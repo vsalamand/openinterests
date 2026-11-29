@@ -106,6 +106,11 @@ def curve(history, period: str) -> str:
             f'<polyline class="{tone}" points="{xy}"></polyline></svg>')
 
 
+def _r8() -> bool:
+    from openinterests.orders.revision import stop_optional
+    return stop_optional()
+
+
 def paused(state) -> bool:
     """« NEW ORDERS PAUSED » UNLESS THE TRADER SAYS THEM OPEN, NOW (§1.2): its state absent, unreadable or older than
     120 s (`trader.read_state`, None) or `open` false — an unknown state is never shown as authorised."""
@@ -142,7 +147,12 @@ def head(pf, state, *, now_ms: int) -> str:
                     f'{ui.info(f"from {_stamp(pnl[0][0])} to {_stamp(pnl[-1][0])}")}</div>')
     else:
         out += ui.skeleton("div", cls="pchg")
-    if not known or paused(state):
+    if (state or {}).get("unread"):
+        from .asset_page import ACCOUNT_UNREAD
+        out += f'<div class="ppill"><i></i>{ACCOUNT_UNREAD}</div>'
+    elif paused(state) or not known and not _r8():
+        #: UNDER R8, WHICH HAS NO PAUSE, AN UNREAD HISTORY IS NO PAUSE EITHER (the second adversarial pass on R8's
+        #: correction 2) — the trader's own state unread still is (`paused`)
         out += '<div class="ppill"><i></i>New orders paused</div>'
     if ui.risk_incomplete():
         out += (f'<div class="prisk"><div><b>Risk profile</b><span>{ui.RISK_STEPS} of 3</span></div>'
@@ -623,7 +633,8 @@ def signed_book(root, address, net, book) -> tuple:
         pos = ((book or {}).get("positions") or {}).get(coin)
         f = {"instrument": coin, "direction": "long" if rec["long"] else "short", "origin": "manual",
              "href": ui.asset_href(coin), "status": "active", "initial_stop": rec["stop"],
-             "target": {"price": rec["target"]}, "limit_order": bool(rec.get("gtc")),
+             #: NO TARGET, NONE (framing 74, lot 4A): never a price `None` read as one
+             "target": {"price": rec["target"]} if rec.get("target") else None, "limit_order": bool(rec.get("gtc")),
              "execution": {"state": "declared", "declared": {"at": int(rec["at"])}}}
         if (pos is not None and pos["size"]) or not dex.get("positions"):
             held.append(f)
@@ -652,6 +663,14 @@ def entries_state(trading, address) -> "dict | None":
     account whose trading is not enabled has nothing paused: « Enable trading » is its asset page's word."""
     if trading is None:
         return None
+    from openinterests.orders.revision import stop_optional
+    if stop_optional():
+        #: UNDER R8, WHICH HAS NO PAUSE: unread, not open — its cause the account unread, never « New orders paused »
+        #: (adversarial review of R8's final text, finding 2)
+        try:
+            return {"open": True} if not trading.enabled(address) or not trading.paused(address) else None
+        except Exception:                               # noqa: BLE001 — unread is never « not paused »
+            return {"open": False, "unread": True}
     try:
         return {"open": True} if not trading.enabled(address) or not trading.paused(address) else None
     except Exception:                                   # noqa: BLE001 — unread is never « not paused »

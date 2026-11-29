@@ -142,6 +142,7 @@ def test_an_unread_book_is_never_no_position(root):
 
 @pytest.mark.parametrize("enabled,paused,pill", [(False, "", False), (True, "", False),
                                                    (True, "New orders paused", True), (True, OSError("down"), True)])
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_new_orders_paused_is_the_account_s_own_never_the_trader_s(root, enabled, paused, pill):
     """The trader's state (open or not) is not this account's: its own pause, read now; unread, paused."""
     (root / "testnet" / "state.json").write_text(json.dumps({"account": A, "open": True, "at_ms": NOW}))

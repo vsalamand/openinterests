@@ -63,7 +63,8 @@ def test_a_beta_account_s_ticket_is_today_s_its_press_enable_trading_until_its_a
     v = _as_b(s, s.desk.asset_view, "AVAX")
     q = v["state"]["figures"]["quote"]
     assert f'data-go="place" data-quote="{q["id"]}">Place order</button>' in v["panel"]
-    assert rows(v["panel"])["Risk"].startswith("$") and rows(v["panel"])["Size"].startswith(f'{q["qty"]} AVAX')
+    #: ITS SIZE THE QUOTE'S, IN ITS FIELD (framing 74, lot 4: typed in place)
+    assert rows(v["panel"])["Risk"].startswith("$") and re.search(rf'<input id="oiszi"[^>]* value="{q["qty"]}"', v["panel"])
     #: NOTHING OF THE TRADER'S: its orders and its closed trades are not this account's
     assert v["panes"]["Orders"] == "" and v["counts"]["History"] == 0
     #: ITS OWN FREE MARGIN, never the trader's: short, its button says so
@@ -335,6 +336,7 @@ def test_an_entry_s_book_is_read_after_its_balance_never_before_it(tmp_path, mon
     assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_a_builder_s_market_its_ticket_on_its_dex_s_margin_and_cap_its_position_read_on_its_dex(tmp_path, monkeypatch,
                                                                                                   sdk_types):
     """LOT H3: a HIP-3 market (`dex:COIN`) on a beta account's page, as Hyperliquid's own — its ticket sized on ITS DEX'S

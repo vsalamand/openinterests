@@ -100,6 +100,7 @@ def test_move_stop_is_one_modification_of_the_position_s_stop_its_cloid_kept_and
 
 @pytest.mark.parametrize("price,why", (("10.6", "Wrong side of the price $10.500"),
                                        ("9.8", "Over the $0.90 risk per trade"), ("x", "Give a price.")))
+@pytest.mark.usefixtures("r7")                 # R7's rule, pinned (tests/conftest.py)
 def test_move_stop_is_refused_past_the_price_or_over_the_risk_per_trade(s, price, why):
     held(s)                                                 # 2 held from 10.5; the risk confirmed 1.5 × 0.6
     assert play(s, "move_stop", price=price) == (409, {"say": why}) and s.hl_.sent == []

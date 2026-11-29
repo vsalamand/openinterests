@@ -58,7 +58,10 @@ GETS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH)
 POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH, NOSTOP_PATH, DISABLE_PATH)
 #: WHAT A SESSION'S PAGE READS OF ITS OWN ACCOUNT AT HYPERLIQUID FOR ITS VIEW (lot L5; mandate §4.3), at most this many
 SHOWN = ("clearinghouseState", "frontendOpenOrders", "userAbstraction", "spotClearinghouseState", "orderStatus",
-         "userFillsByTime", "userFunding")
+         "userFillsByTime", "userFunding",
+         #: THE LEVERAGE HYPERLIQUID HOLDS FOR A MARKET ON THE ACCOUNT (framing 74, lot 4B; R8 §2.3 proposed: a ticket
+         #: without a stop shows it first) — read only by a ticket without a stop, under R8 (`Desk._held_leverage`)
+         "activeAssetData")
 MAX_SHOWN = 48
 _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 #: A PREPARED ACTION'S LIFE AND ITS `expiresAfter`: 25 s from its preparation — under the signer's 30 s, five seconds
@@ -210,9 +213,22 @@ _log = logging.getLogger(__name__)
 _READS = ThreadPoolExecutor(max_workers=64, thread_name_prefix="hl-read")
 #: THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6; UX-B1, 10): a position held without a stop resting
 PAUSED = "New orders paused"
-GESTURES = ("enter", "close", "cancel", "stop", "move_stop", "move_target", "reduce", "modify")
+GESTURES = ("enter", "close", "cancel", "stop", "target", "move_stop", "move_target", "remove_stop", "remove_target",
+            "reduce", "modify")
+#: A STRATEGY'S STOP, NEVER REMOVED NOR UNBOUNDED (R8 §1.2, §2.1 corrected: « le stop d'un trade de stratégie jamais
+#: retiré »): on the signed path, a trade taken from an idea — its origin a strategy's (a copy whose stop is emptied is
+#: no longer one, `manual.save_draft`)
+STRATEGY_STOP = "A strategy's trade keeps its stop"
+#: « REMOVE STOP » UNDER R7, WHICH REQUIRES A STOP (§2.1)
+STOP_REQUIRED = "A stop is required"
+
+
+def strategy_trade(rec: "dict | None") -> bool:
+    """A TRADE OF A STRATEGY'S (R8 §1.2, §2.1): its record taken from an idea."""
+    return bool((rec or {}).get("idea"))
 #: A SEQUENCE'S KIND BY THE GESTURE THAT BEGAN IT, where they differ
-KINDS = {"enter": "entry", "move_stop": "modify", "move_target": "modify"}
+KINDS = {"enter": "entry", "move_stop": "modify", "move_target": "modify", "remove_stop": "remove",
+         "remove_target": "remove"}
 REVOKE = {"testnet": "https://app.hyperliquid-testnet.xyz/API", "mainnet": "https://app.hyperliquid.xyz/API"}
 _N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 _GID = re.compile(r"[0-9a-f]{16,64}")
@@ -442,10 +458,13 @@ def opened_record(was: dict) -> dict:
     instant and side; a limit's orders, size, price and leverage (lot L3); the risk confirmed (lot L4); its stop's cloid,
     what a stop triggered is read by (lot L5) — AND ITS ENTRY'S CLOID, what names its first fill (scene S-A, 2026-11-19: a
     Market's record kept none, only its journal line did, and an open position's fees so far stayed « unknown »)."""
-    return {k: was[k] for k in ("stop", "target", "at", "long") + (
+    #: ITS STOP AND ITS TARGET AS IT CARRIES THEM — None when it carries none (framing 74, lot 4)
+    return {"stop": was.get("stop"), "target": was.get("target")} | {k: was[k] for k in ("at", "long") + (
         ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())} | {
-        "risk": was.get("risk") or f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}",
-        "stop_cloid": was["cloids"]["stop"], "cloid": was["cloids"]["entry"],
+        #: WITHOUT A STOP (framing 74, lot 4B, R8): no risk — none confirmed, none computed; a stop set later names one
+        "risk": was.get("risk") or (f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}" if was.get("stop")
+                                    else None),
+        "stop_cloid": was["cloids"].get("stop"), "cloid": was["cloids"]["entry"],
         #: THE IDEA IT CAME FROM (Testnet switch, 2026-11-19): what takes the idea on the signed path (`ideas.taken`)
         **({"idea": was["idea"]} if was.get("idea") else {})}
 
@@ -494,6 +513,31 @@ def held_positions(states: dict, book: list) -> list:
                         "stop": D(str(stops[0]["triggerPx"])) if stops else None,
                         "target": D(str(tps[0]["triggerPx"])) if tps else None})
     return out
+
+
+def line_gestures(rec: "dict | None", book: list, coin: "str | None" = None) -> dict:
+    """WHAT A POSITION'S LINE MAY OFFER (framing 74, lot 3: « un bouton visible correspond à un geste encore possible »),
+    BY THE RELAY'S OWN RULES (`Trading._manage`), never another: « Move stop » only on a trade whose risk is recorded
+    here — its record's risk, or its stop (`rec`, `state.opened`); a position opened elsewhere has none, R7 §1.2 grants
+    it close, protect, reduce and its Target only, and the relay refuses the move (« The risk per trade is not read »)
+    —; « Move stop » and « Reduce » not while the limit it came from still fills (`AFTER_ENTRY`, its rest resting by the
+    cloid its entry recorded). The relay decides each press again on what Hyperliquid holds then: this is what the line
+    shows, never a check passed."""
+    rec = rec or {}
+    filling = bool(rec.get("gtc") and (rec.get("cloids") or {}).get("entry") in {o.get("cloid") for o in book})
+    #: « SET TARGET » (framing 74, §4.3; R7 §1.2: any position may be protected) not while its limit fills — its Target
+    #: attached to the limit — NOR OVER ANY TAKE-PROFIT RESTING ON ITS MARKET, active or not, the relay's own predicate
+    #: (`_set_target`: « A Target is resting »; adversarial review of Set Target, finding 3). NOT MANAGED: no trade of it
+    #: recorded here (Portfolio's label, Vincent 2026-11-10)
+    tp = coin is not None and any(o.get("coin") == coin and _tp(o) for o in book)
+    #: UNDER R8 (Vincent, 2026-11-29; R8 §2.1 corrected): A MANUAL TRADE'S STOP MOVED AT ANY TIME, bounded by the
+    #: price's side alone — any position's, opened here or elsewhere —, AND REMOVED; a strategy's never removed, its
+    #: move bounded by its risk; « Remove Target » any position's, under R7 too (R7 never requires a Target)
+    from .revision import stop_optional
+    free = stop_optional() and not strategy_trade(rec)
+    return {"move_stop": (free or bool(rec.get("risk") or rec.get("stop"))) and not filling, "reduce": not filling,
+            "set_target": not filling and not tp, "managed": bool(rec),
+            "remove_stop": free and not filling, "remove_target": not filling}
 
 
 #: WHAT CLASSIFIES A PROTECTION (`protections.is_stop`, `state`): booleans as Hyperliquid states them, never a truthy
@@ -934,6 +978,9 @@ class Trading:
         """(status, JSON body, extra headers) of one of the routes; `store` the sessions'."""
         if method == "GET" and path == PREPARED_PATH:
             return self._prepared((query.get("id") or [""])[0], headers, store)
+        if path == NOSTOP_PATH and (query.get("fresh") or [""])[0] == "1":
+            #: THE ACCOUNT'S LINES READ AGAIN (framing 74, lot 3): its page's own reads now, never its last ones (`_route`)
+            body = dict(body or {}, fresh=True)
         with self.timed() as clock:
             got, account = self._answer(method, path, body, headers, store)
         if account and path in (PREPARE_PATH, RELAY_PATH):
@@ -1059,8 +1106,11 @@ class Trading:
                 #: NOR ITS TOP BAR (framing 74, lot 1): none drawn — an agent expired meanwhile takes it away
                 return 200, {"coins": [], "account": None}, []
             #: FROM WHAT ITS PAGE LATELY GAVE (`given`; the browser's reads of 2026-11-20: the banner computed twice a
-            #: minute beside the view's own) — only what it did not, asked of it
-            with self.shown(account, body.get("reads"), kept=self.given(account)) as got:
+            #: minute beside the view's own) — only what it did not, asked of it. ITS LINES READ AGAIN (`fresh`, framing
+            #: 74, lot 3, §4.3: the top bar's list at its opening, then while it is open; criterion 9 — a position closed
+            #: elsewhere leaves it at that read): none of its last reads served, each read by its page now
+            kept = {} if body.get("fresh") else self.given(account)
+            with self.shown(account, body.get("reads"), kept=kept) as got:
                 try:
                     out = {"coins": self.unprotected(account)}
                     #: AND THE ACCOUNT FOR ITS TOP BAR (framing 74, lot 1): its positions and its Available, from the
@@ -1331,12 +1381,37 @@ class Trading:
             #: ITS STOP'S CLOID, WHAT A STOP TRIGGERED IS READ BY (lot L5, UX-B1 20)
             opened = (was["coin"], opened_record(was))
         elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (
-                was.get("flat") or was["step"] == S.REST or f is not None and not f["position"])):
+                was.get("flat") or f is not None and not f["position"]
+                #: ENDED AT ITS REST STEP, FLAT ONLY (adversarial review of lot 4, finding 1: a limit without a Target,
+                #: its rest filled before its cancel was sent, ends « Cancelled » there with a position held — its record
+                #: kept: its stop, its risk)
+                or was["step"] == S.REST and not (f is not None and f["position"]))):
             #: « CANCELLED », READ FLAT — the attached Target gone with its parent (H1), nothing left to remove after the
             #: position's stop executed: its record forgotten as when the cleanup ran
             opened = (was["coin"], None)
         elif seq is None and say == S.STOP_SET and own.opened(was["coin"]):
-            opened = (was["coin"], dict(own.opened(was["coin"]), stop_cloid=was["cloids"]["stop"]))
+            rec = own.opened(was["coin"])
+            #: A TRADE ENTERED WITHOUT A STOP (framing 74, lot 4B, R8), ITS STOP SET AFTER: the risk of that stop, on the
+            #: position its press confirmed, is the bound « Move stop » keeps from then on — as an entry's stop's is
+            #: (`_manage`); a record with a stop keeps its own
+            #: UNDER R8 ONLY, AND ONLY A RECORD WITHOUT A STOP NOR A RISK (adversarial review of lot 4, finding 2: an entry
+            #: kept without its stop under R7 keeps the risk it confirmed, never one a later stop would widen); ITS LOSS AT
+            #: THAT STOP, SIGNED (finding 3: a stop on the gain's side bounds a loss of nothing — 0)
+            from .revision import stop_optional
+            held, at, sl = (D(was["confirmed"][0]), D(was["confirmed"][1]), D(was["stop"])) if was.get("confirmed") \
+                else (None, None, None)
+            born = {} if rec.get("stop") or rec.get("risk") or held is None or not stop_optional() else {
+                "stop": was["stop"], "risk": f"{max(D(0), abs(held) * ((at - sl) if held > 0 else (sl - at))):f}"}
+            opened = (was["coin"], dict(rec, stop_cloid=was["cloids"]["stop"], **born))
+        elif seq is None and was["kind"] == "remove" and say == S.REMOVED[was["role"]] and own.opened(was["coin"]):
+            #: « STOP REMOVED », « TARGET REMOVED »: its record without it — a stop's risk with it (a stop set later names
+            #: its own, R8)
+            gone = {"stop": None, "risk": None, "stop_cloid": None} if was["role"] == "stop" else {"target": None}
+            opened = (was["coin"], dict(own.opened(was["coin"]), **gone))
+        elif seq is None and say == S.TARGET_SET and own.opened(was["coin"]):
+            #: « SET TARGET » ON A TRADE RECORDED HERE: its record names it, as its line and its block show it read — its
+            #: stop and its risk unchanged
+            opened = (was["coin"], dict(own.opened(was["coin"]), target=was["target"]))
         elif f is not None and was["kind"] == "modify" and own.opened(was["coin"]):
             opened = (was["coin"], S.kept(own.opened(was["coin"]), was, f))
         if seq is None and was.get("over") and say == S.CANCELLED:
@@ -1478,7 +1553,7 @@ class Trading:
         seq = self._state(account).sequence()
         if not seq or seq["coin"] != coin or seq["kind"] != "entry" or not (self.live(seq) or seq["placed"]):
             return None
-        return {**{k: seq[k] for k in ("long", "qty", "stop", "target", "leverage")}, "resume": not self.live(seq)}
+        return {**{k: seq.get(k) for k in ("long", "qty", "stop", "target", "leverage")}, "resume": not self.live(seq)}
 
     def opened(self, account: str, coin: str) -> "dict | None":
         return self._state(account).opened(coin)
@@ -1489,7 +1564,12 @@ class Trading:
         on its market (Codex adversarial review of 97d7a6fd: a stop attached to a limit filled in part waits for the full
         fill and protects nothing — the mandate's §6.2). A read that fails raises: unread is never « not paused »."""
         with self._tagged("pause"):
-            return PAUSED if self.unprotected(account) else ""
+            unprotected = self.unprotected(account)
+            #: UNDER R8 (framing 74, lot 4B; capital contract R8 §3.1 proposed): NO PAUSE — a position without a stop is
+            #: marked « Set stop » where it is shown, it stops nothing. THE ACCOUNT STILL READ WHOLE, EVERY DEX: a read
+            #: that fails (`Unseen` among them) raises here as before — an account unread is never an entry allowed
+            from .revision import stop_optional
+            return PAUSED if unprotected and not stop_optional() else ""
 
     def perp_dexes(self) -> "list | None":
         """EVERY BUILDER'S DEX (`perpDexs`, 20, kept META_MS): their names — None when more than DEXES_READ (Testnet lists
@@ -1575,9 +1655,13 @@ class Trading:
         #: AVAILABLE ON PORTFOLIO'S DEXES (`trades.DEXES`, and each the account trades here): Portfolio's figure, never a
         #: dex Portfolio does not read (its collateral perhaps not USDC, `NOT_USDC`)
         from openinterests.app.trades import DEXES
-        own = set(DEXES) | set(self._state(account).dexes())
+        mine = self._state(account)
+        own = set(DEXES) | set(mine.dexes())
+        #: EACH LINE'S GESTURES AS THE RELAY WOULD TAKE THEM (framing 74, lot 3, `line_gestures`): the account's own
+        #: records, nothing read for them
+        held = [dict(p, may=line_gestures(mine.opened(p["coin"]), book, p["coin"])) for p in held_positions(states, book)]
         return account_bar.payload(account_bar.figures(
-            held_positions(states, book), {d: st for d, st in states.items() if d in own}, mode, spot,
+            held, {d: st for d, st in states.items() if d in own}, mode, spot,
             net="test" if self.net == "testnet" else "main"))
 
     def _discovered(self, account: str, fills, funding) -> list:
@@ -1665,7 +1749,8 @@ class Trading:
             #: preparation of « Move stop », « Move target » and « Cancel » read them 0.26 s after the facts): « Set stop »,
             #: « Move stop » and « Move target » always; any other gesture but an entry's (its press reads them,
             #: `_press_reads`) when a limit's record names its rest
-            f = self._facts(account, coin, listed=gesture in ("stop", "move_stop", "move_target")
+            f = self._facts(account, coin, listed=gesture in ("stop", "target", "move_stop", "move_target", "remove_stop",
+                                                            "remove_target")
                             or gesture != "enter" and bool(rec.get("gtc")))
         if rec:
             f = self._retire_if_gone(account, coin, rec, f, own)
@@ -1680,8 +1765,10 @@ class Trading:
             if rest is None:
                 return None, "Nothing to cancel"
             seq = S.cancel(coin, rest, now)
-        elif gesture == "stop":
-            seq, why = self._set_stop(f, coin, quote.get("price"), now)
+        elif gesture in ("stop", "target", "remove_stop", "remove_target"):
+            seq, why = (self._set_stop(f, coin, quote.get("price"), now) if gesture == "stop"
+                        else self._set_target(f, rest, coin, quote.get("price"), now) if gesture == "target"
+                        else self._remove(f, rec, rest, coin, gesture[len("remove_"):], now, quote.get("price")))
             if seq is None:
                 return None, why
             seq = dict(seq, confirmed=[f"{f['position']}", f"{f['entry']}"])
@@ -1831,6 +1918,73 @@ class Trading:
             return None, "The stop is past the price"
         return S.stop(coin, not short, f"{px.normalize():f}", now), ""
 
+    @staticmethod
+    def _remove(f, rec, rest, coin, role, now, shown=None) -> tuple:
+        """« REMOVE STOP », « REMOVE TARGET » ON A POSITION HELD (Vincent, 2026-11-29; R8 §1.2 corrected: « voir son stop
+        et sa Target posés, déplacés ou retirés par les gestes de l'utilisateur — le stop d'un trade de stratégie jamais
+        retiré »): any position, whatever its origin; the stop only under R8 (R7 requires one), never a strategy's; not
+        while the limit it came from still fills. The trigger Hyperliquid lists for the position (`find`: the position's
+        stop; its Target), cancelled by its oid."""
+        from openinterests.app.asset_page import AFTER_ENTRY
+        from .revision import stop_optional
+        if not f["position"]:
+            return None, S.NOTHING
+        if role == "stop" and not stop_optional():
+            return None, STOP_REQUIRED
+        if role == "stop" and strategy_trade(rec):
+            return None, STRATEGY_STOP
+        if rest is not None:
+            return None, AFTER_ENTRY
+        got = S.find(f, role)
+        if shown not in (None, ""):
+            #: THE ONE ITS PAGE SHOWED (adversarial review of these gestures, finding 5: of several Targets, another
+            #: cancelled): its role's order at the price shown — the position's first —, else changed, nothing sent
+            try:
+                px = D(str(shown))
+            except ArithmeticError:
+                raise ValueError("shown") from None
+            same = sorted((x for x in f["listed"].items() if (x[1]["sl"] if role == "stop" else x[1].get("tp"))
+                           and D(str(x[1]["px"])) == px), key=lambda x: (not x[1]["pos"], x[0]))
+            got = same[0] if same else None
+            if got is None:
+                return None, S.CHANGED[role]
+        if got is None:
+            return None, S.MOVED[role][1]
+        return S.remove(coin, f["position"] > 0, role, got[0], now), ""
+
+    @staticmethod
+    def _set_target(f, rest, coin, typed_px, now) -> tuple:
+        """« SET TARGET » (framing 74, §4.3): a position held without a Target — any position, whatever its origin (R7
+        §1.2: « fermée, protégée, réduite ou voir sa Target déplacée ») —, the price typed on the profit side of the mid,
+        rounded never against the trader (a long's sale up, a short's buy-back down: `sizing.target_price`'s rule). Not
+        while the limit it came from still fills (its Target attached to the limit), not over a Target resting (« Move
+        Target » then)."""
+        from openinterests.app import typed
+        from openinterests.app.asset_page import AFTER_ENTRY
+        from openinterests.execution.l4.intention import BUY, SELL, representable_price
+        from . import moves
+        if not f["position"]:
+            return None, S.NOTHING
+        if rest is not None:
+            return None, AFTER_ENTRY
+        if S.find(f, "target") is not None:
+            return None, "A Target is resting"
+        short = f["position"] < 0
+        try:
+            got = representable_price(float(D(typed.plain(typed_px))), side=BUY if short else SELL, sz_decimals=f["szd"],
+                                      ecart=D(0))
+        except (ArithmeticError, TypeError, ValueError):
+            got = None
+        if got is None:
+            return None, "The Target is not a price"
+        px = D(str(got))
+        if f["mark"] is None:
+            raise OSError("the mid is not read")                # unread is never a check passed
+        why = moves.target_refusal(short=short, new=px, mark=f["mark"])
+        if why:
+            return None, why[:1].upper() + why[1:]
+        return S.target(coin, not short, f"{px.normalize():f}", now), ""
+
     def _manage(self, account, f, rec, rest, gesture, ask, coin, now) -> tuple:
         """THE MANAGEMENT GESTURES (lot L4; mandate §6.3, §6.4), `(sequence, "")` or `(None, why)`, on what Hyperliquid
         holds now. On a position: « Move stop » on its side of the price, its loss within the risk per trade (`moves`,
@@ -1883,12 +2037,19 @@ class Trading:
             #: WHAT THE PRESS CONFIRMED (Codex adversarial review of 8e90c1ee): a part of the position the page showed
             return dict(S.reduce(coin, abs(held), size, now), confirmed=[f"{held}", f"{f['entry']}"]), ""
         px = price(long if k == "entry" else not long)
-        if px is None:
+        #: AN ORDER ON THE BOOK'S STOP OR TARGET REMOVED (Vincent, 2026-11-29): no price
+        removing = gesture == "modify" and bool(ask.get("remove"))
+        if px is None and not removing:
             return None, "Give a price."
         if gesture == "move_stop":
             if S.find(f, "stop") is None:
                 return None, "No stop resting"
+            from .revision import stop_optional
             risk = rec.get("risk") or (abs(held) * abs(f["entry"] - D(rec["stop"])) if rec.get("stop") else None)
+            if stop_optional() and not strategy_trade(rec):
+                #: UNDER R8, A MANUAL TRADE'S STOP ON A POSITION HELD (R8 §2.1 corrected: « sur une position tenue, la
+                #: perte maximum par trade ne borne plus son déplacement »): the price's side alone — any position's
+                risk = D("Infinity")
             why = "The risk per trade is not read" if risk is None else moves.stop_refusal(
                 short=not long, qty=held, entry=f["entry"], new=px, mark=f["mark"], max_loss=risk)
         elif gesture == "move_target":
@@ -1908,11 +2069,48 @@ class Trading:
                            stop_was={"oid": oid, "cloid": o.get("cloid"), "px": o["px"], "sz": o["sz"]})
             return seq, ""
         e, s, t = (S.find(f, r, rest["cloids"]["entry"]) for r in ("entry", "stop", "target"))
-        if e is None or s is None:
+        #: A LIMIT ENTERED WITHOUT A STOP (framing 74, lot 4B, R8) has none to find; one entered with a stop and none
+        #: resting now is not modified, as before
+        if e is None or s is None and rest.get("stop"):
             return None, S.MOVED["order"][1]
-        lim, qty, stop = D(e[1]["px"]), D(e[1]["sz"]), D(s[1]["px"])
-        risk = D(str(rest.get("risk") or qty * abs(lim - stop)))
-        target = D(t[1]["px"]) if t else D(rest["target"])
+        lim, qty, stop = D(e[1]["px"]), D(e[1]["sz"]), (D(s[1]["px"]) if s else None)
+        risk = D(str(rest.get("risk") or qty * abs(lim - stop))) if stop is not None else None
+        #: ITS TARGET AS IT RESTS, ELSE ITS RECORD'S — NONE WHEN IT CARRIES NONE (lot 4A)
+        target = D(t[1]["px"]) if t else (D(rest["target"]) if rest.get("target") else None)
+        if removing or k == "stop" and stop is None or k == "target" and target is None:
+            #: ITS STOP OR ITS TARGET SET WHERE IT HAS NONE, OR REMOVED (Vincent, 2026-11-29: « Même en pending order »;
+            #: R8 §2.1 corrected) — « CANCEL », THEN THE LIMIT PLACED AGAIN, AS ANY CHANGE OF ITS STOP (below): its size
+            #: the one it rests with; a stop set judged against the max loss as at the entry (a size typed: « Max $x »), a
+            #: stop removed against the trading capital ÷ the price (R8 §2.2). The stop only under R8 (R7 requires one),
+            #: never a strategy's removed; the Target under R7 too
+            from .revision import stop_optional
+            if k == "entry":
+                return None, S.MOVED["order"][1]
+            if k == "stop" and not stop_optional():
+                return None, STOP_REQUIRED
+            if k == "stop" and removing and strategy_trade(rest):
+                return None, STRATEGY_STOP
+            figures, why = S.relevel(long=long, limit=lim, stop=stop, target=target, key=k,
+                                     px=None if removing else px, qty=qty)
+            if figures is None:
+                return None, why
+            if k == "stop":
+                risk = qty * abs(lim - D(figures["stop"])) if figures["stop"] is not None else None
+                limit_loss = self._profile_bounds(account)[1]
+                if risk is not None and limit_loss is not None and risk > limit_loss:
+                    from openinterests.account.profile import money
+                    return None, f"Max {money(limit_loss)}"
+            return self._replace(account, f, rest, figures, risk, long, lim, qty, coin, now)
+        if k == "target" and stop is None:
+            #: NO STOP, ITS ATTACHED TARGET ALONE (lot 4B): one modification, on its side of the limit, no risk to keep
+            if t is None:
+                return None, S.MOVED["order"][1]
+            if (1 if long else -1) * (px - lim) <= 0:
+                return None, "The stop and the Target must be either side of the entry."
+            if self.paused(account):
+                return None, PAUSED
+            return S.change(coin, long, [{"role": "target", "px": f"{px.normalize():f}", "sz": None}], now,
+                            says=S.MOVED["order"], order=rest, risk=""), ""
         if k == "target":
             #: ITS TARGET ALONE: one modification of the attached Target, a protection's (lot L4)
             mods, why = S.modify_plan(long=long, limit=lim, qty=qty, stop=stop, key=k, px=px, szd=szd, risk=risk,
@@ -1927,10 +2125,43 @@ class Trading:
         #: 8204fb1b: `batchModify` steps stopped half-way left a Target sized for another order; Hyperliquid cancels an
         #: unfilled limit's attached Target with it, signed trials of 2026-11-16): stopped anywhere, the old order whole or
         #: no order of the change. Its size the risk confirmed at the new prices, never more
-        figures, why = S.replaced(long=long, limit=lim, stop=stop, target=target, key=k, px=px, risk=risk, szd=szd)
+        figures, why = S.replaced(long=long, limit=lim, stop=stop, target=target, key=k, px=px, risk=risk, szd=szd,
+                                  qty=qty)
         if figures is None:
             return None, why
-        entry, new_stop, size = D(figures["limit"]), D(figures["stop"]), D(figures["qty"])
+        return self._replace(account, f, rest, figures, risk, long, lim, qty, coin, now)
+
+    def _profile_bounds(self, account) -> tuple:
+        """THE ACCOUNT'S TRADING CAPITAL AND ITS MAX LOSS PER TRADE, AS ITS PROFILE SAYS THEM NOW — each None unset."""
+        from openinterests.account import files as account_files, profile
+        with account_files.account(account):
+            mine, r = profile.read_profile(self.root), profile.read_risk(self.root)
+            #: A PROFILE THAT DOES NOT READ IS NEVER « NOT SET » (the second adversarial pass on R8's correction 1): its
+            #: bound unread, the change refused as unread — never placed without it
+            path = profile.profile_path(self.root)
+            if mine is None and path.exists():
+                try:
+                    import json
+                    json.loads(path.read_text())["allocated_usd"]
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    raise OSError("the Profile is not read") from exc
+        capital = D(str(mine["allocated_usd"])) if mine else None
+        loss = None if r is None or (r["mode"] != "usd" and capital is None) else \
+            profile.max_usd(r, capital).quantize(D("0.01"))
+        return capital, loss
+
+    def _replace(self, account, f, rest, figures, risk, long, lim, qty, coin, now) -> tuple:
+        """« CANCEL », THEN THE LIMIT PLACED AGAIN AT `figures` — the checks of « Place order » first, nothing cancelled
+        before they pass."""
+        from openinterests.execution import margin
+        from . import moves
+        from .revision import stop_optional
+        if figures["stop"] is None and not stop_optional():
+            #: NEVER CANCELLED TO BE PLACED AGAIN WITHOUT A STOP UNDER R7 (adversarial review of these gestures, finding
+            #: 3: an order placed under R8, R8 reverted — its cancel sent, its placement refused, the account stuck)
+            return None, STOP_REQUIRED
+        entry, size = D(figures["limit"]), D(figures["qty"])
+        new_stop = D(figures["stop"]) if figures["stop"] is not None else None
         #: AT THE LEVERAGE ITS PLACEMENT SETS — the order's own, its record's — never the account's now (review of
         #: 1e44dbb6: changed elsewhere, the liquidation was judged at a leverage the placement does not send)
         lev = int(rest.get("leverage") or f["leverage"][0])
@@ -1944,6 +2175,15 @@ class Trading:
         cap = self._cap()
         if cap is not None and size * entry > cap:
             return None, f"Above ${cap} an order"
+        if new_stop is None:
+            #: A LIMIT WITHOUT A STOP (lot 4B, R8 §2.2): ITS ONE BOUND THE TRADING CAPITAL ÷ THE PRICE, judged again at the
+            #: new price on the Profile as it is now (adversarial review of R8's final text, finding 1: kept at its size,
+            #: moved up, it rested above it) — refused above it, « Max $x », never a smaller size in silence: the size
+            #: typed is the trader's, as the ticket's own rule (`sizing._typed_size`)
+            from openinterests.account.profile import money
+            capital = self._profile_bounds(account)[0]
+            if capital is not None and size * entry > capital:
+                return None, f"Max {money(capital)}"
         #: ITS LIQUIDATION AND ITS MARGIN JUDGED BEFORE ANYTHING IS CANCELLED, AS « PLACE ORDER »'S (`margin.choose`;
         #: review of 1e44dbb6: the old limit cancelled, then the new one refused for want of margin): the new size at that
         #: leverage, against the account's free margin and what the old order holds — given back by its cancel
@@ -1958,7 +2198,10 @@ class Trading:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):
             return None, PAUSED
-        plan = dict(figures, long=long, leverage=lev, gtc=True, quote=None, risk=f"{risk}")
+        #: ITS IDEA KEPT (adversarial review of these gestures, finding 2: re-placed, a strategy's order lost its idea —
+        #: its stop then removable, R8 §1.2)
+        plan = dict(figures, long=long, leverage=lev, gtc=True, quote=None,
+                    **({"risk": f"{risk}"} if risk is not None else {}), **({"idea": rest["idea"]} if rest.get("idea") else {}))
         return dict(S.cancel(coin, rest, now), then=plan), ""
 
     def _step(self, key, account, mine, coin, gesture, quote, own, gid) -> tuple:
@@ -2070,7 +2313,7 @@ class Trading:
             #: still open): it takes the recovery over below
             pass
         elif seq["coin"] != coin or (gesture != "close" and seq.get("gid") != gid and (
-                seq["kind"] in ("modify", "reduce") or seq.get("then") or seq.get("replaces")
+                seq["kind"] in ("modify", "reduce", "target", "remove") or seq.get("then") or seq.get("replaces")
                 or seq["kind"] != KINDS.get(gesture, gesture))):
             #: ANOTHER GESTURE UNDER WAY: its own press only continues it — a change or a reduce, by its own id only (lot
             #: L4; Codex adversarial review of 6e8b1a89: a second tab's Reduce never takes the first one's part) —
@@ -2114,7 +2357,9 @@ class Trading:
         """`(the answer, the facts read or None)`: A STEP SENT DECIDED ON WHAT HYPERLIQUID HOLDS NOW — past its expiry, or
         once nothing of it can land any more (its order landed, `_landed_since`; its nonce spent by our noop, `_settle`):
         no late arrival can change it."""
-        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] not in ("stop", "entry"):
+        #: « SET TARGET » AS « SET STOP » (adversarial review of Set Target, finding 2): its signature perhaps posted by
+        #: the page — what Hyperliquid holds decides
+        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] not in ("stop", "target", "remove", "entry"):
             #: REFUSED AT ITS RELAY ON WHAT THE PRESS CONFIRMED (`_confirmed`): never sent by us — the gesture ends,
             #: said; never sent again on what is held now (O2). AN ENTRY'S NEVER (Codex adversarial review of 3e294f1f:
             #: its stop changed between its fetch and its relay — ended there, its protections left resting): its undo
@@ -2136,7 +2381,7 @@ class Trading:
             #: on a position held, kept and said; none placed, the refusal said
             if new is not None and new["step"] == S.UNPROTECT:
                 new = dict(new, say=seq["why"])
-            elif new is None and say != S.STOP_SET:
+            elif new is None and say not in (S.STOP_SET, S.TARGET_SET, *S.REMOVED.values()):
                 say = seq["why"]
         elif seq.get("why") and (seq["kind"] == "entry" and seq["step"] in (S.LEVERAGE, S.PROTECT, S.ENTRY)
                                  or seq["why"].startswith(B.BUSY)):
@@ -2581,7 +2826,8 @@ class Trading:
             return [position, {"type": "orderStatus", "user": account, "oid": was.get("cloid") or int(was["oid"])}]
         if S.fixed(seq):
             return []
-        listed = [{"type": "frontendOpenOrders", "user": account, **on}] if p["step"] in (S.REST, S.UNPROTECT, S.MODIFY) \
+        listed = [{"type": "frontendOpenOrders", "user": account, **on}] if p["step"] in (S.REST, S.UNPROTECT, S.MODIFY,
+                                                                                         S.REMOVE) \
             else []
         return [position, {"type": "l2Book", "coin": coin}] + listed
 
@@ -2893,7 +3139,7 @@ class Trading:
         #: filled in part or not at all retries on its position alone) —, a modification but a stop's (read by its id,
         #: `_stops`), « Set stop »'s and a cancel's Target placed (`ours`)
         kind, step = sent["kind"], p["step"]
-        if step == S.UNPROTECT or kind != "entry" and (
+        if step in (S.UNPROTECT, S.REMOVE) or kind != "entry" and (
                 step == S.CLOSE and whole or step == S.REST and kind != "close" or step == S.PROTECT
                 or step == S.MODIFY and not S.moving_stop(sent)):
             bodies.append({"type": "frontendOpenOrders", "user": account, **_on(dex_of(sent["coin"]))})

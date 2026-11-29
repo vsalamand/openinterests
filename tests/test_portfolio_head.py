@@ -69,6 +69,7 @@ def test_the_pill_unless_the_trader_says_new_orders_open(state):
     assert '<div class="ppill"><i></i>New orders paused</div>' in html
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 @pytest.mark.parametrize("portfolio", [None, _portfolio(at_ms=NOW - pf.STALE_MS - 1), {"periods": {}, "at_ms": NOW}])
 def test_unread_or_stale_every_figure_blurred_and_the_pill_never_a_former_value(portfolio):
     html = pf.head(portfolio, OPEN, now_ms=NOW)

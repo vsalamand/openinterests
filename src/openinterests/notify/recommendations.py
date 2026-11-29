@@ -651,9 +651,12 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         return None, prepared[1]
     base = proposal(r, number, now_s, off="", url=url)
     #: THE RISK ON THE ALLOCATED CAPITAL the profile gives (swing product mandate, lot 4), as `size_for` sized it
-    risk = D(str(plan["risk_budget"]["usd"])).quantize(D("0.01"))
+    #: A MANUAL TRADE WITHOUT A STOP (framing 74, lot 4B, R8): no risk — sized by the size typed
+    unstopped = plan["risk_budget"].get("usd") is None
+    risk = None if unstopped else D(str(plan["risk_budget"]["usd"])).quantize(D("0.01"))
     #: WHAT THE SIZE IS TAKEN ON: a strategy's share of the base re-read; A MANUAL TRADE's, the Profile's max (§1.2)
-    sized = (f"sized at most ${risk:,.2f} at risk ({plan['risk_budget']['basis']})" if r.get("origin") == recs.MANUAL
+    sized = ("sized by the size typed, no stop" if unstopped else
+             f"sized at most ${risk:,.2f} at risk ({plan['risk_budget']['basis']})" if r.get("origin") == recs.MANUAL
              else f"sized {(D(r['risk']['per_plan']) * 100).normalize():f}% at risk")
     fiche = dict(base, hash="")
     fiche.update({
@@ -667,14 +670,18 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it — a manual trade
         #: without one (R6 §2.2), its sealed quantity at its limit
         "notional_estimate": f"at most {fmt_usd(sizing.allocated(plan) or D(str(cap)) * D(str(limit)))}",
-        "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"] or "not set"),
+        "risk_to_stop": "no stop" if unstopped else str(risk),
+        "funded_capital": str(plan["risk_budget"]["allocated_usd"] or "not set"),
         "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on {_where()}",
-        #: THE RULE AFTER THE FILL, SEALED (lot 6b): approving the order approves it; a hold adds nothing
-        "expected_return": (f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "
-                            f"{r['target']['price']}, or it exits at the stop" + xr.sealed(r.get("exit_rule"))),
+        #: THE RULE AFTER THE FILL, SEALED (lot 6b): approving the order approves it; a hold adds nothing — A MANUAL
+        #: TRADE'S LEVELS AS IT CARRIES THEM (framing 74, lot 4): no Target, no stop, said so
+        "expected_return": (((f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "
+                              f"{r['target']['price']}") if r.get("target") else "no Target")
+                            + (", or it exits at the stop" if r.get("stop") else ", no stop")
+                            + xr.sealed(r.get("exit_rule"))),
         "fees": f"Hyperliquid {_pre()}taker fee on each fill, read from the fills",
-        "stop_rule": f"{r['stop']} · a stop order is placed on {_where()} as soon as any quantity is filled, "
-                     f"sized to the position",
+        "stop_rule": (f"{r['stop']} · a stop order is placed on {_where()} as soon as any quantity is filled, "
+                      f"sized to the position") if r.get("stop") else "no stop",
         #: TRUE ON ITS NETWORK ONLY (M1): Testnet's funds are no capital; Mainnet's are
         "unbounded_residual": ("Testnet funds — no real capital" if _said() == "Testnet"
                                else "real capital — a gap past the stop is not bounded"),

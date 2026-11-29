@@ -125,6 +125,7 @@ def _unprotected(s):
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 @pytest.mark.parametrize("who", ("A", "A2", "restarted"))
 def test_no_entry_while_a_position_has_no_stop_from_any_browser_after_a_restart(s, who):
     _unprotected(s)
@@ -144,6 +145,7 @@ def test_the_pause_is_checked_again_at_the_relay_of_the_entry(s):
     assert "order/normalTpsl" not in kinds(s) and s.hl_.resting == {}
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_set_stop_and_close_pass_while_new_entries_are_paused(s):
     _unprotected(s)
     assert run(s, "stop", price="11")[1]["say"] == "The stop is past the price"          # above the mid of a long
@@ -216,6 +218,7 @@ def test_an_immediate_entry_never_leaves_once_its_target_is_gone(s):
     assert run(s, "enter") == (200, {"done": True, "say": "Not placed"}) and "order/na" not in kinds(s)
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_a_target_alone_is_no_stop_and_a_stop_refused_is_said(s):
     _unprotected(s)
     s.hl_.resting = {9: {"c": None, "tpsl": "tp", "px": "12", "b": False, "pos": True}}
@@ -291,6 +294,7 @@ def test_a_limit_s_record_is_written_with_the_end_of_its_sequence_in_one_write(s
     assert run(s, "cancel") == (200, {"done": True, "say": "Cancelled"}) and own(s).opened("AVAX") is None
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_a_stop_attached_to_a_limit_filled_in_part_elsewhere_protects_nothing(s):
     """Codex adversarial review of 97d7a6fd: placed outside our pages, a limit filled in part and its attached stop —
     waiting for the full fill (mandate §6.2) — pause new entries, and « Set stop » places the position's own."""

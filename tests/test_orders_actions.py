@@ -228,7 +228,8 @@ def test_what_the_exchange_would_misread_is_refused_before_any_action(call):
 #: quotes, the RR at entry, the gestures' checks, a prepared entry's state — moved from `momentum_breakout/`, read by the
 #: trader and the pages as before; importing one wires nothing to the signed trading. Step 5 (docs/machine/ORG-STEP-5.md)
 #: brought the plan's fiche (`record`), its reference fees, the funding before the order and a manual trade's record
-FIGURES = {"sizing", "quotes", "entry_rr", "moves", "prepared", "record", "fees", "funding", "manual"}
+#: `revision`: the capital contract's revision the code applies (framing 74, lot 4) — a constant, no trading
+FIGURES = {"sizing", "quotes", "entry_rr", "moves", "prepared", "record", "fees", "funding", "manual", "revision"}
 _FIGURES = {f"openinterests.orders.{m}" for m in FIGURES}
 
 

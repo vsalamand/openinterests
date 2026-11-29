@@ -3,9 +3,12 @@ no Target — « Place order » greyed with no reason anywhere).
 
 Manual-trade mandate §1.3: « Approve désactivé sans stop ou sans Target, motif court ». Every refusal is named on the
 button (`asset_page.blocked`), never a silent greyed « Place order »: a Limit without its entry « Set an entry », a
-trade without its stop « Set a stop », without its Target « Set a target » — the first row missing, in the ticket's
-order —, Market and Limit, on the signed path. The Target stays mandatory. The trader's path keeps its validated
-references (`tests/fixtures/manual/web`, its greyed « Place order »), byte for byte."""
+trade without its stop « Set a stop » — the first row missing, in the ticket's order —, Market and Limit, on the signed
+path. THE TARGET OPTIONAL SINCE LOT 4A OF FRAMING 74 (Vincent, 2026-11-27, « ok » on the decision page v3; R7 never
+requires a Target): « Set a target » gone, a trade with its stop and no Target pressable. The stop stays mandatory
+under R7, pinned here by the `r7` fixture (« Set a stop »; optional under R8, in force since 2026-11-29:
+`tests/test_ticket_optional_levels.py`). The trader's path keeps its
+validated references (`tests/fixtures/manual/web`, its greyed « Place order »), byte for byte."""
 from __future__ import annotations
 
 import re
@@ -18,12 +21,11 @@ from tests.test_ticket_names_its_refusal import _go
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 CASES = [
-    ({"kind": "market", "stop": "10"}, "Set a target"),
     ({"kind": "market", "target": "12"}, "Set a stop"),
     ({"kind": "market"}, "Set a stop"),
-    ({"kind": "limit", "entry": "10.4", "stop": "10"}, "Set a target"),
     ({"kind": "limit", "entry": "10.4", "target": "12"}, "Set a stop"),
     ({"kind": "limit", "stop": "10", "target": "12"}, "Set an entry"),
+    ({"kind": "limit", "stop": "10"}, "Set an entry"),
 ]
 
 
@@ -35,7 +37,7 @@ def _signed_ticket(tmp_path, monkeypatch, changes) -> str:
 
 
 @pytest.mark.parametrize("changes, said", CASES, ids=lambda x: x if isinstance(x, str) else "-".join(sorted(x)))
-def test_a_missing_level_is_said_by_the_signed_button(tmp_path, monkeypatch, sdk_types, changes, said):
+def test_a_missing_level_is_said_by_the_signed_button(tmp_path, monkeypatch, sdk_types, changes, said, r7):
     go = _signed_ticket(tmp_path, monkeypatch, changes)
     assert f'<button type="button" class="go" disabled>{said}</button>' in go, go
     assert 'class="why"' not in go and "data-quote" not in go

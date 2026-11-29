@@ -61,6 +61,8 @@ SPENT = D("0.001")
 ISOLATED = "isolated"
 #: A LEVERAGE CHOSEN WHOSE LIQUIDATION COMES BEFORE THE STOP: the block's button says it (Portfolio mandate §1.6)
 LIQUIDATION_FIRST = "Liquidation before stop"
+#: AN ORDER WITHOUT A STOP AND NO LEVERAGE CHOSEN NOR READ (framing 74, lot 4B, R8 §2.3 proposed): no order
+NO_LEVERAGE = "the leverage is not set"
 
 
 def beyond(stop, liq, *, short: bool = False) -> bool:
@@ -87,6 +89,20 @@ def choose(*, notional, limit, stop, short: bool, free, max_leverage, at_most=No
     notional, free = D(str(notional)), D(str(free))
     if int(max_leverage or 0) < 1:
         return None, "the contract's maximum leverage is unread"
+    if stop is None:
+        #: AN ORDER WITHOUT A STOP (framing 74, lot 4B; capital contract R8 §2.3 proposed): no liquidation to keep beyond
+        #: it — the leverage is the one the user chose, or the one Hyperliquid holds for the market, read (`at_most`),
+        #: up to the contract's maximum; none, no order. The margin bounds the value as for every order
+        from openinterests.orders.revision import stop_optional
+        if not stop_optional():
+            return None, "the stop is not set"
+        if not at_most:
+            return None, NO_LEVERAGE
+        lev = max(1, min(int(at_most), int(max_leverage)))
+        if notional <= 0 or free <= 0 or notional / lev > HEADROOM * free:
+            return None, (f"the ${free.quantize(D('0.01'), rounding=ROUND_FLOOR):f} available to trade does not cover the "
+                          f"${notional:.2f} position even at {lev}× isolated, 2% kept")
+        return lev, ""
     lev = leverage(limit, stop, max_leverage, short=short)
     if at_most:
         chosen = max(1, min(int(at_most), int(max_leverage)))

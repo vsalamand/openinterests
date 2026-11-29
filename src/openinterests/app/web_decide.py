@@ -435,25 +435,10 @@ def _facts_doc(root) -> dict:
         return {}
 
 
-#: THE TAKER'S FEE A CLOSE ESTIMATES ON EACH LEG (Hyperliquid, verified 2026-08-31: 0.045 %)
-TAKER = Decimal("0.00045")
-
-
-def close_estimates(facts: dict, part: Decimal) -> list:
-    """A CLOSE'S ESTIMATES (mandate §0quinquies.9; independent review of UX-M2, objection 5), for `part` of the position
-    at the mark its panel shows (`facts`, the same read): « Est. net ≈ » its P&L less the round trip's taker fees, the
-    funding not read said so; « Est. fees ≈ » those fees. No mark: none — never a guess."""
-    from openinterests.app.market_page import money
-    mark, entry = facts.get("mark"), facts.get("entry")
-    if mark is None or entry is None:
-        return [["Est. net ≈", "—", ""]]
-    qty = abs(Decimal(str(facts["qty"]))) * part
-    mark, entry = Decimal(str(mark)), Decimal(str(entry))
-    pnl = qty * (mark - entry) * (-1 if facts["short"] else 1)
-    fees = qty * (entry + mark) * TAKER
-    net = pnl - fees
-    return [["Est. net ≈", f"{money(net)} · excl. funding", "pos" if net > 0 else "neg" if net < 0 else ""],
-            ["Est. fees ≈", f"${fees.quantize(Decimal('0.01')):,}", ""]]
+#: THE TAKER'S FEE A CLOSE ESTIMATES ON EACH LEG, A CLOSE'S ESTIMATES AND ITS SIGNED REVIEW: `balances`' (framing 74,
+#: lot 3 — the position's line draws the block's review on the decisions service's account route, which reaches no
+#: renderer)
+from openinterests.app.balances import TAKER, close_estimates, close_review  # noqa: E402,F401
 
 
 def recs_plan(m: dict) -> dict:
@@ -1021,6 +1006,8 @@ class Desk:
         from openinterests.account import profile
         from openinterests.orders import sizing
         plan = profile.attach(self.service._momentum, recs.as_plan(m))
+        if not m.get("stop"):
+            return self._typed_figures(m, plan, price, szd)
         short, stop = m["direction"] == "short", Decimal(m["stop"])
         #: NO RISK YET — none typed, no max loss set (R6 §2.2): its Risk line says « Set › »
         #: WHAT THE SIZE SHEET COMPUTES WITH BEFORE ANY QUOTE (Vincent, 2026-11-19): the size decimals, the price and the
@@ -1044,7 +1031,10 @@ class Desk:
         lev = out.get("lev")
         qty, no = sizing.size_at(plan, price, szd)
         if qty is None:
+            #: NO SIZE, NO LIQUIDATION (the built screens under R8: « Liq. price » beside a Size of 0): « — »
             return dict(out, why=no)
+        #: ITS ESTIMATED LIQUIDATION (lot 4, « Liq. price »): at the leverage, once a size exists
+        out["liq"] = self._liq(price, lev, out.get("lev_max"), short)
         if lev is None or out.get("lev_auto") is None:
             return dict(out, why="no leverage keeps the liquidation beyond the stop")
         q = Decimal(str(qty))
@@ -1065,9 +1055,62 @@ class Desk:
         top = self._max_leverage(m["instrument"])
         if not top:
             return {}
-        auto = mg.leverage(price, stop, top, short=short)
+        #: WITHOUT A STOP (framing 74, lot 4B): no rule's leverage — the one chosen, else Hyperliquid's held, read
+        auto = None if stop is None else mg.leverage(price, stop, top, short=short)
         lev = min(int(m["forced_leverage"]), int(top)) if m.get("forced_leverage") else auto
         return {"lev_auto": auto, "lev_max": int(top), **({"lev": lev} if lev else {})}
+
+    @staticmethod
+    def _liq(price, lev, top, short: bool) -> "str | None":
+        """THE TICKET'S « LIQ. PRICE » (framing 74, lot 4, §4.4: the one row added — without a stop, the one bound, seen
+        before the button): the estimated isolated liquidation at `price` and the leverage in force, the margin rule's
+        own estimate (`margin.liquidation`), at the price's decimals; None without a leverage or the asset's maximum."""
+        from openinterests.execution import margin as mg
+        from openinterests.app import ui
+        if not lev or not top or price is None:
+            return None
+        return ui.price_text(mg.liquidation(Decimal(str(price)), int(lev), int(top), short=short))
+
+    def _typed_figures(self, m: dict, plan: dict, price: Decimal, szd: int) -> dict:
+        """A TICKET WITHOUT A STOP (framing 74, lot 4B; capital contract R8 §2.1–§2.3 proposed): its size typed — none,
+        no size and the button says it —, its value, its leverage (chosen, else Hyperliquid's held, read: `_preparation`),
+        its estimated liquidation; no RR, no Risk, no « At the stops after »: there is no stop to measure them by."""
+        from openinterests.account import profile
+        from openinterests.orders import sizing
+        short = m["direction"] == "short"
+        out = {"rr": "—", "no_risk": False, "szd": szd, "at": format(price, "f"), "stop": None, "unstopped": True,
+               "cap": (profile.allocated(Path(self.service._momentum)) or {}).get("amount"),
+               **self._leverages(m, price, None, short)}
+        lev = out.get("lev")
+        qty, no = sizing.size_at(plan, price, szd)
+        if qty is None:
+            #: NO SIZE TYPED, NO LIQUIDATION: « — » (a liquidation is a position's, never one of nothing)
+            return dict(out, why=no)
+        out["liq"] = self._liq(price, lev, out.get("lev_max"), short)
+        if lev is None:
+            from openinterests.execution import margin as mg
+            return dict(out, why=mg.NO_LEVERAGE)
+        q = Decimal(str(qty))
+        return dict(out, qty=f"{q.normalize():f}", value=f"${(q * price).quantize(Decimal(1)):,}")
+
+    def _held_leverage(self, coin) -> "int | None":
+        """THE LEVERAGE HYPERLIQUID HOLDS FOR `coin` ON THE ACCOUNT (`activeAssetData`, `Trading._leverage`), read — the
+        one a ticket without a stop shows first (R8 §2.3); unread, None: never a value of the product. A PAGE'S READ, AS
+        THE TICKET'S OTHERS (`_signed_asset_read`): never through `Trading._leverage`, whose reads are an entry's
+        (`budget.low`) — the view's read would draw on the entries' compartment and leave the background less than its
+        ceiling (`tests/test_entry_budget_compartments.py`, CI on f762720e)."""
+        from openinterests.orders.relay import Wanted
+        trading = getattr(self, "trading", None)
+        account = self._account()
+        if trading is None or not account:
+            return None
+        try:
+            held = trading._info({"type": "activeAssetData", "user": account, "coin": coin})["leverage"]
+            return int(held["value"]) or None
+        except Wanted:
+            raise                                           # a view's read its page makes (`Trading.shown`): named to it
+        except Exception:                                   # noqa: BLE001 — unread: none, never a value of the product
+            return None
 
     def asset(self, coin) -> dict:
         """AN ASSET'S PAGE, ITS STATE (lot 2): its manual trade under way, as the desk follows it (`state`); else its
@@ -1126,11 +1169,17 @@ class Desk:
         out = {"coin": coin, "panel": "prepare", "draft": d, "rev": manual.revision(root, coin),
                "now": None if now is None else str(now),
                "figures": None, "why": None, **blank}
-        if price is None or not d.get("stop") or not d.get("target"):
+        #: THE LEVELS A TICKET NEEDS (framing 74, lot 4): a SIGNED ticket's Target is optional (4A, no revision), its stop
+        #: too under R8 (4B, `revision.stop_optional`) — then its size typed sizes it; the trader's own ticket keeps both
+        #: (mandate §6.7: its circuit exits by them)
+        from openinterests.orders.revision import stop_optional
+        signed = self._signed()
+        unstopped = signed and stop_optional() and not d.get("stop")
+        if price is None or not d.get("stop") and not unstopped or not d.get("target") and not signed:
             return out
         try:
             rec = manual.build(coin=coin, direction=d["direction"], entry={"kind": d["kind"], "price": str(price)},
-                               stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000))
+                               stop=d.get("stop"), target=d.get("target"), now_ms=int(self.clock() * 1000))
             #: ITS RISK AND ITS LEVERAGE CHOSEN FOR THIS TRADE (R6 §2.2), as Approve will write them
             if d.get("risk"):
                 rec["forced_risk_usd"] = d["risk"]
@@ -1138,9 +1187,18 @@ class Desk:
             #: (`sizing.size_at`) — the risk at this price the budget it is read with
             if d.get("size"):
                 rec["forced_qty"] = d["size"]
-                rec["forced_risk_usd"] = _risk_of(d["size"], price, d["stop"])
+                if d.get("stop"):
+                    rec["forced_risk_usd"] = _risk_of(d["size"], price, d["stop"])
+                else:
+                    rec.pop("forced_risk_usd", None)        # no stop, no risk: the size alone (lot 4B)
             if d.get("lev"):
                 rec["forced_leverage"] = int(d["lev"])
+            elif unstopped:
+                #: NO STOP, NO LEVERAGE CHOSEN (R8 §2.3 proposed): the one Hyperliquid holds for this market on the
+                #: account, read — never a value of the product; unread, none (no order, its button says it)
+                held = self._held_leverage(coin)
+                if held:
+                    rec["forced_leverage"] = held
         except manual.Refused as exc:
             return dict(out, why=str(exc)[:1].upper() + str(exc)[1:])
         circuit = self._circuit(coin)
@@ -1150,7 +1208,7 @@ class Desk:
             from openinterests.execution import margin as mg
             from openinterests.app import ui
             from openinterests.ideas import recommendations as recs
-            short, stop = rec["direction"] == "short", Decimal(rec["stop"])
+            short, stop = rec["direction"] == "short", (Decimal(rec["stop"]) if rec.get("stop") else None)
             fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
@@ -1171,8 +1229,10 @@ class Desk:
             #: one past its stop, the bound's, the quote refusing it when a size comes
             from openinterests.ideas import recommendations as recs
             from openinterests.app import ui
-            short, lim, stop = d["direction"] == "short", Decimal(d["entry"]), Decimal(rec["stop"])
-            if ((now >= lim) if short else (now <= lim)) and not ((now >= stop) if short else (now <= stop)):
+            short, lim = d["direction"] == "short", Decimal(d["entry"])
+            stop = Decimal(rec["stop"]) if rec.get("stop") else None
+            if ((now >= lim) if short else (now <= lim)) and not (
+                    stop is not None and ((now >= stop) if short else (now <= stop))):
                 fig = dict(fig, at_quote=True, rr=str(ui.rr_now(recs.as_plan(rec), now) or "—"))
         if fig.get("qty"):
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
@@ -1180,7 +1240,7 @@ class Desk:
             from openinterests.execution import testnet as tn
             from openinterests.orders import sizing
             q, refused = self._draft_quote(coin, rec, d)
-            if d.get("size"):
+            if d.get("size") and rec.get("forced_risk_usd"):
                 fig = dict(fig, forced_usd=rec["forced_risk_usd"])
             if q is None:
                 #: THE RULE REFUSES THE ORDER SHOWN — the free margin short (« Insufficient margin »), the book past
@@ -1196,13 +1256,24 @@ class Desk:
             if q is not None:
                 lim, est, qty = Decimal(q["limit_px"]), Decimal(q["book"]), Decimal(q["qty"])
                 at = lim if d.get("kind") == "limit" else est
+                short = d["direction"] == "short"
+                #: ITS LIQ. PRICE AT THE QUOTE'S LEVERAGE AND PRICE (lot 4): what is sent, never the page's estimate
                 fig = dict(fig, quote=q, qty=f"{qty.normalize():f}", lev=q["leverage"],
-                           risk=f"${Decimal(q['risk_usd']):,}", value=f"${(qty * at).quantize(Decimal(1)):,}")
+                           value=f"${(qty * at).quantize(Decimal(1)):,}",
+                           liq=self._liq(at, q["leverage"], fig.get("lev_max"), short) or fig.get("liq"),
+                           #: NO STOP, NO RISK (lot 4B): the quote carries none, the line says « — »
+                           **({"risk": f"${Decimal(q['risk_usd']):,}"} if q.get("risk_usd") is not None else {}))
                 #: A LIMIT THE BOOK ALREADY REACHES FILLS AT ONCE, never beyond it (Trade Ideas mandate §5.3, the plan's
                 #: bound held until the book): its RR, risk and value estimated at the quote read — « ≈ » —; its size the
                 #: limit's, as any limit's; the fill itself read on the position
-                short = d["direction"] == "short"
-                if d.get("kind") == "limit" and ((est >= lim) if short else (est <= lim)):
+                if d.get("kind") == "limit" and ((est >= lim) if short else (est <= lim)) and not rec.get("stop"):
+                    #: A LIMIT WITHOUT A STOP THE BOOK REACHES (lot 4B): its side said as any limit's; its value at the
+                    #: quote read
+                    side = crossing(q["limit_px"], q["book"]) if crossing else None
+                    if side:
+                        return dict(out, figures=dict(fig, quote=None), why=manual.unusable(d) or side)
+                    fig = dict(fig, at_quote=True, value=f"${(qty * est).quantize(Decimal(1)):,}")
+                elif d.get("kind") == "limit" and ((est >= lim) if short else (est <= lim)):
                     from openinterests.ideas import recommendations as recs
                     from . import ui
                     stop = Decimal(rec["stop"])
@@ -1394,8 +1465,12 @@ class Desk:
                     out.get("panes", {}).pop("Positions", None)
                     out.get("counts", {}).pop("Positions", None)
                     if not fill:
-                        with suppress(Unseen, ArithmeticError, KeyError, TypeError, ValueError):
+                        try:
                             _account_tab(out, self.trading.account_read(account))
+                        except (Unseen, ArithmeticError, KeyError, TypeError, ValueError):
+                            #: NOT READ, SAID (framing 74, lot 3, criterion 9): its lines greyed, none of their gestures
+                            #: offered on figures no longer known (`ui.LIVE_JS`, `oiAccountUnread`)
+                            out["account_unread"] = True
                 else:
                     out["account"] = None                        # no top bar for an account not trading here
             except Wanted:
@@ -1457,16 +1532,18 @@ class Desk:
             #: UX-B1 08, « no change »: today's order on the book, its size the rest read now; « Cancel order »; ITS PRICES
             #: AS HYPERLIQUID HOLDS THEM, each open to « Modify order » (lot L4) — after a change half applied, the truth
             stops = [o for o in book if o.get("isPositionTpsl") and str(o.get("orderType", "")).startswith("Stop")]
-            tps = [o for o in book if o.get("cloid") == rec["cloids"]["target"]]
+            #: EACH LEVEL AS IT RESTS, ELSE ITS RECORD'S — NONE WHEN THE ORDER CARRIES NONE (framing 74, lot 4): « — »
+            tps = [o for o in book if rec["cloids"].get("target") and o.get("cloid") == rec["cloids"]["target"]]
             qty, lim = Decimal(str(resting["sz"])), Decimal(str(resting["limitPx"]))
-            stop = Decimal(str(stops[0]["triggerPx"])) if stops else Decimal(rec["stop"])
-            target = Decimal(str(tps[0]["triggerPx"])) if tps else Decimal(rec["target"])
-            px = lambda x: f"{x.normalize():f}"                                                 # noqa: E731
+            stop = Decimal(str(stops[0]["triggerPx"])) if stops else (Decimal(rec["stop"]) if rec.get("stop") else None)
+            target = Decimal(str(tps[0]["triggerPx"])) if tps else (Decimal(rec["target"]) if rec.get("target") else None)
+            px = lambda x: None if x is None else f"{x.normalize():f}"                         # noqa: E731
+            from openinterests.orders.relay import strategy_trade
             return {"coin": coin, "panel": "prepared", "signed": True, "cancel": "Cancel", "lev": rec["leverage"],
-                    "on_book": True,
+                    "on_book": True, "strategy": strategy_trade(rec),
                     "trade": {"direction": "long" if rec["long"] else "short", "limit": px(lim), "stop": px(stop),
                               "target": px(target), "rr": asset_page._rr_text(lim, stop, target)},
-                    "risk": asset_page._usd(qty * abs(lim - stop)),
+                    "risk": None if stop is None else asset_page._usd(qty * abs(lim - stop)),
                     "size": f"{qty.normalize():f} {ui_short(coin)} · ${(qty * lim).quantize(Decimal(1)):,}"}
         #: FLAT, NOTHING RESTING: ITS HISTORY RECONCILED WHEN A TRADE OF IT IS NOT YET FINAL (Fable's design of
         #: 2026-11-23, C1 — a stop triggered at Hyperliquid, a close made elsewhere; nothing read otherwise)
@@ -1474,7 +1551,7 @@ class Desk:
         #: A NEW PRICE AT THE PRESS (Vincent, 2026-11-19: « New price - confirm again »): its block until pressed or
         #: cancelled — while the account trades here, its entries not paused
         again = self._requoted(coin)
-        if again is not None and self.trading.enabled(account) and not self._paused_or_unseen(account):
+        if again is not None and self.trading.enabled(account) and not self._entries_why(account):
             return again
         out = dict(self._preparation(coin), signed=True)
         #: FLAT AFTER A POSITION THE PAGE FOLLOWED: its stop triggered, all sold, said once (UX-B1 20)
@@ -1483,8 +1560,9 @@ class Desk:
             out.update({"said": said} if said else {})
         if not out.get("not_traded") and not self.trading.enabled(account):
             out["why"] = asset_page.ENABLE
-        elif not out.get("not_traded") and self._paused_or_unseen(account):
-            out["why"] = asset_page.PAUSED                  # UX-B1 10: a position without a stop, on any market
+        elif not out.get("not_traded") and (refused := self._entries_why(account)):
+            #: UX-B1 10: a position without a stop, on any market (R7) — or the account not read whole, its own word (R8)
+            out["why"] = refused
         elif not out.get("not_traded") and not out.get("why"):
             #: A LEVEL NOT SET IS NAMED BY THE BUTTON (manual-trade mandate §1.3, « motif court »; live on Testnet,
             #: 2026-11-19: a Limit without its Target, « Place order » greyed with no word) — the first row missing, in
@@ -1492,14 +1570,18 @@ class Desk:
             out["why"] = asset_page.missing_level(out.get("draft") or {})
         return out
 
-    def _paused_or_unseen(self, account) -> bool:
-        """THE TICKET'S PAUSE: a position without a stop on any market — or the account's dexes not all read (`Unseen`,
-        Codex adversarial re-pass on 9608f53a): paused as its press would be refused, never a view refused."""
+    def _entries_why(self, account) -> str:
+        """THE TICKET'S REFUSAL OF AN ENTRY, "" none: a position without a stop on any market (`PAUSED`) — or the
+        account's dexes not all read (`Unseen`, Codex adversarial re-pass on 9608f53a), refused as its press would be,
+        never a view refused: under R7 the pause, as ever; under R8, which has no pause, its true cause (`ACCOUNT_UNREAD`;
+        adversarial review of R8's final text, finding 2)."""
+        from openinterests.app import asset_page
         from openinterests.orders.relay import Unseen
+        from openinterests.orders.revision import stop_optional
         try:
-            return bool(self.trading.paused(account))
+            return asset_page.PAUSED if self.trading.paused(account) else ""
         except Unseen:
-            return True
+            return asset_page.ACCOUNT_UNREAD if stop_optional() else asset_page.PAUSED
 
     def _signed_net(self, account, coin, hl, opened, pos) -> dict:
         """A SIGNED POSITION'S FEES AND FUNDING SO FAR (scene S-A rehearsal, 2026-11-19: « unknown » on an open position;
@@ -1595,12 +1677,14 @@ class Desk:
             held["held"]["risk"] = "0"
             held["rows"][0][1] = re.sub(r"<span data-r>.*?</span>", "<span data-r></span>", held["rows"][0][1])
         facts = {"qty": hl["size"], "coin": coin, "short": short, "mark": pos["mark"], "entry": hl["entry"]}
-        from openinterests.execution.hl_transport import SLIPPAGE
+        #: ITS GESTURES AS THE RELAY TAKES THEM (Vincent, 2026-11-29: « Remove stop », « Remove Target » — the lines' own
+        #: rule, `relay.line_gestures`)
+        from openinterests.orders.relay import line_gestures
         return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held, "guarded": bool(stops),
+                "may": line_gestures(opened or None, book, coin),
                 **({"said": said} if said else {}),
                 "trade": {"direction": fiche["direction"]}, "cancel": "Cancel" if resting is not None else None,
-                "close_rows": [["Close", f"{size.normalize():f} {ui_short(coin)} · {'Short' if short else 'Long'} · "
-                                f"limit {Decimal(str(SLIPPAGE)) * 100:.0f}% from mid", ""]] + close_estimates(facts, Decimal(1))}
+                "close_rows": close_review(ui_short(coin), size, short, facts)}
 
     def _triggered(self, account, coin, book, opened) -> "dict | None":
         """ITS STOP TRIGGERED, ONCE NO STOP PROTECTS IT (UX-B1 20; §6.5): the stop its entry or « Set stop » placed, by
@@ -1643,9 +1727,15 @@ class Desk:
         px = lambda x: f"{Decimal(str(x)).normalize():f}"                                                   # noqa: E731
         #: THE RISK CONFIRMED (lot L4): what « Move stop » and « Modify order » are bounded by, the Profile's at the quote
         risk = {"risk": str(q["risk_budget_usd"])} if q.get("risk_budget_usd") is not None else {}
+        #: EACH LEVEL THE TICKET CARRIES, NONE MADE UP (framing 74, lot 4): no Target (4A), no stop (4B, R8) — the
+        #: quote's own stop decides (a quote without one was sized without one: `quotes.quote`)
+        stop = d.get("stop") or None
+        if (stop is None) != (q.get("stop") is None):
+            return None, NEW_FIGURES                                    # the ticket's stop and its quote's disagree
         return {**risk, "long": not short, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": int(q["leverage"]),
-                "stop": px(sizing.stop_price(d["stop"], szd, short=short)), "quote": quote_id,
-                "target": px(sizing.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd)),
+                "stop": px(sizing.stop_price(stop, szd, short=short)) if stop else None, "quote": quote_id,
+                "target": px(sizing.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd))
+                if d.get("target") else None,
                 **({"gtc": True} if gtc else {}),
                 #: THE IDEA IT COMES FROM (« Use this plan »), kept with what it opens: what takes the idea (`ideas.taken`)
                 **({"idea": d["origin"]["idea"]} if (d.get("origin") or {}).get("idea") else {})}, ""
@@ -1796,8 +1886,10 @@ class Desk:
         root = Path(self.service._momentum)
         d = manual.draft(root, coin) or {}
         got = (self._per_account("shown").get(coin) or {}).get(memo["id"])
+        from openinterests.orders.revision import stop_optional
+        #: ITS LEVELS AS A TICKET NEEDS THEM (lot 4): the Target optional, the stop too under R8
         if (got is None or got[1] != self._draft_key(d) or int(self.clock() * 1000) - got[2] > self.SHOWN_KEPT_MS
-                or not (d.get("stop") and d.get("target"))):
+                or not (d.get("stop") or stop_optional())):
             self._per_account("requoted").pop(coin, None)
             return None
         limit = d.get("kind") == "limit"
@@ -1808,7 +1900,7 @@ class Desk:
                 "visit_reset": bool(d.get("at_ms") and (d.get("page") or not d.get("rev"))),
                 "now": None if now is None else str(now[0]),
                 "trade": {"direction": d.get("direction"), "kind": d.get("kind"), "limit": d.get("entry") if limit else None,
-                          "stop": d["stop"], "target": d["target"]},
+                          "stop": d.get("stop"), "target": d.get("target")},
                 "quote_full": got[0], "was": memo.get("was"), "again": NEW_PRICE}
 
     def listed(self, coin: str) -> bool:

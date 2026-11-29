@@ -138,7 +138,7 @@ def test_the_position_s_view_shows_the_stop_kept_as_it_rests_and_nothing_of_the_
     own_.put(None, was=own_.sequence(), say=SQ.NOT_PLACED)
     after = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     got = rows(after)
-    assert (got["Stop"], got["Target"], got["RR"], got["Risk"]) == ("$10.000", "— not resting", "—", "$1.00")
+    assert (got["Stop"], got["Target"], got["RR"], got["Risk"]) == ("$10.000", "Set Target ›", "—", "$1.00")
     assert not [x for x in ("Set stop", "New orders paused", "Stop triggered", "Continue", "Placing order") if x in after]
     assert own_.opened("AVAX") is None and s.desk.trading.paused(B) == ""
 

@@ -627,6 +627,7 @@ def test_a_ticket_changed_past_its_page_s_minute_is_drawn_by_its_view_never_froz
     assert _usable(dict(out, ok=True)) and "9.8" in out["panel"]
 
 
+@pytest.mark.usefixtures("r7")                 # the constant measured under R7, the dearer (below)
 @pytest.mark.parametrize("market", ("own", "builder"))
 @pytest.mark.parametrize("net", NETS)
 def test_the_room_a_ticket_still_needs_to_complete_is_what_its_real_preparation_reads(tmp_path, monkeypatch, sdk_types,
@@ -634,13 +635,25 @@ def test_the_room_a_ticket_still_needs_to_complete_is_what_its_real_preparation_
     """`candles.TICKET_ROOM`, what the proposed prices leave in the pages' share, is what the change completing a ticket
     reads on the real preparation after its first view (stop, then Target): its markets, the builders' dexes, its free
     margin — 22 on Hyperliquid's own market, 42 on a builder's (its mode and spot state given by its page's view
-    since framing 74's top bar)."""
+    since framing 74's top bar). SINCE LOT 4 OF FRAMING 74 the Target is optional: the stop completes the ticket."""
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
     _view(s)
-    _prepare(s, {"stop": "10"})
     before = _spent(s, "pages")
-    _usable(_prepare(s, {"target": "12"}))
+    _usable(_prepare(s, {"stop": "10"}))
     assert _spent(s, "pages") - before == cd.ENTRY_JOURNEY[net, market]["completion"] <= cd.TICKET_ROOM
+
+
+@pytest.mark.parametrize("market", ("own", "builder"))
+@pytest.mark.parametrize("net", NETS)
+def test_under_r8_a_ticket_completes_within_the_room_r7_measured(tmp_path, monkeypatch, sdk_types, net, market):
+    """UNDER R8 (in force since 2026-11-29) a blank signed ticket shows the leverage Hyperliquid holds, read in its first
+    view as a page's read (`Desk._held_leverage`): the stop that completes it reads no more than R7's completion — the
+    constant kept, the dearer — and the cold ticket's whole cost is R7's (`TICKET`, the addition's test above)."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
+    _view(s)
+    before = _spent(s, "pages")
+    _usable(_prepare(s, {"stop": "10"}))
+    assert _spent(s, "pages") - before <= cd.ENTRY_JOURNEY[net, market]["completion"] <= cd.TICKET_ROOM
 
 
 def _editor():

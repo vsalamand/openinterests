@@ -89,3 +89,14 @@ def test_the_lines_count_only_inside_the_box(tmp_path):
     assert _hook(tmp_path, '<p>À ratifier</p><div id="oi-checklist"></div>' + lines).returncode == 2
     nested = '<p>À ratifier</p><section id="oi-checklist"><div>' + lines + "</div></section>"
     assert _hook(tmp_path, nested).returncode == 0
+
+
+def test_a_page_of_screens_names_its_product_design_review_or_is_refused(tmp_path):
+    """Vincent, 2026-11-29: « Je veux une review de product design sur ces écrans. Ça devrait être dans le process
+    automatique aussi »."""
+    shots = '<p>Tu valides ces écrans ?</p><img src="a.png" alt="">'
+    r = _hook(tmp_path, shots + _box(KEYS))
+    assert r.returncode == 2 and "product design review" in r.stderr
+    named = _box(KEYS).replace('data-check="revue">un fait', 'data-check="revue">revue produit indépendante : 4/5')
+    assert _hook(tmp_path, shots + named).returncode == 0
+    assert _hook(tmp_path, "<p>Ce qui attend ta décision</p>" + _box(KEYS)).returncode == 0      # no screens
