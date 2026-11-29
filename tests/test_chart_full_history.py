@@ -8,9 +8,9 @@ from 5 000 candles before now, never before 0: the chart opens framed on its rec
 behind them by scrolling or zooming out.
 
 THE BROWSER'S MINUTE (Hyperliquid: 1 200 per minute per address; `candleSnapshot` weighs 20 plus 1 per 60 candles):
-the other units are read ahead at 160 candles, as before, and a unit read ahead reads its whole history once it is
+the other units are read ahead at 400 candles (a desktop chart opens on up to one per 4 px), and a unit read ahead reads its whole history once it is
 chosen — drawn at once, then widened with the same candles in view. The chart keeps its own count of what it spent
-over the last minute, shared by the browser's pages: past its share, nothing is read ahead and a unit drawn reads 160
+over the last minute, shared by the browser's pages: past its share, nothing is read ahead and a unit drawn reads 400
 candles, never its whole history."""
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ pytestmark = pytest.mark.render
 MAIN = "https://api.hyperliquid.xyz/info"
 SEC = {tf: s for _, tf, s in chart.TIMEFRAMES}
 SERVED = 5000                                       # Hyperliquid's most recent candles of a unit, at most
+AHEAD = 400                                         # a unit read ahead (`OI_CANDLES_AHEAD`)
 
 
 def payload(kept=3, stale=0, open_tf="4h"):
@@ -49,7 +50,7 @@ def served(req):
     return [{"t": t * 1000, "o": "10", "h": "10.6", "l": "9.4", "c": "10.1", "v": "5"} for t in ts]
 
 
-def run(steps=None, spent=0, hold=None, page_of=None):
+def run(steps=None, spent=0, hold=None, page_of=None, width=1280):
     """The page opened, `steps(page, release)` played; every candle read, as `(interval, candles asked, candles served,
     start)`. `hold`: the unit whose whole history's read waits until `release()`."""
     playwright = pytest.importorskip("playwright.sync_api")
@@ -79,7 +80,7 @@ def run(steps=None, spent=0, hold=None, page_of=None):
     with playwright.sync_playwright() as pw:
         b = pw.chromium.launch()
         try:
-            page = b.new_page(viewport={"width": 1280, "height": 900})
+            page = b.new_page(viewport={"width": width, "height": 900})
             page.route(MAIN, serve)
             page.route("**/data-api.binance.vision/**", lambda r: r.abort())
             page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
@@ -102,7 +103,7 @@ def run(steps=None, spent=0, hold=None, page_of=None):
 SHOWN = """(() => { const c = document.getElementById('oichart').oiChart, d = c.oiSeries.data(),
   r = c.timeScale().getVisibleLogicalRange();
   return {n: d.length, tf: c.oiTfS, from: d[Math.max(0, Math.round(r.from))].time, to: d[Math.min(d.length - 1,
-          Math.floor(r.to))].time, rfrom: r.from, rto: r.to}; })()"""
+          Math.floor(r.to))].time, rfrom: r.from, rto: r.to, w: document.getElementById('oichart').clientWidth}; })()"""
 
 
 def test_the_unit_drawn_reads_all_the_history_and_opens_on_its_recent_candles():
@@ -114,10 +115,10 @@ def test_the_unit_drawn_reads_all_the_history_and_opens_on_its_recent_candles():
     assert four[0][1] == SERVED and four[0][2] == SERVED, asked       # the whole history asked, all of it drawn
     assert got["n"] == SERVED and got["tf"] == 14400
     #: framed on its recent candles as before — the unit's own window, the history behind them
-    assert got["rfrom"] == pytest.approx(SERVED - chart.FRAMES[14400], abs=1)
-    #: the other units read ahead at 160 candles, each once; never the unit drawn again
+    assert got["rfrom"] == pytest.approx(SERVED - chart.opened_on(14400, got["w"]), abs=1)
+    #: the other units read ahead at 400 candles, each once; never the unit drawn again
     ahead = [a for a in asked if a[0] != "4h"]
-    assert sorted(a[0] for a in ahead) == ["15m", "1d", "1h", "1w"] and all(a[1] == 160 for a in ahead), asked
+    assert sorted(a[0] for a in ahead) == ["15m", "1d", "1h", "1w"] and all(a[1] == AHEAD for a in ahead), asked
     assert len(four) == 1, asked
 
 
@@ -136,10 +137,10 @@ def test_a_unit_read_ahead_is_drawn_at_once_then_widened_on_the_same_candles():
         return at_once, page.evaluate(SHOWN)
     (at_once, widened), asked = run(steps, hold="1h")
     one_h = [a for a in asked if a[0] == "1h"]
-    assert [a[1] for a in one_h] == [160, SERVED], asked              # read ahead, then its whole history
-    assert at_once["tf"] == 3600 and at_once["n"] in (160, 161)       # drawn at once from what was read ahead
+    assert [a[1] for a in one_h] == [AHEAD, SERVED], asked              # read ahead, then its whole history
+    assert at_once["tf"] == 3600 and at_once["n"] in (AHEAD, AHEAD + 1)       # drawn at once from what was read ahead
     #: framed on its unit's own window, as any unit drawn
-    assert at_once["rfrom"] == pytest.approx(at_once["n"] - chart.FRAMES[3600], abs=1), at_once
+    assert at_once["rfrom"] == pytest.approx(max(0, at_once["n"] - chart.opened_on(3600, at_once["w"])), abs=1), at_once
     assert widened["tf"] == 3600 and widened["n"] == SERVED
     #: the same candles in view, the older ones added behind them
     assert (widened["from"], widened["to"]) == (at_once["from"], at_once["to"])
@@ -159,15 +160,15 @@ def test_a_week_s_history_starts_at_zero_never_before():
     assert got["n"] == weeks[-1][2]
 
 
-def test_past_the_chart_s_share_of_the_minute_nothing_is_read_ahead_and_the_unit_drawn_reads_160():
-    """Another page of this browser spent 700 of the minute on candles: this one reads its unit at 160 candles, as
+def test_past_the_chart_s_share_of_the_minute_nothing_is_read_ahead_and_the_unit_drawn_reads_400():
+    """Another page of this browser spent 700 of the minute on candles: this one reads its unit at 400 candles, as
     before the change, and nothing ahead."""
     def steps(page, release):
         page.wait_for_timeout(2500)
         return page.evaluate(SHOWN)
     got, asked = run(steps, spent=700)
-    assert [a[:2] for a in asked] == [("4h", 160)], asked
-    assert got["n"] in (160, 161)
+    assert [a[:2] for a in asked] == [("4h", AHEAD)], asked
+    assert got["n"] in (AHEAD, AHEAD + 1)
 
 
 def test_kept_candles_completed_with_all_the_history_open_on_the_candle_now():
@@ -196,3 +197,21 @@ def test_kept_candles_completed_when_4h_is_chosen_after_another_unit():
     got, asked = run(steps, page_of=payload(kept=120, open_tf="1h"))
     assert [a[1] for a in asked if a[0] == "4h"] == [SERVED], asked
     assert got["tf"] == 14400 and got["n"] == SERVED
+
+
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_chart_opens_on_more_history_the_wider_it_is_never_less_than_its_unit_s_window(width):
+    """« Le chart ne montre pas assez d'historique par défaut » (Vincent, 2026-11-29): a page's chart opens on one candle
+    every `BAR_PX` px of its width — a desktop's 1D chart on more than its four months; a phone's on its unit's window,
+    as before."""
+    def steps(page, release):
+        page.click("#oitf button[data-tf='1d']")
+        page.wait_for_timeout(1500)
+        return page.evaluate(SHOWN)
+    got, _ = run(steps, width=width)
+    shown = got["n"] - got["rfrom"]
+    assert got["tf"] == 86400 and shown == pytest.approx(chart.opened_on(86400, got["w"]), abs=1), got
+    if width >= 1280:
+        assert shown > chart.FRAMES[86400] * 1.5, got
+    else:
+        assert shown == pytest.approx(chart.FRAMES[86400], abs=1), got
