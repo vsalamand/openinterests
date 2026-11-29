@@ -74,6 +74,8 @@ def _surface(p, stack, where):
 def _press(p, line, gesture):
     """One gesture pressed on its surface, its window or sheet filled the same way, Confirm."""
     sel = PRESS["block"][gesture] if line is None else f'{line} [data-lg="{gesture}"]'
+    if line is not None and gesture in ("reduce", "close"):
+        p.click(f'{line} .lgm summary')                       # Reduce and Close behind the line's « ⋯ », its menu
     p.click(sel)
     if gesture in ("move_stop", "move_target"):
         p.wait_for_selector(".pm .pin")
@@ -130,7 +132,7 @@ def test_the_window_has_the_chart_s_preview_only_for_the_asset_shown(stack, brow
         p.wait_for_selector(".pm .pin")
         assert p.evaluate("document.querySelector('.pm').classList.contains('side')") is side, where
         assert bool(p.query_selector(".pm .lvu")) is (not side), where
-        assert p.inner_text(".pm h3") == "Target Long" and p.get_attribute(".pm", "data-line") == "AVAX"
+        assert p.inner_text(".pm h3") == "Target AVAX · Long" and p.get_attribute(".pm", "data-line") == "AVAX"
         assert p.input_value(".pm .pin") == "12.000"                                  # the Target as held
         p.keyboard.press("Escape")
         p.wait_for_selector(".pm", state="detached")
@@ -518,7 +520,7 @@ def test_set_target_from_the_tab_the_list_and_portfolio_the_same_action_signed_s
         stack.hl.sent.clear()
         p.click(f'{line} [data-lg="target"]')
         p.wait_for_selector(".pm .pin")
-        assert p.inner_text(".pm h3") == "Target Long"
+        assert p.inner_text(".pm h3") == "Target AVAX · Long"
         p.fill(".pm .pin", "12")
         p.click(".pm .pmt .pgo")
         _toast(p, "Target set")
@@ -552,11 +554,12 @@ def test_portfolio_s_positions_are_the_account_s_lines_with_their_gestures(stack
 
 #: THE LINE'S CELLS AND BUTTONS, LEFT TO RIGHT: each beside the next, none over another
 BOXES = """(sel => { const L = document.querySelector(sel);
-  const items = [...L.querySelectorAll(':scope > .td')].flatMap(td => td.querySelector('button')
-    ? [...td.querySelectorAll('button')] : [td]);
+  const shown = el => !el.closest('details.lgm:not([open]) .lgmn');  // a closed menu's buttons: its « ⋯ » is the one
+  const items = [...L.querySelectorAll(':scope > .td')].flatMap(td => td.querySelector('button, summary')
+    ? [...td.querySelectorAll('button, summary')].filter(shown) : [td]);
   const inner = el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect();
     return [b.left, b.right]; };
-  return items.map(el => el.tagName === 'BUTTON' ? [el.getBoundingClientRect().left, el.getBoundingClientRect().right]
+  return items.map(el => el.tagName === 'BUTTON' || el.tagName === 'SUMMARY' ? [el.getBoundingClientRect().left, el.getBoundingClientRect().right]
     : inner(el)); })"""
 #: ONE LINE OF TEXT: « asset · side » and every title — each of its parts on the same row
 ONE_ROW = """(el => { const tops = [...el.children].filter(c => c.getBoundingClientRect().width)
