@@ -244,3 +244,20 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
     p.wait_for_function("() => document.getElementById('oiszi').value === '50'")
     assert p.is_enabled('[data-go="place"]')
     srv.server.shutdown()
+
+
+@pytest.mark.journey
+def test_a_long_size_never_squeezes_its_field_out_of_sight(tmp_path, monkeypatch, sdk_types, browser):
+    """CI on 005e5b57 (Linux's wider font, twice): 2,574.5 AVAX typed, its value « ≈ $26,259.90 » beside it took the row
+    and the field, `min-width: 0`, shrank to nothing — hidden while being typed in. The field keeps its room; the value
+    gives way."""
+    s = prepared(tmp_path, monkeypatch)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_selector("#oiszi")
+    _type(p, "987654321.12")
+    assert p.evaluate("document.getElementById('oiszi').getBoundingClientRect().width") >= 48
+    _type(p, "37.37")
+    assert p.input_value("#oiszi") == "37.37"
