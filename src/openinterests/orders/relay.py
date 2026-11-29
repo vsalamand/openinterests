@@ -1768,7 +1768,7 @@ class Trading:
         elif gesture in ("stop", "target", "remove_stop", "remove_target"):
             seq, why = (self._set_stop(f, coin, quote.get("price"), now) if gesture == "stop"
                         else self._set_target(f, rest, coin, quote.get("price"), now) if gesture == "target"
-                        else self._remove(f, rec, rest, coin, gesture[len("remove_"):], now))
+                        else self._remove(f, rec, rest, coin, gesture[len("remove_"):], now, quote.get("price")))
             if seq is None:
                 return None, why
             seq = dict(seq, confirmed=[f"{f['position']}", f"{f['entry']}"])
@@ -1919,7 +1919,7 @@ class Trading:
         return S.stop(coin, not short, f"{px.normalize():f}", now), ""
 
     @staticmethod
-    def _remove(f, rec, rest, coin, role, now) -> tuple:
+    def _remove(f, rec, rest, coin, role, now, shown=None) -> tuple:
         """« REMOVE STOP », « REMOVE TARGET » ON A POSITION HELD (Vincent, 2026-11-29; R8 §1.2 corrected: « voir son stop
         et sa Target posés, déplacés ou retirés par les gestes de l'utilisateur — le stop d'un trade de stratégie jamais
         retiré »): any position, whatever its origin; the stop only under R8 (R7 requires one), never a strategy's; not
@@ -1936,6 +1936,18 @@ class Trading:
         if rest is not None:
             return None, AFTER_ENTRY
         got = S.find(f, role)
+        if shown not in (None, ""):
+            #: THE ONE ITS PAGE SHOWED (adversarial review of these gestures, finding 5: of several Targets, another
+            #: cancelled): its role's order at the price shown — the position's first —, else changed, nothing sent
+            try:
+                px = D(str(shown))
+            except ArithmeticError:
+                raise ValueError("shown") from None
+            same = sorted((x for x in f["listed"].items() if (x[1]["sl"] if role == "stop" else x[1].get("tp"))
+                           and D(str(x[1]["px"])) == px), key=lambda x: (not x[1]["pos"], x[0]))
+            got = same[0] if same else None
+            if got is None:
+                return None, S.CHANGED[role]
         if got is None:
             return None, S.MOVED[role][1]
         return S.remove(coin, f["position"] > 0, role, got[0], now), ""
@@ -2143,6 +2155,11 @@ class Trading:
         before they pass."""
         from openinterests.execution import margin
         from . import moves
+        from .revision import stop_optional
+        if figures["stop"] is None and not stop_optional():
+            #: NEVER CANCELLED TO BE PLACED AGAIN WITHOUT A STOP UNDER R7 (adversarial review of these gestures, finding
+            #: 3: an order placed under R8, R8 reverted — its cancel sent, its placement refused, the account stuck)
+            return None, STOP_REQUIRED
         entry, size = D(figures["limit"]), D(figures["qty"])
         new_stop = D(figures["stop"]) if figures["stop"] is not None else None
         #: AT THE LEVERAGE ITS PLACEMENT SETS — the order's own, its record's — never the account's now (review of
@@ -2181,8 +2198,10 @@ class Trading:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):
             return None, PAUSED
+        #: ITS IDEA KEPT (adversarial review of these gestures, finding 2: re-placed, a strategy's order lost its idea —
+        #: its stop then removable, R8 §1.2)
         plan = dict(figures, long=long, leverage=lev, gtc=True, quote=None,
-                    **({"risk": f"{risk}"} if risk is not None else {}))
+                    **({"risk": f"{risk}"} if risk is not None else {}), **({"idea": rest["idea"]} if rest.get("idea") else {}))
         return dict(S.cancel(coin, rest, now), then=plan), ""
 
     def _step(self, key, account, mine, coin, gesture, quote, own, gid) -> tuple:
@@ -2807,7 +2826,8 @@ class Trading:
             return [position, {"type": "orderStatus", "user": account, "oid": was.get("cloid") or int(was["oid"])}]
         if S.fixed(seq):
             return []
-        listed = [{"type": "frontendOpenOrders", "user": account, **on}] if p["step"] in (S.REST, S.UNPROTECT, S.MODIFY) \
+        listed = [{"type": "frontendOpenOrders", "user": account, **on}] if p["step"] in (S.REST, S.UNPROTECT, S.MODIFY,
+                                                                                         S.REMOVE) \
             else []
         return [position, {"type": "l2Book", "coin": coin}] + listed
 
@@ -3119,7 +3139,7 @@ class Trading:
         #: filled in part or not at all retries on its position alone) —, a modification but a stop's (read by its id,
         #: `_stops`), « Set stop »'s and a cancel's Target placed (`ours`)
         kind, step = sent["kind"], p["step"]
-        if step == S.UNPROTECT or kind != "entry" and (
+        if step in (S.UNPROTECT, S.REMOVE) or kind != "entry" and (
                 step == S.CLOSE and whole or step == S.REST and kind != "close" or step == S.PROTECT
                 or step == S.MODIFY and not S.moving_stop(sent)):
             bodies.append({"type": "frontendOpenOrders", "user": account, **_on(dex_of(sent["coin"]))})

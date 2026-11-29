@@ -43,6 +43,10 @@ from openinterests.execution.hl_transport import SLIPPAGE
 from . import actions as A
 
 LEVERAGE, PROTECT, ENTRY, UNPROTECT, CLOSE, REST = "leverage", "protect", "entry", "unprotect", "close", "rest"
+#: « REMOVE STOP », « REMOVE TARGET »'S OWN STEP — never UNPROTECT, a cleanup any later press of the account carries out
+#: (adversarial review of these gestures, finding 1: an interrupted removal signed by an unrelated press, hours later):
+#: interrupted, it dies with its page, as « Set stop »'s
+REMOVE = "remove"
 MAX_CLOSES = 3
 #: WHAT THE PAGE SAYS AT THE END (none when the position is open: the page shows it)
 NOT_PLACED, STOP_REFUSED, NOT_FILLED = "Not placed", "Stop not placed", "Not filled"
@@ -55,6 +59,8 @@ CANCELLED, NOT_CANCELLED, NO_TARGET, STOP_SET = "Cancelled", "Not cancelled", "T
 TARGET_SET = "Target set"
 #: « REMOVE STOP », « REMOVE TARGET » ON A POSITION HELD (Vincent, 2026-11-29; R8 §1.2, §2.1 corrected)
 REMOVED = {"stop": "Stop removed", "target": "Target removed"}
+#: ITS ORDER CHANGED ELSEWHERE BEFORE ITS CANCEL WAS SENT: nothing of it done
+CHANGED = {"stop": "Stop changed - confirm again", "target": "Target changed - confirm again"}
 NOTHING = "Nothing to protect"
 #: THE MANAGEMENT GESTURES' ENDS (lot L4), the trader's words where it has them (`asset_page`, `moveNow`, `orderNow`)
 MODIFY, REDUCE = "modify", "reduce"
@@ -144,7 +150,7 @@ def remove(coin: str, long: bool, role: str, oid, now_ms: int) -> dict:
     """« Remove stop », « Remove Target » (Vincent, 2026-11-29: « Un stop ou une target sont optionnels et peuvent être
     supprimés après une entrée, même si un trader est en position »): the trigger Hyperliquid lists for the position,
     cancelled by its oid — that order alone —, read back gone."""
-    return _new("remove", UNPROTECT, coin, now_ms, long=long, role=role, oids=[int(oid)], say=REMOVED[role])
+    return _new("remove", REMOVE, coin, now_ms, long=long, role=role, oids=[int(oid)], say=REMOVED[role])
 
 
 def change(coin: str, long: bool, mods: list, now_ms: int, *, says: tuple, order: "dict | None" = None,
@@ -420,6 +426,10 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = None, STOP_SET if seq["kind"] == "stop" else TARGET_SET
         elif seq["step"] == UNPROTECT and not leftover(seq, f):
             seq, say = None, seq.get("say")
+        elif seq["step"] == REMOVE and not leftover(seq, f):
+            #: ITS ORDER GONE: REMOVED BY ITS CANCEL ONLY — never sent, gone otherwise (moved elsewhere: another oid;
+            #: adversarial review of these gestures, finding 4), changed, said so, its record kept
+            seq, say = None, seq["say"] if seq.get("sent") else CHANGED[seq["role"]]
         elif seq["step"] == MODIFY and seq.get("order") and f["position"]:
             seq, say = _filled(seq, f), None
         elif seq["step"] == MODIFY and seq["i"] >= len(seq["mods"]):
@@ -470,7 +480,7 @@ def on_position(seq: dict) -> bool:
     """« Reduce », « Set stop », « Move target », begun with the position their press confirmed (`relay._begin`,
     `relay._manage`: its signed size and entry price) — THEIR OWN STEP ONLY: what follows it on the read-back (a stop
     placed on a position closed meanwhile, removed) is never held back by it; a sequence begun before this: not judged."""
-    own = {"reduce": REDUCE, "stop": PROTECT, "target": PROTECT, "remove": UNPROTECT, "modify": MODIFY}.get(seq["kind"])
+    own = {"reduce": REDUCE, "stop": PROTECT, "target": PROTECT, "remove": REMOVE, "modify": MODIFY}.get(seq["kind"])
     return own is not None and seq["step"] == own and "confirmed" in seq and not seq.get("order")
 
 
@@ -535,7 +545,7 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
                  o["sz"] if D(o["sz"]) else (seq.get("order") or {}).get("qty")), trigger_px=m["px"],
                              tpsl="sl" if m["role"] == "stop" else "tp", cloid=o.get("cloid")))
         return A.modify(oid, w, expires_after=expires_after), seq
-    if step in (UNPROTECT, REST):
+    if step in (UNPROTECT, REST, REMOVE):
         #: A REST STILL RESTING IS REMOVED BEFORE ANY PROTECTION: never a stop gone while it can still fill — a limit's
         #: record's, or an entry's own limit (`recover`, rule 3)
         rest = _rest(seq, f)
@@ -644,7 +654,7 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         return stopped(seq)
     if step == REDUCE:
         return None, REDUCED if abs(f["position"]) < D(seq["held"]) else NOT_REDUCED
-    if step == UNPROTECT:
+    if step in (UNPROTECT, REMOVE):
         return ready(seq, f)
     if step == REST:
         if kind == "close":

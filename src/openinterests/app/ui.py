@@ -1607,7 +1607,8 @@ function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPrice
     //: ITS LEVEL REMOVED WHERE THE RELAY TAKES IT (Vincent, 2026-11-29; the line's `data-rm`, `relay.line_gestures`)
     remove:/^move_/.test(lg)&&(" "+(L.dataset.rm||"")+" ").indexOf(" "+lg.slice(5)+" ")>=0?{
       word:lg==="move_stop"?"Remove stop":"Remove Target",
-      go:function(){if(busy())return;W0.close();lineGo(b,L,lg,"remove_"+lg.slice(5),null);}}:null};}
+      //: THE PRICE IT SHOWS NAMED (the review of these gestures, finding 5): of several, that one removed
+      go:function(){if(busy())return;W0.close();lineGo(b,L,lg,"remove_"+lg.slice(5),L.dataset[lg.slice(5)]||null);}}:null};}
 //: « SET TARGET » (framing 74, §4.3): the Target's window, its gesture `target` (`relay._set_target`)
 var LG={stop:["stop","stop"],target:["target","target"],move_stop:["stop","move_stop"],move_target:["target","move_target"]};
 //: THE BLOCK'S LEVEL REMOVED FROM ITS WINDOW (Vincent, 2026-11-29; `asset_page`'s `data-rm`): a position's « Remove stop »,
@@ -1615,7 +1616,7 @@ var LG={stop:["stop","stop"],target:["target","target"],move_stop:["stop","move_
 window.oiBlockRemove=function(key){var P=document.querySelector("#oiprep[data-signed]");if(!P||busy())return;
   var row=P.querySelector('[data-row="'+key+'"] [data-menu]');if(!row)return;
   if(window.oiPriceWindow)oiPriceWindow.close();
-  if(P.dataset.kind==="held")return run(row,"remove_"+key,null,null,true);
+  if(P.dataset.kind==="held")return run(row,"remove_"+key,row.dataset.v||null,null,true);
   run(row,"modify",null,{key:key,remove:true},true);};
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-lg]"),L=b&&lineOf(b);if(!L)return;
   e.preventDefault();e.stopPropagation();

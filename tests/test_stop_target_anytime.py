@@ -49,7 +49,7 @@ def _oid(t, tpsl):
 
 
 def _cancels(t):
-    return [(c["a"], c["o"]) for p in t.hl_.sent for c in p["action"]["cancels"]]
+    return [(c["a"], c["o"]) for p in t.hl_.sent for c in p["action"].get("cancels", ())]
 
 
 def _elsewhere(t):  # noqa: F811
@@ -223,3 +223,58 @@ def test_its_step_is_judged_on_the_position_its_press_confirmed():
     the relay's « Position changed »)."""
     from openinterests.orders import sequences as SQ
     assert SQ.on_position(dict(SQ.remove("AVAX", True, "stop", 7, 1), confirmed=["1.5", "10.5"]))
+
+
+# -- the adversarial review of these gestures (head b9da675e), each finding a test ------------------------------------
+
+def test_an_interrupted_removal_dies_with_its_page_never_signed_by_a_later_press(t):  # noqa: F811
+    """Finding 1: « Remove Target » prepared, never signed nor relayed (its page gone), then — past its life — « Move
+    stop » pressed: never the old cancel handed back to sign, never « Target removed »; the press asked is the one done."""
+    from tests.test_orders_relay import call
+    _held(t)
+    tp = _oid(t, "tp")
+    first = call(t, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "remove_target", "gid": "a" * 32})
+    assert first[0] == 200 and first[1].get("id")
+    t.clock_.t += 120
+    assert play(t, "move_stop", price="10.2")[1]["say"] == "Stop updated"
+    assert _cancels(t) == [] and tp in t.hl_.resting
+
+
+def test_a_strategy_s_order_keeps_its_idea_through_a_cancel_and_re_place(t, r8):  # noqa: F811
+    """Finding 2: « Remove Target » on a strategy's order on the book re-places it — its record still the idea's: its
+    stop never removable after (R8 §1.2)."""
+    _resting(t, idea="an-idea")
+    assert play(t, "modify", key="target", remove=True)[1]["say"] == "Order updated"
+    assert own(t).opened("AVAX").get("idea") == "an-idea"
+    assert play(t, "modify", key="stop", remove=True) == (409, {"say": RL.STRATEGY_STOP})
+
+
+def test_under_r7_a_stopless_order_is_never_cancelled_to_be_placed_again_without_its_stop(t, r8):  # noqa: F811
+    """Finding 3: an order without a stop placed under R8, R8 then reverted: « Add › Target » refused before anything is
+    cancelled — never a cancel then a placement R7 refuses, the account's sequence stuck."""
+    _resting(t, stop=None, target=None)
+    revision.CONTRACT = "R7"
+    assert play(t, "modify", key="target", price="12") == (409, {"say": RL.STOP_REQUIRED})
+    assert t.hl_.sent == [] and [v for v in t.hl_.resting.values() if "orig" in v]
+
+
+def test_a_trigger_moved_elsewhere_before_its_removal_is_never_said_removed(t, r8):  # noqa: F811
+    """Finding 4: the Target moved from another client before the removal's fetch (a new oid): nothing of ours sent —
+    never « Target removed », its record kept."""
+    from tests.test_orders_relay import call
+    _held(t)
+    tp = _oid(t, "tp")
+    x = call(t, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "remove_target", "gid": "c" * 32})[1]
+    assert x.get("id")
+    t.hl_.resting[tp + 100] = dict(t.hl_.resting.pop(tp), px="13")
+    end = play(t, "remove_target", gid="c" * 32)
+    assert end[1].get("say") != "Target removed" and tp + 100 in t.hl_.resting
+    assert own(t).opened("AVAX")["target"] is not None
+
+
+def test_of_several_take_profits_the_one_shown_is_the_one_removed(t):  # noqa: F811
+    """Finding 5: a ladder of Targets placed elsewhere — the removal names the price the line shows, that order alone."""
+    _elsewhere(t)
+    t.hl_.resting[9] = {"c": "0x" + "3" * 32, "tpsl": "tp", "px": "13", "b": False, "pos": True, "sz": "0.0"}
+    assert play(t, "remove_target", price="13")[0] == 200
+    assert _cancels(t) == [(1, 9)] and 8 in t.hl_.resting
