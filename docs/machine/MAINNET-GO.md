@@ -1,6 +1,6 @@
 # Mainnet trading — the GO and how it is checked (2026-11-22)
 
-Capital contract, R7, point 2: « Le Mainnet n'est servi qu'après le GO d'ouverture de Vincent, nommant le commit et le
+Capital contract, R8, point 2: « Le Mainnet n'est servi qu'après le GO d'ouverture de Vincent, nommant le commit et le
 nom. » Vincent, 2026-11-22: « Un seul mécanisme, mais deux portées distinctes : mon essai privé, limité au compte et aux
 bornes de mon futur GO, puis l'ouverture sur un GO distinct. Le mot de passe ne doit pas être la seule restriction de
 l'essai privé. Le code doit vérifier la version réellement installée et ne pas pouvoir modifier sa propre
@@ -66,7 +66,7 @@ jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne s
 itself refuses a commit that is not on `main`). Since then the GO's `commit` names the release served, carried by the
 agent — no longer a commit Vincent named. The last written in the GO on his word is 041e683f (the opening); the last he
 named in a GO of his is 195d20ea (« Go », 2026-11-28), never served, 1184537c replacing it after its fix. What stays his: writing a
-GO, its scope, window and origin, and opening or closing trading as a decision. The capital contract (R7, point 2)
+GO, its scope, window and origin, and opening or closing trading as a decision. The capital contract (R8, point 2)
 describes the opening GO; this reading of it is Vincent's of 2026-11-29.
 
 The swap starts only if the GO holds now for the release served (network mainnet, that commit, a scope and an origin,

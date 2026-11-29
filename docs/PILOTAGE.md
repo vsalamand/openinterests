@@ -52,7 +52,7 @@ de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne s
 `vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`1184537c`** (fusion de #1564 : écran de trading lots 1–2, flux Binance), installé par l'agent et trading
 rouvert le 2026-11-28 à 23:41 UTC (`deploy/mainnet-swap.sh`). La page d'accueil est sur `openinterests.trade`, l'application sur `app.`. **Testnet tourne seul sur
 `vps-fr`, `64.31.63.249`** (Dedibox VPS-START-2-XS). Mandat : `docs/machine/BETA-MAINNET-MANDATE.md` ; activation :
-`docs/machine/MAINNET-GO.md` ; contrat de capital R7.
+`docs/machine/MAINNET-GO.md` ; contrat de capital R8.
 
 **L'incident du 2026-11-26 : l'accès root à Mainnet perdu, la machine réinstallée.** Entre 12:42 et 13:38 UTC, `sshd`
 a cessé d'accepter la clé root ; l'app, elle, servait normalement. La console Dedibox d'un VPS n'offre ni console ni
@@ -99,7 +99,7 @@ marque « servi ici » gagnée sur `vps-mainnet` le 2026-11-27 ; #1553, les règ
 l'accord de Vincent seulement pour ce qui ne se défait pas ; #1554, les relecteurs, trois agents en lecture seule
 (`.claude/agents/`, sur Sonnet, Opus et Fable), Codex en second avis facultatif.
 
-**Contraintes actives.** Contrat de capital R7 ; mutations ciblées du défaut exigées, campagne complète seulement sur
+**Contraintes actives.** Contrat de capital R8 ; mutations ciblées du défaut exigées, campagne complète seulement sur
 demande de Vincent ; déploiement autonome Testnet seul, Mainnet par l'agent dès la preuve complète d'un commit de `main`, sous le GO en vigueur (Vincent, 2026-11-29) ;
 **GitHub Actions** : ≈ 18 800 min facturées en novembre (hors budget par décision de Vincent) ; aucun achat sans
 Vincent.

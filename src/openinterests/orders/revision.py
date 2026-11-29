@@ -12,7 +12,7 @@ before it. The Target's being optional (lot 4A) depends on no revision: R7 never
 from __future__ import annotations
 
 #: THE REVISION OF `docs/CONTRAT-CAPITAL.md` IN FORCE — its heading's « (révision R<n>) »
-CONTRACT = "R7"
+CONTRACT = "R8"
 
 
 def number(rev: "str | None" = None) -> int:

@@ -18,7 +18,7 @@ ce dépôt est tout le système.
 | Chemin | Rôle |
 |---|---|
 | `docs/PILOTAGE.md` et le mandat qu'il désigne sous `docs/machine/` | l'état courant ; le chantier en cours, ratifié par Vincent, révisions datées en tête |
-| `docs/CONTRAT-CAPITAL.md` | le contrat de capital, révision R7, protégé par son empreinte (plus bas) |
+| `docs/CONTRAT-CAPITAL.md` | le contrat de capital, révision R8, protégé par son empreinte (plus bas) |
 | `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md`, `BETA-MAINNET-MANDATE.md`, `MAINNET-GO.md` | Testnet ; le chemin vers Mainnet ; la bêta ouverte |
 | `tests/fixtures/` sous un `VALIDATED.json`, `tests/fixtures/ux/` | les écrans et textes validés par Vincent |
 | `.claude/rules/` | les règles d'un domaine, chargées avec ses fichiers : `ci.md`, `mainnet.md`, `capital.md`, `ecrans.md` |
@@ -61,7 +61,7 @@ Le contrat de capital, `docs/CONTRAT-CAPITAL.md`, et son empreinte en vigueur �
 hashée que Vincent décide ; `tests/test_harness_rules.py` la compare au fichier :
 
 ```
-sha256 ef59386ec686309170047b62df0fd9d681ab81ccf6efa5a647914836cd7ae3ad
+sha256 4b064e45f8f36590cda5fbab848468dd5bab91c5c308ca4997550e4187d504f5
 ```
 
 ## Décider et avancer
