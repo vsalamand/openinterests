@@ -111,7 +111,7 @@ def test_the_tab_has_the_position_tab_s_figures_for_every_position():
     assert rows == ["ETH", "SOL", "xyz:NVDA"]
     eth = re.search(r'<div class="apr" data-coin="ETH"[^>]*>(.*?)</div>', tab).group(1)
     eth = " ".join(re.sub(r"<[^>]+>", " ", eth).split())
-    assert eth == "ETH Short 5× 0.5 ETH $865.05 $1,768.0 $1,730.1 +$18.95 +10.7% $2,078.3 $1,820.0 $1,650.0 Reduce Close"
+    assert eth == "ETH Short 5× 0.5 ETH $865.05 $1,768.0 $1,730.1 +$18.95 +10.7% $2,078.3 $1,820.0 $1,650.0 Reduce or close Reduce Close"
     #: an asset's page link on each name
     assert '<a class="pnm" href="/asset/xyz-nvda/">' in tab
     assert account_bar.tab({"positions": [], "available": None}) == ""

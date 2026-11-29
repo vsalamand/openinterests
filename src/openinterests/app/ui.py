@@ -644,6 +644,16 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .lgk{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;min-width:30px;padding:0}
 .lgk svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .lgs{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* REDUCE AND CLOSE BEHIND ONE BUTTON, ITS MENU (Vincent, 2026-11-29: « éventuellement un bouton avec un menu déroulant »;
+   the product design review: a « × » closing a position beside the windows' « × », never one click) */
+.lgm{position:relative}.lgm>summary{list-style:none;min-height:28px;border-radius:8px;border:1px solid var(--oi-line2);
+ color:var(--oi-text);background:none;cursor:pointer}.lgm>summary::-webkit-details-marker{display:none}
+.lgmn{position:absolute;right:0;top:calc(100% + 4px);z-index:30;display:flex;flex-direction:column;gap:4px;padding:6px;
+ min-width:120px;border-radius:10px;background:var(--oi-raise);border:1px solid var(--oi-line2);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.lgmn .lgb{text-align:left;min-height:34px}
+/* in the bar's list, which scrolls: the menu opens in the card's flow, never cut by its edge */
+.cpop .lgmn{position:static;margin-top:6px;box-shadow:none}
+@media (max-width:899px){.lgk,.lgm>summary{width:40px;min-width:40px;min-height:40px}.lga{gap:10px}}
 .pm .pat{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm .pat:empty{display:none}
 .pm .prm{display:block;margin:8px 2px 0 auto;padding:0;background:none;border:0;color:var(--oi-sub);cursor:pointer;
  font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}.apc4{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
@@ -1603,7 +1613,8 @@ function lineReduce(b,L){var v="0.5",S=lineSheet("Reduce",L,"reduce"),size=Strin
 //: price now, its RR on the position's own prices, what each level gives it —; CONFIRM AS THE BLOCK'S (above): the field
 //: as typed, the window closed at once, the line's price carrying the wait
 function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPriceWindow;
-  return {coin:L.dataset.coin,line:L.dataset.coin,side:sh?"Short":"Long",
+  //: ITS TITLE NAMES THE ASSET (product design review, 2026-11-29: from the bar's list, which position is touched?)
+  return {coin:L.dataset.coin,line:L.dataset.coin,side:(L.dataset.coin?L.dataset.coin+" \u00b7 ":"")+(sh?"Short":"Long"),
     mv:function(){return {direction:sh?"short":"long",reference:"price"};},
     set:{entry:L.dataset.entry,stop:L.dataset.stop,target:L.dataset.target},
     at:function(o,k){if(!L.dataset.size||!L.dataset.entry)return "";
@@ -1624,6 +1635,9 @@ window.oiBlockRemove=function(key){var P=document.querySelector("#oiprep[data-si
   if(window.oiPriceWindow)oiPriceWindow.close();
   if(P.dataset.kind==="held")return run(row,"remove_"+key,row.dataset.v||null,null,true);
   run(row,"modify",null,{key:key,remove:true},true);};
+//: A LINE'S MENU (Reduce, Close) CLOSED BY A PRESS ELSEWHERE, AND BY ITS OWN CHOICE
+document.addEventListener("click",function(e){[].forEach.call(document.querySelectorAll("details.lgm[open]"),function(m){
+  if(!m.contains(e.target)||e.target.closest("[data-lg]"))m.open=false;});},true);
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-lg]"),L=b&&lineOf(b);if(!L)return;
   e.preventDefault();e.stopPropagation();
   //: ITS SURFACE KNOWN AT THE PRESS (review of lot 3, finding 2: drawn again meanwhile, the button pressed is no longer in it)

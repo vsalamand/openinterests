@@ -82,8 +82,7 @@ PEN = '<svg class="lgi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L
 #: A LINE'S BUTTONS AS ICONS (Vincent, 2026-11-29, on the built screens: « Utilise des icônes plutôt que du texte literal
 #: sur tous les boutons pour gagner de la place »): the word kept for a screen reader and as the tooltip; « Set stop » and
 #: « Set Target » keep their amber, the signal of a level missing
-ICON = {"stop": "M12 5v14M5 12h14", "target": "M12 5v14M5 12h14", "reduce": "M5 12h14",
-        "close": "M6 6l12 12M18 6L6 18"}
+ICON = {"stop": "M12 5v14M5 12h14", "target": "M12 5v14M5 12h14", "exit": "M5 12h.01M12 12h.01M19 12h.01"}
 
 
 def _icon(gesture: str, word: str, cls: str, extra: str = "") -> str:
@@ -128,7 +127,13 @@ def _acts(p: dict) -> str:
     """« REDUCE » AND « CLOSE », each today's (its part and its review, then Confirm), greyed while the limit still
     fills (`AFTER_ENTRY`, the position's block's own rule)."""
     off = "" if _may(p)["reduce"] else " disabled"
-    return _icon("reduce", "Reduce", "lgb", off) + _icon("close", "Close", "lgb lgc")
+    #: BEHIND ONE BUTTON, ITS MENU (Vincent, 2026-11-29: « éventuellement un bouton avec un menu déroulant »; the product
+    #: design review: a position never closed in one click by a « × » like the windows')
+    return ('<details class="lgm"><summary class="lgk" title="Reduce or close">'
+            f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{ICON["exit"]}"></path></svg>'
+            '<span class="lgs">Reduce or close</span></summary><div class="lgmn">'
+            f'<button type="button" class="lgb" data-lg="reduce"{off}>Reduce</button>'
+            '<button type="button" class="lgb lgc" data-lg="close">Close</button></div></details>')
 
 
 def _close_review(p: dict) -> list:
