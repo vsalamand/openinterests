@@ -641,6 +641,9 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
  font:inherit;font-size:var(--oi-fs-sm);font-weight:500;white-space:nowrap;cursor:pointer}
 .lgb.lgc{border-color:rgba(251,113,133,.45);color:var(--oi-down)}.lgb[disabled]{opacity:.45;cursor:default}
 .lga{display:flex;gap:6px;justify-content:flex-end}
+.lgk{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;min-width:30px;padding:0}
+.lgk svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.lgs{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .pm .pat{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm .pat:empty{display:none}
 .pm .prm{display:block;margin:8px 2px 0 auto;padding:0;background:none;border:0;color:var(--oi-sub);cursor:pointer;
  font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}.apc4{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
@@ -655,6 +658,7 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .apos .aph .th{white-space:nowrap}
 .apos .apr .an{flex-wrap:nowrap}.apos .apr .an em,.apos .apr .lgi{display:none}
 .apos .apr .setstp{padding:0 6px}.apos .apr .lgb{padding:0 6px}.apos .apr .lgv{padding:0 6px}.apos .apr .lga{gap:4px}
+.apos .apr .lgk{padding:0}
 .bpanel .apos .apr .an .nm{display:none}
 /* PORTFOLIO'S, WIDER: its leverage and « Not managed » said, as its rows said them */
 .posx .apos .apr .an em{display:inline}
@@ -668,7 +672,7 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
  .apos .apr{grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0}.apos .apr .an,.apos .apr .lga{grid-column:1/-1}
  .apos .apr .td:not(.an):not(.lga)::before{content:attr(data-l);display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
  .apos .apr .an{flex-wrap:wrap}.apos .apr .an em,.apos .apr .lgi{display:inline}
- .apos .apr .setstp{padding:0 12px}.apos .apr .lgb{padding:0 10px}.apos .apr .lgv{padding:0 8px}.apos .apr .lga{gap:6px}}
+ .apos .apr .setstp{padding:0 12px}.apos .apr .lgb{padding:0 10px}.apos .apr .lgv{padding:0 8px}.apos .apr .lga{gap:6px}.apos .apr .lgk{padding:0}}
 """
 
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'

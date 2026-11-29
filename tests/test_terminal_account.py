@@ -97,7 +97,7 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_its_window_in_place
     fig = _fig(STATES, BOOK)
     for html in (account_bar.tab(fig), account_bar.listing(fig)):
         line = html[html.index('data-coin="xyz:NVDA"'):]
-        assert '<button type="button" class="setstp" data-lg="stop">Set stop</button>' in line
+        assert 'class="setstp lgk" data-lg="stop" title="Set stop">' in line and '<span class="lgs">Set stop</span>' in line
         eth = html[html.index('data-coin="ETH"'):html.index('data-coin="SOL"')]
         assert "Set stop" not in eth and "$1,820.0" in eth
 

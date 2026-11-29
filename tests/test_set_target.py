@@ -195,7 +195,7 @@ def test_a_line_without_a_target_offers_set_target_amber_as_set_stop_in_the_tab_
         p["may"] = {"move_stop": True, "reduce": True, "set_target": True}
     for html in (account_bar.tab(fig), account_bar.listing(fig)):
         line = _line(html, fig["positions"][0]["coin"])
-        assert '<button type="button" class="setstp" data-lg="target">Set Target</button>' in line
+        assert 'class="setstp lgk" data-lg="target" title="Set Target">' in line and '<span class="lgs">Set Target</span>' in line
     #: ITS LIMIT STILL FILLING: none offered, « — »
     for p in fig["positions"]:
         p["may"] = {"move_stop": False, "reduce": False, "set_target": False}

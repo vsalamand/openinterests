@@ -79,6 +79,17 @@ def _side(p: dict) -> str:
 
 #: A PRICE THAT OPENS ITS WINDOW (the mockup of framing 74, `mockup-1280.html`: its value and a pencil)
 PEN = '<svg class="lgi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg>'
+#: A LINE'S BUTTONS AS ICONS (Vincent, 2026-11-29, on the built screens: « Utilise des icônes plutôt que du texte literal
+#: sur tous les boutons pour gagner de la place »): the word kept for a screen reader and as the tooltip; « Set stop » and
+#: « Set Target » keep their amber, the signal of a level missing
+ICON = {"stop": "M12 5v14M5 12h14", "target": "M12 5v14M5 12h14", "reduce": "M5 12h14",
+        "close": "M6 6l12 12M18 6L6 18"}
+
+
+def _icon(gesture: str, word: str, cls: str, extra: str = "") -> str:
+    return (f'<button type="button" class="{cls} lgk" data-lg="{gesture}"{extra} title="{word}">'
+            f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{ICON[gesture]}"></path></svg>'
+            f'<span class="lgs">{word}</span></button>')
 
 
 def _may(p: dict) -> dict:
@@ -101,7 +112,7 @@ def _stop(p: dict) -> str:
     on the position's line (decision of 2026-11-27) —; its price a button where « Move stop » is permitted, else shown
     without being one (a position opened elsewhere: no risk recorded here, R7 §1.2)."""
     if p["stop"] is None:
-        return '<button type="button" class="setstp" data-lg="stop">Set stop</button>'
+        return _icon("stop", "Set stop", "setstp")
     return _price_button("move_stop", "Move stop", p["stop"]) if _may(p)["move_stop"] else _px(p["stop"])
 
 
@@ -110,15 +121,14 @@ def _target(p: dict) -> str:
     74, §4.3, its mockup), the same price window — « — » while its limit still fills (its Target attached to it)."""
     if p["target"] is not None:
         return _price_button("move_target", "Move Target", p["target"])
-    return '<button type="button" class="setstp" data-lg="target">Set Target</button>' if _may(p)["set_target"] else "—"
+    return _icon("target", "Set Target", "setstp") if _may(p)["set_target"] else "—"
 
 
 def _acts(p: dict) -> str:
     """« REDUCE » AND « CLOSE », each today's (its part and its review, then Confirm), greyed while the limit still
     fills (`AFTER_ENTRY`, the position's block's own rule)."""
     off = "" if _may(p)["reduce"] else " disabled"
-    return (f'<button type="button" class="lgb" data-lg="reduce"{off}>Reduce</button>'
-            '<button type="button" class="lgb lgc" data-lg="close">Close</button>')
+    return _icon("reduce", "Reduce", "lgb", off) + _icon("close", "Close", "lgb lgc")
 
 
 def _close_review(p: dict) -> list:
