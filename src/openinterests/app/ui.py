@@ -644,8 +644,9 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
 /* ITS COLUMNS ONE GRID FOR EVERY LINE AND THE HEADER (subgrid), NONE NARROWER THAN ITS CONTENT (the built screens of lots 3
    and 4: « 1.91 AVAX$10.500 », the Target's button under « Reduce »); too wide for the panel, the table scrolls in it */
-.apos{font-variant-numeric:tabular-nums;display:grid;grid-template-columns:minmax(max-content,1.6fr)
- repeat(3,minmax(max-content,1fr)) repeat(3,minmax(max-content,.9fr)) max-content;column-gap:16px;overflow-x:auto}
+.apos{font-variant-numeric:tabular-nums;display:grid;grid-template-columns:minmax(min-content,1.6fr)
+ repeat(3,minmax(max-content,1fr)) repeat(3,minmax(min-content,.9fr)) max-content;column-gap:10px;overflow-x:auto}
+.apos .aph .th{white-space:normal}
 .apos .aph,.apos .apr{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center}
 .apos .aph{padding:6px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm);border-bottom:1px solid var(--oi-line)}
 .apos .apr{padding:6px 0;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm);color:var(--oi-text)}

@@ -488,3 +488,17 @@ def test_the_tab_s_line_at_1280_its_cells_and_buttons_never_over_each_other(stac
     cells = p.evaluate(f"""[...document.querySelector({json.dumps(line)}).querySelectorAll(':scope > .td')]
       .map(t => t.getBoundingClientRect().left)""")
     assert [round(x) for x in heads] == [round(x) for x in cells]
+
+
+def test_the_tab_at_1280_shows_its_gestures_without_scrolling(stack, browser):
+    """The built screens of lots 3 and 4 (1280 × 900): the tab's line whole in its panel — Reduce and Close in view, never
+    behind a sideways scroll."""
+    p = _held(stack, browser)
+    _surface(p, stack, "tab")
+    assert p.evaluate("(() => { const a = document.querySelector('.apos'); return a.scrollWidth <= a.clientWidth; })()"), \
+        p.evaluate("(() => { const a = document.querySelector('.apos'); return [a.scrollWidth, a.clientWidth]; })()")
+    for g in ("reduce", "close"):
+        box = p.evaluate(f"(() => {{ const b = document.querySelector({json.dumps(LINE['tab'] + ' [data-lg=' + g + ']')})"
+                         ".getBoundingClientRect(), a = document.querySelector('.apos').getBoundingClientRect();"
+                         " return b.right <= a.right + 0.5; })()")
+        assert box, g
