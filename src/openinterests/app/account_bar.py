@@ -84,9 +84,11 @@ PEN = '<svg class="lgi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L
 def _may(p: dict) -> dict:
     """ITS GESTURES AS THE RELAY WOULD TAKE THEM (`orders.relay.line_gestures`, set by `account_read`): « Move stop »
     never unless said — a position opened elsewhere has no risk recorded here (R7 §1.2) —, « Reduce » unless its limit
-    still fills; close, « Set stop » and « Move Target » any position's."""
+    still fills, « Set Target » neither (its Target attached to the limit); close, « Set stop » and « Move Target » any
+    position's."""
     may = p.get("may") or {}
-    return {"move_stop": bool(may.get("move_stop")), "reduce": may.get("reduce", True) is not False}
+    return {"move_stop": bool(may.get("move_stop")), "reduce": may.get("reduce", True) is not False,
+            "set_target": may.get("set_target", True) is not False}
 
 
 def _price_button(gesture: str, word: str, x) -> str:
@@ -104,9 +106,11 @@ def _stop(p: dict) -> str:
 
 
 def _target(p: dict) -> str:
-    """ITS TARGET, A BUTTON (« Move Target », its price window); none, « — » — no gesture sets one yet (framing 74,
-    §4.3: « Set Target », to be built; the relay has none, `relay.GESTURES`)."""
-    return _price_button("move_target", "Move Target", p["target"]) if p["target"] is not None else "—"
+    """ITS TARGET, A BUTTON (« Move Target », its price window); none, « Set Target » in amber as « Set stop » (framing
+    74, §4.3, its mockup), the same price window — « — » while its limit still fills (its Target attached to it)."""
+    if p["target"] is not None:
+        return _price_button("move_target", "Move Target", p["target"])
+    return '<button type="button" class="setstp" data-lg="target">Set Target</button>' if _may(p)["set_target"] else "—"
 
 
 def _acts(p: dict) -> str:

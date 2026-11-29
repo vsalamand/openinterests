@@ -643,19 +643,25 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .lga{display:flex;gap:6px;justify-content:flex-end}.apc4{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
 /* ITS COLUMNS ONE GRID FOR EVERY LINE AND THE HEADER (subgrid), NONE NARROWER THAN ITS CONTENT (the built screens of lots 3
-   and 4: « 1.91 AVAX$10.500 », the Target's button under « Reduce »); too wide for the panel, the table scrolls in it */
-.apos{font-variant-numeric:tabular-nums;display:grid;grid-template-columns:minmax(min-content,1.6fr)
- repeat(3,minmax(max-content,1fr)) repeat(3,minmax(min-content,.9fr)) max-content;column-gap:10px;overflow-x:auto}
-.apos .aph .th{white-space:normal}
+   and 4: « 1.91 AVAX$10.500 », the Target's button under « Reduce »); « asset · side » on one line, the titles on one
+   line — the mockup's line (`mockup-1280-positions.png`): its leverage and its prices' pencil left to the position's
+   block and to the bar's list, where they fit; too wide for the panel, the table scrolls in it */
+.apos{font-variant-numeric:tabular-nums;display:grid;grid-template-columns:minmax(max-content,1.4fr)
+ repeat(3,minmax(max-content,1fr)) repeat(3,minmax(max-content,.9fr)) max-content;column-gap:8px;overflow-x:auto}
+.apos .aph .th{white-space:nowrap}
+.apos .apr .an{flex-wrap:nowrap}.apos .apr .an em,.apos .apr .lgi{display:none}
+.apos .apr .setstp{padding:0 8px}.apos .apr .lgb{padding:0 8px}.apos .apr .lgv{padding:0 7px}.apos .apr .lga{gap:5px}
 .apos .aph,.apos .apr{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center}
 .apos .aph{padding:6px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm);border-bottom:1px solid var(--oi-line)}
 .apos .apr{padding:6px 0;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm);color:var(--oi-text)}
-.apos .apr .td{min-width:0;white-space:nowrap}.apos .apr .an{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.apos .apr .td{min-width:0;white-space:nowrap}.apos .apr .an{display:flex;align-items:center;gap:2px 8px}
 .apos .apr small{color:var(--oi-sub)}.apos .apr small.pos{color:var(--oi-up)}.apos .apr small.neg{color:var(--oi-down)}
 .apos .apr b{font-weight:600}
 @media (max-width:899px){.apos{padding:0 16px;display:block;overflow:visible}.apos .aph{display:none}
  .apos .apr{grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0}.apos .apr .an,.apos .apr .lga{grid-column:1/-1}
- .apos .apr .td:not(.an):not(.lga)::before{content:attr(data-l);display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}}
+ .apos .apr .td:not(.an):not(.lga)::before{content:attr(data-l);display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+ .apos .apr .an{flex-wrap:wrap}.apos .apr .an em,.apos .apr .lgi{display:inline}
+ .apos .apr .setstp{padding:0 12px}.apos .apr .lgb{padding:0 10px}.apos .apr .lgv{padding:0 8px}.apos .apr .lga{gap:6px}}
 """
 
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
@@ -1176,7 +1182,18 @@ window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=
 //: no button of theirs pressed on figures no longer known, until a read is drawn; a line gone, or its gesture no longer
 //: offered, takes its window or its review with it; NONE DRAWN WHILE A GESTURE RUNS (`oiAccountFreeze`): the line
 //: pressed keeps its wait
-var LIST_MS=window.oiListEvery||15000,HT=document.documentElement,SURF='.cpop[data-of="oipos"],.bpanel[data-panel="Positions"]';
+var LIST_MS=window.oiListEvery||15000,HT=document.documentElement,
+  SURF='.cpop[data-of="oipos"],.bpanel[data-panel="Positions"],.posx>[data-ptab="pos"].oiacc';
+//: PORTFOLIO'S POSITIONS, THE SAME LINE WITH ITS GESTURES (framing 74, §4.3, « Où cette ligne apparaît »: « Portfolio ·
+//: une liste qui renvoie à la page de l'asset → la même ligne, avec ses gestes »): for an account trading here, its tab
+//: is the account's lines as read (`a.tab`, the asset's Positions tab's) — its count with them; an account not trading
+//: here, Portfolio's own list as served
+function pfTab(a){var pp=document.querySelector('.posx>[data-ptab="pos"]');if(!pp)return;
+  if(pp.oiSrv===undefined)pp.oiSrv=pp.innerHTML;
+  if(a===null){pp.innerHTML=pp.oiSrv;pp.classList.remove("oiacc");return;}
+  pp.innerHTML=a.tab||'<div class="empty dt">No position</div>';pp.classList.add("oiacc");
+  var b=document.querySelector('.posx .otabs [data-t="pos"]');if(b){var c=b.querySelector("em");
+    if(a.n){if(!c){c=document.createElement("em");b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}}
 function grey(on){[].forEach.call(document.querySelectorAll(SURF),function(e){e.classList.toggle("oi-view",on);
   if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});}
 //: A LINE'S GESTURE STILL OFFERED: its market's line drawn, readable, its button there and not greyed
@@ -1205,7 +1222,8 @@ window.oiNoStopDraw=function(){++NS;};
 window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector(".top [data-oi-acc]");
   //: AN ACCOUNT NOT TRADING HERE (none enabled, its agent expired): no bar, the page's title back on a phone
   if(a===null){if(s){s.hidden=true;s.innerHTML="";}document.documentElement.classList.remove("oi-acc");
-    var q=document.querySelector('.cpop[data-of="oipos"]');if(q&&window.oiUI)window.oiUI.close();UNREAD=false;grey(false);lines();return;}
+    var q=document.querySelector('.cpop[data-of="oipos"]');if(q&&window.oiUI)window.oiUI.close();pfTab(null);UNREAD=false;grey(false);
+    lines();return;}
   if(!a||typeof a.bar!=="string")return;
   if(s){s.innerHTML=a.bar;s.hidden=false;}
   document.documentElement.classList.add("oi-acc");
@@ -1213,7 +1231,7 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
   //: THE LIST OPEN, DRAWN AGAIN IN PLACE; NO POSITION LEFT, CLOSED
   var o=document.querySelector('.cpop[data-of="oipos"]');
   if(o){if(!a.n&&window.oiUI)window.oiUI.close();else{var h=o.querySelector(".ph3");o.innerHTML=(h?h.outerHTML:"")+a.list;}}
-  var pn=document.querySelector('.bpanel[data-panel="Positions"]');if(pn)pn.innerHTML=a.tab;
+  var pn=document.querySelector('.bpanel[data-panel="Positions"]');if(pn)pn.innerHTML=a.tab;pfTab(a);
   var b=document.querySelector('.btabs [data-tab="Positions"]');if(b){var c=b.querySelector(".tc");
     if(a.n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}
   UNREAD=false;grey(false);lines();};
@@ -1366,7 +1384,7 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
 function again(){[0,2000,6000].forEach(function(ms){setTimeout(function(){
   try{window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));}catch(x){}},ms);});}
 //: THE ENDS SAID THAT ARE NO FAILURE (`orders.sequences`): their toast the success one
-var DONE=["Order placed","Closed","Cancelled","Stop set","Stop updated","Target updated","Order updated","Reduced"];
+var DONE=["Order placed","Closed","Cancelled","Stop set","Target set","Stop updated","Target updated","Order updated","Reduced"];
 //: ITS END SAID BY THE TOAST THAT CARRIED ITS WAIT (`oiUI.waiting`): an entry placed, « Order placed »; nothing to say,
 //: the toast removed
 function say(t,w){if(!t){if(w)w.drop();return;}var ok=DONE.indexOf(t)>=0;
@@ -1570,7 +1588,8 @@ function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPrice
       var x=(sh?-1:1)*Math.abs(+L.dataset.size)*(+o.price-(+L.dataset.entry));
       return "<small>At the "+(k==="target"?"Target":"stop")+" "+W0.money(x)+"</small>";},
     confirm:function(a){if(!a.field||a.go.disabled||busy())return;W0.close();lineGo(b,L,lg,gesture,a.field);}};}
-var LG={stop:["stop","stop"],move_stop:["stop","move_stop"],move_target:["target","move_target"]};
+//: « SET TARGET » (framing 74, §4.3): the Target's window, its gesture `target` (`relay._set_target`)
+var LG={stop:["stop","stop"],target:["target","target"],move_stop:["stop","move_stop"],move_target:["target","move_target"]};
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-lg]"),L=b&&lineOf(b);if(!L)return;
   e.preventDefault();e.stopPropagation();
   //: ITS SURFACE KNOWN AT THE PRESS (review of lot 3, finding 2: drawn again meanwhile, the button pressed is no longer in it)

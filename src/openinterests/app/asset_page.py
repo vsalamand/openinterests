@@ -713,12 +713,13 @@ def prepare_panel(state: dict) -> str:
         out += _hr("Leverage", lev).replace('class="hr"', 'class="hr ef"', 1)
     else:
         out += _hr("Leverage", lev)
-    #: STOP AND TARGET AFTER THE SIZE, « ADD › » WHEN OPTIONAL (lot 4): the Target on a signed ticket (4A — the trader's
-    #: own path keeps it mandatory), the stop under R8 only (4B); the same price windows, the same drag on the chart
-    from openinterests.orders.revision import stop_optional
+    #: STOP AND TARGET AFTER THE SIZE, « ADD › » ON A SIGNED TICKET (framing 74, §4.4: « Add › », its mockup
+    #: `mockup-1280.png`) — the stop too: under R7 its absence is said by the button (« Set a stop », `missing_level`),
+    #: under R8 it is optional (4B); the trader's own path keeps « Set › », its Target mandatory; the same price
+    #: windows, the same drag on the chart
     signed = bool(state.get("signed"))
     stop_tip = ui.info(IDEA_STOP_TIP) if idea_end else ""
-    out += _hr("Stop", stop_tip + menu("stop", d.get("stop"), "Add" if signed and stop_optional() else "Set"),
+    out += _hr("Stop", stop_tip + menu("stop", d.get("stop"), "Add" if signed else "Set"),
                attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target"), "Add" if signed else "Set"),
                attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)

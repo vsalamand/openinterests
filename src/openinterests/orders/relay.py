@@ -213,7 +213,7 @@ _log = logging.getLogger(__name__)
 _READS = ThreadPoolExecutor(max_workers=64, thread_name_prefix="hl-read")
 #: THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6; UX-B1, 10): a position held without a stop resting
 PAUSED = "New orders paused"
-GESTURES = ("enter", "close", "cancel", "stop", "move_stop", "move_target", "reduce", "modify")
+GESTURES = ("enter", "close", "cancel", "stop", "target", "move_stop", "move_target", "reduce", "modify")
 #: A SEQUENCE'S KIND BY THE GESTURE THAT BEGAN IT, where they differ
 KINDS = {"enter": "entry", "move_stop": "modify", "move_target": "modify"}
 REVOKE = {"testnet": "https://app.hyperliquid-testnet.xyz/API", "mainnet": "https://app.hyperliquid.xyz/API"}
@@ -512,7 +512,10 @@ def line_gestures(rec: "dict | None", book: list) -> dict:
     shows, never a check passed."""
     rec = rec or {}
     filling = bool(rec.get("gtc") and (rec.get("cloids") or {}).get("entry") in {o.get("cloid") for o in book})
-    return {"move_stop": bool(rec.get("risk") or rec.get("stop")) and not filling, "reduce": not filling}
+    #: « SET TARGET » (framing 74, §4.3; R7 §1.2: any position may be protected) not while its limit fills — its Target
+    #: attached to the limit (`_set_target`)
+    return {"move_stop": bool(rec.get("risk") or rec.get("stop")) and not filling, "reduce": not filling,
+            "set_target": not filling}
 
 
 #: WHAT CLASSIFIES A PROTECTION (`protections.is_stop`, `state`): booleans as Hyperliquid states them, never a truthy
@@ -1378,6 +1381,10 @@ class Trading:
             born = {} if rec.get("stop") or rec.get("risk") or held is None or not stop_optional() else {
                 "stop": was["stop"], "risk": f"{max(D(0), abs(held) * ((at - sl) if held > 0 else (sl - at))):f}"}
             opened = (was["coin"], dict(rec, stop_cloid=was["cloids"]["stop"], **born))
+        elif seq is None and say == S.TARGET_SET and own.opened(was["coin"]):
+            #: « SET TARGET » ON A TRADE RECORDED HERE: its record names it, as its line and its block show it read — its
+            #: stop and its risk unchanged
+            opened = (was["coin"], dict(own.opened(was["coin"]), target=was["target"]))
         elif f is not None and was["kind"] == "modify" and own.opened(was["coin"]):
             opened = (was["coin"], S.kept(own.opened(was["coin"]), was, f))
         if seq is None and was.get("over") and say == S.CANCELLED:
@@ -1715,7 +1722,7 @@ class Trading:
             #: preparation of « Move stop », « Move target » and « Cancel » read them 0.26 s after the facts): « Set stop »,
             #: « Move stop » and « Move target » always; any other gesture but an entry's (its press reads them,
             #: `_press_reads`) when a limit's record names its rest
-            f = self._facts(account, coin, listed=gesture in ("stop", "move_stop", "move_target")
+            f = self._facts(account, coin, listed=gesture in ("stop", "target", "move_stop", "move_target")
                             or gesture != "enter" and bool(rec.get("gtc")))
         if rec:
             f = self._retire_if_gone(account, coin, rec, f, own)
@@ -1730,8 +1737,9 @@ class Trading:
             if rest is None:
                 return None, "Nothing to cancel"
             seq = S.cancel(coin, rest, now)
-        elif gesture == "stop":
-            seq, why = self._set_stop(f, coin, quote.get("price"), now)
+        elif gesture in ("stop", "target"):
+            seq, why = (self._set_stop(f, coin, quote.get("price"), now) if gesture == "stop"
+                        else self._set_target(f, rest, coin, quote.get("price"), now))
             if seq is None:
                 return None, why
             seq = dict(seq, confirmed=[f"{f['position']}", f"{f['entry']}"])
@@ -1880,6 +1888,39 @@ class Trading:
         if f["mark"] is None or (px <= f["mark"] if short else px >= f["mark"]):
             return None, "The stop is past the price"
         return S.stop(coin, not short, f"{px.normalize():f}", now), ""
+
+    @staticmethod
+    def _set_target(f, rest, coin, typed_px, now) -> tuple:
+        """« SET TARGET » (framing 74, §4.3): a position held without a Target — any position, whatever its origin (R7
+        §1.2: « fermée, protégée, réduite ou voir sa Target déplacée ») —, the price typed on the profit side of the mid,
+        rounded never against the trader (a long's sale up, a short's buy-back down: `sizing.target_price`'s rule). Not
+        while the limit it came from still fills (its Target attached to the limit), not over a Target resting (« Move
+        Target » then)."""
+        from openinterests.app import typed
+        from openinterests.app.asset_page import AFTER_ENTRY
+        from openinterests.execution.l4.intention import BUY, SELL, representable_price
+        from . import moves
+        if not f["position"]:
+            return None, S.NOTHING
+        if rest is not None:
+            return None, AFTER_ENTRY
+        if S.find(f, "target") is not None:
+            return None, "A Target is resting"
+        short = f["position"] < 0
+        try:
+            got = representable_price(float(D(typed.plain(typed_px))), side=BUY if short else SELL, sz_decimals=f["szd"],
+                                      ecart=D(0))
+        except (ArithmeticError, TypeError, ValueError):
+            got = None
+        if got is None:
+            return None, "The Target is not a price"
+        px = D(str(got))
+        if f["mark"] is None:
+            raise OSError("the mid is not read")                # unread is never a check passed
+        why = moves.target_refusal(short=short, new=px, mark=f["mark"])
+        if why:
+            return None, why[:1].upper() + why[1:]
+        return S.target(coin, not short, f"{px.normalize():f}", now), ""
 
     def _manage(self, account, f, rec, rest, gesture, ask, coin, now) -> tuple:
         """THE MANAGEMENT GESTURES (lot L4; mandate §6.3, §6.4), `(sequence, "")` or `(None, why)`, on what Hyperliquid
@@ -2202,7 +2243,7 @@ class Trading:
             #: on a position held, kept and said; none placed, the refusal said
             if new is not None and new["step"] == S.UNPROTECT:
                 new = dict(new, say=seq["why"])
-            elif new is None and say != S.STOP_SET:
+            elif new is None and say not in (S.STOP_SET, S.TARGET_SET):
                 say = seq["why"]
         elif seq.get("why") and (seq["kind"] == "entry" and seq["step"] in (S.LEVERAGE, S.PROTECT, S.ENTRY)
                                  or seq["why"].startswith(B.BUSY)):

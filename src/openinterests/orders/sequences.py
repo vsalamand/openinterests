@@ -51,6 +51,8 @@ NOT_PLACED, STOP_REFUSED, NOT_FILLED = "Not placed", "Stop not placed", "Not fil
 FILLED = "Filled"
 CLOSED, NOT_CLOSED = "Closed", "Not closed"
 CANCELLED, NOT_CANCELLED, NO_TARGET, STOP_SET = "Cancelled", "Not cancelled", "Target not placed", "Stop set"
+#: « SET TARGET » PLACED ON THE POSITION IT PROTECTS (framing 74, §4.3)
+TARGET_SET = "Target set"
 NOTHING = "Nothing to protect"
 #: THE MANAGEMENT GESTURES' ENDS (lot L4), the trader's words where it has them (`asset_page`, `moveNow`, `orderNow`)
 MODIFY, REDUCE = "modify", "reduce"
@@ -128,6 +130,12 @@ def cancel(coin: str, rest: dict, now_ms: int) -> dict:
 def stop(coin: str, long: bool, px: str, now_ms: int) -> dict:
     """« Set stop »: the position's stop alone, on a position held without one."""
     return _new("stop", PROTECT, coin, now_ms, long=long, stop=px, guard=["stop"], cloids={"stop": cloid()})
+
+
+def target(coin: str, long: bool, px: str, now_ms: int) -> dict:
+    """« Set Target » (framing 74, §4.3; R7 §1.2: a position, whatever its origin, may be protected): the position's
+    Target alone (`positionTpsl`, size 0, at market), on a position held without one."""
+    return _new("target", PROTECT, coin, now_ms, long=long, target=px, guard=["target"], cloids={"target": cloid()})
 
 
 def change(coin: str, long: bool, mods: list, now_ms: int, *, says: tuple, order: "dict | None" = None,
@@ -376,10 +384,11 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = (dict(seq, step=UNPROTECT, say=CLOSED), None) if leftover(seq, f) else (None, CLOSED)
         elif seq["step"] == UNPROTECT and seq["kind"] == "close" and f["position"] and not _rest(seq, f):
             seq, say = dict(seq, step=CLOSE), None
-        elif seq["step"] == UNPROTECT and seq["kind"] == "stop" and protects(seq, f) and leftover(seq, f):
+        elif seq["step"] == UNPROTECT and seq["kind"] in ("stop", "target") and protects(seq, f) and leftover(seq, f):
             #: THE STOP OF A « SET STOP » PROTECTS A POSITION HELD AGAIN (Codex adversarial review of a332e5bb): its
-            #: removal, decided flat, is never prepared, given nor relayed once one is held — kept, said
-            seq, say = None, STOP_SET
+            #: removal, decided flat, is never prepared, given nor relayed once one is held — kept, said; « SET TARGET »'S
+            #: TARGET THE SAME (framing 74, §4.3)
+            seq, say = None, STOP_SET if seq["kind"] == "stop" else TARGET_SET
         elif seq["step"] == UNPROTECT and not leftover(seq, f):
             seq, say = None, seq.get("say")
         elif seq["step"] == MODIFY and seq.get("order") and f["position"]:
@@ -432,7 +441,7 @@ def on_position(seq: dict) -> bool:
     """« Reduce », « Set stop », « Move target », begun with the position their press confirmed (`relay._begin`,
     `relay._manage`: its signed size and entry price) — THEIR OWN STEP ONLY: what follows it on the read-back (a stop
     placed on a position closed meanwhile, removed) is never held back by it; a sequence begun before this: not judged."""
-    own = {"reduce": REDUCE, "stop": PROTECT, "modify": MODIFY}.get(seq["kind"])
+    own = {"reduce": REDUCE, "stop": PROTECT, "target": PROTECT, "modify": MODIFY}.get(seq["kind"])
     return own is not None and seq["step"] == own and "confirmed" in seq and not seq.get("order")
 
 
@@ -542,7 +551,7 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
             #: gesture placed, or a cancel's every order, removed; never a protection left resting flat
             if kind == "cancel":
                 return dict(seq, step=UNPROTECT, say=CANCELLED, flat=True), None
-            return _undo(dict(seq, placed=[c["stop"]]), NOTHING)
+            return _undo(dict(seq, placed=list(pair)), NOTHING)
         if kind != "entry":
             #: « SET STOP », A CANCEL'S TARGET: listed is placed, an answer unread or not
             done = all(x in ours for x in pair) and (got is None or len(accepted) == len(pair))
@@ -552,6 +561,11 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
                     #: other side meanwhile is not covered by it — removed, never said set; that position's own kept
                     return _undo(dict(seq, placed=[c["stop"]]), POSITION_CHANGED)
                 return None, STOP_SET if done else STOP_REFUSED if refused else NOT_PLACED
+            if kind == "target":
+                if done and not protects(seq, f):
+                    #: « TARGET SET » ONLY FOR THE POSITION IT PROTECTS (as « Set stop »'s): one turned meanwhile — removed
+                    return _undo(dict(seq, placed=list(pair)), POSITION_CHANGED)
+                return None, TARGET_SET if done else NO_TARGET
             return (dict(seq, step=UNPROTECT, placed=[c["attached"]], say=CANCELLED), None) if done else (None, NO_TARGET)
         seq = dict(seq, placed=sorted(accepted | {x for x in pair if x in ours}))
         if got is not None and len(accepted) == len(pair) and all(x in ours for x in pair):

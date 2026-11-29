@@ -34,29 +34,33 @@ def _gestures(line: str) -> list:
 
 def test_the_relay_s_own_rules_say_what_a_line_offers():
     """`relay.line_gestures`: « Move stop » on a trade whose risk is recorded here only; neither it nor « Reduce » while
-    its limit's rest is on the book (by the cloid its entry recorded)."""
-    assert RL.line_gestures(None, []) == {"move_stop": False, "reduce": True}                    # opened elsewhere
-    assert RL.line_gestures({"stop": "10", "risk": "0.6"}, []) == {"move_stop": True, "reduce": True}
+    its limit's rest is on the book (by the cloid its entry recorded); « Set Target » any position's but while it fills
+    (its Target attached to the limit)."""
+    yes, filling = {"reduce": True, "set_target": True}, {"reduce": False, "set_target": False}
+    assert RL.line_gestures(None, []) == dict(yes, move_stop=False)                               # opened elsewhere
+    assert RL.line_gestures({"stop": "10", "risk": "0.6"}, []) == dict(yes, move_stop=True)
     rec = {"stop": "10", "risk": "0.3", "gtc": True, "cloids": {"entry": "0xe"}}
-    assert RL.line_gestures(rec, [{"cloid": "0xe"}]) == {"move_stop": False, "reduce": False}      # still filling
-    assert RL.line_gestures(rec, [{"cloid": "0xother"}]) == {"move_stop": True, "reduce": True}   # its rest gone
+    assert RL.line_gestures(rec, [{"cloid": "0xe"}]) == dict(filling, move_stop=False)            # still filling
+    assert RL.line_gestures(rec, [{"cloid": "0xother"}]) == dict(yes, move_stop=True)             # its rest gone
 
 
 def test_each_line_offers_today_s_gestures_where_they_are_permitted_in_the_tab_and_in_the_list():
     """Framing 74, §4.3 (the mockup's line): its stop and Target, each a button opening its window — « Set stop »
     without a stop —; « Reduce » and « Close ». A position opened elsewhere: its stop shown, never a button."""
     fig = _fig(STATES, BOOK)
-    may = {"ETH": {"move_stop": True, "reduce": True}, "SOL": {"move_stop": False, "reduce": True},
-           "xyz:NVDA": {"move_stop": False, "reduce": False}}
+    may = {"ETH": {"move_stop": True, "reduce": True, "set_target": True},
+           "SOL": {"move_stop": False, "reduce": True, "set_target": True},
+           "xyz:NVDA": {"move_stop": False, "reduce": False, "set_target": False}}
     fig = dict(fig, positions=[dict(p, may=may[p["coin"]]) for p in fig["positions"]])
     for html in (account_bar.tab(fig), account_bar.listing(fig)):
         eth, sol, nvda = (_line(html, c) for c in ("ETH", "SOL", "xyz:NVDA"))
         assert _gestures(eth) == [("move_stop", ""), ("move_target", ""), ("reduce", ""), ("close", "")]
         assert 'data-lg="move_stop" data-v="1820.0" aria-label="Move stop">$1,820.0<svg' in eth
         assert 'data-lg="move_target" data-v="1650.0" aria-label="Move Target">$1,650.0<svg' in eth
-        #: OPENED ELSEWHERE: its stop a price, never a button (R7 §1.2; the relay refuses the move)
-        assert _gestures(sol) == [("reduce", ""), ("close", "")] and "$69.000" in sol
-        #: NO STOP: « Set stop »; NO TARGET: « — » (no gesture sets one: `relay.GESTURES`); ITS LIMIT STILL FILLING: « Reduce »
+        #: OPENED ELSEWHERE: its stop a price, never a button (R7 §1.2; the relay refuses the move); NO TARGET: « Set
+        #: Target » (R7 §1.2: protected, whatever its origin)
+        assert _gestures(sol) == [("target", ""), ("reduce", ""), ("close", "")] and "$69.000" in sol
+        #: NO STOP: « Set stop »; NO TARGET WHILE ITS LIMIT STILL FILLS: « — » (its Target attached to the limit), « Reduce »
         #: greyed, as the block's
         assert _gestures(nvda) == [("stop", ""), ("reduce", " disabled"), ("close", "")]
     #: WHAT ITS GESTURES ARE MADE OF: its side, its stop and Target as read, its close's review

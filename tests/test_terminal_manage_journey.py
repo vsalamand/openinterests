@@ -469,36 +469,121 @@ def test_a_size_field_focused_nothing_typed_takes_the_size_the_server_now_quotes
                       " document.activeElement === i, !document.querySelector('#oiprep .go').disabled]; })()") == [True, True, True]
 
 
-def test_the_tab_s_line_at_1280_its_cells_and_buttons_never_over_each_other(stack, browser):
-    """The built screens of lots 3 and 4 (1280 × 900): the tab's columns shrank below their content — « 1.91 AVAX$10.500 »,
-    the Target's button under « Reduce ». Each cell of a line, and each of its buttons, beside the next, none over
-    another; the header's titles over their own column."""
+def _held_without_target(stack, browser, width=1280):
+    """A market placed by the ticket with its stop 10 alone (lot 4A): the position held, no Target."""
+    p = _trading(stack, browser, width, {"kind": "market", "stop": "10"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long", timeout=45000)
+    stack.hl.sent.clear()
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
+    return p
+
+
+#: PORTFOLIO'S POSITIONS TAB, THE ACCOUNT'S LINES (framing 74, §4.3)
+PF = '.posx>[data-ptab="pos"] .apr[data-coin="AVAX"]'
+
+
+def _line_of(p, stack, where):
+    """A line of AVAX on `where`: its own page's tab, the top bar's list on Markets, Portfolio's Positions tab."""
+    if where == "portfolio-tab":
+        if p.evaluate("location.pathname") != "/portfolio/":
+            p.goto(stack.origin + "/portfolio/")
+        p.wait_for_selector(PF + " [data-lg]", timeout=20000)
+        return PF
+    return _surface(p, stack, {"tab": "tab", "list": "markets"}[where])
+
+
+def test_set_target_from_the_tab_the_list_and_portfolio_the_same_action_signed_said_and_read_again(stack, browser):
+    """Framing 74, §4.3 « Set Target »; criterion 7 (its own tests, the action written): a position without a Target —
+    its line offers « Set Target » on the asset's tab, the top bar's list and Portfolio; each opens the price window,
+    Confirm sends the same `/api/orders/prepare` (its press id aside), Hyperliquid receives the position's Target alone
+    (`positionTpsl`, size 0, reduce-only, at market, `tp`), « Target set », the line read again with its Target."""
+    p = _held_without_target(stack, browser)
+    bodies = []
+
+    def seen(route):
+        bodies.append({k: v for k, v in json.loads(route.request.post_data).items() if k != "gid"})
+        route.continue_()
+    p.route("**/api/orders/prepare", seen)
+    for where in ("tab", "list", "portfolio-tab"):
+        line = _line_of(p, stack, where)
+        p.wait_for_selector(f'{line} [data-lg="target"]', timeout=20000)
+        assert p.inner_text(f'{line} [data-lg="target"]') == "Set Target"
+        _clear_toasts(p)
+        stack.hl.sent.clear()
+        p.click(f'{line} [data-lg="target"]')
+        p.wait_for_selector(".pm .pin")
+        assert p.inner_text(".pm h3") == "Target Long"
+        p.fill(".pm .pin", "12")
+        p.click(".pm .pmt .pgo")
+        _toast(p, "Target set")
+        (sent,) = [x["action"] for x in stack.hl.sent]
+        assert sent["grouping"] == "positionTpsl" and [(o["b"], o["p"], o["s"], o["r"], o["t"]) for o in sent["orders"]] == [
+            (False, "12", "0", True, {"trigger": {"isMarket": True, "triggerPx": "12", "tpsl": "tp"}})], where
+        p.wait_for_function(f"(() => {{ const l = document.querySelector({json.dumps(line)});"
+                            " return l && l.innerText.indexOf('$12.000') >= 0; })()", timeout=20000)
+        #: ITS TARGET REMOVED ELSEWHERE: « Set Target » offered again on the next surface
+        stack.hl.resting = {k: v for k, v in stack.hl.resting.items() if v.get("tpsl") != "tp"}
+        with stack.desk.trading._lock:
+            stack.desk.trading._given.clear()
+        _free(p)
+    assert len(bodies) == 3 and bodies[0] == bodies[1] == bodies[2] and bodies[0]["gesture"] == "target", bodies
+
+
+def test_portfolio_s_positions_are_the_account_s_lines_with_their_gestures(stack, browser):
+    """Framing 74, §4.3 (« Portfolio · une liste qui renvoie à la page de l'asset → la même ligne, avec ses gestes »): on
+    Portfolio the Positions tab is the asset page's line — stop, Target, Reduce, Close —, its asset's name still its page's
+    link; Close from it, end to end, the line gone."""
     p = _held(stack, browser)
+    line = _line_of(p, stack, "portfolio-tab")
+    assert [b.get_attribute("data-lg") for b in p.query_selector_all(f"{line} [data-lg]")] == [
+        "move_stop", "move_target", "reduce", "close"]
+    assert p.get_attribute(f"{line} a.pnm", "href").rstrip("/").endswith("/asset/avax")
+    _press(p, line, "close")
+    _toast(p, "Closed")
+    p.wait_for_selector(line, state="detached", timeout=20000)
+    assert stack.hl.position == 0
+
+
+#: THE LINE'S CELLS AND BUTTONS, LEFT TO RIGHT: each beside the next, none over another
+BOXES = """(sel => { const L = document.querySelector(sel);
+  const items = [...L.querySelectorAll(':scope > .td')].flatMap(td => td.querySelector('button')
+    ? [...td.querySelectorAll('button')] : [td]);
+  const inner = el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect();
+    return [b.left, b.right]; };
+  return items.map(el => el.tagName === 'BUTTON' ? [el.getBoundingClientRect().left, el.getBoundingClientRect().right]
+    : inner(el)); })"""
+#: ONE LINE OF TEXT: « asset · side » and every title — each of its parts on the same row
+ONE_ROW = """(el => { const tops = [...el.children].filter(c => c.getBoundingClientRect().width)
+  .map(c => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
+  return tops.every(x => Math.abs(x - tops[0]) <= 2); })"""
+
+
+@pytest.mark.parametrize("target", (True, False), ids=("its-target", "set-target"))
+def test_the_tab_s_line_at_1280_is_the_mockup_s_one_row_nothing_over_anything_nothing_scrolled(stack, browser, target):
+    """The built screens of lots 3 and 4 at 1280 × 900, framing 74's mockup (`mockup-1280-positions.png`): « asset ·
+    side » on one line, « Liq. price » on one line, each cell and button beside the next (« 1.91 AVAX$10.500 », the
+    Target's button under « Reduce » before), the header's titles over their own column, Reduce and Close in view —
+    never behind a sideways scroll; « Set stop » and « Set Target », the widest, too."""
+    p = _held(stack, browser) if target else _held_without_target(stack, browser)
+    if not target:
+        stack.hl.resting = {}                                   # its stop gone too: « Set stop » and « Set Target »
+        p.reload()
     line = _surface(p, stack, "tab")
-    boxes = p.evaluate(f"""(() => {{ const L = document.querySelector({json.dumps(line)});
-      const items = [...L.querySelectorAll(':scope > .td')].flatMap(td => td.querySelector('button')
-        ? [...td.querySelectorAll('button')] : [td]);
-      const inner = el => {{ const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect();
-        return [b.left, b.right]; }};
-      return items.map(el => el.tagName === 'BUTTON' ? [el.getBoundingClientRect().left, el.getBoundingClientRect().right]
-        : inner(el)); }})()""")
+    if not target:
+        p.wait_for_selector(f'{line} [data-lg="stop"]', timeout=20000)
+        p.wait_for_selector(f'{line} [data-lg="target"]', timeout=20000)
+    boxes = p.evaluate(BOXES, line)
     for (l1, r1), (l2, r2) in zip(boxes, boxes[1:]):
         assert r1 <= l2 + 0.5, boxes
     heads = p.evaluate("""[...document.querySelectorAll('.apos .aph .th')].map(t => t.getBoundingClientRect().left)""")
     cells = p.evaluate(f"""[...document.querySelector({json.dumps(line)}).querySelectorAll(':scope > .td')]
       .map(t => t.getBoundingClientRect().left)""")
     assert [round(x) for x in heads] == [round(x) for x in cells]
-
-
-def test_the_tab_at_1280_shows_its_gestures_without_scrolling(stack, browser):
-    """The built screens of lots 3 and 4 (1280 × 900): the tab's line whole in its panel — Reduce and Close in view, never
-    behind a sideways scroll."""
-    p = _held(stack, browser)
-    _surface(p, stack, "tab")
+    assert p.evaluate(f"(el => ({ONE_ROW})(el))(document.querySelector({json.dumps(line + ' .an')}))")
+    assert p.evaluate("""[...document.querySelectorAll('.apos .aph .th')].every(t => {
+      const r = document.createRange(); r.selectNodeContents(t); return r.getClientRects().length <= 1; })""")
     assert p.evaluate("(() => { const a = document.querySelector('.apos'); return a.scrollWidth <= a.clientWidth; })()"), \
         p.evaluate("(() => { const a = document.querySelector('.apos'); return [a.scrollWidth, a.clientWidth]; })()")
-    for g in ("reduce", "close"):
-        box = p.evaluate(f"(() => {{ const b = document.querySelector({json.dumps(LINE['tab'] + ' [data-lg=' + g + ']')})"
-                         ".getBoundingClientRect(), a = document.querySelector('.apos').getBoundingClientRect();"
-                         " return b.right <= a.right + 0.5; })()")
-        assert box, g
