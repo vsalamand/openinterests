@@ -324,8 +324,9 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
     """Framing 74, lot 1 (Vincent's decision of 2026-11-27: the banner « AVAX position has no stop » removed): on every
     page the top bar's positions button — their number and P&L, nothing else —, a click listing them, the line of a
     position without a stop saying « Set stop »; on an asset's page, another market's, its Positions tab the account's,
-    open, the same line. « Set stop » opens the position's page on its stop's window; the stop set, the line says it.
-    On a phone, the page's title gives its place to Available and the button (decision of 2026-11-27)."""
+    open, the same line. « Set stop » opens its stop's window there, over the line (framing 74, lot 3 — until then the
+    position's page, `#stop`); the stop set, the line says it. On a phone, the page's title gives its place to Available
+    and the button (decision of 2026-11-27)."""
     p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
     stack.hl.position, stack.hl.entry = D("2"), D("10.5")
     #: THE POSITION OPENED ELSEWHERE, AFTER THE READS ITS PAGES GAVE: the bar answers from them up to GIVEN_MS (the
@@ -342,22 +343,23 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
         assert "stop" not in p.inner_text(".top .oiacc").lower()               # count and P&L only (2026-11-27)
         p.click(".top .posb")
         p.wait_for_selector('.cpop[data-of="oipos"] .apc[data-coin="AVAX"]')
-        link = '.cpop[data-of="oipos"] .apc[data-coin="AVAX"] a.setstp'
-        assert p.get_attribute(link, "href") == "/asset/avax/#stop" and p.inner_text(link) == "Set stop"
+        link = '.cpop[data-of="oipos"] .apc[data-coin="AVAX"] .setstp[data-lg="stop"]'
+        p.wait_for_selector(link, timeout=10000)
+        assert p.inner_text(link) == "Set stop"
         if __import__("os").environ.get("OI_SHOTS"):
             p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/74-positions{page.replace('/', '-')}{width}.png")
         p.keyboard.press("Escape")
         if page == "/asset/btc/":
             assert p.get_attribute('.btabs [data-tab="Positions"]', "class") == "on"
-            assert p.query_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] a.setstp')
-    p.click('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] a.setstp')
-    p.wait_for_selector(".pm .pin", timeout=15000)              # its stop's window, open on the position's page
-    assert p.evaluate("location.pathname") == "/asset/avax/" and p.evaluate("location.hash") == ""
+            assert p.query_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]')
+    p.click('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]')
+    p.wait_for_selector(".pm .pin", timeout=15000)              # its stop's window, open here, over the line
+    assert p.evaluate("location.pathname") == "/asset/btc/"
     assert "Stop" in p.inner_text(".pm h3")
     p.fill(".pm .pin", "9,5")
     p.click(".pm .pmt .pgo")
     _toasted(p, "Stop set")
-    p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] a.setstp', state="detached",
+    p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp', state="detached",
                         timeout=10000)
     assert "$9.5" in p.inner_text('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"]')
 
@@ -456,7 +458,7 @@ def test_a_stop_triggered_in_part_is_said_once_its_account_read_by_the_page_a_la
     assert "1.2 of 2 AVAX sold" in p.inner_text(".oitoast.no")
     p.wait_for_function("document.querySelector('#oiprep [data-row=stop]').innerText.indexOf('Set stop') >= 0")
     #: ITS LINE IN THE ACCOUNT'S POSITIONS SAYS « SET STOP » (framing 74, lot 1: the banner gone)
-    p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] a.setstp', state="attached", timeout=10000)
+    p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]', state="attached", timeout=10000)
     if __import__("os").environ.get("OI_SHOTS"):
         p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/20-stop-triggered-{width}.png", full_page=width < 900)
     old.release(0)                                             # the stop still active in its reads: never drawn

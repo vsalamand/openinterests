@@ -496,6 +496,19 @@ def held_positions(states: dict, book: list) -> list:
     return out
 
 
+def line_gestures(rec: "dict | None", book: list) -> dict:
+    """WHAT A POSITION'S LINE MAY OFFER (framing 74, lot 3: « un bouton visible correspond à un geste encore possible »),
+    BY THE RELAY'S OWN RULES (`Trading._manage`), never another: « Move stop » only on a trade whose risk is recorded
+    here — its record's risk, or its stop (`rec`, `state.opened`); a position opened elsewhere has none, R7 §1.2 grants
+    it close, protect, reduce and its Target only, and the relay refuses the move (« The risk per trade is not read »)
+    —; « Move stop » and « Reduce » not while the limit it came from still fills (`AFTER_ENTRY`, its rest resting by the
+    cloid its entry recorded). The relay decides each press again on what Hyperliquid holds then: this is what the line
+    shows, never a check passed."""
+    rec = rec or {}
+    filling = bool(rec.get("gtc") and (rec.get("cloids") or {}).get("entry") in {o.get("cloid") for o in book})
+    return {"move_stop": bool(rec.get("risk") or rec.get("stop")) and not filling, "reduce": not filling}
+
+
 #: WHAT CLASSIFIES A PROTECTION (`protections.is_stop`, `state`): booleans as Hyperliquid states them, never a truthy
 #: string (Codex adversarial review of 2c6c3fec: « "false" » read as a stop, the pause passed)
 _ORDER_FLAGS = ("isTrigger", "reduceOnly", "isPositionTpsl")
@@ -934,6 +947,9 @@ class Trading:
         """(status, JSON body, extra headers) of one of the routes; `store` the sessions'."""
         if method == "GET" and path == PREPARED_PATH:
             return self._prepared((query.get("id") or [""])[0], headers, store)
+        if path == NOSTOP_PATH and (query.get("fresh") or [""])[0] == "1":
+            #: THE ACCOUNT'S LINES READ AGAIN (framing 74, lot 3): its page's own reads now, never its last ones (`_route`)
+            body = dict(body or {}, fresh=True)
         with self.timed() as clock:
             got, account = self._answer(method, path, body, headers, store)
         if account and path in (PREPARE_PATH, RELAY_PATH):
@@ -1059,8 +1075,11 @@ class Trading:
                 #: NOR ITS TOP BAR (framing 74, lot 1): none drawn — an agent expired meanwhile takes it away
                 return 200, {"coins": [], "account": None}, []
             #: FROM WHAT ITS PAGE LATELY GAVE (`given`; the browser's reads of 2026-11-20: the banner computed twice a
-            #: minute beside the view's own) — only what it did not, asked of it
-            with self.shown(account, body.get("reads"), kept=self.given(account)) as got:
+            #: minute beside the view's own) — only what it did not, asked of it. ITS LINES READ AGAIN (`fresh`, framing
+            #: 74, lot 3, §4.3: the top bar's list at its opening, then while it is open; criterion 9 — a position closed
+            #: elsewhere leaves it at that read): none of its last reads served, each read by its page now
+            kept = {} if body.get("fresh") else self.given(account)
+            with self.shown(account, body.get("reads"), kept=kept) as got:
                 try:
                     out = {"coins": self.unprotected(account)}
                     #: AND THE ACCOUNT FOR ITS TOP BAR (framing 74, lot 1): its positions and its Available, from the
@@ -1575,9 +1594,13 @@ class Trading:
         #: AVAILABLE ON PORTFOLIO'S DEXES (`trades.DEXES`, and each the account trades here): Portfolio's figure, never a
         #: dex Portfolio does not read (its collateral perhaps not USDC, `NOT_USDC`)
         from openinterests.app.trades import DEXES
-        own = set(DEXES) | set(self._state(account).dexes())
+        mine = self._state(account)
+        own = set(DEXES) | set(mine.dexes())
+        #: EACH LINE'S GESTURES AS THE RELAY WOULD TAKE THEM (framing 74, lot 3, `line_gestures`): the account's own
+        #: records, nothing read for them
+        held = [dict(p, may=line_gestures(mine.opened(p["coin"]), book)) for p in held_positions(states, book)]
         return account_bar.payload(account_bar.figures(
-            held_positions(states, book), {d: st for d, st in states.items() if d in own}, mode, spot,
+            held, {d: st for d, st in states.items() if d in own}, mode, spot,
             net="test" if self.net == "testnet" else "main"))
 
     def _discovered(self, account: str, fills, funding) -> list:

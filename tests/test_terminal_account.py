@@ -90,13 +90,14 @@ def test_the_bar_says_the_count_and_the_sum_of_the_p_and_l_and_nothing_else():
     assert "+$" not in account_bar.bar(some).split("posb")[1]
 
 
-def test_a_position_without_a_stop_says_set_stop_on_its_line_which_opens_its_page_on_the_stop():
+def test_a_position_without_a_stop_says_set_stop_on_its_line_its_window_in_place():
     """The banner « <COIN> position has no stop · Set stop » left (decision of 2026-11-27): its gesture on the line —
-    in the tab and in the button's list — to the position's page, its stop's window (`#stop`)."""
+    in the tab and in the button's list —, its stop's window opened there (framing 74, lot 3: « Poser un stop […] le
+    même panneau »; until lot 3, a link to the position's page, `#stop`)."""
     fig = _fig(STATES, BOOK)
     for html in (account_bar.tab(fig), account_bar.listing(fig)):
         line = html[html.index('data-coin="xyz:NVDA"'):]
-        assert '<a class="setstp" href="/asset/xyz-nvda/#stop" data-coin="xyz:NVDA">Set stop</a>' in line
+        assert '<button type="button" class="setstp" data-lg="stop">Set stop</button>' in line
         eth = html[html.index('data-coin="ETH"'):html.index('data-coin="SOL"')]
         assert "Set stop" not in eth and "$1,820.0" in eth
 
@@ -105,12 +106,12 @@ def test_the_tab_has_the_position_tab_s_figures_for_every_position():
     fig = _fig(STATES, BOOK)
     tab = account_bar.tab(fig)
     assert [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<span class="th">(.*?)</span>', tab)] == [
-        "Asset", "Size", "Entry · Mark", "P&amp;L", "Liq. price", "Stop", "Target"]
+        "Asset", "Size", "Entry · Mark", "P&amp;L", "Liq. price", "Stop", "Target", ""]
     rows = re.findall(r'<div class="apr" data-coin="([^"]+)"', tab)
     assert rows == ["ETH", "SOL", "xyz:NVDA"]
     eth = re.search(r'<div class="apr" data-coin="ETH"[^>]*>(.*?)</div>', tab).group(1)
     eth = " ".join(re.sub(r"<[^>]+>", " ", eth).split())
-    assert eth == "ETH Short 5× 0.5 ETH $865.05 $1,768.0 $1,730.1 +$18.95 +10.7% $2,078.3 $1,820.0 $1,650.0"
+    assert eth == "ETH Short 5× 0.5 ETH $865.05 $1,768.0 $1,730.1 +$18.95 +10.7% $2,078.3 $1,820.0 $1,650.0 Reduce Close"
     #: an asset's page link on each name
     assert '<a class="pnm" href="/asset/xyz-nvda/">' in tab
     assert account_bar.tab({"positions": [], "available": None}) == ""
@@ -163,7 +164,7 @@ def test_the_tab_s_lines_follow_the_price_as_the_position_s_panel():
     fig = dict(_fig(STATES, BOOK), net="main")
     for html in (account_bar.tab(fig), account_bar.listing(fig)):
         eth = re.search(r'<div class="ap[rc]" data-coin="ETH"([^>]*)>', html).group(1)
-        assert ' data-net="main" data-kind="held" data-entry="1768.0" data-size="-0.5" data-lev="5"' == eth
+        assert eth.startswith(' data-net="main" data-kind="held" data-entry="1768.0" data-size="-0.5" data-lev="5"')
         assert "<span data-pnl>+$18.95</span>" in html and "data-pct data-tone" in html and "data-px" in html
 
 

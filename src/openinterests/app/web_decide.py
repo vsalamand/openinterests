@@ -435,25 +435,10 @@ def _facts_doc(root) -> dict:
         return {}
 
 
-#: THE TAKER'S FEE A CLOSE ESTIMATES ON EACH LEG (Hyperliquid, verified 2026-08-31: 0.045 %)
-TAKER = Decimal("0.00045")
-
-
-def close_estimates(facts: dict, part: Decimal) -> list:
-    """A CLOSE'S ESTIMATES (mandate §0quinquies.9; independent review of UX-M2, objection 5), for `part` of the position
-    at the mark its panel shows (`facts`, the same read): « Est. net ≈ » its P&L less the round trip's taker fees, the
-    funding not read said so; « Est. fees ≈ » those fees. No mark: none — never a guess."""
-    from openinterests.app.market_page import money
-    mark, entry = facts.get("mark"), facts.get("entry")
-    if mark is None or entry is None:
-        return [["Est. net ≈", "—", ""]]
-    qty = abs(Decimal(str(facts["qty"]))) * part
-    mark, entry = Decimal(str(mark)), Decimal(str(entry))
-    pnl = qty * (mark - entry) * (-1 if facts["short"] else 1)
-    fees = qty * (entry + mark) * TAKER
-    net = pnl - fees
-    return [["Est. net ≈", f"{money(net)} · excl. funding", "pos" if net > 0 else "neg" if net < 0 else ""],
-            ["Est. fees ≈", f"${fees.quantize(Decimal('0.01')):,}", ""]]
+#: THE TAKER'S FEE A CLOSE ESTIMATES ON EACH LEG, A CLOSE'S ESTIMATES AND ITS SIGNED REVIEW: `balances`' (framing 74,
+#: lot 3 — the position's line draws the block's review on the decisions service's account route, which reaches no
+#: renderer)
+from openinterests.app.balances import TAKER, close_estimates, close_review  # noqa: E402,F401
 
 
 def recs_plan(m: dict) -> dict:
@@ -1394,8 +1379,12 @@ class Desk:
                     out.get("panes", {}).pop("Positions", None)
                     out.get("counts", {}).pop("Positions", None)
                     if not fill:
-                        with suppress(Unseen, ArithmeticError, KeyError, TypeError, ValueError):
+                        try:
                             _account_tab(out, self.trading.account_read(account))
+                        except (Unseen, ArithmeticError, KeyError, TypeError, ValueError):
+                            #: NOT READ, SAID (framing 74, lot 3, criterion 9): its lines greyed, none of their gestures
+                            #: offered on figures no longer known (`ui.LIVE_JS`, `oiAccountUnread`)
+                            out["account_unread"] = True
                 else:
                     out["account"] = None                        # no top bar for an account not trading here
             except Wanted:
@@ -1595,12 +1584,10 @@ class Desk:
             held["held"]["risk"] = "0"
             held["rows"][0][1] = re.sub(r"<span data-r>.*?</span>", "<span data-r></span>", held["rows"][0][1])
         facts = {"qty": hl["size"], "coin": coin, "short": short, "mark": pos["mark"], "entry": hl["entry"]}
-        from openinterests.execution.hl_transport import SLIPPAGE
         return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held, "guarded": bool(stops),
                 **({"said": said} if said else {}),
                 "trade": {"direction": fiche["direction"]}, "cancel": "Cancel" if resting is not None else None,
-                "close_rows": [["Close", f"{size.normalize():f} {ui_short(coin)} · {'Short' if short else 'Long'} · "
-                                f"limit {Decimal(str(SLIPPAGE)) * 100:.0f}% from mid", ""]] + close_estimates(facts, Decimal(1))}
+                "close_rows": close_review(ui_short(coin), size, short, facts)}
 
     def _triggered(self, account, coin, book, opened) -> "dict | None":
         """ITS STOP TRIGGERED, ONCE NO STOP PROTECTS IT (UX-B1 20; §6.5): the stop its entry or « Set stop » placed, by
