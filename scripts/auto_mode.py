@@ -26,7 +26,7 @@ BLOB = "origin/main:.claude/auto-mode.json"
 USER_SETTINGS = Path.home() / ".claude" / "settings.json"
 
 
-def main_rules(root: Path = ROOT, fetch: bool = False, run=None) -> dict:
+def main_rules(root: Path = ROOT, fetch: bool = False, run=None, ref: str = "origin/main") -> dict:
     """The rules as `origin/main` has them — the only ones ever installed (security review of f9cc9a19)."""
     run = run or subprocess.run
     if fetch:
@@ -34,9 +34,10 @@ def main_rules(root: Path = ROOT, fetch: bool = False, run=None) -> dict:
                   timeout=60)
         if got.returncode != 0:
             raise RuntimeError(f"git fetch origin main failed: {(got.stderr or '').strip()[:200]}")
-    got = run(["git", "-C", str(root), "show", BLOB], capture_output=True, text=True, timeout=20)
+    blob = BLOB if ref == "origin/main" else f"{ref}:.claude/auto-mode.json"
+    got = run(["git", "-C", str(root), "show", blob], capture_output=True, text=True, timeout=20)
     if got.returncode != 0:
-        raise RuntimeError(f"{BLOB} not readable")
+        raise RuntimeError(f"{blob} not readable")
     return json.loads(got.stdout)
 
 

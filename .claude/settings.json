@@ -84,7 +84,7 @@
           },
           {
             "type": "command",
-            "timeout": 10,
+            "timeout": 30,
             "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/mainnet_guard.py\" pre"
           }
         ]
