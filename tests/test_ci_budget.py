@@ -393,7 +393,16 @@ def test_a_changed_browser_test_is_played_by_the_journeys_job():
     assert ci_select.browser(["tests/test_pr_says.py", "src/openinterests/app/ui.py"], _graph()) == "NONE"
     f, _ = _flow(TESTS)
     run = _run(f["jobs"]["journeys"], "Run the journeys in a browser")
-    assert "needs.tests.outputs.browser" in run and '-m "browser and not sdk_contract"' in run
+    assert "needs.tests.outputs.browser" in run and 'MARKS="browser and not sdk_contract"' in run and '-m "$MARKS"' in run
+
+
+def test_a_journey_played_by_the_journeys_step_is_not_played_again_by_the_changed_browser_step():
+    """Cause: CI run 46274452380 (#1568): the 333 journeys passed in 20 min, then the changed browser tests played those
+    of the changed files again, and the job was cut at its 25 minutes twice — a green head never merged."""
+    f, _ = _flow(TESTS)
+    run = _run(f["jobs"]["journeys"], "Run the journeys in a browser")
+    second = run[run.index("CHANGED_BROWSER="):]
+    assert 'if [ "$FILES" != NONE ]; then MARKS="$MARKS and not journey"; fi' in second
 
 
 def test_the_selection_lives_on_one_graph_without_a_list_of_sensitive_folders():
