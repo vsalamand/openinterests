@@ -8,7 +8,7 @@
 #
 # Exits: 0 served and reopened, checked · 1 NOTHING DONE (trading untouched) · 2 closed, then reopened on the release
 # that was served (the close failed to settle) · 3 trading LEFT CLOSED (Mainnet not served, Vincent's GO changed during
-# the swap, or the reopen of a release not answering refused) · 4 the reopen did not complete: read the units · 5 reopened
+# the swap, or a release not answering) · 4 the reopen failed, trading closed again: read the units · 5 reopened
 # but the replace was refused or the check failed.
 #
 # Adversarial reviews (relecteur-adverse): of the first version, 2026-11-28 — the GO must hold for the release served;
@@ -72,11 +72,14 @@ d = json.load(open(src)); d["commit"] = commit
 open(dst, "w").write(json.dumps(d))
 PY
   chown root:root "$METC/go.json.next" && chmod 0644 "$METC/go.json.next" && mv "$METC/go.json.next" "$METC/go.json" || return 4
-  install -o root -g root -m 0600 "$METC/trading.$TS.env" "$METC/trading.env" && cmp -s "$METC/trading.env" "$METC/trading.$TS.env" || return 4
-  systemctl restart "${PERM[@]}" || return 4
-  systemctl start "$SIGNER" || return 4
-  answers 120 || return 4
-  systemctl is-active --quiet "$SIGNER" || return 4
+  # 1 (third pass). FROM THE SWITCH PUT BACK ON, A STEP THAT FAILS CLOSES AGAIN: never left neither closed nor open
+  if ! { install -o root -g root -m 0600 "$METC/trading.$TS.env" "$METC/trading.env" \
+         && cmp -s "$METC/trading.env" "$METC/trading.$TS.env" && systemctl restart "${PERM[@]}" \
+         && systemctl start "$SIGNER" && answers 120 && systemctl is-active --quiet "$SIGNER"; }; then
+    rm -f "$METC/trading.env"; systemctl stop "$SIGNER"; systemctl restart "${PERM[@]}"
+    echo "$(date -u +%T) a step of the reopen failed — trading closed again"
+    return 4
+  fi
   echo "$(date -u +%T) reopened on ${served:0:8}: go.json commit set, scope and window unchanged; each unit answers"
 }
 

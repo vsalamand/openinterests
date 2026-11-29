@@ -25,6 +25,7 @@ STUBS = {
     # each call logged; a unit named in $FAKE/inactive is not active — and, as systemd's own, `is-active a b c` exits 0
     # when AT LEAST ONE of them is active (man systemctl, is-active)
     "systemctl": 'echo "$*" >> "$FAKE/systemctl.log"\n'
+                 'if [ "$1" = start ] && [ -e "$FAKE/signer-fails" ]; then exit 1; fi\n'
                  'if [ "$1" = is-active ]; then shift; [ "$1" = --quiet ] && shift\n'
                  '  for u in "$@"; do grep -qx -- "$u" "$FAKE/inactive" 2>/dev/null || exit 0; done; exit 3; fi\n'
                  'exit 0',
@@ -48,6 +49,7 @@ case "$1" in
       vincent-removes-the-go) rm -f "$METC/go.json"; ln -sfn "$SRV/releases/$2" "$SRV/current"; exit 0 ;;
       vincent-narrows-the-go) python3 -c "import json,sys; p=sys.argv[1]; d=json.load(open(p)); d['not_after']='2026-12-01T00:00:00Z'; open(p,'w').write(json.dumps(d))" "$METC/go.json"
                               ln -sfn "$SRV/releases/$2" "$SRV/current"; exit 0 ;;
+      signer-fails) touch "$FAKE/signer-fails"; ln -sfn "$SRV/releases/$2" "$SRV/current"; exit 0 ;;
       new-release-breaks-a-unit) echo openinterests-mainnet-approval.service > "$FAKE/inactive"; ln -sfn "$SRV/releases/$2" "$SRV/current"; exit 0 ;;
     esac ;;
 esac
@@ -191,3 +193,10 @@ def test_a_second_swap_while_one_runs_does_nothing(box):
         assert got.returncode == 1 and "another swap" in got.stdout and not box.stopped()
     finally:
         holder.kill()
+
+
+def test_a_reopen_that_fails_once_the_switch_is_back_closes_trading_again(box):
+    """Third review pass: the signer not starting after the switch is put back must not leave trading half open."""
+    got = box.run("signer-fails")
+    assert got.returncode == 4 and "closed again" in got.stdout
+    assert not (box.etc / "trading.env").exists()

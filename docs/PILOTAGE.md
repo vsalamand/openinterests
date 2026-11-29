@@ -49,8 +49,8 @@ récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
 **La bêta fermée est ouverte sur Mainnet** depuis le 2026-11-25, sous le GO d'ouverture général de Vincent (aucune liste
 de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne seule sur sa machine, **Dedibox VPS
-`vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`041e683f`** (fusion de #1545), trading rouvert le 2026-11-26 à
-15:54 UTC. La page d'accueil est sur `openinterests.trade`, l'application sur `app.`. **Testnet tourne seul sur
+`vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`1184537c`** (fusion de #1564 : écran de trading lots 1–2, flux Binance), installé par l'agent et trading
+rouvert le 2026-11-28 à 23:41 UTC (`deploy/mainnet-swap.sh`). La page d'accueil est sur `openinterests.trade`, l'application sur `app.`. **Testnet tourne seul sur
 `vps-fr`, `64.31.63.249`** (Dedibox VPS-START-2-XS). Mandat : `docs/machine/BETA-MAINNET-MANDATE.md` ; activation :
 `docs/machine/MAINNET-GO.md` ; contrat de capital R7.
 

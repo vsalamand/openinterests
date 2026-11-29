@@ -64,7 +64,8 @@ jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne s
 2026-11-29 « le champ commit du GO suit-il la version prouvée que j'installe ? », he answered « Oui »).
 `deploy/mainnet-swap.sh <sha>`, for a commit of `main` whose full proof is green and recorded on the machine (the proof
 itself refuses a commit that is not on `main`). Since then the GO's `commit` names the release served, carried by the
-agent — no longer a commit Vincent named; the last he named himself is 195d20ea (2026-11-28). What stays his: writing a
+agent — no longer a commit Vincent named. The last written in the GO on his word is 041e683f (the opening); the last he
+named in a GO of his is 195d20ea (« Go », 2026-11-28), never served, 1184537c replacing it after its fix. What stays his: writing a
 GO, its scope, window and origin, and opening or closing trading as a decision. The capital contract (R7, point 2)
 describes the opening GO; this reading of it is Vincent's of 2026-11-29.
 
@@ -75,6 +76,9 @@ changed meanwhile is never restored — rewrites its `commit` field alone to the
 from its copy, reopens, checks each unit. A replace refused reopens on the previous release; Mainnet no longer served, a
 replace ended otherwise, or a release not answering: trading stays closed. A limit: for the 4 to 5 minutes of a swap,
 positions are not closed or changed from our pages (Hyperliquid's app remains); accepted by Vincent on 2026-11-29.
+A swap that ends with trading left closed (exits 3 and 4) keeps it so until Vincent reopens: told to him at once. To
+stop trading while a swap runs, remove the GO file: the swap sees it and does not reopen (removing `trading.env`
+then is not seen — the swap has already removed it).
 
 **No password in front of the Mainnet app, at any moment** (beta mandate, amendment 3.7, Vincent 2026-11-24: « il ne
 doit jamais y avoir de mot de passe pour accéder à l'app mainnet »). The app at `https://app.openinterests.trade` reads

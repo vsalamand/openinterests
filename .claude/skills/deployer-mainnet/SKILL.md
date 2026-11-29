@@ -30,8 +30,8 @@ Une entrée manquante arrête. On ne la déduit pas.
 4. Machine déjà servie, commerce ouvert : `deploy/mainnet-swap.sh <sha>`, lancé détaché
    (`systemd-run --unit=oi-swap-<stamp> --property=StandardOutput=file:/root/oi-swap-<stamp>.log …`), son journal lu
    jusqu'à `DONE` ou `STOP`. Ses sorties : 0 servi et rouvert ; 1 rien fait ; 2 rouvert sur la version d'avant ;
-   3 commerce laissé fermé (Mainnet peut-être non servi, ou GO changé par Vincent pendant la bascule) : dit à Vincent ;
-   4 réouverture inachevée : lire les unités ; 5 rouvert, mais remplacement refusé ou contrôle en échec. Commerce fermé : `deploy/mainnet-env.sh replace <sha>`, sans le rouvrir. Première
+   3 commerce laissé fermé (Mainnet peut-être non servi, GO changé par Vincent pendant la bascule, version qui ne répond
+   pas) ; 4 réouverture échouée, commerce refermé : lire les unités ; 3 et 4 se disent à Vincent aussitôt ; 5 rouvert, mais remplacement refusé ou contrôle en échec. Commerce fermé : `deploy/mainnet-env.sh replace <sha>`, sans le rouvrir. Première
    installation : `apply <sha>`. Chacun refuse sans la fiche et laisse servie la version en place.
 5. Contrôles : le SHA servi relu, le fichier GO comparé à sa copie (seul `commit` a changé),
    `python scripts/machine/incidents.py check`, les pages servies relues en lecture seule, sans aucun ordre.
@@ -40,4 +40,5 @@ Une entrée manquante arrête. On ne la déduit pas.
 
 Le SHA servi, la preuve et sa fiche, le journal de la bascule, les contrôles ; `docs/PILOTAGE.md` mis à jour (position,
 ensuite). Un contrôle qui échoue : la version précédente reste ou revient (`deploy/mainnet-swap.sh` sur le commit
-précédent), et cela se dit. Une sortie 3 (Mainnet n'est plus servi) laisse le commerce fermé et se dit à Vincent.
+précédent), et cela se dit. Une sortie 3 ou 4 laisse le commerce fermé, sans sortie par nos pages jusqu'à ce que Vincent le rouvre : elle se dit
+à Vincent aussitôt, avec sa cause lue dans le journal.
