@@ -1116,7 +1116,7 @@ def _block_on_book(state: dict) -> "tuple[str, str]":
 
     def price(key, label, value):
         if not value and editable and state.get("signed") and key in ("stop", "target") and (
-                key == "target" or stop_optional() and not state.get("strategy")):
+                key == "target" or stop_optional() and not state.get("idea_order")):
             #: ITS STOP (R8) OR ITS TARGET SET WHERE IT HAS NONE (Vincent, 2026-11-29: « Même en pending order »): the
             #: same price window, its Confirm the signed « Modify order »
             return _ehr(label, f'<button type="button" class="set" data-menu="{key}">Add<i>›</i></button>')
@@ -1258,7 +1258,7 @@ def side_summary(state: dict) -> str:
         blk, may = (held.get("block") or {}), state.get("may") or {}
         rm = ([k for k in ("stop", "target") if may.get(f"remove_{k}") and blk.get(k) is not None] if held.get("held")
               else [k for k in ("stop", "target") if trade.get(k) and (k == "target" or stop_optional()
-                                                                        and not state.get("strategy"))]
+                                                                        and not state.get("idea_order"))]
               if state.get("on_book") else [])
         data += f' data-rm="{" ".join(rm)}"' if rm else ""
     #: SIGNED, ITS WINDOW'S CONFIRM IS THE SIGNED « MODIFY ORDER » (`ui.SIGNED_JS`), never the trader's order route
