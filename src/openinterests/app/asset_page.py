@@ -1715,7 +1715,10 @@ var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySel
 var pending={},dones=[],inflight=false,gen=0,later=false,acting=false,lastSay=null;
 function hold(on){busyP(on);[G,KB].forEach(function(b){if(!b)return;
   if(on){if(b.dataset.held===undefined)b.dataset.held=b.disabled?"1":"0";b.disabled=true;}
-  else if(b.dataset.held!==undefined){b.disabled=b.dataset.held==="1";delete b.dataset.held;}});}
+  else if(b.dataset.held!==undefined){b.disabled=b.dataset.held==="1";delete b.dataset.held;}});
+  //: A SIZE TYPED AND NOT KEPT STILL HOLDS THE BUTTON once a change in flight is answered (second adversarial pass on
+  //: lot 4: a change refused without its panel gave the button back beside a size the server never quoted)
+  var zi=!on&&document.getElementById("oiszi");if(zi&&G&&!szSame(zi))G.disabled=true;}
 function busyP(on){if(on)P.setAttribute("aria-busy","true");else P.removeAttribute("aria-busy");}
 function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t.firstElementChild;if(!n)return false;
   Array.from(P.attributes).forEach(function(a){if(a.name!=="id"&&a.name!=="aria-busy")P.removeAttribute(a.name);});

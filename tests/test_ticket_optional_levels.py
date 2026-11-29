@@ -235,6 +235,19 @@ def test_set_stop_never_widens_the_risk_a_record_confirmed(t, monkeypatch, contr
     assert rec["risk"] == risk and rec["stop"] is None
 
 
+def test_under_r7_set_stop_writes_nothing_of_4b_in_a_record(t):  # noqa: F811
+    """A record without its stop nor its risk (none written so under R7, but a record of any shape) gets nothing of lot
+    4B under R7: « Set stop » sets the stop on Hyperliquid; the record's stop and risk stay as they were."""
+    _desk(t, target=None)
+    run(t, "enter")
+    o = own(t)
+    o.set_opened("AVAX", dict(o.opened("AVAX"), stop=None, stop_cloid=None, risk=None))
+    t.hl_.resting, t.hl_.entry = {}, D("10.6")
+    assert run(t, "stop", price="9") == (200, {"done": True, "say": "Stop set"})
+    rec = own(t).opened("AVAX")
+    assert rec["risk"] is None and rec["stop"] is None and rec["stop_cloid"]
+
+
 def test_r8_a_stop_set_on_the_gain_s_side_names_no_loss(t, r8):  # noqa: F811
     """Adversarial review of lot 4 (finding 3): a long entered at 10.6 without a stop, the price at 12, its stop set at
     11 locks a gain — its risk 0, never |10.6 − 11| × size: « Move stop » then never moves it to a loss."""
