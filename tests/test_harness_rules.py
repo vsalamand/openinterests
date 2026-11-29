@@ -257,6 +257,18 @@ def test_a_builder_s_brief_is_judged_before_every_agent_launch():
     assert "scripts/brief_guard.py" in pr_says.GATE
 
 
+def test_nothing_is_pushed_that_did_not_pass_its_tests_on_this_mac():
+    """Vincent, 2026-11-29 (« Moi je veux de l'assurance et un système automatique. Je n'ai aucune confiance en toi et ta
+    mémoire ») — five CI rounds on #1568 found what a local run would have shown: a `git push` needs the stamp
+    `scripts/local_tests.py` leaves on the tree it passed."""
+    hooks = [h for e in SETTINGS["hooks"]["PreToolUse"] if "Bash" in e.get("matcher", "").split("|") for h in e["hooks"]]
+    assert any(h["command"] == 'python3 "$CLAUDE_PROJECT_DIR/scripts/push_guard.py" hook' for h in hooks)
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert "scripts/push_guard.py" in pr_says.GATE
+
+
 def test_a_fix_says_its_cause_and_a_new_source_its_framing_at_merge():
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))

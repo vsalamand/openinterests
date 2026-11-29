@@ -12,7 +12,9 @@ otherwise they are left to CI. `--repin` rewrites the pinned references with EVE
 every page that changes — the step before `scripts/name_validation.py`. `--references` runs them all the same way, lists
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
 (skill `qualite`, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
-`nice -n 19`; the whole suite and every journey run in CI. Exit: pytest's, 0 when nothing is concerned; with
+`nice -n 19`; the whole suite and every journey run in CI. The test files the change itself changes run whole, their
+journeys included. Green on the whole selection (no extra arguments), the tree run is stamped under `STAMPS`: the push
+guard (`scripts/push_guard.py`) lets only a stamped tree be pushed. Exit: pytest's, 0 when nothing is concerned; with
 `--references`, 1 when a pinned page differs."""
 from __future__ import annotations
 
@@ -21,10 +23,13 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UV = Path.home() / "Library/Python/3.9/bin/uv"
+#: THE TREES THAT PASSED, read by the push guard (`scripts/push_guard.py`)
+STAMPS = Path.home() / ".cache" / "openinterests" / "local-green"
 #: THE TESTS THAT READ THE PINNED REFERENCES (`tests/fixtures/**`): what a re-pin rewrites
 REFERENCES = ("tests/test_asset_page_references.py", "tests/test_momentum_web_contract.py", "tests/test_parcours_common.py",
               "tests/test_strategies_ideas_references.py", "tests/test_trade_ideas_references.py",
@@ -145,6 +150,25 @@ def command(files: list, *, journeys: bool, extra: list) -> list:
             "python", "-m", "pytest", *files, "-q", "-p", "no:cacheprovider", "-m", marks, *extra]
 
 
+def tree(root: Path = ROOT) -> "str | None":
+    """The git tree of the working tree as it stands — tracked changes and new files, ignored ones left out: the tree a
+    commit of everything here would carry, the name of its stamp (`scripts/push_guard.py`)."""
+    with tempfile.TemporaryDirectory() as d:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(d) / "index")}
+        for args in (["read-tree", "HEAD"], ["add", "-A"]):
+            if subprocess.run(["git", "-C", str(root), *args], env=env, capture_output=True).returncode:
+                return None
+        got = subprocess.run(["git", "-C", str(root), "write-tree"], env=env, capture_output=True, text=True)
+        return got.stdout.strip() if got.returncode == 0 else None
+
+
+def stamp(name: "str | None", stamps: Path = STAMPS) -> None:
+    """The tree that passed, named for the push guard."""
+    if name:
+        stamps.mkdir(parents=True, exist_ok=True)
+        (stamps / name).touch()
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="origin/main")
@@ -156,15 +180,28 @@ def main(argv=None) -> int:
     ap.add_argument("extra", nargs="*")
     a = ap.parse_args(argv)
     pins = a.repin or a.references
-    files = references() if pins else concerned(changed(a.base))
+    paths = [] if pins else changed(a.base)
+    files = references() if pins else concerned(paths)
     print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}")
-    if not files or a.dry:
+    if a.dry:
         return 0
+    before = None if pins or a.extra else tree()
 
-    def run(files: list, env: dict) -> int:
-        return subprocess.run(command(files, journeys=a.journeys, extra=a.extra), cwd=ROOT, env=env).returncode
+    def run(files: list, env: dict, journeys: bool = a.journeys) -> int:
+        return subprocess.run(command(files, journeys=journeys, extra=a.extra), cwd=ROOT, env=env).returncode
     if not pins:
-        return run(files, dict(os.environ))
+        #: THE TEST FILES THE CHANGE ITSELF CHANGES RUN WHOLE, journeys included (Vincent, 2026-11-29: five CI rounds
+        #: on #1568 found in a changed journey what a local run of it would have shown); the others without theirs
+        own = [f for f in files if f in paths]
+        rest = [f for f in files if f not in own]
+        code = run(rest, dict(os.environ)) if rest else 0
+        if own and code == 0:
+            code = run(own, dict(os.environ), journeys=True)
+        #: GREEN ON A WHOLE RUN, AND ON THE TREE IT STARTED FROM: the push guard's stamp
+        if code == 0 and before and tree() == before:
+            stamp(before)
+            print(f"stamped: tree {before[:8]} passed — it may be pushed")
+        return code
     code, pages = pinned_pages(run, files, keep=a.repin)
     said = "rewritten" if a.repin else "that differ (every fixture put back)"
     print(f"pinned pages {said}: {len(pages)}" + "".join(f"\n  tests/fixtures/{p}" for p in pages))
