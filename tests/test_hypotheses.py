@@ -507,6 +507,23 @@ def test_an_idea_whose_only_hours_to_enter_were_not_observed_is_never_a_certain_
     assert confirm_ms + H in unfilled["unobserved_hours"]
 
 
+def test_the_hour_between_the_ready_close_and_its_publication_is_observed_too_o69():
+    """Second review of O69: the idea's end is read from its close, its publication comes an hour later — hour 0 missing,
+    its 4h candle proving a touch, the idea ends in an hour unknown, never filled: the non-fill rests on hour 0."""
+    k = [dict(x) for x in series(ROOM)]
+    confirm_ms = T0 + 177 * H4
+    i = next(n for n, x in enumerate(k) if x["t"] == confirm_ms)
+    k[i] = dict(k[i], l=D(118))
+    hourly = [x for x in _hours(confirm_ms, 40, at={2: {"l": "118"}}) if x["t"] != confirm_ms]
+    lines, _ = _run(k, range(160, 180), hourly=hourly, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    unfilled = next(x for x in lines if x["event"] == "unfilled" and x["hypothesis"] == ident)
+    assert unfilled["unobserved_hours"] == [confirm_ms]
+    got = hx.audit_trade(lines, "TEST", ident, hourly=hourly, four_hours=upto(k, 179), costs=COSTS, funding={},
+                         now_ms=T0 + 180 * H4)
+    assert (got["consistent"], got["unobserved_hours"]) == (False, [confirm_ms])
+
+
 def test_the_coherence_check_reads_an_end_evaluated_later_beside_its_first_end_o69():
     """Review of O69, IMPORTANT 2 (M9-8): `end_not_evaluable` while a rate is missing, then `end` once it is read —
     written beside each other, a coherent history; and an idea never filled is audited up to its own end only."""

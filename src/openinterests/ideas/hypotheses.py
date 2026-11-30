@@ -980,8 +980,9 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
                                           id=f"{rules['id']}/v{rules['version']}/{ident}/{event}")
     out = []
     end = None if x["ended"] is None else idea_end_at(x, hourly=hourly, four_hours=window, now_ms=close_ms)
-    first = -(-int(r["published_ms"]) // H) * H
-    #: THE HOURS NOT OBSERVED SINCE THE PUBLICATION (O69): every line of the position carries those up to its event
+    #: FROM THE READY CLOSE, where its end is read from, not from its publication an hour later (O69)
+    first = int(r["close_ms"])
+    #: THE HOURS NOT OBSERVED SINCE THE READY CLOSE (O69): every line of the position carries those up to its event
     gaps = lambda last: unobserved_hours(hourly, first, last)
     filled = tr.get("filled")
     if filled is None and "unfilled" not in tr:
@@ -1049,7 +1050,7 @@ def audit_trade(lines: list, coin: str, identity_: str, *, hourly, four_hours, c
     x = fold(lines, coin)[identity_]
     r, rec_ = x["ready"], x["trade"]
     pl, s = r["plan"], SIDES[r["side"]]
-    first = -(-int(r["published_ms"]) // H) * H
+    first = int(r["close_ms"])
     end = idea_end_at(x, hourly=hourly, four_hours=four_hours, now_ms=now_ms)
     f = _fill(r, end if end.get("why") else None, hourly=hourly, costs=costs, instant_ms=now_ms)
     got, diffs = {}, []
