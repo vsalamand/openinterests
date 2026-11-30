@@ -41,11 +41,11 @@ execution, journal or page module (`tests/test_hypotheses.py`).
 """
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from openinterests.orders import record as rec      # the day an observed level formed, as `targets` reads it
 
-from . import indicators, plan_levels, targets
+from . import indicators, measures, plan_levels, targets
 from . import theoretical as th
 from .strategies import sweep
 from openinterests.market import market_reading, readings
@@ -103,18 +103,21 @@ def _closed(candles, step: int, at_ms: int) -> list:
 
 def levels(four_hours: list, atr_daily, p: dict) -> list:
     """The levels of a market on its last `window_candles` closed 4h candles (§3): for each kind, the strong pivots
-    (`sweep.pivots`, strength `strong_pivot`) sorted by price and chained while the gap to the previous one is under
-    `level_group_atr_daily` × the Daily ATR 14; a group's price is its extreme. Each level: `{kind, price, contacts}`
-    — the opening times of its pivots' candles, oldest first — and `crossed_ms`, the first close beyond it after its
-    last contact (above a high, below a low), `back` whether a close has come back since."""
+    (`sweep.pivots`, strength `strong_pivot`, inside the window) taken in time order, each joining the group whose
+    FIRST CONTACT lies strictly within `level_group_atr_daily` × the Daily ATR 14 of it — anchored, never chained
+    (constructor's reading Q-GROUP, `DECISIONS-2026-11-30.md`): the nearest such anchor, else a new group. A group's
+    price is its extreme. Each level: `{kind, price, contacts}` — the opening times of its pivots' candles, oldest
+    first — and `crossed_ms`, the first close beyond it after its last contact (above a high, below a low), `back`
+    whether a close has come back since."""
     k = four_hours[-p["window_candles"]:]
     gap = p["level_group_atr_daily"] * D(str(atr_daily))
     out = []
     for kind, s in ((HIGH, 1), (LOW, -1)):
         groups = []
-        for i, price in sorted(sweep.pivots(k, p["strong_pivot"], kind), key=lambda x: (x[1], x[0])):
-            if groups and price - groups[-1][-1][1] < gap:
-                groups[-1].append((i, price))
+        for i, price in sweep.pivots(k, p["strong_pivot"], kind):
+            near_ = [g for g in groups if abs(price - g[0][1]) < gap]
+            if near_:
+                min(near_, key=lambda g: abs(price - g[0][1])).append((i, price))
             else:
                 groups.append([(i, price)])
         for g in groups:
@@ -125,6 +128,32 @@ def levels(four_hours: list, atr_daily, p: dict) -> list:
             out.append({"kind": kind, "price": price, "contacts": [k[i]["t"] for i in idx],
                         "crossed_ms": None if crossed is None else k[crossed]["t"], "back": back})
     return out
+
+
+RESISTANCE, SUPPORT, FORMER_RESISTANCE, FORMER_SUPPORT, NO_ROLE = (
+    "resistance", "support", "former_resistance", "former_support", "none")
+
+
+def role(level: dict, close, s: int) -> str:
+    """A level's role for side `s` at a close (§3, « Côté long (le short est le miroir) »): for a long, a resistance is
+    a level of highs never crossed above the price, a support a level of lows never crossed under it, a former
+    resistance a level of highs crossed upward, under the price, no close back under it; the short's mirror reads its
+    resistance and support as the long's, and its former support as the level of lows crossed downward, above the
+    price, no close back above it. Any other level has no role."""
+    crossed, high = level["crossed_ms"] is not None, level["kind"] == HIGH
+    if not crossed:
+        if high and level["price"] > close:
+            return RESISTANCE
+        if not high and level["price"] < close:
+            return SUPPORT
+        return NO_ROLE
+    if level["back"]:
+        return NO_ROLE
+    if high and s > 0 and level["price"] < close:
+        return FORMER_RESISTANCE
+    if not high and s < 0 and level["price"] > close:
+        return FORMER_SUPPORT
+    return NO_ROLE
 
 
 # -- the hypotheses whose structure holds (§4) -----------------------------------------------------------------------
@@ -147,11 +176,14 @@ def derive(four_hours: list, lv: list, s: int, trend_4h: str, atr_4h, p: dict) -
     k = four_hours[-p["window_candles"]:]
     c = k[-1]["c"]
     aligned = trend_4h == ("up" if s > 0 else "down")
-    up, down = (HIGH, LOW) if s > 0 else (LOW, HIGH)
+    down = LOW if s > 0 else HIGH
+    ahead, behind, former_ = ((RESISTANCE, SUPPORT, FORMER_RESISTANCE) if s > 0
+                              else (SUPPORT, RESISTANCE, FORMER_SUPPORT))
     near = lambda xs: sorted(xs, key=lambda x: s * x["price"])
-    #: resistances for a long (the short's supports): never crossed, beyond the price
-    res = near(x for x in lv if x["kind"] == up and x["crossed_ms"] is None and _beyond(x["price"], c, s))
-    tol = p["bounce_tolerance_atr_4h"] * D(str(atr_4h))
+    #: the level to break, ahead of the price (a long's resistance, a short's support)
+    res = near(x for x in lv if role(x, c, s) == ahead)
+    #: A 4h ATR NOT READ: no Bounce is born on a guessed margin
+    tol = None if atr_4h is None else p["bounce_tolerance_atr_4h"] * D(str(atr_4h))
     side = "long" if s > 0 else "short"
     out = []
     if res:
@@ -161,15 +193,16 @@ def derive(four_hours: list, lv: list, s: int, trend_4h: str, atr_4h, p: dict) -
             i, floor = min(floors, key=lambda f: s * f[1])
             if not any(_beyond(floor, x["c"], s) for x in k[i + 1:]):
                 out.append(_hyp(side, BREAK, r, invalidation=floor, floor=floor, aligned=aligned))
+    if tol is None:
+        return out
     if aligned:
-        former = near(x for x in lv if x["kind"] == up and x["crossed_ms"] is not None and not x["back"]
-                      and _beyond(c, x["price"], s))
+        former = near(x for x in lv if role(x, c, s) == former_)
         former.reverse()                                           # the nearest under the price (above, for a short)
         if former:
             f = former[0]
             out.append(_hyp(side, BOUNCE, f, invalidation=f["price"] - s * tol, tolerance=tol, aligned=True))
     else:
-        support = near(x for x in lv if x["kind"] == down and x["crossed_ms"] is None and _beyond(c, x["price"], s))
+        support = near(x for x in lv if role(x, c, s) == behind)
         support.reverse()
         if support:
             sp = support[0]
@@ -248,17 +281,19 @@ def _credible(daily: list, decision_ms: int, beyond_price, s: int) -> list:
         return [D(o["price"]) for o in targets.obstacles(daily, decision_ms=decision_ms, entry=beyond_price,
                                                          stop=beyond_price - 1) if o["credible"]]
 
-    lows = [x for x in plan_levels.observed(daily, decision_ms) if x["kind"] in LOW_KINDS
-            and D(x["price"]) < beyond_price]
+    lows = [x for x in plan_levels.observed(daily, decision_ms) if x["kind"] in LOW_KINDS]
+    #: THE ALL-TIME LOW, the all-time high's mirror (constructor's reading Q-LADDER-ABOVE): the lowest Daily low
+    known = [(D(x["price"]), rec.ms(x["at"])) for x in lows]
+    if daily:
+        known.append(plan_levels._extreme(daily, False))
     out = set()
-    for x in lows:
-        price, formed = D(x["price"]), rec.ms(x["at"])
-        if not any(k["t"] > formed and k["c"] < price for k in daily):
+    for price, formed in known:
+        if price < beyond_price and not any(k["t"] > formed and k["c"] < price for k in daily):
             out.add(price)
     return sorted(out, reverse=True)
 
 
-#: THE LOWS OF THE HIGHER SCALE, the mirror of `targets.HIGHS` (Hyperliquid's all-time high has no low in the product)
+#: THE LOWS OF THE HIGHER SCALE, the mirror of `targets.HIGHS` (the all-time low is read from the Daily candles)
 LOW_KINDS = ("previous week low", "previous month low", "weekly swing low")
 
 
@@ -279,20 +314,22 @@ def plan(h: dict, four_hours: list, daily: list, lv: list, j: int, *, step_of, f
         far = "l" if s > 0 else "h"
         pivot = min(x[far] for x in k[j:]) if s > 0 else max(x[far] for x in k[j:])
     stop = pivot - s * step_of(pivot)
+    out = {"close": c, "stop": stop, "valid_until_ms": close_ms + p["ready_validity_4h"] * H4}
     if not _beyond(c, stop, s) or abs(c - stop) / c > p["max_stop_distance"]:
-        return {"refused": STOP_TOO_FAR, "stop": stop}
+        return dict(out, refused=STOP_TOO_FAR)
     worst = entry_bound(c, stop, s, p)
+    #: W OFF THE PRICE GRID (constructor's reading Q-GRID): rounded toward the inside of the zone, never past its bound
+    step = D(str(step_of(worst)))
+    worst = (worst / step).to_integral_value(rounding=ROUND_FLOOR if s > 0 else ROUND_CEILING) * step
     target, kind = _target(h, k, daily, lv, c, s, close_ms)
-    out = {"close": c, "worst": worst, "stop": stop, "target": target, "target_kind": kind}
+    out.update(worst=worst, target=target, target_kind=kind)
     if target is None:
         return dict(out, refused=NO_TARGET)
+    out["net_rr"] = net_rr(s=s, worst=worst, stop=stop, target=target, fee_rate=fee_rate)
     if not _beyond(target, worst, s):
         return dict(out, refused=TARGET_IN_ZONE)
-    rr = net_rr(s=s, worst=worst, stop=stop, target=target, fee_rate=fee_rate)
-    out["net_rr"] = rr
-    if rr < p["min_net_rr"]:
+    if out["net_rr"] < p["min_net_rr"]:
         return dict(out, refused=RR_BELOW)
-    out["valid_until_ms"] = close_ms + p["ready_validity_4h"] * H4
     return out
 
 
@@ -306,8 +343,10 @@ def _target(h, k, daily, lv, c, s, close_ms) -> tuple:
         seen = [x[ext] for x in k if x["t"] >= last]
         return (max(seen) if s > 0 else min(seen)), "extreme since the level's last contact"
     up = HIGH if s > 0 else LOW
-    nxt = sorted((x["price"] for x in lv if x["kind"] == up and x["crossed_ms"] is None and _beyond(x["price"], c, s)),
-                 key=lambda x: s * x)
+    #: THE NEXT level: never the hypothesis's own, re-read with a new contact since its birth (O56: it shares one)
+    own = set(h["contacts"])
+    nxt = sorted((x["price"] for x in lv if x["kind"] == up and x["crossed_ms"] is None and _beyond(x["price"], c, s)
+                  and not own & set(x["contacts"])), key=lambda x: s * x)
     if nxt:
         return nxt[0], "next strong level"
     credible = _credible(_closed(daily, DAY, close_ms), close_ms, c, s)
@@ -443,21 +482,32 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
     p = parameters(rules)
     head = {"system_id": rules["id"], "version": rules["version"], "sha256": rules["sha256"], "mode": None,
             "close_ms": close_ms, "coin": coin}
+    unread = lambda why: {"lines": [], "living": [], "view": None, "why": why, "not_read": why}
     k = _closed(four_hours, H4, close_ms)
     if not k or k[-1]["t"] + H4 != close_ms:
-        return {"lines": [], "living": [], "view": None, "why": "the 4h candle of this close is missing"}
-    kd = _closed(daily, DAY, close_ms)
-    try:
-        atr_d = indicators.atr_last(kd[-indicators.WINDOW:], p["atr_period"])
-        atr_4 = indicators.atr_last(k[-indicators.WINDOW:], p["atr_period"])
-    except indicators.TooShort as exc:
-        return {"lines": [], "living": [], "view": None, "why": str(exc)}
-    if costs.get("fee_rate") is None:
-        return {"lines": [], "living": [], "view": None, "why": "costs not evaluable: " + str(costs.get("reason"))}
+        return unread("the 4h candle of this close is missing")
     if len(k) < p["window_candles"]:
-        return {"lines": [], "living": [], "view": None, "why": f"{len(k)} closed 4h candles, "
-                                                                 f"{p['window_candles']} needed"}
+        return unread(f"{len(k)} closed 4h candles, {p['window_candles']} needed")
     window = k[-p["window_candles"]:]
+    try:
+        measures.require_closed(window, H4, close_ms)
+    except measures.Gap:
+        return unread("4h series not contiguous")
+    #: THE ATRs: read by the caller (`context["atr_1d"]`, `["atr_4h"]`, None when not read) or computed here, as the
+    #: product's indicators compute them
+    try:
+        atr_d = context["atr_1d"] if "atr_1d" in context else indicators.atr_last(
+            _closed(daily, DAY, close_ms)[-indicators.WINDOW:], p["atr_period"])
+        atr_4 = context["atr_4h"] if "atr_4h" in context else indicators.atr_last(
+            k[-indicators.WINDOW:], p["atr_period"])
+    except indicators.TooShort as exc:
+        return unread(str(exc))
+    if atr_d is None:
+        return unread("daily ATR 14 not read")
+    atr_d = D(str(atr_d))
+    atr_4 = None if atr_4 is None else D(str(atr_4))
+    if costs.get("fee_rate") is None:
+        return unread("costs not evaluable: " + str(costs.get("reason")))
     lv = levels(window, atr_d, p)
     hyps = fold(lines, coin)
     new = []
@@ -493,11 +543,13 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
         if j is not None:
             taken = _taken(fold(lines + new, coin))
             pl = plan(h, window, daily, lv, j, step_of=step_of, fee_rate=costs["fee_rate"], p=p, close_ms=close_ms)
-            if "refused" in pl:
+            #: THE REFUSALS' ORDER (constructor's reading Q-REFUSAL-ORDER): the market taken, then the plan's own
+            if taken is not None:
+                new.append(line(ident, END, b, reason=MARKET_TAKEN, state=WATCHING, taken_by=taken,
+                                plan={k_: _s(v) for k_, v in pl.items() if k_ != "refused"}))
+            elif "refused" in pl:
                 new.append(line(ident, END, b, reason="plan refused: " + pl["refused"], state=WATCHING,
                                 plan={k_: _s(v) for k_, v in pl.items() if k_ != "refused"}))
-            elif taken is not None:
-                new.append(line(ident, END, b, reason=MARKET_TAKEN, state=WATCHING, taken_by=taken))
             else:
                 at_conf = {"participation": context.get("participation_4h"),
                            "positioning": context.get("positioning_4h")}
@@ -540,7 +592,8 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
     v = view(coin, living, context, c, atr_d)
     if v is not None:
         v["publishable"], v["held"] = publishable(rules, context.get("universe"))
-    return {"lines": new, "living": living, "view": v, "why": None}
+    return {"lines": new, "living": living, "view": v, "why": None,
+            "not_read": "trend 4h not read" if trend_4h is None else None}
 
 
 def _thawed(b: dict) -> dict:
@@ -559,7 +612,11 @@ def view(coin: str, living: list, context: dict, close, atr_daily) -> "dict | No
 
     def dist(h):
         return abs(D(str(close)) - h["level"]) / D(str(atr_daily))
-    h = min(living, key=lambda x: (0 if x["state"] == READY else 1, dist(x), x["identity"]))
+    #: ONE SCENARIO PER MARKET AT A TIME (constructor's reading Q-TIE): a Ready first; at an equal distance in a range,
+    #: the Bounce while no level gives way
+    rng = context.get("trend_4h") == "none"
+    h = min(living, key=lambda x: (0 if x["state"] == READY else 1, dist(x),
+                                   0 if rng and x["scenario"] == BOUNCE else 1, x["identity"]))
     at_conf = (h.get("ready") or {}).get("at_confirmation")
     return {"coin": coin, "identity": h["identity"], "state": h["state"], "side": h["side"],
             "scenario": h["scenario"], "level": h["level"], "invalidation": h["invalidation"],
@@ -591,7 +648,8 @@ def _idea_end(h: dict, ready: dict, window: list, hourly: list, close_ms: int) -
 
 def _touched(ready: dict, hourly: list, until_ms: int) -> tuple:
     """The first closed 1h candle, from the Ready's close to `until_ms`, touching its stop, its target or past its far
-    edge (`late`), in that order within a candle: `(why, instant)`, or `(None, None)`."""
+    edge (`late`) — in that order within a candle; a target lies past the far edge, so a Ready idea ends `late` before it
+    — `(why, instant)`, or `(None, None)`."""
     s = SIDES[ready["side"]]
     pl = {k: D(ready["plan"][k]) for k in ("worst", "stop", "target")}
     for x in sorted(hourly, key=lambda x: x["t"]):
@@ -600,10 +658,12 @@ def _touched(ready: dict, hourly: list, until_ms: int) -> tuple:
         far, near = (x["h"], x["l"]) if s > 0 else (x["l"], x["h"])
         if not _beyond(near, pl["stop"], s):
             return STOP, x["t"] + H
-        if not _beyond(pl["target"], far, s):
-            return TARGET, x["t"] + H
+        #: past W toward the target, the target touched or not: `late` — one no longer enters (constructor's reading
+        #: Q-LATE-TARGET); the theoretical position already filled reaches its target on its own
         if _beyond(far, pl["worst"], s):
             return LATE, x["t"] + H
+        if not _beyond(pl["target"], far, s):
+            return TARGET, x["t"] + H
     return None, None
 
 
@@ -665,6 +725,51 @@ def ready_counts(ready_views: list, prices: "dict | None" = None) -> dict:
     return out
 
 
+def idea_end_at(x: dict, hourly, now_ms: "int | None") -> tuple:
+    """A Ready idea's end at `now_ms` (its folded lines `x`): the one its registry wrote, else one since its last judged
+    close — its stop, target or far edge touched on the closed 1h candles up to `now_ms`, or its validity reached —:
+    `(why, instant)`, `(None, None)` while it lives."""
+    if x["ended"] is not None:
+        return x["ended"]["reason"], int(x["ended"].get("ended_ms") or x["ended"]["close_ms"])
+    if now_ms is None:
+        return None, None
+    why, at = _touched(x["ready"], list(hourly), now_ms)
+    if why:
+        return why, at
+    until = int(x["ready"]["plan"]["valid_until_ms"])
+    return (VALIDITY, until) if now_ms >= until else (None, None)
+
+
+def position_at(lines: list, coin: str, identity_: str, *, hourly, costs: dict, now_ms: int) -> dict:
+    """THE THEORETICAL POSITION OF A READY IDEA AT `now_ms` (O58), from the closed 1h candles up to it — between two
+    judged closes too: `pending` (not filled while its idea lives), `unfilled` (its idea ended first), `open`, or
+    `exited` with its kind and the instant its hour closed."""
+    x = fold(lines, coin)[identity_]
+    r, pl = x["ready"], x["ready"]["plan"]
+    s = SIDES[r["side"]]
+    _why, ended_at = idea_end_at(x, hourly, now_ms)
+    f = th.fill(s=s, E=pl["worst"], published_ms=r["published_ms"],
+                idea_end_ms=ended_at if ended_at is not None else int(pl["valid_until_ms"]),
+                entry_slip=costs.get("entry_slip"), hourly=list(hourly), instant_ms=now_ms, near=pl["close"])
+    if f["status"] != th.FILLED:
+        return {"status": "unfilled" if f["status"] == th.UNFILLED else "pending"}
+    g = th.manage(s=s, P=pl["stop"], C=pl["target"], filled={"price": f["price"], "hour_t": f["hour_t"]},
+                  stop_slip=costs.get("stop_slip"), hourly=list(hourly), instant_ms=now_ms)
+    if g["status"] == th.ENDED:
+        return {"status": "exited", "kind": g["kind"], "price": g["price"], "exit_at": g["hour_t"] + H,
+                "fill_price": f["price"], "fill_hour_t": f["hour_t"]}
+    return {"status": "open", "fill_price": f["price"], "fill_hour_t": f["hour_t"]}
+
+
+def taken_at(lines: list, coin: str, *, hourly, costs: dict, now_ms: int) -> "str | None":
+    """O58 BETWEEN TWO JUDGED CLOSES: the Ready idea whose theoretical position still holds the market at `now_ms`."""
+    for ident, x in fold(lines, coin).items():
+        if x["ready"] is not None and position_at(lines, coin, ident, hourly=hourly, costs=costs,
+                                                  now_ms=now_ms)["status"] in ("open", "pending"):
+            return ident
+    return None
+
+
 def send_check(lines: list, coin: str, identity_: str, price, *, hourly: list = (), now_ms: "int | None" = None) -> dict:
     """WHAT THE SERVER'S PRE-SEND CONTROL READS (D6, D7; O59), at the live `price` it read itself: the idea is a Ready
     of this market, not ended in the registry nor since its last judged close (its stop, target or far edge touched on
@@ -677,16 +782,11 @@ def send_check(lines: list, coin: str, identity_: str, price, *, hourly: list = 
     if x is None or x["ready"] is None:
         return {"allowed": False, "why": "not a Ready idea of this market"}
     pl, side = x["ready"]["plan"], x["ready"]["side"]
+    ended, ended_at = idea_end_at(x, hourly, now_ms)
     out = {"side": side, "zone": {"near": pl["close"], "far": pl["worst"]}, "stop": pl["stop"], "target": pl["target"],
-           "valid_until_ms": int(pl["valid_until_ms"]), "ended": None if x["ended"] is None else x["ended"]["reason"]}
-    if x["ended"] is None and now_ms is not None:
-        why, _at = _touched(x["ready"], list(hourly), now_ms)
-        why = why or (VALIDITY if now_ms >= out["valid_until_ms"] else None)
-        if why:
-            out["ended"] = why
-            return dict(out, allowed=False, why=f"the idea ended: {why} (since its last judged close)")
-    if x["ended"] is not None:
-        return dict(out, allowed=False, why=f"the idea ended: {x['ended']['reason']}")
+           "valid_until_ms": int(pl["valid_until_ms"]), "ended": ended, "ended_at": ended_at}
+    if ended is not None:
+        return dict(out, allowed=False, why=f"the idea ended: {ended}")
     if not x["ready"].get("publishable"):
         return dict(out, allowed=False, why=x["ready"].get("held") or "not published")
     ex = execution(pl, side, price)

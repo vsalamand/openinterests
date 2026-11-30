@@ -209,12 +209,12 @@ def test_the_plan_of_a_break_and_its_minimum_net_rr_read_from_the_rules():
     end = k[-1]["t"] + H4
     args = dict(step_of=STEP, fee_rate="0.00045", close_ms=end)
     got = hx.plan(h, k, daily(end_ms=end), lv_now, j, p=dict(P, min_net_rr=D("0.5")), **args)
-    #: stop one step under the last fine low (116); worst price 124 + 0.5 × 8.01; no strong level nor credible Daily
+    #: stop one step under the last fine low (116); worst price 124 + 0.5 × 8.01 = 128.005, on the grid 128.00 (Q-GRID); no strong level nor credible Daily
     #: level above: the projection 122.5 + (122.5 − 106.5)
     assert (got["stop"], got["worst"], got["target"], got["target_kind"]) == (
-        D("115.99"), D("128.005"), D("138.5"), "projection: level + height to the floor")
+        D("115.99"), D("128.00"), D("138.5"), "projection: level + height to the floor")
     assert "refused" not in got and got["valid_until_ms"] == end + 6 * H4
-    assert got["net_rr"] == hx.net_rr(s=1, worst=D("128.005"), stop=D("115.99"), target=D("138.5"), fee_rate="0.00045")
+    assert got["net_rr"] == hx.net_rr(s=1, worst=D("128.00"), stop=D("115.99"), target=D("138.5"), fee_rate="0.00045")
     assert hx.plan(h, k, daily(end_ms=end), lv_now, j, p=P, **args)["refused"] == hx.RR_BELOW
 
 
@@ -415,7 +415,7 @@ def test_the_position_outlives_its_ideas_validity_and_frees_the_market_at_its_ex
     lines, out = _run(k, range(160, 195), hourly=hourly, trend="up")
     ready = next(x for x in lines if x["event"] == hx.CONFIRMED)
     assert (ready["close_ms"], D(ready["plan"]["worst"]), D(ready["plan"]["stop"]), D(ready["plan"]["target"])) == (
-        confirm_ms, D("126.755"), D("118.49"), D("138.5"))
+        confirm_ms, D("126.75"), D("118.49"), D("138.5"))
     ended = next(x for x in lines if x["event"] == hx.END and x["hypothesis"] == ready["hypothesis"])
     assert (ended["reason"], ended["close_ms"]) == (hx.VALIDITY, confirm_ms + 6 * H4)
     filled = next(x for x in lines if x["event"] == "filled")
@@ -490,13 +490,13 @@ def _ready_lines(universe="Crypto"):
 
 
 def test_the_pre_send_control_decides_on_the_live_price_never_on_a_display_state():
-    """O59 (D6, D7): zone 124 to 126.755 above a stop at 118.49; the control reads the registry, the hours since the
+    """O59 (D6, D7): zone 124 to 126.75 above a stop at 118.49; the control reads the registry, the hours since the
     last judged close and the live price it read itself."""
     lines, ready = _ready_lines()
     ident, last = ready["hypothesis"], T0 + 178 * H4
     ok = hx.send_check(lines, "TEST", ident, D(125), hourly=[], now_ms=last)
     assert (ok["allowed"], D(ok["zone"]["near"]), D(ok["zone"]["far"]), D(ok["stop"]), ok["side"], ok["ended"]) == (
-        True, D(124), D("126.755"), D("118.49"), "long", None)
+        True, D(124), D("126.75"), D("118.49"), "long", None)
     low = hx.send_check(lines, "TEST", ident, D("123.9"), hourly=[], now_ms=last)
     assert (low["allowed"], low["why"]) == (False, "out of zone, toward the stop")
     high = hx.send_check(lines, "TEST", ident, D(127), hourly=[], now_ms=last)
