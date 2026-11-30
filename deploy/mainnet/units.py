@@ -106,9 +106,14 @@ def classify(deploy: Path) -> dict:
 
 
 def _alert_sandbox() -> list:
-    return [f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "NoNewPrivileges=yes",
-            "CapabilityBoundingSet=", "AmbientCapabilities=", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
-            f"StateDirectory={ALERT_STATE.rsplit('/', 1)[1]}", "StateDirectoryMode=0700",
+    #: ITS INCIDENT REGISTER READABLE BY THE BACKUP (lot A0: Mainnet's register lost on 2026-11-26, never backed up): the
+    #: sealed backup runs as `oi-mainnet` (`state_backup.py sealed`, `ELSEWHERE`) — the folder root's, its group
+    #: `oi-mainnet` (Group= on a root process: a gid, no privilege), 0750: read, never written, by the app's user; still
+    #: never a non-root user nor the journal's group
+    return [f"Slice={SLICE}", f"Group={USER}", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes",
+            "NoNewPrivileges=yes", "CapabilityBoundingSet=", "AmbientCapabilities=",
+            "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+            f"StateDirectory={ALERT_STATE.rsplit('/', 1)[1]}", "StateDirectoryMode=0750",
             "InaccessiblePaths=" + " ".join(f"-{p}" for p in (*TESTNET_PATHS, DATA)),
             #: ITS NETWORK SAID: read from the trader's unit otherwise — Testnet's on a shared machine, which never sends
             f"Environment=OI_NETWORK={ENV}"]
@@ -202,6 +207,10 @@ def render(filename: str, text: str) -> str:
                       f"openinterests-{ENV}-", line)
         for testnet, mainnet in PATHS:
             line = re.sub(rf"{re.escape(testnet)}(?![\w-])", mainnet, line)
+        if filename == HEARTBEAT and line.startswith("Environment=OI_HEALTH_LOG="):
+            #: NOT ON MAINNET YET (lot A0): its transient user reaches no folder the backup's user reads — its line would
+            #: fail every five minutes; Mainnet's beats stay healthchecks.io's until a reviewed place exists
+            continue
         line = line.replace(f"{ETC}/session.env", SETTINGS)
         if line.startswith("EnvironmentFile=") and line in out:
             continue                                       # the settings, already read from the sandbox's lines

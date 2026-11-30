@@ -972,6 +972,10 @@ class Service:
             self.demarrer()
             log.info("service prêt — lecture des appuis")
             if self._web_port:
+                #: THE USAGE EVENTS OF ITS SIGN-IN, RELAY AND JOURNAL, THIS PROCESS ALONE WRITING THEM (lot A0): its network's,
+                #: under its Momentum root; a network unset, none — never a failure of the service
+                from openinterests.account import usage
+                usage.start_here(self._momentum)
                 from openinterests.app import web_decide
                 web_decide.serve(self.web, self._web_port)
             if getattr(self.web, "trading", None):

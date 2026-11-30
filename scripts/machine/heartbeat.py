@@ -16,15 +16,24 @@ minutes and mails or messages Vincent when it stops coming.
 - A ping that cannot leave: exit 1, so the unit fails and its own alert speaks.
 
 It reads systemd only; no key, no token, no message of its own.
+
+ITS RESULT KEPT ON THE MACHINE TOO (lot A0, framing `openinterests-reviews/77-trade-like-a-machine/v2/build/D1/KPI.md`,
+« Uptime »; Vincent's O45): each run appends `{t, ok, failed_units, every_s}` to `OI_HEALTH_LOG` when set
+(`<state>/health.jsonl`), URL or not — `every_s` the timer's period, so that a reader judges availability over the
+EXPECTED beats, a missing one never skipped. A line it cannot write is said and never stops the ping.
 """
 from __future__ import annotations
 
 import os
 import subprocess
 import sys
+import time
 import urllib.request
+from pathlib import Path
 
 TIMEOUT_S = 10
+#: THE TIMER'S PERIOD (`deploy/openinterests-heartbeat.timer`, every 5 minutes)
+EVERY_S = 300
 
 
 def parse_failed(text: str) -> list:
@@ -45,23 +54,43 @@ def http_ping(url: str, body: str) -> None:
         r.read()
 
 
-def main(environ=None, *, ping=http_ping, failed=failed_units) -> int:
+def record(environ, down: list, *, clock=time.time) -> None:
+    """The run's line in `OI_HEALTH_LOG`, if set — the usage events' append (O_APPEND, fsync); never raises."""
+    target = (environ.get("OI_HEALTH_LOG") or "").strip()
+    if not target:
+        return
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+        from openinterests.account.usage import append
+        append(target, [{"t": int(clock() * 1000), "ok": not down, "failed_units": list(down), "every_s": EVERY_S}])
+    except Exception as exc:                            # noqa: BLE001 — the ping goes all the same
+        print(f"health not recorded: {type(exc).__name__}", file=sys.stderr)
+
+
+def main(environ=None, *, ping=http_ping, failed=failed_units, clock=time.time) -> int:
     environ = os.environ if environ is None else environ
     url = (environ.get("OI_HEARTBEAT_URL") or "").strip()
-    if not url:
-        print("heartbeat disabled: OI_HEARTBEAT_URL absent", flush=True)
-        return 0
-    if not url.startswith("https://"):
+    if url and not url.startswith("https://"):
         print("refused: OI_HEARTBEAT_URL must be https", file=sys.stderr)
         return 2
+    if not url and not (environ.get("OI_HEALTH_LOG") or "").strip():
+        print("heartbeat disabled: OI_HEARTBEAT_URL absent", flush=True)
+        return 0
     down = failed()
+    if not url:
+        record(environ, down, clock=clock)
+        print("heartbeat disabled: OI_HEARTBEAT_URL absent", flush=True)
+        return 0
+    #: THE PING FIRST, ITS LINE AFTER (adversarial review of lot A0): a disk that hangs never holds the external signal
     target = url.rstrip("/") + ("/fail" if down else "")
     try:
         ping(target, "\n".join(down))
     except Exception as exc:                            # noqa: BLE001 — any failure to leave is the same fact
         print(f"heartbeat not sent: {type(exc).__name__}", file=sys.stderr)
+        record(environ, down, clock=clock)
         return 1
     print(f"heartbeat sent: {len(down)} failed unit(s)", flush=True)
+    record(environ, down, clock=clock)
     return 0
 
 

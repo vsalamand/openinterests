@@ -24,7 +24,7 @@ import threading
 import time
 from decimal import Decimal as D
 
-from openinterests.account import files as account_files, history as AH
+from openinterests.account import files as account_files, history as AH, usage
 from openinterests.execution import testnet
 
 from . import state
@@ -146,6 +146,8 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
         for k, t in sorted(active.items(), key=lambda kt: int(kt[1]["at"])):
             found[k] = _segment(t, rows, taken)
             taken |= {x["tid"] for x in found[k][0]}
+        #: EACH TRADE'S EXECUTIONS BEFORE THIS PASS: those it adds go to the usage events once saved (lot A0)
+        before = {k: tuple(got[k].get("tids") or ()) for k in found}
         flat = any(f for _xs, f in found.values())
         fund = AH.funding(root, net, account, now_ms=now_ms, read=read) if flat else None
         for k, (xs, f) in found.items():
@@ -156,6 +158,10 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
             #: another entry at the same instant merges its own cloid into the row, never this proof
             if _flat_proved(got[k], xs, f):
                 got[k]["proved_cloid"] = got[k]["cloid"]
+        #: ITS NEW EXECUTIONS, IN THE USAGE EVENTS (lot A0), BEFORE THE SAVE (adversarial review of lot A0: saved first, an
+        #: event lost was never written again; queued first, a save that fails reads them again next pass — the same ids,
+        #: counted once): one per trade id, queued, never waited for, never the journal's failure
+        usage.journal(account, before, got, {x["tid"]: x for x in rows})
         _save(root, account, net, got)
         _retire(root, account, net, got, live)
         return got

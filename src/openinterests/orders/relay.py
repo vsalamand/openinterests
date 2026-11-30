@@ -38,7 +38,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from decimal import Decimal as D
 
 from openinterests.account import agent as A
-from openinterests.account import sessions
+from openinterests.account import sessions, usage
 from openinterests.execution.hl_transport import CANCEL, ENDPOINTS, read_order_answers
 
 from . import actions, budget as B, protections as P, sequences as S, state
@@ -928,6 +928,11 @@ class Trading:
             said = refusal_said(answer)
             if said:
                 _log.info("orders %s exchange %s refused by Hyperliquid: %s", account[:10], kind, said)
+                #: AND IN THE USAGE EVENTS, TECHNICAL (lot A0, O46/O47): a send Hyperliquid refused — an approval's aside
+                #: (answered 409, counted where answered) and a noop's (refused by design once its nonce is spent);
+                #: queued, never waited for
+                if kind not in ("approveAgent", "noop"):
+                    usage.failed(account, kind, said, ref=f"exchange|{payload.get('nonce')}")
         except Exception:                               # noqa: BLE001
             pass
         return answer
@@ -995,6 +1000,8 @@ class Trading:
             if said == "refused":
                 _log.info("orders %s %s refused: %s", account[:10], path.rsplit("/", 1)[-1],
                           str(out.get("say") or "no reason said")[:160])
+                #: AND IN THE USAGE EVENTS (lot A0): its words without a figure — queued, never waited for
+                usage.refused(account, path, body, clock, out, got[0])
         return got
 
     def _answer(self, method, path, body, headers, store) -> tuple:
@@ -1421,6 +1428,9 @@ class Trading:
             #: « NOT FILLED » READ FLAT, ITS ORDER FILLED ALL THE SAME — closed (its stop) before its outcome was read: said
             #: as it happened, « Filled »; the trade in History from its fills (rule 7)
             say = S.FILLED
+            #: AN ORDER HYPERLIQUID ACCEPTED AND FILLED, IN THE USAGE EVENTS (lot A0; review: no record, no `placed`
+            #: otherwise) — queued, never waited for
+            usage.placed(own.account, was)
         if seq is None and was.get("then"):
             #: « MODIFY ORDER »'S CANCEL ENDED (the decision of 2026-11-23): flat, its old order gone whole — its limit
             #: placed again at the new figures, an entry's sequence under the same press and reservation; filled in
@@ -1452,6 +1462,10 @@ class Trading:
             return 409, {"say": ONE_AT_A_TIME}, []
         self._released(was, written)
         if seq is None and was["kind"] == "entry" and opened is not None and opened[1] is not None:
+            #: AN ENTRY PLACED, IN THE USAGE EVENTS (lot A0) — « Modify order »'s placement again marked `modified`
+            #: (`usage.placed`): its market, its idea and the system the ticket carried, named by its entry's cloid; queued,
+            #: never waited for
+            usage.placed(own.account, was)
             #: THE PREPARATION ITS ENTRY TOOK, CONSUMED ONCE THE ENTRY HOLDS AT HYPERLIQUID (Vincent, 2026-11-27: « le bloc
             #: de trade ne se réinitialise pas après l'annulation d'un ordre ») — as the trader's Review order consumes it
             #: (`Desk.approve_asset`): the ticket after its order or its position is a blank one. Never the relay's
@@ -1868,6 +1882,8 @@ class Trading:
                     return None, (409, {"say": ONE_AT_A_TIME}, [])
                 return None, (200, {"wait": later.ms}, [])
             except B.Busy as busy:
+                #: THE MINUTE FULL AT ITS SPREAD RESERVATION, IN THE USAGE EVENTS, TECHNICAL (lot A0, O46/O47): queued
+                usage.step_refused(account, seq, str(busy), ref=f"spread|{seq.get('id')}", technical=True)
                 return None, self._put(own, None, seq, str(busy))
             #: ALIVE WHILE ITS FIRST STEP IS PREPARED (Codex adversarial review of 443011e1): `_next` writes its own
             new = dict({k: v for k, v in seq.items() if k != "spread"}, rsv=rid, until=self._ms() + LIFE_MS,
@@ -2345,6 +2361,9 @@ class Trading:
                 #: fetch) — nothing written before its reads: `_next` writes only once they are made; what it placed
                 #: removed by the steps that follow, an exit's
                 new, say = S.undo(seq, {"listed": {}}, str(busy))
+                #: THE MINUTE FULL AT A STEP'S PREPARATION, IN THE USAGE EVENTS, TECHNICAL (lot A0, O46/O47): queued
+                usage.step_refused(account, seq, str(busy), ref=f"step|{seq.get('id')}|{seq.get('step')}",
+                                   technical=True)
                 if new is None:
                     return self._put(own, None, seq, say)
             if not own.put(new, was=seq):
@@ -3030,6 +3049,7 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
                 or not seq.get("sent"):
             return 409, {"say": "Refused."}, []
+        unread = False                                  # the usage events' class of a step not posted (lot A0)
         try:
             with self._low(seq):
                 why, _become = self._refusal(p, seq)
@@ -3043,10 +3063,12 @@ class Trading:
                 raise
             else:
                 why = S.NOT_PLACED
+            unread = True
         if not why and self._ms() >= p["end"]:
             #: ITS CHECKS ENDED PAST ITS OWN EXPIRY (the same run: queued behind other accounts' checks, entries posted
             #: seconds late, refused by Hyperliquid, then said « Not filled »): never posted — Hyperliquid would refuse it
             why = S.NOT_PLACED if p["step"] == S.ENTRY else "Expired."
+            unread = True
         if not why:
             why = self._go_last(p, seq)[0]
         if not why and self._entering(seq):
@@ -3059,6 +3081,9 @@ class Trading:
                 why = str(busy)
         if why:
             _log.info("orders %s relay %s: not posted, %s", account[:10], seq["kind"], why)
+            #: AND IN THE USAGE EVENTS (lot A0, O46/O47): a step not posted — technical when Hyperliquid was unread, its
+            #: expiry passed or the minute full, else as its words say; queued, never waited for
+            usage.step_refused(account, seq, why, ref=f"relay|{p.get('ident')}", technical=unread)
             own.put(dict(seq, why=why), was=seq)
             return self._unsettled(key, account, own, mine, p)
         sent = seq
@@ -3084,6 +3109,10 @@ class Trading:
             got = None
         if got is None or any(o["outcome"] not in ("accepted", "rejected") for o in got):
             if not self._landed(account, p["step"], a, entering=self._entering(seq)):
+                #: A SEND WITHOUT AN ANSWER, NOT LANDED, IN THE USAGE EVENTS, TECHNICAL (lot A0, O46/O47): unanswered, its
+                #: answer unreadable or Hyperliquid's minute (429); queued, never waited for
+                usage.step_refused(account, seq, "no answer from Hyperliquid", ref=f"unanswered|{p.get('ident')}",
+                                   technical=True)
                 return self._unsettled(key, account, own, mine, p)
             got = None                                  # landed: decided on what Hyperliquid holds, as past its expiry
         with self._tagged("readback"), self._low(sent, back=True):
@@ -3246,6 +3275,9 @@ class Trading:
                       clock.step, 404 if why else 200, "refused" if why else "given", clock.line())
             if why:
                 _log.info("orders %s prepared %s: not given, %s", p["account"][:10], clock.kind or "", why)
+                #: AND IN THE USAGE EVENTS (lot A0, O46/O47): a step not given to sign — technical when Hyperliquid was
+                #: unread or the minute full, else as its words say; queued, never waited for
+                usage.step_refused(p["account"], {"kind": clock.kind}, why, ref=f"fetch|{ident}|{clock.step}")
                 return 404, {"say": "Not prepared."}, cors
         else:
             #: THE FIRST SIGNED ACTION, THE LEVERAGE AS HELD RE-SENT (Codex adversarial review of bf7fd6fa): given only
