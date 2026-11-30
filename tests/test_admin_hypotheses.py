@@ -200,7 +200,7 @@ def test_a_hypothesis_page_draws_it_on_the_products_chart_and_says_its_plan_and_
     assert held["Level"] == float(x["level"]) and held["Entry"] == float(pl["worst"])
     #: the risk and reward from the worst entry (« Net RR from worst entry »), from the confirmation
     assert (p["entry"], p["stop"], p["target"]) == (float(pl["worst"]), float(pl["stop"]), float(pl["target"]))
-    assert p["from"] == x["ready"]["close_ms"] // 1000
+    assert p["from"] == (x["ready"]["close_ms"] - H4) // 1000
     names = [m["name"] for m in p["abc"]]
     assert "Born" in names and "Confirmed" in names and names.count("") == len(x["contacts"])
     assert p["fills"] == [{"time": x["position"]["fill_hour_t"] // 1000, "price": float(x["position"]["fill_price"])}]
@@ -351,3 +351,69 @@ def test_the_admin_imports_no_order_account_or_execution_module():
             a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
         assert not any(m.startswith(("openinterests.orders", "openinterests.account", "openinterests.execution"))
                        for m in mods), (f, mods)
+
+
+# -- after the correctness review of d4178e61 -----------------------------------------------------------------------
+
+def _bars(first_ms, n, price=1.0):
+    return [{"t": first_ms + i * H4, "o": price, "h": price + 0.1, "l": price - 0.1, "c": price, "v": 1} for i in range(n)]
+
+
+def test_a_ready_confirmed_at_the_last_close_draws_its_plan_from_a_candle_drawn(scene):
+    """Finding 1: the box started at the confirmation close — the candle still open, not drawn — and was not drawn."""
+    x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
+    p = ah.chart_payload(x, kept_candles.stored(scene, x["coin"], "4h"), now_ms=NOW)
+    assert p["from"] in {b["time"] for b in p["bars"]}
+    assert p["from"] == (x["ready"]["close_ms"] - H4) // 1000
+
+
+def test_a_hypothesis_older_than_the_candles_kept_is_read_from_hyperliquid_never_drawn_on_later_ones():
+    """Finding 2: an ended hypothesis before the 340 candles kept was framed on the first ones kept, weeks later."""
+    x = _exited()
+    p = ah.chart_payload(x, _bars(100 * H4, 340), now_ms=500 * H4)
+    #: no candle kept: the chart reads its period from Hyperliquid (`chart.SWITCH_JS`, a closed chart's window)
+    assert p["bars"] == [] and "frame" not in p and p["to"] and p["end"]
+    covered = ah.chart_payload(x, _bars(-20 * H4, 40), now_ms=20 * H4)
+    assert covered["bars"] and covered["frame"]["from"] >= 0
+
+
+def test_event_marks_are_drawn_on_the_4h_chart_only():
+    """Finding 3: on 1H and 15m a mark priced at its 4h candle's high landed on the hour that made that high."""
+    p = ah.chart_payload(_exited(), _bars(-20 * H4, 40), now_ms=20 * H4)
+    assert p["abc_tf_s"] == 14400
+
+
+def test_the_exit_line_says_the_last_result_written_for_the_trade():
+    """Finding 4: a result not evaluable, then evaluated at a later close: the exit line kept the first."""
+    x = _exited()
+    exit_ = {"kind": "step", "event": "exited", "exit_kind": "stop", "exit_price": "0.050146", "exit_hour_t": 6 * H4,
+             "close_ms": 7 * H4, "version": 1}
+    x["lines"] = [exit_, {"kind": "end", "event": "end_not_evaluable", "close_ms": 7 * H4, "version": 1},
+                  {"kind": "end", "event": "end", "net_r": "-1.0104", "close_ms": 8 * H4, "version": 1}]
+    text = _text(ah.hypothesis_page(x, candles=[], now_ms=10 * H4))
+    assert "net −1.01 R from fill" in text and "not evaluable" not in text
+
+
+def test_an_ended_idea_whose_position_is_not_written_yet_is_never_pending():
+    """Finding 5: between an hour's end and the next 4h close the position is unknown, never « Pending »."""
+    x = dict(_exited(), position={"status": "pending"})
+    assert ah.position_cell(x) == "Not judged yet"
+    assert "Fill Not judged yet" in _text(ah.hypothesis_page(x, candles=[], now_ms=10 * H4))
+    living = dict(x, state=hx.READY)
+    living.pop("ended")
+    assert ah.position_cell(living) == "Pending"
+
+
+def test_an_open_position_after_its_idea_ended_keeps_its_chart_live_to_the_last_close():
+    """Finding 6: the chart froze at the idea's end while the position still held its stop and target."""
+    x = dict(_exited(), position={"status": "open", "fill_price": "0.045593", "fill_hour_t": 5 * H4 + H})
+    bars = _bars(-20 * H4, 40)
+    p = ah.chart_payload(x, bars, now_ms=20 * H4)
+    assert p["to"] == p["bars"][-1]["time"]
+
+
+def test_small_r_figures_keep_a_significant_digit_and_a_hidden_filter_is_not_applied(scene):
+    assert ah.r_text("0.0003") == "+0.0003" and ah.r_text("-0.00004") == "−0.00004"
+    (scene / hp.SELECTION).unlink()
+    rows = list(hr.hypotheses(scene).values())
+    assert ah.filtered(rows, {"selection": "retained"}, known=False) == rows

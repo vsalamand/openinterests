@@ -125,10 +125,14 @@ def price(x) -> str:
 
 
 def r_text(x) -> str:
-    """An R figure, signed, to two decimals (the engine's value rounded); three when two would read « 0.00 »."""
+    """An R figure, signed, to two decimals (the engine's value rounded); more, up to six, when two would read
+    « 0.00 » for a figure that is not zero (an hour's funding in R)."""
     v = D(str(x))
-    places = 3 if v and abs(v) < D("0.005") else 2
+    places = 2
     q = abs(v).quantize(D(1).scaleb(-places))
+    while v and not q and places < 6:
+        places += 1
+        q = abs(v).quantize(D(1).scaleb(-places))
     return f'{"+" if v > 0 else "−" if v < 0 else ""}{q}'
 
 
@@ -216,7 +220,13 @@ def position_cell(x: dict) -> str:
         if p.get("evaluated") and p.get("net_r") is not None:
             return f'{r_text(p["net_r"])} · {kind}'
         return f"— · {kind}"
-    return {"open": "Open", "pending": "Pending", "unfilled": "Not filled"}.get(p["status"], "—")
+    return {"open": "Open", "pending": pending_word(x), "unfilled": "Not filled"}.get(p["status"], "—")
+
+
+def pending_word(x: dict) -> str:
+    """NO POSITION LINE YET: « Pending » while its idea lives; once its idea ended — an end an hourly pass wrote — its
+    position is judged at the next 4h close, unknown until then, never « Pending » (review of d4178e61, finding 5)."""
+    return "Not judged yet" if x.get("state") == hx.ENDED else "Pending"
 
 
 def published(x: dict) -> "bool | None":
@@ -285,7 +295,7 @@ def filtered(rows: list, q: dict, *, known: bool = True) -> list:
             continue
         if q.get("version") and str(x["version"]) != str(q["version"]):
             continue
-        if q.get("selection") in (RETAINED, ON_HOME) and not selected(x, q["selection"], known):
+        if known and q.get("selection") in (RETAINED, ON_HOME) and not selected(x, q["selection"], known):
             continue
         out.append(x)
     return out
@@ -482,18 +492,32 @@ def chart_payload(x: dict, candles: list, *, now_ms: int) -> dict:
         mark(reason_label(en["reason"], params(x["system_id"], x["version"])), en["at"])
     if pos.get("exit_at"):
         mark("Exit", pos["exit_at"])
-    end_ms = pos.get("exit_at") or (en or {}).get("at")
+    #: ITS PERIOD'S END: the position's exit; else the idea's end when no position holds after it (unfilled, or the
+    #: idea ended at a Watching); a position open or not judged yet keeps the chart up to the last close
+    end_ms = (pos.get("exit_at") if pos.get("status") == "exited"
+              else None if pos.get("status") in ("open", "pending") else (en or {}).get("at"))
     p = {"coin": x["coin"], "mode": "pre", "bars": bars, "tf": "4H", "tf_s": 14400,
          "stop": _f(pl["stop"]) if complete else None, "target": _f(pl["target"]) if complete else None,
          "target_kind": "price", "entry": _f(pl["worst"]) if complete else None, "entry_label": "Worst entry",
-         "limit": None, "from": int(rd["close_ms"]) // 1000 if rd else int(x["born"]) // 1000,
+         #: THE PLAN FROM ITS CONFIRMATION CANDLE — the candle the close confirmed, drawn: the close itself opens a
+         #: candle still forming, which the chart does not hold (review of d4178e61, finding 1)
+         "limit": None, "from": _candle(rd["close_ms"]) if rd else int(x["born"]) // 1000,
          "dec": chart.price_decimals(D(str(x["level"]))), "levels": [], "keys": [], "abc": marks_,
+         #: THE MARKS ON THE 4H CHART ONLY: a contact, a birth or an end is a 4h candle's — on a shorter unit no hour
+         #: carries it (review of d4178e61, finding 3)
+         "abc_tf_s": 14400,
          "fills": ([{"time": int(pos["fill_hour_t"]) // 1000, "price": _f(pos["fill_price"])}]
                    if pos.get("fill_price") is not None else []),
          "net": "main", "held": held, "legend": True}
+    first = min([int(t) for t in x.get("contacts") or ()] + [int(x["born"]) - 12 * H4]) // 1000
     times = [b["time"] for b in bars]
+    if times and times[0] > p["from"]:
+        #: OLDER THAN THE CANDLES KEPT (340 of 4 hours): none drawn under it — the chart reads its period from
+        #: Hyperliquid, as a closed trade's (`chart.SWITCH_JS`) — never the first kept, weeks later (finding 2)
+        p["bars"], times = [], []
+        p.update(to=_candle(end_ms) if end_ms else _candle(now_ms),
+                 end=(int(end_ms) if end_ms else now_ms // H4 * H4) // 1000)
     if times:
-        first = min([int(t) for t in x.get("contacts") or ()] + [int(x["born"]) - 12 * H4]) // 1000
         last = _candle(end_ms) if end_ms else times[-1]
         i0 = next((i for i, t in enumerate(times) if t >= first), 0)
         i1 = next((i for i, t in enumerate(times) if t >= last), len(times) - 1)
@@ -539,7 +563,9 @@ def _line_row(x: dict, i: int, ln: dict) -> str:
     elif k == "unfilled":
         name, vals = "Position · Not filled", "—"
     elif k == "step" and ev == "exited":
-        end = next((y for y in x["lines"][i + 1:] if y.get("kind") == "end"), None)
+        #: THE LAST RESULT WRITTEN: a result not evaluable at one close may be evaluated at a later one
+        ends = [y for y in x["lines"][i + 1:] if y.get("kind") == "end"]
+        end = ends[-1] if ends else None
         res = (f' · net {r_text(end["net_r"])} R from fill' if end and end.get("net_r") is not None
                else " · net R not evaluable" if end else "")
         name = f'Position · Exit · {str(ln.get("exit_kind") or "").capitalize()}'
@@ -606,7 +632,7 @@ def hypothesis_page(x: dict, *, candles: list, now_ms: int, known: bool = True) 
             else:
                 posn += kv("Exit", "Open")
         else:
-            posn = kv("Fill", {"pending": "Pending", "unfilled": "Not filled"}.get(pos.get("status"), "—"))
+            posn = kv("Fill", {"pending": pending_word(x), "unfilled": "Not filled"}.get(pos.get("status"), "—"))
         right = (f'<section class="mod"><div class="mhd"><h2>Plan</h2></div><div class="kvs">{plan}</div></section>'
                  f'<section class="mod"><div class="mhd"><h2>Position</h2><span class="pill tag opill">Theoretical</span>'
                  f'</div><div class="kvs">{posn}</div></section>')
