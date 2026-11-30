@@ -295,6 +295,76 @@ def test_a_destructive_word_in_a_heredoc_or_a_here_string_asks(command):
     assert _reason(command), command
 
 
+#: THE SECURITY REVIEW OF 49c2df42 — three holes a destructive gesture passed through without a click
+HOLES = [
+    # 1. an append outside /tmp and the swap's log changes what runs
+    "ssh vps-mainnet 'echo x >> /root/openinterests/src/openinterests/__init__.py'",
+    "ssh vps-mainnet 'echo x >> /etc/profile'",
+    "ssh vps-mainnet 'echo x >> /root/.bashrc'",
+    "ssh vps-mainnet 'echo x | tee -a /root/.profile'",
+    "ssh vps-mainnet 'echo x | tee -a /root/openinterests/deploy/mainnet-swap.sh'",
+    # 2. a launcher read as a read: the command it runs is judged; an unknown program's arguments read as words
+    "ssh vps-mainnet 'busybox rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'doas rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'command rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'flock /tmp/l rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'flock /tmp/l -c \"systemctl stop openinterests-mainnet-web\"'",
+    "ssh vps-mainnet 'flock -w 5 /tmp/l systemctl stop openinterests-mainnet-web'",
+    "ssh vps-mainnet 'chroot / rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'setpriv --reuid=0 rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'unshare -m rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'script -qc \"systemctl stop openinterests-mainnet-web\" /dev/null'",
+    "ssh vps-mainnet 'script -q -c \"rm /var/lib/openinterests-mainnet/x\" /dev/null'",
+    "ssh vps-mainnet 'stdbuf -oL rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'ionice -c3 rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'chrt -i 0 rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'taskset 0x1 rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'taskset -c 0 systemctl stop openinterests-mainnet-web'",
+    "ssh vps-mainnet 'nocache rm /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'parallel systemctl stop ::: openinterests-mainnet-web'",
+    f"{KIT} 'flock /tmp/l bash {CLONE}/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'doas bash {CLONE}/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    # 3. python -m beyond a short list of reads; inline code or a program of the clone that deletes or writes
+    "ssh vps-mainnet 'python3 -m pip install requests'",
+    "ssh vps-mainnet 'python3 -m venv /srv/openinterests-mainnet/current/.venv'",
+    "ssh vps-mainnet 'python3 -m ensurepip'",
+    "ssh vps-mainnet 'python3 -mshutil'",
+    "ssh vps-mainnet \"python3 -c 'import os; os.remove(\\\"/var/lib/openinterests-mainnet/x\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'import os; os.unlink(\\\"/srv/x\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'import shutil; shutil.rmtree(\\\"/srv/x\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'from pathlib import Path; Path(\\\"/srv/x\\\").unlink()'\"",
+    "ssh vps-mainnet \"python3 -c 'from pathlib import Path; Path(\\\"/srv/x\\\").write_text(\\\"\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'open(\\\"/srv/x\\\", \\\"w\\\").write(\\\"\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'open(\\\"/srv/x\\\", \\\"a\\\").write(\\\"\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'from pathlib import Path; Path(\\\"/srv/x\\\").open(\\\"a\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'import subprocess; subprocess.run([\\\"true\\\"])'\"",
+    "ssh vps-mainnet \"python3 -c 'import os; os.system(\\\"true\\\")'\"",
+    f"{KIT} 'cd {CLONE} && python3 scripts/machine/state_backup.py'",
+]
+
+
+@pytest.mark.parametrize("command", HOLES)
+def test_the_holes_of_the_review_of_49c2df42_ask(command):
+    assert _reason(command), command
+
+
+@pytest.mark.parametrize("command", [
+    "ssh vps-mainnet 'echo DONE >> /root/oi-swap-20261130.log'",
+    "ssh vps-mainnet 'echo x >> /tmp/a; echo y | tee -a /tmp/b'",
+    "ssh vps-mainnet 'command -v sqlite3'",
+    "ssh vps-mainnet 'ionice -c3 nice -n 19 du -sh /var/lib/openinterests-mainnet'",
+    "ssh vps-mainnet 'flock /tmp/l cat /srv/x'",
+    "ssh vps-mainnet 'busybox ls /srv'",
+    f"ssh vps-mainnet 'python3 -m json.tool {ETC}/go.json'",
+    "ssh vps-mainnet 'python3 -m platform'",
+    "ssh vps-mainnet \"python3 -c 'import json; print(json.load(open(\\\"/srv/x\\\")))'\"",
+    "ssh vps-mainnet 'cd /root/openinterests && PYTHONPATH=src python3 scripts/machine/incidents.py check'",
+    "ssh vps-mainnet 'openinterests-status --json'",
+])
+def test_what_the_review_of_49c2df42_left_reading_still_passes(command):
+    assert _reason(command) is None
+
+
 def test_a_heredoc_of_data_that_names_the_machine_and_says_rm_asks_a_false_positive_preferred_to_a_hole():
     """Said as a limit in the docstring: a PR description written by a heredoc that names Mainnet's machine and says
     « rm » in a sentence asks — the guard cannot tell data from a program fed to a shell."""

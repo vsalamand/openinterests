@@ -18,8 +18,16 @@ Destructive, as this guard reads it, on the Mainnet machine or its access kit:
   a commit outside GitHub's main, or run from a copy other than the clone's, or the clone moved but to a commit of main —
   the check that protects the capital, kept; reading a secret (any .env — trading.env, approval.env, paper.env —, a
   private key, a process's environment or memory): a secret read leaves the machine, a loss;
+- an append (`>>`, `tee -a`) anywhere but /tmp and the swap's log /root/oi-swap-*.log: under the clone, /etc or a
+  dotfile of /root it changes what runs;
 - a program the guard cannot read: a script other than the clone's, a shell or an interpreter fed from a file, an
-  interactive shell, an option or an assignment that runs a program (scp -S, -o ProxyCommand, LD_PRELOAD, BASH_ENV…).
+  interactive shell, an option or an assignment that runs a program (scp -S, -o ProxyCommand, LD_PRELOAD, BASH_ENV…);
+  a program of the clone whose text, read here at the same path, deletes, overwrites or runs a command (os.remove,
+  shutil.rmtree, .write_text, open(…, "w"), subprocess, os.system…; an append to a registry is a record and passes);
+  inline code (`python -c`, `perl -e`…) with those marks or an append; `python -m` but json.tool, platform,
+  sysconfig, site. A launcher (sudo, doas, busybox, flock, chroot, setpriv, unshare, nsenter, script -c, stdbuf,
+  ionice, chrt, taskset, command…) is peeled and the command it runs judged; an unknown program has its arguments read
+  as words, a destructive word among them asks.
 
 Everything else passes: every read (files, /etc but secrets, journalctl, systemctl status|show|is-active|list-*, loops),
 the swap and mainnet-env.sh check|inspect|replace|prepare|landing on a commit of main, its proof record and the git
@@ -88,8 +96,26 @@ OPAQUE = re.compile(r"[*?\[\]$`{}]")
 #: REDIRECTION TARGETS THAT WRITE NOTHING
 STREAMS = {"-", "&1", "&2", "1", "2", "&-", "/dev/null", "/dev/stdout", "/dev/stderr"}
 
-WRAPPERS = {"sudo", "nice", "timeout", "nohup", "setsid", "systemd-run", "runuser", "env", "stdbuf", "ionice",
-            "exec", "builtin"}
+#: LAUNCHERS WHOSE COMMAND IS JUDGED, NOT THEM (security review of 49c2df42: `busybox rm`, `flock <f> rm` read as reads)
+STRICT_WRAPPERS = {"sudo", "nice", "timeout", "nohup", "setsid", "systemd-run", "runuser", "env", "stdbuf", "ionice"}
+WRAPPERS = STRICT_WRAPPERS | {"exec", "builtin", "command", "doas", "busybox", "flock", "chroot", "setpriv", "unshare",
+                              "nsenter", "script", "chrt", "taskset"}
+#: AN APPEND DESTROYS NOTHING ONLY HERE: /tmp, and the swap's own log
+SWAP_LOG = re.compile(r"^/root/oi-swap-[\w.-]+\.log$")
+#: `python -m` MODULES THAT ONLY READ
+READ_MODULES = {"json.tool", "platform", "sysconfig", "site"}
+#: MARKS OF A PROGRAM THAT DELETES, OVERWRITES OR RUNS A COMMAND, read in a program of the clone (an append is a record)
+CODE_DESTROYS = re.compile(r"os\.(remove|unlink|rmdir|removedirs|system|truncate|kill|popen|exec\w*|spawn\w*)|"
+                           r"shutil\.(rmtree|move)|\brmtree\(|\.unlink\(|\.rmdir\(|\.write_(text|bytes)\(|"
+                           r"open\([^)]*,\s*(mode\s*=\s*)?['\"][wx+]|\.open\(\s*(mode\s*=\s*)?['\"][wx+]|subprocess|"
+                           r"child_process|\bsystem\s*\(")
+#: VERBS KNOWN TO READ: any other verb has its arguments read as words for a destructive one
+KNOWN_READERS = {"cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "zgrep", "rg", "ag", "ack", "rgrep",
+                 "jq", "yq", "sort", "uniq", "cut", "paste", "join", "nl", "od", "hexdump", "xxd", "strings", "zcat",
+                 "zless", "bzcat", "xzcat", "zstdcat", "tac", "diff", "cmp", "comm", "fold", "fmt", "column",
+                 "getent", "sed", "base64", "sha512sum", "rev", "tree", "lsattr", "getfacl", "openssl", "nc", "dig",
+                 "host", "ping", "traceroute", "vmstat", "iostat", "top", "htop", "sar", "dmesg", "loginctl",
+                 "timedatectl", "hostnamectl", "resolvectl", "networkctl"}
 #: A WRAPPER'S OPTIONS ON THE SWAP: exactly these, never one that sets the environment, the folder or a property beyond
 #: the swap's log (security review of 45dc0ea6: `systemd-run --setenv=OI_SWAP_CLONE=…` defeated the pinned copy)
 WRAPPER_OPTS = re.compile(r"^(--unit=oi-swap-[\w-]+|--property=Standard(Output|Error)=file:/root/oi-swap-[\w.-]+\.log"
@@ -209,12 +235,46 @@ def _unwrap(words: list, strict: bool = False) -> list:
             if CODE_ENV.match(words[0]):
                 raise ValueError(f"the assignment {words[0].split('=')[0]} runs a program the guard cannot read")
             words = words[1:]
-        if not words or os.path.basename(words[0]) not in WRAPPERS:
+        name = os.path.basename(words[0]) if words else ""
+        if name not in WRAPPERS:
             return words
+        if strict and name not in STRICT_WRAPPERS:
+            raise ValueError(f"the launcher {name}")
         rest = words[1:]
-        if not strict and "--" in rest and os.path.basename(words[0]) == "runuser":
+        if name == "command" and any(w in ("-v", "-V") for w in rest[:2]):
+            return []                                   # `command -v x` names x, runs nothing
+        if name in ("flock", "script"):
+            code, k = None, 0
+            while k < len(rest) and rest[k].startswith("-"):
+                if rest[k] in ("-c", "--command"):
+                    code = rest[k + 1] if k + 1 < len(rest) else ""
+                    k += 2
+                    continue
+                if rest[k].startswith("--command="):
+                    code = rest[k].split("=", 1)[1]
+                k += 2 if rest[k] in ("-w", "--timeout", "-E", "--conflict-exit-code", "-T", "--timing", "-I",
+                                      "-O", "-B", "--log-in", "--log-out", "--log-io") else 1
+            if code is None and name == "flock":        # flock FILE cmd… or flock FILE -c 'cmd'
+                rest = rest[k + 1:]
+                if rest[:1] in (["-c"], ["--command"]):
+                    code = rest[1] if len(rest) > 1 else ""
+                else:
+                    words = rest
+                    continue
+            return ["sh", "-c", code] if code is not None else ["sh"]   # script without -c: an interactive shell
+        if name == "chroot":
+            k = 0
+            while k < len(rest) and rest[k].startswith("-"):
+                k += 1
+            words = rest[k + 1:] or ["sh"]
+            continue
+        if name == "busybox":
+            words = rest
+            continue
+        if not strict and "--" in rest and name == "runuser":
             rest = rest[rest.index("--") + 1:]
-        while rest and (rest[0].startswith("-") or re.fullmatch(r"\d+[smh]?", rest[0]) or ASSIGNMENT.match(rest[0])):
+        while rest and (rest[0].startswith("-") or re.fullmatch(r"\d+(\.\d+)?[smhd]?|0x[0-9a-fA-F]+|[\d,-]+", rest[0])
+                        or ASSIGNMENT.match(rest[0])):
             if strict and rest[0].startswith("-") and not WRAPPER_OPTS.match(rest[0]):
                 raise ValueError(f"the wrapper option {rest[0]}")
             if ASSIGNMENT.match(rest[0]):
@@ -279,9 +339,9 @@ def _write(word: str, cwd, append: bool = False):
         return f"{p}: the GO, the trading switch, the bot's settings and the pinned keys are Vincent's"
     if _strict(p):
         return f"{p}: the machine's keys are Vincent's"
-    if append:
+    if append and SWAP_LOG.match(p):
         return None
-    return f"overwrites or deletes {p}"
+    return f"appends to {p}, which changes what runs or what is recorded" if append else f"overwrites or deletes {p}"
 
 
 def _glob_hits(pattern: str, name: str) -> bool:
@@ -358,7 +418,8 @@ SCAN = [
     (re.compile(r"\b(strace|ltrace|gdb|gcore)\b|/proc/\S*/(mem|environ)"), "a process's memory or environment"),
     (re.compile(r"\bss\s+(-\w+\s+)*-\w*K|\bss\b[^\n;&|]*--kill"), "connections cut"),
     (re.compile(r"os\.(remove|unlink|rmdir|removedirs|system|kill|truncate|popen|exec\w*|spawn\w*)|shutil\.(rmtree|move)"
-                r"|subprocess|rmtree|\.unlink\(|\.write_(text|bytes)\(|open\([^)]*,\s*['\"][wax+]|\bunlink\s*\(|"
+                r"|subprocess|rmtree|\.unlink\(|\.write_(text|bytes)\(|open\([^)]*,\s*(mode\s*=\s*)?['\"][wax+]|"
+                r"\.open\(\s*(mode\s*=\s*)?['\"][wax+]|\bunlink\s*\(|"
                 r"child_process|\bsystem\s*\(|\bexec\s*\("), "code that deletes, writes or runs a command"),
     (re.compile(r"\b(apt|apt-get|dpkg|pip3?|snap)\b[^\n;&|]*\s(remove|purge|autoremove|uninstall|-r\b|-P\b)"),
      "a package removed"),
@@ -458,8 +519,22 @@ def _script(script: str, args: list, original: list, ctx: _Ctx):
         verb = args[0] if args else ""
         return None if verb in GATE_READS else f"Mainnet: public-gate.sh {verb or '(no verb)'} changes the site"
     if p and _under(p, CLONE) and not _under(p, f"{CLONE}/deploy"):
-        return None                                     # the clone's own programs, at a commit of main
+        return _program_text(p)                         # the clone's own programs, at a commit of main
     return f"Mainnet: {script}, a program the guard cannot read (the clone's, the swap's and the installer's pass)"
+
+
+def _program_text(p: str):
+    """A program of the clone, read here at the same path: it asks when its text deletes, overwrites or runs a command
+    (a Python, JavaScript, Ruby or Perl file), or names a destructive word (any other: a shell script)."""
+    local = ROOT / p[len(CLONE) + 1:]
+    try:
+        text = local.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return f"Mainnet: {p}, a program the guard cannot read here"
+    if local.suffix in (".py", ".js", ".mjs", ".rb", ".pl") or re.match(r"#!.*\b(python|node|ruby|perl)", text):
+        m = CODE_DESTROYS.search(text)
+        return f"Mainnet: {p} deletes, overwrites or runs a command (« {m.group(0)} »)" if m else None
+    return scan(text)
 
 
 def _clone_moves(rest: list, where):
@@ -711,8 +786,11 @@ def _interpreter(verb: str, args: list, ctx: _Ctx):
                     if said:
                         return f"Mainnet: perl -i {said}"
             return None
-        if family == "python" and w == "-m":
-            return None
+        if family == "python" and (w == "-m" or (w.startswith("-m") and len(w) > 2)):
+            module = w[2:] or (args[i + 1] if i + 1 < len(args) else "")
+            if not ctx.remote or module in READ_MODULES:
+                return None
+            return f"Mainnet: python -m {module} (only {', '.join(sorted(READ_MODULES))} pass)"
         if family == "python" and w in ("-W", "-X", "--check-hash-based-pycs"):
             continue
         if not w.startswith("-"):
@@ -1001,6 +1079,10 @@ def _remote_segment(words: list, redirs: list, ctx: _Ctx, depth: int):
         return None
     if any(SECRET.search(w) for w in args):
         return f"Mainnet: {verb} reads a secret"
+    if verb not in KNOWN_READERS:                       # an unknown program: a destructive word among its arguments
+        said = scan(" ".join(args))
+        if said:
+            return said
     recursive = verb in RECURSIVE_READERS or (verb in ("grep", "egrep", "fgrep", "zgrep") and _flag(
         args, "rR", "--recursive", "--dereference-recursive", "--directories=recurse"))
     takes = ("-e", "-f", "-m", "-A", "-B", "-C", "--regexp", "--file", "--max-count", "-d", "-D", "--include",
