@@ -36,6 +36,8 @@ EXCLUDED = {
     "heartbeat": "sends to an outside service",
     "admin": "a manual command",
     "signer": "two committed files served from memory, no read nor write; installed by the Testnet switch only",
+    "rdt-swing": "the trading system at each 4h close (lot C5): its reads and its time measured by its own replay of "
+                 "real candles; the bench has no Hyperliquid to read",
 }
 #: WHAT L1 STARTS: the timers and the permanent services; the others are started by them, or never
 STARTED = ("approval.service", "strategy-editor.service", "dashboard.service", "paper.timer", "markets-facts.timer",

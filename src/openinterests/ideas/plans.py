@@ -29,6 +29,7 @@ import math
 from decimal import ROUND_DOWN, Decimal
 
 from openinterests.market import capture
+from openinterests.market.capture import price_step  # noqa: F401 — one definition (lot C5)
 from openinterests.orders import fees
 from openinterests.ideas import pivot4h, targets
 from openinterests.orders import record as rec
@@ -49,13 +50,6 @@ CONVENTIONS = {"trigger_price": "Hyperliquid mark price", "trailing": "closed 4-
                "gap": "first observable price", "missing": "outcome incomplete",
                "fees": "Hyperliquid taker at entry and at exit (reference_fee)",
                "funding": "size × oracle price × hourly rate"}
-
-
-def price_step(price: Decimal, sz_decimals: int) -> Decimal:
-    """Hyperliquid's price grid near `price`: five significant figures, and
-    no more than 6 − size decimals."""
-    exponent = math.floor(price.log10()) - 4
-    return max(D(10) ** exponent, D(10) ** -(6 - sz_decimals))
 
 
 def _blocked(coin: str, fiches: list, at_ms: int) -> "str | None":

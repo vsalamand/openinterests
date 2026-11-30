@@ -75,6 +75,10 @@ LEFT_OUT = {
     "openinterests-recommendations-notify.timer": "Telegram notifications: per account, after Mainnet",
     "openinterests-strategies-engine.service": "the strategies' engine, in pause in the journey (2026-11-03)",
     "openinterests-strategies-engine.timer": "the strategies' engine, in pause in the journey",
+    #: THE TRADING SYSTEM'S RUN (lot C5), TESTNET FIRST: Mainnet runs it once rendered here and named among the units
+    #: `deploy/mainnet-env.sh` starts (`STARTED`, Vincent's script) — no key, no account, no order either way
+    "openinterests-rdt-swing.service": "RDT Swing at each 4h close (lot C5): Testnet first",
+    "openinterests-rdt-swing.timer": "RDT Swing at each 4h close (lot C5): Testnet first",
 }
 #: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
 #: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed

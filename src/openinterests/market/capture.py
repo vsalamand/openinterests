@@ -30,6 +30,7 @@ import copy
 import gzip
 import io
 import json
+import math
 import os
 import re
 import threading
@@ -193,6 +194,28 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None, kn
         out["sizes"] = size
         out["fees"] = fee
     return out
+
+
+#: HYPERLIQUID'S ASSET TYPES, its own words (`perpCategories`), as Markets names them (moved from `app.columns`, lot C5:
+#: the trading system's universes are these types, read by a process that imports no page)
+CATEGORY = {"crypto": "Crypto", "stocks": "Stocks", "stock": "Stocks", "commodities": "Commodities",
+            "indices": "Indices", "fx": "FX", "preipo": "Pre-IPO", "rates": "Rates"}
+
+
+def category_of(coin: str, categories: dict) -> "str | None":
+    """A market's asset type, Hyperliquid's word; a first-DEX market it does not list is Crypto; unlisted elsewhere,
+    None — never guessed."""
+    got = (categories or {}).get(coin)
+    if got:
+        return CATEGORY.get(str(got).lower())
+    return "Crypto" if ":" not in coin else None
+
+
+def price_step(price: Decimal, sz_decimals: int) -> Decimal:
+    """Hyperliquid's price grid near `price`: five significant figures, and no more than 6 − size decimals (moved from
+    `ideas.plans`, lot C5)."""
+    exponent = math.floor(price.log10()) - 4
+    return max(Decimal(10) ** exponent, Decimal(10) ** -(6 - sz_decimals))
 
 
 def categories(post=post_json, pacer=None) -> dict:
@@ -422,15 +445,22 @@ def value_at(root, coin: str, target_ms: int, field: int) -> "tuple | None":
     return None if best is None else (best[1], best[2])
 
 
-def ctx_at(root, target_ms: int) -> dict:
-    """`{coin: values}` of the ONE capture closest to `target_ms`, admitted within ±10 minutes (the earlier at equal
-    distance); {} when none — Markets' 24h bases (open interest, volume), read once a render."""
+def at(root, target_ms: int) -> "dict | None":
+    """THE ONE CAPTURE closest to `target_ms`, admitted within ±10 minutes (the earlier at equal distance); None when
+    none."""
     best = None
     for capture in _captures(root, target_ms - ADMITTED_MS, target_ms + ADMITTED_MS):
         key = (abs(capture["t_ms"] - target_ms), capture["t_ms"])
         if best is None or key < best[0]:
             best = (key, capture)
-    return {} if best is None else {c: v for c, v in best[1]["ctx"].items() if v is not None}
+    return None if best is None else best[1]
+
+
+def ctx_at(root, target_ms: int) -> dict:
+    """`{coin: values}` of the ONE capture closest to `target_ms` (`at`); {} when none — Markets' 24h bases (open
+    interest, volume), read once a render."""
+    best = at(root, target_ms)
+    return {} if best is None else {c: v for c, v in best["ctx"].items() if v is not None}
 
 
 def open_interests_at(root, target_ms: int) -> dict:

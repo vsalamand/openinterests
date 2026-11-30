@@ -1,0 +1,26 @@
+[Unit]
+Description=OpenInterests - RDT Swing, the trading system's run at each 4h close (lot C5)
+OnFailure=openinterests-alert@%n.service
+After=network-online.target
+Wants=network-online.target
+# THE NINE STEPS AT THE LAST 4H CLOSE, THEIR LINES APPENDED TO THE SYSTEM REGISTRY (ideas/rdt_swing_run.py): public
+# reads only, through the machine's one read budget (reader « rdt-swing », in the background's ceiling); no key in its
+# environment — the script refuses one —, no account read, no order module imported: a proposal is never an order.
+# ITS OWN UNIT, ON ITS OWN SCHEDULE (lot C5): the strategies' engine, the one 4h-aware pass, does not run on Mainnet
+# (deploy/mainnet/units.py, LEFT_OUT) and its unit holds 15 minutes for three attempts within its hour; Markets' facts
+# pass starts at :20 (:50 on Mainnet) and lasts up to 57 minutes — a step inside either would publish each idea that
+# much later, and the theoretical fill starts at its publication (08). A close is written once: a run again on the same
+# close writes nothing; a missed close is never caught up (the next one resumes from the last written).
+
+[Service]
+# THE CIRCUIT'S NETWORK, declared once per deployment, without a default (Mainnet readiness plan, M1).
+Environment=OI_NETWORK=testnet
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/rdt_swing.py
+# A RUN PACED UNDER THE BACKGROUND'S CEILING: 61 a minute on Testnet while a signed asset page is open — a cold start's
+# spread history (520) and a busy close's tails within the hour, never past the next close
+TimeoutStartSec=3600
+Nice=10
+MemoryMax=400M

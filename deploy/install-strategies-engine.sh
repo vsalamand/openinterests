@@ -27,11 +27,14 @@ for u in $RETIRED_UNITS; do
 done
 for u in openinterests-strategies-engine.service openinterests-strategies-engine.timer \
          openinterests-recommendations-notify.service openinterests-recommendations-notify.timer \
-         openinterests-momentum-charts.service openinterests-strategies-scan.service openinterests-strategies-scan.path; do
+         openinterests-momentum-charts.service openinterests-strategies-scan.service openinterests-strategies-scan.path \
+         openinterests-rdt-swing.service openinterests-rdt-swing.timer; do
   install -m 644 "$OI_HOME/deploy/$u" "/etc/systemd/system/$u"
 done
 systemctl daemon-reload
 systemctl enable --now openinterests-strategies-engine.timer
 systemctl enable --now openinterests-strategies-scan.path
 systemctl enable --now openinterests-recommendations-notify.timer
-systemctl --no-pager list-timers 'openinterests-strategies-*' 'openinterests-recommendations-*' 'openinterests-momentum-*' || true
+#: RDT SWING AT EACH 4H CLOSE (lot C5): its timer only; a run on a close already written writes nothing
+systemctl enable --now openinterests-rdt-swing.timer
+systemctl --no-pager list-timers 'openinterests-strategies-*' 'openinterests-rdt-swing.*' 'openinterests-recommendations-*' 'openinterests-momentum-*' || true

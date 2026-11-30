@@ -25,7 +25,7 @@ import os
 from decimal import Decimal
 from pathlib import Path
 
-from openinterests.market.chart import DAILY_DIR, _safe
+from openinterests.market.candles import DAILY_DIR, _safe
 
 DAY = 86_400_000
 #: the card's picture of a Daily signal reads this series too (`chart.load_daily`): one folder, named there
@@ -95,6 +95,16 @@ def from_day(root, coin: str) -> "int | None":
         return int(json.loads(gzip.decompress(_path(root, coin).read_bytes()))["from_day"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def covers(root, coin: str, start_ms: int) -> bool:
+    """WILL A READ FROM `start_ms` BE SERVED WITHOUT A FULL READ (`reader`, `renew=False`)? The kept series reaches back
+    to its day, or holds the market's whole history; its tail may still be read. No series, or an unreadable one: no
+    (lot C5: the trading system plans its histories under its read budget)."""
+    kept = _load(root, coin)
+    if kept is None or not kept["rows"]:
+        return False
+    return kept["from_day"] <= start_ms // DAY or kept["rows"][0]["t"] > kept["from_day"] * DAY
 
 
 def reader(root, read):
