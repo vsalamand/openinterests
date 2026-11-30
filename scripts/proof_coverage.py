@@ -6,7 +6,7 @@
 
 `<folder>` holds what the proof's jobs wrote: `expected-tests.txt` and `expected-sdk.txt` (the node ids its `plan` job
 collected: every test but the SDK form contract, and that contract in its own environment), and one
-`outcomes-<part>.tsv` per part (`<node id>\\t<outcome>`, written by `tests/conftest.py --outcomes`). The parts are read
+`outcomes-<part>.tsv` per part (`<node id>\\t<outcome>`, written by `tests/proof_plugin.py`, `--outcomes`). The parts are read
 from the workflow itself: every job but `plan` and `verify`, once per value of its `matrix.shard` when it has one
 (`browser-2`), else once (`sdk`). Refused: a part absent or empty; an expected test played in no part; a test failed or
 in error; a test skipped outside the `fast` lane (as the proof before it: its browser, heavy and SDK lanes fail on a

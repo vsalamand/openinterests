@@ -48,13 +48,18 @@ def needed(flow: Path = FLOW) -> list:
             if line and not line.startswith(" ") and not line.startswith("#"):
                 break
             if m:
-                jobs.append([m.group(1), m.group(1)])
+                jobs.append([m.group(1), m.group(1), []])
             n = re.match(r"^    name:\s*(.+?)\s*$", line)
             if n and jobs:
                 jobs[-1][1] = n.group(1).strip("\"'")
+            #: A LANE SPREAD OVER SEVERAL MACHINES (discovery 79, 2026-11-30): one job per value of its `matrix.shard`,
+            #: each required under the name GitHub gives it — `browser (1)`, `browser (2)`, …
+            s = re.match(r"^        shard:\s*\[(.+)\]\s*$", line)
+            if s and jobs:
+                jobs[-1][2] = [x.strip() for x in s.group(1).split(",") if x.strip()]
     if not jobs:
         raise RuntimeError(f"no job read in {flow}")
-    return [name for _key, name in jobs]
+    return [f"{name} ({s})" for _key, name, shards in jobs for s in shards] + [name for _k, name, sh in jobs if not sh]
 
 
 def title_sha(run: dict) -> str:

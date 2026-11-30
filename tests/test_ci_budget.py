@@ -82,7 +82,7 @@ def test_the_sdk_contract_is_found_by_its_marker_in_both_workflows():
     import subprocess
     from tests import conftest
     pr = _run(_flow(TESTS)[0]["jobs"]["tests"], SDK_STEP)
-    night = _run(_flow(NIGHTLY)[0]["jobs"]["fast"], SDK_STEP)
+    night = _run(_flow(NIGHTLY)[0]["jobs"]["sdk"], SDK_STEP)
     assert pr == night
     search = f"grep -rlF --include='test_*.py' '{conftest.SDK_CONTRACT_SEARCH}' tests"
     assert search in pr and "-m sdk_contract" in pr
@@ -166,7 +166,8 @@ def test_every_job_of_the_proof_checks_out_the_whole_history():
     `origin/main` or the cleanup tags (the devbox's « origin/main illisible », the bricks registry): the exact commit was
     checked out shallow, without main's ref nor the tags — the PR's `tests` job has always taken the whole history."""
     f, _ = _flow(NIGHTLY)
-    for name in ("fast", "browser", "heavy"):
+    assert {"fast", "browser", "heavy", "sdk", "plan", "verify"} <= set(f["jobs"])
+    for name in f["jobs"]:
         co = next(s for s in f["jobs"][name]["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
         assert (co.get("with") or {}).get("fetch-depth") == 0, name
 
@@ -230,10 +231,20 @@ def test_a_run_titled_for_another_commit_never_proves_this_one():
 def test_the_needed_jobs_are_the_workflow_s_own():
     """A job added to the proof is required by the reader without a second edit: read from the workflow, never copied."""
     m = _module("full_suite_green")
-    assert set(m.needed()) == set(_flow(NIGHTLY)[0]["jobs"]) == {"fast", "browser", "heavy"}
+    #: A LANE SPREAD OVER SEVERAL MACHINES (discovery 79): each part required by the name GitHub gives it
+    flow = _flow(NIGHTLY)[0]["jobs"]
+    parts = {f"{k} ({s})" for k, j in flow.items() for s in ((j.get("strategy") or {}).get("matrix") or {}).get("shard", [])}
+    whole = {k for k, j in flow.items() if not (j.get("strategy") or {}).get("matrix")}
+    assert set(m.needed()) == parts | whole
+    assert {"browser (1)", "browser (4)", "fast (2)", "heavy (2)", "sdk", "plan", "verify"} <= set(m.needed())
     assert "NEEDED" not in (ROOT / "scripts" / "full_suite_green.py").read_text()
-    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: {"fast": "success", "browser": "success"})
-    assert not ok and "heavy=None" in why
+    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: {n: "success" for n in m.needed()
+                                                                        if n != "heavy (2)"})
+    assert not ok and "heavy (2)=None" in why
+    #: A RUN OF THE PROOF AS IT WAS (three whole jobs) never proves a commit once the proof is spread
+    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: {"fast": "success", "browser": "success",
+                                                                        "heavy": "success"})
+    assert not ok and "browser (1)=None" in why
 
 
 def test_the_record_names_the_commit_its_run_and_its_jobs(tmp_path, monkeypatch, capsys):
@@ -260,9 +271,14 @@ def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
     assert on["schedule"] and "workflow_dispatch" in on
     fast = f["jobs"]["fast"]
-    assert "python -m pytest tests" in _run(fast, "Run the whole fast suite")
-    assert "sdk_contract" in _run(fast, "Verify the SDK form contract in its exact environment")
-    assert {"fast", "browser", "heavy"} <= set(f["jobs"])
+    assert "python -m pytest tests" in _run(fast, "The whole fast suite, part ${{ matrix.shard }} of 2")
+    assert "sdk_contract" in _run(f["jobs"]["sdk"], "Verify the SDK form contract in its exact environment")
+    assert {"fast", "browser", "heavy", "sdk"} <= set(f["jobs"])
+    #: THE VERIFIER IS A JOB OF THE PROOF: every part's outcomes held against every test collected, its refusal a red
+    verify = f["jobs"]["verify"]
+    assert set(verify["needs"]) == set(f["jobs"]) - {"verify"} and verify["if"] == "${{ !cancelled() }}"
+    assert "scripts/proof_coverage.py proof .github/workflows/browser-nightly.yml" in _run(
+        verify, "Every required test played, in its part")
 
 
 # -- the selection ----------------------------------------------------------------------------------------------------
