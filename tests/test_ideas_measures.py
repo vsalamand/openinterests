@@ -58,6 +58,21 @@ def test_a_gap_in_the_series_is_refused_never_bridged():
         ms.require_closed(cs, DAY_MS, 10 * DAY_MS)
 
 
+@pytest.mark.parametrize("instant", [5 * DAY_MS, 5 * DAY_MS + 1])
+def test_a_series_missing_its_last_closed_candle_is_refused(instant):
+    # days 0 … 3 served; day 4 closes at 5 days − 1 ms < instant: it is the last closed candle and it is missing —
+    # day 3 is not « the last closed candle », a hole at the end is a hole
+    cs = [flat(i, 10) for i in range(4)]
+    with pytest.raises(ms.Gap):
+        ms.require_closed(cs, DAY_MS, instant)
+
+
+def test_a_series_ending_on_the_last_closed_candle_passes():
+    # day 4 still open at 5 days − 1 ms (4 days + 1 day − 1 is not < it): day 3 is the last closed candle
+    cs = [flat(i, 10) for i in range(4)]
+    assert ms.require_closed(cs, DAY_MS, 5 * DAY_MS - 1) is cs
+
+
 @pytest.mark.parametrize("days", [(0, 2, 1), (0, 1, 1)])
 def test_a_series_out_of_order_or_with_a_repeated_candle_is_refused(days):
     with pytest.raises(ms.Gap):

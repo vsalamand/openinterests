@@ -9,11 +9,12 @@ CONVENTIONS, those of `indicators` (its header), kept as they are:
 - a candle is `{t, o, h, l, c, v}`, values in Decimal, `t` the opening in UTC milliseconds; a list runs oldest first;
 - CLOSED CANDLES ONLY, judged against a reference instant passed as an argument: a candle of duration `step` is closed
   iff `t + step − 1 < instant`. `require_closed` is the guard a caller runs before any measure; it refuses a candle
-  still open and a series with a hole. No measure here reads the clock, a file or the network, or imports an order or
+  still open and a series with a hole, at its end included (its last candle must be the last one closed). No measure here reads the clock, a file or the network, or imports an order or
   an account module (`tests/test_ideas_measures.py` says so);
 - the EMA is seeded by the SMA of its first n closes, Wilder by the mean of its first period;
 - too short a history raises `TooShort`; a value that the candles cannot yield (a reference without range) raises
-  `NotEvaluable`: never a guessed value, never a pass, never a fail.
+  `NotEvaluable`: never a guessed value, never a pass, never a fail. `TooShort` (the indicators') is NOT a subclass
+  of `NotEvaluable`: a caller catches both.
 
 THE MEASURES ADDED HERE, as the specification reads them:
 - `sma_last`: the mean of the last n closes;
@@ -55,10 +56,13 @@ class Gap(NotEvaluable):
 
 def require_closed(candles: list, step: int, instant: int) -> list:
     """THE GUARD BEFORE ANY MEASURE: `candles` (of duration `step` ms) unchanged when every one is closed at `instant`
-    (`t + step − 1 < instant`) and each follows the previous by exactly `step`; else `NotClosed` or `Gap`."""
+    (`t + step − 1 < instant`), each follows the previous by exactly `step`, and the last is the last candle closed at
+    `instant` (the next one, `t + step`, is not closed yet); else `NotClosed` or `Gap`."""
     for a, b in zip(candles, candles[1:]):
         if b["t"] - a["t"] != step:
             raise Gap(f"candle {b['t']} after {a['t']}: {step} ms expected")
+    if candles and candles[-1]["t"] + 2 * step - 1 < instant:
+        raise Gap(f"candle {candles[-1]['t'] + step} is closed at {instant} and missing")
     for k in candles:
         if not k["t"] + step - 1 < instant:
             raise NotClosed(f"candle {k['t']} is not closed at {instant}")
