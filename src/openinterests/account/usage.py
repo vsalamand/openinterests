@@ -290,15 +290,20 @@ def _why(say) -> str:
 
 #: THE RELAY'S WORDS FOR WHAT IS NOT THE PRODUCT'S RULE (`relay`): its generic refusal (a malformed request, an id
 #: unknown or expired), Hyperliquid's own refusal of an approval, Hyperliquid unread, the read budget full
-TECHNICAL_SAYS = ("Refused.", "Refused by Hyperliquid.", "Unavailable.", "Busy")
+#: — AND, WHERE ONE WORD COVERS A DECISION AND A FAILURE, TECHNICAL (adversarial review of O46: the wrong class that
+#: matters is a failure read as a rule): « Trading is not open. » (no GO, or a GO or release unreadable — `_not_open`),
+#: « Above $0 … » (`_cap`, a GO unread), « Changed. » and « Not available » (a write raced, a service without its desk)
+TECHNICAL_SAYS = ("Refused.", "Refused by Hyperliquid.", "Unavailable.", "Trading is not open.", "Changed.",
+                  "Not available")
+TECHNICAL_STARTS = ("Busy", "Above $0 ")
 
 
 def refusal_class(status, say) -> str:
     """O46: `functional` only for a refusal the product decides by rule — a 403, 404 or 409 in its own words —; anything
     else `technical`: a 5xx (Hyperliquid or the relay unread), a 401 (a signature not the account's), a 400 (malformed),
-    the relay's generic words (`TECHNICAL_SAYS`), and any status or path not known here."""
+    the relay's words for what is not its rule (`TECHNICAL_SAYS`, `TECHNICAL_STARTS`), any status or path not known."""
     said = str(say or "")
-    if status in (403, 404, 409) and said and not said.startswith(TECHNICAL_SAYS):
+    if status in (403, 404, 409) and said and said not in TECHNICAL_SAYS and not said.startswith(TECHNICAL_STARTS):
         return "functional"
     return "technical"
 

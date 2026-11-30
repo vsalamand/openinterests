@@ -349,7 +349,12 @@ def test_a_refusal_the_product_decides_is_functional_hyperliquid_unread_is_techn
 
 @pytest.mark.parametrize("status,say,expected", [
     (409, "one trade per market · a position is open on AVAX", "functional"),
-    (403, "Trading is not open.", "functional"),
+    (403, "Trading is not open for this account.", "functional"),
+    (403, "Trading is not open.", "technical"),             # no GO, or a GO or a release unreadable: never a rule
+    (409, "Above $0 an order", "technical"),                # the GO unread (`_cap`)
+    (409, "Changed.", "technical"),
+    (409, "Not available", "technical"),
+    (403, "Not available for this account.", "functional"),
     (404, "Not traded.", "functional"),
     (409, "Above $20 an order", "functional"),
     (502, "Unavailable.", "technical"),
