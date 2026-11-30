@@ -64,8 +64,8 @@ l'a. Elle se présente une fois :
   `merge_when_green.sh <n> --ratified "<ses mots>" --ratified-head <sha de la tête qu'il a vue>` — ils couvrent les
   chemins réservés vus au départ et cette tête : un chemin réservé ajouté ensuite, ou modifié depuis cette tête
   (comparée en local, sans plafond), est retenu à nouveau ; le classifieur du mode automatique ne laisse passer cet appel que sur ses mots écrits
-  dans la conversation (`.claude/auto-mode.json`), et `scripts/mainnet_guard.py` ne demande plus de clic (Vincent, 2026-11-30 : « tu peux arreter de me demander de
-  valider des commandes bash ? ») ; seule une fusion dont la PR ou la tête se lit mal en demande un. Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la signale).
+  dans la conversation (`.claude/auto-mode.json`), et `scripts/mainnet_guard.py` ne demande aucun clic pour une fusion : il ne retient qu'une action destructrice sur
+  Mainnet (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de »). Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la signale).
 
 Tout le reste — code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` — ne lui est pas
 demandé.

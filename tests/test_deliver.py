@@ -24,7 +24,7 @@ def test_every_mainnet_gesture_printed_passes_the_guard_without_a_click(monkeypa
     assert len(commands) == 3
     for c in commands:
         c = c.replace("$C", deliver.SSH)
-        assert guard.reason(c, installed=lambda: True, confirmed=tmp_path / "none.json") is None, c
+        assert guard.reason(c) is None, c
 
 
 def test_a_commit_outside_main_is_never_installed_by_the_printed_gestures(monkeypatch, tmp_path):
@@ -33,7 +33,7 @@ def test_a_commit_outside_main_is_never_installed_by_the_printed_gestures(monkey
     monkeypatch.setattr(guard, "on_main", lambda s: False)
     printed = deliver.gestures(sha, Path("/tmp/x.bundle"))
     swap = next(x for x in printed.split("\n") if "mainnet-swap.sh" in x).replace("$C", deliver.SSH)
-    assert guard.reason(swap, installed=lambda: True, confirmed=tmp_path / "none.json")
+    assert guard.reason(swap)
 
 
 def test_the_bundle_starts_from_a_commit_served_never_from_one_only_proven(monkeypatch, tmp_path):
