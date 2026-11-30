@@ -47,12 +47,12 @@ def walk(last_open: int, step: int, n: int, *, drift: float, seed: int, start: s
     return out
 
 
-def series(drift: float, seed: int) -> dict:
-    """A market's three series at `AT`: 800 closed days (the pass's `markets_facts.DAYS`), 400 closed 4h candles, 800
+def series(drift: float, seed: int, at: int = AT) -> dict:
+    """A market's three series at `at`: 800 closed days (the pass's `markets_facts.DAYS`), 400 closed 4h candles, 800
     closed hours."""
-    return {"daily": walk(AT // DAY * DAY - DAY, DAY, 800, drift=drift, seed=seed),
-            "four_hours": walk(AT // H4 * H4 - H4, H4, 400, drift=drift, seed=seed + 1),
-            "hours": walk(AT // H * H - H, H, 800, drift=drift / 4, seed=seed + 2)}
+    return {"daily": walk(at // DAY * DAY - DAY, DAY, 800, drift=drift, seed=seed),
+            "four_hours": walk(at // H4 * H4 - H4, H4, 400, drift=drift, seed=seed + 1),
+            "hours": walk(at // H * H - H, H, 800, drift=drift / 4, seed=seed + 2)}
 
 
 def capture_line(*, oi="1000", funding="0.0000125", universe="Crypto", t_ms=CAPTURE_AT) -> dict:
@@ -63,18 +63,18 @@ BEFORE = {"1h": {"oi": D("990"), "t_ms": CAPTURE_AT - H}, "4h": {"oi": D("960"),
           "24h": {"oi": D("1030"), "t_ms": CAPTURE_AT - DAY}, "7d": {"oi": D("999"), "t_ms": CAPTURE_AT - 7 * DAY}}
 
 
-def product_row(coin: str, s: dict, cap: "dict | None", before: dict) -> dict:
+def product_row(coin: str, s: dict, cap: "dict | None", before: dict, at: int = AT) -> dict:
     """THE PRODUCT'S OWN ROW for the same candles and capture: the hourly facts pass on a `Reading`
     (`markets_facts.facts_of`, as `markets_facts.reading` builds it), then Markets' row (`columns.facts`) — the row
     Data's questions read."""
-    r = ev.Reading(coin=coin, signal_candle_ms=AT // H4 * H4 - H4, at_ms=AT, daily=s["daily"],
+    r = ev.Reading(coin=coin, signal_candle_ms=at // H4 * H4 - H4, at_ms=at, daily=s["daily"],
                    four_hours=s["four_hours"], candles={"1h": s["hours"], "12h": "not read"},
-                   spot={"1h": "not read"}, closed_at_ms=AT // H * H)
+                   spot={"1h": "not read"}, closed_at_ms=at // H * H)
     got, _why = mf.facts_of(r, "not read")
     ctx = {} if cap is None else {coin: [str(cap["oi"]), "100", None, str(cap["funding"]), "1000000"]}
-    capture = {"t_ms": CAPTURE_AT, "ctx": ctx, "categories": {}}
+    capture = {"t_ms": at - (AT - CAPTURE_AT), "ctx": ctx, "categories": {}}
     bases = {w: {coin: [str(b["oi"])]} for w, b in before.items()}
-    return columns.facts(capture, bases, {"at": {coin: AT}, "markets": {coin: got}}, now_ms=AT).get(coin) or {}
+    return columns.facts(capture, bases, {"at": {coin: at}, "markets": {coin: got}}, now_ms=at).get(coin) or {}
 
 
 def same(piece: dict, said: dict) -> bool:
@@ -117,6 +117,23 @@ def test_the_trend_s_inputs_are_the_facts_pass_s_values():
         assert inputs["ema_50"] == row["levels"][f"EMA 50 · {tag}"]
     #: each scale's instant is its last closed candle's close
     assert got["1D"]["at_ms"] == AT // DAY * DAY and got["4h"]["at_ms"] == AT // H4 * H4
+
+
+@pytest.mark.parametrize("minutes", [30, 90, 239, 240, 13 * 60 + 30, 23 * 60 + 59])
+def test_the_trend_is_the_product_s_at_every_hour_of_the_day(minutes):
+    """THE DAILY ADX AS THE PASS WRITES IT (independent review of 46e5fa08): the Builder's judge reads it on the Daily
+    candles closed by the last 4h signal candle — from 00:00 to 04:00 UTC, the day before the one +DI and −DI read. The
+    reading must be the row Data reads at every hour, those four included."""
+    at = AT // DAY * DAY + minutes * 60_000
+    s = series(0.05, 5, at)
+    row = product_row("AVAX", s, capture_line(t_ms=at - 60_000), BEFORE, at)
+    got = mr.market_reading("AVAX", at_ms=at, daily=s["daily"], four_hours=s["four_hours"], hours=s["hours"],
+                            capture=capture_line(t_ms=at - 60_000), oi_before=BEFORE)["trend"]
+    for unit, tag in (("1D", "1D"), ("4h", "4H")):
+        assert got[unit]["value"] == readings.trend(row, unit) is not None
+        for m in ("close", "di_plus", "di_minus", "adx", "atr"):
+            assert got[unit]["inputs"][m] == row[m][unit], (unit, m)
+        assert got[unit]["inputs"]["ema_20"] == row["levels"][f"EMA 20 · {tag}"]
 
 
 @pytest.mark.parametrize("w", WINDOWS)
@@ -275,8 +292,18 @@ def test_the_universe_context_counts_the_markets_per_state_by_hand():
     assert stocks["markets"] == 2 and stocks["by_state"]["1D"] == {"up": 1, "down": 1, "none": 0, "not evaluable": 0}
     assert stocks["reference"]["coin"] == "xyz:SP500" and stocks["reference"]["trend"]["1D"]["value"] == "down"
     assert gold["markets"] == 1 and gold["reference"]["coin"] is None and gold["reference"]["why"]
-    assert got["not_classified"] == ["xyz:NEW"]
+    assert got["not_classified"] == ["xyz:NEW"] and got["universe_not_read"] == []
     assert got["at_ms"] == AT
+
+
+def test_a_market_whose_capture_is_not_read_is_apart_never_in_no_universe():
+    """UNKNOWN IS NEVER FLAT (independent review of 46e5fa08): a stale capture leaves the universe unknown — the market
+    is neither counted in a universe nor said to be listed in none."""
+    stale = capture_line(t_ms=AT - 16 * 60_000)
+    got = mr.universe_context([reading_of("BTC", UP), reading_of("ETH", DOWN, cap=stale),
+                               reading_of("xyz:NEW", UP, cap=capture_line(universe=None))], at_ms=AT)
+    assert got["universe_not_read"] == ["ETH"] and got["not_classified"] == ["xyz:NEW"]
+    assert got["universes"]["Crypto"]["markets"] == 1
 
 
 def test_a_reference_not_read_is_not_evaluable_in_its_universe():

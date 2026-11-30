@@ -48,6 +48,8 @@ CAPTURE_STALE_MS = 15 * 60_000
 
 CANDLES = {"1D": "Hyperliquid 1D candles", "4h": "Hyperliquid 4h candles", "1h": "Hyperliquid 1h candles"}
 CAPTURE = "Hyperliquid asset contexts (capture)"
+#: A MARKET HYPERLIQUID LISTS IN NO UNIVERSE (`columns.category_of`'s None) — never a universe not read
+NOT_LISTED = "market not listed in a universe"
 
 
 def piece(value, *, source: str, at_ms, by: str, why: "str | None" = None, **more) -> dict:
@@ -62,10 +64,16 @@ def _closed(candles, step: int, closed_at: int) -> list:
     return [k for k in candles if k["t"] + step <= closed_at]
 
 
+def at_ms_signal(closed_at: int) -> int:
+    """The last 4h signal candle's open at `closed_at` (`markets_facts.reading`'s `signal_candle_ms`)."""
+    return closed_at // H4 * H4 - H4
+
+
 def _trend_inputs(daily, four_hours, closed_at: int) -> tuple:
     """`(row, {unit: why}, {unit: instant})`: the row `readings.trend` reads — each unit's last close, +DI, −DI, ADX 14
-    and ATR 14 on its last `indicators.WINDOW` closed candles (the Builder's judge's, at least `MIN_CANDLES`), the EMA
-    20 and 50 on every closed candle read (`markets_facts.levels_of` for the Daily, `trend_of` for 4h)."""
+    and ATR 14 on its last `indicators.WINDOW` closed candles (at least `MIN_CANDLES`; the Daily ADX the pass's own,
+    below), the EMA 20 and 50 on every closed candle read (`markets_facts.levels_of` for the Daily, `trend_of` for
+    4h)."""
     row, why, at = {"levels": {}}, {}, {}
     for unit, tag, cs, step in (("1D", "1D", daily, DAY), ("4h", "4H", four_hours, H4)):
         if isinstance(cs, str):
@@ -77,6 +85,16 @@ def _trend_inputs(daily, four_hours, closed_at: int) -> tuple:
             why[unit] = "daily history too short" if unit == "1D" else "4h history too short"
             continue
         adx, plus, minus = indicators.dmi_last(cut, 14)
+        if unit == "1D":
+            #: THE DAILY ADX AS THE PASS WRITES IT: the Builder's judge (`facts_of` calls `evaluate.judge` without
+            #: `last`) reads the Daily candles closed by the last 4h signal candle — from 00:00 to 04:00 UTC the day
+            #: before the one +DI and −DI read (`trend_of`, `last=True`); reproduced, so that the reading is the row Data
+            #: reads at every hour (independent review of 46e5fa08), never corrected here
+            by_signal = _closed(cs, step, at_ms_signal(closed_at))[-indicators.WINDOW:]
+            if len(by_signal) < indicators.MIN_CANDLES:
+                why[unit] = "daily history too short"
+                continue
+            adx = indicators.adx_last(by_signal, 14)
         for m, x in (("close", cut[-1]["c"]), ("di_plus", plus), ("di_minus", minus), ("adx", adx),
                      ("atr", indicators.atr_last(cut, 14))):
             row.setdefault(m, {})[unit] = D(str(x))
@@ -190,10 +208,10 @@ def market_reading(coin: str, *, at_ms: int, daily, four_hours, hours, capture: 
         "levels": reference_levels(daily, four_hours, at_ms=at_ms),
         "funding": funding,
         "universe": piece(universe, source="Hyperliquid perpCategories (capture)", at_ms=cap_at,
-                          by="app.columns.category_of", why=cap_why or "market not listed in a universe"),
+                          by="app.columns.category_of", why=cap_why or NOT_LISTED),
         "reference": piece(reference, source="ideas/systems/rdt-swing/v1.json", at_ms=cap_at,
                            by="market.market_reading.REFERENCES",
-                           why=(cap_why or "market not listed in a universe") if not universe
+                           why=(cap_why or NOT_LISTED) if not universe
                            else f"no reference market for {universe}"),
     }
 
@@ -222,15 +240,16 @@ def reference_levels(daily, four_hours, *, at_ms: int) -> dict:
 def universe_context(markets: list, *, at_ms: int) -> dict:
     """THE UNIVERSE CONTEXT at `at_ms`, from market readings of that instant (`market_reading`; another instant is
     refused): for each universe read, its reference's trend on each scale (« not evaluable » when the reference was not
-    read) and its markets counted per trend state and scale; the markets in no universe, by name."""
+    read) and its markets counted per trend state and scale; the markets listed in no universe, by name, and apart the
+    markets whose universe was not read (their capture absent, stale or later) — UNKNOWN is never « no universe »."""
     if any(m["at_ms"] != at_ms for m in markets):
         raise ValueError("every market reading of a universe context is at its instant")
     by_coin = {m["coin"]: m for m in markets}
-    out, unlisted = {}, []
+    out, unlisted, unread = {}, [], []
     for m in markets:
         u = m["universe"]["value"]
         if u is None:
-            unlisted.append(m["coin"])
+            (unlisted if m["universe"]["why"] == NOT_LISTED else unread).append(m["coin"])
             continue
         if u not in out:
             out[u] = {"markets": 0, "by_state": {s: {x: 0 for x in STATES} for s in SCALES},
@@ -238,7 +257,8 @@ def universe_context(markets: list, *, at_ms: int) -> dict:
         out[u]["markets"] += 1
         for s in SCALES:
             out[u]["by_state"][s][m["trend"][s]["value"] or NOT_EVALUABLE] += 1
-    return {"at_ms": at_ms, "universes": out, "not_classified": sorted(unlisted)}
+    return {"at_ms": at_ms, "universes": out, "not_classified": sorted(unlisted),
+            "universe_not_read": sorted(unread)}
 
 
 def _reference(universe: str, by_coin: dict, at_ms: int) -> dict:
