@@ -1,10 +1,10 @@
 # OpenInterests — mémoire projet
 
-Une app pour aider les traders à suivre un process de trading de bout en bout : découvrir dans Markets, ouvrir la page
-d'un asset, préparer le trade et son risque, l'exécuter sur Hyperliquid après décision de l'utilisateur, le suivre, le
-retrouver dans le Journal. L'utilisateur décide toujours (cap : `docs/PILOTAGE.md` §1). Un lecteur : Vincent.
-Répondre en français ; code, commits et docs techniques en anglais. Mainnet et Testnet tournent chacun sur sa machine ;
-ce dépôt est tout le système.
+Trade like a machine : un produit de trading systématique sur Hyperliquid. Des systèmes de trading déterministes
+proposent des idées structurées, à côté du trading manuel ; l'utilisateur décide toujours, avec son capital et son
+risque. Ce n'est pas une machine à trouver de l'edge ; aucune performance n'est promise (cap : `docs/PILOTAGE.md` §1).
+Un lecteur : Vincent. Répondre en français ; code, commits et docs techniques en anglais. Mainnet et Testnet tournent
+chacun sur sa machine ; ce dépôt est tout le système.
 
 ## Se situer
 
@@ -66,15 +66,15 @@ sha256 4b064e45f8f36590cda5fbab848468dd5bab91c5c308ca4997550e4187d504f5
 
 ## Décider et avancer
 
-- Avant un travail important, comparer le résultat utile, le temps jusqu'à la livraison, le coût, la complexité ajoutée,
-  les garanties conservées ; réutiliser ; prendre la correction la plus simple qui résout réellement le problème.
-- Vérifier vite l'hypothèse qui pourrait invalider un gros chantier, avant de le construire.
-- Choisir soi-même, annoncer en une ligne « Approche retenue : …, parce que … », avancer. Jamais un menu d'options.
-- Solliciter Vincent seulement pour ce qui lui revient (plus haut), le périmètre ou le budget ; une correction ordinaire
-  n'attend jamais son accord.
-- Un test réel se prépare : chaque geste demandé à un humain a d'abord été joué par l'agent ; un cas technique se
-  provoque par un test, jamais par une manipulation demandée à Vincent.
-- Une seule présentation à la livraison ; le rapport commence par le résultat ; une date se vérifie par `date -u`.
+- Alignement, au début d'une session, avant et après un lot, avant un choix d'architecture ou une release, sans rapport
+  ni accord à demander : la tâche sert-elle la promesse, existe-t-il plus simple, réutilise-t-on l'existant, le problème
+  est-il réel, se rapproche-t-on d'une livraison utilisable ? Cycle : Design, Build, Test, Release, Learn, Improve.
+- Dérives à corriger soi-même dès qu'on les voit : recherche d'edge, architecture générique prématurée, gates et
+  autorisations inutiles, paramètres, services, documents ou process en trop, attente artificielle, perfection.
+- Vérifier vite l'hypothèse qui invaliderait un gros chantier. Choisir soi-même, annoncer « Approche retenue : …, parce
+  que … », avancer ; jamais un menu d'options. Solliciter Vincent seulement pour ce qui lui revient (plus haut).
+- Un test réel se prépare : chaque geste demandé à un humain a d'abord été joué par l'agent. Une seule présentation à
+  la livraison ; le rapport commence par le résultat ; une date se vérifie par `date -u`.
 
 ## Discipline
 
