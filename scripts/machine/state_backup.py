@@ -67,8 +67,15 @@ KEPT = ("alerts/incidents.jsonl",)
 SEALED_ONLY = ("momentum-breakout/usage-hmac-key",)
 #: STATE OUTSIDE THE ROOT, KEPT WITH IT: Mainnet's incident register, written by its alert as root in its own folder
 #: (`deploy/mainnet/units.py`, `ALERT_STATE`, group `oi-mainnet` 0750) — {root: {path in the archive: path on disk}}
+#: — ALWAYS THE LIVE ONE: a copy left under the root by a restore (`alert-state/…`) never takes its place (adversarial
+#: review of lot A0: the restored copy, frozen, would have hidden every later incident). A restore puts it back under
+#: `<into>/alert-state/`; moved to the alert's folder by hand when the machine is rebuilt
 ELSEWHERE = {"/var/lib/openinterests-mainnet": {
     "alert-state/incidents.jsonl": "/var/lib/openinterests-mainnet-alerts/incidents.jsonl"}}
+#: IN A CLEAR ARCHIVE, AN INCIDENT WITHOUT ITS WORDS (adversarial review of lot A0: a journal's tail, its last error line
+#: or the text made of it may print what no file name says is a secret): its unit, instant, result, runbook and the
+#: analysis lines kept; the sealed archive keeps every byte. A line that is not an object is left out of the clear one
+CLEAR_DROPS = {"alerts/incidents.jsonl": ("journal", "error", "text")}
 
 
 class BackupRefusal(Exception):
@@ -130,6 +137,19 @@ def _elsewhere(root: Path, elsewhere) -> dict:
     return out
 
 
+def _without(data: bytes, fields) -> bytes:
+    """JSON lines, each object without `fields`; a line that is not an object is left out."""
+    out = []
+    for raw in data.splitlines():
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            out.append(json.dumps({k: v for k, v in row.items() if k not in fields}, ensure_ascii=False) + "\n")
+    return "".join(out).encode()
+
+
 def build_archive(root, out, *, now_s: float, sealed: bool = False, elsewhere=None) -> dict:
     """Writes the archive of `root` to `out` — a path, or a binary stream (stdout, for the copy over SSH);
     returns its manifest. `sealed`: the archive leaves encrypted (`SEALED_ONLY` in it); `elsewhere`: `ELSEWHERE`'s
@@ -143,19 +163,24 @@ def build_archive(root, out, *, now_s: float, sealed: bool = False, elsewhere=No
     else:
         opened = tarfile.open(fileobj=out, mode="w|gz")
     files = {}
+    #: THE LIVE STATE KEPT ELSEWHERE FIRST: its path under the root, a restored copy, never archived in its place
+    away = _elsewhere(root, elsewhere)
     #: ONE FILE IN MEMORY AT A TIME, and the manifest last: the state grows (the follow, the journals)
     with opened as t:
         for rel in selected(root, sealed=sealed):
+            if rel in away:
+                continue
             try:
                 data, mtime = (root / rel).read_bytes(), (root / rel).stat().st_mtime
             except FileNotFoundError:                   # removed between the walk and the read: not state any more
                 continue
+            if not sealed and rel in CLEAR_DROPS:
+                data = _without(data, CLEAR_DROPS[rel])
             files[rel] = hashlib.sha256(data).hexdigest()
             _add(t, f"state/{rel}", data, mtime)
-        for rel, data in _elsewhere(root, elsewhere).items():
-            if rel not in files:
-                files[rel] = hashlib.sha256(data).hexdigest()
-                _add(t, f"state/{rel}", data, now_s)
+        for rel, data in away.items():
+            files[rel] = hashlib.sha256(data).hexdigest()
+            _add(t, f"state/{rel}", data, now_s)
         manifest = {"schema": SCHEMA, "created": _iso(now_s), "root": str(root), "files": files}
         _add(t, "MANIFEST.json", json.dumps(manifest, indent=1, sort_keys=True).encode(), now_s)
     return manifest

@@ -19,8 +19,9 @@ from openinterests.account import sessions as SS
 from openinterests.account import usage as U
 from openinterests.orders import journal as J
 from openinterests.orders import relay as RL
-from tests.test_orders_journal import (AT, LATER, NET, OPEN_MS, Hyperliquid as JournalHL, enter as journal_enter, fill,
-                                       round_trip)
+from tests.test_orders_journal import (AT, CLOSE_MS, LATER, NET, OPEN_MS, Hyperliquid as JournalHL, enter as journal_enter,
+                                       fill, round_trip)
+from tests.test_orders_manage import s  # noqa: F401 — the fixture
 from tests.test_orders_relay import A, disable, enable, t  # noqa: F401 — the fixture
 from tests.test_orders_sequences import PLAN, kinds, run
 
@@ -256,13 +257,57 @@ def test_a_replay_writes_the_same_ids_so_a_reader_counts_each_fact_once(ev, tmp_
     assert len(got) == 4 and len({x["id"] for x in got}) == 2
 
 
-def test_the_journal_saves_its_trades_before_any_event(ev, tmp_path, monkeypatch):
+def test_a_final_trade_beside_an_active_one_is_never_written_again(ev, tmp_path):
+    """Review of lot A0: every pass with a trade still open re-wrote the executions of the trades already final."""
     hl = JournalHL()
     round_trip(hl, A, journal_enter(tmp_path, A))
-    monkeypatch.setattr(U, "journal", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
-    with pytest.raises(RuntimeError):
+    J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)
+    journal_enter(tmp_path, A, coin="BTC", at=LATER, gtc=True)                 # a limit resting, never filled
+    for i in range(3):
+        assert J.reconcile(tmp_path, A, NET, now_ms=LATER + 60_000 * (i + 1), read=hl)[f"BTC@{LATER}"]["status"] \
+            == J.UNFILLED
+    assert [x["kind"] for x in lines(ev)] == ["filled", "filled"]
+
+
+def test_an_execution_is_written_at_its_own_instant_in_its_own_day(ev, tmp_path):
+    """Adversarial review of lot A0: read by a later pass, an execution stays in its day — the same in a replay."""
+    hl = JournalHL()
+    round_trip(hl, A, journal_enter(tmp_path, A))
+    J.reconcile(tmp_path, A, NET, now_ms=LATER + 86_400_000 * 3, read=hl)
+    got = lines(ev)
+    assert sorted(x["t"] for x in got) == [OPEN_MS, CLOSE_MS]
+    assert {p.name for p in (ev / NET / "events").glob("*.jsonl")} == {
+        time.strftime("%Y-%m-%d.jsonl", time.gmtime(OPEN_MS / 1000))}
+
+
+def test_a_save_that_fails_after_the_events_writes_the_same_ids_again(ev, tmp_path, monkeypatch):
+    """Adversarial review of lot A0: the events are queued before the journal's save; a save that fails leaves its
+    executions to the next pass, which writes the same ids — counted once — and the trades end as before."""
+    hl = JournalHL()
+    round_trip(hl, A, journal_enter(tmp_path, A))
+    real, calls = J._save, []
+
+    def failing(*a):
+        calls.append(1)
+        if len(calls) == 2:                                 # the pass's last save
+            raise OSError("disk full")
+        return real(*a)
+    monkeypatch.setattr(J, "_save", failing)
+    with pytest.raises(OSError):
         J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)
-    assert J.trades(tmp_path, A, NET)[f"AVAX@{AT}"]["status"] == J.RECONCILED
+    monkeypatch.setattr(J, "_save", real)
+    assert J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)[f"AVAX@{AT}"]["status"] == J.RECONCILED
+    got = lines(ev)
+    assert len(got) == 4 and len({x["id"] for x in got}) == 2
+
+
+def test_a_modified_order_s_placement_is_written_marked_so_its_fills_join_it(ev):
+    """Review of lot A0: « Modify order » places a new order (its own cloid, which its fills name) — written, marked."""
+    U.placed(A, {"coin": "AVAX", "cloids": {"entry": "0x" + "1f" * 16}, "idea": "idea-1", "replaces": True})
+    U.placed(A, {"coin": "AVAX", "cloids": {"entry": "0x" + "2e" * 16}})
+    got = lines(ev)
+    assert [x["modified"] for x in got] == [True, False]
+    assert got[0]["order"] == keyed(ev, "0x" + "1f" * 16)[:32] and got[0]["idea"] == "idea-1"
 
 
 # -- the service starts them, on its own network -------------------------------------------------------------------------
@@ -276,3 +321,12 @@ def test_the_service_starts_them_on_its_network_and_never_fails_without_one(tmp_
     U.stop()
     src = (ROOT / "src" / "openinterests" / "execution" / "l4" / "service.py").read_text()
     assert src.index("usage.start_here(self._momentum)") < src.index("web_decide.serve(self.web, self._web_port)")
+
+
+def test_an_entry_filled_and_closed_before_its_outcome_is_read_is_still_placed(ev, s):  # noqa: F811
+    """Review of lot A0: « Not filled » read flat, its order filled all the same (`_put`, rule 7) — no record, so the
+    usual hook never fires; the order Hyperliquid accepted and filled is written all the same, once."""
+    from tests import test_orders_wave1_transitions as W1
+    W1.test_rule7_an_entry_filled_and_closed_before_its_first_recovery_read_is_in_history_without_r(s)
+    got = [x for x in lines(ev) if x["kind"] != "signin"]
+    assert [x["kind"] for x in got] == ["placed"] and got[0]["coin"] == "AVAX" and got[0]["modified"] is False

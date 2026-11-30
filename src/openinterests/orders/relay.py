@@ -1423,6 +1423,9 @@ class Trading:
             #: « NOT FILLED » READ FLAT, ITS ORDER FILLED ALL THE SAME — closed (its stop) before its outcome was read: said
             #: as it happened, « Filled »; the trade in History from its fills (rule 7)
             say = S.FILLED
+            #: AN ORDER HYPERLIQUID ACCEPTED AND FILLED, IN THE USAGE EVENTS (lot A0; review: no record, no `placed`
+            #: otherwise) — queued, never waited for
+            usage.placed(own.account, was)
         if seq is None and was.get("then"):
             #: « MODIFY ORDER »'S CANCEL ENDED (the decision of 2026-11-23): flat, its old order gone whole — its limit
             #: placed again at the new figures, an entry's sequence under the same press and reservation; filled in

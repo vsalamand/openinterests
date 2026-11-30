@@ -77,17 +77,20 @@ def main(environ=None, *, ping=http_ping, failed=failed_units, clock=time.time) 
         print("heartbeat disabled: OI_HEARTBEAT_URL absent", flush=True)
         return 0
     down = failed()
-    record(environ, down, clock=clock)
     if not url:
+        record(environ, down, clock=clock)
         print("heartbeat disabled: OI_HEARTBEAT_URL absent", flush=True)
         return 0
+    #: THE PING FIRST, ITS LINE AFTER (adversarial review of lot A0): a disk that hangs never holds the external signal
     target = url.rstrip("/") + ("/fail" if down else "")
     try:
         ping(target, "\n".join(down))
     except Exception as exc:                            # noqa: BLE001 — any failure to leave is the same fact
         print(f"heartbeat not sent: {type(exc).__name__}", file=sys.stderr)
+        record(environ, down, clock=clock)
         return 1
     print(f"heartbeat sent: {len(down)} failed unit(s)", flush=True)
+    record(environ, down, clock=clock)
     return 0
 
 

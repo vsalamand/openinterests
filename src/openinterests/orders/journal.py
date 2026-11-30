@@ -158,9 +158,11 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
             #: another entry at the same instant merges its own cloid into the row, never this proof
             if _flat_proved(got[k], xs, f):
                 got[k]["proved_cloid"] = got[k]["cloid"]
-        _save(root, account, net, got)
-        #: ITS NEW EXECUTIONS, IN THE USAGE EVENTS (lot A0), ONLY ONCE SAVED: one per trade id, queued, never waited for
+        #: ITS NEW EXECUTIONS, IN THE USAGE EVENTS (lot A0), BEFORE THE SAVE (adversarial review of lot A0: saved first, an
+        #: event lost was never written again; queued first, a save that fails reads them again next pass — the same ids,
+        #: counted once): one per trade id, queued, never waited for, never the journal's failure
         usage.journal(account, before, got, {x["tid"]: x for x in rows})
+        _save(root, account, net, got)
         _retire(root, account, net, got, live)
         return got
 

@@ -79,6 +79,22 @@ def test_a_beat_it_cannot_record_never_stops_the_ping(tmp_path, capsys):
     assert pings == [URL] and "health not recorded" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("leaves", (True, False))
+def test_the_ping_goes_before_the_line_so_a_hung_disk_never_holds_it(tmp_path, leaves):
+    """Adversarial review of lot A0: a write that hangs would have held the ping past the unit's limit."""
+    m = _load("heartbeat")
+    log = tmp_path / "health.jsonl"
+    seen = []
+
+    def ping(u, b):
+        seen.append(log.exists())
+        if not leaves:
+            raise OSError("down")
+    assert m.main({"OI_HEARTBEAT_URL": URL, "OI_HEALTH_LOG": str(log)}, ping=ping, failed=lambda: []) == (
+        0 if leaves else 1)
+    assert seen == [False] and len(_lines(log)) == 1
+
+
 def test_testnet_records_its_beats_in_its_state_mainnet_not_yet():
     """Testnet's heartbeat runs as root: its state's `health.jsonl`. Mainnet's runs as a transient user who reaches no
     folder its backup's user reads: none rendered — said in the PR, not established there."""
@@ -211,6 +227,46 @@ def test_mainnet_s_register_is_archived_from_its_alert_s_folder_and_never_fails_
     (alerts / "incidents.jsonl").symlink_to(alerts / "x.service.said")
     assert m.build_archive(state, tmp_path / "b.tar.gz", now_s=1, elsewhere=where)["files"] == {}
     assert "not archived" in capsys.readouterr().err
+
+
+def test_after_a_restore_the_live_register_is_archived_never_the_restored_copy(tmp_path):
+    """Adversarial review of lot A0: a restore leaves `alert-state/incidents.jsonl` under the data root, frozen; the next
+    backups archive the live register in its place, never the copy."""
+    m = _load("state_backup")
+    state, alerts = tmp_path / "data", tmp_path / "alerts"
+    (state / "alert-state").mkdir(parents=True)
+    alerts.mkdir()
+    (state / "alert-state" / "incidents.jsonl").write_text('{"unit": "restored"}\n')
+    (alerts / "incidents.jsonl").write_text('{"unit": "restored"}\n{"unit": "later"}\n')
+    where = {str(state): {"alert-state/incidents.jsonl": str(alerts / "incidents.jsonl")}}
+    m.build_archive(state, tmp_path / "a.tar.gz", now_s=1_800_000_000, sealed=True, elsewhere=where)
+    m.restore_archive(tmp_path / "a.tar.gz", tmp_path / "back")
+    assert (tmp_path / "back" / "alert-state" / "incidents.jsonl").read_text().count("later") == 1
+
+
+def test_a_clear_archive_keeps_the_incidents_without_their_words_the_sealed_one_whole(tmp_path):
+    """Adversarial review of lot A0: a journal's tail may print what no file name says is a secret — out of the clear
+    (Testnet's, at GitHub) archive; its unit, instant, result and runbook kept; the sealed one keeps every byte."""
+    m = _load("state_backup")
+    state = tmp_path / "state"
+    (state / "alerts").mkdir(parents=True)
+    row = {"at_ms": 1, "unit": "openinterests-paper.service", "result": "exit-code", "runbook": None,
+           "error": "token=abc", "text": "x failed · token=abc", "journal": ["https://api.example/botSECRET/send"]}
+    whole = json.dumps(row) + "\nnot json\n" + json.dumps({"unit": "openinterests-paper.service", "analysis": "ok"}) + "\n"
+    (state / "alerts" / "incidents.jsonl").write_text(whole)
+    for sealed in (False, True):
+        out = tmp_path / f"{sealed}.tar.gz"
+        m.build_archive(state, out, now_s=1_800_000_000, sealed=sealed)
+        into = tmp_path / f"back-{sealed}"
+        m.restore_archive(out, into)
+        got = (into / "alerts" / "incidents.jsonl").read_text()
+        if sealed:
+            assert got == whole
+        else:
+            assert "SECRET" not in got and "abc" not in got and "not json" not in got
+            assert [json.loads(x) for x in got.splitlines()] == [
+                {"at_ms": 1, "unit": "openinterests-paper.service", "result": "exit-code", "runbook": None},
+                {"unit": "openinterests-paper.service", "analysis": "ok"}]
 
 
 # -- the runbook field --------------------------------------------------------------------------------------------------

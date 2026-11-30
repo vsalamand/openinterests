@@ -60,7 +60,9 @@ _log = logging.getLogger(__name__)
 #: THE KINDS AND THEIR FIELDS — closed; `t`, `kind`, `acct` and `id` on every line
 KINDS = {
     "signin": (),
-    "placed": ("order", "coin", "idea", "system_id", "version", "setup_id"),
+    #: `modified`: « Modify order »'s placement again — a new order at Hyperliquid (its own cloid, which its fills name),
+    #: the same order of the user's: « Orders placed » counts those without it, « Orders filled » joins either
+    "placed": ("order", "coin", "idea", "system_id", "version", "setup_id", "modified"),
     "filled": ("order", "notional_usd", "fees_usd"),
     "refused": ("gesture", "why"),
 }
@@ -210,9 +212,10 @@ def _value(v):
     raise ValueError(f"a usage field is text, a number or null, not {type(v).__name__}")
 
 
-def emit(kind: str, address, *, ref=None, **fields) -> None:
+def emit(kind: str, address, *, ref=None, at_ms=None, **fields) -> None:
     """The event queued for the writer — NEVER RAISES, never waits, never touches the disk: whatever fails, dropped.
-    `ref`: what names the fact (its `id`, keyed); none, its instant."""
+    `ref`: what names the fact (its `id`, keyed); none, its instant. `at_ms`: when the fact happened (an execution's own
+    instant — its day's file, whatever pass reads it, the same in a replay); none, now."""
     try:
         sink = _sink
         if sink is None:
@@ -222,6 +225,10 @@ def emit(kind: str, address, *, ref=None, **fields) -> None:
         if not isinstance(address, str) or not _ADDRESS.fullmatch(address):
             raise ValueError("an event names its account's address")
         now_ms = int(time.time() * 1000)
+        if at_ms is not None:
+            if not isinstance(at_ms, int) or isinstance(at_ms, bool) or at_ms <= 0:
+                raise ValueError("an event's instant is in milliseconds")
+            now_ms = at_ms
         row = {k: (fields.get(k) if k in KEYED else _value(fields.get(k))) for k in KINDS[kind]}
         _queue.put_nowait((sink, now_ms, kind, address.lower(), str(now_ms if ref is None else ref), row))
     except queue.Full as exc:
@@ -293,10 +300,9 @@ def refused(address, path, body, clock, out) -> None:
 
 def placed(address, seq) -> None:
     """An entry placed (`relay._put`): named by its entry's cloid, its market, its idea and the system, version and
-    setup its ticket carried. « Modify order »'s placement again (`replaces`) is the same order changed: not one."""
+    setup its ticket carried. « Modify order »'s placement again (`replaces`): `modified`, so that its fills join it
+    and « Orders placed » never counts it twice."""
     try:
-        if seq.get("replaces"):
-            return
         cloid = (seq.get("cloids") or {}).get("entry")
         src = seq.get("source") if isinstance(seq.get("source"), dict) else {}
         version = src.get("version")
@@ -304,7 +310,7 @@ def placed(address, seq) -> None:
         emit("placed", address, ref=cloid, order=text(cloid), coin=str(seq.get("coin") or "")[:40],
              idea=text(seq.get("idea")), system_id=text(src.get("system_id")),
              version=version if isinstance(version, (int, str)) and not isinstance(version, bool) else None,
-             setup_id=text(src.get("setup_id")))
+             setup_id=text(src.get("setup_id")), modified=bool(seq.get("replaces")))
     except Exception as exc:                            # noqa: BLE001
         _say_once("placed not queued", exc)
 
@@ -312,16 +318,18 @@ def placed(address, seq) -> None:
 def journal(address, before: dict, after: dict, rows: dict) -> None:
     """The journal's pass (`orders.journal.reconcile`), compared with what it held before it: each execution new to a
     trade, one `filled` — named by its trade id, its notional and fees, its order the trade's entry cloid. `before`:
-    {trade: its tids}; `rows`: Hyperliquid's fills by tid."""
+    {trade: its tids} OF THE TRADES THIS PASS JUDGED — those alone (review of lot A0: a final trade, not judged, never
+    written again); `rows`: Hyperliquid's fills by tid. Each line at its execution's own instant."""
     try:
-        for k, t in sorted(after.items()):
-            had = set(before.get(k) or ())
+        for k in sorted(before):
+            t = after.get(k) or {}
+            had = set(before[k] or ())
             for tid in sorted(x for x in (t.get("tids") or ()) if x not in had):
                 x = rows.get(tid)
                 if x is None:
                     continue
                 cloid = t.get("cloid") or (t.get("cloids") or {}).get("entry")
-                emit("filled", address, ref=tid, order=cloid if isinstance(cloid, str) else None,
+                emit("filled", address, ref=tid, at_ms=int(x["time"]), order=cloid if isinstance(cloid, str) else None,
                      notional_usd=(Decimal(str(x["px"])) * Decimal(str(x["sz"]))).quantize(Decimal("0.01")),
                      fees_usd=Decimal(str(x["fee"])))
     except Exception as exc:                            # noqa: BLE001
