@@ -12,11 +12,11 @@ import json
 import os
 import subprocess
 import sys
-import time
 import types
-import urllib.request
 
 import pytest
+
+from tests.ports import served
 
 from openinterests.account import profile
 from tests.account_signin_table import TableSignIn
@@ -57,14 +57,11 @@ def scene(tmp_path, monkeypatch, sdk_types):
     s.desk.trading = relay.Trading(s.desk.service._momentum, net="testnet", signer=origin, hl=hl, desk=s.desk)
     s.desk.trading.budget.minute = 10 ** 9           # the double's minute is not Hyperliquid's: `test_orders_read_budget`
     server = W.serve(s.desk, api)
+    dash_log = tmp_path / "dashboard.log"
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
-                             "--port", str(port), "--api", str(api), "--strategies", "9"], env={**os.environ, **env})
-    for _ in range(100):
-        try:
-            urllib.request.urlopen(origin + "/oi.css", timeout=1)
-            break
-        except OSError:
-            time.sleep(0.1)
+                             "--port", str(port), "--api", str(api), "--strategies", "9"], env={**os.environ, **env},
+                            stdout=open(dash_log, "w"), stderr=subprocess.STDOUT)
+    served(dash, origin + "/oi.css", dash_log)
     yield types.SimpleNamespace(origin=origin, table=s.desk.signin, hl=hl, browser_reads=[])
     dash.terminate()
     server.shutdown()
