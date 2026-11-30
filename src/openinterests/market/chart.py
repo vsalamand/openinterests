@@ -379,7 +379,7 @@ function oiHeldNames(el, c, s, xs) {
     var n = document.createElement("span"); n.className = "oiheld"; n.textContent = x.title; n.hidden = true;
     //: A POSED LINE'S NAME IN ITS ROLE'S COLOUR (R3, reviews/47): Stop loss red, Target green, Entry blue — the position's
     //: Liquidation amber, as its line (Vincent, 2026-11-25)
-    var col = x.key === "Stop" ? "#ff7b72" : x.key === "Target" ? "#56d4b0" : x.key === "Liquidation" ? "#F0A93B" : "#9ecbff";
+    var col = x.key === "Stop" || x.key === "Proposed" ? "#ff7b72" : x.key === "Target" ? "#56d4b0" : x.key === "Liquidation" ? "#F0A93B" : "#9ecbff";
     n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:" + col + ";" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
     el.appendChild(n); return n; });
@@ -560,6 +560,7 @@ function oiDrawChart(el, p, o) {
   //: sits at the fill — `oiHeldLine`, kept across a timeframe switch
   function heldLines(p) {
   Object.keys(c.oiHeld || {}).forEach(function (k) { try { s.removePriceLine(c.oiHeld[k]); } catch (e) {} });
+  if (c.oiProp) { try { s.removePriceLine(c.oiProp); } catch (e) {} c.oiProp = null; }
   c.oiLines = (c.oiLines || []).filter(function (x) { return !x.held; });
   [].slice.call(el.querySelectorAll(".oiheld")).forEach(function (n) { n.remove(); });
   c.oiHeld = {}; c.oiRoles = {};
@@ -579,6 +580,17 @@ function oiDrawChart(el, p, o) {
     c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: st[1], lineStyle: st[0], lineVisible: true,
       axisLabelVisible: l.axis !== false, title: web ? "" : title});
     if (l.name) named.push({key: l.title, price: price, title: l.name}); });
+  //: AN OPEN POSITION'S STOP DRAGGED (framing 84; Vincent, 2026-11-30: « Garde le stop en vigueur identifiable jusqu'à la
+  //: confirmation par Hyperliquid »): THE PRICE PROPOSED ITS OWN LINE (`oiPropose`), never the stop in force's — which
+  //: stays where Hyperliquid's read puts it, named « Stop loss », dashed —: long dashes, « New stop », while it is chosen,
+  //: dotted and « New stop · pending » once confirmed, until the gesture's end
+  var q = web && window.oiProposal;
+  if (q && c.oiHeld[q.key]) {
+    var qs = q.pending ? [1, 1] : [3, 1];
+    c.oiProp = s.createPriceLine({price: q.price, color: "#FB7185", lineWidth: qs[1], lineStyle: qs[0], lineVisible: true,
+                                  axisLabelVisible: true, title: ""});
+    named.push({key: "Proposed", price: q.price, title: q.pending ? "New stop · pending" : "New stop"});
+  }
   if (named.length) oiHeldNames(el, c, s, named);
   }
   heldLines(p);
@@ -885,6 +897,20 @@ document.addEventListener("click", function (e) { var b = e.target.closest && e.
 window.oiEma = oiEma; window.oiIndOn = oiIndOn; window.oiIndData = oiIndData; window.oiIndShown = oiIndShown;
 window.oiIndMenu = oiIndMenu;
 window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines; window.oiOnBook = oiOnBook;
+//: THE PRICE PROPOSED FOR AN OPEN POSITION'S STOP (framing 84), on every chart of the page beside the stop in force:
+//: moved in place while it is dragged; proposed, pending or gone (`price` null), the held lines drawn again with it
+window.oiProposal = window.oiProposal || null;
+function oiPropose(price, pending) {
+  var q = window.oiProposal, on = price !== null && price !== undefined && isFinite(+price) && +price > 0;
+  var same = on && q && !!q.pending === !!pending;
+  window.oiProposal = on ? {key: "Stop", price: +price, pending: !!pending} : null;
+  if (on) window.oiHeldOverride.Proposed = {price: +price}; else delete window.oiHeldOverride.Proposed;
+  (window.oiCharts || []).forEach(function (c) {
+    if (same && c.oiProp) { try { c.oiProp.applyOptions({price: +price}); } catch (e) {}
+      if (c.oiPlaceNames) requestAnimationFrame(c.oiPlaceNames); return; }
+    if (c.oiReplan && c.oiP) { try { c.oiReplan(c.oiP); } catch (e) {} } });
+}
+window.oiPropose = oiPropose;
 function oiPlanEntry(price) {
   window.oiPlanEntryAt = price;
   (window.oiCharts || []).forEach(function (c) { var b = c.oiBoxes; if (!b) return;
