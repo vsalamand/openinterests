@@ -352,16 +352,16 @@ def test_the_run_reads_no_account_file(tmp_path, world, monkeypatch):
 # -- the effective publication -----------------------------------------------------------------------------------------
 
 def test_an_admitted_signal_is_published_once_after_its_line_is_written(tmp_path):
-    from tests.test_rdt_swing_measure import PROPOSED, _candidate, _markets
-    lines = rs.measure_close("Crypto", [], [_candidate()], _markets(), PROPOSED, T0, replay=False)
+    from tests.test_rdt_swing_measure import _candidate, _markets
+    lines = rs.measure_close("Crypto", [], [_candidate()], _markets(), RULES, T0, replay=False)
     sig = [x for x in lines if x["kind"] == "signal"]
     assert sig and sig[0]["published_from"] == "awaited"
     registry.append(tmp_path, lines)
     after = T0 + 7 * 60_000
-    assert run._publish(tmp_path, PROPOSED, lines, registry.read(tmp_path, "rdt-swing"), lambda: after / 1000) == 1
+    assert run._publish(tmp_path, RULES, lines, registry.read(tmp_path, "rdt-swing"), lambda: after / 1000) == 1
     pub = [x for x in registry.read(tmp_path, "rdt-swing") if x.get("event") == "published"]
     assert [x["published_ms"] for x in pub] == [after]
-    assert run._publish(tmp_path, PROPOSED, lines, registry.read(tmp_path, "rdt-swing"), lambda: after / 1000 + 60) == 0
+    assert run._publish(tmp_path, RULES, lines, registry.read(tmp_path, "rdt-swing"), lambda: after / 1000 + 60) == 0
 
 
 # -- the units -----------------------------------------------------------------------------------------------------------
@@ -466,10 +466,13 @@ def test_a_market_the_capture_could_not_read_is_never_taken_for_gone(tmp_path, s
 def test_a_gone_market_s_trade_is_followed_on_its_hours_kept_never_read_again(tmp_path):
     """A market gone from the capture (its DEX read, it absent): its last hours kept serve its trade's end — never a
     read that would answer nothing and empty them."""
-    from tests.test_rdt_swing_measure import PROPOSED, _candidate, _markets
+    from tests.test_rdt_swing_measure import _candidate, _markets
     registry.append(tmp_path, rs.measure_close("Crypto", [], [_candidate(coin="SOL", t=T0 - H4)], _markets(),
-                                               PROPOSED, T0 - H4, replay=True))
+                                               RULES, T0 - H4, replay=True))
     assert [x["coin"] for x in _lines(tmp_path, "signal")] == ["SOL"]
+    #: VERSION 1 NAMES ITS COSTS (re-pinned): the signal's fee and slippage are figures, never « not evaluable »
+    costs = _lines(tmp_path, "signal")[0]["costs"]
+    assert costs["fee_rate"] is not None and costs["entry_slip"] is not None and costs["reason"] is None
     hours = [dict(k, t=T0 - 8 * H + i * H) for i, k in enumerate(_markets()["SOL"]["hourly"])]
     kc._save(tmp_path, "SOL", "1h", hours, T0)
     world = World()

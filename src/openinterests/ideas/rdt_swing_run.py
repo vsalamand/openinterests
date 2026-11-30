@@ -488,7 +488,7 @@ def _trade_markets(u: str, lines: list, candidates: list, reads: _Reads, listed:
             since[ref] = min(since.get(ref, x["signal_ms"]), x["signal_ms"])
     out = {}
     #: A DEPLOYED MARKET'S FEE SCALE, read only when the version names the product's formula for it (`market_costs`):
-    #: version 1 names none — its costs are « not evaluable » whatever is read
+    #: a version naming none leaves its deployed markets' costs « not evaluable » whatever is read
     fees_named = rules["parameters"]["M9"]["fee_per_side_other_dex"].get("value") == rs.PRODUCT_FEES
     for coin in sorted(wanted):
         if gone(coin):
