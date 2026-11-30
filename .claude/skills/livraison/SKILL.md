@@ -92,6 +92,11 @@ déterministe dans le lot suivant.
   constat nouveau).
 - Mainnet : le dernier commit d'un chantier livré, dès sa preuve complète verte, sans le demander, en suivant les
   étapes du skill `deployer-mainnet` (invocable à la main seulement ; `deploy/mainnet-swap.sh`) ; le résumé du jour le dit.
+- **Un seul enchaînement pour le candidat** (discovery 79) : `python3 scripts/deliver.py <PR>` fusionne (par
+  `merge_when_green.sh`), lance aussitôt la preuve complète sur le commit de fusion et l'attend, écrit la fiche et le
+  paquet, puis imprime les gestes Mainnet exacts, lancés un à un et visibles (le garde les juge ; aucun enveloppeur).
+  Chaque étape est horodatée dans `~/.cache/openinterests/deliveries/<sha>.json` ; `--served <sha>` date la mise en
+  service, après les contrôles.
 - Après chaque déploiement : le SHA servi relu, `python scripts/machine/incidents.py check` sur la machine, les
   parcours touchés relus en lecture seule.
 
