@@ -27,6 +27,19 @@ def test_every_mainnet_gesture_printed_passes_the_guard_without_a_click(monkeypa
         assert guard.reason(c) is None, c
 
 
+def test_the_printed_checks_read_mainnet_s_incidents_through_inspect(monkeypatch):
+    """Vincent's objection on 6f1bc041 (2026-11-30): « Le message généré par `deliver.py` renvoie encore vers le contrôle
+    d'incidents qui lit Testnet par défaut. » The checks after the swap name `inspect` — its exact gesture, which the
+    guard lets pass — never a bare incident check."""
+    deliver, guard = _load("deliver"), _load("mainnet_guard")
+    sha = "3131a32c344beb3533700d0f80df910d428ee832"
+    printed = deliver.gestures(sha, Path("/tmp/x.bundle"))
+    assert "incidents.py check" not in printed
+    inspect = next(x for x in printed.split("\n") if "mainnet-env.sh inspect" in x)
+    gesture = inspect[inspect.index("ssh "):].split("`")[0].strip()
+    assert guard.reason(gesture.replace("$C", deliver.SSH)) is None, gesture
+
+
 def test_a_commit_outside_main_is_never_installed_by_the_printed_gestures(monkeypatch, tmp_path):
     deliver, guard = _load("deliver"), _load("mainnet_guard")
     sha = "f" * 40

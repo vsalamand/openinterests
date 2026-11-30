@@ -120,9 +120,10 @@ def gestures(sha: str, packed: Path) -> str:
         f'ssh -F $C mnew "systemd-run --unit=oi-swap-{stamp} --property=StandardOutput=file:/root/oi-swap-{stamp}.log '
         f'--property=StandardError=file:/root/oi-swap-{stamp}.log bash /root/openinterests/deploy/mainnet-swap.sh {sha}"',
         f"# then: its log read to DONE or STOP (/root/oi-swap-{stamp}.log; the swap checks the GO itself — the secrets "
-        f"of /etc/openinterests-mainnet are never read from here), `incidents.py check`, the served pages read — "
-        f"`python3 scripts/deliver.py --served {sha}`"
-        f" times the end"])
+        f"of /etc/openinterests-mainnet are never read from here); Mainnet's state and its incidents, in its own register "
+        f"(a bare incident check reads Testnet's): "
+        f'ssh -F $C mnew "bash /root/openinterests/deploy/mainnet-env.sh inspect"'
+        f"; the served pages read — `python3 scripts/deliver.py --served {sha}` times the end"])
 
 
 def main(argv=None) -> int:

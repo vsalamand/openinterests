@@ -852,6 +852,9 @@ case "$VERB" in prepare|apply|check|replace|switch|landing|site|rollback|keys) d
 case "$VERB" in
   prepare)
     release_of "${2:-}"
+    #: THE PROOF BEFORE ANY BUILD (Vincent's objection on 6f1bc041, 2026-11-30: « La preuve doit toujours précéder
+    #: l'exécution du candidat sur Mainnet ») — the build runs the candidate's own pip and units.py as root
+    proof_holds "$SHA" || refuse "no proof for $SHA: $PROOF_WHY — nothing built"
     build_release
     if preconditions; then say "every precondition holds for $SHA; \`apply $SHA\` would start Mainnet, without trading"
     else say "$PRE_REFUSED refused — no Mainnet"; exit 1; fi
