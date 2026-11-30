@@ -203,6 +203,94 @@ def test_in_absolute_trend_the_comparison_box_is_not_applicable_never_a_pass():
     assert rs._box_held_or_gave({"mode": "absolute-trend"}) == ("not_applicable", None)
 
 
+def test_in_absolute_trend_the_selection_itself_says_its_strengths_are_not_applicable():
+    # review of #1584, minor 7: « sans objet » is the module's word, never the test harness's
+    m = _chain()[0]
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+    asset = {"coin": "X", "daily": daily, "four_h": four, "volume_24h_usd": D(6_000_000), "volume_x_24h": D("1.3"),
+             "levels": []}
+    sel = rs.selection(asset, m, RULES, instant)
+    assert (sel["countermove_rs"], sel["background_rs"]) == ("not_applicable", "not_applicable")
+
+
+# -- the review of #1584 (03 rev. 5, M1-12, M1-13, M1-14, M5-5) ------------------------------------------------------
+
+def test_a_close_beyond_I_cancels_the_plan_even_when_another_input_is_missing():
+    # M5-5: each cancellation reason is judged with what it reads; the market not evaluable suspends only its own
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+    below = dict(four[-1], c=D(50), l=D(49))
+    market = {"mode": "absolute-trend", "state": "not_evaluable", "plans_allowed": False}
+    armed = {"side": "long", "s": 1, "I": "100", "setup_id": "compression"}
+    pl = rs.planning(_kept(), market, RULES, instant, daily=daily, four_h=four[:-1] + [below], levels=[], tick="0.01",
+                     armed=armed)
+    assert (pl["status"], pl["reason"]) == ("cancelled", "closed_beyond_invalidation")
+
+
+def test_a_countermove_ended_without_window_cancels_for_its_own_reason():
+    # review minor 5: « window closed » only when the countermove's own window closed
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+    market = {"mode": "absolute-trend", "state": "up", "plans_allowed": False, "countermove": None,
+              "window": {"opened_ms": 1, "ends_ms": 2, "closed_ms": 2, "reason": "elapsed"},
+              "last_countermove": {"kind": "pullback", "end_reason": "start_point_regained", "turn_ms": None}}
+    armed = {"side": "long", "s": 1, "I": "100", "setup_id": "compression"}
+    pl = rs.planning(_kept(), market, RULES, instant, daily=daily, four_h=four, levels=[], tick="0.01", armed=armed)
+    assert (pl["status"], pl["reason"]) == ("cancelled", "countermove_ended:start_point_regained")
+
+
+#: a fall of 18 candles, three flat ones, then one close far above the start point
+REGAIN = (0.995,) * 18 + (1.0,) * 3 + (1.2,)
+
+
+def test_a_missing_4h_candle_never_hides_a_close_beyond_the_frozen_start_point():
+    # M1-12: the hole makes the score unevaluable for 12 closes; the end of the Repli by a close above H reads no score
+    daily, four, instant = _cut(*_series(tail=REGAIN), 230 * 6)
+    m = rs.market(daily, four[:-4] + four[-3:], RULES, instant, mode="absolute-trend", reference="X")
+    assert m["n"] is None and m["state"] == "up"
+    assert m["countermove"]["end_reason"] == "start_point_regained" and m["countermove"]["ended_ms"] == instant
+
+
+def test_a_missing_4h_candle_never_stops_a_countermove_from_starting():
+    # M1-12: the start of a Repli reads the closes and ATR_j, not the score
+    daily, four, instant = _cut(*_series(tail=(0.995,) * 18), 230 * 6)
+    # the first falling candle is missing: the Repli starts a few closes later, inside the 12 the hole spoils
+    m = rs.market(daily, four[:-18] + four[-17:], RULES, instant, mode="absolute-trend", reference="X")
+    whole = rs.market(daily, four, RULES, instant, mode="absolute-trend", reference="X")
+    assert whole["countermove"]["start_ms"] == m["countermove"]["start_ms"] < instant - 6 * H4
+
+
+def test_an_old_hole_never_switches_a_market_off():
+    # M1-13: a daily candle missing 200 days ago is read by no short measure today; the SMAs run on present candles
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+    m = rs.market(daily[:20] + daily[21:], four, RULES, instant, mode="absolute-trend", reference="X")
+    assert m["state"] == "up" and m["n"] is not None
+
+
+def test_an_old_4h_hole_never_makes_the_daily_boxes_unevaluable():
+    # M1-13: the daily boxes read no 4h candle; an old 4h hole is read by no 4h box at this close either
+    m = _chain()[0]
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+    asset = {"coin": "X", "daily": daily, "four_h": four[:100] + four[101:], "volume_24h_usd": D(6_000_000),
+             "volume_x_24h": D("1.3"), "levels": []}
+    sel = rs.selection(asset, m, RULES, instant)
+    assert sel["status"] != "not_evaluable" and sel["box"] == "orderly_daily"
+
+
+def test_too_short_a_history_for_an_event_is_not_evaluable_never_no_event():
+    # review minor 4: flat closes, 60 days — the SMA 100 and 200 of a day cannot be computed
+    daily = [{"t": i * DAY, "o": D(10), "h": D(11), "l": D(9), "c": D(10), "v": D(1)} for i in range(60)]
+    with pytest.raises(rs._NOT_EVALUABLE):
+        rs._daily_events(daily, 1, rs.Rules(RULES), 60 * DAY)
+
+
+def test_a_4h_history_shorter_than_the_rules_read_is_not_evaluable():
+    # M1-14: the replay starts at the first candle Hyperliquid serves; a window shorter than the start point's
+    # lookback cannot say the state of M1
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+    m = rs.market(daily, four[-30:], RULES, instant, mode="absolute-trend", reference="X")
+    assert (m["state"], m["n"], m["plans_allowed"]) == ("up", None, False)
+    assert "history" in m["reason"]
+
+
 # -- the oracle's hand cases -----------------------------------------------------------------------------------------
 #
 # Every case of `tests/fixtures/rdt_swing/m*.json` runs here; only the keys present in its `expected` are asserted
@@ -325,12 +413,16 @@ def _m2(case):
         result = "fail" if sel["status"] == "left_out" else "non évaluable"
         reason = {"box": BOX_NAMES.get(sel["box"]), "result": result}
     held = boxes.get("A tenu / a cédé")
-    fr = ("sans objet" if case["mode"] == "absolute-trend" else
-          sel["countermove_rs"] if sel["countermove_rs"] is not None else
-          "non évaluable" if held == "non évaluable" else None)
+
+    def word(value):                                 # « sans objet » is the module's « not_applicable », never ours
+        return "sans objet" if value == "not_applicable" else value
+
+    fr = word(sel["countermove_rs"])
+    if fr is None and held == "non évaluable":
+        fr = "non évaluable"
     return {"selection": "empty" if sel["status"] == "empty" else "evaluated", "kept": sel["status"] == "kept",
             "reason": reason, "boxes": boxes, "bonuses": [BONUS_NAMES[k] for k, v in sel["bonuses"].items() if v],
-            "fr_counter": fr, "fr_background": sel["background_rs"]}
+            "fr_counter": fr, "fr_background": word(sel["background_rs"])}
 
 
 def _selected(name, side, mode, **kw):
@@ -417,8 +509,10 @@ def _m5_cancel(case):
     s = SIDE_S[armed["side"]]
     state = ("up" if s > 0 else "down") if up["background_unchanged"] else ("down" if s > 0 else "up")
     is_open = up["window_or_repli"] == "open"
+    # « closed »: the countermove turned, and its window closed at this close
     market = {"mode": case["mode"], "state": state, "plans_allowed": is_open,
-              "window": None if is_open else {"closed_ms": instant}}
+              "window": None if is_open else {"opened_ms": instant - 6 * H4, "closed_ms": instant},
+              "last_countermove": None if is_open else {"end_reason": "turn", "turn_ms": instant - 6 * H4}}
     sel = _selected("X", armed["side"], case["mode"])
     if not up["m2_kept"]:
         sel.update(status="left_out", box="volume")

@@ -11,22 +11,24 @@ point toward zero; « the last two pivots »), never one of its values.
 
 CONVENTIONS (03, « Conventions »):
 - candles are the shared measures' (`measures`): `{t, o, h, l, c, v}` in Decimal, oldest first; a candle still in
-  progress at `instant_ms` is left aside, never read, and the rest passes `measures.require_closed` before any
-  measure — a hole or a last candle missing makes the step « not evaluable », never a pass nor a fail (M1's 4h
-  series alone carries a hole as one close « not evaluable », 03 « Cas limites »);
+  progress at `instant_ms` is left aside, never read;
+- A HOLE COUNTS ONLY FOR WHAT READS IT (rev. 5, M1-12, M1-13): a short measure — Wilder's ATR 14, a box over 12 4h
+  candles, a window of a few daily candles, the last close — reads its candles through `measures.require_closed`
+  (contiguous, the last one closed present) and is « not evaluable » when one of them is missing; the long averages
+  (SMA 50, 100, 200, the EMAs) run on the candles present, in order; Wilder's ATR runs on the contiguous candles that
+  end at the close judged. A missing input is « not evaluable », never a pass nor a fail;
 - `s = +1` for a long, `s = −1` for a short; each rule is written once, for both sides, by `s` (03, « Les deux
   sens, règle par règle »);
-- in absolute-trend mode the three comparison rules are « not applicable »: never computed, never a pass, never zero
-  (the M2 box « held / gave », M4's tie-break by the countermove's relative strength);
+- in absolute-trend mode the comparison rules are « not applicable »: never computed, never a pass, never zero (the
+  M2 box « held / gave », its two relative strengths, M4's tie-break by the countermove's relative strength);
 - an output is a plain JSON-safe dict (numbers as Decimal strings) carrying its identity — `system_id`, `version`,
   `sha256`, `setup_id` (null before M3), `mode`, `kind`, `close_ms` — so that lots C4 and C5 write it to the registry
   (`ideas/registry.py`) unchanged. Nothing here writes the registry or schedules anything.
-
-THE READINGS THIS MODULE MAKES where 03 leaves a choice are named `READING` in the comments, each once.
 """
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from decimal import Decimal
 
 from . import measures as ms
@@ -98,29 +100,60 @@ def _side(state: str) -> "int | None":
     return {UP: LONG, DOWN: SHORT}.get(state)
 
 
-# -- shared readings ----------------------------------------------------------------------------------------------
+# -- the candles: what is present, and what a short measure reads (rev. 5, M1-12, M1-13) ------------------------------
 
-def _closed_by(daily: list, at_ms: int) -> list:
-    """The daily candles closed at instant `at_ms` (`t + DAY ≤ at_ms`)."""
-    return [k for k in daily if k["t"] + DAY <= at_ms]
+def _present(candles: list, step: int, instant_ms: int) -> list:
+    """The candles closed at `instant_ms`, a candle in progress left aside; in order and on the series' grid (a
+    candle repeated, out of order or off the grid is refused: `measures.Gap`). Holes are kept as holes."""
+    out = [k for k in candles if k["t"] + step - 1 < instant_ms]
+    for a, b in zip(out, out[1:]):
+        if b["t"] <= a["t"] or (b["t"] - a["t"]) % step:
+            raise ms.Gap(f"candle {b['t']} after {a['t']}: the series is not on its {step} ms grid")
+    return out
+
+
+def _upto(present: list, step: int, at_ms: int) -> list:
+    """The present candles closed at `at_ms` (in order: a bisection)."""
+    return present[:bisect_right(present, at_ms - step, key=lambda k: k["t"])]
+
+
+def _run(present: list, step: int, at_ms: int, n: int) -> list:
+    """THE `n` CANDLES A SHORT MEASURE READS AT `at_ms`: the last `n` closed then, contiguous, the last one the last
+    candle closed at `at_ms` — through the shared guard (`measures.require_closed`); else « not evaluable »."""
+    window = _upto(present, step, at_ms)[-n:]
+    if len(window) < n:
+        raise ms.TooShort(f"{len(window)} candles, {n} needed")
+    return ms.require_closed(window, step, at_ms)
+
+
+def _tail(present: list, step: int, at_ms: int) -> list:
+    """The contiguous candles that end with the last one closed at `at_ms` (that one present): what Wilder's ATR
+    reads — a hole before them is read by no short measure at this close."""
+    upto = _upto(present, step, at_ms)
+    ms.require_closed(upto[-1:], step, at_ms)
+    first = len(upto) - 1
+    while first > 0 and upto[first]["t"] - upto[first - 1]["t"] == step:
+        first -= 1
+    return upto[first:]
 
 
 def _atr_j(daily: list, at_ms: int, r: Rules) -> D:
-    """ATR_j known at `at_ms`: Wilder over the `atr_daily_period` daily candles closed then — at the close judged
-    (03 rev. 5, M1-9)."""
-    atr = ms.atr_last(_closed_by(daily, at_ms), r.n("conventions", "atr_daily_period"))
+    """ATR_j known at `at_ms`: Wilder over the `atr_daily_period` daily candles closed then (rev. 5, M1-9)."""
+    atr = ms.atr_last(_tail(daily, DAY, at_ms), r.n("conventions", "atr_daily_period"))
     if atr == 0:
         raise ms.NotEvaluable("ATR_j is 0")
     return atr
 
 
-def _sma_side(closes_candles: list, periods: list) -> "int | None":
-    """+1 when the last close is above every SMA, −1 below every one, 0 otherwise."""
-    smas = [ms.sma_last(closes_candles, p) for p in periods]
-    c = closes_candles[-1]["c"]
-    if all(c > x for x in smas):
+def _sma_side(daily: list, at_ms: int, periods: list) -> int:
+    """+1 when the last close at `at_ms` is above every SMA (on the present closes, M1-13), −1 below every one, 0
+    otherwise."""
+    close = _run(daily, DAY, at_ms, 1)[0]["c"]
+    upto = _upto(daily, DAY, at_ms)
+    smas = [ms.sma_last(upto, p) for p in periods]
+    if all(close > x for x in smas):
         return LONG
-    if all(c < x for x in smas):
+    if all(close < x for x in smas):
         return SHORT
     return 0
 
@@ -134,6 +167,12 @@ def _beyond(x, level, s: int) -> bool:
     return x > level if s == LONG else x < level
 
 
+def _extreme(daily: list, s: int) -> D:
+    """The all-time high (low, for a short): of the daily candles Hyperliquid serves (03 rev. 5, M5-3)."""
+    if not daily:
+        raise ms.TooShort("no daily candle")
+    return max(k["h"] for k in daily) if s == LONG else min(k["l"] for k in daily)
+
 
 # == M1 · MARKET ======================================================================================================
 
@@ -141,29 +180,44 @@ def market(daily: list, four_h: list, rules, instant_ms: int, *, mode: str, refe
     """M1 for one reference (in absolute-trend, the asset itself): the background state, the score `n` and the aligned
     score `a`, the countermove and the window, the size factor — at the 4h close `instant_ms`.
 
-    THE STATE IS REPLAYED from the given candles, close by close, from the first 4h close at which the background and
-    the score are evaluable: a countermove's life (03 M1, « La vie d'un Repli ») is a function of the closes before.
-    A 4h candle missing at a close makes that close « not evaluable »: nothing new, nothing cancelled for that sole
-    motive, the durations run on (03, « Cas limites »; rev. 5, M1-3). The background is read at every close: a close
-    at which it is not evaluable (its daily history too short then) starts nothing. The window covers the turn's
-    close and the five after it (rev. 5, M1-2)."""
+    THE STATE IS REPLAYED close by close FROM THE FIRST CANDLE HYPERLIQUID SERVES FOR THE REFERENCE, always the same
+    anchor (rev. 5, M1-14): the caller passes the whole history, never a sliding window. A 4h history shorter than the
+    start point's lookback cannot say the state: the score and the countermove are then « not evaluable »; a daily
+    history shorter than the longest background SMA makes the whole market « not evaluable ».
+
+    A MISSING 4h CANDLE makes « not evaluable » only what reads it (rev. 5, M1-12): the score (and so the turn and the
+    window's early close by `a`) at the closes whose 12 candles hold it; the transitions that read no score — a close
+    beyond the frozen start point, a countermove's start, its 60 candles, a background change — are judged at every
+    close present; the durations run on (03, « Cas limites »; M1-3). No countermove starts at a close whose background
+    cannot be computed (M2-8). The window covers the turn's close and the five after it (M1-2)."""
     r = _rules(rules)
     out = r.identity(mode=mode, kind="market", instant_ms=instant_ms)
     out.update(reference=reference, state=NOT_EVALUABLE, n=None, a=None, boxes=None, penalties=None,
                countermove=None, last_countermove=None, window=None, window_open=False, plans_allowed=False,
                factor=None, events=[], reason=None)
     try:
-        daily = _closed(daily, DAY, instant_ms)
-        state = _background(daily, r)
-        four_h = [k for k in four_h if k["t"] + r.step - 1 < instant_ms]
+        daily = _present(daily, DAY, instant_ms)
+        four_h = _present(four_h, r.step, instant_ms)
+        state = _background(daily, instant_ms, r)
+    except _NOT_EVALUABLE as exc:
+        out["reason"] = str(exc)
+        return out
+    out["state"] = state
+    need = r.n("M1", "start_point_lookback_days") * r.per_day
+    if not four_h or (instant_ms - four_h[0]["t"]) // r.step < need:
+        out["reason"] = (f"the 4h history read is shorter than the {need} candles the start point reads: M1 replays "
+                         "from the first candle Hyperliquid serves")
+        return out
+    try:
         replay = _Replay(daily, four_h, r)
         replay.run(instant_ms)
     except _NOT_EVALUABLE as exc:
         out["reason"] = str(exc)
         return out
-    out.update(state=state, events=replay.events)
+    out["events"] = replay.events
     last = replay.last
-    if last is not None and last["t"] == instant_ms and last["n"] is not None:
+    scored = last is not None and last["t"] == instant_ms and last["n"] is not None
+    if scored:
         out.update(n=last["n"], a=_s(last["a"]), boxes=last["boxes"], penalties=last["penalties"])
     else:
         out["reason"] = "the score is not evaluable at this close"
@@ -179,14 +233,8 @@ def market(daily: list, four_h: list, rules, instant_ms: int, *, mode: str, refe
         out["window"] = dict(replay.window)
     out["window_open"] = window_open
     out["plans_allowed"] = replay.cm is not None or window_open
-    out["factor"] = _s(_factor(last["a"] if out["n"] is not None else None, r)) if window_open else None
+    out["factor"] = _s(_factor(last["a"] if scored else None, r)) if window_open else None
     return out
-
-
-def _closed(candles: list, step: int, instant_ms: int) -> list:
-    """The candles closed at `instant_ms` — a candle still in progress is left aside, never read — through the shared
-    guard: contiguous, the last one closed present (`measures.require_closed`)."""
-    return ms.require_closed([k for k in candles if k["t"] + step - 1 < instant_ms], step, instant_ms)
 
 
 def _factor(a, r: Rules):
@@ -201,55 +249,82 @@ def _factor(a, r: Rules):
     return None
 
 
+def _background(daily: list, at_ms: int, r: Rules) -> str:
+    """03 M1, « État de fond », at the last daily close at `at_ms`: above the three SMAs Up, below the three Down,
+    else Range."""
+    side = _sma_side(daily, at_ms, r.n("M1", "background_sma_days"))
+    return {LONG: UP, SHORT: DOWN}.get(side, RANGE)
+
+
 class _Replay:
-    """The reference's 4h closes, one after the other; `cm` the countermove alive, `window` the last window."""
+    """The reference's 4h closes, one after the other, on the present candles (`f`); `cm` the countermove alive,
+    `window` the last window."""
 
     def __init__(self, daily, four_h, r: Rules):
         self.daily, self.f, self.r = daily, four_h, r
         self.events, self.cm, self.last_cm, self.window, self.last = [], None, None, None, None
         self.search_after = -1                      # 03 M1 rule 4: the next H only on the candles after this index
-        self.ha = ms.heikin_ashi(four_h) if four_h else []
-        closes = [x["c"] for x in four_h]
+        self.ha = ms.heikin_ashi(four_h)
+        closes = [x["c"] for x in four_h]           # the EMAs on the closes present, in order (M1-12)
         fast, slow = r.n("M1", "turn_ema_fast"), r.n("M1", "turn_ema_slow")
         self.ema_fast = _aligned(ema(closes, fast), fast) if len(closes) >= fast else {}
         self.ema_slow = _aligned(ema(closes, slow), slow) if len(closes) >= slow else {}
         self._big = _big_candles(four_h, r)
+        self._atr = {}
+
+    def atr_j(self, at_ms: int) -> D:
+        """`_atr_j` at `at_ms`, computed once per day: it reads only the daily candles closed then."""
+        return self._daily(("atr", at_ms // DAY), lambda: _atr_j(self.daily, at_ms, self.r))
+
+    def background(self, at_ms: int) -> str:
+        """`_background` at `at_ms`, computed once per day, for the same reason."""
+        return self._daily(("state", at_ms // DAY), lambda: _background(self.daily, at_ms, self.r))
+
+    def _daily(self, key, compute):
+        if key not in self._atr:
+            try:
+                self._atr[key] = compute()
+            except _NOT_EVALUABLE as exc:
+                self._atr[key] = exc
+        got = self._atr[key]
+        if isinstance(got, Exception):
+            raise ms.NotEvaluable(str(got))
+        return got
 
     def run(self, instant_ms: int):
-        """Every 4h close from the first candle's to `instant_ms`, a missing candle included as a close « not
-        evaluable »."""
-        if not self.f:
-            return
+        """Every 4h close from the first candle's to `instant_ms`, a missing candle included."""
         step, at = self.r.step, {k["t"]: i for i, k in enumerate(self.f)}
-        ms.require_closed([self.f[-1]], step, self.f[-1]["t"] + step)
-        prev_state, started = None, False
+        prev_state = None
         for slot in range(self.f[0]["t"], instant_ms - step + 1, step):
             t = slot + step
-            try:
-                state = _background(_closed_by(self.daily, t), self.r)
-            except _NOT_EVALUABLE:
-                continue
-            changed = prev_state is not None and state != prev_state
-            prev_state = state
-            i, score = at.get(slot), None
+            i = at.get(slot)
+            state = None
             if i is not None:
                 try:
-                    score = _score(self, i)
+                    state = self.background(t)
                 except _NOT_EVALUABLE:
-                    score = None
-            if score is None:
-                if started:
-                    self._idle(t, state, changed)
-                    self.last = {"t": t, "n": None}
-                continue
-            started = True
-            n, boxes, penalties = score
-            a = None if state == RANGE else (n if state == UP else -n)
+                    state = None
+            changed = state is not None and prev_state is not None and state != prev_state
+            if state is not None:
+                prev_state = state
+            n, a, boxes, penalties = None, None, None, None
+            if i is not None:
+                try:
+                    n, boxes, penalties = _score(self, i)
+                except _NOT_EVALUABLE:
+                    n = None
+            if n is not None and state is not None and state != RANGE:
+                a = n if state == UP else -n
             self._step(i, t, state, a, changed)
-            self.last = {"t": t, "n": n, "a": a, "boxes": boxes, "penalties": penalties}
+            self.last = {"t": t, "n": n if state is not None else None, "a": a, "boxes": boxes,
+                         "penalties": penalties}
 
     def _event(self, t, name, **kw):
         self.events.append({"event": name, "at_ms": t, **{k: _s(v) if isinstance(v, D) else v for k, v in kw.items()}})
+
+    def _index_before(self, t) -> int:
+        """The index of the last candle closed at `t`: the next start point is searched after it (03 M1, rule 4)."""
+        return len(_upto(self.f, self.r.step, t)) - 1
 
     def _close_window(self, t, why):
         self.window.update(closed_ms=t, reason=why)
@@ -262,72 +337,53 @@ class _Replay:
         self.cm = None
         self.search_after = self._index_before(t)
 
-    def _index_before(self, t) -> int:
-        """The index of the last candle closed at `t`: the next start point is searched after it (03 M1, rule 4)."""
-        return max((i for i, k in enumerate(self.f) if k["t"] + self.r.step <= t), default=-1)
-
-    def _timeouts(self, t, changed) -> None:
-        """What ends at a close whatever its candle: a background change, the window's six candles, the
-        countermove's age."""
-        r = self.r
+    def _step(self, i, t, state, a, changed):
+        """One close: `i` its candle's index, or None when it is missing; `state` the background or None when not
+        evaluable; `a` the aligned score or None."""
+        r, f = self.r, self.f
+        floor = r("M1", "min_aligned_score")
         if self.window is not None and self.window["closed_ms"] is None:
+            # the window open: elapsed (a duration: at any close), the background changed, a below the floor
             if t >= self.window["ends_ms"]:
                 self._close_window(t, "elapsed")
             elif changed:
                 self._close_window(t, "background_changed")
-        if self.cm is not None:
-            if changed:
-                self._end_cm(t, "background_changed")
-            elif (t - self.cm["start_ms"]) // r.step >= r.n("M1", "countermove_max_4h_candles"):
-                self._end_cm(t, "no_turn_in_time")
-
-    def _idle(self, t, state, changed):
-        """A close whose 4h candle is missing or whose score cannot be computed: only the durations and the
-        background run."""
-        self._timeouts(t, changed)
-
-    def _step(self, i, t, state, a, changed):
-        r, f = self.r, self.f
-        floor = r("M1", "min_aligned_score")
-        was_window = self.window is not None and self.window["closed_ms"] is None
-        if was_window:
-            # the window open: elapsed, the background changed, or the aligned score fell below the floor
-            self._timeouts(t, changed)
-            if self.window["closed_ms"] is None and (a is None or a < floor):
+            elif a is not None and a < floor:
                 self._close_window(t, "aligned_score_below")
             return
         if self.cm is not None:
-            # READING: at one close, a background change first, then the turn, then a close beyond the frozen start
-            # point, then the countermove's age
+            if i is None:
+                return                              # nothing is judged at a missing close; the age runs on
+            # several ends at one close: background change, turn, close beyond H, 60 candles (rev. 5, M1-11)
             s = self.cm["s"]
             if changed:
                 self._end_cm(t, "background_changed")
-                return
-            if t > self.cm["start_ms"] and self._turn(i, s) and a is not None and a >= floor:
+            elif t > self.cm["start_ms"] and a is not None and a >= floor and self._turn(i, s):
                 self.cm.update(turn_ms=t, ended_ms=t, end_reason="turn")
                 self._event(t, "turn", kind=self.cm["kind"])
                 self.cm = None
                 self.window = {"opened_ms": t, "ends_ms": t + r.n("M1", "window_4h_candles") * r.step,
                                "closed_ms": None, "reason": None}
                 self._event(t, "window_opened")
-                return
-            if _beyond(f[i]["c"], self.cm["start_close"], s):
+            elif _beyond(f[i]["c"], self.cm["start_close"], s):
                 self._end_cm(t, "start_point_regained")
-                return
-            self._timeouts(t, False)
+            elif (t - self.cm["start_ms"]) // r.step >= r.n("M1", "countermove_max_4h_candles"):
+                self._end_cm(t, "no_turn_in_time")
             return
         # no countermove, no window: a new one starts at the first close a full ATR_j against the start point
         s = _side(state)
-        if s is None:
+        if i is None or s is None:
             return
         lookback = r.n("M1", "start_point_lookback_days") * r.per_day
-        first = max(self.search_after + 1, 0)
+        first = max(self.search_after + 1, i - lookback + 1)
         span = [x for x in range(first, i + 1) if f[x]["t"] > f[i]["t"] - lookback * r.step]
         if not span:
             return
-        # equal extreme closes: the most recent is the start point (rev. 5, M1-4)
-        j = max(span, key=lambda x: (f[x]["c"] * s, x))
-        atr = _atr_j(self.daily, t, r)
+        j = max(span, key=lambda x: (f[x]["c"] * s, x))      # equal extremes: the most recent (rev. 5, M1-4)
+        try:
+            atr = self.atr_j(t)
+        except _NOT_EVALUABLE:
+            return
         if s * (f[j]["c"] - f[i]["c"]) >= r("M1", "countermove_atr_daily") * atr:
             kind = "pullback" if s == LONG else "bounce"
             self.cm = {"kind": kind, "s": s, "side": SIDES[s], "start_ms": t, "start_close": f[j]["c"],
@@ -338,16 +394,13 @@ class _Replay:
             self._event(t, f"{kind}_started", start_close=f[j]["c"], start_candle_ms=f[j]["t"], atr_j=atr)
 
     def _turn(self, i: int, s: int) -> bool:
-        """The fast EMA crosses the slow one at close `i`, in the direction `s` (03 M1, « Retournement »): the two
-        closes consecutive."""
+        """The fast EMA crosses the slow one at close `i`, from the previous close present, in the direction `s`
+        (03 M1, « Retournement »)."""
         if i - 1 not in self.ema_slow or i - 1 not in self.ema_fast:
-            return False
-        if self.f[i]["t"] - self.f[i - 1]["t"] != self.r.step:
             return False
         before = self.ema_fast[i - 1] - self.ema_slow[i - 1]
         now = self.ema_fast[i] - self.ema_slow[i]
         return s * before <= 0 < s * now
-
 
 
 def _aligned(series: list, n: int) -> dict:
@@ -355,15 +408,9 @@ def _aligned(series: list, n: int) -> dict:
     return {n - 1 + k: v for k, v in enumerate(series)}
 
 
-def _background(daily: list, r: Rules) -> str:
-    """03 M1, « État de fond », at the last daily close: above the three SMAs Up, below the three Down, else Range."""
-    side = _sma_side(daily, r.n("M1", "background_sma_days"))
-    return {LONG: UP, SHORT: DOWN}.get(side, RANGE)
-
-
 def _big_candles(f: list, r: Rules) -> list:
-    """For each 4h candle: None, or the index of the first later candle whose close retraces half of it (03 rev. 5,
-    M1-6) — a candle is big when its range exceeds `big_candle_range_multiple` times the mean range of the
+    """For each 4h candle: None, or the index of the first later candle whose close retraces half of it (rev. 5,
+    M1-6, M1-10) — a candle is big when its range exceeds `big_candle_range_multiple` times the mean range of the
     `big_candle_average_period` candles before it; retraced when a later close passes its middle (below for a green
     one, above for a red one), the middle at `big_candle_defended_retrace` of its range. A doji has no colour: never
     retraced, and its box is 0."""
@@ -391,24 +438,22 @@ def _big_candles(f: list, r: Rules) -> list:
 
 def _score(rp: _Replay, i: int) -> tuple:
     """03 M1, « Note de court terme », at the 4h close of candle `i`: seven boxes of +1, −1 or 0, then two penalties
-    each moving the score one point toward zero. ATR_j is the one known at this close (03 rev. 5, M1-9)."""
+    each moving the score one point toward zero. The 12 candles (13 for the net move) must all be present; ATR_j is
+    the one known at this close (rev. 5, M1-9)."""
     r, f = rp.r, rp.f
     look = r.n("M1", "score_lookback_4h_candles")
-    if i < look:
-        raise ms.TooShort(f"the score reads {look + 1} 4h candles")
-    if f[i]["t"] - f[i - look]["t"] != look * r.step:
-        raise ms.Gap("a 4h candle is missing among the score's")
     t = f[i]["t"] + r.step
-    win = f[i - look + 1:i + 1]
-    atr = _atr_j(rp.daily, t, r)
+    run = _run(f[:i + 1], r.step, t, look + 1)
+    win = run[1:]
+    atr = rp.atr_j(t)
     boxes = {}
-    move = f[i]["c"] - f[i - look]["c"]
+    move = run[-1]["c"] - run[0]["c"]
     edge = r("M1", "net_move_atr_daily") * atr
     boxes["net_move"] = 1 if move > edge else -1 if move < -edge else 0
-    # the pivots known on the 4h candles of the last `start_point_lookback_days` days (03 rev. 5, M1-5)
+    # the pivots known on the 4h candles of the last `start_point_lookback_days` days (rev. 5, M1-5)
+    days = r.n("M1", "start_point_lookback_days")
+    span = [k for k in f[max(0, i - days * r.per_day):i + 1] if k["t"] > f[i]["t"] - days * DAY]
     side_n = r.n("M1", "pivot_side_candles")
-    span = [k for k in f[max(0, i - r.n("M1", "start_point_lookback_days") * r.per_day + 1):i + 1]
-            if k["t"] > f[i]["t"] - r.n("M1", "start_point_lookback_days") * DAY]
     lows = [p for _, p in ms.pivots(span, side_n, "low")][-2:]
     highs = [p for _, p in ms.pivots(span, side_n, "high")][-2:]
     box = 0
@@ -433,12 +478,11 @@ def _score(rp: _Replay, i: int) -> tuple:
     green = [k["v"] for k in win if _green(k) > 0]
     red = [k["v"] for k in win if _green(k) < 0]
     box = 0
-    if green and red:                                 # without a green or a red candle: 0 (03 rev. 5, M1-7)
+    if green and red:                                 # without a green or a red candle: 0 (rev. 5, M1-7)
         g, rd = sum(green, D(0)) / len(green), sum(red, D(0)) / len(red)
         box = 1 if g > rd else -1 if g < rd else 0
     boxes["volume"] = box
-    ns = r.n("M1", "stacked_candles")
-    last = f[i - ns + 1:i + 1]
+    last = win[-r.n("M1", "stacked_candles"):]
     colours = {_green(k) for k in last}
     box = 0
     if len(colours) == 1 and 0 not in colours:
@@ -450,12 +494,12 @@ def _score(rp: _Replay, i: int) -> tuple:
     penalties = {}
     rng = max(k["h"] for k in win) - min(k["l"] for k in win)
     penalties["compression"] = rng <= r("M1", "penalty_compression_range_atr_daily") * atr
-    days = _closed_by(rp.daily, t)
+    last_day = _run(rp.daily, DAY, t, 1)[0]           # the last UTC day closed, against the days present before it
     med_n = r.n("M1", "penalty_volume_median_days")
-    if len(days) < med_n + 1:
+    before = _upto(rp.daily, DAY, t)[-1 - med_n:-1]
+    if len(before) < med_n:
         raise ms.TooShort(f"the volume penalty reads {med_n + 1} daily candles")
-    median = _median([k["v"] for k in days[-1 - med_n:-1]])
-    penalties["volume"] = days[-1]["v"] < r("M1", "penalty_volume_ratio") * median
+    penalties["volume"] = last_day["v"] < r("M1", "penalty_volume_ratio") * _median([k["v"] for k in before])
     for hit in penalties.values():
         if hit and n:
             n -= 1 if n > 0 else -1
@@ -486,9 +530,10 @@ def selection(asset: dict, market_out: dict, rules, instant_ms: int, *, referenc
     """M2 for one asset at the 4h close `instant_ms`, in the direction its reference's market allows.
 
     `asset`: `{coin, daily, four_h, volume_24h_usd, volume_x_24h, levels}` — the 24h volume in dollars and the
-    product's Volume × over 24 hours (03, conventions), both read at the last daily close by the caller; `levels`
-    the daily levels (`daily_levels`) — a missing value is « not evaluable ». `reference`: `{daily, four_h}` of the
-    reference in relative-strength mode; unused in absolute-trend, where the asset is its own reference."""
+    product's Volume × over 24 hours, both taken as the product measures them (rev. 5, M2-5); `levels` every output of
+    the product's level matrix (M2-4) — a missing value is « not evaluable ». `reference`: `{daily, four_h}` of the
+    reference in relative-strength mode; unused in absolute-trend, where the asset is its own reference. Each box reads
+    only its own candles: a hole elsewhere leaves it evaluable (M1-13)."""
     r = _rules(rules)
     mode = market_out["mode"]
     out = r.identity(mode=mode, kind="selection", instant_ms=instant_ms)
@@ -506,9 +551,11 @@ def selection(asset: dict, market_out: dict, rules, instant_ms: int, *, referenc
         out.update(status=EMPTY, reason="no countermove and no window open")
         return out
     out.update(side=SIDES[s], s=s)
+    if mode == AT:
+        out.update(countermove_rs=NA, background_rs=NA)
     try:
-        daily = _closed(asset["daily"], DAY, instant_ms)
-        four_h = _closed(asset["four_h"], r.step, instant_ms)
+        daily = _present(asset["daily"], DAY, instant_ms)
+        four_h = _present(asset["four_h"], r.step, instant_ms)
     except _NOT_EVALUABLE as exc:
         out["reason"] = str(exc)
         return out
@@ -527,8 +574,9 @@ def selection(asset: dict, market_out: dict, rules, instant_ms: int, *, referenc
             break
     else:
         out["status"] = KEPT
-    out["countermove_rs"] = _s(ctx.get("countermove_rs"))
-    out["background_rs"] = _s(ctx.get("background_rs"))
+    if mode == RS:
+        out["countermove_rs"] = _s(ctx.get("countermove_rs"))
+        out["background_rs"] = _s(ctx.get("background_rs"))
     for name in BONUSES:
         try:
             out["bonuses"][name] = bool(_BONUS[name](ctx))
@@ -551,58 +599,58 @@ def _box_history(c):
 
 
 def _box_right_side(c):
-    side = _sma_side(c["daily"], c["r"].n("M2", "side_sma_days"))
+    side = _sma_side(c["daily"], c["instant"], c["r"].n("M2", "side_sma_days"))
     return (PASS if side == c["s"] else FAIL), side
 
 
 def _box_orderly_daily(c):
-    r, s = c["r"], c["s"]
+    r, s, daily, at = c["r"], c["s"], c["daily"], c["instant"]
     n = r.n("M2", "heikin_ashi_daily_candles")
-    ha = ms.heikin_ashi(c["daily"])[-n:]
-    if len(ha) < n:
-        raise ms.TooShort("Heikin-Ashi daily candles")
-    # a green candle with a flat base has no lower shadow (its low is its open); a red one with a flat top, no upper
+    _run(daily, DAY, at, n)                          # the candles read, all present
+    ha = ms.heikin_ashi(_upto(daily, DAY, at))[-n:]
+    # flat base: no lower shadow (HA low = HA open), exactly; flat top for a short (rev. 5, M2-7)
     flat = all(_green(k) == s and (k["l"] == k["o"] if s == LONG else k["h"] == k["o"]) for k in ha)
-    overlap = ms.overlap_mean(c["daily"], r.n("M2", "overlap_lookback_daily_candles"))
+    look = r.n("M2", "overlap_lookback_daily_candles")
+    overlap = ms.overlap_mean(_run(daily, DAY, at, look + 1), look)      # real candles (M2-2)
     ok = flat and overlap <= r("M2", "overlap_max")
     return (PASS if ok else FAIL), {"heikin_ashi": flat, "overlap": _s(overlap)}
 
 
 def _box_not_extended(c):
-    r, s, daily = c["r"], c["s"], c["daily"]
-    ema8 = ms.ema_last(daily, r.n("M2", "extension_ema_days"))
-    atr = _atr_j(daily, c["instant"], r)
-    gap = s * (daily[-1]["c"] - ema8)
+    r, s, daily, at = c["r"], c["s"], c["daily"], c["instant"]
+    close = _run(daily, DAY, at, 1)[0]["c"]
+    ema8 = ms.ema_last(_upto(daily, DAY, at), r.n("M2", "extension_ema_days"))
+    atr = _atr_j(daily, at, r)
+    gap = s * (close - ema8)
     return (PASS if gap <= r("M2", "extension_max_atr_daily") * atr else FAIL), _s(gap / atr)
 
 
 def _box_held_or_gave(c):
     if c["mode"] == AT:
         return NA, None
-    r, s, ref = c["r"], c["s"], c["reference"]
+    r, s, ref, at = c["r"], c["s"], c["reference"], c["instant"]
     if not ref:
         raise _Missing("no reference candles")
     cm = c["market"].get("countermove")
     if not cm:
         raise _Missing("no countermove")
-    rdaily = _closed(ref["daily"], DAY, c["instant"])
-    rfour = _closed(ref["four_h"], r.step, c["instant"])
+    rdaily = _present(ref["daily"], DAY, at)
+    rfour = _present(ref["four_h"], r.step, at)
     d = cm["start_candle_ms"]
-    f = cm["turn_ms"] - r.step if cm.get("turn_ms") else c["four_h"][-1]["t"]
+    f = cm["turn_ms"] - r.step if cm.get("turn_ms") else at - r.step
     count = (f - d) // r.step
     if count < r.n("M2", "countermove_rs_min_4h_candles"):
         raise ms.NotEvaluable(f"the countermove's window counts {count} 4h candles")
-    cm_rs = ms.relative_strength(c["four_h"], rfour, d, f, r.n("conventions", "atr_4h_period"))
+    # each relative strength reads the contiguous candles up to the end of its window (its ATR at d included, M2-6)
+    cm_rs = ms.relative_strength(_tail(c["four_h"], r.step, f + r.step), _tail(rfour, r.step, f + r.step), d, f,
+                                 r.n("conventions", "atr_4h_period"))
     c["countermove_rs"] = cm_rs
     n_days, avg = r.n("M2", "background_rs_daily_candles"), r.n("M2", "background_rs_average_of")
-    daily = c["daily"]
-    if len(daily) < n_days + avg:
-        raise ms.TooShort("background relative strength")
     values = []
-    for k in range(avg):
-        f_i = len(daily) - 1 - k
-        values.append(ms.relative_strength(daily, rdaily, daily[f_i - n_days]["t"], daily[f_i]["t"],
-                                           r.n("conventions", "atr_daily_period")))
+    for k in range(avg):                             # five rolling windows of 5 days (rev. 5, M2-1)
+        end = _run(c["daily"], DAY, at, 1)[0]["t"] - k * DAY
+        values.append(ms.relative_strength(_tail(c["daily"], DAY, end + DAY), _tail(rdaily, DAY, end + DAY),
+                                           end - n_days * DAY, end, r.n("conventions", "atr_daily_period")))
     bg = sum(values, D(0)) / avg
     c["background_rs"] = bg
     ok = s * cm_rs > 0 and s * bg > 0
@@ -624,15 +672,14 @@ def _levels_of(c) -> list:
 
 
 def _box_room(c):
-    r, s, daily = c["r"], c["s"], c["daily"]
-    close = daily[-1]["c"]
-    # the all-time extreme beyond the close is a level like the others; no level beyond it: all the room (03 rev. 5,
-    # M2-3)
+    r, s, daily, at = c["r"], c["s"], c["daily"], c["instant"]
+    close = _run(daily, DAY, at, 1)[0]["c"]
+    # the all-time extreme beyond the close is a level like the others; none beyond it: all the room (rev. 5, M2-3)
     ahead = [x for x in _levels_of(c) + [_extreme(daily, s)] if _beyond(x, close, s)]
     if not ahead:
         return PASS, None
     nxt = min(ahead) if s == LONG else max(ahead)
-    atr = _atr_j(daily, c["instant"], r)
+    atr = _atr_j(daily, at, r)
     room = s * (nxt - close)
     return (PASS if room >= r("M2", "room_min_atr_daily") * atr else FAIL), _s(room / atr)
 
@@ -642,79 +689,71 @@ _BOX = {"liquid": _box_liquid, "history": _box_history, "right_side": _box_right
         "volume": _box_volume, "room": _box_room}
 
 
-def _extreme(daily: list, s: int) -> D:
-    """The all-time high (low, for a short): of the daily candles Hyperliquid serves (03 rev. 5, M5-3)."""
-    return max(k["h"] for k in daily) if s == LONG else min(k["l"] for k in daily)
-
-
 def _bonus_record(c):
-    r, s, daily = c["r"], c["s"], c["daily"]
-    atr = _atr_j(daily, c["instant"], r)
-    return s * (_extreme(daily, s) - daily[-1]["c"]) < r("M2", "bonus_record_atr_daily") * atr
+    r, s, daily, at = c["r"], c["s"], c["daily"], c["instant"]
+    close = _run(daily, DAY, at, 1)[0]["c"]
+    return s * (_extreme(daily, s) - close) < r("M2", "bonus_record_atr_daily") * _atr_j(daily, at, r)
 
 
 def _bonus_daily_event(c):
-    return bool(_daily_events(c["daily"], c["s"], c["r"]))
+    return bool(_daily_events(c["daily"], c["s"], c["r"], c["instant"]))
 
 
-def _compression(four_h: list, daily: list, r: Rules) -> "list | None":
-    """The last `compression_4h_candles` 4h candles when their range is within `compression_range_atr_daily` ATR_j
-    (known at their last close, as M1's compression penalty: 03 rev. 5, M1-9), else None."""
-    n = r.n("M2", "compression_4h_candles")
-    if len(four_h) < n:
-        raise ms.TooShort(f"compression reads {n} 4h candles")
-    win = four_h[-n:]
+def _compression(four_h: list, daily: list, r: Rules, at_ms: int) -> "list | None":
+    """The last `compression_4h_candles` 4h candles closed at `at_ms`, all present, when their range is within
+    `compression_range_atr_daily` ATR_j (known at that close, as M1's compression penalty: rev. 5, M1-9); else
+    None."""
+    win = _run(four_h, r.step, at_ms, r.n("M2", "compression_4h_candles"))
     rng = max(k["h"] for k in win) - min(k["l"] for k in win)
-    atr = _atr_j(daily, win[-1]["t"] + r.step, r)
-    return win if rng <= r("M2", "compression_range_atr_daily") * atr else None
+    return win if rng <= r("M2", "compression_range_atr_daily") * _atr_j(daily, at_ms, r) else None
 
 
 def _bonus_compression(c):
-    return _compression(c["four_h"], c["daily"], c["r"]) is not None
+    return _compression(c["four_h"], c["daily"], c["r"], c["instant"]) is not None
 
 
 def _bonus_continuation(c):
-    r, s = c["r"], c["s"]
+    r, s, daily, at = c["r"], c["s"], c["daily"], c["instant"]
     n = r.n("M2", "bonus_continuation_heikin_ashi_daily_candles")
-    ha = ms.heikin_ashi(c["daily"])[-n:]
-    return len(ha) == n and all(_green(k) == s for k in ha)
+    _run(daily, DAY, at, n)
+    return all(_green(k) == s for k in ms.heikin_ashi(_upto(daily, DAY, at))[-n:])
 
 
 _BONUS = {"record": _bonus_record, "daily_event": _bonus_daily_event, "compression": _bonus_compression,
           "continuation": _bonus_continuation}
 
 
-def _daily_events(daily: list, s: int, r: Rules) -> list:
+def _daily_events(daily: list, s: int, r: Rules, at_ms: int) -> list:
     """03 M2 bonus « Événement journalier » and M3 « Cassure récente »: on each of the last
-    `bonus_event_lookback_daily_candles` closed daily candles, a close beyond the extreme of the
-    `bonus_event_high_low_days` days before it, or an SMA regained (lost, for a short): the previous close strictly
-    on the other side, this one strictly beyond (03 rev. 5, M3-3) — `[(index, broken level, (event, days))]`, one per
-    day, the latest first. On a day with both, the extreme of the days before is the broken level (M3-2); with two
-    SMAs and no extreme, READING: the shortest SMA. An event whose history is too short is not one."""
+    `bonus_event_lookback_daily_candles` daily candles closed at `at_ms`, a close beyond the extreme of the
+    `bonus_event_high_low_days` days before it, or an SMA regained (lost, for a short): the previous close strictly on
+    the other side, this one strictly beyond (rev. 5, M3-3) — `[(candle, broken level, (event, days))]`, one per day,
+    the latest first. On a day with both, the extreme of the days before is the broken level (M3-2); with two SMAs and
+    no extreme, the shortest SMA (M3-4). The extremes and the SMAs run on the candles present (M1-13).
+
+    A day that cannot be read — its candle missing, a history too short for one of its measures — is « not
+    evaluable », never « no event » (review of #1584): it raises, unless a more recent day already holds an event."""
     look, n50 = r.n("M2", "bonus_event_lookback_daily_candles"), r.n("M2", "bonus_event_high_low_days")
+    last = _run(daily, DAY, at_ms, 1)[0]["t"]
     out = []
     for back in range(look):
-        i = len(daily) - 1 - back
-        if i < 1:
-            break
-        upto = daily[:i + 1]
-        c = upto[-1]["c"]
-        found = []
+        day_close = last - back * DAY + DAY
         try:
+            k = _run(daily, DAY, day_close, 2)[-1]
+            upto = _upto(daily, DAY, day_close)
             ext = ms.high_before(upto, n50) if s == LONG else ms.low_before(upto, n50)
-            if _beyond(c, ext, s):
-                found.append((i, ext, ("extreme", n50)))
-        except ms.TooShort:
-            pass
-        for p in r.n("M2", "bonus_event_sma_days"):
-            try:
-                now, before = ms.sma_last(upto, p), ms.sma_last(upto[:-1], p)
-            except ms.TooShort:
+            if _beyond(k["c"], ext, s):
+                out.append((k, ext, ("extreme", n50)))
                 continue
-            if _beyond(c, now, s) and _beyond(before, upto[-2]["c"], s):
-                found.append((i, now, ("sma", p)))
-        if found:
-            out.append(found[0])
+            for p in r.n("M2", "bonus_event_sma_days"):
+                now, before = ms.sma_last(upto, p), ms.sma_last(upto[:-1], p)
+                if _beyond(k["c"], now, s) and _beyond(before, upto[-2]["c"], s):
+                    out.append((k, now, ("sma", p)))
+                    break
+        except _NOT_EVALUABLE:
+            if not out:
+                raise
+            break
     return out
 
 
@@ -722,8 +761,8 @@ def _daily_events(daily: list, s: int, r: Rules) -> list:
 
 def levels(asset: dict, selected: dict, rules, instant_ms: int) -> dict:
     """M3 for one kept asset at the 4h close `instant_ms`: its setup and its levels `N` and `I`, computed on the
-    candles closed up to `instant_ms` included, for the next close only. Compression first; else a recent breakout
-    that holds; else no level — the asset stays kept, without a plan."""
+    candles closed up to `instant_ms` included, for the next close only. Compression first; else the most recent
+    breakout (rev. 5, M3-1), if it holds; else no level — the asset stays kept, without a plan."""
     r = _rules(rules)
     out = r.identity(mode=selected["mode"], kind="selection", instant_ms=instant_ms)
     out.update(coin=selected["coin"], side=selected["side"], s=selected["s"], status=NOT_EVALUABLE, N=None, I=None,
@@ -733,21 +772,20 @@ def levels(asset: dict, selected: dict, rules, instant_ms: int) -> dict:
         return out
     s = selected["s"]
     try:
-        daily = _closed(asset["daily"], DAY, instant_ms)
-        four_h = _closed(asset["four_h"], r.step, instant_ms)
-        win = _compression(four_h, daily, r)
+        daily = _present(asset["daily"], DAY, instant_ms)
+        four_h = _present(asset["four_h"], r.step, instant_ms)
+        win = _compression(four_h, daily, r, instant_ms)
         if win is not None:
             hi, lo = max(k["h"] for k in win), min(k["l"] for k in win)
             out.update(status="level", setup_id=COMPRESSION, N=_s(hi if s == LONG else lo),
                        I=_s(lo if s == LONG else hi))
             return out
-        last = four_h[-1]
+        last = _run(four_h, r.step, instant_ms, 1)[0]
         frac = r("M3", "breakout_invalidation_daily_candle_fraction")
-        events = _daily_events(daily, s, r)
-        if events:                                      # the most recent breakout is the breakout candle (M3-1)
-            i, broken, event = events[0]
+        events = _daily_events(daily, s, r, instant_ms)
+        if events:
+            k, broken, event = events[0]
             if _beyond(last["c"], broken, s):
-                k = daily[i]
                 out.update(status="level", setup_id=BREAKOUT, N=_s(last["h"] if s == LONG else last["l"]),
                            I=_s(k["l"] + frac * (k["h"] - k["l"])), breakout_day_ms=k["t"], broken_level=_s(broken),
                            breakout_event={"event": event[0], "days": event[1]})
@@ -765,11 +803,11 @@ def ranking(levelled: list, rules, instant_ms: int, *, volume_x_4h: dict) -> lis
     """M4 for one universe at the 4h close `instant_ms`: each kept asset with a level gets its rank (1 + its bonuses,
     a count, never a probability), its order, and « ready » (one of the `ready_max_per_universe` places), « rank 1 »
     or « list full » — a place is a plan: a kept asset without a level takes none and is not ranked, listed last as
-    « without plan » (03 rev. 5, M4-1). Equal `s × FR`: the name decides (M4-5). Longs and shorts
-    share the places. Ties: first the assets with a countermove relative strength, by `s × FR` decreasing; then by
-    the 4h Volume × at this close (`volume_x_4h`, {coin: value}: 03 rev. 5, M4-3) decreasing, a missing one last;
-    then the market's name as Hyperliquid writes it, by code points (M4-4). The daily debit, « portfolio full » and
-    « already held » are the trigger's, at the signal (M4-2: lot C4)."""
+    « without plan » (03 rev. 5, M4-1). Longs and shorts share the places. Ties: first the assets with a countermove
+    relative strength, by `s × FR` decreasing, equal ones by name (M4-5); then by the 4h Volume × at this close
+    (`volume_x_4h`, {coin: value}: M4-3) decreasing, a missing one last; then the market's name as Hyperliquid writes
+    it, by code points (M4-4). The daily debit, « portfolio full » and « already held » are the trigger's, at the
+    signal (M4-2: lot C4)."""
     r = _rules(rules)
     kept = [x for x in levelled if x["selection"]["status"] == KEPT]
     placed = [x for x in kept if x["status"] == "level"]
@@ -777,7 +815,7 @@ def ranking(levelled: list, rules, instant_ms: int, *, volume_x_4h: dict) -> lis
     def key(x):
         sel = x["selection"]
         fr = sel.get("countermove_rs")
-        if sel["mode"] == RS and fr is not None:
+        if sel["mode"] == RS and fr not in (None, NA):
             return (0, -(sel["s"] * D(fr)), 0, D(0), x["coin"])
         vx = volume_x_4h.get(x["coin"])
         return (1, D(0), vx is None, -D(str(vx)) if vx is not None else D(0), x["coin"])
@@ -805,16 +843,16 @@ def ranking(levelled: list, rules, instant_ms: int, *, volume_x_4h: dict) -> lis
     return out
 
 
-
 # == M5 · PLAN ========================================================================================================
 
 def planning(levelled: dict, market_out: dict, rules, instant_ms: int, *, daily: list, four_h: list, levels: list,
              tick, armed: "dict | None" = None) -> dict:
     """M5 for one asset at the 4h close `instant_ms`, from its M3 output (or its M4 row, which carries it) and its
     reference's market: the entry bound `E`, the stop `P`, the first target `C`, the planned risk and gain per unit and
-    the break-even rate — or refused with its reason. `tick` is the market's price step; `daily` and `four_h` its
-    candles; `levels` its daily levels. `armed`: the plan armed at an earlier close — its `I` stays frozen (03 M3),
-    and it is cancelled at a close where 03 M5 says so."""
+    the break-even rate — or refused with its reason. `tick` is the market's price step (the one in force at the
+    signal, which C4 applies again: rev. 5, M5-2); `daily` and `four_h` its candles; `levels` its daily levels.
+    `armed`: the plan armed at an earlier close — its `I` stays frozen (03 M3), and it is cancelled at a close where
+    03 M5 says so."""
     r = _rules(rules)
     lv = levelled.get("levelled", levelled)
     sel = lv["selection"]
@@ -837,7 +875,7 @@ def planning(levelled: dict, market_out: dict, rules, instant_ms: int, *, daily:
         return out
     s = lv["s"]
     try:
-        daily = _closed(daily, DAY, instant_ms)
+        daily = _present(daily, DAY, instant_ms)
         if tick is None:
             raise _Missing("no price step")
         if levels is None:
@@ -848,7 +886,7 @@ def planning(levelled: dict, market_out: dict, rules, instant_ms: int, *, daily:
         atr = _atr_j(daily, instant_ms, r)
         E = N + s * r("M5", "entry_bound_atr_daily") * atr
         P = I - s * r("M5", "stop_offset_price_steps") * tick
-        # the next daily level strictly beyond E, the all-time extreme included (03 rev. 5, M5-1, M2-3, M5-3)
+        # the next daily level strictly beyond E, the all-time extreme included (rev. 5, M5-1, M2-3, M5-3)
         lvls = [x for x in (D(str(x)) for x in levels) if _beyond(x, E, s)]
         extreme = _extreme(daily, s)
         ahead = lvls + ([extreme] if _beyond(extreme, E, s) else [])
@@ -872,31 +910,34 @@ def planning(levelled: dict, market_out: dict, rules, instant_ms: int, *, daily:
 
 
 def _cancel(lv: dict, market_out: dict, armed: dict, r: Rules, instant_ms: int, four_h: list) -> "str | None":
-    """03 M5, an armed plan cancelled at this close: the reason; None when it stands; « not evaluable » when an input
-    is missing — never a cancellation for that sole motive (03, « Cas limites »). READING: when several hold at one
-    close, the first in this order is the reason."""
-    sel = lv["selection"]
-    if market_out["state"] == NOT_EVALUABLE:
-        return NOT_EVALUABLE
-    if _side(market_out["state"]) != armed["s"]:
-        return "background_changed"
-    if not market_out["plans_allowed"]:
-        return "window_closed" if market_out.get("window") else "countermove_ended"
+    """03 M5, an armed plan cancelled at this close: the reason, the first in this order (rev. 5, M5-4) — background,
+    the end of the countermove or of its window, a box failed, a close beyond `I`, no more level. EACH REASON IS
+    JUDGED WITH WHAT IT READS (M5-5): a missing input suspends only the reasons that read it. None when the plan
+    stands; « not evaluable » when no reason holds and one could not be judged — never a cancellation for that sole
+    motive (03, « Cas limites »)."""
+    sel, s, unjudged = lv["selection"], armed["s"], False
+    if market_out.get("state", NOT_EVALUABLE) == NOT_EVALUABLE:
+        unjudged = True
+    else:
+        if _side(market_out["state"]) != s:
+            return "background_changed"
+        if not market_out["plans_allowed"]:
+            cm = market_out.get("countermove") or market_out.get("last_countermove")
+            if cm and cm.get("end_reason") and cm.get("end_reason") != "turn":
+                return f"countermove_ended:{cm['end_reason']}"      # its own reason, never « window closed »
+            return "window_closed" if cm and cm.get("turn_ms") else "countermove_ended"
     if sel["status"] == LEFT_OUT:
         return f"box_failed:{sel['box']}"
     if sel["status"] != KEPT:
-        return NOT_EVALUABLE
+        unjudged = True
     try:
-        closed = _closed(four_h, r.step, instant_ms)
+        last = _run(_present(four_h, r.step, instant_ms), r.step, instant_ms, 1)[0]
+        if _beyond(D(armed["I"]), last["c"], s):
+            return "closed_beyond_invalidation"
     except _NOT_EVALUABLE:
-        return NOT_EVALUABLE
-    if not closed:
-        return NOT_EVALUABLE
-    last = closed[-1]
-    if _beyond(D(armed["I"]), last["c"], armed["s"]):
-        return "closed_beyond_invalidation"
+        unjudged = True
     if lv["status"] == "no_level":
         return "no_more_level"
     if lv["status"] != "level":
-        return NOT_EVALUABLE
-    return None
+        unjudged = True
+    return NOT_EVALUABLE if unjudged else None
