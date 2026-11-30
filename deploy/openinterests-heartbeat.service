@@ -14,6 +14,8 @@ Wants=network-online.target
 Type=oneshot
 WorkingDirectory=/root/openinterests
 EnvironmentFile=-/etc/openinterests/heartbeat.env
+# ITS RESULT KEPT ON THE MACHINE (lot A0): one line a run, in the state the backup copies
+Environment=OI_HEALTH_LOG=/var/lib/openinterests/health.jsonl
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/heartbeat.py
 TimeoutStartSec=40
 MemoryMax=60M

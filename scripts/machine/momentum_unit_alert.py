@@ -87,9 +87,15 @@ def deployment_network(environ) -> "str | None":
 
 def systemd_show(unit: str) -> dict:
     out = subprocess.run(["systemctl", "show", unit, "--timestamp=unix", "-p", "Result",
-                          "-p", "ExecMainStartTimestamp", "-p", "Description"],
+                          "-p", "ExecMainStartTimestamp", "-p", "Description", "-p", "Documentation"],
                          capture_output=True, text=True, timeout=20).stdout
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+
+def runbook(info: dict) -> "str | None":
+    """The unit's runbook: the first https link of its `Documentation=` (`systemctl show -p Documentation`), else None."""
+    links = [x for x in (info.get("Documentation") or "").split() if x.startswith("https://")]
+    return links[0][:300] if links else None
 
 
 def journal_tail(unit: str) -> list:
@@ -177,7 +183,10 @@ def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail, cl
     now = (clock or time.time)()
     plain = html.unescape(re.sub(r"<[^>]+>", "", message)).replace("⚠️ ", "")
     row = {"at_ms": int(now * 1000), "unit": unit, "name": info.get("Description") or unit,
-           "result": info.get("Result") or "unknown", "error": error, "text": plain, "journal": list(tail)[-40:]}
+           "result": info.get("Result") or "unknown", "error": error, "text": plain, "journal": list(tail)[-40:],
+           #: ITS RUNBOOK (lot A0, KPI.md « Runbooks »): the unit's own `Documentation=` — systemd's field for it —, its
+           #: first link; none written yet, so none until a unit names one
+           "runbook": runbook(info)}
     try:
         state = Path(environ.get("OI_ALERT_STATE") or "")
         if not str(state) or str(state) == ".":

@@ -24,7 +24,7 @@ import threading
 import time
 from decimal import Decimal as D
 
-from openinterests.account import files as account_files, history as AH
+from openinterests.account import files as account_files, history as AH, usage
 from openinterests.execution import testnet
 
 from . import state
@@ -146,6 +146,8 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
         for k, t in sorted(active.items(), key=lambda kt: int(kt[1]["at"])):
             found[k] = _segment(t, rows, taken)
             taken |= {x["tid"] for x in found[k][0]}
+        #: EACH TRADE'S EXECUTIONS BEFORE THIS PASS: those it adds go to the usage events once saved (lot A0)
+        before = {k: tuple(got[k].get("tids") or ()) for k in found}
         flat = any(f for _xs, f in found.values())
         fund = AH.funding(root, net, account, now_ms=now_ms, read=read) if flat else None
         for k, (xs, f) in found.items():
@@ -157,6 +159,8 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
             if _flat_proved(got[k], xs, f):
                 got[k]["proved_cloid"] = got[k]["cloid"]
         _save(root, account, net, got)
+        #: ITS NEW EXECUTIONS, IN THE USAGE EVENTS (lot A0), ONLY ONCE SAVED: one per trade id, queued, never waited for
+        usage.journal(account, before, got, {x["tid"]: x for x in rows})
         _retire(root, account, net, got, live)
         return got
 

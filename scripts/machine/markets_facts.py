@@ -132,8 +132,39 @@ def main(argv=None) -> int:
         return _pass(root, cd, capture, mf, daily_cache)
 
 
+#: ONE LINE A PASS (lot A0, framing `openinterests-reviews/77-trade-like-a-machine/v2/build/D1/KPI.md`, « Data freshness »
+#: and « Systems — exécutions »): its history, beside `markets-facts.json` which keeps the last pass only
+PASSES = "passes.jsonl"
+
+
+def record_pass(root, seen: dict, *, end_ms: int) -> None:
+    """The pass's line in `<root>/passes.jsonl` — `{start, end, valued, universe, complete, late, born, ended, weight,
+    exit}`; `exit` null when the pass raised. Appended as the usage events are (O_APPEND, fsync); never raises: a line
+    lost is said, the pass's own exit unchanged."""
+    try:
+        from openinterests.account.usage import append
+        doc, judge, pacer = seen.get("doc") or {}, seen.get("judge"), seen.get("pacer")
+        append(Path(root) / PASSES, [{
+            "start": seen["start"], "end": end_ms, "valued": len(seen.get("valued") or ()),
+            "universe": doc.get("universe"), "complete": bool(doc.get("complete")), "late": len(doc.get("late") or ()),
+            "born": len(judge.born) if judge is not None else None,
+            "ended": len(judge.ended) if judge is not None else None,
+            "weight": getattr(pacer, "total", None), "exit": seen.get("exit")}])
+    except Exception as exc:                            # noqa: BLE001 — the pass is what it was
+        logging.warning("pass not recorded in %s: %s", PASSES, type(exc).__name__)
+
+
 def _pass(root, cd, capture, mf, daily_cache) -> int:
-    now_ms = int(time.time() * 1000)
+    seen = {"start": int(time.time() * 1000)}
+    try:
+        seen["exit"] = _judged(root, cd, capture, mf, daily_cache, seen)
+        return seen["exit"]
+    finally:
+        record_pass(root, seen, end_ms=int(time.time() * 1000))
+
+
+def _judged(root, cd, capture, mf, daily_cache, seen: dict) -> int:
+    now_ms = seen["start"]
     latest = capture.latest(root, now_ms=now_ms)
     if not latest:
         logging.error("no capture: nothing to read")
@@ -141,6 +172,7 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     #: AND ITS OWN SHARE OF THE MINUTE (`candles.PASS_SHARE`, the read budget's): the entries keep theirs while it reads
     t0, valued = time.monotonic(), []
     pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING, share=cd.PASS_SHARE, sleep=bounded(t0))
+    seen.update(valued=valued, pacer=pacer)
     stop = lambda: time.monotonic() - t0 > DEADLINE_S                                         # noqa: E731
     #: THE ENGINE FIRST (review of 2026-11-02): no read while it has read in the last minute, its pass or a scan
     #: THE 1H TAILS IN SHADOW (framing 68, step A, first slice): each 1h read compared with the WebSocket collector's
@@ -156,6 +188,7 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     from openinterests.app import columns
     rows = _rows(root)
     judge = _ideas(root, now_ms=now_ms, pacer=pacer, rows=rows, due=due)
+    seen["judge"] = judge
     #: THE BUILDER CHECK'S TABLE (2026-11-18), whether a strategy is active or not: the Check filters it
     table = _table(root, sorted(latest["ctx"]), rows=rows)
 
@@ -190,6 +223,7 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
             #: A CLOSE NOT JUDGED IN ITS PASS IS LOST (plan A6, lot 7): said, by strategy, with the markets it missed
             logging.warning("trade ideas: closes not judged, past their pass: %s",
                             ", ".join(f"{s} {n}" for s, n in sorted(judge.late.items())))
+    seen["doc"] = doc
     code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
     (logging.error if code else logging.info)("%s; weight %s", line, pacer.total)
     return code

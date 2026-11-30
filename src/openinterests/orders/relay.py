@@ -38,7 +38,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from decimal import Decimal as D
 
 from openinterests.account import agent as A
-from openinterests.account import sessions
+from openinterests.account import sessions, usage
 from openinterests.execution.hl_transport import CANCEL, ENDPOINTS, read_order_answers
 
 from . import actions, budget as B, protections as P, sequences as S, state
@@ -995,6 +995,8 @@ class Trading:
             if said == "refused":
                 _log.info("orders %s %s refused: %s", account[:10], path.rsplit("/", 1)[-1],
                           str(out.get("say") or "no reason said")[:160])
+                #: AND IN THE USAGE EVENTS (lot A0): its words without a figure — queued, never waited for
+                usage.refused(account, path, body, clock, out)
         return got
 
     def _answer(self, method, path, body, headers, store) -> tuple:
@@ -1452,6 +1454,9 @@ class Trading:
             return 409, {"say": ONE_AT_A_TIME}, []
         self._released(was, written)
         if seq is None and was["kind"] == "entry" and opened is not None and opened[1] is not None:
+            #: AN ENTRY PLACED, IN THE USAGE EVENTS (lot A0) — « Modify order »'s placement again aside (`usage.placed`):
+            #: its market, its idea and the system the ticket carried, named by its entry's cloid; queued, never waited for
+            usage.placed(own.account, was)
             #: THE PREPARATION ITS ENTRY TOOK, CONSUMED ONCE THE ENTRY HOLDS AT HYPERLIQUID (Vincent, 2026-11-27: « le bloc
             #: de trade ne se réinitialise pas après l'annulation d'un ordre ») — as the trader's Review order consumes it
             #: (`Desk.approve_asset`): the ticket after its order or its position is a blank one. Never the relay's

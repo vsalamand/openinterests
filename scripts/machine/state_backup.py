@@ -19,6 +19,12 @@ WHAT NEVER IS (`excluded`): secrets, wherever they sit (`*.env`, `*.pem`, `*.key
 4h candles and the charts drawn from them, the daily context, the shared read budget, the account and funding
 caches, the rendered site, the alert stamps, temporary files.
 
+AND SINCE LOT A0 (framing `openinterests-reviews/77-trade-like-a-machine/v2/build/D1/KPI.md`): the incident register
+(`alerts/incidents.jsonl`, its stamps still left out; Mainnet's, root's, outside its data root, read where it is —
+`ELSEWHERE`), the usage events (`momentum-breakout/<net>/events/`), the hourly passes (`momentum-breakout/passes.jsonl`)
+and the heartbeat's beats (`health.jsonl`). THE USAGE EVENTS' KEY (`SEALED_ONLY`) only in Mainnet's sealed archive, never
+in a clear one.
+
 THE ARCHIVE holds the files under `state/` and, last, MANIFEST.json (every file and its sha256). Each file is
 read once, one at a time: the bytes archived are the bytes hashed, even while a journal grows. THE RESTORE
 writes into an absent or empty directory only, checks every digest and every member's path, and moves the
@@ -55,18 +61,31 @@ CACHE_FILES = ("momentum-breakout/web-funding-rates.json", "momentum-breakout/po
 #: AN ACCOUNT'S CACHES, under its address (plan A2, lot L2): `momentum-breakout/<network>/accounts/<address>/<name>`
 ACCOUNT_CACHES = ("web-fills.json", "web-funding.json", "profile-account.json")
 TRANSIENT_SUFFIXES = (".tmp", ".lock", ".pyc")
+#: KEPT INSIDE A CACHE FOLDER: the incident register (lot A0) — its quiet-hour stamps beside it are not
+KEPT = ("alerts/incidents.jsonl",)
+#: IN THE SEALED (ENCRYPTED) ARCHIVE ONLY — a secret in a clear one: the usage events' key (`account/usage.py`)
+SEALED_ONLY = ("momentum-breakout/usage-hmac-key",)
+#: STATE OUTSIDE THE ROOT, KEPT WITH IT: Mainnet's incident register, written by its alert as root in its own folder
+#: (`deploy/mainnet/units.py`, `ALERT_STATE`, group `oi-mainnet` 0750) — {root: {path in the archive: path on disk}}
+ELSEWHERE = {"/var/lib/openinterests-mainnet": {
+    "alert-state/incidents.jsonl": "/var/lib/openinterests-mainnet-alerts/incidents.jsonl"}}
 
 
 class BackupRefusal(Exception):
     """A backup or a restore that would be wrong: nothing is written."""
 
 
-def excluded(rel: str) -> "str | None":
-    """Why this path (relative to the state root) stays out of the backup, or None when it is copied."""
+def excluded(rel: str, *, sealed: bool = False) -> "str | None":
+    """Why this path (relative to the state root) stays out of the backup, or None when it is copied. `sealed`: the
+    archive leaves encrypted (Mainnet's, `seal`)."""
     parts = rel.split("/")
     name = parts[-1].lower()
     if name.endswith(SECRET_SUFFIXES) or name in SECRET_NAMES or any(w in name for w in SECRET_WORDS):
         return "secret"
+    if rel in SEALED_ONLY and not sealed:
+        return "secret"
+    if rel in KEPT:
+        return None
     if any(rel == d or rel.startswith(d + "/") for d in CACHE_DIRS) or rel in CACHE_FILES:
         return "cache"
     if len(parts) == 5 and parts[0] == "momentum-breakout" and parts[2] == "accounts" and parts[4] in ACCOUNT_CACHES:
@@ -76,14 +95,14 @@ def excluded(rel: str) -> "str | None":
     return None
 
 
-def selected(root: Path) -> list:
+def selected(root: Path, *, sealed: bool = False) -> list:
     """The regular files to copy, by their path relative to the root; links are never followed."""
     out = []
     for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
         for f in filenames:
             p = Path(dirpath) / f
             rel = p.relative_to(root).as_posix()
-            if p.is_file() and not p.is_symlink() and excluded(rel) is None:
+            if p.is_file() and not p.is_symlink() and excluded(rel, sealed=sealed) is None:
                 out.append(rel)
     return sorted(out)
 
@@ -92,9 +111,29 @@ def _iso(now_s: float) -> str:
     return datetime.fromtimestamp(now_s, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def build_archive(root, out, *, now_s: float) -> dict:
+def _elsewhere(root: Path, elsewhere) -> dict:
+    """{path in the archive: bytes} of the state kept outside `root` (`ELSEWHERE`), each read without following a link;
+    one absent or unreadable is said and left out — never the backup's failure."""
+    out = {}
+    for rel, src in sorted(((elsewhere if elsewhere is not None else ELSEWHERE).get(str(root)) or {}).items()):
+        try:
+            fd = os.open(src, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            try:
+                with os.fdopen(os.dup(fd), "rb") as f:
+                    out[rel] = f.read()
+            finally:
+                os.close(fd)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            print(f"not archived: {src} ({type(exc).__name__})", file=sys.stderr, flush=True)
+    return out
+
+
+def build_archive(root, out, *, now_s: float, sealed: bool = False, elsewhere=None) -> dict:
     """Writes the archive of `root` to `out` — a path, or a binary stream (stdout, for the copy over SSH);
-    returns its manifest."""
+    returns its manifest. `sealed`: the archive leaves encrypted (`SEALED_ONLY` in it); `elsewhere`: `ELSEWHERE`'s
+    shape, for tests."""
     root = Path(root)
     if not root.is_dir():
         raise BackupRefusal(f"no state directory at {root}")
@@ -106,13 +145,17 @@ def build_archive(root, out, *, now_s: float) -> dict:
     files = {}
     #: ONE FILE IN MEMORY AT A TIME, and the manifest last: the state grows (the follow, the journals)
     with opened as t:
-        for rel in selected(root):
+        for rel in selected(root, sealed=sealed):
             try:
                 data, mtime = (root / rel).read_bytes(), (root / rel).stat().st_mtime
             except FileNotFoundError:                   # removed between the walk and the read: not state any more
                 continue
             files[rel] = hashlib.sha256(data).hexdigest()
             _add(t, f"state/{rel}", data, mtime)
+        for rel, data in _elsewhere(root, elsewhere).items():
+            if rel not in files:
+                files[rel] = hashlib.sha256(data).hexdigest()
+                _add(t, f"state/{rel}", data, now_s)
         manifest = {"schema": SCHEMA, "created": _iso(now_s), "root": str(root), "files": files}
         _add(t, "MANIFEST.json", json.dumps(manifest, indent=1, sort_keys=True).encode(), now_s)
     return manifest
@@ -193,7 +236,7 @@ def seal(root, recipient, out, *, now_s: float, run=None) -> dict:
     with tempfile.TemporaryDirectory(prefix="oi-backup-") as tmp:
         os.chmod(tmp, 0o700)
         archive = Path(tmp) / "state.tar.gz"
-        manifest = build_archive(root, archive, now_s=now_s)
+        manifest = build_archive(root, archive, now_s=now_s, sealed=True)
         restore_archive(archive, Path(tmp) / "restored")
         home = Path(tmp) / "gnupg"
         home.mkdir(mode=0o700)

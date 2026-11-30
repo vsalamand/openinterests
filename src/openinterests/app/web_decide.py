@@ -1741,7 +1741,12 @@ class Desk:
                 if d.get("target") else None,
                 **({"gtc": True} if gtc else {}),
                 #: THE IDEA IT COMES FROM (« Use this plan »), kept with what it opens: what takes the idea (`ideas.taken`)
-                **({"idea": d["origin"]["idea"]} if (d.get("origin") or {}).get("idea") else {})}, ""
+                **({"idea": d["origin"]["idea"]} if (d.get("origin") or {}).get("idea") else {}),
+                #: AND THE SYSTEM ITS TICKET NAMES (`manual._origin`: its strategy and version; a setup when an origin
+                #: carries one), for the usage events alone (lot A0, `usage.placed`) — nothing sent reads it
+                **({"source": {"system_id": d["origin"].get("strategy"), "version": d["origin"].get("version"),
+                               "setup_id": d["origin"].get("setup_id")}}
+                   if (d.get("origin") or {}).get("idea") else {})}, ""
 
     def entry_still(self, coin, quote_id) -> str:
         """AN ENTRY'S CHECKS REPLAYED AT ITS RELAY (mandate §6.4), as Confirm replays them (`Service.coter`): the same

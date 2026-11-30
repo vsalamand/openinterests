@@ -112,12 +112,17 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
                  "/srv/openinterests-mainnet/current/scripts/machine/momentum_unit_alert.py %i",
                  "Environment=OI_ALERT_STATE=/var/lib/openinterests-mainnet-alerts", "Environment=OI_NETWORK=mainnet",
                  "ProtectSystem=strict", "NoNewPrivileges=yes", "CapabilityBoundingSet=",
-                 "StateDirectory=openinterests-mainnet-alerts", "StateDirectoryMode=0700",
+                 "StateDirectory=openinterests-mainnet-alerts",
                  "InaccessiblePaths=-/var/lib/openinterests -/etc/openinterests -/root/openinterests "
                  "-/run/openinterests-momentum -/var/lib/openinterests-mainnet"):
         assert line in lines, line
-    assert not [x for x in lines if x.startswith(("User=", "Group=", "DynamicUser=", "SupplementaryGroups=",
-                                                  "ReadWritePaths="))], lines
+    assert not [x for x in lines if x.startswith(("User=", "DynamicUser=", "SupplementaryGroups=", "ReadWritePaths="))], \
+        lines
+    #: ITS REGISTER READ BY THE SEALED BACKUP (lot A0): the folder root's, group `oi-mainnet`, 0750 — read, never written,
+    #: by the app's user; root still the process, never the journal's group
+    assert [x for x in lines if x.startswith(("Group=", "StateDirectoryMode="))] == ["Group=oi-mainnet",
+                                                                                   "StateDirectoryMode=0750"]
+    assert "systemd-journal" not in "\n".join(lines)
     assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
     assert len(failing) == 11 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}

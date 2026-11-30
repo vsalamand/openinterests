@@ -36,6 +36,8 @@ from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import usage
+
 #: HOW LONG A SESSION LIVES: 30 DAYS FROM ITS LAST USE (Vincent, 2026-11-19: 30 days, renewed on use, instead of 7 days
 #: fixed) — each use renews it, with `seen`; a paused session is never renewed, and ends 30 days after its last use.
 #: Unused for 30 days, the wallet signs again; and 180 days after the sign-in in any case (`MAX_S`). « Sign out
@@ -202,6 +204,8 @@ class SessionStore:
                                   "expires": now + (unused_s or SESSION_S), **({"client": client} if client else {}),
                                   **({"unused": True} if unused_s else {})}
             self._save(doc)
+        #: THE SIGN-IN, IN THE USAGE EVENTS (lot A0): its account's keyed digest only — never waited for, never a failure
+        usage.emit("signin", address, ref=digest(token))
         return token
 
     def resolve(self, token) -> "str | None":

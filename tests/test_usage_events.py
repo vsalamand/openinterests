@@ -1,0 +1,278 @@
+"""THE USAGE EVENTS (lot A0, framing `openinterests-reviews/77-trade-like-a-machine/v2/build/D1/KPI.md`, « La collecte
+minimale »; Vincent's O43, O44): one append-only file a day per network, each kind for a KPI row, the account and every
+public reference a keyed digest; each fact one `id`, so a replay counts once; written off the request's thread — a writer
+that fails, hangs or is slow never changes nor holds an order, a cancellation or an answer of the relay."""
+from __future__ import annotations
+
+import ast
+import hashlib
+import hmac
+import json
+import stat
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from openinterests.account import sessions as SS
+from openinterests.account import usage as U
+from openinterests.orders import journal as J
+from openinterests.orders import relay as RL
+from tests.test_orders_journal import (AT, LATER, NET, OPEN_MS, Hyperliquid as JournalHL, enter as journal_enter, fill,
+                                       round_trip)
+from tests.test_orders_relay import A, disable, enable, t  # noqa: F401 — the fixture
+from tests.test_orders_sequences import PLAN, kinds, run
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def ev(tmp_path):
+    """Events on, under their own root, for this test only."""
+    U.stop()
+    U._keys.clear()
+    U._said.clear()
+    root = tmp_path / "events-root"
+    U.start(root, "testnet")
+    yield root
+    U.drain()
+    U.stop()
+
+
+def lines(root) -> list:
+    assert U.drain()
+    folder = root / "testnet" / U.DIR
+    out = []
+    for p in sorted(folder.glob("*.jsonl")) if folder.is_dir() else ():
+        raw = p.read_bytes()
+        raw.decode("ascii")                                 # ASCII on disk
+        out += [json.loads(x) for x in raw.splitlines() if x]
+    return out
+
+
+def keyed(root, text) -> str:
+    k = bytes.fromhex((root / U.KEY_FILE).read_text())
+    return hmac.new(k, text.encode(), hashlib.sha256).hexdigest()
+
+
+# -- the log itself ---------------------------------------------------------------------------------------------------
+
+def test_every_kind_serves_a_kpi_row_of_the_framing():
+    """O44 and the review of 2026-11-30: a kind no KPI uses is not collected."""
+    assert set(U.KINDS) == {"signin", "placed", "filled", "refused"}
+
+
+def test_nothing_is_written_before_the_service_starts_the_events(tmp_path):
+    U.stop()
+    U.emit("signin", A, ref="s")
+    assert U.drain() and not any(tmp_path.rglob("*.jsonl"))
+
+
+def test_an_event_is_one_ascii_line_of_its_day_its_account_a_keyed_digest(ev):
+    U.emit("signin", "0x" + A[2:].upper(), ref="session-1")
+    [got] = lines(ev)
+    assert set(got) == {"t", "kind", "acct", "id"} and got["kind"] == "signin"
+    assert got["acct"] == keyed(ev, A) and got["id"] == keyed(ev, f"signin|{A}|session-1")[:32]
+    files = list((ev / "testnet" / "events").glob("*.jsonl"))
+    assert len(files) == 1 and files[0].name == time.strftime("%Y-%m-%d.jsonl", time.gmtime(got["t"] / 1000))
+    key = ev / U.KEY_FILE
+    assert stat.S_IMODE(key.stat().st_mode) == 0o600 and len(key.read_text()) == 64
+    #: NOTHING OF THE ADDRESS ANYWHERE UNDER THE ROOT
+    assert all(A[2:] not in p.read_text().lower() for p in ev.rglob("*") if p.is_file())
+
+
+def test_the_key_is_born_once_never_replaced_and_never_logged(ev, caplog):
+    U.emit("signin", A, ref="1")
+    lines(ev)
+    first = (ev / U.KEY_FILE).read_bytes()
+    U._keys.clear()
+    U.emit("signin", A, ref="2")
+    got = lines(ev)
+    assert (ev / U.KEY_FILE).read_bytes() == first and got[0]["acct"] == got[1]["acct"]
+    assert first.decode() not in caplog.text
+
+
+def test_a_malformed_key_is_never_written_over_and_writes_nothing(ev):
+    ev.mkdir(parents=True)
+    (ev / U.KEY_FILE).write_text("not a key")
+    U.emit("signin", A, ref="1")
+    assert lines(ev) == [] and (ev / U.KEY_FILE).read_text() == "not a key"
+
+
+@pytest.mark.parametrize("kind,address,fields", [
+    ("signin", A, {"coin": "BTC"}), ("press", A, {}), ("refused", "not an address", {"why": "x"}),
+    ("placed", A, {"idea": "of " + A})])
+def test_a_kind_or_a_field_outside_the_list_or_an_address_in_a_field_is_dropped(ev, kind, address, fields):
+    U.emit(kind, address, **fields)
+    assert lines(ev) == []
+
+
+def test_a_refusal_keeps_its_words_never_a_figure_nor_an_address(ev):
+    U.refused(A, RL.PREPARE_PATH, {"gesture": "enter", "gid": "ab" * 16}, None,
+              {"say": "Above $20 an order · max loss 12.5 for 0x" + "ab" * 20})
+    [got] = lines(ev)
+    assert got["why"] == "Above $# an order · max loss # for 0x" and got["gesture"] == "enter"
+
+
+# -- the relay: placed and refused, and the writer never holds nor changes it ------------------------------------------
+
+class Desk:
+    """The desk of `test_orders_sequences`, its ticket from an idea (« Use this plan »)."""
+
+    def entry_plan(self, coin, quote):
+        return dict(PLAN, idea="idea-AVAX-1", source={"system_id": "momentum", "version": 3, "setup_id": None}), ""
+
+    def entry_press(self, coin, quote):
+        return quote, ""
+
+    def entry_still(self, coin, quote):
+        return ""
+
+
+def _scene(t):  # noqa: F811
+    t.desk = Desk()
+    enable(t)
+    t.hl_.sent.clear()
+    first = run(t, "enter")
+    refused = run(t, "enter")                               # one trade per market: refused at its press
+    _out, closed = disable(t)
+    return first, refused, closed[:2], kinds(t)
+
+
+def test_an_entry_placed_from_an_idea_and_a_refusal_are_written_once_each(ev, t):  # noqa: F811
+    first, refused, _closed, _k = _scene(t)
+    assert first == (200, {"done": True, "say": None}) and refused[0] == 409
+    every = lines(ev)
+    #: THE FIXTURE'S THREE SIGN-INS FIRST (two of A, one of B), then the gestures
+    assert [x["kind"] for x in every[:3]] == ["signin"] * 3 and len({x["acct"] for x in every[:3]}) == 2
+    got = every[3:]
+    assert [x["kind"] for x in got] == ["placed", "refused"] and {x["acct"] for x in got} == {keyed(ev, A)}
+    placed = got[0]
+    [cloid] = [p["action"]["orders"][0]["c"] for p in t.hl_.sent if p["action"]["type"] == "order"
+               and (p["action"]["orders"][0]["t"].get("limit") or {}).get("tif") == "Ioc"]      # the Ioc entry
+    assert {k: placed[k] for k in ("coin", "idea", "system_id", "version", "setup_id")} == {
+        "coin": "AVAX", "idea": "idea-AVAX-1", "system_id": "momentum", "version": 3, "setup_id": None}
+    #: ITS ORDER AND ITS ID KEYED BY ITS ENTRY'S CLOID, NEVER THE CLOID ITSELF (public on Hyperliquid beside its address)
+    assert placed["order"] == keyed(ev, cloid)[:32] and placed["id"] == keyed(ev, f"placed|{A}|{cloid}")[:32]
+    assert cloid[2:] not in json.dumps(got)
+    assert got[1]["gesture"] == "enter" and got[1]["why"] == "one trade per market · a position is open on AVAX"
+
+
+def _baseline(tmp_path):
+    from tests import test_orders_relay as TR
+    clock, store = TR.Clock(), SS.SessionStore(tmp_path / "base.json")
+    hl = TR.Hyperliquid()
+    base = RL.Trading(tmp_path / "base", net="testnet", signer=TR.SIGNER, hl=hl, clock=clock)
+    base.budget.minute = 10 ** 9
+    base.later = lambda job: None
+    base.typed_signed, base.l1_signed = {}, {}
+    base._recover_typed = lambda typed, sig: base.typed_signed[(repr(typed), sig["r"])]
+    base._recover_l1 = lambda p, sig: base.l1_signed[(p["nonce"], sig["r"])]
+    base.store, base.clock_, base.hl_ = store, clock, hl
+    base.cookies = {"A": f"{SS.COOKIE_NAME}={store.open(A, chain_id=42161)}"}
+    return base
+
+
+@pytest.mark.parametrize("writer", ("raises", "slow", "hangs", "emit raises"))
+def test_a_writer_that_fails_is_slow_or_hangs_changes_no_order_and_holds_no_answer(ev, t, tmp_path, monkeypatch,  # noqa: F811
+                                                                                   writer):
+    """O43: the same scene, events off, then with a writer that raises, one that takes 2 s an event, one that never
+    returns, and `emit` itself failing: the same answers, the same actions sent to Hyperliquid, and the scene never
+    waits for the writer."""
+    U.stop()
+    expected = _scene(_baseline(tmp_path))
+    U.start(ev, "testnet")
+    release, written = threading.Event(), []
+    if writer == "raises":
+        monkeypatch.setattr(U, "write", lambda item: (_ for _ in ()).throw(OSError("disk full")))
+    elif writer == "slow":
+        monkeypatch.setattr(U, "write", lambda item: (time.sleep(2), written.append(item)))
+    elif writer == "hangs":
+        monkeypatch.setattr(U, "write", lambda item: release.wait(30))
+    else:
+        monkeypatch.setattr(U._queue, "put_nowait", lambda item: (_ for _ in ()).throw(RuntimeError("broken")))
+    t0 = time.monotonic()
+    try:
+        got = _scene(t)
+        took = time.monotonic() - t0
+    finally:
+        release.set()
+    #: THE SAME: the answers, the ends, the kinds of actions sent (each its own nonce and cloid)
+    assert got == expected
+    assert took < 1.5, took                                 # never one slow write waited for
+    if writer == "slow":
+        assert U.drain(10) and len(written) == 2            # written all the same, later, off the request
+
+
+def test_the_writer_imports_nothing_of_the_orders_and_calls_nothing_back():
+    """O43: no event write can retry, re-enter or repeat an order — the module imports the standard library alone."""
+    tree = ast.parse((ROOT / "src" / "openinterests" / "account" / "usage.py").read_text())
+    names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    names |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+    assert names <= {"__future__", "atexit", "hashlib", "hmac", "json", "logging", "os", "queue", "re", "secrets",
+                     "threading", "time", "datetime", "decimal", "pathlib"}, names
+
+
+# -- the sign-in ------------------------------------------------------------------------------------------------------
+
+def test_a_sign_in_is_written_once_its_id_its_session_s(ev, tmp_path):
+    store = SS.SessionStore(tmp_path / "s.json")
+    token = store.open(A, chain_id=1)
+    assert store.resolve(token) == A
+    [got] = lines(ev)
+    assert got["kind"] == "signin" and got["id"] == keyed(ev, f"signin|{A}|{SS.digest(token)}")[:32]
+
+
+# -- the journal: one `filled` per execution, never twice ---------------------------------------------------------------
+
+def test_each_execution_is_written_once_whatever_the_passes_and_the_partial_fills(ev, tmp_path):
+    """O44: two partial fills in one pass, its exit in a later pass, then the same pass replayed: three executions, three
+    lines, each named by its trade id; a replay adds nothing. The notional and fees are the execution's own."""
+    hl = JournalHL()
+    cloid = journal_enter(tmp_path, A, gtc=True)
+    hl.fills[A] = [fill("AVAX", "B", "7.2", "0.74", "1.0", OPEN_MS, 2, "0.002", cloid),
+                   fill("AVAX", "B", "7.2", "1.0", "0.0", OPEN_MS, 1, "0.003", cloid)]
+    assert J.reconcile(tmp_path, A, NET, now_ms=OPEN_MS + 120_000, read=hl)[f"AVAX@{AT}"]["status"] == J.OPEN
+    hl.fills[A].append(fill("AVAX", "A", "7.0", "1.74", "1.74", OPEN_MS + 600_000, 3, "0.005", None))
+    assert J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)[f"AVAX@{AT}"]["status"] == J.RECONCILED
+    J.reconcile(tmp_path, A, NET, now_ms=LATER + 60_000, read=hl)
+    got = lines(ev)
+    assert [x["kind"] for x in got] == ["filled"] * 3
+    assert [x["id"] for x in got] == [keyed(ev, f"filled|{A}|{tid}")[:32] for tid in (1, 2, 3)]
+    assert [(x["notional_usd"], x["fees_usd"]) for x in got] == [("7.20", "0.003"), ("5.33", "0.002"),
+                                                                 ("12.18", "0.005")]
+    assert {x["order"] for x in got} == {keyed(ev, cloid)[:32]}           # joined to its `placed`
+
+
+def test_a_replay_writes_the_same_ids_so_a_reader_counts_each_fact_once(ev, tmp_path):
+    """O44: a pass whose events were written, its journal lost (a restore): the same executions, the same ids."""
+    hl = JournalHL()
+    round_trip(hl, A, journal_enter(tmp_path, A))
+    J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)
+    (tmp_path / NET / "accounts" / A / J.FILE).unlink()
+    J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)
+    got = lines(ev)
+    assert len(got) == 4 and len({x["id"] for x in got}) == 2
+
+
+def test_the_journal_saves_its_trades_before_any_event(ev, tmp_path, monkeypatch):
+    hl = JournalHL()
+    round_trip(hl, A, journal_enter(tmp_path, A))
+    monkeypatch.setattr(U, "journal", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    with pytest.raises(RuntimeError):
+        J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)
+    assert J.trades(tmp_path, A, NET)[f"AVAX@{AT}"]["status"] == J.RECONCILED
+
+
+# -- the service starts them, on its own network -------------------------------------------------------------------------
+
+def test_the_service_starts_them_on_its_network_and_never_fails_without_one(tmp_path, monkeypatch):
+    U.stop()
+    monkeypatch.delenv("OI_NETWORK", raising=False)
+    assert U.start_here(tmp_path) is False and U._sink is None
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    assert U.start_here(tmp_path) is True and U._sink == (tmp_path, "mainnet")
+    U.stop()
+    src = (ROOT / "src" / "openinterests" / "execution" / "l4" / "service.py").read_text()
+    assert src.index("usage.start_here(self._momentum)") < src.index("web_decide.serve(self.web, self._web_port)")
