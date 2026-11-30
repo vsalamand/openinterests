@@ -849,61 +849,56 @@
     "Same rank, no FR, same 4h Volume x: the names decide, by code points: « xyz:G » is common; then 'O' (U+004F) < 'a' (U+0061): xyz:GOLD before xyz:Gas (a case-insensitive order would put Gas first). The names are made up to show the rule."
    ],
    "checks": []
+  },
+  {
+   "id": "m4-14-equal-fr-falls-to-alphabetical-order",
+   "rule": "03 rev 5, Précisions de lecture M4-5: même rang et même s x FR -> l'ordre alphabétique (M4-4); le Volume x ne départage que les actifs sans FR du mouvement contraire",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "AAA",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "1.0",
+      "volume_x_4h": "1.1",
+      "has_level": true
+     },
+     {
+      "name": "ZZZ",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "1.0",
+      "volume_x_4h": "2.0",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "AAA", "rank": 3, "status": "prêt à partir", "position": 1},
+     {"name": "ZZZ", "rank": 3, "status": "prêt à partir", "position": 2}
+    ]
+   },
+   "derivation": [
+    "Both rank 1 + 2 = 3; both have a FR: s x FR = +1 x 1.0 = 1.0 for each: equal. The Volume x (ZZZ 2.0 > AAA 1.1) is not read for assets with a FR: the alphabetical order by code points decides, 'A' (U+0041) < 'Z' (U+005A): AAA first."
+   ],
+   "checks": []
   }
  ],
- "open_questions": [
-  {
-   "id": "Q-M4-5",
-   "spec": "03 §M4 Départage, line 237, and rev 5 M4-3",
-   "question": "Two assets of the same rank with EQUAL s x FR: does the 4h Volume x separate them before the alphabetical order (as it does for assets without FR), or does the alphabetical order come straight after s x FR? The text gives the Volume x only to « ceux qui n'en ont pas ».",
-   "readings": {
-    "alphabetical straight after s x FR": {"ranking": ["AAA 1", "ZZZ 2"]},
-    "Volume x, then alphabetical": {"ranking": ["ZZZ 1", "AAA 2"]}
-   },
-   "case": {
-    "id": "m4-q5-equal-fr",
-    "rule": "M4 Départage",
-    "side": "long",
-    "mode": "relative-strength",
-    "instant_ms": 1784577600000,
-    "instant_utc": "2026-07-20T20:00Z",
-    "inputs": {
-     "universe": "Crypto",
-     "candidates": [
-      {
-       "name": "AAA",
-       "side": "long",
-       "mode": "relative-strength",
-       "kept": true,
-       "bonuses": [
-        "Record",
-        "Événement journalier"
-       ],
-       "fr_counter": "1.0",
-       "volume_x_4h": "1.1",
-       "has_level": true
-      },
-      {
-       "name": "ZZZ",
-       "side": "long",
-       "mode": "relative-strength",
-       "kept": true,
-       "bonuses": [
-        "Record",
-        "Événement journalier"
-       ],
-       "fr_counter": "1.0",
-       "volume_x_4h": "2.0",
-       "has_level": true
-      }
-     ]
-    },
-    "expected": null,
-    "derivation": [
-     "Both rank 3, FR 1.0 each; ZZZ has the higher 4h Volume x."
-    ],
-    "checks": []
-   }
-  }
- ]
+ "open_questions": []
 }

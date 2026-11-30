@@ -11,7 +11,7 @@ No engine code was read. The builder writes the loader test; these files are dat
 | `m1_market.json` | M1 · Marché | 35 | 0 |
 | `m2_selection.json` | M2 · Sélection | 23 | 0 |
 | `m3_levels.json` | M3 · Configuration et niveau | 13 | 0 |
-| `m4_ranking.json` | M4 · Classement et choix | 11 | 1 (Q-M4-5, with a case) |
+| `m4_ranking.json` | M4 · Classement et choix | 12 | 0 |
 | `m5_planning.json` | M5 · Plan | 18 | 0 |
 | `m6_trigger_pending.json` | M6 · Déclenchement, pending for lot C4 | 2 | 0 |
 
@@ -100,7 +100,7 @@ I` | `plus de niveau` | `fenêtre fermée`; `verified: false` = « non vérifié
 
 ## Readings decided in revision 5, and their cases
 
-Every question this oracle raised on revision 4 is decided in `03` revision 5, « Précisions de lecture »; the cases
+Every question this oracle raised is decided in `03` revision 5, « Précisions de lecture »; the cases
 follow those readings.
 
 | Decision | Cases |
@@ -127,11 +127,8 @@ follow those readings.
 | M4-2 debit at the trigger (C4) | moved to `m6_trigger_pending.json` |
 | M4-3 4h Volume x | input `volume_x_4h` |
 | M4-4 code points, DEX prefix included | m4-13 |
+| M4-5 equal s x FR: alphabetical (Volume x only without FR) | m4-14 |
 | M5-1 a level at E is not above it | m5-17, m5-18 |
 | M5-2 / M5-3 step at the signal; ATH from the daily candles | conventions above |
 
-## Open question (new)
-
-- **Q-M4-5** (03 l. 237, rev 5 M4-3): two assets of the same rank with equal s × FR — does the 4h Volume × separate
-  them before the alphabetical order, or does the alphabetical order follow s × FR directly? Case `m4-q5-equal-fr`
-  with both results in `m4_ranking.json`.
+No open question remains.
