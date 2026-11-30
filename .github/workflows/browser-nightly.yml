@@ -1,18 +1,22 @@
-# EVERY BROWSER TEST, EACH NIGHT (Vincent, 2026-11-15: « J'autorise […] la voie nocturne des 428 tests navigateur […]
-# Aucun échec ne doit être masqué par une exclusion large »).
-# The journeys lane (`tests.yml`, `-m journey`) guards the critical journeys before each merge; this lane plays every
-# test that drives a browser (`-m browser`, set from the code by tests/conftest.py) on main, each night and on demand.
-# A skipped browser test fails it, as in the journeys lane: a journey not played is no proof. A failure is reported by
-# GitHub to the repository's owner; known failures are named one by one in their test (`xfail(strict=True)`), never by
-# an exclusion here. Cost measured 2026-11-15: about 13–15 min on two processes.
-# AND EVERY HEAVY TEST, EACH NIGHT (Vincent, 2026-11-18: « Les tests déplacés tournent chaque nuit et avant merge lorsqu'une
-# PR affecte leur périmètre ») — job `heavy`: the tests marked `heavy` (mutation campaigns' resume and frontier, the
-# Markets facts pass simulated hour by hour), which a PR outside their perimeter does not pay (tests.yml). The proofs
-# required before real capital are unchanged: the full mutation campaign runs on the dev box at each capital gate.
-# THE PROOF OF ONE EXACT COMMIT (CI budget, CADRAGE-r3 §2.1): each night main's head; by hand any commit of main —
+# THE WHOLE PROOF OF ONE EXACT COMMIT, SPREAD OVER SEVERAL GITHUB MACHINES (discovery 79, 2026-11-30; Vincent: « mesure
+# sur un même commit la preuve actuelle et sa version répartie entre plusieurs machines GitHub »). Measured on 81e976f5:
+# the proof in three jobs, 23 min and 60 billed min (run 46433626700); spread, 9 min and 64 billed min (run 46433540558),
+# every required test played. Each night main's head; by hand any commit of main since this layout (its parts load
+# tests/proof_plugin.py; an older commit already served keeps its mark « served here » on the machine) —
 # `gh workflow run browser-nightly.yml --ref main -f sha=<sha>` (the definition is always main's, the code proved the
-# SHA's). The title, each job's checkout and each job's first check read ONE expression; `scripts/full_suite_green.py
-# <sha>` reads a run titled with that SHA, every job green, and writes the record Mainnet's machine requires.
+# SHA's; `scripts/deliver.py` dispatches it on the merge commit). The title, each job's checkout and each job's first
+# check read ONE expression; `scripts/full_suite_green.py <sha>` reads a run titled with that SHA, every job green (each
+# part of a lane by its own name), and writes the record Mainnet's machine requires (deploy/mainnet-env.sh `proof_holds`).
+#
+# THE LANES, AS BEFORE (Vincent, 2026-11-15, 2026-11-18, 2026-11-26): every test driving a browser (`browser`), the whole
+# fast suite (`fast`), every heavy test (`heavy`), the SDK form contract in its exact environment (`sdk`, the step of
+# tests.yml, byte for byte). A skip fails the browser and heavy lanes and the SDK contract: a test not played is no proof;
+# the fast lane lists its skips. Known failures are named in their test (`xfail(strict=True)`), never by an exclusion here.
+#
+# SPREAD: each lane cut into parts by a stable hash of each test's node id (tests/proof_plugin.py, `--shard i/k`): every
+# test in exactly one part. `plan` collects every test required — the whole tree, each strict lane's own selection, the
+# SDK contract —; `verify` holds every part's outcomes against them (scripts/proof_coverage.py): a part missing or empty,
+# a test played nowhere, a failure, a skip outside the fast lane, an SDK contract not played in its part refuse the proof.
 name: browser-nightly
 run-name: browser-nightly ${{ inputs.sha || github.sha }}
 
@@ -32,9 +36,9 @@ permissions:
   contents: read
 
 jobs:
-  browser:
+  plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,25 +64,182 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install uv and Chromium
+      - name: Collect every test required
+        run: |
+          set -euo pipefail
+          pip install uv
+          mkdir -p proof
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests --collect-only -q -p no:cacheprovider -m "not sdk_contract" > /tmp/collected.txt
+          grep -E "^tests/.*::" /tmp/collected.txt | sort -u > proof/expected-tests.txt
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests --collect-only -q -p no:cacheprovider -m "browser and not sdk_contract" > /tmp/collected-browser.txt
+          grep -E "^tests/.*::" /tmp/collected-browser.txt | sort -u > proof/expected-browser.txt
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests --collect-only -q -p no:cacheprovider -m "heavy and not sdk_contract and not render" > /tmp/collected-heavy.txt
+          grep -E "^tests/.*::" /tmp/collected-heavy.txt | sort -u > proof/expected-heavy.txt
+          SDK_FILES=$(grep -rlF --include='test_*.py' 'mark.sdk_contract' tests | sort)
+          if [ -z "$SDK_FILES" ]; then echo "::error::no test file carries mark.sdk_contract — no SDK contract found"; exit 1; fi
+          uv run --with pytest --with-requirements deploy/probe-requirements.txt python -m pytest $SDK_FILES --collect-only -q -p no:cacheprovider -m sdk_contract > /tmp/collected-sdk.txt
+          grep -E "^tests/.*::" /tmp/collected-sdk.txt | sort -u > proof/expected-sdk.txt
+          wc -l proof/expected-*.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: inventory
+          path: proof/
+          if-no-files-found: error
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          #: the whole history, main's ref and the tags: tests read them (the first titled proof, 443c4b6e, red without)
+          fetch-depth: 0
+      - name: The exact commit, of main
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the proof takes a full commit SHA (40 hex characters)"; exit 1; }
+          [ "$REF" = refs/heads/main ] || { echo "::error::the proof's definition is main's: run it with --ref main"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$SHA" ] || { echo "::error::checked out $(git rev-parse HEAD), not $SHA"; exit 1; }
+          STATUS=$(gh api "repos/$REPO/compare/$SHA...main" --jq .status)
+          case "$STATUS" in
+            ahead|identical) echo "$SHA belongs to main ($STATUS)" ;;
+            *) echo "::error::$SHA does not belong to main (compare: $STATUS)"; exit 1 ;;
+          esac
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
         run: |
           pip install uv
           uv run --with playwright python -m playwright install --with-deps chromium
-      - name: Run every browser test
+      - name: Every browser test, part ${{ matrix.shard }} of 4
         run: |
           set -o pipefail
-          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests \
-            -q -rs --color=no --durations=20 -n 2 -m "browser and not sdk_contract" 2>&1 | tee /tmp/pytest-browser
-          if grep -qE "^SKIPPED " /tmp/pytest-browser; then
-            echo "::error::a browser test was SKIPPED — a test not played is no proof"
+          mkdir -p proof
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/4 --outcomes=proof/outcomes-browser-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "browser and not sdk_contract" 2>&1 | tee /tmp/pytest-out
+          if grep -qE "^SKIPPED " /tmp/pytest-out; then
+            echo "::error::a test was SKIPPED in a lane that plays every test — a test not played is no proof"
             exit 1
           fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: outcomes-browser-${{ matrix.shard }}
+          path: proof/
+          if-no-files-found: error
 
-  # THE WHOLE FAST SUITE, EACH NIGHT ON MAIN (budget, Vincent 2026-11-26): a PR pays only the tests its change concerns
-  # (scripts/ci_select.py); what a selection misses is caught here, the next morning, every failure reported.
   fast:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          #: the whole history, main's ref and the tags: tests read them (the first titled proof, 443c4b6e, red without)
+          fetch-depth: 0
+      - name: The exact commit, of main
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the proof takes a full commit SHA (40 hex characters)"; exit 1; }
+          [ "$REF" = refs/heads/main ] || { echo "::error::the proof's definition is main's: run it with --ref main"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$SHA" ] || { echo "::error::checked out $(git rev-parse HEAD), not $SHA"; exit 1; }
+          STATUS=$(gh api "repos/$REPO/compare/$SHA...main" --jq .status)
+          case "$STATUS" in
+            ahead|identical) echo "$SHA belongs to main ($STATUS)" ;;
+            *) echo "::error::$SHA does not belong to main (compare: $STATUS)"; exit 1 ;;
+          esac
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install uv
+      - name: The whole fast suite, part ${{ matrix.shard }} of 2
+        run: |
+          set -o pipefail
+          mkdir -p proof
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/2 --outcomes=proof/outcomes-fast-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "not sdk_contract and not render and not heavy" 2>&1 | tee /tmp/pytest-out
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: outcomes-fast-${{ matrix.shard }}
+          path: proof/
+          if-no-files-found: error
+
+  heavy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          #: the whole history, main's ref and the tags: tests read them (the first titled proof, 443c4b6e, red without)
+          fetch-depth: 0
+      - name: The exact commit, of main
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the proof takes a full commit SHA (40 hex characters)"; exit 1; }
+          [ "$REF" = refs/heads/main ] || { echo "::error::the proof's definition is main's: run it with --ref main"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$SHA" ] || { echo "::error::checked out $(git rev-parse HEAD), not $SHA"; exit 1; }
+          STATUS=$(gh api "repos/$REPO/compare/$SHA...main" --jq .status)
+          case "$STATUS" in
+            ahead|identical) echo "$SHA belongs to main ($STATUS)" ;;
+            *) echo "::error::$SHA does not belong to main (compare: $STATUS)"; exit 1 ;;
+          esac
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install uv
+      - name: Every heavy test, part ${{ matrix.shard }} of 2
+        run: |
+          set -o pipefail
+          mkdir -p proof
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/2 --outcomes=proof/outcomes-heavy-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "heavy and not sdk_contract and not render" 2>&1 | tee /tmp/pytest-out
+          if grep -qE "^SKIPPED " /tmp/pytest-out; then
+            echo "::error::a test was SKIPPED in a lane that plays every test — a test not played is no proof"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: outcomes-heavy-${{ matrix.shard }}
+          path: proof/
+          if-no-files-found: error
+
+  sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -106,16 +267,12 @@ jobs:
           python-version: "3.12"
       - name: Install uv
         run: pip install uv
-      - name: Run the whole fast suite
-        run: |
-          set -o pipefail
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests \
-            -q -rs --color=no --durations=20 -n 2 -m "not sdk_contract and not render and not heavy" 2>&1 | tee /tmp/pytest-fast
       - name: Verify the SDK form contract in its exact environment
         run: |
           set -o pipefail
           # THE SDK FORM CONTRACT, FOUND BY ITS MARKER (CI budget, CADRAGE-r3 §2.1) — the same step here and in the other
-          # workflow (tests.yml on each PR, browser-nightly.yml in the proof; tests/test_ci_budget.py reads both). These
+          # workflow (tests.yml on each PR, browser-nightly.yml in the proof; tests/test_ci_budget.py reads both; the proof
+          # keeps its outcomes, `--outcomes`, for its verifier). These
           # tests build the REAL `hyperliquid.exchange.Exchange` and the real signature, offline: where the agent's
           # address comes from, how an order, a reduce-only exit, a cancel, a withdrawal are translated, the action's
           # bytes. Their imports are MANDATORY — a missing dependency fails them, never skips them. The versions come
@@ -127,7 +284,8 @@ jobs:
           echo "SDK form contract files: $(echo $SDK_FILES)"
           SDK_RC=0
           uv run --with pytest --with-requirements deploy/probe-requirements.txt \
-            python -m pytest $SDK_FILES -m sdk_contract -q -rs --color=no 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
+            python -m pytest $SDK_FILES -p tests.proof_plugin --outcomes=/tmp/outcomes-sdk.tsv -m sdk_contract -q -rs \
+            --color=no 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
           if [ "$SDK_RC" -ne 0 ]; then
             echo "::error::SDK form contract not verified (pytest rc=$SDK_RC) — a contract not verified is no contract"
             exit 1
@@ -136,10 +294,21 @@ jobs:
             echo "::error::an SDK form contract test was SKIPPED — an optional test is no proof"
             exit 1
           fi
+      - name: Keep the SDK contract's outcomes
+        if: ${{ !cancelled() }}
+        run: mkdir -p proof && cp /tmp/outcomes-sdk.tsv proof/outcomes-sdk.tsv
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: outcomes-sdk
+          path: proof/
+          if-no-files-found: error
 
-  heavy:
+  verify:
+    needs: [plan, browser, fast, heavy, sdk]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -165,15 +334,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install uv
-        run: pip install uv
-      - name: Run every heavy test
+      - uses: actions/download-artifact@v4
+        with:
+          path: proof
+          merge-multiple: true
+      - name: Every required test played, in its part
+        env:
+          #: THE DEFINITION THAT RAN, main's (review of abba9d7b): its verifier and its parts, never the proved commit's
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
-          set -o pipefail
-          # No heavy test selected is a failure (pytest exit 5), a skipped one too: a test not played is no proof.
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests \
-            -q -rs --color=no --durations=20 -n 2 -m "heavy and not sdk_contract and not render" 2>&1 | tee /tmp/pytest-heavy
-          if grep -qE "^SKIPPED " /tmp/pytest-heavy; then
-            echo "::error::a heavy test was SKIPPED — a test not played is no proof"
-            exit 1
-          fi
+          set -euo pipefail
+          pip install uv
+          ls proof
+          git show "$WORKFLOW_SHA:scripts/proof_coverage.py" > /tmp/proof_coverage.py
+          git show "$WORKFLOW_SHA:.github/workflows/browser-nightly.yml" > /tmp/browser-nightly.yml
+          uv run --with pyyaml python /tmp/proof_coverage.py proof /tmp/browser-nightly.yml

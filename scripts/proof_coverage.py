@@ -6,7 +6,7 @@
 
 `<folder>` holds what the proof's jobs wrote: `expected-tests.txt` and `expected-sdk.txt` (the node ids its `plan` job
 collected: every test but the SDK form contract, and that contract in its own environment), and one
-`outcomes-<part>.tsv` per part (`<node id>\\t<outcome>`, written by `tests/conftest.py --outcomes`). The parts are read
+`outcomes-<part>.tsv` per part (`<node id>\\t<outcome>`, written by `tests/proof_plugin.py`, `--outcomes`). The parts are read
 from the workflow itself: every job but `plan` and `verify`, once per value of its `matrix.shard` when it has one
 (`browser-2`), else once (`sdk`). Refused: a part absent or empty; an expected test played in no part; a test failed or
 in error; a test skipped outside the `fast` lane (as the proof before it: its browser, heavy and SDK lanes fail on a
@@ -47,7 +47,6 @@ def check(folder: Path, parts: list) -> tuple:
             refused.append(f"{name} absent or empty: the tests required are not known")
     expected = set(_lines(folder / "expected-tests.txt")) if (folder / "expected-tests.txt").is_file() else set()
     sdk = set(_lines(folder / "expected-sdk.txt")) if (folder / "expected-sdk.txt").is_file() else set()
-    skipped_listed = []
     for part, lane in parts:
         f = folder / f"outcomes-{part}.tsv"
         if not f.is_file():
@@ -65,7 +64,8 @@ def check(folder: Path, parts: list) -> tuple:
             if got in ("failed", "error"):
                 refused.append(f"{nodeid}: {got} ({part})")
             elif got == "skipped":
-                (skipped_listed.append(nodeid) if lane in LENIENT else refused.append(f"{nodeid}: skipped ({part})"))
+                if lane not in LENIENT:
+                    refused.append(f"{nodeid}: skipped ({part})")
             elif got not in PLAYED:
                 refused.append(f"{nodeid}: unknown outcome {got!r} ({part})")
             if played.get(nodeid) not in PLAYED:
@@ -89,9 +89,14 @@ def check(folder: Path, parts: list) -> tuple:
             refused.append(f"… and {len(missing) - 50} more tests of the {lane} lane not played there")
     sdk_missing = sorted(t for t in sdk if "sdk" not in lanes_of.get(t, set()))
     refused += [f"{t}: SDK form contract, not played in the sdk part" for t in sdk_missing]
-    summary = (f"{len(expected)} tests and {len(sdk)} SDK contract tests required; {len(played)} played over "
-               f"{len(parts)} parts; {len(skipped_listed)} skipped in the fast lane")
-    return refused, summary, sorted(skipped_listed)
+    #: A TEST SKIPPED IN EVERY PART IS SAID APART, NEVER COUNTED PLAYED (run 46433540558: 45 such tests — Testnet-only
+    #: paths, PGPy kept out of GitHub — were in « 11219 played »). Skipped in the fast lane only, as `browser-nightly`
+    #: lists them; a fast-lane skip of a test another lane played is no skip of the proof.
+    nowhere = sorted(t for t, got in played.items() if got not in PLAYED)
+    summary = (f"{len(expected)} tests and {len(sdk)} SDK contract tests required; {len(played) - len(nowhere)} played "
+               f"over {len(parts)} parts; {len(nowhere)} skipped in every part by their own condition (fast lane, "
+               f"listed as browser-nightly lists them)")
+    return refused, summary, nowhere
 
 
 def main(argv=None) -> int:
@@ -103,13 +108,14 @@ def main(argv=None) -> int:
     refused, summary, skipped = check(folder, parts_of(workflow))
     print(summary)
     for t in skipped:
-        print(f"  skipped (fast lane): {t}")
+        print(f"  skipped in every part: {t}")
     if refused:
         print(f"REFUSED — {len(refused)} reason(s):")
         for r in refused:
             print(f"  {r}")
         return 1
-    print("COMPLETE: every required test played, the SDK form contract in its own part")
+    print("COMPLETE: every required test played, or skipped in every part by its own condition (listed above); the SDK "
+          "form contract in its own part")
     return 0
 
 
