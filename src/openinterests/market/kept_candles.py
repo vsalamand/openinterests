@@ -149,42 +149,9 @@ def composing(root, read):
     return wrapped
 
 
-#: VOLUME ×'s usual: the same UTC hour on the days of the same kind, among so many days before, at least so many
-USUAL_DAYS, USUAL_MIN = 13, 3
-
-
-def _hours(end: int, n: int, *, back: int = 0) -> list:
-    """The open times of the `n` closed hours before `end` (and, `back` windows earlier, the ones before them)."""
-    return [end - (back * n + i + 1) * H for i in range(n)][::-1]
-
-
-def _weekend(t: int) -> bool:
-    """Is the UTC day of `t` a Saturday or a Sunday? (1970-01-01 was a Thursday.)"""
-    return (t // DAY + 3) % 7 >= 5
-
-
-def _median(xs: list) -> D:
-    xs = sorted(xs)
-    n = len(xs)
-    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
-
-
-def volume_x(usd_at: dict, end: int, n: int) -> tuple:
-    """`(ratio, "")` or `(None, why)`: the `n` closed hours before `end` over the sum of their usuals — each hour's the
-    median of the same UTC hour on the days of the same kind as that hour, among the `USUAL_DAYS` before (§1.3)."""
-    now_sum = usual_sum = D(0)
-    for t in _hours(end, n):
-        if t not in usd_at:
-            return None, "an hour missing in the window"
-        same = [usd_at[u] for u in (t - d * DAY for d in range(1, USUAL_DAYS + 1))
-                if u in usd_at and _weekend(u) == _weekend(t)]
-        if len(same) < USUAL_MIN:
-            return None, f"fewer than {USUAL_MIN} comparable hours in two weeks"
-        now_sum += usd_at[t]
-        usual_sum += _median(same)
-    if not usual_sum:
-        return None, "no usual volume"
-    return now_sum / usual_sum, ""
+#: VOLUME ×, ONE DEFINITION (`closed_hours`): imported here for the kept series' readers
+from openinterests.market.closed_hours import (USUAL_DAYS, USUAL_MIN, _hours, _median, _weekend,  # noqa: E402,F401
+                                               volume_x)
 
 
 def hour_usd(hours: list) -> dict:

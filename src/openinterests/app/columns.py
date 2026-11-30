@@ -16,6 +16,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from openinterests.market import metrics as _registry
+from openinterests.market import figures as _figures
 from openinterests.app import ui
 from openinterests.app.ui import h
 
@@ -162,8 +163,8 @@ def bases(root, capture) -> dict:
     return {} if not t else {w: _capture.ctx_at(root, int(t) - ms) for w, ms in WINDOW_MS.items()}
 
 
-def _change(now, before) -> "Decimal | None":
-    return None if now is None or before is None or before <= 0 else (now / before - 1) * 100
+#: A CHANGE IN PERCENT (`figures.change`, one definition with the market reading of Trading Intelligence)
+_change = _figures.change
 
 
 def default_window(metric: str) -> "str | None":
@@ -271,34 +272,9 @@ def number(text) -> "Decimal | None":
     return x * {"": 1, "K": 10 ** 3, "M": 10 ** 6, "B": 10 ** 9}[m.group(2).upper()]
 
 
-#: A VALUE AS IT IS SHOWN (lot 2, fifth review: « one rule for every threshold »): every threshold of Markets and Data
-#: judges the figure the trader reads, rounded as `value_text` and Data's detail round it — « 2.0× » is 2×, « +2.0% » is
-#: 2 %, « $1.0M » is a million
-MONEY = ("oi", "volume", "volume_usd", "volume_spot", "spot_cvd", "cvd_perps")
-
-
-#: FUNDING'S RATE PER HOUR OR PER 8 HOURS, FOUR DECIMALS (lot 2, sixth review): as Data's detail writes it (« 0.0050%/h »)
-#: — never « 0.0% »; per year, the APR's one
-RATE_UNITS = ("%/h", "%/8h")
-
-
-def as_shown(metric: str, x, window: "str | None" = None) -> "Decimal | None":
-    if x is None:
-        return None
-    x = D(str(x))
-    if metric == "funding":
-        return x.quantize(D("0.0001") if window in RATE_UNITS else D("0.1"))
-    if metric == "volume_x":
-        return x.quantize(D("0.1") if abs(x) < 100 else D("1"))
-    if metric in MONEY:
-        for size in (D(10) ** 9, D(10) ** 6, D(10) ** 3):
-            if abs(x) >= size:
-                return (x / size).quantize(D("0.1")) * size
-        return x.quantize(D("1"))
-    q = x.quantize(D("0.1"))
-    #: A SMALL CHANGE KEEPS ITS SIGN as `value_text` writes it (« +0.04% »), two decimals; under 0.005 % it is 0.00 %, no
-    #: direction anywhere (sixth review)
-    return x.quantize(D("0.01")) if q == 0 and x != 0 and metric not in ("rsi", "adx") else q
+#: A VALUE AS IT IS SHOWN (lot 2, fifth review: « one rule for every threshold »): `figures.as_shown`, moved there so that
+#: Data's questions run without this page module (Trading Intelligence, lot 1); its dollar measures and funding units
+MONEY, RATE_UNITS, as_shown = _figures.MONEY, _figures.RATE_UNITS, _figures.as_shown
 
 
 def holds(x: Decimal, op: str, v) -> bool:
@@ -810,17 +786,14 @@ def clock(ms_left: int) -> str:
     return f"{sec // 60}:{sec % 60:02d}"
 
 
-def pct(x, places="0.1") -> str:
-    """« 7.8% », « −13.1% »: the minus spelled, no space before % (Vincent, 2026-11-02)."""
-    q = D(str(x)).quantize(D(places))
-    return ("−" if q < 0 else "") + f"{abs(q)}%"
+#: « 7.8% », « −13.1% » (`figures.pct`)
+pct = _figures.pct
 
 
 def value_text(metric: str, x, window: "str | None" = None) -> str:
     if metric == "volume_x":
-        #: « 1.4× », « 434× »: a ratio, one decimal under 100
-        q = D(str(x)).quantize(D("0.1") if abs(x) < 100 else D("1"))
-        return f"{q}×"
+        #: « 1.4× », « 434× »: a ratio, one decimal under 100 (`figures.ratio_text`, Data's « N× the usual » too)
+        return _figures.ratio_text(x)
     if metric in ("oi", "volume", "volume_usd", "volume_spot"):
         return ui.money_short(x)
     if metric in ("spot_cvd", "cvd_perps"):
