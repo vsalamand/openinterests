@@ -194,7 +194,7 @@ AS_SHOWN = ("rsi", "adx", "di_plus", "di_minus", "volume_x", "oi_change", "price
 
 
 def _shown(metric: str, x):
-    from openinterests.app.columns import as_shown
+    from openinterests.market.figures import as_shown
     return as_shown(metric, x) if metric in AS_SHOWN else _d(x)
 
 
@@ -211,9 +211,9 @@ def said(words: str, tone: str, line2: str = "", *, read: "bool | None" = None) 
 def times(x) -> str:
     """« 2.1× », « 21.4× », « 286× »: the multiple SAID AS MARKETS AND THE DETAIL SAY IT (`columns.value_text`, one decimal
     under 100×; lot 2 review: « 21× » beside Markets' « 21.4× » was one object, two figures); « <0.1× » under it."""
-    from openinterests.app import columns
+    from openinterests.market.figures import ratio_text
     x = _d(x)
-    return "<0.1×" if x < _d("0.05") else columns.value_text("volume_x", x)
+    return "<0.1×" if x < _d("0.05") else ratio_text(x)
 
 
 def trend(f: dict, unit: str) -> "str | None":
@@ -361,7 +361,7 @@ def a_year(fr) -> str:
     """« 10.5% APR », « over 1,000% APR »: an hourly rate's size a year, said EXACTLY AS THE HEADER AND THE DETAIL SAY IT
     (one decimal, « APR »; lot 2 review: « 11% a year » beside « 10.5% APR » was one object, two figures) — the sign is
     the payer's."""
-    from openinterests.app.columns import pct
+    from openinterests.market.figures import pct
     #: NO CAP (fourth review): the figure exactly as `columns.pct` writes it in the header and the detail, always
     return f"{pct(abs(_d(fr)) * 24 * 365 * 100)} APR"
 
@@ -381,7 +381,7 @@ def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
         if fr:
             parts.append(a_year(fr))
             #: AS SHOWN, the rate per hour at four decimals (sixth review), as Markets' filter judges it
-            from openinterests.app.columns import as_shown
+            from openinterests.market.figures import as_shown
             hot = abs(as_shown("funding", fr * 100, "%/h")) >= _d(FUNDING_HOT_RATE) * 100
     if not parts:
         return said(NOT_AVAILABLE, NA)
