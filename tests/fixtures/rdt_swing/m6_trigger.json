@@ -185,6 +185,46 @@
    "checks": []
   },
   {
+   "id": "m6-21-close-at-E-is-a-signal",
+   "rule": "03 rev 5, Précisions de lecture M6-1: « au-delà de E » est strict; une clôture à E est en deçà -> signal",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "window_open": true,
+    "close_t0": "102",
+    "volume_x_4h": "1.2",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": true},
+   "derivation": [
+    "Close 102 = E: not beyond E, beyond N 100: signal."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-22-close-at-E-short",
+   "rule": "03 rev 5 M6-1 (miroir pour le short)",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "short", "N": "100", "E": "98", "P": "103", "C": "88"},
+    "window_open": true,
+    "close_t0": "98",
+    "volume_x_4h": "1.2",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": true},
+   "derivation": [
+    "Short: close 98 = E, below N 100: signal."
+   ],
+   "checks": []
+  },
+  {
    "id": "m6-10-fill-at-open-better-than-E",
    "rule": "M6 Exécution théorique: première heure qui ouvre à la publication effective ou après; ouverture + glissement <= E -> rempli à ouverture + glissement",
    "side": "long",
@@ -606,35 +646,5 @@
    "checks": []
   }
  ],
- "open_questions": [
-  {
-   "id": "Q-M6-1",
-   "spec": "03 §M6 Signal, line 275: « au-delà du niveau N ... et en deçà de la borne E »",
-   "question": "A close exactly at E: « en deçà de E » inclusive (signal) or strict (no signal: the price is at the bound)?",
-   "readings": {
-    "inclusive": {"signal": true},
-    "strict": {"signal": false}
-   },
-   "case": {
-    "id": "m6-q1-close-at-E",
-    "rule": "M6 Signal",
-    "side": "long",
-    "mode": "relative-strength",
-    "instant_ms": 1784548800000,
-    "instant_utc": "2026-07-20T12:00Z",
-    "inputs": {
-     "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
-     "window_open": true,
-     "close_t0": "102",
-     "volume_x_4h": "1.2",
-     "admitted_by_m4_m7": true
-    },
-    "expected": null,
-    "derivation": [
-     "Close 102 = E."
-    ],
-    "checks": []
-   }
-  }
- ]
+ "open_questions": []
 }

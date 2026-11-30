@@ -217,51 +217,67 @@
     "Four open, one place: ETH (first in M4's order) takes it; SOL: « portefeuille plein »."
    ],
    "checks": []
+  },
+  {
+   "id": "m7-08-pending-signal-holds-a-place",
+   "rule": "03 rev 5, Précisions de lecture M7-1: un signal admis, pas encore rempli, tient une place jusqu'à son remplissage ou sa fin non remplie",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "portfolio": [
+     {"name": "A", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "B", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "C", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "D", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "E", "side": "long", "signalled_ms": 1784534400000, "filled": false, "weight_r": "1"}
+    ],
+    "signals": [
+     {"name": "SOL", "side": "long", "size_factor": "1"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "SOL", "status": "portefeuille plein"}
+    ]
+   },
+   "derivation": [
+    "Four filled positions and E, admitted at 08:00Z, its order not filled yet, its idea alive (until 08:00Z the next day): E holds the fifth place; SOL: « portefeuille plein »."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m7-09-unfilled-signal-frees-its-place",
+   "rule": "03 rev 5 M7-1: ... ou sa fin non remplie",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "portfolio": [
+     {"name": "A", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "B", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "C", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "D", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "E", "side": "long", "signalled_ms": 1784448000000, "filled": false, "idea_end_ms": 1784534400000, "status": "non rempli", "weight_r": "1"}
+    ],
+    "signals": [
+     {"name": "SOL", "side": "long", "size_factor": "1"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "SOL", "status": "admis", "weight_r": "1"}
+    ]
+   },
+   "derivation": [
+    "E's idea ended unfilled at 08:00Z: its place is free; SOL is admitted."
+   ],
+   "checks": []
   }
  ],
- "open_questions": [
-  {
-   "id": "Q-M7-1",
-   "spec": "03 §M7 lines 314-315 (« chaque signal admis y entre » / « 5 positions ouvertes au plus ») and §M6 (non rempli)",
-   "question": "Does an admitted signal whose order is not filled yet (idea alive) hold one of the 5 places, and does a signal never filled ever count as a position? Reading A: it holds a place from the signal until filled-and-exited or « non rempli » at the idea's end; reading B: only filled positions count.",
-   "readings": {
-    "A: from the signal": {
-     "signals": [
-      {"name": "SOL", "status": "portefeuille plein"}
-     ]
-    },
-    "B: from the fill": {
-     "signals": [
-      {"name": "SOL", "status": "admis", "weight_r": "1"}
-     ]
-    }
-   },
-   "case": {
-    "id": "m7-q1-pending-signal-and-a-place",
-    "rule": "M7",
-    "side": "long",
-    "mode": "relative-strength",
-    "instant_ms": 1784548800000,
-    "instant_utc": "2026-07-20T12:00Z",
-    "inputs": {
-     "universe": "Crypto",
-     "portfolio": [
-      {"name": "A", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
-      {"name": "B", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
-      {"name": "C", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
-      {"name": "D", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
-      {"name": "E", "side": "long", "signalled_ms": 1784534400000, "filled": false, "weight_r": "1"}
-     ],
-     "signals": [
-      {"name": "SOL", "side": "long", "size_factor": "1"}
-     ]
-    },
-    "expected": null,
-    "derivation": [
-     "Four filled positions; E was admitted at 08:00Z, its order not filled yet, its idea alive."
-    ],
-    "checks": []
-   }
-  }
- ]
+ "open_questions": []
 }
