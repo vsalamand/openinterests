@@ -369,6 +369,8 @@ for u in names:
         for job in filter(None, os.environ.get("FAKE_TRIGGER_JOB", "").split(",")):
             if u == "openinterests-mainnet-%s.timer" % job:
                 open(os.path.join(d, "openinterests-mainnet-%s.service" % job), "w").write("activating")
+    if verb == "reload" and u == "caddy" and os.environ.get("FAKE_RELOAD_FAILS"):
+        sys.exit(1)
     if verb in ("stop",) or (verb == "disable" and "--now" in args):
         if u == os.environ.get("FAKE_STUCK"):
             continue
@@ -1346,7 +1348,7 @@ def test_replace_needs_a_release_served_and_another_commit(box):
 
 
 @pytest.mark.parametrize("verb", [("replace", SHA2), ("apply", SHA2), ("rollback",), ("check",), ("landing", SHA2),
-                                  ("prepare", SHA2)])
+                                  ("prepare", SHA2), ("site", SHA2)])
 def test_one_deployment_at_a_time_every_verb_refused_while_another_holds_it(box, verb):
     """Codex adversarial review of b1f2abc4 (high): two replacements both read A; the first serves B, the second rolls B
     back and, its candidate refused, restores A — undoing B in silence. One lock for every verb, taken before anything is
@@ -1707,3 +1709,82 @@ def test_a_switch_forward_leaves_only_a_release_served_and_marked(box):
     done = box.run("switch", SHA2)
     assert done.returncode == 1 and "marked" in done.stderr, done.stdout + done.stderr
     assert not [c for c in box.changes() if c.startswith(("systemctl", "rename"))], box.changes()
+
+
+# -- dossier 80, §11 (Vincent's objection on 4d093096): the site that holds a request through a restart must be the one
+# Caddy runs BEFORE anything restarts — `site <sha>`, the swap's first gesture, and the switch's before it stops the three
+
+def _site_put(box):
+    f = box.path / "caddy" / "oi" / "mainnet.caddy"
+    return f"rename {f}.next {f}"
+
+
+def test_the_site_verb_puts_a_proven_commit_s_site_validated_on_a_copy_and_reloads_caddy_nothing_else(box):
+    assert box.run("site", SHA2).returncode == 1                                 # not applied: refused
+    _served_a(box)
+    _with_a_site_of_its_own(box)
+    (box.path / "sites.log").unlink(missing_ok=True)
+    in_place = box.path / "caddy" / "oi" / "mainnet.caddy"
+    a = _hash(in_place)
+    assert box.run("site", "main").returncode == 1
+    unproven = box.run("site", SHA2)
+    assert unproven.returncode == 1 and "no proof" in unproven.stderr, unproven.stdout + unproven.stderr
+    assert _hash(in_place) == a and box.changes() == [], box.changes()
+    _record(box.path / "metc", SHA2)
+    done = box.run("site", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _hash(in_place) == _hash(box.path / "tree" / "deploy" / "mainnet" / "mainnet.caddy") != a
+    calls = box.calls()
+    assert calls.index("caddy validate") < calls.index(_site_put(box)) < calls.index("systemctl reload caddy")
+    assert box.changes() == [_site_put(box), "systemctl reload caddy"], box.changes()
+    assert _current(box) == _rel(box, SHA) and f"sha={SHA}" in _before(box)
+    assert "absent" not in _sites(box)
+    assert box.run("site", SHA).returncode == 0                                  # A, marked « served here »: its proof
+
+
+@pytest.mark.parametrize("more, why", [({"FAKE_INVALID": "1"}, "does not validate"),
+                                       ({"FAKE_REPLACE_FAILS": "1"}, "not put"),
+                                       ({"FAKE_RELOAD_FAILS": "1"}, "did not reload")])
+def test_a_site_refused_leaves_the_file_served_as_it_was_and_touches_nothing_else(box, more, why):
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    _with_a_site_of_its_own(box)
+    (box.path / "sites.log").unlink(missing_ok=True)
+    in_place = box.path / "caddy" / "oi" / "mainnet.caddy"
+    a = in_place.read_bytes()
+    done = box.run("site", SHA2, **more)
+    assert done.returncode == 1 and why in done.stderr, done.stdout + done.stderr
+    assert in_place.read_bytes() == a and not Path(str(in_place) + ".next").exists()
+    assert not [c for c in box.changes() if c.startswith("systemctl") and c != "systemctl reload caddy"], box.changes()
+    assert "absent" not in _sites(box)
+    assert box.run("site", SHA2).returncode == 0
+
+
+def test_a_switch_puts_its_site_and_reloads_caddy_before_it_stops_the_three_services_forward_and_back(box):
+    """The site of the release aimed at — its proxy holds a request while the app restarts — is what Caddy runs before
+    the three permanent services stop: after the point of refusal (the jobs stopped), to B and on the way back to A."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    _with_a_site_of_its_own(box)
+    (box.path / "sites.log").unlink(missing_ok=True)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
+    assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
+    calls = box.calls()
+    current = str(box.path / "srv" / "current")
+    to_b = calls.index(f"rename {_rel(box, SHA2)} {current}")
+    to_a = calls.index(f"rename {_rel(box, SHA)} {current}", to_b)
+    stop = "systemctl stop openinterests-mainnet-approval.service"
+    for start, end in ((0, to_b), (to_b, to_a)):
+        segment = calls[start:end]
+        stopped = segment.index(stop)
+        before = segment[:stopped]
+        assert _site_put(box) in before, segment
+        put = max(i for i, c in enumerate(before) if c == _site_put(box))
+        timer = max(i for i, c in enumerate(before) if c == "systemctl stop openinterests-mainnet-paper.timer")
+        assert timer < put and "systemctl reload caddy" in before[put:], segment
+    #: WHAT CADDY WOULD READ WHEN THE THREE STOP: B's going to B, A's on the way back
+    a = _hash(Path(_rel(box, SHA)) / "deploy" / "mainnet" / "mainnet.caddy")
+    b = _hash(Path(_rel(box, SHA2)) / "deploy" / "mainnet" / "mainnet.caddy")
+    seen = [h for c, h in zip([c for c in calls if c.startswith(("systemctl", "caddy"))], _sites(box)) if c == stop]
+    assert a != b and seen == [b, a], seen
+    _served_as_checked(box, SHA)

@@ -12,6 +12,8 @@
 #                                                # place of the served release (`switch`), the site never taken away;
 #                                                # refused, the served release stays, untouched
 #     bash deploy/mainnet-env.sh switch <sha>    # replace's own step, run as its child: see `switch` below
+#     bash deploy/mainnet-env.sh site <sha>      # the Caddy site of a proven commit only, validated on a staged copy, put
+#                                                # by a rename, Caddy reloaded — what the swap does before any restart
 #     bash deploy/mainnet-env.sh rollback        # every Mainnet unit and site removed; its data, user and releases kept
 #     bash deploy/mainnet-env.sh keys            # the SSH keys accepted here pinned again, after a deliberate change
 #
@@ -208,7 +210,7 @@ fcntl.flock(8, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$DEPLOY_LOCK" 2>/dev/null; then
   fi
   exec 8>>"$DEPLOY_LOCK"
   "$PYTHON3" -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null \
-    || refuse "another deployment (prepare, apply, check, replace, landing, rollback) holds $DEPLOY_LOCK — nothing read nor changed"
+    || refuse "another deployment (prepare, apply, check, replace, landing, site, rollback) holds $DEPLOY_LOCK — nothing read nor changed"
 }
 
 install_landing() {  # install_landing <folder> <sha>
@@ -724,7 +726,7 @@ wait_steady() {
 }
 
 VERB="${1:-}"
-case "$VERB" in prepare|apply|check|replace|switch|landing|rollback|keys) deploy_lock ;; esac
+case "$VERB" in prepare|apply|check|replace|switch|landing|site|rollback|keys) deploy_lock ;; esac
 case "$VERB" in
   prepare)
     release_of "${2:-}"
@@ -896,6 +898,10 @@ case "$VERB" in
       refuse "a job of the served release did not stop: $(echo $busy) — its triggers started again, nothing of ${SHA:0:8} done"
     fi
     if [ -n "$busy" ]; then echo "mainnet: a job of the release abandoned did not stop: $(echo $busy)" >&2; exit 4; fi
+    #: ITS SITE, WHAT CADDY RUNS BEFORE THE THREE STOP (dossier 80, §11): the proxy that holds a request through a
+    #: restart (`lb_try_duration`) must be loaded before the restart it covers — the release left may not carry it
+    put_file "$REL/deploy/mainnet/mainnet.caddy" "$CADDY_ETC/oi/mainnet.caddy"
+    "$SYSTEMCTL" reload caddy
     #: 4. THE THREE PERMANENT SERVICES STOPPED: no process of the release served runs when `current` names <sha>, none
     #: starts on the other's definitions (constats 2 and 4) — then the gestures `apply` makes, the same function
     for u in "${PERMANENT[@]}"; do "$SYSTEMCTL" stop "$(unit "$u").service"; done
@@ -936,6 +942,45 @@ case "$VERB" in
     done
     prune_landings
     say "landing of $2 in place at $HOME_SITE"
+    ;;
+  site)
+    #: THE CADDY SITE ONLY, OF A COMMIT PROVEN, FROM THE CLONE (dossier 80, §11; Vincent's objection on 4d093096): the
+    #: swap restarts the three permanent services when it closes trading — under the site in place, which holds no
+    #: request if the served release's has no `lb_try_duration`. The site of the release to come is put first, trading
+    #: still open. Validated on a staged copy, put by a rename, Caddy reloaded; refused, the file served stays as it
+    #: was and nothing else is touched (1)
+    [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || refuse "a full commit SHA: \`$0 site <sha>\`"
+    applied || refuse "Mainnet is not applied: \`apply\` installs the release's site"
+    IN_PLACE="$CADDY_ETC/oi/mainnet.caddy"
+    [ -f "$IN_PLACE" ] && [ ! -L "$IN_PLACE" ] || refuse "$IN_PLACE is not a file: nothing replaced"
+    proof_holds "$2" || refuse "no proof for $2: $PROOF_WHY — the site in place kept"
+    "$GIT" -C "$OI_HOME" cat-file -e "$2^{commit}" 2>/dev/null || refuse "$2 is not in $OI_HOME"
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/oi-site.XXXXXX")
+    if ! { "$GIT" -C "$OI_HOME" archive --format=tar -o "$scratch/site.tar" "$2" deploy/mainnet/mainnet.caddy \
+           && tar -x -f "$scratch/site.tar" -C "$scratch" && [ -f "$scratch/deploy/mainnet/mainnet.caddy" ]; }; then
+      rm -rf "$scratch"
+      refuse "the site of ${2:0:8} is unread in $OI_HOME — the site in place kept"
+    fi
+    REL=$scratch
+    PRE_REFUSED=0
+    stage_and_validate
+    if [ "$PRE_REFUSED" != 0 ]; then
+      rm -rf "$scratch"
+      refuse "the site of ${2:0:8} does not validate (staged) — the site in place kept, nothing else touched"
+    fi
+    cp -p "$IN_PLACE" "$scratch/in-place.caddy" || { rm -rf "$scratch"; refuse "the site in place is unread — kept"; }
+    if ! put_file "$scratch/deploy/mainnet/mainnet.caddy" "$IN_PLACE"; then
+      rm -rf "$scratch"
+      refuse "the site of ${2:0:8} was not put — the site in place kept"
+    fi
+    #: CADDY KEEPS THE CONFIGURATION IT RUNS WHEN A RELOAD FAILS: the file it loaded is put back
+    if ! "$SYSTEMCTL" reload caddy; then
+      put_file "$scratch/in-place.caddy" "$IN_PLACE" || echo "mainnet: the site in place before could not be put back" >&2
+      rm -rf "$scratch"
+      refuse "Caddy did not reload with the site of ${2:0:8} — the file it runs put back, nothing else touched"
+    fi
+    rm -rf "$scratch"
+    say "site of ${2:0:8} in place, Caddy reloaded"
     ;;
   rollback)
     applied || refuse "no $BEFORE: Mainnet was not applied by this script"
@@ -992,7 +1037,7 @@ case "$VERB" in
     say "SSH keys pinned again; the check passes"
     ;;
   *)
-    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|replace <sha>|switch <sha> [back]|landing <sha>|rollback|keys" >&2
+    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|replace <sha>|switch <sha> [back]|landing <sha>|site <sha>|rollback|keys" >&2
     exit 2
     ;;
 esac
