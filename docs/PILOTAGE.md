@@ -6,7 +6,19 @@ qui agit. Il POINTE vers les sources, il ne les duplique pas. **Il se
 réécrit, il ne s'empile pas** (mandat Vincent 2026-09-18) : le récit des
 phases précédentes se lit par `git log -p docs/PILOTAGE.md`.*
 
-## 1 · Cap (pitch de Vincent, 2026-11-08)
+## 1 · Cap (pitch de Vincent, 2026-11-08 ; doctrine du 2026-11-30)
+
+**Trade like a machine** (Vincent, 2026-11-30). OpenInterests est un produit de trading systématique : des systèmes
+de trading déterministes proposent des idées structurées, que l'utilisateur prend ou non avec son capital et son
+risque. Le trading manuel décrit plus bas reste entier. Aucune performance, aucun rendement, aucun avantage
+statistique n'est promis : **OpenInterests n'est pas une machine à trouver de l'edge.** Le cycle est celui d'un
+produit — Design, Build, Test, Release, Learn, Improve — et un système construit, testé et livré est accessible à tous
+dès sa mise en service : ni seuil de trades, ni durée d'observation, ni condition économique, ni ouverture
+progressive, ni interrupteur d'exposition. La mesure des résultats, nette de coûts, commence avec le fonctionnement du
+système ; l'amélioration continue repose à la fois sur les résultats des systèmes, l'expérience et l'usage réel du
+produit, sans infrastructure de recherche. Le premier système, RDT Swing, et son administration sont cadrés dans
+`openinterests-reviews/77-trade-like-a-machine/v2/17-checkpoint-final.md` ; la construction est autorisée (Vincent,
+2026-11-30), les maquettes de chaque interface lui reviennent avant leur implémentation.
 
 **Une app pour aider les traders à suivre facilement un process de trading de
 bout en bout, de la découverte des opportunités à l'exécution, en passant par
@@ -20,8 +32,8 @@ ou clôturer ; retrouver les résultats dans le Journal.
 
 L'utilisateur décide toujours : aucun ordre ne part de la seule initiative de
 l'app, et l'exécution reste bornée par `docs/CONTRAT-CAPITAL.md`. Aucun edge
-n'est prétendu ; pas de moteur de backtest maison, TradingView ne sert qu'au
-backtest ponctuel, hors production. Les graphiques du produit sont ceux de
+n'est prétendu ni promis ; un rejeu d'un système sert de test, jamais d'outil de
+réglage ; TradingView ne sert qu'au backtest ponctuel, hors production. Les graphiques du produit sont ceux de
 TradingView, jamais un graphique construit par OpenInterests.
 
 Hyperliquid est notre première venue d'exécution et notre première source de
