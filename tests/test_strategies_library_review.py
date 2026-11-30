@@ -384,7 +384,7 @@ def test_duplicate_then_save_lands_on_the_copy_s_page_and_the_screener_refuses_a
     each card's markets now, Save: the copy's page, at once."""
     import os
     from http.server import SimpleHTTPRequestHandler
-    from playwright.sync_api import sync_playwright
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
     from openinterests.app import ui
     site = root / "site"
     for k, v in ui.assets().items():
