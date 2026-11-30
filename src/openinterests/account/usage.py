@@ -64,7 +64,10 @@ KINDS = {
     #: the same order of the user's: « Orders placed » counts those without it, « Orders filled » joins either
     "placed": ("order", "coin", "idea", "system_id", "version", "setup_id", "modified"),
     "filled": ("order", "notional_usd", "fees_usd"),
-    "refused": ("gesture", "why"),
+    #: `class` (O46, KPI.md « États des composants »): `functional` — the product refusing by its rule (one trade per
+    #: market, the GO, the bound, entries paused, new figures, nothing to close…) — or `technical` — Hyperliquid or the
+    #: relay unread, a signature not the account's, the read budget full, a malformed or unknown refusal
+    "refused": ("gesture", "why", "class"),
 }
 #: THE FIELDS WRITTEN KEYED, NEVER IN CLEAR (a cloid is public on Hyperliquid beside its address)
 KEYED = ("order",)
@@ -285,15 +288,32 @@ def _why(say) -> str:
                   text)[:80]
 
 
-def refused(address, path, body, clock, out) -> None:
-    """A refusal of the relay (`relay.Trading.answer`, its « refused » line): its gesture and its words; its `id` the
-    request's gesture id or prepared step and its step — none, its instant."""
+#: THE RELAY'S WORDS FOR WHAT IS NOT THE PRODUCT'S RULE (`relay`): its generic refusal (a malformed request, an id
+#: unknown or expired), Hyperliquid's own refusal of an approval, Hyperliquid unread, the read budget full
+TECHNICAL_SAYS = ("Refused.", "Refused by Hyperliquid.", "Unavailable.", "Busy")
+
+
+def refusal_class(status, say) -> str:
+    """O46: `functional` only for a refusal the product decides by rule — a 403, 404 or 409 in its own words —; anything
+    else `technical`: a 5xx (Hyperliquid or the relay unread), a 401 (a signature not the account's), a 400 (malformed),
+    the relay's generic words (`TECHNICAL_SAYS`), and any status or path not known here."""
+    said = str(say or "")
+    if status in (403, 404, 409) and said and not said.startswith(TECHNICAL_SAYS):
+        return "functional"
+    return "technical"
+
+
+def refused(address, path, body, clock, out, status=None) -> None:
+    """A refusal of the relay (`relay.Trading.answer`, its « refused » line): its gesture, its words and its class; its
+    `id` the request's gesture id or prepared step and its step — none, its instant."""
     try:
         body = body if isinstance(body, dict) else {}
         gesture = getattr(clock, "kind", None) or body.get("gesture") or "leverage"
         named = body.get("gid") or body.get("id")
         ref = f"{path}|{named}|{getattr(clock, 'step', '')}" if isinstance(named, str) and named else None
-        emit("refused", address, ref=ref, gesture=str(gesture)[:20], why=_why((out or {}).get("say")))
+        say = (out or {}).get("say")
+        emit("refused", address, ref=ref, gesture=str(gesture)[:20], why=_why(say),
+             **{"class": refusal_class(status, say)})
     except Exception as exc:                            # noqa: BLE001
         _say_once("refused not queued", exc)
 

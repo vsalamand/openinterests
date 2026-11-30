@@ -996,7 +996,7 @@ class Trading:
                 _log.info("orders %s %s refused: %s", account[:10], path.rsplit("/", 1)[-1],
                           str(out.get("say") or "no reason said")[:160])
                 #: AND IN THE USAGE EVENTS (lot A0): its words without a figure — queued, never waited for
-                usage.refused(account, path, body, clock, out)
+                usage.refused(account, path, body, clock, out, got[0])
         return got
 
     def _answer(self, method, path, body, headers, store) -> tuple:

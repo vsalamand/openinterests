@@ -22,7 +22,7 @@ from openinterests.orders import relay as RL
 from tests.test_orders_journal import (AT, CLOSE_MS, LATER, NET, OPEN_MS, Hyperliquid as JournalHL, enter as journal_enter,
                                        fill, round_trip)
 from tests.test_orders_manage import s  # noqa: F401 — the fixture
-from tests.test_orders_relay import A, disable, enable, t  # noqa: F401 — the fixture
+from tests.test_orders_relay import A, call, disable, enable, t  # noqa: F401 — the fixture
 from tests.test_orders_sequences import PLAN, kinds, run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -158,6 +158,7 @@ def test_an_entry_placed_from_an_idea_and_a_refusal_are_written_once_each(ev, t)
     assert placed["order"] == keyed(ev, cloid)[:32] and placed["id"] == keyed(ev, f"placed|{A}|{cloid}")[:32]
     assert cloid[2:] not in json.dumps(got)
     assert got[1]["gesture"] == "enter" and got[1]["why"] == "one trade per market · a position is open on AVAX"
+    assert got[1]["class"] == "functional"
 
 
 def _baseline(tmp_path):
@@ -330,3 +331,36 @@ def test_an_entry_filled_and_closed_before_its_outcome_is_read_is_still_placed(e
     W1.test_rule7_an_entry_filled_and_closed_before_its_first_recovery_read_is_in_history_without_r(s)
     got = [x for x in lines(ev) if x["kind"] != "signin"]
     assert [x["kind"] for x in got] == ["placed"] and got[0]["coin"] == "AVAX" and got[0]["modified"] is False
+
+
+
+# -- O46: a refusal's class ----------------------------------------------------------------------------------------------
+
+def test_a_refusal_the_product_decides_is_functional_hyperliquid_unread_is_technical(ev, t):  # noqa: F811
+    """O46 (KPI.md « États des composants »): « Enable trading. » before any agent — the product's rule —, then
+    Hyperliquid unread at a leverage's preparation (502 « Unavailable. ») — technical."""
+    assert call(t, RL.PREPARE_PATH, {"coin": "AVAX"})[0] == 409
+    enable(t)
+    t.hl_.down = True
+    assert call(t, RL.PREPARE_PATH, {"coin": "AVAX"})[0] == 502
+    got = [x for x in lines(ev) if x["kind"] == "refused"]
+    assert [(x["why"], x["class"]) for x in got] == [("Enable trading.", "functional"), ("Unavailable.", "technical")]
+
+
+@pytest.mark.parametrize("status,say,expected", [
+    (409, "one trade per market · a position is open on AVAX", "functional"),
+    (403, "Trading is not open.", "functional"),
+    (404, "Not traded.", "functional"),
+    (409, "Above $20 an order", "functional"),
+    (502, "Unavailable.", "technical"),
+    (503, "Busy.", "technical"),
+    (401, "Not signed by this account.", "technical"),
+    (400, "Refused.", "technical"),
+    (409, "Refused.", "technical"),
+    (409, "Refused by Hyperliquid.", "technical"),
+    (409, "Busy — try again in 12 s", "technical"),
+    (200, "anything", "technical"),                          # a path not known here
+    (None, None, "technical"),
+])
+def test_each_refusal_path_has_one_class_an_unknown_one_technical(status, say, expected):
+    assert U.refusal_class(status, say) == expected
