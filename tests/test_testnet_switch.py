@@ -8,7 +8,6 @@ import importlib.util
 import json
 import os
 import re
-import socket
 import stat
 import subprocess
 import sys
@@ -17,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.ports import free_port
 ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy"
 SESSION = DEPLOY / "session"
@@ -107,11 +107,7 @@ def test_the_settings_file_holds_no_secret():
 # -- the signer's page on the VPS ---------------------------------------------------------------------------------------
 
 def _free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+    return free_port()
 
 
 def test_the_signer_s_page_is_served_framed_by_the_app_only(monkeypatch):

@@ -20,6 +20,7 @@ from openinterests.ideas.strategies import editor, store
 from openinterests.ideas.strategies import library, picker
 from openinterests.app import playbook
 from tests.test_strategies_library import FIELDS, NOW, _copy, _unserved
+from tests.ports import free_port
 
 ROOT = Path(__file__).parents[1]
 
@@ -214,12 +215,7 @@ def test_a_deleted_or_archived_strategy_is_gone_at_its_address_never_its_old_fil
 
 
 def _closed_port() -> int:
-    import socket
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+    return free_port()
 
 
 def test_the_minute_s_render_removes_the_strategy_pages_it_no_longer_writes_and_nothing_else(root, tmp_path):

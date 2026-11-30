@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import socket
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -16,6 +15,7 @@ import pytest
 from openinterests.app import columns
 from openinterests.app import ui
 from tests.test_markets_columns import BASES, CAP, FACTS
+from tests.ports import free_port
 
 
 
@@ -95,10 +95,7 @@ class Scene:
                 self.end_headers()
                 self.wfile.write(data)
 
-        s = socket.socket()
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-        s.close()
+        port = free_port()
         self.server = ThreadingHTTPServer(("127.0.0.1", port), H)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         return f"http://127.0.0.1:{port}/markets/"

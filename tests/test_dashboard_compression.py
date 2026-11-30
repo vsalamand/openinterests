@@ -7,12 +7,12 @@ from __future__ import annotations
 import gzip
 import importlib.util
 import json
-import socket
 import threading
 from email.utils import formatdate
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tests.ports import free_port
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,11 +25,7 @@ def _script():
 
 
 def _port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
+    return free_port()
 
 
 BIG = json.dumps({"facts": {f"C{i}": {"v": {"oi|": i * 1.5, "price_change|24h": -i / 7}} for i in range(4000)}})

@@ -9,21 +9,17 @@ import functools
 import http.client
 import importlib.util
 import json
-import socket
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from tests.ports import free_port
 
 
 def _closed_port() -> int:
     """A port nothing listens on: the desk restarting."""
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+    return free_port()
 
 
 @pytest.fixture

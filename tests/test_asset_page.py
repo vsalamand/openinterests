@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import socket
 import threading
 from decimal import Decimal as D
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +21,7 @@ from openinterests.app import ui
 from openinterests.market.chart import H4_MS
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.ports import free_port
 
 
 def scene(tmp_path, mark="10.5"):
@@ -250,10 +250,7 @@ class Served:
                     return self._send(200, desk.move_status(body.get("plan"), body.get("request")))
                 return self._send(404, {})
 
-        sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
-        self.port = sock.getsockname()[1]
-        sock.close()
+        self.port = free_port()
         self.server = ThreadingHTTPServer(("127.0.0.1", self.port), H)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

@@ -10,6 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
+from tests.ports import free_port
 from openinterests.app import columns, markets_filters as mf
 from openinterests.app import ui
 
@@ -505,7 +506,6 @@ def test_markets_open_past_fifteen_minutes_no_longer_shows_the_capture_as_curren
 
 def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_untouched(tmp_path, browser):
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-    import socket
     import threading
     from openinterests.app import asset_page
     from openinterests.market import chart
@@ -525,10 +525,7 @@ def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_un
 
         def log_message(self, *a):
             return
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
+    port = free_port()
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever, daemon=True).start()
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
