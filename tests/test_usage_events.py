@@ -22,8 +22,8 @@ from openinterests.orders import relay as RL
 from tests.test_orders_journal import (AT, CLOSE_MS, LATER, NET, OPEN_MS, Hyperliquid as JournalHL, enter as journal_enter,
                                        fill, round_trip)
 from tests.test_orders_manage import s  # noqa: F401 — the fixture
-from tests.test_orders_relay import A, call, disable, enable, t  # noqa: F401 — the fixture
-from tests.test_orders_sequences import PLAN, kinds, run
+from tests.test_orders_relay import A, call, disable, enable, fetch, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_sequences import PLAN, kinds, run, step
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -369,3 +369,119 @@ def test_a_refusal_the_product_decides_is_functional_hyperliquid_unread_is_techn
 ])
 def test_each_refusal_path_has_one_class_an_unknown_one_technical(status, say, expected):
     assert U.refusal_class(status, say) == expected
+
+
+
+# -- O46/O47: the failures inside a gesture, technical -------------------------------------------------------------------
+
+@pytest.fixture
+def sq(t):  # noqa: F811
+    """`test_orders_sequences`'s scene: its desk, the agent enabled."""
+    from tests.test_orders_sequences import Desk as SequencesDesk
+    t.desk = SequencesDesk()
+    enable(t)
+    t.hl_.sent.clear()
+    return t
+
+
+ENTER = {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32, "price": None}
+
+
+def _refusals(ev) -> list:
+    return [(x["gesture"], x["class"], x["why"]) for x in lines(ev) if x["kind"] == "refused"]
+
+
+def _broken(monkeypatch):
+    """`emit` failing inside: every hook's answer must stay the same."""
+    monkeypatch.setattr(U._queue, "put_nowait", lambda item: (_ for _ in ()).throw(RuntimeError("broken")))
+
+
+@pytest.mark.parametrize("writer", ("ok", "broken"))
+def test_a_send_hyperliquid_refuses_inside_a_gesture_is_a_technical_refusal(ev, sq, monkeypatch, writer):
+    """Hyperliquid refuses the entry's leverage: the gesture ends « Not placed » (answered 200, never an `answer`
+    « refused ») — written `technical`, in Hyperliquid's words without a figure."""
+    if writer == "broken":
+        _broken(monkeypatch)
+    sq.hl_.refuse_types = {"updateLeverage"}
+    assert run(sq, "enter") == (200, {"done": True, "say": "Not placed"})
+    assert _refusals(ev) == ([] if writer == "broken" else [("updateLeverage", "technical", "err: refused")])
+
+
+@pytest.mark.parametrize("writer", ("ok", "broken"))
+def test_a_send_without_an_answer_is_a_technical_refusal(ev, sq, monkeypatch, writer):
+    """A close's order lost on its way (never reached Hyperliquid, not landed): the relay asks the page to wait for its
+    expiry, as before — written `technical`, « no answer from Hyperliquid »."""
+    if writer == "broken":
+        _broken(monkeypatch)
+    from decimal import Decimal as D
+    sq.hl_.position, sq.hl_.entry = D("2"), D("10.5")
+    x = call(sq, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
+    assert fetch(sq, x["id"])[0] == 200
+    sq.hl_.drop = {"order"}
+    status, r, _h = call(sq, RL.RELAY_PATH, {"id": x["id"], "signature": sign(sq, x["id"])})
+    assert status == 200 and r.get("next") is True
+    assert _refusals(ev) == ([] if writer == "broken" else [("close", "technical", "no answer from Hyperliquid")])
+
+
+@pytest.mark.parametrize("writer", ("ok", "broken"))
+def test_a_step_not_posted_hyperliquid_unread_is_a_technical_refusal(ev, sq, monkeypatch, writer):
+    """`test_orders_relay_unread`'s scene: the entry's relay cannot read Hyperliquid — not posted, the page waits."""
+    if writer == "broken":
+        _broken(monkeypatch)
+    step(sq, "enter"), step(sq, "enter")
+    x = call(sq, RL.PREPARE_PATH, ENTER)[1]
+    assert fetch(sq, x["id"])[0] == 200
+    sq.hl_.down = True
+    sq.hl_.sent.clear()
+    status, r, _h = call(sq, RL.RELAY_PATH, {"id": x["id"], "signature": sign(sq, x["id"])})
+    assert status == 200 and 0 < r["wait"] <= 26_000 and sq.hl_.sent == []
+    assert _refusals(ev) == ([] if writer == "broken" else [("entry", "technical", "Not placed")])
+
+
+def test_a_step_whose_checks_end_past_its_expiry_is_a_technical_refusal(ev, sq):
+    step(sq, "enter"), step(sq, "enter")
+    x = call(sq, RL.PREPARE_PATH, ENTER)[1]
+    assert fetch(sq, x["id"])[0] == 200
+    slow = sq.desk.entry_still
+
+    def queued(coin, quote):
+        sq.clock_.t += 26
+        return slow(coin, quote)
+    sq.desk.entry_still = queued
+    status, r, _h = call(sq, RL.RELAY_PATH, {"id": x["id"], "signature": sign(sq, x["id"])})
+    assert status == 200 and r.get("wait") is not None
+    assert _refusals(ev) == [("entry", "technical", "Not placed")]
+
+
+@pytest.mark.parametrize("writer", ("ok", "broken"))
+def test_the_minute_full_at_a_step_s_relay_is_a_technical_refusal(ev, sq, monkeypatch, writer):
+    """The read budget full at the entry's relay checks (`budget.Busy`): not posted, the page waits — `technical`."""
+    from openinterests.orders import budget as B
+    if writer == "broken":
+        _broken(monkeypatch)
+    step(sq, "enter"), step(sq, "enter")
+    x = call(sq, RL.PREPARE_PATH, ENTER)[1]
+    assert fetch(sq, x["id"])[0] == 200
+    real = sq._refusal
+    sq._refusal = lambda p, seq: (_ for _ in ()).throw(B.Busy(7)) if p["step"] == "entry" else real(p, seq)
+    status, r, _h = call(sq, RL.RELAY_PATH, {"id": x["id"], "signature": sign(sq, x["id"])})
+    assert status == 200 and r.get("wait") is not None
+    got = _refusals(ev)
+    assert got == ([] if writer == "broken" else [("entry", "technical", got[0][2] if got else "")])
+    if writer == "ok":
+        assert got[0][2].startswith("Busy")
+
+
+def test_a_step_not_given_to_sign_says_its_class(ev, sq):
+    """At the signer's fetch: Hyperliquid unread — `technical`; the desk's own check refusing — `functional`."""
+    step(sq, "enter"), step(sq, "enter")
+    x = call(sq, RL.PREPARE_PATH, ENTER)[1]
+    sq.hl_.down = True
+    assert fetch(sq, x["id"])[0] == 404
+    sq.hl_.down = False
+    sq.desk.why = "The ask $11 is above the confirmed limit $10.6"
+    x = call(sq, RL.PREPARE_PATH, ENTER)[1]                 # a step is given once: prepared again
+    assert fetch(sq, x["id"])[0] == 404
+    got = _refusals(ev)
+    assert [c for _g, c, _w in got] == ["technical", "functional"]
+    assert got[0][2].startswith("Unavailable (") and got[1][2] == "The ask $# is above the confirmed limit $#"

@@ -294,8 +294,8 @@ def _why(say) -> str:
 #: matters is a failure read as a rule): « Trading is not open. » (no GO, or a GO or release unreadable — `_not_open`),
 #: « Above $0 … » (`_cap`, a GO unread), « Changed. » and « Not available » (a write raced, a service without its desk)
 TECHNICAL_SAYS = ("Refused.", "Refused by Hyperliquid.", "Unavailable.", "Trading is not open.", "Changed.",
-                  "Not available")
-TECHNICAL_STARTS = ("Busy", "Above $0 ")
+                  "Not available", "Expired.")
+TECHNICAL_STARTS = ("Busy", "Above $0 ", "Unavailable")
 
 
 def refusal_class(status, say) -> str:
@@ -321,6 +321,30 @@ def refused(address, path, body, clock, out, status=None) -> None:
              **{"class": refusal_class(status, say)})
     except Exception as exc:                            # noqa: BLE001
         _say_once("refused not queued", exc)
+
+
+def failed(address, gesture, why, *, ref=None) -> None:
+    """A FAILURE INSIDE A GESTURE (O46/O47: the order path's health counts them), always `technical`: a send Hyperliquid
+    refused (`relay._exchange`). The relay answers 200 there — the gesture goes on or ends with its words —, so the
+    « refused » line of `answer` never sees it."""
+    try:
+        emit("refused", address, ref=ref, gesture=str(gesture or "")[:20], why=_why(why), **{"class": "technical"})
+    except Exception as exc:                            # noqa: BLE001
+        _say_once("failed not queued", exc)
+
+
+def step_refused(address, seq, why, *, ref=None, technical=False) -> None:
+    """A STEP NOT GIVEN TO SIGN OR NOT POSTED (`relay._prepared`, `relay._relay_step`), or ended by the minute full
+    (`_step`, `_spread`), or sent without an answer — answered 200 or 404 to the page, never an `answer` « refused »:
+    `technical` when the relay says so (Hyperliquid unread, no answer, its expiry passed, the minute full), else as its
+    words say (`refusal_class`)."""
+    try:
+        seq = seq if isinstance(seq, dict) else {}
+        gesture = "modify" if seq.get("then") or seq.get("replaces") else seq.get("kind") or "step"   # `relay._kind`
+        cls = "technical" if technical else refusal_class(409, why)
+        emit("refused", address, ref=ref, gesture=str(gesture)[:20], why=_why(why), **{"class": cls})
+    except Exception as exc:                            # noqa: BLE001
+        _say_once("step refusal not queued", exc)
 
 
 def placed(address, seq) -> None:
