@@ -530,3 +530,35 @@ def test_the_outlook_s_counts_sum_to_n_on_a_real_capture(real_rows):
     crypto = mr.outlook(real_rows, "Crypto")
     assert crypto["n"] > 20 and crypto["reading"]["trend_1d"] == mr.reading(real_rows["BTC"])["trend_1d"]
     assert mr.outlook(real_rows, "Stocks")["reference"] == "xyz:SP500"
+
+
+def test_an_outlook_on_a_stale_capture_says_it_is_not_read_never_an_empty_universe():
+    """« LES NON LUES SONT COMPTÉES, PAS MASQUÉES » (LOT-1 file; review of 6a51f64e): a stale capture leaves every row
+    without its type and its 24h notional (`columns.facts`, D4) — the outlook says the universe was not read and how many
+    rows, never zero counts as if read. The rows are built as `columns.facts` builds them on a stale capture."""
+    import gzip
+    import json
+    doc = json.loads(gzip.decompress(REAL.read_bytes()))
+    cap = doc["capture"]
+    stale = columns.facts(cap, doc["bases"], doc["facts"], now_ms=cap["t_ms"] + columns.CAPTURE_STALE_MS + 60_000)
+    got = mr.outlook(stale, "Crypto")
+    assert got["read"] is False and got["rows_not_read"] == len(stale) > 300
+    fresh = mr.outlook(columns.facts(cap, doc["bases"], doc["facts"], now_ms=cap["t_ms"]), "Crypto")
+    assert fresh["read"] is True and fresh["rows_not_read"] == 0 and fresh["n"] > 20
+
+
+def test_an_unlisted_market_is_read_in_no_universe_not_unread():
+    unlisted = row(**dict(TRENDING, type=None))                  # a HIP-3 market Hyperliquid lists nowhere: read
+    got = mr.outlook({"BTC": row(**TRENDING), "xyz:NEW": unlisted}, "Crypto")
+    assert got["read"] is True and got["rows_not_read"] == 0 and got["n"] == 1
+
+
+@pytest.mark.parametrize("vx, px, expected", [
+    ("1.0", "0", "neutral"),           # OI rising, the price read flat: not the side's way
+    ("0.4", "0.001", "unfavorable"),   # a price rounded to 0.00 % is read: Thin decides
+    ("1.0", None, None),               # the price not read: its way unknown
+])
+def test_oi_rising_on_a_flat_price_is_read_never_unknown(vx, px, expected):
+    f = row(volume_x={"4h": vx}, oi_change={"4h": "3"}, price_change={"4h": px})
+    assert readings.positioning(f, "4h")["words"] == "OI rising"
+    assert mr.participation(f, "4h", "long") == expected == mr.participation(f, "4h", "short")

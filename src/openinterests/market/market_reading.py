@@ -313,8 +313,10 @@ def participation(f: dict, window: str, side: str) -> "str | None":
     act, pos = readings.activity(f, window), readings.positioning(f, window)
     heavy = None if act["tone"] == readings.NA else act["words"].startswith("Heavy volume")
     thin = None if act["tone"] == readings.NA else act["words"].startswith("Thin volume")
-    #: OPEN INTEREST RISING WITHOUT THE PRICE'S DIRECTION READ (« OI rising » alone): its way unknown
-    with_side = (None if pos["tone"] == readings.NA or pos["words"] == "OI rising"
+    #: « OI RISING » ALONE: the price not read — its way unknown —, or read flat as shown (0.00 %, `figures.as_shown`) —
+    #: no side's way (review of 6a51f64e)
+    price_unread = (f.get("price_change") or {}).get(window) is None
+    with_side = (None if pos["tone"] == readings.NA or (pos["words"] == "OI rising" and price_unread)
                  else pos["words"] == OI_WITH[side])
     if heavy or with_side:
         return "favorable"
@@ -334,10 +336,14 @@ def outlook(rows: dict, universe: str) -> dict:
     """A UNIVERSE'S OUTLOOK on the rows of Markets' facts (`{coin: row}`, `columns.facts`): its reference (`REFERENCES`)
     and that reference's `reading` (None when it has none or its row is absent); its LIQUID markets (`liquid`) — the
     rows of that type (`columns.TYPES`' word) — counted by `trend_1d`: up, down, none, and not_read, never « none »;
-    `n` their number, the four counts' sum; `liquidity_not_read`, its markets whose 24h notional was not read."""
+    `n` their number, the four counts' sum; `liquidity_not_read`, its markets whose 24h notional was not read;
+    `rows_not_read`, the rows whose type and notional were not read (a stale capture's, `columns.facts`, D4: the
+    universe they belong to unknown — an unlisted market, its notional read, is in no universe); `read`, none of either
+    — « LES NON LUES SONT COMPTÉES, PAS MASQUÉES » (LOT-1 file): never zero counts as if read."""
     ref = REFERENCES.get(universe)
     counts = {"up": 0, "down": 0, "none": 0, "not_read": 0}
     unread = 0
+    no_type = sum(1 for f in rows.values() if f.get("type") is None and f.get("volume") is None)
     for f in rows.values():
         if f.get("type") != universe:
             continue
@@ -347,4 +353,5 @@ def outlook(rows: dict, universe: str) -> dict:
         elif ok:
             counts[readings.trend(f, "1D") or "not_read"] += 1
     return {"universe": universe, "reference": ref, "reading": reading(rows[ref]) if ref in rows else None,
-            "counts": counts, "n": sum(counts.values()), "liquidity_not_read": unread}
+            "counts": counts, "n": sum(counts.values()), "liquidity_not_read": unread, "rows_not_read": no_type,
+            "read": unread == 0 and no_type == 0}
