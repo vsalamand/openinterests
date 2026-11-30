@@ -14,10 +14,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -52,7 +52,7 @@
    },
    "expected": {"background": "Hausse", "allowed_side": "long"},
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "Instant 2026-07-20T00:00Z: the daily candle of 2026-07-19 is the last closed (t + 1d - 1 < instant)."
    ],
    "checks": [
@@ -72,10 +72,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
+       {"repeat": 165, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
        {"o": "150", "h": "155", "l": "145", "c": "145", "v": "1000"},
        {"o": "145", "h": "150", "l": "140", "c": "140", "v": "1000"},
        {"o": "140", "h": "145", "l": "135", "c": "135", "v": "1000"},
@@ -286,10 +286,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -329,7 +329,7 @@
    },
    "expected": {"background": "Hausse", "allowed_side": "long"},
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "The series also holds the candle of 2026-07-20 (opens 2026-07-20T00:00Z, c 40). At the instant 2026-07-20T16:00Z it is not closed (t + 1d - 1 >= instant): it is ignored. TRAP: read, its close 40 would be below the three averages (Baisse)."
    ],
    "checks": [
@@ -347,10 +347,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767139200000,
+      "start": 1765843200000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -392,7 +392,7 @@
     "The daily series ends with the candle of 2026-07-18; at 2026-07-20T00:00Z the candle of 2026-07-19 is closed but absent: the last daily close is missing, the background of this close is « non évaluable » (not the Hausse of the day before, not Range)."
    ],
    "checks": [
-    {"kind": "count", "series": "reference.daily", "value": "200"}
+    {"kind": "count", "series": "reference.daily", "value": "215"}
    ]
   },
   {
@@ -406,10 +406,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -463,7 +463,7 @@
     "a": 4
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
@@ -490,10 +490,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
+       {"repeat": 165, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
        {"o": "150", "h": "155", "l": "145", "c": "145", "v": "1000"},
        {"o": "145", "h": "150", "l": "140", "c": "140", "v": "1000"},
        {"o": "140", "h": "145", "l": "135", "c": "135", "v": "1000"},
@@ -567,10 +567,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -621,7 +621,7 @@
     "plans_may_exist": true
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0, k1, k2 as in m1-08 (k2 is the last closed candle, closing 2026-07-20T08:00Z).",
@@ -643,10 +643,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
+       {"repeat": 165, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
        {"o": "150", "h": "155", "l": "145", "c": "145", "v": "1000"},
        {"o": "145", "h": "150", "l": "140", "c": "140", "v": "1000"},
        {"o": "140", "h": "145", "l": "135", "c": "135", "v": "1000"},
@@ -714,10 +714,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -774,7 +774,7 @@
     "plans_may_exist": true
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
@@ -800,10 +800,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
+       {"repeat": 165, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
        {"o": "150", "h": "155", "l": "145", "c": "145", "v": "1000"},
        {"o": "145", "h": "150", "l": "140", "c": "140", "v": "1000"},
        {"o": "140", "h": "145", "l": "135", "c": "135", "v": "1000"},
@@ -878,10 +878,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -930,7 +930,7 @@
     "plans_may_exist": true
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Same prices as m1-08 (so the same EMAs: EMA3 crosses above EMA8 at k5) but volumes k0 100, k3 50, k4 50, k5 50.",
@@ -950,10 +950,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1002,7 +1002,7 @@
     "plans_may_exist": false
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 o 100 h 101.2 l 99.9 c 101; k1 c 96 (l 95.5); k2 c 92 (l 91.5); k3 c 95; k4 c 98; k5 c 100 (h 101.1 l 96.5).",
@@ -1024,10 +1024,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767312000000,
+      "start": 1766016000000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1078,7 +1078,7 @@
     "plans_may_exist": true
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only. (here the last closed day is 2026-07-20; same closes, same averages)",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only. (here the last closed day is 2026-07-20; same closes, same averages)",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
     "After k5: candles 70..77 each o = previous close, c = o + 3, h = c + 0.1, l = o - 1.5, v 200 (closes 102, 105, ..., 123). EMA3 stays above EMA8 (index 74: 111.0269 > 105.8500). Scores: n = 5 at 70 and 71, 6 from 72 (boxes 3, 4, 5, 6, 7 = +1; box 1 = +1 from 72, when close - close 12 back > 5): a >= 3 at every close, no early closure.",
@@ -1101,10 +1101,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767398400000,
+      "start": 1766102400000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1155,7 +1155,7 @@
     "plans_may_exist": false
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only. (last closed day 2026-07-21)",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only. (last closed day 2026-07-21)",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
     "After k5: candles 70..77 each o = previous close, c = o + 3, h = c + 0.1, l = o - 1.5, v 200 (closes 102, 105, ..., 123). EMA3 stays above EMA8 (index 74: 111.0269 > 105.8500). Scores: n = 5 at 70 and 71, 6 from 72 (boxes 3, 4, 5, 6, 7 = +1; box 1 = +1 from 72, when close - close 12 back > 5): a >= 3 at every close, no early closure.",
@@ -1174,10 +1174,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767312000000,
+      "start": 1766016000000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1225,7 +1225,7 @@
     "plans_may_exist": false
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
     "Window opened at the close of k5 (69) as in m1-12. Candle 70: o 99 h 99.1 l 91.9 c 92 v 300.",
@@ -1244,10 +1244,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767312000000,
+      "start": 1766016000000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1301,7 +1301,7 @@
     "plans_may_exist": false
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Prices of m1-14 (k0..k5, volumes 100, 100, 100, 50, 50, 50), then 70: o 99 h 100 l 98 c 99 v 50 (a doji), 71: o 99 h 102.1 l 98.9 c 102 v 50.",
     "Repli: H = highest 4h close of the last 10 days = 101 (k0, the only close above 100); H - 1 ATR_j = 91. k1 closes 95 > 91; k2 closes 90 <= 91: the Repli starts at the close of k2 (2026-07-20T08:00Z); H = 101 and its candle k0 are frozen; ATR_j = 10.",
@@ -1322,10 +1322,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1768089600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 175, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1429,7 +1429,7 @@
     "plans_may_exist": false
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only. (last closed day 2026-07-29: the daily series always ends with the ramp and 40 days at 100, so the background stays Hausse at every daily close of the period)",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only. (last closed day 2026-07-29: the daily series always ends with the ramp and 40 days at 100, so the background stays Hausse at every daily close of the period)",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "k0, k1, k2 as in m1-08 (Repli starts at the close of k2, index 66), then 61 candles o = c = 90, h 90.6, l 89.4 (indices 67..127).",
     "EMA3 - 90 = 3.875 x (1/2)^k and EMA8 - 90 = 7.0480 x (7/9)^k after k flat candles: EMA3 stays below EMA8, no support. 60 candles after its start (index 126) the Repli is over (at the close of 127 it is 61 candles old). The next H is searched after the end: all closes 90, a Repli would need a close <= 80: none. No counter-move, no window, no plans."
@@ -1447,10 +1447,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1768089600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 175, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1565,10 +1565,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1614,7 +1614,7 @@
     "plans_may_exist": true
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
     "Instant = close of k4 (2026-07-20T16:00Z). k5 opens at the instant: t + 4h - 1 >= instant, not closed, ignored. At k4: EMA3 94.71875 < EMA8 96.1155: no support. TRAP: reading k5 would give the cross and a = 4, so a window."
@@ -1632,10 +1632,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1681,7 +1681,7 @@
     "plans_may_exist": true
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "The 4h series ends with k4 (index 68); at 2026-07-20T20:00Z the candle k5 is closed but absent. The score and the EMAs of this close are « non évaluable »: no Support trouvé (nothing new), and the Repli begun at k2 is not cancelled for this reason alone."
    ],
@@ -1754,10 +1754,10 @@
     "reference": {
      "name": "xyz:GOLD",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1820,10 +1820,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -1876,7 +1876,7 @@
     "size_factor": null
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only. The last daily candle (2026-07-19) has volume 700, every other 1000.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only. The last daily candle (2026-07-19) has volume 700, every other 1000.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "4h: prefix 0..63, then 64: o 100.5 h 100.6 l 99.9 c 100 v 100 (red); 65: o 100 h 101.05 l 99.5 c 101 v 200; 66: o 101 h 102.05 l 100.5 c 102 v 200; 67: o 102 h 103.05 l 101.5 c 103 v 200. Last 12 = 56..67.",
     "Box 1: 103 - 100 = 3 <= 5: 0. Box 2: pivots of the prefix only, equal levels: 0. Box 3: lower 4.8 + 0.1 + 0.5 x 3 = 6.4 > upper 4.8 + 0.1 + 0.05 x 3 = 5.05: +1. Box 4: Heikin-Ashi 65 o 100.1150 c 100.3875, 66 o 100.2513 c 101.3875, 67 o 100.8194 c 102.3875: three green: +1. Box 5: no candle has a range above 1.5 x the mean (largest 1.55 vs mean >= 1.2): 0. Box 6: green mean 200 > red mean 100: +1. Box 7: bodies [100, 101], [101, 102], [102, 103]: +1. Raw 4. Compression: range of the 12 = 103.05 - 99.2 = 3.85 <= 1 ATR_j = 10: one point toward 0 -> 3. Volume: last closed UTC day volume 700 < 0.8 x median of the 20 days before (1000) = 800: one more point toward 0 -> 2."
@@ -1896,10 +1896,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
+       {"repeat": 165, "o": "150", "h": "155", "l": "145", "c": "150", "v": "1000"},
        {"o": "150", "h": "155", "l": "145", "c": "145", "v": "1000"},
        {"o": "145", "h": "150", "l": "140", "c": "140", "v": "1000"},
        {"o": "140", "h": "145", "l": "135", "c": "135", "v": "1000"},
@@ -1967,10 +1967,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767312000000,
+      "start": 1766016000000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -2020,7 +2020,7 @@
     "plans_may_exist": true
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "m1-14's candles (cross at k5 with a = 2, no window), then 70: o 99 h 100.6 l 97.5 c 100.5 v 200 (100.5 <= H 101: the Repli goes on).",
     "At 70: EMA3 = 96.859375 + (100.5 - 96.859375)/2 = 98.6797 > EMA8 = 97.5884, but EMA3 was already above at k5: no cross at this close. Score at 70: box 1 100.5 - 100 = 0.5: 0; box 2: 0; box 3: +1; box 4: Heikin-Ashi 68, 69, 70 green: +1; box 5: k5 (big, green, no later close under its midpoint 96.8): +1; box 6: green mean (100 + 50 + 50 + 50 + 200)/5 = 90 < red mean 100: -1; box 7: k4, k5, 70 green, bodies [93, 96], [96, 99], [99, 100.5] overlap 0: +1. n = 3, no penalty (range 11.7). Strict reading: the cross (k5) and a >= 3 (70) are not at the same close: no Support trouvé, the window stays closed."
@@ -2041,10 +2041,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767312000000,
+      "start": 1766016000000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -2095,7 +2095,7 @@
     "plans_may_exist": false
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
     "After k5: candles 70..77 each o = previous close, c = o + 3, h = c + 0.1, l = o - 1.5, v 200 (closes 102, 105, ..., 123). EMA3 stays above EMA8 (index 74: 111.0269 > 105.8500). Scores: n = 5 at 70 and 71, 6 from 72 (boxes 3, 4, 5, 6, 7 = +1; box 1 = +1 from 72, when close - close 12 back > 5): a >= 3 at every close, no early closure.",
@@ -2114,10 +2114,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767312000000,
+      "start": 1766016000000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -2163,7 +2163,7 @@
     "plans_may_exist": true
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
     "m1-12's candles: the window opened at the close of k5 (69). At the close of 70 (2026-07-21T00:00Z) candle 70 is closed but absent: n is « non évaluable », the window is neither closed nor cancelled for that reason, and it keeps running (its last close is still 74)."
@@ -2181,10 +2181,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -2203,15 +2203,6 @@
       "start": 1783569600000,
       "step": "4h",
       "candles": [
-       {
-        "cycle": [
-         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
-         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
-         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
-         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
-        ],
-        "times": 16
-       },
        {
         "cycle": [
          {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
@@ -2238,7 +2229,7 @@
     "counter_move": {"kind": "Repli", "extreme": "101", "extreme_candle_t": 1784491200000, "threshold": "91", "started_candle_t": 1784520000000, "status": "ongoing"}
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h of m1-10, except candle 60: o 100 h 101.1 l 99.9 c 101 (instead of A). Candles 60 and 64 (k0) both close 101, the highest of the 10 days: H = 101 and its candle is the more recent, 64. The Repli starts at k2 (90 <= 91)."
    ],
@@ -2255,10 +2246,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767312000000,
+      "start": 1766016000000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -2301,7 +2292,7 @@
     "n": 0
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h (76 candles, 0..75, all o = c = 100): 2 x (h 100.6, l 99.4), candle 2 h 101 l 95, 70 x (h 100.6, l 99.4), candle 73 h 101.5 l 98, 2 x (h 100.6, l 99.4). Instant: close of 75 (2026-07-21T20:00Z).",
     "The 10 days before the instant are candles 16..75. Pivots there: one low (98, candle 73) and one high (101.5, candle 73), both confirmed at 75. Candle 2 (low 95, high 101) is older than 10 days: not read. Fewer than two lows: box 2 = 0. (Read, candle 2 would give lows 95 -> 98 rising and highs 101 -> 101.5 not falling: +1.)",
@@ -2320,10 +2311,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767312000000,
+      "start": 1766016000000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -2380,7 +2371,7 @@
     "plans_may_exist": true
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
@@ -2403,10 +2394,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -2458,7 +2449,7 @@
     "a": 2
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "m1-26's 4h with candle 64 a doji (o 100 h 100.6 l 99.9 c 100) instead of the red one; daily volumes all 1000.",
@@ -2477,10 +2468,10 @@
     "reference": {
      "name": "BTC",
      "daily": {
-      "start": 1767225600000,
+      "start": 1765929600000,
       "step": "1d",
       "candles": [
-       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 165, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
@@ -2532,7 +2523,7 @@
     "a": 4
    },
    "derivation": [
-    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant; n = 215, so that every daily close the case reads (from the 4h series' start on) already has 200 candles (rev 5 M2-8). SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
     "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "4h after the prefix: 64 o 100.5 h 100.6 l 99.9 c 100 v 100 (red); 65 o 100 h 104.05 l 99.5 c 104 v 200; 66 o 103 h 104.55 l 102.5 c 104.5 v 200; 67 o 104.5 h 106.05 l 104 c 106 v 200.",
