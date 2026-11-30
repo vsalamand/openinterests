@@ -151,12 +151,22 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
 
 # -- in a real browser -----------------------------------------------------------------------------------------------
 
+def _one_swap(text: str, was: str, now: str) -> str:
+    """`was` replaced by `now`, found exactly once: a deadline written otherwise fails the test, never runs unscaled."""
+    assert text.count(was) == 1, (was, text.count(was))
+    return text.replace(was, now)
+
+
 class Served:
-    def __init__(self, s, tmp_path, assisted=None, drip: float = 0):
-        """`drip`: seconds between an asset page's first bytes and the rest — a slow page's transfer."""
+    def __init__(self, s, tmp_path, assisted=None, drip: float = 0, seed_ms: "int | None" = None):
+        """`drip`: seconds between an asset page's first bytes and the rest — a slow page's transfer. `seed_ms`: the
+        life of a price the desk read (`ui.SEED_MS`, 30 s) shortened in the served page and its script — the same code,
+        a test waiting seconds, not half a minute, for a deadline (`tests/test_price_now_and_live.py`)."""
         site = tmp_path / "site"
         site.mkdir()
         for k, v in ui.assets().items():
+            if seed_ms is not None and k == ui.SCRIPT_FILE:
+                v = _one_swap(v, f"SEED_MS={ui.SEED_MS},", f"SEED_MS={int(seed_ms)},")
             (site / k).write_text(v)
         (site / chart.LIBRARY_FILE).write_text(chart.library())
         desk = s.desk
@@ -169,6 +179,8 @@ class Served:
                 return
 
             def _send(self, code, body, kind="application/json"):
+                if seed_ms is not None and kind == "text/html" and "window.oiNow=" in body:
+                    body = _one_swap(body, f"+{ui.SEED_MS}-(N.now-N.at)", f"+{int(seed_ms)}-(N.now-N.at)")
                 data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", kind)

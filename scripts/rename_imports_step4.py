@@ -133,6 +133,10 @@ def _as_written(node: ast.ImportFrom, names: list) -> str:
 
 def split_pass(path: Path, src: str) -> str:
     """The text with every use of a split-out name rewritten to its new module (`SPLITS`)."""
+    #: NO SPLIT MODULE NAMED IN THE TEXT, NOTHING TO REWRITE: each form it rewrites names the module (`…testnet`, `from .
+    #: import testnet`, `testnet.size_at`) — the parse and the walks spared
+    if not any(old.rsplit(".", 1)[1] in src for old in SPLITS):
+        return src
     try:
         tree = ast.parse(src)
     except SyntaxError:
@@ -224,8 +228,11 @@ def split_text(text: str) -> str:
     name in a comment or a docstring (`testnet.size_at`)."""
     for old, (new, moved) in SPLITS.items():
         names = "|".join(sorted(moved, key=len, reverse=True))
-        text = re.sub(r"(?<![\w.])" + re.escape(old) + r"\.(" + names + r")(?!\w)", new + r".\1", text)
         short_old, short_new = old.rsplit(".", 1)[1], new.rsplit(".", 1)[1]
+        #: A NAME ABSENT FROM THE TEXT CANNOT MATCH: both patterns hold `testnet.` — the regex only where it is
+        if short_old + "." not in text:
+            continue
+        text = re.sub(r"(?<![\w.])" + re.escape(old) + r"\.(" + names + r")(?!\w)", new + r".\1", text)
         text = re.sub(r"(?<![\w.])" + short_old + r"\.(" + names + r")(?!\w)", short_new + r".\1", text)
     return text
 
