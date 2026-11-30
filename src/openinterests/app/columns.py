@@ -42,8 +42,7 @@ WINDOW_MS = {"1h": 3_600_000, "4h": 4 * 3_600_000, "24h": 24 * 3_600_000, "7d": 
 FUNDING_HOURS = {"%/h": 1, "%/8h": 8, "%/yr": 24 * 365}
 #: HYPERLIQUID'S ASSET TYPES, its own words (`perpCategories`); a market of the first DEX unlisted there is Crypto
 TYPES = ("All", "Crypto", "Stocks", "Commodities", "Indices", "FX", "Pre-IPO", "Rates")
-CATEGORY = {"crypto": "Crypto", "stocks": "Stocks", "stock": "Stocks", "commodities": "Commodities",
-            "indices": "Indices", "fx": "FX", "preipo": "Pre-IPO", "rates": "Rates"}
+from openinterests.market.capture import CATEGORY, category_of  # noqa: E402,F401 — one definition
 #: THE BUILDER'S COMPARISONS, its words (Vincent: « autant d'options qu'il y en avait dans le Builder »)
 OPS = {"above": "Above", "below": "Below", "at_least": "At least", "at_most": "At most", "between": "Between"}
 #: THE PRODUCT'S DEFAULT SET (§0quinquies.1): every column without a filter — a filter is the user's choice
@@ -165,15 +164,6 @@ def bases(root, capture) -> dict:
 
 def _change(now, before) -> "Decimal | None":
     return None if now is None or before is None or before <= 0 else (now / before - 1) * 100
-
-
-def category_of(coin: str, categories: dict) -> str:
-    """A market's asset type, Hyperliquid's word; a first-DEX market it does not list is Crypto; unlisted elsewhere,
-    None — never guessed."""
-    got = (categories or {}).get(coin)
-    if got:
-        return CATEGORY.get(str(got).lower())
-    return "Crypto" if ":" not in coin else None
 
 
 def default_window(metric: str) -> "str | None":

@@ -25,7 +25,7 @@ import os
 from decimal import Decimal
 from pathlib import Path
 
-from openinterests.market.chart import DAILY_DIR, _safe
+from openinterests.market.candles import DAILY_DIR, _safe
 
 DAY = 86_400_000
 #: the card's picture of a Daily signal reads this series too (`chart.load_daily`): one folder, named there

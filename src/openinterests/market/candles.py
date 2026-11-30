@@ -34,6 +34,15 @@ BASE_WEIGHT = 20
 DEFAULT_BUDGET = 900
 
 
+#: THE DAILY CANDLES' FOLDER under a data root, and a market's file name — the Daily cache's and the cards' pictures'
+#: (`daily_cache`, `chart`), written here so that a reader of the kept candles imports no picture module
+DAILY_DIR = "candles-1d"
+
+
+def _safe(coin: str) -> str:
+    return coin.replace(":", "_").replace("/", "_")
+
+
 class NotServed(Exception):
     """The candle a rule needs is not served closed yet."""
 
@@ -861,14 +870,26 @@ def touch_present(folder, now: float) -> None:
         logging.getLogger(__name__).warning("a signed asset page's presence not written", exc_info=True)
 
 
+#: THE UNITS' NETWORK (`execution.network`: its `ENV`, its two names), READ HERE: the readers of this module — the trading
+#: system's pass among them — import no execution module to learn it
+NETWORK_ENV, NETWORKS = "OI_NETWORK", ("testnet", "mainnet")
+
+
+def network_declared() -> str:
+    """`OI_NETWORK` as `execution.network.current` reads it: one of the two networks, else ValueError — never a default."""
+    got = os.environ.get(NETWORK_ENV, "")
+    if got not in NETWORKS:
+        raise ValueError(f"{NETWORK_ENV} is {got!r}: neither testnet nor mainnet")
+    return got
+
+
 def background_share(folder, now: float, net: "str | None" = None) -> int:
     """THE BACKGROUND'S CEILING NOW (`BACKGROUND_SHARE`): its network's (`net`, else the units' `OI_NETWORK`); on
     Testnet its lower level while a signed asset page is open (`present`). Mainnet's two levels equal: no file read."""
     if net is None:
-        from openinterests.execution import network
         try:
-            net = network.current()
-        except Exception:                                   # noqa: BLE001 — unread: the lowest
+            net = network_declared()
+        except ValueError:                                  # unread: the lowest
             net = None
     levels = BACKGROUND_SHARE.get(net)
     if levels is None:
@@ -953,10 +974,9 @@ LIGHT_INFO = ("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotCle
 
 def page_read(root, body: dict, source: str) -> None:
     """One page read counted under `source` in its network's window; never raises — a count never fails a read."""
-    from openinterests.execution import network
     w = 2 if body.get("type") in LIGHT_INFO else 20
     try:
-        SharedPacer(Path(root) / "reads" / network.current(), source).count(w, wait=False)
+        SharedPacer(Path(root) / "reads" / network_declared(), source).count(w, wait=False)
     except Exception:                                   # noqa: BLE001
         import logging
         logging.getLogger(__name__).warning("a page read not counted", exc_info=True)
