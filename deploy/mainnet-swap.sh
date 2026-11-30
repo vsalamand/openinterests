@@ -6,6 +6,10 @@
 # the GO stay his. Run DETACHED on the machine (systemd-run), its log in /root/oi-swap-<stamp>.log, so a dropped SSH
 # session never stops it half-way. First run: 041e683f → 1184537c, 2026-11-28 23:37–23:41 UTC, exit 0.
 #
+# Dossier 80, §11 (Vincent's objection on 4d093096): the Caddy site of NEW — its proxy holds a request while the app
+# restarts — is put and Caddy reloaded (`mainnet-env.sh site`) before anything restarts, trading still open; refused,
+# nothing is done. A close that does not settle or a replace refused: the site of the release still served put back.
+#
 # Exits: 0 served and reopened, checked · 1 NOTHING DONE (trading untouched) · 2 closed, then reopened on the release
 # that was served (the close failed to settle) · 3 trading LEFT CLOSED (Mainnet not served, Vincent's GO changed during
 # the swap, or a release not answering) · 4 the reopen failed, trading closed again: read the units · 5 reopened
@@ -60,6 +64,13 @@ cp -p "$METC/go.json" "$METC/go.$TS.json" && cmp -s "$METC/go.json" "$METC/go.$T
   && cp -p "$METC/trading.env" "$METC/trading.$TS.env" && cmp -s "$METC/trading.env" "$METC/trading.$TS.env" \
   || { echo "STOP: the copies could not be made — nothing done"; exit 1; }
 answers 30 || { echo "STOP: the served release does not answer before anything is done — nothing done"; exit 1; }
+# 10 (dossier 80, §11). THE SITE OF NEW BEFORE ANYTHING RESTARTS: validated on a copy, put by a rename, Caddy reloaded —
+# refused, the site in place is kept and nothing is done
+bash deploy/mainnet-env.sh site "$NEW" || { echo "STOP: the site of ${NEW:0:8} was refused (above) — nothing done"; exit 1; }
+site_back() {  # the site of the release still served; not put back, it is said and never stops a reopen
+  bash deploy/mainnet-env.sh site "$OLD" \
+    || echo "$(date -u +%T) the site of ${OLD:0:8} was not put back (above): the site of ${NEW:0:8} stays in place"
+}
 
 reopen() {  # reopen <commit served>: 0 reopened · 3 left closed (GO changed by Vincent) · 4 a step failed
   local served="$1"
@@ -89,6 +100,7 @@ systemctl stop "$SIGNER"
 systemctl restart "${PERM[@]}"
 if ! answers 120; then
   echo "$(date -u +%T) the units do not answer after closing — reopening on ${OLD:0:8}"
+  site_back
   reopen "$OLD"; r=$?
   [ "$r" = 0 ] && exit 2
   echo "$(date -u +%T) STOP: the reopen on ${OLD:0:8} did not complete (rc=$r) — trading closed; copies go.$TS.json trading.$TS.env"
@@ -105,6 +117,7 @@ if [ "$rc" != 0 ] && [ "$rc" != 1 ]; then
   exit 3
 fi
 [ "$rc" = 0 ] && echo "$(date -u +%T) replace ok: ${SERVED:0:8} served" || echo "$(date -u +%T) replace refused (rc=$rc): ${SERVED:0:8} still served"
+[ "$rc" = 0 ] || site_back
 [[ "$SERVED" =~ ^[0-9a-f]{40}$ ]] && answers 30 || { echo "$(date -u +%T) STOP: '${SERVED:0:8}' does not answer — trading stays closed"; exit 3; }
 
 echo "$(date -u +%T) == reopen"

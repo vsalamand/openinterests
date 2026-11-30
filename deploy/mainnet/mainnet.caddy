@@ -50,6 +50,9 @@
 # query and fails on any malformed pair, which Python's parser skips (Codex adversarial review of ce46a324): the
 # guarantee is the app's own rule — the profiler honoured only for a request from the machine itself, without
 # X-Forwarded-For.
+# A RESTART HELD, NEVER A 502 (dossier 80): while the app's services restart (a switch of release, the swap's close and
+# reopen), Caddy retries the app for up to 20 s, every 250 ms, instead of answering 502. Only a request never sent is
+# retried — no lb_retry_match nor lb_retries: a POST already transmitted is never replayed on another version.
 (oi_app_open) {
 	import oi_common
 	@profiler query profile=*
@@ -57,7 +60,10 @@
 		respond 404
 	}
 	handle {
-		reverse_proxy 127.0.0.1:{args[0]}
+		reverse_proxy 127.0.0.1:{args[0]} {
+			lb_try_duration 20s
+			lb_try_interval 250ms
+		}
 	}
 }
 
