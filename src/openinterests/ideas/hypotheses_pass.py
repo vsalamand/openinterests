@@ -49,6 +49,10 @@ H, H4, DAY = hx.H, hx.H4, hx.DAY
 SYSTEM = hx.SYSTEM
 #: WHERE THE VIEWS OF THE LAST CLOSE ARE WRITTEN, under the state root — `home_ideas.VIEWS`, the Home's reader
 VIEWS = f"hypotheses/{SYSTEM}-views.json"
+#: WHICH HYPOTHESIS WAS IN VIEW ON EACH MARKET AT EACH CLOSE, kept: one line a close, appended once, never rewritten —
+#: the Admin's « In view » (A1: a hypothesis in view, published, at its last living close), which the views file,
+#: rewritten at each close, cannot say afterwards
+IN_VIEW = f"hypotheses/{SYSTEM}-in-view.jsonl"
 #: THE ROLE THIS PASS SAVES THE KEPT SERIES UNDER (`kept_candles._save`): never the temporary file of Markets' pass
 WRITER = "hypotheses"
 #: THE DAILY HISTORY READ: at least Markets' pass's 800 days, and as much of its 1 500 as the cache already holds
@@ -262,6 +266,44 @@ def write_views(root, doc: dict) -> Path:
     return p
 
 
+def record_in_view(root, close_ms: int, views: list) -> bool:
+    """One line for the close — `{close_ms, views: [[coin, identity, state, publishable]]}` — appended unless the close
+    already has one (a close run again adds nothing; its first line stands). Returns whether it was written."""
+    import fcntl
+    p = Path(root) / IN_VIEW
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(p, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if any(x.get("close_ms") == close_ms for x in in_view(root)):
+            return False
+        size = os.fstat(fd).st_size
+        torn = size > 0 and os.pread(fd, 1, size - 1) != b"\n"
+        line = {"close_ms": close_ms, "views": [[v["coin"], v["identity"], v["state"], bool(v.get("publishable"))]
+                                                for v in views]}
+        data = (("\n" if torn else "") + json.dumps(line, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        while data:
+            data = data[os.write(fd, data):]
+        os.fsync(fd)
+        return True
+    finally:
+        os.close(fd)
+
+
+def in_view(root) -> list:
+    """The in-view lines kept, in the order written; a torn line is not one."""
+    p = Path(root) / IN_VIEW
+    out = []
+    for raw in (p.read_bytes().split(b"\n") if p.exists() else []):
+        try:
+            x = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(x, dict):
+            out.append(x)
+    return out
+
+
 def published_at(root, lines: list, close_ms: int, now_ms: int) -> int:
     """THE PUBLICATION INSTANT OF A CLOSE, fixed by its first pass: the one its Ready lines carry, else the one its
     views carry, else `now_ms` — so that a pass run again for the same close writes the same lines."""
@@ -373,6 +415,7 @@ def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict,
            "at_ms": at_ms, "hour_ms": close_ms, "views": views, "basis": basis, "not_read": not_read,
            "references_not_read": refs_not_read, "errors": errors, "judged": len(basis)}
     write_views(root, doc)
+    record_in_view(root, close_ms, views)
     return doc
 
 

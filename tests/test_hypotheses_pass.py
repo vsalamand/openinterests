@@ -102,6 +102,17 @@ def test_a_close_judged_again_writes_nothing_at_its_first_publication_instant(tm
     assert doc["at_ms"] == CONFIRM + H
 
 
+def test_the_hypothesis_in_view_at_each_close_is_kept_once_for_the_admin(tmp_path):
+    """A1's « In view »: the views file is rewritten at each close; which hypothesis each market had in view is kept,
+    one line a close, never twice."""
+    run_pass(tmp_path, range(170, 178), Venue(HOURS))
+    run_pass(tmp_path, [177], Venue(HOURS), now=lambda c: c + 2 * H)
+    kept = hp.in_view(tmp_path)
+    assert [x["close_ms"] for x in kept] == [close_of(i) for i in range(170, 178)]
+    ready = next(x for x in registry.read(tmp_path, hx.SYSTEM) if x["event"] == hx.CONFIRMED)
+    assert kept[-1]["views"] == [["TEST", ready["hypothesis"], hx.READY, True]]
+
+
 def test_stocks_and_indices_are_judged_to_the_registry_and_never_published(tmp_path):
     run_pass(tmp_path, range(160, 178), Venue(HOURS), universe="stocks")
     assert any(x["event"] == hx.CONFIRMED for x in registry.read(tmp_path, hx.SYSTEM))
