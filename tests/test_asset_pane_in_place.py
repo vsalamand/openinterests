@@ -39,6 +39,16 @@ def _later_capture(s, minutes):
                             "prev_day": {"AVAX": "10", "BTC": "98000"}})
 
 
+def _minutes(p, n):
+    """`n` minutes of the page's time, a quarter of a minute at a jump (`clock.fast_forward`: each timer then due fired
+    once — the pane's minute read of Markets' facts, its check of its capture's age every 15 s), then a real moment for
+    the read to be answered. `run_for` fired every second's timers of the page, 1.5 s of real time a minute."""
+    for _ in range(n):
+        for _ in range(4):
+            p.clock.fast_forward(15_000)
+        p.wait_for_timeout(250)
+
+
 @pytest.mark.parametrize("width", [1280, 400])
 def test_the_left_pane_keeps_its_rows_past_its_first_capture_s_quarter_hour(tmp_path, sdk_types, browser, width):
     s = _scene(tmp_path)
@@ -52,10 +62,10 @@ def test_the_left_pane_keeps_its_rows_past_its_first_capture_s_quarter_hour(tmp_
     #: the captures go on: one every few minutes, the last ten minutes after the page opened
     for _ in range(5):
         _later_capture(s, 2)
-        p.clock.run_for(2 * 60_000)
+        _minutes(p, 2)
         p.wait_for_timeout(300)
     #: sixteen minutes after the page opened: past its first capture's quarter hour, never past the latest's
-    p.clock.run_for(6 * 60_000)
+    _minutes(p, 6)
     p.wait_for_timeout(1500)
     p.clock.run_for(20_000)
     assert not p.evaluate(LATE), "the pane said « Data delayed » over current captures"
@@ -73,7 +83,7 @@ def test_a_capture_really_late_still_empties_the_pane_and_says_it(tmp_path, sdk_
     p.goto(srv.url())
     p.wait_for_function(ROWS + " >= 2", timeout=15000)
     s.tn.sc.t += 16 * 60                                    # the server's minute too: its capture late
-    p.clock.run_for(16 * 60_000)
+    _minutes(p, 16)
     p.wait_for_timeout(1500)
     p.clock.run_for(20_000)
     p.wait_for_function(LATE, timeout=5000)

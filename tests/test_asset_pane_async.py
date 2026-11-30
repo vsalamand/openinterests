@@ -132,6 +132,14 @@ def test_a_column_read_that_stalls_is_asked_again(tmp_path, sdk_types, browser):
         srv.server.shutdown()
 
 
+def _until(p, ms, step=250):
+    """The page's clock run, a step at a time, until it reads `ms` (`performance.now()`) — each step's timers fired,
+    then a real moment for what they asked."""
+    while p.evaluate("performance.now()") < ms:
+        p.clock.run_for(step)
+        p.wait_for_timeout(40)
+
+
 FAKE_WS = """
 window.__ws = [];
 window.WebSocket = function (url) { var me = this; this.url = url; this.sent = []; __ws.push(this);
@@ -189,14 +197,17 @@ def test_a_column_arriving_late_keeps_its_mainnet_prices_and_streams_open_once(t
         p = browser.new_page(viewport={"width": 1280, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.add_init_script(FAKE_WS)                                        # no tick ever
+        p.clock.install()                                                 # the page's seconds, run in steps (`_until`)
         held = []
         p.route(re.compile(r".*/api/asset/pane\?.*"), lambda r: held.append(r))
         p.goto(srv.url("avax") + "?from=0", wait_until="domcontentloaded")
-        p.wait_for_timeout(13_500)
+        t0 = p.evaluate("performance.now()")          # the page's time as it is there
+        _until(p, t0 + 13_500)
+        assert len(held) == 2                         # the first read ended at 10 s, asked again 1.5 s later
         held[-1].continue_()                          # the column, just before the page's 15 s (the read asked again at 10 s)
         p.wait_for_selector('aside.lp .row[data-net="main"]')
         p.evaluate("oiLive(); oiLive();")
-        p.wait_for_timeout(3_000)                                         # past the page's own 15 s
+        _until(p, t0 + 16_500)                                            # past the page's own 15 s
         px = "[...document.querySelectorAll('aside.lp .row[data-coin=\"AVAX\"] [data-px]')]"
         assert p.evaluate(f"{px}.map(e => [e.textContent, e.classList.contains('oi-sk')])") == [["$10.500", False]]
         nets = p.evaluate(NETS)

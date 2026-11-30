@@ -18,6 +18,11 @@ from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the f
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from openinterests.app.ui import SEED_MS as W
 
+#: THE PRICE'S LIFE, SHORTENED FOR THE TESTS THAT WAIT IN REAL TIME (a slow page's transfer, the page's own timings: no
+#: fake clock): `Served(seed_ms=…)` writes it in the page and its script in place of `ui.SEED_MS`, the same code; every
+#: bound below is measured against it — 8 s, never half a minute of waiting per test
+SHORT = 8_000
+
 def _kst(page: str) -> str:
     return page.split('<div class="kst">')[1].split("</div>")[0]
 
@@ -158,22 +163,23 @@ def test_a_price_the_stream_never_confirmed_is_withdrawn_at_its_deadline_after_i
 def test_a_slow_page_never_lengthens_its_price_s_life(tmp_path, sdk_types, browser):
     """The desk's time is the page's first byte, not the script's run: a page arriving over seconds starts its price's
     life at its first byte."""
+    life = 12_000                                               # the page's transfer (≈ 5 s) and 3 s to spare within it
     s = scene(tmp_path)
     s.tn.book.mid_px["AVAX"] = D("10.47")
-    srv = Served(s, tmp_path)
+    srv = Served(s, tmp_path, seed_ms=life)
     try:
         p = browser.new_page(viewport={"width": 1280, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.add_init_script(FAKE_WS)
         cdp = p.context.new_cdp_session(p)
         cdp.send("Network.enable")
-        cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 0, "downloadThroughput": 60_000,
+        cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 0, "downloadThroughput": 150_000,
                                                        "uploadThroughput": -1})
         p.goto(srv.url(), wait_until="domcontentloaded")          # the real clock: the page's own timings
         took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
-        assert took > 4000, took                                    # seconds between the first byte and the script
+        assert 4000 < took < life - 3_000, took                     # seconds between the first byte and the script
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
-        p.wait_for_timeout(max(0, W - 3_000 - took))              # 3 s before its deadline: still recent
+        p.wait_for_timeout(max(0, life - 3_000 - took))           # 3 s before its deadline: still recent
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
         p.wait_for_timeout(4_500)                                   # 1.5 s past it, never confirmed: withdrawn
         assert p.evaluate(f"{HEADER}.textContent") == "\u2014"
@@ -189,14 +195,14 @@ def test_a_page_whose_script_runs_past_its_price_s_deadline_never_paints_it(tmp_
     price already expired. Expired, it is never painted: « — »."""
     s = scene(tmp_path)
     s.tn.book.mid_px["AVAX"] = D("10.47")
-    srv = Served(s, tmp_path, drip=W // 1000 + 1)               # the rest of the page past its deadline
+    srv = Served(s, tmp_path, drip=SHORT // 1000 + 1, seed_ms=SHORT)   # the rest of the page past its deadline
     try:
         p = browser.new_page(viewport={"width": 1280, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.add_init_script(FAKE_WS)
         p.goto(srv.url(), wait_until="domcontentloaded", timeout=60_000)
         took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
-        assert took > W + 500, took
+        assert took > SHORT + 500, took
         assert p.evaluate(f"{HEADER}.textContent") == "\u2014"
         assert p.evaluate("[].map.call(document.querySelectorAll('#oiprep [data-px]'), function (e) { return e.textContent; })") == ["\u2014"]
         p.close()
@@ -219,7 +225,7 @@ def test_the_desk_s_time_is_taken_as_the_page_leaves_it_never_before_its_work(tm
         s.tn.sc.t += 4                                              # four seconds of the page's work, after its read
         return kept(root, now_ms, **k)
     s.desk._left_table = slow
-    srv = Served(s, tmp_path)
+    srv = Served(s, tmp_path, seed_ms=SHORT)
     try:
         p = browser.new_page(viewport={"width": 1280, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
@@ -227,7 +233,7 @@ def test_the_desk_s_time_is_taken_as_the_page_leaves_it_never_before_its_work(tm
         p.goto(srv.url(), wait_until="domcontentloaded")
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
         took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
-        p.wait_for_timeout(max(0, W - 2_500 - took))              # 1.5 s past its deadline, 4 s of work before the byte
+        p.wait_for_timeout(max(0, SHORT - 2_500 - took))          # 1.5 s past its deadline, 4 s of work before the byte
         assert p.evaluate(f"{HEADER}.textContent") == "\u2014"
         p.close()
     finally:
@@ -241,14 +247,14 @@ def test_a_served_price_is_withdrawn_at_its_deadline_even_without_the_page_s_scr
     stayed. The page itself withdraws it at its deadline."""
     s = scene(tmp_path)
     s.tn.book.mid_px["AVAX"] = D("10.47")
-    srv = Served(s, tmp_path)
+    srv = Served(s, tmp_path, seed_ms=SHORT)
     try:
         p = browser.new_page(viewport={"width": 1280, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.route(re.compile(r".*/oi\.js$"), lambda r: r.abort())                 # the page's script never comes
         p.goto(srv.url(), wait_until="domcontentloaded")
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
-        p.wait_for_timeout(W + 800)
+        p.wait_for_timeout(SHORT + 800)
         assert p.evaluate(f"{HEADER}.textContent") == "—"
         p.close()
     finally:
@@ -262,16 +268,16 @@ def test_without_the_page_s_script_a_slow_page_s_price_is_withdrawn_at_its_deadl
     arriving 8 s late kept its price 23 s; prices parsed after it were never seen. Timed from the first byte, kept."""
     s = scene(tmp_path)
     s.tn.book.mid_px["AVAX"] = D("10.47")
-    srv = Served(s, tmp_path, drip=8)
+    srv = Served(s, tmp_path, drip=4, seed_ms=SHORT)              # the page half its price's life late
     try:
         p = browser.new_page(viewport={"width": 1280, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.route(re.compile(r".*/oi\.js$"), lambda r: r.abort())
         p.goto(srv.url(), wait_until="domcontentloaded", timeout=60_000)
         took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
-        assert took > 7_500, took
+        assert 3_500 < took < SHORT - 1_500, took
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
-        p.wait_for_timeout(max(0, W + 1_200 - took))
+        p.wait_for_timeout(max(0, SHORT + 1_200 - took))
         assert p.evaluate(f"{HEADER}.textContent") == "—"
         p.close()
     finally:
