@@ -92,6 +92,12 @@ def rsi_last(candles: list, n: int = 14) -> Decimal:
     return HUNDRED - HUNDRED / (1 + gain / loss)
 
 
+def true_range(prev: dict, k: dict) -> Decimal:
+    """THE TRUE RANGE of candle `k` after `prev`: max(h − l, |h − prev c|, |l − prev c|) — the one the ATR and the ADX
+    compute with, and the shared measures read (lot C1, openinterests-reviews 77/v2/18)."""
+    return max(k["h"] - k["l"], abs(k["h"] - prev["c"]), abs(k["l"] - prev["c"]))
+
+
 def adx_last(candles: list, n: int = 14) -> Decimal:
     return dmi_last(candles, n)[0]
 
@@ -102,7 +108,7 @@ def dmi_last(candles: list, n: int = 14) -> tuple:
     _need(candles, 2 * n + 1, f"ADX {n}")
     tr, plus, minus = [], [], []
     for prev, k in zip(candles, candles[1:]):
-        tr.append(max(k["h"] - k["l"], abs(k["h"] - prev["c"]), abs(k["l"] - prev["c"])))
+        tr.append(true_range(prev, k))
         up, down = k["h"] - prev["h"], prev["l"] - k["l"]
         plus.append(up if up > down and up > 0 else Decimal(0))
         minus.append(down if down > up and down > 0 else Decimal(0))
@@ -124,10 +130,9 @@ def dmi_last(candles: list, n: int = 14) -> tuple:
 
 
 def atr_last(candles: list, n: int = 14) -> Decimal:
-    """Wilder's ATR: true range max(h − l, |h − prev c|, |l − prev c|), seeded by the mean of the first n."""
+    """Wilder's ATR: the true range, seeded by the mean of the first n."""
     _need(candles, n + 1, f"ATR {n}")
-    tr = [max(k["h"] - k["l"], abs(k["h"] - prev["c"]), abs(k["l"] - prev["c"]))
-          for prev, k in zip(candles, candles[1:])]
+    tr = [true_range(prev, k) for prev, k in zip(candles, candles[1:])]
     atr = sum(tr[:n], Decimal(0)) / n
     for r in tr[n:]:
         atr = (atr * (n - 1) + r) / n
