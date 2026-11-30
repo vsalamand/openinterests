@@ -461,12 +461,20 @@ def count(verdicts: dict) -> tuple:
     return vs.count(FAVORABLE) - vs.count(UNFAVORABLE), vs.count(NOT_READ)
 
 
+#: THE ELEMENTS SHOWN, NEVER RANKED (O67): the relative strength, undefined in V1
+UNRANKED = ("relative_strength",)
+
+
 def rank(views: list) -> list:
     """THE MARKETS' HYPOTHESES IN VIEW, ranked (§6; O57): the Ready before the Watching; then the count, highest
     first; at an equal count the one with fewer elements not read; then the distance of its trigger to the price, in
-    Daily ATR, nearest first; the market's name last, so that the order never depends on the input's."""
+    Daily ATR, nearest first; the market's name last, so that the order never depends on the input's.
+
+    THE RELATIVE STRENGTH NEVER RANKS (O67, Vincent 2026-11-30: « exclue cet élément du calcul du rang, y compris du
+    départage par nombre d'éléments non lus, pour tous les marchés en V1 »): not implemented in V1, it would rank the
+    markets without a reference ahead; `elements` still says it « not read » for the Admin."""
     def key(v):
-        n, unread = count(v["elements"])
+        n, unread = count({k: x for k, x in v["elements"].items() if k not in UNRANKED})
         return (0 if v["state"] == READY else 1, -n, unread, v["distance_atr_daily"], v["coin"])
     return sorted(views, key=key)
 
@@ -972,15 +980,20 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
                                           id=f"{rules['id']}/v{rules['version']}/{ident}/{event}")
     out = []
     end = None if x["ended"] is None else idea_end_at(x, hourly=hourly, four_hours=window, now_ms=close_ms)
+    #: FROM THE READY CLOSE, where its end is read from, not from its publication an hour later (O69)
+    first = int(r["close_ms"])
+    #: THE HOURS NOT OBSERVED SINCE THE READY CLOSE (O69): every line of the position carries those up to its event
+    gaps = lambda last: unobserved_hours(hourly, first, last)
     filled = tr.get("filled")
     if filled is None and "unfilled" not in tr:
         #: sent only in the zone (O59), never after a definitive end (O66)
         f = _fill(r, end, hourly=hourly, costs=costs, instant_ms=close_ms)
         if f["status"] == th.FILLED:
-            filled = mk("step", "filled", fill_price=f["price"], fill_hour_t=f["hour_t"], how=f["how"])
+            filled = mk("step", "filled", fill_price=f["price"], fill_hour_t=f["hour_t"], how=f["how"],
+                        unobserved_hours=gaps(f["hour_t"]))
             out.append(filled)
         elif f["status"] == th.UNFILLED:
-            return [mk("unfilled", "unfilled")]
+            return [mk("unfilled", "unfilled", unobserved_hours=gaps(_last_entry_hour(end, pl)))]
         else:
             return out
     if filled is not None and "exited" not in tr:
@@ -989,7 +1002,7 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
                       stop_slip=costs.get("stop_slip"), hourly=hourly, instant_ms=close_ms)
         if g["status"] == th.ENDED:
             out.append(mk("step", "exited", exit_kind=g["kind"], exit_price=g["price"], exit_hour_t=g["hour_t"],
-                          gap=g["gap"]))
+                          gap=g["gap"], unobserved_hours=gaps(g["hour_t"])))
             tr = dict(tr, exited=out[-1])
     ex = tr.get("exited")
     if ex is not None and "end" not in tr:
@@ -999,7 +1012,85 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
         ev = th.evaluate(trade, fee_rate=costs.get("fee_rate"), funding=funding, prices=prices)
         event = th.END if ev["status"] == "evaluated" else th.END_NOT_EVALUABLE
         if event not in tr:
+            #: the hours its exit was judged without stay its own, even when they arrive later
+            missed = sorted(set(gaps(ex["exit_hour_t"])) | set(ex.get("unobserved_hours") or []))
             out.append(mk("end", event, exit_kind=ex["exit_kind"], exit_hour_t=ex["exit_hour_t"],
                           gross_r=ev["gross_r"], fees_r=ev["fees_r"], funding_r=ev["funding_r"], net_r=ev["net_r"],
-                          reason=ev["reason"]))
+                          reason=ev["reason"], unobserved_hours=missed,
+                          certainty=UNCERTAIN if missed else CERTAIN))
     return out
+
+
+#: A THEORETICAL RESULT'S CERTAINTY (O69): `uncertain` when its position lived through an hour not observed — a stop
+#: or a target could hide in it (the shared brick's M8-3 judges the next hour present) —, never shown as certain
+CERTAIN, UNCERTAIN = "certain", "uncertain"
+
+
+def _last_entry_hour(end: "dict | None", pl: dict) -> int:
+    """The last hour an entry could have been made in (O69): up to the hour the idea ended in — an hour in which the
+    end itself is unknown or a fill at its open is kept (`_entry_ok`) — and the hour before its validity's close."""
+    if not end or not end.get("why"):
+        return int(pl["valid_until_ms"]) - H
+    return int(end["hour"]) - H if end["why"] == VALIDITY else int(end["hour"])
+
+
+def unobserved_hours(hourly, first_ms: int, last_ms: int) -> list:
+    """The hours from `first_ms` to `last_ms` included that the 1h candles do not hold (O69)."""
+    present = {int(k["t"]) for k in hourly}
+    return [t for t in range(int(first_ms), int(last_ms) + 1, H) if t not in present]
+
+
+def audit_trade(lines: list, coin: str, identity_: str, *, hourly, four_hours, costs: dict, funding: dict,
+                now_ms: int) -> dict:
+    """THE COHERENCE OF A THEORETICAL POSITION WITH ITS RECORDED RESULT (O69: « Vérifie la cohérence entre la position
+    observée et son résultat enregistré »): the position replayed from its Ready line and the candles up to `now_ms`,
+    through the same functions the judgment uses, compared field by field with its registry lines; the hours not
+    observed in its life. `{consistent, differences, unobserved_hours}` — consistent only when every recorded line is
+    the one the candles give and no hour of its life is missing."""
+    x = fold(lines, coin)[identity_]
+    r, rec_ = x["ready"], x["trade"]
+    pl, s = r["plan"], SIDES[r["side"]]
+    first = int(r["close_ms"])
+    end = idea_end_at(x, hourly=hourly, four_hours=four_hours, now_ms=now_ms)
+    f = _fill(r, end if end.get("why") else None, hourly=hourly, costs=costs, instant_ms=now_ms)
+    got, diffs = {}, []
+    if f["status"] == th.FILLED:
+        got["filled"] = {"fill_price": f["price"], "fill_hour_t": f["hour_t"]}
+        g = th.manage(s=s, P=pl["stop"], C=pl["target"], filled={"price": f["price"], "hour_t": f["hour_t"]},
+                      stop_slip=costs.get("stop_slip"), hourly=list(hourly), instant_ms=now_ms)
+        if g["status"] == th.ENDED:
+            got["exited"] = {"exit_kind": g["kind"], "exit_price": g["price"], "exit_hour_t": g["hour_t"]}
+            trade = {"s": s, "E": pl["worst"], "P": pl["stop"], "fill_price": f["price"], "fill_hour_t": f["hour_t"],
+                     "exit_price": g["price"], "exit_hour_t": g["hour_t"]}
+            ev = th.evaluate(trade, fee_rate=costs.get("fee_rate"), funding=funding,
+                             prices={k["t"]: k["o"] for k in hourly})
+            got[th.END if ev["status"] == "evaluated" else th.END_NOT_EVALUABLE] = {"net_r": ev["net_r"]}
+    elif f["status"] == th.UNFILLED:
+        got["unfilled"] = {}
+    #: M9-8: an `end_not_evaluable` written while a rate was missing, then its `end` once read, is one coherent history;
+    #: a registry not yet given the `end` the rates now allow is behind, not wrong
+    if th.END in got and th.END not in rec_ and th.END_NOT_EVALUABLE in rec_:
+        got[th.END_NOT_EVALUABLE] = got.pop(th.END)
+    if th.END_NOT_EVALUABLE in rec_ and th.END in rec_:
+        got.setdefault(th.END_NOT_EVALUABLE, {})
+    for event, fields in got.items():
+        line = rec_.get(event)
+        if line is None:
+            diffs.append(f"{event}: the candles give it, the registry does not")
+            continue
+        for k, v in fields.items():
+            same = (str(line.get(k)) == str(v) if k == "exit_kind" or v is None or line.get(k) is None
+                    else D(str(line.get(k))) == D(str(v)))
+            if not same and not (event == th.END_NOT_EVALUABLE and k == "net_r"):
+                diffs.append(f"{event}.{k}: recorded {line.get(k)}, the candles give {v}")
+    for event in set(rec_) - set(got) - {"signal"}:
+        diffs.append(f"{event}: recorded, the candles do not give it")
+    #: ITS LIFE, ONLY: up to its exit; a non-fill up to its last hour to enter; else up to the instant
+    if "exited" in got:
+        last = got["exited"]["exit_hour_t"]
+    elif "unfilled" in got:
+        last = _last_entry_hour(end, pl)
+    else:
+        last = now_ms - H
+    missed = unobserved_hours(hourly, first, last)
+    return {"consistent": not diffs and not missed, "differences": diffs, "unobserved_hours": missed}
