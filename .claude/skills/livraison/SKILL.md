@@ -97,7 +97,8 @@ déterministe dans le lot suivant.
   paquet, puis imprime les gestes Mainnet exacts, lancés un à un et visibles (le garde les juge ; aucun enveloppeur).
   Chaque étape est horodatée dans `~/.cache/openinterests/deliveries/<sha>.json` ; `--served <sha>` date la mise en
   service, après les contrôles.
-- Après chaque déploiement : le SHA servi relu, `python scripts/machine/incidents.py check` sur la machine, les
+- Après chaque déploiement : le SHA servi relu, les incidents (Testnet : `incidents.py check` ; Mainnet :
+  `mainnet-env.sh inspect`, qui lit son propre registre — skill `deployer-mainnet`), les
   parcours touchés relus en lecture seule.
 
 ## 7. Le résumé du jour, et clore un chantier
