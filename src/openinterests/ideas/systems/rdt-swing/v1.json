@@ -1,0 +1,151 @@
+{
+ "schema": "system-rules/1",
+ "id": "rdt-swing",
+ "version": 1,
+ "spec": "openinterests-reviews/77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 4 of 2026-11-30 (not frozen): its named default values, transcribed; [S n] the source, [A] its adaptation",
+ "setups": ["compression", "breakout"],
+ "modes": {
+  "relative-strength": {
+   "universes": ["Crypto", "Stocks"],
+   "references": {"Crypto": "BTC", "Stocks": "xyz:SP500"},
+   "note": "conventions: the references themselves are judged in absolute-trend, each in its own universe (Crypto, Indices)"
+  },
+  "absolute-trend": {
+   "universes": ["Commodities", "Indices", "FX", "Pre-IPO", "Rates"],
+   "references": "the asset itself",
+   "not_applicable": ["M2.held_or_gave", "M4.tie_break_countermove_rs", "M8.v2_strength"]
+  }
+ },
+ "rules": {
+  "conventions": {
+   "closed_candles_only": true,
+   "missing_data": "not evaluable: never a pass, never a fail",
+   "ema_seed": "simple average of the first n closes, as the product (17-checkpoint-final.md K9)",
+   "atr": "Wilder, on the candles before the measured window",
+   "universes": "Hyperliquid perpCategories; an unclassified market is not covered"
+  },
+  "M1": {
+   "turn": "the EMA crosses and the aligned score holds at the same 4h close (strict reading, confirmed by Vincent 2026-11-30, 17-checkpoint-final.md §3)",
+   "one_window_per_countermove": true
+  },
+  "M2": {
+   "cadence": "boxes and bonuses judged at each daily close; the countermove RS and the compression bonus at each 4h close",
+   "first_failed_box_is_the_exclusion_reason": true
+  },
+  "M3": {
+   "setup_priority": ["compression", "breakout"],
+   "levels_judge_the_next_close_only": true,
+   "invalidation_frozen_at_arming": true
+  },
+  "M4": {
+   "tie_break": ["countermove_rs_signed", "volume_x", "alphabetical"],
+   "kept_per_universe": true
+  },
+  "M6": {
+   "theoretical_fill_from_effective_publication": true,
+   "the_idea_expires_not_the_order": true,
+   "same_candle_stop_and_target": "stop first",
+   "entry_candle_touches_stop": "stopped"
+  },
+  "M8": {
+   "graded_policy": "the ticket's: stop at P, target at C, whole size, first touched ends"
+  }
+ },
+ "parameters": {
+  "conventions": {
+   "candle_4h": {"value": "4h"},
+   "day_end_utc": {"value": "00:00"},
+   "atr_daily_period": {"value": 14},
+   "atr_4h_period": {"value": 14},
+   "volume_x_window_hours_4h_rule": {"value": 4},
+   "volume_x_window_hours_daily_rule": {"value": 24, "note": "Volume x is the product's measure (Rel. volume): its own habit window is not a system parameter"}
+  },
+  "M1": {
+   "background_sma_days": {"value": [50, 100, 200], "origin": "[S 9, S 21, S 29]"},
+   "score_lookback_4h_candles": {"value": 12, "origin": "[S 7; transcription A]", "note": "boxes 1, 3, 6 and the compression penalty"},
+   "net_move_atr_daily": {"value": 0.5, "origin": "[S 7; transcription A]"},
+   "heikin_ashi_candles": {"value": 3, "origin": "[S 7; transcription A]"},
+   "big_candle_range_multiple": {"value": 1.5, "origin": "[S 7; transcription A]"},
+   "big_candle_average_period": {"value": 20, "origin": "[S 7; transcription A]"},
+   "big_candle_defended_retrace": {"value": 0.5, "origin": "[S 7; transcription A]"},
+   "stacked_candles": {"value": 3, "origin": "[S 7; transcription A]"},
+   "stacked_body_overlap_max": {"value": 0.5, "origin": "[S 7; transcription A]"},
+   "pivot_side_candles": {"value": 2, "origin": "[S 7; transcription A]"},
+   "penalty_compression_range_atr_daily": {"value": 1, "origin": "[S 7; transcription A]"},
+   "penalty_volume_ratio": {"value": 0.8, "origin": "[S 7; transcription A]"},
+   "penalty_volume_median_days": {"value": 20, "origin": "[S 7; transcription A]"},
+   "start_point_lookback_days": {"value": 10, "origin": "[A]"},
+   "countermove_atr_daily": {"value": 1, "origin": "[A]"},
+   "turn_ema_fast": {"value": 3, "origin": "[S 14]"},
+   "turn_ema_slow": {"value": 8, "origin": "[S 14]"},
+   "min_aligned_score": {"value": 3, "origin": "[A]", "note": "one number for three uses: the turn (a >= 3), the window's early close (a < 3), no signal below"},
+   "window_4h_candles": {"value": 6, "origin": "[A]"},
+   "countermove_max_4h_candles": {"value": 60, "origin": "[A]", "note": "10 days without support ends the countermove"},
+   "size_factor_full_from_aligned": {"value": 5, "origin": "[S 7, S 25; steps A]"},
+   "size_factor_full": {"value": 1, "origin": "[S 7, S 25; steps A]"},
+   "size_factor_half": {"value": 0.5, "origin": "[S 7, S 25; steps A]", "note": "for a = 3 or 4"},
+   "window_check_days_after": {"value": 5, "origin": "[S 30]"},
+   "participation_days": {"value": 30, "origin": "[S 17]", "note": "relative-strength only"}
+  },
+  "M2": {
+   "background_rs_daily_candles": {"value": 5, "origin": "[S 3]"},
+   "background_rs_average_of": {"value": 5, "origin": "[S 3]"},
+   "countermove_rs_min_4h_candles": {"value": 3, "origin": "unmarked in 03", "note": "below it, not evaluable and the asset is not kept"},
+   "liquidity_min_volume_24h_usd": {"value": 5000000, "origin": "product floor"},
+   "history_min_daily_candles": {"value": 200, "origin": "[A]"},
+   "side_sma_days": {"value": [50, 100, 200], "origin": "[S 9, S 21, S 35]"},
+   "heikin_ashi_daily_candles": {"value": 2, "origin": "[S 11, S 21, S 35]"},
+   "overlap_lookback_daily_candles": {"value": 10, "origin": "[A] after [S 16]"},
+   "overlap_max": {"value": 0.5, "origin": "[A] after [S 16]"},
+   "extension_ema_days": {"value": 8, "origin": "[S 6]"},
+   "extension_max_atr_daily": {"value": 2, "origin": "[S 6]: 10 % for stocks; in ATR [A]"},
+   "volume_x_min": {"value": 1.2, "origin": "[S 6]"},
+   "room_min_atr_daily": {"value": 1, "origin": "[S 6]: 1 %; in ATR [A]"},
+   "bonus_record_atr_daily": {"value": 1, "origin": "unmarked in 03", "note": "the bonuses are [S 6]"},
+   "bonus_event_lookback_daily_candles": {"value": 3, "origin": "unmarked in 03", "note": "also M3's recent breakout"},
+   "bonus_event_high_low_days": {"value": 50, "origin": "[S 19]", "note": "also M3's broken level"},
+   "bonus_event_sma_days": {"value": [50, 100, 200], "origin": "[S 6]"},
+   "compression_4h_candles": {"value": 12, "origin": "[S 10]", "note": "the bonus and M3's compression setup: one definition"},
+   "compression_range_atr_daily": {"value": 1, "origin": "[S 10]", "note": "03 Annexe B: these thresholds are the author's, the source sets none"},
+   "bonus_continuation_heikin_ashi_daily_candles": {"value": 3, "origin": "[S 6]"}
+  },
+  "M3": {
+   "breakout_invalidation_daily_candle_fraction": {"value": 0.5, "origin": "[S 9, S 10, S 16]", "note": "the middle of the daily breakout candle"}
+  },
+  "M4": {
+   "min_presented_rank": {"value": 2, "origin": "unmarked in 03", "note": "the rank itself is [S 6, S 21]"},
+   "ready_max_per_universe": {"value": 5, "origin": "[S 6]"},
+   "entries_per_day_per_universe": {"value": 2, "origin": "[S 5]"}
+  },
+  "M5": {
+   "entry_bound_atr_daily": {"value": 0.2, "origin": "[A]", "note": "1 % of the price on Bitcoin, measured 2026-11-30"},
+   "stop_offset_price_steps": {"value": 1, "origin": "unmarked in 03", "note": "the stop at the technical level is [S 12, S 28]"},
+   "target_fallback_atr_daily": {"value": 2, "origin": "unmarked in 03"},
+   "min_reward_to_risk": {"value": 0.5, "origin": "unmarked in 03"}
+  },
+  "M6": {
+   "signal_min_volume_x": {"value": 1, "origin": "unmarked in 03"},
+   "idea_life_4h_candles": {"value": 6, "origin": "unmarked in 03"},
+   "fill_candle": {"value": "1h", "note": "4h candles before the 1h depth, and the report says so"},
+   "replay_publication_delay_hours": {"value": 1, "origin": "revision 4 (17-checkpoint-final.md K6)", "note": "in a replay, where no publication instant exists: one full hour after the close t0"},
+   "slippage": {"value": null, "note": "03 M6 and M9 name the model's slippage without a value: set by a later version, before lot C4"}
+  },
+  "M7": {
+   "theoretical_risk_per_signal_r": {"value": 1, "origin": "unmarked in 03", "note": "times M1's size factor"},
+   "max_open_positions_per_universe": {"value": 5, "origin": "unmarked in 03"},
+   "positions_per_asset": {"value": 1, "origin": "unmarked in 03"}
+  },
+  "M8": {
+   "ticket_target_share": {"value": 1, "origin": "product (TARGET_SHARE = 1)"},
+   "method_partial_at_target": {"value": 0.5, "origin": "[A]", "note": "comparison only, never the grade"},
+   "method_max_daily_closes": {"value": 10, "origin": "[A]", "note": "comparison only"},
+   "method_v3_volume_x": {"value": 1.5, "origin": "unmarked in 03", "note": "comparison only; the exit on a daily close against the thesis is [S 8]"}
+  },
+  "M9": {
+   "fee_per_side_first_dex": {"value": 0.00045, "origin": "Hyperliquid taker fee, read 2026-08-31"},
+   "fee_per_side_other_dex": {"value": null, "note": "xyz:, para:, io: markets: to read at Hyperliquid before the freeze; not verified"},
+   "funding": {"value": "hourly, as paid"}
+  }
+ },
+ "sha256": "de3edc3aeecb0d7315cff734108402bede3e06e2f9b7d51174302148f424934a"
+}
