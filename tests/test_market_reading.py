@@ -345,6 +345,10 @@ assert got["trend"]["1D"]["value"] == "up", got["trend"]
 assert got["participation"]["4h"]["activity"]["value"] is not None
 assert got["funding"]["reading"]["words"].startswith("Longs pay")
 mr.universe_context([got], at_ms=AT)
+row = {"close": {"1D": D(110)}, "volume": D(10_000_000), "type": "Crypto", "volume_x": {"24h": D(3)}}
+assert mr.reading(row)["activity"]["words"].startswith("Heavy volume")
+assert mr.participation(row, "24h", "long") == "favorable"
+assert mr.outlook({"BTC": row}, "Crypto")["n"] == 1
 print("\\n".join(sorted(sys.modules)))
 """
 
@@ -372,3 +376,157 @@ def test_the_module_reads_no_clock_no_file_and_no_network():
     assert not any(n.startswith(("openinterests.orders", "openinterests.account", "openinterests.execution",
                                  "openinterests.app", "openinterests.market.markets_facts",
                                  "openinterests.ideas.strategies.evaluate")) for n in names), names
+
+
+# -- the facts row: a market's reading, its participation, a universe's outlook ------------------------------------
+#: (LOT-1 file: `openinterests-reviews/81-trading-intelligence/LOT-1-MARKET-INTELLIGENCE.md`, « Ce que le lot livre »)
+
+def row(**k) -> dict:
+    """A row of Markets' facts as `columns.facts` gives it, by hand: `{metric: {unit: value}}`, the levels by label."""
+    f = {"levels": {}}
+    for key, v in k.items():
+        if key == "levels":
+            f["levels"] = {label: D(str(x)) for label, x in v.items()}
+        elif isinstance(v, dict):
+            f[key] = {u: None if x is None else D(str(x)) for u, x in v.items()}
+        else:
+            f[key] = v if v is None or isinstance(v, str) else D(str(v))
+    return f
+
+
+#: BY HAND: on the Daily, close 110 > EMA 20 100 > EMA 50 90, +DI 30 > −DI 10, ADX 25 ≥ 20, 110 ≥ 100 + ½ × 4 — up;
+#: on 4h the close sits on its EMA 20 — no confirmed trend. RSI 72 on the Daily: overbought; 110 ≥ 100 + 2 × 4: stretched
+TRENDING = dict(close={"1D": 110, "4h": 100}, di_plus={"1D": 30, "4h": 25}, di_minus={"1D": 10, "4h": 20},
+                adx={"1D": 25, "4h": 30}, atr={"1D": 4, "4h": 1}, rsi={"1D": 72, "4h": 50},
+                levels={"EMA 20 · 1D": 100, "EMA 50 · 1D": 90, "EMA 20 · 4H": 100, "EMA 50 · 4H": 95},
+                volume_x={"24h": "2.5"}, oi_change={"24h": "3.1"}, price_change={"24h": "1.2"},
+                volatility_x={"90d": "1.0"}, funding="0.0000125", volume=8_000_000, type="Crypto")
+
+
+def test_a_market_s_reading_by_hand():
+    got = mr.reading(row(**TRENDING))
+    assert (got["trend_1d"], got["trend_4h"]) == ("up", "none")
+    assert got["words"] == "Uptrend 1D · no confirmed 4H trend"
+    assert got["line2"] == "1D overbought · stretched above its 20-day average"
+    assert got["activity"]["words"] == "Heavy volume · 2.5× the usual"
+    assert got["positioning"]["words"] == "OI rising as price rises"
+    assert got["volatility"]["words"] == "Usual volatility"
+    assert got["book"]["words"] == "Longs pay · 11.0% APR"
+    assert got["read"] == {"price": True, "activity": True, "positioning": True, "volatility": True, "book": True}
+
+
+def test_a_market_s_reading_is_data_s_readings_for_the_day():
+    f = row(**TRENDING)
+    got = mr.reading(f)
+    price = readings.price(f)
+    assert (got["words"], got["line2"], got["tone"]) == (price["words"], price["line2"], price["tone"])
+    assert got["activity"] == readings.activity(f, "24h") and got["positioning"] == readings.positioning(f, "24h")
+    assert got["volatility"] == readings.volatility(f) and got["book"] == readings.book(f)
+    assert (got["trend_1d"], got["trend_4h"]) == (readings.trend(f, "1D"), readings.trend(f, "4h"))
+
+
+def test_a_row_not_read_reads_none_never_no_trend():
+    got = mr.reading({})
+    assert got["trend_1d"] is None and got["trend_4h"] is None
+    assert got["words"] == readings.NOT_AVAILABLE
+    assert got["read"] == {"price": False, "activity": False, "positioning": False, "volatility": False, "book": False}
+    one = dict(TRENDING, adx={"1D": None, "4h": 30})
+    assert mr.reading(row(**one))["trend_1d"] is None
+
+
+@pytest.mark.parametrize("vx, oi, px, side, expected", [
+    ("2.5", "0.5", "1", "long", "favorable"),       # Heavy volume, whatever the open interest
+    ("1.0", "3", "1", "long", "favorable"),         # OI rising as price rises: the long's way
+    ("1.0", "3", "-1", "short", "favorable"),       # OI rising as price falls: the short's way
+    ("1.0", "3", "1", "short", "neutral"),          # rising against the short
+    ("1.0", "-3", "-1", "short", "neutral"),        # OI falling: never favorable
+    ("0.4", "0.5", "1", "long", "unfavorable"),     # Thin volume
+    ("0.4", "3", "1", "long", "favorable"),         # favorable first
+    ("1.0", "0.5", "1", "long", "neutral"),         # usual volume, positioning steady
+    (None, "0.5", "1", "long", None),               # activity not read: it could have been Heavy
+    ("0.4", None, "1", "long", None),               # positioning not read: it could have been favorable
+    (None, "3", "1", "long", "favorable"),          # favorable on one element read
+    ("1.0", "3", None, "long", None),               # OI rising, the price's way not read
+])
+def test_participation_by_hand(vx, oi, px, side, expected):
+    f = row(volume_x={"4h": vx}, oi_change={"4h": oi}, price_change={"4h": px})
+    assert mr.participation(f, "4h", side) == expected
+
+
+def test_participation_reads_neither_flow_nor_another_side():
+    f = row(volume_x={"4h": "1.0"}, oi_change={"4h": "0.5"}, price_change={"4h": "1"},
+            spot_cvd_pct={"4h": "40"}, cvd_perps_pct={"4h": "-40"}, volume_spot={"4h": "5000000"})
+    assert mr.participation(f, "4h", "long") == "neutral"
+    with pytest.raises(ValueError):
+        mr.participation(f, "4h", "up")
+
+
+def test_a_universe_s_outlook_by_hand():
+    down = dict(TRENDING, close={"1D": 80, "4h": 100}, di_plus={"1D": 10, "4h": 25}, di_minus={"1D": 30, "4h": 20},
+                levels={"EMA 20 · 1D": 90, "EMA 50 · 1D": 100, "EMA 20 · 4H": 100, "EMA 50 · 4H": 95})
+    flat = dict(TRENDING, adx={"1D": 15, "4h": 30})
+    rows = {"BTC": row(**flat, ), "ETH": row(**down), "SOL": row(**TRENDING), "AVAX": row(**down),
+            "DOGE": row(**dict(TRENDING, adx={"1D": None, "4h": 30})),
+            "TINY": row(**dict(TRENDING, volume=4_000_000)),          # under the $5M floor: not counted
+            "NOVOL": row(**dict(TRENDING, volume=None)),               # its liquidity not read: apart
+            "xyz:SP500": row(**dict(down, type="Stocks")), "xyz:TSLA": row(**dict(TRENDING, type="Stocks"))}
+    got = mr.outlook(rows, "Crypto")
+    assert got["reference"] == "BTC" and got["reading"] == mr.reading(rows["BTC"])
+    assert got["reading"]["trend_1d"] == "none"
+    assert got["counts"] == {"up": 1, "down": 2, "none": 1, "not_read": 1} and got["n"] == 5
+    assert got["liquidity_not_read"] == 1
+    stocks = mr.outlook(rows, "Stocks")
+    assert stocks["reference"] == "xyz:SP500" and stocks["reading"]["trend_1d"] == "down"
+    assert stocks["counts"] == {"up": 1, "down": 1, "none": 0, "not_read": 0} and stocks["n"] == 2
+    gold = mr.outlook(rows, "Commodities")
+    assert gold["reference"] is None and gold["reading"] is None and gold["n"] == 0
+    assert mr.outlook({"ETH": row(**down)}, "Crypto")["reading"] is None     # the reference not in the rows
+
+
+def test_the_liquidity_floor_is_the_product_s():
+    from openinterests.ideas import pivot4h, scan
+    assert mr.liquid(row(volume=scan.LIQUIDITY_FLOOR)) is False is pivot4h.liquid(scan.LIQUIDITY_FLOOR)
+    assert mr.liquid(row(volume=scan.LIQUIDITY_FLOOR + 1)) is True
+    assert mr.liquid(row(volume=None)) is None
+
+
+# -- on a real capture ------------------------------------------------------------------------------------------
+
+REAL = Path(__file__).with_name("fixtures") / "market_reading" / "real-capture-2026-11-30.json.gz"
+
+
+@pytest.fixture(scope="module")
+def real_rows():
+    import gzip
+    import json
+    doc = json.loads(gzip.decompress(REAL.read_bytes()))
+    cap = doc["capture"]
+    return columns.facts(cap, doc["bases"], doc["facts"], now_ms=cap["t_ms"])
+
+
+def test_the_words_are_the_data_tab_s_price_line_on_every_row_of_a_real_capture(real_rows):
+    import html
+    import re
+    from openinterests.app import asset_page
+    assert len(real_rows) > 300
+    trended = 0
+    for coin, f in real_rows.items():
+        got = mr.reading(f)
+        line = dict((q, said) for q, said, _rows, _src in asset_page._questions(f, cvd_pair=None, books=None,
+                                                                               coin=coin))["price"]
+        words = html.unescape(re.search(r'<span class="w">(.*?)</span>', line).group(1))
+        l2 = re.search(r'<span class="l2">(.*?)</span>', line)
+        assert (got["words"], got["line2"]) == (words, html.unescape(l2.group(1)) if l2 else ""), coin
+        trended += got["trend_1d"] in ("up", "down")
+    assert trended > 10                                             # not vacuous: real trends read
+
+
+def test_the_outlook_s_counts_sum_to_n_on_a_real_capture(real_rows):
+    for universe in columns.TYPES[1:]:
+        got = mr.outlook(real_rows, universe)
+        assert sum(got["counts"].values()) == got["n"], universe
+        members = [f for f in real_rows.values() if f.get("type") == universe]
+        assert got["n"] == sum(1 for f in members if mr.liquid(f))
+    crypto = mr.outlook(real_rows, "Crypto")
+    assert crypto["n"] > 20 and crypto["reading"]["trend_1d"] == mr.reading(real_rows["BTC"])["trend_1d"]
+    assert mr.outlook(real_rows, "Stocks")["reference"] == "xyz:SP500"

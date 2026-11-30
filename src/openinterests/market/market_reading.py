@@ -15,6 +15,11 @@ What the product already computes and assembles nowhere, for one market at a ref
 - THE MARKET'S REFERENCE, per the product's universes (`REFERENCES`);
 and, over the universe, THE CONTEXT: each universe's reference's trend and its markets counted per trend state.
 
+The same readings ON A ROW OF MARKETS' FACTS, as `app/columns.facts` already gives it — nothing more read (lot 1 file,
+`81-trading-intelligence/LOT-1-MARKET-INTELLIGENCE.md`): `reading(f)`, a market's reading with Data's Price line;
+`participation(f, window, side)`, volume and open interest as one element for a side; `outlook(rows, universe)`, the
+universe's reference and its liquid markets counted by Daily trend.
+
 Every value carries its source, its instant and the function that read it; a value the data cannot give is « not
 evaluable » with its reason (`value` None, `why`), never guessed. Closed candles only, judged against the instant passed
 in: no clock, no file, no network, and no order, account, execution or page module is loaded (`tests/
@@ -23,7 +28,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from openinterests.ideas import indicators
+from openinterests.ideas import indicators, pivot4h
 from openinterests.ideas.strategies import levels
 from openinterests.market import closed_hours, figures, readings
 
@@ -136,7 +141,7 @@ def _capture_why(capture, at_ms: int) -> "str | None":
 
 # -- participation ------------------------------------------------------------------------------------------------
 
-def participation(hours, daily, capture, oi_before, *, at_ms: int) -> dict:
+def participation_from_candles(hours, daily, capture, oi_before, *, at_ms: int) -> dict:
     """`{window: {volume_x, price_change, oi_change, activity, positioning}}` at Data's periods: the pass's measures over
     the last N closed hours, the open interest's change against its capture a window earlier, and Data's two readings
     of them."""
@@ -204,7 +209,7 @@ def market_reading(coin: str, *, at_ms: int, daily, four_hours, hours, capture: 
     return {
         "coin": coin, "at_ms": at_ms,
         "trend": trend(daily, four_hours, at_ms=at_ms),
-        "participation": participation(hours, daily, capture, oi_before, at_ms=at_ms),
+        "participation": participation_from_candles(hours, daily, capture, oi_before, at_ms=at_ms),
         "levels": reference_levels(daily, four_hours, at_ms=at_ms),
         "funding": funding,
         "universe": piece(universe, source="Hyperliquid perpCategories (capture)", at_ms=cap_at,
@@ -271,3 +276,75 @@ def _reference(universe: str, by_coin: dict, at_ms: int) -> dict:
                 "trend": {s: piece(None, source=CANDLES[s], at_ms=at_ms, by="market.readings.trend",
                                    why=f"{coin} not read at the instant") for s in SCALES}}
     return {"coin": coin, "why": None, "trend": {s: read["trend"][s] for s in SCALES}}
+
+
+# -- on a row of Markets' facts: a market's reading, its participation, a universe's outlook ----------------------
+#: (`openinterests-reviews/81-trading-intelligence/LOT-1-MARKET-INTELLIGENCE.md`, « Ce que le lot livre »): the same
+#: readings on the row `app/columns.facts` already gives — the pages and Markets call them on the rows they hold, nothing
+#: more read; every word is `readings`', none written here
+
+#: THE PERIOD OF A MARKET'S READING: the day's
+PERIOD = "24h"
+#: THE SIDES A PARTICIPATION IS READ FOR
+SIDES = ("long", "short")
+#: POSITIONING'S WORDS WHEN OPEN INTEREST RISES WITH THE PRICE GOING EACH SIDE'S WAY (`readings.positioning`)
+OI_WITH = {"long": "OI rising as price rises", "short": "OI rising as price falls"}
+
+
+def reading(f: dict) -> dict:
+    """A MARKET'S READING on its row of facts: `trend_1d`, `trend_4h` (`readings.trend`: « up », « down », « none », None
+    when an input is not read); `words`, `line2`, `tone`, Data's Price line (`readings.price`); `activity`,
+    `positioning`, `volatility`, `book`, Data's interpretations for the day; `read`, whether each was read whole."""
+    price = readings.price(f)
+    got = {"activity": readings.activity(f, PERIOD), "positioning": readings.positioning(f, PERIOD),
+           "volatility": readings.volatility(f), "book": readings.book(f)}
+    return {"trend_1d": readings.trend(f, "1D"), "trend_4h": readings.trend(f, "4h"),
+            "words": price["words"], "line2": price["line2"], "tone": price["tone"], **got,
+            "read": {"price": price["read"], **{k: r["read"] for k, r in got.items()}}}
+
+
+def participation(f: dict, window: str, side: str) -> "str | None":
+    """ONE ELEMENT, VOLUME AND OPEN INTEREST COUNTED ONCE (LOT-1 file): « favorable » when Data's Activity says « Heavy
+    volume » or its Positioning change says open interest rising as the price goes `side`'s way; « unfavorable » when
+    Activity says « Thin volume »; « neutral » otherwise; None when what is not read could change the answer — never
+    « neutral » for a reading not made. The spot and perps flows do not enter (study 76)."""
+    if side not in SIDES:
+        raise ValueError(f"a side is one of {SIDES}")
+    act, pos = readings.activity(f, window), readings.positioning(f, window)
+    heavy = None if act["tone"] == readings.NA else act["words"].startswith("Heavy volume")
+    thin = None if act["tone"] == readings.NA else act["words"].startswith("Thin volume")
+    #: OPEN INTEREST RISING WITHOUT THE PRICE'S DIRECTION READ (« OI rising » alone): its way unknown
+    with_side = (None if pos["tone"] == readings.NA or pos["words"] == "OI rising"
+                 else pos["words"] == OI_WITH[side])
+    if heavy or with_side:
+        return "favorable"
+    if heavy is None or with_side is None:
+        return None
+    return "unfavorable" if thin else "neutral"
+
+
+def liquid(f: dict) -> "bool | None":
+    """IS THE MARKET LIQUID: its 24h notional (`columns.facts`' « volume », Hyperliquid's) above the product's floor
+    (`pivot4h.liquid`, `scan.LIQUIDITY_FLOOR`); None when not read."""
+    v = f.get("volume")
+    return None if v is None else pivot4h.liquid(D(str(v)))
+
+
+def outlook(rows: dict, universe: str) -> dict:
+    """A UNIVERSE'S OUTLOOK on the rows of Markets' facts (`{coin: row}`, `columns.facts`): its reference (`REFERENCES`)
+    and that reference's `reading` (None when it has none or its row is absent); its LIQUID markets (`liquid`) — the
+    rows of that type (`columns.TYPES`' word) — counted by `trend_1d`: up, down, none, and not_read, never « none »;
+    `n` their number, the four counts' sum; `liquidity_not_read`, its markets whose 24h notional was not read."""
+    ref = REFERENCES.get(universe)
+    counts = {"up": 0, "down": 0, "none": 0, "not_read": 0}
+    unread = 0
+    for f in rows.values():
+        if f.get("type") != universe:
+            continue
+        ok = liquid(f)
+        if ok is None:
+            unread += 1
+        elif ok:
+            counts[readings.trend(f, "1D") or "not_read"] += 1
+    return {"universe": universe, "reference": ref, "reading": reading(rows[ref]) if ref in rows else None,
+            "counts": counts, "n": sum(counts.values()), "liquidity_not_read": unread}
