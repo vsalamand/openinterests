@@ -2487,6 +2487,34 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 })();"""
 
 
+#: THE DATA TAB'S EXPANDABLE ROWS AND LABEL / VALUE ROWS (`.dq`, `.dm`, `.mr`, `.strip`), as served: reused as they are
+#: by the Home's Market Outlook (lot H1, D7: « les lignes dépliables et les lignes libellé / valeur de l'onglet Data »)
+DATA_ROWS_CSS = """.dq{border-bottom:1px solid var(--oi-line)}
+.dq>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) 16px;grid-template-areas:"q c" "s c";gap:3px 10px;
+ align-items:center;padding:12px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dq>summary::-webkit-details-marker{display:none}
+.dq .q{grid-area:q;display:flex;align-items:center;gap:2px;min-height:20px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.dq .s{grid-area:s;min-width:0;color:var(--oi-sub);font-size:var(--oi-fs-md);line-height:1.4}
+.dq .s.hot{color:var(--oi-text);font-weight:600}.dq .s.na{color:var(--oi-dim)}
+.dq .s .l2{display:block;margin-top:2px;color:var(--oi-sub);font-weight:400;font-size:var(--oi-fs-sm)}
+.dq .dqc{grid-area:c;color:var(--oi-dim);transition:transform .15s}.dq[open] .dqc{transform:rotate(180deg);color:var(--oi-soft)}
+@container (min-width:480px){.dq>summary{grid-template-columns:172px minmax(0,1fr) 16px;grid-template-areas:"q s c";gap:12px;align-items:first baseline}
+ .dq .q{font-size:var(--oi-fs-md);white-space:nowrap}.dq .dqc{align-self:center}}
+/* ITS DETAIL: the measures and their values, then one discreet source line */
+.dm{padding:0 2px 12px}
+.mr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:6px 0;font-size:var(--oi-fs-sm)}
+.mr .mn{color:var(--oi-sub);white-space:nowrap}
+.mr .mv{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 10px;text-align:right}
+.mr .mv i{font-style:normal;color:var(--oi-sub)}.mr .mv b{color:var(--oi-text);font-weight:600;white-space:nowrap}
+.mr .mv .na{color:var(--oi-dim)}.mr .mv b.pos{color:var(--oi-up)}.mr .mv b.neg{color:var(--oi-down)}
+.mr .mv b.abs{color:var(--oi-dim);font-weight:400}
+.mr .strip{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px}.mr .strip span{white-space:nowrap}
+.mr .strip em{font-style:normal;color:var(--oi-dim);font-weight:400;margin-right:5px}
+.msrc{padding-top:6px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+@container (min-width:480px){.dm{padding-left:186px}}
+"""
+
+
 CSS = """
 /* A SESSION CLOSING (`wallet.py`, html.oi-closed): the page's own windows hidden with it — never a figure of the account
    left visible, nor a press left within reach (Codex adversarial review of 8128e40f) */
@@ -2557,30 +2585,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .dquiet{padding:10px 2px;border-bottom:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-md)}
 .dlist[data-period="1h"] .dquiet:not([data-p="1h"]),.dlist[data-period="4h"] .dquiet:not([data-p="4h"]),
 .dlist[data-period="24h"] .dquiet:not([data-p="24h"]),.dlist[data-period="7d"] .dquiet:not([data-p="7d"]){display:none}
-.dq{border-bottom:1px solid var(--oi-line)}
-.dq>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) 16px;grid-template-areas:"q c" "s c";gap:3px 10px;
- align-items:center;padding:12px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.dq>summary::-webkit-details-marker{display:none}
-.dq .q{grid-area:q;display:flex;align-items:center;gap:2px;min-height:20px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.dq .s{grid-area:s;min-width:0;color:var(--oi-sub);font-size:var(--oi-fs-md);line-height:1.4}
-.dq .s.hot{color:var(--oi-text);font-weight:600}.dq .s.na{color:var(--oi-dim)}
-.dq .s .l2{display:block;margin-top:2px;color:var(--oi-sub);font-weight:400;font-size:var(--oi-fs-sm)}
-.dq .dqc{grid-area:c;color:var(--oi-dim);transition:transform .15s}.dq[open] .dqc{transform:rotate(180deg);color:var(--oi-soft)}
-@container (min-width:480px){.dq>summary{grid-template-columns:172px minmax(0,1fr) 16px;grid-template-areas:"q s c";gap:12px;align-items:first baseline}
- .dq .q{font-size:var(--oi-fs-md);white-space:nowrap}.dq .dqc{align-self:center}}
-/* ITS DETAIL: the measures and their values, then one discreet source line */
-.dm{padding:0 2px 12px}
-.mr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:6px 0;font-size:var(--oi-fs-sm)}
-.mr .mn{color:var(--oi-sub);white-space:nowrap}
-.mr .mv{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 10px;text-align:right}
-.mr .mv i{font-style:normal;color:var(--oi-sub)}.mr .mv b{color:var(--oi-text);font-weight:600;white-space:nowrap}
-.mr .mv .na{color:var(--oi-dim)}.mr .mv b.pos{color:var(--oi-up)}.mr .mv b.neg{color:var(--oi-down)}
-.mr .mv b.abs{color:var(--oi-dim);font-weight:400}
-.mr .strip{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px}.mr .strip span{white-space:nowrap}
-.mr .strip em{font-style:normal;color:var(--oi-dim);font-weight:400;margin-right:5px}
-.msrc{padding-top:6px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
-@container (min-width:480px){.dm{padding-left:186px}}
-.lsx{display:flex;gap:0;margin:0 0 10px;padding:3px;border-radius:12px;background:#0F0F11;border:1px solid var(--oi-chip)}
+""" + DATA_ROWS_CSS + """.lsx{display:flex;gap:0;margin:0 0 10px;padding:3px;border-radius:12px;background:#0F0F11;border:1px solid var(--oi-chip)}
 .lsx button{flex:1;min-height:36px;border-radius:9px;border:0;background:transparent;color:var(--oi-sub);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .lsx button.l{background:rgba(74,222,128,.16);color:var(--oi-up)}.lsx button.s{background:rgba(251,113,133,.16);color:var(--oi-down)}
 .tb.prep .hr b .set{background:none;border:0;color:var(--oi-soft);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;padding:0}

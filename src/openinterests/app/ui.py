@@ -43,7 +43,13 @@ STRATEGY = "Momentum Breakout Swing"
 #: renommer ça en /markets »): `/markets/`, its file `markets/index.html`; the root, `/index.html` and `/screener.html`
 #: answer 301 (`dashboard_server.former_section`)
 MARKETS, MARKETS_FILE = "markets/", "markets/index.html"
-TABS = (("Markets", MARKETS), ("Watchlist", "watchlist/"), ("Portfolio", "portfolio/"))
+#: THREE TABS, HOME · MARKETS · PORTFOLIO (lot H1; D7, `openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md`:
+#: « Home, Markets, Portfolio »): the Home at its own address, `/home/` (its file `home/index.html`) — the site's root
+#: leads there (`dashboard_server.former_section`). The Watchlist leaves the bar (`81-trading-intelligence/
+#: RETRAIT-SURFACES.md`: Library, Builder, Follow and the public profiles out of the interface, their code and data kept):
+#: every `/watchlist/…` address answers 301 to the Home
+HOME, HOME_FILE = "home/", "home/index.html"
+TABS = (("Home", HOME), ("Markets", MARKETS), ("Portfolio", "portfolio/"))
 #: THE PHONE'S BOTTOM BAR, THE SAME THREE (N1): Search leaves it for the top bar, an icon beside the account chip
 PHONE_TABS = TABS
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
@@ -691,6 +697,8 @@ ICON_COPY = ('<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" 
              '<path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"></path></svg>')
 ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>'
 TAB_ICONS = {
+    #: THE HOME'S, AS THE VALIDATED D7 MOCKUPS DRAW IT (`77-trade-like-a-machine/v2/build/D7/gen_d7.py`, `nav_i`)
+    "Home": '<path d="M4 11l8-6 8 6v8H4z"></path>',
     "Markets": '<path d="M4 6h16M4 12h10M4 18h6"></path>',
     "Search": '<circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path>',
     "Watchlist": '<path d="M12 4.5l8 4-8 4-8-4z"></path><path d="M4 13l8 4 8-4"></path>',
@@ -1034,7 +1042,7 @@ try{var tn=document.querySelector("nav.desk a.on"),here=tn?tn.textContent.trim()
   if(/^\/asset\//.test(location.pathname)){var was=sessionStorage.getItem("oi.tab");
     if(was&&was!==here)[].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){
       a.classList.toggle("on",a.textContent.trim()===was);});}
-  else if(here==="Markets"||here==="Watchlist"||here==="Portfolio")sessionStorage.setItem("oi.tab",here);}catch(x){}
+  else if(here==="Home"||here==="Markets"||here==="Portfolio")sessionStorage.setItem("oi.tab",here);}catch(x){}
 //: THE RISK PROFILE AS SAVED, NOW (Vincent, 2026-11-10: « il ne s'enlève pas automatiquement une fois que j'ai rempli
 //: les trois étapes »): the page is the minute's render — its card « Risk profile · N of 3 » and its green dots are
 //: read again from the Profile at once, and after each refresh in place; complete, they go
@@ -2008,7 +2016,7 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
           wide: bool = False, heading: bool = True, common: bool = False) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
     its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). ONE GRID (framing 61, N1): the top bar —
-    Markets · Watchlist · Portfolio, Search, the account chip — on the content's left edge; the network in the account
+    Home · Markets · Portfolio (lot H1), Search, the account chip — on the content's left edge; the network in the account
     menu (N3), « Testnet », never Mainnet (Vincent, 2026-10-19). On a phone the bar names the page (`heading`), its
     search and its chip; the tabs at the bottom. A COMMON PAGE (`common`, plan A3, lot 2) — the same bytes for everybody
     — says it waits for its account's part (`data-oi-part`), the chip's place a skeleton."""

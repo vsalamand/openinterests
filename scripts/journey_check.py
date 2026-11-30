@@ -32,7 +32,7 @@ import os
 import sys
 from pathlib import Path
 
-PAGES = (("markets", "markets/"), ("watchlist", "watchlist/"), ("library", "watchlist/library/"),
+PAGES = (("home", "home/"), ("markets", "markets/"),
          ("search", "search.html"), ("asset-btc", "asset/btc/"), ("asset-eth", "asset/eth/"),
          ("portfolio", "portfolio/"), ("journal", "portfolio/journal/"), ("risk", "portfolio/risk/"),
          ("settings", "portfolio/settings/"))

@@ -1,0 +1,418 @@
+"""THE HOME (lot H1; framing `openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md` — « Vivante n'est pas
+exécutable », the D7 brief, « D7 — GO WITH CONDITIONS »: O62, O63, O64, O59 —, the validated mockups
+`77-trade-like-a-machine/v2/build/D7/`, the removal plan `81-trading-intelligence/RETRAIT-SURFACES.md`).
+
+On a real capture's facts (357 markets) and the engine's views of a close (`hypotheses.view`; `tests/home_scene.py`):
+the page per state — no hypothesis, zero, one, several Ready, all out of their zone, the capture late —, the order, the
+counts, the Market Outlook's sums and access, the carousel's rules; the nav Home · Markets · Portfolio; the Watchlist's
+addresses to the Home; the strategy editor's service and Notifications kept; the Home's import graph."""
+from __future__ import annotations
+
+import ast
+import functools
+import http.client
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+from decimal import Decimal as D
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from openinterests.app import home_page, ui
+from openinterests.ideas import home_ideas, hypotheses as hx
+from tests import home_scene as S
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def _network(monkeypatch):
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+
+
+def _read(state):
+    return home_ideas.read(S.views(state), S.prices(), S.RULES, current=state != "stale")
+
+
+def _ideas(html):
+    return re.search(r'<section class="ti7".*?</section>', html, re.S).group(0)
+
+
+def _cards(html):
+    return re.findall(r'<a class="rd7[^"]*"[^>]*>.*?</a>', _ideas(html), re.S)
+
+
+def _text(x):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x)).strip()
+
+
+# -- the page per state ---------------------------------------------------------------------------------------------
+
+def test_no_hypothesis_the_design_system_s_empty_line_and_the_outlook_never_an_invented_idea():
+    html = S.page("none")
+    ideas = _ideas(html)
+    assert '<div class="empty">No ideas</div>' in ideas
+    assert "Ready" not in _text(ideas) and "Watching" not in _text(ideas) and "See all" not in ideas
+    #: NO PASS YET: no « Updated » it never did — its next close only
+    assert re.search(r'<span class="st7">next \d\d:\d\d UTC</span>', ideas) and "Updated" not in ideas
+    assert '<section class="ol7"' in html
+
+
+def test_zero_ready_the_watching_fill_the_set_five_then_see_all():
+    html = S.page("watching")
+    ideas = _ideas(html)
+    assert "Ready" not in _text(ideas) and "data-car" not in ideas
+    rows = re.findall(r'<a class="wt7" href="([^"]+)"( hidden)?>', ideas)
+    assert len(rows) == 7 and [bool(h) for _, h in rows] == [False] * 5 + [True] * 2
+    assert '<button type="button" class="all7" data-all>See all 7<i>›</i></button>' in ideas
+    #: HELD FROM PUBLICATION (spec §9.4): Stocks and Indices never shown
+    assert "/asset/xyz-googl/" not in ideas and "/asset/xyz-sp500/" not in ideas
+
+
+def test_one_ready_a_list_never_a_carousel_in_zone_with_its_i():
+    html = S.page("one")
+    cards = _cards(html)
+    assert len(cards) == 1 and "data-car" not in _ideas(html) and 'id="cnt7"' not in html
+    assert "1 Ready · 1 in zone" in _text(_ideas(html))
+    c = cards[0]
+    assert 'class="rd7"' in c and 'href="/asset/paxg/"' in c and "Broke below $3,630.0" in c
+    assert 'In zone<button type="button" class="oii"' in c and home_page.IN_ZONE_I.replace("'", "&#x27;") in c
+    assert re.findall(r"<em>(\w+)</em><b>", c) == ["Entry", "Stop", "Target", "RR"]
+    assert "Copy trade" not in html
+
+
+def test_several_ready_in_zone_first_a_carousel_from_three_with_its_counter():
+    html = S.page("several")
+    ideas = _ideas(html)
+    assert '<div class="rg7 car" data-car>' in ideas
+    assert '<em class="cnt7" id="cnt7" aria-live="polite">1 / 4</em>' in ideas
+    assert "4 Ready · 2 in zone" in _text(ideas)
+    states = ["in" if 'class="z7 in"' in c else "out" for c in _cards(html)]
+    assert states == ["in", "in", "out", "out"]
+    assert [c.split('class="rd7', 1)[1][:5] for c in _cards(html)][2:] == [' mute'] * 2
+    #: THE WATCHING OF A MARKET WITH A READY ARE NOT SHOWN TWICE; A MARKET, ONE IDEA IN VIEW
+    coins = re.findall(r'href="/asset/([^/]+)/"', ideas)
+    assert len(coins) == len(set(coins))
+
+
+def test_all_out_of_zone_muted_their_distance_to_the_zone_a_link_and_no_copy_trade():
+    """« Vivante n'est pas exécutable » (D6), O62: « 4 Ready · 0 in zone »."""
+    html = S.page("out")
+    assert "4 Ready · 0 in zone" in _text(_ideas(html))
+    for c in _cards(html):
+        assert 'class="rd7 mute"' in c and re.search(r'href="/asset/[a-z0-9-]+/"', c)
+        assert re.search(r'Out of zone · \d+\.\d %', c) and "In zone" not in c
+    assert "Copy trade" not in html
+
+
+def test_stale_data_never_in_zone_not_checked_since_and_data_delayed():
+    html = S.page("stale")
+    cap, _b, _f = S.real()
+    at = home_page._when(cap["t_ms"], "%H:%M")
+    assert "In zone" not in html and f"Not checked since {at}" in _ideas(html)
+    assert "Data delayed" in html and f"Updated {home_page._when(S.close_ms(), '%H:%M')}" in _ideas(html)
+    assert "1 Ready" in _text(_ideas(html)) and "in zone" not in _text(_ideas(html))   # O62: never counted on it
+    assert all('class="rd7 mute"' in c for c in _cards(html))
+
+
+def test_ideas_held_from_publication_are_not_shown():
+    """Spec §9.4: the engine's `publishable` — Stocks and Indices held until their session rule."""
+    held = [S.view("SOL", "long", hx.BREAK, "71.50", elements={}, atr="0.1", plan=S.OUT_SOL, publishable=False),
+            S.view("xyz:GOOGL", "long", hx.BREAK, "290.00", elements={}, atr="0.1", universe="Stocks",
+                   publishable=False)]
+    got = home_ideas.read(held, S.prices(), S.RULES, current=True)
+    assert got["ready"] == [] and got["watching"] == [] and got["counts"] == {"ready": 0, "executable": 0}
+
+
+# -- the order and the counts ---------------------------------------------------------------------------------------
+
+def test_which_five_watching_is_the_engine_s_selection_shown_by_distance_in_percent():
+    """Coordinator's decision (2026-11-30, O57, O60): WHICH five appear is the engine's (`hypotheses.home`: the count,
+    fewer not read, the distance in Daily ATR); the Home DISPLAYS them by the distance in %, nearest first — ENA, 1.0 %
+    away but last of the engine's ranking, only behind « See all »."""
+    got = _read("watching")
+    engine = hx.home([home_ideas._thawed(v) for v in S.views("watching")], S.RULES)
+    five = [x["coin"] for x in got["watching"][:5]]
+    assert sorted(five) == sorted(v["coin"] for v in engine["watching"]) == ["HYPE", "LIT", "TAO", "WLFI", "XRP"]
+    assert five == ["XRP", "HYPE", "WLFI", "TAO", "LIT"]          # 0.3, then 2.0 (the engine's order kept), 4.2
+    assert [x["coin"] for x in got["watching"][5:]] == ["ENA", "DOGE"]
+    html = S.page("watching")
+    assert re.findall(r'<a class="wt7" href="/asset/([^/]+)/" hidden>', html) == ["ena", "doge"]
+    #: THE SAME WHATEVER THE INPUT'S ORDER
+    again = home_ideas.read(list(reversed(S.views("watching"))), S.prices(), S.RULES, current=True)
+    assert [x["coin"] for x in again["watching"]] == [x["coin"] for x in got["watching"]]
+
+
+def test_the_ready_executable_first_then_the_others_each_in_the_engine_s_order():
+    got = _read("several")
+    assert [(x["coin"], x["zone"]["state"]) for x in got["ready"]] == [
+        ("PAXG", "in"), ("xyz:GOLD", "in"), ("AAVE", "out"), ("kPEPE", "out")]     # engine: AAVE, PAXG, kPEPE, GOLD
+    assert got["counts"] == {"ready": 4, "executable": 2}
+    assert [x["coin"] for x in _read("out")["ready"]] == ["SOL", "AAVE", "kPEPE", "xyz:GOLD"]
+
+
+def test_the_zone_is_the_engine_s_execution_on_each_side():
+    """The one function the server's pre-send control reads (O59): a long below its close, toward its stop."""
+    sol = next(x for x in _read("out")["ready"] if x["coin"] == "SOL")
+    assert sol["zone"]["state"] == "out" and sol["zone"]["toward"] == "stop"
+    assert hx.execution({"close": "72.00", "worst": "73.50"}, "long", sol["price"])["toward"] == "stop"
+    assert round(sol["zone"]["gap"], 2) == round((D("72.00") - sol["price"]) / sol["price"] * 100, 2)
+
+
+def test_five_watching_is_the_rules_file_s():
+    assert home_page.WATCHING_SHOWN == hx.parameters(S.RULES)["home_watching"]
+
+
+def test_the_retail_words_are_the_spec_s():
+    x = {"scenario": hx.BREAK, "side": "long", "level": D("281")}
+    p = ui.price_text
+    assert home_ideas.watch_words(x, p) == "Break above $281.00" and home_ideas.ready_words(x, p) == "Broke above $281.00"
+    x.update(side="short")
+    assert home_ideas.watch_words(x, p) == "Break below $281.00" and home_ideas.ready_words(x, p) == "Broke below $281.00"
+    x.update(scenario=hx.BOUNCE, side="long")
+    assert home_ideas.watch_words(x, p) == "Bounce from $281.00" and home_ideas.ready_words(x, p) == "Held $281.00"
+    x.update(side="short")
+    assert home_ideas.watch_words(x, p) == "Rejection at $281.00" and home_ideas.ready_words(x, p) == "Rejected at $281.00"
+
+
+# -- the Market Outlook ---------------------------------------------------------------------------------------------
+
+def _strip(x):
+    return {w: int(n) for w, n in re.findall(r"<span><em>([^<]+)</em>(\d+)</span>", x)}
+
+
+def test_the_outlook_s_counts_sum_to_markets_with_not_read_at_the_top_and_in_each_universe():
+    html = S.page("watching")
+    ol = re.search(r'<section class="ol7".*?</section>', html, re.S).group(0)
+    top = re.search(r'<span class="mn">Markets · (\d+)</span><span class="mv">(<span class="strip">.*?</span></span>)', ol)
+    n, k = int(top.group(1)), _strip(top.group(2))
+    assert sum(k.values()) == n and n > 50
+    unis = re.findall(r'<details class="dq" data-u="([^"]+)">.*?<span class="mn">Markets · (\d+)</span>'
+                      r'<span class="mv">(<span class="strip">.*?</span>)</span></div></div></details>', ol, re.S)
+    assert [u for u, _, _ in unis][:3] == ["Crypto", "Stocks", "Commodities"]
+    for _u, nu, strip in unis:
+        assert sum(_strip(strip).values()) == int(nu)
+    got = home_page.outlook_counts(S.rows())
+    assert n == sum(nu for _u, _k, nu in got["universes"]) + (got["all"][0]["not_read"]
+                                                                - sum(k["not_read"] for _u, k, _n in got["universes"]))
+
+
+def test_the_outlook_on_a_late_capture_counts_every_market_not_read_never_a_zero_universe():
+    from openinterests.app import columns
+    cap, bases, facts = S.real()
+    rows = columns.facts(cap, bases, facts, now_ms=cap["t_ms"] + 3_600_000)     # stale: every value None
+    k, n = home_page.outlook_counts(rows)["all"]
+    assert n == k["not_read"] == len(rows) and not home_page.outlook_counts(rows)["universes"]
+
+
+def test_the_outlook_is_one_function_fed_by_the_market_reading_alone():
+    """Its composition may change without touching Trade Ideas (coordinator, 2026-11-30): `outlook_section` reads
+    `market_reading.outlook` and `reading` only."""
+    src = ast.parse((ROOT / "src/openinterests/app/home_page.py").read_text())
+    fns = {f.name: f for f in src.body if isinstance(f, ast.FunctionDef)}
+    called = {n.attr for f in ("outlook_section", "outlook_counts") for n in ast.walk(fns[f])
+              if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "market_reading"}
+    assert called == {"outlook", "reading"}
+    for name in ("trade_ideas", "ready_item", "watch_item"):
+        assert "market_reading" not in ast.unparse(fns[name])
+
+
+def test_o64_the_outlook_s_rows_are_native_disclosures_reachable_by_keyboard_at_touch_height():
+    html = S.page("watching")
+    ol = re.search(r'<section class="ol7" aria-labelledby="h7ol">.*?</section>', html, re.S).group(0)
+    assert ol.count('<details class="dq"') == ol.count("<summary>") >= 5
+    assert "tabindex" not in ol and 'aria-hidden="true"' in ol                    # the chevron alone hidden
+    assert ".bx7.un .dq>summary{min-height:48px}" in home_page.CSS
+    assert "<details" in ol and " open" not in ol                                 # closed: the Home not weighed
+
+
+# -- the carousel (O63) ---------------------------------------------------------------------------------------------
+
+def test_o63_the_carousel_never_scrolls_by_itself_and_keeps_the_card_viewed():
+    js = home_page.JS
+    for never in ("setInterval", "setTimeout", "smooth", "scrollIntoView", "scrollBy"):
+        assert never not in js, never
+    assert 'sessionStorage.setItem(K,x.dataset.id)' in js and "window.oiInPlace=" in js
+    assert "back();return true;" in js                       # after the page's own refresh, the card viewed again
+    #: THE CARDS CARRY THE IDEA'S IDENTITY, the one the page keeps
+    assert all(re.search(r'data-id="[^"]+:short:(break|bounce):\d+"', c) for c in _cards(S.page("several")))
+
+
+def test_the_page_refreshes_in_place_through_its_own_hook():
+    """`ui.LIVE_JS`'s `again` lets a page that defines `oiInPlace` draw its new version — never a reload that would lose
+    the card viewed and the rows opened."""
+    js = ui.assets()[ui.SCRIPT_FILE]
+    assert "window.oiInPlace&&window.oiInPlace(nw)" in js
+
+
+# -- the nav, the addresses -----------------------------------------------------------------------------------------
+
+def test_the_nav_is_home_markets_portfolio_and_the_home_lights_home():
+    assert [t for t, _ in ui.TABS] == ["Home", "Markets", "Portfolio"] and ui.PHONE_TABS == ui.TABS
+    html = S.page("none")
+    desk = re.search(r'<nav class="desk">(.*?)</nav>', html).group(1)
+    tabs = re.search(r'<nav class="tabs">(.*?)</nav>', html).group(1)
+    assert re.findall(r'href="([^"]+)">(\w+)</a>', desk) == [("home/", "Home"), ("markets/", "Markets"),
+                                                             ("portfolio/", "Portfolio")]
+    assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Home", "Markets", "Portfolio"]
+    assert '<a class="on" href="home/">Home</a>' in desk and "Watchlist" not in desk + tabs
+    assert '<html lang="en" data-oi-part="wait">' in html and "data-oi-chip" in html     # nobody's page
+
+
+def _dashboard():
+    spec = importlib.util.spec_from_file_location("dashboard_server_home", ROOT / "scripts/machine/dashboard_server.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+class _Editor(BaseHTTPRequestHandler):
+    """The strategy editor's port: answers its API, and Notifications' page for a session without a trader."""
+
+    def log_message(self, *a):
+        return
+
+    def do_GET(self):
+        body = (b"<!doctype html><p>notifications by the editor" if self.path.startswith("/api/strategies/page")
+                else json.dumps({"editor": self.path}).encode())
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html" if self.path.startswith("/api/strategies/page")
+                         else "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@pytest.fixture
+def served(tmp_path, monkeypatch):
+    monkeypatch.delenv("OI_ACCOUNT_MODE", raising=False)
+    D_ = _dashboard()
+    editor = ThreadingHTTPServer(("127.0.0.1", 0), _Editor)
+    threading.Thread(target=editor.serve_forever, daemon=True).start()
+    site = tmp_path / "site"
+    for rel, text in (("home/index.html", "the home"), ("watchlist/index.html", "stale ideas"),
+                      ("watchlist/library/index.html", "stale library"), ("index.html", "stale root"),
+                      ("watchlist/a-pub/index.html", "stale strategy"),
+                      ("profile/notifications/index.html", "notifications of the minute")):
+        (site / rel).parent.mkdir(parents=True, exist_ok=True)
+        (site / rel).write_text(f"<!doctype html><p>{text}")
+    handler = type("H", (D_.Handler,), {"api_port": 9, "strategies_port": editor.server_address[1]})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(site)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server.server_address[1]
+    server.shutdown()
+    editor.shutdown()
+
+
+def _get(port, path, method="GET"):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    c.putrequest(method, path, skip_accept_encoding=True)
+    c.endheaders()
+    r = c.getresponse()
+    return r.status, r.getheader("Location"), r.read().decode("utf-8", "replace")
+
+
+@pytest.mark.parametrize("path", ("/watchlist/", "/watchlist/library/", "/watchlist/library/?followed=1",
+                                  "/watchlist/a-pub/", "/watchlist/a-pub/simple/", "/watchlist/a-pub/edit/",
+                                  "/watchlist/new/", "/watchlist/by/0xabc/", "/watchlist", "/WATCHLIST/a-pub/",
+                                  "//watchlist/a-pub/", "/x/../watchlist/a-pub/", "/%77atchlist/library/",
+                                  "/strategies/", "/strategies/library/?followed=1", "/strategies/a-pub/",
+                                  "/", "/index.html", "/portfolio/playbook/"))
+def test_every_watchlist_address_the_root_and_the_playbook_lead_to_the_home(served, path):
+    """RETRAIT-SURFACES §2: before the relay to the editor, whatever was there, in any spelling."""
+    status, location, body = _get(served, path)
+    assert (status, location) == (301, "/home/") and "stale" not in body
+
+
+def test_the_home_is_served_and_markets_former_file_still_leads_to_markets(served):
+    assert _get(served, "/home/")[0] == 200 and "the home" in _get(served, "/home/")[2]
+    assert _get(served, "/screener.html?a=b")[:2] == (301, "/markets/?a=b")
+    assert _get(served, "/", "HEAD")[:2] == (301, "/home/")
+
+
+def test_the_strategy_editor_s_api_and_notifications_are_kept(served):
+    """RETRAIT-SURFACES « Ce qui doit rester »: `/api/strategies/*` still the editor's (the ticket's Stop and Target
+    windows, `/api/strategies/assisted`), Notifications still served."""
+    for path in ("/api/strategies/assisted", "/api/strategies/x/follow"):
+        status, location, body = _get(served, path)
+        assert status == 200 and location is None and json.loads(body) == {"editor": path}
+    status, location, body = _get(served, "/profile/notifications/")
+    assert status == 200 and location is None and "notifications of the minute" in body
+
+
+def test_the_minute_s_render_still_writes_notifications_and_the_editor_s_service_is_still_deployed(tmp_path):
+    from openinterests.account import files as af
+    from openinterests.app import strategy_pages
+    with af.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"):
+        files = strategy_pages.render(tmp_path, fiches=[], now_ms=1_794_300_000_000)
+    assert "profile/notifications/index.html" in files and "Notifications" in files["profile/notifications/index.html"]
+    paper = (ROOT / "scripts/machine/paper.py").read_text()
+    assert "strategy_pages.render(live[\"root\"]" in paper
+    assert "openinterests-strategy-editor" in (ROOT / "scripts/deploy_testnet.sh").read_text()
+
+
+def test_the_common_pass_renders_the_home_for_everybody():
+    from openinterests.app import pages
+    assert ui.HOME_FILE == "home/index.html" and ui.HOME_FILE in pages.COMMON_FILES
+    assert _dashboard().PUBLIC.fullmatch("home/index.html")
+
+
+def test_the_asset_page_ignores_from_ideas():
+    """RETRAIT-SURFACES §3: no « Ideas · Followed » pane any more — the Markets column, as any other way in."""
+    src = (ROOT / "src/openinterests/app/web_decide.py").read_text()
+    assert 'from_ideas = origin == "ideas"' not in src and src.count("from_ideas = False") == 2
+
+
+# -- the import graph -----------------------------------------------------------------------------------------------
+
+FORBIDDEN = ("openinterests.account", "openinterests.execution", "openinterests.notify")
+
+
+def test_the_home_s_modules_import_no_account_order_execution_or_notify_module():
+    for f in ("src/openinterests/app/home_page.py", "src/openinterests/ideas/home_ideas.py"):
+        tree = ast.parse((ROOT / f).read_text())
+        names = {(n.module or "") + "." + a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
+                 for a in n.names} | {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        assert not [n for n in names if n.startswith(FORBIDDEN + ("openinterests.orders",))], (f, names)
+
+
+def test_reading_the_home_s_ideas_loads_no_account_execution_notify_or_page_module():
+    run = ("import sys\nfrom openinterests.ideas import home_ideas\n"
+           "from openinterests.ideas import system_rules\n"
+           "home_ideas.read([], {}, system_rules.latest('break-bounce'), current=True)\nprint('\\n'.join(sorted(sys.modules)))")
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    out = subprocess.run([sys.executable, "-c", run], capture_output=True, text=True, env=env)
+    assert out.returncode == 0, out.stderr
+    loaded = set(out.stdout.split())
+    assert "openinterests.ideas.hypotheses" in loaded
+    assert sorted(m for m in loaded if m.startswith(FORBIDDEN + ("openinterests.app",))) == []
+
+
+def test_the_home_reads_no_personal_file(tmp_path, caplog):
+    """Nobody's page (plan A3): rendered by the common pass, it asks no account's file — the registry and the capture
+    only."""
+    import logging
+    from openinterests.app import pages
+    caplog.set_level(logging.ERROR)
+    cap, bases, facts = S.real()
+    html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
+    assert '<div class="empty">No ideas</div>' in html          # no pass yet: no idea, never an invented one
+    assert not [r for r in caplog.records if "no account named" in r.getMessage() or "home ideas" in r.getMessage()]
+
+
+def test_the_home_reads_the_pass_s_document(tmp_path):
+    from openinterests.app import pages
+    (tmp_path / home_ideas.VIEWS).parent.mkdir(parents=True)
+    (tmp_path / home_ideas.VIEWS).write_text(json.dumps(S.doc("several")))
+    cap, bases, facts = S.real()
+    html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
+    assert "4 Ready · 2 in zone" in _text(_ideas(html)) and len(_cards(html)) == 4
+    assert f"Updated {home_page._when(S.close_ms(), '%H:%M')}" in _ideas(html)
+    (tmp_path / home_ideas.VIEWS).write_text("{torn")
+    assert '<div class="empty">No ideas</div>' in pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"])

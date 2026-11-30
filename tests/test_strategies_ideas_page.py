@@ -255,8 +255,9 @@ def test_the_section_is_named_watchlist_its_objects_stay_strategies(tmp_path):
     fiche = files[f"watchlist/{SHORT}/index.html"]
     assert "<title>Watchlist · Open Interests</title>" in ideas_
     for html in (ideas_, library, fiche, files["watchlist/new/index.html"]):
-        assert '<a class="on" href="watchlist/">Watchlist</a>' in html            # the desktop's tab, lit
-        assert re.search(r'<a class="on" href="watchlist/"><svg[^>]*>.*?</svg>Watchlist</a>', html)   # the phone's
+        #: THE WATCHLIST OUT OF THE BAR (lot H1, RETRAIT-SURFACES): its pages' code kept, no tab of theirs, none lit
+        nav = re.search(r'<nav class="desk">(.*?)</nav>', html).group(1)
+        assert "Watchlist" not in nav and 'class="on"' not in nav
         assert ">Strategies</a>" not in html
     for html in (ideas_, library):
         assert "<h1>Watchlist</h1>" in html and "<h1>Strategies" not in html

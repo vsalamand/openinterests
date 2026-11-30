@@ -61,7 +61,7 @@ PAGES_PATH = "/api/account/pages"
 #: other file (a scan, a chart…). EXCEPT THE COMMON PAGES (plan A3, lot 2): Markets, Search, Ideas and Library, rendered
 #: once for nobody, their account's part asked by the page — the render's list (`pages.COMMON_FILES`), compared by a test
 PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|lwc\.js|markets/index\.html|search\.html|search\.json|watchlist/index\.html"
-                    r"|watchlist/library/index\.html")
+                    r"|watchlist/library/index\.html|home/index\.html")
 #: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
 #: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported here:
 #: ENFORCED ON THE PAGES THAT SIGN (trading plan, lot L6) — the asset's page and Settings, by the desk that renders them
@@ -180,8 +180,8 @@ _STRATEGY_PAGE = re.compile(r"^/watchlist/(?:(?!edit/|preview/)[a-z0-9-]+/(?:(?:
 _MOVED = {"/positions.html": "/portfolio/", "/journal.html": "/portfolio/journal/",
           "/performance.html": "/portfolio/journal/", "/profile/capital": "/portfolio/risk/",
           "/profile/capital/": "/portfolio/risk/", "/profile/capital/index.html": "/portfolio/risk/",
-          **dict.fromkeys(("/portfolio/playbook", "/portfolio/playbook/", "/portfolio/playbook/index.html"),
-                          "/watchlist/library/?followed=1")}
+          #: THE PLAYBOOK, LIBRARY'S « FOLLOWED » SINCE: the Home, the Watchlist out of the interface (lot H1)
+          **dict.fromkeys(("/portfolio/playbook", "/portfolio/playbook/", "/portfolio/playbook/index.html"), "/home/")}
 
 
 def former_address(path: str):
@@ -205,30 +205,38 @@ def former_address(path: str):
 #: `/strategies/`; a bookmark, a Telegram link, a tab left open lead to the same page under `/watchlist/`, the query kept.
 #: The API (`/api/strategies/…`) does not move
 FORMER_SECTION, SECTION = "strategies", "/watchlist/"
-#: MARKETS' FORMER ADDRESSES (until 2026-11-18; Vincent, on `/index.html`: « tu pourras renommer ça en /markets »): the
-#: site's root, its `index.html` and Markets' former file `screener.html` — a bookmark, the SSH tunnel's habit,
-#: Telegram's older links — lead to Markets at its address, the query kept. Files, judged whole: no section's prefix
-FORMER_PAGES, MARKETS = (".", "index.html", "screener.html"), "/markets/"
+#: THE WATCHLIST OUT OF THE INTERFACE (lot H1; `openinterests-reviews/81-trading-intelligence/RETRAIT-SURFACES.md`: Library,
+#: Builder, Follow and the public profiles removed from the interface, their code, data and the strategy editor's service
+#: kept): every page under `/watchlist/` — and under its former `/strategies/` — answers 301 to the Home, judged before
+#: the relay to the strategy editor; `/api/strategies/…` untouched
+GONE_SECTIONS, HOME = ("watchlist", FORMER_SECTION), "/home/"
+#: MARKETS' FORMER ADDRESSES (until 2026-11-18; Vincent, on `/index.html`: « tu pourras renommer ça en /markets »):
+#: Markets' former file `screener.html` — Telegram's older links — leads to Markets at its address, the query kept. THE
+#: SITE'S ROOT AND ITS `index.html` LEAD TO THE HOME (lot H1: Home · Markets · Portfolio). Files, judged whole
+FORMER_PAGES, MARKETS = ("screener.html",), "/markets/"
+ROOT_PAGES = (".", "index.html")
 
 
 def former_section(handler) -> "str | None":
-    """A FORMER ADDRESS OF THE WATCHLIST OR OF MARKETS → its address now, or None. Judged on the path the server resolves
+    """A FORMER ADDRESS → its address now, or None: the root → the Home; `screener.html` → Markets, its query kept; any
+    page of the Watchlist (or its former `/strategies/`) → the Home. Judged on the path the server resolves
     (`translate_path`: doubled, dotted or climbing segments, an escaped letter or slash, the letters' case — any spelling
     reaching the former folder or file), the Watchlist's by its prefix alone, before any file, account or strategy is
     looked up: the same answer whether a strategy exists or not, whoever asks (plan A6, lot 10) — and never a file an
-    earlier render left there. The rest of the path and the query escaped again: no address writes a header of its own."""
+    earlier render left there. The query escaped again: no address writes a header of its own."""
     from urllib.parse import quote
     resolved = handler.translate_path(handler.path)
     rel = os.path.relpath(resolved, handler.directory).replace(os.sep, "/")
     query = handler.path.split("#", 1)[0].partition("?")[2]
     query = f"?{quote(query, safe='=&;%+,/:@!$*()~-._')}" if query else ""
+    if rel.lower() in ROOT_PAGES:
+        return HOME
     if rel.lower() in FORMER_PAGES:
         return MARKETS + query
-    head, _, rest = rel.partition("/")
-    if head.lower() != FORMER_SECTION:
-        return None
-    rest = quote(rest, safe="/", errors="surrogatepass") + ("/" if rest and resolved.endswith("/") else "")
-    return SECTION + rest + query
+    head, _, _rest = rel.partition("/")
+    if head.lower() in GONE_SECTIONS:
+        return HOME
+    return None
 
 
 class Handler(SimpleHTTPRequestHandler):

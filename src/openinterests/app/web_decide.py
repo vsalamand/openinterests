@@ -2164,8 +2164,8 @@ class Desk:
             seen = {}
         states, hrefs = dict(seen.get("words") or {}), dict(seen.get("hrefs") or {})
         books = " ".join(f"{v}:{pair}" for v, (pair, _scale) in sorted(lists.sources(coin).items()))
-        #: OPENED FROM STRATEGIES › IDEAS (Strategies › Ideas mandate §5.1): its list on the left, not a Markets column
-        from_ideas = origin == "ideas"
+        #: OPENED FROM STRATEGIES › IDEAS (Strategies › Ideas mandate §5.1) NO MORE: the Watchlist out of the interface
+        from_ideas = False                              # `?from=ideas` ignored: no Ideas pane (lot H1, RETRAIT-SURFACES §3)
         try:
             o = int(origin) if origin not in (None, "") and not from_ideas else None
         except (TypeError, ValueError):
@@ -2218,7 +2218,7 @@ class Desk:
         now_ms = int(self.clock() * 1000)
         cap, bases, extra, left = self._left_table(root, now_ms, per=False)
         books = " ".join(f"{v}:{pair}" for v, (pair, _scale) in sorted(lists.sources(coin).items()))
-        from_ideas = origin == "ideas"
+        from_ideas = False                              # `?from=ideas` ignored: no Ideas pane (lot H1, RETRAIT-SURFACES §3)
         try:
             o = int(origin) if origin not in (None, "") and not from_ideas else None
         except (TypeError, ValueError):
