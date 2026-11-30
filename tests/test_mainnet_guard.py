@@ -197,6 +197,43 @@ def test_replace_reads_its_proof_before_it_builds_anything():
     assert prepare.index("build_release") < prepare.index("preconditions")   # why `prepare` asks
 
 
+#: `inspect` (dossier 79, lot 2 B): the installer's read for a diagnosis passes as `check` does — this exact gesture
+INSPECT = "bash /root/openinterests/deploy/mainnet-env.sh inspect"
+
+
+def test_the_installer_s_inspect_passes_without_a_click_as_check_does():
+    assert _reason(f'{KIT} "{INSPECT}"') is None
+    assert _reason(f"{KIT} '{INSPECT}'") is None
+
+
+@pytest.mark.parametrize("remote", [
+    "bash /root/openinterests/deploy/mainnet-env.sh inspector",                        # another verb, unknown
+    "bash /root/openinterests/deploy/mainnet-env.sh status",
+    "bash /root/openinterests/deploy/mainnet-env.sh",
+    f"{INSPECT} {MAIN_SHA}",                                                            # an argument after it
+    f"{INSPECT} --all",
+    f"{INSPECT} check",
+    f"{INSPECT} > /root/inspect.txt",                                                   # a redirection that writes
+    f"{INSPECT} > /srv/openinterests-mainnet/current/x",
+    f"{INSPECT} 2> /var/lib/openinterests-mainnet/x",
+    f"{INSPECT}; rm -rf /var/lib/openinterests-mainnet/journal",                       # a chain to a gesture
+    f"{INSPECT} && systemctl stop openinterests-mainnet-approval.service",
+    f"{INSPECT} | tee /root/inspect.txt",
+    f"{INSPECT} | bash",
+    f"{INSPECT} || bash /root/openinterests/deploy/mainnet-env.sh rollback",
+    f"bash /root/openinterests/deploy/mainnet-env.sh $(echo inspect)",                  # a substitution
+    f"{INSPECT} $(touch /root/x)",
+    f"{INSPECT} `touch /root/x`",
+    "bash /tmp/deploy/mainnet-env.sh inspect",                                          # another copy of the script
+    "bash deploy/mainnet-env.sh inspect",
+    "bash /srv/openinterests-mainnet/current/deploy/mainnet-env.sh inspect",
+    "bash /root/mainnet-env.sh inspect",
+    "OI_MAINNET_SRV=/tmp/x bash /root/openinterests/deploy/mainnet-env.sh inspect",     # its paths moved
+])
+def test_a_variant_of_inspect_still_asks(remote):
+    assert _reason(f'{KIT} "{remote}"'), remote
+
+
 def test_without_main_s_auto_mode_rules_a_mainnet_read_asks():
     """Finding 2: until main's rules are installed, the classifier would judge alone."""
     assert "auto mode rules" in _reason(f"{KIT} 'readlink -f /srv/openinterests-mainnet/current'", installed=False)

@@ -49,10 +49,9 @@ H, H4, DAY = hx.H, hx.H4, hx.DAY
 SYSTEM = hx.SYSTEM
 #: WHERE THE VIEWS OF THE LAST CLOSE ARE WRITTEN, under the state root — `home_ideas.VIEWS`, the Home's reader
 VIEWS = f"hypotheses/{SYSTEM}-views.json"
-#: WHICH HYPOTHESIS WAS IN VIEW ON EACH MARKET AT EACH CLOSE, kept: one line a close, appended once, never rewritten —
-#: the Admin's « In view » (A1: a hypothesis in view, published, at its last living close), which the views file,
-#: rewritten at each close, cannot say afterwards
-IN_VIEW = f"hypotheses/{SYSTEM}-in-view.jsonl"
+#: EACH CLOSE'S SELECTION, kept: one line a close, appended once, never rewritten — the views file, rewritten at each
+#: close, cannot say it afterwards (O71, `selection_line`)
+SELECTION = f"hypotheses/{SYSTEM}-selection.jsonl"
 #: WHAT THE CLOSE BEING JUDGED WAS FIXED ON BY ITS FIRST ATTEMPT (`frozen_close`)
 CLOSE = f"hypotheses/{SYSTEM}-close.json"
 #: THE ROLE THIS PASS SAVES THE KEPT SERIES UNDER (`kept_candles._save`): never the temporary file of Markets' pass.
@@ -67,6 +66,25 @@ DAYS, LONG_DAYS = 800, 1_500
 BASE_TAKER = "0.00045"
 #: FUNDING HISTORY: Hyperliquid answers at most this many hours a request
 FUNDING_PAGE = 500
+
+
+#: THE UNIVERSES PUBLISHED IN V1, THE ONE LIST (O68, Vincent, 2026-11-30, night: « Documente explicitement les univers
+#: publiables, notamment le Forex […] Stocks et Indices restent non publiés tant que leur règle de séance n'est pas
+#: résolue »): Hyperliquid's types (`capture.CATEGORY`). Outside it a hypothesis is judged and written to the registry,
+#: never published, never sendable (`publishable`, `pre_send`). It only narrows the rules file's publication
+#: (`hypotheses.publishable`), never widens it. To align on `81-trading-intelligence/PERIMETRE-PUBLIABLE.md`.
+PUBLISHED_UNIVERSES = ("Crypto", "Commodities", "FX")
+
+
+def publishable(rules: dict, universe) -> tuple:
+    """`(published, why held)`: the rules file's publication (`hypotheses.publishable`: a session rule pending, a
+    universe not read), then the V1 perimeter (`PUBLISHED_UNIVERSES`)."""
+    ok, held = hx.publishable(rules, universe)
+    if not ok:
+        return ok, held
+    if universe not in PUBLISHED_UNIVERSES:
+        return False, f"{universe}: outside the V1 published perimeter (O68)"
+    return True, None
 
 
 class NotRead(Exception):
@@ -270,21 +288,35 @@ def write_views(root, doc: dict) -> Path:
     return p
 
 
-def record_in_view(root, close_ms: int, views: list) -> bool:
-    """One line for the close — `{close_ms, views: [[coin, identity, state, publishable]]}` — appended unless the close
-    already has one (a close run again adds nothing; its first line stands). Returns whether it was written."""
+def selection_line(close_ms: int, views: list, rules: dict) -> dict:
+    """O71 (Vincent, 2026-11-30, night: « Distingue l'hypothèse retenue par marché de celles effectivement affichées
+    dans la sélection Retail de la Home »), TWO STATUSES AT A CLOSE, NEVER ONE FOR THE OTHER:
+    - `retained`: per market judged, THE HYPOTHESIS THE ENGINE RETAINS FOR IT (`hypotheses.view`: its living Ready,
+      else its trigger nearest the price) — `[coin, identity, state, publishable]`, a held universe's included;
+    - `on_home`: THE HYPOTHESES OF THE HOME'S SELECTION (`hypotheses.home`, spec §6, D6: every Ready of a publishable
+      universe, then the first five Watching of the one ranking) — identities, in the engine's order.
+    Shown on the Home implies retained at that close; retained never implies shown (a held universe, a sixth
+    Watching). The Home's own display order and its « See all » are the page's, not a selection."""
+    sel = hx.home(views, rules)
+    return {"close_ms": close_ms,
+            "retained": [[v["coin"], v["identity"], v["state"], bool(v.get("publishable"))] for v in views],
+            "on_home": [v["identity"] for v in sel["ready"] + sel["watching"]]}
+
+
+def record_selection(root, close_ms: int, views: list, rules: dict) -> bool:
+    """The close's `selection_line`, appended unless the close already has one (a close run again adds nothing; its
+    first complete line stands). Returns whether it was written."""
     import fcntl
-    p = Path(root) / IN_VIEW
+    p = Path(root) / SELECTION
     p.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(p, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        if any(x.get("close_ms") == close_ms for x in in_view(root)):
+        if any(x.get("close_ms") == close_ms for x in selections(root)):
             return False
         size = os.fstat(fd).st_size
         torn = size > 0 and os.pread(fd, 1, size - 1) != b"\n"
-        line = {"close_ms": close_ms, "views": [[v["coin"], v["identity"], v["state"], bool(v.get("publishable"))]
-                                                for v in views]}
+        line = selection_line(close_ms, views, rules)
         data = (("\n" if torn else "") + json.dumps(line, sort_keys=True, separators=(",", ":")) + "\n").encode()
         while data:
             data = data[os.write(fd, data):]
@@ -294,9 +326,9 @@ def record_in_view(root, close_ms: int, views: list) -> bool:
         os.close(fd)
 
 
-def in_view(root) -> list:
-    """The in-view lines kept, in the order written; a torn line is not one."""
-    p = Path(root) / IN_VIEW
+def selections(root) -> list:
+    """The selection lines kept, in the order written; a torn line is not one."""
+    p = Path(root) / SELECTION
     out = []
     for raw in (p.read_bytes().split(b"\n") if p.exists() else []):
         try:
@@ -339,7 +371,7 @@ def _view_of(coin: str, lines: list, basis: dict, rules: dict, execution_of=None
         return None
     v = hx.view(coin, living, basis["context"], D(str(basis["close"])), D(str(basis["atr_daily"])))
     if v is not None:
-        v["publishable"], v["held"] = hx.publishable(rules, basis["context"].get("universe"))
+        v["publishable"], v["held"] = publishable(rules, basis["context"].get("universe"))
     return v
 
 
@@ -461,6 +493,7 @@ def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict,
             not_read[coin] = r["why"]
             continue
         if r["view"] is not None:
+            r["view"]["publishable"], r["view"]["held"] = publishable(rules, context.get("universe"))
             views.append(r["view"])
         basis[coin] = {"close": k["four_hours"][-1]["c"], "atr_daily": atr_daily(k["daily"], close_ms, rules),
                        "context": context}
@@ -473,7 +506,7 @@ def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict,
     write_views(root, doc)
     if doc["complete"]:
         #: ONLY A COMPLETE CLOSE'S LINE: the line is never rewritten (second pass, finding 1)
-        record_in_view(root, close_ms, views)
+        record_selection(root, close_ms, views, rules)
     return doc
 
 
@@ -560,4 +593,8 @@ def pre_send(root, coin: str, identity: str, price, *, now_ms: int, candles) -> 
         fours = [k for k in candles(coin, "4h", now_ms) if k["t"] + H4 <= now_ms]
     except (cd.Unavailable, NotRead) as exc:
         return {"allowed": False, "why": f"not read: candles ({exc})"}
+    #: O68: an idea of a universe outside the V1 published perimeter is never sendable — its signal line names it
+    signal = ((hx.fold(lines, coin).get(identity) or {}).get("trade") or {}).get("signal") or {}
+    if "universe" in signal and signal["universe"] not in PUBLISHED_UNIVERSES:
+        return {"allowed": False, "why": f"{signal['universe']}: outside the V1 published perimeter (O68)"}
     return hx.send_check(lines, coin, identity, price, hourly=hourly, four_hours=fours, now_ms=now_ms)

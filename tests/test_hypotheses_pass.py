@@ -102,15 +102,32 @@ def test_a_close_judged_again_writes_nothing_at_its_first_publication_instant(tm
     assert doc["at_ms"] == CONFIRM + H
 
 
-def test_the_hypothesis_in_view_at_each_close_is_kept_once_for_the_admin(tmp_path):
-    """A1's « In view »: the views file is rewritten at each close; which hypothesis each market had in view is kept,
-    one line a close, never twice."""
+def test_each_closes_selection_is_kept_once_retained_per_market_and_shown_on_the_home(tmp_path):
+    """O71 (Vincent, 2026-11-30, night): the hypothesis RETAINED for its market at a close (`hypotheses.view`) and those
+    SHOWN ON THE HOME (`hypotheses.home`: every Ready, the first five Watching) are kept apart, one line a close, never
+    twice — the views file, rewritten at each close, cannot say them afterwards."""
     run_pass(tmp_path, range(170, 178), Venue(HOURS))
     run_pass(tmp_path, [177], Venue(HOURS), now=lambda c: c + 2 * H)
-    kept = hp.in_view(tmp_path)
+    kept = hp.selections(tmp_path)
     assert [x["close_ms"] for x in kept] == [close_of(i) for i in range(170, 178)]
     ready = next(x for x in registry.read(tmp_path, hx.SYSTEM) if x["event"] == hx.CONFIRMED)
-    assert kept[-1]["views"] == [["TEST", ready["hypothesis"], hx.READY, True]]
+    assert kept[-1] == {"close_ms": close_of(177), "retained": [["TEST", ready["hypothesis"], hx.READY, True]],
+                        "on_home": [ready["hypothesis"]]}
+
+
+def test_retained_never_implies_shown_on_the_home():
+    """O71: a market's retained hypothesis is shown on the Home only when the engine's Home selection takes it — a
+    held universe's never, a sixth Watching never."""
+    F = hx.FAVORABLE
+    views = [{"coin": f"W{i}", "identity": f"W{i}:long:bounce:1", "state": hx.WATCHING, "elements": {"a": F},
+              "distance_atr_daily": D(i), "publishable": True} for i in range(7)]
+    views += [{"coin": "R", "identity": "R:long:break:1", "state": hx.READY, "elements": {}, "distance_atr_daily": D(9),
+               "publishable": True},
+              {"coin": "STOCK", "identity": "STOCK:long:break:1", "state": hx.READY, "elements": {},
+               "distance_atr_daily": D(0), "publishable": False}]
+    line = hp.selection_line(5, views, RULES)
+    assert [x[1] for x in line["retained"]] == [v["identity"] for v in views]
+    assert line["on_home"] == ["R:long:break:1"] + [f"W{i}:long:bounce:1" for i in range(5)]
 
 
 def test_stocks_and_indices_are_judged_to_the_registry_and_never_published(tmp_path):
@@ -309,19 +326,24 @@ def test_the_unit_runs_hourly_three_minutes_after_the_close_and_says_its_failure
 
 # -- the registry read back (A1) ------------------------------------------------------------------------------------
 
-def test_the_registry_reads_back_each_hypothesis_its_state_its_end_its_position_and_whether_it_was_in_view(tmp_path):
+def test_the_registry_reads_back_each_hypothesis_its_state_its_end_its_position_and_its_selection(tmp_path):
     from openinterests.ideas import hypothesis_registry as hr
     run_pass(tmp_path, range(160, 178), Venue(LATE_HOURS))
     hyps = hr.hypotheses(tmp_path)
     ready = next(h for h in hyps.values() if "ready" in h)
     assert (ready["state"], ready["execution"]["state"], ready["position"]["status"]) == (
         hx.READY, hx.EXECUTABLE, "open")
-    assert (ready["version"], ready["in_view_last"]) == (1, True)
+    assert ready["version"] == 1
     assert hr.counts(hyps, since_ms=0)["ready_in_zone"] == 1
     hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(LATE_HOURS))
     again = hr.hypotheses(tmp_path)[ready["id"]]
-    #: ENDED IN AN HOUR: still « in view » at the last 4h close it was alive at
-    assert (again["state"], again["ended"]["reason"], again["in_view_last"]) == (hx.ENDED, hx.LATE, True)
+    assert (again["state"], again["ended"]["reason"]) == (hx.ENDED, hx.LATE)
+    #: O71, ITS HISTORY: the closes it was retained for its market and shown on the Home — Watching from its birth
+    #: (166's close) to the Ready's (176's), Ready at 177's — and both at the last 4h close it was alive at
+    closes = [close_of(i) for i in range(165, 178)]
+    assert (again["retained_closes"], again["on_home_closes"]) == (closes, closes)
+    assert (again["retained_at_last_close"], again["on_home_at_last_close"]) == (True, True)
+    assert again["last_alive_close"] == CONFIRM
     assert [h["id"] for h in hr.explorer(hr.hypotheses(tmp_path))][0] == ready["id"]   # its line the latest
     #: A LIVING READY NO VIEW CARRIES: « not read », never executable
     (tmp_path / hp.VIEWS).unlink()
@@ -329,6 +351,14 @@ def test_the_registry_reads_back_each_hypothesis_its_state_its_end_its_position_
     (tmp_path / "other" / hp.VIEWS).unlink()
     alone = next(h for h in hr.hypotheses(tmp_path / "other").values() if h["state"] == hx.READY)
     assert alone["execution"]["state"] == hx.NOT_READ
+
+
+def test_a_held_universes_hypothesis_is_retained_and_never_shown_on_the_home(tmp_path):
+    from openinterests.ideas import hypothesis_registry as hr
+    run_pass(tmp_path, range(160, 178), Venue(HOURS), universe="stocks")
+    h = next(h for h in hr.hypotheses(tmp_path).values() if "ready" in h)
+    assert h["retained_closes"] and h["retained_at_last_close"] is True
+    assert (h["on_home_closes"], h["on_home_at_last_close"]) == ([], False)
 
 
 # -- after the correctness review of acaaaf41 -----------------------------------------------------------------------
@@ -409,17 +439,16 @@ def _flaky_judge(monkeypatch, times=1):
     monkeypatch.setattr(hx, "judge", judge)
 
 
-def test_an_attempt_that_failed_never_writes_the_close_in_view_line_its_retry_does(tmp_path, monkeypatch):
-    """Second pass, finding 1: the first, failed attempt's in-view line stood forever."""
+def test_an_attempt_that_failed_never_writes_the_close_selection_line_its_retry_does(tmp_path, monkeypatch):
+    """Second pass, finding 1: the first, failed attempt's selection line stood forever."""
     run_pass(tmp_path, range(160, 177), Venue(HOURS))
     _flaky_judge(monkeypatch)
     first = run_pass(tmp_path, [177], Venue(HOURS))[0]
     assert first["errors"] and first["complete"] is False
-    assert [x["close_ms"] for x in hp.in_view(tmp_path)][-1] != close_of(177)
+    assert [x["close_ms"] for x in hp.selections(tmp_path)][-1] != close_of(177)
     again = run_pass(tmp_path, [177], Venue(HOURS))[0]
     assert again["complete"] is True
-    assert hp.in_view(tmp_path)[-1] == {"close_ms": close_of(177), "views": [
-        [v["coin"], v["identity"], v["state"], v["publishable"]] for v in again["views"]]}
+    assert hp.selections(tmp_path)[-1] == hp.selection_line(close_of(177), again["views"], RULES)
 
 
 def test_a_close_left_incomplete_is_judged_again_by_the_next_run_of_its_block(tmp_path, monkeypatch):
@@ -445,3 +474,25 @@ def test_a_market_list_not_read_is_never_frozen_a_later_attempt_reads_it(tmp_pat
     assert s.main([], env, clock=lambda: (CONFIRM + 5 * 60_000) / 1000, **seams) == 0
     doc = json.loads((tmp_path / hp.VIEWS).read_text())
     assert doc["complete"] is True and doc["judged"] == 1 and doc["at_ms"] == CONFIRM + 3 * 60_000
+
+
+# -- O68: the published perimeter -----------------------------------------------------------------------------------
+
+def test_the_published_universes_are_one_named_list_and_nothing_outside_it_is_published_or_sendable(tmp_path):
+    """O68 (Vincent, 2026-11-30, night): the universes published in V1 written once, `PUBLISHED_UNIVERSES`; a universe
+    outside it (here Hyperliquid's « rates ») is judged to the registry, never published, never sendable — even where
+    the rules file holds nothing back."""
+    assert hp.PUBLISHED_UNIVERSES == ("Crypto", "Commodities", "FX")
+    assert not {"Stocks", "Indices"} & set(hp.PUBLISHED_UNIVERSES)
+    assert hp.publishable(RULES, "Rates") == (False, "Rates: outside the V1 published perimeter (O68)")
+    assert hp.publishable(RULES, "Stocks")[0] is False and hp.publishable(RULES, "FX") == (True, None)
+    run_pass(tmp_path, range(160, 178), Venue(HOURS), universe="rates")
+    [v] = json.loads((tmp_path / hp.VIEWS).read_text())["views"]
+    assert v["publishable"] is False and "O68" in v["held"]
+    assert hp.selections(tmp_path)[-1]["on_home"] == []
+    ident = v["identity"]
+    got = hp.pre_send(tmp_path, "TEST", ident, D(125), now_ms=CONFIRM, candles=_reader(HOURS))
+    assert got["allowed"] is False and "O68" in got["why"]
+    from openinterests.ideas import hypothesis_registry as hr
+    ready = hr.hypotheses(tmp_path)[ident]["ready"]
+    assert ready["publishable"] is False and "O68" in ready["held"]
