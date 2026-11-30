@@ -132,6 +132,9 @@ def _selections(flow: dict) -> list:
         for step in job["steps"]:
             run = step.get("run") or ""
             for m in re.finditer(r"python -m pytest (\S+)(.*?)-m (\"[^\"]+\"|\S+)", run.replace("\\\n", " "), re.S):
+                #: A COLLECTION PLAYS NOTHING (`plan`'s inventory): never counted as a lane (review of abba9d7b)
+                if "--collect-only" in m.group(2):
+                    continue
                 out.append((name, m.group(1), m.group(3).strip('"')))
     return out
 
@@ -143,7 +146,8 @@ def test_every_marker_combination_is_played_by_a_job_of_the_proof(tmp_path):
     from _pytest.mark.expression import Expression
     flow = _flow(NIGHTLY)[0]
     got = _selections(flow)
-    runs = sum((s.get("run") or "").count("python -m pytest") for j in flow["jobs"].values() for s in j["steps"])
+    runs = sum((s.get("run") or "").count("python -m pytest") - (s.get("run") or "").count("--collect-only")
+               for j in flow["jobs"].values() for s in j["steps"])
     assert got and len(got) == runs, ("a pytest run of the proof is not read as `<target> … -m <expression>`", got)
     for job, target, _expr in got:
         assert target in ("tests", "$SDK_FILES"), (job, target)          # the whole tree, or the SDK contract found
@@ -277,8 +281,12 @@ def test_the_night_is_the_whole_proof_of_a_commit():
     #: THE VERIFIER IS A JOB OF THE PROOF: every part's outcomes held against every test collected, its refusal a red
     verify = f["jobs"]["verify"]
     assert set(verify["needs"]) == set(f["jobs"]) - {"verify"} and verify["if"] == "${{ !cancelled() }}"
-    assert "scripts/proof_coverage.py proof .github/workflows/browser-nightly.yml" in _run(
-        verify, "Every required test played, in its part")
+    #: JUDGED BY THE DEFINITION THAT RAN (review of abba9d7b): main's verifier and parts, at `github.workflow_sha`,
+    #: never the proved commit's own copy
+    judge = _run(verify, "Every required test played, in its part")
+    assert 'git show "$WORKFLOW_SHA:scripts/proof_coverage.py"' in judge
+    assert 'git show "$WORKFLOW_SHA:.github/workflows/browser-nightly.yml"' in judge
+    assert verify["steps"][-1]["env"]["WORKFLOW_SHA"] == "${{ github.workflow_sha }}"
 
 
 # -- the selection ----------------------------------------------------------------------------------------------------
@@ -605,3 +613,11 @@ def test_the_backup_reports_each_verified_archive_outside_actions(tmp_path):
     step, done, calls = _signal(tmp_path, url, "failure")
     assert done.returncode == 0 and calls.split()[-1] == f"{url}/fail" and url not in done.stdout + done.stderr
     assert flow["jobs"]["backup"]["strategy"]["fail-fast"] is False         # one machine's failure never hides the other
+
+
+def test_a_collection_of_the_plan_plays_no_test_and_counts_for_no_lane():
+    """Fresh-context review of abba9d7b: `plan`'s `--collect-only` lines read as lanes playing `not sdk_contract` and
+    `sdk_contract` — the marker test passed whatever the lanes selected. A collection plays nothing."""
+    got = _selections(_flow(NIGHTLY)[0])
+    assert not [g for g in got if g[0] == "plan"], got
+    assert {"browser", "fast", "heavy", "sdk"} == {job for job, _t, _e in got}

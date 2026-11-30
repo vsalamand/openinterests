@@ -1,7 +1,8 @@
 # THE WHOLE PROOF OF ONE EXACT COMMIT, SPREAD OVER SEVERAL GITHUB MACHINES (discovery 79, 2026-11-30; Vincent: « mesure
 # sur un même commit la preuve actuelle et sa version répartie entre plusieurs machines GitHub »). Measured on 81e976f5:
 # the proof in three jobs, 23 min and 60 billed min (run 46433626700); spread, 9 min and 64 billed min (run 46433540558),
-# every required test played. Each night main's head; by hand any commit of main —
+# every required test played. Each night main's head; by hand any commit of main since this layout (its parts load
+# tests/proof_plugin.py; an older commit already served keeps its mark « served here » on the machine) —
 # `gh workflow run browser-nightly.yml --ref main -f sha=<sha>` (the definition is always main's, the code proved the
 # SHA's; `scripts/deliver.py` dispatches it on the merge commit). The title, each job's checkout and each job's first
 # check read ONE expression; `scripts/full_suite_green.py <sha>` reads a run titled with that SHA, every job green (each
@@ -338,7 +339,13 @@ jobs:
           path: proof
           merge-multiple: true
       - name: Every required test played, in its part
+        env:
+          #: THE DEFINITION THAT RAN, main's (review of abba9d7b): its verifier and its parts, never the proved commit's
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
+          set -euo pipefail
           pip install uv
           ls proof
-          uv run --with pyyaml python scripts/proof_coverage.py proof .github/workflows/browser-nightly.yml
+          git show "$WORKFLOW_SHA:scripts/proof_coverage.py" > /tmp/proof_coverage.py
+          git show "$WORKFLOW_SHA:.github/workflows/browser-nightly.yml" > /tmp/browser-nightly.yml
+          uv run --with pyyaml python /tmp/proof_coverage.py proof /tmp/browser-nightly.yml
