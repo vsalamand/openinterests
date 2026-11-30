@@ -18,7 +18,8 @@ TWO SELECTION STATUSES, NEVER ONE FOR THE OTHER (O71, Vincent, 2026-11-30, night
 - SHOWN ON THE HOME (`on_home_closes`): the 4h closes at which it was in the Home's selection (`hypotheses.home`:
   every Ready of a publishable universe, then the first five Watching of the one ranking). Shown implies retained at
   that close; retained never implies shown.
-For each, `<status>_at_last_close`: whether it held at `last_alive_close`, THE LAST 4h CLOSE THE HYPOTHESIS WAS ALIVE AT
+For each, `<status>_at_last_close`: whether it held at `last_alive_close` (None when that close has no line — left
+incomplete — or a living one was born after the last line kept: unknown, never « not retained »), THE LAST 4h CLOSE THE HYPOTHESIS WAS ALIVE AT
 — the last close kept for a living one; for an ended one the last 4h close strictly before its end line (the close
 before a 4h close's end, the close of its block for an end written in an hour). Between two 4h closes the Home follows
 the hourly pass (a Ready ended in an hour leaves it then); the history counts 4h closes only. A position: `pending`, `unfilled`, `open`, or `exited` with its kind and its net R from
@@ -75,6 +76,7 @@ def hypotheses(root, *, system_id: str = hx.SYSTEM) -> dict:
     kept = hp.selections(root)
     last_close = kept[-1]["close_ms"] if kept else None
     retained, shown = {}, {}
+    recorded = {line["close_ms"] for line in kept}
     for line in kept:
         for _coin, ident, _state, _published in line.get("retained") or ():
             retained.setdefault(ident, []).append(line["close_ms"])
@@ -82,12 +84,18 @@ def hypotheses(root, *, system_id: str = hx.SYSTEM) -> dict:
             shown.setdefault(ident, []).append(line["close_ms"])
     for h in out.values():
         #: THE LAST 4h CLOSE IT WAS ALIVE AT: strictly before its end line — a 4h close's, or an hour's between two
-        last = (h["ended"]["close_ms"] - 1) // H4 * H4 if "ended" in h else last_close
+        #: — for a living one the last close kept, unless it was born after it (then unknown, never a close before)
+        if "ended" in h:
+            last = (h["ended"]["close_ms"] - 1) // H4 * H4
+        else:
+            last = last_close if last_close is not None and last_close >= h["born"] else None
         h["last_alive_close"] = last
         h["retained_closes"] = [c for c in retained.get(h["id"], []) if last is None or c <= last]
         h["on_home_closes"] = [c for c in shown.get(h["id"], []) if last is None or c <= last]
-        h["retained_at_last_close"] = last is not None and last in h["retained_closes"]
-        h["on_home_at_last_close"] = last is not None and last in h["on_home_closes"]
+        #: A CLOSE WITHOUT ITS LINE (left incomplete) IS UNKNOWN, NEVER « NOT RETAINED » (review of efd2bb49): None
+        known = last is not None and last in recorded
+        h["retained_at_last_close"] = (last in h["retained_closes"]) if known else None
+        h["on_home_at_last_close"] = (last in h["on_home_closes"]) if known else None
         if "ready" in h and h["ready"]["publishable"] and h.get("universe") not in hp.PUBLISHED_UNIVERSES:
             #: O68: the V1 perimeter narrows what the rules file published, here as on the Home and at the send
             h["ready"] = dict(h["ready"], publishable=False,
