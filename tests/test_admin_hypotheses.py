@@ -112,7 +112,7 @@ def test_an_ended_hypothesis_is_said_ended_with_the_engines_reason_and_still_on_
     text = _text(ah.hypothesis_page(x, candles=[], now_ms=CONFIRM + 2 * H + 5 * 60_000))
     #: ITS HISTORY (O71): retained and shown at its end, between which closes
     assert "Retained for its market Yes at its end ·" in text and "Shown on the Home Yes at its end ·" in text
-    assert re.search(r"Shown on the Home Yes at its end · \d+ closes? · \d+ \w+ \d\d:\d\d", text)
+    assert re.search(r"Shown on the Home Yes at its end · \d+ closes? · (first )?\d+ \w+ \d\d:\d\d", text)
 
 
 def test_no_registry_yet_is_empty_said_with_the_next_close(tmp_path):
@@ -184,7 +184,7 @@ def test_the_selection_is_decided_in_one_place():
     s = ah.selection({"retained_at_last_close": False, "on_home_at_last_close": False,
                       "retained_closes": [3 * H4, H4], "on_home_closes": []})
     assert ah.selection_text(s, "retained", "at its end") == (
-        f"No at its end · 2 closes · {ah.when(H4)} → {ah.when(3 * H4)} UTC")
+        f"No at its end · 2 closes · first {ah.when(H4)} · last {ah.when(3 * H4)} UTC")
 
 
 # -- one hypothesis -------------------------------------------------------------------------------------------------

@@ -105,7 +105,8 @@ def selection_text(s: "dict | None", key: str, at_end: str) -> str:
     n = len(closes)
     out = f'{word} {at_end} · {n} close{"" if n == 1 else "s"}'
     if n:
-        out += (f" · {when(closes[0])} UTC" if n == 1 else f" · {when(closes[0])} → {when(closes[-1])} UTC")
+        #: FIRST AND LAST, NEVER A RANGE: the closes it held need not follow each other (second product pass)
+        out += (f" · {when(closes[0])} UTC" if n == 1 else f" · first {when(closes[0])} · last {when(closes[-1])} UTC")
     return out
 
 
@@ -349,11 +350,12 @@ def _item(label: str, href: str, on: bool, count=None, tip: str = "") -> str:
 def filters(q: dict, period_rows: list, versions: list, *, known: bool) -> str:
     #: THE MENU'S FIGURES, the version in force's (the last one a hypothesis carries): each row's own on its line
     p_ = params(hx.SYSTEM, versions[-1]) if versions else {}
-    def one(name, key, choices):
+    def one(name, key, choices, tips=None):
         cur = q.get(key) or ""
         word = next((lab for val, lab in choices if val == cur), "All")
         items = _item("All", link(q, **{key: None, "all": None}), not cur)
-        items += "".join(_item(lab, link(q, **{key: val, "all": None}), cur == val) for val, lab in choices)
+        items += "".join(_item(lab, link(q, **{key: val, "all": None}), cur == val, tip=(tips or {}).get(val, ""))
+                         for val, lab in choices)
         return _menu(name, word, name, items, bool(cur))
     counts: dict = {}
     for x in period_rows:
@@ -376,7 +378,10 @@ def filters(q: dict, period_rows: list, versions: list, *, known: bool) -> str:
              + '<div class="pgrp">Ready</div>' + "".join(reason(hx.READY, r) for r in ENDS_READY)
              + "".join(reason(*k.split(":", 1)) for k in other))
     reason_menu = _menu("End reason", f"{len(chosen)} selected" if chosen else "All", "End reason", items, bool(chosen))
-    chosen_sel = one("Selection", "selection", ((HOME_NOW, "On Home now"), (RETAINED, "Retained"), (ON_HOME, "On Home"))) if known else ""
+    chosen_sel = one("Selection", "selection", ((HOME_NOW, "On Home now"), (RETAINED, "Retained"), (ON_HOME, "On Home")),
+                     {HOME_NOW: "Alive and in the Home's selection at the last close",
+                      RETAINED: "At its last living close · ended ones included",
+                      ON_HOME: "At its last living close · ended ones included"}) if known else ""
     search = (f'<form class="srch" method="get" action="{BASE}" role="search">{ui.ICON_SEARCH}'
               f'<input name="q" value="{h(q.get("q") or "")}" placeholder="Market" autocomplete="off" aria-label="Market">'
               + "".join(f'<input type="hidden" name="{k}" value="{h(v)}">' for k, v in sorted(q.items())
