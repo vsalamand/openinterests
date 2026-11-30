@@ -42,6 +42,7 @@ from openinterests.orders import record as rec      # the day an observed level 
 from . import indicators, plan_levels, targets
 from . import theoretical as th
 from .strategies import sweep
+from openinterests.market import market_reading, readings
 
 D = Decimal
 SYSTEM = "break-bounce"
@@ -341,6 +342,37 @@ def elements(h: dict, context: dict, *, at_confirmation: "dict | None" = None) -
             out["positioning"] = (NOT_READ if v is None else FAVORABLE if v == "rising"
                                   else UNFAVORABLE if v == "falling" else NEUTRAL)
     return out
+
+
+#: THE READINGS' WORDS AN ELEMENT READS (`readings.activity`, `readings.positioning`): the one definition the user sees
+_PARTICIPATION = (("Heavy volume", "heavy"), ("Thin volume", "thin"), ("Usual volume", "usual"))
+_POSITIONING = (("OI rising", "rising"), ("OI falling", "falling"), ("Positioning steady", "steady"))
+
+
+def _word(said: dict, words) -> "str | None":
+    if said["tone"] == readings.NA:
+        return None
+    return next((v for prefix, v in words if said["words"].startswith(prefix)), None)
+
+
+#: THE PERIOD THE CONFIRMATION'S PARTICIPATION AND POSITIONING ARE READ AT (§6: « `Volume ×` 4 h »)
+PERIOD = "4h"
+
+
+def context_from(coin: str, f: dict, reference_row: "dict | None" = None) -> dict:
+    """`judge`'s `context` from the market's row of Markets' facts (`app/columns.facts`, as lot 1's
+    `market_reading.reading` reads it) and its universe's reference's row: the trends on 4h and the Daily
+    (`readings.trend`), the reference (`market_reading.REFERENCES`) and its Daily trend, the 4h participation and
+    positioning in Data's words (`readings.activity`, `readings.positioning`); what a row could not give stays None —
+    not read. The relative strength has no definition yet (§6): None, not read."""
+    universe = f.get("type")
+    ref = market_reading.REFERENCES.get(universe) if universe else None
+    return {"trend_4h": readings.trend(f, PERIOD), "trend_1d": readings.trend(f, "1D"),
+            "reference": ref, "is_reference": ref == coin,
+            "reference_trend_1d": None if reference_row is None else readings.trend(reference_row, "1D"),
+            "relative_strength": None, "universe": universe,
+            "participation_4h": _word(readings.activity(f, PERIOD), _PARTICIPATION),
+            "positioning_4h": _word(readings.positioning(f, PERIOD), _POSITIONING)}
 
 
 def count(verdicts: dict) -> tuple:

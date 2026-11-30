@@ -267,6 +267,30 @@ def test_an_element_not_read_is_said_and_never_counted():
     assert hx.count(e) == (1, 3)
 
 
+def test_the_context_is_the_products_readings_of_a_real_row_of_markets_facts():
+    """Lot 1's readings on a real capture (`tests/fixtures/market_reading/`), never a reading of the engine's own."""
+    import gzip
+    from openinterests.app import columns
+    from openinterests.market import market_reading as mr, readings
+    doc = json.loads(gzip.decompress((Path(__file__).with_name("fixtures") / "market_reading" /
+                                      "real-capture-2026-11-30.json.gz").read_bytes()))
+    rows = columns.facts(doc["capture"], doc["bases"], doc["facts"], now_ms=doc["capture"]["t_ms"])
+    seen = set()
+    for coin in ("BTC", "ETH", "SOL", "xyz:SP500", "xyz:GOLD"):
+        f = rows[coin]
+        ref = mr.REFERENCES.get(f.get("type"))
+        got = hx.context_from(coin, f, rows.get(ref))
+        r = mr.reading(f)
+        assert (got["trend_4h"], got["trend_1d"]) == (r["trend_4h"], r["trend_1d"]), coin
+        assert got["reference"] == ref and got["is_reference"] == (ref == coin)
+        assert got["reference_trend_1d"] == (None if ref is None else mr.reading(rows[ref])["trend_1d"])
+        act = readings.activity(f, "4h")
+        assert (got["participation_4h"] is None) == (act["tone"] == readings.NA)
+        assert got["relative_strength"] is None
+        seen.add(got["participation_4h"])
+    assert seen - {None}                                               # not vacuous: a 4h participation read
+
+
 def test_the_reference_market_and_a_universe_without_one_have_no_reference_element():
     h = {"side": "short", "scenario": hx.BOUNCE, "contacts": [1]}
     assert set(hx.elements(h, {"trend_1d": "down", "reference": "BTC", "is_reference": True})) == {
