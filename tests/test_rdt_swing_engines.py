@@ -1,6 +1,6 @@
 """LOT C3 — RDT SWING'S FIVE DECIDING STEPS (Market, Selection, Levels, Ranking, Planning), pure functions reading
 the rules of a versioned file (framing `openinterests-reviews/77-trade-like-a-machine/v2/17-checkpoint-final.md` §5,
-lot C3; the rules, `03-specifications-des-moteurs.md` revision 4).
+lot C3; the rules, `03-specifications-des-moteurs.md` revision 5).
 
 THE CONFORMANCE CASES are not written here: they are an independent oracle's, computed by hand from 03 alone, under
 `tests/fixtures/rdt_swing/` (see its README). This file loads every case and runs the module on it, mapping the
@@ -72,7 +72,7 @@ def _chain(rules=RULES, n=TURN, mode="absolute-trend"):
              "levels": [D(500)]}
     sel = rs.selection(asset, m, rules, instant)
     lv = rs.levels(asset, sel, rules, instant)
-    rk = rs.ranking([lv], rules, instant)
+    rk = rs.ranking([lv], rules, instant, volume_x_4h={})
     pl = rs.planning(lv, m, rules, instant, daily=daily, four_h=four, levels=asset["levels"], tick=D("0.01"))
     return m, sel, lv, rk, pl
 
@@ -155,16 +155,28 @@ def test_every_output_carries_its_identity_and_is_accepted_by_the_registry(tmp_p
 
 # -- « not evaluable »: never a pass, never a fail -------------------------------------------------------------------
 
-def test_a_candle_still_open_at_the_instant_makes_the_market_not_evaluable():
+def test_a_candle_still_in_progress_at_the_instant_is_never_read():
     daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
-    m = rs.market(daily, four, RULES, instant - 1, mode="absolute-trend", reference="X")
-    assert (m["state"], m["a"], m["window_open"]) == ("not_evaluable", None, False)
+    rising = dict(four[-1], t=four[-1]["t"] + H4, c=four[-1]["c"] * 2, h=four[-1]["c"] * 2)   # closes at instant + 4h
+    day = dict(daily[-1], t=daily[-1]["t"] + DAY, c=daily[-1]["c"] / 2)
+    base = rs.market(daily, four, RULES, instant, mode="absolute-trend", reference="X")
+    trap = rs.market(daily + [day], four + [rising], RULES, instant, mode="absolute-trend", reference="X")
+    assert trap == base and base["window_open"]
 
 
-def test_a_missing_last_candle_makes_the_market_not_evaluable():
-    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+def test_a_missing_last_4h_candle_makes_the_score_not_evaluable_never_the_countermove():
+    # 03 « Cas limites »: nothing new, nothing cancelled for that sole motive; the window runs on (rev. 5, M1-3)
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN + 1)
     m = rs.market(daily, four[:-1], RULES, instant, mode="absolute-trend", reference="X")
-    assert m["state"] == "not_evaluable"
+    assert (m["state"], m["n"], m["a"]) == ("up", None, None)
+    assert m["window_open"] and m["window"]["opened_ms"] == instant - H4 and m["factor"] is None
+
+
+def test_a_missing_last_daily_candle_makes_the_market_not_evaluable():
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+    m = rs.market(daily[:-1], four, RULES, instant + DAY, mode="absolute-trend", reference="X")
+    assert (m["state"], m["window_open"], m["plans_allowed"]) == ("not_evaluable", False, False)
+
 
 
 def test_a_missing_volume_makes_the_asset_not_evaluable_never_left_out():
@@ -192,9 +204,24 @@ def test_in_absolute_trend_the_comparison_box_is_not_applicable_never_a_pass():
 
 
 # -- the oracle's hand cases -----------------------------------------------------------------------------------------
+#
+# Every case of `tests/fixtures/rdt_swing/m*.json` runs here; only the keys present in its `expected` are asserted
+# (README, « A case »), nested ones included. The functions below only translate: the oracle's inputs into the
+# module's arguments, the module's output into the oracle's words. No expected value is written here.
 
 FIXTURES = Path(__file__).parent / "fixtures" / "rdt_swing"
 STEPS = ("m1_market", "m2_selection", "m3_levels", "m4_ranking", "m5_planning")
+
+
+def _expand(series: "dict | None") -> list:
+    """The README's compact series, read by the oracle's own reference reading (`check_hand_values.expand`)."""
+    if series is None:
+        return []
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("rdt_swing_hand_values", FIXTURES / "check_hand_values.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.expand(series)
 
 
 def _cases():
@@ -203,5 +230,250 @@ def _cases():
         p = FIXTURES / f"{step}.json"
         if p.exists():
             doc = json.loads(p.read_text(encoding="utf-8"))
-            out += [pytest.param(step, c, id=f"{step}:{c.get('id')}") for c in doc.get("cases", [])]
+            out += [pytest.param(step, c, id=c["id"]) for c in doc.get("cases", [])]
     return out
+
+
+SIDE_S = {"long": 1, "short": -1}
+STATE = {"up": "Hausse", "down": "Baisse", "range": "Range", "not_evaluable": "non évaluable"}
+STATE_BACK = {v: k for k, v in STATE.items()}
+BOX_NAMES = {"liquid": "Liquide", "history": "Assez d'histoire", "right_side": "Du bon côté",
+             "orderly_daily": "Journalier ordonné", "not_extended": "Pas trop étendu",
+             "held_or_gave": "A tenu / a cédé", "volume": "Poussé par du volume", "room": "De la place"}
+RESULTS = {"pass": "pass", "fail": "fail", "not_evaluable": "non évaluable", "not_applicable": "sans objet"}
+BONUS_NAMES = {"record": "Record", "daily_event": "Événement journalier", "compression": "Compression",
+               "continuation": "Continuation"}
+SCORE_BOXES = ("net_move", "pivots", "wicks", "heikin_ashi", "big_candle", "volume", "stacked")
+
+
+def _turn_name(kind):
+    return {"pullback": "Support trouvé", "bounce": "Rebond essoufflé"}[kind]
+
+
+def _countermove(cm: "dict | None", s: int):
+    if cm is None:
+        return None
+    ended = {"turn": _turn_name(cm["kind"]),
+             "start_point_regained": "clôture au-dessus du H figé" if s > 0 else "clôture au-dessous du B figé",
+             "no_turn_in_time": "60 bougies sans support", "background_changed": "changement d'état de fond"}
+    return {"kind": {"pullback": "Repli", "bounce": "Rebond"}[cm["kind"]], "extreme": cm["start_close"],
+            "extreme_candle_t": cm["start_candle_ms"], "atr_j": cm["atr_j"], "threshold": cm["threshold"],
+            "started_candle_t": cm["start_ms"] - H4, "status": "ongoing" if cm["ended_ms"] is None else "ended",
+            "ended_by": ended.get(cm["end_reason"]),
+            "ended_candle_t": None if cm["ended_ms"] is None else cm["ended_ms"] - H4}
+
+
+def _m1(case):
+    ref = case["inputs"]["reference"]
+    m = rs.market(_expand(ref["daily"]), _expand(ref["h4"]), RULES, case["instant_ms"], mode=case["mode"],
+                  reference=ref["name"])
+    s = rs._side(m["state"]) or SIDE_S[case["side"]]
+    at = [e for e in m["events"] if e["at_ms"] == case["instant_ms"]]
+    event = None
+    for e in at:
+        if e["event"] == "turn":
+            event = _turn_name(e["kind"])
+        elif e["event"] in ("pullback_started", "bounce_started") and event is None:
+            event = "Repli" if e["event"] == "pullback_started" else "Rebond"
+    w = m["window"]
+    window = {"open": m["window_open"]}
+    if w is not None:
+        window.update(opened_candle_t=w["opened_ms"] - H4,
+                      closed_by={"elapsed": "6 bougies écoulées", "aligned_score_below": "a < 3",
+                                 "background_changed": "changement d'état de fond"}.get(w["reason"]))
+    evaluable = m["n"] is not None
+    return {"background": STATE[m["state"]], "allowed_side": {1: "long", -1: "short"}.get(rs._side(m["state"])),
+            "universe": "non évaluable" if m["state"] == "not_evaluable" else "évaluable",
+            "boxes": [m["boxes"][k] for k in SCORE_BOXES] if evaluable else None,
+            "penalties": m["penalties"], "n": m["n"] if evaluable else "non évaluable",
+            "a": (int(D(m["a"])) if m["a"] is not None else None) if evaluable else "non évaluable",
+            "event_at_instant": event, "counter_move": _countermove(m["countermove"], s),
+            "last_counter_move": _countermove(m["last_countermove"], s), "window": window,
+            "size_factor": {None: None, "1": "1", "0.5": "1/2"}[m["factor"]], "plans_may_exist": m["plans_allowed"]}
+
+
+def _market_from(given: dict, mode: str) -> dict:
+    """The oracle's M1 state (an M2 input) as the module's market output."""
+    cm = given.get("counter_move")
+    window = given.get("window") or {}
+    mine = None
+    if cm:
+        turned = cm.get("ended_by") in ("Support trouvé", "Rebond essoufflé")
+        mine = {"kind": {"Repli": "pullback", "Rebond": "bounce"}[cm["kind"]],
+                "start_candle_ms": cm["extreme_candle_t"], "start_ms": cm["started_candle_t"] + H4, "turn_ms": cm["ended_candle_t"] + H4 if turned else None}
+    alive = bool(cm) and cm.get("status") == "ongoing"
+    return {"mode": mode, "state": STATE_BACK[given["background"]], "reference": given.get("reference"),
+            "countermove": mine, "window_open": bool(window.get("open")),
+            "plans_allowed": alive or bool(window.get("open"))}
+
+
+def _asset(given: dict) -> dict:
+    return {"coin": given["name"], "daily": _expand(given.get("daily")), "four_h": _expand(given.get("h4")),
+            "volume_24h_usd": given.get("volume_24h_usd"), "volume_x_24h": given.get("volume_x_24h"),
+            "levels": given.get("daily_levels")}
+
+
+def _m2(case):
+    inp = case["inputs"]
+    ref = inp.get("reference")
+    reference = {"daily": _expand(ref["daily"]), "four_h": _expand(ref["h4"])} if ref else None
+    sel = rs.selection(_asset(inp["asset"]), _market_from(inp["market"], case["mode"]), RULES, case["instant_ms"],
+                       reference=reference)
+    boxes = {BOX_NAMES[b["box"]]: RESULTS[b["result"]] for b in sel["boxes"]}
+    reason = None
+    if sel["status"] in ("left_out", "not_evaluable"):
+        result = "fail" if sel["status"] == "left_out" else "non évaluable"
+        reason = {"box": BOX_NAMES.get(sel["box"]), "result": result}
+    held = boxes.get("A tenu / a cédé")
+    fr = ("sans objet" if case["mode"] == "absolute-trend" else
+          sel["countermove_rs"] if sel["countermove_rs"] is not None else
+          "non évaluable" if held == "non évaluable" else None)
+    return {"selection": "empty" if sel["status"] == "empty" else "evaluated", "kept": sel["status"] == "kept",
+            "reason": reason, "boxes": boxes, "bonuses": [BONUS_NAMES[k] for k, v in sel["bonuses"].items() if v],
+            "fr_counter": fr}
+
+
+def _selected(name, side, mode, **kw):
+    s = SIDE_S[side]
+    sel = dict(rs.Rules(RULES).identity(mode=mode, kind="selection", instant_ms=1), coin=name, side=side, s=s,
+               status="kept", box=None, **kw)
+    return sel
+
+
+EVENTS = {("extreme", 1): "plus haut des 50 jours", ("extreme", -1): "plus bas des 50 jours",
+          ("sma", 1): "reprise de la moyenne {}", ("sma", -1): "perte de la moyenne {}"}
+
+
+def _m3(case):
+    a = _asset(case["inputs"]["asset"])
+    out = rs.levels(a, _selected(a["coin"], case["side"], case["mode"]), RULES, case["instant_ms"])
+    setup = {"level": {"compression": "compression", "breakout": "cassure récente qui tient"}.get(out["setup_id"]),
+             "no_level": "aucun", "not_evaluable": "non évaluable"}[out["status"]]
+    got = {"setup": setup, "N": out["N"], "I": out["I"]}
+    if out["breakout_event"]:
+        e = out["breakout_event"]
+        got["breakout"] = {"candle_t": out["breakout_day_ms"], "broken_level": out["broken_level"],
+                           "event": EVENTS[(e["event"], SIDE_S[case["side"]])].format(e["days"])}
+    return got
+
+
+STATUS = {"ready": "prêt à partir", "rank_1": "rang 1", "list_full": "liste pleine"}
+
+
+def _rank(candidates, instant):
+    rows = []
+    for c in candidates:
+        fr = c.get("fr_counter")
+        sel = _selected(c["name"], c["side"], c["mode"], bonus_count=len(c["bonuses"]),
+                    countermove_rs=None if fr in (None, "sans objet") else fr)
+        if not c.get("kept", True):
+            sel["status"] = "left_out"
+        rows.append(dict(sel, status="level" if c.get("has_level", True) else "no_level",
+                         setup_id="compression" if c.get("has_level", True) else None, selection=sel))
+    out = rs.ranking(rows, RULES, instant, volume_x_4h={c["name"]: c.get("volume_x") for c in candidates})
+    return [{"name": x["coin"], "rank": x["rank"], "status": STATUS[x["status"]], "position": x["position"]}
+            for x in out]
+
+
+def _m4(case):
+    inp = case["inputs"]
+    if "signals" in (case["expected"] or {}):
+        pytest.skip("the daily debit is the trigger's, at the signal (03 rev. 5, M4-2: lot C4)")
+    if "universes" in inp:
+        return {"by_universe": {u["universe"]: _rank(u["candidates"], case["instant_ms"]) for u in inp["universes"]}}
+    return {"ranking": _rank(inp["candidates"], case["instant_ms"])}
+
+
+REFUSED = {"gain_below_half_risk": "gain trop court", "risk_not_positive": "risque nul ou négatif"}
+CANCELLED = {"closed_beyond_invalidation": "clôture au-delà de I", "no_more_level": "plus de niveau",
+             "window_closed": "fenêtre fermée", "countermove_ended": "fenêtre fermée"}
+
+
+def _m5(case):
+    inp, instant = case["inputs"], case["instant_ms"]
+    if "armed_plan" in inp:
+        return _m5_cancel(case)
+    a = _asset(inp["asset"])
+    sel = _selected(a["coin"], case["side"], case["mode"])
+    lv = dict(sel, status="level", setup_id="compression", N=inp["levels"]["N"], I=inp["levels"]["I"], selection=sel)
+    pl = rs.planning(lv, {}, RULES, instant, daily=a["daily"], four_h=[], levels=a["levels"],
+                     tick=inp["asset"].get("price_step"))
+    s = SIDE_S[case["side"]]
+    source = {"daily_level": "niveau journalier",
+              "all_time_extreme": "plus haut historique" if s > 0 else "plus bas historique",
+              "fallback_atr": "E + 2 ATR_j" if s > 0 else "E - 2 ATR_j"}.get(pl["target_from"])
+    plan = ({"E": pl["E"], "P": pl["P"], "C": pl["C"], "target_from": source} if pl["status"] == "planned" else
+            "non évaluable" if pl["status"] == "not_evaluable" else None)
+    return {"plan": plan, "risk_per_unit": pl["risk"], "gain_per_unit": pl["gain"], "equilibrium_rate": pl["breakeven"],
+            "refused": REFUSED.get(pl["reason"]) if pl["status"] == "refused" else None}
+
+
+def _m5_cancel(case):
+    inp, instant = case["inputs"], case["instant_ms"]
+    armed, up = inp["armed_plan"], inp["upstream_at_close"]
+    s = SIDE_S[armed["side"]]
+    state = ("up" if s > 0 else "down") if up["background_unchanged"] else ("down" if s > 0 else "up")
+    is_open = up["window_or_repli"] == "open"
+    market = {"mode": case["mode"], "state": state, "plans_allowed": is_open,
+              "window": None if is_open else {"closed_ms": instant}}
+    sel = _selected("X", armed["side"], case["mode"])
+    if not up["m2_kept"]:
+        sel.update(status="left_out", box="volume")
+    status = {"compression": "level", "cassure récente qui tient": "level", "aucun": "no_level",
+              "non évaluable": "not_evaluable"}[up["m3_setup"]]
+    lv = dict(sel, status=status, setup_id="compression" if status == "level" else None, N=armed["N"], I=armed["I"],
+              selection=sel)
+    close = inp["close_4h"]
+    four_h = [{"t": instant - (H4 if close is not None else 2 * H4), "o": D(close or 0), "h": D(close or 0),
+               "l": D(close or 0), "c": D(close or 0), "v": D(1)}]
+    pl = rs.planning(lv, market, RULES, instant, daily=[], four_h=four_h, levels=[], tick="0",
+                     armed={"side": armed["side"], "s": s, "I": armed["I"], "setup_id": "compression"})
+    cancelled = pl["status"] == "cancelled"
+    return {"armed": not cancelled, "cancelled": CANCELLED.get(pl["reason"]) if cancelled else None,
+            "verified": pl["status"] != "not_verified"}
+
+
+RUN = {"m1_market": _m1, "m2_selection": _m2, "m3_levels": _m3, "m4_ranking": _m4, "m5_planning": _m5}
+
+
+def _same(expected, got, where="") -> list:
+    """The differences between the oracle's `expected` and the module's mapped output, on the keys the oracle wrote;
+    a decimal compared at the places the oracle wrote it."""
+    if isinstance(expected, dict):
+        if not isinstance(got, dict):
+            return [f"{where}: expected {expected!r}, got {got!r}"]
+        return [d for k, v in expected.items() for d in _same(v, got.get(k, "<absent>"), f"{where}.{k}")]
+    if isinstance(expected, list):
+        if not isinstance(got, list) or len(got) != len(expected):
+            return [f"{where}: expected {expected!r}, got {got!r}"]
+        return [d for i, (e, g) in enumerate(zip(expected, got)) for d in _same(e, g, f"{where}[{i}]")]
+    if isinstance(expected, str) and isinstance(got, (str, int, D)) and not isinstance(got, bool):
+        try:
+            e, g = D(expected), D(str(got))
+        except ArithmeticError:
+            return [] if expected == got else [f"{where}: expected {expected!r}, got {got!r}"]
+        places = -e.as_tuple().exponent if e.as_tuple().exponent < 0 else 0
+        rounded = g.quantize(D(1).scaleb(-places)) if places else g
+        return [] if rounded == e or g == e else [f"{where}: expected {expected}, got {got}"]
+    return [] if expected == got else [f"{where}: expected {expected!r}, got {got!r}"]
+
+
+#: CASES WHOSE EXPECTED RESULT THE MODULE DOES NOT REACH, REPORTED TO THE ARBITER — never changed here to fit the code.
+#: Each one fails without the mark; `strict` makes it fail again the day it passes, so the mark is removed then.
+SHALLOW = ("the reference's daily series counts exactly 200 candles at the instant, so at the earlier 4h closes where "
+           "the case's events happen (the Repli's start, the turn) the background needs SMA 200 of 199 candles: « non "
+           "évaluable » (03 Conventions, « Donnée manquante »), no Repli can start; with the same candles and 15 more "
+           "flat days before them the case passes")
+DISAGREEMENTS = {"m1-16-window-still-open": SHALLOW, "m1-17-window-elapsed": SHALLOW,
+                 "m1-18-window-early-closure": SHALLOW, "m1-19-repli-ends-above-frozen-H": SHALLOW,
+                 "m1-20-repli-ends-after-60-candles": SHALLOW, "m1-21-repli-alive-before-60-candles": SHALLOW}
+
+
+@pytest.mark.parametrize("step,case", _cases())
+def test_the_oracle_hand_case(step, case, request):
+    if case.get("expected") is None:
+        pytest.skip("an open question's case: asserted once decided")
+    if case["id"] in DISAGREEMENTS:
+        request.applymarker(pytest.mark.xfail(reason=DISAGREEMENTS[case["id"]], strict=True))
+    got = RUN[step](case)
+    assert _same(case["expected"], got) == []
