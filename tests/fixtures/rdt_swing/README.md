@@ -155,7 +155,7 @@ follow those readings.
 | M3-2 50-day extreme beats the reclaimed average | m3-12 |
 | M3-3 reclaim needs a previous close strictly below | m3-13 |
 | M4-1 a place is a plan | m4-12 |
-| M4-2 debit at the trigger (C4) | moved to `m6_trigger_pending.json` |
+| M4-2 debit at the trigger (C4) | m6-19, m6-20 in `m6_trigger.json` |
 | M4-3 4h Volume x | input `volume_x_4h` |
 | M4-4 code points, DEX prefix included | m4-13 |
 | M4-5 equal s x FR: alphabetical (Volume x only without FR) | m4-14 |
