@@ -69,6 +69,9 @@ LEFT_OUT = {
                                         "(Vincent, 2026-11-24)",
     "openinterests-momentum-watch.timer": "the trader's watch",
     "openinterests-admin.service": "the specialists' admin, Testnet's internal tool, never public",
+    "openinterests-hypotheses-admin.service": "the hypotheses admin (A1), the operators' read-only pages on the "
+                                              "tunnel; Mainnet runs no hypotheses pass yet, and its port would be "
+                                              "declared in mainnet-env.sh first",
     "openinterests-momentum-charts.service": "Telegram cards' pictures (Chromium, 600M): Telegram per account comes after "
                                              "Mainnet (Vincent, 2026-11-18)",
     "openinterests-recommendations-notify.service": "Telegram notifications: per account, after Mainnet",

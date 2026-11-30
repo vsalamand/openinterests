@@ -333,6 +333,12 @@ def test_the_unit_reads_no_settings_file_and_only_the_tunnel_reaches_it():
     for f in [*(ROOT / "deploy" / "gate").rglob("*"), *(ROOT / "deploy" / "mainnet").rglob("*")]:
         if f.is_file():
             assert "8792" not in f.read_text(errors="ignore"), f
+    #: NOT ON MAINNET: left out with its reason (`deploy/mainnet/units.py`), never rendered there by default
+    spec = importlib.util.spec_from_file_location("mainnet_units", ROOT / "deploy" / "mainnet" / "units.py")
+    mainnet_units = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mainnet_units)
+    assert "openinterests-hypotheses-admin.service" in mainnet_units.LEFT_OUT
+    assert 8792 not in mainnet_units.PORTS
     install = (ROOT / "deploy" / "install-hypotheses.sh").read_text()
     assert "openinterests-hypotheses-admin.service" in install
 
