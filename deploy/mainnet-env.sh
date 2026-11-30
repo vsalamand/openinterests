@@ -8,6 +8,8 @@
 #     bash deploy/mainnet-env.sh apply <sha>     # its user, root, units, Caddy site, Testnet kept out; starts; check
 #     bash deploy/mainnet-env.sh check           # the served environment, read; read without a defect, its release
 #                                                # is marked « served here »
+#     bash deploy/mainnet-env.sh inspect         # the served environment, read for a diagnosis: nothing written, no
+#                                                # lock, no secret, no GO nor switch printed; judges nothing
 #     bash deploy/mainnet-env.sh replace <sha>   # a machine already served: everything read first, then <sha> put in
 #                                                # place of the served release (`switch`), the site never taken away;
 #                                                # refused, the served release stays, untouched
@@ -725,6 +727,126 @@ wait_steady() {
   echo "  the permanent services up, the same processes ${STEADY_S} s later: $second"
 }
 
+#: `inspect`: THE SERVED ENVIRONMENT READ FOR A DIAGNOSIS, NOTHING WRITTEN ANYWHERE (dossier 79, lot 2 B: each read of
+#: /etc, each journalctl or systemctl loop, incidents.py run as another user, asked Vincent's click). No file, no mark,
+#: no lock — never deploy_lock, which creates its file and would refuse a deployment starting meanwhile —; systemctl for
+#: `is-active` and `show` only; the trading switch said present or absent, never read; the GO, approval.env and
+#: paper.env never opened; the Caddy site's retry rule counted, never printed. It judges nothing (that is `check`'s):
+#: it says, and ends 0. ITS RELEASE NAMED ONCE (adversarial review of ecabb3c4, constat 3): `current` read once, every
+#: line then read from that release — a switch renaming it meanwhile never mixes two in one report —, and a deployment
+#: holding the lock said first, read in /proc/locks, never by a lock of its own: `deploy_lock` does not wait, so even a
+#: shared lock held an instant would refuse the swap's `replace` or `check` starting then. NO TEMPORARY FILE (constat
+#: 2: a here-string may be one, under $TMPDIR). ITS PYTHON ISOLATED (constat 1: -I, the PYTHON* variables and the
+#: script's folder ignored — a PYTHONPATH put before the gesture never imports a module of its own as root)
+ALERTS="${OI_MAINNET_ALERTS:-/var/lib/openinterests-mainnet-alerts}"
+lines_of() {  # lines_of <n>: « 1 line », « 0 lines »
+  if [ "$1" = 1 ]; then echo "1 line"; else echo "$1 lines"; fi
+}
+seconds_of() {  # seconds_of <µs>: « 42.5 s »
+  echo "$(($1 / 1000000)).$((($1 % 1000000) / 100000)) s"
+}
+#: deploying: a process holds the deploy lock or the swap's (deploy/mainnet-swap.sh holds its own for its whole run,
+#: this script's only while one of its verbs runs) — their device and inode in the kernel's table of locks, read only
+SWAP_LOCK="${OI_SWAP_LOCK:-/run/oi-mainnet-swap.lock}"
+deploying() {
+  [ -r "$PROC/locks" ] || return 1
+  "$PYTHON3" -I -B -c 'import os, sys
+held = set()
+for f in sys.argv[2:]:
+    try:
+        s = os.stat(f)
+    except OSError:
+        continue
+    held.add("%02x:%02x:%d" % (os.major(s.st_dev), os.minor(s.st_dev), s.st_ino))
+for line in open(sys.argv[1]):
+    w = line.split()
+    if "FLOCK" in w and held & set(w):
+        sys.exit(0)
+sys.exit(1)' "$PROC/locks" "$DEPLOY_LOCK" "$SWAP_LOCK" 2>/dev/null
+}
+inspect_env() {
+  local cur rel sha rendered f name same=0 n d i st start end result when line out rc py
+  if deploying; then echo "a deployment runs: this reading may mix two releases"; fi
+  cur=$(readlink "$SRV/current" 2>/dev/null || true)
+  case "$cur" in /*|"") rel=$cur ;; *) rel="$SRV/$cur" ;; esac
+  sha=${cur##*/}
+  #: THE VERSION SERVED AND ITS MARK
+  if [ -z "$cur" ]; then echo "served: none ($SRV/current absent)"
+  else
+    echo "served: $sha ($SRV/current → $cur)"
+    if [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && [ -f "$SERVED/$sha" ] && [ ! -L "$SERVED/$sha" ]; then
+      echo "mark: « served here » since $(head -c 40 "$SERVED/$sha")"
+    else echo "mark: not marked « served here »"; fi
+  fi
+  if applied; then
+    line=$(switching_to || true)
+    if [ -n "$line" ]; then line="a switch to $line pending"; else line="no switch pending"; fi
+    echo "applied: $(sed -n 's/^sha=//p' "$BEFORE"); $line"
+  else echo "applied: no ($BEFORE absent)"; fi
+  line=""
+  for f in "${PERMANENT[@]}"; do
+    line="$line${line:+, }$(unit "$f").service $("$SYSTEMCTL" is-active "$(unit "$f").service" || true)"
+  done
+  echo "permanent: $line"
+  #: THE UNITS INSTALLED, BYTE FOR BYTE, AGAINST THE SERVED RELEASE'S: the count, then each one missing, different or
+  #: foreign named under it
+  rendered="$rel/.mainnet-units"
+  if [ -z "$cur" ] || [ ! -d "$rendered" ]; then echo "units: none rendered (no served release)"
+  else
+    out=""
+    for f in "$rendered"/*; do
+      [ -f "$f" ] || continue
+      name=$(basename "$f")
+      if [ ! -f "$UNITS_DIR/$name" ]; then out="$out  MISSING    $name"$'\n'
+      elif cmp -s "$f" "$UNITS_DIR/$name"; then same=$((same + 1))
+      else out="$out  DIFFERENT  $name"$'\n'; fi
+    done
+    for f in "$UNITS_DIR"/openinterests-mainnet-* "$UNITS_DIR"/openinterests-mainnet.slice; do
+      [ -f "$f" ] || continue
+      [ -f "$rendered/$(basename "$f")" ] || out="$out  FOREIGN    $(basename "$f")"$'\n'
+    done
+    echo "units: $same identical, byte for byte, to the served release's"
+    printf '%s' "$out"
+  fi
+  #: THE PROXY'S RETRY RULE IN PLACE (dossier 80, §11): its directives counted, the file never printed
+  f="$CADDY_ETC/oi/mainnet.caddy"
+  if [ -f "$f" ]; then
+    d=$(grep -cE '^[[:space:]]*lb_try_duration[[:space:]]' "$f" || true)
+    i=$(grep -cE '^[[:space:]]*lb_try_interval[[:space:]]' "$f" || true)
+    echo "caddy: lb_try_duration on $(lines_of "${d:-0}"), lb_try_interval on $(lines_of "${i:-0}") (mainnet.caddy, not printed)"
+  else echo "caddy: no mainnet.caddy in $CADDY_ETC/oi"; fi
+  #: EACH JOB'S LAST RUN: every service installed but the three permanent ones, the signer and the alert's template
+  for f in "$UNITS_DIR"/openinterests-mainnet-*.service; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f")
+    case "$name" in *@.service|"$(unit signer).service") continue ;; esac
+    permanent "$name" && continue
+    st=$("$SYSTEMCTL" is-active "$name" || true)
+    start=$("$SYSTEMCTL" show -p ExecMainStartTimestampMonotonic --value "$name" || true)
+    end=$("$SYSTEMCTL" show -p ExecMainExitTimestampMonotonic --value "$name" || true)
+    result=$("$SYSTEMCTL" show -p Result --value "$name" || true)
+    when=$("$SYSTEMCTL" show -p ExecMainStartTimestamp --value "$name" || true)
+    if ! [[ "$start" =~ ^[0-9]+$ ]] || [ "$start" = 0 ]; then line="never run"
+    elif ! [[ "$end" =~ ^[0-9]+$ ]] || [ "$end" -lt "$start" ]; then line="running · started ${when:-?}"
+    else line="last run $(seconds_of $((end - start))) · result ${result:-?} · started ${when:-?}"; fi
+    echo "job: $name ${st:-unknown} · $line"
+  done
+  #: THE INCIDENT REGISTER OF MAINNET'S ALERT (its state, root's), EXAMINED BY THE SERVED RELEASE'S OWN SCRIPT — a read
+  py="$rel/.venv/bin/python"
+  if [ -z "$cur" ] || [ ! -x "$py" ] || [ ! -f "$rel/scripts/machine/incidents.py" ]; then
+    echo "incidents: unread, no served release"
+  else
+    rc=0
+    out=$(OI_ALERT_STATE="$ALERTS" "$py" -I -B "$rel/scripts/machine/incidents.py" check 2>&1) || rc=$?
+    printf '%s\n' "$out" | sed 's/^/incidents: /'
+    echo "incidents: check exit $rc by ${sha:0:8}'s incidents.py ($ALERTS/incidents.jsonl)"
+  fi
+  #: TRADING: THE SWITCH PRESENT OR ABSENT, NEVER READ; THE SIGNER'S STATE
+  st=$("$SYSTEMCTL" is-active "$(unit signer).service" || true)
+  if [ -e "$METC/trading.env" ]; then echo "trading: open — trading.env present (not read); $(unit signer).service $st"
+  else echo "trading: closed — trading.env absent; $(unit signer).service $st"; fi
+}
+
 VERB="${1:-}"
 case "$VERB" in prepare|apply|check|replace|switch|landing|site|rollback|keys) deploy_lock ;; esac
 case "$VERB" in
@@ -771,6 +893,12 @@ case "$VERB" in
     sleep "${OI_MAINNET_SETTLE_S:-75}"
     if check_env; then say "applied: $APP on $SHA, open to read, without trading; the landing at $HOME_SITE"
     else refuse "applied, but a check fails above — run \`$0 rollback\` unless it is understood"; fi
+    ;;
+  inspect)
+    #: NO ARGUMENT: anything after the verb is a usage error, nothing read
+    [ $# -eq 1 ] || { echo "usage: mainnet-env.sh inspect (no argument)" >&2; exit 2; }
+    say "inspect — read only, nothing written, no secret printed"
+    inspect_env
     ;;
   check)
     #: READ WITHOUT A DEFECT: the release served is marked « served here » — the one proof `apply` accepts for it again
@@ -1037,7 +1165,7 @@ case "$VERB" in
     say "SSH keys pinned again; the check passes"
     ;;
   *)
-    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|replace <sha>|switch <sha> [back]|landing <sha>|site <sha>|rollback|keys" >&2
+    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|inspect|replace <sha>|switch <sha> [back]|landing <sha>|site <sha>|rollback|keys" >&2
     exit 2
     ;;
 esac
