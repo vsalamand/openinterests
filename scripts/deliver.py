@@ -89,9 +89,15 @@ def prove(sha: str, log: dict, save) -> None:
 
 
 def bundle(sha: str) -> Path:  # named oi-<sha>.bundle: uploaded into /root/ under that name
-    """A bundle from the newest commit proven here that `sha` contains (the machine already has it), else from 200
-    commits back."""
-    bases = sorted(PROOFS.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    """A bundle from the newest commit READ SERVED here (`--served`, its delivery log) that `sha` contains — the machine
+    has it —, else from 200 commits back. Never a commit only proven (install of ff84a4a1, 2026-11-30: c70f1689, proven
+    and never installed, was the base; the machine lacked it)."""
+    def served(p):
+        try:
+            return bool(json.loads(p.read_text()).get("served"))
+        except (OSError, ValueError):
+            return False
+    bases = sorted((p for p in LOGS.glob("*.json") if served(p)), key=lambda p: p.stat().st_mtime, reverse=True)
     base = next((p.stem for p in bases if p.stem != sha and subprocess.run(
         ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", p.stem, sha], capture_output=True).returncode == 0),
         f"{sha}~200")
