@@ -42,9 +42,11 @@ FRAMED = 42
 #: fit le timeframe »), as trading screens frame them: a day of 15-minute candles,
 #: five days of hours, fifteen days of 4h, four months of days, two years of weeks.
 FRAMES = {900: 96, 3600: 120, 14400: 90, 86400: 120, 604800: 104}
-#: A PAGE'S CHART'S DENSITY AT ITS OPENING (Vincent, 2026-11-29: « pas assez d'historique par défaut »): one candle every
-#: 4 px of its width — Lightweight Charts' own default spacing is 6 px; 4 px still draws each candle's body apart
-BAR_PX = 4
+#: A PAGE'S CHART'S DENSITY AT ITS OPENING (Vincent, 2026-11-29: « pas assez d'historique par défaut » ; 2026-11-30 :
+#: « en regardant ce qui est fait par les concurrents pour faire de même »): one candle every 6 px of its width, as the
+#: references open theirs — measured on their public pages at 1 440 px, Hyperliquid's 1h 6.0 px, Binance Futures' 1D
+#: 6.7 px; TradingView's and Lightweight Charts' own default spacing
+BAR_PX = 6
 
 
 def opened_on(tf_s: int, width: float) -> int:

@@ -8,7 +8,7 @@ from 5 000 candles before now, never before 0: the chart opens framed on its rec
 behind them by scrolling or zooming out.
 
 THE BROWSER'S MINUTE (Hyperliquid: 1 200 per minute per address; `candleSnapshot` weighs 20 plus 1 per 60 candles):
-the other units are read ahead at 400 candles (a desktop chart opens on up to one per 4 px), and a unit read ahead reads its whole history once it is
+the other units are read ahead at 400 candles (a desktop chart opens on one candle per 6 px), and a unit read ahead reads its whole history once it is
 chosen — drawn at once, then widened with the same candles in view. The chart keeps its own count of what it spent
 over the last minute, shared by the browser's pages: past its share, nothing is read ahead and a unit drawn reads 400
 candles, never its whole history."""
@@ -199,11 +199,17 @@ def test_kept_candles_completed_when_4h_is_chosen_after_another_unit():
     assert got["tf"] == 14400 and got["n"] == SERVED
 
 
-@pytest.mark.parametrize("width", [400, 1280])
+#: THE REFERENCES' DENSITY, MEASURED (2026-11-30, their public pages at 1 440 px): Hyperliquid's 1h 6.0 px a candle (a
+#: day 144 px), Binance Futures' 1D 6.7 px (a month about 205 px) — each fills its width at TradingView's 6 px
+REFERENCE_PX = 6
+
+
+@pytest.mark.parametrize("width", [400, 1920])
 def test_the_chart_opens_on_more_history_the_wider_it_is_never_less_than_its_unit_s_window(width):
-    """« Le chart ne montre pas assez d'historique par défaut » (Vincent, 2026-11-29): a page's chart opens on one candle
-    every `BAR_PX` px of its width — a desktop's 1D chart on more than its four months; a phone's on its unit's window,
-    as before."""
+    """« Le chart ne montre pas assez d'historique par défaut » (Vincent, 2026-11-29), « en regardant ce qui est fait par
+    les concurrents pour faire de même » (2026-11-30): a page's chart opens on one candle every 6 px of its width, as
+    Hyperliquid and Binance do — a wide desktop's 1D chart on more than its four months; a phone's on its unit's
+    window, as before."""
     def steps(page, release):
         page.click("#oitf button[data-tf='1d']")
         page.wait_for_timeout(1500)
@@ -211,7 +217,8 @@ def test_the_chart_opens_on_more_history_the_wider_it_is_never_less_than_its_uni
     got, _ = run(steps, width=width)
     shown = got["n"] - got["rfrom"]
     assert got["tf"] == 86400 and shown == pytest.approx(chart.opened_on(86400, got["w"]), abs=1), got
-    if width >= 1280:
-        assert shown > chart.FRAMES[86400] * 1.5, got
+    if got["w"] // REFERENCE_PX > chart.FRAMES[86400]:
+        assert shown == pytest.approx(got["w"] // REFERENCE_PX, abs=1), got
     else:
         assert shown == pytest.approx(chart.FRAMES[86400], abs=1), got
+    assert width < 1920 or shown > chart.FRAMES[86400], got
