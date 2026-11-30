@@ -29,6 +29,12 @@ P))`. One theoretical position per hypothesis, followed to its exit by the ticke
 one per market at a time: the market stays taken until that position is out — or was never filled while its idea lived
 —, whatever the idea's own end (O58).
 
+A LIVING READY IS EXECUTABLE OR NOT (Vincent's D6 decision, `81-trading-intelligence/DECISIONS-2026-11-30.md`; O59):
+`execution` says whether the current price lies in its zone; a return toward the stop ends nothing, the price past the
+far edge toward the target ends it `late`. The theoretical position fills only in the zone. No idea of a universe whose
+session rule is pending (Stocks, Indices: spec §9.4) is published; `home` gives the Home's Ready and its first five
+Watching by the one ranking (O60).
+
 Every number of the system comes from its versioned rules file (`ideas/systems/break-bounce/v<n>.json`, read through
 `ideas/system_rules.py`); this module holds none. It reads no clock, no file, no network, and imports no order, account,
 execution, journal or page module (`tests/test_hypotheses.py`).
@@ -495,8 +501,9 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
             else:
                 at_conf = {"participation": context.get("participation_4h"),
                            "positioning": context.get("positioning_4h")}
+                ok, held = publishable(rules, context.get("universe"))
                 ready = line(ident, CONFIRMED, b, published_ms=at_ms, at_confirmation=at_conf,
-                             plan={k_: _s(v) for k_, v in pl.items()})
+                             plan={k_: _s(v) for k_, v in pl.items()}, publishable=ok, held=held)
                 new.append(ready)
                 sig = dict(head, kind="signal", event="signal", hypothesis=ident, setup_id=b["scenario"],
                            side=b["side"], signal_ms=close_ms, published_ms=at_ms, E=_s(pl["worst"]),
@@ -527,9 +534,13 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
 
     hyps = fold(lines + new, coin)
     living = [dict(_thawed(x["born"]), identity=i, state=READY if x["ready"] is not None else WATCHING,
-                   ready=x["ready"])
+                   ready=x["ready"],
+                   execution=None if x["ready"] is None else execution(x["ready"]["plan"], x["born"]["side"], c))
               for i, x in hyps.items() if x["born"] is not None and x["ended"] is None]
-    return {"lines": new, "living": living, "view": view(coin, living, context, c, atr_d), "why": None}
+    v = view(coin, living, context, c, atr_d)
+    if v is not None:
+        v["publishable"], v["held"] = publishable(rules, context.get("universe"))
+    return {"lines": new, "living": living, "view": v, "why": None}
 
 
 def _thawed(b: dict) -> dict:
@@ -552,34 +563,78 @@ def view(coin: str, living: list, context: dict, close, atr_daily) -> "dict | No
     at_conf = (h.get("ready") or {}).get("at_confirmation")
     return {"coin": coin, "identity": h["identity"], "state": h["state"], "side": h["side"],
             "scenario": h["scenario"], "level": h["level"], "invalidation": h["invalidation"],
-            "configuration": h["configuration"], "distance_atr_daily": dist(h),
+            "configuration": h["configuration"], "distance_atr_daily": dist(h), "execution": h.get("execution"),
             "elements": elements(h, context, at_confirmation=at_conf)}
 
 
 # -- the Ready idea's ends and its theoretical position (§4, §5; O58) -------------------------------------------------
 
 def _idea_end(h: dict, ready: dict, window: list, hourly: list, close_ms: int) -> tuple:
-    """Why the Ready idea ends at this close (§4): its stop or target touched on a closed 1h candle since its
-    confirmation — both in one candle, the stop (`trade_ideas`' rule) —, its invalidation closed beyond, a Break whose
-    price left the entry zone (`late`, §5), its validity reached: `(why, instant it ended)`, `(None, None)` when it
-    lives on."""
+    """Why the Ready idea ends at this close (§4): on a closed 1h candle since its confirmation, its stop touched, its
+    target touched, or THE PRICE PAST THE ZONE'S FAR EDGE TOWARD THE TARGET (`late`, every Ready: Vincent's D6
+    decision, `81-trading-intelligence/DECISIONS-2026-11-30.md` — « on ne court pas après le prix ») — in one candle
+    the stop, then the target, then `late` (`trade_ideas`' cautious order); then its invalidation closed beyond, its
+    validity reached. A return toward the stop ends nothing: the idea lives, out of its zone (`execution`).
+    `(why, instant it ended)`, `(None, None)` when it lives on."""
     s = SIDES[h["side"]]
     pl = {k: (None if v is None else D(v)) for k, v in ready["plan"].items() if k in ("worst", "stop", "target")}
     for x in sorted(hourly, key=lambda x: x["t"]):
         if x["t"] < ready["close_ms"] or x["t"] + H > close_ms:
             continue
-        if (x["l"] <= pl["stop"]) if s > 0 else (x["h"] >= pl["stop"]):
+        far, near = (x["h"], x["l"]) if s > 0 else (x["l"], x["h"])
+        if not _beyond(near, pl["stop"], s):
             return STOP, x["t"] + H
-        if (x["h"] >= pl["target"]) if s > 0 else (x["l"] <= pl["target"]):
+        if not _beyond(pl["target"], far, s):
             return TARGET, x["t"] + H
+        if _beyond(far, pl["worst"], s):
+            return LATE, x["t"] + H
     c = window[-1]["c"]
     if _beyond(D(h["invalidation"]), c, s):
         return INVALIDATED, close_ms
-    if h["scenario"] == BREAK and _beyond(c, pl["worst"], s):
-        return LATE, close_ms
     if close_ms >= int(ready["plan"]["valid_until_ms"]):
         return VALIDITY, close_ms
     return None, None
+
+
+#: A LIVING READY'S EXECUTION STATE (D6, « Vivante n'est pas exécutable »; O59)
+EXECUTABLE, OUT_OF_ZONE = "executable", "out_of_zone"
+
+
+def execution(plan: dict, side: str, price) -> dict:
+    """IS A LIVING READY EXECUTABLE AT `price` (D6; O59): `executable` while the price lies in its entry zone, from the
+    event's close to the zone's worst price; else `out_of_zone`, with the side it lies on — `stop` (the idea lives
+    and may become executable again) or `target` (beyond the far edge: its `late` end is written at the next
+    judgment). The one function the server's pre-send control and every surface read; it never says whether the idea
+    has ended — the registry does — nor anything of the order's own checks (R8)."""
+    s = SIDES[side]
+    p, near, far = D(str(price)), D(str(plan["close"])), D(str(plan["worst"]))
+    if _beyond(near, p, s):
+        return {"state": OUT_OF_ZONE, "toward": "stop"}
+    if _beyond(p, far, s):
+        return {"state": OUT_OF_ZONE, "toward": "target"}
+    return {"state": EXECUTABLE, "toward": None}
+
+
+def publishable(rules: dict, universe) -> "tuple[bool, str | None]":
+    """MAY AN IDEA OF THIS UNIVERSE BE PUBLISHED (spec §9.4; D6: « à résoudre avant toute publication d'idées sur ces
+    marchés »): not while its session rule is pending in the rules file, nor when its universe was not read."""
+    pending = (rules["rules"].get("publication") or {}).get("session_rule_pending") or []
+    if universe is None:
+        return False, "universe not read"
+    if universe in pending:
+        return False, f"{universe}: session rule pending (spec §9.4)"
+    return True, None
+
+
+def home(views: list, rules: dict) -> dict:
+    """THE HOME'S TRADE IDEAS (D6: « Cinq Watching sur la Home, puis See all »; O60): every Ready in view, ranked, then
+    the first `home_watching` Watching of the same ranking (`rank`: the count, fewer not read, the distance) — never
+    filled up to the number, never another order for the Home."""
+    ranked = rank([v for v in views if v.get("publishable", True)])
+    n = parameters(rules)["home_watching"]
+    watching = [v for v in ranked if v["state"] == WATCHING]
+    return {"ready": [v for v in ranked if v["state"] == READY], "watching": watching[:n],
+            "watching_total": len(watching)}
 
 
 def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hourly, costs, funding, window,
@@ -599,8 +654,9 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
     idea_end = int(x["ended"]["ended_ms"]) if x["ended"] is not None else int(pl["valid_until_ms"])
     filled = tr.get("filled")
     if filled is None and "unfilled" not in tr:
+        #: sent only in the zone (O59): never filled beyond its near edge, the event's close
         f = th.fill(s=s, E=pl["worst"], published_ms=r["published_ms"], idea_end_ms=idea_end,
-                    entry_slip=costs.get("entry_slip"), hourly=hourly, instant_ms=close_ms)
+                    entry_slip=costs.get("entry_slip"), hourly=hourly, instant_ms=close_ms, near=pl["close"])
         if f["status"] == th.FILLED:
             filled = mk("step", "filled", fill_price=f["price"], fill_hour_t=f["hour_t"], how=f["how"])
             out.append(filled)

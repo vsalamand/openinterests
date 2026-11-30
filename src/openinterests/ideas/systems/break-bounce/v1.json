@@ -26,7 +26,13 @@
   "unicity": {
    "in_view_per_market": "the living Ready idea, else the nearest trigger in Daily ATR (§6)",
    "theoretical_position_per_market": "O58: one at a time, from the Ready idea's birth to the position's exit, or to the idea's end when never filled",
-   "ready_idea_ends": ["stop", "target", "validity", "late (Break only, a 4h close beyond the zone's worst price)", "invalidation"]
+   "ready_idea_ends": ["stop", "target", "late (every Ready: the price past the zone's far edge toward the target, on a closed 1h candle; D6)", "invalidation", "validity"],
+   "living_ready": "D6 and O59: executable while the price is in the entry zone; out of zone toward the stop, it lives and may become executable again; the server's pre-send control decides, never the display",
+   "theoretical_fill": "O59: only in the zone, never beyond its near edge (the event's close)"
+  },
+  "publication": {
+   "session_rule_pending": ["Stocks", "Indices"],
+   "note": "spec §9.4, D6: no idea of these universes is published before their session rule is decided; judged and written to the registry all the same"
   },
   "ranking": {
    "order": ["Ready before Watching", "count: favorable minus unfavorable, read elements only", "fewer elements not read (O57)", "distance of the trigger in Daily ATR", "market name"],
@@ -57,8 +63,11 @@
    "entry_half_r": {"value": "0.5", "origin": "§5, pivot4h.HALF_R"},
    "max_stop_distance": {"value": "0.10", "origin": "§5, pivot4h.MAX_STOP_DISTANCE"},
    "min_net_rr": {"value": "1", "origin": "§5; Vincent 2026-11-30, initial convention"},
-   "ready_validity_4h": {"value": 6, "origin": "§5; Vincent 2026-11-30, initial convention"}
+   "ready_validity_4h": {"value": 6, "origin": "§5; Vincent 2026-11-30, initial convention; D6"}
+  },
+  "selection": {
+   "home_watching": {"value": 5, "origin": "D6: « Cinq Watching sur la Home, puis See all »"}
   }
  },
- "sha256": "b198c9fd101d748264126a0b100d437e2cdc4e88e559706d0f48d341ad1a4bd1"
+ "sha256": "eafd9664a08c68cc3815a08bc58b4f02225fed81610afe443c48f86354e19da9"
 }

@@ -429,6 +429,59 @@ def test_the_position_outlives_its_ideas_validity_and_frees_the_market_at_its_ex
     assert next(x for x in lines if x["event"] in (th.END, th.END_NOT_EVALUABLE))["event"] == th.END_NOT_EVALUABLE
 
 
+def test_a_return_toward_the_stop_ends_nothing_and_the_idea_is_executable_again_in_its_zone():
+    """D6: « Un retour vers le stop ne la termine pas » ; « Elle peut le redevenir si le prix revient dans la zone »."""
+    k = series(RANGE[:-1] + [(172, 122), (174, 120), (175, 121), (176, 124), (177, 123), (178, 125), (200, 125)])
+    hourly = _hours(T0 + 177 * H4, 12, low="122.9", high="125.2")
+    lines, out = _run(k, range(160, 180), hourly=hourly, trend="up")
+    assert not [x for x in lines if x["event"] == hx.END and x.get("state") == hx.READY]
+    states = [next(v["execution"] for v in r["living"] if v["state"] == hx.READY) for r in out[-3:-1]]   # closes of 177, 178
+    assert states == [{"state": hx.OUT_OF_ZONE, "toward": "stop"}, {"state": hx.EXECUTABLE, "toward": None}]
+    assert out[-1]["view"]["execution"] == {"state": hx.EXECUTABLE, "toward": None}
+
+
+@pytest.mark.parametrize("side, price, state, toward", [
+    ("long", "100", hx.EXECUTABLE, None), ("long", "102.5", hx.EXECUTABLE, None),
+    ("long", "99.99", hx.OUT_OF_ZONE, "stop"), ("long", "102.51", hx.OUT_OF_ZONE, "target"),
+    ("short", "100", hx.EXECUTABLE, None), ("short", "97.5", hx.EXECUTABLE, None),
+    ("short", "100.01", hx.OUT_OF_ZONE, "stop"), ("short", "97.49", hx.OUT_OF_ZONE, "target")])
+def test_the_execution_state_is_the_current_price_against_the_zone_on_each_side(side, price, state, toward):
+    plan = {"close": "100", "worst": "102.5" if side == "long" else "97.5"}
+    assert hx.execution(plan, side, D(price)) == {"state": state, "toward": toward}
+
+
+def test_the_theoretical_fill_never_happens_outside_the_zone_toward_the_stop():
+    """O59, the bug first: 132 of 321 replayed fills were at an open under the event's close — a ticket the pre-send
+    control refuses."""
+    h = lambda t, o, hi, lo: {"t": t, "o": D(o), "h": D(hi), "l": D(lo), "c": D(o), "v": D(1)}
+    hourly = [h(H, "99", "99.5", "98"), h(2 * H, "99.5", "101", "99.2"), h(3 * H, "101", "103", "100.5")]
+    args = dict(s=1, E="102.5", published_ms=H, idea_end_ms=DAY, entry_slip="0", hourly=hourly, instant_ms=4 * H)
+    assert (th.fill(**args)["price"], th.fill(**args)["how"]) == ("99", "open")          # without its near edge
+    got = th.fill(**args, near="100")
+    assert (got["status"], got["price"], got["hour_t"], got["how"]) == (th.FILLED, "101", 2 * H, "limit")
+    short = th.fill(s=-1, E="97.5", published_ms=H, idea_end_ms=DAY, entry_slip="0", near="100", instant_ms=4 * H,
+                    hourly=[h(H, "101", "102", "100.5"), h(2 * H, "100.5", "100.8", "96")])
+    assert (short["price"], short["hour_t"]) == ("97.5", 2 * H)
+
+
+def test_no_idea_of_a_universe_whose_session_rule_is_pending_is_published():
+    assert hx.publishable(RULES, "Crypto") == (True, None)
+    assert hx.publishable(RULES, "Stocks")[0] is False and hx.publishable(RULES, "Indices")[0] is False
+    assert hx.publishable(RULES, None) == (False, "universe not read")
+
+
+def test_the_home_shows_every_ready_then_the_first_five_watching_of_the_one_ranking():
+    F, X = hx.FAVORABLE, hx.NOT_READ
+    views = [dict(_view(f"W{i}", hx.WATCHING, {"a": F} if i % 2 else {"a": X}, str(i)), publishable=True)
+             for i in range(8)]
+    views += [dict(_view("R", hx.READY, {}, "3"), publishable=True),
+              dict(_view("STOCK", hx.READY, {"a": F}, "0"), publishable=False)]
+    got = hx.home(views, RULES)
+    assert [v["coin"] for v in got["ready"]] == ["R"]
+    assert [v["coin"] for v in got["watching"]] == ["W1", "W3", "W5", "W7", "W0"]
+    assert got["watching_total"] == 8
+
+
 def test_a_break_whose_price_leaves_the_zone_ends_late():
     k = series(RANGE[:-1] + [(172, 122), (174, 120), (175, 121), (176, 124), (177, 128), (200, 128)])
     lines, _ = _run(k, range(160, 179), hourly=_hours(T0 + 177 * H4, 12, low="123.9", high="128.5"), trend="up")
