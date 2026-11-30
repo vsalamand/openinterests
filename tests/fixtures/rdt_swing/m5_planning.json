@@ -1,6 +1,6 @@
 {
  "step": "M5 · Plan",
- "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 4",
+ "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 (Précisions de lecture, b3dca99)",
  "about": "Per asset with a level: the proposed plan E / P / C, risk and gain per unit, equilibrium rate, or the refusal; and the cancellation of an armed plan at a close. E, P, C are kept raw (rounded only at the signal).",
  "cases": [
   {
@@ -487,62 +487,85 @@
     "The reference's window closes at this close (M1): cancelled."
    ],
    "checks": []
+  },
+  {
+   "id": "m5-17-level-equal-to-E-is-not-above",
+   "rule": "03 rev 5, Précisions de lecture M5-1: un niveau journalier exactement à E n'est pas retenu (« au-dessus de E » est strict)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "asset": {
+     "name": "SOL",
+     "daily": {
+      "start": 1782777600000,
+      "step": "1d",
+      "candles": [
+       {"o": "300", "h": "330", "l": "270", "c": "300", "v": "1000"},
+       {"repeat": 19, "o": "300", "h": "305", "l": "295", "c": "300", "v": "1000"}
+      ]
+     },
+     "daily_levels": [
+      "307",
+      "320"
+     ],
+     "price_step": "0.1"
+    },
+    "levels": {"N": "305", "I": "295"}
+   },
+   "expected": {
+    "plan": {"E": "307", "P": "294.9", "C": "320", "target_from": "niveau journalier"},
+    "risk_per_unit": "12.1",
+    "gain_per_unit": "13",
+    "equilibrium_rate": "0.4821",
+    "refused": null
+   },
+   "derivation": [
+    "Daily: 20 closed candles (2026-06-30 .. 07-19): the first o 300 h 330 l 270 c 300, then 19 x (o = c = 300, h 305, l 295). True ranges from the 2nd candle: max(10, |305 - 300|, |295 - 300|) = 10 each: ATR_j = 10 (the 1st candle has no previous close, its range enters no true range). All-time high 330, all-time low 270.",
+    "E = 305 + 2 = 307 and a daily level at 307: not above E, skipped; the next above is 320: C = 320, as m5-01 (gain 13, risk 12.1)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m5-18-level-equal-to-E-short",
+   "rule": "03 rev 5, Précisions de lecture M5-1 (miroir): un niveau exactement à E n'est pas « en dessous de E »",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "asset": {
+     "name": "SOL",
+     "daily": {
+      "start": 1782777600000,
+      "step": "1d",
+      "candles": [
+       {"o": "300", "h": "330", "l": "270", "c": "300", "v": "1000"},
+       {"repeat": 19, "o": "300", "h": "305", "l": "295", "c": "300", "v": "1000"}
+      ]
+     },
+     "daily_levels": [
+      "293",
+      "280"
+     ],
+     "price_step": "0.1"
+    },
+    "levels": {"N": "295", "I": "305"}
+   },
+   "expected": {
+    "plan": {"E": "293", "P": "305.1", "C": "280", "target_from": "niveau journalier"},
+    "risk_per_unit": "12.1",
+    "gain_per_unit": "13",
+    "equilibrium_rate": "0.4821",
+    "refused": null
+   },
+   "derivation": [
+    "Daily: 20 closed candles (2026-06-30 .. 07-19): the first o 300 h 330 l 270 c 300, then 19 x (o = c = 300, h 305, l 295). True ranges from the 2nd candle: max(10, |305 - 300|, |295 - 300|) = 10 each: ATR_j = 10 (the 1st candle has no previous close, its range enters no true range). All-time high 330, all-time low 270.",
+    "E = 295 - 2 = 293 and a daily level at 293: not below E, skipped; the next below is 280 (the all-time low 270 is further): C = 280, as m5-02."
+   ],
+   "checks": []
   }
  ],
- "open_questions": [
-  {
-   "id": "Q-M5-1",
-   "spec": "03 §M5 Première cible, line 254: « le prochain niveau journalier au-dessus de E »",
-   "question": "A daily level exactly equal to E: is it « above E » (C = E, gain 0, refused) or skipped (next level)?",
-   "readings": {
-    "equal counts": {"plan": null, "refused": "gain trop court"},
-    "strictly above": {
-     "plan": {"C": "320"}
-    }
-   },
-   "case": {
-    "id": "m5-q1-level-equal-to-E",
-    "rule": "M5 C",
-    "side": "long",
-    "mode": "relative-strength",
-    "instant_ms": 1784577600000,
-    "instant_utc": "2026-07-20T20:00Z",
-    "inputs": {
-     "asset": {
-      "name": "SOL",
-      "daily": {
-       "start": 1782777600000,
-       "step": "1d",
-       "candles": [
-        {"o": "300", "h": "330", "l": "270", "c": "300", "v": "1000"},
-        {"repeat": 19, "o": "300", "h": "305", "l": "295", "c": "300", "v": "1000"}
-       ]
-      },
-      "daily_levels": [
-       "307",
-       "320"
-      ],
-      "price_step": "0.1"
-     },
-     "levels": {"N": "305", "I": "295"}
-    },
-    "expected": null,
-    "derivation": [
-     "Daily: 20 closed candles (2026-06-30 .. 07-19): the first o 300 h 330 l 270 c 300, then 19 x (o = c = 300, h 305, l 295). True ranges from the 2nd candle: max(10, |305 - 300|, |295 - 300|) = 10 each: ATR_j = 10 (the 1st candle has no previous close, its range enters no true range). All-time high 330, all-time low 270.",
-     "E = 307 and a daily level at 307."
-    ],
-    "checks": []
-   }
-  },
-  {
-   "id": "Q-M5-2",
-   "spec": "03 §M5 Stop line 253 and §M3 line 226; Cas limites line 475",
-   "question": "P = I minus one price step uses « le pas en vigueur »: at arming (M5, raw levels) or at the signal (where rounding happens)? The cases compute P with the step given (0.1) and leave E, P, C unrounded; rounding (E toward N, P away from the entry) is the signal's (C4)."
-  },
-  {
-   "id": "Q-M5-3",
-   "spec": "03 §M5 line 254 and §M2 line 181",
-   "question": "Is the all-time high read from the daily candles given (their highest high) or from a separate source (the product's history may be shorter than the market's)? The cases take the highest high of the daily candles given."
-  }
- ]
+ "open_questions": []
 }

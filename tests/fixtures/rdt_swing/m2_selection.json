@@ -1,6 +1,6 @@
 {
  "step": "M2 · Sélection",
- "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 4",
+ "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 (Précisions de lecture, b3dca99)",
  "about": "Per asset in the side allowed by its reference: kept or left out, with the FIRST failing box as reason; the bonuses; the two relative strengths. The reference's M1 state is an upstream input (`market`).",
  "cases": [
   {
@@ -133,7 +133,8 @@
      "Compression",
      "Continuation"
     ],
-    "fr_counter": "1.6667"
+    "fr_counter": "1.6667",
+    "fr_background": "2.75"
    },
    "derivation": [
     "Reference BTC (M1, m1-12): Hausse; Repli from H = 101 (candle 64, 2026-07-19T20:00Z), started at 66, Support trouvé at 69 (2026-07-20T20:00Z); window open. Reference daily: m1's Hausse series (last 40 closes 100, ATR_j 10); reference 4h: m1-08's (ATR_4h at candle 64 = 1.2: all 65 true ranges are 1.2).",
@@ -145,7 +146,7 @@
     "Du bon côté: SMA50 = 223.1, SMA100 = 211.55, SMA200 = 205.775 (closes: 180 x 200 then the stairs); 310 above all three: pass.",
     "Journalier ordonné: Heikin-Ashi 2026-07-18 o 290.7500 c 301.75 l = o (flat bottom, green); 2026-07-19 o 296.2500 c (304.5 + 310 + 300 + 310)/4 = 306.125, l = min(300, 296.25, 306.125) = o: green, flat bottom. Overlap of the 10 last candles with their previous one: 9 stairs share 4.5 of their range 10 (45 %), the last [300, 310] shares [300, 306.75] = 6.75 (67.5 %): mean (9 x 45 + 67.5)/10 = 47.25 % <= 50 %: pass.",
     "Pas trop étendu: EMA8 (seeded by the SMA of the first 8 closes, all 200) = 290.8763 at the last close; 310 - 290.8763 = 19.1237 <= 2 x 10 = 20: pass.",
-    "A tenu: FR du Repli, window from candle 64 (excluded) to 69 (included), 5 candles >= 3: asset (310 - 310)/2 = 0; reference (99 - 101)/1.2 = -1.6667; FR = 0 - (-1.6667) = +1.6667 > 0, frozen at the turn (69). FR de fond: the reference's last 40 daily closes are all 100, so its moves are 0; the asset rises 5.5 per day: every 5-day FR is 27.5/10 - 0 = 2.75 (and every 1-day FR 0.55): > 0 under any reading of the mean (Q-M2-1). Pass.",
+    "A tenu: FR du Repli, window from candle 64 (excluded) to 69 (included), 5 candles >= 3: asset (310 - 310)/2 = 0; reference (99 - 101)/1.2 = -1.6667; FR = 0 - (-1.6667) = +1.6667 > 0, frozen at the turn (69). FR de fond: the reference's last 40 daily closes are all 100, so its moves are 0; the asset rises 5.5 per day: every 5-day FR is 27.5/10 - 0 = 2.75 (and every 1-day FR 0.55): > 0; their mean (five rolling 5-day windows, rev 5 M2-1) is 2.75. Pass.",
     "Poussé par du volume: Volume x 24h 1.5 >= 1.2: pass.",
     "De la place: daily levels 290, 300, 304.5 are below the close; the all-time high is 310 = the close (the last candle closes at its high): nothing above, all the room: pass.",
     "Bonuses: Record: ATH 310 - close 310 = 0 < 10: yes. Événement journalier: on 2026-07-19 the close 310 > the highest high of the 50 previous days (306.75): yes. Compression: range of the last 12 asset 4h candles 311 - 309 = 2 <= 10: yes. Continuation: Heikin-Ashi green on 07-17, 07-18, 07-19 (the 20th green): yes. 4 bonuses."
@@ -293,7 +294,8 @@
      "Compression",
      "Continuation"
     ],
-    "fr_counter": "-1.6667"
+    "fr_counter": "-1.6667",
+    "fr_background": "-2.75"
    },
    "derivation": [
     "Every price of m2-01 mirrored: reference around 200 (Baisse, Rebond from B = 99, Rebond essoufflé at 69), asset around 520 (flat at 320, stairs down 5.5 a day to 210, the last closing at its low; 4h flat at 210, h 211, l 209), levels 230, 220, 215.5 (above the close).",
@@ -1169,7 +1171,8 @@
      "Pas trop étendu": "pass",
      "A tenu / a cédé": "fail"
     },
-    "fr_counter": "-3.3333"
+    "fr_counter": "-3.3333",
+    "fr_background": "2.75"
    },
    "derivation": [
     "m2-01, but the asset's 4h falls while its market pulls back: candles 0..64 flat at 310 (true range 2), 65 c 306, 66 c 302, 67 c 300, 68 c 300, 69 c 300. ATR_4h of the asset at candle 64 = 2. FR = (300 - 310)/2 - (99 - 101)/1.2 = -5 + 1.6667 = -3.3333 < 0: « A tenu » fails (FR de fond is +2.75, it does not rescue it)."
@@ -1298,10 +1301,11 @@
      "Pas trop étendu": "pass",
      "A tenu / a cédé": "fail"
     },
-    "fr_counter": "1.6667"
+    "fr_counter": "1.6667",
+    "fr_background": "-2.25"
    },
    "derivation": [
-    "m2-01, but the reference daily series given for the FR rises 10 a day over its last 10 days (190 flat at 50 with true range 10, then o = previous close, c = o + 10, h = c, l = o: true range 10, ATR 10). (The market state is given upstream, unchanged.) FR de fond: each 5-day window: asset 27.5/10 - reference 50/10 = 2.75 - 5 = -2.25 (1-day windows: 0.55 - 1 = -0.45): < 0 under any reading. FR du Repli +1.6667 > 0. Both are required: fails."
+    "m2-01, but the reference daily series given for the FR rises 10 a day over its last 10 days (190 flat at 50 with true range 10, then o = previous close, c = o + 10, h = c, l = o: true range 10, ATR 10). (The market state is given upstream, unchanged.) FR de fond: each 5-day window: asset 27.5/10 - reference 50/10 = 2.75 - 5 = -2.25 in each of the five rolling windows, mean -2.25 < 0. FR du Repli +1.6667 > 0. Both are required: fails."
    ],
    "checks": [
     {"kind": "fr", "asset": "asset.daily", "reference": "reference.daily", "d": 1783987200000, "f": 1784419200000, "value": "-2.25"}
@@ -2044,7 +2048,8 @@
      "Pas trop étendu": "pass",
      "A tenu / a cédé": "fail"
     },
-    "fr_counter": "2.3333"
+    "fr_counter": "2.3333",
+    "fr_background": "-2.75"
    },
    "derivation": [
     "m2-02, but the asset's 4h rises during the reference's Rebond: flat at 210 to 64 (ATR_4h 2), then closes 213, 216, 218, 218, 218. FR = (218 - 210)/2 - (101 - 99)/1.2 = 4 - 1.6667 = +2.3333, not < 0: fails."
@@ -2610,7 +2615,8 @@
      "Poussé par du volume": "pass",
      "De la place": "pass"
     },
-    "fr_counter": "4.1667"
+    "fr_counter": "4.1667",
+    "fr_background": "2.75"
    },
    "derivation": [
     "Instant = close of 68 (2026-07-20T16:00Z), Repli under way (no turn yet: the FR is not frozen). The asset daily also holds the candle of 2026-07-20 (c 150) and the asset 4h the candle 69 (c 290): neither is closed at the instant. TRAPS: c 150 would fail « Du bon côté »; candle 69 would give FR = (290 - 310)/2 + 1.6667 < 0.",
@@ -2619,55 +2625,284 @@
    "checks": [
     {"kind": "fr", "asset": "asset.h4", "reference": "reference.h4", "d": 1784491200000, "f": 1784548800000, "value": "4.1667"}
    ]
-  }
- ],
- "open_questions": [
-  {
-   "id": "Q-M2-1",
-   "spec": "03 §M2 FR de fond, line 156: « Les 5 dernières bougies journalières closes ; puis la moyenne des 5 dernières valeurs »",
-   "question": "Which values are averaged: (a) the FR of the 5-day window ending at each of the last 5 daily closes (9 days read), or (b) the 1-day FR of each of the last 5 days? m2-01: (a) 2.75, (b) 0.55; the box needs only the sign, and every case is built so that both readings agree on it.",
-   "readings": {
-    "rolling 5-day windows, mean of the last 5": {"fr_background": "2.75"},
-    "1-day FR of the last 5 days, mean": {"fr_background": "0.55"}
-   }
   },
   {
-   "id": "Q-M2-2",
-   "spec": "03 §M2 Journalier ordonné, line 177",
-   "question": "« Recouvrement moyen des 10 dernières bougies »: the real daily candles, or the Heikin-Ashi candles named just before? The cases read real candles (C1's overlap_mean). Under the Heikin-Ashi reading m2-01 would fail this box: its Heikin-Ashi candles 07-17/07-18 share 301.25 - 290.75 = 10.5 of 16 (65.6 %).",
-   "readings": {
-    "real candles": {"m2-01": "kept"},
-    "Heikin-Ashi candles": {
-     "m2-01": {
-      "kept": false,
-      "reason": {"box": "Journalier ordonné", "result": "fail"}
+   "id": "m2-22-background-strength-is-a-mean-of-rolling-windows",
+   "rule": "03 rev 5, Précisions de lecture M2-1: FR de fond = moyenne de cinq FR, chacune sur une fenêtre glissante de 5 bougies journalières closes, la dernière finissant à la dernière bougie close",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "asset": {
+     "name": "SOL",
+     "daily": {
+      "start": 1767225600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 180, "o": "200", "h": "205", "l": "195", "c": "200", "v": "1000"},
+       {"o": "200", "h": "207.75", "l": "197.75", "c": "205.5", "v": "1000"},
+       {"o": "205.5", "h": "213.25", "l": "203.25", "c": "211", "v": "1000"},
+       {"o": "211", "h": "218.75", "l": "208.75", "c": "216.5", "v": "1000"},
+       {"o": "216.5", "h": "224.25", "l": "214.25", "c": "222", "v": "1000"},
+       {"o": "222", "h": "229.75", "l": "219.75", "c": "227.5", "v": "1000"},
+       {"o": "227.5", "h": "235.25", "l": "225.25", "c": "233", "v": "1000"},
+       {"o": "233", "h": "240.75", "l": "230.75", "c": "238.5", "v": "1000"},
+       {"o": "238.5", "h": "246.25", "l": "236.25", "c": "244", "v": "1000"},
+       {"o": "244", "h": "251.75", "l": "241.75", "c": "249.5", "v": "1000"},
+       {"o": "249.5", "h": "257.25", "l": "247.25", "c": "255", "v": "1000"},
+       {"o": "255", "h": "262.75", "l": "252.75", "c": "260.5", "v": "1000"},
+       {"o": "260.5", "h": "268.25", "l": "258.25", "c": "266", "v": "1000"},
+       {"o": "266", "h": "273.75", "l": "263.75", "c": "271.5", "v": "1000"},
+       {"o": "271.5", "h": "279.25", "l": "269.25", "c": "277", "v": "1000"},
+       {"o": "277", "h": "284.75", "l": "274.75", "c": "282.5", "v": "1000"},
+       {"o": "282.5", "h": "290.25", "l": "280.25", "c": "288", "v": "1000"},
+       {"o": "288", "h": "295.75", "l": "285.75", "c": "293.5", "v": "1000"},
+       {"o": "293.5", "h": "301.25", "l": "291.25", "c": "299", "v": "1000"},
+       {"o": "299", "h": "306.75", "l": "296.75", "c": "304.5", "v": "1000"},
+       {"o": "304.5", "h": "310", "l": "300", "c": "310", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {"repeat": 70, "o": "310", "h": "311", "l": "309", "c": "310", "v": "100"}
+      ]
+     },
+     "volume_24h_usd": "12000000",
+     "volume_x_24h": "1.5",
+     "daily_levels": [
+      "290",
+      "300",
+      "304.5"
+     ]
+    },
+    "market": {
+     "reference": "BTC",
+     "background": "Hausse",
+     "counter_move": {
+      "kind": "Repli",
+      "extreme": "101",
+      "extreme_candle_t": 1784491200000,
+      "started_candle_t": 1784520000000,
+      "status": "ended",
+      "ended_by": "Support trouvé",
+      "ended_candle_t": 1784563200000
+     },
+     "window": {"open": true, "opened_candle_t": 1784563200000}
+    },
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767225600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "140", "l": "100", "c": "140", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 16
+       },
+       {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "200"},
+       {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
+       {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
+       {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "200"},
+       {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "200"},
+       {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "200"}
+      ]
      }
     }
-   }
+   },
+   "expected": {
+    "selection": "evaluated",
+    "kept": true,
+    "reason": null,
+    "boxes": {
+     "Liquide": "pass",
+     "Assez d'histoire": "pass",
+     "Du bon côté": "pass",
+     "Journalier ordonné": "pass",
+     "Pas trop étendu": "pass",
+     "A tenu / a cédé": "pass",
+     "Poussé par du volume": "pass",
+     "De la place": "pass"
+    },
+    "bonuses": [
+     "Record",
+     "Événement journalier",
+     "Compression",
+     "Continuation"
+    ],
+    "fr_counter": "1.6667",
+    "fr_background": "1.95"
+   },
+   "derivation": [
+    "m2-01, but the reference daily series given for the FR ends with a jump: its last candle (2026-07-19) is o 100 h 140 l 100 c 140 (the market state stays the upstream one).",
+    "Five windows of 5 daily candles, ending 07-15, 07-16, 07-17, 07-18, 07-19 (d = 07-10 .. 07-14, excluded; ATR_j at d = 10 for both series, the jump being after every d). Asset: +27.5 in each, 2.75. Reference: 0 in the first four, +40 in the last, 4. FR values: 2.75, 2.75, 2.75, 2.75, 2.75 - 4 = -1.25. Mean = (4 x 2.75 - 1.25)/5 = 9.75/5 = 1.95 > 0: « A tenu » passes (with the FR du Repli +1.6667). Read as the last window alone (-1.25) or as 1-day FRs ((4 x 0.55 + 0.55 - 4)/5 = -0.25) it would fail.",
+    "Every other box and bonus as in m2-01."
+   ],
+   "checks": [
+    {"kind": "fr", "asset": "asset.daily", "reference": "reference.daily", "d": 1783987200000, "f": 1784419200000, "value": "-1.25"},
+    {"kind": "fr", "asset": "asset.daily", "reference": "reference.daily", "d": 1783900800000, "f": 1784332800000, "value": "2.75"}
+   ]
   },
   {
-   "id": "Q-M2-3",
-   "spec": "03 §M2 De la place, line 181 (« plus haut historique = toute la place ») and M5 line 254 (« plus haut historique compris »)",
-   "question": "When the all-time high is above the close but no other level is: is the ATH « the next level above » (room = ATH - close, which fails when the asset closes just under a new high), or does a path to the ATH count as all the room? The cases avoid it (the last candle closes at its high).",
-   "readings": {
-    "ATH is a level": {"room": "ATH - close"},
-    "ATH = all the room": {"room": "unlimited"}
-   }
-  },
-  {
-   "id": "Q-M2-4",
-   "spec": "03 §M2 De la place line 181 and M5 line 262: « la matrice de niveaux existante du produit (plus hauts et plus bas, moyennes) »",
-   "question": "Which cells of the existing level matrix (ideas/strategies/levels.py: 6 timeframes x Open, Current/Previous High/Low/Mid) are « daily levels », and do « moyennes » mean the matrix's Mid or the SMA 50/100/200? The fixtures give the list as an input (`daily_levels`) so that this choice stays outside the oracle."
-  },
-  {
-   "id": "Q-M2-5",
-   "spec": "03 §M2 Liquide line 174 and Poussé par du volume line 180",
-   "question": "The 24h volume in $ and the Volume x are product measures computed outside the candles given (Hyperliquid's day notional volume, `market/markets_facts.py volume_x` on hourly volumes); the fixtures give them as inputs (`volume_24h_usd`, `volume_x_24h`). Confirm the engine takes them as inputs rather than recomputing them from v x close (an estimate off by -3.5 % to +6.7 %)."
-  },
-  {
-   "id": "Q-M2-6",
-   "spec": "03 §M2 FR line 150, measures.relative_strength",
-   "question": "« Les ATR connus à la bougie d »: the ATR including candle d's own true range (C1's relative_strength) or the one of the candles before d (Conventions line 22: « sur les bougies antérieures à la fenêtre mesurée »; d is excluded from the window)? The cases make both equal (every true range up to d is the same)."
+   "id": "m2-23-all-time-high-above-the-close-is-a-level",
+   "rule": "03 rev 5, Précisions de lecture M2-3: un plus haut historique au-dessus de la clôture est un niveau comme les autres; « toute la place » seulement quand aucun niveau, plus haut historique compris, n'est au-dessus",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "asset": {
+     "name": "SOL",
+     "daily": {
+      "start": 1767225600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 180, "o": "200", "h": "205", "l": "195", "c": "200", "v": "1000"},
+       {"o": "200", "h": "207.75", "l": "197.75", "c": "205.5", "v": "1000"},
+       {"o": "205.5", "h": "213.25", "l": "203.25", "c": "211", "v": "1000"},
+       {"o": "211", "h": "218.75", "l": "208.75", "c": "216.5", "v": "1000"},
+       {"o": "216.5", "h": "224.25", "l": "214.25", "c": "222", "v": "1000"},
+       {"o": "222", "h": "229.75", "l": "219.75", "c": "227.5", "v": "1000"},
+       {"o": "227.5", "h": "235.25", "l": "225.25", "c": "233", "v": "1000"},
+       {"o": "233", "h": "240.75", "l": "230.75", "c": "238.5", "v": "1000"},
+       {"o": "238.5", "h": "246.25", "l": "236.25", "c": "244", "v": "1000"},
+       {"o": "244", "h": "251.75", "l": "241.75", "c": "249.5", "v": "1000"},
+       {"o": "249.5", "h": "257.25", "l": "247.25", "c": "255", "v": "1000"},
+       {"o": "255", "h": "262.75", "l": "252.75", "c": "260.5", "v": "1000"},
+       {"o": "260.5", "h": "268.25", "l": "258.25", "c": "266", "v": "1000"},
+       {"o": "266", "h": "273.75", "l": "263.75", "c": "271.5", "v": "1000"},
+       {"o": "271.5", "h": "279.25", "l": "269.25", "c": "277", "v": "1000"},
+       {"o": "277", "h": "284.75", "l": "274.75", "c": "282.5", "v": "1000"},
+       {"o": "282.5", "h": "290.25", "l": "280.25", "c": "288", "v": "1000"},
+       {"o": "288", "h": "295.75", "l": "285.75", "c": "293.5", "v": "1000"},
+       {"o": "293.5", "h": "301.25", "l": "291.25", "c": "299", "v": "1000"},
+       {"o": "299", "h": "306.75", "l": "296.75", "c": "304.5", "v": "1000"},
+       {"o": "304.5", "h": "312.25", "l": "302.25", "c": "310", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {"repeat": 70, "o": "310", "h": "311", "l": "309", "c": "310", "v": "100"}
+      ]
+     },
+     "volume_24h_usd": "12000000",
+     "volume_x_24h": "1.5",
+     "daily_levels": [
+      "290",
+      "300",
+      "304.5"
+     ]
+    },
+    "market": {
+     "reference": "BTC",
+     "background": "Hausse",
+     "counter_move": {
+      "kind": "Repli",
+      "extreme": "101",
+      "extreme_candle_t": 1784491200000,
+      "started_candle_t": 1784520000000,
+      "status": "ended",
+      "ended_by": "Support trouvé",
+      "ended_candle_t": 1784563200000
+     },
+     "window": {"open": true, "opened_candle_t": 1784563200000}
+    },
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767225600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 16
+       },
+       {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "200"},
+       {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
+       {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
+       {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "200"},
+       {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "200"},
+       {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "200"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "selection": "evaluated",
+    "kept": false,
+    "reason": {"box": "De la place", "result": "fail"},
+    "boxes": {
+     "Liquide": "pass",
+     "Assez d'histoire": "pass",
+     "Du bon côté": "pass",
+     "Journalier ordonné": "pass",
+     "Pas trop étendu": "pass",
+     "A tenu / a cédé": "pass",
+     "Poussé par du volume": "pass",
+     "De la place": "fail"
+    },
+    "fr_background": "2.75"
+   },
+   "derivation": [
+    "m2-01 with the last daily candle o 304.5 h 312.25 l 302.25 c 310 (like the other stairs: an upper wick 2.25). Same closes, so the same averages, EMA8 and FR; Heikin-Ashi 07-19 o 296.2500, l = min(302.25, 296.25, 307.25) = o: flat bottom; overlap: every stair shares 4.5 of 10: 45 %. The listed levels (290, 300, 304.5) are below 310, but the all-time high 312.25 is above it: it is the next level; 312.25 - 310 = 2.25 < 10: « De la place » fails."
+   ],
+   "checks": [
+    {"kind": "overlap_mean", "series": "asset.daily", "n": 10, "value": "0.45"},
+    {"kind": "ha", "series": "asset.daily", "at_t": 1784419200000, "o": "296.2500", "l": "296.2500", "c": "307.25"}
+   ]
   }
- ]
+ ],
+ "open_questions": []
 }
