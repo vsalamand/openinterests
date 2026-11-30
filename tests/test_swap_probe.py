@@ -98,3 +98,44 @@ def test_the_probe_asks_each_address_until_its_stop_file_and_writes_code_and_tim
     done = subprocess.run([sys.executable, str(PROBE), "--summary", str(out), "--sign", "/sign/"],
                           capture_output=True, text=True)
     assert done.returncode == 0 and "502 x3" in done.stdout and f"trading closed, as {base}/sign/ tells it:" in done.stdout
+
+
+def test_an_answer_other_than_200_says_which_page_gave_it(tmp_path):
+    """Swap of ff84a4a1 (2026-11-30): the asset page answered 503 nine seconds; a local reproduction read the desk's
+    « Reconnecting… » (scripts/machine/dashboard_server.py `_restarting`, Retry-After 3) while the app restarts, never the
+    app's « Busy ». The probe writes which page answered, so the next authorised swap proves it on Mainnet."""
+    pages = {"/reconnecting/": (503, "<!doctype html><title>OpenInterests</title><p>Reconnecting…</p>", {"Retry-After": "3"}),
+             "/busy/": (503, "<!doctype html><title>Busy</title><p>Busy.</p>", {}),
+             "/proxy/": (502, "", {}), "/ok/": (200, "<title>x</title>", {})}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            code, body, headers = pages[self.path]
+            data = body.encode()
+            self.send_response(code)
+            for k, v in headers.items():
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    port = free_port()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        kinds = {p: swap_probe.ask(base + p, 5)[2] for p in pages}
+        assert kinds == {"/reconnecting/": "reconnecting", "/busy/": "busy", "/proxy/": "proxy", "/ok/": "-"}
+        assert swap_probe.ask(f"http://127.0.0.1:{free_port()}/", 2)[2] == "none"
+    finally:
+        server.shutdown()
+    f = tmp_path / "p.tsv"
+    f.write_text("2026-11-30T12:00:00.000000Z\thttps://app.x/asset/btc/\t503\t0.070\treconnecting\n"
+                 "2026-11-30T12:00:01.000000Z\thttps://app.x/asset/btc/\t503\t0.001\tbusy\n"
+                 "2026-11-30T12:00:02.000000Z\thttps://app.x/asset/btc/\t200\t1.000\t-\n"
+                 "2026-11-30T12:00:03.000000Z\thttps://app.x/asset/btc/\t502\t0.500\n")   # a file of the first version
+    text = swap_probe.summary(str(f))
+    assert "not 200: 502 x1, 503 busy x1, 503 reconnecting x1" in text
