@@ -56,6 +56,13 @@ def _load(root, coin, interval) -> "dict | None":
         return None
 
 
+def stored(root, coin: str, interval: str) -> list:
+    """THE SERIES KEPT, AS IT IS ON DISK — read only, nothing renewed nor written (the Admin's hypothesis chart):
+    `[]` when there is none or it cannot be read."""
+    doc = _load(root, coin, interval)
+    return list(doc["rows"]) if doc else []
+
+
 def _save(root, coin, interval, rows: list, full_ms: int, *, writer: str = "markets") -> None:
     p = _path(root, coin, interval)
     p.parent.mkdir(parents=True, exist_ok=True)

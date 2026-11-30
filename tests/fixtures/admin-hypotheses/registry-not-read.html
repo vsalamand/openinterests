@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>Hypotheses · Admin · Open Interests</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230A0A0B%22/%3E%3Cg transform=%22translate%284 4%29%22 fill=%22none%22 stroke=%22%234ADE80%22 stroke-width=%222.8%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M18.55 7.41A8 8 0 1 0 18.55 16.59%22/%3E%3Cpath d=%22M12 12H22%22/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="admin.css"></head><body class="adm"><div class="app"><aside class="sbar"><div class="brand"><b>OpenInterests</b><span class="pill tag opill">Admin</span></div><nav><a class="ni on" href="/hypotheses/">Trade Ideas</a></nav></aside><div class="main"><header class="ptop"><b>Hypotheses</b></header><div class="content"><div class="phead"><h1>Hypotheses</h1><span class="grow"></span><div class="pbar"><a class="on" href="/hypotheses/">7d</a><a class="" href="/hypotheses/?period=30d">30d</a><a class="" href="/hypotheses/?period=90d">90d</a><a class="" href="/hypotheses/?period=all">All time</a></div></div><div class="kg k3"><div class="kc"><span class="kt">Watching</span><b class="kv2">—</b><span class="ks"><span class="dl">Not read</span></span></div><div class="kc"><span class="kt">Ready</span><b class="kv2">—</b><span class="ks"><span class="dl">Not read</span></span></div><div class="kc"><span class="kt">Ended</span><b class="kv2">—</b><span class="ks"><span class="dl">Not read</span></span></div></div><div class="cempty">Registry not read</div></div></div></div><script>
+(function(){var T=null;
+function shut(){if(T){T.remove();T=null;}}
+function tip(b){shut();T=document.createElement("div");T.className="oitip";T.setAttribute("role","tooltip");
+  T.textContent=b.dataset.tip;document.body.appendChild(T);T.oiFrom=b;var r=b.getBoundingClientRect(),w=T.offsetWidth;
+  T.style.top=(window.scrollY+r.bottom+6)+"px";T.style.left=Math.max(8,Math.min(window.scrollX+r.left+r.width/2-w/2,window.scrollX+innerWidth-w-8))+"px";}
+function menus(keep){[].forEach.call(document.querySelectorAll("details.fw1[open]"),function(d){if(d!==keep)d.open=false;});}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".oii");
+  if(b){e.preventDefault();e.stopPropagation();if(T&&T.oiFrom===b)return shut();return tip(b);}
+  shut();if(e.target.closest&&e.target.closest(".cscrim")){e.preventDefault();return menus(null);}
+  var d=e.target.closest&&e.target.closest("details.fw1");menus(d);},true);
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){shut();menus(null);}});
+})();
+</script></body></html>
