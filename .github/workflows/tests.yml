@@ -27,6 +27,13 @@ name: tests
 # head it merges). No other event — a label set or removed — runs or skips a job: no « skipped » check exists that the
 # required check would take for green (security review of acb2acdd). Allowing the merge is the merge script's: it
 # refuses a draft, `stop` or `checkpoint` itself, whatever this check says (tests/test_merge_when_green.py).
+# THE LANES IN PARALLEL (lot 2 of discovery 79, 2026-11-30; Vincent: « Avance sur le parallélisme de la CI des PR. Garde
+# la même couverture requise »): `select` decides the lane and the selection (scripts/ci_select.py, unchanged); the fast
+# suite, the heavy tests of the perimeter, the SDK contract and the journeys run TOGETHER, each lane cut into parts
+# (tests/proof_plugin.py); `inventory` collects the selection; the two checks Vincent's tools read keep their names —
+# `tests` (required by the ruleset) holds the fast parts, the heavy tests and the SDK contract against the selection,
+# `journeys` the journeys' parts (scripts/proof_coverage.py). Measured on 2026-11-30 (`tests-parallel.yml`, the same
+# head): see the PR that brought this form.
 on:
   pull_request:
     types: [ready_for_review]
@@ -37,22 +44,24 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  tests:
+  select:
     runs-on: ubuntu-24.04
-    # La voie rapide vise moins de cinq minutes ; le plafond couvre une
-    # suite lente sans la couper : la suite entière a pris 34 min le
-    # 2026-11-26 (#1547, tête 94cc5f74), l'étape du SDK coupée à 35.
-    timeout-minutes: 45
-    #: WHAT THE JOURNEYS JOB WILL RUN, decided once here: NONE skips that job entirely — a skipped job bills nothing
-    #: (Codex framing review, 2026-11-26: a journeys job with nothing to play still billed a minute)
+    timeout-minutes: 10
     outputs:
+      lane: ${{ steps.lane.outputs.lane }}
+      heavy: ${{ steps.lane.outputs.heavy }}
+      files: ${{ steps.lane.outputs.files }}
       journeys: ${{ steps.lane.outputs.journeys }}
       browser: ${{ steps.lane.outputs.browser }}
+      fast_k: ${{ steps.lane.outputs.fast_k }}
+      fast_parts: ${{ steps.lane.outputs.fast_parts }}
+      journey_k: ${{ steps.lane.outputs.journey_k }}
+      journey_parts: ${{ steps.lane.outputs.journey_parts }}
+      heavy_k: ${{ steps.lane.outputs.heavy_k }}
+      heavy_parts: ${{ steps.lane.outputs.heavy_parts }}
     steps:
       - uses: actions/checkout@v4
         with:
-          # L'histoire complète : la voie se décide sur le diff contre la base
-          # de la PR, pas sur le dernier commit.
           fetch-depth: 0
       - name: Decide the lane from the paths the change touches
         id: lane
@@ -107,50 +116,189 @@ jobs:
           cat /tmp/selected >> "$GITHUB_OUTPUT"
           SELECT_FILES=$(sed -n 's/^files=//p' /tmp/selected)
           echo "files=$(echo "$SELECT_FILES" | wc -w | tr -d ' ') ($SELECT_FILES)" | cut -c1-400
-      - name: Documents only — nothing to pay
-        if: steps.lane.outputs.lane == 'docs'
-        run: |
-          echo "documents seuls - aucun test a payer, le check est vert"
+          # HOW MANY PARTS (lot 2 of discovery 79): the selection's size decides — a part costs about a minute of setup,
+          # a small selection stays in one; every test lands in exactly one part (tests/proof_plugin.py, `--shard`)
+          parts() { printf '['; seq -s, 1 "$1" | tr -d '\n'; printf ']'; }
+          F=$(sed -n 's/^files=//p' /tmp/selected); J=$(sed -n 's/^journeys=//p' /tmp/selected)
+          if [ "$F" = ALL ]; then NF=4; elif [ "$F" = NONE ]; then NF=1; else n=$(echo "$F" | wc -w); NF=$(( n < 12 ? 1 : n < 60 ? 2 : 3 )); fi
+          if [ "$J" = ALL ]; then NJ=4; elif [ "$J" = NONE ]; then NJ=2; else n=$(echo "$J" | wc -w); NJ=$(( n < 4 ? 1 : n < 10 ? 2 : 4 )); fi
+          echo "fast_k=$NF" >> "$GITHUB_OUTPUT"; echo "fast_parts=$(parts $NF)" >> "$GITHUB_OUTPUT"
+          echo "journey_k=$NJ" >> "$GITHUB_OUTPUT"; echo "journey_parts=$(parts $NJ)" >> "$GITHUB_OUTPUT"
+          NH=$(( $(echo $HEAVY | wc -w) >= 3 ? 2 : 1 ))
+          echo "heavy_k=$NH" >> "$GITHUB_OUTPUT"; echo "heavy_parts=$(parts $NH)" >> "$GITHUB_OUTPUT"
+          echo "parts: fast $NF, journeys $NJ, heavy $NH"
+  inventory:
+    needs: select
+    if: needs.select.outputs.lane != 'docs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
-        if: steps.lane.outputs.lane != 'docs'
         with:
           python-version: "3.12"
       - name: Cache uv's downloads
-        if: steps.lane.outputs.lane != 'docs'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('deploy/probe-requirements.txt', 'pyproject.toml') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Collect the selection, lane by lane
+        env:
+          FILES: ${{ needs.select.outputs.files }}
+          HEAVY: ${{ needs.select.outputs.heavy }}
+          JOURNEYS: ${{ needs.select.outputs.journeys }}
+          BROWSER: ${{ needs.select.outputs.browser }}
+        run: |
+          set -euo pipefail
+          pip install uv
+          mkdir -p verdict/tests verdict/journeys
+          #: A COLLECTION THAT FAILS FAILS THIS JOB (never an empty list read as « nothing to play »); 5 = nothing selected
+          ids() { { grep -E "^tests/.*::" || true; } | sort -u; }
+          if [ "$FILES" = ALL ]; then T=tests; else T="$FILES"; fi
+          : > verdict/tests/expected-tests.txt
+          if [ "$FILES" != NONE ]; then
+            uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $T --collect-only -q -p no:cacheprovider -m "not sdk_contract and not render and not heavy" > /tmp/c.txt || [ $? -eq 5 ]
+            ids < /tmp/c.txt >> verdict/tests/expected-tests.txt
+          fi
+          if [ -n "$HEAVY" ]; then
+            uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $HEAVY --collect-only -q -p no:cacheprovider -m "heavy and not sdk_contract and not render" > /tmp/c.txt || [ $? -eq 5 ]
+            ids < /tmp/c.txt >> verdict/tests/expected-tests.txt
+          fi
+          sort -u -o verdict/tests/expected-tests.txt verdict/tests/expected-tests.txt
+          SDK_FILES=$(grep -rlF --include='test_*.py' 'mark.sdk_contract' tests | sort)
+          uv run --with pytest --with-requirements deploy/probe-requirements.txt python -m pytest $SDK_FILES --collect-only -q -p no:cacheprovider -m sdk_contract > /tmp/c.txt
+          ids < /tmp/c.txt > verdict/tests/expected-sdk.txt
+          : > verdict/journeys/expected-tests.txt
+          if [ "$JOURNEYS" != NONE ]; then
+            if [ "$JOURNEYS" = ALL ]; then J=tests; else J="$JOURNEYS"; fi
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $J --collect-only -q -p no:cacheprovider -m journey > /tmp/c.txt || [ $? -eq 5 ]
+            ids < /tmp/c.txt >> verdict/journeys/expected-tests.txt
+          fi
+          if [ "$BROWSER" != NONE ]; then
+            MARKS="browser and not sdk_contract"
+            if [ "$JOURNEYS" != NONE ]; then MARKS="$MARKS and not journey"; fi
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $BROWSER --collect-only -q -p no:cacheprovider -m "$MARKS" > /tmp/c.txt || [ $? -eq 5 ]
+            ids < /tmp/c.txt >> verdict/journeys/expected-tests.txt
+          fi
+          sort -u -o verdict/journeys/expected-tests.txt verdict/journeys/expected-tests.txt
+          wc -l verdict/*/expected-*.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory-tests
+          path: verdict/tests/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory-journeys
+          path: verdict/journeys/
+  fast:
+    needs: select
+    if: needs.select.outputs.lane != 'docs' && needs.select.outputs.files != 'NONE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select.outputs.fast_parts) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache uv's downloads
         uses: actions/cache@v4
         with:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('deploy/probe-requirements.txt', 'pyproject.toml') }}
           restore-keys: uv-${{ runner.os }}-
       - name: Install uv
-        if: steps.lane.outputs.lane != 'docs'
         run: pip install uv
-      - name: Run the fast suite
-        if: steps.lane.outputs.lane != 'docs'
+      - name: The fast suite, part ${{ matrix.shard }}
+        env:
+          FILES: ${{ needs.select.outputs.files }}
+          K: ${{ needs.select.outputs.fast_k }}
         run: |
           set -o pipefail
-          # Sans contrat SDK (environnement séparé ci-dessous), sans rendu
-          # (navigateur du produit éditorial mort). `--durations` : la suite
-          # publie son propre profil.
-          # SUR LES DEUX PROCESSEURS DU RUNNER (Vincent, 2026-11-15 : « Examine également pourquoi la voie rapide
-          # dépasse sa cible, sans réduire sa couverture ») : 6 595 tests sur un seul processus prenaient 10 à 15 min ;
-          # la même sélection, répartie (`-n 2`, pytest-xdist), comme la suite tourne déjà sur le Mac.
+          mkdir -p verdict
           SELECT="not sdk_contract and not render and not heavy"
-          FILES="${{ steps.lane.outputs.files }}"
-          # ON A PR, THE FIRST FAILURE STOPS THE RUN (`-x`): a red run no longer pays its whole length (November: 4 112
-          # minutes of red runs); the whole suite (ALL, the night, by hand) reports every failure
+          # ON A PR, THE FIRST FAILURE STOPS THE PART (`-x`), as before; the whole suite reports every failure
           if [ "$FILES" = ALL ]; then TARGET=tests; STOP=""; else TARGET="$FILES"; STOP="-x"; fi
-          echo "selection: $SELECT; files: $(echo "$TARGET" | wc -w | tr -d ' ')"
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $TARGET -q -rs --durations=15 \
-            -n 2 $STOP -m "$SELECT" 2>&1 | tee /tmp/pytest-out
-          HEAVY="${{ steps.lane.outputs.heavy }}"
-          if [ -n "$HEAVY" ]; then
-            echo "heavy, their perimeter touched:$HEAVY"
-            uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $HEAVY -q -rs --durations=5 \
-              -n 2 -m "heavy and not sdk_contract and not render" 2>&1 | tee -a /tmp/pytest-out
-          fi
+          RC=0
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $TARGET -p tests.proof_plugin --shard=${{ matrix.shard }}/$K --outcomes=verdict/outcomes-fast-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 $STOP -m "$SELECT" 2>&1 | tee /tmp/pytest-out || RC=$?
+          # a part a small selection leaves empty collects nothing (5): its verdict holds every test by its node id
+          if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+          touch verdict/outcomes-fast-${{ matrix.shard }}.tsv
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: outcomes-fast-${{ matrix.shard }}
+          path: verdict/
+          if-no-files-found: error
+  heavy:
+    needs: select
+    if: needs.select.outputs.lane != 'docs' && needs.select.outputs.heavy != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select.outputs.heavy_parts) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache uv's downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('deploy/probe-requirements.txt', 'pyproject.toml') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Install uv
+        run: pip install uv
+      - name: The heavy tests their perimeter touched, part ${{ matrix.shard }}
+        env:
+          HEAVY: ${{ needs.select.outputs.heavy }}
+          K: ${{ needs.select.outputs.heavy_k }}
+        run: |
+          set -o pipefail
+          mkdir -p verdict
+          echo "heavy, their perimeter touched: $HEAVY"
+          RC=0
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $HEAVY -p tests.proof_plugin --shard=${{ matrix.shard }}/$K --outcomes=verdict/outcomes-heavy-${{ matrix.shard }}.tsv -q -rs --color=no --durations=5 -n 2 -m "heavy and not sdk_contract and not render" 2>&1 | tee /tmp/pytest-out || RC=$?
+          if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+          touch verdict/outcomes-heavy-${{ matrix.shard }}.tsv
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: outcomes-heavy-${{ matrix.shard }}
+          path: verdict/
+          if-no-files-found: error
+  sdk:
+    needs: select
+    if: needs.select.outputs.lane != 'docs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache uv's downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('deploy/probe-requirements.txt', 'pyproject.toml') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Install uv
+        run: pip install uv
       - name: Verify the SDK form contract in its exact environment
-        if: steps.lane.outputs.lane != 'docs'
         run: |
           set -o pipefail
           # THE SDK FORM CONTRACT, FOUND BY ITS MARKER (CI budget, CADRAGE-r3 §2.1) — the same step here and in the other
@@ -177,18 +325,24 @@ jobs:
             echo "::error::an SDK form contract test was SKIPPED — an optional test is no proof"
             exit 1
           fi
-
-  # LES PARCOURS DANS UN NAVIGATEUR (Vincent, 2026-11-13 : « voie CI navigateur ciblée : oui ») : les tests de
-  # comportement essentiels des parcours (`-m journey`), à côté de la voie rapide, jamais à sa place. Un test sauté
-  # (aucun Chromium) est un échec : un parcours non joué n'est pas une preuve.
-  journeys:
-    # AFTER THE TESTS, AND ONLY IF THEY ARE GREEN (budget, 2026-11-26: a red run no longer pays its journeys too); NOT
-    # AT ALL when no journey and no changed browser test is concerned (a skipped job bills nothing). No budget switch
-    # removes them (CADRAGE-r3 §2.3: the form of the CI reduces the cost; GitHub's budget alerts; the counter observes)
-    needs: tests
-    if: needs.tests.outputs.journeys != 'NONE' || needs.tests.outputs.browser != 'NONE'
+      - name: Keep the SDK contract's outcomes
+        if: ${{ !cancelled() }}
+        run: mkdir -p verdict && cp /tmp/outcomes-sdk.tsv verdict/outcomes-sdk.tsv
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: outcomes-sdk
+          path: verdict/
+          if-no-files-found: error
+  journey:
+    needs: select
+    if: needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select.outputs.journey_parts) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -206,35 +360,132 @@ jobs:
         run: |
           pip install uv
           uv run --with playwright python -m playwright install --with-deps chromium
-      - name: Run the journeys in a browser
+      - name: The journeys in a browser, part ${{ matrix.shard }}
+        env:
+          FILES: ${{ needs.select.outputs.journeys }}
+          CHANGED_BROWSER: ${{ needs.select.outputs.browser }}
+          K: ${{ needs.select.outputs.journey_k }}
         run: |
           set -o pipefail
-          FILES="${{ needs.tests.outputs.journeys }}"
+          mkdir -p verdict
           if [ "$FILES" = ALL ]; then TARGET=tests; else TARGET="$FILES"; fi
-          # sans couleur : un préfixe coloré cache « SKIPPED » au grep (FORCE_COLOR) ; une sélection sans parcours
-          # sort en 5 (aucun test collecté) : rien à jouer, vert
+          OUT="-p tests.proof_plugin --shard=${{ matrix.shard }}/$K"
           : > /tmp/pytest-journeys
+          : > verdict/outcomes-journey-${{ matrix.shard }}.tsv
           if [ "$FILES" != NONE ]; then
             RC=0
-            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $TARGET \
-              -q -rs --color=no -n 2 -m journey 2>&1 | tee /tmp/pytest-journeys || RC=$?
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $TARGET $OUT --outcomes=/tmp/o-journey.tsv -q -rs --color=no -n 2 -m journey 2>&1 | tee /tmp/pytest-journeys || RC=$?
             if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+            cat /tmp/o-journey.tsv >> verdict/outcomes-journey-${{ matrix.shard }}.tsv 2>/dev/null || true
           fi
-          # A CHANGED BROWSER TEST PLAYS ITSELF (CADRAGE-r3 §2.2; Codex framing review, 2026-11-26): the browser tests of
-          # the changed test files, journeys or not — the proof plays every other one
-          CHANGED_BROWSER="${{ needs.tests.outputs.browser }}"
-          # — the journeys among them already played just above, never twice (CI run 46274452380: played again, the job
-          # was cut at its 25 minutes with every journey green)
+          # A CHANGED BROWSER TEST PLAYS ITSELF — the journeys among them already played just above, never twice
           MARKS="browser and not sdk_contract"
           if [ "$FILES" != NONE ]; then MARKS="$MARKS and not journey"; fi
           if [ "$CHANGED_BROWSER" != NONE ]; then
             RC=0
-            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest \
-              $CHANGED_BROWSER -q -rs --color=no -n 2 -m "$MARKS" 2>&1 \
-              | tee -a /tmp/pytest-journeys || RC=$?
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $CHANGED_BROWSER $OUT --outcomes=/tmp/o-browser.tsv -q -rs --color=no -n 2 -m "$MARKS" 2>&1 | tee -a /tmp/pytest-journeys || RC=$?
             if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+            cat /tmp/o-browser.tsv >> verdict/outcomes-journey-${{ matrix.shard }}.tsv 2>/dev/null || true
           fi
           if grep -qE "^SKIPPED " /tmp/pytest-journeys; then
             echo "::error::un parcours a été SAUTÉ — un parcours non joué n'est pas une preuve"
             exit 1
           fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: outcomes-journey-${{ matrix.shard }}
+          path: verdict/
+          if-no-files-found: error
+  tests:
+    needs: [select, inventory, fast, heavy, sdk]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Documents only — nothing to pay
+        if: needs.select.outputs.lane == 'docs'
+        run: echo "documents seuls - aucun test a payer, le check est vert"
+      - name: Every part green
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          LANE: ${{ needs.select.outputs.lane }}
+        run: |
+          echo "$RESULTS" | python3 -c '
+          import json, sys
+          r = json.load(sys.stdin)
+          bad = {k: v["result"] for k, v in r.items() if v["result"] not in ("success", "skipped")}
+          print({k: v["result"] for k, v in r.items()})
+          sys.exit(1 if bad else 0)'
+      #: THE VERIFIER OF THE DEFINITION THAT RUNS (this workflow's own commit), never the tested head's copy
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        if: needs.select.outputs.lane != 'docs'
+        with:
+          path: verdict
+          pattern: "outcomes-{fast-*,heavy-*,sdk}"
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: needs.select.outputs.lane != 'docs'
+        with:
+          name: inventory-tests
+          path: verdict
+      - name: Every test of the selection played, the SDK contract in its part
+        if: needs.select.outputs.lane != 'docs'
+        env:
+          K: ${{ needs.select.outputs.fast_k }}
+          KH: ${{ needs.select.outputs.heavy_k }}
+          FILES: ${{ needs.select.outputs.files }}
+          HEAVY: ${{ needs.select.outputs.heavy }}
+        run: |
+          set -euo pipefail
+          ls verdict
+          if [ ! -s verdict/expected-tests.txt ] && [ "$FILES" = NONE ] && [ -z "$HEAVY" ]; then cp verdict/expected-sdk.txt verdict/expected-tests.txt; echo "no fast test selected: the SDK contract alone"; fi
+          P=sdk:sdk; if [ "$FILES" != NONE ]; then for i in $(seq 1 "$K"); do P="$P,fast-$i:fast"; done; fi; if [ -n "$HEAVY" ]; then for i in $(seq 1 "$KH"); do P="$P,heavy-$i:heavy"; done; fi; echo "parts: $P"
+          python3 scripts/proof_coverage.py verdict --parts "$P" --lenient fast,heavy --allow-empty-parts
+  journeys:
+    needs: [select, inventory, journey]
+    if: ${{ always() && (needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Every part green
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          LANE: ${{ needs.select.outputs.lane }}
+        run: |
+          echo "$RESULTS" | python3 -c '
+          import json, sys
+          r = json.load(sys.stdin)
+          bad = {k: v["result"] for k, v in r.items() if v["result"] not in ("success", "skipped")}
+          print({k: v["result"] for k, v in r.items()})
+          sys.exit(1 if bad else 0)'
+      #: THE VERIFIER OF THE DEFINITION THAT RUNS (this workflow's own commit), never the tested head's copy
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        if: needs.select.outputs.lane != 'docs'
+        with:
+          path: verdict
+          pattern: "outcomes-journey-*"
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: needs.select.outputs.lane != 'docs'
+        with:
+          name: inventory-journeys
+          path: verdict
+      - name: Every journey of the selection played
+        if: needs.select.outputs.lane != 'docs'
+        env:
+          K: ${{ needs.select.outputs.journey_k }}
+        run: |
+          set -euo pipefail
+          ls verdict
+          if [ ! -s verdict/expected-tests.txt ]; then echo "no journey collected in the selection: nothing to play"; exit 0; fi
+          P=""; for i in $(seq 1 "$K"); do P="$P,journey-$i:journey"; done; P=${P#,}; echo "parts: $P"
+          python3 scripts/proof_coverage.py verdict --parts "$P" --no-sdk --allow-empty-parts
