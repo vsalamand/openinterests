@@ -373,6 +373,11 @@ def _target(h, k, daily, lv, c, s, close_ms) -> tuple:
     if nxt:
         return nxt[0], "next strong level"
     closed_days = _closed(daily, DAY, close_ms)
+    try:
+        #: THE HIGHER SCALE READ WHOLE: closed Daily candles without a missing day, up to the last one closed
+        measures.require_closed(closed_days, DAY, close_ms)
+    except measures.Gap:
+        closed_days = []
     if not closed_days:
         return None, NOT_READ_PLAN                  # the higher scale unknown: never « no credible level »
     credible = _credible(closed_days, close_ms, c, s)
@@ -555,7 +560,7 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
         end = _idea_end(_thawed(b), x["ready"], window, hourly, close_ms)
         if end["why"]:
             new.append(line(ident, END, b, reason=end["why"], state=READY, ended_ms=end["at"],
-                            entry_until_ms=end["entry_until"]))
+                            end_hour_ms=end["hour"], end_hour_known=end["hour_known"]))
         elif end.get("not_read"):
             unread_ends[ident] = end["not_read"]
     hyps = fold(lines + new, coin)
@@ -580,6 +585,9 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
             #: the first close beyond the invalidation, judged now if its own pass did not
             new.append(line(ident, END, b, reason=INVALIDATED, state=WATCHING,
                             ended_ms=window[first[1]]["t"] + H4))
+            continue
+        if h["contacts"][-1] < window[0]["t"]:
+            new.append(line(ident, END, b, reason=OUT_OF_WINDOW, state=WATCHING))
             continue
         if trend_4h is None:
             continue                                  # not read: no confirmation at this close (`not_read` says it)
@@ -616,8 +624,6 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
                 sig["id"] = f"{rules['id']}/v{rules['version']}/{ident}/signal"
                 new.append(sig)
             continue
-        if h["contacts"][-1] < window[0]["t"]:
-            new.append(line(ident, END, b, reason=OUT_OF_WINDOW, state=WATCHING))
 
     # the hypotheses derived at this close: born once, never twice, never again once ended (O56)
     known = [_thawed(x["born"]) for x in fold(lines + new, coin).values() if x["born"] is not None]
@@ -689,32 +695,39 @@ def _idea_end(h: dict, ready: dict, window: list, hourly: list, close_ms: int) -
 
 def _ready_end(ready: dict, invalidation, hourly, four_hours, until_ms: int) -> dict:
     """A Ready idea's first end up to `until_ms`, from closed candles only, whatever was judged before: `{why, at,
-    entry_until}` — a touch (`_touched`); a 4h close beyond its invalidation, the first since its confirmation (a
+    hour, hour_known}` — a touch (`_touched`); a 4h close beyond its invalidation, the first since its confirmation (a
     close not judged in its own pass is never missed); its validity reached. The earliest wins; at one instant, a touch
-    first, so that `validity` is never written where a touch is proven. `{why: None}` while it lives; `{why: None,
-    not_read: ...}` when a missing candle leaves it unknown and no certain end precedes the gap."""
+    first, so that `validity` is never written where a touch is proven. `hour`: the start of the hour the end occurred
+    in (O66: what may still be entered in it, `_entry_ok`). `{why: None}` while it lives; `{why: None, not_read: ...}`
+    when a missing candle — an hour, or a 4h candle since the confirmation — leaves it unknown and no certain end
+    precedes the gap."""
     s = SIDES[ready["side"]]
+    fours = {x["t"]: x for x in four_hours}
+    #: THE 4h CANDLES COVER THE IDEA'S LIFE, every closed block from its confirmation (O59): else not read
+    gap4 = next((t for t in range(int(ready["close_ms"]), until_ms - H4 + 1, H4) if t not in fours), None)
     touch = _touched(ready, hourly, four_hours, until_ms)
     found = []
     if touch["why"]:
-        found.append((touch["at"], 0, touch["why"], touch["entry_until"]))
+        found.append((touch["at"], 0, touch["why"], touch["hour"], touch["hour_known"]))
     inv = D(str(invalidation))
     beyond = next((x for x in four_hours if x["t"] + H4 > ready["close_ms"] and x["t"] + H4 <= until_ms
                    and _beyond(inv, x["c"], s)), None)
     if beyond is not None:
-        found.append((beyond["t"] + H4, 1, INVALIDATED, beyond["t"] + H4))
+        found.append((beyond["t"] + H4, 1, INVALIDATED, beyond["t"] + H4 - H, True))
     until = int(ready["plan"]["valid_until_ms"])
     if until_ms >= until:
-        found.append((until, 2, VALIDITY, until))
-    if not touch["read"]:
-        #: UNKNOWN IS NEVER « NOTHING TOUCHED »: only an end certain before the first hour not read stands
-        found = [f for f in found if f[0] <= touch["from"]]
+        found.append((until, 2, VALIDITY, until, False))         # nothing entered from the hour it ends at
+    unknown_from = min([t for t in (gap4, None if touch["read"] else touch["from"]) if t is not None], default=None)
+    if unknown_from is not None:
+        #: UNKNOWN IS NEVER « NOTHING HAPPENED »: only an end certain before the first candle not read stands
+        found = [f for f in found if f[0] <= unknown_from]
         if not found:
-            return {"why": None, "not_read": f"1h candle {touch['from']} not read"}
+            what = "4h candle" if unknown_from == gap4 else "1h candle"
+            return {"why": None, "not_read": f"{what} {unknown_from} not read"}
     if not found:
         return {"why": None}
-    at, _rank, why, entry_until = min(found)
-    return {"why": why, "at": at, "entry_until": entry_until}
+    at, _rank, why, hour, known = min(found)
+    return {"why": why, "at": at, "hour": hour, "hour_known": known}
 
 
 def _touch_of(x: dict, pl: dict, s: int) -> "str | None":
@@ -732,10 +745,12 @@ def _touch_of(x: dict, pl: dict, s: int) -> "str | None":
 
 def _touched(ready: dict, hourly, four_hours, until_ms: int) -> dict:
     """The first touch of a Ready idea's stop, far edge or target from its close to `until_ms`, hour by hour: `{why,
-    at, entry_until, read: True}` — `at` the close of the hour that touched, `entry_until` its start (the hour an end
-    occurs in gives no entry, O66). AN HOUR MISSING IS NEVER « NOTHING TOUCHED »: its closed 4h candle decides — a touch
-    certain in it ends the idea at that 4h close, no entry from the first hour not read —; without its 4h candle closed,
-    `{why: None, read: False, from: <the hour not read>}`."""
+    at, hour, hour_known: True, read: True}` — `at` the close of the hour that touched, `hour` its start. AN HOUR
+    MISSING IS NEVER « NOTHING TOUCHED »: the hours read before it count in order; then its closed 4h candle decides
+    for the remainder of the block — a touch it proves, not seen in the hours read, ended the idea in an hour not read
+    or later: dated at the close of the first later hour read that shows it, else at the 4h close; the hour of the end
+    unknown from the first hour not read (`hour_known` False: nothing is entered from it) —; without its 4h candle
+    closed, `{why: None, read: False, from: <the hour not read>}`."""
     s = SIDES[ready["side"]]
     pl = {k: D(ready["plan"][k]) for k in ("worst", "stop", "target")}
     hours = {x["t"]: x for x in hourly}
@@ -746,7 +761,7 @@ def _touched(ready: dict, hourly, four_hours, until_ms: int) -> dict:
         if x is not None:
             why = _touch_of(x, pl, s)
             if why:
-                return {"why": why, "at": t + H, "entry_until": t, "read": True}
+                return {"why": why, "at": t + H, "hour": t, "hour_known": True, "read": True}
             t += H
             continue
         block = t // H4 * H4
@@ -755,9 +770,42 @@ def _touched(ready: dict, hourly, four_hours, until_ms: int) -> dict:
             return {"why": None, "read": False, "from": t}
         why = _touch_of(k, pl, s)
         if why:
-            return {"why": why, "at": block + H4, "entry_until": t, "read": True}
+            later = [u for u in range(t + H, block + H4, H) if u in hours and _touch_of(hours[u], pl, s)]
+            at = later[0] + H if later else block + H4
+            return {"why": why, "at": at, "hour": t, "hour_known": False, "read": True}
         t = block + H4
     return {"why": None, "read": True}
+
+
+def _entry_ok(end: dict, k: dict, pl: dict, s: int) -> bool:
+    """O66 IN THE HOUR AN END OCCURS IN: an entry certainly before the end is kept — at the hour's open when the open
+    lies in the zone, always; inside the hour for a `late` end when it opened short of the far edge (the price crosses
+    the zone before passing W) —, any other entry in that hour is ambiguous: none. An end whose hour is not known gives
+    no entry from it."""
+    if not end.get("hour_known", True):
+        return False
+    near, far = D(pl["close"]), D(pl["worst"])
+    o = k["o"]
+    if not _beyond(near, o, s) and not _beyond(o, far, s):
+        return True
+    return end["why"] == LATE and not _beyond(o, far, s)
+
+
+def _fill(r: dict, end: "dict | None", *, hourly, costs: dict, instant_ms: int) -> dict:
+    """The theoretical fill of a Ready idea (`theoretical.fill`, in its zone: O59) with its end (O66): no entry after
+    it; in its own hour, only what `_entry_ok` keeps."""
+    pl, s = r["plan"], SIDES[r["side"]]
+    args = dict(s=s, E=pl["worst"], published_ms=r["published_ms"], entry_slip=costs.get("entry_slip"),
+                hourly=list(hourly), instant_ms=instant_ms, near=pl["close"])
+    if not end or not end.get("why"):
+        return th.fill(idea_end_ms=int(pl["valid_until_ms"]), **args)
+    hour = int(end["hour"])
+    f = th.fill(idea_end_ms=hour + H, **args)
+    if f["status"] == th.FILLED and f["hour_t"] == hour:
+        k = next(x for x in hourly if x["t"] == hour)
+        if not _entry_ok(end, k, pl, s):
+            f = th.fill(idea_end_ms=hour, **args)
+    return f
 
 
 #: A LIVING READY'S EXECUTION STATE (D6, « Vivante n'est pas exécutable »; O59)
@@ -825,36 +873,48 @@ def idea_end_at(x: dict, *, hourly, four_hours, now_ms: int) -> dict:
     if x["ended"] is not None:
         e = x["ended"]
         at = int(e.get("ended_ms") or e["close_ms"])
-        return {"why": e["reason"], "at": at, "entry_until": int(e.get("entry_until_ms") or at)}
+        return {"why": e["reason"], "at": at, "hour": int(e.get("end_hour_ms") or at),
+                "hour_known": e.get("end_hour_known", True)}
     return _ready_end(x["ready"], x["born"]["invalidation"], hourly, four_hours, now_ms)
 
 
 def position_at(lines: list, coin: str, identity_: str, *, hourly, four_hours, costs: dict, now_ms: int) -> dict:
     """THE THEORETICAL POSITION OF A READY IDEA AT `now_ms` (O58), from the closed candles up to it — between two
-    judged closes too: `pending` (not filled while its idea lives), `unfilled` (its idea ended first: no entry at or
-    after a definitive end, O66), `open`, or `exited` with its kind and the instant its hour closed."""
+    judged closes too: `pending` (not filled while its idea lives), `unfilled` (its idea ended first: no entry after a
+    definitive end, O66), `open`, `exited` with its kind and the instant its hour closed — or `not read` when a missing
+    hour leaves it unknown, never `open` past it."""
     x = fold(lines, coin)[identity_]
     r, pl = x["ready"], x["ready"]["plan"]
     s = SIDES[r["side"]]
     end = idea_end_at(x, hourly=hourly, four_hours=four_hours, now_ms=now_ms)
-    f = th.fill(s=s, E=pl["worst"], published_ms=r["published_ms"],
-                idea_end_ms=end["entry_until"] if end["why"] else int(pl["valid_until_ms"]),
-                entry_slip=costs.get("entry_slip"), hourly=list(hourly), instant_ms=now_ms, near=pl["close"])
+    if end.get("not_read"):
+        return {"status": NOT_READ, "why": end["not_read"]}
+    present = {k["t"] for k in hourly}
+    first = -(-int(r["published_ms"]) // H) * H
+    gap = next((t for t in range(first, now_ms - H + 1, H) if t not in present), None)
+    instant = now_ms if gap is None else gap                     # nothing is read past an hour not read
+    f = _fill(r, end, hourly=hourly, costs=costs, instant_ms=instant)
     if f["status"] != th.FILLED:
-        return {"status": "unfilled" if f["status"] == th.UNFILLED else "pending"}
+        if f["status"] == th.UNFILLED:
+            return {"status": "unfilled"}
+        return {"status": "pending"} if gap is None else {"status": NOT_READ, "why": f"1h candle {gap} not read"}
     g = th.manage(s=s, P=pl["stop"], C=pl["target"], filled={"price": f["price"], "hour_t": f["hour_t"]},
-                  stop_slip=costs.get("stop_slip"), hourly=list(hourly), instant_ms=now_ms)
+                  stop_slip=costs.get("stop_slip"), hourly=list(hourly), instant_ms=instant)
     if g["status"] == th.ENDED:
         return {"status": "exited", "kind": g["kind"], "price": g["price"], "exit_at": g["hour_t"] + H,
                 "fill_price": f["price"], "fill_hour_t": f["hour_t"]}
+    if gap is not None:
+        return {"status": NOT_READ, "why": f"1h candle {gap} not read", "fill_price": f["price"]}
     return {"status": "open", "fill_price": f["price"], "fill_hour_t": f["hour_t"]}
 
 
 def taken_at(lines: list, coin: str, *, hourly, four_hours, costs: dict, now_ms: int) -> "str | None":
     """O58 BETWEEN TWO JUDGED CLOSES: the Ready idea whose theoretical position still holds the market at `now_ms`."""
     for ident, x in fold(lines, coin).items():
+        #: a position not read holds the market: UNKNOWN is never FLAT
         if x["ready"] is not None and position_at(lines, coin, ident, hourly=hourly, four_hours=four_hours,
-                                                  costs=costs, now_ms=now_ms)["status"] in ("open", "pending"):
+                                                  costs=costs, now_ms=now_ms)["status"] in ("open", "pending",
+                                                                                           NOT_READ):
             return ident
     return None
 
@@ -902,14 +962,11 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
     mk = lambda kind, event, **more: dict(base, kind=kind, event=event, **more,
                                           id=f"{rules['id']}/v{rules['version']}/{ident}/{event}")
     out = []
-    #: NO ENTRY AT OR AFTER A DEFINITIVE END (O66): until the hour, or the close, that ended the idea
-    idea_end = (int(x["ended"].get("entry_until_ms") or x["ended"]["ended_ms"]) if x["ended"] is not None
-                else int(pl["valid_until_ms"]))
+    end = None if x["ended"] is None else idea_end_at(x, hourly=hourly, four_hours=window, now_ms=close_ms)
     filled = tr.get("filled")
     if filled is None and "unfilled" not in tr:
-        #: sent only in the zone (O59): never filled beyond its near edge, the event's close
-        f = th.fill(s=s, E=pl["worst"], published_ms=r["published_ms"], idea_end_ms=idea_end,
-                    entry_slip=costs.get("entry_slip"), hourly=hourly, instant_ms=close_ms, near=pl["close"])
+        #: sent only in the zone (O59), never after a definitive end (O66)
+        f = _fill(r, end, hourly=hourly, costs=costs, instant_ms=close_ms)
         if f["status"] == th.FILLED:
             filled = mk("step", "filled", fill_price=f["price"], fill_hour_t=f["hour_t"], how=f["how"])
             out.append(filled)

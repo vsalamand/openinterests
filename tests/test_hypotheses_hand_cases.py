@@ -235,9 +235,12 @@ def _lifecycle(doc, case, instant):
                 out["rederived_level"] = {"price": now[0]["price"], "contacts_t": now[0]["contacts"]}
         out["bounce_born"] = any(h["identity"]["scenario"] == "Bounce" and h["born_at"] > instant - H4
                                  for h in out["hypotheses"])
-    #: A BOUNCE'S CONTACT, INVALIDATION AND CONFIRMATION: the engine reads them on the margin written at birth (O65)
-    out.update(contact="read on the birth margin", invalidation_check="read on the birth margin",
-               confirmation="read on the birth margin")
+    #: A BOUNCE'S CONTACT, INVALIDATION AND CONFIRMATION, as the engine reads them at the close (O65): on the margin its
+    #: living Bounce carries, « not read » when it carries none — computed, so that an engine reading otherwise shows
+    bounces = [h for h in ((run.last or {}).get("living") or []) if h["scenario"] == hx.BOUNCE]
+    if bounces:
+        word = "not read" if any(h.get("tolerance") is None for h in bounces) else "read on the birth margin"
+        out.update(contact=word, invalidation_check=word, confirmation=word)
     return out
 
 
