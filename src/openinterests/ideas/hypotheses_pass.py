@@ -53,7 +53,11 @@ VIEWS = f"hypotheses/{SYSTEM}-views.json"
 #: the Admin's « In view » (A1: a hypothesis in view, published, at its last living close), which the views file,
 #: rewritten at each close, cannot say afterwards
 IN_VIEW = f"hypotheses/{SYSTEM}-in-view.jsonl"
-#: THE ROLE THIS PASS SAVES THE KEPT SERIES UNDER (`kept_candles._save`): never the temporary file of Markets' pass
+#: WHAT THE CLOSE BEING JUDGED WAS FIXED ON BY ITS FIRST ATTEMPT (`frozen_close`)
+CLOSE = f"hypotheses/{SYSTEM}-close.json"
+#: THE ROLE THIS PASS SAVES THE KEPT SERIES UNDER (`kept_candles._save`): never the temporary file of Markets' pass.
+#: The series file itself is shared: at :03 Markets' pass (:20) is not running; a retry that overlaps it may replace a
+#: series Markets just read whole by its own (its tail appended) — never a wrong candle, a read Markets makes again
 WRITER = "hypotheses"
 #: THE DAILY HISTORY READ: at least Markets' pass's 800 days, and as much of its 1 500 as the cache already holds
 #: (`markets_facts.reading`, `renew=False`: a hit, nothing more read) — the same series, the same reads
@@ -341,43 +345,82 @@ def _view_of(coin: str, lines: list, basis: dict, rules: dict, execution_of=None
 
 # -- the 4h pass ----------------------------------------------------------------------------------------------------
 
+def frozen_close(root, close_ms: int, now_ms: int, capture_now: dict) -> dict:
+    """WHAT A CLOSE IS JUDGED ON BESIDE ITS CANDLES, FIXED BY ITS FIRST ATTEMPT (review of acaaaf41, finding 1: a retry
+    read a new capture, a market's liquidity rank moved, its slippage and its fill price with it, and the registry
+    refused the line written first): the publication instant, the markets judged, their ranks, fees, size decimals and
+    universes, the market lists not read — kept under `<root>/CLOSE` for the close, read back by any later attempt."""
+    p = Path(root) / CLOSE
+    try:
+        got = json.loads(p.read_text())
+        if isinstance(got, dict) and got.get("close_ms") == close_ms:
+            return got
+    except (OSError, ValueError):
+        pass
+    ctx = capture_now.get("ctx") or {}
+    if not ctx:
+        raise NotRead("no capture: the markets to judge are unknown")
+    doc = {"close_ms": close_ms, "at_ms": published_at(root, registry.read(root, SYSTEM), close_ms, now_ms),
+           "liquid": judged(capture_now, []),
+           "ranks": liquidity_ranks(capture_now),
+           "fees": {c: f for c, f in (capture_now.get("fees") or {}).items() if c in ctx},
+           "sizes": {c: z for c, z in (capture_now.get("sizes") or {}).items() if c in ctx},
+           "categories": dict(capture_now.get("categories") or {}),
+           "unread": list(capture_now.get("unread") or ())}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    with open(tmp, "w") as f:
+        f.write(json.dumps(doc, sort_keys=True, separators=(",", ":")))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, p)
+    return doc
+
+
 def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict, rules: "dict | None" = None,
                    funding_of=None, context_of=hx.context_from, log=lambda *_a: None) -> dict:
     """ONE 4h CLOSE, every market `judged`: `hypotheses.judge` on its closed candles, the context of lot 1's readings at
-    the close (`row_of`, `hypotheses.context_from`), its costs from `capture_now` (a capture read by the pass with the
-    markets' size decimals and fees), its lines appended to the registry market by market; then the views written.
-    `funding_of(coin, start_ms, now_ms)` gives a position's hourly funding when one needs it; `context_of`, the
-    engine's `context_from` (a seam for the tests' built series, whose trend no reading would give). Returns the document
-    written, with `errors` — the markets whose judgment failed, by name and reason (the pass then fails, said)."""
+    the close (`row_of`, `hypotheses.context_from`), its costs and price grid from the capture its first attempt froze
+    (`frozen_close`), its lines appended to the registry market by market — one market's series in memory at a time,
+    the reference markets' rows kept —; then the views written. `funding_of(coin, start_ms, now_ms)` gives a position's
+    hourly funding when one needs it; `context_of`, the engine's `context_from` (a seam for the tests' built series,
+    whose trend no reading would give). Returns the document written, with `errors` — the markets whose judgment failed,
+    by name and reason (the pass then fails, said)."""
     if close_ms % H4:
         raise ValueError("a 4h close is on the 4h grid")
     rules = rules or rules_in_force()
     lines = registry.read(root, SYSTEM)
-    at_ms = published_at(root, lines, close_ms, now_ms)
-    coins = judged(capture_now, lines)
-    ranks = liquidity_ranks(capture_now)
+    fz = frozen_close(root, close_ms, now_ms, capture_now)
+    at_ms = fz["at_ms"]
+    frozen = {"categories": fz["categories"], "fees": fz["fees"]}
+    coins = sorted(set(fz["liquid"]) | living_coins(lines))
     capture_then = cap.latest(root, now_ms=close_ms)
-    sizes = capture_now.get("sizes") or {}
-    rows, inputs, not_read, errors, refs_not_read = {}, {}, {}, {}, {}
-    #: THE REFERENCE MARKETS FIRST: their Daily trend is an element of every market of their universe
-    refs = sorted({r for r in mr.REFERENCES.values()})
-    for coin in refs + [c for c in coins if c not in refs]:
-        universe = universe_of(coin, capture_now)
-        try:
-            k = candles_at(root, coin, now_ms=close_ms, read=read)
-        except NotRead as exc:
-            #: A REFERENCE NOT JUDGED ITSELF is said apart: its markets' reference element is then « not read »
-            (not_read if coin in coins else refs_not_read)[coin] = str(exc)
-            continue
+    not_read, errors, refs_not_read, rows = {}, {}, {}, {}
+    #: A MARKET LIST THE CAPTURE COULD NOT READ: its liquid markets are unknown, said — never silently not judged
+    for dex in fz["unread"]:
+        not_read[f"market list {dex or 'first'}"] = "not read in the capture: its liquid markets not judged"
+
+    def reading_of(coin):
+        universe = universe_of(coin, frozen)
+        k = candles_at(root, coin, now_ms=close_ms, read=read)
         line, before = capture_line(root, coin, capture_then, universe)
         reading = mr.market_reading(coin, at_ms=close_ms, daily=k["daily"], four_hours=k["four_hours"],
                                     hours=k["hourly"], capture=line, oi_before=before)
-        rows[coin], inputs[coin] = row_of(reading, universe), k
+        return k, row_of(reading, universe)
+    #: THE REFERENCE MARKETS FIRST: their Daily trend is an element of every market of their universe
+    for ref in sorted(set(mr.REFERENCES.values())):
+        try:
+            rows[ref] = reading_of(ref)[1]
+        except NotRead as exc:
+            #: A REFERENCE NOT JUDGED ITSELF is said apart: its markets' reference element is then « not read »
+            (not_read if ref in coins else refs_not_read)[ref] = str(exc)
     views, basis = [], {}
     for coin in coins:
-        if coin not in inputs:
+        try:
+            k, f = reading_of(coin)
+        except NotRead as exc:
+            not_read[coin] = str(exc)
             continue
-        k, f = inputs[coin], rows[coin]
         ref = mr.REFERENCES.get(f["type"]) if f["type"] else None
         context = context_of(coin, f, rows.get(ref) if ref else None)
         mine = [x for x in lines if x.get("coin") == coin and x.get("close_ms", 0) < close_ms]
@@ -388,7 +431,7 @@ def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict,
                 funding = funding_of(coin, since, close_ms)
             except cd.Unavailable as exc:
                 log(f"{coin}: funding not read ({exc}): its positions' results stay not evaluable")
-        sz = sizes.get(coin)
+        sz = fz["sizes"].get(coin)
         if not isinstance(sz, int):
             #: NO PRICE GRID WITHOUT THE SIZE DECIMALS: no plan can be placed on it — the close not judged, said
             not_read[coin] = "size decimals not read in the capture"
@@ -396,7 +439,7 @@ def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict,
         try:
             r = hx.judge(coin, rules=rules, close_ms=close_ms, at_ms=at_ms, four_hours=k["four_hours"],
                          daily=k["daily"], hourly=k["hourly"], context=context,
-                         costs=costs_of(coin, capture_now, ranks), funding=funding,
+                         costs=costs_of(coin, frozen, fz["ranks"]), funding=funding,
                          step_of=lambda px, sz=sz: cap.price_step(px, sz), lines=mine)
             if r["why"] is None:
                 registry.append(root, r["lines"])

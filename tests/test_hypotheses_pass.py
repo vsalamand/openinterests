@@ -329,3 +329,68 @@ def test_the_registry_reads_back_each_hypothesis_its_state_its_end_its_position_
     (tmp_path / "other" / hp.VIEWS).unlink()
     alone = next(h for h in hr.hypotheses(tmp_path / "other").values() if h["state"] == hx.READY)
     assert alone["execution"]["state"] == hx.NOT_READ
+
+
+# -- after the correctness review of acaaaf41 -----------------------------------------------------------------------
+
+def test_a_retry_of_a_close_judges_on_the_capture_its_first_attempt_froze(tmp_path):
+    """Review of acaaaf41, finding 1: a retry read a new capture, the market's liquidity rank moved (15 → 16), its
+    slippage and its fill price with it — the registry refused the line written first, the market lost its view."""
+    def bigger(n):
+        c = capture_now()
+        c["ctx"].update({f"BIG{i}": ["1", "1", "1", "0", str(10 ** 9 + i)] for i in range(n)})
+        return c
+    ctx_of = lambda coin, f, ref: ctx("up", universe=f["type"])
+    for i in range(160, 178):
+        hp.four_hour_pass(tmp_path, close_ms=close_of(i), now_ms=close_of(i) + H, read=Venue(HOURS + _hours(
+            CONFIRM, 4)), capture_now=bigger(14), rules=RULES, context_of=ctx_of)
+    assert any(x["event"] == "filled" for x in registry.read(tmp_path, hx.SYSTEM))
+    before = (tmp_path / "system-registry" / "break-bounce.jsonl").read_bytes()
+    doc = hp.four_hour_pass(tmp_path, close_ms=close_of(177), now_ms=close_of(177) + 2 * H,
+                            read=Venue(HOURS + _hours(CONFIRM, 4)), capture_now=bigger(15), rules=RULES,
+                            context_of=ctx_of)
+    assert doc["errors"] == {} and [v["coin"] for v in doc["views"]] == ["TEST"]
+    assert (tmp_path / "system-registry" / "break-bounce.jsonl").read_bytes() == before
+
+
+def test_a_market_list_the_capture_could_not_read_is_said_never_silent(tmp_path):
+    """Review of acaaaf41, finding 2: the liquid markets of a market list not read were neither judged nor said."""
+    c = dict(capture_now(), unread=["xyz"])
+    doc = hp.four_hour_pass(tmp_path, close_ms=close_of(177), now_ms=close_of(177) + H, read=Venue(HOURS),
+                            capture_now=c, rules=RULES, context_of=lambda coin, f, ref: ctx("up", universe=f["type"]))
+    assert doc["not_read"]["market list xyz"].startswith("not read in the capture")
+
+
+def test_a_4h_close_not_judged_in_its_hour_is_judged_by_the_next_hourly_run_of_its_block(tmp_path):
+    """Review of acaaaf41, finding 3b: a retry past the hour judged the next hour only, the 4h close left partial."""
+    s = _script()
+    env = {"OI_MOMENTUM_DIR": str(tmp_path)}
+    seams = dict(read=Venue(HOURS), pacer=_Pacer(), capture_read=lambda **k: capture_now(), post=None)
+    assert s.main([], env, clock=lambda: (CONFIRM + H + 5 * 60_000) / 1000, **seams) == 0
+    doc = json.loads((tmp_path / hp.VIEWS).read_text())
+    assert (doc["close_ms"], doc["hour_ms"]) == (CONFIRM, CONFIRM + H)
+    #: never the close of an earlier block
+    other = tmp_path / "b"
+    assert s.main([], {"OI_MOMENTUM_DIR": str(other)}, clock=lambda: (CONFIRM + H4 + H + 60_000) / 1000, **seams) == 0
+    assert json.loads((other / hp.VIEWS).read_text())["close_ms"] == CONFIRM + H4
+
+
+def test_the_units_start_limit_never_counts_the_next_hours_start():
+    """Review of acaaaf41, finding 3a: three starts in 3 600 s — the 4h close's and its two retries — refused the next
+    hour's pass."""
+    unit = (ROOT / "deploy" / "openinterests-hypotheses.service").read_text()
+    import re
+    assert int(re.search(r"^StartLimitIntervalSec=(\d+)$", unit, re.M).group(1)) < 3600 - 15 * 60
+
+
+def test_without_a_capture_a_close_is_judged_only_on_what_its_first_attempt_froze(tmp_path):
+    """No capture never freezes an empty universe: refused, said; a retry with a frozen close goes on without one."""
+    with pytest.raises(hp.NotRead):
+        hp.four_hour_pass(tmp_path, close_ms=close_of(177), now_ms=close_of(177) + H, read=Venue(HOURS),
+                          capture_now={}, rules=RULES)
+    assert not (tmp_path / hp.CLOSE).exists()
+    first = run_pass(tmp_path, [177], Venue(HOURS))[0]
+    again = hp.four_hour_pass(tmp_path, close_ms=close_of(177), now_ms=close_of(177) + 2 * H, read=Venue(HOURS),
+                              capture_now={}, rules=RULES,
+                              context_of=lambda coin, f, ref: ctx("up", universe=f["type"]))
+    assert (again["judged"], again["at_ms"]) == (first["judged"], first["at_ms"]) == (1, close_of(177) + H)

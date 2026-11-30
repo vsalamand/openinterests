@@ -8,7 +8,9 @@ Wants=network-online.target
 # A FAILED PASS IS RETRIED BY ITSELF ON THE SAME CLOSE, within its hour (three attempts two minutes apart; a close run
 # again writes the same lines, once), then said in Telegram once.
 OnFailure=openinterests-alert@%n.service
-StartLimitIntervalSec=3600
+# THE LIMIT COUNTS THE TIMER'S STARTS TOO: 1 800 s, so that the three attempts of one hour never refuse the next hour's
+# pass (review of acaaaf41, finding 3a)
+StartLimitIntervalSec=1800
 StartLimitBurst=3
 
 [Service]
