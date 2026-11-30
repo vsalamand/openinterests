@@ -308,3 +308,20 @@ def test_accepted_its_read_back_late_the_new_stop_stays_pending_until_a_view_is_
     release(h)
     p.wait_for_function(f"{PROPOSED} === null", timeout=40000)
     p.wait_for_function(f"Math.abs({IN_FORCE} - {want}) < 1e-9", timeout=5000)
+
+
+def test_refused_its_read_back_late_the_proposal_goes_at_once(stack, browser):
+    """Adversarial review, second pass, finding 1: refused by the relay while every read of the page is held past the
+    gesture's end — the price proposed gone with the refusal, never left « pending » until a view is drawn; the stop in
+    force where it is."""
+    p = _position(stack, browser)
+    over = (p.evaluate(LINE_Y, "Entry") + p.evaluate(LINE_Y, "Target")) / 2
+    _drag(p, to=over)
+    p.wait_for_selector(".pm .pin", timeout=5000)
+    h = held_views(p)
+    p.click(".pm .pmt .pgo")
+    p.wait_for_selector(".oitoast.no", timeout=30000)
+    _free(p)
+    p.wait_for_function(f"{PROPOSED} === null", timeout=3000)
+    assert p.evaluate(IN_FORCE) == 10 and stack.hl.sent == []
+    release(h)

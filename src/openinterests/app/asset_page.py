@@ -2162,10 +2162,11 @@ window.addEventListener("click",function(e){var g=PROP&&e.target.closest&&e.targ
   setTimeout(function(){me.armed=false;},0);},true);
 //: THE GESTURE'S END — ITS VIEW READ BACK FROM HYPERLIQUID DRAWN, ACCEPTED OR REFUSED (`run`, `oiSigned.end`): THE PENDING
 //: PRICE GONE, the stop as Hyperliquid holds it alone. ITS VIEW NOT DRAWN IN TIME (`STALE`; adversarial review of framing
-//: 84, finding 2: the read refused, « Stop updated » said over the old line alone): pending until a view is drawn
+//: 84, finding 2: the read refused, « Stop updated » said over the old line alone): pending until a view is drawn — ITS
+//: MOVE DONE ONLY (second pass, finding 1: a refusal's proposal left « pending »; `oiGestureEnd`, `ui.SIGNED_JS`)
 if(window.MutationObserver)new MutationObserver(function(){
   if(!PROP||!PROP.pending||document.documentElement.hasAttribute("data-oi-gesture"))return;
-  if(STALE)PROP.view=true;else unpropose();})
+  var end=window.oiGestureEnd;if(STALE&&end&&end.ok&&end.gesture==="move_stop")PROP.view=true;else unpropose();})
   .observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});
 function dragTo(k,v){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');if(b&&b.firstChild)b.firstChild.nodeValue=pxw(v);
   (window.oiCharts||[]).forEach(function(c){var x=c.oiBoxes||[];
