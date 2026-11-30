@@ -40,12 +40,15 @@ def test_no_label_event_runs_or_skips_a_job():
     y, on = _wf()
     assert not {"labeled", "unlabeled", "synchronize", "converted_to_draft"} & set(on["pull_request"]["types"])
     tests = y["jobs"]["tests"]
-    assert "if" not in tests
+    #: THE REQUIRED CHECK ALWAYS RUNS (lot 2 of discovery 79: it gathers the parts' verdicts): `always()`, never a
+    #: condition that could leave it skipped — read green — on a label, a draft or a cancelled run
+    assert tests["if"] == "${{ always() }}"
     for job in y["jobs"].values():
         for step in job["steps"]:
             cond = str(step.get("if", ""))
             assert "labels" not in cond and ".draft" not in cond, cond
-    assert y["jobs"]["journeys"]["if"] == "needs.tests.outputs.journeys != 'NONE' || needs.tests.outputs.browser != 'NONE'"
+    assert y["jobs"]["journeys"]["if"] == ("${{ always() && (needs.select.outputs.journeys != 'NONE' || "
+                                           "needs.select.outputs.browser != 'NONE') }}")
 
 
 STUB = r"""#!/usr/bin/env bash
