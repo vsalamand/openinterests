@@ -37,6 +37,10 @@ FILLED, UNFILLED, PENDING, OPEN, ENDED = "filled", "unfilled", "pending", "open"
 NOT_EVALUABLE, NA = "not_evaluable", "not_applicable"
 STOP, TARGET, FORCED_END = "stop", "target", "forced_end"
 TOO_FEW_WINDOWS = "too_few_windows"
+#: A TRADE'S RESULT, TWO EVENTS, TWO IDS (M9-8: « non évaluable jusqu'à ce que la donnée existe »): an `end` without its
+#: result, written while a rate or a price is missing, and the evaluated `end` once they exist — the second supersedes
+#: the first in the measures, whatever their order; each is written once under its own id (`ideas/registry.py`)
+END, END_NOT_EVALUABLE = "end", "end_not_evaluable"
 #: the registry's kinds a trade's lines take; the others (market, selection, plan, cancel) are not measured here
 TRADE_KINDS = ("signal", "unfilled", "step", "end")
 REGISTRY_KINDS = ("market", "selection", "plan", "cancel") + TRADE_KINDS
@@ -205,18 +209,20 @@ def _trade_key(line: dict) -> str:
     return f"{line['coin']}/{line.get('setup_id')}/{line['signal_ms']}"
 
 
-def aggregate(lines: list, instant_ms: int, *, system_id: str, version: int, by: tuple, level) -> list:
+def aggregate(lines: list, instant_ms: int, *, system_id: str, version: int, by: tuple, cluster: str,
+              level) -> list:
     """The measures of one system version's theoretical trades, read from its registry lines only, as of `instant_ms`,
     per group of the line fields `by` (a universe, a side, a configuration…): rows never added together, no total.
     A line that is not a theoretical registry line of `system_id` is refused — an executed result never shares their
     table; another version's lines are skipped (each version its own measures).
 
     Per row: `signals`, `unfilled`, `unfilled_rate` over the signals whose fate is known (filled or unfilled),
-    `trades` (ended and evaluated), `not_evaluable` (ended without its result: counted apart, M9-8), `forced_ends`,
-    `win_rate` (R net > 0), `mean_r_net` and `mean_r_net_factor_weighted` (by the line's `factor`, 1 when it has
-    none), `profit_factor` (none without a loss; an R net of 0 counts on neither side, M9-3), `worst_streak` (most
-    consecutive losses, R net < 0, in exit order: M9-4), `windows` and `window_means` (by the line's `window`), the one
-    `interval` (M9-5), and the `witness` — « not applicable » when no trade of the row has a twin."""
+    `trades` (ended and evaluated, each once), `not_evaluable` (ended, no evaluated result yet: counted apart, M9-8 —
+    an evaluated `end` supersedes an `end` not evaluable), `forced_ends`, `win_rate` (R net > 0), `mean_r_net`,
+    `profit_factor` (none without a loss; an R net of 0 counts on neither side, M9-3), `worst_streak` (most consecutive
+    losses, R net < 0, in exit order: M9-4), `windows` and `window_means` — the trades' clusters, by the line field the
+    caller names (`cluster`) —, the one `interval` (M9-5), and the `witness` — « not applicable » when no trade of the
+    row has a twin. A trade without its cluster makes the interval « not evaluable », never one silent cluster."""
     for x in lines:
         if x.get("system_id") != system_id or x.get("kind") not in REGISTRY_KINDS:
             raise ValueError("only this system's theoretical registry lines are measured: an executed result never "
@@ -225,44 +231,50 @@ def aggregate(lines: list, instant_ms: int, *, system_id: str, version: int, by:
     for x in lines:
         if x.get("version") == version and x["close_ms"] <= instant_ms and x["kind"] in TRADE_KINDS:
             groups.setdefault(tuple(x.get(k) for k in by), []).append(x)
-    return [dict(zip(by, k), **_row(v, D(str(level)))) for k, v in sorted(groups.items(), key=lambda kv: str(kv[0]))]
+    return [dict(zip(by, k), **_row(v, D(str(level)), cluster))
+            for k, v in sorted(groups.items(), key=lambda kv: str(kv[0]))]
 
 
-def _row(lines: list, level: D) -> dict:
+def _row(lines: list, level: D, cluster: str) -> dict:
     signals = [x for x in lines if x["kind"] == "signal"]
     unfilled = {_trade_key(x) for x in lines if x["kind"] == "unfilled"}
     filled = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "filled"}
     exited = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "exited"}
-    ends = sorted((x for x in lines if x["kind"] == "end" and x.get("net_r") is not None),
-                  key=lambda x: (x["exit_hour_t"], x["coin"]))
-    unknown = {_trade_key(x) for x in lines if x["kind"] == "end" and x.get("net_r") is None}
+    evaluated = {}
+    for x in lines:                                   # one result a trade: its evaluated end, whatever the order
+        if x["kind"] == "end" and x.get("net_r") is not None:
+            evaluated.setdefault(_trade_key(x), x)
+    ends = sorted(evaluated.values(), key=lambda x: (x["exit_hour_t"], x["coin"]))
+    pending = {_trade_key(x) for x in lines if x["kind"] == "end"} - set(evaluated)
     known = len(unfilled) + len(filled)
     rn = [D(x["net_r"]) for x in ends]
     n = len(rn)
     wins, losses = [v for v in rn if v > 0], [v for v in rn if v < 0]
-    weights = [D(str(x.get("factor") or 1)) for x in ends]
     streak = worst = 0
     for v in rn:
         streak = streak + 1 if v < 0 else 0
         worst = max(worst, streak)
-    windows = {}
+    windows, unclustered = {}, False
     for x, v in zip(ends, rn):
-        windows.setdefault(x.get("window"), []).append(v)
+        if x.get(cluster) is None:
+            unclustered = True
+        else:
+            windows.setdefault(x[cluster], []).append(v)
     mean = sum(rn, D(0)) / n if n else None
     twins = [(D(x["return"]), D(x["witness"]["return"])) for x in ends
              if isinstance(x.get("witness"), dict) and x["witness"].get("status") == "evaluated"]
     has_twin = any(isinstance(x.get("witness"), dict) for x in ends)
     return {"signals": len(signals), "unfilled": len(unfilled),
             "unfilled_rate": _s(D(len(unfilled)) / known) if known else None,
-            "trades": n, "not_evaluable": len((exited - {_trade_key(x) for x in ends}) | unknown),
+            "trades": n, "not_evaluable": len((exited - set(evaluated)) | pending),
             "forced_ends": sum(1 for x in ends if x.get("exit_kind") == FORCED_END),
             "win_rate": _s(D(len(wins)) / n) if n else None, "mean_r_net": _s(mean),
-            "mean_r_net_factor_weighted": _s(sum((w * v for w, v in zip(weights, rn)), D(0)) / sum(weights, D(0)))
-            if n else None,
             "profit_factor": _s(sum(wins, D(0)) / -sum(losses, D(0))) if losses else None,
-            "worst_streak": worst, "windows": len(windows),
+            "worst_streak": worst, "windows": None if unclustered else len(windows),
             "window_means": {str(k): _s(sum(v, D(0)) / len(v)) for k, v in sorted(windows.items(), key=str)},
-            "interval": interval(windows, mean, n, level),
+            "interval": {"status": NOT_EVALUABLE, "level": _s(level), "windows": None, "trades": n,
+                         "reason": f"a trade without its {cluster}"} if unclustered
+            else interval(windows, mean, n, level),
             "witness": NA if ends and not has_twin else {
                 "trades": len(twins),
                 "mean_trade_return": _s(sum((a for a, _b in twins), D(0)) / len(twins)) if twins else None,

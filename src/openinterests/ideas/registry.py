@@ -24,6 +24,7 @@ table. Written by the system's computation alone: this module imports no order, 
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -94,8 +95,11 @@ def append(root, lines: list) -> int:
     `id` is already written with the same content is not written again, so that a close replayed adds nothing;
     written with another content, it is refused with its batch — a replay that disagrees never lands over it, nor
     beside it. That refusal needs an `id` its writer gave: a line known by its content alone that differs is another
-    line, written beside the first."""
-    out, seen = {}, {}
+    line, written beside the first. A result that becomes known later is another event, under its own id (a
+    theoretical trade's `end_not_evaluable`, then its `end`): it is written beside, never over.
+
+    ONE WRITER AT A TIME: the system's file is locked from the read of what is written to the write."""
+    batch = {}
     for line in lines:
         got = _checked(line)
         if "id" in got and (not isinstance(got["id"], str) or not got["id"]):
@@ -106,31 +110,41 @@ def append(root, lines: list) -> int:
             text = _text(got)
         except (TypeError, ValueError) as exc:
             raise RegistryRefusal(f"a registry line is plain JSON: {exc}") from None
-        sid = got["system_id"]
-        if sid not in seen:
-            seen[sid] = {x["id"]: _text(x) for x in read(root, sid) if isinstance(x, dict) and "id" in x}
-        known = seen[sid].get(got["id"])
-        if known is not None:
-            if known != text:
-                raise RegistryRefusal(f"{got['id']} is already written with another content: a replay that "
-                                      "disagrees is never written")
-            continue
-        seen[sid][got["id"]] = text
-        out.setdefault(sid, []).append(text + "\n")
-    for system_id, texts in sorted(out.items()):
-        p = path(root, system_id)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        #: O_APPEND, NEVER A TRUNCATION: what is there stays byte for byte; a line torn by a crash is closed by a newline
-        #: first, never repaired, so that the next line starts whole
-        fd = os.open(p, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
-        try:
+        batch.setdefault(got["system_id"], []).append((got["id"], text))
+    #: ONE WRITER AT A TIME, FROM THE READ TO THE WRITE: each system's file is locked (`flock`, exclusive) before what
+    #: is written is read, so that two writers replaying one close never both find it unwritten
+    fds = {}
+    try:
+        for system_id in sorted(batch):
+            p = path(root, system_id)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            #: O_APPEND, NEVER A TRUNCATION: what is there stays byte for byte
+            fds[system_id] = os.open(p, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
+            fcntl.flock(fds[system_id], fcntl.LOCK_EX)
+        out = {}
+        for system_id, got in sorted(batch.items()):
+            seen = {x["id"]: _text(x) for x in read(root, system_id) if isinstance(x, dict) and "id" in x}
+            for line_id, text in got:
+                known = seen.get(line_id)
+                if known is not None:
+                    if known != text:
+                        raise RegistryRefusal(f"{line_id} is already written with another content: a replay that "
+                                              "disagrees is never written")
+                    continue
+                seen[line_id] = text
+                out.setdefault(system_id, []).append(text + "\n")
+        for system_id, texts in sorted(out.items()):
+            fd = fds[system_id]
+            #: a line torn by a crash is closed by a newline first, never repaired, so that the next line starts whole
             size = os.fstat(fd).st_size
             torn = size > 0 and os.pread(fd, 1, size - 1) != b"\n"
             data = (("\n" if torn else "") + "".join(texts)).encode()
             while data:                                  # a short write is finished, never lost in silence
                 data = data[os.write(fd, data):]
             os.fsync(fd)
-        finally:
+    finally:
+        for fd in fds.values():
+            fcntl.flock(fd, fcntl.LOCK_UN)
             os.close(fd)
     return sum(len(t) for t in out.values())
 

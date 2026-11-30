@@ -68,10 +68,6 @@ def _same(expected, got, where="") -> list:
     return [] if expected == got else [f"{where}: expected {expected!r}, got {got!r}"]
 
 
-def _factor(x) -> str:
-    return {"1/2": "0.5"}.get(x, x)
-
-
 # -- the oracle's cases ---------------------------------------------------------------------------------------------
 
 def _hold(case, plan, rate, f, hourly):
@@ -128,6 +124,12 @@ def _trade(case):
 
 SYSTEM = "rdt-swing"                               # any registered system: the lines' identity is data here
 BY = ("universe", "mode", "side")
+#: THE TRADES' CLUSTER FOR THE ONE INTERVAL, named by the caller: the oracle's « window », the market window a trade was
+#: born in
+CLUSTER = "window"
+#: KEYS OF THE ORACLE'S `expected` THAT ARE NOT CARRIED, and why — the case itself is never edited: the mean weighted by
+#: RDT Swing's size factor (the playbook drops the size modulated by the market: CADRAGE.md §6.3, §8 « Retiré »)
+NOT_CARRIED = {"mean_r_net_factor_weighted": "RDT Swing's size factor, retired (81 CADRAGE §8)"}
 
 
 def _lines_of(given: dict) -> list:
@@ -138,8 +140,7 @@ def _lines_of(given: dict) -> list:
         end_ms = x.get("exit_ms") or x["idea_end_ms"]
         t0 = end_ms - DAY + i
         sig = {"system_id": SYSTEM, "version": 1, "kind": "signal", "event": "signal", "close_ms": t0,
-               "setup_id": "compression", **line, "coin": x["id"], "signal_ms": t0, "window": x["window"],
-               "factor": _factor(x.get("size_factor", "1"))}
+               "setup_id": "compression", **line, "coin": x["id"], "signal_ms": t0, "window": x["window"]}
         out.append(sig)
         if "r_net" in x:
             out.append(dict(sig, kind="step", event="filled", close_ms=t0 + H4))
@@ -157,7 +158,7 @@ def _measures(row: dict) -> dict:
 
 
 def _rows(lines, t):
-    return th.aggregate(lines, t, system_id=SYSTEM, version=1, by=BY, level=LEVEL)
+    return th.aggregate(lines, t, system_id=SYSTEM, version=1, by=BY, cluster=CLUSTER, level=LEVEL)
 
 
 def _evaluation(case):
@@ -176,8 +177,12 @@ def _evaluation(case):
     if "reference" in inp:
         return _witness(case)
     if "fee_rate_per_side" not in inp:
-        #: no twin in absolute trend: the caller's choice, said « not applicable », never 0 % (08, « Témoin »)
-        return {"witness": "sans objet" if tr["mode"] == "absolute-trend" else "?"}
+        #: no twin in absolute trend (08, « Témoin »): the trade's end carries « not applicable », and the module's
+        #: measures say the line has no witness — never a 0 %
+        row = _rows(_lines_of({"line": {"universe": "Commodities", "mode": tr["mode"], "side": tr["side"]},
+                               "trades_in_exit_order": [{"id": tr["name"], "r_net": "0", "window": "W",
+                                                         "exit_ms": t}], "unfilled": []}), t)[0]
+        return {"witness": {th.NA: "sans objet"}.get(row["witness"], row["witness"])}
     return _trade(case)
 
 
@@ -213,7 +218,8 @@ def _cases():
 @pytest.mark.parametrize("step,case", _cases())
 def test_the_oracle_hand_case(step, case):
     assert "pending" not in json.dumps(case["expected"])
-    assert _same(case["expected"], STEPS[step](case)) == []
+    expected = {k: v for k, v in case["expected"].items() if k not in NOT_CARRIED}
+    assert _same(expected, STEPS[step](case)) == []
 
 
 def test_the_cases_carried_are_the_ones_that_judge_no_rule_of_a_system():
@@ -263,12 +269,12 @@ def test_the_fee_formula_is_one_the_orders_reuse_never_a_copy():
 def test_an_executed_line_never_enters_the_measures():
     executed = {"coin": "SOL", "kind": "fill", "px": "100", "sz": "1", "closedPnl": "3"}
     with pytest.raises(ValueError, match="executed result never shares"):
-        th.aggregate([executed], 1, system_id=SYSTEM, version=1, by=BY, level=LEVEL)
+        th.aggregate([executed], 1, system_id=SYSTEM, version=1, by=BY, cluster=CLUSTER, level=LEVEL)
     with pytest.raises(ValueError):
         th.aggregate([{"system_id": "another", "kind": "end", "close_ms": 1}], 2, system_id=SYSTEM, version=1,
-                     by=BY, level=LEVEL)
+                     by=BY, cluster=CLUSTER, level=LEVEL)
     assert th.aggregate([{"system_id": SYSTEM, "version": 2, "kind": "end", "close_ms": 1}], 2, system_id=SYSTEM,
-                        version=1, by=BY, level=LEVEL) == []
+                        version=1, by=BY, cluster=CLUSTER, level=LEVEL) == []
 
 
 # -- costs ----------------------------------------------------------------------------------------------------------
@@ -327,3 +333,61 @@ def test_every_figure_is_reread_from_the_registry_and_a_replay_writes_nothing(tm
     assert _rows(on_disk, 12 * DAY) == _rows(lines, 12 * DAY)
     row = _rows(on_disk, 12 * DAY)[0]
     assert (row["trades"], row["mean_r_net"], row["windows"], row["interval"]["status"]) == (2, "0.5", 2, "computed")
+
+
+def _trade_lines(*, net_rs: list, cluster="W-A") -> list:
+    """One trade's registry lines: its signal, fill and exit, then one `end` per result given — `None` a result not
+    evaluable yet (its own event, `end_not_evaluable`, its own id), a value the evaluated `end`."""
+    sig = {"system_id": SYSTEM, "version": 1, "kind": "signal", "event": "signal", "close_ms": DAY,
+           "setup_id": "compression", "universe": "Crypto", "mode": "relative-strength", "side": "long",
+           "coin": "SOL", "signal_ms": DAY, "window": cluster}
+    out = [sig, dict(sig, kind="step", event="filled", close_ms=DAY + H4),
+           dict(sig, kind="step", event="exited", close_ms=2 * DAY)]
+    for v in net_rs:
+        out.append(dict(sig, kind="end", event=th.END if v is not None else th.END_NOT_EVALUABLE, close_ms=2 * DAY,
+                        exit_hour_t=2 * DAY, exit_kind="stop", net_r=v, witness=None))
+    return out
+
+
+def test_an_end_not_evaluable_is_superseded_by_its_evaluated_end_whatever_their_order(tmp_path):
+    # M9-8: « non évaluable jusqu'à ce que la donnée existe » — then evaluated, counted once
+    first, later = _trade_lines(net_rs=[None]), _trade_lines(net_rs=[None, "1.5"])
+    assert [(r["trades"], r["not_evaluable"]) for r in _rows(first, 3 * DAY)] == [(0, 1)]
+    for lines in (later, later[:3] + later[:2:-1]):                 # the pending end first, or last
+        row = _rows(lines, 3 * DAY)[0]
+        assert (row["trades"], row["not_evaluable"], row["mean_r_net"]) == (1, 0, "1.5")
+    sha = system_rules.PINNED[SYSTEM][1]
+    ided = [dict(x, sha256=sha, id=f"{SYSTEM}/v1/SOL/{DAY}/{x['event']}") for x in later]
+    assert registry.append(tmp_path, ided[:4]) == 4                    # the close that could not evaluate it
+    assert registry.append(tmp_path, ided) == 1                        # the close at which the data exists
+    assert registry.append(tmp_path, ided) == 0                        # a replay writes nothing
+    row = _rows(registry.read(tmp_path, SYSTEM), 3 * DAY)[0]
+    assert (row["trades"], row["not_evaluable"], row["mean_r_net"]) == (1, 0, "1.5")
+
+
+def test_the_interval_clusters_by_the_key_the_caller_names_never_one_silent_cluster():
+    lines = _trade_lines(net_rs=["1"], cluster="W-A") + [
+        dict(x, coin="ETH", window="W-B") for x in _trade_lines(net_rs=["-1"], cluster="W-B")]
+    row = th.aggregate(lines, 3 * DAY, system_id=SYSTEM, version=1, by=BY, cluster="window", level=LEVEL)[0]
+    assert (row["windows"], row["interval"]["status"]) == (2, "computed")
+    assert "mean_r_net_factor_weighted" not in row                     # no size factor: CADRAGE §8, « Retiré »
+    without = [{k: v for k, v in x.items() if k != "window"} for x in lines]
+    row = th.aggregate(without, 3 * DAY, system_id=SYSTEM, version=1, by=BY, cluster="window", level=LEVEL)[0]
+    assert (row["windows"], row["interval"]["status"]) == (None, th.NOT_EVALUABLE)
+    assert row["mean_r_net"] == "0" and row["trades"] == 2
+    with pytest.raises(TypeError):                                    # the cluster is the caller's, never a default
+        th.aggregate(lines, 3 * DAY, system_id=SYSTEM, version=1, by=BY, level=LEVEL)
+
+
+def test_a_writer_killed_mid_save_leaves_no_temporary_file_behind(tmp_path):
+    from openinterests.market import kept_candles as kc
+    rows = [{"t": 0, "o": D(1), "h": D(1), "l": D(1), "c": D(1), "v": D(1)}]
+    target = kc._path(tmp_path, "BTC", "1h")
+    target.parent.mkdir(parents=True)
+    for role in ("markets", "system"):
+        stale = target.with_name(f".{target.name}.{role}.tmp")
+        stale.write_bytes(b"half a write")                            # what a killed writer of this role left
+        kc._save(tmp_path, "BTC", "1h", rows, 1, writer=role)
+        assert not stale.exists()
+    assert sorted(p.name for p in target.parent.iterdir()) == [target.name]
+    assert kc._load(tmp_path, "BTC", "1h")["rows"][0]["c"] == D(1)

@@ -1,6 +1,7 @@
 """THE HOURS, 4H AND DAILY CANDLES KEPT BY MARKETS' FACTS PASS, AND VOLUME × — moved here from `markets_facts` (framing
-`openinterests-reviews/81-trading-intelligence/CADRAGE.md §8`: a trading system reads the collection that exists) so that a reader of the kept candles imports no Builder judge, order or account module:
-`markets_facts` re-exports every name, its pass unchanged.
+`openinterests-reviews/81-trading-intelligence/CADRAGE.md §8`: a trading system reads the collection that exists) so
+that a reader of the kept candles imports no Builder judge, order or account module: `markets_facts` re-exports every
+name, its pass unchanged. Each writer saves under its role (`writer`): Markets' pass is « markets ».
 
 The series are kept under `<root>/markets-facts/candles/<interval>/<coin>.json.gz` (`kept`); the 4h, 12h and daily
 tails are composed from the hours kept (`composing`); Volume × is the product's measure (metrics mandate rev. 3, §1.3:
@@ -55,12 +56,13 @@ def _load(root, coin, interval) -> "dict | None":
         return None
 
 
-def _save(root, coin, interval, rows: list, full_ms: int) -> None:
+def _save(root, coin, interval, rows: list, full_ms: int, *, writer: str = "markets") -> None:
     p = _path(root, coin, interval)
     p.parent.mkdir(parents=True, exist_ok=True)
-    #: ONE TEMPORARY FILE PER WRITER (a trading system's pass and Markets' pass may keep the same series, at times
-    #: at once): two writers through one name could interleave their bytes before the replace
-    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    #: ONE TEMPORARY FILE PER WRITER'S ROLE (a trading system's pass and Markets' pass may keep the same series, at
+    #: times at once): two roles never interleave their bytes before the replace, and the file a killed writer left is
+    #: its role's, overwritten at its next save — never one more file a crash
+    tmp = p.with_name(f".{p.name}.{writer}.tmp")
     #: ONE WRITE (2026-11-15): `json.dump` into the gzip file wrote each token apart — half of the heavy hour's time
     text = json.dumps({"full_ms": full_ms, "rows": [{k: (str(v) if k in "ohlcv" else v) for k, v in r.items()}
                                                     for r in rows[-keep(interval):]]}, separators=(",", ":"))
@@ -69,7 +71,7 @@ def _save(root, coin, interval, rows: list, full_ms: int) -> None:
     os.replace(tmp, p)
 
 
-def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = True) -> list:
+def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = True, writer: str = "markets") -> list:
     """THE CLOSED CANDLES OF `coin` ON `interval`, the last `KEEP`: from the series kept when its last candle is the one
     closed last; its tail read and appended once a newer one has closed (the overlap must be the same candles, else the
     whole series is read again); read whole when missing or a week old (`renew`; otherwise its tail still serves). A
@@ -85,14 +87,14 @@ def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = Tru
         same = {r["t"]: r for r in tail}
         if rows[-1]["t"] in same and same[rows[-1]["t"]] == rows[-1]:
             rows = rows + [r for r in tail if r["t"] > rows[-1]["t"]]
-            _save(root, coin, interval, rows, doc["full_ms"])
+            _save(root, coin, interval, rows, doc["full_ms"], writer=writer)
             return rows[-keep(interval):]
     rows = read(coin, interval, now_ms - (KEEP + 2) * step, now_ms)
     #: A SERIES KEPT LONGER (`KEEP_OF`) GROWS BY ITS TAILS, never by a longer read: its renewal reads the `KEEP` last
     #: candles, as before, and keeps the older ones it held — the pass's weight unchanged (the heavy hour's simulation)
     if interval in KEEP_OF and doc and doc["rows"] and rows and doc["rows"][-1]["t"] >= rows[0]["t"] - step:
         rows = [r for r in doc["rows"] if r["t"] < rows[0]["t"]] + rows          # only when they meet: no hole
-    _save(root, coin, interval, rows, now_ms)
+    _save(root, coin, interval, rows, now_ms, writer=writer)
     return rows[-keep(interval):]
 
 

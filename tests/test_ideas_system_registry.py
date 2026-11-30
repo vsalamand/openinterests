@@ -181,3 +181,30 @@ def test_a_line_is_written_once_by_its_id_and_a_disagreeing_one_is_refused(tmp_p
     with pytest.raises(reg.RegistryRefusal, match="non-empty string"):
         reg.append(tmp_path, [line(id="")])
     assert reg.path(tmp_path, "rdt-swing").read_bytes() == before
+
+
+def test_two_writers_replaying_the_same_close_write_it_once(tmp_path, monkeypatch):
+    # each reads what is written, then both would append: the registry file's lock makes the second read after the
+    # first write
+    import threading
+    barrier, real = threading.Barrier(2, timeout=1), reg.read
+
+    def slow_read(root, system_id):
+        got = real(root, system_id)
+        try:
+            barrier.wait()                                           # both readers meet here when nothing holds them
+        except threading.BrokenBarrierError:
+            pass
+        return got
+
+    monkeypatch.setattr(reg, "read", slow_read)
+    batch = [line(id="rdt-swing/v1/SOL/compression/1/signal"), line(id="rdt-swing/v1/SOL/compression/1/end",
+                                                                     kind="end")]
+    written = []
+    threads = [threading.Thread(target=lambda: written.append(reg.append(tmp_path, batch))) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(written) == [0, 2]
+    assert len(real(tmp_path, "rdt-swing")) == 2
