@@ -266,6 +266,22 @@ def test_the_fee_formula_is_one_the_orders_reuse_never_a_copy():
                 and "orders" in ast.dump(n)]
 
 
+def test_a_result_resting_on_an_hour_not_observed_is_counted_apart_never_measured():
+    """O69 (Vincent, 2026-11-30, night): « Ne présente jamais comme certain un résultat qui dépend d'une période non
+    observable. » A trade whose end, or a non-fill, carries `unobserved_hours` is « uncertain »: outside the trades,
+    the means and the non-fills."""
+    lines = _lines_of({"line": {"universe": "Crypto", "mode": "relative-strength", "side": "long"},
+                       "trades_in_exit_order": [{"id": "T1", "r_net": "2.0", "window": "W-A", "exit_ms": 10 * DAY},
+                                                {"id": "T2", "r_net": "-1.0", "window": "W-B", "exit_ms": 11 * DAY}],
+                       "unfilled": [{"id": "U", "window": "W-A", "idea_end_ms": 12 * DAY}]})
+    marked = [dict(x, unobserved_hours=[5 * DAY]) if x["coin"] in ("T2", "U") and x["kind"] in ("end", "unfilled")
+              else x for x in lines]
+    row = th.aggregate(marked, 20 * DAY, system_id=SYSTEM, version=1, by=BY, cluster=CLUSTER, level=LEVEL)[0]
+    assert (row["trades"], row["mean_r_net"], row["unfilled"], row["uncertain"]) == (1, "2.0", 0, 2)
+    plain = th.aggregate(lines, 20 * DAY, system_id=SYSTEM, version=1, by=BY, cluster=CLUSTER, level=LEVEL)[0]
+    assert (plain["trades"], plain["unfilled"], plain["uncertain"]) == (2, 1, 0)
+
+
 def test_an_executed_line_never_enters_the_measures():
     executed = {"coin": "SOL", "kind": "fill", "px": "100", "sz": "1", "closedPnl": "3"}
     with pytest.raises(ValueError, match="executed result never shares"):
