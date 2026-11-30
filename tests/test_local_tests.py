@@ -22,6 +22,21 @@ def test_a_changed_module_picks_the_tests_importing_it_and_no_other(tmp_path):
     assert {Path(p).name for p in got} == {"test_dotted.py", "test_from.py"}
 
 
+def test_a_changed_file_outside_src_picks_the_tests_that_read_it_by_name(tmp_path):
+    """A RED CI, 2026-11-30 (#1596 at 4cbee9ef): a row of `docs/BRIQUES.md` named `registry.py` bare; the targeted run
+    picked no test, since `tests/test_briques_registry.py` reads the file by its name (`ROOT / "docs" / "BRIQUES.md"`)
+    and imports no source module. A changed file outside `src/` concerns the tests naming its file in a string, and,
+    for a script, those importing it by its module name."""
+    t = tmp_path / "tests"
+    t.mkdir()
+    (t / "test_registry_doc.py").write_text('REG = ROOT / "docs" / "BRIQUES.md"\n')
+    (t / "test_script.py").write_text("import deliver as D\n")
+    (t / "test_from_script.py").write_text("from deliver import main\n")
+    (t / "test_unrelated.py").write_text('X = "PILOTAGE.md"  # BRIQUES is a word here, not a file\n')
+    got = L.concerned(["docs/BRIQUES.md", "scripts/deliver.py"], tests_dir=t)
+    assert {Path(p).name for p in got} == {"test_registry_doc.py", "test_script.py", "test_from_script.py"}
+
+
 def test_a_reference_reaching_a_changed_module_through_a_test_helper_is_picked(tmp_path):
     """A RED CI, 2026-11-25: `test_after_fill_references.py` and `test_roles_references.py` render the trade page through
     other test modules only (`tests.test_trade_page_conditions_reference`, …) — a change to a module they render picked
