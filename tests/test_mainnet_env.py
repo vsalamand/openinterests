@@ -342,7 +342,14 @@ if verb == "is-active":
     print(state(names[0])); sys.exit(0 if state(names[0]) == "active" else 3)
 if verb == "show":
     prop, u = args[args.index("-p") + 1], names[-1]
-    if prop == "User":
+    #: A JOB'S LAST RUN (`inspect`): `<unit>.props` beside its state, one `Property=value` a line; never run otherwise
+    props = os.path.join(d, u + ".props")
+    known = dict(x.split("=", 1) for x in open(props).read().splitlines()) if os.path.exists(props) else {}
+    known = {"Result": "success", "ExecMainStartTimestampMonotonic": "0", "ExecMainExitTimestampMonotonic": "0",
+             "ExecMainStartTimestamp": "", **known}
+    if prop in known:
+        print(known[prop])
+    elif prop == "User":
         print(os.environ["OI_MAINNET_USER"] if "openinterests-mainnet" in u else "")
     elif prop == "MainPID":
         #: A SERVICE THAT FALLS AND IS RESTARTED (dossier 80, constat 6): a new process at each read, on that release
@@ -600,6 +607,7 @@ def box(tmp_path, frozen_code):
            "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP, "OI_PROC": str(tmp_path / "proc"), "FAKE_PID": "4242",
            "OI_CADDY_LOG": str(tmp_path / "caddylog"), "OI_CADDY_USER": me, "OI_SSH_ROOT": str(tmp_path / "sshroot"),
            "FAKE_SITES": str(tmp_path / "sites.log"), "OI_MAINNET_UP_S": "0", "OI_MAINNET_STEADY_S": "0",
+           "OI_MAINNET_ALERTS": str(tmp_path / "alerts"),
            "PATH": f"{bins}{os.pathsep}{os.environ.get('PATH', '')}"}
 
     class Box:
@@ -1788,3 +1796,134 @@ def test_a_switch_puts_its_site_and_reloads_caddy_before_it_stops_the_three_serv
     seen = [h for c, h in zip([c for c in calls if c.startswith(("systemctl", "caddy"))], _sites(box)) if c == stop]
     assert a != b and seen == [b, a], seen
     _served_as_checked(box, SHA)
+
+
+# -- `inspect`: the served environment read, nothing written (dossier 79, lot 2 B) ------------------------------------
+# The diagnostic reads of Mainnet (files under /etc, journalctl and systemctl loops, incidents.py run as another user)
+# asked Vincent's click each time: one verb reads what a diagnosis needs, writes nothing anywhere, takes no lock, and
+# never prints a secret, the GO or the trading switch.
+
+#: THE FAKES' OWN BOOKKEEPING, NOT THE MACHINE: every call appended to calls.log, the site read appended to sites.log
+BOOKKEEPING = {"calls.log", "sites.log"}
+
+
+def _machine(box):
+    """Every path of the simulated machine with its mtime, size, mode and link target — directories included, so that
+    a file created or removed in one shows."""
+    out = {}
+    for dirpath, dirnames, filenames in os.walk(box.path):
+        for n in (dirpath, *(os.path.join(dirpath, x) for x in dirnames + filenames)):
+            rel = os.path.relpath(n, box.path)
+            if rel in BOOKKEEPING:
+                continue
+            s = os.lstat(n)
+            out[rel] = (s.st_mtime_ns, s.st_size, s.st_mode, os.readlink(n) if stat.S_ISLNK(s.st_mode) else None)
+    return out
+
+
+def _inspected(box, **more):
+    """`inspect` run: its result, after proving it wrote nothing and called systemctl for reads only."""
+    for n in BOOKKEEPING:                               # the fakes' own logs there first: their creation is not inspect's
+        (box.path / n).touch()
+    before, seen = _machine(box), len(box.calls())
+    done = box.run("inspect", **more)
+    assert _machine(box) == before, "inspect wrote on the machine"
+    calls = box.calls()[seen:]
+    assert all(re.match(r"systemctl (is-active|show) ", c) for c in calls), calls
+    for out in (done.stdout, done.stderr):
+        assert MAINNET_TOKEN not in out and TESTNET_TOKEN not in out and PASSWORD not in out
+    return done
+
+
+def _job_ran(box, unit, *, start_us, exit_us, result="success", when="Mon 2026-11-30 19:50:00 UTC"):
+    (box.path / "state" / f"{unit}.props").write_text(
+        f"ExecMainStartTimestampMonotonic={start_us}\nExecMainExitTimestampMonotonic={exit_us}\nResult={result}\n"
+        f"ExecMainStartTimestamp={when}\n")
+
+
+def test_inspect_reads_the_served_environment_and_writes_nothing(box):
+    import signal
+    _served_a(box)
+    _job_ran(box, JOB, start_us=1_000_000_000, exit_us=1_042_500_000)
+    _job_ran(box, "openinterests-mainnet-paper.service", start_us=7_000_000, exit_us=8_000_000, result="exit-code")
+    #: A DEPLOYMENT RUNNING MEANWHILE: inspect takes no lock — it neither waits nor blocks one
+    holder = subprocess.Popen([sys.executable, "-c", "import fcntl, sys, time; f = open(sys.argv[1], 'a'); "
+                               "fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)",
+                               str(box.path / "srv" / ".deploy.lock")], stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        done = _inspected(box)
+    finally:
+        holder.send_signal(signal.SIGKILL)
+        holder.wait()
+    assert done.returncode == 0, done.stdout + done.stderr
+    out = done.stdout
+    assert f"served: {SHA} ({box.path}/srv/current → {box.path}/srv/releases/{SHA})" in out, out
+    assert re.search(r"^mark: « served here » since 20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ$", out, re.M), out
+    assert re.search(rf"^applied: {SHA}; no switch pending$", out, re.M), out
+    assert ("permanent: openinterests-mainnet-approval.service active, openinterests-mainnet-strategy-editor.service "
+            "active, openinterests-mainnet-dashboard.service active") in out
+    assert "units: 20 identical, byte for byte, to the served release's" in out
+    assert not re.search(r"^  (MISSING|DIFFERENT|FOREIGN) ", out, re.M), out
+    assert "caddy: lb_try_duration on 1 line, lb_try_interval on 1 line (mainnet.caddy, not printed)" in out
+    assert (f"job: {JOB} inactive · last run 42.5 s · result success · started Mon 2026-11-30 19:50:00 UTC"
+            in out), out
+    assert "job: openinterests-mainnet-paper.service inactive · last run 1.0 s · result exit-code" in out
+    assert "job: openinterests-mainnet-spot-trades.service inactive · never run" in out
+    #: THE PERMANENT SERVICES, THE SIGNER AND THE ALERT'S TEMPLATE ARE NO JOB
+    assert not re.search(r"^job: openinterests-mainnet-(approval|strategy-editor|dashboard|signer|alert@)", out, re.M)
+    assert "incidents: 0 open for more than a day without analysis" in out and "incidents: check exit 0" in out
+    assert "trading: closed — trading.env absent; openinterests-mainnet-signer.service inactive" in out
+
+
+def test_inspect_names_every_defect_and_never_prints_the_switch_the_go_or_a_secret(box):
+    import time
+    _served_a(box)
+    units = box.path / "systemd"
+    (units / "openinterests-mainnet-newjob.timer").write_text("[Timer]\nOnCalendar=hourly\n")
+    f = units / "openinterests-mainnet-approval.service"
+    f.write_text(f.read_text() + "# another release's\n")
+    (units / "openinterests-mainnet-heartbeat.timer").unlink()
+    site = box.path / "caddy" / "oi" / "mainnet.caddy"
+    site.write_text("".join(x for x in site.read_text().splitlines(True) if "lb_try" not in x))
+    (box.path / "metc" / "trading.env").write_text("OI_TRADING=mainnet\nSWITCH_CANARY=never-printed-1\n")
+    (box.path / "metc" / "go.json").write_text(json.dumps({"network": "mainnet", "commit": SHA,
+                                                           "origin": "GO_CANARY_never_printed_2"}))
+    (box.path / "metc" / "approval.env").write_text(f"OI_TG_TOKEN_AGENT={MAINNET_TOKEN}\nOI_TG_CHAT_AGENT=1\n")
+    (box.path / "state" / "openinterests-mainnet-signer.service").write_text("active")
+    (box.path / "alerts").mkdir()
+    old = int((time.time() - 2 * 86400) * 1000)
+    (box.path / "alerts" / "incidents.jsonl").write_text(json.dumps(
+        {"at_ms": old, "unit": "openinterests-mainnet-paper.service", "name": "paper", "text": "failed"}) + "\n")
+    (box.path / "backups" / "before.txt").write_text(
+        (box.path / "backups" / "before.txt").read_text() + f"switching={SHA2}\n")
+    done = _inspected(box)
+    assert done.returncode == 0, done.stdout + done.stderr
+    out = done.stdout + done.stderr
+    for secret in ("SWITCH_CANARY", "never-printed-1", "GO_CANARY", "OI_TRADING=mainnet"):
+        assert secret not in out, secret
+    assert re.search(rf"^applied: {SHA}; a switch to {SHA2} pending$", out, re.M), out
+    #: THE COUNT FIRST, THEN EACH DEFECT UNDER IT
+    assert ("units: 18 identical, byte for byte, to the served release's\n"
+            "  DIFFERENT  openinterests-mainnet-approval.service\n"
+            "  MISSING    openinterests-mainnet-heartbeat.timer\n"
+            "  FOREIGN    openinterests-mainnet-newjob.timer\n") in out, out
+    assert "caddy: lb_try_duration on 0 lines, lb_try_interval on 0 lines (mainnet.caddy, not printed)" in out
+    assert "LATE openinterests-mainnet-paper.service · 1" in out and "incidents: check exit 1" in out
+    assert ("trading: open — trading.env present (not read); openinterests-mainnet-signer.service active" in out)
+
+
+def test_inspect_on_a_machine_never_applied_says_so_and_creates_nothing(box):
+    done = _inspected(box)
+    assert done.returncode == 0, done.stdout + done.stderr
+    out = done.stdout
+    assert f"served: none ({box.path}/srv/current absent)" in out
+    assert "applied: no" in out and "units: none rendered (no served release)" in out
+    assert "caddy: no mainnet.caddy" in out and "incidents: unread, no served release" in out
+    assert "trading: closed — trading.env absent" in out
+    assert not (box.path / "srv").exists() and not (box.path / "backups").exists()
+
+
+def test_inspect_is_a_verb_of_its_own_beside_check_and_takes_no_argument(box):
+    done = box.run("inspect", SHA)
+    assert done.returncode == 2 and "inspect" in done.stderr and not (box.path / "srv").exists()
