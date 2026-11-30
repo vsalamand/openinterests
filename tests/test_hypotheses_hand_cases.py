@@ -47,19 +47,10 @@ ROUNDED = ("net_rr", "stop_distance", "distance")
 WORDS = ("_utc", "note", "stop_from", "target_source", "worst_entry_bound", "trap", "never_used", "hypotheses_note",
          "open_question", "reading_", "_candidates", "see")
 #: WHERE THE ENGINE ANSWERS OTHERWISE, with the line that decides for it (reported, never fitted)
-#: O65 (DECISIONS-2026-11-30.md, « Suite du 2026-11-30 (soir) »), left to Vincent's arbitration, no rule changed before
-#: it: the engine reads a Bounce's CONTACT BAND with the margin of its birth — a builder's extension of O56, which lists
-#: the level, its contacts, the invalidation and the objective, not the contact band —; the oracle reads the band at the
-#: 4h ATR of the judged close (spec §4 « à une demi-ATR 4 h près »), not read when that ATR is not: never Ready
-O65 = ("O65, pending Vincent's arbitration: the engine reads the Bounce's contact band with its birth margin (a "
-       "builder's extension of O56, which does not list the contact band); the oracle reads it at the judged close's "
-       "4h ATR (spec §4), « not read » when that ATR is not, and never confirms")
-DISAGREES = {
-    ("HY-11", 1): O65 + " — here its `contact` (the engine read it on the birth margin) and its `invalidation_check` "
-                        "(the engine per O56: « l'invalidation [...] écrits dans la ligne de naissance restent ceux de "
-                        "l'hypothèse jusqu'à sa fin »)",
-    ("HY-11", 2): O65 + " — here the confirmation: the engine makes it Ready, the oracle keeps it Watching",
-}
+#: O65, DECIDED BY VINCENT (DECISIONS-2026-11-30.md, « Décisions de Vincent (2026-11-30, nuit) »): the oracle's
+#: reading — a Bounce's contact band at the 4h ATR of the judged close, « not read » when it is not; the invalidation
+#: frozen at birth (O56). No difference is pinned any more: every one of the oracle's 135 queries is asserted
+DISAGREES = {}
 
 
 def _doc(name):
@@ -235,11 +226,12 @@ def _lifecycle(doc, case, instant):
                 out["rederived_level"] = {"price": now[0]["price"], "contacts_t": now[0]["contacts"]}
         out["bounce_born"] = any(h["identity"]["scenario"] == "Bounce" and h["born_at"] > instant - H4
                                  for h in out["hypotheses"])
-    #: A BOUNCE'S CONTACT, INVALIDATION AND CONFIRMATION, as the engine reads them at the close (O65): on the margin its
-    #: living Bounce carries, « not read » when it carries none — computed, so that an engine reading otherwise shows
+    #: A BOUNCE'S CONTACT, THE MARGIN ITS CONTACT RULE CHECKS (« sans clôture au-delà de cette marge ») AND ITS
+    #: CONFIRMATION, as the engine reads them at the judged close (O65): the contact band its living Bounce carries at
+    #: that close, « not read » when the 4h ATR is not — computed from the engine
     bounces = [h for h in ((run.last or {}).get("living") or []) if h["scenario"] == hx.BOUNCE]
     if bounces:
-        word = "not read" if any(h.get("tolerance") is None for h in bounces) else "read on the birth margin"
+        word = "not read" if any(h.get("contact_band") is None for h in bounces) else "read"
         out.update(contact=word, invalidation_check=word, confirmation=word)
     return out
 

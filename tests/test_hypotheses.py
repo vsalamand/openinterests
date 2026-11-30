@@ -204,7 +204,7 @@ def test_the_plan_of_a_break_and_its_minimum_net_rr_read_from_the_rules():
     k = upto(series(CONFIRM), 176)[-180:]
     before = k[:-1]
     h = dict(hx.derive(before, hx.levels(before, D(10), P), 1, "none", D(2), P)[0], born_ms=k[-2]["t"])
-    j = hx.confirmed(h, k)
+    j = hx.confirmed(h, k, band=D(1))
     lv_now = hx.levels(k, D(10), P)
     end = k[-1]["t"] + H4
     args = dict(step_of=STEP, fee_rate="0.00045", close_ms=end)
@@ -222,8 +222,8 @@ def test_a_break_is_confirmed_by_the_first_close_beyond_its_level():
     k = series(CONFIRM + [(178, 125)])
     h = {"side": "long", "scenario": hx.BREAK, "level": D("122.5"), "invalidation": D("106.5"),
          "born_ms": T0 + 166 * H4}
-    assert hx.confirmed(h, upto(k, 175)) is None and hx.confirmed(h, upto(k, 176)) == -1
-    assert hx.confirmed(h, upto(k, 177)) is None                       # the first close beyond was 176's
+    assert hx.confirmed(h, upto(k, 175), band=None) is None and hx.confirmed(h, upto(k, 176), band=None) == -1
+    assert hx.confirmed(h, upto(k, 177), band=None) is None                       # the first close beyond was 176's
 
 
 # -- one theoretical position per market, to its exit (O58) ---------------------------------------------------------
@@ -380,21 +380,32 @@ def test_a_bounce_is_confirmed_by_the_first_close_above_the_high_of_its_last_con
             (105, 105, "100.8", 102),              # a contact: low within 100 + 1, close above 100 − 1
             (102, "102.4", "101.5", 102),          # no close above the contact's high (105)
             (102, "105.6", 102, "105.5")])         # the first close above 105
-    assert hx.confirmed(BOUNCE_LONG, k[:3]) is None
-    assert hx.confirmed(BOUNCE_LONG, k) == 1
+    assert hx.confirmed(BOUNCE_LONG, k[:3], band=D(1)) is None
+    assert hx.confirmed(BOUNCE_LONG, k, band=D(1)) == 1
 
 
 def test_a_contact_closing_beyond_the_tolerance_confirms_nothing_and_the_birth_candle_is_no_contact():
     beyond = _k([(105, 106, 104, 105), (105, 105, "98.5", "98.9"), ("98.9", 106, "98.9", "105.5")])
-    assert hx.confirmed(BOUNCE_LONG, beyond) is None
+    assert hx.confirmed(BOUNCE_LONG, beyond, band=D(1)) is None
     at_birth = _k([(105, 106, "100.5", 102), (102, "105.6", 102, "105.5")])
-    assert hx.confirmed(dict(BOUNCE_LONG, born_ms=T0 + H4), at_birth) is None
+    assert hx.confirmed(dict(BOUNCE_LONG, born_ms=T0 + H4), at_birth, band=D(1)) is None
 
 
 def test_a_short_rejection_is_the_mirror_on_real_prices():
     h = {"side": "short", "scenario": hx.BOUNCE, "level": D(100), "tolerance": D(1), "born_ms": T0 + H4}
     k = _k([(95, 96, 94, 95), (95, "99.2", 95, 98), (98, "98.5", "97.6", 98), (98, 98, "94.4", "94.5")])
-    assert hx.confirmed(h, k) == 1
+    assert hx.confirmed(h, k, band=D(1)) == 1
+
+
+def test_a_bounces_contact_band_is_the_judged_closes_4h_atr_and_not_read_without_it():
+    """O65, decided by Vincent (2026-11-30, night): the oracle's reading (spec §4, « à une demi-ATR 4 h près »). Born
+    with a margin of 1, the band at the judged close is 0.2: a low of 100.8 is no contact; with the ATR not read, no
+    confirmation — the invalidation stays the one written at birth (O56)."""
+    k = _k([(105, 106, 104, 105), (105, 105, "100.8", 102), (102, "102.4", "101.5", 102),
+            (102, "105.6", 102, "105.5")])
+    assert hx.confirmed(BOUNCE_LONG, k, band=D("0.2")) is None
+    assert hx.confirmed(BOUNCE_LONG, k, band=D(1)) == 1
+    assert hx.confirmed(BOUNCE_LONG, k, band=None) is None
 
 
 # -- a Ready idea's life, and its position after it (§4, §5; O58) ----------------------------------------------------
@@ -631,7 +642,7 @@ def test_a_bounces_stop_is_one_step_beyond_its_contact_candle_only():
     k = _k([(105, 106, 104, 105), (105, 105, "100.8", 102), (102, "102.4", "101.5", 102),
             (102, "105.6", "100.5", "105.5")])
     h = dict(BOUNCE_LONG, aligned=True, contacts=[T0], invalidation=D(99))
-    j = hx.confirmed(h, k)
+    j = hx.confirmed(h, k, band=D(1))
     assert j == 1
     got = hx.plan(h, k, [], [], j, step_of=STEP, fee_rate="0.00045", p=P, close_ms=k[-1]["t"] + H4)
     assert got["stop"] == D("100.79")
