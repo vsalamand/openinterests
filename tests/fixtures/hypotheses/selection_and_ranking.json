@@ -1,0 +1,810 @@
+{
+  "schema": "hypotheses-hand-cases/1",
+  "responsibility": "Selection and ranking (§6, O57)",
+  "sources": [
+    "openinterests-reviews 81-trading-intelligence/SPEC-HYPOTHESES.md (blob 766f7d21)",
+    "openinterests-reviews 81-trading-intelligence/DECISIONS-2026-11-30.md (blob 0c66b144)",
+    "openinterests-reviews 81-trading-intelligence/REPRISE.md (blob 6bc1eb83), O56-O58",
+    "openinterests-reviews 81-trading-intelligence/O56-O58.md (blob 2b39e2e5)"
+  ],
+  "conventions": {
+    "candle": "{t, o, h, l, c, v}: t the opening in UTC milliseconds, prices Decimal strings, oldest first",
+    "design_index": "r: the 4h candle opening at 1790812800000 + r x 14400000 (r0 = 2026-10-01T00:00Z); r < 0 is the prefix; the series start at 1788220800000 (2026-09-01T00:00Z)",
+    "I(r)": "the instant candle r is closed = its close = t(r) + 4 h; a candle is read at an instant iff t + step <= instant (measures.require_closed)",
+    "hours": "1h candles start at the event's close; hour k closes at I(event) + (k + 1) h; the 4h candles after the event are their aggregates",
+    "daily": "candles_1d are the aggregates of six 4h candles from 00:00 UTC; a day is read at an instant iff it is closed",
+    "window": "the last 180 closed 4h candles at the instant (§3)",
+    "pivots": "strict over n candles each side (sweep.pivots); strong n = 5, fine n = 2; a pivot at r is known from the close of r + n",
+    "fees": "taker 0.00045 per execution at its own price (O58)",
+    "inputs": "upstream readings given, never computed here: trend_4h (and its changes: [[from instant, value]]), atr_1d, atr_4h, price_step, taker_fee; null = not read",
+    "lookahead": "every series may hold candles after a query's instant: a correct engine never reads them"
+  },
+  "expected_vocabulary": {
+    "element": "favorable | unfavorable | neutral | not read | not applicable (O57)",
+    "count": "favorable - unfavorable over the elements read",
+    "not_read": "the number of applicable elements not read",
+    "distance_atr_1d": "|price - trigger| / daily ATR",
+    "in_view": "{market: hypothesis id}",
+    "order": "markets, first to last: Ready before Watching, count desc, not read asc, distance asc, name"
+  },
+  "open_questions": {
+    "Q-DIST-PRICE": {
+      "lines": "SPEC-HYPOTHESES.md §6 l.165",
+      "question": "The price the distance is measured from: the last 4h close or the current price?",
+      "reading_a": "The last 4h close (used; the cases give the price).",
+      "reading_b": "The current price."
+    },
+    "Q-READY-IN-VIEW": {
+      "lines": "SPEC-HYPOTHESES.md §4 l.117, §6 l.165-168",
+      "question": "A market with a Ready and a nearer Watching: which is « en vue »?",
+      "reading_a": "The Ready (Ready before Watching inside the market too).",
+      "reading_b": "The nearer trigger (distance only, as §6 is written)."
+    },
+    "Q-REF-TREND": {
+      "lines": "SPEC-HYPOTHESES.md §6 l.159",
+      "question": "« Tendance de la référence »: the reference's 1D or 4H trend? (The cases give it read.)",
+      "reading_a": "1D, as the daily context.",
+      "reading_b": "4H, as the hypothesis' own direction."
+    },
+    "Q-RS": {
+      "lines": "O56-O58.md l.66-69; SPEC-HYPOTHESES.md §6 l.163",
+      "question": "Relative strength has no definition: always « not read », or counted when an upstream value (better/worse/even) is given?",
+      "reading_a": "Always not read until defined (used).",
+      "reading_b": "Counted when supplied."
+    },
+    "Q-TIE": {
+      "lines": "SPEC-HYPOTHESES.md §6 l.165",
+      "question": "Two valid hypotheses of one market at the same distance (in a range, the Break and the Bounce of one level always are): which is in view?",
+      "reading_a": "Not specified; the market name rule of O57 orders markets only.",
+      "reading_b": "Apply O57's order (Ready, count, fewer not read) inside the market before the distance."
+    }
+  },
+  "series": {},
+  "cases": [
+    {
+      "id": "SR-01-in-view-is-the-nearest-trigger-the-others-stay-watching",
+      "rule": {
+        "source": "SPEC-HYPOTHESES.md §6 lines 149-171; O56-O58.md lines 46-56",
+        "words": "« En vue par marché : l'hypothèse valide dont le déclencheur est le plus proche du prix, en ATR journalière » · « Classement entre marchés : les Ready avant les Watching ; puis le décompte (favorables moins défavorables) ; à égalité, la distance » · O57: « Un élément applicable est favorable, défavorable, neutre (lu, ni l'un ni l'autre) ou non lu. Le décompte ne compte que ce qui a été lu […] à décompte égal, moins d'éléments non lus d'abord ; puis la distance en ATR journalière ; le nom du marché en dernier »"
+      },
+      "side": "both",
+      "candles": null,
+      "inputs": {
+        "markets": [
+          {
+            "market": "CHARLIE",
+            "price": "104.6",
+            "atr_1d": "4",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "C-bounce-short-110",
+                "side": "short",
+                "scenario": "Bounce",
+                "state": "watching",
+                "trigger": "110",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "No confirmed trend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              },
+              {
+                "id": "C-bounce-long-101",
+                "side": "long",
+                "scenario": "Bounce",
+                "state": "watching",
+                "trigger": "101",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "No confirmed trend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              },
+              {
+                "id": "C-break-long-110",
+                "side": "long",
+                "scenario": "Break",
+                "state": "watching",
+                "trigger": "110",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "No confirmed trend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "queries": [
+        {
+          "instant": 1791230400000,
+          "instant_utc": "2026-10-05T20:00:00Z",
+          "expected": {
+            "distances_atr_1d": {
+              "C-bounce-short-110": "1.35",
+              "C-bounce-long-101": "0.9",
+              "C-break-long-110": "1.35"
+            },
+            "in_view": {
+              "CHARLIE": "C-bounce-long-101"
+            },
+            "not_in_view_state": {
+              "C-bounce-short-110": "watching",
+              "C-break-long-110": "watching"
+            }
+          }
+        }
+      ],
+      "derivation": [
+        "The three valid hypotheses of HY-07 at I(28); price = the last 4h close 104.6; daily ATR 4.",
+        "Distances: |104.6 - 110| / 4 = 1.35; |104.6 - 101| / 4 = 0.9; 1.35. The nearest trigger: the Bounce long on 101 -> in view.",
+        "« Sortir de la sélection n'est pas être invalidée »: the two others stay Watching in the register.",
+        "Inside a market the count does not choose (§6 correction 3)."
+      ]
+    },
+    {
+      "id": "SR-02-a-distance-tie-inside-a-market",
+      "rule": {
+        "source": "SPEC-HYPOTHESES.md §6 lines 149-171; O56-O58.md lines 46-56",
+        "words": "« En vue par marché : l'hypothèse valide dont le déclencheur est le plus proche du prix, en ATR journalière » · « Classement entre marchés : les Ready avant les Watching ; puis le décompte (favorables moins défavorables) ; à égalité, la distance » · O57: « Un élément applicable est favorable, défavorable, neutre (lu, ni l'un ni l'autre) ou non lu. Le décompte ne compte que ce qui a été lu […] à décompte égal, moins d'éléments non lus d'abord ; puis la distance en ATR journalière ; le nom du marché en dernier »"
+      },
+      "side": "both",
+      "candles": null,
+      "inputs": {
+        "markets": [
+          {
+            "market": "CHARLIE",
+            "price": "107.2",
+            "atr_1d": "4",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "C-bounce-short-110",
+                "side": "short",
+                "scenario": "Bounce",
+                "state": "watching",
+                "trigger": "110",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "No confirmed trend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              },
+              {
+                "id": "C-bounce-long-101",
+                "side": "long",
+                "scenario": "Bounce",
+                "state": "watching",
+                "trigger": "101",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "No confirmed trend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              },
+              {
+                "id": "C-break-long-110",
+                "side": "long",
+                "scenario": "Break",
+                "state": "watching",
+                "trigger": "110",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "No confirmed trend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "queries": [
+        {
+          "instant": 1791273600000,
+          "instant_utc": "2026-10-06T08:00:00Z",
+          "expected": {
+            "distances_atr_1d": {
+              "C-bounce-short-110": "0.7",
+              "C-bounce-long-101": "1.55",
+              "C-break-long-110": "0.7"
+            },
+            "in_view": {
+              "CHARLIE": "open question Q-TIE: C-bounce-short-110 or C-break-long-110"
+            },
+            "never_in_view": "C-bounce-long-101"
+          }
+        }
+      ],
+      "open_questions": [
+        "Q-TIE"
+      ],
+      "derivation": [
+        "Series C at I(31) (close 107.2): the Break long and the Bounce short share the trigger 110: |107.2 - 110| / 4 = 0.7 each; the Bounce long 1.55.",
+        "In a range every level carries a Break and a Bounce: the tie is the rule, not an accident. §6 names no tie-break inside a market (O57's « nom du marché » orders markets, not hypotheses)."
+      ]
+    },
+    {
+      "id": "SR-03-elements-count-and-the-order-between-markets",
+      "rule": {
+        "source": "SPEC-HYPOTHESES.md §6 lines 149-171; O56-O58.md lines 46-56",
+        "words": "« En vue par marché : l'hypothèse valide dont le déclencheur est le plus proche du prix, en ATR journalière » · « Classement entre marchés : les Ready avant les Watching ; puis le décompte (favorables moins défavorables) ; à égalité, la distance » · O57: « Un élément applicable est favorable, défavorable, neutre (lu, ni l'un ni l'autre) ou non lu. Le décompte ne compte que ce qui a été lu […] à décompte égal, moins d'éléments non lus d'abord ; puis la distance en ATR journalière ; le nom du marché en dernier »",
+        "elements": "SPEC-HYPOTHESES.md §6 lines 154-163; readings.activity (Heavy from 2x, Thin to 0.5x), readings.positioning (2 % or more, as shown)"
+      },
+      "side": "both",
+      "candles": null,
+      "inputs": {
+        "markets": [
+          {
+            "market": "MIKE",
+            "price": "50",
+            "atr_1d": "2",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "MIKE-1",
+                "side": "long",
+                "scenario": "Bounce",
+                "state": "ready",
+                "trigger": "49.6",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "Uptrend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": "1.5",
+                  "oi_change_pct_4h_at_confirmation": "3.0",
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "NOVEMBER",
+            "price": "80",
+            "atr_1d": "4",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "NOV-1",
+                "side": "long",
+                "scenario": "Bounce",
+                "state": "ready",
+                "trigger": "79.2",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "Uptrend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": "1.0",
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "LIMA",
+            "price": "30",
+            "atr_1d": "1",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "LIMA-1",
+                "side": "long",
+                "scenario": "Break",
+                "state": "ready",
+                "trigger": "29.7",
+                "level_contacts": 1,
+                "readings": {
+                  "trend_1d": "Uptrend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": "2.0",
+                  "oi_change_pct_4h_at_confirmation": "-2.0",
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "FOXTROT",
+            "price": "20",
+            "atr_1d": "0.5",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "FOX-1",
+                "side": "short",
+                "scenario": "Break",
+                "state": "ready",
+                "trigger": "20.1",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "Uptrend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": "0.5",
+                  "oi_change_pct_4h_at_confirmation": "2.0",
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "BTC",
+            "price": "100000",
+            "atr_1d": "2500",
+            "reference": null,
+            "is_reference": true,
+            "hypotheses": [
+              {
+                "id": "BTC-1",
+                "side": "long",
+                "scenario": "Break",
+                "state": "watching",
+                "trigger": "101500",
+                "level_contacts": 2,
+                "readings": {
+                  "trend_1d": "Uptrend",
+                  "reference_trend": null,
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "ECHO",
+            "price": "50",
+            "atr_1d": "2.5",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "ECHO-1",
+                "side": "long",
+                "scenario": "Break",
+                "state": "watching",
+                "trigger": "51",
+                "level_contacts": 1,
+                "readings": {
+                  "trend_1d": "Uptrend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "GOLF",
+            "price": "2000",
+            "atr_1d": "50",
+            "reference": null,
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "GOLF-1",
+                "side": "long",
+                "scenario": "Bounce",
+                "state": "watching",
+                "trigger": "1955",
+                "level_contacts": 1,
+                "readings": {
+                  "trend_1d": "Uptrend",
+                  "reference_trend": null,
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "HOTEL",
+            "price": "10",
+            "atr_1d": "1",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "HOTEL-1",
+                "side": "short",
+                "scenario": "Bounce",
+                "state": "watching",
+                "trigger": "10.3",
+                "level_contacts": 1,
+                "readings": {
+                  "trend_1d": "Downtrend",
+                  "reference_trend": "No confirmed trend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "INDIA",
+            "price": "4",
+            "atr_1d": "0.2",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "INDIA-1",
+                "side": "long",
+                "scenario": "Break",
+                "state": "watching",
+                "trigger": "4.06",
+                "level_contacts": 1,
+                "readings": {
+                  "trend_1d": "No confirmed trend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "JULIET",
+            "price": "1",
+            "atr_1d": "0.05",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "JULIET-1",
+                "side": "long",
+                "scenario": "Break",
+                "state": "watching",
+                "trigger": "1.005",
+                "level_contacts": 1,
+                "readings": {
+                  "trend_1d": null,
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          },
+          {
+            "market": "KILO",
+            "price": "300",
+            "atr_1d": "10",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "KILO-1",
+                "side": "long",
+                "scenario": "Bounce",
+                "state": "watching",
+                "trigger": "297",
+                "level_contacts": 1,
+                "readings": {
+                  "trend_1d": "Downtrend",
+                  "reference_trend": "No confirmed trend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "queries": [
+        {
+          "instant": 1791403200000,
+          "instant_utc": "2026-10-07T20:00:00Z",
+          "expected": {
+            "elements": {
+              "MIKE-1": {
+                "elements": {
+                  "daily_context": "favorable",
+                  "reference_market": "favorable",
+                  "maturity": "favorable",
+                  "participation": "neutral",
+                  "positioning": "not applicable",
+                  "relative_strength": "not read"
+                },
+                "favorable": 3,
+                "unfavorable": 0,
+                "count": 3,
+                "not_read": 1,
+                "distance_atr_1d": "0.2"
+              },
+              "NOV-1": {
+                "elements": {
+                  "daily_context": "favorable",
+                  "reference_market": "favorable",
+                  "maturity": "favorable",
+                  "participation": "not read",
+                  "positioning": "not applicable",
+                  "relative_strength": "not read"
+                },
+                "favorable": 3,
+                "unfavorable": 0,
+                "count": 3,
+                "not_read": 2,
+                "distance_atr_1d": "0.2"
+              },
+              "LIMA-1": {
+                "elements": {
+                  "daily_context": "favorable",
+                  "reference_market": "favorable",
+                  "maturity": "neutral",
+                  "participation": "favorable",
+                  "positioning": "unfavorable",
+                  "relative_strength": "not read"
+                },
+                "favorable": 3,
+                "unfavorable": 1,
+                "count": 2,
+                "not_read": 1,
+                "distance_atr_1d": "0.3"
+              },
+              "FOX-1": {
+                "elements": {
+                  "daily_context": "unfavorable",
+                  "reference_market": "unfavorable",
+                  "maturity": "favorable",
+                  "participation": "unfavorable",
+                  "positioning": "favorable",
+                  "relative_strength": "not read"
+                },
+                "favorable": 2,
+                "unfavorable": 3,
+                "count": -1,
+                "not_read": 1,
+                "distance_atr_1d": "0.2"
+              },
+              "BTC-1": {
+                "elements": {
+                  "daily_context": "favorable",
+                  "reference_market": "not applicable",
+                  "maturity": "favorable",
+                  "participation": "not applicable",
+                  "positioning": "not applicable",
+                  "relative_strength": "not applicable"
+                },
+                "favorable": 2,
+                "unfavorable": 0,
+                "count": 2,
+                "not_read": 0,
+                "distance_atr_1d": "0.6"
+              },
+              "ECHO-1": {
+                "elements": {
+                  "daily_context": "favorable",
+                  "reference_market": "favorable",
+                  "maturity": "neutral",
+                  "participation": "not applicable",
+                  "positioning": "not applicable",
+                  "relative_strength": "not read"
+                },
+                "favorable": 2,
+                "unfavorable": 0,
+                "count": 2,
+                "not_read": 1,
+                "distance_atr_1d": "0.4"
+              },
+              "GOLF-1": {
+                "elements": {
+                  "daily_context": "favorable",
+                  "reference_market": "not applicable",
+                  "maturity": "neutral",
+                  "participation": "not applicable",
+                  "positioning": "not applicable",
+                  "relative_strength": "not applicable"
+                },
+                "favorable": 1,
+                "unfavorable": 0,
+                "count": 1,
+                "not_read": 0,
+                "distance_atr_1d": "0.9"
+              },
+              "HOTEL-1": {
+                "elements": {
+                  "daily_context": "favorable",
+                  "reference_market": "neutral",
+                  "maturity": "neutral",
+                  "participation": "not applicable",
+                  "positioning": "not applicable",
+                  "relative_strength": "not read"
+                },
+                "favorable": 1,
+                "unfavorable": 0,
+                "count": 1,
+                "not_read": 1,
+                "distance_atr_1d": "0.3"
+              },
+              "INDIA-1": {
+                "elements": {
+                  "daily_context": "neutral",
+                  "reference_market": "favorable",
+                  "maturity": "neutral",
+                  "participation": "not applicable",
+                  "positioning": "not applicable",
+                  "relative_strength": "not read"
+                },
+                "favorable": 1,
+                "unfavorable": 0,
+                "count": 1,
+                "not_read": 1,
+                "distance_atr_1d": "0.3"
+              },
+              "JULIET-1": {
+                "elements": {
+                  "daily_context": "not read",
+                  "reference_market": "favorable",
+                  "maturity": "neutral",
+                  "participation": "not applicable",
+                  "positioning": "not applicable",
+                  "relative_strength": "not read"
+                },
+                "favorable": 1,
+                "unfavorable": 0,
+                "count": 1,
+                "not_read": 2,
+                "distance_atr_1d": "0.1"
+              },
+              "KILO-1": {
+                "elements": {
+                  "daily_context": "unfavorable",
+                  "reference_market": "neutral",
+                  "maturity": "neutral",
+                  "participation": "not applicable",
+                  "positioning": "not applicable",
+                  "relative_strength": "not read"
+                },
+                "favorable": 0,
+                "unfavorable": 1,
+                "count": -1,
+                "not_read": 1,
+                "distance_atr_1d": "0.3"
+              }
+            },
+            "order": [
+              "MIKE",
+              "NOVEMBER",
+              "LIMA",
+              "FOXTROT",
+              "BTC",
+              "ECHO",
+              "GOLF",
+              "HOTEL",
+              "INDIA",
+              "JULIET",
+              "KILO"
+            ]
+          }
+        }
+      ],
+      "open_questions": [
+        "Q-RS",
+        "Q-REF-TREND",
+        "Q-DIST-PRICE"
+      ],
+      "derivation": [
+        "One hypothesis per market, so each is the one in view. Elements by §6, applicability by O57:",
+        "Daily context: trend 1D in the side favorable, contrary unfavorable, « No confirmed trend » neutral, absent « not read » (never neutral).",
+        "Reference market: not applicable to the reference itself (BTC) and to a universe without one (GOLF); else as the daily context on the reference's trend.",
+        "Maturity: favorable from two contacts; one contact neutral (no unfavorable side).",
+        "Participation: only at the confirmation (Ready); Volume x >= 2 « Heavy » favorable, <= 0.5 « Thin » unfavorable, between neutral, absent « not read ». Watching: not applicable.",
+        "Positioning: Break at the confirmation only; OI change >= +2 % rising -> favorable, <= -2 % falling -> unfavorable, else steady (neutral). Bounce or Watching: not applicable.",
+        "Relative strength: undefined so far (O57) -> « not read » wherever applicable; not applicable to BTC and GOLF.",
+        "MIKE-1 (Ready Bounce long): F F F, vol 1.5 N, pos n/a, RS nr -> +3, 1 not read. NOV-1: same but vol absent -> +3, 2 not read. LIMA-1 (Ready Break long): F F, 1 contact N, vol 2.0 F, OI -2.0 U, RS nr -> 3 - 1 = +2, 1 nr. FOX-1 (Ready Break short): daily Up U, ref Up U, 2 contacts F, vol 0.5 U, OI +2.0 F (contracts opening into the break), RS nr -> 2 - 3 = -1, 1 nr.",
+        "BTC-1: F, n/a, F, n/a, n/a, n/a -> +2, 0 nr. ECHO-1: F F N, RS nr -> +2, 1 nr. GOLF-1: F, n/a, N -> +1, 0 nr. HOTEL-1 (short): daily Down F, ref No trend N, N, RS nr -> +1, 1 nr. INDIA-1: N F N, RS nr -> +1, 1 nr. JULIET-1: daily absent nr, F, N, RS nr -> +1, 2 nr. KILO-1: daily Down U (a long against its daily trend exists, ranked after), N, N, RS nr -> -1, 1 nr.",
+        "Distances |price - trigger| / ATR: MIKE 0.4/2 = 0.2; NOV 0.8/4 = 0.2; LIMA 0.3/1 = 0.3; FOX 0.1/0.5 = 0.2; BTC 1500/2500 = 0.6; ECHO 1/2.5 = 0.4; GOLF 45/50 = 0.9; HOTEL 0.3/1 = 0.3; INDIA 0.06/0.2 = 0.3; JULIET 0.005/0.05 = 0.1; KILO 3/10 = 0.3.",
+        "Order: Ready first — MIKE (+3, 1 nr) before NOVEMBER (+3, 2 nr), then LIMA (+2), FOXTROT (-1). Watching — BTC (+2, 0 nr) before ECHO (+2, 1 nr); then +1: GOLF (0 nr), then HOTEL and INDIA (1 nr, 0.3 each) by name, then JULIET (2 nr, though the nearest); then KILO (-1)."
+      ]
+    },
+    {
+      "id": "SR-04-a-ready-and-a-nearer-watching-in-one-market",
+      "rule": {
+        "source": "SPEC-HYPOTHESES.md §6 lines 149-171; O56-O58.md lines 46-56",
+        "words": "« En vue par marché : l'hypothèse valide dont le déclencheur est le plus proche du prix, en ATR journalière » · « Classement entre marchés : les Ready avant les Watching ; puis le décompte (favorables moins défavorables) ; à égalité, la distance » · O57: « Un élément applicable est favorable, défavorable, neutre (lu, ni l'un ni l'autre) ou non lu. Le décompte ne compte que ce qui a été lu […] à décompte égal, moins d'éléments non lus d'abord ; puis la distance en ATR journalière ; le nom du marché en dernier »",
+        "more": "SPEC-HYPOTHESES.md §4 line 117: « Par marché, une hypothèse en vue »"
+      },
+      "side": "long",
+      "candles": null,
+      "inputs": {
+        "markets": [
+          {
+            "market": "PAPA",
+            "price": "111.2",
+            "atr_1d": "4",
+            "reference": "BTC",
+            "is_reference": false,
+            "hypotheses": [
+              {
+                "id": "PAPA-ready-break-110",
+                "side": "long",
+                "scenario": "Break",
+                "state": "ready",
+                "trigger": "110",
+                "level_contacts": 1,
+                "readings": {
+                  "trend_1d": "Uptrend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": "1.2",
+                  "oi_change_pct_4h_at_confirmation": "0.5",
+                  "relative_strength": null
+                }
+              },
+              {
+                "id": "PAPA-watching-break-112",
+                "side": "long",
+                "scenario": "Break",
+                "state": "watching",
+                "trigger": "112",
+                "level_contacts": 1,
+                "readings": {
+                  "trend_1d": "Uptrend",
+                  "reference_trend": "Uptrend",
+                  "volume_x_4h_at_confirmation": null,
+                  "oi_change_pct_4h_at_confirmation": null,
+                  "relative_strength": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "queries": [
+        {
+          "instant": 1791129600000,
+          "instant_utc": "2026-10-04T16:00:00Z",
+          "expected": {
+            "distances_atr_1d": {
+              "PAPA-ready-break-110": "0.3",
+              "PAPA-watching-break-112": "0.2"
+            },
+            "in_view": {
+              "PAPA": "open question Q-READY-IN-VIEW"
+            },
+            "reading_a_ready_first_inside_the_market_too": "PAPA-ready-break-110",
+            "reading_b_distance_only": "PAPA-watching-break-112"
+          }
+        }
+      ],
+      "open_questions": [
+        "Q-READY-IN-VIEW"
+      ],
+      "derivation": [
+        "A Ready Break (trigger 110, now 1.2 above it: 0.3 ATR) and a Watching Break on a resistance at 112 (0.8 under: 0.2 ATR).",
+        "§6 chooses inside a market by distance only; « les Ready avant les Watching » is written for the order between markets. Read literally the Watching is in view and the Ready is not shown in the Retail."
+      ]
+    }
+  ]
+}
