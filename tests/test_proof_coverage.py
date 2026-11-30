@@ -115,3 +115,22 @@ def test_a_test_skipped_in_every_part_is_never_counted_played(tmp_path):
     refused, summary, skipped = proof(tmp_path, **{"fast-1": ["tests/d.py::fast\tskipped", "tests/a.py::t1\tskipped"]})
     assert refused == [] and skipped == ["tests/d.py::fast"]
     assert "5 played" in summary and "1 skipped in every part" in summary
+
+
+def test_a_pr_verdict_names_its_parts_its_lenient_lanes_and_may_go_without_the_sdk(tmp_path):
+    """Lot 2 of discovery 79 (the PR lanes in parallel): the PR's two verdicts hold their own parts — `tests` the fast
+    parts, the heavy tests and the SDK contract; `journeys` its parts alone, no SDK there. A part a small selection
+    leaves empty is no refusal there; a test of the selection played nowhere still is."""
+    (tmp_path / "expected-tests.txt").write_text("tests/j.py::a\ntests/j.py::b\n")
+    (tmp_path / "outcomes-journey-1.tsv").write_text("tests/j.py::a\tpassed\ntests/j.py::b\tpassed\n")
+    (tmp_path / "outcomes-journey-2.tsv").write_text("")
+    parts = [("journey-1", "journey"), ("journey-2", "journey")]
+    assert PC.check(tmp_path, parts, sdk=False, allow_empty=True)[0] == []
+    assert "part journey-2 played no test" in PC.check(tmp_path, parts, sdk=False)[0]
+    assert "expected-sdk.txt absent or empty: the tests required are not known" in PC.check(tmp_path, parts)[0]
+    (tmp_path / "outcomes-journey-1.tsv").write_text("tests/j.py::a\tpassed\ntests/j.py::b\tskipped\n")
+    assert "tests/j.py::b: skipped (journey-1)" in PC.check(tmp_path, parts, sdk=False, allow_empty=True)[0]
+    assert PC.check(tmp_path, parts, sdk=False, allow_empty=True, lenient={"journey"})[0] == []
+    assert PC.main([str(tmp_path), "--parts", "journey-1:journey,journey-2:journey", "--no-sdk",
+                    "--allow-empty-parts", "--lenient", "journey"]) == 0
+    assert PC.main([str(tmp_path), "--parts", "journey-1:journey,journey-2:journey", "--no-sdk"]) == 1
