@@ -330,7 +330,7 @@ def _m2(case):
           "non évaluable" if held == "non évaluable" else None)
     return {"selection": "empty" if sel["status"] == "empty" else "evaluated", "kept": sel["status"] == "kept",
             "reason": reason, "boxes": boxes, "bonuses": [BONUS_NAMES[k] for k, v in sel["bonuses"].items() if v],
-            "fr_counter": fr}
+            "fr_counter": fr, "fr_background": sel["background_rs"]}
 
 
 def _selected(name, side, mode, **kw):
@@ -365,23 +365,26 @@ def _rank(candidates, instant):
     for c in candidates:
         fr = c.get("fr_counter")
         sel = _selected(c["name"], c["side"], c["mode"], bonus_count=len(c["bonuses"]),
-                    countermove_rs=None if fr in (None, "sans objet") else fr)
+                        countermove_rs=None if fr in (None, "sans objet") else fr)
         if not c.get("kept", True):
             sel["status"] = "left_out"
         rows.append(dict(sel, status="level" if c.get("has_level", True) else "no_level",
                          setup_id="compression" if c.get("has_level", True) else None, selection=sel))
-    out = rs.ranking(rows, RULES, instant, volume_x_4h={c["name"]: c.get("volume_x") for c in candidates})
-    return [{"name": x["coin"], "rank": x["rank"], "status": STATUS[x["status"]], "position": x["position"]}
-            for x in out]
+    out = rs.ranking(rows, RULES, instant, volume_x_4h={c["name"]: c.get("volume_x_4h") for c in candidates})
+    ranked = [{"name": x["coin"], "rank": x["rank"], "status": STATUS[x["status"]], "position": x["position"]}
+              for x in out if x["status"] != "without_plan"]
+    return ranked, [x["coin"] for x in out if x["status"] == "without_plan"]
 
 
 def _m4(case):
     inp = case["inputs"]
-    if "signals" in (case["expected"] or {}):
-        pytest.skip("the daily debit is the trigger's, at the signal (03 rev. 5, M4-2: lot C4)")
     if "universes" in inp:
-        return {"by_universe": {u["universe"]: _rank(u["candidates"], case["instant_ms"]) for u in inp["universes"]}}
-    return {"ranking": _rank(inp["candidates"], case["instant_ms"])}
+        return {"by_universe": {u["universe"]: _rank(u["candidates"], case["instant_ms"])[0]
+                                for u in inp["universes"]}}
+    ranked, without = _rank(inp["candidates"], case["instant_ms"])
+    return {"ranking": ranked, "without_plan": without}
+
+
 
 
 REFUSED = {"gain_below_half_risk": "gain trop court", "risk_not_positive": "risque nul ou négatif"}
@@ -464,9 +467,15 @@ SHALLOW = ("the reference's daily series counts exactly 200 candles at the insta
            "the case's events happen (the Repli's start, the turn) the background needs SMA 200 of 199 candles: « non "
            "évaluable » (03 Conventions, « Donnée manquante »), no Repli can start; with the same candles and 15 more "
            "flat days before them the case passes")
+MISBUILT = ("the reference's 4h series repeats the four-candle cycle 16 then 15 times (124 candles) before the modified "
+            "candle 60 and k0..k5, so the 67 candles closed at the instant are all flat at 100: no H of 101, no Repli; "
+            "the derivation describes candle 60 inside the first 64")
 DISAGREEMENTS = {"m1-16-window-still-open": SHALLOW, "m1-17-window-elapsed": SHALLOW,
                  "m1-18-window-early-closure": SHALLOW, "m1-19-repli-ends-above-frozen-H": SHALLOW,
-                 "m1-20-repli-ends-after-60-candles": SHALLOW, "m1-21-repli-alive-before-60-candles": SHALLOW}
+                 "m1-20-repli-ends-after-60-candles": SHALLOW, "m1-21-repli-alive-before-60-candles": SHALLOW,
+                 "m1-28-score-reaches-3-after-the-cross": SHALLOW, "m1-29-window-closed-after-its-6-closes": SHALLOW,
+                 "m1-30-missing-candle-while-window-open": SHALLOW, "m1-33-big-candle-retraced-by-half": SHALLOW,
+                 "m1-31-tied-highest-close-takes-the-latest": MISBUILT}
 
 
 @pytest.mark.parametrize("step,case", _cases())

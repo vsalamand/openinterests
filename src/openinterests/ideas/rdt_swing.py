@@ -426,9 +426,9 @@ def _score(rp: _Replay, i: int) -> tuple:
     colours = {_green(k) for k in rp.ha[i - nh + 1:i + 1]}
     boxes["heikin_ashi"] = colours.pop() if len(colours) == 1 else 0
     boxes["big_candle"] = 0
-    for j in range(i, -1, -1):                        # the last big candle not retraced by half since
-        if rp._big[j] is not None and rp._big[j] > i:
-            boxes["big_candle"] = _green(f[j])
+    for j in range(i, -1, -1):                        # the last big candle: its colour unless retraced by half since
+        if rp._big[j] is not None:
+            boxes["big_candle"] = _green(f[j]) if rp._big[j] > i else 0
             break
     green = [k["v"] for k in win if _green(k) > 0]
     red = [k["v"] for k in win if _green(k) < 0]
@@ -764,13 +764,15 @@ def levels(asset: dict, selected: dict, rules, instant_ms: int) -> dict:
 def ranking(levelled: list, rules, instant_ms: int, *, volume_x_4h: dict) -> list:
     """M4 for one universe at the 4h close `instant_ms`: each kept asset with a level gets its rank (1 + its bonuses,
     a count, never a probability), its order, and « ready » (one of the `ready_max_per_universe` places), « rank 1 »
-    or « list full » — a place is a plan: a kept asset without a level takes none (03 rev. 5, M4-1). Longs and shorts
+    or « list full » — a place is a plan: a kept asset without a level takes none and is not ranked, listed last as
+    « without plan » (03 rev. 5, M4-1). Equal `s × FR`: the name decides (M4-5). Longs and shorts
     share the places. Ties: first the assets with a countermove relative strength, by `s × FR` decreasing; then by
     the 4h Volume × at this close (`volume_x_4h`, {coin: value}: 03 rev. 5, M4-3) decreasing, a missing one last;
     then the market's name as Hyperliquid writes it, by code points (M4-4). The daily debit, « portfolio full » and
     « already held » are the trigger's, at the signal (M4-2: lot C4)."""
     r = _rules(rules)
-    placed = [x for x in levelled if x["selection"]["status"] == KEPT and x["status"] == "level"]
+    kept = [x for x in levelled if x["selection"]["status"] == KEPT]
+    placed = [x for x in kept if x["status"] == "level"]
 
     def key(x):
         sel = x["selection"]
@@ -794,6 +796,11 @@ def ranking(levelled: list, rules, instant_ms: int, *, volume_x_4h: dict) -> lis
         else:
             ready += 1
             row.update(status="ready", position=ready)
+        out.append(row)
+    for x in sorted((x for x in kept if x["status"] != "level"), key=lambda x: x["coin"]):
+        row = r.identity(mode=x["mode"], kind="selection", instant_ms=instant_ms)
+        row.update(coin=x["coin"], side=x["side"], s=x["s"], rank=None, status="without_plan", position=None,
+                   volume_x_4h=_s(volume_x_4h.get(x["coin"])), levelled=x)
         out.append(row)
     return out
 
