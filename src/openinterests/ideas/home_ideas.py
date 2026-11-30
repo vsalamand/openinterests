@@ -35,6 +35,10 @@ SYSTEM = hx.SYSTEM
 #: WHERE THE PASS WRITES THE LAST CLOSE'S VIEWS (the contract above), under the state root
 VIEWS = f"hypotheses/{SYSTEM}-views.json"
 IN, OUT, NOT_CHECKED = "in", "out", "not_checked"
+#: THE PASS'S DOCUMENT IS OF THE LAST CLOSE WHILE THE NEXT ONE IS NOT DUE: a close, and the minutes the pass takes after
+#: it. Older, the pass missed a close: its Ready are never « in zone » (they may have ended since), the page says the
+#: data is late (correctness review of 3dada4b0, finding 1)
+VIEWS_CURRENT_MS = hx.H4 + 15 * 60_000
 
 
 def views_doc(root) -> dict:
@@ -54,6 +58,8 @@ def _thawed(v: dict) -> dict:
     if v.get("plan"):
         out["plan"] = {k: (None if v["plan"].get(k) is None else D(str(v["plan"][k])))
                        for k in ("close", "worst", "stop", "target", "net_rr")}
+        until = v["plan"].get("valid_until_ms")
+        out["plan"]["valid_until_ms"] = None if until is None else int(until)
     out.setdefault("elements", {})
     return out
 
@@ -84,15 +90,28 @@ def _by_distance(items: list) -> list:
     return sorted(items, key=lambda x: (x["pct"] is None, round(x["pct"], 1) if x["pct"] is not None else 0))
 
 
-def read(views: list, prices: dict, rules: dict, *, current: bool, shown: "int | None" = None) -> dict:
+def read(views: list, prices: dict, rules: dict, *, current: bool, now_ms: "int | None" = None,
+         closed_ms: "int | None" = None, shown: "int | None" = None) -> dict:
     """THE HOME'S TRADE IDEAS from the engine's `views` (`views_doc`) and `prices` `{coin: price}` (the price the page
-    shows, None not read); `current`, whether those prices are current (a capture within `columns.CAPTURE_STALE_MS`).
+    shows, None not read); `current`, whether those prices are current (a capture within `columns.CAPTURE_STALE_MS`);
+    `now_ms` and `closed_ms`, the render's instant and the close the views judged (none given, neither is judged).
 
-    `{"ready", "watching", "shown", "counts"}`: every Ready of the engine's selection, executable first; the Watching —
-    the engine's first `shown` (its rules' `home_watching`), then the rest of its ranking —, each part by distance;
-    each item `{coin, identity, side, scenario, level, price, pct, universe}`, a Ready with its `plan` and `zone`; O62's
-    `counts` `{ready, executable}`."""
+    A READY PAST ITS VALIDITY at `now_ms` is no Ready (its end, `validity`, the engine writes at its next pass). VIEWS
+    OLDER THAN `VIEWS_CURRENT_MS` (the pass missed a close): every Ready « not checked », never « in », and `late`
+    said. An end touched on a closed hour since the last close (stop, target, `late`) is the pass's to write: until it
+    runs hourly, the server's pre-send control (`hypotheses.send_check`) is what refuses such an idea (O59).
+
+    `{"ready", "watching", "shown", "counts", "late"}`: every Ready of the engine's selection, executable first; the
+    Watching — the engine's first `shown` (its rules' `home_watching`), then the rest of its ranking —, each part by
+    distance; each item `{coin, identity, side, scenario, level, price, pct, universe}`, a Ready with its `plan` and
+    `zone`; O62's `counts` `{ready, executable}`."""
+    late = now_ms is not None and closed_ms is not None and now_ms - int(closed_ms) > VIEWS_CURRENT_MS
+    current = current and not late
     vs = [_thawed(v) for v in views if isinstance(v, dict) and v.get("coin")]
+    if now_ms is not None:
+        vs = [v for v in vs if not (v.get("state") == hx.READY and v.get("plan")
+                                    and v["plan"].get("valid_until_ms") is not None
+                                    and now_ms >= v["plan"]["valid_until_ms"])]
     sel = hx.home(vs, rules)
     n = hx.parameters(rules)["home_watching"] if shown is None else shown
 
@@ -113,7 +132,7 @@ def read(views: list, prices: dict, rules: dict, *, current: bool, shown: "int |
     #: O62, ON THE PRICES GIVEN AND ONLY WHEN CURRENT — never the state of the last close for a price not checked
     live = {x["coin"]: x["price"] for x in ready if x["price"] is not None} if current else {}
     counts = hx.ready_counts([dict(v, execution=None) for v in sel["ready"]], live)["overall"]
-    return {"ready": ready, "watching": watching, "shown": n, "counts": counts}
+    return {"ready": ready, "watching": watching, "shown": n, "counts": counts, "late": late}
 
 
 def watch_words(x: dict, price_text) -> str:

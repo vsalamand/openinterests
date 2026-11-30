@@ -112,14 +112,18 @@ def watch_item(x, hidden: bool) -> str:
 def trade_ideas(got: dict, *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
     """THE ONE SET « Trade Ideas » (D7): its status, the Ready, the Watching; the empty line when there is none."""
     ready, watching = got["ready"], got["watching"]
-    updated = f"Updated {_when(updated_ms, '%H:%M')} · " if updated_ms else ""
+    current = current and not got.get("late")
+    #: ITS DAY SAID WHEN IT IS NOT TODAY'S (correctness review of 3dada4b0): never an old close read as today's
+    same_day = updated_ms and _when(updated_ms, "%Y-%m-%d") == _when(now_ms, "%Y-%m-%d")
+    updated = (f"Updated {_when(updated_ms, '%H:%M' if same_day else '%-d %b %H:%M')} · " if updated_ms else "")
     shown = got.get("shown", WATCHING_SHOWN)
     status = f'<span class="st7">{updated}next {_when((now_ms // H4 + 1) * H4, "%H:%M")} UTC</span>'
     out = f'<div class="hd7"><h2 id="h7ti">Trade Ideas</h2>{status}</div>'
     if ready:
         n = got["counts"]["ready"]
-        #: O62: CONFIRMED AGAINST EXECUTABLE — not counted on prices not current
-        said = f"{n} Ready" + (f' · {got["counts"]["executable"]} in zone' if current else "")
+        #: O62: CONFIRMED AGAINST EXECUTABLE — not counted on prices not current (the page's script removes it when the
+        #: prices age past `data-late`, `JS`)
+        said = f"{n} Ready" + (f'<span data-inzone> · {got["counts"]["executable"]} in zone</span>' if current else "")
         car = len(ready) >= 3
         out += (f'<div class="sb7"><span>{said}</span>'
                 + (f'<span class="grow"></span><em class="cnt7" id="cnt7" aria-live="polite">1 / {len(ready)}</em>'
@@ -195,10 +199,23 @@ def outlook_section(rows: dict, *, at_ms) -> str:
 
 # -- the page -------------------------------------------------------------------------------------------------------
 
+def late_at(got: dict, *, updated_ms, checked_ms) -> "int | None":
+    """THE INSTANT THE PAGE'S « In zone » STOPS BEING TRUE whether or not the server writes the page again (Markets' own
+    rule, `columns`' `late_at`; correctness review of 3dada4b0, finding 2): the capture's age past
+    `columns.CAPTURE_STALE_MS`, or the views' past `home_ideas.VIEWS_CURRENT_MS` — the earlier."""
+    from openinterests.app.columns import CAPTURE_STALE_MS
+    out = [t for t in ((checked_ms + CAPTURE_STALE_MS) if checked_ms else None,
+                       (int(updated_ms) + home_ideas.VIEWS_CURRENT_MS) if updated_ms else None) if t]
+    return min(out) if out else None
+
+
 def body(got: dict, rows: dict, *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
-    delayed = "" if current else f'<div class="dl7">{DELAYED}</div>'
+    delayed = "" if current and not got.get("late") else f'<div class="dl7">{DELAYED}</div>'
     ideas = trade_ideas(got, updated_ms=updated_ms, checked_ms=checked_ms, now_ms=now_ms, current=current)
-    return (CSS + delayed + f'<div class="home7"><main>{ideas}</main>'
+    late = late_at(got, updated_ms=updated_ms, checked_ms=checked_ms)
+    since = _when(checked_ms, "%H:%M") if checked_ms else ""
+    return (CSS + delayed + f'<div class="home7"{f" data-late={chr(34)}{late}{chr(34)}" if late else ""}'
+            f' data-since="{since}"><main>{ideas}</main>'
             f'<aside>{outlook_section(rows, at_ms=checked_ms)}</aside></div>' + JS)
 
 
@@ -213,8 +230,10 @@ def page(got: dict, rows: dict, *, updated_ms, checked_ms, now_ms: int, current:
 #: O63: THE CAROUSEL NEVER SCROLLS BY ITSELF; THE CARD VIEWED IS KEPT (`sessionStorage`, by the idea's identity) and
 #: shown again, without animation, after a reload or the page's own refresh in place (`oiInPlace`, `ui.LIVE_JS`'s
 #: `again`: the page draws its new version itself, the Outlook's rows opened and « See all » kept); « See all » shows
-#: the Watching beyond five, in the same block
-JS = """<script>(function(){var K="oi.home.card",ALL=false;
+#: the Watching beyond five, in the same block. « IN ZONE » AGES IN THE BROWSER (correctness review of 3dada4b0): past the
+#: page's `data-late` (`late_at`), whether or not a new version comes, every « In zone » says « Not checked since » and
+#: the count of those in zone goes — the render stopped or the network lost, never a stale « In zone »
+JS ="""<script>(function(){var K="oi.home.card",ALL=false;
 function car(){return document.querySelector("[data-car]");}
 function at(t){var f=t.firstElementChild;if(!f)return 0;var w=f.getBoundingClientRect().width+12;return Math.max(0,Math.min(t.children.length-1,Math.round(t.scrollLeft/w)));}
 function count(t){var c=document.getElementById("cnt7");if(c)c.textContent=(at(t)+1)+" / "+t.children.length;}
@@ -226,11 +245,15 @@ function all(){ALL=true;[].forEach.call(document.querySelectorAll(".ls7 .wt7[hid
 document.addEventListener("scroll",function(e){var t=e.target;if(!t||!t.matches||!t.matches("[data-car]"))return;count(t);
   var x=t.children[at(t)];try{if(x)sessionStorage.setItem(K,x.dataset.id);}catch(y){}},true);
 document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("[data-all]"))all();});
+function aged(){var r=document.querySelector(".home7");if(!r||!r.dataset.late||Date.now()<+r.dataset.late)return;
+  [].forEach.call(r.querySelectorAll(".z7.in"),function(z){z.className="z7 out";
+    z.textContent="Not checked"+(r.dataset.since?" since "+r.dataset.since:"");var c=z.closest(".rd7");if(c)c.classList.add("mute");});
+  var n=r.querySelector("[data-inzone]");if(n)n.remove();}
 window.oiInPlace=function(nw){var pg=document.querySelector(".page");if(!pg)return false;
   var open=[].map.call(pg.querySelectorAll("details[open][data-u]"),function(d){return d.dataset.u;});
   pg.innerHTML=nw.innerHTML;[].forEach.call(pg.querySelectorAll("details[data-u]"),function(d){if(open.indexOf(d.dataset.u)>=0)d.open=true;});
-  if(ALL)all();back();return true;};
-back();})();</script>"""
+  if(ALL)all();back();aged();return true;};
+back();aged();setInterval(aged,30000);})();</script>"""
 
 #: D7'S COMPOSITION ON THE DESIGN SYSTEM'S TOKENS ONLY: colours var(--oi-*), sizes var(--oi-fs-*), radii 12 / 16 / 999,
 #: spacing 4 – 24, rows 48; the Data tab's rows as served (`DATA_ROWS_CSS`); the one breakpoint, 900 px

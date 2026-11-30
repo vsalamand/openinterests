@@ -1213,14 +1213,16 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
     rows = columns.facts(cap, bases, extra, now_ms=t) if cap else {}
     current = bool(t) and not columns.is_stale(cap, now_ms)
     doc = home_ideas.views_doc(root)
+    none = {"ready": [], "watching": [], "counts": {"ready": 0, "executable": 0}}
     try:
+        closed = int(doc["close_ms"]) if doc.get("close_ms") is not None else None
         got = home_ideas.read(doc["views"], {c: f.get("mark") for c, f in rows.items()},
-                              system_rules.latest(home_ideas.SYSTEM), current=current)
+                              system_rules.latest(home_ideas.SYSTEM), current=current, now_ms=now_ms, closed_ms=closed)
+        return home_page.page(got, rows, updated_ms=closed, checked_ms=t, now_ms=now_ms, current=current)
     except Exception:                                   # noqa: BLE001 — unread: no idea, never a page left unrendered
         import logging
         logging.getLogger(__name__).exception("home ideas not read")
-        got, doc = {"ready": [], "watching": [], "counts": {"ready": 0, "executable": 0}}, {}
-    return home_page.page(got, rows, updated_ms=doc.get("close_ms"), checked_ms=t, now_ms=now_ms, current=current)
+        return home_page.page(none, rows, updated_ms=None, checked_ms=t, now_ms=now_ms, current=current)
 
 
 def signed_taken(root) -> set:

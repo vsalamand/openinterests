@@ -236,10 +236,12 @@ def test_o64_the_outlook_s_rows_are_native_disclosures_reachable_by_keyboard_at_
 
 def test_o63_the_carousel_never_scrolls_by_itself_and_keeps_the_card_viewed():
     js = home_page.JS
-    for never in ("setInterval", "setTimeout", "smooth", "scrollIntoView", "scrollBy"):
+    for never in ("setTimeout", "smooth", "scrollIntoView", "scrollBy", "scrollTo"):
         assert never not in js, never
+    #: ITS ONE TIMER AGES « In zone », never moves the carousel
+    assert re.findall(r"setInterval\((\w+),", js) == ["aged"] and "scrollLeft" not in js.split("function aged")[1]
     assert 'sessionStorage.setItem(K,x.dataset.id)' in js and "window.oiInPlace=" in js
-    assert "back();return true;" in js                       # after the page's own refresh, the card viewed again
+    assert "back();aged();return true;" in js                       # after the page's own refresh, the card viewed again
     #: THE CARDS CARRY THE IDEA'S IDENTITY, the one the page keeps
     assert all(re.search(r'data-id="[^"]+:short:(break|bounce):\d+"', c) for c in _cards(S.page("several")))
 
@@ -490,3 +492,88 @@ def test_see_all_and_the_outlook_by_keyboard_at_touch_height(browser, width):
         tops = p.evaluate(f"[].map.call({CAR}.children, c => Math.round(c.getBoundingClientRect().top))")
         assert tops[0] == tops[1] and tops[2] == tops[3] and tops[2] > tops[0]
     assert p.evaluate("document.documentElement.scrollWidth") == width
+
+
+# -- the correctness review of 3dada4b0: never a stale « In zone » ---------------------------------------------------
+
+def test_views_of_a_missed_close_never_say_in_zone_and_the_page_says_the_data_is_late():
+    """Finding 1: the pass missed a close — its Ready may have ended since: « not checked », « Data delayed »."""
+    cap, _b, _f = S.real()
+    now = S.close_ms() + home_ideas.VIEWS_CURRENT_MS + 60_000
+    got = home_ideas.read(S.views("several"), S.prices(), S.RULES, current=True, now_ms=now, closed_ms=S.close_ms())
+    assert got["late"] and {x["zone"]["state"] for x in got["ready"]} == {"not_checked"}
+    assert got["counts"]["executable"] == 0
+    html = home_page.page(got, S.rows(), updated_ms=S.close_ms(), checked_ms=cap["t_ms"], now_ms=now, current=True)
+    assert "In zone" not in html and "Data delayed" in html and " in zone" not in _text(_ideas(html))
+    fresh = home_ideas.read(S.views("several"), S.prices(), S.RULES, current=True, now_ms=S.close_ms() + 3_600_000,
+                            closed_ms=S.close_ms())
+    assert not fresh["late"] and fresh["counts"]["executable"] == 2
+
+
+def test_a_ready_past_its_validity_is_no_ready():
+    v = S.views("one")
+    until = int(v[0]["plan"]["valid_until_ms"])
+    before = home_ideas.read(v, S.prices(), S.RULES, current=True, now_ms=until - 1, closed_ms=until - H4_)
+    after = home_ideas.read(v, S.prices(), S.RULES, current=True, now_ms=until, closed_ms=until - H4_)
+    assert [x["coin"] for x in before["ready"]] == ["PAXG"] and after["ready"] == []
+    assert after["counts"] == {"ready": 0, "executable": 0}
+
+
+H4_ = hx.H4
+
+
+def test_an_old_close_says_its_day():
+    cap, _b, _f = S.real()
+    got = _read("one")
+    later = S.close_ms() + 86_400_000
+    html = home_page.page(got, S.rows(), updated_ms=S.close_ms(), checked_ms=cap["t_ms"], now_ms=later, current=False)
+    assert f"Updated {home_page._when(S.close_ms(), '%-d %b %H:%M')} · " in html
+
+
+def test_the_page_carries_the_instant_its_in_zone_stops_being_true():
+    """Finding 2: the earlier of the capture's age past 15 minutes and the views' past their close's next."""
+    from openinterests.app import columns
+    cap, _b, _f = S.real()
+    html = S.page("one")
+    late = int(re.search(r'<div class="home7" data-late="(\d+)"', html).group(1))
+    assert late == min(cap["t_ms"] + columns.CAPTURE_STALE_MS, S.close_ms() + home_ideas.VIEWS_CURRENT_MS)
+
+
+def test_a_malformed_document_never_leaves_the_minute_without_its_home(tmp_path):
+    from openinterests.app import pages
+    doc = S.doc("one")
+    doc["views"][0]["plan"].pop("close")
+    doc["close_ms"] = "not a number"
+    (tmp_path / home_ideas.VIEWS).parent.mkdir(parents=True)
+    (tmp_path / home_ideas.VIEWS).write_text(json.dumps(doc))
+    cap, bases, facts = S.real()
+    html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
+    assert '<div class="empty">No ideas</div>' in html and '<section class="ol7"' in html
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_in_zone_ages_in_the_browser_whether_or_not_a_new_version_comes(browser):
+    """Finding 2: the page opened, then no new version (the render stopped, the network lost): past its `data-late`,
+    « In zone » becomes « Not checked since », the card muted, the count of those in zone gone."""
+    html = S.page("one")
+    late = int(re.search(r'data-late="(\d+)"', html).group(1))
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.clock.install(time=(late - 60_000) / 1000)
+    files = dict(ui.assets())
+
+    def serve(route):
+        path = route.request.url.split("oi.test/", 1)[1].split("?")[0]
+        if path.startswith("home/"):
+            return route.fulfill(status=200, body=html, content_type="text/html")
+        if path in files:
+            return route.fulfill(status=200, body=files[path],
+                                 content_type="text/css" if path.endswith(".css") else "application/javascript")
+        return route.abort()
+
+    p.route("**/*", lambda r: serve(r) if "oi.test" in r.request.url else r.abort())
+    p.goto("http://oi.test/home/")
+    assert "In zone" in p.inner_text(".rd7") and "1 in zone" in p.inner_text(".ti7 .sb7")
+    p.clock.run_for(120_000)
+    assert "In zone" not in p.inner_text(".rd7") and "Not checked since" in p.inner_text(".rd7")
+    assert "in zone" not in p.inner_text(".ti7 .sb7") and p.get_attribute(".rd7", "class") == "rd7 mute"

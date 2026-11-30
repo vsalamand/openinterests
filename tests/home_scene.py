@@ -125,6 +125,7 @@ def page(state: str) -> str:
     t = cap["t_ms"]
     now = t + (2 * 60 + 18) * 60_000 if state == "stale" else t + 60_000
     current = not columns.is_stale(cap, now)
-    got = home_ideas.read(views(state), prices(), RULES, current=current)
+    got = home_ideas.read(views(state), prices(), RULES, current=current, now_ms=now,
+                          closed_ms=close_ms() if state != "stale" else None)
     return home_page.page(got, rows(), updated_ms=close_ms() if state != "none" else None, checked_ms=t, now_ms=now,
                           current=current)
