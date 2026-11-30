@@ -11,14 +11,20 @@ unfilled, exited and end), the version and sha256 they carry, and its state:
   `execution`; constructor's reading Q-CURRENT-PRICE), « not read » when no view carries it, never « executable »;
 - `ended`, with the reason the engine wrote.
 
-IN VIEW (A1, §6, Q-TIE; the label is the page's to adjust): `in_view_last`, in view and published at the last close it
-was alive (the last close kept for a living one, the close before its end for an ended one); `in_view_closes`, how many
-closes it was. A position: `pending`, `unfilled`, `open`, or `exited` with its kind and its net R from
+TWO SELECTION STATUSES, NEVER ONE FOR THE OTHER (O71, Vincent, 2026-11-30, night; kept per 4h close by the pass,
+`hypotheses_pass.selection_line`):
+- RETAINED (`retained_closes`): the 4h closes at which the engine retained it for its market (`hypotheses.view`: the
+  market's living Ready, else its trigger nearest the price) — a held universe's (Stocks, Indices) included;
+- SHOWN ON THE HOME (`on_home_closes`): the 4h closes at which it was in the Home's selection (`hypotheses.home`:
+  every Ready of a publishable universe, then the first five Watching of the one ranking). Shown implies retained at
+  that close; retained never implies shown.
+For each, `<status>_at_last_close`: whether it held at `last_alive_close`, THE LAST 4h CLOSE THE HYPOTHESIS WAS ALIVE AT
+— the last close kept for a living one; for an ended one the last 4h close strictly before its end line (the close
+before a 4h close's end, the close of its block for an end written in an hour). Between two 4h closes the Home follows
+the hourly pass (a Ready ended in an hour leaves it then); the history counts 4h closes only. A position: `pending`, `unfilled`, `open`, or `exited` with its kind and its net R from
 `theoretical.evaluate`, or « not evaluable » with its reason. Reads files only; decides nothing.
 """
 from __future__ import annotations
-
-from collections import Counter
 
 from . import hypotheses as hx
 from . import hypotheses_pass as hp
@@ -52,6 +58,8 @@ def hypotheses(root, *, system_id: str = hx.SYSTEM) -> dict:
         elif x.get("kind") == hx.KIND and x.get("event") == hx.END:
             h["ended"] = {"close_ms": x["close_ms"], "at": int(x.get("ended_ms") or x["close_ms"]),
                           "reason": x["reason"], "state": x.get("state"), "taken_by": x.get("taken_by")}
+        elif x.get("kind") == "signal":
+            h["universe"] = x.get("universe")
         elif x.get("kind") == "step" and x.get("event") == "filled":
             h["position"] = {"status": "open", "fill_price": x["fill_price"], "fill_hour_t": x["fill_hour_t"]}
         elif x.get("kind") == "unfilled":
@@ -64,19 +72,26 @@ def hypotheses(root, *, system_id: str = hx.SYSTEM) -> dict:
                                  fees_r=x.get("fees_r"), funding_r=x.get("funding_r"), not_evaluable=x.get("reason"))
     doc = hp.views_doc(root) or {}
     executions = {v.get("identity"): v.get("execution") for v in doc.get("views") or ()}
-    kept = hp.in_view(root)
+    kept = hp.selections(root)
     last_close = kept[-1]["close_ms"] if kept else None
-    seen, at = Counter(), set()
+    retained, shown = {}, {}
     for line in kept:
-        for coin, ident, _state, published in line.get("views") or ():
-            if published:
-                seen[ident] += 1
-                at.add((ident, line["close_ms"]))
+        for _coin, ident, _state, _published in line.get("retained") or ():
+            retained.setdefault(ident, []).append(line["close_ms"])
+        for ident in line.get("on_home") or ():
+            shown.setdefault(ident, []).append(line["close_ms"])
     for h in out.values():
-        h["in_view_closes"] = seen.get(h["id"], 0)
         #: THE LAST 4h CLOSE IT WAS ALIVE AT: strictly before its end line — a 4h close's, or an hour's between two
-        alive_last = (h["ended"]["close_ms"] - 1) // H4 * H4 if "ended" in h else last_close
-        h["in_view_last"] = (h["id"], alive_last) in at
+        last = (h["ended"]["close_ms"] - 1) // H4 * H4 if "ended" in h else last_close
+        h["last_alive_close"] = last
+        h["retained_closes"] = [c for c in retained.get(h["id"], []) if last is None or c <= last]
+        h["on_home_closes"] = [c for c in shown.get(h["id"], []) if last is None or c <= last]
+        h["retained_at_last_close"] = last is not None and last in h["retained_closes"]
+        h["on_home_at_last_close"] = last is not None and last in h["on_home_closes"]
+        if "ready" in h and h["ready"]["publishable"] and h.get("universe") not in hp.PUBLISHED_UNIVERSES:
+            #: O68: the V1 perimeter narrows what the rules file published, here as on the Home and at the send
+            h["ready"] = dict(h["ready"], publishable=False,
+                              held=f"{h.get('universe')}: outside the V1 published perimeter (O68)")
         if "ready" in h and "position" not in h:
             h["position"] = {"status": "pending"}
         if "ended" in h:
