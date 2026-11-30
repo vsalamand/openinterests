@@ -1377,6 +1377,7 @@ def test_one_deployment_at_a_time_every_verb_refused_while_another_holds_it(box,
 # units, renames `current`, reloads systemd, starts them and checks — never `rollback` then `apply` ----------------------
 
 PERM = ("approval", "strategy-editor", "dashboard")
+JOB = "openinterests-mainnet-markets-facts.service"
 #: THE LAST CALL OF `check_env` (its memory line): the check ran to its end
 CHECKED = "systemctl show -p MemoryCurrent --value openinterests-mainnet.slice"
 
@@ -1490,21 +1491,40 @@ def test_a_switch_stops_renames_reloads_starts_then_checks_to_the_new_release_an
 
 
 @pytest.mark.parametrize("busy", ["activating", "deactivating", "active"])
-def test_a_job_of_the_served_release_still_running_refuses_the_switch_before_any_gesture_of_the_new_one(box, busy):
-    """Dossier 80, constat 4: a facts pass (up to 54 min) or a render started by A's triggers would run A's code while
-    `current` names B. The triggers stopped, every other service of A read `inactive` or `failed` — any other state
-    refuses: the triggers started again, nothing of B done, A served as it was."""
+def test_a_job_of_the_served_release_still_running_is_stopped_before_any_gesture_of_the_new_one(box, busy):
+    """Dossier 80, constat 4, and the machine read on 2026-11-30 (a facts pass from :50 to :43 the next hour, a capture
+    of 71 s every 5 min, a paper run each minute): a job running refused ~90 % of the hour. As `rollback` always did,
+    A's triggers stopped, then every job of A stopped — before any gesture of B: no process of A runs when `current`
+    names B, held by the stop, not by a refusal."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    (box.path / "state" / JOB).write_text(busy)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    calls = box.calls()
+    stop = calls.index(f"systemctl stop {JOB}")
+    assert calls.index("systemctl stop openinterests-mainnet-markets-facts.timer") < stop
+    first_of_b = min(i for i, c in enumerate(calls) if c.startswith(("rename", "systemctl daemon-reload"))
+                     or c == "systemctl stop openinterests-mainnet-approval.service")
+    assert stop < first_of_b, calls
+    _served_as_checked(box, SHA2)
+
+
+def test_a_job_of_the_served_release_that_does_not_stop_refuses_with_nothing_of_the_new_one_done(box):
+    """Stopped and still running: A's triggers started again, the switch refused before any gesture of B (exit 1, A
+    intact), the marker erased."""
     _served_a(box)
     _record(box.path / "metc", SHA2)
     units_before = {p.name: p.read_bytes() for p in (box.path / "systemd").iterdir() if p.is_file()}
-    (box.path / "state" / "openinterests-mainnet-markets-facts.service").write_text(busy)
-    done = box.run("replace", SHA2)
-    assert done.returncode == 1 and "markets-facts.service" in done.stdout + done.stderr, done.stdout + done.stderr
+    (box.path / "state" / JOB).write_text("activating")
+    done = box.run("replace", SHA2, FAKE_STUCK=JOB)
+    assert done.returncode == 1 and "did not stop" in done.stdout + done.stderr, done.stdout + done.stderr
+    assert "still served" in done.stderr
     calls = box.calls()
+    assert f"systemctl stop {JOB}" in calls
     assert not [c for c in calls if c.startswith(("rename", "systemctl daemon-reload", "systemctl enable"))], calls
     for u in PERM:
         assert f"systemctl stop openinterests-mainnet-{u}.service" not in calls
-    assert "systemctl stop openinterests-mainnet-paper.timer" in calls
     assert calls.index("systemctl start openinterests-mainnet-paper.timer") \
         > calls.index("systemctl stop openinterests-mainnet-paper.timer")
     assert (box.path / "state" / "openinterests-mainnet-paper.timer").read_text() == "active"
@@ -1605,9 +1625,7 @@ def test_the_app_s_proxy_holds_a_request_through_a_restart_and_never_replays_one
 
 
 # -- after the adversarial review of e41e788d (dossier 80, §10): the way back stops what the abandoned release started,
-# the marker kept until a check passes, `replace` holding the rule of the exits itself, Testnet restarted, `idle` -------
-
-JOB = "openinterests-mainnet-markets-facts.service"
+# the marker kept until a check passes, `replace` holding the rule of the exits itself, Testnet restarted ----------------
 
 
 def test_the_way_back_stops_the_jobs_the_abandoned_release_started_and_serves_the_kept_one(box):
@@ -1680,24 +1698,8 @@ def test_testnet_s_long_services_running_are_restarted_at_each_switch(box):
     assert "systemctl restart openinterests-admin.service" not in calls                 # not running: left as it is
 
 
-def test_idle_reads_each_running_job_and_changes_nothing(box):
-    """§10.1: the swap reads it before closing anything — a job running, nothing is done. Read only; the signer, running
-    while trading is open, is no job."""
-    _served_a(box)
-    (box.path / "state" / "openinterests-mainnet-signer.service").write_text("active")
-    free = box.run("idle")
-    assert free.returncode == 0, free.stdout + free.stderr
-    (box.path / "state" / JOB).write_text("activating")
-    (box.path / "state" / "openinterests-mainnet-paper.service").write_text("deactivating")
-    busy = box.run("idle")
-    assert busy.returncode == 1, busy.stdout + busy.stderr
-    assert f"{JOB} (activating)" in busy.stdout and "openinterests-mainnet-paper.service (deactivating)" in busy.stdout
-    assert "signer" not in busy.stdout
-    assert box.changes() == [], box.changes()
-
-
 def test_a_switch_forward_leaves_only_a_release_served_and_marked(box):
-    """§10.1: the refusal of a running job holds only going forward, from the release served and marked."""
+    """§10.1: a switch forward starts only from the release served and marked — otherwise refused, nothing stopped."""
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0   # never read by `check`
     _record(box.path / "metc", SHA2)
     box.run("prepare", SHA2)                                         # B built (its ports, A's, refuse the rest)

@@ -38,8 +38,6 @@ STUBS = {
 FAKE_ENV = r'''set -u
 case "$1" in
   check) exit 0 ;;
-  idle) echo idle >> "$FAKE/idle.log"
-        if [ -e "$FAKE/busy" ]; then echo "  openinterests-mainnet-markets-facts.service (activating)"; exit 1; fi; exit 0 ;;
   replace)
     [ -e "$METC/trading.env" ] && echo open >> "$FAKE/replace.log" || echo closed >> "$FAKE/replace.log"
     how=$(cat "$FAKE/replace")
@@ -202,18 +200,3 @@ def test_a_reopen_that_fails_once_the_switch_is_back_closes_trading_again(box):
     got = box.run("signer-fails")
     assert got.returncode == 4 and "closed again" in got.stdout
     assert not (box.etc / "trading.env").exists()
-
-
-def test_a_job_of_the_served_release_running_stops_the_swap_before_trading_is_closed(box):
-    """Dossier 80, §10.1: a job of the served release running (a facts pass of up to 54 min) would refuse the replace
-    only after trading was closed — closed for nothing. Read before anything is done: nothing done, run again later."""
-    (box.fake / "busy").write_text("")
-    before = box.go()
-    got = box.run("ok")
-    assert got.returncode == 1 and "STOP" in got.stdout and "nothing done" in got.stdout, got.stdout + got.stderr
-    assert "markets-facts.service (activating)" in got.stdout
-    assert (box.etc / "trading.env").read_text() == "OI_TRADING=mainnet\n" and box.go() == before
-    assert _read(box.fake / "systemctl.log") == "" and not (box.fake / "replace.log").exists()
-    assert not list(box.etc.glob("go.*.json")) and box.served() == OLD
-    (box.fake / "busy").unlink()
-    assert box.run("ok").returncode == 0 and _read(box.fake / "idle.log").split() == ["idle", "idle"]
