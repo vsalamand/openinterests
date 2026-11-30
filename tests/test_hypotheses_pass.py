@@ -1,0 +1,296 @@
+"""THE BREAK / BOUNCE ENGINE ON THE MACHINE (`ideas/hypotheses_pass.py`; framing
+`openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md`, « Construction »: the scheduler, the server's
+control and the registry; `SPEC-HYPOTHESES.md` §4, « Mémoire minimale »; `O56-O58.md`, O59).
+
+The built series of the engine's own tests (`tests/test_hypotheses.py`: a range broken at candle 176, a Ready at the
+close of 177, zone 124 to 126.75 above a stop at 118.49), served through the product's kept series by a fake venue, so
+that what the pass writes is compared with what the engine returns for the same candles.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from decimal import Decimal as D
+from pathlib import Path
+
+import pytest
+
+from openinterests.ideas import hypotheses as hx
+from openinterests.ideas import hypotheses_pass as hp
+from openinterests.ideas import registry
+from openinterests.market import candles as cd
+from openinterests.market import market_reading as mr
+from tests.test_hypotheses import (FORBIDDEN, LEAD, ROOM, RULES, T0, _hours, _run, ctx, series, upto)
+
+H, H4, DAY = hx.H, hx.H4, hx.DAY
+K4 = series(ROOM)
+CONFIRM = T0 + 178 * H4                  # the close of candle 177: the Ready's
+
+
+def close_of(i: int) -> int:
+    return T0 + i * H4 + H4
+
+
+def daily_series():
+    """Days of range 10 around 100 (the engine's tests' Daily ATR of exactly 10), from long before the series on."""
+    first = (T0 - 1_000 * DAY) // DAY * DAY
+    return [{"t": first + i * DAY, "o": D(100), "h": D(105), "l": D(95), "c": D(100), "v": D(1)}
+            for i in range(1_100)]
+
+
+class Venue:
+    """Hyperliquid's candles for the market TEST as `candles.read` serves them: closed by the request's end."""
+
+    def __init__(self, hourly=(), fail=False):
+        self.series = {"4h": K4, "1h": list(hourly), "1d": daily_series()}
+        self.fail, self.calls = fail, []
+
+    def __call__(self, coin, interval, start, now, pacer=None, **_k):
+        self.calls.append((coin, interval))
+        if self.fail or coin != "TEST":
+            raise cd.Unavailable(f"candleSnapshot: {coin} not served")
+        step = cd.INTERVAL_MS[interval]
+        return [dict(x) for x in self.series[interval] if x["t"] >= start // step * step and x["t"] + step <= now]
+
+
+def capture_now(universe="crypto"):
+    return {"t_ms": 0, "ctx": {"TEST": ["1000", "124", "124", "0.00001", "90000000"]}, "sizes": {"TEST": 2},
+            "fees": {}, "categories": {"TEST": universe}}
+
+
+def run_pass(root, closes, venue, *, universe="crypto", now=lambda c: c + H):
+    docs = []
+    for i in closes:
+        docs.append(hp.four_hour_pass(root, close_ms=close_of(i), now_ms=now(close_of(i)), read=venue,
+                                      capture_now=capture_now(universe), rules=RULES,
+                                      context_of=lambda coin, f, ref: ctx("up", universe=f["type"])))
+    return docs
+
+
+HOURS = _hours(T0 + 177 * H4, 4)
+
+
+# -- the 4h pass ----------------------------------------------------------------------------------------------------
+
+def test_the_4h_pass_writes_the_engines_lines_once_and_the_views_the_home_reads(tmp_path):
+    docs = run_pass(tmp_path, range(160, 178), Venue(HOURS))
+    want, _ = _run(K4, range(160, 178), hourly=HOURS, context=ctx("up", universe="Crypto"))
+    got = registry.read(tmp_path, hx.SYSTEM)
+    assert [x["id"] for x in got] == [x["id"] for x in want]
+    assert [dict(x, schema=None) for x in got] == [dict(json.loads(json.dumps(x, default=str)), schema=None)
+                                                   for x in want]
+    ready = next(x for x in got if x["event"] == hx.CONFIRMED)
+    doc = json.loads((tmp_path / hp.VIEWS).read_text())
+    #: THE HOME'S CONTRACT (`ideas/home_ideas.py`): the close judged, its publication, one view per market
+    assert (doc["system_id"], doc["version"], doc["close_ms"], doc["at_ms"]) == ("break-bounce", 1, CONFIRM,
+                                                                              CONFIRM + H)
+    [v] = doc["views"]
+    assert (v["coin"], v["identity"], v["state"], v["publishable"]) == ("TEST", ready["hypothesis"], hx.READY, True)
+    assert (v["plan"]["close"], v["plan"]["worst"], v["execution"]["state"]) == ("124.0000", "126.75", hx.EXECUTABLE)
+    assert isinstance(v["level"], str) and isinstance(v["distance_atr_daily"], str)   # Decimals as strings
+    assert docs[-1]["judged"] == 1 and docs[-1]["not_read"] == {} and docs[-1]["errors"] == {}
+    assert hp.VIEWS == "hypotheses/break-bounce-views.json"
+
+
+def test_a_close_judged_again_writes_nothing_at_its_first_publication_instant(tmp_path):
+    run_pass(tmp_path, range(160, 178), Venue(HOURS))
+    before = (tmp_path / "system-registry" / "break-bounce.jsonl").read_bytes()
+    doc = run_pass(tmp_path, [177], Venue(HOURS), now=lambda c: c + 3 * H)[0]       # a retry, two hours later
+    assert (tmp_path / "system-registry" / "break-bounce.jsonl").read_bytes() == before
+    assert doc["at_ms"] == CONFIRM + H
+
+
+def test_stocks_and_indices_are_judged_to_the_registry_and_never_published(tmp_path):
+    run_pass(tmp_path, range(160, 178), Venue(HOURS), universe="stocks")
+    assert any(x["event"] == hx.CONFIRMED for x in registry.read(tmp_path, hx.SYSTEM))
+    [v] = json.loads((tmp_path / hp.VIEWS).read_text())["views"]
+    assert v["publishable"] is False and "session rule pending" in v["held"]
+
+
+def test_a_market_whose_candles_cannot_be_read_is_said_not_read_never_given_a_view(tmp_path):
+    doc = run_pass(tmp_path, [177], Venue(fail=True))[0]
+    assert doc["views"] == [] and doc["not_read"]["TEST"].startswith("candles not read")
+    assert registry.read(tmp_path, hx.SYSTEM) == []
+
+
+def test_a_market_without_its_size_decimals_has_no_price_grid_and_is_not_judged(tmp_path):
+    doc = hp.four_hour_pass(tmp_path, close_ms=close_of(177), now_ms=close_of(177) + H, read=Venue(HOURS),
+                            capture_now=dict(capture_now(), sizes={}), rules=RULES,
+                            context_of=lambda coin, f, ref: ctx("up", universe=f["type"]))
+    assert doc["not_read"] == {"TEST": "size decimals not read in the capture"} and doc["views"] == []
+
+
+def test_the_judged_markets_are_the_liquid_ones_and_every_market_with_a_living_hypothesis():
+    capture = {"ctx": {"BIG": ["1", "1", "1", "0", "6000000"], "SMALL": ["1", "1", "1", "0", "100"],
+                       "NONE": ["1", "1", "1", "0", None]}}
+    born = {"kind": hx.KIND, "event": hx.BORN, "hypothesis": "OLD:long:break:1", "coin": "OLD"}
+    gone = {"kind": hx.KIND, "event": hx.BORN, "hypothesis": "GONE:long:break:1", "coin": "GONE"}
+    ended = dict(gone, event=hx.END)
+    assert hp.judged(capture, [born, gone, ended]) == ["BIG", "OLD"]
+    assert hp.liquidity_ranks(capture) == {"BIG": 1, "SMALL": 2}
+
+
+def test_the_context_is_the_engines_function_on_lot_1s_reading_of_the_candles_at_the_close(tmp_path):
+    """The row given to `hypotheses.context_from` is lot 1's reading at the close: the same trends, the same 4h
+    participation and positioning, never a definition of the pass's own."""
+    from tests.test_market_reading import AT, BEFORE, capture_line, series as walk_series
+    s = walk_series(0.6, 1)
+    reading = mr.market_reading("AVAX", at_ms=AT, daily=s["daily"], four_hours=s["four_hours"], hours=s["hours"],
+                                capture=capture_line(), oi_before=BEFORE)
+    f = hp.row_of(reading, "Crypto")
+    got = hx.context_from("AVAX", f, f)
+    assert (got["trend_4h"], got["trend_1d"]) == (reading["trend"]["4h"]["value"], reading["trend"]["1D"]["value"])
+    assert got["trend_4h"] is not None and got["trend_1d"] is not None
+    act, pos = (reading["participation"]["4h"][k]["value"] for k in ("activity", "positioning"))
+    assert (got["participation_4h"] is None) == (act is None) and (got["positioning_4h"] is None) == (pos is None)
+    assert got["participation_4h"] is not None and got["universe"] == "Crypto" and got["reference"] == "BTC"
+
+
+# -- the hourly pass ------------------------------------------------------------------------------------------------
+
+LATE_HOURS = HOURS + _hours(CONFIRM, 4, at={1: {"h": "127"}})
+
+
+def test_the_hourly_pass_ends_a_ready_as_the_4h_pass_would_and_its_market_leaves_the_ready(tmp_path):
+    run_pass(tmp_path, range(160, 178), Venue(LATE_HOURS))
+    got = hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(LATE_HOURS))
+    [end] = got["ended"]
+    want, _ = _run(K4, range(160, 179), hourly=LATE_HOURS, context=ctx("up", universe="Crypto"))
+    engine = next(x for x in want if x["event"] == hx.END and x.get("state") == hx.READY)
+    keys = ("id", "hypothesis", "reason", "ended_ms", "end_hour_ms", "end_hour_known", "state", "side", "scenario")
+    assert {k: end[k] for k in keys} == {k: engine[k] for k in keys} and end["reason"] == hx.LATE
+    assert end["close_ms"] == CONFIRM + 2 * H                          # written at the hour that saw it
+    #: THE MARKET'S NEXT HYPOTHESIS IN VIEW: its living Bounce, born at the same close
+    [v] = json.loads((tmp_path / hp.VIEWS).read_text())["views"]
+    assert (v["state"], v["scenario"], v["execution"], v["plan"]) == (hx.WATCHING, hx.BOUNCE, None, None)
+    #: THE NEXT 4h CLOSE WRITES NO SECOND END, and its view is the hour's
+    [doc] = run_pass(tmp_path, [178], Venue(LATE_HOURS))
+    lines = registry.read(tmp_path, hx.SYSTEM)
+    assert [x["id"] for x in lines].count(end["id"]) == 1
+    assert [w["identity"] for w in doc["views"]] == [v["identity"]]
+
+
+def test_the_hourly_pass_says_a_living_readys_state_on_the_last_closed_hour(tmp_path):
+    back = HOURS + _hours(CONFIRM, 2, low="123", high="124.2", at={1: {"c": "123.5"}})
+    run_pass(tmp_path, range(160, 178), Venue(back))
+    got = hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(back))
+    assert got["ended"] == []
+    [v] = got["views"]["views"]
+    assert v["execution"] == {"state": hx.OUT_OF_ZONE, "toward": "stop"} and v["state"] == hx.READY
+    #: an hour not read: never « executable »
+    gap = hp.hour_pass(tmp_path, now_ms=CONFIRM + 3 * H, read=Venue(back))
+    assert gap["views"]["views"][0]["execution"]["state"] == hx.NOT_READ
+
+
+def test_a_replayed_hour_writes_nothing(tmp_path):
+    run_pass(tmp_path, range(160, 178), Venue(LATE_HOURS))
+    hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(LATE_HOURS))
+    before = (tmp_path / "system-registry" / "break-bounce.jsonl").read_bytes()
+    assert hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(LATE_HOURS))["ended"] == []
+    assert (tmp_path / "system-registry" / "break-bounce.jsonl").read_bytes() == before
+
+
+# -- the server's pre-send control (O59) ----------------------------------------------------------------------------
+
+def _reader(hourly, fours=None, fail=False):
+    def read(coin, interval, now_ms):
+        if fail:
+            raise cd.Unavailable("not served")
+        return list(hourly) if interval == "1h" else list(fours if fours is not None else upto(K4, 177))
+    return read
+
+
+def test_the_pre_send_control_reads_the_registry_the_candles_and_the_servers_price(tmp_path):
+    run_pass(tmp_path, range(160, 178), Venue(HOURS))
+    ident = next(x for x in registry.read(tmp_path, hx.SYSTEM) if x["event"] == hx.CONFIRMED)["hypothesis"]
+    check = lambda price, **kw: hp.pre_send(tmp_path, "TEST", ident, price, **dict(
+        dict(now_ms=CONFIRM, candles=_reader(HOURS)), **kw))
+    assert check(D(125))["allowed"] is True
+    assert check(D("123.9"))["why"] == "out of zone, toward the stop"
+    assert check(D(127))["why"] == "out of zone, toward the target"
+    assert check(None)["why"] == "not read: no live price"
+    #: AN END SINCE THE LAST PASS, NOT YET IN THE REGISTRY: the candles decide
+    late = check(D(125), now_ms=CONFIRM + 2 * H, candles=_reader(LATE_HOURS))
+    assert (late["allowed"], late["ended"]) == (False, hx.LATE)
+    assert check(D(125), candles=_reader(HOURS, fail=True))["why"].startswith("not read: candles")
+    assert hp.pre_send(tmp_path, "TEST", "TEST:long:break:0", D(125), now_ms=CONFIRM,
+                       candles=_reader(HOURS))["allowed"] is False
+    with pytest.raises(TypeError):
+        hp.pre_send(tmp_path, "TEST", ident, D(125))                   # noqa: no default instant nor reader
+
+
+def test_the_pre_send_control_refuses_an_idea_ended_in_the_registry_whatever_the_price(tmp_path):
+    run_pass(tmp_path, range(160, 178), Venue(LATE_HOURS))
+    hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(LATE_HOURS))
+    ident = next(x for x in registry.read(tmp_path, hx.SYSTEM) if x["event"] == hx.CONFIRMED)["hypothesis"]
+    got = hp.pre_send(tmp_path, "TEST", ident, D(125), now_ms=CONFIRM + 2 * H, candles=_reader(LATE_HOURS))
+    assert (got["allowed"], got["why"]) == (False, "the idea ended: late")
+
+
+# -- the module -----------------------------------------------------------------------------------------------------
+
+def test_the_pass_loads_no_order_account_execution_or_page_module_and_prepares_no_order():
+    code = "import sys, openinterests.ideas.hypotheses_pass; print('\\n'.join(sorted(sys.modules)))"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    loaded = set(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env,
+                                check=True).stdout.split())
+    assert sorted(m for m in loaded if m.startswith("openinterests.orders")) == [
+        "openinterests.orders", "openinterests.orders.record"]               # the engine's own, for `targets`
+    assert sorted(m for m in loaded if m.startswith(FORBIDDEN) or "journal" in m or "portfolio" in m) == []
+    import ast
+    tree = ast.parse(Path(hp.__file__).read_text(encoding="utf-8"))
+    called = {getattr(n.func, "attr", getattr(n.func, "id", None)) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    assert not {c for c in called if c and any(w in c.lower() for w in ("order", "ticket", "sign"))}
+
+
+# -- the machine's run and its units ---------------------------------------------------------------------------------
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _script():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("hypotheses_pass_script",
+                                                  ROOT / "scripts" / "machine" / "hypotheses_pass.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _Pacer:
+    total = 0
+
+    def spend(self, w):
+        self.total += w
+
+
+def test_the_run_judges_the_4h_close_at_a_4h_hour_and_the_ends_at_any_other(tmp_path):
+    s = _script()
+    env = {"OI_MOMENTUM_DIR": str(tmp_path)}
+    venue = Venue(LATE_HOURS)
+    seams = dict(read=venue, pacer=_Pacer(), capture_read=lambda **k: capture_now(), post=None)
+    #: the series' earlier closes, judged by the pass (the context of built series is given, `run_pass`)
+    run_pass(tmp_path, range(160, 177), venue)
+    assert s.main([], env, clock=lambda: (CONFIRM + 3 * 60_000) / 1000, **seams) == 0
+    doc = json.loads((tmp_path / hp.VIEWS).read_text())
+    assert doc["close_ms"] == CONFIRM and doc["at_ms"] == CONFIRM + 3 * 60_000
+    assert s.main([], env, clock=lambda: (CONFIRM + 2 * H + 3 * 60_000) / 1000, **seams) == 0
+    assert json.loads((tmp_path / hp.VIEWS).read_text())["hour_ms"] == CONFIRM + 2 * H
+    assert s.main([], dict(env, OI_PRIVATE_KEY="x"), **seams) == 2         # never next to a key
+    assert s.main(["--now"], env, **seams) == 2
+
+
+def test_the_unit_runs_hourly_three_minutes_after_the_close_and_says_its_failure():
+    timer = (ROOT / "deploy" / "openinterests-hypotheses.timer").read_text()
+    unit = (ROOT / "deploy" / "openinterests-hypotheses.service").read_text()
+    assert "OnCalendar=*-*-* *:03:00 UTC" in timer and "Unit=openinterests-hypotheses.service" in timer
+    for line in ("OnFailure=openinterests-alert@%n.service", "Type=oneshot", "Restart=on-failure",
+                 "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/hypotheses_pass.py"):
+        assert line in unit
+    assert "EnvironmentFile" not in unit                                      # no key, no token
+    install = (ROOT / "deploy" / "install-hypotheses.sh").read_text()
+    assert "systemctl enable --now openinterests-hypotheses.timer" in install
+    #: ITS READS IN THE BACKGROUND'S ONE CEILING, never beside it
+    assert "hypotheses" in cd.BACKGROUND

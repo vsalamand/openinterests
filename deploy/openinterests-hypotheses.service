@@ -1,0 +1,25 @@
+[Unit]
+Description=OpenInterests - Break / Bounce engine pass (one run): the 4h close judged, else the Ready ideas' hourly ends
+After=network-online.target
+Wants=network-online.target
+# THE BREAK / BOUNCE PASSES (scripts/machine/hypotheses_pass.py; openinterests-reviews 81, DECISIONS-2026-11-30.md,
+# « Construction »): at a 4h close every judged market and its views (the Home's file), else the Ready ideas' ends on
+# the hour just closed. Public reads only, no key (the script refuses one), no message, no order.
+# A FAILED PASS IS RETRIED BY ITSELF ON THE SAME CLOSE, within its hour (three attempts two minutes apart; a close run
+# again writes the same lines, once), then said in Telegram once.
+OnFailure=openinterests-alert@%n.service
+StartLimitIntervalSec=3600
+StartLimitBurst=3
+
+[Service]
+Environment=OI_NETWORK=testnet
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/hypotheses_pass.py
+TimeoutStartSec=900
+Restart=on-failure
+RestartSec=120
+RestartMode=direct
+Nice=10
+MemoryMax=300M

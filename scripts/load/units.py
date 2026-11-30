@@ -26,6 +26,7 @@ REPLAYED = {
     "spot-trades": "the spot collector",
     "momentum-charts": "the cards' pictures, Chromium: started by the engine, real time only",
     "strategies-scan": "on request only, never started by L1 (once in L2)",
+    "hypotheses": "the Break / Bounce engine's hourly pass, its 4h close every four hours",
 }
 EXCLUDED = {
     "momentum-trader": "a key and orders; its footprint is counted in the memory not replayed",
@@ -39,7 +40,8 @@ EXCLUDED = {
 }
 #: WHAT L1 STARTS: the timers and the permanent services; the others are started by them, or never
 STARTED = ("approval.service", "strategy-editor.service", "dashboard.service", "paper.timer", "markets-facts.timer",
-           "strategies-engine.timer", "recommendations-notify.timer", "momentum-capture.timer", "spot-trades.timer")
+           "strategies-engine.timer", "recommendations-notify.timer", "momentum-capture.timer", "spot-trades.timer",
+           "hypotheses.timer")
 
 
 def short(filename: str) -> str:

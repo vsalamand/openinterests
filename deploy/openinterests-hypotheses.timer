@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenInterests - Break / Bounce engine pass, three minutes after each hourly close (UTC)
+
+[Timer]
+# ONE HOURLY TIMER: the pass judges the 4h close when the hour just closed is one, else the Ready ideas' hourly ends.
+# Three minutes after the close: the captures of :57 and :02 are written, the venue has closed its candles
+OnCalendar=*-*-* *:03:00 UTC
+Unit=openinterests-hypotheses.service
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

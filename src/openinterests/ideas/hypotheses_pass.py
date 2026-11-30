@@ -1,0 +1,462 @@
+"""THE BREAK / BOUNCE ENGINE ON THE MACHINE — its passes, its views, its registry and the server's pre-send control
+(framing `openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md`, « Suite du 2026-11-30 (soir) » and
+« Construction »: « les lots moteur, scheduler, contrôle serveur et registre continuent »; `SPEC-HYPOTHESES.md` §4
+« Mémoire minimale »; `O56-O58.md`, O59 and O62). The engine is `ideas/hypotheses.py`, used as it is: this module reads
+the candles, writes what the engine returns, and decides nothing of trading.
+
+- `four_hour_pass`, AT EACH 4h CLOSE: every market judged (`judged`: the product's liquid markets — `pivot4h.liquid` on
+  the capture's 24h notional — and every market with a living hypothesis in the registry, so that a market that falls
+  under the floor still has its hypotheses ended) by `hypotheses.judge`, its new lines appended to the system registry
+  (`ideas/registry.py`, written once, never erased), then the views of that close written whole and atomically under
+  `<root>/VIEWS` — the file the Home reads (`ideas/home_ideas.py`, its contract: `{system_id, version, close_ms, at_ms,
+  views}`). Stocks and Indices are judged and written to the registry like any market; their views say `publishable`
+  False and the Home never shows them (`hypotheses.publishable`, spec §9.4). A market whose data cannot be read is
+  named in `not_read` with its reason, never given a view: UNKNOWN IS NEVER FLAT.
+- `hour_pass`, AT EACH OTHER HOURLY CLOSE: the Ready ideas' ends (stop, target, `late`, validity, invalidation —
+  `hypotheses.idea_end_at`, the engine's one definition) written to the registry as the 4h pass would write them, and
+  the views brought up to the hour: a Ready ended gives way to its market's next hypothesis in view (`hypotheses.view`,
+  on the basis its 4h close left), a living one carries its execution state on the last closed hour
+  (constructor's reading Q-CURRENT-PRICE: the state at the closes reads the last closed 1h candle).
+- `pre_send`, THE SERVER'S PRE-SEND CONTROL (O59): `hypotheses.send_check` on the registry the passes wrote, the market's
+  closed candles and the price the server read itself — refused when anything cannot be read. The display never
+  enters it. Nothing here prepares or sends an order: the ticket's preparation and the user's explicit confirmation
+  stay the order path's (R8).
+
+IDEMPOTENT FOR ONE CLOSE: the lines of a close are judged from the lines written before it, at the publication instant
+its first pass wrote (`published_at`), so that a pass run again for the same close returns the same lines, which the
+registry writes once; the views are written whole, never half. No clock: every instant is passed in. No order, account,
+execution or page module is imported (`tests/test_hypotheses_pass.py`).
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+from decimal import Decimal
+from pathlib import Path
+
+from openinterests.market import candles as cd
+from openinterests.market import capture as cap
+from openinterests.market import daily_cache, kept_candles
+from openinterests.market import market_reading as mr
+
+from . import hypotheses as hx
+from . import pivot4h, registry, system_rules
+from . import theoretical as th
+
+D = Decimal
+H, H4, DAY = hx.H, hx.H4, hx.DAY
+SYSTEM = hx.SYSTEM
+#: WHERE THE VIEWS OF THE LAST CLOSE ARE WRITTEN, under the state root — `home_ideas.VIEWS`, the Home's reader
+VIEWS = f"hypotheses/{SYSTEM}-views.json"
+#: THE ROLE THIS PASS SAVES THE KEPT SERIES UNDER (`kept_candles._save`): never the temporary file of Markets' pass
+WRITER = "hypotheses"
+#: THE DAILY HISTORY READ: at least Markets' pass's 800 days, and as much of its 1 500 as the cache already holds
+#: (`markets_facts.reading`, `renew=False`: a hit, nothing more read) — the same series, the same reads
+DAYS, LONG_DAYS = 800, 1_500
+#: THE FIRST DEX'S TAKER FEE (`orders.fees.BASE_TAKER`, Hyperliquid 2026-08-31: 0.045 %); a deployed market's is
+#: Hyperliquid's formula on the capture's scale (`theoretical.market_costs`)
+BASE_TAKER = "0.00045"
+#: FUNDING HISTORY: Hyperliquid answers at most this many hours a request
+FUNDING_PAGE = 500
+
+
+class NotRead(Exception):
+    """A market's data that cannot be read at this close: said, never guessed."""
+
+
+# -- what is judged, and with what ----------------------------------------------------------------------------------
+
+def rules_in_force() -> dict:
+    """The system's version in force: its last released (`system_rules.latest`)."""
+    return system_rules.latest(SYSTEM)
+
+
+def living_coins(lines: list) -> set:
+    """The markets with a hypothesis born and not ended in the registry."""
+    born, ended = {}, set()
+    for x in lines:
+        if x.get("kind") == hx.KIND and x.get("event") == hx.BORN:
+            born[x["hypothesis"]] = x["coin"]
+        elif x.get("kind") == hx.KIND and x.get("event") == hx.END:
+            ended.add(x["hypothesis"])
+    return {c for i, c in born.items() if i not in ended}
+
+
+def ready_coins(lines: list) -> set:
+    """The markets with a Ready idea not ended in the registry."""
+    ready, ended = {}, set()
+    for x in lines:
+        if x.get("kind") == hx.KIND and x.get("event") == hx.CONFIRMED:
+            ready[x["hypothesis"]] = x["coin"]
+        elif x.get("kind") == hx.KIND and x.get("event") == hx.END:
+            ended.add(x["hypothesis"])
+    return {c for i, c in ready.items() if i not in ended}
+
+
+def _notional(values) -> "Decimal | None":
+    try:
+        v = values[cap.DAY_NOTIONAL]
+        return None if v is None else D(str(v))
+    except (IndexError, TypeError, ArithmeticError):
+        return None
+
+
+def judged(capture_now: dict, lines: list) -> list:
+    """THE MARKETS JUDGED AT A CLOSE: the capture's liquid markets (`pivot4h.liquid`, the product's floor) and every
+    market with a living hypothesis in the registry, in name order."""
+    liquid = {c for c, v in (capture_now.get("ctx") or {}).items()
+              if _notional(v) is not None and pivot4h.liquid(_notional(v))}
+    return sorted(liquid | living_coins(lines))
+
+
+def liquidity_ranks(capture_now: dict) -> dict:
+    """`{coin: rank}` by 24h notional, 1 the deepest (the slippage schedule's rank, `theoretical.market_costs`)."""
+    got = [(n, c) for c, v in (capture_now.get("ctx") or {}).items() if (n := _notional(v)) is not None]
+    return {c: i + 1 for i, (_n, c) in enumerate(sorted(got, key=lambda x: (-x[0], x[1])))}
+
+
+def costs_of(coin: str, capture_now: dict, ranks: dict) -> dict:
+    """The market's costs (`theoretical.market_costs`): the capture's fee scale for a deployed market, its rank."""
+    return th.market_costs(coin, base_taker=BASE_TAKER, fees=(capture_now.get("fees") or {}).get(coin),
+                           liquidity_rank=ranks.get(coin))
+
+
+def universe_of(coin: str, capture_now: dict) -> "str | None":
+    """The market's universe, Hyperliquid's word (`capture.category_of`); None not listed — never guessed."""
+    return cap.category_of(coin, capture_now.get("categories") or {})
+
+
+def candles_at(root, coin: str, *, now_ms: int, read) -> dict:
+    """The market's closed candles at `now_ms` from the series the product keeps (`kept_candles.kept`, its 1h and 4h,
+    under this pass's own role; `daily_cache`, its Daily): `{four_hours, hourly, daily}`, each closed by `now_ms`.
+    `read` is `candles.read`'s signature, paced by the caller. A read that fails raises `NotRead`."""
+    try:
+        hours = kept_candles.kept(root, coin, "1h", now_ms=now_ms, read=read, renew=False, writer=WRITER)
+        fours = kept_candles.kept(root, coin, "4h", now_ms=now_ms, read=read, renew=False, writer=WRITER)
+        held = daily_cache.from_day(root, coin)
+        start = min(now_ms - DAYS * DAY,
+                    max(now_ms - LONG_DAYS * DAY, held * DAY if held is not None else now_ms))
+        daily = daily_cache.reader(root, read)(coin, "1d", start, now_ms, renew=False)
+    except cd.Unavailable as exc:
+        raise NotRead(f"candles not read: {exc}") from None
+    return {"hourly": [k for k in hours if k["t"] + H <= now_ms],
+            "four_hours": [k for k in fours if k["t"] + H4 <= now_ms],
+            "daily": [k for k in daily if k["t"] + DAY <= now_ms]}
+
+
+def capture_line(root, coin: str, capture_then: "dict | None", universe) -> tuple:
+    """`(capture, oi_before)` for `market_reading`: the market's line of the capture closest before the close and the
+    open interest one 4h window earlier (`capture.open_interest_at`) — None and {} when not captured."""
+    values = ((capture_then or {}).get("ctx") or {}).get(coin)
+    if not capture_then or values is None:
+        return None, {}
+    try:
+        line = {"t_ms": int(capture_then["t_ms"]), "oi": D(str(values[cap.OI])),
+                "funding": D(str(values[cap.FUNDING])), "universe": universe}
+    except (IndexError, TypeError, ArithmeticError, KeyError):
+        return None, {}
+    before = cap.open_interest_at(root, coin, line["t_ms"] - H4)
+    return line, ({} if before is None else {"4h": {"oi": before[0], "t_ms": before[1]}})
+
+
+def row_of(reading: dict, universe) -> dict:
+    """THE ROW OF MARKETS' FACTS `hypotheses.context_from` READS, from lot 1's reading of the candles at the close
+    (`market_reading.market_reading`): each scale's trend inputs as the hourly facts pass computes them, the 4h Volume ×,
+    price change and open interest change — so that the context is the engine's own function on the product's own
+    readings, at the close judged, never at the facts pass's hour."""
+    f = {"type": universe, "levels": {}}
+    for unit, tag in (("1D", "1D"), ("4h", "4H")):
+        inputs = reading["trend"][unit].get("inputs") or {}
+        for m in ("close", "di_plus", "di_minus", "adx", "atr"):
+            if inputs.get(m) is not None:
+                f.setdefault(m, {})[unit] = inputs[m]
+        for n in (20, 50):
+            if inputs.get(f"ema_{n}") is not None:
+                f["levels"][f"EMA {n} · {tag}"] = inputs[f"ema_{n}"]
+    four = reading["participation"]["4h"]
+    for m in ("volume_x", "price_change", "oi_change"):
+        f[m] = {"4h": four[m]["value"]}
+    return f
+
+
+def atr_daily(daily: list, close_ms: int, rules: dict) -> "Decimal | None":
+    """The Daily ATR 14 `judge` reads (`indicators.atr_last` on the last `indicators.WINDOW` closed days), kept in the
+    views' basis for the hourly pass; None when not read."""
+    from . import indicators
+    try:
+        x = indicators.atr_last([k for k in daily if k["t"] + DAY <= close_ms][-indicators.WINDOW:],
+                                hx.parameters(rules)["atr_period"])
+    except indicators.TooShort:
+        return None
+    return None if x is None else D(str(x))
+
+
+def funding_since(lines: list, coin: str) -> "int | None":
+    """The first hour of funding a theoretical position of this market still needs for its result: the earliest fill
+    of a position without its `end`; None when none."""
+    hyps = hx.fold(lines, coin)
+    got = [int(x["trade"]["filled"]["fill_hour_t"]) for x in hyps.values()
+           if "filled" in x["trade"] and "end" not in x["trade"]]
+    return min(got) if got else None
+
+
+def funding_rows(coin: str, start_ms: int, now_ms: int, *, post, pacer=None) -> dict:
+    """`{hour_ms: rate}` from Hyperliquid's `fundingHistory`, paged; a failure raises `candles.Unavailable` (the
+    result then stays « not evaluable », `theoretical.evaluate`)."""
+    out, t = {}, start_ms
+    while t < now_ms:
+        if pacer is not None:
+            pacer.spend(cd.BASE_WEIGHT + math.ceil(FUNDING_PAGE / 20))
+        try:
+            rows = post({"type": "fundingHistory", "coin": coin, "startTime": t, "endTime": now_ms})
+        except Exception as exc:                        # noqa: BLE001 — any failure is « not read »
+            raise cd.Unavailable(f"fundingHistory: {type(exc).__name__}") from None
+        if not isinstance(rows, list):
+            raise cd.Unavailable("fundingHistory: answer is not a list")
+        last = None
+        for r in rows:
+            if not isinstance(r, dict) or r.get("coin") != coin or not isinstance(r.get("time"), int):
+                raise cd.Unavailable("fundingHistory: unexpected row")
+            out[r["time"] // H * H] = D(str(r["fundingRate"]))
+            last = r["time"]
+        if last is None or len(rows) < FUNDING_PAGE:
+            break
+        t = last + 1
+    return out
+
+
+# -- the views ------------------------------------------------------------------------------------------------------
+
+def _plain(x):
+    """JSON's values: Decimals as strings (`home_ideas._thawed` reads them back), nothing else converted."""
+    if isinstance(x, Decimal):
+        return str(x)
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    return x
+
+
+def views_doc(root) -> "dict | None":
+    """The views written last, or None — absent or unreadable."""
+    try:
+        doc = json.loads((Path(root) / VIEWS).read_text())
+        return doc if isinstance(doc, dict) and isinstance(doc.get("views"), list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_views(root, doc: dict) -> Path:
+    """The views written whole: a temporary file, synced, then renamed over the last one — a reader sees the former
+    document or this one, never half of one."""
+    p = Path(root) / VIEWS
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    with open(tmp, "w") as f:
+        f.write(json.dumps(_plain(doc), sort_keys=True, separators=(",", ":"), allow_nan=False))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, p)
+    return p
+
+
+def published_at(root, lines: list, close_ms: int, now_ms: int) -> int:
+    """THE PUBLICATION INSTANT OF A CLOSE, fixed by its first pass: the one its Ready lines carry, else the one its
+    views carry, else `now_ms` — so that a pass run again for the same close writes the same lines."""
+    for x in lines:
+        if x.get("close_ms") == close_ms and x.get("published_ms") is not None:
+            return int(x["published_ms"])
+    doc = views_doc(root)
+    if doc and doc.get("close_ms") == close_ms and isinstance(doc.get("at_ms"), int):
+        return doc["at_ms"]
+    return now_ms
+
+
+def _living(lines: list, coin: str, execution_of=None) -> list:
+    """The market's living hypotheses as `judge` gives them to `view`, from the registry."""
+    out = []
+    for i, x in hx.fold(lines, coin).items():
+        if x["born"] is None or x["ended"] is not None:
+            continue
+        ready = x["ready"]
+        out.append(dict(hx._thawed(x["born"]), identity=i, state=hx.READY if ready is not None else hx.WATCHING,
+                        ready=ready, execution=None if ready is None else (execution_of or (lambda _i, _r: None))(i, ready)))
+    return out
+
+
+def _view_of(coin: str, lines: list, basis: dict, rules: dict, execution_of=None) -> "dict | None":
+    """`hypotheses.view` on the registry's living hypotheses and the basis of the market's last 4h close."""
+    living = _living(lines, coin, execution_of)
+    if not living or basis.get("atr_daily") is None:
+        return None
+    v = hx.view(coin, living, basis["context"], D(str(basis["close"])), D(str(basis["atr_daily"])))
+    if v is not None:
+        v["publishable"], v["held"] = hx.publishable(rules, basis["context"].get("universe"))
+    return v
+
+
+# -- the 4h pass ----------------------------------------------------------------------------------------------------
+
+def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict, rules: "dict | None" = None,
+                   funding_of=None, context_of=hx.context_from, log=lambda *_a: None) -> dict:
+    """ONE 4h CLOSE, every market `judged`: `hypotheses.judge` on its closed candles, the context of lot 1's readings at
+    the close (`row_of`, `hypotheses.context_from`), its costs from `capture_now` (a capture read by the pass with the
+    markets' size decimals and fees), its lines appended to the registry market by market; then the views written.
+    `funding_of(coin, start_ms, now_ms)` gives a position's hourly funding when one needs it; `context_of`, the
+    engine's `context_from` (a seam for the tests' built series, whose trend no reading would give). Returns the document
+    written, with `errors` — the markets whose judgment failed, by name and reason (the pass then fails, said)."""
+    if close_ms % H4:
+        raise ValueError("a 4h close is on the 4h grid")
+    rules = rules or rules_in_force()
+    lines = registry.read(root, SYSTEM)
+    at_ms = published_at(root, lines, close_ms, now_ms)
+    coins = judged(capture_now, lines)
+    ranks = liquidity_ranks(capture_now)
+    capture_then = cap.latest(root, now_ms=close_ms)
+    sizes = capture_now.get("sizes") or {}
+    rows, inputs, not_read, errors, refs_not_read = {}, {}, {}, {}, {}
+    #: THE REFERENCE MARKETS FIRST: their Daily trend is an element of every market of their universe
+    refs = sorted({r for r in mr.REFERENCES.values()})
+    for coin in refs + [c for c in coins if c not in refs]:
+        universe = universe_of(coin, capture_now)
+        try:
+            k = candles_at(root, coin, now_ms=close_ms, read=read)
+        except NotRead as exc:
+            #: A REFERENCE NOT JUDGED ITSELF is said apart: its markets' reference element is then « not read »
+            (not_read if coin in coins else refs_not_read)[coin] = str(exc)
+            continue
+        line, before = capture_line(root, coin, capture_then, universe)
+        reading = mr.market_reading(coin, at_ms=close_ms, daily=k["daily"], four_hours=k["four_hours"],
+                                    hours=k["hourly"], capture=line, oi_before=before)
+        rows[coin], inputs[coin] = row_of(reading, universe), k
+    views, basis = [], {}
+    for coin in coins:
+        if coin not in inputs:
+            continue
+        k, f = inputs[coin], rows[coin]
+        ref = mr.REFERENCES.get(f["type"]) if f["type"] else None
+        context = context_of(coin, f, rows.get(ref) if ref else None)
+        mine = [x for x in lines if x.get("coin") == coin and x.get("close_ms", 0) < close_ms]
+        funding = {}
+        since = funding_since(mine, coin)
+        if since is not None and funding_of is not None:
+            try:
+                funding = funding_of(coin, since, close_ms)
+            except cd.Unavailable as exc:
+                log(f"{coin}: funding not read ({exc}): its positions' results stay not evaluable")
+        sz = sizes.get(coin)
+        if not isinstance(sz, int):
+            #: NO PRICE GRID WITHOUT THE SIZE DECIMALS: no plan can be placed on it — the close not judged, said
+            not_read[coin] = "size decimals not read in the capture"
+            continue
+        try:
+            r = hx.judge(coin, rules=rules, close_ms=close_ms, at_ms=at_ms, four_hours=k["four_hours"],
+                         daily=k["daily"], hourly=k["hourly"], context=context,
+                         costs=costs_of(coin, capture_now, ranks), funding=funding,
+                         step_of=lambda px, sz=sz: cap.price_step(px, sz), lines=mine)
+            if r["why"] is None:
+                registry.append(root, r["lines"])
+        except Exception as exc:                        # noqa: BLE001 — one market's failure never stops the others
+            errors[coin] = f"{type(exc).__name__}: {exc}"
+            log(f"{coin}: not judged — {errors[coin]}")
+            continue
+        if r["why"] is not None:
+            not_read[coin] = r["why"]
+            continue
+        if r["view"] is not None:
+            views.append(r["view"])
+        basis[coin] = {"close": k["four_hours"][-1]["c"], "atr_daily": atr_daily(k["daily"], close_ms, rules),
+                       "context": context}
+    doc = {"system_id": rules["id"], "version": rules["version"], "sha256": rules["sha256"], "close_ms": close_ms,
+           "at_ms": at_ms, "hour_ms": close_ms, "views": views, "basis": basis, "not_read": not_read,
+           "references_not_read": refs_not_read, "errors": errors, "judged": len(basis)}
+    write_views(root, doc)
+    return doc
+
+
+# -- the hourly pass ------------------------------------------------------------------------------------------------
+
+def end_line(x: dict, end: dict, close_ms: int) -> dict:
+    """A Ready idea's end as `judge` writes it (`hypotheses.judge`, step 1), under its birth's version."""
+    b = x["born"]
+    ident = b["hypothesis"]
+    return {"system_id": b["system_id"], "version": b["version"], "sha256": b["sha256"], "mode": None,
+            "close_ms": close_ms, "coin": b["coin"], "kind": hx.KIND, "event": hx.END, "hypothesis": ident,
+            "setup_id": b["scenario"], "scenario": b["scenario"], "side": b["side"], "reason": end["why"],
+            "state": hx.READY, "ended_ms": end["at"], "end_hour_ms": end["hour"],
+            "end_hour_known": end["hour_known"], "id": f"{b['system_id']}/v{b['version']}/{ident}/{hx.END}"}
+
+
+def hour_pass(root, *, now_ms: int, read, log=lambda *_a: None) -> dict:
+    """ONE HOURLY CLOSE `now_ms` between two 4h closes: each living Ready idea's end on the closed candles up to it
+    (`hypotheses.idea_end_at`), written to the registry; then the views brought up to the hour. Returns `{ended,
+    not_read, views}`."""
+    if now_ms % H:
+        raise ValueError("an hourly close is on the hour")
+    lines = registry.read(root, SYSTEM)
+    new, not_read, state = [], {}, {}
+    for coin in sorted(ready_coins(lines)):
+        try:
+            k = candles_at(root, coin, now_ms=now_ms, read=read)
+        except NotRead as exc:
+            not_read[coin] = str(exc)
+            continue
+        last = next((h for h in k["hourly"] if h["t"] + H == now_ms), None)
+        for ident, x in hx.fold(lines, coin).items():
+            if x["ready"] is None or x["ended"] is not None:
+                continue
+            end = hx.idea_end_at(x, hourly=k["hourly"], four_hours=k["four_hours"], now_ms=now_ms)
+            if end["why"]:
+                new.append(end_line(x, end, now_ms))
+            elif end.get("not_read"):
+                state[ident] = {"state": hx.NOT_READ, "toward": None, "why": end["not_read"]}
+            elif last is None:
+                state[ident] = {"state": hx.NOT_READ, "toward": None, "why": f"1h candle {now_ms - H} not read"}
+            else:
+                state[ident] = hx.execution(x["ready"]["plan"], x["ready"]["side"], last["c"])
+    registry.append(root, new)
+    doc = views_doc(root)
+    if doc is None:
+        return {"ended": new, "not_read": not_read, "views": None}
+    lines = lines + new
+    rules = system_rules.load(doc["system_id"], doc["version"])
+    ended = {x["coin"] for x in new}
+    views = []
+    for v in doc["views"]:
+        coin = v.get("coin")
+        if coin in ended:
+            nv = _view_of(coin, lines, doc.get("basis", {}).get(coin) or {}, rules)
+            if nv is not None:
+                views.append(_plain(nv))
+            continue
+        if v.get("state") == hx.READY and v.get("identity") in state:
+            v = dict(v, execution=state[v["identity"]])
+        elif v.get("state") == hx.READY and coin in not_read:
+            v = dict(v, execution={"state": hx.NOT_READ, "toward": None, "why": not_read[coin]})
+        views.append(v)
+    doc = dict(doc, views=views, hour_ms=now_ms, hour_not_read=not_read)
+    write_views(root, doc)
+    return {"ended": new, "not_read": not_read, "views": doc}
+
+
+# -- the server's pre-send control (O59) ----------------------------------------------------------------------------
+
+def pre_send(root, coin: str, identity: str, price, *, now_ms: int, candles) -> dict:
+    """THE SERVER'S PRE-SEND CONTROL OF AN ORDER FROM A HYPOTHESIS (D6, D7; O59): `hypotheses.send_check` on the
+    registry the passes wrote, the market's closed 1h and 4h candles up to `now_ms` (`candles(coin, interval, now_ms)`,
+    the server's own read — `candles_at`'s series on the machine) and `price`, THE LIVE PRICE THE SERVER READ ITSELF,
+    never one a page sent. Refused when the registry or the candles cannot be read. No default: an instant, a price
+    and a reader are named by the caller. Decides only whether the idea may still be entered now; the ticket's
+    preparation, its own checks and the user's explicit confirmation stay the order path's (R8)."""
+    try:
+        lines = registry.read(root, SYSTEM)
+    except OSError as exc:
+        return {"allowed": False, "why": f"not read: registry ({type(exc).__name__})"}
+    try:
+        hourly = [k for k in candles(coin, "1h", now_ms) if k["t"] + H <= now_ms]
+        fours = [k for k in candles(coin, "4h", now_ms) if k["t"] + H4 <= now_ms]
+    except (cd.Unavailable, NotRead) as exc:
+        return {"allowed": False, "why": f"not read: candles ({exc})"}
+    return hx.send_check(lines, coin, identity, price, hourly=hourly, four_hours=fours, now_ms=now_ms)
