@@ -1,0 +1,993 @@
+{
+ "source": "independent oracle, branch test/c4-hand-cases @ c1c958cd, computed by hand from openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md revision 5; copied unchanged from tests/fixtures/rdt_swing/m9_evaluation.json at tag rdt-swing-2026-11-30",
+ "cases": [
+  {
+   "id": "m9-01-long-stopped-filled-at-E",
+   "rule": "M9: R net = Σ (part x (sortie - rempli) x s) / |E - P|, moins les frais de chaque exécution (rev 5 M9-1: chacune à son prix) et le funding horaire de la durée (M9-2: chaque règlement strictement après le remplissage jusqu'à la sortie comprise, au taux de cette heure, sur la valeur au prix d'ouverture de l'heure)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "trade": {
+     "side": "long",
+     "E": "102",
+     "P": "97",
+     "fill_price": "102",
+     "fill_hour_t": 1784556000000,
+     "exit_price": "96.9612",
+     "exit_hour_t": 1784574000000,
+     "exit_kind": "stop"
+    },
+    "fee_rate_per_side": "0.00045",
+    "funding": [
+     {
+      "t": 1784559600000,
+      "rate": "0"
+     },
+     {
+      "t": 1784563200000,
+      "rate": "0"
+     },
+     {
+      "t": 1784566800000,
+      "rate": "0"
+     },
+     {
+      "t": 1784570400000,
+      "rate": "0"
+     },
+     {
+      "t": 1784574000000,
+      "rate": "0"
+     }
+    ],
+    "hour_open_prices": [
+     {
+      "t": 1784559600000,
+      "open": "102"
+     },
+     {
+      "t": 1784563200000,
+      "open": "102"
+     },
+     {
+      "t": 1784566800000,
+      "open": "102"
+     },
+     {
+      "t": 1784570400000,
+      "open": "102"
+     },
+     {
+      "t": 1784574000000,
+      "open": "102"
+     }
+    ]
+   },
+   "expected": {
+    "gross_r": "-1.00776",
+    "fees_r": "0.017906508",
+    "funding_r": "0",
+    "r_net": "-1.025666508"
+   },
+   "derivation": [
+    "Long filled at E 102 (limit, no slippage) during 14:00Z, stopped during 19:00Z at 97 x 0.9996 = 96.9612; every funding rate 0.",
+    "Gross: (96.9612 - 102) x 1 / 5 = -1.00776 R.",
+    "Fees, each execution at its own price: 0.00045 x (102 + 96.9612) / 5 = 0.017906508 R.",
+    "Funding: settlements 15:00Z, 16:00Z, 17:00Z, 18:00Z at 0 and 19:00Z at 0, on the hour's open 102: a long pays 4 x 0 x 102 = 0; for this long: 0 R.",
+    "R net = -1.00776 - 0.017906508 + (0) = -1.025666508."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-02-fill-better-than-E-loses-less-than-1R",
+   "rule": "M9: R net = Σ (part x (sortie - rempli) x s) / |E - P|, moins les frais de chaque exécution (rev 5 M9-1: chacune à son prix) et le funding horaire de la durée (M9-2: chaque règlement strictement après le remplissage jusqu'à la sortie comprise, au taux de cette heure, sur la valeur au prix d'ouverture de l'heure); M7: un remplissage meilleur que E perd moins de 1 R au stop",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "trade": {
+     "side": "long",
+     "E": "102",
+     "P": "97",
+     "fill_price": "100.04",
+     "fill_hour_t": 1784556000000,
+     "exit_price": "96.9612",
+     "exit_hour_t": 1784574000000,
+     "exit_kind": "stop"
+    },
+    "fee_rate_per_side": "0.00045",
+    "funding": [
+     {
+      "t": 1784559600000,
+      "rate": "0"
+     },
+     {
+      "t": 1784563200000,
+      "rate": "0"
+     },
+     {
+      "t": 1784566800000,
+      "rate": "0"
+     },
+     {
+      "t": 1784570400000,
+      "rate": "0"
+     },
+     {
+      "t": 1784574000000,
+      "rate": "0"
+     }
+    ],
+    "hour_open_prices": [
+     {
+      "t": 1784559600000,
+      "open": "100"
+     },
+     {
+      "t": 1784563200000,
+      "open": "100"
+     },
+     {
+      "t": 1784566800000,
+      "open": "100"
+     },
+     {
+      "t": 1784570400000,
+      "open": "100"
+     },
+     {
+      "t": 1784574000000,
+      "open": "100"
+     }
+    ]
+   },
+   "expected": {
+    "gross_r": "-0.61576",
+    "fees_r": "0.017730108",
+    "funding_r": "0",
+    "r_net": "-0.633490108"
+   },
+   "derivation": [
+    "Filled at 100.04 (open + slippage), stopped at 96.9612; 1 R is still |E - P| = 5.",
+    "Gross: (96.9612 - 100.04) x 1 / 5 = -0.61576 R.",
+    "Fees, each execution at its own price: 0.00045 x (100.04 + 96.9612) / 5 = 0.017730108 R.",
+    "Funding: settlements 15:00Z, 16:00Z, 17:00Z, 18:00Z at 0 and 19:00Z at 0, on the hour's open 100: a long pays 4 x 0 x 100 = 0; for this long: 0 R.",
+    "R net = -0.61576 - 0.017730108 + (0) = -0.633490108."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-03-short-receives-funding",
+   "rule": "M9: R net = Σ (part x (sortie - rempli) x s) / |E - P|, moins les frais de chaque exécution (rev 5 M9-1: chacune à son prix) et le funding horaire de la durée (M9-2: chaque règlement strictement après le remplissage jusqu'à la sortie comprise, au taux de cette heure, sur la valeur au prix d'ouverture de l'heure); Les deux sens: le funding reçu par un short compte en sa faveur",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "trade": {
+     "side": "short",
+     "E": "98",
+     "P": "103",
+     "fill_price": "98",
+     "fill_hour_t": 1784556000000,
+     "exit_price": "103.0412",
+     "exit_hour_t": 1784574000000,
+     "exit_kind": "stop"
+    },
+    "fee_rate_per_side": "0.00045",
+    "funding": [
+     {
+      "t": 1784559600000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784563200000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784566800000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784570400000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784574000000,
+      "rate": "0"
+     }
+    ],
+    "hour_open_prices": [
+     {
+      "t": 1784559600000,
+      "open": "98"
+     },
+     {
+      "t": 1784563200000,
+      "open": "98"
+     },
+     {
+      "t": 1784566800000,
+      "open": "98"
+     },
+     {
+      "t": 1784570400000,
+      "open": "98"
+     },
+     {
+      "t": 1784574000000,
+      "open": "98"
+     }
+    ]
+   },
+   "expected": {
+    "gross_r": "-1.00824",
+    "fees_r": "0.018093708",
+    "funding_r": "0.00784",
+    "r_net": "-1.018493708"
+   },
+   "derivation": [
+    "Short filled at E 98; the hours it holds open at 98; rate +0.0001: the short receives. Stopped at 103 x 1.0004 = 103.0412.",
+    "Gross: (103.0412 - 98) x -1 / 5 = -1.00824 R.",
+    "Fees, each execution at its own price: 0.00045 x (98 + 103.0412) / 5 = 0.018093708 R.",
+    "Funding: settlements 15:00Z, 16:00Z, 17:00Z, 18:00Z at 0.0001 and 19:00Z at 0, on the hour's open 98: a long pays 4 x 0.0001 x 98 = 0.0392; for this short: 0.00784 R.",
+    "R net = -1.00824 - 0.018093708 + (0.00784) = -1.018493708."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-04-long-pays-funding",
+   "rule": "M9: R net = Σ (part x (sortie - rempli) x s) / |E - P|, moins les frais de chaque exécution (rev 5 M9-1: chacune à son prix) et le funding horaire de la durée (M9-2: chaque règlement strictement après le remplissage jusqu'à la sortie comprise, au taux de cette heure, sur la valeur au prix d'ouverture de l'heure); le funding payé compte contre lui",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "trade": {
+     "side": "long",
+     "E": "102",
+     "P": "97",
+     "fill_price": "102",
+     "fill_hour_t": 1784556000000,
+     "exit_price": "96.9612",
+     "exit_hour_t": 1784574000000,
+     "exit_kind": "stop"
+    },
+    "fee_rate_per_side": "0.00045",
+    "funding": [
+     {
+      "t": 1784559600000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784563200000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784566800000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784570400000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784574000000,
+      "rate": "0"
+     }
+    ],
+    "hour_open_prices": [
+     {
+      "t": 1784559600000,
+      "open": "102"
+     },
+     {
+      "t": 1784563200000,
+      "open": "102"
+     },
+     {
+      "t": 1784566800000,
+      "open": "102"
+     },
+     {
+      "t": 1784570400000,
+      "open": "102"
+     },
+     {
+      "t": 1784574000000,
+      "open": "102"
+     }
+    ]
+   },
+   "expected": {
+    "gross_r": "-1.00776",
+    "fees_r": "0.017906508",
+    "funding_r": "-0.00816",
+    "r_net": "-1.033826508"
+   },
+   "derivation": [
+    "Long filled at E 102, hours opening at 102, rate +0.0001: the long pays. Stopped at 96.9612.",
+    "Gross: (96.9612 - 102) x 1 / 5 = -1.00776 R.",
+    "Fees, each execution at its own price: 0.00045 x (102 + 96.9612) / 5 = 0.017906508 R.",
+    "Funding: settlements 15:00Z, 16:00Z, 17:00Z, 18:00Z at 0.0001 and 19:00Z at 0, on the hour's open 102: a long pays 4 x 0.0001 x 102 = 0.0408; for this long: -0.00816 R.",
+    "R net = -1.00776 - 0.017906508 + (-0.00816) = -1.033826508."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-05-short-pays-negative-funding",
+   "rule": "M9: R net = Σ (part x (sortie - rempli) x s) / |E - P|, moins les frais de chaque exécution (rev 5 M9-1: chacune à son prix) et le funding horaire de la durée (M9-2: chaque règlement strictement après le remplissage jusqu'à la sortie comprise, au taux de cette heure, sur la valeur au prix d'ouverture de l'heure) (taux négatif: le short paie)",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "trade": {
+     "side": "short",
+     "E": "98",
+     "P": "103",
+     "fill_price": "98",
+     "fill_hour_t": 1784556000000,
+     "exit_price": "103.0412",
+     "exit_hour_t": 1784574000000,
+     "exit_kind": "stop"
+    },
+    "fee_rate_per_side": "0.00045",
+    "funding": [
+     {
+      "t": 1784559600000,
+      "rate": "-0.0001"
+     },
+     {
+      "t": 1784563200000,
+      "rate": "-0.0001"
+     },
+     {
+      "t": 1784566800000,
+      "rate": "-0.0001"
+     },
+     {
+      "t": 1784570400000,
+      "rate": "-0.0001"
+     },
+     {
+      "t": 1784574000000,
+      "rate": "0"
+     }
+    ],
+    "hour_open_prices": [
+     {
+      "t": 1784559600000,
+      "open": "98"
+     },
+     {
+      "t": 1784563200000,
+      "open": "98"
+     },
+     {
+      "t": 1784566800000,
+      "open": "98"
+     },
+     {
+      "t": 1784570400000,
+      "open": "98"
+     },
+     {
+      "t": 1784574000000,
+      "open": "98"
+     }
+    ]
+   },
+   "expected": {
+    "gross_r": "-1.00824",
+    "fees_r": "0.018093708",
+    "funding_r": "-0.00784",
+    "r_net": "-1.034173708"
+   },
+   "derivation": [
+    "As m9-03 with rate -0.0001: the short pays.",
+    "Gross: (103.0412 - 98) x -1 / 5 = -1.00824 R.",
+    "Fees, each execution at its own price: 0.00045 x (98 + 103.0412) / 5 = 0.018093708 R.",
+    "Funding: settlements 15:00Z, 16:00Z, 17:00Z, 18:00Z at -0.0001 and 19:00Z at 0, on the hour's open 98: a long pays 4 x -0.0001 x 98 = -0.0392; for this short: -0.00784 R.",
+    "R net = -1.00824 - 0.018093708 + (-0.00784) = -1.034173708."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-06-unfilled-has-no-result",
+   "rule": "M9: un signal « non rempli » n'a pas de résultat; son taux est suivi à part",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784638800000,
+   "instant_utc": "2026-07-21T13:00Z",
+   "inputs": {
+    "trade": {
+     "side": "long",
+     "status": "non rempli"
+    }
+   },
+   "expected": {
+    "r_net": null,
+    "counts_in": "non-remplissage"
+   },
+   "derivation": [
+    "m6-13's signal: no fill, no R, counted in the unfilled rate only."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-07-missing-funding-rate",
+   "rule": "03 rev 5, Précisions de lecture M9-8: un taux de financement manque pour une position tenue -> résultat net « non évaluable » jusqu'à ce que la donnée existe; compté à part, jamais estimé",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "trade": {
+     "side": "short",
+     "E": "98",
+     "P": "103",
+     "fill_price": "98",
+     "fill_hour_t": 1784556000000,
+     "exit_price": "103.0412",
+     "exit_hour_t": 1784574000000,
+     "exit_kind": "stop"
+    },
+    "fee_rate_per_side": "0.00045",
+    "funding": [
+     {
+      "t": 1784559600000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784563200000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784570400000,
+      "rate": "0.0001"
+     },
+     {
+      "t": 1784574000000,
+      "rate": "0"
+     }
+    ],
+    "hour_open_prices": [
+     {
+      "t": 1784559600000,
+      "open": "98"
+     },
+     {
+      "t": 1784563200000,
+      "open": "98"
+     },
+     {
+      "t": 1784566800000,
+      "open": "98"
+     },
+     {
+      "t": 1784570400000,
+      "open": "98"
+     },
+     {
+      "t": 1784574000000,
+      "open": "98"
+     }
+    ]
+   },
+   "expected": {
+    "gross_r": "-1.00824",
+    "fees_r": "0.018093708",
+    "r_net": "non évaluable",
+    "counted_apart": true
+   },
+   "derivation": [
+    "m9-03's trade.",
+    "Gross: (103.0412 - 98) x -1 / 5 = -1.00824 R.",
+    "Fees, each execution at its own price: 0.00045 x (98 + 103.0412) / 5 = 0.018093708 R.",
+    "The funding rate of the 2026-07-20T17:00Z settlement is missing: the funding, hence the R net, is « non évaluable » until it exists (rev 5 M9-8); the trade is counted apart, never estimated."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-08-target-exit-at-C",
+   "rule": "M9: R net = Σ (part x (sortie - rempli) x s) / |E - P|, moins les frais de chaque exécution (rev 5 M9-1: chacune à son prix) et le funding horaire de la durée (M9-2: chaque règlement strictement après le remplissage jusqu'à la sortie comprise, au taux de cette heure, sur la valeur au prix d'ouverture de l'heure); rev 5 M8-1: sortie à C sans glissement",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "trade": {
+     "side": "long",
+     "E": "102",
+     "P": "97",
+     "fill_price": "100.04",
+     "fill_hour_t": 1784556000000,
+     "exit_price": "112",
+     "exit_hour_t": 1784574000000,
+     "exit_kind": "target"
+    },
+    "fee_rate_per_side": "0.00045",
+    "funding": [
+     {
+      "t": 1784559600000,
+      "rate": "0"
+     },
+     {
+      "t": 1784563200000,
+      "rate": "0"
+     },
+     {
+      "t": 1784566800000,
+      "rate": "0"
+     },
+     {
+      "t": 1784570400000,
+      "rate": "0"
+     },
+     {
+      "t": 1784574000000,
+      "rate": "0"
+     }
+    ],
+    "hour_open_prices": [
+     {
+      "t": 1784559600000,
+      "open": "100"
+     },
+     {
+      "t": 1784563200000,
+      "open": "100"
+     },
+     {
+      "t": 1784566800000,
+      "open": "100"
+     },
+     {
+      "t": 1784570400000,
+      "open": "100"
+     },
+     {
+      "t": 1784574000000,
+      "open": "100"
+     }
+    ]
+   },
+   "expected": {
+    "gross_r": "2.392",
+    "fees_r": "0.0190836",
+    "funding_r": "0",
+    "r_net": "2.3729164"
+   },
+   "derivation": [
+    "Filled at 100.04; the Target is a limit at C: exit at 112, no slippage; rates 0.",
+    "Gross: (112 - 100.04) x 1 / 5 = 2.392 R.",
+    "Fees, each execution at its own price: 0.00045 x (100.04 + 112) / 5 = 0.0190836 R.",
+    "Funding: settlements 15:00Z, 16:00Z, 17:00Z, 18:00Z at 0 and 19:00Z at 0, on the hour's open 100: a long pays 4 x 0 x 100 = 0; for this long: 0 R.",
+    "R net = 2.392 - 0.0190836 + (0) = 2.3729164."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-09-aggregate-line",
+   "rule": "M9 Les mesures, par sens, univers et mode: nombre, non-remplissage, réussite (R net > 0), R net moyen (simple, et pondéré par le facteur), facteur de profit, pire série (rev 5 M9-4); 08 + rev 5 M9-5: un intervalle à 95 %, le nombre de fenêtres à côté du nombre de trades",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1786348800000,
+   "instant_utc": "2026-08-10T08:00Z",
+   "inputs": {
+    "line": {
+     "universe": "Crypto",
+     "mode": "relative-strength",
+     "side": "long"
+    },
+    "trades_in_exit_order": [
+     {
+      "id": "T1",
+      "r_net": "2.0",
+      "size_factor": "1",
+      "window": "W-A",
+      "exit_ms": 1784584800000
+     },
+     {
+      "id": "T2",
+      "r_net": "-1.0",
+      "size_factor": "1/2",
+      "window": "W-A",
+      "exit_ms": 1784656800000
+     },
+     {
+      "id": "T3",
+      "r_net": "-1.0",
+      "size_factor": "1",
+      "window": "W-B",
+      "exit_ms": 1785268800000
+     },
+     {
+      "id": "T4",
+      "r_net": "1.5",
+      "size_factor": "1",
+      "window": "W-B",
+      "exit_ms": 1785376800000
+     },
+     {
+      "id": "T5",
+      "r_net": "-0.5",
+      "size_factor": "1/2",
+      "window": "W-C",
+      "exit_ms": 1785988800000
+     }
+    ],
+    "unfilled": [
+     {
+      "id": "U1",
+      "window": "W-C",
+      "idea_end_ms": 1785916800000
+     }
+    ]
+   },
+   "expected": {
+    "trades": 5,
+    "signals": 6,
+    "unfilled_rate": "0.1667",
+    "win_rate": "0.4",
+    "mean_r_net": "0.2",
+    "mean_r_net_factor_weighted": "0.4375",
+    "profit_factor": "1.4",
+    "worst_streak": 2,
+    "windows": 3,
+    "window_means": {
+     "W-A": "0.5",
+     "W-B": "0.25",
+     "W-C": "-0.5"
+    },
+    "interval_95": {
+     "se": "0.2272",
+     "low": "-0.7774",
+     "high": "1.1774"
+    }
+   },
+   "derivation": [
+    "Trades in exit order: +2.0, -1.0, -1.0, +1.5, -0.5; one more signal U1 not filled.",
+    "Trades 5; signals 6; unfilled 1/6 = 0.1667. Winners (R net > 0): T1, T4: 2/5 = 0.4. Mean (2 - 1 - 1 + 1.5 - 0.5)/5 = 1.0/5 = 0.2. Weighted by the factor: (2 x 1 - 1 x 0.5 - 1 x 1 + 1.5 x 1 - 0.5 x 0.5)/(1 + 0.5 + 1 + 1 + 0.5) = 1.75/4 = 0.4375. Profit factor: (2 + 1.5)/(1 + 1 + 0.5) = 3.5/2.5 = 1.4. Worst streak (losses in exit order): T2, T3 = 2.",
+    "Windows: W-A {T1, T2} mean 0.5; W-B {T3, T4} 0.25; W-C {T5} -0.5. m = (2 x 0.5 + 2 x 0.25 + 1 x -0.5)/5 = 0.2 = the displayed mean; W = 3.",
+    "Interval (rev 5 M9-5): Σ n² (m_w - m)² = 4 x 0.3² + 4 x 0.05² + 1 x 0.7² = 0.36 + 0.01 + 0.49 = 0.86; SE = √(3/2) x √0.86 / 5 = 1.224745 x 0.927362 / 5 = 0.2272; t(0.975, 2) = 4.302653; half-width 0.9774; interval [-0.7774, 1.1774]."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-10-open-trade-not-counted",
+   "rule": "Conventions: bougies closes seulement; M9: R net d'un trade fini",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1785628800000,
+   "instant_utc": "2026-08-02T00:00Z",
+   "inputs": {
+    "line": {
+     "universe": "Crypto",
+     "mode": "relative-strength",
+     "side": "long"
+    },
+    "trades_in_exit_order": [
+     {
+      "id": "T1",
+      "r_net": "2.0",
+      "size_factor": "1",
+      "window": "W-A",
+      "exit_ms": 1784584800000
+     },
+     {
+      "id": "T2",
+      "r_net": "-1.0",
+      "size_factor": "1/2",
+      "window": "W-A",
+      "exit_ms": 1784656800000
+     },
+     {
+      "id": "T3",
+      "r_net": "-1.0",
+      "size_factor": "1",
+      "window": "W-B",
+      "exit_ms": 1785268800000
+     },
+     {
+      "id": "T4",
+      "r_net": "1.5",
+      "size_factor": "1",
+      "window": "W-B",
+      "exit_ms": 1785376800000
+     },
+     {
+      "id": "T5",
+      "r_net": "-0.5",
+      "size_factor": "1/2",
+      "window": "W-C",
+      "exit_ms": 1785988800000
+     }
+    ],
+    "unfilled": [
+     {
+      "id": "U1",
+      "window": "W-C",
+      "idea_end_ms": 1785916800000
+     }
+    ]
+   },
+   "expected": {
+    "trades": 4,
+    "mean_r_net": "0.375",
+    "win_rate": "0.5",
+    "worst_streak": 2,
+    "windows": 2,
+    "interval_95": {
+     "se": "0.125",
+     "low": "-1.2133",
+     "high": "1.9633"
+    }
+   },
+   "derivation": [
+    "Instant before T5's exit: T1..T4 only. TRAP: T5's R is in the input but its exit is after the instant. Mean (2 - 1 - 1 + 1.5)/4 = 0.375; winners 2/4; windows W-A (0.5), W-B (0.25).",
+    "Interval: Σ n² (m_w - m)² = 4 x 0.125² x 2 = 0.125; SE = √(2/1) x √0.125 / 4 = 0.125; t(0.975, 1) = 12.706205; [-1.2133, 1.9633]. (U1's idea ended at TT + 380 h: after the instant, not asserted.)"
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-11-lines-are-never-added",
+   "rule": "M9: par sens, par univers et par mode, jamais additionnés; rev 5 M9-5: moins de 2 fenêtres, pas d'intervalle",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1786348800000,
+   "instant_utc": "2026-08-10T08:00Z",
+   "inputs": {
+    "lines": [
+     {
+      "line": {
+       "universe": "Crypto",
+       "mode": "relative-strength",
+       "side": "long"
+      },
+      "trades_in_exit_order": [
+       {
+        "id": "T1",
+        "r_net": "2.0",
+        "size_factor": "1",
+        "window": "W-A",
+        "exit_ms": 1784584800000
+       },
+       {
+        "id": "T2",
+        "r_net": "-1.0",
+        "size_factor": "1/2",
+        "window": "W-A",
+        "exit_ms": 1784656800000
+       },
+       {
+        "id": "T3",
+        "r_net": "-1.0",
+        "size_factor": "1",
+        "window": "W-B",
+        "exit_ms": 1785268800000
+       },
+       {
+        "id": "T4",
+        "r_net": "1.5",
+        "size_factor": "1",
+        "window": "W-B",
+        "exit_ms": 1785376800000
+       },
+       {
+        "id": "T5",
+        "r_net": "-0.5",
+        "size_factor": "1/2",
+        "window": "W-C",
+        "exit_ms": 1785988800000
+       }
+      ],
+      "unfilled": [
+       {
+        "id": "U1",
+        "window": "W-C",
+        "idea_end_ms": 1785916800000
+       }
+      ]
+     },
+     {
+      "line": {
+       "universe": "Crypto",
+       "mode": "relative-strength",
+       "side": "short"
+      },
+      "trades_in_exit_order": [
+       {
+        "id": "S1",
+        "r_net": "-1.0",
+        "size_factor": "1",
+        "window": "W-D",
+        "exit_ms": 1786168800000
+       }
+      ],
+      "unfilled": []
+     }
+    ]
+   },
+   "expected": {
+    "rows": [
+     {
+      "side": "long",
+      "trades": 5,
+      "mean_r_net": "0.2",
+      "windows": 3
+     },
+     {
+      "side": "short",
+      "trades": 1,
+      "mean_r_net": "-1.0",
+      "windows": 1,
+      "interval_95": "trop peu de fenêtres"
+     }
+    ],
+    "total_row": null
+   },
+   "derivation": [
+    "Two lines, long and short of Crypto in Force relative: each its own row; no total. The short line has one window: no interval, « trop peu de fenêtres »."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-12-zero-r-trade",
+   "rule": "03 rev 5, Précisions de lecture M9-3: R net exactement 0, ni gain ni perte; il interrompt une série de pertes",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784908800000,
+   "instant_utc": "2026-07-24T16:00Z",
+   "inputs": {
+    "line": {
+     "universe": "Stocks",
+     "mode": "relative-strength",
+     "side": "long"
+    },
+    "trades_in_exit_order": [
+     {
+      "id": "Z1",
+      "r_net": "-1.0",
+      "size_factor": "1",
+      "window": "W-E",
+      "exit_ms": 1784584800000
+     },
+     {
+      "id": "Z2",
+      "r_net": "0",
+      "size_factor": "1",
+      "window": "W-E",
+      "exit_ms": 1784620800000
+     },
+     {
+      "id": "Z3",
+      "r_net": "-1.0",
+      "size_factor": "1",
+      "window": "W-F",
+      "exit_ms": 1784656800000
+     },
+     {
+      "id": "Z4",
+      "r_net": "0.5",
+      "size_factor": "1",
+      "window": "W-F",
+      "exit_ms": 1784692800000
+     }
+    ],
+    "unfilled": []
+   },
+   "expected": {
+    "trades": 4,
+    "win_rate": "0.25",
+    "profit_factor": "0.25",
+    "worst_streak": 1,
+    "mean_r_net": "-0.375"
+   },
+   "derivation": [
+    "Exit order: -1.0, 0, -1.0, +0.5. Winners: Z4 only: 1/4. Profit factor 0.5/(1 + 1) = 0.25 (Z2 counts on neither side). Losses (R net < 0): Z1, Z3, separated by Z2: worst streak 1. Mean (-1 + 0 - 1 + 0.5)/4 = -0.375."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-13-no-twin-in-absolute-trend",
+   "rule": "08 Témoin de marché: en Tendance propre il n'y a pas de jumeau, et la page le dit",
+   "side": "long",
+   "mode": "absolute-trend",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "trade": {
+     "name": "xyz:GOLD",
+     "side": "long",
+     "mode": "absolute-trend"
+    }
+   },
+   "expected": {
+    "witness": "sans objet"
+   },
+   "derivation": [
+    "The commodity is its own reference: no paired trade, never a 0 %."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m9-14-witness-paired-trade",
+   "rule": "08 Témoin de marché: même sens, mêmes instants, même capital engagé, frais et funding de son instrument, en % du capital engagé, nets; rev 5 M9-6 (il paie son glissement) et M9-7 (entrée à l'ouverture de l'heure de remplissage, sortie à la clôture de l'heure de sortie)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784574000000,
+   "instant_utc": "2026-07-20T19:00Z",
+   "inputs": {
+    "trade": {
+     "name": "SOL",
+     "side": "long",
+     "fill_price": "100.04",
+     "fill_hour_t": 1784552400000,
+     "exit_price": "96.9612",
+     "exit_hour_t": 1784563200000,
+     "fee_rate_per_side": "0.00045",
+     "funding": []
+    },
+    "reference": {
+     "name": "BTC",
+     "fee_rate_per_side": "0.00045",
+     "slippage_rate": "0.0004",
+     "funding": [],
+     "h1": {
+      "start": 1784552400000,
+      "step": "1h",
+      "candles": [
+       {
+        "o": "50000",
+        "h": "50100",
+        "l": "49900",
+        "c": "50050",
+        "v": "100"
+       },
+       {
+        "o": "50050",
+        "h": "50200",
+        "l": "49800",
+        "c": "49900",
+        "v": "100"
+       },
+       {
+        "o": "49900",
+        "h": "50000",
+        "l": "49100",
+        "c": "49200",
+        "v": "100"
+       },
+       {
+        "o": "49200",
+        "h": "49300",
+        "l": "48900",
+        "c": "49000",
+        "v": "100"
+       }
+      ]
+     }
+    }
+   },
+   "expected": {
+    "trade_return_pct": "-3.1662",
+    "witness": {
+     "entry_price": "50020",
+     "exit_price": "48980.4",
+     "return_pct": "-2.1674"
+    }
+   },
+   "derivation": [
+    "Trade: SOL long filled during 13:00Z at 100.04, stopped during 16:00Z at 96.9612, no funding. Capital engaged = size x 100.04.",
+    "Trade, % of capital engaged: (96.9612 - 100.04)/100.04 = -3.0776 %; fees 0.045 % x (100.04 + 96.9612)/100.04 = 0.0886 %; net -3.1662 %.",
+    "Witness (BTC, long): enters at the open of the fill hour 13:00Z, 50000, plus its slippage: 50000 x 1.0004 = 50020; exits at the close of the exit hour 16:00Z, 49000, minus slippage: 49000 x 0.9996 = 48980.4. Gross (48980.4 - 50020)/50020 = -2.0784 %; fees 0.045 % x (50020 + 48980.4)/50020 = 0.0891 %; no funding; net -2.1674 %."
+   ],
+   "checks": []
+  }
+ ]
+}

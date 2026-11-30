@@ -28,13 +28,12 @@ import os
 from decimal import Decimal
 from pathlib import Path
 
-from .candles import INTERVAL_MS, NotServed, require_last_daily
+from .candles import DAILY_DIR, INTERVAL_MS, NotServed, _safe, require_last_daily  # noqa: F401
 from openinterests.ideas.indicators import HUNDRED, atr_pct_last
 
 H4_MS = 4 * 3600 * 1000
 CANDLES_DIR = "candles-4h"
 #: the engine's Daily cache's folder (`strategies.daily_cache`)
-DAILY_DIR = "candles-1d"
 CHARTS_DIR = "charts"
 #: How many 4h candles a chart frames (about seven days).
 FRAMED = 42
@@ -58,10 +57,6 @@ def opened_on(tf_s: int, width: float) -> int:
 PRICE_LINE_COLOUR = "#F2F2F0"
 PRICE_LINE_STYLE = 3                                    # LineStyle.LargeDashed
 VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.production.js"
-
-
-def _safe(coin: str) -> str:
-    return coin.replace(":", "_").replace("/", "_")
 
 
 # -- the candles, kept from the detection -------------------------------------------------
