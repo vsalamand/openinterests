@@ -41,6 +41,7 @@ def _rows(p):
     return p.eval_on_selector_all(".lp a.irow:not([hidden])", "rs => rs.map(r => r.dataset.idea)")
 
 
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 def test_each_row_of_the_left_list_names_its_strategy_and_opens_its_idea(tmp_path, sdk_types, browser):
     s, _short = _desk_scene(tmp_path)
     srv = Served(s, tmp_path)
@@ -65,6 +66,7 @@ def test_each_row_of_the_left_list_names_its_strategy_and_opens_its_idea(tmp_pat
     srv.server.shutdown()
 
 
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 def test_the_list_follows_the_user_s_filters_the_address_s_first(tmp_path, sdk_types, browser):
     """§3.4: the address's filters first — a strategy not followed included, in its side —, else the device's last
     choice among those followed (`oi.ideas`, the Ideas page's), else the strategies followed; the filter said over the
@@ -106,6 +108,7 @@ def test_two_tabs_a_short_taken_in_one_its_row_left_in_the_other_shows_the_trade
     srv.server.shutdown()
 
 
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 def test_a_page_left_open_reads_its_ideas_at_its_minute_the_card_gives_way_to_the_trade(tmp_path, sdk_types, browser):
     s, short = _desk_scene(tmp_path)
     srv = Served(s, tmp_path)
@@ -157,6 +160,7 @@ def test_an_unknown_idea_s_link_says_idea_not_found_and_opens_none(tmp_path, sdk
     srv.server.shutdown()
 
 
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 @pytest.mark.parametrize("width", [1280, 400])
 def test_the_strategies_list_comes_back_at_the_height_it_was_left(tmp_path, sdk_types, browser, width):
     """§5.1: the Strategies tab, or the browser's back, gives the list back with its scroll height — the filters and the
@@ -204,6 +208,7 @@ def test_the_idea_cards_share_the_ticket_s_edges_never_the_screen_s(tmp_path, sd
     srv.server.shutdown()
 
 
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 def test_the_list_says_no_ideas_when_the_strategies_followed_leave_none(tmp_path, sdk_types, browser):
     """Codex on fef4c809: ideas listed, none of a strategy followed, no choice made — every row hidden; the list says
     « No ideas », never an empty pane."""

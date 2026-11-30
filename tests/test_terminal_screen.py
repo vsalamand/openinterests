@@ -177,6 +177,7 @@ def test_an_ema_longer_than_the_candles_is_not_drawn(tmp_path, sdk_types, browse
     srv.server.shutdown()
 
 
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 @pytest.mark.journey
 def test_opened_from_ideas_the_list_on_the_left_the_card_above_the_ticket_its_lines_on_the_chart(tmp_path, sdk_types,
                                                                                                 browser):
