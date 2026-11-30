@@ -36,6 +36,7 @@ EXCLUDED = {
     "alert@": "sends to Telegram (§9.3: no outside signal)",
     "heartbeat": "sends to an outside service",
     "admin": "a manual command",
+    "hypotheses-admin": "the operators' read-only pages, read through the tunnel on request only; nothing replays it",
     "signer": "two committed files served from memory, no read nor write; installed by the Testnet switch only",
 }
 #: WHAT L1 STARTS: the timers and the permanent services; the others are started by them, or never

@@ -10,7 +10,7 @@ public port, no other service forwards to it. It answers a request named for thi
 a page of another site, in the operator's browser, that rebinds its own name to 127.0.0.1 is refused.
 
 WHAT IT DOES: GET and HEAD, nothing else — it reads the files the hypotheses' passes write under `OI_MOMENTUM_DIR`
-(the registry, the views, the in-view lines, the kept candles) and draws them; it writes nothing, holds no key (it
+(the registry, the views, the selection lines, the kept candles) and draws them; it writes nothing, holds no key (it
 refuses to start next to one), sends no message and places no order.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ HOST, PORT = "127.0.0.1", 8792
 #: THE NAMES A REQUEST MAY CARRY IN ITS `Host`: this machine's loopback (the tunnel brings the operator's own)
 LOOPBACK = {"127.0.0.1", "localhost", "[::1]"}
 #: THE QUERY THE REGISTRY READS, nothing else kept
-QUERY = ("period", "q", "side", "scenario", "state", "reason", "version", "inview", "all")
+QUERY = ("period", "q", "side", "scenario", "state", "reason", "version", "selection", "all")
 HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
            "Referrer-Policy": "no-referrer",
            "Content-Security-Policy": ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
@@ -70,7 +70,7 @@ def answer(root: Path, path: str, *, now_ms: int) -> tuple:
             hyps = hr.hypotheses(root)
         except OSError:
             hyps = None                                   # NOT READ: said, never an empty registry
-        known = (root / hp.IN_VIEW).exists() or not hyps
+        known = (root / hp.SELECTION).exists() or not hyps
         body = ah.registry_page(hyps, now_ms=now_ms, q=q, views=hp.views_doc(root), known=known)
         return 200, "text/html; charset=utf-8", ah.frame("Hypotheses", body).encode()
     if route.startswith(ah.BASE):
@@ -83,7 +83,7 @@ def answer(root: Path, path: str, *, now_ms: int) -> tuple:
         if x is None:
             return 404, "text/html; charset=utf-8", ah.frame("Hypotheses", ah.not_found(identity)).encode()
         candles = kept_candles.stored(root, x["coin"], "4h")
-        body = ah.hypothesis_page(x, candles=candles, now_ms=now_ms, known=(root / hp.IN_VIEW).exists())
+        body = ah.hypothesis_page(x, candles=candles, now_ms=now_ms, known=(root / hp.SELECTION).exists())
         return 200, "text/html; charset=utf-8", ah.frame(ah.ui.short(x["coin"]), body).encode()
     return 404, "text/plain; charset=utf-8", b"Not found"
 

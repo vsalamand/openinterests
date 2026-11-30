@@ -1,12 +1,15 @@
 """THE ADMIN'S HYPOTHESIS REGISTRY AND ONE HYPOTHESIS'S PAGE — the A1 mockups validated by Vincent on 2026-11-30, night
 (`openinterests-reviews/77-trade-like-a-machine/v2/build/A1/`; `81-trading-intelligence/DECISIONS-2026-11-30.md`:
-« Registre Admin et page individuelle d'une hypothèse : GO. Conserve la clarification O71 sur le statut In view. »).
+« Registre Admin et page individuelle d'une hypothèse : GO. Conserve la clarification O71 sur le statut In view. »;
+O71, « Objections O67 à O72 »: the hypothesis retained for its market is told apart from those shown in the Home's
+selection, and what either means for an ended one).
 The engine settings of A1 are not here: A2 takes them over, not validated yet.
 
 - The registry (`registry_page`): the cards Watching (now), Ready (living, how many in zone) and Ended (the period);
   the filters Market, Side, Scenario, State, End reason (the engine's reasons, grouped by the state they end, each
-  counted over the period, zeros included), Version and « In view only »; the rows sorted by their last registry line,
-  « Last UTC ▾ », and nothing else; each with its marks « In view » and « Not published ».
+  counted over the period, zeros included), Version and Selection (O71: Retained, On Home); the rows sorted by their
+  last registry line, « Last UTC ▾ », and nothing else; each with its marks « On Home » or « Retained » (A1's « In
+  view », told apart by O71) and « Not published ».
 - One hypothesis (`hypothesis_page`): the product's chart (the asset page's, `market_page.chart_html`) with its level
   and contacts, birth, confirmation, the plan from the worst entry (stop, target, zone), the idea's end, the
   theoretical position's fill and exit; the cards Hypothesis, Plan (« Net RR from worst entry ») and Position
@@ -58,27 +61,37 @@ TARGET_WORDS = {"next strong level": "next level", "credible higher-scale level"
 
 RR_TIP = "Reward over risk, both from the worst entry of the zone · fees included"
 NET_R_TIP = "Exit minus fill, over 1 R · 1 R = worst entry to stop · fees and funding included"
-IN_VIEW_TIP = "The one hypothesis the Retail shows for its market, published"
+RETAINED_TIP = "The engine's one hypothesis for its market at a 4H close · its living Ready, else its trigger nearest the price"
+ON_HOME_TIP = "In the Home's selection at a 4H close · every Ready of a published universe, then the first Watching"
 ZONE_TIP = "Event's close → worst entry"
 
 
-# -- « In view »: ONE PLACE ------------------------------------------------------------------------------------------
+# -- « In view », told apart (O71): ONE PLACE ------------------------------------------------------------------------
 
-def in_view(x: dict, known: bool = True) -> "bool | None":
-    """« IN VIEW » — THE ONE PLACE ITS MEANING IS DECIDED (A1, Q-TIE; Vincent's O71 clarification awaited, its text not
-    received: applied here, and only here, when it is): the engine keeps several living hypotheses per market but has
-    one in view, the one the Retail shows; a hypothesis is « In view » when it was that one, published, at its last
-    living close — the last close for a living one, the close before its end for an ended one
-    (`hypothesis_registry.hypotheses`, `in_view_last`). None when the in-view lines were not read (`known` False):
-    never « No »."""
+RETAINED, ON_HOME = "retained", "on_home"
+
+
+def selection(x: dict, known: bool = True) -> "dict | None":
+    """A1'S « IN VIEW », AS O71 TELLS IT APART — THE ONE PLACE ITS MEANING IS DECIDED (Vincent, 2026-11-30, night:
+    « Distingue l'hypothèse retenue par marché de celles effectivement affichées dans la sélection Retail de la Home.
+    Clarifie également la signification historique de ce statut pour les hypothèses terminées. »):
+    - `retained`: the engine's one hypothesis for its market (`hypotheses.view`: its living Ready, else its trigger
+      nearest the price), a held universe's included;
+    - `on_home`: in the Home's selection (`hypotheses.home`); on the Home implies retained, never the reverse;
+    each at THE LAST 4h CLOSE IT WAS ALIVE AT — the last close kept for a living one, the last 4h close before its end
+    for an ended one (`hypothesis_registry.hypotheses`, `last_alive_close`) — with how many 4h closes it held. None when
+    the selection lines were not read (`known` False): never « No »."""
     if not known:
         return None
-    return x.get("in_view_last") is True
+    return {RETAINED: x.get("retained_at_last_close") is True, ON_HOME: x.get("on_home_at_last_close") is True,
+            "retained_closes": len(x.get("retained_closes") or ()), "on_home_closes": len(x.get("on_home_closes") or ())}
 
 
-def in_view_closes(x: dict) -> int:
-    """How many closes it was in view, published (the hypothesis's page)."""
-    return int(x.get("in_view_closes") or 0)
+def selected(x: dict, which: str, known: bool = True) -> bool:
+    """The Selection filter: `retained` keeps every hypothesis retained at its last living close (those on the Home
+    included), `on_home` those on the Home."""
+    s = selection(x, known)
+    return bool(s and s[which])
 
 
 # -- words ----------------------------------------------------------------------------------------------------------
@@ -192,7 +205,9 @@ def published(x: dict) -> "bool | None":
 
 
 def marks(x: dict, known: bool = True) -> str:
-    out = '<i class="nst">In view</i>' if in_view(x, known) else ""
+    s = selection(x, known) or {}
+    out = ('<i class="nst">On Home</i>' if s.get(ON_HOME) else '<i class="nst">Retained</i>' if s.get(RETAINED)
+           else "")
     if published(x) is False:
         out += '<i class="nst">Not published</i>'
     return out
@@ -247,7 +262,7 @@ def filtered(rows: list, q: dict, *, known: bool = True) -> list:
             continue
         if q.get("version") and str(x["version"]) != str(q["version"]):
             continue
-        if q.get("inview") and not in_view(x, known):
+        if q.get("selection") in (RETAINED, ON_HOME) and not selected(x, q["selection"], known):
             continue
         out.append(x)
     return out
@@ -257,7 +272,7 @@ def link(q: dict, **changes) -> str:
     """The registry's address with `changes` applied (None removes a key); the period and filters kept."""
     k = {**q, **changes}
     k = {a: v for a, v in k.items() if v not in (None, "") and a in ("period", "q", "side", "scenario", "state",
-                                                                      "reason", "version", "inview", "all")}
+                                                                      "reason", "version", "selection", "all")}
     return BASE + ("?" + urlencode(sorted(k.items())) if k else "")
 
 
@@ -312,12 +327,11 @@ def filters(q: dict, period_rows: list, versions: list, *, known: bool) -> str:
              + '<div class="pgrp">Ready</div>' + "".join(reason(hx.READY, r) for r in ENDS_READY)
              + "".join(reason(*k.split(":", 1)) for k in other))
     reason_menu = _menu("End reason", f"{len(chosen)} selected" if chosen else "All", "End reason", items, bool(chosen))
-    toggle = (f'<a class="flt tg1{" on" if q.get("inview") else ""}" href="{h(link(q, inview=None if q.get("inview") else "1", all=None))}">'
-              '<b>In view only</b></a>') if known else ""
+    chosen_sel = one("Selection", "selection", ((RETAINED, "Retained"), (ON_HOME, "On Home"))) if known else ""
     search = (f'<form class="srch" method="get" action="{BASE}" role="search">{ui.ICON_SEARCH}'
               f'<input name="q" value="{h(q.get("q") or "")}" placeholder="Market" autocomplete="off" aria-label="Market">'
               + "".join(f'<input type="hidden" name="{k}" value="{h(v)}">' for k, v in sorted(q.items())
-                        if k in ("period", "side", "scenario", "state", "reason", "version", "inview") and v)
+                        if k in ("period", "side", "scenario", "state", "reason", "version", "selection") and v)
               + '</form>')
     return ('<div class="filt">' + search
             + one("Side", "side", (("long", "Long"), ("short", "Short")))
@@ -325,7 +339,7 @@ def filters(q: dict, period_rows: list, versions: list, *, known: bool) -> str:
             + one("State", "state", ((hx.WATCHING, "Watching"), (hx.READY, "Ready"), (hx.ENDED, "Ended")))
             + reason_menu
             + one("Version", "version", tuple((str(v), str(v)) for v in versions))
-            + toggle + '</div>')
+            + chosen_sel + '</div>')
 
 
 def card(title: str, value: str, sub: str, tip: str, *, stale: bool = False) -> str:
@@ -461,8 +475,10 @@ def chart_payload(x: dict, candles: list, *, now_ms: int) -> dict:
         i0 = next((i for i, t in enumerate(times) if t >= first), 0)
         i1 = next((i for i, t in enumerate(times) if t >= last), len(times) - 1)
         p["frame"] = {"from": max(0, min(i0, i1 - 100) if i1 - i0 > 100 else i0 - 1), "to": i1 + 6}
-    if end_ms and complete:
-        p.update(to=_candle(end_ms), end=int(end_ms) // 1000)
+        #: FROZEN ON ITS PERIOD, as a closed trade's chart (`chart.closed`): up to its end, or to the last candle kept —
+        #: the close the registry judged last — for a living one; never redrawn on later candles, whose count would move
+        #: the frame off its candles
+        p.update(to=last, end=int(end_ms) // 1000 if end_ms else times[-1] + H4 // 1000)
     return p
 
 
@@ -526,7 +542,7 @@ def hypothesis_page(x: dict, *, candles: list, now_ms: int, known: bool = True) 
             + f'<span class="nst">Version {h(x["version"])}</span><span class="st1 {cls}">{h(st)}</span>'
             f'{marks(x, known)}</div>')
     contacts = x.get("contacts") or []
-    universe, aligned, seen = _universe(x), _aligned(x), in_view(x, known)
+    universe, aligned, s = x.get("universe") or _universe(x), _aligned(x), selection(x, known)
     ident = "".join(kv(a, b) for a, b in (
         ("Version", f'{h(SYSTEM_NAMES.get(x["system_id"], x["system_id"]))} · {h(x["version"])} · '
                     f'<code>{h(str(x.get("sha256") or "")[:7])}</code>'),
@@ -538,11 +554,12 @@ def hypothesis_page(x: dict, *, candles: list, now_ms: int, known: bool = True) 
         ("Last contact", f'{when(contacts[-1])} UTC' if contacts else "—"),
         ("Invalidation", price(x.get("invalidation"))),
         ("4H trend in its side", "—" if aligned is None else "Yes" if aligned else "No")))
-    ident += kv("In view", "Not read" if seen is None else
-                f'{"Yes" if seen else "No"} at its last close · {in_view_closes(x)} closes in view', IN_VIEW_TIP)
+    for name, key, tip in (("Retained for its market", RETAINED, RETAINED_TIP), ("On Home", ON_HOME, ON_HOME_TIP)):
+        n = 0 if s is None else s[f"{key}_closes"]
+        ident += kv(name, "Not read" if s is None else
+                    f'{"Yes" if s[key] else "No"} at its last close · {n} close{"" if n == 1 else "s"}', tip)
     if published(x) is False:
-        ident += kv("Published", "No · session rule pending",
-                    "Stocks and Indices are held until their session rule is decided")
+        ident += kv("Published", "No", x["ready"].get("held") or "")
     if rd and rd.get("plan"):
         pl = rd["plan"]
         rr = f'{D(str(pl["net_rr"])):.2f}' if pl.get("net_rr") is not None else "—"
@@ -639,6 +656,7 @@ body.adm{padding-bottom:0}
 .adm .fw1{position:relative;display:inline-flex}
 .adm .fw1 .cpop{top:42px;left:0}.adm .fw1 .cscrim{display:none}
 .adm .fw1:not([open]) .cpop{display:none}
+.adm .fw1:last-of-type .cpop,.adm .fw1:nth-last-of-type(2) .cpop{left:auto;right:0}
 .adm .plist a.pi{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);color:var(--oi-text);font-weight:500}
 .adm .plist a.pi.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(74,222,128,.08)}
 .adm .plist .ed{color:var(--oi-sub);font-variant-numeric:tabular-nums}
