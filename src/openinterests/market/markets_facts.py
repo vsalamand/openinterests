@@ -25,7 +25,7 @@ from openinterests.market import candles as cd
 from openinterests.ideas import indicators
 
 from . import binance
-from .closed_hours import (DAY, HOURS, USUAL_DAYS, USUAL_MIN, VOLUME_X, WEEK_BLOCKS, WEEK_MIN,  # noqa: F401
+from openinterests.market.closed_hours import (DAY, HOURS, USUAL_DAYS, USUAL_MIN, VOLUME_X, WEEK_BLOCKS, WEEK_MIN,  # noqa: F401
                            _hours, _median, _weekend, price_change, volume_x, volume_x_week)
 from openinterests.ideas.strategies import evaluate as ev
 from openinterests.market.kept_candles import (  # noqa: F401 — moved there, re-exported
