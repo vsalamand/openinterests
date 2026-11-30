@@ -55,6 +55,9 @@ now = dt.datetime.now(dt.timezone.utc)
 sys.exit(0 if d.get("network") == "mainnet" and d.get("commit") == sys.argv[2] and d.get("scope") and d.get("origin")
          and t("not_before") <= now <= t("not_after") else 1)
 PY
+# 0 (dossier 80, §10.1). NO JOB OF THE SERVED RELEASE RUNNING, READ BEFORE TRADING IS CLOSED: a facts pass (up to
+# 54 min) or a render would refuse the replace only once trading was closed — closed for nothing. Run again later
+bash deploy/mainnet-env.sh idle || { echo "STOP: a job of the served release runs (above) — nothing done; run the swap again once it ends"; exit 1; }
 # 3. COPIES COMPARED BEFORE ANYTHING IS REMOVED
 cp -p "$METC/go.json" "$METC/go.$TS.json" && cmp -s "$METC/go.json" "$METC/go.$TS.json" \
   && cp -p "$METC/trading.env" "$METC/trading.$TS.env" && cmp -s "$METC/trading.env" "$METC/trading.$TS.env" \

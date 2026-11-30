@@ -364,6 +364,11 @@ if verb == "show":
 for u in names:
     if verb in ("restart", "start") or (verb == "enable" and "--now" in args):
         open(os.path.join(d, u), "w").write("active")
+        #: A TRIGGER STARTED LAUNCHES ITS JOB (dossier 80, §10.5): `FAKE_TRIGGER_JOB=markets-facts` — its service
+        #: `activating`, as a facts pass of up to 54 min on the machine, until it is stopped
+        for job in filter(None, os.environ.get("FAKE_TRIGGER_JOB", "").split(",")):
+            if u == "openinterests-mainnet-%s.timer" % job:
+                open(os.path.join(d, "openinterests-mainnet-%s.service" % job), "w").write("activating")
     if verb in ("stop",) or (verb == "disable" and "--now" in args):
         if u == os.environ.get("FAKE_STUCK"):
             continue
@@ -601,6 +606,12 @@ def box(tmp_path, frozen_code):
         def run(self, *verb, **more):
             return subprocess.run(["bash", str(home / "deploy" / "mainnet-env.sh"), *verb], env={**env, **more},
                                   capture_output=True, text=True)
+
+        def popen(self, *verb, **more):
+            """Its output read by the test, which may close it: SIGPIPE left ignored, a write then fails (EPIPE) as on
+            a full disk, instead of killing the writer."""
+            return subprocess.Popen(["bash", str(home / "deploy" / "mainnet-env.sh"), *verb], env={**env, **more},
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, restore_signals=False)
 
         def calls(self):
             return self.log.read_text().splitlines() if self.log.exists() else []
@@ -1591,3 +1602,106 @@ def test_the_app_s_proxy_holds_a_request_through_a_restart_and_never_replays_one
     code = "\n".join(x for x in text.splitlines() if not x.lstrip().startswith("#"))
     assert "lb_retry_match" not in code and "lb_retries" not in code
     assert code.count("lb_try_duration") == 1 and code.count("lb_try_interval") == 1
+
+
+# -- after the adversarial review of e41e788d (dossier 80, §10): the way back stops what the abandoned release started,
+# the marker kept until a check passes, `replace` holding the rule of the exits itself, Testnet restarted, `idle` -------
+
+JOB = "openinterests-mainnet-markets-facts.service"
+
+
+def test_the_way_back_stops_the_jobs_the_abandoned_release_started_and_serves_the_kept_one(box):
+    """Constat 1 of the second review: B's triggers started, B's facts pass running, B failing its check — the way back
+    read B's job as A's and refused, the machine left on B unchecked. Back to A, the abandoned release's jobs are stopped,
+    never a refusal."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_TRIGGER_JOB="markets-facts")
+    assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
+    calls = box.calls()
+    to_b = calls.index(f"rename {_rel(box, SHA2)} {box.path / 'srv' / 'current'}")
+    started = calls.index("systemctl enable --now openinterests-mainnet-markets-facts.timer", to_b)
+    assert calls.index(f"systemctl stop {JOB}", started) < calls.index(f"rename {_rel(box, SHA)} {box.path / 'srv' / 'current'}", started)
+    _served_as_checked(box, SHA)
+
+
+def test_a_job_of_the_abandoned_release_that_does_not_stop_leaves_mainnet_unserved_and_its_marker_kept(box):
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_TRIGGER_JOB="markets-facts", FAKE_STUCK=JOB)
+    assert done.returncode == 3 and "NO LONGER SERVED" in done.stderr, done.stdout + done.stderr
+    assert "markets-facts.service" in done.stdout + done.stderr
+    assert [x for x in _before(box) if x.startswith("switching=")], _before(box)
+    assert box.run("check").returncode == 1
+
+
+def test_after_an_exit_3_the_next_replace_takes_the_machine_back_and_never_says_already_served(box):
+    """Constat 1 and §10.2: the way back failing (exit 3) leaves `current` on B, the marker kept; `check` refuses it, and
+    `replace A` takes it back — its jobs stopped — and never answers « already the served release »."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_TRIGGER_JOB="markets-facts", FAKE_FAIL=f"{SHA}:1")
+    assert done.returncode == 3, done.stdout + done.stderr
+    assert _current(box) == _rel(box, SHA2) and [x for x in _before(box) if x.startswith("switching=")]
+    assert box.run("check", FAKE_TRIGGER_JOB="markets-facts").returncode == 1
+    back = box.run("replace", SHA, FAKE_TRIGGER_JOB="markets-facts")
+    assert back.returncode == 0, back.stdout + back.stderr
+    assert "already" not in back.stdout + back.stderr
+    _served_as_checked(box, SHA)
+    assert box.run("check").returncode == 0
+
+
+def test_a_write_that_fails_past_the_new_release_s_failure_never_turns_the_exit_into_1(box):
+    """Constat 3: `replace` under set -e, its log unwritable (a full disk), would exit 1 between B's failure and the way
+    back — read « refused, A intact » by the swap, which reopens. Past B's failure, any exit but A checked is 3."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    proc = box.popen("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_FAIL=f"{SHA}:1")
+    seen = []
+    for line in proc.stdout:                                  # B's check reads its app 502: B has failed
+        seen.append(line)
+        if f"{APP}/markets/ 502" in line:
+            break
+    proc.stdout.close()                                       # from here, every line `replace` writes fails
+    err = proc.stderr.read()
+    assert proc.wait() == 3, "".join(seen) + err
+    assert any(f"{APP}/markets/ 502" in x for x in seen) and "write error" in err, err
+
+
+def test_testnet_s_long_services_running_are_restarted_at_each_switch(box):
+    """Constat 4: restarted only when the drop-in changed during that call, a Testnet service kept running past a way
+    back without its restriction reloaded. Restarted at each switch, as `apply` always did."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    assert box.run("replace", SHA2).returncode == 0
+    calls = box.calls()
+    to_b = calls.index(f"rename {_rel(box, SHA2)} {box.path / 'srv' / 'current'}")
+    assert calls.index("systemctl restart openinterests-approval.service", to_b) > to_b
+    assert "systemctl restart openinterests-admin.service" not in calls                 # not running: left as it is
+
+
+def test_idle_reads_each_running_job_and_changes_nothing(box):
+    """§10.1: the swap reads it before closing anything — a job running, nothing is done. Read only; the signer, running
+    while trading is open, is no job."""
+    _served_a(box)
+    (box.path / "state" / "openinterests-mainnet-signer.service").write_text("active")
+    free = box.run("idle")
+    assert free.returncode == 0, free.stdout + free.stderr
+    (box.path / "state" / JOB).write_text("activating")
+    (box.path / "state" / "openinterests-mainnet-paper.service").write_text("deactivating")
+    busy = box.run("idle")
+    assert busy.returncode == 1, busy.stdout + busy.stderr
+    assert f"{JOB} (activating)" in busy.stdout and "openinterests-mainnet-paper.service (deactivating)" in busy.stdout
+    assert "signer" not in busy.stdout
+    assert box.changes() == [], box.changes()
+
+
+def test_a_switch_forward_leaves_only_a_release_served_and_marked(box):
+    """§10.1: the refusal of a running job holds only going forward, from the release served and marked."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0   # never read by `check`
+    _record(box.path / "metc", SHA2)
+    box.run("prepare", SHA2)                                         # B built (its ports, A's, refuse the rest)
+    box.log.unlink()
+    done = box.run("switch", SHA2)
+    assert done.returncode == 1 and "marked" in done.stderr, done.stdout + done.stderr
+    assert not [c for c in box.changes() if c.startswith(("systemctl", "rename"))], box.changes()

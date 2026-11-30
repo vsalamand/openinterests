@@ -12,6 +12,8 @@
 #                                                # place of the served release (`switch`), the site never taken away;
 #                                                # refused, the served release stays, untouched
 #     bash deploy/mainnet-env.sh switch <sha>    # replace's own step, run as its child: see `switch` below
+#     bash deploy/mainnet-env.sh idle            # read only: 0 no job of Mainnet running, 1 each one named — what
+#                                                # deploy/mainnet-swap.sh reads before it closes trading
 #     bash deploy/mainnet-env.sh rollback        # every Mainnet unit and site removed; its data, user and releases kept
 #     bash deploy/mainnet-env.sh keys            # the SSH keys accepted here pinned again, after a deliberate change
 #
@@ -113,7 +115,9 @@ SERVED="$BACKUP/served"
 #: THE SSH KEYS ACCEPTED HERE, PINNED (scripts/machine/ssh_keys.py)
 SSH_PIN="$METC/ssh-keys.pin"
 
-say() { echo "mainnet: $*"; }
+#: A LINE THAT CANNOT BE WRITTEN (a full disk under the swap's log) NEVER CHANGES AN OUTCOME (dossier 80, second
+#: review, constat 3): under set -e it would end `replace` in 1, read « refused, the release in place intact »
+say() { echo "mainnet: $*" || true; }
 refuse() { echo "mainnet: REFUSED — $*" >&2; exit 1; }
 applied() { [ -f "$BEFORE" ]; }
 unit() { echo "openinterests-mainnet-$1"; }
@@ -610,7 +614,7 @@ pin_keys_once() {
 #: Testnet kept out of its reach, `current` renamed to it, systemd reloaded, its permanent services started, its Caddy
 #: site put and reloaded, its landing, its triggers started, its signer enabled (not started: the trading switch)
 install_release() {
-  local d f u name isolation=0
+  local d f u name
   #: ITS ROOT, ITS USER'S ALONE — the folders it writes, created and given one by one, never recursively
   #: NEVER THROUGH A LINK (security review of 43ee711f): kept across a rollback, these folders are its user's — a link
   #: put in its place would have root set the mode of what it points to. Each one checked before root touches it, in
@@ -654,18 +658,17 @@ install_release() {
     if ! cmp -s "$REL/deploy/mainnet/zz-oi-not-mainnet.conf" "$f.d/zz-oi-not-mainnet.conf"; then
       install -d -m 755 "$f.d"
       install -m 644 "$REL/deploy/mainnet/zz-oi-not-mainnet.conf" "$f.d/zz-oi-not-mainnet.conf"
-      isolation=1
     fi
     grep -qx "isolated=$(basename "$f")" "$BEFORE" || echo "isolated=$(basename "$f")" >> "$BEFORE"
   done
   point_current "$REL"
   "$SYSTEMCTL" daemon-reload
-  #: TESTNET'S LONG SERVICES RESTARTED WHEN THE DROP-IN THAT KEEPS MAINNET OUT OF THEIR REACH CHANGED
-  if [ "$isolation" = 1 ]; then
-    for u in "${TESTNET_LONG[@]}"; do
-      if [ "$("$SYSTEMCTL" is-active "$u.service" || true)" = active ]; then "$SYSTEMCTL" restart "$u.service"; fi
-    done
-  fi
+  #: TESTNET'S LONG SERVICES RESTARTED, THOSE RUNNING, AT EACH INSTALLATION, so that the drop-in that keeps Mainnet out
+  #: of their reach holds as installed (second review, constat 4: restarted only when it changed during the call, a way
+  #: back left one running without its restriction reloaded)
+  for u in "${TESTNET_LONG[@]}"; do
+    if [ "$("$SYSTEMCTL" is-active "$u.service" || true)" = active ]; then "$SYSTEMCTL" restart "$u.service"; fi
+  done
   for u in "${PERMANENT[@]}"; do "$SYSTEMCTL" enable --quiet --now "$(unit "$u").service"; done
   put_file "$REL/deploy/mainnet/mainnet.caddy" "$CADDY_ETC/oi/mainnet.caddy"
   "$SYSTEMCTL" reload caddy
@@ -676,6 +679,21 @@ install_release() {
   done
   #: ENABLED, NOT STARTED: its condition is the trading switch, absent
   "$SYSTEMCTL" enable --quiet "$(unit signer).service"
+}
+
+#: THE JOBS OF MAINNET RUNNING: every service installed but the three permanent ones and the alert's template, read
+#: otherwise than `inactive` or `failed` — one line each, « <unit> (<state>) ». The signer only with `signer`: running
+#: while trading is open, it is no job when the swap reads, before it closes
+running_jobs() {  # running_jobs [signer]
+  local f name st
+  for f in "$UNITS_DIR"/openinterests-mainnet-*.service; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f")
+    case "$name" in *@.service) continue ;; "$(unit signer).service") [ "${1:-}" = signer ] || continue ;; esac
+    permanent "$name" && continue
+    st=$("$SYSTEMCTL" is-active "$name" || true)
+    case "$st" in inactive|failed) ;; *) echo "$name ($st)" ;; esac
+  done
 }
 
 #: THE PERMANENT SERVICES UP AND STAYING UP (dossier 80, constat 6): each active and the app answering on the machine,
@@ -779,15 +797,23 @@ case "$VERB" in
     fi
     applied || refuse "Mainnet is not applied here: \`apply $NEW\` installs a first release"
     OLD=$(sed -n 's/^sha=//p' "$BEFORE")
-    #: A SWITCH INTERRUPTED (killed, the machine rebooted — dossier 80, constat 3): A, the release kept and marked, served
-    #: again first; it does not come back, Mainnet is not served as checked
+    #: THE RULE OF THE EXITS, HELD BY `replace` ITSELF (dossier 80, §10.3): while the release `current` names may not be
+    #: the one checked (a switch interrupted, B failed past its first gesture), any exit but those written below is 3
+    UNCHECKED=0
+    trap 'rc=$?; if [ "$UNCHECKED" = 1 ] && [ "$rc" != 3 ]; then echo "mainnet: ERROR — replace ended (exit $rc) with Mainnet NO LONGER SERVED as checked" >&2; exit 3; fi' EXIT
+    #: A SWITCH INTERRUPTED (killed, the machine rebooted, a way back that failed — dossier 80, constat 3 and §10.2), or
+    #: `current` not the release applied: A, the release kept and marked, put back first — the jobs of the release
+    #: abandoned stopped. It does not come back: Mainnet is not served as checked. Never « already served »
     pending=$(switching_to)
-    if [ -n "$pending" ]; then
-      say "a switch to ${pending:0:8} was interrupted: ${OLD:0:8}, the release kept, put back first"
-      if ! bash "$SELF" switch "$OLD"; then
-        echo "mainnet: ERROR — a switch to ${pending:0:8} was interrupted and ${OLD:0:8} did not come back: Mainnet is NO LONGER SERVED as checked" >&2
+    if [ -n "$pending" ] || [ "$(readlink "$SRV/current" 2>/dev/null || true)" != "$SRV/releases/$OLD" ]; then
+      UNCHECKED=1
+      say "a switch to ${pending:-another release} was not finished: ${OLD:0:8}, the release kept, put back first"
+      if ! bash "$SELF" switch "$OLD" back; then
+        echo "mainnet: ERROR — ${OLD:0:8} did not come back: Mainnet is NO LONGER SERVED as checked" >&2
         exit 3
       fi
+      UNCHECKED=0
+      if [ "$OLD" = "$NEW" ]; then say "taken back: ${OLD:0:8} served, checked"; exit 0; fi
     fi
     [ "$OLD" != "$NEW" ] || refuse "$NEW is already the served release"
     #: 2. A REALLY SERVED, AND MARKED SO: the way back to it is never blocked
@@ -807,8 +833,9 @@ case "$VERB" in
       0) say "replaced: ${OLD:0:8} → ${NEW:0:8}"; exit 0 ;;
       1) refuse "$NEW refused before any of its gestures — nothing stopped, ${OLD:0:8} still served" ;;
     esac
+    UNCHECKED=1
     say "the switch to ${NEW:0:8} stopped past its first gesture (exit $rc) — ${OLD:0:8} put back (trading closed)"
-    if bash "$SELF" switch "$OLD"; then refuse "$NEW refused; ${OLD:0:8} served again"; fi
+    if bash "$SELF" switch "$OLD" back; then UNCHECKED=0; refuse "$NEW refused; ${OLD:0:8} served again"; fi
     echo "mainnet: ERROR — $NEW refused and ${OLD:0:8} did not come back: Mainnet is NO LONGER SERVED" >&2
     exit 3
     ;;
@@ -816,10 +843,24 @@ case "$VERB" in
     #: REPLACE'S OWN STEP, RUN AS ITS CHILD (dossier 80, §4): the release served replaced IN PLACE by <sha>, proven and
     #: built — nothing that is the same for both (the site, the user, the folders, the landing) ever removed. Exits:
     #: 0 switched, checked · 1 refused before any gesture, nothing changed · any other: stopped past its first gesture,
-    #: `current` and the units maybe of either release — `replace` switches back to the release kept
+    #: `current` and the units maybe of either release — `replace` switches back to the release kept.
+    #: FORWARD (`switch <sha>`), only from the release served and marked: a job of it running refuses (§10.1). BACK
+    #: (`switch <sha> back`), only to the release kept (before.txt's sha=): the jobs of the release abandoned stopped,
+    #: never a refusal; one that does not stop ends it past its first gesture, its marker kept
     release_of "${2:-}"
+    MODE=${3:-forward}
+    case "$MODE" in forward|back) ;; *) refuse "\`switch <sha>\` or \`switch <sha> back\`" ;; esac
     applied || refuse "Mainnet is not applied: nothing to switch"
     [ ! -e "$METC/trading.env" ] || refuse "trading is open ($METC/trading.env present) — nothing stopped"
+    KEPT=$(sed -n 's/^sha=//p' "$BEFORE")
+    if [ "$MODE" = forward ]; then
+      [ -z "$(switching_to)" ] || refuse "a switch to $(switching_to) is not finished: \`replace\` takes it back first — nothing stopped"
+      [ "$(readlink "$SRV/current" 2>/dev/null || true)" = "$SRV/releases/$KEPT" ] \
+        || refuse "\`current\` is not the release applied (${KEPT:0:8}) — nothing stopped"
+      [ -f "$SERVED/$KEPT" ] || refuse "the release served (${KEPT:0:8}) is not marked « served here » — nothing stopped"
+    else
+      [ "$SHA" = "$KEPT" ] || refuse "back: only to the release kept (${KEPT:0:8}) — nothing stopped"
+    fi
     proof_holds "$SHA" || refuse "no proof for $SHA: $PROOF_WHY — nothing stopped"
     if [ ! -x "$MPY" ] || [ ! -d "$REL/.mainnet-units" ]; then refuse "release $REL not built — nothing stopped"; fi
     landing_lock
@@ -834,7 +875,8 @@ case "$VERB" in
     #: 3 (first). BEFORE.TXT SAYS THE SWITCH BEFORE ANY GESTURE: interrupted, `check` never reads it served
     before_set switching "$SHA"
     #: 2. THE TRIGGERS STOPPED, THEN EVERY OTHER SERVICE READ STOPPED (constat 4): a job running (a facts pass of up to
-    #: 54 min, a render) runs the served code — `activating`, `deactivating` or `active` refuse, the triggers started again
+    #: 54 min, a render) runs the code `current` names — forward, `activating`, `deactivating` or `active` refuse, the
+    #: triggers started again; back, each one stopped (systemd's stop, bounded by its TimeoutStopSec, then SIGKILL)
     stopped=""
     for f in "$UNITS_DIR"/openinterests-mainnet-*.timer "$UNITS_DIR"/openinterests-mainnet-*.path; do
       [ -f "$f" ] || continue
@@ -842,20 +884,18 @@ case "$VERB" in
       if [ "$("$SYSTEMCTL" is-active "$name" || true)" = active ]; then stopped="$stopped $name"; fi
       "$SYSTEMCTL" stop "$name"
     done
-    busy=""
-    for f in "$UNITS_DIR"/openinterests-mainnet-*.service; do
-      [ -f "$f" ] || continue
-      name=$(basename "$f")
-      case "$name" in *@.service) continue ;; esac
-      permanent "$name" && continue
-      st=$("$SYSTEMCTL" is-active "$name" || true)
-      case "$st" in inactive|failed) ;; *) busy="$busy $name ($st)" ;; esac
-    done
-    if [ -n "$busy" ]; then
+    busy=$(running_jobs signer)
+    if [ -n "$busy" ] && [ "$MODE" = forward ]; then
       for name in $stopped; do "$SYSTEMCTL" start "$name"; done
       before_set switching
       TOUCHED=0
-      refuse "a job of the served release still runs:$busy — its triggers started again, nothing of ${SHA:0:8} done"
+      refuse "a job of the served release still runs: $(echo $busy) — its triggers started again, nothing of ${SHA:0:8} done"
+    fi
+    if [ -n "$busy" ]; then
+      say "the jobs of the release abandoned stopped: $(echo $busy)"
+      for name in $(echo "$busy" | awk '{print $1}'); do "$SYSTEMCTL" stop "$name" || true; done
+      busy=$(running_jobs signer)
+      if [ -n "$busy" ]; then echo "mainnet: a job of the release abandoned did not stop: $(echo $busy)" >&2; exit 4; fi
     fi
     #: 4. THE THREE PERMANENT SERVICES STOPPED: no process of the release served runs when `current` names <sha>, none
     #: starts on the other's definitions (constats 2 and 4) — then the gestures `apply` makes, the same function
@@ -897,6 +937,18 @@ case "$VERB" in
     done
     prune_landings
     say "landing of $2 in place at $HOME_SITE"
+    ;;
+  idle)
+    #: READ ONLY, BEFORE TRADING IS CLOSED (dossier 80, §10.1): a job of the served release running would refuse the
+    #: switch after the swap closed trading — said here, each one named, nothing done
+    applied || refuse "Mainnet is not applied here"
+    busy=$(running_jobs)
+    if [ -n "$busy" ]; then
+      echo "mainnet: a job of the served release runs — run the swap again once it ends:"
+      echo "$busy" | sed 's/^/  /'
+      exit 1
+    fi
+    say "idle: no job of the served release runs"
     ;;
   rollback)
     applied || refuse "no $BEFORE: Mainnet was not applied by this script"
@@ -953,7 +1005,7 @@ case "$VERB" in
     say "SSH keys pinned again; the check passes"
     ;;
   *)
-    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|replace <sha>|switch <sha>|landing <sha>|rollback|keys" >&2
+    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|replace <sha>|switch <sha> [back]|idle|landing <sha>|rollback|keys" >&2
     exit 2
     ;;
 esac
