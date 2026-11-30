@@ -2817,6 +2817,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .page.tri{display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;padding:0}
  .lp{display:block;position:sticky;top:67px;align-self:start;max-height:calc(100vh - 67px);overflow:auto;border-right:1px solid var(--oi-line)}
  .lp .board{display:block;margin-top:0}.lp .rd,.lp .board>.rd{display:block}.lp .row{padding-left:6px;padding-right:12px}
+ .lp .cdsc{white-space:normal}
  .tri .chartbox{height:540px}
  /* THE NARROW CENTRE OF THREE COLUMNS: the figures under the name, the Mark beside two rows of the four others */
  .dh.pf .hrow{gap:12px 14px}
