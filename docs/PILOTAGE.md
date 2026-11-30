@@ -16,9 +16,23 @@ produit — Design, Build, Test, Release, Learn, Improve — et un système cons
 dès sa mise en service : ni seuil de trades, ni durée d'observation, ni condition économique, ni ouverture
 progressive, ni interrupteur d'exposition. La mesure des résultats, nette de coûts, commence avec le fonctionnement du
 système ; l'amélioration continue repose à la fois sur les résultats des systèmes, l'expérience et l'usage réel du
-produit, sans infrastructure de recherche. Le premier système, RDT Swing, et son administration sont cadrés dans
+produit, sans infrastructure de recherche. L'administration des systèmes est cadrée dans
 `openinterests-reviews/77-trade-like-a-machine/v2/17-checkpoint-final.md` ; la construction est autorisée (Vincent,
 2026-11-30), les maquettes de chaque interface lui reviennent avant leur implémentation.
+
+**Le premier système est un playbook par niveaux** (direction stratégique validée par Vincent le 2026-11-30, cadrage
+`openinterests-reviews/81-trading-intelligence/CADRAGE.md`, révision 3). Il remplace RDT Swing, la transcription de
+RealDayTrading, dont la version 1 ne proposait aucune idée en 180 jours sur 54 marchés. Ses cinq arbitrages : la
+fidélité à RealDayTrading est quittée ; le contexte journalier et le marché de référence informent et classent, sans
+veto de sens universel ; quatre configurations en version 1 — Pullback, Continuation, Range, Range Breakout —, le
+retournement reporté ; détection en 4 heures, contexte journalier, validité propre à chaque configuration ; un trading
+systématique multi-actifs, sur quelques jours à quelques semaines, préparé et géré sans surveillance permanente.
+**Cette validation porte sur la direction, pas sur les règles** : aucune règle d'idée n'est décidée. L'objet central
+est l'hypothèse de trade persistante — un marché, un sens, un scénario, un déclencheur, une invalidation, un objectif,
+une identité stable —, qui est Watching, Ready ou terminée ; les quatre noms restent ceux de l'Admin, le Retail dit le
+scénario en clair (« Break above $281 »). État de la spécification : `81-trading-intelligence/EXAMEN.md` (définitions
+éprouvées sur des graphiques réels, pas encore implémentables) ; premier lot, sans dépendance aux règles : l'assemblage
+des lectures de marché existantes (`81-trading-intelligence/LOT-1-MARKET-INTELLIGENCE.md`).
 
 **Une app pour aider les traders à suivre facilement un process de trading de
 bout en bout, de la découverte des opportunités à l'exécution, en passant par
