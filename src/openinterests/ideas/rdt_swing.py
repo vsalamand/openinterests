@@ -176,25 +176,42 @@ def _extreme(daily: list, s: int) -> D:
 
 # == M1 · MARKET ======================================================================================================
 
-def market(daily: list, four_h: list, rules, instant_ms: int, *, mode: str, reference: str) -> dict:
+def market(daily: list, four_h: list, rules, instant_ms: int, *, mode: str, reference: str,
+           prior: "dict | None" = None) -> dict:
     """M1 for one reference (in absolute-trend, the asset itself): the background state, the score `n` and the aligned
     score `a`, the countermove and the window, the size factor — at the 4h close `instant_ms`.
 
-    THE STATE IS REPLAYED close by close FROM THE FIRST CANDLE HYPERLIQUID SERVES FOR THE REFERENCE, always the same
-    anchor (rev. 5, M1-14): the caller passes the whole history, never a sliding window. A 4h history shorter than the
-    start point's lookback cannot say the state: the score and the countermove are then « not evaluable »; a daily
-    history shorter than the longest background SMA makes the whole market « not evaluable ».
+    THE STATE OF M1 IS CARRIED BY THE REGISTRY (rev. 5, M1-14): Hyperliquid serves a sliding window of candles, so no
+    replay has a fixed anchor. `prior` is this reference's market output at an earlier close, read back from the
+    registry: its `carry` (the countermove alive or last, its frozen start point and ATR_j, the window, the point after
+    which the next start point is searched, the last background) is continued over the closes since. Without a prior
+    — the first close of a version — the state is computed from the history given. The output's `carry` is the next
+    close's prior: JSON-safe, written to the registry with the rest. A close « not evaluable » keeps the prior's carry
+    unchanged, so the next close resumes from it.
 
-    A MISSING 4h CANDLE makes « not evaluable » only what reads it (rev. 5, M1-12): the score (and so the turn and the
-    window's early close by `a`) at the closes whose 12 candles hold it; the transitions that read no score — a close
-    beyond the frozen start point, a countermove's start, its 60 candles, a background change — are judged at every
-    close present; the durations run on (03, « Cas limites »; M1-3). No countermove starts at a close whose background
-    cannot be computed (M2-8). The window covers the turn's close and the five after it (M1-2)."""
+    The 4h candles given must cover the start point's lookback (`start_point_lookback_days`) before the first close
+    computed; else the countermove and the window are « not evaluable » (`countermove_evaluable` false: never « no
+    countermove », M2-10). A daily history shorter than the longest background SMA makes the whole market « not
+    evaluable ».
+
+    A MISSING CANDLE makes « not evaluable » only the measures that read it (M1-12, M1-15): the score (and so the turn
+    and the window's early close by `a`) at the closes where a box reads it; the transitions that read no score — a
+    close beyond the frozen start point, a countermove's start, its 60 candles, a background change — are judged at
+    every close present; the durations run on (03, « Cas limites »; M1-3). No countermove starts at a close whose
+    background cannot be computed (M2-8). The window covers the turn's close and the five after it (M1-2)."""
     r = _rules(rules)
     out = r.identity(mode=mode, kind="market", instant_ms=instant_ms)
     out.update(reference=reference, state=NOT_EVALUABLE, n=None, a=None, boxes=None, penalties=None,
                countermove=None, last_countermove=None, window=None, window_open=False, plans_allowed=False,
-               factor=None, events=[], reason=None)
+               countermove_evaluable=False, factor=None, events=[], reason=None, carry=None)
+    carried = None
+    if prior is not None:
+        if (prior.get("sha256"), prior.get("reference"), prior.get("mode")) != (r.doc["sha256"], reference, mode):
+            raise ValueError("a prior state is this reference's market output under the same version and mode")
+        carried = prior.get("carry")
+        if carried is not None and carried["close_ms"] >= instant_ms:
+            raise ValueError(f"the prior state is at {carried['close_ms']}, not before {instant_ms}")
+        out["carry"] = carried                       # until this close is computed, the state stays the prior's
     try:
         daily = _present(daily, DAY, instant_ms)
         four_h = _present(four_h, r.step, instant_ms)
@@ -203,18 +220,21 @@ def market(daily: list, four_h: list, rules, instant_ms: int, *, mode: str, refe
         out["reason"] = str(exc)
         return out
     out["state"] = state
-    need = r.n("M1", "start_point_lookback_days") * r.per_day
-    if not four_h or (instant_ms - four_h[0]["t"]) // r.step < need:
-        out["reason"] = (f"the 4h history read is shorter than the {need} candles the start point reads: M1 replays "
-                         "from the first candle Hyperliquid serves")
+    lookback = r.n("M1", "start_point_lookback_days") * r.per_day
+    first = carried["close_ms"] if carried else (four_h[0]["t"] if four_h else instant_ms)
+    covered = bool(four_h) and (four_h[0]["t"] <= first - (lookback - 1) * r.step if carried else
+                                (instant_ms - four_h[0]["t"]) // r.step >= lookback)
+    if not covered:
+        out["reason"] = (f"the 4h history given does not cover the {lookback} candles the start point reads: the "
+                         "countermove and the window are not evaluable")
         return out
     try:
-        replay = _Replay(daily, four_h, r)
-        replay.run(instant_ms)
+        replay = _Replay(daily, four_h, r, carried)
+        replay.run(first, instant_ms)
     except _NOT_EVALUABLE as exc:
         out["reason"] = str(exc)
         return out
-    out["events"] = replay.events
+    out.update(events=replay.events, countermove_evaluable=True, carry=replay.carry(instant_ms))
     last = replay.last
     scored = last is not None and last["t"] == instant_ms and last["n"] is not None
     if scored:
@@ -224,7 +244,7 @@ def market(daily: list, four_h: list, rules, instant_ms: int, *, mode: str, refe
     cm = replay.last_cm
     window_open = replay.window is not None and replay.window["closed_ms"] is None
     if cm is not None:
-        shown = {k: (_s(v) if isinstance(v, D) else v) for k, v in cm.items()}
+        shown = _json_cm(cm)
         if cm["ended_ms"] is None or cm["ended_ms"] == instant_ms or (window_open and cm["turn_ms"]):
             out["countermove"] = shown
         else:
@@ -235,6 +255,10 @@ def market(daily: list, four_h: list, rules, instant_ms: int, *, mode: str, refe
     out["plans_allowed"] = replay.cm is not None or window_open
     out["factor"] = _s(_factor(last["a"] if scored else None, r)) if window_open else None
     return out
+
+
+def _json_cm(cm: dict) -> dict:
+    return {k: (_s(v) if isinstance(v, D) else v) for k, v in cm.items()}
 
 
 def _factor(a, r: Rules):
@@ -256,21 +280,38 @@ def _background(daily: list, at_ms: int, r: Rules) -> str:
     return {LONG: UP, SHORT: DOWN}.get(side, RANGE)
 
 
+_CM_DECIMALS = ("start_close", "atr_j", "threshold")
+
+
 class _Replay:
     """The reference's 4h closes, one after the other, on the present candles (`f`); `cm` the countermove alive,
-    `window` the last window."""
+    `last_cm` the last one, `window` the last window, `search_from` the opening from which the next start point is
+    searched (03 M1, rule 4), `prev_state` the last background judged — together, the carried state."""
 
-    def __init__(self, daily, four_h, r: Rules):
+    def __init__(self, daily, four_h, r: Rules, carried: "dict | None"):
         self.daily, self.f, self.r = daily, four_h, r
         self.events, self.cm, self.last_cm, self.window, self.last = [], None, None, None, None
-        self.search_after = -1                      # 03 M1 rule 4: the next H only on the candles after this index
+        self.search_from, self.prev_state = None, None
+        if carried:
+            if carried.get("countermove"):
+                self.last_cm = {k: (D(v) if k in _CM_DECIMALS and v is not None else v)
+                                for k, v in carried["countermove"].items()}
+                self.cm = self.last_cm if carried["countermove_alive"] else None
+            self.window = dict(carried["window"]) if carried.get("window") else None
+            self.search_from, self.prev_state = carried["search_from_ms"], carried["prev_state"]
         self.ha = ms.heikin_ashi(four_h)
         closes = [x["c"] for x in four_h]           # the EMAs on the closes present, in order (M1-12)
         fast, slow = r.n("M1", "turn_ema_fast"), r.n("M1", "turn_ema_slow")
         self.ema_fast = _aligned(ema(closes, fast), fast) if len(closes) >= fast else {}
         self.ema_slow = _aligned(ema(closes, slow), slow) if len(closes) >= slow else {}
         self._big = _big_candles(four_h, r)
-        self._atr = {}
+        self._cache = {}
+
+    def carry(self, close_ms: int) -> dict:
+        """The state at `close_ms`, for the next close: JSON-safe."""
+        return {"close_ms": close_ms, "prev_state": self.prev_state, "search_from_ms": self.search_from,
+                "countermove": _json_cm(self.last_cm) if self.last_cm else None,
+                "countermove_alive": self.cm is not None, "window": dict(self.window) if self.window else None}
 
     def atr_j(self, at_ms: int) -> D:
         """`_atr_j` at `at_ms`, computed once per day: it reads only the daily candles closed then."""
@@ -281,21 +322,21 @@ class _Replay:
         return self._daily(("state", at_ms // DAY), lambda: _background(self.daily, at_ms, self.r))
 
     def _daily(self, key, compute):
-        if key not in self._atr:
+        if key not in self._cache:
             try:
-                self._atr[key] = compute()
+                self._cache[key] = compute()
             except _NOT_EVALUABLE as exc:
-                self._atr[key] = exc
-        got = self._atr[key]
+                self._cache[key] = exc
+        got = self._cache[key]
         if isinstance(got, Exception):
             raise ms.NotEvaluable(str(got))
         return got
 
-    def run(self, instant_ms: int):
-        """Every 4h close from the first candle's to `instant_ms`, a missing candle included."""
+    def run(self, first_slot: int, instant_ms: int):
+        """Every 4h close from the one of the candle opening at `first_slot` to `instant_ms`, a missing candle
+        included."""
         step, at = self.r.step, {k["t"]: i for i, k in enumerate(self.f)}
-        prev_state = None
-        for slot in range(self.f[0]["t"], instant_ms - step + 1, step):
+        for slot in range(first_slot, instant_ms - step + 1, step):
             t = slot + step
             i = at.get(slot)
             state = None
@@ -304,9 +345,9 @@ class _Replay:
                     state = self.background(t)
                 except _NOT_EVALUABLE:
                     state = None
-            changed = state is not None and prev_state is not None and state != prev_state
+            changed = state is not None and self.prev_state is not None and state != self.prev_state
             if state is not None:
-                prev_state = state
+                self.prev_state = state
             n, a, boxes, penalties = None, None, None, None
             if i is not None:
                 try:
@@ -322,20 +363,16 @@ class _Replay:
     def _event(self, t, name, **kw):
         self.events.append({"event": name, "at_ms": t, **{k: _s(v) if isinstance(v, D) else v for k, v in kw.items()}})
 
-    def _index_before(self, t) -> int:
-        """The index of the last candle closed at `t`: the next start point is searched after it (03 M1, rule 4)."""
-        return len(_upto(self.f, self.r.step, t)) - 1
-
     def _close_window(self, t, why):
         self.window.update(closed_ms=t, reason=why)
         self._event(t, "window_closed", reason=why)
-        self.search_after = self._index_before(t)
+        self.search_from = t                        # the next start point among the candles opening from now
 
     def _end_cm(self, t, why):
         self.cm.update(ended_ms=t, end_reason=why)
         self._event(t, f"{self.cm['kind']}_ended", reason=why)
         self.cm = None
-        self.search_after = self._index_before(t)
+        self.search_from = t
 
     def _step(self, i, t, state, a, changed):
         """One close: `i` its candle's index, or None when it is missing; `state` the background or None when not
@@ -375,8 +412,8 @@ class _Replay:
         if i is None or s is None:
             return
         lookback = r.n("M1", "start_point_lookback_days") * r.per_day
-        first = max(self.search_after + 1, i - lookback + 1)
-        span = [x for x in range(first, i + 1) if f[x]["t"] > f[i]["t"] - lookback * r.step]
+        span = [x for x in range(max(0, i - lookback + 1), i + 1) if f[x]["t"] > f[i]["t"] - lookback * r.step
+                and (self.search_from is None or f[x]["t"] >= self.search_from)]
         if not span:
             return
         j = max(span, key=lambda x: (f[x]["c"] * s, x))      # equal extremes: the most recent (rev. 5, M1-4)
@@ -452,7 +489,7 @@ def _score(rp: _Replay, i: int) -> tuple:
     boxes["net_move"] = 1 if move > edge else -1 if move < -edge else 0
     # the pivots known on the 4h candles of the last `start_point_lookback_days` days (rev. 5, M1-5)
     days = r.n("M1", "start_point_lookback_days")
-    span = [k for k in f[max(0, i - days * r.per_day):i + 1] if k["t"] > f[i]["t"] - days * DAY]
+    span = _run(f[:i + 1], r.step, t, days * r.per_day)    # all present (M1-15)
     side_n = r.n("M1", "pivot_side_candles")
     lows = [p for _, p in ms.pivots(span, side_n, "low")][-2:]
     highs = [p for _, p in ms.pivots(span, side_n, "high")][-2:]
@@ -470,11 +507,13 @@ def _score(rp: _Replay, i: int) -> tuple:
     nh = r.n("M1", "heikin_ashi_candles")
     colours = {_green(k) for k in rp.ha[i - nh + 1:i + 1]}
     boxes["heikin_ashi"] = colours.pop() if len(colours) == 1 else 0
-    boxes["big_candle"] = 0
-    for j in range(i, -1, -1):                        # the last big candle: its colour unless retraced by half since
-        if rp._big[j] is not None:
-            boxes["big_candle"] = _green(f[j]) if rp._big[j] > i else 0
-            break
+    # the last big candle: its colour unless retraced by half since; the box reads from the candles its mean reads to
+    # this close (or every candle, when none was big), all present (M1-15)
+    j = next((j for j in range(i, -1, -1) if rp._big[j] is not None), None)
+    read_from = j - r.n("M1", "big_candle_average_period") if j is not None else 0
+    if f[i]["t"] - f[read_from]["t"] != (i - read_from) * r.step:
+        raise ms.Gap("a 4h candle is missing among those the big-candle box reads")
+    boxes["big_candle"] = 0 if j is None else _green(f[j]) if rp._big[j] > i else 0
     green = [k["v"] for k in win if _green(k) > 0]
     red = [k["v"] for k in win if _green(k) < 0]
     box = 0
@@ -494,11 +533,9 @@ def _score(rp: _Replay, i: int) -> tuple:
     penalties = {}
     rng = max(k["h"] for k in win) - min(k["l"] for k in win)
     penalties["compression"] = rng <= r("M1", "penalty_compression_range_atr_daily") * atr
-    last_day = _run(rp.daily, DAY, t, 1)[0]           # the last UTC day closed, against the days present before it
     med_n = r.n("M1", "penalty_volume_median_days")
-    before = _upto(rp.daily, DAY, t)[-1 - med_n:-1]
-    if len(before) < med_n:
-        raise ms.TooShort(f"the volume penalty reads {med_n + 1} daily candles")
+    days_read = _run(rp.daily, DAY, t, med_n + 1)    # the last UTC day closed and the days before it, all present
+    last_day, before = days_read[-1], days_read[:-1]
     penalties["volume"] = last_day["v"] < r("M1", "penalty_volume_ratio") * _median([k["v"] for k in before])
     for hit in penalties.values():
         if hit and n:
@@ -547,6 +584,9 @@ def selection(asset: dict, market_out: dict, rules, instant_ms: int, *, referenc
     if s is None:
         out.update(status=EMPTY, reason="range: no direction")
         return out
+    if not market_out.get("countermove_evaluable", True):
+        out["reason"] = "the reference's countermove is not evaluable"          # never « no countermove » (M2-10)
+        return out
     if not market_out["plans_allowed"]:
         out.update(status=EMPTY, reason="no countermove and no window open")
         return out
@@ -594,7 +634,9 @@ def _box_liquid(c):
 
 
 def _box_history(c):
-    n = len(c["daily"])
+    # the days since the market's first daily candle, to the last one closed (rev. 5, M2-9)
+    last = _run(c["daily"], DAY, c["instant"], 1)[0]
+    n = (last["t"] - c["daily"][0]["t"]) // DAY + 1
     return (PASS if n >= c["r"].n("M2", "history_min_daily_candles") else FAIL), n
 
 
@@ -921,7 +963,9 @@ def _cancel(lv: dict, market_out: dict, armed: dict, r: Rules, instant_ms: int, 
     else:
         if _side(market_out["state"]) != s:
             return "background_changed"
-        if not market_out["plans_allowed"]:
+        if not market_out.get("countermove_evaluable", True):
+            unjudged = True                                  # the countermove's end not judged (M2-10)
+        elif not market_out["plans_allowed"]:
             cm = market_out.get("countermove") or market_out.get("last_countermove")
             if cm and cm.get("end_reason") and cm.get("end_reason") != "turn":
                 return f"countermove_ended:{cm['end_reason']}"      # its own reason, never « window closed »

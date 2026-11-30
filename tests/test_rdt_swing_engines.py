@@ -265,14 +265,21 @@ def test_an_old_hole_never_switches_a_market_off():
     assert m["state"] == "up" and m["n"] is not None
 
 
-def test_an_old_4h_hole_never_makes_the_daily_boxes_unevaluable():
-    # M1-13: the daily boxes read no 4h candle; an old 4h hole is read by no 4h box at this close either
+def test_an_old_4h_hole_is_read_by_no_daily_box_nor_by_the_4h_compression_window():
+    # M1-13: the daily boxes read no 4h candle; the Compression bonus reads the last 12 4h candles only — evaluable
+    # with a hole 1 270 candles back, « not evaluable » with one among its 12
     m = _chain()[0]
     daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
-    asset = {"coin": "X", "daily": daily, "four_h": four[:100] + four[101:], "volume_24h_usd": D(6_000_000),
-             "volume_x_24h": D("1.3"), "levels": []}
-    sel = rs.selection(asset, m, RULES, instant)
-    assert sel["status"] != "not_evaluable" and sel["box"] == "orderly_daily"
+
+    def asset(four_h):
+        return {"coin": "X", "daily": daily, "four_h": four_h, "volume_24h_usd": D(6_000_000),
+                "volume_x_24h": D("1.3"), "levels": []}
+
+    old = rs.selection(asset(four[:100] + four[101:]), m, RULES, instant)
+    assert old["status"] != "not_evaluable" and old["box"] == "orderly_daily"
+    assert old["bonuses"]["compression"] is not None
+    recent = rs.selection(asset(four[:-5] + four[-4:]), m, RULES, instant)
+    assert recent["bonuses"]["compression"] is None
 
 
 def test_too_short_a_history_for_an_event_is_not_evaluable_never_no_event():
@@ -283,12 +290,83 @@ def test_too_short_a_history_for_an_event_is_not_evaluable_never_no_event():
 
 
 def test_a_4h_history_shorter_than_the_rules_read_is_not_evaluable():
-    # M1-14: the replay starts at the first candle Hyperliquid serves; a window shorter than the start point's
-    # lookback cannot say the state of M1
+    # M2-10: under the start point's lookback, the Repli and the window are « not evaluable », never « no Repli »: the
+    # selection is not evaluable (never empty), and an armed plan is not cancelled for that alone
     daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
     m = rs.market(daily, four[-30:], RULES, instant, mode="absolute-trend", reference="X")
-    assert (m["state"], m["n"], m["plans_allowed"]) == ("up", None, False)
+    assert (m["state"], m["n"], m["plans_allowed"], m["countermove_evaluable"]) == ("up", None, False, False)
     assert "history" in m["reason"]
+    asset = {"coin": "X", "daily": daily, "four_h": four, "volume_24h_usd": D(6_000_000), "volume_x_24h": D("1.3"),
+             "levels": []}
+    assert rs.selection(asset, m, RULES, instant)["status"] == "not_evaluable"
+    armed = {"side": "long", "s": 1, "I": "100", "setup_id": "compression"}
+    pl = rs.planning(_kept(), m, RULES, instant, daily=daily, four_h=four, levels=[], tick="0.01", armed=armed)
+    assert pl["status"] == "not_verified"
+
+
+# -- the second review of #1584 (03 rev. 5, M1-14 rewritten, M1-15, M2-9, M2-10) -------------------------------------
+
+def test_a_hole_among_the_pivots_candles_makes_the_score_not_evaluable():
+    # M1-15: box 2 reads the 4h candles of the last 10 days; a hole 30 candles back is among them (not among the 13)
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+    assert rs.market(daily, four, RULES, instant, mode="absolute-trend", reference="X")["n"] is not None
+    m = rs.market(daily, four[:-30] + four[-29:], RULES, instant, mode="absolute-trend", reference="X")
+    assert m["n"] is None and m["state"] == "up"
+
+
+def test_a_hole_between_the_last_big_candle_and_now_makes_the_score_not_evaluable():
+    # M1-15: box 5 reads from the 20 candles before the last big candle to this close; a hole 70 candles back, after a
+    # big candle 80 back, is read by box 5 alone
+    daily, four = _series()
+    j = len(four) - 80
+    four = four[:j] + [dict(four[j], h=four[j]["c"] * D("1.05"))] + four[j + 1:]
+    instant = four[-1]["t"] + H4
+    assert rs.market(daily, four, RULES, instant, mode="absolute-trend", reference="X")["n"] is not None
+    m = rs.market(daily, four[:-70] + four[-69:], RULES, instant, mode="absolute-trend", reference="X")
+    assert m["n"] is None
+
+
+def test_the_volume_penalty_reads_its_21_days_contiguous():
+    # M1-15: a daily hole 18 days back is outside ATR_j's 15 candles but inside the penalty's 21
+    daily, four, instant = _cut(*_series(tail=PULLBACK), TURN)
+    m = rs.market(daily[:-18] + daily[-17:], four, RULES, instant, mode="absolute-trend", reference="X")
+    assert m["state"] == "up" and m["n"] is None
+
+
+def test_enough_history_counts_the_days_since_the_first_daily_candle():
+    # M2-9: 200 days since the market's first daily candle, one of them missing, is enough history
+    daily = [{"t": i * DAY, "o": D(10), "h": D(11), "l": D(9), "c": D(10), "v": D(1)} for i in range(200)]
+    ctx = {"r": rs.Rules(RULES), "daily": daily[:50] + daily[51:], "instant": 200 * DAY}
+    assert rs._box_history(ctx)[0] == "pass"
+
+
+def _json(x):
+    return json.loads(json.dumps(x))
+
+
+SAME = ("state", "n", "a", "boxes", "penalties", "countermove", "last_countermove", "window", "window_open",
+        "plans_allowed", "factor", "countermove_evaluable", "carry")
+
+
+@pytest.mark.parametrize("k", range(TURN - 3, TURN + 8))
+def test_the_next_close_from_the_prior_state_equals_the_full_replay(k):
+    # M1-14: the state of M1 is carried by the registry — the output at close k, read back as JSON, continues on the
+    # candles closed since (here a sliding window of the last 200 4h candles) to the same output as a full replay
+    daily, four, _ = _cut(*_series(tail=PULLBACK), k + 1)
+    prior = _json(rs.market(daily, four[:-1], RULES, four[-1]["t"], mode="absolute-trend", reference="X"))
+    instant = four[-1]["t"] + H4
+    full = rs.market(daily, four, RULES, instant, mode="absolute-trend", reference="X")
+    step = rs.market(daily, four[-200:], RULES, instant, mode="absolute-trend", reference="X", prior=prior)
+    assert {f: step[f] for f in SAME} == {f: _json(full)[f] for f in SAME}
+    assert full["carry"]["close_ms"] == instant
+
+
+def test_a_prior_state_on_a_window_too_short_for_the_start_point_is_not_evaluable():
+    # M2-10 with M1-14: the candles given must cover the start point's lookback before the first close continued
+    daily, four, _ = _cut(*_series(tail=PULLBACK), TURN + 1)
+    prior = _json(rs.market(daily, four[:-1], RULES, four[-1]["t"], mode="absolute-trend", reference="X"))
+    m = rs.market(daily, four[-20:], RULES, four[-1]["t"] + H4, mode="absolute-trend", reference="X", prior=prior)
+    assert (m["countermove_evaluable"], m["plans_allowed"]) == (False, False)
 
 
 # -- the oracle's hand cases -----------------------------------------------------------------------------------------
@@ -388,7 +466,8 @@ def _market_from(given: dict, mode: str) -> dict:
     if cm:
         turned = cm.get("ended_by") in ("Support trouvé", "Rebond essoufflé")
         mine = {"kind": {"Repli": "pullback", "Rebond": "bounce"}[cm["kind"]],
-                "start_candle_ms": cm["extreme_candle_t"], "start_ms": cm["started_candle_t"] + H4, "turn_ms": cm["ended_candle_t"] + H4 if turned else None}
+                "start_candle_ms": cm["extreme_candle_t"], "start_ms": cm["started_candle_t"] + H4,
+                "turn_ms": cm["ended_candle_t"] + H4 if turned else None}
     alive = bool(cm) and cm.get("status") == "ongoing"
     return {"mode": mode, "state": STATE_BACK[given["background"]], "reference": given.get("reference"),
             "countermove": mine, "window_open": bool(window.get("open")),
