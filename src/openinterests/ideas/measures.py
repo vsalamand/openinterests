@@ -28,10 +28,12 @@ THE MEASURES ADDED HERE, as the specification reads them:
   0 otherwise — then the mean (n + 1 candles needed);
 - `relative_strength` (M2): `(ΔA ÷ ATR_A) − (ΔR ÷ ATR_R)` over a window from candle d (excluded) to candle f
   (included): ΔA and ΔR the close-to-close moves of the asset and its reference, the ATRs Wilder's KNOWN AT CANDLE d,
-  in the window's unit.
+  in the window's unit;
+- `student_t_quantile`: the quantile of Student's t that M9's one interval reads (03 rev. 5, M9-5).
 """
 from __future__ import annotations
 
+import math
 from decimal import Decimal
 
 from .indicators import TooShort, _need, atr_last, ema_last, high_before, true_range
@@ -39,7 +41,7 @@ from .strategies.sweep import last_pivot, pivots
 
 __all__ = ["Gap", "NotClosed", "NotEvaluable", "TooShort", "atr_last", "ema_last", "heikin_ashi", "high_before",
            "last_pivot", "low_before", "overlap_mean", "pivots", "relative_strength", "require_closed", "sma_last",
-           "true_range"]
+           "student_t_quantile", "true_range"]
 
 
 class NotEvaluable(Exception):
@@ -121,3 +123,57 @@ def relative_strength(asset: list, reference: list, d: int, f: int, n: int = 14)
     if not d < f:
         raise ValueError(f"window from {d} to {f} is empty")
     return _normalised_move(asset, d, f, n, "asset") - _normalised_move(reference, d, f, n, "reference")
+
+
+# -- Student's t, for the one interval of M9 (03 rev. 5, M9-5) --------------------------------------------------------
+
+def _betacf(a: float, b: float, x: float) -> float:
+    """The continued fraction of the regularized incomplete beta function (modified Lentz)."""
+    tiny, eps = 1e-300, 1e-16
+    qab, qap, qam = a + b, a + 1, a - 1
+    c, d = 1.0, 1 - qab * x / qap
+    d = 1 / (d if abs(d) > tiny else tiny)
+    h = d
+    for m in range(1, 400):
+        m2 = 2 * m
+        for aa in (m * (b - m) * x / ((qam + m2) * (a + m2)), -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))):
+            d = 1 + aa * d
+            d = 1 / (d if abs(d) > tiny else tiny)
+            c = 1 + aa / c
+            c = c if abs(c) > tiny else tiny
+            h *= d * c
+        if abs(d * c - 1) < eps:
+            break
+    return h
+
+
+def _betainc(a: float, b: float, x: float) -> float:
+    if x <= 0:
+        return 0.0
+    if x >= 1:
+        return 1.0
+    front = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1 - x))
+    if x < (a + 1) / (a + b + 2):
+        return front * _betacf(a, b, x) / a
+    return 1 - front * _betacf(b, a, 1 - x) / b
+
+
+def _t_cdf(t: float, df: int) -> float:
+    tail = 0.5 * _betainc(df / 2, 0.5, df / (df + t * t))
+    return 1 - tail if t >= 0 else tail
+
+
+def student_t_quantile(p, df: int) -> Decimal:
+    """The `p`-quantile (½ < p < 1) of Student's t with `df` degrees of freedom: bisection on its distribution
+    function, computed in binary floats and returned to 9 decimals (t(0.975, 1) = 12.706204736, t(0.975, 2) =
+    4.302652730)."""
+    p = float(p)
+    if not 0.5 < p < 1 or df < 1:
+        raise ValueError("a quantile above the median, with at least one degree of freedom")
+    lo, hi = 0.0, 1.0
+    while _t_cdf(hi, df) < p:
+        hi *= 2
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if _t_cdf(mid, df) < p else (lo, mid)
+    return Decimal(repr((lo + hi) / 2)).quantize(Decimal("1e-9"))

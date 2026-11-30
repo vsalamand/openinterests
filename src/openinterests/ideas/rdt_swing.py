@@ -24,14 +24,25 @@ CONVENTIONS (03, « Conventions »):
 - an output is a plain JSON-safe dict (numbers as Decimal strings) carrying its identity — `system_id`, `version`,
   `sha256`, `setup_id` (null before M3), `mode`, `kind`, `close_ms` — so that lots C4 and C5 write it to the registry
   (`ideas/registry.py`) unchanged. Nothing here writes the registry or schedules anything.
+
+THE FOUR MEASURING STEPS (lot C4, `17-checkpoint-final.md` §5: « Trigger, portefeuille théorique, politique du ticket,
+R net avec les frais du marché, témoin, un intervalle »): `signal` and `fill` (M6), `admit` and `book` (M7, with M4's
+daily debit: rev. 5, M4-2), `manage` (M8, the ticket's policy, the one that is graded), `evaluate`, `witness` and
+`aggregate` (M9); `measure_close` gives one universe's registry lines at one close, each with a deterministic `id`
+(a replayed close gives the same lines). Theoretical only: the costs are the market's fee rate — Hyperliquid's
+formula, `market/fees_formula.py`, never `orders/fees.py` — and the product's slippage model
+(`simulation/exp1/engine.py`), both read through the version file (`market_costs`), never a user's fills.
+
 """
 from __future__ import annotations
 
 import re
 from bisect import bisect_right
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from . import measures as ms
+from ..market import fees_formula
+from ..simulation.exp1.engine import MODELS, slip_for_rank
 from ..simulation.strategy_ema import ema
 
 D = Decimal
@@ -985,3 +996,638 @@ def _cancel(lv: dict, market_out: dict, armed: dict, r: Rules, instant_ms: int, 
     if lv["status"] != "level":
         unjudged = True
     return NOT_EVALUABLE if unjudged else None
+
+
+# =====================================================================================================================
+# LOT C4 · MEASURE — Trigger (M6), System Risk (M7), the ticket's policy (M8), Evaluation (M9). Theoretical only: what
+# the system would have done, never what a user did; nothing here reads a journal, a portfolio, an order or an account.
+# The trade's lines go to the registry (`ideas/registry.py`) with a deterministic `id`, so that a close replayed on the
+# same inputs writes the same lines and none twice. No comparison is computed (17-checkpoint-final.md §0): only the
+# result under the ticket's policy, its witness and one interval.
+# =====================================================================================================================
+
+HOUR = 3_600_000
+#: the values a version file may give `M9.fee_per_side_other_dex` and `M6.slippage`: the product's own models, named
+PRODUCT_FEES = "product-formula"            # market/fees_formula.py on the market's deployerFeeScale and growthMode
+PRODUCT_SLIPPAGE = "product-pessimistic"    # simulation/exp1/engine.py: slip_for_rank(rank, pessimistic), MODELS
+ADMITTED, ALREADY_HELD, PORTFOLIO_FULL, DEBIT_REACHED = ("admitted", "already_held", "portfolio_full",
+                                                         "daily_debit_reached")
+FILLED, UNFILLED, PENDING, OPEN, ENDED = "filled", "unfilled", "pending", "open", "ended"
+STOP, TARGET, FORCED_END = "stop", "target", "forced_end"
+TOO_FEW_WINDOWS = "too_few_windows"
+
+
+def _raw(r: Rules, section: str, name: str):
+    """A parameter's value as written (a string names a model): « not evaluable » when the version has none."""
+    v = r.doc["parameters"].get(section, {}).get(name, {}).get("value")
+    if v is None:
+        raise _Missing(f"{section}.{name} has no value in {r.doc['id']} v{r.doc['version']}")
+    return v
+
+
+def _tick(x: D, tick: D, up: bool) -> D:
+    return (x / tick).to_integral_value(rounding=ROUND_CEILING if up else ROUND_FLOOR) * tick
+
+
+def _close_after(t_ms: int, r: Rules) -> int:
+    """The first 4h close at or after `t_ms`: the close at which what happened before `t_ms` is known."""
+    return -(-t_ms // r.step) * r.step
+
+
+def _trade_key(line: dict) -> str:
+    return f"{line['coin']}/{line['setup_id']}/{line['signal_ms']}"
+
+
+def _line_id(r: Rules, coin: str, setup: str, signal_ms: int, event: str) -> str:
+    """A trade line's identity: system, version, the signal it comes from, the event — deterministic, never a clock."""
+    return f"{r.doc['id']}/v{r.doc['version']}/{coin}/{setup}/{signal_ms}/{event}"
+
+
+def _mine(r: Rules, line: dict) -> bool:
+    return line.get("system_id") == r.doc["id"] and line.get("version") == r.doc["version"]
+
+
+# -- costs: the market's fees, the product's slippage model ---------------------------------------------------------
+
+def _model(x: float) -> D:
+    """A rate of the product's slippage model, written in basis points and computed in binary floats (3 × 1e-4 × 2 is
+    0.0006000000000000001): read back at twelve significant digits, its decimal value."""
+    return D(f"{x:.12g}")
+
+
+def market_costs(rules, coin: str, *, fees: "dict | None" = None, liquidity_rank: "int | None" = None) -> dict:
+    """03 M9 and 08 « Coûts » for one market: the taker fee per side — the first DEX's from the version; a deployed
+    market's by Hyperliquid's formula (`market/fees_formula.py`) on its public `deployer_fee_scale` and `growth_mode`,
+    when the version names that model — and the model's slippage at entry and at the stop — the product's pessimistic
+    model (`simulation/exp1/engine.py`) by the market's liquidity rank, when the version names it. A value the version
+    does not give makes the costs « not evaluable », with the reason: nothing is guessed."""
+    r = _rules(rules)
+    out = {"fee_rate": None, "fee_basis": None, "entry_slip": None, "stop_slip": None, "slippage_basis": None,
+           "reason": None}
+    try:
+        base = r("M9", "fee_per_side_first_dex")
+        if ":" not in coin:
+            fee, basis = base, "first DEX taker"
+        else:
+            how = _raw(r, "M9", "fee_per_side_other_dex")
+            if how != PRODUCT_FEES:
+                raise _Missing(f"M9.fee_per_side_other_dex names no known model: {how!r}")
+            scale = (fees or {}).get("deployer_fee_scale")
+            if scale is None:
+                raise _Missing(f"{coin}: deployer fee scale not published")
+            growth = bool((fees or {}).get("growth_mode"))
+            fee = fees_formula.deployed_taker(base, scale, growth)
+            basis = f"deployed market: scale {scale}" + (", growth mode" if growth else "") + " (not confirmed)"
+        how = _raw(r, "M6", "slippage")
+        if how != PRODUCT_SLIPPAGE:
+            raise _Missing(f"M6.slippage names no known model: {how!r}")
+        if liquidity_rank is None:
+            raise _Missing(f"{coin}: no liquidity rank")
+        out.update(fee_rate=_s(fee), fee_basis=basis,
+                   entry_slip=_s(_model(slip_for_rank(int(liquidity_rank), pessimistic=True))),
+                   stop_slip=_s(_model(MODELS["pessimistic"]["stop_slip"])),
+                   slippage_basis=f"product pessimistic model, liquidity rank {int(liquidity_rank)}")
+    except _NOT_EVALUABLE as exc:
+        out["reason"] = str(exc)
+    return out
+
+
+# == M6 · TRIGGER ======================================================================================================
+
+def signal(plan: dict, market_out: dict, rules, instant_ms: int, *, four_h: list, volume_x_4h,
+           now: "dict | None" = None) -> dict:
+    """M6's signal for one asset at the 4h close `instant_ms` (t0), from the plan armed at the previous close — its
+    `N` and its `E` (03 M6: « N calculé à la clôture précédente … et en deçà de la borne E de ce même plan »): the
+    reference's window open with its size factor set; the close of t0 strictly beyond `N` and not beyond `E` (a close
+    at `E` is a signal: rev. 5, M6-1); the 4h Volume × at least `signal_min_volume_x`. A close already beyond `E`: no
+    signal, the plan stays armed. `now`, the plan's M5 output at t0: cancelled there, no signal; not verified there,
+    « not evaluable ». The admission — M4's order, the debit, M7's places — is `admit`'s."""
+    r = _rules(rules)
+    out = r.identity(mode=plan["mode"], kind="signal", instant_ms=instant_ms, setup_id=plan.get("setup_id"))
+    out.update(coin=plan["coin"], side=plan["side"], s=plan["s"], status=NOT_EVALUABLE, reason=None, plan_armed=True,
+               close=None, factor=None, window=None, reference=market_out.get("reference"))
+    if plan.get("status") != "planned":
+        out.update(status="no_signal", reason="no plan armed", plan_armed=False)
+        return out
+    if now is not None and now.get("status") == "cancelled":
+        out.update(status="no_signal", reason=f"plan cancelled: {now.get('reason')}", plan_armed=False)
+        return out
+    if (now is not None and now.get("status") in (NOT_EVALUABLE, "not_verified")) or \
+            market_out.get("state") == NOT_EVALUABLE:
+        out["reason"] = "an input of this close is missing"
+        return out
+    if not market_out.get("window_open"):
+        out.update(status="no_signal", reason="window_closed")
+        return out
+    if market_out.get("factor") is None:
+        out.update(status="no_signal", reason="aligned_score_below")
+        return out
+    k = next((k for k in four_h if k["t"] + r.step == instant_ms), None)
+    if k is None:
+        out["reason"] = "the 4h candle closing at this instant is missing"
+        return out
+    s, c = plan["s"], k["c"]
+    out["close"] = _s(c)
+    if not _beyond(c, D(plan["N"]), s):
+        out.update(status="no_signal", reason="not_beyond_N")
+        return out
+    if _beyond(c, D(plan["E"]), s):
+        out.update(status="no_signal", reason="beyond_E")
+        return out
+    if volume_x_4h is None:
+        out["reason"] = "no 4h Volume x"
+        return out
+    if D(str(volume_x_4h)) < r("M6", "signal_min_volume_x"):
+        out.update(status="no_signal", reason="volume_x_below")
+        return out
+    win = market_out.get("window") or {}
+    out.update(status="signal", plan_armed=False, factor=market_out["factor"],
+               window=f"{market_out.get('reference')}@{win.get('opened_ms')}")
+    return out
+
+
+# == M7 · SYSTEM RISK ==================================================================================================
+
+def admit(signals: list, book_now: dict, rules, instant_ms: int) -> list:
+    """M4's debit and M7's System Risk for one universe at the close `instant_ms` (rev. 5, M4-2: the trigger holds
+    them): the signals, in M4's order at this instant, each admitted for `theoretical_risk_per_signal_r × factor`, or
+    logged « already held » (`positions_per_asset` taken on its asset, whatever the side: 03 « Cas limites »),
+    « portfolio full » (`max_open_positions_per_universe` places taken — an admitted signal not yet filled holds one:
+    rev. 5, M7-1) or « daily debit reached » (`entries_per_day_per_universe` admitted this UTC day). READING: when
+    several hold, the first in that order is the reason. `book_now`: `{"held": {coin: n}, "places": n,
+    "entries_today": n}`, as `book` reads it from the registry."""
+    r = _rules(rules)
+    held = dict(book_now.get("held", {}))
+    places, today = book_now.get("places", 0), book_now.get("entries_today", 0)
+    out = []
+    for x in signals:
+        coin = x["coin"]
+        if held.get(coin, 0) >= r.n("M7", "positions_per_asset"):
+            out.append({"coin": coin, "status": ALREADY_HELD, "weight_r": None})
+        elif places >= r.n("M7", "max_open_positions_per_universe"):
+            out.append({"coin": coin, "status": PORTFOLIO_FULL, "weight_r": None})
+        elif today >= r.n("M4", "entries_per_day_per_universe"):
+            out.append({"coin": coin, "status": DEBIT_REACHED, "weight_r": None})
+        else:
+            weight = r("M7", "theoretical_risk_per_signal_r") * D(str(x["factor"]))
+            out.append({"coin": coin, "status": ADMITTED, "weight_r": _s(weight)})
+            held[coin] = held.get(coin, 0) + 1
+            places += 1
+            today += 1
+    return out
+
+
+def book(lines: list, rules, instant_ms: int, *, universe: str) -> dict:
+    """The theoretical portfolio of one universe at `instant_ms`, read from the registry's lines only: the assets held
+    and the places taken — an admitted signal holds one from its signal until its exit or its end unfilled (rev. 5,
+    M7-1) — and the signals admitted this UTC day (00:00 to 00:00, the day of `instant_ms`)."""
+    r = _rules(rules)
+    own = [x for x in lines if _mine(r, x) and x.get("universe") == universe and x["close_ms"] <= instant_ms]
+    done = {_trade_key(x) for x in own if x["kind"] in ("unfilled", "end") or (x["kind"] == "step"
+                                                                               and x.get("event") == "exited")}
+    held, places, today = {}, 0, 0
+    for x in own:
+        if x["kind"] != "signal":
+            continue
+        if x["close_ms"] // DAY == instant_ms // DAY:
+            today += 1
+        if _trade_key(x) not in done:
+            held[x["coin"]] = held.get(x["coin"], 0) + 1
+            places += 1
+    return {"held": held, "places": places, "entries_today": today}
+
+
+# == M6 · THEORETICAL EXECUTION, M8 · THE TICKET'S POLICY =============================================================
+
+def _unit(r: Rules) -> int:
+    return _hours(r.doc["parameters"]["M6"]["fill_candle"]["value"])
+
+
+def publication_ms(signal_ms: int, effective_ms: "int | None", rules) -> int:
+    """The instant the theoretical fill starts from (08 « Publication »): the idea's effective publication, read in
+    the registry — never before its signal's close; in a replay, where none exists, `replay_publication_delay_hours`
+    after the close."""
+    r = _rules(rules)
+    if effective_ms is None:
+        return signal_ms + r.n("M6", "replay_publication_delay_hours") * HOUR
+    if effective_ms < signal_ms:
+        raise ValueError("an idea is never published before its signal's close")
+    return effective_ms
+
+
+def fill(sig: dict, rules, instant_ms: int, *, hourly: list, cancelled_ms: "int | None" = None) -> dict:
+    """M6's theoretical execution of an admitted signal (`sig`: its `s`, `E`, `signal_ms` — t0 — `published_ms` and
+    `costs`): on the 1h candles closed at `instant_ms`, from the first opening at the idea's effective publication or
+    after (never before: 08 « Publication »), while the idea lives — `idea_life_4h_candles` after t0, or until its
+    plan's cancellation `cancelled_ms`, the first of the two. The first retained hour opening on the right side of
+    `E`, slippage included: filled at its open plus slippage (minus, for a short); else the limit waits: filled at `E`
+    in the first hour whose low (high, for a short) reaches it — never beyond `E`. Not filled before the idea ends:
+    « unfilled ». READING, as rev. 5, M8-3: an absent hour is skipped, the next present one is judged."""
+    r = _rules(rules)
+    unit, s, E = _unit(r), sig["s"], D(sig["E"])
+    life = sig["signal_ms"] + r.n("M6", "idea_life_4h_candles") * r.step
+    end = min(life, cancelled_ms) if cancelled_ms is not None and cancelled_ms > sig["signal_ms"] else life
+    out = {"status": PENDING, "price": None, "hour_t": None, "how": None, "idea_end_ms": end, "reason": None}
+    costs = sig.get("costs") or {}
+    if costs.get("entry_slip") is None:
+        out.update(status=NOT_EVALUABLE, reason=costs.get("reason") or "no slippage")
+        return out
+    slip = D(costs["entry_slip"])
+    first = -(-sig["published_ms"] // unit) * unit
+    ks = sorted((k for k in hourly if first <= k["t"] < end and k["t"] + unit <= instant_ms), key=lambda k: k["t"])
+    if ks and not _beyond(ks[0]["o"] * (1 + s * slip), E, s):
+        out.update(status=FILLED, price=_s(ks[0]["o"] * (1 + s * slip)), hour_t=ks[0]["t"], how="open")
+        return out
+    for k in ks:
+        if (k["l"] <= E) if s == LONG else (k["h"] >= E):
+            out.update(status=FILLED, price=_s(E), hour_t=k["t"], how="limit")
+            return out
+    if instant_ms >= end:
+        out.update(status=UNFILLED, reason="plan_cancelled" if end < life else "idea_life_elapsed")
+    return out
+
+
+def manage(sig: dict, filled: dict, rules, instant_ms: int, *, hourly: list) -> dict:
+    """M8, the graded policy — the ticket's: a stop at `P` and a Target at `C` on the whole size, the first touched
+    ends it; no partial exit, no stop moved, no exit on the thesis, no maximum duration. In each closed hour from the
+    entry's: an hour opening beyond the stop exits at its open, slippage included (rev. 5, M9-9; the entry hour
+    included: never the favourable exit at `P`); an hour touching `P` exits at `P` minus the stop slippage (plus, for a short);
+    the Target counts from the hour after the entry (rev. 5, M8-2) and exits at `C`, without slippage (M8-1); one
+    hour touching both: the stop first. An absent hour exits nothing; the next present one is judged (M8-3)."""
+    r = _rules(rules)
+    unit, s = _unit(r), sig["s"]
+    P, C = D(sig["P"]), D(sig["C"])
+    slip = D(sig["costs"]["stop_slip"])
+    out = {"status": OPEN, "kind": None, "price": None, "hour_t": None, "gap": False}
+    for k in sorted((k for k in hourly if k["t"] >= filled["hour_t"] and k["t"] + unit <= instant_ms),
+                    key=lambda k: k["t"]):
+        entry = k["t"] == filled["hour_t"]
+        if _beyond(P, k["o"], s):
+            out.update(status=ENDED, kind=STOP, price=_s(k["o"] * (1 - s * slip)), hour_t=k["t"], gap=True)
+            return out
+        if (k["l"] <= P) if s == LONG else (k["h"] >= P):
+            out.update(status=ENDED, kind=STOP, price=_s(P * (1 - s * slip)), hour_t=k["t"])
+            return out
+        if not entry and ((k["h"] >= C) if s == LONG else (k["l"] <= C)):
+            out.update(status=ENDED, kind=TARGET, price=_s(C), hour_t=k["t"])
+            return out
+    return out
+
+
+# == M9 · EVALUATION ===================================================================================================
+
+def _settlements(fill_hour: int, exit_hour: int) -> list:
+    """rev. 5, M9-2: the hourly settlements strictly after the fill and up to the exit included."""
+    return list(range(fill_hour + HOUR, exit_hour + HOUR, HOUR))
+
+
+def evaluate(trade: dict, rules, *, fee_rate, funding: dict, prices: dict) -> dict:
+    """03 M9, a theoretical trade's result in R (`1 R = |E − P|`): gross `Σ part × (exit − fill) × s ÷ R`; the fee of
+    each execution at its own price and the market's rate (rev. 5, M9-1); the funding of each hourly settlement
+    strictly after the fill and up to the exit included, at that hour's rate, on the position's value at the hour's
+    open (`prices`), paid by a long on a positive rate and received by a short (M9-2): `funding_r` is what it adds to
+    the result. A rate or a price missing: the net result is « not evaluable », counted apart, never estimated (M9-8).
+    Also `return`, the net result over the capital engaged (the fill's notional), the witness's unit (08)."""
+    r = _rules(rules)
+    s = trade["s"]
+    fill_px, exit_px = D(trade["fill_price"]), D(trade["exit_price"])
+    R = abs(D(trade["E"]) - D(trade["P"]))
+    gross = r("M8", "ticket_target_share") * (exit_px - fill_px) * s / R
+    fees = D(str(fee_rate)) * (fill_px + exit_px) / R
+    out = {"gross_r": _s(gross), "fees_r": _s(fees), "funding_r": None, "net_r": None, "return": None,
+           "status": NOT_EVALUABLE, "reason": None}
+    hours = _settlements(trade["fill_hour_t"], trade["exit_hour_t"])
+    missing = [h for h in hours if funding.get(h) is None or prices.get(h) is None]
+    if missing:
+        out["reason"] = f"funding rate or hour price missing at {missing}"
+        return out
+    paid = sum((D(str(funding[h])) * D(str(prices[h])) for h in hours), D(0))
+    funding_r = -s * paid / R
+    net = gross - fees + funding_r
+    out.update({"funding_r": _s(funding_r), "net_r": _s(net), "return": _s(net * R / fill_px), "status": "evaluated"})
+    return out
+
+
+def witness(trade: dict, *, mode: str, hourly: list, funding: dict, fee_rate, slip) -> "dict | str":
+    """08 « Témoin de marché », for a trade in relative strength: its twin on the universe's reference — same side,
+    same capital engaged, entering at the open of the hour the trade was filled in and leaving at the close of the
+    hour it exited in (rev. 5, M9-7), paying its own instrument's slippage at both, its fees and its funding (M9-6) —
+    read as the net return on the capital engaged. In absolute trend: « not applicable », never a 0 %."""
+    if mode == AT:
+        return NA
+    s = trade["s"]
+    at = {k["t"]: k for k in hourly}
+    k_in, k_out = at.get(trade["fill_hour_t"]), at.get(trade["exit_hour_t"])
+    out = {"status": NOT_EVALUABLE, "entry_price": None, "exit_price": None, "return": None, "reason": None}
+    if k_in is None or k_out is None or fee_rate is None or slip is None:
+        out["reason"] = "a reference hour, its fee or its slippage is missing"
+        return out
+    slip = D(str(slip))
+    x0, x1 = k_in["o"] * (1 + s * slip), k_out["c"] * (1 - s * slip)
+    out.update(entry_price=_s(x0), exit_price=_s(x1))
+    hours = _settlements(trade["fill_hour_t"], trade["exit_hour_t"])
+    if any(funding.get(h) is None or h not in at for h in hours):
+        out["reason"] = "a reference funding rate or hour is missing"
+        return out
+    paid = sum((D(str(funding[h])) * at[h]["o"] for h in hours), D(0))
+    out.update({"status": "evaluated",
+                "return": _s((s * (x1 - x0) - D(str(fee_rate)) * (x0 + x1) - s * paid) / x0)})
+    return out
+
+
+# == ONE CLOSE, ONE UNIVERSE: THE LINES TO WRITE =======================================================================
+
+def _trade_line(r: Rules, sig: dict, kind: str, event: str, close_ms: int, **kw) -> dict:
+    line = r.identity(mode=sig["mode"], kind=kind, instant_ms=close_ms, setup_id=sig["setup_id"])
+    line.update(id=_line_id(r, sig["coin"], sig["setup_id"], sig["signal_ms"], event), event=event,
+                universe=sig["universe"], coin=sig["coin"], side=sig["side"], s=sig["s"], signal_ms=sig["signal_ms"],
+                window=sig["window"], factor=sig["factor"], weight_r=sig["weight_r"], **kw)
+    return line
+
+
+def _market_data(m: dict) -> tuple:
+    hourly = m.get("hourly") or []
+    return hourly, {int(h): v for h, v in (m.get("funding") or {}).items()}, {k["t"]: k["o"] for k in hourly}
+
+
+def _written(lines: list, sig: dict, event: str) -> "dict | None":
+    """The line of this trade and this event already in the registry, if any."""
+    return next((x for x in lines if x.get("event") == event and x.get("signal_ms") == sig["signal_ms"]
+                 and x.get("coin") == sig["coin"] and x.get("setup_id") == sig["setup_id"]
+                 and x.get("kind") in ("step", "unfilled", "end")), None)
+
+
+def published(sig: dict, published_ms: int, rules) -> dict:
+    """The line that records an idea's effective publication (08 « Publication »), appended by whoever publishes it,
+    once: the theoretical fill of a live signal starts from it, never before."""
+    r = _rules(rules)
+    return _trade_line(r, sig, "step", "published", sig["signal_ms"],
+                       published_ms=publication_ms(sig["signal_ms"], published_ms, r))
+
+
+def follow(sig: dict, lines: list, markets: dict, rules, instant_ms: int) -> list:
+    """The new lines an admitted signal has produced by `instant_ms`: its fill (a `step`) or its end unfilled; its exit
+    (a `step`); its result (the `end`), once every rate and price it needs exists (rev. 5, M9-8) — an exit without its
+    `end` is a trade « not evaluable », counted apart. WHAT IS WRITTEN IS READ, NEVER RECOMPUTED: a fill or an exit
+    already in `lines` (this system's lines up to `instant_ms`) is the one the next steps use. A market without data at
+    this close is « not evaluable »: nothing new. Each line's `close_ms` is the 4h close at which its event is known,
+    so that a replay writes the same line. A market unavailable at this close (03 « Cas limites »): a pending idea
+    ends unfilled, an open position ends at the last price known, « forced end ».
+
+    A signal whose costs are not evaluable cannot be filled in theory: its idea holds its place for its life (rev. 5,
+    M7-1) and then ends « not evaluable » — an `end` without result, counted apart, so that no place stays taken."""
+    r = _rules(rules)
+    unit = _unit(r)
+    m = markets.get(sig["coin"])
+    if m is None:
+        return []
+    hourly, funding, prices = _market_data(m)
+    life = sig["signal_ms"] + r.n("M6", "idea_life_4h_candles") * r.step
+    cancelled = min((x["close_ms"] for x in lines if x.get("kind") == "cancel" and x.get("coin") == sig["coin"]
+                     and x.get("setup_id") == sig["setup_id"] and sig["signal_ms"] < x["close_ms"] <= instant_ms),
+                    default=None)
+    end_of_idea = min(life, cancelled) if cancelled is not None else life
+    out = []
+    got = _written(lines, sig, "filled")
+    if got is not None:
+        f = {"status": FILLED, "price": got["price"], "hour_t": got["hour_t"], "how": got["how"]}
+    else:
+        pub = sig.get("published_ms")
+        if pub is None:
+            pub = (_written(lines, sig, "published") or {}).get("published_ms")
+        if pub is None:
+            f = {"status": UNFILLED if instant_ms >= end_of_idea else PENDING, "idea_end_ms": end_of_idea,
+                 "reason": "never_published"}
+        else:
+            f = fill(dict(sig, published_ms=pub), r, instant_ms, hourly=hourly, cancelled_ms=cancelled)
+        if f["status"] == NOT_EVALUABLE:
+            if instant_ms < end_of_idea:
+                return []
+            return [_trade_line(r, sig, "end", "end", end_of_idea, status=NOT_EVALUABLE, net_r=None,
+                                exit_kind=None, reason=f"the theoretical fill is not evaluable: {f['reason']}")]
+        if f["status"] == UNFILLED:
+            return [_trade_line(r, sig, "unfilled", "unfilled", f["idea_end_ms"], reason=f["reason"])]
+        if f["status"] == PENDING:
+            if m.get("unavailable"):
+                return [_trade_line(r, sig, "unfilled", "unfilled", instant_ms, reason="market_unavailable")]
+            return []
+        out.append(_trade_line(r, sig, "step", "filled", _close_after(f["hour_t"] + unit, r), price=f["price"],
+                               hour_t=f["hour_t"], how=f["how"]))
+    got = _written(lines, sig, "exited")
+    if got is not None:
+        g, exit_close = {"kind": got["exit_kind"], "price": got["price"], "hour_t": got["hour_t"]}, got["close_ms"]
+    else:
+        g = manage(sig, f, r, instant_ms, hourly=hourly)
+        if g["status"] == OPEN and m.get("unavailable"):
+            last = max((k for k in hourly if k["t"] + unit <= instant_ms), key=lambda k: k["t"])
+            g, exit_close = {"kind": FORCED_END, "price": _s(last["c"]), "hour_t": last["t"], "gap": False}, \
+                instant_ms
+        elif g["status"] == OPEN:
+            return out
+        else:
+            exit_close = _close_after(g["hour_t"] + unit, r)
+        out.append(_trade_line(r, sig, "step", "exited", exit_close, exit_kind=g["kind"], price=g["price"],
+                               hour_t=g["hour_t"], gap=g["gap"]))
+    if _written(lines, sig, "end") is not None:
+        return out
+    trade = {"s": sig["s"], "E": sig["E"], "P": sig["P"], "fill_price": f["price"], "fill_hour_t": f["hour_t"],
+             "exit_price": g["price"], "exit_hour_t": g["hour_t"]}
+    ev = evaluate(trade, r, fee_rate=sig["costs"]["fee_rate"], funding=funding, prices=prices)
+    if ev["status"] != "evaluated":
+        return out
+    tw = NA
+    if sig["mode"] == RS:
+        rc = sig.get("reference_costs") or {}
+        ref = markets.get(sig["reference"])
+        if ref is None and rc.get("fee_rate") is not None and rc.get("entry_slip") is not None:
+            return out                                     # the reference's data at a later close: the end waits
+        rh, rf, _ = _market_data(ref or {})
+        tw = witness(trade, mode=sig["mode"], hourly=rh, funding=rf, fee_rate=rc.get("fee_rate"),
+                     slip=rc.get("entry_slip"))
+        if tw["status"] != "evaluated" and rc.get("fee_rate") is not None and rc.get("entry_slip") is not None:
+            return out                                     # a reference hour or rate missing: the end waits for it
+    out.append(_trade_line(r, sig, "end", "end", exit_close, status="evaluated", exit_kind=g["kind"],
+                           fill_price=f["price"], fill_hour_t=f["hour_t"], exit_price=g["price"],
+                           exit_hour_t=g["hour_t"], gross_r=ev["gross_r"], fees_r=ev["fees_r"],
+                           funding_r=ev["funding_r"], net_r=ev["net_r"], witness=tw, **{"return": ev["return"]}))
+    return out
+
+
+def measure_close(universe: str, lines: list, candidates: list, markets: dict, rules, instant_ms: int, *,
+                  replay: bool) -> list:
+    """C4 for one universe at the 4h close `instant_ms`: the lines to append to the registry. First the admitted
+    signals still alive are followed — fills, unfilled ends, exits, results — reading what the registry already holds;
+    then the theoretical portfolio is read (`book`) and this close's signals are admitted in M4's order (`admit`).
+    Pure: the same `lines` and inputs give the same lines; a line already written with the same content is not
+    returned again, one that would differ is returned, for the registry to refuse it.
+
+    `replay`: True when the close is replayed from the archive — the fill starts `replay_publication_delay_hours`
+    after the close; False live — it starts at the idea's effective publication, the candidate's `published_ms` when
+    known, else the `published` line appended once the idea is out (08 « Publication »).
+
+    `candidates`: the universe's assets at this close, each `{"plan": its M5 output at the previous close, "now": its
+    M5 output at this close, "rank": its M4 row at this close, "market": its reference's M1 output at this close,
+    "four_h": its 4h candles, "volume_x_4h", "tick": its price step now, "published_ms"}`. `markets`: `{coin:
+    {"hourly": its 1h candles, "funding": {hour_ms: rate}, "fees": {"deployer_fee_scale", "growth_mode"},
+    "liquidity_rank", "unavailable"}}`, the references included."""
+    r = _rules(rules)
+    upto = [x for x in lines if _mine(r, x) and x["close_ms"] <= instant_ms]
+    before = [x for x in upto if x["close_ms"] < instant_ms]
+    written = {x["id"]: {k: v for k, v in x.items() if k != "schema"} for x in upto if x.get("id")}
+    ended = {_trade_key(x) for x in before if x["kind"] in ("end", "unfilled")}
+    out = []
+    for sig in (x for x in before if x["kind"] == "signal" and x.get("universe") == universe):
+        if _trade_key(sig) not in ended:
+            out += follow(sig, upto, markets, r, instant_ms)
+    #: the portfolio before this close's admissions: every trade line up to now, never this close's own decisions
+    state = [x for x in upto if not (x["close_ms"] == instant_ms and x.get("event") in ("signal", "not_admitted"))]
+    port = book(state + out, r, instant_ms, universe=universe)
+    ready = sorted((c for c in candidates if (c.get("rank") or {}).get("status") == "ready"),
+                   key=lambda c: c["rank"]["position"])
+    signals = []
+    for c in ready:
+        x = signal(c["plan"], c["market"], r, instant_ms, four_h=c.get("four_h") or [],
+                   volume_x_4h=c.get("volume_x_4h"), now=c.get("now"))
+        if x["status"] == "signal":
+            signals.append((c, x))
+    decided = admit([{"coin": x["coin"], "factor": x["factor"]} for _c, x in signals], port, r, instant_ms)
+    out += [_signal_line(r, universe, c, x, d, markets, instant_ms, replay)
+            for (c, x), d in zip(signals, decided)]
+    seen, fresh = set(), []
+    for x in out:
+        if x["id"] in seen or written.get(x["id"]) == x:
+            continue
+        seen.add(x["id"])
+        fresh.append(x)
+    return fresh
+
+
+def _signal_line(r: Rules, universe: str, c: dict, x: dict, d: dict, markets: dict, instant_ms: int,
+                 replay: bool) -> dict:
+    """The admitted signal's line — everything its follow reads: its plan, `E` rounded toward `N` and `P` away from
+    the entry at the price step in force (03 « Cas limites »; `C` kept raw), its costs, its publication — or, not
+    admitted, a selection line with its reason (M4: « débit du jour atteint », « portefeuille plein », « déjà
+    tenu »)."""
+    plan, s = c["plan"], x["s"]
+    base = {"universe": universe, "coin": x["coin"], "side": x["side"], "s": s, "signal_ms": instant_ms,
+            "window": x["window"], "factor": x["factor"], "weight_r": d["weight_r"],
+            "rank": c["rank"].get("rank"), "position": c["rank"].get("position")}
+    if d["status"] != ADMITTED:
+        line = r.identity(mode=plan["mode"], kind="selection", instant_ms=instant_ms, setup_id=plan["setup_id"])
+        line.update(base, id=_line_id(r, x["coin"], plan["setup_id"], instant_ms, "not_admitted"),
+                    event="not_admitted", status=d["status"])
+        return line
+    tick = c.get("tick")
+    E, P = D(plan["E"]), D(plan["P"])
+    if tick is not None:
+        E, P = _tick(E, D(str(tick)), s == SHORT), _tick(P, D(str(tick)), s == SHORT)
+    m = markets.get(x["coin"]) or {}
+    costs = market_costs(r, x["coin"], fees=m.get("fees"), liquidity_rank=m.get("liquidity_rank"))
+    ref_costs = None
+    if plan["mode"] == RS:
+        rm = markets.get(x["reference"]) or {}
+        ref_costs = market_costs(r, x["reference"], fees=rm.get("fees"), liquidity_rank=rm.get("liquidity_rank"))
+    published = c.get("published_ms")
+    line = r.identity(mode=plan["mode"], kind="signal", instant_ms=instant_ms, setup_id=plan["setup_id"])
+    line.update(base, id=_line_id(r, x["coin"], plan["setup_id"], instant_ms, "signal"), event="signal",
+                reference=x["reference"], close=x["close"], N=plan["N"], I=plan.get("I"), E=_s(E), P=_s(P),
+                C=plan["C"], E_raw=plan["E"], P_raw=plan["P"], tick=_s(tick),
+                published_ms=publication_ms(instant_ms, None, r) if replay
+                else None if published is None else publication_ms(instant_ms, published, r),
+                published_from="replay" if replay else "effective" if published is not None else "awaited",
+                fill_candle=r.doc["parameters"]["M6"]["fill_candle"]["value"], costs=costs,
+                reference_costs=ref_costs)
+    return line
+
+
+# == M9 · THE MEASURES, READ FROM THE REGISTRY ONLY ====================================================================
+
+def aggregate(lines: list, rules, instant_ms: int) -> dict:
+    """03 M9 « Les mesures » and 08, from the registry's lines only — every figure the administration shows is one of
+    these, re-read from the lines, never recomputed elsewhere: per universe × mode × side (`rows`), and per setup
+    within them, descriptively (`by_setup`); never added together, no total. Theoretical only: a line that is not
+    this system's theoretical line is refused, never mixed in.
+
+    Per row: `signals` (admitted), `unfilled`, `unfilled_rate` over the signals whose fate is known (filled or
+    unfilled), `trades` (ended and evaluated), `not_evaluable` (ended, its result missing a rate or a price: counted
+    apart, rev. 5 M9-8), `forced_ends` (counted, and readable apart), `win_rate` (R net > 0), `mean_r_net` (simple)
+    and `mean_r_net_factor_weighted`, `profit_factor` (none without a loss; an R net of 0 counts on neither side,
+    M9-3), `worst_streak` (most consecutive losses, R net < 0, in exit order: M9-4), `windows` and `window_means`,
+    the one `interval` on the displayed mean (M9-5), and the `witness` (relative strength; « not applicable » in
+    absolute trend)."""
+    r = _rules(rules)
+    for x in lines:
+        if x.get("system_id") != r.doc["id"] or x.get("kind") not in ("market", "selection", "plan", "cancel",
+                                                                     "signal", "unfilled", "step", "end"):
+            raise ValueError("only this system's theoretical registry lines are measured: an executed result never "
+                             "shares their table")
+    own = [x for x in lines if _mine(r, x) and x["close_ms"] <= instant_ms and x.get("universe")]
+    groups, by_setup = {}, {}
+    for x in own:
+        if x["kind"] in ("signal", "unfilled", "step", "end"):
+            key = (x["universe"], x["mode"], x["side"])
+            groups.setdefault(key, []).append(x)
+            by_setup.setdefault(key + (x["setup_id"],), []).append(x)
+    names = ("universe", "mode", "side", "setup_id")
+    level = r("M9", "interval_level")
+    rows = [dict(zip(names, k), **_row(v, k[1], level)) for k, v in sorted(groups.items())]
+    setups = [dict(zip(names, k), **_row(v, k[1], level)) for k, v in sorted(by_setup.items())]
+    return {"system_id": r.doc["id"], "version": r.doc["version"], "sha256": r.doc["sha256"], "as_of_ms": instant_ms,
+            "rows": rows, "by_setup": setups}
+
+
+def _row(lines: list, mode: str, level: D) -> dict:
+    signals = [x for x in lines if x["kind"] == "signal"]
+    unfilled = {_trade_key(x) for x in lines if x["kind"] == "unfilled"}
+    filled = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "filled"}
+    exited = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "exited"}
+    ends = sorted((x for x in lines if x["kind"] == "end" and x.get("net_r") is not None),
+                  key=lambda x: (x["exit_hour_t"], x["coin"]))
+    unknown = {_trade_key(x) for x in lines if x["kind"] == "end" and x.get("net_r") is None}
+    known = len(unfilled) + len(filled)
+    rn = [D(x["net_r"]) for x in ends]
+    n = len(rn)
+    wins, losses = [v for v in rn if v > 0], [v for v in rn if v < 0]
+    weights = [D(x["factor"]) for x in ends]
+    streak = worst = 0
+    for v in rn:
+        streak = streak + 1 if v < 0 else 0
+        worst = max(worst, streak)
+    windows = {}
+    for x, v in zip(ends, rn):
+        windows.setdefault(x["window"], []).append(v)
+    mean = sum(rn, D(0)) / n if n else None
+    out = {"signals": len(signals), "unfilled": len(unfilled),
+           "unfilled_rate": _s(D(len(unfilled)) / known) if known else None,
+           "trades": n, "not_evaluable": len((exited - {_trade_key(x) for x in ends}) | unknown),
+           "forced_ends": sum(1 for x in ends if x["exit_kind"] == FORCED_END),
+           "win_rate": _s(D(len(wins)) / n) if n else None, "mean_r_net": _s(mean),
+           "mean_r_net_factor_weighted": _s(sum((w * v for w, v in zip(weights, rn)), D(0)) / sum(weights, D(0)))
+           if n else None,
+           "profit_factor": _s(sum(wins, D(0)) / -sum(losses, D(0))) if losses else None,
+           "worst_streak": worst, "windows": len(windows),
+           "window_means": {k: _s(sum(v, D(0)) / len(v)) for k, v in sorted(windows.items())},
+           "interval": _interval(windows, mean, n, level)}
+    if mode == AT:
+        out["witness"] = NA
+    else:
+        twins = [(D(x["return"]), D(x["witness"]["return"])) for x in ends
+                 if isinstance(x.get("witness"), dict) and x["witness"].get("status") == "evaluated"]
+        out["witness"] = {"trades": len(twins),
+                          "mean_trade_return": _s(sum((a for a, _b in twins), D(0)) / len(twins)) if twins else None,
+                          "mean_witness_return": _s(sum((b for _a, b in twins), D(0)) / len(twins)) if twins else None}
+    return out
+
+
+def _interval(windows: dict, mean, n: int, level: D) -> dict:
+    """rev. 5, M9-5: on the displayed mean `m = Σ n_v·m_v ÷ Σ n_v` (`m_v` the mean of the `n_v` trades born in window
+    `v`, `W` windows), the standard error `√(W ÷ (W − 1)) · √(Σ n_v²·(m_v − m)²) ÷ Σ n_v` and Student's quantile at
+    `W − 1` degrees, at the version's `M9.interval_level`; fewer than two windows: no interval."""
+    w = len(windows)
+    if w < 2:
+        return {"status": TOO_FEW_WINDOWS, "level": _s(level), "windows": w, "trades": n}
+    spread = sum((D(len(v)) ** 2 * (sum(v, D(0)) / len(v) - mean) ** 2 for v in windows.values()), D(0))
+    se = (D(w) / (w - 1)).sqrt() * spread.sqrt() / n
+    t = ms.student_t_quantile(1 - (1 - level) / 2, w - 1)
+    return {"status": "computed", "level": _s(level), "windows": w, "trades": n, "se": _s(se),
+            "t": _s(t), "low": _s(mean - t * se), "high": _s(mean + t * se)}

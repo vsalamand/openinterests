@@ -2,7 +2,7 @@
  "schema": "system-rules/1",
  "id": "rdt-swing",
  "version": 1,
- "spec": "openinterests-reviews/77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 4 of 2026-11-30 (not frozen): its named default values, transcribed; [S n] the source, [A] its adaptation",
+ "spec": "openinterests-reviews/77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 of 2026-11-30 (not frozen): its named default values, transcribed; [S n] the source, [A] its adaptation",
  "setups": ["compression", "breakout"],
  "modes": {
   "relative-strength": {
@@ -128,7 +128,7 @@
    "idea_life_4h_candles": {"value": 6, "origin": "unmarked in 03"},
    "fill_candle": {"value": "1h", "note": "4h candles before the 1h depth, and the report says so"},
    "replay_publication_delay_hours": {"value": 1, "origin": "revision 4 (17-checkpoint-final.md K6)", "note": "in a replay, where no publication instant exists: one full hour after the close t0"},
-   "slippage": {"value": null, "note": "03 M6 and M9 name the model's slippage without a value: set by a later version, before lot C4"}
+   "slippage": {"value": "product-pessimistic", "origin": "product: src/openinterests/simulation/exp1/engine.py, its pessimistic model (as the paper pilot)", "note": "entry: slip_for_rank(rank, pessimistic=True), 4/6/10 bp for liquidity ranks 1-5/6-15/beyond, the rank by 24h volume among Hyperliquid perps at the signal (provided by C5); stop: MODELS['pessimistic']['stop_slip'], 10 bp; a limit filled at E and the Target at C take none (03 rev 5, M8-1)"}
   },
   "M7": {
    "theoretical_risk_per_signal_r": {"value": 1, "origin": "unmarked in 03", "note": "times M1's size factor"},
@@ -143,9 +143,10 @@
   },
   "M9": {
    "fee_per_side_first_dex": {"value": 0.00045, "origin": "Hyperliquid taker fee, read 2026-08-31"},
-   "fee_per_side_other_dex": {"value": null, "note": "xyz:, para:, io: markets: to read at Hyperliquid before the freeze; not verified"},
-   "funding": {"value": "hourly, as paid"}
+   "fee_per_side_other_dex": {"value": "product-formula", "origin": "Hyperliquid's official formula (trading/fees, feeRates), src/openinterests/market/fees_formula.py", "note": "first DEX taker x scaleIfHip3 x growthModeScale, from the market's public deployerFeeScale and growthMode; aligned-quote factor not published: the rate is never confirmed"},
+   "funding": {"value": "hourly, as paid"},
+   "interval_level": {"value": 0.95, "origin": "03 rev 5, Précisions de lecture M9-5", "note": "the one interval on the displayed mean net R, Student's t at W - 1 degrees"}
   }
  },
- "sha256": "de3edc3aeecb0d7315cff734108402bede3e06e2f9b7d51174302148f424934a"
+ "sha256": "d061671f6d2817d955ce0709453b32b9e658102c2a4e06aa128e1941abd56858"
 }

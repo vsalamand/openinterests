@@ -1,0 +1,368 @@
+{
+ "step": "M8 · Gestion (la politique notée)",
+ "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 (Précisions de lecture, b3dca99)",
+ "about": "The ticket's policy: stop at P and Target at C on the whole size, first touched ends the position, the stop first in a shared hour. The method's management (comparison) is out of C4.",
+ "cases": [
+  {
+   "id": "m8-01-long-stopped",
+   "rule": "M8 La politique notée, celle du ticket: stop à P et Target à C sur toute la taille; la position finit au premier des deux; aucune durée maximale; sortie au stop à P moins le glissement (M9)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784563200000,
+   "instant_utc": "2026-07-20T16:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "fill_price": "100.04",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "99.5", "c": "100.5", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "98", "c": "98.5", "v": "100"},
+      {"o": "98.5", "h": "99", "l": "96.8", "c": "97.2", "v": "100"}
+     ]
+    }
+   },
+   "expected": {
+    "exit": {"kind": "stop", "price": "96.9612", "hour_t": 1784559600000}
+   },
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "Filled 13:00Z at 100.04. 14:00Z low 98 > 97; 15:00Z low 96.8 <= 97: stop, at 97 x (1 - 0.0004) = 96.9612."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m8-02-long-target",
+   "rule": "M8 La politique notée, celle du ticket: stop à P et Target à C sur toute la taille; la position finit au premier des deux; aucune durée maximale",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784563200000,
+   "instant_utc": "2026-07-20T16:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "fill_price": "100.04",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "99.5", "c": "100.5", "v": "100"},
+      {"o": "100.5", "h": "106", "l": "100", "c": "105", "v": "100"},
+      {"o": "105", "h": "112.5", "l": "104.5", "c": "111", "v": "100"}
+     ]
+    }
+   },
+   "expected": {
+    "exit": {"kind": "target", "price": "112", "hour_t": 1784559600000}
+   },
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "15:00Z high 112.5 >= C 112 (low 104.5 > 97): Target, the whole size, at C = 112 without slippage (rev 5 M8-1: the Target is a limit at C)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m8-03-stop-and-target-in-one-hour",
+   "rule": "M8 La politique notée, celle du ticket: stop à P et Target à C sur toute la taille; la position finit au premier des deux; aucune durée maximale; une même bougie d'une heure qui touche P et C: le stop d'abord",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784559600000,
+   "instant_utc": "2026-07-20T15:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "fill_price": "100.04",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "99.5", "c": "100.5", "v": "100"},
+      {"o": "100.5", "h": "113", "l": "96", "c": "105", "v": "100"}
+     ]
+    }
+   },
+   "expected": {
+    "exit": {"kind": "stop", "price": "96.9612", "hour_t": 1784556000000}
+   },
+   "derivation": [
+    "14:00Z high 113 >= 112 and low 96 <= 97: the stop first, 96.9612."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m8-04-gap-through-the-stop",
+   "rule": "03 rev 5, Précisions de lecture M9-9: une heure ouvre au-delà du stop -> sortie à l'ouverture de cette heure, glissement compris, jamais à P",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784559600000,
+   "instant_utc": "2026-07-20T15:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "fill_price": "100.04",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "99.5", "c": "100.5", "v": "100"},
+      {"o": "95", "h": "95.5", "l": "94", "c": "94.5", "v": "100"}
+     ]
+    }
+   },
+   "expected": {
+    "exit": {"kind": "stop", "price": "94.962", "hour_t": 1784556000000}
+   },
+   "derivation": [
+    "14:00Z opens 95, below P 97: the stop executes at the market, at that open minus the slippage: 95 x (1 - 0.0004) = 94.962 (never at P, which would flatter the result)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m8-05-short-stopped",
+   "rule": "M8 La politique notée, celle du ticket: stop à P et Target à C sur toute la taille; la position finit au premier des deux; aucune durée maximale (short: stop au-dessus, sortie à P plus le glissement)",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784559600000,
+   "instant_utc": "2026-07-20T15:00Z",
+   "inputs": {
+    "plan": {"side": "short", "N": "100", "E": "98", "P": "103", "C": "88"},
+    "fill_price": "99.96",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "100.5", "l": "99.5", "c": "99.5", "v": "100"},
+      {"o": "99.5", "h": "103.2", "l": "99", "c": "102", "v": "100"}
+     ]
+    }
+   },
+   "expected": {
+    "exit": {"kind": "stop", "price": "103.0412", "hour_t": 1784556000000}
+   },
+   "derivation": [
+    "Short filled at 99.96. 14:00Z high 103.2 >= P 103: stop at 103 x 1.0004 = 103.0412."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m8-06-short-target",
+   "rule": "M8 La politique notée, celle du ticket: stop à P et Target à C sur toute la taille; la position finit au premier des deux; aucune durée maximale (short: Target en dessous)",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784559600000,
+   "instant_utc": "2026-07-20T15:00Z",
+   "inputs": {
+    "plan": {"side": "short", "N": "100", "E": "98", "P": "103", "C": "88"},
+    "fill_price": "99.96",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "100.5", "l": "99.5", "c": "99.5", "v": "100"},
+      {"o": "99.5", "h": "100", "l": "87.5", "c": "89", "v": "100"}
+     ]
+    }
+   },
+   "expected": {
+    "exit": {"kind": "target", "price": "88", "hour_t": 1784556000000}
+   },
+   "derivation": [
+    "14:00Z low 87.5 <= C 88, high 100 < 103: Target at 88, no slippage (rev 5 M8-1)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m8-07-no-maximum-duration",
+   "rule": "M8 La politique notée, celle du ticket: stop à P et Target à C sur toute la taille; la position finit au premier des deux; aucune durée maximale",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784811600000,
+   "instant_utc": "2026-07-23T13:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "fill_price": "100.04",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "99.5", "c": "100.5", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"exit": null, "status": "ouverte"},
+   "derivation": [
+    "72 hours, lows >= 99 > 97, highs <= 101 < 112: the position is still open after 3 days (no maximum duration, no exit on the thesis)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m8-08-lookahead-hour-in-progress",
+   "rule": "Conventions: bougies closes seulement",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784559600000,
+   "instant_utc": "2026-07-20T15:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "fill_price": "100.04",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "99.5", "c": "100.5", "v": "100"},
+      {"o": "100.5", "h": "101", "l": "99", "c": "100", "v": "100"},
+      {"o": "100", "h": "100.5", "l": "95", "c": "96", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"exit": null, "status": "ouverte"},
+   "derivation": [
+    "Instant 15:00Z: the 15:00Z hour (low 95) is not closed: not read. TRAP: read, it stops the position."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m8-09-target-not-in-the-entry-hour",
+   "rule": "03 rev 5, Précisions de lecture M8-2: la Target ne compte qu'à partir de l'heure suivant l'entrée; dans l'heure d'entrée seul le stop compte",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784559600000,
+   "instant_utc": "2026-07-20T15:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "fill_price": "100.04",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "112.5", "l": "99.5", "c": "111", "v": "100"},
+      {"o": "111", "h": "111.5", "l": "109", "c": "110", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"exit": null, "status": "ouverte"},
+   "derivation": [
+    "Filled 13:00Z at the open (100.04); that hour's high 112.5 >= C does not count. 14:00Z: high 111.5 < 112, low 109 > 97: still open at 15:00Z."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m8-10-missing-hour-nothing-exits",
+   "rule": "03 rev 5, Précisions de lecture M8-3: rien ne sort sur une bougie absente; la suivante présente est jugée, ouverture comprise; les durées courent",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784563200000,
+   "instant_utc": "2026-07-20T16:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "fill_price": "100.04",
+    "fill_hour_t": 1784552400000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "99.5", "c": "100.5", "v": "100"},
+      {"skip": 1},
+      {"o": "96", "h": "98", "l": "95.5", "c": "97.5", "v": "100"}
+     ]
+    }
+   },
+   "expected": {
+    "exit": {"kind": "stop", "price": "95.9616", "hour_t": 1784559600000}
+   },
+   "derivation": [
+    "Filled 13:00Z. The 14:00Z hour is missing: nothing exits on it. 15:00Z, the next present, is judged with its open: it opens 96, beyond P 97: stop at the open, 96 x 0.9996 = 95.9616 (rev 5 M9-9)."
+   ],
+   "checks": []
+  }
+ ],
+ "open_questions": []
+}

@@ -1,4 +1,4 @@
-# Trading system no. 1 (RDT swing) — hand-computed oracle cases (lot C3)
+# Trading system no. 1 (RDT swing) — hand-computed oracle cases (lots C3 and C4)
 
 Decisions of the five deciding engines (M1 Market, M2 Selection, M3 Levels, M4 Ranking, M5 Planning), computed by
 hand from the specification only, by someone other than the engine's author, as the C3 row of
@@ -13,10 +13,15 @@ No engine code was read. The builder writes the loader test; these files are dat
 | `m3_levels.json` | M3 · Configuration et niveau | 13 | 0 |
 | `m4_ranking.json` | M4 · Classement et choix | 12 | 0 |
 | `m5_planning.json` | M5 · Plan | 18 | 0 |
-| `m6_trigger_pending.json` | M6 · Déclenchement, pending for lot C4 | 2 | 0 |
+| `m6_trigger.json` | M6 · Déclenchement (lot C4) | 22 | 0 |
+| `m7_risk.json` | M7 · Risque, System Risk (lot C4) | 9 | 0 |
+| `m8_policy.json` | M8 · la politique notée, celle du ticket (lot C4) | 10 | 0 |
+| `m9_evaluation.json` | M9 · Évaluation (lot C4) | 14 | 0 |
 
-`m6_trigger_pending.json` holds the two debit cases moved out of M4 by the decision M4-2 (the trigger, lot C4, owns
-the daily debit, « portefeuille plein » and « déjà tenu »); the C3 loader does not read it.
+Lot C4 (`17-checkpoint-final.md` §5: trigger, theoretical portfolio, the ticket's policy, net R with the market's
+fees, the witness, one interval) is read from `03` M6-M9 and `08-plan-de-validation.md`. The two daily-debit cases
+moved out of M4 (decision M4-2) are m6-19 and m6-20. The method's management (M8, a comparison) and Personal Risk
+(the existing ticket) are out of these files.
 
 `check_hand_values.py` re-computes every intermediate number a derivation quotes (`checks`: SMA, EMA, Wilder ATR,
 Heikin-Ashi, mean overlap, relative strength) with `ideas/indicators.py` and, once lot C1 is merged,
@@ -63,6 +68,19 @@ identical candles); `{"cycle": [candles], "times": n}` (the list n times over); 
 - `*_candle_t` fields name a candle by its opening ms; « the close of candle i » is `t + step`.
 - Decimal values in `expected` are exact, or rounded to the places written (FR, equilibrium rate, some EMAs).
 
+### C4 conventions
+
+- Theoretical fills and exits read **1h candles** (`"step": "1h"`). t0 is the 4h close 2026-07-20T12:00Z; the idea
+  ends 24 h later (`idea_end_ms`), or at its plan's cancellation (`plan_cancelled_at_ms`). `published_ms` is the
+  effective publication; `null` means a replay (one full hour after t0).
+- Plans: long N 100, E 102, P 97, C 112; short N 100, E 98, P 103, C 88; 1 R = |E − P| = 5.
+- `slippage_rate` (0.0004: the product's pessimistic model, `simulation/exp1/engine.py` `slip_for_rank`, rank ≤ 5)
+  multiplies the price: open × (1 + s × rate) at entry, P × (1 − s × rate) at the stop, or the open × (1 − s × rate)
+  when an hour opens beyond P (rev 5 M9-9). A limit filled « à E » and the Target (a limit at C, M8-1) take none.
+- `fee_rate_per_side` (0.00045: `orders/fees.py`, first DEX taker), `funding` (rates keyed by the hourly settlement)
+  and `hour_open_prices` are inputs. Fees: each execution at its own price (M9-1); funding: each settlement strictly
+  after the fill up to the exit included, on the value at the hour's open (M9-2).
+
 ## Vocabulary of `expected`
 
 **M1** — `background`: `Hausse` | `Baisse` | `Range` | `non évaluable`; `allowed_side`: `long` | `short` | `null`;
@@ -91,7 +109,20 @@ moyenne 50, broken_level}`.
 partir` (with its position 1..5) | `rang 1` | `liste pleine`; `without_plan`: kept assets without a level, which take
 no place and are not ranked (rev 5 M4-1).
 
-**M6 (pending, C4)** — `signals`: `{name, status: admis | débit du jour atteint}` in the order served.
+**M6** — `signal` (bool), `plan_armed`, `evaluable: false` (missing close); `filled`, `fill_price`, `fill_hour_t`,
+`status: non rempli`, `exit` (when the entry hour touches P); debit: `signals: {name, status: admis | débit du jour
+atteint}` in the order served.
+
+**M7** — `signals` (or `by_universe`): `{name, status: admis | portefeuille plein | déjà tenu, weight_r}` (1 R ×
+factor).
+
+**M8** — `exit`: `{kind: stop | target, price, hour_t}` or `null` with `status: ouverte`.
+
+**M9** — `gross_r`, `fees_r`, `funding_r`, `r_net` (or `non évaluable` with `counted_apart: true`); `r_net: null` +
+`counts_in: non-remplissage`; aggregate: `trades`, `signals`, `unfilled_rate`, `win_rate`, `mean_r_net`,
+`mean_r_net_factor_weighted`, `profit_factor`, `worst_streak`, `windows`, `window_means`, `interval_95: {se, low,
+high}` or `trop peu de fenêtres`; `rows` / `total_row: null`; `witness: sans objet` or `{entry_price, exit_price,
+return_pct}`, `trade_return_pct` (% of capital engaged, net).
 
 **M5** — `plan`: `{E, P, C, target_from: niveau journalier | plus haut historique | E + 2 ATR_j | E − 2 ATR_j}` (raw),
 `null` if refused, or `non évaluable`; `risk_per_unit`, `gain_per_unit`, `equilibrium_rate`; `refused`: `null` |
@@ -124,11 +155,31 @@ follow those readings.
 | M3-2 50-day extreme beats the reclaimed average | m3-12 |
 | M3-3 reclaim needs a previous close strictly below | m3-13 |
 | M4-1 a place is a plan | m4-12 |
-| M4-2 debit at the trigger (C4) | moved to `m6_trigger_pending.json` |
+| M4-2 debit at the trigger (C4) | m6-19, m6-20 in `m6_trigger.json` |
 | M4-3 4h Volume x | input `volume_x_4h` |
 | M4-4 code points, DEX prefix included | m4-13 |
 | M4-5 equal s x FR: alphabetical (Volume x only without FR) | m4-14 |
 | M5-1 a level at E is not above it | m5-17, m5-18 |
 | M5-2 / M5-3 step at the signal; ATH from the daily candles | conventions above |
+
+No open question remains.
+
+## C4 readings decided in revision 5 (f25cf47), and their cases
+
+| Decision | Cases |
+|---|---|
+| M6-1 a close at E gives a signal | m6-21, m6-22 |
+| M7-1 an admitted signal holds a place until filled or ended unfilled | m7-08, m7-09 |
+| M8-1 Target at C, no slippage | m8-02, m8-06, m9-08 |
+| M8-2 Target only from the hour after the entry | m8-09 |
+| M8-3 nothing exits on a missing hour; the next present one is judged, open included | m8-10 |
+| M9-1 fees at each execution's own price | m9-01 .. m9-08, m9-14 |
+| M9-2 hourly settlements after the fill up to the exit, on the hour's open | m9-03, m9-04, m9-05 |
+| M9-3 R net 0 is neither gain nor loss and breaks a losing streak | m9-12 |
+| M9-4 worst streak = most consecutive losses, in exit order | m9-09, m9-10, m9-12 |
+| M9-5 the 95 % interval (cluster SE on window means, Student W − 1; none under 2 windows) | m9-09, m9-10, m9-11 |
+| M9-6 / M9-7 the witness pays its slippage; enters at the fill hour's open, exits at the exit hour's close | m9-14 |
+| M9-8 a missing funding rate: « non évaluable », counted apart | m9-07 |
+| M9-9 an hour opening beyond the stop exits at that open, slippage included | m8-04, m8-10 |
 
 No open question remains.

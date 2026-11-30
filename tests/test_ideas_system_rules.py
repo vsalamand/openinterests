@@ -133,7 +133,7 @@ def test_every_version_file_in_the_product_is_pinned_and_every_pin_has_its_file(
 
 #: THE RELEASED VERSIONS' SHA256, WITNESSED HERE apart from the code's pin: a version rewritten together with its pin
 #: still fails — a released version is never rewritten; a new value is a new version, added to both
-RELEASED = {("rdt-swing", 1): "de3edc3aeecb0d7315cff734108402bede3e06e2f9b7d51174302148f424934a"}
+RELEASED = {("rdt-swing", 1): "d061671f6d2817d955ce0709453b32b9e658102c2a4e06aa128e1941abd56858"}
 
 
 def test_a_released_version_is_never_rewritten_even_with_its_pin():

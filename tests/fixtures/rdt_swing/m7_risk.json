@@ -1,0 +1,283 @@
+{
+ "step": "M7 · Risque (System Risk)",
+ "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 (Précisions de lecture, b3dca99)",
+ "about": "The theoretical portfolio of each universe: entry weight 1 R x factor, 5 open positions at most, one per asset. Personal Risk is the existing ticket (orders/sizing.py), not recomputed here.",
+ "cases": [
+  {
+   "id": "m7-01-enters-for-1R-times-the-factor",
+   "rule": "M7 System Risk: chaque signal admis y entre pour 1 R x facteur de M1 (1 ou 1/2)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "portfolio": [],
+    "signals": [
+     {"name": "SOL", "side": "long", "size_factor": "1/2"},
+     {"name": "ETH", "side": "long", "size_factor": "1"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "SOL", "status": "admis", "weight_r": "0.5"},
+     {"name": "ETH", "status": "admis", "weight_r": "1"}
+    ]
+   },
+   "derivation": [
+    "Empty portfolio: SOL (factor 1/2, a = 3 or 4) enters for 0.5 R, ETH (factor 1) for 1 R."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m7-02-portfolio-full",
+   "rule": "M7: 5 positions ouvertes au plus par univers; un signal de plus est consigné « portefeuille plein »",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "portfolio": [
+     {"name": "A", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "B", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "C", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "D", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "E", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"}
+    ],
+    "signals": [
+     {"name": "SOL", "side": "long", "size_factor": "1"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "SOL", "status": "portefeuille plein"}
+    ]
+   },
+   "derivation": [
+    "Five positions open (A..E): SOL does not enter, « portefeuille plein »."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m7-03-already-held",
+   "rule": "M7: une position par actif: un signal sur un actif déjà tenu est consigné « déjà tenu »",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "portfolio": [
+     {"name": "SOL", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"}
+    ],
+    "signals": [
+     {"name": "SOL", "side": "long", "size_factor": "1"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "SOL", "status": "déjà tenu"}
+    ]
+   },
+   "derivation": [
+    "SOL is held: « déjà tenu »."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m7-04-opposite-side-on-a-held-asset",
+   "rule": "Cas limites: un signal de l'autre sens sur un actif tenu est consigné « déjà tenu » jusqu'à sa fin",
+   "side": "short",
+   "mode": "absolute-trend",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Commodities",
+    "portfolio": [
+     {"name": "xyz:GOLD", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"}
+    ],
+    "signals": [
+     {"name": "xyz:GOLD", "side": "short", "size_factor": "1"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "xyz:GOLD", "status": "déjà tenu"}
+    ]
+   },
+   "derivation": [
+    "GOLD is held long (its background turned since); a short signal on it: « déjà tenu » until the long ends."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m7-05-a-closed-position-frees-its-place",
+   "rule": "M7: 5 positions ouvertes au plus",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "portfolio": [
+     {"name": "A", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "B", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "C", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "D", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "E", "side": "long", "opened_ms": 1784520000000, "weight_r": "1", "closed_ms": 1784541600000}
+    ],
+    "signals": [
+     {"name": "SOL", "side": "long", "size_factor": "1"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "SOL", "status": "admis", "weight_r": "1"}
+    ]
+   },
+   "derivation": [
+    "E's position ended at 10:00Z (before t0 12:00Z): 4 open; SOL is admitted."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m7-06-one-portfolio-per-universe",
+   "rule": "M7: un portefeuille théorique par univers",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universes": [
+     {
+      "universe": "Crypto",
+      "portfolio": [
+       {"name": "A", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+       {"name": "B", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+       {"name": "C", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+       {"name": "D", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+       {"name": "E", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"}
+      ],
+      "signals": [
+       {"name": "SOL", "side": "long", "size_factor": "1"}
+      ]
+     },
+     {
+      "universe": "Stocks",
+      "portfolio": [],
+      "signals": [
+       {"name": "xyz:NVDA", "side": "long", "size_factor": "1"}
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "by_universe": {
+     "Crypto": [
+      {"name": "SOL", "status": "portefeuille plein"}
+     ],
+     "Stocks": [
+      {"name": "xyz:NVDA", "status": "admis", "weight_r": "1"}
+     ]
+    }
+   },
+   "derivation": [
+    "Crypto is full; Stocks has its own 5 places: NVDA is admitted."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m7-07-served-in-ranking-order",
+   "rule": "Cas limites: plus de signaux que de places -> servis dans l'ordre de M4, les autres consignés",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "portfolio": [
+     {"name": "A", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "B", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "C", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "D", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"}
+    ],
+    "signals_in_m4_order": [
+     {"name": "ETH", "side": "long", "size_factor": "1"},
+     {"name": "SOL", "side": "long", "size_factor": "1/2"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "ETH", "status": "admis", "weight_r": "1"},
+     {"name": "SOL", "status": "portefeuille plein"}
+    ]
+   },
+   "derivation": [
+    "Four open, one place: ETH (first in M4's order) takes it; SOL: « portefeuille plein »."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m7-08-pending-signal-holds-a-place",
+   "rule": "03 rev 5, Précisions de lecture M7-1: un signal admis, pas encore rempli, tient une place jusqu'à son remplissage ou sa fin non remplie",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "portfolio": [
+     {"name": "A", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "B", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "C", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "D", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "E", "side": "long", "signalled_ms": 1784534400000, "filled": false, "weight_r": "1"}
+    ],
+    "signals": [
+     {"name": "SOL", "side": "long", "size_factor": "1"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "SOL", "status": "portefeuille plein"}
+    ]
+   },
+   "derivation": [
+    "Four filled positions and E, admitted at 08:00Z, its order not filled yet, its idea alive (until 08:00Z the next day): E holds the fifth place; SOL: « portefeuille plein »."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m7-09-unfilled-signal-frees-its-place",
+   "rule": "03 rev 5 M7-1: ... ou sa fin non remplie",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "portfolio": [
+     {"name": "A", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "B", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "C", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "D", "side": "long", "opened_ms": 1784520000000, "weight_r": "1"},
+     {"name": "E", "side": "long", "signalled_ms": 1784448000000, "filled": false, "idea_end_ms": 1784534400000, "status": "non rempli", "weight_r": "1"}
+    ],
+    "signals": [
+     {"name": "SOL", "side": "long", "size_factor": "1"}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "SOL", "status": "admis", "weight_r": "1"}
+    ]
+   },
+   "derivation": [
+    "E's idea ended unfilled at 08:00Z: its place is free; SOL is admitted."
+   ],
+   "checks": []
+  }
+ ],
+ "open_questions": []
+}
