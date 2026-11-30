@@ -75,7 +75,7 @@ def test_opened_from_ideas_the_left_is_the_one_list_of_ideas_in_ideas_order():
     """§3.4: the newest close first; at equal close the highest 24h volume, then the name — never what moves with the
     price. One list, both sides."""
     left = _left(_page(idea="btc-short"))
-    assert "Trade Ideas" not in left and 'data-col=' not in left            # no Markets column
+    assert columns.TRADE_IDEAS not in left and 'data-col=' not in left            # no Markets column
     assert _rows(left) == [LIVE[1]["id"], LIVE[0]["id"], "btc-short", "btc-long"]
     assert [i["id"] for i in idea_list.order(LIVE, columns.facts(CAP, BASES, FACTS))] == _rows(left)
 

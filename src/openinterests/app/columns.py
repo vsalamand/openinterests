@@ -73,7 +73,8 @@ from openinterests.market import readings as _readings
 #: never rewritten nor lost — and set aside, every other column in its place (`view_columns`)
 IDEAS, ALL = "ideas", "all"
 IDEAS_ALL = {"kind": IDEAS, "strategies": ALL}
-TRADE_IDEAS = "Trade Ideas"
+#: ITS NAME IN THE RETAIL'S WORD (Vincent, 2026-11-30, 21 h UTC: « Trade Signals » replaces « Trade Ideas »)
+TRADE_IDEAS = "Trade Signals"
 PLAYBOOK = "/portfolio/playbook/"
 
 

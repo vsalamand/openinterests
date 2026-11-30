@@ -118,7 +118,7 @@ def trade_ideas(got: dict, *, updated_ms, checked_ms, now_ms: int, current: bool
     updated = (f"Updated {_when(updated_ms, '%H:%M' if same_day else '%-d %b %H:%M')} · " if updated_ms else "")
     shown = got.get("shown", WATCHING_SHOWN)
     status = f'<span class="st7">{updated}next {_when((now_ms // H4 + 1) * H4, "%H:%M")} UTC</span>'
-    out = f'<div class="hd7"><h2 id="h7ti">Trade Ideas</h2>{status}</div>'
+    out = f'<div class="hd7"><h2 id="h7ti">Trade Signals</h2>{status}</div>'
     if ready:
         n = got["counts"]["ready"]
         #: O62: CONFIRMED AGAINST EXECUTABLE — not counted on prices not current (the page's script removes it when the

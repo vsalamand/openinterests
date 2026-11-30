@@ -212,7 +212,7 @@ def test_the_outlook_on_a_late_capture_counts_every_market_not_read_never_a_zero
 
 
 def test_the_outlook_is_one_function_fed_by_the_market_reading_alone():
-    """Its composition may change without touching Trade Ideas (coordinator, 2026-11-30): `outlook_section` reads
+    """Its composition may change without touching Trade Signals (coordinator, 2026-11-30): `outlook_section` reads
     `market_reading.outlook` and `reading` only."""
     src = ast.parse((ROOT / "src/openinterests/app/home_page.py").read_text())
     fns = {f.name: f for f in src.body if isinstance(f, ast.FunctionDef)}
