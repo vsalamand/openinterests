@@ -86,7 +86,8 @@ def append(root, lines: list) -> int:
     for line in lines:
         got = _checked(line)
         try:
-            text = json.dumps(got, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            #: ASCII ON DISK: no byte to tear inside a character, no U+2028 or U+0085 for a reader to split a line on
+            text = json.dumps(got, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
         except (TypeError, ValueError) as exc:
             raise RegistryRefusal(f"a registry line is plain JSON: {exc}") from None
         out.setdefault(got["system_id"], []).append(text + "\n")
@@ -99,7 +100,9 @@ def append(root, lines: list) -> int:
         try:
             size = os.fstat(fd).st_size
             torn = size > 0 and os.pread(fd, 1, size - 1) != b"\n"
-            os.write(fd, (("\n" if torn else "") + "".join(texts)).encode())
+            data = (("\n" if torn else "") + "".join(texts)).encode()
+            while data:                                  # a short write is finished, never lost in silence
+                data = data[os.write(fd, data):]
             os.fsync(fd)
         finally:
             os.close(fd)
@@ -110,9 +113,10 @@ def read(root, system_id: str) -> list:
     """The system's lines, in the order written; a line torn by a crash is not one."""
     p = path(root, system_id)
     out = []
-    for x in (p.read_text(encoding="utf-8").splitlines() if p.exists() else []):
+    #: BYTES, SPLIT ON NEWLINES ONLY: a torn line — whatever its bytes — is skipped alone, never the file
+    for x in (p.read_bytes().split(b"\n") if p.exists() else []):
         try:
-            out.append(json.loads(x))
-        except ValueError:
+            out.append(json.loads(x.decode("utf-8")))
+        except ValueError:                               # UnicodeDecodeError and JSONDecodeError alike
             continue
     return out

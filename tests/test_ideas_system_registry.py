@@ -150,3 +150,19 @@ def test_no_order_account_or_execution_module_imports_the_registry():
             found += [f"{path.relative_to(PKG)}: {x}" for x in names
                       if x.endswith(("ideas.registry", "ideas.system_rules"))]
     assert found == []
+
+
+def test_a_line_torn_inside_a_multibyte_character_never_hides_the_others(tmp_path):
+    reg.append(tmp_path, [line(why="volume × 1,2")])
+    p = reg.path(tmp_path, "rdt-swing")
+    assert p.read_bytes().isascii()                          # every character escaped: no byte to tear inside one
+    with p.open("ab") as f:
+        f.write('{"why":"volume ×'.encode()[:-1])            # a crash in the middle of « × », by any writer
+    reg.append(tmp_path, [line(kind="signal")])
+    assert [(g["kind"], g.get("why")) for g in reg.read(tmp_path, "rdt-swing")] == [("plan", "volume × 1,2"),
+                                                                                  ("signal", None)]
+
+
+def test_a_value_holding_a_unicode_line_separator_stays_one_line(tmp_path):
+    reg.append(tmp_path, [line(why="a b c\x85d")])
+    assert [g["why"] for g in reg.read(tmp_path, "rdt-swing")] == ["a b c\x85d"]

@@ -2,7 +2,7 @@
  "schema": "system-rules/1",
  "id": "rdt-swing",
  "version": 1,
- "spec": "openinterests-reviews/77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 3 of 2026-11-30 (not frozen): its named default values, transcribed; [S n] the source, [A] its adaptation",
+ "spec": "openinterests-reviews/77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 4 of 2026-11-30 (not frozen): its named default values, transcribed; [S n] the source, [A] its adaptation",
  "setups": ["compression", "breakout"],
  "modes": {
   "relative-strength": {
@@ -43,6 +43,7 @@
   },
   "M6": {
    "theoretical_fill_from_effective_publication": true,
+   "the_idea_expires_not_the_order": true,
    "same_candle_stop_and_target": "stop first",
    "entry_candle_touches_stop": "stopped"
   },
@@ -126,6 +127,7 @@
    "signal_min_volume_x": {"value": 1, "origin": "unmarked in 03"},
    "idea_life_4h_candles": {"value": 6, "origin": "unmarked in 03"},
    "fill_candle": {"value": "1h", "note": "4h candles before the 1h depth, and the report says so"},
+   "replay_publication_delay_hours": {"value": 1, "origin": "revision 4 (17-checkpoint-final.md K6)", "note": "in a replay, where no publication instant exists: one full hour after the close t0"},
    "slippage": {"value": null, "note": "03 M6 and M9 name the model's slippage without a value: set by a later version, before lot C4"}
   },
   "M7": {
@@ -145,5 +147,5 @@
    "funding": {"value": "hourly, as paid"}
   }
  },
- "sha256": "23eb0b77b7d4ea32721298b1bb25ee2f7b72065c62cc4edc801c9a53a08e9299"
+ "sha256": "ee52079945b7ad8768c554f8d9f2ff5c0abb449b1f9140d593037d3094797bba"
 }

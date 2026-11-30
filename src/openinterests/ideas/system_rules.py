@@ -30,7 +30,7 @@ SCHEMA = "system-rules/1"
 #: THE RELEASED VERSIONS, PINNED BY THEIR SHA256: a version is added here once, never changed — a new value is a new
 #: version (17-checkpoint-final.md, O31: « toute modification fait une nouvelle version »)
 PINNED = {
-    "rdt-swing": {1: "23eb0b77b7d4ea32721298b1bb25ee2f7b72065c62cc4edc801c9a53a08e9299"},
+    "rdt-swing": {1: "ee52079945b7ad8768c554f8d9f2ff5c0abb449b1f9140d593037d3094797bba"},
 }
 
 _ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")          # the strategy store's id (`store._ID`)

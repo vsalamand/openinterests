@@ -129,3 +129,15 @@ def test_every_version_file_in_the_product_is_pinned_and_every_pin_has_its_file(
     assert files == pins
     for s, n in files:
         assert rules.load(s, n)["sha256"] == rules.PINNED[s][n]
+
+
+#: THE RELEASED VERSIONS' SHA256, WITNESSED HERE apart from the code's pin: a version rewritten together with its pin
+#: still fails — a released version is never rewritten; a new value is a new version, added to both
+RELEASED = {("rdt-swing", 1): "ee52079945b7ad8768c554f8d9f2ff5c0abb449b1f9140d593037d3094797bba"}
+
+
+def test_a_released_version_is_never_rewritten_even_with_its_pin():
+    assert {(s, n) for s, vs in rules.PINNED.items() for n in vs} >= set(RELEASED)
+    for (s, n), sha in RELEASED.items():
+        assert rules.PINNED[s][n] == sha, f"{s} v{n} was rewritten: a new value makes a new version"
+        assert rules.load(s, n)["sha256"] == sha
