@@ -38,6 +38,9 @@ STUBS = {
 FAKE_ENV = r'''set -u
 case "$1" in
   check) exit 0 ;;
+  site) echo "env site $2" >> "$FAKE/systemctl.log"          # in the order of the systemctl calls: put, Caddy reloaded
+        if grep -qx -- "$2" "$FAKE/site-refused" 2>/dev/null; then echo "mainnet: REFUSED — the site of $2" >&2; exit 1; fi
+        exit 0 ;;
   replace)
     [ -e "$METC/trading.env" ] && echo open >> "$FAKE/replace.log" || echo closed >> "$FAKE/replace.log"
     how=$(cat "$FAKE/replace")
@@ -200,3 +203,50 @@ def test_a_reopen_that_fails_once_the_switch_is_back_closes_trading_again(box):
     got = box.run("signer-fails")
     assert got.returncode == 4 and "closed again" in got.stdout
     assert not (box.etc / "trading.env").exists()
+
+
+# -- dossier 80, §11: the site of the new release — its proxy holds a request through a restart — put and Caddy reloaded
+# before the first restart; refused, nothing is done; a replace refused, the site of the release still served put back ----
+
+def _order(box):
+    return _read(box.fake / "systemctl.log").splitlines()
+
+
+def test_the_site_of_the_new_release_is_put_and_caddy_reloaded_before_anything_restarts(box):
+    """Vincent's objection on 4d093096: the served release's site has no `lb_try_duration`; the swap restarted the three
+    services at « close trading » under that file, a wave of 502. `mainnet-env.sh site NEW` first, trading still open."""
+    got = box.run("ok")
+    assert got.returncode == 0, got.stdout + got.stderr
+    calls = _order(box)
+    site = calls.index(f"env site {NEW}")
+    changes = [i for i, c in enumerate(calls) if c.split()[0] in ("stop", "restart", "start")]
+    assert changes and site < min(changes), calls
+    assert f"env site {OLD}" not in calls
+
+
+def test_a_site_refused_stops_the_swap_with_nothing_done(box):
+    (box.fake / "site-refused").write_text(NEW + "\n")
+    before = box.go()
+    got = box.run("ok")
+    assert got.returncode == 1 and "STOP" in got.stdout and "nothing done" in got.stdout, got.stdout + got.stderr
+    assert (box.etc / "trading.env").read_text() == "OI_TRADING=mainnet\n" and box.go() == before
+    assert not [c for c in _order(box) if c.split()[0] in ("stop", "restart", "start")], _order(box)
+    assert not (box.fake / "replace.log").exists() and box.served() == OLD
+
+
+def test_a_replace_refused_puts_the_site_of_the_release_still_served_back_before_reopening(box):
+    got = box.run("refused")
+    assert got.returncode == 5 and box.served() == OLD and (box.etc / "trading.env").exists(), got.stdout + got.stderr
+    calls = _order(box)
+    back = calls.index(f"env site {OLD}")
+    assert calls.index(f"env site {NEW}") < back
+    reopen = calls.index("start openinterests-mainnet-signer.service")
+    last_restart_before_reopen = max(i for i, c in enumerate(calls) if c.startswith("restart") and i < reopen)
+    assert back < last_restart_before_reopen < reopen, calls
+
+
+def test_a_site_of_the_release_still_served_that_is_not_put_back_is_said_and_trading_still_reopens(box):
+    (box.fake / "site-refused").write_text(OLD + "\n")
+    got = box.run("refused")
+    assert got.returncode == 5 and (box.etc / "trading.env").exists() and box.go()["commit"] == OLD
+    assert f"the site of {OLD[:8]} was not put back" in got.stdout, got.stdout
