@@ -166,3 +166,18 @@ def test_a_line_torn_inside_a_multibyte_character_never_hides_the_others(tmp_pat
 def test_a_value_holding_a_unicode_line_separator_stays_one_line(tmp_path):
     reg.append(tmp_path, [line(why="a b c\x85d")])
     assert [g["why"] for g in reg.read(tmp_path, "rdt-swing")] == ["a b c\x85d"]
+
+
+def test_a_line_is_written_once_by_its_id_and_a_disagreeing_one_is_refused(tmp_path):
+    # lot C4: « une clôture rejouée rend les mêmes lignes » — a line without an id is known by its content's sha256
+    assert reg.append(tmp_path, [line(), line()]) == 1
+    assert reg.append(tmp_path, [line()]) == 0
+    assert reg.read(tmp_path, "rdt-swing")[0]["id"].startswith("sha256:")
+    assert reg.append(tmp_path, [line(id="rdt-swing/v1/SOL/compression/1/signal")]) == 1
+    assert reg.append(tmp_path, [line(id="rdt-swing/v1/SOL/compression/1/signal")]) == 0
+    before = reg.path(tmp_path, "rdt-swing").read_bytes()
+    with pytest.raises(reg.RegistryRefusal, match="already written with another content"):
+        reg.append(tmp_path, [line(kind="end"), line(id="rdt-swing/v1/SOL/compression/1/signal", why="other")])
+    with pytest.raises(reg.RegistryRefusal, match="non-empty string"):
+        reg.append(tmp_path, [line(id="")])
+    assert reg.path(tmp_path, "rdt-swing").read_bytes() == before

@@ -24,6 +24,7 @@ table. Written by the system's computation alone: this module imports no order, 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -79,18 +80,43 @@ def _checked(line) -> dict:
     return dict(line, schema=SCHEMA)
 
 
+def _text(line: dict) -> str:
+    #: ASCII ON DISK: no byte to tear inside a character, no U+2028 or U+0085 for a reader to split a line on
+    return json.dumps(line, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+
+
 def append(root, lines: list) -> int:
     """Appends the lines, each to its system's file, after every one of them is checked: a single refusal writes
-    none. Returns how many were written."""
-    out = {}
+    none. Returns how many were written.
+
+    ONCE, BY ITS ID (« une clôture rejouée rend les mêmes lignes »): every line carries an `id` — the one its writer
+    gave (a theoretical trade's line: system, version, signal, event), else the sha256 of its content. A line whose
+    `id` is already written with the same content is not written again, so that a close replayed adds nothing;
+    written with another content, it is refused with its batch — a replay that disagrees never lands over it, nor
+    beside it. That refusal needs an `id` its writer gave: a line known by its content alone that differs is another
+    line, written beside the first."""
+    out, seen = {}, {}
     for line in lines:
         got = _checked(line)
+        if "id" in got and (not isinstance(got["id"], str) or not got["id"]):
+            raise RegistryRefusal("a registry line's id is a non-empty string")
         try:
-            #: ASCII ON DISK: no byte to tear inside a character, no U+2028 or U+0085 for a reader to split a line on
-            text = json.dumps(got, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+            if "id" not in got:
+                got["id"] = "sha256:" + hashlib.sha256(_text(got).encode()).hexdigest()
+            text = _text(got)
         except (TypeError, ValueError) as exc:
             raise RegistryRefusal(f"a registry line is plain JSON: {exc}") from None
-        out.setdefault(got["system_id"], []).append(text + "\n")
+        sid = got["system_id"]
+        if sid not in seen:
+            seen[sid] = {x["id"]: _text(x) for x in read(root, sid) if isinstance(x, dict) and "id" in x}
+        known = seen[sid].get(got["id"])
+        if known is not None:
+            if known != text:
+                raise RegistryRefusal(f"{got['id']} is already written with another content: a replay that "
+                                      "disagrees is never written")
+            continue
+        seen[sid][got["id"]] = text
+        out.setdefault(sid, []).append(text + "\n")
     for system_id, texts in sorted(out.items()):
         p = path(root, system_id)
         p.parent.mkdir(parents=True, exist_ok=True)
