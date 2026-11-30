@@ -20,19 +20,7 @@ produit, sans infrastructure de recherche. L'administration des systèmes est ca
 `openinterests-reviews/77-trade-like-a-machine/v2/17-checkpoint-final.md` ; la construction est autorisée (Vincent,
 2026-11-30), les maquettes de chaque interface lui reviennent avant leur implémentation.
 
-**Le premier système est un playbook par niveaux** (direction stratégique validée par Vincent le 2026-11-30, cadrage
-`openinterests-reviews/81-trading-intelligence/CADRAGE.md`, révision 3). Il remplace RDT Swing, la transcription de
-RealDayTrading, dont la version 1 ne proposait aucune idée en 180 jours sur 54 marchés. Ses cinq arbitrages : la
-fidélité à RealDayTrading est quittée ; le contexte journalier et le marché de référence informent et classent, sans
-veto de sens universel ; quatre configurations en version 1 — Pullback, Continuation, Range, Range Breakout —, le
-retournement reporté ; détection en 4 heures, contexte journalier, validité propre à chaque configuration ; un trading
-systématique multi-actifs, sur quelques jours à quelques semaines, préparé et géré sans surveillance permanente.
-**Cette validation porte sur la direction, pas sur les règles** : aucune règle d'idée n'est décidée. L'objet central
-est l'hypothèse de trade persistante — un marché, un sens, un scénario, un déclencheur, une invalidation, un objectif,
-une identité stable —, qui est Watching, Ready ou terminée ; les quatre noms restent ceux de l'Admin, le Retail dit le
-scénario en clair (« Break above $281 »). État de la spécification : `81-trading-intelligence/EXAMEN.md` (définitions
-éprouvées sur des graphiques réels, pas encore implémentables) ; premier lot, sans dépendance aux règles : l'assemblage
-des lectures de marché existantes (`81-trading-intelligence/LOT-1-MARKET-INTELLIGENCE.md`).
+**La direction produit, arbitrée par Vincent le 2026-11-30 : la direction C** (`openinterests-reviews/82-revue-strategique-produit/CADRAGE.md`) — la machine suit des hypothèses de trade et propose des idées — **sur la spécification Break/Bounce** (`openinterests-reviews/81-trading-intelligence/SPEC-HYPOTHESES.md`), qui remplace RDT Swing (sa version 1 ne proposait aucune idée en 180 jours). L'objet central est l'hypothèse persistante (un marché, un sens, un scénario, un niveau, une invalidation, un objectif, une identité stable), Watching ou Ready ; aucun objet « watchlist intelligente ». **Deux sorties.** Sortie 1, autonome : la Home (portefeuille, Market outlook par univers, récent), la lecture d'un marché en une ligne dans Markets, Markets ouvert sur les marchés liquides ; Library, Builder, Follow et les profils publics retirés de l'interface après vérification des dépendances (code et données gardés ; favoris et trading manuel gardés). Sortie 2 : Watching et Ready sur la Home, le niveau et le plan sur la page d'un actif, le registre des hypothèses et son graphique en tête de l'Admin. Conventions initiales : rapport minimal de 1 net de frais, validité Ready de six bougies de 4 heures, sous réserve de conformité des calculs ; objections O56 à O58 à traiter avant la validation du moteur (`81-trading-intelligence/REPRISE.md`). Maquettes haute fidélité validées par Vincent avant chaque interface.
 
 **Une app pour aider les traders à suivre facilement un process de trading de
 bout en bout, de la découverte des opportunités à l'exécution, en passant par
@@ -155,6 +143,7 @@ où chaque phase commence.
 
 | # | Sujet | Qui décide | État |
 |---|---|---|---|
+| 0 | **Construire la direction C** (ci-dessus, §1). **Sortie 1** : maquettes Home, Markets et navigation → validation → câblage du lot 1 (`market/market_reading.py`) → retrait des quatre surfaces → Testnet puis Mainnet. **Sortie 2** : O56 à O58, moteur Break/Bounce sur les fondations gardées (mesure théorique, coûts, registre), passe à chaque clôture de 4 heures, registre des hypothèses dans l'Admin, Watching et Ready sur la Home et la page d'un actif. **Estimation** : sortie 1 servie environ une semaine après la validation de ses maquettes ; sortie 2 deux à trois semaines ensuite. **Chemin critique** : la validation des maquettes de la sortie 1, puis le moteur | maquettes et retrait des surfaces : Vincent ; le reste autonome | Sortie 1 : maquettes |
 | 1 | **Livrer vite sans perdre la preuve** (Vincent, 2026-11-30 : « tout changement, même simple, prend énormément de temps » ; discovery `openinterests-reviews/79`) : preuve complète sous 10 min sur une machine dédiée, lancée à chaque fusion, instables chassés la nuit. Lot 0 mesuré le 2026-11-30 (24 vCPU, 0,85 € TTC) : la suite entière en 6 à 9 min à 24 travailleurs, 7 min 13 à 16, 13 min 43 à 8 (GitHub : 28 à 30 min) ; deux instables nouveaux sous charge ; `test_load_charge` seul dure 3 min 41 | lots 1, 3, 5 autonomes ; 2 (loyer) et 4 (garde-fous) à Vincent | Lot 1 en cours |
 | 1b | **Le budget GitHub en alertes seulement** (30 $/mois, 75 et 90 %, jamais d'arrêt) | autonome (décidé) | Le 1er décembre |
 | 2 | **Alerte si les clés SSH acceptées par Mainnet changent** : l'unité `openinterests-mainnet-ssh-keys` compare toutes les cinq minutes les empreintes épinglées à l'installation ; un écart la fait échouer, et le signal envoie `/fail` | autonome | Installé et actif sur Mainnet depuis le 2026-11-28 (1184537c) ; après le retrait de l'ancienne clé (4), `mainnet-env.sh keys` |
