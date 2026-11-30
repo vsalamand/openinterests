@@ -51,6 +51,14 @@ WORDS = ("_utc", "note", "stop_from", "target_source", "worst_entry_bound", "tra
 #: reading — a Bounce's contact band at the 4h ATR of the judged close, « not read » when it is not; the invalidation
 #: frozen at birth (O56). No difference is pinned any more: every one of the oracle's 135 queries is asserted
 DISAGREES = {}
+#: WHERE A RULE VINCENT DECIDED AFTER THE ORACLE SUPERSEDES ITS EXPECTATION, with his words; the case file is never
+#: edited, the superseded key is asserted at the decided value, written out here in full:
+#: O67 (DECISIONS-2026-11-30.md, « Objections O67 à O72 »: « exclue cet élément du calcul du rang, y compris du
+#: départage par nombre d'éléments non lus, pour tous les marchés en V1 ») — the relative strength, not read for every
+#: market with a reference, no longer ranks ECHO after BTC, nor HOTEL and INDIA after GOLF: at their equal counts, the
+#: distance decides (ECHO 0.4 before BTC 0.6; HOTEL and INDIA 0.3 before GOLF 0.9, then by name)
+SUPERSEDED = {("SR-03", 0, "order"): ["MIKE", "NOVEMBER", "LIMA", "FOXTROT", "ECHO", "BTC", "HOTEL", "INDIA", "GOLF",
+                                      "JULIET", "KILO"]}
 
 
 def _doc(name):
@@ -409,6 +417,11 @@ def _params():
 def _expected(case, q):
     """The query's expected keys, the decided reading put where the case left two."""
     exp = dict(q["expected"])
+    n = case["queries"].index(q)
+    for (cid, qn, key), value in SUPERSEDED.items():
+        if case["id"][:5] == cid and n == qn:
+            assert key in exp, f"{cid} q{qn} has no {key}: SUPERSEDED is stale"
+            exp[key] = value
     decided = DECIDED.get(case["id"][:5])
     if decided:
         reading, key = decided

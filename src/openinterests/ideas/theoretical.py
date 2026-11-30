@@ -230,7 +230,8 @@ def aggregate(lines: list, instant_ms: int, *, system_id: str, version: int, by:
 
     Per row: `signals`, `unfilled`, `unfilled_rate` over the signals whose fate is known (filled or unfilled),
     `trades` (ended and evaluated, each once), `not_evaluable` (ended, no evaluated result yet: counted apart, M9-8 —
-    an evaluated `end` supersedes an `end` not evaluable), `forced_ends`, `win_rate` (R net > 0), `mean_r_net`,
+    an evaluated `end` supersedes an `end` not evaluable), `uncertain` (a result or a non-fill resting on an hour not
+    observed, `unobserved_hours`: in no other count, O69), `forced_ends`, `win_rate` (R net > 0), `mean_r_net`,
     `profit_factor` (none without a loss; an R net of 0 counts on neither side, M9-3), `worst_streak` (most consecutive
     losses, R net < 0, in exit order: M9-4), `windows` and `window_means` — the trades' clusters, by the line field the
     caller names (`cluster`) —, the one `interval` (M9-5), and the `witness` — « not applicable » when no trade of the
@@ -249,15 +250,19 @@ def aggregate(lines: list, instant_ms: int, *, system_id: str, version: int, by:
 
 def _row(lines: list, level: D, cluster: str) -> dict:
     signals = [x for x in lines if x["kind"] == "signal"]
-    unfilled = {_trade_key(x) for x in lines if x["kind"] == "unfilled"}
-    filled = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "filled"}
-    exited = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "exited"}
+    #: A RESULT RESTING ON AN HOUR NOT OBSERVED (O69, Vincent 2026-11-30: « Ne présente jamais comme certain un résultat
+    #: qui dépend d'une période non observable »): a trade whose end or non-fill carries `unobserved_hours` is counted
+    #: apart, « uncertain », in no measure
+    uncertain = {_trade_key(x) for x in lines if x["kind"] in ("end", "unfilled") and x.get("unobserved_hours")}
+    unfilled = {_trade_key(x) for x in lines if x["kind"] == "unfilled"} - uncertain
+    filled = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "filled"} - uncertain
+    exited = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "exited"} - uncertain
     evaluated = {}
     for x in lines:                                   # one result a trade: its evaluated end, whatever the order
-        if x["kind"] == "end" and x.get("net_r") is not None:
+        if x["kind"] == "end" and x.get("net_r") is not None and _trade_key(x) not in uncertain:
             evaluated.setdefault(_trade_key(x), x)
     ends = sorted(evaluated.values(), key=lambda x: (x["exit_hour_t"], x["coin"]))
-    pending = {_trade_key(x) for x in lines if x["kind"] == "end"} - set(evaluated)
+    pending = {_trade_key(x) for x in lines if x["kind"] == "end"} - set(evaluated) - uncertain
     known = len(unfilled) + len(filled)
     rn = [D(x["net_r"]) for x in ends]
     n = len(rn)
@@ -278,7 +283,7 @@ def _row(lines: list, level: D, cluster: str) -> dict:
     has_twin = any(isinstance(x.get("witness"), dict) for x in ends)
     return {"signals": len(signals), "unfilled": len(unfilled),
             "unfilled_rate": _s(D(len(unfilled)) / known) if known else None,
-            "trades": n, "not_evaluable": len((exited - set(evaluated)) | pending),
+            "trades": n, "uncertain": len(uncertain), "not_evaluable": len((exited - set(evaluated)) | pending),
             "forced_ends": sum(1 for x in ends if x.get("exit_kind") == FORCED_END),
             "win_rate": _s(D(len(wins)) / n) if n else None, "mean_r_net": _s(mean),
             "profit_factor": _s(sum(wins, D(0)) / -sum(losses, D(0))) if losses else None,
