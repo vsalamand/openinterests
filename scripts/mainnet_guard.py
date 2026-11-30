@@ -374,8 +374,25 @@ def local(words: list, redirs: list) -> "str | None":
     return None
 
 
+#: A HEREDOC'S LINES ARE DATA (Vincent, 2026-11-30: a PR description written by a heredoc named the merge script and
+#: `--ratified`, and the guard asked his click): its body, to its delimiter line, is never read as a command here —
+#: unless the heredoc feeds an interpreter (`bash <<EOF`, `ssh host <<EOF`, `python3 - <<EOF`…): its lines then run
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
+RUNS_ITS_INPUT = re.compile(r"(^|[|;&(]\s*|\s)(bash|sh|zsh|dash|ksh|ssh|eval|source|python[0-9.]*|node|perl|ruby|xargs|"
+                            r"env|sudo|nohup|exec)\b[^|;&\n]*$")
+
+
+def _data_only(command: str) -> str:
+    """The command without the heredocs that are data; one fed to an interpreter is kept, it runs."""
+    def drop(m):
+        line = command[command.rfind("\n", 0, m.start()) + 1:m.start()]
+        return m.group(0) if RUNS_ITS_INPUT.search(line) else ""
+    return HEREDOC.sub(drop, command)
+
+
 def ratified_key(command: str) -> "tuple[bool, str | None]":
     """(is a ratified merge, its « PR@head » when both read unambiguously as the script reads them)."""
+    command = _data_only(command)
     if not re.search(r"merge_when_green\.sh\b.*--ratified", command, re.S):
         return False, None
     try:

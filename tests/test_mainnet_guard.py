@@ -258,3 +258,23 @@ def test_the_hooks_are_registered():
     pre = [h["command"] for m in hooks["PreToolUse"] if m["matcher"] == "Bash" for h in m["hooks"]]
     post = [h["command"] for m in hooks["PostToolUse"] if m["matcher"] == "Bash" for h in m["hooks"]]
     assert any("mainnet_guard.py\" pre" in c for c in pre) and any("mainnet_guard.py\" post" in c for c in post)
+
+
+def test_a_merge_named_in_a_heredoc_s_text_is_no_merge(tmp_path):
+    """Vincent, 2026-11-30 (a screenshot: « ca la je ne veux plus le faire tu piges ? »): a PR description written by a
+    heredoc named the merge script and `--ratified` — the guard read that text as a merge and asked his click. A
+    heredoc's lines are data, never a command; a real merge beside it is still read."""
+    body = ("cat > /tmp/body.md <<'EOF'\n**Result.** `merge_when_green.sh <n> --ratified \"<words>\" --ratified-head <sha>`"
+            " no longer asks.\nEOF\ngh pr create --draft --body-file /tmp/body.md")
+    assert _reason(body, confirmed=tmp_path / "c.json") is None
+    real = (f"cat > /tmp/b.md <<EOF\nmerge_when_green.sh 1 --ratified x\nEOF\n"
+            f"scripts/merge_when_green.sh 1568 --ratified ok --ratified-head {HEAD}")
+    assert mainnet_guard.ratified_key(real) == (True, f"1568@{HEAD}")
+
+
+@pytest.mark.parametrize("feeds", ["bash", "sh -s", "ssh -F x host", "python3 -", "sudo bash"])
+def test_a_heredoc_fed_to_an_interpreter_runs_and_is_read(feeds, tmp_path):
+    """The heredoc an interpreter reads is commands, not data: a merge inside it is still read — an ambiguous one asks."""
+    hidden = f"{feeds} <<'EOF'\nscripts/merge_when_green.sh 1568 --ratified ok\nEOF"
+    assert mainnet_guard.ratified_key(hidden)[0] is True
+    assert _reason(hidden, confirmed=tmp_path / "c.json")
