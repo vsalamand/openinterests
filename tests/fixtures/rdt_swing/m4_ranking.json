@@ -1,0 +1,904 @@
+{
+ "step": "M4 · Classement et choix",
+ "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 (Précisions de lecture, b3dca99)",
+ "about": "Per universe: rank = 1 + bonuses, the tie-break, the ready list (5 at most), and the reason logged for each kept asset with a plan not presented (« rang 1 », « liste pleine »). Inputs are upstream states (no candles).",
+ "cases": [
+  {
+   "id": "m4-01-rank-and-rank-1",
+   "rule": "M4 Rang = 1 + nombre de bonus, de 1 à 5; Présentation: rang 2 au moins; rang 1 jamais présenté (consigné « rang 1 »)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "AAA",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [],
+      "fr_counter": "0.9",
+      "volume_x_4h": "2.0",
+      "has_level": true
+     },
+     {
+      "name": "BBB",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record"
+      ],
+      "fr_counter": "0.9",
+      "volume_x_4h": "2.0",
+      "has_level": true
+     },
+     {
+      "name": "CCC",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "0.9",
+      "volume_x_4h": "2.0",
+      "has_level": true
+     },
+     {
+      "name": "DDD",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression"
+      ],
+      "fr_counter": "0.9",
+      "volume_x_4h": "2.0",
+      "has_level": true
+     },
+     {
+      "name": "EEE",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression",
+       "Continuation"
+      ],
+      "fr_counter": "0.9",
+      "volume_x_4h": "2.0",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "EEE", "rank": 5, "status": "prêt à partir", "position": 1},
+     {"name": "DDD", "rank": 4, "status": "prêt à partir", "position": 2},
+     {"name": "CCC", "rank": 3, "status": "prêt à partir", "position": 3},
+     {"name": "BBB", "rank": 2, "status": "prêt à partir", "position": 4},
+     {"name": "AAA", "rank": 1, "status": "rang 1"}
+    ]
+   },
+   "derivation": [
+    "Ranks: AAA 1 + 0 = 1, BBB 2, CCC 3, DDD 4, EEE 5. Order by rank descending. AAA has rank 1: never presented, logged « rang 1 ». Four presented, under the 5 places."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-02-tiebreak-by-fr-long",
+   "rule": "M4 Départage: à rang égal, d'abord les actifs qui ont une FR du mouvement contraire, par s x FR décroissante",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "AAA",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "0.8",
+      "volume_x_4h": "3.0",
+      "has_level": true
+     },
+     {
+      "name": "BBB",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "1.5",
+      "volume_x_4h": "1.3",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "BBB", "rank": 3, "status": "prêt à partir", "position": 1},
+     {"name": "AAA", "rank": 3, "status": "prêt à partir", "position": 2}
+    ]
+   },
+   "derivation": [
+    "Both rank 3. s = +1: s x FR = 1.5 (BBB) > 0.8 (AAA): BBB first, although AAA's Volume x is higher (the Volume x only separates assets without FR)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-03-tiebreak-by-fr-short",
+   "rule": "M4 Départage identique pour les deux sens: s x FR décroissante (la plus petite FR d'abord pour un short)",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "AAA",
+      "side": "short",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "-0.5",
+      "volume_x_4h": "3.0",
+      "has_level": true
+     },
+     {
+      "name": "BBB",
+      "side": "short",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "-2.0",
+      "volume_x_4h": "1.3",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "BBB", "rank": 3, "status": "prêt à partir", "position": 1},
+     {"name": "AAA", "rank": 3, "status": "prêt à partir", "position": 2}
+    ]
+   },
+   "derivation": [
+    "s = -1: s x FR = 2.0 (BBB) > 0.5 (AAA): BBB, the most negative FR, first."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-04-long-and-short-share-the-places",
+   "rule": "M4 Par univers: à l'intérieur d'un univers, longs et shorts partagent les places; départage identique pour les deux sens",
+   "side": "long",
+   "mode": "absolute-trend",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Commodities",
+    "candidates": [
+     {
+      "name": "xyz:GOLD",
+      "side": "long",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "1.2",
+      "has_level": true
+     },
+     {
+      "name": "xyz:OIL",
+      "side": "short",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "1.8",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "xyz:OIL", "rank": 3, "status": "prêt à partir", "position": 1},
+     {"name": "xyz:GOLD", "rank": 3, "status": "prêt à partir", "position": 2}
+    ]
+   },
+   "derivation": [
+    "In Tendance propre each commodity has its own background, so a long (GOLD, Hausse) and a short (OIL, Baisse) coexist in one universe and one list. Same rank 3, no FR: Volume x 1.8 > 1.2, the short first. (In a Force relative universe both sides cannot coexist: every asset takes the side of the one reference.)"
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-05-bitcoin-after-a-stronger-crypto",
+   "rule": "M4 Départage: ensuite ceux qui n'en ont pas; « Dans l'univers Crypto, Bitcoin passe donc après un actif de même rang plus fort que lui »; Tendance propre: sans objet n'est pas un zéro",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "BTC",
+      "side": "long",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "2.5",
+      "has_level": true
+     },
+     {
+      "name": "ETH",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "0.3",
+      "volume_x_4h": "1.3",
+      "has_level": true
+     },
+     {
+      "name": "SOL",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record"
+      ],
+      "fr_counter": "2.0",
+      "volume_x_4h": "4.0",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "ETH", "rank": 3, "status": "prêt à partir", "position": 1},
+     {"name": "BTC", "rank": 3, "status": "prêt à partir", "position": 2},
+     {"name": "SOL", "rank": 2, "status": "prêt à partir", "position": 3}
+    ]
+   },
+   "derivation": [
+    "BTC (Tendance propre: no FR, « sans objet ») and ETH (FR 0.3) both rank 3: assets with a FR come first, so ETH before BTC whatever the Volume x (2.5 vs 1.3). SOL ranks 2: after both, its FR 2.0 does not lift it over a higher rank. BTC's « sans objet » is not a FR of 0: it puts BTC in the « without FR » group."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-06-absolute-trend-universe-by-volume-then-alphabet",
+   "rule": "M4 Départage: sans FR, par Volume x décroissant; l'ordre alphabétique en dernier recours; « Dans un univers en Tendance propre, le départage est le Volume x »",
+   "side": "long",
+   "mode": "absolute-trend",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Commodities",
+    "candidates": [
+     {
+      "name": "xyz:GOLD",
+      "side": "long",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "1.6",
+      "has_level": true
+     },
+     {
+      "name": "xyz:SILVER",
+      "side": "long",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "2.1",
+      "has_level": true
+     },
+     {
+      "name": "xyz:COPPER",
+      "side": "long",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "1.6",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "xyz:SILVER", "rank": 2, "status": "prêt à partir", "position": 1},
+     {"name": "xyz:COPPER", "rank": 2, "status": "prêt à partir", "position": 2},
+     {"name": "xyz:GOLD", "rank": 2, "status": "prêt à partir", "position": 3}
+    ]
+   },
+   "derivation": [
+    "All rank 2, none has a FR. Volume x: SILVER 2.1 first; COPPER and GOLD tie at 1.6: alphabetical, xyz:COPPER before xyz:GOLD."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-07-list-full",
+   "rule": "M4 « Prêts à partir »: les 5 premiers au plus de l'univers, les deux sens confondus; consigné « liste pleine »",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "A5",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression",
+       "Continuation"
+      ],
+      "fr_counter": "1.0",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "B5",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression",
+       "Continuation"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "C4",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression"
+      ],
+      "fr_counter": "1.0",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "D4",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "E3",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "1.0",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "F3",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "G2",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record"
+      ],
+      "fr_counter": "3.0",
+      "volume_x_4h": "1",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "A5", "rank": 5, "status": "prêt à partir", "position": 1},
+     {"name": "B5", "rank": 5, "status": "prêt à partir", "position": 2},
+     {"name": "C4", "rank": 4, "status": "prêt à partir", "position": 3},
+     {"name": "D4", "rank": 4, "status": "prêt à partir", "position": 4},
+     {"name": "E3", "rank": 3, "status": "prêt à partir", "position": 5},
+     {"name": "F3", "rank": 3, "status": "liste pleine"},
+     {"name": "G2", "rank": 2, "status": "liste pleine"}
+    ]
+   },
+   "derivation": [
+    "Order: rank 5 (A5 FR 1.0, B5 0.5), rank 4 (C4, D4), rank 3 (E3, F3), rank 2 (G2). The first 5 are presented; F3 and G2 (presentable, rank >= 2) are logged « liste pleine »."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-08-places-are-per-universe",
+   "rule": "M4 Par univers: aucun actif n'est comparé à un actif d'un autre univers; un résultat par univers ne dépend pas des places prises dans un autre",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universes": [
+     {
+      "universe": "Crypto",
+      "candidates": [
+       {
+        "name": "A5",
+        "side": "long",
+        "mode": "relative-strength",
+        "kept": true,
+        "bonuses": [
+         "Record",
+         "Événement journalier",
+         "Compression",
+         "Continuation"
+        ],
+        "fr_counter": "1.0",
+        "volume_x_4h": "1",
+        "has_level": true
+       },
+       {
+        "name": "B5",
+        "side": "long",
+        "mode": "relative-strength",
+        "kept": true,
+        "bonuses": [
+         "Record",
+         "Événement journalier",
+         "Compression",
+         "Continuation"
+        ],
+        "fr_counter": "0.5",
+        "volume_x_4h": "1",
+        "has_level": true
+       },
+       {
+        "name": "C4",
+        "side": "long",
+        "mode": "relative-strength",
+        "kept": true,
+        "bonuses": [
+         "Record",
+         "Événement journalier",
+         "Compression"
+        ],
+        "fr_counter": "1.0",
+        "volume_x_4h": "1",
+        "has_level": true
+       },
+       {
+        "name": "D4",
+        "side": "long",
+        "mode": "relative-strength",
+        "kept": true,
+        "bonuses": [
+         "Record",
+         "Événement journalier",
+         "Compression"
+        ],
+        "fr_counter": "0.5",
+        "volume_x_4h": "1",
+        "has_level": true
+       },
+       {
+        "name": "E3",
+        "side": "long",
+        "mode": "relative-strength",
+        "kept": true,
+        "bonuses": [
+         "Record",
+         "Événement journalier"
+        ],
+        "fr_counter": "1.0",
+        "volume_x_4h": "1",
+        "has_level": true
+       },
+       {
+        "name": "F3",
+        "side": "long",
+        "mode": "relative-strength",
+        "kept": true,
+        "bonuses": [
+         "Record",
+         "Événement journalier"
+        ],
+        "fr_counter": "0.5",
+        "volume_x_4h": "1",
+        "has_level": true
+       }
+      ]
+     },
+     {
+      "universe": "Stocks",
+      "candidates": [
+       {
+        "name": "xyz:AAPL",
+        "side": "long",
+        "mode": "relative-strength",
+        "kept": true,
+        "bonuses": [
+         "Record"
+        ],
+        "fr_counter": "0.2",
+        "volume_x_4h": "1.1",
+        "has_level": true
+       },
+       {
+        "name": "xyz:NVDA",
+        "side": "long",
+        "mode": "relative-strength",
+        "kept": true,
+        "bonuses": [
+         "Record",
+         "Événement journalier",
+         "Compression",
+         "Continuation"
+        ],
+        "fr_counter": "0.1",
+        "volume_x_4h": "1.2",
+        "has_level": true
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "by_universe": {
+     "Crypto": [
+      {"name": "A5", "rank": 5, "status": "prêt à partir", "position": 1},
+      {"name": "B5", "rank": 5, "status": "prêt à partir", "position": 2},
+      {"name": "C4", "rank": 4, "status": "prêt à partir", "position": 3},
+      {"name": "D4", "rank": 4, "status": "prêt à partir", "position": 4},
+      {"name": "E3", "rank": 3, "status": "prêt à partir", "position": 5},
+      {"name": "F3", "rank": 3, "status": "liste pleine"}
+     ],
+     "Stocks": [
+      {"name": "xyz:NVDA", "rank": 5, "status": "prêt à partir", "position": 1},
+      {"name": "xyz:AAPL", "rank": 2, "status": "prêt à partir", "position": 2}
+     ]
+    }
+   },
+   "derivation": [
+    "Crypto has 6 presentable candidates: 5 presented, F3 « liste pleine ». Stocks has its own 5 places: xyz:AAPL (rank 2) is presented although six cryptos rank higher."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-11-alphabetical-last-resort",
+   "rule": "M4 Départage: l'ordre alphabétique en dernier recours",
+   "side": "long",
+   "mode": "absolute-trend",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Indices",
+    "candidates": [
+     {
+      "name": "xyz:SP500",
+      "side": "long",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "1.4",
+      "has_level": true
+     },
+     {
+      "name": "xyz:NDX",
+      "side": "long",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "1.4",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "xyz:NDX", "rank": 3, "status": "prêt à partir", "position": 1},
+     {"name": "xyz:SP500", "rank": 3, "status": "prêt à partir", "position": 2}
+    ]
+   },
+   "derivation": [
+    "Same rank, no FR, same Volume x 1.4: alphabetical, xyz:NDX before xyz:SP500."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-12-a-place-is-a-plan",
+   "rule": "03 rev 5, Précisions de lecture M4-1: un retenu sans niveau ne prend pas une des 5 places (une place est un plan)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "NOLEVEL",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression",
+       "Continuation"
+      ],
+      "fr_counter": "2.0",
+      "volume_x_4h": "1",
+      "has_level": false
+     },
+     {
+      "name": "A4",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression"
+      ],
+      "fr_counter": "1.0",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "B4",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression"
+      ],
+      "fr_counter": "0.9",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "C4",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression"
+      ],
+      "fr_counter": "0.8",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "D4",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression"
+      ],
+      "fr_counter": "0.7",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "E3",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "1.0",
+      "volume_x_4h": "1",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "A4", "rank": 4, "status": "prêt à partir", "position": 1},
+     {"name": "B4", "rank": 4, "status": "prêt à partir", "position": 2},
+     {"name": "C4", "rank": 4, "status": "prêt à partir", "position": 3},
+     {"name": "D4", "rank": 4, "status": "prêt à partir", "position": 4},
+     {"name": "E3", "rank": 3, "status": "prêt à partir", "position": 5}
+    ],
+    "without_plan": [
+     "NOLEVEL"
+    ]
+   },
+   "derivation": [
+    "NOLEVEL ranks 5 but M3 gave it no level: kept, without a plan, it takes no place and is not in the ranking. A4..D4 (rank 4, by FR 1.0 > 0.9 > 0.8 > 0.7) and E3 (rank 3) fill the 5 places; nobody is « liste pleine »."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-13-alphabetical-by-code-points",
+   "rule": "03 rev 5, Précisions de lecture M4-4: ordre alphabétique = le nom du marché tel que Hyperliquid l'écrit, préfixe de DEX compris, par points de code",
+   "side": "long",
+   "mode": "absolute-trend",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Commodities",
+    "candidates": [
+     {
+      "name": "xyz:Gas",
+      "side": "long",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "1.4",
+      "has_level": true
+     },
+     {
+      "name": "xyz:GOLD",
+      "side": "long",
+      "mode": "absolute-trend",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "sans objet",
+      "volume_x_4h": "1.4",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "xyz:GOLD", "rank": 3, "status": "prêt à partir", "position": 1},
+     {"name": "xyz:Gas", "rank": 3, "status": "prêt à partir", "position": 2}
+    ]
+   },
+   "derivation": [
+    "Same rank, no FR, same 4h Volume x: the names decide, by code points: « xyz:G » is common; then 'O' (U+004F) < 'a' (U+0061): xyz:GOLD before xyz:Gas (a case-insensitive order would put Gas first). The names are made up to show the rule."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m4-14-equal-fr-falls-to-alphabetical-order",
+   "rule": "03 rev 5, Précisions de lecture M4-5: même rang et même s x FR -> l'ordre alphabétique (M4-4); le Volume x ne départage que les actifs sans FR du mouvement contraire",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "AAA",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "1.0",
+      "volume_x_4h": "1.1",
+      "has_level": true
+     },
+     {
+      "name": "ZZZ",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "1.0",
+      "volume_x_4h": "2.0",
+      "has_level": true
+     }
+    ]
+   },
+   "expected": {
+    "ranking": [
+     {"name": "AAA", "rank": 3, "status": "prêt à partir", "position": 1},
+     {"name": "ZZZ", "rank": 3, "status": "prêt à partir", "position": 2}
+    ]
+   },
+   "derivation": [
+    "Both rank 1 + 2 = 3; both have a FR: s x FR = +1 x 1.0 = 1.0 for each: equal. The Volume x (ZZZ 2.0 > AAA 1.1) is not read for assets with a FR: the alphabetical order by code points decides, 'A' (U+0041) < 'Z' (U+005A): AAA first."
+   ],
+   "checks": []
+  }
+ ],
+ "open_questions": []
+}
