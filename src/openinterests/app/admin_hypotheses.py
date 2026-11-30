@@ -254,8 +254,11 @@ def info(text: str) -> str:
     return ui.info(text) if text else ""
 
 
-def href_of(identity: str) -> str:
-    return BASE + quote(identity, safe="")
+def href_of(identity: str, q: "dict | None" = None) -> str:
+    """A hypothesis's address, carrying the registry's period and filters it was opened from, so that « Hypotheses »
+    leads back to the registry as it was left."""
+    kept = link(q or {}, all=None)[len(BASE):]
+    return BASE + quote(identity, safe="") + kept
 
 
 # -- the registry ---------------------------------------------------------------------------------------------------
@@ -432,7 +435,7 @@ def registry_page(hyps: "dict | None", *, now_ms: int, q: "dict | None" = None, 
     rows.sort(key=lambda x: (-x["last"], x["coin"], x["id"]))
     shown = rows if q.get("all") else rows[:SHOWN]
     body = "".join(
-        f'<a class="hr1" href="{h(href_of(x["id"]))}">{ui.logo(x["coin"])}<b>{h(ui.short(x["coin"]))}</b>{side_pill(x["side"])}'
+        f'<a class="hr1" href="{h(href_of(x["id"], q))}">{ui.logo(x["coin"])}<b>{h(ui.short(x["coin"]))}</b>{side_pill(x["side"])}'
         f'<span class="sc1">{h(x["scenario"].capitalize())}</span><span class="tn hm2">{h(x["version"])}</span>'
         f'<span class="st1 {state_text(x)[1]}">{h(state_text(x)[0])}{marks(x, known)}</span>'
         f'<span class="tn lv1">{price(x.get("level"))}</span><span class="tn hm2">{when(x["last"])}</span>'
@@ -455,6 +458,15 @@ def _f(x) -> float:
 def _candle(ms_: int) -> int:
     """The 4h candle (its start, in seconds) an instant falls in; an end instant (a close) falls in the candle it ends."""
     return (int(ms_) - 1) // H4 * H4 // 1000
+
+
+def plan_from(ready: dict, drawn: dict) -> int:
+    """WHERE THE PLAN'S BOX STARTS (`chart.DRAW_JS`: at the candle of `from`, on every unit): its confirmation close, the
+    plan's birth — on 4H the candle after the confirmation's, on 1H and 15m the hour and the quarter that open at it.
+    Confirmed at the last close kept, that candle is still forming and not drawn: one second before the close, so that
+    the 4H box starts on the confirmation candle (review of d4178e61, finding 1), on 1H and 15m one candle early."""
+    close_s = int(ready["close_ms"]) // 1000
+    return close_s if close_s in drawn else close_s - 1
 
 
 def chart_payload(x: dict, candles: list, *, now_ms: int) -> dict:
@@ -499,9 +511,7 @@ def chart_payload(x: dict, candles: list, *, now_ms: int) -> dict:
     p = {"coin": x["coin"], "mode": "pre", "bars": bars, "tf": "4H", "tf_s": 14400,
          "stop": _f(pl["stop"]) if complete else None, "target": _f(pl["target"]) if complete else None,
          "target_kind": "price", "entry": _f(pl["worst"]) if complete else None, "entry_label": "Worst entry",
-         #: THE PLAN FROM ITS CONFIRMATION CANDLE — the candle the close confirmed, drawn: the close itself opens a
-         #: candle still forming, which the chart does not hold (review of d4178e61, finding 1)
-         "limit": None, "from": _candle(rd["close_ms"]) if rd else int(x["born"]) // 1000,
+         "limit": None, "from": plan_from(rd, by_time) if rd else int(x["born"]) // 1000,
          "dec": chart.price_decimals(D(str(x["level"]))), "levels": [], "keys": [], "abc": marks_,
          #: THE MARKS ON THE 4H CHART ONLY: a contact, a birth or an end is a 4h candle's — on a shorter unit no hour
          #: carries it (review of d4178e61, finding 3)
@@ -576,7 +586,7 @@ def _line_row(x: dict, i: int, ln: dict) -> str:
             f'<span class="tn v1">{h(ln.get("version"))}</span><span>{h(vals)}</span></div>')
 
 
-def hypothesis_page(x: dict, *, candles: list, now_ms: int, known: bool = True) -> str:
+def hypothesis_page(x: dict, *, candles: list, now_ms: int, known: bool = True, q: "dict | None" = None) -> str:
     """ONE HYPOTHESIS (A1): its header and marks, the chart, the cards Hypothesis, Plan and Position, its registry
     lines."""
     from openinterests.app.market_page import chart_html
@@ -584,7 +594,7 @@ def hypothesis_page(x: dict, *, candles: list, now_ms: int, known: bool = True) 
     st, cls = state_text(x)
     rd, pos, en = x.get("ready"), x.get("position") or {}, x.get("ended")
     coin = ui.short(x["coin"])
-    head = (f'<div class="crumb"><a href="{BASE}">Hypotheses</a> › {h(coin)}</div>'
+    head = (f'<div class="crumb"><a href="{h(link(q or {}))}">Hypotheses</a> › {h(coin)}</div>'
             f'<div class="whyh">{ui.logo(x["coin"])}<b>{h(coin)}</b>{side_pill(x["side"])}'
             f'<span class="nst">{h(x["scenario"].capitalize())}</span>'
             + (f'<span class="nst">{h(x["configuration"])}</span>' if x.get("configuration") else "")

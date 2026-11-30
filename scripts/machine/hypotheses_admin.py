@@ -83,7 +83,8 @@ def answer(root: Path, path: str, *, now_ms: int) -> tuple:
         if x is None:
             return 404, "text/html; charset=utf-8", ah.frame("Hypotheses", ah.not_found(identity)).encode()
         candles = kept_candles.stored(root, x["coin"], "4h")
-        body = ah.hypothesis_page(x, candles=candles, now_ms=now_ms, known=(root / hp.SELECTION).exists())
+        q = {k: v for k, v in parse_qsl(parts.query) if k in QUERY}
+        body = ah.hypothesis_page(x, candles=candles, now_ms=now_ms, known=(root / hp.SELECTION).exists(), q=q)
         return 200, "text/html; charset=utf-8", ah.frame(ah.ui.short(x["coin"]), body).encode()
     return 404, "text/plain; charset=utf-8", b"Not found"
 

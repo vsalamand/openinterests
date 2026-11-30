@@ -200,7 +200,7 @@ def test_a_hypothesis_page_draws_it_on_the_products_chart_and_says_its_plan_and_
     assert held["Level"] == float(x["level"]) and held["Entry"] == float(pl["worst"])
     #: the risk and reward from the worst entry (« Net RR from worst entry »), from the confirmation
     assert (p["entry"], p["stop"], p["target"]) == (float(pl["worst"]), float(pl["stop"]), float(pl["target"]))
-    assert p["from"] == (x["ready"]["close_ms"] - H4) // 1000
+    assert p["from"] == x["ready"]["close_ms"] // 1000            # the candle the close opened, drawn
     names = [m["name"] for m in p["abc"]]
     assert "Born" in names and "Confirmed" in names and names.count("") == len(x["contacts"])
     assert p["fills"] == [{"time": x["position"]["fill_hour_t"] // 1000, "price": float(x["position"]["fill_price"])}]
@@ -363,8 +363,21 @@ def test_a_ready_confirmed_at_the_last_close_draws_its_plan_from_a_candle_drawn(
     """Finding 1: the box started at the confirmation close — the candle still open, not drawn — and was not drawn."""
     x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
     p = ah.chart_payload(x, kept_candles.stored(scene, x["coin"], "4h"), now_ms=NOW)
-    assert p["from"] in {b["time"] for b in p["bars"]}
-    assert p["from"] == (x["ready"]["close_ms"] - H4) // 1000
+    assert p["from"] // 14400 * 14400 in {b["time"] for b in p["bars"]}
+    #: CONFIRMED AT THE LAST CLOSE KEPT: no candle drawn at the close yet — one second before it, the confirmation's
+    y = _exited()
+    close = y["ready"]["close_ms"]
+    q = ah.chart_payload(y, _bars(-20 * H4, close // H4 + 20), now_ms=close + H)
+    assert q["bars"][-1]["time"] == (close - H4) // 1000 and q["from"] == close // 1000 - 1
+
+
+def test_the_plan_starts_at_its_confirmation_close_on_every_unit():
+    """Second pass on f37f4f14: from the confirmation candle's open, the box began four hours early on 1H and 15m."""
+    x = _exited()
+    p = ah.chart_payload(x, _bars(-20 * H4, 40), now_ms=20 * H4)
+    assert p["from"] == x["ready"]["close_ms"] // 1000
+    for unit in (900, 3600, 14400):                       # where `DRAW_JS` starts the box: the candle of `from`
+        assert p["from"] // unit * unit == x["ready"]["close_ms"] // 1000
 
 
 def test_a_hypothesis_older_than_the_candles_kept_is_read_from_hyperliquid_never_drawn_on_later_ones():
@@ -417,3 +430,22 @@ def test_small_r_figures_keep_a_significant_digit_and_a_hidden_filter_is_not_app
     (scene / hp.SELECTION).unlink()
     rows = list(hr.hypotheses(scene).values())
     assert ah.filtered(rows, {"selection": "retained"}, known=False) == rows
+
+
+# -- after the product review --------------------------------------------------------------------------------------
+
+def test_back_from_a_hypothesis_finds_the_registry_as_it_was_left(scene):
+    """The operator filters, opens a hypothesis, comes back: the period and the filters are still there."""
+    q = {"period": "30d", "state": hx.READY, "selection": "on_home"}
+    html = _page(scene, q=q)
+    x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
+    href = ah.href_of(x["id"], q)
+    assert f'href="{ui_h(href)}"' in html and "period=30d" in href
+    page = ah.hypothesis_page(x, candles=[], now_ms=NOW, q=q)
+    assert f'href="{ui_h(ah.link(q))}">Hypotheses</a>' in page
+    assert ah.href_of(x["id"]) == ah.BASE + x["id"].replace(":", "%3A")
+
+
+def ui_h(s):
+    from openinterests.app import ui
+    return ui.h(s)
