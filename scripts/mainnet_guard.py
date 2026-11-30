@@ -42,7 +42,8 @@ preferred to a hole. Any error on a Mainnet command asks: it fails closed.
     python3 scripts/mainnet_guard.py pre     # PreToolUse on Bash: event JSON on stdin
     python3 scripts/mainnet_guard.py post    # PostToolUse on Bash: kept registered, records nothing any more
 
-Limits, said: a list of destructive actions is incomplete by nature — what it does not name passes (a program of the
+Limits, said: a list of destructive actions is incomplete by nature, and is not widened review after review — what
+it does not name passes (a program of the
 clone that deletes by design, `date -s`, a firewall rule, chmod outside the settings, a secret read through a list
 built at run time); a machine reached under a name the guard does not know (a variable, an alias of ~/.ssh/config) is
 not read; the agent holds the SSH keys and could write around any check here. This catches errors and drift, not an
@@ -788,6 +789,10 @@ def _interpreter(verb: str, args: list, ctx: _Ctx):
             return None
         if family == "python" and (w == "-m" or (w.startswith("-m") and len(w) > 2)):
             module = w[2:] or (args[i + 1] if i + 1 < len(args) else "")
+            rest = args[i + (1 if w == "-m" else 0) + 1:]
+            if module == "json.tool" and ctx.remote and (any(x.startswith("--outfile") for x in rest)
+                                                         or len(_operands(rest)) > 1):
+                return "Mainnet: python -m json.tool writing a file (--outfile or a second operand)"
             if not ctx.remote or module in READ_MODULES:
                 return None
             return f"Mainnet: python -m {module} (only {', '.join(sorted(READ_MODULES))} pass)"
@@ -946,6 +951,40 @@ def _remote_segment(words: list, redirs: list, ctx: _Ctx, depth: int):
             if said:
                 return f"Mainnet: sed -i {said}"
         return None
+    if verb == "sed":                                   # a script's w, W or e command writes or runs (security review)
+        given = [args[i + 1] for i, w in enumerate(args[:-1]) if w in ("-e", "--expression")]
+        given += [w.split("=", 1)[1] for w in args if w.startswith("--expression=")]
+        if any(w in ("-f", "--file") or w.startswith("--file=") for w in args):
+            return "Mainnet: sed -f, a script the guard cannot read"
+        scripts = given or _operands(args, ("-l", "-e", "--expression"))[:1]
+        if any(re.search(r"(^|[;{}/\s\d$])[wWe](\s+\S|\s*$|\s*;)", s) or
+               re.search(r"s(.)(?:(?!\1).)*\1(?:(?!\1).)*\1[gpiImM0-9]*[we]", s) for s in scripts):
+            return "Mainnet: a sed script that writes a file or runs a command (w, W, e)"
+    if verb == "openssl":
+        for i, w in enumerate(args):
+            if w == "-out" and i + 1 < len(args):
+                said = _write(args[i + 1], ctx.cwd)
+                if said:
+                    return f"Mainnet: openssl -out {said}"
+    if verb == "xxd":
+        ops = _operands(args, ("-c", "-g", "-l", "-s", "-o", "-n", "-cols", "-len", "-seek", "-name"))
+        if len(ops) >= 2:
+            said = _write(ops[1], ctx.cwd)
+            if said:
+                return f"Mainnet: xxd {said}"
+    if verb == "tree":
+        for i, w in enumerate(args):
+            if w == "-o" and i + 1 < len(args):
+                said = _write(args[i + 1], ctx.cwd)
+                if said:
+                    return f"Mainnet: tree -o {said}"
+    if verb == "yq" and _flag(args, "i", "--inplace"):
+        for w in _operands(args)[1:]:
+            said = _write(w, ctx.cwd)
+            if said:
+                return f"Mainnet: yq -i {said}"
+    if verb in ("nc", "ncat", "netcat") and _flag(args, "ec", "--exec", "--sh-exec", "--lua-exec"):
+        return f"Mainnet: {verb} -e runs a program"
     if verb == "sort":
         if any(w.startswith("--compress-program") for w in args):
             return "Mainnet: sort --compress-program runs a program the guard cannot read"
