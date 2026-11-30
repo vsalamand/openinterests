@@ -106,12 +106,14 @@ def _ctx(m: str) -> dict:
             "prevDayPx": p}
 
 
-def _capture(root, t_ms: int, missing=()) -> None:
-    """One capture as the capture service writes it (`capture.append`)."""
-    ctx = {m: [_ctx(m)[f] for f in capture.FIELDS] for m, *_ in MARKETS if m not in missing}
-    capture.append(root, {"t_ms": t_ms, "source": capture.SOURCE, "ctx": ctx, "invalid": [], "markets": ["first", "xyz"],
-                          "unread": [], "prev_day": {}, "categories": {m: t for m, t, *_ in MARKETS if t},
-                          "known_ms": t_ms})
+def _capture(root, t_ms: int, missing=(), unread=(), invalid=(), categories=True) -> None:
+    """One capture as the capture service writes it (`capture.append`): a DEX `unread` lists none of its markets, an
+    `invalid` market is named there, `categories` False is a `perpCategories` read that failed."""
+    gone = set(missing) | set(invalid) | {m for m, *_ in MARKETS if capture.market_of(m) in unread}
+    ctx = {m: [_ctx(m)[f] for f in capture.FIELDS] for m, *_ in MARKETS if m not in gone}
+    capture.append(root, {"t_ms": t_ms, "source": capture.SOURCE, "ctx": ctx, "invalid": sorted(invalid),
+                          "markets": ["first", "xyz"], "unread": list(unread), "prev_day": {},
+                          "categories": {m: t for m, t, *_ in MARKETS if t} if categories else {}, "known_ms": t_ms})
 
 
 class Counting(cd.Pacer):
@@ -127,9 +129,10 @@ class Counting(cd.Pacer):
 
 
 def _run(root, world, t, **kw):
+    shape = {k: kw.pop(k) for k in ("missing", "unread", "invalid", "categories") if k in kw}
     for at in {t, t // DAY * DAY}:
         if capture.at(root, at) is None:
-            _capture(root, at + 2 * 60_000, **({"missing": kw.pop("missing")} if "missing" in kw else {}))
+            _capture(root, at + 2 * 60_000, **shape)
     pacer = kw.pop("pacer", None) or Counting()
     return run.run_close(root, t, post=world, pacer=pacer, clock=lambda: (t + 5 * 60_000) / 1000, **kw)
 
@@ -415,3 +418,63 @@ def test_when_plans_are_allowed_each_asset_is_judged_and_an_illiquid_one_reads_n
     judged = eth.get("levelled", {}).get("selection", eth)["boxes"]
     assert [b["box"] for b in judged][:2] == ["liquid", "history"] and judged[0]["result"] == rs.PASS
     assert out["status"] == "written"
+
+
+# -- the fresh review's findings (each a test before its fix) ---------------------------------------------------------
+
+def test_an_armed_plan_closed_beyond_I_is_cancelled_when_its_reference_is_not_evaluable(tmp_path):
+    """rev. 5, M5-5: each reason judged with what it reads — the reference's market missing suspends the reasons that
+    read it, never « closed beyond I », which reads the asset's own 4h close."""
+    r = rs.Rules(RULES)
+    plan = dict(r.identity(mode=rs.RS, kind="plan", instant_ms=T0 - H4, setup_id="compression"), coin="ETH",
+                side="long", s=1, status="planned", N="100", E="101", P="97", C="110", I="1000000", universe="Crypto")
+    registry.append(tmp_path, [plan])
+    _run(tmp_path, World(broken=("BTC",)), T0)
+    btc = [x for x in _lines(tmp_path, "market", T0) if x["reference"] == "BTC" and x["mode"] == rs.RS]
+    assert btc and btc[0]["state"] == rs.NOT_EVALUABLE
+    got = [(x["kind"], x["status"], x["reason"]) for x in _lines(tmp_path, close=T0)
+           if x.get("coin") == "ETH" and x["kind"] in ("plan", "cancel")]
+    assert got == [("cancel", "cancelled", "closed_beyond_invalidation")]
+
+
+def test_a_signal_is_judged_on_the_plan_of_the_close_before_only():
+    """03 M3: N(t) judges the close t + 1 « et elle seule »; M6: « N calculé à la clôture précédente ». A plan armed
+    two closes ago, through a close that could not verify it, arms no signal now — it still holds its frozen I."""
+    r = rs.Rules(RULES)
+    now = dict(r.identity(mode=rs.RS, kind="plan", instant_ms=T0, setup_id="compression"), coin="ETH", status="planned")
+    fresh = dict(now, close_ms=T0 - H4, N="100", E="101")
+    stale = dict(now, close_ms=T0 - 2 * H4, N="100", E="101")
+    assert run._signal_plan(fresh, now, T0) is fresh
+    assert run._signal_plan(stale, now, T0)["status"] == "not_armed"
+    assert run._signal_plan(None, now, T0)["status"] == "not_armed"
+
+
+@pytest.mark.parametrize("shape", [{"unread": ("xyz",)}, {"invalid": ("xyz:NVDA",)}, {"categories": False}])
+def test_a_market_the_capture_could_not_read_is_never_taken_for_gone(tmp_path, shape):
+    """A DEX unread, a context invalid, the types unread: missing data, never « market unavailable » — the armed plan
+    is not cancelled for it (03 « Donnée manquante »)."""
+    r = rs.Rules(RULES)
+    plan = dict(r.identity(mode=rs.RS, kind="plan", instant_ms=T0 - H4, setup_id="compression"), coin="xyz:NVDA",
+                side="long", s=1, status="planned", N="100", E="101", P="97", C="110", I="97.01", universe="Stocks")
+    registry.append(tmp_path, [plan])
+    out = _run(tmp_path, World(), T0, **shape)
+    assert out["status"] == "written"
+    assert [x for x in _lines(tmp_path, "cancel", T0) if x["reason"] == "market_unavailable"] == []
+    assert run._armed(registry.read(tmp_path, "rdt-swing"), T0 + H4).get("xyz:NVDA") is not None
+
+
+def test_a_gone_market_s_trade_is_followed_on_its_hours_kept_never_read_again(tmp_path):
+    """A market gone from the capture (its DEX read, it absent): its last hours kept serve its trade's end — never a
+    read that would answer nothing and empty them."""
+    from tests.test_rdt_swing_measure import PROPOSED, _candidate, _markets
+    registry.append(tmp_path, rs.measure_close("Crypto", [], [_candidate(coin="SOL", t=T0 - H4)], _markets(),
+                                               PROPOSED, T0 - H4, replay=True))
+    assert [x["coin"] for x in _lines(tmp_path, "signal")] == ["SOL"]
+    hours = [dict(k, t=T0 - 8 * H + i * H) for i, k in enumerate(_markets()["SOL"]["hourly"])]
+    kc._save(tmp_path, "SOL", "1h", hours, T0)
+    world = World()
+    _run(tmp_path, world, T0)
+    assert not [c for c in world.calls if (c.get("req") or {}).get("coin") == "SOL"]          # its funding, history, is read
+    assert len(kc._load(tmp_path, "SOL", "1h")["rows"]) == len(hours)
+    ends = [x for x in _lines(tmp_path, close=T0) if x.get("coin") == "SOL" and x["kind"] in ("unfilled", "end", "step")]
+    assert ends, "the gone market's trade is followed"

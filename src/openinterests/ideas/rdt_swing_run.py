@@ -235,6 +235,15 @@ def _armed(lines: list, close_ms: int) -> dict:
     return {c: x for c, x in out.items() if x is not None}
 
 
+def _signal_plan(held: "dict | None", now: dict, close_ms: int) -> dict:
+    """THE PLAN A SIGNAL IS JUDGED ON: the one armed at the close before, its `N` and `E` computed then (03 M3: they
+    judge the next close « et elle seule »; M6: « N calculé à la clôture précédente »); an older one — through a close
+    that could not verify it, or a close not run — arms no signal, though it keeps its frozen `I`."""
+    if held is not None and held.get("close_ms") == close_ms - H4:
+        return held
+    return dict(now, status="not_armed")
+
+
 def _universes(rules: dict) -> tuple:
     """(mode by universe, reference by relative-strength universe, every reference) as the version says them."""
     modes = rules["modes"]
@@ -278,9 +287,21 @@ def run_close(root, close_ms: int, *, post=post_json, pacer=None, clock=time.tim
     # -- the markets covered, their universe and mode -----------------------------------------------------------------
     mode_of_universe, rs_refs, ref_coins = _universes(rules)
     listed = {c: v for c, v in (cap.get("ctx") or {}).items() if v is not None}
+    unread, invalid = set(cap.get("unread") or ()), set(cap.get("invalid") or ())
+    read_dexes = set(cap.get("markets") or ()) - unread
+
+    def gone(coin) -> bool:
+        """SUSPENDED, DELISTED OR WITHOUT A QUOTE (03 « Cas limites »): absent from a capture that read its DEX and named
+        it nowhere — never a DEX unread or a context invalid, which are missing data."""
+        return coin not in listed and coin not in invalid and capture.market_of(coin) in read_dexes
+
+    categories = cap.get("categories") or {}
+    if not categories:
+        #: THE TYPES UNREAD at this capture: the deployed markets' universes unknown — not judged, nothing cancelled
+        out["not_evaluable"]["categories"] = "perpCategories not read in the capture at this close"
     universe = {}
     for coin in listed:
-        u = capture.category_of(coin, cap.get("categories") or {})
+        u = capture.category_of(coin, categories)
         if u in mode_of_universe:
             universe[coin] = u
     volume = {c: D(v[capture.DAY_NOTIONAL]) for c, v in listed.items()}
@@ -350,7 +371,7 @@ def run_close(root, close_ms: int, *, post=post_json, pacer=None, clock=time.tim
     # -- M2 to M5, each asset; M4 and M6 to M9 per universe ------------------------------------------------------------
     armed = _armed(upto, close_ms)
     for coin, plan in sorted(armed.items()):
-        if coin not in universe:                    # suspended, delisted or no quote: « marché indisponible » (03)
+        if gone(coin):                              # suspended, delisted or no quote: « marché indisponible » (03)
             line = r.identity(mode=plan["mode"], kind="cancel", instant_ms=close_ms, setup_id=plan["setup_id"])
             line.update(coin=coin, side=plan["side"], s=plan["s"], status="cancelled", reason="market_unavailable",
                         I=plan.get("I"), universe=plan.get("universe"))
@@ -373,6 +394,11 @@ def run_close(root, close_ms: int, *, post=post_json, pacer=None, clock=time.tim
             asset = {"coin": coin, "daily": [], "four_h": [], "volume_24h_usd": v24, "volume_x_24h": None,
                      "levels": None}
             why = None
+            if held is not None and not need:
+                #: AN ARMED PLAN, ITS REFERENCE NOT ALLOWING PLANS OR NOT EVALUABLE: « closed beyond I » still reads its
+                #: own 4h close (rev. 5, M5-5) — each reason judged with what it reads
+                four = candles[coin]["four_h"] if coin in candles else reads.four_h(coin)
+                asset["four_h"] = _rows(four)
             if need:
                 if coin in candles:
                     daily, four = candles[coin]["daily"], candles[coin]["four_h"]
@@ -421,10 +447,10 @@ def run_close(root, close_ms: int, *, post=post_json, pacer=None, clock=time.tim
                 batch.append(dict(pl, universe=u))
             if row is not None and row["status"] == "ready":
                 held = got["held"]
-                candidates.append({"plan": held if held is not None else dict(pl, status="not_armed"), "now": pl,
+                candidates.append({"plan": _signal_plan(held, pl, close_ms), "now": pl,
                                    "rank": row, "market": m, "four_h": asset["four_h"],
                                    "volume_x_4h": vx4.get(coin), "tick": tick, "published_ms": None})
-        markets = _trade_markets(u, upto, candidates, reads, listed, rank, rules)
+        markets = _trade_markets(u, upto, candidates, reads, listed, rank, rules, gone)
         batch += rs.measure_close(u, upto, candidates, markets, rules, close_ms, replay=False)
     batch += market_lines
     out["lines"] = registry.append(root, batch)
@@ -439,7 +465,7 @@ def run_close(root, close_ms: int, *, post=post_json, pacer=None, clock=time.tim
 
 
 def _trade_markets(u: str, lines: list, candidates: list, reads: _Reads, listed: dict, rank: dict,
-                   rules: dict) -> dict:
+                   rules: dict, gone) -> dict:
     """`measure_close`'s markets for the universe `u`: each market of a signal alive or of a ready candidate, and their
     references — its 1h candles kept, its fee scale and liquidity rank (when a cost may need them), its funding while a
     theoretical trade may be filled, whether it is listed at the close. A market whose hours cannot be read is left out:
@@ -465,9 +491,11 @@ def _trade_markets(u: str, lines: list, candidates: list, reads: _Reads, listed:
     #: version 1 names none — its costs are « not evaluable » whatever is read
     fees_named = rules["parameters"]["M9"]["fee_per_side_other_dex"].get("value") == rs.PRODUCT_FEES
     for coin in sorted(wanted):
-        hours = reads.hours(coin)
-        if not _ok(hours) and coin not in listed:
-            hours = (kc._load(reads.root, coin, "1h") or {}).get("rows") or []      # its last hours kept, nothing read
+        if gone(coin):
+            #: GONE FROM THE CAPTURE: its last hours kept, nothing read — a read answering nothing would empty them
+            hours = (kc._load(reads.root, coin, "1h") or {}).get("rows") or []
+        else:
+            hours = reads.hours(coin)
         if not _ok(hours) or not hours:
             continue
         funding = {}
@@ -476,7 +504,7 @@ def _trade_markets(u: str, lines: list, candidates: list, reads: _Reads, listed:
             funding = got if isinstance(got, dict) else {}
         fees = reads.meta(coin)["fees"].get(coin) if fees_named and ":" in coin and coin in listed else None
         out[coin] = {"hourly": hours, "funding": funding, "fees": fees,
-                     "liquidity_rank": rank.get(coin), "unavailable": coin not in listed}
+                     "liquidity_rank": rank.get(coin), "unavailable": gone(coin)}
     return out
 
 
