@@ -154,7 +154,8 @@ jobs:
         run: |
           set -o pipefail
           # THE SDK FORM CONTRACT, FOUND BY ITS MARKER (CI budget, CADRAGE-r3 §2.1) — the same step here and in the other
-          # workflow (tests.yml on each PR, browser-nightly.yml in the proof; tests/test_ci_budget.py reads both). These
+          # workflow (tests.yml on each PR, browser-nightly.yml in the proof; tests/test_ci_budget.py reads both; the proof
+          # keeps its outcomes, `--outcomes`, for its verifier). These
           # tests build the REAL `hyperliquid.exchange.Exchange` and the real signature, offline: where the agent's
           # address comes from, how an order, a reduce-only exit, a cancel, a withdrawal are translated, the action's
           # bytes. Their imports are MANDATORY — a missing dependency fails them, never skips them. The versions come
@@ -166,7 +167,8 @@ jobs:
           echo "SDK form contract files: $(echo $SDK_FILES)"
           SDK_RC=0
           uv run --with pytest --with-requirements deploy/probe-requirements.txt \
-            python -m pytest $SDK_FILES -m sdk_contract -q -rs --color=no 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
+            python -m pytest $SDK_FILES -p tests.proof_plugin --outcomes=/tmp/outcomes-sdk.tsv -m sdk_contract -q -rs \
+            --color=no 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
           if [ "$SDK_RC" -ne 0 ]; then
             echo "::error::SDK form contract not verified (pytest rc=$SDK_RC) — a contract not verified is no contract"
             exit 1

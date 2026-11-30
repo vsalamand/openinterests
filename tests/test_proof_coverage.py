@@ -106,3 +106,12 @@ def test_a_strict_lane_s_test_skipped_elsewhere_is_never_counted_played(tmp_path
     assert "tests/a.py::t1: required in the browser lane, not played there" in refused
     (tmp_path / "expected-browser.txt").write_text("tests/a.py::t2\n")
     assert proof(tmp_path)[0] == []
+
+
+def test_a_test_skipped_in_every_part_is_never_counted_played(tmp_path):
+    """Run 46433540558 on 81e976f5: 45 tests skipped in the fast lane and played nowhere else (Testnet-only paths,
+    PGPy kept out of GitHub) were counted in « 11219 played ». They are said apart, listed; a fast-lane skip of a test
+    played in another lane is no skip of the proof."""
+    refused, summary, skipped = proof(tmp_path, **{"fast-1": ["tests/d.py::fast\tskipped", "tests/a.py::t1\tskipped"]})
+    assert refused == [] and skipped == ["tests/d.py::fast"]
+    assert "5 played" in summary and "1 skipped in every part" in summary
