@@ -31,13 +31,13 @@ FAMILIES = (
     {"id": "flows", "name": "Flows", "question": "Which way do market orders lean, on spot and on perps?",
      "metrics": ("spot_cvd", "spot_cvd_pct", "cvd_perps", "cvd_perps_pct"),
      "readings": (
-         ("Price and CVD in the same direction", "On Binance, aggressive orders leaned the way price moved. The data "
-          "does not show that they caused the move."),
-         ("Price up, CVD negative", "Price rose while aggressive selling was larger on Binance. May be read as resting "
-          "buy orders taking that selling. The data does not show the orders, nor Hyperliquid's."),
-         ("Price down, CVD positive", "Price fell while aggressive buying was larger on Binance. May be read as resting "
-          "sell orders taking that buying. The data does not show the orders, nor Hyperliquid's."),
-         ("Spot and perps of opposite signs", "Aggressive orders leaned one way on Binance spot and the other on Binance "
+         ("Price and CVD in the same direction", "On the venues read, aggressive orders leaned the way price moved. "
+          "The data does not show that they caused the move."),
+         ("Price up, CVD negative", "Price rose while aggressive selling was larger on the venues read. May be read as "
+          "resting buy orders taking that selling. The data does not show the orders, nor Hyperliquid's."),
+         ("Price down, CVD positive", "Price fell while aggressive buying was larger on the venues read. May be read as "
+          "resting sell orders taking that buying. The data does not show the orders, nor Hyperliquid's."),
+         ("Spot and perps of opposite signs", "Aggressive orders leaned one way on spot and the other on Binance "
           "perps. The data does not show why, nor which market leads."))},
     {"id": "risk", "name": "Risk & liquidity", "question": "How much does it move, and can I get in?",
      "metrics": ("volatility", "ob_depth")},
@@ -77,12 +77,15 @@ REGISTRY = {
                  "sheet": "Volume of the period divided by its usual. 1h, 4h, 24h: each hour against the same hour on "
                           "days of the same kind, weekday or weekend, over the last two weeks. 7d: against the twelve "
                           "weeks before."},
+    #: BINANCE SPOT + COINBASE BY ONE RULE (framing 83 §6 step 2, O74: `spot.flow`), the venues said under each value
     "spot_cvd": {"name": "CVD Spot $", "family": "flows", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
-                 "default": "24h", "source": "Binance", "venue": "Binance spot", "freq": HOURLY,
-                 "desc": "Spot buyers minus sellers · Binance", "short": "Spot",
-                 "sheet": "On Binance spot: dollars bought by aggressive buyers (market orders lifting the offer) minus "
-                          "dollars sold by aggressive sellers, summed over the period. The % is its share of the "
-                          "volume traded there."},
+                 "default": "24h", "source": "Binance", "venue": "Binance spot, Coinbase", "freq": HOURLY,
+                 "desc": "Spot buyers minus sellers · Binance, Coinbase", "short": "Spot",
+                 "sheet": "Dollars bought by aggressive buyers (market orders lifting the offer) minus dollars sold by "
+                          "aggressive sellers, summed over the period. Binance spot and Coinbase are added when both "
+                          "hold every hour of the period; otherwise Binance spot alone, or Coinbase where Binance has "
+                          "no pair. The venues read are named under each value. The % is its share of the volume "
+                          "traded on those venues."},
     #: FUNDING UNCHANGED (§1.4): its display units, the market's standards (%/h Hyperliquid's, %/8h Binance's, %/yr
     #: annualised), on the capture's rate
     "funding": {"name": "Funding rate %", "family": "positioning", "unit": "%", "windows": ("%/h", "%/8h", "%/yr"),
@@ -117,9 +120,9 @@ REGISTRY = {
                            "desc": "Spot activity change · Binance", "short": "Spot vol",
                            "sheet": "Change against the period just before."},
     "spot_cvd_pct": {"name": "CVD Spot %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
-                     "default": "24h", "source": "Binance", "venue": "Binance spot", "freq": HOURLY,
-                     "desc": "Spot buying pressure · Binance", "short": "Spot",
-                     "sheet": "CVD Spot $ as a share of the spot volume traded on Binance over the period."},
+                     "default": "24h", "source": "Binance", "venue": "Binance spot, Coinbase", "freq": HOURLY,
+                     "desc": "Spot buying pressure · Binance, Coinbase", "short": "Spot",
+                     "sheet": "CVD Spot $ as a share of the spot volume traded on the same venues over the period."},
     #: THE PERPS' SHARE, as the spot's (lot 2, fourth review: Markets' « Spot / perps pressure » answers read it)
     "cvd_perps_pct": {"name": "CVD Perps %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
                       "default": "24h", "source": "Binance", "venue": "Binance USDⓈ-M", "freq": HOURLY,

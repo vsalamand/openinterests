@@ -36,5 +36,6 @@
   "XLM": ["XLMUSDT", 1], "XPL": ["XPLUSDT", 1], "XRP": ["XRPUSDT", 1], "YGG": ["YGGUSDT", 1], "ZEC": ["ZECUSDT", 1],
   "ZEN": ["ZENUSDT", 1], "ZK": ["ZKUSDT", 1], "ZRO": ["ZROUSDT", 1], "kBONK": ["BONKUSDT", 1000], "kFLOKI": ["FLOKIUSDT", 1000],
   "kLUNC": ["LUNCUSDT", 1000], "kNEIRO": ["NEIROUSDT", 1000], "kPEPE": ["PEPEUSDT", 1000], "kSHIB": ["SHIBUSDT", 1000]
- }
+ },
+ "markets": {"version": 1, "built_at": "2026-11-30T22:40:57Z", "method": "HIP-3 dexes' markets → Binance spot <BASE>USDT, BASE the coin (crypto) or the base currency of Hyperliquid's display name (FX), status TRADING, last price within 2 % (a control); read by Markets' facts pass alone", "symbols": {"xyz:EUR": ["EURUSDT", 1]}, "proofs": {"xyz:EUR": {"hyperliquid": {"category": "fx", "displayName": "EURUSD"}, "binance": {"symbol": "EURUSDT", "baseAsset": "EUR", "quoteAsset": "USDT"}, "gap_pct": "0.09"}}, "excluded": {"io:PRL": "Binance spot trades no PRL/USDT pair", "para:ANSEM": "Binance spot trades no ANSEM/USDT pair", "para:BTCD": "Binance spot trades no BTCD/USDT pair", "para:DRV": "Binance spot trades no DRV/USDT pair", "para:OTHERS": "Binance spot trades no OTHERS/USDT pair", "para:TOTAL2": "Binance spot trades no TOTAL2/USDT pair", "para:TREAD": "Binance spot trades no TREAD/USDT pair", "xyz:GBP": "Binance spot trades no GBP/USDT pair"}}
 }

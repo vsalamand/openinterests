@@ -137,6 +137,10 @@ LEVEL = {"oi_change": "oi", "volume_change": "volume", "volume_x": "volume"}
 #: A LEVEL'S OWN PERIOD, said beside it when the column's is another (UX-M2, Vincent 2026-11-11: under Volume × at 7d,
 #: the 24h volume is never read as the 7 days'); the open interest is a level now, without a period
 LEVEL_PERIOD = {"volume": "24h"}
+#: THE VENUES A CVD SPOT SUMS, SAID UNDER ITS VALUE (framing 83, O74: the source really used, always named): « Binance
+#: + Coinbase », « Binance », « Coinbase » — the facts pass's, per window, in the cell's short words (`spot.flow.short`);
+#: the column's foot names both venues it may read
+VENUES_SAID = ("spot_cvd", "spot_cvd_pct")
 
 
 def level_text(metric: str, x, window: "str | None") -> str:
@@ -203,6 +207,10 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
         got = {} if stale else _facts_of(extra, capture, coin, now_ms)
         for m in FROM_FACTS:
             f[m] = {w: _d(v) for w, v in (got.get(m) or {}).items()}
+        #: THE VENUES THE CVD SPOT SUMS, PER WINDOW (framing 83, O74): « Binance spot + Coinbase », « Binance spot »,
+        #: « Coinbase » — the facts pass's words, never guessed
+        f["spot_cvd_source"] = {w: str(v) for w, v in (got.get("spot_cvd_source") or {}).items()}
+        f["spot_cvd_volume"] = {w: _d(v) for w, v in (got.get("spot_cvd_volume") or {}).items()}
         #: VOLUME PERPS $ 24H IS HYPERLIQUID'S OWN (dayNtlVlm, every capture), never the candles' estimate
         f["volume_usd"]["24h"] = f["volume"]
         #: THE OTHER SOURCES A COLUMN ASKED (§0quinquies.12)
@@ -932,6 +940,9 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
         pass                                            # another source's level is not read: none said under it
     elif m in LEVEL and f.get(LEVEL[m]) is not None:
         under = level_text(m, f[LEVEL[m]], spec.get("window"))
+    elif m in VENUES_SAID and v is not None:
+        from openinterests.market.spot import flow
+        under = flow.short((f.get("spot_cvd_source") or {}).get(spec.get("window") or default_window(m))) or ""
     elif m == "oi" and oi_total:
         under = pct(v / oi_total * 100)
     tag_ = "a" if href else "div"
@@ -1073,15 +1084,23 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     n = len(rows)
     unread = not_read(table, spec, unknown)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
-        + (f" · {unread} not read" if unread else "") + f" · {spec.get('source') or METRICS[spec['metric']]['source']}"
+        + (f" · {unread} not read" if unread else "") + f" · {foot_source(spec)}"
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'
             f'<div class="rfoot">{h(foot)}</div></section>')
 
 
+def foot_source(spec: dict) -> str:
+    """THE VENUE A COLUMN'S FOOT NAMES: the one it was asked on, else its metric's — a CVD Spot's, the two venues it may
+    sum (framing 83), each value naming those it read."""
+    m = spec["metric"]
+    return spec.get("source") or ("Binance, Coinbase" if m in VENUES_SAID else METRICS[m]["source"])
+
+
 def _spot_market(coin: str) -> bool:
-    """A Binance spot market for the coin (the spot CVD's venue), as the asset page reads it."""
-    from openinterests.market.spot import lists
-    return bool(lists.source(coin, "binance-spot"))
+    """A Binance spot market for the coin (the Pressure question's), as the asset page reads it (`asset_page.spot_market`,
+    Markets' section included, framing 83)."""
+    from openinterests.app.asset_page import spot_market
+    return spot_market(coin)
 
 
 def not_read(table: dict, spec: dict, unknown) -> int:
@@ -1283,7 +1302,9 @@ function nth(i){var n=0,k=0;C.columns.forEach(function(s,j){if(real(s)){n++;if(j
   return n>1?'<span class="nth">'+(k+1)+"/"+n+"</span>":"";}
 function lg(c){return '<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
 function tagOf(st){if(st==="On the book")st="";return st?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"";}
-function level(f,s){var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
+function level(f,s){if(s.metric==="spot_cvd"||s.metric==="spot_cvd_pct"){var x=f.v[key(s.metric,s.window,s.source)];
+  return x==null?"":(f.vs||{})[s.window||M[s.metric].default]||"";}
+  var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
 function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[,$%]/g,"");
@@ -1345,7 +1366,7 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
 function fig(s,t){if(t==null)return t;if(s.metric==="funding")return t+(s.window||"%/yr").slice(1);var w=D.fw[s.metric];return w?w+" "+t:t;}
 //: A COMBINED COLUMN (§1.5): its rule in clear under its title, as `columns.rule_text`; under each value its first
 //: condition on another metric, as `columns.second`
-var SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:">",below:"<",at_least:"≥",at_most:"≤"};
+var SPOT2={spot_cvd:1,spot_cvd_pct:1},SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:">",below:"<",at_least:"≥",at_most:"≤"};
 function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),us=[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"],[1,""]],i=0;
   while(i<4&&a<us[i][0])i++;if(i>0&&Math.round(a/us[i][0]*10)/10>=1000)i--;var u=us[i];
   return "$"+(x<0?"−":"")+(Math.round(a/u[0]*10)/10).toFixed(1).replace(/\.0$/,"")+u[1];}
@@ -1370,7 +1391,7 @@ function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.column
    +(o==="highest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +(rule(e)?'<div class="cdsc rule">'+esc(rule(e))+"</div>":'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>");
   var n=r.length,un=unread(s),foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+(un?" · "+un+" not read":"")
-    +" · "+(s.source||M[s.metric].source);
+    +" · "+(s.source||((s.metric==="spot_cvd"||s.metric==="spot_cvd_pct")?"Binance, Coinbase":M[s.metric].source));
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 //: AN ASSET'S LEFT PANE IS ONE COLUMN (`D.only`, Vincent's test, 2026-11-03: its menus did nothing), the asset marked
@@ -1551,7 +1572,9 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
      +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(title(s))+'">'
      +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
-       var on=x===(s.source||M[s.metric].source),ok=M[s.metric].sources.indexOf(x)>=0;
+       //: A CVD SPOT READS BINANCE AND COINBASE TOGETHER (framing 83): both shown on, neither a choice
+       var two=(s.metric==="spot_cvd"||s.metric==="spot_cvd_pct")&&!s.source,
+           on=two?(x==="Binance"||x==="Coinbase"):x===(s.source||M[s.metric].source),ok=on||M[s.metric].sources.indexOf(x)>=0;
        return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>";
     p.querySelector(".prm").innerHTML=(!draft&&C.view==="mine"&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
      +(!draft&&C.view!=="mine"?'<button type="button" class="pview">Reset view</button>':"")
@@ -1561,7 +1584,7 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
   p.onclick=function(e){var t=e.target,n;
     var fi=t.closest("[data-fam]");if(fi)return fiche(fi,fi.dataset.fam);
     if(t.closest(".pview"))return resetView(p.querySelector(".psay"));
-    var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source)delete s.source;
+    var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source||SPOT2[s.metric])delete s.source;
       else s.source=sb.dataset.src;paint();return;}
     var rc=t.closest("[data-r]");if(rc){read();s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=s.where||[];paint();return;}
     var m=t.closest("[data-m]");if(m){read();if(s.reading||s.metric!==m.dataset.m){if(s.reading)delete s.name;
@@ -1796,6 +1819,10 @@ def per_market(table: dict) -> dict:
         under = {m: ui.money_short(f[l]) for m, l in LEVEL.items() if f.get(l) is not None}
         if oi_total and f.get("oi") is not None:
             under["oi"] = pct(f["oi"] / oi_total * 100)
-        out[coin] = {"v": vals, "t": texts, "u": under, "type": f["type"], "name": ui.name(coin),
+        #: THE CVD SPOT'S VENUES PER WINDOW, said under its value (`VENUES_SAID`)
+        from openinterests.market.spot import flow
+        said = {w: flow.short(x) for w, x in (f.get("spot_cvd_source") or {}).items() if x}
+        out[coin] = {"v": vals, "t": texts, "u": under, **({"vs": said} if said else {}), "type": f["type"],
+                     "name": ui.name(coin),
                      "px": ui.price_text(f["mark"]), "sp": _spot_market(coin), **({"s": sh} if sh else {})}
     return out

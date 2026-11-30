@@ -11,6 +11,11 @@ polling interval that keeps one page per poll (5 to 60 minutes), requests per da
 (hourly aggregates only, 24 one-hour and 6 four-hour lines; the trades themselves are not kept).
 
     python3 scripts/spot/coinbase_trades_list.py <version>
+
+A NEW VERSION ADDS, NEVER DROPS (framing 83, `openinterests-reviews/83-couverture-flux/ETAT.md` §6 step 1 bis): every
+product the previous version collects is kept — its store's series go on, a market's CVD never loses its history to a
+quieter day —, unchanged with its measured cost and polling interval; the contracts below the rule then and over it
+now are added, each measured (WLFI and SKY on 2026-11-30).
 """
 from __future__ import annotations
 
@@ -56,8 +61,12 @@ def main(version: int):
     volume = {p["product_id"]: float(p.get("approximate_quote_24h_volume") or 0) for p in
               _get("https://api.coinbase.com/api/v3/brokerage/market/products?product_type=SPOT")["products"]}
     products, left = {}, {}
+    kept = json.loads(OUT.read_text(encoding="utf-8"))["products"] if OUT.exists() else {}
     for coin, (pair, _) in lists.LISTS["coinbase"]["symbols"].items():
         usd = volume.get(pair, 0.0)
+        if coin in kept:
+            products[coin] = kept[coin]
+            continue
         if usd < MIN_USD:
             left[coin] = round(usd)
             continue
@@ -69,8 +78,8 @@ def main(version: int):
               for k in ("pages_per_day", "requests_per_day", "disk_bytes_per_day")}
     doc = {"schema": "openinterests-coinbase-trades/1", "version": version,
            "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-           "rule": f"coinbase_usd.json contracts with a Coinbase 24h volume ≥ ${MIN_USD:,}; measured on the "
-                   f"latest {PAGE} trades of each product",
+           "rule": f"coinbase_usd.json contracts with a Coinbase 24h volume ≥ ${MIN_USD:,}, and every product of the "
+                   f"version before (never dropped); measured on the latest {PAGE} trades of each product",
            "totals": {"products": len(products), **totals}, "left_below_volume": left, "products": products}
     body = ",\n".join(f"  {json.dumps(c)}: {json.dumps(v)}" for c, v in products.items())
     head = json.dumps({k: v for k, v in doc.items() if k not in ("products", "left_below_volume")}, indent=1,

@@ -528,11 +528,17 @@ def _enc(x):
     return str(x) if isinstance(x, D) else x
 
 
+#: A ROW'S WORDS, NEVER NUMBERS: the market's type, and the venues its CVD Spot sums per window (framing 83)
+WORDS = ("type", "spot_cvd_source")
+
+
 def _dec(x, key=None):
-    """`_enc`'s row read back: every text a number but the market's type."""
+    """`_enc`'s row read back: every text a number but the market's words (`WORDS`)."""
+    if key in WORDS:
+        return x
     if isinstance(x, dict):
         return {k: _dec(v, k) for k, v in x.items()}
-    return D(x) if isinstance(x, str) and key != "type" else x
+    return D(x) if isinstance(x, str) else x
 
 
 def _line(coin: str, daily, four, row: dict, t: int) -> dict:
