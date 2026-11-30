@@ -1,0 +1,598 @@
+"""THE TRADE HYPOTHESES — BREAK AND BOUNCE (framing `openinterests-reviews/81-trading-intelligence/SPEC-HYPOTHESES.md`;
+objections O56 to O58 resolved in `81-trading-intelligence/O56-O58.md`; Vincent, 2026-11-30: « Nous retenons le système
+Break/Bounce du dossier 81 et la direction produit C »). Pure.
+
+ONE OBJECT, the persistent trade hypothesis (§1): a market, a side, a scenario — Break (a level gives way) or Bounce (a
+level holds) —, the level and what borders it, its trigger, its invalidation, its objective. Judged at each 4h close
+(§4), from closed candles only:
+
+- `levels`, THE ONE REPLACEABLE FUNCTION (§3, §10): a market's levels — groups of strong 4h pivots of one kind whose
+  prices lie within half a Daily ATR 14 of each other, each with its contacts and, when it has one, its crossing. Nothing
+  else here knows how a level is made;
+- `derive`: the hypotheses whose structure holds at a close (§4, « Quelles hypothèses peuvent exister »), for a side
+  the product's 4h trend reading allows;
+- `judge`: one market at one close, from its registry lines (`ideas/registry.py`, the minimal memory of §4) — births,
+  confirmations, plans (§5), ends, and the theoretical position that follows each Ready idea (`ideas/theoretical.py`)
+  — and the hypothesis it has in view (§6);
+- `rank`: the markets' hypotheses in view, Ready before Watching, then the count of elements, then the distance (§6).
+
+THE IDENTITY (§1; O56): `(market, side, scenario, date of the level's first contact)` AS IT STOOD AT BIRTH, then kept.
+A hypothesis derived at a later close whose level shares a contact (a strong pivot's candle) with the level of a
+hypothesis already born — living or ended — of the same market, side and scenario IS that hypothesis: never born twice,
+never reborn once ended. Its level, contacts, invalidation and objective are the ones its birth line wrote: what the
+user reads while it is Watching does not move under him.
+
+THE PLAN (§5; O58): the entry zone from the event's close to the worst price — `pivot4h`'s convention, the lower (for a
+long) of close + 0.5 R and the price at which the stop lies 10 % away; the net reward-to-risk counted FROM THAT WORST
+PRICE on each side, net of the market's taker fee at each execution's price: `(|C − W| − f·(W + C)) ÷ (|W − P| + f·(W +
+P))`. One theoretical position per hypothesis, followed to its exit by the ticket's policy (`theoretical.manage`), and
+one per market at a time: the market stays taken until that position is out — or was never filled while its idea lived
+—, whatever the idea's own end (O58).
+
+Every number of the system comes from its versioned rules file (`ideas/systems/break-bounce/v<n>.json`, read through
+`ideas/system_rules.py`); this module holds none. It reads no clock, no file, no network, and imports no order, account,
+execution, journal or page module (`tests/test_hypotheses.py`).
+"""
+from __future__ import annotations
+
+from decimal import Decimal
+
+from openinterests.orders import record as rec      # the day an observed level formed, as `targets` reads it
+
+from . import indicators, plan_levels, targets
+from . import theoretical as th
+from .strategies import sweep
+
+D = Decimal
+SYSTEM = "break-bounce"
+H, H4, DAY = 3_600_000, 14_400_000, 86_400_000
+SIDES = {"long": 1, "short": -1}
+BREAK, BOUNCE = "break", "bounce"
+HIGH, LOW = "high", "low"
+WATCHING, READY, ENDED = "watching", "ready", "ended"
+#: THE REGISTRY'S KIND OF A HYPOTHESIS'S OWN LINES (§4, « Mémoire minimale »: one line at birth, one at each change)
+KIND = "hypothesis"
+BORN, CONFIRMED, END = "born", "ready", "ended"
+#: WHY A HYPOTHESIS ENDS — Watching (§4, « Le cycle de vie ») and the plan refused (§5)
+INVALIDATED, OUT_OF_WINDOW, TREND_TURNED = "invalidated", "level_out_of_window", "trend_turned"
+STOP_TOO_FAR, NO_TARGET, TARGET_IN_ZONE, RR_BELOW = ("stop_too_far", "no_target", "target_in_entry_zone",
+                                                      "net_rr_below_minimum")
+MARKET_TAKEN = "market_taken"
+#: THE READY IDEA'S ENDS, the ones the product's ideas already have (`trade_ideas`: `stop`, `target`, `validity`, `late`;
+#: `sent` is the user's, outside this computation) and the invalidation (§4)
+STOP, TARGET, VALIDITY, LATE = "stop", "target", "validity", "late"
+#: AN ELEMENT'S VERDICT (§6; O57): a verdict not read is said and never counted as « neutral »
+FAVORABLE, UNFAVORABLE, NEUTRAL, NOT_READ = "favorable", "unfavorable", "neutral", "not_read"
+#: THE CONFIGURATION NAME (§1): it qualifies, it never detects
+NAMES = {(BREAK, True): "Continuation", (BREAK, False): "Range Breakout", (BOUNCE, True): "Pullback",
+         (BOUNCE, False): "Range"}
+
+
+class NotEvaluable(Exception):
+    """A close the data cannot judge: never a pass, never a fail."""
+
+
+def parameters(rules: dict) -> dict:
+    """The version's parameters as `{name: value}`, every number a Decimal or an int (the rules file is the one place
+    they are written)."""
+    out = {}
+    for section in rules["parameters"].values():
+        for name, entry in section.items():
+            v = entry["value"]
+            out[name] = D(v) if isinstance(v, str) else v
+    return out
+
+
+def _beyond(x, level, s: int) -> bool:
+    """`x` strictly beyond `level` in the direction `s` (+1 above, −1 below)."""
+    return x > level if s > 0 else x < level
+
+
+def _closed(candles, step: int, at_ms: int) -> list:
+    return [k for k in candles if k["t"] + step <= at_ms]
+
+
+# -- the levels: THE ONE REPLACEABLE FUNCTION (§3, §10) -------------------------------------------------------------
+
+def levels(four_hours: list, atr_daily, p: dict) -> list:
+    """The levels of a market on its last `window_candles` closed 4h candles (§3): for each kind, the strong pivots
+    (`sweep.pivots`, strength `strong_pivot`) sorted by price and chained while the gap to the previous one is under
+    `level_group_atr_daily` × the Daily ATR 14; a group's price is its extreme. Each level: `{kind, price, contacts}`
+    — the opening times of its pivots' candles, oldest first — and `crossed_ms`, the first close beyond it after its
+    last contact (above a high, below a low), `back` whether a close has come back since."""
+    k = four_hours[-p["window_candles"]:]
+    gap = p["level_group_atr_daily"] * D(str(atr_daily))
+    out = []
+    for kind, s in ((HIGH, 1), (LOW, -1)):
+        groups = []
+        for i, price in sorted(sweep.pivots(k, p["strong_pivot"], kind), key=lambda x: (x[1], x[0])):
+            if groups and price - groups[-1][-1][1] < gap:
+                groups[-1].append((i, price))
+            else:
+                groups.append([(i, price)])
+        for g in groups:
+            price = max(x[1] for x in g) if s > 0 else min(x[1] for x in g)
+            idx = sorted(i for i, _ in g)
+            crossed = next((i for i in range(idx[-1] + 1, len(k)) if _beyond(k[i]["c"], price, s)), None)
+            back = crossed is not None and any(_beyond(price, k[i]["c"], s) for i in range(crossed + 1, len(k)))
+            out.append({"kind": kind, "price": price, "contacts": [k[i]["t"] for i in idx],
+                        "crossed_ms": None if crossed is None else k[crossed]["t"], "back": back})
+    return out
+
+
+# -- the hypotheses whose structure holds (§4) -----------------------------------------------------------------------
+
+def allowed(trend_4h, s: int) -> "bool | None":
+    """The side the 4h trend reading allows (§4): « up » longs only, « down » shorts only, « none » both; a trend
+    not read allows nothing new (None)."""
+    if trend_4h is None:
+        return None
+    return trend_4h == "none" or trend_4h == ("up" if s > 0 else "down")
+
+
+def derive(four_hours: list, lv: list, s: int, trend_4h: str, atr_4h, p: dict) -> list:
+    """The hypotheses of side `s` whose structure holds on the closed candles (§4), each `{side, scenario, level,
+    first_contact_ms, contacts, invalidation, objective, objective_kind, floor, tolerance, aligned}` — `objective`
+    known at birth for a range's Bounce only. Prices are real prices on both sides: the short is the long's mirror
+    by its definitions, never by negated prices."""
+    if not allowed(trend_4h, s):
+        return []
+    k = four_hours[-p["window_candles"]:]
+    c = k[-1]["c"]
+    aligned = trend_4h == ("up" if s > 0 else "down")
+    up, down = (HIGH, LOW) if s > 0 else (LOW, HIGH)
+    near = lambda xs: sorted(xs, key=lambda x: s * x["price"])
+    #: resistances for a long (the short's supports): never crossed, beyond the price
+    res = near(x for x in lv if x["kind"] == up and x["crossed_ms"] is None and _beyond(x["price"], c, s))
+    tol = p["bounce_tolerance_atr_4h"] * D(str(atr_4h))
+    side = "long" if s > 0 else "short"
+    out = []
+    if res:
+        r = res[0]
+        floors = [(i, x) for i, x in sweep.pivots(k, p["strong_pivot"], down) if k[i]["t"] > r["contacts"][-1]]
+        if floors and (aligned or len(r["contacts"]) >= p["range_min_contacts"]):
+            i, floor = min(floors, key=lambda f: s * f[1])
+            if not any(_beyond(floor, x["c"], s) for x in k[i + 1:]):
+                out.append(_hyp(side, BREAK, r, invalidation=floor, floor=floor, aligned=aligned))
+    if aligned:
+        former = near(x for x in lv if x["kind"] == up and x["crossed_ms"] is not None and not x["back"]
+                      and _beyond(c, x["price"], s))
+        former.reverse()                                           # the nearest under the price (above, for a short)
+        if former:
+            f = former[0]
+            out.append(_hyp(side, BOUNCE, f, invalidation=f["price"] - s * tol, tolerance=tol, aligned=True))
+    else:
+        support = near(x for x in lv if x["kind"] == down and x["crossed_ms"] is None and _beyond(c, x["price"], s))
+        support.reverse()
+        if support:
+            sp = support[0]
+            ranged = [r for r in res if any(t > sp["contacts"][0] for t in r["contacts"])]
+            if ranged:
+                out.append(_hyp(side, BOUNCE, sp, invalidation=sp["price"] - s * tol, tolerance=tol, aligned=False,
+                                objective=ranged[0]["price"], objective_kind="the range's other edge"))
+    return out
+
+
+def _hyp(side, scenario, level, *, invalidation, aligned, floor=None, tolerance=None, objective=None,
+         objective_kind=None) -> dict:
+    return {"side": side, "scenario": scenario, "level": level["price"], "first_contact_ms": level["contacts"][0],
+            "contacts": list(level["contacts"]), "invalidation": invalidation, "floor": floor, "tolerance": tolerance,
+            "objective": objective, "objective_kind": objective_kind, "aligned": aligned}
+
+
+def identity(coin: str, h: dict) -> str:
+    """The hypothesis's identity (§1), written at birth and kept (O56)."""
+    return f"{coin}:{h['side']}:{h['scenario']}:{h['first_contact_ms']}"
+
+
+def same_structure(h: dict, born: dict) -> bool:
+    """O56: a derived hypothesis IS one already born when side and scenario agree and its level shares a contact with
+    the level that one was born on."""
+    return (h["side"], h["scenario"]) == (born["side"], born["scenario"]) and bool(
+        set(h["contacts"]) & set(born["contacts"]))
+
+
+# -- the confirmation and the plan (§4, §5) --------------------------------------------------------------------------
+
+def confirmed(h: dict, four_hours: list) -> "int | None":
+    """The index of the contact candle a Bounce's confirmation reads, or -1 for a Break, when the last closed candle
+    confirms the hypothesis born at `h["born_ms"]` (§4): a Break, the first 4h close beyond the level; a Bounce, a
+    candle after the birth touching the level within its tolerance without a close beyond that margin, then the first
+    close beyond that contact candle's extreme. None otherwise."""
+    s = SIDES[h["side"]]
+    k, last = four_hours, len(four_hours) - 1
+    c = k[last]["c"]
+    level = D(h["level"])
+    if h["scenario"] == BREAK:
+        return -1 if _beyond(c, level, s) else None
+    tol = D(h["tolerance"])
+    ext, far = ("h", "l") if s > 0 else ("l", "h")
+    touches = [j for j in range(last) if k[j]["t"] + H4 > h["born_ms"] and not _beyond(k[j][far], level + s * tol, s)]
+    if not touches:
+        return None
+    j = touches[-1]
+    if any(_beyond(level - s * tol, x["c"], s) for x in k[j:]):
+        return None
+    if not _beyond(c, k[j][ext], s) or any(_beyond(x["c"], k[j][ext], s) for x in k[j + 1:last]):
+        return None
+    return j
+
+
+def entry_bound(close, stop, s: int, p: dict) -> Decimal:
+    """THE ZONE'S WORST PRICE (§5, `pivot4h.max_price`'s convention on both sides): for a long the lower of close +
+    0.5 R and stop ÷ (1 − 10 %); for a short the higher of close − 0.5 R and stop ÷ (1 + 10 %)."""
+    by_r = close + p["entry_half_r"] * (close - stop)
+    by_stop = stop / (1 - s * p["max_stop_distance"])
+    return min(by_r, by_stop) if s > 0 else max(by_r, by_stop)
+
+
+def net_rr(*, s: int, worst, stop, target, fee_rate) -> Decimal:
+    """O58: the net reward-to-risk from the zone's worst price `W`, the taker fee `f` paid at each execution's own
+    price: `(s·(C − W) − f·(W + C)) ÷ (s·(W − P) + f·(W + P))`."""
+    f = D(str(fee_rate))
+    return (s * (target - worst) - f * (worst + target)) / (s * (worst - stop) + f * (worst + stop))
+
+
+def _credible(daily: list, decision_ms: int, beyond_price, s: int) -> list:
+    """The higher scale's credible levels beyond a price, nearest first (§3, `plan_levels.observed`, credible in
+    `targets`' sense): for a long, a high (`targets.HIGHS`) with no Daily close above it since it formed
+    (`targets.obstacles`); for a short its mirror — a low with no Daily close below it since it formed."""
+    if s > 0:
+        return [D(o["price"]) for o in targets.obstacles(daily, decision_ms=decision_ms, entry=beyond_price,
+                                                         stop=beyond_price - 1) if o["credible"]]
+
+    lows = [x for x in plan_levels.observed(daily, decision_ms) if x["kind"] in LOW_KINDS
+            and D(x["price"]) < beyond_price]
+    out = set()
+    for x in lows:
+        price, formed = D(x["price"]), rec.ms(x["at"])
+        if not any(k["t"] > formed and k["c"] < price for k in daily):
+            out.add(price)
+    return sorted(out, reverse=True)
+
+
+#: THE LOWS OF THE HIGHER SCALE, the mirror of `targets.HIGHS` (Hyperliquid's all-time high has no low in the product)
+LOW_KINDS = ("previous week low", "previous month low", "weekly swing low")
+
+
+def plan(h: dict, four_hours: list, daily: list, lv: list, j: int, *, step_of, fee_rate, p: dict, close_ms: int) -> dict:
+    """The plan of a confirmed hypothesis (§5), its levels designated by their definition BEFORE any ratio: `{close,
+    worst, stop, target, target_kind, net_rr, valid_until_ms}`, or `{refused: why}`. `step_of(price)`: the market's
+    price step there."""
+    s = SIDES[h["side"]]
+    k = four_hours
+    c = k[-1]["c"]
+    level = D(h["level"])
+    if h["scenario"] == BREAK:
+        fine = [(i, x) for i, x in sweep.pivots(k, p["fine_pivot"], LOW if s > 0 else HIGH)]
+        if not fine:
+            return {"refused": STOP_TOO_FAR, "why": "no fine pivot against the move"}
+        pivot = fine[-1][1]
+    else:
+        far = "l" if s > 0 else "h"
+        pivot = min(x[far] for x in k[j:]) if s > 0 else max(x[far] for x in k[j:])
+    stop = pivot - s * step_of(pivot)
+    if not _beyond(c, stop, s) or abs(c - stop) / c > p["max_stop_distance"]:
+        return {"refused": STOP_TOO_FAR, "stop": stop}
+    worst = entry_bound(c, stop, s, p)
+    target, kind = _target(h, k, daily, lv, c, s, close_ms)
+    out = {"close": c, "worst": worst, "stop": stop, "target": target, "target_kind": kind}
+    if target is None:
+        return dict(out, refused=NO_TARGET)
+    if not _beyond(target, worst, s):
+        return dict(out, refused=TARGET_IN_ZONE)
+    rr = net_rr(s=s, worst=worst, stop=stop, target=target, fee_rate=fee_rate)
+    out["net_rr"] = rr
+    if rr < p["min_net_rr"]:
+        return dict(out, refused=RR_BELOW)
+    out["valid_until_ms"] = close_ms + p["ready_validity_4h"] * H4
+    return out
+
+
+def _target(h, k, daily, lv, c, s, close_ms) -> tuple:
+    """The objective by the fixed order of §5, before any ratio."""
+    if h["scenario"] == BOUNCE:
+        if not h["aligned"]:
+            return D(h["objective"]), "the range's other edge"
+        last = h["contacts"][-1]
+        ext = "h" if s > 0 else "l"
+        seen = [x[ext] for x in k if x["t"] >= last]
+        return (max(seen) if s > 0 else min(seen)), "extreme since the level's last contact"
+    up = HIGH if s > 0 else LOW
+    nxt = sorted((x["price"] for x in lv if x["kind"] == up and x["crossed_ms"] is None and _beyond(x["price"], c, s)),
+                 key=lambda x: s * x)
+    if nxt:
+        return nxt[0], "next strong level"
+    credible = _credible(_closed(daily, DAY, close_ms), close_ms, c, s)
+    if credible:
+        return credible[0], "credible higher-scale level"
+    level, floor = D(h["level"]), D(h["floor"])
+    return level + (level - floor), "projection: level + height to the floor"
+
+
+# -- the elements and the selection (§6; O57) -----------------------------------------------------------------------
+
+def elements(h: dict, context: dict, *, at_confirmation: "dict | None" = None) -> dict:
+    """`{element: verdict}` for the elements that APPLY to this hypothesis (§6), each favorable, unfavorable, neutral
+    (read, neither) or NOT READ — never counted, never a neutral (O57). `context`: `trend_1d`, `reference_trend_1d`
+    (the market's universe's reference, None not read), `reference` (the reference's name, None when the universe has
+    none), `is_reference`, `relative_strength` (« better », « worse », « even » or None); `at_confirmation`, frozen in
+    the Ready line: `participation` (`readings.activity`'s « heavy », « thin », « usual » or None) and `positioning`
+    (`readings.positioning`'s « rising », « falling », « steady » or None)."""
+    want = "up" if h["side"] == "long" else "down"
+    against = "down" if want == "up" else "up"
+
+    def trend(x):
+        return NOT_READ if x is None else FAVORABLE if x == want else UNFAVORABLE if x == against else NEUTRAL
+
+    out = {"daily_context": trend(context.get("trend_1d")),
+           "maturity": FAVORABLE if len(h["contacts"]) >= 2 else NEUTRAL}
+    if context.get("reference") and not context.get("is_reference"):
+        out["reference_market"] = trend(context.get("reference_trend_1d"))
+        rs = context.get("relative_strength")
+        out["relative_strength"] = (NOT_READ if rs is None else FAVORABLE if rs == "better"
+                                    else UNFAVORABLE if rs == "worse" else NEUTRAL)
+    if at_confirmation is not None:
+        v = at_confirmation.get("participation")
+        out["participation"] = (NOT_READ if v is None else FAVORABLE if v == "heavy" else UNFAVORABLE if v == "thin"
+                                else NEUTRAL)
+        if h["scenario"] == BREAK:
+            v = at_confirmation.get("positioning")
+            out["positioning"] = (NOT_READ if v is None else FAVORABLE if v == "rising"
+                                  else UNFAVORABLE if v == "falling" else NEUTRAL)
+    return out
+
+
+def count(verdicts: dict) -> tuple:
+    """(favorable minus unfavorable, how many not read) — the count reads only what was read (O57)."""
+    vs = list(verdicts.values())
+    return vs.count(FAVORABLE) - vs.count(UNFAVORABLE), vs.count(NOT_READ)
+
+
+def rank(views: list) -> list:
+    """THE MARKETS' HYPOTHESES IN VIEW, ranked (§6; O57): the Ready before the Watching; then the count, highest
+    first; at an equal count the one with fewer elements not read; then the distance of its trigger to the price, in
+    Daily ATR, nearest first; the market's name last, so that the order never depends on the input's."""
+    def key(v):
+        n, unread = count(v["elements"])
+        return (0 if v["state"] == READY else 1, -n, unread, v["distance_atr_daily"], v["coin"])
+    return sorted(views, key=key)
+
+
+# -- the registry's lines, folded (§4, « Mémoire minimale ») ----------------------------------------------------------
+
+def _s(x):
+    return None if x is None else str(x)
+
+
+def fold(lines: list, coin: str) -> dict:
+    """A market's hypotheses as its registry lines say them: `{identity: {born, ready, ended, trade}}`, in birth
+    order; `trade`, the theoretical position's lines by event."""
+    out = {}
+    for x in lines:
+        if x.get("coin") != coin:
+            continue
+        if x.get("kind") == KIND:
+            hyp = out.setdefault(x["hypothesis"], {"born": None, "ready": None, "ended": None, "trade": {}})
+            hyp[{BORN: "born", CONFIRMED: "ready", END: "ended"}[x["event"]]] = x
+        elif x.get("kind") in th.TRADE_KINDS and x.get("hypothesis"):
+            out.setdefault(x["hypothesis"], {"born": None, "ready": None, "ended": None, "trade": {}})[
+                "trade"][x["event"]] = x
+    return out
+
+
+def _taken(hyps: dict) -> "str | None":
+    """O58: the hypothesis whose theoretical position still holds the market — a Ready idea whose position is neither
+    out (`exited`) nor known never filled (`unfilled`)."""
+    for ident, x in hyps.items():
+        if x["ready"] is not None and not ({"exited", "unfilled"} & set(x["trade"])):
+            return ident
+    return None
+
+
+# -- one market at one close -------------------------------------------------------------------------------------
+
+def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list, daily: list, hourly: list,
+          context: dict, costs: dict, funding: dict, step_of, lines: list) -> dict:
+    """ONE MARKET AT THE 4h CLOSE `close_ms`, judged at `at_ms` (the instant its lines are published), from its
+    closed candles (Decimal `{t, o, h, l, c, v}`, oldest first; a candle not closed at `close_ms` is never read), its
+    `context` (`elements`' fields, and `trend_4h`), its `costs` (`theoretical.market_costs`), its hourly `funding`
+    `{hour_ms: rate}`, `step_of(price)` its price step, and this system's registry `lines` written so far.
+
+    Returns `{lines, living, view, why}`: the NEW registry lines of this close (born, ready, ended; the theoretical
+    position's signal, steps and end) — replaying a close returns the same lines, which the registry writes once —, the
+    hypotheses living after the close, and the one in view (§6); `why` when the close cannot be judged."""
+    p = parameters(rules)
+    head = {"system_id": rules["id"], "version": rules["version"], "sha256": rules["sha256"], "mode": None,
+            "close_ms": close_ms, "coin": coin}
+    k = _closed(four_hours, H4, close_ms)
+    if not k or k[-1]["t"] + H4 != close_ms:
+        return {"lines": [], "living": [], "view": None, "why": "the 4h candle of this close is missing"}
+    kd = _closed(daily, DAY, close_ms)
+    try:
+        atr_d = indicators.atr_last(kd[-indicators.WINDOW:], p["atr_period"])
+        atr_4 = indicators.atr_last(k[-indicators.WINDOW:], p["atr_period"])
+    except indicators.TooShort as exc:
+        return {"lines": [], "living": [], "view": None, "why": str(exc)}
+    if costs.get("fee_rate") is None:
+        return {"lines": [], "living": [], "view": None, "why": "costs not evaluable: " + str(costs.get("reason"))}
+    if len(k) < p["window_candles"]:
+        return {"lines": [], "living": [], "view": None, "why": f"{len(k)} closed 4h candles, "
+                                                                 f"{p['window_candles']} needed"}
+    window = k[-p["window_candles"]:]
+    lv = levels(window, atr_d, p)
+    hyps = fold(lines, coin)
+    new = []
+    c = window[-1]["c"]
+    trend_4h = context.get("trend_4h")
+
+    def line(ident, event, x, **more):
+        body = dict(head, kind=KIND, event=event, hypothesis=ident, setup_id=x["scenario"], scenario=x["scenario"],
+                    side=x["side"], **more)
+        body["id"] = f"{rules['id']}/v{rules['version']}/{ident}/{event}"
+        return body
+
+    # the theoretical positions first: a market freed at this close can take a new Ready idea at it
+    for ident, x in hyps.items():
+        if x["ready"] is not None:
+            new += _trade(ident, x, head, rules, close_ms=close_ms, at_ms=at_ms, hourly=hourly, costs=costs,
+                          funding=funding, window=window, p=p)
+    hyps = fold(lines + new, coin)
+
+    # the hypotheses living at the previous close: confirmed, ended, or kept
+    for ident, x in hyps.items():
+        b = x["born"]
+        if b is None or x["ended"] is not None or b["close_ms"] >= close_ms:
+            continue
+        h = _thawed(b)
+        s = SIDES[h["side"]]
+        if x["ready"] is not None:
+            why, ended_ms = _idea_end(h, x["ready"], window, hourly, close_ms)
+            if why:
+                new.append(line(ident, END, b, reason=why, state=READY, ended_ms=ended_ms))
+            continue
+        j = confirmed(h, window)
+        if j is not None:
+            taken = _taken(fold(lines + new, coin))
+            pl = plan(h, window, daily, lv, j, step_of=step_of, fee_rate=costs["fee_rate"], p=p, close_ms=close_ms)
+            if "refused" in pl:
+                new.append(line(ident, END, b, reason="plan refused: " + pl["refused"], state=WATCHING,
+                                plan={k_: _s(v) for k_, v in pl.items() if k_ != "refused"}))
+            elif taken is not None:
+                new.append(line(ident, END, b, reason=MARKET_TAKEN, state=WATCHING, taken_by=taken))
+            else:
+                at_conf = {"participation": context.get("participation_4h"),
+                           "positioning": context.get("positioning_4h")}
+                ready = line(ident, CONFIRMED, b, published_ms=at_ms, at_confirmation=at_conf,
+                             plan={k_: _s(v) for k_, v in pl.items()})
+                new.append(ready)
+                sig = dict(head, kind="signal", event="signal", hypothesis=ident, setup_id=b["scenario"],
+                           side=b["side"], signal_ms=close_ms, published_ms=at_ms, E=_s(pl["worst"]),
+                           P=_s(pl["stop"]), C=_s(pl["target"]), universe=context.get("universe"))
+                sig["id"] = f"{rules['id']}/v{rules['version']}/{ident}/signal"
+                new.append(sig)
+            continue
+        if _beyond(D(h["invalidation"]), c, s):
+            new.append(line(ident, END, b, reason=INVALIDATED, state=WATCHING))
+        elif h["contacts"][-1] < window[0]["t"]:
+            new.append(line(ident, END, b, reason=OUT_OF_WINDOW, state=WATCHING))
+        elif trend_4h == ("down" if s > 0 else "up"):
+            new.append(line(ident, END, b, reason=TREND_TURNED, state=WATCHING))
+
+    # the hypotheses derived at this close: born once, never twice, never again once ended (O56)
+    known = [_thawed(x["born"]) for x in fold(lines + new, coin).values() if x["born"] is not None]
+    for side, s in SIDES.items():
+        for h in derive(window, lv, s, trend_4h, atr_4, p):
+            if any(same_structure(h, b) for b in known):
+                continue
+            ident = identity(coin, h)
+            b = line(ident, BORN, h, level=_s(h["level"]), first_contact_ms=h["first_contact_ms"],
+                     contacts=h["contacts"], invalidation=_s(h["invalidation"]), floor=_s(h["floor"]),
+                     tolerance=_s(h["tolerance"]), objective=_s(h["objective"]), objective_kind=h["objective_kind"],
+                     aligned=h["aligned"], configuration=NAMES[(h["scenario"], h["aligned"])], born_ms=close_ms)
+            new.append(b)
+            known.append(_thawed(b))
+
+    hyps = fold(lines + new, coin)
+    living = [dict(_thawed(x["born"]), identity=i, state=READY if x["ready"] is not None else WATCHING,
+                   ready=x["ready"])
+              for i, x in hyps.items() if x["born"] is not None and x["ended"] is None]
+    return {"lines": new, "living": living, "view": view(coin, living, context, c, atr_d), "why": None}
+
+
+def _thawed(b: dict) -> dict:
+    """A birth line read back as the hypothesis it froze."""
+    out = dict(b)
+    for f in ("level", "invalidation", "floor", "tolerance", "objective"):
+        out[f] = None if b.get(f) is None else D(b[f])
+    return out
+
+
+def view(coin: str, living: list, context: dict, close, atr_daily) -> "dict | None":
+    """THE HYPOTHESIS IN VIEW ON A MARKET (§6): its Ready idea while it lives — the one in play —, else the valid
+    hypothesis whose trigger is nearest the price in Daily ATR; with its elements and its distance."""
+    if not living:
+        return None
+
+    def dist(h):
+        return abs(D(str(close)) - h["level"]) / D(str(atr_daily))
+    h = min(living, key=lambda x: (0 if x["state"] == READY else 1, dist(x), x["identity"]))
+    at_conf = (h.get("ready") or {}).get("at_confirmation")
+    return {"coin": coin, "identity": h["identity"], "state": h["state"], "side": h["side"],
+            "scenario": h["scenario"], "level": h["level"], "invalidation": h["invalidation"],
+            "configuration": h["configuration"], "distance_atr_daily": dist(h),
+            "elements": elements(h, context, at_confirmation=at_conf)}
+
+
+# -- the Ready idea's ends and its theoretical position (§4, §5; O58) -------------------------------------------------
+
+def _idea_end(h: dict, ready: dict, window: list, hourly: list, close_ms: int) -> tuple:
+    """Why the Ready idea ends at this close (§4): its stop or target touched on a closed 1h candle since its
+    confirmation — both in one candle, the stop (`trade_ideas`' rule) —, its invalidation closed beyond, a Break whose
+    price left the entry zone (`late`, §5), its validity reached: `(why, instant it ended)`, `(None, None)` when it
+    lives on."""
+    s = SIDES[h["side"]]
+    pl = {k: (None if v is None else D(v)) for k, v in ready["plan"].items() if k in ("worst", "stop", "target")}
+    for x in sorted(hourly, key=lambda x: x["t"]):
+        if x["t"] < ready["close_ms"] or x["t"] + H > close_ms:
+            continue
+        if (x["l"] <= pl["stop"]) if s > 0 else (x["h"] >= pl["stop"]):
+            return STOP, x["t"] + H
+        if (x["h"] >= pl["target"]) if s > 0 else (x["l"] <= pl["target"]):
+            return TARGET, x["t"] + H
+    c = window[-1]["c"]
+    if _beyond(D(h["invalidation"]), c, s):
+        return INVALIDATED, close_ms
+    if h["scenario"] == BREAK and _beyond(c, pl["worst"], s):
+        return LATE, close_ms
+    if close_ms >= int(ready["plan"]["valid_until_ms"]):
+        return VALIDITY, close_ms
+    return None, None
+
+
+def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hourly, costs, funding, window,
+           p) -> list:
+    """The theoretical position of a Ready idea (`ideas/theoretical.py`): filled from the idea's publication while the
+    idea lives, then held by the ticket's policy to its stop or target WHATEVER THE IDEA'S END (O58); its result in R
+    net of fees, funding and slippage. New lines only: `step` filled, `unfilled`, `step` exited, `end` (or
+    `end_not_evaluable` until a rate or a price exists)."""
+    r, tr = x["ready"], x["trade"]
+    s = SIDES[r["side"]]
+    pl = r["plan"]
+    base = dict(head, hypothesis=ident, setup_id=r["setup_id"], side=r["side"], signal_ms=r["close_ms"],
+                E=pl["worst"], P=pl["stop"], C=pl["target"], universe=tr.get("signal", {}).get("universe"))
+    mk = lambda kind, event, **more: dict(base, kind=kind, event=event, **more,
+                                          id=f"{rules['id']}/v{rules['version']}/{ident}/{event}")
+    out = []
+    idea_end = int(x["ended"]["ended_ms"]) if x["ended"] is not None else int(pl["valid_until_ms"])
+    filled = tr.get("filled")
+    if filled is None and "unfilled" not in tr:
+        f = th.fill(s=s, E=pl["worst"], published_ms=r["published_ms"], idea_end_ms=idea_end,
+                    entry_slip=costs.get("entry_slip"), hourly=hourly, instant_ms=close_ms)
+        if f["status"] == th.FILLED:
+            filled = mk("step", "filled", fill_price=f["price"], fill_hour_t=f["hour_t"], how=f["how"])
+            out.append(filled)
+        elif f["status"] == th.UNFILLED:
+            return [mk("unfilled", "unfilled")]
+        else:
+            return out
+    if filled is not None and "exited" not in tr:
+        g = th.manage(s=s, P=pl["stop"], C=pl["target"], filled={"price": filled["fill_price"],
+                                                                 "hour_t": filled["fill_hour_t"]},
+                      stop_slip=costs.get("stop_slip"), hourly=hourly, instant_ms=close_ms)
+        if g["status"] == th.ENDED:
+            out.append(mk("step", "exited", exit_kind=g["kind"], exit_price=g["price"], exit_hour_t=g["hour_t"],
+                          gap=g["gap"]))
+            tr = dict(tr, exited=out[-1])
+    ex = tr.get("exited")
+    if ex is not None and "end" not in tr:
+        trade = {"s": s, "E": pl["worst"], "P": pl["stop"], "fill_price": filled["fill_price"],
+                 "fill_hour_t": filled["fill_hour_t"], "exit_price": ex["exit_price"], "exit_hour_t": ex["exit_hour_t"]}
+        prices = {k["t"]: k["o"] for k in hourly}
+        ev = th.evaluate(trade, fee_rate=costs.get("fee_rate"), funding=funding, prices=prices)
+        event = th.END if ev["status"] == "evaluated" else th.END_NOT_EVALUABLE
+        if event not in tr:
+            out.append(mk("end", event, exit_kind=ex["exit_kind"], exit_hour_t=ex["exit_hour_t"],
+                          gross_r=ev["gross_r"], fees_r=ev["fees_r"], funding_r=ev["funding_r"], net_r=ev["net_r"],
+                          reason=ev["reason"]))
+    return out

@@ -1,0 +1,412 @@
+"""THE TRADE HYPOTHESES — BREAK AND BOUNCE (`ideas/hypotheses.py`; framing `openinterests-reviews/81-trading-intelligence/
+SPEC-HYPOTHESES.md`, objections O56 to O58 in `81-trading-intelligence/O56-O58.md`).
+
+Built cases: a 4h series drawn through anchor prices, each anchor a strict pivot (its wick one point beyond its
+neighbours'), on a Daily ATR of exactly 10 (half of it, 5, groups the pivots). The independent oracle's hand cases, from
+the specification only, are `tests/test_hypotheses_hand_cases.py`.
+"""
+from __future__ import annotations
+
+import ast
+import json
+import os
+import subprocess
+import sys
+from decimal import Decimal as D
+from pathlib import Path
+
+import pytest
+
+from openinterests.ideas import hypotheses as hx
+from openinterests.ideas import registry, system_rules
+from openinterests.ideas import theoretical as th
+
+H, H4, DAY = hx.H, hx.H4, hx.DAY
+T0 = 1_780_000_000_000 // DAY * DAY
+RULES = system_rules.load("break-bounce", 1)
+P = hx.parameters(RULES)
+COSTS = {"fee_rate": "0.00045", "entry_slip": "0.0004", "stop_slip": "0.001"}
+STEP = lambda price: D("0.01")
+
+
+def series(anchors, *, t0=T0, wick=D("0.5"), spike=D("1")) -> list:
+    """4h candles whose closes run straight between `anchors` [(index, price)]; each candle opens at the previous close;
+    an anchor that is a local top (bottom) gets its high (low) `spike` beyond the others: a strict pivot."""
+    closes = {}
+    for (i0, p0), (i1, p1) in zip(anchors, anchors[1:]):
+        for i in range(i0, i1 + 1):
+            closes[i] = (D(p0) + (D(p1) - D(p0)) * (i - i0) / (i1 - i0)).quantize(D("0.0001"))
+    prices = dict(anchors)
+    out, prev = [], None
+    for i in sorted(closes):
+        c = closes[i]
+        o = c if prev is None else prev
+        h, lo = max(o, c) + wick, min(o, c) - wick
+        if i in prices and min(prices) < i < max(prices):
+            before, after = closes[i - 1], closes[i + 1]
+            if c > before and c > after:
+                h += spike
+            if c < before and c < after:
+                lo -= spike
+        out.append({"t": t0 + i * H4, "o": o, "h": h, "l": lo, "c": c, "v": D(1)})
+        prev = c
+    return out
+
+
+def daily(n=40, *, end_ms):
+    """Daily candles of range 10 around 100, closed by `end_ms`: a Daily ATR 14 of exactly 10."""
+    first = end_ms // DAY * DAY - n * DAY
+    return [{"t": first + i * DAY, "o": D(100), "h": D(105), "l": D(95), "c": D(100), "v": D(1)} for i in range(n)]
+
+
+#: A RANGE (no 4h trend): resistance R touched at 100 and 140 (highs 121.5 and 122.5: one level at 122.5, two
+#: contacts), a low at 120 (93.5), then a higher strong low F at 160 (106.5) and a rise to 115 at 179; `LEAD` candles
+#: of a steady rise before candle 0, so that every close from 120 on has its window of 180
+LEAD = 60
+RANGE = [(-LEAD, 30), (0, 60), (100, 120), (120, 95), (140, 121), (160, 108), (179, 115)]
+#: THE RANGE BROKEN: a fine low at 172 (116), then the first close above 122.5 at 176
+CONFIRM = RANGE[:-1] + [(170, 119), (172, "117.5"), (175, 121), (176, 124)]
+
+
+def upto(k, i):
+    """The candles closed by anchor index `i`'s close."""
+    return k[:i + LEAD + 1]
+
+
+def ctx(trend_4h="none", **more):
+    return dict({"trend_4h": trend_4h, "trend_1d": "none", "reference": None, "is_reference": False}, **more)
+
+
+# -- the levels (§3) ------------------------------------------------------------------------------------------------
+
+def test_strong_pivots_within_half_a_daily_atr_are_one_level_at_their_extreme():
+    k = series(RANGE)
+    lv = hx.levels(k, D(10), P)
+    highs = [x for x in lv if x["kind"] == hx.HIGH]
+    assert [(x["price"], x["contacts"]) for x in highs] == [(D("122.5"), [T0 + 100 * H4, T0 + 140 * H4])]
+    lows = sorted((x["price"], x["contacts"]) for x in lv if x["kind"] == hx.LOW)
+    assert lows == [(D("93.5"), [T0 + 120 * H4]), (D("106.5"), [T0 + 160 * H4])]
+    assert all(x["crossed_ms"] is None and not x["back"] for x in lv)
+
+
+def test_a_wider_gap_than_half_a_daily_atr_makes_two_levels():
+    assert len([x for x in hx.levels(series(RANGE), D("1.9"), P) if x["kind"] == hx.HIGH]) == 2
+
+
+def test_a_level_is_crossed_by_the_first_close_beyond_it_after_its_last_contact_and_back_by_a_close_returning():
+    k = series(RANGE[:-1] + [(175, 124), (179, 122)])
+    r = next(x for x in hx.levels(k, D(10), P) if x["kind"] == hx.HIGH)
+    first = next(x for x in k if x["t"] > r["contacts"][-1] and x["c"] > r["price"])
+    assert r["crossed_ms"] == first["t"] and r["back"] is True
+
+
+# -- the hypotheses (§4) --------------------------------------------------------------------------------------------
+
+def test_in_a_range_the_resistance_gives_a_long_break_and_a_short_rejection():
+    k = series(RANGE)
+    lv = hx.levels(k, D(10), P)
+    longs = hx.derive(k, lv, 1, "none", D(2), P)
+    assert [(h["scenario"], h["level"], h["invalidation"], h["first_contact_ms"]) for h in longs] == [
+        (hx.BREAK, D("122.5"), D("106.5"), T0 + 100 * H4)]
+    shorts = hx.derive(k, lv, -1, "none", D(2), P)
+    assert [(h["scenario"], h["level"], h["invalidation"], h["objective"]) for h in shorts] == [
+        (hx.BOUNCE, D("122.5"), D("123.5"), D("106.5"))]
+
+
+def test_a_trend_allows_its_side_only_and_a_trend_not_read_allows_nothing():
+    k = series(RANGE)
+    lv = hx.levels(k, D(10), P)
+    assert hx.derive(k, lv, -1, "up", D(2), P) == []
+    assert hx.derive(k, lv, 1, None, D(2), P) == [] and hx.derive(k, lv, -1, None, D(2), P) == []
+
+
+def test_without_a_trend_a_break_needs_a_resistance_touched_twice():
+    k = series([(-LEAD, 30), (0, 60), (140, 121), (160, 108), (179, 115)])
+    lv = hx.levels(k, D(10), P)
+    assert [h["scenario"] for h in hx.derive(k, lv, 1, "none", D(2), P)] == []
+    assert [h["scenario"] for h in hx.derive(k, lv, 1, "up", D(2), P)] == [hx.BREAK]
+
+
+def test_in_an_uptrend_a_former_resistance_under_the_price_gives_a_long_bounce():
+    k = series(RANGE[:-1] + [(170, 130), (179, 128)])
+    lv = hx.levels(k, D(10), P)
+    got = hx.derive(k, lv, 1, "up", D(2), P)
+    bounce = [h for h in got if h["scenario"] == hx.BOUNCE]
+    assert [(h["level"], h["invalidation"], h["aligned"]) for h in bounce] == [(D("122.5"), D("121.5"), True)]
+
+
+# -- the identity (§1; O56) -----------------------------------------------------------------------------------------
+
+def _run(k4, closes, *, trend="none", lines=None, hourly=(), costs=COSTS, context=None):
+    lines = list(lines or [])
+    out = []
+    for i in closes:
+        close_ms = T0 + i * H4 + H4
+        r = hx.judge("TEST", rules=RULES, close_ms=close_ms, at_ms=close_ms + H, four_hours=upto(k4, i),
+                     daily=daily(end_ms=close_ms), hourly=[x for x in hourly if x["t"] + H <= close_ms],
+                     context=context or ctx(trend), costs=costs, funding={}, step_of=STEP, lines=lines)
+        assert r["why"] is None, r["why"]
+        lines += r["lines"]
+        out.append(r)
+    return lines, out
+
+
+def test_a_hypothesis_keeps_its_identity_when_its_first_contact_leaves_the_window():
+    """O56, the bug first: the level's first contact (candle 100) slides out of the 180-candle window while its second
+    (140) holds it; derived again, its first contact is 140 — under the literal identity, a second birth."""
+    k = series(RANGE[:-1] + [(179, 115), (290, 121)])
+    lines, _ = _run(k, range(179, 291), trend="up")
+    born = [x for x in lines if x["event"] == hx.BORN and x["scenario"] == hx.BREAK]
+    assert [(x["hypothesis"], x["first_contact_ms"]) for x in born] == [
+        (f"TEST:long:break:{T0 + 100 * H4}", T0 + 100 * H4)]
+    w = upto(k, 290)[-180:]
+    again = hx.derive(w, hx.levels(w, D(10), P), 1, "up", D(2), P)
+    assert [h["first_contact_ms"] for h in again] == [T0 + 140 * H4]   # what the literal identity would have used
+
+
+def test_an_ended_hypothesis_is_never_reborn_on_the_same_level():
+    k = series(RANGE)
+    lines, _ = _run(k, range(170, 180))
+    born = next(x for x in lines if x["event"] == hx.BORN and x["scenario"] == hx.BREAK)
+    ended = dict(born, event=hx.END, reason=hx.INVALIDATED, id=born["id"].replace("/born", "/ended"))
+    _lines, out = _run(k, [179], lines=lines + [ended])
+    assert [x for x in out[0]["lines"] if x["event"] == hx.BORN and x["scenario"] == hx.BREAK] == []
+
+
+def test_the_level_and_invalidation_written_at_birth_do_not_move_while_it_lives():
+    k = series(RANGE)
+    lines, out = _run(k, range(160, 180))
+    b = next(x for x in lines if x["event"] == hx.BORN and x["scenario"] == hx.BREAK)
+    #: born at the close that confirms F (160): the close of candle 165
+    assert (D(b["level"]), D(b["invalidation"]), b["born_ms"]) == (D("122.5"), D("106.5"), T0 + 166 * H4)
+    assert [(v["level"], v["invalidation"]) for v in out[-1]["living"] if v["scenario"] == hx.BREAK] == [
+        (D("122.5"), D("106.5"))]
+
+
+# -- the confirmation and the plan (§4, §5; O58) ------------------------------------------------------------------
+
+def test_the_worst_price_of_the_zone_is_on_each_side_its_far_bound():
+    assert hx.entry_bound(D(100), D(95), 1, P) == D("102.5")                   # close + 0.5 R
+    assert hx.entry_bound(D(100), D(91), 1, P) == D(91) / D("0.9")             # the stop 10 % away
+    assert hx.entry_bound(D(100), D(105), -1, P) == D("97.5")
+    assert hx.entry_bound(D(100), D(109), -1, P) == D(109) / D("1.1")
+
+
+def test_the_net_reward_to_risk_is_counted_from_the_worst_price_with_each_executions_fee():
+    long_ = hx.net_rr(s=1, worst=D("102.5"), stop=D(95), target=D(110), fee_rate="0.00045")
+    assert long_ == (D("7.5") - D("0.00045") * D("212.5")) / (D("7.5") + D("0.00045") * D("197.5"))
+    short = hx.net_rr(s=-1, worst=D("97.5"), stop=D(105), target=D(90), fee_rate="0.00045")
+    assert short == (D("7.5") - D("0.00045") * D("187.5")) / (D("7.5") + D("0.00045") * D("202.5"))
+    assert long_ < 1 and short < 1 and long_ != short
+
+
+def test_the_plan_of_a_break_and_its_minimum_net_rr_read_from_the_rules():
+    k = upto(series(CONFIRM), 176)[-180:]
+    before = k[:-1]
+    h = dict(hx.derive(before, hx.levels(before, D(10), P), 1, "none", D(2), P)[0], born_ms=k[-2]["t"])
+    j = hx.confirmed(h, k)
+    lv_now = hx.levels(k, D(10), P)
+    end = k[-1]["t"] + H4
+    args = dict(step_of=STEP, fee_rate="0.00045", close_ms=end)
+    got = hx.plan(h, k, daily(end_ms=end), lv_now, j, p=dict(P, min_net_rr=D("0.5")), **args)
+    #: stop one step under the last fine low (116); worst price 124 + 0.5 × 8.01; no strong level nor credible Daily
+    #: level above: the projection 122.5 + (122.5 − 106.5)
+    assert (got["stop"], got["worst"], got["target"], got["target_kind"]) == (
+        D("115.99"), D("128.005"), D("138.5"), "projection: level + height to the floor")
+    assert "refused" not in got and got["valid_until_ms"] == end + 6 * H4
+    assert got["net_rr"] == hx.net_rr(s=1, worst=D("128.005"), stop=D("115.99"), target=D("138.5"), fee_rate="0.00045")
+    assert hx.plan(h, k, daily(end_ms=end), lv_now, j, p=P, **args)["refused"] == hx.RR_BELOW
+
+
+def test_a_break_is_confirmed_by_the_first_close_beyond_its_level():
+    k = series(CONFIRM)
+    h = {"side": "long", "scenario": hx.BREAK, "level": D("122.5"), "born_ms": T0 + 166 * H4}
+    assert hx.confirmed(h, upto(k, 175)) is None and hx.confirmed(h, upto(k, 176)) == -1
+
+
+# -- one theoretical position per market, to its exit (O58) ---------------------------------------------------------
+
+def _ready(ident, *, exited=False, unfilled=False):
+    base = {"coin": "TEST", "hypothesis": ident}
+    out = [dict(base, kind=hx.KIND, event=hx.BORN), dict(base, kind=hx.KIND, event=hx.CONFIRMED),
+           dict(base, kind="signal", event="signal"), dict(base, kind=hx.KIND, event=hx.END, reason=hx.VALIDITY)]
+    if unfilled:
+        return out + [dict(base, kind="unfilled", event="unfilled")]
+    out.append(dict(base, kind="step", event="filled"))
+    return out + ([dict(base, kind="step", event="exited")] if exited else [])
+
+
+def test_the_market_stays_taken_after_the_ideas_validity_until_its_position_exits():
+    """O58, the bug first: the study prototype freed the market at the end of the six candles of validity."""
+    assert hx._taken(hx.fold(_ready("A"), "TEST")) == "A"
+    assert hx._taken(hx.fold(_ready("A", exited=True), "TEST")) is None
+    assert hx._taken(hx.fold(_ready("A", unfilled=True), "TEST")) is None
+
+
+# -- the selection and the ranking (§6; O57) ----------------------------------------------------------------------
+
+def _view(coin, state, verdicts, distance):
+    return {"coin": coin, "state": state, "elements": verdicts, "distance_atr_daily": D(distance)}
+
+
+def test_ready_before_watching_then_the_count_then_fewer_not_read_then_the_distance():
+    F, U, N, X = hx.FAVORABLE, hx.UNFAVORABLE, hx.NEUTRAL, hx.NOT_READ
+    views = [_view("W", hx.WATCHING, {"a": F, "b": F, "c": F}, "0.1"),
+             _view("R-missing", hx.READY, {"a": F, "b": X}, "0.1"),
+             _view("R-read", hx.READY, {"a": F, "b": N}, "0.9"),
+             _view("R-best", hx.READY, {"a": F, "b": F, "c": F, "d": U}, "2")]
+    assert [v["coin"] for v in hx.rank(views)] == ["R-best", "R-read", "R-missing", "W"]
+
+
+def test_an_element_not_read_is_said_and_never_counted():
+    h = {"side": "long", "scenario": hx.BREAK, "contacts": [1, 2]}
+    e = hx.elements(h, {"trend_1d": None, "reference": "BTC", "is_reference": False, "reference_trend_1d": "down",
+                        "relative_strength": None}, at_confirmation={"participation": "heavy", "positioning": None})
+    assert e == {"daily_context": hx.NOT_READ, "maturity": hx.FAVORABLE, "reference_market": hx.UNFAVORABLE,
+                 "relative_strength": hx.NOT_READ, "participation": hx.FAVORABLE, "positioning": hx.NOT_READ}
+    assert hx.count(e) == (1, 3)
+
+
+def test_the_reference_market_and_a_universe_without_one_have_no_reference_element():
+    h = {"side": "short", "scenario": hx.BOUNCE, "contacts": [1]}
+    assert set(hx.elements(h, {"trend_1d": "down", "reference": "BTC", "is_reference": True})) == {
+        "daily_context", "maturity"}
+    assert set(hx.elements(h, {"trend_1d": "down", "reference": None},
+                           at_confirmation={"participation": "thin", "positioning": "rising"})) == {
+        "daily_context", "maturity", "participation"}                       # positioning: Break only
+
+
+# -- the registry, the rules, the module ----------------------------------------------------------------------------
+
+def test_every_line_is_a_registry_line_and_a_replayed_close_writes_nothing(tmp_path):
+    k = series(CONFIRM)
+    lines, out = _run(k, range(166, 177))
+    assert any(x["event"] == hx.BORN for x in lines)
+    assert registry.append(tmp_path, lines) == len(lines)
+    again = []
+    for i in range(166, 177):
+        close_ms = T0 + i * H4 + H4
+        r = hx.judge("TEST", rules=RULES, close_ms=close_ms, at_ms=close_ms + H, four_hours=upto(k, i),
+                     daily=daily(end_ms=close_ms), hourly=[], context=ctx(), costs=COSTS, funding={}, step_of=STEP,
+                     lines=[x for x in lines if x["close_ms"] < close_ms])
+        again += r["lines"]
+    assert registry.append(tmp_path, again) == 0
+
+
+def test_a_close_whose_costs_are_not_evaluable_is_not_judged():
+    k = series(RANGE)
+    r = hx.judge("TEST", rules=RULES, close_ms=k[-1]["t"] + H4, at_ms=k[-1]["t"] + H4, four_hours=k,
+                 daily=daily(end_ms=k[-1]["t"] + H4), hourly=[], context=ctx(), costs={"fee_rate": None, "reason": "x"},
+                 funding={}, step_of=STEP, lines=[])
+    assert r["lines"] == [] and "costs not evaluable" in r["why"]
+
+
+def test_the_rules_are_the_pinned_version_and_the_ideas_ends_are_the_products():
+    assert RULES["setups"] == [hx.BREAK, hx.BOUNCE]
+    assert (P["min_net_rr"], P["ready_validity_4h"], P["window_candles"]) == (D(1), 6, 180)
+    from openinterests.ideas import trade_ideas
+    assert (hx.STOP, hx.TARGET, hx.VALIDITY, hx.LATE) == (trade_ideas.STOP, trade_ideas.TARGET, trade_ideas.EXPIRED,
+                                                          trade_ideas.LATE)
+
+
+#: THE ORDER MODULE IT MAY READ: `orders.record`, the date helper `plan_levels` and `targets` already read
+FORBIDDEN = ("openinterests.account", "openinterests.execution", "openinterests.app", "openinterests.ideas.trade_ideas")
+
+
+def test_the_module_loads_no_order_account_execution_or_page_module_and_reads_no_clock():
+    code = "import sys, openinterests.ideas.hypotheses; print('\\n'.join(sorted(sys.modules)))"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    loaded = set(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env,
+                                check=True).stdout.split())
+    orders = sorted(m for m in loaded if m.startswith("openinterests.orders"))
+    assert orders == ["openinterests.orders", "openinterests.orders.record"]
+    assert sorted(m for m in loaded if m.startswith(FORBIDDEN) or "journal" in m or "portfolio" in m) == []
+    names = set()
+    for node in ast.walk(ast.parse(Path(hx.__file__).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            names.add((node.module or "").split(".")[0])
+    assert names & {"time", "datetime", "os", "pathlib", "random", "json"} == set()
+
+
+def test_no_number_of_the_system_is_written_in_the_code():
+    """Every parameter is read from the rules file: no numeric literal but 0, 1, 2 and the time units."""
+    allowed = {0, 1, 2, -1, H, H4, DAY}
+    found = [n.value for n in ast.walk(ast.parse(Path(hx.__file__).read_text(encoding="utf-8")))
+             if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool)
+             and n.value not in allowed]
+    assert found == []
+
+
+# -- a Bounce's confirmation (§4) ---------------------------------------------------------------------------------
+
+def _k(rows, t0=T0):
+    return [{"t": t0 + i * H4, "o": D(o), "h": D(h), "l": D(lo), "c": D(c), "v": D(1)}
+            for i, (o, h, lo, c) in enumerate(rows)]
+
+
+BOUNCE_LONG = {"side": "long", "scenario": hx.BOUNCE, "level": D(100), "tolerance": D(1), "born_ms": T0 + H4}
+
+
+def test_a_bounce_is_confirmed_by_the_first_close_above_the_high_of_its_last_contact():
+    k = _k([(105, 106, 104, 105),                  # the birth candle: closes at T0 + H4
+            (105, 105, "100.8", 102),              # a contact: low within 100 + 1, close above 100 − 1
+            (102, "102.4", "101.5", 102),          # no close above the contact's high (105)
+            (102, "105.6", 102, "105.5")])         # the first close above 105
+    assert hx.confirmed(BOUNCE_LONG, k[:3]) is None
+    assert hx.confirmed(BOUNCE_LONG, k) == 1
+
+
+def test_a_contact_closing_beyond_the_tolerance_confirms_nothing_and_the_birth_candle_is_no_contact():
+    beyond = _k([(105, 106, 104, 105), (105, 105, "98.5", "98.9"), ("98.9", 106, "98.9", "105.5")])
+    assert hx.confirmed(BOUNCE_LONG, beyond) is None
+    at_birth = _k([(105, 106, "100.5", 102), (102, "105.6", 102, "105.5")])
+    assert hx.confirmed(dict(BOUNCE_LONG, born_ms=T0 + H4), at_birth) is None
+
+
+def test_a_short_rejection_is_the_mirror_on_real_prices():
+    h = {"side": "short", "scenario": hx.BOUNCE, "level": D(100), "tolerance": D(1), "born_ms": T0 + H4}
+    k = _k([(95, 96, 94, 95), (95, "99.2", 95, 98), (98, "98.5", "97.6", 98), (98, 98, "94.4", "94.5")])
+    assert hx.confirmed(h, k) == 1
+
+
+# -- a Ready idea's life, and its position after it (§4, §5; O58) ----------------------------------------------------
+
+#: THE RANGE BROKEN WITH ROOM: a fine low at 174 (118.5), the first close above 122.5 at 176 (124); flat at 124 after
+ROOM = RANGE[:-1] + [(172, 122), (174, 120), (175, 121), (176, 124), (200, 124)]
+
+
+def _hours(start_ms, n, *, low="123.8", high="124.2", at=None):
+    out = [{"t": start_ms + i * H, "o": D(124), "h": D(high), "l": D(low), "c": D(124), "v": D(1)} for i in range(n)]
+    for i, row in (at or {}).items():
+        out[i] = dict(out[i], **{k: D(v) for k, v in row.items()})
+    return out
+
+
+def test_the_position_outlives_its_ideas_validity_and_frees_the_market_at_its_exit():
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    hourly = _hours(confirm_ms, 24 * 6, at={60: {"h": "139"}})
+    lines, out = _run(k, range(160, 195), hourly=hourly, trend="up")
+    ready = next(x for x in lines if x["event"] == hx.CONFIRMED)
+    assert (ready["close_ms"], D(ready["plan"]["worst"]), D(ready["plan"]["stop"]), D(ready["plan"]["target"])) == (
+        confirm_ms, D("126.755"), D("118.49"), D("138.5"))
+    ended = next(x for x in lines if x["event"] == hx.END and x["hypothesis"] == ready["hypothesis"])
+    assert (ended["reason"], ended["close_ms"]) == (hx.VALIDITY, confirm_ms + 6 * H4)
+    filled = next(x for x in lines if x["event"] == "filled")
+    assert (D(filled["fill_price"]), filled["fill_hour_t"]) == (D(124) * D("1.0004"), confirm_ms + H)
+    exited = next(x for x in lines if x["event"] == "exited")
+    assert (exited["exit_kind"], D(exited["exit_price"]), exited["exit_hour_t"]) == (
+        th.TARGET, D("138.5"), confirm_ms + 60 * H)
+    taken = [hx._taken(hx.fold([x for x in lines if x["close_ms"] <= t], "TEST"))
+             for t in (confirm_ms, confirm_ms + 6 * H4, confirm_ms + 15 * H4, confirm_ms + 16 * H4)]
+    assert taken == [ready["hypothesis"], ready["hypothesis"], ready["hypothesis"], None]
+    assert next(x for x in lines if x["event"] in (th.END, th.END_NOT_EVALUABLE))["event"] == th.END_NOT_EVALUABLE
+
+
+def test_a_break_whose_price_leaves_the_zone_ends_late():
+    k = series(RANGE[:-1] + [(172, 122), (174, 120), (175, 121), (176, 124), (177, 128), (200, 128)])
+    lines, _ = _run(k, range(160, 179), hourly=_hours(T0 + 177 * H4, 12, low="123.9", high="128.5"), trend="up")
+    ended = [x for x in lines if x["event"] == hx.END and x.get("state") == hx.READY]
+    assert [(x["reason"], x["close_ms"]) for x in ended] == [(hx.LATE, T0 + 178 * H4)]

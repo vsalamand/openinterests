@@ -31,6 +31,8 @@ SCHEMA = "system-rules/1"
 #: version (17-checkpoint-final.md, O31: « toute modification fait une nouvelle version »)
 PINNED = {
     "rdt-swing": {1: "de3edc3aeecb0d7315cff734108402bede3e06e2f9b7d51174302148f424934a"},
+    #: Break / Bounce (`ideas/hypotheses.py`; openinterests-reviews 81, SPEC-HYPOTHESES.md and O56-O58.md)
+    "break-bounce": {1: "b198c9fd101d748264126a0b100d437e2cdc4e88e559706d0f48d341ad1a4bd1"},
 }
 
 _ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")          # the strategy store's id (`store._ID`)
