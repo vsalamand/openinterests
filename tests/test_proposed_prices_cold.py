@@ -126,15 +126,20 @@ def _page(s, run, bodies, ahead=None, paused=False):
         with cond:
             parked[i] = until
             cond.notify_all()
-            while parked[i] > s.now[0]:
-                if set(parked) >= live:                     # every request still asking waits: the scene moves on
-                    with s.lock:
-                        s.run_pass(min(parked.values()) - s.now[0])
-                    cond.notify_all()
-                else:
-                    cond.wait(1)
-            del parked[i]
-            cond.notify_all()
+            try:
+                while parked[i] > s.now[0]:
+                    #: EVERY REQUEST STILL ASKING WAITS, NONE DUE YET: the scene moves on to the nearest — one due lets go
+                    #: of the condition to leave first (fresh-context review of 8fb9e6ac: the last to wait, not the
+                    #: nearest, held it while the nearest could not leave)
+                    if set(parked) >= live and min(parked.values()) > s.now[0]:
+                        with s.lock:
+                            s.run_pass(min(parked.values()) - s.now[0])
+                        cond.notify_all()
+                    else:
+                        cond.wait(1)
+            finally:
+                parked.pop(i, None)
+                cond.notify_all()
 
     def ask(i):
         try:
