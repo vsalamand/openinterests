@@ -24,6 +24,10 @@ Une entrée manquante arrête. On ne la déduit pas.
 
 ## Étapes
 
+Les étapes 1 à 3 s'enchaînent seules : `python3 scripts/deliver.py <PR>` (ou `--sha <sha>`) ; il imprime ensuite
+les gestes des étapes 3 et 4, lancés un à un.
+
+
 1. La preuve complète de ce commit : `python3 scripts/full_suite_green.py <sha>` sort 0 (« PROVEN »). Sinon la lancer
    et l'attendre : `gh workflow run browser-nightly.yml --ref main -f sha=<sha>`. `tests.yml` lancé à la main ne prouve
    pas un commit : il ne joue pas tous les tests navigateur. Une preuve rouge : sa cause lue d'abord (skill `qualite`).
@@ -40,7 +44,8 @@ Une entrée manquante arrête. On ne la déduit pas.
    installation : `apply <sha>`. Chacun refuse sans la fiche et laisse servie la version en place. Sans clic : la
    bascule, `replace` et `check` ; `prepare` (il construit avant de lire la preuve), `apply`, `landing`, `rollback`, `keys`
    demandent le clic de Vincent (`scripts/mainnet_guard.py`).
-5. Contrôles : le SHA servi relu, le fichier GO comparé à sa copie (seul `commit` a changé),
+5. Contrôles : le SHA servi relu, le GO lu par la bascule elle-même dans son journal (« a GO for the commit served » ;
+   `/etc` n'est pas lu d'ici, le garde le réserve à Vincent),
    `python scripts/machine/incidents.py check`, les pages servies relues en lecture seule, sans aucun ordre.
 
 ## Sortie

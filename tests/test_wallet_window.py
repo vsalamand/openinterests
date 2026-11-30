@@ -18,7 +18,6 @@ import subprocess
 import sys
 import time
 import types
-import urllib.request
 from pathlib import Path
 
 import pytest
@@ -27,7 +26,7 @@ from openinterests.app import wallet
 from tests.account_signin_table import TableSignIn
 from tests.fake_wallet import FAKE_WALLET_JS
 from tests.test_asset_page import browser  # noqa: F401
-from tests.ports import free_port
+from tests.ports import free_port, served
 
 REPO = Path(__file__).resolve().parents[1]
 A = "0x" + "a1" * 20
@@ -81,14 +80,11 @@ def stack(tmp_path, monkeypatch):
     desk = sl.desk(tmp_path / "data")
     desk.signin = TableSignIn(origin)                       # test code, in its own process (plan A5 §8, I3)
     server = W.serve(desk, api)
+    dash_log = tmp_path / "dashboard.log"
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
-                             "--port", str(port), "--api", str(api), "--strategies", "9"], env={**os.environ, **env})
-    for _ in range(100):
-        try:
-            urllib.request.urlopen(origin + "/oi.css", timeout=1)
-            break
-        except OSError:
-            time.sleep(0.1)
+                             "--port", str(port), "--api", str(api), "--strategies", "9"], env={**os.environ, **env},
+                            stdout=open(dash_log, "w"), stderr=subprocess.STDOUT)
+    served(dash, origin + "/oi.css", dash_log)
     yield types.SimpleNamespace(origin=origin, table=desk.signin)
     dash.terminate()
     server.shutdown()

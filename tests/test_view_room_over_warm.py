@@ -121,18 +121,30 @@ def test_the_page_asks_its_view_again_after_the_wait_and_fills_its_ticket(tmp_pa
 
 
 def _page_after_fill(pw, srv, answer):
-    """The trader's asset page filled, then every view answered `answer` — the asks counted."""
+    """The trader's asset page filled, then every view answered `answer` — the asks counted. The page's clock is
+    Playwright's (`_run`): the seconds the page waits pass in steps, never in real time."""
     import os
     import time
     b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
     p = b.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.clock.install()
     p.goto(srv.url(), wait_until="domcontentloaded")
     p.wait_for_function("document.querySelector('.dside.oi-view[aria-busy]') === null", timeout=15000)
     p.wait_for_timeout(1500)
     asked = []
     p.route(re.compile(r".*/api/asset/view\?.*"), lambda r: (asked.append(time.monotonic()), r.fulfill(**answer))[1])
     return b, p, asked
+
+
+def _run(p, ms, step=500):
+    """`ms` of the page's time (its `performance.now()`, real moments included), in steps of `step` at most — each
+    step's timers fired, then a real moment for the reads they asked to be answered and their answers handled, as they
+    would be within that step in real time."""
+    end = p.evaluate("performance.now()") + ms
+    while (left := end - p.evaluate("performance.now()")) > 0:
+        p.clock.run_for(max(1, min(step, int(left))))
+        p.wait_for_timeout(40)
 
 
 @pytest.mark.render
@@ -150,7 +162,7 @@ def test_one_wait_at_a_time_no_trigger_asks_the_view_meanwhile(tmp_path, sdk_typ
                                                      "body": json.dumps({"say": "Busy — try again in 30 s",
                                                                          "wait": 30})})
             p.evaluate("document.getElementById('oiprep').dataset.requote = '1'")
-            p.wait_for_timeout(26000)                    # re-quotes at ≈ 10, 20 s: the first refused, the next held
+            _run(p, 26000)                               # re-quotes at ≈ 10, 20 s: the first refused, the next held
             assert len(asked) == 1, len(asked)
             b.close()
     finally:
@@ -171,7 +183,7 @@ def test_a_503_that_is_not_the_desk_s_busy_is_a_failure_never_a_wait(tmp_path, s
             b, p, asked = _page_after_fill(pw, srv, {"status": 503, "content_type": "application/json",
                                                      "body": json.dumps({"say": "Service Unavailable"})})
             p.evaluate("document.getElementById('oiprep').dataset.requote = '1'")
-            p.wait_for_timeout(16000)
+            _run(p, 16000)
             assert 1 <= len(asked) <= 8, len(asked)      # its failures' pace (2 s), never a loop
             b.close()
     finally:
@@ -205,12 +217,12 @@ def test_two_refusals_in_flight_the_longer_wait_holds(tmp_path, sdk_types):
                     held.pop().fulfill(**busy(30))           # then the first « 30 s »
             p.route(re.compile(r".*/api/asset/view\?.*"), view)
             p.evaluate("document.getElementById('oiprep').dataset.requote = '1'")
-            for _ in range(250):
+            for _ in range(50):                              # 25 s of the page's time at most
                 if len(asked) >= 2:
                     break
-                p.wait_for_timeout(100)
+                _run(p, 500)
             assert len(asked) == 2
-            p.wait_for_timeout(15000)                        # past the 5 s, within the 30 s
+            _run(p, 15000)                                   # past the 5 s, within the 30 s
             assert len(asked) == 2, [round(t - asked[0], 1) for t in asked]
             b.close()
     finally:

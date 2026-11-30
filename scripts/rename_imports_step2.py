@@ -77,8 +77,19 @@ def _path_of(mod: str, is_pkg: bool = False) -> str:
     return "/".join(rel) + ("/" if is_pkg else ".py")
 
 
+_PATH_MOVES: dict = {}
+
+
 def path_moves() -> list:
-    """(old path, new path) under `src/openinterests/`, longest first so a file wins over its folder."""
+    """(old path, new path) under `src/openinterests/`, longest first so a file wins over its folder. Read once per table
+    (a run over the whole tree asks it for each file)."""
+    key = (tuple(MOVES.items()), tuple(DATA_MOVES.items()))
+    if key not in _PATH_MOVES:
+        _PATH_MOVES[key] = _path_moves()
+    return list(_PATH_MOVES[key])
+
+
+def _path_moves() -> list:
     out = []
     for old, new in MOVES.items():
         pkg_dir = ROOT / "src" / Path(*old.split(".")) / "__init__.py"
@@ -201,10 +212,13 @@ def text_moves(text: str) -> str:
         local = m.group(3) or (f" as {m.group(2)}" if leaf != m.group(2) else "")
         return f"from {parent} import {leaf}{local}"
     text = re.sub(r"from (openinterests(?:\.\w+)+) import (\w+)( as \w+)?(?![\w,])", _in_string, text)
+    #: A NAME ABSENT FROM THE TEXT CANNOT MATCH: the plain search first, the regex (slow on a large file) only where it is
     for old in sorted(MOVES, key=len, reverse=True):
-        text = re.sub(r"(?<![\w.])" + re.escape(old) + r"(?!\w)", MOVES[old], text)
+        if old in text:
+            text = re.sub(r"(?<![\w.])" + re.escape(old) + r"(?!\w)", MOVES[old], text)
     for old, new in path_moves():
-        text = re.sub(r"(?<![\w.])" + re.escape(old) + ("" if old.endswith("/") else r"(?!\w)"), new, text)
+        if old in text:
+            text = re.sub(r"(?<![\w.])" + re.escape(old) + ("" if old.endswith("/") else r"(?!\w)"), new, text)
     return text
 
 
