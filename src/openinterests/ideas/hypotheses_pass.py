@@ -556,7 +556,10 @@ def hour_pass(root, *, now_ms: int, read, log=lambda *_a: None) -> dict:
         return {"ended": new, "not_read": not_read, "views": None}
     lines = lines + new
     rules = system_rules.load(doc["system_id"], doc["version"])
-    ended = {x["coin"] for x in new}
+    #: EVERY VIEW WHOSE HYPOTHESIS THE REGISTRY SAYS ENDED gives way — this hour's ends, and one a retry of the 4h close
+    #: wrote back after an earlier hour ended it (review of efd2bb49)
+    gone = {x["hypothesis"] for x in lines if x.get("kind") == hx.KIND and x.get("event") == hx.END}
+    ended = {v.get("coin") for v in doc["views"] if v.get("identity") in gone}
     views = []
     for v in doc["views"]:
         coin = v.get("coin")
@@ -595,6 +598,7 @@ def pre_send(root, coin: str, identity: str, price, *, now_ms: int, candles) -> 
         return {"allowed": False, "why": f"not read: candles ({exc})"}
     #: O68: an idea of a universe outside the V1 published perimeter is never sendable — its signal line names it
     signal = ((hx.fold(lines, coin).get(identity) or {}).get("trade") or {}).get("signal") or {}
-    if "universe" in signal and signal["universe"] not in PUBLISHED_UNIVERSES:
-        return {"allowed": False, "why": f"{signal['universe']}: outside the V1 published perimeter (O68)"}
+    if signal.get("universe") not in PUBLISHED_UNIVERSES:
+        #: no signal line, no universe: never inside the perimeter (review of efd2bb49, finding 2)
+        return {"allowed": False, "why": f"{signal.get('universe')}: outside the V1 published perimeter (O68)"}
     return hx.send_check(lines, coin, identity, price, hourly=hourly, four_hours=fours, now_ms=now_ms)

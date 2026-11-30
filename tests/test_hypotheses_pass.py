@@ -496,3 +496,51 @@ def test_the_published_universes_are_one_named_list_and_nothing_outside_it_is_pu
     from openinterests.ideas import hypothesis_registry as hr
     ready = hr.hypotheses(tmp_path)[ident]["ready"]
     assert ready["publishable"] is False and "O68" in ready["held"]
+
+
+# -- after the review of efd2bb49 -----------------------------------------------------------------------------------
+
+def test_a_close_without_its_selection_line_is_unknown_never_not_retained(tmp_path, monkeypatch):
+    """Review of efd2bb49, finding 1: a close left incomplete has no selection line; « not recorded » was read as
+    « neither retained nor shown » (UNKNOWN is never FLAT)."""
+    from openinterests.ideas import hypothesis_registry as hr
+    real = hx.judge
+
+    def judge(coin, **k):
+        if k["close_ms"] == CONFIRM:
+            raise OSError("registry not written")
+        return real(coin, **k)
+    run_pass(tmp_path, range(160, 177), Venue(LATE_HOURS))
+    monkeypatch.setattr(hx, "judge", judge)
+    assert run_pass(tmp_path, [177], Venue(LATE_HOURS))[0]["complete"] is False
+    hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(LATE_HOURS))
+    h = next(h for h in hr.hypotheses(tmp_path).values() if "ready" in h)
+    assert (h["state"], h["last_alive_close"]) == (hx.ENDED, CONFIRM)
+    assert (h["retained_at_last_close"], h["on_home_at_last_close"]) == (None, None)
+    assert h["retained_closes"][-1] == close_of(176)
+    #: A LIVING ONE BORN AFTER THE LAST LINE KEPT: its last close unknown, never a close before its birth
+    born_late = next(h for h in hr.hypotheses(tmp_path).values() if h["state"] == hx.WATCHING)
+    assert born_late["born"] == close_of(176) and born_late["last_alive_close"] == close_of(176)
+
+
+def test_a_ready_without_its_signal_line_is_never_sendable(tmp_path):
+    """Review of efd2bb49, finding 2: without the signal line that names its universe, the perimeter was skipped."""
+    run_pass(tmp_path, range(160, 178), Venue(HOURS))
+    p = tmp_path / "system-registry" / "break-bounce.jsonl"
+    p.write_text("".join(x + "\n" for x in p.read_text().splitlines() if '"kind":"signal"' not in x))
+    ident = next(x for x in registry.read(tmp_path, hx.SYSTEM) if x["event"] == hx.CONFIRMED)["hypothesis"]
+    got = hp.pre_send(tmp_path, "TEST", ident, D(125), now_ms=CONFIRM, candles=_reader(HOURS))
+    assert got["allowed"] is False and "O68" in got["why"]
+
+
+def test_the_hourly_pass_never_keeps_on_the_home_a_ready_the_registry_says_ended(tmp_path):
+    """Review of efd2bb49, outside its diff: a retry of the 4h close after an hourly end wrote the ended Ready back into
+    the views; the hourly pass only replaced the views of its own new ends."""
+    run_pass(tmp_path, range(160, 178), Venue(LATE_HOURS))
+    end = hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(LATE_HOURS))["ended"][0]
+    hp.four_hour_pass(tmp_path, close_ms=CONFIRM, now_ms=CONFIRM + 2 * H + 60_000, read=Venue(LATE_HOURS),
+                      capture_now=capture_now(), rules=RULES,
+                      context_of=lambda coin, f, ref: ctx("up", universe=f["type"]))
+    assert end["hypothesis"] in [v["identity"] for v in hp.views_doc(tmp_path)["views"]]   # the retry's views
+    hp.hour_pass(tmp_path, now_ms=CONFIRM + 3 * H, read=Venue(LATE_HOURS))
+    assert end["hypothesis"] not in [v["identity"] for v in hp.views_doc(tmp_path)["views"]]
