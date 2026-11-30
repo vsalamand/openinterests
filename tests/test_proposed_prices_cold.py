@@ -113,8 +113,28 @@ def _page(s, run, bodies, ahead=None, paused=False):
     a moment later in real time, at the same instant of the scene — the order a scheduler sometimes gives (full proof
     46290725961: a request asked again only once the five others were answered, 31.5 s instead of 23.25). `paused`: the
     first request deferred pauses half a second of real time before it notes its answer's instant, as a scheduler under
-    load sometimes does (full proof 46365762446: 190 instead of 130)."""
+    load sometimes does (full proof 46365762446: 190 instead of 130).
+
+    THE PAGE'S WAITS MOVE THE SCENE ONLY ONCE EVERY REQUEST STILL ASKING WAITS TOO: a request answered and not yet
+    noted — paused by the scheduler — holds the scene where it was answered, so its wait counts from its own answer.
+    Each answer dated by the scene's clock read once it is back: never earlier than it came (fresh-context review of
+    d09d9e79: the instant the server last read dated an answer served by another request's read before that read)."""
     answered, failed, pauses = {}, [], []
+    cond, parked, live = threading.Condition(), {}, set(range(len(bodies)))
+
+    def wait_page(i, until):
+        with cond:
+            parked[i] = until
+            cond.notify_all()
+            while parked[i] > s.now[0]:
+                if set(parked) >= live:                     # every request still asking waits: the scene moves on
+                    with s.lock:
+                        s.run_pass(min(parked.values()) - s.now[0])
+                    cond.notify_all()
+                else:
+                    cond.wait(1)
+            del parked[i]
+            cond.notify_all()
 
     def ask(i):
         try:
@@ -124,17 +144,18 @@ def _page(s, run, bodies, ahead=None, paused=False):
                 got = run(dict(bodies[i]))
                 if paused and "wait" in got and not pauses and not pauses.append(i):
                     _time.sleep(0.5)
-                #: ITS ANSWER'S INSTANT, THE ONE THE SERVER READ ANSWERING IT — never the scene's clock read after
-                #: (full proof 46365762446: this thread paused between its deferral and a read of the clock, another
-                #: thread's wait moved the scene a minute meanwhile, and its own wait of 60 s counted from there: 190)
-                at = getattr(s.read, "at", s.now[0])
+                at = s.clock()                              # its answer, back: its wait counts from it
                 if "wait" not in got:
                     assert {"entry", "stop", "target"} <= set(got) and not got.get("unknown", {}).get("*"), got
                     answered[i] = at
                     return
-                s.sleep(min(60, max(1, got["wait"])))
+                wait_page(i, at + min(60, max(1, got["wait"])))
         except BaseException as exc:                        # noqa: BLE001 — said by the test, never lost in its thread
             failed.append(exc)
+        finally:
+            with cond:
+                live.discard(i)
+                cond.notify_all()
     threads = [threading.Thread(target=ask, args=(i,)) for i in range(len(bodies))]
     for t in threads:
         t.start()
