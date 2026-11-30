@@ -482,6 +482,59 @@ def test_the_home_shows_every_ready_then_the_first_five_watching_of_the_one_rank
     assert got["watching_total"] == 8
 
 
+def _ready_lines(universe="Crypto"):
+    k = series(ROOM)
+    lines, _ = _run(k, range(160, 178), hourly=_hours(T0 + 177 * H4, 4), context=ctx("up", universe=universe))
+    ready = next(x for x in lines if x["event"] == hx.CONFIRMED)
+    return lines, ready
+
+
+def test_the_pre_send_control_decides_on_the_live_price_never_on_a_display_state():
+    """O59 (D6, D7): zone 124 to 126.755 above a stop at 118.49; the control reads the registry, the hours since the
+    last judged close and the live price it read itself."""
+    lines, ready = _ready_lines()
+    ident, last = ready["hypothesis"], T0 + 178 * H4
+    ok = hx.send_check(lines, "TEST", ident, D(125), hourly=[], now_ms=last)
+    assert (ok["allowed"], D(ok["zone"]["near"]), D(ok["zone"]["far"]), D(ok["stop"]), ok["side"], ok["ended"]) == (
+        True, D(124), D("126.755"), D("118.49"), "long", None)
+    low = hx.send_check(lines, "TEST", ident, D("123.9"), hourly=[], now_ms=last)
+    assert (low["allowed"], low["why"]) == (False, "out of zone, toward the stop")
+    high = hx.send_check(lines, "TEST", ident, D(127), hourly=[], now_ms=last)
+    assert (high["allowed"], high["why"]) == (False, "out of zone, toward the target")
+    touched = _hours(last, 2, at={0: {"h": "127"}})
+    gone = hx.send_check(lines, "TEST", ident, D(125), hourly=touched, now_ms=last + 2 * H)
+    assert (gone["allowed"], gone["ended"]) == (False, hx.LATE)
+    expired = hx.send_check(lines, "TEST", ident, D(125), hourly=[], now_ms=int(ready["plan"]["valid_until_ms"]))
+    assert (expired["allowed"], expired["ended"]) == (False, hx.VALIDITY)
+    assert hx.send_check(lines, "TEST", "TEST:long:break:0", D(125))["allowed"] is False
+
+
+def test_an_idea_held_from_publication_is_never_sendable():
+    lines, ready = _ready_lines("Stocks")
+    got = hx.send_check(lines, "TEST", ready["hypothesis"], D(125))
+    assert got["allowed"] is False and "session rule pending" in got["why"]
+
+
+def test_the_home_counts_the_living_ready_against_those_executable_now():
+    """O62 (D7): « 4 Ready · 0 in zone »."""
+    plan = {"close": "100", "worst": "102.5"}
+    views = [dict(_view(c, hx.READY, {}, "1"), side="long", plan=plan, universe=u, publishable=True,
+                  execution={"state": hx.EXECUTABLE, "toward": None})
+             for c, u in (("A", "Crypto"), ("B", "Crypto"), ("C", "Commodities"), ("D", "Crypto"))]
+    got = hx.ready_counts(views, prices={"A": D(99), "B": D(103), "C": D("99.9"), "D": D(90)})
+    assert got == {"overall": {"ready": 4, "executable": 0},
+                   "by_universe": {"Crypto": {"ready": 3, "executable": 0}, "Commodities": {"ready": 1, "executable": 0}}}
+    assert hx.ready_counts(views)["overall"] == {"ready": 4, "executable": 4}     # at their last judged close
+    assert hx.home(views, RULES)["counts"]["overall"] == {"ready": 4, "executable": 4}
+
+
+def test_nothing_in_the_engine_prepares_or_sends_an_order():
+    """D7, « Copy trade »: the ticket's preparation and the user's explicit confirmation stay the order path's (R8)."""
+    tree = ast.parse(Path(hx.__file__).read_text(encoding="utf-8"))
+    called = {getattr(n.func, "attr", getattr(n.func, "id", None)) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    assert not {c for c in called if c and any(w in c.lower() for w in ("order", "ticket", "send_", "sign"))}
+
+
 def test_a_break_whose_price_leaves_the_zone_ends_late():
     k = series(RANGE[:-1] + [(172, 122), (174, 120), (175, 121), (176, 124), (177, 128), (200, 128)])
     lines, _ = _run(k, range(160, 179), hourly=_hours(T0 + 177 * H4, 12, low="123.9", high="128.5"), trend="up")

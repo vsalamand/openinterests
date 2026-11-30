@@ -564,6 +564,7 @@ def view(coin: str, living: list, context: dict, close, atr_daily) -> "dict | No
     return {"coin": coin, "identity": h["identity"], "state": h["state"], "side": h["side"],
             "scenario": h["scenario"], "level": h["level"], "invalidation": h["invalidation"],
             "configuration": h["configuration"], "distance_atr_daily": dist(h), "execution": h.get("execution"),
+            "plan": (h.get("ready") or {}).get("plan"), "universe": context.get("universe"),
             "elements": elements(h, context, at_confirmation=at_conf)}
 
 
@@ -577,9 +578,24 @@ def _idea_end(h: dict, ready: dict, window: list, hourly: list, close_ms: int) -
     validity reached. A return toward the stop ends nothing: the idea lives, out of its zone (`execution`).
     `(why, instant it ended)`, `(None, None)` when it lives on."""
     s = SIDES[h["side"]]
-    pl = {k: (None if v is None else D(v)) for k, v in ready["plan"].items() if k in ("worst", "stop", "target")}
+    why, at = _touched(ready, hourly, close_ms)
+    if why:
+        return why, at
+    c = window[-1]["c"]
+    if _beyond(D(h["invalidation"]), c, s):
+        return INVALIDATED, close_ms
+    if close_ms >= int(ready["plan"]["valid_until_ms"]):
+        return VALIDITY, close_ms
+    return None, None
+
+
+def _touched(ready: dict, hourly: list, until_ms: int) -> tuple:
+    """The first closed 1h candle, from the Ready's close to `until_ms`, touching its stop, its target or past its far
+    edge (`late`), in that order within a candle: `(why, instant)`, or `(None, None)`."""
+    s = SIDES[ready["side"]]
+    pl = {k: D(ready["plan"][k]) for k in ("worst", "stop", "target")}
     for x in sorted(hourly, key=lambda x: x["t"]):
-        if x["t"] < ready["close_ms"] or x["t"] + H > close_ms:
+        if x["t"] < ready["close_ms"] or x["t"] + H > until_ms:
             continue
         far, near = (x["h"], x["l"]) if s > 0 else (x["l"], x["h"])
         if not _beyond(near, pl["stop"], s):
@@ -588,11 +604,6 @@ def _idea_end(h: dict, ready: dict, window: list, hourly: list, close_ms: int) -
             return TARGET, x["t"] + H
         if _beyond(far, pl["worst"], s):
             return LATE, x["t"] + H
-    c = window[-1]["c"]
-    if _beyond(D(h["invalidation"]), c, s):
-        return INVALIDATED, close_ms
-    if close_ms >= int(ready["plan"]["valid_until_ms"]):
-        return VALIDITY, close_ms
     return None, None
 
 
@@ -633,8 +644,55 @@ def home(views: list, rules: dict) -> dict:
     ranked = rank([v for v in views if v.get("publishable", True)])
     n = parameters(rules)["home_watching"]
     watching = [v for v in ranked if v["state"] == WATCHING]
-    return {"ready": [v for v in ranked if v["state"] == READY], "watching": watching[:n],
-            "watching_total": len(watching)}
+    ready = [v for v in ranked if v["state"] == READY]
+    return {"ready": ready, "watching": watching[:n], "watching_total": len(watching), "counts": ready_counts(ready)}
+
+
+def ready_counts(ready_views: list, prices: "dict | None" = None) -> dict:
+    """O62 (D7): THE LIVING READY CONFIRMED AGAINST THOSE EXECUTABLE NOW — « 4 Ready · 0 in zone » —, overall and per
+    universe: `{"overall": {"ready", "executable"}, "by_universe": {universe: {...}}}`. `prices` `{coin: price}`, the
+    live prices the caller read; a market without one is counted by its state at its last judged close. A count, never
+    a permission: the pre-send control (`send_check`) decides each send."""
+    out = {"overall": {"ready": 0, "executable": 0}, "by_universe": {}}
+    for v in ready_views:
+        price = (prices or {}).get(v["coin"])
+        state = execution(v["plan"], v["side"], price)["state"] if price is not None else (
+            (v.get("execution") or {}).get("state"))
+        for bucket in (out["overall"], out["by_universe"].setdefault(v.get("universe"),
+                                                                     {"ready": 0, "executable": 0})):
+            bucket["ready"] += 1
+            bucket["executable"] += state == EXECUTABLE
+    return out
+
+
+def send_check(lines: list, coin: str, identity_: str, price, *, hourly: list = (), now_ms: "int | None" = None) -> dict:
+    """WHAT THE SERVER'S PRE-SEND CONTROL READS (D6, D7; O59), at the live `price` it read itself: the idea is a Ready
+    of this market, not ended in the registry nor since its last judged close (its stop, target or far edge touched on
+    the closed 1h candles `hourly` up to `now_ms`; its validity past `now_ms`), and `execution` says executable — else
+    refused, with why. It returns
+    the zone, the side, the stop, the target and the end, never a permission to skip the order path's own checks (the
+    ticket's preparation and the user's explicit confirmation, R8): nothing here prepares or sends an order, and a
+    display's state — stabilized or not — never enters it."""
+    x = fold(lines, coin).get(identity_)
+    if x is None or x["ready"] is None:
+        return {"allowed": False, "why": "not a Ready idea of this market"}
+    pl, side = x["ready"]["plan"], x["ready"]["side"]
+    out = {"side": side, "zone": {"near": pl["close"], "far": pl["worst"]}, "stop": pl["stop"], "target": pl["target"],
+           "valid_until_ms": int(pl["valid_until_ms"]), "ended": None if x["ended"] is None else x["ended"]["reason"]}
+    if x["ended"] is None and now_ms is not None:
+        why, _at = _touched(x["ready"], list(hourly), now_ms)
+        why = why or (VALIDITY if now_ms >= out["valid_until_ms"] else None)
+        if why:
+            out["ended"] = why
+            return dict(out, allowed=False, why=f"the idea ended: {why} (since its last judged close)")
+    if x["ended"] is not None:
+        return dict(out, allowed=False, why=f"the idea ended: {x['ended']['reason']}")
+    if not x["ready"].get("publishable"):
+        return dict(out, allowed=False, why=x["ready"].get("held") or "not published")
+    ex = execution(pl, side, price)
+    if ex["state"] != EXECUTABLE:
+        return dict(out, allowed=False, why=f"out of zone, toward the {ex['toward']}", execution=ex)
+    return dict(out, allowed=True, why=None, execution=ex)
 
 
 def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hourly, costs, funding, window,
