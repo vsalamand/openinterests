@@ -454,8 +454,20 @@ def _record(metc, sha, *, commit=None, jobs=None, workflow="browser-nightly.yml"
     (metc / "proofs" / f"{sha}.json").write_text(json.dumps(rec))
 
 
+@pytest.fixture(scope="session")
+def frozen_code(tmp_path_factory):
+    """THE COMMIT'S `src/` AND `scripts/` AS `git archive` GIVES THEM — no bytecode cache —, copied once: no other test
+    writes there (CI run 46380646221: linked to this checkout, a cache another test's import wrote meanwhile entered a
+    release between its manifest and its check)."""
+    import shutil
+    out = tmp_path_factory.mktemp("code")
+    for d in ("src", "scripts"):
+        shutil.copytree(ROOT / d, out / d, symlinks=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
+    return out
+
+
 @pytest.fixture
-def box(tmp_path):
+def box(tmp_path, frozen_code):
     #: THE COMMIT'S TREE, as `git archive` gives it: deploy/ as it is, the code and the account's plan
     tree = tmp_path / "tree"
     (tree / "data" / "canary" / "mainnet" / "2026-09-22").mkdir(parents=True)
@@ -465,7 +477,7 @@ def box(tmp_path):
     (tree / "web").mkdir()
     subprocess.run(["cp", "-R", str(LANDING), str(tree / "web" / "landing")], check=True)
     for d in ("src", "scripts"):
-        (tree / d).symlink_to(ROOT / d)
+        (tree / d).symlink_to(frozen_code / d)
     home = tmp_path / "home"
     (home / "deploy").mkdir(parents=True)
     (home / "deploy" / "mainnet-env.sh").write_bytes((DEPLOY / "mainnet-env.sh").read_bytes())
@@ -762,9 +774,11 @@ def test_the_release_carries_its_manifest_every_file_of_src_and_scripts_by_its_b
     assert manifest == G.manifest_of(rel, SHA)
     assert manifest["commit"] == SHA and "src/openinterests/orders/mainnet_go.py" in manifest["files"]
     #: Codex adversarial review of d7fffeb4: `venv` installs pip compiled — no cache left in the release, none listed
-    #: (src/ and scripts/ are links to this repository in the fixture: only the venv is built here)
+    #: (src/ and scripts/ are links to the commit's frozen code in the fixture: only the venv is built here)
     assert not list((rel / ".venv").rglob("__pycache__"))
-    assert not [f for f in manifest["files"] if f.startswith(".venv/") and f.endswith(".pyc")]
+    #: NO BYTECODE CACHE ANYWHERE, AS ON THE MACHINE (`mainnet_go.installed` refuses one): CI run 46380646221 listed
+    #: this checkout's caches, and one written by another test meanwhile changed the release under its manifest
+    assert not [f for f in manifest["files"] if "__pycache__" in f or f.endswith((".pyc", ".pyo"))], manifest["files"]
 
 
 def test_no_python_run_by_the_script_writes_bytecode_into_the_release(box):
