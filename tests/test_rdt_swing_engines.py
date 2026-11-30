@@ -555,28 +555,8 @@ def _same(expected, got, where="") -> list:
     return [] if expected == got else [f"{where}: expected {expected!r}, got {got!r}"]
 
 
-#: CASES WHOSE EXPECTED RESULT THE MODULE DOES NOT REACH, REPORTED TO THE ARBITER — never changed here to fit the code.
-#: Each one fails without the mark; `strict` makes it fail again the day it passes, so the mark is removed then.
-SHALLOW = ("the reference's daily series counts exactly 200 candles at the instant, so at the earlier 4h closes where "
-           "the case's events happen (the Repli's start, the turn) the background needs SMA 200 of 199 candles: « non "
-           "évaluable » (03 Conventions, « Donnée manquante »), no Repli can start; with the same candles and 15 more "
-           "flat days before them the case passes")
-MISBUILT = ("the reference's 4h series repeats the four-candle cycle 16 then 15 times (124 candles) before the modified "
-            "candle 60 and k0..k5, so the 67 candles closed at the instant are all flat at 100: no H of 101, no Repli; "
-            "the derivation describes candle 60 inside the first 64")
-DISAGREEMENTS = {"m1-16-window-still-open": SHALLOW, "m1-17-window-elapsed": SHALLOW,
-                 "m1-18-window-early-closure": SHALLOW, "m1-19-repli-ends-above-frozen-H": SHALLOW,
-                 "m1-20-repli-ends-after-60-candles": SHALLOW, "m1-21-repli-alive-before-60-candles": SHALLOW,
-                 "m1-28-score-reaches-3-after-the-cross": SHALLOW, "m1-29-window-closed-after-its-6-closes": SHALLOW,
-                 "m1-30-missing-candle-while-window-open": SHALLOW, "m1-33-big-candle-retraced-by-half": SHALLOW,
-                 "m1-31-tied-highest-close-takes-the-latest": MISBUILT}
-
-
 @pytest.mark.parametrize("step,case", _cases())
-def test_the_oracle_hand_case(step, case, request):
-    if case.get("expected") is None:
-        pytest.skip("an open question's case: asserted once decided")
-    if case["id"] in DISAGREEMENTS:
-        request.applymarker(pytest.mark.xfail(reason=DISAGREEMENTS[case["id"]], strict=True))
+def test_the_oracle_hand_case(step, case):
+    assert case.get("expected") is not None, "every question is decided in 03 revision 5: a case asserts its result"
     got = RUN[step](case)
     assert _same(case["expected"], got) == []
