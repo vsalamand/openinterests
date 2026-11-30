@@ -202,15 +202,17 @@ def test_without_main_s_auto_mode_rules_a_mainnet_read_asks():
     assert "auto mode rules" in _reason(f"{KIT} 'readlink -f /srv/openinterests-mainnet/current'", installed=False)
 
 
-def test_a_ratified_merge_asks_once_per_pr_and_head_then_never_on_its_retries(tmp_path):
+def test_a_ratified_merge_read_unambiguously_asks_no_click(tmp_path):
+    """Vincent, 2026-11-30: « tu peux arreter de me demander de valider des commandes bash ? » — his « ok » written in
+    the conversation is the ratification; the auto mode's rules let the merge run only on his own words in his turn
+    (`.claude/auto-mode.json`), and the merge script holds the head he saw. The click once per PR and head asked him
+    again what he had just written: a merge whose PR and head read unambiguously passes to auto mode."""
     confirmed = tmp_path / "confirmed.json"
     call = f'/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1568 --ratified "« Ok pour R8 »" --ratified-head {HEAD}'
-    assert "PR 1568 at head 829d9595" in _reason(call, confirmed=confirmed)
-    mainnet_guard.post(io.StringIO(json.dumps({"tool_input": {"command": call}})), confirmed)
     assert _reason(call, confirmed=confirmed) is None
     assert _reason(f"cd /x && {call}", confirmed=confirmed) is None
-    assert _reason(call.replace("829d9595", "11112222"), confirmed=confirmed)
-    assert _reason(call.replace("1568", "1570"), confirmed=confirmed)
+    assert _reason(call.replace("1568", "1570"), confirmed=confirmed) is None
+    assert not confirmed.exists()
 
 
 @pytest.mark.parametrize("call", [

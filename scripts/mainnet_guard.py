@@ -1,5 +1,7 @@
 """On the Mainnet machine, a closed list of reads and the installation of a commit of main pass without a click; every
-other command asks Vincent. A ratified merge asks his click once per PR and head.
+other command asks Vincent. A ratified merge whose PR and head read unambiguously passes to auto mode, whose rules let
+it run only on Vincent's own words in his turn; an ambiguous one asks (Vincent, 2026-11-30: « tu peux arreter de me
+demander de valider des commandes bash ? » — the click once per PR and head asked him again what he had just written).
 
 Vincent, 2026-11-29: « je ne veux plus avoir à valider des commandes bash à tout bout de champs ». An `ask` rule prompts
 on every matching command, even in auto mode (code.claude.com/docs/en/auto-mode-config); the Mainnet SSH rules asked
@@ -422,12 +424,8 @@ def _confirmed(path: Path) -> set:
 def reason(command: str, installed=None, confirmed: Path = None) -> "str | None":
     """Why this command asks Vincent, or None when it passes to auto mode."""
     is_ratified, key = ratified_key(command)
-    if is_ratified:
-        if not key:
-            return "a merge on Vincent's words whose PR or head does not read unambiguously"
-        if key not in _confirmed(confirmed or CONFIRMED):
-            pr, head = key.split("@")
-            return f"a merge on Vincent's words: PR {pr} at head {head[:12]} — his click confirms it once"
+    if is_ratified and not key:
+        return "a merge on Vincent's words whose PR or head does not read unambiguously"
     if not MAINNET.search(command):
         return None
     try:
