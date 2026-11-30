@@ -353,20 +353,30 @@ def frozen_close(root, close_ms: int, now_ms: int, capture_now: dict) -> dict:
     p = Path(root) / CLOSE
     try:
         got = json.loads(p.read_text())
-        if isinstance(got, dict) and got.get("close_ms") == close_ms:
-            return got
+        got = got if isinstance(got, dict) and got.get("close_ms") == close_ms else None
     except (OSError, ValueError):
-        pass
+        got = None
     ctx = capture_now.get("ctx") or {}
-    if not ctx:
+    #: A FREEZE WITHOUT A MARKET LIST IS NEVER FINAL (second pass, finding 3): a later attempt whose capture reads
+    #: more completes it — what the first froze kept as it was, only the markets it lacked added
+    if got is not None and (not got.get("unread") or not ctx):
+        return got
+    if got is None and not ctx:
         raise NotRead("no capture: the markets to judge are unknown")
+    ranks = liquidity_ranks(capture_now)
     doc = {"close_ms": close_ms, "at_ms": published_at(root, registry.read(root, SYSTEM), close_ms, now_ms),
            "liquid": judged(capture_now, []),
-           "ranks": liquidity_ranks(capture_now),
+           "ranks": ranks,
            "fees": {c: f for c, f in (capture_now.get("fees") or {}).items() if c in ctx},
            "sizes": {c: z for c, z in (capture_now.get("sizes") or {}).items() if c in ctx},
            "categories": dict(capture_now.get("categories") or {}),
            "unread": list(capture_now.get("unread") or ())}
+    if got is not None:
+        doc = {"close_ms": close_ms, "at_ms": got["at_ms"],
+               "liquid": sorted(set(got["liquid"]) | set(doc["liquid"])),
+               "ranks": dict(doc["ranks"], **got["ranks"]), "fees": dict(doc["fees"], **got["fees"]),
+               "sizes": dict(doc["sizes"], **got["sizes"]), "categories": dict(doc["categories"], **got["categories"]),
+               "unread": doc["unread"]}
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
     with open(tmp, "w") as f:
@@ -456,9 +466,14 @@ def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict,
                        "context": context}
     doc = {"system_id": rules["id"], "version": rules["version"], "sha256": rules["sha256"], "close_ms": close_ms,
            "at_ms": at_ms, "hour_ms": close_ms, "views": views, "basis": basis, "not_read": not_read,
-           "references_not_read": refs_not_read, "errors": errors, "judged": len(basis)}
+           "references_not_read": refs_not_read, "errors": errors, "judged": len(basis),
+           #: COMPLETE: every market judged or said not read for its own data — no judgment failed, no market list
+           #: unread; an incomplete close is judged again by the next run of its block (the machine's script)
+           "complete": not errors and not fz["unread"]}
     write_views(root, doc)
-    record_in_view(root, close_ms, views)
+    if doc["complete"]:
+        #: ONLY A COMPLETE CLOSE'S LINE: the line is never rewritten (second pass, finding 1)
+        record_in_view(root, close_ms, views)
     return doc
 
 

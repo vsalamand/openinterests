@@ -394,3 +394,54 @@ def test_without_a_capture_a_close_is_judged_only_on_what_its_first_attempt_froz
                               capture_now={}, rules=RULES,
                               context_of=lambda coin, f, ref: ctx("up", universe=f["type"]))
     assert (again["judged"], again["at_ms"]) == (first["judged"], first["at_ms"]) == (1, close_of(177) + H)
+
+
+# -- after the second correctness pass (e8519e43) -------------------------------------------------------------------
+
+def _flaky_judge(monkeypatch, times=1):
+    real, calls = hx.judge, {"n": 0}
+
+    def judge(*a, **k):
+        calls["n"] += 1
+        if calls["n"] <= times:
+            raise OSError("registry not written")
+        return real(*a, **k)
+    monkeypatch.setattr(hx, "judge", judge)
+
+
+def test_an_attempt_that_failed_never_writes_the_close_in_view_line_its_retry_does(tmp_path, monkeypatch):
+    """Second pass, finding 1: the first, failed attempt's in-view line stood forever."""
+    run_pass(tmp_path, range(160, 177), Venue(HOURS))
+    _flaky_judge(monkeypatch)
+    first = run_pass(tmp_path, [177], Venue(HOURS))[0]
+    assert first["errors"] and first["complete"] is False
+    assert [x["close_ms"] for x in hp.in_view(tmp_path)][-1] != close_of(177)
+    again = run_pass(tmp_path, [177], Venue(HOURS))[0]
+    assert again["complete"] is True
+    assert hp.in_view(tmp_path)[-1] == {"close_ms": close_of(177), "views": [
+        [v["coin"], v["identity"], v["state"], v["publishable"]] for v in again["views"]]}
+
+
+def test_a_close_left_incomplete_is_judged_again_by_the_next_run_of_its_block(tmp_path, monkeypatch):
+    """Second pass, finding 2: a catch-up that failed was never retried on its close."""
+    s = _script()
+    env = {"OI_MOMENTUM_DIR": str(tmp_path)}
+    seams = dict(read=Venue(HOURS), pacer=_Pacer(), capture_read=lambda **k: capture_now(), post=None)
+    _flaky_judge(monkeypatch)
+    assert s.main([], env, clock=lambda: (CONFIRM + H + 5 * 60_000) / 1000, **seams) == 1
+    assert s.main([], env, clock=lambda: (CONFIRM + H + 7 * 60_000) / 1000, **seams) == 0
+    doc = json.loads((tmp_path / hp.VIEWS).read_text())
+    assert doc["close_ms"] == CONFIRM and doc["complete"] is True and doc["judged"] == 1
+
+
+def test_a_market_list_not_read_is_never_frozen_a_later_attempt_reads_it(tmp_path):
+    """Second pass, finding 3: the freeze kept a capture without its first market list for the whole block."""
+    s = _script()
+    env = {"OI_MOMENTUM_DIR": str(tmp_path)}
+    partial = dict(capture_now(), ctx={"xyz:OTHER": ["1", "1", "1", "0", "1"]}, unread=[""])
+    caps = iter([partial, capture_now()])
+    seams = dict(read=Venue(HOURS), pacer=_Pacer(), capture_read=lambda **k: next(caps), post=None)
+    assert s.main([], env, clock=lambda: (CONFIRM + 3 * 60_000) / 1000, **seams) == 1          # incomplete: said
+    assert s.main([], env, clock=lambda: (CONFIRM + 5 * 60_000) / 1000, **seams) == 0
+    doc = json.loads((tmp_path / hp.VIEWS).read_text())
+    assert doc["complete"] is True and doc["judged"] == 1 and doc["at_ms"] == CONFIRM + 3 * 60_000

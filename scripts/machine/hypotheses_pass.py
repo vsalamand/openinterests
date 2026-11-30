@@ -56,9 +56,10 @@ def main(argv=None, environ=None, **seams) -> int:
     read = seams.get("read", read)
     code = 0
     last4 = hour // H4 * H4
-    #: THE 4h CLOSE OF THIS BLOCK, judged at its hour — or by the first later run of its block when no attempt of its
-    #: hour finished it (review of acaaaf41, finding 3b): never left partial while its block lasts, never an earlier one
-    if hour == last4 or (hp.views_doc(root) or {}).get("close_ms") != last4:
+    #: THE 4h CLOSE OF THIS BLOCK, judged at its hour — or by the next run of its block while it is not complete (review
+    #: of acaaaf41, finding 3b; second pass, finding 2): judged again while its block lasts, never an earlier one
+    doc = hp.views_doc(root) or {}
+    if hour == last4 or doc.get("close_ms") != last4 or not doc.get("complete"):
         code = _close(root, last4, now_ms, read=read, post=post, clock=clock, pacer=pacer, seams=seams)
     if hour != last4:
         got = hp.hour_pass(root, now_ms=hour, read=read, log=logging.warning)
@@ -85,8 +86,10 @@ def _close(root, hour, now_ms, *, read, post, clock, pacer, seams) -> int:
         return 1
     logging.info("close %d: %d market(s) judged, %d view(s), %d not read, %d error(s)", hour, doc["judged"],
                  len(doc["views"]), len(doc["not_read"]), len(doc["errors"]))
-    if doc["errors"]:
-        logging.error("close %d: judgment failed for %s", hour, ", ".join(sorted(doc["errors"])))
+    if not doc["complete"]:
+        logging.error("close %d incomplete: judgment failed for %s; market lists not read: %s", hour,
+                      ", ".join(sorted(doc["errors"])) or "none",
+                      ", ".join(k for k in doc["not_read"] if k.startswith("market list")) or "none")
         return 1
     return 0
 
