@@ -18,9 +18,10 @@ import subprocess
 import sys
 import time
 import types
-import urllib.request
 
 import pytest
+
+from tests.ports import served
 
 from openinterests.orders import relay as RL
 from openinterests.orders import signer as SG
@@ -58,14 +59,11 @@ def stack(tmp_path, monkeypatch):
     if not REAL:
         t._recover_l1 = lambda prep, sig: prep["agent"]
     servers = [W.serve(desk, api), SG.serve(sport, origin)]
+    dash_log = tmp_path / "dashboard.log"
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
-                             "--port", str(port), "--api", str(api)], env={**os.environ, **env})
-    for _ in range(100):
-        try:
-            urllib.request.urlopen(origin + "/oi.css", timeout=1)
-            break
-        except OSError:
-            time.sleep(0.1)
+                             "--port", str(port), "--api", str(api)], env={**os.environ, **env},
+                            stdout=open(dash_log, "w"), stderr=subprocess.STDOUT)
+    served(dash, origin + "/oi.css", dash_log)
 
     def sign_typed(text, address):
         r = "0x" + hashlib.sha256(f"{text}|{address}".encode()).hexdigest()

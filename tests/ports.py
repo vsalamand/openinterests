@@ -33,3 +33,40 @@ def free_port() -> int:
                     continue
             return port
     raise OSError(f"no free port in block {start}–{start + BLOCK - 1}")
+
+
+def served(proc, url: str, log=None, within: float = 60.0) -> None:
+    """A TEST'S OWN SERVER ANSWERING, OR A FAILURE THAT SAYS WHY (lot 0 of discovery 79, 2026-11-30: at 24 workers the
+    `stack` fixture's dashboard was not up within its 10 s, the loop gave up in silence, and the page failed 30 s later
+    on `ERR_CONNECTION_REFUSED`): `url` read until it answers, `within` seconds at most; the process exiting first, or
+    the time passing, raises with its exit code and its own log."""
+    import http.client
+    import time
+    from urllib.parse import urlsplit
+    #: PLAIN HTTP ON THIS MACHINE, BY `http.client` — `urllib.request.urlopen` is sealed in every test
+    #: (`tests/conftest.py`): the loop this replaces never saw its server answer and always waited its 10 s
+    where = urlsplit(url)
+    end = time.monotonic() + within
+    while True:
+        if proc.poll() is not None:
+            raise RuntimeError(f"the test server exited ({proc.returncode}) before {url} answered: {_tail(log)}")
+        try:
+            c = http.client.HTTPConnection(where.hostname, where.port, timeout=2)
+            try:
+                c.request("GET", where.path or "/")
+                if c.getresponse().status < 500:
+                    return
+            finally:
+                c.close()
+        except OSError:
+            pass
+        if time.monotonic() > end:
+            raise RuntimeError(f"the test server did not answer {url} within {within:.0f} s: {_tail(log)}")
+        time.sleep(0.1)
+
+
+def _tail(log) -> str:
+    try:
+        return "…" + open(log, errors="replace").read()[-800:] if log else "(no log)"
+    except OSError:
+        return "(its log unreadable)"
