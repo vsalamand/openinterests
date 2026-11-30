@@ -26,9 +26,9 @@ except ImportError:  # pragma: no cover - before C1 is merged
     heikin_ashi = overlap_mean = relative_strength = sma_last = None
 
 HERE = Path(__file__).parent
-STEP_MS = {"1d": 86_400_000, "4h": 14_400_000}
+STEP_MS = {"1d": 86_400_000, "4h": 14_400_000, "1h": 3_600_000}
 FILES = ("m1_market.json", "m2_selection.json", "m3_levels.json", "m4_ranking.json", "m5_planning.json",
-         "m6_trigger_pending.json")
+         "m6_trigger.json", "m7_risk.json", "m8_policy.json", "m9_evaluation.json")
 
 
 def expand(series: dict) -> list:

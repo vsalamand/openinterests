@@ -1,0 +1,640 @@
+{
+ "step": "M6 · Déclenchement, ordre et exécution théorique",
+ "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 (Précisions de lecture, b3dca99)",
+ "about": "The signal at a 4h close, the theoretical fill on 1h candles from the effective publication hour, the idea's life, and the daily debit applied at the signal (03 rev 5, M4-2).",
+ "cases": [
+  {
+   "id": "m6-01-signal-long",
+   "rule": "M6 Signal: fenêtre ouverte; clôture de t0 au-delà de N calculé à la clôture précédente et en deçà de E; Volume x >= 1; M4 et M7 l'admettent",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "window_open": true,
+    "close_t0": "101",
+    "volume_x_4h": "1.2",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": true},
+   "derivation": [
+    "Window open; N at the previous close 100 < close 101 <= E 102; Volume x 1.2 >= 1; admitted: signal."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-02-signal-short",
+   "rule": "M6 Signal: fenêtre ouverte; clôture de t0 au-delà de N calculé à la clôture précédente et en deçà de E; Volume x >= 1; M4 et M7 l'admettent (short: en dessous de N, au-dessus de E)",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "short", "N": "100", "E": "98", "P": "103", "C": "88"},
+    "window_open": true,
+    "close_t0": "99",
+    "volume_x_4h": "1.2",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": true},
+   "derivation": [
+    "Short: E 98 <= close 99 < N 100; Volume x 1.2: signal."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-03-price-already-gone",
+   "rule": "M6: si la clôture est déjà au-delà de E, pas de signal; le plan reste armé sur son niveau recalculé",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "window_open": true,
+    "close_t0": "102.5",
+    "volume_x_4h": "1.2",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": false, "plan_armed": true},
+   "derivation": [
+    "Close 102.5 > E 102: the price has left; no signal, the plan stays armed."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-04-close-at-N-is-not-beyond",
+   "rule": "M6: « au-delà du niveau N » est strict",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "window_open": true,
+    "close_t0": "100",
+    "volume_x_4h": "1.2",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": false},
+   "derivation": [
+    "Close 100 = N: not above it: no signal."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-05-window-closed",
+   "rule": "M6: la fenêtre de la référence doit être ouverte",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "window_open": false,
+    "close_t0": "101",
+    "volume_x_4h": "1.2",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": false},
+   "derivation": [
+    "Close 101 inside (N, E] but the window is closed: no signal."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-06-volume-below-1",
+   "rule": "M6: Volume x >= 1",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "window_open": true,
+    "close_t0": "101",
+    "volume_x_4h": "0.99",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": false},
+   "derivation": [
+    "Volume x 0.99 < 1: no signal."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-07-volume-exactly-1",
+   "rule": "M6: Volume x >= 1 (l'égalité passe)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "window_open": true,
+    "close_t0": "101",
+    "volume_x_4h": "1",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": true},
+   "derivation": [
+    "Volume x 1 >= 1: signal."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-08-N-of-the-previous-close",
+   "rule": "M6: N calculé à la clôture précédente (M3: N(t) juge t + 1)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "window_open": true,
+    "close_t0": "101",
+    "volume_x_4h": "1.2",
+    "admitted_by_m4_m7": true,
+    "N_recomputed_at_t0": "101.8"
+   },
+   "expected": {"signal": true},
+   "derivation": [
+    "N known at the previous close = 100; close 101 > 100 and <= E 102: signal. TRAP: N recomputed at t0 (101.8, with t0's own high) is not the level that judges t0; read, it would refuse the signal."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-09-close-missing",
+   "rule": "Cas limites: bougie manquante -> non évaluable pour cette clôture, rien de nouveau",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "window_open": true,
+    "close_t0": null,
+    "volume_x_4h": "1.2",
+    "admitted_by_m4_m7": true
+   },
+   "expected": {"signal": false, "evaluable": false},
+   "derivation": [
+    "The 4h candle of t0 is missing: « non évaluable », no signal (nothing new); the plan is not cancelled."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-10-fill-at-open-better-than-E",
+   "rule": "M6 Exécution théorique: première heure qui ouvre à la publication effective ou après; ouverture + glissement <= E -> rempli à ouverture + glissement",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784556000000,
+   "instant_utc": "2026-07-20T14:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "t0_close_ms": 1784548800000,
+    "idea_end_ms": 1784635200000,
+    "published_ms": 1784551200000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "99.5", "c": "100.5", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"filled": true, "fill_price": "100.04", "fill_hour_t": 1784552400000},
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "Published at 12:40Z: the first hour opening at or after it opens 13:00Z. Open 100 + 100 x 0.0004 = 100.04 <= E 102: filled at 100.04, better than E."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-11-wait-then-fill-at-E",
+   "rule": "M6: elle ouvre au-delà -> l'ordre attend: rempli à E, à la première heure dont le plus bas <= E; publication effective, jamais avant",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784559600000,
+   "instant_utc": "2026-07-20T15:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "t0_close_ms": 1784548800000,
+    "idea_end_ms": 1784635200000,
+    "published_ms": 1784551200000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784548800000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "95", "c": "100", "v": "100"},
+      {"o": "103", "h": "103.5", "l": "102.5", "c": "103", "v": "100"},
+      {"o": "103", "h": "103.2", "l": "101.8", "c": "102.4", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"filled": true, "fill_price": "102", "fill_hour_t": 1784556000000},
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "Hour 12:00Z opens before the publication (12:40Z): never read. TRAP: its low 95 would fill (and stop) the order.",
+    "13:00Z opens 103: 103 x 1.0004 = 103.0412 > 102: the order waits; its low 102.5 > 102. 14:00Z low 101.8 <= 102: filled at E = 102 (a limit is never filled beyond its bound)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-12-slippage-pushes-above-E",
+   "rule": "M6: si le glissement ferait dépasser E, l'ordre attend",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784559600000,
+   "instant_utc": "2026-07-20T15:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "t0_close_ms": 1784548800000,
+    "idea_end_ms": 1784635200000,
+    "published_ms": 1784551200000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "101.98", "h": "102.5", "l": "102.01", "c": "102.2", "v": "100"},
+      {"o": "102.2", "h": "102.3", "l": "101.9", "c": "102", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"filled": true, "fill_price": "102", "fill_hour_t": 1784556000000},
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "13:00Z opens 101.98 <= E, but 101.98 x 1.0004 = 102.020792 > 102: the order waits (low 102.01 > 102). 14:00Z low 101.9 <= 102: filled at 102."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-13-never-filled",
+   "rule": "M6: jamais avant la fin de l'idée -> non rempli: consigné, sans résultat; l'idée finit 6 bougies de 4 h après t0",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784638800000,
+   "instant_utc": "2026-07-21T13:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "t0_close_ms": 1784548800000,
+    "idea_end_ms": 1784635200000,
+    "published_ms": 1784551200000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "104", "l": "102.5", "c": "103.5", "v": "100"},
+      {"o": "103", "h": "103.5", "l": "101", "c": "102", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"filled": false, "status": "non rempli"},
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "Hours 13:00Z (07-20) .. 11:00Z (07-21): 23 candles, lows 102.5 > 102: no fill; the idea ends at 2026-07-21T12:00Z. TRAP: the candle opening at 12:00Z (07-21), low 101, opens at the end: not read. Non rempli."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-14-replay-one-full-hour-after-t0",
+   "rule": "M6: dans un rejeu, où l'heure de publication n'existe pas, une heure pleine après la clôture t0",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784556000000,
+   "instant_utc": "2026-07-20T14:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "t0_close_ms": 1784548800000,
+    "idea_end_ms": 1784635200000,
+    "published_ms": null,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784548800000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "100.5", "l": "99", "c": "100", "v": "100"},
+      {"o": "101", "h": "101.5", "l": "100.5", "c": "101", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"filled": true, "fill_price": "101.0404", "fill_hour_t": 1784552400000},
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "Replay: no publication hour; the fill starts at t0 + 1 h = 13:00Z. TRAP: the 12:00Z hour (open 100) is not read. 13:00Z opens 101: 101 x 1.0004 = 101.0404 <= 102: filled."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-15-short-fill-at-open",
+   "rule": "M6 (short): ouverture - glissement >= E -> rempli à ouverture - glissement",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784556000000,
+   "instant_utc": "2026-07-20T14:00Z",
+   "inputs": {
+    "plan": {"side": "short", "N": "100", "E": "98", "P": "103", "C": "88"},
+    "t0_close_ms": 1784548800000,
+    "idea_end_ms": 1784635200000,
+    "published_ms": 1784551200000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "100.5", "l": "99.5", "c": "99.5", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"filled": true, "fill_price": "99.96", "fill_hour_t": 1784552400000},
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "13:00Z opens 100: 100 - 0.04 = 99.96 >= E 98: filled at 99.96, better than E for a short."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-16-short-wait-then-fill-at-E",
+   "rule": "M6 (short): l'ordre attend; rempli à E à la première heure dont le plus haut >= E",
+   "side": "short",
+   "mode": "relative-strength",
+   "instant_ms": 1784559600000,
+   "instant_utc": "2026-07-20T15:00Z",
+   "inputs": {
+    "plan": {"side": "short", "N": "100", "E": "98", "P": "103", "C": "88"},
+    "t0_close_ms": 1784548800000,
+    "idea_end_ms": 1784635200000,
+    "published_ms": 1784551200000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "97", "h": "97.5", "l": "96.5", "c": "97.2", "v": "100"},
+      {"o": "97.2", "h": "98.3", "l": "97", "c": "98", "v": "100"}
+     ]
+    }
+   },
+   "expected": {"filled": true, "fill_price": "98", "fill_hour_t": 1784556000000},
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "13:00Z opens 97: 97 x 0.9996 = 96.9612 < 98: waits (high 97.5 < 98). 14:00Z high 98.3 >= 98: filled at 98."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-17-idea-ends-with-its-plan",
+   "rule": "M6: l'idée finit à la première de: 6 bougies de 4 h; l'annulation de son plan (M5)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784570400000,
+   "instant_utc": "2026-07-20T18:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "t0_close_ms": 1784548800000,
+    "idea_end_ms": 1784635200000,
+    "published_ms": 1784551200000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "103", "h": "103.5", "l": "102.5", "c": "103", "v": "100"},
+      {"o": "103", "h": "103.5", "l": "102.5", "c": "103", "v": "100"},
+      {"o": "103", "h": "103.5", "l": "102.5", "c": "103", "v": "100"},
+      {"o": "103", "h": "103.5", "l": "101", "c": "102", "v": "100"}
+     ]
+    },
+    "plan_cancelled_at_ms": 1784563200000
+   },
+   "expected": {"filled": false, "status": "non rempli"},
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "The plan is cancelled at the 4h close 16:00Z (M5): the idea ends there. Hours 13, 14, 15 lows 102.5 > 102. The 16:00Z hour (low 101) opens at the end: not read. Non rempli."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-18-entry-candle-touches-the-stop",
+   "rule": "M6: la bougie d'entrée touche aussi P -> compté comme stoppé",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784556000000,
+   "instant_utc": "2026-07-20T14:00Z",
+   "inputs": {
+    "plan": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+    "t0_close_ms": 1784548800000,
+    "idea_end_ms": 1784635200000,
+    "published_ms": 1784551200000,
+    "slippage_rate": "0.0004",
+    "h1": {
+     "start": 1784552400000,
+     "step": "1h",
+     "candles": [
+      {"o": "100", "h": "101", "l": "96.5", "c": "97.5", "v": "100"}
+     ]
+    }
+   },
+   "expected": {
+    "filled": true,
+    "fill_price": "100.04",
+    "exit": {"kind": "stop", "price": "96.9612", "hour_t": 1784552400000}
+   },
+   "derivation": [
+    "Plan (M5): long N 100, E 102, P 97, C 112 (1 R = |E - P| = 5); short N 100, E 98, P 103, C 88 (1 R = 5). t0 = the 4h close 2026-07-20T12:00Z; the idea lives 6 candles of 4h: to 2026-07-21T12:00Z. Slippage rate 0.0004 (the product's pessimistic model for a rank <= 5: 2 bp x 2), applied to the price: open x (1 + s x 0.0004) at entry, P x (1 - s x 0.0004) at the stop.",
+    "Filled at 13:00Z at 100.04; the same hour's low 96.5 <= P 97: stopped in the entry candle, exit at 97 x 0.9996 = 96.9612."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-19-daily-debit",
+   "rule": "M4 Débit: 2 nouvelles entrées par jour et par univers (00:00 à 00:00 UTC), dans l'ordre du classement à l'instant du signal; consigné « débit du jour atteint »",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784606400000,
+   "instant_utc": "2026-07-21T04:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "AAA",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "BBB",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression",
+       "Continuation"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "CCC",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     }
+    ],
+    "signals_at_instant": [
+     "AAA",
+     "BBB",
+     "CCC"
+    ],
+    "entries_today": []
+   },
+   "expected": {
+    "signals": [
+     {"name": "BBB", "status": "admis"},
+     {"name": "CCC", "status": "admis"},
+     {"name": "AAA", "status": "débit du jour atteint"}
+    ]
+   },
+   "derivation": [
+    "Three signals at the close of 2026-07-21T04:00Z, none admitted earlier that UTC day. Order of the ranking: BBB (5), CCC (4), AAA (3). The first two are admitted; AAA is logged « débit du jour atteint »."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m6-20-debit-resets-at-utc-midnight",
+   "rule": "M4 Débit: par jour UTC (00:00 à 00:00)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784606400000,
+   "instant_utc": "2026-07-21T04:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "AAA",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "BBB",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression",
+       "Continuation"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     }
+    ],
+    "signals_at_instant": [
+     "AAA",
+     "BBB"
+    ],
+    "entries_today": [],
+    "entries_before": [
+     {"name": "XXX", "signal_close_ms": 1784548800000},
+     {"name": "YYY", "signal_close_ms": 1784563200000}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "BBB", "status": "admis"},
+     {"name": "AAA", "status": "admis"}
+    ]
+   },
+   "derivation": [
+    "Two entries were admitted on 2026-07-20 (closes 16:00Z and 20:00Z). The instant 2026-07-21T04:00Z is another UTC day: its debit is untouched, both signals are admitted (BBB first, rank 5 before 3)."
+   ],
+   "checks": []
+  }
+ ],
+ "open_questions": [
+  {
+   "id": "Q-M6-1",
+   "spec": "03 §M6 Signal, line 275: « au-delà du niveau N ... et en deçà de la borne E »",
+   "question": "A close exactly at E: « en deçà de E » inclusive (signal) or strict (no signal: the price is at the bound)?",
+   "readings": {
+    "inclusive": {"signal": true},
+    "strict": {"signal": false}
+   },
+   "case": {
+    "id": "m6-q1-close-at-E",
+    "rule": "M6 Signal",
+    "side": "long",
+    "mode": "relative-strength",
+    "instant_ms": 1784548800000,
+    "instant_utc": "2026-07-20T12:00Z",
+    "inputs": {
+     "plan_at_previous_close": {"side": "long", "N": "100", "E": "102", "P": "97", "C": "112"},
+     "window_open": true,
+     "close_t0": "102",
+     "volume_x_4h": "1.2",
+     "admitted_by_m4_m7": true
+    },
+    "expected": null,
+    "derivation": [
+     "Close 102 = E."
+    ],
+    "checks": []
+   }
+  }
+ ]
+}
