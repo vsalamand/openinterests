@@ -13,7 +13,7 @@
 #
 # WHAT IT SERVES: https://testnet.openinterests.trade (the dashboard, 127.0.0.1:8787) and
 # https://sign-testnet.openinterests.trade (the signer's page, 127.0.0.1:8791), names of deploy/gate/public.env. The
-# admin (8788), the decisions service (8789) and the editor (8790) stay on 127.0.0.1, reached by the SSH tunnel only.
+# admin (8788), the decisions service (8789), the editor (8790) and the hypotheses admin (8792) stay on 127.0.0.1, reached by the SSH tunnel only.
 # THE APP'S HOST IS CLOSED BY THE AUGUST GATE'S PASSWORD (user `vincent`, OI_WEB_PASSWORD of /root/openinterests/.env,
 # sent to Vincent on Telegram on 2026-08-08): read here to write its bcrypt hash for Caddy, and to check — never printed,
 # never on a command line. Nothing here creates a key, a password or a secret; no file of secrets is printed.
@@ -45,8 +45,8 @@ SECRETS="$OI_HOME/.env"
 PUBLIC="$OI_HOME/deploy/gate"
 #: THE FOUR UNITS THAT READ THE SWITCH'S SETTINGS, and so the gate's origins
 UNITS=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer)
-#: THE PORTS THAT NEVER LISTEN OUTSIDE 127.0.0.1: dashboard, admin, decisions, editor, signer
-LOCAL_PORTS="8787 8788 8789 8790 8791"
+#: THE PORTS THAT NEVER LISTEN OUTSIDE 127.0.0.1: dashboard, admin, decisions, editor, signer, hypotheses admin
+LOCAL_PORTS="8787 8788 8789 8790 8791 8792"
 BEFORE="$GATE_DIR/before.txt"
 
 say() { echo "gate: $*"; }

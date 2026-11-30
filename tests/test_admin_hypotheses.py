@@ -1,0 +1,314 @@
+"""THE ADMIN'S HYPOTHESIS REGISTRY AND ONE HYPOTHESIS'S PAGE (A1, validated by Vincent on 2026-11-30, night:
+`openinterests-reviews/77-trade-like-a-machine/v2/build/A1/`; `81-trading-intelligence/DECISIONS-2026-11-30.md`), and
+the service that serves them to the operators only (`scripts/machine/hypotheses_admin.py`).
+
+The registry is the engine's own, written by the passes on the built series of `tests/test_hypotheses_pass.py` (a
+range broken at candle 176, a Ready at its close, its position filled in the next 4h block) — never lines typed here,
+except where a state the scene does not reach (an exit, a refused plan) is the point.
+
+The pages' own fixtures (`tests/fixtures/admin-hypotheses/`, not validated yet: they will be presented as integrated
+screens) are rewritten with `OI_ADMIN_GOLDENS=write`.
+"""
+from __future__ import annotations
+
+import ast
+import importlib.util
+import json
+import os
+import re
+import threading
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from openinterests.app import admin_hypotheses as ah
+from openinterests.ideas import hypotheses as hx
+from openinterests.ideas import hypotheses_pass as hp
+from openinterests.ideas import hypothesis_registry as hr
+from openinterests.market import kept_candles
+from tests.test_hypotheses_pass import CONFIRM, HOURS, LATE_HOURS, Venue, run_pass
+
+ROOT = Path(__file__).resolve().parents[1]
+H, H4, DAY = hx.H, hx.H4, hx.DAY
+NOW = CONFIRM + H + 5 * 60_000
+GOLDENS = ROOT / "tests" / "fixtures" / "admin-hypotheses"
+
+
+def _admin():
+    spec = importlib.util.spec_from_file_location("hypotheses_admin", ROOT / "scripts" / "machine" / "hypotheses_admin.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+@pytest.fixture
+def scene(tmp_path):
+    run_pass(tmp_path, range(160, 178), Venue(HOURS))
+    return tmp_path
+
+
+def _page(root, now_ms=NOW, q=None):
+    return ah.registry_page(hr.hypotheses(root), now_ms=now_ms, q=q, views=hp.views_doc(root),
+                            known=(root / hp.IN_VIEW).exists())
+
+
+def _text(html: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).replace("&amp;", "&")
+
+
+def _golden(name: str, html: str) -> None:
+    p = GOLDENS / f"{name}.html"
+    if os.environ.get("OI_ADMIN_GOLDENS") == "write":
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(html)
+    assert p.read_text() == html, f"{p.name} differs: OI_ADMIN_GOLDENS=write after looking at the page"
+
+
+# -- the registry ---------------------------------------------------------------------------------------------------
+
+def test_the_registry_shows_the_engines_hypotheses_their_state_marks_and_position(scene):
+    html = _page(scene)
+    text = _text(html)
+    ready = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
+    assert "Ready · In zone" in text and "In view" in text and "Open" in text and "Watching" in text
+    #: the cards: Watching now, Ready living and how many in zone, Ended over the period
+    assert re.search(r"Watching .*? 1 Now", text) and re.search(r"Ready .*? 1 1 in zone", text)
+    assert href_in(html, ah.href_of(ready["id"]))
+    #: « Last UTC ▾ »: the row whose last line is the latest first
+    rows = re.findall(r'<a class="hr1" href="([^"]+)"', html)
+    assert rows[0] == ah.href_of(ready["id"])
+    _golden("registry-normal", ah.frame("Hypotheses", html))
+
+
+def href_in(html, href):
+    return f'href="{href}"' in html
+
+
+def test_the_filters_keep_what_they_name_and_count_every_end_reason_zeros_included(scene):
+    hyps = hr.hypotheses(scene)
+    rows = list(hyps.values())
+    assert [x["state"] for x in ah.filtered(rows, {"state": hx.READY})] == [hx.READY]
+    assert ah.filtered(rows, {"q": "nope"}) == []
+    assert {x["state"] for x in ah.filtered(rows, {"inview": "1"})} == {hx.READY}
+    assert ah.filtered(rows, {"reason": "ready:late"}) == []
+    menu = _text(_page(scene))
+    for words in ("Invalidated", "4H trend reversed", "Level out of window", "Event close not judged",
+                  "Refused · not read", "Refused · net RR under 1", "Refused · target in zone",
+                  "Refused · stop too far", "Refused · no target", "Market taken", "Late", "Validity"):
+        assert words in menu, words
+    #: the menu's links keep the period and the other filters, and toggle a reason
+    assert ah.link({"period": "30d", "side": "long"}, reason="ready:late") == \
+        "/hypotheses/?period=30d&reason=ready%3Alate&side=long"
+
+
+def test_an_ended_hypothesis_is_said_ended_with_the_engines_reason_and_still_in_view_at_its_last_living_close(tmp_path):
+    run_pass(tmp_path, range(160, 178), Venue(LATE_HOURS))
+    hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(LATE_HOURS))
+    html = _page(tmp_path, now_ms=CONFIRM + 2 * H + 5 * 60_000)
+    assert "Ended · Late" in _text(html)
+    assert ah.filtered(list(hr.hypotheses(tmp_path).values()), {"reason": "ready:late", "inview": "1"})
+
+
+def test_no_registry_yet_is_empty_said_with_the_next_close(tmp_path):
+    html = _page(tmp_path)
+    assert "No hypothesis · first close" in _text(html)
+    _golden("registry-empty", ah.frame("Hypotheses", ah.registry_page({}, now_ms=NOW, views=None)))
+
+
+def test_a_registry_not_read_is_said_never_an_empty_registry():
+    """UNKNOWN IS NEVER FLAT: no « 0 » for what could not be read."""
+    html = ah.registry_page(None, now_ms=NOW)
+    text = _text(html)
+    assert "Registry not read" in text and "Not read" in text
+    assert not re.search(r'class="kv2">0<', html)
+    _golden("registry-not-read", ah.frame("Hypotheses", html))
+
+
+def test_late_passes_are_said_the_cards_dimmed_and_their_instant_named(scene):
+    stale = _page(scene, now_ms=NOW + 4 * H)
+    assert "kc stale" in stale and f"At {ah.when(CONFIRM)} UTC" in _text(stale) and " Now " not in _text(stale)
+    assert "kc stale" not in _page(scene)
+    _golden("registry-stale", ah.frame("Hypotheses", stale))
+
+
+def test_a_living_ready_no_view_carries_is_not_read_never_in_zone(scene):
+    (scene / hp.VIEWS).unlink()
+    text = _text(_page(scene))
+    assert "Ready · Not read" in text and "In zone ·" not in text
+    assert "0 in zone · 1 not read" in text and "Last close not read" in text
+
+
+def test_in_view_lines_not_read_never_say_no_and_hide_the_filter(scene):
+    (scene / hp.IN_VIEW).unlink()
+    html = _page(scene)
+    assert "In view only" not in html and "In view<" not in html
+    x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
+    page = ah.hypothesis_page(x, candles=[], now_ms=NOW, known=False)
+    assert "Not read" in _text(page)
+
+
+def test_in_view_is_decided_in_one_place():
+    """A1 and O71: the meaning of « In view » lives in `in_view` alone — the page reads nothing else for it."""
+    tree = ast.parse((ROOT / "src" / "openinterests" / "app" / "admin_hypotheses.py").read_text())
+    users = {fn.name for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef)
+             for n in ast.walk(fn) if isinstance(n, ast.Constant) and n.value == "in_view_last"}
+    assert users == {"in_view"}
+    assert ah.in_view({"in_view_last": True}) is True and ah.in_view({}) is False
+    assert ah.in_view({"in_view_last": True}, known=False) is None
+
+
+# -- one hypothesis -------------------------------------------------------------------------------------------------
+
+def test_a_hypothesis_page_draws_it_on_the_products_chart_and_says_its_plan_and_position(scene):
+    x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
+    candles = kept_candles.stored(scene, x["coin"], "4h")
+    assert candles, "the pass keeps its 4h series"
+    p = ah.chart_payload(x, candles, now_ms=NOW)
+    pl = x["ready"]["plan"]
+    held = {l["title"]: l["price"] for l in p["held"]}
+    assert held["Stop"] == float(pl["stop"]) and held["Target"] == float(pl["target"])
+    assert held["Level"] == float(x["level"]) and held["Entry"] == float(pl["worst"])
+    #: the risk and reward from the worst entry (« Net RR from worst entry »), from the confirmation
+    assert (p["entry"], p["stop"], p["target"]) == (float(pl["worst"]), float(pl["stop"]), float(pl["target"]))
+    assert p["from"] == x["ready"]["close_ms"] // 1000
+    names = [m["name"] for m in p["abc"]]
+    assert "Born" in names and "Confirmed" in names and names.count("") == len(x["contacts"])
+    assert p["fills"] == [{"time": x["position"]["fill_hour_t"] // 1000, "price": float(x["position"]["fill_price"])}]
+    assert all(b["time"] * 1000 + H4 <= NOW for b in p["bars"])
+    html = ah.hypothesis_page(x, candles=candles, now_ms=NOW)
+    text = _text(html)
+    for words in ("Net RR from worst entry", "Theoretical", "Entry zone", "Registry lines", "Born · Watching",
+                  "Confirmed · Ready", "Position · Filled", "Yes at its last close", "Break / Bounce · 1"):
+        assert words in text, words
+    assert 'id="oichart"' in html and 'src="lwc.js"' in html          # the asset page's chart
+    _golden("hypothesis-ready", ah.frame(x["coin"], html))
+
+
+def _exited(net_r="-1.0104", reason=hx.STOP, kind="stop"):
+    """A Ready ended and its position exited, as the registry folds it — the state the built series never reaches."""
+    return {"id": "SKY:short:bounce:1", "coin": "SKY", "side": "short", "scenario": "bounce", "configuration": "Pullback",
+            "level": "0.049888", "invalidation": "0.050604", "contacts": [0, H4], "first_contact": 0, "born": 2 * H4,
+            "system_id": hx.SYSTEM, "version": 1, "sha256": "eafd9664", "state": hx.ENDED, "last": 9 * H4,
+            "ready": {"close_ms": 5 * H4, "publishable": True,
+                      "plan": {"close": "0.046072", "worst": "0.045542", "stop": "0.050096", "target": "0.036223",
+                               "target_kind": "extreme since the level's last contact", "net_rr": "2.0213",
+                               "valid_until_ms": 11 * H4}},
+            "ended": {"close_ms": 7 * H4, "at": 6 * H4 + 3 * H, "reason": reason, "state": hx.READY},
+            "position": {"status": "exited", "fill_price": "0.045593", "fill_hour_t": 5 * H4 + H, "exit_kind": kind,
+                         "exit_price": "0.050146", "exit_at": 6 * H4 + 3 * H, "evaluated": net_r is not None,
+                         "net_r": net_r, "gross_r": "-1.0", "fees_r": "0.0094", "funding_r": "-0.001"},
+            "in_view_last": True, "in_view_closes": 23, "lines": []}
+
+
+def test_an_exited_position_says_its_net_r_from_the_fill_and_its_parts():
+    x = _exited()
+    assert ah.position_cell(x) == "−1.01 · Stop"
+    text = _text(ah.hypothesis_page(x, candles=[], now_ms=10 * H4))
+    for words in ("Gross R −1.00", "Fees −0.01 R", "Funding −0.001 R", "Net R from fill", "−1.01",
+                  "low since last contact", "Idea end Stop", "Candles not read"):
+        assert words in text, words
+    assert ah.position_cell(_exited(net_r=None)) == "— · Stop"
+    assert ah.r_text("0.004") == "+0.004" and ah.r_text("2.7186") == "+2.72" and ah.r_text("0") == "0.00"
+
+
+def test_each_figure_behind_a_reason_is_read_in_the_hypothesiss_version():
+    p = ah.params(hx.SYSTEM, 1)
+    assert ah.reason_tip(hx.VALIDITY, p).startswith(f'{p["ready_validity_4h"]} candles of 4 hours')
+    assert ah.reason_label("plan refused: " + hx.RR_BELOW, p) == f'Refused · net RR under {p["min_net_rr"]}'
+    #: a version not loaded: its figure left out, never guessed
+    assert ah.reason_tip(hx.VALIDITY, ah.params(hx.SYSTEM, 99)) == ""
+    assert ah.reason_label("plan refused: " + hx.RR_BELOW, {}) == "Refused · net RR under minimum"
+
+
+def test_no_page_says_at_most_or_about_before_a_figure(scene):
+    x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
+    pages = [_page(scene), ah.hypothesis_page(x, candles=kept_candles.stored(scene, x["coin"], "4h"), now_ms=NOW),
+             ah.hypothesis_page(_exited(), candles=[], now_ms=10 * H4), ah.registry_page(None, now_ms=NOW)]
+    for html in pages:
+        assert not re.search(r"[≤≥≈]\s*[$\d+−-]", _text(html))
+
+
+# -- the service: the operators only ----------------------------------------------------------------------------------
+
+def test_the_service_listens_on_the_loopback_only_a_fixed_address_never_a_setting():
+    a = _admin()
+    assert (a.HOST, a.PORT) == ("127.0.0.1", 8792)
+    src = (ROOT / "scripts" / "machine" / "hypotheses_admin.py").read_text()
+    assert "ThreadingHTTPServer((HOST, PORT)" in src and "environ.get(\"OI_ADMIN" not in src
+
+
+def test_a_request_named_for_another_site_is_refused():
+    a = _admin()
+    for ok in ("127.0.0.1:8792", "localhost:8792", "localhost", "[::1]:8792", "127.0.0.1"):
+        assert a.host_allowed(ok), ok
+    for bad in (None, "", "evil.example", "evil.example:8792", "127.0.0.1.evil.example", "localhost.evil:8792",
+                "192.168.1.2:8792", "app.openinterests.trade"):
+        assert not a.host_allowed(bad), bad
+
+
+def test_the_service_serves_reads_only_and_refuses_any_other_method(scene):
+    import http.client
+    a = _admin()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), a.handler_for(scene, clock=lambda: NOW / 1000))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+
+    def ask(path, method="GET", host=None, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request(method, path, body=body, headers={"Host": host or f"127.0.0.1:{port}"})
+        r = c.getresponse()
+        out = (r.status, dict(r.getheaders()), r.read().decode())
+        c.close()
+        return out
+    try:
+        status, head, body = ask("/hypotheses/")
+        assert status == 200 and "Hypotheses" in body
+        assert head["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in head["Content-Security-Policy"]
+        assert "Access-Control-Allow-Origin" not in head
+        assert ask("/")[0:2][0] == 302
+        x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
+        assert ask(ah.href_of(x["id"]))[0] == 200
+        assert ask("/admin.css")[1]["Content-Type"].startswith("text/css")
+        assert ask("/lwc.js")[1]["Content-Type"].startswith("application/javascript")
+        for method in ("POST", "PUT", "DELETE"):
+            assert ask("/hypotheses/", method, body="x")[0] == 405
+        assert ask("/hypotheses/", host="evil.example")[0] == 421
+        assert ask("/hypotheses/", host=f"evil.example:{port}")[0] == 421
+        assert ask("/hypotheses/NOPE%3Along")[0] == 404
+        assert ask("/../../etc/passwd")[0] == 404
+        assert ask("/hypotheses/%2e%2e%2f%2e%2e%2fetc%2fpasswd")[0] == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_service_refuses_to_start_next_to_a_key_or_without_its_root(tmp_path):
+    a = _admin()
+    assert a.main([], {"OI_MOMENTUM_DIR": str(tmp_path), "OI_PRIVATE_KEY": "x"}, serve=False) == 2
+    assert a.main([], {}, serve=False) == 2
+    assert a.main(["--port", "1"], {"OI_MOMENTUM_DIR": str(tmp_path)}, serve=False) == 2
+
+
+def test_the_unit_reads_no_settings_file_and_only_the_tunnel_reaches_it():
+    unit = (ROOT / "deploy" / "openinterests-hypotheses-admin.service").read_text()
+    assert "EnvironmentFile" not in unit and "scripts/machine/hypotheses_admin.py" in unit
+    assert "OnFailure=openinterests-alert@%n.service" in unit
+    assert "-L 8792:127.0.0.1:8792" in (ROOT / "deploy" / "dashboard-tunnel.sh").read_text()
+    assert "8792" in re.search(r'^LOCAL_PORTS="([^"]+)"', (ROOT / "deploy" / "public-gate.sh").read_text(), re.M).group(1)
+    #: NO CADDY SITE NAMES IT, on Testnet's gate or on Mainnet
+    for f in [*(ROOT / "deploy" / "gate").rglob("*"), *(ROOT / "deploy" / "mainnet").rglob("*")]:
+        if f.is_file():
+            assert "8792" not in f.read_text(errors="ignore"), f
+    install = (ROOT / "deploy" / "install-hypotheses.sh").read_text()
+    assert "openinterests-hypotheses-admin.service" in install
+
+
+def test_the_admin_imports_no_order_account_or_execution_module():
+    for f in (ROOT / "src" / "openinterests" / "app" / "admin_hypotheses.py",
+              ROOT / "scripts" / "machine" / "hypotheses_admin.py"):
+        tree = ast.parse(f.read_text())
+        mods = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module} | {
+            a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        assert not any(m.startswith(("openinterests.orders", "openinterests.account", "openinterests.execution"))
+                       for m in mods), (f, mods)
