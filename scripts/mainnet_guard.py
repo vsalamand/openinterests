@@ -198,13 +198,15 @@ def _installer(words: list) -> "str | None":
         if w.endswith(INSTALLERS):
             rest = words[k + 1:]
             if w.endswith("mainnet-env.sh"):
-                #: ONLY `check` (a read) AND `replace` (its proof read before anything is built) — Vincent's objection
-                #: of 2026-11-29: `prepare` builds the candidate (pip, its units.py) before reading the proof; `apply`,
+                #: ONLY `check` AND `inspect` (reads; dossier 79, lot 2 B: `inspect` writes nothing, takes no lock,
+                #: prints no secret) AND `replace` (its proof read before anything is built) — Vincent's objection of
+                #: 2026-11-29: `prepare` builds the candidate (pip, its units.py) before reading the proof; `apply`,
                 #: `landing`, `rollback` and `keys` are no part of the normal swap
-                if rest == ["check"]:
+                if rest in (["check"], ["inspect"]):
                     return None
                 if not rest or rest[0] != "replace":
-                    return f"Mainnet: mainnet-env.sh {rest[0] if rest else ''} is not the normal swap's (check, replace)"
+                    return (f"Mainnet: mainnet-env.sh {rest[0] if rest else ''} is not the normal swap's "
+                            "(check, inspect, replace)")
                 rest = rest[1:]
             if not rest or not FULL_SHA.match(rest[0]):
                 return "Mainnet: the installer's commit is not a full literal SHA"
