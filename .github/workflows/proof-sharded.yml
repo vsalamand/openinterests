@@ -55,12 +55,17 @@ jobs:
           uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests \
             --collect-only -q -p no:cacheprovider -m "not sdk_contract" > /tmp/collected.txt
           grep -E "^tests/.*::" /tmp/collected.txt | sort -u > proof/expected-tests.txt
+          for lane in "browser:browser and not sdk_contract" "heavy:heavy and not sdk_contract and not render"; do
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests \
+              --collect-only -q -p no:cacheprovider -m "${lane#*:}" > /tmp/collected-lane.txt
+            grep -E "^tests/.*::" /tmp/collected-lane.txt | sort -u > "proof/expected-${lane%%:*}.txt"
+          done
           SDK_FILES=$(grep -rlF --include='test_*.py' 'mark.sdk_contract' tests | sort)
           if [ -z "$SDK_FILES" ]; then echo "::error::no test file carries mark.sdk_contract — no SDK contract found"; exit 1; fi
           uv run --with pytest --with-requirements deploy/probe-requirements.txt python -m pytest $SDK_FILES \
             --collect-only -q -p no:cacheprovider -m sdk_contract > /tmp/collected-sdk.txt
           grep -E "^tests/.*::" /tmp/collected-sdk.txt | sort -u > proof/expected-sdk.txt
-          wc -l proof/expected-tests.txt proof/expected-sdk.txt
+          wc -l proof/expected-*.txt
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

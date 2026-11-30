@@ -11,7 +11,8 @@ from the workflow itself: every job but `plan` and `verify`, once per value of i
 (`browser-2`), else once (`sdk`). Refused: a part absent or empty; an expected test played in no part; a test failed or
 in error; a test skipped outside the `fast` lane (as the proof before it: its browser, heavy and SDK lanes fail on a
 skip, its fast lane lists them); an SDK contract test absent from the `sdk` part. Never a part assumed, never a count
-trusted: the node ids are compared one by one."""
+trusted: the node ids are compared one by one. And, when the `plan` job wrote it, `expected-<lane>.txt` for a
+strict lane: each test it lists played in a part of that lane."""
 from __future__ import annotations
 
 import sys
@@ -40,7 +41,7 @@ def _lines(path: Path) -> list:
 
 def check(folder: Path, parts: list) -> tuple:
     """`(refusals, summary)` — the reasons the proof is not complete (none: complete), and what was played."""
-    refused, played, lanes_of = [], {}, {}
+    refused, played, lanes_of, outcomes_in = [], {}, {}, {}
     for name in ("expected-tests.txt", "expected-sdk.txt"):
         if not (folder / name).is_file() or not _lines(folder / name):
             refused.append(f"{name} absent or empty: the tests required are not known")
@@ -70,10 +71,22 @@ def check(folder: Path, parts: list) -> tuple:
             if played.get(nodeid) not in PLAYED:
                 played[nodeid] = got
             lanes_of.setdefault(nodeid, set()).add(lane)
+            outcomes_in.setdefault((nodeid, lane), []).append(got)
     never = sorted(t for t in expected if t not in played)
     refused += [f"{t}: required, played in no part" for t in never[:50]]
     if len(never) > 50:
         refused.append(f"… and {len(never) - 50} more required tests played in no part")
+    #: EACH STRICT LANE'S OWN INVENTORY (`expected-<lane>.txt`, collected by `plan` with that lane's selection): every
+    #: test it lists played in a part OF THAT LANE — a browser test also selected by the fast lane and skipped there is
+    #: never counted played by that skip (fresh-context review of 10471dcc)
+    for lane in sorted({ln for _p, ln in parts} - LENIENT - {"sdk"}):
+        f = folder / f"expected-{lane}.txt"
+        if not f.is_file():
+            continue
+        missing = sorted(t for t in _lines(f) if not any(o in PLAYED for o in outcomes_in.get((t, lane), ())))
+        refused += [f"{t}: required in the {lane} lane, not played there" for t in missing[:50]]
+        if len(missing) > 50:
+            refused.append(f"… and {len(missing) - 50} more tests of the {lane} lane not played there")
     sdk_missing = sorted(t for t in sdk if "sdk" not in lanes_of.get(t, set()))
     refused += [f"{t}: SDK form contract, not played in the sdk part" for t in sdk_missing]
     summary = (f"{len(expected)} tests and {len(sdk)} SDK contract tests required; {len(played)} played over "

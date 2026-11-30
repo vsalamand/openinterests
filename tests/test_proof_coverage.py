@@ -94,3 +94,15 @@ def test_conftest_shards_cover_every_test_once(tmp_path):
         got.append([x.split("\t")[0] for x in out.read_text().split("\n") if x])
     flat = [x for g in got for x in g]
     assert len(flat) == 40 and len(set(flat)) == 40 and all(got)
+
+
+def test_a_strict_lane_s_test_skipped_elsewhere_is_never_counted_played(tmp_path):
+    """Fresh-context review of 10471dcc: a browser test also selected by the fast lane, skipped there, its browser part
+    truncated — the fast skip alone counted it played. With the browser lane's own inventory, it is refused."""
+    proof(tmp_path)
+    (tmp_path / "expected-browser.txt").write_text("tests/a.py::t1\ntests/a.py::t2\ntests/b.py::t[1]\n")
+    refused, _, _ = proof(tmp_path, **{"browser-1": ["tests/zzz.py::other\tpassed"],
+                                       "fast-1": ["tests/d.py::fast\tpassed", "tests/a.py::t1\tskipped"]})
+    assert "tests/a.py::t1: required in the browser lane, not played there" in refused
+    (tmp_path / "expected-browser.txt").write_text("tests/a.py::t2\n")
+    assert proof(tmp_path)[0] == []
