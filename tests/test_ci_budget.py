@@ -649,3 +649,10 @@ def test_the_pr_s_two_verdicts_hold_every_part_against_the_selection_and_never_r
         assert "fromJSON(needs.select.outputs." in str(jobs[key]["strategy"]["matrix"]["shard"]), key
     inv = _run(jobs["inventory"], "Collect the selection, lane by lane")
     assert "|| [ $? -eq 5 ]" in inv and "|| true" not in inv.replace('grep -E "^tests/.*::" || true', "")
+    #: A LANE SELECTED THAT COLLECTS NOTHING IS RED, as pytest's 5 was before (fresh-context review of 6be79a51: the
+    #: heavy perimeter touched with every heavy marker gone read green)
+    assert '[ "$FILES" != NONE ] && [ "$NFAST" -eq 0 ]' in inv and '[ -n "$HEAVY" ] && [ "$NHEAVY" -eq 0 ]' in inv
+    #: A PART RE-RUN IN THE SAME RUN (the merge script re-runs failed journeys once) replaces its outcomes
+    for key in ("fast", "heavy", "sdk", "journey"):
+        up = next(s for s in jobs[key]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
+        assert up["with"].get("overwrite") is True, key
