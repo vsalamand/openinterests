@@ -82,7 +82,7 @@ def test_the_sdk_contract_is_found_by_its_marker_in_both_workflows():
     import subprocess
     from tests import conftest
     pr = _run(_flow(TESTS)[0]["jobs"]["tests"], SDK_STEP)
-    night = _run(_flow(NIGHTLY)[0]["jobs"]["fast"], SDK_STEP)
+    night = _run(_flow(NIGHTLY)[0]["jobs"]["sdk"], SDK_STEP)
     assert pr == night
     search = f"grep -rlF --include='test_*.py' '{conftest.SDK_CONTRACT_SEARCH}' tests"
     assert search in pr and "-m sdk_contract" in pr
@@ -132,6 +132,9 @@ def _selections(flow: dict) -> list:
         for step in job["steps"]:
             run = step.get("run") or ""
             for m in re.finditer(r"python -m pytest (\S+)(.*?)-m (\"[^\"]+\"|\S+)", run.replace("\\\n", " "), re.S):
+                #: A COLLECTION PLAYS NOTHING (`plan`'s inventory): never counted as a lane (review of abba9d7b)
+                if "--collect-only" in m.group(2):
+                    continue
                 out.append((name, m.group(1), m.group(3).strip('"')))
     return out
 
@@ -143,7 +146,8 @@ def test_every_marker_combination_is_played_by_a_job_of_the_proof(tmp_path):
     from _pytest.mark.expression import Expression
     flow = _flow(NIGHTLY)[0]
     got = _selections(flow)
-    runs = sum((s.get("run") or "").count("python -m pytest") for j in flow["jobs"].values() for s in j["steps"])
+    runs = sum((s.get("run") or "").count("python -m pytest") - (s.get("run") or "").count("--collect-only")
+               for j in flow["jobs"].values() for s in j["steps"])
     assert got and len(got) == runs, ("a pytest run of the proof is not read as `<target> … -m <expression>`", got)
     for job, target, _expr in got:
         assert target in ("tests", "$SDK_FILES"), (job, target)          # the whole tree, or the SDK contract found
@@ -166,7 +170,8 @@ def test_every_job_of_the_proof_checks_out_the_whole_history():
     `origin/main` or the cleanup tags (the devbox's « origin/main illisible », the bricks registry): the exact commit was
     checked out shallow, without main's ref nor the tags — the PR's `tests` job has always taken the whole history."""
     f, _ = _flow(NIGHTLY)
-    for name in ("fast", "browser", "heavy"):
+    assert {"fast", "browser", "heavy", "sdk", "plan", "verify"} <= set(f["jobs"])
+    for name in f["jobs"]:
         co = next(s for s in f["jobs"][name]["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
         assert (co.get("with") or {}).get("fetch-depth") == 0, name
 
@@ -230,10 +235,20 @@ def test_a_run_titled_for_another_commit_never_proves_this_one():
 def test_the_needed_jobs_are_the_workflow_s_own():
     """A job added to the proof is required by the reader without a second edit: read from the workflow, never copied."""
     m = _module("full_suite_green")
-    assert set(m.needed()) == set(_flow(NIGHTLY)[0]["jobs"]) == {"fast", "browser", "heavy"}
+    #: A LANE SPREAD OVER SEVERAL MACHINES (discovery 79): each part required by the name GitHub gives it
+    flow = _flow(NIGHTLY)[0]["jobs"]
+    parts = {f"{k} ({s})" for k, j in flow.items() for s in ((j.get("strategy") or {}).get("matrix") or {}).get("shard", [])}
+    whole = {k for k, j in flow.items() if not (j.get("strategy") or {}).get("matrix")}
+    assert set(m.needed()) == parts | whole
+    assert {"browser (1)", "browser (4)", "fast (2)", "heavy (2)", "sdk", "plan", "verify"} <= set(m.needed())
     assert "NEEDED" not in (ROOT / "scripts" / "full_suite_green.py").read_text()
-    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: {"fast": "success", "browser": "success"})
-    assert not ok and "heavy=None" in why
+    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: {n: "success" for n in m.needed()
+                                                                        if n != "heavy (2)"})
+    assert not ok and "heavy (2)=None" in why
+    #: A RUN OF THE PROOF AS IT WAS (three whole jobs) never proves a commit once the proof is spread
+    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: {"fast": "success", "browser": "success",
+                                                                        "heavy": "success"})
+    assert not ok and "browser (1)=None" in why
 
 
 def test_the_record_names_the_commit_its_run_and_its_jobs(tmp_path, monkeypatch, capsys):
@@ -260,9 +275,18 @@ def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
     assert on["schedule"] and "workflow_dispatch" in on
     fast = f["jobs"]["fast"]
-    assert "python -m pytest tests" in _run(fast, "Run the whole fast suite")
-    assert "sdk_contract" in _run(fast, "Verify the SDK form contract in its exact environment")
-    assert {"fast", "browser", "heavy"} <= set(f["jobs"])
+    assert "python -m pytest tests" in _run(fast, "The whole fast suite, part ${{ matrix.shard }} of 2")
+    assert "sdk_contract" in _run(f["jobs"]["sdk"], "Verify the SDK form contract in its exact environment")
+    assert {"fast", "browser", "heavy", "sdk"} <= set(f["jobs"])
+    #: THE VERIFIER IS A JOB OF THE PROOF: every part's outcomes held against every test collected, its refusal a red
+    verify = f["jobs"]["verify"]
+    assert set(verify["needs"]) == set(f["jobs"]) - {"verify"} and verify["if"] == "${{ !cancelled() }}"
+    #: JUDGED BY THE DEFINITION THAT RAN (review of abba9d7b): main's verifier and parts, at `github.workflow_sha`,
+    #: never the proved commit's own copy
+    judge = _run(verify, "Every required test played, in its part")
+    assert 'git show "$WORKFLOW_SHA:scripts/proof_coverage.py"' in judge
+    assert 'git show "$WORKFLOW_SHA:.github/workflows/browser-nightly.yml"' in judge
+    assert verify["steps"][-1]["env"]["WORKFLOW_SHA"] == "${{ github.workflow_sha }}"
 
 
 # -- the selection ----------------------------------------------------------------------------------------------------
@@ -589,3 +613,11 @@ def test_the_backup_reports_each_verified_archive_outside_actions(tmp_path):
     step, done, calls = _signal(tmp_path, url, "failure")
     assert done.returncode == 0 and calls.split()[-1] == f"{url}/fail" and url not in done.stdout + done.stderr
     assert flow["jobs"]["backup"]["strategy"]["fail-fast"] is False         # one machine's failure never hides the other
+
+
+def test_a_collection_of_the_plan_plays_no_test_and_counts_for_no_lane():
+    """Fresh-context review of abba9d7b: `plan`'s `--collect-only` lines read as lanes playing `not sdk_contract` and
+    `sdk_contract` — the marker test passed whatever the lanes selected. A collection plays nothing."""
+    got = _selections(_flow(NIGHTLY)[0])
+    assert not [g for g in got if g[0] == "plan"], got
+    assert {"browser", "fast", "heavy", "sdk"} == {job for job, _t, _e in got}

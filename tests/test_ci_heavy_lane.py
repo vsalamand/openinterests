@@ -88,6 +88,11 @@ def test_the_pr_lane_leaves_heavy_out_then_runs_the_selected_files():
 
 
 def test_the_nightly_lane_selects_every_heavy_test():
+    """The heavy JOB's own run (fresh-context review of abba9d7b: the plan's collection carries the same expression)."""
+    import yaml
     text = NIGHTLY.read_text()
-    assert re.search(r'-m "heavy and not sdk_contract and not render"', text)
+    heavy = yaml.safe_load(text)["jobs"]["heavy"]
+    runs = [s["run"] for s in heavy["steps"] if "python -m pytest tests" in (s.get("run") or "")]
+    assert len(runs) == 1 and '-m "heavy and not sdk_contract and not render"' in runs[0], runs
+    assert "--collect-only" not in runs[0]
     assert 'cron: "40 2 * * *"' in text
