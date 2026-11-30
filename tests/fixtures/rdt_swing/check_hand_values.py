@@ -27,7 +27,8 @@ except ImportError:  # pragma: no cover - before C1 is merged
 
 HERE = Path(__file__).parent
 STEP_MS = {"1d": 86_400_000, "4h": 14_400_000}
-FILES = ("m1_market.json", "m2_selection.json", "m3_levels.json", "m4_ranking.json", "m5_planning.json")
+FILES = ("m1_market.json", "m2_selection.json", "m3_levels.json", "m4_ranking.json", "m5_planning.json",
+         "m6_trigger_pending.json")
 
 
 def expand(series: dict) -> list:

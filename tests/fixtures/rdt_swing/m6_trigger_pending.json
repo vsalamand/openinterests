@@ -1,0 +1,142 @@
+{
+ "step": "M6 · Déclenchement (pending, lot C4)",
+ "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 (Précisions de lecture, b3dca99)",
+ "about": "Cases moved out of M4 by the decision M4-2 (03 rev 5): the daily debit of 2 entries per universe, applied at the signal by the trigger (M6/M7, lot C4), in the order of the ranking at that instant. Kept here, as data, for the C4 builder; not loaded by the C3 tests.",
+ "cases": [
+  {
+   "id": "m6-01-daily-debit",
+   "rule": "M4 Débit: 2 nouvelles entrées par jour et par univers (00:00 à 00:00 UTC), dans l'ordre du classement à l'instant du signal; consigné « débit du jour atteint »",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784606400000,
+   "instant_utc": "2026-07-21T04:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "AAA",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "BBB",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression",
+       "Continuation"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "CCC",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     }
+    ],
+    "signals_at_instant": [
+     "AAA",
+     "BBB",
+     "CCC"
+    ],
+    "entries_today": []
+   },
+   "expected": {
+    "signals": [
+     {"name": "BBB", "status": "admis"},
+     {"name": "CCC", "status": "admis"},
+     {"name": "AAA", "status": "débit du jour atteint"}
+    ]
+   },
+   "derivation": [
+    "Three signals at the close of 2026-07-21T04:00Z, none admitted earlier that UTC day. Order of the ranking: BBB (5), CCC (4), AAA (3). The first two are admitted; AAA is logged « débit du jour atteint »."
+   ],
+   "checks": [],
+   "moved_from": "m4-09-daily-debit (m4_ranking.json); 03 rev 5, Précisions de lecture M4-2: the trigger (M6/M7, lot C4) owns the debit"
+  },
+  {
+   "id": "m6-02-debit-resets-at-utc-midnight",
+   "rule": "M4 Débit: par jour UTC (00:00 à 00:00)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784606400000,
+   "instant_utc": "2026-07-21T04:00Z",
+   "inputs": {
+    "universe": "Crypto",
+    "candidates": [
+     {
+      "name": "AAA",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     },
+     {
+      "name": "BBB",
+      "side": "long",
+      "mode": "relative-strength",
+      "kept": true,
+      "bonuses": [
+       "Record",
+       "Événement journalier",
+       "Compression",
+       "Continuation"
+      ],
+      "fr_counter": "0.5",
+      "volume_x_4h": "1",
+      "has_level": true
+     }
+    ],
+    "signals_at_instant": [
+     "AAA",
+     "BBB"
+    ],
+    "entries_today": [],
+    "entries_before": [
+     {"name": "XXX", "signal_close_ms": 1784548800000},
+     {"name": "YYY", "signal_close_ms": 1784563200000}
+    ]
+   },
+   "expected": {
+    "signals": [
+     {"name": "BBB", "status": "admis"},
+     {"name": "AAA", "status": "admis"}
+    ]
+   },
+   "derivation": [
+    "Two entries were admitted on 2026-07-20 (closes 16:00Z and 20:00Z). The instant 2026-07-21T04:00Z is another UTC day: its debit is untouched, both signals are admitted (BBB first, rank 5 before 3)."
+   ],
+   "checks": [],
+   "moved_from": "m4-10-debit-resets-at-utc-midnight (m4_ranking.json); 03 rev 5, Précisions de lecture M4-2: the trigger (M6/M7, lot C4) owns the debit"
+  }
+ ],
+ "open_questions": []
+}

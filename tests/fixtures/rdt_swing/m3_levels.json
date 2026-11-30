@@ -1,6 +1,6 @@
 {
  "step": "M3 · Configuration et niveau",
- "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 4",
+ "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 (Précisions de lecture, b3dca99)",
  "about": "Per kept asset: the setup (compression / recent breakout that holds / none) and its alert level N and invalidation level I, computed at the close t on candles closed up to t (they judge the next close).",
  "cases": [
   {
@@ -413,82 +413,150 @@
     "The 4h series ends at candle 68; candle 69 is closed at the instant but absent: the levels of this close are « non évaluable » (not « aucun », which would cancel an armed plan for « plus de niveau »)."
    ],
    "checks": []
+  },
+  {
+   "id": "m3-11-most-recent-breakout-day",
+   "rule": "03 rev 5, Précisions de lecture M3-1: plusieurs jours de cassure dans les 3 derniers -> la cassure la plus récente fait la bougie de cassure",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "asset": {
+     "name": "SOL",
+     "daily": {
+      "start": 1767225600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 180, "o": "200", "h": "205", "l": "195", "c": "200", "v": "1000"},
+       {"o": "200", "h": "207.75", "l": "197.75", "c": "205.5", "v": "1000"},
+       {"o": "205.5", "h": "213.25", "l": "203.25", "c": "211", "v": "1000"},
+       {"o": "211", "h": "218.75", "l": "208.75", "c": "216.5", "v": "1000"},
+       {"o": "216.5", "h": "224.25", "l": "214.25", "c": "222", "v": "1000"},
+       {"o": "222", "h": "229.75", "l": "219.75", "c": "227.5", "v": "1000"},
+       {"o": "227.5", "h": "235.25", "l": "225.25", "c": "233", "v": "1000"},
+       {"o": "233", "h": "240.75", "l": "230.75", "c": "238.5", "v": "1000"},
+       {"o": "238.5", "h": "246.25", "l": "236.25", "c": "244", "v": "1000"},
+       {"o": "244", "h": "251.75", "l": "241.75", "c": "249.5", "v": "1000"},
+       {"o": "249.5", "h": "257.25", "l": "247.25", "c": "255", "v": "1000"},
+       {"o": "255", "h": "262.75", "l": "252.75", "c": "260.5", "v": "1000"},
+       {"o": "260.5", "h": "268.25", "l": "258.25", "c": "266", "v": "1000"},
+       {"o": "266", "h": "273.75", "l": "263.75", "c": "271.5", "v": "1000"},
+       {"o": "271.5", "h": "279.25", "l": "269.25", "c": "277", "v": "1000"},
+       {"o": "277", "h": "284.75", "l": "274.75", "c": "282.5", "v": "1000"},
+       {"o": "282.5", "h": "290.25", "l": "280.25", "c": "288", "v": "1000"},
+       {"o": "288", "h": "295.75", "l": "285.75", "c": "293.5", "v": "1000"},
+       {"o": "293.5", "h": "301.25", "l": "291.25", "c": "299", "v": "1000"},
+       {"o": "299", "h": "306.75", "l": "296.75", "c": "304.5", "v": "1000"},
+       {"o": "304.5", "h": "310", "l": "300", "c": "310", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {"repeat": 60, "o": "305", "h": "306", "l": "304", "c": "305", "v": "100"},
+       {"o": "305", "h": "306", "l": "290", "c": "305", "v": "100"},
+       {"repeat": 8, "o": "305", "h": "306", "l": "304", "c": "305", "v": "100"},
+       {"o": "305", "h": "308", "l": "304", "c": "307", "v": "100"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "setup": "cassure récente qui tient",
+    "N": "308",
+    "I": "305",
+    "breakout": {"candle_t": 1784419200000, "event": "plus haut des 50 jours", "broken_level": "306.75"}
+   },
+   "derivation": [
+    "m2-01's daily stairs: 07-17 c 299 > highest high of the 50 days before (295.75); 07-18 c 304.5 > 301.25; 07-19 c 310 > 306.75: three breakout days. The most recent, 07-19 (o 304.5 h 310 l 300 c 310), is the breakout candle: broken level 306.75, I = (310 + 300)/2 = 305.",
+    "4h: flat at 305 (h 306, l 304), candle 60 low 290, candle 69 o 305 h 308 l 304 c 307. Range of the 12 = 308 - 290 = 18 > ATR_j 10: no compression. Holds: 307 > 306.75. N = 308."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m3-12-breakout-and-reclaim-same-day",
+   "rule": "03 rev 5, Précisions de lecture M3-2: cassure du plus haut de 50 jours et reprise d'une moyenne le même jour -> le plus haut des 50 jours fait le niveau cassé",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "asset": {
+     "name": "SOL",
+     "daily": {
+      "start": 1766361600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 160, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"repeat": 48, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "101", "l": "94", "c": "95", "v": "1000"},
+       {"o": "95", "h": "109", "l": "94", "c": "108", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {"repeat": 60, "o": "100", "h": "100.5", "l": "99.5", "c": "100", "v": "100"},
+       {"o": "100", "h": "100.5", "l": "80", "c": "100", "v": "100"},
+       {"repeat": 8, "o": "100", "h": "100.5", "l": "99.5", "c": "100", "v": "100"},
+       {"o": "104.5", "h": "105", "l": "103.5", "c": "104", "v": "100"}
+      ]
+     }
+    }
+   },
+   "expected": {"setup": "aucun", "N": null, "I": null},
+   "derivation": [
+    "Daily (210, last 07-19): 160 x (o = c = 50, h 55, l 45), 48 x (o = c = 100, h 105, l 95), 07-18: o 100 h 101 l 94 c 95, 07-19: o 95 h 109 l 94 c 108.",
+    "07-19: close 108 > highest high of the 50 days before (105): a 50-day breakout; and the SMA50 is reclaimed the same day (previous close 95 < SMA50 98.9; close 108 > SMA50 = (48 x 100 + 95 + 108)/50 = 100.06). The broken level is the 50-day high, 105.",
+    "4h: flat at 100 (h 100.5, l 99.5), candle 60 low 80, candle 69 o 104.5 h 105 l 103.5 c 104. 104 < 105: the breakout does not hold (it would hold against 100.06). Range of the 12 = 105 - 80 = 25 > ATR_j: no compression. No level."
+   ],
+   "checks": [
+    {"kind": "sma", "series": "asset.daily", "n": 50, "value": "100.06"},
+    {"kind": "sma", "series": "asset.daily", "n": 50, "upto_t": 1784332800000, "value": "98.9"}
+   ]
+  },
+  {
+   "id": "m3-13-reclaim-needs-a-close-strictly-below-before",
+   "rule": "03 rev 5, Précisions de lecture M3-3: « reprise » d'une moyenne = clôture précédente strictement en dessous, clôture du jour strictement au-dessus",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784577600000,
+   "instant_utc": "2026-07-20T20:00Z",
+   "inputs": {
+    "asset": {
+     "name": "SOL",
+     "daily": {
+      "start": 1766361600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 209, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "104", "l": "96", "c": "103", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {"repeat": 60, "o": "100", "h": "100.5", "l": "99.5", "c": "100", "v": "100"},
+       {"o": "100", "h": "100.5", "l": "80", "c": "100", "v": "100"},
+       {"repeat": 8, "o": "100", "h": "100.5", "l": "99.5", "c": "100", "v": "100"},
+       {"o": "100", "h": "101", "l": "99.8", "c": "100.5", "v": "100"}
+      ]
+     }
+    }
+   },
+   "expected": {"setup": "aucun", "N": null, "I": null},
+   "derivation": [
+    "Daily: 209 x (o = c = 100, h 105, l 95), then 07-19 o 100 h 104 l 96 c 103. On 07-18 the close 100 equals SMA50, SMA100 and SMA200 (all 100): not strictly below, so 07-19 (103 > SMA50 = (49 x 100 + 103)/50 = 100.06) reclaims nothing. No 50-day breakout (103 < 105). No other day of the last 3 has an event.",
+    "4h of m3-08 (range 21 > ATR_j: no compression; last close 100.5). No setup: no level (with « equal counts as below », 100.5 > 100.06 would have held)."
+   ],
+   "checks": [
+    {"kind": "sma", "series": "asset.daily", "n": 50, "value": "100.06"}
+   ]
   }
  ],
- "open_questions": [
-  {
-   "id": "Q-M3-1",
-   "spec": "03 §M3 « Cassure récente », lines 219-221",
-   "question": "Several breakout days among the 3 last closed daily candles (an asset making a new 50-day high three days in a row): which is « la bougie de cassure » (I = its midpoint, and the broken level)? The most recent or the earliest?",
-   "readings": {
-    "most recent (07-19)": {"setup": "cassure récente qui tient", "N": "308", "I": "305", "broken_level": "306.75"},
-    "earliest (07-17)": {"setup": "cassure récente qui tient", "N": "308", "I": "296.25", "broken_level": "295.75"}
-   },
-   "case": {
-    "id": "m3-q1-three-breakout-days",
-    "rule": "M3 cassure",
-    "side": "long",
-    "mode": "relative-strength",
-    "instant_ms": 1784577600000,
-    "instant_utc": "2026-07-20T20:00Z",
-    "inputs": {
-     "asset": {
-      "name": "SOL",
-      "daily": {
-       "start": 1767225600000,
-       "step": "1d",
-       "candles": [
-        {"repeat": 180, "o": "200", "h": "205", "l": "195", "c": "200", "v": "1000"},
-        {"o": "200", "h": "207.75", "l": "197.75", "c": "205.5", "v": "1000"},
-        {"o": "205.5", "h": "213.25", "l": "203.25", "c": "211", "v": "1000"},
-        {"o": "211", "h": "218.75", "l": "208.75", "c": "216.5", "v": "1000"},
-        {"o": "216.5", "h": "224.25", "l": "214.25", "c": "222", "v": "1000"},
-        {"o": "222", "h": "229.75", "l": "219.75", "c": "227.5", "v": "1000"},
-        {"o": "227.5", "h": "235.25", "l": "225.25", "c": "233", "v": "1000"},
-        {"o": "233", "h": "240.75", "l": "230.75", "c": "238.5", "v": "1000"},
-        {"o": "238.5", "h": "246.25", "l": "236.25", "c": "244", "v": "1000"},
-        {"o": "244", "h": "251.75", "l": "241.75", "c": "249.5", "v": "1000"},
-        {"o": "249.5", "h": "257.25", "l": "247.25", "c": "255", "v": "1000"},
-        {"o": "255", "h": "262.75", "l": "252.75", "c": "260.5", "v": "1000"},
-        {"o": "260.5", "h": "268.25", "l": "258.25", "c": "266", "v": "1000"},
-        {"o": "266", "h": "273.75", "l": "263.75", "c": "271.5", "v": "1000"},
-        {"o": "271.5", "h": "279.25", "l": "269.25", "c": "277", "v": "1000"},
-        {"o": "277", "h": "284.75", "l": "274.75", "c": "282.5", "v": "1000"},
-        {"o": "282.5", "h": "290.25", "l": "280.25", "c": "288", "v": "1000"},
-        {"o": "288", "h": "295.75", "l": "285.75", "c": "293.5", "v": "1000"},
-        {"o": "293.5", "h": "301.25", "l": "291.25", "c": "299", "v": "1000"},
-        {"o": "299", "h": "306.75", "l": "296.75", "c": "304.5", "v": "1000"},
-        {"o": "304.5", "h": "310", "l": "300", "c": "310", "v": "1000"}
-       ]
-      },
-      "h4": {
-       "start": 1783569600000,
-       "step": "4h",
-       "candles": [
-        {"repeat": 60, "o": "305", "h": "306", "l": "304", "c": "305", "v": "100"},
-        {"o": "305", "h": "306", "l": "290", "c": "305", "v": "100"},
-        {"repeat": 8, "o": "305", "h": "306", "l": "304", "c": "305", "v": "100"},
-        {"o": "305", "h": "308", "l": "304", "c": "307", "v": "100"}
-       ]
-      }
-     }
-    },
-    "expected": null,
-    "derivation": [
-     "m2-01's daily stairs: 07-17 c 299 > highest high of the 50 days before (295.75); 07-18 c 304.5 > 301.25; 07-19 c 310 > 306.75: three breakout days. Midpoints: 07-17 (301.25 + 291.25)/2 = 296.25, 07-18 (306.75 + 296.75)/2 = 301.75, 07-19 (310 + 300)/2 = 305. 4h: flat 305 with a candle 60 low 290 (range 18 > 10, no compression), last close 307 above every broken level; N = 308 either way."
-    ],
-    "checks": []
-   }
-  },
-  {
-   "id": "Q-M3-2",
-   "spec": "03 §M3 line 221 (« la valeur de la moyenne reprise ce jour-là »)",
-   "question": "If a 50-day breakout and a reclaimed average happen the same day (or two averages are reclaimed), which is the broken level that must « hold »? The cases have one event per day."
-  },
-  {
-   "id": "Q-M3-3",
-   "spec": "03 §M2 bonus Événement journalier line 197, §M3 line 219",
-   "question": "« Reprise d'une moyenne »: previous close below (strictly) the average and this close above it? Is a previous close equal to the average « below »? The cases avoid equality."
-  }
- ]
+ "open_questions": []
 }

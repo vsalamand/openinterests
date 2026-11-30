@@ -1,6 +1,6 @@
 {
  "step": "M1 · Marché",
- "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 4",
+ "specification": "openinterests-reviews 77-trade-like-a-machine/v2/03-specifications-des-moteurs.md, revision 5 (Précisions de lecture, b3dca99)",
  "about": "Per reference: background state, short-term score n and aligned score a, counter-move events, entry window, size factor. One case = the state at instant_ms, from the candles closed before it.",
  "cases": [
   {
@@ -1082,7 +1082,7 @@
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
     "After k5: candles 70..77 each o = previous close, c = o + 3, h = c + 0.1, l = o - 1.5, v 200 (closes 102, 105, ..., 123). EMA3 stays above EMA8 (index 74: 111.0269 > 105.8500). Scores: n = 5 at 70 and 71, 6 from 72 (boxes 3, 4, 5, 6, 7 = +1; box 1 = +1 from 72, when close - close 12 back > 5): a >= 3 at every close, no early closure.",
-    "The window opened at the close of 69 (2026-07-20T20:00Z). The instant is the close of 74, the 5th close after it: open under any count of the 6 candles. a = 6 >= 5: factor 1."
+    "The window opened at the close of 69 (2026-07-20T20:00Z). The instant is the close of 74, the 5th close after it: open (74 is the window's 6th and last close: 69..74). a = 6 >= 5: factor 1."
    ],
    "checks": [
     {"kind": "ema", "series": "reference.h4", "n": 3, "value": "111.0269"},
@@ -1159,7 +1159,7 @@
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
     "After k5: candles 70..77 each o = previous close, c = o + 3, h = c + 0.1, l = o - 1.5, v 200 (closes 102, 105, ..., 123). EMA3 stays above EMA8 (index 74: 111.0269 > 105.8500). Scores: n = 5 at 70 and 71, 6 from 72 (boxes 3, 4, 5, 6, 7 = +1; box 1 = +1 from 72, when close - close 12 back > 5): a >= 3 at every close, no early closure.",
-    "Window opened at the close of 69; the instant is the close of 76, the 7th close after it: 6 candles have elapsed under any count, the window is closed. The Repli ended at the support; no new Repli (closes rise above 101, the next H is searched only after the window): no plans."
+    "Window opened at the close of 69; the instant is the close of 76, after its 6 closes 69..74: the window is closed. The Repli ended at the support; no new Repli (closes rise above 101, the next H is searched only after the window): no plans."
    ],
    "checks": []
   },
@@ -1432,7 +1432,7 @@
     "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only. (last closed day 2026-07-29: the daily series always ends with the ramp and 40 days at 100, so the background stays Hausse at every daily close of the period)",
     "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
     "k0, k1, k2 as in m1-08 (Repli starts at the close of k2, index 66), then 61 candles o = c = 90, h 90.6, l 89.4 (indices 67..127).",
-    "EMA3 - 90 = 3.875 x (1/2)^k and EMA8 - 90 = 7.0480 x (7/9)^k after k flat candles: EMA3 stays below EMA8, no support. 60 candles after its start (index 126) the Repli is over (whatever the exact count, at the close of 127 it is 61 candles old). The next H is searched after the end: all closes 90, a Repli would need a close <= 80: none. No counter-move, no window, no plans."
+    "EMA3 - 90 = 3.875 x (1/2)^k and EMA8 - 90 = 7.0480 x (7/9)^k after k flat candles: EMA3 stays below EMA8, no support. 60 candles after its start (index 126) the Repli is over (at the close of 127 it is 61 candles old). The next H is searched after the end: all closes 90, a Repli would need a close <= 80: none. No counter-move, no window, no plans."
    ],
    "checks": []
   },
@@ -1955,344 +1955,594 @@
     "Mirror of m1-26 around 200: raw -4, compression -> -3, volume -> -2. Baisse: a = -n = 2."
    ],
    "checks": []
+  },
+  {
+   "id": "m1-28-score-reaches-3-after-the-cross",
+   "rule": "03 rev 5, Précisions de lecture M1-1: retournement = croisement 3/8 et a >= 3 à la même clôture 4 h (lecture stricte)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767312000000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 16
+       },
+       {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "100"},
+       {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
+       {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
+       {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "50"},
+       {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "50"},
+       {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "50"},
+       {"o": "99", "h": "100.6", "l": "97.5", "c": "100.5", "v": "200"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "background": "Hausse",
+    "n": 3,
+    "a": 3,
+    "event_at_instant": null,
+    "counter_move": {"kind": "Repli", "extreme": "101", "started_candle_t": 1784520000000, "status": "ongoing"},
+    "window": {"open": false},
+    "size_factor": null,
+    "plans_may_exist": true
+   },
+   "derivation": [
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
+    "m1-14's candles (cross at k5 with a = 2, no window), then 70: o 99 h 100.6 l 97.5 c 100.5 v 200 (100.5 <= H 101: the Repli goes on).",
+    "At 70: EMA3 = 96.859375 + (100.5 - 96.859375)/2 = 98.6797 > EMA8 = 97.5884, but EMA3 was already above at k5: no cross at this close. Score at 70: box 1 100.5 - 100 = 0.5: 0; box 2: 0; box 3: +1; box 4: Heikin-Ashi 68, 69, 70 green: +1; box 5: k5 (big, green, no later close under its midpoint 96.8): +1; box 6: green mean (100 + 50 + 50 + 50 + 200)/5 = 90 < red mean 100: -1; box 7: k4, k5, 70 green, bodies [93, 96], [96, 99], [99, 100.5] overlap 0: +1. n = 3, no penalty (range 11.7). Strict reading: the cross (k5) and a >= 3 (70) are not at the same close: no Support trouvé, the window stays closed."
+   ],
+   "checks": [
+    {"kind": "ema", "series": "reference.h4", "n": 3, "value": "98.6797"},
+    {"kind": "ema", "series": "reference.h4", "n": 8, "value": "97.5884"}
+   ]
+  },
+  {
+   "id": "m1-29-window-closed-after-its-6-closes",
+   "rule": "03 rev 5, Précisions de lecture M1-2: la fenêtre couvre la clôture du retournement et les 5 suivantes (6 clôtures 4 h)",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784664000000,
+   "instant_utc": "2026-07-21T20:00Z",
+   "inputs": {
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767312000000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 16
+       },
+       {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "200"},
+       {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
+       {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
+       {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "200"},
+       {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "200"},
+       {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "200"},
+       {"o": "99", "h": "102.1", "l": "97.5", "c": "102", "v": "200"},
+       {"o": "102", "h": "105.1", "l": "100.5", "c": "105", "v": "200"},
+       {"o": "105", "h": "108.1", "l": "103.5", "c": "108", "v": "200"},
+       {"o": "108", "h": "111.1", "l": "106.5", "c": "111", "v": "200"},
+       {"o": "111", "h": "114.1", "l": "109.5", "c": "114", "v": "200"},
+       {"o": "114", "h": "117.1", "l": "112.5", "c": "117", "v": "200"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "background": "Hausse",
+    "a": 6,
+    "window": {"open": false, "opened_candle_t": 1784563200000, "closed_by": "6 bougies écoulées"},
+    "plans_may_exist": false
+   },
+   "derivation": [
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
+    "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
+    "After k5: candles 70..77 each o = previous close, c = o + 3, h = c + 0.1, l = o - 1.5, v 200 (closes 102, 105, ..., 123). EMA3 stays above EMA8 (index 74: 111.0269 > 105.8500). Scores: n = 5 at 70 and 71, 6 from 72 (boxes 3, 4, 5, 6, 7 = +1; box 1 = +1 from 72, when close - close 12 back > 5): a >= 3 at every close, no early closure.",
+    "The window opened at the close of 69: its 6 closes are 69, 70, 71, 72, 73, 74 (m1-16, at 74, is its last). At the close of 75 it is closed, although a = 6 (no early closure involved)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m1-30-missing-candle-while-window-open",
+   "rule": "03 rev 5, Précisions de lecture M1-3: une bougie manque pendant une fenêtre -> « non évaluable » à cette clôture; rien n'est fermé ni annulé; la fenêtre continue de courir",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767312000000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 16
+       },
+       {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "200"},
+       {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
+       {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
+       {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "200"},
+       {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "200"},
+       {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "200"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "background": "Hausse",
+    "n": "non évaluable",
+    "event_at_instant": null,
+    "window": {"open": true, "opened_candle_t": 1784563200000},
+    "plans_may_exist": true
+   },
+   "derivation": [
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
+    "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
+    "m1-12's candles: the window opened at the close of k5 (69). At the close of 70 (2026-07-21T00:00Z) candle 70 is closed but absent: n is « non évaluable », the window is neither closed nor cancelled for that reason, and it keeps running (its last close is still 74)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m1-31-tied-highest-close-takes-the-latest",
+   "rule": "03 rev 5, Précisions de lecture M1-4: deux plus hautes clôtures égales pour H -> la plus récente",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784534400000,
+   "instant_utc": "2026-07-20T08:00Z",
+   "inputs": {
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767225600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 16
+       },
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 15
+       },
+       {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "100"},
+       {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+       {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+       {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+       {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "200"},
+       {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
+       {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "background": "Hausse",
+    "event_at_instant": "Repli",
+    "counter_move": {"kind": "Repli", "extreme": "101", "extreme_candle_t": 1784491200000, "threshold": "91", "started_candle_t": 1784520000000, "status": "ongoing"}
+   },
+   "derivation": [
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
+    "4h of m1-10, except candle 60: o 100 h 101.1 l 99.9 c 101 (instead of A). Candles 60 and 64 (k0) both close 101, the highest of the 10 days: H = 101 and its candle is the more recent, 64. The Repli starts at k2 (90 <= 91)."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m1-32-pivots-older-than-10-days-are-not-read",
+   "rule": "03 rev 5, Précisions de lecture M1-5: case 2 sur les pivots connus des bougies 4 h des 10 derniers jours; moins de deux creux ou deux sommets: 0",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784664000000,
+   "instant_utc": "2026-07-21T20:00Z",
+   "inputs": {
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767312000000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {"repeat": 2, "o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+       {"o": "100", "h": "101", "l": "95", "c": "100", "v": "100"},
+       {"repeat": 70, "o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+       {"o": "100", "h": "101.5", "l": "98", "c": "100", "v": "100"},
+       {"repeat": 2, "o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "background": "Hausse",
+    "boxes": [
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "penalties": {"compression": true, "volume": false},
+    "n": 0
+   },
+   "derivation": [
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
+    "4h (76 candles, 0..75, all o = c = 100): 2 x (h 100.6, l 99.4), candle 2 h 101 l 95, 70 x (h 100.6, l 99.4), candle 73 h 101.5 l 98, 2 x (h 100.6, l 99.4). Instant: close of 75 (2026-07-21T20:00Z).",
+    "The 10 days before the instant are candles 16..75. Pivots there: one low (98, candle 73) and one high (101.5, candle 73), both confirmed at 75. Candle 2 (low 95, high 101) is older than 10 days: not read. Fewer than two lows: box 2 = 0. (Read, candle 2 would give lows 95 -> 98 rising and highs 101 -> 101.5 not falling: +1.)",
+    "Other boxes: 1: 100 - 100 = 0: 0; 3: lower wicks 0.6 x 11 + 2 = 8.6 > upper 0.6 x 11 + 1.5 = 8.1: +1; 4: Heikin-Ashi 73 red (c (100 + 101.5 + 98 + 100)/4 = 99.875 below its open), 74, 75 green: 0; 5: candle 73 (range 3.5 > 1.5 x 1.2) is the last big candle and a doji: no colour: 0; 6: every candle is a doji: no colour at all: 0; 7: 0. Raw 1; compression (range 101.5 - 98 = 3.5 <= 10): n = 0."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m1-33-big-candle-retraced-by-half",
+   "rule": "03 rev 5, Précisions de lecture M1-6: case 5 = la dernière grande bougie (amplitude > 1,5 x la moyenne des 20 bougies qui la précèdent), retracée si une clôture postérieure passe son milieu -> 0",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784592000000,
+   "instant_utc": "2026-07-21T00:00Z",
+   "inputs": {
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767312000000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 16
+       },
+       {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "200"},
+       {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
+       {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
+       {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "200"},
+       {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "200"},
+       {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "200"},
+       {"o": "98.5", "h": "99", "l": "96.4", "c": "96.5", "v": "100"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "background": "Hausse",
+    "boxes": [
+     0,
+     0,
+     1,
+     1,
+     0,
+     1,
+     0
+    ],
+    "n": 3,
+    "a": 3,
+    "window": {"open": true, "opened_candle_t": 1784563200000},
+    "size_factor": "1/2",
+    "plans_may_exist": true
+   },
+   "derivation": [
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
+    "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
+    "Then k0 (index 64, opens 2026-07-19T20:00Z) o 100 h 101.1 l 99.9 c 101 v 200; k1 (65) o 101 h 101.2 l 94.5 c 95 v 100; k2 (66) o 95 h 95.5 l 89.5 c 90 v 100; k3 (67) o 90 h 93.2 l 89.8 c 93 v 200; k4 (68) o 93 h 96.1 l 91.5 c 96 v 200; k5 (69) o 96 h 99.1 l 94.5 c 99 v 200.",
+    "Window opened at k5 (m1-12). Candle 70: o 98.5 h 99 l 96.4 c 96.5 v 100 (red).",
+    "Box 5: candle 70 range 2.6 < 1.5 x mean of its 20 predecessors (50..69: 14 x 1.2 + 1.2 + 6.7 + 6.0 + 3.4 + 4.6 + 4.6 = 43.3 / 20 = 2.165 -> 3.2475): not big. The last big candle is k5 (range 4.6 > 2.9925), green; its midpoint (99.1 + 94.5)/2 = 96.8; the later close 96.5 < 96.8: retraced by half: box 5 = 0 (the earlier big green k4 is not read instead).",
+    "Box 1: 96.5 - close of 58 (100) = -3.5: 0. Box 2: 0. Box 3: lower 3.0 + 4.3 + 0.1 = 7.4 > upper 3.0 + 1.2 + 0.5 = 4.7: +1. Box 4: Heikin-Ashi 70 o (93.8978 + 97.15)/2 = 95.5239 < c (98.5 + 99 + 96.4 + 96.5)/4 = 97.6, with 68 and 69 green: +1. Box 6: green mean 200 > red mean (100 + 100 + 100)/3: +1. Box 7: 70 is red: 0. n = 3, no penalty (range 11.7): a = 3, the window stays open (a >= 3), factor 1/2."
+   ],
+   "checks": [
+    {"kind": "ha", "series": "reference.h4", "at_t": 1784577600000, "o": "95.5239", "c": "97.6"}
+   ]
+  },
+  {
+   "id": "m1-34-volume-box-without-red-candle",
+   "rule": "03 rev 5, Précisions de lecture M1-7: case 6 sans bougie d'une des deux couleurs: 0; un doji n'est d'aucune couleur",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767225600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 16
+       },
+       {"o": "100", "h": "100.6", "l": "99.9", "c": "100", "v": "100"},
+       {"o": "100", "h": "101.05", "l": "99.5", "c": "101", "v": "200"},
+       {"o": "101", "h": "102.05", "l": "100.5", "c": "102", "v": "200"},
+       {"o": "102", "h": "103.05", "l": "101.5", "c": "103", "v": "200"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "background": "Hausse",
+    "boxes": [
+     0,
+     0,
+     1,
+     1,
+     0,
+     0,
+     1
+    ],
+    "penalties": {"compression": true, "volume": false},
+    "n": 2,
+    "a": 2
+   },
+   "derivation": [
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
+    "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
+    "m1-26's 4h with candle 64 a doji (o 100 h 100.6 l 99.9 c 100) instead of the red one; daily volumes all 1000.",
+    "Box 6: the 12 candles (56..67) hold three green (65, 66, 67) and nine dojis, no red: 0 (not +1). Box 3: lower 4.8 + 0.1 + 0.5 x 3 = 6.4 > upper 4.8 + 0.6 + 0.05 x 3 = 5.55: +1. Box 4: Heikin-Ashi 65, 66, 67 green: +1. Box 7: bodies [100, 101], [101, 102], [102, 103]: +1. Boxes 1, 2, 5: 0. Raw 3; compression (range 103.05 - 99.2 = 3.85 <= 10): n = 2; no volume penalty."
+   ],
+   "checks": []
+  },
+  {
+   "id": "m1-35-stacked-bodies-against-the-smaller-body",
+   "rule": "03 rev 5, Précisions de lecture M1-8: case 7 = pour chaque paire consécutive des trois, recouvrement des corps < moitié du plus petit des deux corps",
+   "side": "long",
+   "mode": "relative-strength",
+   "instant_ms": 1784548800000,
+   "instant_utc": "2026-07-20T12:00Z",
+   "inputs": {
+    "reference": {
+     "name": "BTC",
+     "daily": {
+      "start": 1767225600000,
+      "step": "1d",
+      "candles": [
+       {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
+       {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
+       {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
+       {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
+       {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
+       {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
+       {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
+       {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
+       {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
+       {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
+       {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
+       {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
+       {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
+      ]
+     },
+     "h4": {
+      "start": 1783569600000,
+      "step": "4h",
+      "candles": [
+       {
+        "cycle": [
+         {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
+         {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
+        ],
+        "times": 16
+       },
+       {"o": "100.5", "h": "100.6", "l": "99.9", "c": "100", "v": "100"},
+       {"o": "100", "h": "104.05", "l": "99.5", "c": "104", "v": "200"},
+       {"o": "103", "h": "104.55", "l": "102.5", "c": "104.5", "v": "200"},
+       {"o": "104.5", "h": "106.05", "l": "104", "c": "106", "v": "200"}
+      ]
+     }
+    }
+   },
+   "expected": {
+    "background": "Hausse",
+    "boxes": [
+     1,
+     0,
+     1,
+     1,
+     1,
+     1,
+     0
+    ],
+    "penalties": {"compression": true, "volume": false},
+    "n": 4,
+    "a": 4
+   },
+   "derivation": [
+    "Reference daily (closes only matter here): (n-50) closes at 50, a ramp 55, 60, ..., 100 (10 days), then 40 closes at 100, the last one the last day closed at the instant. SMA50 = (55+60+...+100 + 40x100)/50 = (775 + 4000)/50 = 95.5; SMA100 = (50x50 + 775 + 4000)/100 = 72.75; SMA200 = (150x50 + 775 + 4000)/200 = 61.375. Last close 100 > 95.5, 72.75 and 61.375: Hausse, longs only.",
+    "ATR_j: every daily candle has true range 10 (flat candles h - l = 10; ramp candles h = c, l = c - 10 with the previous close c - 5 inside [l, h]); a Wilder mean of equal values is that value at any depth: ATR_j = 10.",
+    "4h candles 0..63 repeat A, B, C, B with o = c = 100 (A h 100.8 l 99.6; B h 100.6 l 99.4; C h 100.4 l 99.2): every close is 100, so EMA3 = EMA8 = 100 at candle 63 (seeded by the SMA of equal closes); A gives a strict pivot high 100.8 and C a strict pivot low 99.2 every 4 candles (equal levels).",
+    "4h after the prefix: 64 o 100.5 h 100.6 l 99.9 c 100 v 100 (red); 65 o 100 h 104.05 l 99.5 c 104 v 200; 66 o 103 h 104.55 l 102.5 c 104.5 v 200; 67 o 104.5 h 106.05 l 104 c 106 v 200.",
+    "Box 7: 65, 66, 67 green; bodies [100, 104] (4), [103, 104.5] (1.5), [104.5, 106] (1.5). Pair 65/66 overlaps [103, 104] = 1 >= 1.5/2 = 0.75 (half of the smaller body): fails, box 7 = 0 (against the larger body, 1 < 2 would pass).",
+    "Box 1: 106 - 100 = 6 > 5: +1. Box 2: 0. Box 3: lower 4.8 + 0.1 + 0.5 x 3 = 6.4 > upper 4.8 + 0.1 + 0.05 x 3 = 5.05: +1. Box 4: Heikin-Ashi 65 o 100.1150 c 101.8875, 66 o 101.0013 c 103.6375, 67 o 102.3194 c 105.1375: +1. Box 5: candle 66 range 2.05 > 1.5 x mean of 46..65 ((18 x 1.2 + 0.7 + 4.55)/20 = 1.3425 -> 2.01375), green; 67 (2.05 <= 1.5 x 1.385 = 2.0775) is not big; no later close under 66's midpoint 103.525: +1. Box 6: green mean 200 > red 100: +1. Raw 5; compression (range 106.05 - 99.2 = 6.85 <= 10): n = 4."
+   ],
+   "checks": [
+    {"kind": "ha", "series": "reference.h4", "at_t": 1784505600000, "o": "100.1150", "c": "101.8875"}
+   ]
   }
  ],
- "open_questions": [
-  {
-   "id": "Q-M1-1",
-   "spec": "03 §M1 Événements, line 100 and « Point ouvert sur le retournement », lines 107-110",
-   "question": "Support trouvé: must the 3/8 cross and a >= 3 happen at the same close (strict), or does a later close with a >= 3, EMA3 still above EMA8, during the Repli, also find the support?",
-   "readings": {
-    "strict (same close)": {
-     "event_at_instant": null,
-     "window": {"open": false}
-    },
-    "later close counts": {
-     "event_at_instant": "Support trouvé",
-     "window": {"open": true, "opened_candle_t": 1784577600000},
-     "size_factor": "1/2"
-    }
-   },
-   "case": {
-    "id": "m1-q1-score-reaches-3-after-the-cross",
-    "rule": "M1 Retournement",
-    "side": "long",
-    "mode": "relative-strength",
-    "instant_ms": 1784592000000,
-    "instant_utc": "2026-07-21T00:00Z",
-    "inputs": {
-     "reference": {
-      "name": "BTC",
-      "daily": {
-       "start": 1767312000000,
-       "step": "1d",
-       "candles": [
-        {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
-        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
-        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
-        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
-        {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
-        {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
-        {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
-        {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
-        {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
-        {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
-        {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
-        {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
-        {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
-       ]
-      },
-      "h4": {
-       "start": 1783569600000,
-       "step": "4h",
-       "candles": [
-        {
-         "cycle": [
-          {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
-         ],
-         "times": 16
-        },
-        {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "100"},
-        {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
-        {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
-        {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "50"},
-        {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "50"},
-        {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "50"},
-        {"o": "99", "h": "100.6", "l": "97.5", "c": "100.5", "v": "200"}
-       ]
-      }
-     }
-    },
-    "expected": null,
-    "derivation": [
-     "m1-14's candles, then 70: o 99 h 100.6 l 97.5 c 100.5 v 200 (still <= H 101: the Repli goes on).",
-     "EMA3 98.6797 > EMA8 97.5884 at 70 (no new cross; the cross was at k5 with a = 2). Score at 70: 0, 0, +1, +1, +1, -1, +1 = 3 (green volumes 100, 50, 50, 50, 200 mean 90 < red 100)."
-    ],
-    "checks": [
-     {"kind": "ema", "series": "reference.h4", "n": 3, "value": "98.6797"}
-    ]
-   }
-  },
-  {
-   "id": "Q-M1-2",
-   "spec": "03 §M1 Événements, line 101: « Ouverte à cet instant, pour 6 bougies de 4 h »",
-   "question": "Which 6 closes are inside the window opened at the close t: t..t+5 (the opening close counts, so a signal may fire at t, M6) or t+1..t+6?",
-   "readings": {
-    "t..t+5": {
-     "window": {"open": false, "closed_by": "6 bougies écoulées"}
-    },
-    "t+1..t+6": {
-     "window": {"open": true, "opened_candle_t": 1784563200000}
-    }
-   },
-   "case": {
-    "id": "m1-q2-sixth-close-after-opening",
-    "rule": "M1 Fenêtre",
-    "side": "long",
-    "mode": "relative-strength",
-    "instant_ms": 1784664000000,
-    "instant_utc": "2026-07-21T20:00Z",
-    "inputs": {
-     "reference": {
-      "name": "BTC",
-      "daily": {
-       "start": 1767312000000,
-       "step": "1d",
-       "candles": [
-        {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
-        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
-        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
-        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
-        {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
-        {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
-        {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
-        {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
-        {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
-        {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
-        {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
-        {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
-        {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
-       ]
-      },
-      "h4": {
-       "start": 1783569600000,
-       "step": "4h",
-       "candles": [
-        {
-         "cycle": [
-          {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
-         ],
-         "times": 16
-        },
-        {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "200"},
-        {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
-        {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
-        {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "200"},
-        {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "200"},
-        {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "200"},
-        {"o": "99", "h": "102.1", "l": "97.5", "c": "102", "v": "200"},
-        {"o": "102", "h": "105.1", "l": "100.5", "c": "105", "v": "200"},
-        {"o": "105", "h": "108.1", "l": "103.5", "c": "108", "v": "200"},
-        {"o": "108", "h": "111.1", "l": "106.5", "c": "111", "v": "200"},
-        {"o": "111", "h": "114.1", "l": "109.5", "c": "114", "v": "200"},
-        {"o": "114", "h": "117.1", "l": "112.5", "c": "117", "v": "200"}
-       ]
-      }
-     }
-    },
-    "expected": null,
-    "derivation": [
-     "m1-16's candles to index 75; the window opened at the close of 69; the instant is the close of 75, the 6th close after the opening one; a = 6."
-    ],
-    "checks": []
-   }
-  },
-  {
-   "id": "Q-M1-3",
-   "spec": "03 §M1 Événements, line 102 (« Fermeture anticipée: ... une donnée manque ») vs Cas limites, line 474 (« rien d'annulé pour ce seul motif ; les durées continuent de courir »)",
-   "question": "A 4h candle is missing while a window is open: does the window close early (M1 table) or stay open with this close « non évaluable » (Cas limites)? The two lines contradict each other.",
-   "readings": {
-    "M1 table": {
-     "window": {"open": false, "closed_by": "donnée manquante"}
-    },
-    "Cas limites": {
-     "window": {"open": true, "opened_candle_t": 1784563200000},
-     "n": "non évaluable"
-    }
-   },
-   "case": {
-    "id": "m1-q3-missing-candle-while-window-open",
-    "rule": "M1 Fenêtre / Cas limites",
-    "side": "long",
-    "mode": "relative-strength",
-    "instant_ms": 1784592000000,
-    "instant_utc": "2026-07-21T00:00Z",
-    "inputs": {
-     "reference": {
-      "name": "BTC",
-      "daily": {
-       "start": 1767312000000,
-       "step": "1d",
-       "candles": [
-        {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
-        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
-        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
-        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
-        {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
-        {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
-        {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
-        {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
-        {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
-        {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
-        {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
-        {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
-        {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
-       ]
-      },
-      "h4": {
-       "start": 1783569600000,
-       "step": "4h",
-       "candles": [
-        {
-         "cycle": [
-          {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
-         ],
-         "times": 16
-        },
-        {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "200"},
-        {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
-        {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
-        {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "200"},
-        {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "200"},
-        {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "200"}
-       ]
-      }
-     }
-    },
-    "expected": null,
-    "derivation": [
-     "m1-12's candles: the window opened at the close of k5 (69). At the close of 70 (2026-07-21T00:00Z) candle 70 is absent."
-    ],
-    "checks": []
-   }
-  },
-  {
-   "id": "Q-M1-4",
-   "spec": "03 §M1 Événements line 98 (« H = la plus haute clôture 4 h ») and La vie d'un Repli 1 (« H et sa bougie sont figés »); M2 line 157 (the FR window starts at H's candle)",
-   "question": "Two 4h closes tie for the highest of the 10 days: which candle is « la bougie de H », the earlier or the later? H's value is the same; the M2 counter-move FR window (from H's candle) differs.",
-   "readings": {
-    "earlier": {
-     "counter_move": {"extreme": "101", "extreme_candle_t": 1784433600000}
-    },
-    "later": {
-     "counter_move": {"extreme": "101", "extreme_candle_t": 1784491200000}
-    }
-   },
-   "case": {
-    "id": "m1-q4-tied-highest-close",
-    "rule": "M1 Repli",
-    "side": "long",
-    "mode": "relative-strength",
-    "instant_ms": 1784534400000,
-    "instant_utc": "2026-07-20T08:00Z",
-    "inputs": {
-     "reference": {
-      "name": "BTC",
-      "daily": {
-       "start": 1767225600000,
-       "step": "1d",
-       "candles": [
-        {"repeat": 150, "o": "50", "h": "55", "l": "45", "c": "50", "v": "1000"},
-        {"o": "50", "h": "55", "l": "45", "c": "55", "v": "1000"},
-        {"o": "55", "h": "60", "l": "50", "c": "60", "v": "1000"},
-        {"o": "60", "h": "65", "l": "55", "c": "65", "v": "1000"},
-        {"o": "65", "h": "70", "l": "60", "c": "70", "v": "1000"},
-        {"o": "70", "h": "75", "l": "65", "c": "75", "v": "1000"},
-        {"o": "75", "h": "80", "l": "70", "c": "80", "v": "1000"},
-        {"o": "80", "h": "85", "l": "75", "c": "85", "v": "1000"},
-        {"o": "85", "h": "90", "l": "80", "c": "90", "v": "1000"},
-        {"o": "90", "h": "95", "l": "85", "c": "95", "v": "1000"},
-        {"o": "95", "h": "100", "l": "90", "c": "100", "v": "1000"},
-        {"repeat": 39, "o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"},
-        {"o": "100", "h": "105", "l": "95", "c": "100", "v": "1000"}
-       ]
-      },
-      "h4": {
-       "start": 1783569600000,
-       "step": "4h",
-       "candles": [
-        {
-         "cycle": [
-          {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
-         ],
-         "times": 16
-        },
-        {
-         "cycle": [
-          {"o": "100", "h": "100.8", "l": "99.6", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
-          {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"}
-         ],
-         "times": 15
-        },
-        {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "100"},
-        {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
-        {"o": "100", "h": "100.4", "l": "99.2", "c": "100", "v": "100"},
-        {"o": "100", "h": "100.6", "l": "99.4", "c": "100", "v": "100"},
-        {"o": "100", "h": "101.1", "l": "99.9", "c": "101", "v": "200"},
-        {"o": "101", "h": "101.2", "l": "94.5", "c": "95", "v": "100"},
-        {"o": "95", "h": "95.5", "l": "89.5", "c": "90", "v": "100"},
-        {"o": "90", "h": "93.2", "l": "89.8", "c": "93", "v": "200"},
-        {"o": "93", "h": "96.1", "l": "91.5", "c": "96", "v": "200"},
-        {"o": "96", "h": "99.1", "l": "94.5", "c": "99", "v": "200"}
-       ]
-      }
-     }
-    },
-    "expected": null,
-    "derivation": [
-     "Candle 60 is o 100 h 101.1 l 99.9 c 101 (instead of A); k0 (64) also closes 101. The Repli starts at k2 (90 <= 91)."
-    ],
-    "checks": []
-   }
-  },
-  {
-   "id": "Q-M1-5",
-   "spec": "03 §M1 box 2, line 79, and pivots line 86",
-   "question": "Box 2 with fewer than two confirmed pivot lows (or highs) in the history read, and over how many candles pivots are searched: 0, or « non évaluable » for the whole score? No case depends on it (every case has at least two of each, from the prefix pattern)."
-  },
-  {
-   "id": "Q-M1-6",
-   "spec": "03 §M1 box 5, line 82",
-   "question": "« La dernière bougie d'amplitude > 1,5 fois la moyenne de 20 »: the 20 candles before it, or the 20 ending with it? « Non retracée de moitié depuis »: by a close beyond its midpoint, or by a wick? If the last big candle is retraced: 0, or the previous big candle? The cases are built so that every reading gives the same box (m1-08: +1 under both means)."
-  },
-  {
-   "id": "Q-M1-7",
-   "spec": "03 §M1 box 6, line 83",
-   "question": "Box 6 when the 12 candles hold no red (or no green) candle: the mean of an empty set. 0, or « non évaluable »? And is a doji (c = o) green, red or neither? The cases always hold both colours; the dojis of the prefix are counted as neither, and counting them as green would not change any box."
-  },
-  {
-   "id": "Q-M1-8",
-   "spec": "03 §M1 box 7, line 84",
-   "question": "« Corps se recouvrant de moins de moitié »: half of which body (the earlier, the later, the smaller)? The cases use bodies that only touch (overlap 0)."
-  },
-  {
-   "id": "Q-M1-9",
-   "spec": "03 Conventions line 22 (« ATR toujours calculé sur les bougies antérieures à la fenêtre mesurée ») vs M1 box 1 and the compression penalty (lines 78, 87), and Repli line 115 (« ATR_j celui connu à cette clôture »)",
-   "question": "For box 1 and the compression penalty, is ATR_j the one known at the close, or the one of the daily candles before the 12-candle window? The cases keep ATR_j = 10 on every day, so both give 10."
-  }
- ]
+ "open_questions": []
 }
