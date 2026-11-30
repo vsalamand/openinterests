@@ -416,3 +416,77 @@ def test_the_home_reads_the_pass_s_document(tmp_path):
     assert f"Updated {home_page._when(S.close_ms(), '%H:%M')}" in _ideas(html)
     (tmp_path / home_ideas.VIEWS).write_text("{torn")
     assert '<div class="empty">No ideas</div>' in pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"])
+
+
+# -- in a real browser ----------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def browser():
+    pw_ = pytest.importorskip("playwright.sync_api")
+    with pw_.sync_playwright() as pw:
+        b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+        yield b
+        b.close()
+
+
+def _open(browser, html, width):
+    files = dict(ui.assets())
+
+    def serve(route):
+        path = route.request.url.split("oi.test/", 1)[1].split("?")[0]
+        if path.startswith("home/"):
+            return route.fulfill(status=200, body=html, content_type="text/html")
+        if path in files:
+            kind = "text/css" if path.endswith(".css") else "application/javascript"
+            return route.fulfill(status=200, body=files[path], content_type=kind)
+        return route.fulfill(status=401 if path.startswith("api/") else 404, body="{}")
+
+    p = browser.new_page(viewport={"width": width, "height": 844}, has_touch=width < 900, is_mobile=width < 900)
+    p.route("**/*", lambda r: serve(r) if "oi.test" in r.request.url else r.abort())
+    p.goto("http://oi.test/home/")
+    p.wait_for_selector(".home7")
+    return p
+
+
+CAR = "document.querySelector('[data-car]')"
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_o63_the_card_viewed_stays_through_a_reload_and_a_refresh_in_place_and_nothing_scrolls_by_itself(browser):
+    p = _open(browser, S.page("several"), 390)
+    assert p.inner_text("#cnt7") == "1 / 4"
+    p.evaluate(f"(() => {{const t={CAR};t.scrollLeft=t.children[2].offsetLeft-t.children[0].offsetLeft;}})()")
+    p.wait_for_function("document.getElementById('cnt7').textContent === '3 / 4'")
+    p.reload()
+    p.wait_for_function("document.getElementById('cnt7').textContent === '3 / 4'")
+    #: THE PAGE'S OWN REFRESH IN PLACE (`ui.LIVE_JS`'s `again` hands it the new version), an Outlook row opened
+    p.click('details[data-u="Crypto"] summary')
+    p.evaluate("(() => {const nw=new DOMParser().parseFromString(document.documentElement.outerHTML,'text/html')"
+               ".querySelector('.page');nw.querySelector('.ti7 .st7').textContent='Updated 20:00 · next 00:00 UTC';"
+               "window.oiInPlace(nw);})()")
+    assert p.inner_text(".ti7 .st7") == "Updated 20:00 · next 00:00 UTC" and p.inner_text("#cnt7") == "3 / 4"
+    assert p.evaluate("document.querySelector('details[data-u=\"Crypto\"]').open")
+    x = p.evaluate(f"{CAR}.scrollLeft")
+    p.wait_for_timeout(2500)
+    assert p.evaluate(f"{CAR}.scrollLeft") == x
+    assert p.evaluate("document.documentElement.scrollWidth") == 390
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [1280, 400])
+def test_see_all_and_the_outlook_by_keyboard_at_touch_height(browser, width):
+    p = _open(browser, S.page("several"), width)
+    assert p.evaluate("document.querySelectorAll('.wt7[hidden]').length") == 2
+    p.click("[data-all]")
+    assert p.evaluate("document.querySelectorAll('.wt7[hidden]').length") == 0 and not p.query_selector("[data-all]")
+    p.focus('details[data-u="Stocks"] summary')
+    p.keyboard.press("Enter")
+    assert p.evaluate("document.querySelector('details[data-u=\"Stocks\"]').open")
+    assert p.evaluate("document.querySelector('details[data-u=\"Stocks\"] summary').getBoundingClientRect().height") >= 44
+    #: ON A COMPUTER THE READY TWO PER ROW, NEVER A CAROUSEL
+    if width >= 900:
+        tops = p.evaluate(f"[].map.call({CAR}.children, c => Math.round(c.getBoundingClientRect().top))")
+        assert tops[0] == tops[1] and tops[2] == tops[3] and tops[2] > tops[0]
+    assert p.evaluate("document.documentElement.scrollWidth") == width
