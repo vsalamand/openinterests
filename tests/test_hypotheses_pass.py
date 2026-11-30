@@ -2,8 +2,8 @@
 `openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md`, « Construction »: the scheduler, the server's
 control and the registry; `SPEC-HYPOTHESES.md` §4, « Mémoire minimale »; `O56-O58.md`, O59).
 
-The built series of the engine's own tests (`tests/test_hypotheses.py`: a range broken at candle 176, a Ready at the
-close of 177, zone 124 to 126.75 above a stop at 118.49), served through the product's kept series by a fake venue, so
+The built series of the engine's own tests (`tests/test_hypotheses.py`: a range broken at candle 176, a Ready at its
+close, zone 124 to 126.75 above a stop at 118.49, its position filled in the next 4h block), served through the product's kept series by a fake venue, so
 that what the pass writes is compared with what the engine returns for the same candles.
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ from tests.test_hypotheses import (FORBIDDEN, LEAD, ROOM, RULES, T0, _hours, _ru
 
 H, H4, DAY = hx.H, hx.H4, hx.DAY
 K4 = series(ROOM)
-CONFIRM = T0 + 178 * H4                  # the close of candle 177: the Ready's
+CONFIRM = T0 + 178 * H4                  # the close of candle 177, the one after the Ready's (176's)
 
 
 def close_of(i: int) -> int:
@@ -305,3 +305,27 @@ def test_the_unit_runs_hourly_three_minutes_after_the_close_and_says_its_failure
     assert "systemctl enable --now openinterests-hypotheses.timer" in install
     #: ITS READS IN THE BACKGROUND'S ONE CEILING, never beside it
     assert "hypotheses" in cd.BACKGROUND
+
+
+# -- the registry read back (A1) ------------------------------------------------------------------------------------
+
+def test_the_registry_reads_back_each_hypothesis_its_state_its_end_its_position_and_whether_it_was_in_view(tmp_path):
+    from openinterests.ideas import hypothesis_registry as hr
+    run_pass(tmp_path, range(160, 178), Venue(LATE_HOURS))
+    hyps = hr.hypotheses(tmp_path)
+    ready = next(h for h in hyps.values() if "ready" in h)
+    assert (ready["state"], ready["execution"]["state"], ready["position"]["status"]) == (
+        hx.READY, hx.EXECUTABLE, "open")
+    assert (ready["version"], ready["in_view_last"]) == (1, True)
+    assert hr.counts(hyps, since_ms=0)["ready_in_zone"] == 1
+    hp.hour_pass(tmp_path, now_ms=CONFIRM + 2 * H, read=Venue(LATE_HOURS))
+    again = hr.hypotheses(tmp_path)[ready["id"]]
+    #: ENDED IN AN HOUR: still « in view » at the last 4h close it was alive at
+    assert (again["state"], again["ended"]["reason"], again["in_view_last"]) == (hx.ENDED, hx.LATE, True)
+    assert [h["id"] for h in hr.explorer(hr.hypotheses(tmp_path))][0] == ready["id"]   # its line the latest
+    #: A LIVING READY NO VIEW CARRIES: « not read », never executable
+    (tmp_path / hp.VIEWS).unlink()
+    run_pass(tmp_path / "other", range(160, 178), Venue(HOURS))
+    (tmp_path / "other" / hp.VIEWS).unlink()
+    alone = next(h for h in hr.hypotheses(tmp_path / "other").values() if h["state"] == hx.READY)
+    assert alone["execution"]["state"] == hx.NOT_READ
