@@ -254,11 +254,13 @@ def first_close_event(h: dict, four_hours: list, since_ms: int) -> "tuple | None
     return None
 
 
-def confirmed(h: dict, four_hours: list) -> "int | None":
+def confirmed(h: dict, four_hours: list, *, band) -> "int | None":
     """The index of the contact candle a Bounce's confirmation reads, or -1 for a Break, when the last closed candle
     confirms the hypothesis born at `h["born_ms"]` (§4): a Break, the first 4h close beyond the level; a Bounce, a
-    candle after the birth touching the level within its tolerance without a close beyond that margin, then the first
-    close beyond that contact candle's extreme. None otherwise."""
+    candle after the birth touching the level within `band` — half the 4h ATR OF THE JUDGED CLOSE (O65, decided by
+    Vincent 2026-11-30: the oracle's reading of §4; None when that ATR is not read: no confirmation) — without a close
+    beyond that margin, then the first close beyond that contact candle's extreme. None otherwise. The hypothesis's
+    invalidation stays the one written at birth (O56)."""
     s = SIDES[h["side"]]
     k, last = four_hours, len(four_hours) - 1
     c = k[last]["c"]
@@ -266,7 +268,9 @@ def confirmed(h: dict, four_hours: list) -> "int | None":
     if h["scenario"] == BREAK:
         first = first_close_event(h, k, h["born_ms"])
         return -1 if first == (CONFIRMED, last) else None
-    tol = D(h["tolerance"])
+    if band is None:
+        return None
+    tol = D(str(band))
     ext, far = ("h", "l") if s > 0 else ("l", "h")
     touches = [j for j in range(last) if k[j]["t"] + H4 > h["born_ms"] and not _beyond(k[j][far], level + s * tol, s)]
     if not touches:
@@ -540,6 +544,8 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
     if costs.get("fee_rate") is None:
         return unread("costs not evaluable: " + str(costs.get("reason")))
     lv = levels(window, atr_d, p)
+    #: A BOUNCE'S CONTACT BAND AT THIS CLOSE (O65): half the 4h ATR read at it, None when not read
+    band = None if atr_4 is None else p["bounce_tolerance_atr_4h"] * atr_4
     hyps = fold(lines, coin)
     new = []
     c = window[-1]["c"]
@@ -599,7 +605,9 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
             new.append(line(ident, END, b, reason=EVENT_NOT_JUDGED, state=WATCHING,
                             ended_ms=window[first[1]]["t"] + H4))
             continue
-        j = confirmed(h, window)
+        if h["scenario"] == BOUNCE and band is None:
+            continue                                  # the contact band not read at this close (O65): not judged
+        j = confirmed(h, window, band=band)
         if j is not None:
             taken = _taken(fold(lines + new, coin))
             pl = plan(h, window, daily, lv, j, step_of=step_of, fee_rate=costs["fee_rate"], p=p, close_ms=close_ms)
@@ -641,6 +649,7 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
 
     hyps = fold(lines + new, coin)
     living = [dict(_thawed(x["born"]), identity=i, state=READY if x["ready"] is not None else WATCHING,
+                   contact_band=band if x["born"]["scenario"] == BOUNCE else None,
                    ready=x["ready"],
                    execution=None if x["ready"] is None else (
                        {"state": NOT_READ, "toward": None, "why": unread_ends[i]} if i in unread_ends

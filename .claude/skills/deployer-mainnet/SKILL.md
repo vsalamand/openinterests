@@ -46,7 +46,11 @@ les gestes des étapes 3 et 4, lancés un à un.
    demandent le clic de Vincent (`scripts/mainnet_guard.py`).
 5. Contrôles : le SHA servi relu, le GO lu par la bascule elle-même dans son journal (« a GO for the commit served » ;
    `/etc` n'est pas lu d'ici, le garde le réserve à Vincent),
-   `python scripts/machine/incidents.py check`, les pages servies relues en lecture seule, sans aucun ordre.
+   les incidents de Mainnet par `bash /root/openinterests/deploy/mainnet-env.sh inspect` (sans clic une fois la garde
+   ratifiée ; il lit `/var/lib/openinterests-mainnet-alerts`, le registre de l'alerte Mainnet ;
+   un `incidents.py check` nu lit le registre de Testnet : « 0 open » n'y dit rien de Mainnet, relevé le 2026-11-30),
+   les pages servies relues en
+   lecture seule, sans aucun ordre.
 
 ## Sortie
 
