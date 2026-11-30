@@ -34,7 +34,15 @@ IN_FORCE = f"{CHART}.oiHeld.Stop.options().price"
 #: THE PRICE PROPOSED ON THE CHART: its line (price, style) and its name, else null
 PROPOSED = (f"(() => {{ const c = {CHART}, l = c.oiProp; if (!l) return null; const o = l.options();"
             " const n = [...document.querySelectorAll('#oichart .oiheld')].filter(t => /^New stop/.test(t.textContent))[0];"
-            " return {price: o.price, style: o.lineStyle, name: n ? n.textContent : null}; })()")
+            " return {price: o.price, style: o.lineStyle, color: o.color, label: o.axisLabelColor,"
+            " name: n ? n.textContent : null}; })()")
+#: THE STOP IN FORCE'S LINE: its style
+IN_FORCE_STYLE = f"(() => {{ const o = {CHART}.oiHeld.Stop.options(); return [o.lineStyle, o.color]; }})()"
+#: THE STOP'S HANDLE (`oigrip`): shown, and its centre's height on the page; else null
+GRIP = ("(() => { const g = document.querySelector('#oichart .oigrip'); if (!g || g.hidden) return null;"
+        " const r = g.getBoundingClientRect(); return r.top + r.height / 2; })()")
+#: WHERE THE STOP IS MOVED IN THE CAPTURES: just under the entry ($10.50), as Vincent's PUMP case
+UNDER_ENTRY = 10.4
 NAMES = "[...document.querySelectorAll('#oichart .oiheld')].filter(t => !t.hidden).map(t => t.textContent)"
 STOP_ROW = '#oiprep [data-row="stop"] [data-menu="stop"]'
 
@@ -63,6 +71,19 @@ def _shown(p):
     p.evaluate("document.getElementById('oichart').scrollIntoView({block: 'center'})")
     p.wait_for_timeout(600)
     return p
+
+
+def _y(p, price):
+    """The height on the page of `price` on the chart."""
+    return p.evaluate(f"{CHART}.chartElement().getBoundingClientRect().top + {CHART}.oiSeries.priceToCoordinate({price})")
+
+
+def _apart(p):
+    """The names on the chart's left, none laid over another (their boxes)."""
+    boxes = p.evaluate("[...document.querySelectorAll('#oichart .oiheld')].filter(t => !t.hidden).map(t => {"
+                       " const r = t.getBoundingClientRect(); return [t.textContent, r.top, r.bottom]; })")
+    boxes.sort(key=lambda b: b[1])
+    return all(a[2] <= b[1] + 0.5 for a, b in zip(boxes, boxes[1:])), boxes
 
 
 def _x(p):
@@ -122,25 +143,27 @@ def test_released_the_move_stop_window_opens_on_the_price_dragged_nothing_sent(s
     window writes it; no request to the relay, nothing at Hyperliquid."""
     p = _position(stack, browser, width)
     sent = _prepares(p)
-    want = _drag(p, 30, touch=width < 900)
+    want = _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
     p.wait_for_selector(".pm .pin", timeout=5000)
     assert p.inner_text(".pm h3").startswith("Stop")
-    assert p.input_value(".pm .pin") == _field(want) and want < 10
+    assert p.input_value(".pm .pin") == _field(want) and 10.3 < want < 10.5
     p.wait_for_timeout(500)                                     # the window's own preview drawn meanwhile
     got = p.evaluate(PROPOSED)
     assert got and abs(got["price"] - want) < 1e-9 and got["name"] == "New stop", got
     assert p.evaluate(IN_FORCE) == 10 and "Stop loss" in p.evaluate(NAMES)
+    ok, boxes = _apart(p)
+    assert ok, boxes                                            # Entry, Stop loss, New stop: each readable
     _shot(p, f"drag-stop-released-{width}.png")
     assert sent == [] and stack.hl.sent == []
 
 
-@pytest.mark.parametrize("how", ("escape", "close"))
-def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouched(stack, browser, how):
+@pytest.mark.parametrize("how,width", (("escape", 1280), ("close", 1280), ("close", 400)))
+def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouched(stack, browser, how, width):
     """§6 « cancel leaves the stop in force »: the window closed by Escape or its ×, the price proposed gone, the stop in
     force at its price and named, nothing sent."""
-    p = _position(stack, browser)
+    p = _position(stack, browser, width)
     sent = _prepares(p)
-    _drag(p, 30)
+    _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
     p.wait_for_selector(".pm .pin", timeout=5000)
     if how == "escape":
         p.keyboard.press("Escape")
@@ -154,8 +177,9 @@ def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouc
     assert not [n for n in p.evaluate(NAMES) if n.startswith("New stop")]
     p.wait_for_timeout(500)
     assert sent == [] and stack.hl.sent == []
+    _shot(p, f"drag-stop-cancelled-{width}.png")
     #: AND DRAGGED AGAIN, THE SAME AGAIN (nothing left of the first one)
-    _drag(p, 20)
+    _drag(p, 20, touch=width < 900)
     p.wait_for_selector(".pm .pin", timeout=5000)
 
 
@@ -196,7 +220,8 @@ def test_accepted_the_stop_in_force_stays_drawn_and_named_until_hyperliquid_s_re
     Hyperliquid while the page's reads are held — the stop in force still drawn and named « Stop loss » at its price, the
     price proposed « New stop · pending », another style —; the read-back drawn, the new stop alone, at its price."""
     p = _position(stack, browser, width)
-    want = _drag(p, 30, touch=width < 900)
+    style = p.evaluate(IN_FORCE_STYLE)
+    want = _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
     p.wait_for_selector(".pm .pin", timeout=5000)
     proposed = p.evaluate(PROPOSED)
     h = held_views(p)
@@ -211,8 +236,14 @@ def test_accepted_the_stop_in_force_stays_drawn_and_named_until_hyperliquid_s_re
     assert move["type"] == "batchModify" and D(move["modifies"][0]["order"]["t"]["trigger"]["triggerPx"]) == D(str(want))
     pending = p.evaluate(PROPOSED)
     assert pending and abs(pending["price"] - want) < 1e-9 and pending["name"] == "New stop · pending", pending
-    assert pending["style"] != proposed["style"]
+    assert pending["color"] != proposed["color"]               # pending: the same long dashes, fainter
+    #: NEVER DRAWN AS THE STOP IN FORCE (independent product review of aeddd388): its style and its axis label apart;
+    #: the stop in force keeps its own
+    assert [pending["style"], pending["color"]] != style and pending["label"] == "#0b0e13", (pending, style)
+    assert p.evaluate(IN_FORCE_STYLE) == style == [2, "#FB7185"]
     assert p.evaluate(IN_FORCE) == 10 and "Stop loss" in p.evaluate(NAMES)
+    ok, boxes = _apart(p)
+    assert ok, boxes
     _shot(p, f"drag-stop-pending-{width}.png")
     release(h)
     _toast(p, "Stop updated")
@@ -223,13 +254,14 @@ def test_accepted_the_stop_in_force_stays_drawn_and_named_until_hyperliquid_s_re
     _shot(p, f"drag-stop-accepted-{width}.png")
 
 
-def test_refused_a_stop_over_the_price_keeps_the_stop_in_force_said_as_the_window_says_it(stack, browser):
+@pytest.mark.parametrize("width", (1280, 400))
+def test_refused_a_stop_over_the_price_keeps_the_stop_in_force_said_as_the_window_says_it(stack, browser, width):
     """§6 « refusal leaves the stop in force »: a long's stop dragged over the price, Confirm — the relay's own refusal
     said by the toast « Move stop »'s window says it with —; the price proposed gone, the stop in force where it was,
     nothing at Hyperliquid."""
-    p = _position(stack, browser)
+    p = _position(stack, browser, width)
     over = (p.evaluate(LINE_Y, "Entry") + p.evaluate(LINE_Y, "Target")) / 2     # over the price, under the Target
-    want = _drag(p, to=over)
+    want = _drag(p, to=over, touch=width < 900)
     p.wait_for_selector(".pm .pin", timeout=5000)
     assert want > 10.3
     p.click(".pm .pmt .pgo")
@@ -240,6 +272,7 @@ def test_refused_a_stop_over_the_price_keeps_the_stop_in_force_said_as_the_windo
     p.wait_for_function(f"{NAMES}.indexOf('Stop loss') >= 0", timeout=2000)
     assert p.evaluate(IN_FORCE) == 10
     assert stack.hl.sent == [] and "Wrong side of the price" in said, said
+    _shot(p, f"drag-stop-refused-{width}.png")
 
 
 def test_not_draggable_where_the_relay_does_not_permit_move_stop(stack, browser, r7):
@@ -252,6 +285,8 @@ def test_not_draggable_where_the_relay_does_not_permit_move_stop(stack, browser,
     p.wait_for_selector('#oiprep[data-kind="held"]', state="attached", timeout=20000)
     _shown(p)
     assert p.get_attribute("#oiprep", "data-mvstop") is None
+    p.wait_for_timeout(500)
+    assert p.evaluate(GRIP) is None                             # no handle where it is not taken
     y = p.evaluate(LINE_Y, "Stop")
     p.mouse.move(_x(p), y)
     assert p.evaluate("([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor", [_x(p), y]) != "ns-resize"
@@ -330,15 +365,15 @@ def test_refused_its_read_back_late_the_proposal_goes_at_once(stack, browser):
     release(h)
 
 
-def _axis_label_colour(p, price):
-    """The price column's label at `price`'s height, its most frequent colour: the proposed line's own label is its
-    role's red (#FB7185); the chart's crosshair label, dark, is the pointer's price — not the price proposed."""
+def _crosshair_label(p, price):
+    """The chart's crosshair label in the price column around `price`'s height — its own dark (19, 23, 34) behind the
+    pointer's price, the price of the pointer's whole pixel — counted in pixels: none once the crosshair is taken away."""
     from io import BytesIO
     from PIL import Image
     box = p.locator("#oichart").bounding_box()
     y = p.evaluate(f"{CHART}.chartElement().getBoundingClientRect().top + {CHART}.oiSeries.priceToCoordinate({price})")
-    shot = Image.open(BytesIO(p.screenshot(clip={"x": box["x"] + box["width"] - 50, "y": y - 2, "width": 30, "height": 4})))
-    return max(shot.convert("RGB").getcolors(4096))[1]
+    shot = Image.open(BytesIO(p.screenshot(clip={"x": box["x"] + box["width"] - 56, "y": y - 12, "width": 52, "height": 24})))
+    return sum(n for n, c in shot.convert("RGB").getcolors(8192) if c == (19, 23, 34))
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -349,14 +384,15 @@ def test_one_price_on_the_line_in_the_window_and_in_the_request(stack, browser, 
     p = _position(stack, browser, width)
     p.evaluate("document.querySelectorAll('.oitoast').forEach(t => t.remove())")
     sent = _prepares(p)
-    want = _drag(p, 30, touch=width < 900)
+    want = _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
     p.wait_for_selector(".pm .pin", timeout=5000)
     p.wait_for_timeout(600)
     field = p.input_value(".pm .pin")
     got = p.evaluate(PROPOSED)
     assert field == _field(want) and abs(got["price"] - float(field)) < 1e-12, (field, got)
-    r, g, b = _axis_label_colour(p, got["price"])
-    assert r > 200 and g < 160 and b < 170, (r, g, b)              # the line's red label, the pointer resting on it
+    line = p.evaluate(f"(() => {{ const o = {CHART}.oiProp.options(); return [o.price, o.axisLabelVisible]; }})()")
+    assert line == [float(field), True], line                  # the line's own label says the field's price
+    assert _crosshair_label(p, got["price"]) == 0              # never another price over it, the pointer resting there
     _shot(p, f"one-price-{width}.png")
     p.click(".pm .pmt .pgo")
     _toast(p, "Stop updated")
@@ -364,3 +400,25 @@ def test_one_price_on_the_line_in_the_window_and_in_the_request(stack, browser, 
     assert body["gesture"] == "move_stop" and str(body["price"]) == field, body
     (move,) = [x["action"] for x in stack.hl.sent]
     assert D(move["modifies"][0]["order"]["t"]["trigger"]["triggerPx"]) == D(field)
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_handle_on_the_stop_where_it_is_taken_and_a_finger_takes_it_within_22_px(stack, browser, width):
+    """Framing 84, §4.7 (independent product review of aeddd388: on a phone nothing said the line could be taken, its
+    band 24 px): a handle on the stop in force's line where « Move stop » is permitted, none while a price is proposed;
+    a finger pressed 18 px from the line takes it (a 44 px band)."""
+    p = _position(stack, browser, width)
+    p.wait_for_function(f"{GRIP} !== null", timeout=3000)
+    assert abs(p.evaluate(GRIP) - p.evaluate(LINE_Y, "Stop")) <= 1.5
+    x, y = _x(p), p.evaluate(LINE_Y, "Stop") + 18
+    cdp = p.context.new_cdp_session(p)
+    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    for i in range(1, 7):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y - 40 * i / 6}]})
+    p.wait_for_timeout(200)
+    assert p.evaluate(GRIP) is None and p.evaluate(PROPOSED)   # taken: the handle gone, a price proposed
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    p.wait_for_selector(".pm .pin", timeout=5000)
+    p.keyboard.press("Escape")
+    p.wait_for_function(f"{GRIP} !== null", timeout=3000)     # back on the stop once nothing is proposed

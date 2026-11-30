@@ -2126,10 +2126,16 @@ function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld)return null;
 function stopBtn(){return P.querySelector('[data-row="stop"] .eb[data-menu="stop"]');}
 function stopFree(){var b=stopBtn();return !!b&&!b.disabled&&P.matches('.sumr[data-kind="held"][data-signed][data-mvstop]')
   &&!P.hasAttribute("inert")&&P.getAttribute("aria-busy")!=="true"&&!document.documentElement.hasAttribute("data-oi-gesture");}
-function grabStop(c,y,tol){var l=c.oiHeld.Stop,b=stopBtn();
+//: A FINGER TAKES IT WITHIN 22 PX OF THE LINE, A 44 PX BAND (framing 84, §4.7: « a handle large enough to grab »)
+function grabStop(c,y,tol){var l=c.oiHeld.Stop,b=stopBtn();tol=tol>5?22:tol;
   if(PROP||!l||!stopFree())return null;
   var v=+b.dataset.v,ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
   return d<=tol&&v>0?{k:"held",d:d,v0:v,v:v,c:c}:null;}
+//: ITS HANDLE SHOWN WHILE IT MAY BE TAKEN (`market.chart`, `oigrip`), placed again whenever that may change
+window.oiGrip=function(){return !PROP&&!DG&&stopFree();};
+function regrip(){var c=chartOf();if(c&&c.oiPlaceNames)requestAnimationFrame(c.oiPlaceNames);}
+if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:true,attributes:true,attributeFilter:["data-mvstop","inert","aria-busy","data-kind"]});
+  new MutationObserver(regrip).observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});}
 //: THE PRICE PROPOSED (`PROP`): dragged, then in « Move stop »'s window — its field's price, as the window's own preview
 //: would draw it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way)
 var PROP=null;

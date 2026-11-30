@@ -373,7 +373,17 @@ function oiShownHeld(xs) {
 //: A HELD LINE NAMED IN THE CHART, as a configuration's level (`oiNamed`): « Max buy », « Limit » — never in the
 //: price column; it follows its line when the line moves (`oiHeldLine`)
 function oiHeldNames(el, c, s, xs) {
-  [].slice.call(el.querySelectorAll(".oiheld")).forEach(function (n) { n.remove(); });
+  [].slice.call(el.querySelectorAll(".oiheld,.oigrip")).forEach(function (n) { n.remove(); });
+  //: THE STOP'S HANDLE WHERE IT IS DRAGGED (framing 84, §4.7; independent product review of aeddd388: on a phone nothing
+  //: said the line could be taken): on the stop in force's line, left of the price column, as Hyperliquid's own; shown
+  //: only while the page says it may be taken (`oiGrip`, the asset page's: « Move stop » permitted, nothing under way)
+  var grip = document.createElement("span"); grip.className = "oigrip"; grip.hidden = true;
+  grip.setAttribute("aria-hidden", "true");
+  grip.style.cssText = "position:absolute;z-index:3;pointer-events:none;width:26px;height:14px;box-sizing:border-box;" +
+    "border:1px solid #FB7185;border-radius:7px;background:#0b0e13;" +
+    "background-image:linear-gradient(#FB7185,#FB7185),linear-gradient(#FB7185,#FB7185);background-size:12px 1px;" +
+    "background-repeat:no-repeat;background-position:center 4px,center 7px";
+  el.appendChild(grip);
   el.style.position = "relative";
   var tags = xs.map(function (x) {
     var n = document.createElement("span"); n.className = "oiheld"; n.textContent = x.title; n.hidden = true;
@@ -395,7 +405,11 @@ function oiHeldNames(el, c, s, xs) {
         t.textContent = (window.oiHeldNameOf || {})[xs[q.k].key] || xs[q.k].title;
         t.hidden = q.y === null || q.y < 17 || q.y > hgt; if (t.hidden) return;
         var top = Math.max(Math.round(q.y + 2), last + 16); last = top; t.dataset.y = top; t.style.top = top + "px"; });
-    oiSpaceNames(el); }
+    oiSpaceNames(el);
+    var st = c.oiHeld && c.oiHeld.Stop, gy = st ? s.priceToCoordinate(st.options().price) : null, ps = 0;
+    try { ps = c.priceScale("right").width(); } catch (e) {}
+    grip.hidden = !(window.oiGrip && window.oiGrip(c)) || gy === null || gy < 8 || gy > el.clientHeight - 8;
+    if (!grip.hidden) { grip.style.top = Math.round(gy - 7) + "px"; grip.style.right = (ps + 6) + "px"; } }
   c.oiPlaceNames = place;
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
@@ -586,9 +600,13 @@ function oiDrawChart(el, p, o) {
   //: dotted and « New stop · pending » once confirmed, until the gesture's end
   var q = web && window.oiProposal;
   if (q && c.oiHeld[q.key]) {
-    var qs = q.pending ? [1, 1] : [3, 1];
-    c.oiProp = s.createPriceLine({price: q.price, color: "#FB7185", lineWidth: qs[1], lineStyle: qs[0], lineVisible: true,
-                                  axisLabelVisible: true, title: ""});
+    //: NEVER DRAWN AS THE STOP IN FORCE (independent product review of aeddd388, 3.5/5: pending, dotted, it read as the
+    //: stop in force): long dashes in both states, fainter once pending; its price on the axis dark, in red — the stop in
+    //: force's label filled red. A NATIVE LABEL, so the price column keeps every label apart itself (Entry, the price,
+    //: the stop in force, the one proposed, where they close up)
+    c.oiProp = s.createPriceLine({price: q.price, color: q.pending ? "rgba(251,113,133,.5)" : "#FB7185", lineWidth: 1,
+                                  lineStyle: 3, lineVisible: true, axisLabelVisible: true, axisLabelColor: "#0b0e13",
+                                  axisLabelTextColor: "#FB7185", title: ""});
     named.push({key: "Proposed", price: q.price, title: q.pending ? "New stop · pending" : "New stop"});
   }
   if (named.length) oiHeldNames(el, c, s, named);
