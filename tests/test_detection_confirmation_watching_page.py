@@ -4,7 +4,6 @@ unit, + Add, its rules as cards with their switch — and the Watching page — 
 from __future__ import annotations
 
 import os
-import socket
 
 import pytest
 
@@ -14,6 +13,7 @@ from openinterests.ideas.strategies import configuration as cf
 from openinterests.ideas.strategies import store
 from tests.test_strategies_builder_v2 import ID, page  # noqa: F401 - fixture: the real page on a throwaway store
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
+from tests.ports import free_port
 
 pytestmark = pytest.mark.render
 
@@ -77,14 +77,12 @@ def test_the_confirmation_is_optional_its_rules_added_on_its_unit_each_a_card(co
 
 
 def _free() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    return free_port()
 
 
 @pytest.mark.parametrize("width", [400, 1280])
 def test_the_watching_page_says_what_it_waits_for_and_offers_dismiss_alone(tmp_path, sdk_types, width):
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     from openinterests.app import ui
     from tests.journey_scene import JourneyScene, serve
     js = JourneyScene(tmp_path)

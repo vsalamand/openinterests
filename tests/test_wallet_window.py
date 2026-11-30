@@ -14,7 +14,6 @@ import importlib.util
 import json
 import os
 import re
-import socket
 import subprocess
 import sys
 import time
@@ -28,6 +27,7 @@ from openinterests.app import wallet
 from tests.account_signin_table import TableSignIn
 from tests.fake_wallet import FAKE_WALLET_JS
 from tests.test_asset_page import browser  # noqa: F401
+from tests.ports import free_port
 
 REPO = Path(__file__).resolve().parents[1]
 A = "0x" + "a1" * 20
@@ -64,9 +64,7 @@ def test_the_trial_desk_has_the_service_clock(tmp_path):
 
 
 def _free() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    return free_port()
 
 
 @pytest.fixture

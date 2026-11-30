@@ -5,19 +5,17 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import threading
 
 import pytest
 
 from tests.journey_scene import COINS, JourneyScene, serve
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
+from tests.ports import free_port
 
 
 def _free() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    return free_port()
 
 
 def _http(port, path, data=None, headers=None):

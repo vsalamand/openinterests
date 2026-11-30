@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 from pathlib import Path
 
 import pytest
@@ -17,14 +16,13 @@ from openinterests.ideas import recommendations as recs
 from tests.journey_scene import JourneyScene, serve
 from tests.test_entry_choice_desk import OPTIONS
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
+from tests.ports import free_port
 
 pytestmark = pytest.mark.render
 
 
 def _free() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    return free_port()
 
 
 @pytest.fixture
@@ -64,7 +62,7 @@ def _row(p, name):
 
 @pytest.mark.parametrize("width", [400, 1280])
 def test_market_buy_or_limit_buy_then_a_limit_from_its_menu(site, width):
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     js, url = site
     with playwright.sync_playwright() as pw:
         b, p = _open(pw, url, width)
@@ -102,7 +100,7 @@ def test_market_buy_or_limit_buy_then_a_limit_from_its_menu(site, width):
 
 @pytest.mark.journey
 def test_define_entry_opens_the_page_on_limit_buy_its_menu_open(site):
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     js, url = site
     with playwright.sync_playwright() as pw:
         b, p = _open(pw, url + "#limit", 400)
@@ -121,7 +119,7 @@ def test_define_entry_opens_the_page_on_limit_buy_its_menu_open(site):
 @pytest.mark.journey
 def test_cancelled_if_under_the_plan_for_a_limit_and_never_at_market(site, width):
     """A version in the new form (R1): the limit's ends in one line under the plan, before Approve; Market has none."""
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     js, url = site
     path = recs.path_of(js.sc.root, js.ids["immediate"])
     r = json.loads(path.read_text())
@@ -144,7 +142,7 @@ def test_cancelled_if_under_the_plan_for_a_limit_and_never_at_market(site, width
 
 @pytest.mark.journey
 def test_market_buy_after_a_limit_goes_back_to_the_entry_at_once(site):
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     js, url = site
     js.desk.press(js.ids["immediate"], "entry_choose", value="Fib 50 %")
     with playwright.sync_playwright() as pw:
@@ -164,7 +162,7 @@ def test_market_buy_after_a_limit_goes_back_to_the_entry_at_once(site):
 def test_the_chart_names_the_limit_chosen_at_once_and_draws_the_ema_it_sits_on(site, width):
     """Lot B3's review: the Entry line was named « Limit · Fib 50 % » at the next render only, and the EMA chosen was not
     drawn (maquette j6). Now at the choice itself; back at Market, the line's own name and no curve."""
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     js, url = site
     held = "() => [...document.querySelectorAll('.oiheld')].filter(t => !t.hidden).map(t => t.textContent)"
     with playwright.sync_playwright() as pw:
@@ -203,7 +201,7 @@ def test_the_chart_names_the_limit_chosen_at_once_and_draws_the_ema_it_sits_on(s
 def test_no_two_names_on_the_chart_laid_over_each_other(site):
     """A level's name (`oiNamed`) and an order's (`oiHeldNames`) at one height: spaced together, never over each other
     (maquettes: « Limit · Fib 50 % » over « Weekly · Previous low »)."""
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     js, url = site
     with playwright.sync_playwright() as pw:
         b, p = _open(pw, url, 1280)
@@ -224,7 +222,7 @@ def test_the_decision_stays_in_view_when_the_page_scrolls(site):
     """Maquette j3s (Vincent, 2026-11-01: « le menu doit être sticky quand je scroll »): on a desktop the Trade column held
     beside the chart; on a phone, the panel's button out of view, a bar at the bottom repeats Market buy · Limit buy, the
     entry and that button — each press the page's own."""
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     js, url = site
     with playwright.sync_playwright() as pw:
         b, p = _open(pw, url, 1280)
@@ -278,7 +276,7 @@ def test_the_decision_stays_in_view_when_the_page_scrolls(site):
 @pytest.mark.parametrize("width", [400, 1280])
 def test_a_new_form_trade_says_no_validity_and_no_time_left(site, width):
     """The cycle without duration (Builder cadrage 42, § 2; maquette j2): the header without « valid until » nor « left »."""
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     js, url = site
     path = recs.path_of(js.sc.root, js.ids["immediate"])
     r = json.loads(path.read_text())
@@ -301,7 +299,7 @@ def test_a_new_form_trade_says_no_validity_and_no_time_left(site, width):
 @pytest.mark.journey
 def test_a_proposal_withdrawn_past_its_stop_says_why_and_offers_no_approve(site, width):
     """Builder cadrage 42, § 2: the engine withdrew it at its pass — its page says the reason, no Approve."""
-    import playwright.sync_api as playwright
+    playwright = pytest.importorskip("playwright.sync_api")
     js, url = site
     path = recs.path_of(js.sc.root, js.ids["immediate"])
     r = json.loads(path.read_text())

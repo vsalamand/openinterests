@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import socket
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +21,7 @@ import pytest
 
 from openinterests.orders import signer as SG
 from tests.test_asset_page import browser  # noqa: F401
+from tests.ports import free_port
 
 pytestmark = [pytest.mark.render, pytest.mark.journey]
 V = json.loads(Path(__file__).with_name("orders_signer_vectors.json").read_text())
@@ -35,9 +35,7 @@ var n=0;window.callSigner=function(m,target,ms){return new Promise(function(ok){
 
 
 def _free() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    return free_port()
 
 
 def _o(w):
