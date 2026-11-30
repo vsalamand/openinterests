@@ -153,6 +153,11 @@ def test_the_ratified_reminder_comes_last_so_a_slow_github_never_costs_the_rules
     monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({}, True))
     monkeypatch.setattr(daily_digest, "said", lambda: "DIGEST")
     monkeypatch.setattr(sr, "ratified_open", lambda: "REMINDER")
+    #: THE ORDER ALONE IS JUDGED HERE, NEVER GITHUB'S STATE (full proof 46417292713 on bb7824ab: main moved during the
+    #: run, `report` fetched it and said « STALE RULES », the order's assertion failed on a line it does not judge —
+    #: `report`'s own cases are its tests above)
+    monkeypatch.setattr(sr, "report", lambda _root: "Rules in force: CLAUDE.md as on main abc1234")
+    monkeypatch.setattr(sr, "walked", lambda: "WALK")
     sr.main([str(ROOT)])
     out = capsys.readouterr().out
     assert out.rstrip().endswith("REMINDER") and out.index("Rules in force") < out.index("DIGEST") < out.index("REMINDER")
