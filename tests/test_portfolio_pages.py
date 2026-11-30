@@ -57,9 +57,9 @@ def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_pat
             r = c.getresponse()
             return r.status, r.getheader("Location"), r.read()
         assert get("/positions.html")[:2] == (301, "/portfolio/")
-        #: the library's address, never moved (lot 4); its file absent here, 404 — a folder is never listed
-        assert get("/watchlist/")[:2] == (404, None)
-        assert get("/watchlist/x/edit/") == (200, None, b"builder")
+        #: THE WATCHLIST OUT OF THE INTERFACE (lot H1): every page of it, a file there or not, 301 to the Home
+        assert get("/watchlist/")[:2] == (301, "/home/")
+        assert get("/watchlist/x/edit/") == (301, "/home/", b"")
     finally:
         server.shutdown()
 

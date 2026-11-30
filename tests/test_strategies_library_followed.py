@@ -78,7 +78,7 @@ def test_the_playbook_tab_is_gone_its_address_sends_on_to_library_followed(root)
     assert "Playbook" not in portfolio_page.nav("Portfolio") and "pcount" not in portfolio_page.nav("Portfolio")
     srv = _dashboard()
     for path in ("/portfolio/playbook/", "/portfolio/playbook", "/portfolio/playbook/index.html"):
-        assert srv.former_address(path) == "/watchlist/library/?followed=1"
+        assert srv.former_address(path) == "/home/"                 # the Watchlist out of the interface (lot H1)
     assert 'url=/watchlist/library/?followed=1"' in pages.render(root)["portfolio/playbook/index.html"]
 
 
@@ -146,6 +146,7 @@ def served(root):
         s.shutdown()
 
 
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 @pytest.mark.render
 @pytest.mark.journey
 @pytest.mark.parametrize("width", [400, 1280])
