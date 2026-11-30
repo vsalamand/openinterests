@@ -1,0 +1,73 @@
+{
+ "schema": "system-rules/1",
+ "id": "break-bounce",
+ "version": 1,
+ "spec": "openinterests-reviews/81-trading-intelligence/SPEC-HYPOTHESES.md (2026-11-30) and O56-O58.md; Vincent, 2026-11-30: « Nous retenons le système Break/Bounce du dossier 81 et la direction produit C » — the minimum net reward-to-risk of 1 and the Ready validity of six 4h candles « conventions initiales retenues, sous réserve de conformité des calculs »",
+ "setups": ["break", "bounce"],
+ "rules": {
+  "conventions": {
+   "closed_candles_only": true,
+   "candle": "4h, judged at each close",
+   "missing_data": "not evaluable: never a pass, never a fail",
+   "sides": "from the product's 4h trend reading (readings.trend): up longs only, down shorts only, none both (§4)",
+   "short_side": "the long's definitions mirrored on real prices, never on negated prices"
+  },
+  "identity": {
+   "fields": ["market", "side", "scenario", "first contact of the level at birth"],
+   "frozen_at_birth": "O56: the level, contacts, invalidation and objective written at birth are the hypothesis's until its end",
+   "same_structure": "O56: a derived hypothesis sharing a contact with the level of one already born (same market, side, scenario) is that one: never born twice, never reborn"
+  },
+  "plan": {
+   "net_rr_from": "O58: the entry zone's worst price on each side, the market's taker fee at each execution's own price",
+   "target_order_break": ["next strong level beyond the price", "first credible higher-scale level", "projection: level + height to the floor"],
+   "target_bounce": {"trend": "extreme reached since the level's last contact", "range": "the range's resistance (support, for a short)"},
+   "refused_ends_the_hypothesis": true
+  },
+  "unicity": {
+   "in_view_per_market": "the living Ready idea, else the nearest trigger in Daily ATR (§6)",
+   "theoretical_position_per_market": "O58: one at a time, from the Ready idea's birth to the position's exit, or to the idea's end when never filled",
+   "ready_idea_ends": ["stop", "target", "late (every Ready: the price past the zone's far edge toward the target, on a closed 1h candle; D6)", "invalidation", "validity"],
+   "living_ready": "D6 and O59: executable while the price is in the entry zone; out of zone toward the stop, it lives and may become executable again; the server's pre-send control decides, never the display",
+   "theoretical_fill": "O59: only in the zone, never beyond its near edge (the event's close)"
+  },
+  "publication": {
+   "session_rule_pending": ["Stocks", "Indices"],
+   "note": "spec §9.4, D6: no idea of these universes is published before their session rule is decided; judged and written to the registry all the same"
+  },
+  "ranking": {
+   "order": ["Ready before Watching", "count: favorable minus unfavorable, read elements only", "fewer elements not read (O57)", "distance of the trigger in Daily ATR", "market name"],
+   "not_read": "O57: said, never counted, never a neutral",
+   "elements": {
+    "daily_context": "all",
+    "reference_market": "all but the reference itself; universes with a reference",
+    "maturity": "all: favorable from two contacts, never unfavorable",
+    "participation": "at the confirmation: Volume × 4h heavy favorable, thin unfavorable",
+    "positioning": "Break at the confirmation: open interest rising favorable, falling unfavorable",
+    "relative_strength": "universes with a reference, not the reference itself"
+   }
+  }
+ },
+ "parameters": {
+  "levels": {
+   "window_candles": {"value": 180, "origin": "§3, pivot4h.HISTORY_CANDLES"},
+   "strong_pivot": {"value": 5, "origin": "§2, sweep.STRENGTHS"},
+   "fine_pivot": {"value": 2, "origin": "§2, sweep.STRENGTHS"},
+   "level_group_atr_daily": {"value": "0.5", "origin": "§3, readings.ATR_BUFFER"},
+   "atr_period": {"value": 14, "origin": "§3, Daily and 4h ATR 14"}
+  },
+  "hypotheses": {
+   "range_min_contacts": {"value": 2, "origin": "§4, a Break without 4h trend: a true range edge"},
+   "bounce_tolerance_atr_4h": {"value": "0.5", "origin": "§4, half a 4h ATR"}
+  },
+  "plan": {
+   "entry_half_r": {"value": "0.5", "origin": "§5, pivot4h.HALF_R"},
+   "max_stop_distance": {"value": "0.10", "origin": "§5, pivot4h.MAX_STOP_DISTANCE"},
+   "min_net_rr": {"value": "1", "origin": "§5; Vincent 2026-11-30, initial convention"},
+   "ready_validity_4h": {"value": 6, "origin": "§5; Vincent 2026-11-30, initial convention; D6"}
+  },
+  "selection": {
+   "home_watching": {"value": 5, "origin": "D6: « Cinq Watching sur la Home, puis See all »"}
+  }
+ },
+ "sha256": "eafd9664a08c68cc3815a08bc58b4f02225fed81610afe443c48f86354e19da9"
+}

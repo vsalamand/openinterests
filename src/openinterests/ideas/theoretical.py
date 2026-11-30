@@ -94,27 +94,39 @@ def market_costs(coin: str, *, base_taker, fees: "dict | None" = None, liquidity
 # -- the theoretical execution, the ticket's policy -----------------------------------------------------------------
 
 def fill(*, s: int, E, published_ms: int, idea_end_ms: int, entry_slip, hourly: list, instant_ms: int,
-         unit_ms: int = HOUR) -> dict:
+         unit_ms: int = HOUR, near=None) -> dict:
     """The theoretical fill of a limit order at `E`, on the candles of `unit_ms` closed at `instant_ms`, from the first
     opening at the idea's publication or after (never before), while the idea lives (`idea_end_ms`, excluded). The
     first retained candle opening on the right side of `E`, slippage included: filled at its open plus slippage (minus,
     for a short); else the limit waits: filled at `E` in the first candle whose low (high, for a short) reaches it —
     never beyond `E`. Not filled before the idea ends: « unfilled ». An absent candle is skipped, the next present one
-    is judged (M8-3)."""
+    is judged (M8-3).
+
+    `near`, the entry zone's other edge (the Break / Bounce plan's event close; `openinterests-reviews/
+    81-trading-intelligence/DECISIONS-2026-11-30.md`, « Vivante n'est pas exécutable »; O59): the ticket is sent only
+    while the price is in the zone from `near` to `E`. The first candle fills at its open only when that open lies in
+    the zone; otherwise the first candle whose range reaches the zone fills at the worst price it traded there — `E`,
+    or short of `E` its own high (low, for a short) —, never a price beyond `near` on the stop's side. None: no near
+    edge, as before."""
     out = {"status": PENDING, "price": None, "hour_t": None, "how": None, "idea_end_ms": idea_end_ms}
     if entry_slip is None:
         out["status"] = NOT_EVALUABLE
         return out
     E, slip = D(str(E)), D(str(entry_slip))
+    N = None if near is None else D(str(near))
     first = -(-published_ms // unit_ms) * unit_ms
     ks = sorted((k for k in hourly if first <= k["t"] < idea_end_ms and k["t"] + unit_ms <= instant_ms),
                 key=lambda k: k["t"])
-    if ks and not _beyond(ks[0]["o"] * (1 + s * slip), E, s):
+    if ks and not _beyond(ks[0]["o"] * (1 + s * slip), E, s) and (N is None or not _beyond(N, ks[0]["o"], s)):
         out.update(status=FILLED, price=_s(ks[0]["o"] * (1 + s * slip)), hour_t=ks[0]["t"], how="open")
         return out
     for k in ks:
-        if (k["l"] <= E) if s == LONG else (k["h"] >= E):
-            out.update(status=FILLED, price=_s(E), hour_t=k["t"], how="limit")
+        reaches_e = (k["l"] <= E) if s == LONG else (k["h"] >= E)
+        reaches_n = N is None or ((k["h"] >= N) if s == LONG else (k["l"] <= N))
+        if reaches_e and reaches_n:
+            #: the worst price the candle traded in the zone: `E`, or short of it the candle's extreme toward it
+            worst = E if N is None else (min(E, k["h"]) if s == LONG else max(E, k["l"]))
+            out.update(status=FILLED, price=_s(worst), hour_t=k["t"], how="limit")
             return out
     if instant_ms >= idea_end_ms:
         out["status"] = UNFILLED
