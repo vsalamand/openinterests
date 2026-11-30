@@ -71,7 +71,7 @@ def test_the_registry_shows_the_engines_hypotheses_their_state_marks_and_positio
     html = _page(scene)
     text = _text(html)
     ready = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
-    assert "Ready · In zone" in text and "On Home" in text and "Open" in text and "Watching" in text
+    assert "Ready · In zone" in text and "Retained On Home" in text and "Open" in text and "Watching" in text
     #: the cards: Watching now, Ready living and how many in zone, Ended over the period
     assert re.search(r"Watching .*? 1 Now", text) and re.search(r"Ready .*? 1 1 in zone", text)
     assert href_in(html, ah.href_of(ready["id"]))
@@ -108,6 +108,11 @@ def test_an_ended_hypothesis_is_said_ended_with_the_engines_reason_and_still_on_
     html = _page(tmp_path, now_ms=CONFIRM + 2 * H + 5 * 60_000)
     assert "Ended · Late" in _text(html)
     assert ah.filtered(list(hr.hypotheses(tmp_path).values()), {"reason": "ready:late", "selection": "on_home"})
+    x = next(x for x in hr.hypotheses(tmp_path).values() if x["state"] == hx.ENDED)
+    text = _text(ah.hypothesis_page(x, candles=[], now_ms=CONFIRM + 2 * H + 5 * 60_000))
+    #: ITS HISTORY (O71): retained and shown at its end, between which closes
+    assert "Retained for its market Yes at its end ·" in text and "Shown on the Home Yes at its end ·" in text
+    assert re.search(r"Shown on the Home Yes at its end · \d+ closes? · \d+ \w+ \d\d:\d\d", text)
 
 
 def test_no_registry_yet_is_empty_said_with_the_next_close(tmp_path):
@@ -142,10 +147,11 @@ def test_a_living_ready_no_view_carries_is_not_read_never_in_zone(scene):
 def test_selection_lines_not_read_never_say_no_and_hide_the_filter(scene):
     (scene / hp.SELECTION).unlink()
     html = _page(scene)
-    assert "Selection" not in _text(html) and "On Home<" not in html and "Retained<" not in html
+    assert "Selection All" not in _text(html) and "On Home<" not in html and "Retained<" not in html
+    assert "Selection not read</i>" in html
     x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
     text = _text(ah.hypothesis_page(x, candles=[], now_ms=NOW, known=False))
-    assert "Retained for its market Not read" in text and "On Home Not read" in text
+    assert "Retained for its market Not read" in text and "Shown on the Home Not read" in text
 
 
 def test_retained_for_its_market_is_told_apart_from_shown_on_the_home(tmp_path):
@@ -158,7 +164,7 @@ def test_retained_for_its_market_is_told_apart_from_shown_on_the_home(tmp_path):
     assert "Retained</i>" in html and "On Home</i>" not in html and "Not published</i>" in html
     assert ah.filtered([x], {"selection": "retained"}) == [x] and ah.filtered([x], {"selection": "on_home"}) == []
     text = _text(ah.hypothesis_page(x, candles=[], now_ms=NOW))
-    assert "Retained for its market Yes at its last close" in text and "On Home No at its last close · 0 closes" in text
+    assert "Retained for its market Yes at the last close" in text and "Shown on the Home No at the last close · 0 closes" in text
     assert "Published No" in text
 
 
@@ -170,7 +176,15 @@ def test_the_selection_is_decided_in_one_place():
              and n.value.startswith(("retained_", "on_home_"))}
     assert users == {"selection"}
     assert ah.selection({"retained_at_last_close": True}, known=False) is None
-    assert ah.selection({})["retained"] is False
+    #: A CLOSE WITHOUT ITS SELECTION LINE: unknown, never « No » (71f6ccc4)
+    unknown = {"retained_at_last_close": None, "on_home_at_last_close": None, "state": hx.WATCHING}
+    assert ah.selection(unknown)["retained"] is None and ah.filtered([unknown], {"selection": "retained"}) == []
+    assert "Selection not read" in ah.marks(unknown)
+    assert ah.selection_text(ah.selection(unknown), "on_home", "at the last close").startswith("Not read")
+    s = ah.selection({"retained_at_last_close": False, "on_home_at_last_close": False,
+                      "retained_closes": [3 * H4, H4], "on_home_closes": []})
+    assert ah.selection_text(s, "retained", "at its end") == (
+        f"No at its end · 2 closes · {ah.when(H4)} → {ah.when(3 * H4)} UTC")
 
 
 # -- one hypothesis -------------------------------------------------------------------------------------------------
@@ -197,7 +211,7 @@ def test_a_hypothesis_page_draws_it_on_the_products_chart_and_says_its_plan_and_
     html = ah.hypothesis_page(x, candles=candles, now_ms=NOW)
     text = _text(html)
     for words in ("Net RR from worst entry", "Theoretical", "Entry zone", "Registry lines", "Born · Watching",
-                  "Confirmed · Ready", "Position · Filled", "On Home Yes at its last close", "Break / Bounce · 1"):
+                  "Confirmed · Ready", "Position · Filled", "Shown on the Home Yes at the last close", "Break / Bounce · 1"):
         assert words in text, words
     assert 'id="oichart"' in html and 'src="lwc.js"' in html          # the asset page's chart
     _golden("hypothesis-ready", ah.frame(x["coin"], html))

@@ -62,7 +62,7 @@ TARGET_WORDS = {"next strong level": "next level", "credible higher-scale level"
 RR_TIP = "Reward over risk, both from the worst entry of the zone · fees included"
 NET_R_TIP = "Exit minus fill, over 1 R · 1 R = worst entry to stop · fees and funding included"
 RETAINED_TIP = "The engine's one hypothesis for its market at a 4H close · its living Ready, else its trigger nearest the price"
-ON_HOME_TIP = "In the Home's selection at a 4H close · every Ready of a published universe, then the first Watching"
+ON_HOME_TIP = "In the Home's Retail selection at a 4H close · the Ready of the published universes, then the first five Watching"
 ZONE_TIP = "Event's close → worst entry"
 
 
@@ -75,23 +75,43 @@ def selection(x: dict, known: bool = True) -> "dict | None":
     """A1'S « IN VIEW », AS O71 TELLS IT APART — THE ONE PLACE ITS MEANING IS DECIDED (Vincent, 2026-11-30, night:
     « Distingue l'hypothèse retenue par marché de celles effectivement affichées dans la sélection Retail de la Home.
     Clarifie également la signification historique de ce statut pour les hypothèses terminées. »):
-    - `retained`: the engine's one hypothesis for its market (`hypotheses.view`: its living Ready, else its trigger
-      nearest the price), a held universe's included;
-    - `on_home`: in the Home's selection (`hypotheses.home`); on the Home implies retained, never the reverse;
+    - `retained` (« Retained for its market »): the engine's one hypothesis for its market at a 4h close
+      (`hypotheses.view`: its living Ready, else its trigger nearest the price), Stocks and Indices included;
+    - `on_home` (« Shown on the Home »): in the Home's Retail selection at a 4h close (`hypotheses.home`: the Ready of
+      the published universes, then the first five Watching); shown implies retained, never the reverse;
     each at THE LAST 4h CLOSE IT WAS ALIVE AT — the last close kept for a living one, the last 4h close before its end
-    for an ended one (`hypothesis_registry.hypotheses`, `last_alive_close`) — with how many 4h closes it held. None when
-    the selection lines were not read (`known` False): never « No »."""
+    for an ended one (`hypothesis_registry.hypotheses`, `last_alive_close`) —: True, False, or None when that close has
+    no selection line (« not read », never « no »); and the 4h closes it held, its history. None altogether when the
+    selection lines could not be read at all (`known` False)."""
     if not known:
         return None
-    return {RETAINED: x.get("retained_at_last_close") is True, ON_HOME: x.get("on_home_at_last_close") is True,
-            "retained_closes": len(x.get("retained_closes") or ()), "on_home_closes": len(x.get("on_home_closes") or ())}
+
+    def at(v):
+        return None if v is None else v is True
+    return {RETAINED: at(x.get("retained_at_last_close")), ON_HOME: at(x.get("on_home_at_last_close")),
+            "retained_closes": sorted(x.get("retained_closes") or ()),
+            "on_home_closes": sorted(x.get("on_home_closes") or ()), "last": x.get("last_alive_close")}
+
+
+def selection_text(s: "dict | None", key: str, at_end: str) -> str:
+    """A STATUS AND ITS HISTORY, IN WORDS (O71): « Yes at its end · 12 closes · 21 Nov 16:00 → 30 Nov 12:00 UTC »; the
+    status not read said so, never « No »."""
+    if s is None:
+        return "Not read"
+    word = "Not read" if s[key] is None else "Yes" if s[key] else "No"
+    closes = s[f"{key}_closes"]
+    n = len(closes)
+    out = f'{word} {at_end} · {n} close{"" if n == 1 else "s"}'
+    if n:
+        out += (f" · {when(closes[0])} UTC" if n == 1 else f" · {when(closes[0])} → {when(closes[-1])} UTC")
+    return out
 
 
 def selected(x: dict, which: str, known: bool = True) -> bool:
     """The Selection filter: `retained` keeps every hypothesis retained at its last living close (those on the Home
     included), `on_home` those on the Home."""
     s = selection(x, known)
-    return bool(s and s[which])
+    return bool(s and s[which] is True)
 
 
 # -- words ----------------------------------------------------------------------------------------------------------
@@ -205,9 +225,12 @@ def published(x: dict) -> "bool | None":
 
 
 def marks(x: dict, known: bool = True) -> str:
-    s = selection(x, known) or {}
-    out = ('<i class="nst">On Home</i>' if s.get(ON_HOME) else '<i class="nst">Retained</i>' if s.get(RETAINED)
-           else "")
+    s = selection(x, known)
+    #: TWO MARKS, NEVER ONE FOR THE OTHER (O71): retained, shown on the Home; a status not read said so
+    if s is None or s[RETAINED] is None:
+        out = '<i class="nst">Selection not read</i>'
+    else:
+        out = ('<i class="nst">Retained</i>' if s[RETAINED] else "") + ('<i class="nst">On Home</i>' if s[ON_HOME] else "")
     if published(x) is False:
         out += '<i class="nst">Not published</i>'
     return out
@@ -554,10 +577,9 @@ def hypothesis_page(x: dict, *, candles: list, now_ms: int, known: bool = True) 
         ("Last contact", f'{when(contacts[-1])} UTC' if contacts else "—"),
         ("Invalidation", price(x.get("invalidation"))),
         ("4H trend in its side", "—" if aligned is None else "Yes" if aligned else "No")))
-    for name, key, tip in (("Retained for its market", RETAINED, RETAINED_TIP), ("On Home", ON_HOME, ON_HOME_TIP)):
-        n = 0 if s is None else s[f"{key}_closes"]
-        ident += kv(name, "Not read" if s is None else
-                    f'{"Yes" if s[key] else "No"} at its last close · {n} close{"" if n == 1 else "s"}', tip)
+    at_end = "at its end" if x["state"] == hx.ENDED else "at the last close"
+    for name, key, tip in (("Retained for its market", RETAINED, RETAINED_TIP), ("Shown on the Home", ON_HOME, ON_HOME_TIP)):
+        ident += kv(name, selection_text(s, key, at_end), tip)
     if published(x) is False:
         ident += kv("Published", "No", x["ready"].get("held") or "")
     if rd and rd.get("plan"):
@@ -683,14 +705,14 @@ body.adm{padding-bottom:0}
 .adm .hr1 .pill{justify-self:start}
 .adm .hr1.th{min-height:32px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
 .adm .tn{text-align:right;font-variant-numeric:tabular-nums}
-.adm .st1{white-space:nowrap}.adm .st1 .nst{margin-left:6px}
+.adm .st1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 .adm .st1.w{color:var(--oi-soft)}.adm .st1.r{color:var(--oi-text);font-weight:500}.adm .st1.e{color:var(--oi-sub)}
 .adm .all1{display:flex;justify-content:space-between;min-height:44px;align-items:center;padding:0 16px;color:var(--oi-soft);font-size:var(--oi-fs-sm)}
 .adm .all1 i{font-style:normal;color:var(--oi-sub)}
 .adm .crumb{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:0 0 10px}.adm .crumb a{color:var(--oi-sub)}
 .adm .whyh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .adm .whyh b{font-size:var(--oi-fs-xl)}.adm .whyh .logo{width:28px;height:28px}
-.adm .whyh .st1{font-size:var(--oi-fs-sm)}
+.adm .whyh .st1{font-size:var(--oi-fs-sm);display:inline}
 .adm .chartcard{margin:12px 0 0}
 .adm .chartcard .cempty{padding:120px 0}
 .adm .two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px}
