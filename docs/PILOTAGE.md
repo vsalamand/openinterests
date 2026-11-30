@@ -45,12 +45,14 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-27, nuit)
+## 2 · Position actuelle (2026-11-30)
 
 **La bêta fermée est ouverte sur Mainnet** depuis le 2026-11-25, sous le GO d'ouverture général de Vincent (aucune liste
 de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne seule sur sa machine, **Dedibox VPS
-`vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`1184537c`** (fusion de #1564 : écran de trading lots 1–2, flux Binance), installé par l'agent et trading
-rouvert le 2026-11-28 à 23:41 UTC (`deploy/mainnet-swap.sh`). La page d'accueil est sur `openinterests.trade`, l'application sur `app.`. **Testnet tourne seul sur
+`vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`3131a32c`** (fusion de #1577), installé par l'agent et trading rouvert le 2026-11-30 à 11:25 UTC
+(`deploy/mainnet-swap.sh`, preuve complète 46404170834 verte). Il sert l'écran de trading lots 3–4 et R8 (#1568),
+la page d'un actif d'où un ordre d'idée attend en carnet (#1574 : elle restait floue), le graphique ouvert à une bougie
+par 6 px comme Hyperliquid et Binance (#1575, #1576). La page d'accueil est sur `openinterests.trade`, l'application sur `app.`. **Testnet tourne seul sur
 `vps-fr`, `64.31.63.249`** (Dedibox VPS-START-2-XS). Mandat : `docs/machine/BETA-MAINNET-MANDATE.md` ; activation :
 `docs/machine/MAINNET-GO.md` ; contrat de capital R8.
 
@@ -127,7 +129,7 @@ où chaque phase commence.
 
 | # | Sujet | Qui décide | État |
 |---|---|---|---|
-| 1 | **Regrouper les PR pour réduire encore les minutes** (Vincent, 2026-11-26) : mesurer une semaine de CI à la demande, rejouer des fenêtres de fusion, proposer un regroupement automatique | proposition à Vincent | Après une semaine de mesure |
+| 1 | **Livrer vite sans perdre la preuve** (Vincent, 2026-11-30 : « tout changement, même simple, prend énormément de temps » ; discovery `openinterests-reviews/79`) : preuve complète sous 10 min sur une machine dédiée, lancée à chaque fusion, instables chassés la nuit. Lot 0 mesuré le 2026-11-30 (24 vCPU, 0,85 € TTC) : la suite entière en 6 à 9 min à 24 travailleurs, 7 min 13 à 16, 13 min 43 à 8 (GitHub : 28 à 30 min) ; deux instables nouveaux sous charge ; `test_load_charge` seul dure 3 min 41 | lots 1, 3, 5 autonomes ; 2 (loyer) et 4 (garde-fous) à Vincent | Lot 1 en cours |
 | 1b | **Le budget GitHub en alertes seulement** (30 $/mois, 75 et 90 %, jamais d'arrêt) | autonome (décidé) | Le 1er décembre |
 | 2 | **Alerte si les clés SSH acceptées par Mainnet changent** : l'unité `openinterests-mainnet-ssh-keys` compare toutes les cinq minutes les empreintes épinglées à l'installation ; un écart la fait échouer, et le signal envoie `/fail` | autonome | Installé et actif sur Mainnet depuis le 2026-11-28 (1184537c) ; après le retrait de l'ancienne clé (4), `mainnet-env.sh keys` |
 | 3 | **Seconde clé de secours sur Testnet** (même risque d'accès ; porte la seule copie de l'état Mainnet d'avant le 26) | autonome | À faire |
