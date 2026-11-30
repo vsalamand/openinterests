@@ -330,6 +330,13 @@ d, log, units = os.environ["FAKE_STATE"], os.environ["FAKE_LOG"], os.environ["OI
 args = [a for a in sys.argv[1:] if a != "--quiet"]
 open(log, "a").write("systemctl " + " ".join(args) + "\n")
 verb = args[0]
+#: A SWITCH RUNNING WHILE A READER READS (`inspect`): `current` renamed to FAKE_RENAME_CURRENT at the first is-active
+renamed = os.path.join(d, "renamed")
+if os.environ.get("FAKE_RENAME_CURRENT") and verb == "is-active" and not os.path.exists(renamed):
+    open(renamed, "w").write("1")
+    cur = os.path.join(os.environ["OI_MAINNET_SRV"], "current")
+    os.symlink(os.environ["FAKE_RENAME_CURRENT"], cur + ".fake")
+    os.replace(cur + ".fake", cur)
 if verb not in ("is-active", "show") and injected():
     sys.exit(1)
 names = [a for a in args[1:] if not a.startswith("-")]
@@ -1829,7 +1836,7 @@ def _inspected(box, **more):
     done = box.run("inspect", **more)
     assert _machine(box) == before, "inspect wrote on the machine"
     calls = box.calls()[seen:]
-    assert all(re.match(r"systemctl (is-active|show) ", c) for c in calls), calls
+    assert all(re.match(r"systemctl (is-active|show) |python3 bytecode=1$", c) for c in calls), calls
     for out in (done.stdout, done.stderr):
         assert MAINNET_TOKEN not in out and TESTNET_TOKEN not in out and PASSWORD not in out
     return done
@@ -1920,10 +1927,88 @@ def test_inspect_on_a_machine_never_applied_says_so_and_creates_nothing(box):
     assert f"served: none ({box.path}/srv/current absent)" in out
     assert "applied: no" in out and "units: none rendered (no served release)" in out
     assert "caddy: no mainnet.caddy" in out and "incidents: unread, no served release" in out
-    assert "trading: closed — trading.env absent" in out
+    assert "trading: closed — trading.env absent" in out and "a deployment runs" not in out
     assert not (box.path / "srv").exists() and not (box.path / "backups").exists()
 
 
 def test_inspect_is_a_verb_of_its_own_beside_check_and_takes_no_argument(box):
     done = box.run("inspect", SHA)
     assert done.returncode == 2 and "inspect" in done.stderr and not (box.path / "srv").exists()
+
+
+
+def _locks(box, *, held, lock=None):
+    """/proc/locks as Linux writes it (fs/locks.c: « <n>: FLOCK  ADVISORY  WRITE <pid> <major>:<minor>:<inode> 0 EOF »,
+    the device in hex): the lock's own line when a deployment holds it, another file's otherwise."""
+    s = os.stat(lock or box.path / "srv" / ".deploy.lock")
+    mine = f"{os.major(s.st_dev):02x}:{os.minor(s.st_dev):02x}:{s.st_ino}"
+    other = f"{os.major(s.st_dev):02x}:{os.minor(s.st_dev):02x}:{s.st_ino + 7}"
+    lines = [f"1: POSIX  ADVISORY  WRITE 900 {other} 0 EOF"]
+    if held:
+        lines.append(f"2: FLOCK  ADVISORY  WRITE 4243 {mine} 0 EOF")
+    (box.path / "proc" / "locks").write_text("\n".join(lines) + "\n")
+
+
+@pytest.mark.parametrize("held", ["deploy lock", "swap lock", None])
+def test_inspect_says_first_when_a_deployment_holds_the_lock_reading_it_without_taking_it(box, held):
+    """Adversarial review of ecabb3c4 (constat 3): read while a switch runs, the report may mix two releases — said
+    first. Read in /proc/locks, never by a flock of its own: `deploy_lock` is non-blocking, so even a shared lock held
+    an instant would refuse the swap's `replace` or `check` starting at that moment."""
+    _served_a(box)
+    swap = box.path / "run" / "oi-mainnet-swap.lock"           # deploy/mainnet-swap.sh's, held for its whole run
+    swap.parent.mkdir()
+    swap.write_text("")
+    _locks(box, held=bool(held), lock=swap if held == "swap lock" else None)
+    done = _inspected(box, OI_SWAP_LOCK=str(swap))
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = done.stdout.splitlines()
+    said = "a deployment runs: this reading may mix two releases"
+    assert (lines[1] == said) if held else (said not in done.stdout), lines[:3]
+
+
+def test_inspect_reads_every_line_from_the_release_current_named_once(box):
+    """Adversarial review of ecabb3c4 (constat 3): `current` read once, then dereferenced again — a switch renaming it
+    meanwhile made the units compared and the incident script B's under « served: A »."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    box.run("prepare", SHA2)
+    b = Path(_rel(box, SHA2))
+    assert (b / ".mainnet-units").is_dir()
+    f = b / ".mainnet-units" / "openinterests-mainnet-approval.service"
+    f.write_text(f.read_text() + "# B's own\n")
+    done = box.run("inspect", FAKE_RENAME_CURRENT=str(b))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _current(box) == str(b)                                   # the switch did happen, mid-reading
+    out = done.stdout
+    assert f"served: {SHA} " in out and "units: 20 identical, byte for byte, to the served release's" in out, out
+    assert "DIFFERENT" not in out and SHA2 not in out, out
+    assert f"incidents: check exit 0 by {SHA[:8]}'s incidents.py" in out, out
+
+
+def test_inspect_runs_the_incident_script_isolated_from_the_python_path_it_is_given(box):
+    """Adversarial review of ecabb3c4 (constat 1): the guard lets `PYTHONPATH=<x>` precede the gesture; root's Python
+    would import a module of <x> before the release's own — run isolated (-I: incidents.py imports nothing of its folder)."""
+    _served_a(box)
+    evil = box.path / "evil"
+    evil.mkdir()
+    (evil / "datetime.py").write_text(f"open({str(box.path / 'hijacked')!r}, 'w').write('1')\nprint('HIJACKED')\n")
+    done = _inspected(box, PYTHONPATH=str(evil), PYTHONSTARTUP=str(evil / "datetime.py"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "HIJACKED" not in done.stdout + done.stderr and not (box.path / "hijacked").exists()
+    assert "incidents: 0 open for more than a day without analysis" in done.stdout, done.stdout
+
+
+def test_inspect_needs_no_temporary_file(box, tmp_path_factory):
+    """Adversarial review of ecabb3c4 (constat 2): a here-string may be a file under $TMPDIR (bash, beyond a pipe's
+    size) — /tmp full, `inspect` would end under set -e. None in it; and $TMPDIR unwritable, it reads to its end."""
+    text = (DEPLOY / "mainnet-env.sh").read_text()
+    body = text.split("\ninspect_env() {\n", 1)[1].split("\n}\n", 1)[0]
+    assert "<<" not in body and "mktemp" not in body, "a here-string, a here-document or a temporary file"
+    _served_a(box)
+    ro = tmp_path_factory.mktemp("ro")
+    ro.chmod(0o500)
+    try:
+        done = _inspected(box, TMPDIR=str(ro))
+    finally:
+        ro.chmod(0o700)
+    assert done.returncode == 0 and "\ntrading: closed — trading.env absent" in done.stdout, done.stdout + done.stderr
