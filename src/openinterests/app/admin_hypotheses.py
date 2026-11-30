@@ -69,6 +69,8 @@ ZONE_TIP = "Event's close → worst entry"
 # -- « In view », told apart (O71): ONE PLACE ------------------------------------------------------------------------
 
 RETAINED, ON_HOME = "retained", "on_home"
+#: THE HOME NOW (product review): on the Home at the last close, and alive — the Retail selection as it stands
+HOME_NOW = "home_now"
 
 
 def selection(x: dict, known: bool = True) -> "dict | None":
@@ -110,6 +112,8 @@ def selection_text(s: "dict | None", key: str, at_end: str) -> str:
 def selected(x: dict, which: str, known: bool = True) -> bool:
     """The Selection filter: `retained` keeps every hypothesis retained at its last living close (those on the Home
     included), `on_home` those on the Home."""
+    if which == HOME_NOW:
+        return x.get("state") != hx.ENDED and selected(x, ON_HOME, known)
     s = selection(x, known)
     return bool(s and s[which] is True)
 
@@ -240,7 +244,10 @@ def marks(x: dict, known: bool = True) -> str:
     if s is None or s[RETAINED] is None:
         out = '<i class="nst">Selection not read</i>'
     else:
-        out = ('<i class="nst">Retained</i>' if s[RETAINED] else "") + ('<i class="nst">On Home</i>' if s[ON_HOME] else "")
+        #: AN ENDED ONE'S MARKS IN THE PAST (O71, its historical meaning; product review): at its last living close
+        was = x.get("state") == hx.ENDED
+        out = ((f'<i class="nst">{"Was retained" if was else "Retained"}</i>' if s[RETAINED] else "")
+               + (f'<i class="nst">{"Was on Home" if was else "On Home"}</i>' if s[ON_HOME] else ""))
     if published(x) is False:
         out += '<i class="nst">Not published</i>'
     return out
@@ -257,8 +264,14 @@ def info(text: str) -> str:
 def href_of(identity: str, q: "dict | None" = None) -> str:
     """A hypothesis's address, carrying the registry's period and filters it was opened from, so that « Hypotheses »
     leads back to the registry as it was left."""
-    kept = link(q or {}, all=None)[len(BASE):]
+    kept = link(q or {})[len(BASE):]
     return BASE + quote(identity, safe="") + kept
+
+
+def row_anchor(identity: str) -> str:
+    """A row's anchor in the registry: the way back lands on the row it left (product review)."""
+    import re
+    return "r-" + re.sub(r"[^A-Za-z0-9_-]", "-", identity)
 
 
 # -- the registry ---------------------------------------------------------------------------------------------------
@@ -298,7 +311,7 @@ def filtered(rows: list, q: dict, *, known: bool = True) -> list:
             continue
         if q.get("version") and str(x["version"]) != str(q["version"]):
             continue
-        if known and q.get("selection") in (RETAINED, ON_HOME) and not selected(x, q["selection"], known):
+        if known and q.get("selection") in (RETAINED, ON_HOME, HOME_NOW) and not selected(x, q["selection"], known):
             continue
         out.append(x)
     return out
@@ -363,7 +376,7 @@ def filters(q: dict, period_rows: list, versions: list, *, known: bool) -> str:
              + '<div class="pgrp">Ready</div>' + "".join(reason(hx.READY, r) for r in ENDS_READY)
              + "".join(reason(*k.split(":", 1)) for k in other))
     reason_menu = _menu("End reason", f"{len(chosen)} selected" if chosen else "All", "End reason", items, bool(chosen))
-    chosen_sel = one("Selection", "selection", ((RETAINED, "Retained"), (ON_HOME, "On Home"))) if known else ""
+    chosen_sel = one("Selection", "selection", ((HOME_NOW, "On Home now"), (RETAINED, "Retained"), (ON_HOME, "On Home"))) if known else ""
     search = (f'<form class="srch" method="get" action="{BASE}" role="search">{ui.ICON_SEARCH}'
               f'<input name="q" value="{h(q.get("q") or "")}" placeholder="Market" autocomplete="off" aria-label="Market">'
               + "".join(f'<input type="hidden" name="{k}" value="{h(v)}">' for k, v in sorted(q.items())
@@ -422,7 +435,9 @@ def registry_page(hyps: "dict | None", *, now_ms: int, q: "dict | None" = None, 
     living = [x for x in rows_all if x["state"] == hx.READY]
     in_zone = sum((x.get("execution") or {}).get("state") == hx.EXECUTABLE for x in living)
     unread = sum((x.get("execution") or {}).get("state") not in (hx.EXECUTABLE, hx.OUT_OF_ZONE) for x in living)
-    now_word = "Last close not read" if at is None else f"At {when(at)} UTC" if stale else "Now"
+    #: LATE PASSES SAID WITH THEIR DELAY (product review): the close judged last and how long ago
+    now_word = ("Last close not read" if at is None
+                else f"At {when(at)} UTC · {(now_ms - at) // H} h ago" if stale else "Now")
     ready_word = f"{in_zone} in zone" + (f" · {unread} not read" if unread else "")
     cards = (card("Watching", str(sum(x["state"] == hx.WATCHING for x in rows_all)), now_word, "Alive at the last close",
                   stale=stale)
@@ -435,7 +450,7 @@ def registry_page(hyps: "dict | None", *, now_ms: int, q: "dict | None" = None, 
     rows.sort(key=lambda x: (-x["last"], x["coin"], x["id"]))
     shown = rows if q.get("all") else rows[:SHOWN]
     body = "".join(
-        f'<a class="hr1" href="{h(href_of(x["id"], q))}">{ui.logo(x["coin"])}<b>{h(ui.short(x["coin"]))}</b>{side_pill(x["side"])}'
+        f'<a class="hr1" id="{h(row_anchor(x["id"]))}" href="{h(href_of(x["id"], q))}">{ui.logo(x["coin"])}<b>{h(ui.short(x["coin"]))}</b>{side_pill(x["side"])}'
         f'<span class="sc1">{h(x["scenario"].capitalize())}</span><span class="tn hm2">{h(x["version"])}</span>'
         f'<span class="st1 {state_text(x)[1]}">{h(state_text(x)[0])}{marks(x, known)}</span>'
         f'<span class="tn lv1">{price(x.get("level"))}</span><span class="tn hm2">{when(x["last"])}</span>'
@@ -486,8 +501,8 @@ def chart_payload(x: dict, candles: list, *, now_ms: int) -> dict:
                      "name": "Invalidation"})
     complete = all(pl.get(k) is not None for k in ("close", "worst", "stop", "target"))
     if complete:
-        held += [{"title": "Zone", "price": _f(pl["close"]), "color": "#58a6ff", "role": "plan", "name": "Entry zone"},
-                 {"title": "Entry", "price": _f(pl["worst"]), "color": "#58a6ff", "role": "bound", "name": "Worst entry"},
+        held += [{"title": "Zone", "price": _f(pl["close"]), "color": "#58a6ff", "role": "plan"},
+                 {"title": "Entry", "price": _f(pl["worst"]), "color": "#58a6ff", "role": "bound"},
                  {"title": "Stop", "price": _f(pl["stop"]), "color": "#FB7185", "role": "plan", "name": "Stop"},
                  {"title": "Target", "price": _f(pl["target"]), "color": "#4ADE80", "role": "plan", "name": "Target"}]
     marks_ = [{"name": "", "price": _f(x["level"]), "time": int(t) // H4 * H4 // 1000} for t in x.get("contacts") or ()]
@@ -551,7 +566,15 @@ def _aligned(x: dict) -> "bool | None":
     return next((l.get("aligned") for l in x["lines"] if l.get("kind") == hx.KIND and l.get("event") == hx.BORN), None)
 
 
-def _line_row(x: dict, i: int, ln: dict) -> str:
+def _instant(ln: dict) -> int:
+    """When a line's fact happened (its end, its fill, its exit), else its close: the order of one close's lines."""
+    for k, plus in (("ended_ms", 0), ("fill_hour_t", 0), ("exit_hour_t", H)):
+        if ln.get(k) is not None:
+            return int(ln[k]) + plus
+    return int(ln.get("close_ms") or 0)
+
+
+def _line_row(x: dict, i: int, ln: dict, lines: list) -> str:
     """ONE REGISTRY LINE, as the engine wrote it, in words; the signal line repeats the plan and the end line is said in
     its exit's row: neither is a row of its own."""
     k, ev, p = ln.get("kind"), ln.get("event"), params(ln.get("system_id") or x["system_id"], ln.get("version"))
@@ -574,7 +597,7 @@ def _line_row(x: dict, i: int, ln: dict) -> str:
         name, vals = "Position · Not filled", "—"
     elif k == "step" and ev == "exited":
         #: THE LAST RESULT WRITTEN: a result not evaluable at one close may be evaluated at a later one
-        ends = [y for y in x["lines"][i + 1:] if y.get("kind") == "end"]
+        ends = [y for y in lines[i + 1:] if y.get("kind") == "end"]
         end = ends[-1] if ends else None
         res = (f' · net {r_text(end["net_r"])} R from fill' if end and end.get("net_r") is not None
                else " · net R not evaluable" if end else "")
@@ -594,7 +617,7 @@ def hypothesis_page(x: dict, *, candles: list, now_ms: int, known: bool = True, 
     st, cls = state_text(x)
     rd, pos, en = x.get("ready"), x.get("position") or {}, x.get("ended")
     coin = ui.short(x["coin"])
-    head = (f'<div class="crumb"><a href="{h(link(q or {}))}">Hypotheses</a> › {h(coin)}</div>'
+    head = (f'<div class="crumb"><a href="{h(link(q or {}) + "#" + row_anchor(x["id"]))}">Hypotheses</a> › {h(coin)}</div>'
             f'<div class="whyh">{ui.logo(x["coin"])}<b>{h(coin)}</b>{side_pill(x["side"])}'
             f'<span class="nst">{h(x["scenario"].capitalize())}</span>'
             + (f'<span class="nst">{h(x["configuration"])}</span>' if x.get("configuration") else "")
@@ -648,7 +671,9 @@ def hypothesis_page(x: dict, *, candles: list, now_ms: int, known: bool = True, 
                  f'</div><div class="kvs">{posn}</div></section>')
     else:
         right = '<section class="mod"><div class="mhd"><h2>Plan</h2></div><div class="cempty sm2">No plan</div></section>'
-    reg = "".join(_line_row(x, i, ln) for i, ln in enumerate(x["lines"]))
+    #: ONE CLOSE'S LINES IN THE ORDER THEY HAPPENED (product review): a fill before the end written at the same close
+    lines = sorted(x["lines"], key=lambda ln: (int(ln.get("close_ms") or 0), _instant(ln)))
+    reg = "".join(_line_row(x, i, ln, lines) for i, ln in enumerate(lines))
     reg = ('<div class="rg1 th"><span>Close UTC</span><span>Line</span><span class="v1">Version</span>'
            '<span>Values</span></div>' + reg)
     chart_block = (chart_html(chart_payload(x, candles, now_ms=now_ms)) if candles
@@ -726,7 +751,7 @@ body.adm{padding-bottom:0}
 .adm .kt .oii{margin:-6px 0}
 .adm .kv2{font-size:var(--oi-fs-xxl);font-weight:600;line-height:1.1;letter-spacing:-.01em}
 .adm .ks{color:var(--oi-sub);font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums}
-.adm .kc.stale .kv2{color:var(--oi-dim)}
+.adm .kc.stale .kv2{color:var(--oi-dim)}.adm .kc.stale .dl{color:var(--oi-amber)}
 .adm .mod{margin:28px 0 0}
 .adm .mhd{display:flex;align-items:center;gap:10px;margin:0 0 12px}
 .adm .mhd h2{margin:0;font-size:var(--oi-fs-lg);font-weight:600}

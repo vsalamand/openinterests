@@ -76,7 +76,7 @@ def test_the_registry_shows_the_engines_hypotheses_their_state_marks_and_positio
     assert re.search(r"Watching .*? 1 Now", text) and re.search(r"Ready .*? 1 1 in zone", text)
     assert href_in(html, ah.href_of(ready["id"]))
     #: « Last UTC ▾ »: the row whose last line is the latest first
-    rows = re.findall(r'<a class="hr1" href="([^"]+)"', html)
+    rows = re.findall(r'<a class="hr1" id="[^"]+" href="([^"]+)"', html)
     assert rows[0] == ah.href_of(ready["id"])
     _golden("registry-normal", ah.frame("Hypotheses", html))
 
@@ -442,10 +442,57 @@ def test_back_from_a_hypothesis_finds_the_registry_as_it_was_left(scene):
     href = ah.href_of(x["id"], q)
     assert f'href="{ui_h(href)}"' in html and "period=30d" in href
     page = ah.hypothesis_page(x, candles=[], now_ms=NOW, q=q)
-    assert f'href="{ui_h(ah.link(q))}">Hypotheses</a>' in page
+    assert f'href="{ui_h(ah.link(q) + "#" + ah.row_anchor(x["id"]))}">Hypotheses</a>' in page
     assert ah.href_of(x["id"]) == ah.BASE + x["id"].replace(":", "%3A")
 
 
 def ui_h(s):
     from openinterests.app import ui
     return ui.h(s)
+
+
+def test_an_ended_hypothesis_says_its_selection_in_the_past_and_the_home_now_is_one_choice(scene):
+    """Product review, finding 2: an ended row's « On Home » read as the present; the Home now took two passes."""
+    ended = dict(_exited(), state=hx.ENDED)
+    assert "Was retained</i>" in ah.marks(ended) and "Was on Home</i>" in ah.marks(ended)
+    assert "On Home</i>" not in ah.marks(ended).replace("Was on Home</i>", "")
+    rows = list(hr.hypotheses(scene).values()) + [ended]
+    now = ah.filtered(rows, {"selection": "home_now"})
+    assert now and all(x["state"] != hx.ENDED and x["on_home_at_last_close"] for x in now)
+    assert "On Home now" in _text(_page(scene))
+
+
+def test_back_keeps_see_all_and_returns_to_the_row_opened(scene):
+    """Product review, finding 3: past « See all », the way back showed the first 24 rows again."""
+    x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
+    q = {"all": "1", "period": "90d"}
+    href = ah.href_of(x["id"], q)
+    assert "all=1" in href
+    page = ah.hypothesis_page(x, candles=[], now_ms=NOW, q=q)
+    back = re.search(r'<div class="crumb"><a href="([^"]+)"', page).group(1)
+    assert "all=1" in back and back.endswith("#" + ah.row_anchor(x["id"]))
+    assert f'id="{ah.row_anchor(x["id"])}"' in _page(scene, q=q)
+
+
+def test_the_chart_names_only_the_lines_a_decision_reads(scene):
+    """Product review, finding 4: six names stacked at the left edge, off their lines; the zone is the box."""
+    x = next(x for x in hr.hypotheses(scene).values() if "ready" in x)
+    p = ah.chart_payload(x, kept_candles.stored(scene, x["coin"], "4h"), now_ms=NOW)
+    assert [l["name"] for l in p["held"] if l.get("name")] == ["Level", "Invalidation", "Stop", "Target"]
+
+
+def test_late_passes_say_how_late(scene):
+    """Product review, finding 5: the delay was a grey and a date to compare with the clock."""
+    text = _text(_page(scene, now_ms=CONFIRM + 5 * H))
+    assert f"At {ah.when(CONFIRM)} UTC · 5 h ago" in text
+
+
+def test_registry_lines_of_one_close_in_the_order_they_happened():
+    """Product review, finding 8: « Ended · Late » before « Position · Filled » at one close read as an entry after an end."""
+    x = _exited()
+    x["lines"] = [{"kind": hx.KIND, "event": hx.END, "reason": hx.LATE, "ended_ms": 6 * H4 + 3 * H,
+                   "close_ms": 7 * H4, "version": 1},
+                  {"kind": "step", "event": "filled", "fill_price": "0.045593", "fill_hour_t": 5 * H4 + H,
+                   "close_ms": 7 * H4, "version": 1}]
+    text = _text(ah.hypothesis_page(x, candles=[], now_ms=10 * H4))
+    assert text.index("Position · Filled") < text.index("Ended · Late")
