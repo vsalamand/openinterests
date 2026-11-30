@@ -2168,13 +2168,19 @@ if(window.MutationObserver)new MutationObserver(function(){
   if(!PROP||!PROP.pending||document.documentElement.hasAttribute("data-oi-gesture"))return;
   var end=window.oiGestureEnd;if(STALE&&end&&end.ok&&end.gesture==="move_stop")PROP.view=true;else unpropose();})
   .observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});
+//: ONE PRICE AT THE LINE'S HEIGHT (the coordinator's reading of the stop drag's capture: « $9.7207 » on the axis over the
+//: line's 9.7144): the chart's own crosshair, its label the pointer's whole pixel's price, frozen where the press
+//: began while the drag holds the chart's moves, taken away at the press and at the release — the dragged line's own
+//: label is the price; the next move of the pointer shows the crosshair again
+function uncross(g){var c=g&&g.c;if(!c||!c.clearCrosshairPosition)return;try{c.clearCrosshairPosition();}catch(x){}
+  requestAnimationFrame(function(){try{c.clearCrosshairPosition();}catch(x){}});}
 function dragTo(k,v){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');if(b&&b.firstChild)b.firstChild.nodeValue=pxw(v);
   (window.oiCharts||[]).forEach(function(c){var x=c.oiBoxes||[];
     if(k!=="target"&&x[1])x[1][k==="stop"?"p0":"p1"]=v;if(k!=="stop"&&x[0])x[0][k==="entry"?"p0":"p1"]=v;
     x.forEach(function(q){if(q&&q.a&&q.a.requestUpdate)q.a.requestUpdate();});});
   if(window.oiHeldLine)oiHeldLine(RN[k],v);}
 if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(e);if(!g)return;
-    e.preventDefault();e.stopPropagation();DG=g;g.id=e.pointerId;try{CH.setPointerCapture(e.pointerId);}catch(x){}},true);
+    e.preventDefault();e.stopPropagation();DG=g;g.id=e.pointerId;try{CH.setPointerCapture(e.pointerId);}catch(x){}uncross(g);},true);
   CH.addEventListener("pointermove",function(e){
     if(!DG){if(e.pointerType==="mouse")CH.classList.toggle("oigrab",!e.buttons&&!!grabAt(e));return;}
     if(e.pointerId!==DG.id)return;e.preventDefault();e.stopPropagation();
@@ -2182,7 +2188,7 @@ if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(
     if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");
     if(v!==DG.v){DG.v=v;if(DG.k==="held")oiPropose(v,false);else dragTo(DG.k,v);}},true);
   //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
-  var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;
+  var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;uncross(g);
     //: A POSITION'S STOP: CANCELLED OR UNMOVED, NOTHING PROPOSED; RELEASED ELSEWHERE, « MOVE STOP »'S WINDOW ON IT
     if(g.k==="held"){if(e.type!=="pointerup"||g.v===g.v0)unpropose();else{NOCLICK=Date.now()+700;proposeStop(g.v);}return after();}
     var v0=rowV(g.k)===null?g.v0:rowV(g.k);

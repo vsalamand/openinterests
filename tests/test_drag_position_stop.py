@@ -50,7 +50,10 @@ def _candles(stack):
 def _position(stack, browser, width=1280):
     """`_held`'s position (AVAX long, its stop 10, its Target 12) on a chart with its candles, its stop line drawn."""
     _candles(stack)
-    return _shown(_held(stack, browser, width))
+    p = _shown(_held(stack, browser, width))
+    #: THE SCENE'S OWN ENTRY SAID (« Order placed »), not the gesture's: gone before the drag
+    p.evaluate("document.querySelectorAll('.oitoast').forEach(t => t.remove())")
+    return p
 
 
 def _shown(p):
@@ -325,3 +328,39 @@ def test_refused_its_read_back_late_the_proposal_goes_at_once(stack, browser):
     p.wait_for_function(f"{PROPOSED} === null", timeout=3000)
     assert p.evaluate(IN_FORCE) == 10 and stack.hl.sent == []
     release(h)
+
+
+def _axis_label_colour(p, price):
+    """The price column's label at `price`'s height, its most frequent colour: the proposed line's own label is its
+    role's red (#FB7185); the chart's crosshair label, dark, is the pointer's price — not the price proposed."""
+    from io import BytesIO
+    from PIL import Image
+    box = p.locator("#oichart").bounding_box()
+    y = p.evaluate(f"{CHART}.chartElement().getBoundingClientRect().top + {CHART}.oiSeries.priceToCoordinate({price})")
+    shot = Image.open(BytesIO(p.screenshot(clip={"x": box["x"] + box["width"] - 50, "y": y - 2, "width": 30, "height": 4})))
+    return max(shot.convert("RGB").getcolors(4096))[1]
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_one_price_on_the_line_in_the_window_and_in_the_request(stack, browser, width):
+    """The coordinator's reading of the 1 280 capture (« $9.7207 » on the axis, 9.7144 in the field): one price — the
+    proposed line's own label on the axis at its height, never hidden under the chart's crosshair label left by the
+    pointer; the window's field; the request Confirm sends — the window's rounding of the price dragged."""
+    p = _position(stack, browser, width)
+    p.evaluate("document.querySelectorAll('.oitoast').forEach(t => t.remove())")
+    sent = _prepares(p)
+    want = _drag(p, 30, touch=width < 900)
+    p.wait_for_selector(".pm .pin", timeout=5000)
+    p.wait_for_timeout(600)
+    field = p.input_value(".pm .pin")
+    got = p.evaluate(PROPOSED)
+    assert field == _field(want) and abs(got["price"] - float(field)) < 1e-12, (field, got)
+    r, g, b = _axis_label_colour(p, got["price"])
+    assert r > 200 and g < 160 and b < 170, (r, g, b)              # the line's red label, the pointer resting on it
+    _shot(p, f"one-price-{width}.png")
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Stop updated")
+    (body,) = sent
+    assert body["gesture"] == "move_stop" and str(body["price"]) == field, body
+    (move,) = [x["action"] for x in stack.hl.sent]
+    assert D(move["modifies"][0]["order"]["t"]["trigger"]["triggerPx"]) == D(field)
