@@ -992,8 +992,7 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
                         unobserved_hours=gaps(f["hour_t"]))
             out.append(filled)
         elif f["status"] == th.UNFILLED:
-            entry_end = int(end["hour"]) if end else int(pl["valid_until_ms"])
-            return [mk("unfilled", "unfilled", unobserved_hours=gaps(entry_end - H))]
+            return [mk("unfilled", "unfilled", unobserved_hours=gaps(_last_entry_hour(end, pl)))]
         else:
             return out
     if filled is not None and "exited" not in tr:
@@ -1012,7 +1011,8 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
         ev = th.evaluate(trade, fee_rate=costs.get("fee_rate"), funding=funding, prices=prices)
         event = th.END if ev["status"] == "evaluated" else th.END_NOT_EVALUABLE
         if event not in tr:
-            missed = gaps(ex["exit_hour_t"])
+            #: the hours its exit was judged without stay its own, even when they arrive later
+            missed = sorted(set(gaps(ex["exit_hour_t"])) | set(ex.get("unobserved_hours") or []))
             out.append(mk("end", event, exit_kind=ex["exit_kind"], exit_hour_t=ex["exit_hour_t"],
                           gross_r=ev["gross_r"], fees_r=ev["fees_r"], funding_r=ev["funding_r"], net_r=ev["net_r"],
                           reason=ev["reason"], unobserved_hours=missed,
@@ -1023,6 +1023,14 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
 #: A THEORETICAL RESULT'S CERTAINTY (O69): `uncertain` when its position lived through an hour not observed — a stop
 #: or a target could hide in it (the shared brick's M8-3 judges the next hour present) —, never shown as certain
 CERTAIN, UNCERTAIN = "certain", "uncertain"
+
+
+def _last_entry_hour(end: "dict | None", pl: dict) -> int:
+    """The last hour an entry could have been made in (O69): up to the hour the idea ended in — an hour in which the
+    end itself is unknown or a fill at its open is kept (`_entry_ok`) — and the hour before its validity's close."""
+    if not end or not end.get("why"):
+        return int(pl["valid_until_ms"]) - H
+    return int(end["hour"]) - H if end["why"] == VALIDITY else int(end["hour"])
 
 
 def unobserved_hours(hourly, first_ms: int, last_ms: int) -> list:
@@ -1058,6 +1066,12 @@ def audit_trade(lines: list, coin: str, identity_: str, *, hourly, four_hours, c
             got[th.END if ev["status"] == "evaluated" else th.END_NOT_EVALUABLE] = {"net_r": ev["net_r"]}
     elif f["status"] == th.UNFILLED:
         got["unfilled"] = {}
+    #: M9-8: an `end_not_evaluable` written while a rate was missing, then its `end` once read, is one coherent history;
+    #: a registry not yet given the `end` the rates now allow is behind, not wrong
+    if th.END in got and th.END not in rec_ and th.END_NOT_EVALUABLE in rec_:
+        got[th.END_NOT_EVALUABLE] = got.pop(th.END)
+    if th.END_NOT_EVALUABLE in rec_ and th.END in rec_:
+        got.setdefault(th.END_NOT_EVALUABLE, {})
     for event, fields in got.items():
         line = rec_.get(event)
         if line is None:
@@ -1066,10 +1080,16 @@ def audit_trade(lines: list, coin: str, identity_: str, *, hourly, four_hours, c
         for k, v in fields.items():
             same = (str(line.get(k)) == str(v) if k == "exit_kind" or v is None or line.get(k) is None
                     else D(str(line.get(k))) == D(str(v)))
-            if not same:
+            if not same and not (event == th.END_NOT_EVALUABLE and k == "net_r"):
                 diffs.append(f"{event}.{k}: recorded {line.get(k)}, the candles give {v}")
     for event in set(rec_) - set(got) - {"signal"}:
         diffs.append(f"{event}: recorded, the candles do not give it")
-    last = (got.get("exited") or {}).get("exit_hour_t") or now_ms - H
+    #: ITS LIFE, ONLY: up to its exit; a non-fill up to its last hour to enter; else up to the instant
+    if "exited" in got:
+        last = got["exited"]["exit_hour_t"]
+    elif "unfilled" in got:
+        last = _last_entry_hour(end, pl)
+    else:
+        last = now_ms - H
     missed = unobserved_hours(hourly, first, last)
     return {"consistent": not diffs and not missed, "differences": diffs, "unobserved_hours": missed}

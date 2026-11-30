@@ -137,14 +137,14 @@ def test_in_an_uptrend_a_former_resistance_under_the_price_gives_a_long_bounce()
 
 # -- the identity (§1; O56) -----------------------------------------------------------------------------------------
 
-def _run(k4, closes, *, trend="none", lines=None, hourly=(), costs=COSTS, context=None):
+def _run(k4, closes, *, trend="none", lines=None, hourly=(), costs=COSTS, context=None, funding=None):
     lines = list(lines or [])
     out = []
     for i in closes:
         close_ms = T0 + i * H4 + H4
         r = hx.judge("TEST", rules=RULES, close_ms=close_ms, at_ms=close_ms + H, four_hours=upto(k4, i),
                      daily=daily(end_ms=close_ms), hourly=[x for x in hourly if x["t"] + H <= close_ms],
-                     context=context or ctx(trend), costs=costs, funding={}, step_of=STEP, lines=lines)
+                     context=context or ctx(trend), costs=costs, funding=funding or {}, step_of=STEP, lines=lines)
         assert r["why"] is None, r["why"]
         lines += r["lines"]
         out.append(r)
@@ -489,6 +489,61 @@ def test_the_coherence_check_finds_a_recorded_result_the_candles_do_not_give_o69
     holed = [x for x in hourly if x["t"] != confirm_ms + 30 * H]
     seen = hx.audit_trade(lines, "TEST", ident, **dict(args, hourly=holed))
     assert seen["consistent"] is False and seen["unobserved_hours"] == [confirm_ms + 30 * H]
+
+
+def test_an_idea_whose_only_hours_to_enter_were_not_observed_is_never_a_certain_non_fill_o69():
+    """Review of O69, IMPORTANT 1: the hour after the publication is missing and the 4h candle proves the stop touched
+    in it: the idea ends in an hour unknown, nothing is entered — and its non-fill rests on that hour."""
+    k = [dict(x) for x in series(ROOM)]
+    confirm_ms = T0 + 177 * H4
+    i = next(n for n, x in enumerate(k) if x["t"] == confirm_ms)
+    k[i] = dict(k[i], l=D(118))
+    hourly = [x for x in _hours(confirm_ms, 40) if not confirm_ms + H <= x["t"] < confirm_ms + H4]
+    lines, _ = _run(k, range(160, 180), hourly=hourly, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    end = next(x for x in lines if x["event"] == hx.END and x["hypothesis"] == ident)
+    assert (end["reason"], end["end_hour_known"]) == (hx.STOP, False)
+    unfilled = next(x for x in lines if x["event"] == "unfilled" and x["hypothesis"] == ident)
+    assert confirm_ms + H in unfilled["unobserved_hours"]
+
+
+def test_the_coherence_check_reads_an_end_evaluated_later_beside_its_first_end_o69():
+    """Review of O69, IMPORTANT 2 (M9-8): `end_not_evaluable` while a rate is missing, then `end` once it is read —
+    written beside each other, a coherent history; and an idea never filled is audited up to its own end only."""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    hourly = _hours(confirm_ms, 24 * 6, at={60: {"h": "139"}})
+    lines, _ = _run(k, range(160, 194), hourly=hourly, trend="up")
+    rates = {confirm_ms + n * H: "0" for n in range(24 * 6)}
+    lines, _ = _run(k, [194], lines=lines, hourly=hourly, trend="up", funding=rates)
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    events = [x["event"] for x in lines if x["hypothesis"] == ident and x["kind"] == "end"]
+    assert events == [th.END_NOT_EVALUABLE, th.END]
+    got = hx.audit_trade(lines, "TEST", ident, hourly=hourly, four_hours=upto(k, 194), costs=COSTS, funding=rates,
+                         now_ms=T0 + 195 * H4)
+    assert (got["consistent"], got["differences"]) == (True, [])
+
+
+def test_a_never_filled_idea_is_audited_up_to_its_end_and_an_end_keeps_its_exits_hours_o69():
+    """Review of O69, MINOR 1 and 2: an hour missing after a non-fill's end is not its hour; the `end` line keeps the
+    hours its exit was judged without."""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    below = {"o": "123", "h": "123.5", "l": "122.5", "c": "123"}
+    hourly = [x for x in _hours(confirm_ms, 60, at={i: below for i in range(60)}) if x["t"] != confirm_ms + 50 * H]
+    lines, _ = _run(k, range(160, 192), hourly=hourly, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    assert next(x for x in lines if x["event"] == "unfilled")["unobserved_hours"] == []
+    got = hx.audit_trade(lines, "TEST", ident, hourly=hourly, four_hours=upto(k, 191), costs=COSTS, funding={},
+                         now_ms=T0 + 192 * H4)
+    assert (got["consistent"], got["unobserved_hours"]) == (True, [])
+    holed = [x for x in _hours(confirm_ms, 24 * 6, at={60: {"h": "139"}}) if x["t"] != confirm_ms + 30 * H]
+    first, _ = _run(series(ROOM), range(160, 194), hourly=holed, trend="up")
+    whole = _hours(confirm_ms, 24 * 6, at={60: {"h": "139"}})
+    rates = {confirm_ms + n * H: "0" for n in range(24 * 6)}
+    later, _ = _run(series(ROOM), [194], lines=first, hourly=whole, trend="up", funding=rates)
+    end = next(x for x in later if x["kind"] == "end" and x["event"] == th.END)
+    assert (end["unobserved_hours"], end["certainty"]) == ([confirm_ms + 30 * H], hx.UNCERTAIN)
 
 
 def test_the_position_outlives_its_ideas_validity_and_frees_the_market_at_its_exit():
