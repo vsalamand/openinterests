@@ -710,3 +710,36 @@ def test_a_visitor_back_on_markets_finds_the_theme_and_the_place_left(tmp_path, 
     p.reload()
     p.wait_for_selector(".top [data-oi-connect]")
     p.wait_for_selector('#oithemes .on[data-view="positioning"]')
+
+
+def test_an_account_without_a_session_back_on_markets_finds_its_place(tmp_path, browser):
+    """M2, code review of 8f8ee15a: Testnet's single account answers its part without a session — its record of the
+    session applied all the same, once the part says the page is its."""
+    s = Scene(tmp_path)
+    s.answer = (200, PART)
+    p = s.open(browser, width=400, watch=False)
+    p.set_viewport_size({"width": 400, "height": 420})
+    _filled(p)
+    p.wait_for_selector('#oithemes .on[data-view="positioning"]')
+    p.evaluate("window.scrollTo(0,60)")
+    p.wait_for_timeout(400)
+    y = p.evaluate("window.scrollY")
+    assert y > 20
+    p.reload()
+    _filled(p)
+    p.wait_for_function(f"Math.abs(window.scrollY-{y})<4", timeout=5000)
+
+
+def test_a_record_waiting_for_a_late_part_never_moves_the_page(tmp_path, browser):
+    """M2, code review of 8f8ee15a: a part answered after the page gave up waiting never moves the page to the record."""
+    s = Scene(tmp_path)
+    s.answer = None                                          # a visitor's page: its part never answered
+    p = s.open(browser, width=400, watch=False)
+    p.set_viewport_size({"width": 400, "height": 420})
+    p.evaluate("window.scrollTo(0,60)")
+    p.wait_for_timeout(400)
+    p.reload()
+    p.evaluate("window.scrollTo(0,0)")
+    p.wait_for_timeout(5500)
+    p.evaluate("window.oiColumns.owner('')")                 # the part, late
+    assert p.evaluate("window.scrollY") < 10

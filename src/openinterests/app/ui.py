@@ -1356,8 +1356,11 @@ function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;
   window.oiVisitor(false);
   if(window.oiTimes)window.oiTimes();
   //: A PAGE OF A SESSION LISTENS TO ITS WALLET (plan A5 §5): another account, chain or a disconnect closes the session
-  if(p.session){H.setAttribute("data-account",p.account);if(O&&O.owner)O.owner(p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});
-    window.oiNoStop();}}
+  if(p.session){H.setAttribute("data-account",p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});
+    window.oiNoStop();}
+  //: MARKETS' RECORD OF THE SESSION, NOW THAT WHOSE PAGE IT IS IS KNOWN — a session's account, or the single account's
+  //: page without one (Testnet; code review of 8f8ee15a)
+  if(O&&O.owner)O.owner(H.getAttribute("data-account")||"");}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute
 function nobody(){window.oiVisitor(true);if(K){K=null;if(O&&O.forget)O.forget();location.reload();return;}if(NOBODY)return;NOBODY=true;

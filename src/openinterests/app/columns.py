@@ -1798,7 +1798,10 @@ function apply(g){if(!g||!D.proposed[g.v])return false;if(g.v!==C.view){C.view=g
 function restore(){if(D.only!=null)return false;var g=null;try{g=JSON.parse(sessionStorage.getItem("oiBack")||"null");}catch(x){}
   //: A COMMON PAGE (plan A3): whose it is is known with its part, or its visitor's 401 — the record waits for either
   if(!g)return false;if(document.querySelector(".oi-part")||(g.a||"")!==who()){PEND=g;return false;}return apply(g);}
-function pended(a){var g=PEND;PEND=null;if(!g||(g.a||"")!==a||!apply(g))return false;draw();if(g.y)window.scrollTo(0,g.y);
+//: ONLY WHILE THE PAGE OPENS (code review of 8f8ee15a): a part answered after the page gave up waiting, or after a gesture,
+//: never moves it
+var T0=Date.now();
+function pended(a){var g=PEND;PEND=null;if(!g||Date.now()-T0>3000||(g.a||"")!==a||!apply(g))return false;draw();if(g.y)window.scrollTo(0,g.y);
   if(window.oiFilters)window.oiFilters.draw();return true;}
 var KT=0;window.addEventListener("scroll",function(){LS=Date.now();if(KT)return;KT=setTimeout(function(){KT=0;kept();stick();},150);},{passive:true});
 window.addEventListener("pagehide",kept);
@@ -1875,7 +1878,7 @@ function save(next,say){if(!saving())CK=snap();
   C.custom[C.view]={columns:next.columns};WV=true;
   C.columns=next.columns;C.phone=next.phone<next.columns.length?next.phone:0;TAB[C.view]=C.phone;draw();CS=say;if(!CB)cflush();}
 //: THE VIEW CHOSEN IS NAVIGATION: shown at once, kept for the next opening — never refused, never a change to undo
-function setView(id,col){C.view=vid(id);C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};
+function setView(id,col){PEND=null;C.view=vid(id);C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};
   if(col!=null&&col>=0&&col<C.columns.length&&real(C.columns[col]))pick(col);if(C.phone==null)C.phone=landing();
   draw();kept();if(window.oiFilters)window.oiFilters.draw();
   fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
