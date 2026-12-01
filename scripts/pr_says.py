@@ -17,6 +17,11 @@ Required, each a bold label followed by its words on the same paragraph (« **Re
 - a change of what a user sees or does (the app's pages, their script and style, the pinned references, the public
   presentation): **Journeys.** — the journeys followed and the widths, or why none applies (« Les contrôles de parcours,
   systématiques »);
+- a change of a screen (the app's pages, their script and style, a page's fixture): **UX review.** — the skill
+  `revue-produit-ux` named with its score out of five, the ergonomics of every new or changed screen judged against
+  reference products (Vincent, 2026-12-01: « une regle ne suffit pas puisque tu ne les suis pas. Il faut que ce soit
+  trigger automatiquement »); a change with nothing to see says « none visible » and why — never when a page's fixture
+  (a pinned or new page, image or part) changes;
 - a change of a public page (the presentation under `web/landing/`, its share image included): **Marketing review.** —
   the independent product and marketing reviews, their references, their notes and the fate of their findings
   (skill `qualite`, §6; Vincent, 2026-11-25);
@@ -66,6 +71,15 @@ SEEN = re.compile(r"^(src/openinterests/(app|execution|ideas)/|src/openinterests
 #: avec pour but de maximiser la note » ; « assure toi que cette règle soit appliquée automatiquement à travers le
 #: projet ») — what a visitor reads before the app: the presentation, its sub-pages, its share image
 PUBLIC = re.compile(r"^web/landing/")
+#: A SCREEN (Vincent, 2026-12-01: « je veux dire sur tous les nouveaux ecrans et ceux que tu modifies pour la revue
+#: d'ergonomie » ; « une regle ne suffit pas puisque tu ne les suis pas ») — the app's pages, their script and style, the
+#: public pages, a page's fixture; and the fixtures that ARE a page (an html, an image, a page's part), where « none
+#: visible » is never accepted
+SCREEN = re.compile(r"^(src/openinterests/app/|web/|tests/fixtures/.+\.(html|png)$|tests/fixtures/.+\.part\.json$)")
+PAGE_FIXTURE = re.compile(r"^tests/fixtures/.+\.(html|png|part\.json)$")
+UX_SKILL = re.compile(r"revue-produit-ux", re.I)
+UX_SCORE = re.compile(r"\b\d(?:[.,]\d)?\s*(?:/|sur|out of)\s*5\b", re.I)
+UX_NONE = re.compile(r"\b(none visible|no visible change|nothing visible|aucun écran|rien de visible)\b", re.I)
 DOCS = re.compile(r"^(docs/|memory/|[^/]+\.md$)")
 #: AT LEAST A FEW WORDS AFTER ITS LABEL — never the label alone
 SAID = 12
@@ -197,6 +211,8 @@ def needed(changed: list, lineage=(), files=()) -> tuple:
         labels.append("Review")
     if any(SEEN.match(p) or PUBLIC.match(p) for p in changed):
         labels.append("Journeys")
+    if any(SCREEN.match(p) for p in changed):
+        labels.append("UX review")
     if any(PUBLIC.match(p) for p in changed):
         labels.append("Marketing review")
     if fixes(list(lineage)) and not all(DOCS.match(p) for p in changed):
@@ -204,6 +220,14 @@ def needed(changed: list, lineage=(), files=()) -> tuple:
     if new_sources(list(files)):
         labels.append("Framing")
     return tuple(labels)
+
+
+def ux_said(words: str, changed: list) -> bool:
+    """The product UX review named with its score out of five; or « none visible » and why, only when no page's fixture
+    changes."""
+    if UX_SKILL.search(words) and UX_SCORE.search(words):
+        return True
+    return bool(UX_NONE.search(words)) and not any(PAGE_FIXTURE.match(p) for p in changed)
 
 
 def missing(body: str, changed: list, lineage=(), files=()) -> list:
@@ -214,7 +238,8 @@ def missing(body: str, changed: list, lineage=(), files=()) -> list:
         m = re.search(rf"\*\*{label}\.?\*\*\.?(.*?)(?=\n\s*\n|\n\s*\*\*[A-Z]|\Z)", body or "", re.S)
         words = re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
         if (len(words) < SAID or (label == "Cause" and not established(words))
-                or (label == "Framing" and not FRAMED.search(words))):
+                or (label == "Framing" and not FRAMED.search(words))
+                or (label == "UX review" and not ux_said(words, changed))):
             out.append(label)
     return out
 
@@ -239,7 +264,8 @@ def main(argv=None) -> int:
     if gone:
         print("The PR's description does not say: " + ", ".join(f"**{x}.**" for x in gone)
               + f" — required for the paths it changes ({', '.join(needed(changed, lineage, files))}); a **Cause.** "
-              "says what was read, never an unproven one; a **Framing.** cites its CADRAGE; the skill `livraison`, "
+              "says what was read, never an unproven one; a **Framing.** cites its CADRAGE; a **UX review.** names "
+              "`revue-produit-ux` and its score out of five; the skill `livraison`, "
               "§3. Edit the description: the merge "
               "script judges it again.")
         return 1
