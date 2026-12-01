@@ -2112,7 +2112,7 @@ var DG=null,RN={entry:"Entry",stop:"Stop",target:"Target"};
 function rowV(k){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');return b?+b.dataset.v:null;}
 function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld)return null;
   var y=e.clientY-c.chartElement().getBoundingClientRect().top,tol=e.pointerType==="mouse"?5:12,best=null;
-  if(!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return grabStop(c,y,tol);
+  if(!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return grabHeld(c,y,tol);
   Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],v=rowV(k);if(!l||v===null)return;
     var ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
     if(d<=tol&&(!best||d<best.d))best={k:k,d:d,v0:v,v:v,c:c};});return best;}
@@ -2123,34 +2123,46 @@ function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld)return null;
 //: block — never while a gesture runs or its account is not read. Dragged, a price proposed on its own line
 //: (`oiPropose`), the stop in force never moved; released, « Move stop »'s window — the block's stop's — opened on it:
 //: its checks, its Confirm and its relay call today's (`ui.SIGNED_JS`); nothing sent before its Confirm
-function stopBtn(){return P.querySelector('[data-row="stop"] .eb[data-menu="stop"]');}
-function stopFree(){var b=stopBtn();return !!b&&!b.disabled&&P.matches('.sumr[data-kind="held"][data-signed][data-mvstop]')
-  &&!P.hasAttribute("inert")&&P.getAttribute("aria-busy")!=="true"&&!document.documentElement.hasAttribute("data-oi-gesture");}
+//: — AND A RESTING ORDER'S ENTRY, STOP AND TARGET (Vincent, 2026-12-01, `openinterests-reviews/81-trading-intelligence`,
+//: DECISIONS-2026-11-30: « oui mais en voie rapide »; his ENA « Long · Limit », its lines not taken): the same drag, the
+//: same handle, the order's own window — each price's, its Confirm the signed « Modify order » (`ui.SIGNED_JS`) —; the
+//: order in force drawn and named until Hyperliquid's read-back
+function rowBtn(k){return P.querySelector('[data-row="'+k+'"] .eb[data-menu="'+k+'"]');}
+function stopBtn(){return rowBtn("stop");}
+function idle(){return !P.hasAttribute("inert")&&P.getAttribute("aria-busy")!=="true"&&!document.documentElement.hasAttribute("data-oi-gesture");}
+function stopFree(){var b=stopBtn();return !!b&&!b.disabled&&P.matches('.sumr[data-kind="held"][data-signed][data-mvstop]')&&idle();}
+//: AN ORDER SIGNED HERE, RESTING: ITS PRICE A BUTTON OF ITS BLOCK WHERE ITS WINDOW'S CONFIRM IS THE SIGNED « MODIFY ORDER »
+//: — the block's own rule (`_block_on_book`: on the book, not cancelling; `ui.SIGNED_JS`: « Cancel order » offered)
+function orderFree(k){var b=rowBtn(k);return !!b&&!b.disabled&&P.matches('.sumr[data-signed]:not([data-kind="held"])')
+  &&!!P.querySelector('[data-go="cancel-order"]')&&idle();}
+function mayDrag(k){return P.dataset.kind==="held"?k==="stop"&&stopFree():orderFree(k);}
 //: A FINGER TAKES IT WITHIN 22 PX OF THE LINE, A 44 PX BAND (framing 84, §4.7: « a handle large enough to grab »)
-function grabStop(c,y,tol){var l=c.oiHeld.Stop,b=stopBtn();tol=tol>5?22:tol;
-  if(PROP||!l||!stopFree())return null;
-  var v=+b.dataset.v,ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
-  return d<=tol&&v>0?{k:"held",d:d,v0:v,v:v,c:c}:null;}
-//: ITS HANDLE SHOWN WHILE IT MAY BE TAKEN (`market.chart`, `oigrip`), placed again whenever that may change
-window.oiGrip=function(){return !PROP&&!DG&&stopFree();};
+function grabHeld(c,y,tol){tol=tol>5?22:tol;if(PROP)return null;var best=null;
+  Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],b=rowBtn(k);if(!l||!b||!mayDrag(k))return;
+    var v=+b.dataset.v,ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
+    if(d<=tol&&v>0&&(!best||d<best.d))best={k:"held",key:k,d:d,v0:v,v:v,c:c};});return best;}
+//: ITS HANDLE SHOWN WHILE IT MAY BE TAKEN (`market.chart`, `oigrip`, one per line), placed again whenever that may change
+window.oiGrip=function(c,t){var k={Entry:"entry",Stop:"stop",Target:"target"}[t||"Stop"];return !PROP&&!DG&&!!k&&mayDrag(k);};
 function regrip(){var c=chartOf();if(c&&c.oiPlaceNames)requestAnimationFrame(c.oiPlaceNames);}
-if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:true,attributes:true,attributeFilter:["data-mvstop","inert","aria-busy","data-kind"]});
+if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:true,attributes:true,attributeFilter:["data-mvstop","inert","aria-busy","data-kind","data-signed"]});
   new MutationObserver(regrip).observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});}
-//: THE PRICE PROPOSED (`PROP`): dragged, then in « Move stop »'s window — its field's price, as the window's own preview
-//: would draw it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way)
+//: THE PRICE PROPOSED (`PROP`): dragged, then in its window — its field's price, as the window's own preview would draw
+//: it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way): « Move stop » on a position,
+//: « Modify order » on an order (`oiGestureEnd`'s gesture)
 var PROP=null;
 function unpropose(){PROP=null;if(window.oiPropose)oiPropose(null);}
 //: ITS CONDITIONS READ AGAIN AT THE RELEASE (adversarial review of framing 84, finding 4: a view drawn during the drag)
-function proposeStop(v){var b=stopBtn();if(!b||!stopFree())return unpropose();var me=PROP={v:v};
-  menu(b,"stop",{draw:{move:drawMove,line:function(px){if(PROP!==me||me.pending)return;
+function propose(k,v){var b=rowBtn(k);if(!b||!mayDrag(k))return unpropose();
+  var me=PROP={v:v,k:k,role:RN[k],gesture:P.dataset.kind==="held"?"move_stop":"modify"};
+  menu(b,k,{draw:{move:drawMove,line:function(px){if(PROP!==me||me.pending)return;
       var x=px===null||px===undefined?null:+(window.oiPlain||String)(String(px));
-      oiPropose(x&&isFinite(x)?x:null,false);also(x&&isFinite(x)?x:null);}},
-    //: CLOSED: ITS CONFIRM PRESSED AND THE GESTURE UNDER WAY ON THE STOP'S ROW (`run`, its row carrying the wait), THE
+      oiPropose(x&&isFinite(x)?x:null,false,me.role);also(x&&isFinite(x)?x:null);}},
+    //: CLOSED: ITS CONFIRM PRESSED AND THE GESTURE UNDER WAY ON ITS PRICE'S ROW (`run`, its row carrying the wait), THE
     //: PRICE SENT PENDING; ANY OTHER CLOSE (×, Escape, a tap outside, another window, « Remove stop ») ITS PROPOSAL GONE
     closed:function(m){var f=m&&m.querySelector(".pin"),sent=f?+(window.oiPlain||String)(f.value.trim()):NaN,armed=me.armed;
       setTimeout(function(){if(PROP!==me)return;
-        if(armed&&sent>0&&document.documentElement.hasAttribute("data-oi-gesture")&&P.querySelector('[data-row="stop"] .oiwait')){
-          me.pending=true;return oiPropose(sent,true);}
+        if(armed&&sent>0&&document.documentElement.hasAttribute("data-oi-gesture")&&P.querySelector('[data-row="'+k+'"] .oiwait')){
+          me.pending=true;return oiPropose(sent,true,me.role);}
         unpropose();},0);}});
   var w=window.oiPriceWindow&&oiPriceWindow.current(),i=w&&w.querySelector(".pin");if(!i)return unpropose();
   i.value=String(pxw(v)).replace(/[$,]/g,"");i.dispatchEvent(new Event("input",{bubbles:true}));}
@@ -2172,7 +2184,7 @@ window.addEventListener("click",function(e){var g=PROP&&e.target.closest&&e.targ
 //: MOVE DONE ONLY (second pass, finding 1: a refusal's proposal left « pending »; `oiGestureEnd`, `ui.SIGNED_JS`)
 if(window.MutationObserver)new MutationObserver(function(){
   if(!PROP||!PROP.pending||document.documentElement.hasAttribute("data-oi-gesture"))return;
-  var end=window.oiGestureEnd;if(STALE&&end&&end.ok&&end.gesture==="move_stop")PROP.view=true;else unpropose();})
+  var end=window.oiGestureEnd;if(STALE&&end&&end.ok&&end.gesture===PROP.gesture)PROP.view=true;else unpropose();})
   .observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});
 //: ONE PRICE AT THE LINE'S HEIGHT (the coordinator's reading of the stop drag's capture: « $9.7207 » on the axis over the
 //: line's 9.7144): the chart's own crosshair, its label the pointer's whole pixel's price, frozen where the press
@@ -2192,11 +2204,11 @@ if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(
     if(e.pointerId!==DG.id)return;e.preventDefault();e.stopPropagation();
     var px=DG.c.oiSeries.coordinateToPrice(e.clientY-DG.c.chartElement().getBoundingClientRect().top);
     if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");
-    if(v!==DG.v){DG.v=v;if(DG.k==="held")oiPropose(v,false);else dragTo(DG.k,v);}},true);
+    if(v!==DG.v){DG.v=v;if(DG.k==="held")oiPropose(v,false,RN[DG.key]);else dragTo(DG.k,v);}},true);
   //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
   var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;uncross(g);
-    //: A POSITION'S STOP: CANCELLED OR UNMOVED, NOTHING PROPOSED; RELEASED ELSEWHERE, « MOVE STOP »'S WINDOW ON IT
-    if(g.k==="held"){if(e.type!=="pointerup"||g.v===g.v0)unpropose();else{NOCLICK=Date.now()+700;proposeStop(g.v);}return after();}
+    //: A POSITION'S STOP, AN ORDER'S PRICE: CANCELLED OR UNMOVED, NOTHING PROPOSED; RELEASED ELSEWHERE, ITS WINDOW ON IT
+    if(g.k==="held"){if(e.type!=="pointerup"||g.v===g.v0)unpropose();else{NOCLICK=Date.now()+700;propose(g.key,g.v);}return after();}
     var v0=rowV(g.k)===null?g.v0:rowV(g.k);
     if(e.type!=="pointerup"||g.v===v0){dragTo(g.k,v0);return after();}
     var c={};c[g.k]=String(pxw(g.v)).replace(/[$,]/g,"");post(c,P.querySelector(".why"));};

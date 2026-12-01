@@ -361,6 +361,10 @@ function oiNamed(el, c, s, t, tfs) {
 //: A HELD LINE'S STYLE BY ITS ROLE — [lineStyle, lineWidth]: 0 solid, 2 dashed, 4 sparse dots (the four journeys' review)
 //: A LIMIT ON THE BOOK DRAWN AS THE STOP AND THE TARGET, dashed, their width (Vincent's test, 2026-11-08)
 var OI_ROLE_STYLE = {plan: [2, 1], bound: [4, 1], limit: [2, 1], placed: [2, 1]};
+//: A PRICE PROPOSED BY A DRAG, ITS HANDLE AND ITS LINE IN ITS ROLE'S COLOUR (framing 84; a resting order's lines,
+//: Vincent, 2026-12-01): the stop red, the entry blue, the Target green — fainter once pending
+var OI_PROPOSED_COLOUR = {Stop: "#FB7185", Entry: "#58a6ff", Target: "#4ADE80"};
+var OI_PROPOSED_FAINT = {Stop: "rgba(251,113,133,.5)", Entry: "rgba(88,166,255,.5)", Target: "rgba(74,222,128,.5)"};
 //: THE REAL FILLS, a mark at the candle of their moment and at their price (the four journeys' review, 2026-10-29)
 function oiFillMarks(fills, bars, tfs) {
   //: ONLY ON ITS OWN CANDLE (Vincent's review, 2026-10-29: a fill at 04:02 was marked on the 00:00 candle — antedated):
@@ -383,19 +387,23 @@ function oiHeldNames(el, c, s, xs) {
   //: THE STOP'S HANDLE WHERE IT IS DRAGGED (framing 84, §4.7; independent product review of aeddd388: on a phone nothing
   //: said the line could be taken): on the stop in force's line, left of the price column, as Hyperliquid's own; shown
   //: only while the page says it may be taken (`oiGrip`, the asset page's: « Move stop » permitted, nothing under way)
-  var grip = document.createElement("span"); grip.className = "oigrip"; grip.hidden = true;
-  grip.setAttribute("aria-hidden", "true");
-  grip.style.cssText = "position:absolute;z-index:3;pointer-events:none;width:26px;height:14px;box-sizing:border-box;" +
-    "border:1px solid #FB7185;border-radius:7px;background:#0b0e13;" +
-    "background-image:linear-gradient(#FB7185,#FB7185),linear-gradient(#FB7185,#FB7185);background-size:12px 1px;" +
-    "background-repeat:no-repeat;background-position:center 4px,center 7px";
-  el.appendChild(grip);
+  //: — A RESTING ORDER'S ENTRY, STOP AND TARGET TOO (Vincent, 2026-12-01: « oui mais en voie rapide »), each in its
+  //: role's colour; the stop's first
+  var grips = ["Stop", "Entry", "Target"].map(function (k) {
+    var col = OI_PROPOSED_COLOUR[k], grip = document.createElement("span"); grip.className = "oigrip"; grip.hidden = true;
+    grip.dataset.k = k; grip.setAttribute("aria-hidden", "true");
+    grip.style.cssText = "position:absolute;z-index:3;pointer-events:none;width:26px;height:14px;box-sizing:border-box;" +
+      "border:1px solid " + col + ";border-radius:7px;background:#0b0e13;" +
+      "background-image:linear-gradient(" + col + "," + col + "),linear-gradient(" + col + "," + col + ");background-size:12px 1px;" +
+      "background-repeat:no-repeat;background-position:center 4px,center 7px";
+    el.appendChild(grip); return grip; });
   el.style.position = "relative";
   var tags = xs.map(function (x) {
     var n = document.createElement("span"); n.className = "oiheld"; n.textContent = x.title; n.hidden = true;
     //: A POSED LINE'S NAME IN ITS ROLE'S COLOUR (R3, reviews/47): Stop loss red, Target green, Entry blue — the position's
     //: Liquidation amber, as its line (Vincent, 2026-11-25)
-    var col = x.key === "Stop" || x.key === "Proposed" ? "#ff7b72" : x.key === "Target" ? "#56d4b0" : x.key === "Liquidation" ? "#F0A93B" : "#9ecbff";
+    var key = x.key === "Proposed" ? x.role : x.key;
+    var col = key === "Stop" ? "#ff7b72" : key === "Target" ? "#56d4b0" : key === "Liquidation" ? "#F0A93B" : "#9ecbff";
     n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:" + col + ";" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
     el.appendChild(n); return n; });
@@ -412,10 +420,12 @@ function oiHeldNames(el, c, s, xs) {
         t.hidden = q.y === null || q.y < 17 || q.y > hgt; if (t.hidden) return;
         var top = Math.max(Math.round(q.y + 2), last + 16); last = top; t.dataset.y = top; t.style.top = top + "px"; });
     oiSpaceNames(el);
-    var st = c.oiHeld && c.oiHeld.Stop, gy = st ? s.priceToCoordinate(st.options().price) : null, ps = 0;
+    var ps = 0;
     try { ps = c.priceScale("right").width(); } catch (e) {}
-    grip.hidden = !(window.oiGrip && window.oiGrip(c)) || gy === null || gy < 8 || gy > el.clientHeight - 8;
-    if (!grip.hidden) { grip.style.top = Math.round(gy - 7) + "px"; grip.style.right = (ps + 6) + "px"; } }
+    grips.forEach(function (grip) { var k = grip.dataset.k, st = c.oiHeld && c.oiHeld[k];
+      var gy = st ? s.priceToCoordinate(st.options().price) : null;
+      grip.hidden = !(window.oiGrip && window.oiGrip(c, k)) || gy === null || gy < 8 || gy > el.clientHeight - 8;
+      if (!grip.hidden) { grip.style.top = Math.round(gy - 7) + "px"; grip.style.right = (ps + 6) + "px"; } }); }
   c.oiPlaceNames = place;
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
@@ -622,10 +632,13 @@ function oiDrawChart(el, p, o) {
     //: stop in force): long dashes in both states, fainter once pending; its price on the axis dark, in red — the stop in
     //: force's label filled red. A NATIVE LABEL, so the price column keeps every label apart itself (Entry, the price,
     //: the stop in force, the one proposed, where they close up)
-    c.oiProp = s.createPriceLine({price: q.price, color: q.pending ? "rgba(251,113,133,.5)" : "#FB7185", lineWidth: 1,
+    //: — A RESTING ORDER'S ENTRY AND TARGET (Vincent, 2026-12-01) the same, in their role's colour: « New entry »,
+    //: « New Target »
+    var col = OI_PROPOSED_COLOUR[q.key], word = {Stop: "New stop", Entry: "New entry", Target: "New Target"}[q.key];
+    c.oiProp = s.createPriceLine({price: q.price, color: q.pending ? OI_PROPOSED_FAINT[q.key] : col, lineWidth: 1,
                                   lineStyle: 3, lineVisible: true, axisLabelVisible: true, axisLabelColor: "#0b0e13",
-                                  axisLabelTextColor: "#FB7185", title: ""});
-    named.push({key: "Proposed", price: q.price, title: q.pending ? "New stop · pending" : "New stop"});
+                                  axisLabelTextColor: col, title: ""});
+    named.push({key: "Proposed", role: q.key, price: q.price, title: q.pending ? word + " · pending" : word});
   }
   if (named.length) oiHeldNames(el, c, s, named);
   }
@@ -979,11 +992,13 @@ window.oiIndMenu = oiIndMenu;
 window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines; window.oiOnBook = oiOnBook;
 //: THE PRICE PROPOSED FOR AN OPEN POSITION'S STOP (framing 84), on every chart of the page beside the stop in force:
 //: moved in place while it is dragged; proposed, pending or gone (`price` null), the held lines drawn again with it
+//: — A RESTING ORDER'S ENTRY, STOP OR TARGET TOO (`key`, the held line's title; Vincent, 2026-12-01)
 window.oiProposal = window.oiProposal || null;
-function oiPropose(price, pending) {
+function oiPropose(price, pending, key) {
   var q = window.oiProposal, on = price !== null && price !== undefined && isFinite(+price) && +price > 0;
-  var same = on && q && !!q.pending === !!pending;
-  window.oiProposal = on ? {key: "Stop", price: +price, pending: !!pending} : null;
+  key = OI_PROPOSED_COLOUR[key] ? key : "Stop";
+  var same = on && q && !!q.pending === !!pending && q.key === key;
+  window.oiProposal = on ? {key: key, price: +price, pending: !!pending} : null;
   if (on) window.oiHeldOverride.Proposed = {price: +price}; else delete window.oiHeldOverride.Proposed;
   (window.oiCharts || []).forEach(function (c) {
     if (same && c.oiProp) { try { c.oiProp.applyOptions({price: +price}); } catch (e) {}
