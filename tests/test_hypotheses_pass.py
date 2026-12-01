@@ -476,6 +476,70 @@ def test_a_market_list_not_read_is_never_frozen_a_later_attempt_reads_it(tmp_pat
     assert doc["complete"] is True and doc["judged"] == 1 and doc["at_ms"] == CONFIRM + 3 * 60_000
 
 
+# -- a series broken by a split (Vincent, 2026-12-01, « ok »: Markets' cut, #1617, in the engine) ---------------------
+
+SPLIT_CLOSE = 1_796_097_600_000                      # 2026-12-01 04:00 UTC, a 4h close
+SPLIT_AT = SPLIT_CLOSE - 10 * DAY - 4 * H            # 2026-11-21 00:00 UTC, a Daily open
+
+
+class SplitVenue:
+    """xyz:SNDK AS HYPERLIQUID SERVES IT (read on the candles 2026-12-01: opened at 92.583 on 2026-11-20 after a close of
+    753.69, a split by 8, never adjusted): 200 days near 750, then the split at a Daily open, then 10 days near 93 —
+    each interval's candles, closed by the request's end."""
+
+    def __init__(self, coin="xyz:SNDK"):
+        self.coin = coin
+
+    def candle(self, t, step):
+        new = t >= SPLIT_AT
+        base = D("92.583") if new else D("750")
+        p = base + (base / 100) * ((t // step) % 5)              # a market that moves, a little
+        o = D("92.583") if t == SPLIT_AT else (D("753.69") if t + step == SPLIT_AT else p)
+        c = D("753.69") if t + step == SPLIT_AT else p
+        return {"t": t, "o": o, "h": max(o, c) * D("1.01"), "l": min(o, c) * D("0.99"), "c": c, "v": D("1000")}
+
+    def serve(self, interval, start, now):
+        step = cd.INTERVAL_MS[interval]
+        first = max(start // step * step, SPLIT_CLOSE - 200 * DAY)
+        return [self.candle(t, step) for t in range(first, now // step * step + step, step) if t + step <= now]
+
+    def __call__(self, coin, interval, start, now, pacer=None, **_k):
+        if coin != self.coin:
+            raise cd.Unavailable(f"candleSnapshot: {coin} not served")
+        return self.serve(interval, start, now)
+
+
+def test_a_series_broken_by_a_split_gives_no_trend_nor_atr_across_its_break(tmp_path):
+    """CAUSE (#1617's agent, read on Testnet, 2026-12-01): the engine's context (`market_reading.market_reading`) and
+    its Daily ATR read xyz:SNDK's series across its split — a false Daily trend, a Daily ATR swollen by a change of scale;
+    two Watching SNDK were born so. Each series is now read from after its last break, as Markets reads it
+    (`series_break`, one rule): what needs a longer history is not read, never computed across two scales."""
+    from openinterests.ideas import indicators
+    venue = SplitVenue()
+    #: AS SERVED, ACROSS THE BREAK: a Daily trend read, a Daily ATR swollen by the 750 → 93 candle
+    raw = {"daily": venue.serve("1d", 0, SPLIT_CLOSE), "four_hours": venue.serve("4h", 0, SPLIT_CLOSE)}
+    assert mr.trend(raw["daily"], raw["four_hours"], at_ms=SPLIT_CLOSE)["1D"]["why"] is None
+    assert indicators.atr_last(raw["daily"][-indicators.WINDOW:], 14) > 30           # 93's own ATR is about 3
+    #: AS THE ENGINE READS IT: every series from after its break, at 93's scale only
+    k = hp.candles_at(tmp_path, "xyz:SNDK", now_ms=SPLIT_CLOSE, read=venue)
+    for unit, cs in k.items():
+        assert cs and cs[0]["t"] >= SPLIT_AT and max(D(str(x["h"])) for x in cs) < 200, unit
+    trend = mr.trend(k["daily"], k["four_hours"], at_ms=SPLIT_CLOSE)
+    assert trend["1D"]["value"] is None and trend["1D"]["why"] == "daily history too short"
+    with pytest.raises(indicators.TooShort):
+        indicators.atr_last(k["daily"][-indicators.WINDOW:], 14)
+    #: AND THE PASS: the market said not read at this close, no view, no hypothesis — never a failure of the pass
+    cap = {"t_ms": 0, "ctx": {"xyz:SNDK": ["1000", "93", "93", "0.00001", "90000000"]}, "sizes": {"xyz:SNDK": 2},
+           "fees": {}, "categories": {"xyz:SNDK": "stocks"}}
+    doc = hp.four_hour_pass(tmp_path, close_ms=SPLIT_CLOSE, now_ms=SPLIT_CLOSE + H, read=venue, capture_now=cap,
+                            rules=RULES)
+    assert "xyz:SNDK" in doc["not_read"] and not doc["errors"], doc
+    assert not [v for v in doc["views"] if v["coin"] == "xyz:SNDK"]
+    assert not [x for x in registry.read(tmp_path, hp.SYSTEM) if x.get("coin") == "xyz:SNDK"]
+    #: A WHOLE SERIES IS READ WHOLE: the cut takes nothing from a market without a break
+    assert hp.since_break("BTC", raw["daily"][:150]) == (raw["daily"][:150], None)
+
+
 # -- O68: the published perimeter -----------------------------------------------------------------------------------
 
 def test_the_published_universes_are_one_named_list_and_nothing_outside_it_is_published_or_sendable(tmp_path):

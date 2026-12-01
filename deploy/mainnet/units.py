@@ -59,6 +59,15 @@ RENDERED = {
     #: (`/etc/openinterests-mainnet/heartbeat.env`, Vincent's check); absent, it pings nothing (heartbeat.py)
     "openinterests-heartbeat.service": "the machine's external signal: says it when Mainnet's machine is off or cut off",
     "openinterests-heartbeat.timer": "every five minutes",
+    #: THE BREAK / BOUNCE ENGINE, READING ONLY (Trade Signals on Mainnet, Vincent, 2026-12-01: « ok. Je suis pour passer
+    #: les trade signals sur mainnet asap »; openinterests-reviews 81, DECISIONS-2026-11-30.md): Hyperliquid's public
+    #: reads within the background's one ceiling, its lines and views under Mainnet's root (the Home's file), no settings
+    #: file, no key (its scripts refuse one), no message, no order. Published: Crypto, Commodities, FX (O68)
+    "openinterests-hypotheses.service": "the Break / Bounce engine's pass: the 4h close judged, else the Ready ideas' "
+                                        "hourly ends — public reads, no key, no order",
+    "openinterests-hypotheses.timer": "three minutes after each hourly close",
+    "openinterests-hypotheses-admin.service": "the hypotheses admin (A1), the operators' read-only pages, on the "
+                                              "loopback at Mainnet's port (hypotheses_admin.PORTS), through SSH only",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
@@ -69,19 +78,12 @@ LEFT_OUT = {
                                         "(Vincent, 2026-11-24)",
     "openinterests-momentum-watch.timer": "the trader's watch",
     "openinterests-admin.service": "the specialists' admin, Testnet's internal tool, never public",
-    "openinterests-hypotheses-admin.service": "the hypotheses admin (A1), the operators' read-only pages on the "
-                                              "tunnel; Mainnet runs no hypotheses pass yet, and its port would be "
-                                              "declared in mainnet-env.sh first",
     "openinterests-momentum-charts.service": "Telegram cards' pictures (Chromium, 600M): Telegram per account comes after "
                                              "Mainnet (Vincent, 2026-11-18)",
     "openinterests-recommendations-notify.service": "Telegram notifications: per account, after Mainnet",
     "openinterests-recommendations-notify.timer": "Telegram notifications: per account, after Mainnet",
     "openinterests-strategies-engine.service": "the strategies' engine, in pause in the journey (2026-11-03)",
     "openinterests-strategies-engine.timer": "the strategies' engine, in pause in the journey",
-    "openinterests-hypotheses.service": "the Break / Bounce engine's pass (#1603): not run on Mainnet yet — its place in "
-                                        "deploy/mainnet-env.sh awaits Vincent's ratification",
-    "openinterests-hypotheses.timer": "the Break / Bounce engine's pass: not run on Mainnet yet, awaiting Vincent's "
-                                      "ratification",
 }
 #: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
 #: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed
@@ -178,14 +180,26 @@ WantedBy=timers.target
 """
 
 
+#: THE BREAK / BOUNCE ENGINE'S UNITS, NARROWER (adversarial review of the Trade Signals on Mainnet, 2026-12-01: « no key,
+#: no secret, no write outside its folder » held by the code alone): the one folder they write — the pass's lines, views,
+#: kept candles and the shared read ledger —, and Mainnet's settings (the GO, the switch, the bot's) and the accounts'
+#: folders out of their reach, so that a future import reading one fails instead of reading it
+ENGINE = ("hypotheses", "hypotheses-admin")
+ENGINE_WRITES = f"{DATA}/momentum-breakout"
+ENGINE_HIDDEN = (ETC, f"{DATA}/approval", f"{DATA}/agents", f"{DATA}/paper")
+
+
 def _sandbox(unit: str) -> list:
     if unit == ALERT:
         return _alert_sandbox()
     if unit == HEARTBEAT:
         return _heartbeat_sandbox()
     s = short(unit)
+    writable, hidden = DATA, TESTNET_PATHS
+    if s in ENGINE:
+        writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
     lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
-             f"ReadWritePaths={DATA}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in TESTNET_PATHS),
+             f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),
              "PrivateTmp=yes", "NoNewPrivileges=yes",
              f"Environment=HOME={DATA} OI_MOMENTUM_DIR={DATA}/momentum-breakout OI_APPROVAL_DIR={DATA}/approval "
              f"OI_ALERT_STATE={DATA}/alerts OI_SPOT_DIR={DATA}/spot"]
