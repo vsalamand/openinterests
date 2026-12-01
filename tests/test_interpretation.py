@@ -66,6 +66,23 @@ def test_each_word_from_its_facts(expected, cs, p, vol):
     assert word(cs, p, vol=vol) == expected
 
 
+def test_downtrend_accelerating_below_its_channel():
+    p = piece("down", "90", "100", "102", "25", plus="15", minus="25")
+    assert word(flat("90"), p, vol="1.6") == "Downtrend · accelerating"
+    assert word(flat("90"), p, vol="1.4") == "Downtrend · stretched"         # 2.5 ATR under its EMA 20
+
+
+@pytest.mark.parametrize("trend, side, expected", [
+    ("up", "bearish", "Uptrend · momentum fading"), ("up", "bullish", "Uptrend"),
+    ("down", "bullish", "Downtrend · momentum fading"), ("down", "bearish", "Downtrend")])
+def test_momentum_fading_is_a_live_divergence_against_the_trend(monkeypatch, trend, side, expected):
+    """The product's own alert (`divergence.alerts`) live at the last close, on the trend's opposite side only."""
+    monkeypatch.setattr(it, "live_alerts", lambda cs: [{"side": side, "ended_ms": None}])
+    p = piece("up", "103", "100", "98", "25") if trend == "up" else \
+        piece("down", "97", "100", "102", "25", plus="15", minus="25")
+    assert word(flat(p["inputs"]["close"]), p) == expected
+
+
 def test_a_trend_not_read_is_never_a_state():
     p = piece("none", "100", "100", "99", "15")
     p["value"], p["why"] = None, "EMA 50 · 1D: 30 closed candles, 50 needed"
@@ -112,8 +129,15 @@ def test_o75_lower_high_is_said_never_topping():
     p = piece("none", "95", "97", "96", "22")
     assert word(lower_high(), p) == "Lower high"
     assert "Topping" not in it.WORDS
-    # the lower high passed since: no longer the current structure — a pullback
-    assert word(lower_high(after_high="106"), p) == "Pullback"
+    # the lower high passed since — past its five confirming candles, the pivot itself kept —: a pullback
+    passed = lower_high()
+    passed[37] = {**passed[37], "h": D("106")}
+    assert [x[0] for x in it.divergence.pivots(passed, it.STRONG) if x[2] == "H"][-1] == 30
+    assert word(passed, p) == "Pullback"
+    # the lower high older than the channel's 20 candles: the previous structure's — a pullback
+    rows = [("100", "90", "95")] * 40
+    rows[5], rows[15] = ("110", "90", "95"), ("105", "90", "95")
+    assert word(candles(rows), p) == "Pullback"
 
 
 def test_o75_higher_low_is_said_never_bottoming():
@@ -123,7 +147,11 @@ def test_o75_higher_low_is_said_never_bottoming():
     p = piece("none", "105", "104", "106", "22")
     assert word(cs, p) == "Higher low"
     assert "Bottoming" not in it.WORDS
-    rows[35] = ("110", "94", "105")                  # a low under it since: the structure moved on
+    rows[37] = ("110", "94", "105")                  # a low under it since, past its confirming candles
+    assert [x[0] for x in it.divergence.pivots(candles(rows), it.STRONG) if x[2] == "L"][-1] == 30
+    assert word(candles(rows), p) == "Rebound"
+    rows = [("110", "100", "105")] * 40              # the higher low older than the channel's 20 candles
+    rows[5], rows[15] = ("110", "90", "105"), ("110", "95", "105")
     assert word(candles(rows), p) == "Rebound"
 
 
@@ -195,6 +223,24 @@ def test_the_lead_is_fixed_not_the_day_volume():
     assert (one["word"], one["lead"]) == ("Downtrend", "xyz:EUR")
 
 
+@pytest.mark.parametrize("states, expected, case", [
+    ([("Uptrend", "Uptrend", True)] * 3 + [("Rebound", "Transition", True)] * 2, "Uptrend", "majority"),
+    ([("Downtrend · stretched", "Downtrend", False)] * 3 + [("Rebound", "Transition", True)] * 2, "Downtrend",
+     "majority"),
+    ([("Compression", "No trend", True)] * 3 + [("Rebound", "Transition", True)] * 2, "Compression", "majority"),
+    ([("Choppy", "No trend", True)] * 3 + [("Rebound", "Transition", True)] * 2, "Choppy", "majority"),
+    ([("Choppy", "No trend", True), ("Compression", "No trend", True), ("No trend", "No trend", True)]
+     + [("Rebound", "Transition", True)] * 2, "No trend", "majority"),
+    ([("Rebound", "Transition", True)] * 4 + [("Pullback", "Transition", False)], "Broad strength", "breadth"),
+    ([("Rebound", "Transition", True)] * 3 + [("Pullback", "Transition", False)] * 2, "Mixed", "mixed"),
+    ([("Rebound", "Transition", False)] * 4 + [("Pullback", "Transition", True)], "Broad weakness", "breadth"),
+])
+def test_a_class_word_from_five_markets(states, expected, case):
+    """A majority — more than half of the read — of a family first, then the breadth at 30 % and 70 %, else Mixed."""
+    got = it.class_reading([read(*s) for s in states])
+    assert (got["word"], got["case"]) == (expected, case)
+
+
 def test_more_unread_than_read_is_not_read():
     got = it.class_reading([read(it.NOT_READ, it.NOT_READ, False)] * 2 + [read("Rebound", "Transition", False)])
     assert (got["word"], got["read"], got["unread"]) == (it.NOT_READ, 1, 2)
@@ -253,12 +299,14 @@ def test_indices_and_stocks_are_one_class():
 def test_o76_the_info_says_its_perimeter_its_instant_and_what_it_is_not():
     doc = it.outlook(universe(), at_ms=AT)
     day = it._day(AT - DAY)
-    assert doc["info"] == (f"Overall reads the 7 markets listed on Hyperliquid with more than $5M of 24h volume, one "
-                           f"per instrument, on their Daily close of {day}. Computed {it._instant(AT)}. Our liquid "
-                           f"universe, not the global macro context.")
+    # xyz:SPACEX (Pre-IPO, $30M) is above the floor and in no class: the text names the four classes it counts
+    assert doc["info"] == (f"Overall reads the 7 crypto, stock, commodity and FX markets listed on Hyperliquid with "
+                           f"more than $5M of 24h volume, one per instrument, on their Daily close of {day}. Computed "
+                           f"{it._instant(AT)}. Our liquid universe, not the global macro context.")
     assert (doc["markets_read"], doc["markets_listed"]) == (7, 7)
     doc = it.outlook({**universe(), "SOL": market("Crypto", "1e8", DOWN[:20])}, at_ms=AT)
-    assert doc["info"].startswith("Overall reads 7 of the 8 markets listed on Hyperliquid with more than $5M")
+    assert doc["info"].startswith("Overall reads 7 of the 8 crypto, stock, commodity and FX markets listed on "
+                                  "Hyperliquid with more than $5M")
 
 
 def test_o77_each_word_carries_its_facts():
@@ -338,3 +386,42 @@ def test_markets_hourly_pass_writes_the_outlook_and_never_fails_for_it(tmp_path,
     assert "market outlook: not computed" in caplog.text and it.load(tmp_path) is None
     script._outlook(tmp_path, now_ms=AT, latest=capture(universe(), AT - 60_000))
     assert it.load(tmp_path)["markets_read"] == 7
+
+
+def test_the_home_reads_the_file_the_brick_writes(tmp_path):
+    """ONE FILE, TWO SIDES (coordinator, 2026-12-01): the brick writes it, the Home's own reader reads it — the name and
+    the shape can never diverge. Active once the Home (`app/home_page.py`, branch `feat/home-h1`) is on main."""
+    home_page = pytest.importorskip("openinterests.app.home_page")
+    from openinterests.app import pages
+    for coin, m in universe().items():
+        daily_cache._save(tmp_path, coin, from_day=MON // DAY, to_day=AT // DAY, full_day=AT // DAY, rows=m["daily"])
+    doc = it.write(tmp_path, now_ms=AT, latest=capture(universe(), AT - 60_000))
+    read = pages.outlook_doc(tmp_path)
+    assert read is not None and read["at_ms"] == AT
+    html = home_page.outlook_section(read, now_ms=AT + H)
+    for c in doc["cells"]:
+        assert c["word"] in html, c
+    assert "Not read" not in html
+    assert "—" in home_page.outlook_section(read, now_ms=AT + it.STALE_MS + 1)
+
+
+def test_the_pass_computes_the_outlook_before_its_markets(tmp_path, monkeypatch):
+    """`_pass` calls `_outlook` on the capture it read, its time inside the pass's deadlines (after `t0`)."""
+    import types
+    script = _script()
+    seen = []
+    latest = capture(universe(), AT - 60_000)
+    monkeypatch.setattr(script, "_outlook", lambda root, *, now_ms, latest: seen.append((root, latest)))
+    monkeypatch.setattr(script, "_ideas", lambda *a, **k: None)
+    monkeypatch.setattr(script, "_table", lambda *a, **k: None)
+
+    def run(*a, **k):
+        assert seen, "the Outlook comes before the markets"
+        raise RuntimeError("stop here")
+    mf = types.SimpleNamespace(yielding=lambda f, **k: f, engine_reading=lambda *a, **k: False, run=run,
+                               asked=lambda cols: {}, composing=lambda root, f: f)
+    cd = types.SimpleNamespace(pacer_for=lambda *a, **k: types.SimpleNamespace(total=0), PASS_SHARE=300)
+    cap = types.SimpleNamespace(latest=lambda root, now_ms: latest)
+    with pytest.raises(RuntimeError, match="stop here"):
+        script._pass(tmp_path, cd, cap, mf, types.SimpleNamespace(reader=lambda root, read: read))
+    assert seen == [(tmp_path, latest)]

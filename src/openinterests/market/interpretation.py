@@ -67,7 +67,8 @@ LEADS = {"Crypto": "BTC", "Stocks": "xyz:SP500", "Commodities": "xyz:GOLD", "FX"
 #: reads the day before, `market_reading._trend_inputs`); STALE 25 HOURS AFTER ITS INSTANT: every cell « — »
 FROM_HOUR = 5
 STALE_MS = 25 * H
-#: THE DAILY HISTORY READ: the facts pass's ordinary one (`markets_facts.DAYS`), so that the averages are its own
+#: THE DAILY HISTORY READ: the facts pass's ordinary one (`markets_facts.DAYS`; it reads up to 1 500 days at a renewal —
+#: an EMA 50 seeded 800 candles back differs by about 1e-13, no word moves)
 DAYS = 800
 
 #: THE WORDS A MARKET'S STATE CAN SAY (framing 84, §4.2, after O75), and the qualifiers of a trend, one at a time
@@ -304,7 +305,9 @@ def info(doc: dict) -> str:
     """THE TEXT BEHIND OVERALL'S ⓘ (O76): its perimeter — the liquid markets read, one per instrument —, its instant,
     and what it is not."""
     n, read = doc["markets_listed"], doc["markets_read"]
-    who = f"the {n} markets" if read == n else f"{read} of the {n} markets"
+    #: THE FOUR CLASSES NAMED (review of 5d6e45b8): Pre-IPO, Rates and the markets of no type are not counted
+    who = f"the {n} crypto, stock, commodity and FX markets" if read == n else \
+        f"{read} of the {n} crypto, stock, commodity and FX markets"
     floor = f"${(pivot4h.LIQUIDITY_FLOOR / 1_000_000).normalize():f}M"
     return (f"Overall reads {who} listed on Hyperliquid with more than {floor} of 24h volume, one per instrument, on "
             f"their Daily close of {_day(doc['close_ms'])}. Computed {_instant(doc['at_ms'])}. Our liquid universe, not "
