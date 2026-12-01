@@ -99,13 +99,21 @@ def _close(root, hour, now_ms, *, read, post, clock, pacer, seams) -> int:
     #: THE PASS'S OWN CAPTURE, with the markets' size decimals and fees: the price grid and the costs of the plans
     #: (a retry of the same close reuses what its first attempt froze, `hypotheses_pass.frozen_close`)
     t0 = time.monotonic()
-    try:
-        now_capture = seams.get("capture_read", capture.read)(
-            post=post, clock=clock, sizes=True, pacer=pacer, known=capture.latest(root, now_ms=now_ms))
-    except capture.Unavailable as exc:
-        logging.warning("close %d: no capture (%s) — only what a first attempt froze can serve", hour, exc)
-        now_capture = {}
-    logging.info("close %d: capture read in %.0f s", hour, time.monotonic() - t0)
+    stored = capture.latest(root, now_ms=now_ms)
+    #: THE STORED CAPTURE AND THE LAST CLOSE'S SIZE DECIMALS AND FEES, read whole only when they cannot serve
+    #: (`hypotheses_pass.capture_for_close`: once a day, a new listing, no recent capture)
+    now_capture = hp.capture_for_close(hour, stored=stored, last_frozen=hp.last_frozen(root),
+                                       living=hp.living_coins(hp.registry.read(root, hp.SYSTEM)))
+    if now_capture is not None:
+        logging.info("close %d: the stored capture and the last close's size decimals and fees, nothing read", hour)
+    else:
+        try:
+            now_capture = seams.get("capture_read", capture.read)(
+                post=post, clock=clock, sizes=True, pacer=pacer, known=stored)
+        except capture.Unavailable as exc:
+            logging.warning("close %d: no capture (%s) — only what a first attempt froze can serve", hour, exc)
+            now_capture = {}
+        logging.info("close %d: capture read in %.0f s", hour, time.monotonic() - t0)
 
     def progress(done, total, coin):
         if done % 10 == 0 or done == total:
