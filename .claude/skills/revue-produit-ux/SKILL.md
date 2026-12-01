@@ -236,8 +236,9 @@ et le sort des constats.
   hypothèse et information non vérifiée.
 - **L'ergonomie, sur chaque écran nouveau ou modifié** (Vincent, 2026-12-01 : « je veux dire sur tous les nouveaux
   ecrans et ceux que tu modifies pour la revue d'ergonomie ») : il juge en product designer exigeant, contre des produits
-  de référence nommés (Hyperliquid, Binance, TradingView, Coinglass, Robinhood, Revolut, Coinbase ; Linear, Stripe,
-  Vercel pour l'Admin), le parcours geste par geste (ouvrir, comprendre, choisir, agir, revenir), la hiérarchie (ce que
+  de référence nommés, d'abord ceux du benchmark du projet (`openinterests-reviews/78-discovery-retail/REFERENCES.md` :
+  pump.fun, Fomo, l'app Hyperliquid ; Vincent, 2026-12-01 : « appuie-toi sur les apps qu'on a déjà benchmark »), puis
+  Binance, TradingView, Coinglass, Robinhood, Revolut, Coinbase ; Linear, Stripe, Vercel pour l'Admin, le parcours geste par geste (ouvrir, comprendre, choisir, agir, revenir), la hiérarchie (ce que
   l'œil lit d'abord), les proportions et l'équilibre visuel (taille relative des mots, des chiffres, des barres et des
   marges ; captures regardées à l'échelle 1, jamais réduites) et, pour chaque élément affiché, la question « sert-il une décision ? » — une cellule ne porte que
   son chiffre (le titre dit la métrique), une source ou une précision secondaire vit derrière un ⓘ, rien de décoratif ni
