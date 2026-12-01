@@ -120,8 +120,12 @@ jobs:
           # a small selection stays in one; every test lands in exactly one part (tests/proof_plugin.py, `--shard`)
           parts() { printf '['; seq -s, 1 "$1" | tr -d '\n'; printf ']'; }
           F=$(sed -n 's/^files=//p' /tmp/selected); J=$(sed -n 's/^journeys=//p' /tmp/selected)
+          B=$(sed -n 's/^browser=//p' /tmp/selected)
           if [ "$F" = ALL ]; then NF=4; elif [ "$F" = NONE ]; then NF=1; else n=$(echo "$F" | wc -w); NF=$(( n < 12 ? 1 : n < 60 ? 2 : 3 )); fi
-          if [ "$J" = ALL ]; then NJ=4; elif [ "$J" = NONE ]; then NJ=2; else n=$(echo "$J" | wc -w); NJ=$(( n < 4 ? 1 : n < 10 ? 2 : 4 )); fi
+          # the journeys job also plays the browser tests of the selected render files (scripts/ci_select.py, `browser`):
+          # its parts count both lists
+          NB=0; if [ "$B" != NONE ]; then NB=$(echo "$B" | wc -w); fi
+          if [ "$J" = ALL ]; then NJ=4; elif [ "$J" = NONE ] && [ "$NB" -eq 0 ]; then NJ=2; else n=$(( NB + $([ "$J" = NONE ] && echo 0 || echo "$J" | wc -w) )); NJ=$(( n < 4 ? 1 : n < 10 ? 2 : 4 )); fi
           echo "fast_k=$NF" >> "$GITHUB_OUTPUT"; echo "fast_parts=$(parts $NF)" >> "$GITHUB_OUTPUT"
           echo "journey_k=$NJ" >> "$GITHUB_OUTPUT"; echo "journey_parts=$(parts $NJ)" >> "$GITHUB_OUTPUT"
           NH=$(( $(echo $HEAVY | wc -w) >= 3 ? 2 : 1 ))
