@@ -93,8 +93,9 @@ def test_a_gesture_sent_with_the_idea_s_side_keeps_it(tmp_path, sdk_types):
 
 def test_the_idea_s_levels_on_the_chart_are_idea_stop_and_idea_target():
     got = idea_card.lines(_idea())
-    assert [(x["title"], x["name"]) for x in got] == [("Level", "20-candle low"), ("Idea stop", "Idea stop"),
-                                                      ("Idea target", "Idea target")]
+    #: its entry too (review 85): « Idea entry »
+    assert [(x["title"], x["name"]) for x in got] == [("Level", "20-candle low"), ("Idea entry", "Idea min sell"),
+                                                      ("Idea stop", "Idea stop"), ("Idea target", "Idea target")]
     #: each marked the idea's: the page draws them only while its card is open
     assert all(x["idea"] is True for x in got)
 
