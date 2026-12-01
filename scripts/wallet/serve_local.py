@@ -67,11 +67,9 @@ def refuse_machine() -> None:
 
 def prepare(data: Path, origin: str) -> Path:
     """The scratch folder, emptied, the synthetic day in it and its pages rendered; returns the site's folder."""
-    from openinterests.market import capture
     from openinterests.account import files as account_files
-    from openinterests.app import columns
     from openinterests.execution import network
-    from openinterests.app import ui
+    from openinterests.app import pages
     from openinterests.app import strategy_pages as spages
     from tests.test_strategies_ideas_page import NOW, real_day
     if data.exists():
@@ -83,11 +81,9 @@ def prepare(data: Path, origin: str) -> Path:
     (root / network.current() / "state.json").write_text(json.dumps({"account": NOBODY}))
     with account_files.account(NOBODY):                     # the scene's files are the service's trader's
         real_day(root)
-    cap = capture.latest(root, now_ms=NOW)
-    with account_files.common():
-        files = ui.pages([], capture=cap, now_ms=NOW, held={}, config=columns.default(), common=True)
-    from openinterests.market import chart
-    files[chart.LIBRARY_FILE] = chart.library()                 # the chart's library, as `common_pages` serves it (#1416)
+    #: THE COMMON PASS ITSELF (`pages.common_pages`: Markets, the Home, the chart's library…), never a copy of it: the
+    #: trial's copy rendered no Home (lot H1), the site's root led to an account page's Connect frame
+    files = pages.common_pages(root, rendered_ms=NOW)
     with account_files.account(NOBODY):                     # Ideas and Library: the trader no one, nothing personal
         files.update(spages.render(root, now_ms=NOW))
     for rel, text in files.items():
