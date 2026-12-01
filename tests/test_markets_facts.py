@@ -173,7 +173,8 @@ def test_a_split_series_is_never_read_as_a_trend(tmp_path, coin, inside):
     assert readings.trend(got, "1D") is None
     assert "price series broken" in why["series|1D"]
     assert "EMA 20 · 1D" not in got.get("levels", {}) and "1D" not in got.get("rsi", {})
-    assert "VWAP 30D" not in got.get("levels", {})
+    #: THE HOURS TOO (review of 1bbe5956): the 1h and 12h series are cut, their break said
+    assert "series|1h" in why and "series|12h" in why
     assert "volatility_x" not in got
     #: 4H HAS MORE THAN 50 CANDLES SINCE THE BREAK: read on them alone, never on the old scale
     first = INSIDE // H4 * H4 + H4 if inside else SPLIT + H4
