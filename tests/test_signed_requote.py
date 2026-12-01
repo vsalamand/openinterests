@@ -78,8 +78,8 @@ def test_a_press_after_the_ask_rose_past_the_limit_sends_nothing_and_shows_the_n
     assert f'<div class="why">{WORDS}</div>' in panel
     assert f'data-go="place" data-quote="{new["id"]}">Place order</button>' in panel
     assert 'data-signed="1"' in panel and 'data-requote' not in panel and 'data-go="confirm"' not in panel
-    assert re.search(r'<div class="hr chg"><span>Size</span><b><s>[^<]+</s>', panel)
-    assert re.search(r'<div class="hr chg"><span>RR</span><b><s>[^<]+</s>', panel)
+    assert re.search(r'<div class="hr chg"><span>Size(?:<button[^>]*>.*?</button>)?</span><b><s>[^<]+</s>', panel)
+    assert re.search(r'<div class="hr chg"><span>RR(?:<button[^>]*>.*?</button>)?</span><b><s>[^<]+</s>', panel)
     assert rows(panel)["Risk"].startswith("$")                # sized on the same risk: unmarked when unchanged
     assert rows(panel)["Stop"] == "$10.000" and rows(panel)["Target"] == "$12.000"
     #: SHOWN AGAIN AT ANY REDRAW, never re-quoted under the trader's eyes

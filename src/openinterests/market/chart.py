@@ -395,7 +395,13 @@ function oiHeldNames(el, c, s, xs) {
     var n = document.createElement("span"); n.className = "oiheld"; n.textContent = x.title; n.hidden = true;
     //: A POSED LINE'S NAME IN ITS ROLE'S COLOUR (R3, reviews/47): Stop loss red, Target green, Entry blue — the position's
     //: Liquidation amber, as its line (Vincent, 2026-11-25)
-    var col = x.key === "Stop" || x.key === "Proposed" ? "#ff7b72" : x.key === "Target" ? "#56d4b0" : x.key === "Liquidation" ? "#F0A93B" : "#9ecbff";
+    //: AND AN IDEA'S, BY ITS LINE'S COLOUR (review 85's next lot: « Idea stop », « Idea target » and « 20-candle high »
+    //: read the entry's blue; pushed apart by levels close together, a name kept no tie to its line): red, green, amber,
+    //: grey as their lines, the entries' blue
+    var line = String(x.color || "").toUpperCase();
+    var col = x.key === "Stop" || x.key === "Proposed" || line === "#FB7185" ? "#ff7b72"
+            : x.key === "Target" || line === "#4ADE80" ? "#56d4b0" : x.key === "Liquidation" || line === "#F0A93B" ? "#F0A93B"
+            : line === "#8B8B93" ? "#C9C9C4" : "#9ecbff";
     n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:" + col + ";" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
     el.appendChild(n); return n; });
@@ -403,6 +409,7 @@ function oiHeldNames(el, c, s, xs) {
   //: « Limit » of its rest, one under the other
   //: NEVER OVER THE LEGEND (independent review of df7f6d4b: « Target » over the OHLC line on a phone): under it
   function place() { var hgt = el.clientHeight, lg = el.querySelector(".ohlc"), last = lg ? lg.offsetTop + lg.offsetHeight - 14 : -99;
+    var dd = c.oiLast ? s.data() : [], py = dd.length ? s.priceToCoordinate(dd[dd.length - 1].close) : null;
     xs.map(function (x, k) { var o = (window.oiHeldOverride || {})[x.key];
       return {k: k, y: s.priceToCoordinate(o && o.price ? o.price : x.price)}; })
       .sort(function (a, b) { return (a.y === null ? 1e9 : a.y) - (b.y === null ? 1e9 : b.y); })
@@ -410,7 +417,11 @@ function oiHeldNames(el, c, s, xs) {
         //: A LIMIT CHOSEN AT THE TRADE NAMED AT ONCE (`oiHeldName`), never at the next render only
         t.textContent = (window.oiHeldNameOf || {})[xs[q.k].key] || xs[q.k].title;
         t.hidden = q.y === null || q.y < 17 || q.y > hgt; if (t.hidden) return;
-        var top = Math.max(Math.round(q.y + 2), last + 16); last = top; t.dataset.y = top; t.style.top = top + "px"; });
+        //: NEVER ON THE PRICE'S LINE (independent review of lot 2, finding 3: « Idea max buy » laid on the dashed live
+        //: price as the price neared it, read as its name): a name the price's line would cross goes above its own line
+        var top = Math.round(q.y + 2);
+        if (py !== null && py > top - 3 && py < top + 18 && q.y - 17 > last + 16) top = Math.round(q.y - 17);
+        top = Math.max(top, last + 16); last = top; t.dataset.y = top; t.style.top = top + "px"; });
     oiSpaceNames(el);
     var st = c.oiHeld && c.oiHeld.Stop, gy = st ? s.priceToCoordinate(st.options().price) : null, ps = 0;
     try { ps = c.priceScale("right").width(); } catch (e) {}
@@ -611,7 +622,7 @@ function oiDrawChart(el, p, o) {
     //: A LINE NAMED BY ITS PAYLOAD ONLY (the full proof of 58021c7a: a fallback to its role's name laid « Stop », « Target »
     //: on the trade pages, whose plan says them on the axis — `test_entry_choice_page`): the asset page names each of its
     //: lines itself (`asset_page.chart_payload`, `idea_card.lines`, `market_page.held_lines`)
-    if (l.name) named.push({key: l.title, price: price, title: l.name}); });
+    if (l.name) named.push({key: l.title, price: price, title: l.name, color: l.color}); });
   //: AN OPEN POSITION'S STOP DRAGGED (framing 84; Vincent, 2026-11-30: « Garde le stop en vigueur identifiable jusqu'à la
   //: confirmation par Hyperliquid »): THE PRICE PROPOSED ITS OWN LINE (`oiPropose`), never the stop in force's — which
   //: stays where Hyperliquid's read puts it, named « Stop loss », dashed —: long dashes, « New stop », while it is chosen,
@@ -1066,6 +1077,9 @@ function oiTimeframes(el, bar, p) {
     else if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
     if (k && chart.oiLegend) chart.oiLegend();
     if (k && chart.oiIndN) oiIndData(chart);
+    //: THE NAMES PLACED AGAIN AS THE PRICE MOVES (independent review of lot 2, second pass: a name kept off the price's
+    //: line at the opening, the live price climbing onto it later)
+    if (k && chart.oiPlaceNames) requestAnimationFrame(chart.oiPlaceNames);
   });
   //: THE CANDLES SINCE THE LAST ONE DRAWN, READ AGAIN ON THE SAME CHART (independent review of df7f6d4b): the page
   //: asks it each minute — the unit, the zoom and the plan's lines kept

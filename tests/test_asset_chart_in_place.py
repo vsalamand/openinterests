@@ -79,7 +79,7 @@ def test_a_market_quote_is_requoted_while_seen(tmp_path, sdk_types, browser):
     p.on("request", lambda r: views.append(r.url) if "/api/asset/view" in r.url else None)
     p.goto(srv.url())
     assert p.locator('#oiprep [data-row="entry"]').count() == 0
-    assert p.inner_text('#oiprep .hr:has-text("RR") b') == "≈ 3.0"
+    assert p.inner_text('#oiprep .hr:has-text("RR") b') == "3.0"
     n = len(views)
     p.clock.run_for(10_500)
     p.wait_for_timeout(300)
