@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "47fb94ef441d0e1796133b54d05c4efc44d17be21a06844635a6ffc3fd024885",
+  "rec-markets": "e30bad13e2266b579a29f357c350566b6f9e201de6e8e7032a0f4d5c54d34865",
   "rec-trade-page-conditions-roles": "87a88f59dfe1d0c27367d971e1650eb28eee48c4b75119f8389c3f5f4464b98f",
   "rec-trade-page-conditions": "1855d13c938215694485f975a3cf444ff2279c9338f0ec3e621f51ea24c8f2cd",
   "rec-trade-page-thesis-exit": "b9bc8376b5bcb7536bd253288ede33ade2698a138c456db4343a54cd62581cde",
@@ -654,5 +654,16 @@
   "from": "PR #1558, écrans construits des lots 1 et 2 (page https://claude.ai/artifact/DLkBXLDWKdKbDoqvBHBcNt, 2026-11-27)",
   "head": "c1608a0e",
   "status": "validated by Vincent, 2026-11-27"
+ },
+ "flow-coverage-83": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« OK sur 0ba2229a. »",
+  "pages": [
+   "rec-markets"
+  ],
+  "from": "Couverture des flux, page https://claude.ai/artifact/TSxkRQpGYnBRYmGZ4qXAJx v2 (83-couverture-flux/validation.html), 2026-12-01",
+  "head": "0ba2229a",
+  "status": "validated by Vincent, 2026-12-01"
  }
 }

@@ -29,6 +29,13 @@ def symbol(coin: str) -> "str | None":
     return LIST["symbols"].get(coin)
 
 
+def facts_symbol(coin: str) -> "str | None":
+    """THE PERPETUAL MARKETS' FACTS PASS READS (framing 83 §6 step 1): the strategies' list, then Markets' own section —
+    the HIP-3 dexes' contracts, TradFi included, each mapped by the instrument both venues publish (O73). Read by the
+    facts pass alone: the strategies read `symbol`."""
+    return symbol(coin) or ((LIST.get("markets") or {}).get("symbols") or {}).get(coin)
+
+
 def name(coin: str) -> "str | None":
     """« Binance USDⓈ-M TAOUSDT », or None when the contract has no source."""
     s = symbol(coin)
@@ -61,10 +68,27 @@ SPOT_KLINES = f"{SPOT_HOST}/api/v3/klines"
 SPOT_STEP = dict(STEP, **{"12h": 12 * 3_600_000})
 
 
+#: THE REASON A MARKET WITHOUT A BINANCE SPOT PAIR IS NOT READ (the spot flow's rule tells it from a read that failed)
+NO_SPOT_PAIR = f"no {SPOT_NAME} pair"
+
+
 def spot_symbol(coin: str) -> "str | None":
     from openinterests.market.spot import lists
     got = lists.source(coin, "binance-spot")
     return None if got is None else got[0]
+
+
+def facts_spot_symbol(coin: str) -> "str | None":
+    """THE SPOT PAIR MARKETS' FACTS PASS READS: the strategies' list, then Markets' own section (`xyz:EUR` by EURUSDT,
+    framing 83 §6 step 1 bis)."""
+    from openinterests.market.spot import lists
+    got = lists.facts_source(coin, "binance-spot")
+    return None if got is None else got[0]
+
+
+def facts_spot_rows(coin: str, interval: str, start_ms: int, end_ms: int, *, get=_get) -> dict:
+    """`spot_rows` on the pair Markets' facts pass reads (`facts_spot_symbol`): the same one request, the same rows."""
+    return spot_rows(coin, interval, start_ms, end_ms, get=get, pair=facts_spot_symbol(coin))
 
 
 def spot_name(coin: str) -> "str | None":
@@ -72,12 +96,12 @@ def spot_name(coin: str) -> "str | None":
     return None if s is None else f"{SPOT_NAME} {s}"
 
 
-def spot_rows(coin: str, interval: str, start_ms: int, end_ms: int, *, get=_get) -> dict:
+def spot_rows(coin: str, interval: str, start_ms: int, end_ms: int, *, get=_get, pair: "str | None" = None) -> dict:
     """{candle open ms: (net taker delta in base units, quote volume $, net taker delta $)} of the Binance spot candles
     closed by `end_ms` — taker buy − (volume − taker buy), in base and in quote. One request (at most 1 000 candles)."""
-    s = spot_symbol(coin)
+    s = pair or spot_symbol(coin)
     if s is None:
-        raise Unavailable(f"no {SPOT_NAME} pair")
+        raise Unavailable(NO_SPOT_PAIR)
     step = SPOT_STEP[interval]
     try:
         rows = get(f"{SPOT_KLINES}?symbol={s}&interval={interval}&startTime={start_ms}&endTime={end_ms - 1}&limit=1000")
