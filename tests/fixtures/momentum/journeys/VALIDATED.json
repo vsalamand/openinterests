@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "435698c75054d2721573669b5deaec9f1ac831a2c6a1f2b081e7c0a6a0b3f1c1",
-  "journeys-wait-page-b": "baaaf3b1fc70ad4e20a655142ef06e2d27356da5a6617862ed5cf030267b4288",
-  "journeys-wait-page-c": "13fb4ca2e7bc8b2eb97de2d3b54ba28df95e11d066fc4e13fd1fdca4aab5bb0e"
+  "journeys-positions-orders": "82e56fcfe5a9c4ca3c6b8fef9ea18584d4926ee4ae175c52b7d6ebb31025d393",
+  "journeys-wait-page-b": "5f763655efae1eb1f2109b81fd17cbf525a087c027427c22bfe0ab686566fec0",
+  "journeys-wait-page-c": "b530993fd9c2a361020e4562eb39a231c2398a09057a609cecfc83d9880ca850"
  },
  "validated": {
   "by": "Vincent",
@@ -288,5 +288,18 @@
   "from": "#1568 (lots 3 and 4 of framing 74, contract R8), 7 screens on https://claude.ai/artifact/MBsgk6aqEFkMaZa2xxN9y4 v3",
   "head": "eb5175c9",
   "status": "validated by Vincent, 2026-11-29"
+ },
+ "home-h1-integrated": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« je te délègue »",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "lot H1, the integrated Home: its navigation bar on every page, 77-trade-like-a-machine/v2/build/H1/integrated/validation.html, delegated by Vincent on 2026-12-01",
+  "head": "5a677d12",
+  "status": "validated by Vincent, 2026-12-01"
  }
 }

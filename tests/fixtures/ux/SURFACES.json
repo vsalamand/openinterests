@@ -328,6 +328,7 @@
   "patterns": [
    "connect.html",
    "fiche-{id}.html",
+   "home/index.html",
    "journal.html",
    "lwc.js",
    "market-{id}.html",
@@ -591,6 +592,21 @@
      "manifest": "tests/fixtures/strategies_ideas/web/VALIDATED.json",
      "states": [
       "watchlist-profile"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/app/home_page.py::page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/home/web/VALIDATED.json",
+     "states": [
+      "home-none",
+      "home-one",
+      "home-out",
+      "home-several",
+      "home-stale",
+      "home-watching"
      ]
     }
    ]
