@@ -592,3 +592,65 @@ def test_a_cold_close_has_the_hour_never_the_quarter():
     import re
     unit = (ROOT / "deploy" / "openinterests-hypotheses.service").read_text()
     assert 2700 <= int(re.search(r"^TimeoutStartSec=(\d+)$", unit, re.M).group(1)) < 3600
+
+
+class Consistent(Venue):
+    """A venue whose 4h and Daily candles are its hours composed, as Hyperliquid's are (`candles.compose`)."""
+
+    def __init__(self, hourly, missing=()):
+        super().__init__(hourly)
+        self.series["1h"] = [x for x in hourly if x["t"] not in set(missing)]
+        for interval, step in (("4h", H4), ("1d", DAY)):
+            blocks = sorted({x["t"] // step * step for x in hourly})
+            self.series[interval] = [cd.compose([y for y in hourly if y["t"] // step * step == t], t) for t in blocks]
+
+
+def _walk_hours(start, n):
+    """`n` hours of a seeded walk from `start`: distinct candles, so that a composition gone wrong shows."""
+    import random
+    rnd, out, c = random.Random(7), [], D(100)
+    for i in range(n):
+        o, c = c, (c * (1 + D(str(round(rnd.uniform(-0.5, 0.5), 3))) / 100)).quantize(D("0.001"))
+        out.append({"t": start + i * H, "o": o, "h": max(o, c) + D("0.1"), "l": min(o, c) - D("0.1"), "c": c,
+                    "v": D(rnd.randint(1, 9))})
+    return out
+
+
+@pytest.mark.parametrize("at", [T0 + 30 * DAY + 8 * H, T0 + 31 * DAY], ids=["4h close", "a day's close"])
+def test_the_candles_composed_from_the_hours_are_the_venues_own(tmp_path, at):
+    """Review of the fix, finding 1: the engine is given the same candles as before — the 4h and Daily tails composed
+    from the hours kept equal the venue's, at an ordinary 4h close and at a day's; one REST read a market, warm."""
+    hours = _walk_hours(T0, 40 * 24)
+    venue = Consistent(hours)
+    hp.candles_at(tmp_path, "TEST", now_ms=at - 2 * H4, read=venue)                  # warm: the series kept
+    venue.calls.clear()
+    got = hp.candles_at(tmp_path, "TEST", now_ms=at, read=venue)
+    warm = list(venue.calls)
+    plain = hp.candles_at(tmp_path / "rest", "TEST", now_ms=at, read=venue)          # read whole, never composed
+    #: the series kept warm hold more history than a whole read (`kept_candles.KEEP_OF`): their common tails are equal
+    assert got["four_hours"][-150:] == plain["four_hours"][-150:] and len(got["four_hours"]) >= 150
+    assert got["daily"][-30:] == plain["daily"][-30:] and got["daily"][-1]["t"] + DAY <= at
+    assert got["hourly"][-300:] == plain["hourly"][-300:]
+    assert warm == [("TEST", "1h")]
+
+
+def test_a_missing_hour_is_never_composed_short_the_venue_answers(tmp_path):
+    hours = _walk_hours(T0, 40 * 24)
+    at = T0 + 30 * DAY + 8 * H
+    gap = at - 3 * H
+    venue = Consistent(hours, missing=[gap])
+    hp.candles_at(tmp_path, "TEST", now_ms=at - 2 * H4, read=venue)
+    venue.calls.clear()
+    got = hp.candles_at(tmp_path, "TEST", now_ms=at, read=venue)
+    assert ("TEST", "4h") in venue.calls                                               # REST, never a short candle
+    assert got["four_hours"][-1] == next(x for x in venue.series["4h"] if x["t"] == at - H4)
+
+
+def test_a_pass_killed_at_its_limit_never_restarts_in_the_first_minutes_of_an_hour():
+    """Review of the fix, finding 2: started at :03, killed at its limit, restarted after RestartSec — never before
+    the venue has closed the hour's candles (the timer's three minutes)."""
+    import re
+    unit = (ROOT / "deploy" / "openinterests-hypotheses.service").read_text()
+    limit = int(re.search(r"^TimeoutStartSec=(\d+)$", unit, re.M).group(1))
+    again = int(re.search(r"^RestartSec=(\d+)$", unit, re.M).group(1))
+    assert (3 * 60 + limit + again) % 3600 >= 3 * 60
