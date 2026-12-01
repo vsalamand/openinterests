@@ -65,6 +65,10 @@ INVALIDATED, OUT_OF_WINDOW, TREND_TURNED = "invalidated", "level_out_of_window",
 STOP_TOO_FAR, NO_TARGET, TARGET_IN_ZONE, RR_BELOW = ("stop_too_far", "no_target", "target_in_entry_zone",
                                                       "net_rr_below_minimum")
 MARKET_TAKEN = "market_taken"
+#: A BREAK'S EVENT ON A CLOSE NOT JUDGED IN ITS OWN PASS: never confirmed on a later close
+EVENT_NOT_JUDGED = "event_not_judged"
+#: A PLAN WHOSE DATA WAS NOT READ (constructor's reading Q-REFUSAL-ORDER: « non lu » first)
+NOT_READ_PLAN = "not_read"
 #: THE READY IDEA'S ENDS, the ones the product's ideas already have (`trade_ideas`: `stop`, `target`, `validity`, `late`;
 #: `sent` is the user's, outside this computation) and the invalidation (§4)
 STOP, TARGET, VALIDITY, LATE = "stop", "target", "validity", "late"
@@ -234,18 +238,39 @@ def same_structure(h: dict, born: dict) -> bool:
 
 # -- the confirmation and the plan (§4, §5) --------------------------------------------------------------------------
 
-def confirmed(h: dict, four_hours: list) -> "int | None":
+def first_close_event(h: dict, four_hours: list, since_ms: int) -> "tuple | None":
+    """THE FIRST CLOSE, AFTER `since_ms`, BEYOND THE INVALIDATION — or, for a Break, beyond its level — on the closed
+    candles: `(INVALIDATED | CONFIRMED, index)`, or None. A close not judged in its own pass is never skipped: a later
+    judgment sees it, and never takes a later close for the first one."""
+    s = SIDES[h["side"]]
+    inv, level = D(h["invalidation"]), D(h["level"])
+    for i, x in enumerate(four_hours):
+        if x["t"] + H4 <= since_ms:
+            continue
+        if _beyond(inv, x["c"], s):
+            return INVALIDATED, i
+        if h["scenario"] == BREAK and _beyond(x["c"], level, s):
+            return CONFIRMED, i
+    return None
+
+
+def confirmed(h: dict, four_hours: list, *, band) -> "int | None":
     """The index of the contact candle a Bounce's confirmation reads, or -1 for a Break, when the last closed candle
     confirms the hypothesis born at `h["born_ms"]` (§4): a Break, the first 4h close beyond the level; a Bounce, a
-    candle after the birth touching the level within its tolerance without a close beyond that margin, then the first
-    close beyond that contact candle's extreme. None otherwise."""
+    candle after the birth touching the level within `band` — half the 4h ATR OF THE JUDGED CLOSE (O65, decided by
+    Vincent 2026-11-30: the oracle's reading of §4; None when that ATR is not read: no confirmation) — without a close
+    beyond that margin, then the first close beyond that contact candle's extreme. None otherwise. The hypothesis's
+    invalidation stays the one written at birth (O56)."""
     s = SIDES[h["side"]]
     k, last = four_hours, len(four_hours) - 1
     c = k[last]["c"]
     level = D(h["level"])
     if h["scenario"] == BREAK:
-        return -1 if _beyond(c, level, s) else None
-    tol = D(h["tolerance"])
+        first = first_close_event(h, k, h["born_ms"])
+        return -1 if first == (CONFIRMED, last) else None
+    if band is None:
+        return None
+    tol = D(str(band))
     ext, far = ("h", "l") if s > 0 else ("l", "h")
     touches = [j for j in range(last) if k[j]["t"] + H4 > h["born_ms"] and not _beyond(k[j][far], level + s * tol, s)]
     if not touches:
@@ -311,17 +336,19 @@ def plan(h: dict, four_hours: list, daily: list, lv: list, j: int, *, step_of, f
             return {"refused": STOP_TOO_FAR, "why": "no fine pivot against the move"}
         pivot = fine[-1][1]
     else:
-        far = "l" if s > 0 else "h"
-        pivot = min(x[far] for x in k[j:]) if s > 0 else max(x[far] for x in k[j:])
+        #: « un pas de prix au-delà du plus bas du contact » (§5): the contact candle's own extreme, nothing after it
+        pivot = k[j]["l"] if s > 0 else k[j]["h"]
     stop = pivot - s * step_of(pivot)
     out = {"close": c, "stop": stop, "valid_until_ms": close_ms + p["ready_validity_4h"] * H4}
+    target, kind = _target(h, k, daily, lv, c, s, close_ms)
+    if kind == NOT_READ_PLAN:
+        return dict(out, refused=NOT_READ_PLAN, why="Daily candles not read: the higher scale is unknown")
     if not _beyond(c, stop, s) or abs(c - stop) / c > p["max_stop_distance"]:
         return dict(out, refused=STOP_TOO_FAR)
     worst = entry_bound(c, stop, s, p)
     #: W OFF THE PRICE GRID (constructor's reading Q-GRID): rounded toward the inside of the zone, never past its bound
     step = D(str(step_of(worst)))
     worst = (worst / step).to_integral_value(rounding=ROUND_FLOOR if s > 0 else ROUND_CEILING) * step
-    target, kind = _target(h, k, daily, lv, c, s, close_ms)
     out.update(worst=worst, target=target, target_kind=kind)
     if target is None:
         return dict(out, refused=NO_TARGET)
@@ -349,7 +376,15 @@ def _target(h, k, daily, lv, c, s, close_ms) -> tuple:
                   and not own & set(x["contacts"])), key=lambda x: s * x)
     if nxt:
         return nxt[0], "next strong level"
-    credible = _credible(_closed(daily, DAY, close_ms), close_ms, c, s)
+    closed_days = _closed(daily, DAY, close_ms)
+    try:
+        #: THE HIGHER SCALE READ WHOLE: closed Daily candles without a missing day, up to the last one closed
+        measures.require_closed(closed_days, DAY, close_ms)
+    except measures.Gap:
+        closed_days = []
+    if not closed_days:
+        return None, NOT_READ_PLAN                  # the higher scale unknown: never « no credible level »
+    credible = _credible(closed_days, close_ms, c, s)
     if credible:
         return credible[0], "credible higher-scale level"
     level, floor = D(h["level"]), D(h["floor"])
@@ -426,12 +461,20 @@ def count(verdicts: dict) -> tuple:
     return vs.count(FAVORABLE) - vs.count(UNFAVORABLE), vs.count(NOT_READ)
 
 
+#: THE ELEMENTS SHOWN, NEVER RANKED (O67): the relative strength, undefined in V1
+UNRANKED = ("relative_strength",)
+
+
 def rank(views: list) -> list:
     """THE MARKETS' HYPOTHESES IN VIEW, ranked (§6; O57): the Ready before the Watching; then the count, highest
     first; at an equal count the one with fewer elements not read; then the distance of its trigger to the price, in
-    Daily ATR, nearest first; the market's name last, so that the order never depends on the input's."""
+    Daily ATR, nearest first; the market's name last, so that the order never depends on the input's.
+
+    THE RELATIVE STRENGTH NEVER RANKS (O67, Vincent 2026-11-30: « exclue cet élément du calcul du rang, y compris du
+    départage par nombre d'éléments non lus, pour tous les marchés en V1 »): not implemented in V1, it would rank the
+    markets without a reference ahead; `elements` still says it « not read » for the Admin."""
     def key(v):
-        n, unread = count(v["elements"])
+        n, unread = count({k: x for k, x in v["elements"].items() if k not in UNRANKED})
         return (0 if v["state"] == READY else 1, -n, unread, v["distance_atr_daily"], v["coin"])
     return sorted(views, key=key)
 
@@ -509,6 +552,8 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
     if costs.get("fee_rate") is None:
         return unread("costs not evaluable: " + str(costs.get("reason")))
     lv = levels(window, atr_d, p)
+    #: A BOUNCE'S CONTACT BAND AT THIS CLOSE (O65): half the 4h ATR read at it, None when not read
+    band = None if atr_4 is None else p["bounce_tolerance_atr_4h"] * atr_4
     hyps = fold(lines, coin)
     new = []
     c = window[-1]["c"]
@@ -520,36 +565,68 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
         body["id"] = f"{rules['id']}/v{rules['version']}/{ident}/{event}"
         return body
 
-    # the theoretical positions first: a market freed at this close can take a new Ready idea at it
+    # 1. the Ready ideas' ends, first: an entry is never made at or after a definitive end (O66)
+    unread_ends = {}
+    for ident, x in hyps.items():
+        b = x["born"]
+        if x["ready"] is None or x["ended"] is not None:
+            continue
+        end = _idea_end(_thawed(b), x["ready"], window, hourly, close_ms)
+        if end["why"]:
+            new.append(line(ident, END, b, reason=end["why"], state=READY, ended_ms=end["at"],
+                            end_hour_ms=end["hour"], end_hour_known=end["hour_known"]))
+        elif end.get("not_read"):
+            unread_ends[ident] = end["not_read"]
+    hyps = fold(lines + new, coin)
+
+    # 2. the theoretical positions: a market freed at this close can take a new Ready idea at it
     for ident, x in hyps.items():
         if x["ready"] is not None:
             new += _trade(ident, x, head, rules, close_ms=close_ms, at_ms=at_ms, hourly=hourly, costs=costs,
                           funding=funding, window=window, p=p)
     hyps = fold(lines + new, coin)
 
-    # the hypotheses living at the previous close: confirmed, ended, or kept
+    # 3. the Watching hypotheses living at the previous close: ended, confirmed, or kept
+    last = len(window) - 1
     for ident, x in hyps.items():
         b = x["born"]
-        if b is None or x["ended"] is not None or b["close_ms"] >= close_ms:
+        if b is None or x["ended"] is not None or x["ready"] is not None or b["close_ms"] >= close_ms:
             continue
         h = _thawed(b)
         s = SIDES[h["side"]]
-        if x["ready"] is not None:
-            why, ended_ms = _idea_end(h, x["ready"], window, hourly, close_ms)
-            if why:
-                new.append(line(ident, END, b, reason=why, state=READY, ended_ms=ended_ms))
+        first = first_close_event(h, window, h["born_ms"])
+        if first is not None and first[0] == INVALIDATED:
+            #: the first close beyond the invalidation, judged now if its own pass did not
+            new.append(line(ident, END, b, reason=INVALIDATED, state=WATCHING,
+                            ended_ms=window[first[1]]["t"] + H4))
             continue
-        j = confirmed(h, window)
+        if h["contacts"][-1] < window[0]["t"]:
+            new.append(line(ident, END, b, reason=OUT_OF_WINDOW, state=WATCHING))
+            continue
+        if trend_4h is None:
+            continue                                  # not read: no confirmation at this close (`not_read` says it)
+        if trend_4h == ("down" if s > 0 else "up"):
+            new.append(line(ident, END, b, reason=TREND_TURNED, state=WATCHING))
+            continue
+        if first is not None and first[1] != last:
+            #: a Break's first close beyond its level fell on a close not judged: never confirmed on a later one
+            new.append(line(ident, END, b, reason=EVENT_NOT_JUDGED, state=WATCHING,
+                            ended_ms=window[first[1]]["t"] + H4))
+            continue
+        if h["scenario"] == BOUNCE and band is None:
+            continue                                  # the contact band not read at this close (O65): not judged
+        j = confirmed(h, window, band=band)
         if j is not None:
             taken = _taken(fold(lines + new, coin))
             pl = plan(h, window, daily, lv, j, step_of=step_of, fee_rate=costs["fee_rate"], p=p, close_ms=close_ms)
-            #: THE REFUSALS' ORDER (constructor's reading Q-REFUSAL-ORDER): the market taken, then the plan's own
-            if taken is not None:
-                new.append(line(ident, END, b, reason=MARKET_TAKEN, state=WATCHING, taken_by=taken,
-                                plan={k_: _s(v) for k_, v in pl.items() if k_ != "refused"}))
+            kept = {k_: _s(v) for k_, v in pl.items() if k_ != "refused"}
+            #: THE REFUSALS' ORDER (constructor's reading Q-REFUSAL-ORDER): not read, the market taken, the plan's own
+            if pl.get("refused") == NOT_READ_PLAN:
+                new.append(line(ident, END, b, reason="plan refused: " + NOT_READ_PLAN, state=WATCHING, plan=kept))
+            elif taken is not None:
+                new.append(line(ident, END, b, reason=MARKET_TAKEN, state=WATCHING, taken_by=taken, plan=kept))
             elif "refused" in pl:
-                new.append(line(ident, END, b, reason="plan refused: " + pl["refused"], state=WATCHING,
-                                plan={k_: _s(v) for k_, v in pl.items() if k_ != "refused"}))
+                new.append(line(ident, END, b, reason="plan refused: " + pl["refused"], state=WATCHING, plan=kept))
             else:
                 at_conf = {"participation": context.get("participation_4h"),
                            "positioning": context.get("positioning_4h")}
@@ -563,12 +640,6 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
                 sig["id"] = f"{rules['id']}/v{rules['version']}/{ident}/signal"
                 new.append(sig)
             continue
-        if _beyond(D(h["invalidation"]), c, s):
-            new.append(line(ident, END, b, reason=INVALIDATED, state=WATCHING))
-        elif h["contacts"][-1] < window[0]["t"]:
-            new.append(line(ident, END, b, reason=OUT_OF_WINDOW, state=WATCHING))
-        elif trend_4h == ("down" if s > 0 else "up"):
-            new.append(line(ident, END, b, reason=TREND_TURNED, state=WATCHING))
 
     # the hypotheses derived at this close: born once, never twice, never again once ended (O56)
     known = [_thawed(x["born"]) for x in fold(lines + new, coin).values() if x["born"] is not None]
@@ -586,8 +657,11 @@ def judge(coin: str, *, rules: dict, close_ms: int, at_ms: int, four_hours: list
 
     hyps = fold(lines + new, coin)
     living = [dict(_thawed(x["born"]), identity=i, state=READY if x["ready"] is not None else WATCHING,
+                   contact_band=band if x["born"]["scenario"] == BOUNCE else None,
                    ready=x["ready"],
-                   execution=None if x["ready"] is None else execution(x["ready"]["plan"], x["born"]["side"], c))
+                   execution=None if x["ready"] is None else (
+                       {"state": NOT_READ, "toward": None, "why": unread_ends[i]} if i in unread_ends
+                       else execution(x["ready"]["plan"], x["born"]["side"], c)))
               for i, x in hyps.items() if x["born"] is not None and x["ended"] is None]
     v = view(coin, living, context, c, atr_d)
     if v is not None:
@@ -627,44 +701,128 @@ def view(coin: str, living: list, context: dict, close, atr_daily) -> "dict | No
 
 # -- the Ready idea's ends and its theoretical position (§4, §5; O58) -------------------------------------------------
 
-def _idea_end(h: dict, ready: dict, window: list, hourly: list, close_ms: int) -> tuple:
+def _idea_end(h: dict, ready: dict, window: list, hourly: list, close_ms: int) -> dict:
     """Why the Ready idea ends at this close (§4): on a closed 1h candle since its confirmation, its stop touched, its
     target touched, or THE PRICE PAST THE ZONE'S FAR EDGE TOWARD THE TARGET (`late`, every Ready: Vincent's D6
-    decision, `81-trading-intelligence/DECISIONS-2026-11-30.md` — « on ne court pas après le prix ») — in one candle
-    the stop, then the target, then `late` (`trade_ideas`' cautious order); then its invalidation closed beyond, its
-    validity reached. A return toward the stop ends nothing: the idea lives, out of its zone (`execution`).
-    `(why, instant it ended)`, `(None, None)` when it lives on."""
-    s = SIDES[h["side"]]
-    why, at = _touched(ready, hourly, close_ms)
-    if why:
-        return why, at
-    c = window[-1]["c"]
-    if _beyond(D(h["invalidation"]), c, s):
-        return INVALIDATED, close_ms
-    if close_ms >= int(ready["plan"]["valid_until_ms"]):
-        return VALIDITY, close_ms
-    return None, None
+    decision, `81-trading-intelligence/DECISIONS-2026-11-30.md` — « on ne court pas après le prix »); its invalidation
+    closed beyond; its validity reached. A return toward the stop ends nothing: the idea lives, out of its zone
+    (`execution`). `_ready_end`'s answer."""
+    return _ready_end(ready, h["invalidation"], hourly, window, close_ms)
 
 
-def _touched(ready: dict, hourly: list, until_ms: int) -> tuple:
-    """The first closed 1h candle, from the Ready's close to `until_ms`, touching its stop, its target or past its far
-    edge (`late`) — in that order within a candle; a target lies past the far edge, so a Ready idea ends `late` before it
-    — `(why, instant)`, or `(None, None)`."""
+def _ready_end(ready: dict, invalidation, hourly, four_hours, until_ms: int) -> dict:
+    """A Ready idea's first end up to `until_ms`, from closed candles only, whatever was judged before: `{why, at,
+    hour, hour_known}` — a touch (`_touched`); a 4h close beyond its invalidation, the first since its confirmation (a
+    close not judged in its own pass is never missed); its validity reached. The earliest wins; at one instant, a touch
+    first, so that `validity` is never written where a touch is proven. `hour`: the start of the hour the end occurred
+    in (O66: what may still be entered in it, `_entry_ok`). `{why: None}` while it lives; `{why: None, not_read: ...}`
+    when a missing candle — an hour, or a 4h candle since the confirmation — leaves it unknown and no certain end
+    precedes the gap."""
+    s = SIDES[ready["side"]]
+    fours = {x["t"]: x for x in four_hours}
+    #: THE 4h CANDLES COVER THE IDEA'S LIFE, every closed block from its confirmation (O59): else not read
+    gap4 = next((t for t in range(int(ready["close_ms"]), until_ms - H4 + 1, H4) if t not in fours), None)
+    touch = _touched(ready, hourly, four_hours, until_ms)
+    found = []
+    if touch["why"]:
+        found.append((touch["at"], 0, touch["why"], touch["hour"], touch["hour_known"]))
+    inv = D(str(invalidation))
+    beyond = next((x for x in four_hours if x["t"] + H4 > ready["close_ms"] and x["t"] + H4 <= until_ms
+                   and _beyond(inv, x["c"], s)), None)
+    if beyond is not None:
+        found.append((beyond["t"] + H4, 1, INVALIDATED, beyond["t"] + H4 - H, True))
+    until = int(ready["plan"]["valid_until_ms"])
+    if until_ms >= until:
+        found.append((until, 2, VALIDITY, until, False))         # nothing entered from the hour it ends at
+    unknown_from = min([t for t in (gap4, None if touch["read"] else touch["from"]) if t is not None], default=None)
+    if unknown_from is not None:
+        #: UNKNOWN IS NEVER « NOTHING HAPPENED »: only an end certain before the first candle not read stands
+        found = [f for f in found if f[0] <= unknown_from]
+        if not found:
+            what = "4h candle" if unknown_from == gap4 else "1h candle"
+            return {"why": None, "not_read": f"{what} {unknown_from} not read"}
+    if not found:
+        return {"why": None}
+    at, _rank, why, hour, known = min(found)
+    return {"why": why, "at": at, "hour": hour, "hour_known": known}
+
+
+def _touch_of(x: dict, pl: dict, s: int) -> "str | None":
+    """What a candle touched: its stop first, then past the far edge (`late` — the target lies past it: one no longer
+    enters, constructor's reading Q-LATE-TARGET), then its target; None."""
+    far, near = (x["h"], x["l"]) if s > 0 else (x["l"], x["h"])
+    if not _beyond(near, pl["stop"], s):
+        return STOP
+    if _beyond(far, pl["worst"], s):
+        return LATE
+    if not _beyond(pl["target"], far, s):
+        return TARGET
+    return None
+
+
+def _touched(ready: dict, hourly, four_hours, until_ms: int) -> dict:
+    """The first touch of a Ready idea's stop, far edge or target from its close to `until_ms`, hour by hour: `{why,
+    at, hour, hour_known: True, read: True}` — `at` the close of the hour that touched, `hour` its start. AN HOUR
+    MISSING IS NEVER « NOTHING TOUCHED »: the hours read before it count in order; then its closed 4h candle decides
+    for the remainder of the block — a touch it proves, not seen in the hours read, ended the idea in an hour not read
+    or later: dated at the close of the first later hour read that shows it, else at the 4h close; the hour of the end
+    unknown from the first hour not read (`hour_known` False: nothing is entered from it) —; without its 4h candle
+    closed, `{why: None, read: False, from: <the hour not read>}`."""
     s = SIDES[ready["side"]]
     pl = {k: D(ready["plan"][k]) for k in ("worst", "stop", "target")}
-    for x in sorted(hourly, key=lambda x: x["t"]):
-        if x["t"] < ready["close_ms"] or x["t"] + H > until_ms:
+    hours = {x["t"]: x for x in hourly}
+    fours = {x["t"]: x for x in four_hours}
+    t = int(ready["close_ms"])
+    while t + H <= until_ms:
+        x = hours.get(t)
+        if x is not None:
+            why = _touch_of(x, pl, s)
+            if why:
+                return {"why": why, "at": t + H, "hour": t, "hour_known": True, "read": True}
+            t += H
             continue
-        far, near = (x["h"], x["l"]) if s > 0 else (x["l"], x["h"])
-        if not _beyond(near, pl["stop"], s):
-            return STOP, x["t"] + H
-        #: past W toward the target, the target touched or not: `late` — one no longer enters (constructor's reading
-        #: Q-LATE-TARGET); the theoretical position already filled reaches its target on its own
-        if _beyond(far, pl["worst"], s):
-            return LATE, x["t"] + H
-        if not _beyond(pl["target"], far, s):
-            return TARGET, x["t"] + H
-    return None, None
+        block = t // H4 * H4
+        k = fours.get(block) if block + H4 <= until_ms else None
+        if k is None:
+            return {"why": None, "read": False, "from": t}
+        why = _touch_of(k, pl, s)
+        if why:
+            later = [u for u in range(t + H, block + H4, H) if u in hours and _touch_of(hours[u], pl, s)]
+            at = later[0] + H if later else block + H4
+            return {"why": why, "at": at, "hour": t, "hour_known": False, "read": True}
+        t = block + H4
+    return {"why": None, "read": True}
+
+
+def _entry_ok(end: dict, k: dict, pl: dict, s: int) -> bool:
+    """O66 IN THE HOUR AN END OCCURS IN: an entry certainly before the end is kept — at the hour's open when the open
+    lies in the zone, always; inside the hour for a `late` end when it opened short of the far edge (the price crosses
+    the zone before passing W) —, any other entry in that hour is ambiguous: none. An end whose hour is not known gives
+    no entry from it."""
+    if not end.get("hour_known", True):
+        return False
+    near, far = D(pl["close"]), D(pl["worst"])
+    o = k["o"]
+    if not _beyond(near, o, s) and not _beyond(o, far, s):
+        return True
+    return end["why"] == LATE and not _beyond(o, far, s)
+
+
+def _fill(r: dict, end: "dict | None", *, hourly, costs: dict, instant_ms: int) -> dict:
+    """The theoretical fill of a Ready idea (`theoretical.fill`, in its zone: O59) with its end (O66): no entry after
+    it; in its own hour, only what `_entry_ok` keeps."""
+    pl, s = r["plan"], SIDES[r["side"]]
+    args = dict(s=s, E=pl["worst"], published_ms=r["published_ms"], entry_slip=costs.get("entry_slip"),
+                hourly=list(hourly), instant_ms=instant_ms, near=pl["close"])
+    if not end or not end.get("why"):
+        return th.fill(idea_end_ms=int(pl["valid_until_ms"]), **args)
+    hour = int(end["hour"])
+    f = th.fill(idea_end_ms=hour + H, **args)
+    if f["status"] == th.FILLED and f["hour_t"] == hour:
+        k = next(x for x in hourly if x["t"] == hour)
+        if not _entry_ok(end, k, pl, s):
+            f = th.fill(idea_end_ms=hour, **args)
+    return f
 
 
 #: A LIVING READY'S EXECUTION STATE (D6, « Vivante n'est pas exécutable »; O59)
@@ -725,70 +883,82 @@ def ready_counts(ready_views: list, prices: "dict | None" = None) -> dict:
     return out
 
 
-def idea_end_at(x: dict, hourly, now_ms: "int | None") -> tuple:
-    """A Ready idea's end at `now_ms` (its folded lines `x`): the one its registry wrote, else one since its last judged
-    close — its stop, target or far edge touched on the closed 1h candles up to `now_ms`, or its validity reached —:
-    `(why, instant)`, `(None, None)` while it lives."""
+def idea_end_at(x: dict, *, hourly, four_hours, now_ms: int) -> dict:
+    """A Ready idea's end at `now_ms` (its folded lines `x`): the one its registry wrote, else `_ready_end` on the closed
+    candles up to `now_ms` — its stop, far edge or target touched, a 4h close beyond its invalidation, its validity
+    reached —, or `not_read`."""
     if x["ended"] is not None:
-        return x["ended"]["reason"], int(x["ended"].get("ended_ms") or x["ended"]["close_ms"])
-    if now_ms is None:
-        return None, None
-    why, at = _touched(x["ready"], list(hourly), now_ms)
-    if why:
-        return why, at
-    until = int(x["ready"]["plan"]["valid_until_ms"])
-    return (VALIDITY, until) if now_ms >= until else (None, None)
+        e = x["ended"]
+        at = int(e.get("ended_ms") or e["close_ms"])
+        return {"why": e["reason"], "at": at, "hour": int(e.get("end_hour_ms") or at),
+                "hour_known": e.get("end_hour_known", True)}
+    return _ready_end(x["ready"], x["born"]["invalidation"], hourly, four_hours, now_ms)
 
 
-def position_at(lines: list, coin: str, identity_: str, *, hourly, costs: dict, now_ms: int) -> dict:
-    """THE THEORETICAL POSITION OF A READY IDEA AT `now_ms` (O58), from the closed 1h candles up to it — between two
-    judged closes too: `pending` (not filled while its idea lives), `unfilled` (its idea ended first), `open`, or
-    `exited` with its kind and the instant its hour closed."""
+def position_at(lines: list, coin: str, identity_: str, *, hourly, four_hours, costs: dict, now_ms: int) -> dict:
+    """THE THEORETICAL POSITION OF A READY IDEA AT `now_ms` (O58), from the closed candles up to it — between two
+    judged closes too: `pending` (not filled while its idea lives), `unfilled` (its idea ended first: no entry after a
+    definitive end, O66), `open`, `exited` with its kind and the instant its hour closed — or `not read` when a missing
+    hour leaves it unknown, never `open` past it."""
     x = fold(lines, coin)[identity_]
     r, pl = x["ready"], x["ready"]["plan"]
     s = SIDES[r["side"]]
-    _why, ended_at = idea_end_at(x, hourly, now_ms)
-    f = th.fill(s=s, E=pl["worst"], published_ms=r["published_ms"],
-                idea_end_ms=ended_at if ended_at is not None else int(pl["valid_until_ms"]),
-                entry_slip=costs.get("entry_slip"), hourly=list(hourly), instant_ms=now_ms, near=pl["close"])
+    end = idea_end_at(x, hourly=hourly, four_hours=four_hours, now_ms=now_ms)
+    if end.get("not_read"):
+        return {"status": NOT_READ, "why": end["not_read"]}
+    present = {k["t"] for k in hourly}
+    first = -(-int(r["published_ms"]) // H) * H
+    gap = next((t for t in range(first, now_ms - H + 1, H) if t not in present), None)
+    instant = now_ms if gap is None else gap                     # nothing is read past an hour not read
+    f = _fill(r, end, hourly=hourly, costs=costs, instant_ms=instant)
     if f["status"] != th.FILLED:
-        return {"status": "unfilled" if f["status"] == th.UNFILLED else "pending"}
+        if f["status"] == th.UNFILLED:
+            return {"status": "unfilled"}
+        return {"status": "pending"} if gap is None else {"status": NOT_READ, "why": f"1h candle {gap} not read"}
     g = th.manage(s=s, P=pl["stop"], C=pl["target"], filled={"price": f["price"], "hour_t": f["hour_t"]},
-                  stop_slip=costs.get("stop_slip"), hourly=list(hourly), instant_ms=now_ms)
+                  stop_slip=costs.get("stop_slip"), hourly=list(hourly), instant_ms=instant)
     if g["status"] == th.ENDED:
         return {"status": "exited", "kind": g["kind"], "price": g["price"], "exit_at": g["hour_t"] + H,
                 "fill_price": f["price"], "fill_hour_t": f["hour_t"]}
+    if gap is not None:
+        return {"status": NOT_READ, "why": f"1h candle {gap} not read", "fill_price": f["price"]}
     return {"status": "open", "fill_price": f["price"], "fill_hour_t": f["hour_t"]}
 
 
-def taken_at(lines: list, coin: str, *, hourly, costs: dict, now_ms: int) -> "str | None":
+def taken_at(lines: list, coin: str, *, hourly, four_hours, costs: dict, now_ms: int) -> "str | None":
     """O58 BETWEEN TWO JUDGED CLOSES: the Ready idea whose theoretical position still holds the market at `now_ms`."""
     for ident, x in fold(lines, coin).items():
-        if x["ready"] is not None and position_at(lines, coin, ident, hourly=hourly, costs=costs,
-                                                  now_ms=now_ms)["status"] in ("open", "pending"):
+        #: a position not read holds the market: UNKNOWN is never FLAT
+        if x["ready"] is not None and position_at(lines, coin, ident, hourly=hourly, four_hours=four_hours,
+                                                  costs=costs, now_ms=now_ms)["status"] in ("open", "pending",
+                                                                                           NOT_READ):
             return ident
     return None
 
 
-def send_check(lines: list, coin: str, identity_: str, price, *, hourly: list = (), now_ms: "int | None" = None) -> dict:
-    """WHAT THE SERVER'S PRE-SEND CONTROL READS (D6, D7; O59), at the live `price` it read itself: the idea is a Ready
-    of this market, not ended in the registry nor since its last judged close (its stop, target or far edge touched on
-    the closed 1h candles `hourly` up to `now_ms`; its validity past `now_ms`), and `execution` says executable — else
-    refused, with why. It returns
-    the zone, the side, the stop, the target and the end, never a permission to skip the order path's own checks (the
-    ticket's preparation and the user's explicit confirmation, R8): nothing here prepares or sends an order, and a
-    display's state — stabilized or not — never enters it."""
+def send_check(lines: list, coin: str, identity_: str, price, *, hourly, four_hours, now_ms: int) -> dict:
+    """WHAT THE SERVER'S PRE-SEND CONTROL READS (D6, D7; O59), at the live `price` and the instant `now_ms` it read
+    itself, with the market's closed 1h and 4h candles up to it — NO DEFAULT: the idea is a Ready of this market, not
+    ended in the registry nor since (its stop, far edge or target touched, a 4h close beyond its invalidation, its
+    validity past), every hour since its close read, and `execution` says executable — else refused, with why. It
+    returns the zone, the side, the stop, the target and the end, never a permission to skip the order path's own
+    checks (the ticket's preparation and the user's explicit confirmation, R8): nothing here prepares or sends an
+    order, and a display's state — stabilized or not — never enters it."""
     x = fold(lines, coin).get(identity_)
     if x is None or x["ready"] is None:
         return {"allowed": False, "why": "not a Ready idea of this market"}
     pl, side = x["ready"]["plan"], x["ready"]["side"]
-    ended, ended_at = idea_end_at(x, hourly, now_ms)
+    end = idea_end_at(x, hourly=hourly, four_hours=four_hours, now_ms=now_ms)
     out = {"side": side, "zone": {"near": pl["close"], "far": pl["worst"]}, "stop": pl["stop"], "target": pl["target"],
-           "valid_until_ms": int(pl["valid_until_ms"]), "ended": ended, "ended_at": ended_at}
-    if ended is not None:
-        return dict(out, allowed=False, why=f"the idea ended: {ended}")
+           "valid_until_ms": int(pl["valid_until_ms"]), "ended": end["why"], "ended_at": end.get("at")}
+    if end["why"] is not None:
+        return dict(out, allowed=False, why=f"the idea ended: {end['why']}")
+    if end.get("not_read"):
+        return dict(out, allowed=False, why=f"not read: {end['not_read']}")
     if not x["ready"].get("publishable"):
         return dict(out, allowed=False, why=x["ready"].get("held") or "not published")
+    if price is None:
+        return dict(out, allowed=False, why="not read: no live price")
     ex = execution(pl, side, price)
     if ex["state"] != EXECUTABLE:
         return dict(out, allowed=False, why=f"out of zone, toward the {ex['toward']}", execution=ex)
@@ -809,17 +979,21 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
     mk = lambda kind, event, **more: dict(base, kind=kind, event=event, **more,
                                           id=f"{rules['id']}/v{rules['version']}/{ident}/{event}")
     out = []
-    idea_end = int(x["ended"]["ended_ms"]) if x["ended"] is not None else int(pl["valid_until_ms"])
+    end = None if x["ended"] is None else idea_end_at(x, hourly=hourly, four_hours=window, now_ms=close_ms)
+    #: FROM THE READY CLOSE, where its end is read from, not from its publication an hour later (O69)
+    first = int(r["close_ms"])
+    #: THE HOURS NOT OBSERVED SINCE THE READY CLOSE (O69): every line of the position carries those up to its event
+    gaps = lambda last: unobserved_hours(hourly, first, last)
     filled = tr.get("filled")
     if filled is None and "unfilled" not in tr:
-        #: sent only in the zone (O59): never filled beyond its near edge, the event's close
-        f = th.fill(s=s, E=pl["worst"], published_ms=r["published_ms"], idea_end_ms=idea_end,
-                    entry_slip=costs.get("entry_slip"), hourly=hourly, instant_ms=close_ms, near=pl["close"])
+        #: sent only in the zone (O59), never after a definitive end (O66)
+        f = _fill(r, end, hourly=hourly, costs=costs, instant_ms=close_ms)
         if f["status"] == th.FILLED:
-            filled = mk("step", "filled", fill_price=f["price"], fill_hour_t=f["hour_t"], how=f["how"])
+            filled = mk("step", "filled", fill_price=f["price"], fill_hour_t=f["hour_t"], how=f["how"],
+                        unobserved_hours=gaps(f["hour_t"]))
             out.append(filled)
         elif f["status"] == th.UNFILLED:
-            return [mk("unfilled", "unfilled")]
+            return [mk("unfilled", "unfilled", unobserved_hours=gaps(_last_entry_hour(end, pl)))]
         else:
             return out
     if filled is not None and "exited" not in tr:
@@ -828,7 +1002,7 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
                       stop_slip=costs.get("stop_slip"), hourly=hourly, instant_ms=close_ms)
         if g["status"] == th.ENDED:
             out.append(mk("step", "exited", exit_kind=g["kind"], exit_price=g["price"], exit_hour_t=g["hour_t"],
-                          gap=g["gap"]))
+                          gap=g["gap"], unobserved_hours=gaps(g["hour_t"])))
             tr = dict(tr, exited=out[-1])
     ex = tr.get("exited")
     if ex is not None and "end" not in tr:
@@ -838,7 +1012,85 @@ def _trade(ident: str, x: dict, head: dict, rules: dict, *, close_ms, at_ms, hou
         ev = th.evaluate(trade, fee_rate=costs.get("fee_rate"), funding=funding, prices=prices)
         event = th.END if ev["status"] == "evaluated" else th.END_NOT_EVALUABLE
         if event not in tr:
+            #: the hours its exit was judged without stay its own, even when they arrive later
+            missed = sorted(set(gaps(ex["exit_hour_t"])) | set(ex.get("unobserved_hours") or []))
             out.append(mk("end", event, exit_kind=ex["exit_kind"], exit_hour_t=ex["exit_hour_t"],
                           gross_r=ev["gross_r"], fees_r=ev["fees_r"], funding_r=ev["funding_r"], net_r=ev["net_r"],
-                          reason=ev["reason"]))
+                          reason=ev["reason"], unobserved_hours=missed,
+                          certainty=UNCERTAIN if missed else CERTAIN))
     return out
+
+
+#: A THEORETICAL RESULT'S CERTAINTY (O69): `uncertain` when its position lived through an hour not observed — a stop
+#: or a target could hide in it (the shared brick's M8-3 judges the next hour present) —, never shown as certain
+CERTAIN, UNCERTAIN = "certain", "uncertain"
+
+
+def _last_entry_hour(end: "dict | None", pl: dict) -> int:
+    """The last hour an entry could have been made in (O69): up to the hour the idea ended in — an hour in which the
+    end itself is unknown or a fill at its open is kept (`_entry_ok`) — and the hour before its validity's close."""
+    if not end or not end.get("why"):
+        return int(pl["valid_until_ms"]) - H
+    return int(end["hour"]) - H if end["why"] == VALIDITY else int(end["hour"])
+
+
+def unobserved_hours(hourly, first_ms: int, last_ms: int) -> list:
+    """The hours from `first_ms` to `last_ms` included that the 1h candles do not hold (O69)."""
+    present = {int(k["t"]) for k in hourly}
+    return [t for t in range(int(first_ms), int(last_ms) + 1, H) if t not in present]
+
+
+def audit_trade(lines: list, coin: str, identity_: str, *, hourly, four_hours, costs: dict, funding: dict,
+                now_ms: int) -> dict:
+    """THE COHERENCE OF A THEORETICAL POSITION WITH ITS RECORDED RESULT (O69: « Vérifie la cohérence entre la position
+    observée et son résultat enregistré »): the position replayed from its Ready line and the candles up to `now_ms`,
+    through the same functions the judgment uses, compared field by field with its registry lines; the hours not
+    observed in its life. `{consistent, differences, unobserved_hours}` — consistent only when every recorded line is
+    the one the candles give and no hour of its life is missing."""
+    x = fold(lines, coin)[identity_]
+    r, rec_ = x["ready"], x["trade"]
+    pl, s = r["plan"], SIDES[r["side"]]
+    first = int(r["close_ms"])
+    end = idea_end_at(x, hourly=hourly, four_hours=four_hours, now_ms=now_ms)
+    f = _fill(r, end if end.get("why") else None, hourly=hourly, costs=costs, instant_ms=now_ms)
+    got, diffs = {}, []
+    if f["status"] == th.FILLED:
+        got["filled"] = {"fill_price": f["price"], "fill_hour_t": f["hour_t"]}
+        g = th.manage(s=s, P=pl["stop"], C=pl["target"], filled={"price": f["price"], "hour_t": f["hour_t"]},
+                      stop_slip=costs.get("stop_slip"), hourly=list(hourly), instant_ms=now_ms)
+        if g["status"] == th.ENDED:
+            got["exited"] = {"exit_kind": g["kind"], "exit_price": g["price"], "exit_hour_t": g["hour_t"]}
+            trade = {"s": s, "E": pl["worst"], "P": pl["stop"], "fill_price": f["price"], "fill_hour_t": f["hour_t"],
+                     "exit_price": g["price"], "exit_hour_t": g["hour_t"]}
+            ev = th.evaluate(trade, fee_rate=costs.get("fee_rate"), funding=funding,
+                             prices={k["t"]: k["o"] for k in hourly})
+            got[th.END if ev["status"] == "evaluated" else th.END_NOT_EVALUABLE] = {"net_r": ev["net_r"]}
+    elif f["status"] == th.UNFILLED:
+        got["unfilled"] = {}
+    #: M9-8: an `end_not_evaluable` written while a rate was missing, then its `end` once read, is one coherent history;
+    #: a registry not yet given the `end` the rates now allow is behind, not wrong
+    if th.END in got and th.END not in rec_ and th.END_NOT_EVALUABLE in rec_:
+        got[th.END_NOT_EVALUABLE] = got.pop(th.END)
+    if th.END_NOT_EVALUABLE in rec_ and th.END in rec_:
+        got.setdefault(th.END_NOT_EVALUABLE, {})
+    for event, fields in got.items():
+        line = rec_.get(event)
+        if line is None:
+            diffs.append(f"{event}: the candles give it, the registry does not")
+            continue
+        for k, v in fields.items():
+            same = (str(line.get(k)) == str(v) if k == "exit_kind" or v is None or line.get(k) is None
+                    else D(str(line.get(k))) == D(str(v)))
+            if not same and not (event == th.END_NOT_EVALUABLE and k == "net_r"):
+                diffs.append(f"{event}.{k}: recorded {line.get(k)}, the candles give {v}")
+    for event in set(rec_) - set(got) - {"signal"}:
+        diffs.append(f"{event}: recorded, the candles do not give it")
+    #: ITS LIFE, ONLY: up to its exit; a non-fill up to its last hour to enter; else up to the instant
+    if "exited" in got:
+        last = got["exited"]["exit_hour_t"]
+    elif "unfilled" in got:
+        last = _last_entry_hour(end, pl)
+    else:
+        last = now_ms - H
+    missed = unobserved_hours(hourly, first, last)
+    return {"consistent": not diffs and not missed, "differences": diffs, "unobserved_hours": missed}

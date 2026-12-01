@@ -65,7 +65,7 @@ def test_the_idea_s_levels_leave_the_chart_while_its_card_is_folded(tmp_path, sd
     srv = Served(s, tmp_path)
     p = _tab(srv, browser, "/asset/avax/?from=ideas&idea=avax-short")
     p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiHeld", timeout=5000)
-    assert _held(p) == ["Idea stop", "Idea target", "Level"]
+    assert _held(p) == ["Idea entry", "Idea stop", "Idea target", "Level"]
     names = p.eval_on_selector_all("#oichart .oiheld", "ns => ns.map(n => n.textContent)")
     assert "Idea stop" in names and "Idea target" in names and "Stop loss" not in names
     #: folded: none of the idea's lines
@@ -80,8 +80,8 @@ def test_the_idea_s_levels_leave_the_chart_while_its_card_is_folded(tmp_path, sd
     assert _held(p) == []
     #: open again: back
     p.click(".idea:not(.shut) button.ih")
-    p.wait_for_function("() => Object.keys(document.getElementById('oichart').oiChart.oiHeld).length === 3", timeout=3000)
-    assert _held(p) == ["Idea stop", "Idea target", "Level"]
+    p.wait_for_function("() => Object.keys(document.getElementById('oichart').oiChart.oiHeld).length === 4", timeout=3000)
+    assert _held(p) == ["Idea entry", "Idea stop", "Idea target", "Level"]
     srv.server.shutdown()
 
 

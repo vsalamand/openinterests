@@ -64,8 +64,8 @@ l'a. Elle se présente une fois :
   `merge_when_green.sh <n> --ratified "<ses mots>" --ratified-head <sha de la tête qu'il a vue>` — ils couvrent les
   chemins réservés vus au départ et cette tête : un chemin réservé ajouté ensuite, ou modifié depuis cette tête
   (comparée en local, sans plafond), est retenu à nouveau ; le classifieur du mode automatique ne laisse passer cet appel que sur ses mots écrits
-  dans la conversation (`.claude/auto-mode.json`), et `scripts/mainnet_guard.py` lui demande un clic, une fois par PR
-  et par tête — jamais à chaque relance. Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la signale).
+  dans la conversation (`.claude/auto-mode.json`), et `scripts/mainnet_guard.py` ne demande aucun clic pour une fusion : il ne retient qu'une action destructrice sur
+  Mainnet (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de »). Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la signale).
 
 Tout le reste — code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` — ne lui est pas
 demandé.
@@ -97,7 +97,8 @@ déterministe dans le lot suivant.
   paquet, puis imprime les gestes Mainnet exacts, lancés un à un et visibles (le garde les juge ; aucun enveloppeur).
   Chaque étape est horodatée dans `~/.cache/openinterests/deliveries/<sha>.json` ; `--served <sha>` date la mise en
   service, après les contrôles.
-- Après chaque déploiement : le SHA servi relu, `python scripts/machine/incidents.py check` sur la machine, les
+- Après chaque déploiement : le SHA servi relu, les incidents (Testnet : `incidents.py check` ; Mainnet :
+  `mainnet-env.sh inspect`, qui lit son propre registre — skill `deployer-mainnet`), les
   parcours touchés relus en lecture seule.
 
 ## 7. Le résumé du jour, et clore un chantier

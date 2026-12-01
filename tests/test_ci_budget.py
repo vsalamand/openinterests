@@ -43,29 +43,33 @@ def _module(name):
 
 def test_a_pr_pays_only_the_tests_its_change_concerns_and_stops_at_its_first_failure():
     f, _ = _flow(TESTS)
-    job = f["jobs"]["tests"]
-    lane = _run(job, "Decide the lane from the paths the change touches")
+    lane = _run(f["jobs"]["select"], "Decide the lane from the paths the change touches")
     assert "scripts/ci_select.py --base" in lane and 'cat /tmp/selected >> "$GITHUB_OUTPUT"' in lane
-    run = _run(job, "Run the fast suite")
+    run = _run(f["jobs"]["fast"], "The fast suite, part ${{ matrix.shard }}")
     assert 'TARGET="$FILES"; STOP="-x"' in run and "python -m pytest $TARGET" in run and "$STOP" in run
     assert "python -m pytest tests -q" not in run                      # never the whole tree unconditionally
 
 
-def test_the_journeys_job_is_decided_by_the_tests_job_and_skipped_when_none():
+def test_the_journeys_are_decided_by_the_selection_and_skipped_when_none():
+    """Lot 2 of discovery 79: `select` decides; the journeys' parts start with the fast suite, never after it."""
     f, _ = _flow(TESTS)
-    tests, job = f["jobs"]["tests"], f["jobs"]["journeys"]
-    assert set(tests["outputs"]) == {"journeys", "browser"}
-    lane = _run(tests, "Decide the lane from the paths the change touches")
+    select, part, verdict = f["jobs"]["select"], f["jobs"]["journey"], f["jobs"]["journeys"]
+    assert {"journeys", "browser", "render", "files", "heavy", "lane"} <= set(select["outputs"])
+    lane = _run(select, "Decide the lane from the paths the change touches")
     assert 'scripts/ci_select.py --base "$BASE" --outputs' in lane
-    assert job["needs"] == "tests"
-    assert job["if"] == "needs.tests.outputs.journeys != 'NONE' || needs.tests.outputs.browser != 'NONE'"
-    run = _run(job, "Run the journeys in a browser")
-    assert "needs.tests.outputs.journeys" in run and "python -m pytest $TARGET" in run and '"$RC" -ne 5' in run
+    cond = ("needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE' || "
+            "needs.select.outputs.render != 'NONE'")
+    assert part["needs"] == "select" and part["if"] == cond
+    assert f["jobs"]["fast"]["needs"] == "select"                       # together, never one after the other
+    assert verdict["if"] == "${{ always() && (" + cond + ") }}"
+    step = next(s for s in part["steps"] if s.get("name") == "The journeys in a browser, part ${{ matrix.shard }}")
+    assert step["env"]["FILES"] == "${{ needs.select.outputs.journeys }}"
+    assert "python -m pytest $TARGET" in step["run"] and '"$RC" -ne 5' in step["run"]
 
 
 def test_downloads_are_cached():
     f, _ = _flow(TESTS)
-    for name in ("tests", "journeys"):
+    for name in ("fast", "heavy", "sdk", "inventory", "journey"):
         assert any("actions/cache@" in str(s.get("uses", "")) for s in f["jobs"][name]["steps"]), name
 
 
@@ -81,7 +85,7 @@ def test_the_sdk_contract_is_found_by_its_marker_in_both_workflows():
     `tests.yml` (each PR) and in the proof (the night)."""
     import subprocess
     from tests import conftest
-    pr = _run(_flow(TESTS)[0]["jobs"]["tests"], SDK_STEP)
+    pr = _run(_flow(TESTS)[0]["jobs"]["sdk"], SDK_STEP)
     night = _run(_flow(NIGHTLY)[0]["jobs"]["sdk"], SDK_STEP)
     assert pr == night
     search = f"grep -rlF --include='test_*.py' '{conftest.SDK_CONTRACT_SEARCH}' tests"
@@ -416,16 +420,46 @@ def test_a_changed_browser_test_is_played_by_the_journeys_job():
         "tests/test_markets_columns_browser.py"]
     assert ci_select.browser(["tests/test_pr_says.py", "src/openinterests/app/ui.py"], _graph()) == "NONE"
     f, _ = _flow(TESTS)
-    run = _run(f["jobs"]["journeys"], "Run the journeys in a browser")
-    assert "needs.tests.outputs.browser" in run and 'MARKS="browser and not sdk_contract"' in run and '-m "$MARKS"' in run
+    step = next(s for s in f["jobs"]["journey"]["steps"] if s.get("name") == "The journeys in a browser, part ${{ matrix.shard }}")
+    run = step["run"]
+    assert step["env"]["CHANGED_BROWSER"] == "${{ needs.select.outputs.browser }}"
+    assert 'MARKS="browser and not sdk_contract"' in run and '-m "$MARKS"' in run
+
+
+def test_the_render_tests_of_the_selection_play_in_the_pr():
+    """A RED PROOF, 2026-12-01 (#1612 at 58021c7a): a change of `market/chart.py` selected
+    `tests/test_entry_choice_page.py`, whose tests are all `render` tests — the fast lane deselects them, the journeys
+    lane played journeys and changed browser tests only: three of them failed in the nightly proof first. The selected
+    files holding a render test play their render tests in the journeys job; the capital core and the changed browser
+    files apart; a selection of ALL plays them all (review of 8a410b67: a PR touching `chart.py` and a workflow
+    played none)."""
+    g = _graph()
+    got = ci_select.render(["src/openinterests/market/chart.py"], g)
+    assert "tests/test_entry_choice_page.py" in got and not set(ci_select.CORE) & set(got)
+    assert all(ci_select.RENDER.search(g.texts[f]) for f in got)
+    changed = "tests/test_entry_choice_page.py"
+    assert changed not in ci_select.render([changed], g) and changed in ci_select.browser([changed], g)
+    assert ci_select.render(["tests/conftest.py", "src/openinterests/market/chart.py"], g) == "ALL"
+    assert ci_select.render(["tests/test_pr_says.py"], g) == "NONE"
+    #: THE JOURNEYS JOB PLAYS THEM, collected by the inventory, counted in its parts
+    f, _ = _flow(TESTS)
+    lane = _run(f["jobs"]["select"], "Decide the lane from the paths the change touches")
+    assert "render=NONE" in lane and 'n=$(( $(words "$J") + $(words "$B") + $(words "$R") ))' in lane
+    marks = '-m "render and not journey and not sdk_contract"'
+    step = next(s for s in f["jobs"]["journey"]["steps"] if s.get("name") == "The journeys in a browser, part ${{ matrix.shard }}")
+    assert step["env"]["RENDER"] == "${{ needs.select.outputs.render }}"
+    assert 'if [ "$RENDER" = ALL ]; then RT=tests; else RT="$RENDER"; fi' in step["run"]
+    assert "python -m pytest $RT $OUT" in step["run"] and marks in step["run"]
+    inventory = _run(f["jobs"]["inventory"], "Collect the selection, lane by lane")
+    assert "python -m pytest $RT --collect-only" in inventory and marks in inventory
 
 
 def test_a_journey_played_by_the_journeys_step_is_not_played_again_by_the_changed_browser_step():
     """Cause: CI run 46274452380 (#1568): the 333 journeys passed in 20 min, then the changed browser tests played those
     of the changed files again, and the job was cut at its 25 minutes twice — a green head never merged."""
     f, _ = _flow(TESTS)
-    run = _run(f["jobs"]["journeys"], "Run the journeys in a browser")
-    second = run[run.index("CHANGED_BROWSER="):]
+    run = _run(f["jobs"]["journey"], "The journeys in a browser, part ${{ matrix.shard }}")
+    second = run[run.index("A CHANGED BROWSER TEST PLAYS ITSELF"):]
     assert 'if [ "$FILES" != NONE ]; then MARKS="$MARKS and not journey"; fi' in second
 
 
@@ -621,3 +655,33 @@ def test_a_collection_of_the_plan_plays_no_test_and_counts_for_no_lane():
     got = _selections(_flow(NIGHTLY)[0])
     assert not [g for g in got if g[0] == "plan"], got
     assert {"browser", "fast", "heavy", "sdk"} == {job for job, _t, _e in got}
+
+
+def test_the_pr_s_two_verdicts_hold_every_part_against_the_selection_and_never_read_green_when_skipped():
+    """Lot 2 of discovery 79 (Vincent: « Garde la même couverture requise »): the checks Vincent's tools read keep their
+    names — `tests` (the ruleset's) and `journeys` (the merge script's) —; each holds its parts' outcomes against the
+    selection collected apart (`inventory`), by node id (scripts/proof_coverage.py). `tests` ALWAYS runs: a skipped
+    required check reads green, a cancelled run must read red."""
+    f, _ = _flow(TESTS)
+    jobs = f["jobs"]
+    assert {"select", "inventory", "fast", "heavy", "sdk", "journey", "tests", "journeys"} == set(jobs)
+    assert jobs["tests"]["if"] == "${{ always() }}"
+    assert set(jobs["tests"]["needs"]) == {"select", "inventory", "fast", "heavy", "sdk"}
+    assert set(jobs["journeys"]["needs"]) == {"select", "inventory", "journey"}
+    green = _run(jobs["tests"], "Every part green")
+    assert '("success", "skipped")' in green and "toJSON(needs)" in str(jobs["tests"]["steps"])
+    judge = _run(jobs["tests"], "Every test of the selection played, the SDK contract in its part")
+    assert "scripts/proof_coverage.py verdict --parts" in judge and "--lenient fast,heavy" in judge
+    jj = _run(jobs["journeys"], "Every journey of the selection played")
+    assert "--no-sdk" in jj and "--lenient" not in jj                       # a journey skipped is refused, as before
+    for key in ("fast", "heavy", "journey"):
+        assert "fromJSON(needs.select.outputs." in str(jobs[key]["strategy"]["matrix"]["shard"]), key
+    inv = _run(jobs["inventory"], "Collect the selection, lane by lane")
+    assert "|| [ $? -eq 5 ]" in inv and "|| true" not in inv.replace('grep -E "^tests/.*::" || true', "")
+    #: A LANE SELECTED THAT COLLECTS NOTHING IS RED, as pytest's 5 was before (fresh-context review of 6be79a51: the
+    #: heavy perimeter touched with every heavy marker gone read green)
+    assert '[ "$FILES" != NONE ] && [ "$NFAST" -eq 0 ]' in inv and '[ -n "$HEAVY" ] && [ "$NHEAVY" -eq 0 ]' in inv
+    #: A PART RE-RUN IN THE SAME RUN (the merge script re-runs failed journeys once) replaces its outcomes
+    for key in ("fast", "heavy", "sdk", "journey"):
+        up = next(s for s in jobs[key]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
+        assert up["with"].get("overwrite") is True, key

@@ -1484,7 +1484,7 @@ function run(g,gesture,price,extra,row,coin){var P=document.getElementById("oipr
   //: NO READ DRAWN FROM THE PRESS ON (lot L5: a position followed every five seconds, a read answered while the wallet's
   //: module loads drew the block over the button's wait); unloaded, nothing runs and the reads are drawn again — THE
   //: ACCOUNT'S LINES NEITHER (`oiAccountFreeze`): the line pressed keeps its wait
-  var F=window.oiAccountFreeze;if(F)F(true);
+  var F=window.oiAccountFreeze;if(F)F(true);window.oiGestureEnd=null;
   if(S)S.start();
   window.oiWalletLoad(function(){window.oiWallet.run(coin,gesture,g.dataset.quote||null,price,extra)
     //: ITS FAILURE IN THE PRODUCT'S WORDS (the server's `say`), never a developer's text; no usable key: « Enable trading »
@@ -1497,7 +1497,9 @@ function run(g,gesture,price,extra,row,coin){var P=document.getElementById("oipr
       window.oiFreshView="/api/asset/view";
       return S.end().then(function(){return t;});}).then(function(t){var t2=performance.now();
         if(window.console)console.info("oi-timing "+gesture+": steps "+ms(t0,t1)+" ms · view "+ms(t1,t2)+" ms · press to end "+
-          ms(t0,t2)+" ms");back();
+          ms(t0,t2)+" ms");
+        //: ITS OUTCOME KNOWN TO THE PAGE AT ITS END (framing 84: a stop dragged stays « pending » after a success only)
+        window.oiGestureEnd={gesture:gesture,ok:!!t&&!t.no&&!t.enable&&t!==AGAIN};back();
         if(t&&t.enable){if(W)W.drop();return toEnable(coin);}
         //: A NEW PRICE AT THE PRESS (Vincent, 2026-11-19): nothing sent — the block drawn says it, its new figures and
         //: their one press (`Desk.entry_press`); no toast besides. AT THE ENTRY'S OWN STEP TOO (framing 66, revision 3:

@@ -1544,8 +1544,11 @@ class Desk:
                     #: A STRATEGY'S ORDER, ITS OWN KEY (Mainnet, 2026-11-29: under `strategy`, the header's signal line
                     #: read the relay's `True` as a strategy's dict and every view of the page failed)
                     "idea_order": strategy_trade(rec),
-                    "trade": {"direction": "long" if rec["long"] else "short", "limit": px(lim), "stop": px(stop),
-                              "target": px(target), "rr": asset_page._rr_text(lim, stop, target)},
+                    #: A LIMIT, SAID SO (review 85, Vincent, 2026-12-01: « je ne vois pas l'entry de l'order sur le
+                    #: chart »): without its `kind` the chart took the order for no entry — its stop and Target drawn,
+                    #: its price never (`asset_page.chart_payload`)
+                    "trade": {"direction": "long" if rec["long"] else "short", "kind": "limit", "limit": px(lim),
+                              "stop": px(stop), "target": px(target), "rr": asset_page._rr_text(lim, stop, target)},
                     "risk": None if stop is None else asset_page._usd(qty * abs(lim - stop)),
                     "size": f"{qty.normalize():f} {ui_short(coin)} · ${(qty * lim).quantize(Decimal(1)):,}"}
         #: FLAT, NOTHING RESTING: ITS HISTORY RECONCILED WHEN A TRADE OF IT IS NOT YET FINAL (Fable's design of

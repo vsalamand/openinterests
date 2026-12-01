@@ -288,12 +288,57 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
 
 # -- deploy/mainnet-env.sh, in a sandbox ----------------------------------------------------------------------------------
 
+#: A FAILURE INJECTED AT ONE GESTURE OF A SWITCH (dossier 80, §6): `FAKE_FAIL=<sha>:<n>[,<sha>:<n>]` — while
+#: before.txt says `switching=<sha>`, the n-th gesture (systemctl but its reads, install, a rename) fails; every one is
+#: counted in $FAKE_STATE/fail-<sha>, so `<sha>:0` counts them all and fails none
+INJECT = r'''
+def injected():
+    import os
+    spec = os.environ.get("FAKE_FAIL", "")
+    if not spec:
+        return False
+    try:
+        lines = open(os.path.join(os.environ["OI_MAINNET_BACKUP"], "before.txt")).read().splitlines()
+    except OSError:
+        return False
+    on = [x.split("=", 1)[1] for x in lines if x.startswith("switching=")]
+    for part in spec.split(","):
+        sha, n = part.split(":")
+        if on and on[0] == sha:
+            c = os.path.join(os.environ["FAKE_STATE"], "fail-" + sha)
+            k = int(open(c).read()) + 1 if os.path.exists(c) else 1
+            open(c, "w").write(str(k))
+            return k == int(n)
+    return False
+'''
+
+#: WHICH SITE CADDY WOULD READ AT EACH CALL OF systemctl AND caddy (dossier 80, §6: never removed, A's or B's)
+SITE = r'''
+def site_seen():
+    import hashlib, os
+    f = os.path.join(os.environ["OI_CADDY_ETC"], "oi", "mainnet.caddy")
+    seen = hashlib.sha256(open(f, "rb").read()).hexdigest() if os.path.exists(f) else "absent"
+    open(os.environ["FAKE_SITES"], "a").write(seen + "\n")
+'''
+
 FAKE_SYSTEMCTL = r'''#!{py}
 import os, sys
+{inject}
+{site}
+site_seen()
 d, log, units = os.environ["FAKE_STATE"], os.environ["FAKE_LOG"], os.environ["OI_SYSTEMD"]
 args = [a for a in sys.argv[1:] if a != "--quiet"]
 open(log, "a").write("systemctl " + " ".join(args) + "\n")
 verb = args[0]
+#: A SWITCH RUNNING WHILE A READER READS (`inspect`): `current` renamed to FAKE_RENAME_CURRENT at the first is-active
+renamed = os.path.join(d, "renamed")
+if os.environ.get("FAKE_RENAME_CURRENT") and verb == "is-active" and not os.path.exists(renamed):
+    open(renamed, "w").write("1")
+    cur = os.path.join(os.environ["OI_MAINNET_SRV"], "current")
+    os.symlink(os.environ["FAKE_RENAME_CURRENT"], cur + ".fake")
+    os.replace(cur + ".fake", cur)
+if verb not in ("is-active", "show") and injected():
+    sys.exit(1)
 names = [a for a in args[1:] if not a.startswith("-")]
 def state(u):
     p = os.path.join(d, u)
@@ -304,10 +349,25 @@ if verb == "is-active":
     print(state(names[0])); sys.exit(0 if state(names[0]) == "active" else 3)
 if verb == "show":
     prop, u = args[args.index("-p") + 1], names[-1]
-    if prop == "User":
+    #: A JOB'S LAST RUN (`inspect`): `<unit>.props` beside its state, one `Property=value` a line; never run otherwise
+    props = os.path.join(d, u + ".props")
+    known = dict(x.split("=", 1) for x in open(props).read().splitlines()) if os.path.exists(props) else {}
+    known = {"Result": "success", "ExecMainStartTimestampMonotonic": "0", "ExecMainExitTimestampMonotonic": "0",
+             "ExecMainStartTimestamp": "", **known}
+    if prop in known:
+        print(known[prop])
+    elif prop == "User":
         print(os.environ["OI_MAINNET_USER"] if "openinterests-mainnet" in u else "")
     elif prop == "MainPID":
-        print(os.environ.get("FAKE_PID", "0") if state(u) == "active" else "0")
+        #: A SERVICE THAT FALLS AND IS RESTARTED (dossier 80, constat 6): a new process at each read, on that release
+        restarting, current = os.environ.get("FAKE_RESTARTING_SHA"), os.path.join(os.environ["OI_MAINNET_SRV"], "current")
+        if restarting and state(u) == "active" and os.path.islink(current) and os.readlink(current).endswith(restarting):
+            c = os.path.join(d, "pid-counter")
+            k = int(open(c).read()) + 1 if os.path.exists(c) else 1
+            open(c, "w").write(str(k))
+            print(5000 + k)
+        else:
+            print(os.environ.get("FAKE_PID", "0") if state(u) == "active" else "0")
     elif prop == "Environment":
         p = os.path.join(units, u)
         lines = open(p).read().splitlines() if os.path.exists(p) else []
@@ -318,6 +378,13 @@ if verb == "show":
 for u in names:
     if verb in ("restart", "start") or (verb == "enable" and "--now" in args):
         open(os.path.join(d, u), "w").write("active")
+        #: A TRIGGER STARTED LAUNCHES ITS JOB (dossier 80, §10.5): `FAKE_TRIGGER_JOB=markets-facts` — its service
+        #: `activating`, as a facts pass of up to 54 min on the machine, until it is stopped
+        for job in filter(None, os.environ.get("FAKE_TRIGGER_JOB", "").split(",")):
+            if u == "openinterests-mainnet-%s.timer" % job:
+                open(os.path.join(d, "openinterests-mainnet-%s.service" % job), "w").write("activating")
+    if verb == "reload" and u == "caddy" and os.environ.get("FAKE_RELOAD_FAILS"):
+        sys.exit(1)
     if verb in ("stop",) or (verb == "disable" and "--now" in args):
         if u == os.environ.get("FAKE_STUCK"):
             continue
@@ -367,6 +434,8 @@ else:
 
 FAKE_CADDY = r'''#!{py}
 import os, sys
+{site}
+site_seen()
 a = sys.argv[1:]
 open(os.environ["FAKE_LOG"], "a").write("caddy " + a[0] + "\n")
 if a[0] == "validate":
@@ -399,6 +468,13 @@ if a[0] == "validate":
                 open(path, "a").close()
     if os.environ.get("FAKE_INVALID_IN_PLACE") and config.endswith(".oi-validate.Caddyfile"):
         sys.exit(1)
+    #: FROM THE N-TH VALIDATION ON (`replace`'s own reads first, then the switch's)
+    if os.environ.get("FAKE_INVALID_FROM"):
+        c = os.path.join(os.environ["FAKE_STATE"], "validations")
+        k = int(open(c).read()) + 1 if os.path.exists(c) else 1
+        open(c, "w").write(str(k))
+        if k >= int(os.environ["FAKE_INVALID_FROM"]):
+            sys.exit(1)
     sys.exit(int(os.environ.get("FAKE_INVALID", "0")))
 '''
 
@@ -422,7 +498,9 @@ esac
 
 FAKE_PYTHON3 = r'''#!/bin/sh
 echo "python3 bytecode=${PYTHONDONTWRITEBYTECODE:-written}" >> "$FAKE_LOG"
-case "$2" in *os.replace*) [ -n "$FAKE_REPLACE_FAILS" ] && exit 1 ;; esac
+#: A RENAME (os.replace), LOGGED WITH ITS TWO PATHS: what `current` names, and when
+case "$2" in *os.replace*) echo "rename $3 $4" >> "$FAKE_LOG"; [ -n "$FAKE_REPLACE_FAILS" ] && exit 1
+                           [ -n "$FAKE_FAIL" ] && "$(dirname "$0")/inject" && exit 1 ;; esac
 if [ "$1" = -m ] && [ "$2" = venv ]; then
   mkdir -p "$3/bin" "$3/lib/python3.12/site-packages/pip/__pycache__"
   : > "$3/lib/python3.12/site-packages/pip/__pycache__/__init__.cpython-312.pyc"   # as `venv` installs pip: compiled
@@ -489,8 +567,13 @@ def box(tmp_path, frozen_code):
              "ip": f"#!/bin/sh\nprintf '2: eth0 inet {HERE_IP}/24 scope global eth0\\n'\n",
              "useradd": FAKE_LOGGED.format(name="useradd", extra=': > "$FAKE_STATE/user-created"\n'),
              "chown": FAKE_LOGGED.format(name="chown", extra="")}
+    #: `install` IS CALLED BY ITS NAME: a shim first in PATH, that fails where a failure is injected
+    import shutil
+    fakes["inject"] = "#!{py}\nimport sys\n" + INJECT + "\nsys.exit(0 if injected() else 1)\n"
+    fakes["install"] = ('#!/bin/sh\n[ -n "$FAKE_FAIL" ] && "$(dirname "$0")/inject" && exit 1\n'
+                        f'exec {shutil.which("install")} "$@"\n')
     for name, text in fakes.items():
-        (bins / name).write_text(text.replace("{py}", sys.executable))
+        (bins / name).write_text(text.replace("{inject}", INJECT).replace("{site}", SITE).replace("{py}", sys.executable))
         (bins / name).chmod(0o755)
     #: THE MACHINE TODAY: the gate applied, Testnet's units, its bot; Mainnet's bot put by Vincent
     tetc, metc, caddy, units, state = (tmp_path / n for n in ("etc", "metc", "caddy", "systemd", "state"))
@@ -529,7 +612,10 @@ def box(tmp_path, frozen_code):
            "CHOWN": str(bins / "chown"), "OI_MEMINFO": str(tmp_path / "meminfo"), "OI_MAINNET_USER": me,
            "OI_MAINNET_SETTLE_S": "0", "FAKE_STATE": str(state), "FAKE_LOG": str(tmp_path / "calls.log"),
            "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP, "OI_PROC": str(tmp_path / "proc"), "FAKE_PID": "4242",
-           "OI_CADDY_LOG": str(tmp_path / "caddylog"), "OI_CADDY_USER": me, "OI_SSH_ROOT": str(tmp_path / "sshroot")}
+           "OI_CADDY_LOG": str(tmp_path / "caddylog"), "OI_CADDY_USER": me, "OI_SSH_ROOT": str(tmp_path / "sshroot"),
+           "FAKE_SITES": str(tmp_path / "sites.log"), "OI_MAINNET_UP_S": "0", "OI_MAINNET_STEADY_S": "0",
+           "OI_MAINNET_ALERTS": str(tmp_path / "alerts"),
+           "PATH": f"{bins}{os.pathsep}{os.environ.get('PATH', '')}"}
 
     class Box:
         path, log = tmp_path, tmp_path / "calls.log"
@@ -537,6 +623,12 @@ def box(tmp_path, frozen_code):
         def run(self, *verb, **more):
             return subprocess.run(["bash", str(home / "deploy" / "mainnet-env.sh"), *verb], env={**env, **more},
                                   capture_output=True, text=True)
+
+        def popen(self, *verb, **more):
+            """Its output read by the test, which may close it: SIGPIPE left ignored, a write then fails (EPIPE) as on
+            a full disk, instead of killing the writer."""
+            return subprocess.Popen(["bash", str(home / "deploy" / "mainnet-env.sh"), *verb], env={**env, **more},
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, restore_signals=False)
 
         def calls(self):
             return self.log.read_text().splitlines() if self.log.exists() else []
@@ -587,6 +679,17 @@ def test_apply_refused_by_a_precondition_changes_nothing(box, setup, more, why):
     assert done.returncode == 1 and "nothing changed" in done.stderr, done.stdout + done.stderr
     assert why in done.stdout
     assert box.changes() == [] and box.mainnet_units() == [] and not (box.path / "data").exists()
+
+
+def test_prepare_reads_the_proof_before_it_builds_anything(box):
+    """Vincent's objection on 6f1bc041 (2026-11-30): « `prepare` construit encore la version avant de vérifier sa preuve
+    […] La preuve doit toujours précéder l'exécution du candidat sur Mainnet. » Without its record, nothing is built;
+    with it, the gesture runs as before."""
+    (box.path / "metc" / "proofs" / f"{SHA}.json").unlink()
+    done = box.run("prepare", SHA)
+    assert done.returncode == 1 and "no proof" in done.stderr and "nothing built" in done.stderr, done.stdout + done.stderr
+    assert not (box.path / "srv" / "releases" / SHA).exists()
+    assert not any((box.path / "srv" / "releases").glob(f".{SHA}.partial*")) if (box.path / "srv" / "releases").exists() else True
 
 
 def test_a_release_whose_settings_would_trade_is_refused(box):
@@ -1143,8 +1246,11 @@ def test_apply_refuses_a_commit_without_its_proof_record(box, record):
     else:
         f.write_text("{not json")
     prepared = box.run("prepare", SHA)
-    assert prepared.returncode == 1 and "REFUSED  proof:" in prepared.stdout, prepared.stdout
-    box.log.unlink()
+    #: REFUSED BEFORE ANY BUILD (Vincent's objection on 6f1bc041): the record's defect said, no release built
+    assert prepared.returncode == 1 and "no proof" in prepared.stderr and "nothing built" in prepared.stderr, (
+        prepared.stdout + prepared.stderr)
+    assert not (box.path / "srv" / "releases" / SHA).exists()
+    box.log.unlink(missing_ok=True)
     done = box.run("apply", SHA)
     assert done.returncode == 1 and "nothing changed" in done.stderr and "REFUSED  proof:" in done.stdout
     assert box.changes() == [] and box.mainnet_units() == [] and not (box.path / "data").exists()
@@ -1227,8 +1333,10 @@ def test_replace_with_its_record_serves_the_new_release(box):
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
     assert len(box.mainnet_units()) == 20 and box.run("check").returncode == 0
     calls = box.changes()
-    assert calls.index("systemctl disable --now openinterests-mainnet-approval.service") \
+    #: IN PLACE (dossier 80): stopped, then started on the new release — never disabled nor its site removed
+    assert calls.index("systemctl stop openinterests-mainnet-approval.service") \
         < calls.index("systemctl enable --now openinterests-mainnet-approval.service")
+    assert not [c for c in calls if c.startswith("systemctl disable")], calls
 
 
 def test_replace_refused_by_a_precondition_of_the_new_release_stops_nothing(box):
@@ -1253,7 +1361,8 @@ def test_replace_says_mainnet_is_no_longer_served_when_the_old_release_does_not_
     """The state the manual path (`rollback` then `apply`) produces today without saying it: said, an error."""
     _served_a(box)
     _record(box.path / "metc", SHA2)
-    done = box.run("replace", SHA2, OI_MEMINFO="/dev/null")       # memory, read by `apply` only: both refused
+    #: A GESTURE THAT FAILS IN THE SWITCH TO THE NEW RELEASE, AND ANOTHER IN THE WAY BACK
+    done = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:3,{SHA}:3")
     assert done.returncode == 3 and "NO LONGER SERVED" in done.stderr, done.stdout + done.stderr
 
 
@@ -1268,7 +1377,7 @@ def test_replace_needs_a_release_served_and_another_commit(box):
 
 
 @pytest.mark.parametrize("verb", [("replace", SHA2), ("apply", SHA2), ("rollback",), ("check",), ("landing", SHA2),
-                                  ("prepare", SHA2)])
+                                  ("prepare", SHA2), ("site", SHA2)])
 def test_one_deployment_at_a_time_every_verb_refused_while_another_holds_it(box, verb):
     """Codex adversarial review of b1f2abc4 (high): two replacements both read A; the first serves B, the second rolls B
     back and, its candidate refused, restores A — undoing B in silence. One lock for every verb, taken before anything is
@@ -1292,3 +1401,628 @@ def test_one_deployment_at_a_time_every_verb_refused_while_another_holds_it(box,
         holder.wait()
     done = box.run("replace", SHA2)
     assert done.returncode == 0, done.stdout + done.stderr                  # its own rollback and apply inherit it
+
+
+# -- replacing in place, without taking the site away (dossier 80, « une mise en production Mainnet sans couper le
+# site »): `replace` keeps its reads; then a child `switch <sha>` stops the permanent services, installs the new release's
+# units, renames `current`, reloads systemd, starts them and checks — never `rollback` then `apply` ----------------------
+
+PERM = ("approval", "strategy-editor", "dashboard")
+JOB = "openinterests-mainnet-markets-facts.service"
+#: THE LAST CALL OF `check_env` (its memory line): the check ran to its end
+CHECKED = "systemctl show -p MemoryCurrent --value openinterests-mainnet.slice"
+
+
+def _rel(box, sha):
+    return str(box.path / "srv" / "releases" / sha)
+
+
+def _current(box):
+    return os.readlink(box.path / "srv" / "current")
+
+
+def _before(box):
+    return (box.path / "backups" / "before.txt").read_text().splitlines()
+
+
+def _with_a_site_of_its_own(box):
+    """The next release's site differs from A's by a line: which one Caddy would read is told at every call."""
+    f = box.path / "tree" / "deploy" / "mainnet" / "mainnet.caddy"
+    f.write_text(f.read_text() + "# the next release's site\n")
+
+
+def _sites(box):
+    f = box.path / "sites.log"
+    return f.read_text().split() if f.exists() else []
+
+
+def _hash(path):
+    import hashlib
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _served_as_checked(box, sha):
+    """What `check_env` passed leaves, read without running anything: `current` and before.txt name the release, no
+    switch pending, its units and its site installed, its three services active."""
+    assert _current(box) == _rel(box, sha)
+    lines = _before(box)
+    assert f"sha={sha}" in lines and not [x for x in lines if x.startswith("switching=")], lines
+    rendered = Path(_rel(box, sha)) / ".mainnet-units"
+    for f in rendered.iterdir():
+        assert (box.path / "systemd" / f.name).read_bytes() == f.read_bytes(), f.name
+    assert box.mainnet_units() == sorted(f.name for f in rendered.iterdir())
+    assert _hash(box.path / "caddy" / "oi" / "mainnet.caddy") == _hash(Path(_rel(box, sha)) / "deploy" / "mainnet" / "mainnet.caddy")
+    for u in PERM:
+        assert (box.path / "state" / f"openinterests-mainnet-{u}.service").read_text() == "active", u
+
+
+def test_replace_never_takes_the_site_away_whatever_happens_its_content_the_old_release_s_or_the_new_one_s(box):
+    """Dossier 80, §6, the first criterion: 3 min 45 without the site on 2026-11-30 (`rollback` removed it, then waited
+    twice 75 s). At every call of systemctl and caddy, the site is there, A's or B's — a refusal by validation, a
+    new release failing its check, a replacement and the way back."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    _with_a_site_of_its_own(box)
+    (box.path / "sites.log").unlink(missing_ok=True)
+    refused = box.run("replace", SHA2, FAKE_INVALID="1")                         # refused by `replace`'s own reads
+    assert refused.returncode == 1 and "still served" in refused.stderr, refused.stdout + refused.stderr
+    refused = box.run("replace", SHA2, FAKE_INVALID_FROM="2")                    # by the switch's own validation
+    assert refused.returncode == 1, refused.stdout + refused.stderr
+    assert f"rename {_rel(box, SHA2)}" not in "\n".join(box.calls())
+    _served_as_checked(box, SHA)
+    back = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)                        # B installed, its check fails
+    assert back.returncode == 1 and f"{SHA[:8]} served again" in back.stderr, back.stdout + back.stderr
+    _served_as_checked(box, SHA)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    _served_as_checked(box, SHA2)
+    again = box.run("replace", SHA)                                              # A, read served before: its way back
+    assert again.returncode == 0, again.stdout + again.stderr
+    _served_as_checked(box, SHA)
+    a = _hash(Path(_rel(box, SHA)) / "deploy" / "mainnet" / "mainnet.caddy")
+    b = _hash(Path(_rel(box, SHA2)) / "deploy" / "mainnet" / "mainnet.caddy")
+    seen = _sites(box)
+    assert a != b and seen and set(seen) <= {a, b}, sorted(set(seen) - {a, b})
+    assert a in seen and b in seen
+
+
+def _order_of_a_switch(segment, box, sha):
+    """The permanent services stopped, then `current` renamed to <sha>, then systemd reloaded, then the services
+    started, then the check: no process of the release left runs when `current` names the other one, none starts on
+    the definitions of the other one (dossier 80, constats 2 and 4)."""
+    rename = segment.index(f"rename {_rel(box, sha)} {box.path / 'srv' / 'current'}")
+    reload = segment.index("systemctl daemon-reload", rename)
+    for u in PERM:
+        unit = f"openinterests-mainnet-{u}.service"
+        stop = segment.index(f"systemctl stop {unit}")
+        assert stop < rename, (u, segment)
+        starts = [i for i, c in enumerate(segment) if unit in c and c.split()[1] in ("start", "restart", "enable")
+                  and ("--now" in c or c.split()[1] != "enable")]
+        assert starts and min(i for i in starts if i > stop) > reload, (u, segment)
+        assert not [i for i in starts if stop < i < reload], (u, segment)
+    started = max(segment.index(f"systemctl enable --now openinterests-mainnet-{u}.service", reload) for u in PERM)
+    assert segment.index(CHECKED, started) > started
+
+
+def test_a_switch_stops_renames_reloads_starts_then_checks_to_the_new_release_and_on_the_way_back(box):
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
+    assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
+    calls = box.calls()
+    current = str(box.path / "srv" / "current")
+    first_check = calls.index(CHECKED)                                           # replace's read of A, served
+    to_b = calls.index(f"rename {_rel(box, SHA2)} {current}")
+    b_checked = calls.index(CHECKED, to_b)
+    to_a = calls.index(f"rename {_rel(box, SHA)} {current}", b_checked)
+    _order_of_a_switch(calls[first_check + 1:b_checked + 1], box, SHA2)
+    _order_of_a_switch(calls[b_checked + 1:], box, SHA)
+    assert to_a > b_checked
+    _served_as_checked(box, SHA)
+
+
+@pytest.mark.parametrize("busy", ["activating", "deactivating", "active"])
+def test_a_job_of_the_served_release_still_running_is_stopped_before_any_gesture_of_the_new_one(box, busy):
+    """Dossier 80, constat 4, and the machine read on 2026-11-30 (a facts pass from :50 to :43 the next hour, a capture
+    of 71 s every 5 min, a paper run each minute): a job running refused ~90 % of the hour. As `rollback` always did,
+    A's triggers stopped, then every job of A stopped — before any gesture of B: no process of A runs when `current`
+    names B, held by the stop, not by a refusal."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    (box.path / "state" / JOB).write_text(busy)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    calls = box.calls()
+    stop = calls.index(f"systemctl stop {JOB}")
+    assert calls.index("systemctl stop openinterests-mainnet-markets-facts.timer") < stop
+    first_of_b = min(i for i, c in enumerate(calls) if c.startswith(("rename", "systemctl daemon-reload"))
+                     or c == "systemctl stop openinterests-mainnet-approval.service")
+    assert stop < first_of_b, calls
+    _served_as_checked(box, SHA2)
+
+
+def test_a_job_of_the_served_release_that_does_not_stop_refuses_with_nothing_of_the_new_one_done(box):
+    """Stopped and still running: A's triggers started again, the switch refused before any gesture of B (exit 1, A
+    intact), the marker erased."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    units_before = {p.name: p.read_bytes() for p in (box.path / "systemd").iterdir() if p.is_file()}
+    (box.path / "state" / JOB).write_text("activating")
+    done = box.run("replace", SHA2, FAKE_STUCK=JOB)
+    assert done.returncode == 1 and "did not stop" in done.stdout + done.stderr, done.stdout + done.stderr
+    assert "still served" in done.stderr
+    calls = box.calls()
+    assert f"systemctl stop {JOB}" in calls
+    assert not [c for c in calls if c.startswith(("rename", "systemctl daemon-reload", "systemctl enable"))], calls
+    for u in PERM:
+        assert f"systemctl stop openinterests-mainnet-{u}.service" not in calls
+    assert calls.index("systemctl start openinterests-mainnet-paper.timer") \
+        > calls.index("systemctl stop openinterests-mainnet-paper.timer")
+    assert (box.path / "state" / "openinterests-mainnet-paper.timer").read_text() == "active"
+    assert {p.name: p.read_bytes() for p in (box.path / "systemd").iterdir() if p.is_file()} == units_before
+    assert _current(box) == _rel(box, SHA) and not [x for x in _before(box) if x.startswith("switching=")]
+
+
+def test_check_refuses_a_unit_that_is_not_the_served_release_s(box):
+    """Dossier 80, constat 3: the units installed compared, byte for byte, to those of the release `current` names, and
+    any openinterests-mainnet unit it does not carry refused — a unit of B left installed with `current` on A."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    assert box.run("check").returncode == 0
+    foreign = box.path / "systemd" / "openinterests-mainnet-newjob.timer"
+    foreign.write_text("[Timer]\nOnCalendar=hourly\n")
+    done = box.run("check")
+    assert done.returncode == 1 and "openinterests-mainnet-newjob.timer" in done.stdout, done.stdout
+    foreign.unlink()
+    assert box.run("check").returncode == 0
+    f = box.path / "systemd" / "openinterests-mainnet-approval.service"
+    f.write_text(f.read_text() + "# the next release's\n")
+    done = box.run("check")
+    assert done.returncode == 1 and "openinterests-mainnet-approval.service" in done.stdout, done.stdout
+
+
+def test_an_interrupted_switch_is_never_marked_served_and_the_next_replace_takes_it_back_to_the_kept_release(box):
+    """Dossier 80, constat 3: before.txt says `switching=<sha>` before any gesture of the switch, and loses it only once
+    the check passed. A switch interrupted (killed, the machine rebooted) is never read served by `check`; the next
+    `replace` first takes the machine back to the release kept and marked, then goes on."""
+    _served_a(box)
+    mark = box.path / "backups" / "served" / SHA
+    mark.write_text("the mark of the first check\n")
+    before = box.path / "backups" / "before.txt"
+    before.write_text(before.read_text() + f"switching={SHA2}\n")
+    done = box.run("check")
+    assert done.returncode == 1 and "switching" in done.stdout + done.stderr, done.stdout + done.stderr
+    assert mark.read_text() == "the mark of the first check\n"
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    calls = box.calls()
+    assert calls.index(f"rename {_rel(box, SHA)} {box.path / 'srv' / 'current'}") \
+        < calls.index(f"rename {_rel(box, SHA2)} {box.path / 'srv' / 'current'}")
+    _served_as_checked(box, SHA2)
+
+
+def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(box):
+    """Dossier 80, constat 6: active at one read, restarted the next — each permanent service read active, then the same
+    process (MainPID, NRestarts) read again: a new process refuses the new release, the old one served again."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_RESTARTING_SHA=SHA2)
+    assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
+    assert "restarted" in done.stdout + done.stderr
+    _served_as_checked(box, SHA)
+
+
+def test_a_failure_at_any_gesture_of_the_switch_ends_served_and_checked_or_says_no_longer_served(box):
+    """Dossier 80, §4, the rule of the exits (revue adverse, constat 1): past the first gesture of B, `replace` never exits
+    0 or 1 without a check passed on the release `current` names — 0 on B, 1 on A, else 3 (the swap leaves trading
+    closed). A failure injected in turn at each gesture of the switch to B: systemctl, install, each rename."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    counter = box.path / "state" / f"fail-{SHA2}"
+    dry = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:0")                         # counts the gestures, fails none
+    assert dry.returncode == 0, dry.stdout + dry.stderr
+    gestures = int(counter.read_text())
+    assert gestures >= 30, gestures
+    assert box.run("replace", SHA).returncode == 0
+    (box.path / "sites.log").unlink(missing_ok=True)
+    outcomes = {}
+    for n in range(1, gestures + 1):
+        counter.unlink(missing_ok=True)
+        done = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:{n}")
+        outcomes[n] = done.returncode
+        assert done.returncode in (0, 1, 3), (n, done.stdout + done.stderr)
+        if done.returncode == 3:
+            assert "NO LONGER SERVED" in done.stderr, (n, done.stderr)
+            assert box.run("replace", SHA).returncode in (0, 1)                   # taken back to A by the next one
+            _served_as_checked(box, SHA)
+            continue
+        _served_as_checked(box, SHA2 if done.returncode == 0 else SHA)
+        if done.returncode == 0:
+            assert box.run("replace", SHA).returncode == 0
+    assert "absent" not in _sites(box)
+    assert 1 in outcomes.values(), outcomes
+
+
+def test_the_app_s_proxy_holds_a_request_through_a_restart_and_never_replays_one():
+    """Dossier 80: while the three services restart, Caddy retries the app instead of answering 502 — and only a request
+    never sent (no `lb_retry_match`, no `lb_retries`: a POST already transmitted is never replayed on another
+    version). The app's host only: the signer and the landing unchanged."""
+    text = (MAINNET / "mainnet.caddy").read_text()
+    app = _snippet(text, "oi_app_open")
+    assert "\t\treverse_proxy 127.0.0.1:{args[0]} {\n\t\t\tlb_try_duration 20s\n\t\t\tlb_try_interval 250ms\n\t\t}" in app
+    code = "\n".join(x for x in text.splitlines() if not x.lstrip().startswith("#"))
+    assert "lb_retry_match" not in code and "lb_retries" not in code
+    assert code.count("lb_try_duration") == 1 and code.count("lb_try_interval") == 1
+
+
+# -- after the adversarial review of e41e788d (dossier 80, §10): the way back stops what the abandoned release started,
+# the marker kept until a check passes, `replace` holding the rule of the exits itself, Testnet restarted ----------------
+
+
+def test_the_way_back_stops_the_jobs_the_abandoned_release_started_and_serves_the_kept_one(box):
+    """Constat 1 of the second review: B's triggers started, B's facts pass running, B failing its check — the way back
+    read B's job as A's and refused, the machine left on B unchecked. Back to A, the abandoned release's jobs are stopped,
+    never a refusal."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_TRIGGER_JOB="markets-facts")
+    assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
+    calls = box.calls()
+    to_b = calls.index(f"rename {_rel(box, SHA2)} {box.path / 'srv' / 'current'}")
+    started = calls.index("systemctl enable --now openinterests-mainnet-markets-facts.timer", to_b)
+    assert calls.index(f"systemctl stop {JOB}", started) < calls.index(f"rename {_rel(box, SHA)} {box.path / 'srv' / 'current'}", started)
+    _served_as_checked(box, SHA)
+
+
+def test_a_job_of_the_abandoned_release_that_does_not_stop_leaves_mainnet_unserved_and_its_marker_kept(box):
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_TRIGGER_JOB="markets-facts", FAKE_STUCK=JOB)
+    assert done.returncode == 3 and "NO LONGER SERVED" in done.stderr, done.stdout + done.stderr
+    assert "markets-facts.service" in done.stdout + done.stderr
+    assert [x for x in _before(box) if x.startswith("switching=")], _before(box)
+    assert box.run("check").returncode == 1
+
+
+def test_after_an_exit_3_the_next_replace_takes_the_machine_back_and_never_says_already_served(box):
+    """Constat 1 and §10.2: the way back failing (exit 3) leaves `current` on B, the marker kept; `check` refuses it, and
+    `replace A` takes it back — its jobs stopped — and never answers « already the served release »."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_TRIGGER_JOB="markets-facts", FAKE_FAIL=f"{SHA}:1")
+    assert done.returncode == 3, done.stdout + done.stderr
+    assert _current(box) == _rel(box, SHA2) and [x for x in _before(box) if x.startswith("switching=")]
+    assert box.run("check", FAKE_TRIGGER_JOB="markets-facts").returncode == 1
+    back = box.run("replace", SHA, FAKE_TRIGGER_JOB="markets-facts")
+    assert back.returncode == 0, back.stdout + back.stderr
+    assert "already" not in back.stdout + back.stderr
+    _served_as_checked(box, SHA)
+    assert box.run("check").returncode == 0
+
+
+def test_a_write_that_fails_past_the_new_release_s_failure_never_turns_the_exit_into_1(box):
+    """Constat 3: `replace` under set -e, its log unwritable (a full disk), would exit 1 between B's failure and the way
+    back — read « refused, A intact » by the swap, which reopens. Past B's failure, any exit but A checked is 3."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    proc = box.popen("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_FAIL=f"{SHA}:1")
+    seen = []
+    for line in proc.stdout:                                  # B's check reads its app 502: B has failed
+        seen.append(line)
+        if f"{APP}/markets/ 502" in line:
+            break
+    proc.stdout.close()                                       # from here, every line `replace` writes fails
+    err = proc.stderr.read()
+    assert proc.wait() == 3, "".join(seen) + err
+    assert any(f"{APP}/markets/ 502" in x for x in seen) and "write error" in err, err
+
+
+def test_testnet_s_long_services_running_are_restarted_at_each_switch(box):
+    """Constat 4: restarted only when the drop-in changed during that call, a Testnet service kept running past a way
+    back without its restriction reloaded. Restarted at each switch, as `apply` always did."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    assert box.run("replace", SHA2).returncode == 0
+    calls = box.calls()
+    to_b = calls.index(f"rename {_rel(box, SHA2)} {box.path / 'srv' / 'current'}")
+    assert calls.index("systemctl restart openinterests-approval.service", to_b) > to_b
+    assert "systemctl restart openinterests-admin.service" not in calls                 # not running: left as it is
+
+
+def test_a_switch_forward_leaves_only_a_release_served_and_marked(box):
+    """§10.1: a switch forward starts only from the release served and marked — otherwise refused, nothing stopped."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0   # never read by `check`
+    _record(box.path / "metc", SHA2)
+    box.run("prepare", SHA2)                                         # B built (its ports, A's, refuse the rest)
+    box.log.unlink()
+    done = box.run("switch", SHA2)
+    assert done.returncode == 1 and "marked" in done.stderr, done.stdout + done.stderr
+    assert not [c for c in box.changes() if c.startswith(("systemctl", "rename"))], box.changes()
+
+
+# -- dossier 80, §11 (Vincent's objection on 4d093096): the site that holds a request through a restart must be the one
+# Caddy runs BEFORE anything restarts — `site <sha>`, the swap's first gesture, and the switch's before it stops the three
+
+def _site_put(box):
+    f = box.path / "caddy" / "oi" / "mainnet.caddy"
+    return f"rename {f}.next {f}"
+
+
+def test_the_site_verb_puts_a_proven_commit_s_site_validated_on_a_copy_and_reloads_caddy_nothing_else(box):
+    assert box.run("site", SHA2).returncode == 1                                 # not applied: refused
+    _served_a(box)
+    _with_a_site_of_its_own(box)
+    (box.path / "sites.log").unlink(missing_ok=True)
+    in_place = box.path / "caddy" / "oi" / "mainnet.caddy"
+    a = _hash(in_place)
+    assert box.run("site", "main").returncode == 1
+    unproven = box.run("site", SHA2)
+    assert unproven.returncode == 1 and "no proof" in unproven.stderr, unproven.stdout + unproven.stderr
+    assert _hash(in_place) == a and box.changes() == [], box.changes()
+    _record(box.path / "metc", SHA2)
+    done = box.run("site", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _hash(in_place) == _hash(box.path / "tree" / "deploy" / "mainnet" / "mainnet.caddy") != a
+    calls = box.calls()
+    assert calls.index("caddy validate") < calls.index(_site_put(box)) < calls.index("systemctl reload caddy")
+    assert box.changes() == [_site_put(box), "systemctl reload caddy"], box.changes()
+    assert _current(box) == _rel(box, SHA) and f"sha={SHA}" in _before(box)
+    assert "absent" not in _sites(box)
+    assert box.run("site", SHA).returncode == 0                                  # A, marked « served here »: its proof
+
+
+@pytest.mark.parametrize("more, why", [({"FAKE_INVALID": "1"}, "does not validate"),
+                                       ({"FAKE_REPLACE_FAILS": "1"}, "not put"),
+                                       ({"FAKE_RELOAD_FAILS": "1"}, "did not reload")])
+def test_a_site_refused_leaves_the_file_served_as_it_was_and_touches_nothing_else(box, more, why):
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    _with_a_site_of_its_own(box)
+    (box.path / "sites.log").unlink(missing_ok=True)
+    in_place = box.path / "caddy" / "oi" / "mainnet.caddy"
+    a = in_place.read_bytes()
+    done = box.run("site", SHA2, **more)
+    assert done.returncode == 1 and why in done.stderr, done.stdout + done.stderr
+    assert in_place.read_bytes() == a and not Path(str(in_place) + ".next").exists()
+    assert not [c for c in box.changes() if c.startswith("systemctl") and c != "systemctl reload caddy"], box.changes()
+    assert "absent" not in _sites(box)
+    assert box.run("site", SHA2).returncode == 0
+
+
+def test_a_switch_puts_its_site_and_reloads_caddy_before_it_stops_the_three_services_forward_and_back(box):
+    """The site of the release aimed at — its proxy holds a request while the app restarts — is what Caddy runs before
+    the three permanent services stop: after the point of refusal (the jobs stopped), to B and on the way back to A."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    _with_a_site_of_its_own(box)
+    (box.path / "sites.log").unlink(missing_ok=True)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
+    assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
+    calls = box.calls()
+    current = str(box.path / "srv" / "current")
+    to_b = calls.index(f"rename {_rel(box, SHA2)} {current}")
+    to_a = calls.index(f"rename {_rel(box, SHA)} {current}", to_b)
+    stop = "systemctl stop openinterests-mainnet-approval.service"
+    for start, end in ((0, to_b), (to_b, to_a)):
+        segment = calls[start:end]
+        stopped = segment.index(stop)
+        before = segment[:stopped]
+        assert _site_put(box) in before, segment
+        put = max(i for i, c in enumerate(before) if c == _site_put(box))
+        timer = max(i for i, c in enumerate(before) if c == "systemctl stop openinterests-mainnet-paper.timer")
+        assert timer < put and "systemctl reload caddy" in before[put:], segment
+    #: WHAT CADDY WOULD READ WHEN THE THREE STOP: B's going to B, A's on the way back
+    a = _hash(Path(_rel(box, SHA)) / "deploy" / "mainnet" / "mainnet.caddy")
+    b = _hash(Path(_rel(box, SHA2)) / "deploy" / "mainnet" / "mainnet.caddy")
+    seen = [h for c, h in zip([c for c in calls if c.startswith(("systemctl", "caddy"))], _sites(box)) if c == stop]
+    assert a != b and seen == [b, a], seen
+    _served_as_checked(box, SHA)
+
+
+# -- `inspect`: the served environment read, nothing written (dossier 79, lot 2 B) ------------------------------------
+# The diagnostic reads of Mainnet (files under /etc, journalctl and systemctl loops, incidents.py run as another user)
+# asked Vincent's click each time: one verb reads what a diagnosis needs, writes nothing anywhere, takes no lock, and
+# never prints a secret, the GO or the trading switch.
+
+#: THE FAKES' OWN BOOKKEEPING, NOT THE MACHINE: every call appended to calls.log, the site read appended to sites.log
+BOOKKEEPING = {"calls.log", "sites.log"}
+
+
+def _machine(box):
+    """Every path of the simulated machine with its mtime, size, mode and link target — directories included, so that
+    a file created or removed in one shows."""
+    out = {}
+    for dirpath, dirnames, filenames in os.walk(box.path):
+        for n in (dirpath, *(os.path.join(dirpath, x) for x in dirnames + filenames)):
+            rel = os.path.relpath(n, box.path)
+            if rel in BOOKKEEPING:
+                continue
+            s = os.lstat(n)
+            out[rel] = (s.st_mtime_ns, s.st_size, s.st_mode, os.readlink(n) if stat.S_ISLNK(s.st_mode) else None)
+    return out
+
+
+def _inspected(box, **more):
+    """`inspect` run: its result, after proving it wrote nothing and called systemctl for reads only."""
+    for n in BOOKKEEPING:                               # the fakes' own logs there first: their creation is not inspect's
+        (box.path / n).touch()
+    before, seen = _machine(box), len(box.calls())
+    done = box.run("inspect", **more)
+    assert _machine(box) == before, "inspect wrote on the machine"
+    calls = box.calls()[seen:]
+    assert all(re.match(r"systemctl (is-active|show) |python3 bytecode=1$", c) for c in calls), calls
+    for out in (done.stdout, done.stderr):
+        assert MAINNET_TOKEN not in out and TESTNET_TOKEN not in out and PASSWORD not in out
+    return done
+
+
+def _job_ran(box, unit, *, start_us, exit_us, result="success", when="Mon 2026-11-30 19:50:00 UTC"):
+    (box.path / "state" / f"{unit}.props").write_text(
+        f"ExecMainStartTimestampMonotonic={start_us}\nExecMainExitTimestampMonotonic={exit_us}\nResult={result}\n"
+        f"ExecMainStartTimestamp={when}\n")
+
+
+def test_inspect_reads_the_served_environment_and_writes_nothing(box):
+    import signal
+    _served_a(box)
+    _job_ran(box, JOB, start_us=1_000_000_000, exit_us=1_042_500_000)
+    _job_ran(box, "openinterests-mainnet-paper.service", start_us=7_000_000, exit_us=8_000_000, result="exit-code")
+    #: A DEPLOYMENT RUNNING MEANWHILE: inspect takes no lock — it neither waits nor blocks one
+    holder = subprocess.Popen([sys.executable, "-c", "import fcntl, sys, time; f = open(sys.argv[1], 'a'); "
+                               "fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)",
+                               str(box.path / "srv" / ".deploy.lock")], stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        done = _inspected(box)
+    finally:
+        holder.send_signal(signal.SIGKILL)
+        holder.wait()
+    assert done.returncode == 0, done.stdout + done.stderr
+    out = done.stdout
+    assert f"served: {SHA} ({box.path}/srv/current → {box.path}/srv/releases/{SHA})" in out, out
+    assert re.search(r"^mark: « served here » since 20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ$", out, re.M), out
+    assert re.search(rf"^applied: {SHA}; no switch pending$", out, re.M), out
+    assert ("permanent: openinterests-mainnet-approval.service active, openinterests-mainnet-strategy-editor.service "
+            "active, openinterests-mainnet-dashboard.service active") in out
+    assert "units: 20 identical, byte for byte, to the served release's" in out
+    assert not re.search(r"^  (MISSING|DIFFERENT|FOREIGN) ", out, re.M), out
+    assert "caddy: lb_try_duration on 1 line, lb_try_interval on 1 line (mainnet.caddy, not printed)" in out
+    assert (f"job: {JOB} inactive · last run 42.5 s · result success · started Mon 2026-11-30 19:50:00 UTC"
+            in out), out
+    assert "job: openinterests-mainnet-paper.service inactive · last run 1.0 s · result exit-code" in out
+    assert "job: openinterests-mainnet-spot-trades.service inactive · never run" in out
+    #: THE PERMANENT SERVICES, THE SIGNER AND THE ALERT'S TEMPLATE ARE NO JOB
+    assert not re.search(r"^job: openinterests-mainnet-(approval|strategy-editor|dashboard|signer|alert@)", out, re.M)
+    assert "incidents: 0 open for more than a day without analysis" in out and "incidents: check exit 0" in out
+    assert "trading: closed — trading.env absent; openinterests-mainnet-signer.service inactive" in out
+
+
+def test_inspect_names_every_defect_and_never_prints_the_switch_the_go_or_a_secret(box):
+    import time
+    _served_a(box)
+    units = box.path / "systemd"
+    (units / "openinterests-mainnet-newjob.timer").write_text("[Timer]\nOnCalendar=hourly\n")
+    f = units / "openinterests-mainnet-approval.service"
+    f.write_text(f.read_text() + "# another release's\n")
+    (units / "openinterests-mainnet-heartbeat.timer").unlink()
+    site = box.path / "caddy" / "oi" / "mainnet.caddy"
+    site.write_text("".join(x for x in site.read_text().splitlines(True) if "lb_try" not in x))
+    (box.path / "metc" / "trading.env").write_text("OI_TRADING=mainnet\nSWITCH_CANARY=never-printed-1\n")
+    (box.path / "metc" / "go.json").write_text(json.dumps({"network": "mainnet", "commit": SHA,
+                                                           "origin": "GO_CANARY_never_printed_2"}))
+    (box.path / "metc" / "approval.env").write_text(f"OI_TG_TOKEN_AGENT={MAINNET_TOKEN}\nOI_TG_CHAT_AGENT=1\n")
+    (box.path / "state" / "openinterests-mainnet-signer.service").write_text("active")
+    (box.path / "alerts").mkdir()
+    old = int((time.time() - 2 * 86400) * 1000)
+    (box.path / "alerts" / "incidents.jsonl").write_text(json.dumps(
+        {"at_ms": old, "unit": "openinterests-mainnet-paper.service", "name": "paper", "text": "failed"}) + "\n")
+    (box.path / "backups" / "before.txt").write_text(
+        (box.path / "backups" / "before.txt").read_text() + f"switching={SHA2}\n")
+    done = _inspected(box)
+    assert done.returncode == 0, done.stdout + done.stderr
+    out = done.stdout + done.stderr
+    for secret in ("SWITCH_CANARY", "never-printed-1", "GO_CANARY", "OI_TRADING=mainnet"):
+        assert secret not in out, secret
+    assert re.search(rf"^applied: {SHA}; a switch to {SHA2} pending$", out, re.M), out
+    #: THE COUNT FIRST, THEN EACH DEFECT UNDER IT
+    assert ("units: 18 identical, byte for byte, to the served release's\n"
+            "  DIFFERENT  openinterests-mainnet-approval.service\n"
+            "  MISSING    openinterests-mainnet-heartbeat.timer\n"
+            "  FOREIGN    openinterests-mainnet-newjob.timer\n") in out, out
+    assert "caddy: lb_try_duration on 0 lines, lb_try_interval on 0 lines (mainnet.caddy, not printed)" in out
+    assert "LATE openinterests-mainnet-paper.service · 1" in out and "incidents: check exit 1" in out
+    assert ("trading: open — trading.env present (not read); openinterests-mainnet-signer.service active" in out)
+
+
+def test_inspect_on_a_machine_never_applied_says_so_and_creates_nothing(box):
+    done = _inspected(box)
+    assert done.returncode == 0, done.stdout + done.stderr
+    out = done.stdout
+    assert f"served: none ({box.path}/srv/current absent)" in out
+    assert "applied: no" in out and "units: none rendered (no served release)" in out
+    assert "caddy: no mainnet.caddy" in out and "incidents: unread, no served release" in out
+    assert "trading: closed — trading.env absent" in out and "a deployment runs" not in out
+    assert not (box.path / "srv").exists() and not (box.path / "backups").exists()
+
+
+def test_inspect_is_a_verb_of_its_own_beside_check_and_takes_no_argument(box):
+    done = box.run("inspect", SHA)
+    assert done.returncode == 2 and "inspect" in done.stderr and not (box.path / "srv").exists()
+
+
+
+def _locks(box, *, held, lock=None):
+    """/proc/locks as Linux writes it (fs/locks.c: « <n>: FLOCK  ADVISORY  WRITE <pid> <major>:<minor>:<inode> 0 EOF »,
+    the device in hex): the lock's own line when a deployment holds it, another file's otherwise."""
+    s = os.stat(lock or box.path / "srv" / ".deploy.lock")
+    mine = f"{os.major(s.st_dev):02x}:{os.minor(s.st_dev):02x}:{s.st_ino}"
+    other = f"{os.major(s.st_dev):02x}:{os.minor(s.st_dev):02x}:{s.st_ino + 7}"
+    lines = [f"1: POSIX  ADVISORY  WRITE 900 {other} 0 EOF"]
+    if held:
+        lines.append(f"2: FLOCK  ADVISORY  WRITE 4243 {mine} 0 EOF")
+    (box.path / "proc" / "locks").write_text("\n".join(lines) + "\n")
+
+
+@pytest.mark.parametrize("held", ["deploy lock", "swap lock", None])
+def test_inspect_says_first_when_a_deployment_holds_the_lock_reading_it_without_taking_it(box, held):
+    """Adversarial review of ecabb3c4 (constat 3): read while a switch runs, the report may mix two releases — said
+    first. Read in /proc/locks, never by a flock of its own: `deploy_lock` is non-blocking, so even a shared lock held
+    an instant would refuse the swap's `replace` or `check` starting at that moment."""
+    _served_a(box)
+    swap = box.path / "run" / "oi-mainnet-swap.lock"           # deploy/mainnet-swap.sh's, held for its whole run
+    swap.parent.mkdir()
+    swap.write_text("")
+    _locks(box, held=bool(held), lock=swap if held == "swap lock" else None)
+    done = _inspected(box, OI_SWAP_LOCK=str(swap))
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = done.stdout.splitlines()
+    said = "a deployment runs: this reading may mix two releases"
+    assert (lines[1] == said) if held else (said not in done.stdout), lines[:3]
+
+
+def test_inspect_reads_every_line_from_the_release_current_named_once(box):
+    """Adversarial review of ecabb3c4 (constat 3): `current` read once, then dereferenced again — a switch renaming it
+    meanwhile made the units compared and the incident script B's under « served: A »."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    box.run("prepare", SHA2)
+    b = Path(_rel(box, SHA2))
+    assert (b / ".mainnet-units").is_dir()
+    f = b / ".mainnet-units" / "openinterests-mainnet-approval.service"
+    f.write_text(f.read_text() + "# B's own\n")
+    done = box.run("inspect", FAKE_RENAME_CURRENT=str(b))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _current(box) == str(b)                                   # the switch did happen, mid-reading
+    out = done.stdout
+    assert f"served: {SHA} " in out and "units: 20 identical, byte for byte, to the served release's" in out, out
+    assert "DIFFERENT" not in out and SHA2 not in out, out
+    assert f"incidents: check exit 0 by {SHA[:8]}'s incidents.py" in out, out
+
+
+def test_inspect_runs_the_incident_script_isolated_from_the_python_path_it_is_given(box):
+    """Adversarial review of ecabb3c4 (constat 1): the guard lets `PYTHONPATH=<x>` precede the gesture; root's Python
+    would import a module of <x> before the release's own — run isolated (-I: incidents.py imports nothing of its folder)."""
+    _served_a(box)
+    evil = box.path / "evil"
+    evil.mkdir()
+    (evil / "datetime.py").write_text(f"open({str(box.path / 'hijacked')!r}, 'w').write('1')\nprint('HIJACKED')\n")
+    done = _inspected(box, PYTHONPATH=str(evil), PYTHONSTARTUP=str(evil / "datetime.py"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "HIJACKED" not in done.stdout + done.stderr and not (box.path / "hijacked").exists()
+    assert "incidents: 0 open for more than a day without analysis" in done.stdout, done.stdout
+
+
+def test_inspect_needs_no_temporary_file(box, tmp_path_factory):
+    """Adversarial review of ecabb3c4 (constat 2): a here-string may be a file under $TMPDIR (bash, beyond a pipe's
+    size) — /tmp full, `inspect` would end under set -e. None in it; and $TMPDIR unwritable, it reads to its end."""
+    text = (DEPLOY / "mainnet-env.sh").read_text()
+    body = text.split("\ninspect_env() {\n", 1)[1].split("\n}\n", 1)[0]
+    assert "<<" not in body and "mktemp" not in body, "a here-string, a here-document or a temporary file"
+    _served_a(box)
+    ro = tmp_path_factory.mktemp("ro")
+    ro.chmod(0o500)
+    try:
+        done = _inspected(box, TMPDIR=str(ro))
+    finally:
+        ro.chmod(0o700)
+    assert done.returncode == 0 and "\ntrading: closed — trading.env absent" in done.stdout, done.stdout + done.stderr

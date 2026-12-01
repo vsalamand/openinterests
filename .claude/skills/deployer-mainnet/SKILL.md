@@ -10,8 +10,11 @@ Installer sur Mainnet un commit de `main` dont la preuve complète est verte est
 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») ; le résumé du jour le dit.
 Les commandes SSH vers la machine Mainnet ne demandent plus de clic : les règles du mode automatique
 (`.claude/auto-mode.json`) laissent passer lectures et installation d'un commit de `main` ; `scripts/mainnet_guard.py`
-demande son clic pour l'interrupteur, un fichier GO, un secret, une suppression, un arrêt de service, un commit hors
-`main`. Restent à Vincent :
+ne demande son clic que pour une action destructrice (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est
+une action destructrice de ») : données supprimées ou écrasées, service arrêté ou relancé hors bascule, écriture de
+l'interrupteur, d'un fichier GO ou d'une clé, secret lu, commit hors `main` ; et, fermé par défaut, du code inline que
+le garde ne sait pas lire (un Python qui ne fait que lire et imprimer passe), un programme inconnu sur les dossiers de
+Mainnet. Restent à Vincent :
 décider d'ouvrir ou de fermer le commerce, écrire un GO ou changer sa portée, sa fenêtre ou son origine, les comptes, clés
 et secrets, le contrat de capital (`docs/machine/MAINNET-GO.md`).
 
@@ -42,11 +45,14 @@ les gestes des étapes 3 et 4, lancés un à un.
    3 commerce laissé fermé (Mainnet peut-être non servi, GO changé par Vincent pendant la bascule, version qui ne répond
    pas) ; 4 réouverture échouée, commerce refermé : lire les unités ; 3 et 4 se disent à Vincent aussitôt ; 5 rouvert, mais remplacement refusé ou contrôle en échec. Commerce fermé : `deploy/mainnet-env.sh replace <sha>`, sans le rouvrir. Première
    installation : `apply <sha>`. Chacun refuse sans la fiche et laisse servie la version en place. Sans clic : la
-   bascule, `replace` et `check` ; `prepare` (il construit avant de lire la preuve), `apply`, `landing`, `rollback`, `keys`
-   demandent le clic de Vincent (`scripts/mainnet_guard.py`).
+   bascule, `check`, `inspect`, et `replace`, `prepare`, `landing` sur un commit de `main` ; `apply`, `rollback`, `keys`,
+   `switch`, `site` demandent le clic de Vincent (`scripts/mainnet_guard.py`).
 5. Contrôles : le SHA servi relu, le GO lu par la bascule elle-même dans son journal (« a GO for the commit served » ;
-   `/etc` n'est pas lu d'ici, le garde le réserve à Vincent),
-   `python scripts/machine/incidents.py check`, les pages servies relues en lecture seule, sans aucun ordre.
+   le fichier GO se lit aussi sans clic, jamais `trading.env`, `approval.env` ni `paper.env`, des secrets),
+   les incidents de Mainnet par `bash /root/openinterests/deploy/mainnet-env.sh inspect` (sans clic ; il lit `/var/lib/openinterests-mainnet-alerts`, le registre de l'alerte Mainnet ;
+   un `incidents.py check` nu lit le registre de Testnet : « 0 open » n'y dit rien de Mainnet, relevé le 2026-11-30),
+   les pages servies relues en
+   lecture seule, sans aucun ordre.
 
 ## Sortie
 

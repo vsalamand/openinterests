@@ -49,7 +49,8 @@ BAR_PX = 6
 
 
 def opened_on(tf_s: int, width: float) -> int:
-    """HOW MANY CANDLES A PAGE'S CHART `width` PX WIDE OPENS ON, ITS UNIT `tf_s` (the page's own rule, `oiDrawChart`)."""
+    """HOW MANY CANDLES A PAGE'S CHART `width` PX WIDE OPENS ON AT MOST, ITS UNIT `tf_s` (the page's own rule,
+    `oiDrawChart`): all of them while its candles stay in its unit's window's price range (`oiOpenedOn`, review 85)."""
     return max(FRAMES.get(tf_s, FRAMED), int(width // BAR_PX))
 #: THE LIVE PRICE LINE, ITS OWN COLOUR (Vincent, 2026-10-15: « indistinguable du stop »): the library colours it as
 #: the last candle — red as the stop, green as the Target —; the page's text white instead, long dashes (the plan's
@@ -57,6 +58,11 @@ def opened_on(tf_s: int, width: float) -> int:
 PRICE_LINE_COLOUR = "#F2F2F0"
 PRICE_LINE_STYLE = 3                                    # LineStyle.LargeDashed
 VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.production.js"
+#: THE EMAS' COLOURS (Vincent, 2026-12-01, on review 85's page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200
+#: jaune »): the lines, their legend and the Indicators menu alike, each a hue the product already draws — TradingView's
+#: red and blue (the Builder's charts), the yellow of a move's ends. The red is not the candles' nor the stop's
+#: (`--oi-down`), and the EMAs' lines are solid where the plan's are dashed or dotted
+EMA_COLOURS = {20: "#EF5350", 50: "#2196F3", 200: "#F0C541"}
 
 
 # -- the candles, kept from the detection -------------------------------------------------
@@ -373,13 +379,23 @@ function oiShownHeld(xs) {
 //: A HELD LINE NAMED IN THE CHART, as a configuration's level (`oiNamed`): « Max buy », « Limit » — never in the
 //: price column; it follows its line when the line moves (`oiHeldLine`)
 function oiHeldNames(el, c, s, xs) {
-  [].slice.call(el.querySelectorAll(".oiheld")).forEach(function (n) { n.remove(); });
+  [].slice.call(el.querySelectorAll(".oiheld,.oigrip")).forEach(function (n) { n.remove(); });
+  //: THE STOP'S HANDLE WHERE IT IS DRAGGED (framing 84, §4.7; independent product review of aeddd388: on a phone nothing
+  //: said the line could be taken): on the stop in force's line, left of the price column, as Hyperliquid's own; shown
+  //: only while the page says it may be taken (`oiGrip`, the asset page's: « Move stop » permitted, nothing under way)
+  var grip = document.createElement("span"); grip.className = "oigrip"; grip.hidden = true;
+  grip.setAttribute("aria-hidden", "true");
+  grip.style.cssText = "position:absolute;z-index:3;pointer-events:none;width:26px;height:14px;box-sizing:border-box;" +
+    "border:1px solid #FB7185;border-radius:7px;background:#0b0e13;" +
+    "background-image:linear-gradient(#FB7185,#FB7185),linear-gradient(#FB7185,#FB7185);background-size:12px 1px;" +
+    "background-repeat:no-repeat;background-position:center 4px,center 7px";
+  el.appendChild(grip);
   el.style.position = "relative";
   var tags = xs.map(function (x) {
     var n = document.createElement("span"); n.className = "oiheld"; n.textContent = x.title; n.hidden = true;
     //: A POSED LINE'S NAME IN ITS ROLE'S COLOUR (R3, reviews/47): Stop loss red, Target green, Entry blue — the position's
     //: Liquidation amber, as its line (Vincent, 2026-11-25)
-    var col = x.key === "Stop" ? "#ff7b72" : x.key === "Target" ? "#56d4b0" : x.key === "Liquidation" ? "#F0A93B" : "#9ecbff";
+    var col = x.key === "Stop" || x.key === "Proposed" ? "#ff7b72" : x.key === "Target" ? "#56d4b0" : x.key === "Liquidation" ? "#F0A93B" : "#9ecbff";
     n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:" + col + ";" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
     el.appendChild(n); return n; });
@@ -395,7 +411,11 @@ function oiHeldNames(el, c, s, xs) {
         t.textContent = (window.oiHeldNameOf || {})[xs[q.k].key] || xs[q.k].title;
         t.hidden = q.y === null || q.y < 17 || q.y > hgt; if (t.hidden) return;
         var top = Math.max(Math.round(q.y + 2), last + 16); last = top; t.dataset.y = top; t.style.top = top + "px"; });
-    oiSpaceNames(el); }
+    oiSpaceNames(el);
+    var st = c.oiHeld && c.oiHeld.Stop, gy = st ? s.priceToCoordinate(st.options().price) : null, ps = 0;
+    try { ps = c.priceScale("right").width(); } catch (e) {}
+    grip.hidden = !(window.oiGrip && window.oiGrip(c)) || gy === null || gy < 8 || gy > el.clientHeight - 8;
+    if (!grip.hidden) { grip.style.top = Math.round(gy - 7) + "px"; grip.style.right = (ps + 6) + "px"; } }
   c.oiPlaceNames = place;
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
@@ -462,13 +482,22 @@ function oiDrawChart(el, p, o) {
     //: the market's precision — the axis and the price labels as the page writes them
     //: EACH PRICE AT ITS OWN PRECISION (review of 4156e29e: 0.099999 read « $0.10000 » on a chart fixed at five
     //: decimals) — Hyperliquid's five significant figures, as the panel and the menu write it
-    localization: web ? {priceFormatter: function (x) { return oiPrice(x); }} : {},
+    //: NO TICK WRITTEN UNDER A LINE'S PRICE (review 85, Vincent's capture of 2026-12-01: « $0.097990 » over « $0.10000 »):
+    //: a tick of the axis within a label's height of a line's price label is left blank, as TradingView's axis does
+    localization: web ? {priceFormatter: function (x) { return oiPrice(x); },
+                         tickmarksPriceFormatter: function (xs) { return oiTicks(c, xs); }} : {},
     layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small},
     grid: {vertLines: {visible: false}, horzLines: {color: small ? "transparent" : "#161c25"}},
     //: the bottom margin leaves room for a letter under the lowest candle (A, C) — never clipped
     rightPriceScale: {visible: !small, borderVisible: false, scaleMargins: {top: .18, bottom: small ? .08 : .14}},
     timeScale: {visible: !small, borderVisible: false, rightOffset: small ? 4 : 10},
-    handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
+    handleScroll: !small, handleScale: !small,
+    //: THE CURSOR'S CROSS NEVER TAKEN FOR A LINE OF THE CHART (review 85: its dashes at $0.092483 read as a line without
+    //: a name beside the live price's): short dashes, dim, its labels on the blocks' grey — the price line's are long
+    //: and white
+    crosshair: web ? {mode: 0, vertLine: {color: "#55555A", style: 2, labelBackgroundColor: "#26262B"},
+                                horzLine: {color: "#55555A", style: 2, labelBackgroundColor: "#26262B"}}
+                   : {mode: small ? 2 : 0}});
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#4ADE80", downColor: "#FB7185", borderVisible: false,
     wickUpColor: "#4ADE80", wickDownColor: "#FB7185", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
     priceLineColor: "%(price_line_colour)s", priceLineStyle: %(price_line_style)d,
@@ -560,6 +589,7 @@ function oiDrawChart(el, p, o) {
   //: sits at the fill — `oiHeldLine`, kept across a timeframe switch
   function heldLines(p) {
   Object.keys(c.oiHeld || {}).forEach(function (k) { try { s.removePriceLine(c.oiHeld[k]); } catch (e) {} });
+  if (c.oiProp) { try { s.removePriceLine(c.oiProp); } catch (e) {} c.oiProp = null; }
   c.oiLines = (c.oiLines || []).filter(function (x) { return !x.held; });
   [].slice.call(el.querySelectorAll(".oiheld")).forEach(function (n) { n.remove(); });
   c.oiHeld = {}; c.oiRoles = {};
@@ -578,7 +608,25 @@ function oiDrawChart(el, p, o) {
     c.oiRoles[l.title] = l.role === "placed" ? "limit" : (l.role || "plan");
     c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: st[1], lineStyle: st[0], lineVisible: true,
       axisLabelVisible: l.axis !== false, title: web ? "" : title});
+    //: A LINE NAMED BY ITS PAYLOAD ONLY (the full proof of 58021c7a: a fallback to its role's name laid « Stop », « Target »
+    //: on the trade pages, whose plan says them on the axis — `test_entry_choice_page`): the asset page names each of its
+    //: lines itself (`asset_page.chart_payload`, `idea_card.lines`, `market_page.held_lines`)
     if (l.name) named.push({key: l.title, price: price, title: l.name}); });
+  //: AN OPEN POSITION'S STOP DRAGGED (framing 84; Vincent, 2026-11-30: « Garde le stop en vigueur identifiable jusqu'à la
+  //: confirmation par Hyperliquid »): THE PRICE PROPOSED ITS OWN LINE (`oiPropose`), never the stop in force's — which
+  //: stays where Hyperliquid's read puts it, named « Stop loss », dashed —: long dashes, « New stop », while it is chosen,
+  //: dotted and « New stop · pending » once confirmed, until the gesture's end
+  var q = web && window.oiProposal;
+  if (q && c.oiHeld[q.key]) {
+    //: NEVER DRAWN AS THE STOP IN FORCE (independent product review of aeddd388, 3.5/5: pending, dotted, it read as the
+    //: stop in force): long dashes in both states, fainter once pending; its price on the axis dark, in red — the stop in
+    //: force's label filled red. A NATIVE LABEL, so the price column keeps every label apart itself (Entry, the price,
+    //: the stop in force, the one proposed, where they close up)
+    c.oiProp = s.createPriceLine({price: q.price, color: q.pending ? "rgba(251,113,133,.5)" : "#FB7185", lineWidth: 1,
+                                  lineStyle: 3, lineVisible: true, axisLabelVisible: true, axisLabelColor: "#0b0e13",
+                                  axisLabelTextColor: "#FB7185", title: ""});
+    named.push({key: "Proposed", price: q.price, title: q.pending ? "New stop · pending" : "New stop"});
+  }
   if (named.length) oiHeldNames(el, c, s, named);
   }
   heldLines(p);
@@ -614,11 +662,53 @@ function oiDrawChart(el, p, o) {
   //: A PAGE'S CHART OPENS ON ONE CANDLE EVERY %(bar_px)d PX OF ITS WIDTH, NEVER FEWER THAN ITS UNIT'S WINDOW (Vincent,
   //: 2026-11-29: « le chart ne montre pas assez d'historique par défaut ») — a desktop's wider chart more history, a
   //: phone's its unit's window as before
-  var shown = p.shown || (small ? 30 : web ? Math.max(%(frames)s[tfs] || %(framed)d,
-                                                      Math.floor((el.clientWidth || 0) / %(bar_px)d)) : %(framed)d);
+  //: AS MUCH HISTORY AS ITS PRICE KEEPS READABLE (review 85, Vincent, 2026-12-01: « le chart mal dimensionné. Il est
+  //: entassé. C'est dur de distinguer le price action »): the candles of one every %(bar_px)d px at most, going back from its
+  //: unit's window only while each candle still meets the price range of that window and the plan's levels — a month
+  //: of a fall never squeezes the last two weeks into the axis' lower third; a market in a range keeps its whole
+  //: density. The history before is one scroll away; the frame is every candle in view, as any chart
+  var recent = %(frames)s[tfs] || %(framed)d;
+  var shown = p.shown || (small ? 30 : web ? oiOpenedOn(p.bars, recent, Math.floor((el.clientWidth || 0) / %(bar_px)d),
+                                                        oiPlanPrices(p)) : %(framed)d);
   //: NEVER BEFORE THE FIRST CANDLE (2026-10-06: BTC drawn squeezed to the right)
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
+}
+//: HOW MANY CANDLES A PAGE'S CHART OPENS ON (review 85): its unit's window `k`, then each older candle while it meets
+//: the price range of that window and of the plan's `extra` prices, `most` at most
+function oiOpenedOn(bars, k, most, extra) {
+  var n = bars.length, lo = Infinity, hi = -Infinity, i;
+  if (most <= k || n <= k) return Math.max(k, Math.min(most, n));
+  for (i = n - k; i < n; i++) { hi = Math.max(hi, bars[i].high); lo = Math.min(lo, bars[i].low); }
+  (extra || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
+  var count = k;
+  for (i = n - k - 1; i >= 0 && count < most && bars[i].low <= hi && bars[i].high >= lo; i--) count++;
+  return count;
+}
+//: THE PLAN'S PRICES AS ITS SERIES' PROVIDER FRAMES THEM (independent review of review 85: a far liquidation widened the
+//: history opened on, never in the frame): the stop and the Target once both are set, else the lines held and shown
+function oiPlanPrices(p) {
+  var ok = function (x) { return typeof x === "number" && isFinite(x) && x > 0; };
+  if (ok(p.stop)) return [p.stop, p.target_rule ? p.stop : p.target].filter(ok);
+  return oiShownHeld(p.held).map(function (l) { return l.price; }).filter(ok);
+}
+//: A TICK OF THE PRICE AXIS UNDER A LABEL, LEFT BLANK (review 85): the labels are the lines' drawn with their price on
+//: the axis — the plan's, the position's, the key levels — and the live price's
+var OI_LABEL_PX = 16;
+function oiTicks(c, xs) {
+  var s = c && c.oiSeries, ys = [];
+  if (s) try {
+    Object.keys(c.oiHeld || {}).forEach(function (k) { var o = c.oiHeld[k].options();
+      if (o.axisLabelVisible) ys.push(s.priceToCoordinate(o.price)); });
+    (c.oiLines || []).forEach(function (l) { if (l.axis && !l.held) ys.push(s.priceToCoordinate(l.price)); });
+    //: the stop proposed while it is dragged (framing 84), its own label on the axis
+    if (c.oiProp) ys.push(s.priceToCoordinate(c.oiProp.options().price));
+    var d = s.data();
+    if (c.oiLast && d.length) ys.push(s.priceToCoordinate(d[d.length - 1].close));
+  } catch (e) { ys = []; }
+  ys = ys.filter(function (y) { return y !== null; });
+  return xs.map(function (x) { var y = ys.length ? s.priceToCoordinate(x) : null;
+    return y !== null && ys.some(function (v) { return Math.abs(v - y) < OI_LABEL_PX; }) ? "" : oiPrice(x); });
 }
 """.replace("%(framed)d", str(FRAMED)).replace("%(bar_px)d", str(BAR_PX)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \
     .replace("%(price_line_colour)s", PRICE_LINE_COLOUR).replace("%(price_line_style)d", str(PRICE_LINE_STYLE))
@@ -815,7 +905,7 @@ function oiEmaOn(c) {
   var pts = (window.oiEmaNow || []).filter(function (x) { return c.oiBarTimes && c.oiBarTimes[x[0]]; });
   if (pts.length < 2) return;
   c.oiEma = c.addSeries(LightweightCharts.LineSeries, {color: "#c4a0ff", lineWidth: 1, priceLineVisible: false,
-    lastValueVisible: false, crosshairMarkerVisible: false});
+    lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: function () { return null; }});
   c.oiEma.setData(pts.map(function (x) { return {time: x[0], value: x[1]}; }));
 }
 function oiEmaCurve(points) {
@@ -828,7 +918,7 @@ window.oiHeldName = oiHeldName; window.oiEmaCurve = oiEmaCurve; window.oiEmaOn =
 //: browser as the unit is (`oi.ind`; EMA 20 and 50 until a choice). THE PRODUCT'S OWN EMA (`simulation.strategy_ema.ema`,
 //: the proposed « EMA n » limits' — TradingView's `ta.ema`): 2 ÷ (n + 1), seeded by the simple mean of the first n
 //: closes, its first point at the n-th candle; on the candles the chart holds, none when it holds fewer than n
-var OI_EMAS = [[20, "#F0A93B"], [50, "#58A6FF"], [200, "#C8C8C4"]];
+var OI_EMAS = %(emas)s;
 function oiEma(closes, n) {
   if (closes.length < n) return null;
   var a = 2 / (n + 1), v = 0, i;
@@ -859,8 +949,10 @@ function oiIndOn(c) {
   c.oiIndN = {};
   var on = oiIndShown();
   OI_EMAS.forEach(function (e) { if (on.indexOf(e[0]) < 0) return;
+    //: AN INDICATOR NEVER WIDENS THE FRAME (review 85: the EMA 200 at $0.13–0.22 squeezed ENA's candles into the axis'
+    //: lower third) — TradingView's « Scale price chart only »: out of the frame, it is cut
     c.oiIndN[e[0]] = c.addSeries(LightweightCharts.LineSeries, {color: e[1], lineWidth: 1, priceLineVisible: false,
-      lastValueVisible: false, crosshairMarkerVisible: false}); });
+      lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: function () { return null; }}); });
   oiIndData(c);
 }
 //: AN INDICATOR CHECKED OR UNCHECKED: kept, every chart of the page drawn again with it
@@ -885,6 +977,20 @@ document.addEventListener("click", function (e) { var b = e.target.closest && e.
 window.oiEma = oiEma; window.oiIndOn = oiIndOn; window.oiIndData = oiIndData; window.oiIndShown = oiIndShown;
 window.oiIndMenu = oiIndMenu;
 window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines; window.oiOnBook = oiOnBook;
+//: THE PRICE PROPOSED FOR AN OPEN POSITION'S STOP (framing 84), on every chart of the page beside the stop in force:
+//: moved in place while it is dragged; proposed, pending or gone (`price` null), the held lines drawn again with it
+window.oiProposal = window.oiProposal || null;
+function oiPropose(price, pending) {
+  var q = window.oiProposal, on = price !== null && price !== undefined && isFinite(+price) && +price > 0;
+  var same = on && q && !!q.pending === !!pending;
+  window.oiProposal = on ? {key: "Stop", price: +price, pending: !!pending} : null;
+  if (on) window.oiHeldOverride.Proposed = {price: +price}; else delete window.oiHeldOverride.Proposed;
+  (window.oiCharts || []).forEach(function (c) {
+    if (same && c.oiProp) { try { c.oiProp.applyOptions({price: +price}); } catch (e) {}
+      if (c.oiPlaceNames) requestAnimationFrame(c.oiPlaceNames); return; }
+    if (c.oiReplan && c.oiP) { try { c.oiReplan(c.oiP); } catch (e) {} } });
+}
+window.oiPropose = oiPropose;
 function oiPlanEntry(price) {
   window.oiPlanEntryAt = price;
   (window.oiCharts || []).forEach(function (c) { var b = c.oiBoxes; if (!b) return;
@@ -1157,7 +1263,8 @@ function oiTimeframes(el, bar, p) {
       }).catch(function () {});
   }
 }
-""".replace("%(need)d", str(FRAMES[14400] + 10))
+""".replace("%(need)d", str(FRAMES[14400] + 10)).replace(
+    "%(emas)s", "[" + ", ".join(f'[{n}, "{c}"]' for n, c in EMA_COLOURS.items()) + "]")
 
 
 def _json(p: dict) -> str:

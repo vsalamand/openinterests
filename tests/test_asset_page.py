@@ -452,10 +452,11 @@ def test_data_says_each_question_in_words_and_opens_its_measures_with_one_source
     p.click('.dq[data-q="activity"] > summary')
     shown = p.locator('.dq[data-q="activity"] .mr:visible').all_inner_texts()
     assert [" ".join(x.split()) for x in shown] == ["Volume Perps $ · 7d $20.5M", "Volume vs usual · 7d 1.2×"]
-    assert p.locator('.dq[data-q="activity"] .msrc:visible').all_inner_texts() == ["Source · Hyperliquid"]
+    assert p.locator('.dq[data-q="activity"] .msrc:visible').all_inner_texts() == ["Source"]
+    assert p.get_attribute('.dq[data-q="activity"] .msrc .oii', "data-tip") == "Hyperliquid"   # its venue behind its ⓘ
     assert p.locator(".dq .msrc").count() == 6
     p.click('.dq[data-q="book"] > summary')
-    assert p.inner_text('.dq[data-q="book"] .msrc') == "Source · depth Binance spot, Coinbase · funding Hyperliquid"
+    assert p.get_attribute('.dq[data-q="book"] .msrc .oii', "data-tip") == "depth Binance spot, Coinbase · funding Hyperliquid"
     #: THE ⓘ: Positioning's warning, its row left closed
     p.click('.dfi[data-sheet="oidat-positioning"]')
     p.wait_for_selector(".cpop")

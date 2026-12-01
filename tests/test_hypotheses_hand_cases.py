@@ -41,15 +41,24 @@ DECIDED = {"LV-07": ("reading_b_every_member_within_half_atr_of_the_extreme", "l
            "SR-04": ("reading_a_ready_first_inside_the_market_too", "in_view"),                # Q-READY-IN-VIEW
            "SR-02": ("C-bounce-short-110", "in_view"),                                         # Q-TIE: the Bounce
            "EX-12": ("late", "end_reason")}                                                    # Q-LATE-TARGET
+#: THE RATIOS THE ORACLE ROUNDS (its decimals): every price is compared exactly, as the price grid writes it
+ROUNDED = ("net_rr", "stop_distance", "distance")
 #: WORDS FOR A HUMAN READER, never asserted
 WORDS = ("_utc", "note", "stop_from", "target_source", "worst_entry_bound", "trap", "never_used", "hypotheses_note",
          "open_question", "reading_", "_candidates", "see")
 #: WHERE THE ENGINE ANSWERS OTHERWISE, with the line that decides for it (reported, never fitted)
-DISAGREES = {
-    ("HY-11", 2): "O56-O58.md, O56: « l'invalidation [...] écrits dans la ligne de naissance restent ceux de l'hypothèse "
-             "jusqu'à sa fin » — the Bounce's margin (and contact band) is frozen at birth with the 4h ATR read then; "
-             "the oracle reads the 4h ATR at the contact, not read from I(21): « not read », never Ready",
-}
+#: O65, DECIDED BY VINCENT (DECISIONS-2026-11-30.md, « Décisions de Vincent (2026-11-30, nuit) »): the oracle's
+#: reading — a Bounce's contact band at the 4h ATR of the judged close, « not read » when it is not; the invalidation
+#: frozen at birth (O56). No difference is pinned any more: every one of the oracle's 135 queries is asserted
+DISAGREES = {}
+#: WHERE A RULE VINCENT DECIDED AFTER THE ORACLE SUPERSEDES ITS EXPECTATION, with his words; the case file is never
+#: edited, the superseded key is asserted at the decided value, written out here in full:
+#: O67 (DECISIONS-2026-11-30.md, « Objections O67 à O72 »: « exclue cet élément du calcul du rang, y compris du
+#: départage par nombre d'éléments non lus, pour tous les marchés en V1 ») — the relative strength, not read for every
+#: market with a reference, no longer ranks ECHO after BTC, nor HOTEL and INDIA after GOLF: at their equal counts, the
+#: distance decides (ECHO 0.4 before BTC 0.6; HOTEL and INDIA 0.3 before GOLF 0.9, then by name)
+SUPERSEDED = {("SR-03", 0, "order"): ["MIKE", "NOVEMBER", "LIMA", "FOXTROT", "ECHO", "BTC", "HOTEL", "INDIA", "GOLF",
+                                      "JULIET", "KILO"]}
 
 
 def _doc(name):
@@ -96,6 +105,9 @@ class Run:
     def hours(self):
         return [x for x in self.k1 if x["t"] + H <= self.instant]
 
+    def fours(self):
+        return [x for x in self.k4 if x["t"] + H4 <= self.instant]
+
     def folded(self):
         return hx.fold(self.lines, self.coin)
 
@@ -121,8 +133,13 @@ def _same(expected, got, where=""):
             e, g = D(expected), D(str(got))
         except ArithmeticError:
             return [] if expected == got else [f"{where}: expected {expected!r}, got {got!r}"]
-        places = max(0, -e.as_tuple().exponent)
-        return [] if g == e or g.quantize(D(1).scaleb(-places)) == e else [f"{where}: expected {expected}, got {got}"]
+        if g == e:
+            return []
+        if any(r in where.rsplit(".", 1)[-1] for r in ROUNDED) or "distances" in where:
+            places = max(0, -e.as_tuple().exponent)
+            if g.quantize(D(1).scaleb(-places)) == e:
+                return []
+        return [f"{where}: expected {expected}, got {got}"]
     return [] if expected == got else [f"{where}: expected {expected!r}, got {got!r}"]
 
 
@@ -217,6 +234,13 @@ def _lifecycle(doc, case, instant):
                 out["rederived_level"] = {"price": now[0]["price"], "contacts_t": now[0]["contacts"]}
         out["bounce_born"] = any(h["identity"]["scenario"] == "Bounce" and h["born_at"] > instant - H4
                                  for h in out["hypotheses"])
+    #: A BOUNCE'S CONTACT, THE MARGIN ITS CONTACT RULE CHECKS (« sans clôture au-delà de cette marge ») AND ITS
+    #: CONFIRMATION, as the engine reads them at the judged close (O65): the contact band its living Bounce carries at
+    #: that close, « not read » when the 4h ATR is not — computed from the engine
+    bounces = [h for h in ((run.last or {}).get("living") or []) if h["scenario"] == hx.BOUNCE]
+    if bounces:
+        word = "not read" if any(h.get("contact_band") is None for h in bounces) else "read"
+        out.update(contact=word, invalidation_check=word, confirmation=word)
     return out
 
 
@@ -259,21 +283,24 @@ def _plan_and_life(doc, case, instant):
             #: the state at a close reads the last closed 1h candle (constructor's reading Q-CURRENT-PRICE); at the
             #: confirmation's own close, the event's close
             price = hours[-1]["c"] if hours else D(x["ready"]["plan"]["close"])
-            chk = hx.send_check(run.lines, run.coin, ident, price, hourly=hours, now_ms=instant)
+            chk = hx.send_check(run.lines, run.coin, ident, price, hourly=hours, four_hours=run.fours(),
+                                now_ms=instant)
             idea = ("ended" if chk["ended"] else "executable" if chk["allowed"] else "alive_out_of_zone")
             out.update(idea=idea, price_now=price, copy_trade=chk["allowed"],
                        shown={"executable": "In zone", "alive_out_of_zone": "Out of zone"}.get(idea),
                        pre_send_check="allows" if chk["allowed"] else "refuses")
             if chk["ended"]:
                 out.update(end_reason=chk["ended"], ended_at=chk["ended_at"])
-            pos = hx.position_at(run.lines, run.coin, ident, hourly=hours, costs=run.costs, now_ms=instant)
+            pos = hx.position_at(run.lines, run.coin, ident, hourly=hours, four_hours=run.fours(), costs=run.costs,
+                                 now_ms=instant)
             out["position"] = pos["status"]
             if pos["status"] == "exited":
                 out["position_exit_at"] = pos["exit_at"]
-            out["market_taken"] = hx.taken_at(run.lines, run.coin, hourly=hours, costs=run.costs,
+            out["market_taken"] = hx.taken_at(run.lines, run.coin, hourly=hours, four_hours=run.fours(), costs=run.costs,
                                               now_ms=instant) is not None
             out["ideas_ready"] = [i for i, y in folded.items()
-                                  if y["ready"] and hx.idea_end_at(y, hours, instant)[0] is None]
+                                  if y["ready"] and hx.idea_end_at(y, hourly=hours, four_hours=run.fours(),
+                                                                   now_ms=instant)["why"] is None]
         for i, y in folded.items():
             if y["born"] and i != ident:
                 key = f"{y['born']['scenario']}_{format(D(y['born']['level']).normalize(), 'f')}".lower()
@@ -390,6 +417,11 @@ def _params():
 def _expected(case, q):
     """The query's expected keys, the decided reading put where the case left two."""
     exp = dict(q["expected"])
+    n = case["queries"].index(q)
+    for (cid, qn, key), value in SUPERSEDED.items():
+        if case["id"][:5] == cid and n == qn:
+            assert key in exp, f"{cid} q{qn} has no {key}: SUPERSEDED is stale"
+            exp[key] = value
     decided = DECIDED.get(case["id"][:5])
     if decided:
         reading, key = decided
@@ -435,7 +467,7 @@ def diffs_of(name, case_id, n):
     if name == "hypothesis_lifecycle.json":
         diffs = []
         for k, v in exp.items():
-            if any(w in k for w in WORDS) or k in ("contact", "invalidation_check", "confirmation"):
+            if any(w in k for w in WORDS):
                 continue
             diffs += (_match_hypotheses(v, got.get(k)) if k == "hypotheses"
                       else _same(v, got.get(k, "<absent>"), f".{k}"))

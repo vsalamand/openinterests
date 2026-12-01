@@ -5,9 +5,11 @@ complets en CI » ; « Ne reporte pas la consommation sur des suites complètes 
 
     python3 scripts/local_tests.py [--base origin/main] [--journeys] [--repin | --references] [--dry] [-- <extra args>]
 
-The tests a change concerns: the test files it changes, and the test files that import a source module it changes
-(`openinterests.a.b.c`, or `from openinterests.a.b import c`); `--journeys` adds their browser journeys (`-m journey`),
-otherwise they are left to CI. `--repin` rewrites the pinned references with EVERY reference test (`references`,
+The tests a change concerns: the test files it changes, those that import a source module it changes
+(`openinterests.a.b.c`, or `from openinterests.a.b import c`), and those importing it through the helpers of
+`tests/` that are no test module, at any depth (`scripts/ci_select.py`'s import graph, read by Python 3.12: the Mac's
+`python3` runs this script again under it) — the rest of CI's selection plays in the PR; `--journeys` adds their
+browser tests (`-m journey`, `-m render`), otherwise they are left to the PR's journeys lane, the count said. `--repin` rewrites the pinned references with EVERY reference test (`references`,
 `OI_UX_GOLDENS=write`), never only those a change concerns, and lists the pinned pages it rewrote: one re-pin shows
 every page that changes — the step before `scripts/name_validation.py`. `--references` runs them all the same way, lists
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
@@ -118,11 +120,51 @@ def changed(base: str) -> list:
     return sorted(out)
 
 
-def concerned(paths: list, tests_dir: Path = ROOT / "tests") -> list:
+def graphed(paths: list, root: Path = ROOT) -> set:
+    """THE TEST FILES IMPORTING A CHANGED FILE THROUGH THE HELPERS OF `tests/` THAT ARE NO TEST MODULE (scenes, doubles,
+    ports), at any depth, read on `scripts/ci_select.py`'s import graph: a red proof, 2026-12-01 (#1612 at 58021c7a) —
+    `tests/test_entry_choice_page.py` renders its pages through `tests/journey_scene.py`, which imports
+    `openinterests.market.chart`; the direct rule never picked it. Not CI's whole selection (its package rule, its
+    names read in the tests' text): 404 files and 33 minutes here for `chart.py`, where an ordinary change gets a first
+    result in under ten (discovery 79). The rest of CI's selection plays in the PR."""
+    #: THE GRAPH IS READ AS CI READS IT: an older Python reads 3.12's syntax as unreadable files, their imports lost
+    if sys.version_info < (3, 12):
+        raise SystemExit("local tests: Python 3.12 reads the graph, as CI does — run `python3 scripts/local_tests.py`")
+    import ci_select                                        # here, not above: ci_select imports this module
+
+    def helper(f: str) -> bool:
+        return f.startswith("tests/") and not ci_select.TEST_FILE.match(f)
+    graph, picked = ci_select.Graph(root), set()
+    for p in paths:
+        picked |= {t for t in graph._upward({p}, helper) if ci_select.TEST_FILE.match(t) and (root / t).exists()}
+    return picked
+
+
+def concerned(paths: list, tests_dir: "Path | None" = None) -> list:
     """The test files these paths concern: those changed, and those importing a changed source module — a test that
     pins a reference (`references`) also through the test modules it imports, at any depth: a reference renders its
-    page through another test's scene (a red CI, 2026-11-25)."""
-    picked = {p for p in paths if re.fullmatch(r"tests/test_[^/]+\.py", p) and (ROOT / p).exists()}
+    page through another test's scene (a red CI, 2026-11-25). In this repository (`tests_dir` left out), at least what
+    the test files reaching a changed file through the helpers of `tests/` (`graphed`)."""
+    picked = set() if tests_dir else graphed(paths)
+    tests_dir = tests_dir or ROOT / "tests"
+    picked |= {p for p in paths if re.fullmatch(r"tests/test_[^/]+\.py", p) and (ROOT / p).exists()}
+    #: A FILE OUTSIDE `src/` IS READ BY NAME, NOT IMPORTED (a red CI, 2026-11-30: a `docs/BRIQUES.md` row failed
+    #: `test_briques_registry.py`, which the targeted run never picked): the tests naming its file in a string, and,
+    #: for a script, those importing it by its module name
+    named = []
+    for p in paths:
+        if p.startswith(("src/", "tests/")):
+            continue
+        name = Path(p).name
+        named.append(re.compile(rf"""["']{re.escape(name)}["']"""))
+        if p.startswith("scripts/") and name.endswith(".py"):
+            stem = re.escape(name[:-3])
+            named.append(re.compile(rf"^\s*(import {stem}\b|from {stem} import )", re.M))
+    if named:
+        for f in sorted(tests_dir.glob("test_*.py")):
+            text = f.read_text(errors="replace")
+            if any(r.search(text) for r in named):
+                picked.add(f"tests/{f.name}")
     patterns = []
     for p in paths:
         m = re.fullmatch(r"src/(openinterests/.+)\.py", p)
@@ -142,6 +184,18 @@ def concerned(paths: list, tests_dir: Path = ROOT / "tests") -> list:
                     r.search(h.read_text(errors="replace")) for h in _helpers(f, tests_dir) for r in patterns):
                 picked.add(ref)
     return sorted(picked)
+
+
+#: A TEST FILE HOLDING BROWSER TESTS: a journey, or a render
+BROWSER = re.compile(r"\bmark\.(?:journey|render)\b")
+
+
+def left_to_ci(files: list, paths: list) -> list:
+    """The files whose browser tests a run without `--journeys` leaves to CI: those holding a journey or a render test,
+    the changed ones apart (they run whole). Said, never silent: the PR's journeys lane plays the journeys and the
+    render tests of CI's selection (`scripts/ci_select.py`, `browser`; #1612's red, 2026-12-01: render tests)."""
+    return [f for f in files if f not in paths and (ROOT / f).is_file()
+            and BROWSER.search((ROOT / f).read_text(errors="replace"))]
 
 
 def command(files: list, *, journeys: bool, extra: list) -> list:
@@ -183,6 +237,11 @@ def main(argv=None) -> int:
     paths = [] if pins else changed(a.base)
     files = references() if pins else concerned(paths)
     print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}")
+    if not pins and not a.journeys:
+        left = left_to_ci(files, paths)
+        if left:
+            print(f"local tests: the browser tests of {len(left)} of them left to the PR's journeys lane (their "
+                  "journeys and render tests); `--journeys` plays them here")
     if a.dry:
         return 0
     before = None if pins or a.extra else tree()
@@ -208,5 +267,12 @@ def main(argv=None) -> int:
     return 1 if a.references and pages else code
 
 
+def interpreter(argv: list) -> list:
+    """This script again, under Python 3.12 — the Mac's `python3` is 3.9, and the graph is read as CI reads it."""
+    return [str(UV), "run", "--no-project", "--python", "3.12", "python", str(Path(__file__).resolve()), *argv]
+
+
 if __name__ == "__main__":
+    if sys.version_info < (3, 12) and UV.exists():
+        os.execv(str(UV), interpreter(sys.argv[1:]))
     sys.exit(main())

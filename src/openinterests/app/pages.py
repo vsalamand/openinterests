@@ -1229,14 +1229,10 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
 
 
 def outlook_doc(root) -> "dict | None":
-    """THE INTERPRETATION BRICK'S DOCUMENT (`home_page.OUTLOOK_FILE`, written by its pass), read as a file; None absent,
-    torn or not an object — the Outlook then says « Not read », never a word guessed."""
-    from openinterests.app import home_page
-    try:
-        doc = json.loads((Path(root) / home_page.OUTLOOK_FILE).read_text())
-    except (OSError, ValueError, TypeError):
-        return None
-    return doc if isinstance(doc, dict) else None
+    """THE INTERPRETATION BRICK'S DOCUMENT, by its own reader (`market.interpretation.load`: `market-outlook.json`, its
+    schema checked); None absent, torn or of another schema — the Outlook then says « Not read », never a word guessed."""
+    from openinterests.market import interpretation
+    return interpretation.load(root)
 
 
 def signed_taken(root) -> set:

@@ -89,9 +89,15 @@ def prove(sha: str, log: dict, save) -> None:
 
 
 def bundle(sha: str) -> Path:  # named oi-<sha>.bundle: uploaded into /root/ under that name
-    """A bundle from the newest commit proven here that `sha` contains (the machine already has it), else from 200
-    commits back."""
-    bases = sorted(PROOFS.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    """A bundle from the newest commit READ SERVED here (`--served`, its delivery log) that `sha` contains — the machine
+    has it —, else from 200 commits back. Never a commit only proven (install of ff84a4a1, 2026-11-30: c70f1689, proven
+    and never installed, was the base; the machine lacked it)."""
+    def served(p):
+        try:
+            return bool(json.loads(p.read_text()).get("served"))
+        except (OSError, ValueError):
+            return False
+    bases = sorted((p for p in LOGS.glob("*.json") if served(p)), key=lambda p: p.stat().st_mtime, reverse=True)
     base = next((p.stem for p in bases if p.stem != sha and subprocess.run(
         ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", p.stem, sha], capture_output=True).returncode == 0),
         f"{sha}~200")
@@ -113,10 +119,11 @@ def gestures(sha: str, packed: Path) -> str:
         f'git -C /root/openinterests rev-parse --short=8 HEAD"',
         f'ssh -F $C mnew "systemd-run --unit=oi-swap-{stamp} --property=StandardOutput=file:/root/oi-swap-{stamp}.log '
         f'--property=StandardError=file:/root/oi-swap-{stamp}.log bash /root/openinterests/deploy/mainnet-swap.sh {sha}"',
-        f"# then: its log read to DONE or STOP (/root/oi-swap-{stamp}.log; the swap checks the GO itself — /etc is not "
-        f"read from here, the guard keeps it Vincent's), `incidents.py check`, the served pages read — "
-        f"`python3 scripts/deliver.py --served {sha}`"
-        f" times the end"])
+        f"# then: its log read to DONE or STOP (/root/oi-swap-{stamp}.log; the swap checks the GO itself — the secrets "
+        f"of /etc/openinterests-mainnet are never read from here); Mainnet's state and its incidents, in its own register "
+        f"(a bare incident check reads Testnet's): "
+        f'ssh -F $C mnew "bash /root/openinterests/deploy/mainnet-env.sh inspect"'
+        f"; the served pages read — `python3 scripts/deliver.py --served {sha}` times the end"])
 
 
 def main(argv=None) -> int:

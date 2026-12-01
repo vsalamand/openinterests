@@ -6,12 +6,12 @@ without its sentence: the Home's composition and the Outlook), the Retail langua
 
 A COMMON PAGE (plan A3, lot 2): rendered once for everybody by the minute's common pass (`pages.common_pages`), nothing
 of an account in it — its chip put in place by the account's part. One column, in Vincent's order:
-- THE MARKET OUTLOOK (`outlook_section`, ONE FUNCTION over the interpretation brick's document — `OUTLOOK_FILE`, written
-  by its pass, `market/interpretation.py` —, never a word recomputed here): « Overall » on its line, then one cell per
-  class — Crypto, Stocks (actions and US indices, one class: « C'est la même chose »), Commodities, FX —, a small class
-  named by its fixed market (« FX · EUR »); each a target that opens Markets (`markets_href`); the ⓘ says the instant
-  and the scope: our liquid universe, not the global macro context (O76). The document absent: « Not read »; not
-  recomputed for `OUTLOOK_STALE_MS`: « — » everywhere, nothing opens, the ⓘ dates the last computation;
+- THE MARKET OUTLOOK (`outlook_section`, ONE FUNCTION over the interpretation brick's document, read by its own reader
+  `market.interpretation.load`, never a word recomputed here): « Overall » on its line, then the brick's cells in their
+  order, Crypto, Stocks (actions and US indices, one class: « C'est la même chose »), Commodities, FX, a small class
+  labelled by its fixed market (« FX · EUR »); each a target that opens Markets (`markets_href`); the ⓘ the brick's
+  own text (O76: its count, its instant, our liquid universe, not the global macro context). The document absent:
+  « Not read »; stale (`interpretation.shown`): « — » everywhere; either opens nothing;
 - THE TRADE SIGNALS: the Break / Bounce engine's selection (`ideas/home_ideas.read`) — the Ready first (in their zone
   before out of it; on a phone, from three, a carousel with its « 1 / N », never scrolled by itself, the card viewed kept
   through the page's refreshes — O63), the Watching beside them on a computer (below on a phone), five then « See all »;
@@ -46,22 +46,15 @@ IN_ZONE_I = "On the price of the minute"
 #: price, net of the taker fee each way (`hypotheses.net_rr`, O58)
 RR_I = "Net of fees, from the worst entry price"
 
-#: THE INTERPRETATION BRICK'S DOCUMENT, under the state root (framing `84-interpretation-marche/`, its lot 1; Vincent,
-#: « Market Outlook, GO »: the reading is a brick common to the product, never the Home's logic), as announced:
-#:   {"at_ms": <the reading's instant>, "overall": {"word": …},
-#:    "classes": {"Crypto": {"word": …, "lead": <the fixed market of a small class, or null>}, "Stocks": …, …}}
-#: ITS NAME AND SHAPE ARE THE BRICK'S (`feat/interpretation-brick`, not pushed when this was written): one constant and
-#: one reader (`pages.home`) to align when it lands
-OUTLOOK_FILE = "market-interpretation/outlook.json"
-#: THE FOUR CLASSES, in their order (« Market Outlook, GO »: Indices and Stocks one class, « C'est la même chose »)
+#: THE MARKET OUTLOOK IS THE INTERPRETATION BRICK'S (`market/interpretation.py`, framing `84-interpretation-marche/`;
+#: Vincent, « Market Outlook, GO »: a brick common to the product, never the Home's logic): its document
+#: (`interpretation.load`, `market-outlook.json`), its cells in their order — Overall, then Crypto, Stocks (with the US
+#: indices: « C'est la même chose »), Commodities, FX, a small class labelled by its fixed market —, its ⓘ text (O76: the
+#: count, the instant, « not the global macro context »), its stale state (`interpretation.shown`)
 CLASSES = ("Crypto", "Stocks", "Commodities", "FX")
-#: NOT RECOMPUTED 25 HOURS AFTER ITS INSTANT, THE OUTLOOK IS STALE (framing 84, §4.6: computed once a day, 05:00 UTC)
-OUTLOOK_STALE_MS = 25 * H
 #: A WORD'S TONE BY ITS MEANING (O2, revision 21): weakness and a downtrend down, strength and an uptrend up, any other
 #: word no direction, « Not read » apart — never alike
 DOWN_WORDS, UP_WORDS = ("Downtrend", "Broad weakness", "Breakdown"), ("Uptrend", "Broad strength", "Breakout")
-#: THE ⓘ OF THE OUTLOOK: its instant and its scope — our liquid universe, not the global macro context (O76)
-SCOPE_I = "liquid markets of Hyperliquid, volume 24h above $5M · not the global macro context"
 
 
 def _when(ms: int, fmt: str) -> str:
@@ -105,43 +98,37 @@ def _tone(word: str) -> str:
     return "w9nr" if word == "Not read" else "w9nt"
 
 
-def _cell(cls: str, word: str, lead, *, stale: bool) -> str:
-    """ONE CLASS, one target: its name — a small class's fixed market after it —, a discreet chevron, its word. Stale:
-    « — », opening nothing."""
-    name = f"{cls} · {ui.short(lead)}" if lead else cls
-    if word == "Not read" and not stale:
-        #: NOT READ OPENS NOTHING (ergonomics review of ef08d7e3): no list of Markets unrelated to the word
-        return (f'<div class="gc9" data-u="{h(cls)}"><span class="pn9"><span>{h(name)}</span></span>'
-                f'<b class="pw9 w9nr">Not read</b></div>')
-    if stale:
-        return (f'<div class="gc9" data-u="{h(cls)}"><span class="pn9"><span>{h(name)}</span></span>'
-                f'<b class="pw9 w9off">—</b></div>')
-    return (f'<a class="gc9" href="{h(markets_href(word, cls))}" data-u="{h(cls)}"><span class="pn9"><span>{h(name)}</span>'
-            f'<i class="cv9" aria-hidden="true">›</i></span><b class="pw9 {_tone(word)}">{h(word)}</b></a>')
+def _cell(cell: dict, *, stale: bool) -> str:
+    """ONE CELL, one target: its label (« FX · EUR »), a discreet chevron, its word. Stale: « — »; not read: « Not
+    read »; either opens nothing (ergonomics review of ef08d7e3: no list of Markets unrelated to the word)."""
+    key, label, word = cell["cell"], cell.get("label") or cell["cell"], cell.get("word") or "Not read"
+    overall = key == "Overall"
+    tag, name, wcls = ("ov9", "pn9", "ow9") if overall else ("gc9", "pn9", "pw9")
+    head = (f'<span class="pn9">Overall</span>' if overall else f'<span class="pn9"><span>{h(label)}</span>'
+            + ("" if stale or word == "Not read" else '<i class="cv9" aria-hidden="true">›</i>') + "</span>")
+    data = "" if overall else f' data-u="{h(key)}"'
+    if stale or word == "Not read":
+        tone = "w9off" if stale else "w9nr"
+        return f'<div class="{tag}"{data}>{head}<b class="{wcls} {tone}">{h("—" if stale else word)}</b></div>'
+    chev = '<i class="cv9" aria-hidden="true">›</i>' if overall else ""
+    return (f'<a class="{tag}" href="{h(markets_href(word, None if overall else key))}"{data}>{head}'
+            f'<b class="{wcls} {_tone(word)}">{h(word)}</b>{chev}</a>')
 
 
 def outlook_section(doc: "dict | None", *, now_ms: int) -> str:
     """THE MARKET OUTLOOK (O2, format G, revision 21, without its sentence; « Market Outlook, GO »): `doc` the brick's
-    document (`OUTLOOK_FILE`), None when it was not read."""
-    doc = doc if isinstance(doc, dict) else None
-    at = (doc or {}).get("at_ms")
-    stale = bool(at) and now_ms - int(at) > OUTLOOK_STALE_MS
-    if doc is None or not at:
-        tip, overall, classes = f"Not read · {SCOPE_I}", "Not read", {}
+    document (`interpretation.load`), None when it was not read — every cell « Not read », opening nothing."""
+    from openinterests.market import interpretation
+    if isinstance(doc, dict) and doc.get("cells"):
+        got = interpretation.shown(doc, now_ms)
+        cells, stale, tip = got["cells"], got["stale"], doc.get("info") or "Not read"
     else:
-        tip = f"Daily · {_when(int(at), '%-d %b %H:%M')} UTC · {SCOPE_I}"
-        overall = ((doc.get("overall") or {}).get("word")) or "Not read"
-        classes = doc.get("classes") or {}
-    if stale or overall == "Not read":
-        word, tone = ("—", "w9off") if stale else ("Not read", "w9nr")
-        ov = f'<div class="ov9"><span class="pn9">Overall</span><b class="ow9 {tone}">{word}</b></div>'
-    else:
-        ov = (f'<a class="ov9" href="{h(markets_href(overall))}"><span class="pn9">Overall</span>'
-              f'<b class="ow9 {_tone(overall)}">{h(overall)}</b><i class="cv9" aria-hidden="true">›</i></a>')
-    cells = "".join(_cell(c, (classes.get(c) or {}).get("word") or "Not read", (classes.get(c) or {}).get("lead"),
-                          stale=stale) for c in CLASSES)
+        cells = [{"cell": c, "label": c, "word": "Not read"} for c in ("Overall",) + CLASSES]
+        stale, tip = False, "Not read"
+    ov = "".join(_cell(c, stale=stale) for c in cells if c["cell"] == "Overall")
+    grid = "".join(_cell(c, stale=stale) for c in cells if c["cell"] != "Overall")
     return (f'<section class="ol9" aria-labelledby="h7ol"><div class="hd7 oh9"><h2 id="h7ol">Market Outlook</h2>'
-            f'{ui.info(tip)}</div>{ov}<div class="g9">{cells}</div></section>')
+            f'{ui.info(tip)}</div>{ov}<div class="g9">{grid}</div></section>')
 
 
 # -- the Trade Signals ------------------------------------------------------------------------------------------------

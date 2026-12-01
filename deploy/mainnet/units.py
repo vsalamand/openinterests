@@ -69,12 +69,19 @@ LEFT_OUT = {
                                         "(Vincent, 2026-11-24)",
     "openinterests-momentum-watch.timer": "the trader's watch",
     "openinterests-admin.service": "the specialists' admin, Testnet's internal tool, never public",
+    "openinterests-hypotheses-admin.service": "the hypotheses admin (A1), the operators' read-only pages on the "
+                                              "tunnel; Mainnet runs no hypotheses pass yet, and its port would be "
+                                              "declared in mainnet-env.sh first",
     "openinterests-momentum-charts.service": "Telegram cards' pictures (Chromium, 600M): Telegram per account comes after "
                                              "Mainnet (Vincent, 2026-11-18)",
     "openinterests-recommendations-notify.service": "Telegram notifications: per account, after Mainnet",
     "openinterests-recommendations-notify.timer": "Telegram notifications: per account, after Mainnet",
     "openinterests-strategies-engine.service": "the strategies' engine, in pause in the journey (2026-11-03)",
     "openinterests-strategies-engine.timer": "the strategies' engine, in pause in the journey",
+    "openinterests-hypotheses.service": "the Break / Bounce engine's pass (#1603): not run on Mainnet yet — its place in "
+                                        "deploy/mainnet-env.sh awaits Vincent's ratification",
+    "openinterests-hypotheses.timer": "the Break / Bounce engine's pass: not run on Mainnet yet, awaiting Vincent's "
+                                      "ratification",
 }
 #: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
 #: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed

@@ -137,14 +137,14 @@ def test_in_an_uptrend_a_former_resistance_under_the_price_gives_a_long_bounce()
 
 # -- the identity (§1; O56) -----------------------------------------------------------------------------------------
 
-def _run(k4, closes, *, trend="none", lines=None, hourly=(), costs=COSTS, context=None):
+def _run(k4, closes, *, trend="none", lines=None, hourly=(), costs=COSTS, context=None, funding=None):
     lines = list(lines or [])
     out = []
     for i in closes:
         close_ms = T0 + i * H4 + H4
         r = hx.judge("TEST", rules=RULES, close_ms=close_ms, at_ms=close_ms + H, four_hours=upto(k4, i),
                      daily=daily(end_ms=close_ms), hourly=[x for x in hourly if x["t"] + H <= close_ms],
-                     context=context or ctx(trend), costs=costs, funding={}, step_of=STEP, lines=lines)
+                     context=context or ctx(trend), costs=costs, funding=funding or {}, step_of=STEP, lines=lines)
         assert r["why"] is None, r["why"]
         lines += r["lines"]
         out.append(r)
@@ -204,7 +204,7 @@ def test_the_plan_of_a_break_and_its_minimum_net_rr_read_from_the_rules():
     k = upto(series(CONFIRM), 176)[-180:]
     before = k[:-1]
     h = dict(hx.derive(before, hx.levels(before, D(10), P), 1, "none", D(2), P)[0], born_ms=k[-2]["t"])
-    j = hx.confirmed(h, k)
+    j = hx.confirmed(h, k, band=D(1))
     lv_now = hx.levels(k, D(10), P)
     end = k[-1]["t"] + H4
     args = dict(step_of=STEP, fee_rate="0.00045", close_ms=end)
@@ -219,9 +219,11 @@ def test_the_plan_of_a_break_and_its_minimum_net_rr_read_from_the_rules():
 
 
 def test_a_break_is_confirmed_by_the_first_close_beyond_its_level():
-    k = series(CONFIRM)
-    h = {"side": "long", "scenario": hx.BREAK, "level": D("122.5"), "born_ms": T0 + 166 * H4}
-    assert hx.confirmed(h, upto(k, 175)) is None and hx.confirmed(h, upto(k, 176)) == -1
+    k = series(CONFIRM + [(178, 125)])
+    h = {"side": "long", "scenario": hx.BREAK, "level": D("122.5"), "invalidation": D("106.5"),
+         "born_ms": T0 + 166 * H4}
+    assert hx.confirmed(h, upto(k, 175), band=None) is None and hx.confirmed(h, upto(k, 176), band=None) == -1
+    assert hx.confirmed(h, upto(k, 177), band=None) is None                       # the first close beyond was 176's
 
 
 # -- one theoretical position per market, to its exit (O58) ---------------------------------------------------------
@@ -247,6 +249,26 @@ def test_the_market_stays_taken_after_the_ideas_validity_until_its_position_exit
 
 def _view(coin, state, verdicts, distance):
     return {"coin": coin, "state": state, "elements": verdicts, "distance_atr_daily": D(distance)}
+
+
+def test_relative_strength_never_ranks_a_market_o67():
+    """O67 (Vincent, 2026-11-30, night): « Son absence ne doit pas pénaliser certains univers dans le classement [...]
+    exclue cet élément du calcul du rang, y compris du départage par nombre d'éléments non lus, pour tous les marchés en
+    V1 ». At an equal count, gold (no reference, so no relative strength) used to pass before a nearer crypto market
+    whose relative strength is not read; the distance now decides. The Admin still reads « not read »."""
+    F, N, X = hx.FAVORABLE, hx.NEUTRAL, hx.NOT_READ
+    crypto = _view("SOL", hx.WATCHING, {"daily_context": F, "maturity": N, "reference_market": N,
+                                        "relative_strength": X}, "0.3")
+    gold = _view("xyz:GOLD", hx.WATCHING, {"daily_context": F, "maturity": N}, "0.5")
+    assert [v["coin"] for v in hx.rank([gold, crypto])] == ["SOL", "xyz:GOLD"]
+    h = {"side": "long", "scenario": hx.BREAK, "contacts": [1]}
+    shown = hx.elements(h, {"trend_1d": "up", "reference": "BTC", "is_reference": False, "reference_trend_1d": "none",
+                            "relative_strength": None})
+    assert shown["relative_strength"] == hx.NOT_READ and hx.count(shown) == (1, 1)
+    #: another element not read still ranks after one read
+    other = _view("ADA", hx.WATCHING, {"daily_context": X, "maturity": F, "reference_market": N,
+                                       "relative_strength": X}, "0.1")
+    assert [v["coin"] for v in hx.rank([other, gold])] == ["xyz:GOLD", "ADA"]
 
 
 def test_ready_before_watching_then_the_count_then_fewer_not_read_then_the_distance():
@@ -378,21 +400,32 @@ def test_a_bounce_is_confirmed_by_the_first_close_above_the_high_of_its_last_con
             (105, 105, "100.8", 102),              # a contact: low within 100 + 1, close above 100 − 1
             (102, "102.4", "101.5", 102),          # no close above the contact's high (105)
             (102, "105.6", 102, "105.5")])         # the first close above 105
-    assert hx.confirmed(BOUNCE_LONG, k[:3]) is None
-    assert hx.confirmed(BOUNCE_LONG, k) == 1
+    assert hx.confirmed(BOUNCE_LONG, k[:3], band=D(1)) is None
+    assert hx.confirmed(BOUNCE_LONG, k, band=D(1)) == 1
 
 
 def test_a_contact_closing_beyond_the_tolerance_confirms_nothing_and_the_birth_candle_is_no_contact():
     beyond = _k([(105, 106, 104, 105), (105, 105, "98.5", "98.9"), ("98.9", 106, "98.9", "105.5")])
-    assert hx.confirmed(BOUNCE_LONG, beyond) is None
+    assert hx.confirmed(BOUNCE_LONG, beyond, band=D(1)) is None
     at_birth = _k([(105, 106, "100.5", 102), (102, "105.6", 102, "105.5")])
-    assert hx.confirmed(dict(BOUNCE_LONG, born_ms=T0 + H4), at_birth) is None
+    assert hx.confirmed(dict(BOUNCE_LONG, born_ms=T0 + H4), at_birth, band=D(1)) is None
 
 
 def test_a_short_rejection_is_the_mirror_on_real_prices():
     h = {"side": "short", "scenario": hx.BOUNCE, "level": D(100), "tolerance": D(1), "born_ms": T0 + H4}
     k = _k([(95, 96, 94, 95), (95, "99.2", 95, 98), (98, "98.5", "97.6", 98), (98, 98, "94.4", "94.5")])
-    assert hx.confirmed(h, k) == 1
+    assert hx.confirmed(h, k, band=D(1)) == 1
+
+
+def test_a_bounces_contact_band_is_the_judged_closes_4h_atr_and_not_read_without_it():
+    """O65, decided by Vincent (2026-11-30, night): the oracle's reading (spec §4, « à une demi-ATR 4 h près »). Born
+    with a margin of 1, the band at the judged close is 0.2: a low of 100.8 is no contact; with the ATR not read, no
+    confirmation — the invalidation stays the one written at birth (O56)."""
+    k = _k([(105, 106, 104, 105), (105, 105, "100.8", 102), (102, "102.4", "101.5", 102),
+            (102, "105.6", 102, "105.5")])
+    assert hx.confirmed(BOUNCE_LONG, k, band=D("0.2")) is None
+    assert hx.confirmed(BOUNCE_LONG, k, band=D(1)) == 1
+    assert hx.confirmed(BOUNCE_LONG, k, band=None) is None
 
 
 # -- a Ready idea's life, and its position after it (§4, §5; O58) ----------------------------------------------------
@@ -406,6 +439,128 @@ def _hours(start_ms, n, *, low="123.8", high="124.2", at=None):
     for i, row in (at or {}).items():
         out[i] = dict(out[i], **{k: D(v) for k, v in row.items()})
     return out
+
+
+def test_a_position_living_through_an_hour_not_observed_is_never_a_certain_result_o69():
+    """O69 (Vincent, 2026-11-30, night): « Une bougie horaire manquante pendant une position théorique peut cacher un
+    contact avec le stop ou l'objectif [...] Ne présente jamais comme certain un résultat qui dépend d'une période non
+    observable. » Hour 30 of the position is missing (the shared brick's M8-3 skips it, fixed by the oracle's case
+    m8-10): its exit and its end carry the hour, and the end says « uncertain »."""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    hourly = [x for x in _hours(confirm_ms, 24 * 6, at={60: {"h": "139"}}) if x["t"] != confirm_ms + 30 * H]
+    lines, _ = _run(k, range(160, 195), hourly=hourly, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    trade = {x["event"]: x for x in lines if x["hypothesis"] == ident and x["kind"] != hx.KIND}
+    assert trade["filled"]["unobserved_hours"] == []
+    assert trade["exited"]["unobserved_hours"] == [confirm_ms + 30 * H]
+    end = trade.get(th.END) or trade[th.END_NOT_EVALUABLE]
+    assert (end["unobserved_hours"], end["certainty"]) == ([confirm_ms + 30 * H], hx.UNCERTAIN)
+    whole, _ = _run(k, range(160, 195), hourly=_hours(confirm_ms, 24 * 6, at={60: {"h": "139"}}), trend="up")
+    end = next(x for x in whole if x["kind"] == "end")
+    assert (end["unobserved_hours"], end["certainty"]) == ([], hx.CERTAIN)
+
+
+def test_an_idea_never_filled_while_an_hour_was_not_observed_is_uncertain_o69():
+    """O69: a missing hour while the idea lived could hide its fill."""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    below = {"o": "123", "h": "123.5", "l": "122.5", "c": "123"}            # out of the zone toward the stop: no fill
+    hourly = [x for x in _hours(confirm_ms, 40, at={i: below for i in range(40)}) if x["t"] != confirm_ms + 3 * H]
+    lines, _ = _run(k, range(160, 186), hourly=hourly, trend="up")
+    unfilled = next(x for x in lines if x["event"] == "unfilled")
+    assert confirm_ms + 3 * H in unfilled["unobserved_hours"]
+
+
+def test_the_coherence_check_finds_a_recorded_result_the_candles_do_not_give_o69():
+    """O69: « Vérifie la cohérence entre la position observée et son résultat enregistré. »"""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    hourly = _hours(confirm_ms, 24 * 6, at={60: {"h": "139"}})
+    lines, _ = _run(k, range(160, 195), hourly=hourly, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    now = T0 + 195 * H4
+    args = dict(hourly=hourly, four_hours=upto(k, 194), costs=COSTS, funding={}, now_ms=now)
+    ok = hx.audit_trade(lines, "TEST", ident, **args)
+    assert (ok["consistent"], ok["differences"], ok["unobserved_hours"]) == (True, [], [])
+    forged = [dict(x, exit_price="140") if x.get("event") == "exited" else x for x in lines]
+    bad = hx.audit_trade(forged, "TEST", ident, **args)
+    assert bad["consistent"] is False and any("exit_price" in d for d in bad["differences"])
+    holed = [x for x in hourly if x["t"] != confirm_ms + 30 * H]
+    seen = hx.audit_trade(lines, "TEST", ident, **dict(args, hourly=holed))
+    assert seen["consistent"] is False and seen["unobserved_hours"] == [confirm_ms + 30 * H]
+
+
+def test_an_idea_whose_only_hours_to_enter_were_not_observed_is_never_a_certain_non_fill_o69():
+    """Review of O69, IMPORTANT 1: the hour after the publication is missing and the 4h candle proves the stop touched
+    in it: the idea ends in an hour unknown, nothing is entered — and its non-fill rests on that hour."""
+    k = [dict(x) for x in series(ROOM)]
+    confirm_ms = T0 + 177 * H4
+    i = next(n for n, x in enumerate(k) if x["t"] == confirm_ms)
+    k[i] = dict(k[i], l=D(118))
+    hourly = [x for x in _hours(confirm_ms, 40) if not confirm_ms + H <= x["t"] < confirm_ms + H4]
+    lines, _ = _run(k, range(160, 180), hourly=hourly, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    end = next(x for x in lines if x["event"] == hx.END and x["hypothesis"] == ident)
+    assert (end["reason"], end["end_hour_known"]) == (hx.STOP, False)
+    unfilled = next(x for x in lines if x["event"] == "unfilled" and x["hypothesis"] == ident)
+    assert confirm_ms + H in unfilled["unobserved_hours"]
+
+
+def test_the_hour_between_the_ready_close_and_its_publication_is_observed_too_o69():
+    """Second review of O69: the idea's end is read from its close, its publication comes an hour later — hour 0 missing,
+    its 4h candle proving a touch, the idea ends in an hour unknown, never filled: the non-fill rests on hour 0."""
+    k = [dict(x) for x in series(ROOM)]
+    confirm_ms = T0 + 177 * H4
+    i = next(n for n, x in enumerate(k) if x["t"] == confirm_ms)
+    k[i] = dict(k[i], l=D(118))
+    hourly = [x for x in _hours(confirm_ms, 40, at={2: {"l": "118"}}) if x["t"] != confirm_ms]
+    lines, _ = _run(k, range(160, 180), hourly=hourly, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    unfilled = next(x for x in lines if x["event"] == "unfilled" and x["hypothesis"] == ident)
+    assert unfilled["unobserved_hours"] == [confirm_ms]
+    got = hx.audit_trade(lines, "TEST", ident, hourly=hourly, four_hours=upto(k, 179), costs=COSTS, funding={},
+                         now_ms=T0 + 180 * H4)
+    assert (got["consistent"], got["unobserved_hours"]) == (False, [confirm_ms])
+
+
+def test_the_coherence_check_reads_an_end_evaluated_later_beside_its_first_end_o69():
+    """Review of O69, IMPORTANT 2 (M9-8): `end_not_evaluable` while a rate is missing, then `end` once it is read —
+    written beside each other, a coherent history; and an idea never filled is audited up to its own end only."""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    hourly = _hours(confirm_ms, 24 * 6, at={60: {"h": "139"}})
+    lines, _ = _run(k, range(160, 194), hourly=hourly, trend="up")
+    rates = {confirm_ms + n * H: "0" for n in range(24 * 6)}
+    lines, _ = _run(k, [194], lines=lines, hourly=hourly, trend="up", funding=rates)
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    events = [x["event"] for x in lines if x["hypothesis"] == ident and x["kind"] == "end"]
+    assert events == [th.END_NOT_EVALUABLE, th.END]
+    got = hx.audit_trade(lines, "TEST", ident, hourly=hourly, four_hours=upto(k, 194), costs=COSTS, funding=rates,
+                         now_ms=T0 + 195 * H4)
+    assert (got["consistent"], got["differences"]) == (True, [])
+
+
+def test_a_never_filled_idea_is_audited_up_to_its_end_and_an_end_keeps_its_exits_hours_o69():
+    """Review of O69, MINOR 1 and 2: an hour missing after a non-fill's end is not its hour; the `end` line keeps the
+    hours its exit was judged without."""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    below = {"o": "123", "h": "123.5", "l": "122.5", "c": "123"}
+    hourly = [x for x in _hours(confirm_ms, 60, at={i: below for i in range(60)}) if x["t"] != confirm_ms + 50 * H]
+    lines, _ = _run(k, range(160, 192), hourly=hourly, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    assert next(x for x in lines if x["event"] == "unfilled")["unobserved_hours"] == []
+    got = hx.audit_trade(lines, "TEST", ident, hourly=hourly, four_hours=upto(k, 191), costs=COSTS, funding={},
+                         now_ms=T0 + 192 * H4)
+    assert (got["consistent"], got["unobserved_hours"]) == (True, [])
+    holed = [x for x in _hours(confirm_ms, 24 * 6, at={60: {"h": "139"}}) if x["t"] != confirm_ms + 30 * H]
+    first, _ = _run(series(ROOM), range(160, 194), hourly=holed, trend="up")
+    whole = _hours(confirm_ms, 24 * 6, at={60: {"h": "139"}})
+    rates = {confirm_ms + n * H: "0" for n in range(24 * 6)}
+    later, _ = _run(series(ROOM), [194], lines=first, hourly=whole, trend="up", funding=rates)
+    end = next(x for x in later if x["kind"] == "end" and x["event"] == th.END)
+    assert (end["unobserved_hours"], end["certainty"]) == ([confirm_ms + 30 * H], hx.UNCERTAIN)
 
 
 def test_the_position_outlives_its_ideas_validity_and_frees_the_market_at_its_exit():
@@ -484,35 +639,262 @@ def test_the_home_shows_every_ready_then_the_first_five_watching_of_the_one_rank
 
 def _ready_lines(universe="Crypto"):
     k = series(ROOM)
-    lines, _ = _run(k, range(160, 178), hourly=_hours(T0 + 177 * H4, 4), context=ctx("up", universe=universe))
+    hours = _hours(T0 + 177 * H4, 4)
+    lines, _ = _run(k, range(160, 178), hourly=hours, context=ctx("up", universe=universe))
     ready = next(x for x in lines if x["event"] == hx.CONFIRMED)
-    return lines, ready
+    return lines, ready, k, hours
 
 
 def test_the_pre_send_control_decides_on_the_live_price_never_on_a_display_state():
-    """O59 (D6, D7): zone 124 to 126.75 above a stop at 118.49; the control reads the registry, the hours since the
-    last judged close and the live price it read itself."""
-    lines, ready = _ready_lines()
+    """O59 (D6, D7): zone 124 to 126.75 above a stop at 118.49; the control reads the registry, the closed candles up to
+    the instant it names and the live price it read itself."""
+    lines, ready, k, hours = _ready_lines()
     ident, last = ready["hypothesis"], T0 + 178 * H4
-    ok = hx.send_check(lines, "TEST", ident, D(125), hourly=[], now_ms=last)
+    fours = upto(k, 177)
+    check = lambda price, **kw: hx.send_check(lines, "TEST", ident, price, **dict(
+        dict(hourly=hours, four_hours=fours, now_ms=last), **kw))
+    ok = check(D(125))
     assert (ok["allowed"], D(ok["zone"]["near"]), D(ok["zone"]["far"]), D(ok["stop"]), ok["side"], ok["ended"]) == (
         True, D(124), D("126.75"), D("118.49"), "long", None)
-    low = hx.send_check(lines, "TEST", ident, D("123.9"), hourly=[], now_ms=last)
-    assert (low["allowed"], low["why"]) == (False, "out of zone, toward the stop")
-    high = hx.send_check(lines, "TEST", ident, D(127), hourly=[], now_ms=last)
-    assert (high["allowed"], high["why"]) == (False, "out of zone, toward the target")
-    touched = _hours(last, 2, at={0: {"h": "127"}})
-    gone = hx.send_check(lines, "TEST", ident, D(125), hourly=touched, now_ms=last + 2 * H)
+    assert (check(D("123.9"))["allowed"], check(D("123.9"))["why"]) == (False, "out of zone, toward the stop")
+    assert (check(D(127))["allowed"], check(D(127))["why"]) == (False, "out of zone, toward the target")
+    gone = check(D(125), hourly=hours + _hours(last, 2, at={0: {"h": "127"}}), now_ms=last + 2 * H)
     assert (gone["allowed"], gone["ended"]) == (False, hx.LATE)
-    expired = hx.send_check(lines, "TEST", ident, D(125), hourly=[], now_ms=int(ready["plan"]["valid_until_ms"]))
-    assert (expired["allowed"], expired["ended"]) == (False, hx.VALIDITY)
-    assert hx.send_check(lines, "TEST", "TEST:long:break:0", D(125))["allowed"] is False
+    until = int(ready["plan"]["valid_until_ms"])
+    expired = check(D(125), four_hours=[x for x in k if x["t"] + H4 <= until], now_ms=until)
+    assert (expired["allowed"], expired["ended"]) == (False, hx.VALIDITY)    # its end line not written yet
+    assert hx.send_check(lines, "TEST", "TEST:long:break:0", D(125), hourly=hours, four_hours=fours,
+                         now_ms=last)["allowed"] is False
+
+
+def test_the_pre_send_control_has_no_permissive_default_and_refuses_what_it_cannot_read():
+    """Review of #1596, finding 2 (O59): without its instant and its candles, `idea_end_at` read « no end »."""
+    lines, ready, k, hours = _ready_lines()
+    ident, last = ready["hypothesis"], T0 + 178 * H4
+    with pytest.raises(TypeError):
+        hx.send_check(lines, "TEST", ident, D(125))                            # noqa: the missing arguments
+    stale = hx.send_check(lines, "TEST", ident, D(125), hourly=hours, four_hours=upto(k, 177), now_ms=last + 2 * H)
+    assert stale["allowed"] is False and stale["why"].startswith("not read")   # two hours of the open block missing
+    assert hx.send_check(lines, "TEST", ident, None, hourly=hours, four_hours=upto(k, 177),
+                         now_ms=last)["why"] == "not read: no live price"
+
+
+def test_a_missing_hour_is_never_nothing_touched_its_closed_4h_candle_decides():
+    """Review of #1596, finding A (UNKNOWN ≠ FLAT): `_touched` skipped a missing hour as « nothing touched »."""
+    ready = {"side": "long", "close_ms": T0, "plan": {"worst": "126.75", "stop": "118.49", "target": "138.5",
+                                                      "valid_until_ms": str(T0 + 6 * H4)}}
+    h = lambda t, lo, hi: {"t": t, "o": D(124), "h": D(hi), "l": D(lo), "c": D(124), "v": D(1)}
+    hours = [h(T0, "123.8", "124.2")]                                         # hours 1 to 3 of the block missing
+    stop_in_block = [{"t": T0, "o": D(124), "h": D("124.5"), "l": D(118), "c": D(124), "v": D(1)}]
+    got = hx._ready_end(ready, "106.5", hours, stop_in_block, T0 + H4)
+    assert (got["why"], got["at"], got["hour"], got["hour_known"]) == (hx.STOP, T0 + H4, T0 + H, False)
+    calm = [dict(stop_in_block[0], l=D("123.5"))]
+    assert hx._ready_end(ready, "106.5", hours, calm, T0 + H4) == {"why": None}
+    open_block = hx._ready_end(ready, "106.5", hours, [], T0 + 2 * H)        # its 4h candle not closed
+    assert open_block["why"] is None and open_block["not_read"] == f"1h candle {T0 + H} not read"
+    #: never `validity` where a touch is proven by the 4h candle of the validity's own close
+    last_block = [{"t": T0 + 5 * H4, "o": D(124), "h": D(127), "l": D("123.5"), "c": D(124), "v": D(1)}]
+    fours = [dict(calm[0], t=T0 + i * H4) for i in range(5)] + last_block
+    assert hx._ready_end(ready, "106.5", [], fours, T0 + 6 * H4)["why"] == hx.LATE
+
+
+def test_a_4h_close_beyond_the_invalidation_ends_the_idea_even_if_not_judged_in_its_pass():
+    ready = {"side": "long", "close_ms": T0, "plan": {"worst": "126.75", "stop": "100", "target": "138.5",
+                                                      "valid_until_ms": str(T0 + 6 * H4)}}
+    four = [{"t": T0, "o": D(124), "h": D(125), "l": D(124), "c": D(124), "v": D(1)},
+            {"t": T0 + H4, "o": D(124), "h": D(124), "l": D("108.9"), "c": D(109), "v": D(1)},
+            {"t": T0 + 2 * H4, "o": D(109), "h": D(125), "l": D(109), "c": D(125), "v": D(1)}]
+    got = hx._ready_end(ready, "110", [], four, T0 + 3 * H4)
+    assert (got["why"], got["at"]) == (hx.INVALIDATED, T0 + 2 * H4)
 
 
 def test_an_idea_held_from_publication_is_never_sendable():
-    lines, ready = _ready_lines("Stocks")
-    got = hx.send_check(lines, "TEST", ready["hypothesis"], D(125))
+    lines, ready, k, hours = _ready_lines("Stocks")
+    got = hx.send_check(lines, "TEST", ready["hypothesis"], D(125), hourly=hours, four_hours=upto(k, 177),
+                        now_ms=T0 + 178 * H4)
     assert got["allowed"] is False and "session rule pending" in got["why"]
+
+
+def test_no_theoretical_entry_at_or_after_a_definitive_end_and_no_phantom_position():
+    """Review of #1596, finding 1 (O66): published an hour after its close, as in production, the idea ends `late` in
+    hour 0 (past W), the price is back in the zone in hour 1 — no entry: the fill used to be written after the end."""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    hours = _hours(confirm_ms, 8, at={0: {"h": "127"}})
+    lines, _ = _run(k, range(160, 179), hourly=hours, trend="up")
+    ready = next(x for x in lines if x["event"] == hx.CONFIRMED)
+    assert ready["published_ms"] == confirm_ms + H
+    end = next(x for x in lines if x["event"] == hx.END and x["hypothesis"] == ready["hypothesis"])
+    assert (end["reason"], end["ended_ms"], end["end_hour_ms"]) == (hx.LATE, confirm_ms + H, confirm_ms)
+    events = [x["event"] for x in lines if x["hypothesis"] == ready["hypothesis"] and x["kind"] != hx.KIND]
+    assert events == ["signal", "unfilled"]
+    now = confirm_ms + 2 * H4
+    fours = upto(k, 178)
+    assert hx._taken(hx.fold(lines, "TEST")) is None
+    assert hx.taken_at(lines, "TEST", hourly=hours, four_hours=fours, costs=COSTS, now_ms=now) is None
+    assert hx.position_at(lines, "TEST", ready["hypothesis"], hourly=hours, four_hours=fours, costs=COSTS,
+                          now_ms=now)["status"] == "unfilled"
+
+
+def test_a_break_whose_first_close_beyond_was_not_judged_is_never_confirmed_later():
+    """Review of #1596, finding 6: the close of 176 (the first above 122.5) is not judged; at 177's the Break used to
+    confirm on a later close."""
+    k = series(CONFIRM + [(178, 125)])
+    lines, _ = _run(k, list(range(160, 176)) + [177], trend="up")
+    ends = [(x["reason"], x["ended_ms"]) for x in lines if x["event"] == hx.END and x["scenario"] == hx.BREAK]
+    assert ends == [(hx.EVENT_NOT_JUDGED, T0 + 177 * H4)]
+    assert not [x for x in lines if x["event"] == hx.CONFIRMED]
+
+
+def test_an_invalidation_on_a_close_not_judged_is_still_seen():
+    """Finding 6: the close under the floor (106.5) at 170 is not judged; the price is back above it at 171."""
+    k = series(RANGE[:-1] + [(168, 112), (170, 105), (171, 112), (179, 115)])
+    lines, _ = _run(k, list(range(160, 170)) + [171], trend="up")
+    ends = [(x["reason"], x["ended_ms"]) for x in lines if x["event"] == hx.END and x["scenario"] == hx.BREAK]
+    assert ends == [(hx.INVALIDATED, T0 + 171 * H4)]
+
+
+def test_a_trend_not_read_confirms_nothing_and_a_contrary_trend_wins_over_a_confirmation():
+    """Finding B (Q-REFUSAL-ORDER, « non lu » first)."""
+    k = series(CONFIRM)
+    lines, _ = _run(k, range(160, 176), trend="up")                   # born at 165, the first close above at 176
+    _, unread = _run(k, [176], lines=lines, trend=None)
+    assert [x["event"] for x in unread[0]["lines"] if x["scenario"] == hx.BREAK] == []
+    assert unread[0]["not_read"] == "trend 4h not read"
+    _, contrary = _run(k, [176], lines=lines, trend="down")
+    assert [(x["event"], x["reason"]) for x in contrary[0]["lines"] if x["scenario"] == hx.BREAK] == [
+        (hx.END, hx.TREND_TURNED)]
+    _, read = _run(k, [176], lines=lines, trend="up")                 # read: the confirmation's plan is judged
+    assert [x["reason"] for x in read[0]["lines"] if x["scenario"] == hx.BREAK] == ["plan refused: " + hx.RR_BELOW]
+
+
+def test_without_daily_candles_the_higher_scale_is_not_read_never_empty():
+    """Finding C: no Daily candle, the ATR given — the order-2 target is unknown, never « no credible level »."""
+    k = upto(series(CONFIRM), 176)[-180:]
+    before = k[:-1]
+    h = dict(hx.derive(before, hx.levels(before, D(10), P), 1, "none", D(2), P)[0], born_ms=k[-2]["t"])
+    got = hx.plan(h, k, [], hx.levels(k, D(10), P), -1, step_of=STEP, fee_rate="0.00045", p=P,
+                  close_ms=k[-1]["t"] + H4)
+    assert got["refused"] == hx.NOT_READ_PLAN
+
+
+def test_a_bounces_stop_is_one_step_beyond_its_contact_candle_only():
+    """Finding 5, spec §5: « Un pas de prix au-delà du plus bas du contact » — the confirmation candle's lower low
+    (100.5) is not the contact's (100.8)."""
+    k = _k([(105, 106, 104, 105), (105, 105, "100.8", 102), (102, "102.4", "101.5", 102),
+            (102, "105.6", "100.5", "105.5")])
+    h = dict(BOUNCE_LONG, aligned=True, contacts=[T0], invalidation=D(99))
+    j = hx.confirmed(h, k, band=D(1))
+    assert j == 1
+    got = hx.plan(h, k, [], [], j, step_of=STEP, fee_rate="0.00045", p=P, close_ms=k[-1]["t"] + H4)
+    assert got["stop"] == D("100.79")
+
+
+def test_the_level_shown_does_not_follow_its_group_when_a_new_contact_moves_it():
+    """Finding 3: a new strong high at 170 (123.5, closing 122) moves the group to 123.5; the Break shown at 122.5
+    confirms at its own price, 122.8 at 180, under the group's new extreme."""
+    k = series(RANGE[:-1] + [(170, 122), (176, 117), (180, "122.8"), (190, 123)])
+    lines, _ = _run(k, range(160, 181), trend="up")
+    born = next(x for x in lines if x["event"] == hx.BORN and x["scenario"] == hx.BREAK)
+    w = upto(k, 180)[-180:]
+    group = next(x for x in hx.levels(w, D(10), P) if set(x["contacts"]) & set(born["contacts"]))
+    assert (D(born["level"]), group["price"]) == (D("122.5"), D("123.5"))
+    confirmed = [x for x in lines if x["hypothesis"] == born["hypothesis"] and x["event"] in (hx.CONFIRMED, hx.END)]
+    assert [(x["event"], x["close_ms"]) for x in confirmed][:1] in ([(hx.CONFIRMED, T0 + 181 * H4)],
+                                                                    [(hx.END, T0 + 181 * H4)])
+
+
+def test_an_entry_certainly_before_the_end_in_its_own_hour_is_kept():
+    """Second review of #1596, N1 (O66 is « no entry AFTER an end »): published an hour after its close, hour 1 opens
+    in the zone at 125 and passes W (126.75) at 127.5 — filled at its open, 125 × 1.0004, then `late`."""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    hours = _hours(confirm_ms, 8, at={1: {"o": "125", "h": "127.5", "l": "124.9"}})
+    lines, _ = _run(k, range(160, 179), hourly=hours, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    end = next(x for x in lines if x["event"] == hx.END and x["hypothesis"] == ident)
+    assert (end["reason"], end["ended_ms"]) == (hx.LATE, confirm_ms + 2 * H)
+    filled = next(x for x in lines if x["event"] == "filled" and x["hypothesis"] == ident)
+    assert (D(filled["fill_price"]), filled["fill_hour_t"]) == (D("125.05"), confirm_ms + H)
+    fours = upto(k, 178)
+    assert hx.position_at(lines, "TEST", ident, hourly=hours, four_hours=fours, costs=COSTS,
+                          now_ms=confirm_ms + 2 * H4)["status"] == "open"
+
+
+@pytest.mark.parametrize("why, o, entered", [(hx.LATE, "123.5", True), (hx.STOP, "123.5", False),
+                                             (hx.STOP, "124.5", True), (hx.LATE, "127", False),
+                                             (hx.INVALIDATED, "123.5", False)])
+def test_in_the_hour_of_an_end_only_an_entry_certainly_before_it(why, o, entered):
+    """N1: the open in the zone always; inside the hour for `late` when it opened short of W; else ambiguous."""
+    pl = {"close": "124", "worst": "126.75"}
+    assert hx._entry_ok({"why": why, "hour_known": True}, {"o": D(o)}, pl, 1) is entered
+
+
+def test_the_control_reads_nothing_without_the_4h_candles_since_the_confirmation():
+    """N2 (O59): `four_hours` must cover every closed block from the confirmation to the instant."""
+    lines, ready, k, hours = _ready_lines()
+    ident, now = ready["hypothesis"], T0 + 178 * H4 + H
+    later = hours + _hours(T0 + 178 * H4, 1)
+    got = hx.send_check(lines, "TEST", ident, D(125), hourly=later, four_hours=upto(k, 176), now_ms=now)
+    assert got["allowed"] is False and got["why"] == f"not read: 4h candle {T0 + 177 * H4} not read"
+    pos = hx.position_at(lines, "TEST", ident, hourly=later, four_hours=upto(k, 176), costs=COSTS, now_ms=now)
+    assert pos["status"] == hx.NOT_READ
+
+
+def test_after_a_missing_hour_the_first_later_hour_read_dates_the_end():
+    """N3: hour 1 missing, hour 2 read passes W, the 4h candle proves it: `late` at hour 2's close, not the block's."""
+    ready = {"side": "long", "close_ms": T0, "plan": {"worst": "126.75", "stop": "118.49", "target": "138.5",
+                                                      "valid_until_ms": str(T0 + 6 * H4)}}
+    h = lambda t, hi: {"t": t, "o": D(124), "h": D(hi), "l": D("123.8"), "c": D(124), "v": D(1)}
+    hours = [h(T0, "124.2"), h(T0 + 2 * H, "127"), h(T0 + 3 * H, "124.2")]
+    four = [{"t": T0, "o": D(124), "h": D(127), "l": D("123.8"), "c": D(124), "v": D(1)}]
+    got = hx._ready_end(ready, "106.5", hours, four, T0 + H4)
+    assert (got["why"], got["at"], got["hour"], got["hour_known"]) == (hx.LATE, T0 + 3 * H, T0 + H, False)
+
+
+def test_a_trend_not_read_never_keeps_a_hypothesis_whose_level_left_the_window():
+    """N5: the trend not read skips the confirmation, never the end « level left the window »."""
+    k = series(RANGE[:-1] + [(179, 115), (290, 121), (330, "121.5")])
+    lines, _ = _run(k, range(179, 316), trend="up")
+    _, out = _run(k, range(316, 324), lines=lines, trend=None)                 # 140, its last contact, leaves at 320
+    ends = [x["reason"] for r in out for x in r["lines"] if x["event"] == hx.END and x["scenario"] == hx.BREAK]
+    assert ends == [hx.OUT_OF_WINDOW]
+
+
+def test_daily_candles_with_a_missing_day_are_not_read_as_the_higher_scale():
+    """N6: a hole in the Daily candles: the order-2 ladder is not read, never « no credible level »."""
+    k = upto(series(CONFIRM), 176)[-180:]
+    before = k[:-1]
+    h = dict(hx.derive(before, hx.levels(before, D(10), P), 1, "none", D(2), P)[0], born_ms=k[-2]["t"])
+    days = daily(end_ms=k[-1]["t"] + H4)
+    holed = days[:10] + days[11:]
+    got = hx.plan(h, k, holed, hx.levels(k, D(10), P), -1, step_of=STEP, fee_rate="0.00045", p=P,
+                  close_ms=k[-1]["t"] + H4)
+    assert got["refused"] == hx.NOT_READ_PLAN
+    stale = days[:-2]
+    assert hx.plan(h, k, stale, hx.levels(k, D(10), P), -1, step_of=STEP, fee_rate="0.00045", p=P,
+                   close_ms=k[-1]["t"] + H4)["refused"] == hx.NOT_READ_PLAN
+
+
+def test_a_position_is_never_open_past_an_hour_not_read():
+    """N7: filled, then an hour missing before the instant: « not read », never « open »."""
+    lines, ready, k, hours = _ready_lines()
+    ident = ready["hypothesis"]
+    holed = hours[:2] + hours[3:]
+    pos = hx.position_at(lines, "TEST", ident, hourly=holed, four_hours=upto(k, 177), costs=COSTS,
+                         now_ms=T0 + 178 * H4)
+    assert pos["status"] == hx.NOT_READ
+
+
+def test_a_position_filled_before_the_end_lives_on():
+    """O66: an open position outlives its idea — filled in hour 1, the idea ends `late` in hour 2."""
+    k = series(ROOM)
+    confirm_ms = T0 + 177 * H4
+    hours = _hours(confirm_ms, 8, at={2: {"h": "127"}})
+    lines, _ = _run(k, range(160, 179), hourly=hours, trend="up")
+    ident = next(x for x in lines if x["event"] == hx.CONFIRMED)["hypothesis"]
+    assert [x["event"] for x in lines if x["hypothesis"] == ident and x["kind"] != hx.KIND] == ["signal", "filled"]
+    assert hx._taken(hx.fold(lines, "TEST")) == ident
 
 
 def test_the_home_counts_the_living_ready_against_those_executable_now():

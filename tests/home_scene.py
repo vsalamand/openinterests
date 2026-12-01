@@ -129,16 +129,23 @@ STATES = ("none", "watching", "one", "several", "out", "stale")
 
 
 def outlook(at_ms=None) -> dict:
-    """THE INTERPRETATION BRICK'S DOCUMENT of a scene (`home_page.OUTLOOK_FILE`): framing 84's words of 1 Dec 05:00 UTC
-    (`84-interpretation-marche/mesure/states.json`), on the four classes of « Market Outlook, GO » — dated the morning
-    of the capture's day, so that it is the day's reading at the scene's instant."""
+    """THE INTERPRETATION BRICK'S DOCUMENT of a scene, in its schema (`market.interpretation`: cells in their order, ⓘ
+    text by its own `info`, stale after 25 h): framing 84's words of 1 Dec 05:00 UTC on the four classes — the scene
+    has no Daily candles for the brick to compute them; the real Home reads the file its pass computed. Dated the
+    morning of the capture's day."""
+    from openinterests.market import interpretation as it
     cap, _b, _f = real()
     at = at_ms if at_ms is not None else cap["t_ms"] // 86_400_000 * 86_400_000 + 5 * 3_600_000
-    return {"at_ms": at, "overall": {"word": "Broad weakness"},
-            "classes": {"Crypto": {"word": "Downtrend", "lead": None},
-                        "Stocks": {"word": "Broad weakness", "lead": None},
-                        "Commodities": {"word": "Downtrend", "lead": None},
-                        "FX": {"word": "Downtrend", "lead": "xyz:EUR"}}}
+    words = (("Overall", "Overall", "Broad weakness", None), ("Crypto", "Crypto", "Downtrend", None),
+             ("Stocks", "Stocks", "Broad weakness", None), ("Commodities", "Commodities", "Downtrend", None),
+             ("FX", "FX · EUR", "Downtrend", "xyz:EUR"))
+    doc = {"schema": it.SCHEMA, "at_ms": at, "close_ms": at // 86_400_000 * 86_400_000 - 86_400_000,
+           "stale_after_ms": at + it.STALE_MS, "markets_listed": 75, "markets_read": 72,
+           "cells": [{"cell": c, "label": lb, "word": w, **({"lead": ld} if ld else {})} for c, lb, w, ld in words],
+           "overall": {"word": "Broad weakness"},
+           "classes": {c: {"word": w, **({"lead": ld} if ld else {})} for c, _lb, w, ld in words if c != "Overall"}}
+    doc["info"] = it.info(doc)
+    return doc
 
 
 OUTLOOK = outlook()

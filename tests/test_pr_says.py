@@ -20,6 +20,9 @@ FULL = """**Result.** The asset page waits for its view after a Busy refusal.
 """
 
 
+UX = "\n**UX review.** revue-produit-ux: self-review then independent ergonomics review, 3/5 then 4/5.\n"
+
+
 def test_a_document_needs_its_three_points_only():
     assert P.needed(["docs/PILOTAGE.md"]) == ("Result", "Risk", "Proof")
     assert P.missing("**Result.** a new state written\n\n**Risk.** none, a document\n\n**Proof.** CI docs lane",
@@ -28,15 +31,16 @@ def test_a_document_needs_its_three_points_only():
 
 def test_code_needs_its_review_and_a_page_its_journeys():
     assert P.needed(["src/openinterests/orders/relay.py"]) == ("Result", "Risk", "Proof", "Review")
-    assert P.needed(["src/openinterests/app/ui.py"]) == ("Result", "Risk", "Proof", "Review", "Journeys")
-    assert P.needed(["tests/fixtures/manual/web/asset-empty.html"]) == ("Result", "Risk", "Proof", "Journeys")
-    assert P.missing(FULL, ["src/openinterests/app/ui.py"]) == []
+    assert P.needed(["src/openinterests/app/ui.py"]) == ("Result", "Risk", "Proof", "Review", "Journeys", "UX review")
+    assert P.needed(["tests/fixtures/manual/web/asset-empty.html"]) == ("Result", "Risk", "Proof", "Journeys",
+                                                                        "UX review")
+    assert P.missing(FULL + UX, ["src/openinterests/app/ui.py"]) == []
 
 
 def test_a_label_alone_or_absent_is_missing():
     body = FULL.replace("**Journeys.** Asset page as a visitor and signed, 400 and 1280 px, menus open; served 10483929 "
                         "read back.", "**Journeys.**")
-    assert P.missing(body, ["src/openinterests/app/ui.py"]) == ["Journeys"]
+    assert P.missing(body + UX, ["src/openinterests/app/ui.py"]) == ["Journeys"]
     assert P.missing(FULL.replace("**Review.**", "Review:"), ["scripts/x.py"]) == ["Review"]
     assert P.missing("", ["docs/a.md"]) == ["Result", "Risk", "Proof"]
 
@@ -45,7 +49,7 @@ def test_why_none_applies_is_an_answer():
     body = FULL.replace("**Journeys.** Asset page as a visitor and signed, 400 and 1280 px, menus open; served 10483929 "
                         "read back.", "**Journeys.** None visible: the references change in their head only, 140 "
                         "captures identical.")
-    assert P.missing(body, ["tests/fixtures/manual/web/asset-empty.html"]) == []
+    assert P.missing(body + UX, ["tests/fixtures/manual/web/asset-empty.html"]) == []
 
 
 def test_the_exit_says_what_is_missing(tmp_path, capsys):
@@ -78,12 +82,13 @@ def test_a_public_page_needs_its_marketing_review():
     un process de review product UX et marketing avant validation finale, avec pour but de maximiser la note » ; « assure
     toi que cette règle soit appliquée automatiquement à travers le projet »): the presentation's files, its share image
     included, ask « **Marketing review.** » — its references, its note and the fate of its findings."""
-    assert P.needed(["web/landing/index.html"]) == ("Result", "Risk", "Proof", "Journeys", "Marketing review")
+    assert P.needed(["web/landing/index.html"]) == ("Result", "Risk", "Proof", "Journeys", "UX review",
+                                                    "Marketing review")
     assert P.needed(["web/landing/assets/share.png"])[-1] == "Marketing review"
     body = FULL + ("\n**Marketing review.** Fresh-context marketer, 7 reference pages; 3.5/5 then 4.5/5; "
                    "4 findings fixed, 1 set aside with its reason.\n")
-    assert P.missing(body, ["web/landing/index.html"]) == []
-    assert P.missing(FULL, ["web/landing/index.html"]) == ["Marketing review"]
+    assert P.missing(body + UX, ["web/landing/index.html"]) == []
+    assert P.missing(FULL + UX, ["web/landing/index.html"]) == ["Marketing review"]
     assert "Marketing review" not in P.needed(["src/openinterests/app/ui.py"])
 
 
@@ -294,3 +299,18 @@ def test_a_merge_into_a_fix_named_branch_is_not_a_fix():
 ])
 def test_what_a_cause_must_say(said, ok):
     assert (P.missing(FULL + f"\n**Cause.** {said}\n", ["scripts/x.py"], lineage=["fix/x"]) == []) is ok
+
+
+@pytest.mark.parametrize("words", ["Product review done, looks good.", "relecteur Opus, two passes",
+                                   "revue-produit-ux done", "none visible"])
+def test_a_screen_change_names_the_product_ux_review_and_its_score(words):
+    """Vincent, 2026-12-01: « une regle ne suffit pas puisque tu ne les suis pas. Il faut que ce soit trigger
+    automatiquement ». A page's fixture changed: only the skill and its score say it; « none visible » is refused."""
+    body = FULL + f"\n**UX review.** {words}\n"
+    assert "UX review" in P.missing(body, ["tests/fixtures/manual/web/asset-empty.html"])
+    assert "UX review" not in P.missing(FULL + UX, ["tests/fixtures/manual/web/asset-empty.html"])
+
+
+def test_a_backend_change_of_the_app_may_say_none_visible():
+    body = FULL + "\n**UX review.** None visible: a route's cache header only, no page changes.\n"
+    assert P.missing(body, ["src/openinterests/app/web.py"]) == []

@@ -218,8 +218,8 @@ def test_the_outlook_s_i_says_its_instant_and_its_scope_never_the_macro_context(
     """O76: our liquid universe, not the global macro context."""
     tip = re.search(r'<h2 id="h7ol">Market Outlook</h2><button type="button" class="oii" aria-label="More" '
                     r'data-tip="([^"]+)"', _outlook(S.page("watching"))).group(1)
-    assert re.match(r"Daily · \d+ \w{3} 05:00 UTC · liquid markets of Hyperliquid, volume 24h above \$5M · "
-                    r"not the global macro context$", tip)
+    assert tip == S.OUTLOOK["info"] and tip.endswith("Our liquid universe, not the global macro context.")
+    assert "crypto, stock, commodity and FX markets" in tip                # the brick's own text (O76)
 
 
 def test_no_document_every_word_not_read_never_a_guess():
@@ -228,31 +228,36 @@ def test_no_document_every_word_not_read_never_a_guess():
                           now_ms=S.real()[0]["t_ms"] + 60_000, current=True)
     ol = _outlook(html)
     assert re.findall(r'<b class="(?:pw9|ow9) (\w+)">([^<]+)</b>', ol) == [("w9nr", "Not read")] * 5
-    assert "Not read · liquid markets" in ol
+    assert 'data-tip="Not read"' in ol
 
 
 def test_an_outlook_not_recomputed_for_25_hours_says_a_dash_and_opens_nothing():
     """Framing 84, §4.6: computed once a day; past 25 h, « — » everywhere, the ⓘ dating the last computation."""
     now = S.real()[0]["t_ms"] + 60_000
-    old = S.outlook(at_ms=now - home_page.OUTLOOK_STALE_MS - 1)
+    from openinterests.market import interpretation as it
+    old = S.outlook(at_ms=now - it.STALE_MS - 1)
     ol = home_page.outlook_section(old, now_ms=now)
     assert "<a " not in ol and re.findall(r'<b class="(?:pw9|ow9) (\w+)">([^<]+)</b>', ol) == [("w9off", "—")] * 5
-    assert re.search(r'data-tip="Daily · \d+ \w{3} \d\d:\d\d UTC', ol)
-    fresh = home_page.outlook_section(S.outlook(at_ms=now - home_page.OUTLOOK_STALE_MS), now_ms=now)
+    assert "Computed " in ol and "data-tip=\"Overall reads" in ol           # the ⓘ still says the last computation
+    fresh = home_page.outlook_section(S.outlook(at_ms=now - it.STALE_MS), now_ms=now)
     assert fresh.count('<a class="gc9"') == 4
 
 
 def test_the_outlook_reads_the_brick_s_document_alone_never_a_word_of_its_own(tmp_path):
     """« Ne recalcule rien toi-même » (coordinator, 2026-12-01): the Home imports no reading of the market; the words
-    are the document's (`pages.outlook_doc`), torn or absent: none."""
-    src = (ROOT / "src/openinterests/app/home_page.py").read_text()
-    assert "market_reading" not in src and "readings" not in src and "columns import DELAYED" in src
+    are the brick's document, read by the brick's own reader (`interpretation.load`) — torn, absent or of another
+    schema: none. The test that ties both sides on the file the brick writes is the brick's
+    (`tests/test_interpretation.py::test_the_home_reads_the_file_the_brick_writes`)."""
     from openinterests.app import pages
+    from openinterests.market import interpretation as it
+    src = (ROOT / "src/openinterests/app/home_page.py").read_text()
+    assert "market_reading" not in src and "readings" not in src and "interpretation.shown(doc, now_ms)" in src
     assert pages.outlook_doc(tmp_path) is None
-    (tmp_path / home_page.OUTLOOK_FILE).parent.mkdir(parents=True)
-    (tmp_path / home_page.OUTLOOK_FILE).write_text(json.dumps(S.OUTLOOK))
+    (tmp_path / it.FILE).write_text(json.dumps(S.OUTLOOK))
     assert pages.outlook_doc(tmp_path) == S.OUTLOOK
-    (tmp_path / home_page.OUTLOOK_FILE).write_text("{torn")
+    (tmp_path / it.FILE).write_text(json.dumps(dict(S.OUTLOOK, schema="market-outlook/0")))
+    assert pages.outlook_doc(tmp_path) is None
+    (tmp_path / it.FILE).write_text("{torn")
     assert pages.outlook_doc(tmp_path) is None
 
 
@@ -710,7 +715,7 @@ def test_a_cell_not_read_opens_nothing():
     ol = home_page.outlook_section(None, now_ms=S.real()[0]["t_ms"])
     assert "<a " not in ol and "›" not in ol
     assert re.findall(r'<b class="(?:pw9|ow9) (\w+)">([^<]+)</b>', ol) == [("w9nr", "Not read")] * 5
-    partial = dict(S.OUTLOOK, classes=dict(S.OUTLOOK["classes"], FX={"word": "Not read", "lead": None}))
+    partial = dict(S.OUTLOOK, cells=[dict(c, word="Not read") if c["cell"] == "FX" else c for c in S.OUTLOOK["cells"]])
     ol = home_page.outlook_section(partial, now_ms=S.real()[0]["t_ms"])
     assert ol.count('<a class="gc9"') == 3 and '<div class="gc9" data-u="FX">' in ol
 
