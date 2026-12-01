@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "db2400ee7d6842199922977cd544ea01273811b74a024d082fe670b3211f9913",
-  "asset-empty": "db2400ee7d6842199922977cd544ea01273811b74a024d082fe670b3211f9913",
-  "asset-history": "d743e0a067770bdf885bb9c6c979f2e2098c6f750389c796fa57956ab30cb4e1",
-  "asset-order-on-the-book": "6255ca3474643d4f71d1708fdf8a566299990f28be434b16ca664ae3c13fc980",
-  "asset-position": "018139c84a2def7f4b3b189b326c7679d2403e8153e140e6e3b9bac5037a8a77",
-  "asset-prepared": "db2400ee7d6842199922977cd544ea01273811b74a024d082fe670b3211f9913"
+  "asset-confirm": "d8b142cc8ca8e28ca89531b451836d335d8d792941e61608c1b035ec295629a9",
+  "asset-empty": "d8b142cc8ca8e28ca89531b451836d335d8d792941e61608c1b035ec295629a9",
+  "asset-history": "fd13123358d95924a14ab90463add0c47d910f5beba20455f1879e6623d4a027",
+  "asset-order-on-the-book": "99b26fe4b055d04d45d77382a2fafad539c58e927ec6578f8d9cbc3a82ea9459",
+  "asset-position": "5a28735a6cb378b6dcba3a938c5fd64b0439f422467794e29f31e91791810d72",
+  "asset-prepared": "d8b142cc8ca8e28ca89531b451836d335d8d792941e61608c1b035ec295629a9"
  },
  "validated": {
   "by": "Vincent",
@@ -758,5 +758,21 @@
   "from": "#1568, page MBsgk6aqEFkMaZa2xxN9y4 v4: the size field's attribute, the Positions tab's gaps",
   "head": "cd58127a",
   "status": "validated by Vincent, 2026-11-29"
+ },
+ "flow-coverage-83": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« OK sur 0ba2229a. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "Couverture des flux, page https://claude.ai/artifact/TSxkRQpGYnBRYmGZ4qXAJx v2 (83-couverture-flux/validation.html), 2026-12-01",
+  "head": "0ba2229a",
+  "status": "validated by Vincent, 2026-12-01"
  }
 }
