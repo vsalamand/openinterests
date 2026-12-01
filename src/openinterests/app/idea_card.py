@@ -76,8 +76,30 @@ def _funding(idea: dict, rate) -> str:
     return _row("Funding", f"−{r}R/day", "neg") if r >= FUNDING_SHOWN else ""
 
 
-def _row(name: str, value: str, cls: str = "") -> str:
-    return f'<div class="cr"><span>{h(name)}</span><b{f" class={chr(34)}{cls}{chr(34)}" if cls else ""}>{value}</b></div>'
+def _row(name: str, value: str, cls: str = "", tip: str = "") -> str:
+    """A ROW: its name — and `tip`, its precision, behind a ⓘ beside the name — then its figure, exact: never a « ≤ »,
+    « ≈ » nor a ⓘ before it (Vincent, 2026-11-30: « soit tu mets un chiffre, soit tu le mets pas »)."""
+    return (f'<div class="cr"><span>{h(name)}{ui.info(tip) if tip else ""}</span>'
+            f'<b{f" class={chr(34)}{cls}{chr(34)}" if cls else ""}>{value}</b></div>')
+
+
+#: WHAT « ≤ » SAID, IN THE ROW'S NAME (review 85, under Vincent's rule of 2026-11-30: « soit tu mets un chiffre, soit tu
+#: le mets pas » — no sign before a figure; the bound in the row's name is this review's choice): the plan's entry
+#: is a bound — « Copy trade » prepares a limit there, filled at once at the price inside it —, named as the chart names
+#: a bound (« Max buy » / « Min sell », the four journeys' review, 2026-10-29). WHAT « ≈ » SAID, BEHIND ITS ⓘ: the RR,
+#: inside the bound, read at the price now
+BOUND = {True: "Max buy", False: "Min sell"}
+RR_TIP = "At the price now"
+
+
+def zone_of(plan: dict) -> "tuple | None":
+    """AN ENTRY ZONE OF TWO BOUNDS, LOW THEN HIGH (Vincent, 2026-12-01, GO of review 85: the Break / Bounce signals'
+    zone « avec deux bornes » — never read as a maximum or a minimum alone): the plan's `zone` {near, far}, else None —
+    the plan's one bound, « Max buy » / « Min sell »."""
+    z = plan.get("zone")
+    if not z:
+        return None
+    return tuple(sorted((D(str(z["near"])), D(str(z["far"])))))
 
 
 def _value(metric: str, x) -> str:
@@ -154,7 +176,7 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> 
              + _row("Price", f'<span data-px>{h(ui.price_text(price))}</span>' if price is not None
                     else ui.skeleton("span", attrs=" data-px")) + "</div>") if two else ""
     plan = (price + _levels(idea)
-            + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
+            + _row("RR · gross", h(rr[0]) if rr else "—", tip=RR_TIP if rr and rr[1] else "")
             + _funding(idea, row.get("funding"))
             + _row("Time left", ui.left(idea["valid_until_ms"], bare=True)))
     #: THE PRICE BEYOND THE STOP, NO PLAN TO USE (mandate §5.4; independent review, UX-I2): « Use this plan » is not offered
@@ -170,7 +192,10 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> 
 def _levels(idea: dict) -> str:
     """ITS PLAN: Entry, Stop, Target — the open card's rows, and the ended card's (Vincent, 2026-11-15)."""
     p, long = idea["plan"], idea["direction"] == "long"
-    return (_row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
+    z = zone_of(p)
+    entry = (_row("Entry zone", f"{h(ui.price_text(z[0]))} – {h(ui.price_text(z[1]))}") if z
+             else _row(BOUND[long], h(ui.price_text(p["entry"]))))
+    return (entry
             + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"]))))
 
 
@@ -236,7 +261,7 @@ def ended_card(idea: dict, row: "dict | None" = None) -> str:
     return (f'<div class="idea ended" role="status"><div class="ih"><b>{h(idea["name"])}</b>'
             f'<span>{"Long" if idea["direction"] == "long" else "Short"}</span></div>'
             f'<div class="ib">{_row("Ended", h(words) + (f" · {at}" if at else ""))}'
-            + (_row("Result", ui.info(RESULT_TIP) + f'<span class="{res[1]}">{res[0]}</span>') if (res := result_of(idea)) else "")
+            + (_row("Result", f'<span class="{res[1]}">{res[0]}</span>', tip=RESULT_TIP) if (res := result_of(idea)) else "")
             + f'{_levels(idea)}'
             f'{_why(idea, row or {}, live=False)}</div></div>')
 
@@ -273,14 +298,23 @@ def opened(mine: list, chosen: "str | None") -> "dict | None":
 
 
 def lines(idea: "dict | None") -> list:
-    """THE OPEN IDEA ON THE CHART (§5.2): its trigger's level, its stop, its Target. ITS LEVELS NAMED THE IDEA'S (Vincent,
-    2026-11-21: « Idea stop », « Idea target » — the ticket's lines keep « Stop loss » and « Target »), each marked
-    `idea`: the page draws them only while the idea's card is open (`asset_page.SCRIPT`, `oiIdeaShown`)."""
+    """THE OPEN IDEA ON THE CHART (§5.2): its trigger's level, its entry, its stop, its Target. ITS LEVELS NAMED THE
+    IDEA'S (Vincent, 2026-11-21: « Idea stop », « Idea target » — the ticket's lines keep « Stop loss » and « Target »),
+    each marked `idea`: the page draws them only while the idea's card is open (`asset_page.SCRIPT`, `oiIdeaShown`).
+    ITS ENTRY TOO (review 85, Vincent, 2026-12-01: « je vois mal où se trouve le entry price sur le chart »): its bound,
+    drawn and named as a bound — « Idea max buy », « Idea min sell » —, never as a limit resting: inside it, « Copy
+    trade »'s limit fills at once at the price (`manual.at_its_bound`; independent review of review 85)."""
     if not idea:
         return []
     long, p = idea["direction"] == "long", idea["plan"]
+    z = zone_of(p)
+    #: A ZONE, ITS TWO BOUNDS, EACH NAMED THE ZONE'S; ONE BOUND, ITS NAME (GO of review 85)
+    entry = ([{"price": float(x), "title": f"Idea entry {k}", "color": "#58a6ff", "idea": True, "role": "bound",
+               "name": "Idea entry zone"} for k, x in zip(("low", "high"), z)] if z else
+             [{"price": float(p["entry"]), "title": "Idea entry", "color": "#58a6ff", "idea": True, "role": "bound",
+               "name": f"Idea {BOUND[long].lower()}"}])
     return [{"price": float(idea["trigger"]["level"]), "title": "Level", "color": "#8B8B93", "idea": True,
-             "name": f"{idea['trigger']['n']}-candle {'high' if long else 'low'}"},
+             "name": f"{idea['trigger']['n']}-candle {'high' if long else 'low'}"}] + entry + [
             {"price": float(p["stop"]), "title": "Idea stop", "color": "#FB7185", "idea": True, "name": "Idea stop"},
             {"price": float(p["target"]), "title": "Idea target", "color": "#4ADE80", "idea": True,
              "name": "Idea target"}]

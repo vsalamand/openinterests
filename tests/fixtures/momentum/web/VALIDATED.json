@@ -242,8 +242,8 @@
   "profile-notifications-close": "a7f8c2b77f9eff25ee7b0c5d5af6d986bca7724a4b629de5c463ec4ce20cad64",
   "profile-notifications-times": "46d5eb47e3dcea686c4856a7368546eda17248d85d443bc066c363e7320e15c6",
   "scan-0600": "db605177e9f1f9a139634f9f6bf804cd58ea5dc49730a08d1b3746882c7b5ce6",
-  "screener-0601": "7d477ee6dd92f898a0fc361711eaafb875880964c3e20586f2340cb89053dc1b",
-  "screener": "098cc40d2d02c5605f0b3c8bd2f7a8916ebb89305d6adbb3aed0ee256855933e",
+  "screener-0601": "9d43516b2bd7ba46dc01dc8e0c5075316bd1ea968b15146200a7f7c697cabc96",
+  "screener": "fa4d718aee202ef100060072b8f31e141a086d646694fb85374ef3c7595475db",
   "search": "71249adfd9c94101b9ffc53691b05be046c1a7675148465aace2e8975d91a919",
   "trade-closed": "ab44c9bc2d29a2fa2ff2e08e2e131f5a2b03510260b7bc52bf2b2cf9416b535f"
  },
@@ -996,5 +996,17 @@
   "from": "PR #1558, écrans construits des lots 1 et 2 (page https://claude.ai/artifact/DLkBXLDWKdKbDoqvBHBcNt, 2026-11-27)",
   "head": "c1608a0e",
   "status": "validated by Vincent, 2026-11-27"
+ },
+ "flow-coverage-83": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« OK sur 0ba2229a. »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "Couverture des flux, page https://claude.ai/artifact/TSxkRQpGYnBRYmGZ4qXAJx v2 (83-couverture-flux/validation.html), 2026-12-01",
+  "head": "0ba2229a",
+  "status": "validated by Vincent, 2026-12-01"
  }
 }

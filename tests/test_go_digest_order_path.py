@@ -172,6 +172,8 @@ DATA_WRITERS = {
     "openinterests-strategy-editor.service": "watchlist/ — the strategies' store the engine reads",
     #: manual trade process, lot 3: Markets' and the asset page's Context values, which the approval service renders
     "openinterests-markets-facts.service": "markets-facts.json — the hourly facts pass the approval service shows",
+    #: the Break / Bounce pass (#1603) keeps the same candle series as Markets' pass, under its own writer role
+    "openinterests-hypotheses.service": "markets-facts/candles/ and the Daily cache — the kept series the asset page reads",
 }
 
 

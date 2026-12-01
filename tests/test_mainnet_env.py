@@ -681,6 +681,17 @@ def test_apply_refused_by_a_precondition_changes_nothing(box, setup, more, why):
     assert box.changes() == [] and box.mainnet_units() == [] and not (box.path / "data").exists()
 
 
+def test_prepare_reads_the_proof_before_it_builds_anything(box):
+    """Vincent's objection on 6f1bc041 (2026-11-30): « `prepare` construit encore la version avant de vérifier sa preuve
+    […] La preuve doit toujours précéder l'exécution du candidat sur Mainnet. » Without its record, nothing is built;
+    with it, the gesture runs as before."""
+    (box.path / "metc" / "proofs" / f"{SHA}.json").unlink()
+    done = box.run("prepare", SHA)
+    assert done.returncode == 1 and "no proof" in done.stderr and "nothing built" in done.stderr, done.stdout + done.stderr
+    assert not (box.path / "srv" / "releases" / SHA).exists()
+    assert not any((box.path / "srv" / "releases").glob(f".{SHA}.partial*")) if (box.path / "srv" / "releases").exists() else True
+
+
 def test_a_release_whose_settings_would_trade_is_refused(box):
     env = box.path / "tree" / "deploy" / "mainnet" / "mainnet.env"
     env.write_text(env.read_text() + "OI_TRADING=mainnet\n")
@@ -1235,8 +1246,11 @@ def test_apply_refuses_a_commit_without_its_proof_record(box, record):
     else:
         f.write_text("{not json")
     prepared = box.run("prepare", SHA)
-    assert prepared.returncode == 1 and "REFUSED  proof:" in prepared.stdout, prepared.stdout
-    box.log.unlink()
+    #: REFUSED BEFORE ANY BUILD (Vincent's objection on 6f1bc041): the record's defect said, no release built
+    assert prepared.returncode == 1 and "no proof" in prepared.stderr and "nothing built" in prepared.stderr, (
+        prepared.stdout + prepared.stderr)
+    assert not (box.path / "srv" / "releases" / SHA).exists()
+    box.log.unlink(missing_ok=True)
     done = box.run("apply", SHA)
     assert done.returncode == 1 and "nothing changed" in done.stderr and "REFUSED  proof:" in done.stdout
     assert box.changes() == [] and box.mainnet_units() == [] and not (box.path / "data").exists()

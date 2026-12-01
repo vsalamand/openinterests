@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "db2400ee7d6842199922977cd544ea01273811b74a024d082fe670b3211f9913",
-  "asset-empty": "db2400ee7d6842199922977cd544ea01273811b74a024d082fe670b3211f9913",
-  "asset-history": "d743e0a067770bdf885bb9c6c979f2e2098c6f750389c796fa57956ab30cb4e1",
-  "asset-order-on-the-book": "6255ca3474643d4f71d1708fdf8a566299990f28be434b16ca664ae3c13fc980",
-  "asset-position": "018139c84a2def7f4b3b189b326c7679d2403e8153e140e6e3b9bac5037a8a77",
-  "asset-prepared": "db2400ee7d6842199922977cd544ea01273811b74a024d082fe670b3211f9913"
+  "asset-confirm": "972af0c8d3814515de257e2a35f1317176cf79f1423a346cb4cb021e87fe7ddb",
+  "asset-empty": "972af0c8d3814515de257e2a35f1317176cf79f1423a346cb4cb021e87fe7ddb",
+  "asset-history": "845b24e4109bf396f218e017f42bc0b72bff83aaf1ab1a23d762c040ad08335f",
+  "asset-order-on-the-book": "993edb7b5431fcf4b1e9efdf317834ffc3f01c09f8cfd3666fd06472c9eb9abb",
+  "asset-position": "66250925e9c4f194384fe6373e04e75ff37468f897fa490e5597d2616c7c8a5b",
+  "asset-prepared": "972af0c8d3814515de257e2a35f1317176cf79f1423a346cb4cb021e87fe7ddb"
  },
  "validated": {
   "by": "Vincent",
@@ -758,5 +758,37 @@
   "from": "#1568, page MBsgk6aqEFkMaZa2xxN9y4 v4: the size field's attribute, the Positions tab's gaps",
   "head": "cd58127a",
   "status": "validated by Vincent, 2026-11-29"
+ },
+ "drag-open-position-stop-2026-12-01": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« ok go »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "the published page https://claude.ai/artifact/VRyNxtkh2bFvamA1C6AN8D: drag the open position's stop, the Move stop window kept (6 asset page states, script only)",
+  "head": "2b3b498d",
+  "status": "validated by Vincent, 2026-12-01"
+ },
+ "flow-coverage-83-merged": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« ok sur la fusion de #1615 avec main »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "#1615 merged with main (drag an open position's stop, #1610's validated pins) — the six asset page states carry both validated changes, 2026-12-01",
+  "head": "122f50b6",
+  "status": "validated by Vincent, 2026-12-01"
  }
 }

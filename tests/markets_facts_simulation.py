@@ -91,7 +91,7 @@ def night(tmp_path, monkeypatch, *, week_old=False, n=346, deadline=None):
     sim = Sim(tmp_path, coins)
     if deadline is not None:
         monkeypatch.setattr(__import__(__name__, fromlist=["x"]), "deadline_ms", lambda: deadline)
-    monkeypatch.setattr(mf, "facts_of", lambda r, perps: ({"rsi": {"1h": "1"}}, {}))
+    monkeypatch.setattr(mf, "facts_of", lambda r, perps, *_a: ({"rsi": {"1h": "1"}}, {}))
     real = mf.os.replace
 
     def spy(src, dst):

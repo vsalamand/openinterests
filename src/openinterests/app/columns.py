@@ -137,6 +137,10 @@ LEVEL = {"oi_change": "oi", "volume_change": "volume", "volume_x": "volume"}
 #: A LEVEL'S OWN PERIOD, said beside it when the column's is another (UX-M2, Vincent 2026-11-11: under Volume × at 7d,
 #: the 24h volume is never read as the 7 days'); the open interest is a level now, without a period
 LEVEL_PERIOD = {"volume": "24h"}
+#: THE CVD SPOT'S VENUES ARE NEVER SAID IN MARKETS (Vincent, 2026-12-01: « pas la peine d'afficher la source ici. On la
+#: mettra dans la vue Data de l'asset si besoin » ; « pour les sources, cache les toujours derrière des i »): neither under
+#: a value nor at a column's foot — its sheet (the ⓘ) says the rule, the asset's Data tab each period's venues
+VENUES_SAID = ("spot_cvd", "spot_cvd_pct")
 
 
 def level_text(metric: str, x, window: "str | None") -> str:
@@ -203,6 +207,10 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
         got = {} if stale else _facts_of(extra, capture, coin, now_ms)
         for m in FROM_FACTS:
             f[m] = {w: _d(v) for w, v in (got.get(m) or {}).items()}
+        #: THE VENUES THE CVD SPOT SUMS, PER WINDOW (framing 83, O74): « Binance spot + Coinbase », « Binance spot »,
+        #: « Coinbase » — the facts pass's words, never guessed
+        f["spot_cvd_source"] = {w: str(v) for w, v in (got.get("spot_cvd_source") or {}).items()}
+        f["spot_cvd_volume"] = {w: _d(v) for w, v in (got.get("spot_cvd_volume") or {}).items()}
         #: VOLUME PERPS $ 24H IS HYPERLIQUID'S OWN (dayNtlVlm, every capture), never the candles' estimate
         f["volume_usd"]["24h"] = f["volume"]
         #: THE OTHER SOURCES A COLUMN ASKED (§0quinquies.12)
@@ -821,19 +829,17 @@ def value_text(metric: str, x, window: "str | None" = None) -> str:
     return ui.signed_pct(q, "0.01" if small else "0.1")
 
 
-#: THE BIG FIGURE SAYS WHAT IT MEASURES WHERE A % COULD BE READ AS THE PRICE (Vincent, 2026-11-21, overall review point
-#: 2: « l'unité figure dans chaque gros chiffre »; Explore's green « +25.5% » was the spot buyers' share): the measure's
-#: short word before it, as under a combined column (« OI +38.7% »); Price % the one bare %, Funding its unit after it
-FIGURE_WORD = {"oi_change": "OI", "volume_change": "Vol", "spot_volume_change": "Spot vol",
-               "spot_cvd_pct": "Spot CVD", "cvd_perps_pct": "Perps CVD"}
+#: THE BIG FIGURE ALONE (Vincent, 2026-12-01, on « Spot CVD +3.0% » under CVD Spot %: « pourquoi tu affiche le metric
+#: ici ? on le sait puisque c'est le nom de la colonne. On veut juste le chiffre. C'est un basique de l'ergonomie » —
+#: replacing his 2026-11-21 « OI +38.7% »): no measure's word before any column's figure, the column's title says it, nor
+#: Funding's unit after it, its header's chip says it (« %/yr »). A combined column's second line, another measure, keeps
+#: its word
+FIGURE_WORD: dict = {}
 
 
 def figure_text(metric: str, x, window: "str | None" = None) -> str:
-    """A COLUMN'S BIG FIGURE: « OI +12.5% », « Spot CVD +25.5% », « 8.8%/yr », « +5.0% » for the price, « 258× »."""
-    said = value_text(metric, x, window)
-    if metric == "funding":
-        return said + (window or "%/yr")[1:]
-    return f"{FIGURE_WORD[metric]} {said}" if metric in FIGURE_WORD else said
+    """A COLUMN'S BIG FIGURE: « +12.5% », « +25.5% », « 8.8% », « 258× » — the figure alone (`FIGURE_WORD`)."""
+    return value_text(metric, x, window)
 
 
 def tone(metric: str, x) -> str:
@@ -881,7 +887,7 @@ def cond_text(c: dict) -> str:
 
 def rule_text(spec: dict) -> "str | None":
     """A COMBINED COLUMN'S RULE, under its title in place of its metric's description (§1.5): its asset type, its
-    conditions in clear, its venue when not Hyperliquid; None for a column of one metric. A READING'S COLUMN, its measures
+    conditions in clear — never its venue, behind the ⓘ (Vincent, 2026-12-01); None for a column of one metric. A READING'S COLUMN, its measures
     (« Price ↓ · OI ↑ », Trade Ideas mandate §4.1); a column of ideas, its conditions alone."""
     if spec.get("reading"):
         return _readings.ANSWER_FACTS[spec["reading"]]
@@ -890,8 +896,8 @@ def rule_text(spec: dict) -> "str | None":
     parts = ([spec["type"]] if spec.get("type", "All") != "All" else []) + [cond_text(c) for c in spec.get("where") or ()]
     if not parts:
         return None
-    src = spec.get("source") or METRICS[spec["metric"]]["source"]
-    return " · ".join(parts + ([src] if src != "Hyperliquid" else []))
+    #: NO VENUE IN CLEAR (Vincent, 2026-12-01: « cache les toujours derrière des i »): the editor and the ⓘ say it
+    return " · ".join(parts)
 
 
 def second(f: dict, spec: dict) -> "str | None":
@@ -1041,7 +1047,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
            cats_read: bool = True, of: int = 0, at: "int | None" = None) -> str:
     """ONE COLUMN (`at`: its place among the `of` drawn, its index by default): its header — its title and menu, its
     window or unit, its filter (outlined when it filters), its order — then its first `TOP` rows and its foot
-    (« 24 markets · Hyperliquid », « 50 of 230 · Hyperliquid »). A named column keeps its title's line whole, its
+    (« 24 markets », « 50 of 230 · 3 not read » — never a venue, Vincent 2026-12-01). A named column keeps its title's line whole, its
     drop-down under it."""
     rows, unknown = ranked(table, spec, scope=scope, cats_read=cats_read)
     shown = effective(spec, scope)
@@ -1073,15 +1079,16 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     n = len(rows)
     unread = not_read(table, spec, unknown)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
-        + (f" · {unread} not read" if unread else "") + f" · {spec.get('source') or METRICS[spec['metric']]['source']}"
+        + (f" · {unread} not read" if unread else "")
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'
             f'<div class="rfoot">{h(foot)}</div></section>')
 
 
 def _spot_market(coin: str) -> bool:
-    """A Binance spot market for the coin (the spot CVD's venue), as the asset page reads it."""
-    from openinterests.market.spot import lists
-    return bool(lists.source(coin, "binance-spot"))
+    """A Binance spot market for the coin (the Pressure question's), as the asset page reads it (`asset_page.spot_market`,
+    Markets' section included, framing 83)."""
+    from openinterests.app.asset_page import spot_market
+    return spot_market(coin)
 
 
 def not_read(table: dict, spec: dict, unknown) -> int:
@@ -1341,11 +1348,11 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
    +'<div class="mid"><div class="name">'+f.name+(st&&st!=="On the book"?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
    +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(fig(s,f.t[k]))+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
-//: THE BIG FIGURE SAYS WHAT IT MEASURES (`columns.figure_text`): the measure's word before it, Funding's unit after it
-function fig(s,t){if(t==null)return t;if(s.metric==="funding")return t+(s.window||"%/yr").slice(1);var w=D.fw[s.metric];return w?w+" "+t:t;}
+//: THE BIG FIGURE ALONE (`columns.figure_text`, Vincent 2026-12-01): no measure's word, no unit — its header says them
+function fig(s,t){return t;}
 //: A COMBINED COLUMN (§1.5): its rule in clear under its title, as `columns.rule_text`; under each value its first
 //: condition on another metric, as `columns.second`
-var SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:">",below:"<",at_least:"≥",at_most:"≤"};
+var SPOT2={spot_cvd:1,spot_cvd_pct:1},SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:">",below:"<",at_least:"≥",at_most:"≤"};
 function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),us=[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"],[1,""]],i=0;
   while(i<4&&a<us[i][0])i++;if(i>0&&Math.round(a/us[i][0]*10)/10>=1000)i--;var u=us[i];
   return "$"+(x<0?"−":"")+(Math.round(a/u[0]*10)/10).toFixed(1).replace(/\.0$/,"")+u[1];}
@@ -1355,7 +1362,7 @@ function ctext(c){var m=c.metric,said=c.op==="between"?amount(m,c.v[0])+"–"+am
   w=SUMS[m]&&c.v.some(function(x){return num(x);})?c.window:null;
   if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")+" "+said;return M[m].name+(w?" "+w:"")+" "+said;}
 function rule(s){if(s.reading)return D.rfacts[s.reading];var p=((s.type||"All")!=="All"?[s.type]:[]).concat((s.where||[]).map(ctext));if(!p.length)return null;
-  var src=s.source||M[s.metric].source;return p.concat(src!=="Hyperliquid"?[src]:[]).join(" · ");}
+  return p.join(" · ");}
 function second(f,s){var w=s.where||[];for(var i=0;i<w.length;i++){var c=w[i];if(c.metric!==s.metric){var t=f.t[key(c.metric,c.window)];
   return t==null?"":M[c.metric].short+" "+t;}}return "";}
 //: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)
@@ -1370,7 +1377,7 @@ function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.column
    +(o==="highest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +(rule(e)?'<div class="cdsc rule">'+esc(rule(e))+"</div>":'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>");
   var n=r.length,un=unread(s),foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+(un?" · "+un+" not read":"")
-    +" · "+(s.source||M[s.metric].source);
+;
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 //: AN ASSET'S LEFT PANE IS ONE COLUMN (`D.only`, Vincent's test, 2026-11-03: its menus did nothing), the asset marked
@@ -1550,9 +1557,12 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
      +'<div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(where.map(condRow)).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
      +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(title(s))+'">'
-     +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
-       var on=x===(s.source||M[s.metric].source),ok=M[s.metric].sources.indexOf(x)>=0;
-       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>";
+     //: A SOURCE ONLY WHERE IT IS A CHOICE (ergonomics review of 2026-12-01: every element serves a decision; Vincent: « cache
+     //: les toujours derrière des i »): the venues a metric can be read on, two or more, never a disabled one; none for a
+     //: metric of one venue nor for a CVD Spot, which sums its venues
+     +(M[s.metric].sources.length>1&&!SPOT2[s.metric]?'<div class="pl">Source</div><div class="pseg">'+M[s.metric].sources.map(function(x){
+       var on=x===(s.source||M[s.metric].source);
+       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'">'+x+"</button>";}).join("")+"</div>":"");
     p.querySelector(".prm").innerHTML=(!draft&&C.view==="mine"&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
      +(!draft&&C.view!=="mine"?'<button type="button" class="pview">Reset view</button>':"")
      +(!draft&&C.columns.filter(real).length>1&&D.only==null?'<button type="button" class="pdel">Remove this column</button>':"");fit();}
