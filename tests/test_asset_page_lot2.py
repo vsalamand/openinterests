@@ -149,3 +149,24 @@ def test_a_name_moves_off_the_price_s_line_as_the_live_price_reaches_it():
     from openinterests.app import ui
     got = _open(_payload(bars, IDEA), steps=steps, box=ui.assets()["oi.css"] + "#oichart{height:520px;position:relative}")
     assert got["close"] == 0.1097 and not (got["top"] - 1 <= got["py"] <= got["bottom"] + 1), got
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("role,colour", (("Stop", "rgb(255, 123, 114)"), ("Target", "rgb(86, 212, 176)"),
+                                         ("Entry", "rgb(158, 203, 255)")))
+def test_a_price_proposed_by_a_drag_is_named_in_its_role_s_colour(role, colour):
+    """The integration of lot 2 with the resting order's drag (independent review of the seam): a name coloured by its
+    line's colour (lot 2) and a price proposed by a drag, which carries no colour, coloured by its role (the drag) —
+    « New stop » red, « New target » green, « New entry » blue."""
+    resting = [{"price": 0.10222, "title": "Entry", "color": "#58a6ff", "role": "placed", "name": "Entry"},
+               {"price": 0.09799, "title": "Stop", "color": "#FB7185", "name": "Stop loss"},
+               {"price": 0.12501, "title": "Target", "color": "#4ADE80", "name": "Target"}]
+    to = {"Stop": 0.0975, "Target": 0.126, "Entry": 0.1015}[role]
+
+    def steps(page):
+        page.evaluate(f"window.oiPropose({to}, false, {role!r})")
+        page.wait_for_timeout(300)
+        return page.evaluate("Object.fromEntries([...document.querySelectorAll('#oichart .oiheld')]"
+                             ".filter(n => n.textContent.startsWith('New')).map(n => [n.textContent, getComputedStyle(n).color]))")
+    got = _open(_payload(_bars(), resting), steps=steps)
+    assert list(got.values()) == [colour], got
