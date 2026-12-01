@@ -151,11 +151,60 @@ def levels_of(r: ev.Reading) -> tuple:
     return out, why
 
 
+#: A PRICE SERIES BROKEN (framing 84, fourth review W2; read on the candles 2026-12-01): Hyperliquid's candles are never
+#: adjusted for a split — xyz:SNDK opened at 92.583 on 2026-11-20 after a close of 753.69 (a split by 8), io:SNDK went
+#: from 756.9 to 92.98 inside its 21:00 hour of 2026-11-19, xyz:KIOXIA from 357 to 114 inside its Daily candle of
+#: 2026-09-28. A CHANGE OF SCALE, NOT A MOVE: a candle opening 1.5 times away from the previous close (`GAP`, framing 84:
+#: a market trading round the clock opens where it closed; 3-for-2, the smallest common split), or, on a deployer's
+#: market (HIP-3, where shares split), closing 2 times away from it (`JUMP`: 2-for-1, the smallest common split inside a
+#: candle; measured on 359 markets' Daily candles, no deployer's market moved that much in 300 days — xyz:KORU −39 %,
+#: io:GPRO +64 % stay read —, while crypto markets do: WLFI −53 % on 2026-11-28 is a move). Never adjusted by a factor
+#: guessed (8.14 is not 8), never two scales in one average: the series is read from the candle after its last break,
+#: as a market listed then — each value as long as its own history is read since.
+GAP, JUMP = D("1.5"), D("2")
+
+
+def _away(x: D, ref: D, k: D) -> bool:
+    return ref > 0 and (x >= ref * k or x * k <= ref)
+
+
+def broken(coin: str, cs) -> "int | None":
+    """The index of the last candle of `cs` (oldest first) that changes the price's scale (`GAP`, `JUMP`); None when
+    the series is whole."""
+    shares = ":" in coin
+    for i in range(len(cs) - 1, 0, -1):
+        prev = D(str(cs[i - 1]["c"]))
+        if _away(D(str(cs[i]["o"])), prev, GAP) or (shares and _away(D(str(cs[i]["c"])), prev, JUMP)):
+            return i
+    return None
+
+
+def unbroken(r: ev.Reading) -> tuple:
+    """`(reading, {"series|<unit>": why})`: the reading with each of its Hyperliquid candle series read from the candle
+    after its last break (`broken`), and the break said."""
+    import datetime
+    why = {}
+
+    def cut(unit, cs):
+        i = None if isinstance(cs, str) else broken(r.coin, cs)
+        if i is None:
+            return cs
+        at = datetime.datetime.fromtimestamp(cs[i]["t"] / 1000, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
+        why[f"series|{unit}"] = (f"price series broken at the {unit} candle of {at} UTC (a split, never adjusted): read "
+                                 f"from the candle after")
+        return cs[i + 1:]
+
+    candles = r.candles if not isinstance(r.candles, dict) else {k: cut(k, v) for k, v in r.candles.items()}
+    return dataclasses.replace(r, daily=cut("1D", r.daily), four_hours=cut("4h", r.four_hours),
+                               candles=candles), why
+
+
 def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
     """`({metric: {window: value}}, {metric|window: why})` for one market's reading: the indicators as the Builder's
     judge gives them; every change and every sum over the last N closed hours (D5) — an hour missing makes the value
-    absent with its reason, never a shorter window."""
-    out, why = {}, {}
+    absent with its reason, never a shorter window. Each candle series is read from after its last break (`unbroken`)."""
+    r, why = unbroken(r)
+    out = {}
 
     def put(m, w, x):
         out.setdefault(m, {})[w] = str(x)
