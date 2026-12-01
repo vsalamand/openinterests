@@ -23,7 +23,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.app import asset_page, idea_card
+from openinterests.app import asset_page, idea_card, ui
 from openinterests.app import market_page as market
 from openinterests.market import chart
 from tests.test_ideas_asset import _idea
@@ -285,3 +285,29 @@ def test_the_legend_says_each_ema_in_its_line_s_colour():
     assert got["legend"] == [["EMA 20", "rgb(239, 83, 80)"], ["EMA 50", "rgb(33, 150, 243)"], ["EMA 200", "rgb(240, 197, 65)"]]
     #: solid, never taken for the stop's dashes
     assert sorted(got["lines"]) == [["20", "#EF5350", 0], ["200", "#F0C541", 0], ["50", "#2196F3", 0]]
+
+
+# -- 7. a zone of two bounds is never read as one (Vincent, 2026-12-01, GO of review 85: « Max buy / Min sell pour les
+#: idées à borne unique […] les futures Trade Signals Break/Bounce possèdent une zone d'entrée avec deux bornes. Ne leur
+#: applique pas une logique de prix maximal ou minimal uniquement ») ---------------------------------------------------
+
+def _zoned(direction):
+    """A Break / Bounce plan as the hypotheses' server control reads it (`hypotheses`: `zone` {near, far}): from the
+    event's price to its far edge — the entry its worst, the far edge."""
+    long = direction == "long"
+    zone = {"near": "104.23", "far": "105.10"} if long else {"near": "3927.6", "far": "3911.0"}
+    i = _idea(direction)
+    return dict(i, plan=dict(i["plan"], zone=zone, entry=zone["far"]))
+
+
+@pytest.mark.parametrize("direction", ("long", "short"))
+def test_an_entry_zone_keeps_its_two_bounds_never_a_max_buy_or_min_sell(direction):
+    i = _zoned(direction)
+    lo, hi = sorted((D(i["plan"]["zone"]["near"]), D(i["plan"]["zone"]["far"])))
+    for html in (idea_card.block("xyz:GOLD", [i], {}, mark=None, chosen=None, use=False), idea_card.ended_card(i)):
+        rows = {n: v for n, _, v, _ in _rows(html)}
+        assert rows["Entry zone"] == f"{ui.price_text(lo)} – {ui.price_text(hi)}", rows
+        assert "Max buy" not in rows and "Min sell" not in rows
+    got = [x for x in idea_card.lines(i) if x["title"].startswith("Idea entry")]
+    assert sorted(x["price"] for x in got) == [float(lo), float(hi)]
+    assert {x["name"] for x in got} == {"Idea entry zone"} and all(x["role"] == "bound" for x in got)

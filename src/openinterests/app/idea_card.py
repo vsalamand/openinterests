@@ -92,6 +92,16 @@ BOUND = {True: "Max buy", False: "Min sell"}
 RR_TIP = "At the price now"
 
 
+def zone_of(plan: dict) -> "tuple | None":
+    """AN ENTRY ZONE OF TWO BOUNDS, LOW THEN HIGH (Vincent, 2026-12-01, GO of review 85: the Break / Bounce signals'
+    zone « avec deux bornes » — never read as a maximum or a minimum alone): the plan's `zone` {near, far}, else None —
+    the plan's one bound, « Max buy » / « Min sell »."""
+    z = plan.get("zone")
+    if not z:
+        return None
+    return tuple(sorted((D(str(z["near"])), D(str(z["far"])))))
+
+
 def _value(metric: str, x) -> str:
     return "—" if x is None else h(columns.value_text(metric, D(str(x))))
 
@@ -182,7 +192,10 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> 
 def _levels(idea: dict) -> str:
     """ITS PLAN: Entry, Stop, Target — the open card's rows, and the ended card's (Vincent, 2026-11-15)."""
     p, long = idea["plan"], idea["direction"] == "long"
-    return (_row(BOUND[long], h(ui.price_text(p["entry"])))
+    z = zone_of(p)
+    entry = (_row("Entry zone", f"{h(ui.price_text(z[0]))} – {h(ui.price_text(z[1]))}") if z
+             else _row(BOUND[long], h(ui.price_text(p["entry"]))))
+    return (entry
             + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"]))))
 
 
@@ -294,10 +307,14 @@ def lines(idea: "dict | None") -> list:
     if not idea:
         return []
     long, p = idea["direction"] == "long", idea["plan"]
+    z = zone_of(p)
+    #: A ZONE, ITS TWO BOUNDS, EACH NAMED THE ZONE'S; ONE BOUND, ITS NAME (GO of review 85)
+    entry = ([{"price": float(x), "title": f"Idea entry {k}", "color": "#58a6ff", "idea": True, "role": "bound",
+               "name": "Idea entry zone"} for k, x in zip(("low", "high"), z)] if z else
+             [{"price": float(p["entry"]), "title": "Idea entry", "color": "#58a6ff", "idea": True, "role": "bound",
+               "name": f"Idea {BOUND[long].lower()}"}])
     return [{"price": float(idea["trigger"]["level"]), "title": "Level", "color": "#8B8B93", "idea": True,
-             "name": f"{idea['trigger']['n']}-candle {'high' if long else 'low'}"},
-            {"price": float(p["entry"]), "title": "Idea entry", "color": "#58a6ff", "idea": True, "role": "bound",
-             "name": f"Idea {BOUND[long].lower()}"},
+             "name": f"{idea['trigger']['n']}-candle {'high' if long else 'low'}"}] + entry + [
             {"price": float(p["stop"]), "title": "Idea stop", "color": "#FB7185", "idea": True, "name": "Idea stop"},
             {"price": float(p["target"]), "title": "Idea target", "color": "#4ADE80", "idea": True,
              "name": "Idea target"}]
