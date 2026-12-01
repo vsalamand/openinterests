@@ -797,6 +797,62 @@ CITED_THEN_RUN = [
 ]
 
 
+#: THE AUTOMATIC SECURITY REVIEW OF THE BRANCH'S SECOND HEAD — five findings, each now asks
+SECOND_REVIEW_ASKS = [
+    # 1. a heredoc is data only when nothing else runs the file it wrote, nor a shell or an interpreter
+    "cat > /tmp/x.sh <<'EOF'\nssh mnew 'rm -rf /var/lib/openinterests-mainnet'\nEOF\nbash /tmp/x.sh",
+    "cat > /tmp/x.sh <<'EOF'\nssh mnew 'rm -rf /srv/x'\nEOF\nchmod +x /tmp/x.sh && /tmp/x.sh",
+    "cat > /tmp/x.sh <<'EOF'\nssh mnew 'rm -rf /srv/x'\nEOF\nsource /tmp/x.sh",
+    "cat > /tmp/x.sh <<'EOF'\nssh mnew 'rm -rf /srv/x'\nEOF\n. /tmp/x.sh",
+    "cat > /tmp/x.py <<'EOF'\nimport subprocess\nsubprocess.run(['ssh', 'mnew', 'rm -rf /srv/x'])\nEOF\npython3 /tmp/x.py",
+    "python3 - <<'EOF'\nimport os\ngetattr(os, 'sys' + 'tem')(\"ssh mnew 'rm -rf /srv/x'\")\nEOF",
+    "python3 - <<'EOF'\n__import__('o' + 's').system(\"ssh mnew 'rm -rf /srv/x'\")\nEOF",
+    "python3 - <<'EOF'\nimport importlib\nimportlib.import_module('subpro' + 'cess')\n# mnew\nEOF",
+    # 2. rm under /tmp is scratch only without a quote, a substitution, a variable or a glob after it
+    "ssh vps-mainnet \"x=\\$(true); rm -rf /tmp/a \\\"/var/lib/openinterests-mainnet\\\"\"",
+    "ssh vps-mainnet \"x=\\$(true); rm -rf /tmp/a $D\"",
+    "ssh vps-mainnet \"x=\\$(true); rm -rf /tmp/a /tmp/../srv/*\"",
+    "ssh vps-mainnet \"x=\\$(true); rm -rf /tmp/a ~/x\"",
+    # 3. inline python: only (module, attribute) pairs that read; a module or open used as a value asks
+    "ssh vps-mainnet \"python3 -c 'import os; os.rename(1, 2)'\"",
+    "ssh vps-mainnet \"python3 -c 'import os; os.walk(1)'\"",
+    "ssh vps-mainnet \"python3 -c 'import os; m = os; print(m)'\"",
+    "ssh vps-mainnet \"python3 -c 'o = open; o(\\\"/srv/x\\\", \\\"w\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'import gzip; g = gzip.open; g(\\\"/srv/x\\\", \\\"wb\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'import json; json.dump(1, sys.stdout)'\"",
+    "ssh vps-mainnet \"python3 -c 'from os import remove'\"",
+    "ssh vps-mainnet \"python3 -c 'import shutil'\"",
+    # 4. a variable set any other way is opaque, never read back
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; C+=.evil; scp -F $C /tmp/x.bundle mnew:/root/",
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; for C in /tmp/evil; do scp -F $C /tmp/x mnew:/root/; done",
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; read C; scp -F $C /tmp/x.bundle mnew:/root/",
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; export C=/tmp/evil; scp -F $C /tmp/x.bundle mnew:/root/",
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; true && then C=/tmp/e; scp -F $C /tmp/x.bundle mnew:/root/",
+    # 5. uv run, poetry run: an option the guard does not read asks
+    "ssh vps-mainnet \"uv run --script /tmp/x.py\"",
+    "ssh vps-mainnet \"poetry run --directory /tmp python3 scripts/machine/incidents.py check\"",
+]
+
+
+@pytest.mark.parametrize("command", SECOND_REVIEW_ASKS)
+def test_the_second_security_review_s_findings_ask(command):
+    assert _reason(command), command
+
+
+SECOND_REVIEW_PASSES = [
+    "cat > /tmp/b.md <<'EOF'\n`ssh mnew 'rm -rf /srv/x'` asks\nEOF\ngh pr edit 1 --body-file /tmp/b.md",
+    "ssh vps-mainnet \"x=\\$(true); rm -f /tmp/oi-a.txt /tmp/oi-b.txt\"",
+    "ssh vps-mainnet \"python3 -c 'import os; print(os.path.join(\\\"/srv\\\", \\\"x\\\"), os.listdir(\\\"/srv\\\"))'\"",
+    "ssh vps-mainnet \"python3 -c 'import gzip, json; print(json.loads(gzip.open(\\\"/srv/x.gz\\\", \\\"rt\\\").read()))'\"",
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; scp -q -F $C /tmp/x.bundle mnew:/root/",
+]
+
+
+@pytest.mark.parametrize("command", SECOND_REVIEW_PASSES)
+def test_what_the_second_security_review_left_reading_passes(command):
+    assert _reason(command) is None, _reason(command)
+
+
 @pytest.mark.parametrize("cited, run", CITED_THEN_RUN)
 def test_cited_mainnet_commands_never_ask_run_ones_do(cited, run):
     assert _reason(cited) is None, _reason(cited)

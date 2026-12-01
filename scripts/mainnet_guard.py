@@ -158,7 +158,8 @@ CODE_ENV = re.compile(r"^(LD_\w+|BASH_ENV|ENV|BASH_FUNC_\S*|PATH|IFS|PS4|SHELLOP
 ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
 #: `uv run` OPTIONS THAT TAKE A VALUE
 RUN_TAKES = {"--with", "--with-editable", "--with-requirements", "--python", "-p", "--project", "--directory",
-             "--package", "--extra", "--group", "--env-file", "--index", "--index-url", "-C", "--config-setting"}
+             "--package", "--extra", "--group", "--index", "--index-url"}
+RUN_FLAGS = {"-q", "--quiet", "--frozen", "--locked", "--no-sync", "--isolated", "--no-project", "--no-dev"}
 #: OPTIONS THAT GIVE A PROGRAM ITS CODE: given to a program the guard does not know, on the machine, they ask
 CODE_OPTS = re.compile(r"^(-c|-e|--eval|--exec|--command)(=.*)?$")
 KEYWORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "{", "}", "!", "time", "esac"}
@@ -179,14 +180,21 @@ INTERPRETER_IN_TEXT = re.compile(
 #: A TEXT TYPED HERE THAT THE GUARD CANNOT PARSE RUNS SOMETHING TOWARDS THE MACHINE ONLY THROUGH ONE OF THESE: a remote
 #: copy or shell at a command's place (a line's start, after ; & | ( { or `, `$(`, a launcher, `-c "`), or code that runs
 #: a command. Without them, a heredoc that names the machine is text (a test file, a PR description): it passes.
-LOCAL_REACH = re.compile(
-    r"(?:^|[\n;&|{`]|(?:^|(?<=[\s;&|]))\(|\$\(|-c\s+['\"])[ \t]*(?:(?:do|then|else|!|xargs(?:\s+-\S+)*|sudo|doas|nohup|setsid|"
-    r"timeout\s+\S+|env(?:\s+\w+=\S*)*|exec|command|nice(?:\s+-n\s*\S+)?|watch|time|eval|parallel|\w+=\S*)\s+)*"
-    r"(?:\S*/)?(?:ssh|scp|rsync|sftp|autossh|mosh)(?![\w.-])")
+CMD_AT = (r"(?:^|[\n;&|{`]|(?:^|(?<=[\s;&|]))\(|\$\(|-c\s+['\"])[ \t]*(?:(?:do|then|else|!|xargs(?:\s+-\S+)*|sudo|doas|"
+          r"nohup|setsid|timeout\s+\S+|env(?:\s+\w+=\S*)*|exec|command|nice(?:\s+-n\s*\S+)?|watch|time|eval|parallel|"
+          r"\w+=\S*)\s+)*")
+LOCAL_REACH = re.compile(CMD_AT + r"(?:\S*/)?(?:ssh|scp|rsync|sftp|autossh|mosh)(?![\w.-])")
 LOCAL_RUNS = re.compile(r"subprocess|os\.(system|popen|exec\w*|spawn\w*|posix_spawn\w*)|"
                         r"(?<![-\w.])(exec|eval)(?=\s*[(\s\"'{$`])|Popen|"
                         r"child_process|pty\.spawn|\bsystem\s*\(|popen|%x[({\[]|\bqx\b|\bIO\.popen|fabric|paramiko|"
                         r"asyncssh|pexpect|\bspawn\w*\s*\(")
+#: IN A BODY OF CODE, ALSO WHAT BUILDS A CALL FROM A STRING (getattr(os, "sys" + "tem"), __import__, importlib…)
+CODE_RUNS = re.compile(LOCAL_RUNS.pattern + r"|getattr|__import__|importlib|__builtins__|\bbuiltins\b|ctypes|\bpty\b|"
+                       r"\bcompile\s*\(|globals\s*\(|\bsend\s*\(|\bdo\s+[\"'$]|\brequire\b")
+#: A SHELL PART THAT RUNS A FILE OR A PROGRAM FROM A TEXT: then no heredoc body is data (a file written then run)
+RUNS_A_FILE = re.compile(CMD_AT + r"(?:(?:\S*/)?(?:bash|sh|zsh|dash|ksh|fish|source)(?![\w.-])|\.[ \t]+\S|\.{0,2}/[\w.-]"
+                         r"|chmod\b[^\n;&|]*\+?[0-7]*x|(?:\S*/)?(?:python[\d.]*|perl|ruby|node|php)[ \t]+(?!-[ \t]*(?:<<|$|\n))"
+                         r"(?:-\S+[ \t]+)*[^-\s])")
 #: A PROGRAM OF THE RELEASE THE SWAP INSTALLED, FROM A COMMIT OF MAIN: read here at the same path, as the clone's
 RELEASE = re.compile(r"^/srv/openinterests-mainnet/(current|releases/[0-9a-f]{40})/(?!\.venv/)([\w./-]+)$")
 #: MAINNET'S DATA, RELEASES, SETTINGS AND THE CLONE THAT HOLDS THE SWAP: a program the guard does not know that names a
@@ -309,6 +317,8 @@ def _unwrap(words: list, strict: bool = False) -> list:
         if name in ("uv", "poetry") and words[1:2] == ["run"]:
             rest, k = words[2:], 0                      # the command uv run or poetry run launches is judged
             while k < len(rest) and rest[k].startswith("-"):
+                if rest[k] not in RUN_TAKES | RUN_FLAGS:
+                    raise ValueError(f"{name} run {rest[k]}, an option the guard does not read")
                 k += 2 if rest[k] in RUN_TAKES else 1
             words = rest[k:]
             continue
@@ -508,10 +518,11 @@ def scan(text: str):
     for pattern, why in SCAN:
         for m in pattern.finditer(text):
             if why == "deletes data" and m.group(1) in ("rm", "rmdir", "unlink"):
-                words = re.split(r"[;&|\n)`\"']", text[m.end():], 1)[0].split()
-                ops = [w for w in words if not w.startswith("-")]
-                if ops and all(re.fullmatch(r"/(?:var/)?tmp/[\w.-]+(?:/[\w.-]+)*", w) and ".." not in w
-                               for w in ops):
+                rest = re.split(r"[;&|\n)]", text[m.end():], 1)[0]
+                rest = re.sub(r"(?<=[\w.-])[\"']\s*$", "", rest)   # the quote that closes the text sent to ssh
+                ops = [w for w in rest.split() if not w.startswith("-")]
+                if ops and not re.search(r"[\"'`$*?\[\]{}~\\]", rest) and all(
+                        re.fullmatch(r"/(?:var/)?tmp/[\w.-]+(?:/[\w.-]+)*", w) and ".." not in w for w in ops):
                     continue                            # scratch under /tmp only
             if why == "a write outside /tmp" and re.search(r"<[\w-]{1,20}$", text[:m.start() + m.group(0).index(">")]):
                 continue                                # a placeholder `<ip>` in a sed script, not a redirection
@@ -546,10 +557,21 @@ def _interpreter_in(text: str, read=None):
     return None
 
 
-#: THE MODULES AND CALLS OF INLINE PYTHON THAT ONLY READS AND PRINTS — anything else is code the guard does not read
-PY_MODULES = {"json", "sys", "re", "datetime", "time", "collections", "math", "statistics", "itertools", "functools",
-              "glob", "csv", "hashlib", "textwrap", "pprint", "decimal", "string", "operator", "heapq", "bisect",
-              "pathlib", "os", "os.path", "zoneinfo", "calendar", "gzip"}
+#: INLINE PYTHON THAT ONLY READS AND PRINTS: the (module, attribute) pairs it may use, "*" for a module of pure
+#: functions — any other module, attribute or a module used as a value is code the guard does not read
+PY_READS = {
+    "json": {"load", "loads", "dumps", "JSONDecodeError"}, "sys": {"stdin", "argv", "stdout", "stderr", "exit"},
+    "re": "*", "math": "*", "statistics": "*", "itertools": "*", "bisect": "*", "string": "*", "os.path": "*",
+    "datetime": {"datetime", "date", "timedelta", "timezone", "time"},
+    "time": {"time", "strftime", "gmtime", "localtime", "strptime", "monotonic"},
+    "collections": {"Counter", "defaultdict", "OrderedDict", "namedtuple", "deque"},
+    "functools": {"reduce", "partial", "cmp_to_key"}, "operator": {"itemgetter", "attrgetter"},
+    "heapq": {"nlargest", "nsmallest"}, "glob": {"glob", "iglob"}, "os": {"path", "listdir", "stat", "getcwd", "sep"},
+    "pathlib": {"Path"}, "csv": {"reader", "DictReader"}, "hashlib": {"sha256", "sha1", "md5"},
+    "textwrap": {"shorten", "wrap", "dedent"}, "pprint": {"pprint", "pformat"}, "decimal": {"Decimal"},
+    "calendar": {"timegm"}, "zoneinfo": {"ZoneInfo"}, "gzip": {"open"},
+}
+PY_MODULES = set(PY_READS)
 PY_DENIED_CALLS = {"eval", "exec", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "locals",
                    "vars", "breakpoint", "input", "memoryview", "help"}
 PY_DENIED_ATTRS = {"write_text", "write_bytes", "unlink", "rmdir", "rename", "touch", "mkdir", "makedirs", "chmod",
@@ -559,8 +581,6 @@ PY_DENIED_ATTRS = {"write_text", "write_bytes", "unlink", "rmdir", "rename", "to
                    "mkfifo", "mknod", "setxattr", "removexattr"}
 #: PATH METHODS WHOSE NAME A READ ALSO USES (str.replace, dict.copy): denied only where pathlib is imported
 PY_PATH_ATTRS = {"replace", "copy", "move", "copy_into", "move_into"}
-PY_OS_READS = {"path", "listdir", "scandir", "stat", "lstat", "walk", "sep", "getcwd", "getpid", "cpu_count",
-               "readlink", "access", "R_OK", "F_OK", "linesep", "fspath"}
 
 
 def _python_reads(code: str):
@@ -573,14 +593,39 @@ def _python_reads(code: str):
     except (SyntaxError, ValueError):
         return "it does not parse"
     nodes = list(ast.walk(tree))
+    parents = {child: node for node in nodes for child in ast.iter_child_nodes(node)}
     pathlib = any(isinstance(n, (ast.Import, ast.ImportFrom)) and "pathlib" in ([a.name for a in n.names] if isinstance(
         n, ast.Import) else [n.module]) for n in nodes)
+    modules = {}                                        # the name a module is bound to → the module
+    for n in nodes:
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                modules[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
     for node in nodes:
         if isinstance(node, ast.Import) and any(a.name not in PY_MODULES for a in node.names):
             return "it imports beyond json, re, datetime…"
+        if isinstance(node, ast.ImportFrom) and (node.module not in PY_READS or node.level or (
+                PY_READS[node.module] != "*" and any(a.name not in PY_READS[node.module] for a in node.names))):
+            return f"it imports from {node.module} beyond what reads"
         if isinstance(node, (ast.Import, ast.ImportFrom)) and any(
                 a.asname and a.name in ("os", "sys") for a in node.names):
             return "it renames os or sys"
+        if isinstance(node, ast.Name) and node.id in modules:
+            parent = parents.get(node)
+            if not (isinstance(parent, ast.Attribute) and parent.value is node):
+                return f"it uses the module {node.id} as a value"
+            module, attr = modules[node.id], parent.attr
+            if module == "os" and attr == "path":
+                module, attr = "os.path", (parents.get(parent).attr if isinstance(parents.get(parent), ast.Attribute)
+                                           else "")
+            allowed = PY_READS.get(module, set())
+            if allowed != "*" and attr not in allowed:
+                return f"it uses {module}.{attr}"
+            if attr == "open" and not (isinstance(parents.get(parent), ast.Call) and parents[parent].func is parent):
+                return f"it uses {module}.open as a value"
+        if isinstance(node, ast.Name) and node.id in ("open", "print") and not (
+                isinstance(parents.get(node), ast.Call) and parents[node].func is node):
+            return f"it uses {node.id} as a value"
         if isinstance(node, ast.Attribute) and pathlib and node.attr in PY_PATH_ATTRS:
             return f"it uses .{node.attr} with pathlib"
         if isinstance(node, ast.Attribute) and node.attr == "write":
@@ -588,21 +633,10 @@ def _python_reads(code: str):
                     and node.value.value.id == "sys" and node.value.attr in ("stdout", "stderr")):
                 return "it writes beyond sys.stdout"
             continue
-        if isinstance(node, ast.ImportFrom) and (node.module not in PY_MODULES or node.level):
-            return f"it imports from {node.module}"
-        if isinstance(node, ast.ImportFrom) and node.module in ("os", "sys") and any(
-                a.name not in PY_OS_READS | {"stdin", "argv", "stdout", "stderr", "exit"} for a in node.names):
-            return f"it imports from {node.module} beyond its reads"
         if isinstance(node, ast.Name) and (node.id in PY_DENIED_CALLS or node.id.startswith("__")):
             return f"it uses {node.id}"
-        if isinstance(node, ast.Attribute):
-            if node.attr in PY_DENIED_ATTRS or node.attr.startswith("_"):
-                return f"it uses .{node.attr}"
-            if isinstance(node.value, ast.Name) and node.value.id == "os" and node.attr not in PY_OS_READS:
-                return f"it uses os.{node.attr}"
-            if isinstance(node.value, ast.Name) and node.value.id == "sys" and node.attr not in (
-                    "stdin", "argv", "stdout", "stderr", "exit", "version", "maxsize"):
-                return f"it uses sys.{node.attr}"
+        if isinstance(node, ast.Attribute) and (node.attr in PY_DENIED_ATTRS or node.attr.startswith("_")):
+            return f"it uses .{node.attr}"
         if isinstance(node, ast.Call) and isinstance(node.func, (ast.Name, ast.Attribute)) and (
                 getattr(node.func, "id", None) == "open" or getattr(node.func, "attr", None) == "open"):
             module_open = getattr(node.func, "id", None) == "open" or (
@@ -658,8 +692,14 @@ def _unparsed(text: str, remote: bool):
     file written with words that name the machine passes (Vincent, 2026-12-01: « je ne veux pas gérer ces commandes »)."""
     if not remote:
         shell, code = _split_heredocs(text)
-        if not (LOCAL_REACH.search(shell) or LOCAL_RUNS.search(shell) or LOCAL_RUNS.search(code)):
+        if RUNS_A_FILE.search(shell):                   # a file written by a heredoc may be what runs: bodies count
+            shell, code = text, text
+        if not (LOCAL_REACH.search(shell) or LOCAL_RUNS.search(shell) or CODE_RUNS.search(code)):
             return None
+        runs = CODE_RUNS.search(code)
+        if runs:
+            return (f"Mainnet: code that runs a command or builds its calls from strings (« {runs.group(0)[:40]} »), "
+                    f"in a text that names the machine")
     parts = [(0, text)] if remote else []
     for line in re.finditer(r"\bssh\b[^\n]*", text):
         hit = MAINNET.search(line.group(0))
@@ -725,7 +765,21 @@ def _strip_keywords(words: list, ctx: _Ctx) -> list:
 
 def _assigned(words: list, ctx: _Ctx) -> list:
     """`C=~/…/ssh_config` on its own sets a shell variable: recorded, then read back where a later word is exactly `$C`,
-    `${C}` or starts with `$C/` (never inside a longer text, whose quoting the guard no longer sees)."""
+    `${C}` or starts with `$C/` (never inside a longer text, whose quoting the guard no longer sees). A variable set any
+    other way — `+=`, for, read, export, declare, local, printf -v, mapfile, unset — becomes opaque: never read back."""
+    plain = bool(words) and all(ASSIGNMENT.match(w) for w in words)
+    for k, w in enumerate(words):
+        m = re.match(r"^(\w+)\+=", w) or (None if plain else ASSIGNMENT.match(w) and re.match(r"^(\w+)=", w))
+        if m:                                           # `C+=x`, `then C=x`, `C=x cmd`: not a value it reads back
+            ctx.vars[m.group(1)] = None
+        if k == 0 and w in ("for", "select", "read", "export", "declare", "typeset", "local", "readonly", "unset",
+                            "printf", "mapfile", "readarray", "getopts", "let", "eval"):
+            for x in words[1:]:
+                name = re.match(r"^(\w+)", x)
+                if name:
+                    ctx.vars[name.group(1)] = None
+    if words and words[0] in ("export", "declare", "typeset", "local", "readonly"):
+        return words
     if words and all(ASSIGNMENT.match(w) for w in words):
         for w in words:
             name, value = w.split("=", 1)
