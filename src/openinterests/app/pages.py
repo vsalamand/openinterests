@@ -1213,6 +1213,7 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
     rows = columns.facts(cap, bases, extra, now_ms=t) if cap else {}
     current = bool(t) and not columns.is_stale(cap, now_ms)
     doc = home_ideas.views_doc(root)
+    outlook = outlook_doc(root)
     #: NO PASS READ (absent, torn, malformed): UNKNOWN — « Signals unavailable », never « No signals »
     none = {"ready": [], "watching": [], "counts": {"ready": 0, "executable": 0}, "unread": True}
     try:
@@ -1220,11 +1221,22 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
         got = home_ideas.read(doc["views"], {c: f.get("mark") for c, f in rows.items()},
                               system_rules.latest(home_ideas.SYSTEM), current=current, now_ms=now_ms, closed_ms=closed)
         got["unread"] = bool(doc.get("unread"))
-        return home_page.page(got, rows, updated_ms=closed, checked_ms=t, now_ms=now_ms, current=current)
+        return home_page.page(got, outlook, updated_ms=closed, checked_ms=t, now_ms=now_ms, current=current)
     except Exception:                                   # noqa: BLE001 — unread: no idea, never a page left unrendered
         import logging
         logging.getLogger(__name__).exception("home ideas not read")
-        return home_page.page(none, rows, updated_ms=None, checked_ms=t, now_ms=now_ms, current=current)
+        return home_page.page(none, outlook, updated_ms=None, checked_ms=t, now_ms=now_ms, current=current)
+
+
+def outlook_doc(root) -> "dict | None":
+    """THE INTERPRETATION BRICK'S DOCUMENT (`home_page.OUTLOOK_FILE`, written by its pass), read as a file; None absent,
+    torn or not an object — the Outlook then says « Not read », never a word guessed."""
+    from openinterests.app import home_page
+    try:
+        doc = json.loads((Path(root) / home_page.OUTLOOK_FILE).read_text())
+    except (OSError, ValueError, TypeError):
+        return None
+    return doc if isinstance(doc, dict) else None
 
 
 def signed_taken(root) -> set:

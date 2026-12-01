@@ -61,7 +61,7 @@ def test_no_hypothesis_the_design_system_s_empty_line_and_the_outlook_never_an_i
     assert "Ready" not in _text(ideas) and "Watching" not in _text(ideas) and "See all" not in ideas
     #: NO PASS YET: no « Updated » it never did, no « next » it will not do (ergonomics review, finding 2)
     assert "st7" not in ideas and "Updated" not in ideas and "next" not in ideas
-    assert '<section class="ol7"' in html
+    assert '<section class="ol9"' in html
 
 
 def test_zero_ready_the_watching_fill_the_set_five_then_see_all():
@@ -181,55 +181,86 @@ def test_the_retail_words_are_the_spec_s():
     assert home_ideas.watch_words(x, p) == "Rejection at $281.00" and home_ideas.ready_words(x, p) == "Rejected at $281.00"
 
 
-# -- the Market Outlook ---------------------------------------------------------------------------------------------
+# -- the Market Outlook (O2, format G; « Market Outlook, GO ») ------------------------------------------------------
 
-def _strip(x):
-    return {w: int(n) for w, n in re.findall(r"<span><em>([^<]+)</em>(\d+)</span>", x)}
+def _outlook(html):
+    return re.search(r'<section class="ol9".*?</section>', html, re.S).group(0)
 
 
-def test_the_outlook_s_counts_sum_to_markets_with_not_read_at_the_top_and_in_each_universe():
+def test_the_outlook_comes_first_overall_then_four_classes_a_small_one_by_its_fixed_market():
     html = S.page("watching")
-    ol = re.search(r'<section class="ol7".*?</section>', html, re.S).group(0)
-    top = re.search(r'<span class="mn">Markets · (\d+)</span><span class="mv">(<span class="strip">.*?</span></span>)', ol)
-    n, k = int(top.group(1)), _strip(top.group(2))
-    assert sum(k.values()) == n and n > 50
-    unis = re.findall(r'<details class="dq" data-u="([^"]+)">.*?<span class="mn">Markets · (\d+)</span>'
-                      r'<span class="mv">(<span class="strip">.*?</span>)</span></div></div></details>', ol, re.S)
-    assert [u for u, _, _ in unis][:3] == ["Crypto", "Stocks", "Commodities"]
-    for _u, nu, strip in unis:
-        assert sum(_strip(strip).values()) == int(nu)
-    got = home_page.outlook_counts(S.rows())
-    assert n == sum(nu for _u, _k, nu in got["universes"]) + (got["all"][0]["not_read"]
-                                                                - sum(k["not_read"] for _u, k, _n in got["universes"]))
+    main = re.search(r"<main>(.*)</main>", html, re.S).group(1)
+    assert main.index('<section class="ol9"') < main.index('<section class="ti7"')
+    ol = _outlook(html)
+    assert re.findall(r'<a class="gc9" href="[^"]+" data-u="(\w+)"><span class="pn9"><span>([^<]+)</span>', ol) == [
+        ("Crypto", "Crypto"), ("Stocks", "Stocks"), ("Commodities", "Commodities"), ("FX", "FX · EUR")]
+    assert "Indices" not in ol                                      # « C'est la même chose » : one class, Stocks
+    assert re.search(r'<a class="ov9" href="[^"]+"><span class="pn9">Overall</span><b class="ow9 w9dn">Broad weakness</b>', ol)
+    words = {u: (tone, w) for u, tone, w in re.findall(r'data-u="(\w+)">.*?<b class="pw9 (\w+)">([^<]+)</b>', ol)}
+    assert words == {"Crypto": ("w9dn", "Downtrend"), "Stocks": ("w9dn", "Broad weakness"),
+                     "Commodities": ("w9dn", "Downtrend"), "FX": ("w9dn", "Downtrend")}
+    assert "Bitcoin" not in ol and "Markets · " not in ol           # no reference, no count, no bar (O2)
 
 
-def test_the_outlook_on_a_late_capture_counts_every_market_not_read_never_a_zero_universe():
-    from openinterests.app import columns
-    cap, bases, facts = S.real()
-    rows = columns.facts(cap, bases, facts, now_ms=cap["t_ms"] + 3_600_000)     # stale: every value None
-    k, n = home_page.outlook_counts(rows)["all"]
-    assert n == k["not_read"] == len(rows) and not home_page.outlook_counts(rows)["universes"]
+def test_each_cell_opens_markets_a_direction_on_its_trend_column_any_other_word_on_most_traded():
+    from urllib.parse import parse_qs, urlparse
+    ol = _outlook(S.page("watching"))
+    hrefs = dict(re.findall(r'<a class="gc9" href="([^"]+)" data-u="(\w+)"', ol))
+    q = {u: parse_qs(urlparse(href.replace("&amp;", "&")).query) for href, u in hrefs.items()}
+    assert q["Crypto"] == {"theme": ["trend"], "type": ["Crypto"], "col": ["downtrend"]}
+    assert q["Stocks"] == {"theme": ["overview"], "type": ["Stocks"], "col": ["most-traded"]}
+    assert all(href.startswith("/markets/?") for href in hrefs)
+    assert home_page.markets_href("Uptrend", "FX") == "/markets/?theme=trend&type=FX&col=uptrend"
+    assert home_page.markets_href("Broad weakness") == "/markets/?theme=overview&col=most-traded"
 
 
-def test_the_outlook_is_one_function_fed_by_the_market_reading_alone():
-    """Its composition may change without touching Trade Signals (coordinator, 2026-11-30): `outlook_section` reads
-    `market_reading.outlook` and `reading` only."""
-    src = ast.parse((ROOT / "src/openinterests/app/home_page.py").read_text())
-    fns = {f.name: f for f in src.body if isinstance(f, ast.FunctionDef)}
-    called = {n.attr for f in ("outlook_section", "outlook_counts") for n in ast.walk(fns[f])
-              if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "market_reading"}
-    assert called == {"outlook", "reading"}
-    for name in ("trade_ideas", "ready_item", "watch_item"):
-        assert "market_reading" not in ast.unparse(fns[name])
+def test_the_outlook_s_i_says_its_instant_and_its_scope_never_the_macro_context():
+    """O76: our liquid universe, not the global macro context."""
+    tip = re.search(r'<h2 id="h7ol">Market Outlook</h2><button type="button" class="oii" aria-label="More" '
+                    r'data-tip="([^"]+)"', _outlook(S.page("watching"))).group(1)
+    assert re.match(r"Daily · \d+ \w{3} 05:00 UTC · liquid markets of Hyperliquid, volume 24h above \$5M · "
+                    r"not the global macro context$", tip)
 
 
-def test_o64_the_outlook_s_rows_are_native_disclosures_reachable_by_keyboard_at_touch_height():
-    html = S.page("watching")
-    ol = re.search(r'<section class="ol7" aria-labelledby="h7ol">.*?</section>', html, re.S).group(0)
-    assert ol.count('<details class="dq"') == ol.count("<summary>") >= 5
-    assert "tabindex" not in ol and 'aria-hidden="true"' in ol                    # the chevron alone hidden
-    assert ".bx7.un .dq>summary{min-height:48px}" in home_page.CSS
-    assert "<details" in ol and " open" not in ol                                 # closed: the Home not weighed
+def test_no_document_every_word_not_read_never_a_guess():
+    got = _read("watching")
+    html = home_page.page(got, None, updated_ms=S.close_ms(), checked_ms=S.real()[0]["t_ms"],
+                          now_ms=S.real()[0]["t_ms"] + 60_000, current=True)
+    ol = _outlook(html)
+    assert re.findall(r'<b class="(?:pw9|ow9) (\w+)">([^<]+)</b>', ol) == [("w9nr", "Not read")] * 5
+    assert "Not read · liquid markets" in ol
+
+
+def test_an_outlook_not_recomputed_for_25_hours_says_a_dash_and_opens_nothing():
+    """Framing 84, §4.6: computed once a day; past 25 h, « — » everywhere, the ⓘ dating the last computation."""
+    now = S.real()[0]["t_ms"] + 60_000
+    old = S.outlook(at_ms=now - home_page.OUTLOOK_STALE_MS - 1)
+    ol = home_page.outlook_section(old, now_ms=now)
+    assert "<a " not in ol and re.findall(r'<b class="(?:pw9|ow9) (\w+)">([^<]+)</b>', ol) == [("w9off", "—")] * 5
+    assert re.search(r'data-tip="Daily · \d+ \w{3} \d\d:\d\d UTC', ol)
+    fresh = home_page.outlook_section(S.outlook(at_ms=now - home_page.OUTLOOK_STALE_MS), now_ms=now)
+    assert fresh.count('<a class="gc9"') == 4
+
+
+def test_the_outlook_reads_the_brick_s_document_alone_never_a_word_of_its_own(tmp_path):
+    """« Ne recalcule rien toi-même » (coordinator, 2026-12-01): the Home imports no reading of the market; the words
+    are the document's (`pages.outlook_doc`), torn or absent: none."""
+    src = (ROOT / "src/openinterests/app/home_page.py").read_text()
+    assert "market_reading" not in src and "readings" not in src and "columns import DELAYED" in src
+    from openinterests.app import pages
+    assert pages.outlook_doc(tmp_path) is None
+    (tmp_path / home_page.OUTLOOK_FILE).parent.mkdir(parents=True)
+    (tmp_path / home_page.OUTLOOK_FILE).write_text(json.dumps(S.OUTLOOK))
+    assert pages.outlook_doc(tmp_path) == S.OUTLOOK
+    (tmp_path / home_page.OUTLOOK_FILE).write_text("{torn")
+    assert pages.outlook_doc(tmp_path) is None
+
+
+def test_o64_every_cell_is_a_link_reachable_by_keyboard_at_touch_height():
+    ol = _outlook(S.page("watching"))
+    assert ol.count('<a class="gc9"') == 4 and ol.count('<a class="ov9"') == 1 and "tabindex" not in ol
+    assert ".gc9{display:flex;flex-direction:column;gap:4px;padding:12px;min-height:44px" in home_page.CSS
+    assert "min-height:44px" in home_page.CSS.split(".ov9{")[1].split("}")[0]
 
 
 # -- the carousel (O63) ---------------------------------------------------------------------------------------------
@@ -462,13 +493,11 @@ def test_o63_the_card_viewed_stays_through_a_reload_and_a_refresh_in_place_and_n
     p.wait_for_function("document.getElementById('cnt7').textContent === '3 / 4'")
     p.reload()
     p.wait_for_function("document.getElementById('cnt7').textContent === '3 / 4'")
-    #: THE PAGE'S OWN REFRESH IN PLACE (`ui.LIVE_JS`'s `again` hands it the new version), an Outlook row opened
-    p.click('details[data-u="Crypto"] summary')
+    #: THE PAGE'S OWN REFRESH IN PLACE (`ui.LIVE_JS`'s `again` hands it the new version)
     p.evaluate("(() => {const nw=new DOMParser().parseFromString(document.documentElement.outerHTML,'text/html')"
                ".querySelector('.page');nw.querySelector('.ti7 .st7').textContent='Updated 20:00 · next 00:00 UTC';"
                "window.oiInPlace(nw);})()")
     assert p.inner_text(".ti7 .st7") == "Updated 20:00 · next 00:00 UTC" and p.inner_text("#cnt7") == "3 / 4"
-    assert p.evaluate("document.querySelector('details[data-u=\"Crypto\"]').open")
     x = p.evaluate(f"{CAR}.scrollLeft")
     p.wait_for_timeout(2500)
     assert p.evaluate(f"{CAR}.scrollLeft") == x
@@ -483,14 +512,18 @@ def test_see_all_and_the_outlook_by_keyboard_at_touch_height(browser, width):
     assert p.evaluate("document.querySelectorAll('.wt7[hidden]').length") == 2
     p.click("[data-all]")
     assert p.evaluate("document.querySelectorAll('.wt7[hidden]').length") == 0 and not p.query_selector("[data-all]")
-    p.focus('details[data-u="Stocks"] summary')
-    p.keyboard.press("Enter")
-    assert p.evaluate("document.querySelector('details[data-u=\"Stocks\"]').open")
-    assert p.evaluate("document.querySelector('details[data-u=\"Stocks\"] summary').getBoundingClientRect().height") >= 44
-    #: ON A COMPUTER THE READY TWO PER ROW, NEVER A CAROUSEL
+    #: THE OUTLOOK BY KEYBOARD: each cell a link, at least the touch height
+    p.focus('a.gc9[data-u="Stocks"]')
+    assert p.evaluate("document.activeElement.dataset.u") == "Stocks"
+    heights = p.evaluate("[].map.call(document.querySelectorAll('a.gc9,a.ov9'), a => a.getBoundingClientRect().height)")
+    assert len(heights) == 5 and min(heights) >= 44
+    #: ON A COMPUTER THE READY IN ONE COLUMN, THE WATCHING BESIDE THEM (O2, format G); NEVER A CAROUSEL
     if width >= 900:
-        tops = p.evaluate(f"[].map.call({CAR}.children, c => Math.round(c.getBoundingClientRect().top))")
-        assert tops[0] == tops[1] and tops[2] == tops[3] and tops[2] > tops[0]
+        r, w = p.evaluate("[document.querySelector('.tr7').getBoundingClientRect().left,"
+                          " document.querySelector('.tw7').getBoundingClientRect().left]")
+        assert w > r
+        lefts = p.evaluate(f"[].map.call({CAR}.children, c => Math.round(c.getBoundingClientRect().left))")
+        assert len(set(lefts)) == 1
     assert p.evaluate("document.documentElement.scrollWidth") == width
 
 
@@ -503,7 +536,7 @@ def test_views_of_a_missed_close_never_say_in_zone_and_the_page_says_the_data_is
     got = home_ideas.read(S.views("several"), S.prices(), S.RULES, current=True, now_ms=now, closed_ms=S.close_ms())
     assert got["late"] and {x["zone"]["state"] for x in got["ready"]} == {"not_checked"}
     assert got["counts"]["executable"] == 0
-    html = home_page.page(got, S.rows(), updated_ms=S.close_ms(), checked_ms=cap["t_ms"], now_ms=now, current=True)
+    html = home_page.page(got, S.OUTLOOK, updated_ms=S.close_ms(), checked_ms=cap["t_ms"], now_ms=now, current=True)
     assert "In zone" not in html and "Data delayed" in html and " in zone" not in _text(_ideas(html))
     fresh = home_ideas.read(S.views("several"), S.prices(), S.RULES, current=True, now_ms=S.close_ms() + 3_600_000,
                             closed_ms=S.close_ms())
@@ -526,7 +559,7 @@ def test_an_old_close_says_its_day():
     cap, _b, _f = S.real()
     got = _read("one")
     later = S.close_ms() + 86_400_000
-    html = home_page.page(got, S.rows(), updated_ms=S.close_ms(), checked_ms=cap["t_ms"], now_ms=later, current=False)
+    html = home_page.page(got, S.OUTLOOK, updated_ms=S.close_ms(), checked_ms=cap["t_ms"], now_ms=later, current=False)
     assert f"Updated {home_page._when(S.close_ms(), '%-d %b %H:%M')} · " in html
 
 
@@ -548,7 +581,7 @@ def test_a_malformed_document_never_leaves_the_minute_without_its_home(tmp_path)
     (tmp_path / home_ideas.VIEWS).write_text(json.dumps(doc))
     cap, bases, facts = S.real()
     html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
-    assert '<div class="empty">Signals unavailable</div>' in html and '<section class="ol7"' in html
+    assert '<div class="empty">Signals unavailable</div>' in html and '<section class="ol9"' in html
 
 
 @pytest.mark.render
@@ -595,7 +628,7 @@ def test_the_home_decides_no_end_a_ready_past_its_zone_toward_the_target_stays_o
     gold = next(x for x in got["ready"] if x["coin"] == "xyz:GOLD")
     assert (gold["zone"]["state"], gold["zone"]["toward"]) == ("out", "target")
     assert got["counts"] == {"ready": 2, "executable": 1}
-    html = home_page.page(got, S.rows(), updated_ms=S.close_ms(), checked_ms=S.real()[0]["t_ms"],
+    html = home_page.page(got, S.OUTLOOK, updated_ms=S.close_ms(), checked_ms=S.real()[0]["t_ms"],
                           now_ms=S.real()[0]["t_ms"] + 60_000, current=True)
     card = next(c for c in _cards(html) if "/asset/xyz-gold/" in c)
     assert 'class="rd7 mute"' in card and "Out of zone" in card and "In zone" not in card and "Copy trade" not in html

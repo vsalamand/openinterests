@@ -1,40 +1,40 @@
-"""THE HOME (lot H1): Trade Ideas and the Market Outlook, as Vincent validated them — framing
+"""THE HOME (lot H1): the Market Outlook and the Trade Signals, as Vincent validated them — framing
 `openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md` (« Vivante n'est pas exécutable », the D7 brief,
-« D7 — GO WITH CONDITIONS »: O62, O63, O64, O59, R8), the mockups `77-trade-like-a-machine/v2/build/D7/` (`gen_d7.py`:
-composition, figures, labels), the Retail language of `81-trading-intelligence/SPEC-HYPOTHESES.md` §7.
+« D7 — GO WITH CONDITIONS »: O62, O63, O64, O59, R8; « Trade Signals » for « Trade Ideas »; « Market Outlook, GO »:
+O75 to O77), the mockups `77-trade-like-a-machine/v2/build/D7/` (the Trade Signals) and `…/O2/` (format G, revision 21,
+without its sentence: the Home's composition and the Outlook), the Retail language of `SPEC-HYPOTHESES.md` §7.
 
 A COMMON PAGE (plan A3, lot 2): rendered once for everybody by the minute's common pass (`pages.common_pages`), nothing
-of an account in it — its chip put in place by the account's part. Fed by what that pass already holds:
-- TRADE IDEAS: the Break / Bounce registry's lines (`ideas/home_ideas.read`) on each market's price and universe —
-  ONE SET: the Ready first (in their zone before out of it; one or two a list, from three a carousel on a phone with its
-  « 1 / N », never scrolled by itself, the card viewed kept through the page's refreshes — O63; two per row on a
-  computer), the Watching filling the set otherwise, five then « See all »; a discreet status « Updated · next close »;
-  O62 the Ready confirmed against those in their zone (« 4 Ready · 0 in zone »). A Ready out of its zone is muted, says
-  its distance to the zone and stays a link to its asset's page — only « Copy trade » goes, never the idea (D6, O59; the
-  asset's page is the next lot's). Prices not current: never « In zone » — « Not checked since ». No idea: the design
-  system's empty line, never an invented idea;
-- THE MARKET OUTLOOK (`outlook_section`, ONE FUNCTION, fed only by `market_reading.outlook` and `reading` on the rows of
-  Markets' facts: its composition may change without touching Trade Ideas): the two references' lines, the breadth of
-  every universe's liquid markets (Down · Up · No trend · Not read, which sum to « Markets · N »), each universe's own
-  breadth in the Data tab's expandable rows (`asset_page.DATA_ROWS_CSS`) — O64: native disclosure, keyboard and screen
-  reader, rows at least the touch height.
+of an account in it — its chip put in place by the account's part. One column, in Vincent's order:
+- THE MARKET OUTLOOK (`outlook_section`, ONE FUNCTION over the interpretation brick's document — `OUTLOOK_FILE`, written
+  by its pass, `market/interpretation.py` —, never a word recomputed here): « Overall » on its line, then one cell per
+  class — Crypto, Stocks (actions and US indices, one class: « C'est la même chose »), Commodities, FX —, a small class
+  named by its fixed market (« FX · EUR »); each a target that opens Markets (`markets_href`); the ⓘ says the instant
+  and the scope: our liquid universe, not the global macro context (O76). The document absent: « Not read »; not
+  recomputed for `OUTLOOK_STALE_MS`: « — » everywhere, nothing opens, the ⓘ dates the last computation;
+- THE TRADE SIGNALS: the Break / Bounce engine's selection (`ideas/home_ideas.read`) — the Ready first (in their zone
+  before out of it; on a phone, from three, a carousel with its « 1 / N », never scrolled by itself, the card viewed kept
+  through the page's refreshes — O63), the Watching beside them on a computer (below on a phone), five then « See all »;
+  a discreet status « Updated · next close »; O62 the Ready confirmed against those in their zone (« 4 Ready · 0 in
+  zone »). A Ready out of its zone is muted, says its distance to the zone and stays a link to its asset's page — only
+  « Copy trade » goes, never the idea (D6, O59); the Home decides no end. Prices not current: never « In zone » — « Not
+  checked since ». No pass read: « Signals unavailable »; a pass with nothing qualified: « No signals ».
 
 The design system unchanged (`docs/DESIGN-SYSTEM.md`): tokens, type scale, radii, spacing; the product's components (side
-pill, logo, ⓘ, « Data delayed », empty line, Data's rows); the one new pattern, the phone's carousel, Vincent's (D7)."""
+pill, logo, ⓘ, « Data delayed », empty line); the one new pattern, the phone's carousel, Vincent's (D7)."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
+from urllib.parse import urlencode
 
 from openinterests.app import ui
-from openinterests.app.asset_page import DATA_ROWS_CSS, DQ_CHEV
-from openinterests.app.columns import DELAYED, TYPES
+from openinterests.app.columns import DELAYED
 from openinterests.ideas import home_ideas
-from openinterests.market import market_reading
 from .ui import h
 
 D = Decimal
-H4 = 4 * 3_600_000
+H, H4 = 3_600_000, 4 * 3_600_000
 #: FIVE WATCHING, THEN « SEE ALL » (Vincent, D6: « Cinq Watching sur la Home, puis See all »; the rules file's
 #: `home_watching`, read by the caller)
 WATCHING_SHOWN = 5
@@ -43,10 +43,23 @@ IN_ZONE_I = "Live price · the server's check decides before sending"
 #: « RR »'S ⓘ (ergonomics review of faff0cc0): the one figure a trader would compute otherwise — from the zone's worst
 #: price, net of the taker fee each way (`hypotheses.net_rr`, O58)
 RR_I = "Net of fees, from the worst entry price"
-#: THE REFERENCES' NAMES (D7's Market Outlook)
-REF_NAME = {"BTC": "Bitcoin", "xyz:SP500": "S&P 500"}
-#: THE DAILY STATES' WORDS (D7), in the order the breadth says them
-LABEL = (("down", "Down"), ("up", "Up"), ("none", "No trend"), ("not_read", "Not read"))
+
+#: THE INTERPRETATION BRICK'S DOCUMENT, under the state root (framing `84-interpretation-marche/`, its lot 1; Vincent,
+#: « Market Outlook, GO »: the reading is a brick common to the product, never the Home's logic), as announced:
+#:   {"at_ms": <the reading's instant>, "overall": {"word": …},
+#:    "classes": {"Crypto": {"word": …, "lead": <the fixed market of a small class, or null>}, "Stocks": …, …}}
+#: ITS NAME AND SHAPE ARE THE BRICK'S (`feat/interpretation-brick`, not pushed when this was written): one constant and
+#: one reader (`pages.home`) to align when it lands
+OUTLOOK_FILE = "market-interpretation/outlook.json"
+#: THE FOUR CLASSES, in their order (« Market Outlook, GO »: Indices and Stocks one class, « C'est la même chose »)
+CLASSES = ("Crypto", "Stocks", "Commodities", "FX")
+#: NOT RECOMPUTED 25 HOURS AFTER ITS INSTANT, THE OUTLOOK IS STALE (framing 84, §4.6: computed once a day, 05:00 UTC)
+OUTLOOK_STALE_MS = 25 * H
+#: A WORD'S TONE BY ITS MEANING (O2, revision 21): weakness and a downtrend down, strength and an uptrend up, any other
+#: word no direction, « Not read » apart — never alike
+DOWN_WORDS, UP_WORDS = ("Downtrend", "Broad weakness", "Breakdown"), ("Uptrend", "Broad strength", "Breakout")
+#: THE ⓘ OF THE OUTLOOK: its instant and its scope — our liquid universe, not the global macro context (O76)
+SCOPE_I = "liquid markets of Hyperliquid, volume 24h above $5M · not the global macro context"
 
 
 def _when(ms: int, fmt: str) -> str:
@@ -70,7 +83,61 @@ def _logo(coin: str) -> str:
     return ui.logo(coin)
 
 
-# -- Trade Ideas ----------------------------------------------------------------------------------------------------
+# -- the Market Outlook: ONE FUNCTION, fed by the interpretation brick's document alone ------------------------------
+
+def markets_href(word: "str | None", cls: "str | None" = None) -> str:
+    """WHERE A CELL LEADS (O2, « Où mène un clic »), Markets' entry point `?theme=&type=&col=` (`feat/markets-m2`): a
+    direction — Downtrend, Uptrend — opens Trend filtered on the class, on its column; any other word Overview filtered
+    on the class, on « Most traded »; Overall, the same on every class."""
+    direction = {"Downtrend": "downtrend", "Uptrend": "uptrend"}.get(word or "")
+    q = {"theme": "trend" if direction else "overview", **({"type": cls} if cls else {}),
+         "col": direction or "most-traded"}
+    return "/markets/?" + urlencode(q)
+
+
+def _tone(word: str) -> str:
+    if word in DOWN_WORDS:
+        return "w9dn"
+    if word in UP_WORDS:
+        return "w9up"
+    return "w9nr" if word == "Not read" else "w9nt"
+
+
+def _cell(cls: str, word: str, lead, *, stale: bool) -> str:
+    """ONE CLASS, one target: its name — a small class's fixed market after it —, a discreet chevron, its word. Stale:
+    « — », opening nothing."""
+    name = f"{cls} · {ui.short(lead)}" if lead else cls
+    if stale:
+        return (f'<div class="gc9" data-u="{h(cls)}"><span class="pn9"><span>{h(name)}</span></span>'
+                f'<b class="pw9 w9off">—</b></div>')
+    return (f'<a class="gc9" href="{h(markets_href(word, cls))}" data-u="{h(cls)}"><span class="pn9"><span>{h(name)}</span>'
+            f'<i class="cv9" aria-hidden="true">›</i></span><b class="pw9 {_tone(word)}">{h(word)}</b></a>')
+
+
+def outlook_section(doc: "dict | None", *, now_ms: int) -> str:
+    """THE MARKET OUTLOOK (O2, format G, revision 21, without its sentence; « Market Outlook, GO »): `doc` the brick's
+    document (`OUTLOOK_FILE`), None when it was not read."""
+    doc = doc if isinstance(doc, dict) else None
+    at = (doc or {}).get("at_ms")
+    stale = bool(at) and now_ms - int(at) > OUTLOOK_STALE_MS
+    if doc is None or not at:
+        tip, overall, classes = f"Not read · {SCOPE_I}", "Not read", {}
+    else:
+        tip = f"Daily · {_when(int(at), '%-d %b %H:%M')} UTC · {SCOPE_I}"
+        overall = ((doc.get("overall") or {}).get("word")) or "Not read"
+        classes = doc.get("classes") or {}
+    if stale:
+        ov = '<div class="ov9"><span class="pn9">Overall</span><b class="ow9 w9off">—</b></div>'
+    else:
+        ov = (f'<a class="ov9" href="{h(markets_href(overall))}"><span class="pn9">Overall</span>'
+              f'<b class="ow9 {_tone(overall)}">{h(overall)}</b><i class="cv9" aria-hidden="true">›</i></a>')
+    cells = "".join(_cell(c, (classes.get(c) or {}).get("word") or "Not read", (classes.get(c) or {}).get("lead"),
+                          stale=stale) for c in CLASSES)
+    return (f'<section class="ol9" aria-labelledby="h7ol"><div class="hd7 oh9"><h2 id="h7ol">Market Outlook</h2>'
+            f'{ui.info(tip)}</div>{ov}<div class="g9">{cells}</div></section>')
+
+
+# -- the Trade Signals ------------------------------------------------------------------------------------------------
 
 def _zone_word(x, checked_ms) -> str:
     """« In zone » (ⓘ: the price it is read on; the server's pre-send check decides, O59) · « Out of zone · 0.9 % » (the
@@ -117,7 +184,8 @@ def watch_item(x, hidden: bool, current: bool = True) -> str:
 
 
 def trade_ideas(got: dict, *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
-    """THE ONE SET « Trade Ideas » (D7): its status, the Ready, the Watching; the empty line when there is none."""
+    """THE ONE SET « Trade Signals » (D7, O2): its status, the Ready (`.tr7`), the Watching (`.tw7`) — side by side on a
+    computer —; the empty line when there is none."""
     ready, watching = got["ready"], got["watching"]
     current = current and not got.get("late")
     #: ITS DAY SAID WHEN IT IS NOT TODAY'S (correctness review of 3dada4b0): never an old close read as today's
@@ -134,78 +202,21 @@ def trade_ideas(got: dict, *, updated_ms, checked_ms, now_ms: int, current: bool
         #: prices age past `data-late`, `JS`)
         said = f"{n} Ready" + (f'<span data-inzone> · {got["counts"]["executable"]} in zone</span>' if current else "")
         car = len(ready) >= 3
-        out += (f'<div class="sb7"><span>{said}</span>'
+        out += (f'<div class="tr7"><div class="sb7"><span>{said}</span>'
                 + (f'<span class="grow"></span><em class="cnt7" id="cnt7" aria-live="polite">1 / {len(ready)}</em>'
                    if car else "")
                 + f'</div><div class="rg7{" car" if car else ""}"{" data-car" if car else ""}>'
-                + "".join(ready_item(x, checked_ms) for x in ready) + "</div>")
+                + "".join(ready_item(x, checked_ms) for x in ready) + "</div></div>")
     if watching:
-        out += ('<div class="sb7"><span>Watching</span></div><div class="ls7">'
+        out += ('<div class="tw7"><div class="sb7"><span>Watching</span></div><div class="ls7">'
                 + "".join(watch_item(x, i >= shown, current) for i, x in enumerate(watching))
                 + (f'<button type="button" class="all7" data-all>See all {len(watching)}<i>›</i></button>'
-                   if len(watching) > shown else "") + "</div>")
+                   if len(watching) > shown else "") + "</div></div>")
     if not ready and not watching:
         #: UNKNOWN IS NEVER « NOTHING »: no pass read says so; a pass read with nothing qualified, « No signals »
         word = "Signals unavailable" if got.get("unread") else "No signals"
-        out += f'<div class="ls7"><div class="empty">{word}</div></div>'
+        out += f'<div class="tw7"><div class="ls7"><div class="empty">{word}</div></div></div>'
     return f'<section class="ti7" aria-labelledby="h7ti">{out}</section>'
-
-
-# -- the Market Outlook: ONE FUNCTION, fed by `market_reading` alone ----------------------------------------------------
-
-def _strip(k: dict) -> str:
-    """The breadth as Data's label / value strip (`.mr .strip`): Down · Up · No trend, and Not read when any."""
-    return ('<span class="strip">' + "".join(f"<span><em>{w}</em>{k[s]}</span>" for s, w in LABEL
-                                              if k[s] or s != "not_read") + "</span>")
-
-
-def _dominant(k: dict, n: int) -> str:
-    """A universe's own reading (D7): its dominant Daily state and its count, « Mixed » on a tie, « Not read » when
-    none was."""
-    top = sorted(((k[s], s) for s in ("down", "up", "none")), reverse=True)
-    if top[0][0] == 0:
-        return "Not read"
-    if top[0][0] == top[1][0]:
-        return "Mixed"
-    return f"{dict(LABEL)[top[0][1]]} · {top[0][0]} of {n}"
-
-
-def outlook_counts(rows: dict) -> dict:
-    """THE BREADTH, `market_reading.outlook` per universe (`columns.TYPES`): `{"universes": [(universe, counts, n)],
-    "all": (counts, n)}` — a universe's markets whose liquidity was not read counted « Not read » (they are its markets,
-    unread), the rows whose universe was not read counted at the top only; every count sums to its « Markets · N »."""
-    unis, total = [], {s: 0 for s, _ in LABEL}
-    rows_not_read = 0
-    for u in TYPES[1:]:
-        o = market_reading.outlook(rows, u)
-        rows_not_read = o["rows_not_read"]
-        k = dict(o["counts"], not_read=o["counts"]["not_read"] + o["liquidity_not_read"])
-        n = o["n"] + o["liquidity_not_read"]
-        assert sum(k.values()) == n, u
-        if n:
-            unis.append((u, k, n))
-        for s in total:
-            total[s] += k[s]
-    total["not_read"] += rows_not_read
-    return {"universes": unis, "all": (total, sum(total.values()))}
-
-
-def outlook_section(rows: dict, *, at_ms) -> str:
-    """THE MARKET OUTLOOK (D7; O61, O64), on the rows of Markets' facts: the references' Price lines
-    (`market_reading.reading`), the breadth of every market, each universe's own in the Data tab's expandable rows."""
-    got = outlook_counts(rows)
-    refs = "".join(f'<div class="mr"><span class="mn">{h(REF_NAME[c])}</span><span class="mv"><b>'
-                   f'{h(market_reading.reading(rows[c])["words"])}</b></span></div>'
-                   for c in REF_NAME if c in rows)
-    k, n = got["all"]
-    top = f'<div class="mr"><span class="mn">Markets · {n}</span><span class="mv">{_strip(k)}</span></div>'
-    unis = "".join(f'<details class="dq" data-u="{h(u)}"><summary><span class="q">{h(u)}</span>'
-                   f'<span class="s">{_dominant(ku, nu)}</span>{DQ_CHEV}</summary>'
-                   f'<div class="dm"><div class="mr"><span class="mn">Markets · {nu}</span>'
-                   f'<span class="mv">{_strip(ku)}</span></div></div></details>' for u, ku, nu in got["universes"])
-    date = f'<span class="st7">Daily trend · {_when(at_ms, "%-d %b %H:%M")} UTC</span>' if at_ms else ""
-    return (f'<section class="ol7" aria-labelledby="h7ol"><div class="hd7"><h2 id="h7ol">Market Outlook</h2>{date}</div>'
-            f'<div class="bx7">{refs}{top}</div>' + (f'<div class="bx7 un">{unis}</div>' if unis else "") + "</section>")
 
 
 # -- the page -------------------------------------------------------------------------------------------------------
@@ -220,31 +231,30 @@ def late_at(got: dict, *, updated_ms, checked_ms) -> "int | None":
     return min(out) if out else None
 
 
-def body(got: dict, rows: dict, *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
+def body(got: dict, outlook: "dict | None", *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
     delayed = "" if current and not got.get("late") else f'<div class="dl7">{DELAYED}</div>'
     ideas = trade_ideas(got, updated_ms=updated_ms, checked_ms=checked_ms, now_ms=now_ms, current=current)
     late = late_at(got, updated_ms=updated_ms, checked_ms=checked_ms)
     since = _when(checked_ms, "%H:%M") if checked_ms else ""
     return (CSS + delayed + f'<div class="home7"{f" data-late={chr(34)}{late}{chr(34)}" if late else ""}'
-            f' data-since="{since}"><main>{ideas}</main>'
-            f'<aside>{outlook_section(rows, at_ms=checked_ms)}</aside></div>' + JS)
+            f' data-since="{since}"><main>{outlook_section(outlook, now_ms=now_ms)}{ideas}</main></div>' + JS)
 
 
-def page(got: dict, rows: dict, *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
-    """THE HOME, for everybody (`common`): `got`, `home_ideas.read`'s; `rows`, Markets' facts at the capture's instant;
-    `updated_ms`, the close the engine's views judged (None, none); `checked_ms`, the capture's instant (None, none);
-    `current`, whether that capture is current at `now_ms`."""
-    html = body(got, rows, updated_ms=updated_ms, checked_ms=checked_ms, now_ms=now_ms, current=current)
+def page(got: dict, outlook: "dict | None", *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
+    """THE HOME, for everybody (`common`): `got`, `home_ideas.read`'s; `outlook`, the interpretation brick's document
+    (None, not read); `updated_ms`, the close the engine's views judged (None, none); `checked_ms`, the capture's instant
+    (None, none); `current`, whether that capture is current at `now_ms`."""
+    html = body(got, outlook, updated_ms=updated_ms, checked_ms=checked_ms, now_ms=now_ms, current=current)
     return ui.shell("Home", "Home", html, wide=True, common=True)
 
 
 #: O63: THE CAROUSEL NEVER SCROLLS BY ITSELF; THE CARD VIEWED IS KEPT (`sessionStorage`, by the idea's identity) and
 #: shown again, without animation, after a reload or the page's own refresh in place (`oiInPlace`, `ui.LIVE_JS`'s
-#: `again`: the page draws its new version itself, the Outlook's rows opened and « See all » kept); « See all » shows
-#: the Watching beyond five, in the same block. « IN ZONE » AGES IN THE BROWSER (correctness review of 3dada4b0): past the
-#: page's `data-late` (`late_at`), whether or not a new version comes, every « In zone » says « Not checked since » and
-#: the count of those in zone goes — the render stopped or the network lost, never a stale « In zone »
-JS ="""<script>(function(){var K="oi.home.card",ALL=false;
+#: `again`: the page draws its new version itself, « See all » kept); « See all » shows the Watching beyond five, in the
+#: same block. « IN ZONE » AGES IN THE BROWSER (correctness review of 3dada4b0): past the page's `data-late` (`late_at`),
+#: whether or not a new version comes, every « In zone » says « Not checked since » and the count of those in zone goes
+#: — the render stopped or the network lost, never a stale « In zone »
+JS = """<script>(function(){var K="oi.home.card",ALL=false;
 function car(){return document.querySelector("[data-car]");}
 function at(t){var f=t.firstElementChild;if(!f)return 0;var w=f.getBoundingClientRect().width+12;return Math.max(0,Math.min(t.children.length-1,Math.round(t.scrollLeft/w)));}
 function count(t){var c=document.getElementById("cnt7");if(c)c.textContent=(at(t)+1)+" / "+t.children.length;}
@@ -262,20 +272,33 @@ function aged(){var r=document.querySelector(".home7");if(!r||!r.dataset.late||D
   var n=r.querySelector("[data-inzone]");if(n)n.remove();
   [].forEach.call(r.querySelectorAll(".wt7"),function(w){w.classList.add("mute");});}
 window.oiInPlace=function(nw){var pg=document.querySelector(".page");if(!pg)return false;
-  var open=[].map.call(pg.querySelectorAll("details[open][data-u]"),function(d){return d.dataset.u;});
-  pg.innerHTML=nw.innerHTML;[].forEach.call(pg.querySelectorAll("details[data-u]"),function(d){if(open.indexOf(d.dataset.u)>=0)d.open=true;});
-  if(ALL)all();back();aged();return true;};
+  pg.innerHTML=nw.innerHTML;if(ALL)all();back();aged();return true;};
 back();aged();setInterval(aged,30000);})();</script>"""
 
-#: D7'S COMPOSITION ON THE DESIGN SYSTEM'S TOKENS ONLY: colours var(--oi-*), sizes var(--oi-fs-*), radii 12 / 16 / 999,
-#: spacing 4 – 24, rows 48; the Data tab's rows as served (`DATA_ROWS_CSS`); the one breakpoint, 900 px
-CSS = "<style>" + DATA_ROWS_CSS + """
-.home7{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start;max-width:1104px;margin:0 auto;padding:24px 16px 48px}
+#: D7 AND O2 (format G) ON THE DESIGN SYSTEM'S TOKENS ONLY: colours var(--oi-*), sizes var(--oi-fs-*), radii 12 / 16 /
+#: 999, spacing 4 – 24, rows 44 – 48; the one breakpoint, 900 px
+CSS = """<style>
+.home7{display:block;max-width:1104px;margin:0 auto;padding:24px 16px 48px}
 .dl7{max-width:1104px;margin:0 auto;padding:0 16px}
 .hd7{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}.hd7 h2{margin:0;font-size:var(--oi-fs-lg);font-weight:600}
 .st7{color:var(--oi-dim);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums}
-.sb7{display:flex;align-items:center;gap:8px;margin:16px 0 8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
-.sb7 em{font-style:normal;color:var(--oi-sub);font-variant-numeric:tabular-nums}.hd7+.sb7{margin-top:0}
+/* the Market Outlook (O2, format G): Overall on its line, one cell per class, each a target */
+.ol9{margin:0 0 24px}.ol9 .oh9{align-items:center;gap:4px;margin-bottom:8px}
+.ov9{display:flex;align-items:center;gap:12px;min-height:44px;margin:0 -12px 4px;padding:0 12px;border-radius:12px;color:var(--oi-text);text-decoration:none}
+a.ov9:hover,a.ov9:active,a.gc9:hover,a.gc9:active{background:var(--oi-raise)}
+.ov9 .pn9{display:inline;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.ow9{font-size:var(--oi-fs-lg);font-weight:600}.ov9 .cv9{margin-left:auto}
+.g9{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--oi-panel);border-radius:16px;overflow:hidden}
+.gc9{display:flex;flex-direction:column;gap:4px;padding:12px;min-height:44px;color:var(--oi-text);text-decoration:none}
+.gc9+.gc9{border-left:1px solid var(--oi-line)}
+.pn9{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);line-height:20px}
+.cv9{font-style:normal;color:var(--oi-dim)}
+.pw9{font-size:var(--oi-fs-md);font-weight:600;line-height:20px;white-space:nowrap}
+.w9dn{color:var(--oi-down)}.w9up{color:var(--oi-up)}.w9nt{color:var(--oi-soft)}.w9nr{color:var(--oi-sub)}.w9off{color:var(--oi-dim)}
+/* the Trade Signals: the Ready beside the Watching on a computer */
+.ti7{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px;align-items:start}.ti7 .hd7{grid-column:1/3}
+.ti7:not(:has(.tr7)) .tw7{grid-column:1/3}
+.sb7{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
+.sb7 em{font-style:normal;color:var(--oi-sub);font-variant-numeric:tabular-nums}
 .ls7{border-radius:16px;background:var(--oi-panel);overflow:hidden}
 .rd7,.wt7{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--oi-line);color:var(--oi-text);text-decoration:none}
 .wt7{min-height:48px;padding:8px 16px}.ls7>a:last-of-type{border-bottom:0}.wt7[hidden]{display:none}
@@ -292,18 +315,20 @@ CSS = "<style>" + DATA_ROWS_CSS + """
 .pl7 b{font-weight:500;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums;white-space:nowrap}
 .all7{display:flex;width:100%;justify-content:space-between;align-items:center;min-height:48px;padding:0 16px;border:0;border-top:1px solid var(--oi-line);background:none;color:var(--oi-soft);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer}
 .all7 i{font-style:normal;color:var(--oi-sub)}
-.rg7{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rg7{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .rg7 .rd7{border-radius:16px;background:var(--oi-panel);border-bottom:0}
-.rg7:has(>:only-child){grid-template-columns:minmax(0,1fr)}
 .cnt7{display:none}
 .rd7.mute .nm7 b,.rd7.mute .px7 b,.rd7.mute .pl7 b{color:var(--oi-soft);font-weight:500}.rd7.mute .nm7 em,.rd7.mute .pl7 em{color:var(--oi-dim)}
 .rd7.mute .pill.side{opacity:.6}
-.ol7 .bx7{border-radius:16px;background:var(--oi-panel);padding:4px 16px;margin:0 0 12px}
-.bx7.un .dq:last-child{border-bottom:0}.bx7.un .dq .s{color:var(--oi-text)}.bx7.un .dq>summary{min-height:48px}
 @media (max-width:899px){
- .home7{display:flex;flex-direction:column;gap:24px;padding:16px}.home7>main,.home7>aside{min-width:0;width:100%}
+ .home7{padding:16px}
+ .ol9{margin:0 0 16px}
+ .g9{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:none;border-radius:0;overflow:visible}
+ .gc9{padding:8px 12px;gap:2px;background:var(--oi-panel);border-radius:12px}.gc9+.gc9{border-left:0}
+ .gc9 .pn9{font-size:var(--oi-fs-xs);line-height:16px}.pw9{white-space:normal}
+ .ti7{display:block}.tw7{margin-top:16px}.hd7+.tw7{margin-top:0}
  .rg7.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.rg7.car::-webkit-scrollbar{display:none}
- .rg7.car .rd7{flex:0 0 84%;min-width:0;max-width:84%;scroll-snap-align:start}.rg7:not(.car){grid-template-columns:minmax(0,1fr)}
+ .rg7.car .rd7{flex:0 0 84%;min-width:0;max-width:84%;scroll-snap-align:start}
  .cnt7{display:inline}.hd7 .st7{flex-basis:100%}
  .pl7{grid-column:1/4;grid-template-columns:repeat(3,minmax(0,1fr))}
 }

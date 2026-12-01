@@ -128,6 +128,22 @@ def views(state: str) -> list:
 STATES = ("none", "watching", "one", "several", "out", "stale")
 
 
+def outlook(at_ms=None) -> dict:
+    """THE INTERPRETATION BRICK'S DOCUMENT of a scene (`home_page.OUTLOOK_FILE`): framing 84's words of 1 Dec 05:00 UTC
+    (`84-interpretation-marche/mesure/states.json`), on the four classes of « Market Outlook, GO » — dated the morning
+    of the capture's day, so that it is the day's reading at the scene's instant."""
+    cap, _b, _f = real()
+    at = at_ms if at_ms is not None else cap["t_ms"] // 86_400_000 * 86_400_000 + 5 * 3_600_000
+    return {"at_ms": at, "overall": {"word": "Broad weakness"},
+            "classes": {"Crypto": {"word": "Downtrend", "lead": None},
+                        "Stocks": {"word": "Broad weakness", "lead": None},
+                        "Commodities": {"word": "Downtrend", "lead": None},
+                        "FX": {"word": "Downtrend", "lead": "xyz:EUR"}}}
+
+
+OUTLOOK = outlook()
+
+
 def doc(state: str) -> dict:
     """The pass's document (`home_ideas.VIEWS`) of a scene."""
     return {"system_id": RULES["id"], "version": RULES["version"], "close_ms": close_ms(),
@@ -147,5 +163,5 @@ def page(state: str) -> str:
                           closed_ms=close_ms() if state != "stale" else None)
     #: « NONE » IS THE HOME AS SERVED TODAY: no pass has written its views — unknown, never « nothing qualified »
     got["unread"] = state == "none"
-    return home_page.page(got, rows(), updated_ms=close_ms() if state != "none" else None, checked_ms=t, now_ms=now,
+    return home_page.page(got, OUTLOOK, updated_ms=close_ms() if state != "none" else None, checked_ms=t, now_ms=now,
                           current=current)
