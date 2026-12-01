@@ -586,27 +586,34 @@ def _late_gold():
                   universe="Commodities")
 
 
-def test_a_ready_past_its_zone_toward_the_target_is_no_ready_on_the_home():
-    """Finding 1 (D6: « Terminée → plus une Ready ; on ne court pas après le prix »): GOLD short, its zone $3,645–3,660,
-    the price $3,632.3 past its far edge — the hour's candle touched past W, it ends `late`: never « Out of zone »."""
+def test_the_home_decides_no_end_a_ready_past_its_zone_toward_the_target_stays_out_of_zone():
+    """D6, Q-LATE-PRICE, O59 (coordinator, 2026-12-01: « La Home ne décide aucune fin »): GOLD short, its zone
+    $3,645–3,660, the live price $3,632.3 past its far edge — `late` is judged on the closed 1h candles by the engine's
+    hourly pass, never by the display: until that pass ends it, the Ready stays, « Out of zone », not executable, no
+    Copy trade, out of the count of those in zone (O62)."""
     got = home_ideas.read([_late_gold()] + S.views("one"), S.prices(), S.RULES, current=True)
-    assert [x["coin"] for x in got["ready"]] == ["PAXG"] and got["counts"] == {"ready": 1, "executable": 1}
+    gold = next(x for x in got["ready"] if x["coin"] == "xyz:GOLD")
+    assert (gold["zone"]["state"], gold["zone"]["toward"]) == ("out", "target")
+    assert got["counts"] == {"ready": 2, "executable": 1}
+    html = home_page.page(got, S.rows(), updated_ms=S.close_ms(), checked_ms=S.real()[0]["t_ms"],
+                          now_ms=S.real()[0]["t_ms"] + 60_000, current=True)
+    card = next(c for c in _cards(html) if "/asset/xyz-gold/" in c)
+    assert 'class="rd7 mute"' in card and "Out of zone" in card and "In zone" not in card and "Copy trade" not in html
 
 
-def test_a_ready_whose_stop_the_price_has_passed_is_no_ready_on_the_home():
-    """Finding 1, its neighbour: AAVE short, stop $92.00, the price $92.522 — its stop touched, the idea ended."""
+def test_the_home_decides_no_end_a_ready_past_its_stop_stays_out_of_zone():
+    """AAVE short, stop $92.00, the live price $92.522: the stop's end is the engine's, on a closed hour."""
     stopped = S.view("AAVE", "short", hx.BOUNCE, "93.00", elements={}, atr="0.2",
                      plan=S.plan("short", close="91.00", worst="89.00", stop="92.00", target="84.00"))
     got = home_ideas.read([stopped], S.prices(), S.RULES, current=True)
-    assert got["ready"] == [] and got["counts"] == {"ready": 0, "executable": 0}
-    #: ITS PRICE NOT CURRENT: nothing judged on it — « not checked », never removed on a stale price
-    stale = home_ideas.read([stopped], S.prices(), S.RULES, current=False)
-    assert [x["zone"]["state"] for x in stale["ready"]] == ["not_checked"]
+    assert [(x["coin"], x["zone"]["state"]) for x in got["ready"]] == [("AAVE", "out")]
+    assert got["counts"] == {"ready": 1, "executable": 0}
+    assert not hasattr(home_ideas, "_ended")                              # no end rule of the display's own
 
 
-def test_out_of_zone_on_the_home_is_only_toward_the_stop():
-    for x in _read("out")["ready"]:
-        assert x["zone"]["state"] == "out" and x["zone"]["toward"] == "stop", x["coin"]
+def test_out_of_zone_says_both_sides():
+    got = home_ideas.read([_late_gold()] + S.views("out"), S.prices(), S.RULES, current=True)
+    assert {x["zone"]["toward"] for x in got["ready"] if x["zone"]["state"] == "out"} == {"stop", "target"}
 
 
 def test_unread_views_say_signals_unavailable_never_no_signals(tmp_path):

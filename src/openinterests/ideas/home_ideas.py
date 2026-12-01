@@ -123,12 +123,10 @@ def read(views: list, prices: dict, rules: dict, *, current: bool, now_ms: "int 
         return {"coin": v["coin"], "identity": v.get("identity"), "side": v["side"], "scenario": v["scenario"],
                 "level": v["level"], "price": price, "pct": _pct(price, v["level"]), "universe": v.get("universe")}
 
-    #: AN END THE CURRENT PRICE ALREADY SAYS IS NO READY (ergonomics review of faff0cc0, finding 1; D6: « Terminée →
-    #: plus une Ready ; on ne court pas après le prix »): past the zone's far edge toward the target — the hour's candle
-    #: touched past W, it ends `late` — or at or past its stop — touched. Only on a current price: a stale one judges
-    #: nothing (« not checked »)
-    kept = [v for v in sel["ready"] if not (current and prices.get(v["coin"]) is not None
-                                            and _ended(v["plan"], v["side"], prices[v["coin"]]))]
+    #: THE HOME DECIDES NO END (D6; Q-LATE-PRICE: `late` is judged on the closed 1h candles; O59: the display never
+    #: changes a trading rule): a Ready whose live price is out of its zone, on either side, stays « Out of zone », not
+    #: executable, out of O62's count — it leaves when the engine's hourly pass has ended it
+    kept = sel["ready"]
     ready = [dict(item(v), plan=v["plan"], zone=_zone(v["plan"], v["side"], prices.get(v["coin"]), current))
              for v in kept]
     ready.sort(key=lambda x: x["zone"]["state"] != IN)                     # stable: the engine's order in each group
@@ -142,15 +140,6 @@ def read(views: list, prices: dict, rules: dict, *, current: bool, now_ms: "int 
     live = {x["coin"]: x["price"] for x in ready if x["price"] is not None} if current else {}
     counts = hx.ready_counts([dict(v, execution=None) for v in kept], live)["overall"]
     return {"ready": ready, "watching": watching, "shown": n, "counts": counts, "late": late}
-
-
-def _ended(plan: dict, side: str, price) -> bool:
-    """Does the price say this Ready has ended: past its zone's far edge toward the target (`hypotheses.execution`'s
-    « toward the target »: `late`), or at or past its stop?"""
-    if hx.execution(plan, side, price)["toward"] == "target":
-        return True
-    p, stop = D(str(price)), plan.get("stop")
-    return stop is not None and (p <= stop if side == "long" else p >= stop)
 
 
 def watch_words(x: dict, price_text) -> str:

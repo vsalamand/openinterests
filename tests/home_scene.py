@@ -92,7 +92,8 @@ OUT_KPEPE = plan("short", close="0.003440", worst="0.003400", stop="0.003550", t
 OUT_SOL = plan("long", close="72.00", worst="73.50", stop="69.00", target="80.00")            # long, toward its stop
 #: GOLD JUST ABOVE ITS ZONE, TOWARD ITS STOP (0.1 %): it lives and may come back in
 OUT_GOLD = plan("short", close="3630.0", worst="3615.0", stop="3680.0", target="3540.0")
-#: PAST THE ZONE'S FAR EDGE TOWARD THE TARGET: the hour's candle touched past W — it ends `late`, no Ready any more
+#: PAST THE ZONE'S FAR EDGE TOWARD THE TARGET: « Out of zone » until the engine's hourly pass ends it (`late`, on a
+#: closed 1h candle) — the Home decides no end (D6, Q-LATE-PRICE, O59)
 LATE_GOLD = plan("short", close="3660.0", worst="3645.0", stop="3700.0", target="3560.0")
 
 
@@ -109,7 +110,7 @@ def ready_views(state: str) -> list:
         return [paxg, aave, kpepe, gold]
     if state == "out":
         sol = view("SOL", "long", hx.BREAK, "71.50", elements={"a": F, "b": F, "c": F}, atr="0.5", plan=OUT_SOL)
-        gold = view("xyz:GOLD", "short", hx.BOUNCE, "3650.0", elements={"a": N}, atr="0.2", plan=OUT_GOLD,
+        gold = view("xyz:GOLD", "short", hx.BOUNCE, "3650.0", elements={"a": N}, atr="0.2", plan=LATE_GOLD,
                     universe="Commodities")
         return [aave, kpepe, sol, gold]
     return []
