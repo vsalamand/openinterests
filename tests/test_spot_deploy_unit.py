@@ -25,10 +25,10 @@ def test_the_collector_stays_out_of_the_footprint_only_the_engine_s_spot_reads_a
     the collector decides no order — its unit, its script, its collector and its store leave the footprint.
     What stays is what the strategies' engine reads (the lists and the live reads) and the data beside them.
     Since the aggregated spot CVD (#975, 2026-10-15), the live reads import the spot store's READER
-    (`spot.store.read`, Coinbase's 4h measures): that module joins the import closure; the collector's unit and
-    script stay out."""
+    (`spot.store.read`, Coinbase's 4h measures): that module joins the import closure, and since framing 83 the one
+    rule every surface sums the venues by (`spot.flow`); the collector's unit and script stay out."""
     assert sorted(n for n in campaign.modules_digest() if "spot" in n) == [
         "market/spot/__init__.py", "market/spot/binance_spot.json", "market/spot/coinbase_trades.json",
-        "market/spot/coinbase_usd.json", "market/spot/lists.py", "market/spot/live.py",
+        "market/spot/coinbase_usd.json", "market/spot/flow.py", "market/spot/lists.py", "market/spot/live.py",
         "market/spot/store.py"]
     assert not [n for n in campaign.modules_digest() if "spot-trades" in n or "spot_trades" in n or "spot_collect" in n]

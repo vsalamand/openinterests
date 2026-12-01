@@ -273,6 +273,17 @@ def _na(name: str, period=None) -> str:
     return f'<div class="mr"{p}><span class="mn">{h(name)}</span><span class="mv">{NOT_READ}</span></div>'
 
 
+def spot_market(coin: "str | None") -> bool:
+    """A BINANCE SPOT MARKET FOR THE COIN, as the facts pass reads it (Markets' section included, framing 83): the Pressure
+    question's test, Markets' and the Data tab's — its reading weighs the spot share against Binance spot's own volume
+    (`readings.SPOT_FLOOR`), so a market Coinbase alone reads shows its CVD Spot in Markets, named « Coinbase », and has
+    no Pressure question, as before."""
+    if not coin:
+        return False
+    from openinterests.market import binance
+    return binance.facts_spot_symbol(coin) is not None
+
+
 def _cvd_live(f: dict, w: str, cvd_pair, perps_end) -> bool:
     """IS THE PERIOD'S PRESSURE FINISHED BY THE BROWSER: the 24h spot CVD the pass lacks, read from Binance, crossed with
     the pass's perps share over the same window (`perps_end`)."""
@@ -287,7 +298,8 @@ def _quiet(f: dict, w: str, *, coin, books, cvd_pair, perps_end) -> str:
     every question that applies are read and none fires. A line the browser still reads (the book, the 24h spot CVD)
     makes it wait hidden (`data-wait`): shown when every such read turns usual, removed when one fails or turns
     notable (`ui.LIVE_JS`, `oiIQ`)."""
-    lines = readings.interpret(f, w, coin=coin, spot_market=cvd_pair is not None)
+    lines = readings.interpret(f, w, coin=coin, spot_market=cvd_pair is not None or spot_market(coin)
+                               or bool(f.get("spot_cvd_source")))
     waits = (["book"] if books else []) + (["cvd"] if _cvd_live(f, w, cvd_pair, perps_end) else [])
     held = {"book": "book", "cvd": "pressure"}
     #: THE LINES STILL READ count by what the server knows of them: notable already (the funding's), or to wait for
@@ -309,11 +321,14 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
     the measures it is read from, in the fixed order. `perps_end`: the instant the hourly pass's windows end (its last
     closed hour), the perps' CVD share's."""
     from openinterests.market import readings as rd
+    from openinterests.market.spot import flow
 
     def at(m, w):
         return (f.get(m) or {}).get(w)
-    #: NO BINANCE SPOT MARKET (`cvd_pair` None): no Pressure question, as a HIP-3 market (lot 2, third review)
-    mark, crypto = f.get("mark"), rd.has_pressure(f, cvd_pair is not None)
+    #: NO SPOT VENUE READ (no Binance spot pair, no CVD Spot read on Coinbase alone): no Pressure question, as a HIP-3
+    #: market (lot 2, third review); a market Coinbase alone reads has it, as Markets shows its CVD (framing 83, O74)
+    mark, crypto = f.get("mark"), rd.has_pressure(f, cvd_pair is not None or spot_market(coin)
+                                                 or bool(f.get("spot_cvd_source")))
     out = []
     #: PRICE, ON THE DAY: its levels with the price's distance, then ADX and RSI on each unit read
     lv, rows = f.get("levels") or {}, []
@@ -368,9 +383,21 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                 label = f"{name} · {w}"
                 if x is not None:
                     #: ITS SHARE SIGNED, AS MARKETS WRITES IT (`columns.value_text`; audit of 2026-11-21: « 21.0% »
-                    #: beside −$26.4M where Markets wrote −21.0%)
-                    rows.append(_mr(label, h(columns.value_text(m, x)), f"{h(columns.value_text(share, y))} of vol."
-                                    if y is not None else "", w, _tone(x)))
+                    #: beside −$26.4M where Markets wrote −21.0%); THE PERIOD'S SPOT VENUES BEHIND A ⓘ BESIDE ITS NAME,
+                    #: never in clear (Vincent, 2026-12-01: « cache les toujours derrière des i »; framing 83, O74:
+                    #: « Binance + Coinbase », « Binance », « Coinbase »)
+                    row = _mr(label, h(columns.value_text(m, x)), f"{h(columns.value_text(share, y))} of vol."
+                              if y is not None else "", w, _tone(x))
+                    venue = flow.short((f.get("spot_cvd_source") or {}).get(w)) if m == "spot_cvd" else None
+                    if venue:
+                        #: AND THE VOLUME ITS SHARE IS OF (ergonomics review, 2026-12-01: « Volume Spot $ » below is
+                        #: Binance spot's alone, the share's base the venues' summed volume — said here, one tap away)
+                        base = (f.get("spot_cvd_volume") or {}).get(w)
+                        tip = venue + (f" · volume {ui.money_short(base)}" if base is not None else "")
+                        row = row.replace(f'<span class="mn">{h(label)}</span>',
+                                          f'<span class="mn">{h(label)}{ui.info(tip)}</span>', 1)
+                    rows.append(row)
+
                 elif m == "spot_cvd" and w == "24h" and cvd_pair:
                     #: THE BROWSER'S OWN READ, the same venue and period, only without the facts pass's: its share
                     #: written in the aside before it (`data-dq`), « Not available » on a failure
@@ -400,7 +427,10 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                                           "fail": rd.said(rd.NOT_AVAILABLE, rd.NA)},
                              f' data-end="{perps_end}" data-floor="{floor}"')
             lines.append(_said(rd.pressure(f, w), w, live))
-        out.append(("pressure", "".join(lines), rows, "Binance only (spot, USDⓈ-M perps)"))
+        #: THE VENUES READ, NAMED (framing 83): the spot's as each period's row says them, the perps' Binance USDⓈ-M
+        coinbase = any("Coinbase" in str(x) for x in (f.get("spot_cvd_source") or {}).values())
+        out.append(("pressure", "".join(lines), rows, "Binance spot and perps, Coinbase spot" if coinbase
+                    else "Binance only (spot, USDⓈ-M perps)"))
     #: VOLATILITY ON THE DAY, against its 90 days
     vol, vx = at("volatility", "1D"), at("volatility_x", "90d")
     rows = [_mr("Volatility · 1D", h(columns.value_text("volatility", vol)))] if vol is not None else []
@@ -431,8 +461,9 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     opening on Markets' timeframe and changing this tab alone; then the questions in their fixed order — Price ·
     Activity · Positioning change · Spot / perps pressure (crypto only) · Volatility · Book & funding —, each collapsed
     to ONE interpretation in words (`readings`), white when its rule holds, grey when usual, dimmer when not available;
-    a tap opens its measures with their values, then one discreet « Source · … » line. No source elsewhere; the ⓘ only
-    for a warning. A value not read is never shown as zero."""
+    a tap opens its measures with their values, then one discreet « Source » line, its venues behind its ⓘ. The ⓘ for a
+    warning, and for a source (Vincent, 2026-12-01: « pour les sources, cache les toujours derrière des i »): a period's
+    spot venues beside its CVD Spot. A value not read is never shown as zero."""
     if f is None:
         return ""
     from openinterests.market import metrics as reg
@@ -449,7 +480,9 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
         info = (f'<button type="button" class="dfi" data-sheet="oidat-positioning" aria-label="{h(name)}">'
                 f'{ui.ICON_INFO}</button>' if q == "positioning" else "")
         qs.append(f'<details class="dq" data-q="{q}"><summary><span class="q">{h(name)}{info}</span>{line}{DQ_CHEV}'
-                  f'</summary><div class="dm">{"".join(rows)}<div class="msrc">Source · {h(src)}</div></div></details>')
+                  #: ITS SOURCE BEHIND A ⓘ, NEVER IN CLEAR (Vincent, 2026-12-01: « pour les sources, cache les toujours
+                  #: derrière des i »)
+                  f'</summary><div class="dm">{"".join(rows)}<div class="msrc">Source{ui.info(src)}</div></div></details>')
     crypto = f.get("type") == "Crypto"
     common = reg.FAMILY["positioning"]["readings"] if crypto else ()
     sheet = ui.sheet("oidat-positioning", "Positioning change", f'<p class="fq">{h(readings.POSITIONING_WARNING)}</p>'
@@ -2863,6 +2896,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .page.tri{display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;padding:0}
  .lp{display:block;position:sticky;top:67px;align-self:start;max-height:calc(100vh - 67px);overflow:auto;border-right:1px solid var(--oi-line)}
  .lp .board{display:block;margin-top:0}.lp .rd,.lp .board>.rd{display:block}.lp .row{padding-left:6px;padding-right:12px}
+ .lp .cdsc{white-space:normal}
  .tri .chartbox{height:540px}
  /* THE NARROW CENTRE OF THREE COLUMNS: the figures under the name, the Mark beside two rows of the four others */
  .dh.pf .hrow{gap:12px 14px}

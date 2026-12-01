@@ -35,9 +35,9 @@ def test_a_metric_always_on_the_daily_candles_its_three_words():
         "Volatility", ("1D",), "1D", "Hyperliquid", "Daily price swing, 14 days")
     assert "volatility" in columns.FROM_FACTS
     assert [columns.tf_window("volatility", tf) for tf in columns.TIMEFRAMES] == ["1D", "1D", "1D", "1D"]
-    #: three or four words, each; a venue other than Hyperliquid said after them (metrics mandate §1.2: « Binance »)
-    assert all(len(x["desc"].split(" · ")[0].split()) <= 5 for x in columns.METRICS.values())
-    assert all(x["desc"].endswith(" · Binance") == (x["source"] == "Binance") for x in columns.METRICS.values())
+    #: three or four words, each; NO VENUE IN CLEAR (Vincent, 2026-12-01: « cache les toujours derrière des i »)
+    assert all(len(x["desc"].split()) <= 5 for x in columns.METRICS.values())
+    assert not [m for m, x in columns.METRICS.items() if any(v in x["desc"] for v in ("Binance", "Coinbase"))]
 
 
 def test_its_value_a_percent_with_one_decimal_never_toned():
@@ -53,7 +53,7 @@ def test_the_column_ranks_the_markets_read_its_header_without_unit():
     head = page.split('class="chd"')[1].split('class="row')[0]
     assert "> Volatility Daily price swing" in text(head) and "cmeta" not in head and "1D" not in text(head)
     assert '<div class="cdsc">Daily price swing, 14 days</div>' in head
-    assert "2 markets · Hyperliquid" in text(page)
+    assert "2 markets" in text(page) and "Hyperliquid" not in text(page)
     #: WHATEVER THE BAR: 4h and 7d read the Daily too
     for tf in ("4h", "7d"):
         assert '<div class="px cv">9.0%</div>' in board({"tf": tf, "types": [], "where": []}), tf

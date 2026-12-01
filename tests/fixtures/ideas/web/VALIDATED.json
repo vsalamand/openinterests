@@ -2,9 +2,9 @@
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
   "library-list": "39400baad30a1f3af33189c82adec56cf562beb4bae72c065c52cd5ee41e6564",
-  "playbook-builder": "47c9c2e3dc06335c297cca7c7c055f1212026fa4094bf191480461fa19345efc",
+  "playbook-builder": "4ddb410ccffd0c00b9ef9a182433d978fb9916b9956b93167746ba2d3ec9b1fd",
   "playbook-fiche": "0fb4d6117d7552be7e2138c771533d4668c2234732bc8c84dde4e099847836e9",
-  "playbook-new": "3c4720406124c089125b973d93382f99aeac924aa725ebc3586f9db55850570a",
+  "playbook-new": "cf3a0c56a14226b198f17b626ef11838ea997c3c10acdbc702b19a7dfefd1feb",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -319,5 +319,17 @@
   "from": "PR #1558, écrans construits des lots 1 et 2 (page https://claude.ai/artifact/DLkBXLDWKdKbDoqvBHBcNt, 2026-11-27)",
   "head": "c1608a0e",
   "status": "validated by Vincent, 2026-11-27"
+ },
+ "flow-coverage-83": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« OK sur 0ba2229a. »",
+  "pages": [
+   "playbook-builder",
+   "playbook-new"
+  ],
+  "from": "Couverture des flux, page https://claude.ai/artifact/TSxkRQpGYnBRYmGZ4qXAJx v2 (83-couverture-flux/validation.html), 2026-12-01",
+  "head": "0ba2229a",
+  "status": "validated by Vincent, 2026-12-01"
  }
 }

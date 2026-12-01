@@ -31,7 +31,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from openinterests.market.binance import SPOT_HOST
-from openinterests.market.spot import lists, store
+from openinterests.market.spot import flow, lists, store
 
 #: THE COINBASE PRODUCTS WHOSE TRADES ARE COLLECTED (the versioned list the collector reads; never the collector)
 COLLECTED = json.loads((lists._HERE / "coinbase_trades.json").read_text(encoding="utf-8"))["products"]
@@ -59,36 +59,19 @@ def _get(url: str):
         return json.loads(r.read())
 
 
-def cvd(pair: str, *, now_ms: int, get) -> "dict | None":
-    """`{usd, close_ms}` over the six 4h candles closed by `now_ms`, or None (fewer, or a gap)."""
-    rows = [k for k in get(KLINES.format(pair)) if int(k[0]) + H4 <= now_ms][-6:]
-    if len(rows) < 6 or any(int(b[0]) - int(a[0]) != H4 for a, b in zip(rows, rows[1:])):
-        return None
-    usd = sum((2 * D(str(k[10])) - D(str(k[7])) for k in rows), D(0))
-    volume = sum((D(str(k[7])) for k in rows), D(0))
-    return {"usd": f"{usd.normalize():f}", "volume": f"{volume.normalize():f}", "close_ms": int(rows[-1][0]) + H4}
+def binance_4h(pair: str, *, now_ms: int, get) -> dict:
+    """Binance spot's `{open: (delta $, volume $)}` of its 4h candles closed by `now_ms` (one klines request)."""
+    return {int(k[0]): (2 * D(str(k[10])) - D(str(k[7])), D(str(k[7])))
+            for k in get(KLINES.format(pair)) if int(k[0]) + H4 <= now_ms}
 
 
 def _text(x: D) -> str:
     return f"{x.normalize():f}" if x else "0"
 
 
-def coinbase_window(spot_root, product: str, close_ms: int) -> "dict | None":
-    """Coinbase's `{usd, volume, close_ms}` over the six 4h candles closed by `close_ms`, from the collector's 4h
-    measures; None when one of them is missing — a gap, a window still pending, or not collected yet."""
-    measures = store.read(spot_root, "coinbase", "4h", product)[0]
-    opens = [close_ms - (6 - i) * H4 for i in range(6)]
-    if not all(t in measures for t in opens):
-        return None
-    rows = [measures[t] for t in opens]
-    usd = sum((D(m["taker_buy_quote"]) - D(m["taker_sell_quote"]) for m in rows), D(0))
-    volume = sum((D(m["quote_volume"]) for m in rows), D(0))
-    return {"usd": _text(usd), "volume": _text(volume), "close_ms": close_ms}
-
-
 def coinbase_flows(spot_root, product: str) -> dict:
-    """`{"3600" | "14400": {from, flows}}`: Coinbase's signed dollar flow, whole, of its last `SERIES` closed 1h and
-    4h candles, from the first one kept; a candle it does not hold (a gap, pending) is None, never a zero."""
+    """`{"3600" | "14400": {from, flows}}`: Coinbase's signed dollar flow, unrounded — the pane sums it with Binance
+    spot's as Markets does (`spot.flow`) —, of its last `SERIES` closed 1h and 4h candles, from the first one kept; a candle it does not hold (a gap, pending) is None, never a zero."""
     out = {}
     for period in ("1h", "4h"):
         measures, step = store.read(spot_root, "coinbase", period, product)[0], store.PERIODS[period]
@@ -98,23 +81,9 @@ def coinbase_flows(spot_root, product: str) -> dict:
         first = max(min(measures), last - (SERIES - 1) * step)
         out[str(step // 1000)] = {"from": first, "flows": [
             None if t not in measures else
-            int((D(measures[t]["taker_buy_quote"]) - D(measures[t]["taker_sell_quote"])).to_integral_value())
+            float(D(measures[t]["taker_buy_quote"]) - D(measures[t]["taker_sell_quote"]))
             for t in range(first, last + step, step)]}
     return out
-
-
-def combine(windows: dict) -> "dict | None":
-    """THE RULE over `{venue: window | None}` of the venues that read the market's taker side: all complete on the
-    same close → their sum, `venues` naming them; else Binance spot alone when complete; else None."""
-    listed = [v for v in CVD_VENUES if v in windows]
-    done = [v for v in listed if windows[v] is not None]
-    if done and done == listed and len({windows[v]["close_ms"] for v in done}) == 1:
-        return {"usd": _text(sum((D(windows[v]["usd"]) for v in done), D(0))),
-                "volume": _text(sum((D(windows[v]["volume"]) for v in done), D(0))),
-                "close_ms": windows[done[0]]["close_ms"], "venues": done}
-    if windows.get("binance-spot") is not None:
-        return {**windows["binance-spot"], "venues": ["binance-spot"]}
-    return None
 
 
 def source_name(c: "dict | None") -> "str | None":
@@ -148,23 +117,25 @@ def _read_one(coin: str, *, now_ms: int, get, spot_root=None) -> dict:
     if not found:
         return {"covered": False, "cvd": None, "book": None}
     out = {"covered": True, "cvd": None, "book": None}
-    windows, close, flows = {}, now_ms // H4 * H4, None
+    #: THE WINDOW W, THE SIX 4H CANDLES CLOSED BY THE LAST 4H CLOSE, AND THE ONE RULE OF EVERY SURFACE (`spot.flow`,
+    #: framing 83, O74): every venue that reads the market whole on W summed, else Binance spot alone, else Coinbase alone
+    #: where Binance lists no pair, else unknown — Binance spot unread keeps the last good value
+    close, flows, series = now_ms // H4 * H4, None, {}
     if "binance-spot" in found:
         try:
-            windows["binance-spot"] = cvd(found["binance-spot"][0], now_ms=now_ms, get=get)
+            series[flow.BINANCE] = binance_4h(found["binance-spot"][0], now_ms=now_ms, get=get)
         except Exception:                                   # noqa: BLE001 — unknown, never a zero
-            windows["binance-spot"] = None
-        close = (windows["binance-spot"] or {}).get("close_ms", close)
+            series[flow.BINANCE] = "Binance spot not read"
     if "coinbase" in found and coin in COLLECTED:
         product = found["coinbase"][0]
         try:
-            windows["coinbase"] = coinbase_window(spot_dir(spot_root), product, close)
+            series[flow.COINBASE] = flow.coinbase_series(spot_dir(spot_root), product, "4h")
             flows = coinbase_flows(spot_dir(spot_root), product) or None
         except Exception:                                   # noqa: BLE001 — an unreadable store: incomplete
-            windows["coinbase"] = None
-    if "binance-spot" in windows and windows["binance-spot"] is None:
-        windows = {"binance-spot": None}                    # Binance spot unread: the last good value is kept
-    out["cvd"] = combine(windows)
+            series[flow.COINBASE] = "Coinbase store not read"
+    got = flow.window(series, [close - (6 - i) * H4 for i in range(6)])
+    out["cvd"] = None if isinstance(got, str) else {"usd": _text(got["delta"]), "volume": _text(got["volume"]),
+                                                     "close_ms": close, "venues": got["venues"]}
     if out["cvd"] is not None and flows:
         out["cvd"]["flows"] = flows
     try:

@@ -176,6 +176,7 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
                      on_valued=on_valued,
                      #: EVERY OUTBOUND READ BY LAST_S: Binance's spot and USDⓈ-M, the other sources too
                      spot_rows=guarded(lambda *a, **k: mf.binance.spot_rows(*a, **k), due),
+                     markets_spot_rows=guarded(lambda *a, **k: mf.binance.facts_spot_rows(*a, **k), due),
                      perps_rows=guarded(lambda *a, **k: mf.usdm_rows(*a, **k), due),
                      readers=sources(due))
     finally:
