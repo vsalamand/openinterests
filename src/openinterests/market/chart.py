@@ -49,7 +49,8 @@ BAR_PX = 6
 
 
 def opened_on(tf_s: int, width: float) -> int:
-    """HOW MANY CANDLES A PAGE'S CHART `width` PX WIDE OPENS ON, ITS UNIT `tf_s` (the page's own rule, `oiDrawChart`)."""
+    """HOW MANY CANDLES A PAGE'S CHART `width` PX WIDE OPENS ON AT MOST, ITS UNIT `tf_s` (the page's own rule,
+    `oiDrawChart`): all of them while its candles stay in its unit's window's price range (`oiOpenedOn`, review 85)."""
     return max(FRAMES.get(tf_s, FRAMED), int(width // BAR_PX))
 #: THE LIVE PRICE LINE, ITS OWN COLOUR (Vincent, 2026-10-15: « indistinguable du stop »): the library colours it as
 #: the last candle — red as the stop, green as the Target —; the page's text white instead, long dashes (the plan's
@@ -57,6 +58,11 @@ def opened_on(tf_s: int, width: float) -> int:
 PRICE_LINE_COLOUR = "#F2F2F0"
 PRICE_LINE_STYLE = 3                                    # LineStyle.LargeDashed
 VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.production.js"
+#: THE EMAS' COLOURS (Vincent, 2026-12-01, on review 85's page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200
+#: jaune »): the lines, their legend and the Indicators menu alike, each a hue the product already draws — TradingView's
+#: red and blue (the Builder's charts), the yellow of a move's ends. The red is not the candles' nor the stop's
+#: (`--oi-down`), and the EMAs' lines are solid where the plan's are dashed or dotted
+EMA_COLOURS = {20: "#EF5350", 50: "#2196F3", 200: "#F0C541"}
 
 
 # -- the candles, kept from the detection -------------------------------------------------
@@ -476,13 +482,22 @@ function oiDrawChart(el, p, o) {
     //: the market's precision — the axis and the price labels as the page writes them
     //: EACH PRICE AT ITS OWN PRECISION (review of 4156e29e: 0.099999 read « $0.10000 » on a chart fixed at five
     //: decimals) — Hyperliquid's five significant figures, as the panel and the menu write it
-    localization: web ? {priceFormatter: function (x) { return oiPrice(x); }} : {},
+    //: NO TICK WRITTEN UNDER A LINE'S PRICE (review 85, Vincent's capture of 2026-12-01: « $0.097990 » over « $0.10000 »):
+    //: a tick of the axis within a label's height of a line's price label is left blank, as TradingView's axis does
+    localization: web ? {priceFormatter: function (x) { return oiPrice(x); },
+                         tickmarksPriceFormatter: function (xs) { return oiTicks(c, xs); }} : {},
     layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small},
     grid: {vertLines: {visible: false}, horzLines: {color: small ? "transparent" : "#161c25"}},
     //: the bottom margin leaves room for a letter under the lowest candle (A, C) — never clipped
     rightPriceScale: {visible: !small, borderVisible: false, scaleMargins: {top: .18, bottom: small ? .08 : .14}},
     timeScale: {visible: !small, borderVisible: false, rightOffset: small ? 4 : 10},
-    handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
+    handleScroll: !small, handleScale: !small,
+    //: THE CURSOR'S CROSS NEVER TAKEN FOR A LINE OF THE CHART (review 85: its dashes at $0.092483 read as a line without
+    //: a name beside the live price's): short dashes, dim, its labels on the blocks' grey — the price line's are long
+    //: and white
+    crosshair: web ? {mode: 0, vertLine: {color: "#55555A", style: 2, labelBackgroundColor: "#26262B"},
+                                horzLine: {color: "#55555A", style: 2, labelBackgroundColor: "#26262B"}}
+                   : {mode: small ? 2 : 0}});
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#4ADE80", downColor: "#FB7185", borderVisible: false,
     wickUpColor: "#4ADE80", wickDownColor: "#FB7185", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
     priceLineColor: "%(price_line_colour)s", priceLineStyle: %(price_line_style)d,
@@ -593,7 +608,8 @@ function oiDrawChart(el, p, o) {
     c.oiRoles[l.title] = l.role === "placed" ? "limit" : (l.role || "plan");
     c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: st[1], lineStyle: st[0], lineVisible: true,
       axisLabelVisible: l.axis !== false, title: web ? "" : title});
-    if (l.name) named.push({key: l.title, price: price, title: l.name}); });
+    //: EVERY LINE NAMED (review 85: a dashed line without a name read as an unknown level) — its own name, else its role's
+    named.push({key: l.title, price: price, title: l.name || l.title}); });
   //: AN OPEN POSITION'S STOP DRAGGED (framing 84; Vincent, 2026-11-30: « Garde le stop en vigueur identifiable jusqu'à la
   //: confirmation par Hyperliquid »): THE PRICE PROPOSED ITS OWN LINE (`oiPropose`), never the stop in force's — which
   //: stays where Hyperliquid's read puts it, named « Stop loss », dashed —: long dashes, « New stop », while it is chosen,
@@ -644,11 +660,53 @@ function oiDrawChart(el, p, o) {
   //: A PAGE'S CHART OPENS ON ONE CANDLE EVERY %(bar_px)d PX OF ITS WIDTH, NEVER FEWER THAN ITS UNIT'S WINDOW (Vincent,
   //: 2026-11-29: « le chart ne montre pas assez d'historique par défaut ») — a desktop's wider chart more history, a
   //: phone's its unit's window as before
-  var shown = p.shown || (small ? 30 : web ? Math.max(%(frames)s[tfs] || %(framed)d,
-                                                      Math.floor((el.clientWidth || 0) / %(bar_px)d)) : %(framed)d);
+  //: AS MUCH HISTORY AS ITS PRICE KEEPS READABLE (review 85, Vincent, 2026-12-01: « le chart mal dimensionné. Il est
+  //: entassé. C'est dur de distinguer le price action »): the candles of one every %(bar_px)d px at most, going back from its
+  //: unit's window only while each candle still meets the price range of that window and the plan's levels — a month
+  //: of a fall never squeezes the last two weeks into the axis' lower third; a market in a range keeps its whole
+  //: density. The history before is one scroll away; the frame is every candle in view, as any chart
+  var recent = %(frames)s[tfs] || %(framed)d;
+  var shown = p.shown || (small ? 30 : web ? oiOpenedOn(p.bars, recent, Math.floor((el.clientWidth || 0) / %(bar_px)d),
+                                                        oiPlanPrices(p)) : %(framed)d);
   //: NEVER BEFORE THE FIRST CANDLE (2026-10-06: BTC drawn squeezed to the right)
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
+}
+//: HOW MANY CANDLES A PAGE'S CHART OPENS ON (review 85): its unit's window `k`, then each older candle while it meets
+//: the price range of that window and of the plan's `extra` prices, `most` at most
+function oiOpenedOn(bars, k, most, extra) {
+  var n = bars.length, lo = Infinity, hi = -Infinity, i;
+  if (most <= k || n <= k) return Math.max(k, Math.min(most, n));
+  for (i = n - k; i < n; i++) { hi = Math.max(hi, bars[i].high); lo = Math.min(lo, bars[i].low); }
+  (extra || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
+  var count = k;
+  for (i = n - k - 1; i >= 0 && count < most && bars[i].low <= hi && bars[i].high >= lo; i--) count++;
+  return count;
+}
+//: THE PLAN'S PRICES AS ITS SERIES' PROVIDER FRAMES THEM (independent review of review 85: a far liquidation widened the
+//: history opened on, never in the frame): the stop and the Target once both are set, else the lines held and shown
+function oiPlanPrices(p) {
+  var ok = function (x) { return typeof x === "number" && isFinite(x) && x > 0; };
+  if (ok(p.stop)) return [p.stop, p.target_rule ? p.stop : p.target].filter(ok);
+  return oiShownHeld(p.held).map(function (l) { return l.price; }).filter(ok);
+}
+//: A TICK OF THE PRICE AXIS UNDER A LABEL, LEFT BLANK (review 85): the labels are the lines' drawn with their price on
+//: the axis — the plan's, the position's, the key levels — and the live price's
+var OI_LABEL_PX = 16;
+function oiTicks(c, xs) {
+  var s = c && c.oiSeries, ys = [];
+  if (s) try {
+    Object.keys(c.oiHeld || {}).forEach(function (k) { var o = c.oiHeld[k].options();
+      if (o.axisLabelVisible) ys.push(s.priceToCoordinate(o.price)); });
+    (c.oiLines || []).forEach(function (l) { if (l.axis && !l.held) ys.push(s.priceToCoordinate(l.price)); });
+    //: the stop proposed while it is dragged (framing 84), its own label on the axis
+    if (c.oiProp) ys.push(s.priceToCoordinate(c.oiProp.options().price));
+    var d = s.data();
+    if (c.oiLast && d.length) ys.push(s.priceToCoordinate(d[d.length - 1].close));
+  } catch (e) { ys = []; }
+  ys = ys.filter(function (y) { return y !== null; });
+  return xs.map(function (x) { var y = ys.length ? s.priceToCoordinate(x) : null;
+    return y !== null && ys.some(function (v) { return Math.abs(v - y) < OI_LABEL_PX; }) ? "" : oiPrice(x); });
 }
 """.replace("%(framed)d", str(FRAMED)).replace("%(bar_px)d", str(BAR_PX)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \
     .replace("%(price_line_colour)s", PRICE_LINE_COLOUR).replace("%(price_line_style)d", str(PRICE_LINE_STYLE))
@@ -845,7 +903,7 @@ function oiEmaOn(c) {
   var pts = (window.oiEmaNow || []).filter(function (x) { return c.oiBarTimes && c.oiBarTimes[x[0]]; });
   if (pts.length < 2) return;
   c.oiEma = c.addSeries(LightweightCharts.LineSeries, {color: "#c4a0ff", lineWidth: 1, priceLineVisible: false,
-    lastValueVisible: false, crosshairMarkerVisible: false});
+    lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: function () { return null; }});
   c.oiEma.setData(pts.map(function (x) { return {time: x[0], value: x[1]}; }));
 }
 function oiEmaCurve(points) {
@@ -858,7 +916,7 @@ window.oiHeldName = oiHeldName; window.oiEmaCurve = oiEmaCurve; window.oiEmaOn =
 //: browser as the unit is (`oi.ind`; EMA 20 and 50 until a choice). THE PRODUCT'S OWN EMA (`simulation.strategy_ema.ema`,
 //: the proposed « EMA n » limits' — TradingView's `ta.ema`): 2 ÷ (n + 1), seeded by the simple mean of the first n
 //: closes, its first point at the n-th candle; on the candles the chart holds, none when it holds fewer than n
-var OI_EMAS = [[20, "#F0A93B"], [50, "#58A6FF"], [200, "#C8C8C4"]];
+var OI_EMAS = %(emas)s;
 function oiEma(closes, n) {
   if (closes.length < n) return null;
   var a = 2 / (n + 1), v = 0, i;
@@ -889,8 +947,10 @@ function oiIndOn(c) {
   c.oiIndN = {};
   var on = oiIndShown();
   OI_EMAS.forEach(function (e) { if (on.indexOf(e[0]) < 0) return;
+    //: AN INDICATOR NEVER WIDENS THE FRAME (review 85: the EMA 200 at $0.13–0.22 squeezed ENA's candles into the axis'
+    //: lower third) — TradingView's « Scale price chart only »: out of the frame, it is cut
     c.oiIndN[e[0]] = c.addSeries(LightweightCharts.LineSeries, {color: e[1], lineWidth: 1, priceLineVisible: false,
-      lastValueVisible: false, crosshairMarkerVisible: false}); });
+      lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: function () { return null; }}); });
   oiIndData(c);
 }
 //: AN INDICATOR CHECKED OR UNCHECKED: kept, every chart of the page drawn again with it
@@ -1201,7 +1261,8 @@ function oiTimeframes(el, bar, p) {
       }).catch(function () {});
   }
 }
-""".replace("%(need)d", str(FRAMES[14400] + 10))
+""".replace("%(need)d", str(FRAMES[14400] + 10)).replace(
+    "%(emas)s", "[" + ", ".join(f'[{n}, "{c}"]' for n, c in EMA_COLOURS.items()) + "]")
 
 
 def _json(p: dict) -> str:

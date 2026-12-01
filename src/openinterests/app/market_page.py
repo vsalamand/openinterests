@@ -494,7 +494,7 @@ def chart_html(p) -> str:
                f'aria-haspopup="dialog">{INDICATORS_ICON}Indicators</button><span class="indl" id="oiindl"></span></div>'
                + ui.sheet("oiind", "", "".join(f'<button type="button" class="srow mrow" data-ema="{n}" '
                                              f'aria-pressed="false"><span>EMA {n}</span><b>✓</b></button>'
-                                             for n in (20, 50, 200))))
+                                             for n in chart.EMA_COLOURS)))
     return ('<div class="chartcard">' + bar + '<div class="chartbox" id="oichart"></div>' + cvd
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 
