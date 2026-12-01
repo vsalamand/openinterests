@@ -365,3 +365,17 @@ def test_the_next_rows_loaded_while_the_order_is_held_keep_it(tmp_path, browser)
     p.wait_for_function("document.querySelectorAll('.rd.ph [data-coin]').length>50")
     after = p.locator(".rd.ph [data-coin]").evaluate_all("rs=>rs.map(r=>r.dataset.coin)")
     assert after[:50] == before[:50]
+
+
+def test_back_from_an_asset_opened_from_a_tile_the_universe_is_still_the_tile_s(tmp_path, browser):
+    """Product review of dd902b39: from a tile, a market opened, then back — the tile's universe for the visit kept with
+    the theme and the place, never the bar kept on the server."""
+    scene = Scene(tmp_path)
+    url = scene.serve()
+    p = _open(browser, url + "?theme=trend&type=Stocks&col=1", width=390)
+    p.wait_for_selector('#oithemes .on[data-view="trend"]')
+    p.evaluate("window.dispatchEvent(new Event('pagehide'))")
+    p.goto(url)
+    p.wait_for_selector('#oithemes .on[data-view="trend"]')
+    assert p.evaluate("oiColumns.config().scope.types") == ["Stocks"]
+    assert columns.load(scene.root)["scope"]["types"] == []

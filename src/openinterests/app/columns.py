@@ -1790,9 +1790,11 @@ function pick(i){C.phone=i;TAB[C.view]=i;try{localStorage.setItem("oiTab."+C.vie
 //: under; on a common page that account is known with its part — the record applied then (`refresh`, `PEND`)
 function who(){return document.documentElement.getAttribute("data-account")||"";}
 var GONE=false;
-function kept(){if(D.only!=null||GONE)return;try{sessionStorage.setItem("oiBack",JSON.stringify({a:who(),v:C.view,y:window.scrollY,n:N}));}catch(x){}}
+function kept(){if(D.only!=null||GONE)return;try{sessionStorage.setItem("oiBack",JSON.stringify({a:who(),v:C.view,y:window.scrollY,n:N,t:VT}));}catch(x){}}
 var PEND=null;
-function apply(g){if(!g||!D.proposed[g.v])return false;if(g.v!==C.view){C.view=g.v;C.columns=JSON.parse(JSON.stringify(viewCols(C)));
+function apply(g){if(!g||!D.proposed[g.v])return false;
+  //: A TILE'S UNIVERSE FOR THE VISIT, back with its theme (product review of dd902b39)
+  if(g.t&&g.t.length){VT=g.t.slice();C.scope=Object.assign({},C.scope||{},{types:VT.slice()});}if(g.v!==C.view){C.view=g.v;C.columns=JSON.parse(JSON.stringify(viewCols(C)));
     C.phone=tabOf(C);if(C.phone==null)C.phone=landing();}
   N=g.n||{};return g.y?g:{y:0,n:N};}
 function restore(){if(D.only!=null)return false;var g=null;try{g=JSON.parse(sessionStorage.getItem("oiBack")||"null");}catch(x){}
