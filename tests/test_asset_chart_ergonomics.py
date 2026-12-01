@@ -236,7 +236,8 @@ def test_no_tick_of_the_price_axis_is_written_under_a_line_s_price_label():
 
 @pytest.mark.render
 def test_every_held_line_on_the_chart_has_its_name_on_the_chart():
-    held = [dict(x) for x in IDEA] + [{"price": 0.0968, "title": "Liquidation", "color": "#F0A93B"}]
+    #: each named by the payload the asset page sends (`market_page.held_lines`: « Liquidation »)
+    held = [dict(x) for x in IDEA] + [{"price": 0.0968, "title": "Liquidation", "color": "#F0A93B", "name": "Liquidation"}]
 
     def steps(page):
         return page.evaluate("[...document.querySelectorAll('#oichart .oiheld')].map(n => n.textContent)")
