@@ -544,3 +544,51 @@ def test_the_hourly_pass_never_keeps_on_the_home_a_ready_the_registry_says_ended
     assert end["hypothesis"] in [v["identity"] for v in hp.views_doc(tmp_path)["views"]]   # the retry's views
     hp.hour_pass(tmp_path, now_ms=CONFIRM + 3 * H, read=Venue(LATE_HOURS))
     assert end["hypothesis"] not in [v["identity"] for v in hp.views_doc(tmp_path)["views"]]
+
+
+# -- the pass's time on Testnet (2026-12-01: the 4h pass killed at 15 minutes, warm cache included) ---------------------
+
+def test_a_warm_close_reads_only_each_markets_1h_tail_its_4h_and_daily_composed_from_it(tmp_path):
+    """Cause, read on Testnet's read ledger (2026-12-01): the background's one ceiling (200 a minute) shared with
+    Markets' pass left this pass about 87 a minute, a read every 14 s; each market read its 1h tail AND its 4h tail (and
+    its Daily's at a day's close). Warm, one read a market: the 4h and Daily tails composed from the hours kept
+    (`kept_candles.composing`, Markets' own)."""
+    hours = _hours(T0 + 170 * H4, 8 * 4 + 4)
+    venue = Venue(hours)
+    run_pass(tmp_path, range(170, 177), venue)
+    venue.calls.clear()
+    run_pass(tmp_path, [177], venue)
+    assert [c for c in venue.calls if c[0] == "TEST"] == [("TEST", "1h")]      # the references: not served here
+
+
+def test_markets_pass_yields_to_the_hypotheses_pass_as_to_the_engine(tmp_path):
+    """The engine's priority over Markets' pass (`markets_facts.engine_reading`, review of 2026-11-02): the Break /
+    Bounce pass is the engine now — Markets' pass stands aside while it reads."""
+    from openinterests.market import markets_facts as mf
+    now = 1_796_097_780.0
+    reads = tmp_path / "reads"
+    reads.mkdir()
+    import time as _t
+    (reads / f"reads-{_t.strftime('%Y-%m-%d', _t.gmtime(now))}.jsonl").write_text(
+        json.dumps({"t": now - 5, "w": 21, "who": "hypotheses"}) + "\n")
+    assert mf.engine_reading(tmp_path, now_s=now)
+    assert not mf.engine_reading(tmp_path, now_s=now + 61)
+
+
+def test_the_run_says_its_progress_what_it_read_waited_judged_and_wrote(tmp_path, caplog):
+    import logging
+    s = _script()
+    seams = dict(read=Venue(HOURS), pacer=_Pacer(), capture_read=lambda **k: capture_now(), post=None)
+    with caplog.at_level(logging.INFO):
+        assert s.main([], {"OI_MOMENTUM_DIR": str(tmp_path)}, clock=lambda: (CONFIRM + 3 * 60_000) / 1000,
+                      **seams) == 0
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    for word in ("capture", "read", "waited", "judged", "written"):
+        assert word in text, word
+
+
+def test_a_cold_close_has_the_hour_never_the_quarter():
+    """Cold (a day's close, the series renewed), the pass reads every series whole: it stays within its hour."""
+    import re
+    unit = (ROOT / "deploy" / "openinterests-hypotheses.service").read_text()
+    assert 2700 <= int(re.search(r"^TimeoutStartSec=(\d+)$", unit, re.M).group(1)) < 3600

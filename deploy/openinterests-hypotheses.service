@@ -19,7 +19,9 @@ Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/hypotheses_pass.py
-TimeoutStartSec=900
+# ITS HOUR, COLD (a day's close, series renewed: every one read whole under the background's one ceiling); warm, one
+# read a market (Testnet, 2026-12-01: killed at 900 s while it read its 4h tails beside its 1h ones)
+TimeoutStartSec=3300
 Restart=on-failure
 RestartSec=120
 RestartMode=direct
