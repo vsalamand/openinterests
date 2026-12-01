@@ -40,6 +40,9 @@ H4 = 4 * 3_600_000
 WATCHING_SHOWN = 5
 #: « IN ZONE »'S ⓘ (D7, O59): the price it is read on, and who decides a send
 IN_ZONE_I = "Live price · the server's check decides before sending"
+#: « RR »'S ⓘ (ergonomics review of faff0cc0): the one figure a trader would compute otherwise — from the zone's worst
+#: price, net of the taker fee each way (`hypotheses.net_rr`, O58)
+RR_I = "Net of fees, from the worst entry price"
 #: THE REFERENCES' NAMES (D7's Market Outlook)
 REF_NAME = {"BTC": "Bitcoin", "xyz:SP500": "S&P 500"}
 #: THE DAILY STATES' WORDS (D7), in the order the breadth says them
@@ -87,7 +90,9 @@ def _plan_line(x) -> str:
     rr = p.get("net_rr")
     cells = (("Entry", f"{ui.price_text(lo)}–{ui.price_text(hi)}"), ("Stop", _px(p.get("stop"))),
              ("Target", _px(p.get("target"))), ("RR", "—" if rr is None else f"{D(str(rr)):.1f}"))
-    return '<div class="pl7">' + "".join(f"<span><em>{a}</em><b>{h(b)}</b></span>" for a, b in cells) + "</div>"
+    label = {"RR": "RR" + ui.info(RR_I)}
+    return ('<div class="pl7">' + "".join(f"<span><em>{label.get(a, a)}</em><b>{h(b)}</b></span>" for a, b in cells)
+            + "</div>")
 
 
 def ready_item(x, checked_ms) -> str:
@@ -100,10 +105,12 @@ def ready_item(x, checked_ms) -> str:
             f'<span class="px7"><b>{_px(x["price"])}</b>{_zone_word(x, checked_ms)}</span>{_plan_line(x)}</a>')
 
 
-def watch_item(x, hidden: bool) -> str:
-    """A Watching: name, side, scenario; its price and its distance to the trigger in %."""
+def watch_item(x, hidden: bool, current: bool = True) -> str:
+    """A Watching: name, side, scenario; its price and its distance to the trigger in % — muted on a price not
+    current, as the Ready's zone (ergonomics review of faff0cc0, finding 4)."""
     away = "—" if x["pct"] is None else f"{_pct(x['pct'])} away"
-    return (f'<a class="wt7" href="{h(ui.asset_href(x["coin"]))}"{" hidden" if hidden else ""}>{_logo(x["coin"])}'
+    return (f'<a class="wt7{"" if current else " mute"}" href="{h(ui.asset_href(x["coin"]))}"'
+            f'{" hidden" if hidden else ""}>{_logo(x["coin"])}'
             f'<span class="nm7"><b>{h(ui.short(x["coin"]))}{_side(x)}</b>'
             f'<em>{h(home_ideas.watch_words(x, ui.price_text))}</em></span>'
             f'<span class="px7"><b>{_px(x["price"])}</b><em>{away}</em></span></a>')
@@ -117,7 +124,9 @@ def trade_ideas(got: dict, *, updated_ms, checked_ms, now_ms: int, current: bool
     same_day = updated_ms and _when(updated_ms, "%Y-%m-%d") == _when(now_ms, "%Y-%m-%d")
     updated = (f"Updated {_when(updated_ms, '%H:%M' if same_day else '%-d %b %H:%M')} · " if updated_ms else "")
     shown = got.get("shown", WATCHING_SHOWN)
-    status = f'<span class="st7">{updated}next {_when((now_ms // H4 + 1) * H4, "%H:%M")} UTC</span>'
+    #: NO PASS READ: no « next » promised by a pass that is not running (ergonomics review of faff0cc0, finding 2)
+    nxt = "" if got.get("unread") else f'{updated}next {_when((now_ms // H4 + 1) * H4, "%H:%M")} UTC'
+    status = f'<span class="st7">{nxt}</span>' if nxt else ""
     out = f'<div class="hd7"><h2 id="h7ti">Trade Signals</h2>{status}</div>'
     if ready:
         n = got["counts"]["ready"]
@@ -132,11 +141,13 @@ def trade_ideas(got: dict, *, updated_ms, checked_ms, now_ms: int, current: bool
                 + "".join(ready_item(x, checked_ms) for x in ready) + "</div>")
     if watching:
         out += ('<div class="sb7"><span>Watching</span></div><div class="ls7">'
-                + "".join(watch_item(x, i >= shown) for i, x in enumerate(watching))
+                + "".join(watch_item(x, i >= shown, current) for i, x in enumerate(watching))
                 + (f'<button type="button" class="all7" data-all>See all {len(watching)}<i>›</i></button>'
                    if len(watching) > shown else "") + "</div>")
     if not ready and not watching:
-        out += '<div class="ls7"><div class="empty">No ideas</div></div>'
+        #: UNKNOWN IS NEVER « NOTHING »: no pass read says so; a pass read with nothing qualified, « No signals »
+        word = "Signals unavailable" if got.get("unread") else "No signals"
+        out += f'<div class="ls7"><div class="empty">{word}</div></div>'
     return f'<section class="ti7" aria-labelledby="h7ti">{out}</section>'
 
 
@@ -248,7 +259,8 @@ document.addEventListener("click",function(e){if(e.target.closest&&e.target.clos
 function aged(){var r=document.querySelector(".home7");if(!r||!r.dataset.late||Date.now()<+r.dataset.late)return;
   [].forEach.call(r.querySelectorAll(".z7.in"),function(z){z.className="z7 out";
     z.textContent="Not checked"+(r.dataset.since?" since "+r.dataset.since:"");var c=z.closest(".rd7");if(c)c.classList.add("mute");});
-  var n=r.querySelector("[data-inzone]");if(n)n.remove();}
+  var n=r.querySelector("[data-inzone]");if(n)n.remove();
+  [].forEach.call(r.querySelectorAll(".wt7"),function(w){w.classList.add("mute");});}
 window.oiInPlace=function(nw){var pg=document.querySelector(".page");if(!pg)return false;
   var open=[].map.call(pg.querySelectorAll("details[open][data-u]"),function(d){return d.dataset.u;});
   pg.innerHTML=nw.innerHTML;[].forEach.call(pg.querySelectorAll("details[data-u]"),function(d){if(open.indexOf(d.dataset.u)>=0)d.open=true;});
@@ -272,7 +284,9 @@ CSS = "<style>" + DATA_ROWS_CSS + """
 .nm7 em{font-style:normal;color:var(--oi-soft);font-size:var(--oi-fs-sm);white-space:normal}
 .px7{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-variant-numeric:tabular-nums}.px7 b{font-weight:600;font-size:var(--oi-fs-md)}
 .px7 em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.z7{display:inline-flex;align-items:center;gap:2px;font-size:var(--oi-fs-sm)}.z7.in{color:var(--oi-soft)}.z7.out{color:var(--oi-dim)}
+.z7{display:inline-flex;align-items:center;gap:2px;font-size:var(--oi-fs-sm)}.z7.in{color:var(--oi-text);font-weight:600}.z7.out{color:var(--oi-dim)}
+.wt7.mute .px7 b{color:var(--oi-soft);font-weight:500}.wt7.mute .px7 em{color:var(--oi-dim)}
+.pl7 em{display:inline-flex;align-items:center;gap:2px}
 .pl7{grid-column:2/4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;margin-top:4px}
 .pl7 span{display:flex;flex-direction:column;min-width:0}.pl7 span:first-child{grid-column:1/4}.pl7 em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
 .pl7 b{font-weight:500;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums;white-space:nowrap}

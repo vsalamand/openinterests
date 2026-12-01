@@ -71,12 +71,29 @@ def watching_views() -> list:
     return out
 
 
+#: THE MARKET'S TAKER FEE THE ENGINE COUNTS THE NET RR WITH (CLAUDE.md, 2026-08-31: 0.045 %)
+FEE = "0.00045"
+
+
+def plan(side, *, close, worst, stop, target) -> dict:
+    """A Ready's plan as the engine writes it: its net reward-to-risk COMPUTED from the zone's worst price by the
+    engine's own function (`hypotheses.net_rr`, O58) — never typed (ergonomics review of faff0cc0, finding 3)."""
+    from decimal import Decimal as D_
+    rr = hx.net_rr(s=hx.SIDES[side], worst=D_(worst), stop=D_(stop), target=D_(target), fee_rate=FEE)
+    assert rr >= hx.parameters(RULES)["min_net_rr"], (side, close, rr)          # the engine would refuse it
+    return dict(close=close, worst=worst, stop=stop, target=target, net_rr=str(rr))
+
+
 #: AT THE CAPTURE'S PRICES: PAXG 3,621.6, xyz:GOLD 3,632.3, AAVE 92.522, kPEPE 0.003464, SOL 70.771
-IN_PAXG = dict(close="3625.0", worst="3600.0", stop="3660.0", target="3520.0", net_rr="2.2")
-IN_GOLD = dict(close="3640.0", worst="3620.0", stop="3680.0", target="3540.0", net_rr="1.6")
-OUT_AAVE = dict(close="92.00", worst="90.00", stop="95.00", target="84.00", net_rr="2.1")      # toward its stop, 0.6 %
-OUT_KPEPE = dict(close="0.003440", worst="0.003400", stop="0.003550", target="0.003200", net_rr="1.2")
-OUT_SOL = dict(close="72.00", worst="73.50", stop="69.00", target="78.00", net_rr="1.4")       # long, toward its stop
+IN_PAXG = plan("short", close="3625.0", worst="3600.0", stop="3660.0", target="3520.0")
+IN_GOLD = plan("short", close="3640.0", worst="3620.0", stop="3680.0", target="3540.0")
+OUT_AAVE = plan("short", close="92.00", worst="90.00", stop="95.00", target="84.00")          # toward its stop, 0.6 %
+OUT_KPEPE = plan("short", close="0.003440", worst="0.003400", stop="0.003550", target="0.003200")
+OUT_SOL = plan("long", close="72.00", worst="73.50", stop="69.00", target="80.00")            # long, toward its stop
+#: GOLD JUST ABOVE ITS ZONE, TOWARD ITS STOP (0.1 %): it lives and may come back in
+OUT_GOLD = plan("short", close="3630.0", worst="3615.0", stop="3680.0", target="3540.0")
+#: PAST THE ZONE'S FAR EDGE TOWARD THE TARGET: the hour's candle touched past W — it ends `late`, no Ready any more
+LATE_GOLD = plan("short", close="3660.0", worst="3645.0", stop="3700.0", target="3560.0")
 
 
 def ready_views(state: str) -> list:
@@ -92,8 +109,8 @@ def ready_views(state: str) -> list:
         return [paxg, aave, kpepe, gold]
     if state == "out":
         sol = view("SOL", "long", hx.BREAK, "71.50", elements={"a": F, "b": F, "c": F}, atr="0.5", plan=OUT_SOL)
-        gold = view("xyz:GOLD", "short", hx.BOUNCE, "3650.0", elements={"a": N}, atr="0.2",
-                    plan=dict(IN_GOLD, close="3660.0", worst="3645.0"), universe="Commodities")
+        gold = view("xyz:GOLD", "short", hx.BOUNCE, "3650.0", elements={"a": N}, atr="0.2", plan=OUT_GOLD,
+                    universe="Commodities")
         return [aave, kpepe, sol, gold]
     return []
 
@@ -127,5 +144,7 @@ def page(state: str) -> str:
     current = not columns.is_stale(cap, now)
     got = home_ideas.read(views(state), prices(), RULES, current=current, now_ms=now,
                           closed_ms=close_ms() if state != "stale" else None)
+    #: « NONE » IS THE HOME AS SERVED TODAY: no pass has written its views — unknown, never « nothing qualified »
+    got["unread"] = state == "none"
     return home_page.page(got, rows(), updated_ms=close_ms() if state != "none" else None, checked_ms=t, now_ms=now,
                           current=current)

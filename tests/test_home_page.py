@@ -57,10 +57,10 @@ def _text(x):
 def test_no_hypothesis_the_design_system_s_empty_line_and_the_outlook_never_an_invented_idea():
     html = S.page("none")
     ideas = _ideas(html)
-    assert '<div class="empty">No ideas</div>' in ideas
+    assert '<div class="empty">Signals unavailable</div>' in ideas
     assert "Ready" not in _text(ideas) and "Watching" not in _text(ideas) and "See all" not in ideas
-    #: NO PASS YET: no « Updated » it never did — its next close only
-    assert re.search(r'<span class="st7">next \d\d:\d\d UTC</span>', ideas) and "Updated" not in ideas
+    #: NO PASS YET: no « Updated » it never did, no « next » it will not do (ergonomics review, finding 2)
+    assert "st7" not in ideas and "Updated" not in ideas and "next" not in ideas
     assert '<section class="ol7"' in html
 
 
@@ -83,7 +83,7 @@ def test_one_ready_a_list_never_a_carousel_in_zone_with_its_i():
     c = cards[0]
     assert 'class="rd7"' in c and 'href="/asset/paxg/"' in c and "Broke below $3,630.0" in c
     assert 'In zone<button type="button" class="oii"' in c and home_page.IN_ZONE_I.replace("'", "&#x27;") in c
-    assert re.findall(r"<em>(\w+)</em><b>", c) == ["Entry", "Stop", "Target", "RR"]
+    assert re.findall(r"<em>(\w+)(?:<button[^>]*>.*?</button>)?</em><b>", c) == ["Entry", "Stop", "Target", "RR"]
     assert "Copy trade" not in html
 
 
@@ -404,7 +404,7 @@ def test_the_home_reads_no_personal_file(tmp_path, caplog):
     caplog.set_level(logging.ERROR)
     cap, bases, facts = S.real()
     html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
-    assert '<div class="empty">No ideas</div>' in html          # no pass yet: no idea, never an invented one
+    assert '<div class="empty">Signals unavailable</div>' in html          # no pass yet: no idea, never an invented one
     assert not [r for r in caplog.records if "no account named" in r.getMessage() or "home ideas" in r.getMessage()]
 
 
@@ -417,7 +417,7 @@ def test_the_home_reads_the_pass_s_document(tmp_path):
     assert "4 Ready · 2 in zone" in _text(_ideas(html)) and len(_cards(html)) == 4
     assert f"Updated {home_page._when(S.close_ms(), '%H:%M')}" in _ideas(html)
     (tmp_path / home_ideas.VIEWS).write_text("{torn")
-    assert '<div class="empty">No ideas</div>' in pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"])
+    assert '<div class="empty">Signals unavailable</div>' in pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"])
 
 
 # -- in a real browser ----------------------------------------------------------------------------------------------
@@ -548,7 +548,7 @@ def test_a_malformed_document_never_leaves_the_minute_without_its_home(tmp_path)
     (tmp_path / home_ideas.VIEWS).write_text(json.dumps(doc))
     cap, bases, facts = S.real()
     html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
-    assert '<div class="empty">No ideas</div>' in html and '<section class="ol7"' in html
+    assert '<div class="empty">Signals unavailable</div>' in html and '<section class="ol7"' in html
 
 
 @pytest.mark.render
@@ -577,3 +577,76 @@ def test_in_zone_ages_in_the_browser_whether_or_not_a_new_version_comes(browser)
     p.clock.run_for(120_000)
     assert "In zone" not in p.inner_text(".rd7") and "Not checked since" in p.inner_text(".rd7")
     assert "in zone" not in p.inner_text(".ti7 .sb7") and p.get_attribute(".rd7", "class") == "rd7 mute"
+
+
+# -- the ergonomics review of faff0cc0 (revue-produit-ux §8) ---------------------------------------------------------
+
+def _late_gold():
+    return S.view("xyz:GOLD", "short", hx.BOUNCE, "3650.0", elements={"a": S.N}, atr="0.2", plan=S.LATE_GOLD,
+                  universe="Commodities")
+
+
+def test_a_ready_past_its_zone_toward_the_target_is_no_ready_on_the_home():
+    """Finding 1 (D6: « Terminée → plus une Ready ; on ne court pas après le prix »): GOLD short, its zone $3,645–3,660,
+    the price $3,632.3 past its far edge — the hour's candle touched past W, it ends `late`: never « Out of zone »."""
+    got = home_ideas.read([_late_gold()] + S.views("one"), S.prices(), S.RULES, current=True)
+    assert [x["coin"] for x in got["ready"]] == ["PAXG"] and got["counts"] == {"ready": 1, "executable": 1}
+
+
+def test_a_ready_whose_stop_the_price_has_passed_is_no_ready_on_the_home():
+    """Finding 1, its neighbour: AAVE short, stop $92.00, the price $92.522 — its stop touched, the idea ended."""
+    stopped = S.view("AAVE", "short", hx.BOUNCE, "93.00", elements={}, atr="0.2",
+                     plan=S.plan("short", close="91.00", worst="89.00", stop="92.00", target="84.00"))
+    got = home_ideas.read([stopped], S.prices(), S.RULES, current=True)
+    assert got["ready"] == [] and got["counts"] == {"ready": 0, "executable": 0}
+    #: ITS PRICE NOT CURRENT: nothing judged on it — « not checked », never removed on a stale price
+    stale = home_ideas.read([stopped], S.prices(), S.RULES, current=False)
+    assert [x["zone"]["state"] for x in stale["ready"]] == ["not_checked"]
+
+
+def test_out_of_zone_on_the_home_is_only_toward_the_stop():
+    for x in _read("out")["ready"]:
+        assert x["zone"]["state"] == "out" and x["zone"]["toward"] == "stop", x["coin"]
+
+
+def test_unread_views_say_signals_unavailable_never_no_signals(tmp_path):
+    """Finding 2 (UNKNOWN is never FLAT): no pass read — absent or torn — is not « nothing qualified »; no « next »
+    promised by a pass that is not running."""
+    from openinterests.app import pages
+    cap, bases, facts = S.real()
+    html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
+    ideas = _ideas(html)
+    assert '<div class="empty">Signals unavailable</div>' in ideas and "next" not in ideas and "No signals" not in ideas
+    (tmp_path / home_ideas.VIEWS).parent.mkdir(parents=True)
+    (tmp_path / home_ideas.VIEWS).write_text(json.dumps(dict(S.doc("none"), close_ms=S.close_ms())))
+    ideas = _ideas(pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000))
+    assert '<div class="empty">No signals</div>' in ideas and re.search(r"Updated \d\d:\d\d · next \d\d:\d\d UTC", ideas)
+
+
+def test_the_scene_s_rr_is_the_engine_s_from_the_worst_entry():
+    """Finding 3: every RR shown rebuilds from its Entry, Stop and Target (`hypotheses.net_rr`)."""
+    for v in S.views("several") + S.views("out"):
+        if v.get("plan"):
+            p = v["plan"]
+            rr = hx.net_rr(s=hx.SIDES[v["side"]], worst=D(p["worst"]), stop=D(p["stop"]), target=D(p["target"]),
+                           fee_rate=S.FEE)
+            assert D(p["net_rr"]) == rr and rr >= 1, v["coin"]
+
+
+def test_the_rr_says_net_from_the_worst_entry_behind_its_i():
+    card = _cards(S.page("one"))[0]
+    assert re.search(r'<em>RR<button type="button" class="oii" aria-label="More" data-tip="([^"]+)"', card)
+    assert home_page.RR_I in card.replace("&#x27;", "'")
+
+
+def test_stale_prices_mute_the_watching_distances_too():
+    """Finding 4: on a late capture the Watching's « % away » is said as late as the Ready's zone."""
+    html = S.page("stale")
+    assert all('class="wt7 mute"' in r for r in re.findall(r'<a class="wt7[^"]*"', _ideas(html)))
+    assert all('class="wt7"' in r for r in re.findall(r'<a class="wt7[^"]*"', _ideas(S.page("one"))))
+    assert 'querySelectorAll(".wt7")' in home_page.JS                     # and when the page ages in the browser
+
+
+def test_in_zone_is_the_card_s_anchor():
+    """Finding 5: what answers « can I take it now » reads first — the text's colour and weight, no new colour."""
+    assert ".z7.in{color:var(--oi-text);font-weight:600}" in home_page.CSS

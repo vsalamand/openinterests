@@ -42,12 +42,15 @@ VIEWS_CURRENT_MS = hx.H4 + 15 * 60_000
 
 
 def views_doc(root) -> dict:
-    """The pass's last document (`VIEWS`), or `{"views": []}` — absent or unreadable, no idea, never a guess."""
+    """The pass's last document (`VIEWS`), or `{"views": [], "unread": True}` — absent or unreadable: UNKNOWN, never
+    « nothing qualified » (ergonomics review of faff0cc0, finding 2; CLAUDE.md: `UNKNOWN` n'est jamais `FLAT`)."""
     try:
         doc = json.loads((Path(root) / VIEWS).read_text())
-        return doc if isinstance(doc, dict) and isinstance(doc.get("views"), list) else {"views": []}
+        if isinstance(doc, dict) and isinstance(doc.get("views"), list):
+            return doc
     except (OSError, ValueError):
-        return {"views": []}
+        pass
+    return {"views": [], "unread": True}
 
 
 def _thawed(v: dict) -> dict:
@@ -120,8 +123,14 @@ def read(views: list, prices: dict, rules: dict, *, current: bool, now_ms: "int 
         return {"coin": v["coin"], "identity": v.get("identity"), "side": v["side"], "scenario": v["scenario"],
                 "level": v["level"], "price": price, "pct": _pct(price, v["level"]), "universe": v.get("universe")}
 
+    #: AN END THE CURRENT PRICE ALREADY SAYS IS NO READY (ergonomics review of faff0cc0, finding 1; D6: « Terminée →
+    #: plus une Ready ; on ne court pas après le prix »): past the zone's far edge toward the target — the hour's candle
+    #: touched past W, it ends `late` — or at or past its stop — touched. Only on a current price: a stale one judges
+    #: nothing (« not checked »)
+    kept = [v for v in sel["ready"] if not (current and prices.get(v["coin"]) is not None
+                                            and _ended(v["plan"], v["side"], prices[v["coin"]]))]
     ready = [dict(item(v), plan=v["plan"], zone=_zone(v["plan"], v["side"], prices.get(v["coin"]), current))
-             for v in sel["ready"]]
+             for v in kept]
     ready.sort(key=lambda x: x["zone"]["state"] != IN)                     # stable: the engine's order in each group
     first = sel["watching"][:n]
     #: « SEE ALL »: THE REST OF THE ENGINE'S RANKING (`hypotheses.rank`, the one `home` cuts), never another order
@@ -131,8 +140,17 @@ def read(views: list, prices: dict, rules: dict, *, current: bool, now_ms: "int 
     watching = _by_distance([item(v) for v in first]) + _by_distance([item(v) for v in rest])
     #: O62, ON THE PRICES GIVEN AND ONLY WHEN CURRENT — never the state of the last close for a price not checked
     live = {x["coin"]: x["price"] for x in ready if x["price"] is not None} if current else {}
-    counts = hx.ready_counts([dict(v, execution=None) for v in sel["ready"]], live)["overall"]
+    counts = hx.ready_counts([dict(v, execution=None) for v in kept], live)["overall"]
     return {"ready": ready, "watching": watching, "shown": n, "counts": counts, "late": late}
+
+
+def _ended(plan: dict, side: str, price) -> bool:
+    """Does the price say this Ready has ended: past its zone's far edge toward the target (`hypotheses.execution`'s
+    « toward the target »: `late`), or at or past its stop?"""
+    if hx.execution(plan, side, price)["toward"] == "target":
+        return True
+    p, stop = D(str(price)), plan.get("stop")
+    return stop is not None and (p <= stop if side == "long" else p >= stop)
 
 
 def watch_words(x: dict, price_text) -> str:
