@@ -58,6 +58,11 @@ def opened_on(tf_s: int, width: float) -> int:
 PRICE_LINE_COLOUR = "#F2F2F0"
 PRICE_LINE_STYLE = 3                                    # LineStyle.LargeDashed
 VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.production.js"
+#: THE EMAS' COLOURS (Vincent, 2026-12-01, on review 85's page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200
+#: jaune »): the lines, their legend and the Indicators menu alike, each a hue the product already draws — TradingView's
+#: red and blue (the Builder's charts), the yellow of a move's ends. The red is not the candles' nor the stop's
+#: (`--oi-down`), and the EMAs' lines are solid where the plan's are dashed or dotted
+EMA_COLOURS = {20: "#EF5350", 50: "#2196F3", 200: "#F0C541"}
 
 
 # -- the candles, kept from the detection -------------------------------------------------
@@ -911,7 +916,7 @@ window.oiHeldName = oiHeldName; window.oiEmaCurve = oiEmaCurve; window.oiEmaOn =
 //: browser as the unit is (`oi.ind`; EMA 20 and 50 until a choice). THE PRODUCT'S OWN EMA (`simulation.strategy_ema.ema`,
 //: the proposed « EMA n » limits' — TradingView's `ta.ema`): 2 ÷ (n + 1), seeded by the simple mean of the first n
 //: closes, its first point at the n-th candle; on the candles the chart holds, none when it holds fewer than n
-var OI_EMAS = [[20, "#F0A93B"], [50, "#58A6FF"], [200, "#C8C8C4"]];
+var OI_EMAS = %(emas)s;
 function oiEma(closes, n) {
   if (closes.length < n) return null;
   var a = 2 / (n + 1), v = 0, i;
@@ -1256,7 +1261,8 @@ function oiTimeframes(el, bar, p) {
       }).catch(function () {});
   }
 }
-""".replace("%(need)d", str(FRAMES[14400] + 10))
+""".replace("%(need)d", str(FRAMES[14400] + 10)).replace(
+    "%(emas)s", "[" + ", ".join(f'[{n}, "{c}"]' for n, c in EMA_COLOURS.items()) + "]")
 
 
 def _json(p: dict) -> str:

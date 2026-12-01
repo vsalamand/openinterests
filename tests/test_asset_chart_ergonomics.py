@@ -261,3 +261,27 @@ def test_a_far_liquidation_never_widens_the_history_a_position_opens_on():
     count = lambda page: page.evaluate(SHOWN)
     a, b = _open(held, steps=count), _open(dict(held, held=liq), steps=count)
     assert b["n"] - b["from"] == a["n"] - a["from"] < chart.opened_on(H4, a["w"]), (a, b)
+
+
+# -- 6. the EMAs' colours (Vincent, 2026-12-01, on the validation page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200
+#: jaune »), one palette for the lines, the legend and the menu ------------------------------------------------------
+
+def test_the_ema_colours_are_red_dark_blue_and_yellow_everywhere_they_are_said():
+    assert chart.EMA_COLOURS == {20: "#EF5350", 50: "#2196F3", 200: "#F0C541"}
+    js = chart.library()
+    assert 'var OI_EMAS = [[20, "#EF5350"], [50, "#2196F3"], [200, "#F0C541"]];' in js
+    menu = market.chart_html(_payload(_bars(), []))
+    for n, colour in chart.EMA_COLOURS.items():
+        assert f'data-ema="{n}" aria-pressed="false"><span style="color:{colour}">EMA {n}</span>' in menu
+
+
+@pytest.mark.render
+def test_the_legend_says_each_ema_in_its_line_s_colour():
+    def steps(page):
+        return page.evaluate("""(() => { const c = document.getElementById('oichart').oiChart;
+          return {legend: [...document.querySelectorAll('#oiindl span')].map(s => [s.textContent.split(' $')[0], s.style.color]),
+                  lines: Object.entries(c.oiIndN).map(([n, s]) => [n, s.options().color, s.options().lineStyle])}; })()""")
+    got = _open(_payload(_bars(), IDEA), steps=steps)
+    assert got["legend"] == [["EMA 20", "rgb(239, 83, 80)"], ["EMA 50", "rgb(33, 150, 243)"], ["EMA 200", "rgb(240, 197, 65)"]]
+    #: solid, never taken for the stop's dashes
+    assert sorted(got["lines"]) == [["20", "#EF5350", 0], ["200", "#F0C541", 0], ["50", "#2196F3", 0]]

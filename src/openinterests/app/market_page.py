@@ -493,8 +493,8 @@ def chart_html(p) -> str:
         bar = (f'<div class="tfrow">{bar}<button type="button" class="indb" data-sheet="oiind" data-anchor '
                f'aria-haspopup="dialog">{INDICATORS_ICON}Indicators</button><span class="indl" id="oiindl"></span></div>'
                + ui.sheet("oiind", "", "".join(f'<button type="button" class="srow mrow" data-ema="{n}" '
-                                             f'aria-pressed="false"><span>EMA {n}</span><b>✓</b></button>'
-                                             for n in (20, 50, 200))))
+                                             f'aria-pressed="false"><span style="color:{c}">EMA {n}</span><b>✓</b>'
+                                             '</button>' for n, c in chart.EMA_COLOURS.items())))
     return ('<div class="chartcard">' + bar + '<div class="chartbox" id="oichart"></div>' + cvd
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 
