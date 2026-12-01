@@ -259,12 +259,26 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "sized to your risk" in home and "One click fills your ticket" in home and "tap" not in home
     #: THE FIRST SCREEN VINCENT CHOSE (2026-11-25: « ok applique cette version sur la page »): the promise in the title,
     #: the review and the confirmation the trader's; the title said alike in the tab, the description and the share card
-    #: THE COPY OF 2026-11-27 (Vincent: « Setups ready to trade. Across crypto, stocks and commodities on Hyperliquid. »)
-    assert "<h1><span>Setups ready</span> <span>to trade.</span></h1>" in home and "Every market." not in home
+    #: THE COPY OF 2026-12-01 (Vincent: « Le titre Setups ready to trade -> Trade like a machine ; Description: Open
+    #: Interests scans all markets for trade signals and pre-fills orders in one click. »), the line under the title
+    #: his of 2026-11-27
+    assert "<h1><span>Trade like</span> <span>a machine.</span></h1>" in home and "Every market." not in home
+    assert "Setups ready" not in home
     assert "Across crypto, stocks and commodities on Hyperliquid." in home
-    #: the lede in Vincent's words (2026-11-25, « Mets ça »)
-    assert home.count("Open Interests watches the markets for trade signals, shows you why setups are triggered, and pre-fills the order ticket in one click.") == 3
-    assert "Open Interests — Setups ready to trade</title>" in home and 'content="Setups ready to trade."' in home
+    #: the lede, the description and og:description in his words
+    assert home.count("Open Interests scans all markets for trade signals and pre-fills orders in one click.") == 3
+    assert "<title>Open Interests: Trade like a machine</title>" in home and 'content="Trade like a machine."' in home
+    #: NO EM DASH, ANYWHERE IN THE LANDING (Vincent, 2026-12-01: « enleve le -- dans tous les messages, ca fait trop
+    #: IA », then « le tiret cadratin (—) c'est ça qui doit dégager de partout et ne jamais apparaitre »): no file of
+    #: web/landing/ holds one, written or as an entity; no double hyphen in what a visitor reads either (CSS custom
+    #: properties, `var(--x)`, are not text)
+    for path in LANDING.rglob("*"):
+        if path.is_file() and path.suffix in (".html", ".svg", ".css", ".js", ".txt", ".xml", ".json"):
+            content = path.read_text()
+            assert "—" not in content and "&mdash;" not in content and "&#8212;" not in content and "&#x2014;" not in content.lower(), path
+    for html in (home, beta):
+        text = re.sub(r"<style>.*?</style>|<script>.*?</script>|style=\"[^\"]*\"", "", html, flags=re.S)
+        assert "--" not in text
     #: one action on the first screen (Vincent, 2026-11-25, on the Library link: « supprime ça n'apporte rien ici »)
     assert "watchlist/library/" not in home
     #: the wall's names as Markets writes them; the wallets said as verified
