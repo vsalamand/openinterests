@@ -123,6 +123,23 @@ def concerned(paths: list, tests_dir: Path = ROOT / "tests") -> list:
     pins a reference (`references`) also through the test modules it imports, at any depth: a reference renders its
     page through another test's scene (a red CI, 2026-11-25)."""
     picked = {p for p in paths if re.fullmatch(r"tests/test_[^/]+\.py", p) and (ROOT / p).exists()}
+    #: A FILE OUTSIDE `src/` IS READ BY NAME, NOT IMPORTED (a red CI, 2026-11-30: a `docs/BRIQUES.md` row failed
+    #: `test_briques_registry.py`, which the targeted run never picked): the tests naming its file in a string, and,
+    #: for a script, those importing it by its module name
+    named = []
+    for p in paths:
+        if p.startswith(("src/", "tests/")):
+            continue
+        name = Path(p).name
+        named.append(re.compile(rf"""["']{re.escape(name)}["']"""))
+        if p.startswith("scripts/") and name.endswith(".py"):
+            stem = re.escape(name[:-3])
+            named.append(re.compile(rf"^\s*(import {stem}\b|from {stem} import )", re.M))
+    if named:
+        for f in sorted(tests_dir.glob("test_*.py")):
+            text = f.read_text(errors="replace")
+            if any(r.search(text) for r in named):
+                picked.add(f"tests/{f.name}")
     patterns = []
     for p in paths:
         m = re.fullmatch(r"src/(openinterests/.+)\.py", p)

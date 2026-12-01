@@ -94,27 +94,39 @@ def market_costs(coin: str, *, base_taker, fees: "dict | None" = None, liquidity
 # -- the theoretical execution, the ticket's policy -----------------------------------------------------------------
 
 def fill(*, s: int, E, published_ms: int, idea_end_ms: int, entry_slip, hourly: list, instant_ms: int,
-         unit_ms: int = HOUR) -> dict:
+         unit_ms: int = HOUR, near=None) -> dict:
     """The theoretical fill of a limit order at `E`, on the candles of `unit_ms` closed at `instant_ms`, from the first
     opening at the idea's publication or after (never before), while the idea lives (`idea_end_ms`, excluded). The
     first retained candle opening on the right side of `E`, slippage included: filled at its open plus slippage (minus,
     for a short); else the limit waits: filled at `E` in the first candle whose low (high, for a short) reaches it —
     never beyond `E`. Not filled before the idea ends: « unfilled ». An absent candle is skipped, the next present one
-    is judged (M8-3)."""
+    is judged (M8-3).
+
+    `near`, the entry zone's other edge (the Break / Bounce plan's event close; `openinterests-reviews/
+    81-trading-intelligence/DECISIONS-2026-11-30.md`, « Vivante n'est pas exécutable »; O59): the ticket is sent only
+    while the price is in the zone from `near` to `E`. The first candle fills at its open only when that open lies in
+    the zone; otherwise the first candle whose range reaches the zone fills at the worst price it traded there — `E`,
+    or short of `E` its own high (low, for a short) —, never a price beyond `near` on the stop's side. None: no near
+    edge, as before."""
     out = {"status": PENDING, "price": None, "hour_t": None, "how": None, "idea_end_ms": idea_end_ms}
     if entry_slip is None:
         out["status"] = NOT_EVALUABLE
         return out
     E, slip = D(str(E)), D(str(entry_slip))
+    N = None if near is None else D(str(near))
     first = -(-published_ms // unit_ms) * unit_ms
     ks = sorted((k for k in hourly if first <= k["t"] < idea_end_ms and k["t"] + unit_ms <= instant_ms),
                 key=lambda k: k["t"])
-    if ks and not _beyond(ks[0]["o"] * (1 + s * slip), E, s):
+    if ks and not _beyond(ks[0]["o"] * (1 + s * slip), E, s) and (N is None or not _beyond(N, ks[0]["o"], s)):
         out.update(status=FILLED, price=_s(ks[0]["o"] * (1 + s * slip)), hour_t=ks[0]["t"], how="open")
         return out
     for k in ks:
-        if (k["l"] <= E) if s == LONG else (k["h"] >= E):
-            out.update(status=FILLED, price=_s(E), hour_t=k["t"], how="limit")
+        reaches_e = (k["l"] <= E) if s == LONG else (k["h"] >= E)
+        reaches_n = N is None or ((k["h"] >= N) if s == LONG else (k["l"] <= N))
+        if reaches_e and reaches_n:
+            #: the worst price the candle traded in the zone: `E`, or short of it the candle's extreme toward it
+            worst = E if N is None else (min(E, k["h"]) if s == LONG else max(E, k["l"]))
+            out.update(status=FILLED, price=_s(worst), hour_t=k["t"], how="limit")
             return out
     if instant_ms >= idea_end_ms:
         out["status"] = UNFILLED
@@ -218,7 +230,8 @@ def aggregate(lines: list, instant_ms: int, *, system_id: str, version: int, by:
 
     Per row: `signals`, `unfilled`, `unfilled_rate` over the signals whose fate is known (filled or unfilled),
     `trades` (ended and evaluated, each once), `not_evaluable` (ended, no evaluated result yet: counted apart, M9-8 —
-    an evaluated `end` supersedes an `end` not evaluable), `forced_ends`, `win_rate` (R net > 0), `mean_r_net`,
+    an evaluated `end` supersedes an `end` not evaluable), `uncertain` (a result or a non-fill resting on an hour not
+    observed, `unobserved_hours`: in no other count, O69), `forced_ends`, `win_rate` (R net > 0), `mean_r_net`,
     `profit_factor` (none without a loss; an R net of 0 counts on neither side, M9-3), `worst_streak` (most consecutive
     losses, R net < 0, in exit order: M9-4), `windows` and `window_means` — the trades' clusters, by the line field the
     caller names (`cluster`) —, the one `interval` (M9-5), and the `witness` — « not applicable » when no trade of the
@@ -237,15 +250,19 @@ def aggregate(lines: list, instant_ms: int, *, system_id: str, version: int, by:
 
 def _row(lines: list, level: D, cluster: str) -> dict:
     signals = [x for x in lines if x["kind"] == "signal"]
-    unfilled = {_trade_key(x) for x in lines if x["kind"] == "unfilled"}
-    filled = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "filled"}
-    exited = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "exited"}
+    #: A RESULT RESTING ON AN HOUR NOT OBSERVED (O69, Vincent 2026-11-30: « Ne présente jamais comme certain un résultat
+    #: qui dépend d'une période non observable »): a trade whose end or non-fill carries `unobserved_hours` is counted
+    #: apart, « uncertain », in no measure
+    uncertain = {_trade_key(x) for x in lines if x["kind"] in ("end", "unfilled") and x.get("unobserved_hours")}
+    unfilled = {_trade_key(x) for x in lines if x["kind"] == "unfilled"} - uncertain
+    filled = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "filled"} - uncertain
+    exited = {_trade_key(x) for x in lines if x["kind"] == "step" and x.get("event") == "exited"} - uncertain
     evaluated = {}
     for x in lines:                                   # one result a trade: its evaluated end, whatever the order
-        if x["kind"] == "end" and x.get("net_r") is not None:
+        if x["kind"] == "end" and x.get("net_r") is not None and _trade_key(x) not in uncertain:
             evaluated.setdefault(_trade_key(x), x)
     ends = sorted(evaluated.values(), key=lambda x: (x["exit_hour_t"], x["coin"]))
-    pending = {_trade_key(x) for x in lines if x["kind"] == "end"} - set(evaluated)
+    pending = {_trade_key(x) for x in lines if x["kind"] == "end"} - set(evaluated) - uncertain
     known = len(unfilled) + len(filled)
     rn = [D(x["net_r"]) for x in ends]
     n = len(rn)
@@ -266,7 +283,7 @@ def _row(lines: list, level: D, cluster: str) -> dict:
     has_twin = any(isinstance(x.get("witness"), dict) for x in ends)
     return {"signals": len(signals), "unfilled": len(unfilled),
             "unfilled_rate": _s(D(len(unfilled)) / known) if known else None,
-            "trades": n, "not_evaluable": len((exited - set(evaluated)) | pending),
+            "trades": n, "uncertain": len(uncertain), "not_evaluable": len((exited - set(evaluated)) | pending),
             "forced_ends": sum(1 for x in ends if x.get("exit_kind") == FORCED_END),
             "win_rate": _s(D(len(wins)) / n) if n else None, "mean_r_net": _s(mean),
             "profit_factor": _s(sum(wins, D(0)) / -sum(losses, D(0))) if losses else None,

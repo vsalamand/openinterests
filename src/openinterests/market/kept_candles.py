@@ -56,6 +56,13 @@ def _load(root, coin, interval) -> "dict | None":
         return None
 
 
+def stored(root, coin: str, interval: str) -> list:
+    """THE SERIES KEPT, AS IT IS ON DISK — read only, nothing renewed nor written (the Admin's hypothesis chart):
+    `[]` when there is none or it cannot be read."""
+    doc = _load(root, coin, interval)
+    return list(doc["rows"]) if doc else []
+
+
 def _save(root, coin, interval, rows: list, full_ms: int, *, writer: str = "markets") -> None:
     p = _path(root, coin, interval)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -106,7 +113,7 @@ COMPOSED = {"4h": 4, "12h": 12, "1d": 24}
 TAIL_CANDLES = 4
 
 
-def composing(root, read):
+def composing(root, read, *, writer: str = "markets"):
     """THE PASS'S `read`, ITS 4H, 12H AND DAILY TAILS COMPOSED FROM ITS OWN 1H SERIES, READ BY REST (the coordinator's
     decision of 2026-11-24: the market data leaves the trading minute): the 1h kept brought up to its last closed hour
     (`kept`, the read the pass makes anyway, only earlier for the Daily's first reads), then each closed candle of the
@@ -132,7 +139,8 @@ def composing(root, read):
         if not 1 <= (last - first) // step + 1 <= TAIL_CANDLES:
             return read(coin, interval, start, now, **k)
         try:
-            hours = {r["t"]: r for r in kept(root, coin, "1h", now_ms=now, read=read, renew=False)}
+            #: under the caller's role (`writer`): a trading system's pass never writes Markets' temporary file
+            hours = {r["t"]: r for r in kept(root, coin, "1h", now_ms=now, read=read, renew=False, writer=writer)}
         except cd.Unavailable:
             return read(coin, interval, start, now, **k)
         mine, out = kept_rows(coin, interval), []

@@ -15,8 +15,8 @@ EVERY LINE CARRIES ITS IDENTITY, or none of the lines is written:
   judged per reference, before any setup exists, so it is always null; a selection line (M2 boxes, M4 reasons) is
   null until a configuration gives the asset a setup (M3), then names it; a plan, its cancellation, a signal, a
   non-fill, a policy step and an end are always a setup's, never null;
-- `mode`: `relative-strength` or `absolute-trend` — every line (03, conventions: « Chaque ligne du registre porte le
-  mode »);
+- `mode`: one of its version's `modes` — RDT Swing's `relative-strength` or `absolute-trend` on every line (03,
+  conventions: « Chaque ligne du registre porte le mode ») —, null for a system without modes (Break / Bounce);
 - `kind`, one of `KINDS`; `close_ms`, the close the line judges (the reference instant, passed in, never the clock's).
 
 THEORETICAL ONLY: no kind is an executed result. A user's orders and fills stay in his Journal; they never share this
@@ -37,7 +37,10 @@ SCHEMA = "system-registry/1"
 MODES = ("relative-strength", "absolute-trend")
 #: THE KINDS 03 M9 LISTS, and what their `setup_id` is: False never a setup (null), True always one, None either
 KINDS = {"market": False, "selection": None, "plan": True, "cancel": True, "signal": True, "unfilled": True,
-         "step": True, "end": True}
+         "step": True, "end": True,
+         #: A TRADE HYPOTHESIS'S BIRTH AND EACH CHANGE OF ITS STATE (`ideas/hypotheses.py`; SPEC-HYPOTHESES.md §4,
+         #: « Mémoire minimale »): always a scenario's, its setup
+         "hypothesis": True}
 
 
 class RegistryRefusal(Exception):
@@ -73,8 +76,12 @@ def _checked(line) -> dict:
         raise RegistryRefusal(f"a {kind} line is a setup's: its setup_id cannot be null")
     if KINDS[kind] is False and setup is not None:
         raise RegistryRefusal(f"a {kind} line is about no setup: its setup_id is null")
-    if line["mode"] not in MODES:
-        raise RegistryRefusal(f"a registry line's mode is one of {', '.join(MODES)}")
+    #: THE MODES ARE THE VERSION'S (`modes` of its rules file): a system without modes writes a null mode
+    modes = tuple(rules.get("modes") or ())
+    if not modes and line["mode"] is not None:
+        raise RegistryRefusal(f"{line['system_id']} has no mode: a line's mode is null")
+    if modes and line["mode"] not in modes:
+        raise RegistryRefusal(f"a registry line's mode is one of {', '.join(modes)}")
     c = line["close_ms"]
     if not isinstance(c, int) or isinstance(c, bool) or c <= 0:
         raise RegistryRefusal("a registry line's close_ms is the instant it judges, in milliseconds")

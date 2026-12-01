@@ -419,6 +419,28 @@ def test_a_commit_off_main_asks_when_github_is_unreadable(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "ask"
 
 
+#: `inspect` (dossier 79, lot 2 B): the installer's read for a diagnosis passes without a click — this exact gesture
+INSPECT = "bash /root/openinterests/deploy/mainnet-env.sh inspect"
+
+
+def test_the_installer_s_inspect_passes_without_a_click_as_check_does():
+    assert _reason(f'{KIT} "{INSPECT}"') is None
+    assert _reason(f"{KIT} '{INSPECT}'") is None
+
+
+@pytest.mark.parametrize("remote", [
+    f"{INSPECT} > /root/inspect.txt",                                                   # a redirection that writes
+    f"{INSPECT} > /srv/openinterests-mainnet/current/x",
+    f"{INSPECT}; rm -rf /var/lib/openinterests-mainnet/journal",                       # a chain to a destructive gesture
+    f"{INSPECT} && systemctl stop openinterests-mainnet-approval.service",
+    f"{INSPECT} | tee /root/inspect.txt",
+    f"{INSPECT} || bash /root/openinterests/deploy/mainnet-env.sh rollback",
+])
+def test_inspect_chained_to_a_destructive_gesture_still_asks(remote):
+    """Only the destructive asks (Vincent, 2026-11-30); a gesture chained to `inspect` is judged as itself."""
+    assert _reason(f'{KIT} "{remote}"'), remote
+
+
 def test_the_hook_answers_ask_in_claude_code_s_format(capsys):
     ev = {"tool_name": "Bash", "tool_input": {"command": "ssh vps-mainnet 'systemctl stop x'"}}
     assert mainnet_guard.pre(io.StringIO(json.dumps(ev))) == 0
