@@ -335,6 +335,21 @@ def test_the_workflow_reads_the_script_without_writing_it_to_the_tree():
     assert "oi-run-qa-${{ github.run_id }}.sh" in ycode
 
 
+def _flock_on_path(tmp_path, env: dict) -> dict:
+    """`flock` where the machine has none (this Mac): a double on PATH, as `_depot_pour_run_qa` does — the runner's
+    own `flock` kept where it exists. Cause: `scripts/local_tests.py` picks this file through CI's graph since
+    2026-12-01, and both scenes failed on the Mac on `flock: command not found`, never on the code they judge."""
+    import os
+    import shutil
+    if shutil.which("flock", path=env.get("PATH")):
+        return env
+    doubles = tmp_path / "flock-double"
+    doubles.mkdir(exist_ok=True)
+    (doubles / "flock").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    os.chmod(doubles / "flock", 0o755)
+    return {**env, "PATH": f"{doubles}:{env.get('PATH', '')}"}
+
+
 def test_run_qa_really_leaves_the_production_tree_untouched(tmp_path):
     """CONSTAT [Q5] DU GATE SUR MES PROPRES TESTS : les deux garde-fous
     au-dessus lisent le TEXTE SOURCE du script. Un `run-qa.sh` qui
@@ -382,7 +397,7 @@ def test_run_qa_really_leaves_the_production_tree_untouched(tmp_path):
     os.chmod(venv / "python", 0o755)
     (src / ".env").write_text("X=1\n", encoding="utf-8")
 
-    env = {**os.environ, "OI_HOME": str(src), "TREE_LOCK_WAIT_S": "30"}
+    env = _flock_on_path(tmp_path, {**os.environ, "OI_HOME": str(src), "TREE_LOCK_WAIT_S": "30"})
     r = subprocess.run(["bash", str(REPO / "deploy" / "run-qa.sh"),
                         "feature", "pytest"],
                        capture_output=True, text=True, env=env, cwd=str(src))
@@ -499,7 +514,7 @@ def test_the_gate_judges_the_commit_that_fired_it(tmp_path):
     os.chmod(venv / "python", 0o755)
     (src / ".env").write_text("X=1\n", encoding="utf-8")
 
-    env = {**os.environ, "OI_HOME": str(src), "TREE_LOCK_WAIT_S": "30"}
+    env = _flock_on_path(tmp_path, {**os.environ, "OI_HOME": str(src), "TREE_LOCK_WAIT_S": "30"})
     subprocess.run(["bash", str(REPO / "deploy" / "run-qa.sh"),
                     "feature", "pytestsha", submitted],
                    capture_output=True, text=True, env=env, cwd=str(src))
