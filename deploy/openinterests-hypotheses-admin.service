@@ -1,7 +1,8 @@
 [Unit]
 # THE ADMIN'S HYPOTHESIS REGISTRY (A1; openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md: « Registre
-# Admin et page individuelle d'une hypothèse : GO »): the registry and each hypothesis's page, on 127.0.0.1:8792 ONLY —
-# no Caddy site, no public port. The operators read it through the SSH tunnel (deploy/dashboard-tunnel.sh). It reads the
+# Admin et page individuelle d'une hypothèse : GO »): the registry and each hypothesis's page, on 127.0.0.1 ONLY, its
+# network's port (scripts/machine/hypotheses_admin.py, PORTS: Testnet's, Mainnet's plus 1000) — no Caddy site, no
+# public port. The operators read it through the SSH tunnel (deploy/dashboard-tunnel.sh on Testnet). It reads the
 # files the hypotheses' passes write; it writes nothing, holds no key (the script refuses one), sends no message.
 Description=OpenInterests - hypotheses admin (localhost only)
 OnFailure=openinterests-alert@%n.service
