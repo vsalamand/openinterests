@@ -57,6 +57,33 @@ def states(tmp_path) -> dict:
     return out
 
 
+def signal_states(tmp_path) -> dict:
+    """A TRADE SIGNAL ON THE ASSET'S PAGE (W1, validated mockups; Vincent's delegation of 2026-12-01: « … les écrans du
+    Copy trade, à leur tête revue, dans le respect de R8 »): a Watching under its level, then — the close broke it, the
+    pass confirmed it — its Ready in its zone, « Copy trade » offered."""
+    from tests import signal_scene as sc
+    s = scene(tmp_path, mark="9.9")
+    s.desk.asset_page = lambda slug, origin=None, *a: served(s, slug, origin, *a)
+    now = s.now_ms()
+    sc.write(s.root, now, state="watching")
+    sc.chart(s.root, now, broke=False)
+    out = {"asset-signal-watching": s.desk.asset_page("avax", "0")}
+    sr = scene(tmp_path / "ready")
+    sr.desk.asset_page = lambda slug, origin=None, *a: served(sr, slug, origin, *a)
+    sc.write(sr.root, now)
+    sc.chart(sr.root, now)
+    out["asset-signal-ready"] = sr.desk.asset_page("avax", "0")
+    return out
+
+
+def test_each_signal_state_reads_as_its_validated_reference(tmp_path, sdk_types):
+    for name, (text, double) in signal_states(tmp_path).items():
+        pinned(f"{name}.html", QUOTE.sub(r'data-quote=\1"QUOTE\2"', text), "../manual/web")
+        said = json.dumps(double, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+        said = re.sub(r'"id": "[0-9a-f]{32}"', '"id": "QUOTE"', QUOTE.sub(r'data-quote=\1"QUOTE\2"', said))
+        pinned(f"{name}.part.json", said, "../manual/web")
+
+
 def test_each_state_reads_as_its_validated_reference(tmp_path, sdk_types):
     for name, (text, double) in states(tmp_path).items():
         pinned(f"{name}.html", QUOTE.sub(r'data-quote=\1"QUOTE\2"', text), "../manual/web")
