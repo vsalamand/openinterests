@@ -654,3 +654,52 @@ def test_a_pass_killed_at_its_limit_never_restarts_in_the_first_minutes_of_an_ho
     limit = int(re.search(r"^TimeoutStartSec=(\d+)$", unit, re.M).group(1))
     again = int(re.search(r"^RestartSec=(\d+)$", unit, re.M).group(1))
     assert (3 * 60 + limit + again) % 3600 >= 3 * 60
+
+
+# -- the pass's own capture (2026-12-01: about a minute of the budget at each close) -----------------------------------
+
+def _stored(t_ms, coins=("TEST",)):
+    """A capture as the 5-minute captures store it: no size decimals, no fees."""
+    return {"t_ms": t_ms, "ctx": {c: ["1000", "124", "124", "0.00001", "90000000"] for c in coins},
+            "categories": {c: "crypto" for c in coins}, "unread": [], "markets": [""]}
+
+
+def test_a_close_reuses_the_size_decimals_and_fees_the_last_close_froze_and_reads_no_capture():
+    last = {"close_ms": CONFIRM - H4, "sizes": {"TEST": 2}, "fees": {"TEST": None}}
+    got = hp.capture_for_close(CONFIRM, stored=_stored(CONFIRM - 3 * 60_000), last_frozen=last)
+    assert got["sizes"] == {"TEST": 2} and got["fees"] == {"TEST": None} and got["ctx"]["TEST"][4] == "90000000"
+
+
+def test_a_capture_is_read_whole_at_the_days_close_for_a_market_without_its_sizes_or_without_a_recent_capture():
+    last = {"close_ms": CONFIRM - H4, "sizes": {"TEST": 2}, "fees": {"TEST": None}}
+    day = CONFIRM // DAY * DAY + DAY
+    assert hp.capture_for_close(day, stored=_stored(day - 60_000), last_frozen=dict(last, close_ms=day - H4)) is None
+    assert hp.capture_for_close(CONFIRM, stored=_stored(CONFIRM - 60_000, ("TEST", "NEW")), last_frozen=last) is None
+    assert hp.capture_for_close(CONFIRM, stored=_stored(CONFIRM - 20 * 60_000), last_frozen=last) is None
+    assert hp.capture_for_close(CONFIRM, stored=_stored(CONFIRM - 60_000), last_frozen=None) is None
+    assert hp.capture_for_close(CONFIRM, stored=dict(_stored(CONFIRM - 60_000), unread=["xyz"]), last_frozen=last) is None
+    assert hp.capture_for_close(CONFIRM, stored=_stored(CONFIRM - 60_000),
+                                last_frozen=dict(last, close_ms=CONFIRM - 2 * H4)) is None
+    #: review of the change, finding 1: a stored capture whose universes were not read never serves
+    assert hp.capture_for_close(CONFIRM, stored=dict(_stored(CONFIRM - 60_000), categories={}),
+                                last_frozen=last) is None
+    #: finding 2: a market with a living hypothesis, liquid or not, must have its size decimals frozen
+    thin = _stored(CONFIRM - 60_000, ("TEST", "LIVE"))
+    thin["ctx"]["LIVE"][4] = "100"
+    assert hp.capture_for_close(CONFIRM, stored=thin, last_frozen=last) is not None
+    assert hp.capture_for_close(CONFIRM, stored=thin, last_frozen=last, living={"LIVE"}) is None
+
+
+def test_the_run_reads_no_capture_when_the_last_close_froze_what_it_needs(tmp_path, monkeypatch):
+    from openinterests.market import capture as cap
+    s = _script()
+    env = {"OI_MOMENTUM_DIR": str(tmp_path)}
+    run_pass(tmp_path, range(170, 176), Venue(HOURS))                       # the close before froze TEST's sizes
+    monkeypatch.setattr(cap, "latest", lambda root, now_ms: _stored(now_ms - 60_000))
+
+    def never(**_k):
+        raise AssertionError("a capture read whole")
+    seams = dict(read=Venue(HOURS), pacer=_Pacer(), capture_read=never, post=None)
+    assert s.main([], env, clock=lambda: (close_of(176) + 3 * 60_000) / 1000, **seams) == 0
+    doc = json.loads((tmp_path / hp.VIEWS).read_text())
+    assert (doc["close_ms"], doc["judged"], doc["not_read"]) == (close_of(176), 1, {})   # the decimals reused served

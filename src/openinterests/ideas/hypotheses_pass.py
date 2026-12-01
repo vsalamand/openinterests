@@ -382,6 +382,41 @@ def _view_of(coin: str, lines: list, basis: dict, rules: dict, execution_of=None
 
 # -- the 4h pass ----------------------------------------------------------------------------------------------------
 
+#: A STORED CAPTURE SERVES A CLOSE WHEN TAKEN AT MOST THIS LONG BEFORE IT (`market_reading.CAPTURE_STALE_MS`)
+CAPTURE_SERVES_MS = mr.CAPTURE_STALE_MS
+
+
+def last_frozen(root) -> "dict | None":
+    """What the last close froze (`frozen_close`), or None."""
+    try:
+        got = json.loads((Path(root) / CLOSE).read_text())
+        return got if isinstance(got, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def capture_for_close(close_ms: int, *, stored: "dict | None", last_frozen: "dict | None",
+                      living=()) -> "dict | None":
+    """THE CLOSE'S CAPTURE WITHOUT READING ONE WHOLE (Testnet, 2026-12-01: the pass's own capture, with every market's
+    size decimals and fees, cost about a minute of the background's ceiling at each close): the 5-minute capture stored
+    (its markets, open interest, 24h notional, universes) with the size decimals and fees the previous 4h close froze —
+    or None, the capture then read whole: at the day's close (once a day), without a stored capture taken within
+    `CAPTURE_SERVES_MS` of the close, with a market list or the universes it could not read, without the previous
+    close's freeze, or when a market judged — liquid, or with a hypothesis `living` — has no size decimals frozen (a new
+    listing, a market back in the capture)."""
+    if not stored or stored.get("unread") or not stored.get("categories") or close_ms % DAY == 0:
+        return None
+    if not isinstance(stored.get("t_ms"), int) or stored["t_ms"] < close_ms - CAPTURE_SERVES_MS:
+        return None
+    if not last_frozen or last_frozen.get("close_ms") != close_ms - H4:
+        return None
+    sizes, fees = last_frozen.get("sizes") or {}, last_frozen.get("fees") or {}
+    ctx = stored.get("ctx") or {}
+    if any(not isinstance(sizes.get(c), int) for c in set(judged(stored, [])) | {c for c in living if c in ctx}):
+        return None
+    return dict(stored, sizes=dict(sizes), fees=dict(fees))
+
+
 def frozen_close(root, close_ms: int, now_ms: int, capture_now: dict) -> dict:
     """WHAT A CLOSE IS JUDGED ON BESIDE ITS CANDLES, FIXED BY ITS FIRST ATTEMPT (review of acaaaf41, finding 1: a retry
     read a new capture, a market's liquidity rank moved, its slippage and its fill price with it, and the registry
