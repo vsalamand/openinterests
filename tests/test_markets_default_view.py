@@ -79,7 +79,7 @@ def test_a_profile_that_kept_its_preferences_opens_on_them_never_moved(tmp_path)
     got = columns.load(p2)
     assert got["view"] == "overview" and columns.view_columns(got) == mine
     #: A FILTER KEPT SINCE THE FLOOR, NO VIEW: the filter untouched, the opening theme
-    write(p2, {"scope": NO_FILTER, "scope_set_at_ms": columns.FLOOR_SINCE_MS + 6})
+    write(p2, {"scope": NO_FILTER, "scope_set_at_ms": 6, "scope_floor": True})
     got = columns.load(p2)
     assert got["scope"] == NO_FILTER and got["view"] == "overview"
 

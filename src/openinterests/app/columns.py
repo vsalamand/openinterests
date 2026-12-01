@@ -150,10 +150,10 @@ _CAPTIONS = {
 #: NO FILTER ACTIVE (Vincent, 2026-11-21, on the validation page: « Aucun filtre actif par défaut. »): « Volume Perps $ ≥
 #: $1M » no longer set at the opening — offered, as every criterion, by its chip
 #: THE FLOOR, ACTIVE FOR ALL (M2, decided by Vincent on 2026-11-30: « Markets s'ouvre par défaut sur les actifs
-#: liquides », « Volume 24h from $5M », always on 24 hours): changed and removed as any criterion; a bar kept before it
-#: was decided takes it once (`FLOOR_SINCE_MS`, `load`), a bar saved since is the user's
+#: liquides », « Volume 24h from $5M », always on 24 hours): changed and removed as any criterion; a bar a former code
+#: saved — whatever its date (code review of 417617ff) — takes it once (`load`); a bar this code saves is marked
+#: (`scope_floor`, `save_scope`) and is the user's
 FLOOR = {"metric": "volume_usd", "op": "at_least", "v": ["5M"]}
-FLOOR_SINCE_MS = 1_796_083_200_000                       # 2026-12-01 00:00 UTC
 INITIAL_SCOPE = {"tf": "24h", "types": [], "where": [FLOOR]}
 TOP = 50
 #: A PHONE OPENS ON A COLUMN THAT FILLS ITS FIRST SCREEN (M2, functional review: Trend opened on 2 rows): this many rows
@@ -595,6 +595,14 @@ def clean_columns(doc) -> dict:
                     col[k] = saved[k]
         elif r in _readings.ANSWERS and _same_reading(col, r, _readings.answer_column(r)):
             col["reading"] = r
+        elif col.get("name") in globals().get("_THEME_NAMES", {}) and not _same_theme(col):
+            #: A THEME COLUMN WHOSE RULE CHANGED (code review of 417617ff: « Uptrend · 1D » listing downtrends): its name
+            #: gives way to its rule — ≤ 32 characters — or its metric's; sorted otherwise, it is still that column
+            rule = rule_text(col)
+            if rule and len(rule) <= MAX_NAME:
+                col["name"] = rule
+            else:
+                del col["name"]
         elif (r in _readings.FORMER or r in _readings.ANSWERS) and col.get("name") == r:
             #: CHANGED SINCE, it is a plain column: the setup's or the answer's name, which no longer says it (Data says
             #: « Heavy volume » from 2×, never from 3×), gives way to its rule — ≤ 32 characters — or its metric's
@@ -613,7 +621,7 @@ def _same_reading(col: dict, name: str, want: dict) -> bool:
     """Is the column still the reading: its metric and its conditions — THE ORDER IS NOT PART OF IT (lot 2, sixth
     review: sorting an answer's column kept it that answer)."""
     cond = lambda xs: [(x["metric"], x["op"], list(x["v"])) for x in xs]          # noqa: E731
-    return col["metric"] == want["metric"] and not col.get("filter") \
+    return col["metric"] == want["metric"] and not col.get("filter") and not col.get("trend") \
         and cond(col.get("where") or []) == cond(want["where"]) and col.get("type", "All") == "All"
 
 
@@ -646,14 +654,36 @@ def canon(spec: dict) -> str:
     return json.dumps(spec, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-#: A THEME COLUMN'S LINE BY THE COLUMN ITSELF: said only while the column is the product's
-CAPTIONS = {canon(c): _CAPTIONS[k][i] for k, cols in PROPOSED.items() for i, c in enumerate(cols)}
+def _unordered(spec: dict) -> str:
+    """A column as one text, its order aside: sorted the other way it is still that column (as a reading, lot 2)."""
+    return canon({k: v for k, v in spec.items() if k != "order"})
+
+
+#: A THEME COLUMN'S LINE BY THE COLUMN ITSELF, its order aside (product review of 417617ff: one tap on the order lost the
+#: caption to « Volume ≥ 2× the usual »): said while the column is the product's, sorted either way
+CAPTIONS = {_unordered(c): (_CAPTIONS[k][i], c["order"]) for k, cols in PROPOSED.items() for i, c in enumerate(cols)}
+#: THE THEME COLUMNS' OWN NAMES (not the readings'), and the column each names
+_THEME_NAMES = {c["name"]: _unordered(c) for cols in PROPOSED.values() for c in cols if c.get("name") and not c.get("reading")}
+#: AN ORDER SAID IN THE CAPTION, the other way
+_ORDER_WORDS = {"strongest first": "weakest first"}
+
+
+def _same_theme(col: dict) -> bool:
+    return _unordered(col) == _THEME_NAMES.get(col.get("name"))
 
 
 def caption(spec: dict) -> "str | None":
     """THE LINE UNDER A THEME COLUMN'S TITLE (M2): its metric and its rule, « ADX 14 · strongest first », while it is the
-    product's column; None for a column the user changed — its rule or its metric's description then."""
-    return CAPTIONS.get(canon(spec))
+    product's column, sorted either way — the order said where the caption says it; None for a column whose rule the
+    user changed — its rule or its metric's description then."""
+    got = CAPTIONS.get(_unordered(spec))
+    if got is None:
+        return None
+    words, order = got
+    if spec.get("order", "highest") != order:
+        for a, b in _ORDER_WORDS.items():
+            words = words.replace(a, b)
+    return words
 
 
 def default() -> dict:
@@ -735,7 +765,7 @@ def load(root) -> dict:
     try:
         if m.get("scope_set_at_ms") is not None or m.get("scope") is not None:
             out["scope"] = clean_scope(m.get("scope"))
-            if int(m.get("scope_set_at_ms") or 0) < FLOOR_SINCE_MS and not any(
+            if not m.get("scope_floor") and not any(
                     c["metric"] == FLOOR["metric"] for c in out["scope"]["where"]) \
                     and len(out["scope"]["where"]) < MAX_SCOPE:
                 out["scope"]["where"].insert(0, dict(FLOOR, v=list(FLOOR["v"])))
@@ -776,7 +806,7 @@ def _write_locked(root, change, *, version_key: str, base) -> dict:
     new, block = dict(whole), {}
     if m is not None:
         #: EACH PART KEPT AS IT IS, ONE ABSENT NEVER « UNREADABLE » (a profile that kept views before any column)
-        for keys, check in ((("columns", "phone", "set_at_ms"), clean_columns), (("scope", "scope_set_at_ms"),
+        for keys, check in ((("columns", "phone", "set_at_ms"), clean_columns), (("scope", "scope_set_at_ms", "scope_floor"),
                             lambda x: clean_scope(x.get("scope"))), (("views", "views_set_at_ms"),
                                                                      lambda x: clean_views(x.get("views")))):
             if keys[0] not in m:
@@ -873,7 +903,7 @@ def save_view(root, view) -> dict:
 def save_scope(root, sc, *, at_ms: int) -> dict:
     """Keep the scope in `profile.json`, beside the columns; refused unread, or built on an older version (`sc["v"]`)."""
     got = clean_scope({k: v for k, v in (sc or {}).items() if k != "v"} if isinstance(sc, dict) else sc)
-    return _write(root, {"scope": got, "scope_set_at_ms": int(at_ms)}, version_key="scope_set_at_ms",
+    return _write(root, {"scope": got, "scope_set_at_ms": int(at_ms), "scope_floor": True}, version_key="scope_set_at_ms",
                   base=(sc or {}).get("v") if isinstance(sc, dict) else None)
 
 
@@ -958,7 +988,8 @@ def window_word(spec: dict) -> "str | None":
 
 
 #: A CONDITION'S SIGN, as the bar's chips write it
-SYMBOL = {"above": ">", "below": "<", "at_least": "≥", "at_most": "≤"}
+#: IN WORDS (« chiffre exact ou rien », M2: never « ≥ » before a figure), as the bar's chips
+SYMBOL = {"above": "above", "below": "below", "at_least": "from", "at_most": "up to"}
 #: THE METRICS A PERIOD CHANGES THE SIZE OF: their threshold says its period (« Volume Spot $ 24h ≥ $1M », §1.5)
 SUMS = ("volume_usd", "volume_spot", "spot_cvd", "cvd_perps")
 
@@ -1280,8 +1311,17 @@ def coverage(table: dict, scope: "dict | None") -> dict:
 def coverage_line(cover: dict) -> str:
     """« Spot 15 of 76 read · 5 no clear pressure » and « Perps 18 of 76 read · 8 no clear pressure » (M2)."""
     return '<div class="fcov" id="oicov">' + "".join(
-        f'<span><b>{v}</b> {x["read"]} of {x["of"]} read · {x["neutral"]} no clear pressure'
+        f'<span><b>{v}</b> {x["read"]} of {x["of"]} read'
+        + (f' · {x["neutral"]} no clear pressure' if x["read"] else "")
         + (f' · {x["thin"]} too thin' if x["thin"] else "") + "</span>" for v, x in cover.items()) + "</div>"
+
+
+def nothing_read(table: dict, spec: dict, scope: "dict | None") -> bool:
+    """IS NOTHING READ FOR THIS COLUMN IN THE SCOPE? Every market the scope admits left undetermined, none failing: its
+    chip then shows no count — UNKNOWN is never FLAT, never « 0 »."""
+    rows, unknown = ranked(table, spec, scope=scope)
+    admitted = sum(1 for f in table.values() if admit(f, scope) != "failed")
+    return not rows and bool(unknown) and len(unknown) == admitted
 
 
 def landing(sizes: list) -> int:
@@ -1351,8 +1391,9 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     shown_ = saved_columns(config)
     drawn = [i for i, s in enumerate(shown_) if not is_ideas(s)]
     sizes = [len(ranked(table, s, scope=scope, cats_read=cats)[0]) if not is_ideas(s) else 0 for s in shown_]
-    blank = {i for i, s in enumerate(shown_) if stale or (not is_ideas(s) and cover is not None and s["metric"] in FLOWS
-                                                           and not cover[VENUE_OF[s["metric"]]]["read"])}
+    blank = {i for i, s in enumerate(shown_) if stale or (not is_ideas(s) and (
+        (cover is not None and s["metric"] in FLOWS and not cover[VENUE_OF[s["metric"]]]["read"])
+        or (not sizes[i] and nothing_read(table, s, scope))))}
     #: A PHONE LANDS ON A COLUMN THAT FILLS ITS SCREEN (M2); the page's script keeps a choice made, never moved by a refresh
     ph = drawn[landing([sizes[i] for i in drawn])] if drawn else 0
     cols = "".join(column(table, shown_[i], states=states or {}, hrefs=hrefs or {}, index=i, phone=i == ph,
@@ -1508,8 +1549,12 @@ function filled(s){return real(s)&&ranked(s).length>0;}
 function landing(){var cs=C.columns,best=-1,bn=-1;for(var i=0;i<cs.length;i++){if(!real(cs[i]))continue;var n=ranked(cs[i]).length;
   if(n>=D.fill)return i;if(n>bn){bn=n;best=i;}}return best<0?0:best;}
 //: AN OPEN PAGE KEEPS THE VIEW IT SHOWS (independent review before UX-M2): another device's choice opens next time
+//: AN OUTLOOK TILE'S UNIVERSE, FOR THE VISIT (product review of 417617ff): shown over the bar kept, never saved — until
+//: the user's own change of the bar
+var VT=null;
 function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v,view:vid(C?C.view:j.view),
     custom:JSON.parse(JSON.stringify(j.custom||{}))};
+  if(VT)o.scope=Object.assign({},o.scope||{},{types:VT.slice()});
   o.columns=JSON.parse(JSON.stringify(viewCols(o)));o.phone=tabOf(o);
   //: A PHONE ALWAYS SHOWS ONE COLUMN, WHATEVER ADOPTS THE SETTING (issue #1342: the opening's `fresh` and the minute's
   //: `refresh` adopted it without a tab chosen — `tabOf` null — and the phone showed none): the tab chosen, else the column
@@ -1600,7 +1645,7 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
 function fig(s,t){return t;}
 //: A COMBINED COLUMN (§1.5): its rule in clear under its title, as `columns.rule_text`; under each value its first
 //: condition on another metric, as `columns.second`
-var SPOT2={spot_cvd:1,spot_cvd_pct:1},SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:">",below:"<",at_least:"≥",at_most:"≤"};
+var SPOT2={spot_cvd:1,spot_cvd_pct:1},SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:"above",below:"below",at_least:"from",at_most:"up to"};
 function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),us=[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"],[1,""]],i=0;
   while(i<4&&a<us[i][0])i++;if(i>0&&Math.round(a/us[i][0]*10)/10>=1000)i--;var u=us[i];
   return "$"+(x<0?"−":"")+(Math.round(a/u[0]*10)/10).toFixed(1).replace(/\.0$/,"")+u[1];}
@@ -1619,7 +1664,8 @@ var N={};function shown(i){return N[i]||D.top;}
 //: A THEME COLUMN'S CAPTION while it is the product's (`columns.caption`): the column as one text, its keys sorted
 function canon(o){if(Array.isArray(o))return "["+o.map(canon).join(",")+"]";if(o&&typeof o==="object")
   return "{"+Object.keys(o).sort().map(function(k){return JSON.stringify(k)+":"+canon(o[k]);}).join(",")+"}";return JSON.stringify(o);}
-function caption(s){var c=D.captions[canon(s)];return c==null?null:c;}
+function caption(s){var o={};Object.keys(s).forEach(function(k){if(k!=="order")o[k]=s[k];});var c=D.captions[canon(o)];if(c==null)return null;
+  var w=c[0];if((s.order||"highest")!==c[1])Object.keys(D.ow).forEach(function(a){w=w.replace(a,D.ow[a]);});return w;}
 function describe(s,e){return caption(s)||rule(e)||M[s.metric].desc;}
 //: A FLOW'S VENUES BEHIND THE ⓘ OF ITS LINE (`columns.info`)
 function info(s){var q=D.flows.indexOf(s.metric)>=0&&D.qof[s.metric];
@@ -1655,7 +1701,7 @@ function coverage(){if(C.view!=="flows"||D.stale)return null;var tf=(C.scope||{}
       var vs=sv(f,key("volume_spot",tf));if(m==="spot_cvd_pct"&&vs!=null&&vs<D.sfloor){th++;return;}if(Math.abs(v)>=D.pressure)ln++;});
     out[x[0]]={of:liq.length,read:rd,thin:th,neutral:rd-th-ln};});return out;}
 function covline(cv){return '<div class="fcov" id="oicov">'+["Spot","Perps"].map(function(v){var x=cv[v];
-  return "<span><b>"+v+"</b> "+x.read+" of "+x.of+" read · "+x.neutral+" no clear pressure"+(x.thin?" · "+x.thin+" too thin":"")+"</span>";}).join("")+"</div>";}
+  return "<span><b>"+v+"</b> "+x.read+" of "+x.of+" read"+(x.read?" · "+x.neutral+" no clear pressure":"")+(x.thin?" · "+x.thin+" too thin":"")+"</span>";}).join("")+"</div>";}
 //: THE THEMES AS TABS (`columns.theme_tabs`): « Edited » beside a theme the user changed, « Reset view » on a desktop
 function themes(){var T2=document.getElementById("oithemes");if(!T2)return;var ed=!!(C.custom||{})[C.view];
   var html=D.views.map(function(v){var on=v[0]===C.view;return '<button type="button" class="'+(on?"on":"")+'" data-view="'+v[0]+'" role="tab" aria-selected="'
@@ -1663,10 +1709,13 @@ function themes(){var T2=document.getElementById("oithemes");if(!T2)return;var e
     +(ed?'<span class="grow"></span><button type="button" class="rview" data-reset="1">Reset view</button>':"");
   if(T2.innerHTML!==html)T2.innerHTML=html;}
 //: THE PHONE'S COLUMN CHIPS (`columns.chips`): each its count, none where nothing is read; the open one with its ▾
+//: NOTHING READ FOR A COLUMN IN THE SCOPE (`columns.nothing_read`): no count in its chip, never « 0 »
+function nothingRead(s){var e=effective(s),a=0,u=0;Object.keys(F).forEach(function(c){var ad=admit(F[c]);if(ad==="failed")return;a++;
+  var st=status(F[c],e);if(st==="unknown"||(st==="in"&&ad==="unknown"))u++;});return a>0&&u===a;}
 function colchips(){var K=document.getElementById("oichips");if(!K)return;
   var html=C.columns.map(function(s,i){if(!real(s))return "";var fl=D.flows.indexOf(s.metric)>=0,cv=fl&&COV?COV[D.venue[s.metric]]:null,
-    blank=D.stale||!!(cv&&!cv.read);return '<button type="button" data-ct="'+i+'" class="'+(i===C.phone?"on":"")+'"><span>'+esc(title(s))+"</span><b>"
-    +(blank?"":ranked(s).length)+"</b>"+(i===C.phone?CHEV:"")+"</button>";}).join("");if(K.innerHTML!==html)K.innerHTML=html;}
+    n=ranked(s).length,blank=D.stale||!!(cv&&!cv.read)||(!n&&nothingRead(s));return '<button type="button" data-ct="'+i+'" class="'+(i===C.phone?"on":"")+'"><span>'+esc(title(s))+"</span><b>"
+    +(blank?"":n)+"</b>"+(i===C.phone?CHEV:"")+"</button>";}).join("");if(K.innerHTML!==html)K.innerHTML=html;}
 function cover(){var W=document.querySelector(".fcw");COV=coverage();var html=COV?covline(COV):"";
   if(!W&&html){W=document.createElement("div");W.className="fcw";var R=document.querySelector(".rhead.gfh");if(R)R.parentNode.insertBefore(W,R.nextSibling);}
   if(W&&W.innerHTML!==html)W.innerHTML=html;if(W)W.hidden=!html;}
@@ -1691,7 +1740,9 @@ function empty(){late();var Z=document.getElementById("oiempty");if(!Z)return;va
 function late(){var L=document.getElementById("oilate");if(L)L.hidden=!D.stale;}
 var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
   var sec=e.target.closest("[data-col]"),i=+sec.dataset.col,s=C.columns[i];if(s&&!real(s))s=C.columns[first()];if(!s||ranked(s).length<=shown(i))return;
-  N[i]=shown(i)+D.top;IO.unobserve(e.target);var t=document.createElement("div");t.innerHTML=column(s,i);
+  //: THE NEXT FIFTY UNDER A HELD ORDER keep it (code review of 417617ff): the rows above never move
+  N[i]=shown(i)+D.top;IO.unobserve(e.target);var t=document.createElement("div");
+  if(busyHand()){HOLD=orders();t.innerHTML=column(s,i);HOLD=null;calm();}else t.innerHTML=column(s,i);
   sec.parentNode.replaceChild(t.firstChild,sec);watch();});}):null;
 function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.observe(f);});}
 //: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
@@ -1701,6 +1752,8 @@ function same(a,b){return (a.v||0)===(b.v||0)&&(a.scope_v||0)===(b.scope_v||0)&&
 function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;D.late_at=nd.late_at;//: a setting being saved here is never replaced by the render (the bar's or the columns')
   var busy=saving()||(window.oiFilters&&window.oiFilters.busy());
   var was=C?C.view:null;if(!C||(newer(nd.config,C)&&!busy))adopt(nd.config);
+  //: THE ACCOUNT'S PART IN PLACE: its record of the session, if it is this account's
+
   //: UNDER THE FINGER, THE ORDER SHOWN KEPT (M2), the new one at the first calm instant
   if(busyHand()&&C.view===was){HOLD=orders();draw();HOLD=null;calm();}else draw();
   //: the bar says the scope the columns hold — another device's, when the render brings it
@@ -1721,9 +1774,9 @@ function fresh(){fetch("/api/markets/columns",{cache:"no-store"}).then(function(
   if(!newer(j,C)||same(j,C))return;
   adopt(j);N={};draw();if(window.oiFilters)window.oiFilters.draw();}).catch(function(){});}
 fresh();window.addEventListener("pageshow",function(e){if(e.persisted)fresh();});
-function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
+function setScope(sc,v){VT=null;C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
 document.addEventListener("input",function(e){if(!e.target||e.target.id!=="oiq")return;Q=e.target.value.trim().toLowerCase();draw();});
-window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
+window.oiColumns={visitor:function(){pended("");},forget:function(){GONE=true;PEND=null;try{sessionStorage.removeItem("oiBack");}catch(x){}},owner:function(a){if(PEND&&PEND.v===C.view)pended(a);else PEND=null;},draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
   saving:function(){return saving();},setView:function(id){setView(id);},
   setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
 //: A COLUMN CHOSEN ON A PHONE, KEPT PER THEME ON THE DEVICE (D3: « conserve-le »)
@@ -1731,9 +1784,22 @@ function pick(i){C.phone=i;TAB[C.view]=i;try{localStorage.setItem("oiTab."+C.vie
 //: BACK FROM AN ASSET, THE THEME, THE COLUMN AND THE SCROLL AS THEY WERE (M2): the theme is the server's (`save_view`),
 //: the column the device's (`pick`), the rows loaded and the scroll the session's, per theme — the rows loaded again
 //: down to the place
-function kept(){if(D.only!=null)return;try{sessionStorage.setItem("oiScroll."+C.view,JSON.stringify({y:window.scrollY,n:N,p:C.phone}));}catch(x){}}
-function restore(){if(D.only!=null)return false;var g=null;try{g=JSON.parse(sessionStorage.getItem("oiScroll."+C.view)||"null");}catch(x){}
-  if(!g||!g.y)return false;N=g.n||{};return g;}
+//: THE THEME TOO, IN THE SESSION (product review of 417617ff: a visitor's theme is kept nowhere else; the common page
+//: opens on the product's): the page opens on the theme left, its rows and its place
+//: EACH ACCOUNT'S, NEVER ANOTHER'S (a session ended leaves nothing of it): the record names the account it was made
+//: under; on a common page that account is known with its part — the record applied then (`refresh`, `PEND`)
+function who(){return document.documentElement.getAttribute("data-account")||"";}
+var GONE=false;
+function kept(){if(D.only!=null||GONE)return;try{sessionStorage.setItem("oiBack",JSON.stringify({a:who(),v:C.view,y:window.scrollY,n:N}));}catch(x){}}
+var PEND=null;
+function apply(g){if(!g||!D.proposed[g.v])return false;if(g.v!==C.view){C.view=g.v;C.columns=JSON.parse(JSON.stringify(viewCols(C)));
+    C.phone=tabOf(C);if(C.phone==null)C.phone=landing();}
+  N=g.n||{};return g.y?g:{y:0,n:N};}
+function restore(){if(D.only!=null)return false;var g=null;try{g=JSON.parse(sessionStorage.getItem("oiBack")||"null");}catch(x){}
+  //: A COMMON PAGE (plan A3): whose it is is known with its part, or its visitor's 401 — the record waits for either
+  if(!g)return false;if(document.querySelector(".oi-part")||(g.a||"")!==who()){PEND=g;return false;}return apply(g);}
+function pended(a){var g=PEND;PEND=null;if(!g||(g.a||"")!==a||!apply(g))return false;draw();if(g.y)window.scrollTo(0,g.y);
+  if(window.oiFilters)window.oiFilters.draw();return true;}
 var KT=0;window.addEventListener("scroll",function(){LS=Date.now();if(KT)return;KT=setTimeout(function(){KT=0;kept();stick();},150);},{passive:true});
 window.addEventListener("pagehide",kept);
 //: THE COLUMN'S LINE STAYS AT THE TOP WITH THE THEMES (M2, collant): once the list runs under it, it says the column's
@@ -1748,11 +1814,15 @@ function stick(){tops();var h=B.querySelector(".rd.ph .chd");if(!h)return;
 //: last 3 seconds, the minute's figures replace the shown ones in place, the order kept; the new order is drawn at the
 //: first calm instant, the row at the top of the screen kept at its height
 var LS=0,TOUCH=false,HOLD=null,CALM=0;
-["pointerdown","touchstart"].forEach(function(k){B.addEventListener(k,function(){TOUCH=true;},{passive:true});});
-["pointerup","pointercancel","touchend","touchcancel"].forEach(function(k){document.addEventListener(k,function(){TOUCH=false;},{passive:true});});
-B.addEventListener("pointerenter",function(e){if(e.pointerType==="mouse")TOUCH=true;});
-B.addEventListener("pointerleave",function(e){if(e.pointerType==="mouse")TOUCH=false;});
-function busyHand(){return TOUCH||Date.now()-LS<3000;}
+//: A FINGER ON THE LIST (touch, pen) until it lifts; THE MOUSE OVER IT until it leaves, a click included (code review)
+var OVER=false;
+B.addEventListener("pointerdown",function(e){if(e.pointerType!=="mouse")TOUCH=true;},{passive:true});
+B.addEventListener("touchstart",function(){TOUCH=true;},{passive:true});
+["pointerup","pointercancel","touchend","touchcancel"].forEach(function(k){document.addEventListener(k,function(e){
+  if(!e.pointerType||e.pointerType!=="mouse")TOUCH=false;},{passive:true});});
+B.addEventListener("pointerover",function(e){if(e.pointerType==="mouse")OVER=true;});
+B.addEventListener("pointerleave",function(e){if(e.pointerType==="mouse")OVER=false;});
+function busyHand(){return TOUCH||OVER||Date.now()-LS<3000;}
 function orders(){var o={};B.querySelectorAll("[data-col]").forEach(function(sec){var m={};
   sec.querySelectorAll("[data-coin]").forEach(function(r,k){m[r.dataset.coin]=k;});o[sec.dataset.col]=m;});return o;}
 function held(r,i){var m=HOLD&&HOLD[i];if(!m)return r;return r.slice().sort(function(a,b){var x=a in m?m[a]:1e9,y=b in m?m[b]:1e9;return x-y;});}
@@ -1767,14 +1837,13 @@ function entry(){if(D.only!=null||!window.URLSearchParams)return false;var q=new
   ty=q.get("type"),col=q.get("col");if(!th&&!ty&&col==null)return false;
   if(th&&D.proposed[th]){if(th!==C.view)setView(th,col==null?null:+col);else if(col!=null&&+col>=0&&+col<C.columns.length)pick(+col);}
   else if(col!=null&&+col>=0&&+col<C.columns.length)pick(+col);
-  //: THE BAR'S SCRIPT COMES AFTER THIS ONE: its universe once the page is parsed
-  if(ty&&D.types.indexOf(ty)>0){var go=function(){if(window.oiFilters)window.oiFilters.types([ty]);};
-    if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",go);else setTimeout(go,0);}
+  //: ITS UNIVERSE FOR THE VISIT, NEVER SAVED (a visitor never asked to connect for it; an account's bar untouched)
+  if(ty&&D.types.indexOf(ty)>0){VT=[ty];C.scope=Object.assign({},C.scope||{},{types:VT.slice()});}
   try{q.delete("theme");q.delete("type");q.delete("col");var rest=q.toString();
     history.replaceState(history.state,"",location.pathname+(rest?"?"+rest:"")+location.hash);}catch(x){}return true;}
 //: THE TAB REMEMBERED FOR THE VISIT, drawn at once when the server wrote another
 var P0=landing();if(C.phone==null)C.phone=P0;
-var ENT=entry(),BACK=restore();
+var ENT=entry(),BACK=ENT?false:restore();
 if(D.only==null&&(C.phone!==P0||ENT||BACK))draw();else{watch();stick();}
 //: THE PLACE IS THE PAGE'S OWN, never the browser's guess on a shorter first render
 if(D.only==null)try{history.scrollRestoration="manual";}catch(x){}
@@ -1806,9 +1875,9 @@ function save(next,say){if(!saving())CK=snap();
   C.custom[C.view]={columns:next.columns};WV=true;
   C.columns=next.columns;C.phone=next.phone<next.columns.length?next.phone:0;TAB[C.view]=C.phone;draw();CS=say;if(!CB)cflush();}
 //: THE VIEW CHOSEN IS NAVIGATION: shown at once, kept for the next opening — never refused, never a change to undo
-function setView(id,col){if(C.view!==id)kept();C.view=vid(id);C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};
+function setView(id,col){C.view=vid(id);C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};
   if(col!=null&&col>=0&&col<C.columns.length&&real(C.columns[col]))pick(col);if(C.phone==null)C.phone=landing();
-  draw();if(window.oiFilters)window.oiFilters.draw();
+  draw();kept();if(window.oiFilters)window.oiFilters.draw();
   fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({view:id})}).catch(function(){});}
 function resetView(say){if(!saving())CK=snap();delete C.custom[C.view];C.columns=JSON.parse(JSON.stringify(D.proposed[C.view]));
@@ -1938,7 +2007,7 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(!(s.name||"").trim())delete s.name;
     if(s.reading){var want=D.readings[s.reading],cs=function(xs){return JSON.stringify((xs||[]).map(function(c){return [c.metric,c.op,c.v];}));};
       //: THE ORDER IS NOT PART OF IT (`columns._same_reading`); changed otherwise, its name gives way to its rule
-      if(s.metric!==want.metric||s.filter||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where)){var was=s.reading;delete s.reading;
+      if(s.metric!==want.metric||s.filter||s.trend||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where)){var was=s.reading;delete s.reading;
         if(s.name===was){var ru=rule(effective(s));if(ru&&ru.length<=D.max[2])s.name=ru;else delete s.name;}}}
     n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
 B.addEventListener("click",function(e){var fi=e.target.closest("[data-fam]");if(fi){e.stopPropagation();return fiche(fi,fi.dataset.fam);}
@@ -2033,7 +2102,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                       #: the editor's chips under their family's name
                       "views": [list(v) for v in VIEWS], "proposed": PROPOSED,
                       #: M2: THE THEMES' CAPTIONS, THE THEMES WITHOUT A TIMEFRAME, THE CELLS' AND FLOWS' RULES — the server's
-                      "captions": CAPTIONS, "fixed": list(FIXED_VIEWS), "tcols": THEME_COLUMNS, "fill": FILL,
+                      "captions": CAPTIONS, "ow": _ORDER_WORDS, "fixed": list(FIXED_VIEWS), "tcols": THEME_COLUMNS, "fill": FILL,
                       "tunit": TREND_UNIT, "tw": {u: {("null" if k is None else k): w for k, w in x.items()}
                                                   for u, x in TREND_WORDS.items()},
                       "pair": PAIR, "flows": list(FLOWS), "venue": VENUE_OF, "lw": LEVEL_WORD,

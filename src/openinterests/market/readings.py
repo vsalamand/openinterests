@@ -451,11 +451,14 @@ ANSWERS = {
     "Heavy volume": ("activity", "volume_x", "highest", (_at_least("volume_x", HEAVY),)),
 }
 #: WHAT AN ANSWER'S COLUMN SAYS UNDER ITS TITLE: its rule's measures
-ANSWER_FACTS = {"OI rising as price rises": "OI ≥ +2% · Price ↑", "OI rising as price falls": "OI ≥ +2% · Price ↓",
-                "OI falling as price rises": "OI ≤ −2% · Price ↑", "OI falling as price falls": "OI ≤ −2% · Price ↓",
-                "Spot buying, perps selling": "Spot ≥ +2% · Perps ≤ −2% of volume · Binance",
-                "Spot selling, perps buying": "Spot ≤ −2% · Perps ≥ +2% of volume · Binance",
-                "Heavy volume": "Volume ≥ 2× the usual"}
+ANSWER_FACTS = {"OI rising as price rises": "OI % · up 2% and more · price up",
+                "OI rising as price falls": "OI % · up 2% and more · price down",
+                "OI falling as price rises": "OI % · down 2% and more · price up",
+                "OI falling as price falls": "OI % · down 2% and more · price down",
+                #: IN WORDS, NO VENUE (Markets M2: « jamais ≥ devant un chiffre », « sources derrière un ⓘ »)
+                "Spot buying, perps selling": "Spot 2% and above · perps −2% and below",
+                "Spot selling, perps buying": "Spot −2% and below · perps 2% and above",
+                "Heavy volume": "Rel. volume · 2× and above"}
 #: A SAVED COLUMN OF A NAMED SETUP opens as the answer that says it (Markets' views kept, fourth review)
 FORMER = {"Long build-up": "OI rising as price rises", "Short build-up": "OI rising as price falls",
           "Short covering": "OI falling as price rises", "Long unwinding": "OI falling as price falls",

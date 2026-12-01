@@ -156,9 +156,9 @@ def test_a_profile_that_never_kept_a_filter_opens_on_24h_and_the_floor(tmp_path)
 
 
 def test_a_filter_kept_since_the_floor_is_never_touched_even_empty(tmp_path):
-    write(tmp_path, {"scope": NO_FILTER, "scope_set_at_ms": columns.FLOOR_SINCE_MS + 5})
+    write(tmp_path, {"scope": NO_FILTER, "scope_set_at_ms": 5, "scope_floor": True})
     assert columns.load(tmp_path)["scope"] == NO_FILTER
-    write(tmp_path, dict(VINCENT, scope_set_at_ms=columns.FLOOR_SINCE_MS + 5))
+    write(tmp_path, dict(VINCENT, scope_set_at_ms=5, scope_floor=True))
     assert columns.load(tmp_path)["scope"] == VINCENT["scope"]
 
 
@@ -190,8 +190,9 @@ def test_flows_spot_floor_keeps_a_tiny_spot_volume_out_of_every_column_ranked_by
     e = columns.effective(columns.clean_columns({"columns": [columns._rc("Spot buying, perps selling")]})["columns"][0],
                           {"tf": "4h"})
     assert columns.title(e) == "Spot buying, perps selling"
-    assert columns.rule_text(e) == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
-    assert columns.cond_text(e["where"][2]) == "Volume Spot $ 4h ≥ $1M"
+    #: IN WORDS, NO VENUE (Markets M2: « jamais ≥ devant un chiffre », « sources derrière un ⓘ »)
+    assert columns.rule_text(e) == "Spot 2% and above · perps −2% and below"
+    assert columns.cond_text(e["where"][2]) == "Volume Spot $ 4h from $1M"
 
 
 def test_a_combined_column_says_its_rule_and_its_second_measure():

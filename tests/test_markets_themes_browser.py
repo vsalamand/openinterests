@@ -193,8 +193,9 @@ def test_an_outlook_tile_opens_its_theme_its_universe_and_its_column(tmp_path, b
     p = _open(browser, url + "?theme=trend&type=Stocks&col=1", width=390)
     p.wait_for_selector('#oithemes .on[data-view="trend"]')
     _settled(p)
-    _until(lambda: columns.load(scene.root)["scope"]["types"] == ["Stocks"])
-    assert columns.load(scene.root)["view"] == "trend"
+    #: THE UNIVERSE FOR THE VISIT, NEVER SAVED (product review of 417617ff)
+    assert p.evaluate("oiColumns.config().scope.types") == ["Stocks"] and columns.load(scene.root)["scope"]["types"] == []
+    _until(lambda: columns.load(scene.root)["view"] == "trend")
     assert p.get_attribute(".rd.ph", "data-col") == "1"
     assert [x for x in p.locator(".rd.ph [data-coin]").evaluate_all("rs=>rs.map(r=>r.dataset.coin)")] == ["xyz:NVDA"]
     #: THE ADDRESS CLEANED: a reload opens as kept
@@ -291,3 +292,76 @@ def test_late_data_is_said_in_the_time_s_line_and_no_column_counts_zero(tmp_path
     p.wait_for_function("document.querySelector('.rhead .cap').textContent.endsWith('Data delayed')")
     assert p.locator(".rfoot span").count() == 0 and p.is_hidden("#oiempty")
     assert [b for b in p.locator("#oichips b").all_inner_texts()] == ["", "", "", ""]
+
+
+# -- the reviews of 417617ff (code and product, 2026-12-01) ----------------------------------------------------------
+
+def test_an_outlook_tile_s_universe_is_for_the_visit_never_kept(tmp_path, browser):
+    """Product review, IMPORTANT 1: the tile's universe applies to this visit — kept through the minute's refresh,
+    never saved; a visitor is never asked to connect for it."""
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve() + "?theme=trend&type=Stocks&col=1", width=390)
+    p.wait_for_selector('#oithemes .on[data-view="trend"]')
+    _settled(p)
+    assert p.evaluate("oiColumns.config().scope.types") == ["Stocks"]
+    assert columns.load(scene.root)["scope"]["types"] == [] and p.locator(".cpop").count() == 0
+    nd = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', scene.render(),
+                              re.S).group(1).replace("<\\/", "</"))
+    p.evaluate("d=>oiColumns.refresh(d)", nd)
+    assert p.evaluate("oiColumns.config().scope.types") == ["Stocks"]
+
+
+def test_back_on_a_theme_the_server_does_not_keep_the_theme_and_scroll_are_the_session_s(tmp_path, browser):
+    """Product review, IMPORTANT 2; code review, finding 1: a visitor's theme is not kept on the server — the session
+    keeps it, its column and its scroll; the page opens on it at the place left."""
+    cap, facts = _many()
+    scene = Scene(tmp_path, cap=cap, facts=facts)
+    url = scene.serve()
+    p = _open(browser, url, width=390)
+    p.click('#oithemes [data-view="positioning"]')
+    p.click('#oithemes [data-view="overview"]')
+    p.click('#oichips [data-ct="0"]')
+    p.evaluate("window.scrollTo(0,1800)")
+    p.wait_for_timeout(400)
+    y = p.evaluate("window.scrollY")
+    #: THE SERVER KEEPS ANOTHER THEME (a visitor's: none kept): the page written on it
+    columns.save_view(scene.root, "flows")
+    scene.render()
+    p.goto(url)
+    p.wait_for_selector('#oithemes .on[data-view="overview"]')
+    _until(lambda: abs(p.evaluate("window.scrollY") - y) < 4)
+
+
+def test_a_click_on_the_list_never_lets_it_reorder_under_the_pointer(tmp_path, browser):
+    """Code review, finding 2b: after a click on the list, the pointer still on it, the minute keeps the order."""
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve())
+    p.click('[data-col="2"] [data-act="filter"]')
+    p.keyboard.press("Escape")
+    p.click('[data-col="2"] .cdsc')
+    cap = dict(CAP, ctx=dict(CAP["ctx"], AERO=["40000000", "0.55", "0.55", "0.00001", "9000000000"]))
+    files = ui.pages([], capture=cap, now_ms=T, held={}, bases=BASES, config=columns.load(scene.root), extra=FACTS)
+    nd = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', files["markets/index.html"],
+                              re.S).group(1).replace("<\\/", "</"))
+    p.evaluate("d=>oiColumns.refresh(d)", nd)
+    assert p.locator('[data-col="2"] [data-coin]').evaluate_all("rs=>rs.map(r=>r.dataset.coin)")[0] == "BTC"
+
+
+def test_the_next_rows_loaded_while_the_order_is_held_keep_it(tmp_path, browser):
+    """Code review, finding 2a: the next fifty, loaded as the finger scrolls, never reorder the rows above them."""
+    cap, facts = _many()
+    scene = Scene(tmp_path, cap=cap, facts=facts)
+    p = _open(browser, scene.serve(), width=390)
+    p.click('#oichips [data-ct="0"]')
+    before = p.locator(".rd.ph [data-coin]").evaluate_all("rs=>rs.map(r=>r.dataset.coin)")
+    #: THE NEXT MINUTE: C00 the biggest gainer
+    moved = dict(facts, markets=dict(facts["markets"], C00=mk(99)))
+    files = ui.pages([], capture=cap, now_ms=T, held={}, bases=BASES, config=columns.load(scene.root), extra=moved)
+    nd = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', files["markets/index.html"],
+                              re.S).group(1).replace("<\\/", "</"))
+    p.evaluate("window.scrollTo(0,400)")
+    p.evaluate("d=>oiColumns.refresh(d)", nd)
+    p.evaluate("window.scrollTo(0,document.body.scrollHeight)")
+    p.wait_for_function("document.querySelectorAll('.rd.ph [data-coin]').length>50")
+    after = p.locator(".rd.ph [data-coin]").evaluate_all("rs=>rs.map(r=>r.dataset.coin)")
+    assert after[:50] == before[:50]

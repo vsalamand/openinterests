@@ -593,4 +593,4 @@ def _kept_columns(root):
     from openinterests.app import columns as _cl
     #: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Overview, an empty bar kept since the floor
     _cl.save(root, {"view": "overview", "custom": {"overview": {"columns": [dict(c) for c in _cl.DEFAULT]}}}, at_ms=1)
-    _cl.save_scope(root, {"tf": "24h", "types": [], "where": []}, at_ms=_cl.FLOOR_SINCE_MS + 1)
+    _cl.save_scope(root, {"tf": "24h", "types": [], "where": []}, at_ms=1)

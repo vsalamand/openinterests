@@ -20,7 +20,7 @@ def _scene(tmp_path):
     scene = Scene(tmp_path, kept=False)
     (mine(scene.root) / "profile.json").write_text(json.dumps({"markets": {
         "views": {"view": "overview", "custom": {"overview": {"columns": _saved(0)}}}, "views_set_at_ms": 5,
-        "scope": {"tf": "24h", "types": [], "where": []}, "scope_set_at_ms": columns.FLOOR_SINCE_MS + 7}}))
+        "scope": {"tf": "24h", "types": [], "where": []}, "scope_set_at_ms": 7, "scope_floor": True}}))
     scene.render()
     return scene
 

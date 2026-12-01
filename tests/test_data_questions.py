@@ -687,7 +687,7 @@ def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
     assert columns.not_read(t, sorted_, columns.ranked(t, sorted_)[1]) == 1                  # BTC: its multiple unread
     three = dict(heavy, where=[dict(heavy["where"][0], v=["3"])])
     got = columns.clean_columns({"columns": [three]})["columns"][0]
-    assert "reading" not in got and got["name"] == "Rel. volume ≥ 3×" == columns.rule_text(got)
+    assert "reading" not in got and got["name"] == "Rel. volume from 3×" == columns.rule_text(got)
     #: THE SCRIPT THE SAME: the order no longer drops the reading, a change gives the rule as title
     assert '(s.order||"highest")!==want.order' not in columns.SCRIPT and "if(s.name===was)" in columns.SCRIPT
 
@@ -730,7 +730,8 @@ def test_a_funding_condition_says_its_unit_and_is_judged_in_it_in_a_column_of_id
     cond = {"metric": "funding", "window": "%/h", "op": "at_least", "v": ["0.01"]}
     assert columns.crit_window(cond) == "%/h" and columns.crit_window({"metric": "funding", "unit": "%/8h"}) == "%/8h"
     assert columns.crit_window({"metric": "funding"}) == "%/yr"
-    assert columns.cond_text(cond) == "Funding rate %/h ≥ 0.01%"
+    #: IN WORDS (Markets M2: never « ≥ » before a figure)
+    assert columns.cond_text(cond) == "Funding rate %/h from 0.01%"
     f = {"type": "Crypto", "mark": D(1), "funding": D("0.00005")}                          # 0.0050 %/h, 43.8 % APR
     held = lambda c: columns.as_shown("funding", columns.value(f, "funding", columns.crit_window(c)),  # noqa: E731
                                       columns.crit_window(c))

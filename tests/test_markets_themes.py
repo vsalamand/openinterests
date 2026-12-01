@@ -126,8 +126,9 @@ def test_four_themes_each_four_columns_as_the_mockup_names_them():
     assert [columns.caption(c) for c in columns.PROPOSED["flows"]] == [
         "Spot CVD % · 2% and above", "Spot CVD % · −2% and below", "Perps CVD % · 2% and above",
         "Perps CVD % · −2% and below"]
-    #: A COLUMN THE USER CHANGED IS HIS: its rule, never the product's caption
-    changed = dict(columns.PROPOSED["overview"][0], order="lowest")
+    #: A COLUMN WHOSE RULE THE USER CHANGED IS HIS: its rule, never the product's caption; sorted otherwise, its caption
+    assert columns.caption(dict(columns.PROPOSED["overview"][0], order="lowest")) == "Price %"
+    changed = dict(columns.PROPOSED["overview"][0], where=[{"metric": "price_change", "op": "above", "v": ["1"]}])
     assert columns.caption(changed) is None
 
 
@@ -176,11 +177,11 @@ def test_the_chip_says_volume_24h_from_5m():
 
 
 def test_a_profile_whose_bar_was_kept_before_the_floor_gets_it_once_and_its_removal_is_kept(tmp_path):
-    write(tmp_path, {"scope": {"tf": "4h", "types": ["Crypto"], "where": []}, "scope_set_at_ms": columns.FLOOR_SINCE_MS - 1})
+    write(tmp_path, {"scope": {"tf": "4h", "types": ["Crypto"], "where": []}, "scope_set_at_ms": 5})
     got = columns.load(tmp_path)["scope"]
     assert got["tf"] == "4h" and got["types"] == ["Crypto"] and got["where"] == [columns.FLOOR]
     #: REMOVED SINCE: kept removed
-    write(tmp_path, {"scope": {"tf": "4h", "types": [], "where": []}, "scope_set_at_ms": columns.FLOOR_SINCE_MS + 1})
+    write(tmp_path, {"scope": {"tf": "4h", "types": [], "where": []}, "scope_set_at_ms": 1, "scope_floor": True})
     assert columns.load(tmp_path)["scope"]["where"] == []
     #: A VOLUME CRITERION OF ITS OWN BEFORE: his, never doubled
     own = {"metric": "volume_usd", "op": "at_least", "v": ["20M"]}
@@ -313,3 +314,74 @@ def test_data_delayed_is_said_in_the_times_line_never_a_line_of_its_own():
     #: NO COUNT IN THE CHIPS, never « 0 »
     chips = re.search(r'<div class="csw"[^>]*>(.*?)</div>', page, re.S).group(1)
     assert re.findall(r"<b>([^<]*)</b>", chips) == ["", "", "", ""]
+
+
+def test_a_column_where_nothing_is_read_counts_no_zero_in_its_chip():
+    """UNKNOWN is never FLAT: a column whose measure no market in the scope has read shows no count in its chip, never
+    « 0 »; a column read and passed by none says « 0 »."""
+    t = table()
+    for f in t.values():
+        f["price_change"] = {}
+    page = columns.board(CAP, bases=BASES, extra=dict(FACTS, markets={c: dict(v, price_change={}) for c, v in
+                                                                      FACTS["markets"].items()}),
+                         config=config("overview"), now_ms=T).split('<script id="oidata"')[0]
+    chips = re.search(r'<div class="csw"[^>]*>(.*?)</div>', page, re.S).group(1)
+    assert re.findall(r"<b>([^<]*)</b>", chips)[:2] == ["", ""]
+    #: TREND, READ: Oversold · 4H with none would say « 0 »
+    assert columns.nothing_read(t, columns.PROPOSED["overview"][0], columns.default()["scope"]) is True
+
+
+# -- the reviews of 417617ff (code and product, 2026-12-01) ----------------------------------------------------------
+
+def test_a_bar_saved_by_the_former_code_gets_the_floor_whatever_its_date(tmp_path):
+    """Code review, finding 5: a bar saved before the floor's code was served, even on 2026-12-01, takes it once; a bar
+    this code saved never again."""
+    write(tmp_path, {"scope": {"tf": "24h", "types": [], "where": []}, "scope_set_at_ms": T})
+    assert columns.load(tmp_path)["scope"]["where"] == [columns.FLOOR]
+    columns.save_scope(tmp_path, {"tf": "24h", "types": [], "where": [], "v": T}, at_ms=T + 1)
+    assert columns.load(tmp_path)["scope"]["where"] == []
+
+
+def test_in_trend_the_bar_says_its_criteria_on_24_hours_as_measured():
+    """Code review, finding 3: a theme without a timeframe measures the bar's criteria on 24 hours — its chips say so."""
+    sc = {"tf": "4h", "types": [], "where": [{"metric": "price_change", "op": "above", "v": ["0"]}]}
+    assert "Price % 24h above 0%" in markets_filters.bar(sc, fixed=True)
+    assert "Price % 4h above 0%" in markets_filters.bar(sc)
+
+
+def test_a_reading_with_a_trend_added_is_no_longer_that_reading():
+    """Code review, finding 4a: « Heavy volume » with « Trend · 1D » added says its rule, trend included."""
+    col = dict(columns._rc("Heavy volume"), trend="up")
+    got = columns.clean_columns({"columns": [col]})["columns"][0]
+    assert "reading" not in got and "Uptrend 1D" in (got.get("name") or columns.rule_text(got))
+
+
+def test_a_theme_column_whose_rule_changed_gives_its_name_to_its_rule():
+    """Code review, finding 4b: Uptrend · 1D turned to a Downtrend no longer says « Uptrend · 1D »; sorted otherwise, it
+    keeps its name and its caption, the order said."""
+    up = dict(columns.PROPOSED["trend"][0])
+    got = columns.clean_columns({"columns": [dict(up, trend="down")]})["columns"][0]
+    assert got.get("name") != "Uptrend · 1D" and columns.title(got) == "Downtrend 1D"
+    flipped = columns.clean_columns({"columns": [dict(up, order="lowest")]})["columns"][0]
+    assert flipped["name"] == "Uptrend · 1D" and columns.caption(flipped) == "ADX 14 · weakest first"
+    heavy = columns.clean_columns({"columns": [dict(columns.PROPOSED["overview"][3], order="lowest")]})["columns"][0]
+    assert columns.caption(heavy) == "Rel. volume · 2× and above"
+
+
+def test_no_column_line_writes_a_sign_before_a_figure_nor_a_venue():
+    """Product review, IMPORTANT 3 (« jamais ≥ devant un chiffre », « sources derrière un ⓘ »): the rules and the
+    readings in words."""
+    from openinterests.market import readings
+    for words in readings.ANSWER_FACTS.values():
+        assert not re.search(r"[≥≤<>]|Binance|Coinbase", words), words
+    c = {"metric": "volume_spot", "window": "24h", "op": "at_least", "v": ["1M"]}
+    assert columns.cond_text(c) == "Volume Spot $ 24h from $1M"
+    assert columns.cond_text({"metric": "price_change", "op": "above", "v": ["0"]}) == "Price % above 0"
+    assert not re.search(r"SYMB=\{[^}]*[≥≤<>]", columns.SCRIPT)
+
+
+def test_a_venue_that_reads_nothing_says_only_its_count():
+    """Product review, MINOR: « 0 of 46 read » alone, never « · 0 no clear pressure »."""
+    line = columns.coverage_line({"Spot": {"of": 46, "read": 0, "thin": 0, "neutral": 0},
+                                  "Perps": {"of": 46, "read": 3, "thin": 0, "neutral": 1}})
+    assert re.sub(r"<[^>]+>", "", line) == "Spot 0 of 46 readPerps 3 of 46 read · 1 no clear pressure"

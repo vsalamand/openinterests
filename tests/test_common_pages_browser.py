@@ -694,3 +694,19 @@ def test_a_visitor_s_next_page_never_shows_the_portfolio_tab_even_for_an_instant
     s.answer = None
     p.goto(SITE + "watchlist/", wait_until="domcontentloaded")
     assert _portfolio_shown(p) == 2
+
+
+def test_a_visitor_back_on_markets_finds_the_theme_and_the_place_left(tmp_path, browser):
+    """M2, product review of 417617ff (IMPORTANT 2): a visitor's theme is kept nowhere on the server — the session keeps
+    it; back on Markets (the common page, read anew), its 401 answered, the theme left, at its place."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, width=400, watch=False)
+    p.wait_for_selector(".top [data-oi-connect]")
+    p.click('#oithemes [data-view="positioning"]')
+    p.wait_for_selector('#oithemes .on[data-view="positioning"]')
+    p.evaluate("window.scrollTo(0,40)")
+    p.wait_for_timeout(400)
+    p.reload()
+    p.wait_for_selector(".top [data-oi-connect]")
+    p.wait_for_selector('#oithemes .on[data-view="positioning"]')

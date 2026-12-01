@@ -38,7 +38,7 @@ class Scene:
             columns.save_views(self.root, {"view": "overview", "custom": {"overview": {"columns": [
                 dict(c) for c in columns.DEFAULT]}}}, at_ms=1)
             #: AN EMPTY BAR KEPT SINCE THE FLOOR (M2): the user's, never given the floor again
-            columns.save_scope(self.root, {"tf": "24h", "types": [], "where": []}, at_ms=columns.FLOOR_SINCE_MS + 1)
+            columns.save_scope(self.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
         self.desk = Desk.__new__(Desk)
         self.desk.service = type("S", (), {"_momentum": self.root})()
         self.desk.clock = lambda: CAP["t_ms"] / 1000

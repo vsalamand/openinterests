@@ -92,6 +92,8 @@ def bar(scope: dict, fixed: bool = False) -> str:
     scope = scope or {"tf": "24h", "types": [], "where": []}
     types, where, tf = scope.get("types") or [], scope.get("where") or [], scope.get("tf") or "24h"
     by = {c["metric"]: c for c in where}
+    #: IN A THEME WITHOUT A TIMEFRAME THE CRITERIA ARE READ ON 24 HOURS (`columns.admit`): their chips say it
+    tf = "24h" if fixed else tf
     #: « CLEAR » GIVES THE OPENING'S BAR BACK — the floor (M2) —, offered only when the bar is another
     active = bool(types) or [(c["metric"], c["op"], list(c["v"])) for c in where] != [
         (cl.FLOOR["metric"], cl.FLOOR["op"], list(cl.FLOOR["v"]))]
@@ -177,7 +179,7 @@ function amount(m,t){if(DOLLARS[m])return money(t);var x=num(t),s=x==null?String
 //: A CRITERION IS MEASURED ON THE TIMEFRAME CHOSEN ABOVE (Vincent, 2026-11-09: « ce qui est mesuré, c'est en fonction
 //: du time frame qui est choisi »): its name alone; Funding its unit, a rate's, not a period
 function label(c){var m=c.metric;if(m==="funding")return "Funding rate "+(c.unit||"%/yr");if(m==="volume_usd")return "Volume 24h";
-  var tf=S().tf||"24h",w=!M[m].windows.length?null:m==="volatility"?"1D":(m==="rsi"||m==="adx")?(CANDLE[tf]||tf):tf;
+  var tf=fixed()?"24h":(S().tf||"24h"),w=!M[m].windows.length?null:m==="volatility"?"1D":(m==="rsi"||m==="adx")?(CANDLE[tf]||tf):tf;
   return M[m].name+(!w?"":(m==="rsi"||m==="adx"||m==="volatility")?" · "+w:" "+w);}
 //: A THEME WITHOUT A TIMEFRAME (M2's Trend, `columns.FIXED_VIEWS`): no timeframe chip
 function fixed(){return (X.D.fixed||[]).indexOf(O.config().view)>=0;}

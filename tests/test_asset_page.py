@@ -57,7 +57,7 @@ def test_the_origin_column_on_the_left_its_row_marked(tmp_path, sdk_types):
     #: A THEME KEPT AS THE USER CHANGED IT (M2: « My columns » retired): its first column, the asset's row marked
     columns.save(s.root, {"view": "overview", "custom": {"overview": {"columns": [dict(c) for c in columns.DEFAULT]}}},
                  at_ms=1)
-    columns.save_scope(s.root, {"tf": "24h", "types": [], "where": []}, at_ms=columns.FLOOR_SINCE_MS + 1)
+    columns.save_scope(s.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
     s.desk.asset_pane("avax", "0")
     page = s.desk.asset_page("avax", "0")
     left = page.split('<aside class="lp">')[1].split("</aside>")[0]

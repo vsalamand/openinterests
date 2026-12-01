@@ -57,7 +57,7 @@ def test_a_kept_profile_opens_byte_for_byte_as_before(tmp_path):
                 {"metric": "price_change", "order": "lowest", "window": "24h", "name": "Price ↓ · OI ↑",
                  "where": [{"metric": "price_change", "op": "below", "v": ["0"], "window": "24h"},
                            {"metric": "oi_change", "op": "above", "v": ["0"], "window": "24h"}]}]}}},
-            "views_set_at_ms": 6, "scope": NO_FILTER, "scope_set_at_ms": columns.FLOOR_SINCE_MS + 7}
+            "views_set_at_ms": 6, "scope": NO_FILTER, "scope_set_at_ms": 7, "scope_floor": True}
     (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": kept}))
     got = columns.load(tmp_path)
     assert got["view"] == "positioning" and got["scope"] == NO_FILTER
@@ -112,7 +112,7 @@ def test_the_bar_s_filters_hide_ideas_and_the_foot_says_how_many():
 
 def test_its_own_conditions_hide_ideas_too():
     html = _col(dict(columns.IDEAS_ALL, where=[{"metric": "price_change", "op": "above", "v": ["0"]}]))
-    assert [c for c, _, _ in _rows(html)] == ["SOL", "SOL"] and "· Price % &gt; 0" in html
+    assert [c for c, _, _ in _rows(html)] == ["SOL", "SOL"] and "· Price % above 0" in html
 
 
 def test_a_market_the_order_s_network_does_not_trade_is_counted_apart():
@@ -144,7 +144,8 @@ def test_markets_draws_explore_without_the_ideas():
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
     assert not {"ideas", "strategies", "untraded"} & set(data)
     assert data["readings"]["OI rising as price falls"]["reading"] == "OI rising as price falls"
-    assert data["rfacts"]["Spot buying, perps selling"] == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
+    #: IN WORDS, NO VENUE (Markets M2)
+    assert data["rfacts"]["Spot buying, perps selling"] == "Spot 2% and above · perps −2% and below"
     assert "Short build-up" not in data["readings"]
     assert 'id="oitabs"' not in page
 

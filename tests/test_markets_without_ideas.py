@@ -33,7 +33,7 @@ def _keep(tmp_path, at: int, where: str, phone: int = 0) -> list:
     #: « MY COLUMNS » AND EXPLORE RETIRED (M2): a column of ideas kept in a theme the user changed
     markets = {"views": {"view": where, "custom": {where: {"columns": saved}}}, "views_set_at_ms": 6}
     (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": dict(
-        markets, scope=NO_FILTER, scope_set_at_ms=columns.FLOOR_SINCE_MS + 7)}))
+        markets, scope=NO_FILTER, scope_set_at_ms=7, scope_floor=True)}))
     return saved
 
 
@@ -111,7 +111,7 @@ def test_an_asset_opened_from_a_kept_link_shows_the_column_it_named(tmp_path, sd
     saved = _saved(0)
     (mine(s.root) / "profile.json").write_text(json.dumps({"markets": {
         "views": {"view": "overview", "custom": {"overview": {"columns": saved}}}, "views_set_at_ms": 5,
-        "scope": NO_FILTER, "scope_set_at_ms": columns.FLOOR_SINCE_MS + 7}}))
+        "scope": NO_FILTER, "scope_set_at_ms": 7, "scope_floor": True}}))
 
     def left(origin):                       # the pane's column and the index its rows link with, ready with the page
         s.desk.asset_pane("avax", origin)

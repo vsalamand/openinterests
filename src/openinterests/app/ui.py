@@ -1356,16 +1356,18 @@ function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;
   window.oiVisitor(false);
   if(window.oiTimes)window.oiTimes();
   //: A PAGE OF A SESSION LISTENS TO ITS WALLET (plan A5 §5): another account, chain or a disconnect closes the session
-  if(p.session){H.setAttribute("data-account",p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});
+  if(p.session){H.setAttribute("data-account",p.account);if(O&&O.owner)O.owner(p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});
     window.oiNoStop();}}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute
-function nobody(){window.oiVisitor(true);if(K){K=null;location.reload();return;}if(NOBODY)return;NOBODY=true;
+function nobody(){window.oiVisitor(true);if(K){K=null;if(O&&O.forget)O.forget();location.reload();return;}if(NOBODY)return;NOBODY=true;
   //: A VISITOR'S CHIP: « Connect », in the chip's place (plan A5 §6, mockup 00) — it opens the Connect window
   [].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s,i){if(i)return s.remove();
     s.replaceWith(frag('<button type="button" class="achip aconn" data-oi-connect>Connect</button>'));});
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
-  if(first&&PG&&PG.fill)PG.fill(null);first=false;off();}
+  if(first&&PG&&PG.fill)PG.fill(null);first=false;off();
+  //: A VISITOR'S OWN RECORD OF THE SESSION, ITS THEME AND ITS PLACE ON MARKETS (M2), now that it is a visitor's
+  if(O&&O.visitor)O.visitor();}
 function failed(){if(first){[].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.style.visibility="hidden";});
     if(PG&&PG.fill)PG.fill(null);first=false;off();}}
 function ask(){var n=++seq,ac=window.AbortController?new AbortController():null,over=false;
