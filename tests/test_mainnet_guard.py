@@ -593,7 +593,7 @@ STAYS = [
     f"{KIT} 'cd {CLONE} && PYTHONPATH=src python3 scripts/machine/incidents.py check'",
     f"ssh vps-mainnet 'python3 -m json.tool {ETC}/go.json'",
     "ssh vps-mainnet 'openinterests-status --json'",
-    "ssh vps-mainnet 'cd /srv/openinterests-mainnet && openinterests-status --json'",
+    "ssh vps-mainnet 'cd /root && openinterests-status --json'",
     "ssh vps-mainnet 'mytool /tmp/x'",
     "ssh vps-mainnet 'awk \"{print}\" /srv/x'",
     "ssh vps-mainnet \"awk -F: '{print \\$1}' /var/lib/openinterests-mainnet/x.log\"",
@@ -834,6 +834,64 @@ SECOND_REVIEW_ASKS = [
 ]
 
 
+#: THE ADVERSARIAL REVIEW, FIRST PASS — what the relaxations let through, each now asks
+ADVERSARIAL_PASS_1 = [
+    # 1. a line continuation hid the verb
+    "cd ~/Claude/openinterests && \\\n  ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config mnew "
+    "'sudo systemctl restart openinterests-mainnet-web'",
+    "timeout 60 \\\nssh vps-mainnet 'rm -rf /var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'cd /tmp && \\\npython3 /tmp/x.py'",
+    "ssh vps-mainnet 'systemctl \\\nrestart openinterests-mainnet-web'",
+    # 2. an ssh behind if, while, until, caffeinate or bash -lc in a text the guard cannot parse
+    "if ssh -F $C mnew 'systemctl restart openinterests-mainnet-web'; then echo \"$(date -u +%T)\"; fi",
+    "until ssh mnew 'systemctl restart openinterests-mainnet-web'; do sleep \"$(echo 5)\"; done",
+    "while ! ssh mnew 'rm -rf /srv/x'; do sleep $(echo 5); done",
+    "caffeinate -i ssh mnew \"rm -rf /var/lib/openinterests-mainnet/x $(true)\"",
+    "bash -lc \"ssh mnew 'rm -rf /srv/x'\" $(true)",
+    "caffeinate -i ssh vps-mainnet 'systemctl stop openinterests-mainnet-web'",
+    "gtimeout 600 ssh vps-mainnet 'rm -rf /var/lib/openinterests-mainnet/x'",
+    # 3. a secret read by inline python
+    "ssh vps-mainnet \"python3 -c 'print(open(\\\"/etc/openinterests-mainnet/trading.env\\\").read())'\"",
+    "ssh vps-mainnet \"python3 -c 'print(open(\\\"/root/.ssh/id_ed25519\\\").read())'\"",
+    "ssh vps-mainnet 'python3 - <<EOF\nprint(open(\"/proc/1/environ\").read())\nEOF'",
+    # 4. a program of the release beyond the incidents check
+    "ssh vps-mainnet \"OI_MOMENTUM_DIR=/var/lib/openinterests-mainnet/momentum-breakout "
+    "/srv/openinterests-mainnet/current/.venv/bin/python /srv/openinterests-mainnet/current/scripts/machine/"
+    "markets_migrate.py --write\"",
+    # 5. a placeholder-looking redirection
+    "ssh vps-mainnet \"x=\\$(true); cat /tmp/a <mot>/srv/x\"",
+    # 6. a variable assigned twice (conditionally) is opaque
+    "ssh vps-mainnet 'D=/var/lib/openinterests-mainnet/backups; [ -d /tmp/oi-bk ] && D=/tmp/oi-bk; rm -rf $D/old'",
+    # 7. perl system without parenthesis
+    "perl - <<'EOF'\nsystem \"ssh mnew 'rm -rf /srv/x'\";\nEOF",
+    # G1: a multi-line remote text; uv run of a file
+    "ssh -F $C mnew '\ncd /srv/openinterests-mainnet/current\npython3 -c \"import shutil; "
+    "shutil.copy(\\\"/tmp/p.json\\\", \\\"/var/lib/openinterests-mainnet/p.json\\\")\"\necho done $(date -u +%T)\n'",
+    "ssh vps-mainnet 'uv run fix.py'",
+    # G2: the current folder of an unknown program
+    "ssh vps-mainnet 'cd /srv/openinterests-mainnet/current && patch -p1 < /tmp/fix.patch'",
+    "ssh vps-mainnet 'cd /var/lib/openinterests-mainnet && mytool --out=state.json'",
+    # the automatic review's last two alerts: the python list, stale variables
+    "ssh vps-mainnet \"python3 -c 'from os.path import os; os.system(1)'\"",
+    "ssh vps-mainnet \"python3 -c 'from os.path import sys'\"",
+    "ssh vps-mainnet \"python3 -c 'from gzip import open as o; o(\\\"/srv/x\\\", \\\"wb\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'from gzip import open as o; f = o'\"",
+    "ssh vps-mainnet \"python3 -c 'from os import path; path.sep.join(1)'\"",
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; if true; then read C; fi; scp -F $C /tmp/x.bundle mnew:/root/",
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; IFS= read -r C; scp -F $C /tmp/x.bundle mnew:/root/",
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; source /tmp/vars; scp -F $C /tmp/x.bundle mnew:/root/",
+    "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; . /tmp/vars; scp -F $C /tmp/x.bundle mnew:/root/",
+    # G3: git branch long options in the clone, git reading a secret
+    "ssh vps-mainnet 'git -C /root/openinterests branch --delete --force x'",
+    "ssh vps-mainnet 'git -C /root/openinterests diff --no-index /dev/null /etc/openinterests-mainnet/trading.env'",
+]
+
+
+@pytest.mark.parametrize("command", ADVERSARIAL_PASS_1)
+def test_the_adversarial_review_s_first_pass_asks(command):
+    assert _reason(command), command
+
+
 @pytest.mark.parametrize("command", SECOND_REVIEW_ASKS)
 def test_the_second_security_review_s_findings_ask(command):
     assert _reason(command), command
@@ -845,6 +903,10 @@ SECOND_REVIEW_PASSES = [
     "ssh vps-mainnet \"python3 -c 'import os; print(os.path.join(\\\"/srv\\\", \\\"x\\\"), os.listdir(\\\"/srv\\\"))'\"",
     "ssh vps-mainnet \"python3 -c 'import gzip, json; print(json.loads(gzip.open(\\\"/srv/x.gz\\\", \\\"rt\\\").read()))'\"",
     "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config; scp -q -F $C /tmp/x.bundle mnew:/root/",
+    "ssh vps-mainnet \"python3 -c 'from os import path; print(path.join(\\\"/srv\\\", \\\"x\\\"))'\"",
+    "ssh vps-mainnet \"python3 -c 'from gzip import open as o; print(o(\\\"/srv/x.gz\\\", \\\"rt\\\").read())'\"",
+    "gh pr create --title x --body \"$(cat <<'EOF'\n`ssh mnew 'rm -rf /srv/x'` asks\nEOF\n)\"",
+    "cd ~/Claude/openinterests && \\\n  ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config mnew 'uptime'",
 ]
 
 
