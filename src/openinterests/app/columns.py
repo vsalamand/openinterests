@@ -1557,11 +1557,12 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
      +'<div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(where.map(condRow)).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
      +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(title(s))+'">'
-     +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
-       //: A CVD SPOT READS BINANCE AND COINBASE TOGETHER (framing 83): both shown on, neither a choice
-       var two=(s.metric==="spot_cvd"||s.metric==="spot_cvd_pct")&&!s.source,
-           on=two?(x==="Binance"||x==="Coinbase"):x===(s.source||M[s.metric].source),ok=on||M[s.metric].sources.indexOf(x)>=0;
-       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>";
+     //: A SOURCE ONLY WHERE IT IS A CHOICE (ergonomics review of 2026-12-01: every element serves a decision; Vincent: « cache
+     //: les toujours derrière des i »): the venues a metric can be read on, two or more, never a disabled one; none for a
+     //: metric of one venue nor for a CVD Spot, which sums its venues
+     +(M[s.metric].sources.length>1&&!SPOT2[s.metric]?'<div class="pl">Source</div><div class="pseg">'+M[s.metric].sources.map(function(x){
+       var on=x===(s.source||M[s.metric].source);
+       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'">'+x+"</button>";}).join("")+"</div>":"");
     p.querySelector(".prm").innerHTML=(!draft&&C.view==="mine"&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
      +(!draft&&C.view!=="mine"?'<button type="button" class="pview">Reset view</button>':"")
      +(!draft&&C.columns.filter(real).length>1&&D.only==null?'<button type="button" class="pdel">Remove this column</button>':"");fit();}
@@ -1570,7 +1571,7 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
   p.onclick=function(e){var t=e.target,n;
     var fi=t.closest("[data-fam]");if(fi)return fiche(fi,fi.dataset.fam);
     if(t.closest(".pview"))return resetView(p.querySelector(".psay"));
-    var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source||SPOT2[s.metric])delete s.source;
+    var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source)delete s.source;
       else s.source=sb.dataset.src;paint();return;}
     var rc=t.closest("[data-r]");if(rc){read();s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=s.where||[];paint();return;}
     var m=t.closest("[data-m]");if(m){read();if(s.reading||s.metric!==m.dataset.m){if(s.reading)delete s.name;

@@ -27,3 +27,12 @@ def test_no_column_s_foot_names_a_venue_server_and_script():
         feet = re.findall(r'<div class="rfoot">([^<]*)</div>', page)
         assert feet and not [f for f in feet if VENUES.search(f)], feet
     assert "M[s.metric].source));" not in columns.SCRIPT and '+" · "+(s.source' not in columns.SCRIPT
+
+
+def test_the_column_editor_offers_a_source_only_where_it_is_a_choice():
+    """Ergonomics review of 2026-12-01: a Source row only for a metric of two venues or more, never for a CVD Spot (it
+    sums its venues), never a disabled venue."""
+    js = columns.SCRIPT
+    assert "M[s.metric].sources.length>1&&!SPOT2[s.metric]?'<div class=\"pl\">Source</div>" in js
+    pseg = js.split('<div class="pl">Source</div>')[1].split("p.querySelector")[0]
+    assert "disabled" not in pseg and "Hyperliquid" not in pseg

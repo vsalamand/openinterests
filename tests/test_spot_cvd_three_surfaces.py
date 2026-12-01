@@ -12,7 +12,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.app import asset_page, columns
+from openinterests.app import asset_page, columns, ui
 from openinterests.market import chart
 from openinterests.market import markets_facts as mf
 from openinterests.market.spot import live, store
@@ -106,7 +106,11 @@ def test_the_24h_cvd_spot_is_one_figure_and_one_source_on_every_surface(tmp_path
     html = asset_page.data_tab(COIN, f, oi_total=None, capture={}, cvd_pair=PAIR, books=None)
     detail = re.search(r'<span class="mn">CVD Spot \$ · 24h<button type="button" class="oii" aria-label="More" '
                        r'data-tip="([^"]+)">.*?</button></span><span class="mv"><i>[^<]*</i><b[^>]*>([^<]+)</b>', html)
-    assert detail and detail.group(2) == columns.value_text("spot_cvd", x) and detail.group(1) == said
+    #: ITS ⓘ SAYS THE VENUES AND THE VOLUME ITS SHARE IS OF: CVD $ ÷ that volume = CVD % (ergonomics review, 2026-12-01)
+    base = f["spot_cvd_volume"]["24h"]
+    assert detail and detail.group(2) == columns.value_text("spot_cvd", x)
+    assert detail.group(1) == f"{said} · volume {ui.money_short(base)}"
+    assert abs(x / base * 100 - columns.value(f, "spot_cvd_pct", "24h")) < D("1e-9")
     assert "Spot venues" not in html and "<i>Binance</i>" not in html
     #: THE TRADE PAGE'S « CVD 24h » (six 4h candles closed by the same close) and THE PANE (24 1h bars to the close)
     usd, source, flows = trade_page(spot_root)
@@ -134,7 +138,7 @@ def test_a_market_coinbase_alone_reads_shows_its_cvd_and_its_venue_in_markets_an
     html = asset_page.data_tab("VVV", f, oi_total=None, capture={}, cvd_pair=None, books=None)
     assert 'data-q="pressure"' in html
     assert re.search(r'<span class="mn">CVD Spot \$ · 24h<button type="button" class="oii" aria-label="More" '
-                     r'data-tip="Coinbase">.*?</button></span><span class="mv"><i>[^<]*</i><b[^>]*>'
+                     r'data-tip="Coinbase · volume \$4\.8M">.*?</button></span><span class="mv"><i>[^<]*</i><b[^>]*>'
                      + re.escape(columns.value_text("spot_cvd", x)) + "</b>", html)
     from openinterests.market import readings as rd
     assert rd.pressure(f, "24h")["words"] != rd.NOT_AVAILABLE

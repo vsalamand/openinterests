@@ -390,8 +390,12 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                               if y is not None else "", w, _tone(x))
                     venue = flow.short((f.get("spot_cvd_source") or {}).get(w)) if m == "spot_cvd" else None
                     if venue:
+                        #: AND THE VOLUME ITS SHARE IS OF (ergonomics review, 2026-12-01: « Volume Spot $ » below is
+                        #: Binance spot's alone, the share's base the venues' summed volume — said here, one tap away)
+                        base = (f.get("spot_cvd_volume") or {}).get(w)
+                        tip = venue + (f" · volume {ui.money_short(base)}" if base is not None else "")
                         row = row.replace(f'<span class="mn">{h(label)}</span>',
-                                          f'<span class="mn">{h(label)}{ui.info(venue)}</span>', 1)
+                                          f'<span class="mn">{h(label)}{ui.info(tip)}</span>', 1)
                     rows.append(row)
 
                 elif m == "spot_cvd" and w == "24h" and cvd_pair:

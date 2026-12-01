@@ -260,14 +260,14 @@ def test_a_phone_shows_one_column_and_its_title_switches_them_in_a_sheet(tmp_pat
 def test_a_source_chosen_in_the_menu_is_kept_and_read_again(tmp_path, browser):
     """§0quinquies.12 (independent review of UX-M2, objection 1): Funding rate % on Binance — chosen in the column's
     menu among the sources that give it, saved on the server, its values Binance's, the server's next render the
-    same; Coinbase, which does not give funding, greyed."""
+    same; Coinbase, which does not give funding, not offered (2026-12-01: never a disabled button)."""
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve())
     p.click('[data-col="3"] [data-act="menu"]')
-    assert p.is_disabled('.cpop [data-src="Coinbase"]') and not p.is_disabled('.cpop [data-src="Binance"]')
+    assert not p.locator('.cpop [data-src="Coinbase"]').count() and not p.is_disabled('.cpop [data-src="Binance"]')
     p.click('.cpop [data-src="Binance"]')
     p.click(".cpop .pgo")
-    p.wait_for_selector('[data-col="3"] .rfoot:text("· Binance")')
+    p.wait_for_function("() => !document.querySelector('.cpop')")
     _settled(p)
     assert columns.load(scene.root)["columns"][3]["source"] == "Binance"
     assert re.findall(r'data-coin="([^"]+)"', p.inner_html('[data-col="3"]')) == ["BTC", "WIF"]
