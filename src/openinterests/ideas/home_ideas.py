@@ -36,9 +36,11 @@ SYSTEM = hx.SYSTEM
 VIEWS = f"hypotheses/{SYSTEM}-views.json"
 IN, OUT, NOT_CHECKED = "in", "out", "not_checked"
 #: THE PASS'S DOCUMENT IS OF THE LAST CLOSE WHILE THE NEXT ONE IS NOT DUE: a close, and the minutes the pass takes after
-#: it. Older, the pass missed a close: its Ready are never « in zone » (they may have ended since), the page says the
-#: data is late (correctness review of 3dada4b0, finding 1)
-VIEWS_CURRENT_MS = hx.H4 + 15 * 60_000
+#: it — measured on Testnet (#1609, #1611): it starts at :03 and wrote its views at C + 15 min 11 s (about C + 14 min
+#: since #1611), so 25 minutes leave about ten of margin; 15 said « late » for seconds at every close. Older, the pass
+#: missed a close: its Ready are never « in zone » (they may have ended since), the page says the data is late
+#: (correctness review of 3dada4b0, finding 1)
+VIEWS_CURRENT_MS = hx.H4 + 25 * 60_000
 
 
 def views_doc(root) -> dict:

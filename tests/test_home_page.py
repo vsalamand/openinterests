@@ -657,3 +657,14 @@ def test_stale_prices_mute_the_watching_distances_too():
 def test_in_zone_is_the_card_s_anchor():
     """Finding 5: what answers « can I take it now » reads first — the text's colour and weight, no new colour."""
     assert ".z7.in{color:var(--oi-text);font-weight:600}" in home_page.CSS
+
+
+def test_views_written_at_their_close_plus_15_minutes_stay_current_until_the_next_close_plus_25_minutes():
+    """Measured on Testnet (#1609, #1611): the close's pass starts at :03 and wrote its views at C + 15 min 11 s at
+    08:00 — with a threshold of 4 h 15, the Home said « late » for 11 seconds at each close. The views of C stay
+    current until the next close's are due with margin: C + 4 h 25 min."""
+    c = S.close_ms()
+    observed = c + hx.H4 + 15 * 60_000 + 11_000                  # the next close's views not written yet, at 08:00
+    for now, late in ((observed, False), (c + hx.H4 + 25 * 60_000, False), (c + hx.H4 + 25 * 60_000 + 1, True)):
+        got = home_ideas.read(S.views("one"), S.prices(), S.RULES, current=True, now_ms=now, closed_ms=c)
+        assert got["late"] is late, (now - c) // 1000
