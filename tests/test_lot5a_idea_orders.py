@@ -300,7 +300,8 @@ STOP_TIP = "With the order · a partial fill is protected by the app, not while 
 
 def _row(page, name):
     panel = page.split('id="oiprep"')[1].split('<div class="bact">')[0]
-    return panel.split(f"<span>{name}</span>")[1].split('<div class="hr')[0]
+    #: ITS ⓘ BESIDE ITS NAME (review 85's next lot: never before the figure)
+    return panel.split(f"<span>{name}")[1].split('<div class="hr')[0]
 
 
 def test_the_ticket_of_an_idea_says_until_its_end_with_its_two_infos(tmp_path, sdk_types):

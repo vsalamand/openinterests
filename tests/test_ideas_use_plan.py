@@ -152,7 +152,7 @@ def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_the_
     fig = st["figures"]
     assert fig.get("at_quote") is True and D(fig["quote"]["book"]) < D("100")
     page = s.desk.asset_page("avax")
-    assert re.search(r"<span>RR</span><b class=\"\">≈ ", page) and "Limit · until <time" in page
+    assert re.search(r"<span>RR<button[^>]*data-tip=\"Estimated at the price now\"[^>]*>.*?</button></span><b class=\"\">", page) and "Limit · until <time" in page
     assert "Good till cancelled" not in page
 
 
@@ -229,4 +229,4 @@ def test_without_a_risk_set_a_limit_the_book_reaches_says_the_card_s_rr_never_th
     assert card is not None and card[1] is True                                               # the card: « ≈ », at now
     assert fig.get("at_quote") is True and fig["rr"] == card[0], (fig.get("rr"), card)
     page = s.desk.asset_page("avax")
-    assert re.search(r"<span>RR</span><b class=\"\">≈ " + re.escape(card[0]), page)
+    assert re.search(r"<span>RR<button[^>]*data-tip=\"Estimated at the price now\"[^>]*>.*?</button></span><b class=\"\">" + re.escape(card[0]), page)
