@@ -18,7 +18,11 @@ paths:
   2026-11-30 : « arrete completement de me demander de valider des commandes », « je ne veux pas de garde, sauf si
   c'est une action destructrice de ») : données supprimées ou écrasées hors `/tmp`, service arrêté ou relancé hors
   bascule, écriture sous `/etc/openinterests-mainnet` autre qu'une fiche de preuve, secret lu, commit hors `main` ou
-  copie de la bascule autre que celle du clone ; lectures, bascule, `mainnet-env.sh check|inspect|replace|prepare|landing`
+  copie de la bascule autre que celle du clone ; fermé par défaut (revue de sécurité lue le 2026-12-01, « ok » de
+  Vincent) : code inline que le garde ne sait pas lire (`perl -e`, `node -e`, un Python ou un `awk` qui fait plus que
+  lire et imprimer), programme inconnu qui nomme `/var/lib/openinterests-mainnet`, `/srv`, `/etc/openinterests-mainnet`
+  ou le clone, `git` qui écrit hors `/tmp` par son option ; un texte qui cite ces commandes sans les exécuter (fichier,
+  description de PR, message de commit) ne demande rien ; lectures, bascule, `mainnet-env.sh check|inspect|replace|prepare|landing`
   sur un commit de `main` et fusions passent sans clic.
 - `deploy/mainnet-env.sh` refuse un commit sans la fiche de sa preuve complète (`proof_holds`,
   `scripts/full_suite_green.py <sha> --record`) et laisse servie la version en place quand une lecture échoue.
