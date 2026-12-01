@@ -457,8 +457,9 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     opening on Markets' timeframe and changing this tab alone; then the questions in their fixed order — Price ·
     Activity · Positioning change · Spot / perps pressure (crypto only) · Volatility · Book & funding —, each collapsed
     to ONE interpretation in words (`readings`), white when its rule holds, grey when usual, dimmer when not available;
-    a tap opens its measures with their values, then one discreet « Source · … » line. The ⓘ for a warning, and for a
-    period's spot venues (Vincent, 2026-12-01: « pour les sources, cache les toujours derrière des i »). A value not read is never shown as zero."""
+    a tap opens its measures with their values, then one discreet « Source » line, its venues behind its ⓘ. The ⓘ for a
+    warning, and for a source (Vincent, 2026-12-01: « pour les sources, cache les toujours derrière des i »): a period's
+    spot venues beside its CVD Spot. A value not read is never shown as zero."""
     if f is None:
         return ""
     from openinterests.market import metrics as reg
@@ -475,7 +476,9 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
         info = (f'<button type="button" class="dfi" data-sheet="oidat-positioning" aria-label="{h(name)}">'
                 f'{ui.ICON_INFO}</button>' if q == "positioning" else "")
         qs.append(f'<details class="dq" data-q="{q}"><summary><span class="q">{h(name)}{info}</span>{line}{DQ_CHEV}'
-                  f'</summary><div class="dm">{"".join(rows)}<div class="msrc">Source · {h(src)}</div></div></details>')
+                  #: ITS SOURCE BEHIND A ⓘ, NEVER IN CLEAR (Vincent, 2026-12-01: « pour les sources, cache les toujours
+                  #: derrière des i »)
+                  f'</summary><div class="dm">{"".join(rows)}<div class="msrc">Source{ui.info(src)}</div></div></details>')
     crypto = f.get("type") == "Crypto"
     common = reg.FAMILY["positioning"]["readings"] if crypto else ()
     sheet = ui.sheet("oidat-positioning", "Positioning change", f'<p class="fq">{h(readings.POSITIONING_WARNING)}</p>'
