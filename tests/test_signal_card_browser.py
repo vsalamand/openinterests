@@ -59,7 +59,7 @@ def test_watching_then_ready_on_the_same_page_the_ticket_never_moves_and_copy_tr
     s = scene(tmp_path, mark="9.9")                     # under the level: the break not made yet
     now = int(s.desk.clock() * 1000)
     sc.write(s.root, now, state="watching")
-    sc.chart(s.root, now, broke=False)
+    sc.chart(s.root, now, broke=False, close="9.9")
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": width, "height": 900}, has_touch=width < 900, is_mobile=width < 900)
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
@@ -164,7 +164,7 @@ def test_a_page_opened_out_of_the_zone_says_it_everywhere_alike(tmp_path, sdk_ty
     s = scene(tmp_path, mark="10.3")
     now = int(s.desk.clock() * 1000)
     sc.write(s.root, now)
-    sc.chart(s.root, now)
+    sc.chart(s.root, now, close="10.3")
     srv = Served(s, tmp_path)
     p = _open(srv, browser, width)
     card = p.inner_text("#oiideas")

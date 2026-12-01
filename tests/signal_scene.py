@@ -133,7 +133,7 @@ def views_json(root) -> dict:
     return json.loads((Path(root) / hp.VIEWS).read_text())
 
 
-def chart(root, now_ms: int, *, broke: bool = True) -> None:
+def chart(root, now_ms: int, *, broke: bool = True, close=None) -> None:
     """THE MARKET'S KEPT 4h CANDLES (`chart.save_candles`, what the page's chart opens on): a range under the level 10.0,
     its highs at the level on its two contacts, then — `broke` — the break above it and the price in the zone."""
     from openinterests.market import chart as ch
@@ -153,6 +153,12 @@ def chart(root, now_ms: int, *, broke: bool = True) -> None:
         if t in contacts:
             hi = D("10.0")
         out.append({"t": t, "o": o, "h": max(hi, o, c), "l": min(lo, o, c), "c": c, "v": D(1000)})
+    if close is not None:
+        #: THE LAST CANDLE CLOSES AT THE SCENE'S PRICE (UX review of e033eb34, finding 1): the chart says what the header
+        #: says
+        k = out[-1]
+        c = D(close)
+        out[-1] = dict(k, c=c, h=max(k["h"], c), l=min(k["l"], c))
     ch.save_candles(root, {COIN: out}, close_ms=last)
 
 

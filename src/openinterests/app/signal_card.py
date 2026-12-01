@@ -136,6 +136,10 @@ def trigger(sig: dict, four_hours, *, now_ms: int) -> dict:
     if touches:
         return {"kind": "close", "price": D(str(touches[-1][ext])), "band": band}
     lo, hi = sorted((level - band, level + band))
+    #: NEVER PAST THE INVALIDATION (UX review of e033eb34, finding 3): the band is read at each close (O65), the
+    #: invalidation frozen at birth — the band shown stops at it
+    inv = sig["invalidation"]
+    lo, hi = (max(lo, inv), hi) if s > 0 else (lo, min(hi, inv))
     return {"kind": "touch", "price": hi if s > 0 else lo, "band": band, "low": lo, "high": hi}
 
 
@@ -242,8 +246,14 @@ def card(sig: dict, *, price, current: bool, use: bool) -> str:
             up = long if t["kind"] == "close" else not long
             passed = (p >= t["price"]) if up else (p <= t["price"])
             d = _pct(abs(p - t["price"]) / p * 100)
-            gap = (("In band" if t["kind"] == "touch" else f"{d} {'above' if long else 'below'}") if passed
-                   else f"{d} away")
+            if t["kind"] == "touch" and passed:
+                #: IN THE BAND ONLY BETWEEN ITS BOUNDS (finding 4): past its far bound, by how much
+                edge = t["low"] if long else t["high"]
+                beyond = (p < edge) if long else (p > edge)
+                gap = (f"{_pct(abs(p - edge) / p * 100)} {'below' if long else 'above'} the band" if beyond
+                       else "In band")
+            else:
+                gap = f"{d} {'above' if long else 'below'}" if passed else f"{d} away"
             where = f"{h(ui.price_text(p))} · {gap}"
         o = sig.get("objective")
         rows = (_row("State", "Watching") + _row("Trigger", h(condition(sig)), READY_ALSO)

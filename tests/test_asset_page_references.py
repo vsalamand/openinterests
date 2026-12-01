@@ -66,7 +66,7 @@ def signal_states(tmp_path) -> dict:
     s.desk.asset_page = lambda slug, origin=None, *a: served(s, slug, origin, *a)
     now = s.now_ms()
     sc.write(s.root, now, state="watching")
-    sc.chart(s.root, now, broke=False)
+    sc.chart(s.root, now, broke=False, close="9.9")
     out = {"asset-signal-watching": s.desk.asset_page("avax", "0")}
     sr = scene(tmp_path / "ready")
     sr.desk.asset_page = lambda slug, origin=None, *a: served(sr, slug, origin, *a)

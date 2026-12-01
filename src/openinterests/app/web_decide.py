@@ -1864,7 +1864,9 @@ class Desk:
                 raise hp.NotRead("the signal's candles could not be read in time")
         got = hp.pre_send(Path(self.service._momentum), coin, origin["signal"], price, now_ms=now_ms, candles=candles)
         if not got.get("allowed"):
-            return f"Not placed — {got.get('why') or 'the signal is not executable'}"
+            #: IN THE RETAIL'S WORDS (« Trade Signals »): the engine's « idea » is the user's signal
+            why = str(got.get("why") or "the signal is not executable").replace("the idea ended", "the signal ended")
+            return f"Not placed — {why}"
         if got.get("side") != d.get("direction"):
             return "Not placed — not the signal's side"
         #: NEVER BEYOND ITS ZONE'S WORST PRICE (O58: the RR is counted from it): a limit the page moved past W is not the
@@ -1892,7 +1894,7 @@ class Desk:
         pl = {"worst": far, "stop": Decimal(str(got["stop"])), "target": Decimal(str(got["target"]))}
         ended = hx._touch_of(k, pl, hx.SIDES[got["side"]])
         if ended:
-            return f"Not placed — the idea ended: {ended}"
+            return f"Not placed — the signal ended: {ended}"
         return None
 
     def _signal_reads(self, coin, now_ms: int) -> tuple:

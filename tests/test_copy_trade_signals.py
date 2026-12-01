@@ -106,7 +106,7 @@ def test_after_a_definitive_end_written_by_a_pass_it_is_refused_whatever_the_pri
     #: THE PASS ENDS IT AFTER THE TICKET WAS QUOTED (its card then gone: the page left open still holds the quote)
     sc.write(s.root, now, ended=reason)
     sc.reads(monkeypatch, s.desk, now)
-    assert _press(s, q["id"])[:2] == (409, {"say": f"Not placed — the idea ended: {reason}"})
+    assert _press(s, q["id"])[:2] == (409, {"say": f"Not placed — the signal ended: {reason}"})
     assert _nothing_sent(s) and signal_card.read(s.root, "AVAX", now_ms=now) is None and ident
 
 
@@ -122,7 +122,7 @@ def test_an_end_on_the_candles_since_the_last_pass_is_refused(tmp_path, monkeypa
     _as_b(s, s.desk.prepare, "AVAX", signal_card.plan_of(sig))
     q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
     got = _press(s, q["id"])
-    assert got[0] == 409 and got[1]["say"] == f"Not placed — the idea ended: {end}", got
+    assert got[0] == 409 and got[1]["say"] == f"Not placed — the signal ended: {end}", got
     assert _nothing_sent(s)
 
 
@@ -261,8 +261,8 @@ def test_an_end_in_the_hour_under_way_refuses_the_price_back_in_the_zone(tmp_pat
     s, q, _ident, _seen = _copied(tmp_path, monkeypatch, minutes_in=20)
     now = _now(s)
     sc.reads(monkeypatch, s.desk, now, minute_touch=touch)
-    assert _press(s, q["id"])[:2] == (409, {"say": f"Not placed — the idea ended: {end}"})
-    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == f"Not placed — the idea ended: {end}"
+    assert _press(s, q["id"])[:2] == (409, {"say": f"Not placed — the signal ended: {end}"})
+    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == f"Not placed — the signal ended: {end}"
     assert _nothing_sent(s)
 
 

@@ -134,9 +134,15 @@ def test_a_bounce_s_trigger_is_its_contact_band_then_the_contact_candle_s_extrem
     born = NOW // hx.H4 * hx.H4 - 5 * hx.H4
     k = [{"t": born - (40 - i) * hx.H4, "o": D("10.5"), "h": D("10.6"), "l": D("10.4"), "c": D("10.5")}
          for i in range(44)]
-    sig = {"side": "long", "scenario": hx.BOUNCE, "level": D("10.0"), "born_ms": born}
+    sig = {"side": "long", "scenario": hx.BOUNCE, "level": D("10.0"), "born_ms": born, "invalidation": D("9.95")}
     t = signal_card.trigger(sig, k, now_ms=NOW)
-    assert t["kind"] == "touch" and t["band"] == D("0.1") and (t["low"], t["high"]) == (D("9.9"), D("10.1"))
+    #: THE BAND READ AT THE LAST CLOSE STOPS AT THE INVALIDATION FROZEN AT BIRTH (UX review of e033eb34, finding 3)
+    assert t["kind"] == "touch" and t["band"] == D("0.1") and (t["low"], t["high"]) == (D("9.95"), D("10.1"))
+    #: THE PRICE'S WORDS: away above it, in it between its bounds, below it past its low (finding 4)
+    full = dict(sig, state=hx.WATCHING, trigger=t, invalidation=D("9.95"), objective=None, configuration="Range",
+                coin="AVAX", identity="AVAX:long:bounce:1")
+    for price, said in (("10.5", "3.8 % away"), ("10.0", "In band"), ("9.9", "0.5 % below the band")):
+        assert _rows(signal_card.card(full, price=price, current=True, use=True))["Price"].endswith(said), price
     k[-2] = dict(k[-2], l=D("10.08"), h=D("10.62"))               # a candle since the birth reaches the band
     t = signal_card.trigger(sig, k, now_ms=NOW)
     assert (t["kind"], t["price"]) == ("close", D("10.62"))
