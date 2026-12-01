@@ -94,7 +94,7 @@ def test_a_ready_in_zone_shows_its_plan_and_copy_trade_only_when_the_ticket_prep
     rows = _rows(html)
     assert list(rows) == ["State", "Entry zone", "Stop", "Target", "RR net", "Ends"]
     assert rows["State"] == "Ready · in zone" and rows["Entry zone"] == "$10.400–$10.600"
-    assert (rows["Stop"], rows["Target"], rows["RR net"]) == ("$9.8000", "$11.600", "1.6")
+    assert (rows["Stop"], rows["Target"], rows["RR net"]) == ("$9.8000", "$11.600", "1.2")
     assert "Max buy" not in html and "Min sell" not in html
     plan = json.loads(re.search(r"data-plan=\"([^\"]+)\"", html).group(1).replace("&quot;", '"'))
     assert plan == signal_card.plan_of(sig)
@@ -161,10 +161,10 @@ def test_the_asset_page_shows_the_signal_in_the_idea_card_s_place_its_context_an
     sc.write(s.root, now)
     page = s.desk.asset_page("avax")
     assert 'id="oiideas"' in page and "Ready · in zone" in page and "Copy trade" in page
-    assert re.search(r'<div class="sigl ctx">\w{3} \d+ \w{3} \d\d:\d\d UTC close</div>', page)
+    assert re.search(r'<div class="sigl sctx">\w{3} \d+ \w{3} \d\d:\d\d UTC close</div>', page)
     v = s.desk.asset_view("AVAX", ideas=True)
     assert v["ideas"]["html"].startswith('<div class="ideas" id="oiideas"')
-    assert "Idea entry low" in json.dumps(v["chart"]) and v["signal"].startswith('<div class="sigl ctx">')
+    assert "Idea entry low" in json.dumps(v["chart"]) and v["signal"].startswith('<div class="sigl sctx">')
     #: THE TICKET UNTOUCHED UNTIL « COPY TRADE »: the served default, Long, Market
     assert v["state"]["draft"].get("kind", "market") == "market" and not v["state"]["draft"].get("origin")
 
@@ -206,13 +206,16 @@ def test_the_server_reads_the_signal_s_prices_itself_bounded(tmp_path, monkeypat
             asked.append(body["type"])
             if body["type"] == "candleSnapshot":
                 r = body["req"]
-                step = {"1h": hx.H, "4h": hx.H4}[r["interval"]]
+                step = {"1m": 60_000, "1h": hx.H, "4h": hx.H4}[r["interval"]]
                 return [{"s": "AVAX", "i": r["interval"], "t": t, "T": t + step - 1, "o": "10.5", "h": "10.6",
                          "l": "10.4", "c": "10.5", "v": "1"} for t in range(r["startTime"], r["endTime"] + 1, step)]
             return {"universe": [{"name": "BTC"}, {"name": "AVAX"}]}, [{"markPx": "1"}, {"markPx": "10.52"}]
         return read
     monkeypatch.setattr(network, "reader", reader)
-    mark, candles = s.desk._signal_reads("AVAX", now)
-    assert mark == D("10.52") and asked == ["candleSnapshot", "candleSnapshot", "metaAndAssetCtxs"]
+    mark, candles, minutes = s.desk._signal_reads("AVAX", now)
+    assert mark == D("10.52")
+    assert asked == ["candleSnapshot", "candleSnapshot"] + (["candleSnapshot"] if now % hx.H >= 60_000 else []) + [
+        "metaAndAssetCtxs"]
+    assert [k["t"] for k in minutes] == list(range(now // hx.H * hx.H, now // 60_000 * 60_000, 60_000))
     hours = candles("AVAX", "1h", now)
     assert hours[0]["t"] <= now - 26 * hx.H + hx.H and candles("BTC", "1h", now) == []

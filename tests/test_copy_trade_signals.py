@@ -17,7 +17,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.app import signal_card
+from openinterests.app import signal_card, web_decide
 from openinterests.ideas import hypotheses as hx
 from openinterests.ideas import hypotheses_pass as hp
 from openinterests.orders import manual
@@ -33,10 +33,13 @@ def _now(s) -> int:
     return int(s.desk.clock() * 1000)
 
 
-def _copied(tmp_path, monkeypatch, *, write=None, **reads):
+def _copied(tmp_path, monkeypatch, *, write=None, minutes_in=None, **reads):
     """A signed account, a Ready AVAX signal written by the pass, its card's « Copy trade » pressed (the change the page
-    posts), the ticket quoted: `(scene, quote, identity, the calls of the server's reads)`."""
+    posts), the ticket quoted: `(scene, quote, identity, the calls of the server's reads)`. `minutes_in`: the clock
+    moved to that minute of its hour first."""
     s = _signed_in(scene(tmp_path), monkeypatch)
+    if minutes_in is not None:
+        s.tn.sc.t = s.tn.sc.t // 3600 * 3600 + 3600 + minutes_in * 60
     _enabled(s)
     now = _now(s)
     ident = sc.write(s.root, now, **(write or {}))
@@ -232,16 +235,62 @@ def test_an_origin_is_a_known_shape_or_refused():
             manual._origin(bad)
 
 
-def test_the_unsigned_path_judges_a_signal_s_order_too(tmp_path, monkeypatch, sdk_types):
-    """The trader's own path (« single » mode, never Mainnet's): the press is judged before anything is approved."""
+@pytest.mark.parametrize("mark", ("10.5", "10.3"))
+def test_the_trader_s_own_path_never_writes_a_signal_s_order(tmp_path, monkeypatch, sdk_types, mark):
+    """Adversarial review of 8f3ff675, I2: the trader's own path (« single » mode, never Mainnet's) confirms and sends
+    later, where the pre-send control would not be replayed — its Approve and its press refuse a signal's order, in its
+    zone or not; nothing written."""
     s = scene(tmp_path)
     now = _now(s)
     sc.write(s.root, now)
-    sc.reads(monkeypatch, s.desk, now, mark="10.3")
+    sc.reads(monkeypatch, s.desk, now, mark=mark)
     s.desk.prepare("AVAX", signal_card.plan_of(signal_card.read(s.root, "AVAX", now_ms=now)))
     st = s.desk.asset("AVAX")
     q = (st.get("figures") or {}).get("quote")
     assert q is not None, st
-    got = s.desk.place("AVAX", q["id"])
-    assert got["ok"] is False and got["say"] == "Not placed — out of zone, toward the stop"
-    assert got["state"].get("plan_id") is None
+    for got in (s.desk.place("AVAX", q["id"]), s.desk.approve_asset("AVAX")):
+        assert got["ok"] is False and got["say"] == web_decide.SIGNAL_SIGNED_ONLY, got
+        assert got["state"].get("plan_id") is None
+    assert manual.live(s.root, "AVAX", s.desk.service._approval_dir) is None
+
+
+@pytest.mark.parametrize("touch,end", (({"h": "10.7"}, hx.LATE), ({"l": "9.7"}, hx.STOP), ({"h": "11.7"}, hx.LATE)))
+def test_an_end_in_the_hour_under_way_refuses_the_price_back_in_the_zone(tmp_path, monkeypatch, sdk_types, touch, end):
+    """Adversarial review of 8f3ff675, I1: past the far edge (or on the stop) since the hour began, back in the zone at
+    the press — the closed hours say nothing yet, the minutes do: the idea ended, refused at the press and at the step."""
+    s, q, _ident, _seen = _copied(tmp_path, monkeypatch, minutes_in=20)
+    now = _now(s)
+    sc.reads(monkeypatch, s.desk, now, minute_touch=touch)
+    assert _press(s, q["id"])[:2] == (409, {"say": f"Not placed — the idea ended: {end}"})
+    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == f"Not placed — the idea ended: {end}"
+    assert _nothing_sent(s)
+
+
+def test_a_minute_of_the_hour_under_way_not_read_refuses(tmp_path, monkeypatch, sdk_types):
+    s, q, _ident, _seen = _copied(tmp_path, monkeypatch, minutes_in=20)
+    now = _now(s)
+    sc.reads(monkeypatch, s.desk, now, minute_missing=(now // hx.H * hx.H + 5 * 60_000,))
+    assert _press(s, q["id"])[:2] == (409, {"say": "Not placed — not read: the hour under way"})
+
+
+def test_a_limit_moved_past_the_zone_s_worst_price_is_refused_a_market_is_no_longer_the_signal_s(tmp_path, monkeypatch,
+                                                                                                 sdk_types):
+    """Adversarial review of 8f3ff675, M1: never beyond W, the price the RR is counted from."""
+    s, q, ident, _seen = _copied(tmp_path, monkeypatch)
+    _as_b(s, s.desk.prepare, "AVAX", {"entry": "10.4"})          # within the zone: the signal's still, judged
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    assert _press(s, q["id"])[0] == 200
+    d = _as_b(s, manual.draft, s.root, "AVAX")
+    assert manual.is_signal(d.get("origin"))
+    assert s.desk._signal_refusal("AVAX", dict(d, entry="10.62")) == "Not placed — beyond the signal's entry zone"
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market"})
+    assert not _as_b(s, manual.draft, s.root, "AVAX").get("origin")
+
+
+def test_a_signal_s_copy_keeps_its_stop_as_an_idea_s_copy(tmp_path, monkeypatch, sdk_types):
+    """Adversarial review of 8f3ff675, I3: the entry names its signal as an idea's copy names its idea — the relay's
+    `strategy_trade`, whose stop is never removed (R8: « le stop d'un trade de stratégie jamais retiré »)."""
+    from openinterests.orders import relay
+    s, q, ident, _seen = _copied(tmp_path, monkeypatch)
+    plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
+    assert why == "" and plan["idea"] == ident and relay.strategy_trade(plan)

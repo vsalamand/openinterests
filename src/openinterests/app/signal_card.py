@@ -169,7 +169,7 @@ def context(root, coin: str, close_ms: int) -> str:
         word = ((doc.get("classes") or {}).get(cls) or {}).get("word") if cls else None
         if word and word != it.NOT_READ:
             parts.append(f"{cls}: {word}")
-    return f'<div class="sigl ctx">{h(" · ".join(parts))}</div>'
+    return f'<div class="sigl sctx">{h(" · ".join(parts))}</div>'
 
 
 # -- the card ------------------------------------------------------------------------------------------------------
@@ -237,10 +237,13 @@ def card(sig: dict, *, price, current: bool, use: bool) -> str:
         else:
             p = D(str(price))
             #: A CLOSE IS AWAITED BEYOND ITS PRICE (above for a long); A TOUCH, THE PRICE COMING BACK INTO THE BAND (down
-            #: to its high for a long) — the price already there says it, never « x % away » (the Home's « At level »)
+            #: to its high for a long). The price already beyond a close's price says by how much — a trader reads how far
+            #: past it the bar under way runs (UX review of 8f3ff675, finding 4) —; already in the band, « In band »
             up = long if t["kind"] == "close" else not long
             passed = (p >= t["price"]) if up else (p <= t["price"])
-            gap = "At level" if passed else f"{_pct(abs(p - t['price']) / p * 100)} away"
+            d = _pct(abs(p - t["price"]) / p * 100)
+            gap = (("In band" if t["kind"] == "touch" else f"{d} {'above' if long else 'below'}") if passed
+                   else f"{d} away")
             where = f"{h(ui.price_text(p))} · {gap}"
         o = sig.get("objective")
         rows = (_row("State", "Watching") + _row("Trigger", h(condition(sig)), READY_ALSO)
@@ -329,5 +332,5 @@ CSS = """
 /* ITS CONTEXT UNDER THE HEADER, ON A PHONE AT THE PAGE'S EDGES (16 px, as the header and the chart) */
 @media(max-width:899px){.v6 .dchart>.sigl{padding:8px 16px 0}
  /* TWO LINES RESERVED (W1: its length changes between two closes — the card and the ticket under it never move) */
- .v6 .dchart>.sigl.ctx{min-height:calc(2 * 1.45em + 8px);box-sizing:border-box;line-height:1.45}}
+ .v6 .dchart>.sigl.sctx{min-height:calc(2 * 1.45em + 8px);box-sizing:border-box;line-height:1.45}}
 """

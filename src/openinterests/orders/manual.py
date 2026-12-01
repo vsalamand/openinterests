@@ -426,6 +426,10 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
         d["bound"] = _typed(changes["bound"], "entry") if changes.get("origin") else None
     elif "entry" in changes:
         d["bound"] = None
+    #: A TRADE SIGNAL'S COPY TURNED MARKET IS NO LONGER ITS PLAN (adversarial review of 8f3ff675, M1: it could fill past
+    #: the zone's worst price): its origin gone — a manual trade, as a side changed or a stop emptied
+    if d["kind"] == "market" and is_signal(d.get("origin")):
+        d.pop("origin", None)
     if d["kind"] == "market" or not d.get("origin"):
         d.pop("bound", None)
     if d["kind"] == "market":

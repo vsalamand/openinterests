@@ -50,7 +50,7 @@ import threading
 import time
 import uuid
 from contextlib import contextmanager, nullcontext, suppress
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
@@ -275,6 +275,8 @@ def _account_tab(view: dict, account: dict) -> None:
 
 
 #: A PRESS ON FIGURES NOT SHOWN — or no longer — sends nothing; the new ones are shown (the service's own words)
+#: A TRADE SIGNAL'S ORDER ON THE TRADER'S OWN PATH (« single » mode, never Mainnet's): refused at Approve
+SIGNAL_SIGNED_ONLY = "Not placed — a Trade Signal's order is placed by signed trading only"
 NEW_FIGURES = "New figures — confirm again."
 #: A SIGNED « PLACE ORDER » RE-QUOTED AT ITS PRESS, its figures no longer sendable as shown: nothing sent, the new ones
 #: shown for one press (Vincent, 2026-11-19 — his words, exactly; `Desk.entry_press`)
@@ -1404,10 +1406,6 @@ class Desk:
         got = (self._per_account("shown").get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
         if got is None or got[1] != self._draft_key(d) or int(self.clock() * 1000) - got[2] > self.SHOWN_KEPT_MS:
             return {"ok": False, "say": NEW_FIGURES, "state": self.asset(coin)}
-        #: A TRADE SIGNAL'S ORDER ON THE TRADER'S OWN PATH TOO: the server's pre-send control first (`_signal_refusal`)
-        refused = self._signal_refusal(coin, d)
-        if refused:
-            return {"ok": False, "say": refused, "state": self.asset(coin)}
         shown = got[0]
         out = self.approve_asset(coin)
         st = out.get("state") or {}
@@ -1754,7 +1752,10 @@ class Desk:
                 if d.get("target") else None,
                 **({"gtc": True} if gtc else {}),
                 #: THE IDEA IT COMES FROM (« Use this plan »), kept with what it opens: what takes the idea (`ideas.taken`)
-                **({"idea": d["origin"]["idea"]} if (d.get("origin") or {}).get("idea") else {})}, ""
+                **({"idea": d["origin"]["idea"]} if (d.get("origin") or {}).get("idea") else {}),
+                #: A TRADE SIGNAL'S COPY AS AN IDEA'S (adversarial review of 8f3ff675, I3): its signal named with what it
+                #: opens — its stop kept as an idea's copy keeps it (`relay.strategy_trade`), never removed
+                **({"idea": d["origin"]["signal"]} if manual.is_signal(d.get("origin")) else {})}, ""
 
     def entry_still(self, coin, quote_id) -> str:
         """AN ENTRY'S CHECKS REPLAYED AT ITS RELAY (mandate §6.4), as Confirm replays them (`Service.coter`): the same
@@ -1855,9 +1856,9 @@ class Desk:
         from openinterests.ideas import hypotheses_pass as hp
         now_ms = int(self.clock() * 1000)
         try:
-            price, candles = self._signal_reads(coin, now_ms)
+            price, candles, minutes = self._signal_reads(coin, now_ms)
         except Exception:                                   # noqa: BLE001 — unread is never fine
-            price, candles = None, None
+            price, candles, minutes = None, None, None
         if candles is None:
             def candles(*_a):
                 raise hp.NotRead("the signal's candles could not be read in time")
@@ -1866,13 +1867,39 @@ class Desk:
             return f"Not placed — {got.get('why') or 'the signal is not executable'}"
         if got.get("side") != d.get("direction"):
             return "Not placed — not the signal's side"
+        #: NEVER BEYOND ITS ZONE'S WORST PRICE (O58: the RR is counted from it): a limit the page moved past W is not the
+        #: signal's order (adversarial review of 8f3ff675, M1); a Market drops the signal's origin (`manual.update`)
+        long, far = d.get("direction") == "long", Decimal(str(got["zone"]["far"]))
+        try:
+            entry = Decimal(str(d.get("entry")))
+        except (InvalidOperation, ValueError, TypeError):
+            return "Not placed — the entry is not the signal's"
+        if d.get("kind") != "limit" or (entry > far if long else entry < far):
+            return "Not placed — beyond the signal's entry zone"
+        #: THE HOUR UNDER WAY (adversarial review of 8f3ff675, I1): `pre_send` reads the closed hours only — a stop touched
+        #: or the far edge passed since the hour began, the price back in the zone at the press, ends the idea all the
+        #: same (D6: « on ne court pas après le prix »); read on the minutes closed since and the mark, as the engine's
+        #: own touch (`hypotheses._touch_of`). Not read whole: refused
+        if minutes is None:
+            return "Not placed — not read: the hour under way"
+        hour = now_ms // 3_600_000 * 3_600_000
+        ts = [k["t"] for k in minutes]
+        if ts != list(range(hour, now_ms // 60_000 * 60_000, 60_000)):
+            return "Not placed — not read: the hour under way"
+        k = {"h": max([Decimal(str(m["h"])) for m in minutes] + [price]),
+             "l": min([Decimal(str(m["l"])) for m in minutes] + [price])}
+        from openinterests.ideas import hypotheses as hx
+        pl = {"worst": far, "stop": Decimal(str(got["stop"])), "target": Decimal(str(got["target"]))}
+        ended = hx._touch_of(k, pl, hx.SIDES[got["side"]])
+        if ended:
+            return f"Not placed — the idea ended: {ended}"
         return None
 
     def _signal_reads(self, coin, now_ms: int) -> tuple:
         """THE SIGNAL'S OWN PRICES, read now on Mainnet (the engine's network: its candles and the mark its zone is judged
-        on, Q-CURRENT-PRICE), each read bounded and counted as an idea's (`_idea_count`): `(mark, candles)` — `candles(coin,
-        interval, now_ms)` the 1h and 4h candles of the last `SIGNAL_HOURS`, as `pre_send` asks them. Raises when a read
-        fails or is late."""
+        on, Q-CURRENT-PRICE), each read bounded and counted as an idea's (`_idea_count`): `(mark, candles, minutes)` —
+        `candles(coin, interval, now_ms)` the 1h and 4h candles of the last `SIGNAL_HOURS`, as `pre_send` asks them; the
+        1m candles closed since the hour began. Raises when a read fails or is late."""
         import time
         from openinterests.execution import network
         from openinterests.market import candles as cd
@@ -1893,10 +1920,16 @@ class Desk:
             start = (now_ms - self.SIGNAL_HOURS * cd.INTERVAL_MS["1h"]) // step * step
             self._idea_count(cd.weight((end - start) // step + 1))
             got[iv] = cd.read(coin, iv, start, end, post=timed)
+        #: THE HOUR UNDER WAY, ITS MINUTES CLOSED SO FAR (as `idea_dead` reads them)
+        hour, minute = now_ms // cd.INTERVAL_MS["1h"] * cd.INTERVAL_MS["1h"], now_ms // cd.INTERVAL_MS["1m"] * cd.INTERVAL_MS["1m"]
+        minutes = []
+        if minute > hour:
+            self._idea_count(cd.weight((minute - hour) // cd.INTERVAL_MS["1m"]))
+            minutes = [k for k in cd.read(coin, "1m", hour, minute, post=timed) if k["t"] < minute]
         self._idea_count(20)
         meta, ctxs = timed({"type": "metaAndAssetCtxs", **({"dex": coin.split(":")[0]} if ":" in coin else {})})
         mark = next(c for a, c in zip(meta["universe"], ctxs) if a["name"] == coin)["markPx"]
-        return Decimal(str(mark)), (lambda c, iv, _now: got[iv] if c == coin else [])
+        return Decimal(str(mark)), (lambda c, iv, _now: got[iv] if c == coin else []), minutes
 
     def _idea_count(self, w: int) -> None:
         """AN IDEA'S PRICES, READ FOR AN ENTRY'S CHECKS, IN THE MACHINE'S MINUTE BEFORE THEY ARE READ (Codex adversarial
@@ -2624,6 +2657,11 @@ class Desk:
         if m is None:
             st = self.asset(coin)
             d, fig = st.get("draft") or {}, st.get("figures") or {}
+            #: A TRADE SIGNAL'S ORDER IS SIGNED TRADING'S ONLY (adversarial review of 8f3ff675, I2): the trader's own path
+            #: confirms and sends later, where the server's pre-send control (`_signal_refusal`) is not replayed — never
+            #: a record written for it here
+            if manual.is_signal(d.get("origin")):
+                return {"ok": False, "say": SIGNAL_SIGNED_ONLY, "state": st}
             if st.get("why") or not fig.get("qty"):
                 return {"ok": False, "say": st.get("why") or "Set the stop and the Target first.", "state": st}
             price = d.get("entry") if d.get("kind") == "limit" else st.get("now")
