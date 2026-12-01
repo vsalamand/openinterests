@@ -22,14 +22,15 @@ from tests.test_orders_enable_journey import BLANK, GO, PLACE, _head, _trading, 
 
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.real_account]
 
-#: EACH STATE OF THE BLOCK AS DRAWN: its head, whether something in it carries the wait, its rows; each toast
+#: EACH STATE OF THE BLOCK AS DRAWN: its head, whether something in it carries the wait, whether it is in the page's
+#: loading blur (`blur`), its rows; each toast
 RECORD = """(() => { window.__st = []; const P = document.querySelector('#oiprep');
   document.querySelectorAll('.oitoast').forEach(t => { t.dataset.seen = 1; });     // an earlier gesture's, said before
   const snap = () => { const h = P.querySelector('.sumh');
     const busy = !!P.querySelector('[aria-busy=true],.oiwait');
     const rows = [...P.querySelectorAll('.hr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()).join(' | ');
-    const s = JSON.stringify({head: h ? h.textContent : 'ticket', busy, rows, button: (P.querySelector('.go') || {}).textContent || '',
-                              win: !!document.querySelector('.pm')});
+    const s = JSON.stringify({head: h ? h.textContent : 'ticket', busy, blur: P.classList.contains('oi-view'), rows,
+                              button: (P.querySelector('.go') || {}).textContent || '', win: !!document.querySelector('.pm')});
     const last = window.__st[window.__st.length - 1]; if (!last || last.s !== s) window.__st.push({s}); };
   snap(); new MutationObserver(snap).observe(P, {subtree: true, childList: true, characterData: true, attributes: true});
   new MutationObserver(snap).observe(document.body, {childList: true});
@@ -46,6 +47,21 @@ def after_wait(seen):
     """The states from the first one carrying the wait on."""
     first = next(i for i, s in enumerate(seen) if s.get("busy"))
     return seen[first:]
+
+
+def shown(seen):
+    """THE STATES DRAWN OUTSIDE THE PAGE'S LOADING BLUR. A gesture's end whose view is not drawn END_WAIT_MS after it
+    (`asset_page`, `oiSigned.end`; Testnet session of 2026-11-23) puts the block in that blur, blurred and inert (what
+    the gesture changed no longer shown as it stood), then gives its button back and says the end (`ui.SIGNED_JS`,
+    `back`): never the block as it stood before the press, drawn. Nightly proof of 4d2b33b9 (run 46673766632): its
+    read-back released 1.5 s after the last step, its view not drawn within END_WAIT_MS of the end: the ticket given back
+    under the blur, read as « the ticket shown again »."""
+    return [s for s in seen if not s.get("blur")]
+
+
+def said_over_the_blur(seen, toast):
+    """The end said while the block is in the loading blur: the last state drawn before the toast."""
+    return [s for s in seen[:toast] if "head" in s][-1].get("blur")
 
 
 def held_views(p):
@@ -65,8 +81,10 @@ def _toasted(p, word):
                         f"{json.dumps(word)}) >= 0)", timeout=30000)
 
 
-def test_place_order_goes_from_its_wait_straight_to_the_order_on_the_book(stack, browser):
-    """A4: never the ticket shown again between « Placing order… » and the order on the book."""
+@pytest.mark.parametrize("late", (False, True), ids=("read-back", "read-back-past-the-end-s-bound"))
+def test_place_order_goes_from_its_wait_straight_to_the_order_on_the_book(stack, browser, late):
+    """A4: never the ticket shown again between « Placing order… » and the order on the book, its read-back held 1.5 s
+    or past END_WAIT_MS (`late`): then the block in the page's loading blur until it is drawn (`shown`)."""
     p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
     p.evaluate(RECORD)
@@ -76,13 +94,18 @@ def test_place_order_goes_from_its_wait_straight_to_the_order_on_the_book(stack,
         if len(stack.hl.sent) == 3:
             break
         p.wait_for_timeout(50)
-    p.wait_for_timeout(1500)                                    # its read-back held meanwhile
+    if late:                                                    # its read-back still held at the end's bound
+        p.wait_for_selector("#oiprep.oi-view", state="attached", timeout=10000)
+    else:
+        p.wait_for_timeout(1500)                                # its read-back held meanwhile
     release(h)
     _head(p, "Long · Limit")
     p.wait_for_timeout(300)
     seen = after_wait(states(p))
-    assert all(s.get("busy") for s in seen if s.get("head") == "ticket"), seen       # the ticket never back unbusy
+    assert all(s.get("busy") for s in shown(seen) if s.get("head") == "ticket"), seen  # the ticket never back unbusy
+    assert not late or any(s.get("blur") for s in seen if s.get("head") == "ticket"), seen
     last = [s for s in seen if "head" in s][-1]
+    assert not last["blur"]
     assert last["head"] == "Long · Limit" and not last["busy"]
     #: ITS PRICE ON THE CHART, NAMED (review 85, Vincent, 2026-12-01: « je ne vois pas l'entry de l'order sur le chart »):
     #: the account's view of a limit resting drew its stop and Target, never its entry
@@ -121,8 +144,9 @@ def test_modify_order_closes_its_window_at_once_its_row_carries_the_wait_then_th
     _toasted(p, "Order updated")
     seen = after_wait(states(p))
     toast = next(i for i, s in enumerate(seen) if s.get("toast"))
-    drawn = [s for s in seen[:toast] if "head" in s and not s["busy"]]
-    assert drawn and all("$9.9000" in s["rows"] for s in drawn), seen                # never the old stop once waiting
+    drawn = [s for s in shown(seen[:toast]) if "head" in s and not s["busy"]]
+    assert drawn or said_over_the_blur(seen, toast), seen
+    assert all("$9.9000" in s["rows"] for s in drawn), seen                         # never the old stop once waiting
     #: WAITED FOR, NEVER READ AT AN INSTANT: « Enable trading » reads the page again 0, 2 and 6 s after it (`ui.SIGNED_JS`,
     #: `again`, a `pageshow`), and the session's check masks the whole page meanwhile (`wallet.py`, `recheck`) — its 2 s
     #: one lands with this toast, a few ms in which `innerText` is empty (seen on 90f1b001 as on its successors)
@@ -180,8 +204,8 @@ def test_cancel_order_says_cancelled_once_the_ticket_is_back(stack, browser):
     p.wait_for_function(BLANK)
     seen = after_wait(states(p))
     toast = next(i for i, s in enumerate(seen) if s.get("toast"))
-    assert all(s.get("busy") for s in seen[:toast] if s.get("head") == "Long · Limit"), seen
-    assert any(s.get("head") == "ticket" for s in seen[:toast])                       # the ticket drawn, then said
+    assert all(s.get("busy") for s in shown(seen[:toast]) if s.get("head") == "Long · Limit"), seen
+    assert any(s.get("head") == "ticket" for s in seen[:toast]) or said_over_the_blur(seen, toast)  # drawn, then said
 
 
 def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_failed_or_outnumbered_one(stack, browser):
@@ -263,7 +287,7 @@ def test_close_position_keeps_closing_on_its_button_whatever_read_lands_meanwhil
     p.wait_for_function(BLANK)
     seen = after_wait(states(p))
     toast = next(i for i, s in enumerate(seen) if s.get("toast"))
-    assert all(s.get("busy") for s in seen[:toast] if s.get("head") == "Long"), seen
+    assert all(s.get("busy") for s in shown(seen[:toast]) if s.get("head") == "Long"), seen
 
 
 def test_close_position_says_closing_on_the_block_s_button_after_a_read_drawn_while_its_sheet_was_open(stack, browser):
