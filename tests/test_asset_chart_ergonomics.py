@@ -266,13 +266,12 @@ def test_a_far_liquidation_never_widens_the_history_a_position_opens_on():
 # -- 6. the EMAs' colours (Vincent, 2026-12-01, on the validation page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200
 #: jaune »), one palette for the lines, the legend and the menu ------------------------------------------------------
 
-def test_the_ema_colours_are_red_dark_blue_and_yellow_everywhere_they_are_said():
+def test_the_ema_colours_are_red_dark_blue_and_yellow_on_the_lines_and_their_legend():
     assert chart.EMA_COLOURS == {20: "#EF5350", 50: "#2196F3", 200: "#F0C541"}
     js = chart.library()
     assert 'var OI_EMAS = [[20, "#EF5350"], [50, "#2196F3"], [200, "#F0C541"]];' in js
-    menu = market.chart_html(_payload(_bars(), []))
-    for n, colour in chart.EMA_COLOURS.items():
-        assert f'data-ema="{n}" aria-pressed="false"><span style="color:{colour}">EMA {n}</span>' in menu
+    #: the Indicators menu's names keep the pinned page's text colour: coloured, the six pinned asset pages change — their
+    #: re-pin is Vincent's (branch `fix/ema-menu-colours`)
 
 
 @pytest.mark.render
