@@ -77,14 +77,15 @@ REGISTRY = {
                  "sheet": "Volume of the period divided by its usual. 1h, 4h, 24h: each hour against the same hour on "
                           "days of the same kind, weekday or weekend, over the last two weeks. 7d: against the twelve "
                           "weeks before."},
-    #: BINANCE SPOT + COINBASE BY ONE RULE (framing 83 §6 step 2, O74: `spot.flow`), the venues said under each value
+    #: BINANCE SPOT + COINBASE BY ONE RULE (framing 83 §6 step 2, O74: `spot.flow`); its venues behind the ⓘ only (Vincent,
+    #: 2026-12-01): this sheet says the rule, the asset's Data each period's venues
     "spot_cvd": {"name": "CVD Spot $", "family": "flows", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
                  "default": "24h", "source": "Binance", "venue": "Binance spot, Coinbase", "freq": HOURLY,
-                 "desc": "Spot buyers minus sellers · Binance, Coinbase", "short": "Spot",
+                 "desc": "Spot buyers minus sellers", "short": "Spot",
                  "sheet": "Dollars bought by aggressive buyers (market orders lifting the offer) minus dollars sold by "
                           "aggressive sellers, summed over the period. Binance spot and Coinbase are added when both "
                           "hold every hour of the period; otherwise Binance spot alone, or Coinbase where Binance has "
-                          "no pair. The venues read are named under each value. The % is its share of the volume "
+                          "no pair. Each period's venues are in the asset's Data. The % is its share of the volume "
                           "traded on those venues."},
     #: FUNDING UNCHANGED (§1.4): its display units, the market's standards (%/h Hyperliquid's, %/8h Binance's, %/yr
     #: annualised), on the capture's rate
@@ -121,7 +122,7 @@ REGISTRY = {
                            "sheet": "Change against the period just before."},
     "spot_cvd_pct": {"name": "CVD Spot %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
                      "default": "24h", "source": "Binance", "venue": "Binance spot, Coinbase", "freq": HOURLY,
-                     "desc": "Spot buying pressure · Binance, Coinbase", "short": "Spot",
+                     "desc": "Spot buying pressure", "short": "Spot",
                      "sheet": "CVD Spot $ as a share of the spot volume traded on the same venues over the period."},
     #: THE PERPS' SHARE, as the spot's (lot 2, fourth review: Markets' « Spot / perps pressure » answers read it)
     "cvd_perps_pct": {"name": "CVD Perps %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),

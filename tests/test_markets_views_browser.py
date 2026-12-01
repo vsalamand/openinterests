@@ -217,14 +217,15 @@ def test_the_24h_volume_under_volume_x_says_its_period_when_the_bar_s_is_another
     p.evaluate("oiColumns.draw()")
     assert _board(p) == before
     _same_as_the_server(p, scene)
-    #: AT 24H, WHERE EVERY COLUMN HAS ROWS: each big figure's word, drawn by the script as the server writes it
+    #: AT 24H, WHERE EVERY COLUMN HAS ROWS: each big figure alone (Vincent, 2026-12-01), drawn by the script as the server
+    #: writes it
     columns.save_scope(scene.root, {"tf": "24h", "types": [], "where": [], "v": 2}, at_ms=4)
     scene.render()
     p = _open(browser, scene.serve())
     p.evaluate("oiColumns.draw()")
     _same_as_the_server(p, scene)
-    assert p.inner_text('[data-col="1"] [data-coin="AERO"] .cv') == "Spot CVD +25.5%"
-    assert p.inner_text('[data-col="2"] [data-coin="SOL"] .cv').startswith("OI ")
+    assert p.inner_text('[data-col="1"] [data-coin="AERO"] .cv') == "+25.5%"
+    assert p.inner_text('[data-col="2"] [data-coin="SOL"] .cv')[:1] in "+−0"
     assert p.inner_text('[data-col="3"] [data-coin="SOL"] .cv').endswith("%/8h")
 
 

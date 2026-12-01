@@ -137,9 +137,9 @@ LEVEL = {"oi_change": "oi", "volume_change": "volume", "volume_x": "volume"}
 #: A LEVEL'S OWN PERIOD, said beside it when the column's is another (UX-M2, Vincent 2026-11-11: under Volume × at 7d,
 #: the 24h volume is never read as the 7 days'); the open interest is a level now, without a period
 LEVEL_PERIOD = {"volume": "24h"}
-#: THE VENUES A CVD SPOT SUMS, SAID UNDER ITS VALUE (framing 83, O74: the source really used, always named): « Binance
-#: + Coinbase », « Binance », « Coinbase » — the facts pass's, per window, in the cell's short words (`spot.flow.short`);
-#: the column's foot names both venues it may read
+#: THE CVD SPOT'S VENUES ARE NEVER SAID IN MARKETS (Vincent, 2026-12-01: « pas la peine d'afficher la source ici. On la
+#: mettra dans la vue Data de l'asset si besoin » ; « pour les sources, cache les toujours derrière des i »): neither under
+#: a value nor at a column's foot — its sheet (the ⓘ) says the rule, the asset's Data tab each period's venues
 VENUES_SAID = ("spot_cvd", "spot_cvd_pct")
 
 
@@ -829,15 +829,15 @@ def value_text(metric: str, x, window: "str | None" = None) -> str:
     return ui.signed_pct(q, "0.01" if small else "0.1")
 
 
-#: THE BIG FIGURE SAYS WHAT IT MEASURES WHERE A % COULD BE READ AS THE PRICE (Vincent, 2026-11-21, overall review point
-#: 2: « l'unité figure dans chaque gros chiffre »; Explore's green « +25.5% » was the spot buyers' share): the measure's
-#: short word before it, as under a combined column (« OI +38.7% »); Price % the one bare %, Funding its unit after it
-FIGURE_WORD = {"oi_change": "OI", "volume_change": "Vol", "spot_volume_change": "Spot vol",
-               "spot_cvd_pct": "Spot CVD", "cvd_perps_pct": "Perps CVD"}
+#: THE BIG FIGURE ALONE (Vincent, 2026-12-01, on « Spot CVD +3.0% » under CVD Spot %: « pourquoi tu affiche le metric
+#: ici ? on le sait puisque c'est le nom de la colonne. On veut juste le chiffre. C'est un basique de l'ergonomie » —
+#: replacing his 2026-11-21 « OI +38.7% »): no measure's word before any column's figure, the column's title says it;
+#: Funding keeps its unit after it, its period. A combined column's second line, another measure, keeps its word
+FIGURE_WORD: dict = {}
 
 
 def figure_text(metric: str, x, window: "str | None" = None) -> str:
-    """A COLUMN'S BIG FIGURE: « OI +12.5% », « Spot CVD +25.5% », « 8.8%/yr », « +5.0% » for the price, « 258× »."""
+    """A COLUMN'S BIG FIGURE: « +12.5% », « +25.5% », « 8.8%/yr », « 258× » — the figure alone (`FIGURE_WORD`)."""
     said = value_text(metric, x, window)
     if metric == "funding":
         return said + (window or "%/yr")[1:]
@@ -940,9 +940,6 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
         pass                                            # another source's level is not read: none said under it
     elif m in LEVEL and f.get(LEVEL[m]) is not None:
         under = level_text(m, f[LEVEL[m]], spec.get("window"))
-    elif m in VENUES_SAID and v is not None:
-        from openinterests.market.spot import flow
-        under = flow.short((f.get("spot_cvd_source") or {}).get(spec.get("window") or default_window(m))) or ""
     elif m == "oi" and oi_total:
         under = pct(v / oi_total * 100)
     tag_ = "a" if href else "div"
@@ -1084,16 +1081,16 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     n = len(rows)
     unread = not_read(table, spec, unknown)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
-        + (f" · {unread} not read" if unread else "") + f" · {foot_source(spec)}"
+        + (f" · {unread} not read" if unread else "") + (f" · {foot_source(spec)}" if foot_source(spec) else "")
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'
             f'<div class="rfoot">{h(foot)}</div></section>')
 
 
-def foot_source(spec: dict) -> str:
-    """THE VENUE A COLUMN'S FOOT NAMES: the one it was asked on, else its metric's — a CVD Spot's, the two venues it may
-    sum (framing 83), each value naming those it read."""
+def foot_source(spec: dict) -> "str | None":
+    """THE VENUE A COLUMN'S FOOT NAMES: the one it was asked on, else its metric's — none for a CVD Spot, whose venues
+    are never said in Markets (`VENUES_SAID`)."""
     m = spec["metric"]
-    return spec.get("source") or ("Binance, Coinbase" if m in VENUES_SAID else METRICS[m]["source"])
+    return spec.get("source") or (None if m in VENUES_SAID else METRICS[m]["source"])
 
 
 def _spot_market(coin: str) -> bool:
@@ -1302,9 +1299,7 @@ function nth(i){var n=0,k=0;C.columns.forEach(function(s,j){if(real(s)){n++;if(j
   return n>1?'<span class="nth">'+(k+1)+"/"+n+"</span>":"";}
 function lg(c){return '<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
 function tagOf(st){if(st==="On the book")st="";return st?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"";}
-function level(f,s){if(s.metric==="spot_cvd"||s.metric==="spot_cvd_pct"){var x=f.v[key(s.metric,s.window,s.source)];
-  return x==null?"":(f.vs||{})[s.window||M[s.metric].default]||"";}
-  var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
+function level(f,s){var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
 function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[,$%]/g,"");
@@ -1362,7 +1357,7 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
    +'<div class="mid"><div class="name">'+f.name+(st&&st!=="On the book"?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
    +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(fig(s,f.t[k]))+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
-//: THE BIG FIGURE SAYS WHAT IT MEASURES (`columns.figure_text`): the measure's word before it, Funding's unit after it
+//: THE BIG FIGURE ALONE (`columns.figure_text`, Vincent 2026-12-01): no measure's word before it, Funding's unit after it
 function fig(s,t){if(t==null)return t;if(s.metric==="funding")return t+(s.window||"%/yr").slice(1);var w=D.fw[s.metric];return w?w+" "+t:t;}
 //: A COMBINED COLUMN (§1.5): its rule in clear under its title, as `columns.rule_text`; under each value its first
 //: condition on another metric, as `columns.second`
@@ -1391,7 +1386,7 @@ function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.column
    +(o==="highest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +(rule(e)?'<div class="cdsc rule">'+esc(rule(e))+"</div>":'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>");
   var n=r.length,un=unread(s),foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+(un?" · "+un+" not read":"")
-    +" · "+(s.source||((s.metric==="spot_cvd"||s.metric==="spot_cvd_pct")?"Binance, Coinbase":M[s.metric].source));
+    +((s.source||!SPOT2[s.metric])?" · "+(s.source||M[s.metric].source):"");
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 //: AN ASSET'S LEFT PANE IS ONE COLUMN (`D.only`, Vincent's test, 2026-11-03: its menus did nothing), the asset marked
@@ -1819,10 +1814,6 @@ def per_market(table: dict) -> dict:
         under = {m: ui.money_short(f[l]) for m, l in LEVEL.items() if f.get(l) is not None}
         if oi_total and f.get("oi") is not None:
             under["oi"] = pct(f["oi"] / oi_total * 100)
-        #: THE CVD SPOT'S VENUES PER WINDOW, said under its value (`VENUES_SAID`)
-        from openinterests.market.spot import flow
-        said = {w: flow.short(x) for w, x in (f.get("spot_cvd_source") or {}).items() if x}
-        out[coin] = {"v": vals, "t": texts, "u": under, **({"vs": said} if said else {}), "type": f["type"],
-                     "name": ui.name(coin),
+        out[coin] = {"v": vals, "t": texts, "u": under, "type": f["type"], "name": ui.name(coin),
                      "px": ui.price_text(f["mark"]), "sp": _spot_market(coin), **({"s": sh} if sh else {})}
     return out

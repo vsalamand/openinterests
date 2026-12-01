@@ -91,21 +91,21 @@ def test_a_profile_that_kept_its_preferences_opens_on_them_never_moved(tmp_path)
     assert got["scope"] == NO_FILTER and got["view"] == "overview"
 
 
-# -- decision 2: the big figure says what it is ----------------------------------------------------------------------
+# -- decision 2, replaced on 2026-12-01: the big figure alone, its column's title says what it is ---------------------
 
-def test_each_big_figure_says_what_it_measures_where_a_percent_could_be_read_as_the_price():
+def test_each_big_figure_is_the_figure_alone_its_title_says_what_it_measures():
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
     #: PRICE % THE ONE BARE %, the price's
     assert figure(page, 0, "AERO") == "+5.0%"
-    #: OPEN INTEREST %: « OI »; FUNDING: its unit
-    assert figure(page, 2, "SOL") == "OI +12.5%"
+    #: OPEN INTEREST %: the figure alone (Vincent, 2026-12-01: « On veut juste le chiffre »); FUNDING: its unit
+    assert figure(page, 2, "SOL") == "+12.5%"
     assert figure(page, 3, "SOL") == "8.8%/yr"
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="flows", scope=NO_FILTER))
-    #: CVD SPOT %, the spot buyers' share — never a green % read as the price (the review: « 258× », « +25.5% »)
-    assert figure(page, 0, "AERO") == "Spot CVD +25.5%"
-    assert figure(page, 2, "AERO") == "Spot CVD +25.5%"
-    for m, x, w, said in (("volume_change", D("40"), "24h", "Vol +40.0%"), ("cvd_perps_pct", D("-9.5"), "24h", "Perps CVD −9.5%"),
-                          ("spot_volume_change", D("3"), "24h", "Spot vol +3.0%"), ("funding", D("0.0012"), "%/h", "0.0012%/h"),
+    #: CVD SPOT %, the figure alone under its title
+    assert figure(page, 0, "AERO") == "+25.5%"
+    assert figure(page, 2, "AERO") == "+25.5%"
+    for m, x, w, said in (("volume_change", D("40"), "24h", "+40.0%"), ("cvd_perps_pct", D("-9.5"), "24h", "−9.5%"),
+                          ("spot_volume_change", D("3"), "24h", "+3.0%"), ("funding", D("0.0012"), "%/h", "0.0012%/h"),
                           ("funding", D("0.01"), "%/8h", "0.0100%/8h"), ("volume_x", D("258.2"), "24h", "258×"),
                           ("price_change", D("-3.2"), "24h", "−3.2%"), ("volume_usd", D("40000000"), "24h", "$40.0M")):
         assert columns.figure_text(m, x, w) == said, m

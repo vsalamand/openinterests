@@ -37,9 +37,10 @@ def test_a_metric_always_on_the_daily_candles_its_three_words():
     assert [columns.tf_window("volatility", tf) for tf in columns.TIMEFRAMES] == ["1D", "1D", "1D", "1D"]
     #: three or four words, each; a venue other than Hyperliquid said after them (metrics mandate §1.2: « Binance »)
     assert all(len(x["desc"].split(" · ")[0].split()) <= 5 for x in columns.METRICS.values())
-    #: THE CVD SPOT NAMES BOTH VENUES IT MAY SUM (framing 83: Binance spot, Coinbase), each value naming those it read
-    assert all(x["desc"].endswith((" · Binance", " · Binance, Coinbase")) == (x["source"] == "Binance")
-               for x in columns.METRICS.values())
+    #: THE CVD SPOT'S VENUES ARE BEHIND ITS ⓘ ONLY (Vincent, 2026-12-01: « cache les toujours derrière des i »)
+    assert all(x["desc"].endswith(" · Binance") == (x["source"] == "Binance" and m not in columns.VENUES_SAID)
+               for m, x in columns.METRICS.items())
+    assert all("Binance" not in columns.METRICS[m]["desc"] for m in columns.VENUES_SAID)
 
 
 def test_its_value_a_percent_with_one_decimal_never_toned():

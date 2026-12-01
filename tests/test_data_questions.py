@@ -614,8 +614,9 @@ def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
     assert [c for c, _f2 in rows] == ["BTC"] and unknown == ["AVAX", "xyz:GOLD"]
     assert columns.not_read(t, spot, unknown) == 1                                        # AVAX; GOLD is no crypto
     html = columns.column(t, spot, states={}, hrefs={})
-    #: THE READING'S SPOT IS BINANCE SPOT + COINBASE WHERE BOTH ARE WHOLE (framing 83): its foot names both
-    assert '<div class="rfoot">1 market · 1 not read · Binance, Coinbase</div>' in html   # on Testnet
+    #: THE READING'S SPOT IS BINANCE SPOT + COINBASE WHERE BOTH ARE WHOLE (framing 83): no venue at its foot, its venues
+    #: behind the asset's Data ⓘ (Vincent, 2026-12-01)
+    assert '<div class="rfoot">1 market · 1 not read</div>' in html                          # on Testnet
     #: THE SCRIPT THE SAME: thresholds on the shown values (`sv`), the same count
     assert "function sv(f,k)" in columns.SCRIPT and 'un?" · "+un+" not read":""' in columns.SCRIPT
 

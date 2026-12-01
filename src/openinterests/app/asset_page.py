@@ -383,10 +383,16 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                 label = f"{name} · {w}"
                 if x is not None:
                     #: ITS SHARE SIGNED, AS MARKETS WRITES IT (`columns.value_text`; audit of 2026-11-21: « 21.0% »
-                    #: beside −$26.4M where Markets wrote −21.0%); THE SPOT'S VENUES NAMED AS MARKETS NAMES THEM, per
-                    #: period (framing 83, O74: « Binance + Coinbase », « Binance », « Coinbase »)
-                    rows.append(_mr(label, h(columns.value_text(m, x)), f"{h(columns.value_text(share, y))} of vol."
-                                    if y is not None else "", w, _tone(x)))
+                    #: beside −$26.4M where Markets wrote −21.0%); THE PERIOD'S SPOT VENUES BEHIND A ⓘ BESIDE ITS NAME,
+                    #: never in clear (Vincent, 2026-12-01: « cache les toujours derrière des i »; framing 83, O74:
+                    #: « Binance + Coinbase », « Binance », « Coinbase »)
+                    row = _mr(label, h(columns.value_text(m, x)), f"{h(columns.value_text(share, y))} of vol."
+                              if y is not None else "", w, _tone(x))
+                    venue = flow.short((f.get("spot_cvd_source") or {}).get(w)) if m == "spot_cvd" else None
+                    if venue:
+                        row = row.replace(f'<span class="mn">{h(label)}</span>',
+                                          f'<span class="mn">{h(label)}{ui.info(venue)}</span>', 1)
+                    rows.append(row)
 
                 elif m == "spot_cvd" and w == "24h" and cvd_pair:
                     #: THE BROWSER'S OWN READ, the same venue and period, only without the facts pass's: its share
@@ -403,14 +409,7 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                 rows.append(f'<div class="mr" data-p="{w}"><span class="mn">Volume Spot $ · {w}</span><span class="mv">'
                             f'<b class="oi-sk" data-svol data-fail="{rd.NOT_AVAILABLE}" aria-busy="true"></b></span></div>')
             elif vs is not None:
-                #: BINANCE'S OWN, SAID WHEN THE CVD'S SHARE ABOVE IS OF MORE VENUES' VOLUME (framing 83): never read as its base
-                summed = (f.get("spot_cvd_source") or {}).get(w) not in (None, flow.NAMES[flow.BINANCE])
-                rows.append(_mr(f"Volume Spot $ · {w}", h(ui.money_short(vs)), "Binance" if summed else "", period=w))
-            venue = flow.short((f.get("spot_cvd_source") or {}).get(w))
-            if venue:
-                #: THE CVD SPOT'S VENUES, ITS OWN ROW AFTER THE PAIR SPOT / PERPS (as Markets says them under the value):
-                #: one fact a row, never a wrapped value
-                rows.append(_mr(f"Spot venues · {w}", h(venue), period=w))
+                rows.append(_mr(f"Volume Spot $ · {w}", h(ui.money_short(vs)), period=w))
             live = ""
             if _cvd_live(f, w, cvd_pair, perps_end):
                 #: TWO WINDOWS CROSSED ONLY WHEN THEY END AT THE SAME INSTANT: the browser's six closed 4h candles
@@ -458,8 +457,8 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     opening on Markets' timeframe and changing this tab alone; then the questions in their fixed order — Price ·
     Activity · Positioning change · Spot / perps pressure (crypto only) · Volatility · Book & funding —, each collapsed
     to ONE interpretation in words (`readings`), white when its rule holds, grey when usual, dimmer when not available;
-    a tap opens its measures with their values, then one discreet « Source · … » line. No source elsewhere; the ⓘ only
-    for a warning. A value not read is never shown as zero."""
+    a tap opens its measures with their values, then one discreet « Source · … » line. The ⓘ for a warning, and for a
+    period's spot venues (Vincent, 2026-12-01: « pour les sources, cache les toujours derrière des i »). A value not read is never shown as zero."""
     if f is None:
         return ""
     from openinterests.market import metrics as reg
