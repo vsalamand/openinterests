@@ -169,7 +169,7 @@ def context(root, coin: str, close_ms: int) -> str:
         word = ((doc.get("classes") or {}).get(cls) or {}).get("word") if cls else None
         if word and word != it.NOT_READ:
             parts.append(f"{cls}: {word}")
-    return f'<div class="sigl">{h(" · ".join(parts))}</div>'
+    return f'<div class="sigl ctx">{h(" · ".join(parts))}</div>'
 
 
 # -- the card ------------------------------------------------------------------------------------------------------
@@ -327,5 +327,7 @@ CSS = """
  border:1px solid var(--oi-line2);color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .idea.sg1 .ib.mute .cr b{color:var(--oi-soft)}
 /* ITS CONTEXT UNDER THE HEADER, ON A PHONE AT THE PAGE'S EDGES (16 px, as the header and the chart) */
-@media(max-width:899px){.v6 .dchart>.sigl{padding:8px 16px 0}}
+@media(max-width:899px){.v6 .dchart>.sigl{padding:8px 16px 0}
+ /* TWO LINES RESERVED (W1: its length changes between two closes — the card and the ticket under it never move) */
+ .v6 .dchart>.sigl.ctx{min-height:calc(2 * 1.45em + 8px);box-sizing:border-box;line-height:1.45}}
 """

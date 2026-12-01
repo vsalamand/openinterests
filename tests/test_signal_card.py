@@ -161,10 +161,10 @@ def test_the_asset_page_shows_the_signal_in_the_idea_card_s_place_its_context_an
     sc.write(s.root, now)
     page = s.desk.asset_page("avax")
     assert 'id="oiideas"' in page and "Ready · in zone" in page and "Copy trade" in page
-    assert re.search(r'<div class="sigl">\w{3} \d+ \w{3} \d\d:\d\d UTC close</div>', page)
+    assert re.search(r'<div class="sigl ctx">\w{3} \d+ \w{3} \d\d:\d\d UTC close</div>', page)
     v = s.desk.asset_view("AVAX", ideas=True)
     assert v["ideas"]["html"].startswith('<div class="ideas" id="oiideas"')
-    assert "Idea entry low" in json.dumps(v["chart"]) and v["signal"].startswith('<div class="sigl">')
+    assert "Idea entry low" in json.dumps(v["chart"]) and v["signal"].startswith('<div class="sigl ctx">')
     #: THE TICKET UNTOUCHED UNTIL « COPY TRADE »: the served default, Long, Market
     assert v["state"]["draft"].get("kind", "market") == "market" and not v["state"]["draft"].get("origin")
 
