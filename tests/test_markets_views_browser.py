@@ -226,7 +226,7 @@ def test_the_24h_volume_under_volume_x_says_its_period_when_the_bar_s_is_another
     _same_as_the_server(p, scene)
     assert p.inner_text('[data-col="1"] [data-coin="AERO"] .cv') == "+25.5%"
     assert p.inner_text('[data-col="2"] [data-coin="SOL"] .cv')[:1] in "+−0"
-    assert p.inner_text('[data-col="3"] [data-coin="SOL"] .cv').endswith("%/8h")
+    assert p.inner_text('[data-col="3"] [data-coin="SOL"] .cv').endswith("%")
 
 
 def test_categories_unread_the_script_s_crypto_keeps_the_first_dex_markets_as_the_server(tmp_path, browser):

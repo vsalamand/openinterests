@@ -831,17 +831,15 @@ def value_text(metric: str, x, window: "str | None" = None) -> str:
 
 #: THE BIG FIGURE ALONE (Vincent, 2026-12-01, on « Spot CVD +3.0% » under CVD Spot %: « pourquoi tu affiche le metric
 #: ici ? on le sait puisque c'est le nom de la colonne. On veut juste le chiffre. C'est un basique de l'ergonomie » —
-#: replacing his 2026-11-21 « OI +38.7% »): no measure's word before any column's figure, the column's title says it;
-#: Funding keeps its unit after it, its period. A combined column's second line, another measure, keeps its word
+#: replacing his 2026-11-21 « OI +38.7% »): no measure's word before any column's figure, the column's title says it, nor
+#: Funding's unit after it, its header's chip says it (« %/yr »). A combined column's second line, another measure, keeps
+#: its word
 FIGURE_WORD: dict = {}
 
 
 def figure_text(metric: str, x, window: "str | None" = None) -> str:
-    """A COLUMN'S BIG FIGURE: « +12.5% », « +25.5% », « 8.8%/yr », « 258× » — the figure alone (`FIGURE_WORD`)."""
-    said = value_text(metric, x, window)
-    if metric == "funding":
-        return said + (window or "%/yr")[1:]
-    return f"{FIGURE_WORD[metric]} {said}" if metric in FIGURE_WORD else said
+    """A COLUMN'S BIG FIGURE: « +12.5% », « +25.5% », « 8.8% », « 258× » — the figure alone (`FIGURE_WORD`)."""
+    return value_text(metric, x, window)
 
 
 def tone(metric: str, x) -> str:
@@ -1357,8 +1355,8 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
    +'<div class="mid"><div class="name">'+f.name+(st&&st!=="On the book"?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
    +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(fig(s,f.t[k]))+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
-//: THE BIG FIGURE ALONE (`columns.figure_text`, Vincent 2026-12-01): no measure's word before it, Funding's unit after it
-function fig(s,t){if(t==null)return t;if(s.metric==="funding")return t+(s.window||"%/yr").slice(1);var w=D.fw[s.metric];return w?w+" "+t:t;}
+//: THE BIG FIGURE ALONE (`columns.figure_text`, Vincent 2026-12-01): no measure's word, no unit — its header says them
+function fig(s,t){return t;}
 //: A COMBINED COLUMN (§1.5): its rule in clear under its title, as `columns.rule_text`; under each value its first
 //: condition on another metric, as `columns.second`
 var SPOT2={spot_cvd:1,spot_cvd_pct:1},SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:">",below:"<",at_least:"≥",at_most:"≤"};
