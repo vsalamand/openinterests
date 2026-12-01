@@ -151,10 +151,11 @@ def levels_of(r: ev.Reading) -> tuple:
     return out, why
 
 
-def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
+def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | str | None" = None) -> tuple:
     """`({metric: {window: value}}, {metric|window: why})` for one market's reading: the indicators as the Builder's
     judge gives them; every change and every sum over the last N closed hours (D5) — an hour missing makes the value
-    absent with its reason, never a shorter window."""
+    absent with its reason, never a shorter window. `coinbase`: Coinbase's 1h `{open: (delta $, volume $)}` of a market
+    whose trades are collected (`coinbase_hours`), a reason when its store was not read, None when it is not collected."""
     out, why = {}, {}
 
     def put(m, w, x):
@@ -221,7 +222,31 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
     #: BINANCE'S SPOT 1H ROWS {open: (delta base, quote volume $, delta $)}: its volume, its change, its CVD in dollars and
     #: as a share of its volume — A RATIO, Σ delta ÷ Σ volume of the same hours, never a sum of hourly shares
     rows = (r.spot or {}).get("1h")
+    #: THE CVD SPOT, BINANCE SPOT + COINBASE BY THE ONE RULE (framing 83 §6 step 2, O74: `spot.flow.window`): every venue
+    #: that reads the market whole on the window summed, delta and volume on the same hours, else Binance spot alone,
+    #: else Coinbase alone where Binance lists no pair — the venues named per window (`spot_cvd_source`). The spot volume
+    #: and its change stay Binance spot's; the Builder's own spot criteria read `r.spot`, untouched
+    from openinterests.market.spot import flow
+    series = {} if rows == binance.NO_SPOT_PAIR else {flow.BINANCE: flow.binance_series(rows)}
+    if coinbase is not None:
+        series[flow.COINBASE] = coinbase
+    for w in SPOT_HOURS["spot_cvd"]:
+        got = flow.window(series, _hours(end, HOURS[w]))
+        if isinstance(got, str):
+            why[f"spot_cvd|{w}"] = why[f"spot_cvd_pct|{w}"] = got
+            continue
+        put("spot_cvd", w, got["delta"])
+        out.setdefault("spot_cvd_source", {})[w] = got["name"]
+        #: THE VOLUME OF THE VENUES IT SUMS, the base of its share: the Pressure reading's floor for a market Coinbase
+        #: alone reads (`readings.pressure`), Binance spot's own volume staying `volume_spot`
+        put("spot_cvd_volume", w, got["volume"])
+        if got["volume"]:
+            put("spot_cvd_pct", w, got["delta"] / got["volume"] * 100)
+        else:
+            why[f"spot_cvd_pct|{w}"] = "no spot volume in the window"
     for m, windows in SPOT_HOURS.items():
+        if m in ("spot_cvd", "spot_cvd_pct"):
+            continue
         for w in windows:
             n = HOURS[w]
             now_, before = _hours(end, n), _hours(end, n, back=1)
@@ -232,13 +257,6 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
             vol = sum((rows[t][1] for t in now_), D(0))
             if m == "volume_spot":
                 put(m, w, vol)
-            elif m == "spot_cvd":
-                put(m, w, sum((rows[t][2] for t in now_), D(0)))
-            elif m == "spot_cvd_pct":
-                if vol:
-                    put(m, w, sum((rows[t][2] for t in now_), D(0)) / vol * 100)
-                else:
-                    why[f"{m}|{w}"] = "no spot volume in the window"
             else:
                 prev = sum((rows[t][1] for t in before), D(0))
                 if prev:
@@ -309,7 +327,8 @@ def usdm_rows(coin: str, interval: str, start_ms: int, end_ms: int, *, get=None)
     """{candle open ms: (net taker delta $, quote volume $)} of the Binance USDⓈ-M candles closed by `end_ms` — THE SAME
     ONE REQUEST as `binance.deltas_usd` (its delta, 2 × taker buy quote − quote volume), its volume `r[7]` kept too:
     the perps CVD's share of volume (metrics mandate §1.2) reads nothing more."""
-    s = binance.symbol(coin)
+    #: MARKETS' SECTION TOO (framing 83 §6 step 1): the HIP-3 dexes' contracts, TradFi included — read here alone
+    s = binance.facts_symbol(coin)
     if s is None:
         raise binance.Unavailable(f"no {binance.NAME} equivalent")
     step = binance.STEP[interval]
@@ -319,6 +338,33 @@ def usdm_rows(coin: str, interval: str, start_ms: int, end_ms: int, *, get=None)
         return {int(x[0]): (2 * D(x[10]) - D(x[7]), D(x[7])) for x in rows if int(x[0]) + step <= end_ms}
     except (OSError, ValueError, KeyError, IndexError, TypeError, ArithmeticError) as exc:
         raise binance.Unavailable(f"{binance.NAME} {s} klines not served ({type(exc).__name__})") from None
+
+
+def markets_reading(r: ev.Reading, coin: str, rows, *, now_ms: int) -> ev.Reading:
+    """THE READING MARKETS' FACTS ARE VALUED ON (framing 83 §6 step 1 bis): `r` itself, or — for a market the strategies'
+    spot list does not name and Markets' section does (`xyz:EUR` by EURUSDT) — a copy holding that pair's rows. `r`, which
+    the trade ideas' judge and the Builder's spot criteria read, is never changed."""
+    if (r.spot or {}).get("1h") != binance.NO_SPOT_PAIR or binance.facts_spot_symbol(coin) is None:
+        return r
+    try:
+        got = rows(coin, "1h", now_ms - SPOT_DAYS * 86_400_000, now_ms)
+    except binance.Unavailable as exc:
+        got = str(exc)
+    return dataclasses.replace(r, spot={"1h": got})
+
+
+def coinbase_hours(coin: str, spot_root=None) -> "dict | str | None":
+    """COINBASE'S 1H FLOWS OF A MARKET WHOSE TRADES ARE COLLECTED (framing 83 §6 step 2): `{open: (delta $, volume $)}`
+    from the collector's store, on this machine's disk — no network —; None for a market not collected; the reason
+    when its store cannot be read (the CVD Spot then Binance spot's alone, named)."""
+    from openinterests.market.spot import flow, live
+    product = (live.COLLECTED.get(coin) or {}).get("product")
+    if product is None:
+        return None
+    try:
+        return flow.coinbase_series(live.spot_dir(spot_root), product, "1h")
+    except (OSError, ValueError, EOFError) as exc:
+        return f"Coinbase {product} store not read ({type(exc).__name__})"
 
 
 def renewal_due(root, coin: str, *, now_ms: int) -> bool:
@@ -411,7 +457,8 @@ def daily_close_first(root, coins, *, now_ms: int, daily_read, stop=lambda: Fals
 
 
 def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows, perps_rows=None,
-        sources=None, readers=None, stop=lambda: False, progress=lambda coin: None,
+        coinbase_rows=coinbase_hours, markets_spot_rows=binance.facts_spot_rows, sources=None, readers=None,
+        stop=lambda: False, progress=lambda coin: None,
         renew_per_pass: int = RENEW_PER_PASS, clock=None, on_daily=lambda n: None,
         on_valued=lambda coin, r, got, t: None) -> dict:
     """THE PASS, over the whole universe hour after hour (review of 2026-11-02): the markets never valued first, then
@@ -478,7 +525,8 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
                 #: ITS CANDLES CLOSED AT THE PASS'S START, ITS JUDGMENT AT ITS OWN INSTANT (Codex's review of 6b0adf0f):
                 #: the trade ideas' window (`receivable`) and their `judged_at_ms` read `at_ms` — never antedated
                 r = dataclasses.replace(r, at_ms=t)
-            got, why = facts_of(r, perps)
+            got, why = facts_of(markets_reading(r, coin, markets_spot_rows, now_ms=now_ms if at_start else t), perps,
+                                coinbase_rows(coin))
             for src, want in (sources or {}).items():
                 try:
                     o = readers[src](coin, t, set(want))

@@ -469,7 +469,7 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
         if f["instrument"] not in closes:
             closes[f["instrument"]] = chart.kept_close(root, f["instrument"])
         stale = stale_of(closes[f["instrument"]], check.get("stale_close_ms"), now_ms=now_ms, running=running)
-        #: THE CVD NAMES THE VENUES IT SUMS (Vincent, 2026-10-15, `spot.live.combine`): the cached value's; not in the
+        #: THE CVD NAMES THE VENUES IT SUMS (Vincent, 2026-10-15, `spot.flow.window`): the cached value's; not in the
         #: cache, the page reads Binance spot alone (`ui.LIVE_JS`) and says so
         held = (spot.get(f["instrument"]) or {}).get("cvd")
         cvd_source = live.source_name(held) or ("Binance spot" if "binance-spot" in lists.sources(f["instrument"])

@@ -134,7 +134,7 @@ def test_the_open_interest_column_lists_every_market_its_share_under_and_its_typ
     page = board()
     first = page.split('data-col="1"')[0]
     assert re.findall(r'data-coin="([^"]+)"', first) == ["BTC", "SUI", "WIF", "JUP", "xyz:GOLD"]
-    assert "5 markets · Hyperliquid" in text(first)
+    assert "5 markets" in text(first) and "Hyperliquid" not in text(first)
     total = sum(D(v[0]) * D(v[1]) for v in CAP["ctx"].values())
     assert columns.pct(D("30000") * D("100000") / total * 100) in first
     gold = board(config={"columns": [{"metric": "oi", "order": "highest", "type": "Commodities"}], "phone": 0})
@@ -156,13 +156,13 @@ def test_a_named_column_says_its_name_and_its_metric_under_it():
     assert '<span class="ctn">Squeeze watch</span>' in page
     assert '<div class="chd2"><span class="cmeta">Volume %</span>' in page
     assert '<button type="button" class="cbtn on" data-act="filter"' in page
-    assert "1 market · Hyperliquid" in text(page.split('<script id="oidata"')[0])
+    assert "1 market</div>" in page.split('<script id="oidata"')[0]
 
 
 def test_fifty_rows_at_most_the_count_beside():
     ctx = {f"C{i:03d}": [str(100 + i), "1", "1", "0.00001", "1000"] for i in range(60)}
     page = columns.board({"t_ms": 1, "ctx": ctx}, config={"columns": [columns.DEFAULT[0]], "phone": 0}).split("<script")[0]
-    assert page.count('class="row cr"') == 50 and "50 of 60 · Hyperliquid" in page
+    assert page.count('class="row cr"') == 50 and '<div class="rfoot">50 of 60</div>' in page
 
 
 def test_each_row_its_state_as_a_tag_its_trade_page_and_its_live_price():
@@ -265,14 +265,15 @@ def test_the_facts_pass_s_metrics_their_unit_their_tone_their_source():
     cols = [{"metric": "rsi", "order": "highest", "window": "4h"}, {"metric": "spot_cvd", "order": "highest", "window": "24h"}]
     rsi = board(config={"columns": cols, "phone": 0, "scope": {"tf": "4h", "types": [], "where": []}}).split('data-col="1"')[0]
     page = board(config={"columns": cols, "phone": 0})
-    assert re.search(r'data-coin="BTC">.*?<div class="px cv">61.2</div>', rsi) and "1 market · Hyperliquid" in text(rsi)
+    assert re.search(r'data-coin="BTC">.*?<div class="px cv">61.2</div>', rsi) and '<div class="rfoot">1 market</div>' in rsi
     cvd = page.split('data-col="1"')[1]
     assert '<div class="px cv pos">+$1.2M</div>' in cvd and '<div class="px cv neg">−$2.1M</div>' in cvd
-    assert "2 markets · Binance" in text(cvd)
+    #: NO VENUE IN CLEAR AT A FOOT (Vincent, 2026-12-01: « cache les toujours derrière des i »)
+    assert '<div class="rfoot">2 markets</div>' in cvd
 
 
 
-def test_a_column_s_source_is_kept_and_its_values_and_foot_are_that_source_s():
+def test_a_column_s_source_is_kept_and_its_values_are_that_source_s_its_foot_names_none():
     """§0quinquies.12: a source that gives the metric is chosen and kept; its values are the facts pass's read of it —
     no level under them, Hyperliquid's not being theirs; a source that does not give the metric is refused."""
     spec = columns.clean({"columns": [{"metric": "funding", "source": "Binance", "window": "%/yr"}], "phone": 0})
@@ -284,5 +285,5 @@ def test_a_column_s_source_is_kept_and_its_values_and_foot_are_that_source_s():
     assert columns.value(t["WIF"], "funding", "%/yr", "Binance") == D("0.00003") * 8760 * 100
     assert columns.value(t["SUI"], "funding", "%/yr", "Binance") is None             # not read there: absent
     page = board(config={"columns": [dict(spec["columns"][0], order="highest")], "phone": 0})
-    assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"] and "2 markets · Binance" in text(page)
-    assert '<div class="px cv pos">26.3%/yr</div>' in page                  # its unit in the figure (2026-11-21)
+    assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"] and '<div class="rfoot">2 markets</div>' in page
+    assert '<div class="px cv pos">26.3%</div>' in page                     # the figure alone (2026-12-01)
