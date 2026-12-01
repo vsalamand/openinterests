@@ -1522,7 +1522,8 @@ def trade_ideas(root, now_ms: int, **k) -> tuple:
 
 
 def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", asked: "str | None",
-               prepare: bool, ended: "dict | None" = None, mark=None, followed: "list | None" = None) -> tuple:
+               prepare: bool, ended: "dict | None" = None, mark=None, followed: "list | None" = None,
+               signal: "dict | None" = None, fresh: bool = True) -> tuple:
     """THE ASSET'S IDEAS AND THE ONE OPEN, ONE RULE FOR THE PAGE AND ITS MINUTE (Trade Ideas mandate §5.1; Strategies ›
     Ideas mandate §5.2): above the trade block; the one the address names open, never another (issue #1320); named and
     unknown (`asked`, `pages.idea_fate`), « Idea not found ». « Use this plan » only while the block prepares, on a
@@ -1533,6 +1534,13 @@ def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", aske
     from openinterests.app import idea_card
     from .pages import ENDED, UNKNOWN
     live, _strategies, untraded = ideas or ([], [], frozenset())
+    #: A TRADE SIGNAL OF THE MARKET (`signal_card`, the Break / Bounce engine's), IN THE IDEA CARD'S PLACE (RETRAIT-SURFACES
+    #: §3: « la carte d'idée lit les hypothèses »): its card, its « Copy trade » only while the block prepares on a
+    #: market the order's network trades, its zone judged on its own market's price (`row`'s mark), current (`fresh`)
+    if signal is not None:
+        from openinterests.app import signal_card
+        return (signal_card.card(signal, price=(row or {}).get("mark"), current=fresh,
+                                 use=prepare and coin not in untraded), None)
     #: THE STRATEGIES FOLLOWED, AND THE IDEA THE ADDRESS NAMES (Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et
     #: pourtant […] les trade ideas »): `followed` None — no choice written, every strategy in service followed
     mine = [i for i in live if i["coin"] == coin and (followed is None or i["strategy"] in followed or i["id"] == idea)]
@@ -1642,7 +1650,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
          order_mark=None, now_px=None, prev_day=None, pane_url: "str | None" = None, common: bool = False,
-         on_trade: bool = False) -> str:
+         on_trade: bool = False, signal: "dict | None" = None, context: str = "") -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
     Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
     — header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
@@ -1697,9 +1705,14 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
     #: A LINK NAMING AN IDEA NO LONGER LIVE OPENS NONE, never another of the asset (issue #1320)
     block, opened = ideas_html(coin, ideas, f, idea=idea, asked=asked, prepare=state.get("panel") == "prepare",
-                               ended=ended, mark=order_mark, followed=followed)
+                               ended=ended, mark=order_mark, followed=followed, signal=signal, fresh=not stale)
     if opened and not p.get("held"):
         p = dict(p, held=idea_card.lines(opened))
+    #: A TRADE SIGNAL'S LEVELS (`signal_card.lines`, marked `idea` as an idea's) and its level's contacts, while no
+    #: price of a preparation or a trade is drawn
+    if signal is not None and not p.get("held"):
+        from openinterests.app import signal_card
+        p = dict(p, held=signal_card.lines(signal), abc=signal_card.marks(signal))
     #: OPENED FROM AN IDEA, THE CHART AND DATA ON ITS UNIT (Vincent, 2026-11-21: 4h → 4h and 4h, Daily → 1d and 24h): the
     #: chart's first unit, never the user's last choice kept in this browser (`SCRIPT`: `oi.tf` neither applied nor
     #: written); Data's window, never Markets' timeframe
@@ -1734,7 +1747,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
     body = (ui.seed_script(now_px, "test", now_ms)
             + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart"{born_tf}>{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dchart"{born_tf}>{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms) or context}{chart_html(p)}</div>'
             f'<div class="dside{wait}">{block}{side_ticket}</div><div class="dpos{wait}">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another

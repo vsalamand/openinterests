@@ -1313,8 +1313,14 @@ class Desk:
         from openinterests.orders import manual
         if not (d.get("origin") and d.get("kind") == "limit" and d.get("bound")):
             return False
-        from . import pages
         origin = d.get("origin") or {}
+        if manual.is_signal(origin):
+            #: A TRADE SIGNAL'S « COPY TRADE » (its bound the zone's worst price): the registry's, read here — files only;
+            #: what decides whether it may be sent now is the pre-send control (`_signal_refusal`), never this pass
+            from openinterests.ideas import hypotheses_pass as hp
+            held = hp.signal_bound(Path(self.service._momentum), coin, origin["signal"], d.get("direction"))
+            return manual.at_its_bound(d, held)
+        from . import pages
         held = manual.idea_bound(pages.live_idea(Path(self.service._momentum), origin.get("idea")), origin, coin=coin,
                                  direction=d.get("direction"), now_ms=int(self.clock() * 1000))
         return manual.at_its_bound(d, held)
@@ -1398,6 +1404,10 @@ class Desk:
         got = (self._per_account("shown").get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
         if got is None or got[1] != self._draft_key(d) or int(self.clock() * 1000) - got[2] > self.SHOWN_KEPT_MS:
             return {"ok": False, "say": NEW_FIGURES, "state": self.asset(coin)}
+        #: A TRADE SIGNAL'S ORDER ON THE TRADER'S OWN PATH TOO: the server's pre-send control first (`_signal_refusal`)
+        refused = self._signal_refusal(coin, d)
+        if refused:
+            return {"ok": False, "say": refused, "state": self.asset(coin)}
         shown = got[0]
         out = self.approve_asset(coin)
         st = out.get("state") or {}
@@ -1802,6 +1812,12 @@ class Desk:
                              count=self._idea_count)
         if dead:
             return (dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"), False, False
+        #: A TRADE SIGNAL'S ORDER, THE SERVER'S PRE-SEND CONTROL (O59; `hypotheses_pass.pre_send`): at the press and again
+        #: at the entry's own step, before the book is read — out of its zone, ended, not read or outside the published
+        #: universes, refused: nothing prepared, nothing signed. The display never enters it
+        refused = self._signal_refusal(coin, d)
+        if refused:
+            return refused, False, False
         #: HYPERLIQUID READ UNDER NO LOCK (lot L2): its book and balance, this account's alone — `_quote_inputs` changes
         #: nothing of the desk's
         got = self._quote_inputs(coin, rec)
@@ -1818,6 +1834,69 @@ class Desk:
         crossed = press and plan.get("gtc") and not bound and moves.limit_refusal(short=not plan["long"],
                                                                                    limit=plan["limit"], price=book)
         return (crossed, False, False) if crossed else ("", False, False)
+
+    #: A SIGNAL'S PRICES READ FOR ITS PRE-SEND CONTROL, BOUNDED as an idea's (`idea_dead`): each read at most READ_S, all
+    #: of them DEADLINE_S — late is unread, and unread is refused
+    SIGNAL_READ_S, SIGNAL_DEADLINE_S = 3.0, 5.0
+    #: THE HOURS READ: a Ready lives six 4h candles (`v1.json`, its validity) — its whole life and its close's block
+    SIGNAL_HOURS = 26
+
+    def _signal_refusal(self, coin, d: dict) -> "str | None":
+        """A TRADE SIGNAL'S ORDER JUDGED BY THE SERVER'S PRE-SEND CONTROL (D6, D7, O59; `hypotheses_pass.pre_send`): the
+        Ready its origin names (`manual.is_signal`), on the registry the engine's passes wrote, the market's closed 1h and
+        4h candles and its mark, READ HERE by the server on the signal's own network — never a price a page sent. Refused
+        (« Not placed — <why> »): out of its zone, ended (stop, far edge, target, invalidation, validity), a candle or the
+        price not read, outside the published universes, or another side than the signal's. None for any other order: a
+        manual trade is never judged here. It grants nothing: the order's own checks follow, and the user's press (R8)."""
+        from openinterests.orders import manual
+        origin = d.get("origin")
+        if not manual.is_signal(origin):
+            return None
+        from openinterests.ideas import hypotheses_pass as hp
+        now_ms = int(self.clock() * 1000)
+        try:
+            price, candles = self._signal_reads(coin, now_ms)
+        except Exception:                                   # noqa: BLE001 — unread is never fine
+            price, candles = None, None
+        if candles is None:
+            def candles(*_a):
+                raise hp.NotRead("the signal's candles could not be read in time")
+        got = hp.pre_send(Path(self.service._momentum), coin, origin["signal"], price, now_ms=now_ms, candles=candles)
+        if not got.get("allowed"):
+            return f"Not placed — {got.get('why') or 'the signal is not executable'}"
+        if got.get("side") != d.get("direction"):
+            return "Not placed — not the signal's side"
+        return None
+
+    def _signal_reads(self, coin, now_ms: int) -> tuple:
+        """THE SIGNAL'S OWN PRICES, read now on Mainnet (the engine's network: its candles and the mark its zone is judged
+        on, Q-CURRENT-PRICE), each read bounded and counted as an idea's (`_idea_count`): `(mark, candles)` — `candles(coin,
+        interval, now_ms)` the 1h and 4h candles of the last `SIGNAL_HOURS`, as `pre_send` asks them. Raises when a read
+        fails or is late."""
+        import time
+        from openinterests.execution import network
+        from openinterests.market import candles as cd
+        read = network.reader(network.MAINNET, timeout=self.SIGNAL_READ_S)
+        stop_at = time.monotonic() + self.SIGNAL_DEADLINE_S
+
+        def timed(body):
+            if time.monotonic() > stop_at:
+                raise TimeoutError("the signal's prices are late")
+            got = read(body)
+            if time.monotonic() > stop_at:
+                raise TimeoutError("the signal's prices are late")
+            return got
+        got = {}
+        for iv in ("1h", "4h"):
+            step = cd.INTERVAL_MS[iv]
+            end = now_ms // step * step
+            start = (now_ms - self.SIGNAL_HOURS * cd.INTERVAL_MS["1h"]) // step * step
+            self._idea_count(cd.weight((end - start) // step + 1))
+            got[iv] = cd.read(coin, iv, start, end, post=timed)
+        self._idea_count(20)
+        meta, ctxs = timed({"type": "metaAndAssetCtxs", **({"dex": coin.split(":")[0]} if ":" in coin else {})})
+        mark = next(c for a, c in zip(meta["universe"], ctxs) if a["name"] == coin)["markPx"]
+        return Decimal(str(mark)), (lambda c, iv, _now: got[iv] if c == coin else [])
 
     def _idea_count(self, w: int) -> None:
         """AN IDEA'S PRICES, READ FOR AN ENTRY'S CHECKS, IN THE MACHINE'S MINUTE BEFORE THEY ARE READ (Codex adversarial
@@ -2196,8 +2275,10 @@ class Desk:
             order_mark, now_px = self._order_mark(coin, live), self._now_px(coin)
         with _lap("candles"):
             candles = chart.load_candles(root, coin)
+        signal, context = self._signal_of(coin, now_ms, candles)
         with _lap("render"):
             return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
+                               signal=signal, context=context,
                                history=history, orders=orders, trade=chosen, extra=extra, left=left,
                                hrefs=hrefs, state=state, candles=candles,
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
@@ -2232,6 +2313,7 @@ class Desk:
             ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
         with _lap("candles"):
             candles = chart.load_candles(root, coin)
+        signal, context = self._signal_of(coin, now_ms, candles)
         #: A PREPARATION'S PLACE, nobody's: the ticket a page opens on, its figures unread — opened from an idea, on its
         #: side (Vincent, 2026-11-21), as the account's view draws it (`_preparation`)
         from openinterests.app import idea_card
@@ -2251,7 +2333,7 @@ class Desk:
                                    prev_day=self._now_prev_day(coin),
                                    pane_url=(None if from_ideas else
                                              f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"),
-                                   common=True, on_trade=on_trade)
+                                   common=True, on_trade=on_trade, signal=signal, context=context)
 
     def asset_pane(self, coin, origin=None) -> dict:
         """THE ASSET PAGE'S MARKETS COLUMN, READ APART (`PANE_PATH`): the same column the page carries when its figures
@@ -2776,6 +2858,12 @@ class Desk:
                               **({"list": pane, "list_sig": _sig(pane, "oilist")} if pane else {})}}
             if opened and not p.get("held"):
                 p = dict(p, held=idea_card.lines(opened))
+        #: A TRADE SIGNAL OF THE MARKET (`signal_card`): its levels on the chart while nothing of the ticket is drawn, its
+        #: context under the header (the page for nobody takes it from here, `asset_page.SCRIPT` `fill`)
+        signal, context = self._signal_of(coin, now_ms)
+        if ideas and signal is not None and not p.get("held"):
+            from openinterests.app import signal_card
+            p = dict(p, held=signal_card.lines(signal), abc=signal_card.marks(signal))
         #: THE TICKET AS THE PAGE DRAWS IT, its « Funding » row included (served a77eac4f, 2026-11-14: gone at a redraw)
         root = Path(self.service._momentum)
         with _lap("view.left"):
@@ -2796,7 +2884,7 @@ class Desk:
             panel = asset_page.ticket(dict(st, now_px=self._now_px(coin)), row)
         return {"state": st, "panel": panel, "chart": p, **said,
                 "chip": chip, "pill": asset_page.pill(asset_page.side_of(word, st)),
-                "signal": asset_page.signal_line(st.get("strategy"), now_ms),
+                "signal": asset_page.signal_line(st.get("strategy"), now_ms) or context,
                 "active": asset_page.opened_tab(chosen, hist, position, rows),
                 "tf": (idea_card.DATA_PERIOD.get(born["unit"]) if born else None)
                 or (columns.load(root).get("scope") or {}).get("tf") or "24h",
@@ -2805,6 +2893,20 @@ class Desk:
                 "kept": closed is not None or trade is not None,
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Positions": 1 if position else 0,
                            "History": len(history)}}
+
+    def _signal_of(self, coin, now_ms: int, candles=None) -> tuple:
+        """THE MARKET'S TRADE SIGNAL AS ITS PAGE SHOWS IT (`signal_card.read`: the engine's view, its registry; its closed
+        4h candles the page's own) and its context line (`signal_card.context`, the Market Outlook's): `(signal, html)`,
+        `(None, "")` without one. A display: unread is none, never a signal guessed."""
+        from openinterests.app import signal_card
+        from openinterests.market import chart
+        root = Path(self.service._momentum)
+        try:
+            k = chart.load_candles(root, coin) if candles is None else candles
+            sig = signal_card.read(root, coin, now_ms=now_ms, four_hours=k)
+            return (sig, signal_card.context(root, coin, sig["close_ms"])) if sig else (None, "")
+        except Exception:                                  # noqa: BLE001 — a display: unread is none
+            return None, ""
 
     def _order_mark(self, coin, live):
         """THE ORDER NETWORK'S PRICE OF `coin` for its ideas' cards (Ideas mandate §5.4): the mark the ticket prices a
@@ -2838,9 +2940,11 @@ class Desk:
         centre = columns.facts(cap, bases, extra) if columns.is_stale(cap, now_ms) else table
         live = self._traded_here()
         ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
+        signal, _context = self._signal_of(coin, now_ms)
         html, opened = asset_page.ideas_html(coin, ideas, centre.get(coin), idea=idea,
                                              prepare=st.get("panel") == "prepare", mark=self._order_mark(coin, live),
-                                             followed=idea_list.followed(root), **self._idea_fate(root, coin, idea, ideas))
+                                             followed=idea_list.followed(root), **self._idea_fate(root, coin, idea, ideas),
+                                             signal=signal, fresh=not columns.is_stale(cap, now_ms))
         if not listing:
             return html, opened, None
         try:

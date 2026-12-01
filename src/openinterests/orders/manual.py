@@ -233,9 +233,28 @@ def build(*, coin: str, direction: str, entry: dict, stop, target, now_ms: int) 
 _ORIGIN = {"idea": 160, "strategy": 40, "name": 60}
 
 
+#: A TRADE SIGNAL'S ORIGIN (« Copy trade » of a Break / Bounce Ready, `app/signal_card.plan_of`): the system and the
+#: hypothesis's identity — `<market>:<side>:<scenario>:<first contact ms>` (`hypotheses.identity`) —, nothing else. It
+#: grants nothing: the server's pre-send control judges the signal it names at the press and at the entry's own step
+#: (`web_decide.Desk._entry_check`, `hypotheses_pass.pre_send`), and the bound it may pass is the registry's
+#: (`Desk._at_its_bound`), never the page's
+SIGNAL_SYSTEM = "break-bounce"
+SIGNAL_ID = re.compile(r"[A-Za-z0-9:._-]{1,80}:(long|short):(break|bounce):\d{1,15}")
+
+
+def is_signal(o) -> bool:
+    """The origin a Trade Signal's « Copy trade » wrote (`_origin`)."""
+    return isinstance(o, dict) and "signal" in o
+
+
 def _origin(o) -> dict:
     if not isinstance(o, dict):
         raise Refused("an origin is an idea")
+    if "signal" in o:
+        if set(o) != {"signal", "system"} or o.get("system") != SIGNAL_SYSTEM or not isinstance(o.get("signal"), str) \
+                or not SIGNAL_ID.fullmatch(o["signal"]):
+            raise Refused("an origin names its signal and its system")
+        return {"signal": o["signal"], "system": SIGNAL_SYSTEM}
     out = {}
     for k, n in _ORIGIN.items():
         if not isinstance(o.get(k), str) or not 0 < len(o[k]) <= n:
