@@ -264,12 +264,12 @@ def render(paths: list, graph: "Graph | None" = None, *, selected=None) -> "list
     RENDER TEST (`mark.render`), the capital core and the changed browser files apart (they play whole above). A red
     proof, 2026-12-01 (#1612 at 58021c7a): three render tests of `tests/test_entry_choice_page.py`, selected for a change
     of `market/chart.py`, played by no lane of the PR — the fast lane deselects `render`, the journeys lane played
-    journeys and changed browser tests only. A selection of ALL leaves them to the proof (browser-nightly.yml). NONE
-    when none."""
+    journeys and changed browser tests only. A selection of ALL plays them all (ALL): what rules every test rules them
+    too. NONE when none."""
     graph = graph or Graph()
     got = selected if selected is not None else select(paths, graph, said=lambda _p: None)
     if got == "ALL":
-        return "NONE"
+        return "ALL"
     changed = browser(paths, graph)
     changed = set() if changed == "NONE" else set(changed)
     return [f for f in got if f not in CORE and f not in changed and RENDER.search(graph.texts.get(f, ""))] or "NONE"

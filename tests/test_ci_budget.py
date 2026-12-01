@@ -431,24 +431,27 @@ def test_the_render_tests_of_the_selection_play_in_the_pr():
     `tests/test_entry_choice_page.py`, whose tests are all `render` tests — the fast lane deselects them, the journeys
     lane played journeys and changed browser tests only: three of them failed in the nightly proof first. The selected
     files holding a render test play their render tests in the journeys job; the capital core and the changed browser
-    files apart; a selection of ALL leaves them to the proof."""
+    files apart; a selection of ALL plays them all (review of 8a410b67: a PR touching `chart.py` and a workflow
+    played none)."""
     g = _graph()
     got = ci_select.render(["src/openinterests/market/chart.py"], g)
     assert "tests/test_entry_choice_page.py" in got and not set(ci_select.CORE) & set(got)
     assert all(ci_select.RENDER.search(g.texts[f]) for f in got)
     changed = "tests/test_entry_choice_page.py"
     assert changed not in ci_select.render([changed], g) and changed in ci_select.browser([changed], g)
-    assert ci_select.render(["tests/conftest.py"], g) == "NONE"
+    assert ci_select.render(["tests/conftest.py", "src/openinterests/market/chart.py"], g) == "ALL"
+    assert ci_select.render(["tests/test_pr_says.py"], g) == "NONE"
     #: THE JOURNEYS JOB PLAYS THEM, collected by the inventory, counted in its parts
     f, _ = _flow(TESTS)
     lane = _run(f["jobs"]["select"], "Decide the lane from the paths the change touches")
-    assert "render=NONE" in lane and 'n=$(( $(words "$J") + $(words "$R") ))' in lane
+    assert "render=NONE" in lane and 'n=$(( $(words "$J") + $(words "$B") + $(words "$R") ))' in lane
     marks = '-m "render and not journey and not sdk_contract"'
     step = next(s for s in f["jobs"]["journey"]["steps"] if s.get("name") == "The journeys in a browser, part ${{ matrix.shard }}")
     assert step["env"]["RENDER"] == "${{ needs.select.outputs.render }}"
-    assert "python -m pytest $RENDER $OUT" in step["run"] and marks in step["run"]
+    assert 'if [ "$RENDER" = ALL ]; then RT=tests; else RT="$RENDER"; fi' in step["run"]
+    assert "python -m pytest $RT $OUT" in step["run"] and marks in step["run"]
     inventory = _run(f["jobs"]["inventory"], "Collect the selection, lane by lane")
-    assert "python -m pytest $RENDER --collect-only" in inventory and marks in inventory
+    assert "python -m pytest $RT --collect-only" in inventory and marks in inventory
 
 
 def test_a_journey_played_by_the_journeys_step_is_not_played_again_by_the_changed_browser_step():

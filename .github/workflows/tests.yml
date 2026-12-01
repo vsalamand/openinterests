@@ -123,10 +123,11 @@ jobs:
           F=$(sed -n 's/^files=//p' /tmp/selected); J=$(sed -n 's/^journeys=//p' /tmp/selected)
           if [ "$F" = ALL ]; then NF=4; elif [ "$F" = NONE ]; then NF=1; else n=$(echo "$F" | wc -w); NF=$(( n < 12 ? 1 : n < 60 ? 2 : 3 )); fi
           # the journeys job also plays the render tests of the selection (scripts/ci_select.py, `render`): its parts
-          # count the journey files and the render files
+          # count the journey files, the changed browser files and the render files
           R=$(sed -n 's/^render=//p' /tmp/selected)
           words() { if [ "$1" = NONE ]; then echo 0; else echo "$1" | wc -w; fi; }
-          if [ "$J" = ALL ]; then NJ=4; elif [ "$J" = NONE ] && [ "$R" = NONE ]; then NJ=2; else n=$(( $(words "$J") + $(words "$R") )); NJ=$(( n < 4 ? 1 : n < 10 ? 2 : 4 )); fi
+          B=$(sed -n 's/^browser=//p' /tmp/selected)
+          if [ "$J" = ALL ] || [ "$R" = ALL ]; then NJ=4; elif [ "$J" = NONE ] && [ "$R" = NONE ]; then NJ=2; else n=$(( $(words "$J") + $(words "$B") + $(words "$R") )); NJ=$(( n < 4 ? 1 : n < 10 ? 2 : 4 )); fi
           echo "fast_k=$NF" >> "$GITHUB_OUTPUT"; echo "fast_parts=$(parts $NF)" >> "$GITHUB_OUTPUT"
           echo "journey_k=$NJ" >> "$GITHUB_OUTPUT"; echo "journey_parts=$(parts $NJ)" >> "$GITHUB_OUTPUT"
           NH=$(( $(echo $HEAVY | wc -w) >= 3 ? 2 : 1 ))
@@ -195,7 +196,8 @@ jobs:
             ids < /tmp/c.txt >> verdict/journeys/expected-tests.txt
           fi
           if [ "$RENDER" != NONE ]; then
-            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RENDER --collect-only -q -p no:cacheprovider -m "render and not journey and not sdk_contract" > /tmp/c.txt || [ $? -eq 5 ]
+            if [ "$RENDER" = ALL ]; then RT=tests; else RT="$RENDER"; fi
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RT --collect-only -q -p no:cacheprovider -m "render and not journey and not sdk_contract" > /tmp/c.txt || [ $? -eq 5 ]
             ids < /tmp/c.txt >> verdict/journeys/expected-tests.txt
           fi
           sort -u -o verdict/journeys/expected-tests.txt verdict/journeys/expected-tests.txt
@@ -413,7 +415,8 @@ jobs:
           # tests of a selected file, played by no lane of the PR) — the journeys and the changed files played above
           if [ "$RENDER" != NONE ]; then
             RC=0
-            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RENDER $OUT --outcomes=/tmp/o-render.tsv -q -rs --color=no -n 2 -m "render and not journey and not sdk_contract" 2>&1 | tee -a /tmp/pytest-journeys || RC=$?
+            if [ "$RENDER" = ALL ]; then RT=tests; else RT="$RENDER"; fi
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RT $OUT --outcomes=/tmp/o-render.tsv -q -rs --color=no -n 2 -m "render and not journey and not sdk_contract" 2>&1 | tee -a /tmp/pytest-journeys || RC=$?
             if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
             cat /tmp/o-render.tsv >> verdict/outcomes-journey-${{ matrix.shard }}.tsv 2>/dev/null || true
           fi
