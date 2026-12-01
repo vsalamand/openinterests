@@ -51,9 +51,9 @@ def main(argv=None, environ=None, **seams) -> int:
     pacer = seams.get("pacer") or cd.pacer_for(root, "hypotheses", clock=clock, sleep=sleep)
     post = seams.get("post", cd.post_json)
 
-    def read(coin, interval, start, now, pacer_=None, **_k):
-        return cd.read(coin, interval, start, now, post=post, pacer=pacer)
-    read = seams.get("read", read)
+    def rest(coin, interval, start, now, **_k):
+        return cd.read(coin, interval, start, now, post=post)
+    read = Paced(seams.get("read", rest), pacer)
     code = 0
     last4 = hour // H4 * H4
     #: THE 4h CLOSE OF THIS BLOCK, judged at its hour — or by the next run of its block while it is not complete (review
@@ -67,25 +67,62 @@ def main(argv=None, environ=None, **seams) -> int:
     return code
 
 
+class Paced:
+    """THE PASS'S CANDLE READS, EACH SPENT FROM THE SHARED BUDGET FIRST (`candles.read`'s own weight), AND COUNTED
+    (Testnet, 2026-12-01: the 4h pass killed at 15 minutes with 3 s of CPU — its time in the budget's waits): how many
+    reads, their weight, the seconds waited for the budget and the seconds reading, by interval."""
+
+    def __init__(self, read, pacer, clock=time.monotonic):
+        self.read, self.pacer, self.clock = read, pacer, clock
+        self.n, self.weight, self.waited, self.reading, self.by = 0, 0, 0.0, 0.0, {}
+
+    def __call__(self, coin, interval, start, now, **_k):
+        step = cd.INTERVAL_MS[interval]
+        w = cd.weight(max(0, (now - start) // step + 1))
+        t0 = self.clock()
+        self.pacer.spend(w)
+        t1 = self.clock()
+        try:
+            return self.read(coin, interval, start, now)
+        finally:
+            self.n, self.weight = self.n + 1, self.weight + w
+            self.waited += t1 - t0
+            self.reading += self.clock() - t1
+            self.by[interval] = self.by.get(interval, 0) + 1
+
+    def said(self) -> str:
+        return (f"read {self.n} series ({', '.join(f'{k} {v}' for k, v in sorted(self.by.items())) or 'none'}), "
+                f"weight {self.weight}, waited {self.waited:.0f} s for the budget, {self.reading:.0f} s reading")
+
+
 def _close(root, hour, now_ms, *, read, post, clock, pacer, seams) -> int:
     #: THE PASS'S OWN CAPTURE, with the markets' size decimals and fees: the price grid and the costs of the plans
     #: (a retry of the same close reuses what its first attempt froze, `hypotheses_pass.frozen_close`)
+    t0 = time.monotonic()
     try:
         now_capture = seams.get("capture_read", capture.read)(
             post=post, clock=clock, sizes=True, pacer=pacer, known=capture.latest(root, now_ms=now_ms))
     except capture.Unavailable as exc:
         logging.warning("close %d: no capture (%s) — only what a first attempt froze can serve", hour, exc)
         now_capture = {}
+    logging.info("close %d: capture read in %.0f s", hour, time.monotonic() - t0)
+
+    def progress(done, total, coin):
+        if done % 10 == 0 or done == total:
+            logging.info("close %d: %d/%d markets, %s", hour, done, total, read.said())
     try:
         doc = hp.four_hour_pass(root, close_ms=hour, now_ms=now_ms, read=read, capture_now=now_capture,
                                 funding_of=lambda coin, start, now: hp.funding_rows(coin, start, now, post=post,
                                                                                     pacer=pacer),
-                                log=logging.warning)
+                                log=logging.warning, progress=progress)
     except hp.NotRead as exc:
         logging.error("close %d not judged: %s", hour, exc)
         return 1
-    logging.info("close %d: %d market(s) judged, %d view(s), %d not read, %d error(s)", hour, doc["judged"],
-                 len(doc["views"]), len(doc["not_read"]), len(doc["errors"]))
+    t = doc["timing"]
+    logging.info("close %d: %d market(s) judged, %d view(s), %d not read, %d error(s); %s; reading %.0f s, judged in "
+                 "%.0f s, written in %.1f s; %.0f s in all", hour, doc["judged"], len(doc["views"]),
+                 len(doc["not_read"]), len(doc["errors"]), read.said(), t["reading_s"], t["judging_s"],
+                 t["writing_s"], time.monotonic() - t0)
     if not doc["complete"]:
         logging.error("close %d incomplete: judgment failed for %s; market lists not read: %s", hour,
                       ", ".join(sorted(doc["errors"])) or "none",

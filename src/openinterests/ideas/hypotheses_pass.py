@@ -156,7 +156,12 @@ def universe_of(coin: str, capture_now: dict) -> "str | None":
 def candles_at(root, coin: str, *, now_ms: int, read) -> dict:
     """The market's closed candles at `now_ms` from the series the product keeps (`kept_candles.kept`, its 1h and 4h,
     under this pass's own role; `daily_cache`, its Daily): `{four_hours, hourly, daily}`, each closed by `now_ms`.
-    `read` is `candles.read`'s signature, paced by the caller. A read that fails raises `NotRead`."""
+    `read` is `candles.read`'s signature, paced by the caller. A read that fails raises `NotRead`.
+
+    ONE READ A MARKET, WARM (Testnet, 2026-12-01: a read every 14 s under the background's one ceiling): its 1h tail;
+    its 4h and Daily tails composed from the hours kept (`kept_candles.composing`, Markets' own), REST read only where
+    an hour is missing or a history is asked."""
+    read = kept_candles.composing(root, read, writer=WRITER)
     try:
         hours = kept_candles.kept(root, coin, "1h", now_ms=now_ms, read=read, renew=False, writer=WRITER)
         fours = kept_candles.kept(root, coin, "4h", now_ms=now_ms, read=read, renew=False, writer=WRITER)
@@ -420,7 +425,8 @@ def frozen_close(root, close_ms: int, now_ms: int, capture_now: dict) -> dict:
 
 
 def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict, rules: "dict | None" = None,
-                   funding_of=None, context_of=hx.context_from, log=lambda *_a: None) -> dict:
+                   funding_of=None, context_of=hx.context_from, log=lambda *_a: None,
+                   progress=lambda *_a: None, clock=None) -> dict:
     """ONE 4h CLOSE, every market `judged`: `hypotheses.judge` on its closed candles, the context of lot 1's readings at
     the close (`row_of`, `hypotheses.context_from`), its costs and price grid from the capture its first attempt froze
     (`frozen_close`), its lines appended to the registry market by market — one market's series in memory at a time,
@@ -456,13 +462,8 @@ def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict,
         except NotRead as exc:
             #: A REFERENCE NOT JUDGED ITSELF is said apart: its markets' reference element is then « not read »
             (not_read if ref in coins else refs_not_read)[ref] = str(exc)
-    views, basis = [], {}
-    for coin in coins:
-        try:
-            k, f = reading_of(coin)
-        except NotRead as exc:
-            not_read[coin] = str(exc)
-            continue
+    def _judged(coin, k, f):
+        """One market's judgment on its candles: `(result, context)`, None when said not read or failed."""
         ref = mr.REFERENCES.get(f["type"]) if f["type"] else None
         context = context_of(coin, f, rows.get(ref) if ref else None)
         mine = [x for x in lines if x.get("coin") == coin and x.get("close_ms", 0) < close_ms]
@@ -477,7 +478,7 @@ def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict,
         if not isinstance(sz, int):
             #: NO PRICE GRID WITHOUT THE SIZE DECIMALS: no plan can be placed on it — the close not judged, said
             not_read[coin] = "size decimals not read in the capture"
-            continue
+            return None
         try:
             r = hx.judge(coin, rules=rules, close_ms=close_ms, at_ms=at_ms, four_hours=k["four_hours"],
                          daily=k["daily"], hourly=k["hourly"], context=context,
@@ -488,25 +489,54 @@ def four_hour_pass(root, *, close_ms: int, now_ms: int, read, capture_now: dict,
         except Exception as exc:                        # noqa: BLE001 — one market's failure never stops the others
             errors[coin] = f"{type(exc).__name__}: {exc}"
             log(f"{coin}: not judged — {errors[coin]}")
-            continue
+            return None
         if r["why"] is not None:
             not_read[coin] = r["why"]
+            return None
+        return r, context
+
+    views, basis = [], {}
+    #: WHERE THE PASS'S TIME GOES (Testnet, 2026-12-01: killed at 15 minutes with 3 s of CPU): reading, judging,
+    #: writing — in the document, and `progress(done, total, coin)` after each market for the run's journal
+    import time as _time
+    clock = clock or _time.monotonic
+    spent = {"reading_s": 0.0, "judging_s": 0.0, "writing_s": 0.0}
+    for i, coin in enumerate(coins, 1):
+        t0 = clock()
+        try:
+            k, f = reading_of(coin)
+        except NotRead as exc:
+            not_read[coin] = str(exc)
+            spent["reading_s"] += clock() - t0
+            progress(i, len(coins), coin)
             continue
-        if r["view"] is not None:
-            r["view"]["publishable"], r["view"]["held"] = publishable(rules, context.get("universe"))
-            views.append(r["view"])
-        basis[coin] = {"close": k["four_hours"][-1]["c"], "atr_daily": atr_daily(k["daily"], close_ms, rules),
-                       "context": context}
+        t1 = clock()
+        spent["reading_s"] += t1 - t0
+        try:
+            outcome = _judged(coin, k, f)
+        finally:
+            spent["judging_s"] += clock() - t1
+            progress(i, len(coins), coin)
+        if outcome is not None:
+            r, context = outcome
+            if r["view"] is not None:
+                r["view"]["publishable"], r["view"]["held"] = publishable(rules, context.get("universe"))
+                views.append(r["view"])
+            basis[coin] = {"close": k["four_hours"][-1]["c"], "atr_daily": atr_daily(k["daily"], close_ms, rules),
+                           "context": context}
+
     doc = {"system_id": rules["id"], "version": rules["version"], "sha256": rules["sha256"], "close_ms": close_ms,
            "at_ms": at_ms, "hour_ms": close_ms, "views": views, "basis": basis, "not_read": not_read,
            "references_not_read": refs_not_read, "errors": errors, "judged": len(basis),
            #: COMPLETE: every market judged or said not read for its own data — no judgment failed, no market list
            #: unread; an incomplete close is judged again by the next run of its block (the machine's script)
-           "complete": not errors and not fz["unread"]}
+           "complete": not errors and not fz["unread"], "timing": spent}
+    t2 = clock()
     write_views(root, doc)
     if doc["complete"]:
         #: ONLY A COMPLETE CLOSE'S LINE: the line is never rewritten (second pass, finding 1)
         record_selection(root, close_ms, views, rules)
+    spent["writing_s"] = clock() - t2
     return doc
 
 
