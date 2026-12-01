@@ -305,6 +305,7 @@ def test_the_existing_level_conditions_are_judged_as_before():
 
 @pytest.mark.render
 @pytest.mark.parametrize("page", [400], indirect=True)
+@pytest.mark.retired
 def test_the_add_level_sheet_and_the_sweep_card(page):
     from tests.test_strategies_builder_page import converted
     from tests.test_strategies_builder_v4 import draft, sec
@@ -339,6 +340,7 @@ def test_the_add_level_sheet_and_the_sweep_card(page):
 
 @pytest.mark.render
 @pytest.mark.parametrize("page", [400], indirect=True)
+@pytest.mark.retired
 def test_the_plan_s_stop_reads_beyond_the_wick_with_a_sweep(page):
     from tests.test_strategies_builder_v4 import sec
     p, root, _w = page

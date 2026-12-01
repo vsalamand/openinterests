@@ -168,11 +168,11 @@ jobs:
           : > verdict/tests/expected-tests.txt
           NFAST=0; NHEAVY=0
           if [ "$FILES" != NONE ]; then
-            uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $T --collect-only -q -p no:cacheprovider -m "not sdk_contract and not render and not heavy" > /tmp/c.txt || [ $? -eq 5 ]
+            uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $T --collect-only -q -p no:cacheprovider -m "not sdk_contract and not render and not heavy and not retired" > /tmp/c.txt || [ $? -eq 5 ]
             ids < /tmp/c.txt > /tmp/fast-ids.txt; NFAST=$(wc -l < /tmp/fast-ids.txt); cat /tmp/fast-ids.txt >> verdict/tests/expected-tests.txt
           fi
           if [ -n "$HEAVY" ]; then
-            uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $HEAVY --collect-only -q -p no:cacheprovider -m "heavy and not sdk_contract and not render" > /tmp/c.txt || [ $? -eq 5 ]
+            uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $HEAVY --collect-only -q -p no:cacheprovider -m "heavy and not sdk_contract and not render and not retired" > /tmp/c.txt || [ $? -eq 5 ]
             ids < /tmp/c.txt > /tmp/heavy-ids.txt; NHEAVY=$(wc -l < /tmp/heavy-ids.txt); cat /tmp/heavy-ids.txt >> verdict/tests/expected-tests.txt
           fi
           sort -u -o verdict/tests/expected-tests.txt verdict/tests/expected-tests.txt
@@ -181,23 +181,23 @@ jobs:
           if [ "$FILES" != NONE ] && [ "$NFAST" -eq 0 ]; then echo "::error::the fast files selected collect no test"; exit 1; fi
           if [ -n "$HEAVY" ] && [ "$NHEAVY" -eq 0 ]; then echo "::error::the heavy perimeter is touched and no heavy test is collected"; exit 1; fi
           SDK_FILES=$(grep -rlF --include='test_*.py' 'mark.sdk_contract' tests | sort)
-          uv run --with pytest --with-requirements deploy/probe-requirements.txt python -m pytest $SDK_FILES --collect-only -q -p no:cacheprovider -m sdk_contract > /tmp/c.txt
+          uv run --with pytest --with-requirements deploy/probe-requirements.txt python -m pytest $SDK_FILES --collect-only -q -p no:cacheprovider -m "sdk_contract and not retired" > /tmp/c.txt
           ids < /tmp/c.txt > verdict/tests/expected-sdk.txt
           : > verdict/journeys/expected-tests.txt
           if [ "$JOURNEYS" != NONE ]; then
             if [ "$JOURNEYS" = ALL ]; then J=tests; else J="$JOURNEYS"; fi
-            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $J --collect-only -q -p no:cacheprovider -m journey > /tmp/c.txt || [ $? -eq 5 ]
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $J --collect-only -q -p no:cacheprovider -m "journey and not retired" > /tmp/c.txt || [ $? -eq 5 ]
             ids < /tmp/c.txt >> verdict/journeys/expected-tests.txt
           fi
           if [ "$BROWSER" != NONE ]; then
-            MARKS="browser and not sdk_contract"
+            MARKS="browser and not sdk_contract and not retired"
             if [ "$JOURNEYS" != NONE ]; then MARKS="$MARKS and not journey"; fi
             uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $BROWSER --collect-only -q -p no:cacheprovider -m "$MARKS" > /tmp/c.txt || [ $? -eq 5 ]
             ids < /tmp/c.txt >> verdict/journeys/expected-tests.txt
           fi
           if [ "$RENDER" != NONE ]; then
             if [ "$RENDER" = ALL ]; then RT=tests; else RT="$RENDER"; fi
-            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RT --collect-only -q -p no:cacheprovider -m "render and not journey and not sdk_contract" > /tmp/c.txt || [ $? -eq 5 ]
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RT --collect-only -q -p no:cacheprovider -m "render and not journey and not sdk_contract and not retired" > /tmp/c.txt || [ $? -eq 5 ]
             ids < /tmp/c.txt >> verdict/journeys/expected-tests.txt
           fi
           sort -u -o verdict/journeys/expected-tests.txt verdict/journeys/expected-tests.txt
@@ -241,7 +241,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p verdict
-          SELECT="not sdk_contract and not render and not heavy"
+          SELECT="not sdk_contract and not render and not heavy and not retired"
           # ON A PR, THE FIRST FAILURE STOPS THE PART (`-x`), as before; the whole suite reports every failure
           if [ "$FILES" = ALL ]; then TARGET=tests; STOP=""; else TARGET="$FILES"; STOP="-x"; fi
           RC=0
@@ -290,7 +290,7 @@ jobs:
           mkdir -p verdict
           echo "heavy, their perimeter touched: $HEAVY"
           RC=0
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $HEAVY -p tests.proof_plugin --shard=${{ matrix.shard }}/$K --outcomes=verdict/outcomes-heavy-${{ matrix.shard }}.tsv -q -rs --color=no --durations=5 -n 2 -m "heavy and not sdk_contract and not render" 2>&1 | tee /tmp/pytest-out || RC=$?
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $HEAVY -p tests.proof_plugin --shard=${{ matrix.shard }}/$K --outcomes=verdict/outcomes-heavy-${{ matrix.shard }}.tsv -q -rs --color=no --durations=5 -n 2 -m "heavy and not sdk_contract and not render and not retired" 2>&1 | tee /tmp/pytest-out || RC=$?
           if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
           touch verdict/outcomes-heavy-${{ matrix.shard }}.tsv
       - uses: actions/upload-artifact@v4
@@ -336,7 +336,7 @@ jobs:
           echo "SDK form contract files: $(echo $SDK_FILES)"
           SDK_RC=0
           uv run --with pytest --with-requirements deploy/probe-requirements.txt \
-            python -m pytest $SDK_FILES -p tests.proof_plugin --outcomes=/tmp/outcomes-sdk.tsv -m sdk_contract -q -rs \
+            python -m pytest $SDK_FILES -p tests.proof_plugin --outcomes=/tmp/outcomes-sdk.tsv -m "sdk_contract and not retired" -q -rs \
             --color=no 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
           if [ "$SDK_RC" -ne 0 ]; then
             echo "::error::SDK form contract not verified (pytest rc=$SDK_RC) — a contract not verified is no contract"
@@ -398,12 +398,12 @@ jobs:
           : > verdict/outcomes-journey-${{ matrix.shard }}.tsv
           if [ "$FILES" != NONE ]; then
             RC=0
-            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $TARGET $OUT --outcomes=/tmp/o-journey.tsv -q -rs --color=no -n 2 -m journey 2>&1 | tee /tmp/pytest-journeys || RC=$?
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $TARGET $OUT --outcomes=/tmp/o-journey.tsv -q -rs --color=no -n 2 -m "journey and not retired" 2>&1 | tee /tmp/pytest-journeys || RC=$?
             if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
             cat /tmp/o-journey.tsv >> verdict/outcomes-journey-${{ matrix.shard }}.tsv 2>/dev/null || true
           fi
           # A CHANGED BROWSER TEST PLAYS ITSELF — the journeys among them already played just above, never twice
-          MARKS="browser and not sdk_contract"
+          MARKS="browser and not sdk_contract and not retired"
           if [ "$FILES" != NONE ]; then MARKS="$MARKS and not journey"; fi
           if [ "$CHANGED_BROWSER" != NONE ]; then
             RC=0
@@ -416,7 +416,7 @@ jobs:
           if [ "$RENDER" != NONE ]; then
             RC=0
             if [ "$RENDER" = ALL ]; then RT=tests; else RT="$RENDER"; fi
-            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RT $OUT --outcomes=/tmp/o-render.tsv -q -rs --color=no -n 2 -m "render and not journey and not sdk_contract" 2>&1 | tee -a /tmp/pytest-journeys || RC=$?
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RT $OUT --outcomes=/tmp/o-render.tsv -q -rs --color=no -n 2 -m "render and not journey and not sdk_contract and not retired" 2>&1 | tee -a /tmp/pytest-journeys || RC=$?
             if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
             cat /tmp/o-render.tsv >> verdict/outcomes-journey-${{ matrix.shard }}.tsv 2>/dev/null || true
           fi

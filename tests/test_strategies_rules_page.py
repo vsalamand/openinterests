@@ -39,9 +39,7 @@ from tests.test_strategies_configuration import crit, route_a
 from tests.test_strategies_edit_page import _dashboard
 
 #: THE BUILDER, AT `/watchlist/<id>/edit/`, ANSWERS 301 TO THE HOME (lot H1): every test of this file opens it
-pytestmark = [pytest.mark.render,
-              pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): "
-                                      "its surface is out of the interface, its code kept")]
+pytestmark = [pytest.mark.render, pytest.mark.retired]
 WIDTHS = [400, 1280]
 ID, NOW = "consolidation", "2026-10-17T12:00:00.000Z"
 

@@ -83,8 +83,8 @@ def test_a_pr_outside_every_perimeter_does_not_pay_them():
 
 def test_the_pr_lane_leaves_heavy_out_then_runs_the_selected_files():
     text = TESTS.read_text()
-    assert 'SELECT="not sdk_contract and not render and not heavy"' in text
-    assert '-m "heavy and not sdk_contract and not render"' in text and "python -m pytest $HEAVY" in text
+    assert 'SELECT="not sdk_contract and not render and not heavy and not retired"' in text
+    assert '-m "heavy and not sdk_contract and not render and not retired"' in text and "python -m pytest $HEAVY" in text
 
 
 def test_the_nightly_lane_selects_every_heavy_test():
@@ -93,6 +93,6 @@ def test_the_nightly_lane_selects_every_heavy_test():
     text = NIGHTLY.read_text()
     heavy = yaml.safe_load(text)["jobs"]["heavy"]
     runs = [s["run"] for s in heavy["steps"] if "python -m pytest tests" in (s.get("run") or "")]
-    assert len(runs) == 1 and '-m "heavy and not sdk_contract and not render"' in runs[0], runs
+    assert len(runs) == 1 and '-m "heavy and not sdk_contract and not render and not retired"' in runs[0], runs
     assert "--collect-only" not in runs[0]
     assert 'cron: "40 2 * * *"' in text

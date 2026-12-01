@@ -146,7 +146,7 @@ def served(root):
         s.shutdown()
 
 
-@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
+@pytest.mark.retired
 @pytest.mark.render
 @pytest.mark.journey
 @pytest.mark.parametrize("width", [400, 1280])

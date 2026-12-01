@@ -47,4 +47,7 @@ markers = [
     "real_volatility: reads the kept Daily candles for an order's size instead of the scenes' quiet markets",
     "real_account: no scene account: a personal file is reachable only under the account the code names",
     "part_unwaited: reads a common page as it opens, before its account's part is in place (plan A3, lot 2)",
+    # LES SURFACES RETIRÉES (lot H1, Vincent, 2026-11-30) : leurs tests DÉSÉLECTIONNÉS par chaque voie, jamais sautés (la
+    # voie des parcours refuse tout parcours sauté) ; leur code et leurs données restent
+    "retired: a surface taken out of the interface (Library, Builder, Follow, public profiles; 81-trading-intelligence/RETRAIT-SURFACES.md), its code kept; deselected by every lane",
 ]

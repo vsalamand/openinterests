@@ -21,7 +21,7 @@ from tests.profile_scene import allocated_at as _allocated_at
 
 
 @pytest.mark.render
-@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
+@pytest.mark.retired
 def test_three_verdicts_a_plan_and_the_base_on_one_page(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
     root, site = tmp_path / "root", tmp_path / "site"
@@ -84,7 +84,7 @@ def test_three_verdicts_a_plan_and_the_base_on_one_page(tmp_path):
 
 
 @pytest.mark.render
-@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
+@pytest.mark.retired
 def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
     """Mock-up screens 11–12: a Watch on « RSI and CVD » 4h divergences previewed at noon —
     TAO's alert told with the message it would carry, never sent; the CVD's source named
