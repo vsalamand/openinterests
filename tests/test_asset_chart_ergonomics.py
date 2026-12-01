@@ -143,7 +143,7 @@ FRAME = """(() => { const c = document.getElementById('oichart').oiChart, s = c.
   return {top, bot, h}; })()"""
 
 
-def _open(page_html, width=1440, steps=None, ema="[20, 50, 200]"):
+def _open(page_html, width=1440, steps=None, ema="[20, 50, 200]", wrap="{}", box="#oichart{height:520px;position:relative}"):
     playwright = pytest.importorskip("playwright.sync_api")
     with playwright.sync_playwright() as pw:
         b = pw.chromium.launch()
@@ -154,9 +154,9 @@ def _open(page_html, width=1440, steps=None, ema="[20, 50, 200]"):
             page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
                                                         body=chart.library()))
             page.add_init_script(f"try{{localStorage.setItem('oi.ind', '{ema}')}}catch(e){{}}")
-            html = (f'<!doctype html><html><head><style>#oichart{{height:520px;position:relative}}</style></head>'
+            html = (f'<!doctype html><html><head><style>{box}</style></head>'
                     f'<body style="margin:0;background:#000"><div style="width:{width - 400}px">'
-                    f'{market.chart_html(page_html)}</div></body></html>')
+                    f'{wrap.format(market.chart_html(page_html))}</div></body></html>')
             page.route("http://localhost/asset", lambda r: r.fulfill(status=200, content_type="text/html", body=html))
             page.goto("http://localhost/asset")
             page.wait_for_function("(document.getElementById('oichart').oiChart || {oiSeries: {data: () => []}})"
@@ -267,12 +267,13 @@ def test_a_far_liquidation_never_widens_the_history_a_position_opens_on():
 # -- 6. the EMAs' colours (Vincent, 2026-12-01, on the validation page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200
 #: jaune »), one palette for the lines, the legend and the menu ------------------------------------------------------
 
-def test_the_ema_colours_are_red_dark_blue_and_yellow_on_the_lines_and_their_legend():
+def test_the_ema_colours_are_red_dark_blue_and_yellow_everywhere_they_are_said():
     assert chart.EMA_COLOURS == {20: "#EF5350", 50: "#2196F3", 200: "#F0C541"}
     js = chart.library()
     assert 'var OI_EMAS = [[20, "#EF5350"], [50, "#2196F3"], [200, "#F0C541"]];' in js
-    #: the Indicators menu's names keep the pinned page's text colour: coloured, the six pinned asset pages change — their
-    #: re-pin is Vincent's (branch `fix/ema-menu-colours`)
+    menu = market.chart_html(_payload(_bars(), []))
+    for n, colour in chart.EMA_COLOURS.items():
+        assert f'data-ema="{n}" aria-pressed="false"><span style="color:{colour}">EMA {n}</span>' in menu
 
 
 @pytest.mark.render
