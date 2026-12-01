@@ -45,8 +45,10 @@ def test_the_match_takes_usdt_then_usdc_scales_thousands_and_refuses_another_ass
 
 #: WHAT THE TRADE PAGE READS OF THE SPOT PACKAGE since Vincent validated its overview (2026-10-13, reviews
 #: 17-designer-review v3): the versioned lists and the live reads of the page's four values; since the aggregated spot
-#: CVD (Vincent, 2026-10-15), the store's reader too — Coinbase's 4h and 1h measures, never a collector
-PAGE_READS = {"market/spot/__init__.py", "market/spot/lists.py", "market/spot/live.py", "market/spot/store.py",
+#: CVD (Vincent, 2026-10-15), the store's reader too — Coinbase's 4h and 1h measures, never a collector; since framing 83,
+#: the one rule every surface sums the venues by (`spot.flow`)
+PAGE_READS = {"market/spot/__init__.py", "market/spot/flow.py", "market/spot/lists.py", "market/spot/live.py",
+              "market/spot/store.py",
               "market/spot/binance_spot.json", "market/spot/coinbase_usd.json", "market/spot/coinbase_trades.json"}
 
 

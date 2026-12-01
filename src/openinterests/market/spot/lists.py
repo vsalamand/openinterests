@@ -59,6 +59,16 @@ def source(coin: str, venue: str) -> "tuple | None":
     return None if found is None else (found[0], found[1])
 
 
+def facts_source(coin: str, venue: str) -> "tuple | None":
+    """(pair, scale) as Markets' facts pass reads it: the versioned list, then its Markets' section — HIP-3 markets
+    mapped by the instrument (framing 83 §6 step 1 bis: `xyz:EUR` by EURUSDT), read by that pass alone."""
+    found = source(coin, venue)
+    if found is not None:
+        return found
+    got = ((LISTS[venue].get("markets") or {}).get("symbols") or {}).get(coin)
+    return None if got is None else (got[0], got[1])
+
+
 def sources(coin: str) -> dict:
     """{venue: (pair, scale)} of every venue that covers the contract."""
     return {venue: s for venue in VENUES if (s := source(coin, venue)) is not None}

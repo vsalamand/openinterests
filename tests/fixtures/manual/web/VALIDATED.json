@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "e836bcc62559e74bbad21c11cc78851802d96a0018a27eec579768d2824b7f4c",
-  "asset-empty": "e836bcc62559e74bbad21c11cc78851802d96a0018a27eec579768d2824b7f4c",
-  "asset-history": "1b7b904a4a8f3d6624a341f56603361d64f170d4e8b90788ebb33d864ad3b9e4",
-  "asset-order-on-the-book": "c832840874f2b40201798e14bfe13c3166b65b1dc9952f6e0dfe3dab4eb16154",
-  "asset-position": "3d709f27c83ec678d79f6be40fdb7c6a166dbee06d066e3f976ac2116ee1aa91",
-  "asset-prepared": "e836bcc62559e74bbad21c11cc78851802d96a0018a27eec579768d2824b7f4c"
+  "asset-confirm": "972af0c8d3814515de257e2a35f1317176cf79f1423a346cb4cb021e87fe7ddb",
+  "asset-empty": "972af0c8d3814515de257e2a35f1317176cf79f1423a346cb4cb021e87fe7ddb",
+  "asset-history": "845b24e4109bf396f218e017f42bc0b72bff83aaf1ab1a23d762c040ad08335f",
+  "asset-order-on-the-book": "993edb7b5431fcf4b1e9efdf317834ffc3f01c09f8cfd3666fd06472c9eb9abb",
+  "asset-position": "66250925e9c4f194384fe6373e04e75ff37468f897fa490e5597d2616c7c8a5b",
+  "asset-prepared": "972af0c8d3814515de257e2a35f1317176cf79f1423a346cb4cb021e87fe7ddb"
  },
  "validated": {
   "by": "Vincent",
@@ -773,6 +773,22 @@
   ],
   "from": "the published page https://claude.ai/artifact/VRyNxtkh2bFvamA1C6AN8D: drag the open position's stop, the Move stop window kept (6 asset page states, script only)",
   "head": "2b3b498d",
+  "status": "validated by Vincent, 2026-12-01"
+ },
+ "flow-coverage-83-merged": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« ok sur la fusion de #1615 avec main »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "#1615 merged with main (drag an open position's stop, #1610's validated pins) — the six asset page states carry both validated changes, 2026-12-01",
+  "head": "122f50b6",
   "status": "validated by Vincent, 2026-12-01"
  }
 }

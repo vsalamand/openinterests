@@ -333,14 +333,14 @@ def test_data_s_collapsed_rows_say_words_only_and_each_detail_one_source():
         #: NO FIGURE, NO COLOUR, NO SOURCE collapsed
         assert not re.search(r"[\d%$]", DIGITS_ALLOWED.sub("", words)), words
         assert not re.search(r'class="[^"]*\b(pos|neg)\b', s) and "Source" not in s and "Binance" not in s
-    #: ONE SOURCE LINE PER DETAIL, at its bottom; the CVD's says its scope
+    #: ONE SOURCE LINE PER DETAIL, at its bottom, ITS VENUES BEHIND ITS ⓘ, never in clear (Vincent, 2026-12-01: « pour les
+    #: sources, cache les toujours derrière des i »); the CVD's says its scope
     details = re.findall(r'<div class="dm">(.*?)</div></details>', html)
     assert [d.count('class="msrc"') for d in details] == [1] * 6
-    assert all(re.search(r'<div class="msrc">[^<]+</div>$', d) for d in details)
-    srcs = re.findall(r'<div class="msrc">([^<]+)', html)
-    assert srcs == ["Source · Hyperliquid", "Source · Hyperliquid", "Source · Hyperliquid",
-                    "Source · Binance only (spot, USDⓈ-M perps)", "Source · Hyperliquid",
-                    "Source · depth Binance spot, Coinbase · funding Hyperliquid"]
+    assert all(re.search(r'<div class="msrc">Source<button [^>]*data-tip="[^"]+">.*?</button></div>$', d) for d in details)
+    srcs = re.findall(r'<div class="msrc">Source<button type="button" class="oii" aria-label="More" data-tip="([^"]+)"', html)
+    assert srcs == ["Hyperliquid", "Hyperliquid", "Hyperliquid", "Binance only (spot, USDⓈ-M perps)", "Hyperliquid",
+                    "depth Binance spot, Coinbase · funding Hyperliquid"]
     #: THE PERIOD-BOUND QUESTIONS: one line per period, the band shows one
     act = html.split('data-q="activity"')[1].split("</summary>")[0]
     assert re.findall(r'data-p="(\w+)"', act) == ["1h", "4h", "24h", "7d"]
@@ -614,7 +614,9 @@ def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
     assert [c for c, _f2 in rows] == ["BTC"] and unknown == ["AVAX", "xyz:GOLD"]
     assert columns.not_read(t, spot, unknown) == 1                                        # AVAX; GOLD is no crypto
     html = columns.column(t, spot, states={}, hrefs={})
-    assert '<div class="rfoot">1 market · 1 not read · Binance</div>' in html             # on Testnet
+    #: THE READING'S SPOT IS BINANCE SPOT + COINBASE WHERE BOTH ARE WHOLE (framing 83): no venue at its foot, its venues
+    #: behind the asset's Data ⓘ (Vincent, 2026-12-01)
+    assert '<div class="rfoot">1 market · 1 not read</div>' in html                          # on Testnet
     #: THE SCRIPT THE SAME: thresholds on the shown values (`sv`), the same count
     assert "function sv(f,k)" in columns.SCRIPT and 'un?" · "+un+" not read":""' in columns.SCRIPT
 
