@@ -112,6 +112,7 @@ def _serve(tmp_path, ident="fade"):
 
 @pytest.mark.render
 @pytest.mark.parametrize("width", [400, 1280])
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 def test_observe_from_the_menu_then_the_observed_list_then_stop(tmp_path, width):
     playwright = pytest.importorskip("playwright.sync_api")
     root, servers, url = _serve(tmp_path)

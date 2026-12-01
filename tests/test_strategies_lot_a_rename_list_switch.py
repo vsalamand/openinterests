@@ -126,6 +126,7 @@ def _open_from_the_library(p, url, ident):
 
 @pytest.mark.render
 @pytest.mark.parametrize("width", [400, 1280])
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 def test_activate_from_the_list_through_the_builder_s_sheet(site, width):
     b, url, root = site
     p = b.new_page(viewport={"width": width, "height": 900})
@@ -144,6 +145,7 @@ def test_activate_from_the_list_through_the_builder_s_sheet(site, width):
 
 
 @pytest.mark.render
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 def test_deactivate_from_the_list_and_cancel_changes_nothing(site):
     b, url, root = site
     p = b.new_page(viewport={"width": 1280, "height": 900})
@@ -163,6 +165,7 @@ def test_deactivate_from_the_list_and_cancel_changes_nothing(site):
 
 @pytest.mark.render
 @pytest.mark.parametrize("width", [400, 1280])
+@pytest.mark.skip(reason="retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of the interface, its code kept")
 def test_a_draft_s_switch_opens_its_builder_never_a_sheet_that_can_only_fail(site, width):
     """A draft has no saved version: Activate could only answer « Save first » — a gesture with no way out (review of
     #1118). Its row, no switch on it, opens the strategy's Builder, where Save then Activate are done: no sheet open,

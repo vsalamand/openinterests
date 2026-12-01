@@ -39,6 +39,9 @@ def sec(p, name):
 
 @pytest.fixture
 def page(tmp_path, request):
+    #: THE BUILDER, AT `/watchlist/<id>/edit/`, ANSWERS 301 TO THE HOME (lot H1): every test of its page skipped here
+    pytest.skip("retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of "
+                "the interface, its code kept")
     playwright = pytest.importorskip("playwright.sync_api")
     from tests.test_strategies_preview import NOW, contexts, oi_at, read
     from tests.test_strategies_process import PROCESS
@@ -48,13 +51,17 @@ def page(tmp_path, request):
     servers[0].RequestHandlerClass = ed.handler(ed.Editor(root), preview=PROCESS.previewer(
         root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None))
     pw = playwright.sync_playwright().start()
-    b = pw.chromium.launch()
-    p = b.new_page(viewport={"width": request.param, "height": 900})
-    errors = []
-    p.on("pageerror", lambda e: errors.append(str(e)))
-    p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'DOGE, AVAX') } catch (e) {}")
-    p.goto(url)
-    p.wait_for_selector(".kcard")
+    try:
+        b = pw.chromium.launch()
+        p = b.new_page(viewport={"width": request.param, "height": 900})
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'DOGE, AVAX') } catch (e) {}")
+        p.goto(url)
+        p.wait_for_selector(".kcard")
+    except BaseException:
+        pw.stop()       # never a loop left to the worker's next tests (CI of #1625: 147 tests after one timeout)
+        raise
     yield p, root, request.param
     assert errors == []
     b.close()

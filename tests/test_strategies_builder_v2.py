@@ -113,6 +113,9 @@ def test_a_name_hyperliquid_does_not_serve_is_said_so():
 
 @pytest.fixture(params=[400, 1280])
 def page(tmp_path, request):
+    #: THE BUILDER, AT `/watchlist/<id>/edit/`, ANSWERS 301 TO THE HOME (lot H1): every test of its page skipped here
+    pytest.skip("retired with the Watchlist (lot H1, 81-trading-intelligence/RETRAIT-SURFACES.md): its surface is out of "
+                "the interface, its code kept")
     playwright = pytest.importorskip("playwright.sync_api")
     root, site = tmp_path / "root", tmp_path / "site"
     saved(root)
@@ -131,12 +134,16 @@ def page(tmp_path, request):
     for s in (editor, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
     pw = playwright.sync_playwright().start()
-    b = pw.chromium.launch()
-    pg = b.new_page(viewport={"width": request.param, "height": 900})
-    errors = []
-    pg.on("pageerror", lambda x: errors.append(str(x)))
-    pg.goto(f"http://127.0.0.1:{front.server_address[1]}/watchlist/{ID}/edit/")
-    pg.wait_for_selector(".kcard")
+    try:
+        b = pw.chromium.launch()
+        pg = b.new_page(viewport={"width": request.param, "height": 900})
+        errors = []
+        pg.on("pageerror", lambda x: errors.append(str(x)))
+        pg.goto(f"http://127.0.0.1:{front.server_address[1]}/watchlist/{ID}/edit/")
+        pg.wait_for_selector(".kcard")
+    except BaseException:
+        pw.stop()       # never a loop left to the worker's next tests (CI of #1625: 147 tests after one timeout)
+        raise
     yield pg, root
     assert errors == []
     b.close()

@@ -160,8 +160,9 @@ def test_a_personal_page_without_a_session_is_the_connect_window_then_the_page_i
 
 
 def test_a_visitor_s_change_to_markets_asks_connect(scene, browser):
-    """UX-B1 decision 14, mockup 00b: a visitor changing a view is asked to connect — no « Not saved »."""
-    p = _page(_context(browser, scene, [A]), scene, "/")
+    """UX-B1 decision 14, mockup 00b: a visitor changing a view is asked to connect — no « Not saved ». Markets at its
+    address: the site's root is the Home since lot H1."""
+    p = _page(_context(browser, scene, [A]), scene, "/markets/")
     p.wait_for_selector(".top [data-oi-connect]", timeout=10000)
     p.click('[data-col="0"] [data-act="order"]')
     p.wait_for_selector('.oiconn .wrow[data-wallet="io.oi.fake"]', timeout=10000)
@@ -169,8 +170,9 @@ def test_a_visitor_s_change_to_markets_asks_connect(scene, browser):
 
 
 def test_an_account_s_markets_whose_session_ended_is_read_anew_on_its_next_change(scene, browser):
-    """Codex adversarial review of 8128e40f: a save answered 401 kept A's setting and chip under the Connect window."""
-    p = _page(_context(browser, scene, [A]), scene, "/")
+    """Codex adversarial review of 8128e40f: a save answered 401 kept A's setting and chip under the Connect window.
+    Markets at its address: the site's root is the Home since lot H1."""
+    p = _page(_context(browser, scene, [A]), scene, "/markets/")
     _connect(p)
     _signed_in(p, A)
     p.context.clear_cookies()                                           # the session gone, no tab told
