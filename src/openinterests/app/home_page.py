@@ -9,7 +9,7 @@ of an account in it — its chip put in place by the account's part. One column,
 - THE MARKET OUTLOOK (`outlook_section`, ONE FUNCTION over the interpretation brick's document, read by its own reader
   `market.interpretation.load`, never a word recomputed here): « Overall » on its line, then the brick's cells in their
   order, Crypto, Stocks (actions and US indices, one class: « C'est la même chose »), Commodities, FX, a small class
-  labelled by its fixed market (« FX · EUR »); each a target that opens Markets (`markets_href`); the ⓘ the brick's
+  labelled by its fixed market (« FX · EUR »); a target of Markets (`markets_href`) once Markets M2 serves its entry point, read only until then; the ⓘ the brick's
   own text (O76: its count, its instant, our liquid universe, not the global macro context). The document absent:
   « Not read »; stale (`interpretation.shown`): « — » everywhere; either opens nothing;
 - THE TRADE SIGNALS: the Break / Bounce engine's selection (`ideas/home_ideas.read`) — the Ready first (in their zone
@@ -99,20 +99,17 @@ def _tone(word: str) -> str:
 
 
 def _cell(cell: dict, *, stale: bool) -> str:
-    """ONE CELL, one target: its label (« FX · EUR »), a discreet chevron, its word. Stale: « — »; not read: « Not
-    read »; either opens nothing (ergonomics review of ef08d7e3: no list of Markets unrelated to the word)."""
+    """ONE CELL: its label (« FX · EUR ») and its word. Stale: « — »; not read: « Not read »."""
     key, label, word = cell["cell"], cell.get("label") or cell["cell"], cell.get("word") or "Not read"
     overall = key == "Overall"
-    tag, name, wcls = ("ov9", "pn9", "ow9") if overall else ("gc9", "pn9", "pw9")
-    head = (f'<span class="pn9">Overall</span>' if overall else f'<span class="pn9"><span>{h(label)}</span>'
-            + ("" if stale or word == "Not read" else '<i class="cv9" aria-hidden="true">›</i>') + "</span>")
+    tag, wcls = ("ov9", "ow9") if overall else ("gc9", "pw9")
+    head = f'<span class="pn9">Overall</span>' if overall else f'<span class="pn9"><span>{h(label)}</span></span>'
     data = "" if overall else f' data-u="{h(key)}"'
-    if stale or word == "Not read":
-        tone = "w9off" if stale else "w9nr"
-        return f'<div class="{tag}"{data}>{head}<b class="{wcls} {tone}">{h("—" if stale else word)}</b></div>'
-    chev = '<i class="cv9" aria-hidden="true">›</i>' if overall else ""
-    return (f'<a class="{tag}" href="{h(markets_href(word, None if overall else key))}"{data}>{head}'
-            f'<b class="{wcls} {_tone(word)}">{h(word)}</b>{chev}</a>')
+    #: NO CELL OPENS MARKETS BEFORE ITS ENTRY POINT IS SERVED (ergonomics review of 47c46484): Markets reads no
+    #: `?theme=&type=&col=` until Markets M2 is merged — a link would open Markets at its default, unrelated to its
+    #: word. The M2 integration makes each read cell a link to `markets_href(word, cell)`, its chevron back
+    tone = "w9off" if stale else "w9nr" if word == "Not read" else _tone(word)
+    return f'<div class="{tag}"{data}>{head}<b class="{wcls} {tone}">{h("—" if stale else word)}</b></div>'
 
 
 def outlook_section(doc: "dict | None", *, now_ms: int) -> str:
@@ -282,7 +279,7 @@ CSS = """<style>
 .dl7{max-width:1104px;margin:0 auto;padding:0 16px}
 .hd7{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}.hd7 h2{margin:0;font-size:var(--oi-fs-lg);font-weight:600}
 .st7{color:var(--oi-dim);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums}
-/* the Market Outlook (O2, format G): Overall on its line, one cell per class, each a target */
+/* the Market Outlook (O2, format G): Overall on its line, one cell per class */
 .ol9{margin:0 0 24px}.ol9 .oh9{align-items:center;gap:4px;margin-bottom:8px}
 .ov9{display:flex;align-items:center;gap:12px;min-height:44px;margin:0 -12px 4px;padding:0 12px;border-radius:12px;color:var(--oi-text);text-decoration:none}
 a.ov9:hover,a.ov9:active,a.gc9:hover,a.gc9:active{background:var(--oi-raise)}
