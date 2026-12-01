@@ -608,10 +608,10 @@ def _size_text(fig: dict, coin: str) -> str:
 TICKET_ROWS = ("Size", "Leverage", "Stop", "Target", "RR", "Risk", "Liq. price")
 
 
-def size_field(state: dict, fig: dict, d: dict, limit: bool, est: str = "") -> str:
+def size_field(state: dict, fig: dict, d: dict, limit: bool, est: bool = False) -> str:
     """THE SIZE, TYPED IN PLACE (framing 74, lot 4, §4.4; Vincent, 2026-11-27: « l'ordre du bloc de trade comme
     Hyperliquid : la taille et le prix d'entrée d'abord »): the Size sheet's field in the row — the size in the coin, or
-    in USDC (its two units, a tap, « la même bascule »), « ≈ » its value or its size beside it as it is typed —, on a
+    in USDC (its two units, a tap, « la même bascule »), its value or its size beside it as it is typed —, on a
     ticket with or without its stop. Left (Enter, or the field left), it is kept for this trade (`manual.save_draft`
     `size`, as the sheet's Confirm kept it): with a stop its risk forced at each quote (R6 §2.2), « Max $x » on the button
     above the max loss or the trading capital, as before; without a stop (R8) the size itself. The size shown is the
@@ -620,7 +620,7 @@ def size_field(state: dict, fig: dict, d: dict, limit: bool, est: str = "") -> s
     coin = state["coin"]
     q = fig.get("quote") or {}
     shown = fig.get("qty") or d.get("size") or ""
-    value = (f'{est}{fig["value"]}' if fig.get("qty") and fig.get("value") else "")
+    value = (f'{fig["value"]}' if fig.get("qty") and fig.get("value") else "")
     attrs = _size_inputs(fig, coin)
     if not attrs:
         #: NO FIGURES YET (a stop not set under R7, or no price read): the ticket's own price — a Market's the price now,
@@ -642,7 +642,9 @@ def size_field(state: dict, fig: dict, d: dict, limit: bool, est: str = "") -> s
              f'<span class="szus"><button type="button" class="szu2" data-u="coin" aria-pressed="true"{off}>'
              f'{h(ui.short(coin))}</button><button type="button" class="szu2" data-u="usd" aria-pressed="false"{off}>'
              'USDC</button></span>')
-    return _hr("Size", field, "szf", attrs=' data-row="size"').replace('class="hr"', 'class="hr ef szr"', 1)
+    #: ITS VALUE ESTIMATED AT THE PRICE NOW, SAID BESIDE « SIZE » (GO of review 85), never « ≈ » before it
+    return _hr("Size", field, "szf", attrs=' data-row="size"', tip=EST_TIP if est else "").replace(
+        'class="hr"', 'class="hr ef szr"', 1)
 
 
 def lev_sheet(lev: int, auto, top: int) -> str:
@@ -656,8 +658,20 @@ def lev_sheet(lev: int, auto, top: int) -> str:
             '<button type="button" class="lvok go" data-close>Confirm</button></div>')
 
 
-def _hr(k: str, v: str, cls: str = "", attrs: str = "") -> str:
-    return f'<div class="hr"{attrs}><span>{k}</span><b class="{cls}">{v}</b></div>'
+def _hr(k: str, v: str, cls: str = "", attrs: str = "", tip: str = "") -> str:
+    """A ROW: its name — and `tip`, a ⓘ beside the name, never before the figure (Vincent, 2026-11-30) — then its value."""
+    return f'<div class="hr"{attrs}><span>{k}{ui.info(tip) if tip else ""}</span><b class="{cls}">{v}</b></div>'
+
+
+#: A FIGURE ESTIMATED, SAID BESIDE ITS NAME, NEVER BY A SIGN BEFORE IT (Vincent, 2026-12-01, GO of review 85: « supprimer
+#: les symboles ≈ du ticket tout en conservant une distinction explicite entre valeurs estimées et certaines »): a
+#: Market's RR and value, a limit's figures at the price it already reaches — read at the price now
+EST_TIP = "Estimated at the price now"
+
+
+def _estimated(limit: bool, at_quote: bool = False) -> bool:
+    """A FIGURE READ AT THE PRICE NOW: a Market's, or a limit's at a price it already reaches."""
+    return not limit or bool(at_quote)
 
 
 DASH = '<span class="dash">—</span>'
@@ -734,11 +748,15 @@ def prepare_panel(state: dict) -> str:
     #: A LIMIT BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2, C1): its end, and the limits of its protection, behind a ⓘ
     #: SIGNED, NOTHING ENDS IT BUT ITS « CANCEL » (mandate §6.7: no automatism without a key of ours)
     idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit and not state.get("signed") else None
-    #: « ≈ » AT A QUOTE, OR AT THE PRICE A LIMIT ALREADY REACHES WITHOUT ONE (no risk set: `web_decide._preparation`)
-    est = "≈ " if (q and not limit) or fig.get("at_quote") else ""
+    #: ESTIMATED AT A QUOTE, OR AT THE PRICE A LIMIT ALREADY REACHES WITHOUT ONE (no risk set: `web_decide._preparation`)
+    #: A MARKET'S FIGURES ARE READ AT THE PRICE NOW, QUOTED OR NOT (independent review of lot 2, finding 1: a size typed
+    #: before any quote, a quote refused, no risk set — the same estimate said certain); a limit's only at a price it
+    #: already reaches (`at_quote`)
+    est = not limit or bool(fig.get("at_quote"))
     #: THE SIZE FIRST, TYPED IN PLACE, THEN THE LEVERAGE (framing 74, lot 4, §4.4: Hyperliquid's order — « la taille et
-    #: le prix d'entrée d'abord »); the Size sheet's field, its unit switch and its « ≈ » now the row itself
-    out += size_field(state, fig, d, limit, est)
+    #: le prix d'entrée d'abord »); the Size sheet's field, its unit switch and its value now the row itself
+    #: ITS VALUE'S ⓘ WITH A VALUE SHOWN ONLY (independent review of lot 2, second pass: an ⓘ beside an empty field)
+    out += size_field(state, fig, d, limit, est and bool(fig.get("qty") and fig.get("value")))
     #: ITS ▾ CHOOSES IT FOR THIS TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »): 1× up to the
     #: asset's maximum on Hyperliquid — one whose liquidation comes before the stop, its button says it. WITHOUT A STOP
     #: (lot 4B, R8) none read nor chosen: « Set › » opens the same sheet
@@ -756,16 +774,16 @@ def prepare_panel(state: dict) -> str:
     #: under R8 it is optional (4B); the trader's own path keeps « Set › », its Target mandatory; the same price
     #: windows, the same drag on the chart
     signed = bool(state.get("signed"))
-    stop_tip = ui.info(IDEA_STOP_TIP) if idea_end else ""
-    out += _hr("Stop", stop_tip + menu("stop", d.get("stop"), "Add" if signed else "Set"),
-               attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
+    out += _hr("Stop", menu("stop", d.get("stop"), "Add" if signed else "Set"), attrs=' data-row="stop"',
+               tip=IDEA_STOP_TIP if idea_end else "").replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target"), "Add" if signed else "Set"),
                attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
-    out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
+    rr = fig.get("rr") and fig.get("rr") != "—"
+    out += _hr("RR", h(fig.get("rr")) if rr else DASH, tip=EST_TIP if est and rr else "")
     #: A MARKET'S RISK, ITS AMOUNT ALONE (Vincent, 2026-11-18: « possible de supprimer le ≤ dans le montant ici ? ça ne
     #: sert à rien »). ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a risk for this trade only, at most
     #: the max loss. ITS AMOUNT FOLLOWS THE SIZE AS IT IS TYPED (`data-rv`, lot 4: the Size sheet's Risk line, now here)
-    risk = ("≈ " if fig.get("at_quote") else "") + f'<span data-rv>{h(fig["risk"])}</span>' if fig.get("risk") else DASH
+    risk = f'<span data-rv>{h(fig["risk"])}</span>' if fig.get("risk") else DASH
     if fig.get("risk") or fig.get("forced") or fig.get("risk_max"):
         risk = (f'<button type="button" class="eb" data-sheet="oirisk" aria-expanded="false">{risk}<i>{CHEV}</i></button>'
                 + ui.sheet("oirisk", "Risk", risk_sheet(fig, d, state["coin"])))
@@ -780,7 +798,9 @@ def prepare_panel(state: dict) -> str:
         #: AND BACK TO THE PAGE AS IT WAS (Vincent, 2026-11-16: « retrouver exactement l'idée consultée »): `data-back`
         risk = (f'<a class="srk" data-back href="/portfolio/risk/set/?from={h(ui.asset_href(state["coin"]))}">Set my risk</a>'
                 + risk)
-    row = _hr("Risk", risk, "rkrow" if pill else "")
+    #: A MARKET'S QUOTED RISK IS ITS BOUND, AT THE QUOTE'S LIMIT (`quotes`: the book + 0.2 %; independent review of lot 2,
+    #: second pass) — no estimate to say; a limit's at the price it already reaches is one
+    row = _hr("Risk", risk, "rkrow" if pill else "", tip=EST_TIP if fig.get("at_quote") and fig.get("risk") else "")
     out += row.replace('class="hr"', 'class="hr ef"', 1) if fig.get("rr") else row
     #: SHOWN ONLY WHEN IT SAYS SOMETHING (§0octies): another position's stop
     if fig.get("after"):
@@ -790,12 +810,14 @@ def prepare_panel(state: dict) -> str:
     #: limit rests until cancelled, one born from an idea until the idea's end (framing 61 §5.2, amendment 2)
     out += funding_row(state.get("funding_rate"), fig, d.get("direction"))
     if idea_end:
-        out += _hr("Order", ui.info(IDEA_ORDER_TIP) + f"Limit · until {ui.until(int(idea_end), state.get('now_ms'))}")
+        out += _hr("Order", f"Limit · until {ui.until(int(idea_end), state.get('now_ms'))}", tip=IDEA_ORDER_TIP)
     elif limit:
-        out += _hr("Order", (ui.info(LIMIT_TIP) if state.get("signed") else "") + "Good till cancelled")
+        out += _hr("Order", "Good till cancelled", tip=LIMIT_TIP if state.get("signed") else "")
     #: « LIQ. PRICE », THE ONE ROW ADDED (framing 74, lot 4, §4.4): the estimated liquidation at the leverage in force —
     #: without a stop the one bound, seen before the button; « — » without a leverage
-    out += _hr("Liq. price", h(fig["liq"]) if fig.get("liq") else DASH, attrs=' data-row="liq"')
+    #: A MARKET'S, AT THE BOOK'S ESTIMATE: said beside its name, as its other figures
+    out += _hr("Liq. price", h(fig["liq"]) if fig.get("liq") else DASH, attrs=' data-row="liq"',
+               tip=EST_TIP if not limit and fig.get("liq") else "")
     why = state.get("why")
     ready = bool(fig.get("qty")) and not why
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
@@ -861,24 +883,24 @@ def _usd(x, *, sign: bool = False) -> str:
 
 
 def _quote_lines(q: dict, m: dict, coin: str) -> dict:
-    """A QUOTE'S LINES as the block shows them (§0octies): a limit at its price; a Market's RR at the book's estimate (≈),
+    """A QUOTE'S LINES as the block shows them (§0octies): a limit at its price; a Market's RR at the book's estimate,
     its risk, its amount alone (Vincent, 2026-11-18) — its entry not shown; the size, the leverage."""
     limit = m.get("kind") == "limit"
     lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
     est = D(str(q.get("book") or q["limit_px"]))
     at = lim if limit else est
     return {"Entry": ui.price_text(lim),
-            "RR": ("" if limit else "≈ ") + _rr_text(at, m.get("stop"), m.get("target")),
+            "RR": _rr_text(at, m.get("stop"), m.get("target")),
             "Risk": (_usd(q["risk_usd"]) if q.get("risk_usd") else "—"),
-            "Size": f"{qty.normalize():f} {ui.short(coin)} · {'' if limit else '≈ '}${(qty * at).quantize(D(1)):,}",
+            "Size": f"{qty.normalize():f} {ui.short(coin)} · ${(qty * at).quantize(D(1)):,}",
             "Leverage": f'{int(q["leverage"])}× isolated' if q.get("leverage") else "—"}
 
 
-def _chg_hr(k: str, new: str, old: "str | None" = None) -> str:
+def _chg_hr(k: str, new: str, old: "str | None" = None, tip: str = "") -> str:
     """A LINE, ITS NEW VALUE MARKED when it differs from the one shown before (amber, the former struck)."""
     if old is None or old == new:
-        return _hr(k, h(new))
-    return f'<div class="hr chg"><span>{k}</span><b><s>{h(old)}</s>{h(new)}</b></div>'
+        return _hr(k, h(new), tip=tip)
+    return f'<div class="hr chg"><span>{k}{ui.info(tip) if tip else ""}</span><b><s>{h(old)}</s>{h(new)}</b></div>'
 
 
 def confirm_panel(state: dict) -> str:
@@ -938,8 +960,10 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
     rows = _chg_hr("Entry", now["Entry"], was.get("Entry")) if m.get("kind") == "limit" else ""
     rows += _hr("Stop", h(ui.price_text(D(str(m["stop"])))) if m.get("stop") else DASH)
     rows += _hr("Target", h(ui.price_text(D(str(m["target"])))) if m.get("target") else DASH)
+    #: A MARKET'S RR AND VALUE, AT THE BOOK'S ESTIMATE: said beside their names (GO of review 85)
+    est = _estimated(m.get("kind") == "limit")
     for k in ("RR", "Risk", "Size", "Leverage"):
-        rows += _chg_hr(k, now[k], was.get(k))
+        rows += _chg_hr(k, now[k], was.get(k), tip=EST_TIP if est and k in ("RR", "Size") else "")
     why = state.get("refusal")
     #: SIGNED, THE NEW PRICE OF ITS PRESS (Vincent, 2026-11-19: « New price - confirm again », his words where the
     #: trader's block says « New figures — confirm again. »): its press the account's own sequence (`ui.SIGNED_JS`)
@@ -969,9 +993,10 @@ def _eb(key: str, value, words: str) -> str:
             f'{words}<i>{CHEV}</i></button>')
 
 
-def _ehr(k: str, v: str, cls: str = "") -> str:
+def _ehr(k: str, v: str, cls: str = "", tip: str = "") -> str:
     """A line whose value is a gesture (the stop's or the Target's price): the preparation's editable line."""
-    return f'<div class="hr ef{(" " + cls) if cls else ""}" data-row="{k.lower()}"><span>{k}</span><b>{v}</b></div>'
+    return (f'<div class="hr ef{(" " + cls) if cls else ""}" data-row="{k.lower()}"><span>{k}'
+            f'{ui.info(tip) if tip else ""}</span><b>{v}</b></div>')
 
 
 def _sized(q: D) -> str:
@@ -1072,8 +1097,8 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         #: NOT PROTECTED, NO STOP RESTING (§6.5, §6.6; UX-B1 10): its one gesture in the stop's place, by its price window
         out += _ehr("Stop", '<button type="button" class="set" data-menu="stop">Set stop<i>›</i></button>')
     else:
-        out += _ehr("Stop", (ui.info(AFTER_ENTRY) if wait else "") + (_eb_("stop", stop, h(ui.price_text(stop)))
-                    if stop is not None else DASH) + (" " + _stop_mark(b, size)).rstrip())
+        out += _ehr("Stop", (_eb_("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH)
+                    + (" " + _stop_mark(b, size)).rstrip(), tip=AFTER_ENTRY if wait else "")
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
@@ -1975,9 +2000,10 @@ function szq(i){var k=szk(i);if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.
   var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")return szc(a,k);
   var px=dz(i.dataset.spx);return px&&px[0]>BigInt(0)?a[0]*p10(px[1]+k)/(px[0]*p10(a[1])):null;}
 function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
-//: « ≈ » BESIDE THE FIELD: its value in USDC when typed in the coin, its size in the coin when typed in USDC
+//: BESIDE THE FIELD: its value in USDC when typed in the coin, its size in the coin when typed in USDC — never « ≈ » before
+//: it (GO of review 85): an estimate is said by the ⓘ beside « Size »
 function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.dataset.spx);
-  if(v)v.textContent=u===null||!px||u<=BigInt(0)?"":i.dataset.u==="coin"?"≈ "+usd([u*px[0],k+px[1]]):"≈ "+ds(u,k)+" "+i.dataset.coin;
+  if(v)v.textContent=u===null||!px||u<=BigInt(0)?"":i.dataset.u==="coin"?usd([u*px[0],k+px[1]]):ds(u,k)+" "+i.dataset.coin;
   var rv=P.querySelector("[data-rv]"),r=szr(i);if(rv&&r)rv.textContent=usd(r);szGate(i);}
 //: A SIZE TYPED, NOT YET KEPT, HOLDS THE BUTTON (independent review of lot 4, finding 1: « 0.001 » or « 1,234 » left in
 //: the field while « Place order » sent the quote shown before): its press sends a quote, and the quote is the size the
@@ -2145,7 +2171,7 @@ var DG=null,RN={entry:"Entry",stop:"Stop",target:"Target"};
 function rowV(k){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');return b?+b.dataset.v:null;}
 function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld)return null;
   var y=e.clientY-c.chartElement().getBoundingClientRect().top,tol=e.pointerType==="mouse"?5:12,best=null;
-  if(!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return grabStop(c,y,tol);
+  if(!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return grabHeld(c,y,tol);
   Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],v=rowV(k);if(!l||v===null)return;
     var ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
     if(d<=tol&&(!best||d<best.d))best={k:k,d:d,v0:v,v:v,c:c};});return best;}
@@ -2156,34 +2182,46 @@ function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld)return null;
 //: block — never while a gesture runs or its account is not read. Dragged, a price proposed on its own line
 //: (`oiPropose`), the stop in force never moved; released, « Move stop »'s window — the block's stop's — opened on it:
 //: its checks, its Confirm and its relay call today's (`ui.SIGNED_JS`); nothing sent before its Confirm
-function stopBtn(){return P.querySelector('[data-row="stop"] .eb[data-menu="stop"]');}
-function stopFree(){var b=stopBtn();return !!b&&!b.disabled&&P.matches('.sumr[data-kind="held"][data-signed][data-mvstop]')
-  &&!P.hasAttribute("inert")&&P.getAttribute("aria-busy")!=="true"&&!document.documentElement.hasAttribute("data-oi-gesture");}
+//: — AND A RESTING ORDER'S ENTRY, STOP AND TARGET (Vincent, 2026-12-01, `openinterests-reviews/81-trading-intelligence`,
+//: DECISIONS-2026-11-30: « oui mais en voie rapide »; his ENA « Long · Limit », its lines not taken): the same drag, the
+//: same handle, the order's own window — each price's, its Confirm the signed « Modify order » (`ui.SIGNED_JS`) —; the
+//: order in force drawn and named until Hyperliquid's read-back
+function rowBtn(k){return P.querySelector('[data-row="'+k+'"] .eb[data-menu="'+k+'"]');}
+function stopBtn(){return rowBtn("stop");}
+function idle(){return !P.hasAttribute("inert")&&P.getAttribute("aria-busy")!=="true"&&!document.documentElement.hasAttribute("data-oi-gesture");}
+function stopFree(){var b=stopBtn();return !!b&&!b.disabled&&P.matches('.sumr[data-kind="held"][data-signed][data-mvstop]')&&idle();}
+//: AN ORDER SIGNED HERE, RESTING: ITS PRICE A BUTTON OF ITS BLOCK WHERE ITS WINDOW'S CONFIRM IS THE SIGNED « MODIFY ORDER »
+//: — the block's own rule (`_block_on_book`: on the book, not cancelling; `ui.SIGNED_JS`: « Cancel order » offered)
+function orderFree(k){var b=rowBtn(k);return !!b&&!b.disabled&&P.matches('.sumr[data-signed]:not([data-kind="held"])')
+  &&!!P.querySelector('[data-go="cancel-order"]')&&idle();}
+function mayDrag(k){return P.dataset.kind==="held"?k==="stop"&&stopFree():orderFree(k);}
 //: A FINGER TAKES IT WITHIN 22 PX OF THE LINE, A 44 PX BAND (framing 84, §4.7: « a handle large enough to grab »)
-function grabStop(c,y,tol){var l=c.oiHeld.Stop,b=stopBtn();tol=tol>5?22:tol;
-  if(PROP||!l||!stopFree())return null;
-  var v=+b.dataset.v,ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
-  return d<=tol&&v>0?{k:"held",d:d,v0:v,v:v,c:c}:null;}
-//: ITS HANDLE SHOWN WHILE IT MAY BE TAKEN (`market.chart`, `oigrip`), placed again whenever that may change
-window.oiGrip=function(){return !PROP&&!DG&&stopFree();};
+function grabHeld(c,y,tol){tol=tol>5?22:tol;if(PROP)return null;var best=null;
+  Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],b=rowBtn(k);if(!l||!b||!mayDrag(k))return;
+    var v=+b.dataset.v,ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
+    if(d<=tol&&v>0&&(!best||d<best.d))best={k:"held",key:k,d:d,v0:v,v:v,c:c};});return best;}
+//: ITS HANDLE SHOWN WHILE IT MAY BE TAKEN (`market.chart`, `oigrip`, one per line), placed again whenever that may change
+window.oiGrip=function(c,t){var k={Entry:"entry",Stop:"stop",Target:"target"}[t||"Stop"];return !PROP&&!DG&&!!k&&mayDrag(k);};
 function regrip(){var c=chartOf();if(c&&c.oiPlaceNames)requestAnimationFrame(c.oiPlaceNames);}
-if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:true,attributes:true,attributeFilter:["data-mvstop","inert","aria-busy","data-kind"]});
+if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:true,attributes:true,attributeFilter:["data-mvstop","inert","aria-busy","data-kind","data-signed"]});
   new MutationObserver(regrip).observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});}
-//: THE PRICE PROPOSED (`PROP`): dragged, then in « Move stop »'s window — its field's price, as the window's own preview
-//: would draw it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way)
+//: THE PRICE PROPOSED (`PROP`): dragged, then in its window — its field's price, as the window's own preview would draw
+//: it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way): « Move stop » on a position,
+//: « Modify order » on an order (`oiGestureEnd`'s gesture)
 var PROP=null;
 function unpropose(){PROP=null;if(window.oiPropose)oiPropose(null);}
 //: ITS CONDITIONS READ AGAIN AT THE RELEASE (adversarial review of framing 84, finding 4: a view drawn during the drag)
-function proposeStop(v){var b=stopBtn();if(!b||!stopFree())return unpropose();var me=PROP={v:v};
-  menu(b,"stop",{draw:{move:drawMove,line:function(px){if(PROP!==me||me.pending)return;
+function propose(k,v){var b=rowBtn(k);if(!b||!mayDrag(k))return unpropose();
+  var me=PROP={v:v,k:k,role:RN[k],gesture:P.dataset.kind==="held"?"move_stop":"modify"};
+  menu(b,k,{draw:{move:drawMove,line:function(px){if(PROP!==me||me.pending)return;
       var x=px===null||px===undefined?null:+(window.oiPlain||String)(String(px));
-      oiPropose(x&&isFinite(x)?x:null,false);also(x&&isFinite(x)?x:null);}},
-    //: CLOSED: ITS CONFIRM PRESSED AND THE GESTURE UNDER WAY ON THE STOP'S ROW (`run`, its row carrying the wait), THE
+      oiPropose(x&&isFinite(x)?x:null,false,me.role);also(x&&isFinite(x)?x:null);}},
+    //: CLOSED: ITS CONFIRM PRESSED AND THE GESTURE UNDER WAY ON ITS PRICE'S ROW (`run`, its row carrying the wait), THE
     //: PRICE SENT PENDING; ANY OTHER CLOSE (×, Escape, a tap outside, another window, « Remove stop ») ITS PROPOSAL GONE
     closed:function(m){var f=m&&m.querySelector(".pin"),sent=f?+(window.oiPlain||String)(f.value.trim()):NaN,armed=me.armed;
       setTimeout(function(){if(PROP!==me)return;
-        if(armed&&sent>0&&document.documentElement.hasAttribute("data-oi-gesture")&&P.querySelector('[data-row="stop"] .oiwait')){
-          me.pending=true;return oiPropose(sent,true);}
+        if(armed&&sent>0&&document.documentElement.hasAttribute("data-oi-gesture")&&P.querySelector('[data-row="'+k+'"] .oiwait')){
+          me.pending=true;return oiPropose(sent,true,me.role);}
         unpropose();},0);}});
   var w=window.oiPriceWindow&&oiPriceWindow.current(),i=w&&w.querySelector(".pin");if(!i)return unpropose();
   i.value=String(pxw(v)).replace(/[$,]/g,"");i.dispatchEvent(new Event("input",{bubbles:true}));}
@@ -2205,7 +2243,7 @@ window.addEventListener("click",function(e){var g=PROP&&e.target.closest&&e.targ
 //: MOVE DONE ONLY (second pass, finding 1: a refusal's proposal left « pending »; `oiGestureEnd`, `ui.SIGNED_JS`)
 if(window.MutationObserver)new MutationObserver(function(){
   if(!PROP||!PROP.pending||document.documentElement.hasAttribute("data-oi-gesture"))return;
-  var end=window.oiGestureEnd;if(STALE&&end&&end.ok&&end.gesture==="move_stop")PROP.view=true;else unpropose();})
+  var end=window.oiGestureEnd;if(STALE&&end&&end.ok&&end.gesture===PROP.gesture)PROP.view=true;else unpropose();})
   .observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});
 //: ONE PRICE AT THE LINE'S HEIGHT (the coordinator's reading of the stop drag's capture: « $9.7207 » on the axis over the
 //: line's 9.7144): the chart's own crosshair, its label the pointer's whole pixel's price, frozen where the press
@@ -2225,11 +2263,11 @@ if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(
     if(e.pointerId!==DG.id)return;e.preventDefault();e.stopPropagation();
     var px=DG.c.oiSeries.coordinateToPrice(e.clientY-DG.c.chartElement().getBoundingClientRect().top);
     if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");
-    if(v!==DG.v){DG.v=v;if(DG.k==="held")oiPropose(v,false);else dragTo(DG.k,v);}},true);
+    if(v!==DG.v){DG.v=v;if(DG.k==="held")oiPropose(v,false,RN[DG.key]);else dragTo(DG.k,v);}},true);
   //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
   var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;uncross(g);
-    //: A POSITION'S STOP: CANCELLED OR UNMOVED, NOTHING PROPOSED; RELEASED ELSEWHERE, « MOVE STOP »'S WINDOW ON IT
-    if(g.k==="held"){if(e.type!=="pointerup"||g.v===g.v0)unpropose();else{NOCLICK=Date.now()+700;proposeStop(g.v);}return after();}
+    //: A POSITION'S STOP, AN ORDER'S PRICE: CANCELLED OR UNMOVED, NOTHING PROPOSED; RELEASED ELSEWHERE, ITS WINDOW ON IT
+    if(g.k==="held"){if(e.type!=="pointerup"||g.v===g.v0)unpropose();else{NOCLICK=Date.now()+700;propose(g.key,g.v);}return after();}
     var v0=rowV(g.k)===null?g.v0:rowV(g.k);
     if(e.type!=="pointerup"||g.v===v0){dragTo(g.k,v0);return after();}
     var c={};c[g.k]=String(pxw(g.v)).replace(/[$,]/g,"");post(c,P.querySelector(".why"));};
@@ -2652,6 +2690,9 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .lp .lpsk{display:block;height:48px;margin:8px 12px;border-radius:10px}
 .ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 var(--oi-fs-sm) 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}
+/* A PHONE'S CHART, A USEFUL HEIGHT (review 85's next lot; Hyperliquid's mobile chart, measured 2026-12-01 at 400 px:
+   420 px with its tools): 360 px, the timeframes above it */
+@media(max-width:899px){.tri .v6 .chartbox{height:360px}}
 @media(max-width:899px){.ohlc .ohl{display:none}}
 @media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}
 .dh.pf .name{font-size:var(--oi-fs-xl);font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}

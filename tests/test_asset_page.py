@@ -1349,8 +1349,11 @@ def test_a_market_has_no_entry_line(tmp_path, sdk_types):
     for side in ("long", "short"):
         s.desk.prepare("AVAX", {"kind": "market", "direction": side, "stop": "10" if side == "long" else "11",
                                 "target": "12" if side == "long" else "9"})
-        t = text(asset_page.panel(s.desk.asset("AVAX")))
-        assert "Entry" not in t and "max $" not in t and "RR ≈" in t and "Risk $" in t and "≤" not in t, t
+        html = asset_page.panel(s.desk.asset("AVAX"))
+        t = text(html)
+        #: AT THE PRICE NOW, SAID BESIDE ITS NAME (review 85's next lot), never « ≈ » before the figure
+        assert "Entry" not in t and "max $" not in t and "RR 3" in t and "Risk $" in t and "≤" not in t and "≈" not in t, t
+        assert re.search(r'<span>RR<button[^>]*data-tip="Estimated at the price now"', html)
     s.desk.prepare("AVAX", {"kind": "limit", "direction": "long", "entry": "10.2", "stop": "10", "target": "12"})
     assert "Entry $10.200" in text(asset_page.panel(s.desk.asset("AVAX")))
 

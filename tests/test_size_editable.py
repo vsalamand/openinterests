@@ -5,7 +5,7 @@ a risk forced (capital contract R6 §2.2), so the size shown and sent is the siz
 within the Profile's max loss; above it, the button says « Max $x ». Size and Risk stay linked: the Risk sheet says the
 size its amount gives.
 SINCE LOT 4 OF FRAMING 74 (Vincent, 2026-11-27, « ok » on the decision page v3: « la taille d'abord »): the Size sheet
-is the ticket's first row itself — its field, its two units, « ≈ » beside it —, typed in place (`asset_page.size_field`);
+is the ticket's first row itself — its field, its two units, its value beside it with an i « Estimated at the price now » by its name (lot 2: no « ≈ » before a figure), typed in place (`asset_page.size_field`);
 its risk said on the ticket's Risk line (`data-rv`); left (Enter, or the field left), it is kept."""
 from __future__ import annotations
 
@@ -189,7 +189,7 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
     p.wait_for_selector("#oiszi")
     #: 25 AVAX TYPED IN PLACE: its value beside it, the risk it gives on the Risk line, as it is typed
     _type(p, "25")
-    assert p.inner_text("#oiprep .szv") == "≈ $255.00" and p.inner_text("#oiprep [data-rv]") == "$5.00"
+    assert p.inner_text("#oiprep .szv") == "$255.00" and p.inner_text("#oiprep [data-rv]") == "$5.00"
     #: TO THE CENT AS THE QUOTE ROUNDS IT, half to even (at a distance of 0.5): 0.25 AVAX → $0.125 → $0.12; 2.51 AVAX →
     #: $1.255 → $1.26; 2,574.50 AVAX → $1,287.25
     p.evaluate("() => { document.getElementById('oiszi').dataset.dist = '0.5'; }")
@@ -197,10 +197,10 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
         _type(p, typed)
         assert p.inner_text("#oiprep [data-rv]") == said, typed
     p.evaluate("() => { document.getElementById('oiszi').dataset.dist = '0.2'; }")
-    #: A UNIT SWITCHED NEVER CHANGES THE SIZE: 37.37 AVAX → $381.17 → 37.37 AVAX; in USDC « ≈ » says the size
+    #: A UNIT SWITCHED NEVER CHANGES THE SIZE: 37.37 AVAX → $381.17 → 37.37 AVAX; in USDC the size shown is the one at the price now
     _type(p, "37.37")
     p.click('#oiprep .szu2[data-u="usd"]')
-    assert p.input_value("#oiszi") == "381.17" and p.inner_text("#oiprep .szv") == "≈ 37.37 AVAX"
+    assert p.input_value("#oiszi") == "381.17" and p.inner_text("#oiprep .szv") == "37.37 AVAX"
     p.click('#oiprep .szu2[data-u="coin"]')
     assert p.input_value("#oiszi") == "37.37" and p.inner_text("#oiprep [data-rv]") == "$7.47"
     #: $2,601 TYPED IN USDC, LEFT (Enter): the size kept for this trade, the ticket drawn again on it
