@@ -67,7 +67,7 @@ def test_no_hypothesis_the_design_system_s_empty_line_and_the_outlook_never_an_i
 def test_zero_ready_the_watching_fill_the_set_five_then_see_all():
     html = S.page("watching")
     ideas = _ideas(html)
-    assert "Ready" not in _text(ideas) and "data-car" not in ideas
+    assert "Ready" not in _text(ideas).replace("0 Ready", "") and "data-car" not in ideas      # « 0 Ready » said (O62)
     rows = re.findall(r'<a class="wt7" href="([^"]+)"( hidden)?>', ideas)
     assert len(rows) == 7 and [bool(h) for _, h in rows] == [False] * 5 + [True] * 2
     assert '<button type="button" class="all7" data-all>See all 7<i>›</i></button>' in ideas
@@ -701,3 +701,48 @@ def test_views_written_at_their_close_plus_15_minutes_stay_current_until_the_nex
     for now, late in ((observed, False), (c + hx.H4 + 25 * 60_000, False), (c + hx.H4 + 25 * 60_000 + 1, True)):
         got = home_ideas.read(S.views("one"), S.prices(), S.RULES, current=True, now_ms=now, closed_ms=c)
         assert got["late"] is late, (now - c) // 1000
+
+
+# -- the ergonomics review of the integrated Home (ef08d7e3) ---------------------------------------------------------
+
+def test_a_cell_not_read_opens_nothing():
+    """BLOCKER 1 (part): « Crypto · Not read » opened a list of Markets with no relation to the word."""
+    ol = home_page.outlook_section(None, now_ms=S.real()[0]["t_ms"])
+    assert "<a " not in ol and "›" not in ol
+    assert re.findall(r'<b class="(?:pw9|ow9) (\w+)">([^<]+)</b>', ol) == [("w9nr", "Not read")] * 5
+    partial = dict(S.OUTLOOK, classes=dict(S.OUTLOOK["classes"], FX={"word": "Not read", "lead": None}))
+    ol = home_page.outlook_section(partial, now_ms=S.real()[0]["t_ms"])
+    assert ol.count('<a class="gc9"') == 3 and '<div class="gc9" data-u="FX">' in ol
+
+
+def test_a_watching_whose_price_has_passed_its_level_says_at_level_never_away():
+    """IMPORTANT 1, the real views of 1 Dec 08:00: XRP short, a rejection at $0.95546, the price $0.95961 above it —
+    the contact under way, never « 0.4 % away »."""
+    xrp = S.view("XRP", "short", hx.BOUNCE, "0.95546", elements={}, atr="0.1")
+    near = S.view("TAO", "short", hx.BOUNCE, "185.0", elements={}, atr="0.5")              # price 181.35, below
+    brk = S.view("HYPE", "long", hx.BREAK, "64.00", elements={}, atr="0.5")               # price 64.798, above
+    got = home_ideas.read([xrp, near, brk], dict(S.prices(), XRP=D("0.95961")), S.RULES, current=True)
+    said = {x["coin"]: x["at_level"] for x in got["watching"]}
+    assert said == {"XRP": True, "TAO": False, "HYPE": True}
+    html = home_page.page(got, S.OUTLOOK, updated_ms=S.close_ms(), checked_ms=S.real()[0]["t_ms"],
+                          now_ms=S.real()[0]["t_ms"] + 60_000, current=True)
+    row = lambda coin: re.search(rf'<a class="wt7[^"]*" href="/asset/{coin}/".*?</a>', html, re.S).group(0)  # noqa: E731
+    assert "<em>At level</em>" in row("xrp") and "away" not in row("xrp") and "% away" in row("tao")
+    assert [x["coin"] for x in got["watching"]][:2] == ["HYPE", "XRP"] or [x["coin"] for x in got["watching"]][:2] == ["XRP", "HYPE"]
+
+
+def test_zero_ready_is_said_on_its_line():
+    """IMPORTANT 2 (O62): with no Ready, « 0 Ready » at its place — never only an absence."""
+    ideas = _ideas(S.page("watching"))
+    assert re.search(r'<div class="sb7 z9"><span>0 Ready</span></div>', ideas)
+    assert ideas.index("0 Ready") < ideas.index("Watching")
+    assert "0 Ready" not in _ideas(S.page("none"))                   # no pass read: nothing counted
+
+
+def test_out_of_zone_says_its_side_behind_its_i():
+    """MINOR, and the coordinator's « par une précision derrière un ⓘ, sans règle nouvelle »."""
+    got = home_ideas.read([_late_gold()] + S.views("out"), S.prices(), S.RULES, current=True)
+    html = home_page.page(got, S.OUTLOOK, updated_ms=S.close_ms(), checked_ms=S.real()[0]["t_ms"],
+                          now_ms=S.real()[0]["t_ms"] + 60_000, current=True)
+    tips = re.findall(r'Out of zone · [\d.]+ %<button type="button" class="oii" aria-label="More" data-tip="([^"]+)"', html)
+    assert set(tips) == {"Price above the zone", "Price below the zone"}

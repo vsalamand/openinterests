@@ -89,10 +89,23 @@ def _zone(plan: dict, side: str, price, current: bool) -> dict:
     return {"state": OUT, "toward": ex["toward"], "gap": min(abs(p - lo), abs(p - hi)) / p * 100}
 
 
+def _at_level(v: dict, price) -> bool:
+    """HAS THE PRICE PASSED THE LEVEL (ergonomics review of ef08d7e3, IMPORTANT 1 — a display word, no rule): a Watching
+    waits on one side of its level — under it a short's rejection or a long's break, above it a long's bounce or a
+    short's break —; the price on the other side is at the level (a contact under way, or a break not yet closed),
+    never « x % away »."""
+    if price is None or v.get("level") is None:
+        return False
+    below = (v["scenario"] == hx.BOUNCE) == (v["side"] == "short")      # the side it waits on is under the level
+    p, lv = D(str(price)), D(str(v["level"]))
+    return p > lv if below else p < lv
+
+
 def _by_distance(items: list) -> list:
-    """O60 display: the distance shown (one decimal), nearest first; a price not read last; the engine's order kept
-    between equals (a stable sort)."""
-    return sorted(items, key=lambda x: (x["pct"] is None, round(x["pct"], 1) if x["pct"] is not None else 0))
+    """O60 display: the distance shown (one decimal), nearest first — a price at its level first of all; a price not
+    read last; the engine's order kept between equals (a stable sort)."""
+    return sorted(items, key=lambda x: (x["pct"] is None, 0 if x.get("at_level") else 1,
+                                        round(x["pct"], 1) if x["pct"] is not None else 0))
 
 
 def read(views: list, prices: dict, rules: dict, *, current: bool, now_ms: "int | None" = None,
@@ -123,7 +136,8 @@ def read(views: list, prices: dict, rules: dict, *, current: bool, now_ms: "int 
     def item(v):
         price = prices.get(v["coin"])
         return {"coin": v["coin"], "identity": v.get("identity"), "side": v["side"], "scenario": v["scenario"],
-                "level": v["level"], "price": price, "pct": _pct(price, v["level"]), "universe": v.get("universe")}
+                "level": v["level"], "price": price, "pct": _pct(price, v["level"]), "universe": v.get("universe"),
+                "at_level": _at_level(v, price)}
 
     #: THE HOME DECIDES NO END (D6; Q-LATE-PRICE: `late` is judged on the closed 1h candles; O59: the display never
     #: changes a trading rule): a Ready whose live price is out of its zone, on either side, stays « Out of zone », not

@@ -107,6 +107,10 @@ def _cell(cls: str, word: str, lead, *, stale: bool) -> str:
     """ONE CLASS, one target: its name — a small class's fixed market after it —, a discreet chevron, its word. Stale:
     « — », opening nothing."""
     name = f"{cls} · {ui.short(lead)}" if lead else cls
+    if word == "Not read" and not stale:
+        #: NOT READ OPENS NOTHING (ergonomics review of ef08d7e3): no list of Markets unrelated to the word
+        return (f'<div class="gc9" data-u="{h(cls)}"><span class="pn9"><span>{h(name)}</span></span>'
+                f'<b class="pw9 w9nr">Not read</b></div>')
     if stale:
         return (f'<div class="gc9" data-u="{h(cls)}"><span class="pn9"><span>{h(name)}</span></span>'
                 f'<b class="pw9 w9off">—</b></div>')
@@ -126,8 +130,9 @@ def outlook_section(doc: "dict | None", *, now_ms: int) -> str:
         tip = f"Daily · {_when(int(at), '%-d %b %H:%M')} UTC · {SCOPE_I}"
         overall = ((doc.get("overall") or {}).get("word")) or "Not read"
         classes = doc.get("classes") or {}
-    if stale:
-        ov = '<div class="ov9"><span class="pn9">Overall</span><b class="ow9 w9off">—</b></div>'
+    if stale or overall == "Not read":
+        word, tone = ("—", "w9off") if stale else ("Not read", "w9nr")
+        ov = f'<div class="ov9"><span class="pn9">Overall</span><b class="ow9 {tone}">{word}</b></div>'
     else:
         ov = (f'<a class="ov9" href="{h(markets_href(overall))}"><span class="pn9">Overall</span>'
               f'<b class="ow9 {_tone(overall)}">{h(overall)}</b><i class="cv9" aria-hidden="true">›</i></a>')
@@ -146,7 +151,10 @@ def _zone_word(x, checked_ms) -> str:
     if z["state"] == home_ideas.IN:
         return f'<span class="z7 in">In zone{ui.info(IN_ZONE_I)}</span>'
     if z["state"] == home_ideas.OUT:
-        return f'<span class="z7 out">Out of zone · {_pct(z["gap"])}</span>'
+        #: ITS SIDE BEHIND ITS ⓘ (coordinator, 2026-12-01: « par une précision derrière un ⓘ, sans règle nouvelle »)
+        above = (z["toward"] == "stop") == (x["side"] == "short")
+        return (f'<span class="z7 out">Out of zone · {_pct(z["gap"])}'
+                f'{ui.info("Price above the zone" if above else "Price below the zone")}</span>')
     since = f" since {_when(checked_ms, '%H:%M')}" if checked_ms else ""
     return f'<span class="z7 out">Not checked{since}</span>'
 
@@ -175,7 +183,7 @@ def ready_item(x, checked_ms) -> str:
 def watch_item(x, hidden: bool, current: bool = True) -> str:
     """A Watching: name, side, scenario; its price and its distance to the trigger in % — muted on a price not
     current, as the Ready's zone (ergonomics review of faff0cc0, finding 4)."""
-    away = "—" if x["pct"] is None else f"{_pct(x['pct'])} away"
+    away = "—" if x["pct"] is None else ("At level" if x.get("at_level") else f"{_pct(x['pct'])} away")
     return (f'<a class="wt7{"" if current else " mute"}" href="{h(ui.asset_href(x["coin"]))}"'
             f'{" hidden" if hidden else ""}>{_logo(x["coin"])}'
             f'<span class="nm7"><b>{h(ui.short(x["coin"]))}{_side(x)}</b>'
@@ -207,6 +215,9 @@ def trade_ideas(got: dict, *, updated_ms, checked_ms, now_ms: int, current: bool
                    if car else "")
                 + f'</div><div class="rg7{" car" if car else ""}"{" data-car" if car else ""}>'
                 + "".join(ready_item(x, checked_ms) for x in ready) + "</div></div>")
+    elif watching and not got.get("unread"):
+        #: ZERO READY SAID AT ITS PLACE (O62; ergonomics review of ef08d7e3, IMPORTANT 2): never only an absence
+        out += '<div class="sb7 z9"><span>0 Ready</span></div>'
     if watching:
         out += ('<div class="tw7"><div class="sb7"><span>Watching</span></div><div class="ls7">'
                 + "".join(watch_item(x, i >= shown, current) for i, x in enumerate(watching))
@@ -296,7 +307,7 @@ a.ov9:hover,a.ov9:active,a.gc9:hover,a.gc9:active{background:var(--oi-raise)}
 .w9dn{color:var(--oi-down)}.w9up{color:var(--oi-up)}.w9nt{color:var(--oi-soft)}.w9nr{color:var(--oi-sub)}.w9off{color:var(--oi-dim)}
 /* the Trade Signals: the Ready beside the Watching on a computer */
 .ti7{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px;align-items:start}.ti7 .hd7{grid-column:1/3}
-.ti7:not(:has(.tr7)) .tw7{grid-column:1/3}
+.ti7:not(:has(.tr7)) .tw7,.ti7>.z9{grid-column:1/3}
 .sb7{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
 .sb7 em{font-style:normal;color:var(--oi-sub);font-variant-numeric:tabular-nums}
 .ls7{border-radius:16px;background:var(--oi-panel);overflow:hidden}
@@ -326,7 +337,7 @@ a.ov9:hover,a.ov9:active,a.gc9:hover,a.gc9:active{background:var(--oi-raise)}
  .g9{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:none;border-radius:0;overflow:visible}
  .gc9{padding:8px 12px;gap:2px;background:var(--oi-panel);border-radius:12px}.gc9+.gc9{border-left:0}
  .gc9 .pn9{font-size:var(--oi-fs-xs);line-height:16px}.pw9{white-space:normal}
- .ti7{display:block}.tw7{margin-top:16px}.hd7+.tw7{margin-top:0}
+ .ti7{display:block}.tw7{margin-top:16px}.hd7+.tw7,.z9+.tw7{margin-top:0}
  .rg7.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.rg7.car::-webkit-scrollbar{display:none}
  .rg7.car .rd7{flex:0 0 84%;min-width:0;max-width:84%;scroll-snap-align:start}
  .cnt7{display:inline}.hd7 .st7{flex-basis:100%}
