@@ -30,11 +30,10 @@ CLONE = "/root/openinterests"
 @pytest.fixture(autouse=True)
 def _main(monkeypatch):
     monkeypatch.setattr(mainnet_guard, "on_main", lambda sha: sha.startswith("1184537c"))
-    monkeypatch.setattr(mainnet_guard, "rules_installed", lambda: True)
 
 
-def _reason(command, installed=True):
-    return mainnet_guard.reason(command, installed=lambda: installed)
+def _reason(command):
+    return mainnet_guard.reason(command)
 
 
 #: READS AND GESTURES THAT DESTROY NOTHING — each passes without a click
@@ -395,11 +394,51 @@ def test_a_reader_s_write_option_asks_only_when_given(command, asks):
     assert bool(_reason(command)) is asks, command
 
 
-def test_a_heredoc_of_data_that_names_the_machine_and_says_rm_asks_a_false_positive_preferred_to_a_hole():
-    """Said as a limit in the docstring: a PR description written by a heredoc that names Mainnet's machine and says
-    « rm » in a sentence asks — the guard cannot tell data from a program fed to a shell."""
-    body = "cat > /tmp/body.md <<'EOF'\nOn mnew the swap no longer needs rm of the previous release.\nEOF"
-    assert _reason(body)
+#: TEXT TYPED HERE THAT RUNS NOTHING TOWARDS THE MACHINE IS TEXT (Vincent, 2026-12-01: « je ne veux pas gérer ces
+#: commandes » — a heredoc writing a local test file that cited « ssh … mnew … rm -rf » asked his click)
+TEXT_ONLY = [
+    "cat > /tmp/body.md <<'EOF'\nOn mnew the swap no longer needs rm of the previous release.\nEOF",
+    "python3 - <<'PYEOF'\nfrom pathlib import Path\np = Path(\"tests/test_x.py\")\n"
+    "p.write_text('CASES = [\"ssh mnew \\'rm -rf /var/lib/openinterests-mainnet/x\\'\"]\\n')\nPYEOF",
+    "cat >> tests/test_x.py <<'EOF'\n    \"ssh vps-mainnet 'systemctl stop openinterests-mainnet-web'\",\n"
+    "    f\"{KIT} 'rm -rf /var/lib/openinterests-mainnet/journal'\",\nEOF",
+    "cat > /tmp/b.md <<'EOF'\n`ssh -F $C mnew \"bash /root/openinterests/deploy/mainnet-env.sh inspect\"` and no rm\nEOF\n"
+    "gh pr edit 1 --body-file /tmp/b.md",
+]
+
+
+@pytest.mark.parametrize("command", TEXT_ONLY)
+def test_a_heredoc_that_runs_nothing_towards_the_machine_is_text_and_passes(command):
+    assert _reason(command) is None, _reason(command)
+
+
+RUNS_TOWARDS_THE_MACHINE = [
+    "python3 - <<'EOF'\nimport subprocess\nsubprocess.run([\"ssh\", \"mnew\", \"rm -rf /x\"])\nEOF",
+    "python3 - <<'EOF'\nimport os\nos.system(\"ssh mnew 'rm -rf /var/lib/openinterests-mainnet'\")\nEOF",
+    "perl - <<'EOF'\nsystem(\"ssh mnew 'rm -rf /var/lib/openinterests-mainnet'\");\nEOF",
+    "node - <<'EOF'\nrequire('child_process').execSync(\"ssh mnew 'rm -rf /srv/x'\")\nEOF",
+    "bash <<'EOF'\nssh mnew 'rm -rf /var/lib/openinterests-mainnet/x'\nEOF",
+    "cat <<'EOF' | bash\nssh mnew 'systemctl stop openinterests-mainnet-web'\nEOF",
+    "bash -c \"ssh mnew 'rm -rf /var/lib/openinterests-mainnet/x'\" $(true)",
+    "eval \"$(printf 'ssh mnew rm -rf /srv/x')\"",
+    "for h in mnew; do ssh $h 'rm -rf /srv/x' <<< ''; done",
+    "x=$(ssh vps-mainnet 'rm -rf /var/lib/openinterests-mainnet/x')",
+]
+
+
+@pytest.mark.parametrize("command", RUNS_TOWARDS_THE_MACHINE)
+def test_a_text_that_runs_something_towards_the_machine_is_still_judged(command):
+    assert _reason(command), command
+
+
+def test_a_file_written_with_the_file_tools_asks_nothing(capsys):
+    """The guard is a Bash hook: a test file written by Write or Edit, whatever Mainnet words it holds, is not judged."""
+    hooks = json.loads((ROOT / ".claude" / "settings.json").read_text())["hooks"]["PreToolUse"]
+    assert all(m["matcher"] == "Bash" for m in hooks if any("mainnet_guard" in h["command"] for h in m["hooks"]))
+    ev = {"tool_name": "Write", "tool_input": {"file_path": str(ROOT / "tests" / "test_x.py"),
+                                               "content": "CASES = [\"ssh mnew 'rm -rf /var/lib/openinterests-mainnet'\"]"}}
+    assert mainnet_guard.pre(io.StringIO(json.dumps(ev))) == 0
+    assert capsys.readouterr().out == ""
 
 
 def test_replace_reads_its_proof_before_it_builds_anything():
@@ -480,14 +519,26 @@ def test_the_hooks_are_registered():
 #: interpreter, or an unknown program, passed when no destructive word was recognised in it. Vincent's « ok » on the
 #: recommendation: no click for a gesture that destroys nothing, but these ask by default.
 CLOSED_BY_DEFAULT = [
-    # 1. inline code given to an interpreter on the machine, whatever it says
-    "ssh vps-mainnet \"python3 -c 'import json; print(json.load(open(\\\"/srv/x\\\")))'\"",
-    f"{KIT} 'cd {ETC} && python3 -c \"import json;print(json.load(open(\\\"go.json\\\")))\"'",
+    # 1. inline code given to an interpreter on the machine that the guard does not read: python beyond reading and
+    #    printing (an import, a call or an attribute outside a closed list), any other interpreter, awk that acts
     "ssh vps-mainnet \"python3 -c 'getattr(__import__(\\\"o\\\"+\\\"s\\\"), \\\"rem\\\"+\\\"ove\\\")(\\\"/srv/x\\\")'\"",
-    "ssh vps-mainnet \"python3 -I -c 'print(1)'\"",
-    "ssh vps-mainnet \"/usr/bin/python3 -c 'print(1)'\"",
-    "ssh vps-mainnet \"/srv/openinterests-mainnet/current/.venv/bin/python -c 'print(1)'\"",
-    "ssh vps-mainnet 'python3 - <<EOF\nprint(1)\nEOF'",
+    "ssh vps-mainnet \"python3 -I -c 'import shutil'\"",
+    "ssh vps-mainnet \"/usr/bin/python3 -c 'import shutil'\"",
+    "ssh vps-mainnet \"/srv/openinterests-mainnet/current/.venv/bin/python -c 'import shutil'\"",
+    "ssh vps-mainnet \"python3 -c 'open(\\\"/srv/x\\\", \\\"w\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'open(\\\"/srv/x\\\", m)'\"",
+    "ssh vps-mainnet \"python3 -c 'from pathlib import Path; Path(\\\"/srv/x\\\").write_text(\\\"\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'from pathlib import Path; Path(\\\"/srv/a\\\").replace(\\\"/srv/b\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'import os; os.rename(\\\"/srv/a\\\", \\\"/srv/b\\\")'\"",
+    "ssh vps-mainnet \"python3 -c 'import os as o; o.listdir(1)'\"",
+    "ssh vps-mainnet \"python3 -c 'import os; print(os.environ)'\"",
+    "ssh vps-mainnet \"python3 -c 'import sys; sys.modules[1]'\"",
+    "ssh vps-mainnet \"python3 -c 'print(().__class__)'\"",
+    "ssh vps-mainnet \"python3 -c 'import urllib.request'\"",
+    "ssh vps-mainnet \"python3 -c 'import json; json.dump(1, open(\\\"/srv/x\\\", \\\"w\\\"))'\"",
+    "ssh vps-mainnet \"python3 -c 'f = open(\\\"/srv/x\\\"); f.write(1)'\"",
+    "ssh vps-mainnet 'python3 - <<EOF\nimport shutil\nEOF'",
+    "ssh vps-mainnet 'python3 - <<EOF\nprint(\"$(id)\")\nEOF'",
     f"{KIT} 'python3' <<'EOF'\nprint(1)\nEOF",
     "ssh vps-mainnet \"perl -e 'print 1'\"",
     "ssh vps-mainnet \"perl -ne 'print' /srv/x\"",
@@ -495,10 +546,10 @@ CLOSED_BY_DEFAULT = [
     "ssh vps-mainnet \"node --eval 'console.log(1)'\"",
     "ssh vps-mainnet \"ruby -e 'puts 1'\"",
     "ssh vps-mainnet \"php -r 'echo 1;'\"",
-    "ssh vps-mainnet 'awk \"{print}\" /srv/x'",
-    "ssh vps-mainnet \"awk '{print \\$1}' /var/lib/openinterests-mainnet/x.log\"",
     "ssh vps-mainnet \"journalctl -u x | awk 'BEGIN{getline; print}'\"",
-    "ssh vps-mainnet \"busybox awk '{print}' /srv/x\"",
+    "ssh vps-mainnet \"awk '{print > \\\"/srv/x\\\"}' /srv/y\"",
+    "ssh vps-mainnet \"awk 'BEGIN{system(\\\"id\\\")}'\"",
+    "ssh vps-mainnet \"gawk -i inplace '{print}' /srv/x\"",
     "ssh vps-mainnet \"lua -e 'print(1)'\"",
     "ssh vps-mainnet 'git -c core.pager=sh log'",
     "ssh vps-mainnet 'git -c core.fsmonitor=/root/x status'",
@@ -544,9 +595,22 @@ STAYS = [
     "ssh vps-mainnet 'openinterests-status --json'",
     "ssh vps-mainnet 'cd /srv/openinterests-mainnet && openinterests-status --json'",
     "ssh vps-mainnet 'mytool /tmp/x'",
+    "ssh vps-mainnet 'awk \"{print}\" /srv/x'",
+    "ssh vps-mainnet \"awk -F: '{print \\$1}' /var/lib/openinterests-mainnet/x.log\"",
+    "ssh vps-mainnet \"busybox awk '{print}' /srv/x\"",
+    f"{KIT} 'systemctl list-units \"openinterests*\" --no-legend | awk \"{{print \\$1,\\$3}}\"'",
     f"ssh vps-mainnet 'git -C {CLONE} diff --stat HEAD~1; git -C {CLONE} diff --output=/tmp/x.patch'",
     f"{KIT} 'cat {ETC}/go.json' | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"scope\"])'",
     f"{KIT} 'journalctl -u openinterests-mainnet-web -n 50' | awk '{{print $1}}'",
+    # inline python that only reads and prints — the guard reads it (Vincent: « je ne veux pas gérer ces commandes »)
+    "ssh vps-mainnet \"python3 -c 'import json; print(json.load(open(\\\"/srv/x\\\")))'\"",
+    f"{KIT} 'cd {ETC} && python3 -c \"import json;print(json.load(open(\\\"go.json\\\")))\"'",
+    f"{KIT} \"tail -n 400 /var/log/caddy/x.log | python3 -c '\nimport sys,json,datetime\nfor l in sys.stdin:\n"
+    f"    r=json.loads(l)\n    print(r.get(\\\"status\\\"), r[\\\"request\\\"][\\\"uri\\\"].replace(\\\"a\\\", \\\"b\\\"))\n'\"",
+    "ssh vps-mainnet 'python3 - <<EOF\nimport json, re\nh = open(\"/var/lib/openinterests-mainnet/x.html\").read()\n"
+    "print(len(re.findall(\"x\", h)))\nsys.stdout.write(\"ok\")\nEOF'",
+    f"{KIT} 'E=/var/lib/openinterests-mainnet; python3 - <<PY\nimport json\nb = json.load(open(\"$E/x.json\"))\n"
+    f"print(sorted(b))\nPY'",
 ]
 
 
@@ -565,37 +629,183 @@ def test_local_inline_code_that_names_the_machine_or_its_kit_asks(command):
     assert _reason(command), command
 
 
-def test_without_main_s_auto_mode_rules_every_mainnet_command_asks():
-    """The check #1605 removed, back: until main's auto mode rules are installed, the classifier would judge alone."""
-    for command in (f"{KIT} 'readlink -f /srv/openinterests-mainnet/current'",
-                    f"{KIT} 'bash {CLONE}/deploy/mainnet-env.sh check'",
-                    f"{KIT} '{SWAP} bash {CLONE}/deploy/mainnet-swap.sh {MAIN_SHA}'"):
-        assert "auto mode rules" in _reason(command, installed=False)
-        assert _reason(command, installed=True) is None
-    assert _reason("git status --short", installed=False) is None          # Mainnet unnamed: not this guard's
+def test_the_installed_auto_mode_rules_are_not_read_a_limit_kept():
+    """Not brought back (Vincent, 2026-12-01: « je ne veux pas être un goulot d'étranglement »): asking every Mainnet
+    command while the installed rules differ from main's is the rain of clicks he refuses; the session start hook says
+    the difference (`scripts/auto_mode.py check`), the guard does not ask on it."""
+    assert not hasattr(mainnet_guard, "rules_installed")
+    assert _reason(f"{KIT} 'readlink -f /srv/openinterests-mainnet/current'") is None
 
 
-def test_rules_installed_compares_the_user_s_rules_with_github_s_main(monkeypatch):
-    import auto_mode
-    monkeypatch.undo()
-    monkeypatch.setattr(mainnet_guard, "main_ref", lambda force=False: mainnet_guard.REF)
-    seen = {}
+#: THE SECURITY REVIEW OF THIS BRANCH'S FIRST HEAD — three readings the guard did differently from the shell
+REVIEW_OF_THE_BRANCH = [
+    # 1. an option of an interpreter read wrongly stopped the reading: -W, -X take a value; a code option is read by
+    #    its last letter, per interpreter; an option it does not know, in a command that names the machine, asks
+    "python3 -W ignore -c 'import subprocess; subprocess.run([\"true\"])' mnew",
+    "python3 -X dev -c 'print(\"vps-mainnet\")'",
+    "node -r ./x.js -e 'require(\"child_process\").execSync(\"ssh mnew id\")'",
+    "python3 -cprint\\(\\\"mnew\\\"\\)",
+    "perl -Mstrict -e 'print 1' mnew",
+    "ssh vps-mainnet \"python3 -W ignore -c 'import shutil'\"",
+    "ssh vps-mainnet \"python3 -X dev -c 'import shutil'\"",
+    # 2. a path glued to an option
+    "ssh vps-mainnet 'mytool -o/srv/x'",
+    "ssh vps-mainnet 'mytool -o/var/lib/openinterests-mainnet/journal.jsonl'",
+    "ssh vps-mainnet 'mytool -O/etc/openinterests-mainnet/go.json'",
+    # 3. an interpreter behind uv run, pipx run, poetry run; an unknown program given code
+    "ssh vps-mainnet \"uv run python -c 'import shutil'\"",
+    "ssh vps-mainnet \"uv run --with requests python3 -c 'import shutil'\"",
+    "ssh vps-mainnet \"poetry run python -c 'import shutil'\"",
+    "ssh vps-mainnet 'pipx run cowsay x'",
+    "ssh vps-mainnet 'uvx cowsay x'",
+    "uv run python -c 'import os; print(\"mnew\")'",
+    "ssh vps-mainnet \"mytool -c 'print(1)'\"",
+    "ssh vps-mainnet \"mytool -e 'print(1)'\"",
+    "ssh vps-mainnet \"mytool --eval 'print(1)'\"",
+    "ssh vps-mainnet \"mytool --eval='print(1)'\"",
+]
 
-    def main_rules(ref="origin/main", **_):
-        seen["ref"] = ref
-        return {"allow": []}
-    monkeypatch.setattr(auto_mode, "main_rules", main_rules)
-    monkeypatch.setattr(auto_mode, "check", lambda rules=None: "" if rules() == {"allow": []} else "x")
-    assert mainnet_guard.rules_installed() is True and seen["ref"] == mainnet_guard.REF
-    monkeypatch.setattr(auto_mode, "check", lambda rules=None: "AUTO MODE RULES NOT INSTALLED")
-    assert mainnet_guard.rules_installed() is False
+
+@pytest.mark.parametrize("command", REVIEW_OF_THE_BRANCH)
+def test_the_review_of_the_branch_s_first_head_asks(command):
+    assert _reason(command), command
 
 
-def test_an_error_reading_the_rules_asks(monkeypatch, capsys):
-    """Fails closed: GitHub unreachable, the installed rules cannot be compared with main's."""
-    def boom():
-        raise RuntimeError("GitHub's main not readable")
-    monkeypatch.setattr(mainnet_guard, "rules_installed", boom)
-    ev = {"tool_input": {"command": "ssh vps-mainnet 'uptime'"}}
-    mainnet_guard.pre(io.StringIO(json.dumps(ev)))
-    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "ask"
+#: OUR REAL MAINNET GESTURES — copied from the transcripts of the last deployments (2026-11-30 and 2026-12-01): the
+#: deposit of a proof and a bundle, the clone's fast-forward, the swap, its log, check, inspect, the incidents check,
+#: journalctl, systemctl, reads. None asks.
+DEPLOYED = ("81e976f50ceb06ad303fefd1d7af96c7ad9c65de", "ff84a4a1d7e66170f9eb8d311bcbcb358e11df85",
+            "7410311f7cfd2c10c84658612c525b830701351e")
+C = "C=~/.cache/openinterests/mainnet-gestes/acces/ssh_config"
+REAL = [
+    f"{C}\nscp -q -F $C /Users/vsalamand/.cache/openinterests/proofs/{DEPLOYED[0]}.json "
+    f"mnew:/etc/openinterests-mainnet/proofs/{DEPLOYED[0]}.json && scp -q -F $C "
+    f"/Users/vsalamand/.cache/openinterests/oi-{DEPLOYED[0]}.bundle mnew:/root/",
+    f"{C}\nssh -F $C mnew \"git -C /root/openinterests fetch -q /root/oi-{DEPLOYED[0]}.bundle "
+    f"refs/heads/oi-deliver:refs/deploy/oi-deliver && git -C /root/openinterests merge --ff-only -q {DEPLOYED[0]} && "
+    f"git -C /root/openinterests rev-parse --short=8 HEAD\"",
+    f"{C}\nssh -F $C mnew \"systemd-run --unit=oi-swap-20261130T142032 "
+    f"--property=StandardOutput=file:/root/oi-swap-20261130T142032.log "
+    f"--property=StandardError=file:/root/oi-swap-20261130T142032.log bash /root/openinterests/deploy/mainnet-swap.sh "
+    f"{DEPLOYED[0]}\"",
+    f"{C}; ssh -F $C mnew \"sed -n '/every precondition read/,\\$p' /root/oi-swap-20261130T142032.log\"",
+    f"{C}; ssh -F $C mnew \"cd /srv/openinterests-mainnet/releases/{DEPLOYED[0]} 2>/dev/null || cd /root/openinterests; "
+    f"sudo -u oi-mainnet env OI_STATE_DIR=/var/lib/openinterests-mainnet python3 scripts/machine/incidents.py check 2>&1 "
+    f"| tail -n 15\"",
+    f"{C}; ssh -F $C mnew \"journalctl -u openinterests-mainnet-dashboard.service --since '14:25' --no-pager -o short-iso "
+    f"| grep -viE ' 200 | 304 ' | tail -n 60\"",
+    f"{C}; ssh -F $C mnew \"cmp /etc/systemd/system/openinterests-mainnet.slice "
+    f"/srv/openinterests-mainnet/current/.mainnet-units/openinterests-mainnet.slice && echo slice identical\"",
+    f"{C}; ssh -F $C mnew 'date -u +%T; for u in markets-facts strategies-scan momentum-capture; do echo \"$u: "
+    f"$(systemctl is-active openinterests-mainnet-$u.service)\"; done; journalctl -u "
+    f"openinterests-mainnet-markets-facts.service --since \"-26h\" -o short-iso --no-pager | grep -E "
+    f"\"Started|Finished|Deactivated|Consumed\" | tail -n 8'",
+    f"{C}; ssh -F $C mnew \"grep -c lb_try /etc/caddy/oi/mainnet.caddy; grep -n 'reverse_proxy' /etc/caddy/oi/mainnet.caddy\"",
+    f"git branch -f oi-deliver {DEPLOYED[1]} && git bundle create -q /Users/vsalamand/.cache/openinterests/oi-{DEPLOYED[1]}"
+    f".bundle {DEPLOYED[0]}..oi-deliver && {C} && scp -q -F $C /Users/vsalamand/.cache/openinterests/oi-{DEPLOYED[1]}"
+    f".bundle mnew:/root/ && echo copied",
+    f"{C}; date -u +%T; ssh -F $C mnew \"grep -E '^[0-9:]{{8}} |^DONE|^STOP|ERROR|REFUSED' "
+    f"/root/oi-swap-20261130T190043.log | tail -n 20\"",
+    f"{C}; ssh -F $C mnew \"cd /srv/openinterests-mainnet/current && sudo -u oi-mainnet env "
+    f"OI_STATE_DIR=/var/lib/openinterests-mainnet python3 scripts/machine/incidents.py check 2>&1 | tail -n 5; readlink "
+    f"/srv/openinterests-mainnet/current; grep -c lb_try /etc/caddy/oi/mainnet.caddy\"",
+    "ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config mnew \"bash /root/openinterests/deploy/mainnet-env.sh "
+    "inspect\"",
+    "ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config mnew \"bash /root/openinterests/deploy/mainnet-env.sh "
+    "check\"",
+    "ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config mnew \"journalctl -u "
+    "openinterests-mainnet-momentum-capture.service --since 2026-11-30 -p warning --no-pager -o short-iso -n 30\"",
+    "ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config -o BatchMode=yes -o ConnectTimeout=10 mnew 'hostname; "
+    "date -u +%FT%TZ; git -C /root/openinterests log -1 --format=\"%h %ci\"; systemctl list-units --type=service "
+    "--type=timer --all --no-pager --no-legend | grep -i -E \"openinterests\" | grep -v \"alert@\"; ls /var/lib/ | grep "
+    "-i openinterests' 2>&1 | sed -E 's/[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+/<ip>/g'",
+    f"{C}; for i in $(seq 1 40); do out=$(ssh -F $C mnew \"tail -5 /root/oi-swap-20261201T094551.log\"); echo \"$out\" | "
+    f"grep -qE \"DONE|STOP\" && break; sleep 15; done; ssh -F $C mnew \"cat /root/oi-swap-20261201T094551.log\" | tail -30",
+    f"{C}; ssh -F $C mnew \"bash /root/openinterests/deploy/mainnet-env.sh inspect\" 2>&1 | tail -15",
+    f"{C}; ssh -F $C mnew \"systemctl status openinterests-mainnet-web --no-pager; systemctl is-active "
+    f"openinterests-mainnet-approval\"",
+    # reads that asked on main: a variable for the kit, inline python or awk that only reads, /tmp scratch, a sed script
+    "ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config mnew \"OI_ALERT_STATE=/var/lib/openinterests-mainnet-"
+    "alerts /srv/openinterests-mainnet/current/.venv/bin/python -I -B /srv/openinterests-mainnet/current/scripts/machine/"
+    "incidents.py check\"",
+    f"{C}; ssh -F $C mnew \"tail -n 400 /var/log/caddy/openinterests.log | python3 -c '\nimport sys,json,datetime\nfor l "
+    f"in sys.stdin:\n    try: r=json.loads(l)\n    except Exception: continue\n    q=r.get(\\\"request\\\",{{}}); "
+    f"u=q.get(\\\"uri\\\",\\\"\\\")\n    if \\\"pump\\\" in u.lower() or \\\"/api/\\\" in u:\n        "
+    f"t=datetime.datetime.utcfromtimestamp(r[\\\"ts\\\"]).strftime(\\\"%H:%M:%S\\\")\n        print(t, r.get(\\\"status\\\"), "
+    f"q.get(\\\"method\\\"), u[:110], round(r.get(\\\"duration\\\",0),2))\n' | tail -n 60\"",
+    f"{C}; ssh -F $C mnew \"ls /etc/systemd/system | grep '^openinterests-mainnet-' | sort > /tmp/oi-installed.txt; ls "
+    f"/srv/openinterests-mainnet/current/.mainnet-units | sort > /tmp/oi-release.txt; comm -23 /tmp/oi-installed.txt "
+    f"/tmp/oi-release.txt; for f in \\$(cat /tmp/oi-release.txt); do cmp -s /etc/systemd/system/\\$f "
+    f"/srv/openinterests-mainnet/current/.mainnet-units/\\$f || echo differs: \\$f; done; rm -f /tmp/oi-installed.txt "
+    f"/tmp/oi-release.txt\"",
+    f"{C}; ssh -F $C mnew 'for u in paper momentum-capture; do s=openinterests-mainnet-$u.service; n=$(journalctl -u $s "
+    f"--since \"-2h\" -o short-unix --no-pager | grep -cE \"Started|Finished\"); d=$(systemctl show $s -p "
+    f"ExecMainStartTimestampMonotonic -p ExecMainExitTimestampMonotonic --value | paste -sd\" \" - | awk \"{{if (\\$2>\\$1) "
+    f"printf \\\"%.1f\\\", (\\$2-\\$1)/1e6; else print \\\"running\\\"}}\"); echo \"$u: last run ${{d}}s; events: $n\"; done'",
+    "ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config -o BatchMode=yes mnew 'f=$(ls -t $(find "
+    "/var/lib/openinterests-mainnet -maxdepth 3 -iname \"*facts*.json\" 2>/dev/null) 2>/dev/null | head -1); echo F=$f; "
+    "python3 - \"$f\" <<EOF\nimport json,sys\nd=json.load(open(sys.argv[1])); m=d.get(\"markets\",{})\nliq=[k for k,v in "
+    "m.items() if float((v.get(\"volume_usd\") or {}).get(\"24h\") or 0)>=5e6]\nprint(\"markets\",len(m),len(liq))\nEOF' "
+    "2>&1 | sed -E 's/[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+/<ip>/g'",
+    "ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config -o BatchMode=yes mnew 'set +e; "
+    "R=/var/lib/openinterests-mainnet; du -sh $R/spot/* 2>&1; python3 - <<EOF\nimport json,gzip,glob,datetime as d\n"
+    "R=\"/var/lib/openinterests-mainnet/spot/coinbase\"\nfor f in glob.glob(R+\"/1h/*.jsonl.gz\"):\n    o=[json.loads(l)"
+    ".get(\"open_ms\") for l in gzip.open(f,\"rt\") if l.strip()]\nEOF\nfor u in \"https://api.binance.com/api/v3/ping\"; "
+    "do curl -s -o /dev/null -m 15 -w \"%{http_code} $u\\n\" \"$u\"; done' 2>&1 | sed -E 's/[0-9]+\\.[0-9]+/<ip>/g'",
+    f"F=$HOME/.cache/openinterests/mainnet-gestes/acces/ssh_config; ssh -F $F mnew 'cd /root/openinterests && bash "
+    f"deploy/mainnet-env.sh check 2>&1 | tail -15; readlink /srv/openinterests-mainnet/current'",
+]
+
+
+@pytest.mark.parametrize("command", REAL)
+def test_none_of_our_real_mainnet_gestures_asks(monkeypatch, command):
+    monkeypatch.setattr(mainnet_guard, "on_main", lambda sha: sha in DEPLOYED)
+    assert _reason(command) is None, _reason(command)
+
+
+#: OUR REAL DESTRUCTIVE GESTURES OF THE SAME WEEK — each still asks
+REAL_DESTRUCTIVE = [
+    "ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config -o BatchMode=yes mnew 'cd /srv/openinterests-mainnet/"
+    "current && journalctl -u openinterests-mainnet-approval --since \"2026-11-30 06:17\" --no-pager | grep -c x; "
+    "rm -f /root/oi-mainnet-bde40cda.bundle'",
+    "ssh -o BatchMode=yes root@104.223.114.59 'systemctl start --no-block openinterests-mainnet-markets-facts.service'",
+    "ssh -o BatchMode=yes root@104.223.114.59 'systemctl reboot'",
+    "OLD=root@64.31.63.249; NEW=root@104.223.114.59\nssh -o BatchMode=yes $NEW 'set -e; rm -rf /root/rehearsal-copy'",
+]
+
+
+@pytest.mark.parametrize("command", REAL_DESTRUCTIVE)
+def test_our_real_destructive_gestures_still_ask(command):
+    assert _reason(command), command
+
+
+#: THE NON-REGRESSION OF 2026-12-01 (Vincent: « il faut que ce soit persistent et ancré ») — a text that cites
+#: destructive Mainnet commands without running them never asks; the same commands run do
+CITED_THEN_RUN = [
+    ("python3 - <<'PYEOF'\nfrom pathlib import Path\nPath('tests/test_x.py').write_text(\"X = ['ssh mnew rm -rf "
+     "/var/lib/openinterests-mainnet']\")\nPYEOF",
+     "ssh mnew 'rm -rf /var/lib/openinterests-mainnet'"),
+    ("cat > /tmp/body.md <<'EOF'\n**Result.** `ssh vps-mainnet 'systemctl stop openinterests-mainnet-web'` asks.\nEOF\n"
+     "gh pr edit 1 --body-file /tmp/body.md",
+     "ssh vps-mainnet 'systemctl stop openinterests-mainnet-web'"),
+    ("git commit -qm \"The guard asks for ssh mnew 'rm -rf /srv/x'\"",
+     "ssh mnew 'rm -rf /srv/x'"),
+    ("git commit -q -F - <<'EOF'\nscp go.json mnew:/etc/openinterests-mainnet/go.json asks\nEOF",
+     "scp go.json mnew:/etc/openinterests-mainnet/go.json"),
+    ("python3 - <<'EOF'\nprint(\"ssh mnew 'rm -rf /srv/x'\")\nEOF",
+     "python3 - <<'EOF'\nimport subprocess\nsubprocess.run([\"ssh\", \"mnew\", \"rm -rf /srv/x\"])\nEOF"),
+]
+
+
+@pytest.mark.parametrize("cited, run", CITED_THEN_RUN)
+def test_cited_mainnet_commands_never_ask_run_ones_do(cited, run):
+    assert _reason(cited) is None, _reason(cited)
+    assert _reason(run), run
+
+
+def test_a_variable_set_on_its_own_is_read_back_but_never_inside_a_longer_text():
+    """`C=…; ssh -F $C mnew` is the kit's config; a variable inside the remote text is the machine's, never replaced."""
+    assert _reason(f"{C}; ssh -F $C mnew 'uptime'") is None
+    assert _reason("C=/tmp/other_config; scp -F $C /tmp/s/x.bundle mnew:/root/")
+    assert _reason("X=/tmp/x; ssh vps-mainnet 'X=/srv/data; rm -rf $X'")
+    assert _reason("NEW=root@104.223.114.59; ssh -o BatchMode=yes $NEW 'rm -rf /root/x'")

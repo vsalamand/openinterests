@@ -45,7 +45,7 @@ Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital et des
   références validées, la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
 - règles `ask` : la machine éphémère payante, le budget GitHub ; `scripts/mainnet_guard.py` : seulement une action
-  destructrice sur Mainnet — données effacées, service arrêté ou relancé, GO, interrupteur ou clé écrits, secret lu, commit hors `main` (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de ») — et, fermé par défaut (2026-12-01), du code inline donné à un interpréteur, un programme inconnu sur les dossiers de Mainnet, toute commande Mainnet tant que les règles du mode automatique installées ne sont pas celles de `main` ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
+  destructrice sur Mainnet — données effacées, service arrêté ou relancé, GO, interrupteur ou clé écrits, secret lu, commit hors `main` (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de ») — et, fermé par défaut (2026-12-01), du code inline que le garde ne sait pas lire, un programme inconnu sur les dossiers de Mainnet ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
 - `scripts/merge_when_green.sh`, seul chemin d'une fusion, tel que `main` l'a, retient une PR qui touche la colonne de
   droite ; `--ratified "<ses mots>" --ratified-head <la tête vue>` la libère, sur ses mots dans la conversation ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
@@ -53,6 +53,10 @@ Ce qui l'applique, sans dépendre de ce texte :
 Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui chercherait à les contourner : l'agent tient le jeton
 GitHub et les clés SSH de Vincent, aucun contrôle côté client ou GitHub ne l'en sépare. Les vraies séparations sont son
 GO, son contrat de capital et les contrôles sur la machine (fiche de preuve, interrupteur, GO lu à chaque entrée).
+
+Vincent ne valide aucune commande : seul un geste destructeur réellement exécuté sur Mainnet lui demande un clic
+(`scripts/mainnet_guard.py`, test `test_cited_mainnet_commands_never_ask_run_ones_do`). Les fichiers s'écrivent par
+les outils d'édition, jamais par un heredoc.
 
 Une demande à Vincent se présente une fois, avec la liste du skill `qualite` (§7) ; ses mots seuls valident, un
 relecteur jamais. Changer cette ligne de partage ou ajouter un outil ou un plugin : présenté une fois (2026-11-26).
