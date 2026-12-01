@@ -208,6 +208,12 @@ les écrans :
 - **S'arrêter** quand les critères du stade sont démontrés et qu'aucun défaut matériel ne reste ouvert. La recherche
   d'une meilleure note ne justifie pas une nouvelle passe ; une nouvelle revue seulement si une correction change ce
   qu'un utilisateur voit ou risque.
+- **Une revue qui reste basse renvoie au dessin, jamais à Vincent** (Vincent, 2026-12-01, sur un Market Outlook présenté
+  après une seconde passe à 2,5/5 : « Je ne comprend pas qu'on s'arrete à 2,5/5. Incroyable »). « Deux passes au plus »
+  borne les relectures d'une même version, pas la qualité exigée : si la dernière passe laisse un défaut matériel ou une
+  note faible pour l'utilisateur, l'écran repart en conception (autres formats, comparés à nos références), puis passe
+  une nouvelle revue sur la nouvelle version. On présente un écran dont aucun défaut matériel ne reste ouvert — la note
+  est une appréciation, pas un objectif, mais une note basse n'est jamais présentable telle quelle.
 - **Deux passes sur un document sans changement pour l'utilisateur : s'arrêter**, puis prototyper ou mesurer sur les
   données d'usage ; un défaut du produit en service trouvé en chemin part seul, tout de suite, test d'abord.
 - **Fermer explicitement** chaque objection : « fermée par … », après l'avoir reproduite (skill `qualite`, §1 « Ce que
