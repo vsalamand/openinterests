@@ -608,8 +608,10 @@ function oiDrawChart(el, p, o) {
     c.oiRoles[l.title] = l.role === "placed" ? "limit" : (l.role || "plan");
     c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: st[1], lineStyle: st[0], lineVisible: true,
       axisLabelVisible: l.axis !== false, title: web ? "" : title});
-    //: EVERY LINE NAMED (review 85: a dashed line without a name read as an unknown level) — its own name, else its role's
-    named.push({key: l.title, price: price, title: l.name || l.title}); });
+    //: A LINE NAMED BY ITS PAYLOAD ONLY (the full proof of 58021c7a: a fallback to its role's name laid « Stop », « Target »
+    //: on the trade pages, whose plan says them on the axis — `test_entry_choice_page`): the asset page names each of its
+    //: lines itself (`asset_page.chart_payload`, `idea_card.lines`, `market_page.held_lines`)
+    if (l.name) named.push({key: l.title, price: price, title: l.name}); });
   //: AN OPEN POSITION'S STOP DRAGGED (framing 84; Vincent, 2026-11-30: « Garde le stop en vigueur identifiable jusqu'à la
   //: confirmation par Hyperliquid »): THE PRICE PROPOSED ITS OWN LINE (`oiPropose`), never the stop in force's — which
   //: stays where Hyperliquid's read puts it, named « Stop loss », dashed —: long dashes, « New stop », while it is chosen,
