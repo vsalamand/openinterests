@@ -718,7 +718,9 @@ function oiPlanPrices(p) {
 }
 //: A TICK OF THE PRICE AXIS UNDER A LABEL, LEFT BLANK (review 85): the labels are the lines' drawn with their price on
 //: the axis — the plan's, the position's, the key levels — and the live price's
-var OI_LABEL_PX = 16;
+//: A LABEL'S HEIGHT (the integration's capture of a drag at 400 px: « $0.10500 » half under « $0.10892 », 17 px apart) —
+//: the axis' font at 11 px, its label 19 px high
+var OI_LABEL_PX = 20;
 function oiTicks(c, xs) {
   var s = c && c.oiSeries, ys = [];
   if (s) try {

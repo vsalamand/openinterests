@@ -231,7 +231,7 @@ def test_no_tick_of_the_price_axis_is_written_under_a_line_s_price_label():
           return ticks.map((p, i) => [p, Math.min(...ys.map(y => Math.abs(y - s.priceToCoordinate(p)))), f(ticks)[i]]); })()""")
     got = _open(_payload(bars, held), steps=steps)
     for price, dist, text in got:
-        assert (text == "") == (dist < 16), (price, dist, text)
+        assert (text == "") == (dist < 20), (price, dist, text)
 
 
 @pytest.mark.render
