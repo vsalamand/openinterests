@@ -31,8 +31,8 @@ NAMES = tuple(READINGS)
 #: WHAT A READING'S COLUMN SAYS UNDER ITS NAME (Vincent, 2026-11-12: « Spot bid en titre et les metrics en description »):
 #: its measures, the facts its name stands for
 FACTS = {"Long build-up": "Price ↑ · OI ↑", "Short build-up": "Price ↓ · OI ↑", "Short covering": "Price ↑ · OI ↓",
-         "Long unwinding": "Price ↓ · OI ↓", "Spot bid": "Spot + · Perps − · Binance",
-         "Spot offer": "Spot − · Perps + · Binance", "Volume spike": "Volume × ≥ 2"}
+         "Long unwinding": "Price ↓ · OI ↓", "Spot bid": "Spot + · Perps −",
+         "Spot offer": "Spot − · Perps +", "Volume spike": "Volume × ≥ 2"}
 #: THE PERIODS A READING IS READ AT: the columns' timeframes
 WINDOWS = ("1h", "4h", "24h", "7d")
 
@@ -331,6 +331,9 @@ def pressure(f: dict, window: str, *, spot=None, spot_volume=None) -> dict:
     read, when the facts pass has none."""
     s = _shown("spot_cvd_pct", spot) if spot is not None else _at(f, "spot_cvd_pct", window)
     vs = _shown("volume_spot", spot_volume) if spot is not None else _at(f, "volume_spot", window)
+    #: A MARKET COINBASE ALONE READS (framing 83, O74): its floor on the volume its share is of, Coinbase's
+    if spot is None and vs is None and (f.get("spot_cvd_source") or {}).get(window) == "Coinbase":
+        vs = _at(f, "spot_cvd_volume", window)
     p = _at(f, "cvd_perps_pct", window)
     if vs is not None and vs < spot_floor():
         #: A READING NOT MADE (fourth review): grey, and it keeps « Nothing unusual » away

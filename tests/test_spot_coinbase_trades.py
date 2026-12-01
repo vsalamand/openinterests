@@ -206,7 +206,9 @@ def test_each_product_is_polled_at_its_interval(tmp_path):
 
 
 def test_the_list_is_versioned_costed_and_drawn_from_the_first_market():
-    assert (ct.LIST["schema"], ct.LIST["version"]) == ("openinterests-coinbase-trades/1", 1)
+    assert (ct.LIST["schema"], ct.LIST["version"]) == ("openinterests-coinbase-trades/1", 2)
+    #: V2 ADDS, NEVER DROPS (framing 83 §6 step 1 bis): WLFI and SKY over the rule on 2026-11-30, v1's 64 kept
+    assert len(ct.LIST["products"]) == 66 and {"WLFI", "SKY"} <= set(ct.LIST["products"])
     covered = {p for p, _ in lists.LISTS["coinbase"]["symbols"].values()}
     for coin, p in ct.LIST["products"].items():
         assert lists.source(coin, "coinbase")[0] == p["product"] in covered

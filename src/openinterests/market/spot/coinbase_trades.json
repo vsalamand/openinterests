@@ -1,15 +1,15 @@
 {
  "schema": "openinterests-coinbase-trades/1",
- "version": 1,
- "built_at": "2026-10-13T12:51:42Z",
- "rule": "coinbase_usd.json contracts with a Coinbase 24h volume ≥ $1,000,000; measured on the latest 1000 trades of each product",
+ "version": 2,
+ "built_at": "2026-11-30T22:40:58Z",
+ "rule": "coinbase_usd.json contracts with a Coinbase 24h volume ≥ $1,000,000, and every product of the version before (never dropped); measured on the latest 1000 trades of each product",
  "totals": {
-  "products": 64,
-  "pages_per_day": 1903.2,
-  "requests_per_day": 4308,
-  "disk_bytes_per_day": 384000
+  "products": 66,
+  "pages_per_day": 1935.8,
+  "requests_per_day": 4380,
+  "disk_bytes_per_day": 396000
  },
- "left_below_volume": {"2Z": 153239, "ALT": 76499, "APE": 526234, "ASTER": 492661, "AVNT": 260486, "AXS": 214211, "AZTEC": 401489, "BERA": 257799, "BIGTIME": 34309, "BIO": 43625, "CAKE": 119671, "EIGEN": 847860, "ENS": 169573, "ETC": 393654, "ETHFI": 375296, "GMT": 61087, "HYPER": 32413, "IMX": 379130, "IO": 547475, "KAITO": 83123, "LAYER": 11851, "LDO": 402166, "LINEA": 131477, "ME": 97767, "MEGA": 546875, "MET": 702375, "MINA": 298210, "MOODENG": 215959, "MORPHO": 936237, "PENDLE": 483554, "PNUT": 145445, "POPCAT": 165260, "PROVE": 153917, "REZ": 102228, "SAND": 716818, "SKR": 300543, "SKY": 209314, "SNX": 282038, "SPX": 494262, "SUPER": 776442, "SUSHI": 128672, "TNSR": 42445, "TRB": 315962, "TURBO": 97358, "UMA": 41996, "VIRTUAL": 561419, "WCT": 26656, "WIF": 492266, "WLFI": 537535, "ZEN": 311290, "ZETA": 35036, "ZK": 868266, "ZORA": 487500, "kFLOKI": 175288, "kSHIB": 610123},
+ "left_below_volume": {"2Z": 216639, "ALT": 8099, "APE": 180540, "ASTER": 522426, "AVNT": 597009, "AXS": 189018, "AZTEC": 43635, "BERA": 446323, "BIGTIME": 130832, "BIO": 9903, "CAKE": 73506, "EIGEN": 129204, "ENS": 46425, "ETC": 183121, "ETHFI": 92666, "GMT": 8606, "HYPER": 31890, "IMX": 61663, "IO": 152499, "KAITO": 235162, "LAYER": 48824, "LDO": 167924, "LINEA": 25745, "ME": 188518, "MEGA": 130248, "MET": 421055, "MINA": 22084, "MOODENG": 56269, "MORPHO": 403391, "PENDLE": 268232, "PNUT": 153574, "POPCAT": 108220, "PROVE": 148466, "REZ": 396458, "SAND": 43929, "SKR": 160509, "SNX": 22010, "SPX": 426065, "SUPER": 189477, "SUSHI": 43784, "TNSR": 0, "TRB": 156450, "TURBO": 27178, "UMA": 24644, "VIRTUAL": 79394, "WCT": 48125, "WIF": 560557, "ZEN": 25358, "ZETA": 51039, "ZK": 114006, "ZORA": 449284, "kFLOKI": 69485, "kSHIB": 392166},
  "products": {
   "AAVE": {"product": "AAVE-USD", "usd_24h": 4050464, "trades_per_hour": 381, "pages_per_day": 9.1, "every_minutes": 60, "requests_per_day": 24, "disk_bytes_per_day": 6000},
   "ADA": {"product": "ADA-USD", "usd_24h": 12723746, "trades_per_hour": 1282, "pages_per_day": 30.8, "every_minutes": 20, "requests_per_day": 72, "disk_bytes_per_day": 6000},
@@ -56,6 +56,7 @@
   "RSR": {"product": "RSR-USD", "usd_24h": 1840260, "trades_per_hour": 305, "pages_per_day": 7.3, "every_minutes": 60, "requests_per_day": 24, "disk_bytes_per_day": 6000},
   "S": {"product": "S-USD", "usd_24h": 3557299, "trades_per_hour": 4625, "pages_per_day": 111.0, "every_minutes": 5, "requests_per_day": 288, "disk_bytes_per_day": 6000},
   "SEI": {"product": "SEI-USD", "usd_24h": 1217970, "trades_per_hour": 196, "pages_per_day": 4.7, "every_minutes": 60, "requests_per_day": 24, "disk_bytes_per_day": 6000},
+  "SKY": {"product": "SKY-USD", "usd_24h": 1040483, "trades_per_hour": 679, "pages_per_day": 16.3, "every_minutes": 40, "requests_per_day": 36, "disk_bytes_per_day": 6000},
   "SOL": {"product": "SOL-USD", "usd_24h": 110481997, "trades_per_hour": 2728, "pages_per_day": 65.5, "every_minutes": 10, "requests_per_day": 144, "disk_bytes_per_day": 6000},
   "STRK": {"product": "STRK-USD", "usd_24h": 19679994, "trades_per_hour": 2020, "pages_per_day": 48.5, "every_minutes": 10, "requests_per_day": 144, "disk_bytes_per_day": 6000},
   "STX": {"product": "STX-USD", "usd_24h": 5790464, "trades_per_hour": 479, "pages_per_day": 11.5, "every_minutes": 60, "requests_per_day": 24, "disk_bytes_per_day": 6000},
@@ -68,6 +69,7 @@
   "VVV": {"product": "VVV-USD", "usd_24h": 5950676, "trades_per_hour": 495, "pages_per_day": 11.9, "every_minutes": 60, "requests_per_day": 24, "disk_bytes_per_day": 6000},
   "W": {"product": "W-USD", "usd_24h": 4442469, "trades_per_hour": 1308, "pages_per_day": 31.4, "every_minutes": 20, "requests_per_day": 72, "disk_bytes_per_day": 6000},
   "WLD": {"product": "WLD-USD", "usd_24h": 2734186, "trades_per_hour": 330, "pages_per_day": 7.9, "every_minutes": 60, "requests_per_day": 24, "disk_bytes_per_day": 6000},
+  "WLFI": {"product": "WLFI-USD", "usd_24h": 5848301, "trades_per_hour": 681, "pages_per_day": 16.3, "every_minutes": 40, "requests_per_day": 36, "disk_bytes_per_day": 6000},
   "XLM": {"product": "XLM-USD", "usd_24h": 11534911, "trades_per_hour": 1051, "pages_per_day": 25.2, "every_minutes": 25, "requests_per_day": 58, "disk_bytes_per_day": 6000},
   "XPL": {"product": "XPL-USD", "usd_24h": 1170052, "trades_per_hour": 120, "pages_per_day": 2.9, "every_minutes": 60, "requests_per_day": 24, "disk_bytes_per_day": 6000},
   "XRP": {"product": "XRP-USD", "usd_24h": 87774723, "trades_per_hour": 4301, "pages_per_day": 103.2, "every_minutes": 5, "requests_per_day": 288, "disk_bytes_per_day": 6000},
