@@ -65,7 +65,7 @@ REGISTRY = {
                             "are estimated from hourly candles."},
     "volume_spot": {"name": "Volume Spot $", "family": "activity", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
                     "default": "24h", "source": "Binance", "venue": "Binance spot", "freq": HOURLY,
-                    "desc": "Spot traded, in dollars · Binance", "short": "Spot vol",
+                    "desc": "Spot traded, in dollars", "short": "Spot vol",
                     "sheet": "Dollars traded on spot over the period."},
     #: VOLUME × (§1.3): the perps' volume of the period over its usual for this market, hour by hour against the same
     #: hours of days of the same kind; the 7d against twelve weeks — the depth said is the calculation's. « REL. VOLUME »
@@ -113,12 +113,12 @@ REGISTRY = {
                      "sheet": "Price change over the period, on closed hours."},
     "cvd_perps": {"name": "CVD Perps $", "family": "flows", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
                   "default": "24h", "source": "Binance", "venue": "Binance USDⓈ-M", "freq": HOURLY,
-                  "desc": "Perps buyers minus sellers · Binance", "short": "Perps",
+                  "desc": "Perps buyers minus sellers", "short": "Perps",
                   "sheet": "The same on Binance perps. It is not Hyperliquid's flow."},
     "spot_volume_change": {"name": "Spot volume %", "family": "activity", "unit": "%",
                            "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance",
                            "sources": ("Binance", "Coinbase"), "venue": "Binance spot", "freq": HOURLY,
-                           "desc": "Spot activity change · Binance", "short": "Spot vol",
+                           "desc": "Spot activity change", "short": "Spot vol",
                            "sheet": "Change against the period just before."},
     "spot_cvd_pct": {"name": "CVD Spot %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
                      "default": "24h", "source": "Binance", "venue": "Binance spot, Coinbase", "freq": HOURLY,
@@ -127,7 +127,7 @@ REGISTRY = {
     #: THE PERPS' SHARE, as the spot's (lot 2, fourth review: Markets' « Spot / perps pressure » answers read it)
     "cvd_perps_pct": {"name": "CVD Perps %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
                       "default": "24h", "source": "Binance", "venue": "Binance USDⓈ-M", "freq": HOURLY,
-                      "desc": "Perps buying pressure · Binance", "short": "Perps",
+                      "desc": "Perps buying pressure", "short": "Perps",
                       "sheet": "CVD Perps $ as a share of the perps volume traded on Binance over the period."},
     #: THE INDICATOR'S LENGTH SAID, as TradingView says it (Vincent, 2026-11-09): 14 candles of the timeframe's unit
     "rsi": {"name": "RSI 14", "family": "price", "unit": "", "windows": ("1h", "4h", "1D", "1W"), "default": "1D",

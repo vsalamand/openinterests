@@ -887,7 +887,7 @@ def cond_text(c: dict) -> str:
 
 def rule_text(spec: dict) -> "str | None":
     """A COMBINED COLUMN'S RULE, under its title in place of its metric's description (§1.5): its asset type, its
-    conditions in clear, its venue when not Hyperliquid; None for a column of one metric. A READING'S COLUMN, its measures
+    conditions in clear — never its venue, behind the ⓘ (Vincent, 2026-12-01); None for a column of one metric. A READING'S COLUMN, its measures
     (« Price ↓ · OI ↑ », Trade Ideas mandate §4.1); a column of ideas, its conditions alone."""
     if spec.get("reading"):
         return _readings.ANSWER_FACTS[spec["reading"]]
@@ -896,8 +896,8 @@ def rule_text(spec: dict) -> "str | None":
     parts = ([spec["type"]] if spec.get("type", "All") != "All" else []) + [cond_text(c) for c in spec.get("where") or ()]
     if not parts:
         return None
-    src = spec.get("source") or METRICS[spec["metric"]]["source"]
-    return " · ".join(parts + ([src] if src != "Hyperliquid" else []))
+    #: NO VENUE IN CLEAR (Vincent, 2026-12-01: « cache les toujours derrière des i »): the editor and the ⓘ say it
+    return " · ".join(parts)
 
 
 def second(f: dict, spec: dict) -> "str | None":
@@ -1047,7 +1047,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
            cats_read: bool = True, of: int = 0, at: "int | None" = None) -> str:
     """ONE COLUMN (`at`: its place among the `of` drawn, its index by default): its header — its title and menu, its
     window or unit, its filter (outlined when it filters), its order — then its first `TOP` rows and its foot
-    (« 24 markets · Hyperliquid », « 50 of 230 · Hyperliquid »). A named column keeps its title's line whole, its
+    (« 24 markets », « 50 of 230 · 3 not read » — never a venue, Vincent 2026-12-01). A named column keeps its title's line whole, its
     drop-down under it."""
     rows, unknown = ranked(table, spec, scope=scope, cats_read=cats_read)
     shown = effective(spec, scope)
@@ -1079,16 +1079,9 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     n = len(rows)
     unread = not_read(table, spec, unknown)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
-        + (f" · {unread} not read" if unread else "") + (f" · {foot_source(spec)}" if foot_source(spec) else "")
+        + (f" · {unread} not read" if unread else "")
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'
             f'<div class="rfoot">{h(foot)}</div></section>')
-
-
-def foot_source(spec: dict) -> "str | None":
-    """THE VENUE A COLUMN'S FOOT NAMES: the one it was asked on, else its metric's — none for a CVD Spot, whose venues
-    are never said in Markets (`VENUES_SAID`)."""
-    m = spec["metric"]
-    return spec.get("source") or (None if m in VENUES_SAID else METRICS[m]["source"])
 
 
 def _spot_market(coin: str) -> bool:
@@ -1369,7 +1362,7 @@ function ctext(c){var m=c.metric,said=c.op==="between"?amount(m,c.v[0])+"–"+am
   w=SUMS[m]&&c.v.some(function(x){return num(x);})?c.window:null;
   if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")+" "+said;return M[m].name+(w?" "+w:"")+" "+said;}
 function rule(s){if(s.reading)return D.rfacts[s.reading];var p=((s.type||"All")!=="All"?[s.type]:[]).concat((s.where||[]).map(ctext));if(!p.length)return null;
-  var src=s.source||M[s.metric].source;return p.concat(src!=="Hyperliquid"?[src]:[]).join(" · ");}
+  return p.join(" · ");}
 function second(f,s){var w=s.where||[];for(var i=0;i<w.length;i++){var c=w[i];if(c.metric!==s.metric){var t=f.t[key(c.metric,c.window)];
   return t==null?"":M[c.metric].short+" "+t;}}return "";}
 //: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)
@@ -1384,7 +1377,7 @@ function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.column
    +(o==="highest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +(rule(e)?'<div class="cdsc rule">'+esc(rule(e))+"</div>":'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>");
   var n=r.length,un=unread(s),foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+(un?" · "+un+" not read":"")
-    +((s.source||!SPOT2[s.metric])?" · "+(s.source||M[s.metric].source):"");
+;
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 //: AN ASSET'S LEFT PANE IS ONE COLUMN (`D.only`, Vincent's test, 2026-11-03: its menus did nothing), the asset marked
