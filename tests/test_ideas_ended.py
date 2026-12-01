@@ -87,7 +87,7 @@ def test_the_asset_s_ended_card_its_reason_and_hour_its_plan_to_read_no_button(r
     said = _text(card)
     assert f"Ended {REASONS[reason]} · " in said and ui.at(NOW // H * H - 3 * H, "dhm") in card
     p = idea["plan"]
-    assert said.index("Ended") < said.index(f"Entry ≥ {_text(ui.price_text(p['entry']))}") \
+    assert said.index("Ended") < said.index(f"{idea_card.BOUND[idea['direction'] == 'long']} {_text(ui.price_text(p['entry']))}") \
         < said.index(f"Stop {_text(ui.price_text(p['stop']))}") < said.index(f"Target {_text(ui.price_text(p['target']))}") \
         < said.index("Why")
     assert '<details class="iwhy">' in card and "Trigger" in card and "now" not in said      # its values at the trigger
@@ -116,7 +116,7 @@ def test_a_strategy_switched_off_before_its_book_says_so_the_hour_the_register_k
     fate, idea = mpages.requested(root, an_idea("ARB")["id"], "ARB")
     assert fate == mpages.ENDED and idea["end"] == {"reason": "strategy_off", "at_ms": off}
     assert hour in idea_card.ended_card(idea)
-    assert "Ended Strategy off Entry" in _text(idea_card.ended_card(dict(idea, end=None)))
+    assert "Ended Strategy off Min sell" in _text(idea_card.ended_card(dict(idea, end=None)))
 
 
 def test_an_idea_that_ends_with_the_page_open_its_card_ends_the_preparation_kept(tmp_path, sdk_types):

@@ -84,6 +84,13 @@ def test_place_order_goes_from_its_wait_straight_to_the_order_on_the_book(stack,
     assert all(s.get("busy") for s in seen if s.get("head") == "ticket"), seen       # the ticket never back unbusy
     last = [s for s in seen if "head" in s][-1]
     assert last["head"] == "Long · Limit" and not last["busy"]
+    #: ITS PRICE ON THE CHART, NAMED (review 85, Vincent, 2026-12-01: « je ne vois pas l'entry de l'order sur le chart »):
+    #: the account's view of a limit resting drew its stop and Target, never its entry
+    p.wait_for_function("() => [...document.querySelectorAll('#oichart .oiheld')].some(n => n.textContent === 'Entry')",
+                        timeout=10000)
+    held = p.evaluate("() => Object.fromEntries(Object.entries(document.getElementById('oichart').oiChart.oiHeld)"
+                      ".map(([k, l]) => [k, l.options().price]))")
+    assert held == {"Entry": 10.2, "Stop": 10.0, "Target": 12.0}, held
 
 
 @pytest.mark.parametrize("width", (1280, 400))

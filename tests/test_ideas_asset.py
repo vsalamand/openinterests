@@ -55,8 +55,9 @@ def test_the_card_starts_with_the_decision_its_why_folded_with_its_trigger_in_vi
     html = idea_card.block("xyz:GOLD", [_idea()], ROW, mark="3955.0", chosen=None, use=True)
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
     assert "Short build-up · Breakdown Short" in text
-    assert text.index("Entry ≥ $3,927.6") < text.index("Stop $3,990.1") < text.index("Target $3,802.6") \
-        < text.index("RR · gross ≈ 4.3") < text.index("Time left Thu 13:00") < text.index("Copy trade") \
+    #: the bound said by its row's name, the estimate behind its ⓘ (review 85: never « ≥ » nor « ≈ » before a figure)
+    assert text.index("Min sell $3,927.6") < text.index("Stop $3,990.1") < text.index("Target $3,802.6") \
+        < text.index("RR · gross 4.3") < text.index("Time left Thu 13:00") < text.index("Copy trade") \
         < text.index("Why 4H close 13:00 · below $3,971.3")
     assert '<details class="iwhy">' in html and "<details class=\"iwhy\" open" not in html
     #: ONE INDICATOR A LINE, its value at the trigger and now
@@ -79,6 +80,7 @@ def test_one_idea_open_the_chosen_one_and_use_this_plan_only_while_the_block_pre
 def test_the_open_idea_on_the_chart():
     got = idea_card.lines(_idea())
     assert [(x["title"], x["price"], x["name"]) for x in got] == [("Level", 3971.3, "20-candle low"),
+                                                                 ("Idea entry", 3927.6, "Idea min sell"),
                                                                  ("Idea stop", 3990.1, "Idea stop"),
                                                                  ("Idea target", 3802.6, "Idea target")]
 

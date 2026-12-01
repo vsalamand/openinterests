@@ -562,9 +562,17 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
     return publish()
 
 
-def engine_reading(root, *, now_s: float, who: str = "strategies", within_s: float = 60) -> bool:
-    """HAS THE ENGINE READ IN THE LAST MINUTE? — its pass or a scan asked from the page (the shared read ledger,
-    `candles.SharedPacer`): the facts pass yields to it entirely (review of 2026-11-02, the engine's priority)."""
+#: THE ENGINES MARKETS' PASS YIELDS TO (`engine_reading`): the strategies' engine, and the Break / Bounce engine's pass
+#: (`scripts/machine/hypotheses_pass.py`; Testnet, 2026-12-01: sharing the background's ceiling with Markets' pass, its
+#: 4h close was killed at 15 minutes, warm cache included)
+ENGINES = ("strategies", "hypotheses")
+
+
+def engine_reading(root, *, now_s: float, who=ENGINES, within_s: float = 60) -> bool:
+    """HAS AN ENGINE READ IN THE LAST MINUTE? — its pass or a scan asked from the page (the shared read ledger,
+    `candles.SharedPacer`): the facts pass yields to it entirely (review of 2026-11-02, the engine's priority). `who`:
+    one reader's name, or several."""
+    who = (who,) if isinstance(who, str) else tuple(who)
     import time as _time
     folder = Path(root) / "reads"
     for day in sorted({_time.strftime("%Y-%m-%d", _time.gmtime(now_s - within_s)),
@@ -585,7 +593,7 @@ def engine_reading(root, *, now_s: float, who: str = "strategies", within_s: flo
                 continue
             if d.get("t", 0) < now_s - within_s:
                 break
-            if d.get("who") == who:
+            if d.get("who") in who:
                 return True
     return False
 

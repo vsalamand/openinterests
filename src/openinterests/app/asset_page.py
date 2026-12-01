@@ -1294,6 +1294,8 @@ def side_summary(state: dict) -> str:
                                                                         and not state.get("idea_order"))]
               if state.get("on_book") else [])
         data += f' data-rm="{" ".join(rm)}"' if rm else ""
+        #: ITS STOP'S LINE DRAGGED ON THE CHART WHERE THE RELAY PERMITS « MOVE STOP » (framing 84, §4.6; `_may`)
+        data += ' data-mvstop="1"' if held.get("held") and may.get("move_stop") else ""
     #: SIGNED, ITS WINDOW'S CONFIRM IS THE SIGNED « MODIFY ORDER » (`ui.SIGNED_JS`), never the trader's order route
     if not data and state.get("on_book") and trade.get("limit") and not state.get("signed"):
         data = (f' data-order="1" data-dir="{h(trade.get("direction") or "long")}" data-entry="{h(trade["limit"])}"'
@@ -1843,7 +1845,7 @@ window.oiSigned={start:function(){SIGNING=true;++gen;},
 function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Positions"],'+
     '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){e.classList.toggle("oi-view",on);
     if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});}
-function drawn(){FAILS=0;if(STALE)unknown(false);if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
+function drawn(){FAILS=0;if(STALE)unknown(false);if(PROP&&PROP.view)unpropose();if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
 //: A FAILED VIEW ASKED AGAIN LATER AND LATER (Testnet session of 2026-11-23: every 2 s while a gesture's end waited —
 //: 105 reads in 30 s against Hyperliquid's 429 on the browser's address): 2, 4, 8, 16, then every 30 s, never before
 //: Hyperliquid's own hold is over (`oiOwnRead`); the first view drawn starts again from 2 s
@@ -2141,25 +2143,94 @@ var CH=document.getElementById("oichart");if(CH)CH.addEventListener("oi-drawn",f
 //: position's, an idea's lines and the key levels stay; off the lines the chart pans as before
 var DG=null,RN={entry:"Entry",stop:"Stop",target:"Target"};
 function rowV(k){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');return b?+b.dataset.v:null;}
-function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld||!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return null;
+function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld)return null;
   var y=e.clientY-c.chartElement().getBoundingClientRect().top,tol=e.pointerType==="mouse"?5:12,best=null;
+  if(!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return grabStop(c,y,tol);
   Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],v=rowV(k);if(!l||v===null)return;
     var ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
     if(d<=tol&&(!best||d<best.d))best={k:k,d:d,v0:v,v:v,c:c};});return best;}
+//: AN OPEN POSITION'S STOP DRAGGED (framing 84; Vincent, 2026-11-30: « déplacer à la souris le stop d'une position
+//: ouverte. Au relâchement, affiche le prix proposé et reprends la confirmation et les contrôles de « Move stop ». Garde le
+//: stop en vigueur identifiable jusqu'à la confirmation par Hyperliquid »), as Hyperliquid's own TP/SL lines: a position
+//: signed here, where the relay permits « Move stop » (`data-mvstop`, `relay.line_gestures`), its stop a button of the
+//: block — never while a gesture runs or its account is not read. Dragged, a price proposed on its own line
+//: (`oiPropose`), the stop in force never moved; released, « Move stop »'s window — the block's stop's — opened on it:
+//: its checks, its Confirm and its relay call today's (`ui.SIGNED_JS`); nothing sent before its Confirm
+function stopBtn(){return P.querySelector('[data-row="stop"] .eb[data-menu="stop"]');}
+function stopFree(){var b=stopBtn();return !!b&&!b.disabled&&P.matches('.sumr[data-kind="held"][data-signed][data-mvstop]')
+  &&!P.hasAttribute("inert")&&P.getAttribute("aria-busy")!=="true"&&!document.documentElement.hasAttribute("data-oi-gesture");}
+//: A FINGER TAKES IT WITHIN 22 PX OF THE LINE, A 44 PX BAND (framing 84, §4.7: « a handle large enough to grab »)
+function grabStop(c,y,tol){var l=c.oiHeld.Stop,b=stopBtn();tol=tol>5?22:tol;
+  if(PROP||!l||!stopFree())return null;
+  var v=+b.dataset.v,ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
+  return d<=tol&&v>0?{k:"held",d:d,v0:v,v:v,c:c}:null;}
+//: ITS HANDLE SHOWN WHILE IT MAY BE TAKEN (`market.chart`, `oigrip`), placed again whenever that may change
+window.oiGrip=function(){return !PROP&&!DG&&stopFree();};
+function regrip(){var c=chartOf();if(c&&c.oiPlaceNames)requestAnimationFrame(c.oiPlaceNames);}
+if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:true,attributes:true,attributeFilter:["data-mvstop","inert","aria-busy","data-kind"]});
+  new MutationObserver(regrip).observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});}
+//: THE PRICE PROPOSED (`PROP`): dragged, then in « Move stop »'s window — its field's price, as the window's own preview
+//: would draw it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way)
+var PROP=null;
+function unpropose(){PROP=null;if(window.oiPropose)oiPropose(null);}
+//: ITS CONDITIONS READ AGAIN AT THE RELEASE (adversarial review of framing 84, finding 4: a view drawn during the drag)
+function proposeStop(v){var b=stopBtn();if(!b||!stopFree())return unpropose();var me=PROP={v:v};
+  menu(b,"stop",{draw:{move:drawMove,line:function(px){if(PROP!==me||me.pending)return;
+      var x=px===null||px===undefined?null:+(window.oiPlain||String)(String(px));
+      oiPropose(x&&isFinite(x)?x:null,false);also(x&&isFinite(x)?x:null);}},
+    //: CLOSED: ITS CONFIRM PRESSED AND THE GESTURE UNDER WAY ON THE STOP'S ROW (`run`, its row carrying the wait), THE
+    //: PRICE SENT PENDING; ANY OTHER CLOSE (×, Escape, a tap outside, another window, « Remove stop ») ITS PROPOSAL GONE
+    closed:function(m){var f=m&&m.querySelector(".pin"),sent=f?+(window.oiPlain||String)(f.value.trim()):NaN,armed=me.armed;
+      setTimeout(function(){if(PROP!==me)return;
+        if(armed&&sent>0&&document.documentElement.hasAttribute("data-oi-gesture")&&P.querySelector('[data-row="stop"] .oiwait')){
+          me.pending=true;return oiPropose(sent,true);}
+        unpropose();},0);}});
+  var w=window.oiPriceWindow&&oiPriceWindow.current(),i=w&&w.querySelector(".pin");if(!i)return unpropose();
+  i.value=String(pxw(v)).replace(/[$,]/g,"");i.dispatchEvent(new Event("input",{bubbles:true}));}
+//: THE RELEASE'S OWN CLICK NEVER ACTS, WHEREVER IT LANDS (adversarial review of framing 84, findings 1 and 3): never a
+//: tap outside closing the window it opens (`price_window`), never — a finger's, on a phone — a press of the sheet
+//: opened under it (its Confirm, « Remove stop », a level); only Confirm pressed afterwards sends
+//: — A PRESS OF ITS OWN, A NEW POINTER DOWN, ACTS AS EVER
+var NOCLICK=0;window.addEventListener("click",function(e){if(e.isTrusted&&Date.now()<NOCLICK){NOCLICK=0;
+  e.stopPropagation();e.preventDefault();}},true);
+window.addEventListener("pointerdown",function(){if(!DG)NOCLICK=0;},true);
+//: ITS CONFIRM PRESSED — caught before the signed gesture's own handler (`ui.SIGNED_JS`, on the document)
+window.addEventListener("click",function(e){var g=PROP&&e.target.closest&&e.target.closest(".pm .pmt .pgo"),
+  w=window.oiPriceWindow&&oiPriceWindow.current();if(!g||!w||!w.contains(g))return;var me=PROP;me.armed=true;
+  //: FOR THAT PRESS ONLY: a Confirm the signed handler did not take (nothing typed, a gesture under way) arms nothing later
+  setTimeout(function(){me.armed=false;},0);},true);
+//: THE GESTURE'S END — ITS VIEW READ BACK FROM HYPERLIQUID DRAWN, ACCEPTED OR REFUSED (`run`, `oiSigned.end`): THE PENDING
+//: PRICE GONE, the stop as Hyperliquid holds it alone. ITS VIEW NOT DRAWN IN TIME (`STALE`; adversarial review of framing
+//: 84, finding 2: the read refused, « Stop updated » said over the old line alone): pending until a view is drawn — ITS
+//: MOVE DONE ONLY (second pass, finding 1: a refusal's proposal left « pending »; `oiGestureEnd`, `ui.SIGNED_JS`)
+if(window.MutationObserver)new MutationObserver(function(){
+  if(!PROP||!PROP.pending||document.documentElement.hasAttribute("data-oi-gesture"))return;
+  var end=window.oiGestureEnd;if(STALE&&end&&end.ok&&end.gesture==="move_stop")PROP.view=true;else unpropose();})
+  .observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});
+//: ONE PRICE AT THE LINE'S HEIGHT (the coordinator's reading of the stop drag's capture: « $9.7207 » on the axis over the
+//: line's 9.7144): the chart's own crosshair, its label the pointer's whole pixel's price, frozen where the press
+//: began while the drag holds the chart's moves, taken away at the press and at the release — the dragged line's own
+//: label is the price; the next move of the pointer shows the crosshair again
+function uncross(g){var c=g&&g.c;if(!c||!c.clearCrosshairPosition)return;try{c.clearCrosshairPosition();}catch(x){}
+  requestAnimationFrame(function(){try{c.clearCrosshairPosition();}catch(x){}});}
 function dragTo(k,v){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');if(b&&b.firstChild)b.firstChild.nodeValue=pxw(v);
   (window.oiCharts||[]).forEach(function(c){var x=c.oiBoxes||[];
     if(k!=="target"&&x[1])x[1][k==="stop"?"p0":"p1"]=v;if(k!=="stop"&&x[0])x[0][k==="entry"?"p0":"p1"]=v;
     x.forEach(function(q){if(q&&q.a&&q.a.requestUpdate)q.a.requestUpdate();});});
   if(window.oiHeldLine)oiHeldLine(RN[k],v);}
 if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(e);if(!g)return;
-    e.preventDefault();e.stopPropagation();DG=g;g.id=e.pointerId;try{CH.setPointerCapture(e.pointerId);}catch(x){}},true);
+    e.preventDefault();e.stopPropagation();DG=g;g.id=e.pointerId;try{CH.setPointerCapture(e.pointerId);}catch(x){}uncross(g);},true);
   CH.addEventListener("pointermove",function(e){
     if(!DG){if(e.pointerType==="mouse")CH.classList.toggle("oigrab",!e.buttons&&!!grabAt(e));return;}
     if(e.pointerId!==DG.id)return;e.preventDefault();e.stopPropagation();
     var px=DG.c.oiSeries.coordinateToPrice(e.clientY-DG.c.chartElement().getBoundingClientRect().top);
-    if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");if(v!==DG.v){DG.v=v;dragTo(DG.k,v);}},true);
+    if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");
+    if(v!==DG.v){DG.v=v;if(DG.k==="held")oiPropose(v,false);else dragTo(DG.k,v);}},true);
   //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
-  var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;var v0=rowV(g.k)===null?g.v0:rowV(g.k);
+  var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;uncross(g);
+    //: A POSITION'S STOP: CANCELLED OR UNMOVED, NOTHING PROPOSED; RELEASED ELSEWHERE, « MOVE STOP »'S WINDOW ON IT
+    if(g.k==="held"){if(e.type!=="pointerup"||g.v===g.v0)unpropose();else{NOCLICK=Date.now()+700;proposeStop(g.v);}return after();}
+    var v0=rowV(g.k)===null?g.v0:rowV(g.k);
     if(e.type!=="pointerup"||g.v===v0){dragTo(g.k,v0);return after();}
     var c={};c[g.k]=String(pxw(g.v)).replace(/[$,]/g,"");post(c,P.querySelector(".why"));};
   CH.addEventListener("pointerup",drop,true);CH.addEventListener("pointercancel",drop,true);
@@ -2211,15 +2282,17 @@ function confirmed(a){var key=a.key,v=a.value,x=a.sel;
       var m=x.o.fib&&a.move;if(m)c[key+"_opt"].move={low:m.low,high:m.high,t_low:m.t_low,t_high:m.t_high,unit:m.unit};}}
   return post(c,a.say,close);}
 //: A PRICE'S MENU (lot 2b): the block's prices, its window opened over the trade column with the chart's preview
-function menu(btn,key){close();var held=P.dataset.kind==="held"&&!!P.dataset.signed;
-  M=window.oiPriceWindow.open(btn,key,Object.assign(chartCx(),{coin:coin,side:sideOf(key),mv:mvNow,at:atStop,
+//: `extra` (framing 84): a dragged stop's own preview and close, the window otherwise the same
+function menu(btn,key,extra){close();var held=P.dataset.kind==="held"&&!!P.dataset.signed;
+  var cx=chartCx();if(extra&&extra.closed){var base=cx.closed;cx.closed=function(m){base(m);extra.closed(m);};}
+  M=window.oiPriceWindow.open(btn,key,Object.assign(cx,{coin:coin,side:sideOf(key),mv:mvNow,at:atStop,
     //: A POSITION SIGNED HERE, ITS RR ITS OWN PRICES' (framing 74, lot 3: its line's window, the same): its entry, its
     //: stop and its Target as held — a strategy's trade's window as before (review of lot 3, finding 3)
     set:held?{entry:P.dataset.entry,stop:rowV("stop"),target:rowV("target")}:undefined,
     picked:sized,typed:sized,confirm:confirmed,
     //: ITS LEVEL REMOVED (Vincent, 2026-11-29): where the block says the relay takes it (`data-rm`)
     remove:key!=="entry"&&(" "+(P.dataset.rm||"")+" ").indexOf(" "+key+" ")>=0?{word:key==="stop"?"Remove stop":"Remove Target",
-      go:function(){if(window.oiBlockRemove)window.oiBlockRemove(key);}}:null}));}
+      go:function(){if(window.oiBlockRemove)window.oiBlockRemove(key);}}:null},extra&&extra.draw?{draw:extra.draw}:{}));}
 //: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
 //: ignored — its button never offered again by an earlier read
 //: A CHANGE OF STATE, AS THE WEB SAYS IT (§0decies, M3; Vincent, 2026-11-08: « utilise les standards du web »): the

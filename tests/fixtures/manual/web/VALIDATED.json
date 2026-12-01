@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "d8b142cc8ca8e28ca89531b451836d335d8d792941e61608c1b035ec295629a9",
-  "asset-empty": "d8b142cc8ca8e28ca89531b451836d335d8d792941e61608c1b035ec295629a9",
-  "asset-history": "fd13123358d95924a14ab90463add0c47d910f5beba20455f1879e6623d4a027",
-  "asset-order-on-the-book": "99b26fe4b055d04d45d77382a2fafad539c58e927ec6578f8d9cbc3a82ea9459",
-  "asset-position": "5a28735a6cb378b6dcba3a938c5fd64b0439f422467794e29f31e91791810d72",
-  "asset-prepared": "d8b142cc8ca8e28ca89531b451836d335d8d792941e61608c1b035ec295629a9"
+  "asset-confirm": "e836bcc62559e74bbad21c11cc78851802d96a0018a27eec579768d2824b7f4c",
+  "asset-empty": "e836bcc62559e74bbad21c11cc78851802d96a0018a27eec579768d2824b7f4c",
+  "asset-history": "1b7b904a4a8f3d6624a341f56603361d64f170d4e8b90788ebb33d864ad3b9e4",
+  "asset-order-on-the-book": "c832840874f2b40201798e14bfe13c3166b65b1dc9952f6e0dfe3dab4eb16154",
+  "asset-position": "3d709f27c83ec678d79f6be40fdb7c6a166dbee06d066e3f976ac2116ee1aa91",
+  "asset-prepared": "e836bcc62559e74bbad21c11cc78851802d96a0018a27eec579768d2824b7f4c"
  },
  "validated": {
   "by": "Vincent",
@@ -759,10 +759,10 @@
   "head": "cd58127a",
   "status": "validated by Vincent, 2026-11-29"
  },
- "flow-coverage-83": {
+ "drag-open-position-stop-2026-12-01": {
   "at": "2026-12-01",
   "by": "Vincent",
-  "words": "« OK sur 0ba2229a. »",
+  "words": "« ok go »",
   "pages": [
    "asset-confirm",
    "asset-empty",
@@ -771,8 +771,8 @@
    "asset-position",
    "asset-prepared"
   ],
-  "from": "Couverture des flux, page https://claude.ai/artifact/TSxkRQpGYnBRYmGZ4qXAJx v2 (83-couverture-flux/validation.html), 2026-12-01",
-  "head": "0ba2229a",
+  "from": "the published page https://claude.ai/artifact/VRyNxtkh2bFvamA1C6AN8D: drag the open position's stop, the Move stop window kept (6 asset page states, script only)",
+  "head": "2b3b498d",
   "status": "validated by Vincent, 2026-12-01"
  }
 }
