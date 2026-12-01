@@ -32,7 +32,8 @@ def _page(browser, width, types=("Crypto",)):  # noqa: F811
     return p
 
 
-@pytest.mark.parametrize("width", (1280, 400))
+#: ON A COMPUTER: A PHONE HAS ONE SEARCH, THE TOP BAR'S, WHICH OPENS ANY MARKET (M2)
+@pytest.mark.parametrize("width", (1280,))
 def test_a_name_typed_keeps_that_market_alone_in_every_column(browser, width):  # noqa: F811
     p = _page(browser, width)
     before = p.evaluate(ROWS)
@@ -43,8 +44,16 @@ def test_a_name_typed_keeps_that_market_alone_in_every_column(browser, width):  
     #: BEYOND THE SCOPE: a market the opening's filter keeps out
     p.fill("#oiq", "nvda")
     assert {tuple(c) for c in p.evaluate(ROWS) if c} == {("xyz:NVDA",)}
+    #: A COLUMN'S OWN CONDITION STILL HOLDS (M2): NVDA, falling, is no gainer
+    assert p.evaluate(ROWS)[0] == []
     p.fill("#oiq", "")
     assert p.evaluate(ROWS) == before
+    p.close()
+
+
+def test_the_phone_has_one_search_the_top_bars(browser):  # noqa: F811
+    p = _page(browser, 400)
+    assert not p.is_visible("#oiq")
     p.close()
 
 

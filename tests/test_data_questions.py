@@ -547,10 +547,10 @@ def test_an_rsi_extreme_makes_price_notable_and_silences_nothing_unusual():
 
 
 def test_the_flows_view_is_named_as_data_s_question_and_a_saved_view_still_opens():
-    """Third review: Markets' « Flows » view is named « Spot / perps pressure », as its group in the editor; its id
-    unchanged, so a profile that saved it opens it."""
+    """Third review, then M2 (validated by Vincent on 2026-12-01): the theme is « Flows », its question in its columns;
+    its id unchanged, so a profile that saved it opens it."""
     from openinterests.app import columns
-    assert dict(columns.VIEWS)["flows"] == "Spot / perps pressure" and "Flows" not in dict(columns.VIEWS).values()
+    assert dict(columns.VIEWS)["flows"] == "Flows"
     assert columns.clean_views({"view": "flows"}).get("view", "flows") == "flows"
 
 
@@ -606,19 +606,20 @@ def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
          "xyz:GOLD": {"type": "Stocks", "volume_x": {"24h": D(3)}}}
     for f in t.values():
         f.setdefault("mark", D(1))
-    heavy = dict(columns.PROPOSED["explore"][2])
+    heavy = dict(columns.clean_columns({"columns": [columns._rc("Heavy volume")]})["columns"][0])
     assert heavy["reading"] == "Heavy volume"
     assert [c for c, _f2 in columns.ranked(t, heavy)[0]] == ["xyz:GOLD", "AVAX"]           # AVAX at 1.96: « 2.0× »
-    spot = dict(columns.PROPOSED["explore"][0])
+    spot = dict(columns.clean_columns({"columns": [columns._rc("Spot buying, perps selling")]})["columns"][0])
     rows, unknown = columns.ranked(t, spot)
     assert [c for c, _f2 in rows] == ["BTC"] and unknown == ["AVAX", "xyz:GOLD"]
-    assert columns.not_read(t, spot, unknown) == 1                                        # AVAX; GOLD is no crypto
+    #: M2: A FLOW'S MARKETS NOT READ ARE SAID ONCE FOR THE THEME (`columns.coverage`), never at a column's foot
+    assert columns.not_read(t, spot, unknown) == 0
     html = columns.column(t, spot, states={}, hrefs={})
     #: THE READING'S SPOT IS BINANCE SPOT + COINBASE WHERE BOTH ARE WHOLE (framing 83): no venue at its foot, its venues
     #: behind the asset's Data ⓘ (Vincent, 2026-12-01)
-    assert '<div class="rfoot">1 market · 1 not read</div>' in html                          # on Testnet
-    #: THE SCRIPT THE SAME: thresholds on the shown values (`sv`), the same count
-    assert "function sv(f,k)" in columns.SCRIPT and 'un?" · "+un+" not read":""' in columns.SCRIPT
+    assert '<div class="rfoot"><span class="fn">1 market</span></div>' in html                # on Testnet
+    #: THE SCRIPT THE SAME: thresholds on the shown values (`sv`), a flow's count said by the theme
+    assert "function sv(f,k)" in columns.SCRIPT and "if(D.flows.indexOf(s.metric)>=0)return 0;" in columns.SCRIPT
 
 
 def test_the_filter_bar_says_volume_x_as_a_multiple():
@@ -678,7 +679,7 @@ def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
     """Sixth review: sorting « Heavy volume » keeps it that answer — title, rule, « not read »; set to ≥ 3×, it is no
     longer Data's « Heavy volume » (from 2×): its rule its title."""
     from openinterests.app import columns
-    heavy = dict(columns.PROPOSED["explore"][2])
+    heavy = dict(columns.clean_columns({"columns": [columns._rc("Heavy volume")]})["columns"][0])
     sorted_ = columns.clean_columns({"columns": [dict(heavy, order="lowest")]})["columns"][0]
     assert sorted_["reading"] == "Heavy volume" and sorted_["name"] == "Heavy volume" and sorted_["order"] == "lowest"
     assert columns.rule_text(sorted_) == rd.ANSWER_FACTS["Heavy volume"]

@@ -49,8 +49,13 @@ FROZEN = {
 
 
 def test_markets_reading_columns_are_unchanged_by_the_shared_table():
-    for view, cols in FROZEN.items():
-        assert [dict(c) for c in columns._PROPOSED[view]] == cols
+    #: EVERY ANSWER'S COLUMN AS WRITTEN OUT — the editor's « Readings » (M2: Explore and Price × open interest retired)
+    for cols in FROZEN.values():
+        for c in cols:
+            if c.get("reading"):
+                assert columns._rc(c["reading"]) == c
+    #: POSITIONING OPENS ON THE TWO WHERE OPEN INTEREST RISES (M2)
+    assert [dict(c) for c in columns._PROPOSED["positioning"][:2]] == FROZEN["pxoi"][:2]
 
 
 def _row(**k):

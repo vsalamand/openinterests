@@ -260,6 +260,7 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
  text-transform:uppercase;color:#7A7A76;border-bottom:1px solid rgba(255,255,255,.06)}
 .row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid rgba(255,255,255,.06)}
 .logo{width:42px;height:42px;border-radius:21px;flex:none;background:#1B1B1F;object-fit:cover}
+.logo.lt{display:inline-flex;align-items:center;justify-content:center;color:var(--oi-soft);font-weight:600;font-size:var(--oi-fs-sm)}
 .mid{flex:1;min-width:0}
 .name{font-size:var(--oi-fs-lg);font-weight:600;display:flex;align-items:center;gap:8px}
 .sub{font-size:var(--oi-fs-sm);color:var(--oi-sub);font-variant-numeric:tabular-nums}
@@ -1330,7 +1331,7 @@ if(FX&&R0)window.fetch=function(u,o){var r=FX.apply(this,arguments);
 function markets(p){if(!R0||!p.markets)return;
   //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
   //: landing column, as the server drew them for the account, over whatever the page held (nothing changed here: `own`)
-  if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;delete C.v;delete C.scope_v;delete C.views_v;
+  if(!took){var C=O.config();C.view=p.markets.config.view||"overview";C.phone=null;delete C.v;delete C.scope_v;delete C.views_v;
     took=true;}
   R(nd(p));}
 //: A SETTING CHANGED HERE BEFORE ANY PART — a filter or columns saved or under way, a view chosen, back to the opening's
@@ -1802,10 +1803,14 @@ function oiLogoName(c){return c.charAt(0)==="k"&&c.indexOf("km:")!==0?c.slice(1)
 function oiLogoNames(c){var out=[],n=oiLogoName(c),i=c.indexOf(":");if(n!==c)out.push(n);
   if(i>0){var t=c.slice(i+1);if(c.slice(0,i)!=="xyz")out.push("xyz:"+t);out.push(oiLogoName(t));}
   return out.filter(function(x,k){return x!==c&&out.indexOf(x)===k;});}
+//: A MARKET WITHOUT A LOGO SHOWS ITS INITIAL (M2, Vincent's remark on MRNA, AVGO, BE: a hole read as missing), in the
+//: logo's grey round — once every name was refused, never a blank
+function oiLogoInitial(i,c){var t=c.slice(c.indexOf(":")+1),s=document.createElement("span");s.className=i.className+" lt";if(i.id)s.id=i.id;
+  s.setAttribute("aria-hidden","true");s.textContent=(oiLogoName(t).charAt(0)||"?").toUpperCase();if(i.parentNode)i.parentNode.replaceChild(s,i);}
 function oiLogoFix(i){if(!i||i.tagName!=="IMG"||!i.classList.contains("logo"))return;
   var m=/\/coins\/([^\/?#]+)\.svg$/.exec(i.src||"");if(!m)return;
   var first=i.dataset.oiFirst||decodeURIComponent(m[1]),k=+(i.dataset.oiTry||0),names=oiLogoNames(first);
-  if(k>=names.length)return;i.dataset.oiFirst=first;i.dataset.oiTry=String(k+1);
+  if(k>=names.length)return oiLogoInitial(i,first);i.dataset.oiFirst=first;i.dataset.oiTry=String(k+1);
   if(!i.dataset.oiLoad){i.dataset.oiLoad="1";i.addEventListener("load",function(){i.style.visibility="";});}
   i.src=i.src.slice(0,m.index)+"/coins/"+encodeURIComponent(names[k]).replace(/%3A/g,":")+".svg";}
 document.addEventListener("error",function(e){oiLogoFix(e.target);},true);

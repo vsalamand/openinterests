@@ -74,8 +74,9 @@ def test_an_image_a_script_drew_by_the_market_s_name_is_asked_again_by_hyperliqu
     for one in ("early", "late", "btc"):
         p.wait_for_function(shown, arg=one, timeout=5000)
     assert p.get_attribute("#late", "src").endswith("/coins/PEPE.svg")
-    p.wait_for_timeout(300)
-    assert p.evaluate("getComputedStyle(document.getElementById('none')).visibility") == "hidden"
+    #: NONE SERVED: ITS INITIAL (M2, Vincent's remark on MRNA, AVGO, BE — a hole read as missing)
+    p.wait_for_selector("span#none.logo.lt")
+    assert p.inner_text("#none") == "N"
     p.close()
     srv.shutdown()
 
@@ -102,7 +103,7 @@ def test_a_builder_s_market_asks_the_same_ticker_on_another_dex_in_turn():
 @pytest.mark.render
 def test_an_image_refused_is_drawn_from_the_same_ticker_on_another_dex(browser):  # noqa: F811
     """`io:NVDA.svg` refused, `xyz:NVDA.svg` served: NVDA's icon shown; `io:SOLX` refused on `xyz` too, Hyperliquid's own
-    `SOLX.svg` shown; a ticker no dex has stays hidden as before."""
+    `SOLX.svg` shown; a ticker no dex has shows its initial (M2)."""
     served = {"/coins/xyz:NVDA.svg", "/coins/SOLX.svg"}
 
     class H(BaseHTTPRequestHandler):
@@ -137,7 +138,8 @@ def test_an_image_refused_is_drawn_from_the_same_ticker_on_another_dex(browser):
         p.wait_for_function(shown, arg=one, timeout=5000)
     assert p.get_attribute("#nvda", "src").endswith("/coins/xyz:NVDA.svg")
     assert p.get_attribute("#solx", "src").endswith("/coins/SOLX.svg")
-    p.wait_for_timeout(500)
-    assert p.evaluate("getComputedStyle(document.getElementById('none')).visibility") == "hidden"
+    #: A TICKER NO DEX HAS: ITS INITIAL (M2), never a hole
+    p.wait_for_selector("span#none.logo.lt")
+    assert p.inner_text("#none") == "N"
     p.close()
     srv.shutdown()

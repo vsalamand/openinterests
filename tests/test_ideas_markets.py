@@ -38,28 +38,30 @@ def _rows(html):
     return re.findall(r'data-coin="([^"]+)" data-idea="[^"]+">.*?<div class="px cv (pos|neg)">(Long|Short)</div>', html)
 
 
-def test_explore_one_gesture_from_the_opening_on_the_readings(tmp_path):
-    #: OVERVIEW OPENS A PROFILE THAT KEPT NOTHING, EXPLORE NEXT IN THE MENU (Vincent, 2026-11-21)
+def test_the_themes_open_on_overview_the_readings_among_them(tmp_path):
+    #: OVERVIEW OPENS A PROFILE THAT KEPT NOTHING (Vincent, 2026-11-21); M2'S FOUR THEMES (validated on 2026-12-01)
     got = columns.load(tmp_path)
     assert got["view"] == "overview"
-    #: DATA'S ANSWERS, the same synthesis (lot 2, fourth review); the ideas in Strategies (Strategies mandate §6)
-    assert [columns.title(c) for c in columns.view_columns(dict(got, view="explore"))] == [
-        "Spot buying, perps selling", "OI rising as price falls", "Heavy volume"]
-    assert [v for v, _ in columns.VIEWS] == ["overview", "explore", "pxoi", "flows", "mine"]
+    #: DATA'S ANSWERS, the same synthesis (lot 2, fourth review): « Heavy volume », the two « OI rising »
+    assert [c.get("reading") for c in columns.view_columns(got)][3] == "Heavy volume"
+    assert [c.get("reading") for c in columns.view_columns(dict(got, view="positioning"))][:2] == [
+        "OI rising as price rises", "OI rising as price falls"]
+    assert [v for v, _ in columns.VIEWS] == ["overview", "trend", "positioning", "flows"]
 
 
 def test_a_kept_profile_opens_byte_for_byte_as_before(tmp_path):
-    """Preuve 10: a profile's columns, view and scope kept are read as written — nothing added, reordered or renamed."""
+    """Preuve 10: a profile's theme, its columns and its scope kept are read as written — nothing added, reordered or
+    renamed (M2: a retired view's are not kept, decided by Vincent on 2026-11-30)."""
     kept = {"columns": [{"metric": "oi_change", "order": "highest", "window": "24h"}], "phone": 0, "set_at_ms": 5,
-            "views": {"view": "pxoi", "custom": {"pxoi": {"columns": [
+            "views": {"view": "positioning", "custom": {"positioning": {"columns": [
                 {"metric": "price_change", "order": "lowest", "window": "24h", "name": "Price ↓ · OI ↑",
                  "where": [{"metric": "price_change", "op": "below", "v": ["0"], "window": "24h"},
                            {"metric": "oi_change", "op": "above", "v": ["0"], "window": "24h"}]}]}}},
-            "views_set_at_ms": 6, "scope": NO_FILTER, "scope_set_at_ms": 7}
+            "views_set_at_ms": 6, "scope": NO_FILTER, "scope_set_at_ms": columns.FLOOR_SINCE_MS + 7}
     (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": kept}))
     got = columns.load(tmp_path)
-    assert got["view"] == "pxoi" and got["columns"] == kept["columns"]
-    assert got["custom"]["pxoi"]["columns"] == kept["views"]["custom"]["pxoi"]["columns"]
+    assert got["view"] == "positioning" and got["scope"] == NO_FILTER
+    assert got["custom"]["positioning"]["columns"] == kept["views"]["custom"]["positioning"]["columns"]
 
 
 def test_a_column_of_ideas_is_kept_as_the_user_set_it_and_nothing_else():
@@ -77,7 +79,7 @@ def test_a_column_of_ideas_is_kept_as_the_user_set_it_and_nothing_else():
 
 
 def test_a_reading_s_column_keeps_its_reading_only_while_it_is_that_reading():
-    spot = dict(columns.PROPOSED["flows"][2])
+    spot = dict(columns.clean_columns({"columns": [columns._rc("Spot buying, perps selling")]})["columns"][0])
     assert columns.clean_columns({"columns": [spot]})["columns"][0]["reading"] == "Spot buying, perps selling"
     changed = dict(spot, where=spot["where"][:2])
     assert "reading" not in columns.clean_columns({"columns": [changed]})["columns"][0]
@@ -134,10 +136,11 @@ def test_its_states_without_a_sentence(spec, strategies, ideas, says):
 
 def test_markets_draws_explore_without_the_ideas():
     """Strategies mandate §6: the live ideas given, Markets draws none of them nor hands them to its script."""
-    cfg = dict(columns.default(), view="explore", scope=NO_FILTER)
+    cfg = dict(columns.default(), view="positioning", scope=NO_FILTER)
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=IDEAS, strategies=STRATS,
                          untraded=frozenset({"xyz:NVDA"}))
-    assert 'class="rd ideas' not in page and '<span class="nth">1/3</span>' in page
+    head = page.split('<script id="oidata"')[0]
+    assert 'class="rd ideas' not in page and head.count('<section class="rd') == 4
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
     assert not {"ideas", "strategies", "untraded"} & set(data)
     assert data["readings"]["OI rising as price falls"]["reading"] == "OI rising as price falls"
@@ -147,11 +150,10 @@ def test_markets_draws_explore_without_the_ideas():
 
 
 def test_the_phone_s_bar_holds_on_one_line():
-    bar = markets_filters.bar({"tf": "24h", "types": [], "where": [{"metric": "volume_usd", "op": "at_least", "v": ["1M"]}]},
-                              view="Explore")
+    bar = markets_filters.bar({"tf": "24h", "types": [], "where": [{"metric": "volume_usd", "op": "at_least", "v": ["1M"]}]})
     phone = bar.split('<div class="gfm">')[1]
     assert "gtags" not in phone and 'aria-label="Filters"' in phone and "Filters" not in re.sub(r"<[^>]+>", "", phone)
-    assert re.sub(r"<[^>]+>", "", phone) == "Explore24h1"
+    assert re.sub(r"<[^>]+>", "", phone) == "24h1"
 
 
 def test_the_ideas_read_for_the_pages_outside_the_order_path(tmp_path, monkeypatch):

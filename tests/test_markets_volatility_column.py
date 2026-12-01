@@ -25,7 +25,8 @@ COL = {"metric": "volatility", "order": "highest", "window": "1D"}
 
 
 def board(scope=None):
-    cfg = {"columns": [COL], "phone": 0, **({"scope": scope} if scope else {})}
+    cfg = dict(columns.default(), custom={"overview": {"columns": [COL]}},
+               scope=scope or {"tf": "24h", "types": [], "where": []})
     return columns.board(CAP, bases=BASES, extra=EXTRA, config=cfg).split('<script id="oidata"')[0]
 
 
@@ -51,7 +52,7 @@ def test_the_column_ranks_the_markets_read_its_header_without_unit():
     assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"]           # SUI not read: never shown
     assert '<div class="px cv">9.0%</div>' in page and '<div class="px cv">3.0%</div>' in page
     head = page.split('class="chd"')[1].split('class="row')[0]
-    assert "> Volatility Daily price swing" in text(head) and "cmeta" not in head and "1D" not in text(head)
+    assert '<span class="ctn">Volatility</span>' in head and "cmeta" not in head and "1D" not in text(head)
     assert '<div class="cdsc">Daily price swing, 14 days</div>' in head
     assert "2 markets" in text(page) and "Hyperliquid" not in text(page)
     #: WHATEVER THE BAR: 4h and 7d read the Daily too
@@ -61,7 +62,7 @@ def test_the_column_ranks_the_markets_read_its_header_without_unit():
 
 def test_a_criterion_in_percent_on_the_daily_candles_whatever_the_bar():
     crit = {"metric": "volatility", "op": "at_least", "v": ["3"]}
-    assert markets_filters.chip_text(crit) == "Volatility · 1D ≥ 3%"
+    assert markets_filters.chip_text(crit) == "Volatility · 1D from 3%"
     assert markets_filters.label(crit) == "Volatility · 1D"
     t = columns.facts(CAP, BASES, EXTRA)
     scope = {"tf": "24h", "types": [], "where": [crit]}

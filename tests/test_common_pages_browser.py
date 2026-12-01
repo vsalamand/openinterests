@@ -21,10 +21,14 @@ from tests.test_strategies_ideas_page import NOW, REAL, SHORT, real_day
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.part_unwaited]
 SITE = "http://oi.test/"
 ADDR = "0x" + "a1" * 20
-#: THE ACCOUNT'S SETTING: its own columns — 24h change, then open interest —, no filter, Overview never
-MINE = dict(columns.default(), mine=True, view="mine", phone=1, v=7, scope_v=7,
-            columns=[{"metric": "price_change", "order": "highest", "window": "24h"},
-                     {"metric": "oi", "order": "highest", "type": "All"}],
+#: THE ACCOUNT'S SETTING: Positioning, changed to its own columns — 24h change, then open interest —, no filter, Overview
+#: never (M2: « My columns » retired, a theme the user changed in its place)
+MINE = dict(columns.default(), view="positioning", v=7, scope_v=7, views_v=7,
+            #: FOUR COLUMNS, AS EVERY THEME: the phone's chips the same two rows as the product's
+            custom={"positioning": {"columns": [{"metric": "price_change", "order": "highest", "window": "24h"},
+                                                {"metric": "oi", "order": "highest", "type": "All"},
+                                                {"metric": "volume_usd", "order": "highest", "window": "24h"},
+                                                {"metric": "funding", "order": "lowest", "window": "%/yr"}]}},
             scope={"tf": "24h", "types": [], "where": []})
 TAKEN = f"{SHORT}-BNB-1794628800000"
 CHIP = ('<button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account">'
@@ -43,8 +47,8 @@ def _still(p):
 COMMON_SEEN = r"""() => { const bad = [];
   const arb = document.querySelector('.board .row[data-coin="ARB"]');
   if (arb && !arb.querySelector('.pill')) bad.push('markets: ARB without its word');
-  const v = document.querySelector('#oifilters .gview');
-  if (v && v.textContent.trim() !== 'My columns') bad.push('markets: view ' + v.textContent.trim());
+  const v = document.querySelector('#oithemes .on');
+  if (v && v.dataset.view !== 'positioning') bad.push('markets: view ' + v.dataset.view);
   if (document.querySelector('.irow[data-idea="TAKEN"],.erow[data-idea="TAKEN"]')) bad.push('ideas: the taken idea listed');
   const ai = document.querySelector('.irow[data-coin="ARB"]');
   if (ai && !ai.querySelector('.pill')) bad.push('ideas: ARB without its word');
@@ -203,10 +207,10 @@ def test_no_answer_in_3_s_the_product_s_setting_then_the_account_s_a_minute_late
     _filled(p)
     assert not p.query_selector(".oi-part") and "Portfolio" in p.inner_text("nav.desk")
     assert p.evaluate("getComputedStyle(document.querySelector('[data-oi-chip]')).visibility") == "hidden"
-    assert p.inner_text("#oifilters .gview").strip() == "Overview"                 # the product's setting
+    assert p.get_attribute("#oithemes .on", "data-view") == "overview"                 # the product's setting
     s.answer = (200, PART)
     p.clock.run_for(60_000)
-    p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
+    p.wait_for_function("document.querySelector('#oithemes .on').dataset.view==='positioning'", timeout=5000)
     assert p.query_selector(".top .achip") and not p.query_selector("[data-oi-chip]")
 
 
@@ -240,7 +244,7 @@ def test_a_session_ended_after_its_part_leaves_nothing_of_the_account(tmp_path, 
     assert p.query_selector(".top [data-oi-connect]")                       # the visitor's « Connect » in its place
     _filled(p)
     assert not p.query_selector(".board .row .pill") and "Portfolio" not in p.inner_text("nav.desk")
-    assert p.inner_text("#oifilters .gview").strip() == "Overview"
+    assert p.get_attribute("#oithemes .on", "data-view") == "overview"
 
 
 @pytest.mark.parametrize("first", ["part", "catalogue"])
@@ -275,7 +279,7 @@ def test_a_visitor_signed_in_meanwhile_gets_its_page_at_the_next_minute(tmp_path
     p.clock.run_for(61_000)
     p.wait_for_function("!!document.querySelector('.top .achip:not(.aconn)')", timeout=8000)
     _filled(p)
-    assert "Portfolio" in p.inner_text("nav.desk") and p.inner_text("#oifilters .gview").strip() == "My columns"
+    assert "Portfolio" in p.inner_text("nav.desk") and p.get_attribute("#oithemes .on", "data-view") == "positioning"
 
 
 def test_library_follows_are_the_latest_part_s_never_the_first_catalogue_s(tmp_path, browser):
@@ -367,7 +371,7 @@ def test_markets_takes_its_setting_from_the_part_only(tmp_path, browser, first):
     s.release()
     _filled(p)
     p.wait_for_timeout(300)
-    assert p.inner_text("#oifilters .gview").strip() == "My columns"
+    assert p.get_attribute("#oithemes .on", "data-view") == "positioning"
 
 
 def test_ideas_takes_its_follows_from_the_part_only(tmp_path, browser):
@@ -454,7 +458,7 @@ def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tm
 #: A CHANGE MADE HERE BEFORE ANY PART: a filter saved, a filter's save under way then saved or refused, views chosen
 #: (back to the opening's included) — each made while the minute's retry of the part is held
 CHANGES = {"filter-saved": "save", "filter-saving-then-saved": "saving-ok", "filter-saving-then-refused": "saving-no",
-           "filter-saving-never-answered": "saving-hung", "view": ("explore",), "view-and-back": ("explore", "overview")}
+           "filter-saving-never-answered": "saving-hung", "view": ("trend",), "view-and-back": ("trend", "overview")}
 
 
 def _reloaded(p):
@@ -523,7 +527,7 @@ def test_a_setting_changed_before_any_part_is_never_merged_the_page_read_anew(tm
             p.clock.run_for(1_000)
     _reloaded(p)
     #: READ ANEW: the part's setting as the server keeps it now, nothing of the page before
-    assert p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v,C.scope.tf];})()") == ["mine", 7, "24h"]
+    assert p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v,C.scope.tf];})()") == ["positioning", 7, "24h"]
 
 
 def test_a_view_chosen_is_kept_by_the_server_before_the_page_is_read_anew(tmp_path, browser):
@@ -593,7 +597,7 @@ def test_a_first_part_with_nothing_changed_here_is_taken_in_place(tmp_path, brow
     p.evaluate("window.__before = 1")
     s.answer = (200, PART)
     p.clock.run_for(57_000)
-    p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
+    p.wait_for_function("document.querySelector('#oithemes .on').dataset.view==='positioning'", timeout=5000)
     assert p.evaluate("window.__before") == 1
     assert p.evaluate("window.oiColumns.ctx().D.states.ARB") == "Long"
 

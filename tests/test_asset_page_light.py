@@ -27,7 +27,7 @@ def _saved(s, order, *, timeout=10.0, page=None) -> str:
     import time
     end = time.monotonic() + timeout
     while True:
-        got = columns.load(s.root)["columns"][0]["order"]
+        got = columns.view_columns(columns.load(s.root))[0]["order"]
         if got == order or time.monotonic() > end:
             return got
         #: THROUGH THE PAGE (Playwright's sync API): a route the test serves only answers while the test calls into it
@@ -151,7 +151,8 @@ def test_a_column_changed_on_another_device_reads_the_rest_before_the_pane_is_dr
     cfg = columns.load(s.root)
     cols = [dict(c) for c in columns.DEFAULT]
     cols[0] = {"metric": "funding", "order": "highest", "window": "%/yr"}
-    columns.save(s.root, {"columns": cols, "phone": 0, "v": cfg["v"]}, at_ms=2)   # another device, since
+    columns.save(s.root, {"view": "overview", "custom": {"overview": {"columns": cols}}, "views_v": cfg["views_v"]},
+                 at_ms=2)                                                            # another device, since
     assert "funding" not in {k.split("|")[0] for k in next(iter(_doc(page)["facts"].values()))["v"]}
     srv = Served(s, tmp_path)
     try:

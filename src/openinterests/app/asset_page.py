@@ -1605,7 +1605,7 @@ def market_pane(coin: str, *, capture, config, origin: "int | None", states: dic
                                         if columns.is_ideas(shown[i]) else
                                         columns.column(table, shown[i], states=states, hrefs=hrefs,
                                                        index=i, here=coin,
-                                                       scope=cfg.get("scope"), cats_read=cats)) if shown else "")
+                                                       scope=columns.scope_of(cfg), cats_read=cats)) if shown else "")
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, per=per,
                                       cats_read=cats, stale=stale, late_at=columns.late_at(capture),
                                       ideas=live, strategies=strategies, untraded=untraded, full=FACTS_PATH)

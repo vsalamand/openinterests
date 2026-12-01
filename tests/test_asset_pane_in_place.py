@@ -24,8 +24,8 @@ def _scene(tmp_path):
     """The scene, its column « Open interest $ » — a level every capture reads, never a change needing a base."""
     from openinterests.app import columns
     s = scene(tmp_path)
-    columns.save(s.root, {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0}, at_ms=1)
-    columns.save_scope(s.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
+    from tests.test_parcours_common import _kept_columns
+    _kept_columns(s.root)
     _candles(s)
     return s
 
