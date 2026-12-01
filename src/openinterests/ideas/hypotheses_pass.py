@@ -649,6 +649,24 @@ def hour_pass(root, *, now_ms: int, read, log=lambda *_a: None) -> dict:
 
 # -- the server's pre-send control (O59) ----------------------------------------------------------------------------
 
+def signal_bound(root, coin: str, identity: str, side) -> "str | None":
+    """THE BOUND « COPY TRADE »'S LIMIT MAY PASS AT (`manual.at_its_bound`; the same rule as an idea's, `Desk.
+    _at_its_bound`): the zone's worst price of the Ready `identity` of `coin` AS THE REGISTRY HOLDS IT — of this side,
+    not ended there, published (O68) —, else None: no pass. Files only, no price read: it decides nothing of the send,
+    which `pre_send` judges at the press and at the entry's own step."""
+    try:
+        x = hx.fold(registry.read(root, SYSTEM), coin).get(identity)
+        if x is None or x["ready"] is None or x["ended"] is not None or x["ready"].get("side") != side:
+            return None
+        if x["ready"].get("publishable") is not True:
+            return None
+        if ((x.get("trade") or {}).get("signal") or {}).get("universe") not in PUBLISHED_UNIVERSES:
+            return None
+        return str(D(x["ready"]["plan"]["worst"]))
+    except (OSError, KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+
+
 def pre_send(root, coin: str, identity: str, price, *, now_ms: int, candles) -> dict:
     """THE SERVER'S PRE-SEND CONTROL OF AN ORDER FROM A HYPOTHESIS (D6, D7; O59): `hypotheses.send_check` on the
     registry the passes wrote, the market's closed 1h and 4h candles up to `now_ms` (`candles(coin, interval, now_ms)`,
