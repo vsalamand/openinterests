@@ -138,6 +138,7 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     if not latest:
         logging.error("no capture: nothing to read")
         return 1
+    _outlook(root, now_ms=now_ms, latest=latest)
     #: AND ITS OWN SHARE OF THE MINUTE (`candles.PASS_SHARE`, the read budget's): the entries keep theirs while it reads
     t0, valued = time.monotonic(), []
     pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING, share=cd.PASS_SHARE, sleep=bounded(t0))
@@ -194,6 +195,24 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
     (logging.error if code else logging.info)("%s; weight %s", line, pacer.total)
     return code
+
+
+def _outlook(root, *, now_ms: int, latest: dict) -> None:
+    """THE DAY'S MARKET OUTLOOK (framing 84; Vincent, 2026-12-01, « Market Outlook, GO »), at the first pass from
+    05:00 UTC: computed on the capture this pass read and the Daily candles the engine's cache keeps — nothing read —,
+    written for the Home (`interpretation.FILE`). Before the markets, so that its instant is the pass's start; a failure
+    is logged and never stops the facts pass — the next pass computes it."""
+    from openinterests.market import interpretation as it
+    try:
+        if not it.due(it.load(root), now_ms=now_ms):
+            return
+        t = time.monotonic()
+        doc = it.write(root, now_ms=now_ms, latest=latest)
+        logging.info("market outlook: %s (%.1f s)", it.summary(doc), time.monotonic() - t)
+    except it.NotComputed as exc:
+        logging.warning("market outlook: not computed this pass (%s)", exc)
+    except Exception:                                   # noqa: BLE001 — the facts pass goes on without the Outlook
+        logging.exception("market outlook: not computed this pass")
 
 
 def _rows(root):
