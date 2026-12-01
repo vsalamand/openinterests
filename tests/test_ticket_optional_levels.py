@@ -383,7 +383,7 @@ def _ticket(tmp_path, monkeypatch, changes):
 
 def _labels(panel: str) -> list:
     body = re.sub(r"(?s)<template.*?</template>", "", panel.split('<div class="bact">')[0])
-    return re.findall(r'<div class="hr[^"]*"[^>]*><span>([^<]+)</span>', body)
+    return re.findall(r'<div class="hr[^"]*"[^>]*><span>([^<]+)(?:<button|</span>)', body)
 
 
 def _go_label(panel: str) -> str:
@@ -465,7 +465,9 @@ def test_4b_r8_a_signed_market_with_its_size_alone_is_pressable(tmp_path, monkey
     r = rows(panel)
     assert r["RR"] == "—" and r["Risk"].startswith("—") and r["Liq. price"].startswith("$")
     #: CRITERION 6 UNDER R8: the size typed, its value beside it
-    assert re.search(r'<input id="oiszi"[^>]* value="3(\.00)?"', panel) and re.search(r'<em class="szv">≈ \$3\d</em>', panel)
+    assert re.search(r'<input id="oiszi"[^>]* value="3(\.00)?"', panel) and re.search(r'<em class="szv">\$3\d</em>', panel)
+    #: its value at the price now, said beside « Size » (review 85's next lot), never « ≈ » before it
+    assert 'data-row="size"><span>Size<button type="button" class="oii" aria-label="More" data-tip="Estimated at the price now"' in panel
     plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
     assert why == "" and plan["stop"] is None and plan["target"] is None and "risk" not in plan
 
