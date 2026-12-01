@@ -50,14 +50,9 @@ Ce qui l'applique, sans dépendre de ce texte :
   droite ; `--ratified "<ses mots>" --ratified-head <la tête vue>` la libère, sur ses mots dans la conversation ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
 
-Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui chercherait à les contourner : l'agent tient le jeton
-GitHub et les clés SSH de Vincent, aucun contrôle côté client ou GitHub ne l'en sépare. Les vraies séparations sont son
-GO, son contrat de capital et les contrôles sur la machine (fiche de preuve, interrupteur, GO lu à chaque entrée).
+Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui chercherait à les contourner : l'agent tient le jeton GitHub et les clés SSH de Vincent, aucun contrôle côté client ou GitHub ne l'en sépare. Les vraies séparations sont son GO, son contrat de capital et les contrôles sur la machine (fiche de preuve, interrupteur, GO lu à chaque entrée).
 
-Vincent ne valide aucune commande : seul un geste destructeur réellement exécuté sur Mainnet lui demande un clic
-(`scripts/mainnet_guard.py`, test `test_cited_mainnet_commands_never_ask_run_ones_do`). Les fichiers s'écrivent par
-les outils d'édition, jamais par un heredoc.
-
+Vincent ne valide aucune commande : seul un geste destructeur réellement exécuté sur Mainnet lui demande un clic (`scripts/mainnet_guard.py`, test `test_cited_mainnet_commands_never_ask_run_ones_do`). Les fichiers s'écrivent par les outils d'édition, jamais par un heredoc.
 Une demande à Vincent se présente une fois, avec la liste du skill `qualite` (§7) ; ses mots seuls valident, un
 relecteur jamais. Changer cette ligne de partage ou ajouter un outil ou un plugin : présenté une fois (2026-11-26).
 
