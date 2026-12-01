@@ -2,11 +2,13 @@
 """THE ADMIN'S HYPOTHESIS REGISTRY — the registry and each hypothesis's page (A1, validated by Vincent on 2026-11-30,
 night: `openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md`), served to the operators only.
 
-    python scripts/machine/hypotheses_admin.py         # http://127.0.0.1:8792/hypotheses/
+    OI_NETWORK=testnet python scripts/machine/hypotheses_admin.py    # http://127.0.0.1:8792/hypotheses/
 
 WHO REACHES IT: whoever holds an SSH key of the machine — the operators —, through the tunnel
-(`deploy/dashboard-tunnel.sh`). It listens on 127.0.0.1 ONLY, a fixed address, never a setting; no Caddy site, no
-public port, no other service forwards to it. It answers a request named for this machine's loopback only (its `Host`):
+(`deploy/dashboard-tunnel.sh` on Testnet; on Mainnet `ssh -L 9792:127.0.0.1:9792`). It listens on 127.0.0.1 ONLY, a
+fixed address, never a setting: its port is its network's (`PORTS`, the unit's `OI_NETWORK`; Mainnet's the Testnet one
+plus 1000, as every Mainnet port, `deploy/mainnet/units.py`); no Caddy site, no public port, no other service forwards
+to it. It answers a request named for this machine's loopback only (its `Host`):
 a page of another site, in the operator's browser, that rebinds its own name to 127.0.0.1 is refused.
 
 WHAT IT DOES: GET and HEAD, nothing else — it reads the files the hypotheses' passes write under `OI_MOMENTUM_DIR`
@@ -31,8 +33,12 @@ from openinterests.ideas import hypothesis_registry as hr  # noqa: E402
 from openinterests.market import kept_candles  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
-#: THE ONE ADDRESS IT LISTENS ON — the loopback, never a setting
-HOST, PORT = "127.0.0.1", 8792
+#: THE ONE ADDRESS IT LISTENS ON — the loopback, never a setting — AND ITS PORT BY NETWORK, never a setting either
+#: (Trade Signals on Mainnet, openinterests-reviews 81, DECISIONS-2026-11-30.md, 2026-12-01: Mainnet's the Testnet one
+#: plus 1000, as `deploy/mainnet/units.py` renders every Mainnet port; `deploy/mainnet-env.sh`, LOCAL_PORTS, checks it
+#: on the loopback)
+HOST = "127.0.0.1"
+PORTS = {"testnet": 8792, "mainnet": 9792}
 #: THE NAMES A REQUEST MAY CARRY IN ITS `Host`: this machine's loopback (the tunnel brings the operator's own)
 LOOPBACK = {"127.0.0.1", "localhost", "[::1]"}
 #: THE QUERY THE REGISTRY READS, nothing else kept
@@ -133,6 +139,14 @@ def handler_for(root: Path, clock=time.time):
     return Handler
 
 
+def address(environ) -> tuple:
+    """`(HOST, its network's port)`: the network the unit declares (`OI_NETWORK`), else PilotRefusal — never a default."""
+    net = environ.get("OI_NETWORK", "")
+    if net not in PORTS:
+        raise PilotRefusal(f"OI_NETWORK is {net!r}: neither testnet nor mainnet")
+    return HOST, PORTS[net]
+
+
 def main(argv=None, environ=None, serve=True) -> int:
     argv = sys.argv[1:] if argv is None else argv
     environ = os.environ if environ is None else environ
@@ -142,11 +156,12 @@ def main(argv=None, environ=None, serve=True) -> int:
         refuse_keys(dict(environ))
         if not environ.get("OI_MOMENTUM_DIR"):
             raise PilotRefusal("missing ['OI_MOMENTUM_DIR']")
+        host, port = address(environ)
     except PilotRefusal as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
-    server = ThreadingHTTPServer((HOST, PORT), handler_for(Path(environ["OI_MOMENTUM_DIR"])))
-    print(f"hypotheses admin: http://{HOST}:{PORT}{ah.BASE}", file=sys.stderr)
+    server = ThreadingHTTPServer((host, port), handler_for(Path(environ["OI_MOMENTUM_DIR"])))
+    print(f"hypotheses admin: http://{host}:{port}{ah.BASE}", file=sys.stderr)
     if serve:
         server.serve_forever()
     server.server_close()

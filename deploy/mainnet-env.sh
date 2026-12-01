@@ -55,7 +55,8 @@
 # own — two pollers on one token take each other's updates) are Vincent's to put; read here by name and digest only.
 #
 # HOW IT IS REACHED: by its public name only (the wallet signs that origin). The SSH tunnel stays Testnet's and the
-# admin's (deploy/dashboard-tunnel.sh); 127.0.0.1:9787 answers on the machine, for checks.
+# admin's (deploy/dashboard-tunnel.sh); 127.0.0.1:9787 answers on the machine, for checks. The hypotheses' Admin listens
+# on 127.0.0.1:9792 only, read by an operator's own tunnel (`ssh -L 9792:127.0.0.1:9792`); `check` fails if it is exposed.
 set -euo pipefail
 #: NO PYTHON RUN BY THIS SCRIPT WRITES BYTECODE (Codex adversarial review of 1bb6f63e): the release is root's and the
 #: Mainnet GO's check refuses a cache in it — the settings' check, run as root after the build, wrote some
@@ -94,8 +95,11 @@ UP_S="${OI_MAINNET_UP_S:-120}"
 STEADY_S="${OI_MAINNET_STEADY_S:-10}"
 BEFORE="$BACKUP/before.txt"
 PERMANENT=(approval strategy-editor dashboard)
+#: THE BREAK / BOUNCE ENGINE, READING ONLY (Trade Signals on Mainnet, Vincent, 2026-12-01): its hourly pass by its timer,
+#: its Admin on the loopback (9792, in LOCAL_PORTS) — no settings file, no key, no order (deploy/mainnet/units.py)
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
-         momentum-capture.timer spot-trades.timer strategies-scan.path heartbeat.timer ssh-keys.timer)
+         momentum-capture.timer spot-trades.timer strategies-scan.path heartbeat.timer ssh-keys.timer
+         hypotheses.timer hypotheses-admin.service)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
@@ -107,7 +111,7 @@ HOSTS=(openinterests.trade www.openinterests.trade app.openinterests.trade sign.
 #: of $LANDINGS named by its commit — root's, read by all, written by this script only
 LANDING="${OI_MAINNET_LANDING:-$SRV/landing}"
 LANDINGS="$SRV/landings"
-LOCAL_PORTS="9787 9789 9790 9791"
+LOCAL_PORTS="9787 9789 9790 9791 9792"
 
 #: THIS SCRIPT, FOR `replace`: it runs its own `switch` as a child
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
@@ -124,12 +128,12 @@ refuse() { echo "mainnet: REFUSED — $*" >&2; exit 1; }
 applied() { [ -f "$BEFORE" ]; }
 unit() { echo "openinterests-mainnet-$1"; }
 #: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
-#: `prepare`). Only the SSH keys' check may be absent — a release older than it (041e683f) is applied, checked and
-#: replaced without it, `replace`'s way back never blocked; every other unit, and any unit when the folder is unread,
-#: is required, never skipped (relecteur, second pass)
+#: `prepare`). Only the SSH keys' check and the Break / Bounce engine's units may be absent — a release older than them
+#: (041e683f; e16b722c) is applied, checked and replaced without them, `replace`'s way back never blocked; every other
+#: unit, and any unit when the folder is unread, is required, never skipped (relecteur, second pass)
 carried() {
   local rel="${2:-$SRV/current}"
-  case "$1" in ssh-keys.*) ;; *) return 0 ;; esac
+  case "$1" in ssh-keys.*|hypotheses.*|hypotheses-admin.*) ;; *) return 0 ;; esac
   [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]
 }
 PRE_REFUSED=0

@@ -39,6 +39,7 @@ from openinterests.market import candles as cd
 from openinterests.market import capture as cap
 from openinterests.market import daily_cache, kept_candles
 from openinterests.market import market_reading as mr
+from openinterests.market.series_break import since_break
 
 from . import hypotheses as hx
 from . import pivot4h, registry, system_rules
@@ -171,9 +172,12 @@ def candles_at(root, coin: str, *, now_ms: int, read) -> dict:
         daily = daily_cache.reader(root, read)(coin, "1d", start, now_ms, renew=False)
     except cd.Unavailable as exc:
         raise NotRead(f"candles not read: {exc}") from None
-    return {"hourly": [k for k in hours if k["t"] + H <= now_ms],
-            "four_hours": [k for k in fours if k["t"] + H4 <= now_ms],
-            "daily": [k for k in daily if k["t"] + DAY <= now_ms]}
+    #: EACH SERIES READ FROM AFTER ITS LAST BREAK (Vincent, 2026-12-01, « ok »: Markets' cut, #1617, `series_break`):
+    #: a split Hyperliquid never adjusts — xyz:SNDK by 8 — is no move; across it a Daily trend and a Daily ATR are false
+    #: (two Watching SNDK born so on Testnet). Read as a market listed then: what needs a longer history is not read
+    return {"hourly": since_break(coin, [k for k in hours if k["t"] + H <= now_ms])[0],
+            "four_hours": since_break(coin, [k for k in fours if k["t"] + H4 <= now_ms])[0],
+            "daily": since_break(coin, [k for k in daily if k["t"] + DAY <= now_ms])[0]}
 
 
 def capture_line(root, coin: str, capture_then: "dict | None", universe) -> tuple:
