@@ -65,3 +65,32 @@ def test_the_guard_reads_a_selection_through_its_variable():
     text = ('MARKS="browser and not sdk_contract"\nMARKS="$MARKS and not journey"\npython -m pytest x -m "$MARKS" -m journey\n'
             "  # `-m sdk_contract` on the whole tree, a comment\n")
     assert selections(text) == ["browser and not sdk_contract", "journey"]
+
+
+#: THE RETIRED BUILDER'S FIXTURES: every test that takes them is marked (CI of #1625, run 46734719370: one test of
+#: test_min_rr_at_entry.py took the Builder's `page`, unmarked, and failed at its setup on the Home's redirect)
+RETIRED_FIXTURES = {"tests.test_strategies_builder_v2": {"page", "confirmation_page"},
+                    "tests.test_strategies_builder_v4": {"page"}}
+
+
+def test_every_test_taking_a_retired_builder_fixture_is_marked():
+    import ast
+    unmarked = []
+    for path in sorted((ROOT / "tests").glob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        taken = set()
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module in RETIRED_FIXTURES:
+                taken |= {a.asname or a.name for a in node.names} & RETIRED_FIXTURES[node.module]
+        if path.stem in {m.split(".")[1] for m in RETIRED_FIXTURES}:
+            taken |= RETIRED_FIXTURES["tests." + path.stem]
+        if not taken:
+            continue
+        whole = any(isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "pytestmark" for t in n.targets)
+                    and "retired" in ast.unparse(n.value) for n in tree.body)
+        for node in tree.body:
+            if (isinstance(node, ast.FunctionDef) and node.name.startswith("test_") and not whole
+                    and taken & {a.arg for a in node.args.args}
+                    and not any("retired" in ast.unparse(d) for d in node.decorator_list)):
+                unmarked.append(f"{path.name}::{node.name}")
+    assert unmarked == []

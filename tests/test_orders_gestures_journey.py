@@ -367,7 +367,13 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
     #: CRITERION 4: Markets, Watchlist, Portfolio and another market's page
     for page in ("/", "/watchlist/", "/portfolio/", "/asset/btc/"):
         p.goto(stack.origin + page)
-        p.wait_for_selector(".top .posb", timeout=15000)
+        try:
+            p.wait_for_selector(".top .posb", timeout=15000)
+        except Exception as e:
+            #: SAID WHERE AND WHAT, if it ever times out again (CI of #1625, run 46734719370, [400], cause not proven:
+            #: it passes on this Mac): the page asked, the address reached and the top bar as it stood
+            top = p.evaluate("(() => { const t = document.querySelector('.top'); return t ? t.outerHTML : 'no .top'; })()")
+            raise AssertionError(f"no positions button on {page} (at {p.url}): {top[:1500]}") from e
         assert " ".join(p.inner_text(".top .posb").split()).startswith("1 position " if width >= 900 else "1 ")
         assert not p.is_visible(".top .ttl")
         assert p.inner_text(".top .avl i") == "Available" and "oiban" not in p.content()

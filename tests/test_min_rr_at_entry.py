@@ -155,6 +155,7 @@ def test_the_builder_s_risk_section_has_the_row():
     assert row[1:3] == ["Minimum RR at entry", "number"]
 
 
+@pytest.mark.retired
 @pytest.mark.render
 @pytest.mark.parametrize("page", [400, 1280], indirect=True)
 def test_the_builder_types_it_into_the_draft_and_empties_it(page):

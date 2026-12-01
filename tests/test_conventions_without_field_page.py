@@ -33,6 +33,7 @@ def _shot(p, name):
         p.screenshot(path=os.path.join(os.environ["SHOTS"], f"{name}-{p.viewport_size['width']}.png"))
 
 
+@pytest.mark.retired
 def test_the_plan_counts_no_candles_and_the_invalidation_is_one_choice(page):  # noqa: F811
     p, root = page
     p.locator("#rsec-plan").scroll_into_view_if_needed()
@@ -52,6 +53,7 @@ def test_the_plan_counts_no_candles_and_the_invalidation_is_one_choice(page):  #
     assert "Daily close under C" in p.inner_text("#binv")
 
 
+@pytest.mark.retired
 def test_the_confirmation_sheet_has_no_wait_and_the_exit_no_time_exit(page):  # noqa: F811
     p, _root = page
     #: THE CONFIRMATION'S OWN SECTION (lot B11): its sheet opened by + Add
