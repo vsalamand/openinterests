@@ -208,6 +208,12 @@ les écrans :
 - **S'arrêter** quand les critères du stade sont démontrés et qu'aucun défaut matériel ne reste ouvert. La recherche
   d'une meilleure note ne justifie pas une nouvelle passe ; une nouvelle revue seulement si une correction change ce
   qu'un utilisateur voit ou risque.
+- **Une revue qui reste basse renvoie au dessin, jamais à Vincent** (Vincent, 2026-12-01, sur un Market Outlook présenté
+  après une seconde passe à 2,5/5 : « Je ne comprend pas qu'on s'arrete à 2,5/5. Incroyable »). « Deux passes au plus »
+  borne les relectures d'une même version, pas la qualité exigée : si la dernière passe laisse un défaut matériel ou une
+  note faible pour l'utilisateur, l'écran repart en conception (autres formats, comparés à nos références), puis passe
+  une nouvelle revue sur la nouvelle version. On présente un écran dont aucun défaut matériel ne reste ouvert — la note
+  est une appréciation, pas un objectif, mais une note basse n'est jamais présentable telle quelle.
 - **Deux passes sur un document sans changement pour l'utilisateur : s'arrêter**, puis prototyper ou mesurer sur les
   données d'usage ; un défaut du produit en service trouvé en chemin part seul, tout de suite, test d'abord.
 - **Fermer explicitement** chaque objection : « fermée par … », après l'avoir reproduite (skill `qualite`, §1 « Ce que
@@ -234,6 +240,15 @@ et le sort des constats.
   la cohérence entre surfaces, le fonctionnement et la solidité des preuves. Pour chaque promesse importante, il cherche
   un contre-exemple réaliste et vérifie que les preuves couvrent réellement la promesse. Il distingue fait démontré,
   hypothèse et information non vérifiée.
+- **L'ergonomie, sur chaque écran nouveau ou modifié** (Vincent, 2026-12-01 : « je veux dire sur tous les nouveaux
+  ecrans et ceux que tu modifies pour la revue d'ergonomie ») : il juge en product designer exigeant, contre des produits
+  de référence nommés, d'abord ceux du benchmark du projet (`openinterests-reviews/78-discovery-retail/REFERENCES.md` :
+  pump.fun, Fomo, l'app Hyperliquid ; Vincent, 2026-12-01 : « appuie-toi sur les apps qu'on a déjà benchmark »), puis
+  Binance, TradingView, Coinglass, Robinhood, Revolut, Coinbase ; Linear, Stripe, Vercel pour l'Admin, le parcours geste par geste (ouvrir, comprendre, choisir, agir, revenir), la hiérarchie (ce que
+  l'œil lit d'abord), les proportions et l'équilibre visuel (taille relative des mots, des chiffres, des barres et des
+  marges ; captures regardées à l'échelle 1, jamais réduites) et, pour chaque élément affiché, la question « sert-il une décision ? » — une cellule ne porte que
+  son chiffre (le titre dit la métrique), une source ou une précision secondaire vit derrière un ⓘ, rien de décoratif ni
+  de redondant. Un ancien mandat ne justifie pas un élément inutile : la décision la plus récente de Vincent fait foi.
 - **Ce qu'il rend :** seulement les constats qui peuvent changer la décision, et sa note. Aucun quota d'objections.
 - **Ensuite, le builder :** reproduit chaque objection (un rapport d'agent est une déclaration), corrige en autonomie les
   défauts ordinaires fondés avec leur preuve, et s'arrête selon le §7 — sans rejouer les surfaces inchangées.

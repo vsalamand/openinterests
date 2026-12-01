@@ -211,3 +211,21 @@ def test_ordinary_coordination_messages_go(message):
 @pytest.mark.parametrize("prompt", ["Review the diff and list what to fix.", "Explain how to build the devbox."])
 def test_a_description_of_what_to_fix_asks_nothing(prompt):
     assert G.refused({"prompt": prompt, "subagent_type": "general-purpose"}) is None
+
+
+@pytest.mark.parametrize("prompt", [
+    "Cadrage : openinterests-reviews/77-trade-like-a-machine/. Construis les maquettes de Markets à 1 280 et 400 px.",
+    "Framing: openinterests-reviews/81-trading-intelligence/. Build the Admin pages, screens at 1280 and 400 px.",
+    "Cadrage : openinterests-reviews/83-couverture-flux/. Corrige l'écran de la page d'actif.",
+])
+def test_a_build_of_screens_that_does_not_name_the_product_ux_review_is_refused(prompt):
+    """Vincent, 2026-12-01: « une regle ne suffit pas puisque tu ne les suis pas. Il faut que ce soit trigger
+    automatiquement » — seven mockup lots went out without `revue-produit-ux`, their briefs never naming it."""
+    assert G.refused({"prompt": prompt}) == G.SAID_UX
+    assert G.refused({"prompt": prompt + " Puis la skill revue-produit-ux, sa note sur 5."}) is None
+    assert G.refused_message({"to": "a1", "message": prompt}) == G.SAID_UX
+
+
+def test_a_build_without_screens_needs_no_product_review():
+    assert G.refused({"prompt": "Cadrage : openinterests-reviews/81-trading-intelligence/. Build the 4h pass and its "
+                                "capture file."}) is None

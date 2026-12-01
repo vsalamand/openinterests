@@ -48,7 +48,8 @@ def test_no_label_event_runs_or_skips_a_job():
             cond = str(step.get("if", ""))
             assert "labels" not in cond and ".draft" not in cond, cond
     assert y["jobs"]["journeys"]["if"] == ("${{ always() && (needs.select.outputs.journeys != 'NONE' || "
-                                           "needs.select.outputs.browser != 'NONE') }}")
+                                           "needs.select.outputs.browser != 'NONE' || "
+                                           "needs.select.outputs.render != 'NONE') }}")
 
 
 STUB = r"""#!/usr/bin/env bash

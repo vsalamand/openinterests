@@ -8,7 +8,8 @@ net, never the capital's guarantee.
     python3 scripts/ci_select.py --base <sha>             the test files, one line, space-separated — or ALL
     python3 scripts/ci_select.py --base <sha> --journeys  the selected files holding a journey — or ALL, or NONE
     python3 scripts/ci_select.py --base <sha> --browser   the changed test files that drive a browser — or NONE
-    python3 scripts/ci_select.py --base <sha> --outputs   the three, as `files=…`, `journeys=…`, `browser=…` lines
+    python3 scripts/ci_select.py --base <sha> --outputs   the three, as `files=…`, `journeys=…`, `browser=…` lines,
+                                                          and the selected render files, `render=…`
     python3 scripts/ci_select.py --replay <prs.json>      November's PRs replayed on today's tree (`gh pr list --json
                                                           headRefName,files`): categories and shares of the suite
 
@@ -20,7 +21,8 @@ THE RULE: a test file is selected when it depends on the changed file
 1. directly;
 2. or through a module OF THE SAME PACKAGE (src/openinterests/<package>/) that depends on it, at any depth;
 3. and, in both cases, through the test modules it imports, at any depth (scenes, doubles, shared helpers).
-Unchanged beside it: a changed test file plays itself (its browser tests in the journeys job); a changed pinned
+Unchanged beside it: a changed test file plays itself (its browser tests in the journeys job), a selected file
+holding a render test plays its render tests there too; a changed pinned
 reference plays every reference test; THE CAPITAL CORE (`CORE`) plays on every PR; what rules every test (`EVERY`)
 pays ALL.
 
@@ -64,6 +66,8 @@ TEST_FILE = re.compile(r"^tests/(.+/)?test_[^/]+\.py$")
 JOURNEY = re.compile(r"\bmark\.journey\b")
 #: A TEST FILE THAT DRIVES A BROWSER (tests/conftest.py marks `browser` from the code): Playwright, or a render test
 BROWSER = re.compile(r"playwright|\bmark\.render\b")
+#: A TEST FILE HOLDING A RENDER TEST: marked `render` in its file (one test, or the module)
+RENDER = re.compile(r"\bmark\.render\b")
 #: THE GRAPH'S PYTHON FILES
 GRAPHED = ("src/", "tests/", "scripts/", "deploy/")
 #: A NAME SHORT ENOUGH TO APPEAR BY CHANCE NAMES NOTHING (the replay's thresholds, CADRAGE-r3 §2.2)
@@ -255,6 +259,22 @@ def browser(paths: list, graph: "Graph | None" = None) -> "list | str":
             and BROWSER.search(graph.helpers_text(p))] or "NONE"
 
 
+def render(paths: list, graph: "Graph | None" = None, *, selected=None) -> "list | str":
+    """What the journeys job plays with `-m "render and not journey and not sdk_contract"`: THE SELECTED FILES HOLDING A
+    RENDER TEST (`mark.render`), the capital core and the changed browser files apart (they play whole above). A red
+    proof, 2026-12-01 (#1612 at 58021c7a): three render tests of `tests/test_entry_choice_page.py`, selected for a change
+    of `market/chart.py`, played by no lane of the PR — the fast lane deselects `render`, the journeys lane played
+    journeys and changed browser tests only. A selection of ALL plays them all (ALL): what rules every test rules them
+    too. NONE when none."""
+    graph = graph or Graph()
+    got = selected if selected is not None else select(paths, graph, said=lambda _p: None)
+    if got == "ALL":
+        return "ALL"
+    changed = browser(paths, graph)
+    changed = set() if changed == "NONE" else set(changed)
+    return [f for f in got if f not in CORE and f not in changed and RENDER.search(graph.texts.get(f, ""))] or "NONE"
+
+
 def _line(got) -> str:
     return got if isinstance(got, str) else " ".join(got)
 
@@ -320,6 +340,7 @@ def main(argv=None) -> int:
         print(f"files={_line(got)}")
         print(f"journeys={_line(journeys(paths, graph, selected=got))}")
         print(f"browser={_line(browser(paths, graph))}")
+        print(f"render={_line(render(paths, graph, selected=got))}")
     elif a.journeys:
         print(_line(journeys(paths, graph)))
     elif a.browser:

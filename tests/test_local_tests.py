@@ -164,8 +164,8 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
     """A RED PROOF, 2026-12-01 (#1612 at 58021c7a): `local_tests.py` green, the proof red on
     `tests/test_entry_choice_page.py`. It renders its pages through `tests/journey_scene.py`, a helper that is no
     `test_*` module and imports `openinterests.market.chart`: the direct rule picked neither. A change to the module
-    picks every test file importing a helper of `tests/` that imports it. The file picked, its `render` tests run with
-    `--journeys` only, the rest of the time said left to CI (`test_the_browser_tests_left_to_ci_are_said`)."""
+    picks every test file importing a helper of `tests/` that imports it. The file picked, its `render` tests run here
+    with `--journeys`, otherwise in the PR's journeys lane, said (`test_the_browser_tests_left_to_ci_are_said`)."""
     got = set(L.concerned(["src/openinterests/market/chart.py"]))
     assert "tests/test_entry_choice_page.py" in got
     tests = L.ROOT / "tests"
@@ -178,19 +178,14 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
     assert users and users <= got, sorted(users - got)
 
 
-@pytest.mark.parametrize("path", ["src/openinterests/market/chart.py", "src/openinterests/app/asset_page.py",
-                                  "scripts/deliver.py"])
-def test_the_local_selection_holds_what_ci_selects_for_the_same_change(path):
-    """« Green here » means green on what CI plays: the selection holds `scripts/ci_select.py`'s, its graph reused."""
-    ci = _ci_select().select([path], said=lambda _p: None)
-    assert isinstance(ci, list) and set(ci) <= set(L.concerned([path]))
-
-
-def test_a_path_ci_pays_the_whole_suite_for_plays_its_graph_here_and_says_so(capsys):
-    """Never the whole suite on this Mac (Vincent, 2026-11-21): the tests the graph ties to it, the difference said."""
-    got = L.concerned(["scripts/ci_select.py"])
-    assert "tests/test_ci_budget.py" in got and len(got) < len(list((L.ROOT / "tests").glob("test_*.py"))) / 2
-    assert "whole suite for scripts/ci_select.py" in capsys.readouterr().err
+@pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
+                                       ("src/openinterests/app/asset_page.py", 60), ("scripts/deliver.py", 5)])
+def test_the_local_selection_stays_targeted(path, most):
+    """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
+    rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
+    `tests/` alone keep it near the direct rule — the rest plays in the PR."""
+    got = L.concerned([path])
+    assert len(got) <= most, len(got)
 
 
 def test_a_document_pays_no_graph_only_the_tests_that_name_it():
@@ -214,5 +209,5 @@ def test_the_browser_tests_left_to_ci_are_said(monkeypatch, capsys):
     monkeypatch.setattr(L, "concerned", lambda paths: ["tests/test_entry_choice_page.py", "tests/test_local_tests.py"])
     assert L.main(["--dry"]) == 0
     out = capsys.readouterr().out
-    assert "browser tests of 1 of them left to CI" in out and "--journeys" in out
+    assert "browser tests of 1 of them left to the PR's journeys lane" in out and "--journeys" in out
     assert L.left_to_ci(["tests/test_entry_choice_page.py"], ["tests/test_entry_choice_page.py"]) == []

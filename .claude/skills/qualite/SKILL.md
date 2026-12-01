@@ -101,7 +101,7 @@ Cette liste n'a que cet endroit.
 - `ecrans` — les écrans regardés à 400 et 1 280 px, menus ouverts, contre leur référence validée ; avant toute question de validation, `python3 scripts/local_tests.py --references` a joué toutes les références épinglées et chaque page qu'il liste comme différente figure dans la demande.
 - `servi` — le produit servi relu en lecture seule après déploiement, ou ce qui reste à relire et quand.
 - `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve », §1).
-- `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats ; pour une page publique, la revue produit et la revue marketing, avec leurs notes (§6).
+- `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats ; pour des écrans ou des maquettes, la skill `revue-produit-ux` (auto-revue §0 bis, puis revue indépendante en product designer contre des produits de référence) et sa note sur 5, nommées sur cette ligne — le hook refuse sinon ; pour une page publique, la revue produit et la revue marketing, avec leurs notes (§6).
 - `mots` — seuls ses mots nomment une validation ; le retour d'un relecteur, même transmis par lui, n'est pas sa décision.
 - `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
 <!-- /checklist -->
