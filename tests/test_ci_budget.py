@@ -54,10 +54,11 @@ def test_the_journeys_are_decided_by_the_selection_and_skipped_when_none():
     """Lot 2 of discovery 79: `select` decides; the journeys' parts start with the fast suite, never after it."""
     f, _ = _flow(TESTS)
     select, part, verdict = f["jobs"]["select"], f["jobs"]["journey"], f["jobs"]["journeys"]
-    assert {"journeys", "browser", "files", "heavy", "lane"} <= set(select["outputs"])
+    assert {"journeys", "browser", "render", "files", "heavy", "lane"} <= set(select["outputs"])
     lane = _run(select, "Decide the lane from the paths the change touches")
     assert 'scripts/ci_select.py --base "$BASE" --outputs' in lane
-    cond = "needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE'"
+    cond = ("needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE' || "
+            "needs.select.outputs.render != 'NONE'")
     assert part["needs"] == "select" and part["if"] == cond
     assert f["jobs"]["fast"]["needs"] == "select"                       # together, never one after the other
     assert verdict["if"] == "${{ always() && (" + cond + ") }}"
@@ -415,9 +416,9 @@ def test_a_python_file_the_analysis_cannot_read_pays_everything(tmp_path):
 
 def test_a_changed_browser_test_is_played_by_the_journeys_job():
     """Codex framing review, 2026-11-26: a changed browser test that is no journey was played by no PR job."""
-    got = ci_select.browser(["tests/test_markets_columns_browser.py", "tests/test_pr_says.py"], _graph())
-    assert "tests/test_markets_columns_browser.py" in got and "tests/test_pr_says.py" not in got
-    assert ci_select.browser(["tests/test_pr_says.py"], _graph()) == "NONE"
+    assert ci_select.browser(["tests/test_markets_columns_browser.py", "tests/test_pr_says.py"], _graph()) == [
+        "tests/test_markets_columns_browser.py"]
+    assert ci_select.browser(["tests/test_pr_says.py", "src/openinterests/app/ui.py"], _graph()) == "NONE"
     f, _ = _flow(TESTS)
     step = next(s for s in f["jobs"]["journey"]["steps"] if s.get("name") == "The journeys in a browser, part ${{ matrix.shard }}")
     run = step["run"]
@@ -428,20 +429,26 @@ def test_a_changed_browser_test_is_played_by_the_journeys_job():
 def test_the_render_tests_of_the_selection_play_in_the_pr():
     """A RED PROOF, 2026-12-01 (#1612 at 58021c7a): a change of `market/chart.py` selected
     `tests/test_entry_choice_page.py`, whose tests are all `render` tests — the fast lane deselects them, the journeys
-    lane played only journeys and changed browser tests: three of them failed in the nightly proof first. The selected
-    files holding a render test now play their browser tests in the journeys job; the capital core apart; a selection
-    of ALL leaves them to the proof."""
+    lane played journeys and changed browser tests only: three of them failed in the nightly proof first. The selected
+    files holding a render test play their render tests in the journeys job; the capital core and the changed browser
+    files apart; a selection of ALL leaves them to the proof."""
     g = _graph()
-    got = ci_select.browser(["src/openinterests/market/chart.py"], g)
+    got = ci_select.render(["src/openinterests/market/chart.py"], g)
     assert "tests/test_entry_choice_page.py" in got and not set(ci_select.CORE) & set(got)
     assert all(ci_select.RENDER.search(g.texts[f]) for f in got)
-    assert ci_select.browser(["tests/conftest.py"], g) == "NONE"
-    #: THE JOURNEYS JOB PLAYS THEM, its parts counting them
+    changed = "tests/test_entry_choice_page.py"
+    assert changed not in ci_select.render([changed], g) and changed in ci_select.browser([changed], g)
+    assert ci_select.render(["tests/conftest.py"], g) == "NONE"
+    #: THE JOURNEYS JOB PLAYS THEM, collected by the inventory, counted in its parts
     f, _ = _flow(TESTS)
     lane = _run(f["jobs"]["select"], "Decide the lane from the paths the change touches")
-    assert "NB=$(echo \"$B\" | wc -w)" in lane and "n=$(( NB + " in lane
+    assert "render=NONE" in lane and 'n=$(( $(words "$J") + $(words "$R") ))' in lane
+    marks = '-m "render and not journey and not sdk_contract"'
     step = next(s for s in f["jobs"]["journey"]["steps"] if s.get("name") == "The journeys in a browser, part ${{ matrix.shard }}")
-    assert step["env"]["CHANGED_BROWSER"] == "${{ needs.select.outputs.browser }}" and "$CHANGED_BROWSER $OUT" in step["run"]
+    assert step["env"]["RENDER"] == "${{ needs.select.outputs.render }}"
+    assert "python -m pytest $RENDER $OUT" in step["run"] and marks in step["run"]
+    inventory = _run(f["jobs"]["inventory"], "Collect the selection, lane by lane")
+    assert "python -m pytest $RENDER --collect-only" in inventory and marks in inventory
 
 
 def test_a_journey_played_by_the_journeys_step_is_not_played_again_by_the_changed_browser_step():

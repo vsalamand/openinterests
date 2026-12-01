@@ -53,6 +53,7 @@ jobs:
       files: ${{ steps.lane.outputs.files }}
       journeys: ${{ steps.lane.outputs.journeys }}
       browser: ${{ steps.lane.outputs.browser }}
+      render: ${{ steps.lane.outputs.render }}
       fast_k: ${{ steps.lane.outputs.fast_k }}
       fast_parts: ${{ steps.lane.outputs.fast_parts }}
       journey_k: ${{ steps.lane.outputs.journey_k }}
@@ -107,11 +108,11 @@ jobs:
           # (`workflow_dispatch`) plays the fast suite and the journeys only: it proves no commit for Mainnet.
           # An error of the selection fails this step (set -e): never a silent « nothing to test ».
           if [ "$LANE" = docs ]; then
-            printf 'files=NONE\njourneys=NONE\nbrowser=NONE\n' > /tmp/selected
+            printf 'files=NONE\njourneys=NONE\nbrowser=NONE\nrender=NONE\n' > /tmp/selected
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             python3 scripts/ci_select.py --base "$BASE" --outputs > /tmp/selected
           else
-            printf 'files=ALL\njourneys=ALL\nbrowser=NONE\n' > /tmp/selected
+            printf 'files=ALL\njourneys=ALL\nbrowser=NONE\nrender=NONE\n' > /tmp/selected
           fi
           cat /tmp/selected >> "$GITHUB_OUTPUT"
           SELECT_FILES=$(sed -n 's/^files=//p' /tmp/selected)
@@ -120,12 +121,12 @@ jobs:
           # a small selection stays in one; every test lands in exactly one part (tests/proof_plugin.py, `--shard`)
           parts() { printf '['; seq -s, 1 "$1" | tr -d '\n'; printf ']'; }
           F=$(sed -n 's/^files=//p' /tmp/selected); J=$(sed -n 's/^journeys=//p' /tmp/selected)
-          B=$(sed -n 's/^browser=//p' /tmp/selected)
           if [ "$F" = ALL ]; then NF=4; elif [ "$F" = NONE ]; then NF=1; else n=$(echo "$F" | wc -w); NF=$(( n < 12 ? 1 : n < 60 ? 2 : 3 )); fi
-          # the journeys job also plays the browser tests of the selected render files (scripts/ci_select.py, `browser`):
-          # its parts count both lists
-          NB=0; if [ "$B" != NONE ]; then NB=$(echo "$B" | wc -w); fi
-          if [ "$J" = ALL ]; then NJ=4; elif [ "$J" = NONE ] && [ "$NB" -eq 0 ]; then NJ=2; else n=$(( NB + $([ "$J" = NONE ] && echo 0 || echo "$J" | wc -w) )); NJ=$(( n < 4 ? 1 : n < 10 ? 2 : 4 )); fi
+          # the journeys job also plays the render tests of the selection (scripts/ci_select.py, `render`): its parts
+          # count the journey files and the render files
+          R=$(sed -n 's/^render=//p' /tmp/selected)
+          words() { if [ "$1" = NONE ]; then echo 0; else echo "$1" | wc -w; fi; }
+          if [ "$J" = ALL ]; then NJ=4; elif [ "$J" = NONE ] && [ "$R" = NONE ]; then NJ=2; else n=$(( $(words "$J") + $(words "$R") )); NJ=$(( n < 4 ? 1 : n < 10 ? 2 : 4 )); fi
           echo "fast_k=$NF" >> "$GITHUB_OUTPUT"; echo "fast_parts=$(parts $NF)" >> "$GITHUB_OUTPUT"
           echo "journey_k=$NJ" >> "$GITHUB_OUTPUT"; echo "journey_parts=$(parts $NJ)" >> "$GITHUB_OUTPUT"
           NH=$(( $(echo $HEAVY | wc -w) >= 3 ? 2 : 1 ))
@@ -155,6 +156,7 @@ jobs:
           HEAVY: ${{ needs.select.outputs.heavy }}
           JOURNEYS: ${{ needs.select.outputs.journeys }}
           BROWSER: ${{ needs.select.outputs.browser }}
+          RENDER: ${{ needs.select.outputs.render }}
         run: |
           set -euo pipefail
           pip install uv
@@ -190,6 +192,10 @@ jobs:
             MARKS="browser and not sdk_contract"
             if [ "$JOURNEYS" != NONE ]; then MARKS="$MARKS and not journey"; fi
             uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $BROWSER --collect-only -q -p no:cacheprovider -m "$MARKS" > /tmp/c.txt || [ $? -eq 5 ]
+            ids < /tmp/c.txt >> verdict/journeys/expected-tests.txt
+          fi
+          if [ "$RENDER" != NONE ]; then
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RENDER --collect-only -q -p no:cacheprovider -m "render and not journey and not sdk_contract" > /tmp/c.txt || [ $? -eq 5 ]
             ids < /tmp/c.txt >> verdict/journeys/expected-tests.txt
           fi
           sort -u -o verdict/journeys/expected-tests.txt verdict/journeys/expected-tests.txt
@@ -351,7 +357,7 @@ jobs:
           overwrite: true
   journey:
     needs: select
-    if: needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE'
+    if: needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE' || needs.select.outputs.render != 'NONE'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -379,6 +385,7 @@ jobs:
         env:
           FILES: ${{ needs.select.outputs.journeys }}
           CHANGED_BROWSER: ${{ needs.select.outputs.browser }}
+          RENDER: ${{ needs.select.outputs.render }}
           K: ${{ needs.select.outputs.journey_k }}
         run: |
           set -o pipefail
@@ -401,6 +408,14 @@ jobs:
             uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $CHANGED_BROWSER $OUT --outcomes=/tmp/o-browser.tsv -q -rs --color=no -n 2 -m "$MARKS" 2>&1 | tee -a /tmp/pytest-journeys || RC=$?
             if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
             cat /tmp/o-browser.tsv >> verdict/outcomes-journey-${{ matrix.shard }}.tsv 2>/dev/null || true
+          fi
+          # THE RENDER TESTS OF THE SELECTION (scripts/ci_select.py, `render`; #1612's red proof, 2026-12-01: three render
+          # tests of a selected file, played by no lane of the PR) — the journeys and the changed files played above
+          if [ "$RENDER" != NONE ]; then
+            RC=0
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $RENDER $OUT --outcomes=/tmp/o-render.tsv -q -rs --color=no -n 2 -m "render and not journey and not sdk_contract" 2>&1 | tee -a /tmp/pytest-journeys || RC=$?
+            if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+            cat /tmp/o-render.tsv >> verdict/outcomes-journey-${{ matrix.shard }}.tsv 2>/dev/null || true
           fi
           if grep -qE "^SKIPPED " /tmp/pytest-journeys; then
             echo "::error::un parcours a été SAUTÉ — un parcours non joué n'est pas une preuve"
@@ -466,7 +481,7 @@ jobs:
           python3 scripts/proof_coverage.py verdict --parts "$P" --lenient fast,heavy --allow-empty-parts
   journeys:
     needs: [select, inventory, journey]
-    if: ${{ always() && (needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE') }}
+    if: ${{ always() && (needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE' || needs.select.outputs.render != 'NONE') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

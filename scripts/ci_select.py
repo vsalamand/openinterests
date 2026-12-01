@@ -7,9 +7,9 @@ net, never the capital's guarantee.
 
     python3 scripts/ci_select.py --base <sha>             the test files, one line, space-separated — or ALL
     python3 scripts/ci_select.py --base <sha> --journeys  the selected files holding a journey — or ALL, or NONE
-    python3 scripts/ci_select.py --base <sha> --browser   the changed browser test files and the selected render
-                                                          files, played in the journeys job — or NONE
-    python3 scripts/ci_select.py --base <sha> --outputs   the three, as `files=…`, `journeys=…`, `browser=…` lines
+    python3 scripts/ci_select.py --base <sha> --browser   the changed test files that drive a browser — or NONE
+    python3 scripts/ci_select.py --base <sha> --outputs   the three, as `files=…`, `journeys=…`, `browser=…` lines,
+                                                          and the selected render files, `render=…`
     python3 scripts/ci_select.py --replay <prs.json>      November's PRs replayed on today's tree (`gh pr list --json
                                                           headRefName,files`): categories and shares of the suite
 
@@ -22,7 +22,7 @@ THE RULE: a test file is selected when it depends on the changed file
 2. or through a module OF THE SAME PACKAGE (src/openinterests/<package>/) that depends on it, at any depth;
 3. and, in both cases, through the test modules it imports, at any depth (scenes, doubles, shared helpers).
 Unchanged beside it: a changed test file plays itself (its browser tests in the journeys job), a selected file
-holding a render test plays its browser tests there too; a changed pinned
+holding a render test plays its render tests there too; a changed pinned
 reference plays every reference test; THE CAPITAL CORE (`CORE`) plays on every PR; what rules every test (`EVERY`)
 pays ALL.
 
@@ -251,18 +251,28 @@ def journeys(paths: list, graph: "Graph | None" = None, *, selected=None) -> "li
     return [f for f in got if f not in CORE and JOURNEY.search(graph.texts.get(f, ""))] or "NONE"
 
 
-def browser(paths: list, graph: "Graph | None" = None, *, selected=None) -> "list | str":
-    """What the journeys job plays with `-m "browser and not sdk_contract"`: the changed test files that drive a
-    browser (they or the test modules they import) — a changed browser test plays itself —, and THE SELECTED FILES
-    HOLDING A RENDER TEST (`mark.render`), the capital core apart: a red proof, 2026-12-01 (#1612 at 58021c7a) — three
-    render tests of `tests/test_entry_choice_page.py`, selected for a change of `market/chart.py` and played by no lane
-    of the PR. A selection of ALL leaves the render tests to the proof (browser-nightly.yml). NONE when none."""
+def browser(paths: list, graph: "Graph | None" = None) -> "list | str":
+    """The changed test files that drive a browser (they or the test modules they import): the journeys job plays
+    their browser tests too (`-m "browser and not sdk_contract"`) — a changed browser test plays itself. NONE when none."""
+    graph = graph or Graph()
+    return [p for p in sorted(paths) if TEST_FILE.match(p) and (graph.root / p).exists()
+            and BROWSER.search(graph.helpers_text(p))] or "NONE"
+
+
+def render(paths: list, graph: "Graph | None" = None, *, selected=None) -> "list | str":
+    """What the journeys job plays with `-m "render and not journey and not sdk_contract"`: THE SELECTED FILES HOLDING A
+    RENDER TEST (`mark.render`), the capital core and the changed browser files apart (they play whole above). A red
+    proof, 2026-12-01 (#1612 at 58021c7a): three render tests of `tests/test_entry_choice_page.py`, selected for a change
+    of `market/chart.py`, played by no lane of the PR — the fast lane deselects `render`, the journeys lane played
+    journeys and changed browser tests only. A selection of ALL leaves them to the proof (browser-nightly.yml). NONE
+    when none."""
     graph = graph or Graph()
     got = selected if selected is not None else select(paths, graph, said=lambda _p: None)
-    changed = {p for p in paths if TEST_FILE.match(p) and (graph.root / p).exists()
-               and BROWSER.search(graph.helpers_text(p))}
-    render = set() if got == "ALL" else {f for f in got if f not in CORE and RENDER.search(graph.texts.get(f, ""))}
-    return sorted(changed | render) or "NONE"
+    if got == "ALL":
+        return "NONE"
+    changed = browser(paths, graph)
+    changed = set() if changed == "NONE" else set(changed)
+    return [f for f in got if f not in CORE and f not in changed and RENDER.search(graph.texts.get(f, ""))] or "NONE"
 
 
 def _line(got) -> str:
@@ -329,7 +339,8 @@ def main(argv=None) -> int:
         got = select(paths, graph)
         print(f"files={_line(got)}")
         print(f"journeys={_line(journeys(paths, graph, selected=got))}")
-        print(f"browser={_line(browser(paths, graph, selected=got))}")
+        print(f"browser={_line(browser(paths, graph))}")
+        print(f"render={_line(render(paths, graph, selected=got))}")
     elif a.journeys:
         print(_line(journeys(paths, graph)))
     elif a.browser:
