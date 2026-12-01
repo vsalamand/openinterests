@@ -519,7 +519,9 @@
       "asset-history",
       "asset-order-on-the-book",
       "asset-position",
-      "asset-prepared"
+      "asset-prepared",
+      "asset-signal-watching",
+      "asset-signal-ready"
      ]
     }
    ]

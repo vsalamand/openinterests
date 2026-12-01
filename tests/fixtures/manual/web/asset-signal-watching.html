@@ -1,0 +1,894 @@
+<!doctype html><html lang="en" data-oi-part="wait" data-oi-view><head><meta charset="utf-8"><script>try{if(localStorage.getItem("oi.visitor")==="1")document.documentElement.classList.add("oi-visitor");}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>AVAX · Open Interests</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230A0A0B%22/%3E%3Cg transform=%22translate%284 4%29%22 fill=%22none%22 stroke=%22%234ADE80%22 stroke-width=%222.8%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M18.55 7.41A8 8 0 1 0 18.55 16.59%22/%3E%3Cpath d=%22M12 12H22%22/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body><div class="wrap"><div class="top"><b class="ttl">Markets</b><nav class="desk"><a class="on" href="markets/">Markets</a><a class="" href="watchlist/">Watchlist</a><a class="" href="portfolio/">Portfolio</a></nav><span class="grow"></span><span class="oiacc" data-oi-acc hidden></span><a class="sfind" href="search.html" data-palette aria-label="Search" aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg><span>Search</span><kbd>⌘K</kbd></a><span class="oi-sk achk" data-oi-chip aria-busy="true">0x6a6a…6a6a<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></span></div><template id="oipos" data-title="Positions"></template><div class="page wide tri"><script>window.oiNow={"net":"test","at":1790899251000,"now":1790899251000,"mids":{"AVAX":"9.9","COINA":"3.45"}};(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],end=(n&&n.responseStart>0?n.responseStart:performance.now())+30000-(N.now-N.at);setInterval(function(){if(performance.now()<end)return;[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");e.classList.add("abs");e.textContent="\u2014";}});},1000);})(window.oiNow);</script><aside class="lp" data-pane="/api/asset/pane?coin=avax&amp;from=0"><div class="board"><section class="rd"><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div></section></div></aside><script>(function(){var A=document.currentScript&&document.currentScript.previousElementSibling,n=0;
+if(!A||!A.matches("aside.lp[data-pane]"))return;
+function put(html){var t=document.createElement("div");t.innerHTML=html;var a=t.firstElementChild;if(!a)throw 0;A.replaceWith(a);
+  [].forEach.call(a.querySelectorAll("script"),function(o){if(o.type&&o.type!=="text/javascript")return;
+    var x=document.createElement("script");x.textContent=o.textContent;o.replaceWith(x);});
+  if(window.oiLive)window.oiLive();else if(window.oiRepaint)window.oiRepaint();fin();}
+//: IN, OR GIVEN UP: said to the page that waits for it (plan A3, lot 3)
+function fin(){window.oiPaneIn=true;if(window.oiPaneDone)window.oiPaneDone();}
+//: A READ THAT STALLS ENDS AT 10 s (Codex's review: a connection held open left the place blurred for ever): asked again
+function read(){var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort();},10000);
+  fetch(A.dataset.pane,{cache:"no-store",signal:c?c.signal:undefined}).then(function(r){
+    //: NO ACCOUNT ASKING (plan A3, lot 3): never asked again
+    if(r.status===401||r.status===403)n=5;if(!r.ok)throw r.status;return r.json();})
+  .then(function(j){clearTimeout(t);if(!j||!j.html)throw 0;put(j.html);})
+  .catch(function(){clearTimeout(t);if(++n<5)return setTimeout(read,1500);
+    [].forEach.call(A.querySelectorAll(".oi-sk"),function(e){if(window.oiSk)oiSk.fail(e);else e.textContent="\u2014";});fin();});}
+read();})();</script><div data-net="test" data-coin="AVAX"><div class="v6"><div class="dgrid"><div class="dchart"><div class="dh pf"><div class="hrow"><img class="logo" src="https://app.hyperliquid.xyz/coins/AVAX.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div class="nm"><div class="name">AVAX-USD</div></div><div class="kst"><div><em>Testnet mark</em><b class="big"><span data-px data-seed data-at="1790899251000">$9.9000</span> </b></div><div><em>24h volume</em><b>$50.0M</b></div><div><em>Open interest</em><b>$19.8M</b></div><div><em>Funding</em><b>−0.0010%/h <span class="neg">(−8.8% APR)</span></b></div><div><em>Next funding</em><b data-funding>—</b></div></div></div></div><div class="sigl sctx">Fri 2 Oct 00:00 UTC close</div><div class="chartcard"><div class="tfrow"><div class="tfbar" id="oitf"><button type="button" data-tf="15m" data-s="900">15M</button><button type="button" data-tf="1h" data-s="3600">1H</button><button type="button" data-tf="4h" data-s="14400" class="on">4H</button><button type="button" data-tf="1d" data-s="86400">1D</button><button type="button" data-tf="1w" data-s="604800">1W</button></div><button type="button" class="indb" data-sheet="oiind" data-anchor aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9"></path></svg>Indicators</button><span class="indl" id="oiindl"></span></div><template id="oiind" data-title=""><button type="button" class="srow mrow" data-ema="20" aria-pressed="false"><span style="color:#EF5350">EMA 20</span><b>✓</b></button><button type="button" class="srow mrow" data-ema="50" aria-pressed="false"><span style="color:#2196F3">EMA 50</span><b>✓</b></button><button type="button" class="srow mrow" data-ema="200" aria-pressed="false"><span style="color:#F0C541">EMA 200</span><b>✓</b></button></template><div class="chartbox" id="oichart"></div><script src="lwc.js"></script><script>oiTimeframes(document.getElementById("oichart"),document.getElementById("oitf"),{"coin":"AVAX","mode":"pre","bars":[{"time":1790035200,"open":9.86,"high":9.92,"low":9.75,"close":9.83,"volume":1000.0},{"time":1790049600,"open":9.82,"high":9.88,"low":9.73,"close":9.81,"volume":1000.0},{"time":1790064000,"open":9.78,"high":9.85,"low":9.7,"close":9.79,"volume":1000.0},{"time":1790078400,"open":9.74,"high":9.83,"low":9.66,"close":9.77,"volume":1000.0},{"time":1790092800,"open":9.7,"high":9.81,"low":9.62,"close":9.75,"volume":1000.0},{"time":1790107200,"open":9.94,"high":10.0,"low":9.79,"close":9.87,"volume":1000.0},{"time":1790121600,"open":9.9,"high":9.96,"low":9.77,"close":9.85,"volume":1000.0},{"time":1790136000,"open":9.86,"high":9.92,"low":9.75,"close":9.83,"volume":1000.0},{"time":1790150400,"open":9.82,"high":9.88,"low":9.73,"close":9.81,"volume":1000.0},{"time":1790164800,"open":9.78,"high":9.85,"low":9.7,"close":9.79,"volume":1000.0},{"time":1790179200,"open":9.74,"high":9.83,"low":9.66,"close":9.77,"volume":1000.0},{"time":1790193600,"open":9.7,"high":9.81,"low":9.62,"close":9.75,"volume":1000.0},{"time":1790208000,"open":9.94,"high":10.0,"low":9.79,"close":9.87,"volume":1000.0},{"time":1790222400,"open":9.9,"high":9.96,"low":9.77,"close":9.85,"volume":1000.0},{"time":1790236800,"open":9.86,"high":9.92,"low":9.75,"close":9.83,"volume":1000.0},{"time":1790251200,"open":9.82,"high":9.88,"low":9.73,"close":9.81,"volume":1000.0},{"time":1790265600,"open":9.78,"high":9.85,"low":9.7,"close":9.79,"volume":1000.0},{"time":1790280000,"open":9.74,"high":9.83,"low":9.66,"close":9.77,"volume":1000.0},{"time":1790294400,"open":9.7,"high":9.81,"low":9.62,"close":9.75,"volume":1000.0},{"time":1790308800,"open":9.94,"high":10.0,"low":9.79,"close":9.87,"volume":1000.0},{"time":1790323200,"open":9.9,"high":9.96,"low":9.77,"close":9.85,"volume":1000.0},{"time":1790337600,"open":9.86,"high":9.92,"low":9.75,"close":9.83,"volume":1000.0},{"time":1790352000,"open":9.82,"high":9.88,"low":9.73,"close":9.81,"volume":1000.0},{"time":1790366400,"open":9.78,"high":9.85,"low":9.7,"close":9.79,"volume":1000.0},{"time":1790380800,"open":9.74,"high":9.83,"low":9.66,"close":9.77,"volume":1000.0},{"time":1790395200,"open":9.7,"high":9.81,"low":9.62,"close":9.75,"volume":1000.0},{"time":1790409600,"open":9.94,"high":10.0,"low":9.79,"close":9.87,"volume":1000.0},{"time":1790424000,"open":9.9,"high":9.96,"low":9.77,"close":9.85,"volume":1000.0},{"time":1790438400,"open":9.86,"high":9.92,"low":9.75,"close":9.83,"volume":1000.0},{"time":1790452800,"open":9.82,"high":9.88,"low":9.73,"close":9.81,"volume":1000.0},{"time":1790467200,"open":9.78,"high":9.85,"low":9.7,"close":9.79,"volume":1000.0},{"time":1790481600,"open":9.74,"high":9.83,"low":9.66,"close":9.77,"volume":1000.0},{"time":1790496000,"open":9.7,"high":9.81,"low":9.62,"close":9.75,"volume":1000.0},{"time":1790510400,"open":9.94,"high":10.0,"low":9.79,"close":9.87,"volume":1000.0},{"time":1790524800,"open":9.9,"high":9.96,"low":9.77,"close":9.85,"volume":1000.0},{"time":1790539200,"open":9.86,"high":9.92,"low":9.75,"close":9.83,"volume":1000.0},{"time":1790553600,"open":9.82,"high":9.88,"low":9.73,"close":9.81,"volume":1000.0},{"time":1790568000,"open":9.78,"high":9.85,"low":9.7,"close":9.79,"volume":1000.0},{"time":1790582400,"open":9.74,"high":9.83,"low":9.66,"close":9.77,"volume":1000.0},{"time":1790596800,"open":9.7,"high":9.81,"low":9.62,"close":9.75,"volume":1000.0},{"time":1790611200,"open":9.94,"high":10.0,"low":9.79,"close":9.87,"volume":1000.0},{"time":1790625600,"open":9.9,"high":9.96,"low":9.77,"close":9.85,"volume":1000.0},{"time":1790640000,"open":9.86,"high":9.92,"low":9.75,"close":9.83,"volume":1000.0},{"time":1790654400,"open":9.82,"high":9.88,"low":9.73,"close":9.81,"volume":1000.0},{"time":1790668800,"open":9.78,"high":9.85,"low":9.7,"close":9.79,"volume":1000.0},{"time":1790683200,"open":9.74,"high":9.83,"low":9.66,"close":9.77,"volume":1000.0},{"time":1790697600,"open":9.7,"high":9.81,"low":9.62,"close":9.75,"volume":1000.0},{"time":1790712000,"open":9.94,"high":10.0,"low":9.79,"close":9.87,"volume":1000.0},{"time":1790726400,"open":9.9,"high":9.96,"low":9.77,"close":9.85,"volume":1000.0},{"time":1790740800,"open":9.86,"high":9.92,"low":9.75,"close":9.83,"volume":1000.0},{"time":1790755200,"open":9.82,"high":9.88,"low":9.73,"close":9.81,"volume":1000.0},{"time":1790769600,"open":9.78,"high":10.0,"low":9.7,"close":9.79,"volume":1000.0},{"time":1790784000,"open":9.74,"high":9.83,"low":9.66,"close":9.77,"volume":1000.0},{"time":1790798400,"open":9.7,"high":9.81,"low":9.62,"close":9.75,"volume":1000.0},{"time":1790812800,"open":9.94,"high":10.0,"low":9.79,"close":9.87,"volume":1000.0},{"time":1790827200,"open":9.9,"high":9.96,"low":9.77,"close":9.85,"volume":1000.0},{"time":1790841600,"open":9.86,"high":9.92,"low":9.75,"close":9.83,"volume":1000.0},{"time":1790856000,"open":9.82,"high":9.88,"low":9.73,"close":9.81,"volume":1000.0},{"time":1790870400,"open":9.78,"high":9.85,"low":9.7,"close":9.79,"volume":1000.0},{"time":1790884800,"open":9.74,"high":9.9,"low":9.66,"close":9.9,"volume":1000.0}],"tf":"4H","tf_s":14400,"stop":null,"target":null,"target_kind":"price","entry":null,"entry_label":"Entry","limit":null,"from":1790899200,"dec":4,"levels":[],"keys":[],"abc":[{"name":"","price":10.0,"time":1790712000},{"name":"","price":10.0,"time":1790769600}],"fills":[],"net":"test","held":[{"price":10.0,"title":"Level","color":"#8B8B93","idea":true,"name":"Level"},{"price":9.5,"title":"Invalid","color":"#8B8B93","idea":true,"role":"bound","name":"Invalid"}],"legend":true,"indicators":true});</script></div></div><div class="dside oi-view" aria-busy="true" inert=""><div class="ideas oi-ideas" aria-busy="true" inert="" id="oiideas" data-sig="AVAX:long:break:1790726400000/watching"><div class="idea sg1"><button type="button" class="ih" aria-expanded="true"><span class="n2"><img class="logo" src="https://app.hyperliquid.xyz/coins/AVAX.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span><b>AVAX <i class="pos">Long</i></b><em>Break above $10.000</em></span></span><span><i class="chev"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span></button><div class="ib"><div class="cr r1"><span>State</span><b>Watching</b></div><div class="cr r1"><span>Trigger<button type="button" class="oii" aria-label="More" data-tip="Ready also needs a plan that holds: net reward to risk from the worst entry at least 1 · stop within 10 % of the worst entry · target beyond the entry zone · no theoretical position already open on this market"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><b>4H close above $10.000</b></div><div class="cr r1"><span>Invalid<button type="button" class="oii" aria-label="More" data-tip="Or the 4H trend turns against it"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><b>4H close under $9.5000</b></div><div class="cr r1"><span>Potential target</span><b>—</b></div><div class="cr r1"><span>Setup</span><b>Range Breakout</b></div><div class="cr r1"><span>Price</span><b>$9.9000 · 1.0 % away</b></div><div class="sl1"></div></div></div></div><div class="tb prep twait" id="oiprep" data-coin="AVAX"><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div></div><template id="oivisit"><div class="tb prep" id="oiprep" data-coin="AVAX" data-rev="0"><div class="lsx"><button type="button" data-set="direction" data-v="long" class="l">Long</button><button type="button" data-set="direction" data-v="short" class="">Short</button></div><div class="side"><button type="button" data-set="kind" data-v="market" aria-pressed="true">Market buy</button><button type="button" data-set="kind" data-v="limit" aria-pressed="false">Limit buy</button></div><div class="hr"><span>Testnet price</span><b class=""><span data-px data-seed data-at="1790899251000">$9.9000</span></b></div><div class="hr ef szr" data-row="size"><span>Size</span><b class="szf"><input id="oiszi" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Size" value="" data-v0="" data-max="" data-u="coin" data-coin="AVAX" disabled><em class="szv"></em><span class="szus"><button type="button" class="szu2" data-u="coin" aria-pressed="true" disabled>AVAX</button><button type="button" class="szu2" data-u="usd" aria-pressed="false" disabled>USDC</button></span></b></div><div class="hr"><span>Leverage</span><b class=""><span class="dash">—</span></b></div><div class="hr ef" data-row="stop"><span>Stop</span><b class=""><button type="button" class="set" data-menu="stop">Set<i>›</i></button></b></div><div class="hr ef" data-row="target"><span>Target</span><b class=""><button type="button" class="set" data-menu="target">Set<i>›</i></button></b></div><div class="hr"><span>RR</span><b class=""><span class="dash">—</span></b></div><div class="hr"><span>Risk</span><b class=""><span class="dash">—</span></b></div><div class="hr" data-row="liq"><span>Liq. price</span><b class=""><span class="dash">—</span></b></div><div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" data-oi-connect>Connect to trade</button></div></div></div></div></template></div><div class="dpos oi-view" aria-busy="true" inert=""><div class="btabs"><button type="button" data-tab="Positions" class="">Positions</button><button type="button" data-tab="Orders" class="">Orders</button><button type="button" data-tab="History" class="">History</button><button type="button" data-tab="Data" class="on">Data</button></div><div class="bpanel" data-panel="Positions" hidden></div><div class="bpanel" data-panel="Orders" hidden></div><div class="bpanel" data-panel="History" hidden></div><div class="bpanel" data-panel="Data"><div class="clist dlist" data-period="24h"><div class="dbl">Price %</div><div class="dband" role="tablist"><button type="button" role="tab" data-p="1h" aria-selected="false"><span>1h</span></button><button type="button" role="tab" data-p="4h" aria-selected="false"><span>4h</span></button><button type="button" role="tab" data-p="24h" aria-selected="true"><span>24h</span></button><button type="button" role="tab" data-p="7d" aria-selected="false"><span>7d</span></button></div><div class="dqs"><details class="dq" data-q="price"><summary><span class="q">Price</span><span class="s na"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr"><span class="mn">EMA 20 · 1D</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">EMA 50 · 1D</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">EMA 20 · 4H</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">EMA 50 · 4H</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">SMA 200 · 1D</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">ADX 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">RSI 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">+DI / −DI 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">ATR 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source<button type="button" class="oii" aria-label="More" data-tip="Hyperliquid"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></div></div></details><details class="dq" data-q="activity"><summary><span class="q">Activity</span><span class="s na" data-p="1h"><span class="w">Not available</span></span><span class="s na" data-p="4h"><span class="w">Not available</span></span><span class="s na" data-p="24h"><span class="w">Not available</span></span><span class="s na" data-p="7d"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr" data-p="1h"><span class="mn">Volume vs usual · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">Volume vs usual · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">Volume Perps $ · 24h</span><span class="mv"><b class="">$50.0M</b></span></div><div class="mr" data-p="24h"><span class="mn">Volume vs usual · 24h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="7d"><span class="mn">Volume vs usual · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source<button type="button" class="oii" aria-label="More" data-tip="Hyperliquid"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></div></div></details><details class="dq" data-q="positioning"><summary><span class="q">Positioning change<button type="button" class="dfi" data-sheet="oidat-positioning" aria-label="Positioning change"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><span class="s na" data-p="1h"><span class="w">Not available</span></span><span class="s na" data-p="4h"><span class="w">Not available</span></span><span class="s na" data-p="24h"><span class="w">Not available</span></span><span class="s na" data-p="7d"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr" data-p="1h"><span class="mn">Open interest % · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">Open interest % · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">Open interest % · 24h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="7d"><span class="mn">Open interest % · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">Open interest $</span><span class="mv"><b class="">$19.8M</b></span></div><div class="msrc">Source<button type="button" class="oii" aria-label="More" data-tip="Hyperliquid"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></div></div></details><details class="dq" data-q="pressure"><summary><span class="q">Spot / perps pressure</span><span class="s na" data-p="1h"><span class="w">Not available</span></span><span class="s na" data-p="4h"><span class="w">Not available</span></span><span class="s na" data-p="24h"><span class="w">Not available</span></span><span class="s na" data-p="7d"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr" data-p="1h"><span class="mn">CVD Spot $ · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="1h"><span class="mn">CVD Perps $ · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">CVD Spot $ · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">CVD Perps $ · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">CVD Spot $ · 24h</span><span class="mv"><i></i><b class="oi-sk" data-sk="cvd" data-dq data-fail="Not available" data-pair="AVAXUSDT" aria-busy="true"></b></span></div><div class="mr" data-p="24h"><span class="mn">CVD Perps $ · 24h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">Volume Spot $ · 24h</span><span class="mv"><b class="oi-sk" data-svol data-fail="Not available" aria-busy="true"></b></span></div><div class="mr" data-p="7d"><span class="mn">CVD Spot $ · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="7d"><span class="mn">CVD Perps $ · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source<button type="button" class="oii" aria-label="More" data-tip="Binance only (spot, USDⓈ-M perps)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></div></div></details><details class="dq" data-q="volatility"><summary><span class="q">Volatility</span><span class="s na"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr"><span class="mn">Volatility vs 90 days</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source<button type="button" class="oii" aria-label="More" data-tip="Hyperliquid"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></div></div></details><details class="dq" data-q="book"><summary><span class="q">Book &amp; funding</span><span class="s usual" data-iq="book" data-cut="0" data-up="More bids than asks · shorts pay · 8.8% APR" data-up-tone="usual" data-down="More asks than bids · shorts pay · 8.8% APR" data-down-tone="usual" data-flat="Bids and asks even · shorts pay · 8.8% APR" data-flat-tone="usual" data-fail="Shorts pay · 8.8% APR" data-fail-tone="usual"><span class="w oi-sk" aria-busy="true"></span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr"><span class="mn">OB depth ±5%</span><span class="mv"><b class="oi-sk" data-sk="book" data-fail="Not available" data-books="binance-spot:AVAXUSDT coinbase:AVAX-USD" aria-busy="true"></b></span></div><div class="mr"><span class="mn">Funding</span><span class="mv"><i>−8.8% APR</i><b class="neg">−0.0010%/h</b></span></div><div class="msrc">Source<button type="button" class="oii" aria-label="More" data-tip="depth Binance spot, Coinbase · funding Hyperliquid"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></div></div></details></div><div class="cfoot">Updated 01:59</div></div><template id="oidat-positioning" data-title="Positioning change"><p class="fq">Open interest counts open contracts. Every contract has a buyer and a seller: it does not say who opens or closes them.</p><div class="pl">Common readings</div><div class="fr"><b>Price up, open interest up</b><p>More contracts are open while price rose. May be read as positions added during the rise. The data does not show which side opened them.</p></div><div class="fr"><b>Price up, open interest down</b><p>Fewer contracts are open while price rose. May be read as positions closed during the rise, shorts among them. The data does not show who closed.</p></div><div class="fr"><b>Price down, open interest up</b><p>More contracts are open while price fell. May be read as positions added during the fall. The data does not show which side opened them.</p></div><div class="fr"><b>Price down, open interest down</b><p>Fewer contracts are open while price fell. May be read as positions closed during the fall, longs among them. The data does not show who closed.</p></div></template></div></div></div></div></div><div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div><script>(function(){
+//: A TAB NEVER MAKES THE PAGE JUMP (Vincent, 2026-11-10: « c'est comme si la page sautait et remontait tout en haut »):
+//: the tabs' area keeps the tallest height it showed, so a shorter panel never shortens the page under the reader
+//: DATA'S PERIOD (metrics mandate §1.6): a case of the band changes this tab's rows alone — never Markets, the chart or
+//: a setting
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".dband [data-p]");if(!b)return;
+  var l=b.closest(".dlist");l.dataset.period=b.dataset.p;
+  l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x===b?"true":"false");});});
+document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventListener("click",function(){
+  var ps=document.querySelectorAll("[data-panel]"),box=ps.length?ps[0].parentNode:null;
+  if(box)box.style.minHeight=Math.max(box.offsetHeight,parseFloat(box.style.minHeight)||0)+"px";
+  document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
+  ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
+//: OPENED ON A CLOSED TRADE, THE PAGE SHOWS IT (independent review of 989672ec: on a laptop it sat under the fold): its
+//: row in History brought into view — a phone already shows History first
+function toClosed(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
+  if(r&&(q.get("closed")||q.get("trade"))&&!(window.matchMedia&&window.matchMedia("(max-width:899px)").matches))
+    r.scrollIntoView({block:"center"});}
+//: THE PAGE FOR NOBODY WAITS FOR ITS ACCOUNT'S VIEW (plan A3, lot 3: `<html data-oi-view>`): both run once it is in
+var VIEWING=document.documentElement.hasAttribute("data-oi-view");
+//: THE BANNER OF POSITIONS WITHOUT A STOP DRAWN FROM THIS PAGE'S VIEW, WHICH CARRIES THEM (`nostop`, `oiNoStopDraw`):
+//: never read again on its own route here (Testnet session of 2026-11-23: the same reads at Hyperliquid twice a minute
+//: and after each gesture, `ui.LIVE_JS`)
+window.oiNoStopByView=true;
+if(!VIEWING)toClosed();
+//: ONE IDEA OPEN AT A TIME (Trade Ideas mandate §5.1): another one opened is the page of that idea — its card and its
+//: lines on the chart
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
+  var u=new URL(location.href);u.searchParams.set("idea",b.dataset.idea);location.replace(u.toString());});
+//: THE OPEN CARD, FOLDED, NEVER LOCKED (Vincent, 2026-11-15: « je ne peux pas déplier le bloc idea »): its header folds
+//: and unfolds it in place, and says which
+function fold(card,shut){card.classList.toggle("used",shut);var b=card.querySelector("button.ih");
+  if(b)b.setAttribute("aria-expanded",shut?"false":"true");
+  //: ITS LEVELS ON THE CHART WITH IT (Vincent, 2026-11-21: « seulement tant que sa carte est ouverte »): the lines in
+  //: force drawn again, the idea's left out while it is folded (`oiIdeaShown`)
+  if(window.oiReplan)window.oiReplan(window.oiPlanP||{});}
+//: THE IDEA'S LEVELS ARE DRAWN WHILE ITS CARD IS OPEN (`idea_card.lines`, marked `idea`): read by the chart at each draw
+window.oiIdeaShown=function(){var c=document.querySelector("#oiideas .idea:not(.shut):not(.gone):not(.ended)");
+  return !!c&&!c.classList.contains("used");};
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea:not(.shut) button.ih");if(!b)return;
+  var c=b.closest(".idea");fold(c,!c.classList.contains("used"));});
+var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
+var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),IO=null;
+//: THE PREPARATION ANSWERS IN PLACE (Vincent's screen recording, 2026-11-03): the tap busy at once, then the desk's panel
+//: and the chart's prices redrawn — never the page reloaded. ONE CHANGE IN FLIGHT AT A TIME (review of #1185): the taps
+//: made meanwhile are merged, the last winning, and sent next — the desk applies them in order, so its preparation ends
+//: on the last choice; only the last send's answer is drawn; Review order waits while a change is under way.
+var pending={},dones=[],inflight=false,gen=0,later=false,acting=false,lastSay=null;
+function hold(on){busyP(on);[G,KB].forEach(function(b){if(!b)return;
+  if(on){if(b.dataset.held===undefined)b.dataset.held=b.disabled?"1":"0";b.disabled=true;}
+  else if(b.dataset.held!==undefined){b.disabled=b.dataset.held==="1";delete b.dataset.held;}});
+  //: A SIZE TYPED AND NOT KEPT STILL HOLDS THE BUTTON once a change in flight is answered (second adversarial pass on
+  //: lot 4: a change refused without its panel gave the button back beside a size the server never quoted)
+  var zi=!on&&document.getElementById("oiszi");if(zi&&G&&!szSame(zi))G.disabled=true;}
+function busyP(on){if(on)P.setAttribute("aria-busy","true");else P.removeAttribute("aria-busy");}
+function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t.firstElementChild;if(!n)return false;
+  Array.from(P.attributes).forEach(function(a){if(a.name!=="id"&&a.name!=="aria-busy")P.removeAttribute(a.name);});
+  Array.from(n.attributes).forEach(function(a){if(a.name!=="id")P.setAttribute(a.name,a.value);});
+  var sk=szKeep();P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();if(window.oiRepaint)window.oiRepaint();
+  return true;}
+//: THE BOTTOM BUTTON IS THE PANEL'S ACT OR NOTHING (review of 5001f57e): an order resting, a position — no act, no button;
+//: the next act brings it back, its words and its state
+//: A NAVIGATION, NEVER THE SEND (manual trade mandate §0octies, A): « Go to order ↑ » brings the block back on screen;
+//: the send is the block's own button, under its figures
+function dock(){if(!K||!KB)return;if(IO)IO.disconnect();
+  if(!G){K.hidden=true;return;}if(IO)IO.observe(G);}
+function toBlock(){P.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
+//: THE CHART STAYS, ITS LINES MOVE (Vincent's test, 2026-11-03: « le chart se recharge alors que c'est le même chart »):
+//: the plan's prices replayed on the chart shown — its candles, its unit, its zoom kept
+function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
+  window.oiReplan({stop:p.stop,target:p.target,entry:p.entry,entry_label:p.entry_label,target_rule:p.target_rule,held:p.held});}
+//: A WHOLE VIEW APPLIED: the panel, the chart's prices, the Orders, Position and History tabs and their counts
+//: THE TRADE THE ADDRESS OPENED, KEPT AFTER AN ACTION TOO (Vincent, 2026-11-13): an action's answer knows no address —
+//: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
+var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
+function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+  //: THE TITLE'S WORD WITH THE BLOCK IT SAYS (scene S-A rehearsal, 2026-11-19: « Pending » left beside the name after
+  //: « Cancel order », « Long » after « Close position »): each view drawn draws it — none when it says none
+  if(j.pill!==undefined)pill(j.pill);
+  var again=false;
+  Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
+    var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
+    var b=document.querySelector('.btabs [data-tab="'+t+'"]');if(!b)return;var c=b.querySelector(".tc"),n=(j.counts||{})[t];
+    if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});
+  if(again)setTimeout(function(){view();},0);}
+//: THE IDEAS READ AGAIN (Strategies › Ideas mandate §5.2): redrawn only when what they say changed — the card gone to
+//: the trade, an idea come or gone —, never under a « Why » opened or a card folded once its plan is used; the block
+//: beside it untouched
+//: AND THE LIST ON THE LEFT, opened from Ideas: an idea taken or ended leaves it, under the user's filters again
+function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.dataset.sig!==x.list_sig){L.outerHTML=x.list;
+    if(window.oiIdeaList)window.oiIdeaList();}
+  var o=document.getElementById("oiideas");if((o?o.dataset.sig:"")===x.sig)return;
+  if(!x.html){if(o)o.remove();return;}if(o){o.outerHTML=x.html;return;}
+  var d=document.querySelector(".dside");if(d)d.insertAdjacentHTML("afterbegin",x.html);}
+//: EVERY READ NUMBERED, ONLY THE LATEST ASKED DRAWN (review of 5001f57e): an older answer arriving last — a refresh asked
+//: before an act's, a follow-up's before the next — never replaces a newer state
+//: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
+//: then the read goes. NOR DURING A LINE'S DRAG (lot 6): the line under the finger is never redrawn
+//: NOR DURING A SIGNED GESTURE (L3 + L4 scene, 2026-11-18: « le bloc initial est réapparu », « Closing » lost): no
+//: read is drawn while it is under way — the minute's, a requote, none started; a read asked before its press, its
+//: answer outnumbered (`gen`) —; its end reads the view, draws it, then says how it ended (`ui.SIGNED_JS`): the wait,
+//: then what Hyperliquid holds, never an older state. ITS END WAITS FOR A VIEW DRAWN (Codex adversarial review of
+//: 757451ef: the end's read outnumbered by the minute's, or failed, said « Cancelled » over the order still drawn): the
+//: first view drawn after it — its own or a newer one —; a read failed meanwhile asked again
+//: OR END_WAIT_MS AFTER IT, WHATEVER THE VIEW DOES (Testnet session of 2026-11-23, 08:14:32–08:16:33: the close relayed
+//: « Closed », every read of the page at Hyperliquid failed, « Closing… » on its button for two minutes): its outcome is
+//: the relay's answer, said then; what the gesture changed — the block, its Position and Orders, the title's word — no
+//: longer shown as it stood before it: in the page's loading blur (`oi-view`, its first state) until a view is drawn,
+//: its views asked again meanwhile
+var SIGNING=false,DRAWN=null,END_WAIT_MS=4000,STALE=false;
+window.oiSigned={start:function(){SIGNING=true;++gen;},
+  end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;
+    //: THE ACCOUNT'S LINES TOO, THE TOP BAR'S OPEN LIST AMONG THEM (adversarial review of the integration of lots 3 and
+    //: 4, finding 1: a gesture pressed on the list, its end not drawn in time, left the list's buttons on the state before)
+    setTimeout(function(){if(DRAWN!==ok)return;DRAWN=null;unknown(true);if(window.oiAccountUnread)window.oiAccountUnread();
+      ok();},END_WAIT_MS);view();});}};
+function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Positions"],'+
+    '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){e.classList.toggle("oi-view",on);
+    if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});}
+function drawn(){FAILS=0;if(STALE)unknown(false);if(PROP&&PROP.view)unpropose();if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
+//: A FAILED VIEW ASKED AGAIN LATER AND LATER (Testnet session of 2026-11-23: every 2 s while a gesture's end waited —
+//: 105 reads in 30 s against Hyperliquid's 429 on the browser's address): 2, 4, 8, 16, then every 30 s, never before
+//: Hyperliquid's own hold is over (`oiOwnRead`); the first view drawn starts again from 2 s
+var FAILS=0;
+function later_ms(){var ms=Math.min(2000*Math.pow(2,FAILS),30000);FAILS++;
+  return Math.max(ms,window.oiReadHold?window.oiReadHold():0);}
+//: ONE WAIT AT A TIME (Codex adversarial review of 43af1586: each refusal its own timer, live polling asking meanwhile):
+//: until the time the desk said, no trigger asks the view; one timer asks it then
+var WAIT=0,RETRY=null,HELDW=false;
+//: A TICKET'S BUTTONS GIVEN BACK — NEVER WHILE A CHANGE ANSWERED WITH ITS WAIT HAS NO PANEL DRAWN SINCE (`HELDW`; Codex
+//: adversarial review of 6ff22e7f: a later change refused, or its request failed, gave back the former quote's button);
+//: still held, its view asked again (the one asked before the change outnumbered by it, never drawn)
+function unheld(fresh){if(fresh)HELDW=false;if(!HELDW)hold(false);else waited(1);}
+//: A VIEW OR A TICKET DRAWN AROUND A READ THE DESK REFUSED FOR WANT OF THE PAGES' SHARE (its answer's `wait`; framing 67:
+//: « could not be read », nothing asked again): its view asked again then — one timer, never holding another read
+var AGAIN=null;
+function again_in(s){if(typeof s!=="number")return;if(AGAIN)clearTimeout(AGAIN);
+  AGAIN=setTimeout(function(){AGAIN=null;view();},1000*Math.min(60,Math.max(1,s)));}
+function waited(s){WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,s)));
+  if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
+    RETRY=null;WAIT=0;view();},WAIT-Date.now());}
+function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
+  //: NO VIEW ASKED UNDER A SIZE BEING TYPED (framing 74, lot 4: the field in the ticket) — asked once it is left
+  //: (independent review of lot 4, finding 3: a gesture's end waiting on it left the ticket blurred a minute); an answer
+  //: already in flight keeps the field as typed (`szKeep`). A SIZE BEING TYPED ONLY — one changed and not yet kept
+  //: (adversarial review of the integration of lots 3 and 4, finding 2: the cursor left in the field held every read of
+  //: the account's lines, a position closed elsewhere kept with its buttons): a field focused, its size kept, holds none
+  var ae=document.activeElement;if(ae&&ae.id==="oiszi"&&!szSame(ae)){later=true;if(!ae.dataset.vw){ae.dataset.vw="1";
+    ae.addEventListener("blur",function(){delete ae.dataset.vw;setTimeout(view,0);},{once:true});}return Promise.resolve();}
+  //: ITS ACCOUNT'S READS NEED THE PAGE'S SCRIPT (`oi.js`, after this one): the first view waits for it
+  if(!window.oiOwnRead&&document.readyState==="loading")return new Promise(function(ok){
+    document.addEventListener("DOMContentLoaded",function(){view().then(ok,ok);},{once:true});});
+  //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
+  //: THE TICKET FIRST (independent review of be330711, finding 1): a view before the page is filled asks no ideas
+  var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
+    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")
+    //: THE IDEA THE PAGE WAS OPENED FROM, ITS FIRST VIEW TOO (Vincent, 2026-11-21): a blank ticket on its side
+    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(!FILLED?"":"&ideas=1"
+    +(document.getElementById("oilist")?"&list=1":""));
+  var my=++gen;return (window.oiOwnRead||fetch)("/api/asset/view?coin="+encodeURIComponent(coin)+k+(HELD?"&held=1":""),
+    {cache:"no-store"})
+  .then(function(r){
+    //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
+    if(r.status===401||r.status===403)return visitor(r.status);
+    if(NOBODY)return location.reload();
+    //: ITS READ NOT MADE, THE PAGES' SHARE SPENT (Testnet, 2026-11-20: five tries in 7 s, then the ticket blurred for
+    //: good): asked again after the seconds the desk says, never counted as a failure
+    if(r.status===503)return r.json().then(function(j){
+      //: THE DESK'S OWN « Busy » ONLY (a proxy's 503 is a failure, its tries counted)
+      if(!j||typeof j.wait!=="number"||!/^Busy/.test(j.say||""))throw 503;
+      //: THE LATEST DEADLINE KEPT, THE TIMER CHECKING IT WHEN IT FIRES (Codex adversarial review of c9176d4f: two
+      //: refusals in flight, the first one's timer cleared the second one's longer wait)
+      waited(j.wait);});
+    if(!r.ok)throw r.status;
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
+      if(HELDW){HELDW=false;hold(false);}again_in(j.wait);live(j);drawn();
+      //: ITS ACCOUNT NOT READ (framing 74, lot 3, criterion 9): its lines greyed, no gesture of theirs on figures not
+      //: known — AFTER the view's own blur is lifted (`drawn`), which would lift theirs too (review of lot 3, finding 1)
+      if(j.account===undefined&&j.account_unread&&window.oiAccountUnread)window.oiAccountUnread();
+      if(one){filled();view();}}});})
+  .catch(function(){
+    //: A VIEW NOT READ, ITS ACCOUNT'S LINES NEITHER (framing 74, lot 3, criterion 9): greyed until one is drawn
+    if(FILLED&&!NOBODY&&my===gen&&window.oiAccountUnread)window.oiAccountUnread();
+    if(!FILLED||!IDEAS)again();else if((DRAWN||STALE)&&my===gen)setTimeout(view,later_ms());});}
+function after(){if(later){later=false;view();}}
+//: A SIGNED POSITION OR ORDER FOLLOWED EVERY FEW SECONDS, ITS ACCOUNT READ BY THIS BROWSER (trading plan, lot L5; §4.3,
+//: `ui.LIVE_JS`): the banner drawn from the same reads; its stop triggered said once (UX-B1 20)
+//: ONE AT A TIME (Codex's review of 7c09d8e8: a read slower than five seconds outnumbered by the next, none ever drawn);
+//: A POSITION IT FOLLOWED WITH ITS STOP ACTIVE (`HELD`): the next view asks whether that stop triggered, once
+var LIVE=false,HELD=false,SAID={},POLL=false;
+function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_book));HELD=!!(s.signed&&s.panel==="filled"&&s.guarded);
+  if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
+  //: THE ACCOUNT'S POSITIONS AND AVAILABLE, FROM THE SAME READS (framing 74, lot 1): the top bar and the Positions tab
+  if(j.account!==undefined&&window.oiAccountDraw)window.oiAccountDraw(j.account);
+  if(s.said&&!SAID[s.said.id]){SAID[s.said.id]=1;toast(false,s.said.title,s.said.line);}}
+//: THE ACCOUNT READ NOW ON THIS PAGE IS ITS VIEW (`ui.LIVE_JS`, `oiAccountRead`: the top bar's list opened, and while open)
+window.oiViewRead=function(){return view();};
+//: EVERY 15 s (Vincent, 2026-11-21: « L'app n'a pas besoin d'un affichage en temps réel »); a gesture reads afresh
+setInterval(function(){if(!LIVE||POLL||document.visibilityState!=="visible")return;POLL=true;
+  function end(){POLL=false;}view().then(end,end);},15000);
+//: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
+function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
+//: A REFUSAL SAID WHERE THE TRADER LOOKS (independent review of 1616b18b): the sheet still open that sent the last
+//: change, else the panel
+function tell(t){var el=lastSay&&lastSay.isConnected?lastSay:P.querySelector(".why");
+  if(!el){el=document.createElement("div");el.className="why";var d=P.querySelector(".decide");if(d)d.prepend(el);else P.appendChild(el);}
+  el.textContent=t;}
+//: NOTHING SENT BEFORE THE PAGE HOLDS ITS ACCOUNT'S VIEW (Codex on 8f0bf92b): never a change on a preparation not shown
+function post(changes,say,done){if(!FILLED||NOBODY)return;Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
+  if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
+//: « USE THIS PLAN » (Trade Ideas mandate §5.3): the idea's plan and origin into this preparation, as one change — the
+//: block's own answer then draws its figures; the only gesture that fills it from an idea
+//: USED, THEN SAID (Vincent, 2026-11-13: « aucune interaction, aucune animation […] le bouton pour continuer est caché »):
+//: once the block holds the plan, the idea's card folds, the trade block comes forward, marked a moment, its button in reach
+document.addEventListener("click",function(e){var u=e.target.closest&&e.target.closest("[data-use]");if(!u||u.disabled)return;
+  var plan;try{plan=JSON.parse(u.dataset.plan);}catch(x){return;}var card=u.closest(".idea");
+  //: after the answer has redrawn the block (its callbacks run just before), never on the block it replaces
+  post(plan,null,function(){setTimeout(function(){if(card)fold(card,true);var b=document.getElementById("oiprep");if(!b)return;
+    var still=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;b.classList.add("flash");
+    setTimeout(function(){b.classList.remove("flash");},1600);b.scrollIntoView({block:"nearest",behavior:still?"auto":"smooth"});
+    var go=b.querySelector(".go:not([disabled])");if(go)go.focus({preventScroll:true});},0);});});
+//: THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a chip fills the amount; above the max loss Confirm says « Max $x »,
+//: greyed; Confirm keeps it for this trade — the Profile's amount clears it. Caught before the sheet closes
+function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=(window.oiNum||Number)(i.value),m=i.dataset.max?+i.dataset.max:Infinity;
+  ok.disabled=!(v>0)||v>m;ok.textContent=v>m?mx(m):"Confirm";
+  //: SIZE AND RISK LINKED (Vincent, 2026-11-19): the size this amount gives, as the quote sizes it — the risk over the
+  //: distance to the stop, rounded down, at most the trading capital's value
+  var row=document.querySelector(".cpop .rkd b"),r=dz(i.value),d=dz(i.dataset.dist),k=+i.dataset.szd;if(!row||!d)return;
+  if(!r||!(v>0)){row.textContent="—";return;}var u=r[0]*p10(d[1]+k)/(d[0]*p10(r[1])),c=capq(i);if(c!==null&&u>c)u=c;
+  var px=dz(i.dataset.spx);row.textContent=ds(u,k)+" "+i.dataset.coin+" · $"+Math.round(Number(ds(u*px[0],k+px[1]))).toLocaleString("en-US");}
+function mx(m){return "Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2));}
+//: A DECIMAL TYPED, EXACT (`[digits, scale]`, BigInt): a size or a risk computed as the server does, never a float's
+function dz(t){var p=window.oiPlain?window.oiPlain(t):String(t==null?"":t);if(p==null)return null;
+  var m=/^(\d*)(?:\.(\d*))?$/.exec(String(p).trim());if(!m||!(m[1]||m[2]))return null;var f=m[2]||"";
+  return [BigInt((m[1]||"0")+f),f.length];}
+function p10(k){return BigInt(10)**BigInt(k);}
+function ds(n,k){var t=n.toString();while(t.length<=k)t="0"+t;return k?(t.slice(0,-k)+"."+t.slice(-k)).replace(/\.?0+$/,""):t;}
+//: THE LARGEST SIZE THE TRADING CAPITAL ALLOWS AT THE PRICE (R6 §2.2), in the asset's steps; none set, no bound
+function capq(i){var c=dz(i.dataset.cap),px=dz(i.dataset.spx),k=+i.dataset.szd;return c&&px?c[0]*p10(px[1]+k)/(px[0]*p10(c[1])):null;}
+//: THE SIZE TYPED IN PLACE (framing 74, lot 4, §4.4; the Size sheet's rules, now its row): the size typed — in the coin,
+//: or USDC at the quote's limit —, rounded down to the asset's step (none known yet: eight decimals, the server's figures
+//: then floor it); the risk it gives, its size × the distance to the stop, said on the Risk line as it is typed.
+//: A UNIT SWITCHED NEVER CHANGES THE SIZE (Codex framing): the size kept with the value shown, until it is edited
+function szk(i){return i.dataset.szd?+i.dataset.szd:8;}
+function szc(a,k){return a[1]>k?a[0]/p10(a[1]-k):a[0]*p10(k-a[1]);}
+function szq(i){var k=szk(i);if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.dataset.q);return q?szc(q,k):null;}
+  var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")return szc(a,k);
+  var px=dz(i.dataset.spx);return px&&px[0]>BigInt(0)?a[0]*p10(px[1]+k)/(px[0]*p10(a[1])):null;}
+function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
+//: BESIDE THE FIELD: its value in USDC when typed in the coin, its size in the coin when typed in USDC — never « ≈ » before
+//: it (GO of review 85): an estimate is said by the ⓘ beside « Size »
+function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.dataset.spx);
+  if(v)v.textContent=u===null||!px||u<=BigInt(0)?"":i.dataset.u==="coin"?usd([u*px[0],k+px[1]]):ds(u,k)+" "+i.dataset.coin;
+  var rv=P.querySelector("[data-rv]"),r=szr(i);if(rv&&r)rv.textContent=usd(r);szGate(i);}
+//: A SIZE TYPED, NOT YET KEPT, HOLDS THE BUTTON (independent review of lot 4, finding 1: « 0.001 » or « 1,234 » left in
+//: the field while « Place order » sent the quote shown before): its press sends a quote, and the quote is the size the
+//: server kept — never another size than the one the field shows; the same size in the other unit holds nothing
+function szSame(i){var v=dz(i.dataset.v0||""),u=szq(i);if(!i.value.trim())return !i.dataset.v0;
+  return !!v&&u!==null&&u===szc(v,szk(i));}
+function szGate(i){if(!G)return;var dirty=!szSame(i);
+  if(dirty&&G.dataset.szwas===undefined){G.dataset.szwas=G.disabled?"1":"0";G.disabled=true;}
+  else if(!dirty&&G.dataset.szwas!==undefined){G.disabled=G.dataset.szwas==="1";delete G.dataset.szwas;}}
+//: A REDRAW NEVER TAKES A SIZE BEING TYPED NOR ITS UNIT (independent review of lot 4, finding 2: a view or a change's
+//: answer in flight replaced the field under the fingers, its unit back to the coin): kept across `swap`
+var SZU="coin";
+//: A FIELD FOCUSED, NOTHING TYPED IN IT, TAKES THE SIZE THE SERVER NOW QUOTES, its focus kept (second review of the
+//: integration of lots 3 and 4: a view drawn under a focused field put the former size back, « Place order » greyed)
+function szKeep(){var i=document.getElementById("oiszi");if(!i)return null;
+  return {f:document.activeElement===i,v:i.value,s:i.selectionStart,c:szSame(i)};}
+function szBack(k){var i=document.getElementById("oiszi");if(!i)return;
+  if(SZU==="usd"){var b=P.querySelector('.szu2[data-u="usd"]');if(b)szUnit(b);}
+  if(k&&k.f){if(!k.c)i.value=k.v;i.focus();var s=Math.min(k.s,i.value.length);try{i.setSelectionRange(s,s);}catch(x){}szShow(i);}}
+//: TO THE CENT AS THE QUOTE SAYS ITS RISK (`Decimal.quantize`, half to even): never a cent apart from the ticket's line
+function usd(r){var n=r[0],k=r[1];if(k>2){var d=p10(k-2),q=n/d,m=n%d;if(m*BigInt(2)>d||(m*BigInt(2)===d&&q%BigInt(2)===BigInt(1)))q+=BigInt(1);n=q;}
+  else n=n*p10(2-k);var t=ds(n,0);while(t.length<3)t="0"+t;
+  return "$"+(+t.slice(0,-2)).toLocaleString("en-US")+"."+t.slice(-2);}
+document.addEventListener("input",function(e){if(e.target&&e.target.id==="oirk")rk(e.target);
+  if(e.target&&e.target.id==="oiszi")szShow(e.target);});
+//: LEFT, THE SIZE IS KEPT FOR THIS TRADE (the sheet's Confirm, now the field's change: Enter, or the field left) —
+//: unchanged, nothing sent; emptied, the Profile's size again
+document.addEventListener("change",function(e){var i=e.target;if(!i||i.id!=="oiszi")return;
+  if(!i.value.trim()){if(i.dataset.v0)post({size:""});return;}
+  var q=szq(i);if(q===null||q<=BigInt(0))return;var s=ds(q,szk(i));if(s!==i.dataset.v0)post({size:s});});
+document.addEventListener("keydown",function(e){if(e.target&&e.target.id==="oiszi"&&e.key==="Enter"){e.preventDefault();e.target.blur();}});
+//: ITS TWO UNITS, THE COIN AND USDC (the sheet's switch): the field says the same size in the other — the field kept
+//: focused (a unit switched is no size left: never kept by it)
+document.addEventListener("mousedown",function(e){if(e.target.closest&&e.target.closest("#oiprep .szu2")&&
+  document.activeElement&&document.activeElement.id==="oiszi")e.preventDefault();});
+//: CALLED BY THE BLOCK'S OWN CLICK (`P`'s listener, which stops every click of the block)
+function szUnit(b){var i=document.getElementById("oiszi");if(!i||i.dataset.u===b.dataset.u)return;
+  var u=szq(i),k=szk(i),px=dz(i.dataset.spx);i.dataset.u=SZU=b.dataset.u;
+  [].forEach.call(P.querySelectorAll(".szu2"),function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});
+  if(u!==null&&px){i.value=b.dataset.u==="coin"?ds(u,k):usd([u*px[0],k+px[1]]).slice(1).replace(/,/g,"").replace(/\.00$/,"");
+    i.dataset.q=ds(u,k);i.dataset.qv=i.value;}
+  szShow(i);}
+document.addEventListener("click",function(e){if(!e.target.closest)return;var c=e.target.closest(".cpop [data-rk]");
+  if(c){var i=document.getElementById("oirk");i.value=c.dataset.rk.replace(/[$,]/g,"");rk(i);e.preventDefault();
+    e.stopPropagation();return;}
+  if(e.target.closest(".cpop .rkok:not([disabled])")){var t=document.getElementById("oirk"),v=t.value.trim();
+    //: UNCHANGED, NOTHING CHANGES (Codex adversarial, 2026-11-19: a size typed, then Risk opened and confirmed as it was)
+    if(v!==t.dataset.v0)post({risk:((window.oiNum||Number)(v)===+t.dataset.auto)?"":v});}
+  //: THE LEVERAGE SHEET: Confirm keeps it for this trade — the margin rule's clears it
+  if(e.target.closest(".cpop .lvok:not([disabled])")){var f=document.getElementById("oilv"),n=+f.value;
+    post({lev:(String(n)===f.dataset.auto)?"":String(n)});}},true);
+//: ITS FIELD AND ITS SLIDER SAY THE SAME LEVERAGE; Confirm only on a whole leverage from 1× to the asset's maximum
+document.addEventListener("input",function(e){var t=e.target;if(!t||(t.id!=="oilv"&&t.id!=="oilvr"))return;
+  var f=document.getElementById("oilv"),r=document.getElementById("oilvr"),ok=document.querySelector(".cpop .lvok");
+  if(t===r)f.value=r.value;else if(+f.value>=1)r.value=f.value;var n=+f.value;
+  if(ok)ok.disabled=!(n>=1&&n<=+f.dataset.max&&n%1===0);});
+//: EACH CHANGE NAMES THE REVISION IT CHANGES, AND THE PAGE AS ITS MAKER (independent review of #1223): a preparation
+//: reset by another page is never rebuilt on a default here — refused, the page read again
+var BASE=P.dataset.rev||"0";
+function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;c.page=true;
+  //: A BLANK TICKET ON ITS IDEA'S SIDE (Vincent, 2026-11-21: `data-side`): its first gesture saves that side, never the
+  //: desk's default Long
+  if(P.dataset.side&&!("direction" in c))c.direction=P.dataset.side;
+  fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
+    //: THE REVISION THE DESK NOW HOLDS: the next change names it, even before the panel is drawn again
+    //: — SAID BY THE ANSWER ITSELF, DRAWN OR NOT (`rev`; Codex adversarial review of 72df03e2: a change saved and not
+    //: drawn left the next one on its former revision, refused « changed in another page »)
+    var rv=/data-rev="(\d+)"/.exec(j.panel||"");if(j.rev!=null)BASE=String(j.rev);else if(rv)BASE=rv[1];
+    //: A CHANGE SAVED AND NOT DRAWN, ITS BUTTONS HELD — SAID BEFORE A QUEUED CHANGE GOES (Codex adversarial review of
+    //: fbefbab2: the queued one refused without a panel gave the former quote's button back, the saved one never shown)
+    if(j.ok&&!j.panel)HELDW=true;
+    if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
+    inflight=false;var ds=dones;dones=[];var latest=my===gen;
+    if(!j.ok){if(j.panel&&latest)apply(j);unheld(!!(j.panel&&latest));tell(j.say||"Not saved");return after();}
+    //: THE CHANGE KEPT, ITS TICKET NOT READ — THE PAGES' SHARE SPENT (framing 67, « États »: « ok » alone left the button
+    //: unusable until the next change): the view asked again after the seconds the desk says, which draws the ticket
+    //: ITS BUTTONS HELD UNTIL A VIEW IS DRAWN (Codex adversarial review of 80b7ba3e: given back at once, the former
+    //: quote's « Place order » pressed meanwhile spent an entry's reads on a ticket no longer shown); a change goes on
+    if(!j.panel&&typeof j.wait==="number"&&/^Busy/.test(j.say||"")){ds.forEach(function(d){try{d();}catch(e){}});
+      HELDW=true;waited(j.wait);return after();}
+    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);if(window.oiPriceWindow)oiPriceWindow.forget();warm();unheld(latest&&!!j.panel);
+    if(latest)again_in(j.wait);after();})
+  .catch(function(){inflight=false;pending={};dones=[];unheld(false);tell("Not saved");later=false;view();});}
+function choose(btn){var v=btn.dataset.v;
+  //: A SHORT'S ORDER TYPE RED AT ONCE, never green until the desk answers (independent review of #1223)
+  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");}
+  btn.parentNode.querySelectorAll("button").forEach(function(x){
+  if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
+  else x.setAttribute("aria-pressed",x===btn?"true":"false");});}
+//: THE WINDOW OPEN ON THIS PAGE (`M`): a price's (`price_window.SCRIPT`, closed by it) or a typed price's sheet
+var M=null;function cleanup(){drawOff();originMarks();document.documentElement.classList.remove("oi-modal");
+  var oh=document.querySelector("#oichart .ohlc");if(oh)oh.style.visibility="";}
+function close(){var W0=window.oiPriceWindow;if(M&&W0&&W0.current()===M)return W0.close();if(M){M.remove();M=null;}cleanup();}
+function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
+  M=document.createElement("div");M.className="psheet";M.setAttribute("role","dialog");
+  M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>'+label+'</h3><input class="pin" inputmode="decimal" placeholder="Price">'
+   +'<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
+   +'<button type="button" class="pgo">Save</button></div></div>';document.body.appendChild(M);
+  var i=M.querySelector(".pin");i.focus();
+  M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest(".pno")||e.target.classList.contains("scrim"))return close();
+    if(!e.target.closest(".pgo"))return;var c={};c[key]=i.value.trim();post(c,M.querySelector(".psay"),close);});
+  i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function unitNow(){var b=document.querySelector("#oitf button.on");return b?b.dataset.tf:"4h";}
+//: THE WINDOW'S UNIT, ONE THE PROPOSED PRICES HAVE (independent review of #1223: a 15m or 1w chart kept as the default
+//: emptied every window): 15m priced on 1H, 1w on 1D, said in the window
+function unitWin(){var u=unitNow();return {"15m":"1h","1w":"1d"}[u]||u;}
+//: WHAT THE BLOCK'S PROPOSED PRICES ARE MEASURED FROM. AN ORDER ON THE BOOK (§0decies): its Stop and Target from its
+//: entry, its Entry from the price. A POSITION — a strategy's trade, or one signed here (framing 74, lot 3: the window
+//: its line opens, the same) —: its side, from the price now
+function mvNow(){
+  if(P.dataset.order)return {direction:P.dataset.dir==="short"?"short":"long",reference:"order",entry:P.dataset.entry,
+    stop:P.dataset.stop,target:P.dataset.target};
+  return P.dataset.plan||P.dataset.kind==="held"?{direction:P.dataset.dir==="short"?"short":"long",reference:"price"}:{};}
+//: THE PROPOSED PRICES READ ONCE, SHOWN AT ONCE (`price_window.SCRIPT`, `levels`): the opening's read is the windows' —
+//: ITS SCRIPT THE PAGE'S (`oi.js`, after this one): asked once it is there
+function windowed(f){var W0=window.oiPriceWindow;if(W0)return f(W0);
+  return new Promise(function(ok,ko){function go(){var W1=window.oiPriceWindow;if(W1)f(W1).then(ok,ko);else ko("no window");}
+    if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",go,{once:true});else go();});}
+function lv(u,mv){return windowed(function(W){return W.levels(coin,u,mv);});}
+//: AND THE REFRESH OF THOSE TAKEN (`refresh`), the same request
+function assisted(body){return windowed(function(W){return W.assisted(body);});}
+function warm(){if(P.querySelector("[data-menu]"))lv(unitWin(),mvNow()).catch(function(){});}
+function pxw(x){return window.oiPrice?oiPrice(x):String(x);}
+//: THE MOVE AND THE PRICE DRAWN WHILE A WINDOW IS OPEN (R3, reviews/47): the move's two ends marked in yellow, framed;
+//: the one price pointed, taken or typed, in its role's colour, its short name; never the whole scale
+var FD=null,PM=null,TS={"15m":900,"1h":3600,"4h":14400,"1d":86400,"1w":604800};
+function chartSeries(){var el=document.getElementById("oichart"),c=el&&el.oiChart;return c&&window.LightweightCharts?c.oiSeries:null;}
+function chartOf(){var el=document.getElementById("oichart");return el&&el.oiChart;}
+function ends(f){return [{time:Math.floor(f.t_low/1000),position:"belowBar",color:"#F0C541",shape:"arrowUp",text:"Low "+pxw(f.low)},
+  {time:Math.floor(f.t_high/1000),position:"aboveBar",color:"#F0C541",shape:"arrowDown",text:"High "+pxw(f.high)}].sort(function(a,b){return a.time-b.time;});}
+function also(px){var c=chartOf();if(!c)return;c.oiAlso=px===null?null:[px];try{c.oiSeries.applyOptions({});}catch(e){}
+  //: THE POSED LINES' NAMES FOLLOW THEIR LINES IN THE NEW FRAME (found on the screen: « Entry » left at its old height)
+  if(c.oiPlaceNames)requestAnimationFrame(function(){requestAnimationFrame(c.oiPlaceNames);});}
+function drawOff(){also(null);if(!FD)return;try{if(FD.mk)FD.mk.detach();if(FD.line)FD.s.removePriceLine(FD.line);
+  if(FD.margins)FD.s.priceScale().applyOptions({scaleMargins:FD.margins});}catch(e){}FD=null;}
+function drawStart(){var s=chartSeries();if(!s)return null;if(!FD||FD.s!==s){drawOff();
+  var m=null;try{m=s.priceScale().options().scaleMargins;}catch(e){}FD={s:s,mk:null,line:null,margins:m};}return FD;}
+//: FRAMED ON THE MOVE (R3): a few candles before its start to now, a week at least; the room on the right in candles,
+//: the arrival's price never cut by the edge; the two ends' prices clear of the legend and the volume
+function frame(f){var c=chartOf(),s=chartSeries();if(!c||!s)return;try{var d=s.data();if(!d.length)return;
+  var phone=window.innerWidth<900,to=d[d.length-1].time,st=Math.floor(Math.min(f.t_low,f.t_high)/1000),tf=TS[unitNow()]||14400;
+  var from=Math.min(st-Math.max((phone?24:14)*tf,(to-st)*(phone?0.4:0.12)),to-7*86400);
+  s.priceScale().applyOptions({scaleMargins:{top:0.2,bottom:0.22}});
+  c.timeScale().setVisibleRange({from:from,to:to});c.timeScale().applyOptions({rightOffset:phone?9:4});}catch(e){}}
+function drawMove(f){var D=drawStart();if(!D)return;try{if(D.mk)D.mk.detach();D.mk=null;if(PM){PM.detach();PM=null;window.oiOriginMarks=null;}
+  if(f&&!f.why){D.mk=LightweightCharts.createSeriesMarkers(D.s,ends(f));frame(f);}window.oiWindowMarks=D.mk;}catch(e){}}
+function drawLine(px,name,color){var D=drawStart();if(!D)return;try{if(D.line)D.s.removePriceLine(D.line);D.line=null;
+  if(px&&isFinite(+px))D.line=D.s.createPriceLine({price:+px,color:color,lineWidth:2,lineStyle:2,axisLabelVisible:true,title:name});}catch(e){}
+  //: THE PRICE DRAWN IN THE FRAME, HOWEVER FAR FROM THE CANDLES (Vincent's test, 2026-11-08)
+  also(px&&isFinite(+px)?+px:null);}
+//: A FIB'S PRICE TAKEN KEEPS ITS MOVE'S TWO ENDS MARKED, WHATEVER THE UNIT SHOWN (R2, R3)
+function originMarks(){if(PM){try{PM.detach();}catch(e){}PM=null;}window.oiOriginMarks=null;if(FD&&FD.mk)return;
+  var o=opts().entry,s=chartSeries();if(!o||!o.move||!s)return;
+  try{PM=window.oiOriginMarks=LightweightCharts.createSeriesMarkers(s,ends(o.move));}catch(e){}}
+//: THE CHART DRAWN — at the opening as its candles come, at a unit chosen —: the marks and the window's move drawn on it
+var CH=document.getElementById("oichart");if(CH)CH.addEventListener("oi-drawn",function(){FD=null;originMarks();if(M&&M.oiRedraw)M.oiRedraw();});
+//: A PREPARATION'S LINE DRAGGED ON THE CHART (framing 61, lot 6: « glisser Entry, Stop, Target sur le graphique change
+//: le prix dans le ticket »), as Hyperliquid's order lines: pointed within a few pixels it moves, on the market's grid,
+//: its box and the ticket's field with it; released, the ticket's own change is sent (`post`) — its figures the desk's,
+//: as for a price typed, on its wrong side too (the desk's reason said). Before Review order only: an order's, a
+//: position's, an idea's lines and the key levels stay; off the lines the chart pans as before
+var DG=null,RN={entry:"Entry",stop:"Stop",target:"Target"};
+function rowV(k){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');return b?+b.dataset.v:null;}
+function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld)return null;
+  var y=e.clientY-c.chartElement().getBoundingClientRect().top,tol=e.pointerType==="mouse"?5:12,best=null;
+  if(!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return grabHeld(c,y,tol);
+  Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],v=rowV(k);if(!l||v===null)return;
+    var ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
+    if(d<=tol&&(!best||d<best.d))best={k:k,d:d,v0:v,v:v,c:c};});return best;}
+//: AN OPEN POSITION'S STOP DRAGGED (framing 84; Vincent, 2026-11-30: « déplacer à la souris le stop d'une position
+//: ouverte. Au relâchement, affiche le prix proposé et reprends la confirmation et les contrôles de « Move stop ». Garde le
+//: stop en vigueur identifiable jusqu'à la confirmation par Hyperliquid »), as Hyperliquid's own TP/SL lines: a position
+//: signed here, where the relay permits « Move stop » (`data-mvstop`, `relay.line_gestures`), its stop a button of the
+//: block — never while a gesture runs or its account is not read. Dragged, a price proposed on its own line
+//: (`oiPropose`), the stop in force never moved; released, « Move stop »'s window — the block's stop's — opened on it:
+//: its checks, its Confirm and its relay call today's (`ui.SIGNED_JS`); nothing sent before its Confirm
+//: — AND A RESTING ORDER'S ENTRY, STOP AND TARGET (Vincent, 2026-12-01, `openinterests-reviews/81-trading-intelligence`,
+//: DECISIONS-2026-11-30: « oui mais en voie rapide »; his ENA « Long · Limit », its lines not taken): the same drag, the
+//: same handle, the order's own window — each price's, its Confirm the signed « Modify order » (`ui.SIGNED_JS`) —; the
+//: order in force drawn and named until Hyperliquid's read-back
+function rowBtn(k){return P.querySelector('[data-row="'+k+'"] .eb[data-menu="'+k+'"]');}
+function stopBtn(){return rowBtn("stop");}
+function idle(){return !P.hasAttribute("inert")&&P.getAttribute("aria-busy")!=="true"&&!document.documentElement.hasAttribute("data-oi-gesture");}
+function stopFree(){var b=stopBtn();return !!b&&!b.disabled&&P.matches('.sumr[data-kind="held"][data-signed][data-mvstop]')&&idle();}
+//: AN ORDER SIGNED HERE, RESTING: ITS PRICE A BUTTON OF ITS BLOCK WHERE ITS WINDOW'S CONFIRM IS THE SIGNED « MODIFY ORDER »
+//: — the block's own rule (`_block_on_book`: on the book, not cancelling; `ui.SIGNED_JS`: « Cancel order » offered)
+function orderFree(k){var b=rowBtn(k);return !!b&&!b.disabled&&P.matches('.sumr[data-signed]:not([data-kind="held"])')
+  &&!!P.querySelector('[data-go="cancel-order"]')&&idle();}
+function mayDrag(k){return P.dataset.kind==="held"?k==="stop"&&stopFree():orderFree(k);}
+//: A FINGER TAKES IT WITHIN 22 PX OF THE LINE, A 44 PX BAND (framing 84, §4.7: « a handle large enough to grab »)
+function grabHeld(c,y,tol){tol=tol>5?22:tol;if(PROP)return null;var best=null;
+  Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],b=rowBtn(k);if(!l||!b||!mayDrag(k))return;
+    var v=+b.dataset.v,ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
+    if(d<=tol&&v>0&&(!best||d<best.d))best={k:"held",key:k,d:d,v0:v,v:v,c:c};});return best;}
+//: ITS HANDLE SHOWN WHILE IT MAY BE TAKEN (`market.chart`, `oigrip`, one per line), placed again whenever that may change
+window.oiGrip=function(c,t){var k={Entry:"entry",Stop:"stop",Target:"target"}[t||"Stop"];return !PROP&&!DG&&!!k&&mayDrag(k);};
+function regrip(){var c=chartOf();if(c&&c.oiPlaceNames)requestAnimationFrame(c.oiPlaceNames);}
+if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:true,attributes:true,attributeFilter:["data-mvstop","inert","aria-busy","data-kind","data-signed"]});
+  new MutationObserver(regrip).observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});}
+//: THE PRICE PROPOSED (`PROP`): dragged, then in its window — its field's price, as the window's own preview would draw
+//: it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way): « Move stop » on a position,
+//: « Modify order » on an order (`oiGestureEnd`'s gesture)
+var PROP=null;
+function unpropose(){PROP=null;if(window.oiPropose)oiPropose(null);}
+//: ITS CONDITIONS READ AGAIN AT THE RELEASE (adversarial review of framing 84, finding 4: a view drawn during the drag)
+function propose(k,v){var b=rowBtn(k);if(!b||!mayDrag(k))return unpropose();
+  var me=PROP={v:v,k:k,role:RN[k],gesture:P.dataset.kind==="held"?"move_stop":"modify"};
+  menu(b,k,{draw:{move:drawMove,line:function(px){if(PROP!==me||me.pending)return;
+      var x=px===null||px===undefined?null:+(window.oiPlain||String)(String(px));
+      oiPropose(x&&isFinite(x)?x:null,false,me.role);also(x&&isFinite(x)?x:null);}},
+    //: CLOSED: ITS CONFIRM PRESSED AND THE GESTURE UNDER WAY ON ITS PRICE'S ROW (`run`, its row carrying the wait), THE
+    //: PRICE SENT PENDING; ANY OTHER CLOSE (×, Escape, a tap outside, another window, « Remove stop ») ITS PROPOSAL GONE
+    closed:function(m){var f=m&&m.querySelector(".pin"),sent=f?+(window.oiPlain||String)(f.value.trim()):NaN,armed=me.armed;
+      setTimeout(function(){if(PROP!==me)return;
+        if(armed&&sent>0&&document.documentElement.hasAttribute("data-oi-gesture")&&P.querySelector('[data-row="'+k+'"] .oiwait')){
+          me.pending=true;return oiPropose(sent,true,me.role);}
+        unpropose();},0);}});
+  var w=window.oiPriceWindow&&oiPriceWindow.current(),i=w&&w.querySelector(".pin");if(!i)return unpropose();
+  i.value=String(pxw(v)).replace(/[$,]/g,"");i.dispatchEvent(new Event("input",{bubbles:true}));}
+//: THE RELEASE'S OWN CLICK NEVER ACTS, WHEREVER IT LANDS (adversarial review of framing 84, findings 1 and 3): never a
+//: tap outside closing the window it opens (`price_window`), never — a finger's, on a phone — a press of the sheet
+//: opened under it (its Confirm, « Remove stop », a level); only Confirm pressed afterwards sends
+//: — A PRESS OF ITS OWN, A NEW POINTER DOWN, ACTS AS EVER
+var NOCLICK=0;window.addEventListener("click",function(e){if(e.isTrusted&&Date.now()<NOCLICK){NOCLICK=0;
+  e.stopPropagation();e.preventDefault();}},true);
+window.addEventListener("pointerdown",function(){if(!DG)NOCLICK=0;},true);
+//: ITS CONFIRM PRESSED — caught before the signed gesture's own handler (`ui.SIGNED_JS`, on the document)
+window.addEventListener("click",function(e){var g=PROP&&e.target.closest&&e.target.closest(".pm .pmt .pgo"),
+  w=window.oiPriceWindow&&oiPriceWindow.current();if(!g||!w||!w.contains(g))return;var me=PROP;me.armed=true;
+  //: FOR THAT PRESS ONLY: a Confirm the signed handler did not take (nothing typed, a gesture under way) arms nothing later
+  setTimeout(function(){me.armed=false;},0);},true);
+//: THE GESTURE'S END — ITS VIEW READ BACK FROM HYPERLIQUID DRAWN, ACCEPTED OR REFUSED (`run`, `oiSigned.end`): THE PENDING
+//: PRICE GONE, the stop as Hyperliquid holds it alone. ITS VIEW NOT DRAWN IN TIME (`STALE`; adversarial review of framing
+//: 84, finding 2: the read refused, « Stop updated » said over the old line alone): pending until a view is drawn — ITS
+//: MOVE DONE ONLY (second pass, finding 1: a refusal's proposal left « pending »; `oiGestureEnd`, `ui.SIGNED_JS`)
+if(window.MutationObserver)new MutationObserver(function(){
+  if(!PROP||!PROP.pending||document.documentElement.hasAttribute("data-oi-gesture"))return;
+  var end=window.oiGestureEnd;if(STALE&&end&&end.ok&&end.gesture===PROP.gesture)PROP.view=true;else unpropose();})
+  .observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});
+//: ONE PRICE AT THE LINE'S HEIGHT (the coordinator's reading of the stop drag's capture: « $9.7207 » on the axis over the
+//: line's 9.7144): the chart's own crosshair, its label the pointer's whole pixel's price, frozen where the press
+//: began while the drag holds the chart's moves, taken away at the press and at the release — the dragged line's own
+//: label is the price; the next move of the pointer shows the crosshair again
+function uncross(g){var c=g&&g.c;if(!c||!c.clearCrosshairPosition)return;try{c.clearCrosshairPosition();}catch(x){}
+  requestAnimationFrame(function(){try{c.clearCrosshairPosition();}catch(x){}});}
+function dragTo(k,v){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');if(b&&b.firstChild)b.firstChild.nodeValue=pxw(v);
+  (window.oiCharts||[]).forEach(function(c){var x=c.oiBoxes||[];
+    if(k!=="target"&&x[1])x[1][k==="stop"?"p0":"p1"]=v;if(k!=="stop"&&x[0])x[0][k==="entry"?"p0":"p1"]=v;
+    x.forEach(function(q){if(q&&q.a&&q.a.requestUpdate)q.a.requestUpdate();});});
+  if(window.oiHeldLine)oiHeldLine(RN[k],v);}
+if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(e);if(!g)return;
+    e.preventDefault();e.stopPropagation();DG=g;g.id=e.pointerId;try{CH.setPointerCapture(e.pointerId);}catch(x){}uncross(g);},true);
+  CH.addEventListener("pointermove",function(e){
+    if(!DG){if(e.pointerType==="mouse")CH.classList.toggle("oigrab",!e.buttons&&!!grabAt(e));return;}
+    if(e.pointerId!==DG.id)return;e.preventDefault();e.stopPropagation();
+    var px=DG.c.oiSeries.coordinateToPrice(e.clientY-DG.c.chartElement().getBoundingClientRect().top);
+    if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");
+    if(v!==DG.v){DG.v=v;if(DG.k==="held")oiPropose(v,false,RN[DG.key]);else dragTo(DG.k,v);}},true);
+  //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
+  var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;uncross(g);
+    //: A POSITION'S STOP, AN ORDER'S PRICE: CANCELLED OR UNMOVED, NOTHING PROPOSED; RELEASED ELSEWHERE, ITS WINDOW ON IT
+    if(g.k==="held"){if(e.type!=="pointerup"||g.v===g.v0)unpropose();else{NOCLICK=Date.now()+700;propose(g.key,g.v);}return after();}
+    var v0=rowV(g.k)===null?g.v0:rowV(g.k);
+    if(e.type!=="pointerup"||g.v===v0){dragTo(g.k,v0);return after();}
+    var c={};c[g.k]=String(pxw(g.v)).replace(/[$,]/g,"");post(c,P.querySelector(".why"));};
+  CH.addEventListener("pointerup",drop,true);CH.addEventListener("pointercancel",drop,true);
+  CH.addEventListener("pointerleave",function(){if(!DG)CH.classList.remove("oigrab");});
+  //: THE CHART'S OWN PAN AND ZOOM NEVER SEE A DRAG, NOR THE PAGE'S SCROLL
+  ["mousedown","mousemove","touchstart","touchmove"].forEach(function(t){CH.addEventListener(t,function(e){if(!DG)return;
+    e.stopPropagation();if(t==="touchmove"&&e.cancelable)e.preventDefault();},{capture:true,passive:false});});}
+//: THE ORDER THE WINDOW PRICES (D2): Entry says the order (« Limit sell »); Stop and Target the trade's side (R8) — a
+//: position's, signed here too (framing 74, lot 3: its line's window says it)
+function sideOf(key){if(P.dataset.plan||P.dataset.kind==="held")return P.dataset.dir==="short"?"Short":"Long";
+  if(key!=="entry"){var d=P.querySelector('[data-set="direction"].s,[data-set="direction"].l');return d?d.textContent:"";}
+  var k=P.querySelector('[data-set="kind"][aria-pressed="true"]');return k?k.textContent:"";}
+//: THE PRICE WINDOW ON THIS PAGE (`price_window.SCRIPT`; framing 74, lot 3: « un mécanisme à sortir du bloc »): ITS
+//: GEOMETRY AND ITS PREVIEW THIS PAGE'S — on a computer over the trade column (D2), the chart, its axis and the move
+//: drawn left in view; on a phone the page on the chart above the sheet (R3), its OHLC legend hidden while the price is
+//: chosen —, its unit the chart's
+function place(me,phone){var col=!phone&&document.querySelector(".dside");
+  if(col){var r=col.getBoundingClientRect();me.classList.add("side");me.style.left=r.left+"px";me.style.width=r.width+"px";return;}
+  var ch=document.getElementById("oichart"),oh=ch&&ch.querySelector(".ohlc");if(oh)oh.style.visibility="hidden";
+  if(ch)window.scrollTo(0,ch.getBoundingClientRect().top+window.scrollY-70);
+  document.documentElement.classList.add("oi-modal");}
+function chartCx(){return {unit:unitWin,draw:{move:drawMove,line:drawLine},place:place,
+  onUnit:function(u){var tb=document.querySelector('#oitf [data-tf="'+u+'"]');if(tb)tb.click();},
+  closed:function(m){if(M===m)M=null;cleanup();}};}
+//: A POSITION'S LINE OF THIS VERY ASSET (framing 74, lot 3): its window with this chart's preview, its context its line's
+window.oiAssetCoin=coin;
+window.oiAssetWindow=function(btn,key,cx){close();var o=chartCx(),c=Object.assign({},o,cx);
+  c.closed=function(m){if(cx.closed)cx.closed(m);o.closed(m);};M=window.oiPriceWindow.open(btn,key,c);return M;};
+//: A MOVE'S LEVELS FROM THE PRICE NOW (Move stop's, Move Target's): the position's side, and each level with what it
+//: gives this position there (UX-M1 t6, objection 6: « At the stop » beside each level) — a strategy's trade's, and a
+//: position signed here (framing 74, lot 3: its line's window, the same)
+function atStop(o,key){if(!P.dataset.size||!P.dataset.entry)return "";var sh=P.dataset.dir==="short",x=(sh?-1:1)*Math.abs(+P.dataset.size)*(+o.price-(+P.dataset.entry));
+  return "<small>At the "+(key==="target"?"Target":"stop")+" "+money(x)+"</small>";}
+//: WHAT CONFIRM DOES FROM THE BLOCK. AN ORDER ON THE BOOK (§0decies, M1–M3): a level touched goes in the field and its
+//: size is said; Confirm sends the change, loads until the exchange holds the new order, then a toast. ON A POSITION,
+//: CONFIRM SENDS THE MOVE (§0decies, M7: no old → new step): Confirm loads until the exchange holds it, then a toast
+//: says it (M3, the web's standard). A SIGNED POSITION'S OR ORDER'S: caught before, the signed gesture (`ui.SIGNED_JS`)
+function confirmed(a){var key=a.key,v=a.value,x=a.sel;
+  if(P.dataset.order){if(!v)return;return orderNow(key,v,a.go);}
+  if(P.dataset.plan&&P.dataset.size&&(key==="stop"||key==="target")){if(!v)return;return moveNow(key,v,a.go);}
+  var c={};c[key]=v;
+  //: NOTHING NEW TAKEN NOR TYPED, NOTHING CHANGED (GPT review of bad4cbd5: a move explored then Confirm turned the
+  //: Fib set into a typed price, its origin and its move erased): the price set keeps its origin
+  if(!x&&!a.typed)return close();
+  //: A LEVEL TAKEN SENDS ITS OWN PRICE, ITS ORIGIN WITH IT
+  if(x&&+x.o.price===+v){c[key]=x.o.price;c[key+"_from"]=x.o.words;
+    if(key!=="target"){c[key+"_opt"]={name:x.o.name,unit:x.o.unit,close_ms:+x.o.close_ms};
+      //: A FIB'S PRICE KEEPS ITS MOVE (R2): never recomputed
+      var m=x.o.fib&&a.move;if(m)c[key+"_opt"].move={low:m.low,high:m.high,t_low:m.t_low,t_high:m.t_high,unit:m.unit};}}
+  return post(c,a.say,close);}
+//: A PRICE'S MENU (lot 2b): the block's prices, its window opened over the trade column with the chart's preview
+//: `extra` (framing 84): a dragged stop's own preview and close, the window otherwise the same
+function menu(btn,key,extra){close();var held=P.dataset.kind==="held"&&!!P.dataset.signed;
+  var cx=chartCx();if(extra&&extra.closed){var base=cx.closed;cx.closed=function(m){base(m);extra.closed(m);};}
+  M=window.oiPriceWindow.open(btn,key,Object.assign(cx,{coin:coin,side:sideOf(key),mv:mvNow,at:atStop,
+    //: A POSITION SIGNED HERE, ITS RR ITS OWN PRICES' (framing 74, lot 3: its line's window, the same): its entry, its
+    //: stop and its Target as held — a strategy's trade's window as before (review of lot 3, finding 3)
+    set:held?{entry:P.dataset.entry,stop:rowV("stop"),target:rowV("target")}:undefined,
+    picked:sized,typed:sized,confirm:confirmed,
+    //: ITS LEVEL REMOVED (Vincent, 2026-11-29): where the block says the relay takes it (`data-rm`)
+    remove:key!=="entry"&&(" "+(P.dataset.rm||"")+" ").indexOf(" "+key+" ")>=0?{word:key==="stop"?"Remove stop":"Remove Target",
+      go:function(){if(window.oiBlockRemove)window.oiBlockRemove(key);}}:null},extra&&extra.draw?{draw:extra.draw}:{}));}
+//: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
+//: ignored — its button never offered again by an earlier read
+//: A CHANGE OF STATE, AS THE WEB SAYS IT (§0decies, M3; Vincent, 2026-11-08: « utilise les standards du web »): the
+//: pressed button loads; the answer a toast — bottom right on a desktop, top on a phone —, on the price window's surface
+function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
+  t.innerHTML='<i></i><div><b>'+esc(title)+'</b><span>'+esc(line||"")+'</span></div>';document.body.appendChild(t);
+  setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
+function moveNow(key,v,b){var name=key==="stop"?"Stop":"Target",mine=M;
+  //: ONE CHANGE AT A TIME (§0decies, M3; independent review of #1225): the page's own, the desk's too
+  if(window.oiMoving)return toast(false,name+" not updated","A change is under way.");
+  if(b.disabled)return;var w=b.innerHTML;window.oiMoving=true;b.disabled=true;b.innerHTML='<span class="oisp"></span>'+w;
+  function back(){window.oiMoving=false;b.disabled=false;b.innerHTML=w;}
+  //: THE ANSWER CLOSES ITS OWN WINDOW, never one opened since
+  function done(ok,title,line){window.oiMoving=false;if(M===mine)close();
+    return view().then(function(){toast(ok,title,typeof line==="function"?line():line);});}
+  function held(){var e=P.querySelector('[data-row="'+key+'"] .eb');return e?pxw(e.dataset.v):"not read";}
+  function call(path,body){return fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(body)}).then(function(r){return r.json();});}
+  call("/api/move_"+key,{plan:P.dataset.plan,value:v,shown:String(P.dataset.size).replace("-","")}).then(function(j){
+    //: REFUSED AT THE PRESS (its side, the risk, the position changed since, a change under way): nothing sent
+    if(!j.ok){back();if(j.state)view();return toast(false,name+" not updated",j.say||"Not done");}
+    //: NO ANSWER FROM THE TRADER IN 30 S, OR FROM THE EXCHANGE IN 60 S (M3): the page reads what is held and says it —
+    //: never a success it did not see, never a button loading for ever (a failed read counts the time too)
+    var t0=Date.now(),wait=window.oiMoveWait||30000,answered=false;
+    function late(){return Date.now()-t0>(answered?2*wait:wait);}
+    function timeout(){done(false,name+" not updated yet",function(){return "No answer yet. "+name+" held: "+held()+".";});}
+    (function poll(){setTimeout(function(){call("/api/move_status",{plan:P.dataset.plan,request:j.request}).then(function(s){
+      if(s.state==="done")return done(true,name+" updated",name+" "+pxw(s.price||v));
+      if(s.state==="refused")return done(false,name+" not updated",s.say);
+      answered=answered||!!s.answered;if(late())return timeout();poll();
+    }).catch(function(){if(late())return timeout();poll();});},2000);})();
+  }).catch(function(){back();toast(false,name+" not updated","No answer. Check the page before trying again.");});}
+//: THE SIZE AT THE PRICE IN THE FIELD (§0decies, M1–M2: the size follows the risk), said under it before Confirm
+var SZ=0;function sized(key,v){if(!P.dataset.order||!M)return;var my=++SZ,line=M.querySelector(".psz");
+  if(!line){line=document.createElement("div");line.className="psz";var t=M.querySelector(".pmt");if(t)t.after(line);}
+  if(!v){line.textContent="";return;}
+  fetch("/api/modify_preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({plan:P.dataset.plan,key:key,value:v})}).then(function(r){return r.json();}).then(function(j){
+    if(my!==SZ||!line.isConnected)return;line.textContent=j.ok?"Size "+j.size:(j.say||"");line.classList.toggle("no",!j.ok);})
+    .catch(function(){});}
+function orderNow(key,v,b){var mine=M;
+  if(window.oiMoving)return toast(false,"Order not updated","A change is under way.");
+  if(b.disabled)return;var w=b.innerHTML;window.oiMoving=true;b.disabled=true;b.innerHTML='<span class="oisp"></span>'+w;
+  function back(){window.oiMoving=false;b.disabled=false;b.innerHTML=w;}
+  function done(ok,title,line){window.oiMoving=false;if(M===mine)close();
+    return view().then(function(){toast(ok,title,typeof line==="function"?line():line);});}
+  function held(){var e=P.querySelector('[data-row="'+key+'"] .eb');return e?pxw(e.dataset.v):"not read";}
+  function call(path,body){return fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(body)}).then(function(r){return r.json();});}
+  var name={entry:"Entry",stop:"Stop",target:"Target"}[key];
+  call("/api/modify_order",{plan:P.dataset.plan,key:key,value:v}).then(function(j){
+    if(!j.ok){back();if(j.state)view();return toast(false,"Order not updated",j.say||"Not done");}
+    var t0=Date.now(),wait=window.oiMoveWait||30000,answered=false;
+    function late(){return Date.now()-t0>(answered?2*wait:wait);}
+    function timeout(){done(false,"Order not updated yet",function(){return "No answer yet. "+name+" held: "+held()+".";});}
+    (function poll(){setTimeout(function(){call("/api/modify_status",{plan:P.dataset.plan,request:j.request}).then(function(s){
+      if(s.state==="done")return done(true,"Order updated",s.line||"");
+      if(s.state==="refused")return done(false,"Order not updated",s.say);
+      answered=answered||!!s.answered;if(late())return timeout();poll();
+    }).catch(function(){if(late())return timeout();poll();});},2000);})();
+  }).catch(function(){back();toast(false,"Order not updated","No answer. Check the page before trying again.");});}
+function act(path,body,btn){if(!FILLED||NOBODY||inflight||acting||Object.keys(pending).length)return;
+  var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
+    var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;busyP(true);acting=true;++gen;
+  //: THE SEND UNDER WAY SAYS SO (mock-up m3, ratified 2026-11-05): « Sending… », its word back if refused
+  var word=btn.textContent;if(/place$|confirm$/.test(path)){btn.textContent="Sending…";}
+  function back(){if(btn.isConnected)btn.textContent=word;}
+  fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)})
+   .then(function(r){return r.json();}).then(function(j){acting=false;
+     //: A PRESS REFUSED ON NEW FIGURES (§0septies.2): nothing sent; the new figures drawn, said, and on screen
+     if(!j.ok&&j.state&&!j.stale){var t=j.say||"Not done";later=false;return view().then(function(){busyP(false);tell(t);toBlock();});}
+     if(!j.ok){back();busyP(false);say.textContent=j.say||"Not done";btn.disabled=false;if(j.stale)refresh();return after();}
+     //: IN PLACE (Vincent, 2026-11-03): the asset's whole view read, then followed while the trader acts
+     later=false;follow();return view().then(function(){busyP(false);});})
+   .catch(function(){acting=false;back();busyP(false);say.textContent="Not done";btn.disabled=false;after();});}
+//: THE ASSISTED PRICES CHECKED AT THEIR UNITS' CLOSES, NEVER RECOMPUTED (R2, reviews/47; mandate §1.3 until Confirm,
+//: on each option's own unit, whatever the chart shows): at the page's read when one is older than its close, and at
+//: each close while it is open — its price and its move kept, its side judged
+var STEP={"1h":36e5,"4h":144e5,"1d":864e5};
+function opts(){try{return JSON.parse(P.dataset.opts||"{}");}catch(e){return {};}}
+function stale(){var o=opts();return Object.keys(o).some(function(k){var s=STEP[o[k].unit];return Math.floor(Date.now()/s)*s>o[k].close_ms;});}
+function refresh(){return assisted({coin:coin,refresh:true}).then(function(j){var c={},f=j.refresh||{};
+    var o=opts();
+    Object.keys(f).forEach(function(k){if(f[k].price!==undefined){c[k]=f[k].price;c[k+"_from"]=f[k].words;
+      c[k+"_opt"]={name:f[k].name,unit:f[k].unit,close_ms:f[k].close_ms};if(f[k].move)c[k+"_opt"].move=f[k].move;}
+      //: AN OPTION NOT USABLE AT THIS CLOSE (not read, gone, wrong side): its choice and its price kept, why said —
+      //: never turned into a typed price; the trader chooses another option or types one
+      else if(o[k]){var b=P.querySelector('[data-menu="'+k+'"]');if(b&&b.dataset.v){c[k]=b.dataset.v;c[k+"_from"]=o[k].words||o[k].name;
+        c[k+"_opt"]={name:o[k].name,unit:o[k].unit,close_ms:f[k].close_ms};if(o[k].move)c[k+"_opt"].move=o[k].move;c[k+"_why"]=f[k].why;}}});
+    if(Object.keys(c).length)return post(c,null);}).catch(function(){});}
+//: AT THE PAGE'S READ — its account's view's, on the page for nobody (plan A3, lot 3)
+function checkOpts(){if(!P.dataset.opts)return;if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
+  return (Math.floor(Date.now()/s)+1)*s-Date.now();}).sort(function(a,b){return a-b;})[0];
+  if(next!==undefined)setTimeout(refresh,next+5000);}
+if(!VIEWING)checkOpts();
+//: THE POSITION'S WIZARD (arbitrage K): its price or its part, then the review old → new, then Confirm — the page under
+//: it does not move; Cancel or × sends nothing
+var W=null;function wclose(keep){if(W){W.remove();W=null;}if(keep)gesture("move_keep",{});}
+function gesture(g,extra){return fetch("/api/"+g,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify(Object.assign({plan:P.dataset.plan},extra))}).then(function(r){return r.json();});}
+function rows(rs){return rs.map(function(r){return '<div class="hr"><span>'+r[0]+'</span><b class="'+(r[2]||"")+'">'+r[1]+"</b></div>";}).join("");}
+function money(x){var a=Math.abs(x);return (x<0?"−":x>0?"+":"")+"$"+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+//: A GESTURE'S WIZARD (mandate §0quinquies.9; UX-M1 t6, t7): Close and Reduce choose their part first — Close's 100%
+//: is the product's close, 25 to 75% its existing Reduce —, Move stop a typed price or an assisted level, each with its
+//: At the stop; then the review, then Confirm. The page under it does not move.
+function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_target:"Move Target",reduce:"Reduce",close:"Close position"};
+  var parted=kind==="close"||kind==="reduce",steps=[parted?"Part":"Price","Review"];
+  W=document.createElement("div");W.className="wz";document.body.appendChild(W);
+  function frame(step,inner,primary,danger){W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>'+titles[kind]
+    +'</h3><button type="button" class="x" aria-label="Close">×</button></div><div class="wzs">'+steps.map(function(n,k){
+    return '<span class="'+(k+1===step?"on":k+1<step?"done":"")+'">'+(k+1)+" · "+n+"</span>";}).join("")+'</div><div class="wzc">'+inner
+    +'</div><div class="psay" aria-live="polite"></div><div class="wzf"><button type="button" class="no">'+(step>1?"Back":"Cancel")
+    +'</button><button type="button" class="'+(danger?"cl":"go")+'">'+primary+"</button></div></div>";}
+  function say(t){W.querySelector(".psay").textContent=t||"";}
+  function review(st,whole){var sh=whole?null:(st.move||{});var rs=whole?(st.close_rows||[]):(sh.rows||[]);
+    frame(2,rows(rs),"Confirm",kind==="close");
+    if(sh&&sh.refused){say(sh.refused);W.querySelector(".go,.cl").disabled=true;}
+    W.querySelector(".no").onclick=function(){if(whole)gesture("close_keep",{}).catch(function(){});else gesture("move_keep",{}).catch(function(){});first();};
+    //: × AND THE SCRIM WITHDRAW WHAT THIS REVIEW HOLDS: a close's confirmation (`close_keep`), a move's (`move_keep`)
+    W.querySelector(".x").onclick=function(){if(W){W.remove();W=null;}gesture(whole?"close_keep":"move_keep",{}).catch(function(){});};
+    W.querySelector(".scrim").onclick=W.querySelector(".x").onclick;
+    W.querySelector(".go,.cl").onclick=function(){gesture(whole?"close_confirm":"move_confirm",{}).then(function(j){
+      if(!j.ok)return say(j.say||"Not done");wclose(false);follow();view();}).catch(function(){say("Not done");});};}
+  function first(){var parts=kind==="close"?[["0.25","25%"],["0.5","50%"],["0.75","75%"],["1","100%"]]:[["0.25","25%"],["0.5","50%"],["0.75","75%"]];
+    var v=kind==="close"?"1":"0.25";
+    var inner=parted?'<div class="seg wzp">'+parts.map(function(x){
+      return '<button type="button" data-v="'+x[0]+'" class="'+(x[0]===v?"on":"")+'">'+x[1]+"</button>";}).join("")+"</div>"
+      :'<input class="pin" inputmode="decimal" placeholder="Price">'+(kind==="move_stop"||kind==="move_target"?'<div class="wzl"><div class="g oi-sk blk"></div></div>':"");
+    frame(1,inner,"Next",false);
+    W.querySelectorAll(".wzp button").forEach(function(b){b.onclick=function(){v=b.dataset.v;
+      W.querySelectorAll(".wzp button").forEach(function(x){x.classList.toggle("on",x===b);});};});
+    if(kind==="move_stop"||kind==="move_target")levels();
+    W.querySelector(".no").onclick=function(){wclose(false);};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
+    W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
+    W.querySelector(".go").onclick=function(){
+      if(kind==="close"&&v==="1")return gesture("close",{}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{},true);})
+        .catch(function(){say("Not done");});
+      var val=parted?v:W.querySelector(".pin").value.trim();
+      gesture(parted?"reduce":kind,{value:val}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{},false);})
+      .catch(function(){say("Not done");});};}
+  //: MOVE STOP'S ASSISTED LEVELS on the chart's unit (the strategy editor's process, as the preparation's Stop): from
+  //: the price now, at their level (R7), each with its At the stop for this position; the wrong side greyed
+  //: THE PROPOSED PRICES OF A MOVE, STOP AS TARGET (Vincent, 2026-11-03: « Move Target […] les mêmes infos que quand je
+  //: set la target »): the chart's unit from the price now, each with what it gives this position at it
+  function levels(){var L=W.querySelector(".wzl"),entry=+P.dataset.entry,size=+P.dataset.size,sh=P.dataset.dir==="short",u=unitWin();
+    var key=kind==="move_target"?"target":"stop",word=key==="target"?"Target":"Stop";
+    lv(u,{direction:sh?"short":"long",reference:"price"}).then(function(j){
+      var U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u,why=(j.unknown||{})["*"],html='<div class="g">'+word+' · '+U+"</div>";
+      if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
+      (j[key]||[]).forEach(function(o){var at=(sh?-1:1)*Math.abs(size)*(+o.price-entry);
+        html+='<div class="o'+(o.why?" off":"")+'" data-pr="'+esc(o.price)+'"><span>'+esc(o.label||o.name)+(o.why?"<small>"+esc(o.why)+"</small>"
+          :"<small>At the "+(key==="target"?"Target":"stop")+" "+money(at)+"</small>")+"</span><b>"+esc(window.oiPrice?oiPrice(o.price):o.price)+"</b></div>";});
+      L.innerHTML=html;
+      L.querySelectorAll(".o[data-pr]:not(.off)").forEach(function(o){o.onclick=function(){W.querySelector(".pin").value=o.dataset.pr;
+        L.querySelectorAll(".o").forEach(function(x){x.classList.toggle("on",x===o);});};});
+    }).catch(function(){L.innerHTML='<div class="o off"><span>Not read</span></div>';});}
+  first();}
+//: REDUCE'S PART (UX-M2's validated sheet, its first step): 25, 50 or 75 %, then the block shows what follows above its
+//: one press (§0octies, C)
+function part(btn){if(W)W.remove();W=document.createElement("div");W.className="wz";document.body.appendChild(W);var v="0.5";
+  W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>Reduce</h3><button type="button" class="x" aria-label="Close">×</button></div>'
+    +'<div class="wzc"><div class="seg wzp">'+[["0.25","25%"],["0.5","50%"],["0.75","75%"]].map(function(x){
+      return '<button type="button" data-v="'+x[0]+'" class="'+(x[0]===v?"on":"")+'">'+x[1]+"</button>";}).join("")+'</div></div>'
+    +'<div class="psay" aria-live="polite"></div><div class="wzf"><button type="button" class="no">Cancel</button><button type="button" class="go">Next</button></div></div>';
+  W.querySelectorAll(".wzp button").forEach(function(b){b.onclick=function(){v=b.dataset.v;
+    W.querySelectorAll(".wzp button").forEach(function(x){x.classList.toggle("on",x===b);});};});
+  W.querySelector(".no").onclick=function(){W.remove();W=null;};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
+  W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
+  W.querySelector(".go").onclick=function(){W.remove();W=null;act("/api/reduce",{plan:P.dataset.plan,value:v},btn);};}
+P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
+  //: A SHEET OF THE BLOCK (Risk ▾, Portfolio mandate rev. 3 §1.6) is the page's one sheet component's (`oiUI`): let it pass
+  //: AND A ⓘ (framing 61: the margin short's platform behind « Insufficient margin »), the page's one tip component's
+  if(t.closest&&t.closest("[data-sheet],.oii"))return;
+  //: ANY OTHER CONTROL CLOSES AN OPEN TIP OR SHEET first (second review of lot 3: the ⓘ's tip stayed over Entry ▾)
+  if(window.oiUI)oiUI.close();e.stopPropagation();
+  //: THE SIZE'S UNIT (framing 74, lot 4): the field says the same size in the other, nothing sent
+  var su=t.closest(".szu2");if(su){e.preventDefault();return szUnit(su);}
+  var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
+    if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
+    //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named
+    if(a==="place")return act("/api/asset/place",{coin:coin,quote:g.dataset.quote||null},g);
+    //: A GESTURE CHOSEN: its one press, or the way back (§0octies, C)
+    if(a==="move_confirm"||a==="move_keep")return act("/api/"+a,{plan:P.dataset.plan},g);
+    if(a==="confirm"&&!P.dataset.plan)return;
+    if(a==="cancel")return act("/api/asset/cancel",{coin:coin},g);
+    if(a==="confirm")return act("/api/confirm",{plan:P.dataset.plan,quote_at:g.dataset.quote||null},g);
+    if(a==="cancel-order")return act("/api/cancel",{plan:P.dataset.plan},g);
+    if(a==="close")return wizard("close");}
+  var w=t.closest("[data-wz]");if(w){if(w.dataset.wz==="cancel-rest")return act("/api/cancel",{plan:P.dataset.plan},w);
+    if(w.dataset.wz==="reduce")return part(w);
+    return wizard(w.dataset.wz);}
+  var s=t.closest("[data-set]");if(s){var c={};c[s.dataset.set]=s.dataset.v;choose(s);return post(c,P.querySelector(".why"));}
+  var m=t.closest("[data-menu]");if(m)return menu(m,m.dataset.menu);});
+//: A REAL TAP OUTSIDE CLOSES A MENU — never a click the chart's redraw makes itself (its unit's button)
+document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();});
+//: THE PAGE READS ITSELF EACH MINUTE, IN PLACE (the lists' reload no longer reaches it)
+//: ITS VIEW ONLY WHILE THE TAB IS SHOWN AND NOT ALREADY FOLLOWED EVERY 15 s (Testnet session of 2026-11-23: the same reads
+//: twice); a tab shown again reads at once
+setInterval(function(){if(document.visibilityState==="visible"&&!LIVE)view();
+  var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FILLED&&!NOBODY)view();});
+setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
+//: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
+//: candles read once at the page's opening, so that the menu opens on them
+if(!VIEWING){warm();originMarks();}
+//: A UNIT CHOSEN ON THE CHART: its levels read then, before a window asks them; a Fib chosen on it marked again
+//: THE LAST UNIT CHOSEN IS THE NEXT CHART'S (Vincent's test, 2026-11-08: « c'est le dernier choix que j'ai fait sur le
+//: chart qui devient la valeur par défaut »): kept in this browser, applied at the opening
+var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){var b=e.target.closest("button[data-tf]");
+  if(!b)return;try{localStorage.setItem("oi.tf",b.dataset.tf);}catch(x){}setTimeout(warm,0);});
+//: OPENED FROM AN IDEA, ITS UNIT (Vincent, 2026-11-21: `data-idea-tf`, the chart's first unit): the last choice neither
+//: applied nor written over — the next page not opened from an idea opens on it again
+if(!document.querySelector(".dchart[data-idea-tf]"))
+try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[data-tf="'+lastTf+'"]');
+  if(tb&&!tb.classList.contains("on"))tb.click();}catch(x){}
+//: A NEW VISIT STARTS FRESH (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset » ; the
+//: independent review of #1223: the back button, a closed tab, an older preparation kept it): the page shown — loaded or
+//: restored from the browser's cache — after another page, in a new tab, drops the preparation made in a page before any
+//: change here; a reload of the same page keeps it; a trade under way is never touched (the desk checks)
+//: DECIDED AS THE SCRIPT RUNS, the old preparation hidden meanwhile (confirmation review of #1223: shown a second or more
+//: after the load, its gestures open); a reset not answered within 5 s frees the page, said
+function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");}catch(x){}
+  var H=document.documentElement;
+  function mark(){try{sessionStorage.setItem("oi.visit",coin);}catch(x){}}
+  if(prev===coin||!P.dataset.reset){mark();H.classList.add("oi-visit");if(again)view();return;}
+  //: THE VISIT MARKED ONCE THE RESET IS ANSWERED (confirmation review of #1223: a reload while it waited kept the old
+  //: preparation); its chart lines gone at once
+  H.classList.remove("oi-visit");redraw({held:[],stop:null,target:null,entry:null});hold(true);acting=true;var done=false;
+  function free(ok){if(done)return;done=true;acting=false;hold(false);if(ok)mark();H.classList.add("oi-visit");
+    if(!ok)tell("Couldn't reset — refresh the page");view();}
+  var t=setTimeout(function(){free(false);},5000);
+  fetch("/api/asset/leave",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:coin,base:P.dataset.rev||"0"})}).then(function(r){return r.json();})
+    //: THE REVISION AFTER THE RESET, the page's own (a newer preparation made elsewhere kept: the page shows it)
+    //: REFUSED (a newer preparation made elsewhere): hidden until the page has read it — never a gesture on what it
+    //: never showed (consolidated review of #1227); its revision then the view's own
+    .then(function(j){clearTimeout(t);if(j&&j.ok){if(j.rev!=null)BASE=String(j.rev);return free(true);}
+      acting=false;view().then(function(){free(true);});}).catch(function(){clearTimeout(t);free(false);});}
+//: THE PAGE FOR NOBODY FILLED BY ITS ACCOUNT'S VIEW (plan A3, lot 3): read at once — the chip, the header's word and the
+//: strategy's line, the tab the page opens on, Data's period, then the ticket, the tabs, the ideas and the chart's lines
+//: as every view draws them (`apply`); blurred and inert until then. A visitor's (401, 403): no chip, no ticket, no
+//: Portfolio tab. Unanswered: asked again, the ticket kept blurred — never a preparation shown that the desk does not hold
+var H0=document.documentElement,FILLED=!VIEWING,NOBODY=false,TRIES=0,IDEAS=!VIEWING;
+var PANED=!document.querySelector("aside.lp[data-pane]")||!!window.oiPaneIn;
+window.oiPaneDone=function(){PANED=true;done();};
+function done(){if(!H0.hasAttribute("data-oi-view")&&PANED&&IDEAS&&H0.getAttribute("data-oi-part")==="wait")H0.removeAttribute("data-oi-part");}
+function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
+function pill(html){var n=document.querySelector(".dh .name");if(!n)return;var o=n.querySelector(".pill");if(o)o.remove();
+  if(html)n.appendChild(frag(html));}
+//: THE IDEAS IN, AFTER THE TICKET (finding 1): their blur falls
+function ideasIn(){IDEAS=true;[].forEach.call(document.querySelectorAll(".oi-ideas"),function(e){e.classList.remove("oi-ideas");
+  e.removeAttribute("aria-busy");e.removeAttribute("inert");});done();}
+function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function(e){e.classList.remove("oi-view");e.removeAttribute("aria-busy");
+  e.removeAttribute("inert");});
+  H0.removeAttribute("data-oi-view");}
+//: THE CHIP IN PLACE, ITS MENU WITH IT: a session's page listens to its wallet (`ui.LIVE_JS`, Codex on #1390, finding 1)
+function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWith(frag(j.chip));
+  if(window.oiWatchMenu)window.oiWatchMenu();
+  var g=document.querySelector(".dchart .sigl");if(g)g.remove();var dh=document.querySelector(".dchart .dh");
+  if(dh&&j.signal)dh.after(frag(j.signal));
+  var dg=document.querySelector(".dgrid");if(dg)dg.classList.toggle("hfirst",j.active==="History");
+  if(j.active)[].forEach.call(document.querySelectorAll(".btabs [data-tab]"),function(b){b.classList.toggle("on",b.dataset.tab===j.active);
+    var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==j.active;});
+  var l=document.querySelector(".dlist");if(l&&j.tf){l.dataset.period=j.tf;
+    l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
+function filled(){FILLED=true;if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();toClosed();warm();originMarks();checkOpts();
+  visit(false);done();setStop();noStop();}
+//: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
+function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
+//: « SET STOP » OF THE BANNER (UX-B1 10c, `ui.LIVE_JS`): the position's page opened on its stop's window, once
+function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(null,"",location.pathname+location.search);}catch(x){}
+  var s=P.querySelector('.set[data-menu="stop"]');if(s)s.click();}
+//: « SET STOP » ON A LINE OF THIS VERY ASSET (framing 74, lot 1: the banner's gesture on the position's line): the page
+//: is not opened again — its stop's window opens here
+window.addEventListener("hashchange",function(){if(FILLED&&!NOBODY)setStop();});
+//: A VISITOR'S (401; plan A5 §6, mockup UX-B1 02): the chip « Connect », the ticket as it opens and its one step
+//: « Connect to trade » — its gestures inert (`NOBODY`). ANOTHER ACCOUNT'S (403): no ticket; its own chip and menu, from
+//: its part, its wallet listened to as well
+function visitor(st){if(st===401&&window.oiVisitor)window.oiVisitor(true);
+  if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
+  var T=st===401&&document.getElementById("oivisit"),S=document.querySelector("[data-oi-chip]");if(T)swap(T.innerHTML);
+  if(S&&T)S.replaceWith(frag('<button type="button" class="achip aconn" data-oi-connect>Connect</button>'));
+  else if(S)fetch("/api/account/part",{cache:"no-store"}).then(function(r){return r.ok?r.json():{};}).then(function(p){
+    if(!p.chip)return S.remove();S.replaceWith(frag(p.chip));window.oiWatchMenu();}).catch(function(){S.remove();});
+  [].forEach.call(document.querySelectorAll((T?"":"#oiprep,")+".adock,[data-use]"),function(e){e.remove();});
+  [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
+  unblur();ideasIn();}
+function again(){if(++TRIES<5)setTimeout(view,1500);}
+if(VIEWING){view();setTimeout(function(){H0.removeAttribute("data-oi-part");},3000);}else visit(false);
+window.addEventListener("pageshow",function(e){if(e.persisted&&FILLED&&!NOBODY)visit(true);});
+if(K&&KB&&window.IntersectionObserver){
+  KB.addEventListener("click",toBlock);
+  //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
+  //: page opens on, so that a later act (a new preparation after a position) brings it back
+  //: A PREPARATION'S ONLY: on a position the block's gestures are where the trader chose them
+  IO=new IntersectionObserver(function(es){K.hidden=!G||G.disabled||P.classList.contains("sumr")||es[0].isIntersecting||window.innerWidth>=900;});dock();}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+})();</script></div></div><nav class="tabs"><a class="on" href="markets/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Markets</a><a class="" href="watchlist/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5l8 4-8 4-8-4z"></path><path d="M4 13l8 4 8-4"></path></svg>Watchlist</a><a class="" href="portfolio/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path></svg>Portfolio</a></nav><script src="oi.js"></script></body></html>
