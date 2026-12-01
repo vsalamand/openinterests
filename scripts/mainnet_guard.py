@@ -723,8 +723,8 @@ def _unparsed(text: str, remote: bool):
         if RUNS_A_FILE.search(shell):                   # a file written by a heredoc may be what runs: bodies count
             shell, code = text, text
         if not (LOCAL_REACH.search(shell) or LOCAL_ANY.search(shell) or LOCAL_RUNS.search(shell)
-                or CODE_RUNS.search(code)):
-            return None
+                or CODE_RUNS.search(code) or "mainnet-gestes" in shell):
+            return None                                 # the access kit named in the shell is read (second pass)
         runs = CODE_RUNS.search(code)
         if runs:
             return (f"Mainnet: code that runs a command or builds its calls from strings (« {runs.group(0)[:40]} »), "

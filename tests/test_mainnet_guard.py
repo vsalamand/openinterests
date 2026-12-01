@@ -887,6 +887,16 @@ ADVERSARIAL_PASS_1 = [
 ]
 
 
+#: THE ADVERSARIAL REVIEW, SECOND PASS — the access kit in a text the guard cannot parse
+@pytest.mark.parametrize("command", [
+    "rm -rf ~/.cache/openinterests/mainnet-gestes; echo \"retiré $(date -u +%T)\"",
+    "echo \"$(cat ~/.cache/openinterests/mainnet-gestes/acces/id_ed25519_mnew)\"",
+    "K=~/.cache/openinterests/mainnet-gestes/acces; rm -rf $K; mkdir -p $K; cat > $K/ssh_config <<EOF\nHost x\nEOF",
+])
+def test_the_access_kit_in_an_unparseable_text_still_asks(command):
+    assert _reason(command), command
+
+
 @pytest.mark.parametrize("command", ADVERSARIAL_PASS_1)
 def test_the_adversarial_review_s_first_pass_asks(command):
     assert _reason(command), command
