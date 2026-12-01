@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "972af0c8d3814515de257e2a35f1317176cf79f1423a346cb4cb021e87fe7ddb",
-  "asset-empty": "972af0c8d3814515de257e2a35f1317176cf79f1423a346cb4cb021e87fe7ddb",
-  "asset-history": "845b24e4109bf396f218e017f42bc0b72bff83aaf1ab1a23d762c040ad08335f",
-  "asset-order-on-the-book": "993edb7b5431fcf4b1e9efdf317834ffc3f01c09f8cfd3666fd06472c9eb9abb",
-  "asset-position": "66250925e9c4f194384fe6373e04e75ff37468f897fa490e5597d2616c7c8a5b",
-  "asset-prepared": "972af0c8d3814515de257e2a35f1317176cf79f1423a346cb4cb021e87fe7ddb"
+  "asset-confirm": "0c8babce97557b110d3c94d2233bb41f272eb9d840efbf83e281be6055cd473d",
+  "asset-empty": "0c8babce97557b110d3c94d2233bb41f272eb9d840efbf83e281be6055cd473d",
+  "asset-history": "335ed4a6f07f70a12599e0e7e26609c6d91424d556eb08efd847e0fd4847fddb",
+  "asset-order-on-the-book": "2c6e20bfc0f4fa3a14bd754a64a099b4b5e1da9b0f4384f4ff895a685b931792",
+  "asset-position": "0b2f47bd638b979ddb3847d0d9c07d762919fc643ff5bff6813bf873a535d0ba",
+  "asset-prepared": "0c8babce97557b110d3c94d2233bb41f272eb9d840efbf83e281be6055cd473d"
  },
  "validated": {
   "by": "Vincent",
@@ -789,6 +789,22 @@
   ],
   "from": "#1615 merged with main (drag an open position's stop, #1610's validated pins) — the six asset page states carry both validated changes, 2026-12-01",
   "head": "122f50b6",
+  "status": "validated by Vincent, 2026-12-01"
+ },
+ "asset-page-lot-2-drag": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« je te délègue aussi »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "Integration of the asset page lot 2 and the resting order drag, page 86-page-actif-lot-2/validation.html, delegated by Vincent on 2026-12-01",
+  "head": "47e54547",
   "status": "validated by Vincent, 2026-12-01"
  }
 }
