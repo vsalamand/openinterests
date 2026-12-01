@@ -9,8 +9,8 @@ of an account in it — its chip put in place by the account's part. One column,
 - THE MARKET OUTLOOK (`outlook_section`, ONE FUNCTION over the interpretation brick's document, read by its own reader
   `market.interpretation.load`, never a word recomputed here): « Overall » on its line, then the brick's cells in their
   order, Crypto, Stocks (actions and US indices, one class: « C'est la même chose »), Commodities, FX, a small class
-  labelled by its fixed market (« FX · EUR »); a target of Markets (`markets_href`) once Markets M2 serves its entry point, read only until then; the ⓘ the brick's
-  own text (O76: its count, its instant, our liquid universe, not the global macro context). The document absent:
+  labelled by its fixed market (« FX · EUR »); a target of Markets (`markets_href`) once Markets M2 serves its entry
+  point, read only until then; the ⓘ the brick's own text (O76: its count, its instant, our liquid universe, not the global macro context). The document absent:
   « Not read »; stale (`interpretation.shown`): « — » everywhere; either opens nothing;
 - THE TRADE SIGNALS: the Break / Bounce engine's selection (`ideas/home_ideas.read`) — the Ready first (in their zone
   before out of it; on a phone, from three, a carousel with its « 1 / N », never scrolled by itself, the card viewed kept
