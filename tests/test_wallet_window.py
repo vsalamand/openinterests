@@ -140,6 +140,37 @@ def test_a_visitor_connects_signs_and_comes_back_signed_in_nothing_of_the_addres
     assert _me(p) is None
 
 
+def test_the_trial_site_holds_every_common_page(tmp_path):
+    """THE TRIAL'S SITE IS THE COMMON PASS'S (CI of #1625, lot H1: about thirty journeys' « Connect » covered on arrival).
+    The trial rendered Markets by hand and never the Home: the site's root led to `/home/`, no file there, and the
+    dashboard answered an account page's Connect frame (`ui.connect_page`, `data-oi-arrive`), its window opened over the
+    page. Every file the dashboard serves to anyone (`pages.COMMON_FILES`) is in the trial's site."""
+    from openinterests.app import pages
+    site = _serve_local().prepare(tmp_path / "data", "http://localhost:1")
+    assert [f for f in pages.COMMON_FILES if not (site / f).is_file()] == []
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_the_site_s_root_is_the_home_and_connect_opens_its_window_over_nothing_else(stack, browser):
+    """THE HOME, THE SITE'S ROOT (lot H1), a visitor's page like Markets: no Connect window on arrival, nothing over the
+    chip; « Connect » opens the window, a wallet chosen signs in, the Home kept."""
+    p = _open(browser, stack, {"accounts": [A]})
+    p.goto(stack.origin + "/")
+    p.wait_for_selector("[data-oi-connect]")
+    assert p.url == stack.origin + "/home/"
+    #: NO ARRIVAL'S WINDOW: the page is not the Connect frame (`data-oi-arrive`, the one opener at load), and once the
+    #: visitor's part answered and a second passed — an arrival's window opened by then (`/api/account/me`, the wallet's
+    #: script) — nothing covers the chip
+    assert p.get_attribute("html", "data-oi-arrive") is None
+    p.wait_for_function("!document.documentElement.hasAttribute('data-oi-part')", timeout=10000)
+    p.wait_for_timeout(1000)
+    assert p.locator(".psheet").count() == 0
+    _connect(p)
+    _signed_in(p, A)
+    assert p.url == stack.origin + "/home/"
+
+
 @pytest.mark.render
 @pytest.mark.real_account
 @pytest.mark.parametrize("method", ["wallet_requestPermissions", "personal_sign"])

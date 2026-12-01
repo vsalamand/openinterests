@@ -92,6 +92,7 @@ def shown(p, side):
         return r.offsetParent?r.dataset.coin:null;}}).filter(Boolean)""")
 
 
+@pytest.mark.retired
 @pytest.mark.render
 @pytest.mark.journey
 def test_strategies_a_row_then_the_asset_with_that_idea_s_card_open(tmp_path, sdk_types, browser):
@@ -325,6 +326,7 @@ def test_the_minute_s_refresh_takes_the_follows_the_server_renders_now(tmp_path,
         site.close_()
 
 
+@pytest.mark.retired
 @pytest.mark.render
 @pytest.mark.journey
 @pytest.mark.parametrize("width", [1280, 400])

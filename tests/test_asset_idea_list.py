@@ -75,7 +75,7 @@ def test_opened_from_ideas_the_left_is_the_one_list_of_ideas_in_ideas_order():
     """§3.4: the newest close first; at equal close the highest 24h volume, then the name — never what moves with the
     price. One list, both sides."""
     left = _left(_page(idea="btc-short"))
-    assert "Trade Ideas" not in left and 'data-col=' not in left            # no Markets column
+    assert columns.TRADE_IDEAS not in left and 'data-col=' not in left            # no Markets column
     assert _rows(left) == [LIVE[1]["id"], LIVE[0]["id"], "btc-short", "btc-long"]
     assert [i["id"] for i in idea_list.order(LIVE, columns.facts(CAP, BASES, FACTS))] == _rows(left)
 
@@ -133,8 +133,11 @@ def test_opened_from_markets_the_left_keeps_its_markets_column_and_the_same_card
     assert _opened(html) == ["btc-short"] and '<a class="on" href="markets/">Markets</a>' in html
 
 
-def test_opened_from_ideas_strategies_stays_lit():
-    assert '<a class="on" href="watchlist/">Watchlist</a>' in _page(idea="btc-short")
+def test_the_pane_s_code_kept_no_watchlist_tab_lights_any_more():
+    """The Watchlist out of the bar (lot H1, `81-trading-intelligence/RETRAIT-SURFACES.md`): the page's code for the
+    list kept, no tab of the bar named after it."""
+    nav = re.search(r'<nav class="desk">(.*?)</nav>', _page(idea="btc-short")).group(1)
+    assert "Watchlist" not in nav and 'class="on"' not in nav
 
 
 def test_the_list_s_signature_says_the_follows_its_filters_read():
@@ -229,10 +232,12 @@ def _take(s, short):
     assert "avax-short" in ideas.taken(s.root, s.tn.sc.approval)
 
 
-def test_the_desk_serves_the_list_from_ideas_and_says_an_unknown_idea(tmp_path, sdk_types):
+def test_the_desk_ignores_from_ideas_and_says_an_unknown_idea(tmp_path, sdk_types):
+    """`?from=ideas` ignored (lot H1, RETRAIT-SURFACES §3): no « Ideas · Followed » list — the Markets column read
+    apart, as any other way in; the idea the address names still opened."""
     s, _short = _desk_scene(tmp_path)
     page = s.desk.asset_page("avax", "ideas", None, "avax-short")
-    assert _rows(_left(page)) and _opened(page) == ["avax-short"]
+    assert 'id="oilist"' not in page and '<aside class="lp" data-pane=' in page and _opened(page) == ["avax-short"]
     page = s.desk.asset_page("avax", "ideas", None, "never-shown")
     assert "Idea not found" in _text(page) and _opened(page) == []
     #: from Markets, the same unknown idea says the same

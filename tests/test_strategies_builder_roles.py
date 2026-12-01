@@ -70,6 +70,7 @@ def test_the_criterion_sheet_carries_the_role_control():
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_in_a_browser_the_author_sets_the_abstention_and_the_complement_is_stored(tmp_path):
     """Momentum's 24h change « at most +30 % »: « Abstains when » pressed, the sheet reads « Above 30 % » — the same
     rule said the other way; Done stores « at most 0.30 », role abstain, and the card reads « > +30 % »."""

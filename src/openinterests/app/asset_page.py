@@ -1522,7 +1522,8 @@ def trade_ideas(root, now_ms: int, **k) -> tuple:
 
 
 def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", asked: "str | None",
-               prepare: bool, ended: "dict | None" = None, mark=None, followed: "list | None" = None) -> tuple:
+               prepare: bool, ended: "dict | None" = None, mark=None, followed: "list | None" = None,
+               signal: "dict | None" = None, fresh: bool = True) -> tuple:
     """THE ASSET'S IDEAS AND THE ONE OPEN, ONE RULE FOR THE PAGE AND ITS MINUTE (Trade Ideas mandate §5.1; Strategies ›
     Ideas mandate §5.2): above the trade block; the one the address names open, never another (issue #1320); named and
     unknown (`asked`, `pages.idea_fate`), « Idea not found ». « Use this plan » only while the block prepares, on a
@@ -1533,6 +1534,13 @@ def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", aske
     from openinterests.app import idea_card
     from .pages import ENDED, UNKNOWN
     live, _strategies, untraded = ideas or ([], [], frozenset())
+    #: A TRADE SIGNAL OF THE MARKET (`signal_card`, the Break / Bounce engine's), IN THE IDEA CARD'S PLACE (RETRAIT-SURFACES
+    #: §3: « la carte d'idée lit les hypothèses »): its card, its « Copy trade » only while the block prepares on a
+    #: market the order's network trades, its zone judged on its own market's price (`row`'s mark), current (`fresh`)
+    if signal is not None:
+        from openinterests.app import signal_card
+        return (signal_card.card(signal, price=(row or {}).get("mark"), current=fresh,
+                                 use=prepare and coin not in untraded), None)
     #: THE STRATEGIES FOLLOWED, AND THE IDEA THE ADDRESS NAMES (Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et
     #: pourtant […] les trade ideas »): `followed` None — no choice written, every strategy in service followed
     mine = [i for i in live if i["coin"] == coin and (followed is None or i["strategy"] in followed or i["id"] == idea)]
@@ -1642,7 +1650,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
          order_mark=None, now_px=None, prev_day=None, pane_url: "str | None" = None, common: bool = False,
-         on_trade: bool = False) -> str:
+         on_trade: bool = False, signal: "dict | None" = None, context: str = "") -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
     Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
     — header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
@@ -1697,9 +1705,14 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
     #: A LINK NAMING AN IDEA NO LONGER LIVE OPENS NONE, never another of the asset (issue #1320)
     block, opened = ideas_html(coin, ideas, f, idea=idea, asked=asked, prepare=state.get("panel") == "prepare",
-                               ended=ended, mark=order_mark, followed=followed)
+                               ended=ended, mark=order_mark, followed=followed, signal=signal, fresh=not stale)
     if opened and not p.get("held"):
         p = dict(p, held=idea_card.lines(opened))
+    #: A TRADE SIGNAL'S LEVELS (`signal_card.lines`, marked `idea` as an idea's) and its level's contacts, while no
+    #: price of a preparation or a trade is drawn
+    if signal is not None and not p.get("held"):
+        from openinterests.app import signal_card
+        p = dict(p, held=signal_card.lines(signal), abc=signal_card.marks(signal))
     #: OPENED FROM AN IDEA, THE CHART AND DATA ON ITS UNIT (Vincent, 2026-11-21: 4h → 4h and 4h, Daily → 1d and 24h): the
     #: chart's first unit, never the user's last choice kept in this browser (`SCRIPT`: `oi.tf` neither applied nor
     #: written); Data's window, never Markets' timeframe
@@ -1734,7 +1747,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
     body = (ui.seed_script(now_px, "test", now_ms)
             + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart"{born_tf}>{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dchart"{born_tf}>{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms) or context}{chart_html(p)}</div>'
             f'<div class="dside{wait}">{block}{side_ticket}</div><div class="dpos{wait}">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
@@ -2631,6 +2644,34 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 })();"""
 
 
+#: THE DATA TAB'S EXPANDABLE ROWS AND LABEL / VALUE ROWS (`.dq`, `.dm`, `.mr`, `.strip`), as served: reused as they are
+#: by the Home's Market Outlook (lot H1, D7: « les lignes dépliables et les lignes libellé / valeur de l'onglet Data »)
+DATA_ROWS_CSS = """.dq{border-bottom:1px solid var(--oi-line)}
+.dq>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) 16px;grid-template-areas:"q c" "s c";gap:3px 10px;
+ align-items:center;padding:12px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dq>summary::-webkit-details-marker{display:none}
+.dq .q{grid-area:q;display:flex;align-items:center;gap:2px;min-height:20px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.dq .s{grid-area:s;min-width:0;color:var(--oi-sub);font-size:var(--oi-fs-md);line-height:1.4}
+.dq .s.hot{color:var(--oi-text);font-weight:600}.dq .s.na{color:var(--oi-dim)}
+.dq .s .l2{display:block;margin-top:2px;color:var(--oi-sub);font-weight:400;font-size:var(--oi-fs-sm)}
+.dq .dqc{grid-area:c;color:var(--oi-dim);transition:transform .15s}.dq[open] .dqc{transform:rotate(180deg);color:var(--oi-soft)}
+@container (min-width:480px){.dq>summary{grid-template-columns:172px minmax(0,1fr) 16px;grid-template-areas:"q s c";gap:12px;align-items:first baseline}
+ .dq .q{font-size:var(--oi-fs-md);white-space:nowrap}.dq .dqc{align-self:center}}
+/* ITS DETAIL: the measures and their values, then one discreet source line */
+.dm{padding:0 2px 12px}
+.mr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:6px 0;font-size:var(--oi-fs-sm)}
+.mr .mn{color:var(--oi-sub);white-space:nowrap}
+.mr .mv{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 10px;text-align:right}
+.mr .mv i{font-style:normal;color:var(--oi-sub)}.mr .mv b{color:var(--oi-text);font-weight:600;white-space:nowrap}
+.mr .mv .na{color:var(--oi-dim)}.mr .mv b.pos{color:var(--oi-up)}.mr .mv b.neg{color:var(--oi-down)}
+.mr .mv b.abs{color:var(--oi-dim);font-weight:400}
+.mr .strip{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px}.mr .strip span{white-space:nowrap}
+.mr .strip em{font-style:normal;color:var(--oi-dim);font-weight:400;margin-right:5px}
+.msrc{padding-top:6px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+@container (min-width:480px){.dm{padding-left:186px}}
+"""
+
+
 CSS = """
 /* A SESSION CLOSING (`wallet.py`, html.oi-closed): the page's own windows hidden with it — never a figure of the account
    left visible, nor a press left within reach (Codex adversarial review of 8128e40f) */
@@ -2704,30 +2745,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .dquiet{padding:10px 2px;border-bottom:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-md)}
 .dlist[data-period="1h"] .dquiet:not([data-p="1h"]),.dlist[data-period="4h"] .dquiet:not([data-p="4h"]),
 .dlist[data-period="24h"] .dquiet:not([data-p="24h"]),.dlist[data-period="7d"] .dquiet:not([data-p="7d"]){display:none}
-.dq{border-bottom:1px solid var(--oi-line)}
-.dq>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) 16px;grid-template-areas:"q c" "s c";gap:3px 10px;
- align-items:center;padding:12px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.dq>summary::-webkit-details-marker{display:none}
-.dq .q{grid-area:q;display:flex;align-items:center;gap:2px;min-height:20px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.dq .s{grid-area:s;min-width:0;color:var(--oi-sub);font-size:var(--oi-fs-md);line-height:1.4}
-.dq .s.hot{color:var(--oi-text);font-weight:600}.dq .s.na{color:var(--oi-dim)}
-.dq .s .l2{display:block;margin-top:2px;color:var(--oi-sub);font-weight:400;font-size:var(--oi-fs-sm)}
-.dq .dqc{grid-area:c;color:var(--oi-dim);transition:transform .15s}.dq[open] .dqc{transform:rotate(180deg);color:var(--oi-soft)}
-@container (min-width:480px){.dq>summary{grid-template-columns:172px minmax(0,1fr) 16px;grid-template-areas:"q s c";gap:12px;align-items:first baseline}
- .dq .q{font-size:var(--oi-fs-md);white-space:nowrap}.dq .dqc{align-self:center}}
-/* ITS DETAIL: the measures and their values, then one discreet source line */
-.dm{padding:0 2px 12px}
-.mr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:6px 0;font-size:var(--oi-fs-sm)}
-.mr .mn{color:var(--oi-sub);white-space:nowrap}
-.mr .mv{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 10px;text-align:right}
-.mr .mv i{font-style:normal;color:var(--oi-sub)}.mr .mv b{color:var(--oi-text);font-weight:600;white-space:nowrap}
-.mr .mv .na{color:var(--oi-dim)}.mr .mv b.pos{color:var(--oi-up)}.mr .mv b.neg{color:var(--oi-down)}
-.mr .mv b.abs{color:var(--oi-dim);font-weight:400}
-.mr .strip{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px}.mr .strip span{white-space:nowrap}
-.mr .strip em{font-style:normal;color:var(--oi-dim);font-weight:400;margin-right:5px}
-.msrc{padding-top:6px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
-@container (min-width:480px){.dm{padding-left:186px}}
-.lsx{display:flex;gap:0;margin:0 0 10px;padding:3px;border-radius:12px;background:#0F0F11;border:1px solid var(--oi-chip)}
+""" + DATA_ROWS_CSS + """.lsx{display:flex;gap:0;margin:0 0 10px;padding:3px;border-radius:12px;background:#0F0F11;border:1px solid var(--oi-chip)}
 .lsx button{flex:1;min-height:36px;border-radius:9px;border:0;background:transparent;color:var(--oi-sub);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .lsx button.l{background:rgba(74,222,128,.16);color:var(--oi-up)}.lsx button.s{background:rgba(251,113,133,.16);color:var(--oi-down)}
 .tb.prep .hr b .set{background:none;border:0;color:var(--oi-soft);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;padding:0}

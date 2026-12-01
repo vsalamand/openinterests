@@ -129,7 +129,7 @@ RENDERERS = ("app/asset_page.py",
              "app/builder_page.py", "app/edit_page.py",
              "app/notifications_page.py", "app/strategy_pages.py",
              "app/playbook.py",
-             "app/preview_page.py")
+             "app/preview_page.py", "app/home_page.py")
 
 
 def _scripts_of(text: str) -> set:

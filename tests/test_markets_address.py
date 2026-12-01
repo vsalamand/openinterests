@@ -1,7 +1,7 @@
 """MARKETS AT ITS OWN ADDRESS (Vincent, 2026-11-18, on `127.0.0.1:8787/index.html`: « tu pourras renommer ça en
-/markets »): Markets is served at `/markets/`; the site's root, `/index.html` and Markets' former file `/screener.html`
-answer a permanent redirect to `/markets/`, the query kept, so a bookmark, the SSH tunnel's habit or Telegram's older
-links never break. Every link that leads to Markets — the tab, a page's back, Search's Cancel, Telegram's « Markets › »
+/markets »): Markets is served at `/markets/`; Markets' former file `/screener.html` answers a permanent redirect to
+`/markets/`, the query kept, so Telegram's older links never break. THE SITE'S ROOT AND `/index.html` LEAD TO THE HOME
+since lot H1 (Home · Markets · Portfolio, D7). Every link that leads to Markets — the tab, a page's back, Search's Cancel, Telegram's « Markets › »
 — names `/markets/`. The API, the data folders and the CSS do not move.
 
 The redirect is the Watchlist's (#1409, `dashboard_server.former_section`): judged on the path the server resolves (any
@@ -65,21 +65,25 @@ def _get(port, path, method="GET"):
     return r.status, r.getheader("Location"), r.read().decode("utf-8", "replace"), r.getheaders()
 
 
-@pytest.mark.parametrize("former", ("/", "/index.html", "/screener.html"))
 @pytest.mark.parametrize("query", ("", "?from=3", "?a=b&c=d"))
-def test_markets_former_addresses_lead_to_markets(server, former, query):
-    status, location, body, _ = _get(server, former + query)
+def test_markets_former_file_leads_to_markets_and_the_root_to_the_home(server, query):
+    status, location, body, _ = _get(server, "/screener.html" + query)
     assert (status, location) == (301, "/markets/" + query) and STALE not in body
+    for root in ("/", "/index.html"):
+        status, location, body, _ = _get(server, root + query)
+        assert (status, location) == (301, "/home/") and STALE not in body
 
 
-@pytest.mark.parametrize("path", ("//", "/./", "/x/../", "/%69ndex.html", "/./index.html", "/x/../index.html",
-                                  "/oi.css/../index.html", "/markets/../", "/markets/../screener.html",
-                                  "/INDEX.HTML", "//screener.html"))
-def test_a_former_address_in_any_spelling_leads_to_markets_never_to_an_earlier_render_s_file(server, path):
+@pytest.mark.parametrize("path, to", (("//", "/home/"), ("/./", "/home/"), ("/x/../", "/home/"),
+                                      ("/%69ndex.html", "/home/"), ("/./index.html", "/home/"),
+                                      ("/x/../index.html", "/home/"), ("/oi.css/../index.html", "/home/"),
+                                      ("/markets/../", "/home/"), ("/markets/../screener.html", "/markets/"),
+                                      ("/INDEX.HTML", "/home/"), ("//screener.html", "/markets/")))
+def test_a_former_address_in_any_spelling_never_reaches_an_earlier_render_s_file(server, path, to):
     """Judged on the file the server would resolve, never on the address as written: no spelling reaches what an
     earlier render left at the root."""
     status, location, body, _ = _get(server, path)
-    assert (status, location) == (301, "/markets/") and STALE not in body
+    assert (status, location) == (301, to) and STALE not in body
 
 
 def test_markets_is_served_at_its_address_in_both_modes(server):
@@ -89,15 +93,16 @@ def test_markets_is_served_at_its_address_in_both_modes(server):
 
 
 def test_the_redirect_never_writes_a_header_of_its_own(server):
-    status, location, _, headers = _get(server, "/?x%0d%0aSet-Cookie:%20oi=1")
+    status, location, _, headers = _get(server, "/screener.html?x%0d%0aSet-Cookie:%20oi=1")
     assert status == 301 and "\r" not in location and "\n" not in location and location.startswith("/markets/?x")
     assert not [k for k, _ in headers if k.lower() == "set-cookie"]
 
 
-def test_the_root_asked_by_head_leads_to_markets_too(tmp_path, monkeypatch):
+def test_the_root_asked_by_head_leads_to_the_home_and_screener_to_markets(tmp_path, monkeypatch):
     s = _serve(tmp_path, monkeypatch, None)
     try:
-        assert _get(s.server_address[1], "/?from=1", "HEAD")[:2] == (301, "/markets/?from=1")
+        assert _get(s.server_address[1], "/?from=1", "HEAD")[:2] == (301, "/home/")
+        assert _get(s.server_address[1], "/screener.html?from=1", "HEAD")[:2] == (301, "/markets/?from=1")
     finally:
         s.shutdown()
 
@@ -159,12 +164,12 @@ def test_the_render_removes_markets_former_files_an_earlier_render_left(tmp_path
     assert (site / "markets" / "index.html").read_text() == "now"
 
 
-def test_the_testnet_deploy_checks_markets_and_its_redirect():
-    """`scripts/deploy_testnet.sh` checks `/markets/` answers 200 and the root its redirect to it."""
+def test_the_testnet_deploy_checks_markets_the_home_and_the_root_s_redirect():
+    """`scripts/deploy_testnet.sh` checks `/markets/` and `/home/` answer 200 and the root its redirect to the Home."""
     text = (ROOT / "scripts" / "deploy_testnet.sh").read_text()
     pages = re.search(r"^PAGES=\((.*)\)$", text, re.M).group(1)
-    assert '"markets/"' in pages and '""' not in pages
-    assert "/markets/" in text and "301" in text
+    assert '"markets/"' in pages and '"home/"' in pages and '""' not in pages
+    assert '"301 http://127.0.0.1:8787/home/"' in text
 
 
 def test_the_capture_tool_opens_markets_at_its_address():

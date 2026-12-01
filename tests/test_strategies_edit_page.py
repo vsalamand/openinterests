@@ -36,6 +36,7 @@ def test_the_page_carries_the_closed_catalogue_as_json():
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_the_mock_up_s_draft_end_to_end_in_a_browser(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
     root, site = tmp_path / "root", tmp_path / "site"
@@ -80,6 +81,7 @@ def test_the_mock_up_s_draft_end_to_end_in_a_browser(tmp_path):
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_the_risk_rules_take_any_positive_value(tmp_path):
     """Mock-up screen 9, then Strategy Builder v2 §2.5: the capital base switched to the
     account, the risk per plan set to 1.5 %, a validity of 0 h refused, a book cap of 5 %

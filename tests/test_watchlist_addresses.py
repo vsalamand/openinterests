@@ -1,13 +1,13 @@
-"""THE WATCHLIST'S ADDRESSES FOLLOW ITS NAME (Vincent, 2026-11-18, on `/strategies/`: « tu n'as pas mis à jour l'url de
-la page watchlist »): the section renamed « Watchlist » (#1408) is served under `/watchlist/` — Ideas, Library, a
-strategy's page, its Builder, its copy's, the new one's, the former Builder and its generic pages — and every former
-address under `/strategies/` answers a permanent redirect to the same page under `/watchlist/`, its query kept, so a
-bookmark, a Telegram link or a tab left open never breaks. The API (`/api/strategies/…`), the store's folders and the
-identifiers do not move.
+"""THE WATCHLIST OUT OF THE INTERFACE (lot H1; `openinterests-reviews/81-trading-intelligence/RETRAIT-SURFACES.md`, §2:
+« redirection permanente de toute page `/watchlist/…` vers la Home, avant le relais vers l'éditeur ; les anciennes
+redirections `/strategies/*` et `/portfolio/playbook*` repointées »). Every page of the section — Ideas, Library, a
+strategy's page, its Builder, its copy's, the new one's, the former Builder and its generic pages, a public profile —
+and every former address under `/strategies/` answers a permanent redirect to the Home, so a bookmark, a Telegram link or
+a tab left open never breaks. The API (`/api/strategies/…`), the store's folders, the code and the data do not move.
 
 The redirect is judged on the path the server resolves (`translate_path`: any spelling of the address), by its prefix
 alone, before any file, account or strategy is looked up: the same answer whether a strategy exists or not, whoever
-asks, the desk and the editor down — and never the file an earlier render left under `strategies/`.
+asks, the desk and the editor down — and never the file an earlier render left under `watchlist/` or `strategies/`.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 STALE = "stale file of an earlier render"
-NOW = "page under the watchlist"
+HOME = "/home/"
 
 
 def _module():
@@ -33,7 +33,8 @@ def _module():
 
 
 PAGES = ("", "library/", "momentum-breakout-swing/", "momentum-breakout-swing/simple/",
-         "momentum-breakout-swing/duplicate/", "new/", "edit/", "preview/", "momentum-breakout-swing/edit/")
+         "momentum-breakout-swing/duplicate/", "new/", "edit/", "preview/", "momentum-breakout-swing/edit/",
+         "by/0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7/")
 
 
 def _serve(tmp_path, monkeypatch, mode):
@@ -44,10 +45,10 @@ def _serve(tmp_path, monkeypatch, mode):
     D = _module()
     site = tmp_path / "site"
     for rel in PAGES:
-        for top, text in (("strategies", STALE), ("watchlist", NOW)):
+        for top in ("strategies", "watchlist"):
             f = site / top / rel / "index.html"
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(f"<!doctype html><p>{text}")
+            f.write_text(f"<!doctype html><p>{STALE}")
     #: NOTHING LISTENS on the desk's nor the editor's port: a lookup would answer 503, never a redirect
     handler = type("H", (D.Handler,), {"api_port": 9, "strategies_port": 9})
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(site)))
@@ -70,43 +71,45 @@ def _get(port, path, method="GET"):
     return r.status, r.getheader("Location"), r.read().decode("utf-8", "replace"), r.getheaders()
 
 
+@pytest.mark.parametrize("top", ("watchlist", "strategies"))
 @pytest.mark.parametrize("rel", PAGES)
 @pytest.mark.parametrize("query", ("", "?followed=1", "?id=a-b&v=draft"))
-def test_every_former_address_of_the_section_leads_to_the_same_page_under_the_watchlist(server, rel, query):
-    status, location, body, _ = _get(server, f"/strategies/{rel}{query}")
-    assert (status, location) == (301, f"/watchlist/{rel}{query}") and STALE not in body
+def test_every_page_of_the_watchlist_and_its_former_section_leads_to_the_home(server, top, rel, query):
+    status, location, body, _ = _get(server, f"/{top}/{rel}{query}")
+    assert (status, location) == (301, HOME) and STALE not in body
 
 
-def test_the_section_s_former_root_without_its_slash_leads_to_the_watchlist(server):
-    assert _get(server, "/strategies")[:2] == (301, "/watchlist/")
-    assert _get(server, "/strategies/index.html")[:2] == (301, "/watchlist/index.html")
+@pytest.mark.parametrize("path", ("/watchlist", "/strategies", "/watchlist/index.html", "/strategies/index.html"))
+def test_the_section_s_root_in_every_form_leads_to_the_home(server, path):
+    assert _get(server, path)[:2] == (301, HOME)
 
 
-@pytest.mark.parametrize("path", ("//strategies/momentum-breakout-swing/", "/./strategies/momentum-breakout-swing/",
-                                  "/x/../strategies/momentum-breakout-swing/", "/%73trategies/momentum-breakout-swing/",
-                                  "/strategies%2fmomentum-breakout-swing/", "/STRATEGIES/momentum-breakout-swing/",
-                                  "/strategies//momentum-breakout-swing//", "/oi.css/../strategies/momentum-breakout-swing/"))
-def test_a_former_address_in_any_spelling_leads_to_the_watchlist_never_to_an_earlier_render_s_file(server, path):
+@pytest.mark.parametrize("path", ("//watchlist/momentum-breakout-swing/", "/./watchlist/momentum-breakout-swing/",
+                                  "/x/../watchlist/momentum-breakout-swing/", "/%77atchlist/momentum-breakout-swing/",
+                                  "/watchlist%2fmomentum-breakout-swing/", "/WATCHLIST/momentum-breakout-swing/",
+                                  "/watchlist//momentum-breakout-swing//", "/oi.css/../watchlist/momentum-breakout-swing/",
+                                  "//strategies/momentum-breakout-swing/", "/%73trategies/momentum-breakout-swing/",
+                                  "/STRATEGIES/momentum-breakout-swing/"))
+def test_an_address_in_any_spelling_leads_to_the_home_never_to_an_earlier_render_s_file(server, path):
     """Judged on the file the server would resolve, never on the address as written (the security review of 93c136a0,
-    the coordinator's finding on 1600495c): no spelling reaches what an earlier render left under `strategies/`."""
+    the coordinator's finding on 1600495c): no spelling reaches what an earlier render left there."""
     status, location, body, _ = _get(server, path)
-    assert (status, location) == (301, "/watchlist/momentum-breakout-swing/") and STALE not in body
+    assert (status, location) == (301, HOME) and STALE not in body
 
 
 def test_the_redirect_says_nothing_of_whether_a_strategy_exists(server):
-    """A6 lot 10: the answer to a strategy's address never says whether one was there — by the prefix alone, before any
-    lookup: the same status, the same headers, the same empty body for a strategy rendered and one that never was."""
-    got, never = _get(server, "/strategies/momentum-breakout-swing/"), _get(server, "/strategies/never-was/")
-    assert got[0] == never[0] == 301 and got[2] == never[2] == ""
-    assert never[1] == "/watchlist/never-was/"
+    """A6 lot 10: the same status, the same headers, the same empty body for a strategy rendered and one that never
+    was."""
+    got, never = _get(server, "/watchlist/momentum-breakout-swing/"), _get(server, "/watchlist/never-was/")
+    assert got[0] == never[0] == 301 and got[2] == never[2] == "" and got[1] == never[1] == HOME
     strip = lambda hs: sorted((k, v) for k, v in hs if k not in ("Location", "Date"))
     assert strip(got[3]) == strip(never[3])
 
 
-def test_a_former_address_never_writes_a_header_of_its_own(server):
-    """An escaped line break in the address stays escaped in the `Location`: no header written by the address."""
-    status, location, _, headers = _get(server, "/strategies/x%0d%0aSet-Cookie:%20oi=1/")
-    assert status == 301 and "\r" not in location and "\n" not in location and location.startswith("/watchlist/x")
+def test_an_address_never_writes_a_header_of_its_own(server):
+    """An escaped line break in the address: the `Location` is the Home's, nothing of the address in a header."""
+    status, location, _, headers = _get(server, "/watchlist/x%0d%0aSet-Cookie:%20oi=1/")
+    assert (status, location) == (301, HOME)
     assert not [k for k, _ in headers if k.lower() == "set-cookie"]
 
 
@@ -120,40 +123,31 @@ def test_the_api_of_strategies_does_not_move(tmp_path, monkeypatch):
         s.shutdown()
 
 
-def test_the_pages_of_the_watchlist_are_served_at_their_address_in_single_mode(tmp_path, monkeypatch):
+def test_an_address_asked_by_head_leads_to_the_home_too(tmp_path, monkeypatch):
     s = _serve(tmp_path, monkeypatch, None)
     try:
-        for rel in ("", "library/"):
-            status, location, body, _ = _get(s.server_address[1], f"/watchlist/{rel}")
-            assert status == 200 and location is None and NOW in body
+        assert _get(s.server_address[1], "/watchlist/library/?followed=1", "HEAD")[:2] == (301, HOME)
+        assert _get(s.server_address[1], "/strategies/library/?followed=1", "HEAD")[:2] == (301, HOME)
     finally:
         s.shutdown()
 
 
-def test_a_former_address_asked_by_head_leads_to_the_watchlist_too(tmp_path, monkeypatch):
-    s = _serve(tmp_path, monkeypatch, None)
-    try:
-        assert _get(s.server_address[1], "/strategies/library/?followed=1", "HEAD")[:2] == (
-            301, "/watchlist/library/?followed=1")
-    finally:
-        s.shutdown()
+def test_the_former_playbook_leads_to_the_home():
+    m = _module()
+    for path in ("/portfolio/playbook", "/portfolio/playbook/", "/portfolio/playbook/index.html"):
+        assert m.former_address(path) == HOME
 
 
-def test_the_former_playbook_leads_to_the_followed_library_under_the_watchlist():
-    assert _module().former_address("/portfolio/playbook/") == "/watchlist/library/?followed=1"
-
-
-def test_the_section_s_tab_and_its_pages_link_under_the_watchlist():
-    """The top bar's tab, Ideas · Library, and the editor's pages: their addresses are the watchlist's."""
+def test_the_section_s_code_and_its_common_files_are_kept():
+    """RETRAIT-SURFACES: interface only — the pages' code, their common files and their addresses inside the code kept."""
     from openinterests.app import pages, ui
     from openinterests.ideas.strategies import library
     from openinterests.app import playbook
-    assert dict(ui.TABS)["Watchlist"] == "watchlist/"
+    assert "Watchlist" not in dict(ui.TABS)
     assert library.HREF == "watchlist/library/" and playbook.COMMON == ("watchlist/", "watchlist/library/")
     assert {"watchlist/index.html", "watchlist/library/index.html"} <= set(pages.COMMON_FILES)
     assert playbook.rel_of("/watchlist/library/index.html?x") == "watchlist/library/"
     assert playbook.missing(None, "/watchlist/new/") == (404, "/watchlist/library/")
-
 
 
 def test_the_render_removes_the_pages_an_earlier_render_left_under_the_former_folder(tmp_path):

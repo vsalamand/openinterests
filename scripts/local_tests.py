@@ -199,7 +199,7 @@ def left_to_ci(files: list, paths: list) -> list:
 
 
 def command(files: list, *, journeys: bool, extra: list) -> list:
-    marks = "not sdk_contract" + ("" if journeys else " and not render and not journey")
+    marks = "not sdk_contract and not retired" + ("" if journeys else " and not render and not journey")
     return ["nice", "-n", "19", str(UV), "run", "--python", "3.12", "--with", "pytest", "--with", "pyyaml",
             "python", "-m", "pytest", *files, "-q", "-p", "no:cacheprovider", "-m", marks, *extra]
 

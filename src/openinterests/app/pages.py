@@ -1176,7 +1176,7 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
 #: style, the script, the palette's markets (`common_pages`), Ideas and Library (`strategies.playbook.common_files`).
 #: The one list: the dashboard serves these to anyone (`scripts/machine/dashboard_server.py`, `PUBLIC`, compared)
 COMMON_FILES = ("oi.css", "oi.js", "oi-wallet.js", "lwc.js", ui.MARKETS_FILE, "search.html", "search.json",
-                "watchlist/index.html", "watchlist/library/index.html")
+                "watchlist/index.html", "watchlist/library/index.html", ui.HOME_FILE)
 #: MARKETS' FORMER FILES (until 2026-11-18, Markets at `/markets/` since): its addresses redirect (`dashboard_server`),
 #: its files are written no more and are removed (`paper.write_site(owned=)`)
 FORMER = ("index.html", "screener.html")
@@ -1193,11 +1193,46 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     from openinterests.market import chart
     with account_files.common():
         cap = capture.latest(root, now_ms=rendered_ms)
-        got = ui.pages([], capture=cap, now_ms=rendered_ms, held={}, bases=columns.bases(root, cap),
-                       config=columns.default(), extra=_markets_facts(root), common=True)
+        bases, extra = columns.bases(root, cap), _markets_facts(root)
+        got = ui.pages([], capture=cap, now_ms=rendered_ms, held={}, bases=bases,
+                       config=columns.default(), extra=extra, common=True)
+        got[ui.HOME_FILE] = home(root, cap, bases, extra, now_ms=rendered_ms)
     #: THE CHART'S LIBRARY, everybody's (2026-11-18): a visitor's asset page draws its chart with it — refused to a
     #: visitor, the page's script stopped at « oiTimeframes is not defined », no ticket
     return dict(got, **{chart.LIBRARY_FILE: chart.library()})
+
+
+def home(root, cap, bases, extra, *, now_ms: int) -> str:
+    """THE HOME (lot H1, `app/home_page.py`), nobody's, from what the common pass holds — the capture, its bases, the
+    facts pass's document — and the Break / Bounce engine's views of its last close (`ideas/home_ideas`): Markets'
+    facts AT THE CAPTURE'S INSTANT, so that a late capture's figures are said with their hour, never as current (D7:
+    « Not checked since »). Its ideas unread: none, the page rendered all the same."""
+    from openinterests.app import columns, home_page
+    from openinterests.ideas import home_ideas, system_rules
+    t = (cap or {}).get("t_ms")
+    rows = columns.facts(cap, bases, extra, now_ms=t) if cap else {}
+    current = bool(t) and not columns.is_stale(cap, now_ms)
+    doc = home_ideas.views_doc(root)
+    outlook = outlook_doc(root)
+    #: NO PASS READ (absent, torn, malformed): UNKNOWN — « Signals unavailable », never « No signals »
+    none = {"ready": [], "watching": [], "counts": {"ready": 0, "executable": 0}, "unread": True}
+    try:
+        closed = int(doc["close_ms"]) if doc.get("close_ms") is not None else None
+        got = home_ideas.read(doc["views"], {c: f.get("mark") for c, f in rows.items()},
+                              system_rules.latest(home_ideas.SYSTEM), current=current, now_ms=now_ms, closed_ms=closed)
+        got["unread"] = bool(doc.get("unread"))
+        return home_page.page(got, outlook, updated_ms=closed, checked_ms=t, now_ms=now_ms, current=current)
+    except Exception:                                   # noqa: BLE001 — unread: no idea, never a page left unrendered
+        import logging
+        logging.getLogger(__name__).exception("home ideas not read")
+        return home_page.page(none, outlook, updated_ms=None, checked_ms=t, now_ms=now_ms, current=current)
+
+
+def outlook_doc(root) -> "dict | None":
+    """THE INTERPRETATION BRICK'S DOCUMENT, by its own reader (`market.interpretation.load`: `market-outlook.json`, its
+    schema checked); None absent, torn or of another schema — the Outlook then says « Not read », never a word guessed."""
+    from openinterests.market import interpretation
+    return interpretation.load(root)
 
 
 def signed_taken(root) -> set:

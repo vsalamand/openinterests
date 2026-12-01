@@ -38,7 +38,8 @@ from tests.test_strategies_builder_page import _serve, converted
 from tests.test_strategies_configuration import crit, route_a
 from tests.test_strategies_edit_page import _dashboard
 
-pytestmark = pytest.mark.render
+#: THE BUILDER, AT `/watchlist/<id>/edit/`, ANSWERS 301 TO THE HOME (lot H1): every test of this file opens it
+pytestmark = [pytest.mark.render, pytest.mark.retired]
 WIDTHS = [400, 1280]
 ID, NOW = "consolidation", "2026-10-17T12:00:00.000Z"
 
@@ -46,12 +47,16 @@ ID, NOW = "consolidation", "2026-10-17T12:00:00.000Z"
 def _browser(url, width):
     playwright = pytest.importorskip("playwright.sync_api")
     pw = playwright.sync_playwright().start()
-    b = pw.chromium.launch()
-    p = b.new_page(viewport={"width": width, "height": 900})
-    errors = []
-    p.on("pageerror", lambda e: errors.append(str(e)))
-    p.goto(url)
-    p.wait_for_selector("#bcrit .kcard")
+    try:
+        b = pw.chromium.launch()
+        p = b.new_page(viewport={"width": width, "height": 900})
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(url)
+        p.wait_for_selector("#bcrit .kcard")
+    except BaseException:
+        pw.stop()       # never a loop left to the worker's next tests (CI of #1625: 147 tests after one timeout)
+        raise
     return pw, b, p, errors
 
 

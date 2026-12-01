@@ -1,4 +1,4 @@
-"""THREE TABS, MARKETS · WATCHLIST · PORTFOLIO (framing 61, S1 and N1; the section « Strategies » renamed « Watchlist »,
+"""THREE TABS, HOME · MARKETS · PORTFOLIO (lot H1, D7; formerly Markets · Watchlist · Portfolio, framing 61, S1 and N1;
 Vincent 2026-11-18; formerly two, Portfolio mandate §1.1): the same
 three in the desktop's top bar and the phone's bottom bar; Search a field with its shortcut on a desktop, an icon in the
 phone's top bar (N4); the account chip opens the account menu — the address to copy and the network —, never Portfolio,
@@ -11,15 +11,17 @@ from openinterests.app import ui
 ADDR = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
 
 
-def test_three_tabs_markets_watchlist_portfolio_in_both_bars():
-    assert [label for label, _ in ui.TABS] == ["Markets", "Watchlist", "Portfolio"]
+def test_three_tabs_home_markets_portfolio_in_both_bars():
+    """Lot H1 (D7: « Home, Markets, Portfolio »; RETRAIT-SURFACES: the Watchlist out of the bar)."""
+    assert [label for label, _ in ui.TABS] == ["Home", "Markets", "Portfolio"]
     page = ui.shell("Markets", "Markets", "", network="Testnet")
     tabs = re.search(r'<nav class="tabs">(.*?)</nav>', page).group(1)
     desk = re.search(r'<nav class="desk">(.*?)</nav>', page).group(1)
-    assert re.findall(r'href="([^"]+)">', desk) == ["markets/", "watchlist/", "portfolio/"]
-    assert re.findall(r'>(\w+)</a>', desk) == ["Markets", "Watchlist", "Portfolio"]
-    assert re.findall(r'href="([^"]+)"><svg', tabs) == ["markets/", "watchlist/", "portfolio/"]
-    assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Markets", "Watchlist", "Portfolio"]
+    assert re.findall(r'href="([^"]+)">', desk) == ["home/", "markets/", "portfolio/"]
+    assert re.findall(r'>(\w+)</a>', desk) == ["Home", "Markets", "Portfolio"]
+    assert re.findall(r'href="([^"]+)"><svg', tabs) == ["home/", "markets/", "portfolio/"]
+    assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Home", "Markets", "Portfolio"]
+    assert "Watchlist" not in tabs + desk
     #: NO TAB OF THESE (the account's positions are the top bar's button since framing 74, lot 1: its sheet's title)
     bars = tabs + desk
     for gone in ("Playbook", "Performance", "Positions", "Journal", "acctm", "Capital and risk"):
@@ -45,11 +47,11 @@ def test_the_phone_s_bar_names_its_page_unless_the_page_has_its_own_title():
     assert 'class="ttl"' not in ui.shell("BTC", "Markets", "", tabs=False)
 
 
-def test_the_script_finds_the_watchlist_tab_by_its_word():
-    """The tab given back the list's address and the tab remembered for an asset's page read the tab's word: the
-    section's word now (Vincent, 2026-11-18), never the former one."""
+def test_the_script_remembers_the_home_tab_for_an_asset_s_page():
+    """The tab remembered for an asset's page reads the tab's word: an asset opened from the Home lights the Home (lot
+    H1); the Watchlist's word no longer a tab remembered."""
     js = ui.assets()[ui.SCRIPT_FILE]
-    assert 'x.textContent.trim()==="Watchlist"' in js and 'here==="Watchlist"' in js
+    assert 'here==="Home"||here==="Markets"||here==="Portfolio"' in js and 'here==="Watchlist"' not in js
     assert '"Strategies"' not in js
 
 

@@ -54,6 +54,7 @@ def crit(root, element, **params):
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_the_preview_stays_in_view_while_the_criteria_scroll(tmp_path):
     """On a desktop the rail and the preview panel hold under the header: editing a
     criterion far down the page keeps its result in view (§5)."""
@@ -78,6 +79,7 @@ def test_the_preview_stays_in_view_while_the_criteria_scroll(tmp_path):
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_archiving_the_strategy_in_service_is_refused_from_the_menu_v3_lot_5a(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
     root, servers, url = _serve(tmp_path)
@@ -99,6 +101,7 @@ def test_archiving_the_strategy_in_service_is_refused_from_the_menu_v3_lot_5a(tm
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_the_preview_sheet_closes_on_a_phone(tmp_path):
     """Found recapturing the Builder v3 checkpoint (2026-10-08): on a phone the open preview
     sheet covered its own button and nothing closed it. A Close control in the sheet's header

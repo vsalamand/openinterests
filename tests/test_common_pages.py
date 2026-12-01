@@ -148,9 +148,10 @@ def _get(port, path, cookie=None):
     return r.status, r.getheader("Cache-Control"), r.msg.get_all("Cache-Control") or []
 
 
-def test_a_strategy_s_page_is_never_kept_by_the_browser_the_library_revalidated(editor_scene, tmp_path):
-    """At the address the browser opens, through the dashboard: a strategy's page (its Follow, its owner's actions) the
-    editor answers « no-store », relayed and never overwritten; the library everybody's, « no-cache »."""
+def test_a_strategy_s_page_and_the_library_lead_to_the_home_whoever_asks(editor_scene, tmp_path):
+    """The Watchlist out of the interface (lot H1, RETRAIT-SURFACES §2): at the address the browser opens, through the
+    dashboard, a strategy's page and the library answer 301 to the Home — before the editor is asked, the same for A
+    and B, nothing of either relayed."""
     from openinterests.ideas import trade_ideas as ideas
     with af.account(A):
         ident = sorted(ideas.install(editor_scene.base, now_iso=NOW))[0]
@@ -160,10 +161,9 @@ def test_a_strategy_s_page_is_never_kept_by_the_browser_the_library_revalidated(
     try:
         port = server.server_address[1]
         for who in ("A", "B"):
-            status, _, said = _get(port, f"/watchlist/{ident}/", editor_scene.cookies[who])
-            assert status == 200 and said == ["no-store"], (who, said)
-            status, _, said = _get(port, "/watchlist/library/", editor_scene.cookies[who])
-            assert status == 200 and said == ["no-cache"], (who, said)
+            for path in (f"/watchlist/{ident}/", "/watchlist/library/"):
+                status, _, said = _get(port, path, editor_scene.cookies[who])
+                assert status == 301 and said == ["no-cache"], (who, path, said)
     finally:
         server.shutdown()
 

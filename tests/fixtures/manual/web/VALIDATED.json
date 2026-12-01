@@ -1,12 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "0c8babce97557b110d3c94d2233bb41f272eb9d840efbf83e281be6055cd473d",
-  "asset-empty": "0c8babce97557b110d3c94d2233bb41f272eb9d840efbf83e281be6055cd473d",
-  "asset-history": "335ed4a6f07f70a12599e0e7e26609c6d91424d556eb08efd847e0fd4847fddb",
-  "asset-order-on-the-book": "2c6e20bfc0f4fa3a14bd754a64a099b4b5e1da9b0f4384f4ff895a685b931792",
-  "asset-position": "0b2f47bd638b979ddb3847d0d9c07d762919fc643ff5bff6813bf873a535d0ba",
-  "asset-prepared": "0c8babce97557b110d3c94d2233bb41f272eb9d840efbf83e281be6055cd473d"
+  "asset-confirm": "8d14801feb87464bd356fea9b73a7894e190e2d08561e2f50f5a9cc1fe649972",
+  "asset-empty": "8d14801feb87464bd356fea9b73a7894e190e2d08561e2f50f5a9cc1fe649972",
+  "asset-history": "686da8c01dfa8e3b28a4fb0168c7732dbd1d2ba50fbad5067ed793b4c56cddc3",
+  "asset-order-on-the-book": "6088c2149862d833c7f7c27788de9ff4bfb39ab3c7586f3d9abbfbd856d2e70d",
+  "asset-position": "ad7da0339f39fbaa7193c059120438d175fa73e8b1c0811859c86bbf845574dd",
+  "asset-prepared": "8d14801feb87464bd356fea9b73a7894e190e2d08561e2f50f5a9cc1fe649972",
+  "asset-signal-ready": "e281af38febbf400fc6c1163e36e63850c4a881a0fe4a11b972e97662f3d7a23",
+  "asset-signal-watching": "8520c9e46aa174c38f5f1dee1c21b7f06e9d94f35e3887c25b83620d17d2501f"
  },
  "validated": {
   "by": "Vincent",
@@ -805,6 +807,36 @@
   ],
   "from": "Integration of the asset page lot 2 and the resting order drag, page 86-page-actif-lot-2/validation.html, delegated by Vincent on 2026-12-01",
   "head": "47e54547",
+  "status": "validated by Vincent, 2026-12-01"
+ },
+ "copy-trade-signals": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« Je te délègue la PR moteur Mainnet et les écrans du Copy trade, à leur tête revue, dans le respect de R8 » (Vincent, 2026-12-01)",
+  "pages": [
+   "asset-signal-watching",
+   "asset-signal-ready"
+  ],
+  "from": "Copy trade on Trade Signals: a Signal's Watching and its Ready in zone on the asset page, openinterests-reviews 87-copy-trade-signals/validation.html, head 61334c45",
+  "head": "61334c4536aace44efa080fd49e784270bd783ef",
+  "status": "validated by Vincent, 2026-12-01"
+ },
+ "home-h1-and-copy-trade": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« je te délègue » ; « ok pour inscrire la Home au registre des écrans validés, avec ses 6 états » ; « Je te délègue la PR moteur Mainnet et les écrans du Copy trade, à leur tête revue, dans le respect de R8 »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "integration of lot H1 (the Home, its navigation bar on every page) and the Copy trade on Trade Signals (#1626, head 61334c45), delegated by Vincent on 2026-12-01",
+  "head": "83a5ecba",
   "status": "validated by Vincent, 2026-12-01"
  }
 }

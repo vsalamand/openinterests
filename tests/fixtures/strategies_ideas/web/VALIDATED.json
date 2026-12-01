@@ -1,10 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "0b563d4beac09e15d2a37d52ed044bab07cb409c423fe7a42d55369ca0cd907e",
-  "strategies-ideas": "b65eec8a52ff210eac111552972a6f209d7d1424d2e5d50a8470e5bebc748e00",
-  "strategies-library": "39400baad30a1f3af33189c82adec56cf562beb4bae72c065c52cd5ee41e6564",
-  "watchlist-profile": "619f01bf096e260b84c53039e52df3c9d3cacdd44015abbc3ef5b0d02dd8d97f"
+  "strategies-ideas-empty": "c072822660a008b44e435ded8d7eab0d32e6f10b7767bfbfa2254606535c3a0d",
+  "strategies-ideas": "f9be0830eae20586d6acfe6ac02c80cebdc318ac344635e9c05686b927d6e465",
+  "strategies-library": "5598f13ac3375f9387dddc3fcfaf1ed5f47667aeff1e32091bf3b87acac1ac66",
+  "watchlist-profile": "a696e328214bb87dc981bfaca6300de4a7279346cb7ef6d85b4f28c317060b93"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -224,5 +224,19 @@
   "from": "PR #1558, écrans construits des lots 1 et 2 (page https://claude.ai/artifact/DLkBXLDWKdKbDoqvBHBcNt, 2026-11-27)",
   "head": "c1608a0e",
   "status": "validated by Vincent, 2026-11-27"
+ },
+ "home-h1-integrated": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« je te délègue »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "lot H1, the integrated Home: its navigation bar on every page, 77-trade-like-a-machine/v2/build/H1/integrated/validation.html, delegated by Vincent on 2026-12-01",
+  "head": "5a677d12",
+  "status": "validated by Vincent, 2026-12-01"
  }
 }

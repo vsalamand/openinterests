@@ -89,7 +89,7 @@ def test_the_sdk_contract_is_found_by_its_marker_in_both_workflows():
     night = _run(_flow(NIGHTLY)[0]["jobs"]["sdk"], SDK_STEP)
     assert pr == night
     search = f"grep -rlF --include='test_*.py' '{conftest.SDK_CONTRACT_SEARCH}' tests"
-    assert search in pr and "-m sdk_contract" in pr
+    assert search in pr and '-m "sdk_contract and not retired"' in pr
     code = "\n".join(x for x in pr.splitlines() if not x.lstrip().startswith("#"))
     assert "tests/test_" not in code and "::test_" not in code                   # no file, no test copied in
     line = next(x for x in pr.splitlines() if search in x)
@@ -156,7 +156,7 @@ def test_every_marker_combination_is_played_by_a_job_of_the_proof(tmp_path):
     for job, target, _expr in got:
         assert target in ("tests", "$SDK_FILES"), (job, target)          # the whole tree, or the SDK contract found
     plays = [(job, Expression.compile(expr)) for job, target, expr in got
-             if target == "tests" or expr == "sdk_contract"]
+             if target == "tests" or expr == "sdk_contract and not retired"]
     for bits in itertools.product((False, True), repeat=len(MARKERS)):
         on = {m for m, b in zip(MARKERS, bits) if b}
         if "render" in on and "browser" not in on:
@@ -423,7 +423,7 @@ def test_a_changed_browser_test_is_played_by_the_journeys_job():
     step = next(s for s in f["jobs"]["journey"]["steps"] if s.get("name") == "The journeys in a browser, part ${{ matrix.shard }}")
     run = step["run"]
     assert step["env"]["CHANGED_BROWSER"] == "${{ needs.select.outputs.browser }}"
-    assert 'MARKS="browser and not sdk_contract"' in run and '-m "$MARKS"' in run
+    assert 'MARKS="browser and not sdk_contract and not retired"' in run and '-m "$MARKS"' in run
 
 
 def test_the_render_tests_of_the_selection_play_in_the_pr():
@@ -445,7 +445,7 @@ def test_the_render_tests_of_the_selection_play_in_the_pr():
     f, _ = _flow(TESTS)
     lane = _run(f["jobs"]["select"], "Decide the lane from the paths the change touches")
     assert "render=NONE" in lane and 'n=$(( $(words "$J") + $(words "$B") + $(words "$R") ))' in lane
-    marks = '-m "render and not journey and not sdk_contract"'
+    marks = '-m "render and not journey and not sdk_contract and not retired"'
     step = next(s for s in f["jobs"]["journey"]["steps"] if s.get("name") == "The journeys in a browser, part ${{ matrix.shard }}")
     assert step["env"]["RENDER"] == "${{ needs.select.outputs.render }}"
     assert 'if [ "$RENDER" = ALL ]; then RT=tests; else RT="$RENDER"; fi' in step["run"]

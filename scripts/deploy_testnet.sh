@@ -27,10 +27,10 @@ SERVICES=(openinterests-momentum-trader openinterests-approval openinterests-adm
 #: collector, shadow only: « J'autorise le démarrage du collecteur de bougies en mode ombre »); the others are installed
 #: by their own deploy/install-*.sh
 INSTALLED=(openinterests-markets-ws)
-#: MARKETS AT ITS ADDRESS (2026-11-18): `/markets/` answers 200; the root its permanent redirect there, checked below
-PAGES=("markets/" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
+#: THE HOME AND MARKETS AT THEIR ADDRESSES (2026-11-18, lot H1): each answers 200; the root its permanent redirect to the Home
+PAGES=("home/" "markets/" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
 #: IN SESSION MODE, NOBODY'S ANSWERS: Markets and an asset's page for anyone; the account's pages and routes, 401
-SESSION_PAGES=("markets/:200" "asset/btc/:200" "portfolio/:401" "portfolio/risk/:401" "api/profile/steps:401")
+SESSION_PAGES=("home/:200" "markets/:200" "asset/btc/:200" "portfolio/:401" "portfolio/risk/:401" "api/profile/steps:401")
 ssh_vps() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS" "$@"; }
 CLEAN_BUNDLE=0 TUNNEL=""
 cleanup() {
@@ -102,10 +102,10 @@ for e in "${EXPECT[@]}"; do
   echo "/$p $code"
   [ "$code" = "$want" ] || { echo "refused: /$p answers $code, not $want"; exit 1; }
 done
-#: THE ROOT, A BOOKMARK'S AND THE SSH TUNNEL'S HABIT, LEADS TO MARKETS: a 301 to /markets/
+#: THE ROOT, A BOOKMARK'S AND THE SSH TUNNEL'S HABIT, LEADS TO THE HOME (lot H1): a 301 to /home/
 root=$(ssh_vps "curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:8787/" || echo 000)
 echo "/ $root"
-[ "$root" = "301 http://127.0.0.1:8787/markets/" ] || { echo "refused: / answers $root, not 301 to /markets/"; exit 1; }
+[ "$root" = "301 http://127.0.0.1:8787/home/" ] || { echo "refused: / answers $root, not 301 to /home/"; exit 1; }
 echo "serving $(ssh_vps "git -C $REMOTE_DIR rev-parse --short HEAD")"
 
 #: THE SERVED PRODUCT WALKED BY A BROWSER, EVERY DEPLOYMENT (Vincent, 2026-11-21: « fais ce qu'il faut pour déclencher les
