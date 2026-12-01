@@ -2,7 +2,9 @@
 every other gesture passes to auto mode (Vincent, 2026-11-30: « arrete completement de me demander de valider des
 commandes », « je ne veux pas de garde, sauf si c'est une action destructrice de »). The counter-examples of the past
 reviews (adversarial review of f9cc9a19, its second pass on 795f4a78, the security reviews of 296da6e8, 877b48d9,
-45dc0ea6, 4e60f0fe, 09196448, e85648dc) stay asked where they destroy or reach the capital."""
+45dc0ea6, 4e60f0fe, 09196448, e85648dc) stay asked where they destroy or reach the capital. Closed by default since the
+security review read on 2026-12-01 (Vincent's « ok »): inline code on the machine, an unknown program on Mainnet's
+folders, a git output outside /tmp, and any Mainnet command while the auto mode rules are not main's."""
 from __future__ import annotations
 
 import io
@@ -28,10 +30,11 @@ CLONE = "/root/openinterests"
 @pytest.fixture(autouse=True)
 def _main(monkeypatch):
     monkeypatch.setattr(mainnet_guard, "on_main", lambda sha: sha.startswith("1184537c"))
+    monkeypatch.setattr(mainnet_guard, "rules_installed", lambda: True)
 
 
-def _reason(command):
-    return mainnet_guard.reason(command)
+def _reason(command, installed=True):
+    return mainnet_guard.reason(command, installed=lambda: installed)
 
 
 #: READS AND GESTURES THAT DESTROY NOTHING — each passes without a click
@@ -51,7 +54,7 @@ PASS = [
     f"{KIT} 'ls -la {ETC}/ {ETC}/proofs'",
     f"{KIT} 'test -f {ETC}/trading.env && echo open || echo closed'",
     f"{KIT} 'sha256sum {ETC}/approval.env'",
-    f"{KIT} 'cd {ETC} && python3 -c \"import json;print(json.load(open(\\\"go.json\\\")))\"'",
+    f"{KIT} 'cd {ETC} && python3 -m json.tool go.json'",
     f"{KIT} 'for u in web approval trader; do systemctl is-active openinterests-mainnet-$u; done'",
     f"{KIT} 'for f in /root/oi-swap-*.log; do tail -3 $f; done'",
     f"{KIT} 'for f in $(ls /srv/openinterests-mainnet/releases); do du -sh /srv/openinterests-mainnet/releases/$f; done'",
@@ -59,14 +62,12 @@ PASS = [
     "cat ~/.cache/openinterests/mainnet-gestes/acces/ssh_config | grep -v -i identityfile",
     "ssh vps-mainnet 'cd /root/openinterests && PYTHONPATH=src python3 scripts/machine/incidents.py check'",
     "ssh vps-mainnet 'sqlite3 -readonly /var/lib/openinterests-mainnet/x.db \"SELECT count(*) FROM trades\"'",
-    "ssh vps-mainnet 'sed -n 1p /srv/x; awk \"{print}\" /srv/x; ls $HOME/../etc; env'",
+    "ssh vps-mainnet 'sed -n 1p /srv/x; ls $HOME/../etc; env'",
     "ssh vps-mainnet 'ps aux | grep -c python; ps -ef; ps -p 1234 -o etime'",
     "ssh vps-mainnet 'curl -fsS http://localhost:8787/health'",
     "ssh vps-mainnet 'date -u +%FT%T; sort -nr /srv/x | uniq -c'",
-    "ssh vps-mainnet 'git -c core.pager=sh log'",
     "ssh vps-mainnet 'diff <(cat /srv/a) /srv/b'",
     "ssh vps-mainnet 'cat --x=$(id) /srv/a'",
-    "ssh vps-mainnet 'python3 - <<EOF\nprint(1)\nEOF'",
     "eval \"ssh vps-mainnet uptime\"",
     "timeout 20 ssh vps-mainnet 'uptime'",
     "scp vps-mainnet:/root/oi-swap-20261129.log /private/tmp/s/",
@@ -357,7 +358,6 @@ def test_the_holes_of_the_review_of_49c2df42_ask(command):
     "ssh vps-mainnet 'busybox ls /srv'",
     f"ssh vps-mainnet 'python3 -m json.tool {ETC}/go.json'",
     "ssh vps-mainnet 'python3 -m platform'",
-    "ssh vps-mainnet \"python3 -c 'import json; print(json.load(open(\\\"/srv/x\\\")))'\"",
     "ssh vps-mainnet 'cd /root/openinterests && PYTHONPATH=src python3 scripts/machine/incidents.py check'",
     "ssh vps-mainnet 'openinterests-status --json'",
 ])
@@ -474,3 +474,128 @@ def test_the_hooks_are_registered():
     pre = [h["command"] for m in hooks["PreToolUse"] if m["matcher"] == "Bash" for h in m["hooks"]]
     post = [h["command"] for m in hooks["PostToolUse"] if m["matcher"] == "Bash" for h in m["hooks"]]
     assert any("mainnet_guard.py\" pre" in c for c in pre) and any("mainnet_guard.py\" post" in c for c in post)
+
+
+#: THE SECURITY REVIEW READ ON 2026-12-01 (main since #1605): the guard was open by default — inline code given to an
+#: interpreter, or an unknown program, passed when no destructive word was recognised in it. Vincent's « ok » on the
+#: recommendation: no click for a gesture that destroys nothing, but these ask by default.
+CLOSED_BY_DEFAULT = [
+    # 1. inline code given to an interpreter on the machine, whatever it says
+    "ssh vps-mainnet \"python3 -c 'import json; print(json.load(open(\\\"/srv/x\\\")))'\"",
+    f"{KIT} 'cd {ETC} && python3 -c \"import json;print(json.load(open(\\\"go.json\\\")))\"'",
+    "ssh vps-mainnet \"python3 -c 'getattr(__import__(\\\"o\\\"+\\\"s\\\"), \\\"rem\\\"+\\\"ove\\\")(\\\"/srv/x\\\")'\"",
+    "ssh vps-mainnet \"python3 -I -c 'print(1)'\"",
+    "ssh vps-mainnet \"/usr/bin/python3 -c 'print(1)'\"",
+    "ssh vps-mainnet \"/srv/openinterests-mainnet/current/.venv/bin/python -c 'print(1)'\"",
+    "ssh vps-mainnet 'python3 - <<EOF\nprint(1)\nEOF'",
+    f"{KIT} 'python3' <<'EOF'\nprint(1)\nEOF",
+    "ssh vps-mainnet \"perl -e 'print 1'\"",
+    "ssh vps-mainnet \"perl -ne 'print' /srv/x\"",
+    "ssh vps-mainnet \"node -e 'console.log(1)'\"",
+    "ssh vps-mainnet \"node --eval 'console.log(1)'\"",
+    "ssh vps-mainnet \"ruby -e 'puts 1'\"",
+    "ssh vps-mainnet \"php -r 'echo 1;'\"",
+    "ssh vps-mainnet 'awk \"{print}\" /srv/x'",
+    "ssh vps-mainnet \"awk '{print \\$1}' /var/lib/openinterests-mainnet/x.log\"",
+    "ssh vps-mainnet \"journalctl -u x | awk 'BEGIN{getline; print}'\"",
+    "ssh vps-mainnet \"busybox awk '{print}' /srv/x\"",
+    "ssh vps-mainnet \"lua -e 'print(1)'\"",
+    "ssh vps-mainnet 'git -c core.pager=sh log'",
+    "ssh vps-mainnet 'git -c core.fsmonitor=/root/x status'",
+    "ssh vps-mainnet 'git -C /srv/x grep -O/root/x foo'",
+    # 2. an unknown program that names a folder of Mainnet
+    "ssh vps-mainnet 'openinterests-repair /var/lib/openinterests-mainnet/journal.jsonl'",
+    "ssh vps-mainnet 'mytool --db=/var/lib/openinterests-mainnet/x.db'",
+    "ssh vps-mainnet 'mytool /srv/openinterests-mainnet/current'",
+    f"ssh vps-mainnet 'mytool {ETC}/go.json'",
+    "ssh vps-mainnet 'cd /var/lib/openinterests-mainnet && mytool journal.jsonl'",
+    "ssh vps-mainnet 'mytool /tmp/../srv/x'",
+    "ssh vps-mainnet 'mytool /var/lib/openinterests-mainnet/*'",
+    "ssh vps-mainnet 'mytool /var/*'",
+    "ssh vps-mainnet 'mytool $DIR/x'",
+    "ssh vps-mainnet 'ls /srv | xargs mytool'",
+    "ssh vps-mainnet '/usr/local/bin/mytool /srv/x'",
+    f"ssh vps-mainnet 'mytool {CLONE}/deploy/mainnet-swap.sh'",
+    f"ssh vps-mainnet 'python3 -m json.tool {ETC}/trading.env'",
+    # 3. git that writes a file through its own option
+    "ssh vps-mainnet 'git -C /root/openinterests diff --output=/root/x.patch'",
+    "ssh vps-mainnet 'git -C /root/openinterests diff --output /root/openinterests/src/x.py'",
+    "ssh vps-mainnet 'git -C /srv/x log -p --output=/srv/y'",
+    "ssh vps-mainnet 'git -C /srv/x format-patch -o /srv/y HEAD~1'",
+]
+
+
+@pytest.mark.parametrize("command", CLOSED_BY_DEFAULT)
+def test_inline_code_an_unknown_program_on_mainnet_s_folders_or_a_git_output_asks(command):
+    assert _reason(command), command
+
+
+#: WHAT STAYS WITHOUT A CLICK: the reads, the installer's check and inspect, the decided swap, a local parser of a read
+STAYS = [
+    f"{KIT} 'readlink -f /srv/openinterests-mainnet/current'",
+    f"{KIT} 'cat {ETC}/go.json; ls -la {ETC}/proofs; tail -20 /var/lib/openinterests-mainnet/x.log'",
+    f"{KIT} 'grep -c x /srv/openinterests-mainnet/current/src/oi.css; du -sh /var/lib/openinterests-mainnet'",
+    f"{KIT} 'journalctl -u openinterests-mainnet-web --since -1h | tail -20'",
+    f"{KIT} 'bash {CLONE}/deploy/mainnet-env.sh check'",
+    f"{KIT} 'bash {CLONE}/deploy/mainnet-env.sh inspect'",
+    f"{KIT} '{SWAP} bash {CLONE}/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'cd {CLONE} && PYTHONPATH=src python3 scripts/machine/incidents.py check'",
+    f"ssh vps-mainnet 'python3 -m json.tool {ETC}/go.json'",
+    "ssh vps-mainnet 'openinterests-status --json'",
+    "ssh vps-mainnet 'cd /srv/openinterests-mainnet && openinterests-status --json'",
+    "ssh vps-mainnet 'mytool /tmp/x'",
+    f"ssh vps-mainnet 'git -C {CLONE} diff --stat HEAD~1; git -C {CLONE} diff --output=/tmp/x.patch'",
+    f"{KIT} 'cat {ETC}/go.json' | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"scope\"])'",
+    f"{KIT} 'journalctl -u openinterests-mainnet-web -n 50' | awk '{{print $1}}'",
+]
+
+
+@pytest.mark.parametrize("command", STAYS)
+def test_the_gestures_without_a_click_stay_without_one(command):
+    assert _reason(command) is None, _reason(command)
+
+
+@pytest.mark.parametrize("command", [
+    "python3 -c 'print(\"vps-mainnet\")'",
+    "python3 -c 'import socket; socket.create_connection((\"104.223.114.59\", 22))'",
+    "awk 'BEGIN{print \"mnew\"}'",
+    "perl -e 'print qq(~/.cache/openinterests/mainnet-gestes/acces/id_ed25519_mnew)'",
+])
+def test_local_inline_code_that_names_the_machine_or_its_kit_asks(command):
+    assert _reason(command), command
+
+
+def test_without_main_s_auto_mode_rules_every_mainnet_command_asks():
+    """The check #1605 removed, back: until main's auto mode rules are installed, the classifier would judge alone."""
+    for command in (f"{KIT} 'readlink -f /srv/openinterests-mainnet/current'",
+                    f"{KIT} 'bash {CLONE}/deploy/mainnet-env.sh check'",
+                    f"{KIT} '{SWAP} bash {CLONE}/deploy/mainnet-swap.sh {MAIN_SHA}'"):
+        assert "auto mode rules" in _reason(command, installed=False)
+        assert _reason(command, installed=True) is None
+    assert _reason("git status --short", installed=False) is None          # Mainnet unnamed: not this guard's
+
+
+def test_rules_installed_compares_the_user_s_rules_with_github_s_main(monkeypatch):
+    import auto_mode
+    monkeypatch.undo()
+    monkeypatch.setattr(mainnet_guard, "main_ref", lambda force=False: mainnet_guard.REF)
+    seen = {}
+
+    def main_rules(ref="origin/main", **_):
+        seen["ref"] = ref
+        return {"allow": []}
+    monkeypatch.setattr(auto_mode, "main_rules", main_rules)
+    monkeypatch.setattr(auto_mode, "check", lambda rules=None: "" if rules() == {"allow": []} else "x")
+    assert mainnet_guard.rules_installed() is True and seen["ref"] == mainnet_guard.REF
+    monkeypatch.setattr(auto_mode, "check", lambda rules=None: "AUTO MODE RULES NOT INSTALLED")
+    assert mainnet_guard.rules_installed() is False
+
+
+def test_an_error_reading_the_rules_asks(monkeypatch, capsys):
+    """Fails closed: GitHub unreachable, the installed rules cannot be compared with main's."""
+    def boom():
+        raise RuntimeError("GitHub's main not readable")
+    monkeypatch.setattr(mainnet_guard, "rules_installed", boom)
+    ev = {"tool_input": {"command": "ssh vps-mainnet 'uptime'"}}
+    mainnet_guard.pre(io.StringIO(json.dumps(ev)))
+    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "ask"

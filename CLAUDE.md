@@ -45,7 +45,7 @@ Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital et des
   références validées, la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
 - règles `ask` : la machine éphémère payante, le budget GitHub ; `scripts/mainnet_guard.py` : seulement une action
-  destructrice sur Mainnet — données effacées, service arrêté ou relancé, GO, interrupteur ou clé écrits, secret lu, commit hors `main` (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de ») ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
+  destructrice sur Mainnet — données effacées, service arrêté ou relancé, GO, interrupteur ou clé écrits, secret lu, commit hors `main` (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de ») — et, fermé par défaut (2026-12-01), du code inline donné à un interpréteur, un programme inconnu sur les dossiers de Mainnet, toute commande Mainnet tant que les règles du mode automatique installées ne sont pas celles de `main` ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
 - `scripts/merge_when_green.sh`, seul chemin d'une fusion, tel que `main` l'a, retient une PR qui touche la colonne de
   droite ; `--ratified "<ses mots>" --ratified-head <la tête vue>` la libère, sur ses mots dans la conversation ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
