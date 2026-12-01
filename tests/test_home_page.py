@@ -746,3 +746,39 @@ def test_out_of_zone_says_its_side_behind_its_i():
                           now_ms=S.real()[0]["t_ms"] + 60_000, current=True)
     tips = re.findall(r'Out of zone · [\d.]+ %<button type="button" class="oii" aria-label="More" data-tip="([^"]+)"', html)
     assert set(tips) == {"Price above the zone", "Price below the zone"}
+
+
+# -- the second pass of the ergonomics review (dde90165) --------------------------------------------------------------
+
+def test_in_zone_s_i_promises_no_check_that_is_not_wired():
+    """IMPORTANT: « the server's check decides before sending » while no order path calls `hypotheses.send_check` yet
+    (the asset page's lot) — the ⓘ says what the Home knows: the price it reads, and when."""
+    assert "check" not in home_page.IN_ZONE_I and "send" not in home_page.IN_ZONE_I
+    assert home_page.IN_ZONE_I == "On the price of the minute"
+
+
+def test_out_of_zone_s_side_card_by_card():
+    """MINOR: each card its own side — GOLD short past its far edge, below; AAVE and kPEPE shorts back toward their
+    stop, above; SOL long back toward its stop, below."""
+    got = home_ideas.read([_late_gold()] + S.views("out"), S.prices(), S.RULES, current=True)
+    html = home_page.page(got, S.OUTLOOK, updated_ms=S.close_ms(), checked_ms=S.real()[0]["t_ms"],
+                          now_ms=S.real()[0]["t_ms"] + 60_000, current=True)
+    side = {}
+    for c in _cards(html):
+        coin = re.search(r'href="/asset/([^/]+)/"', c).group(1)
+        side.setdefault(coin, set()).add(re.search(r'Out of zone · [\d.]+ %<button[^>]*data-tip="([^"]+)"', c).group(1))
+    assert side["aave"] == {"Price above the zone"} and side["kpepe"] == {"Price above the zone"}
+    assert side["sol"] == {"Price below the zone"} and "Price below the zone" in side["xyz-gold"]
+
+
+def test_at_level_on_the_four_sides():
+    """MINOR: a long's bounce waits above its level, a short's break above it; a short's rejection and a long's break
+    under it."""
+    p = S.prices()
+    cases = (("TAO", "long", hx.BOUNCE, "180.0", False), ("TAO", "long", hx.BOUNCE, "182.0", True),
+             ("TAO", "short", hx.BREAK, "180.0", False), ("TAO", "short", hx.BREAK, "182.0", True),
+             ("TAO", "short", hx.BOUNCE, "182.0", False), ("TAO", "short", hx.BOUNCE, "180.0", True),
+             ("TAO", "long", hx.BREAK, "182.0", False), ("TAO", "long", hx.BREAK, "180.0", True))
+    for coin, side, scenario, level, at in cases:                          # TAO at $181.35
+        v = home_ideas._thawed(S.view(coin, side, scenario, level, elements={}, atr="0.1"))
+        assert home_ideas._at_level(v, p[coin]) is at, (side, scenario, level)

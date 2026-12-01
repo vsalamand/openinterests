@@ -39,7 +39,9 @@ H, H4 = 3_600_000, 4 * 3_600_000
 #: `home_watching`, read by the caller)
 WATCHING_SHOWN = 5
 #: « IN ZONE »'S ⓘ (D7, O59): the price it is read on, and who decides a send
-IN_ZONE_I = "Live price · the server's check decides before sending"
+#: WHAT THE HOME KNOWS, NEVER A CHECK NOT WIRED YET (ergonomics review of dde90165: no order path calls
+#: `hypotheses.send_check` before the asset page's lot) — D7's « the server's check decides » returns with that lot
+IN_ZONE_I = "On the price of the minute"
 #: « RR »'S ⓘ (ergonomics review of faff0cc0): the one figure a trader would compute otherwise — from the zone's worst
 #: price, net of the taker fee each way (`hypotheses.net_rr`, O58)
 RR_I = "Net of fees, from the worst entry price"
