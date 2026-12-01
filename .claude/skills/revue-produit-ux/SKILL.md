@@ -238,7 +238,8 @@ et le sort des constats.
   ecrans et ceux que tu modifies pour la revue d'ergonomie ») : il juge en product designer exigeant, contre des produits
   de référence nommés (Hyperliquid, Binance, TradingView, Coinglass, Robinhood, Revolut, Coinbase ; Linear, Stripe,
   Vercel pour l'Admin), le parcours geste par geste (ouvrir, comprendre, choisir, agir, revenir), la hiérarchie (ce que
-  l'œil lit d'abord) et, pour chaque élément affiché, la question « sert-il une décision ? » — une cellule ne porte que
+  l'œil lit d'abord), les proportions et l'équilibre visuel (taille relative des mots, des chiffres, des barres et des
+  marges ; captures regardées à l'échelle 1, jamais réduites) et, pour chaque élément affiché, la question « sert-il une décision ? » — une cellule ne porte que
   son chiffre (le titre dit la métrique), une source ou une précision secondaire vit derrière un ⓘ, rien de décoratif ni
   de redondant. Un ancien mandat ne justifie pas un élément inutile : la décision la plus récente de Vincent fait foi.
 - **Ce qu'il rend :** seulement les constats qui peuvent changer la décision, et sa note. Aucun quota d'objections.
