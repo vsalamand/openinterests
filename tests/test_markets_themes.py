@@ -301,7 +301,7 @@ def test_the_search_keeps_a_columns_condition():
 
 def test_the_outlook_entry_names_a_theme_a_universe_and_a_column():
     from openinterests.app.columns import SCRIPT
-    for p in ('get("theme")', 'get("type")', 'get("col")'):
+    for p in ('get("theme")', 'getAll("type")', 'get("col")'):
         assert p in SCRIPT
 
 
