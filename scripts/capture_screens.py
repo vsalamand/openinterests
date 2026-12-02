@@ -23,7 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REFS = ("tests/fixtures/momentum/web", "tests/fixtures/manual/web", "tests/fixtures/strategies/web",
-        "tests/fixtures/momentum/journeys", "tests/fixtures/strategies_ideas/web", "tests/fixtures/ideas/web")
+        "tests/fixtures/momentum/journeys", "tests/fixtures/strategies_ideas/web", "tests/fixtures/ideas/web",
+        "tests/fixtures/home/web")
 #: A PAGE'S ACCOUNT PART AND ITS ASSET'S VIEW, AS ITS SCENE WROTE THEM (plan A3, lot 0): beside each reference, its
 #: `/api/*` answers — `{"/api/account/part": {…}, …}` —; a route it does not name is not found
 DOUBLE = ".part.json"
