@@ -798,10 +798,11 @@ body.adm{padding-bottom:0}
 .adm .whyh code{color:var(--oi-sub)}
 .adm .sum2{display:flex;flex-wrap:wrap;gap:6px 20px;margin:18px 0 0;padding:12px 16px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line);font-size:var(--oi-fs-sm)}
 .adm .sum2 span{display:inline-flex;gap:6px;align-items:baseline}.adm .sum2 em{font-style:normal;color:var(--oi-sub)}.adm .sum2 b{font-weight:500;font-variant-numeric:tabular-nums}
-.adm .pm2{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:12px;align-items:center;min-height:44px;padding:0 16px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm)}
+.adm .pm2{display:grid;grid-template-columns:280px minmax(0,1fr);gap:12px;align-items:center;min-height:44px;padding:0 16px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm)}
 .adm .pm2:last-child{border-bottom:0}.adm .pm2.th{min-height:32px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
 .adm .pm2 b{font-weight:500;display:inline-flex;align-items:center;gap:4px}.adm .pm2 b .oii{margin:-6px 0}
-.adm .pm2 i{font-style:normal;color:var(--oi-sub)}
+.adm .pm2 i{font-style:normal;color:var(--oi-sub)}.adm .pm2 .tn{text-align:left}
+.adm .sum2 b.late{color:var(--oi-amber)}
 .adm .tf3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .adm .tf3>div{display:flex;flex-direction:column;gap:2px;padding:12px 16px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line)}
 .adm .tf3 b{font-size:var(--oi-fs-lg);font-weight:600}.adm .tf3 em{font-style:normal;font-size:var(--oi-fs-sm)}.adm .tf3 span{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
@@ -835,7 +836,7 @@ body.adm{padding-bottom:0}
  .adm .rg1{grid-template-columns:96px minmax(0,1fr) auto;padding:8px 14px;gap:2px 12px}.adm .rg1.th{display:none}.adm .rg1 span:last-child{grid-column:1/4}
  .adm .ptop .nav1 .cpop{left:0;right:0}
  .adm .sum2{gap:4px 14px;padding:10px 12px}
- .adm .pm2{grid-template-columns:minmax(0,1fr) auto;padding:0 14px}
+ .adm .pm2{grid-template-columns:minmax(0,1fr) auto;padding:0 14px}.adm .pm2 .tn{text-align:right}
  .adm .tf3{grid-template-columns:1fr;gap:8px}.adm .tf3>div{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:10px 12px}
  .adm .md2 summary{flex-wrap:wrap;gap:2px 10px;padding:10px 14px}.adm .md2 summary span{flex-basis:100%;order:3}.adm .md2 summary b{flex:1}
  .adm .mdb{padding:0 14px 12px}.adm .fx2{grid-template-columns:1fr auto;padding:8px 12px}.adm .fx2 .hm2,.adm .fx2.th{display:none}

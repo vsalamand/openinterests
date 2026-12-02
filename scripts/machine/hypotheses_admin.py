@@ -86,8 +86,8 @@ def answer(root: Path, path: str, *, now_ms: int) -> tuple:
         #: THE VERSION THE PASSES JUDGE WITH, read as they read it — refused, said, never a value guessed
         try:
             rules = hp.rules_in_force()
-        except system_rules.RulesRefusal:
-            return 503, "text/html; charset=utf-8", ah.frame(ae.TITLE, ae.not_read(), active=ae.BASE).encode()
+        except system_rules.RulesRefusal as exc:
+            return 503, "text/html; charset=utf-8", ah.frame(ae.TITLE, ae.refused(exc), active=ae.BASE).encode()
         try:
             hyps = hr.hypotheses(root)
         except OSError:

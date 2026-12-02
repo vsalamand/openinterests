@@ -18,6 +18,7 @@ the engine judges each hypothesis under its own version). Decides nothing, write
 """
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 
 from openinterests.app import admin_hypotheses as ah
@@ -105,11 +106,16 @@ def summary(rules: dict, hyps: "dict | None", views: "dict | None", *, now_ms: i
                   f'{markets} market{"" if markets == 1 else "s"}')
         positions = str(sum((x.get("position") or {}).get("status") == "open" for x in hyps.values()
                             if x["version"] == rules["version"]))
+    #: LATE PASSES SAID AS THE REGISTRY SAYS THEM (`registry_page`, `STALE_MS`; review of 765c88b4, finding 1)
     at = ah.judged_at(views)
-    parts = (("Living", living), ("Open positions", positions),
-             ("Last close", "Not read" if at is None else f"{ah.when(at)} UTC"),
-             ("Next close", f'{ah.when(ah.next_close(now_ms), "%H:%M")} UTC'))
-    return '<div class="sum2">' + "".join(f"<span><em>{a}</em><b>{h(b)}</b></span>" for a, b in parts) + "</div>"
+    late = at is None or now_ms - at > ah.STALE_MS
+    last = ("Not read" if at is None else f"{ah.when(at)} UTC · {(now_ms - at) // hx.H} h ago" if late
+            else f"{ah.when(at)} UTC")
+    parts = (("Living", living, False), ("Open positions", positions, False), ("Last close", last, late),
+             ("Next close", f'{ah.when(ah.next_close(now_ms), "%H:%M")} UTC', False))
+    mark = {True: ' class="late"', False: ""}
+    return ('<div class="sum2">' + "".join(f"<span><em>{a}</em><b{mark[x]}>{h(b)}</b></span>" for a, b, x in parts)
+            + "</div>")
 
 
 def parameters_table(p: dict) -> str:
@@ -179,6 +185,18 @@ def page(rules: dict, hyps: "dict | None", views: "dict | None", *, now_ms: int)
     return head + summary(rules, hyps, views, now_ms=now_ms) + parameters_table(p) + timeframes() + methodology(rules, p)
 
 
-def not_read() -> str:
-    """THE VERSION REFUSED (absent, unpinned, rewritten: `system_rules.load`) — the passes refuse it too: said."""
-    return '<div class="cempty">Version in force not read</div>'
+#: WHY `system_rules` REFUSES A VERSION, by its own words (`system_rules.load`, `latest`), as the Admin says it
+REFUSALS = (("was rewritten", "rewritten since its release"), ("is not pinned", "not released"),
+            ("is not ", "rewritten since its release"))
+
+
+def refused(exc: Exception) -> str:
+    """THE VERSION IN FORCE REFUSED (review of 765c88b4, finding 2): the 4h pass reads the same version
+    (`hypotheses_pass.four_hour_pass`, `rules_in_force`) and stops on the same refusal — said as the engine's state, the
+    version and why, never as a page not read."""
+    text = str(exc)
+    m = re.search(r"\bv(\d+)\b", text)
+    if m is None:
+        return '<div class="cempty">No version · no close judged</div>'
+    why = next((w for k, w in REFUSALS if k in text), "not read")
+    return f'<div class="cempty">Version {m.group(1)} refused · {why} · no close judged</div>'

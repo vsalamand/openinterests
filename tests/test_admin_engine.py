@@ -143,6 +143,16 @@ def test_the_synthesis_counts_what_lives_under_the_version_and_says_the_closes(s
     assert f'Next close {ah.when(ah.next_close(NOW), "%H:%M")} UTC' in text
 
 
+def test_late_passes_are_said_with_their_delay_as_the_registry_says_them(scene):
+    """THE PASSES STOPPED (review of 765c88b4, finding 1): the last close judged said with how long ago, marked late,
+    by the registry's own rule (`admin_hypotheses.STALE_MS`) — never a close that reads as current."""
+    at = ah.judged_at(hp.views_doc(scene))
+    later = at + ah.STALE_MS + 3 * H + 1
+    status, kind, body = _admin().answer(scene, "/engine/", now_ms=later)
+    assert f'<b class="late">{ah.when(at)} UTC · {(later - at) // H} h ago</b>' in body.decode()
+    assert '<b class="late">' not in _get(scene)[2]           # on time: the close alone
+
+
 def test_a_registry_not_read_is_said_never_zero(scene, monkeypatch):
     from openinterests.ideas import hypothesis_registry as hr
 
@@ -155,13 +165,26 @@ def test_a_registry_not_read_is_said_never_zero(scene, monkeypatch):
     assert "Entry zone 0.5 R" in text                     # the version still read: its values shown
 
 
-def test_a_version_the_engine_refuses_is_said_and_shows_no_value(scene, systems):
-    (systems / hx.SYSTEM / "v1.json").write_text((systems / hx.SYSTEM / "v1.json").read_text().replace('"180"', '"181"')
-                                                 .replace(": 180", ": 181"))
+def test_a_version_the_engine_refuses_is_said_with_why_and_shows_no_value(scene, systems, monkeypatch):
+    """THE VERSION REFUSED STOPS THE 4H PASS TOO (`four_hour_pass` reads `rules_in_force`; review of 765c88b4, finding
+    2): said as the engine's state, with why — rewritten, not pinned, absent —, never as a page not read."""
+    v1 = systems / hx.SYSTEM / "v1.json"
+    v1.write_text(v1.read_text().replace(": 180", ": 181"))
     with pytest.raises(system_rules.RulesRefusal):
         hp.rules_in_force()
+    with pytest.raises(system_rules.RulesRefusal):
+        hp.four_hour_pass(scene, close_ms=NOW // hx.H4 * hx.H4, now_ms=NOW, read=None, capture_now={})
     status, _kind, html = _get(scene)
-    assert status == 503 and "Version in force not read" in _text(html) and "181" not in html
+    assert status == 503 and "181" not in html
+    assert "Version 1 refused · rewritten since its release · no close judged" in _text(html)
+    v1.unlink()
+    _released(systems, 2)
+    assert "Version 2 refused · not released · no close judged" in _text(_get(scene)[2])
+    monkeypatch.setitem(system_rules.PINNED[hx.SYSTEM], 2, "0" * 64)
+    assert "Version 2 refused · rewritten since its release · no close judged" in _text(_get(scene)[2])
+    (systems / hx.SYSTEM / "v2.json").unlink()
+    assert "No version · no close judged" in _text(_get(scene)[2])
+    assert "—" not in _get(scene)[2]
 
 
 # -- read only, beside the registry -------------------------------------------------------------------------------
