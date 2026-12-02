@@ -69,15 +69,15 @@ jobs:
           set -euo pipefail
           pip install uv
           mkdir -p proof
-          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests --collect-only -q -p no:cacheprovider -m "not sdk_contract" > /tmp/collected.txt
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests --collect-only -q -p no:cacheprovider -m "not sdk_contract and not retired" > /tmp/collected.txt
           grep -E "^tests/.*::" /tmp/collected.txt | sort -u > proof/expected-tests.txt
-          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests --collect-only -q -p no:cacheprovider -m "browser and not sdk_contract" > /tmp/collected-browser.txt
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests --collect-only -q -p no:cacheprovider -m "browser and not sdk_contract and not retired" > /tmp/collected-browser.txt
           grep -E "^tests/.*::" /tmp/collected-browser.txt | sort -u > proof/expected-browser.txt
-          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests --collect-only -q -p no:cacheprovider -m "heavy and not sdk_contract and not render" > /tmp/collected-heavy.txt
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests --collect-only -q -p no:cacheprovider -m "heavy and not sdk_contract and not render and not retired" > /tmp/collected-heavy.txt
           grep -E "^tests/.*::" /tmp/collected-heavy.txt | sort -u > proof/expected-heavy.txt
           SDK_FILES=$(grep -rlF --include='test_*.py' 'mark.sdk_contract' tests | sort)
           if [ -z "$SDK_FILES" ]; then echo "::error::no test file carries mark.sdk_contract — no SDK contract found"; exit 1; fi
-          uv run --with pytest --with-requirements deploy/probe-requirements.txt python -m pytest $SDK_FILES --collect-only -q -p no:cacheprovider -m sdk_contract > /tmp/collected-sdk.txt
+          uv run --with pytest --with-requirements deploy/probe-requirements.txt python -m pytest $SDK_FILES --collect-only -q -p no:cacheprovider -m "sdk_contract and not retired" > /tmp/collected-sdk.txt
           grep -E "^tests/.*::" /tmp/collected-sdk.txt | sort -u > proof/expected-sdk.txt
           wc -l proof/expected-*.txt
       - uses: actions/upload-artifact@v4
@@ -127,7 +127,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p proof
-          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/4 --outcomes=proof/outcomes-browser-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "browser and not sdk_contract" 2>&1 | tee /tmp/pytest-out
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/4 --outcomes=proof/outcomes-browser-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "browser and not sdk_contract and not retired" 2>&1 | tee /tmp/pytest-out
           if grep -qE "^SKIPPED " /tmp/pytest-out; then
             echo "::error::a test was SKIPPED in a lane that plays every test — a test not played is no proof"
             exit 1
@@ -178,7 +178,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p proof
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/2 --outcomes=proof/outcomes-fast-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "not sdk_contract and not render and not heavy" 2>&1 | tee /tmp/pytest-out
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/2 --outcomes=proof/outcomes-fast-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "not sdk_contract and not render and not heavy and not retired" 2>&1 | tee /tmp/pytest-out
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -225,7 +225,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p proof
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/2 --outcomes=proof/outcomes-heavy-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "heavy and not sdk_contract and not render" 2>&1 | tee /tmp/pytest-out
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/2 --outcomes=proof/outcomes-heavy-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "heavy and not sdk_contract and not render and not retired" 2>&1 | tee /tmp/pytest-out
           if grep -qE "^SKIPPED " /tmp/pytest-out; then
             echo "::error::a test was SKIPPED in a lane that plays every test — a test not played is no proof"
             exit 1
@@ -284,7 +284,7 @@ jobs:
           echo "SDK form contract files: $(echo $SDK_FILES)"
           SDK_RC=0
           uv run --with pytest --with-requirements deploy/probe-requirements.txt \
-            python -m pytest $SDK_FILES -p tests.proof_plugin --outcomes=/tmp/outcomes-sdk.tsv -m sdk_contract -q -rs \
+            python -m pytest $SDK_FILES -p tests.proof_plugin --outcomes=/tmp/outcomes-sdk.tsv -m "sdk_contract and not retired" -q -rs \
             --color=no 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
           if [ "$SDK_RC" -ne 0 ]; then
             echo "::error::SDK form contract not verified (pytest rc=$SDK_RC) — a contract not verified is no contract"

@@ -39,6 +39,7 @@ from openinterests.market import candles as cd
 from openinterests.market import capture as cap
 from openinterests.market import daily_cache, kept_candles
 from openinterests.market import market_reading as mr
+from openinterests.market.series_break import since_break
 
 from . import hypotheses as hx
 from . import pivot4h, registry, system_rules
@@ -171,9 +172,12 @@ def candles_at(root, coin: str, *, now_ms: int, read) -> dict:
         daily = daily_cache.reader(root, read)(coin, "1d", start, now_ms, renew=False)
     except cd.Unavailable as exc:
         raise NotRead(f"candles not read: {exc}") from None
-    return {"hourly": [k for k in hours if k["t"] + H <= now_ms],
-            "four_hours": [k for k in fours if k["t"] + H4 <= now_ms],
-            "daily": [k for k in daily if k["t"] + DAY <= now_ms]}
+    #: EACH SERIES READ FROM AFTER ITS LAST BREAK (Vincent, 2026-12-01, « ok »: Markets' cut, #1617, `series_break`):
+    #: a split Hyperliquid never adjusts — xyz:SNDK by 8 — is no move; across it a Daily trend and a Daily ATR are false
+    #: (two Watching SNDK born so on Testnet). Read as a market listed then: what needs a longer history is not read
+    return {"hourly": since_break(coin, [k for k in hours if k["t"] + H <= now_ms])[0],
+            "four_hours": since_break(coin, [k for k in fours if k["t"] + H4 <= now_ms])[0],
+            "daily": since_break(coin, [k for k in daily if k["t"] + DAY <= now_ms])[0]}
 
 
 def capture_line(root, coin: str, capture_then: "dict | None", universe) -> tuple:
@@ -644,6 +648,24 @@ def hour_pass(root, *, now_ms: int, read, log=lambda *_a: None) -> dict:
 
 
 # -- the server's pre-send control (O59) ----------------------------------------------------------------------------
+
+def signal_bound(root, coin: str, identity: str, side) -> "str | None":
+    """THE BOUND « COPY TRADE »'S LIMIT MAY PASS AT (`manual.at_its_bound`; the same rule as an idea's, `Desk.
+    _at_its_bound`): the zone's worst price of the Ready `identity` of `coin` AS THE REGISTRY HOLDS IT — of this side,
+    not ended there, published (O68) —, else None: no pass. Files only, no price read: it decides nothing of the send,
+    which `pre_send` judges at the press and at the entry's own step."""
+    try:
+        x = hx.fold(registry.read(root, SYSTEM), coin).get(identity)
+        if x is None or x["ready"] is None or x["ended"] is not None or x["ready"].get("side") != side:
+            return None
+        if x["ready"].get("publishable") is not True:
+            return None
+        if ((x.get("trade") or {}).get("signal") or {}).get("universe") not in PUBLISHED_UNIVERSES:
+            return None
+        return str(D(x["ready"]["plan"]["worst"]))
+    except (OSError, KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+
 
 def pre_send(root, coin: str, identity: str, price, *, now_ms: int, candles) -> dict:
     """THE SERVER'S PRE-SEND CONTROL OF AN ORDER FROM A HYPOTHESIS (D6, D7; O59): `hypotheses.send_check` on the

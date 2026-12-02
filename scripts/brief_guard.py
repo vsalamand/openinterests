@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pr_says import FRAMED, established  # noqa: E402  — one definition, judged at merge and at launch
+from pr_says import FRAMED, UX_SKILL, established  # noqa: E402  — one definition, judged at merge and at launch
 
 #: THE AGENTS THAT CANNOT BUILD: the reviewers (`.claude/agents/`), Claude Code's search, planning and documentation agents
 READ_ONLY = {"relecteur", "relecteur-routine", "relecteur-adverse", "explore", "plan", "claude-code-guide", "web-fetch"}
@@ -76,6 +76,16 @@ READS_ONLY = re.compile(r"\b(do not|don't|never) (build|fix|implement)(?: anythi
 CAUSE = re.compile(r"(?:^|[.!?][ \t]+)[ \t>*_-]*(?:root[ \t]+)?cause(?:[ \t]*\(?(?:établie|established)\)?)?[ \t]*"
                    r"(?:\*\*)?[ \t]*[:.](?:\*\*)?([^\n]*)(?:\n([^\n]*))?", re.I | re.M)
 
+#: A BRIEF ABOUT SCREENS (Vincent, 2026-12-01: « une regle ne suffit pas puisque tu ne les suis pas. Il faut que ce soit
+#: trigger automatiquement » — seven mockup lots went out without the product UX review, their briefs never naming it):
+#: a build or a fix that names screens, mockups or a page names the skill `revue-produit-ux` too
+SCREENS = re.compile(r"(?<![\w/-])(écrans?|ecrans?|maquettes?|mockups?|screens?|screenshots?|validation\.html|"
+                     r"page d'actif|asset page|home page)(?![\w/-])", re.I)
+SAID_UX = ("Brief refusé (Vincent, 2026-12-01) : il demande de construire ou de corriger des écrans sans nommer la skill "
+           "`revue-produit-ux` — l'auto-revue (§0 bis) puis la revue d'ergonomie indépendante (§8), sa note sur 5 dans "
+           "REVIEW.md / Brief refused: it asks to build or fix screens without naming the skill `revue-produit-ux` — "
+           "its self-review then the independent ergonomics review, its score out of five.")
+
 SAID_REFUSED = ("Brief refusé (Vincent, 2026-11-28) : il demande de construire ou de corriger sans cadrage ni cause "
                 "établie — citer son CADRAGE.md (ou openinterests-reviews/<NN>-…), écrire « Cause : <ce qui a été lu> "
                 "» (skill qualite §1), ou dire « read-only review » / « ne construis pas » s'il ne fait que lire / "
@@ -100,9 +110,11 @@ def refused(tool_input: dict, asks=ASKS) -> "str | None":
     prompt = str(tool_input.get("prompt") or "")
     if not asks.search(prompt) or READS_ONLY.search(prompt):
         return None
-    if FRAMED.search(prompt) or caused(prompt):
-        return None
-    return SAID_REFUSED
+    if not (FRAMED.search(prompt) or caused(prompt)):
+        return SAID_REFUSED
+    if SCREENS.search(prompt) and not UX_SKILL.search(prompt):
+        return SAID_UX
+    return None
 
 
 def refused_message(tool_input: dict) -> "str | None":

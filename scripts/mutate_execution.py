@@ -6807,14 +6807,14 @@ ORDER_PATH_MUTATIONS = [
      "new": """        if _session_mode() and self._site_file().startswith(("portfolio/", "trade/")):"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "A3 lot 2: a strategy's page, an account's, served to anyone in session mode beside the common pages",
-     "old": """                    r"|watchlist/library/index\\.html")""",
-     "new": """                    r"|watchlist/library/index\\.html|watchlist/[a-z0-9-]+/index\\.html")"""},
+     "old": """                    r"|watchlist/library/index\\.html|home/index\\.html")""",
+     "new": """                    r"|watchlist/library/index\\.html|home/index\\.html|watchlist/[a-z0-9-]+/index\\.html")"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
-     "what": "Watchlist addresses: a former address judged as written, an earlier render's file reached by another spelling",
-     "old": """    if head.lower() != FORMER_SECTION:
-        return None""",
-     "new": """    if not handler.path.startswith("/" + FORMER_SECTION):
-        return None"""},
+     "what": "Watchlist addresses: a gone section judged as written, an earlier render's file reached by another spelling",
+     "old": """    if head.lower() in GONE_SECTIONS:
+        return HOME""",
+     "new": """    if handler.path.split("/")[1] in GONE_SECTIONS:
+        return HOME"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "Markets address: a former address judged as written, an earlier render's root file reached by another spelling",
      "old": """    if rel.lower() in FORMER_PAGES:

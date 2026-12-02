@@ -151,12 +151,39 @@ def levels_of(r: ev.Reading) -> tuple:
     return out, why
 
 
+#: A PRICE SERIES BROKEN BY A SPLIT (framing 84, fourth review W2): its rule, `GAP`, `JUMP` and `broken`, is
+#: `market/series_break.py`'s since the Break / Bounce engine reads it too (2026-12-01) — re-exported here, unchanged
+from openinterests.market.series_break import GAP, JUMP, _away, broken, since_break  # noqa: E402,F401
+
+
+def unbroken(r: ev.Reading) -> tuple:
+    """`(reading, {"series|<unit>": why})`: the reading with each of its Hyperliquid candle series read from the candle
+    after its last break (`broken`), and the break said."""
+    import datetime
+    why = {}
+
+    def cut(unit, cs):
+        kept, i = since_break(r.coin, cs)
+        if i is None:
+            return cs
+        at = datetime.datetime.fromtimestamp(cs[i]["t"] / 1000, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
+        why[f"series|{unit}"] = (f"price series broken at the {unit} candle of {at} UTC (a split, never adjusted): read "
+                                 f"from the candle after")
+        return kept
+
+    candles = r.candles if not isinstance(r.candles, dict) else {k: cut(k, v) for k, v in r.candles.items()}
+    return dataclasses.replace(r, daily=cut("1D", r.daily), four_hours=cut("4h", r.four_hours),
+                               candles=candles), why
+
+
 def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | str | None" = None) -> tuple:
     """`({metric: {window: value}}, {metric|window: why})` for one market's reading: the indicators as the Builder's
     judge gives them; every change and every sum over the last N closed hours (D5) — an hour missing makes the value
-    absent with its reason, never a shorter window. `coinbase`: Coinbase's 1h `{open: (delta $, volume $)}` of a market
-    whose trades are collected (`coinbase_hours`), a reason when its store was not read, None when it is not collected."""
-    out, why = {}, {}
+    absent with its reason, never a shorter window. Each Hyperliquid candle series is read from after its last break
+    (`unbroken`). `coinbase`: Coinbase's 1h `{open: (delta $, volume $)}` of a market whose trades are collected
+    (`coinbase_hours`), a reason when its store was not read, None when it is not collected."""
+    r, why = unbroken(r)
+    out = {}
 
     def put(m, w, x):
         out.setdefault(m, {})[w] = str(x)

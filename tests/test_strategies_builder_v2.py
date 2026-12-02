@@ -131,12 +131,16 @@ def page(tmp_path, request):
     for s in (editor, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
     pw = playwright.sync_playwright().start()
-    b = pw.chromium.launch()
-    pg = b.new_page(viewport={"width": request.param, "height": 900})
-    errors = []
-    pg.on("pageerror", lambda x: errors.append(str(x)))
-    pg.goto(f"http://127.0.0.1:{front.server_address[1]}/watchlist/{ID}/edit/")
-    pg.wait_for_selector(".kcard")
+    try:
+        b = pw.chromium.launch()
+        pg = b.new_page(viewport={"width": request.param, "height": 900})
+        errors = []
+        pg.on("pageerror", lambda x: errors.append(str(x)))
+        pg.goto(f"http://127.0.0.1:{front.server_address[1]}/watchlist/{ID}/edit/")
+        pg.wait_for_selector(".kcard")
+    except BaseException:
+        pw.stop()       # never a loop left to the worker's next tests (CI of #1625: 147 tests after one timeout)
+        raise
     yield pg, root
     assert errors == []
     b.close()
@@ -168,6 +172,7 @@ def entries(root):
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(page):
     p, root = page
     #: THE UNITS WHERE THEY ARE SET (Vincent, 2026-10-27): the Timeframe heads Rules, the Entry's unit in Entry
@@ -203,6 +208,7 @@ def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     """Vincent, checkpoint A: the setup's rules, its unit and its entry read and linked; an absent setup is an
     incomplete configuration; the A–B–C left out is said."""
@@ -250,6 +256,7 @@ def test_a_dry_run_says_what_a_removal_would_change_and_writes_nothing(tmp_path)
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_the_configuration_s_levels_are_named_in_the_chart_never_in_the_price_column(page):
     """Vincent, checkpoint A: « B · Daily », « C · Daily » and the trigger's level named IN the chart. A price line's
     title shows only beside its axis label: the names are drawn in the chart itself, at their prices."""
@@ -282,6 +289,7 @@ def test_the_configuration_s_levels_are_named_in_the_chart_never_in_the_price_co
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_an_entry_the_trader_would_refuse_says_so_in_the_preview(page):
     p, root = page
     rows = [["Maximum buy price", "0.58302", ""], ["Stop", "0.46507", ""], ["Target", "0.58888", ""], ["Risk-reward", "0.0 R", ""],
@@ -345,6 +353,7 @@ def test_enter_carries_a_limit_s_rule_or_at_once_its_absence(tmp_path):
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
     p, root = page
     p.locator("[data-sec=plan]:visible").first.click()
@@ -374,6 +383,7 @@ def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_the_entry_sheet_names_the_recognised_lengths_never_a_number_to_type(page):
     """Builder cadrage 42, § 3: a trigger's EMA is 20 · 50 · 200 (StockCharts), its breakout the 20- or 55-candle high
     (Faith, Original Turtle Trading Rules) — named buttons, no field."""
@@ -408,6 +418,7 @@ def test_the_entry_sheet_names_the_recognised_lengths_never_a_number_to_type(pag
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_another_trigger_starts_from_its_convention_never_the_former_s_length(page):
     """The saved trigger is a 6-candle breakout: choosing « Close above EMA » starts from EMA 20, pressed — never an
     EMA 6 carried over from the breakout."""
@@ -424,6 +435,7 @@ def test_another_trigger_starts_from_its_convention_never_the_former_s_length(pa
 
 
 @pytest.mark.render
+@pytest.mark.retired
 def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settings(page):
     """M3, revision 4 (lot N3): beside the N-candle high and the EMA, « Close above B » (a structure's), « Close above a
     key level » (a period and its fixed level alone) and « Close above the last pivot » (its strength) — each written

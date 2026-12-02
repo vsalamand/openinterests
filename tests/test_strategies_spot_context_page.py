@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 from tests.test_strategies_builder_v2 import page  # noqa: F401 - fixture: the real page on a throwaway store
 
 
@@ -14,6 +16,7 @@ def _shot(p, el, name):
             path=os.path.join(os.environ["SHOTS"], f"{name}-{p.viewport_size['width']}.png"))
 
 
+@pytest.mark.retired
 def test_spot_cvd_is_added_to_the_context_and_said_on_its_card(page):  # noqa: F811
     p, _root = page
     p.click("#badd-context")

@@ -38,11 +38,12 @@ MENUS = (("chip", ".achip"), ("filters", "#oifilters button"),
 OPEN = ".cpop"
 #: THE RUN'S RECORD, beside its images: complete or not, the images it took — `diff` compares complete runs only
 MANIFEST = "MANIFEST.json"
-LIVE = (("markets", "markets/", None), ("markets-filters", "markets/", "filters"), ("asset-btc", "asset/btc/", None),
+LIVE = (("home", "home/", None), ("markets", "markets/", None), ("markets-filters", "markets/", "filters"),
+        ("asset-btc", "asset/btc/", None),
         ("asset-btc-stop", "asset/btc/", "stop"), ("search", "search.html", None), ("portfolio", "portfolio/", None),
         ("portfolio-menu", "portfolio/", "menu"), ("journal", "portfolio/journal/", None),
         ("risk", "portfolio/risk/", None), ("set-q1", "portfolio/risk/set/?q=1", None),
-        ("library", "watchlist/library/?followed=1", None), ("settings", "portfolio/settings/", None),
+        ("settings", "portfolio/settings/", None),
         ("notifications", "profile/notifications/", None))
 FROZEN_MS = 1_794_300_000_000
 SITE = "http://oi.test/"

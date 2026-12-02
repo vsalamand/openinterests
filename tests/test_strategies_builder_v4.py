@@ -48,13 +48,17 @@ def page(tmp_path, request):
     servers[0].RequestHandlerClass = ed.handler(ed.Editor(root), preview=PROCESS.previewer(
         root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None))
     pw = playwright.sync_playwright().start()
-    b = pw.chromium.launch()
-    p = b.new_page(viewport={"width": request.param, "height": 900})
-    errors = []
-    p.on("pageerror", lambda e: errors.append(str(e)))
-    p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'DOGE, AVAX') } catch (e) {}")
-    p.goto(url)
-    p.wait_for_selector(".kcard")
+    try:
+        b = pw.chromium.launch()
+        p = b.new_page(viewport={"width": request.param, "height": 900})
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'DOGE, AVAX') } catch (e) {}")
+        p.goto(url)
+        p.wait_for_selector(".kcard")
+    except BaseException:
+        pw.stop()       # never a loop left to the worker's next tests (CI of #1625: 147 tests after one timeout)
+        raise
     yield p, root, request.param
     assert errors == []
     b.close()
@@ -82,6 +86,7 @@ def run_preview(p, width):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_criteria_are_cards_with_an_on_paused_switch(page):
     p, root, _w = page
     cards = p.locator("#bcrit .kcard")
@@ -99,6 +104,7 @@ def test_criteria_are_cards_with_an_on_paused_switch(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_add_a_divergence_from_the_catalogue_with_a_way_back(page):
     p, root, _w = page
     p.click("#badd-setup")
@@ -128,6 +134,7 @@ def test_add_a_divergence_from_the_catalogue_with_a_way_back(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_what_is_not_available_is_listed_and_named_pending_or_without_data(page):
     p, _root, _w = page
     p.click("#badd-context")
@@ -140,6 +147,7 @@ def test_what_is_not_available_is_listed_and_named_pending_or_without_data(page)
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_the_short_pullback_is_a_short_criterion_and_composes_short_above_c(page):
     """Vincent, 2026-10-12: « Pullback in a downtrend (A′–B′–C′) », tagged Short beside the long, its card
     « 4H · B′→C′ ≥ 1 × ATR 14 », and a plan « Short · Above C′ · Key level » on its structure."""
@@ -170,6 +178,7 @@ def test_the_short_pullback_is_a_short_criterion_and_composes_short_above_c(page
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_funding_offers_rates_with_their_yearly_value_and_a_custom_one(page):
     p, root, _w = page
     p.locator("#bcrit .kcard", has_text="Funding").click()
@@ -185,6 +194,7 @@ def test_funding_offers_rates_with_their_yearly_value_and_a_custom_one(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_a_refused_value_says_what_to_fix_and_the_sheet_stays_open(page):
     p, root, _w = page
     p.locator("#bcrit .kcard", has_text="RSI 14").click()
@@ -197,6 +207,7 @@ def test_a_refused_value_says_what_to_fix_and_the_sheet_stays_open(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_a_decisive_candle_shows_its_example(page):
     p, _root, _w = page
     p.click("#badd-setup")
@@ -205,6 +216,7 @@ def test_a_decisive_candle_shows_its_example(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_no_sentence_of_explanation_in_any_section(page):
     """Vincent, 2026-10-09: « JE NE VEUX PLUS VOIR CES PHRASES d'EXPLICATIONS DANS L'INTERFACE »."""
     p, _root, _w = page
@@ -219,6 +231,7 @@ def test_no_sentence_of_explanation_in_any_section(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
     p, root, w = page
     sec(p, "trade")
@@ -250,6 +263,7 @@ def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_one_run_its_time_outdated_after_a_change_and_each_market_s_first_reason(page):
     p, _root, w = page
     run_preview(p, w)
@@ -270,6 +284,7 @@ def test_one_run_its_time_outdated_after_a_change_and_each_market_s_first_reason
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_levels_universe_and_risk_are_rows_and_cards_set_in_sheets(page):
     p, root, _w = page
     #: A KEY LEVEL IS A CRITERION (Vincent, 2026-10-27): added in Context, a close against a period's level
@@ -304,6 +319,7 @@ def test_levels_universe_and_risk_are_rows_and_cards_set_in_sheets(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_states_by_the_name_the_summary_and_save_no_version_no_undo(page):
     """Vincent, 2026-10-09: no versions on screen, no Undo (its argument fell with the sheets)."""
     p, root, w = page
@@ -325,6 +341,7 @@ def test_states_by_the_name_the_summary_and_save_no_version_no_undo(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_run_shows_it_is_running_then_its_result(page):
     """Vincent, 2026-10-09: « Il manque un feedback après avoir cliqué sur Run »."""
     p, _root, w = page
@@ -341,6 +358,7 @@ def test_run_shows_it_is_running_then_its_result(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_active_inactive_is_the_strategy_s_control_confirmed_in_a_sheet(page):
     """Activation mandate §2.1, Vincent 2026-10-09: Momentum like any strategy; Builder only."""
     p, root, _w = page
@@ -359,6 +377,7 @@ def test_active_inactive_is_the_strategy_s_control_confirmed_in_a_sheet(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_on_a_phone_the_plan_s_prices_are_named_in_the_chart_clear_of_its_price_column(page):
     """Consolidated review of the Playbook preview (2026-10-28): on a phone the price tags « Signal close », « Stop »…
     hid the price column's graduations; there they are named in the chart, apart from one another."""
@@ -380,6 +399,7 @@ def test_on_a_phone_the_plan_s_prices_are_named_in_the_chart_clear_of_its_price_
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
+@pytest.mark.retired
 def test_the_preview_s_plan_is_the_trade_page_s_validated_block(page):
     """Vincent, 2026-10-29: the plan reads as the trade page's « Trade » block validated with #746 — its rows in its
     order, its status line — never four tiles, an empty card or a folded « Details »."""

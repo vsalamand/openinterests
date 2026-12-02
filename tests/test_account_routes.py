@@ -829,24 +829,28 @@ def _page(port, path, cookie=None):
 def test_each_static_account_page_is_its_account_s_only(dashboard, path):
     """DENY BY DEFAULT: every file of the site but the public ones is the trader's account's — and a strategy's page,
     its Builder, its copy's, nobody's from the minute's file (plan A6, lot 10): the editor's alone."""
+    #: THE WATCHLIST OUT OF THE INTERFACE (lot H1, RETRAIT-SURFACES §2): its pages answer 301 to the Home, whoever asks
+    if path.startswith("/watchlist/"):
+        for who in ("A", "B", None):
+            status, text = _page(dashboard.port, path, dashboard.cookies[who])
+            assert status == 301 and A not in text, (who, status, text[:200])
+        return
     for who, code in (("B", 403), (None, 401)):
         status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status == code and A not in text, (who, status, text[:200])
     status, text = _page(dashboard.port, path, dashboard.cookies["A"])
-    if path.startswith("/watchlist/"):
-        assert status == 503 and A not in text, (status, text[:200])
-    else:
-        assert status == 200 and A in text
+    assert status == 200 and A in text
 
 
 @pytest.mark.parametrize("path", ("/watchlist/momentum-breakout-swing/", "/watchlist/%6domentum-breakout-swing/",
-                                  "/watchlist/momentum-breakout-swing/SIMPLE/", "/watchlist/momentum-breakout-swing/duplicate/index.html",
+                                  "/watchlist/momentum-breakout-swing/SIMPLE/", "/WATCHLIST/momentum-breakout-swing/", "/watchlist/momentum-breakout-swing/duplicate/index.html",
                                   "//watchlist/./momentum-breakout-swing/", "/watchlist/%6eever-was/"))
 def test_a_strategy_page_is_never_the_minute_s_file_in_session_mode_whoever_asks_in_whatever_form(dashboard, path):
     """Codex adversarial review of lot 10: the trader's session got the minute's file of a strategy the editor would
     answer as none (archived or deleted since the render) — the editor down, or the address escaped past its relay."""
     status, text = _page(dashboard.port, path, dashboard.cookies["A"])
-    assert status == 503 and A not in text, (status, text[:200])
+    #: THE HOME'S 301 SINCE LOT H1 (RETRAIT-SURFACES §2), before any file, account or strategy is looked up
+    assert status == 301 and A not in text, (status, text[:200])
     #: A FILE THERE OR NOT, THE SAME ANSWER (Codex adversarial review of 2d089d1e): never whether one existed
     assert _page(dashboard.port, "/watchlist/%6eever-was/", dashboard.cookies["A"]) == (status, text)
 
@@ -869,12 +873,12 @@ def test_a_hostile_address_of_a_strategy_page_is_never_its_minute_s_file(dashboa
 #: ignores
 BYPASSES = ("//portfolio/", "/./portfolio/", "/x/../portfolio/", "/%70ortfolio/", "/portfolio%2Findex.html",
             "/portfolio/./journal/", "//trade/12/", "/%74rade-p1.html", "/portfolio/?x=/index.html",
-            "/PORTFOLIO/", "/Portfolio/Journal/", "/watchlist/momentum-breakout-swing/SIMPLE/", "/oi.css/../portfolio/")
+            "/PORTFOLIO/", "/Portfolio/Journal/", "/oi.css/../portfolio/")
 #: THE PUBLIC FILES, of no account: the style, the script, the chart's library (a visitor's asset page draws its chart:
 #: without it the page's script stopped at « oiTimeframes is not defined », no ticket, 2026-11-18), the search palette's
 #: markets — and the common pages
 PUBLIC = ("/oi.css", "/oi.js", "/lwc.js", "/search.json")
-COMMON = ("/markets/", "/search.html", "/watchlist/", "/watchlist/library/")
+COMMON = ("/markets/", "/search.html", "/home/")
 
 
 @pytest.mark.parametrize("path", BYPASSES)
@@ -928,9 +932,9 @@ def test_a_common_page_is_revalidated_never_stored_never_a_cookie(dashboard, pat
         assert r.status == 200 and r.getheader("Cache-Control") == "no-cache" and r.getheader("Set-Cookie") is None
 
 
-def test_a_page_of_strategies_the_editor_refuses_or_cannot_render_is_never_the_minute_s_file(dashboard):
-    """The editor's refusal (no session) or its absence sends the dashboard to the minute's file — the trader's: judged
-    as every static file, never served to another account or to nobody."""
+def test_a_page_of_strategies_leads_to_the_home_whatever_the_editor_says(dashboard):
+    """Lot H1 (RETRAIT-SURFACES §2): the editor refusing, or down — its page, its owner's Builder, the library answer
+    301 to the Home before the editor is asked, nothing of any account's file served."""
     class Refusing(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(401)
@@ -945,14 +949,11 @@ def test_a_page_of_strategies_the_editor_refuses_or_cannot_render_is_never_the_m
     try:
         for port in (editor.server_address[1], 1):         # refusing, then down
             dashboard.handler.strategies_port = port
-            for who, code in (("B", 403), (None, 401)):
-                #: ITS PAGE AND ITS OWNER'S BUILDER ALIKE (plan A6, lot 10: no file in their place for another or nobody)
-                for path in ("/watchlist/momentum-breakout-swing/", "/watchlist/momentum-breakout-swing/simple/"):
+            for who in ("A", "B", None):
+                for path in ("/watchlist/momentum-breakout-swing/", "/watchlist/momentum-breakout-swing/simple/",
+                             "/watchlist/library/"):
                     status, text = _page(dashboard.port, path, dashboard.cookies[who])
-                    assert status == code and A not in text, (port, who, status)
-                #: THE LIBRARY EVERYBODY'S (plan A3, lot 2): its minute's file served, nothing of an account in it
-                status, text = _page(dashboard.port, "/watchlist/library/", dashboard.cookies[who])
-                assert status == 200 and A not in text, (port, who, status)
+                    assert status == 301 and A not in text, (port, who, path, status)
     finally:
         editor.shutdown()
 
@@ -1220,8 +1221,12 @@ def test_a_strategy_page_through_the_dashboard_is_rendered_for_the_request_s_acc
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
+        #: THE LIBRARY OUT OF THE INTERFACE (lot H1): 301 to the Home; the editor's own page route, through the
+        #: dashboard's API relay, still renders it for nobody — no chip, B's comes by its part
         status, text = _page(server.server_address[1], "/watchlist/library/", editor_scene.cookies["B"])
-        #: THE LIBRARY EVERYBODY'S (plan A3, lot 2): the editor's, rendered for nobody — no chip, B's comes by its part
+        assert status == 301 and A not in text
+        status, text = _page(server.server_address[1], "/api/strategies/page?path=/watchlist/library/",
+                             editor_scene.cookies["B"])
         assert status == 200 and "data-oi-chip" in text and A not in text and profile.short_address(B) not in text
     finally:
         server.shutdown()
@@ -1261,9 +1266,14 @@ def test_an_owner_s_own_strategy_page_reaches_it_through_the_dashboard_with_its_
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
+        #: THE PAGE'S ADDRESS LEADS TO THE HOME SINCE LOT H1; THE DASHBOARD STILL RELAYS THE REQUEST'S SESSION TO THE
+        #: EDITOR (its API, and Notifications' page): A's own page asked of the editor through it is A's alone
         status, text = _page(server.server_address[1], "/watchlist/a-unsaved/", editor_scene.cookies["A"])
+        assert status == 301 and "A unsaved idea" not in text and "the minute's file" not in text
+        ask = "/api/strategies/page?path=/watchlist/a-unsaved/"
+        status, text = _page(server.server_address[1], ask, editor_scene.cookies["A"])
         assert status == 200 and "A unsaved idea" in text and "the minute's file" not in text, (status, text[:300])
-        status, text = _page(server.server_address[1], "/watchlist/a-unsaved/", editor_scene.cookies["B"])
+        status, text = _page(server.server_address[1], ask, editor_scene.cookies["B"])
         assert "A unsaved idea" not in text, (status, text[:300])
     finally:
         server.shutdown()

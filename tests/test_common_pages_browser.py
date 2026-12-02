@@ -579,8 +579,10 @@ def test_while_its_part_is_waited_for_no_key_reaches_the_blurred_setting(tmp_pat
     p.on("request", lambda q: sent.append(q.url) if q.method == "POST" else None)
     p.evaluate("document.querySelector('#oifilters [data-g=\"tf\"]').focus()")
     p.keyboard.press("Enter")
+    #: THE NEXT KEY'S FOCUS NEVER INSIDE THE BLURRED SETTING (the bar's first tab is the Home since lot H1: an Enter there
+    #: would leave the page, which says nothing of the setting)
     p.keyboard.press("Tab")
-    p.keyboard.press("Enter")
+    assert p.evaluate("!(document.activeElement && document.activeElement.closest('#oifilters,.oi-part'))")
     p.wait_for_timeout(300)
     assert p.get_attribute("html", "data-oi-part") == "wait"
     assert not p.query_selector(".cpop") and sent == []

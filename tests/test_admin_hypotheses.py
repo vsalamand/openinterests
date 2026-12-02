@@ -265,10 +265,18 @@ def test_no_page_says_at_most_or_about_before_a_figure(scene):
 # -- the service: the operators only ----------------------------------------------------------------------------------
 
 def test_the_service_listens_on_the_loopback_only_a_fixed_address_never_a_setting():
+    """ITS PORT IS ITS NETWORK'S (Trade Signals on Mainnet, 2026-12-01): Testnet's 8792, Mainnet's plus 1000 as every
+    Mainnet port — the network the unit declares, never a default, never an argument; the host the loopback always."""
     a = _admin()
-    assert (a.HOST, a.PORT) == ("127.0.0.1", 8792)
+    assert a.HOST == "127.0.0.1" and a.PORTS == {"testnet": 8792, "mainnet": 9792}
+    assert a.address({"OI_NETWORK": "testnet"}) == ("127.0.0.1", 8792)
+    assert a.address({"OI_NETWORK": "mainnet"}) == ("127.0.0.1", 9792)
+    for net in ({}, {"OI_NETWORK": ""}, {"OI_NETWORK": "main"}, {"OI_NETWORK": "0.0.0.0"}):
+        with pytest.raises(a.PilotRefusal):
+            a.address(net)
     src = (ROOT / "scripts" / "machine" / "hypotheses_admin.py").read_text()
-    assert "ThreadingHTTPServer((HOST, PORT)" in src and "environ.get(\"OI_ADMIN" not in src
+    assert "ThreadingHTTPServer((host, port)" in src and "host, port = address(environ)" in src
+    assert "environ.get(\"OI_ADMIN" not in src
 
 
 def test_a_request_named_for_another_site_is_refused():
@@ -321,6 +329,8 @@ def test_the_service_refuses_to_start_next_to_a_key_or_without_its_root(tmp_path
     assert a.main([], {"OI_MOMENTUM_DIR": str(tmp_path), "OI_PRIVATE_KEY": "x"}, serve=False) == 2
     assert a.main([], {}, serve=False) == 2
     assert a.main(["--port", "1"], {"OI_MOMENTUM_DIR": str(tmp_path)}, serve=False) == 2
+    #: ITS NETWORK UNDECLARED: no port chosen for it, never a default
+    assert a.main([], {"OI_MOMENTUM_DIR": str(tmp_path)}, serve=False) == 2
 
 
 def test_the_unit_reads_no_settings_file_and_only_the_tunnel_reaches_it():
@@ -329,16 +339,21 @@ def test_the_unit_reads_no_settings_file_and_only_the_tunnel_reaches_it():
     assert "OnFailure=openinterests-alert@%n.service" in unit
     assert "-L 8792:127.0.0.1:8792" in (ROOT / "deploy" / "dashboard-tunnel.sh").read_text()
     assert "8792" in re.search(r'^LOCAL_PORTS="([^"]+)"', (ROOT / "deploy" / "public-gate.sh").read_text(), re.M).group(1)
-    #: NO CADDY SITE NAMES IT, on Testnet's gate or on Mainnet
+    #: NO CADDY SITE NAMES IT, on Testnet's gate or on Mainnet, at either network's port
     for f in [*(ROOT / "deploy" / "gate").rglob("*"), *(ROOT / "deploy" / "mainnet").rglob("*")]:
         if f.is_file():
-            assert "8792" not in f.read_text(errors="ignore"), f
-    #: NOT ON MAINNET: left out with its reason (`deploy/mainnet/units.py`), never rendered there by default
+            text = f.read_text(errors="ignore")
+            assert "8792" not in text and "9792" not in text, f
+    #: ON MAINNET (Trade Signals on Mainnet, 2026-12-01): rendered there, its port its own code's (`PORTS`), never one
+    #: the rendering rewrites; `mainnet-env.sh` checks it on the loopback (LOCAL_PORTS)
     spec = importlib.util.spec_from_file_location("mainnet_units", ROOT / "deploy" / "mainnet" / "units.py")
     mainnet_units = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mainnet_units)
-    assert "openinterests-hypotheses-admin.service" in mainnet_units.LEFT_OUT
+    assert "openinterests-hypotheses-admin.service" in mainnet_units.RENDERED
+    assert "openinterests-hypotheses-admin.service" not in mainnet_units.LEFT_OUT
     assert 8792 not in mainnet_units.PORTS
+    assert "9792" in re.search(r'^LOCAL_PORTS="([^"]+)"', (ROOT / "deploy" / "mainnet-env.sh").read_text(),
+                               re.M).group(1).split()
     install = (ROOT / "deploy" / "install-hypotheses.sh").read_text()
     assert "openinterests-hypotheses-admin.service" in install
 

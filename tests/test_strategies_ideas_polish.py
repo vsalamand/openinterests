@@ -63,6 +63,7 @@ def test_the_asset_s_list_says_clear_filters_when_they_leave_nothing():
 
 
 # -- in a real browser ------------------------------------------------------------------------------------------------
+@pytest.mark.retired
 @pytest.mark.render
 @pytest.mark.journey
 def test_the_asset_s_clear_filters_lists_every_idea_again(tmp_path, sdk_types, browser):

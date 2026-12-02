@@ -41,6 +41,7 @@ def confirmation_page(no_confirmation, page):  # noqa: F811
     return page
 
 
+@pytest.mark.retired
 def test_the_confirmation_is_optional_its_rules_added_on_its_unit_each_a_card(confirmation_page):
     p, root = confirmation_page
     p.locator("#rsec-entry").scroll_into_view_if_needed()

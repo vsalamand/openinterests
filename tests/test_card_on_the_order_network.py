@@ -24,7 +24,9 @@ SHORT = _idea("short", coin="AVAX", id="avax-short", plan={"entry": "10.4", "sto
 def _card(idea, *, mainnet, order):
     html, _ = asset_page.ideas_html("AVAX", ([idea], [], frozenset()), {"mark": mainnet}, idea=idea["id"], asked=None,
                                     prepare=True, mark=order)
-    rr = re.search(r"<span>RR · gross</span><b>([^<]*)</b>", html).group(1)
+    #: AT THE PRICE NOW, SAID BEHIND ITS ⓘ (review 85: never « ≈ » before the figure)
+    m = re.search(r"<span>RR · gross(<button[^>]*data-tip=\"At the price now\"[^>]*>.*?</button>)?</span><b>([^<]*)</b>", html)
+    rr = ("≈ " if m.group(1) else "") + m.group(2)
     price = re.search(r"<span>Price</span><b><span data-px>([^<]*)</span>", html).group(1)
     return rr, "data-use=" in html, price
 

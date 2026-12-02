@@ -2,6 +2,7 @@
 those it changes, those importing a source module it changes — and runs them on one process, `nice -n 19`."""
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -150,3 +151,63 @@ def test_the_command_runs_every_reference_and_names_the_pages(tmp_path, monkeypa
     assert L.main([flag]) == code
     assert "1\n  tests/fixtures/web/a.html" in capsys.readouterr().out
     assert (root / "web" / "a.html").read_text() == kept
+
+
+# -- at least what CI's selection picks (a red proof, 2026-12-01) ---------------------------------------------------------
+
+def _ci_select():
+    import ci_select
+    return ci_select
+
+
+def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports_it():
+    """A RED PROOF, 2026-12-01 (#1612 at 58021c7a): `local_tests.py` green, the proof red on
+    `tests/test_entry_choice_page.py`. It renders its pages through `tests/journey_scene.py`, a helper that is no
+    `test_*` module and imports `openinterests.market.chart`: the direct rule picked neither. A change to the module
+    picks every test file importing a helper of `tests/` that imports it. The file picked, its `render` tests run here
+    with `--journeys`, otherwise in the PR's journeys lane, said (`test_the_browser_tests_left_to_ci_are_said`)."""
+    got = set(L.concerned(["src/openinterests/market/chart.py"]))
+    assert "tests/test_entry_choice_page.py" in got
+    tests = L.ROOT / "tests"
+    imports = re.compile(r"openinterests\.market\.chart\b|from openinterests\.market import [^\n]*\bchart\b")
+    scenes = [f.stem for f in tests.glob("*.py") if not f.name.startswith(("test_", "conftest"))
+              and imports.search(f.read_text(errors="replace"))]
+    assert "journey_scene" in scenes
+    users = {f"tests/{f.name}" for f in tests.glob("test_*.py") for s in scenes
+             if re.search(rf"\btests\.{s}\b|from tests import [^\n]*\b{s}\b", f.read_text(errors="replace"))}
+    assert users and users <= got, sorted(users - got)
+
+
+@pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
+                                       ("src/openinterests/app/asset_page.py", 60), ("scripts/deliver.py", 5)])
+def test_the_local_selection_stays_targeted(path, most):
+    """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
+    rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
+    `tests/` alone keep it near the direct rule — the rest plays in the PR."""
+    got = L.concerned([path])
+    assert len(got) <= most, len(got)
+
+
+def test_a_document_pays_no_graph_only_the_tests_that_name_it():
+    """CI's documents lane plays no capital core for a document: here, the tests naming it, nothing more."""
+    got = L.concerned(["docs/BRIQUES.md"])
+    assert "tests/test_briques_registry.py" in got and not set(_ci_select().CORE) & set(got)
+
+
+def test_the_macs_python_runs_it_again_under_the_python_that_reads_the_graph():
+    """The Mac's `python3` is 3.9: 3.12's syntax read there leaves files unread, their imports lost (`chart.py` among
+    them) — the script runs itself again under 3.12, as CI reads the graph."""
+    cmd = L.interpreter(["--dry"])
+    assert cmd[:6] == [str(L.UV), "run", "--no-project", "--python", "3.12", "python"]
+    assert cmd[-2:] == [str(L.ROOT / "scripts" / "local_tests.py"), "--dry"]
+
+
+def test_the_browser_tests_left_to_ci_are_said(monkeypatch, capsys):
+    """A run without `--journeys` leaves the browser tests of the files it did not change to CI: said, with the way to
+    play them here — #1612's red tests were render tests, played by no lane before the nightly proof."""
+    monkeypatch.setattr(L, "changed", lambda base: ["src/openinterests/market/chart.py"])
+    monkeypatch.setattr(L, "concerned", lambda paths: ["tests/test_entry_choice_page.py", "tests/test_local_tests.py"])
+    assert L.main(["--dry"]) == 0
+    out = capsys.readouterr().out
+    assert "browser tests of 1 of them left to the PR's journeys lane" in out and "--journeys" in out
+    assert L.left_to_ci(["tests/test_entry_choice_page.py"], ["tests/test_entry_choice_page.py"]) == []

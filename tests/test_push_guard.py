@@ -74,8 +74,8 @@ def test_the_test_files_a_change_changes_run_whole_journeys_included(monkeypatch
     monkeypatch.setattr(lt.subprocess, "run", lambda cmd, **k: ran.append(cmd) or subprocess.CompletedProcess(cmd, 0))
     assert lt.main([]) == 0
     marks = {c[len(c) - 1 - c[::-1].index("-m") + 1]: [f for f in c if f.startswith("tests/")] for c in ran}
-    assert marks == {"not sdk_contract and not render and not journey": ["tests/test_b.py"],
-                     "not sdk_contract": ["tests/test_a_journey.py"]}
+    assert marks == {"not sdk_contract and not retired and not render and not journey": ["tests/test_b.py"],
+                     "not sdk_contract and not retired": ["tests/test_a_journey.py"]}
 
 
 def test_a_rerun_of_a_failed_ci_job_is_refused(tmp_path):

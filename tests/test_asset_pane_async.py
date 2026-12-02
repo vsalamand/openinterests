@@ -47,10 +47,11 @@ def test_the_column_read_apart_is_the_one_the_page_would_have_carried(tmp_path, 
     assert pane == inline
 
 
-def test_from_ideas_the_list_comes_with_the_page_as_before(tmp_path, sdk_types):
+def test_from_ideas_is_ignored_the_markets_column_read_apart_as_from_anywhere(tmp_path, sdk_types):
+    """Lot H1 (RETRAIT-SURFACES §3): no Ideas list on the left any more."""
     s = scene(tmp_path)
     page = s.desk.asset_page("avax", "ideas")
-    assert "data-pane=" not in _aside(page)
+    assert "data-pane=" in _aside(page) and 'id="oilist"' not in page
 
 
 @pytest.mark.render

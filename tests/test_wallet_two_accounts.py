@@ -24,6 +24,10 @@ from tests.fake_wallet import FAKE_WALLET_JS
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_wallet_window import MASKED, REPO, _chip_of, _connect, _free, _me, _serve_local, _signed_in
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+#: IMPORTED AT COLLECTION, never inside a test: a test's fixture may stand a fake `hyperliquid` in sys.modules (its
+#: __spec__ None), and `test_orders_enable_journey` asks `find_spec("hyperliquid")` when it is first imported (CI of
+#: #1625, run 46701491179: « ValueError: hyperliquid.__spec__ is None » in 8 tests of this file)
+from tests.test_orders_enable_journey import INFO, WS, _hl, stream
 
 pytestmark = [pytest.mark.render, pytest.mark.real_account]
 B = "0x" + "b7" * 20
@@ -85,7 +89,6 @@ def _context(browser, scene, accounts, width=1280):
                       % json.dumps(json.dumps({"accounts": accounts})))
     c.route(re.compile(rf"^(?!{re.escape(scene.origin)}).*"), lambda r: r.abort())
     #: A SIGNED ACCOUNT'S VIEW READ BY ITS BROWSER (trading plan, lot L5): Hyperliquid's double answers it
-    from tests.test_orders_enable_journey import INFO, WS, _hl, stream
     c.route(INFO, lambda r: _hl(scene, r))
     c.route_web_socket(WS, stream(scene))
     c.expose_function("oiFakeSign", lambda text, addr: scene.table.sign(text, addr))
@@ -160,8 +163,9 @@ def test_a_personal_page_without_a_session_is_the_connect_window_then_the_page_i
 
 
 def test_a_visitor_s_change_to_markets_asks_connect(scene, browser):
-    """UX-B1 decision 14, mockup 00b: a visitor changing a view is asked to connect — no « Not saved »."""
-    p = _page(_context(browser, scene, [A]), scene, "/")
+    """UX-B1 decision 14, mockup 00b: a visitor changing a view is asked to connect — no « Not saved ». Markets at its
+    address: the site's root is the Home since lot H1."""
+    p = _page(_context(browser, scene, [A]), scene, "/markets/")
     p.wait_for_selector(".top [data-oi-connect]", timeout=10000)
     p.click('[data-col="0"] [data-act="order"]')
     p.wait_for_selector('.oiconn .wrow[data-wallet="io.oi.fake"]', timeout=10000)
@@ -169,8 +173,9 @@ def test_a_visitor_s_change_to_markets_asks_connect(scene, browser):
 
 
 def test_an_account_s_markets_whose_session_ended_is_read_anew_on_its_next_change(scene, browser):
-    """Codex adversarial review of 8128e40f: a save answered 401 kept A's setting and chip under the Connect window."""
-    p = _page(_context(browser, scene, [A]), scene, "/")
+    """Codex adversarial review of 8128e40f: a save answered 401 kept A's setting and chip under the Connect window.
+    Markets at its address: the site's root is the Home since lot H1."""
+    p = _page(_context(browser, scene, [A]), scene, "/markets/")
     _connect(p)
     _signed_in(p, A)
     p.context.clear_cookies()                                           # the session gone, no tab told

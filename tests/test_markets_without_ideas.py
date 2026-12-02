@@ -55,7 +55,7 @@ def test_no_view_the_product_proposes_holds_a_column_of_ideas_nor_offers_one(tmp
     assert [columns.title(c) for c in columns.view_columns(got)] == ["Gainers", "Losers", "Most traded", "Heavy volume"]
     assert not any(columns.is_ideas(c) for v in columns.PROPOSED.values() for c in v)
     page = _board(dict(got, scope=NO_FILTER))
-    assert 'class="rd ideas' not in page and "Trade Ideas" not in page.split('<script id="oidata"')[0]
+    assert 'class="rd ideas' not in page and columns.TRADE_IDEAS not in page.split('<script id="oidata"')[0]
     #: THE COLUMN'S MENU NO LONGER OFFERS IT: no « Ideas » family, no « Trade Ideas » chip
     assert '"__all"' not in columns.SCRIPT and "<span>Ideas</span>" not in columns.SCRIPT
 
@@ -118,6 +118,6 @@ def test_an_asset_opened_from_a_kept_link_shows_the_column_it_named(tmp_path, sd
         return s.desk.asset_page("avax", origin).split('<aside class="lp">')[1].split("</aside>")[0]
     for origin, n, name in ((None, 0, A), ("0", 0, A), ("2", 2, B), ("3", 3, C)):
         got = re.sub(r"(?s)<script.*?</script>", "", left(origin))
-        assert f'<span class="ctn">{columns.title(name)}</span>' in got and "Trade Ideas" not in got, origin
+        assert f'<span class="ctn">{columns.title(name)}</span>' in got and columns.TRADE_IDEAS not in got, origin
         assert re.findall(r'<section class="rd[^"]*" data-col="(\d+)">', got) == [str(n)], origin
 

@@ -58,7 +58,8 @@ def test_a_copy_s_page_and_the_library_exist_right_after_save_through_the_dashbo
     assert page and "Spot bid · Breakout (copy)" in page and f'href="watchlist/{ident}/simple/">Edit' in page
     assert f'data-sid="{ident}"' in editor.page(root, "/watchlist/library/")
     assert editor.page(root, f"/watchlist/{ident}/simple/") and editor.page(root, "/watchlist/nothing-here/") is None
-    #: THE DASHBOARD ASKS THE EDITOR FIRST, the minute's file otherwise (the editor down, or no such page)
+    #: THROUGH THE DASHBOARD, THE HOME (lot H1, RETRAIT-SURFACES §2): the Watchlist out of the interface — its pages, the
+    #: editor's or a minute's file, answer 301 to the Home before the editor is asked
     spec = importlib.util.spec_from_file_location("srv", ROOT / "scripts/machine/dashboard_server.py")
     srv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(srv)
@@ -69,10 +70,8 @@ def test_a_copy_s_page_and_the_library_exist_right_after_save_through_the_dashbo
     handler = type("H", (srv.Handler,), {"strategies_port": api.server_port})
     dash = _serve(functools.partial(handler, directory=str(site)))
     try:
-        status, body = _call(dash.server_port, "GET", f"/watchlist/{ident}/")
-        assert status == 200 and "Spot bid · Breakout (copy)" in body.decode()
-        assert _call(dash.server_port, "GET", "/watchlist/x/edit/") == (200, b"former builder")    # never the editor's
-        assert _call(dash.server_port, "GET", "/watchlist/nothing-here/")[0] == 404                 # the file, absent
+        for path in (f"/watchlist/{ident}/", "/watchlist/x/edit/", "/watchlist/nothing-here/"):
+            assert _call(dash.server_port, "GET", path) == (301, b""), path
     finally:
         dash.shutdown()
         api.shutdown()
@@ -193,23 +192,17 @@ def test_a_deleted_or_archived_strategy_is_gone_at_its_address_never_its_old_fil
     api = _serve(editor.handler(e))
     srv, dash = _dashboard(tmp_path, api.server_port, site)
     try:
-        #: DELETED, AS ONE THAT NEVER WAS (plan A6, lot 10): never its old file either
-        status, body = _call(dash.server_port, "GET", f"/watchlist/{gone}/")
-        assert (status, body) == _call(dash.server_port, "GET", "/watchlist/never-was/") and status == 404
-        assert b'url=/watchlist/library/"' in body and b"Delete" not in body
-        assert _call(dash.server_port, "GET", f"/watchlist/{gone}/simple/")[0] == 404
-        status, body = _call(dash.server_port, "GET", f"/watchlist/{kept}/simple/")
-        assert status == 410 and f'url=/watchlist/{kept}/"'.encode() in body       # its page, never its old Builder
-        status, body = _call(dash.server_port, "GET", f"/watchlist/{kept}/")
-        assert status == 200 and b'data-act="restore"' in body and b">Edit<" not in body
-        assert _call(dash.server_port, "GET", "/watchlist/never-was/")[0] == 404
+        #: DELETED, ARCHIVED, NEVER WAS: THE SAME 301 TO THE HOME (lot H1), never an old file (plan A6, lot 10)
+        for path in (f"/watchlist/{gone}/", f"/watchlist/{gone}/simple/", f"/watchlist/{kept}/simple/",
+                     f"/watchlist/{kept}/", "/watchlist/never-was/"):
+            assert _call(dash.server_port, "GET", path) == (301, b""), path
     finally:
         dash.shutdown()
         api.shutdown()
-    #: THE EDITOR UNREACHABLE: the minute's file, then and only then
+    #: THE EDITOR UNREACHABLE: the same, never the minute's file
     srv, dash = _dashboard(tmp_path, _closed_port(), site)
     try:
-        assert _call(dash.server_port, "GET", f"/watchlist/{kept}/")[0] == 200
+        assert _call(dash.server_port, "GET", f"/watchlist/{kept}/") == (301, b"")
     finally:
         dash.shutdown()
 
@@ -267,7 +260,8 @@ def test_a_stuck_or_broken_editor_never_holds_the_page(root, tmp_path):
         srv, dash = _dashboard(tmp_path, api.server_port, site)
         t = time.monotonic()
         try:
-            assert _call(dash.server_port, "GET", "/watchlist/library/") == (200, b"the minute's library"), bad.__name__
+            #: THE HOME'S 301 (lot H1): the editor never asked, never waited for
+            assert _call(dash.server_port, "GET", "/watchlist/library/") == (301, b""), bad.__name__
             assert time.monotonic() - t < srv.STRATEGY_PAGE_TIMEOUT_S + 1.5 and srv.STRATEGY_PAGE_TIMEOUT_S <= 3
         finally:
             dash.shutdown()
@@ -325,7 +319,7 @@ def test_removing_a_page_removes_the_folders_it_empties_and_a_folder_is_never_li
     srv, dash = _dashboard(tmp_path, _closed_port(), site)
     try:
         status, body = _call(dash.server_port, "GET", "/watchlist/empty-one/")
-        assert status == 404 and b"Directory listing" not in body
+        assert status == 301 and b"Directory listing" not in body                    # the Home's (lot H1)
     finally:
         dash.shutdown()
 
@@ -371,7 +365,7 @@ def test_an_editor_s_answer_that_is_no_page_is_never_relayed(root, tmp_path):
     api = _serve(Before)
     srv, dash = _dashboard(tmp_path, api.server_port, site)
     try:
-        assert _call(dash.server_port, "GET", "/watchlist/library/") == (200, b"the minute's library")
+        assert _call(dash.server_port, "GET", "/watchlist/library/") == (301, b"")      # the Home's (lot H1)
     finally:
         dash.shutdown()
         api.shutdown()

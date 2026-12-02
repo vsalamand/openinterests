@@ -12,7 +12,9 @@ Les commandes SSH vers la machine Mainnet ne demandent plus de clic : les règle
 (`.claude/auto-mode.json`) laissent passer lectures et installation d'un commit de `main` ; `scripts/mainnet_guard.py`
 ne demande son clic que pour une action destructrice (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est
 une action destructrice de ») : données supprimées ou écrasées, service arrêté ou relancé hors bascule, écriture de
-l'interrupteur, d'un fichier GO ou d'une clé, secret lu, commit hors `main`. Restent à Vincent :
+l'interrupteur, d'un fichier GO ou d'une clé, secret lu, commit hors `main` ; et, fermé par défaut, du code inline que
+le garde ne sait pas lire (un Python qui ne fait que lire et imprimer passe), un programme inconnu sur les dossiers de
+Mainnet. Restent à Vincent :
 décider d'ouvrir ou de fermer le commerce, écrire un GO ou changer sa portée, sa fenêtre ou son origine, les comptes, clés
 et secrets, le contrat de capital (`docs/machine/MAINNET-GO.md`).
 

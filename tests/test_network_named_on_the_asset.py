@@ -26,7 +26,7 @@ def _card(mark="3955"):
 
 def test_on_testnet_the_idea_card_says_its_price_first_and_live_on_mainnet_s_stream_never_naming_mainnet():
     html = _card()
-    first = re.search(r'<div class="ib">(.*?)<div class="cr"><span>Entry', html).group(1)
+    first = re.search(r'<div class="ib">(.*?)<div class="cr"><span>(?:Max buy|Min sell)', html).group(1)
     assert first == ('<div data-net="main" data-coin="xyz:GOLD"><div class="cr"><span>Price</span>'
                      '<b><span data-px>$3,955.0</span></b></div></div>')
     assert '<div class="ig">Trigger</div>' in html and "Mainnet" not in html
