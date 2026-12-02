@@ -106,11 +106,20 @@ def summary(rules: dict, hyps: "dict | None", views: "dict | None", *, now_ms: i
                   f'{markets} market{"" if markets == 1 else "s"}')
         positions = str(sum((x.get("position") or {}).get("status") == "open" for x in hyps.values()
                             if x["version"] == rules["version"]))
-    #: LATE PASSES SAID AS THE REGISTRY SAYS THEM (`registry_page`, `STALE_MS`; review of 765c88b4, finding 1)
-    at = ah.judged_at(views)
-    late = at is None or now_ms - at > ah.STALE_MS
-    last = ("Not read" if at is None else f"{ah.when(at)} UTC · {(now_ms - at) // hx.H} h ago" if late
-            else f"{ah.when(at)} UTC")
+    #: THE 4H CLOCK READ ALONE (review of 765c88b4, finding 1, and its second pass): the 4h close the views say — the
+    #: hourly pass rewrites its own instant each hour, even when the 4h close failed —; late once the next close is
+    #: past the hour its block retries in (`scripts/machine/hypotheses_pass.py`), its delay said; judged in part past
+    #: that hour, said
+    close = (views or {}).get("close_ms")
+    close = close if isinstance(close, int) and not isinstance(close, bool) else None
+    if close is None:
+        last, late = "Not read", True
+    elif now_ms - close > hx.H4 + hx.H:
+        last, late = f"{ah.when(close)} UTC · {(now_ms - close) // hx.H} h ago", True
+    elif views.get("complete") is False and now_ms - close > hx.H:
+        last, late = f"{ah.when(close)} UTC · incomplete", True
+    else:
+        last, late = f"{ah.when(close)} UTC", False
     parts = (("Living", living, False), ("Open positions", positions, False), ("Last close", last, late),
              ("Next close", f'{ah.when(ah.next_close(now_ms), "%H:%M")} UTC', False))
     mark = {True: ' class="late"', False: ""}
@@ -197,6 +206,6 @@ def refused(exc: Exception) -> str:
     text = str(exc)
     m = re.search(r"\bv(\d+)\b", text)
     if m is None:
-        return '<div class="cempty">No version · no close judged</div>'
+        return '<div class="cempty warn">No version · no 4H close judged</div>'
     why = next((w for k, w in REFUSALS if k in text), "not read")
-    return f'<div class="cempty">Version {m.group(1)} refused · {why} · no close judged</div>'
+    return f'<div class="cempty warn">Version {m.group(1)} refused · {why} · no 4H close judged</div>'

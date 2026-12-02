@@ -802,7 +802,7 @@ body.adm{padding-bottom:0}
 .adm .pm2:last-child{border-bottom:0}.adm .pm2.th{min-height:32px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
 .adm .pm2 b{font-weight:500;display:inline-flex;align-items:center;gap:4px}.adm .pm2 b .oii{margin:-6px 0}
 .adm .pm2 i{font-style:normal;color:var(--oi-sub)}.adm .pm2 .tn{text-align:left}
-.adm .sum2 b.late{color:var(--oi-amber)}
+.adm .sum2 b.late,.adm .cempty.warn{color:var(--oi-amber)}
 .adm .tf3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .adm .tf3>div{display:flex;flex-direction:column;gap:2px;padding:12px 16px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line)}
 .adm .tf3 b{font-size:var(--oi-fs-lg);font-weight:600}.adm .tf3 em{font-style:normal;font-size:var(--oi-fs-sm)}.adm .tf3 span{color:var(--oi-sub);font-size:var(--oi-fs-xs)}

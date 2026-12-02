@@ -153,6 +153,27 @@ def test_late_passes_are_said_with_their_delay_as_the_registry_says_them(scene):
     assert '<b class="late">' not in _get(scene)[2]           # on time: the close alone
 
 
+def test_the_last_close_is_the_4h_clocks_and_an_hourly_pass_never_hides_it_stopped(scene):
+    """THE 4H CLOCK READ ALONE (second pass of the review, IMPORTANT): the hourly pass rewrites `hour_ms` each hour even
+    when the 4h close failed — « Last close » is the 4h close the views say, late once the next one is past its retry
+    hour, and a close left incomplete is said."""
+    views = hp.views_doc(scene)
+    close = views["close_ms"]
+    stopped = dict(views, hour_ms=close + 2 * hx.H4 + 2 * H)       # the hours went on, the 4h clock did not
+    later = close + 2 * hx.H4 + 2 * H + 5 * 60_000
+    rules = hp.rules_in_force()
+    html = ae.summary(rules, {}, stopped, now_ms=later)
+    assert f'<b class="late">{ah.when(close)} UTC · {(later - close) // H} h ago</b>' in html
+    #: on time: the close alone, through the block and its retry hour
+    for now in (close + 5 * 60_000, close + hx.H4 + H):
+        assert f"<b>{ah.when(close)} UTC</b>" in ae.summary(rules, {}, views, now_ms=now), now
+    assert '<b class="late">' in ae.summary(rules, {}, views, now_ms=close + hx.H4 + H + 1)
+    #: judged in part: said, never a close that reads as complete
+    part = dict(views, complete=False)
+    assert f'<b class="late">{ah.when(close)} UTC · incomplete</b>' in ae.summary(rules, {}, part, now_ms=close + H + 1)
+    assert f"<b>{ah.when(close)} UTC</b>" in ae.summary(rules, {}, part, now_ms=close + 5 * 60_000)
+
+
 def test_a_registry_not_read_is_said_never_zero(scene, monkeypatch):
     from openinterests.ideas import hypothesis_registry as hr
 
@@ -176,14 +197,14 @@ def test_a_version_the_engine_refuses_is_said_with_why_and_shows_no_value(scene,
         hp.four_hour_pass(scene, close_ms=NOW // hx.H4 * hx.H4, now_ms=NOW, read=None, capture_now={})
     status, _kind, html = _get(scene)
     assert status == 503 and "181" not in html
-    assert "Version 1 refused · rewritten since its release · no close judged" in _text(html)
+    assert "Version 1 refused · rewritten since its release · no 4H close judged" in _text(html)
     v1.unlink()
     _released(systems, 2)
-    assert "Version 2 refused · not released · no close judged" in _text(_get(scene)[2])
+    assert "Version 2 refused · not released · no 4H close judged" in _text(_get(scene)[2])
     monkeypatch.setitem(system_rules.PINNED[hx.SYSTEM], 2, "0" * 64)
-    assert "Version 2 refused · rewritten since its release · no close judged" in _text(_get(scene)[2])
+    assert "Version 2 refused · rewritten since its release · no 4H close judged" in _text(_get(scene)[2])
     (systems / hx.SYSTEM / "v2.json").unlink()
-    assert "No version · no close judged" in _text(_get(scene)[2])
+    assert "No version · no 4H close judged" in _text(_get(scene)[2])
     assert "—" not in _get(scene)[2]
 
 
