@@ -242,8 +242,8 @@
   "profile-notifications-close": "1e491fe22ebcb79e930cd3d87deab461c34b6e0b67a897b2a2bcf5a6417a975c",
   "profile-notifications-times": "937270f39529465b043c61a9a8d2a39080594f65a22769895d9d4b6cb652d94f",
   "scan-0600": "db605177e9f1f9a139634f9f6bf804cd58ea5dc49730a08d1b3746882c7b5ce6",
-  "screener-0601": "13d632dbf991b5b971c4634a85021c3422fa6a4cdc3346429c1de3c3760079b4",
-  "screener": "83d55b6094dd98fc3fec6ecc651cb9bb1a134cb37432a8ef4a423fb4cb5aff6b",
+  "screener-0601": "bd5a9d5ba0d2f25a3232f9492a24ee84fbad82fe5321e66d4961f5cc5fa69a12",
+  "screener": "7f5ea8e1c2ab05ab15a473ab879a08bce36a9cb3c19305cbaba25093ca51bc15",
   "search": "72000baaf15e82641ebae1af83c5a7c888de2a03ee08e3881d0a8cb211616418",
   "trade-closed": "ed10e8d6d4216577374e89e4a4d7148fc1a331bedcec37b62942264937f45870"
  },
@@ -1034,6 +1034,18 @@
   ],
   "from": "lot H1, the integrated Home: its navigation bar on every page, 77-trade-like-a-machine/v2/build/H1/integrated/validation.html, delegated by Vincent on 2026-12-01",
   "head": "5a677d12",
+  "status": "validated by Vincent, 2026-12-01"
+ },
+ "markets_m2": {
+  "at": "2026-12-01",
+  "by": "Vincent",
+  "words": "« oui aussi »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "Markets M2 delegation for the final Markets references after the Asset page integration (DECISIONS-2026-11-30.md lines 343–345); scope confirmed in the review of fcbeaec4 for the Markets screeners and their response doubles",
+  "head": "fcbeaec4df1f2a95bfa2b4a85fda23f6e7d210c1",
   "status": "validated by Vincent, 2026-12-01"
  }
 }

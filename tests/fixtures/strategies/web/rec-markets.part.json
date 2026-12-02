@@ -35,7 +35,15 @@
     "scope": {
      "tf": "24h",
      "types": [],
-     "where": []
+     "where": [
+      {
+       "metric": "volume_usd",
+       "op": "at_least",
+       "v": [
+        "5M"
+       ]
+      }
+     ]
     },
     "view": "overview"
    },
