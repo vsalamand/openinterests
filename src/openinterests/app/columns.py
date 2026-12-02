@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urlencode
 
 from openinterests.market import metrics as _registry
 from openinterests.market import figures as _figures
@@ -743,6 +744,22 @@ def scope_of(config: dict) -> dict:
     return sc
 
 
+def market_visit(query: dict) -> "tuple | None":
+    """The Markets context carried to an asset: a known theme and a canonical list of types, empty for Overall."""
+    view = (query.get("theme") or [None])[0]
+    if view not in VIEW_IDS:
+        return None
+    requested = query.get("type", [])
+    return view, tuple(t for t in TYPES[1:] if t in requested)
+
+
+def visit_query(visit: "tuple | None") -> str:
+    if visit is None:
+        return ""
+    view, types = visit
+    return "&" + urlencode([("theme", view), *(("type", t) for t in types)])
+
+
 def _kept(root) -> "dict | None":
     from openinterests.account import profile
     try:
@@ -1226,7 +1243,7 @@ def foot(n: int, unread: int, *, flows: bool = False, none_read: bool = False, l
 def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
            here: "str | None" = None, net: str = "main", off=frozenset(), scope: "dict | None" = None,
            cats_read: bool = True, of: int = 0, at: "int | None" = None, cover: "dict | None" = None,
-           late: bool = False) -> str:
+           late: bool = False, visit: "tuple | None" = None) -> str:
     """ONE COLUMN (`at`: its place among the `of` drawn, its index by default): its header — its title and its editor,
     Funding's unit, its filter (outlined when it filters), its order —, its line (`describe`), then its first `TOP` rows
     and its foot (`foot`). On a phone the title is its chip's (`chips`): the line holds its description, and the column's
@@ -1264,7 +1281,8 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             #: THEME COLUMN'S CAPTION (M2)
             + f'<div class="cdsc{" rule" if cap is None and rule_text(shown) else ""}">{h(line)}{i_}</div>')
     #: EVERY ROW OPENS ITS ASSET'S PAGE, this column its left pane (§0quinquies.7); a strategy's trade, its own page
-    body = "".join(row(c, f, spec=shown, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
+    suffix = visit_query(visit)
+    body = "".join(row(c, f, spec=shown, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index) + suffix,
                        oi_total=oi_total, here=c == here, net="main" if c in off else net) for c, f in rows[:TOP])
     flows = spec["metric"] in FLOWS
     none_read = bool(flows and cover is not None and not cover.get(VENUE_OF.get(spec["metric"]), {}).get("read"))
@@ -1550,12 +1568,12 @@ function filled(s){return real(s)&&ranked(s).length>0;}
 function landing(){var cs=C.columns,best=-1,bn=-1;for(var i=0;i<cs.length;i++){if(!real(cs[i]))continue;var n=ranked(cs[i]).length;
   if(n>=D.fill)return i;if(n>bn){bn=n;best=i;}}return best<0?0:best;}
 //: AN OPEN PAGE KEEPS THE VIEW IT SHOWS (independent review before UX-M2): another device's choice opens next time
-//: AN OUTLOOK TILE'S UNIVERSE, FOR THE VISIT (product review of 417617ff): shown over the bar kept, never saved — until
-//: the user's own change of the bar
-var VT=null;
+//: AN OUTLOOK TILE'S UNIVERSE, FOR THE VISIT: [] means all types, null means use the saved setting.
+var VT=D.visit_types||null;
+function visitScope(scope){return VT===null?scope:Object.assign({},scope||{},{types:VT.slice()});}
 function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v,view:vid(C?C.view:j.view),
     custom:JSON.parse(JSON.stringify(j.custom||{}))};
-  if(VT)o.scope=Object.assign({},o.scope||{},{types:VT.slice()});
+  o.scope=visitScope(o.scope);
   o.columns=JSON.parse(JSON.stringify(viewCols(o)));o.phone=tabOf(o);
   //: A PHONE ALWAYS SHOWS ONE COLUMN, WHATEVER ADOPTS THE SETTING (issue #1342: the opening's `fresh` and the minute's
   //: `refresh` adopted it without a tab chosen — `tabOf` null — and the phone showed none): the tab chosen, else the column
@@ -1632,7 +1650,9 @@ function under(f,s){var m=s.metric,w=s.window,o=D.pair[m];
   if(m==="adx"||m==="rsi"){var u=s.trend||w==="1D"?"4h":"1D",tr=(f.tr||{})[u];if(tr==="none")return ["",""];
     return [D.tw[u][tr==null?"null":tr],tr==="up"?"pos":tr==="down"?"neg":""];}
   var sc=second(f,s);if(sc)return [sc,""];if(s.source&&s.source!==M[m].source)return ["",""];return [level(f,s),""];}
-function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
+function assetHref(c,i){var href="/asset/"+slug(c)+"/?from="+i;
+  return VT===null?href:href+"&theme="+encodeURIComponent(C.view)+VT.map(function(t){return "&type="+encodeURIComponent(t);}).join("");}
+function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||assetHref(c,i),t=href?"a":"div";
   var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="volume_x"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!sv(f,k))?"":(sv(f,k)>0?" pos":" neg"),
     un=under(f,s),u=un[0];
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
@@ -1777,9 +1797,9 @@ function fresh(){fetch("/api/markets/columns",{cache:"no-store"}).then(function(
 fresh();window.addEventListener("pageshow",function(e){if(e.persisted)fresh();});
 function setScope(sc,v){VT=null;C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
 document.addEventListener("input",function(e){if(!e.target||e.target.id!=="oiq")return;Q=e.target.value.trim().toLowerCase();draw();});
-window.oiColumns={visitor:function(){pended("");},forget:function(){GONE=true;PEND=null;try{sessionStorage.removeItem("oiBack");}catch(x){}},owner:function(a){if(PEND&&PEND.v===C.view)pended(a);else PEND=null;},draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
+window.oiColumns={visitor:function(){pended("");},forget:function(){GONE=true;PEND=null;try{sessionStorage.removeItem("oiBack");}catch(x){}},owner:function(a){if(PEND&&(PEND.v===C.view||Array.isArray(PEND.t)))pended(a);else PEND=null;},draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
   saving:function(){return saving();},setView:function(id){setView(id);},
-  setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
+  setScope:setScope,visiting:function(){return VT!==null;},ctx:function(){return {M:M,F:F,D:D};}};
 //: A COLUMN CHOSEN ON A PHONE, KEPT PER THEME ON THE DEVICE (D3: « conserve-le »)
 function pick(i){C.phone=i;TAB[C.view]=i;try{localStorage.setItem("oiTab."+C.view,String(i));}catch(x){}}
 //: BACK FROM AN ASSET, THE THEME, THE COLUMN AND THE SCROLL AS THEY WERE (M2): the theme is the server's (`save_view`),
@@ -1791,12 +1811,13 @@ function pick(i){C.phone=i;TAB[C.view]=i;try{localStorage.setItem("oiTab."+C.vie
 //: under; on a common page that account is known with its part — the record applied then (`refresh`, `PEND`)
 function who(){return document.documentElement.getAttribute("data-account")||"";}
 var GONE=false;
-function kept(){if(D.only!=null||GONE)return;try{sessionStorage.setItem("oiBack",JSON.stringify({a:who(),v:C.view,y:window.scrollY,n:N,t:VT}));}catch(x){}}
+function kept(){if(D.only!=null||GONE)return;try{sessionStorage.setItem("oiBack",JSON.stringify({a:who(),v:C.view,y:window.scrollY,n:N,t:VT,i:VT===null?null:C.phone}));}catch(x){}}
 var PEND=null;
 function apply(g){if(!g||!D.proposed[g.v])return false;
   //: A TILE'S UNIVERSE FOR THE VISIT, back with its theme (product review of dd902b39)
-  if(g.t&&g.t.length){VT=g.t.slice();C.scope=Object.assign({},C.scope||{},{types:VT.slice()});}if(g.v!==C.view){C.view=g.v;C.columns=JSON.parse(JSON.stringify(viewCols(C)));
+  if(Array.isArray(g.t)){VT=g.t.slice();C.scope=visitScope(C.scope);}if(g.v!==C.view){C.view=g.v;C.columns=JSON.parse(JSON.stringify(viewCols(C)));
     C.phone=tabOf(C);if(C.phone==null)C.phone=landing();}
+  if(VT!==null&&Number.isInteger(g.i)&&C.columns[g.i]&&real(C.columns[g.i]))C.phone=TAB[C.view]=g.i;
   N=g.n||{};return g.y?g:{y:0,n:N};}
 function restore(){if(D.only!=null)return false;var g=null;try{g=JSON.parse(sessionStorage.getItem("oiBack")||"null");}catch(x){}
   //: A COMMON PAGE (plan A3): whose it is is known with its part, or its visitor's 401 — the record waits for either
@@ -1838,18 +1859,18 @@ function anchor(){var rs=B.querySelectorAll(".rd [data-coin]"),top=(B.querySelec
 function calm(){if(CALM)return;CALM=setInterval(function(){if(busyHand())return;clearInterval(CALM);CALM=0;var a=anchor();draw();
   if(!a)return;var r=B.querySelector('[data-col="'+a.i+'"] [data-coin="'+a.c.replace(/"/g,'\\"')+'"]');if(r)window.scrollBy(0,r.getBoundingClientRect().top-a.y);},500);}
 //: ARRIVING FROM A MARKET OUTLOOK TILE (M2, O2: « Trend filtré sur l'univers, ouvert sur la colonne du mot »): the theme,
-//: the universe (an asset type) and the column named in the address — chosen as the user would, then the address cleaned
+//: the universe and the column named in the address, without saving a change to the user's theme, column or scope.
 //: A COLUMN NAMED IN AN ADDRESS: its place, or its title's first words as one word (« downtrend », « most-traded »)
 function colOf(cs,col){if(col==null)return null;if(/^\d+$/.test(col))return +col<cs.length?+col:null;
   for(var i=0;i<cs.length;i++)if(real(cs[i])&&slug(title(cs[i]).split(" · ")[0])===col)return i;return null;}
 function entry(){if(D.only!=null||!window.URLSearchParams)return false;var q=new URLSearchParams(location.search),th=q.get("theme"),
   ty=[].concat.apply([],q.getAll("type").map(function(x){return x.split(",");})).filter(function(x){return D.types.indexOf(x)>0;}),
-  col=q.get("col");if(!th&&!ty.length&&col==null)return false;
-  if(th&&D.proposed[th]&&th!==C.view)setView(th,colOf(viewCols({view:th,custom:C.custom}),col));
-  else{var k=colOf(C.columns,col);if(k!=null)pick(k);}
-  //: ITS UNIVERSE FOR THE VISIT, NEVER SAVED (a visitor never asked to connect for it; an account's bar untouched): one
-  //: class may be several types (the Outlook's Stocks, its indices with them)
-  if(ty.length){VT=ty;C.scope=Object.assign({},C.scope||{},{types:VT.slice()});}
+  col=q.get("col"),theme=D.views.some(function(v){return v[0]===th;});
+  if(!theme&&!ty.length&&col==null)return false;
+  if(ty.length||(theme&&col!=null)){VT=ty;C.scope=visitScope(C.scope);}
+  if(theme&&th!==C.view){C.view=th;C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);}
+  var k=colOf(C.columns,col);if(k!=null&&real(C.columns[k]))C.phone=TAB[C.view]=k;
+  if(C.phone==null)C.phone=landing();
   try{q.delete("theme");q.delete("type");q.delete("col");var rest=q.toString();
     history.replaceState(history.state,"",location.pathname+(rest?"?"+rest:"")+location.hash);}catch(x){}return true;}
 //: THE TAB REMEMBERED FOR THE VISIT, drawn at once when the server wrote another
@@ -1886,8 +1907,8 @@ function save(next,say){if(!saving())CK=snap();
   C.custom[C.view]={columns:next.columns};WV=true;
   C.columns=next.columns;C.phone=next.phone<next.columns.length?next.phone:0;TAB[C.view]=C.phone;draw();CS=say;if(!CB)cflush();}
 //: THE VIEW CHOSEN IS NAVIGATION: shown at once, kept for the next opening — never refused, never a change to undo
-function setView(id,col){PEND=null;C.view=vid(id);C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};
-  if(col!=null&&col>=0&&col<C.columns.length&&real(C.columns[col]))pick(col);if(C.phone==null)C.phone=landing();
+function setView(id){PEND=null;C.view=vid(id);C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};
+  if(C.phone==null)C.phone=landing();
   draw();kept();if(window.oiFilters)window.oiFilters.draw();
   fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({view:id})}).catch(function(){});}
@@ -2092,7 +2113,7 @@ POP_CSS = """
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
          here: "str | None" = None, net: str = "main", per: "dict | None" = None, off=frozenset(),
          cats_read: bool = True, stale: bool = False, late_at: "int | None" = None, ideas=None, strategies=None,
-         untraded=frozenset(), full: "str | None" = None, common: bool = False) -> str:
+         untraded=frozenset(), full: "str | None" = None, common: bool = False, visit: "tuple | None" = None) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept.
@@ -2103,6 +2124,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
     if full and only is not None:
         out = slim(out, pane_metrics(config or default(), only))
     doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
+                      **({"visit_types": visit[1]} if visit is not None else {}),
                       **({"full": full, "have": sorted(pane_metrics(config or default(), only))}
                          if full and only is not None else {}),
                       "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],

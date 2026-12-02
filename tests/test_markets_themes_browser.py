@@ -195,7 +195,8 @@ def test_an_outlook_tile_opens_its_theme_its_universe_and_its_column(tmp_path, b
     _settled(p)
     #: THE UNIVERSE FOR THE VISIT, NEVER SAVED (product review of 417617ff)
     assert p.evaluate("oiColumns.config().scope.types") == ["Stocks"] and columns.load(scene.root)["scope"]["types"] == []
-    _until(lambda: columns.load(scene.root)["view"] == "trend")
+    assert columns.load(scene.root)["view"] == "overview"
+    assert p.evaluate("localStorage.getItem('oiTab.trend')") is None
     assert p.get_attribute(".rd.ph", "data-col") == "1"
     assert [x for x in p.locator(".rd.ph [data-coin]").evaluate_all("rs=>rs.map(r=>r.dataset.coin)")] == ["xyz:NVDA"]
     #: THE ADDRESS CLEANED: a reload opens as kept
