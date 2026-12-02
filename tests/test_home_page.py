@@ -377,6 +377,27 @@ def test_the_home_is_served_and_markets_former_file_still_leads_to_markets(serve
     assert _get(served, "/", "HEAD")[:2] == (301, "/home/")
 
 
+#: THE DEFAULT PAGE IS THE HOME (Vincent, 2026-12-02: « la page d'ouverture par défaut doit etre la Home, pas Markets »;
+#: `81-trading-intelligence/DECISIONS-2026-11-30.md`, « Page d'ouverture par défaut »): every way into the app that names
+#: no page of its own — the landing's links, the end of a session, Connect closed over an account's page — opens the Home.
+#: A link that means Markets (its tab, Search's Cancel, a market's back, an Outlook cell) still names Markets
+LANDING_PAGES = sorted((ROOT / "web" / "landing").rglob("*.html"))
+
+
+@pytest.mark.parametrize("page", LANDING_PAGES, ids=lambda p: str(p.relative_to(ROOT / "web" / "landing")))
+def test_the_landing_opens_the_app_on_the_home(page):
+    text = page.read_text()
+    links = re.findall(r'href="(https://app\.openinterests\.trade[^"]*)"', text)
+    assert links and set(links) == {"https://app.openinterests.trade/home/"}
+    assert re.findall(r'href="([^"]+)">Open app</a>', text)
+
+
+def test_signing_out_disabling_trading_or_closing_connect_on_an_account_s_page_leads_to_the_home():
+    wallet = (ROOT / "src" / "openinterests" / "app" / "wallet.py").read_text()
+    assert "/markets/" not in wallet
+    assert 'location.replace("/home/")' in wallet and wallet.count('TO="/home/"') == 2
+
+
 def test_the_strategy_editor_s_api_and_notifications_are_kept(served):
     """RETRAIT-SURFACES « Ce qui doit rester »: `/api/strategies/*` still the editor's (the ticket's Stop and Target
     windows, `/api/strategies/assisted`), Notifications still served."""

@@ -18,9 +18,9 @@ every page of a session (the wallet is listened to). Its head is the wagmi libra
   (no account, the site's permission kept) stays masked and inert until the same address comes back, without a new
   signature — when the wallet says it is locked: MetaMask's lock is invisible to the site (trial of 2026-11-17: its
   account still returned, no event), the page stays as it is and any signature asks the wallet's password.
-- **Sign out**, the account menu's row and Settings': the same ordered pause, then Markets — never the page again, an
-  account's page opening Connect by itself for a visitor (scene S-A, 2026-11-19). **« Disable trading »**, Settings'
-  row (trading plan, lot L6): the agent replaced by the main wallet, this browser's key erased, then the session CLOSED
+- **Sign out**, the account menu's row and Settings': the same ordered pause, then the Home (the default page, Vincent
+  2026-12-02) — never the page again, an account's page opening Connect by itself for a visitor (scene S-A,
+  2026-11-19). **« Disable trading »**, Settings' row (trading plan, lot L6): the agent replaced by the main wallet, this browser's key erased, then the session CLOSED
   (`close`): the next connection signs.
 - **The session in the browser** (lot L3): told by another tab that a session opened or closed (`BroadcastChannel`), or
   restored from the browser's cache, a page is masked and asks the session — another account's, or none: reloaded.
@@ -79,9 +79,9 @@ function unmark(m){if(!m)return;try{[localStorage,sessionStorage].forEach(functi
 // -- Connect ---------------------------------------------------------------------------------------------------------
 var M=null,BUSY=false,UNW=null;
 //: CLOSED OVER A PERSONAL PAGE'S EMPTY FRAME (`ui.connect_page`, `data-oi-arrive`; the whole-product review of
-//: 2026-11-21: an empty black page left): nothing to show without a session — Markets
+//: 2026-11-21: an empty black page left): nothing to show without a session — the Home, the default page
 function shut(){if(!M||BUSY)return;M.remove();M=null;if(UNW){UNW();UNW=null;}document.removeEventListener("keydown",esc);
-  if(H.hasAttribute("data-oi-arrive"))location.replace("/markets/");}
+  if(H.hasAttribute("data-oi-arrive"))location.replace("/home/");}
 function esc(e){if(e.key==="Escape")shut();}
 //: THE WALLETS TO LIST: those announced (EIP-6963, one row per rdns, the first), else the lone window.ethereum as
 //: « Browser wallet », else none
@@ -147,7 +147,7 @@ function unmask(){H.classList.remove("oi-closed");[].forEach.call(document.query
 //: already: then only reloaded —; else signed out with the address shown — PAUSED (Vincent, 2026-11-19), the wallet
 //: connected again resumes it without a signature; CLOSED after « Disable trading » (`HARD`) —, its answer awaited
 //: under the mask; a failure stays masked, never reloads (a reload would show the account still open), tried again on the next event. Closed by
-//: « Sign out » or « Disable trading » (`TO`): Markets, never the page again (scene S-A, Vincent 2026-11-19: an
+//: « Sign out » or « Disable trading » (`TO`): the Home, never the page again (scene S-A, Vincent 2026-11-19: an
 //: account's page loaded again for a visitor opened the Connect window by itself)
 function out(hard){return post("/api/account/signout",hard?{address:SHOWN,close:true}:{address:SHOWN});}
 function end(){if(ENDING)return;ENDING=true;FAILED=false;mask();var sent=false;
@@ -200,7 +200,7 @@ function watch(address){if(SHOWN||window!==window.top)return;SHOWN=String(addres
     .catch(function(){end();});},1000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FAILED)end();});}
 function signOut(a,hard){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;
-  TO="/markets/";if(hard)HARD=true;end();}
+  TO="/home/";if(hard)HARD=true;end();}
 
 // -- trading (trading plan, lots L1, L2): the signer, « Enable trading » (sheet 03), the signed gestures -------------
 //: THE SIGNER, an invisible frame of its own origin (`orders/signer`): asked by message, answered to this origin only
@@ -253,9 +253,9 @@ function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document
 //: browser's key erased, then the session closed — never paused: the next connection signs. Refused in the wallet:
 //: nothing; failed: « Trading not disabled », nothing erased, the session kept. THE CLOSE ARMED FROM THE PRESS (Codex
 //: adversarial review of a834d040): a wallet's event while the approval or the erasure is awaited closes — never pauses
-//: — and leads to Markets; disarmed if « Disable trading » fails with no close under way
+//: — and leads to the Home; disarmed if « Disable trading » fails with no close under way
 var DB=false;
-function disable(){if(DB)return;DB=true;HARD=true;TO="/markets/";
+function disable(){if(DB)return;DB=true;HARD=true;TO="/home/";
   agent().then(function(){return post("/api/orders/agent/disable",{});}).then(json)
   .then(approve).then(function(){return ask({type:"erase",account:J.account}).catch(function(){});})
   .then(function(){signOut(J.account,true);})

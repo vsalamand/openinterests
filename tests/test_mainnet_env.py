@@ -428,9 +428,9 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "/asset/" not in home
     #: THE PRODUCT AND MARKETING REVIEWS OF 2026-11-25 (two fresh-context agents, for Vincent: « maximiser la note »):
     #: the desk shows the app's gesture by its name and leads to the ideas of the moment, where it is (a button that does
-    #: nothing reads as a broken page); the
+    #: nothing reads as a broken page), the Home since lot H1 (the default page, Vincent 2026-12-02); the
     #: closing band the title's promise
-    assert '<a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Copy trade</a>' in home
+    assert '<a class="act s" id="p-act" href="https://app.openinterests.trade/home/">Copy trade</a>' in home
     assert "Try it in the app" not in home
     assert "<h3>It watches.<br>You get the setup.</h3>" in home
     assert "No setup, no noise" not in home and "with this page closed" not in home
