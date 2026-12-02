@@ -1839,12 +1839,17 @@ function calm(){if(CALM)return;CALM=setInterval(function(){if(busyHand())return;
   if(!a)return;var r=B.querySelector('[data-col="'+a.i+'"] [data-coin="'+a.c.replace(/"/g,'\\"')+'"]');if(r)window.scrollBy(0,r.getBoundingClientRect().top-a.y);},500);}
 //: ARRIVING FROM A MARKET OUTLOOK TILE (M2, O2: « Trend filtré sur l'univers, ouvert sur la colonne du mot »): the theme,
 //: the universe (an asset type) and the column named in the address — chosen as the user would, then the address cleaned
+//: A COLUMN NAMED IN AN ADDRESS: its place, or its title's first words as one word (« downtrend », « most-traded »)
+function colOf(cs,col){if(col==null)return null;if(/^\d+$/.test(col))return +col<cs.length?+col:null;
+  for(var i=0;i<cs.length;i++)if(real(cs[i])&&slug(title(cs[i]).split(" · ")[0])===col)return i;return null;}
 function entry(){if(D.only!=null||!window.URLSearchParams)return false;var q=new URLSearchParams(location.search),th=q.get("theme"),
-  ty=q.get("type"),col=q.get("col");if(!th&&!ty&&col==null)return false;
-  if(th&&D.proposed[th]){if(th!==C.view)setView(th,col==null?null:+col);else if(col!=null&&+col>=0&&+col<C.columns.length)pick(+col);}
-  else if(col!=null&&+col>=0&&+col<C.columns.length)pick(+col);
-  //: ITS UNIVERSE FOR THE VISIT, NEVER SAVED (a visitor never asked to connect for it; an account's bar untouched)
-  if(ty&&D.types.indexOf(ty)>0){VT=[ty];C.scope=Object.assign({},C.scope||{},{types:VT.slice()});}
+  ty=[].concat.apply([],q.getAll("type").map(function(x){return x.split(",");})).filter(function(x){return D.types.indexOf(x)>0;}),
+  col=q.get("col");if(!th&&!ty.length&&col==null)return false;
+  if(th&&D.proposed[th]&&th!==C.view)setView(th,colOf(viewCols({view:th,custom:C.custom}),col));
+  else{var k=colOf(C.columns,col);if(k!=null)pick(k);}
+  //: ITS UNIVERSE FOR THE VISIT, NEVER SAVED (a visitor never asked to connect for it; an account's bar untouched): one
+  //: class may be several types (the Outlook's Stocks, its indices with them)
+  if(ty.length){VT=ty;C.scope=Object.assign({},C.scope||{},{types:VT.slice()});}
   try{q.delete("theme");q.delete("type");q.delete("col");var rest=q.toString();
     history.replaceState(history.state,"",location.pathname+(rest?"?"+rest:"")+location.hash);}catch(x){}return true;}
 //: THE TAB REMEMBERED FOR THE VISIT, drawn at once when the server wrote another

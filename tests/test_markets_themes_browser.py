@@ -204,6 +204,22 @@ def test_an_outlook_tile_opens_its_theme_its_universe_and_its_column(tmp_path, b
     assert "Stocks" in p.inner_text("#oifilters .gfm")
 
 
+def test_the_outlook_s_own_address_names_its_column_and_its_class_with_its_indices(tmp_path, browser):
+    """The Home's Outlook (`home_page.markets_href`): a column by its name (« downtrend », « most-traded »), a class by
+    its types, Stocks with the indices its word counts (`interpretation.CLASS_OF`)."""
+    from openinterests.app import home_page
+    scene = Scene(tmp_path)
+    url = scene.serve()
+    href = home_page.markets_href("Downtrend", "Stocks")
+    p = _open(browser, url + href.split("/markets/", 1)[1], width=390)
+    p.wait_for_selector('#oithemes .on[data-view="trend"]')
+    assert p.get_attribute(".rd.ph", "data-col") == "1"
+    assert p.evaluate("oiColumns.config().scope.types") == ["Stocks", "Indices"]
+    q = _open(browser, url + home_page.markets_href("Broad weakness").split("/markets/", 1)[1], width=390)
+    q.wait_for_selector('#oithemes .on[data-view="overview"]')
+    assert q.get_attribute(".rd.ph", "data-col") == "2" and q.evaluate("oiColumns.config().scope.types") == []
+
+
 def _many(n=80):
     """`n` liquid gainers: more rows than a column's first fifty."""
     cap = dict(CAP, ctx=dict(CAP["ctx"], **{f"C{i:02d}": ["1000000", "10", "10", "0.00001", "50000000"] for i in range(n)}))

@@ -192,23 +192,28 @@ def test_the_outlook_comes_first_overall_then_four_classes_a_small_one_by_its_fi
     main = re.search(r"<main>(.*)</main>", html, re.S).group(1)
     assert main.index('<section class="ol9"') < main.index('<section class="ti7"')
     ol = _outlook(html)
-    assert re.findall(r'<div class="gc9" data-u="(\w+)"><span class="pn9"><span>([^<]+)</span>', ol) == [
+    assert re.findall(r'<a class="gc9" href="[^"]+" data-u="(\w+)"><span class="pn9"><span>([^<]+)</span>', ol) == [
         ("Crypto", "Crypto"), ("Stocks", "Stocks"), ("Commodities", "Commodities"), ("FX", "FX · EUR")]
-    assert "Indices" not in ol                                      # « C'est la même chose » : one class, Stocks
-    assert re.search(r'<div class="ov9"><span class="pn9">Overall</span><b class="ow9 w9dn">Broad weakness</b>', ol)
+    #: « C'EST LA MÊME CHOSE » : one class, Stocks — its indices only in its link (Markets' types)
+    assert "Indices" not in re.sub(r"<[^>]+>", " ", ol)
+    assert re.search(r'<a class="ov9" href="[^"]+"><span class="pn9">Overall</span><b class="ow9 w9dn">Broad weakness</b>', ol)
     words = {u: (tone, w) for u, tone, w in re.findall(r'data-u="(\w+)">.*?<b class="pw9 (\w+)">([^<]+)</b>', ol)}
     assert words == {"Crypto": ("w9dn", "Downtrend"), "Stocks": ("w9dn", "Broad weakness"),
                      "Commodities": ("w9dn", "Downtrend"), "FX": ("w9dn", "Downtrend")}
     assert "Bitcoin" not in ol and "Markets · " not in ol           # no reference, no count, no bar (O2)
 
 
-def test_no_cell_opens_markets_before_its_entry_point_is_served():
-    """Ergonomics review of 47c46484, IMPORTANT: Markets reads no `?theme=&type=&col=` before Markets M2 is merged — a
-    cell would open Markets at its default, unrelated to its word (and `type=Stocks` would drop the indices the Stocks
-    word counts). No link, no chevron until then; `markets_href` is the target the M2 integration wires."""
+def test_each_cell_opens_markets_a_direction_on_its_trend_column_any_other_word_on_most_traded():
+    """Markets M2 serves its entry point `?theme=&type=&col=` (validated by Vincent's delegation, « oui aussi »): each
+    read cell opens it, a class by its types — Stocks with the indices its word counts (ergonomics review of 47c46484)."""
+    from urllib.parse import parse_qs, urlparse
     ol = _outlook(S.page("watching"))
-    assert "<a " not in ol and "›" not in ol and "href" not in ol
-    assert home_page.markets_href("Downtrend", "Crypto") == "/markets/?theme=trend&type=Crypto&col=downtrend"
+    hrefs = dict(re.findall(r'<a class="gc9" href="([^"]+)" data-u="(\w+)"', ol))
+    q = {u: parse_qs(urlparse(href.replace("&amp;", "&")).query) for href, u in hrefs.items()}
+    assert q["Crypto"] == {"theme": ["trend"], "type": ["Crypto"], "col": ["downtrend"]}
+    assert q["Stocks"] == {"theme": ["overview"], "type": ["Stocks", "Indices"], "col": ["most-traded"]}
+    assert all(href.startswith("/markets/?") for href in hrefs)
+    assert home_page.markets_href("Uptrend", "FX") == "/markets/?theme=trend&type=FX&col=uptrend"
     assert home_page.markets_href("Broad weakness") == "/markets/?theme=overview&col=most-traded"
 
 
@@ -259,11 +264,9 @@ def test_the_outlook_reads_the_brick_s_document_alone_never_a_word_of_its_own(tm
     assert pages.outlook_doc(tmp_path) is None
 
 
-def test_o64_the_outlook_reads_without_a_gesture_and_keeps_the_touch_height():
-    """O64: its words are text, read by a screen reader in order (Overall, then the cells); no decoy target on the
-    phone; each cell keeps the touch height it will need as a link."""
+def test_o64_every_cell_is_a_link_reachable_by_keyboard_at_touch_height():
     ol = _outlook(S.page("watching"))
-    assert "tabindex" not in ol and "<a " not in ol and ol.index("Overall") < ol.index("Crypto")
+    assert ol.count('<a class="gc9"') == 4 and ol.count('<a class="ov9"') == 1 and "tabindex" not in ol
     assert ".gc9{display:flex;flex-direction:column;gap:4px;padding:12px;min-height:44px" in home_page.CSS
     assert "min-height:44px" in home_page.CSS.split(".ov9{")[1].split("}")[0]
 
@@ -517,8 +520,10 @@ def test_see_all_and_the_outlook_by_keyboard_at_touch_height(browser, width):
     assert p.evaluate("document.querySelectorAll('.wt7[hidden]').length") == 2
     p.click("[data-all]")
     assert p.evaluate("document.querySelectorAll('.wt7[hidden]').length") == 0 and not p.query_selector("[data-all]")
-    #: THE OUTLOOK'S CELLS AT THE TOUCH HEIGHT
-    heights = p.evaluate("[].map.call(document.querySelectorAll('.gc9,.ov9'), a => a.getBoundingClientRect().height)")
+    #: THE OUTLOOK BY KEYBOARD: each cell a link, at least the touch height
+    p.focus('a.gc9[data-u="Stocks"]')
+    assert p.evaluate("document.activeElement.dataset.u") == "Stocks"
+    heights = p.evaluate("[].map.call(document.querySelectorAll('a.gc9,a.ov9'), a => a.getBoundingClientRect().height)")
     assert len(heights) == 5 and min(heights) >= 44
     #: ON A COMPUTER THE READY IN ONE COLUMN, THE WATCHING BESIDE THEM (O2, format G); NEVER A CAROUSEL
     if width >= 900:
