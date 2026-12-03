@@ -33,6 +33,16 @@ def test_a_pr_s_minutes_are_its_branch_s_runs():
     assert A.pr_minutes("a", runs) == 7
 
 
+def test_head_minutes_keep_all_attempts_on_that_head_of_the_tests_workflow():
+    runs = {
+        "1": {"head_branch": "a", "head_sha": "x", "name": "tests", "jobs": [{"min": 3}, {"min": 4}]},
+        "2": {"head_branch": "a", "head_sha": "y", "name": "tests", "jobs": [{"min": 9}]},
+        "3": {"head_branch": "a", "head_sha": "x", "name": "qa", "jobs": [{"min": 2}]},
+    }
+    assert A.pr_minutes("a", runs, head="x") == 7
+    assert A.pr_minutes("a", runs) == 18
+
+
 def test_a_rerun_is_read_again_and_an_unread_run_holds_the_cursor(tmp_path, monkeypatch):
     """Codex on d8784c95: a re-run keeps its id and adds jobs — read again when its attempt is newer; a run not read
     is kept as such, and the next call starts from it, never past it."""

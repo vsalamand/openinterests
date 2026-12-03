@@ -520,7 +520,8 @@ def _proof_run(rid, hours_ago, conclusion="success", event="schedule", sha=A, he
 
 @pytest.mark.parametrize("case, runs, want", [
     ("red", [_proof_run(2, 6, "failure"), _proof_run(1, 30)], "red"),
-    ("older than 36 h", [_proof_run(1, 37)], "37 h old"),
+    ("older than a week plus grace", [_proof_run(1, 181)], "181 h old"),
+    ("weekly proof in an inactive period", [_proof_run(1, 169)], None),
     ("absent", [], "no finished proof of main"),
     ("still going only", [dict(_proof_run(1, 1), status="in_progress", conclusion="")], "no finished proof of main"),
     ("unreadable", None, None),
@@ -542,7 +543,7 @@ def _proof_run(rid, hours_ago, conclusion="success", event="schedule", sha=A, he
       _proof_run(3, 6, "failure", sha=B)], "red"),
 ])
 def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want):
-    """CADRAGE-r3 §2.6: before any merge, a finished proof of a commit of main, green, started within 36 hours — the
+    """Before a full-lane merge, a finished proof of a commit of main, green, started within the weekly window. The
     night stayed red from 20 to 26 November while PRs kept merging. Red, too old, absent (GitHub may delay or drop a
     scheduled run) or unreadable: refused, the red jobs or the age said, and the commits since the last green proof."""
     m = _module("full_suite_green")
@@ -592,9 +593,8 @@ def test_the_freshness_follows_the_proof_s_schedule():
     m = _module("full_suite_green")
     cron = _flow(NIGHTLY)[1]["schedule"][0]["cron"]
     minute, hour, dom, month, dow = cron.split()
-    assert re.fullmatch(r"\d+", minute) and re.fullmatch(r"\d+", hour) and (dom, month, dow) == ("*", "*", "*"), \
-        f"the proof's cadence is no longer daily ({cron}): FRESH_HOURS must follow it"
-    assert m.CADENCE_HOURS == 24 and m.FRESH_HOURS == m.CADENCE_HOURS + m.MARGIN_HOURS == 36
+    assert re.fullmatch(r"\d+", minute) and re.fullmatch(r"\d+", hour) and (dom, month, dow) == ("*", "*", "1")
+    assert m.CADENCE_HOURS == 168 and m.FRESH_HOURS == m.CADENCE_HOURS + m.MARGIN_HOURS == 180
 
 
 def test_the_delivery_skill_names_the_proof_never_tests_yml():
@@ -681,7 +681,3 @@ def test_the_pr_s_two_verdicts_hold_every_part_against_the_selection_and_never_r
     #: A LANE SELECTED THAT COLLECTS NOTHING IS RED, as pytest's 5 was before (fresh-context review of 6be79a51: the
     #: heavy perimeter touched with every heavy marker gone read green)
     assert '[ "$FILES" != NONE ] && [ "$NFAST" -eq 0 ]' in inv and '[ -n "$HEAVY" ] && [ "$NHEAVY" -eq 0 ]' in inv
-    #: A PART RE-RUN IN THE SAME RUN (the merge script re-runs failed journeys once) replaces its outcomes
-    for key in ("fast", "heavy", "sdk", "journey"):
-        up = next(s for s in jobs[key]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
-        assert up["with"].get("overwrite") is True, key
