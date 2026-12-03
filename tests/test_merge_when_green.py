@@ -94,9 +94,12 @@ docs/PILOTAGE.md}}" | while IFS= read -r f; do
                                  printf '[{"databaseId": 8, "status": "completed", "conclusion": "success", "displayTitle": "browser-nightly %s", "headSha": "%s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
                                fi ;;
   run\ view\ 9*) echo '{"jobs": [{"name": "fast", "conclusion": "success"}, {"name": "browser", "conclusion": "failure"}, {"name": "heavy", "conclusion": "success"}]}' ;;
-  run\ list*--commit*\ -q\ *) if [ -n "$NEVER_RUNS" ] || { [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; }; then echo "null null"
+  run\ list*--commit*\ -q\ *) if [ -n "$DISPATCH_ONLY" ] && [[ "$*" != *"--event pull_request"* ]]; then echo "completed 99"
+                             elif [ -n "$NEVER_RUNS" ] || { [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; }; then echo "null null"
                              else echo "completed 1"; fi ;;
-  run\ list*--commit*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo '[]'
+  run\ list*--commit*) if [ -n "$DISPATCH_ONLY" ] && [[ "$*" != *"--event pull_request"* ]]; then
+                         echo '[{"databaseId": 99, "status": "completed", "event": "workflow_dispatch"}]'
+                       elif [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo '[]'
                        else echo '[{"databaseId": 1, "status": "completed", "conclusion": "success"}]'; fi ;;
   run\ list*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo "null null"   # as gh's jq says « none »
               else echo "completed 1"; fi ;;
@@ -130,7 +133,7 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
          unlisted=False, night_red=False, state=None, state_late=None, state_unread=False, no_run=False,
          head_moves=False, never_runs=False, files="", files_late="", script=None, files_unread=False,
          head0="aaaa", new_head=None, said_body=SAID_BODY, commits="", files_json="", commits_unread=False,
-         base_sha="", journeys="pass"):
+         base_sha="", journeys="pass", dispatch_only=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -150,7 +153,8 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                NEW_HEAD=new_head or ("b" * 40 if no_run or never_runs else "bbbb"),
                HEAD_MOVES=str(tmp_path / "moves") if head_moves else "", NEVER_RUNS="1" if never_runs else "",
                FILES=files, FILES_LATE=files_late, FILED=str(tmp_path / "filed"),
-               FILES_UNREAD="1" if files_unread else "", HEAD0=head0, BASE_SHA=base_sha, JOURNEYS=journeys, **_night(night_red))
+               FILES_UNREAD="1" if files_unread else "", HEAD0=head0, BASE_SHA=base_sha, JOURNEYS=journeys,
+               DISPATCH_ONLY="1" if dispatch_only else "", **_night(night_red))
     done = subprocess.run(["bash", str(script or _script()), "7", "3", *args], env=env, capture_output=True, text=True,
                           timeout=60)
     return done, _calls(log)
@@ -482,6 +486,13 @@ def test_a_head_without_its_run_is_asked_once_then_judged(tmp_path):
     assert done.returncode == 0 and "merged at bbbbbbbb" in done.stdout, done.stdout + done.stderr
     assert calls.count("pr ready 7") == 1 and "pr ready 7 --undo" in calls
     assert calls.index("pr ready 7") < calls.index("pr merge 7 --merge")
+
+
+def test_a_diagnostic_dispatch_is_neither_a_merge_verdict_nor_a_pr_request(tmp_path):
+    done, calls = _run(tmp_path, no_run=True, dispatch_only=True)
+    assert done.returncode == 0 and calls.index("pr ready 7") < calls.index("pr checks 7"), done
+    reads = [c for c in calls if c.startswith("run list") and "--commit" in c]
+    assert len(reads) >= 2 and all("--event pull_request" in c for c in reads)
 
 
 def test_the_merge_is_pinned_to_the_head_whose_description_and_checks_were_judged(tmp_path):

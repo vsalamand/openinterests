@@ -310,7 +310,7 @@ for round in $(seq 1 "$ROUNDS"); do
   #: THE NEWEST RUN OF THE HEAD, BY ITS SHA WHEREVER ITS BRANCH — the one identity `ci_ask.sh` asks by (Codex adversarial
   #: review of b1f2abc4: a branch-scoped wait never saw the run another branch had on the same commit); a re-run on the
   #: same head is the one judged, never the one before it
-  newest() { gh run list --workflow tests.yml --commit "$head" --limit 10 --json status,databaseId \
+  newest() { gh run list --workflow tests.yml --commit "$head" --event pull_request --limit 10 --json status,databaseId \
                -q "[.[]][0] | \"\(.status) \(.databaseId)\""; }
   #: THE CI ASKED ON THE FINAL HEAD (CI budget, lot 2, CADRAGE-r3 §2.5): a push runs nothing — this head, updated from
   #: main or pushed, is asked once (`ci_ask.sh`: none when a run of its SHA exists)
