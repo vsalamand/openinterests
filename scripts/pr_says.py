@@ -90,6 +90,7 @@ CONTRACT = "docs/CONTRAT-CAPITAL.md"
 UX_GUARD = "tests/test_ux_coverage.py"
 #: THE GUARDRAILS: what decides what is held, and the harness rules that refuse Claude's own gestures
 GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_when_green.sh",
+                  "scripts/merge_guard.py",
                   "tests/test_harness_rules.py", "scripts/session_rules.py", "scripts/presentation_check.py",
                   "scripts/local_tests_guard.py", "scripts/phase_hint.py", "scripts/brief_guard.py",
                   "scripts/push_guard.py",
