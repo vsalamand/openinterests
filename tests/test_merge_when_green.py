@@ -71,6 +71,7 @@ case "$*" in
              if [ -n "$OPEN_LATE" ] && [ "$n" -ge 1 ]; then cat "$OPEN_LATE"; elif [ -n "$OPEN" ]; then cat "$OPEN"
              else echo '[]'; fi ;;
   "pr view 7 --json baseRefName -q .baseRefName") echo main ;;
+  "pr view 7 --json baseRefOid -q .baseRefOid") echo "$BASE_SHA" ;;
   "pr view 7 --json headRefOid -q .headRefOid") cat "$HEAD" ;;
   "pr view 7 --json mergeStateStatus -q .mergeStateStatus") echo UNKNOWN ;;
   api*pulls/7/files*tojson*) [ -n "$FILES_UNREAD" ] && exit 1
@@ -85,7 +86,7 @@ docs/PILOTAGE.md}}" | while IFS= read -r f; do
                       if [ -n "$FILES_LATE" ] && [ "$n" -ge 1 ]; then printf '%s\n' "$FILES_LATE"
                       elif [ -n "$FILES" ]; then printf '%s\n' "$FILES"
                       else printf 'scripts/dora_week.py\ndocs/PILOTAGE.md\n'; fi ;;
-  api*compare*) if [ "$(cat "$HEAD")" = "${HEAD0:-aaaa}" ]; then echo 3; else echo 0; fi ;;
+  api*compare*) if [ -z "$BASE_SHA" ] && [ "$(cat "$HEAD")" = "${HEAD0:-aaaa}" ]; then echo 3; else echo 0; fi ;;
   "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo "${NEW_HEAD:-bbbb}" > "$HEAD" ;;
   run\ list*browser-nightly*) if [ -n "$NIGHT_RED" ]; then
                                  printf '[{"databaseId": 9, "status": "completed", "conclusion": "failure", "displayTitle": "browser-nightly %s", "headSha": "%s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
@@ -93,15 +94,18 @@ docs/PILOTAGE.md}}" | while IFS= read -r f; do
                                  printf '[{"databaseId": 8, "status": "completed", "conclusion": "success", "displayTitle": "browser-nightly %s", "headSha": "%s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
                                fi ;;
   run\ view\ 9*) echo '{"jobs": [{"name": "fast", "conclusion": "success"}, {"name": "browser", "conclusion": "failure"}, {"name": "heavy", "conclusion": "success"}]}' ;;
-  run\ list*--commit*\ -q\ *) if [ -n "$NEVER_RUNS" ] || { [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; }; then echo "null null"
+  run\ list*--commit*\ -q\ *) if [ -n "$DISPATCH_ONLY" ] && [[ "$*" != *"--event pull_request"* ]]; then echo "completed 99"
+                             elif [ -n "$NEVER_RUNS" ] || { [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; }; then echo "null null"
                              else echo "completed 1"; fi ;;
-  run\ list*--commit*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo '[]'
+  run\ list*--commit*) if [ -n "$DISPATCH_ONLY" ] && [[ "$*" != *"--event pull_request"* ]]; then
+                         echo '[{"databaseId": 99, "status": "completed", "event": "workflow_dispatch"}]'
+                       elif [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo '[]'
                        else echo '[{"databaseId": 1, "status": "completed", "conclusion": "success"}]'; fi ;;
   run\ list*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo "null null"   # as gh's jq says « none »
               else echo "completed 1"; fi ;;
   "pr view 7 --json isDraft -q .isDraft") echo false ;;
   "pr ready 7") : > "$ASKED" ;;
-  "pr checks 7") printf "tests\t${TESTS:-pass}\njourneys\tpass\n" ;;
+  "pr checks 7") printf "tests\t${TESTS:-pass}\njourneys\t${JOURNEYS:-pass}\n" ;;
   "pr view 7 --json body -q .body") if [ -n "$UNSAID" ]; then echo "**Result.** a change without its proof said"
                                     else printf '%s\n' "$SAID_BODY"; fi ;;
   "pr diff 7 --name-only") if [ -n "$FILES_LATE" ]; then printf '%s\n' "$FILES_LATE"
@@ -128,7 +132,8 @@ def _night(red=False) -> dict:
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
          unlisted=False, night_red=False, state=None, state_late=None, state_unread=False, no_run=False,
          head_moves=False, never_runs=False, files="", files_late="", script=None, files_unread=False,
-         head0="aaaa", new_head=None, said_body=SAID_BODY, commits="", files_json="", commits_unread=False):
+         head0="aaaa", new_head=None, said_body=SAID_BODY, commits="", files_json="", commits_unread=False,
+         base_sha="", journeys="pass", dispatch_only=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -148,7 +153,8 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                NEW_HEAD=new_head or ("b" * 40 if no_run or never_runs else "bbbb"),
                HEAD_MOVES=str(tmp_path / "moves") if head_moves else "", NEVER_RUNS="1" if never_runs else "",
                FILES=files, FILES_LATE=files_late, FILED=str(tmp_path / "filed"),
-               FILES_UNREAD="1" if files_unread else "", HEAD0=head0, **_night(night_red))
+               FILES_UNREAD="1" if files_unread else "", HEAD0=head0, BASE_SHA=base_sha, JOURNEYS=journeys,
+               DISPATCH_ONLY="1" if dispatch_only else "", **_night(night_red))
     done = subprocess.run(["bash", str(script or _script()), "7", "3", *args], env=env, capture_output=True, text=True,
                           timeout=60)
     return done, _calls(log)
@@ -384,13 +390,64 @@ def test_main_red_stops_the_merge_line_unless_the_pr_repairs_it(tmp_path):
     done, calls = _run(tmp_path, night_red=True)
     assert done.returncode == 1 and "main has no fresh green proof" in done.stdout, done.stdout
     assert "browser=failure" in done.stdout and "gh workflow run browser-nightly.yml --ref main" in done.stdout
-    assert not any(c.startswith(("pr merge", "pr update-branch")) for c in calls)
+    assert not any(c.startswith(("pr merge", "pr ready", "pr checks")) for c in calls)
     (tmp_path / "log").unlink()
     fixed = tmp_path / "again"
     fixed.mkdir()
     done, calls = _run(fixed, night_red=True, args=("--repairs-night", "the red browser test fixed here"))
     assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
     assert "repairs the night — reason: the red browser test fixed here" in done.stdout
+
+
+@pytest.mark.parametrize("extra, mode_change, targeted", [
+    ("", False, True),
+    ("src/openinterests/orders/relay.py", False, False),
+    ("docs/unclassified.md", False, False),
+    ("", True, False),
+])
+def test_pilot_uses_the_git_diff_even_when_the_pr_claims_the_fast_lane(tmp_path, extra, mode_change, targeted):
+    repo = _repo(tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+    def commit():
+        git("add", "-A")
+        git("-c", "user.email=t@l", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+        return git("rev-parse", "HEAD")
+
+    asset = "web/landing/assets/share.png"
+    image = repo / asset
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"old")
+    base = commit()
+    image.write_bytes(b"new")
+    if extra:
+        (repo / extra).parent.mkdir(parents=True)
+        (repo / extra).write_text("extra change")
+    if mode_change:
+        image.chmod(0o755)
+    head = commit()
+
+    # The GitHub stub reports only the image in its separate review/description files.
+    # A label and the incomplete list are irrelevant to the proof exemption.
+    body = SAID_BODY + "\n**Journeys.** None for a public preview image.\n\n"
+    body += "**UX review.** revue-produit-ux 4/5, image checked at both widths.\n\n"
+    body += "**Marketing review.** Independent product and marketing references, both 4/5; findings resolved."
+    done, calls = _run(tmp_path, files=asset, base_sha=base, head0=head, script=repo / "scripts/merge_when_green.sh",
+                       state=_state(labels=("targeted",)), night_red=True, said_body=body, journeys="skipping")
+    if targeted:
+        assert done.returncode == 0 and "lane=targeted" in done.stdout and not any("browser-nightly" in c for c in calls), done
+        assert "pr checks 7" in calls and _merges(tmp_path) == [f"pr merge 7 --merge --match-head-commit {head}"]
+    else:
+        assert done.returncode == 1 and "no fresh green proof" in done.stdout and "lane=full" in done.stderr, done
+        assert "pr checks 7" not in calls and not _merges(tmp_path)
+
+
+def test_red_journeys_stop_without_a_rerun(tmp_path):
+    done, calls = _run(tmp_path, journeys="fail")
+    assert done.returncode == 1 and "journeys failed" in done.stdout, done
+    assert not any(c.startswith(("run rerun", "pr merge")) for c in calls)
 
 
 def _state(draft=False, labels=()):
@@ -429,6 +486,13 @@ def test_a_head_without_its_run_is_asked_once_then_judged(tmp_path):
     assert done.returncode == 0 and "merged at bbbbbbbb" in done.stdout, done.stdout + done.stderr
     assert calls.count("pr ready 7") == 1 and "pr ready 7 --undo" in calls
     assert calls.index("pr ready 7") < calls.index("pr merge 7 --merge")
+
+
+def test_a_diagnostic_dispatch_is_neither_a_merge_verdict_nor_a_pr_request(tmp_path):
+    done, calls = _run(tmp_path, no_run=True, dispatch_only=True)
+    assert done.returncode == 0 and calls.index("pr ready 7") < calls.index("pr checks 7"), done
+    reads = [c for c in calls if c.startswith("run list") and "--commit" in c]
+    assert len(reads) >= 2 and all("--event pull_request" in c for c in reads)
 
 
 def test_the_merge_is_pinned_to_the_head_whose_description_and_checks_were_judged(tmp_path):

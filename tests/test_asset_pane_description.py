@@ -4,8 +4,9 @@ ending in an ellipsis; Markets' own wide columns keep their one line."""
 from __future__ import annotations
 
 from openinterests.app import asset_page, columns
+from scripts.ci_delivery_lane import ASSET_DESCRIPTION
 
 
 def test_the_pane_s_description_wraps_markets_keeps_one_line():
-    assert ".lp .cdsc{white-space:normal}" in asset_page.CSS
+    assert len(ASSET_DESCRIPTION.findall(asset_page.CSS.encode())) == 1
     assert "white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" in columns.CSS

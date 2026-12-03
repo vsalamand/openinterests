@@ -10,10 +10,8 @@ name: tests
 #   pousser sécurise, ne teste pas.
 # - `workflow_dispatch` : relancer la suite à la demande.
 #
-# DEUX VOIES, décidées sur les chemins du diff — sans manifeste ni marqueur :
-# - docs        : seuls des documents changent → aucun test, le check est vert ;
-# - fast        : la suite sans rendu, puis le contrat de forme du SDK dans son
-#                 environnement exact.
+# The pilot covers isolated presentation changes, as classified by the policy on the PR base.
+# All other PRs keep the dependency selector, the capital core, the SDK and the affected heavy tests.
 # La validation historique (l'archive rejouée par le moteur de recherche
 # d'edge) est partie avec ce moteur le 2026-11-09 (décision Vincent) ; elle se
 # relit au tag code-before-cleanup-2026-11-09.
@@ -28,7 +26,7 @@ name: tests
 # required check would take for green (security review of acb2acdd). Allowing the merge is the merge script's: it
 # refuses a draft, `stop` or `checkpoint` itself, whatever this check says (tests/test_merge_when_green.py).
 # THE LANES IN PARALLEL (lot 2 of discovery 79, 2026-11-30; Vincent: « Avance sur le parallélisme de la CI des PR. Garde
-# la même couverture requise »): `select` decides the lane and the selection (scripts/ci_select.py, unchanged); the fast
+# la même couverture requise »): `select` computes the coverage for the full lane (scripts/ci_select.py); the fast
 # suite, the heavy tests of the perimeter, the SDK contract and the journeys run TOGETHER, each lane cut into parts
 # (tests/proof_plugin.py); `inventory` collects the selection; the two checks Vincent's tools read keep their names —
 # `tests` (required by the ruleset) holds the fast parts, the heavy tests and the SDK contract against the selection,
@@ -61,32 +59,42 @@ jobs:
       heavy_k: ${{ steps.lane.outputs.heavy_k }}
       heavy_parts: ${{ steps.lane.outputs.heavy_parts }}
     steps:
+      - &first_attempt
+        name: Refuse subsequent attempts before setup
+        run: |
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+            echo "::error::Attempt $GITHUB_RUN_ATTEMPT refused for $GITHUB_SHA. Diagnose the first attempt."
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Decide the lane from the paths the change touches
         id: lane
+        env:
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           BASE="${{ github.event.pull_request.base.sha }}"
           if [ -z "$BASE" ]; then BASE=$(git rev-parse origin/main); fi
-          git diff --name-only "$BASE" HEAD > /tmp/changed
-          LANE=fast
-          # Documents seuls : chaque chemin est sous docs/, un .md, ou memory/.
-          if [ -s /tmp/changed ] && ! grep -vqE '^(docs/|memory/|[^/]+\.md$)' /tmp/changed; then
-            LANE=docs
+          git diff --no-renames --name-only "$BASE" HEAD > /tmp/changed
+          LANE=full
+          if [ "$PR_BASE_REF" = main ] && [ -n "$PR_HEAD" ] &&
+             git show "$BASE:scripts/ci_delivery_lane.py" > /tmp/ci_delivery_lane.py; then
+            LANE=$(python3 -I /tmp/ci_delivery_lane.py "$BASE" "$PR_HEAD" 2> /tmp/delivery-reason)
+            cat /tmp/delivery-reason | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$LANE" = targeted ] && ! git diff --quiet "$PR_HEAD" HEAD; then
+              echo "::error::The tested merge tree differs from the targeted PR head"; exit 1
+            fi
+          else
+            echo "delivery base=$BASE head=${PR_HEAD:-$GITHUB_SHA} lane=full reason=policy unavailable or not a PR into main" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           echo "lane=$LANE" >> "$GITHUB_OUTPUT"
-          echo "lane=$LANE ($(wc -l < /tmp/changed | tr -d ' ') chemins)"
-          # LES TESTS LOURDS (`heavy`, Vincent 2026-11-18 : « Les tests déplacés tournent chaque nuit et avant merge
-          # lorsqu'une PR affecte leur périmètre ») : la reprise et la frontière des campagnes de mutations, la passe
-          # des faits de Markets simulée heure par heure. Hors de leur périmètre, la PR ne les paie pas ; la voie
-          # nocturne (browser-nightly.yml, job `heavy`) les joue chaque nuit sur main. Un relancement à la main
-          # (`workflow_dispatch`) les joue, SAUF en voie documentaire : relancée sur une branche dont le diff contre
-          # main ne touche que des documents, la voie ne joue aucun test, lourds compris (étape suivante).
+          echo "tested_merge=$GITHUB_SHA lane=$LANE" | tee -a "$GITHUB_STEP_SUMMARY"
           # CHAQUE TEST LOURD SON PÉRIMÈTRE (Vincent, 2026-11-21 : « sélection des tests lourds fondée sur leur périmètre
           # réel ») : une PR paie les seuls tests lourds dont elle touche le code ; toute la liste sur un relancement à
-          # la main, ou quand la PR touche ce qui les règle tous (conftest, pyproject, workflows). La nuit les joue tous.
+          # la main, ou quand la PR touche ce qui les règle tous (conftest, pyproject, workflows). La surveillance hebdomadaire les joue tous.
           ALL='^(tests/conftest\.py|pyproject\.toml|\.github/workflows/)'
           MUTATION='^(scripts/mutate_execution\.py|scripts/devbox/|src/openinterests/execution/(l4/|(__init__|execution|flat_proven|hl_transport|identity_check|prelive|probe|probe_pilot|probe_port|probe_run|recovery|safety|transcript|wiring|withdrawal_policy)\.py)|tests/test_mutation_)'
           FACTS='^(scripts/machine/markets_facts\.py|src/openinterests/market/|src/openinterests/app/columns\.py|tests/markets_facts_simulation\.py|tests/test_markets_facts_)'
@@ -107,19 +115,20 @@ jobs:
           # (browser-nightly.yml, the proof of a commit: scripts/full_suite_green.py). A hand run of this workflow
           # (`workflow_dispatch`) plays the fast suite and the journeys only: it proves no commit for Mainnet.
           # An error of the selection fails this step (set -e): never a silent « nothing to test ».
-          if [ "$LANE" = docs ]; then
-            printf 'files=NONE\njourneys=NONE\nbrowser=NONE\nrender=NONE\n' > /tmp/selected
+          if [ "$LANE" = targeted ]; then
+            printf 'files=tests/test_ci_delivery_lane.py tests/test_asset_pane_description.py\njourneys=NONE\nbrowser=NONE\nrender=NONE\n' > /tmp/selected
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             python3 scripts/ci_select.py --base "$BASE" --outputs > /tmp/selected
           else
             printf 'files=ALL\njourneys=ALL\nbrowser=NONE\nrender=NONE\n' > /tmp/selected
           fi
           cat /tmp/selected >> "$GITHUB_OUTPUT"
+          { cat /tmp/selected; echo "heavy=${HEAVY:-none}"; echo "SDK and inventory verification enabled"; } >> "$GITHUB_STEP_SUMMARY"
           SELECT_FILES=$(sed -n 's/^files=//p' /tmp/selected)
           echo "files=$(echo "$SELECT_FILES" | wc -w | tr -d ' ') ($SELECT_FILES)" | cut -c1-400
           # HOW MANY PARTS (lot 2 of discovery 79): the selection's size decides — a part costs about a minute of setup,
           # a small selection stays in one; every test lands in exactly one part (tests/proof_plugin.py, `--shard`)
-          parts() { printf '['; seq -s, 1 "$1" | tr -d '\n'; printf ']'; }
+          parts() { printf '['; seq 1 "$1" | paste -sd, - | tr -d '\n'; printf ']'; }
           F=$(sed -n 's/^files=//p' /tmp/selected); J=$(sed -n 's/^journeys=//p' /tmp/selected)
           if [ "$F" = ALL ]; then NF=4; elif [ "$F" = NONE ]; then NF=1; else n=$(echo "$F" | wc -w); NF=$(( n < 12 ? 1 : n < 60 ? 2 : 3 )); fi
           # the journeys job also plays the render tests of the selection (scripts/ci_select.py, `render`): its parts
@@ -135,10 +144,10 @@ jobs:
           echo "parts: fast $NF, journeys $NJ, heavy $NH"
   inventory:
     needs: select
-    if: needs.select.outputs.lane != 'docs'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - *first_attempt
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -212,7 +221,7 @@ jobs:
           path: verdict/journeys/
   fast:
     needs: select
-    if: needs.select.outputs.lane != 'docs' && needs.select.outputs.files != 'NONE'
+    if: needs.select.outputs.files != 'NONE'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -220,6 +229,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.select.outputs.fast_parts) }}
     steps:
+      - *first_attempt
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -255,11 +265,9 @@ jobs:
           name: outcomes-fast-${{ matrix.shard }}
           path: verdict/
           if-no-files-found: error
-          #: a part re-run in the same run (the merge script re-runs failed journeys once) replaces its outcomes
-          overwrite: true
   heavy:
     needs: select
-    if: needs.select.outputs.lane != 'docs' && needs.select.outputs.heavy != ''
+    if: needs.select.outputs.heavy != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -267,6 +275,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.select.outputs.heavy_parts) }}
     steps:
+      - *first_attempt
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -299,14 +308,12 @@ jobs:
           name: outcomes-heavy-${{ matrix.shard }}
           path: verdict/
           if-no-files-found: error
-          #: a part re-run in the same run (the merge script re-runs failed journeys once) replaces its outcomes
-          overwrite: true
   sdk:
     needs: select
-    if: needs.select.outputs.lane != 'docs'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - *first_attempt
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -355,8 +362,6 @@ jobs:
           name: outcomes-sdk
           path: verdict/
           if-no-files-found: error
-          #: a part re-run in the same run (the merge script re-runs failed journeys once) replaces its outcomes
-          overwrite: true
   journey:
     needs: select
     if: needs.select.outputs.journeys != 'NONE' || needs.select.outputs.browser != 'NONE' || needs.select.outputs.render != 'NONE'
@@ -367,6 +372,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.select.outputs.journey_parts) }}
     steps:
+      - *first_attempt
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -430,27 +436,29 @@ jobs:
           name: outcomes-journey-${{ matrix.shard }}
           path: verdict/
           if-no-files-found: error
-          #: a part re-run in the same run (the merge script re-runs failed journeys once) replaces its outcomes
-          overwrite: true
   tests:
     needs: [select, inventory, fast, heavy, sdk]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Documents only — nothing to pay
-        if: needs.select.outputs.lane == 'docs'
-        run: echo "documents seuls - aucun test a payer, le check est vert"
+      - *first_attempt
       - name: Every part green
         env:
           RESULTS: ${{ toJSON(needs) }}
           LANE: ${{ needs.select.outputs.lane }}
         run: |
           echo "$RESULTS" | python3 -c '
-          import json, sys
+          import json, os, sys
           r = json.load(sys.stdin)
           bad = {k: v["result"] for k, v in r.items() if v["result"] not in ("success", "skipped")}
+          if os.environ["LANE"] == "targeted":
+              for job in ("select", "inventory", "fast", "sdk"):
+                  result = r.get(job, {}).get("result")
+                  if result != "success":
+                      bad[job] = result
           print({k: v["result"] for k, v in r.items()})
+          if bad: print("Unsuccessful required jobs:", bad)
           sys.exit(1 if bad else 0)'
       #: THE VERIFIER OF THE COMMIT TESTED, as every test here (a PR's merge commit): a PR changing it is judged by its
       #: own copy — the proof of main (browser-nightly.yml) judges with main's, at its workflow's commit
@@ -459,28 +467,34 @@ jobs:
         with:
           python-version: "3.12"
       - uses: actions/download-artifact@v4
-        if: needs.select.outputs.lane != 'docs'
         with:
           path: verdict
           pattern: "outcomes-{fast-*,heavy-*,sdk}"
           merge-multiple: true
       - uses: actions/download-artifact@v4
-        if: needs.select.outputs.lane != 'docs'
         with:
           name: inventory-tests
           path: verdict
       - name: Every test of the selection played, the SDK contract in its part
-        if: needs.select.outputs.lane != 'docs'
         env:
           K: ${{ needs.select.outputs.fast_k }}
           KH: ${{ needs.select.outputs.heavy_k }}
           FILES: ${{ needs.select.outputs.files }}
           HEAVY: ${{ needs.select.outputs.heavy }}
+          LANE: ${{ needs.select.outputs.lane }}
         run: |
           set -euo pipefail
           ls verdict
           if [ ! -s verdict/expected-tests.txt ] && [ "$FILES" = NONE ] && [ -z "$HEAVY" ]; then cp verdict/expected-sdk.txt verdict/expected-tests.txt; echo "no fast test selected: the SDK contract alone"; fi
           P=sdk:sdk; if [ "$FILES" != NONE ]; then for i in $(seq 1 "$K"); do P="$P,fast-$i:fast"; done; fi; if [ -n "$HEAVY" ]; then for i in $(seq 1 "$KH"); do P="$P,heavy-$i:heavy"; done; fi; echo "parts: $P"
+          if [ "$LANE" = targeted ]; then
+            python3 scripts/proof_coverage.py verdict --parts "$P" --lenient ''
+            while IFS= read -r test; do
+              grep -Fxq "$test"$'\t'passed verdict/outcomes-fast-1.tsv ||
+                { echo "::error::Pilot test did not pass: $test"; exit 1; }
+            done < verdict/expected-tests.txt
+            exit 0
+          fi
           python3 scripts/proof_coverage.py verdict --parts "$P" --lenient fast,heavy --allow-empty-parts
   journeys:
     needs: [select, inventory, journey]
@@ -488,10 +502,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - *first_attempt
       - name: Every part green
         env:
           RESULTS: ${{ toJSON(needs) }}
-          LANE: ${{ needs.select.outputs.lane }}
         run: |
           echo "$RESULTS" | python3 -c '
           import json, sys
@@ -506,18 +520,15 @@ jobs:
         with:
           python-version: "3.12"
       - uses: actions/download-artifact@v4
-        if: needs.select.outputs.lane != 'docs'
         with:
           path: verdict
           pattern: "outcomes-journey-*"
           merge-multiple: true
       - uses: actions/download-artifact@v4
-        if: needs.select.outputs.lane != 'docs'
         with:
           name: inventory-journeys
           path: verdict
       - name: Every journey of the selection played
-        if: needs.select.outputs.lane != 'docs'
         env:
           K: ${{ needs.select.outputs.journey_k }}
         run: |

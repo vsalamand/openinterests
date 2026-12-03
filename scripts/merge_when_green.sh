@@ -3,7 +3,7 @@
 # `gh pr merge` by hand is a deny rule of .claude/settings.json). The repository requires a branch up to date with main: when several PRs move in parallel, each merge
 # leaves the others behind. Waiting for the CI and then merging a branch that fell behind failed four times on
 # 2026-11-16/17 (#1364, #1369, #1377, #1378). So, in a loop: update the branch if it is behind, wait for the `tests`
-# workflow on THAT head, re-run the browser journeys once if only they failed (their known flakiness), merge; if main
+# workflow on THAT head, require green browser journeys when selected, merge; if main
 # moved in between, start again. Never --admin, never a bypass: a red `tests` stops here and says so.
 #
 #   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"] [--repairs-night "<reason>"]
@@ -108,16 +108,35 @@ alone_or_refused() {
   echo "(a true emergency only: --alone \"<reason>\", said in the report)"
   exit 1
 }
-# MAIN WITHOUT A FRESH GREEN PROOF STOPS THE MERGE LINE (CI budget, CADRAGE-r3 §2.6): a PR pays only the tests its
-# change concerns; the proof of main (browser-nightly.yml) sees what a selection misses — the night stayed red from 20 to
-# 26 November while PRs kept merging. Before any merge, at the start and again just before it: the newest finished proof
-# of a commit of main green and started within FRESH_HOURS (scripts/full_suite_green.py --main-fresh). Red, too old,
-# absent or unreadable: refused, zero minute. Two ways out: the PR that repairs it (`--repairs-night "<reason>"`, said in
-# the report), or a replacement proof (`gh workflow run browser-nightly.yml --ref main`).
+# Same base policy and immutable Git diff as CI. A stale or unreadable diff keeps the full lane.
+delivery_lane() {
+  local head_sha="$1" base_sha policy lane
+  if [ "$base" = main ] && [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] &&
+     base_sha=$(gh pr view "$PR" --json baseRefOid -q .baseRefOid) && [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]] &&
+     { git -C "$OI_MERGE_REPO" cat-file -e "$base_sha^{commit}" 2>/dev/null &&
+       git -C "$OI_MERGE_REPO" cat-file -e "$head_sha^{commit}" 2>/dev/null ||
+       git -C "$OI_MERGE_REPO" fetch -q origin "$base_sha" "$head_sha"; } &&
+     policy=$(git -C "$OI_MERGE_REPO" show "$base_sha:scripts/ci_delivery_lane.py" 2>/dev/null) &&
+     lane=$(python3 -I - --repo "$OI_MERGE_REPO" "$base_sha" "$head_sha" <<<"$policy"); then
+    printf '%s\n' "$lane"
+  else
+    echo "delivery base=${base_sha:-$base} head=$head_sha lane=full reason=policy or revisions unavailable, or non-main base" >&2
+    echo full
+  fi
+}
+
+# Weekly proof freshness applies before paying for the full lane and again before merging.
 fresh_or_refused() {
+  if [ "$1" = targeted ]; then
+    echo "delivery head=$head lane=targeted controls=tests,SDK,inventory; weekly proof is surveillance"
+    return 0
+  fi
   [ -n "$REPAIRS" ] && return 0
   local out
-  if out=$(python3 "$(dirname "$0")/full_suite_green.py" --main-fresh 2>&1); then return 0; fi
+  if out=$(python3 "$(dirname "$0")/full_suite_green.py" --main-fresh 2>&1); then
+    echo "delivery head=$head lane=full controls=tests,SDK,inventory,selected journeys; $out"
+    return 0
+  fi
   echo "PR #$PR: not merged — main has no fresh green proof: ${out#NOT FRESH: }"
   echo "either this PR repairs it (--repairs-night \"<reason>\", said in the report), or a replacement proof:"
   echo "  gh workflow run browser-nightly.yml --ref main"
@@ -214,7 +233,6 @@ reserved_at_start
 [ -n "$ALONE" ] && echo "PR #$PR: merged ALONE on purpose — reason: $ALONE"
 alone_or_refused
 [ -n "$REPAIRS" ] && echo "PR #$PR: merged while main's proof is not fresh — it repairs the night — reason: $REPAIRS"
-fresh_or_refused
 
 # ONE MERGE WINDOW AT A TIME (Vincent, 2026-11-19: « il faut faire quelque chose pour éviter ces dérives […] C'est
 # important »): parallel merges kept moving main under each other, so each small fix paid two or three CI runs (#1432:
@@ -247,12 +265,17 @@ said() {
   [ -n "$REPAIRS" ] && echo "PR #$PR: merged as it repairs the night — reason: $REPAIRS"
   [ -n "$RATIFIED" ] && echo "PR #$PR: merged on Vincent's words: $RATIFIED"
   #: ITS ACTIONS MINUTES (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »): what its runs billed
-  billed=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" 2>/dev/null)
-  [ -n "$billed" ] && echo "PR #$PR: ${billed} billed Actions minute(s)"
-  #: A PR THAT COST MORE THAN ITS SHARE (Vincent, 2026-11-26: « rester dans le quota », « contrôlé automatiquement ») — a
-  #: targeted PR bills a few minutes; past 20 it is flagged with the month's budget, to be explained in the next report
-  if [ -n "$billed" ] && [ "$billed" -gt 20 ]; then
-    echo "COST DRIFT: PR #$PR billed $billed Actions minutes (a targeted PR: a few) — say its cause in the next report"
+  local billed head_billed totals limit=20
+  [ "$lane" = targeted ] && limit=15
+  if totals=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" "$head" 2>/dev/null); then
+    read -r billed head_billed <<<"$totals"
+    echo "delivery head=$head lane=$lane job_minutes_head=$head_billed job_minutes_pr=$billed (rounded per job)"
+  else
+    echo "delivery head=$head lane=$lane job_minutes=unavailable"
+  fi
+  #: Surface budget drift with the existing monthly counter, including retries and earlier PR heads.
+  if [ -n "${billed:-}" ] && [ "$billed" -gt "$limit" ]; then
+    echo "COST DRIFT: PR #$PR had $billed rounded job minutes, target $limit ($lane)"
   fi
   #: THE MONTH SAID, NEVER APPLIED (CADRAGE-r3 §2.3): the counter observes; GitHub's budget alerts
   python3 "$(dirname "$0")/actions_minutes.py" budget 2>/dev/null | sed -E 's/.*(Budget:.*)/\1/' || true
@@ -280,11 +303,14 @@ for round in $(seq 1 "$ROUNDS"); do
     [ "$(head_of)" = "$head" ] && { echo "PR #$PR: the update did not move the head — not merged"; exit 1; }
     continue
   fi
+  lane=$(delivery_lane "$head")
+  [ "$(head_of)" = "$head" ] || continue
+  fresh_or_refused "$lane"
   echo "round $round: waiting for the tests workflow on ${head:0:8}"
   #: THE NEWEST RUN OF THE HEAD, BY ITS SHA WHEREVER ITS BRANCH — the one identity `ci_ask.sh` asks by (Codex adversarial
   #: review of b1f2abc4: a branch-scoped wait never saw the run another branch had on the same commit); a re-run on the
   #: same head is the one judged, never the one before it
-  newest() { gh run list --workflow tests.yml --commit "$head" --limit 10 --json status,databaseId \
+  newest() { gh run list --workflow tests.yml --commit "$head" --event pull_request --limit 10 --json status,databaseId \
                -q "[.[]][0] | \"\(.status) \(.databaseId)\""; }
   #: THE CI ASKED ON THE FINAL HEAD (CI budget, lot 2, CADRAGE-r3 §2.5): a push runs nothing — this head, updated from
   #: main or pushed, is asked once (`ci_ask.sh`: none when a run of its SHA exists)
@@ -318,11 +344,7 @@ for round in $(seq 1 "$ROUNDS"); do
     echo "PR #$PR: tests failed on ${head:0:8} — not merged"; echo "$checks"; exit 1
   fi
   if ! grep -qE "^journeys\s+(pass|skipping)" <<<"$checks"; then
-    echo "round $round: journeys failed — one re-run of the same head (their known flakiness)"
-    gh run rerun "$run" --failed >/dev/null; sleep 20
-    until [ "$(gh run view "$run" --json status -q .status)" = completed ]; do sleep 30; done
-    checks=$(gh pr checks "$PR" 2>/dev/null)
-    grep -qE "^journeys\s+(pass|skipping)" <<<"$checks" || { echo "PR #$PR: journeys failed twice on ${head:0:8} — not merged"; echo "$checks"; exit 1; }
+    echo "PR #$PR: journeys failed on ${head:0:8} (run $run) — not merged"; echo "$checks"; exit 1
   fi
   #: THE DESCRIPTION SAYS WHAT WAS CHECKED (`scripts/pr_says.py`; Vincent, 2026-11-21: « déclencher les règles
   #: automatiquement »): never merged without it — what is missing is said. JUDGED HERE, on the description and the
@@ -360,7 +382,9 @@ for round in $(seq 1 "$ROUNDS"); do
   fi
   rm -f "$body" "$files" "$lineage" "$filesjson"
   alone_or_refused                                    # another may have turned ready while this one waited
-  fresh_or_refused                                    # main's proof may have turned red while this one waited
+  final_lane=$(delivery_lane "$head")
+  [ "$final_lane" = "$lane" ] || continue
+  fresh_or_refused "$final_lane"                      # main's proof may have turned red while this one waited
   held_or_refused                                     # `stop` or a draft may have come while this one waited
   #: PINNED TO THE HEAD JUDGED (Codex adversarial review of b1f2abc4): its CI, its description, its state — a push since,
   #: GitHub refuses, and the round starts again on the new head

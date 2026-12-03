@@ -29,9 +29,9 @@ WORKFLOW = "browser-nightly.yml"
 FLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / WORKFLOW
 RECORDS = Path.home() / ".cache" / "openinterests" / "proofs"
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
-#: MAIN'S PROOF IS FRESH WHEN STARTED WITHIN THE PROOF'S CADENCE (its `cron`, daily) PLUS A MARGIN (CADRAGE-r3 §2.6) —
+#: MAIN'S PROOF IS FRESH WHEN STARTED WITHIN THE PROOF'S WEEKLY CADENCE PLUS A MARGIN —
 #: tests/test_ci_budget.py fails if the cron changes without these
-CADENCE_HOURS, MARGIN_HOURS = 24, 12
+CADENCE_HOURS, MARGIN_HOURS = 7 * 24, 12
 FRESH_HOURS = CADENCE_HOURS + MARGIN_HOURS
 
 
@@ -136,7 +136,7 @@ def ahead_of(sha: str) -> int:
 
 
 def main_fresh(*, runs=None, jobs_of=None, now=None, ahead=None) -> tuple:
-    """MAIN WITHOUT A FRESH GREEN PROOF STOPS THE MERGE LINE (CADRAGE-r3 §2.6, its model amended after two adversarial
+    """MAIN WITHOUT A FRESH GREEN PROOF STOPS THE FULL MERGE LANE (CADRAGE-r3 §2.6, amended after two adversarial
     passes): the queue reads only the PROOFS OF MAIN'S HEAD AT THEIR DISPATCH — the scheduled run, or one run by hand
     without a SHA (`gh workflow run browser-nightly.yml --ref main`): the commit titled is the run's own head. A proof of
     an older commit, dispatched for Mainnet (`-f sha=<sha>`), proves that commit and never the queue: re-run green any

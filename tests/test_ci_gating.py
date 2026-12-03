@@ -58,6 +58,9 @@ case "$*" in
   "pr view 7 --json headRefOid -q .headRefOid") cat "$HEAD" ;;
   "pr view 7 --json isDraft -q .isDraft") cat "$DRAFT" ;;
   run\ list*--commit*) [ -n "$UNREAD" ] && exit 1
+                       if [ -n "$DISPATCH_ONLY" ] && [[ "$*" != *"--event pull_request"* ]]; then
+                         echo '[{"databaseId": 99, "status": "completed", "event": "workflow_dispatch"}]'; exit 0
+                       fi
                        h=$(cat "$HEAD"); if [ -f "$RUNS/$h" ]; then cat "$RUNS/$h"; else echo '[]'; fi ;;
   "pr ready 7 --undo") echo true > "$DRAFT" ;;
   "pr ready 7") echo false > "$DRAFT"; h=$(cat "$HEAD")
@@ -67,7 +70,7 @@ esac
 """
 
 
-def _ask(tmp_path, head="a" * 40, draft="false", unread=False, delayed=False):
+def _ask(tmp_path, head="a" * 40, draft="false", unread=False, delayed=False, dispatch_only=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir(exist_ok=True)
     (bin_ / "gh").write_text(STUB)
@@ -79,7 +82,8 @@ def _ask(tmp_path, head="a" * 40, draft="false", unread=False, delayed=False):
     log = tmp_path / "log"
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", LOG=str(log), HEAD=str(tmp_path / "head"),
                DRAFT=str(tmp_path / "draft"), RUNS=str(tmp_path / "runs"), UNREAD="1" if unread else "",
-               DELAYED="1" if delayed else "", OI_CI_ASKED=str(tmp_path / "asked"))
+               DELAYED="1" if delayed else "", DISPATCH_ONLY="1" if dispatch_only else "",
+               OI_CI_ASKED=str(tmp_path / "asked"))
     done = subprocess.run(["bash", str(ASK), "7"], env=env, capture_output=True, text=True, timeout=30)
     calls = log.read_text().splitlines() if log.exists() else []
     log.unlink(missing_ok=True)
@@ -115,6 +119,11 @@ def test_the_merge_script_asks_on_the_final_head():
     merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
     assert 'ci_ask.sh" "$PR"' in merge
     assert merge.index('ci_ask.sh" "$PR"') < merge.index('until [ "$(newest | cut -d\' \' -f1)" = completed ]')
+
+
+def test_diagnostic_dispatch_cannot_deduplicate_the_pr_request(tmp_path):
+    done, calls = _ask(tmp_path, dispatch_only=True)
+    assert done.returncode == 0 and calls[-2:] == ["pr ready 7 --undo", "pr ready 7"], calls
 
 
 def test_a_request_is_reserved_until_its_run_is_seen(tmp_path):
