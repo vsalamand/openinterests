@@ -19,8 +19,8 @@ from tests.account_scene import mine
 def _scene(tmp_path):
     scene = Scene(tmp_path, kept=False)
     (mine(scene.root) / "profile.json").write_text(json.dumps({"markets": {
-        "columns": _saved(0), "phone": 0, "set_at_ms": 5,
-        "scope": {"tf": "24h", "types": [], "where": []}, "scope_set_at_ms": 7}}))
+        "views": {"view": "overview", "custom": {"overview": {"columns": _saved(0)}}}, "views_set_at_ms": 5,
+        "scope": {"tf": "24h", "types": [], "where": []}, "scope_set_at_ms": 7, "scope_floor": True}}))
     scene.render()
     return scene
 
@@ -34,22 +34,21 @@ def test_the_others_drawn_in_their_place_and_a_gesture_loses_nothing(tmp_path, b
     p.click('[data-col="2"] [data-act="order"]')
     p.wait_for_selector('[data-col="2"] [aria-label="Highest first"]')
     _settled(p)
-    kept = columns.load(scene.root)["columns"]
+    kept = columns.load(scene.root)["custom"]["overview"]["columns"]
     assert columns.is_ideas(kept[0]) and kept[2]["order"] == "highest" and cols() == [1, 2, 3]
     _same_as_the_server(p, scene)
 
 
 @pytest.mark.journey
-def test_a_phone_lands_on_the_first_column_drawn_and_its_switcher_lists_only_those(tmp_path, browser):
+def test_a_phone_lands_on_a_column_drawn_and_its_chips_list_only_those(tmp_path, browser):
     scene = _scene(tmp_path)
     p = _open(browser, scene.serve(), width=400)
     shown = lambda: [i for i in range(4) if p.is_visible(f'[data-col="{i}"]')]      # noqa: E731
-    assert shown() == [1]
-    p.click('[data-col="1"] [data-act="menu"]')
-    assert p.locator(".cpop [data-sw]:not([data-sw=add]):not([data-sw=edit])").all_inner_texts() == [
-        "Open interest %\n✓", "Price %", "Funding rate %"]
-    p.click('.cpop [data-sw="3"]')
-    p.wait_for_selector('[data-col="3"] .ctn:text("Funding rate %")')
+    assert shown() and shown()[0] in (1, 2, 3)
+    assert [x.split("\n")[0] for x in p.locator("#oichips button").all_inner_texts()] == [
+        "Open interest %", "Price %", "Funding rate %"]
+    p.click('#oichips [data-ct="3"]')
+    p.wait_for_selector('.rd.ph[data-col="3"]')
     assert shown() == [3]
     p.reload()
     assert shown() == [3]

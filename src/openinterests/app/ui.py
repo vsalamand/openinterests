@@ -266,6 +266,7 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
  text-transform:uppercase;color:#7A7A76;border-bottom:1px solid rgba(255,255,255,.06)}
 .row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid rgba(255,255,255,.06)}
 .logo{width:42px;height:42px;border-radius:21px;flex:none;background:#1B1B1F;object-fit:cover}
+.logo.lt{display:inline-flex;align-items:center;justify-content:center;color:var(--oi-soft);font-weight:600;font-size:var(--oi-fs-sm)}
 .mid{flex:1;min-width:0}
 .name{font-size:var(--oi-fs-lg);font-weight:600;display:flex;align-items:center;gap:8px}
 .sub{font-size:var(--oi-fs-sm);color:var(--oi-sub);font-variant-numeric:tabular-nums}
@@ -309,12 +310,14 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .hero{padding:18px 16px 20px}h1{margin:0;font-size:var(--oi-fs-xxl);font-weight:600;letter-spacing:-.015em;line-height:1.1}
 .kpi{margin-top:12px;color:var(--oi-sub)}.kpi .k{font-size:var(--oi-fs-lg)}.note{padding:14px 16px;font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .scancel{font-size:var(--oi-fs-md);color:var(--oi-soft);min-height:44px;display:inline-flex;align-items:center}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom);
+/* Reserve every tab's place even if the browser paints the bar before the last link is parsed. */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+ padding-bottom:env(safe-area-inset-bottom);
  background:var(--oi-bg);border-top:1px solid rgba(255,255,255,.09);z-index:2}
 /* THE BAR'S BACKGROUND GOES ON BELOW IT (Vincent, 2026-11-21: « on voit l'écran sous la barre de navigation du bas »):
    Safari on iOS 26 lifts a fixed bar while its address bar shrinks on scroll; the strip it leaves is the bar's colour */
 nav.tabs::after{content:"";position:absolute;left:0;right:0;top:100%;height:120px;background:inherit}
-nav.tabs a{flex:1;min-height:62px;display:flex;flex-direction:column;align-items:center;
+nav.tabs a{min-height:62px;display:flex;flex-direction:column;align-items:center;
  justify-content:center;gap:4px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 nav.tabs a.on{color:var(--oi-text);font-weight:600}
 nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
@@ -322,6 +325,7 @@ nav.desk{display:none}
 /* A VISITOR'S BROWSER (Vincent, 2026-11-21: « l'onglet portfolio s'affiche brièvement à chaque clic sur une page »): no
    Portfolio tab from the first paint, before its part answers (`VISITOR_JS`) */
 .oi-visitor nav.desk a[href="portfolio/"],.oi-visitor nav.tabs a[href="portfolio/"]{display:none}
+.oi-visitor nav.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* THE TOP BAR (framing 61, N1 · N3 · N4): on a phone the page's name, Search's icon and the account chip; on a desktop
    the three tabs from the content's edge, the Search field with its shortcut, the chip — the network in its menu */
 .top .ttl{font-size:var(--oi-fs-lg);font-weight:600;white-space:nowrap}
@@ -1338,7 +1342,8 @@ if(FX&&R0)window.fetch=function(u,o){var r=FX.apply(this,arguments);
 function markets(p){if(!R0||!p.markets)return;
   //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
   //: landing column, as the server drew them for the account, over whatever the page held (nothing changed here: `own`)
-  if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;delete C.v;delete C.scope_v;delete C.views_v;
+  if(!took){var C=O.config();if(!O.visiting()){C.view=p.markets.config.view||"overview";C.phone=null;}
+    delete C.v;delete C.scope_v;delete C.views_v;
     took=true;}
   R(nd(p));}
 //: A SETTING CHANGED HERE BEFORE ANY PART — a filter or columns saved or under way, a view chosen, back to the opening's
@@ -1364,15 +1369,20 @@ function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;
   if(window.oiTimes)window.oiTimes();
   //: A PAGE OF A SESSION LISTENS TO ITS WALLET (plan A5 §5): another account, chain or a disconnect closes the session
   if(p.session){H.setAttribute("data-account",p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});
-    window.oiNoStop();}}
+    window.oiNoStop();}
+  //: MARKETS' RECORD OF THE SESSION, NOW THAT WHOSE PAGE IT IS IS KNOWN — a session's account, or the single account's
+  //: page without one (Testnet; code review of 8f8ee15a)
+  if(O&&O.owner)O.owner(H.getAttribute("data-account")||"");}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute
-function nobody(){window.oiVisitor(true);if(K){K=null;location.reload();return;}if(NOBODY)return;NOBODY=true;
+function nobody(){window.oiVisitor(true);if(K){K=null;if(O&&O.forget)O.forget();location.reload();return;}if(NOBODY)return;NOBODY=true;
   //: A VISITOR'S CHIP: « Connect », in the chip's place (plan A5 §6, mockup 00) — it opens the Connect window
   [].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s,i){if(i)return s.remove();
     s.replaceWith(frag('<button type="button" class="achip aconn" data-oi-connect>Connect</button>'));});
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
-  if(first&&PG&&PG.fill)PG.fill(null);first=false;off();}
+  if(first&&PG&&PG.fill)PG.fill(null);first=false;off();
+  //: A VISITOR'S OWN RECORD OF THE SESSION, ITS THEME AND ITS PLACE ON MARKETS (M2), now that it is a visitor's
+  if(O&&O.visitor)O.visitor();}
 function failed(){if(first){[].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.style.visibility="hidden";});
     if(PG&&PG.fill)PG.fill(null);first=false;off();}}
 function ask(){var n=++seq,ac=window.AbortController?new AbortController():null,over=false;
@@ -1810,10 +1820,14 @@ function oiLogoName(c){return c.charAt(0)==="k"&&c.indexOf("km:")!==0?c.slice(1)
 function oiLogoNames(c){var out=[],n=oiLogoName(c),i=c.indexOf(":");if(n!==c)out.push(n);
   if(i>0){var t=c.slice(i+1);if(c.slice(0,i)!=="xyz")out.push("xyz:"+t);out.push(oiLogoName(t));}
   return out.filter(function(x,k){return x!==c&&out.indexOf(x)===k;});}
+//: A MARKET WITHOUT A LOGO SHOWS ITS INITIAL (M2, Vincent's remark on MRNA, AVGO, BE: a hole read as missing), in the
+//: logo's grey round — once every name was refused, never a blank
+function oiLogoInitial(i,c){var t=c.slice(c.indexOf(":")+1),s=document.createElement("span");s.className=i.className+" lt";if(i.id)s.id=i.id;
+  s.setAttribute("aria-hidden","true");s.textContent=(oiLogoName(t).charAt(0)||"?").toUpperCase();if(i.parentNode)i.parentNode.replaceChild(s,i);}
 function oiLogoFix(i){if(!i||i.tagName!=="IMG"||!i.classList.contains("logo"))return;
   var m=/\/coins\/([^\/?#]+)\.svg$/.exec(i.src||"");if(!m)return;
   var first=i.dataset.oiFirst||decodeURIComponent(m[1]),k=+(i.dataset.oiTry||0),names=oiLogoNames(first);
-  if(k>=names.length)return;i.dataset.oiFirst=first;i.dataset.oiTry=String(k+1);
+  if(k>=names.length)return oiLogoInitial(i,first);i.dataset.oiFirst=first;i.dataset.oiTry=String(k+1);
   if(!i.dataset.oiLoad){i.dataset.oiLoad="1";i.addEventListener("load",function(){i.style.visibility="";});}
   i.src=i.src.slice(0,m.index)+"/coins/"+encodeURIComponent(names[k]).replace(/%3A/g,":")+".svg";}
 document.addEventListener("error",function(e){oiLogoFix(e.target);},true);

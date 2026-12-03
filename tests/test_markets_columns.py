@@ -48,7 +48,15 @@ def text(html: str) -> str:
 
 #: A PROFILE THAT KEPT THE FORMER DEFAULT SET AND NO FILTER: its « My columns » (metrics mandate §1.5) — a profile that
 #: kept nothing opens on Overview with the initial filter (`tests/test_markets_views.py`)
-MINE = {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0, "scope": {"tf": "24h", "types": [], "where": []}}
+#: « MY COLUMNS » RETIRED (M2, Vincent 2026-11-30): THE SAME SET KEPT AS THE USER'S OWN OVERVIEW — a theme he changed, the
+#: columns' mechanics unchanged
+def theme(cols, scope=None, view="overview") -> dict:
+    """A profile whose theme `view` the user changed to `cols`, with its bar (none active by default)."""
+    return {"view": view, "custom": {view: {"columns": [dict(c) for c in cols]}},
+            "scope": scope or {"tf": "24h", "types": [], "where": []}}
+
+
+MINE = theme(columns.DEFAULT)
 
 
 def board(**k):
@@ -127,7 +135,8 @@ def test_the_default_set_open_interest_first_each_title_its_unit_and_window():
     assert [x[1] for x in heads] == ["", "", "", "%/yr"]
     assert page.count('aria-label="Lowest first"') == 1 and page.count('aria-label="Highest first"') == 3
     assert "Updated " in page and '>2:41<' in page
-    assert page.count('data-act="add"') == 1
+    #: FOUR COLUMNS AT MOST (M2): « + Column » only under them
+    assert page.count('data-act="add"') == 0
 
 
 def test_the_open_interest_column_lists_every_market_its_share_under_and_its_type_keeps_its_own():
@@ -137,7 +146,7 @@ def test_the_open_interest_column_lists_every_market_its_share_under_and_its_typ
     assert "5 markets" in text(first) and "Hyperliquid" not in text(first)
     total = sum(D(v[0]) * D(v[1]) for v in CAP["ctx"].values())
     assert columns.pct(D("30000") * D("100000") / total * 100) in first
-    gold = board(config={"columns": [{"metric": "oi", "order": "highest", "type": "Commodities"}], "phone": 0})
+    gold = board(config=theme([{"metric": "oi", "order": "highest", "type": "Commodities"}]))
     assert re.findall(r'data-coin="([^"]+)"', gold.split('<script id="oidata"')[0]) == ["xyz:GOLD"]
 
 
@@ -152,17 +161,17 @@ def test_figures_as_the_market_shows_them_no_space_before_percent():
 
 
 def test_a_named_column_says_its_name_and_its_metric_under_it():
-    page = board(config={"columns": [SQUEEZE], "phone": 0})
+    page = board(config=theme([SQUEEZE]))
     assert '<span class="ctn">Squeeze watch</span>' in page
     assert '<div class="chd2"><span class="cmeta">Volume %</span>' in page
     assert '<button type="button" class="cbtn on" data-act="filter"' in page
-    assert "1 market</div>" in page.split('<script id="oidata"')[0]
+    assert '<span class="fn">1 market</span>' in page.split('<script id="oidata"')[0]
 
 
 def test_fifty_rows_at_most_the_count_beside():
     ctx = {f"C{i:03d}": [str(100 + i), "1", "1", "0.00001", "1000"] for i in range(60)}
-    page = columns.board({"t_ms": 1, "ctx": ctx}, config={"columns": [columns.DEFAULT[0]], "phone": 0}).split("<script")[0]
-    assert page.count('class="row cr"') == 50 and '<div class="rfoot">50 of 60</div>' in page
+    page = columns.board({"t_ms": 1, "ctx": ctx}, config=theme([columns.DEFAULT[0]])).split("<script")[0]
+    assert page.count('class="row cr"') == 50 and '<div class="rfoot"><span class="fm">50 of 60</span></div>' in page
 
 
 def test_each_row_its_state_as_a_tag_its_trade_page_and_its_live_price():
@@ -212,10 +221,11 @@ def test_anything_else_is_refused(bad):
 
 def test_kept_in_the_profile_and_read_back_the_default_without(tmp_path):
     assert columns.load(tmp_path) == columns.default()
-    columns.save(tmp_path, {"columns": [SQUEEZE], "phone": 0}, at_ms=5)
+    columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": [SQUEEZE]}}}, at_ms=5)
     doc = json.loads((mine(tmp_path) / "profile.json").read_text())
-    assert doc["markets"]["set_at_ms"] == 5 and columns.load(tmp_path)["columns"][0]["name"] == "Squeeze watch"
-    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": {"columns": "?"}}))
+    assert doc["markets"]["views_set_at_ms"] == 5
+    assert columns.view_columns(columns.load(tmp_path))[0]["name"] == "Squeeze watch"
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": {"views": "?"}}))
     assert columns.load(tmp_path) == columns.default()
 
 
@@ -224,9 +234,10 @@ def test_the_desk_keeps_the_columns_and_refuses_a_bad_one(tmp_path):
     desk = Desk.__new__(Desk)
     desk.service = type("S", (), {"_momentum": tmp_path})()
     desk.clock = lambda: 7
-    assert desk.set_columns({"columns": [SQUEEZE], "phone": 0})[0] == 200
-    assert columns.load(tmp_path)["columns"][0]["metric"] == "volume_change"
-    code, out = desk.set_columns({"columns": [{"metric": "oi", "where": [{"metric": "oi", "op": "x", "v": ["1"]}]}]})
+    assert desk.set_columns({"view": "trend", "custom": {"trend": {"columns": [SQUEEZE]}}})[0] == 200
+    assert columns.view_columns(columns.load(tmp_path))[0]["metric"] == "volume_change"
+    code, out = desk.set_columns({"view": "trend", "custom": {"trend": {"columns": [
+        {"metric": "oi", "where": [{"metric": "oi", "op": "x", "v": ["1"]}]}]}}, "views_v": columns.load(tmp_path)["views_v"]})
     assert code == 400 and out["ok"] is False
 
 
@@ -263,13 +274,13 @@ def test_the_capture_reads_hyperliquid_s_categories_and_none_unread():
 
 def test_the_facts_pass_s_metrics_their_unit_their_tone_their_source():
     cols = [{"metric": "rsi", "order": "highest", "window": "4h"}, {"metric": "spot_cvd", "order": "highest", "window": "24h"}]
-    rsi = board(config={"columns": cols, "phone": 0, "scope": {"tf": "4h", "types": [], "where": []}}).split('data-col="1"')[0]
-    page = board(config={"columns": cols, "phone": 0})
-    assert re.search(r'data-coin="BTC">.*?<div class="px cv">61.2</div>', rsi) and '<div class="rfoot">1 market</div>' in rsi
+    rsi = board(config=theme(cols, {"tf": "4h", "types": [], "where": []})).split('data-col="1"')[0]
+    page = board(config=theme(cols))
+    assert re.search(r'data-coin="BTC">.*?<div class="px cv">61.2</div>', rsi) and '<span class="fn">1 market</span>' in rsi
     cvd = page.split('data-col="1"')[1]
     assert '<div class="px cv pos">+$1.2M</div>' in cvd and '<div class="px cv neg">−$2.1M</div>' in cvd
     #: NO VENUE IN CLEAR AT A FOOT (Vincent, 2026-12-01: « cache les toujours derrière des i »)
-    assert '<div class="rfoot">2 markets</div>' in cvd
+    assert '<div class="rfoot"><span class="fn">2 markets</span></div>' in cvd
 
 
 
@@ -284,6 +295,8 @@ def test_a_column_s_source_is_kept_and_its_values_are_that_source_s_its_foot_nam
     t = columns.facts(CAP, BASES, FACTS)
     assert columns.value(t["WIF"], "funding", "%/yr", "Binance") == D("0.00003") * 8760 * 100
     assert columns.value(t["SUI"], "funding", "%/yr", "Binance") is None             # not read there: absent
-    page = board(config={"columns": [dict(spec["columns"][0], order="highest")], "phone": 0})
-    assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"] and '<div class="rfoot">2 markets</div>' in page
+    page = board(config=theme([dict(spec["columns"][0], order="highest")]))
+    #: ITS FOOT NAMES NO VENUE; THE MARKETS THAT SOURCE DOES NOT READ COUNTED (M2: « not read » at every column's foot)
+    assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"]
+    assert '<div class="rfoot"><span class="fn">2 markets</span><span class="fu">3 not read</span></div>' in page
     assert '<div class="px cv pos">26.3%</div>' in page                     # the figure alone (2026-12-01)

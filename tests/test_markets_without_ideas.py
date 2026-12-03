@@ -30,9 +30,10 @@ def _saved(at: int) -> list:
 
 def _keep(tmp_path, at: int, where: str, phone: int = 0) -> list:
     saved = _saved(at)
-    markets = ({"columns": saved, "phone": phone, "set_at_ms": 5} if where == "mine" else
-               {"views": {"view": "explore", "custom": {"explore": {"columns": saved}}}, "views_set_at_ms": 6})
-    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": dict(markets, scope=NO_FILTER, scope_set_at_ms=7)}))
+    #: « MY COLUMNS » AND EXPLORE RETIRED (M2): a column of ideas kept in a theme the user changed
+    markets = {"views": {"view": where, "custom": {where: {"columns": saved}}}, "views_set_at_ms": 6}
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": dict(
+        markets, scope=NO_FILTER, scope_set_at_ms=7, scope_floor=True)}))
     return saved
 
 
@@ -50,9 +51,8 @@ def _sections(page: str) -> list:
 
 
 def test_no_view_the_product_proposes_holds_a_column_of_ideas_nor_offers_one(tmp_path):
-    got = dict(columns.load(tmp_path), view="explore")        # one gesture from the opening, Overview (2026-11-21)
-    assert [columns.title(c) for c in columns.view_columns(got)] == [
-        "Spot buying, perps selling", "OI rising as price falls", "Heavy volume"]
+    got = columns.load(tmp_path)
+    assert [columns.title(c) for c in columns.view_columns(got)] == ["Gainers", "Losers", "Most traded", "Heavy volume"]
     assert not any(columns.is_ideas(c) for v in columns.PROPOSED.values() for c in v)
     page = _board(dict(got, scope=NO_FILTER))
     assert 'class="rd ideas' not in page and columns.TRADE_IDEAS not in page.split('<script id="oidata"')[0]
@@ -60,7 +60,7 @@ def test_no_view_the_product_proposes_holds_a_column_of_ideas_nor_offers_one(tmp
     assert '"__all"' not in columns.SCRIPT and "<span>Ideas</span>" not in columns.SCRIPT
 
 
-@pytest.mark.parametrize("where", ["mine", "explore"])
+@pytest.mark.parametrize("where", ["overview", "flows"])
 @pytest.mark.parametrize("at", [0, 1, 3], ids=["first", "middle", "last"])
 def test_a_kept_column_of_ideas_is_set_aside_the_others_in_their_place(tmp_path, at, where):
     saved = _keep(tmp_path, at, where)
@@ -71,17 +71,18 @@ def test_a_kept_column_of_ideas_is_set_aside_the_others_in_their_place(tmp_path,
     assert _sections(page) == want
     #: NOTHING REWRITTEN NOR LOST: the file as it was; the setting the page's script saves from still holds the column
     assert (mine(tmp_path) / "profile.json").read_bytes() == before
-    kept = cfg["columns"] if where == "mine" else cfg["custom"]["explore"]["columns"]
+    kept = cfg["custom"][where]["columns"]
     assert [columns.is_ideas(c) for c in kept] == [columns.is_ideas(s) for s in saved]
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
     assert data["config"] == json.loads(json.dumps(cfg))
-    #: ON A PHONE, THE SWITCHER COUNTS THE COLUMNS DRAWN: « 1/3 » to « 3/3 »
-    assert re.findall(r'<span class="nth">(\d/\d)</span>', page) == ["1/3", "2/3", "3/3"]
+    #: ON A PHONE, THE CHIPS ARE THE COLUMNS DRAWN (M2)
+    chips = page.split('<div class="csw" id="oichips">')[1].split("</div>")[0]
+    assert re.findall(r'data-ct="(\d)"', chips) == [str(i) for i, s in enumerate(saved) if not columns.is_ideas(s)]
 
 
 @pytest.mark.parametrize("at", [0, 1, 3], ids=["first", "middle", "last"])
 def test_a_kept_from_link_opens_the_column_it_named_and_the_ideas_place_a_valid_one(tmp_path, at):
-    saved = _keep(tmp_path, at, "mine")
+    saved = _keep(tmp_path, at, "overview")
     shown = columns.view_columns(columns.load(tmp_path))
     assert len(shown) == len(saved) and not any(columns.is_ideas(c) for c in shown)
     first = next(s for s in saved if not columns.is_ideas(s))
@@ -90,25 +91,27 @@ def test_a_kept_from_link_opens_the_column_it_named_and_the_ideas_place_a_valid_
 
 
 def test_a_view_of_ideas_alone_opens_no_column(tmp_path):
-    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": {"columns": [IDEA], "phone": 0, "set_at_ms": 5}}))
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": {"views": {"view": "overview", "custom": {
+        "overview": {"columns": [IDEA]}}}, "views_set_at_ms": 5}}))
     cfg = columns.load(tmp_path)
     assert columns.view_columns(cfg) == [] and _sections(_board(dict(cfg, scope=NO_FILTER))) == []
 
 
 def test_a_phone_lands_on_the_first_column_with_rows_never_on_the_one_set_aside(tmp_path):
-    _keep(tmp_path, 0, "mine", phone=0)
+    _keep(tmp_path, 0, "overview", phone=0)
     page = _board(columns.load(tmp_path))
-    assert '<section class="rd ph" data-col="1">' in page and 'data-col="0"' not in page
-    assert columns.landing([IDEA, A], 0, lambda s: False) == 1
-    assert columns.landing([IDEA, A, B], 0, lambda s: s is B) == 2
+    #: THE FULLEST OF THE COLUMNS DRAWN (M2's landing), never the one set aside
+    assert '<section class="rd ph" data-col="0"' not in page and 'data-col="0"' not in page.split('id="oichips"')[1]
+    assert re.search(r'<section class="rd ph" data-col="[123]">', page)
 
 
 def test_an_asset_opened_from_a_kept_link_shows_the_column_it_named(tmp_path, sdk_types):
     from tests.test_asset_page import scene
     s = scene(tmp_path)
     saved = _saved(0)
-    (mine(s.root) / "profile.json").write_text(json.dumps({"markets": {"columns": saved, "phone": 0, "set_at_ms": 5,
-                                                                 "scope": NO_FILTER, "scope_set_at_ms": 7}}))
+    (mine(s.root) / "profile.json").write_text(json.dumps({"markets": {
+        "views": {"view": "overview", "custom": {"overview": {"columns": saved}}}, "views_set_at_ms": 5,
+        "scope": NO_FILTER, "scope_set_at_ms": 7, "scope_floor": True}}))
 
     def left(origin):                       # the pane's column and the index its rows link with, ready with the page
         s.desk.asset_pane("avax", origin)

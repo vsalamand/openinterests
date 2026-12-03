@@ -2245,7 +2245,7 @@ class Desk:
             return {"net": network.current()}
         return {"net": t.net, "agent": t._state(who).agent(), "now_ms": t._ms(), "revoke": relay.REVOKE[t.net]}
 
-    def asset_page(self, slug, origin=None, trade=None, idea=None, closed=None) -> "str | None":
+    def asset_page(self, slug, origin=None, trade=None, idea=None, closed=None, *, visit=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
         minute's render says of each market, the asset's state; None for an address that names no market. FOR NOBODY
         (plan A3, lot 3; `account_files.nobody`, the route's own pass): the market's alone — the same bytes for every
@@ -2263,7 +2263,8 @@ class Desk:
         with self.service.display_reads(), (nullcontext() if common else
                                              ui.account(self._account(), profile.risk_steps(root))):
             self._prime(coin)
-            page = (self._common_asset_page(coin, root, origin, idea, trade is not None or closed is not None) if common else
+            page = (self._common_asset_page(coin, root, origin, idea, trade is not None or closed is not None, visit=visit)
+                    if common else
                     self._asset_page(coin, root, origin, trade, idea, closed))
         return ui.seed_now(page, int(self.clock() * 1000))
 
@@ -2325,7 +2326,7 @@ class Desk:
                                pane_url=(None if from_ideas or left[1] is not None else
                                          f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"))
 
-    def _common_asset_page(self, coin, root, origin, idea, on_trade=False) -> str:
+    def _common_asset_page(self, coin, root, origin, idea, on_trade=False, *, visit=None) -> str:
         """THE ASSET'S PAGE FOR NOBODY (plan A3, lot 3): the market's alone — its header, chart, Data, ideas — at the
         product's setting; its ticket a preparation's place, its tabs empty, its Markets column read apart, all blurred
         and inert until the account's view fills them. Nothing of an account read: no personal file, no account's read."""
@@ -2367,17 +2368,18 @@ class Desk:
                                    order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
                                    prev_day=self._now_prev_day(coin),
                                    pane_url=(None if from_ideas else
-                                             f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"),
+                                             f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"
+                                             + columns.visit_query(visit)),
                                    common=True, on_trade=on_trade, signal=signal, context=context)
 
-    def asset_pane(self, coin, origin=None) -> dict:
+    def asset_pane(self, coin, origin=None, *, visit=None) -> dict:
         """THE ASSET PAGE'S MARKETS COLUMN, READ APART (`PANE_PATH`): the same column the page carries when its figures
         are ready (`asset_page.market_pane`) — computed now, kept for the minute. ITS READS THE PAGES' SHARED ONES (Codex
         adversarial review of befc375f: a visitor's column read Testnet's listing at each request), as the page's own."""
         with self.service.display_reads():
-            return self._asset_pane(coin, origin)
+            return self._asset_pane(coin, origin, visit=visit)
 
-    def _asset_pane(self, coin, origin) -> dict:
+    def _asset_pane(self, coin, origin, *, visit=None) -> dict:
         from openinterests.app import asset_page
         from openinterests.app import columns
         root = Path(self.service._momentum)
@@ -2403,7 +2405,7 @@ class Desk:
         return {"html": asset_page.market_pane(coin, capture=cap, config=columns.default() if nobody else columns.load(root),
                                                 origin=o,
                                                 states=dict(seen.get("words") or {}), hrefs=dict(seen.get("hrefs") or {}),
-                                                table=table, per=per, now_ms=now_ms, ideas=ideas)}
+                                                table=table, per=per, now_ms=now_ms, ideas=ideas, visit=visit)}
 
     def _now_px(self, coin) -> "tuple | None":
         """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
@@ -4546,10 +4548,11 @@ def _handler(desk: Desk):
                                     return 200, _kept_page(desk, key)
                             began = _duty_clock()                       # the render's own time, never the lock's
                             try:
+                                *_, visit = key
                                 page = lambda: desk.asset_page(
                                     (q.get("slug") or [""])[0], (q.get("from") or [None])[0],
                                     (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
-                                    (q.get("closed") or [None])[0])
+                                    (q.get("closed") or [None])[0], **({"visit": visit} if visit else {}))
                                 #: `profile=1` writes this page's costliest functions to the service's journal
                                 with _lap("page"):
                                     text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
@@ -4726,9 +4729,11 @@ def _handler(desk: Desk):
             if url.path == asset_page_facts_path():
                 return self._send(200, desk.markets_facts())
             if url.path == PANE_PATH:
+                from openinterests.app import columns
                 q = parse_qs(url.query)
                 try:
-                    return self._send(200, desk.asset_pane((q.get("coin") or [None])[0], (q.get("from") or [None])[0]))
+                    return self._send(200, desk.asset_pane((q.get("coin") or [None])[0], (q.get("from") or [None])[0],
+                                                          visit=columns.market_visit(q)))
                 except Exception:                                   # noqa: BLE001 — the page reads it again
                     log.exception("web asset pane %s", url.query)
                     return self._send(500, {"html": None})
@@ -4953,8 +4958,8 @@ def _duty_clock() -> float:
 def _page_key(desk, q: dict) -> "tuple | None":
     """THE PAGE'S KEY, WHAT ITS RENDER READS (security review of the duty ceiling: arbitrary values never force a fresh
     render): the market the address names (`coin_of`; None: no page), the column it was opened from as the render reads
-    it (a number, « ideas », else none), whether a trade is named (the page for nobody reads only that), the idea —
-    the first value of each, any other parameter ignored."""
+    it (a number, « ideas », else none), whether a trade is named, the idea, and the canonical Markets visit."""
+    from openinterests.app import columns
     first = {k: (q.get(k) or [None])[0] for k in PAGE_KEYS}
     coin = desk.coin_of(first["slug"] or "")
     if coin is None:
@@ -4965,7 +4970,8 @@ def _page_key(desk, q: dict) -> "tuple | None":
             origin = int(origin) if origin not in (None, "") else None
         except (TypeError, ValueError):
             origin = None
-    return coin, origin, first["trade"] is not None or first["closed"] is not None, (first["idea"] or None) and first["idea"][:80]
+    return (coin, origin, first["trade"] is not None or first["closed"] is not None,
+            (first["idea"] or None) and first["idea"][:80], columns.market_visit(q))
 
 
 def _pages(desk) -> dict:

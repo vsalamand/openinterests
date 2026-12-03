@@ -23,7 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REFS = ("tests/fixtures/momentum/web", "tests/fixtures/manual/web", "tests/fixtures/strategies/web",
-        "tests/fixtures/momentum/journeys", "tests/fixtures/strategies_ideas/web", "tests/fixtures/ideas/web")
+        "tests/fixtures/momentum/journeys", "tests/fixtures/strategies_ideas/web", "tests/fixtures/ideas/web",
+        "tests/fixtures/home/web")
 #: A PAGE'S ACCOUNT PART AND ITS ASSET'S VIEW, AS ITS SCENE WROTE THEM (plan A3, lot 0): beside each reference, its
 #: `/api/*` answers — `{"/api/account/part": {…}, …}` —; a route it does not name is not found
 DOUBLE = ".part.json"
@@ -31,7 +32,9 @@ DOUBLE = ".part.json"
 WAITING = "document.documentElement.getAttribute('data-oi-part')==='wait'"
 #: THE MENUS A PAGE OFFERS, EACH SHOT OPEN — the first one visible at the width; a column's on Markets (an asset's left
 #: pane opens its menu once the whole facts are read from the desk, `columns.PANE_SCRIPT`: no double holds them)
-MENUS = (("chip", ".achip"), ("filters", "#oifilters button"), ("column", '.gfh ~ .board [data-act="menu"]'))
+#: ON A PHONE, A COLUMN'S EDITOR IS ITS OPEN CHIP'S ▾ (Markets M2): the first visible of the two
+MENUS = (("chip", ".achip"), ("filters", "#oifilters button"),
+         ("column", '.gfh ~ .board [data-act="menu"], #oichips button.on'))
 #: A MENU OPEN: the app's one menu and sheet (`.cpop`: the chip's sheet, the filters', a column's)
 OPEN = ".cpop"
 #: THE RUN'S RECORD, beside its images: complete or not, the images it took — `diff` compares complete runs only

@@ -1613,13 +1613,16 @@ read();})();"""
 
 
 def market_pane(coin: str, *, capture, config, origin: "int | None", states: dict, hrefs: dict, table: dict, per,
-                now_ms: int, ideas=None) -> str:
+                now_ms: int, ideas=None, visit: "tuple | None" = None) -> str:
     """THE ASSET'S MARKETS COLUMN, the left pane — with the page when its figures are ready, else read apart by the
     browser (`pane_url`, the desk's `asset_pane`): one function, the same column either way. ITS ROWS ON THE CAPTURE'S
     NETWORK, MAINNET, AS MARKETS SHOWS THEM (audit of 2026-11-21: Testnet's prices beside Mainnet's metrics, unlabelled)
     — the page's Testnet prices are its header's and its ticket's."""
     stale = columns.is_stale(capture, now_ms)
     cfg = config or columns.default()
+    if visit is not None:
+        view, types = visit
+        cfg = dict(cfg, view=view, scope=dict(cfg["scope"], types=list(types)))
     #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): the one the row was opened from
     shown = columns.view_columns(cfg)
     i = origin if origin is not None and 0 <= origin < len(shown) else 0
@@ -1638,10 +1641,10 @@ def market_pane(coin: str, *, capture, config, origin: "int | None", states: dic
                                         if columns.is_ideas(shown[i]) else
                                         columns.column(table, shown[i], states=states, hrefs=hrefs,
                                                        index=i, here=coin,
-                                                       scope=cfg.get("scope"), cats_read=cats)) if shown else "")
+                                                       scope=columns.scope_of(cfg), cats_read=cats, visit=visit)) if shown else "")
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, per=per,
                                       cats_read=cats, stale=stale, late_at=columns.late_at(capture),
-                                      ideas=live, strategies=strategies, untraded=untraded, full=FACTS_PATH)
+                                      ideas=live, strategies=strategies, untraded=untraded, full=FACTS_PATH, visit=visit)
             + f"<script>{markets_filters.SCRIPT}</script></aside>")
 
 

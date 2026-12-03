@@ -22,7 +22,9 @@ CRYPTO_BIG = {"tf": "24h", "types": ["Crypto"],
 #: THE BAR LEFT EMPTY, AND « MY COLUMNS » KEPT WITH THE FORMER DEFAULT SET (metrics mandate §1.5, 2da1addd): a profile
 #: that kept nothing opens on Explore with the initial filter instead
 EMPTY = {"tf": "24h", "types": [], "where": []}
-MINE = dict(columns.default(), mine=True, view="mine", scope=EMPTY)
+#: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Overview
+MINE = dict(columns.default(), view="overview", custom={"overview": {"columns": [dict(c) for c in columns.DEFAULT]}},
+            scope=EMPTY)
 
 
 def coins(rows):
@@ -100,9 +102,9 @@ def test_the_board_ranks_within_the_scope_and_the_page_carries_it():
 
 
 def test_no_scope_changes_nothing():
-    #: the profile that kept nothing opens with no filter (Vincent, 2026-11-21: « il faut que ce soit sur tous les
-    #: markets », « Aucun filtre actif par défaut »)
-    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": []}
+    #: the profile that kept nothing opens on every type (Vincent, 2026-11-21: « il faut que ce soit sur tous les
+    #: markets »), the floor its one filter (M2, decided 2026-11-30: « Volume 24h from $5M »)
+    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": [columns.FLOOR]}
     t = columns.facts(CAP, BASES, FACTS)
     for spec in columns.DEFAULT:
         assert columns.ranked(t, spec) == columns.ranked(t, spec, scope=EMPTY)
@@ -127,16 +129,17 @@ def test_a_scope_is_cleaned_and_anything_else_refused():
             columns.clean_scope(bad)
 
 
-def test_the_scope_and_the_columns_are_kept_apart_neither_erases_the_other(tmp_path):
-    columns.save(tmp_path, {"columns": [columns.DEFAULT[0]], "phone": 0}, at_ms=5)
+def test_the_scope_and_the_themes_are_kept_apart_neither_erases_the_other(tmp_path):
+    columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": [columns.DEFAULT[0]]}}}, at_ms=5)
     columns.save_scope(tmp_path, CRYPTO_BIG, at_ms=6)
     got = columns.load(tmp_path)
-    assert got["scope"]["types"] == ["Crypto"] and len(got["columns"]) == 1
-    #: saving the columns keeps the scope; saving the scope keeps the columns
-    columns.save(tmp_path, {"columns": list(columns.DEFAULT), "phone": 0, "v": got["v"]}, at_ms=7)
+    assert got["scope"]["types"] == ["Crypto"] and len(columns.view_columns(got)) == 1
+    #: saving the themes keeps the scope; saving the scope keeps the themes
+    columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": list(columns.DEFAULT)}},
+                            "views_v": got["views_v"]}, at_ms=7)
     assert columns.load(tmp_path)["scope"]["types"] == ["Crypto"]
     columns.save_scope(tmp_path, {"tf": "4h", "types": [], "where": [], "v": columns.load(tmp_path)["scope_v"]}, at_ms=8)
-    assert len(columns.load(tmp_path)["columns"]) == 4
+    assert len(columns.view_columns(columns.load(tmp_path))) == 4
 
 
 def test_an_older_version_is_refused_never_written(tmp_path):
@@ -148,12 +151,14 @@ def test_an_older_version_is_refused_never_written(tmp_path):
     with pytest.raises(columns.Stale):
         columns.save_scope(tmp_path, {"tf": "1h", "types": ["Stocks"], "where": [], "v": seen}, at_ms=12)   # the phone
     assert columns.load(tmp_path)["scope"]["tf"] == "4h"
-    #: the columns the same way: kept at 13, a page that saw nothing — or an older version — is refused
-    columns.save(tmp_path, {"columns": [columns.DEFAULT[0]], "phone": 0}, at_ms=13)
+    #: the themes the same way: kept at 13, a page that saw nothing — or an older version — is refused
+    one = {"view": "overview", "custom": {"overview": {"columns": [columns.DEFAULT[0]]}}}
+    columns.save(tmp_path, one, at_ms=13)
     for old in (None, 1):
         with pytest.raises(columns.Stale):
-            columns.save(tmp_path, {"columns": list(columns.DEFAULT), "phone": 0, "v": old}, at_ms=14)
-    assert len(columns.load(tmp_path)["columns"]) == 1
+            columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": list(columns.DEFAULT)}},
+                                    "views_v": old}, at_ms=14)
+    assert len(columns.view_columns(columns.load(tmp_path))) == 1
 
 
 def test_an_unreadable_setting_is_never_overwritten_silently(tmp_path):
@@ -202,18 +207,19 @@ def test_the_script_ranks_within_the_scope_exactly_as_the_server(tmp_path, brows
 def test_another_device_s_save_wins_the_old_page_is_refused_and_shows_it(tmp_path, browser):
     scene = Scene(tmp_path)                                   # « My columns » kept: the former default set
     p = _open(browser, scene.serve())
-    #: THE OTHER DEVICE: Funding rate % highest first, saved since this page loaded — the columns, as a page sends them
+    #: THE OTHER DEVICE: Funding rate % highest first, saved since this page loaded — the theme, as a page sends it
     kept = columns.load(scene.root)
-    other = {"columns": kept["columns"], "phone": kept["phone"], "v": kept["v"]}
-    other["columns"][3]["order"] = "highest"
+    cols = columns.view_columns(kept)
+    cols[3]["order"] = "highest"
+    other = {"view": "overview", "custom": {"overview": {"columns": cols}}, "views_v": kept["views_v"]}
     scene.desk.clock = lambda: 2
     assert scene.desk.set_columns(other)[0] == 200
     #: THIS PAGE, STILL ON THE OLD VERSION: its tap is refused; it shows what is kept, the other device's order
     p.click('[data-col="0"] [data-act="order"]')
     p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
     _settled(p)
-    kept = columns.load(scene.root)
-    assert kept["columns"][3]["order"] == "highest" and kept["columns"][0]["order"] == "highest"
+    kept = columns.view_columns(columns.load(scene.root))
+    assert kept[3]["order"] == "highest" and kept[0]["order"] == "highest"
     _same_as_the_server(p, scene)
 
 

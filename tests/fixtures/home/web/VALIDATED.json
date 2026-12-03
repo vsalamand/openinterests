@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "68ac9a7c4e67cc3364fd1e5cf291bd2568ec26df73eb0e130190e6a3f52fc0f9",
-  "home-one": "3958ae2fbfbc4c46377b329915180a639b7b715b8a5550522b5fed0e48193b58",
-  "home-out": "cc5d2e41dd59af29c972fcd5202d2edf2dbc112151b8675169f290e2035d1c82",
-  "home-several": "617ceb27d24e59814d12f5221cf762ec978039727fa14db3e760e1a834f18347",
-  "home-stale": "f6f552b0faa572456536aa5d1e4e8bde6bdc13c16023d17619d7d20451a49c5b",
-  "home-watching": "741d19e9e6c1192527729b930f4dc2ee003070f1f2ab6166689ed39f49a9e033"
+  "home-none": "33dd76915cf6d328e098331dddfa5f59fe748570543263a082adcbfa9fbb9612",
+  "home-one": "1ba12ad2e69b97d9411581718244220fe4263eac28756c612d321cc4902ca781",
+  "home-out": "f71f449dbd40a1783963feffc03858f404721a999129342c4301fe64ff674ac4",
+  "home-several": "879cbb544a15de504b8445eefbd6bce07c3349fbd3002da760d60017efa8c9ca",
+  "home-stale": "fd7c87604e316b333f4e3a1d6cb99179ee918b9d830953869f72def3e9b72df4",
+  "home-watching": "c4e1da6ac16cb210cc6f18f74df8e09c25d2193edc864deb89bd4010bb6ae90e"
  },
  "validated": {
   "by": "Vincent",
@@ -14,5 +14,21 @@
   "words": "« ok pour inscrire la Home au registre des écrans validés, avec ses 6 états » ; « je te délègue » (Vincent, 2026-12-01)",
   "from": "lot H1 of direction C: the integrated Home (Market Outlook from market/interpretation.py, the engine's Trade Signals), openinterests-reviews 77-trade-like-a-machine/v2/build/H1/integrated/validation.html",
   "head": "5a677d12517b323414dd4a30190917becd39ff61"
+ },
+ "markets_m2_outlook": {
+  "at": "2026-12-02",
+  "by": "Vincent",
+  "words": "« Valider les changements »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "Markets M2 follow-up question on the Home, Asset, Search and Ideas visual differences shown for fcbeaec4; this manifest records the six Home screens",
+  "head": "fcbeaec4df1f2a95bfa2b4a85fda23f6e7d210c1",
+  "status": "validated by Vincent, 2026-12-02"
  }
 }

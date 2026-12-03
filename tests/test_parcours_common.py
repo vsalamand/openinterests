@@ -591,5 +591,6 @@ def _kept_columns(root):
     """A PROFILE THAT KEPT THE FORMER DEFAULT SET AND NO FILTER (metrics mandate §1.5: one that kept nothing opens on
     Overview with the initial filter): the rows this scene looks for, in « My columns »."""
     from openinterests.app import columns as _cl
-    _cl.save(root, {"columns": [dict(c) for c in _cl.DEFAULT], "phone": 0}, at_ms=1)
+    #: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Overview, an empty bar kept since the floor
+    _cl.save(root, {"view": "overview", "custom": {"overview": {"columns": [dict(c) for c in _cl.DEFAULT]}}}, at_ms=1)
     _cl.save_scope(root, {"tf": "24h", "types": [], "where": []}, at_ms=1)

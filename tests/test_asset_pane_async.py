@@ -83,10 +83,10 @@ def test_the_page_shows_at_once_then_its_column_which_works_as_before(tmp_path, 
         #: SAVED, NOT ONLY DRAWN (the nightly lane, 2026-11-16: read before the save had landed — « highest »): the
         #: setting read until it holds, 5 s at most
         for _ in range(50):
-            if columns.load(s.root)["columns"][0]["order"] == "lowest":
+            if columns.view_columns(columns.load(s.root))[0]["order"] == "lowest":
                 break
             p.wait_for_timeout(100)
-        assert columns.load(s.root)["columns"][0]["order"] == "lowest"
+        assert columns.view_columns(columns.load(s.root))[0]["order"] == "lowest"
         p.close()
     finally:
         srv.server.shutdown()

@@ -111,15 +111,16 @@ def test_the_left_pane_s_menus_work_as_markets_and_the_asset_stays_marked(tmp_pa
     from openinterests.app import columns
     from tests.test_parcours_common import _kept_columns
     s = scene(tmp_path)
-    #: « MY COLUMNS » KEPT, the pane's column ranking markets (a profile that kept nothing opens on a proposed view since
-    #: the metrics mandate §1.5 — Explore since Trade Ideas, §4.1 —, its first column the ideas)
+    #: THE CUSTOM OVERVIEW, with its first column also used in the asset pane.
     _kept_columns(s.root)
     srv, p = _open(s, tmp_path, browser, width=1280)
     first = p.evaluate("[...document.querySelectorAll('.lp .row')].map(r => r.dataset.coin)")
     assert p.locator(".lp .row.here").count() == 1 and p.locator(".lp .ctitle").bounding_box()["width"] > 100
-    p.click('.lp [data-act="order"]')
+    with p.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/markets/columns")) as saved:
+        p.click('.lp [data-act="order"]')
+    assert saved.value.ok and saved.value.json()["ok"]
     p.wait_for_function(f"() => document.querySelector('.lp .row').dataset.coin !== {first[0]!r}")
-    assert columns.load(s.root)["columns"][0]["order"] == "lowest"
+    assert columns.view_columns(columns.load(s.root))[0]["order"] == "lowest"
     assert p.locator(".lp .row.here").count() == 1 and p.locator('.lp [data-col]').count() == 1
     p.click('.lp [data-act="menu"]')
     p.wait_for_selector(".cpop .pmenu")

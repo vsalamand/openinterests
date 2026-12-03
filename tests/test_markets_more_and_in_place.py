@@ -78,4 +78,4 @@ def test_any_column_is_named_from_its_menu(tmp_path, browser):
     p.fill(".cpop .pname", "Big money")
     p.click(".cpop .pgo")
     p.wait_for_selector('[data-col="0"] .ctn:text("Big money")')
-    assert columns.load(scene.root)["columns"][0]["name"] == "Big money"
+    assert columns.view_columns(columns.load(scene.root))[0]["name"] == "Big money"

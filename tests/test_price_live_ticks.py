@@ -60,10 +60,9 @@ def test_the_asset_in_view_follows_its_own_ticks_an_older_snapshot_never_takes_o
 @pytest.mark.render
 @pytest.mark.journey
 def test_a_pointer_resting_on_an_asset_s_row_reads_its_page_ahead_once(tmp_path, sdk_types, browser):
-    from openinterests.app import columns
+    from tests.test_parcours_common import _kept_columns
     s = scene(tmp_path)
-    columns.save(s.root, {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0}, at_ms=1)     # Open interest $
-    columns.save_scope(s.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
+    _kept_columns(s.root)
     srv = Served(s, tmp_path)
     try:
         p = browser.new_page(viewport={"width": 1280, "height": 900})

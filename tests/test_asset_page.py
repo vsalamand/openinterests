@@ -53,9 +53,10 @@ def test_the_origin_column_on_the_left_its_row_marked(tmp_path, sdk_types):
     #: (Vincent, 2026-11-21: Explore one gesture away)
     s.desk.asset_pane("avax", "0")                                   # the column ready, with the page
     left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
-    assert '<span class="ctn">Price %</span>' in left
-    #: « MY COLUMNS » KEPT: its first column, the asset's row marked
-    columns.save(s.root, {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0}, at_ms=1)
+    assert '<span class="ctn">Gainers</span>' in left
+    #: A THEME KEPT AS THE USER CHANGED IT (M2: « My columns » retired): its first column, the asset's row marked
+    columns.save(s.root, {"view": "overview", "custom": {"overview": {"columns": [dict(c) for c in columns.DEFAULT]}}},
+                 at_ms=1)
     columns.save_scope(s.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
     s.desk.asset_pane("avax", "0")
     page = s.desk.asset_page("avax", "0")

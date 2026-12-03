@@ -34,7 +34,10 @@ class Scene:
         #: A PROFILE THAT KEPT THE FORMER DEFAULT SET AND AN EMPTY BAR: its « My columns » (metrics mandate §1.5) — one
         #: that kept nothing opens on Overview (`tests/test_markets_views_browser.py`)
         if kept:
-            columns.save(self.root, {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0}, at_ms=1)
+            #: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Overview
+            columns.save_views(self.root, {"view": "overview", "custom": {"overview": {"columns": [
+                dict(c) for c in columns.DEFAULT]}}}, at_ms=1)
+            #: AN EMPTY BAR KEPT SINCE THE FLOOR (M2): the user's, never given the floor again
             columns.save_scope(self.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
         self.desk = Desk.__new__(Desk)
         self.desk.service = type("S", (), {"_momentum": self.root})()
@@ -51,7 +54,8 @@ class Scene:
         """ANOTHER SAVE OF « MY COLUMNS », BUILT ON THE VERSION KEPT: the columns alone — a document naming the views
         (`custom`, as `columns.load` and `columns.default` return since metrics lot C) is the views' save instead."""
         kept = columns.load(self.root)
-        return columns.save(self.root, {"columns": [dict(c) for c in cols], "phone": kept["phone"], "v": kept["v"]},
+        return columns.save(self.root, {"view": kept["view"], "custom": dict(kept["custom"], **{kept["view"]: {
+            "columns": [dict(c) for c in cols]}}), "views_v": kept.get("views_v")},
                             at_ms=at_ms)
 
     def render(self) -> str:
@@ -141,6 +145,11 @@ def _board(p) -> str:
     return re.sub(r' style="visibility: hidden;"', "", p.evaluate("document.querySelector('.board').innerHTML"))
 
 
+def _kept(root) -> list:
+    """The columns of the theme kept (M2: « My columns » retired, the user's own Overview in its place)."""
+    return columns.view_columns(columns.load(root))
+
+
 def _server_board(scene) -> str:
     return re.search(r'<div class="board">(.*?)</div><script id="oidata"', scene.render(), re.S).group(1)
 
@@ -158,7 +167,9 @@ def _same_as_the_server(p, scene):
     q.route(re.compile(r".*"), lambda r: r.abort())
     q.route(ICON, lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=SVG))
     q.set_content(f'<div class="board">{_server_board(scene)}</div>')
-    assert drawn == _board(q)
+    #: THE PHONE'S COLUMN (`ph`) IS THE DEVICE'S CHOICE — a gesture's column (M2), the server's its landing: compared apart
+    strip = lambda x: x.replace('class="rd ph"', 'class="rd"')                 # noqa: E731
+    assert strip(drawn) == strip(_board(q))
     q.close()
 
 
@@ -181,7 +192,7 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     p.click('[data-col="3"] [data-act="order"]')
     p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
     _settled(p)
-    assert columns.load(scene.root)["columns"][3]["order"] == "highest"
+    assert _kept(scene.root)[3]["order"] == "highest"
     _same_as_the_server(p, scene)
     #: FUNDING'S UNIT, a header's only menu (global filters, D1: the period is the bar's timeframe)
     assert p.locator('[data-act="window"]').count() == 1
@@ -197,7 +208,7 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     p.click(".cpop .pgo")
     p.wait_for_selector('[data-col="1"] .cbtn.on')
     _settled(p)
-    assert columns.load(scene.root)["columns"][1]["filter"] == {"op": "at_least", "v": ["50"]}
+    assert _kept(scene.root)[1]["filter"] == {"op": "at_least", "v": ["50"]}
     assert re.findall(r'data-coin="([^"]+)"', p.inner_html('[data-col="1"]')) == ["WIF"]
     _same_as_the_server(p, scene)
     #: A COMBINED COLUMN, NAMED
@@ -211,18 +222,18 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     _settled(p)
     assert p.inner_text('[data-col="1"] .chd2 .cmeta') == "Volume %"
     _same_as_the_server(p, scene)
-    #: « + COLUMN » where the width holds a fifth (1 600 px; at 1 280 px four fill it, as validated), then REMOVE
-    assert not p.is_visible('[data-act="add"]')
-    p.set_viewport_size({"width": 1600, "height": 900})
+    #: REMOVE, then « + COLUMN », offered only under four columns (M2: « restons à 4 colonnes max »)
+    assert p.locator('[data-act="add"]').count() == 0
+    p.click('[data-col="3"] [data-act="menu"]')
+    p.click(".cpop .pdel")
+    p.wait_for_selector('[data-col="3"]', state="detached")
+    _settled(p)
+    _same_as_the_server(p, scene)
     p.click('[data-act="add"]')
     p.click(".cpop .pgo")
-    p.wait_for_selector('[data-col="4"]')
+    p.wait_for_selector('[data-col="3"]')
     _settled(p)
-    assert columns.load(scene.root)["columns"][4]["metric"] == "price_change"
-    p.click('[data-col="4"] [data-act="menu"]')
-    p.click(".cpop .pdel")
-    p.wait_for_selector('[data-col="4"]', state="detached")
-    _settled(p)
+    assert _kept(scene.root)[3]["metric"] == "price_change" and p.locator('[data-act="add"]').count() == 0
     _same_as_the_server(p, scene)
 
 
@@ -239,20 +250,20 @@ def test_a_refusal_keeps_the_menu_open_and_says_why(tmp_path, browser):
 
 
 @pytest.mark.journey
-def test_a_phone_shows_one_column_and_its_title_switches_them_in_a_sheet(tmp_path, browser):
-    """On a phone, one column; its title is the columns' switcher, a sheet (Trade Ideas mandate §4.1, Vincent 2026-11-12:
-    tabs running off the screen do not work on the mobile web) — refreshed from the former column menu. The column chosen
-    is kept on the device, reload included (D3, Vincent 2026-11-13: « après un choix explicite, conserve-le »)."""
+def test_a_phone_shows_one_column_and_its_chips_switch_them(tmp_path, browser):
+    """On a phone, one column; every column of the theme in chips above it (M2, Vincent 2026-11-30: « sur mobile on ne
+    comprend pas qu'on peut changer de colonne »), the open one's ▾ its editor, a sheet. The column chosen is kept on the
+    device, reload included (D3, Vincent 2026-11-13: « après un choix explicite, conserve-le »)."""
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve(), width=400)
     shown = lambda: [i for i in range(4) if p.is_visible(f'[data-col="{i}"]')]      # noqa: E731
     assert shown() == [0] and not p.is_visible('[data-act="add"]')
-    p.click('[data-col="0"] [data-act="menu"]')
-    assert p.inner_text(".cpop.sheet .ph3") == "Columns"
-    assert p.evaluate("getComputedStyle(document.querySelector('.cpop')).position") == "fixed"
-    p.click('.cpop [data-sw="3"]')
-    p.wait_for_selector('[data-col="3"] .ctn:text("Funding rate %")')
+    p.click('#oichips [data-ct="3"]')
+    p.wait_for_selector('#oichips .on[data-ct="3"]')
     assert shown() == [3]
+    p.click('#oichips [data-ct="3"]')
+    assert p.inner_text(".cpop.sheet .ph3") == "Column"
+    assert p.evaluate("getComputedStyle(document.querySelector('.cpop')).position") == "fixed"
     p.reload()
     assert shown() == [3]
 
@@ -269,7 +280,7 @@ def test_a_source_chosen_in_the_menu_is_kept_and_read_again(tmp_path, browser):
     p.click(".cpop .pgo")
     p.wait_for_function("() => !document.querySelector('.cpop')")
     _settled(p)
-    assert columns.load(scene.root)["columns"][3]["source"] == "Binance"
+    assert _kept(scene.root)[3]["source"] == "Binance"
     assert re.findall(r'data-coin="([^"]+)"', p.inner_html('[data-col="3"]')) == ["BTC", "WIF"]
     _same_as_the_server(p, scene)
     p.reload()

@@ -53,7 +53,12 @@ NO_FILTER = {"tf": "24h", "types": [], "where": []}
 def view(name, config=None, scope=NO_FILTER):
     cfg = dict(columns.default(), view=name, scope=scope, **(config or {}))
     table = columns.facts(CAP, BASES, FACTS)
-    return [[c for c, _ in columns.ranked(table, s, scope=scope)[0]] for s in columns.view_columns(cfg)]
+    return [[c for c, _ in columns.ranked(table, s, scope=columns.scope_of(cfg))[0]] for s in columns.view_columns(cfg)]
+
+
+def mine(cols, scope=NO_FILTER) -> dict:
+    """A PROFILE'S OVERVIEW CHANGED BY THE USER (M2: « My columns » retired) to `cols`."""
+    return dict(columns.default(), view="overview", custom={"overview": {"columns": [dict(c) for c in cols]}}, scope=scope)
 
 
 def write(tmp, markets):
@@ -70,23 +75,25 @@ VINCENT = {"columns": [{"metric": "oi", "order": "highest", "type": "All"},
            "scope_set_at_ms": 1794333322000}
 
 
-# -- My columns, the views kept -------------------------------------------------------------------------------------
+# -- My columns retired (M2), the themes kept ----------------------------------------------------------------------
 
-def test_my_columns_are_the_columns_kept_byte_for_byte_and_the_view_that_opens(tmp_path):
-    """VINCENT'S PROFILE AS SERVED ON 2026-11-11: its columns are « My columns », active; its filter untouched."""
+def test_a_profile_that_kept_my_columns_opens_on_overview_its_filter_kept_the_floor_added(tmp_path):
+    """VINCENT'S PROFILE AS SERVED ON 2026-11-11: « My columns » retired (M2, Vincent 2026-11-30: « pas besoin de garder
+    les colonnes enregsitrées ») — it opens on Overview; its filter kept, the floor added once (kept before it)."""
     write(tmp_path, VINCENT)
     got = columns.load(tmp_path)
-    assert got["view"] == "mine" and got["mine"] is True and got["phone"] == 1
-    assert got["columns"] == VINCENT["columns"] and columns.view_columns(got) == VINCENT["columns"]
-    assert got["scope"] == VINCENT["scope"] and got["scope_v"] == VINCENT["scope_set_at_ms"]
+    assert got["view"] == "overview" and columns.view_columns(got) == list(columns.PROPOSED["overview"])
+    assert got["scope"]["where"] == [columns.FLOOR] + VINCENT["scope"]["where"]
+    assert got["scope_v"] == VINCENT["scope_set_at_ms"]
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=got)
-    assert '>My columns<svg' in page and page.split('<div class="board">')[1].split("<script")[0].count('<section class="rd') == 5
+    assert 'class="on" data-view="overview"' in page
+    assert page.split('<div class="board">')[1].split("<script")[0].count('<section class="rd') == 4
 
 
-def test_changing_or_resetting_a_proposed_view_never_touches_my_columns(tmp_path):
+def test_changing_or_resetting_a_theme_never_touches_the_rest_of_the_profile(tmp_path):
     write(tmp_path, VINCENT)
     before = json.loads((account_scene.mine(tmp_path) / "profile.json").read_text())["markets"]
-    mine = {k: before[k] for k in ("columns", "phone", "set_at_ms", "scope", "scope_set_at_ms")}
+    kept = {k: before[k] for k in ("columns", "phone", "set_at_ms", "scope", "scope_set_at_ms")}
     #: SWITCH TO OVERVIEW, CHANGE ITS FIRST COLUMN'S ORDER, THEN RESET IT
     got = columns.save(tmp_path, {"view": "overview", "custom": {}}, at_ms=10)
     assert got["view"] == "overview" and got["views_v"] == 10
@@ -97,10 +104,7 @@ def test_changing_or_resetting_a_proposed_view_never_touches_my_columns(tmp_path
     got = columns.save(tmp_path, {"view": "overview", "custom": {}, "views_v": got["views_v"]}, at_ms=12)
     assert columns.view_columns(got) == list(columns.PROPOSED["overview"])
     after = json.loads((account_scene.mine(tmp_path) / "profile.json").read_text())
-    assert {k: after["markets"][k] for k in mine} == mine and after["risk"] == {"x": 1}
-    #: BACK TO MY COLUMNS: the same five, the same phone column
-    got = columns.save(tmp_path, {"view": "mine", "custom": {}, "views_v": got["views_v"]}, at_ms=13)
-    assert columns.view_columns(got) == VINCENT["columns"] and columns.view_phone(got) == 1
+    assert {k: after["markets"][k] for k in kept} == kept and after["risk"] == {"x": 1}
 
 
 def test_two_devices_never_overwrite_each_other_s_views(tmp_path):
@@ -108,20 +112,21 @@ def test_two_devices_never_overwrite_each_other_s_views(tmp_path):
     columns.save(tmp_path, {"view": "flows", "custom": {}}, at_ms=20)
     #: a page still on the version before (none) — refused, the setting kept returned
     with pytest.raises(columns.Stale):
-        columns.save(tmp_path, {"view": "pxoi", "custom": {}}, at_ms=21)
+        columns.save(tmp_path, {"view": "trend", "custom": {}}, at_ms=21)
     with pytest.raises(columns.Stale):
-        columns.save(tmp_path, {"view": "pxoi", "custom": {}, "views_v": 19}, at_ms=22)
+        columns.save(tmp_path, {"view": "trend", "custom": {}, "views_v": 19}, at_ms=22)
     assert columns.load(tmp_path)["view"] == "flows"
     #: a columns' save on its own version is not refused by the views' version, nor the reverse
     columns.save(tmp_path, {"columns": VINCENT["columns"], "phone": 0, "v": VINCENT["set_at_ms"]}, at_ms=23)
-    assert columns.load(tmp_path)["view"] == "flows" and columns.load(tmp_path)["phone"] == 0
+    assert columns.load(tmp_path)["view"] == "flows"
 
 
 def test_a_view_save_that_does_not_read_is_refused():
     for bad in ({"view": "mine2", "custom": {}}, {"view": "flows", "custom": {"mine": {"columns": []}}},
-                {"view": "flows", "custom": {"pxoi": {"columns": []}}}):
+                {"view": "flows", "custom": {"pxoi": {"columns": []}}}, {"view": "pxoi", "custom": {}},
+                {"view": "flows", "custom": {"flows": {"columns": []}}}):
         with pytest.raises(ValueError):
-            columns.clean_views(bad)
+            columns.clean_views(bad, strict=True)
 
 
 def test_the_desk_s_one_route_keeps_a_view(tmp_path):
@@ -130,29 +135,30 @@ def test_the_desk_s_one_route_keeps_a_view(tmp_path):
     desk = Desk.__new__(Desk)
     desk.service = type("S", (), {"_momentum": tmp_path})()
     desk.clock = lambda: 7
-    code, out = desk.set_columns({"view": "pxoi", "custom": {}})
-    assert code == 200 and out["view"] == "pxoi" and out["views_v"] == 7000 and out["mine"] is False
+    code, out = desk.set_columns({"view": "trend", "custom": {}})
+    assert code == 200 and out["view"] == "trend" and out["views_v"] == 7000 and out["mine"] is False
 
 
 # -- a profile that kept nothing -------------------------------------------------------------------------------------
 
-def test_a_profile_that_never_kept_a_filter_opens_on_24h_with_no_filter_active(tmp_path):
-    """Vincent, 2026-11-21, on the validation page: « Aucun filtre actif par défaut. »"""
+def test_a_profile_that_never_kept_a_filter_opens_on_24h_and_the_floor(tmp_path):
+    """M2 (decided by Vincent, 2026-11-30: « Markets s'ouvre par défaut sur les actifs liquides »): « Volume 24h from $5M »
+    the one filter active at the opening — replacing « Aucun filtre actif par défaut » (2026-11-21)."""
     got = columns.load(tmp_path)
-    assert got["scope"] == columns.INITIAL_SCOPE == NO_FILTER and "scope_v" not in got
-    #: OVERVIEW, THE VIEW THAT OPENS (Vincent, 2026-11-21; formerly Explore, Trade Ideas mandate §4.1)
-    assert got["view"] == "overview" and got["mine"] is False and columns.view_columns(dict(got, view="mine")) == []
+    assert got["scope"] == columns.INITIAL_SCOPE == dict(NO_FILTER, where=[columns.FLOOR]) and "scope_v" not in got
+    assert got["view"] == "overview" and got["mine"] is False
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=got)
-    #: NO CHIP ON, NO « CLEAR »; VOLUME STILL OFFERED BY ITS CHIP
+    #: THE FLOOR'S CHIP ON, NO « CLEAR » — it would give the same bar back
     bar = page.split('id="oifilters"')[1].split("</div></div>")[0]
-    assert 'class="gch on"' not in bar and "Clear" not in bar and ">Overview<svg" in page
-    assert markets_filters.chip_text({"metric": "volume_usd", "op": "at_least", "v": ["1M"]}, "4h") == "Volume Perps $ 4h ≥ $1M"
+    assert '<button type="button" class="gch on" data-g="ed" data-m="volume_usd">Volume 24h from $5M' in bar
+    assert "Clear" not in bar
+    assert markets_filters.chip_text({"metric": "volume_usd", "op": "at_least", "v": ["1M"]}, "4h") == "Volume 24h from $1M"
 
 
-def test_a_filter_ever_kept_is_never_touched_even_empty(tmp_path):
-    write(tmp_path, {"scope": NO_FILTER, "scope_set_at_ms": 5})
+def test_a_filter_kept_since_the_floor_is_never_touched_even_empty(tmp_path):
+    write(tmp_path, {"scope": NO_FILTER, "scope_set_at_ms": 5, "scope_floor": True})
     assert columns.load(tmp_path)["scope"] == NO_FILTER
-    write(tmp_path, VINCENT)
+    write(tmp_path, dict(VINCENT, scope_set_at_ms=5, scope_floor=True))
     assert columns.load(tmp_path)["scope"] == VINCENT["scope"]
 
 
@@ -160,52 +166,54 @@ def test_a_filter_ever_kept_is_never_touched_even_empty(tmp_path):
 
 def test_each_proposed_column_lists_only_markets_that_hold_its_written_rule():
     t = columns.facts(CAP, BASES, FACTS)
-    for name in ("overview", "pxoi", "flows"):
+    for name in columns.VIEW_IDS:
+        sc = columns.scope_of(dict(columns.default(), view=name, scope=NO_FILTER))
         for spec in columns.PROPOSED[name]:
-            e = columns.effective(spec, NO_FILTER)
-            for coin, f in columns.ranked(t, spec, scope=NO_FILTER)[0]:
+            e = columns.effective(spec, sc)
+            for coin, f in columns.ranked(t, spec, scope=sc)[0]:
                 for c in e.get("where") or ():
                     x = columns.value(f, c["metric"], c.get("window"))
                     assert x is not None and columns.holds(x, c["op"], c["v"]), (name, spec.get("name"), coin, c)
-    up_up, down_up, up_down, down_down = view("pxoi")
+    up_up, down_up, _longs, _shorts = view("positioning")
     #: Price % and Open interest % (contracts) signs: SOL +3 % / +12.5 %; BTC −1 % / −3.2 %; NVDA −4.5 % / +42.9 %
-    assert "SOL" in up_up and "xyz:NVDA" in down_up and "BTC" in down_down and "AERO" in up_down
+    assert "SOL" in up_up and "xyz:NVDA" in down_up and "BTC" not in up_up + down_up
 
 
 def test_flows_spot_floor_keeps_a_tiny_spot_volume_out_of_every_column_ranked_by_cvd_spot_pct():
     """+99 % of CVD Spot on $1 000 of spot volume ranks nothing (§0quater.5); a stock with no Binance venue is in no
     Flows column."""
-    spot_pct, perps, spot_up, spot_down = view("flows")
-    assert "TINY" not in spot_pct + spot_up + spot_down and "TINY" in perps
-    assert spot_pct[0] == "AERO" and spot_up == ["AERO"] and spot_down == []
-    assert all("xyz:NVDA" not in col for col in (spot_pct, perps, spot_up, spot_down))
+    spot_up, spot_down, perps_up, perps_down = view("flows")
+    assert "TINY" not in spot_up + spot_down and "TINY" in perps_down
+    assert spot_up == ["AERO"] and spot_down == ["BTC"]
+    assert all("xyz:NVDA" not in col for col in (spot_up, spot_down, perps_up, perps_down))
     #: AN ANSWER'S COLUMN SAYS DATA'S WORDS AND ITS RULE UNDER THEM (lot 2, fourth review); its floor in « Combined with »
-    e = columns.effective(columns.PROPOSED["flows"][2], {"tf": "4h"})
+    e = columns.effective(columns.clean_columns({"columns": [columns._rc("Spot buying, perps selling")]})["columns"][0],
+                          {"tf": "4h"})
     assert columns.title(e) == "Spot buying, perps selling"
-    assert columns.rule_text(e) == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
-    assert columns.cond_text(e["where"][2]) == "Volume Spot $ 4h ≥ $1M"
+    #: IN WORDS, NO VENUE (Markets M2: « jamais ≥ devant un chiffre », « sources derrière un ⓘ »)
+    assert columns.rule_text(e) == "Spot 2% and above · perps −2% and below"
+    assert columns.cond_text(e["where"][2]) == "Volume Spot $ 4h from $1M"
 
 
 def test_a_combined_column_says_its_rule_and_its_second_measure():
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="flows", scope=NO_FILTER))
-    assert '<div class="cdsc rule">Spot ≥ +2% · Perps ≤ −2% of volume · Binance</div>' in page
-    #: ITS RULE SAYS ITS METRIC: no second line repeating it (one thing, one place)
-    assert 'class="chd2"' not in page.split('data-col="2"')[1].split("</section>")[0]
-    aero = page.split('data-col="2"')[1].split('data-coin="AERO"')[1].split("</a>")[0]
+    #: A THEME COLUMN SAYS ITS CAPTION, ITS VENUES BEHIND AN ⓘ (M2)
+    assert '<div class="cdsc">Spot CVD % · 2% and above<button type="button" class="pfi cdi"' in page
+    aero = page.split('data-col="0"')[1].split('data-coin="AERO"')[1].split("</a>")[0]
     assert '+25.5%</div><div class="sub lv">Perps −9.5%</div>' in aero
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="pxoi", scope=NO_FILTER))
-    assert '<div class="cdsc rule">OI ≥ +2% · Price ↓</div>' in page
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="positioning", scope=NO_FILTER))
+    assert '<div class="cdsc">OI % · up 2% and more · price down</div>' in page
     nvda = page.split('data-col="1"')[1].split('data-coin="xyz:NVDA"')[1].split("</a>")[0]
     #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches »)
     assert "+42.9%</div><div class=\"sub lv\">Price −4.5%" in nvda
     #: A NAMED COLUMN WHOSE RULE DOES NOT SAY ITS METRIC keeps it under its name
     squeeze = {"metric": "volume_change", "order": "highest", "name": "Squeeze watch",
                "where": [{"metric": "funding", "window": "%/yr", "op": "below", "v": ["0"]}]}
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config={"columns": [squeeze], "phone": 0, "scope": NO_FILTER})
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=mine([squeeze]))
     assert '<div class="chd2"><span class="cmeta">Volume %</span></div>' in page
     #: A COLUMN OF ONE METRIC keeps its level: the 24h volume under Rel. volume
-    rel = {"columns": [{"metric": "volume_x", "order": "highest", "window": "24h"}], "phone": 0}
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(rel, scope=NO_FILTER))
+    rel = mine([{"metric": "volume_x", "order": "highest", "window": "24h"}])
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=rel)
     assert '>7.5×</div><div class="sub lv">$40.0M</div>' in page.split('data-coin="AERO"')[1].split("</a>")[0]
     #: ITS PERIOD SAID WHEN THE BAR'S IS ANOTHER (UX-M2, Vincent 2026-11-11): the 24h volume never read as the 7 days'
     for tf in ("1h", "4h", "7d"):
@@ -223,7 +231,7 @@ def test_a_combined_column_says_its_rule_and_its_second_measure():
 @pytest.mark.parametrize("tf", ["1h", "4h", "24h", "7d"])
 def test_volume_x_ranks_and_filters_markets_at_each_period(tf):
     scope = {"tf": tf, "types": [], "where": [{"metric": "volume_x", "op": "at_least", "v": ["2"]}]}
-    first = view("mine", config={"mine": True, "columns": [{"metric": "volume_x", "order": "highest", "window": "24h"}]},
+    first = view("overview", config={"custom": mine([{"metric": "volume_x", "order": "highest", "window": "24h"}])["custom"]},
                  scope=scope)[0]
     assert first == ["TINY", "AERO", "xyz:NVDA"]
     assert columns.value_text("volume_x", D("7.54")) == "7.5×" and columns.value_text("volume_x", D("434.2")) == "434×"
@@ -231,18 +239,15 @@ def test_volume_x_ranks_and_filters_markets_at_each_period(tf):
 
 # -- the phone ------------------------------------------------------------------------------------------------------
 
-def test_eight_columns_with_names_of_32_characters_each_titled_whole_with_its_place():
-    """ON A PHONE THE TITLE IS THE COLUMNS' SWITCHER (Trade Ideas mandate §4.1): no tab bar; each title whole, « 8/8 »."""
-    names = [f"Spot + · Perps − watch list no {i}"[:32] for i in range(8)]
+def test_columns_with_names_of_32_characters_each_named_whole_in_the_phones_chips():
+    """ON A PHONE THE THEME'S COLUMNS ARE CHIPS (M2): each title whole, its count; no tab bar that runs off the screen."""
+    names = [f"Spot + · Perps − watch list no {i}"[:32] for i in range(4)]
     assert all(len(n) == 32 for n in names)
-    cfg = {"columns": [{"metric": "price_change", "order": "highest", "name": n} for n in names], "phone": 7,
-           "scope": NO_FILTER}
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg)
+    page = columns.board(CAP, bases=BASES, extra=FACTS,
+                         config=mine([{"metric": "price_change", "order": "highest", "name": n} for n in names]))
     assert 'id="oitabs"' not in page
-    assert re.findall(r'<span class="ctn">([^<]+)</span>.*?<span class="nth">(\d)/8</span>', page) == [
-        (n, str(i + 1)) for i, n in enumerate(names)]
-    #: THE COLUMN A PHONE SHOWS
-    assert '<section class="rd ph" data-col="7">' in page
+    chips = page.split('<div class="csw" id="oichips">')[1].split("</div>")[0]
+    assert re.findall(r"<span>([^<]+)</span><b>(\d+)</b>", chips) == [(n, "5") for n in names]
 
 
 # -- independent review, before presenting ----------------------------------------------------------------------------
@@ -258,7 +263,6 @@ def test_the_view_chosen_is_navigation_never_refused_nor_overwriting_a_changed_v
     #: another device, which never saw version 40, chooses Flows: kept, the change to Overview untouched
     got = columns.save(tmp_path, {"view": "flows"}, at_ms=41)
     assert got["view"] == "flows" and got["custom"] == kept["custom"] and got["views_v"] == kept["views_v"]
-    assert columns.load(tmp_path)["columns"] == VINCENT["columns"]
     with pytest.raises(ValueError):
         columns.save(tmp_path, {"view": "nowhere"}, at_ms=42)
 

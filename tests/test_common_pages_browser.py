@@ -21,10 +21,14 @@ from tests.test_strategies_ideas_page import NOW, REAL, SHORT, real_day
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.part_unwaited]
 SITE = "http://oi.test/"
 ADDR = "0x" + "a1" * 20
-#: THE ACCOUNT'S SETTING: its own columns — 24h change, then open interest —, no filter, Overview never
-MINE = dict(columns.default(), mine=True, view="mine", phone=1, v=7, scope_v=7,
-            columns=[{"metric": "price_change", "order": "highest", "window": "24h"},
-                     {"metric": "oi", "order": "highest", "type": "All"}],
+#: THE ACCOUNT'S SETTING: Positioning, changed to its own columns — 24h change, then open interest —, no filter, Overview
+#: never (M2: « My columns » retired, a theme the user changed in its place)
+MINE = dict(columns.default(), view="positioning", v=7, scope_v=7, views_v=7,
+            #: FOUR COLUMNS, AS EVERY THEME: the phone's chips the same two rows as the product's
+            custom={"positioning": {"columns": [{"metric": "price_change", "order": "highest", "window": "24h"},
+                                                {"metric": "oi", "order": "highest", "type": "All"},
+                                                {"metric": "volume_usd", "order": "highest", "window": "24h"},
+                                                {"metric": "funding", "order": "lowest", "window": "%/yr"}]}},
             scope={"tf": "24h", "types": [], "where": []})
 TAKEN = f"{SHORT}-BNB-1794628800000"
 CHIP = ('<button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account">'
@@ -43,8 +47,8 @@ def _still(p):
 COMMON_SEEN = r"""() => { const bad = [];
   const arb = document.querySelector('.board .row[data-coin="ARB"]');
   if (arb && !arb.querySelector('.pill')) bad.push('markets: ARB without its word');
-  const v = document.querySelector('#oifilters .gview');
-  if (v && v.textContent.trim() !== 'My columns') bad.push('markets: view ' + v.textContent.trim());
+  const v = document.querySelector('#oithemes .on');
+  if (v && v.dataset.view !== 'positioning') bad.push('markets: view ' + v.dataset.view);
   if (document.querySelector('.irow[data-idea="TAKEN"],.erow[data-idea="TAKEN"]')) bad.push('ideas: the taken idea listed');
   const ai = document.querySelector('.irow[data-coin="ARB"]');
   if (ai && !ai.querySelector('.pill')) bad.push('ideas: ARB without its word');
@@ -163,6 +167,26 @@ def test_markets_becomes_the_account_s_render_and_nothing_moves(tmp_path, browse
     assert ADDR not in p.evaluate("JSON.stringify(Object.assign({}, localStorage, sessionStorage))")
 
 
+def test_mobile_tabs_stay_in_place_if_the_last_link_arrives_after_the_first_paint(tmp_path, browser):
+    s = Scene(tmp_path)
+    html = s.files[ui.MARKETS_FILE]
+    start = html.index('<a class="" href="portfolio/">', html.index('<nav class="tabs">'))
+    end = html.index("</a>", start) + len("</a>")
+    # Paint the parsed prefix of the tab bar before the last link arrives. Keep the account response pending.
+    s.files[ui.MARKETS_FILE] = html[:start] + html[end:]
+    s.hold_part = True
+    p = s.open(browser, width=400)
+    p.wait_for_function("performance.getEntriesByName('first-contentful-paint').length > 0")
+    tabs = p.locator("nav.tabs")
+    markets = tabs.locator('a[href="markets/"]')
+    before = markets.bounding_box()
+    tabs.evaluate("(nav, html) => nav.insertAdjacentHTML('beforeend', html)", html[start:end])
+    assert markets.bounding_box() == before
+    s.release()
+    _filled(p)
+    _still(p)
+
+
 def test_ideas_takes_its_follows_its_words_and_loses_its_taken_ideas_nothing_moving(tmp_path, browser):
     s = Scene(tmp_path)
     assert TAKEN in s.files["watchlist/index.html"]                        # everybody's page lists it
@@ -203,10 +227,10 @@ def test_no_answer_in_3_s_the_product_s_setting_then_the_account_s_a_minute_late
     _filled(p)
     assert not p.query_selector(".oi-part") and "Portfolio" in p.inner_text("nav.desk")
     assert p.evaluate("getComputedStyle(document.querySelector('[data-oi-chip]')).visibility") == "hidden"
-    assert p.inner_text("#oifilters .gview").strip() == "Overview"                 # the product's setting
+    assert p.get_attribute("#oithemes .on", "data-view") == "overview"                 # the product's setting
     s.answer = (200, PART)
     p.clock.run_for(60_000)
-    p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
+    p.wait_for_function("document.querySelector('#oithemes .on').dataset.view==='positioning'", timeout=5000)
     assert p.query_selector(".top .achip") and not p.query_selector("[data-oi-chip]")
 
 
@@ -240,7 +264,7 @@ def test_a_session_ended_after_its_part_leaves_nothing_of_the_account(tmp_path, 
     assert p.query_selector(".top [data-oi-connect]")                       # the visitor's « Connect » in its place
     _filled(p)
     assert not p.query_selector(".board .row .pill") and "Portfolio" not in p.inner_text("nav.desk")
-    assert p.inner_text("#oifilters .gview").strip() == "Overview"
+    assert p.get_attribute("#oithemes .on", "data-view") == "overview"
 
 
 @pytest.mark.parametrize("first", ["part", "catalogue"])
@@ -275,7 +299,7 @@ def test_a_visitor_signed_in_meanwhile_gets_its_page_at_the_next_minute(tmp_path
     p.clock.run_for(61_000)
     p.wait_for_function("!!document.querySelector('.top .achip:not(.aconn)')", timeout=8000)
     _filled(p)
-    assert "Portfolio" in p.inner_text("nav.desk") and p.inner_text("#oifilters .gview").strip() == "My columns"
+    assert "Portfolio" in p.inner_text("nav.desk") and p.get_attribute("#oithemes .on", "data-view") == "positioning"
 
 
 def test_library_follows_are_the_latest_part_s_never_the_first_catalogue_s(tmp_path, browser):
@@ -367,7 +391,7 @@ def test_markets_takes_its_setting_from_the_part_only(tmp_path, browser, first):
     s.release()
     _filled(p)
     p.wait_for_timeout(300)
-    assert p.inner_text("#oifilters .gview").strip() == "My columns"
+    assert p.get_attribute("#oithemes .on", "data-view") == "positioning"
 
 
 def test_ideas_takes_its_follows_from_the_part_only(tmp_path, browser):
@@ -454,7 +478,7 @@ def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tm
 #: A CHANGE MADE HERE BEFORE ANY PART: a filter saved, a filter's save under way then saved or refused, views chosen
 #: (back to the opening's included) — each made while the minute's retry of the part is held
 CHANGES = {"filter-saved": "save", "filter-saving-then-saved": "saving-ok", "filter-saving-then-refused": "saving-no",
-           "filter-saving-never-answered": "saving-hung", "view": ("explore",), "view-and-back": ("explore", "overview")}
+           "filter-saving-never-answered": "saving-hung", "view": ("trend",), "view-and-back": ("trend", "overview")}
 
 
 def _reloaded(p):
@@ -523,7 +547,7 @@ def test_a_setting_changed_before_any_part_is_never_merged_the_page_read_anew(tm
             p.clock.run_for(1_000)
     _reloaded(p)
     #: READ ANEW: the part's setting as the server keeps it now, nothing of the page before
-    assert p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v,C.scope.tf];})()") == ["mine", 7, "24h"]
+    assert p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v,C.scope.tf];})()") == ["positioning", 7, "24h"]
 
 
 def test_a_view_chosen_is_kept_by_the_server_before_the_page_is_read_anew(tmp_path, browser):
@@ -595,7 +619,7 @@ def test_a_first_part_with_nothing_changed_here_is_taken_in_place(tmp_path, brow
     p.evaluate("window.__before = 1")
     s.answer = (200, PART)
     p.clock.run_for(57_000)
-    p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
+    p.wait_for_function("document.querySelector('#oithemes .on').dataset.view==='positioning'", timeout=5000)
     assert p.evaluate("window.__before") == 1
     assert p.evaluate("window.oiColumns.ctx().D.states.ARB") == "Long"
 
@@ -692,3 +716,52 @@ def test_a_visitor_s_next_page_never_shows_the_portfolio_tab_even_for_an_instant
     s.answer = None
     p.goto(SITE + "watchlist/", wait_until="domcontentloaded")
     assert _portfolio_shown(p) == 2
+
+
+def test_a_visitor_back_on_markets_finds_the_theme_and_the_place_left(tmp_path, browser):
+    """M2, product review of 417617ff (IMPORTANT 2): a visitor's theme is kept nowhere on the server — the session keeps
+    it; back on Markets (the common page, read anew), its 401 answered, the theme left, at its place."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, width=400, watch=False)
+    p.wait_for_selector(".top [data-oi-connect]")
+    p.click('#oithemes [data-view="positioning"]')
+    p.wait_for_selector('#oithemes .on[data-view="positioning"]')
+    p.evaluate("window.scrollTo(0,40)")
+    p.wait_for_timeout(400)
+    p.reload()
+    p.wait_for_selector(".top [data-oi-connect]")
+    p.wait_for_selector('#oithemes .on[data-view="positioning"]')
+
+
+def test_an_account_without_a_session_back_on_markets_finds_its_place(tmp_path, browser):
+    """M2, code review of 8f8ee15a: Testnet's single account answers its part without a session — its record of the
+    session applied all the same, once the part says the page is its."""
+    s = Scene(tmp_path)
+    s.answer = (200, PART)
+    p = s.open(browser, width=400, watch=False)
+    p.set_viewport_size({"width": 400, "height": 420})
+    _filled(p)
+    p.wait_for_selector('#oithemes .on[data-view="positioning"]')
+    p.evaluate("window.scrollTo(0,60)")
+    p.wait_for_timeout(400)
+    y = p.evaluate("window.scrollY")
+    assert y > 20
+    p.reload()
+    _filled(p)
+    p.wait_for_function(f"Math.abs(window.scrollY-{y})<4", timeout=5000)
+
+
+def test_a_record_waiting_for_a_late_part_never_moves_the_page(tmp_path, browser):
+    """M2, code review of 8f8ee15a: a part answered after the page gave up waiting never moves the page to the record."""
+    s = Scene(tmp_path)
+    s.answer = None                                          # a visitor's page: its part never answered
+    p = s.open(browser, width=400, watch=False)
+    p.set_viewport_size({"width": 400, "height": 420})
+    p.evaluate("window.scrollTo(0,60)")
+    p.wait_for_timeout(400)
+    p.reload()
+    p.evaluate("window.scrollTo(0,0)")
+    p.wait_for_timeout(5500)
+    p.evaluate("window.oiColumns.owner('')")                 # the part, late
+    assert p.evaluate("window.scrollY") < 10
