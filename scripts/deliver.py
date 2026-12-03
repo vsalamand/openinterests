@@ -2,10 +2,10 @@
 """ONE DELIVERY CHAIN FOR A CANDIDATE, TIMED (discovery 79, 2026-11-30; Vincent: « une preuve complète déclenchée au
 bon moment et un seul enchaînement de livraison pour le candidat »).
 
-    python3 scripts/deliver.py <pr> [merge_when_green.sh options…]     merge, prove, record, then the Mainnet gestures
+    python3 scripts/deliver.py <pr> --proof <file> [merge options…]   merge, prove, record, then the Mainnet gestures
     python3 scripts/deliver.py --sha <sha>                              prove and record a commit of main already merged
 
-1. merge — `scripts/merge_when_green.sh <pr>` (main's copy, every gate of its own unchanged);
+1. merge — `scripts/merge_when_green.sh <pr> --proof <file>` (main's copy and the reviewed pair);
 2. prove — the merge commit, `browser-nightly.yml` dispatched on it at once and awaited (`gh run watch`): the full proof
    of the exact commit Mainnet will serve, started the moment it exists, never by hand later;
 3. record — `scripts/full_suite_green.py <sha> --record`, and a git bundle from the last commit proven here;

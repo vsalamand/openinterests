@@ -64,8 +64,8 @@ def test_outside_git_or_without_main_it_says_so_and_never_fails(tmp_path):
 
 def test_each_session_hears_the_actions_spending(monkeypatch, capsys):
     """Vincent, 2026-11-21: « Assure toi aussi que toutes les améliorations de process soient persistantes et déclenchent
-    automatiquement à travers les sessions et le projet » — the month's Actions minutes, at start. How to spare them is
-    held by mechanisms (the Bash hook, `ci_ask.sh`, the merge script) and said in the skill `livraison`."""
+    automatiquement à travers les sessions et le projet » — the month's Actions minutes, at start. The delivery skill
+    describes targeted local proof and the proof file the merge guard consumes."""
     import actions_minutes
     import daily_digest
     monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({"1": {"created_at": "2026-11-20T00:00:00Z",
@@ -75,7 +75,7 @@ def test_each_session_hears_the_actions_spending(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "GitHub Actions," in out and "billed min" in out and "DIGEST" in out
     skill = (ROOT / ".claude" / "skills" / "livraison" / "SKILL.md").read_text(encoding="utf-8")
-    assert "scripts/local_tests.py" in skill and "intégration" in skill and "`stop`" in skill and "ci_ask.sh" in skill
+    assert all(term in skill for term in ("scripts/local_tests.py", "intégration", "`stop`", "--proof"))
 
 
 def test_the_session_no_longer_repeats_what_claude_code_loads_itself(monkeypatch, capsys):

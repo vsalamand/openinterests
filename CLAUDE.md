@@ -46,11 +46,12 @@ Ce qui l'applique, sans dépendre de ce texte :
   références validées, la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
 - règles `ask` : la machine éphémère payante, le budget GitHub ; `scripts/mainnet_guard.py` : seulement une action
   destructrice sur Mainnet — données effacées, service arrêté ou relancé, GO, interrupteur ou clé écrits, secret lu, commit hors `main` (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de ») — et, fermé par défaut (2026-12-01), du code inline que le garde ne sait pas lire, un programme inconnu sur les dossiers de Mainnet ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
-- `scripts/merge_when_green.sh`, seul chemin d'une fusion, tel que `main` l'a, retient une PR qui touche la colonne de
+- `scripts/merge_when_green.sh <n> --proof <fichier>`, seul chemin d'une fusion, tel que `main` l'a, retient une PR qui touche la colonne de
   droite ; `--ratified "<ses mots>" --ratified-head <la tête vue>` la libère, sur ses mots dans la conversation ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
 
-Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui chercherait à les contourner : l'agent tient le jeton GitHub et les clés SSH de Vincent, aucun contrôle côté client ou GitHub ne l'en sépare. Les vraies séparations sont son GO, son contrat de capital et les contrôles sur la machine (fiche de preuve, interrupteur, GO lu à chaque entrée).
+GitHub réserve les fusions dans `main` à l’App dédiée. Chief contrôle seul son jeton et le garde sérialise ses appels
+sur la machine de fusion. Le GO, le contrat de capital et les contrôles de service s’appliquent aux opérations Mainnet.
 
 Vincent ne valide aucune commande : seul un geste destructeur réellement exécuté sur Mainnet lui demande un clic (`scripts/mainnet_guard.py`, test `test_cited_mainnet_commands_never_ask_run_ones_do`). Les fichiers s'écrivent par les outils d'édition, jamais par un heredoc.
 Une demande à Vincent se présente une fois, avec la liste du skill `qualite` (§7) ; ses mots seuls valident, un
@@ -88,11 +89,11 @@ sha256 4b064e45f8f36590cda5fbab848468dd5bab91c5c308ca4997550e4187d504f5
 
 ## Livrer
 
-Branche, tests locaux verts (`push_guard.py`), PR (résultat, risque, preuve), CI verte, `merge_when_green.sh`,
+Branche, tests locaux verts (`push_guard.py`), PR (résultat, risque, preuve), revue indépendante de la tête et de la base, `merge_when_green.sh`,
 déploiement, produit servi relu : skill `livraison`. Les contrôles : skill `qualite`. Un hook nomme la phase de chaque
 message de Vincent ; le hook de démarrage (`scripts/session_rules.py`) dit les règles en vigueur, le dernier parcours du
-produit servi, la dépense GitHub Actions et le résumé du jour. Un lot, une intégration : plusieurs PR prêtes font une PR
-d'intégration, une CI. L'agent intègre lui-même et ne propose jamais à Vincent de fusionner. Testnet se déploie en
+produit servi, la dépense GitHub Actions et le résumé du jour. Les PR prêtes qui touchent les mêmes fichiers font une
+PR d’intégration. Testnet se déploie en
 autonomie (skill `deployer-testnet`), sans compte, clé ni capital. GitHub porte tout travail durable ; un seul clone
 visible (`~/Claude/openinterests`), worktrees cachés sous `.claude/worktrees/`, retirés après la fusion relue.
 
@@ -101,9 +102,8 @@ visible (`~/Claude/openinterests`), worktrees cachés sous `.claude/worktrees/`,
 - Python de ce Mac : 3.9 par défaut ; la suite se lance en 3.12 (`~/.cache/openinterests/venv312`). Ne pas « corriger »
   pour 3.9 une syntaxe écrite pour le Python des machines.
 - Campagnes de mutations : jamais sur le Mac ; machine éphémère (`docs/DEVBOX.md`), seulement quand Vincent la demande.
-- GitHub Actions : `tests.yml` quand une PR sort du brouillon, une fois par tête, sur les tests que le changement
-  concerne ; `browser-nightly.yml` chaque nuit, la preuve complète d'un commit ; budget en alertes seulement (30 $ par
-  mois dès décembre) ; un job qui échoue en quelques secondes sans journal : lire l'annotation.
+- GitHub Actions : `browser-nightly.yml` à la demande sur le SHA fusionné d’une livraison Mainnet et sauvegarde
+  quotidienne. Un job qui échoue en quelques secondes sans journal donne sa cause dans l’annotation.
 - Frais Hyperliquid (2026-08-31) : taker 0,045 %, maker 0,015 %, funding horaire. Bougies : `v` en unités de base ;
   `v × close` n'estime le volume en dollars qu'à −3,5 % à +6,7 % près.
 - Node : celui de nvm, dans le `PATH` de tout shell par `~/.zshenv` (Codex et les serveurs MCP en dépendent).
@@ -115,5 +115,5 @@ python3 scripts/actions_minutes.py                                     # la dép
 python3 scripts/daily_digest.py [--day <AAAA-MM-JJ>]                   # ce qui a fusionné, pourquoi, minutes
 python3 scripts/name_validation.py --entry <clé> --words "« ses mots »" --head <tête> --from "<PR, écrans>"
 python3 scripts/codex_review.py {framing|code|adversarial} --cwd <worktree> …   # second avis facultatif ; relecteurs : .claude/agents/
-/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n> [--ratified "<ses mots>" --ratified-head <sha>]
+/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n> --proof <fichier> [--ratified "<ses mots>" --ratified-head <sha>]
 ```

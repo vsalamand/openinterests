@@ -91,21 +91,11 @@ gardé 14 jours dans `state-backup-mainnet`. **Preuve** : la première archive, 
 restaurée hors de Mainnet le 2026-11-26 — 1 085 fichiers, 1 084 identiques à la machine, 1 réécrit depuis, 0 absent.
 Le signal toutes les cinq minutes vers healthchecks.io est en service. **Preuve** : le 2026-11-26, l'e-mail « DOWN » est arrivé à Vincent pour un échec signalé par Mainnet (16:21 UTC) puis pour un silence du signal, minuteur arrêté (vers 16:41 UTC) ; « UP » au retour. Le contrôle était resté sur sa période par défaut (1 jour, 1 h de grâce) : réglé à 5 min et 10 min.
 
-**La CI tenue par sa forme, et la preuve complète avant Mainnet** (#1547, conception de Fable revue par Codex, GO de
-Vincent sur les lots 1 et 2 et ratification déléguée le 2026-11-26 ; #1549, #1550). Une PR ne paie que les tests que son
-changement atteint (un graphe de dépendances, modules de test partagés compris ; un chemin que rien ne place paie tout) ;
-la CI tourne quand une PR sort du brouillon, une fois par tête (`scripts/ci_ask.sh`) ; la description est jugée à la
-fusion, sans job. La nuit est la **preuve complète d'un commit exact** (suite rapide et contrat du SDK, navigateur,
-lourds ; titrée de son SHA) : `merge_when_green.sh` refuse une fusion sans preuve verte de `main` de moins de 36 h, et
-`deploy/mainnet-env.sh` n'installe qu'un commit qui a son enregistrement (`full_suite_green.py <sha> --record`).
-**Preuves** : la nuit verte sur `12e4a102` (première depuis le 20, 8 tests de rendu remis au produit) puis la preuve
-titrée verte sur **`ef0f27e4`** (run 45923347827 : fast 12 min, browser 24, heavy 11) ; la signature des ordres
-(`test_orders_sdk.py`, jamais jouée en CI jusque-là) : 49 puis 97 réussis. Sur Mainnet (GO de Vincent pour ce commit) :
-le clone à `ef0f27e4`, son enregistrement de preuve posé ; la version servie reste `041e683f`, le produit étant
-identique. La sauvegarde signale chaque archive vérifiée hors d'Actions (second contrôle healthchecks.io, 1 jour, 3 h de
-grâce) : **preuve**, run 45931835380 du 2026-11-27, Mainnet et Testnet verts, signal envoyé. **Budget GitHub** (décision du 2026-11-26) : compté à partir de décembre, **alertes seulement** à 75 et 90 %
-de 30 $/mois, jamais d'arrêt — à créer le 1er décembre. Projection (Fable, une estimation) : ≈ 7 900 min/mois au rythme
-de novembre.
+**Validation locale et preuve Mainnet à la demande.** Une PR ordinaire joue ses tests concernés localement,
+puis une revue indépendante approuve les SHA de tête et de base. Le garde de `main` vérifie la paire avant de
+fusionner. La preuve complète reste liée au SHA fusionné du candidat Mainnet et à sa fiche lue par
+`deploy/mainnet-env.sh`. La sauvegarde quotidienne et son signal de restauration restent en service. Les étapes
+de bascule, les preuves GitHub et la cible de 500 min/mois de validation sont dans [le mode opératoire](ci-pilote.md).
 
 **Le process remis à plat** (#1545, ratifiée par Vincent) : la page de livraison en une page (retirée ensuite par l'alignement sur Anthropic) ; les skills de phase
 `cadrage`, `livraison`, `qualite` ; un rappel de phase à chaque message (essai : 5 sur 5 au chargement en session

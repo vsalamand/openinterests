@@ -62,7 +62,7 @@ def test_the_references_include_those_that_pin_through_a_helper_alone():
     assert set(L.REFERENCES) <= set(got)
 
 
-def test_one_process_low_priority_journeys_left_to_ci_unless_asked():
+def test_one_process_low_priority_journeys_omitted_unless_asked():
     cmd = L.command(["tests/test_a.py"], journeys=False, extra=[])
     assert cmd[:3] == ["nice", "-n", "19"] and "-n" not in cmd[3:] and "not journey" in cmd[-1]
     assert "journey" not in L.command(["tests/test_a.py"], journeys=True, extra=[])[-1]
@@ -165,7 +165,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
     `tests/test_entry_choice_page.py`. It renders its pages through `tests/journey_scene.py`, a helper that is no
     `test_*` module and imports `openinterests.market.chart`: the direct rule picked neither. A change to the module
     picks every test file importing a helper of `tests/` that imports it. The file picked, its `render` tests run here
-    with `--journeys`, otherwise in the PR's journeys lane, said (`test_the_browser_tests_left_to_ci_are_said`)."""
+    with `--journeys`, otherwise reported as omitted."""
     got = set(L.concerned(["src/openinterests/market/chart.py"]))
     assert "tests/test_entry_choice_page.py" in got
     tests = L.ROOT / "tests"
@@ -202,12 +202,51 @@ def test_the_macs_python_runs_it_again_under_the_python_that_reads_the_graph():
     assert cmd[-2:] == [str(L.ROOT / "scripts" / "local_tests.py"), "--dry"]
 
 
-def test_the_browser_tests_left_to_ci_are_said(monkeypatch, capsys):
-    """A run without `--journeys` leaves the browser tests of the files it did not change to CI: said, with the way to
-    play them here — #1612's red tests were render tests, played by no lane before the nightly proof."""
+def test_the_omitted_browser_tests_are_reported(monkeypatch, capsys):
     monkeypatch.setattr(L, "changed", lambda base: ["src/openinterests/market/chart.py"])
     monkeypatch.setattr(L, "concerned", lambda paths: ["tests/test_entry_choice_page.py", "tests/test_local_tests.py"])
     assert L.main(["--dry"]) == 0
     out = capsys.readouterr().out
-    assert "browser tests of 1 of them left to the PR's journeys lane" in out and "--journeys" in out
-    assert L.left_to_ci(["tests/test_entry_choice_page.py"], ["tests/test_entry_choice_page.py"]) == []
+    assert "browser tests omitted in 1 selected file(s)" in out and "--journeys" in out
+    assert L.omitted_browser_tests(["tests/test_entry_choice_page.py"], ["tests/test_entry_choice_page.py"]) == []
+
+
+@pytest.fixture
+def selection_repo(tmp_path, monkeypatch):
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(tmp_path), *args], text=True).strip()
+
+    git("init", "-q")
+    (tmp_path / "old file.txt").write_text("baseline\n")
+    git("add", "old file.txt")
+    git("-c", "user.name=Test", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+        "commit", "-qm", "base")
+    monkeypatch.setattr(L, "ROOT", tmp_path)
+    return git
+
+
+def test_selection_preserves_path_bytes_across_rename_and_untracked_files(selection_repo, tmp_path):
+    base = selection_repo("rev-parse", "HEAD")
+    selection_repo("mv", "old file.txt", "déjà vu.txt")
+    (tmp_path / "untracked\nfile.txt").touch()
+    assert set(L.changed(base)) == {"old file.txt", "déjà vu.txt", "untracked\nfile.txt"}
+
+
+@pytest.mark.parametrize("bad_step", ["base", "cached-diff"])
+def test_git_errors_stop_before_selection_or_stamping(selection_repo, monkeypatch, capsys, bad_step):
+    if bad_step == "cached-diff":
+        real_run = subprocess.run
+
+        def broken_diff(args, **kwargs):
+            if "--cached" in args:
+                raise subprocess.CalledProcessError(128, args, stderr=b"unreadable index")
+            return real_run(args, **kwargs)
+
+        monkeypatch.setattr(L.subprocess, "run", broken_diff)
+    base = "f" * 40 if bad_step == "base" else selection_repo("rev-parse", "HEAD")
+    monkeypatch.setattr(L, "concerned", lambda *_: pytest.fail("failed Git read reached test selection"))
+    monkeypatch.setattr(L, "tree", lambda *_: pytest.fail("failed Git read reached the push stamp"))
+    monkeypatch.setattr(L, "stamp", lambda *_: pytest.fail("failed Git read wrote a push stamp"))
+    assert L.main(["--base", base]) == 2
+    out = capsys.readouterr()
+    assert "could not read changes" in out.err and "stamped" not in out.out
