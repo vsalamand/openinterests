@@ -167,6 +167,26 @@ def test_markets_becomes_the_account_s_render_and_nothing_moves(tmp_path, browse
     assert ADDR not in p.evaluate("JSON.stringify(Object.assign({}, localStorage, sessionStorage))")
 
 
+def test_mobile_tabs_stay_in_place_if_the_last_link_arrives_after_the_first_paint(tmp_path, browser):
+    s = Scene(tmp_path)
+    html = s.files[ui.MARKETS_FILE]
+    start = html.index('<a class="" href="portfolio/">', html.index('<nav class="tabs">'))
+    end = html.index("</a>", start) + len("</a>")
+    # Paint the parsed prefix of the tab bar before the last link arrives. Keep the account response pending.
+    s.files[ui.MARKETS_FILE] = html[:start] + html[end:]
+    s.hold_part = True
+    p = s.open(browser, width=400)
+    p.wait_for_function("performance.getEntriesByName('first-contentful-paint').length > 0")
+    tabs = p.locator("nav.tabs")
+    markets = tabs.locator('a[href="markets/"]')
+    before = markets.bounding_box()
+    tabs.evaluate("(nav, html) => nav.insertAdjacentHTML('beforeend', html)", html[start:end])
+    assert markets.bounding_box() == before
+    s.release()
+    _filled(p)
+    _still(p)
+
+
 def test_ideas_takes_its_follows_its_words_and_loses_its_taken_ideas_nothing_moving(tmp_path, browser):
     s = Scene(tmp_path)
     assert TAKEN in s.files["watchlist/index.html"]                        # everybody's page lists it

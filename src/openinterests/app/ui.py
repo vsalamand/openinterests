@@ -310,12 +310,14 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .hero{padding:18px 16px 20px}h1{margin:0;font-size:var(--oi-fs-xxl);font-weight:600;letter-spacing:-.015em;line-height:1.1}
 .kpi{margin-top:12px;color:var(--oi-sub)}.kpi .k{font-size:var(--oi-fs-lg)}.note{padding:14px 16px;font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .scancel{font-size:var(--oi-fs-md);color:var(--oi-soft);min-height:44px;display:inline-flex;align-items:center}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom);
+/* Reserve every tab's place even if the browser paints the bar before the last link is parsed. */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+ padding-bottom:env(safe-area-inset-bottom);
  background:var(--oi-bg);border-top:1px solid rgba(255,255,255,.09);z-index:2}
 /* THE BAR'S BACKGROUND GOES ON BELOW IT (Vincent, 2026-11-21: « on voit l'écran sous la barre de navigation du bas »):
    Safari on iOS 26 lifts a fixed bar while its address bar shrinks on scroll; the strip it leaves is the bar's colour */
 nav.tabs::after{content:"";position:absolute;left:0;right:0;top:100%;height:120px;background:inherit}
-nav.tabs a{flex:1;min-height:62px;display:flex;flex-direction:column;align-items:center;
+nav.tabs a{min-height:62px;display:flex;flex-direction:column;align-items:center;
  justify-content:center;gap:4px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 nav.tabs a.on{color:var(--oi-text);font-weight:600}
 nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
@@ -323,6 +325,7 @@ nav.desk{display:none}
 /* A VISITOR'S BROWSER (Vincent, 2026-11-21: « l'onglet portfolio s'affiche brièvement à chaque clic sur une page »): no
    Portfolio tab from the first paint, before its part answers (`VISITOR_JS`) */
 .oi-visitor nav.desk a[href="portfolio/"],.oi-visitor nav.tabs a[href="portfolio/"]{display:none}
+.oi-visitor nav.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* THE TOP BAR (framing 61, N1 · N3 · N4): on a phone the page's name, Search's icon and the account chip; on a desktop
    the three tabs from the content's edge, the Search field with its shortcut, the chip — the network in its menu */
 .top .ttl{font-size:var(--oi-fs-lg);font-weight:600;white-space:nowrap}
