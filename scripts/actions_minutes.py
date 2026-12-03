@@ -7,6 +7,7 @@ bills them, kept in a cache each call completes. IT OBSERVES AND EXPLAINS, IT DE
     python3 scripts/actions_minutes.py            the month: billed minutes, the last five days' pace, the projection
     python3 scripts/actions_minutes.py said       one line, within 12 s — the SessionStart hook's; « ≈ »: from its cursor
     python3 scripts/actions_minutes.py pr <n>     the minutes a PR's runs billed — `merge_when_green.sh` says them
+    python3 scripts/actions_minutes.py pr <n> <head>  PR and exact-head totals (tests workflow, all attempts)
     python3 scripts/actions_minutes.py budget     the month against its share of the 3,000 by today; exit 1 when over,
                                                   2 when the reading is incomplete (INDETERMINATE)
     python3 scripts/actions_minutes.py bill       the counter against GitHub's bill of the month (the `user` scope);
@@ -167,8 +168,10 @@ def line(s: dict, complete: bool = True, approx: bool = False) -> str:
             f"no spending is authorised beyond the budget (Vincent, 2026-11-21).{budget}")
 
 
-def pr_minutes(branch: str, runs: dict) -> int:
-    return sum(j["min"] for r in runs.values() if r.get("head_branch") == branch for j in r.get("jobs") or ())
+def pr_minutes(branch: str, runs: dict, *, head: "str | None" = None) -> int:
+    return sum(j["min"] for r in runs.values() if r.get("head_branch") == branch
+               and (head is None or (r.get("name") == "tests" and r.get("head_sha") == head))
+               for j in r.get("jobs") or ())
 
 
 def bill(today: "dt.date | None" = None) -> int:
@@ -226,11 +229,19 @@ def main(argv=None) -> int:
         return 1 if s["over"] else 0
     if argv[:1] == ["bill"]:
         return bill()
-    if argv[:1] == ["pr"] and len(argv) == 2:
+    if argv[:1] == ["pr"] and len(argv) in (2, 3):
         branch = subprocess.run(["gh", "pr", "view", argv[1], "--json", "headRefName", "-q", ".headRefName"],
                                 capture_output=True, text=True).stdout.strip()
-        runs, _ = collect(budget_s=60)
-        print(pr_minutes(branch, runs))
+        runs, complete = collect(budget_s=60)
+        if len(argv) == 3:
+            if not branch or not complete:
+                return 2
+            head_minutes = pr_minutes(branch, runs, head=argv[2])
+            if not head_minutes:
+                return 2  # the run's jobs are not visible yet
+            print(pr_minutes(branch, runs), head_minutes)
+        else:
+            print(pr_minutes(branch, runs))
         return 0
     runs, complete = collect()
     print(line(summary(runs), complete))

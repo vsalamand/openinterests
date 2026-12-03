@@ -80,9 +80,11 @@ de commerce, fichier GO lu à chaque entrée).
 
 `/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n>` — par son chemin absolu, en arrière-plan si
 long. Il refuse un brouillon, `stop` ou `checkpoint` et la colonne de Vincent (au départ et juste avant de fusionner),
-exige une preuve complète de `main` verte de moins de 36 heures (sinon la PR qui la répare, `--repairs-night
-"<raison>"`, ou `gh workflow run browser-nightly.yml --ref main`), met la branche à jour, attend la CI sur la tête
-finale, juge la description et dit le délai, les relances et les minutes. `gh pr merge` à la main et `--admin` sont des
+met la branche à jour, puis classe le diff réel de la tête finale. Le circuit complet exige la dernière preuve de
+`main` verte et démarrée dans la fenêtre hebdomadaire de 180 heures. En cas de rouge, l'exception existante couvre
+la PR qui le répare (`--repairs-night "<raison>"`). Une preuve de remplacement se demande avec
+`gh workflow run browser-nightly.yml --ref main`. Le garde attend la CI sur la tête finale, juge la description
+et indique le délai, les relances et les minutes. `gh pr merge` à la main et `--admin` sont des
 règles deny. Un second rouge de la même cause : arrêt et rapport. Un test instable n'est pas relancé (`gh run rerun` refusé par `scripts/push_guard.py`) : il est rendu
 déterministe dans le lot suivant.
 

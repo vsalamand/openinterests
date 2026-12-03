@@ -49,8 +49,8 @@ import local_tests  # noqa: E402
 #: WHAT RULES EVERY TEST: a change here pays the whole suite — the suite's settings, the workflows, this selection and
 #: what it reads, the pinned dependencies
 EVERY = re.compile(r"^(tests/(.+/)?conftest\.py|pyproject\.toml|\.github/workflows/|scripts/ci_select\.py"
-                   r"|scripts/local_tests\.py|deploy/[^/]*requirements[^/]*\.txt)")
-#: A DOCUMENT: as tests.yml's documents lane reads it
+                   r"|scripts/ci_delivery_lane\.py|scripts/local_tests\.py|deploy/[^/]*requirements[^/]*\.txt)")
+#: The former documents lane, retained for comparing the historical replay and local selector callers.
 DOCS = re.compile(r"^(docs/|memory/|[^/]+\.md$)")
 #: A TEXT READ BY PEOPLE AND AGENTS, WHEREVER IT LIVES (a skill, a README; the design's replay counted .claude/ as such):
 #: it plays the tests that name it, and never pays ALL for want of one
@@ -200,27 +200,29 @@ class Graph:
 
 
 def changed(base: str) -> list:
-    got = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only", f"{base}...HEAD"], capture_output=True,
-                         text=True)
+    got = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD"],
+                         capture_output=True)
     if got.returncode != 0:
-        raise SystemExit(f"ci_select: cannot diff against {base}: {got.stderr.strip()}")
-    return sorted(p for p in got.stdout.split() if p)
+        raise SystemExit(f"ci_select: cannot diff against {base}: {got.stderr.decode(errors='replace').strip()}")
+    return sorted(p for p in got.stdout.decode(errors="surrogateescape").split("\0") if p)
 
 
 def _references(graph: Graph) -> set:
     return set(local_tests.references(graph.root / "tests"))
 
 
-def select(paths: list, graph: "Graph | None" = None, *, said=None) -> "list | str":
+def select(paths: list, graph: "Graph | None" = None, *, said=None, conservative=False) -> "list | str":
     """`ALL`, or the sorted test files these paths concern, the capital core always among them. `said(path)` is told
-    each path that pays ALL for want of a test (the job's log names it)."""
+    each path that pays ALL for want of a test (the job's log names it).
+    CI checks every changed path, including documents. Historical replay retains its original exclusions."""
     graph = graph or Graph()
-    paths = [p for p in paths if not DOCS.match(p)]
+    if not conservative:
+        paths = [p for p in paths if not DOCS.match(p)]
     if any(EVERY.match(p) for p in paths):
         return "ALL"
     picked, unplaced = set(), []
     for p in paths:
-        if TEXT.search(p):
+        if not conservative and TEXT.search(p):
             picked |= graph.tests_of(p)
             continue
         if p.startswith("tests/fixtures/"):
@@ -336,7 +338,7 @@ def main(argv=None) -> int:
         ap.error("--base is required")
     paths = changed(a.base)
     if a.outputs:
-        got = select(paths, graph)
+        got = select(paths, graph, conservative=True)
         print(f"files={_line(got)}")
         print(f"journeys={_line(journeys(paths, graph, selected=got))}")
         print(f"browser={_line(browser(paths, graph))}")

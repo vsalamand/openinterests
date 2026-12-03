@@ -95,4 +95,4 @@ def test_the_nightly_lane_selects_every_heavy_test():
     runs = [s["run"] for s in heavy["steps"] if "python -m pytest tests" in (s.get("run") or "")]
     assert len(runs) == 1 and '-m "heavy and not sdk_contract and not render and not retired"' in runs[0], runs
     assert "--collect-only" not in runs[0]
-    assert 'cron: "40 2 * * *"' in text
+    assert 'cron: "40 2 * * 1"' in text
