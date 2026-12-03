@@ -795,6 +795,28 @@ body.adm{padding-bottom:0}
 .adm .rg1 b{font-weight:500;display:inline-flex;align-items:center;gap:4px}.adm .rg1 b .oii{margin:-6px 0}
 .adm .rg1 span:last-child{color:var(--oi-soft);font-variant-numeric:tabular-nums}
 .adm .rg1 .tn{color:var(--oi-sub);text-align:left}.adm .rg1 .v1{text-align:right}
+.adm .whyh code{color:var(--oi-sub)}
+.adm .sum2{display:flex;flex-wrap:wrap;gap:6px 20px;margin:18px 0 0;padding:12px 16px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line);font-size:var(--oi-fs-sm)}
+.adm .sum2 span{display:inline-flex;gap:6px;align-items:baseline}.adm .sum2 em{font-style:normal;color:var(--oi-sub)}.adm .sum2 b{font-weight:500;font-variant-numeric:tabular-nums}
+.adm .pm2{display:grid;grid-template-columns:280px minmax(0,1fr);gap:12px;align-items:center;min-height:44px;padding:0 16px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm)}
+.adm .pm2:last-child{border-bottom:0}.adm .pm2.th{min-height:32px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+.adm .pm2 b{font-weight:500;display:inline-flex;align-items:center;gap:4px}.adm .pm2 b .oii{margin:-6px 0}
+.adm .pm2 i{font-style:normal;color:var(--oi-sub)}.adm .pm2 .tn{text-align:left}
+.adm .sum2 b.late,.adm .cempty.warn{color:var(--oi-amber)}
+.adm .tf3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.adm .tf3>div{display:flex;flex-direction:column;gap:2px;padding:12px 16px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line)}
+.adm .tf3 b{font-size:var(--oi-fs-lg);font-weight:600}.adm .tf3 em{font-style:normal;font-size:var(--oi-fs-sm)}.adm .tf3 span{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+.adm .md2{border-bottom:1px solid var(--oi-line)}.adm .md2:last-child{border-bottom:0}
+.adm .md2 summary{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;cursor:pointer;list-style:none;font-size:var(--oi-fs-sm)}
+.adm .md2 summary::-webkit-details-marker{display:none}.adm .md2 summary b{font-weight:500;min-width:120px}.adm .md2 summary span{flex:1;color:var(--oi-sub)}
+.adm .cv2{width:16px;height:16px;flex:none;fill:none;stroke:var(--oi-sub);stroke-width:2;transition:transform .15s}.adm .md2[open] .cv2{transform:rotate(180deg)}
+.adm .mdb{padding:0 16px 12px}.adm .mdb .tbl{margin-top:4px}.adm .rl .sub2{color:var(--oi-sub);font-weight:400}
+.adm .fx2{display:grid;grid-template-columns:150px minmax(0,1fr) 160px;gap:12px;align-items:center;min-height:40px;padding:0 16px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm)}
+.adm .fx2:last-child{border-bottom:0}.adm .fx2.th{min-height:30px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}.adm .fx2 b{font-weight:500}.adm .fx2 .hm2{color:var(--oi-sub)}
+.adm .nav1 .mnb{display:flex;align-items:center;justify-content:center;width:36px;height:36px;margin-left:-8px;border-radius:10px;cursor:pointer;list-style:none}
+.adm .nav1 .mnb::-webkit-details-marker{display:none}
+.adm .mnu1{width:20px;height:20px;fill:none;stroke:var(--oi-text);stroke-width:1.8;stroke-linecap:round}
+.adm .nav1 .plist{display:flex;flex-direction:column;gap:8px}
 @media (max-width:899px){
  .adm .app{display:block}.adm .sbar{display:none}
  .adm .ptop{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;height:52px;padding:0 16px;background:var(--oi-bg);border-bottom:1px solid rgba(255,255,255,.06)}
@@ -812,6 +834,12 @@ body.adm{padding-bottom:0}
  .adm .hr1 .st1{grid-column:2/5;grid-row:2;white-space:normal}.adm .hr1 .lv1{grid-column:5;grid-row:1}.adm .hr1 .ps1{grid-column:5;grid-row:2;color:var(--oi-text)}
  .adm .two{grid-template-columns:1fr;gap:0}
  .adm .rg1{grid-template-columns:96px minmax(0,1fr) auto;padding:8px 14px;gap:2px 12px}.adm .rg1.th{display:none}.adm .rg1 span:last-child{grid-column:1/4}
+ .adm .ptop .nav1 .cpop{left:0;right:0}
+ .adm .sum2{gap:4px 14px;padding:10px 12px}
+ .adm .pm2{grid-template-columns:minmax(0,1fr) auto;padding:0 14px}.adm .pm2 .tn{text-align:right}
+ .adm .tf3{grid-template-columns:1fr;gap:8px}.adm .tf3>div{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:10px 12px}
+ .adm .md2 summary{flex-wrap:wrap;gap:2px 10px;padding:10px 14px}.adm .md2 summary span{flex-basis:100%;order:3}.adm .md2 summary b{flex:1}
+ .adm .mdb{padding:0 14px 12px}.adm .fx2{grid-template-columns:1fr auto;padding:8px 12px}.adm .fx2 .hm2,.adm .fx2.th{display:none}
 }
 """
 
@@ -822,14 +850,27 @@ def assets() -> dict:
     return {STYLE_FILE: ui.assets()[ui.STYLE_FILE] + CSS, chart.LIBRARY_FILE: chart.library()}
 
 
-def frame(title: str, body: str) -> str:
-    """AN ADMIN PAGE (A1): the sidebar — OpenInterests, « Admin », its one section — at the computer; on a phone a top
-    bar naming the page. The product's fonts, tokens and chart; the ⓘ's script."""
+#: THE ADMIN'S SECTIONS, in the sidebar's order: the registry (A1) and the engine settings (A2's Consultation,
+#: `admin_engine.BASE`)
+ENGINE = "/engine/"
+SECTIONS = (("Trade Ideas", BASE), ("Engine settings", ENGINE))
+MENU = ('<svg viewBox="0 0 24 24" class="mnu1" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>')
+
+
+def frame(title: str, body: str, active: str = BASE) -> str:
+    """AN ADMIN PAGE (A1): the sidebar — OpenInterests, « Admin », its sections, the one shown marked — at the
+    computer; on a phone a top bar naming the page, its menu the same sections in the product's sheet. The product's
+    fonts, tokens and chart; the ⓘ's script."""
+    side = "".join(f'<a class="ni{" on" if href == active else ""}" href="{href}">{h(name)}</a>' for name, href in SECTIONS)
+    sheet = "".join(f'<a class="pi{" on" if href == active else ""}" href="{href}">{h(name)}</a>' for name, href in SECTIONS)
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/">'
             f'<title>{h(title)} · Admin · Open Interests</title>{ui.ICON_LINK}<link rel="stylesheet" href="{ui.FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body class="adm"><div class="app">'
             f'<aside class="sbar"><div class="brand"><b>OpenInterests</b><span class="pill tag opill">Admin</span></div>'
-            f'<nav><a class="ni on" href="{BASE}">Trade Ideas</a></nav></aside>'
-            f'<div class="main"><header class="ptop"><b>{h(title)}</b></header><div class="content">{body}</div></div>'
+            f'<nav>{side}</nav></aside>'
+            f'<div class="main"><header class="ptop"><details class="fw1 nav1"><summary class="mnb" aria-label="Menu">'
+            f'{MENU}</summary><div class="cscrim"></div><div class="cpop" role="dialog" aria-label="Admin">'
+            f'<div class="ph3">Admin</div><div class="plist sw">{sheet}</div></div></details><b>{h(title)}</b></header>'
+            f'<div class="content">{body}</div></div>'
             f'</div><script>{SCRIPT}</script></body></html>')

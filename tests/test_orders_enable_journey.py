@@ -677,9 +677,9 @@ def test_the_pages_that_sign_run_under_their_policy_and_disable_trading_ends_all
         p.screenshot(path=f"{os.environ['OI_SHOTS']}/12-settings-1280.png")
     stack.hl.sent.clear()
     p.click("[data-oi-disable]")
-    #: ON MARKETS, NEVER SETTINGS AGAIN (scene S-A, Vincent 2026-11-19: « ça ouvre automatiquement la fenêtre de
+    #: ON THE HOME, NEVER SETTINGS AGAIN (scene S-A, Vincent 2026-11-19: « ça ouvre automatiquement la fenêtre de
     #: connexion » — Settings is an account's page: a visitor's opens Connect by itself)
-    p.wait_for_url(stack.origin + "/markets/", timeout=15000)
+    p.wait_for_url(stack.origin + "/home/", timeout=15000)
     p.wait_for_selector("[data-oi-connect]", timeout=15000)
     p.wait_for_timeout(1500)
     assert not p.query_selector(".oiconn")
@@ -714,7 +714,7 @@ def test_a_wallet_disconnect_during_disable_trading_still_closes_the_session_for
           return new Promise(r => setTimeout(r, 2500)).then(() => F.call(window, u, o)); }
         return F.apply(window, arguments); }; }""")
     p.click("[data-oi-disable]")
-    p.wait_for_url(stack.origin + "/markets/", timeout=15000)
+    p.wait_for_url(stack.origin + "/home/", timeout=15000)
     p.wait_for_selector("[data-oi-connect]", timeout=15000)
     assert _me(p) is None
     _connect(p)

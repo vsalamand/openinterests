@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """THE ADMIN'S HYPOTHESIS REGISTRY — the registry and each hypothesis's page (A1, validated by Vincent on 2026-11-30,
-night: `openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md`), served to the operators only.
+night: `openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md`) — and THE ENGINE SETTINGS, read only
+(A2's Consultation, `app/admin_engine.py`; Vincent, 2026-12-02: « ok vas y »), served to the operators only.
 
-    OI_NETWORK=testnet python scripts/machine/hypotheses_admin.py    # http://127.0.0.1:8792/hypotheses/
+    OI_NETWORK=testnet python scripts/machine/hypotheses_admin.py    # http://127.0.0.1:8792/hypotheses/, /engine/
 
 WHO REACHES IT: whoever holds an SSH key of the machine — the operators —, through the tunnel
 (`deploy/dashboard-tunnel.sh` on Testnet; on Mainnet `ssh -L 9792:127.0.0.1:9792`). It listens on 127.0.0.1 ONLY, a
@@ -12,7 +13,7 @@ to it. It answers a request named for this machine's loopback only (its `Host`):
 a page of another site, in the operator's browser, that rebinds its own name to 127.0.0.1 is refused.
 
 WHAT IT DOES: GET and HEAD, nothing else — it reads the files the hypotheses' passes write under `OI_MOMENTUM_DIR`
-(the registry, the views, the selection lines, the kept candles) and draws them; it writes nothing, holds no key (it
+(the registry, the views, the selection lines, the kept candles) and the engine's version in force, and draws them; it writes nothing, holds no key (it
 refuses to start next to one), sends no message and places no order.
 """
 from __future__ import annotations
@@ -27,9 +28,11 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
+from openinterests.app import admin_engine as ae  # noqa: E402
 from openinterests.app import admin_hypotheses as ah  # noqa: E402
 from openinterests.ideas import hypotheses_pass as hp  # noqa: E402
 from openinterests.ideas import hypothesis_registry as hr  # noqa: E402
+from openinterests.ideas import system_rules  # noqa: E402
 from openinterests.market import kept_candles  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
@@ -79,6 +82,18 @@ def answer(root: Path, path: str, *, now_ms: int) -> tuple:
         known = (root / hp.SELECTION).exists() or not hyps
         body = ah.registry_page(hyps, now_ms=now_ms, q=q, views=hp.views_doc(root), known=known)
         return 200, "text/html; charset=utf-8", ah.frame("Hypotheses", body).encode()
+    if route == ae.BASE:
+        #: THE VERSION THE PASSES JUDGE WITH, read as they read it — refused, said, never a value guessed
+        try:
+            rules = hp.rules_in_force()
+        except system_rules.RulesRefusal as exc:
+            return 503, "text/html; charset=utf-8", ah.frame(ae.TITLE, ae.refused(exc), active=ae.BASE).encode()
+        try:
+            hyps = hr.hypotheses(root)
+        except OSError:
+            hyps = None                                   # NOT READ: said, never zero
+        body = ae.page(rules, hyps, hp.views_doc(root), now_ms=now_ms)
+        return 200, "text/html; charset=utf-8", ah.frame(ae.TITLE, body, active=ae.BASE).encode()
     if route.startswith(ah.BASE):
         identity = unquote(route[len(ah.BASE):])
         try:

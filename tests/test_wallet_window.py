@@ -280,16 +280,16 @@ def _on_set_my_risk(p):
 @pytest.mark.render
 @pytest.mark.journey
 @pytest.mark.real_account
-def test_on_a_personal_page_sign_out_closes_the_session_and_goes_to_markets(stack, browser):
+def test_on_a_personal_page_sign_out_closes_the_session_and_goes_to_the_home(stack, browser):
     """Codex on ba47eab3: the menu drawn by the server named no address — « Sign out » did nothing there. Scene S-A
-    (Vincent, 2026-11-19, « ok pour tout »): signed out, the page goes to Markets — an account's page loaded again for a
-    visitor opened the Connect window by itself."""
+    (Vincent, 2026-11-19, « ok pour tout »): signed out, the page goes to the Home (the default page, Vincent
+    2026-12-02) — an account's page loaded again for a visitor opened the Connect window by itself."""
     p = _open(browser, stack, {"accounts": [A]})
     _on_set_my_risk(p)
     p.click(".top .achip")
     p.wait_for_selector(".cpop [data-oi-signout]")
     p.click(".cpop [data-oi-signout]")
-    p.wait_for_url(stack.origin + "/markets/", timeout=10000)
+    p.wait_for_url(stack.origin + "/home/", timeout=10000)
     p.wait_for_selector("[data-oi-connect]", timeout=10000)
     p.wait_for_function("() => !document.documentElement.classList.contains('oi-closed')", timeout=10000)
     p.wait_for_timeout(1500)
@@ -506,7 +506,7 @@ def _signed_out_by_the_menu(p, stack):
     p.click(".top .achip")
     p.wait_for_selector(".cpop [data-oi-signout]")
     p.click(".cpop [data-oi-signout]")
-    p.wait_for_url(stack.origin + "/markets/", timeout=10000)
+    p.wait_for_url(stack.origin + "/home/", timeout=10000)
     p.wait_for_selector("[data-oi-connect]", timeout=10000)
     p.wait_for_function("() => !document.documentElement.classList.contains('oi-closed')", timeout=10000)
     assert _me(p) is None
@@ -635,11 +635,12 @@ def test_the_trading_scene_serves_the_proposed_prices_route_alone(tmp_path, monk
 
 @pytest.mark.render
 @pytest.mark.real_account
-def test_closing_connect_on_a_personal_page_without_a_session_leads_to_markets_never_an_empty_frame(stack, browser):
+def test_closing_connect_on_a_personal_page_without_a_session_leads_to_the_home_never_an_empty_frame(stack, browser):
     """The whole-product review of 2026-11-21: a visitor on `/portfolio/` saw the Connect window open over the page's empty
-    frame; closing it left an empty black page. Closed with no session, the frame has nothing to show: Markets."""
+    frame; closing it left an empty black page. Closed with no session, the frame has nothing to show: the Home, the
+    default page."""
     p = _open(browser, stack, {"accounts": [A]})
     p.goto(stack.origin + "/portfolio/")
     p.wait_for_selector(".oiconn .x", timeout=10000)
     p.click(".oiconn .x")
-    p.wait_for_url(stack.origin + "/markets/", timeout=10000)
+    p.wait_for_url(stack.origin + "/home/", timeout=10000)
