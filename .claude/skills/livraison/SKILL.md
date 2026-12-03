@@ -21,7 +21,7 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 
 | niveau | exemples | preuve avant merge | avant usage réel |
 |---|---|---|---|
-| sans capital | outillage, documents, pages sans ordre, tests | un test qui échoue sans le changement ; la CI verte ; la PR en trois points | rien de plus |
+| sans capital | outillage, documents, pages sans ordre, tests | un test qui échoue sans le changement ; la preuve locale ; la revue indépendante ; la PR en trois points | rien de plus |
 | testnet | ce que Testnet exécute | idem, plus les mutations ciblées du défaut tuées (skill `qualite`, §3) | autorisation permanente Testnet |
 | capital réel | ordres, protections, clé, signature, isolation des comptes | idem, plus la revue adverse (agent `relecteur-adverse`, Fable) | la preuve complète du commit verte, puis l'installation par l'agent (skill `deployer-mainnet`) sous le GO en vigueur |
 
@@ -33,13 +33,10 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 
 ## 2. Regrouper, et ménager la CI et ce Mac
 
-Plusieurs changements prêts en même temps : une PR d'intégration (`integration/<lot>`), une CI, un merge (le script
-refuse une PR seule tant qu'une autre est prête). La CI se demande une fois par tête qui compte : une PR en brouillon
-ne paie rien ; la passer prête lance la suite ; une poussée sur une PR prête ne lance rien — `scripts/ci_ask.sh <n>` la
-demande (rien si une exécution de ce SHA existe), et `merge_when_green.sh` demande lui-même sur la tête finale. Pousser
-d'abord tout ce qui fait la tête, puis demander une fois. Une PR qui attend Vincent porte `stop`. Une PR paie les tests
-que son changement concerne (`scripts/ci_select.py`) ; la preuve complète tourne la nuit sur `main`
-(`browser-nightly.yml`). Jamais de suite entière sur le Mac ni sur le VPS.
+Une PR ordinaire joue les tests concernés sur le Mac avec `python3 scripts/local_tests.py --base <sha-base>`,
+en priorité basse et à un processus. Le relecteur indépendant approuve les SHA complets de tête et de base.
+Une PR qui attend Vincent porte `stop`. Les PR prêtes qui touchent les mêmes fichiers se regroupent en une PR
+d’intégration (`integration/<lot>`). La preuve complète est réservée à un candidat Mainnet fusionné.
 
 ## 3. Ouvrir la PR
 
@@ -61,32 +58,21 @@ l'a. Elle se présente une fois :
 - ses mots seuls valident (« ok », « go », « je valide » sur la tête présentée) ; un relecteur ne valide jamais ;
 - dès ses mots, la fusion part le jour même : retirer `stop`, sortir du brouillon, réépingler et nommer ses mots en un
   seul commit (`local_tests.py --repin`, `scripts/name_validation.py`), puis
-  `merge_when_green.sh <n> --ratified "<ses mots>" --ratified-head <sha de la tête qu'il a vue>` — ils couvrent les
-  chemins réservés vus au départ et cette tête : un chemin réservé ajouté ensuite, ou modifié depuis cette tête
-  (comparée en local, sans plafond), est retenu à nouveau ; le classifieur du mode automatique ne laisse passer cet appel que sur ses mots écrits
-  dans la conversation (`.claude/auto-mode.json`), et `scripts/mainnet_guard.py` ne demande aucun clic pour une fusion : il ne retient qu'une action destructrice sur
-  Mainnet (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de »). Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la signale).
+  `merge_when_green.sh <n> --proof <fichier> --ratified "<ses mots>" --ratified-head <sha vu>`.
+  La ratification couvre cette tête. Si le réépinglage change la tête, recueillir sa ratification sur la tête
+  finale et jouer les contrôles du couple final. Le classifieur de mode automatique applique les mots de Vincent
+  écrits dans la conversation.
 
 Tout le reste — code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` — ne lui est pas
 demandé.
 
-Le script de fusion se relance lui-même tel que `main` l'a (récupéré par `refs/heads/main`, refus si la récupération
-échoue) et juge avec le `pr_says.py` de `main`. Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui
-chercherait à les contourner : l'agent tient le jeton GitHub et les clés SSH de Vincent ; les vraies séparations sont
-son GO (sa portée, sa fenêtre) et son contrat de capital, et les contrôles sur la machine (fiche de preuve, interrupteur
-de commerce, fichier GO lu à chaque entrée).
-
 ## 5. Fusionner
 
-`/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n>` — par son chemin absolu, en arrière-plan si
-long. Il refuse un brouillon, `stop` ou `checkpoint` et la colonne de Vincent (au départ et juste avant de fusionner),
-met la branche à jour, puis classe le diff réel de la tête finale. Le circuit complet exige la dernière preuve de
-`main` verte et démarrée dans la fenêtre hebdomadaire de 180 heures. En cas de rouge, l'exception existante couvre
-la PR qui le répare (`--repairs-night "<raison>"`). Une preuve de remplacement se demande avec
-`gh workflow run browser-nightly.yml --ref main`. Le garde attend la CI sur la tête finale, juge la description
-et indique le délai, les relances et les minutes. `gh pr merge` à la main et `--admin` sont des
-règles deny. Un second rouge de la même cause : arrêt et rapport. Un test instable n'est pas relancé (`gh run rerun` refusé par `scripts/push_guard.py`) : il est rendu
-déterministe dans le lot suivant.
+Chief exécute `scripts/merge_when_green.sh <n> --proof <fichier>` depuis le clone de confiance. Le garde et la
+liste des chemins réservés viennent de la base exacte de `main`. Le contrat de preuve et le fonctionnement du
+jeton de fusion figurent dans le [mode opératoire](../../../docs/ci-pilote.md). Le garde refuse une revue ou
+une preuve périmée par un changement de tête ou de base, un brouillon, `stop`, `checkpoint` et une description
+incomplète. `gh pr merge` à la main et `--admin` restent des règles deny.
 
 ## 6. Déployer et relire le produit servi
 
@@ -94,7 +80,7 @@ déterministe dans le lot suivant.
   constat nouveau).
 - Mainnet : le dernier commit d'un chantier livré, dès sa preuve complète verte, sans le demander, en suivant les
   étapes du skill `deployer-mainnet` (invocable à la main seulement ; `deploy/mainnet-swap.sh`) ; le résumé du jour le dit.
-- **Un seul enchaînement pour le candidat** (discovery 79) : `python3 scripts/deliver.py <PR>` fusionne (par
+- **Un seul enchaînement pour le candidat** (discovery 79) : `python3 scripts/deliver.py <PR> --proof <fichier>` fusionne (par
   `merge_when_green.sh`), lance aussitôt la preuve complète sur le commit de fusion et l'attend, écrit la fiche et le
   paquet, puis imprime les gestes Mainnet exacts, lancés un à un et visibles (le garde les juge ; aucun enveloppeur).
   Chaque étape est horodatée dans `~/.cache/openinterests/deliveries/<sha>.json` ; `--served <sha>` date la mise en

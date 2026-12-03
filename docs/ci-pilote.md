@@ -1,22 +1,299 @@
-# Pilote de livraison ciblée
+# Validation locale et fusion protégée
 
-Base `origin/main` à `071404ba`. L’audit des 1er et 2 décembre et les décisions 72 et 79 servent de référence.
+## Preuve d’une PR ordinaire
 
-| Diff et état | Décision |
+Le builder met la tête à jour sur la base qu’il va tester et vérifie que le worktree est propre. Il joue
+`python3 scripts/local_tests.py --base <sha-base>` et les tests nommés par le risque du diff. Pour un parcours
+concerné, il ajoute `--journeys` ou un test de parcours nommé. Il conserve les commandes, les résultats et les
+deux SHA dans le reçu de test. La revue indépendante lit le diff du **même couple**, analyse les cas hors sélection,
+consigne son verdict et identifie sa session. L’équipe utilise Codex pour construire et relire dans deux sessions.
+Chief vérifie les reçus de ces sessions et constitue le fichier de preuve. Les champs du fichier permettent de
+vérifier le lien entre les deux reçus et la PR. L’autorité des reçus vient de Chief et de sa lecture des sources.
+
+```json
+{
+  "repository": "vsalamand/openinterests",
+  "pr": 123,
+  "head": "<sha complet de tête>",
+  "base": "<sha complet de main>",
+  "builder": "<session builder>",
+  "local": {
+    "head": "<même tête>",
+    "base": "<même base>",
+    "verdict": "pass",
+    "commands": ["python3 scripts/local_tests.py --base <sha-base>"],
+    "receipt": "<lien stable vers les résultats>"
+  },
+  "review": {
+    "head": "<même tête>",
+    "base": "<même base>",
+    "verdict": "approve",
+    "reviewer": "<session indépendante>",
+    "receipt": "<lien stable vers l’approbation>"
+  }
+}
+```
+
+Chief lance `scripts/merge_when_green.sh <PR> --proof <json> --check-only` depuis le clone de confiance pour
+relire l’état. Avec le jeton d’installation et sans `--check-only`, le garde relit les règles et la paire sous
+verrou, puis envoie la tête comme condition GitHub. Si l’un des deux SHA change, le builder actualise sa branche
+et rejoue la preuve. La revue approuve ensuite la nouvelle paire. Les changements de production suivent
+`python3 scripts/deliver.py <PR> --proof <json>`. Pour un SHA déjà fusionné, le circuit commence par
+`gh workflow run browser-nightly.yml --ref main -f sha=<sha-fusionné>` et s’appuie sur la fiche
+`scripts/full_suite_green.py <sha-fusionné> --record`.
+
+## Autorité d’écriture
+
+Deux rulesets GitHub actifs visent exactement `refs/heads/main`. Un troisième limite la cible du jeton de fusion.
+
+| Règle | Contenu |
 |---|---|
-| Une seule modification parmi l’image de partage publique, l’habillage de la description du panneau d’actif (`overflow-wrap`), ou le libellé identique des deux liens publics vers `#how` | L’image est décompressée entièrement et ses dimensions vérifiées. Les tests de la description du panneau et du lien public tournent avec le SDK et l’inventaire. Le check requis exige le succès de chaque job attendu et de chaque test ciblé. Les contrôles de description et de revue s’appliquent. Une surveillance rouge reste visible sans bloquer cette fusion. |
-| Diff mixte, fichier inconnu, permission, garde, données sensibles, ordre, migration, déploiement, autre base ou lecture incertaine | Circuit complet. Le sélecteur conserve le noyau capital, les tests et parcours concernés, le SDK et les lourds applicables. Un chemin sans test identifié déclenche `ALL`. Une preuve de surveillance rouge ou vieille de plus de 180 h bloque le garde, sauf l’exception de réparation existante. |
+| Protections de fusion | Exiger une PR (zéro approbation GitHub, la revue étant vérifiée par Chief), autoriser les merge commits, garder les interdictions de suppression et de force-push. Liste de bypass vide. |
+| Écrivain exclusif | `update` uniquement. Un acteur `Integration` désigne l’App privée avec `bypass_mode: pull_request`. |
+| `Merge App target fence` | `update` sur `~ALL` avec exclusion de `refs/heads/main`. Les écrivains des autres branches gardent leur accès actuel par bypass de cette seule règle. L’App de fusion est absente de la liste. Une PR reciblée après la dernière lecture échoue côté GitHub. |
 
-La règle dans `scripts/ci_delivery_lane.py` compare le mode Git et les octets hors des champs autorisés. CI et garde la lisent sur le SHA de base de `main`. La CI teste le commit de fusion synthétique, et le garde fusionne avec le SHA de tête attendu. La demande et le verdict se fondent sur un run `pull_request`. `deliver.py` reste le circuit du candidat Mainnet. La fiche du SHA exact fusionné et les gardes de service restent requis pour le déploiement sensible.
+L’App autorisée émet un jeton d’installation limité à ce dépôt, à usage de fusion, avec `Contents: write`.
+Tester les fichiers de workflow avec l’App avant la bascule et ne lui donner que les droits nécessaires.
+Chief garde la clé sur un seul compte système d’une seule machine de fusion. Il ne distribue ni clé ni jeton à
+un workflow, une interface utilisateur, un constructeur, un autre exécuteur ou un deuxième compte système.
+Le garde reçoit `OI_MERGE_APP_ID` et le jeton éphémère `OI_MERGE_APP_TOKEN` depuis le gestionnaire de secrets.
+Le compte `gh` ordinaire sert aux lectures de configuration et ne figure dans aucun bypass final. Désactiver
+l’auto-merge et n’avoir aucune merge queue. Les modifications administratives aux protections relèvent de Chief et
+se font pendant une fenêtre sans fusion. Les participants laissent cible, description, labels et état de la PR
+stables une fois celle-ci remise à Chief.
 
-La surveillance complète démarre le lundi à 02 h 40 UTC. Le risque accepté est une détection plus tardive des interactions que le graphe manque entre deux preuves. L’inspection visuelle de l’image reste couverte par la revue existante. Les documents hors liste passent désormais eux aussi par le sélecteur et peuvent coûter davantage.
+L’API de fusion conditionne la tête seulement. La stabilité de la base repose sur le refus des autres
+écrivains par GitHub, puis sur le verrou commun à toutes les invocations autorisées. Le garde vérifie que
+`main` est l’ancêtre de la tête et que le merge effectif a les deux parents attendus. La vérification des parents
+détecte une dérive après réponse. Si l’appel ou sa lecture reste incertain, l’enregistrement dans
+`~/.cache/openinterests/merge-main.lock` bloque toute nouvelle tentative. Les administrateurs disposant du droit
+de modifier les protections font partie du périmètre de confiance. [Rulesets et bypass PR](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) · [API de fusion](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request) · [Jeton d’installation](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys#github-app-installation-access-tokens)
 
-**Coût et suivi.** L’audit mesure 391 min de jobs arrondies sur cinq relances rouges et 74 à 86 min sur deux surveillances. Pour les cinq jobs du pilote, compter **6 à 10 min estimées** par premier passage. Sur les trois premières PR éligibles, relever dans les traces existantes la voie, son motif, les contrôles et les deux SHA de CI, puis le total arrondi du garde par tête et par PR, rouges et annulations inclus. Examiner tout total PR au-dessus de **15 min**, toute décision divergente, tentative répétée, preuve d’inventaire absente ou coût illisible. Le coût de la branche estime les minutes Actions. La facture peut différer.
+## Preuves disponibles au 4 décembre
 
-**Preuves locales.** 158 tests ciblés sur l’élargissement et les gardes. Les nouveaux cas refusent un PNG tronqué, un test sauté ou sans succès et un dispatch pris pour un run de PR. Les simulations initiales gardent les parcours et le lourd pour image plus ordre et sélectionnent `ALL` pour la suppression de migration et le document inconnu. Le garde refuse le circuit complet avec une surveillance rouge, même avec un label de voie rapide.
+- Dans le **dépôt privé de test**, rulesets `28688782` (protections) et `28688785` (restriction des mises à jour),
+  l’API sans bypass a refusé la fusion (405) et l’écriture directe (422). La branche est restée à
+  `61a9d5bf383e00efc209ce8fccd51f66147e9a97`.
+- En donnant temporairement au rôle administrateur existant le bypass PR seulement, l’écriture directe par API
+  a encore été refusée (422), et Git a refusé un push direct fast-forward (`GH013`). L’API a refusé un faux SHA
+  de tête (409). L’appel autorisé a ensuite répondu 200 et le commit
+  `f9db763e0deba2f8971e51c7f05db0f60e4a4ca6` a été lu avec les parents
+  `61a9d5bf383e00efc209ce8fccd51f66147e9a97` et `41ff4989426cf77cb105e4ffb20bc7fa6ac71b72`.
+  [PR du dépôt de test](https://github.com/vsalamand/openinterests-validation-sandbox-20261203/pull/1)
+- Le compte disponible est administrateur. GitHub a rejeté l’App intégrée GitHub Actions comme acteur de bypass
+  dans le dépôt d’essai (422). Aucune autre App exclusivement consacrée à cette fusion n’a été identifiée.
+  L’interface Web n’a pas pu être vérifiée en session authentifiée. Orca a reçu la 404 d’un dépôt privé,
+  et le navigateur de bureau était verrouillé. L’App finale et l’interface authentifiée restent à vérifier.
+- Le ruleset d’essai `28704599` a été accepté avec la forme `~ALL` et une exclusion de la branche protégée.
+  La lecture des règles effectives a confirmé `update` sur `candidate` par ce ruleset et son absence sur
+  `proof`. Le push du compte autorisé sur `candidate` a réussi et la branche a avancé à
+  `d0e0da859cd41e75471b38d001d11059a620df10`. Le refus après reciblage avec le jeton de l’App finale reste à jouer.
+- Le compteur existant `scripts/actions_minutes.py` a lu **0 run, 0 minute** pour l’essai sur le dépôt isolé.
+  Les tests ciblés locaux consomment zéro minute Actions. Les deux preuves manuelles déjà présentes sur le
+  dépôt principal, runs `47111703633` et `47175867233`, coûtaient 75 et 83 minutes arrondies. Au 3 décembre
+  le compteur lisait 3 562 minutes, dont 2 463 pour `tests`. Le mois en cours est déjà au-dessus de 3 000.
+  [Preuve à 75 min](https://github.com/vsalamand/openinterests/actions/runs/47111703633) · [Preuve à 83 min](https://github.com/vsalamand/openinterests/actions/runs/47175867233)
 
-**Fréquence.** Les sept PR historiques #1530, #1557, #1612, #1615, #1621, #1623 et #1625 restent complètes. Elles combinent des fichiers ou touchent d’autres périmètres. Le commit isolé `701b5904` passe pour l’image. Une variation d’habillage dérivée du correctif réel `804f68b6` et le renommage du libellé interne actuel passent en simulation isolée. L’échantillon volontaire montre un gain surtout pour de futures retouches autonomes. Il ne permet pas de projeter une fréquence mensuelle.
+### Répétition du circuit historique
 
-**Activation.** Le ruleset actif `20905392`, relu le 3 décembre, impose `tests` de GitHub Actions et une branche à jour, avec une liste de bypass vide. La première PR modifie le workflow et ses gardes, ce qui sélectionne la couverture complète (4 lots fast, 4 parcours et 2 lourds, en plus de la sélection, du SDK, de l’inventaire et des verdicts). Compter **76–89 min de jobs arrondies estimées** pour ce passage. Le garde exécuté vient encore de `main`, applique le délai de 36 h et voit le run rouge `47008432729`. L’activation à zéro CI lourde ne satisfait donc pas les garanties actuelles. La voie la moins coûteuse est d’attendre un vert déjà prévu sur la tête de `main`, planifié ou issu d’une livraison Mainnet déjà justifiée dont le SHA titré est aussi la tête du run. L’ouverture et le passage de la PR à « prête » demandent une autorisation distincte. La fusion exige la ratification de Vincent sur la tête revue (`--ratified … --ratified-head <sha>`). Un nouveau nocturne demandé exprès coûterait en plus **73–87 min estimées** et devrait obtenir un vert. L’exception `--repairs-night` est réservée à une vraie réparation et ne dispense pas de `tests`. [Règles de branche](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) · [Dernière preuve rouge](https://github.com/vsalamand/openinterests/actions/runs/47008432729)
+Sur `proof` dans le dépôt isolé, le ruleset `28688782` exigeait `tests` de GitHub Actions (15368), base à jour,
+sans bypass. Le ruleset `28688785` limitait les mises à jour au rôle administrateur en mode PR seulement.
 
-**Application et retour arrière.** Le ruleset observé dans l’audit exige `tests` et une branche à jour. La fraîcheur et les contrôles complémentaires sont imposés par le garde local. Le workflow refuse les relances de la même exécution avant installation, y compris les relances de jobs seuls. Un nouveau passage manuel à « prête » ou un dispatch peut encore créer une exécution, observable dans les traces. Imposer le passage par un garde fiable aussi aux fusions manuelles demanderait une autorisation distincte pour le ruleset ou les permissions. Pour refermer le pilote, retirer l’éligibilité dans la règle commune. Pour rétablir aussi l’ancienne cadence, revenir en bloc sur le cron et le délai du garde. [Comportement des checks requis sur GitHub](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+| Cas | Observation |
+|---|---|
+| PR 3 prête, check absent | `gh pr merge --merge --match-head-commit` refuse. Le PUT REST répond 405 et exige `tests`. |
+| PR 3 à jour, check `tests` vert confirmé sur la tête, App 15368 | GitHub CLI 2.93.0 voit `BLOCKED` et refuse avant fusion. Le transport REST confirme `0b90f39d7ee5d92aff7e5a5d352b44b76c4c69f0` et ses deux parents. |
+| PR 4 avec check vert devenu périmé après le merge de la PR 3 | Le CLI dit que la tête n’est plus à jour. Le PUT REST répond 405. |
+| Gel puis retour de la PR 5 | Avec la liste de bypass temporairement vide, le PUT REST de la PR au check vert répond 405. Après restauration du rôle en mode PR, le CLI refuse encore. Le transport REST confirme `d9ce5b10af35c95f7108765be8a0092152f9026a` et ses deux parents. L’arbre `88b33d7352a77cb466a8ccb9d1f9c221932df8cc` est identique à celui qui précédait l’installation. |
+| PR 6 passée à prête pendant la désactivation du workflow | Zéro exécution GitHub par branche et SHA. Le workflow a ensuite été réactivé pour la PR de retour. |
+
+Trois jobs inertes, runs `47226832246`, `47226848382` et `47227305345`. Le compteur existant a lu
+**3 minutes arrondies** au total, avec une collecte complète. Aucune exécution lourde. Les PR 3 à 6 sont
+reconsultables dans le dépôt isolé. [Installation](https://github.com/vsalamand/openinterests-validation-sandbox-20261203/pull/3) · [Tête périmée](https://github.com/vsalamand/openinterests-validation-sandbox-20261203/pull/4) · [Retour](https://github.com/vsalamand/openinterests-validation-sandbox-20261203/pull/5) · [Déclencheur désactivé](https://github.com/vsalamand/openinterests-validation-sandbox-20261203/pull/6)
+
+La preuve via l’App dédiée attend l’ID de l’App et un jeton d’installation éphémère limité au dépôt isolé, fourni
+depuis le gestionnaire de secrets après installation. L’authentification `gh` disponible est celle d’un humain
+et l’API de lecture des installations lui répond 403. La preuve UI attend une session navigateur authentifiée du
+compte de test. L’Orca intégré affiche la page de connexion et le bureau est verrouillé. Vérifier la permission
+`Contents: write` sur une PR qui change un workflow inerte avant d’envisager une permission supplémentaire.
+
+### Accès à préparer par Vincent pour le dépôt isolé
+
+1. Se connecter à GitHub avec le compte `vsalamand`. Dans **Settings → Developer settings → GitHub Apps**, ouvrir
+   l’App privée dédiée ou en créer une réservée à ce compte. Pour une création, choisir un nom unique et utiliser
+   l’URL du dépôt isolé comme **Homepage URL**. Laisser webhook et autorisation OAuth désactivés.
+   Donner **Repository permissions → Contents → Read and write** pour l’essai de fusion. [Enregistrer une App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+2. Dans **Install App**, choisir **Only select repositories** et sélectionner uniquement
+   `openinterests-validation-sandbox-20261203`. Relever l’App ID et l’ID d’installation. Depuis **Credentials →
+   Key pairs**, déposer la clé privée directement dans le coffre local du poste de fusion, ou utiliser la clé
+   déjà dans ce coffre. Transmettre à Chief uniquement le nom et les deux IDs. Garder la clé, le JWT et le
+   jeton hors du chat, du terminal visible et des workflows. Le poste de confiance émet un jeton d’installation
+   d’une heure limité à ce dépôt et à `Contents: write`. [Installer une App](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app) · [Clés privées](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps) · [Jeton d’installation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation)
+3. Dans la même session **humaine**, ouvrir la PR d’essai que Chief indiquera une fois la règle isolée
+   configurée. Cette session sert à vérifier les boutons de fusion. La clé de l’App reste dans le coffre.
+
+## Bascule coordonnée par Chief
+
+1. **Avant toute modification de `main` ou de ses protections.** Faire relire les deux commits par une session Codex indépendante
+   et obtenir les mots de Vincent sur la tête qui change les garde-fous. Choisir l’App existante seulement si elle
+   vérifie la séparation des accès. À défaut, provisionner l’App dédiée. Sur le dépôt de test, configurer
+   `Integration` / `pull_request` avec cet ID et prouver les points suivants avec un fichier de workflow inerte
+   et un diff de test : bouton de fusion standard et éventuel bouton admin indisponibles pour le compte
+   authentifié, refus API pour ce compte, refus du push Git et de l’écriture de ref pour les deux identités,
+   réponse 409 sur tête périmée, fusion positive par l’App (200 et parents relus), puis refus local sur base
+   devenue périmée. Tester aussi le refus de l’App sur une PR dirigée vers une autre branche et le push positif
+   de l’auteur autorisé sur cette branche. Vérifier le refus d’un brouillon et les options de fusion.
+   Mesurer tout job réellement exécuté avec le compteur existant. Les preuves UI et App sont des prérequis.
+2. **Ouvrir une fenêtre de transition et garder l’ancien check.** Chief gèle les autres fusions et les changements
+   administratifs. Il relève les options du dépôt, les rulesets effectifs, la protection classique éventuelle,
+   les workflows et leurs états avec les commandes ci-dessous. Sauvegarder l’export avant tout changement. Créer
+   le ruleset exclusif avec la seule identité de transition contrôlée par Chief, rôle administrateur 5 en mode
+   PR seulement, comme dans l’essai. Conserver `Merga`, sa fraîcheur et son exigence `tests` strict, relire les
+   deux rulesets. La fenêtre impose de réserver les usages de l’identité de transition à Chief.
+3. **Premier lot, installer le garde.** Ouvrir la PR de la première tête depuis la base relevée et conserver le
+   workflow historique. Le CLI historique a refusé en isolé avec les deux règles et un check vert. Faire relire
+   le [transport REST temporaire](#transport-rest-de-transition) et son branchement au garde historique avant
+   toute fusion. Le garde historique reste la source des décisions sur ce couple ratifié. La preuve complète verte déjà lue sur
+   `5a4c29c4` (run `47175867233`) peut servir à la fraîcheur historique si elle satisfait encore la fenêtre.
+   Le check requis de cette PR sur sa propre tête est la seule exécution supplémentaire nécessaire à ce lot,
+   estimation 76–89 min. Attendre la fenêtre budgétaire ou une décision de dépense avant de passer cette PR à
+   prête. Obtenir aussi le verdict historique `journeys` et relire les deux parents après fusion. Éviter
+   toute mise à jour automatique de cette PR en contrôlant base, tête et check avant d’appeler le garde historique.
+   Dès l’installation du garde, geler la file jusqu’à la fin de l’étape 4. Le nouveau garde refuse le ruleset
+   historique, et le compte ordinaire est retiré du bypass à l’étape suivante.
+4. **Réserver l’écriture à l’App puis changer le mécanisme de preuve.** Installer le `Merge App target fence`
+   sur les autres branches avec les seules identités d’écriture déjà utilisées sur celles-ci. Remplacer l’acteur
+   du ruleset exclusif par l’App seule, maintenir le check strict pendant ces mutations, puis relire l’état. Dans une même mise à
+   jour de `Merga`, retirer le check `tests` (et son option strict) et ajouter la règle `pull_request`
+   sans bypass. Garder `deletion` et `non_fast_forward`. Relire l’état effectif, les protections et l’absence
+   d’auto-merge. Garder la file gelée.
+5. **Second lot, supprimer les déclencheurs.** Reporter le deuxième commit sur le **SHA du merge du premier lot**,
+   produire la preuve locale, la revue sur ce nouveau couple et la ratification de la tête finale. Désactiver `tests.yml` et l’ancienne
+   `tests-parallel.yml` au niveau du dépôt après la suppression du check requis, pour que les anciennes branches
+   qui héritent d’un ancien déclencheur restent silencieuses. Passer la deuxième PR à prête puis appeler
+   le garde de `main` avec `--check-only` et le reçu du couple. Après propagation de l’événement, lire la
+   liste GitHub des exécutions par branche et par SHA, mesurer leur coût avec le compteur, puis fusionner via le
+   garde avec l’App si aucun run PR n’apparaît. Relire la configuration de
+   la sauvegarde et les déclencheurs, et garder le dispatch Mainnet disponible. La définition manuelle de
+   `tests.yml` reste versionnée comme diagnostic à réactiver explicitement si une campagne l’exige.
+6. **Fin de fenêtre.** Relire la tête, les parents, les règles, les états des workflows et l’absence de jobs PR
+   déclenchés. Le premier dispatch complet après migration accompagne une vraie livraison Mainnet et vise
+   son SHA fusionné. Maintenir la sauvegarde et ses signaux au rythme courant.
+
+Commandes de lecture et opérations GitHub, réservées à Chief pendant la fenêtre. La charge JSON de
+`exclusive.json` contient seulement `update`, la cible exacte et l’acteur unique. `merga-new.json` reprend
+le snapshot des protections et applique l’étape 4. Pour une restauration, conserver les propriétés modifiables
+`name,target,enforcement,conditions,rules,bypass_actors` du snapshot.
+
+```sh
+repo=vsalamand/openinterests
+gh api repos/$repo/rulesets/20905392 > merga-before.json
+gh api repos/$repo/rules/branches/main
+gh api repos/$repo/branches/main/protection # 404 observée: aucune protection classique
+gh api repos/$repo --jq '{default_branch,allow_merge_commit,allow_auto_merge}'
+gh api repos/$repo/actions/workflows --jq '.workflows[] | {id,path,state}'
+
+gh api --method POST repos/$repo/rulesets --input exclusive.json
+gh api --method POST repos/$repo/rulesets --input target-fence.json
+gh api --method PUT repos/$repo/rulesets/$exclusive_id --input exclusive-app.json
+gh api --method PUT repos/$repo/rulesets/20905392 --input merga-new.json
+gh workflow disable --repo "$repo" tests.yml
+gh workflow disable --repo "$repo" tests-parallel.yml
+gh run list --repo "$repo" --branch "$pr_branch" --event pull_request
+gh run list --repo "$repo" --commit "$pr_head" --event pull_request
+python3 scripts/actions_minutes.py budget
+python3 scripts/actions_minutes.py pr "$pr_number" # avant et après toute tentative
+```
+
+
+## Transport REST de transition
+
+Le rôle de transition est autorisé à fusionner par PR et reste soumis au check GitHub strict. Le CLI historique
+s’arrête sur l’état GraphQL `BLOCKED`, même avec le check vert. Le transport direct permet à GitHub d’appliquer
+les deux règles. Dans l’essai, il a d’abord refusé une tête sans check et une tête devenue périmée, puis accepté
+une tête courante verte avec les parents attendus.
+
+Sur le poste de confiance, Chief archive le garde, ses scripts, les workflows et les fichiers `VALIDATED.json`
+depuis le SHA historique approuvé. Pour l’installation, c’est la base de la première PR. Pour le retour dans la
+fenêtre intermédiaire, c’est le premier parent du merge d’installation. Dans cette copie temporaire, remplacer
+uniquement la ligne finale `if gh pr merge "$PR" --merge --match-head-commit "$head" >/dev/null 2>&1; then` par
+`if "$OI_TRANSITION_TRANSPORT" "$PR" "$head"; then`. Vérifier que la ligne existe une fois et relire le diff.
+Le transport a fusionné sur la branche protégée isolée. Le garde historique complet de `5a4c29c4` a été rejoué
+avec GitHub simulé après correction. L’installation et le retour ont chacun émis un PUT. Un autre numéro de PR
+a été refusé avant tout appel du transport à GitHub ou écriture de reçu. Le garde historique a bloqué le
+transport sur `tests`, `journeys` ou preuve complète au rouge, description incomplète, ratification manquante
+et label `stop`. Faire relire le nouveau SHA avant la bascule principale.
+
+Déclarer `OI_TRANSITION_REPO`, `OI_TRANSITION_REF=main`, `OI_TRANSITION_PR`, `OI_TRANSITION_BASE` et
+`OI_TRANSITION_HEAD` à partir de la PR approuvée. `OI_TRANSITION_TRANSPORT` est le chemin absolu de la copie
+exécutable ci-dessous. `OI_TRANSITION_RECEIPT` est un chemin absent dans un dossier privé réservé à cette
+tentative. Depuis le clone de confiance, après avoir contrôlé les règles et les checks, appeler la copie historique
+avec `OI_MERGE_AS_MAIN=1`, `OI_MERGE_SELF` pointant sur le dossier temporaire et `OI_MERGE_REPO` sur le clone.
+Passer le numéro de PR, **un seul tour** (`1`) et les options de ratification requises. Le garde historique nettoie
+son dossier temporaire. Conserver le transport et le reçu ailleurs. Garder la file gelée et relire la PR et la
+ref si le transport a écrit un reçu sans confirmer les parents. Une tentative ultérieure exige un nouveau reçu
+après réconciliation.
+
+```bash
+#!/usr/bin/env bash
+# Temporary transport for the reviewed historical guard.
+set -euo pipefail
+if [ "$#" -ne 2 ]; then
+  printf 'Transition refused: expected a PR number and a head SHA\n' >&2
+  exit 2
+fi
+if [ "$1" != "$OI_TRANSITION_PR" ]; then
+  printf 'Transition refused: expected PR #%s, got #%s\n' "$OI_TRANSITION_PR" "$1" >&2
+  exit 2
+fi
+if [ "$2" != "$OI_TRANSITION_HEAD" ]; then
+  printf 'Transition refused: head differs from the approved SHA\n' >&2
+  exit 2
+fi
+endpoint="repos/$OI_TRANSITION_REPO"
+pr="$endpoint/pulls/$1"
+gh api "$pr" | jq -e --arg repo "$OI_TRANSITION_REPO" --arg ref "$OI_TRANSITION_REF" \
+  --arg base "$OI_TRANSITION_BASE" --arg head "$OI_TRANSITION_HEAD" '
+    .state == "open" and (.draft | not) and .base.repo.full_name == $repo
+    and .base.ref == $ref and .base.sha == $base and .head.sha == $head
+    and ([.labels[].name] | index("stop") == null and index("checkpoint") == null)
+  ' >/dev/null
+base_ref="$endpoint/git/ref/heads/$OI_TRANSITION_REF"
+[ "$(gh api "$base_ref" --jq .object.sha)" = "$OI_TRANSITION_BASE" ]
+# Keep the receipt even on timeout, a rejected request or inconclusive reread.
+( set -o noclobber; printf '%s %s %s\n' "$1" "$OI_TRANSITION_BASE" "$2" > "$OI_TRANSITION_RECEIPT" )
+merged=$(gh api "$pr/merge" --method PUT -f "sha=$2" -f merge_method=merge |
+  jq -er 'select(.merged == true) | .sha')
+gh api "$endpoint/git/commits/$merged" |
+  jq -e --arg base "$OI_TRANSITION_BASE" --arg head "$2" '[.parents[].sha] == [$base, $head]' >/dev/null
+[ "$(gh api "$base_ref" --jq .object.sha)" = "$merged" ]
+printf 'Confirmed merge %s\n' "$merged"
+```
+
+## Arrêt, réconciliation et retour arrière
+
+- Si une protection, un acteur ou une preuve ne correspond plus, geler la file. Le ruleset exclusif peut être
+  passé à bypass vide pour suspendre toute écriture. Si un appel était en cours, attendre son état terminal avant
+  de redonner un droit de fusion. Sur l’exécuteur unique, lire l’enregistrement sous verrou, l’état de la PR,
+  `refs/heads/main` et les parents du merge, plus les traces de l’API. Chief vide **le contenu** du même fichier
+  en tenant le verrou exclusif seulement si le résultat est confirmé. Conserver l’inode du verrou.
+- **Avant le premier merge**, restaurer les réglages exportés et retirer la restriction supplémentaire après
+  confirmation du check strict sans bypass.
+- **Entre les deux merges, même si l’App est indisponible.** Geler la file et, en cas de doute, retirer les bypass
+  de la règle exclusive. Restaurer les états nécessaires des workflows et `Merga` avec `tests` strict sans bypass,
+  puis remettre temporairement le seul rôle administrateur en mode PR sur la règle exclusive. Depuis le SHA
+  réellement fusionné, créer un revert par `git revert -m 1 "$install_merge"` sur une branche suivie d’une
+  PR. Refaire la ratification, la revue du couple, les checks historiques et les parcours applicables. Exécuter
+  le garde historique archivé au premier parent avec le transport ci-dessus, sous la même fenêtre. Relire les
+  deux parents et l’arbre de retour, puis relire les règles et la fraîcheur historique avant de rouvrir.
+  Prévoir un check historique sur la tête du revert, avec une enveloppe du même ordre que pour l’installation.
+  Si la preuve complète n’est plus fraîche, sa nouvelle exécution reste une dépendance à budgéter séparément.
+- **Après les deux merges**, remettre les deux lots par un revert en PR avec l’App et le garde actif. Une fois
+  le revert confirmé, réactiver les états de workflow exportés et restaurer le check historique strict et
+  la restriction de transition dans cet ordre. Si l’App est indisponible, garder la file gelée jusqu’à
+  décision de Chief. La sauvegarde, les gardes de service et les fiches de preuve se relisent après tout retour.
+- Budget estimé après bascule, dans un mois avec cinq preuves à 90 min et 50 min de marge de diagnostic,
+  **500 min** de validation. La sauvegarde consommait 45 min en novembre. Avec ce rythme et une réserve de
+  200 min pour les opérations de service, l’ordre de grandeur est **745 min/mois**. Le nombre de preuves et
+  la fréquence des opérations manuelles déterminent le réel. Lire la dépense avec le compteur existant après
+  les tentatives et lors du suivi mensuel. Cette projection ne corrige pas le dépassement déjà constaté.

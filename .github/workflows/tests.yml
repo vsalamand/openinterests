@@ -1,40 +1,7 @@
 name: tests
-# LA SUITE ORDINAIRE — une voie de test et une voie documentaire, moins de
-# cinq minutes visées (réforme du modèle opérationnel, décision Vincent
-# 2026-09-21 ; les règles sont dans CLAUDE.md et .claude/rules/ci.md, ce fichier les exécute).
-#
-# DÉCLENCHEURS
-# - `pull_request`, QUELLE QUE SOIT SA BASE (Vincent, 2026-10-15) : chaque PR
-#   est testée sur son commit de fusion, y compris une PR empilée sur une autre
-#   branche, jugée contre sa propre base. Un push sans PR ne déclenche rien :
-#   pousser sécurise, ne teste pas.
-# - `workflow_dispatch` : relancer la suite à la demande.
-#
-# The pilot covers isolated presentation changes, as classified by the policy on the PR base.
-# All other PRs keep the dependency selector, the capital core, the SDK and the affected heavy tests.
-# La validation historique (l'archive rejouée par le moteur de recherche
-# d'edge) est partie avec ce moteur le 2026-11-09 (décision Vincent) ; elle se
-# relit au tag code-before-cleanup-2026-11-09.
-#
-# CE QUE CE VERT NE PROUVE PAS : docs/CI-LIMITS.md. Tout tourne sur doublures ;
-# aucun appel réseau ne part d'ici.
-# THE CI ON DEMAND, ONCE PER HEAD THAT COUNTS (CI budget, lot 2, CADRAGE-r3 §2.5; Vincent's GO, 2026-11-26): the
-# state « ready » is the request — the one trigger `ready_for_review`. A draft pays nothing; a push on a ready PR runs
-# nothing and leaves the required check `tests` ABSENT on its new head, so the ruleset refuses its merge until it is
-# asked (`scripts/ci_ask.sh <n>`: none when a run of that SHA exists; `scripts/merge_when_green.sh` asks on the final
-# head it merges). No other event — a label set or removed — runs or skips a job: no « skipped » check exists that the
-# required check would take for green (security review of acb2acdd). Allowing the merge is the merge script's: it
-# refuses a draft, `stop` or `checkpoint` itself, whatever this check says (tests/test_merge_when_green.py).
-# THE LANES IN PARALLEL (lot 2 of discovery 79, 2026-11-30; Vincent: « Avance sur le parallélisme de la CI des PR. Garde
-# la même couverture requise »): `select` computes the coverage for the full lane (scripts/ci_select.py); the fast
-# suite, the heavy tests of the perimeter, the SDK contract and the journeys run TOGETHER, each lane cut into parts
-# (tests/proof_plugin.py); `inventory` collects the selection; the two checks Vincent's tools read keep their names —
-# `tests` (required by the ruleset) holds the fast parts, the heavy tests and the SDK contract against the selection,
-# `journeys` the journeys' parts (scripts/proof_coverage.py). Measured on 2026-11-30 (`tests-parallel.yml`, the same
-# head): see the PR that brought this form.
+# Manual diagnostic only. Ordinary pull requests use local proof and independent review.
+# The Mainnet proof has its own workflow, browser-nightly.yml.
 on:
-  pull_request:
-    types: [ready_for_review]
   workflow_dispatch: {}
 permissions:
   contents: read

@@ -102,7 +102,8 @@ def test_what_does_not_undo_itself_is_held_for_vincent_and_nothing_else():
            ".env", "deploy/mainnet.env", "deploy/client_secret.json", "keys/agent.pem", "deploy/tls.key",
            ".claude/settings.json", "scripts/pr_says.py", "scripts/merge_when_green.sh", "tests/test_harness_rules.py",
            "scripts/session_rules.py", "scripts/presentation_check.py", "scripts/local_tests_guard.py",
-           "scripts/phase_hint.py", "scripts/brief_guard.py", "scripts/full_suite_green.py", "scripts/ci_ask.sh", "scripts/actions_minutes.py", "scripts/daily_digest.py",
+           "scripts/phase_hint.py", "scripts/brief_guard.py", "scripts/full_suite_green.py",
+           "scripts/merge_guard.py", "scripts/actions_minutes.py", "scripts/daily_digest.py",
            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"]
     left = ["src/openinterests/orders/relay.py", "tests/test_relay.py", ".github/workflows/tests.yml", "CLAUDE.md",
             ".claude/skills/livraison/SKILL.md", "docs/PILOTAGE.md", "deploy/update.sh", "scripts/dora_week.py",

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""THE WHOLE PROOF OF ONE COMMIT, BEFORE IT IS INSTALLED ON MAINNET (CI budget, CADRAGE-r3 §2.1). A PR pays only the
-tests its change concerns; the proof plays the whole tree. A commit is PROVEN when one finished run of the
+"""THE WHOLE PROOF OF ONE COMMIT, BEFORE IT IS INSTALLED ON MAINNET (CI budget, CADRAGE-r3 §2.1). Ordinary PRs use local validation.
+This on-demand proof plays the whole tree. A commit is PROVEN when one finished run of the
 `browser-nightly` workflow, on `main` (its definition), is TITLED with THIS exact SHA and every one of its jobs is a
 success — the jobs read from the workflow file itself, never copied here (today: the whole fast suite and the SDK form
 contract, `fast`; every browser test, `browser`; every heavy test, `heavy`).
@@ -8,9 +8,7 @@ contract, `fast`; every browser test, `browser`; every heavy test, `heavy`).
     python3 scripts/full_suite_green.py <sha>                   exit 0: PROVEN; 1: not proven (said why); 2: GitHub not read
     python3 scripts/full_suite_green.py <sha> --record [DIR]     the same, and the record written to DIR/<sha>.json
                                                                   (default ~/.cache/openinterests/proofs) once proven
-    gh workflow run browser-nightly.yml --ref main -f sha=<sha>  to prove that commit now rather than wait
-    python3 scripts/full_suite_green.py --main-fresh              exit 0: main has a green proof started within
-                                                                  FRESH_HOURS; 1: not (said why); 2: GitHub not read
+    gh workflow run browser-nightly.yml --ref main -f sha=<sha>   to prove the exact merged commit
 
 The record is what the Mainnet machine reads before installing (deploy/mainnet-env.sh, `proof_holds`): the commit, the
 run, its jobs and the time of the reading. A run titled for another commit never counts, nor a run still going, nor one
@@ -29,10 +27,6 @@ WORKFLOW = "browser-nightly.yml"
 FLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / WORKFLOW
 RECORDS = Path.home() / ".cache" / "openinterests" / "proofs"
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
-#: MAIN'S PROOF IS FRESH WHEN STARTED WITHIN THE PROOF'S WEEKLY CADENCE PLUS A MARGIN —
-#: tests/test_ci_budget.py fails if the cron changes without these
-CADENCE_HOURS, MARGIN_HOURS = 7 * 24, 12
-FRESH_HOURS = CADENCE_HOURS + MARGIN_HOURS
 
 
 def needed(flow: Path = FLOW) -> list:
@@ -117,67 +111,8 @@ def proof(sha: str, *, runs=None, jobs_of=None) -> tuple:
                                        f"`gh workflow run {WORKFLOW} --ref main -f sha={sha}`"), None
 
 
-def _when(run: dict) -> dt.datetime:
-    return dt.datetime.fromisoformat((run.get("startedAt") or run["createdAt"]).replace("Z", "+00:00"))
-
-
-def _dispatched(run: dict) -> dt.datetime:
-    """A run's place in the queue: its dispatch, which a re-run never moves (its start moves; Codex review of 547777b8)."""
-    return dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00"))
-
-
-def ahead_of(sha: str) -> int:
-    """The commits of main since `sha`."""
-    got = subprocess.run(["gh", "api", f"repos/{REPO}/compare/{sha}...main", "--jq", ".ahead_by"], capture_output=True,
-                         text=True)
-    if got.returncode != 0:
-        raise RuntimeError(got.stderr.strip()[:200])
-    return int(got.stdout.strip())
-
-
-def main_fresh(*, runs=None, jobs_of=None, now=None, ahead=None) -> tuple:
-    """MAIN WITHOUT A FRESH GREEN PROOF STOPS THE FULL MERGE LANE (CADRAGE-r3 §2.6, amended after two adversarial
-    passes): the queue reads only the PROOFS OF MAIN'S HEAD AT THEIR DISPATCH — the scheduled run, or one run by hand
-    without a SHA (`gh workflow run browser-nightly.yml --ref main`): the commit titled is the run's own head. A proof of
-    an older commit, dispatched for Mainnet (`-f sha=<sha>`), proves that commit and never the queue: re-run green any
-    number of times, it never hides main's red head. Main only moves forward, so the newest such proof by its dispatch
-    is the newest commit's. `(True, why)` when it is green and started within FRESH_HOURS; else `(False, why)` — its red jobs
-    or its age, and the commits of main since the last green one. GitHub not read raises: never an absence nor green."""
-    runs, jobs_of, ahead = runs or runs_listed, jobs_of or jobs, ahead or ahead_of
-    now = now or dt.datetime.now(dt.timezone.utc)
-    queue = sorted((r for r in runs() if r.get("headBranch") == "main" and r.get("status") == "completed"
-                    and FULL_SHA.match(title_sha(r)) and title_sha(r) == r.get("headSha")), key=_dispatched, reverse=True)
-    if not queue:
-        return False, ("no finished proof of main's head — `gh workflow run browser-nightly.yml --ref main` (a "
-                       "scheduled run can be delayed or dropped by GitHub; a proof of an older commit is Mainnet's)")
-    last = queue[0]
-    green = next((r for r in queue if r.get("conclusion") == "success"), None)
-    try:
-        tail = (f"; {ahead(title_sha(green))} commit(s) of main since the last green proof ({title_sha(green)[:8]})"
-                if green else "; no green proof of main among the last ones read")
-    except (RuntimeError, ValueError) as exc:
-        tail = f"; the commits since the last green proof not read ({exc})"
-    if last.get("conclusion") != "success":
-        js = jobs_of(last["databaseId"])
-        red = ", ".join(f"{n}={c}" for n, c in sorted(js.items()) if c != "success") or str(last.get("conclusion"))
-        return False, f"the last proof of main (run {last['databaseId']}, {title_sha(last)[:8]}) is red: {red}{tail}"
-    age = (now - _when(last)).total_seconds() / 3600
-    if age > FRESH_HOURS:
-        return False, (f"the last green proof of main (run {last['databaseId']}, {title_sha(last)[:8]}) is {age:.0f} h old, "
-                       f"over {FRESH_HOURS} h{tail}")
-    return True, f"main proven by run {last['databaseId']} ({title_sha(last)[:8]}), {age:.0f} h ago"
-
-
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
-    if argv == ["--main-fresh"]:
-        try:
-            ok, why = main_fresh()
-        except (RuntimeError, OSError, ValueError) as exc:
-            print(f"main's proof not read: {exc}")
-            return 2
-        print(("FRESH: " if ok else "NOT FRESH: ") + why)
-        return 0 if ok else 1
     record_to = None
     if "--record" in argv:
         i = argv.index("--record")

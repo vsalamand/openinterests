@@ -1,7 +1,7 @@
 # THE WHOLE PROOF OF ONE EXACT COMMIT, SPREAD OVER SEVERAL GITHUB MACHINES (discovery 79, 2026-11-30; Vincent: « mesure
 # sur un même commit la preuve actuelle et sa version répartie entre plusieurs machines GitHub »). Measured on 81e976f5:
 # the proof in three jobs, 23 min and 60 billed min (run 46433626700); spread, 9 min and 64 billed min (run 46433540558),
-# every required test played. Each Monday main's head; by hand any commit of main since this layout (its parts load
+# every required test played. Dispatch manually for a commit of main since this layout (its parts load
 # tests/proof_plugin.py; an older commit already served keeps its mark « served here » on the machine) —
 # `gh workflow run browser-nightly.yml --ref main -f sha=<sha>` (the definition is always main's, the code proved the
 # SHA's; `scripts/deliver.py` dispatches it on the merge commit). The title, each job's checkout and each job's first
@@ -21,10 +21,6 @@ name: browser-nightly
 run-name: browser-nightly ${{ inputs.sha || github.sha }}
 
 on:
-  schedule:
-    #: THE CADENCE OF THE PROOF — `scripts/full_suite_green.py` FRESH_HOURS (a merge needs a green proof of main started
-    #: within it) is this cadence plus its margin; tests/test_ci_budget.py fails if one changes without the other
-    - cron: "40 2 * * 1"
   workflow_dispatch:
     inputs:
       sha:

@@ -2,30 +2,22 @@
 paths:
   - ".github/workflows/**"
   - "scripts/ci_select.py"
-  - "scripts/ci_delivery_lane.py"
-  - "scripts/ci_ask.sh"
   - "scripts/merge_when_green.sh"
+  - "scripts/merge_guard.py"
   - "scripts/full_suite_green.py"
   - "scripts/actions_minutes.py"
 ---
 
-# CI et fusion
+# Validation et fusion
 
-- Un workflow ou `ci_select.py` se changent sans ratification : un retour arrière les défait. Leur test d'abord
-  (`tests/test_ci_budget.py`, `tests/test_ci_triggers.py`). Le script de fusion, `pr_says.py`, `.claude/settings.json`
-  et ses hooks sont les garde-fous : une PR qui les touche revient à Vincent (`tests/test_merge_when_green.py`).
-- `tests.yml` ne se déclenche qu'au passage d'une PR à « prête » ; une poussée ne lance rien ; `scripts/ci_ask.sh <n>`
-  demande une tête. Aucun autre événement ne lance ni ne saute un job : un check « skipped » serait pris pour vert.
-- CI et garde classent le diff Git entre les SHA de base et de tête avec `scripts/ci_delivery_lane.py` de la base
-  `main`. Le pilote couvre un seul changement à la fois parmi l'image de partage publique, l'habillage de la
-  description du panneau d'actif et le libellé du lien public vers `#how`. Il exige l'inventaire, les tests ciblés
-  et le SDK. Le circuit complet garde le graphe, le noyau du capital et les tests lourds concernés.
-  Un chemin que le sélecteur ne place pas paie tout. Une seconde tentative de `tests.yml` échoue avant l'installation.
-- La preuve complète de `main` tourne le lundi à 02 h 40 UTC. Le garde exige un dernier verdict vert depuis
-  au plus 180 heures pour le circuit complet. Pour le pilote, elle sert à la surveillance.
-- Le compteur de minutes observe et explique, il ne décide rien ; le budget GitHub alerte à 75 et 90 %, sans arrêt
-  (Vincent, 2026-11-26). Changer le budget ou la facturation revient à Vincent.
-- `merge_when_green.sh` reste le chemin unique de toute fusion : il refuse un brouillon, `stop`, `checkpoint`, la
-  colonne de Vincent (`pr_says.py --reserved`, lu sur `origin/main`), une preuve de `main` périmée en circuit complet
-  et une description sans ses points. Le [brief du pilote](../../docs/ci-pilote.md) décrit les traces par SHA.
-- La CI tourne sur doublures (`docs/CI-LIMITS.md`) : aucun testnet, aucune clé, aucun capital.
+- Une PR ordinaire joue localement les tests concernés avec
+  `python3 scripts/local_tests.py --base <sha-base>`. Le cas qui a motivé le changement, les contrôles de capital
+  ou les parcours concernés se nomment dans la preuve et se jouent si le périmètre le demande. Une revue
+  indépendante approuve cette tête et cette base. La PR porte les traces, et Chief remet les deux reçus au garde.
+- `scripts/merge_when_green.sh <n> --proof <fichier>` lance le garde de `main`. Il vérifie la politique GitHub,
+  les SHA, le brouillon, `stop`, `checkpoint`, la colonne de Vincent, la description et les PR qui touchent les mêmes
+  fichiers. Un changement de tête ou de base impose une nouvelle preuve locale et une nouvelle revue.
+- Le ruleset réserve les fusions par PR à l’App dédiée. Chief détient son jeton sur une seule machine et utilise
+  le garde sous verrou commun. Le [mode opératoire](../../docs/ci-pilote.md) décrit les preuves et la bascule.
+- La preuve complète se demande pour le candidat Mainnet fusionné avec `browser-nightly.yml`. Le compteur observe
+  les minutes Actions. La cible de validation est de 500 min/mois.
