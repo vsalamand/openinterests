@@ -1,0 +1,18 @@
+# Pilote de livraison ciblée
+
+Base `origin/main` à `071404ba`. L’audit des 1er et 2 décembre et les décisions 72 et 79 servent de référence.
+
+| Diff et état | Décision |
+|---|---|
+| Remplacement du seul `web/landing/assets/share.png`, fichier ordinaire déjà présent | Test format et dimensions, contrat SDK et inventaire vérifiés par le check requis `tests`. Les contrôles de description et de revue de la page publique s’appliquent. Une surveillance rouge reste visible sans bloquer cette fusion. |
+| Diff mixte, fichier inconnu, permission, garde, données sensibles, ordre, migration, déploiement, autre base ou lecture incertaine | Circuit complet. Le sélecteur conserve le noyau capital, les tests et parcours concernés, le SDK et les lourds applicables. Un chemin sans test identifié déclenche `ALL`. Une preuve de surveillance rouge ou vieille de plus de 180 h bloque le garde, sauf l’exception de réparation existante. |
+
+La liste positive et la règle de classement sont dans `scripts/ci_delivery_lane.py`. CI et garde en lisent la version du SHA de base sur `main` et examinent le diff Git jusqu’à la tête. Une PR qui modifie la règle emprunte elle-même le circuit complet. La CI teste le commit de fusion synthétique, et le garde fusionne avec le SHA de tête attendu. `deliver.py` reste le circuit du candidat Mainnet. La fiche du SHA exact fusionné et les gardes de service restent requis pour le déploiement sensible.
+
+La surveillance complète démarre le lundi à 02 h 40 UTC. Le risque accepté est une détection plus tardive des interactions que le graphe manque entre deux preuves. L’inspection visuelle de l’image reste couverte par la revue existante. Les documents hors liste passent désormais eux aussi par le sélecteur et peuvent coûter davantage.
+
+**Coût et suivi.** L’audit mesure 391 min de jobs arrondies sur cinq relances rouges et 74 à 86 min sur deux surveillances. Pour les cinq jobs du pilote, compter **6 à 10 min estimées** par premier passage. Sur les trois premières PR éligibles, relever dans les traces existantes la voie, son motif, les contrôles et les deux SHA de CI, puis le total arrondi du garde par tête et par PR, rouges et annulations inclus. Examiner tout total PR au-dessus de **15 min**, toute décision divergente, tentative répétée, preuve d’inventaire absente ou coût illisible. Le coût de la branche estime les minutes Actions. La facture peut différer.
+
+**Preuves locales.** 218 tests CI et garde, et 7 tests de fiche Mainnet. L’étape de sélection rejouée sur l’image historique `701b5904` choisit le pilote. Image plus ordre conserve les parcours et le lourd concernés. La suppression de migration et le document inconnu sélectionnent `ALL`. Le garde simulé refuse le circuit complet avec une surveillance rouge, même si la PR porte un label de voie rapide, et le verdict rouge du run `47008432729` se reproduit sur les traces de l’audit.
+
+**Application et retour arrière.** Le ruleset observé dans l’audit exige `tests` et une branche à jour. La fraîcheur et les contrôles complémentaires sont imposés par le garde local. Le workflow refuse les relances de la même exécution avant installation, y compris les relances de jobs seuls. Un nouveau passage manuel à « prête » ou un dispatch peut encore créer une exécution, observable dans les traces. Imposer le passage par un garde fiable aussi aux fusions manuelles demanderait une autorisation distincte pour le ruleset ou les permissions. Pour refermer le pilote, retirer l’éligibilité dans la règle commune. Pour rétablir aussi l’ancienne cadence, revenir en bloc sur le cron et le délai du garde. [Comportement des checks requis sur GitHub](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
