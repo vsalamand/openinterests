@@ -2,6 +2,7 @@
 import copy
 import fcntl
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -268,3 +269,26 @@ def test_wrapper_runs_remote_main_snapshot_and_refuses_unavailable_remote(tmp_pa
     git(repo, "remote", "set-url", "origin", str(tmp_path / "missing"))
     assert subprocess.run(["bash", str(wrapper)], capture_output=True).returncode != 0
     assert git(repo, "for-each-ref", "refs/oi-merge") == ""
+
+
+@pytest.mark.parametrize(("args", "message"), [
+    ((), "expected a PR number and a head SHA"),
+    (("8", HEAD), "expected PR #7, got #8"),
+    (("7", BASE), "head differs from the approved SHA"),
+])
+def test_transition_transport_refuses_before_github_or_receipt(tmp_path, args, message):
+    instructions = (ROOT / "docs" / "ci-pilote.md").read_text()
+    transport = instructions.split("## Transport REST de transition", 1)[1].split("```bash\n", 1)[1]
+    script = tmp_path / "transport.sh"
+    script.write_text(transport.split("```", 1)[0])
+    log, receipt = tmp_path / "github-calls", tmp_path / "receipt"
+    gh = tmp_path / "gh"
+    gh.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\nexit 91\n')
+    gh.chmod(0o755)
+    env = dict(os.environ, PATH=f"{tmp_path}:{os.environ['PATH']}", CALLS=str(log),
+               OI_TRANSITION_PR="7", OI_TRANSITION_HEAD=HEAD, OI_TRANSITION_BASE=BASE,
+               OI_TRANSITION_REPO=guard.REPO, OI_TRANSITION_REF="main", OI_TRANSITION_RECEIPT=str(receipt))
+    result = subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True, timeout=10)
+    assert result.returncode == 2 and message in result.stderr
+    assert not log.exists()
+    assert not receipt.exists()

@@ -94,9 +94,7 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "tests/test_harness_rules.py", "scripts/session_rules.py", "scripts/presentation_check.py",
                   "scripts/local_tests_guard.py", "scripts/phase_hint.py", "scripts/brief_guard.py",
                   "scripts/push_guard.py",
-                  #: what the merge script's other refusals run (adversarial pass: a broken `--main-fresh` would merge
-                  #: on its own proof, then disable the check for every merge after it)
-                  "scripts/full_suite_green.py", "scripts/ci_delivery_lane.py", "scripts/ci_ask.sh",
+                  "scripts/full_suite_green.py", "scripts/ci_delivery_lane.py",
                   #: what the session hook imports (fresh-context review)
                   "scripts/actions_minutes.py", "scripts/daily_digest.py",
                   #: the auto mode rules (what the classifier lets run without a click) and the script that installs them

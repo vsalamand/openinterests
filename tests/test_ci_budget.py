@@ -277,7 +277,7 @@ def test_the_record_names_the_commit_its_run_and_its_jobs(tmp_path, monkeypatch,
 
 def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
-    assert on["schedule"] and "workflow_dispatch" in on
+    assert set(on) == {"workflow_dispatch"}
     fast = f["jobs"]["fast"]
     assert "python -m pytest tests" in _run(fast, "The whole fast suite, part ${{ matrix.shard }} of 2")
     assert "sdk_contract" in _run(f["jobs"]["sdk"], "Verify the SDK form contract in its exact environment")
@@ -509,84 +509,6 @@ def test_the_description_is_judged_at_merge_without_a_billed_job():
 
 
 NOW = dt.datetime(2026, 11, 27, 9, 0, tzinfo=dt.timezone.utc)
-
-
-def _proof_run(rid, hours_ago, conclusion="success", event="schedule", sha=A, head=None):
-    """A finished proof: of `sha`, dispatched while main's head was `head` (itself, for a proof of main's head)."""
-    at = (NOW - dt.timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {"databaseId": rid, "status": "completed", "conclusion": conclusion, "displayTitle": f"browser-nightly {sha}",
-            "headBranch": "main", "event": event, "createdAt": at, "startedAt": at, "headSha": head or sha}
-
-
-@pytest.mark.parametrize("case, runs, want", [
-    ("red", [_proof_run(2, 6, "failure"), _proof_run(1, 30)], "red"),
-    ("older than a week plus grace", [_proof_run(1, 181)], "181 h old"),
-    ("weekly proof in an inactive period", [_proof_run(1, 169)], None),
-    ("absent", [], "no finished proof of main"),
-    ("still going only", [dict(_proof_run(1, 1), status="in_progress", conclusion="")], "no finished proof of main"),
-    ("unreadable", None, None),
-    ("replaced by a proof run by hand", [_proof_run(3, 2, event="workflow_dispatch", sha=B), _proof_run(2, 30, "failure")],
-     None),
-    #: Codex adversarial reviews of b1f2abc4 and 255a8a47 (high): an older commit re-proven green — once, or more
-    #: than any window of runs — after main's head failed its proof: a proof for Mainnet, never the queue's
-    ("an older commit re-proven green", [_proof_run(4, 1, event="workflow_dispatch", sha=A, head=B),
-                                         _proof_run(3, 6, "failure", sha=B)], "red"),
-    ("an older commit re-proven 25 times", [_proof_run(10 + k, 1, event="workflow_dispatch", sha=A, head=B)
-                                            for k in range(25)] + [_proof_run(3, 6, "failure", sha=B)], "red"),
-    ("only proofs of older commits", [_proof_run(4, 1, event="workflow_dispatch", sha=A, head=B)],
-     "no finished proof of main"),
-    ("the commits since unreadable", [_proof_run(1, 1)], None),
-    #: Codex code review of 547777b8 (P1): main's older scheduled proof RE-RUN by hand after the newer one failed — GitHub
-    #: keeps its SHA and title, and moves its start: the order is the dispatch's, never the latest start
-    ("an older proof of main re-run after a newer red one",
-     [dict(_proof_run(1, 30), startedAt=(NOW - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")),
-      _proof_run(3, 6, "failure", sha=B)], "red"),
-])
-def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want):
-    """Before a full-lane merge, a finished proof of a commit of main, green, started within the weekly window. The
-    night stayed red from 20 to 26 November while PRs kept merging. Red, too old, absent (GitHub may delay or drop a
-    scheduled run) or unreadable: refused, the red jobs or the age said, and the commits since the last green proof."""
-    m = _module("full_suite_green")
-
-    def listed():
-        if runs is None:
-            raise RuntimeError("HTTP 502")
-        return runs
-    jobs = lambda i: {"fast": "success", "browser": "failure", "heavy": "cancelled"}  # noqa: E731
-
-    def since(sha):
-        """The commits of main since `sha`: B is main's head, A four commits behind it."""
-        if case == "the commits since unreadable":
-            raise RuntimeError("HTTP 502")
-        return {A: 4, B: 0}[sha]
-    if case == "unreadable":
-        with pytest.raises(RuntimeError):
-            m.main_fresh(runs=listed, jobs_of=jobs, now=NOW, ahead=since)
-        return
-    ok, why = m.main_fresh(runs=listed, jobs_of=jobs, now=NOW, ahead=since)
-    if want is None:
-        assert ok, why
-        if case == "the commits since unreadable":
-            return
-        return
-    assert not ok and want in why, why
-    if case == "red":
-        assert "browser=failure" in why and "heavy=cancelled" in why
-        assert "4 commit(s) of main since the last green proof" in why
-    if case == "the commits since unreadable":
-        assert ok
-    if case == "an older commit re-proven green":
-        assert f"{B[:8]}) is red" in why, why
-
-
-def test_the_freshness_follows_the_proof_s_schedule():
-    """The age a proof may have is the proof's cadence plus a margin: a cron changed without it fails here."""
-    import re
-    m = _module("full_suite_green")
-    cron = _flow(NIGHTLY)[1]["schedule"][0]["cron"]
-    minute, hour, dom, month, dow = cron.split()
-    assert re.fullmatch(r"\d+", minute) and re.fullmatch(r"\d+", hour) and (dom, month, dow) == ("*", "*", "1")
-    assert m.CADENCE_HOURS == 168 and m.FRESH_HOURS == m.CADENCE_HOURS + m.MARGIN_HOURS == 180
 
 
 def test_the_delivery_skill_names_the_proof_never_tests_yml():

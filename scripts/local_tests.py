@@ -8,13 +8,14 @@ complets en CI » ; « Ne reporte pas la consommation sur des suites complètes 
 The tests a change concerns: the test files it changes, those that import a source module it changes
 (`openinterests.a.b.c`, or `from openinterests.a.b import c`), and those importing it through the helpers of
 `tests/` that are no test module, at any depth (`scripts/ci_select.py`'s import graph, read by Python 3.12: the Mac's
-`python3` runs this script again under it) — the rest of CI's selection plays in the PR; `--journeys` adds their
-browser tests (`-m journey`, `-m render`), otherwise they are left to the PR's journeys lane, the count said. `--repin` rewrites the pinned references with EVERY reference test (`references`,
+`python3` runs this script again under it). Supplement the selection with named tests when the change calls for them.
+`--journeys` adds browser tests (`-m journey`, `-m render`); the command reports journeys left out.
+`--repin` rewrites the pinned references with EVERY reference test (`references`,
 `OI_UX_GOLDENS=write`), never only those a change concerns, and lists the pinned pages it rewrote: one re-pin shows
 every page that changes — the step before `scripts/name_validation.py`. `--references` runs them all the same way, lists
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
 (skill `qualite`, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
-`nice -n 19`; the whole suite and every journey run in CI. The test files the change itself changes run whole, their
+`nice -n 19`; the complete Mainnet proof runs on demand. The test files the change itself changes run whole, their
 journeys included. Green on the whole selection (no extra arguments), the tree run is stamped under `STAMPS`: the push
 guard (`scripts/push_guard.py`) lets only a stamped tree be pushed. Exit: pytest's, 0 when nothing is concerned; with
 `--references`, 1 when a pinned page differs."""
@@ -112,11 +113,15 @@ def _helpers(f: Path, tests_dir: Path) -> set:
 
 def changed(base: str) -> list:
     """The paths the branch and the working tree change against `base`, new files included."""
+    git = ("git", "-C", str(ROOT))
+    commit = subprocess.run([*git, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"],
+                            check=True, capture_output=True, text=True).stdout.strip()
+    diff = ("diff", "--no-renames", "--name-only", "-z")
     out = set()
-    for args in (["diff", "--name-only", f"{base}...HEAD"], ["diff", "--name-only"], ["diff", "--name-only", "--cached"],
-                 ["ls-files", "--others", "--exclude-standard"]):
-        got = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True)
-        out |= {p for p in got.stdout.split() if p}
+    for args in ((*diff, f"{commit}...HEAD", "--"), (*diff, "--"), (*diff, "--cached", "--"),
+                 ("ls-files", "--others", "--exclude-standard", "-z", "--")):
+        got = subprocess.run([*git, *args], check=True, capture_output=True)
+        out.update(os.fsdecode(path) for path in got.stdout.split(b"\0") if path)
     return sorted(out)
 
 
@@ -126,7 +131,7 @@ def graphed(paths: list, root: Path = ROOT) -> set:
     `tests/test_entry_choice_page.py` renders its pages through `tests/journey_scene.py`, which imports
     `openinterests.market.chart`; the direct rule never picked it. Not CI's whole selection (its package rule, its
     names read in the tests' text): 404 files and 33 minutes here for `chart.py`, where an ordinary change gets a first
-    result in under ten (discovery 79). The rest of CI's selection plays in the PR."""
+    result in under ten (discovery 79). Review the local selection against the diff."""
     #: THE GRAPH IS READ AS CI READS IT: an older Python reads 3.12's syntax as unreadable files, their imports lost
     if sys.version_info < (3, 12):
         raise SystemExit("local tests: Python 3.12 reads the graph, as CI does — run `python3 scripts/local_tests.py`")
@@ -190,10 +195,8 @@ def concerned(paths: list, tests_dir: "Path | None" = None) -> list:
 BROWSER = re.compile(r"\bmark\.(?:journey|render)\b")
 
 
-def left_to_ci(files: list, paths: list) -> list:
-    """The files whose browser tests a run without `--journeys` leaves to CI: those holding a journey or a render test,
-    the changed ones apart (they run whole). Said, never silent: the PR's journeys lane plays the journeys and the
-    render tests of CI's selection (`scripts/ci_select.py`, `browser`; #1612's red, 2026-12-01: render tests)."""
+def omitted_browser_tests(files: list, paths: list) -> list:
+    """Selected journey and render files omitted by default. Changed test files run whole."""
     return [f for f in files if f not in paths and (ROOT / f).is_file()
             and BROWSER.search((ROOT / f).read_text(errors="replace"))]
 
@@ -234,14 +237,19 @@ def main(argv=None) -> int:
     ap.add_argument("extra", nargs="*")
     a = ap.parse_args(argv)
     pins = a.repin or a.references
-    paths = [] if pins else changed(a.base)
+    try:
+        paths = [] if pins else changed(a.base)
+    except (OSError, subprocess.CalledProcessError) as error:
+        detail = getattr(error, "stderr", None) or str(error)
+        print(f"local tests: could not read changes against {a.base!r}: {os.fsdecode(detail).strip()}", file=sys.stderr)
+        return 2
     files = references() if pins else concerned(paths)
     print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}")
     if not pins and not a.journeys:
-        left = left_to_ci(files, paths)
+        left = omitted_browser_tests(files, paths)
         if left:
-            print(f"local tests: the browser tests of {len(left)} of them left to the PR's journeys lane (their "
-                  "journeys and render tests); `--journeys` plays them here")
+            print(f"local tests: browser tests omitted in {len(left)} selected file(s). "
+                  "Use `--journeys` to run their journeys and render tests.")
     if a.dry:
         return 0
     before = None if pins or a.extra else tree()

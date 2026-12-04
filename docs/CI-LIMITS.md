@@ -1,8 +1,7 @@
 # Ce que la CI ne prouve jamais
 
 Adopté le 2026-08-15 (arbitré par Vincent), réécrit le 2026-09-21 avec la
-réforme du modèle opérationnel. Le workflow `tests.yml` tourne sur chaque
-PR — **tout sur doublures**. Un vert CI qui se ferait passer pour une
+réforme du modèle opérationnel. Les validations ordinaires sont locales et reposent sur des doublures. Un vert CI qui se ferait passer pour une
 preuve de production est le défaut « green-by-absence », déjà payé. Ce
 fichier fixe la frontière pour qu'elle ne glisse pas. Les règles de
 livraison sont dans `CLAUDE.md` et le skill `livraison` ; ce fichier dit ce que la CI fait
@@ -24,28 +23,12 @@ carte des dépendances historiques, décision de rendu) se lit par
 - **que le code jugé est celui qui tourne sur le VPS** — c'est
   `deploy/update.sh`, à la main, qui l'y met.
 
-## Comment la CI se déclenche, et ce que chaque voie paie
+## Quand GitHub Actions intervient
 
-`tests.yml` se déclenche quand une PR passe prête (`ready_for_review`), et à
-la main (`workflow_dispatch`). Une poussée ne déclenche rien : la tête nouvelle
-n'a pas de check `tests` tant que la CI n'est pas demandée
-(`scripts/ci_ask.sh <n>`, une exécution par tête ; `merge_when_green.sh`
-demande sur la tête finale). Une PR paie les tests que son changement concerne
-(`scripts/ci_select.py`) ; la preuve complète d'un commit est
-`browser-nightly.yml` (`scripts/full_suite_green.py`), exigée avant Mainnet.
-
-Deux voies, décidées sur les chemins du diff, sans manifeste :
-
-| voie | quand | ce qui tourne |
-|---|---|---|
-| documents | chaque chemin est sous `docs/`, `memory/` ou un `.md` à la racine | rien ; le check est vert |
-| rapide | tout le reste | `pytest tests -m "not sdk_contract and not render"`, puis le contrat de forme du SDK |
-
-Mesuré le 2026-09-21 : voie rapide 2 min 38 sur le dépôt sans legacy
-(3 min 16 avec), contrat SDK une seconde. La validation historique (14 à 16
-minutes, l'archive rejouée par le moteur de recherche) est partie avec ce
-moteur le 2026-11-09 (décision Vincent) ; le plafond du job, 35 minutes,
-reste une marge.
+Une PR ordinaire a une preuve locale ciblée et une revue indépendante liées aux SHA de tête et de base.
+`tests.yml` reste un diagnostic manuel. `browser-nightly.yml` s’exécute à la demande sur le SHA fusionné d’une
+livraison Mainnet et produit la fiche vérifiée par `scripts/full_suite_green.py`. La sauvegarde tourne à sa
+cadence quotidienne. Voir le [mode opératoire](ci-pilote.md).
 
 **Le contrat de forme du SDK** : seize tests nommés, jamais découverts par
 marqueur, qui construisent le vrai `hyperliquid.exchange.Exchange` hors
@@ -73,7 +56,7 @@ résiduel accepté : dépôt privé, écrivains de confiance.
 
 | fait | qui l'atteste |
 |---|---|
-| le code passe ses tests sur doublures | `tests.yml` |
+| le code passe ses tests sur doublures | preuve locale et, pour Mainnet, preuve complète |
 | le SDK réel a la forme que le code suppose | l'étape SDK de `tests.yml` |
 | Hyperliquid répond comme documenté | une campagne testnet, sous GO et checkpoint |
 | le code tourne sur le VPS | `deploy/update.sh`, à la main, et le journal du run |
