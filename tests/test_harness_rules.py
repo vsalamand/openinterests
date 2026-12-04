@@ -331,5 +331,5 @@ def test_a_fix_says_its_cause_and_a_new_source_its_framing_at_merge():
     assert "Cause" in pr_says.needed(["scripts/x.py"], lineage=["fix/x"])
     added = [{"filename": "src/openinterests/market/new_source.py", "status": "added", "patch": ""}]
     assert "Framing" in pr_says.needed(["src/openinterests/market/new_source.py"], files=added)
-    merge = (ROOT / "scripts" / "merge_when_green.sh").read_text(encoding="utf-8")
-    assert '--lineage "$lineage" --files-json "$filesjson"' in merge
+    merge = (ROOT / "scripts" / "merge_guard.py").read_text(encoding="utf-8")
+    assert '"--lineage", str(lineage), "--files-json", str(files_json)' in merge

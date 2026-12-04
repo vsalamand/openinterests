@@ -491,9 +491,9 @@ def test_no_budget_switch_lives_in_the_ci():
         assert "CI_" + "ECONOMY" not in f.read_text(), f
     assert "guarded" not in TESTS.read_text()
     assert "--apply" not in (ROOT / "scripts" / "actions_minutes.py").read_text()
-    merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
-    assert "budget --apply" not in merge and "COST DRIFT" in merge
-    assert "^journeys\\s+pass" not in merge and "^journeys\\s+(pass|skipping)" in merge
+    merge = (ROOT / "scripts" / "merge_guard.py").read_text()
+    assert "actions_minutes" not in merge
+    assert "workflow_dispatch" not in merge
 
 
 def test_the_description_is_judged_at_merge_without_a_billed_job():
@@ -501,9 +501,9 @@ def test_the_description_is_judged_at_merge_without_a_billed_job():
     a month measured); the merge script — the one path of a merge, already the only one requiring it — runs
     `scripts/pr_says.py` itself on the description and the files of the head it merges: the same refusal, no minute."""
     assert not (ROOT / ".github" / "workflows" / "pr-says.yml").exists()
-    merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
-    assert 'pr_says.py" "$body" "$files"' in merge and "gh pr diff \"$PR\" --name-only" in merge
-    assert "^says" not in merge and "pr-says.yml" not in merge
+    merge = (ROOT / "scripts" / "merge_guard.py").read_text()
+    assert "check_description(args.pr, data, paths, args, head, root)" in merge
+    assert "pr-says.yml" not in merge
     for f in ("scripts/pr_says.py", "CLAUDE.md", ".claude/skills/livraison/SKILL.md"):
         assert "pr-says" not in (ROOT / f).read_text(), f
 
@@ -577,14 +577,6 @@ def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want)
         assert ok
     if case == "an older commit re-proven green":
         assert f"{B[:8]}) is red" in why, why
-
-
-def test_the_merge_script_asks_main_s_fresh_proof_and_its_way_out():
-    merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
-    assert 'full_suite_green.py" --main-fresh' in merge and "--repairs-night" in merge
-    assert "gh workflow run browser-nightly.yml --ref main" in merge
-    assert merge.count("fresh_or_refused") >= 3                       # defined, at the start, before `gh pr merge`
-    assert merge.rindex("fresh_or_refused") < merge.index('if gh pr merge "$PR" --merge')
 
 
 def test_the_freshness_follows_the_proof_s_schedule():

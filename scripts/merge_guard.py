@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Merge a locally proven and independently reviewed pair of GitHub commits."""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import pr_says
+
+REPO = "vsalamand/openinterests"
+BASE = "main"
+LOCK = Path.home() / ".cache" / "openinterests" / "merge-main.lock"
+SHA = re.compile(r"[0-9a-f]{40}\Z")
+HELD = {"stop", "checkpoint"}
+TARGET_FENCE = "Merge App target fence"
+
+
+class Refused(Exception):
+    pass
+
+
+def require(condition, reason):
+    if not condition:
+        raise Refused(reason)
+
+
+def run(*args, **kwargs):
+    result = subprocess.run(args, check=True, stdout=subprocess.PIPE, timeout=90, **kwargs)
+    return result.stdout
+
+
+def api(path, *args, **kwargs):
+    return json.loads(run("gh", "api", f"repos/{REPO}/{path}", *args, **kwargs))
+
+
+def load_proof(path, pr):
+    proof = json.loads(path.read_text())
+    require(proof["repository"] == REPO and type(proof["pr"]) is int and proof["pr"] == pr,
+            "proof belongs to another PR")
+    head, base = proof["head"], proof["base"]
+    require(SHA.fullmatch(head) and SHA.fullmatch(base), "proof requires full head and base SHAs")
+    local, review = proof["local"], proof["review"]
+    for evidence in (local, review):
+        require((evidence["head"], evidence["base"]) == (head, base),
+                "local proof and independent review must each name the same head and base")
+    require(local["verdict"] == "pass" and isinstance(local["commands"], list) and local["commands"] and
+            all(isinstance(command, str) and command.strip() for command in local["commands"]) and
+            local["receipt"].strip(), "targeted local proof is missing")
+    require(review["verdict"] == "approve" and review["receipt"].strip() and
+            review["reviewer"].strip() and proof["builder"].strip() and
+            review["reviewer"].strip() != proof["builder"].strip() and
+            review["receipt"].strip() != local["receipt"].strip(), "independent approval is missing")
+    return head, base
+
+
+def policy(app_id):
+    """Check current effective rules using the administrator's read credential."""
+    settings = json.loads(run("gh", "api", f"repos/{REPO}"))
+    require(settings["default_branch"] == BASE and settings["allow_merge_commit"] is True and
+            settings["allow_auto_merge"] is False, "repository merge options drifted")
+    rules = api(f"rules/branches/{BASE}")
+    kinds = {rule["type"] for rule in rules}
+    require({"update", "pull_request", "deletion", "non_fast_forward"} <= kinds and
+            not kinds & {"required_status_checks", "merge_queue"},
+            "effective main protections do not match the reviewed local merge policy")
+    for rule_id in {rule["ruleset_id"] for rule in rules}:
+        ruleset = api(f"rulesets/{rule_id}")
+        require(ruleset["enforcement"] == "active", "main ruleset is not active")
+        guard_types = {rule["type"] for rule in ruleset["rules"]}
+        require("bypass_actors" in ruleset, "ruleset bypass list is not readable")
+        if "update" in guard_types:
+            require(guard_types == {"update"} and ruleset["bypass_actors"] == [
+                {"actor_id": app_id, "actor_type": "Integration", "bypass_mode": "pull_request"}
+            ], "main updates must be reserved to the designated App through PRs")
+        elif guard_types & {"pull_request", "deletion", "non_fast_forward"}:
+            require(not ruleset["bypass_actors"], "ordinary main protections must apply to every actor")
+    # GitHub's merge API does not pin the target ref. An edit that retargets
+    # the PR after the last read must also fail at GitHub.
+    fences = [rule["id"] for page in api("rulesets?includes_parents=true&per_page=100", "--paginate", "--slurp")
+              for rule in page if rule["name"] == TARGET_FENCE and rule["enforcement"] == "active"]
+    require(len(fences) == 1, "the merge App target fence is missing or ambiguous")
+    fence = api(f"rulesets/{fences[0]}")
+    require(fence["target"] == "branch" and fence["enforcement"] == "active" and
+            fence["conditions"] == {"ref_name": {"include": ["~ALL"], "exclude": ["refs/heads/main"]}} and
+            {rule["type"] for rule in fence["rules"]} == {"update"} and
+            all(actor["actor_type"] != "Integration" or actor["actor_id"] != app_id
+                for actor in fence["bypass_actors"]), "the merge App must be unable to update other branches")
+
+
+def main_sha():
+    return api(f"git/ref/heads/{BASE}")["object"]["sha"]
+
+
+def pull(pr, head, base):
+    data = api(f"pulls/{pr}")
+    target = data["base"]
+    require(target["ref"] == BASE and target["repo"]["full_name"] == REPO, "PR does not target main")
+    require((data["head"]["sha"], target["sha"], main_sha()) == (head, base, base),
+            "reviewed head or base changed")
+    require(data["state"] == "open" and data["draft"] is False and
+            not HELD & {label["name"] for label in data["labels"]}, "PR is closed, a draft or held")
+    return data
+
+
+def changed_paths(repo_dir, head, base):
+    git = ("git", "-C", str(repo_dir))
+    run(*git, "fetch", "--quiet", "--no-tags", "origin", head)
+    require(subprocess.run([*git, "merge-base", "--is-ancestor", base, head]).returncode == 0,
+            "reviewed head does not contain its reviewed base")
+    # Treat a rename as a delete and an add, including names with non-ASCII bytes.
+    paths = run(*git, "diff", "--no-renames", "--name-only", "-z", base, head).decode().split("\0")[:-1]
+    require(paths and all("\n" not in path and "\r" not in path for path in paths), "unsupported PR file list")
+    return paths
+
+
+def check_description(pr, data, paths, args, head, root):
+    with tempfile.TemporaryDirectory(prefix="oi-pr-") as directory:
+        evidence = Path(directory)
+        paths_file = evidence / "paths"
+        paths_file.write_text("\n".join(paths) + "\n")
+        allowed = subprocess.run(["python3", str(root / "scripts/pr_says.py"), "--reserved",
+                                  str(paths_file), "--root", str(root)], capture_output=True, text=True)
+        if allowed.returncode:
+            require(allowed.returncode == 1 and allowed.stdout.strip(), "reserved paths could not be judged")
+            require(args.ratified and args.ratified_head == head,
+                    f"Vincent's ratification on this head is required for:\n{allowed.stdout}")
+            print(f"PR #{pr}: ratified by Vincent: {args.ratified}\n{allowed.stdout}", flush=True)
+
+        files = [file for page in api(f"pulls/{pr}/files?per_page=100", "--paginate", "--slurp") for file in page]
+        api_paths = {path for file in files for path in (file["filename"], file.get("previous_filename")) if path}
+        require(len(files) == data["changed_files"] and set(paths) == api_paths, "PR file list is incomplete or changed")
+        commits = [commit for page in api(f"pulls/{pr}/commits?per_page=100", "--paginate", "--slurp")
+                   for commit in page]
+        require(commits and commits[-1]["sha"] == head and len(commits) == data["commits"],
+                "PR commit list is incomplete or changed")
+        body, lineage, files_json = (evidence / label for label in ("body", "lineage", "files"))
+        body.write_text(data["body"] or "")
+        lineage.write_text("\n".join([data["head"]["ref"]] +
+                                     [commit["commit"]["message"].split("\n")[0] for commit in commits]))
+        files_json.write_text("\n".join(json.dumps(dict(file, patch=file.get("patch") or "")) for file in files))
+        subprocess.run(["python3", str(root / "scripts/pr_says.py"), str(body), str(paths_file),
+                        "--lineage", str(lineage), "--files-json", str(files_json)], check=True)
+
+
+def check_batch(pr, branch, paths, alone):
+    if alone or branch.startswith("integration/"):
+        return
+    for page in api(f"pulls?state=open&base={BASE}&per_page=100", "--paginate", "--slurp"):
+        for other in page:
+            if other["number"] == pr or other["draft"] or HELD & {label["name"] for label in other["labels"]}:
+                continue
+            pr_number = other["number"]
+            files = [file for page in api(f"pulls/{pr_number}/files?per_page=100", "--paginate", "--slurp")
+                     for file in page]
+            require(len(files) < 3000, f"PR #{pr_number} file list could be truncated")
+            other_paths = {path for file in files for path in (file["filename"], file.get("previous_filename")) if path}
+            require(not set(paths) & other_paths, f"PR #{pr_number} shares files. Use an integration PR or --alone.")
+
+
+def checked_merge(pr, head, base, token, lock):
+    # Keep an in-flight record even if this process or the transport fails.
+    # Only a confirmed result, or the coordinator's reconciliation, clears it.
+    lock.write(json.dumps({"pr": pr, "head": head, "base": base}) + "\n")
+    lock.flush()
+    os.fsync(lock.fileno())
+    env = dict(os.environ, GH_TOKEN=token)
+    result = api(f"pulls/{pr}/merge", "--method", "PUT", "-f", f"sha={head}", "-f", "merge_method=merge",
+                 env=env, pass_fds=(lock.fileno(),))
+    require(result["merged"] is True and SHA.fullmatch(result["sha"]), "GitHub did not confirm the merge")
+    merged = result["sha"]
+    parents = api(f"git/commits/{merged}")["parents"]
+    require([parent["sha"] for parent in parents] == [base, head] and main_sha() == merged,
+            "merged commit or main differs from the reviewed pair")
+    lock.seek(0)
+    lock.truncate()
+    lock.flush()
+    os.fsync(lock.fileno())
+    print(f"PR #{pr}: merged {head} onto {base} as {merged}")
+
+
+def main(argv, *, root, repo_dir, guard_sha):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pr", type=int)
+    parser.add_argument("--proof", type=Path, required=True)
+    parser.add_argument("--alone")
+    parser.add_argument("--ratified")
+    parser.add_argument("--ratified-head")
+    parser.add_argument("--check-only", action="store_true", help="verify without writing to GitHub")
+    args = parser.parse_args(argv)
+    try:
+        head, base = load_proof(args.proof, args.pr)
+        require(guard_sha == base, "main's guard and the reviewed base differ")
+        require(args.alone is None or args.alone.strip(), "an emergency override requires a reason")
+        require((args.ratified is None and args.ratified_head is None) or
+                (args.ratified and args.ratified.strip() and args.ratified_head == head),
+                "Vincent's words must name the reviewed head")
+        app_id = int(os.environ["OI_MERGE_APP_ID"])
+        token = os.environ.pop("OI_MERGE_APP_TOKEN", "")
+        require(app_id > 0 and (args.check_only or token), "designated App ID and installation token are required")
+        os.umask(0o077)
+        LOCK.parent.mkdir(parents=True, exist_ok=True)
+        with LOCK.open("a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock.seek(0)
+            require(not lock.read().strip(), "previous merge outcome requires reconciliation")
+            policy(app_id)
+            data = pull(args.pr, head, base)
+            paths = changed_paths(repo_dir, head, base)
+            check_description(args.pr, data, paths, args, head, root)
+            check_batch(args.pr, data["head"]["ref"], paths, args.alone)
+            policy(app_id)
+            require(pull(args.pr, head, base)["body"] == data["body"], "PR description changed")
+            if args.alone:
+                print(f"PR #{args.pr}: merging alone, reason: {args.alone}")
+            if args.check_only:
+                print(f"PR #{args.pr}: checked {head} against {base}")
+            else:
+                checked_merge(args.pr, head, base, token, lock)
+    except (Refused, KeyError, ValueError, TypeError, AttributeError, OSError, subprocess.SubprocessError) as error:
+        print(f"Merge stopped: {error}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 3 or not SHA.fullmatch(sys.argv[2]):
+        raise SystemExit("Run this guard through merge_when_green.sh")
+    # The launcher provides this prefix. Only the remaining arguments come
+    # from the caller. The judge lives beside this archived script.
+    raise SystemExit(main(sys.argv[3:], root=Path(__file__).resolve().parents[1],
+                          repo_dir=Path(sys.argv[1]), guard_sha=sys.argv[2]))

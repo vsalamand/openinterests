@@ -115,12 +115,6 @@ def test_a_request_is_bound_to_its_head_and_never_doubled(tmp_path):
     assert done.returncode == 1 and not [c for c in calls if c.startswith("pr ready")]
 
 
-def test_the_merge_script_asks_on_the_final_head():
-    merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
-    assert 'ci_ask.sh" "$PR"' in merge
-    assert merge.index('ci_ask.sh" "$PR"') < merge.index('until [ "$(newest | cut -d\' \' -f1)" = completed ]')
-
-
 def test_diagnostic_dispatch_cannot_deduplicate_the_pr_request(tmp_path):
     done, calls = _ask(tmp_path, dispatch_only=True)
     assert done.returncode == 0 and calls[-2:] == ["pr ready 7 --undo", "pr ready 7"], calls
