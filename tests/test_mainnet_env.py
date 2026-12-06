@@ -443,153 +443,213 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
 
 # -- deploy/mainnet-env.sh, in a sandbox ----------------------------------------------------------------------------------
 
+#: THE DOUBLES OF systemctl AND curl ARE WRITTEN IN BASH (2026-12-06): a switch calls them about 190 times, and each
+#: start of a Python took 11 ms against 2 for bash — half of a `replace`. No process started but where a test asks for
+#: a rare case (a link read, a rename)
+
 #: A FAILURE INJECTED AT ONE GESTURE OF A SWITCH (dossier 80, §6): `FAKE_FAIL=<sha>:<n>[,<sha>:<n>]` — while
 #: before.txt says `switching=<sha>`, the n-th gesture (systemctl but its reads, install, a rename) fails; every one is
 #: counted in $FAKE_STATE/fail-<sha>, so `<sha>:0` counts them all and fails none
-INJECT = r'''
-def injected():
-    import os
-    spec = os.environ.get("FAKE_FAIL", "")
-    if not spec:
-        return False
-    try:
-        lines = open(os.path.join(os.environ["OI_MAINNET_BACKUP"], "before.txt")).read().splitlines()
-    except OSError:
-        return False
-    on = [x.split("=", 1)[1] for x in lines if x.startswith("switching=")]
-    for part in spec.split(","):
-        sha, n = part.split(":")
-        if on and on[0] == sha:
-            c = os.path.join(os.environ["FAKE_STATE"], "fail-" + sha)
-            k = int(open(c).read()) + 1 if os.path.exists(c) else 1
-            open(c, "w").write(str(k))
-            return k == int(n)
-    return False
-'''
+INJECT = r"""
+injected() {
+  [ -n "$FAKE_FAIL" ] || return 1
+  [ -r "$OI_MAINNET_BACKUP/before.txt" ] || return 1
+  local line on="" has="" part sha n c k old
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in switching=*) if [ -z "$has" ]; then on="${line#switching=}"; has=1; fi ;; esac
+  done < "$OI_MAINNET_BACKUP/before.txt"
+  [ -n "$has" ] || return 1
+  old=$IFS; IFS=,; set -- $FAKE_FAIL; IFS=$old
+  for part in "$@"; do
+    sha="${part%%:*}"; n="${part#*:}"
+    if [ "$on" = "$sha" ]; then
+      c="$FAKE_STATE/fail-$sha"; k=1
+      if [ -e "$c" ]; then read -r k < "$c"; k=$((k + 1)); fi
+      printf '%s' "$k" > "$c"
+      [ "$k" -eq "$n" ]; return
+    fi
+  done
+  return 1
+}
+"""
 
-#: WHICH SITE CADDY WOULD READ AT EACH CALL OF systemctl AND caddy (dossier 80, §6: never removed, A's or B's)
-SITE = r'''
+#: WHICH SITE CADDY WOULD READ AT EACH CALL OF systemctl AND caddy (dossier 80, §6: never removed, A's or B's): the
+#: site's own bytes, or `absent`, each ended by the byte 0x1e — `_sites` reads them by their SHA-256
+SITE_END = b"\x1e"
+SITE = r"""
+if [ -e "$OI_CADDY_ETC/oi/mainnet.caddy" ]; then
+  IFS= read -r -d '' seen < "$OI_CADDY_ETC/oi/mainnet.caddy"
+  printf '%s\036' "$seen" >> "$FAKE_SITES"
+else printf 'absent\036' >> "$FAKE_SITES"; fi
+"""
+SITE_PY = r"""
 def site_seen():
-    import hashlib, os
+    import os
     f = os.path.join(os.environ["OI_CADDY_ETC"], "oi", "mainnet.caddy")
-    seen = hashlib.sha256(open(f, "rb").read()).hexdigest() if os.path.exists(f) else "absent"
-    open(os.environ["FAKE_SITES"], "a").write(seen + "\n")
-'''
+    seen = open(f, "rb").read() if os.path.exists(f) else b"absent"
+    open(os.environ["FAKE_SITES"], "ab").write(seen + b"\x1e")
+"""
 
-FAKE_SYSTEMCTL = r'''#!{py}
-import os, sys
+FAKE_SYSTEMCTL = r"""#!/bin/bash
 {inject}
 {site}
-site_seen()
-d, log, units = os.environ["FAKE_STATE"], os.environ["FAKE_LOG"], os.environ["OI_SYSTEMD"]
-args = [a for a in sys.argv[1:] if a != "--quiet"]
-open(log, "a").write("systemctl " + " ".join(args) + "\n")
-verb = args[0]
+d="$FAKE_STATE"
+args=()
+now=""
+for a in "$@"; do
+  [ "$a" = "--quiet" ] && continue
+  args+=("$a")
+  [ "$a" = "--now" ] && now=1
+done
+echo "systemctl ${args[*]}" >> "$FAKE_LOG"
+verb="${args[0]}"
 #: A SWITCH RUNNING WHILE A READER READS (`inspect`): `current` renamed to FAKE_RENAME_CURRENT at the first is-active
-renamed = os.path.join(d, "renamed")
-if os.environ.get("FAKE_RENAME_CURRENT") and verb == "is-active" and not os.path.exists(renamed):
-    open(renamed, "w").write("1")
-    cur = os.path.join(os.environ["OI_MAINNET_SRV"], "current")
-    os.symlink(os.environ["FAKE_RENAME_CURRENT"], cur + ".fake")
-    os.replace(cur + ".fake", cur)
-if verb not in ("is-active", "show") and injected():
-    sys.exit(1)
-names = [a for a in args[1:] if not a.startswith("-")]
-def state(u):
-    p = os.path.join(d, u)
-    if os.path.exists(p):
-        return open(p).read()
-    return "inactive" if "openinterests-mainnet" in u else "active"
-if verb == "is-active":
-    print(state(names[0])); sys.exit(0 if state(names[0]) == "active" else 3)
-if verb == "show":
-    prop, u = args[args.index("-p") + 1], names[-1]
-    #: A JOB'S LAST RUN (`inspect`): `<unit>.props` beside its state, one `Property=value` a line; never run otherwise
-    props = os.path.join(d, u + ".props")
-    known = dict(x.split("=", 1) for x in open(props).read().splitlines()) if os.path.exists(props) else {}
-    known = {"Result": "success", "ExecMainStartTimestampMonotonic": "0", "ExecMainExitTimestampMonotonic": "0",
-             "ExecMainStartTimestamp": "", **known}
-    if prop in known:
-        print(known[prop])
-    elif prop == "User":
-        print(os.environ["OI_MAINNET_USER"] if "openinterests-mainnet" in u else "")
-    elif prop == "MainPID":
-        #: A SERVICE THAT FALLS AND IS RESTARTED (dossier 80, constat 6): a new process at each read, on that release
-        restarting, current = os.environ.get("FAKE_RESTARTING_SHA"), os.path.join(os.environ["OI_MAINNET_SRV"], "current")
-        if restarting and state(u) == "active" and os.path.islink(current) and os.readlink(current).endswith(restarting):
-            c = os.path.join(d, "pid-counter")
-            k = int(open(c).read()) + 1 if os.path.exists(c) else 1
-            open(c, "w").write(str(k))
-            print(5000 + k)
-        else:
-            print(os.environ.get("FAKE_PID", "0") if state(u) == "active" else "0")
-    elif prop == "Environment":
-        p = os.path.join(units, u)
-        lines = open(p).read().splitlines() if os.path.exists(p) else []
-        print(" ".join(x.split("=", 1)[1] for x in lines if x.startswith("Environment=")))
-    else:
-        print("104857600")
-    sys.exit(0)
-for u in names:
-    if verb in ("restart", "start") or (verb == "enable" and "--now" in args):
-        open(os.path.join(d, u), "w").write("active")
-        #: A TRIGGER STARTED LAUNCHES ITS JOB (dossier 80, §10.5): `FAKE_TRIGGER_JOB=markets-facts` — its service
-        #: `activating`, as a facts pass of up to 54 min on the machine, until it is stopped
-        for job in filter(None, os.environ.get("FAKE_TRIGGER_JOB", "").split(",")):
-            if u == "openinterests-mainnet-%s.timer" % job:
-                open(os.path.join(d, "openinterests-mainnet-%s.service" % job), "w").write("activating")
-    if verb == "reload" and u == "caddy" and os.environ.get("FAKE_RELOAD_FAILS"):
-        sys.exit(1)
-    if verb in ("stop",) or (verb == "disable" and "--now" in args):
-        if u == os.environ.get("FAKE_STUCK"):
-            continue
-        open(os.path.join(d, u), "w").write("inactive")
-'''
+if [ -n "$FAKE_RENAME_CURRENT" ] && [ "$verb" = is-active ] && [ ! -e "$d/renamed" ]; then
+  printf 1 > "$d/renamed"
+  "{py}" -c 'import os, sys
+os.symlink(sys.argv[1], sys.argv[2] + ".fake")
+os.replace(sys.argv[2] + ".fake", sys.argv[2])' "$FAKE_RENAME_CURRENT" "$OI_MAINNET_SRV/current"
+fi
+case "$verb" in is-active|show) ;; *) if injected; then exit 1; fi ;; esac
+names=()
+for a in "${args[@]:1}"; do case "$a" in -*) ;; *) names+=("$a") ;; esac; done
+state() {  # state <unit>: ST, its state
+  if [ -e "$d/$1" ]; then IFS= read -r -d '' ST < "$d/$1"
+  else case "$1" in *openinterests-mainnet*) ST=inactive ;; *) ST=active ;; esac; fi
+}
+if [ "$verb" = is-active ]; then
+  state "${names[0]}"
+  printf '%s\n' "$ST"
+  if [ "$ST" = active ]; then exit 0; else exit 3; fi
+fi
+if [ "$verb" = show ]; then
+  prop=""
+  i=0
+  while [ "$i" -lt "${#args[@]}" ]; do
+    if [ "${args[$i]}" = "-p" ]; then prop="${args[$((i + 1))]}"; break; fi
+    i=$((i + 1))
+  done
+  u="${names[$((${#names[@]} - 1))]}"
+  #: A JOB'S LAST RUN (`inspect`): `<unit>.props` beside its state, one `Property=value` a line; never run otherwise
+  val=""
+  known=""
+  case "$prop" in
+    Result) val=success; known=1 ;;
+    ExecMainStartTimestampMonotonic|ExecMainExitTimestampMonotonic) val=0; known=1 ;;
+    ExecMainStartTimestamp) known=1 ;;
+  esac
+  if [ -e "$d/$u.props" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in "$prop="*) val="${line#*=}"; known=1 ;; esac
+    done < "$d/$u.props"
+  fi
+  if [ -n "$known" ]; then printf '%s\n' "$val"
+  elif [ "$prop" = User ]; then
+    case "$u" in *openinterests-mainnet*) printf '%s\n' "$OI_MAINNET_USER" ;; *) echo ;; esac
+  elif [ "$prop" = MainPID ]; then
+    #: A SERVICE THAT FALLS AND IS RESTARTED (dossier 80, constat 6): a new process at each read, on that release
+    state "$u"
+    restarting=""
+    if [ -n "$FAKE_RESTARTING_SHA" ] && [ "$ST" = active ] && [ -L "$OI_MAINNET_SRV/current" ]; then
+      case "$(readlink "$OI_MAINNET_SRV/current")" in *"$FAKE_RESTARTING_SHA") restarting=1 ;; esac
+    fi
+    if [ -n "$restarting" ]; then
+      k=1
+      if [ -e "$d/pid-counter" ]; then read -r k < "$d/pid-counter"; k=$((k + 1)); fi
+      printf '%s' "$k" > "$d/pid-counter"
+      echo $((5000 + k))
+    elif [ "$ST" = active ]; then printf '%s\n' "${FAKE_PID-0}"
+    else echo 0; fi
+  elif [ "$prop" = Environment ]; then
+    out=""
+    sep=""
+    if [ -e "$OI_SYSTEMD/$u" ]; then
+      while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in Environment=*) out="$out$sep${line#Environment=}"; sep=" " ;; esac
+      done < "$OI_SYSTEMD/$u"
+    fi
+    printf '%s\n' "$out"
+  else echo 104857600; fi
+  exit 0
+fi
+old=$IFS; IFS=,; set -- $FAKE_TRIGGER_JOB; IFS=$old
+for u in "${names[@]}"; do
+  if [ "$verb" = restart ] || [ "$verb" = start ] || { [ "$verb" = enable ] && [ -n "$now" ]; }; then
+    printf active > "$d/$u"
+    #: A TRIGGER STARTED LAUNCHES ITS JOB (dossier 80, §10.5): `FAKE_TRIGGER_JOB=markets-facts` — its service
+    #: `activating`, as a facts pass of up to 54 min on the machine, until it is stopped
+    for job in "$@"; do
+      if [ -n "$job" ] && [ "$u" = "openinterests-mainnet-$job.timer" ]; then
+        printf activating > "$d/openinterests-mainnet-$job.service"
+      fi
+    done
+  fi
+  if [ "$verb" = reload ] && [ "$u" = caddy ] && [ -n "$FAKE_RELOAD_FAILS" ]; then exit 1; fi
+  if [ "$verb" = stop ] || { [ "$verb" = disable ] && [ -n "$now" ]; }; then
+    [ "$u" = "$FAKE_STUCK" ] && continue
+    printf inactive > "$d/$u"
+  fi
+done
+exit 0
+"""
 
-FAKE_CURL = r'''#!{py}
-import os, sys
-a = sys.argv[1:]
-url = a[-1]
-served = os.path.exists(os.path.join(os.environ["OI_CADDY_ETC"], "oi", "mainnet.caddy")) and os.path.exists(
-    os.path.join(os.environ["OI_SYSTEMD"], "openinterests-mainnet-dashboard.service"))
-host, _, path = url.split("://", 1)[1].partition("/")
-path = "/" + path
-fmt = a[a.index("-w") + 1] if "-w" in a else None
-if host.endswith("openinterests.trade") and not served:
-    print("000", end="") if fmt else None
-    sys.exit(7)
-status, body, where = 404, "", ""
-landing = os.environ.get("OI_MAINNET_LANDING") or os.path.join(os.environ["OI_MAINNET_SRV"], "landing")
-if host == "openinterests.trade":
-    if os.environ.get("FAKE_LANDING_DOWN"):
-        status = 503
-    elif path.split("?")[0] in ("/", "/beta/", "/assets/share.png"):
-        f = os.path.join(landing, path.split("?")[0].lstrip("/") or "index.html")
-        f = os.path.join(f, "index.html") if os.path.isdir(f) else f
-        status = 200 if os.path.isfile(f) else 404
-    else:
-        status, where = 301, "https://app.openinterests.trade" + path
-elif host == "www.openinterests.trade":
-    status, where = 301, "https://openinterests.trade" + path
-elif host == "app.openinterests.trade":
-    status = 404 if "profile=" in path else (200 if path == "/markets/" else 404)
-    current = os.path.join(os.environ["OI_MAINNET_SRV"], "current")
-    broken = os.environ.get("FAKE_BROKEN_SHA")
-    if broken and os.path.islink(current) and os.readlink(current).endswith(broken):
-        status = 502
-elif host == "sign.openinterests.trade":
-    status = 502
-elif host == "127.0.0.1:9787":
-    status, body = 200, '{"address": null, "chainId": null}'
-if fmt:
-    print(fmt.replace("%{http_code}", str(status)).replace("%{redirect_url}", where), end="")
-else:
-    print(body, end="")
-'''.replace("{pw}", PASSWORD)
+FAKE_CURL = r"""#!/bin/bash
+url=""
+fmt=""
+asked=""
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "-w" ] && [ -z "$asked" ]; then fmt="$a"; asked=1; fi
+  prev="$a"
+  url="$a"
+done
+served=""
+if [ -e "$OI_CADDY_ETC/oi/mainnet.caddy" ] && [ -e "$OI_SYSTEMD/openinterests-mainnet-dashboard.service" ]; then served=1; fi
+rest="${url#*://}"
+host="${rest%%/*}"
+case "$rest" in */*) path="/${rest#*/}" ;; *) path="/" ;; esac
+case "$host" in
+  *openinterests.trade) if [ -z "$served" ]; then [ -n "$asked" ] && printf 000; exit 7; fi ;;
+esac
+status=404
+body=""
+where=""
+landing="${OI_MAINNET_LANDING:-$OI_MAINNET_SRV/landing}"
+p="${path%%\?*}"
+case "$host" in
+  openinterests.trade)
+    if [ -n "$FAKE_LANDING_DOWN" ]; then status=503
+    else
+      case "$p" in
+        /|/beta/|/assets/share.png)
+          f="$landing/${p#/}"
+          [ "$p" = / ] && f="$landing/index.html"
+          [ -d "$f" ] && f="$f/index.html"
+          if [ -f "$f" ]; then status=200; else status=404; fi ;;
+        *) status=301; where="https://app.openinterests.trade$path" ;;
+      esac
+    fi ;;
+  www.openinterests.trade) status=301; where="https://openinterests.trade$path" ;;
+  app.openinterests.trade)
+    case "$path" in *profile=*) status=404 ;; /markets/) status=200 ;; *) status=404 ;; esac
+    if [ -n "$FAKE_BROKEN_SHA" ] && [ -L "$OI_MAINNET_SRV/current" ]; then
+      case "$(readlink "$OI_MAINNET_SRV/current")" in *"$FAKE_BROKEN_SHA") status=502 ;; esac
+    fi ;;
+  sign.openinterests.trade) status=502 ;;
+  127.0.0.1:9787) status=200; body='{"address": null, "chainId": null}' ;;
+esac
+if [ -z "$asked" ]; then printf '%s' "$body"; exit 0; fi
+#: the two formats the script asks for
+case "$fmt" in
+  '%{http_code}') printf '%s' "$status" ;;
+  '%{http_code} %{redirect_url}') printf '%s %s' "$status" "$where" ;;
+  *) echo "the double of curl does not know the format $fmt" >&2; exit 2 ;;
+esac
+"""
 
 FAKE_CADDY = r'''#!{py}
 import os, sys
-{site}
+{site_py}
 site_seen()
 a = sys.argv[1:]
 open(os.environ["FAKE_LOG"], "a").write("caddy " + a[0] + "\n")
@@ -700,7 +760,14 @@ def frozen_code(tmp_path_factory):
 
 
 @pytest.fixture
-def box(tmp_path, frozen_code):
+def box(tmp_path, frozen_code, request):
+    made = _box_at(tmp_path, frozen_code)
+    #: asked only at one of the first verbs: what the script did of them, once a session (`first_verbs`)
+    made.first_verbs = lambda: request.getfixturevalue("first_verbs")
+    return made
+
+
+def _box_at(tmp_path, frozen_code):
     #: THE COMMIT'S TREE, as `git archive` gives it: deploy/ as it is, the code and the account's plan
     tree = tmp_path / "tree"
     (tree / "data" / "canary" / "mainnet" / "2026-09-22").mkdir(parents=True)
@@ -724,11 +791,12 @@ def box(tmp_path, frozen_code):
              "chown": FAKE_LOGGED.format(name="chown", extra="")}
     #: `install` IS CALLED BY ITS NAME: a shim first in PATH, that fails where a failure is injected
     import shutil
-    fakes["inject"] = "#!{py}\nimport sys\n" + INJECT + "\nsys.exit(0 if injected() else 1)\n"
+    fakes["inject"] = "#!/bin/bash\n" + INJECT + "\ninjected\n"
     fakes["install"] = ('#!/bin/sh\n[ -n "$FAKE_FAIL" ] && "$(dirname "$0")/inject" && exit 1\n'
                         f'exec {shutil.which("install")} "$@"\n')
     for name, text in fakes.items():
-        (bins / name).write_text(text.replace("{inject}", INJECT).replace("{site}", SITE).replace("{py}", sys.executable))
+        (bins / name).write_text(text.replace("{inject}", INJECT).replace("{site_py}", SITE_PY).replace("{site}", SITE)
+                                 .replace("{py}", sys.executable))
         (bins / name).chmod(0o755)
     #: THE MACHINE TODAY: the gate applied, Testnet's units, its bot; Mainnet's bot put by Vincent
     tetc, metc, caddy, units, state = (tmp_path / n for n in ("etc", "metc", "caddy", "systemd", "state"))
@@ -775,7 +843,13 @@ def box(tmp_path, frozen_code):
     class Box:
         path, log = tmp_path, tmp_path / "calls.log"
 
+        #: what the script did of the first verbs, once a session — None: this box runs them itself
+        first_verbs = None
+
         def run(self, *verb, **more):
+            done = None if more or verb not in FIRST_VERBS or self.first_verbs is None else _done_once(self, verb)
+            if done is not None:
+                return done
             return subprocess.run(["bash", str(home / "deploy" / "mainnet-env.sh"), *verb], env={**env, **more},
                                   capture_output=True, text=True)
 
@@ -1387,6 +1461,141 @@ def _served_a(box):
     box.log.unlink()
 
 
+# -- the first verbs, run once a session ------------------------------------------------------------------------------
+# 2026-12-06: `prepare A`, `apply A` and `check` open most of this file's tests, 3.4 s each time — about 400 processes of
+# the script and its doubles, the same ones. The script runs them once, in a machine of its own; a box in the very state
+# that machine was in before a verb is given what the verb left and said, its own path in place of the other's. What
+# the script reads beyond the box's files — a lock held by another process, a variable given with the call — runs it.
+
+#: THE FIRST VERBS, in the order a machine meets them
+FIRST_VERBS = (("prepare", SHA), ("apply", SHA), ("check",))
+#: stands for a box's own path in what is kept of a machine
+THE_BOX = "\0THE-BOX\0"
+#: the instant `check` marks a release served: the one thing two runs of the first verbs do not share
+_INSTANT = re.compile(rb"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+
+
+def _whole(root, as_root=THE_BOX):
+    """Every folder, file and link under a box, by its relative path: its kind, its mode, its content or target — the
+    box's own path written `as_root`. Not its dates, nor the code a link leads to outside the box (`frozen_code`,
+    written by no test): `test_the_script_never_reads_a_file_s_date`."""
+    root = Path(root)
+    here, there = str(root).encode(), str(as_root).encode()
+    out = {}
+    for folder, dirs, files in os.walk(root):
+        for name in dirs + files:
+            f = Path(folder) / name
+            rel = str(f.relative_to(root))
+            if f.is_symlink():
+                out[rel] = ("link", 0, os.readlink(f).encode().replace(here, there))
+            elif f.is_dir():
+                out[rel] = ("folder", stat.S_IMODE(f.stat().st_mode), b"")
+            else:
+                out[rel] = ("file", stat.S_IMODE(f.stat().st_mode), f.read_bytes().replace(here, there))
+    return out
+
+
+def _put_whole(whole, root):
+    """What `_whole` read of a machine, written under `root` in place of what is there."""
+    import shutil
+    root = Path(root)
+    here = str(root).encode()
+    for child in root.iterdir():
+        shutil.rmtree(child) if child.is_dir() and not child.is_symlink() else child.unlink()
+    for rel, (kind, mode, content) in whole.items():                             # os.walk: a folder before its content
+        f, content = root / rel, content.replace(THE_BOX.encode(), here)
+        if kind == "link":
+            os.symlink(content.decode(), f)
+        elif kind == "folder":
+            f.mkdir(mode=0o700)
+        else:
+            f.write_bytes(content)
+            f.chmod(mode)
+    for rel, (kind, mode, _) in whole.items():                                   # a folder's mode last: it may forbid writing
+        if kind == "folder":
+            (root / rel).chmod(mode)
+
+
+def _lock_held(box):
+    """Another process holds the deployment's lock or the landing's: what no file of the box says."""
+    import fcntl
+    for name in (".deploy.lock", ".landing.lock"):
+        lock = box.path / "srv" / name
+        if lock.is_file():
+            with open(lock, "a") as f:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    return True
+    return False
+
+
+@pytest.fixture(scope="session")
+def first_verbs(tmp_path_factory, frozen_code):
+    """THE FIRST VERBS, RUN BY THE SCRIPT ONCE A SESSION, in a machine of its own: for each, the machine before it, the
+    machine after it, what it returned and said."""
+    made = _box_at(tmp_path_factory.mktemp("first-verbs"), frozen_code)
+    out = {}
+    for verb in FIRST_VERBS:
+        before = _whole(made.path)
+        done = made.run(*verb)
+        assert done.returncode == 0, done.stdout + done.stderr
+        out[verb] = (before, _whole(made.path), done.returncode,
+                     done.stdout.replace(str(made.path), THE_BOX), done.stderr.replace(str(made.path), THE_BOX))
+    return out
+
+
+def _done_once(box, verb):
+    """What the script did of this verb once, given to a box in the same state, no lock held — else None: it runs."""
+    before, after, code, said, erred = box.first_verbs()[verb]
+    if _lock_held(box) or _whole(box.path) != before:
+        return None
+    _put_whole(after, box.path)
+    here = str(box.path)
+    return subprocess.CompletedProcess(verb, code, said.replace(THE_BOX, here), erred.replace(THE_BOX, here))
+
+
+def _same(whole):
+    return {rel: (kind, mode, _INSTANT.sub(b"<instant>", content)) for rel, (kind, mode, content) in whole.items()}
+
+
+def test_the_first_verbs_given_are_what_the_script_does_in_the_box(box, tmp_path_factory, frozen_code):
+    """After each first verb, a box given what the script did once holds, file for file and mode for mode, what the
+    script leaves when run in a box — but the instant of the mark « served here » — and says the same."""
+    run = _box_at(tmp_path_factory.mktemp("run"), frozen_code)                   # no `first_verbs`: the script, each time
+    for verb in FIRST_VERBS:
+        ran, given = run.run(*verb), box.run(*verb)
+        assert isinstance(ran.args, list) and given.args == verb                 # one ran, the other was given
+        assert (given.returncode, given.stdout.replace(str(box.path), "/box"), given.stderr.replace(str(box.path), "/box")) \
+            == (ran.returncode, ran.stdout.replace(str(run.path), "/box"), ran.stderr.replace(str(run.path), "/box")), verb
+        there, here = _same(_whole(run.path)), _same(_whole(box.path))
+        assert sorted(here) == sorted(there), verb
+        assert [rel for rel in there if here[rel] != there[rel]] == [], verb
+    assert len(there) > 100 and box.run("replace", SHA).returncode == 1          # the script, on the machine given
+
+
+def test_a_box_not_in_the_state_the_script_met_runs_the_script(box, tmp_path):
+    """A file changed, a variable given with the call, a lock held by another process: the verb runs, never given."""
+    (box.path / "meminfo").write_text("MemTotal: 984678 kB\nMemAvailable: 409601 kB\n")
+    done = box.run("prepare", SHA)
+    assert isinstance(done.args, list) and "memory: 400 MiB" in done.stdout
+    assert isinstance(box.run("apply", SHA, FAKE_PID="4242").args, list)
+    import signal
+    held = _box_at(tmp_path / "held", frozen_code=(box.path / "tree" / "src").resolve().parent)
+    held.first_verbs = box.first_verbs
+    assert held.run("prepare", SHA).args == ("prepare", SHA)
+    holder = subprocess.Popen([sys.executable, "-c", "import fcntl, sys, time; f = open(sys.argv[1], 'a'); "
+                               "fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)",
+                               str(held.path / "srv" / ".deploy.lock")], stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        done = held.run("apply", SHA)
+        assert done.returncode == 1 and "another deployment" in done.stderr, done.stdout + done.stderr
+    finally:
+        holder.send_signal(signal.SIGKILL)
+        holder.wait()
+
+
 @pytest.mark.parametrize("record", ["absent", "another commit", "a job not green", "no job", "unreadable"])
 def test_apply_refuses_a_commit_without_its_proof_record(box, record):
     f = box.path / "metc" / "proofs" / f"{SHA}.json"
@@ -1587,13 +1796,19 @@ def _with_a_site_of_its_own(box):
 
 
 def _sites(box):
+    """The site read at each call of systemctl and caddy: its SHA-256, or `absent`."""
     f = box.path / "sites.log"
-    return f.read_text().split() if f.exists() else []
+    seen = f.read_bytes().split(SITE_END)[:-1] if f.exists() else []
+    return ["absent" if site == b"absent" else _hash_of(site) for site in seen]
+
+
+def _hash_of(content):
+    import hashlib
+    return hashlib.sha256(content).hexdigest()
 
 
 def _hash(path):
-    import hashlib
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return _hash_of(Path(path).read_bytes())
 
 
 def _served_as_checked(box, sha):
@@ -1767,35 +1982,45 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
     _served_as_checked(box, SHA)
 
 
-def test_a_failure_at_any_gesture_of_the_switch_ends_served_and_checked_or_says_no_longer_served(box):
-    """Dossier 80, §4, the rule of the exits (revue adverse, constat 1): past the first gesture of B, `replace` never exits
-    0 or 1 without a check passed on the release `current` names — 0 on B, 1 on A, else 3 (the swap leaves trading
-    closed). A failure injected in turn at each gesture of the switch to B: systemctl, install, each rename."""
+#: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
+#: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
+#: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
+GESTURES = 48
+
+
+def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):
+    """A gesture added to or removed from the switch changes the count: this test says so, and the constant above is the
+    one thing to change — never a gesture left out of the failure test."""
     _served_a(box)
     _record(box.path / "metc", SHA2)
-    counter = box.path / "state" / f"fail-{SHA2}"
     dry = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:0")                         # counts the gestures, fails none
     assert dry.returncode == 0, dry.stdout + dry.stderr
-    gestures = int(counter.read_text())
-    assert gestures >= 30, gestures
+    assert int((box.path / "state" / f"fail-{SHA2}").read_text()) == GESTURES
+    #: the guard of the old loop (`1 in outcomes`): a failure injected really fails the switch, back on A
     assert box.run("replace", SHA).returncode == 0
+    (box.path / "state" / f"fail-{SHA2}").unlink()
+    assert box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:1").returncode == 1
+
+
+@pytest.mark.parametrize("gesture", range(1, GESTURES + 1))
+def test_a_failure_at_any_gesture_of_the_switch_ends_served_and_checked_or_says_no_longer_served(box, gesture):
+    """Dossier 80, §4, the rule of the exits (revue adverse, constat 1): past the first gesture of B, `replace` never exits
+    0 or 1 without a check passed on the release `current` names — 0 on B, 1 on A, else 3 (the swap leaves trading
+    closed). A failure injected at this gesture of the switch to B: systemctl, install, or a rename."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
     (box.path / "sites.log").unlink(missing_ok=True)
-    outcomes = {}
-    for n in range(1, gestures + 1):
-        counter.unlink(missing_ok=True)
-        done = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:{n}")
-        outcomes[n] = done.returncode
-        assert done.returncode in (0, 1, 3), (n, done.stdout + done.stderr)
-        if done.returncode == 3:
-            assert "NO LONGER SERVED" in done.stderr, (n, done.stderr)
-            assert box.run("replace", SHA).returncode in (0, 1)                   # taken back to A by the next one
-            _served_as_checked(box, SHA)
-            continue
+    done = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:{gesture}")
+    assert done.returncode in (0, 1, 3), (gesture, done.stdout + done.stderr)
+    if done.returncode == 3:
+        assert "NO LONGER SERVED" in done.stderr, (gesture, done.stderr)
+        assert box.run("replace", SHA).returncode in (0, 1)                       # taken back to A by the next one
+        _served_as_checked(box, SHA)
+    else:
         _served_as_checked(box, SHA2 if done.returncode == 0 else SHA)
         if done.returncode == 0:
             assert box.run("replace", SHA).returncode == 0
     assert "absent" not in _sites(box)
-    assert 1 in outcomes.values(), outcomes
 
 
 def test_the_app_s_proxy_holds_a_request_through_a_restart_and_never_replays_one():
@@ -2181,3 +2406,189 @@ def test_inspect_needs_no_temporary_file(box, tmp_path_factory):
     finally:
         ro.chmod(0o700)
     assert done.returncode == 0 and "\ntrading: closed — trading.env absent" in done.stdout, done.stdout + done.stderr
+
+
+# -- the tests that have a machine of their own, played at once ----------------------------------------------------------
+# 2026-12-06 (Vincent: each local control within 5 min): a test here is a machine in a folder of its own and the script's
+# processes on it — about 400 a `replace`, 2 to 10 s — waiting on nothing another test holds. One after the other they
+# took 12 min of a local control. Every test whose only fixture is `box` is played whole, as written, in its own box,
+# `AT_ONCE` of them at a time, before the first one reports; each then reports its own end, a failure with its trace.
+# Under pytest-xdist the workers already share the tests: each is played when it is run.
+
+# AT MOST 4 AT ONCE, AT LOW PRIORITY (Vincent, 2026-12-06, asked whether a local control may play several at once:
+# « Oui, mais au plus 4 »): each play's processes inherit the priority `scripts/local_tests.py` starts pytest with
+# (`nice -n 19`). `OI_AT_ONCE=1` plays each test when it is run — what `--durations` needs to name this file's slow
+# tests one by one: played ahead, their time is the setup of the first one.
+
+#: THE MOST TESTS PLAYED AT ONCE, whatever asks for more
+MOST_AT_ONCE = 4
+
+
+def _at_once(environ, cores):
+    """How many tests are played at once: 1 under pytest-xdist, else `OI_AT_ONCE` or the cores, never over 4."""
+    if environ.get("PYTEST_XDIST_WORKER"):
+        return 1
+    asked = environ.get("OI_AT_ONCE", "")
+    return max(1, min(MOST_AT_ONCE, int(asked) if asked.isdigit() else cores or 1))
+
+
+AT_ONCE = _at_once(os.environ, os.cpu_count())
+
+
+def _ends(plays, at_once):
+    """What each play ends with — None, or what it raised —, by its key: `at_once` of them at a time."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def end(play):
+        try:
+            play()
+        except BaseException as exc:                                             # raised again by its own test
+            return exc
+    with ThreadPoolExecutor(max(1, min(MOST_AT_ONCE, at_once))) as pool:
+        return dict(zip([key for key, _ in plays], pool.map(end, [play for _, play in plays])))
+
+
+@pytest.fixture(scope="session")
+def played_at_once(request, tmp_path_factory, frozen_code, first_verbs):
+    """The end of every test of this session that has a machine of its own, by its node id."""
+    def play(test, given, name):
+        def run():
+            made = _box_at(tmp_path_factory.mktemp(re.sub(r"\W", "_", name)[:40]), frozen_code)
+            made.first_verbs = lambda: first_verbs
+            test(box=made, **given)
+        return run
+    mine = [item for item in request.session.items if hasattr(getattr(item, "function", None), "played")]
+    ahead = _ends([(item.nodeid, play(item.function.played, _given(item.function, getattr(item, "callspec", None)), item.name))
+                   for item in mine], AT_ONCE) if AT_ONCE > 1 else {}
+
+    def end_of(node, test, given):
+        if node.nodeid in ahead:
+            return ahead[node.nodeid]
+        return _ends([(node.nodeid, play(test, given, node.name))], 1)[node.nodeid]
+    return end_of
+
+
+def _given(wrapper, callspec):
+    return {name: callspec.params[name] for name in wrapper.given} if callspec is not None else {}
+
+
+def _with_a_machine_of_its_own(test):
+    """The names `test` is parametrized by, when `box` is its only fixture — else None."""
+    import inspect
+    given = []
+    for mark in getattr(test, "pytestmark", []):
+        if mark.name == "parametrize":
+            names = mark.args[0]
+            given += [n.strip() for n in names.split(",")] if isinstance(names, str) else list(names)
+    asked = list(inspect.signature(test).parameters)
+    return given if sorted(asked) == sorted(["box", *given]) else None
+
+
+def _played_at_once(test, given):
+    """`test`, under its name, marks and parameters: it reports the end `played_at_once` kept of it."""
+    import inspect
+
+    def reported(request, played_at_once, **params):
+        end = played_at_once(request.node, test, params)
+        if end is not None:
+            raise end
+    for name in ("__name__", "__qualname__", "__doc__", "__module__"):
+        setattr(reported, name, getattr(test, name))
+    if hasattr(test, "pytestmark"):
+        reported.pytestmark = list(test.pytestmark)
+    reported.__signature__ = inspect.Signature([inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                                                for name in ("request", "played_at_once", *given)])
+    reported.played, reported.given = test, given
+    return reported
+
+
+for _name, _test in list(globals().items()):
+    if _name.startswith("test_") and callable(_test) and _with_a_machine_of_its_own(_test) is not None:
+        globals()[_name] = _played_at_once(_test, _with_a_machine_of_its_own(_test))
+
+
+def test_at_most_4_tests_are_played_at_once_whatever_the_machine_or_the_asking():
+    """Vincent, 2026-12-06: « Oui, mais au plus 4 ». The number chosen, and the plays really running together."""
+    import threading
+    assert MOST_AT_ONCE == 4 and 1 <= AT_ONCE <= 4
+    assert [_at_once({}, cores) for cores in (None, 1, 2, 4, 8, 12, 64)] == [1, 1, 2, 4, 4, 4, 4]
+    assert [_at_once({"OI_AT_ONCE": asked}, 12) for asked in ("1", "3", "8", "0", "", "many")] == [1, 3, 4, 1, 4, 4]
+    assert _at_once({"PYTEST_XDIST_WORKER": "gw0"}, 12) == 1 and _at_once({"PYTEST_XDIST_WORKER": "gw0", "OI_AT_ONCE": "4"}, 12) == 1
+    running, most, lock = [0], [0], threading.Lock()
+    four = threading.Barrier(4, timeout=20)
+
+    def play():
+        with lock:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        try:
+            four.wait()                                                          # 4 together, or it fails: really at once
+        finally:
+            with lock:
+                running[0] -= 1
+    ends = _ends([(n, play) for n in range(12)], 12)                              # 12 asked at once
+    assert most[0] == 4 and list(ends.values()) == [None] * 12, (most, ends)
+
+
+def test_a_test_played_runs_at_the_priority_pytest_was_started_with(box):
+    """`scripts/local_tests.py` starts pytest by `nice -n 19` (tests/test_local_tests.py holds that): the script and the
+    doubles a test starts, played ahead or not, run at this process's priority — never back at the default one."""
+    getent = box.path / "bin" / "getent"
+    getent.write_text(getent.read_text().replace("#!/bin/sh\n", '#!/bin/sh\nps -o ni= -p $$ > "$FAKE_STATE/priority"\n', 1))
+    done = box.run("prepare", SHA)                                               # the script itself: the box is changed
+    assert isinstance(done.args, list) and done.returncode == 0, done.stdout + done.stderr
+    assert int((box.path / "state" / "priority").read_text()) == os.getpriority(os.PRIO_PROCESS, 0)
+
+
+def test_the_script_never_reads_a_file_s_date():
+    """What `_done_once` gives a box is the files' content, kind and mode — not their dates, which are the instant of
+    the copy (review of 4e83d163): a script choosing by date (`-nt`, `find -newer`, `ls -t`) would see another order in
+    a box given than in a box where it ran. It reads none; the day it does, the first verbs are run, not given."""
+    code = "\n".join(line for line in (DEPLOY / "mainnet-env.sh").read_text().splitlines() if not line.lstrip().startswith("#"))
+    assert not re.findall(r"\s-(?:nt|ot|newer\w*|cnewer|mtime|mmin|ctime|cmin)\s|\bls\s+-\w*t|\bstat\s", code)
+    assert re.search(r"\s-nt\s", ' [ "$a" -nt "$b" ] ') and re.search(r"\bls\s+-\w*t", "ls -1t x")
+
+
+def test_each_play_ends_under_its_own_key_a_failure_kept_for_its_test_alone():
+    import threading
+    together = threading.Barrier(3, timeout=20)
+    broken = AssertionError("the second fails")
+
+    def fails():
+        together.wait()
+        raise broken
+    ends = _ends([("a", together.wait), ("b", fails), ("c", together.wait)], 3)   # three at once: each waits for the others
+    assert list(ends) == ["a", "b", "c"] and ends["a"] is None and ends["c"] is None and ends["b"] is broken
+    assert _ends([("a", lambda: None)], 0) == {"a": None}
+
+
+def test_a_test_with_a_machine_of_its_own_reports_what_its_play_ended_with_and_no_other_does():
+    import inspect
+
+    @pytest.mark.parametrize("n, why", [(1, "x")])
+    def test_one(box, n, why):
+        """Its words."""
+        assert n == 2, why
+
+    def test_other(box, tmp_path):
+        pass
+    assert _with_a_machine_of_its_own(test_one) == ["n", "why"] and _with_a_machine_of_its_own(test_other) is None
+    assert _with_a_machine_of_its_own(lambda box: None) == [] and _with_a_machine_of_its_own(lambda: None) is None
+    reported = _played_at_once(test_one, ["n", "why"])
+    assert list(inspect.signature(reported).parameters) == ["request", "played_at_once", "n", "why"]
+    assert (reported.__name__, reported.__doc__, reported.pytestmark) == ("test_one", "Its words.", test_one.pytestmark)
+    seen = []
+
+    def end_of(node, test, given):
+        seen.append((node, test, given))
+        return _ends([("it", lambda: test(box=None, **given))], 1)["it"]
+    reported(request=type("R", (), {"node": "the node"}), played_at_once=end_of, n=2, why="x")
+    with pytest.raises(AssertionError, match="x"):
+        reported(request=type("R", (), {"node": "the node"}), played_at_once=end_of, n=1, why="x")
+    assert seen[0] == ("the node", test_one, {"n": 2, "why": "x"})
+    #: here: the 48 gestures and the tests of `replace` are played at once, a test with another fixture is not
+    by_name = globals()
+    assert hasattr(by_name["test_a_failure_at_any_gesture_of_the_switch_ends_served_and_checked_or_says_no_longer_served"], "played")
+    assert hasattr(by_name["test_replace_with_its_record_serves_the_new_release"], "played")
+    assert not hasattr(by_name["test_the_first_verbs_given_are_what_the_script_does_in_the_box"], "played")
+    assert not hasattr(by_name["test_the_scripts_are_executable"], "played")

@@ -279,7 +279,7 @@ def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
     assert set(on) == {"workflow_dispatch"}
     fast = f["jobs"]["fast"]
-    assert "python -m pytest tests" in _run(fast, "The whole fast suite, part ${{ matrix.shard }} of 2")
+    assert "python -m pytest tests" in _run(fast, "The whole fast suite, part ${{ matrix.shard }} of 3")
     assert "sdk_contract" in _run(f["jobs"]["sdk"], "Verify the SDK form contract in its exact environment")
     assert {"fast", "browser", "heavy", "sdk"} <= set(f["jobs"])
     #: THE VERIFIER IS A JOB OF THE PROOF: every part's outcomes held against every test collected, its refusal a red
