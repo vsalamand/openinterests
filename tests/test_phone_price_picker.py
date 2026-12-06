@@ -62,5 +62,7 @@ def test_a_computer_chooses_in_the_same_window_with_its_price_field(tmp_path, sd
     p.goto(srv.url())
     p.click('[data-menu="stop"]')
     p.wait_for_selector(".em.pm.full")
-    assert p.locator(".em.pm [data-typed]").count() == 0 and p.locator(".pm.full .pmt .pin").count() == 1
+    #: THE FIELD ON ITS OWN LINE, CANCEL AND CONFIRM UNDER IT (mock-up 1796555864-7b22, GO and « Ok » of 2026-12-06)
+    assert p.locator(".em.pm [data-typed]").count() == 0 and p.locator(".pm.full .pfield .pin").count() == 1
+    assert p.locator(".pm.full .pmt .pno").count() == 1 and p.locator(".pm.full .pmt .pgo").count() == 1
     srv.server.shutdown()
