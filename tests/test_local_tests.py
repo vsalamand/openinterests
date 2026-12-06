@@ -322,9 +322,16 @@ def test_only_a_test_that_drives_the_browser_is_sampled_every_other_runs():
     its unit tests unrun yet stamped. The plan samples the tests that drive a browser themselves (`drives_browser`: by
     their code or a fixture, or `journey`, `render`); the first run plays every other — a real collection of the file."""
     f = "tests/test_asset_page.py"
-    sampled = L.collected([f], L.BROWSER_MARKS)
-    first = L.collected([f], L.command([f], browser=False, extra=[])[-1])
-    every = L.collected([f], "not sdk_contract and not retired")
+
+    def collected(marks):
+        """A real collection by the interpreter running this suite (the Mac's or the proof's Linux machine: never the
+        Mac's own `UV`, which the proof has not; Opus review of e7a7de0b)."""
+        got = subprocess.run([sys.executable, "-m", "pytest", f, "--collect-only", "-q", "-p", "no:cacheprovider",
+                              "-m", marks], cwd=L.ROOT, capture_output=True, text=True)
+        assert got.returncode == 0, got.stdout[-2000:] + got.stderr[-2000:]
+        return [x.strip() for x in got.stdout.splitlines() if x.startswith(f + "::")]
+    sampled, first = collected(L.BROWSER_MARKS), collected(L.FIRST_MARKS)
+    every = collected("not sdk_contract and not retired")
     assert sampled and first and set(sampled) | set(first) == set(every) and not set(sampled) & set(first)
     unit = {f"{f}::test_any_market_of_the_capture_has_its_page_and_no_other", f"{f}::test_a_kept_file_without_volume_still_loads",
             f"{f}::test_a_market_order_is_placed_by_place_order_too"}

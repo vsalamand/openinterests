@@ -446,12 +446,6 @@ def _ids(out: str, files: list) -> list:
             if line.strip().partition("::")[1] and line.strip().partition("::")[0] in files]
 
 
-def collected(files: list, marks: str) -> list:
-    """The ids of the tests of `files` these marks keep (a real collection)."""
-    code, out = pytest_collect(collection(files, marks), dict(os.environ))
-    return _ids(out, files) if code == 0 else []
-
-
 def plan_of(files: list, changes: dict, seed: str) -> "tuple[dict | None, str]":
     """`(the plan, '')`; `({}, '')` when no browser test is collected; `(None, why)` when the collection cannot be read —
     every browser test of `files` then runs."""
