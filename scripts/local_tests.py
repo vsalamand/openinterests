@@ -587,7 +587,8 @@ def pre_push(a, lines: list, clock: dict) -> int:
 def control(a, clock: dict) -> int:
     #: THE SLOW PATH IS REFUSED, NOT ADVISED AGAINST (Vincent, 2026-12-06: « Il ne doit pas être possible de garder les
     #: process de livraison lents et longs »): the script alone decides to play the whole selection, and says why
-    if a.extra:
+    #: GIT GIVES ITS PRE-PUSH HOOK THE REMOTE'S NAME AND URL (githooks(5)): those two only
+    if a.extra and not (a.pre_push and len(a.extra) <= 2):
         print(f"local tests: refused, extra arguments {' '.join(a.extra)!r}: the selection is the script's. Name a test "
               "file to pytest for feedback; only the script's own selection is stamped", file=sys.stderr)
         return 2

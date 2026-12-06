@@ -611,10 +611,19 @@ def test_a_refused_control_is_measured_too(repo, capsys):
 # -- git's pre-push hook: the fast path, whatever drives git --------------------------------------------------------------
 
 def _push(repo, monkeypatch, *shas) -> int:
+    """As git calls the hook (githooks(5)): the remote's name and URL as arguments, the refs on stdin."""
     lines = "".join(f"refs/heads/feature {s} refs/heads/feature {'0' * 40}\n" for s in shas)
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(lines))
     repo.runs = []
-    return L.main(["--pre-push", "--base", repo.base])
+    return L.main(["--pre-push", "--base", repo.base, "origin", "https://github.com/o/r.git"])
+
+
+def test_the_hook_takes_git_s_two_arguments_and_nothing_more(repo, monkeypatch, capsys):
+    """A real `git push` through the hook, 2026-12-06: git passes the remote's name and URL, refused as extra
+    arguments. The hook takes those two; a third is still refused."""
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(""))
+    assert L.main(["--pre-push", "origin", "https://github.com/o/r.git"]) == 0
+    assert L.main(["--pre-push", "origin", "https://github.com/o/r.git", "tests/test_a.py"]) == 2
 
 
 def test_the_hook_lets_a_stamped_tree_go_without_running_anything(repo, monkeypatch, capsys):
