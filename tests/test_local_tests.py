@@ -73,7 +73,7 @@ def test_one_process_low_priority_the_browser_tests_in_a_run_of_their_own():
     marks = L.command(["tests/test_a.py"], browser=True, extra=[])[-1]
     assert marks.startswith("browser and ") and "not retired" in marks and "not sdk_contract" in marks
     got = L.collection(["tests/test_a.py"])
-    assert "--collect-only" in got and got[got.index("-m") + 1] == marks and got[:3] == ["nice", "-n", "19"]
+    assert "--collect-only" in got and got[len(got) - got[::-1].index("-m")] == marks and got[:3] == ["nice", "-n", "19"]
 
 
 # -- the first pass kept short (Vincent, 2026-12-06: « Non, réduis d'abord la première passe »): #1639's first version
