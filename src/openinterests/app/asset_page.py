@@ -1855,7 +1855,17 @@ function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t
   //: à une nouvelle lecture »): the editor, its field, its focus and its selection put back under the same row
   var W1=window.oiPriceWindow,ed=W1&&W1.current(),fa=ed&&P.contains(ed)?document.activeElement:null,fs=null;
   if(fa&&!ed.contains(fa))fa=null;if(fa)try{fs=[fa.selectionStart,fa.selectionEnd];}catch(x){}if(ed&&!P.contains(ed))ed=null;
-  var sk=szKeep();P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();if(window.oiRepaint)window.oiRepaint();
+  //: DRAWN AROUND THE EDITOR, NEVER THROUGH IT (independent review of 4f918bff: iOS closes the keyboard of a focused
+  //: field taken out of the page, a `focus()` given back by a script never opens it again): its row found in the block
+  //: drawn, everything else replaced, the editor left where it is, under the new row; its row gone, drawn whole as before
+  var sk=szKeep(),kept=false;
+  if(ed&&ed.parentNode===P){var fr=document.createDocumentFragment();while(n.firstChild)fr.appendChild(n.firstChild);
+    var nb=fr.querySelector('[data-menu="'+ed.dataset.key+'"]'),nr=nb&&nb.closest(".hr");
+    if(nr&&nr.parentNode===fr){Array.from(P.childNodes).forEach(function(c){if(c!==ed)P.removeChild(c);});
+      var tail=document.createDocumentFragment();while(nr.nextSibling)tail.appendChild(nr.nextSibling);
+      P.insertBefore(fr,ed);P.appendChild(tail);kept=true;}
+    else{while(fr.firstChild)n.appendChild(fr.firstChild);}}
+  if(!kept)P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();if(window.oiRepaint)window.oiRepaint();
   if(ed){place(ed,window.innerWidth<900,null);if(fa)try{fa.focus({preventScroll:true});if(fs&&fs[0]!==null)fa.setSelectionRange(fs[0],fs[1]);}catch(x){}}
   //: A PRICE'S WINDOW OPEN OVER THE BLOCK DRAWN AGAIN: what it acts on read again (`price_window`, `check`)
   if(window.oiPriceWindow)oiPriceWindow.check();

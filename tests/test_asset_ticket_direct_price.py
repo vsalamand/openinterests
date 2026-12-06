@@ -373,7 +373,14 @@ def test_the_editor_sits_in_the_ticket_under_its_row_and_stays_there_through_a_r
     assert bg[0] == bg[1], bg
     p.keyboard.type("0.1123")
     p.keyboard.press("Shift+ArrowLeft")
+    #: THE FIELD BEING TYPED NEVER LEAVES THE DOCUMENT (independent review of 4f918bff: iOS closes the keyboard of a
+    #: focused field taken out of the page, and a `focus()` given back by a script does not open it again): the read
+    #: draws the ticket around the editor, never through it
+    p.evaluate("""() => { const ed = document.querySelector('.pm.inl'); window.__oiOut = 0;
+      new MutationObserver(ms => ms.forEach(m => m.removedNodes.forEach(n => { if (n === ed || n.contains(ed)) window.__oiOut++; })))
+        .observe(document.body, {childList: true, subtree: true}); }""")
     _read(p, False, data)
+    assert p.evaluate("window.__oiOut") == 0
     got, e = p.evaluate(INL), p.evaluate(ED)
     assert got["row"] == "target" and got["ticket"] and e["value"] == "0.1123" and e["active"] and e["sel"] == [5, 6], (got, e)
     #: THE CHART UNMOVED (C1); CANCEL GIVES THE ROW BACK ITS FOCUS AND LEAVES THE TICKET AS IT WAS
