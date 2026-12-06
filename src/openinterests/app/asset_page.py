@@ -2374,12 +2374,14 @@ function sideOf(key){if(P.dataset.plan||P.dataset.kind==="held")return P.dataset
 //: sheet, AND COMES BACK WHERE IT WAS at the closing (the audit of 071404ba: `scrollTo` with no way back)
 //: — NOW IN THE TICKET'S FLOW, UNDER ITS ROW, ON A COMPUTER AND A PHONE ALIKE (mock-up 1796555864-7b22, C6, GO of
 //: 2026-12-06: « La ligne active s'ouvre dans le ticket, à sa place »): the rows under it pushed down, never covered;
-//: no title nor ×, Cancel closes it; brought into view once. A window of another surface (a line of another asset, the
+//: no title nor ×, Cancel closes it; brought into view once, the page back where it was at the closing. A window of another surface (a line of another asset, the
 //: top bar's list) keeps its place over the column (`side`) or its sheet
 function rowOf(me,btn){var b=btn&&btn.isConnected&&P.contains(btn)?btn:null;
   if(!b&&me.oiInl)b=P.querySelector('[data-menu="'+me.dataset.key+'"]');return b?b.closest(".hr"):null;}
+//: — ITS WAY BACK READ BEFORE IT IS PUT IN THE TICKET: inserted above what is in view, the browser's scroll anchoring
+//: moves the page by its height at the next read of `scrollY`
 function place(me,phone,btn){var r0=rowOf(me,btn);
-  if(r0){if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
+  if(r0){if(!me.oiInl)me.oiY=window.scrollY;if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
     if(!me.oiInl){me.oiInl=true;try{me.scrollIntoView({block:phone?"center":"nearest"});}catch(x){}}return;}
   if(me.oiInl){if(me.parentNode!==P)P.appendChild(me);return;}
   var col=!phone&&document.querySelector(".dside");

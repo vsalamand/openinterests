@@ -91,10 +91,17 @@ def _x(p):
     return b["x"] + b["width"] * 0.4
 
 
+def _gx(p, role):
+    """WHERE A FINGER TAKES A LINE (brief C2, mock-up 1796555864-7b22, GO of 2026-12-06: « la poignée est la seule cible
+    du glisser, sur une bande tactile de 44 px »): its handle's centre, at the left beside its name."""
+    return p.evaluate("""r => { const g = document.querySelector(`#oichart .oigrip[data-k="${r}"]`);
+      if (!g || g.hidden) return null; const b = g.getBoundingClientRect(); return b.left + b.width / 2; }""", role)
+
+
 def _drag(p, dy=None, *, to=None, touch=False):
     """Press on the stop in force's line, move by `dy` px (or to the height `to`) in steps, release. The price under the
     pointer at the end on the market's grid (Hyperliquid's five significant figures)."""
-    x, y = _x(p), p.evaluate(LINE_Y, "Stop")
+    x, y = (_gx(p, "Stop") if touch else _x(p)), p.evaluate(LINE_Y, "Stop")
     end = y + dy if to is None else to
     cdp = p.context.new_cdp_session(p) if touch else None
     if touch:
@@ -159,16 +166,18 @@ def test_released_the_move_stop_window_opens_on_the_price_dragged_nothing_sent(s
 
 @pytest.mark.parametrize("how,width", (("escape", 1280), ("close", 1280), ("close", 400)))
 def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouched(stack, browser, how, width):
-    """§6 « cancel leaves the stop in force »: the window closed by Escape or its ×, the price proposed gone, the stop in
-    force at its price and named, nothing sent."""
+    """§6 « cancel leaves the stop in force »: the editor closed by Escape or its Cancel, the price proposed gone, the
+    stop in force at its price and named, nothing sent."""
     p = _position(stack, browser, width)
     sent = _prepares(p)
+    before = p.evaluate("window.scrollY")
     _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
     p.wait_for_selector(".pm .pin", timeout=5000)
     if how == "escape":
         p.keyboard.press("Escape")
     else:
-        p.click(".pm .pmh .x")
+        #: NO × IN THE TICKET'S EDITOR (mock-up 1796555864-7b22, C6, GO of 2026-12-06): Cancel closes it
+        p.click(".pm .pno")
     p.wait_for_selector(".pm", state="detached")
     p.wait_for_function(f"{PROPOSED} === null", timeout=2000)
     assert p.evaluate("window.oiProposal") is None
@@ -177,6 +186,9 @@ def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouc
     assert not [n for n in p.evaluate(NAMES) if n.startswith("New stop")]
     p.wait_for_timeout(500)
     assert sent == [] and stack.hl.sent == []
+    #: THE PAGE COMES BACK WHERE IT WAS (the audit of 071404ba: a `scrollTo` with no way back), the editor in the ticket
+    #: brought into view on a phone included
+    assert p.evaluate("window.scrollY") == before
     _shot(p, f"drag-stop-cancelled-{width}.png")
     #: AND DRAGGED AGAIN, THE SAME AGAIN (nothing left of the first one)
     _drag(p, 20, touch=width < 900)
@@ -392,6 +404,8 @@ def test_one_price_on_the_line_in_the_window_and_in_the_request(stack, browser, 
     assert field == _field(want) and abs(got["price"] - float(field)) < 1e-12, (field, got)
     line = p.evaluate(f"(() => {{ const o = {CHART}.oiProp.options(); return [o.price, o.axisLabelVisible]; }})()")
     assert line == [float(field), True], line                  # the line's own label says the field's price
+    #: ON A PHONE THE EDITOR IS IN THE TICKET, BROUGHT INTO VIEW (C6): the chart scrolled back to be measured
+    p.locator("#oichart").scroll_into_view_if_needed()
     assert _crosshair_label(p, got["price"]) == 0              # never another price over it, the pointer resting there
     _shot(p, f"one-price-{width}.png")
     p.click(".pm .pmt .pgo")
@@ -410,7 +424,7 @@ def test_a_handle_on_the_stop_where_it_is_taken_and_a_finger_takes_it_within_22_
     p = _position(stack, browser, width)
     p.wait_for_function(f"{GRIP} !== null", timeout=3000)
     assert abs(p.evaluate(GRIP) - p.evaluate(LINE_Y, "Stop")) <= 1.5
-    x, y = _x(p), p.evaluate(LINE_Y, "Stop") + 18
+    x, y = _gx(p, "Stop"), p.evaluate(LINE_Y, "Stop") + 18
     cdp = p.context.new_cdp_session(p)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
     cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})

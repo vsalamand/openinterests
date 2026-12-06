@@ -47,10 +47,17 @@ def _x(p):
     return b["x"] + b["width"] * 0.4
 
 
+def _gx(p, role):
+    """WHERE A FINGER TAKES A LINE (brief C2, mock-up 1796555864-7b22, GO of 2026-12-06: « la poignée est la seule cible
+    du glisser, sur une bande tactile de 44 px »): its handle's centre, at the left beside its name."""
+    return p.evaluate("""r => { const g = document.querySelector(`#oichart .oigrip[data-k="${r}"]`);
+      if (!g || g.hidden) return null; const b = g.getBoundingClientRect(); return b.left + b.width / 2; }""", role)
+
+
 def _drag(p, key, dy, *, touch=False, shot=None, dx=0.0, y=None):
     """Press on `key`'s line (or at `y`), move by (dx, dy) in steps, release; the price under the pointer at the end on
     the market's grid (Hyperliquid's five significant figures), and what the ticket's field showed before the release."""
-    x, y = _x(p), p.evaluate(LINE_Y, key) if y is None else y
+    x, y = (_gx(p, key) if touch and y is None else _x(p)), p.evaluate(LINE_Y, key) if y is None else y
     cdp = p.context.new_cdp_session(p) if touch else None
 
     def at(kind, px, py):

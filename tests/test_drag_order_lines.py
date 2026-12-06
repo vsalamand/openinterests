@@ -14,7 +14,7 @@ import json
 import pytest
 
 from tests.test_asset_page import browser  # noqa: F401
-from tests.test_drag_position_stop import (CHART, PRICE_AT, _apart, _candles, _crosshair_label, _field, _prepares, _shot,
+from tests.test_drag_position_stop import (CHART, PRICE_AT, _apart, _candles, _crosshair_label, _field, _gx, _prepares, _shot,
                                            _x)
 from tests.test_orders_enable_journey import GO, PLACE, _head, _trading, stack  # noqa: F401
 from tests.test_orders_gestures_journey import held_views, release
@@ -73,7 +73,7 @@ def _drag(p, key, *, to, touch=False):
     as the window rounds it."""
     from decimal import Decimal as D
     from openinterests.market import chart
-    x, y = _x(p), p.evaluate(LINE_Y, ROLE[key])
+    x, y = (_gx(p, ROLE[key]) if touch else _x(p)), p.evaluate(LINE_Y, ROLE[key])
     cdp = p.context.new_cdp_session(p) if touch else None
     if touch:
         cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
@@ -117,8 +117,9 @@ def test_released_the_order_s_window_opens_on_the_price_dragged_nothing_sent(sta
 
 @pytest.mark.parametrize("how,width", (("escape", 1280), ("close", 400), ("outside", 1280)))
 def test_escape_close_or_a_tap_outside_takes_the_price_proposed_away_the_order_untouched(stack, browser, how, width):
-    """Escape, × or a tap outside: the window closed, the price proposed gone, the order in force where it is and named,
-    nothing sent; dragged again, the same again."""
+    """Escape or Cancel: the editor closed, the price proposed gone, the order in force where it is and named, nothing
+    sent; dragged again, the same again. A TAP OUTSIDE KEEPS THE PRICE DRAGGED (brief of 2026-12-06, X3: « le brouillon
+    de C6 n'est pas perdu sur un appui dehors »): the editor and its line stay until Cancel."""
     p = _order(stack, browser, width)
     sent = _prepares(p)
     _drag(p, "entry", to=_y(p, TO["entry"]), touch=width < 900)
@@ -126,9 +127,13 @@ def test_escape_close_or_a_tap_outside_takes_the_price_proposed_away_the_order_u
     if how == "escape":
         p.keyboard.press("Escape")
     elif how == "close":
-        p.click(".pm .pmh .x")
+        #: NO × IN THE TICKET'S EDITOR (mock-up 1796555864-7b22, C6, GO of 2026-12-06): Cancel closes it
+        p.click(".pm .pno")
     else:
         p.mouse.click(5, 5)
+        p.wait_for_timeout(400)
+        assert p.query_selector(".pm .pin") and p.evaluate(PROPOSED) is not None
+        p.click(".pm .pno")
     p.wait_for_selector(".pm", state="detached", timeout=3000)
     p.wait_for_function(f"{PROPOSED} === null", timeout=2000)
     assert p.evaluate("window.oiProposal") is None
@@ -276,7 +281,7 @@ def test_a_handle_on_each_of_the_order_s_lines_and_a_finger_takes_it_within_22_p
     grips = p.evaluate(GRIPS)
     for t, gy in grips.items():
         assert abs(gy - p.evaluate(LINE_Y, t)) <= 1.5, (t, gy)
-    x, y = _x(p), p.evaluate(LINE_Y, "Target") + 18
+    x, y = _gx(p, "Target"), p.evaluate(LINE_Y, "Target") + 18
     cdp = p.context.new_cdp_session(p)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
     cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})

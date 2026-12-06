@@ -123,16 +123,19 @@ def test_each_surface_prepares_the_block_s_own_action_for_the_same_position_and_
 
 def test_the_window_has_the_chart_s_preview_only_for_the_asset_shown(stack, browser):
     """Framing 74, §4.3: « son aperçu sur le graphique […] n'existe que si la position est celle de l'asset affiché »:
-    on AVAX's page its line's window stands over the trade column, its unit the chart's; on BTC's, and on Markets, it is
+    on AVAX's page its line's editor opens in the ticket, its unit the chart's; on BTC's, and on Markets, it is
     centred, no preview, its unit chosen in it (1H 4H 1D). Its title says the position's side."""
     p = _held(stack, browser)
     for where, side in (("tab", True), ("other", False), ("markets", False)):
         line = _surface(p, stack, where)
         p.click(f'{line} [data-lg="move_target"]')
         p.wait_for_selector(".pm .pin")
-        assert p.evaluate("document.querySelector('.pm').classList.contains('side')") is side, where
+        #: THE ASSET SHOWN'S LINE: ITS EDITOR IN THE TICKET (mock-up 1796555864-7b22, C6, GO of 2026-12-06: « La ligne active s'ouvre dans le ticket, à sa place »), no title
+        assert p.evaluate("document.querySelector('.pm').classList.contains('inl')") is side, where
         assert bool(p.query_selector(".pm .lvu")) is (not side), where
-        assert p.inner_text(".pm h3") == "Target AVAX · Long" and p.get_attribute(".pm", "data-line") == "AVAX"
+        assert side or p.inner_text(".pm h3") == "Target AVAX · Long"
+        #: — THE TICKET'S OWN EDITOR, ON THE POSITION THE TICKET HOLDS (asset_page `oiAssetWindow`); elsewhere the line's
+        assert p.get_attribute(".pm", "data-line") == (None if side else "AVAX")
         assert p.input_value(".pm .pin") == "12.000"                                  # the Target as held
         p.keyboard.press("Escape")
         p.wait_for_selector(".pm", state="detached")
@@ -289,8 +292,14 @@ def test_the_list_open_follows_the_account_its_line_and_window_gone_its_failed_r
     p.click(f'{line} [data-lg="move_target"]')
     p.wait_for_selector(".pm .pin")
     stack.hl.position, stack.hl.resting = D(0), {}
-    p.wait_for_selector(".pm", state="detached", timeout=10000)
     p.wait_for_selector(line, state="detached", timeout=10000)
+    #: ITS WINDOW KEPT, SAID AND HELD (the audit of 2026-12-06: « Tant que l'état est inconnu, afficher le motif à
+    #: proximité et interdire la confirmation »; the draft never taken by a read): « No longer available », Confirm greyed
+    p.wait_for_function("(() => { const h = document.querySelector('.pm .phold');"
+                        " return h && !h.hidden && h.innerText.indexOf('No longer available') >= 0; })()", timeout=10000)
+    assert p.evaluate("document.querySelector('.pm .pgo').disabled")
+    p.keyboard.press("Escape")
+    p.wait_for_selector(".pm", state="detached", timeout=3000)
 
 
 def test_a_view_drawn_after_a_gesture_s_end_waited_keeps_the_tab_greyed_when_its_account_is_not_read(stack, browser):
@@ -382,16 +391,23 @@ def test_a_line_s_press_while_the_ticket_saves_a_change_opens_its_sheet_and_its_
 
 def test_on_a_phone_a_window_from_the_shown_asset_s_line_never_moves_the_line(stack, browser):
     """Correctness review of the integration, finding 3 (criterion 8, « une ligne garde sa position à l'ouverture d'un
-    panneau »): at 400 px the block's own window puts the page on its chart; a line's, of the asset shown, never scrolls
-    the page — its window the sheet any other line opens."""
+    panneau »): at 400 px a line's of the asset shown opens its editor in the ticket (C6, 2026-12-06), and closed, the
+    page comes back where it was, the line where it stood."""
     p = _held(stack, browser, width=400)
     line = _surface(p, stack, "tab")
     p.evaluate(f"document.querySelector({json.dumps(line)}).scrollIntoView({{block: 'center'}})")
-    at = _box(p, line)
+    y = p.evaluate("window.scrollY")
     p.click(f'{line} [data-lg="move_target"]')
     p.wait_for_selector(".pm .pin")
-    assert _box(p, line) == at
-    assert p.get_attribute(".pm", "data-line") == "AVAX"
+    #: ITS EDITOR IN THE TICKET, UNDER ITS ROW (mock-up 1796555864-7b22, C6, GO of 2026-12-06: « La ligne active s'ouvre
+    #: dans le ticket, à sa place »), brought into view once
+    assert p.evaluate("document.querySelector('.pm').classList.contains('inl')")
+    assert p.evaluate("document.querySelector('.pm').previousElementSibling.querySelector('[data-menu=\"target\"]') !== null")
+    #: CANCELLED, THE PAGE BACK WHERE IT WAS — as far as it now goes, its line's own menu folded by the press
+    p.click(".pm .pno")
+    p.wait_for_selector(".pm", state="detached", timeout=3000)
+    assert p.evaluate("window.scrollY") == min(y, p.evaluate("document.documentElement.scrollHeight - innerHeight")) > 0
+    assert p.is_visible(line) and 0 <= _box(p, line)[1] <= 900
 
 
 def test_on_an_asset_page_a_gesture_s_end_not_drawn_in_time_greys_the_open_list_too(stack, browser):
@@ -534,7 +550,8 @@ def test_set_target_from_the_tab_the_list_and_portfolio_the_same_action_signed_s
         stack.hl.sent.clear()
         p.click(f'{line} [data-lg="target"]')
         p.wait_for_selector(".pm .pin")
-        assert p.inner_text(".pm h3") == "Target AVAX · Long"
+        #: the asset shown's line: its editor in the ticket, no title (C6)
+        assert where == "tab" or p.inner_text(".pm h3") == "Target AVAX · Long"
         p.fill(".pm .pin", "12")
         p.click(".pm .pmt .pgo")
         _toast(p, "Target set")
