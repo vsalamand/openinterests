@@ -46,6 +46,16 @@ et rejoue la preuve. La revue approuve ensuite la nouvelle paire. Les changement
 `gh workflow run browser-nightly.yml --ref main -f sha=<sha-fusionné>` et s’appuie sur la fiche
 `scripts/full_suite_green.py <sha-fusionné> --record`.
 
+Le garde exige en plus, sur la machine de fusion, le reçu que `scripts/local_tests.py` a écrit pour l’arbre exact de la
+tête (`~/.cache/openinterests/local-green/<tree(head)>`), lu par le lecteur de `main` et fait contre la base revue.
+Sans lui, aucune fusion, quel que soit l’outil qui a poussé (`git push --no-verify`, un clone sans hook). Une base
+qui a bougé se rejoue par `git fetch origin` puis `python3 scripts/local_tests.py` : le même arbre ne rejoue que ce
+que la nouvelle base exige. Un reçu à 0 test ne prouve qu’un changement de documents (`docs/`, Markdown) : une PR qui
+change autre chose sans test lié est refusée. Le garde lit l’historique sans `git replace` ni greffe du clone. La
+preuve Mainnet refuse d’elle-même une relance (`gh run rerun`) et une nouvelle demande sur un SHA déjà répondu sous la
+même définition, ou encore en cours. Un run resté en file garde le SHA jusqu’à ce qu’il tourne ou soit annulé :
+`gh run cancel <id>`, puis une nouvelle demande.
+
 ### Quand la base avance : ré-approbation par `git patch-id`
 
 Chaque fusion dans `main` périme la paire des autres PR prêtes. Le builder actualise sa branche et rejoue la preuve

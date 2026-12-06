@@ -6,7 +6,9 @@ CI used to discover what a local run would have shown). Claude Code's PreToolUse
     python3 scripts/push_guard.py hook
 
 A `git push` is refused (exit 2, the reason on stderr, which Claude reads) unless `scripts/local_tests.py` passed on
-the exact tree pushed: it leaves a stamp named after that tree under `STAMPS` when it exits 0. A push that only deletes
+the exact tree pushed: it leaves a receipt named after that tree under `STAMPS` when it exits 0, read here by its own
+reader (`local_tests.receipt_of`: an empty or foreign file proves nothing). A push is a convenience; the barrier is the
+merge (`scripts/merge_guard.py`), which reads the same receipt for the head's tree and the reviewed base. A push that only deletes
 a ref, or a push from a repository without `scripts/local_tests.py` (the reviews' repository), goes. A CI job rerun
 by hand (`gh run rerun`) is refused: a flaky test is made deterministic, never rerun (skill `livraison`, §5). The hook never
 blocks on its own failure: unreadable input, a tree it cannot resolve, it lets the command go (exit 0). Python 3.9:
@@ -21,8 +23,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-#: WHERE `scripts/local_tests.py` LEAVES ITS STAMPS: one empty file per tree that passed
-STAMPS = Path.home() / ".cache" / "openinterests" / "local-green"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import local_tests  # noqa: E402 — one reader of the receipt: `local_tests.receipt_of`
+import local_tests_guard as shell  # noqa: E402 — one reader of a shell command: its stages and their programs
+
+#: WHERE `scripts/local_tests.py` LEAVES ITS RECEIPTS: one per tree that passed, saying what it proves
+STAMPS = local_tests.STAMPS
 
 
 def said(tree: str, where: str) -> str:
@@ -33,7 +39,7 @@ def said(tree: str, where: str) -> str:
 
 
 def _git(where: str, *args: str) -> "str | None":
-    r = subprocess.run(["git", "-C", where, *args], capture_output=True, text=True)
+    r = subprocess.run([*local_tests.GIT, "-C", where, *args], capture_output=True, text=True)
     return r.stdout.strip() if r.returncode == 0 else None
 
 
@@ -80,12 +86,55 @@ RERUN = ("A CI job is never rerun by hand (skill `livraison`, §5: « Un test in
          "déterministe dans le lot suivant »): make the flaky test deterministic, or fix the defect, then push.")
 
 
+#: WHAT RUNS ITS ARGUMENTS AS A COMMAND, past the launchers the command guard knows (`echo 1 | xargs gh run rerun`)
+RUNNERS = {"xargs", "watch", "sudo", "doas"}
+#: WHAT RUNS A STRING AS COMMANDS (`sh -c '…'`, `eval '…'`): the string is read again
+STRINGS = {"bash", "sh", "zsh", "dash", "ksh", "eval"}
+
+
+def _gh_words(stage: list) -> "list | None":
+    """The words `gh` reads, its own options (`-R o/r`, `--repo=o/r`) left out, when this stage's program is `gh`."""
+    at = shell._program(stage)
+    while at is not None and stage[at].rsplit("/", 1)[-1] in RUNNERS:
+        at += 1
+        while at < len(stage) and stage[at].startswith("-"):
+            at += 1
+        rest = shell._program(stage[at:])
+        at = None if rest is None else at + rest
+    if at is None or stage[at].rsplit("/", 1)[-1] != "gh":
+        return None
+    words, skip = [], False
+    for t in stage[at + 1:]:
+        if skip or t.startswith("-"):
+            skip = not skip and t in ("-R", "--repo")
+            continue
+        words.append(t)
+    return words
+
+
 def reruns(command: str) -> bool:
-    """`gh run rerun …` anywhere in this shell command."""
-    for part in re.split(r"&&|\|\||;|\n|\|", command):
-        tokens = part.split()
-        if len(tokens) >= 3 and tokens[0].rsplit("/", 1)[-1] == "gh" and tokens[1:3] == ["run", "rerun"]:
-            return True
+    """`gh run rerun …` as a command this shell runs: after variables, launchers or `gh`'s own options, and the API's
+    form (`gh api …/actions/runs/<id>/rerun`, `…/rerun-failed-jobs`, `…/jobs/<id>/rerun`) — adversarial review of
+    #1640, F7. In doubt, refused; never words a program only reads (a commit message's heredoc, `echo`, `gh workflow run
+    "$WF"`: Opus review of #1640 on 96b45ce7, t1)."""
+    #: A BACKTICK RUNS ITS TEXT: cut there, and kept as a word where it stands for a subcommand (`gh run \`…\``)
+    for stages in shell._pipelines(command.replace("`", " `; ")):
+        for stage in stages:
+            at = shell._program(stage)
+            program = stage[at].rsplit("/", 1)[-1] if at is not None else ""
+            if program in STRINGS and (program == "eval" or "-c" in stage[at:]):
+                text = stage[at + 1:] if program == "eval" else stage[stage.index("-c", at) + 1:][:1]
+                if reruns(" ".join(text)):
+                    return True
+            words = _gh_words(stage)
+            if not words:
+                continue
+            if words[0].startswith(("$", "`")):
+                return True                                 # gh's command given by a variable: in doubt, refused
+            if words[0] == "run" and len(words) > 1 and (words[1] == "rerun" or words[1].startswith(("$", "`"))):
+                return True                                 # `gh run $SUB`, `gh run $(echo rerun)`: in doubt, refused
+            if words[0] in ("api", "alias") and any("rerun" in t for t in words):
+                return True                                 # any id, a variable's included (security review)
     return False
 
 
@@ -98,8 +147,10 @@ def refused(command: str, cwd: str, stamps: Path = STAMPS) -> "str | None":
         if not top or not (Path(top) / "scripts" / "local_tests.py").exists():
             continue
         tree = _git(where, "rev-parse", f"{src}^{{tree}}")
-        if tree and not (stamps / tree).exists():
-            return said(tree, top)
+        #: THE RECEIPT IS READ, NEVER ONLY ITS EXISTENCE (review of #1635, finding 6): an old empty stamp, or any file
+        #: under the tree's name, proves nothing — read as `local_tests.py` reads it before reusing it
+        if tree and local_tests.receipt_of(tree, stamps)[0] is None:
+            return said(tree, top) + f" ({local_tests.receipt_of(tree, stamps)[1]})"
     return None
 
 

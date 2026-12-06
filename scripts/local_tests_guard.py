@@ -5,11 +5,17 @@ ou sur le VPS de production »). Claude Code's PreToolUse hook on `Bash` (event 
 
     python3 scripts/local_tests_guard.py hook
 
-A command that runs pytest on the whole `tests` directory, or on several processes (`-n 2`, `-n auto`), or every journey
-(`-m journey` without a file), is refused — exit 2, the reason on stderr, which Claude reads — with the way to run what
-the change concerns: `scripts/local_tests.py`. pytest on named files, one process, goes. Anything unread lets the
+A command that runs pytest on the whole `tests` directory, or on several processes (`-n 2`, `-n auto`: the four at
+once are the script's own, lot C), or every journey (`-m journey` without a file), is refused — exit 2, the reason on
+stderr, which Claude reads — with the way to run what the change concerns: `scripts/local_tests.py`. pytest on named
+files, one process, goes. Anything unread lets the
 command go (exit 0): this guard never blocks what it does not understand. A test run piped into `tail` or `head` is
-refused too: its output goes to a file, its failures read there. Python 3.9: the Mac's own `python3` runs it."""
+refused too: its output goes to a file, its failures read there. A command is read as a shell reads it (adversarial
+review of the plan of 2026-12-06, n10: `grep -E "a|pytest" f | head` was refused): quotes kept, the text of a heredoc
+read as data left out (a shell's heredoc stays commands), the program run found after its launchers and their values
+(`uv run --with pytest python x.py` runs python; after an option it does not know, the search goes on), the
+script run by name only when it is run (`grep … local_tests.py | head` goes), a run of no test (`--help`, `--dry`,
+`--collect-only`) never refused. Python 3.9: the Mac's own `python3` runs it."""
 from __future__ import annotations
 
 import json
@@ -22,27 +28,107 @@ SAID = ("Not on this Mac (Vincent, 2026-11-21): local tests are targeted, low pr
         "(the tests the change concerns, their browser tests by its plan; `--repin` to rewrite the pinned references), or name the test files, without `-n`.")
 
 
-#: WHAT MAY RUN PYTEST AS A COMMAND (Codex on fad64cce: `uv run pytest`, `nice -n 19 uv run …`) — never `grep pytest`
-LAUNCHERS = {"nice", "env", "uv", "uvx", "run", "poetry", "pipenv", "time", "nohup"}
+#: WHAT RUNS ANOTHER COMMAND, and its options that take a value (Codex on fad64cce: `uv run pytest`, `nice -n 19 uv run
+#: …`): the program run is read after them — `uv run --with pytest python x.py` runs python, never pytest (n10)
+LAUNCHERS = {"nice": {"-n", "--adjustment"}, "env": {"-u", "--unset", "-C", "--chdir"}, "time": set(), "nohup": set(),
+             "exec": set(), "command": set(), "caffeinate": {"-t", "-w"}, "timeout": {"-s", "--signal", "-k"},
+             "uv": {"--with", "--with-requirements", "--with-editable", "--python", "-p", "--project", "--directory",
+                    "--extra", "--group", "--env-file", "--index", "--index-url", "--package", "--from"},
+             "poetry": set(), "pipenv": set()}
+LAUNCHERS["uvx"] = LAUNCHERS["uv"]
+#: A LAUNCHER'S SUBCOMMAND before the program (`uv run`, `uv tool run`), and the positional value `timeout` takes
+SUBCOMMANDS = {"run", "tool"}
+#: PYTHON'S OPTIONS THAT TAKE A VALUE, before `-m` or the script
+PYTHON_VALUED = {"-W", "-X", "--check-hash-based-pycs"}
+#: A RUN THAT RUNS NO TEST: its output may be cut
+NO_TEST = {"-h", "--help", "--dry", "--co", "--collect-only", "--version"}
+#: A HEREDOC'S OPENING (`<<EOF`, `<<-'EOF'`), never a here-string (`<<<`): its lines are data, not commands (n10)
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)(\w+)\1")
+#: WHAT READS A HEREDOC AS DATA: its body is never commands (a file written, a commit message, a script of python's).
+#: Anything else — a shell above all (`bash <<EOF`, Opus review of #1640, C1) — reads it as commands: kept, read here
+READERS = {"cat", "tee", "git", "gh", "jq", "node", "wc"}
+#: WHAT RUNS TEXT AS COMMANDS, anywhere on a heredoc's line (`cat <<EOF | bash`): its body is kept
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "eval", "xargs", "source", "."}
+
+
+def _launched(tokens: list, i: int) -> bool:
+    """A launcher stands before the program at `i`: an option it does not know may have been taken for the program."""
+    return any(t.rsplit("/", 1)[-1] in LAUNCHERS for t in tokens[:i])
+
+
+#: THE SHELL'S OWN WORDS BEFORE A PROGRAM (adversarial review of #1640, F6): `! pytest tests`, `{ …; }`, `if …; then …`
+KEYWORDS = {"!", "{", "}", "if", "then", "do", "else", "elif", "while", "until"}
+
+
+def _program(tokens: list) -> "int | None":
+    """The index of the program this command runs: `VAR=value`, the shell's words, launchers, their options and values
+    skipped."""
+    i = 0
+    while i < len(tokens):
+        t = tokens[i]
+        if re.fullmatch(r"\w+=\S*", t) or t in KEYWORDS:
+            i += 1
+            continue
+        valued = LAUNCHERS.get(t.rsplit("/", 1)[-1])
+        if valued is None:
+            return i
+        launcher, i = t.rsplit("/", 1)[-1], i + 1
+        while i < len(tokens) and (tokens[i].startswith("-") or tokens[i] in SUBCOMMANDS
+                                   or re.fullmatch(r"\w+=\S*", tokens[i])):
+            i += 2 if tokens[i] in valued else 1
+        if launcher == "timeout" and i < len(tokens):
+            i += 1                                          # its duration
+    return None
+
+
+#: PYTHON CODE THAT MAY RUN PYTEST (adversarial review of #1640, F6; security review of ad287ccd): `pytest.main`, `from
+#: pytest import main`, `import_module('pytest')`, a subprocess — in doubt, a run; `print(pytest.__version__)` is none
+RUNS_CODE = re.compile(r"\b(main|console_main|__import__|import_module|exec|eval|subprocess|system|run|call|Popen)\b")
+
+
+def _python_options(tokens: list, i: int) -> int:
+    """The index after python's own options (`-u`, `-I`, `-X dev`), at `-m`, `-c` or the script."""
+    while i < len(tokens) and tokens[i].startswith("-") and tokens[i] not in ("-m", "-c") \
+            and not tokens[i].startswith(("-m", "-c")):
+        i += 2 if tokens[i] in PYTHON_VALUED else 1
+    return i
 
 
 def _invoked(tokens: list) -> "int | None":
     """The index of pytest's first own argument when this command runs pytest, else None."""
-    i = 0
-    while i < len(tokens) and re.fullmatch(r"\w+=\S*", tokens[i]):            # VAR=value before the command
-        i += 1
-    if i >= len(tokens):
+    i = _program(tokens)
+    if i is None:
         return None
-    head = tokens[i].rsplit("/", 1)[-1]
-    if not (head in LAUNCHERS or head.startswith("python") or head in ("pytest", "py.test")):
-        return None
-    for k in range(i, len(tokens)):
-        t = tokens[k].rsplit("/", 1)[-1]
-        if t in ("pytest", "py.test"):
+    #: AFTER A LAUNCHER, AN OPTION THE LIST DOES NOT KNOW (`uv run --cache-dir /tmp/c …`) MAY HAVE BEEN TAKEN FOR THE
+    #: PROGRAM (Opus review of #1640, C1): the search goes on to the following tokens — at worst a false positive,
+    #: never a run let through
+    for k in range(i, len(tokens) if _launched(tokens, i) else i + 1):
+        head = tokens[k].rsplit("/", 1)[-1]
+        if head in ("pytest", "py.test"):
             return k + 1
-        if tokens[k] == "-m" and k + 1 < len(tokens) and tokens[k + 1] == "pytest":
-            return k + 2
+        if head.startswith("python"):
+            j = _python_options(tokens, k + 1)
+            if j + 1 < len(tokens) and tokens[j] == "-c" and "pytest" in tokens[j + 1] and RUNS_CODE.search(tokens[j + 1]):
+                return len(tokens)                          # F6: pytest run by Python's own code, no target read
+
+            if j + 1 < len(tokens) and tokens[j] == "-m" and tokens[j + 1] == "pytest":
+                return j + 2
+            if j < len(tokens) and tokens[j] == "-mpytest":
+                return j + 1
     return None
+
+
+def _runs_local_tests(tokens: list) -> bool:
+    """This command runs `scripts/local_tests.py` itself — never `grep … local_tests.py` — and runs tests with it."""
+    i = _program(tokens)
+    if i is None:
+        return False
+    if _launched(tokens, i):
+        at = next((k for k in range(i, len(tokens)) if tokens[k].endswith("local_tests.py")), None)
+        return at is not None and not NO_TEST & set(tokens[at + 1:])
+    if tokens[i].rsplit("/", 1)[-1].startswith("python"):
+        i = _python_options(tokens, i + 1)
+    return i < len(tokens) and tokens[i].endswith("local_tests.py") and not NO_TEST & set(tokens[i + 1:])
 
 
 CUT = ("A test run's output is never cut by `tail` or `head` (2026-11-29: a run piped to `tail` kept 2 of 55 failures' "
@@ -50,23 +136,144 @@ CUT = ("A test run's output is never cut by `tail` or `head` (2026-11-29: a run 
 
 
 def _runs_tests(tokens: list) -> bool:
-    return _invoked(tokens) is not None or any(t.endswith("local_tests.py") for t in tokens)
+    at = _invoked(tokens)
+    return (at is not None and not NO_TEST & set(tokens[at:])) or _runs_local_tests(tokens)
+
+
+def _reads_data(line: str) -> bool:
+    """The heredoc this line opens is read as data: the program of each stage opening one is a reader (`READERS`,
+    python), and no program of the line runs text as commands (`SHELLS`). In doubt (unreadable), no."""
+    try:
+        stages = [s for p in _split(_tokens(line)) for s in p]
+    except ValueError:
+        return False
+    programs = [s[k].rsplit("/", 1)[-1] for s in stages for k in [_program(s)] if k is not None]
+    openers = [s[k].rsplit("/", 1)[-1] for s in stages for k in [_program(s)]
+               if k is not None and any("<<" in t and "<<<" not in t for t in s)]
+    return bool(openers) and all(p in READERS or p.startswith("python") for p in openers) \
+        and not SHELLS & set(programs)
+
+
+def _shell_anywhere(lines: list) -> bool:
+    """A program of `SHELLS` on any line read, a body's lines included (at worst a false positive)."""
+    for line in lines:
+        try:
+            stages = [s for p in _split(_tokens(line)) for s in p]
+        except ValueError:
+            continue
+        if any(k is not None and s[k].rsplit("/", 1)[-1] in SHELLS for s in stages for k in [_program(s)]):
+            return True
+    return False
+
+
+def _without_heredocs(command: str) -> str:
+    """The command without the bodies of the heredocs read as data (`_reads_data`): a file written, a commit message —
+    never commands. A body a shell reads stays (Opus review of #1640, C1), and an opening whose terminator never comes
+    (`<<` quoted, `$((1<<3))`) opened nothing: its lines stay."""
+    lines, out, i = command.split("\n"), [], 0
+    #: A SHELL ANYWHERE IN THE COMMAND MAY RUN A BODY WRITTEN EARLIER (`cat <<EOF >r.sh` … `sh r.sh` on a later line:
+    #: Opus review of #1640, second reading, r1): then every body stays
+    if _shell_anywhere(lines):
+        return command
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        i += 1
+        ends, j = [m.group(2) for m in HEREDOC.finditer(line)], i
+        for end in ends:
+            while j < len(lines) and lines[j].strip() != end:
+                j += 1
+            if j >= len(lines):
+                break
+            j += 1
+        else:
+            if ends and _reads_data(line):
+                i = j
+    return "\n".join(out)
+
+
+def _tokens(command: str) -> list:
+    """The command's words and operators, quotes respected, `2>&1` kept a redirection; ValueError when unreadable."""
+    lex = shlex.shlex(command, posix=True, punctuation_chars=";&|\n()")
+    lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
+    pieces, opened, prev = [], [], ""
+    for t in lex:
+        if not set(t) <= set(";&|\n()"):
+            pieces.append(t)
+            prev = t
+            continue
+        #: A SUBSHELL'S PARENTHESES ARE NOT A PROGRAM (adversarial review of #1640, F6): `(python3 scripts/
+        #: local_tests.py 2>&1) | tail` is the run piped. `$(…)` is a command of its own, cut from the words around it
+        #: (R-B, on 96b45ce7: `FOO=$(date) pytest tests` made `date` the program); `$((…))` is arithmetic
+        kind = ("arith" if t.startswith("((") else "sub") if prev.endswith("$") and t.startswith("(") else "group"
+        kept = ""
+        for k, c in enumerate(t):
+            if c == "(":
+                opened.append(kind if k == 0 or (kind == "arith" and k == 1) else "group")
+                c = ";" if opened[-1] == "sub" else ""
+            elif c == ")":
+                c = ";" if opened and opened.pop() == "sub" else ""
+            if c == ";" and kept:
+                pieces.append(kept)
+                kept = ""
+            kept += c
+            if c == ";":
+                pieces.append(kept)
+                kept = ""
+        if kept:
+            pieces.append(kept)
+        prev = t
+    tokens = []
+    for t in pieces:
+        if t == "&" and tokens and tokens[-1].endswith((">", "<")):
+            tokens[-1] += t                                 # `2>&1`: a redirection, never `&`
+        elif tokens and tokens[-1].endswith(">&") and not set(t) <= set(";&|\n"):
+            tokens[-1] += t
+        elif tokens and tokens[-1] == "&" and t.startswith(">"):
+            tokens[-1] += t                                 # `&>log`
+        else:
+            tokens.append(t)
+    return tokens
+
+
+def _pipelines(command: str) -> list:
+    """`[[stage tokens, …], …]`: the command's pipelines, quotes respected (`grep -E "a|pytest"` is one stage, n10),
+    `2>&1` kept a redirection; a command it cannot read is split on its operators as before."""
+    command = _without_heredocs(command)
+    try:
+        return _split(_tokens(command))
+    except ValueError:
+        return [[s.split() for s in segment.split("|")] for segment in re.split(r"&&|\|\||;|\n", command)]
+
+
+def _split(tokens: list) -> list:
+    """The pipelines of these tokens, their stages' words."""
+    pipelines, stages, stage, comment = [], [], [], False
+    for t in tokens:
+        if set(t) <= set(";&|\n"):
+            comment = False
+            stages.append(stage)
+            stage = []
+            if t.strip("\n") not in ("|", "|&"):
+                pipelines.append(stages)
+                stages = []
+        elif comment or t.startswith("#"):
+            comment = True
+        else:
+            stage.append(t)
+    pipelines.append(stages + [stage])
+    return [[s for s in p if s] for p in pipelines if any(p)]
 
 
 def cut(command: str) -> "str | None":
     """Why this command cuts a test run's output, or None: pytest or `local_tests.py` piped into `tail` or `head`."""
-    for segment in re.split(r"&&|\|\||;|\n", command):
-        stages = segment.split("|")
+    for stages in _pipelines(command):
         for k, stage in enumerate(stages[:-1]):
-            try:
-                tokens = shlex.split(stage, comments=True)
-            except ValueError:
-                tokens = stage.split()
-            if not _runs_tests(tokens):
+            if not _runs_tests(stage):
                 continue
             for later in stages[k + 1:]:
-                head = (later.split() or [""])[0].rsplit("/", 1)[-1]
-                if head in ("tail", "head"):
+                at = _program(later)
+                if at is not None and later[at].rsplit("/", 1)[-1] in ("tail", "head"):
                     return CUT
     return None
 
@@ -75,19 +282,20 @@ def refused(command: str) -> "str | None":
     """Why this shell command is refused here, or None."""
     if cut(command):
         return CUT
-    for part in re.split(r"&&|\|\||;|\n|\|", command):
-        try:
-            tokens = shlex.split(part, comments=True)
-        except ValueError:
-            tokens = part.split()
+    for tokens in (stage for stages in _pipelines(command) for stage in stages):
         at = _invoked(tokens)
         if at is None:
             continue
         args = tokens[at:]
+        if NO_TEST & set(args):
+            continue                                        # collected or helped, never run
         if any(t.rstrip("/") in ("tests", "./tests") for t in args):
             return SAID
-        if any(t in ("-n", "--numprocesses") and k + 1 < len(args) and args[k + 1] != "0" and args[k + 1] != "1"
-               for k, t in enumerate(args)) or any(re.fullmatch(r"-n(?:auto|[2-9]|\d{2,})", t) for t in args):
+        #: ONE PROCESS BY HAND: the four at once are the script's own (lot C, #1639; Vincent, 2026-12-06: « Oui, mais au
+        #: plus 4 »). `-n N`, `-nN`, `--numprocesses[=]N` over 1, or a count the machine decides (`auto`), refused
+        counts = [args[k + 1] for k, t in enumerate(args) if t in ("-n", "--numprocesses") and k + 1 < len(args)]
+        counts += [m.group(1) for t in args for m in [re.fullmatch(r"(?:-n|--numprocesses=)(.+)", t)] if m]
+        if any(not (c.isdigit() and int(c) <= 1) for c in counts):
             return SAID
         targets = [t for t in args if not t.startswith("-") and ("/" in t or t.endswith(".py") or "::" in t)]
         if not targets:

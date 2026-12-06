@@ -187,7 +187,10 @@ def test_the_proof_runs_and_names_one_exact_commit():
     assert on["workflow_dispatch"]["inputs"]["sha"]["type"] == "string"
     assert flow["run-name"] == f"browser-nightly {PROVED}"
     for name, job in flow["jobs"].items():
-        checkout, check = job["steps"][0], job["steps"][1]
+        #: FIRST, BEFORE ANY CHECKOUT: no rerun, no relaunch whose inputs did not change (tests/test_ci_relaunch.py)
+        refusal, checkout, check = job["steps"][0], job["steps"][1], job["steps"][2]
+        assert refusal["name"] == "No rerun, no relaunch whose inputs did not change" and refusal["env"]["SHA"] == PROVED
+        assert "inputs.sha" not in refusal["run"], name
         assert checkout["uses"].startswith("actions/checkout@") and checkout["with"]["ref"] == PROVED, name
         assert check["name"] == "The exact commit, of main" and check["env"]["SHA"] == PROVED, name
         assert 'git rev-parse HEAD)" = "$SHA"' in check["run"] and "compare/$SHA...main" in check["run"], name

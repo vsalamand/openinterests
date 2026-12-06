@@ -106,8 +106,13 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   #: what decides the effects of the swap on Mainnet — the trading switch, the GO's commit, the release
                   #: served — run without a click from the clone (Vincent's objection of 2026-11-29: « c'est le script
                   #: appelé qui décide de ses effets sur Mainnet »)
-                  "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"})
-SECRET = re.compile(r"\.env($|\.)|secret|credential|\.pem$|\.key$", re.I)
+                  "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh",
+                  #: git's own hook, whatever drives git (adversarial review of the plan of 2026-12-06, lot B): what
+                  #: points git at `.githooks/`, and what installs it when Orca creates a workspace
+                  "scripts/install_hooks.sh", "orca.yaml"})
+#: THE GUARDRAILS AS FOLDERS: every hook git runs from the repository, present or to come
+GATE_DIRS = (".githooks/",)
+SECRET =re.compile(r"\.env($|\.)|secret|credential|\.pem$|\.key$", re.I)
 
 #: A FRAMING CITED: its file, or its folder in the reviews repository (or that repository's clone, skill `cadrage` §5)
 FRAMED = re.compile(r"CADRAGE[\w.-]*\.md|(?:openinterests-reviews|reviews-repo)/\d{2,}-")
@@ -161,9 +166,15 @@ def validated(root) -> list:
 def reserved(changed: list, root=Path(__file__).resolve().parents[1]) -> list:
     """The changed paths that are Vincent's to decide. A VALIDATED.json anywhere counts, even in a folder this checkout
     does not have yet (a new folder of references)."""
-    folders = validated(root)
-    return [p for p in changed if p == CONTRACT or p == UX_GUARD or p in GATE or SECRET.search(p)
-            or p.rsplit("/", 1)[-1] == "VALIDATED.json" or any(p.startswith(d) for d in folders)]
+    folders = tuple(d.lower() for d in validated(root))
+    #: A DISK THAT IGNORES CASE (macOS) reads `.GitHooks/pre-push` as `.githooks/pre-push` and `docs/contrat-capital.md`
+    #: as the contract: every reserved path is compared without case (Opus review of #1640, m4; its security review)
+    #: and a name outside ASCII, which the disk may fold to another (`İ`, `K`), is held, never modelled: this
+    #: repository has none (its security review)
+    #: a reserved folder's own name (a symbolic link, a submodule: `.githooks`, no slash) too (adversarial review, F4)
+    exact = {g.lower() for g in GATE | {CONTRACT, UX_GUARD}} | {d.rstrip("/") for d in GATE_DIRS}
+    return [p for p in changed if p.lower() in exact or p.lower().startswith(GATE_DIRS + folders) or SECRET.search(p)
+            or p.rsplit("/", 1)[-1].lower() == "validated.json" or not p.isascii()]
 
 
 def mainnet_units_added(patch: str) -> list:

@@ -46,6 +46,13 @@ jobs:
     # plusieurs minutes sont son cas normal.
     timeout-minutes: 50
     steps:
+      # AUCUNE RELANCE (Vincent, 2026-12-06 : refus de `gh run rerun`) : un verdict se lit, il ne se retire pas.
+      - name: Refuse subsequent attempts before setup
+        run: |
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+            echo "::error::Attempt $GITHUB_RUN_ATTEMPT refused for $GITHUB_SHA. Read the first attempt's verdict."
+            exit 1
+          fi
       # LE SCRIPT NE PASSE PAS PAR L'ARBRE : `git show` l'écrit sous /tmp, le
       # fetch et la lecture tiennent le verrou d'arbre ENSEMBLE, et le SHA
       # jugé est celui que l'opérateur a nommé — le script lu et le code jugé
