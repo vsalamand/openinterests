@@ -50,9 +50,12 @@ def _pins(file: str) -> dict:
 
 
 def test_mainnet_installs_exactly_these_two_files_without_dependencies():
+    """One install line, these two files and nothing else (Opus review of 6b72be80: a third `-r` before `--no-deps`, or a
+    second install line, passed the first pattern)."""
     env = (DEPLOY / "mainnet-env.sh").read_text(encoding="utf-8")
-    assert re.search(r'pip" install [^\n]*--no-deps -r "\$part/deploy/requirements\.txt" '
-                     r'-r "\$part/deploy/desk-requirements\.txt"\n', env)
+    installs = [line.strip() for line in env.splitlines() if re.search(r"\bpip\S*\s+install\b", line)]
+    assert installs == ['"$part/.venv/bin/pip" install --quiet --no-compile --no-deps '
+                        '-r "$part/deploy/requirements.txt" -r "$part/deploy/desk-requirements.txt"'], installs
 
 
 def test_each_line_is_one_exact_pin_and_the_two_files_share_no_package():
