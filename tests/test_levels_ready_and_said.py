@@ -62,15 +62,18 @@ def test_the_windows_open_on_the_levels_read_at_the_page_s_opening(tmp_path, sdk
     n = len(asked)
     assert n == 1, asked
     p.click('[data-menu="stop"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full [data-pr="9.50"]', timeout=3000)
-    p.click(".pm.full .x")
+    p.click(".pm.full .pno")
     p.click('[data-menu="target"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full [data-pr="13.00"]', timeout=3000)
-    p.click(".pm.full .x")
+    p.click(".pm.full .pno")
     assert len(asked) == n                                   # no read of their own
     p.click('[data-set="direction"][data-v="short"]')
     p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
     p.click('[data-menu="stop"]')
+    p.click('.pm.full .plv')
     p.wait_for_selector('.pm.full [data-pr]', timeout=3000)
     assert len(asked) > n                                    # the preparation changed: read again
     srv.server.shutdown()
@@ -262,6 +265,7 @@ def test_the_entry_window_says_the_move_and_its_levels_in_one_list(tmp_path, sdk
     lines = "() => document.getElementById('oichart').oiChart.oiSeries.priceLines().length"
     before = p.evaluate(lines)
     p.click('[data-menu="entry"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector(".pm.full .mv")
     w = text(p.inner_html(".pm.full"))
     assert w.startswith("Entry Limit buy") and "Fib · 4H $9.6000 → $10.600" in w and "+10.4%" in w, w
@@ -273,9 +277,10 @@ def test_the_entry_window_says_the_move_and_its_levels_in_one_list(tmp_path, sdk
     p.hover('.pm.full .lv[data-pr="10.05"]')
     assert p.evaluate(lines) == before + 1
     assert p.evaluate("() => document.getElementById('oichart').oiChart.oiSeries.priceLines().map(l => l.options().title)").count("DO") == 1
-    p.click(".pm.full .x")
+    p.click(".pm.full .pno")
     assert p.evaluate(lines) == before
     p.click('[data-menu="stop"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full [data-pr="9.6"]')
     w = text(p.inner_html(".pm.full"))
     assert w.startswith("Stop Long") and "RR 2.0" in w and "step" not in w and "Above the entry · 1" in w, w
@@ -293,6 +298,7 @@ def test_no_move_no_fib_category(tmp_path, sdk_types, browser):
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     p.click('[data-menu="entry"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full .lv[data-pr="10.05"]')
     w = text(p.inner_html(".pm.full"))
     assert "Fib" not in w and "one-candle" not in w, w
@@ -313,6 +319,7 @@ def test_on_a_phone_the_unit_is_chosen_in_the_window(tmp_path, sdk_types, browse
     Reads(p, serve=True)
     p.goto(srv.url())
     p.click('[data-menu="entry"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full [data-lu="4h"].on')
     p.click('.pm.full [data-lu="1h"]')
     #: ITS STATE SAID IF IT FAILS (issue #1345, intermittent in the nightly lane)
@@ -369,6 +376,7 @@ def test_a_level_touched_is_taken_then_confirm_sets_it_with_its_move(tmp_path, s
     p.goto(srv.url())
     p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
     p.click('[data-menu="entry"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full .lv[data-pr="10.1"]')
     p.click('.pm.full .lv[data-pr="10.1"]')
     assert p.input_value(".pm.full .pin") == "10.100"
@@ -382,6 +390,7 @@ def test_a_level_touched_is_taken_then_confirm_sets_it_with_its_move(tmp_path, s
     #: A PRICE TYPED: drawn while typed, its distance in the field, no origin
     lines = "() => document.getElementById('oichart').oiChart.oiSeries.priceLines().map(l => l.options().title)"
     p.click('[data-menu="target"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector(".pm.full .pin")
     p.fill(".pm.full .pin", "11.4")
     p.wait_for_timeout(600)                                                         # drawn after the typing's pause
@@ -453,6 +462,7 @@ def test_reopened_the_row_ticked_is_the_price_set_and_latest_is_the_market_s_las
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     p.click('[data-menu="entry"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full .lv[data-pr="10.05"]')
     assert p.input_value(".pm.full .pin") == "10.060" and p.locator(".pm.full .lv.on").count() == 0
     assert p.locator(".pm.full .mv .tag").count() == 0
@@ -482,6 +492,7 @@ def test_a_move_explored_then_confirm_keeps_the_fib_s_origin(tmp_path, sdk_types
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     p.click('[data-menu="entry"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector(".pm.full .lv.on")
     p.click(".pm.full .mv")
     p.click('.pm.full .mvl [data-mi="1"]')
@@ -507,6 +518,7 @@ def test_an_older_unit_s_failure_never_overwrites_the_unit_asked_now(tmp_path, s
     held = Held(p, re.compile(r".*/api/strategies/assisted$"), first=2, count=None)
     p.goto(srv.url())
     p.click('[data-menu="entry"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector(".pm.full .lv")
     p.click('.pm.full [data-lu="1h"]')
     held.wait(p, 1)
@@ -522,11 +534,11 @@ def test_an_older_unit_s_failure_never_overwrites_the_unit_asked_now(tmp_path, s
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_a_price_far_from_the_candles_is_brought_into_the_frame(tmp_path, sdk_types, browser):
-    """Vincent's test, 2026-11-08 (BTC, Previous Quarter Low at $58,250 under candles near $75,000): « dommage que je
-    prenne une target loin du prix affiché dans le chart […] que le chart se dézoome pour afficher le niveau ». The price
-    pointed, taken or typed in a window is in the chart's frame while the window is open; closed, the frame is the
-    chart's own again."""
+def test_a_price_far_from_the_candles_is_named_at_the_frame_s_edge_never_brought_into_it(tmp_path, sdk_types, browser):
+    """C1 of the asset page (mock-up 1796555864-7b22, GO of 2026-12-06), which replaces Vincent's test of 2026-11-08
+    (« que le chart se dézoome pour afficher le niveau »): the price pointed, taken or typed in the editor never moves
+    the chart — neither its price scale nor its time range; out of the frame it is named at the frame's edge, its
+    arrow, its name and its price in its line's colour; closed, the name goes."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "stop": "9.5"})
     _candles(s)
@@ -538,27 +550,32 @@ def test_a_price_far_from_the_candles_is_brought_into_the_frame(tmp_path, sdk_ty
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
+    frame = """() => { const c = document.getElementById('oichart').oiChart, h = c.paneSize().height;
+      const r = c.timeScale().getVisibleLogicalRange();
+      return [c.oiSeries.coordinateToPrice(0), c.oiSeries.coordinateToPrice(h), r.from, r.to].map(x => Math.round(x * 1e4)); }"""
     seen = """(px) => { const c = document.getElementById('oichart').oiChart, y = c.oiSeries.priceToCoordinate(px);
       return y !== null && y >= 0 && y <= c.paneSize().height; }"""
+    edge = "() => { const a = document.querySelector('#oichart .oiaim'); return a && !a.hidden ? [a.dataset.edge, a.textContent] : null; }"
     assert not p.evaluate(seen, 16)
+    before = p.evaluate(frame)
     p.click('[data-menu="target"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full .lv[data-pr="16"]')
     p.hover('.pm.full .lv[data-pr="16"]')
-    p.wait_for_function(seen, arg=16, timeout=3000)
-    #: THE POSED LINES' NAMES FOLLOW THEIR LINES IN THE NEW FRAME (found on the screen: « Entry » left at its old height)
-    p.wait_for_timeout(400)
-    off = p.evaluate("""() => { const c = document.getElementById('oichart').oiChart;
-      return [...document.querySelectorAll('#oichart .oiheld')].filter(n => !n.hidden).map(n => {
-        const px = n.textContent.startsWith('Stop') ? 9.5 : 10.1;
-        return Math.abs(parseFloat(n.style.top) - c.oiSeries.priceToCoordinate(px)); }); }""")
-    assert off and max(off) < 20, off
+    p.wait_for_function(edge, timeout=3000)
+    got = p.evaluate(edge)
+    assert got[0] == "up" and got[1].endswith("$16.000"), got
     p.click('.pm.full .lv[data-pr="16"]')
     p.mouse.move(5, 5)
-    p.wait_for_function(seen, arg=16, timeout=3000)                     # taken: still in the frame
+    p.wait_for_timeout(300)
+    assert not p.evaluate(seen, 16) and p.evaluate(frame) == before            # taken: the frame unchanged
     p.fill(".pm.full .pin", "4")
-    p.wait_for_function(seen, arg=4, timeout=3000)                      # typed: in the frame as it is typed
-    p.click(".pm.full .x")
-    p.wait_for_function(f"() => !({seen})(4)", timeout=3000)            # closed: the chart's own frame again
+    p.wait_for_function("() => { const a = document.querySelector('#oichart .oiaim'); return a && !a.hidden && a.dataset.edge === 'down'; }",
+                        timeout=3000)
+    assert not p.evaluate(seen, 4) and p.evaluate(frame) == before             # typed: named at the lower edge
+    p.click(".pm.full .pno")
+    p.wait_for_function("() => { const a = document.querySelector('#oichart .oiaim'); return !a || a.hidden; }", timeout=3000)
+    assert p.evaluate(frame) == before
     srv.server.shutdown()
 
 
@@ -579,6 +596,7 @@ def test_confirm_stays_in_reach_while_the_list_scrolls(tmp_path, sdk_types, brow
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.goto(srv.url())
         p.click('[data-menu="entry"]')
+        p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
         p.wait_for_selector(".pm.full .lv")
         p.evaluate("() => { const m = document.querySelector('.pm.full'); m.scrollTop = m.scrollHeight; }")
         p.wait_for_timeout(200)

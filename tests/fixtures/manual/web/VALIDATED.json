@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "8d14801feb87464bd356fea9b73a7894e190e2d08561e2f50f5a9cc1fe649972",
-  "asset-empty": "8d14801feb87464bd356fea9b73a7894e190e2d08561e2f50f5a9cc1fe649972",
-  "asset-history": "686da8c01dfa8e3b28a4fb0168c7732dbd1d2ba50fbad5067ed793b4c56cddc3",
-  "asset-order-on-the-book": "6088c2149862d833c7f7c27788de9ff4bfb39ab3c7586f3d9abbfbd856d2e70d",
-  "asset-position": "ad7da0339f39fbaa7193c059120438d175fa73e8b1c0811859c86bbf845574dd",
-  "asset-prepared": "8d14801feb87464bd356fea9b73a7894e190e2d08561e2f50f5a9cc1fe649972",
-  "asset-signal-ready": "e281af38febbf400fc6c1163e36e63850c4a881a0fe4a11b972e97662f3d7a23",
-  "asset-signal-watching": "8520c9e46aa174c38f5f1dee1c21b7f06e9d94f35e3887c25b83620d17d2501f"
+  "asset-confirm": "0818ea80c210b2b5acf6867dee66c81f760d330e2a0a6acdb0f77f9323f26a7f",
+  "asset-empty": "0818ea80c210b2b5acf6867dee66c81f760d330e2a0a6acdb0f77f9323f26a7f",
+  "asset-history": "226c08b089ae67ef436211155cf6785e06a3a4ea17292f7b901e6f072689d042",
+  "asset-order-on-the-book": "35a99cee40fa5f0763948b4df676179d14040d5629fc3e04d44261be7e4c4e2e",
+  "asset-position": "7f754a3a4bd6e64b44b923b3da2cc3c63fbf94723b4757f6ed6136dc00be481b",
+  "asset-prepared": "0818ea80c210b2b5acf6867dee66c81f760d330e2a0a6acdb0f77f9323f26a7f",
+  "asset-signal-ready": "543449e9ff4e59823a61c9955de72d17cf05eb78d601345d15d8cf1780adb3f5",
+  "asset-signal-watching": "1ecf04263f6ec3ecff68d76f66c7a40bce9c0f82efa21bf1b54393a7fd6481c1"
  },
  "validated": {
   "by": "Vincent",
@@ -838,5 +838,23 @@
   "from": "integration of lot H1 (the Home, its navigation bar on every page) and the Copy trade on Trade Signals (#1626, head 61334c45), delegated by Vincent on 2026-12-01",
   "head": "83a5ecba",
   "status": "validated by Vincent, 2026-12-01"
+ },
+ "asset-page-ticket-editor-2026-12-06": {
+  "at": "2026-12-06",
+  "by": "Vincent",
+  "words": "« Ok »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "the published page https://claude.ai/artifact/RQcXM9qfVSnENabyXhvtCh: the eight asset-* references at 400 and 1280 px and the four UX arbitrages of mock-up 1796555864-7b22, at head 18ca509f and its one naming commit",
+  "head": "18ca509f85e54661a6065cc9d13fe808e859fe2f",
+  "status": "validated by Vincent, 2026-12-06"
  }
 }

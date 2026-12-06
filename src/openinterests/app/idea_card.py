@@ -153,18 +153,13 @@ def _trigger_words(idea: dict) -> str:
            f"{h(ui.price_text(t['level']))}"
 
 
-def _chev() -> str:
-    from openinterests.app.asset_page import CHEV
-    return CHEV
-
-
 def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> str:
     """ONE IDEA: its row, and when open its card (§5.2). `mark`, the order network's price, judges its RR and its plan
     (§5.4); `price`, Mainnet's, its « Price » row on Testnet."""
     long = idea["direction"] == "long"
     side = f'<span class="{"pos" if long else "neg"}">{"Long" if long else "Short"}</span>'
     head = (f'<button type="button" class="ih" data-idea="{h(idea["id"])}" aria-expanded="{"true" if open_ else "false"}">'
-            f'<b>{h(idea["name"])}</b><span>{side}<i class="chev">{_chev()}</i></span></button>')
+            f'<b>{h(idea["name"])}</b><span>{side}<i class="shw">{"Hide" if open_ else "Show"}</i></span></button>')
     if not open_:
         return f'<div class="idea shut">{head}</div>'
     rr = rr_now(idea, mark)
@@ -343,15 +338,15 @@ CSS = """
 .idea{border:1px solid #26262B;border-radius:16px;background:#121214}
 .idea .ih{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;
  border:0;background:none;color:var(--oi-text);font:inherit;text-align:left;cursor:pointer}
-.idea .ih span{display:inline-flex;gap:8px;align-items:center}.idea .ih .chev{display:inline-flex;font-style:normal;color:var(--oi-sub)}
-.idea:not(.shut) .ih .chev svg{transform:rotate(180deg)}
+/* ITS FOLD SAID IN WORDS, « Show » or « Hide » (Vincent, 2026-12-06): never a fold sign */
+.idea .ih span{display:inline-flex;gap:8px;align-items:center}.idea .ih .shw{font-style:normal;font-weight:500;color:var(--oi-sub);font-size:var(--oi-fs-sm);white-space:nowrap}
 .idea.ended .ih{cursor:default}.idea.ended .ih span{color:var(--oi-sub)}.idea.ended .ib{padding-bottom:6px}
 .idea.gone{border-style:dashed;background:none}.idea.gone .ih{cursor:default}.idea.gone .ih b{font-weight:500;color:var(--oi-sub)}.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
 .idea .cr>span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
 .idea .btn.go.sh{background:var(--oi-down);border-color:var(--oi-down);color:#2A0710}
 .iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}
-.iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.idea.used .ib{display:none}.idea.used .ih .chev{transform:rotate(180deg)}.iwhy .if{margin:4px 0 0;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+.iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.idea.used .ib{display:none}.iwhy .if{margin:4px 0 0;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
 .iwhy .il{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:var(--oi-fs-sm)}
 .iwhy .il small{display:block;color:var(--oi-dim);font-size:var(--oi-fs-xs);font-weight:400}.iwhy .il b{text-align:right}
 """

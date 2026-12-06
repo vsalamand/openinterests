@@ -64,18 +64,19 @@ def _money(x) -> str:
 
 def close_estimates(facts: dict, part: Decimal) -> list:
     """A CLOSE'S ESTIMATES (mandate §0quinquies.9; independent review of UX-M2, objection 5), for `part` of the position
-    at the mark its panel shows (`facts`, the same read): « Est. net ≈ » its P&L less the round trip's taker fees, the
-    funding not read said so; « Est. fees ≈ » those fees. No mark: none — never a guess."""
+    at the mark its panel shows (`facts`, the same read): « Est. net » its P&L less the round trip's taker fees, the
+    funding not read said so; « Est. fees » those fees. No mark: none — never a guess. « Est. » says the estimate, never a
+    « ≈ » before the figure (rule of 2026-11-30; mock-up 1796555864-7b22, Close)."""
     mark, entry = facts.get("mark"), facts.get("entry")
     if mark is None or entry is None:
-        return [["Est. net ≈", "—", ""]]
+        return [["Est. net", "—", ""]]
     qty = abs(Decimal(str(facts["qty"]))) * part
     mark, entry = Decimal(str(mark)), Decimal(str(entry))
     pnl = qty * (mark - entry) * (-1 if facts["short"] else 1)
     fees = qty * (entry + mark) * TAKER
     net = pnl - fees
-    return [["Est. net ≈", f"{_money(net)} · excl. funding", "pos" if net > 0 else "neg" if net < 0 else ""],
-            ["Est. fees ≈", f"${fees.quantize(Decimal('0.01')):,}", ""]]
+    return [["Est. net", f"{_money(net)} · excl. funding", "pos" if net > 0 else "neg" if net < 0 else ""],
+            ["Est. fees", f"${fees.quantize(Decimal('0.01')):,}", ""]]
 
 
 def close_review(name: str, size: Decimal, short: bool, facts: dict) -> list:

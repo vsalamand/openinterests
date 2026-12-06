@@ -161,16 +161,19 @@ def test_its_levels_on_the_chart_as_an_idea_s_and_its_contacts_marked(tmp_path):
 
 # -- the page -------------------------------------------------------------------------------------------------------
 
-def test_the_asset_page_shows_the_signal_in_the_idea_card_s_place_its_context_and_lines(tmp_path, sdk_types):
+def test_the_asset_page_shows_the_signal_in_the_idea_card_s_place_and_lines_no_date_and_trend_line(tmp_path, sdk_types):
+    """Vincent, 2026-12-06: « retirer ligne date/tendance au-dessus des timeframes » — neither the page nor its first
+    view (`fill`, which draws `signal` under the header) carries the signal's context line; its card and its lines
+    stay."""
     s = scene(tmp_path)
     now = int(s.desk.clock() * 1000)
     sc.write(s.root, now)
     page = s.desk.asset_page("avax")
     assert 'id="oiideas"' in page and "Ready · in zone" in page and "Copy trade" in page
-    assert re.search(r'<div class="sigl sctx">\w{3} \d+ \w{3} \d\d:\d\d UTC close</div>', page)
+    assert 'class="sigl sctx"' not in page
     v = s.desk.asset_view("AVAX", ideas=True)
     assert v["ideas"]["html"].startswith('<div class="ideas" id="oiideas"')
-    assert "Idea entry low" in json.dumps(v["chart"]) and v["signal"].startswith('<div class="sigl sctx">')
+    assert "Idea entry low" in json.dumps(v["chart"]) and "sctx" not in (v["signal"] or "")
     #: THE TICKET UNTOUCHED UNTIL « COPY TRADE »: the served default, Long, Market
     assert v["state"]["draft"].get("kind", "market") == "market" and not v["state"]["draft"].get("origin")
 

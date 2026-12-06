@@ -181,9 +181,11 @@ def test_on_a_phone_the_bottom_button_follows_the_trade_from_review_to_a_new_pre
     p.evaluate("window.oiSamePage = 1; window.scrollTo(0, 0)")
 
     def dock_shows():
-        p.evaluate("window.scrollTo(0, 0)")
-        p.wait_for_function("() => { const b = document.querySelector('.adock:not([hidden]) .go'); return b && b.textContent === 'Go to order ↑'; }",
-                            timeout=20000)
+        #: AT THE PAGE'S TOP, ONCE ITS READ ANSWERED: a refusal said is brought into view (the audit of 2026-12-06:
+        #: « Les messages du bas peuvent être hors champ »; here « Changed in another page », the desk's preparation
+        #: changed under it), the act then in view and no button; the top asked again until the page holds still
+        p.wait_for_function("() => { window.scrollTo(0, 0); const b = document.querySelector('.adock:not([hidden]) .go');"
+                            " return b && b.textContent === 'Go to order ↑'; }", timeout=20000)
 
     def no_dock():
         p.evaluate("window.scrollTo(0, 0)")

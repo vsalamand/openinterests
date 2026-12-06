@@ -89,18 +89,26 @@ def test_a_market_quote_is_requoted_while_seen(tmp_path, sdk_types, browser):
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_on_a_computer_the_price_is_chosen_over_the_trade_column(tmp_path, sdk_types, browser):
-    """D2 (Vincent, 2026-11-07): on a computer the window stands over the trade column — the chart, its axis and the
-    Fib drawn left in view —, its title says the order."""
+def test_on_a_computer_the_price_is_chosen_in_the_ticket_under_its_row(tmp_path, sdk_types, browser):
+    """D2 (Vincent, 2026-11-07) as C6 of the asset page (mock-up 1796555864-7b22, GO of 2026-12-06): on a computer the
+    price is typed in the trade column, in the ticket's flow under its row — the chart, its axis and the Fib drawn
+    left in view, the rows under it pushed down, never covered; no title nor ×: Cancel."""
     s = scene(tmp_path)
     srv, p = _open(s, tmp_path, browser, width=1280)
     p.click('[data-menu="stop"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector(".pm.full")
+    got = p.evaluate("""() => { const m = document.querySelector('.pm.full'), r = m.previousElementSibling;
+      return {inl: m.classList.contains('inl'), inTicket: !!m.closest('#oiprep'), row: r && r.dataset.row,
+              x: !!m.querySelector('.pmh .x') && getComputedStyle(m.querySelector('.pmh')).display !== 'none'}; }""")
+    assert got == {"inl": True, "inTicket": True, "row": "stop", "x": False}, got
     box, col = p.locator(".pm.full").bounding_box(), p.locator(".dside").bounding_box()
-    assert abs(box["x"] - col["x"]) < 2 and abs(box["width"] - col["width"]) < 2 and p.is_visible(".pm.full .x")
+    assert box["x"] >= col["x"] and box["x"] + box["width"] <= col["x"] + col["width"] + 1 and p.is_visible(".pm.full .pno")
     assert p.locator("#oichart").bounding_box()["x"] + p.locator("#oichart").bounding_box()["width"] <= box["x"] + 1
-    #: STOP AND TARGET SAY THE TRADE'S SIDE (R8, reviews/47)
-    assert p.inner_text(".pm.full h3") == "Stop Long"
+    #: THE ROWS UNDER IT PUSHED DOWN, NEVER COVERED
+    under = p.evaluate("""() => { const m = document.querySelector('.pm.full'), n = m.nextElementSibling;
+      return n ? n.getBoundingClientRect().top - m.getBoundingClientRect().bottom : null; }""")
+    assert under is not None and under >= -1, under
     p.keyboard.press("Escape")
     p.wait_for_selector(".pm.full", state="detached")
     srv.server.shutdown()
@@ -281,8 +289,10 @@ def test_a_late_answer_never_fills_another_menu(tmp_path, sdk_types, browser):
     p.goto(srv.url())
     held.wait(p, 1)                                                     # the page's own read at its opening, held
     p.click('[data-menu="stop"]')
-    p.click(".pm.full .x")
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
+    p.click(".pm.full .pno")
     p.click('[data-menu="target"]')
+    p.click(".pm.full .plv")                                            # the proposed levels, asked (2026-12-06)
     p.wait_for_timeout(400)
     assert held.seen == 1 and p.locator(".pm.full [data-pr]").count() == 0
     held.answer(0, body("9.40", "13.20"))

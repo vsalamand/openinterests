@@ -222,17 +222,20 @@ def _pct(x) -> str:
     return f"{D(str(x)):.1f} %"
 
 
-def card(sig: dict, *, price, current: bool, use: bool) -> str:
+def card(sig: dict, *, price, current: bool, use: bool, folded: bool = True) -> str:
     """THE SIGNAL'S CARD, `#oiideas` as the idea card's block: its header (the asset, its side, its scenario), six rows,
     the action slot. `price`: the signal's market's price the page shows (its row's mark, the engine's prices);
     `current`: that price is of the minute; `use`: the ticket prepares on a market the order network trades. Its
-    `data-sig` what it says, so that a page left open redraws it only when that changes."""
-    from openinterests.app.asset_page import CHEV
+    `data-sig` what it says, so that a page left open redraws it only when that changes. FOLDED AT THE ARRIVAL
+    (`folded`; Vincent, 2026-12-06: « Trade ID replié à arrivée et recherche/changement actif »): its header — the asset,
+    its side, its scenario and state — alone, its rows and its levels on the chart one press away (`asset_page.SCRIPT`,
+    `fold`, which keeps the trader's choice across its redraws, by its `data-id`). ITS STATE IN WORDS, « Show » or
+    « Hide », never a fold sign (Vincent, 2026-12-06: « Je ne veux jamais voir ce petit signe-là de déplier/plier »)."""
     long = sig["side"] == "long"
     side = f'<i class="{"pos" if long else "neg"}">{"Long" if long else "Short"}</i>'
-    head = (f'<button type="button" class="ih" aria-expanded="true"><span class="n2">{ui.logo(sig["coin"])}'
+    head = (f'<button type="button" class="ih" aria-expanded="{"false" if folded else "true"}"><span class="n2">{ui.logo(sig["coin"])}'
             f'<span><b>{h(ui.short(sig["coin"]))} {side}</b><em>{h(words(sig))}</em></span></span>'
-            f'<span><i class="chev">{CHEV}</i></span></button>')
+            f'<span class="shw">{"Show" if folded else "Hide"}</span></button>')
     mute, slot, said = "", "", sig["state"]
     if sig["state"] == hx.WATCHING:
         t = sig["trigger"]
@@ -283,7 +286,8 @@ def card(sig: dict, *, price, current: bool, use: bool) -> str:
             mute = " mute"
             slot = '<span class="oz1">Not checked</span>'
     sig_ = f"{sig['identity']}/{said}"
-    return (f'<div class="ideas" id="oiideas" data-sig="{h(sig_)}"><div class="idea sg1">{head}'
+    return (f'<div class="ideas" id="oiideas" data-sig="{h(sig_)}"><div class="idea sg1{" used" if folded else ""}"'
+            f' data-id="{h(sig["identity"])}">{head}'
             f'<div class="ib{mute}">{rows}<div class="sl1">{slot}</div></div></div></div>')
 
 

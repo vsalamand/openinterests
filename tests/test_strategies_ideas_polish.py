@@ -145,5 +145,6 @@ def test_a_folded_card_s_chevron_sits_on_its_title_s_line(tmp_path, sdk_types, b
     mid = lambda q: p.evaluate(f"(()=>{{var r=document.querySelector('{q}').getBoundingClientRect();"  # noqa: E731
                                "return r.top+r.height/2;})()")
     for q in ('.idea.shut .ih', '.idea:not(.shut):not(.ended) .ih'):
-        assert abs(mid(f"{q} .chev") - mid(f"{q} b")) <= 2
+        #: « Show » / « Hide » IN PLACE OF THE CHEVRON (mock-up 1796555864-7b22, GO of 2026-12-06), on the title's line
+        assert abs(mid(f"{q} .shw") - mid(f"{q} b")) <= 2
     srv.server.shutdown()

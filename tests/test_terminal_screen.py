@@ -72,7 +72,9 @@ def test_an_asset_s_page_never_scrolls_on_a_desktop_each_panel_scrolls_in_itself
       return {chart: r('#oichart').height, pos: [r('.dpos').top, r('.dpos').bottom], side: r('.dside').bottom,
               top: r('.top').bottom}; })()""")
     assert got["chart"] >= 280 and got["pos"][1] <= height and got["side"] <= height
-    assert got["pos"][1] - got["pos"][0] == 250
+    #: THE POSITIONS PANEL 30 % OF THE WINDOW, 190 TO 250 PX (mock-up 1796555864-7b22, GO of 2026-12-06: the short desktop
+    #: keeps its chart readable)
+    assert got["pos"][1] - got["pos"][0] == max(190, min(250, int(height * 0.3)))
     srv.server.shutdown()
 
 

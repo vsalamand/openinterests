@@ -170,3 +170,24 @@ def test_a_price_proposed_by_a_drag_is_named_in_its_role_s_colour(role, colour):
                              ".filter(n => n.textContent.startsWith('New')).map(n => [n.textContent, getComputedStyle(n).color]))")
     got = _open(_payload(_bars(), resting), steps=steps)
     assert list(got.values()) == [colour], got
+
+
+# -- a size typed refused, its way back (Vincent, 2026-12-06) ------------------------------------------------------
+
+@pytest.mark.parametrize("typed,back", [({"size": "100000"}, "size"), ({"size": "0.0001"}, "size")])
+def test_a_size_typed_refused_says_why_at_its_field_and_offers_its_way_back(tmp_path, sdk_types, typed, back):
+    """« refus explicite et manière de revenir à une taille cotable »: the refusal said under the Size row where the
+    size was typed (mock-up 1796555864-7b22, C8), « Reset size » beside it clears the size typed (the Profile's rule
+    again), the Size row marked, « Place order » greyed; the Profile's own size, none."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", dict({"kind": "limit", "direction": "long", "entry": "10.2", "stop": "10", "target": "12"},
+                                **typed))
+    html = asset_page.panel(s.desk.asset("AVAX"))
+    label = re.search(r'<div class="szx" role="status"><span class="szw">([^<]+)', html)
+    assert label and asset_page.size_refused(label.group(1).replace("&#x27;", "'")), text(html)
+    assert f'data-szback="{back}">Reset size</button></div>' in html and 'class="hr ef szr no"' in html
+    assert '<button type="button" class="go" disabled>Place order</button>' in html
+    assert html.index('data-row="size"') < html.index('class="szx"') < html.index('data-row="stop"'), text(html)
+    s.desk.prepare("AVAX", {"size": ""})
+    html = asset_page.panel(s.desk.asset("AVAX"))
+    assert "data-szback" not in html and 'szr no"' not in html, text(html)

@@ -192,12 +192,13 @@ def test_a_price_menu_open_on_the_trader_s_asset_page_is_masked_with_it(scene, b
     p.goto(scene.origin + "/asset/avax/")
     _ticket(p, "Place order")
     p.click('#oiprep [data-menu="stop"]')
-    p.wait_for_selector("body > .pm")
+    #: IN THE TICKET NOW (mock-up 1796555864-7b22, C6, GO of 2026-12-06): inside the page masked, never over it
+    p.wait_for_selector("#oiprep > .pm")
     p.route("**/api/account/signout", lambda r: r.fulfill(status=503, body="{}"))
     p.wait_for_timeout(1300)                                            # the watch set, after its second
     p.evaluate("B => { window.__fw.set({accounts: [B], authorized: [B]}); window.__fw.emit('accountsChanged', [B]); }", B)
     p.wait_for_function(MASKED)
-    assert not p.is_visible("body > .pm")
+    assert not p.is_visible("#oiprep > .pm") and not p.is_visible("body > .pm")
 
 
 #: THE CHIP'S GREEN DOT: « To set », the account's risk profile below its three settings (`ui.account_chip`; Portfolio

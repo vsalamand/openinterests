@@ -122,7 +122,7 @@ def test_a_line_s_close_review_is_the_block_s_for_the_same_position(s_view):
     block = _template_rows(v["panel"])
     line = json.loads(unescape(re.search(r'data-review="([^"]*)"', _line(v["account"]["tab"], "AVAX")).group(1)))
     assert block == line and block[0] == ["Close", "2 AVAX · Long · limit 1% from mid", ""]
-    assert [r[0] for r in block] == ["Close", "Est. net ≈", "Est. fees ≈"]
+    assert [r[0] for r in block] == ["Close", "Est. net", "Est. fees"]
 
 
 def test_an_asset_s_view_says_when_its_account_s_lines_are_not_read(s_view):

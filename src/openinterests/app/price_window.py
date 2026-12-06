@@ -38,6 +38,7 @@ function day(ms){return new Date(+ms).toLocaleDateString("en-US",{month:"short",
 function pctw(v,ref){var x=(+v/(+ref)-1)*100;return (x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"%";}
 function rrw(e,s,t){if([e,s,t].some(function(x){return x===null||x===undefined||x===""||!isFinite(+x);})||+e===+s)return "";
   return (Math.abs(+t-(+e))/Math.abs(+e-(+s))).toFixed(1);}
+var INFO='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>';
 function money(x){var a=Math.abs(x);return (x<0?"−":x>0?"+":"")+"$"+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
 //: THE EDITOR'S PROPOSED PRICES, ONE REQUEST FOR THE OPTIONS AND THE REFRESH OF THOSE TAKEN. DEFERRED (`wait`: the
 //: pages' share spent — Codex adversarial review of fbefbab2, its request no longer held until the proxy's deadline):
@@ -59,13 +60,18 @@ function lv(coin,u,mv){var k=coin+"|"+u+"|"+(mv.direction||"")+"|"+(mv.reference
     .then(function(j){if(j&&j.unknown&&j.unknown["*"]&&LV[k]&&LV[k].p===q)delete LV[k];return j;});
   q.catch(function(){if(LV[k]&&LV[k].p===q)delete LV[k];});LV[k]={t:Date.now(),p:q};return q;}
 var M=null,CX=null;
-function close(){var m=M,c=CX;M=null;CX=null;if(m)m.remove();if(c&&c.closed)c.closed(m);}
+//: CLOSED, THE FOCUS BACK ON WHAT OPENED IT (the audit of 2026-12-06: « pas de transfert/restitution explicite du focus ») —
+//: its button as drawn now (`back`: the block and the lines are drawn again under an open window), only while the focus
+//: is still the window's: never taken from where the trader went meanwhile
+function close(){var m=M,c=CX;M=null;CX=null;if(!m)return;var had=m.contains(document.activeElement)||document.activeElement===document.body;
+  if(m.oiOff)m.oiOff();m.remove();if(c&&c.closed)c.closed(m);
+  var b=had&&m.oiBack&&m.oiBack();if(b&&b.focus)try{b.focus({preventScroll:true});}catch(x){}}
 //: A PRICE'S WINDOW (lot 2b): « Type a price », the level chosen, then the assisted prices on its unit — the admissible
 //: by proximity, the others greyed with their reason; a choice sets this price alone. ON A PHONE, A SHEET OVER THE LOWER
 //: HALF (reviews/47: the chart seen above it, the price drawn on it): its name and × on top, the price typed there with
 //: Confirm, the levels under it
 function open(btn,key,cx){close();var me=document.createElement("div"),phone=window.innerWidth<900;M=me;CX=cx;
-  me.className="em pm full";me.setAttribute("role","dialog");if(cx.line)me.setAttribute("data-line",cx.line);
+  me.className="em pm full";me.dataset.key=key;me.setAttribute("role","dialog");if(cx.line)me.setAttribute("data-line",cx.line);
   var label={entry:"Entry",stop:"Stop",target:"Target"}[key],role={entry:"Entry",stop:"Stop loss",target:"Target"}[key];
   //: ITS UNIT: the chart's when a chart chooses it; else its own, the chart's last choice to begin with
   var OWN=null;if(!cx.unit){try{OWN={"15m":"1h","1w":"1d"}[localStorage.getItem("oi.tf")]||localStorage.getItem("oi.tf");}catch(x){}
@@ -78,21 +84,38 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   //: ONE STANDARD BUTTON (R10, Vincent 2026-11-07: « un standard comme confirm ou Validate »)
   //: THE TITLE, THE FIELD AND CONFIRM STAY ON TOP WHILE THE LIST SCROLLS (Vincent's test, 2026-11-08: « quand je
   //: scrolle vers le bas dans la liste de prix, je n'ai plus accès au bouton Confirm »)
+  //: THE PRICE TYPED, DIRECTLY (Vincent, 2026-12-06: « saisie directe Entry/Stop/Target dans ticket avec chart visible,
+  //: grand champ décimal […] validation/annulation explicites, suggestions weekly/Fib derrière option »; the audit of
+  //: 071404ba: the field left 0 px to its digits under its own « +111.6% · RR 20.4 »): its name, THE FIELD ON ITS OWN
+  //: LINE, WHOLE WIDTH; its distance, its RR and what the position gives there on the line under it, never in it;
+  //: Cancel and Confirm under them; the proposed levels behind « Levels », closed until asked
   me.innerHTML='<div class="pmtop"><div class="pmh"><h3>'+label+" <em>"+esc(cx.side||"")+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
-    +'<div class="pmt"><span class="pfield"><input class="pin" inputmode="decimal" placeholder="Type a price"><i class="tz"></i></span>'
-    +'<button type="button" class="pgo">Confirm</button></div>'
+    +'<span class="pfield"><input class="pin" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Price" aria-label="'+label+' price"></span>'
+    //: TWO LINES UNDER THE FIELD, AS DRAWN (mock-up 1796555864-7b22, GO of 2026-12-06): its distance and RR, then « At
+    //: the Target +$x » — each kept even empty, so that a figure come never moves Cancel and Confirm; none of the second
+    //: for an Entry
+    +'<div class="pinf"><i class="tz"></i></div>'+(key!=="entry"?'<div class="pat"></div>':"")
+    +'<div class="psay" aria-live="polite"></div><div class="phold" role="status" hidden><span></span><button type="button" class="pag" hidden>Check again</button></div>'
+    +'<div class="pmt"><button type="button" class="pno">Cancel</button><button type="button" class="pgo">Confirm</button></div>'
     //: ITS LEVEL REMOVED (Vincent, 2026-11-29): a discreet link under Confirm, no word beside it — given by whoever
     //: opens it where the relay takes it (`cx.remove`: its word, what it does)
-    +'<div class="pat"></div>'+(cx.remove?'<button type="button" class="prm">'+esc(cx.remove.word)+'</button>':'')
-    +'<div class="psay" aria-live="polite"></div></div>'+chips+'<div class="lvl"><div class="g oi-sk blk"></div></div>';
+    +(cx.remove?'<button type="button" class="prm">'+esc(cx.remove.word)+'</button>':'')
+    //: « LEVELS », A WHOLE ROW, ITS STATE IN WORDS (Vincent on the mock-up, 2026-12-06: « Je ne veux jamais voir ce petit
+    //: signe-là de déplier/plier »): « Show » or « Hide » on its right, no chevron
+    +'</div><button type="button" class="plv" aria-expanded="false"><span>Levels</span><i>Show</i></button>'
+    +'<div class="plb" hidden>'+chips+'<div class="lvl"><div class="g oi-sk blk"></div></div></div>';
   document.body.appendChild(me);
-  if(cx.place)cx.place(me,phone);
-  var i=me.querySelector(".pin"),tz=me.querySelector(".tz"),D=cx.draw||null;
+  if(cx.place)cx.place(me,phone,btn);
+  var i=me.querySelector(".pin"),tz=me.querySelector(".tz"),D=cx.draw||null,V0="",LVS=false;
+  function levels(){return LVS;}
   //: THE FIELD WRITES A PRICE AS THE LIST DOES (« 9.0260 »), without its $ and separators
   function plain(x){return String(pxw(x)).replace(/[$,]/g,"");}
   //: THE WINDOW'S STATE: the answer read, the move in use, the moves' list open, the row taken, the folds open
   var ST={j:null,mi:0,open:false,sel:null,folds:{},rows:[]};
-  if(btn&&btn.dataset.v)i.value=plain(btn.dataset.v);
+  if(btn&&btn.dataset.v)i.value=plain(btn.dataset.v);V0=i.value;
+  //: ITS DRAFT: the field no longer as it opened — what no tap outside, no read failed and no redraw may take away
+  function draft(){return i.value!==V0;}me.oiDraft=draft;
+  me.oiBack=function(){return btn&&btn.isConnected?btn:cx.back?cx.back():null;};
   function ref(){var j=ST.j||{};return key==="entry"?j.price:(j.ref||j.price);}
   function set(k){var j=ST.j||{},v=(cx.set||j.set||{})[k];return v===undefined||v===null||v===""?null:v;}
   //: THE FIELD SAYS ITS PRICE'S DISTANCE, AND ITS RR ONCE THE TWO OTHER PRICES ARE SET, WHATEVER ITS SOURCE (R5)
@@ -100,11 +123,21 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     //: AND WHAT THE POSITION GIVES THERE (« At the stop −$x »: the loss at a new stop shown before Confirm — R8 §2.1
     //: corrected; Vincent, 2026-11-29), its context's own figure (`at`) when it has one — its levels read or not —, on
     //: its own line under the field (never in it: a long figure covered Confirm)
-    var pat=me.querySelector(".pat");if(pat)pat.textContent=v&&isFinite(+v)&&key!=="entry"&&cx.at?
-      String(cx.at({price:v},key)||"").replace(/<[^>]+>/g,""):"";
-    if(!v||!isFinite(+v)||!ST.j){tz.textContent="";i.style.paddingRight="";return;}
+    //: THE ESTIMATED P&L AT THE PRICE TYPED (Vincent, 2026-12-06: « le P&L estimé au prix saisi, avec signe et devise,
+    //: actualisé pendant la saisie […] sans supposer un signe selon le type de champ […] Valeur absente ou invalide : pas
+    //: de chiffre trompeur »): its context's own figure (`cx.pnl(price, key)`: a position's average entry and size left,
+    //: a ticket's estimated entry and size — a number, or nothing known), gross, said so; a field empty, not a price,
+    //: or zero says none
+    //: SAID AS THE TICKET SAYS IT (brief of 2026-12-06, C7; R8 §2.1 corrected): « At the Target +$x », « At the stop
+    //: −$x », in the window's grey, the exact figure, no phrase beside it; an estimate (its entry the price now, a
+    //: Market preparation's) says so by the ⓘ beside its name, never by a word or a sign before the figure
+    var pat=me.querySelector(".pat"),ok=!!v&&/^\d*\.?\d+$/.test(v)&&+v>0,x=ok&&key!=="entry"&&cx.pnl?cx.pnl(+v,key):null;
+    if(pat){if(x===null||x===undefined||!isFinite(x))pat.textContent="";
+      else pat.innerHTML="At the "+(key==="target"?"Target":"stop")+(cx.pnlEst&&cx.pnlEst()?' <button type="button" class="oii" aria-label="More" data-tip="Estimated at the price now">'+INFO+"</button>":"")
+        +" <b>"+esc(money(x))+"</b>";}
+    if(!ok||!ST.j){tz.textContent="";return;}
     var e=key==="entry"?v:(set("entry")||ST.j.price),rr=key==="entry"?rrw(v,set("stop"),set("target")):key==="stop"?rrw(e,v,set("target")):rrw(e,set("stop"),v);
-    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");i.style.paddingRight=(tz.offsetWidth+28)+"px";}
+    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");}
   function chartName(o){return o.words.split(" · ").slice(0,2).join(" · ");}
   function mvOf(){var ms=(ST.j||{}).moves||[];return ms[ST.mi]||null;}
   function rowsOf(){var j=ST.j||{},xs=(j[key]||[]).filter(function(o){return !o.fib;});
@@ -125,10 +158,11 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   function at(o){return cx.at?cx.at(o,key):"";}
   function render(){var L=me.querySelector(".lvl"),j=ST.j||{},html="",why=(j.unknown||{})["*"],ms=j.moves||[];
     if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
-    //: THE MOVE ON TOP, ITS LEVELS IN THE ONE LIST (R1, R9); NO MOVE, NO FIB CATEGORY (Vincent's comments, 2026-11-07)
+    //: THE MOVE ON TOP, ITS LEVELS IN THE ONE LIST (R1, R9); NO MOVE, NO FIB CATEGORY (Vincent's comments, 2026-11-07);
+    //: the move in use ticked, its row the press that lists the others — no fold sign (2026-12-06)
     if(key==="entry"&&ms.length){html+='<div class="g">Fib'+(phone?"":" · "+esc(UW[mvOf().unit]||""))+"</div>";
       if(ST.open)html+='<div class="mvl">'+ms.map(function(m,k){return mvRow(m,k,{on:k===ST.mi,chev:""});}).join("")+"</div>";
-      else html+=mvRow(mvOf(),ST.mi,{chev:ms.length>1?"⌄":""});}
+      else html+=mvRow(mvOf(),ST.mi,{chev:"✓"});}
     ST.rows=rowsOf();var ok=ST.rows.filter(function(x){return !x.o.why;}),off=ST.rows.filter(function(x){return x.o.why;});
     function row(x,k){var on=chosen(x),o=x.o,under=o.why?"":o.rr?"RR "+o.rr:pctw(o.price,ref());
       return '<div class="o lv'+(o.why?" off":"")+(on?" on":"")+'" role="option" data-i="'+k+'" data-pr="'+esc(o.price)+'" data-n="'+esc(o.name)+'"><span>'
@@ -137,11 +171,12 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     if(ok.length||off.length)html+='<div class="g">Levels</div>';
     ok.forEach(function(x){html+=row(x,ST.rows.indexOf(x));});
     //: ONE FOLD PER REASON, ITS REASON ITS TITLE (Vincent's comment, 2026-11-07: « Under/above entry ici, plutôt que
-    //: répété de partout »): opened on demand
+    //: répété de partout »): opened on demand — its state in words, « Show » or « Hide », never a fold sign (Vincent,
+    //: 2026-12-06: « Je ne veux jamais voir ce petit signe-là de déplier/plier »)
     var whys=[];off.forEach(function(x){if(whys.indexOf(x.o.why)<0)whys.push(x.o.why);});
     whys.forEach(function(w){var xs=off.filter(function(x){return x.o.why===w;}),open=!!ST.folds[w];
       html+='<div class="os'+(open?" open":"")+'" data-why="'+esc(w)+'"><span>'+esc(w.charAt(0).toUpperCase()+w.slice(1))+" · "+xs.length
-        +"</span><span>"+(open?"⌃":"⌄")+"</span></div>";if(open)xs.forEach(function(x){html+=row(x,ST.rows.indexOf(x));});});
+        +"</span><span>"+(open?"Hide":"Show")+"</span></div>";if(open)xs.forEach(function(x){html+=row(x,ST.rows.indexOf(x));});});
     L.innerHTML=html;tag();
     //: AT REOPENING, THE LIST ON THE LINE TAKEN (independent review of R9: on a phone, under the half-height sheet's fold)
     var on=L.querySelector(".o.on");if(on&&phone)me.scrollTop+=on.getBoundingClientRect().top-me.getBoundingClientRect().top-me.clientHeight/2;
@@ -149,7 +184,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   //: WHAT THE CHART SHOWS — ITS CHART ONLY (framing 74, lot 3): the move in use, and the price taken or typed in its
   //: role's colour; THE PRICE ALREADY SET IS ITS OWN LINE ON THE CHART: never drawn twice
   var RC={entry:"#58a6ff",stop:"#FB7185",target:"#4ADE80"};
-  function redraw(){if(M!==me||!D)return;var m=mvOf();D.move(m);var v=i.value.trim(),x=ST.sel;
+  function redraw(){if(M!==me||!D)return;var m=mvOf();D.move(LVS?m:null);var v=((window.oiPlain||String)(i.value)||"").trim(),x=ST.sel;
     if(btn&&btn.dataset.v&&+btn.dataset.v===+v)return D.line(null);
     D.line(v,x&&+x.o.price===+v?role+" · "+chartName(x.o):role,RC[key]);}
   me.oiRedraw=function(){if(ST.j)redraw();};
@@ -168,8 +203,16 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   me.addEventListener("mouseout",function(e){if(phone||!ST.j||!D)return;var l=e.target.closest(".mvl");
     if(l&&!l.contains(e.relatedTarget)){me.querySelectorAll(".mv.hot").forEach(function(x){x.classList.remove("hot");});D.move(mvOf());}
     var r=e.target.closest(".lv.pt");if(r&&!r.contains(e.relatedTarget)){r.classList.remove("pt");redraw();}});
-  me.addEventListener("click",function(e){e.stopPropagation();
-    if(e.target.closest(".pmh .x"))return close();
+  //: — ITS ⓘ ANSWERED BY THE PAGE'S OWN TIP (`ui`, the document's click), the window's other presses kept to itself
+  me.addEventListener("click",function(e){if(e.target.closest(".oii"))return;e.stopPropagation();
+    if(e.target.closest(".pmh .x")||e.target.closest(".pmt .pno"))return close();
+    //: THE PROPOSED LEVELS, ASKED (`.plv`): the list, its unit, its move on the chart — closed, the chart keeps the
+    //: price typed alone
+    var pl=e.target.closest(".plv");if(pl){LVS=!LVS;pl.setAttribute("aria-expanded",LVS?"true":"false");pl.querySelector("i").textContent=LVS?"Hide":"Show";
+      me.querySelector(".plb").hidden=!LVS;me.classList.toggle("lvs",LVS);if(cx.place)cx.place(me,phone,btn);if(ST.j)redraw();return;}
+    //: « CHECK AGAIN » (`hold`): the window of the same price opened anew on what is shown now, the draft carried
+    if(e.target.closest(".pag")){var kept=i.value,again=me.oiAgain;if(!again)return;var w2=again();
+      var f2=w2&&w2!==me&&w2.querySelector(".pin");if(f2){f2.value=kept;f2.dispatchEvent(new Event("input",{bubbles:true}));}return;}
     var lu=e.target.closest("[data-lu]");if(lu){if(cx.onUnit)cx.onUnit(lu.dataset.lu);else OWN=lu.dataset.lu;
       me.querySelectorAll("[data-lu]").forEach(function(x){x.classList.toggle("on",x===lu);});return fill(lu.dataset.lu);}
     var mv=e.target.closest("[data-mi]");if(mv){var k=+mv.dataset.mi;
@@ -182,7 +225,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=plain(ST.sel.o.price);render();
       if(cx.picked)cx.picked(key,i.value);return;}
     if(e.target.closest(".prm")&&cx.remove)return cx.remove.go(me);
-    var go=e.target.closest(".pmt .pgo");if(!go)return;var field=i.value.trim(),v=field;
+    var go=e.target.closest(".pmt .pgo");if(!go||go.disabled)return;var field=i.value.trim(),v=field;
     //: A LEVEL TAKEN SENDS ITS OWN PRICE
     if(ST.sel&&+ST.sel.o.price===+v)v=ST.sel.o.price;
     return cx.confirm({key:key,value:v,field:field,sel:ST.sel,typed:!!ST.typed,move:mvOf(),go:go,say:me.querySelector(".psay"),win:me});});
@@ -202,11 +245,47 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     //: read » over 1D's read, whose levels were then ignored)
     .catch(function(){if(my!==asked)return;var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
   fill(unit());
+  //: THE FIELD FOCUSED AT ONCE, ITS PRICE SELECTED (direct typing: the first key replaces it) — not after a drag's
+  //: release (`cx.quiet`: a finger lifted from the chart raises no keyboard over it)
+  if(!cx.quiet){try{i.focus({preventScroll:true});i.select();}catch(x){}}
+  //: CONFIRM HELD WHILE WHAT IT WOULD ACT ON IS NOT KNOWN (the audit of 2026-12-06: a read failed closed the window and
+  //: took the draft; « Tant que l'état est inconnu, afficher le motif à proximité et interdire la confirmation. Si la
+  //: position, le côté ou le prix de référence changent réellement, désactiver la confirmation et demander une nouvelle
+  //: vérification explicite »): `cx.state()` says « unread », « gone », or what the price acts on (its side, its
+  //: prices, its size) — read at the opening, then at each `check` (a view or the account drawn, or not read). The
+  //: window and its draft stay; the reason beside Confirm, greyed; changed, « Check again » opens it anew
+  var S0=cx.state?cx.state():null,HOLD=null;
+  //: — THE ACCOUNT NOT READ YET SAYS NO WORD (rule 9: never « not read »; brief of 2026-12-06, §7.4): Confirm greyed at
+  //: its place while the page's own loading blur says the state, the draft kept; a reason in words only for a change
+  function hold(why,again){HOLD=why;var h=me.querySelector(".phold"),go=me.querySelector(".pgo"),say=why==="unread"?"":why;
+    h.hidden=!say;h.firstChild.textContent=say||"";h.querySelector(".pag").hidden=!again;go.disabled=!!why;
+    me.oiAgain=again||null;if(cx.place)cx.place(me,phone,btn);}
+  me.oiHeld=function(){return HOLD;};
+  me.oiCheck=function(){if(!cx.state)return;var s=cx.state();
+    if(s==="unread")return hold("unread");
+    if(s==="gone")return hold("No longer available");
+    if(S0==="unread"||S0==="gone")S0=s;
+    if(s!==S0)return hold(key==="entry"?"Order changed":"Position changed",cx.again||null);
+    if(HOLD)hold(null);};
+  if(S0==="unread")hold("unread");
+  //: A PHONE'S KEYBOARD NEVER COVERS THE FIELD: the sheet sits on the visible part of the screen
+  var vv=window.visualViewport;
+  function lift(){if(!phone||!vv)return;me.style.bottom=Math.max(0,window.innerHeight-vv.height-vv.offsetTop)+"px";}
+  if(vv&&phone){vv.addEventListener("resize",lift);vv.addEventListener("scroll",lift);lift();}
+  me.oiOff=function(){if(vv&&phone){vv.removeEventListener("resize",lift);vv.removeEventListener("scroll",lift);}};
   return me;}
 //: A REAL TAP OUTSIDE CLOSES IT — never a click a chart's redraw makes itself (its unit's button). CAUGHT FIRST (framing
 //: 74, lot 3): the window open is closed before the tap that opens another is handled
-document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();},true);
-document.addEventListener("keydown",function(e){if(e.key==="Escape"&&M)close();});
-window.oiPriceWindow={open:open,close:close,current:function(){return M;},levels:lv,assisted:assisted,forget:function(){LV={};},money:money,esc:esc};
+//: — NEVER A WINDOW HOLDING A DRAFT, NOR A TAP ON THE CHART (the audit of 2026-12-06: « ferme aussi sur tout clic réel
+//: extérieur, y compris si l'on revient au chart pour le manipuler »; Vincent: « brouillon stables », « annulation
+//: explicite »): a price typed leaves by Cancel, ×, Escape or its Confirm only; the chart is panned and zoomed under an
+//: open window. A window that opens another closes the first (`open`)
+function outside(e){if(!M||!e.isTrusted||M.contains(e.target))return false;
+  if(e.target.closest&&e.target.closest(".chartbox,#oichart,#oitf,.tfrow"))return false;
+  if(M.oiDraft&&M.oiDraft())return false;return true;}
+document.addEventListener("click",function(e){if(outside(e))close();},true);
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&M){e.stopPropagation();close();}});
+window.oiPriceWindow={open:open,close:close,current:function(){return M;},levels:lv,assisted:assisted,forget:function(){LV={};},money:money,esc:esc,
+  check:function(){if(M&&M.oiCheck)M.oiCheck();},outside:outside};
 })();
 """

@@ -44,6 +44,7 @@ def test_the_proposed_prices_are_written_as_the_panel_writes_them(tmp_path, sdk_
     srv, p = _page(s, tmp_path, browser, assisted=lambda b: {"entry": [], "stop": [opt("Swing low", "10.1")],
                                                              "target": [], "unknown": {}, "unit": "4h"})
     p.click('[data-menu="stop"]')
+    p.click(".pm.full .plv")                                            # the proposed levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full [data-pr="10.1"]')
     assert p.inner_text('.pm.full [data-pr="10.1"] b') == "$10.100"
     srv.server.shutdown()
@@ -97,6 +98,7 @@ def test_move_target_offers_the_proposed_prices_with_their_gain(tmp_path, sdk_ty
     srv, p = _page(s, tmp_path, browser, assisted=levels)
     #: THE TARGET'S PRICE IS THE GESTURE (§0octies): the same menu as at the preparation, each level with its gain
     p.click('#oiprep [data-menu="target"]')
+    p.click(".pm.full .plv")                                            # the proposed levels, asked (2026-12-06)
     p.wait_for_selector(".pm .o[data-pr]")
     first = usable[0]
     row = p.locator(f'.pm .o[data-pr="{first["price"]}"]').first

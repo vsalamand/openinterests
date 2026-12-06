@@ -56,13 +56,16 @@ def test_a_market_whose_quote_is_above_the_minimum_is_pressable_its_size_the_quo
 
 
 @pytest.mark.parametrize("risk", ["0.5", "0.3"])
-def test_a_size_under_the_minimum_is_said_by_its_button_never_above_it(tmp_path, sdk_types, risk):
+def test_a_size_under_the_minimum_is_said_at_its_size_never_above_the_button(tmp_path, sdk_types, risk):
     """$0.50: $10.50 at the page's price but $9.99 at the quote's limit; $0.30: under it at the page's price already.
-    Either way the order cannot be sent: its button names why, the Size line shows no size the order would not send."""
+    Either way the order cannot be sent: the refusal is said where the size is decided, under the Size row with its way
+    back (mock-up 1796555864-7b22, C8, GO of 2026-12-06), « Place order » greyed, never a sentence above it; the Size
+    line shows no size the order would not send."""
     s = _ticket(tmp_path, risk)
     panel = _panel(s)
     go = _go(panel)
-    assert '<button type="button" class="go" disabled>Under Hyperliquid&#x27;s $10 minimum</button>' in go
+    assert '<button type="button" class="go" disabled>Place order</button>' in go
+    assert '<span class="szw">Under Hyperliquid&#x27;s $10 minimum</span>' in panel and "Reset size</button>" in panel
     assert 'class="why"' not in go and "data-quote" not in go
     assert "Size —" in text(panel)
     assert s.desk.asset("AVAX")["figures"].get("quote") is None
