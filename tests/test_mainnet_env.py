@@ -1781,6 +1781,10 @@ def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):
     dry = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:0")                         # counts the gestures, fails none
     assert dry.returncode == 0, dry.stdout + dry.stderr
     assert int((box.path / "state" / f"fail-{SHA2}").read_text()) == GESTURES
+    #: the guard of the old loop (`1 in outcomes`): a failure injected really fails the switch, back on A
+    assert box.run("replace", SHA).returncode == 0
+    (box.path / "state" / f"fail-{SHA2}").unlink()
+    assert box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:1").returncode == 1
 
 
 @pytest.mark.parametrize("gesture", range(1, GESTURES + 1))

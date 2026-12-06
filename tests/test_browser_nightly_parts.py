@@ -43,4 +43,10 @@ def test_the_failure_at_each_gesture_of_the_mainnet_switch_is_its_own_test():
     out = subprocess.run([sys.executable, "-m", "pytest", "tests/test_mainnet_env.py", "--collect-only", "-q", "-p", "no:cacheprovider",
                           "-k", "a_failure_at_any_gesture"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300).stdout
     ids = [x for x in out.split("\n") if x.startswith("tests/") and "::" in x]
-    assert len(ids) >= 30 and all("[" in x for x in ids), ids
+    import zlib
+    sys.path.insert(0, str(ROOT / "tests"))
+    from test_mainnet_env import GESTURES
+    assert len(ids) == GESTURES and all("[" in x for x in ids), ids
+    #: `tests/proof_plugin.py`'s own hash: the gestures are spread, no part of the three gets them all
+    per_part = [sum(zlib.crc32(x.encode()) % 3 == i for x in ids) for i in range(3)]
+    assert all(n >= GESTURES // 6 for n in per_part), per_part
