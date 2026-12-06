@@ -66,18 +66,23 @@ def test_local_tests_stamps_the_tree_of_the_working_tree_a_commit_of_it_carries(
     assert before == _tree(r) and pg.refused("git push origin HEAD:feat/x", str(r), stamps) is None
 
 
-def test_the_test_files_a_change_changes_run_whole_journeys_included(monkeypatch):
+def test_every_concerned_file_runs_whole_its_journeys_in_a_second_run(monkeypatch):
+    """Lot C: not only the changed test files — every concerned file holding a journey runs it, after the first run."""
     ran = []
     monkeypatch.setattr(lt, "changed", lambda base: ["src/openinterests/app/ui.py", "tests/test_a_journey.py"])
-    monkeypatch.setattr(lt, "concerned", lambda paths, graph=None: ["tests/test_a_journey.py", "tests/test_b.py"])
+    monkeypatch.setattr(lt, "concerned", lambda paths, graph=None: ["tests/test_a_journey.py", "tests/test_b.py",
+                                                                     "tests/test_c_journey.py"])
+    monkeypatch.setattr(lt, "holds_journeys", lambda f: "journey" in f)
     monkeypatch.setattr(lt, "tree", lambda root=lt.ROOT: None)
     monkeypatch.setattr(lt, "preflight", lambda: {})            # the environment read before any test, doubled
     monkeypatch.setattr(lt, "graph_of", lambda: None)
     monkeypatch.setattr(lt.subprocess, "run", lambda cmd, **k: ran.append(cmd) or subprocess.CompletedProcess(cmd, 0))
     assert lt.main([]) == 0
     marks = {c[len(c) - 1 - c[::-1].index("-m") + 1]: [f for f in c if f.startswith("tests/")] for c in ran}
-    assert marks == {"not sdk_contract and not retired and not render and not journey": ["tests/test_b.py"],
-                     "not sdk_contract and not retired": ["tests/test_a_journey.py"]}
+    assert marks == {"not sdk_contract and not retired and not render and not journey":
+                     ["tests/test_a_journey.py", "tests/test_b.py", "tests/test_c_journey.py"],
+                     "(journey or render) and not sdk_contract and not retired":
+                     ["tests/test_a_journey.py", "tests/test_c_journey.py"]}
 
 
 def test_a_rerun_of_a_failed_ci_job_is_refused(tmp_path):

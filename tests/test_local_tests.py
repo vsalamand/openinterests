@@ -227,11 +227,27 @@ def test_a_changed_app_module_runs_its_journeys_and_says_why():
 
 
 def test_the_journey_marks_live_in_the_test_files_they_mark():
-    """The second run takes the files whose text, or a test module they import, carries the `journey` or `render` mark:
+    """The second run takes the files whose text carries the `journey` or `render` mark, or that import a test by name:
     a helper of `tests/` carrying one would hide its journeys from it."""
     helpers = [f for f in (L.ROOT / "tests").rglob("*.py") if not f.name.startswith("test_")]
     assert len(helpers) > 10
     assert [str(f) for f in helpers if L.BROWSER.search(f.read_text(errors="replace"))] == []
+
+
+@pytest.mark.parametrize("text,holds", [
+    ("import pytest\n\n@pytest.mark" ".render\ndef test_x():\n    pass\n", True),
+    ("pytestmark = [pytest.mark" ".journey]\n", True),
+    ("from tests.test_page import test_the_page\n", True),       # collected here, with its marks
+    ("from tests.test_page import *\n", True),
+    ("from tests.test_page import scene, SERVER\n", False),      # helpers: none of its tests runs here
+    ("from tests import test_page\n", False),
+    ("def test_x():\n    pass\n", False),
+])
+def test_a_file_holds_journeys_by_its_text_or_a_test_it_imports(tmp_path, monkeypatch, text, holds):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(text)
+    monkeypatch.setattr(L, "ROOT", tmp_path)
+    assert L.holds_journeys("tests/test_x.py") is holds and L.holds_journeys("tests/test_absent.py") is False
 
 
 def test_the_journeys_are_said_before_they_run(monkeypatch, capsys):

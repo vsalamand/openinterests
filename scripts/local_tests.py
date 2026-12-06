@@ -3,20 +3,26 @@
 mon Mac avant chaque poussée : conserve les tests locaux ciblés, à un processus en priorité basse, et les parcours
 complets en CI » ; « Ne reporte pas la consommation sur des suites complètes systématiques sur mon Mac ou sur le VPS »).
 
-    python3 scripts/local_tests.py [--base origin/main] [--since <commit>] [--journeys] [--repin | --references] [--dry]
+    python3 scripts/local_tests.py [--base origin/main] [--since <commit>] [--repin | --references] [--dry]
     python3 scripts/local_tests.py --pre-push            git's pre-push hook, the refs git pushes on stdin
 
 The tests a change concerns: the test files it changes, those that import a source module it changes
 (`openinterests.a.b.c`, or `from openinterests.a.b import c`), and those importing it through the helpers of
 `tests/` that are no test module, at any depth (`scripts/ci_select.py`'s import graph, read by Python 3.12: the Mac's
-`python3` runs this script again under it). `--journeys` adds browser tests (`-m journey`, `-m render`); the command reports journeys left out.
-`--repin` rewrites the pinned references with EVERY reference test (`references`,
+`python3` runs this script again under it).
+
+THE JOURNEYS A CHANGE CONCERNS RUN WITHOUT ASKING (adverse review of 2026-12-06, M3: they ran nowhere before the merge,
+a broken screen was found at the Mainnet proof). Every concerned file runs whole, in two runs, each test once: first
+without its browser tests (`-m "not render and not journey"`), then, that green, the `journey` and `render` tests of the
+concerned files holding some (`journeys`: their text carries the mark, or imports a test by name), each said with the
+changed paths that concern it. Only those files: never every browser test of the suite, which the complete proof plays.
+The rule is CI's own for a PR when it ran on PRs (`ci_select.journeys`, `ci_select.render`: the selected files' ones).
+`--journeys`, the option it replaces, is refused. `--repin` rewrites the pinned references with EVERY reference test (`references`,
 `OI_UX_GOLDENS=write`), never only those a change concerns, and lists the pinned pages it rewrote: one re-pin shows
 every page that changes — the step before `scripts/name_validation.py`. `--references` runs them all the same way, lists
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
 (skill `qualite`, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
-`nice -n 19`; the complete Mainnet proof runs on demand. The test files the change itself changes run whole, their
-journeys included. Green on the whole selection, the tree run is stamped under `STAMPS`: the push guard
+`nice -n 19`; the complete Mainnet proof runs on demand. Green on the whole selection, the tree run is stamped under `STAMPS`: the push guard
 (`scripts/push_guard.py`) lets only a stamped tree be pushed.
 
 THE FAST PATH IS THE ONLY PATH (Vincent, 2026-12-06: « Je veux surtout que cela soit appliqué automatiquement. Il ne
@@ -30,7 +36,7 @@ to run. A variable is an input only when the repository's code reads it (`VARIAB
 
 EVERY CONTROL IS MEASURED: its duration against the target of one iteration (`TARGET`, 5 minutes), said on stderr
 whatever its outcome, with, over the target, why (the whole selection and its reason, the files run, the preflight, the
-selection, the tests); the receipt records `started`, `ended`, `seconds`, `mode`, `ran`.
+selection, the tests, the journeys); the receipt records `started`, `ended`, `seconds`, `mode`, `ran`.
 
 `--pre-push`, git's own hook (whatever drives git: Claude Code, Codex, a terminal): a tree pushed that is stamped goes; one
 that is the tree checked out is controlled here, on the fast path, and goes once stamped; any other is refused.
@@ -41,7 +47,8 @@ does (an audit, 2026-12-06: a branch touching only references selected 0 test an
 THE STAMP SAYS WHAT IT PROVES (audit of 2026-12-06: a commit naming Vincent's words in `VALIDATED.json` replayed the
 branch's whole selection, 18 min 49 s on #1634): a JSON receipt — the tree, the base, the files green on it (`files`,
 those run with their journeys `whole`), `journeys`, the bytes of what decides the selection (`selector`) and the
-environment the run used (`env`, read by a preflight before any test). A later run REUSES a file green on the tree of
+environment the run used (`env`, read by a preflight before any test). Since lot C every file is green whole: `whole` is
+`files`, `journeys` true; a file an older receipt proved without its journeys (not in `whole`) is never reused. A later run REUSES a file green on the tree of
 a commit of HEAD's line (or `--since <commit>`) only when nothing the tree changed since can reach it: no changed path the
 selection ties to it (`concerned`), none it imports at any depth (a bare name of `tests/` or `scripts/` included:
 `edges`), none it names, no changed data file whose folder it, a helper of `tests/` or a script it reaches names as a
@@ -354,14 +361,48 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
 BROWSER = re.compile(r"\bmark\.(?:journey|render)\b")
 
 
-def omitted_browser_tests(files: list, paths: list) -> list:
-    """Selected journey and render files omitted by default. Changed test files run whole."""
-    return [f for f in files if f not in paths and (ROOT / f).is_file()
-            and BROWSER.search((ROOT / f).read_text(errors="replace"))]
+#: A TEST IMPORTED BY NAME, COLLECTED IN THE IMPORTER WITH ITS MARKS: `from tests.test_x import test_y`, or `*` (a test
+#: module imported for its helpers runs none of its tests there: measured on #1634, 44 such files)
+REEXPORT = re.compile(r"^from tests\.test_\w+ import [^\n]*(?:\btest_\w+|\*)", re.M)
+
+
+def holds_journeys(f: str) -> bool:
+    """`f` holds a journey or a render test: its text carries the mark, or imports a test by name (`REEXPORT`, counted
+    as holding one). Conftest adds none (`browser` only); no helper of `tests/` carries one (a test says so)."""
+    p = ROOT / f
+    if not p.is_file():
+        return False
+    text = p.read_text(errors="replace")
+    return bool(BROWSER.search(text) or REEXPORT.search(text))
+
+
+#: HOW MANY CHANGED PATHS A LINE NAMES, the rest counted
+SAID = 3
+#: PYTEST'S EXIT WHEN IT COLLECTED NO TEST
+NONE = 5
+
+
+def journeys(files: list, paths: list, graph) -> dict:
+    """THE CONCERNED FILES WHOSE JOURNEYS RUN, and why: `{file: the changed paths that concern it}` for each of `files`
+    holding a journey or a render test (`holds_journeys`) — `["changed"]` for a test file the change itself changes.
+    Deterministic: `concerned` asked path by path, in order."""
+    held = [f for f in files if holds_journeys(f)]
+    if not held:
+        return {}
+    why = {f: (["changed"] if f in paths else []) for f in held}
+    for p in paths:
+        reached = set(concerned([p], graph=graph))
+        for f in held:
+            if why[f] != ["changed"] and f in reached:
+                why[f].append(p)
+    return why
 
 
 def command(files: list, *, journeys: bool, extra: list) -> list:
-    marks = "not sdk_contract and not retired" + ("" if journeys else " and not render and not journey")
+    """pytest on one process, low priority: `journeys` false, the files without their browser tests; true, their
+    `journey` and `render` tests alone."""
+    marks = ("(journey or render) and not sdk_contract and not retired" if journeys
+             else "not sdk_contract and not retired and not render and not journey")
     return ["nice", "-n", "19", str(UV), "run", "--python", "3.12", *WITH,
             "python", "-m", "pytest", *files, "-q", "-p", "no:cacheprovider", "-m", marks, *extra]
 
@@ -536,10 +577,10 @@ def lists_a_directory(f: str, graph) -> bool:
                for t in readers(f, graph) for line in t.splitlines())
 
 
-def reuse(since: str, required: list, own: list, current: str, env: dict, journeys: bool, graph,
+def reuse(since: str, required: list, current: str, env: dict, graph,
           stamps: "Path | None" = None) -> "tuple[list, str]":
-    """`(the required files green on `since`'s tree that nothing changed since can reach, '')`, or `([], why the whole
-    selection plays)`."""
+    """`(the required files green WHOLE on `since`'s tree, journeys included, that nothing changed since can reach,
+    '')`, or `([], why the whole selection plays)`."""
     try:
         old_tree = _git("rev-parse", "--verify", "--end-of-options", f"{since}^{{tree}}")
     except subprocess.CalledProcessError:
@@ -564,9 +605,9 @@ def reuse(since: str, required: list, own: list, current: str, env: dict, journe
         if why:
             return [], why
     reached = invalidated(delta, graph, among=required) if delta else set()
-    whole = set(got["files"]) if got["journeys"] else set(got["whole"])
-    kept = [f for f in required if f in got["files"] and f not in reached
-            and not (delta and lists_a_directory(f, graph)) and (f in whole or not (journeys or f in own))]
+    #: GREEN WHOLE ONLY: a file an older receipt proved without its journeys (`journeys` false, not in `whole`) runs again
+    whole = set(got["files"]) if got["journeys"] is True else set(got["whole"]) & set(got["files"])
+    kept = [f for f in required if f in whole and f not in reached and not (delta and lists_a_directory(f, graph))]
     return kept, ""
 
 
@@ -582,7 +623,8 @@ ANCESTORS = 10
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="origin/main")
-    ap.add_argument("--journeys", action="store_true")
+    #: REFUSED (lot C): the journeys a change concerns always run; kept to say so, never to choose
+    ap.add_argument("--journeys", action="store_true", help=argparse.SUPPRESS)
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--repin", action="store_true")
     mode.add_argument("--references", action="store_true")
@@ -601,8 +643,8 @@ def duration(clock: dict) -> str:
         return f"local tests: control took {took(total)}, within the {TARGET // 60} min target ({clock.get('mode', 'nothing run')})"
     why = [clock.get("mode", "")]
     if clock.get("ran") is not None:
-        why.append(f"{clock['ran']} file(s) run" + (f", {clock['whole']} whole with their journeys"
-                                                    if clock.get("whole") else ""))
+        why.append(f"{clock['ran']} file(s) run" + (f", {clock['journeys']} with their journeys"
+                                                    if clock.get("journeys") else ""))
     why += [f"{k} {took(v)}" for k, v in clock.get("seconds", {}).items()]
     return (f"local tests: control took {took(total)}, OVER the {TARGET // 60} min target by "
             f"{took(total - TARGET)}: " + "; ".join(w for w in why if w))
@@ -650,6 +692,10 @@ def control(a, clock: dict) -> int:
         print(f"local tests: refused, extra arguments {' '.join(a.extra)!r}: the selection is the script's. Name a test "
               "file to pytest for feedback; only the script's own selection is stamped", file=sys.stderr)
         return 2
+    if a.journeys:
+        print("local tests: refused, --journeys: the journeys and render tests the change concerns always run, said "
+              "with why; run `python3 scripts/local_tests.py` alone", file=sys.stderr)
+        return 2
     forcing = [k for k in FORCING if os.environ.get(k)]
     if forcing:
         print(f"local tests: refused, {', '.join(forcing)} set: it would change the run without the receipt knowing; "
@@ -679,15 +725,7 @@ def control(a, clock: dict) -> int:
         env = {**env, "vars": variables(graph)}
     files = references() if pins else concerned(paths, graph=graph)
     print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}")
-    if not pins and not a.journeys:
-        left = omitted_browser_tests(files, paths)
-        if left:
-            print(f"local tests: browser tests omitted in {len(left)} selected file(s). "
-                  "Use `--journeys` to run their journeys and render tests.")
     before = None if pins else tree()
-    #: THE TEST FILES THE CHANGE ITSELF CHANGES RUN WHOLE, journeys included (Vincent, 2026-11-29: five CI rounds
-    #: on #1568 found in a changed journey what a local run of it would have shown); the others without theirs
-    own = [f for f in files if f in paths]
     reused, since, since_tree = [], None, None
     if not pins:
         if not before:
@@ -705,7 +743,7 @@ def control(a, clock: dict) -> int:
                 if sha in seen:
                     continue
                 seen.add(sha)
-                kept, why = reuse(sha, files, own, before, env, a.journeys, graph)
+                kept, why = reuse(sha, files, before, env, graph)
                 if why:
                     whys.append(why)
                 elif since is None or len(kept) > len(reused):
@@ -718,10 +756,19 @@ def control(a, clock: dict) -> int:
                     f" (and {len(whys) - 2} more commit(s) without a usable receipt)" if len(whys) > 2 else "")
         print(f"local tests: {mode}")
         clock["mode"] = mode
+    todo = [f for f in files if f not in reused]
+    #: THE JOURNEYS THAT RUN, AND WHY (lot C): those of the concerned files still to run, never the suite's others
+    held = {} if pins else journeys(todo, paths, graph)
+    if held:
+        print(f"local tests: journeys and render tests of {len(held)} concerned file(s) run (the suite's other browser "
+              "tests do not):")
+        for f, why in held.items():
+            said = "changed" if why == ["changed"] else ("concerned by " + ", ".join(why[:SAID]) + (
+                f" (+{len(why) - SAID} more)" if len(why) > SAID else "") if why else "concerned")
+            print(f"  {f} — {said}")
     clock["seconds"]["selection"] = time.time() - started
     if a.dry:
         return 0
-    todo = [f for f in files if f not in reused]
     #: A CONTROL WHOSE INPUTS DID NOT CHANGE IS REFUSED: its receipt already says it
     if not pins and since_tree == before and not todo:
         proof, _ = receipt_of(before)
@@ -735,7 +782,7 @@ def control(a, clock: dict) -> int:
     if blocked:
         print(f"local tests: this run will not be stamped: {blocked}", file=sys.stderr)
 
-    def run(files: list, env: dict, journeys: bool = a.journeys) -> int:
+    def run(files: list, env: dict, journeys: bool = False) -> int:
         return pytest_run(command(files, journeys=journeys, extra=[]), env)
     if not pins:
         #: NOTHING TESTED IS NOTHING PROVEN: a source or a test changed, no test tied to it, never stamped
@@ -744,23 +791,25 @@ def control(a, clock: dict) -> int:
             print(f"local tests: no test is tied to {', '.join(code_paths)} — not stamped; a test that covers the "
                   "change makes it concerned", file=sys.stderr)
             return 1
-        mine = [f for f in todo if f in own]
-        rest = [f for f in todo if f not in mine]
-        clock["ran"], clock["whole"] = len(todo), len(mine)
+        clock["ran"], clock["journeys"] = len(todo), len(held)
+        #: TWO RUNS, EACH TEST ONCE: the files without their browser tests, then, that green, the journeys of `held`. A
+        #: run that collects nothing (`NONE`: every test of these files is of the other kind) proves nothing alone
         started = time.time()
-        code = run(rest, dict(os.environ)) if rest else 0
-        if mine and code == 0:
-            code = run(mine, dict(os.environ), journeys=True)
+        codes = [run(todo, dict(os.environ))] if todo else []
         clock["seconds"]["tests"] = time.time() - started
+        if held and codes[-1] in (0, NONE):
+            started = time.time()
+            codes.append(run(list(held), dict(os.environ), journeys=True))
+            clock["seconds"]["journeys"] = time.time() - started
+        code = NONE if codes and all(c == NONE for c in codes) else next((c for c in codes if c not in (0, NONE)), 0)
         #: GREEN ON A WHOLE RUN, AND ON THE TREE IT STARTED FROM: the push guard's stamp, saying what it proves
         if code == 0 and before and tree() == before:
-            whole = files if a.journeys else sorted(set(mine) | (set(reused) & set(own)))
             base = _git("rev-parse", "--verify", "--end-of-options", f"{a.base}^{{commit}}")
             ended = time.time()
             try:
                 stamp(before, receipt={
                     "version": 1, "tree": before, "base": base, "since": since, "files": sorted(files),
-                    "whole": sorted(whole), "journeys": a.journeys, "selector": selector(), "env": env,
+                    "whole": sorted(files), "journeys": True, "selector": selector(), "env": env,
                     "mode": mode, "ran": len(todo), "started": iso(clock["start"]), "ended": iso(ended),
                     "seconds": {k: round(v, 1) for k, v in {**clock["seconds"],
                                                             "total": ended - clock["start"]}.items()}})

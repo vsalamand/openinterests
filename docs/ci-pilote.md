@@ -3,8 +3,8 @@
 ## Preuve d’une PR ordinaire
 
 Le builder met la tête à jour sur la base qu’il va tester et vérifie que le worktree est propre. Il joue
-`python3 scripts/local_tests.py --base <sha-base>` et les tests nommés par le risque du diff. Pour un parcours
-concerné, il ajoute `--journeys` ou un test de parcours nommé. Il conserve les commandes, les résultats et les
+`python3 scripts/local_tests.py --base <sha-base>` et les tests nommés par le risque du diff. Les parcours et
+rendus des fichiers concernés y tournent d'office, chacun dit avec le chemin qui le concerne. Il conserve les commandes, les résultats et les
 deux SHA dans le reçu de test. La revue indépendante lit le diff du **même couple**, analyse les cas hors sélection,
 consigne son verdict et identifie sa session. Le relecteur est une session à contexte neuf, distincte de celle
 du builder ; après une correction, il relit le seul delta. La revue indépendante avant fusion se fait avec Claude
