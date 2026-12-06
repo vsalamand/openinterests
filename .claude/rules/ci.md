@@ -20,4 +20,5 @@ paths:
 - Le ruleset réserve les fusions par PR à l’App dédiée. Chief détient son jeton sur une seule machine et utilise
   le garde sous verrou commun. Le [mode opératoire](../../docs/ci-pilote.md) décrit les preuves et la bascule.
 - La preuve complète se demande pour le candidat Mainnet fusionné avec `browser-nightly.yml`. Le compteur observe
-  les minutes Actions. La cible de validation est de 500 min/mois.
+  les minutes Actions. Le budget est de 3 000 minutes facturées par mois (`AGENTS.md`) :
+  `python3 scripts/actions_minutes.py budget` avant tout dispatch.

@@ -1,5 +1,8 @@
 # OpenInterests — mémoire projet
 
+[@AGENTS.md](AGENTS.md) : les règles de livraison communes à tout harness (Claude Code, Codex, Cursor, shell humain),
+leurs commandes et leurs limites ; importé ici, ce fichier n'ajoute que ce qui est propre à Claude Code.
+
 Trade like a machine : un produit de trading systématique sur Hyperliquid. Des systèmes de trading déterministes
 proposent des idées structurées, à côté du trading manuel ; l'utilisateur décide toujours, avec son capital et son
 risque. Ce n'est pas une machine à trouver de l'edge ; aucune performance n'est promise (cap : `docs/PILOTAGE.md` §1).
@@ -109,11 +112,7 @@ visible (`~/Claude/openinterests`), worktrees cachés sous `.claude/worktrees/`,
 - Node : celui de nvm, dans le `PATH` de tout shell par `~/.zshenv` (Codex et les serveurs MCP en dépendent).
 
 ```
-python3 scripts/local_tests.py [--journeys] [--references] [--repin]   # tests ciblés, un processus, priorité basse
 PYTHONPATH=src:. nice -n 19 ~/.cache/openinterests/venv312/bin/python -m pytest <tests nommés> -m render
-python3 scripts/actions_minutes.py                                     # la dépense GitHub Actions du mois
 python3 scripts/daily_digest.py [--day <AAAA-MM-JJ>]                   # ce qui a fusionné, pourquoi, minutes
 python3 scripts/name_validation.py --entry <clé> --words "« ses mots »" --head <tête> --from "<PR, écrans>"
-python3 scripts/codex_review.py {framing|code|adversarial} --cwd <worktree> …   # second avis facultatif ; relecteurs : .claude/agents/
-/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n> --proof <fichier> [--ratified "<ses mots>" --ratified-head <sha>]
 ```

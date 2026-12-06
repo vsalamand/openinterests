@@ -1,0 +1,7 @@
+#!/bin/sh
+# Installed by `sh scripts/install_hooks.sh`. Refuses a push whose tree `scripts/local_tests.py` has not stamped
+# (scripts/prepush.py, the same rule as Claude Code's hook scripts/push_guard.py). It never blocks on its own failure.
+top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ -f "$top/scripts/prepush.py" ] || exit 0
+command -v python3 >/dev/null 2>&1 || exit 0
+exec python3 "$top/scripts/prepush.py" "$@"

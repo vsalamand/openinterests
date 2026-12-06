@@ -28,8 +28,9 @@ protection coûte moins que le sinistre qu'elle évite.
   une PR de correctif porte « **Cause.** », une nouvelle source, un collecteur ou un service « **Framing.** » (`pr_says.py`).
 - Un défaut corrigé devient un test de sa famille (chiffres divergents entre surfaces, navigation qui saute, lien sans
   destination, aperçu inutilisable), pas de son seul cas ; la règle violée est nommée.
-- `python3 scripts/local_tests.py` sur les tests concernés ; la suite entière et les parcours tournent en CI (le hook
-  Bash refuse une suite entière ici).
+- `python3 scripts/local_tests.py` sur les tests concernés ; les parcours concernés s'y ajoutent par `--journeys` ou
+  un test nommé, aucune CI ne les joue avant la fusion. La suite entière ne tourne qu'à la demande, sur le commit
+  fusionné d'un candidat Mainnet (le hook Bash la refuse ici ; règles communes à tout harness : `AGENTS.md`).
 
 ## 2. Du code (`src/`, `scripts/`) : la revue de justesse
 

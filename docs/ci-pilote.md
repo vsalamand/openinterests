@@ -6,7 +6,9 @@ Le builder met la tête à jour sur la base qu’il va tester et vérifie que le
 `python3 scripts/local_tests.py --base <sha-base>` et les tests nommés par le risque du diff. Pour un parcours
 concerné, il ajoute `--journeys` ou un test de parcours nommé. Il conserve les commandes, les résultats et les
 deux SHA dans le reçu de test. La revue indépendante lit le diff du **même couple**, analyse les cas hors sélection,
-consigne son verdict et identifie sa session. L’équipe utilise Codex pour construire et relire dans deux sessions.
+consigne son verdict et identifie sa session. Le relecteur est une session Claude Opus à contexte neuf, distincte de
+celle du builder ; après une correction, il relit le seul delta ; Codex ne fait pas de revue. Cette règle, comme les
+autres règles de livraison communes à tout harness, s’écrit une fois, dans [`AGENTS.md`](../AGENTS.md).
 Chief vérifie les reçus de ces sessions et constitue le fichier de preuve. Les champs du fichier permettent de
 vérifier le lien entre les deux reçus et la PR. L’autorité des reçus vient de Chief et de sa lecture des sources.
 
@@ -41,6 +43,23 @@ et rejoue la preuve. La revue approuve ensuite la nouvelle paire. Les changement
 `python3 scripts/deliver.py <PR> --proof <json>`. Pour un SHA déjà fusionné, le circuit commence par
 `gh workflow run browser-nightly.yml --ref main -f sha=<sha-fusionné>` et s’appuie sur la fiche
 `scripts/full_suite_green.py <sha-fusionné> --record`.
+
+### Quand la base avance : ré-approbation par `git patch-id`
+
+Chaque fusion dans `main` périme la paire des autres PR prêtes. Le builder actualise sa branche et rejoue la preuve
+locale sur la nouvelle paire. Le relecteur compare ensuite le changement de la PR avant et après :
+
+```sh
+git diff <ancienne-base>...<ancienne-tête> | git patch-id --stable
+git diff <nouvelle-base>...<nouvelle-tête> | git patch-id --stable
+```
+
+Le premier champ de chaque ligne est l’identifiant du changement. S’il est le même, la PR apporte exactement le même
+changement sur la nouvelle base : le relecteur approuve la nouvelle paire sans relire, et son reçu cite les deux
+paires et l’identifiant commun. S’il diffère, il relit le seul delta
+(`git range-diff <ancienne-base>..<ancienne-tête> <nouvelle-base>..<nouvelle-tête>`), puis approuve la nouvelle paire.
+L’identifiant ne dit rien de ce que `main` a apporté entre les deux bases : c’est la preuve locale rejouée sur la
+nouvelle paire qui le couvre.
 
 ## Autorité d’écriture
 
@@ -134,8 +153,8 @@ compte de test. L’Orca intégré affiche la page de connexion et le bureau est
 
 ## Bascule coordonnée par Chief
 
-1. **Avant toute modification de `main` ou de ses protections.** Faire relire les deux commits par une session Codex indépendante
-   et obtenir les mots de Vincent sur la tête qui change les garde-fous. Choisir l’App existante seulement si elle
+1. **Avant toute modification de `main` ou de ses protections.** Faire relire les deux commits par une session indépendante
+   (le relecteur que nomme [`AGENTS.md`](../AGENTS.md)) et obtenir les mots de Vincent sur la tête qui change les garde-fous. Choisir l’App existante seulement si elle
    vérifie la séparation des accès. À défaut, provisionner l’App dédiée. Sur le dépôt de test, configurer
    `Integration` / `pull_request` avec cet ID et prouver les points suivants avec un fichier de workflow inerte
    et un diff de test : bouton de fusion standard et éventuel bouton admin indisponibles pour le compte
@@ -292,7 +311,8 @@ printf 'Confirmed merge %s\n' "$merged"
   le revert confirmé, réactiver les états de workflow exportés et restaurer le check historique strict et
   la restriction de transition dans cet ordre. Si l’App est indisponible, garder la file gelée jusqu’à
   décision de Chief. La sauvegarde, les gardes de service et les fiches de preuve se relisent après tout retour.
-- Budget estimé après bascule, dans un mois avec cinq preuves à 90 min et 50 min de marge de diagnostic,
+- Le budget est de 3 000 minutes facturées par mois (`AGENTS.md`), seul chiffre qui fait règle. Dépense estimée
+  après bascule, dans un mois avec cinq preuves à 90 min et 50 min de marge de diagnostic,
   **500 min** de validation. La sauvegarde consommait 45 min en novembre. Avec ce rythme et une réserve de
   200 min pour les opérations de service, l’ordre de grandeur est **745 min/mois**. Le nombre de preuves et
   la fréquence des opérations manuelles déterminent le réel. Lire la dépense avec le compteur existant après
