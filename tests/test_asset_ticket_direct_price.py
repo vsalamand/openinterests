@@ -378,9 +378,13 @@ def test_the_editor_sits_in_the_ticket_under_its_row_and_stays_there_through_a_r
     #: draws the ticket around the editor, never through it
     p.evaluate("""() => { const ed = document.querySelector('.pm.inl'); window.__oiOut = 0;
       new MutationObserver(ms => ms.forEach(m => m.removedNodes.forEach(n => { if (n === ed || n.contains(ed)) window.__oiOut++; })))
-        .observe(document.body, {childList: true, subtree: true}); }""")
+        .observe(document.body, {childList: true, subtree: true});
+      window.__oiRow = document.querySelector('#oiprep [data-menu=target]').closest('.hr'); }""")
     _read(p, False, data)
+    #: THE BLOCK DRAWN AGAIN FOR REAL (second review pass): its old row gone, a new one in its place, the editor under it
     assert p.evaluate("window.__oiOut") == 0
+    assert p.evaluate("!window.__oiRow.isConnected && document.querySelector('.pm.inl').previousElementSibling"
+                      ".querySelector('[data-menu=target]') !== null")
     got, e = p.evaluate(INL), p.evaluate(ED)
     assert got["row"] == "target" and got["ticket"] and e["value"] == "0.1123" and e["active"] and e["sel"] == [5, 6], (got, e)
     #: THE CHART UNMOVED (C1); CANCEL GIVES THE ROW BACK ITS FOCUS AND LEAVES THE TICKET AS IT WAS
