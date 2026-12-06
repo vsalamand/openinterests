@@ -8,7 +8,11 @@ import pytest
 
 from scripts import pr_says as P
 
-FULL = """**Result.** The asset page waits for its view after a Busy refusal.
+#: THE PATHS BELOW ARE DATA HERE (what a PR says for them), never tested here: this test aims at none of them
+#: (`scripts/local_tests.py`, `aimed_at`)
+NAMES_FILES_AS_DATA = True
+
+FULL ="""**Result.** The asset page waits for its view after a Busy refusal.
 
 **Risk.** No capital path; the asset page's script.
 

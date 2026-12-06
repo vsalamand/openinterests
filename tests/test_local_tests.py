@@ -61,6 +61,51 @@ def test_a_changed_file_outside_src_picks_the_tests_that_read_it_by_name(tmp_pat
     assert {Path(p).name for p in got} == {"test_registry_doc.py", "test_script.py", "test_from_script.py"}
 
 
+def test_a_file_is_also_selected_by_its_full_path_its_parts_its_dotted_name_and_outside_python_in_src(tmp_path):
+    """#1641 (the point it left in this reserved file): `signer.js`, a file of `src/` that is no Python, was tied to no
+    test, the name rule skipping all of `src/`; a full path in one string, a dotted module name, were never read
+    (adversarial review of M2, §3 and detection 1: from the test's syntax tree, never its comments nor docstrings)."""
+    t = tmp_path / "tests"
+    t.mkdir()
+    (t / "test_signer_page.py").write_text("U = '/signer.js'\nJS = 'signer.js'\n")
+    (t / "test_full.py").write_text('P = "scripts/machine/tool_x.py"\n')
+    (t / "test_dotted.py").write_text('M = "scripts.machine.tool_x"\n')
+    (t / "test_parts.py").write_text('P = ROOT / "scripts" / "machine" / "tool_y.py"\n')
+    (t / "test_said_only.py").write_text('"""Reads scripts/machine/tool_x.py."""\n# "scripts/machine/tool_x.py"\n')
+    #: the package that serves it (`tests/test_orders_signer.py`: `from openinterests.orders import signer`)
+    (t / "test_package.py").write_text("from openinterests.orders import signer as SG\n")
+    got = L.concerned(["src/openinterests/orders/signer/signer.js", "scripts/machine/tool_x.py"], tests_dir=t)
+    assert {Path(p).name for p in got} == {"test_signer_page.py", "test_full.py", "test_dotted.py", "test_package.py"}
+    assert {Path(p).name for p in L.concerned(["scripts/machine/tool_y.py"], tests_dir=t)} == {"test_parts.py"}
+    #: a source module of `src/` stays read by its imports, as before: never by a name in a string
+    (t / "test_name_only.py").write_text('X = "app.py"\n')
+    assert "tests/test_name_only.py" not in L.concerned(["src/openinterests/app.py"], tests_dir=t)
+
+
+def test_a_unique_file_name_aims_at_its_file_never_a_shared_one_nor_a_test_of_the_rules(repo):
+    """After #1641 the tests of the Mainnet list load their file by its quoted name (`_load("deliver.py")`): a name no
+    other tracked file bears aims at its file. A name two files share aims at neither. The tests of the delivery rules
+    (`NAMES_FILES_AS_DATA = True`: the selector's links, the guards) name paths as data, never test those files: they
+    aim at nothing."""
+    name, pins = Path(DELIVER).name, L.RISKY[0]
+    repo.commit("files", {DELIVER: "X = 1\n", f"scripts/other/{Path(pins).name}": "a==1\n", pins: "a==1\n",
+                          "tests/test_by_name.py": f'D = _load("{name}")\n',
+                          "tests/test_shared.py": f'R = "{Path(pins).name}"\n',
+                          "tests/test_links.py": f'{L.AS_DATA} = True\nLINKS = (("{DELIVER}", "x"),)\n'})
+    assert L.aimed_at(DELIVER) == ["tests/test_by_name.py"]
+    assert L.aimed_at(pins) == []
+
+
+def test_each_file_of_the_mainnet_list_is_aimed_at_by_the_test_that_reads_it():
+    """The state the third way of M2 starts from, after #1641: each of the six files has a test that reads it, never a
+    test of the delivery rules (`test_selector_links.py`, `test_pr_says.py` say they name files as data)."""
+    got = {p: L.aimed_at(p) for p in L.RISKY}
+    assert all(got.values()), got
+    rules = {"tests/test_selector_links.py", "tests/test_pr_says.py"}
+    assert not {t for aimed in got.values() for t in aimed} & rules, got
+    assert all(L.AS_DATA in L._names_of(L.ROOT / r)[2] for r in rules)
+
+
 def test_a_reference_reaching_a_changed_module_through_a_test_helper_is_picked(tmp_path):
     """A RED CI, 2026-11-25: `test_after_fill_references.py` and `test_roles_references.py` render the trade page through
     other test modules only (`tests.test_trade_page_conditions_reference`, …) — a change to a module they render picked
@@ -288,6 +333,16 @@ def test_the_local_selection_stays_targeted(path, most):
     `tests/` alone keep it near the direct rule — the rest plays in the PR."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
+
+
+@pytest.mark.parametrize("path,most", [("scripts/merge_guard.py", 40), ("tests/test_pr_says.py", 20),
+                                       ("tests/test_selector_links.py", 20)])
+def test_naming_a_file_in_this_script_never_ties_it_to_every_test_that_imports_the_script(path, most):
+    """The CI selection reads a file's names in the text of every file (`ci_select.Graph.named`): a path written in this
+    script's docstring or a list of tests in its code tied that file to every test importing the script — a change of
+    the merge guard selected 265 test files, of the PR guard's test 261 (19 and 12 on main 4b5b897c)."""
+    got = _ci_select().select([path], said=lambda _p: None)
+    assert got != "ALL" and len(got) <= most, len(got)
 
 
 def test_a_document_pays_no_graph_only_the_tests_that_name_it():

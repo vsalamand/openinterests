@@ -64,7 +64,7 @@ these, lists no directory. When a dependency cannot be proven, the file replays 
 rest of what `base...HEAD` requires. ANY UNKNOWN PLAYS THE WHOLE SELECTION, its reason said: no receipt or one in the old
 (empty) format, another selector or environment, a changed path no test is tied to, a rule of every test touched
 (`conftest.py`, `pyproject.toml`, `uv.lock`, `.github/`), a helper of `tests/` or a non-Python source changed, a Python
-file removed. THE MERGE GUARD READS IT (`scripts/merge_guard.py`): no merge without the receipt of the head's tree made
+file removed. THE MERGE GUARD READS IT (main's, beside `merge_when_green.sh`): no merge without the receipt of the head's tree made
 against the reviewed base — the one barrier `git push --no-verify` or a clone without the hook does not skip. The base
 is an input: the same tree controlled against a base that moved records the new base, running only what it newly
 requires. The complete Mainnet proof on the exact merged SHA does not read it.
@@ -261,34 +261,89 @@ def classify(path: str, exists: bool) -> str:
     return "tested" if path.startswith(("src/", "tests/")) else "syntax"
 
 
-def aimed_at(path: str, tests_dir: "Path | None" = None) -> list:
-    """The test files whose code names `path` itself: a string equal to the path (or ending with `/path`) or to its
-    module's dotted name, or an import of that module. Never a comment nor a docstring (adversarial review of M2: a
-    name in a comment tied any test to any file)."""
-    tests_dir = tests_dir or ROOT / "tests"
-    dotted = path[:-3].replace("/", ".") if path.endswith(".py") else None
-    modules = {dotted, Path(path).stem} - {None} if dotted else set()
-    out = []
-    for f in sorted(tests_dir.glob("test_*.py")):
+#: WHAT A TEST'S CODE NAMES, read once per version of the file: `(strings, imported modules)`
+_NAMES: dict = {}
+
+
+def _names_of(f: Path) -> tuple:
+    """The strings of a test's code (never a comment nor a docstring; a path in parts, `ROOT / "a" / "b"`, joined to
+    `a/b`) and the modules it imports — adversarial review of M2 (#1640), detection 1: a name in a comment tied any
+    test to any file."""
+    try:
+        st = f.stat()
+    except OSError:
+        return set(), set(), set()
+    key = (str(f), st.st_mtime_ns, st.st_size)
+    if key not in _NAMES:
+        strings, modules, top = set(), set(), set()
         try:
             tree = ast.parse(f.read_text(errors="replace"))
         except (SyntaxError, ValueError):
-            continue
-        docs = {id(n.body[0].value) for n in ast.walk(tree)
-                if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body
-                and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
-                hit = n.value == path or n.value.endswith("/" + path) or n.value == dotted
-            elif isinstance(n, ast.Import):
-                hit = any(a.name in modules for a in n.names)
-            elif isinstance(n, ast.ImportFrom):
-                hit = n.module in modules or any(f"{n.module}.{a.name}" == dotted for a in n.names)
-            else:
-                continue
-            if hit:
-                out.append(f"tests/{f.name}")
-                break
+            tree = None
+        if tree is not None:
+            #: the module's own top-level names, set to True (`NAMES_FILES_AS_DATA = True`, `AS_DATA`)
+            top = {t.id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
+                   and n.value.value is True for t in n.targets if isinstance(t, ast.Name)}
+            docs = {id(n.body[0].value) for n in ast.walk(tree)
+                    if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body
+                    and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
+                    strings.add(n.value)
+                elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div):
+                    parts, at = [], n
+                    while isinstance(at, ast.BinOp) and isinstance(at.op, ast.Div):
+                        parts.append(at.right)
+                        at = at.left
+                    parts.append(at)
+                    words = [p.value for p in reversed(parts) if isinstance(p, ast.Constant) and isinstance(p.value, str)]
+                    if len(words) > 1:
+                        strings.add("/".join(words))
+                elif isinstance(n, ast.Import):
+                    modules |= {a.name for a in n.names}
+                elif isinstance(n, ast.ImportFrom) and n.module:
+                    modules |= {n.module} | {f"{n.module}.{a.name}" for a in n.names}
+        if len(_NAMES) > 4096:
+            _NAMES.clear()
+        _NAMES[key] = (strings, modules, top)
+    return _NAMES[key]
+
+
+def names_path(names: tuple, path: str) -> bool:
+    """These names (`_names_of`) name `path` itself: its full path in a string or in parts (or a longer path ending
+    with it), its module's dotted name, or an import of that module (a script also by its own name)."""
+    strings, modules = names[0], names[1]
+    dotted = path[:-3].replace("/", ".") if path.endswith(".py") else None
+    if path in strings or any(s.endswith("/" + path) for s in strings) or (dotted and dotted in strings):
+        return True
+    stem = Path(path).stem if path.startswith("scripts/") and dotted else None
+    #: A FILE OF A PACKAGE OF `src/` THAT IS NO PYTHON (`signer.js`): the package that serves it, imported
+    package = str(Path(path[4:]).parent).replace("/", ".") if path.startswith("src/") and not dotted else None
+    return bool(modules & ({dotted, stem, package} - {None}))
+
+
+#: A TEST OF THE DELIVERY RULES SAYS SO ITSELF (`NAMES_FILES_AS_DATA = True` at its top): it names paths as data (the
+#: selector's links, a classification, a reserved list), never tests those files — it aims at nothing. Never a list of
+#: test files here, not even in a comment: the CI selection reads this file's text, and a test named in it was tied to
+#: every test importing this script (a change of the PR guard's own test went from no render test to 261 files)
+AS_DATA = "NAMES_FILES_AS_DATA"
+
+
+def aimed_at(path: str, tests_dir: "Path | None" = None) -> list:
+    """The test files whose code names `path` itself (`names_path`), or its file name between quotes when no other
+    tracked file bears it (#1641: `_load("deliver.py")`); never a test of the delivery rules (`AS_DATA`)."""
+    tests_dir = tests_dir or ROOT / "tests"
+    name = Path(path).name
+    try:
+        bearers = [p for p in _git("ls-files", "-z").split("\0") if p and Path(p).name == name]
+    except subprocess.CalledProcessError:
+        bearers = []
+    unique = bearers == [path]
+    out = []
+    for f in sorted(tests_dir.glob("test_*.py")):
+        names = _names_of(f)
+        if AS_DATA not in names[2] and (names_path(names, path) or (unique and name in names[0])):
+            out.append(f"tests/{f.name}")
     return out
 
 
@@ -486,10 +541,13 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
     #: A FILE OUTSIDE `src/` IS READ BY NAME, NOT IMPORTED (a red CI, 2026-11-30: a `docs/BRIQUES.md` row failed
     #: `test_briques_registry.py`, which the targeted run never picked): the tests naming its file in a string, and,
     #: for a script, those importing it by its module name
-    named = []
+    named, read = [], []
     for p in paths:
-        if p.startswith("src/") or (p.startswith("tests/") and (p.endswith(".py") or p.startswith("tests/fixtures/"))):
+        #: A FILE OF `src/` THAT IS NO PYTHON (`signer.js`, #1641) is read by name too; a module, by its imports
+        if (p.startswith("src/") and p.endswith(".py")) or (
+                p.startswith("tests/") and (p.endswith(".py") or p.startswith("tests/fixtures/"))):
             continue
+        read.append(p)
         name = Path(p).name
         named.append(re.compile(rf"""["']{re.escape(name)}["']"""))
         if p.startswith("scripts/") and name.endswith(".py"):
@@ -498,7 +556,8 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
     if named:
         for f in sorted(tests_dir.glob("test_*.py")):
             text = f.read_text(errors="replace")
-            if any(r.search(text) for r in named):
+            #: ALSO A FULL PATH, A PATH IN PARTS, A DOTTED NAME, read on the syntax tree (#1641; review of M2, §3)
+            if any(r.search(text) for r in named) or any(names_path(_names_of(f), p) for p in read):
                 picked.add(f"tests/{f.name}")
     patterns = []
     for p in paths:

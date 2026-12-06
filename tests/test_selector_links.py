@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import local_tests  # noqa: E402
 
+#: THE FILES BELOW ARE DATA HERE, never tested here: this test aims at none of them (`local_tests.aimed_at`)
+NAMES_FILES_AS_DATA = True
+
 #: (the file, the test that reads it)
 LINKS = (
     ("scripts/deliver.py", "tests/test_deliver.py"),

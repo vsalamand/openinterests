@@ -8,7 +8,7 @@ CI used to discover what a local run would have shown). Claude Code's PreToolUse
 A `git push` is refused (exit 2, the reason on stderr, which Claude reads) unless `scripts/local_tests.py` passed on
 the exact tree pushed: it leaves a receipt named after that tree under `STAMPS` when it exits 0, read here by its own
 reader (`local_tests.receipt_of`: an empty or foreign file proves nothing). A push is a convenience; the barrier is the
-merge (`scripts/merge_guard.py`), which reads the same receipt for the head's tree and the reviewed base. A push that only deletes
+merge (main's merge guard), which reads the same receipt for the head's tree and the reviewed base. A push that only deletes
 a ref, or a push from a repository without `scripts/local_tests.py` (the reviews' repository), goes. A CI job rerun
 by hand (`gh run rerun`) is refused: a flaky test is made deterministic, never rerun (skill `livraison`, §5). The hook never
 blocks on its own failure: unreadable input, a tree it cannot resolve, it lets the command go (exit 0). Python 3.9:
