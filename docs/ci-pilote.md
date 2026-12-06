@@ -7,7 +7,7 @@ Le builder met la tête à jour sur la base qu’il va tester et vérifie que le
 concerné, il ajoute `--journeys` ou un test de parcours nommé. Il conserve les commandes, les résultats et les
 deux SHA dans le reçu de test. La revue indépendante lit le diff du **même couple**, analyse les cas hors sélection,
 consigne son verdict et identifie sa session. Le relecteur est une session Claude Opus à contexte neuf, distincte de
-celle du builder ; après une correction, il relit le seul delta ; Codex ne fait pas de revue. Cette règle, comme les
+celle du builder ; après une correction, il relit le seul delta ; Codex ne fait pas cette revue. Cette règle, comme les
 autres règles de livraison communes à tout harness, s’écrit une fois, dans [`AGENTS.md`](../AGENTS.md).
 Chief vérifie les reçus de ces sessions et constitue le fichier de preuve. Les champs du fichier permettent de
 vérifier le lien entre les deux reçus et la PR. L’autorité des reçus vient de Chief et de sa lecture des sources.
