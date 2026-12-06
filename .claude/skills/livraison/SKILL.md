@@ -13,9 +13,9 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 - Un worktree caché depuis `origin/main` (`git worktree add .claude/worktrees/<nom> -b <branche> origin/main`) ; le
   clone visible reste sur `main`. Jamais `git stash` nu, jamais `git checkout` pour annuler : commiter d'abord.
 - Le test d'abord : il échoue sans le changement, puis passe. Localement, seulement `python3 scripts/local_tests.py`
-  (ciblé, un processus ; les fichiers de test que le changement modifie y tournent entiers, parcours compris) ; les
-  autres parcours concernés s'y ajoutent par `--journeys`, aucune CI ne les joue avant la fusion, et la suite entière
-  ne tourne qu'à la demande, sur le commit fusionné d'un candidat Mainnet. Aucune poussée sans lui : le hook
+  (ciblé, quatre processus au plus ; les tests navigateur des fichiers concernés y tournent d'office : un test changé
+  en entier, et un test par fichier tiré par hachage stable, dits avec le chemin qui les concerne), aucune CI ne les
+  joue avant la fusion, et la suite entière ne tourne qu'à la demande, sur le commit fusionné d'un candidat Mainnet. Aucune poussée sans lui : le hook
   `scripts/push_guard.py` et le hook git `pre-push` (`AGENTS.md`) refusent un `git push` dont l'arbre n'a pas été vert
   sous `local_tests.py` (Vincent, 2026-11-29 : « de l'assurance et un système automatique »).
 - La preuve selon le risque :
@@ -35,7 +35,7 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 ## 2. Regrouper, et ménager la CI et ce Mac
 
 Une PR ordinaire joue les tests concernés sur le Mac avec `python3 scripts/local_tests.py --base <sha-base>`,
-en priorité basse et à un processus. Le relecteur indépendant approuve les SHA complets de tête et de base.
+en priorité basse et sur quatre processus au plus. Le relecteur indépendant approuve les SHA complets de tête et de base.
 Une PR qui attend Vincent porte `stop`. Les PR prêtes qui touchent les mêmes fichiers se regroupent en une PR
 d’intégration (`integration/<lot>`). La preuve complète est réservée à un candidat Mainnet fusionné.
 
