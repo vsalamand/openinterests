@@ -28,8 +28,9 @@ protection coûte moins que le sinistre qu'elle évite.
   une PR de correctif porte « **Cause.** », une nouvelle source, un collecteur ou un service « **Framing.** » (`pr_says.py`).
 - Un défaut corrigé devient un test de sa famille (chiffres divergents entre surfaces, navigation qui saute, lien sans
   destination, aperçu inutilisable), pas de son seul cas ; la règle violée est nommée.
-- `python3 scripts/local_tests.py` sur les tests concernés ; la suite entière et les parcours tournent en CI (le hook
-  Bash refuse une suite entière ici).
+- `python3 scripts/local_tests.py` sur les tests concernés ; les parcours concernés s'y ajoutent par `--journeys` ou
+  un test nommé, aucune CI ne les joue avant la fusion. La suite entière ne tourne qu'à la demande, sur le commit
+  fusionné d'un candidat Mainnet (le hook Bash la refuse ici ; règles communes à tout harness : `AGENTS.md`).
 
 ## 2. Du code (`src/`, `scripts/`) : la revue de justesse
 
@@ -37,9 +38,10 @@ Un relecteur à contexte neuf, en lecture seule, sur la tête livrée (Vincent, 
 un relecteur qui n'a pas vu le code s'écrire, ses outils limités par Claude Code). Le modèle est fixé dans sa définition :
 - le code du produit, les scripts, les workflows : `/code-review` (skill `code-review`, sous-agent neuf, Opus) ;
 - un cadrage ou un texte : l'agent `relecteur` (`.claude/agents/relecteur.md`, Opus), le diff écrit dans un fichier ;
-- la routine (documents, tests seuls, petits changements) : l'agent `relecteur-routine` (Sonnet).
-Codex reste un second avis facultatif, d'un autre fournisseur, quand il est disponible
-(`python3 scripts/codex_review.py code …`, seul le code 0 compte).
+- pendant l'itération, une relecture intermédiaire de routine (documents, tests seuls, petits changements) : l'agent
+  `relecteur-routine` (Sonnet).
+La revue indépendante avant fusion se fait avec Claude Opus. Sonnet est permis pour les relectures intermédiaires de
+routine pendant l'itération. Codex ne relit pas. (La même règle, pour tout harness : `AGENTS.md`.)
 
 - Demander la justesse, pas le style : un relecteur à qui l'on demande des problèmes en trouvera toujours (Anthropic,
   best-practices).
@@ -50,8 +52,7 @@ Codex reste un second avis facultatif, d'un autre fournisseur, quand il est disp
 ## 3. Ce qui touche la colonne de droite (ordres, signature, clés, capital, isolation des comptes, Mainnet)
 
 - Revue adverse ciblée sur les garanties annoncées, seulement ici : l'agent `relecteur-adverse`
-  (`.claude/agents/relecteur-adverse.md`, Fable), le diff et les garanties écrits dans un fichier. Codex adverse en
-  second avis facultatif.
+  (`.claude/agents/relecteur-adverse.md`, Fable), le diff et les garanties écrits dans un fichier.
   Deux passes au plus ; un constat qui revient au même endroit renvoie au cadrage avant toute correction.
 - Skill `verification-contradictoire` avant de présenter.
 - Ce qu'exécute Testnet : les mutations ciblées du défaut tuées — `scripts/mutate_execution.py --check` vérifie

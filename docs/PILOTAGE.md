@@ -152,9 +152,10 @@ où chaque phase commence.
 
 **Vincent** : les décisions du §4 ; les gestes de son wallet pour les essais signés ; les validations d'écrans, sur une
 page publiée, jamais dans GitHub. **Claude, builder (Opus)** construit, fusionne — un lot, une fusion — et déploie sur
-Testnet dans les bornes de `CLAUDE.md` (« Ce qui revient à Vincent »), sans revenir pour un choix ordinaire. **Codex** tient les revues de code et les revues adverses,
-lancé par `scripts/codex_review.py`. **Fable**, avec parcimonie (forfait depuis le 2026-11-20) : seulement les sujets
-sensibles et complexes, en amont. **ChatGPT** : revue en lecture seule, à la demande de Vincent, depuis
+Testnet dans les bornes de `CLAUDE.md` (« Ce qui revient à Vincent »), sans revenir pour un choix ordinaire. La revue indépendante avant fusion se fait avec
+Claude Opus. Sonnet est permis pour les relectures intermédiaires de routine pendant l'itération. Codex ne relit pas.
+**Fable**, avec parcimonie (forfait depuis le 2026-11-20) : seulement les sujets sensibles et complexes, en amont, et la
+revue adverse de ce qui touche la colonne de Vincent (skill `qualite`, §3). **ChatGPT** : revue en lecture seule, à la demande de Vincent, depuis
 `openinterests-reviews`.
 
 **Choix du modèle (règle Vincent, 2026-09-01).** Claude ne peut pas changer son propre modèle : `/model` est une

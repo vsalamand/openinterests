@@ -11,8 +11,7 @@ le skill `qualite`, §1 « Ce que vaut une preuve », qui fait foi. Elle n'autor
 du skill `livraison`, §5 : l'agent merge lui-même, sans jamais le proposer à Vincent.
 
 Pour les ordres, le capital, les autorisations et l'isolation, la revue indépendante qui suit est celle de l'agent
-`relecteur-adverse` (Fable), ciblée sur les garanties listées ici (skill `qualite`, §3) ; Codex adverse en second avis
-facultatif.
+`relecteur-adverse` (Fable), ciblée sur les garanties listées ici (skill `qualite`, §3).
 
 **Proportion.** La profondeur suit le risque (skill `livraison`, §1, les trois niveaux) : un affichage sans état, une
 passe sur les affirmations du bilan ; ce qui envoie, modifie ou annule des ordres, ou touche le capital, les cinq

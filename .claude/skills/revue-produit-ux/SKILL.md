@@ -231,7 +231,7 @@ les budgets et limites du mandat. Consigne type : [revue-independante.md](refere
 
 Le relecteur est celui du skill `qualite` (§2 et §3, qui font foi) : l'agent `relecteur` au cadrage et sur un texte,
 `/code-review` sur du code, l'agent `relecteur-adverse` pour les ordres, le capital, les autorisations et l'isolation.
-Codex reste un second avis facultatif (`python3 scripts/codex_review.py …`, seul le code 0 compte). La sortie se garde dans le dossier de revue ; `REVIEW.md` et la PR disent l'outil, la tête, l'issue
+La sortie se garde dans le dossier de revue ; `REVIEW.md` et la PR disent l'outil, la tête, l'issue
 et le sort des constats.
 
 - **Ce qu'il reçoit :** le besoin de l'utilisateur, les décisions ratifiées, le mandat et les sources d'autorité, les

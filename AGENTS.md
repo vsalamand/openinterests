@@ -1,0 +1,60 @@
+# OpenInterests: delivery rules for every agent and every shell
+
+These rules hold whatever drives the work: Claude Code, Codex, Cursor, Orca, a human shell. `CLAUDE.md` imports this
+file and adds what is specific to Claude Code. Answer Vincent in French; code, commits and documents in English.
+
+## Set up, once per clone
+
+    sh scripts/install_hooks.sh
+
+It copies a relay into the clone's own hooks folder, shared by its worktrees. Whatever the harness, a push then runs
+the `.githooks/pre-push` of the worktree that pushes, hence `scripts/local_tests.py --pre-push`: a stamped tree goes,
+the tree checked out is controlled on the spot, any other is refused. Orca runs the installation when it creates a
+workspace (`orca.yaml`); any other clone runs it by hand. A worktree whose branch predates `.githooks/` has no hook
+yet: rebase it on `main`, or merge `main` into it.
+
+## The loop
+
+- Before coding: the expected behaviour, the test that proves it, the path to the push. A change of a screen starts
+  from a mock-up Vincent has validated, before any screen code.
+- At each correction: reproduce the defect with the shortest test that can fail, fix, run that test again. After a
+  failure, reproduce the exact case before running a larger selection again.
+- Before pushing, one command, and no other path to a push: `python3 scripts/local_tests.py` (add `--journeys` when the
+  change concerns a journey: the command names those it left out). It runs the tests concerned in one process at low
+  priority and, green, stamps the tree under `~/.cache/openinterests/local-green/`: only a stamped tree is pushed.
+- No GitHub Actions job tests a push or a pull request (`backup.yml` runs daily, `envsync.yml` on a push of
+  `deploy/.envsync`; the rest waits for a dispatch). A red test is made deterministic and fixed, not run again.
+- A real Testnet trial is for effects observable at the exchange: combine the gestures on one position and check the
+  clean-up once, at the end (`.claude/skills/deployer-testnet/SKILL.md`).
+
+## Review and merge
+
+- The independent review before a merge is done by Claude Opus. Sonnet is allowed for routine intermediate rereads
+  during the iteration. Codex does not review. The reviewer is a fresh session that did not write the change: it reads
+  the ready head and its base, then only the delta after a correction. The adversarial pass by Fable stays where the
+  repository already requires it (`.claude/skills/qualite/SKILL.md`, §3).
+- The only path of a merge, from the trusted clone on the merge machine:
+
+      /Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <PR> --proof <file> [--ratified "<his words>" --ratified-head <sha>]
+
+  The proof file (head, base, test and review receipts), what the pull request says and the re-approval
+  by `git patch-id` when the base moves: `docs/ci-pilote.md`. No `gh pr merge` by hand, no `--admin`, no push to `main`.
+
+## What belongs to Vincent
+
+The list is in `CLAUDE.md`, « Ce qui revient à Vincent »: the capital contract, validated screens, keys and secrets,
+spending, deletion of data, opening or closing trading, the guardrails. A pull request that touches it is held by the
+merge script until his words. Everything else is done without asking, then said.
+
+A destructive gesture on Mainnet (data deleted, a service stopped or restarted, the GO file, the trading switch or a
+key written, a secret read, a commit outside `main` installed) waits for Vincent's explicit agreement in the
+conversation. Claude Code enforces it (`scripts/mainnet_guard.py`); no other harness does: there it rests on this line.
+
+## Budget and limits
+
+- 3,000 billed GitHub Actions minutes per month; `python3 scripts/actions_minutes.py budget` before any dispatch.
+- `scripts/local_tests.py` runs on Vincent's Mac only (its `uv` path is fixed), and the stamps live on that machine.
+- A receipt is reused only in the environment that wrote it: the first control from another harness (`OI_VPS` is set
+  under Claude Code only) replays the whole selection inside `git push`, 1 to 19 minutes as measured.
+- The hook gives an earlier answer, no more: it needs the installation, and `--no-verify` skips it. The merge is the
+  barrier common to every harness, and today it checks the proof's declared verdicts, not the stamp.
