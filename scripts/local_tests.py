@@ -36,7 +36,14 @@ file removed, extra arguments. The merge guard and the complete Mainnet proof on
 
 THE PREFLIGHT (seconds, before any test): the interpreter, pytest, Playwright and Pillow of the run's own environment
 (`uv run --with …`, as CI's proof installs them), the package importable, Chromium launched. A browser test skips without
-Playwright: a missing browser would be stamped green, so the preflight refuses (exit 2) instead.
+Playwright: a missing browser would be stamped green, so the preflight refuses (exit 2) instead. The versions are not
+pinned, as the proof's are not: a new release uv resolves (pytest, Playwright, any installed distribution) changes `env`
+and the next run plays the whole selection once, the keys that changed said — kept, never pinned apart from the proof.
+A stamp folder this run cannot write (Codex's `workspace-write` sandbox) is said before the tests; green, the run then
+exits 1, not stamped.
+
+WHERE IT RUNS: this Mac, the merge machine (`UV` is its uv; the stamps the push guard reads are its own). Elsewhere the
+preflight refuses: no uv there.
 
 Exit: pytest's; 0 when nothing is concerned and nothing under `src/` or `tests/` changed, 1 when something there did and
 no test is tied to it (never stamped); 2 when git or the preflight fails; with `--references`, 1 when a pinned page
@@ -335,6 +342,19 @@ def stamp(name: "str | None", stamps: "Path | None" = None, receipt: "dict | Non
         part.replace(stamps / name)
 
 
+def unwritable(stamps: "Path | None" = None) -> str:
+    """Why the stamp folder cannot be written here, or '' (Codex's `workspace-write` sandbox refuses it, read on
+    2026-12-06: « Operation not permitted »)."""
+    stamps = stamps or STAMPS
+    try:
+        stamps.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=stamps, prefix=".probe."):
+            pass
+    except OSError as error:
+        return f"{stamps} is not writable here ({error.strerror or error})"
+    return ""
+
+
 def receipt_of(name: str, stamps: "Path | None" = None) -> "tuple[dict | None, str]":
     """`(receipt, '')` for the tree `name`, or `(None, why it proves nothing)`: absent, unreadable, the old empty
     format, another tree."""
@@ -514,6 +534,10 @@ def main(argv=None) -> int:
         print(f"local tests: {mode}")
     if a.dry:
         return 0
+    #: A RUN THAT CANNOT BE STAMPED, said before its minutes are spent (a sandbox: the run still gives its feedback)
+    blocked = "" if pins or not before else unwritable()
+    if blocked:
+        print(f"local tests: this run will not be stamped: {blocked}", file=sys.stderr)
 
     def run(files: list, env: dict, journeys: bool = a.journeys) -> int:
         return pytest_run(command(files, journeys=journeys, extra=a.extra), env)
@@ -534,8 +558,13 @@ def main(argv=None) -> int:
         if code == 0 and before and tree() == before:
             whole = files if a.journeys else sorted(set(mine) | (set(reused) & set(own)))
             base = _git("rev-parse", "--verify", "--end-of-options", f"{a.base}^{{commit}}")
-            stamp(before, receipt={"version": 1, "tree": before, "base": base, "since": since, "files": sorted(files),
-                           "whole": sorted(whole), "journeys": a.journeys, "selector": selector(), "env": env})
+            try:
+                stamp(before, receipt={"version": 1, "tree": before, "base": base, "since": since,
+                                       "files": sorted(files), "whole": sorted(whole), "journeys": a.journeys,
+                                       "selector": selector(), "env": env})
+            except OSError as error:
+                print(f"local tests: green, NOT stamped: {error}", file=sys.stderr)
+                return 1
             print(f"stamped: tree {before[:8]} passed — it may be pushed")
         return code
     code, pages = pinned_pages(run, files, keep=a.repin)

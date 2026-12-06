@@ -307,6 +307,9 @@ class Repo:
         self.runs = []
         return L.main(["--base", self.base, *argv])
 
+    def stamped(self) -> list:
+        return sorted(p.name for p in self.stamps.iterdir()) if self.stamps.exists() else []
+
     def receipt(self) -> dict:
         return json.loads((self.stamps / self.git("rev-parse", "HEAD^{tree}")).read_text())
 
@@ -458,6 +461,21 @@ def test_the_push_guard_reads_the_new_stamp_as_it_read_the_old(repo):
     assert push_guard.refused("git push origin feature", str(repo.root), stamps=repo.stamps)
 
 
+def test_a_stamp_folder_the_run_cannot_write_is_said_first_and_a_green_run_exits_1(repo, capsys):
+    """Read on 2026-12-06: Codex's `workspace-write` sandbox refuses `~/.cache/openinterests/local-green`
+    (« Operation not permitted »); the run crashed after its tests. Said before the tests; green, exit 1, no stamp."""
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    repo.stamps.mkdir()
+    repo.stamps.chmod(0o500)
+    try:
+        assert repo.main() == 1
+    finally:
+        repo.stamps.chmod(0o700)
+    err = capsys.readouterr().err
+    assert "will not be stamped" in err and "green, NOT stamped" in err
+    assert repo.ran() and not list(repo.stamps.iterdir())
+
+
 def test_a_test_that_lists_a_directory_is_never_reused_across_a_change(repo):
     """A test that globs reads files no name ties to it: across any change it runs again."""
     repo.commit("lister", {"tests/test_lists.py": "from openinterests import a\nimport pathlib\n"
@@ -509,7 +527,7 @@ def test_a_red_run_stamps_nothing(repo):
     repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
     repo.code = 1
     assert repo.main() == 1
-    assert not repo.stamps.exists()
+    assert not repo.stamped()
 
 
 def test_a_changed_source_no_test_is_tied_to_is_never_stamped(repo, capsys):
@@ -517,7 +535,7 @@ def test_a_changed_source_no_test_is_tied_to_is_never_stamped(repo, capsys):
     repo.commit("orphan", {"src/openinterests/orphan.py": "X = 1\n"})
     assert repo.main() == 1
     assert "no test is tied to src/openinterests/orphan.py" in capsys.readouterr().err
-    assert not repo.stamps.exists()
+    assert not repo.stamped()
 
 
 def test_a_document_only_branch_is_still_stamped_without_tests(repo):
@@ -535,7 +553,7 @@ def test_a_refused_preflight_runs_nothing_and_stamps_nothing(repo, monkeypatch, 
     repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
     assert repo.main() == 2 and repo.runs == []
     assert "preflight refused, nothing run: Chromium" in capsys.readouterr().err
-    assert not repo.stamps.exists()
+    assert not repo.stamped()
 
 
 def test_the_run_installs_what_the_browser_tests_need_as_the_proof_does():
