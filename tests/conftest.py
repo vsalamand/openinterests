@@ -222,6 +222,25 @@ def _waits_without_eval():
 _waits_without_eval()
 
 
+#: HOW OFTEN A TEST'S SERVER LOOKS FOR ITS STOP, in seconds (lot C, measured on #1634's first pass, 2026-12-06: 340 s of
+#: 597 s were teardowns — `socketserver`'s loop looks every half second by default and `shutdown()` waits for that look,
+#: 477 teardowns of half a second and 99 of a whole one). The loop is the standard library's, served as before; only the
+#: wait before a stop is seen changes. An interval a caller names is kept (`tests/test_servers_stop_at_once.py`)
+SERVER_POLL = 0.02
+
+
+def _servers_stop_when_asked():
+    import socketserver
+    serve = socketserver.BaseServer.serve_forever
+
+    def serve_forever(self, poll_interval=None):
+        return serve(self, SERVER_POLL if poll_interval is None else poll_interval)
+    socketserver.BaseServer.serve_forever = serve_forever
+
+
+_servers_stop_when_asked()
+
+
 #: A JOURNEY NEVER READS HYPERLIQUID ITSELF (PR #1436's CI, 2026-11-19: `test_the_close_review_estimates_its_net_…`
 #: failed twice — the scene's mark 10.6 overwritten by Testnet's real AVAX ≈ 7.03). Tests abort outside HTTP with
 #: `page.route`, but a WebSocket is not a request a route sees: the live price stream (`ui.py` `stream`, per dex since
