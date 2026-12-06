@@ -357,7 +357,11 @@ def test_the_stamp_is_a_receipt_saying_what_it_proves(repo):
     got = repo.receipt()
     assert got["version"] == 1 and got["tree"] == repo.git("rev-parse", "HEAD^{tree}") and got["base"] == repo.base
     assert got["files"] == ["tests/test_a.py", "tests/test_page_references.py"] and got["journeys"] is False
-    assert got["env"] == ENV and set(got["selector"]) == set(L.SELECTOR) and got["since"] is None
+    assert {k: v for k, v in got["env"].items() if k != "vars"} == {k: v for k, v in ENV.items() if k != "vars"}
+    assert set(got["selector"]) == set(L.SELECTOR) and got["since"] is None
+    #: MEASURED (n12): when it started and ended, how long each part took, what it ran
+    assert got["started"] <= got["ended"] and got["started"].endswith("Z") and got["ran"] == 2
+    assert set(got["seconds"]) == {"preflight", "selection", "tests", "total"} and got["mode"].startswith("complete")
 
 
 def test_a_naming_commit_plays_only_the_references_and_their_harness(repo, capsys):
@@ -514,13 +518,142 @@ def test_a_file_whose_import_closure_reaches_the_change_is_never_reused(repo):
     assert repo.ran() == {"tests/test_b.py", "tests/test_c.py"}
 
 
-def test_extra_arguments_reuse_nothing_and_stamp_nothing(repo, capsys):
+# -- the slow path refused by the tooling (Vincent, 2026-12-06: « Il ne doit pas être possible de garder les process de
+# livraison lents et longs ») ---------------------------------------------------------------------------------------------
+
+def test_extra_arguments_are_refused_nothing_run(repo, capsys):
+    """Extra arguments played the whole selection, unstamped: the slow path a caller could choose. Refused."""
     _first_green(repo)
     repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
     capsys.readouterr()
-    assert repo.main("--", "-k", "x") == 0
-    assert "complete: extra arguments" in capsys.readouterr().out
+    assert repo.main("--", "-k", "x") == 2 and repo.runs == []
+    assert "refused, extra arguments" in capsys.readouterr().err
     assert not (repo.stamps / repo.git("rev-parse", "HEAD^{tree}")).exists()
+
+
+@pytest.mark.parametrize("name", L.FORCING)
+def test_a_variable_that_changes_the_run_unrecorded_is_refused(repo, monkeypatch, capsys, name):
+    monkeypatch.setenv(name, "-k x")
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    assert repo.main() == 2 and repo.runs == []
+    assert f"refused, {name} set" in capsys.readouterr().err
+
+
+def test_a_control_whose_inputs_did_not_change_is_refused_and_names_its_receipt(repo, capsys):
+    """Nothing changed since the receipt of this tree: nothing runs again, the receipt is named and left as it was."""
+    _first_green(repo)
+    first = repo.receipt()
+    capsys.readouterr()
+    assert repo.main() == 0 and repo.runs == []
+    err = capsys.readouterr().err
+    assert "refused, nothing changed since the receipt" in err and str(repo.stamps / first["tree"]) in err
+    assert repo.receipt() == first
+
+
+def test_since_cannot_force_the_whole_selection(repo, capsys):
+    """`--since` a commit without a receipt only adds a candidate: HEAD's line still gives its receipt."""
+    _first_green(repo)
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    capsys.readouterr()
+    assert repo.main("--since", repo.base) == 0
+    assert "delta since" in capsys.readouterr().out and repo.runs == []
+
+
+def test_the_best_receipt_on_head_s_line_is_found_beyond_the_parent(repo, capsys):
+    """Two commits since the last control: the receipt of HEAD~2 still serves."""
+    _first_green(repo)
+    green = repo.git("rev-parse", "HEAD")
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    repo.commit("test only", {"tests/test_a.py": "from openinterests import a\nX = 2\n"})
+    capsys.readouterr()
+    assert repo.main() == 0
+    assert repo.runs == [(["tests/test_a.py"], True)] and f"delta since {green[:8]}" in capsys.readouterr().out
+
+
+def test_only_a_variable_the_code_reads_is_an_input(repo, monkeypatch, capsys):
+    """A variable no file reads cannot force the whole selection; one the code reads is an input of the run."""
+    repo.commit("a reads", {"src/openinterests/a.py": "import os\nA = os.environ.get('OI_NETWORK_X')\n"})
+    assert repo.main() == 0
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    monkeypatch.setenv("OI_NOBODY_READS_ME", "1")
+    capsys.readouterr()
+    assert repo.main() == 0 and "delta since" in capsys.readouterr().out
+    repo.commit("doc", {"docs/NOTE.md": "note 3\n"})
+    monkeypatch.setenv("OI_NETWORK_X", "testnet")
+    assert repo.main() == 0 and "the environment changed" in capsys.readouterr().out
+
+
+# -- every control measured (n12) -----------------------------------------------------------------------------------------
+
+def test_every_control_says_its_duration_against_the_target(repo, capsys):
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    assert repo.main() == 0
+    last = capsys.readouterr().err.splitlines()[-1]
+    assert last.startswith("local tests: control took") and "within the 5 min target (complete: no receipt" in last
+
+
+def test_over_the_target_the_control_says_why(repo, monkeypatch, capsys):
+    """Over the target: the whole selection and its reason, the files run, whole ones, each part's duration."""
+    monkeypatch.setattr(L, "TARGET", -1)
+    repo.commit("a and its test", {"src/openinterests/a.py": "A = 2\n",
+                                   "tests/test_a.py": "from openinterests import a\nX = 2\n"})
+    assert repo.main() == 0
+    err = capsys.readouterr().err
+    assert "OVER the" in err and "complete: no receipt" in err and "2 file(s) run, 1 whole with their journeys" in err
+    assert "preflight" in err and "selection" in err and "tests" in err
+
+
+def test_a_refused_control_is_measured_too(repo, capsys):
+    assert repo.main("--", "x") == 2
+    assert "local tests: control took" in capsys.readouterr().err
+
+
+# -- git's pre-push hook: the fast path, whatever drives git --------------------------------------------------------------
+
+def _push(repo, monkeypatch, *shas) -> int:
+    lines = "".join(f"refs/heads/feature {s} refs/heads/feature {'0' * 40}\n" for s in shas)
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(lines))
+    repo.runs = []
+    return L.main(["--pre-push", "--base", repo.base])
+
+
+def test_the_hook_lets_a_stamped_tree_go_without_running_anything(repo, monkeypatch, capsys):
+    _first_green(repo)
+    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 0 and repo.runs == []
+    assert "already stamped" in capsys.readouterr().err
+
+
+def test_the_hook_controls_the_tree_checked_out_on_the_fast_path_then_lets_it_go(repo, monkeypatch):
+    _first_green(repo)
+    repo.commit("name his words", {"tests/fixtures/web/VALIDATED.json": '{"ok": 1}\n'})
+    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 0
+    assert repo.ran() == {"tests/test_page_references.py", "tests/test_harness_rules.py"}
+    assert (repo.stamps / repo.git("rev-parse", "HEAD^{tree}")).exists()
+
+
+def test_the_hook_refuses_a_red_control(repo, monkeypatch, capsys):
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    repo.code = 1
+    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 1
+    assert "push refused" in capsys.readouterr().err
+
+
+def test_the_hook_refuses_an_unstamped_tree_that_is_not_checked_out(repo, monkeypatch, capsys):
+    other = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    repo.commit("more", {"src/openinterests/a.py": "A = 3\n"})
+    assert _push(repo, monkeypatch, other) == 1 and repo.runs == []
+    assert "is not the tree checked out here" in capsys.readouterr().err
+
+
+def test_the_hook_refuses_a_working_tree_that_is_not_the_tree_pushed(repo, monkeypatch, capsys):
+    head = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    (repo.root / "src/openinterests/a.py").write_text("A = 9\n")              # uncommitted: the tests would see it
+    assert _push(repo, monkeypatch, head) == 1 and repo.runs == []
+    assert "is not the tree checked out here" in capsys.readouterr().err
+
+
+def test_the_hook_lets_a_deletion_go(repo, monkeypatch):
+    assert _push(repo, monkeypatch, "0" * 40) == 0 and repo.runs == []
 
 
 def test_a_red_run_stamps_nothing(repo):

@@ -4,21 +4,36 @@ mon Mac avant chaque poussée : conserve les tests locaux ciblés, à un process
 complets en CI » ; « Ne reporte pas la consommation sur des suites complètes systématiques sur mon Mac ou sur le VPS »).
 
     python3 scripts/local_tests.py [--base origin/main] [--since <commit>] [--journeys] [--repin | --references] [--dry]
-                                   [-- <extra args>]
+    python3 scripts/local_tests.py --pre-push            git's pre-push hook, the refs git pushes on stdin
 
 The tests a change concerns: the test files it changes, those that import a source module it changes
 (`openinterests.a.b.c`, or `from openinterests.a.b import c`), and those importing it through the helpers of
 `tests/` that are no test module, at any depth (`scripts/ci_select.py`'s import graph, read by Python 3.12: the Mac's
-`python3` runs this script again under it). Supplement the selection with named tests when the change calls for them.
-`--journeys` adds browser tests (`-m journey`, `-m render`); the command reports journeys left out.
+`python3` runs this script again under it). `--journeys` adds browser tests (`-m journey`, `-m render`); the command reports journeys left out.
 `--repin` rewrites the pinned references with EVERY reference test (`references`,
 `OI_UX_GOLDENS=write`), never only those a change concerns, and lists the pinned pages it rewrote: one re-pin shows
 every page that changes — the step before `scripts/name_validation.py`. `--references` runs them all the same way, lists
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
 (skill `qualite`, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
 `nice -n 19`; the complete Mainnet proof runs on demand. The test files the change itself changes run whole, their
-journeys included. Green on the whole selection (no extra arguments), the tree run is stamped under `STAMPS`: the push
-guard (`scripts/push_guard.py`) lets only a stamped tree be pushed.
+journeys included. Green on the whole selection, the tree run is stamped under `STAMPS`: the push guard
+(`scripts/push_guard.py`) lets only a stamped tree be pushed.
+
+THE FAST PATH IS THE ONLY PATH (Vincent, 2026-12-06: « Je veux surtout que cela soit appliqué automatiquement. Il ne
+doit pas être possible de garder les process de livraison lents et longs »). Proofs whose inputs are identical are reused
+without asking; no option replays the branch: the script alone plays the whole selection, when its inputs are uncertain,
+and says why. Refused: extra arguments (name a test file to pytest for feedback; only the script's selection is
+stamped), `PYTEST_ADDOPTS` or `PYTEST_PLUGINS` set (they would change the run without the receipt knowing), and a control
+whose inputs did not change (it names the receipt that already proves them). `--since` only adds a commit to those whose
+receipt may be reused: the best on HEAD's first-parent line (`ANCESTORS`) and `ORIG_HEAD` is taken, the one leaving least
+to run. A variable is an input only when the repository's code reads it (`VARIABLE`): any other changes nothing.
+
+EVERY CONTROL IS MEASURED: its duration against the target of one iteration (`TARGET`, 5 minutes), said on stderr
+whatever its outcome, with, over the target, why (the whole selection and its reason, the files run, the preflight, the
+selection, the tests); the receipt records `started`, `ended`, `seconds`, `mode`, `ran`.
+
+`--pre-push`, git's own hook (whatever drives git: Claude Code, Codex, a terminal): a tree pushed that is stamped goes; one
+that is the tree checked out is controlled here, on the fast path, and goes once stamped; any other is refused.
 
 A CHANGED PINNED REFERENCE (`tests/fixtures/**`) plays every reference test and the harness that guards them, as CI
 does (an audit, 2026-12-06: a branch touching only references selected 0 test and was stamped).
@@ -27,12 +42,12 @@ THE STAMP SAYS WHAT IT PROVES (audit of 2026-12-06: a commit naming Vincent's wo
 branch's whole selection, 18 min 49 s on #1634): a JSON receipt — the tree, the base, the files green on it (`files`,
 those run with their journeys `whole`), `journeys`, the bytes of what decides the selection (`selector`) and the
 environment the run used (`env`, read by a preflight before any test). A later run REUSES a file green on the tree of
-`HEAD` or `HEAD^` (or `--since <commit>`) only when nothing the tree changed since can reach it: no changed path the
+a commit of HEAD's line (or `--since <commit>`) only when nothing the tree changed since can reach it: no changed path the
 selection ties to it (`concerned`), none it imports at any depth, none it names, and it lists no directory. It plays the
 rest of what `base...HEAD` requires. ANY UNKNOWN PLAYS THE WHOLE SELECTION, its reason said: no receipt or one in the old
 (empty) format, another selector or environment, a changed path no test is tied to, a rule of every test touched
 (`conftest.py`, `pyproject.toml`, `uv.lock`, `.github/`), a helper of `tests/` or a non-Python source changed, a Python
-file removed, extra arguments. The merge guard and the complete Mainnet proof on the exact merged SHA do not read it.
+file removed. The merge guard and the complete Mainnet proof on the exact merged SHA do not read it.
 
 THE PREFLIGHT (seconds, before any test): the interpreter, pytest, Playwright and Pillow of the run's own environment
 (`uv run --with …`, as CI's proof installs them), the package importable, Chromium launched. A browser test skips without
@@ -46,8 +61,9 @@ WHERE IT RUNS: this Mac, the merge machine (`UV` is its uv; the stamps the push 
 preflight refuses: no uv there.
 
 Exit: pytest's; 0 when nothing is concerned and nothing under `src/` or `tests/` changed, 1 when something there did and
-no test is tied to it (never stamped); 2 when git or the preflight fails; with `--references`, 1 when a pinned page
-differs."""
+no test is tied to it (never stamped); 2 when git or the preflight fails, or a refused option; 0 for a control refused
+because nothing changed (its receipt proves it); with `--references`, 1 when a pinned page differs; with `--pre-push`,
+1 when a tree pushed is refused."""
 from __future__ import annotations
 
 import argparse
@@ -58,6 +74,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,8 +121,6 @@ for d in ("pytest", "pyyaml", "playwright", "pillow"):
         out[d] = None
 out["packages"] = hashlib.sha256("\n".join(sorted(
     f"{(x.metadata['Name'] or '').lower()}=={x.version}" for x in m.distributions())).encode()).hexdigest()
-out["vars"] = hashlib.sha256(json.dumps(sorted((k, v) for k, v in os.environ.items()
-                                               if k.startswith(("OI_", "PYTEST", "PLAYWRIGHT")))).encode()).hexdigest()
 problems = []
 try:
     import openinterests, pytest, yaml
@@ -122,8 +138,33 @@ print(json.dumps({"env": out, "problems": problems}))
 """
 
 
+#: WHAT WOULD CHANGE THE RUN WITHOUT THE RECEIPT KNOWING IT: refused, the run's options are the script's
+FORCING = ("PYTEST_ADDOPTS", "PYTEST_PLUGINS")
+#: A VARIABLE THE CODE READS: an input of the run, recorded (a variable no file reads changes nothing, reuses all)
+VARIABLE = re.compile(r"\b(?:OI|PLAYWRIGHT)_[A-Z0-9_]+\b")
+#: THE TARGET OF ONE ITERATION (Vincent, 2026-12-06: « Il ne doit pas être possible de garder les process de livraison
+#: lents et longs »): each control says its duration against it, and why when it is over
+TARGET = 300
+
+
 class Preflight(Exception):
     """The run's environment cannot prove anything: said before any test."""
+
+
+def variables(graph) -> str:
+    """A hash of the values of the variables the repository's code reads (`VARIABLE`): never the values themselves."""
+    names = {n for text in graph.texts.values() for n in VARIABLE.findall(text)}
+    seen = sorted((k, os.environ[k]) for k in names if k in os.environ)
+    return hashlib.sha256(json.dumps(seen).encode()).hexdigest()
+
+
+def iso(t: float) -> str:
+    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def took(seconds: float) -> str:
+    seconds = int(round(seconds))
+    return f"{seconds // 60} min {seconds % 60:02d} s" if seconds >= 60 else f"{seconds} s"
 
 
 def preflight() -> dict:
@@ -479,17 +520,84 @@ def reuse(since: str, required: list, own: list, current: str, env: dict, journe
     return kept, ""
 
 
-def main(argv=None) -> int:
+#: HOW FAR BACK A RECEIPT IS LOOKED FOR, on the first-parent line of `HEAD` (and `ORIG_HEAD`, the head before a rebase)
+ANCESTORS = 10
+
+
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="origin/main")
     ap.add_argument("--journeys", action="store_true")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--repin", action="store_true")
     mode.add_argument("--references", action="store_true")
-    ap.add_argument("--since", help="the commit whose receipt may be reused (default: HEAD, then HEAD^)")
+    mode.add_argument("--pre-push", action="store_true",
+                      help="git's pre-push hook: the refs on stdin; a pushed tree without a stamp is controlled here")
+    ap.add_argument("--since", help="one more commit whose receipt may be reused (HEAD's line is always searched)")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("extra", nargs="*")
-    a = ap.parse_args(argv)
+    return ap
+
+
+def duration(clock: dict) -> str:
+    """The control's duration against `TARGET`, and why when it is over."""
+    total = clock.get("end", time.time()) - clock["start"]
+    if total <= TARGET:
+        return f"local tests: control took {took(total)}, within the {TARGET // 60} min target ({clock.get('mode', 'nothing run')})"
+    why = [clock.get("mode", "")]
+    if clock.get("ran") is not None:
+        why.append(f"{clock['ran']} file(s) run" + (f", {clock['whole']} whole with their journeys"
+                                                    if clock.get("whole") else ""))
+    why += [f"{k} {took(v)}" for k, v in clock.get("seconds", {}).items()]
+    return (f"local tests: control took {took(total)}, OVER the {TARGET // 60} min target by "
+            f"{took(total - TARGET)}: " + "; ".join(w for w in why if w))
+
+
+def main(argv=None) -> int:
+    """Every control says its duration against the target (`TARGET`), whatever its outcome."""
+    clock = {"start": time.time(), "seconds": {}}
+    try:
+        return control(parser().parse_args(argv), clock)
+    finally:
+        clock["end"] = time.time()
+        print(duration(clock), file=sys.stderr)
+
+
+def pre_push(a, lines: list, clock: dict) -> int:
+    """GIT'S PRE-PUSH HOOK, WHATEVER THE HARNESS: each tree pushed is stamped, or controlled here when it is the tree
+    checked out (the fast path, reusing what its receipts prove), or the push is refused (exit 1)."""
+    pushed = [f[1] for f in (line.split() for line in lines)
+              if len(f) == 4 and re.fullmatch(r"[0-9a-f]{40,64}", f[1]) and f[1].strip("0")]
+    for sha in dict.fromkeys(pushed):
+        name = _git("rev-parse", f"{sha}^{{tree}}")
+        if (STAMPS / name).exists():
+            clock["mode"] = f"tree {name[:8]} already stamped"
+            continue
+        if sha != _git("rev-parse", "HEAD") or tree() != name:
+            print(f"push refused: {sha[:8]} is not the tree checked out here, and its tests have not passed on this "
+                  f"machine — check it out with nothing else in the working tree, then push again", file=sys.stderr)
+            return 1
+        code = control(parser().parse_args(["--base", a.base]), clock)
+        if code or not (STAMPS / name).exists():
+            print(f"push refused: tree {name[:8]} is not stamped (exit {code})", file=sys.stderr)
+            return code or 1
+    return 0
+
+
+def control(a, clock: dict) -> int:
+    #: THE SLOW PATH IS REFUSED, NOT ADVISED AGAINST (Vincent, 2026-12-06: « Il ne doit pas être possible de garder les
+    #: process de livraison lents et longs »): the script alone decides to play the whole selection, and says why
+    if a.extra:
+        print(f"local tests: refused, extra arguments {' '.join(a.extra)!r}: the selection is the script's. Name a test "
+              "file to pytest for feedback; only the script's own selection is stamped", file=sys.stderr)
+        return 2
+    forcing = [k for k in FORCING if os.environ.get(k)]
+    if forcing:
+        print(f"local tests: refused, {', '.join(forcing)} set: it would change the run without the receipt knowing; "
+              "unset it", file=sys.stderr)
+        return 2
+    if a.pre_push:
+        return pre_push(a, sys.stdin.read().splitlines(), clock)
     pins = a.repin or a.references
     try:
         paths = [] if pins else changed(a.base)
@@ -498,12 +606,18 @@ def main(argv=None) -> int:
         print(f"local tests: could not read changes against {a.base!r}: {os.fsdecode(detail).strip()}", file=sys.stderr)
         return 2
     #: THE ENVIRONMENT FIRST, in seconds: never 18 minutes of tests to learn a browser is missing, never a skip stamped
+    started = time.time()
     try:
         env = preflight()
     except Preflight as error:
         print(f"local tests: preflight refused, nothing run: {error}", file=sys.stderr)
         return 2
+    finally:
+        clock["seconds"]["preflight"] = time.time() - started
+    started = time.time()
     graph = None if pins else graph_of()
+    if graph is not None:
+        env = {**env, "vars": variables(graph)}
     files = references() if pins else concerned(paths, graph=graph)
     print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}")
     if not pins and not a.journeys:
@@ -511,28 +625,51 @@ def main(argv=None) -> int:
         if left:
             print(f"local tests: browser tests omitted in {len(left)} selected file(s). "
                   "Use `--journeys` to run their journeys and render tests.")
-    before = None if pins or a.extra else tree()
+    before = None if pins else tree()
     #: THE TEST FILES THE CHANGE ITSELF CHANGES RUN WHOLE, journeys included (Vincent, 2026-11-29: five CI rounds
     #: on #1568 found in a changed journey what a local run of it would have shown); the others without theirs
     own = [f for f in files if f in paths]
-    reused, since = [], None
+    reused, since, since_tree = [], None, None
     if not pins:
-        if a.extra:
-            mode = "complete: extra arguments"
-        elif not before:
+        if not before:
             mode = "complete: this tree could not be read"
         else:
-            whys = []
-            for candidate in [a.since] if a.since else ["HEAD", "HEAD^"]:
-                kept, why = reuse(candidate, files, own, before, env, a.journeys, graph)
-                if not why:
-                    reused, since = kept, _git("rev-parse", "--verify", f"{candidate}^{{commit}}")
-                    break
-                whys.append(why)
-            mode = (f"delta since {since[:8]}: {len(files) - len(reused)} file(s) to run ({len(reused)} reused)"
-                    if since else "complete: " + "; ".join(whys))
+            #: THE BEST RECEIPT ON HEAD'S LINE: the one that leaves least to run, never a commit chosen to replay all
+            whys, seen = [], set()
+            line = [a.since] if a.since else []
+            line += ["HEAD", *(f"HEAD~{i}" for i in range(1, ANCESTORS + 1)), "ORIG_HEAD"]
+            for candidate in line:
+                try:
+                    sha = _git("rev-parse", "--verify", "--end-of-options", f"{candidate}^{{commit}}")
+                except subprocess.CalledProcessError:
+                    continue
+                if sha in seen:
+                    continue
+                seen.add(sha)
+                kept, why = reuse(sha, files, own, before, env, a.journeys, graph)
+                if why:
+                    whys.append(why)
+                elif since is None or len(kept) > len(reused):
+                    reused, since = kept, sha
+            if since:
+                since_tree = _git("rev-parse", f"{since}^{{tree}}")
+                mode = f"delta since {since[:8]}: {len(files) - len(reused)} file(s) to run ({len(reused)} reused)"
+            else:
+                mode = "complete: " + "; ".join(whys[:2]) + (
+                    f" (and {len(whys) - 2} more commit(s) without a usable receipt)" if len(whys) > 2 else "")
         print(f"local tests: {mode}")
+        clock["mode"] = mode
+    clock["seconds"]["selection"] = time.time() - started
     if a.dry:
+        return 0
+    todo = [f for f in files if f not in reused]
+    #: A CONTROL WHOSE INPUTS DID NOT CHANGE IS REFUSED: its receipt already says it
+    if not pins and since_tree == before and not todo:
+        proof, _ = receipt_of(before)
+        clock["mode"] = f"already proven by the receipt of tree {before[:8]}"
+        print(f"local tests: refused, nothing changed since the receipt {STAMPS / before} "
+              f"({(proof or {}).get('ended', 'no end recorded')}): it proves these {len(files)} file(s) on this tree, "
+              "under this selector and environment — nothing is run again", file=sys.stderr)
         return 0
     #: A RUN THAT CANNOT BE STAMPED, said before its minutes are spent (a sandbox: the run still gives its feedback)
     blocked = "" if pins or not before else unwritable()
@@ -540,7 +677,7 @@ def main(argv=None) -> int:
         print(f"local tests: this run will not be stamped: {blocked}", file=sys.stderr)
 
     def run(files: list, env: dict, journeys: bool = a.journeys) -> int:
-        return pytest_run(command(files, journeys=journeys, extra=a.extra), env)
+        return pytest_run(command(files, journeys=journeys, extra=[]), env)
     if not pins:
         #: NOTHING TESTED IS NOTHING PROVEN: a source or a test changed, no test tied to it, never stamped
         code_paths = [p for p in paths if p.startswith(("src/", "tests/")) and (ROOT / p).exists()]
@@ -548,26 +685,35 @@ def main(argv=None) -> int:
             print(f"local tests: no test is tied to {', '.join(code_paths)} — not stamped; a test that covers the "
                   "change makes it concerned", file=sys.stderr)
             return 1
-        todo = [f for f in files if f not in reused]
         mine = [f for f in todo if f in own]
         rest = [f for f in todo if f not in mine]
+        clock["ran"], clock["whole"] = len(todo), len(mine)
+        started = time.time()
         code = run(rest, dict(os.environ)) if rest else 0
         if mine and code == 0:
             code = run(mine, dict(os.environ), journeys=True)
+        clock["seconds"]["tests"] = time.time() - started
         #: GREEN ON A WHOLE RUN, AND ON THE TREE IT STARTED FROM: the push guard's stamp, saying what it proves
         if code == 0 and before and tree() == before:
             whole = files if a.journeys else sorted(set(mine) | (set(reused) & set(own)))
             base = _git("rev-parse", "--verify", "--end-of-options", f"{a.base}^{{commit}}")
+            ended = time.time()
             try:
-                stamp(before, receipt={"version": 1, "tree": before, "base": base, "since": since,
-                                       "files": sorted(files), "whole": sorted(whole), "journeys": a.journeys,
-                                       "selector": selector(), "env": env})
+                stamp(before, receipt={
+                    "version": 1, "tree": before, "base": base, "since": since, "files": sorted(files),
+                    "whole": sorted(whole), "journeys": a.journeys, "selector": selector(), "env": env,
+                    "mode": mode, "ran": len(todo), "started": iso(clock["start"]), "ended": iso(ended),
+                    "seconds": {k: round(v, 1) for k, v in {**clock["seconds"],
+                                                            "total": ended - clock["start"]}.items()}})
             except OSError as error:
                 print(f"local tests: green, NOT stamped: {error}", file=sys.stderr)
                 return 1
             print(f"stamped: tree {before[:8]} passed — it may be pushed")
         return code
+    clock["mode"] = f"{'re-pin' if a.repin else 'references'}: every reference test, {len(files)} file(s)"
+    started = time.time()
     code, pages = pinned_pages(run, files, keep=a.repin)
+    clock["seconds"]["tests"] = time.time() - started
     said = "rewritten" if a.repin else "that differ (every fixture put back)"
     print(f"pinned pages {said}: {len(pages)}" + "".join(f"\n  tests/fixtures/{p}" for p in pages))
     return 1 if a.references and pages else code
