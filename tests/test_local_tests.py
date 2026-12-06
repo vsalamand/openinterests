@@ -64,10 +64,13 @@ def test_the_references_include_those_that_pin_through_a_helper_alone():
     assert set(L.REFERENCES) <= set(got)
 
 
-def test_one_process_low_priority_journeys_omitted_unless_asked():
+def test_one_process_low_priority_the_journeys_in_a_run_of_their_own():
+    """Two runs, each test once: every concerned file without its browser tests, then the journeys and render tests of
+    those holding some — a red first run stops before the browser's minutes."""
     cmd = L.command(["tests/test_a.py"], journeys=False, extra=[])
-    assert cmd[:3] == ["nice", "-n", "19"] and "-n" not in cmd[3:] and "not journey" in cmd[-1]
-    assert "journey" not in L.command(["tests/test_a.py"], journeys=True, extra=[])[-1]
+    assert cmd[:3] == ["nice", "-n", "19"] and "-n" not in cmd[3:] and "not render and not journey" in cmd[-1]
+    marks = L.command(["tests/test_a.py"], journeys=True, extra=[])[-1]
+    assert marks.startswith("(journey or render) and ") and "not retired" in marks
 
 
 def test_a_repin_runs_the_reference_tests_alone():
@@ -167,8 +170,8 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
     """A RED PROOF, 2026-12-01 (#1612 at 58021c7a): `local_tests.py` green, the proof red on
     `tests/test_entry_choice_page.py`. It renders its pages through `tests/journey_scene.py`, a helper that is no
     `test_*` module and imports `openinterests.market.chart`: the direct rule picked neither. A change to the module
-    picks every test file importing a helper of `tests/` that imports it. The file picked, its `render` tests run here
-    with `--journeys`, otherwise reported as omitted."""
+    picks every test file importing a helper of `tests/` that imports it. The file picked, its `render` tests run here,
+    without asking (lot C)."""
     got = set(L.concerned(["src/openinterests/market/chart.py"]))
     assert "tests/test_entry_choice_page.py" in got
     tests = L.ROOT / "tests"
@@ -205,17 +208,44 @@ def test_the_macs_python_runs_it_again_under_the_python_that_reads_the_graph():
     assert cmd[-2:] == [str(L.ROOT / "scripts" / "local_tests.py"), "--dry"]
 
 
-def test_the_omitted_browser_tests_are_reported(monkeypatch, capsys):
+# -- lot C: the journeys a change concerns run without asking (adverse review of 2026-12-06, M3) --------------------------
+
+def test_a_changed_app_module_runs_its_journeys_and_says_why():
+    """M3: `local_tests.py` left out `journey` and `render` unless `--journeys` was typed, and CI no longer runs on a PR:
+    a broken screen was found at the Mainnet proof, after the merge (about 80 billed minutes, a new PR, a new proof).
+    A change to `src/openinterests/app/asset_page.py` now runs the journeys and render tests of the files it concerns,
+    each said with the changed path that concerns it — those files only, never every browser test of the suite."""
+    path = "src/openinterests/app/asset_page.py"
+    graph = L.graph_of()
+    files = L.concerned([path], graph=graph)
+    got = L.journeys(files, [path], graph)
+    assert {"tests/test_asset_page.py", "tests/test_asset_ticket_direct_price.py"} <= set(got)
+    assert set(got) <= set(files) and all(why == [path] for why in got.values())
+    browser = [f for f in (L.ROOT / "tests").glob("test_*.py") if L.BROWSER.search(f.read_text(errors="replace"))]
+    assert len(got) < len(browser) / 4, (len(got), len(browser))
+    assert "tests/test_local_tests.py" not in got
+
+
+def test_the_journey_marks_live_in_the_test_files_they_mark():
+    """The second run takes the files whose text, or a test module they import, carries the `journey` or `render` mark:
+    a helper of `tests/` carrying one would hide its journeys from it."""
+    helpers = [f for f in (L.ROOT / "tests").rglob("*.py") if not f.name.startswith("test_")]
+    assert len(helpers) > 10
+    assert [str(f) for f in helpers if L.BROWSER.search(f.read_text(errors="replace"))] == []
+
+
+def test_the_journeys_are_said_before_they_run(monkeypatch, capsys):
     monkeypatch.setattr(L, "changed", lambda base: ["src/openinterests/market/chart.py"])
     monkeypatch.setattr(L, "concerned", lambda paths, graph=None: ["tests/test_entry_choice_page.py",
                                                                     "tests/test_local_tests.py"])
     monkeypatch.setattr(L, "preflight", lambda: {})
     monkeypatch.setattr(L, "graph_of", lambda: None)
-    monkeypatch.setattr(L, "reuse", lambda *a: ([], "no receipt"))
+    monkeypatch.setattr(L, "reuse", lambda *a, **k: ([], "no receipt"))
     assert L.main(["--dry"]) == 0
     out = capsys.readouterr().out
-    assert "browser tests omitted in 1 selected file(s)" in out and "--journeys" in out
-    assert L.omitted_browser_tests(["tests/test_entry_choice_page.py"], ["tests/test_entry_choice_page.py"]) == []
+    assert "journeys and render tests of 1 concerned file(s) run" in out
+    assert "tests/test_entry_choice_page.py — concerned by src/openinterests/market/chart.py" in out
+    assert "test_local_tests.py —" not in out and "--journeys" not in out
 
 
 @pytest.fixture
@@ -269,6 +299,9 @@ ENV = {"python": "3.12.14", "pytest": "9.0.0", "pyyaml": "6.0", "playwright": "1
 FILES = {"src/openinterests/__init__.py": "", "src/openinterests/a.py": "A = 1\n", "src/openinterests/b.py": "B = 1\n",
          "tests/__init__.py": "", "tests/test_a.py": "from openinterests import a\n",
          "tests/test_b.py": "from openinterests import b\n",
+         #: A FILE HOLDING A JOURNEY (the mark split here: this file holds none)
+         "tests/test_b_page.py": "import pytest\nfrom openinterests import b\n\n\n@pytest.mark" ".journey\n"
+                                 "def test_the_page():\n    pass\n",
          "tests/test_page_references.py": "from openinterests import a\n",
          "tests/test_harness_rules.py": "RULES = 1\n",
          "tests/fixtures/web/VALIDATED.json": "{}\n", "tests/fixtures/web/page.html": "<p>page</p>\n",
@@ -280,7 +313,7 @@ class Repo:
 
     def __init__(self, root: Path, stamps: Path):
         self.root, self.stamps, self.runs, self.env, self.code = root, stamps, [], dict(ENV), 0
-        self.envs = []
+        self.envs, self.codes = [], []                  # `codes`: pytest's exit for each run in turn, then `code`
 
     def git(self, *args) -> str:
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}     # never the repository git hooks
@@ -304,8 +337,8 @@ class Repo:
         start = next(i for i in range(len(cmd)) if cmd[i - 2:i] == ["-m", "pytest"])
         files = cmd[start:cmd.index("-q")]
         marks = cmd[len(cmd) - cmd[::-1].index("-m")]                   # the last `-m`: the marks, not `python -m`
-        self.runs.append((sorted(files), "not journey" not in marks))
-        return self.code
+        self.runs.append((sorted(files), "not journey" not in marks))      # True: a run of browser tests
+        return self.codes.pop(0) if self.codes else self.code
 
     def ran(self) -> set:
         return {f for files, _ in self.runs for f in files}
@@ -365,7 +398,8 @@ def test_the_stamp_is_a_receipt_saying_what_it_proves(repo):
     _first_green(repo)
     got = repo.receipt()
     assert got["version"] == 1 and got["tree"] == repo.git("rev-parse", "HEAD^{tree}") and got["base"] == repo.base
-    assert got["files"] == ["tests/test_a.py", "tests/test_page_references.py"] and got["journeys"] is False
+    assert got["files"] == ["tests/test_a.py", "tests/test_page_references.py"] and got["journeys"] is True
+    assert got["whole"] == got["files"]
     assert {k: v for k, v in got["env"].items() if k != "vars"} == {k: v for k, v in ENV.items() if k != "vars"}
     assert set(got["selector"]) == set(L.SELECTOR) and got["since"] is None
     #: MEASURED (n12): when it started and ended, how long each part took, what it ran
@@ -396,12 +430,75 @@ def test_a_fixture_alone_plays_the_references_not_the_rest(repo):
 
 
 def test_a_commit_changing_only_a_test_plays_it_whole_and_nothing_else(repo):
-    """(c) Tests alone: the changed test file runs whole, its journeys included; the rest is reused."""
+    """(c) Tests alone: the changed test file runs whole (it holds no journey: one run); the rest is reused."""
     _first_green(repo)
     repo.commit("test only", {"tests/test_a.py": "from openinterests import a\nX = 2\n"})
     assert repo.main() == 0
-    assert repo.runs == [(["tests/test_a.py"], True)]
+    assert repo.runs == [(["tests/test_a.py"], False)]
     assert "tests/test_a.py" in repo.receipt()["whole"]
+
+
+def test_the_journeys_a_change_concerns_run_without_asking_and_say_why(repo, capsys):
+    """LOT C (M3): `b.py` changes; `test_b_page.py`, which holds a journey and is not changed itself, runs it — in a
+    second run, after every concerned file green without its browser tests — said with the path that concerns it; the
+    receipt says every file ran whole."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    assert repo.main() == 0
+    assert repo.runs == [(["tests/test_b.py", "tests/test_b_page.py"], False), (["tests/test_b_page.py"], True)]
+    out = capsys.readouterr().out
+    assert "tests/test_b_page.py — concerned by src/openinterests/b.py" in out and "tests/test_b.py —" not in out
+    got = repo.receipt()
+    assert got["journeys"] is True and got["whole"] == got["files"] == ["tests/test_b.py", "tests/test_b_page.py"]
+
+
+def test_a_journey_green_on_identical_inputs_is_reused_not_run_again(repo, capsys):
+    """A document changes after the green run: the journey, green on inputs the document cannot reach, is reused."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    assert repo.main() == 0
+    green = repo.git("rev-parse", "HEAD")
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    capsys.readouterr()
+    assert repo.main() == 0 and repo.runs == []
+    assert f"delta since {green[:8]}: 0 file(s) to run (2 reused)" in capsys.readouterr().out
+    assert repo.receipt()["whole"] == ["tests/test_b.py", "tests/test_b_page.py"]
+
+
+def test_a_file_green_without_its_journeys_is_never_reused_for_them(repo, capsys):
+    """A receipt from before lot C proved `test_b_page.py` without its journey (`journeys` false, not in `whole`): the
+    file runs again, its journey included; `test_b.py`, proven whole there, is reused."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    assert repo.main() == 0
+    p = repo.stamps / repo.git("rev-parse", "HEAD^{tree}")
+    old = json.loads(p.read_text())
+    old.update(journeys=False, whole=["tests/test_b.py"])
+    p.write_text(json.dumps(old))
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    capsys.readouterr()
+    assert repo.main() == 0
+    assert repo.runs == [(["tests/test_b_page.py"], False), (["tests/test_b_page.py"], True)]
+    assert "1 file(s) to run (1 reused)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("codes,exit,second,stamped", [
+    ([5, 0], 0, True, True),        # every concerned test is a journey: the first run collects none
+    ([0, 5], 0, True, True),        # a mark named in a comment: the second run collects none
+    ([5, 5], 5, True, False),       # nothing collected at all: nothing proven
+    ([1], 1, False, False),         # red first: the browser's minutes are not spent
+    ([0, 1], 1, True, False),       # a red journey
+])
+def test_the_two_runs_decide_together(repo, codes, exit, second, stamped):
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    repo.codes = list(codes)
+    assert repo.main() == exit
+    assert len(repo.runs) == (2 if second else 1)
+    assert bool(repo.stamped()) is stamped
+
+
+def test_journeys_is_no_option_any_more(repo, capsys):
+    """The journeys a change concerns always run: `--journeys` is refused, said, nothing run."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    assert repo.main("--journeys") == 2 and repo.runs == []
+    assert "refused, --journeys" in capsys.readouterr().err and not repo.stamped()
 
 
 def test_a_moving_base_plays_what_the_new_base_requires_and_what_it_changed(repo, capsys):
@@ -593,7 +690,7 @@ def test_a_file_whose_import_closure_reaches_the_change_is_never_reused(repo):
     assert "tests/test_c.py" in repo.ran()
     repo.commit("b moves", {"src/openinterests/b.py": "B = 3\n"})
     assert repo.main() == 0
-    assert repo.ran() == {"tests/test_b.py", "tests/test_c.py"}
+    assert repo.ran() == {"tests/test_b.py", "tests/test_b_page.py", "tests/test_c.py"}
 
 
 # -- the slow path refused by the tooling (Vincent, 2026-12-06: « Il ne doit pas être possible de garder les process de
@@ -645,7 +742,7 @@ def test_the_best_receipt_on_head_s_line_is_found_beyond_the_parent(repo, capsys
     repo.commit("test only", {"tests/test_a.py": "from openinterests import a\nX = 2\n"})
     capsys.readouterr()
     assert repo.main() == 0
-    assert repo.runs == [(["tests/test_a.py"], True)] and f"delta since {green[:8]}" in capsys.readouterr().out
+    assert repo.runs == [(["tests/test_a.py"], False)] and f"delta since {green[:8]}" in capsys.readouterr().out
 
 
 def test_only_a_variable_the_code_reads_is_an_input(repo, monkeypatch, capsys):
@@ -671,14 +768,15 @@ def test_every_control_says_its_duration_against_the_target(repo, capsys):
 
 
 def test_over_the_target_the_control_says_why(repo, monkeypatch, capsys):
-    """Over the target: the whole selection and its reason, the files run, whole ones, each part's duration."""
+    """Over the target: the whole selection and its reason, the files run, those with journeys, each part's
+    duration."""
     monkeypatch.setattr(L, "TARGET", -1)
-    repo.commit("a and its test", {"src/openinterests/a.py": "A = 2\n",
-                                   "tests/test_a.py": "from openinterests import a\nX = 2\n"})
+    repo.commit("b and its test", {"src/openinterests/b.py": "B = 2\n",
+                                   "tests/test_b.py": "from openinterests import b\nX = 2\n"})
     assert repo.main() == 0
     err = capsys.readouterr().err
-    assert "OVER the" in err and "complete: no receipt" in err and "2 file(s) run, 1 whole with their journeys" in err
-    assert "preflight" in err and "selection" in err and "tests" in err
+    assert "OVER the" in err and "complete: no receipt" in err and "2 file(s) run, 1 with their journeys" in err
+    assert "preflight" in err and "selection" in err and "tests" in err and "journeys" in err
 
 
 def test_a_refused_control_is_measured_too(repo, capsys):
