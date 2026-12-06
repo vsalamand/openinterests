@@ -443,8 +443,9 @@ function oiHeldNames(el, c, s, xs) {
         t.textContent = name; t.style.left = "8px"; t.style.pointerEvents = "none"; t.style.cursor = ""; t.onclick = null; delete t.dataset.y;
         t.removeAttribute("data-edge"); t.removeAttribute("title");
         t.hidden = q.y === null || q.y < 17 || q.y > hgt;
-        if (c.oiEdges && q.y !== null && (q.y < 17 || q.y > pane)) {
-          t.hidden = true; (q.y < 17 ? ups : downs).push({t: t, name: name, px: px, key: xs[q.k].key}); return; }
+        //: OUT OF THE FRAME ONLY (a line drawn in the pane, under the legend, is never also named at its edge)
+        if (c.oiEdges && q.y !== null && (q.y < 0 || q.y > pane)) {
+          t.hidden = true; (q.y < 0 ? ups : downs).push({t: t, name: name, px: px, key: xs[q.k].key}); return; }
         if (t.hidden) return;
         //: NEVER ON THE PRICE'S LINE (independent review of lot 2, finding 3: « Idea max buy » laid on the dashed live
         //: price as the price neared it, read as its name): a name the price's line would cross goes above its own line
@@ -454,11 +455,13 @@ function oiHeldNames(el, c, s, xs) {
     oiSpaceNames(el);
     //: THE PRICE A WINDOW AIMS AT, OUT OF THE FRAME (`c.oiAim`, the asset page's `also`): named at the edge the same
     var a = c.oiAim, ay = a ? s.priceToCoordinate(a.price) : null; aim.hidden = true;
-    if (c.oiEdges && a && ay !== null && (ay < 17 || ay > pane)) (ay < 17 ? ups : downs).push({t: aim, name: a.title, px: a.price, aim: a});
+    if (c.oiEdges && a && ay !== null && (ay < 0 || ay > pane)) (ay < 0 ? ups : downs).push({t: aim, name: a.title, px: a.price, aim: a});
     function edge(q, k, up) { var t = q.t; t.hidden = false; t.dataset.edge = up ? "up" : "down";
       //: ITS ARROW DRAWN BY THE PAGE'S CSS FROM `data-edge` (`asset_page.CSS`): the name and the price alone here
       t.textContent = q.name + " " + oiPrice(q.px);
       t.style.top = (up ? first + 16 * k : pane - 19 - 16 * k) + "px";
+      //: AT THE LOWER EDGE CLEAR OF THE LIBRARY'S MARK, bottom left (mock-up 1796555864-7b22: « ↓ » names from 56 px)
+      t.style.left = up ? "8px" : "52px";
       if (q.aim) t.style.color = q.aim.color; }
     ups.forEach(function (q, k) { edge(q, k, true); }); downs.forEach(function (q, k) { edge(q, k, false); });
     //: THE HANDLE ON THE LEFT, BESIDE ITS LINE'S NAME (Vincent, 2026-12-06: « poignées de drag ordre à gauche sans conflit

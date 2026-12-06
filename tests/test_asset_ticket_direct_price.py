@@ -439,3 +439,22 @@ def test_no_fold_sign_on_the_asset_page_its_folds_say_show_or_hide(browser):
     p.wait_for_timeout(300)
     assert p.evaluate("document.querySelectorAll('.dq .dqc').length") == 0
     p.close()
+
+
+def test_a_price_in_the_frame_is_never_also_named_at_its_edge_a_lower_name_clear_of_the_library_s_mark(browser):
+    """Found on the captures of 6fecc5a0: a Target typed at .099468, drawn in the pane under the legend, was also named
+    « ↑ Target $0.099468 » at the frame's edge; « ↓ Liquidation » lay over the library's mark, bottom left. A name at the
+    edge is for a price out of the frame only, the lower ones clear of the mark (the mock-up's 56 px)."""
+    p, _ = _open(browser, 1280, 680)
+    top = p.evaluate("document.getElementById('oichart').oiChart.oiSeries.coordinateToPrice(8)")
+    p.locator('#oiprep [data-menu=target]').click()
+    p.keyboard.type(f"{top:.6f}")
+    p.wait_for_timeout(400)
+    aim = "(() => { const a = document.querySelector('#oichart .oiaim'); return !!a && !a.hidden; })()"
+    assert not p.evaluate(aim)
+    p.fill(".pm .pin", "0.2")
+    p.wait_for_timeout(400)
+    assert p.evaluate(aim)
+    low = p.evaluate("[...document.querySelectorAll('#oichart [data-edge=down]')].filter(t=>!t.hidden).map(t=>t.offsetLeft)")
+    assert low and min(low) >= 48, low
+    p.close()
