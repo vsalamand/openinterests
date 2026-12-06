@@ -66,23 +66,27 @@ def test_local_tests_stamps_the_tree_of_the_working_tree_a_commit_of_it_carries(
     assert before == _tree(r) and pg.refused("git push origin HEAD:feat/x", str(r), stamps) is None
 
 
-def test_every_concerned_file_runs_whole_its_journeys_in_a_second_run(monkeypatch):
-    """Lot C: not only the changed test files — every concerned file holding a journey runs it, after the first run."""
+def test_the_browser_tests_of_the_concerned_files_run_after_the_others(monkeypatch):
+    """Lot C: every concerned file without its browser tests, then the browser tests of the plan, by their ids — a
+    changed test file new to the branch whole, one test of each other file."""
     ran = []
+    ids = ["tests/test_a_journey.py::test_1", "tests/test_a_journey.py::test_2",
+           "tests/test_c_journey.py::test_1", "tests/test_c_journey.py::test_2"]
     monkeypatch.setattr(lt, "changed", lambda base: ["src/openinterests/app/ui.py", "tests/test_a_journey.py"])
     monkeypatch.setattr(lt, "concerned", lambda paths, graph=None: ["tests/test_a_journey.py", "tests/test_b.py",
                                                                      "tests/test_c_journey.py"])
-    monkeypatch.setattr(lt, "holds_journeys", lambda f: "journey" in f)
+    monkeypatch.setattr(lt, "changed_tests", lambda old, new: None)
+    monkeypatch.setattr(lt, "pytest_collect", lambda cmd, env: (0, "\n".join(ids) + "\n"))
     monkeypatch.setattr(lt, "tree", lambda root=lt.ROOT: None)
     monkeypatch.setattr(lt, "preflight", lambda: {})            # the environment read before any test, doubled
     monkeypatch.setattr(lt, "graph_of", lambda: None)
     monkeypatch.setattr(lt.subprocess, "run", lambda cmd, **k: ran.append(cmd) or subprocess.CompletedProcess(cmd, 0))
     assert lt.main([]) == 0
     marks = {c[len(c) - 1 - c[::-1].index("-m") + 1]: [f for f in c if f.startswith("tests/")] for c in ran}
-    assert marks == {"not sdk_contract and not retired and not render and not journey":
-                     ["tests/test_a_journey.py", "tests/test_b.py", "tests/test_c_journey.py"],
-                     "(journey or render) and not sdk_contract and not retired":
-                     ["tests/test_a_journey.py", "tests/test_c_journey.py"]}
+    first = marks.pop("not browser and not sdk_contract and not retired")
+    assert first == ["tests/test_a_journey.py", "tests/test_b.py", "tests/test_c_journey.py"]
+    (second,) = marks.values()
+    assert second[:2] == ids[:2] and len(second) == 3 and second[2] in ids[2:]
 
 
 def test_a_rerun_of_a_failed_ci_job_is_refused(tmp_path):
