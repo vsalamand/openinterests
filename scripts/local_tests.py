@@ -520,6 +520,11 @@ def reuse(since: str, required: list, own: list, current: str, env: dict, journe
     return kept, ""
 
 
+#: WHAT GIT EXPORTS TO ITS HOOKS (githooks(5)): left in place, every git the control runs — the tests' own repositories
+#: under `git -C` among them — writes into the repository pushed (a real push, 2026-12-06: a branch moved, `core.bare`
+#: set on the clone)
+HOOK_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH", "GIT_NAMESPACE")
 #: HOW FAR BACK A RECEIPT IS LOOKED FOR, on the first-parent line of `HEAD` (and `ORIG_HEAD`, the head before a rebase)
 ANCESTORS = 10
 
@@ -565,8 +570,11 @@ def main(argv=None) -> int:
 
 def pre_push(a, lines: list, clock: dict) -> int:
     """GIT'S PRE-PUSH HOOK, WHATEVER THE HARNESS: each tree pushed is stamped, or controlled here when it is the tree
-    checked out (the fast path, reusing what its receipts prove), or the push is refused (exit 1)."""
-    pushed = [f[1] for f in (line.split() for line in lines)
+    checked out (the fast path, reusing what its receipts prove), or the push is refused (exit 1). Git's own variables
+    are dropped first (`HOOK_VARS`): the script finds its repository by its own path."""
+    for k in HOOK_VARS:
+        os.environ.pop(k, None)
+    pushed =[f[1] for f in (line.split() for line in lines)
               if len(f) == 4 and re.fullmatch(r"[0-9a-f]{40,64}", f[1]) and f[1].strip("0")]
     for sha in dict.fromkeys(pushed):
         name = _git("rev-parse", f"{sha}^{{tree}}")

@@ -3,6 +3,7 @@ those it changes, those importing a source module it changes — and runs them o
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -219,6 +220,9 @@ def test_the_omitted_browser_tests_are_reported(monkeypatch, capsys):
 
 @pytest.fixture
 def selection_repo(tmp_path, monkeypatch):
+    for k in L.HOOK_VARS:                                   # a run under git's hook: never its repository
+        monkeypatch.delenv(k, raising=False)
+
     def git(*args):
         return subprocess.check_output(["git", "-C", str(tmp_path), *args], text=True).strip()
 
@@ -276,9 +280,11 @@ class Repo:
 
     def __init__(self, root: Path, stamps: Path):
         self.root, self.stamps, self.runs, self.env, self.code = root, stamps, [], dict(ENV), 0
+        self.envs = []
 
     def git(self, *args) -> str:
-        return subprocess.check_output(["git", "-C", str(self.root), *args], text=True).strip()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}     # never the repository git hooks
+        return subprocess.check_output(["git", "-C", str(self.root), *args], text=True, env=env).strip()
 
     def commit(self, message: str, files: dict) -> str:
         for name, text in files.items():
@@ -294,6 +300,7 @@ class Repo:
         return self.git("rev-parse", "HEAD")
 
     def pytest(self, cmd, env):
+        self.envs.append(dict(env))
         start = next(i for i in range(len(cmd)) if cmd[i - 2:i] == ["-m", "pytest"])
         files = cmd[start:cmd.index("-q")]
         marks = cmd[len(cmd) - cmd[::-1].index("-m")]                   # the last `-m`: the marks, not `python -m`
@@ -316,6 +323,8 @@ class Repo:
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
+    for k in L.HOOK_VARS:                                   # a run under git's hook: never its repository
+        monkeypatch.delenv(k, raising=False)
     r = Repo(tmp_path / "repo", tmp_path / "stamps")
     r.root.mkdir()
     r.git("init", "-q", "-b", "main")
@@ -659,6 +668,23 @@ def test_the_hook_refuses_a_working_tree_that_is_not_the_tree_pushed(repo, monke
     (repo.root / "src/openinterests/a.py").write_text("A = 9\n")              # uncommitted: the tests would see it
     assert _push(repo, monkeypatch, head) == 1 and repo.runs == []
     assert "is not the tree checked out here" in capsys.readouterr().err
+
+
+def test_the_hook_never_hands_git_s_repository_to_what_it_runs(repo, monkeypatch, tmp_path):
+    """A real `git push` through the hook, 2026-12-06: git exports `GIT_DIR` to its hooks; the tests the control ran
+    create repositories of their own with `git -C`, and theirs followed `GIT_DIR` into the repository pushed — a branch
+    moved, `core.bare` set on the clone. The hook drops git's variables before anything runs."""
+    decoy = tmp_path / "decoy"
+    decoy.mkdir()
+    subprocess.run(["git", "init", "-q", str(decoy)], check=True,
+                   env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    head = repo.git("rev-parse", "HEAD")
+    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(decoy / ".git" / "index"))
+    assert _push(repo, monkeypatch, head) == 0
+    assert repo.envs and not any(k in e for e in repo.envs for k in L.HOOK_VARS)
+    assert "GIT_DIR" not in os.environ and not (decoy / ".git" / "index").exists()
 
 
 def test_the_hook_lets_a_deletion_go(repo, monkeypatch):
