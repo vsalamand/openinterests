@@ -78,7 +78,17 @@ function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t
   //: à une nouvelle lecture »): the editor, its field, its focus and its selection put back under the same row
   var W1=window.oiPriceWindow,ed=W1&&W1.current(),fa=ed&&P.contains(ed)?document.activeElement:null,fs=null;
   if(fa&&!ed.contains(fa))fa=null;if(fa)try{fs=[fa.selectionStart,fa.selectionEnd];}catch(x){}if(ed&&!P.contains(ed))ed=null;
-  var sk=szKeep();P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();if(window.oiRepaint)window.oiRepaint();
+  //: DRAWN AROUND THE EDITOR, NEVER THROUGH IT (independent review of 4f918bff: iOS closes the keyboard of a focused
+  //: field taken out of the page, a `focus()` given back by a script never opens it again): its row found in the block
+  //: drawn, everything else replaced, the editor left where it is, under the new row; its row gone, drawn whole as before
+  var sk=szKeep(),kept=false;
+  if(ed&&ed.parentNode===P){var fr=document.createDocumentFragment();while(n.firstChild)fr.appendChild(n.firstChild);
+    var nb=fr.querySelector('[data-menu="'+ed.dataset.key+'"]'),nr=nb&&nb.closest(".hr");
+    if(nr&&nr.parentNode===fr){Array.from(P.childNodes).forEach(function(c){if(c!==ed)P.removeChild(c);});
+      var tail=document.createDocumentFragment();while(nr.nextSibling)tail.appendChild(nr.nextSibling);
+      P.insertBefore(fr,ed);P.appendChild(tail);kept=true;}
+    else{while(fr.firstChild)n.appendChild(fr.firstChild);}}
+  if(!kept)P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();if(window.oiRepaint)window.oiRepaint();
   if(ed){place(ed,window.innerWidth<900,null);if(fa)try{fa.focus({preventScroll:true});if(fs&&fs[0]!==null)fa.setSelectionRange(fs[0],fs[1]);}catch(x){}}
   //: A PRICE'S WINDOW OPEN OVER THE BLOCK DRAWN AGAIN: what it acts on read again (`price_window`, `check`)
   if(window.oiPriceWindow)oiPriceWindow.check();
@@ -587,12 +597,14 @@ function sideOf(key){if(P.dataset.plan||P.dataset.kind==="held")return P.dataset
 //: sheet, AND COMES BACK WHERE IT WAS at the closing (the audit of 071404ba: `scrollTo` with no way back)
 //: — NOW IN THE TICKET'S FLOW, UNDER ITS ROW, ON A COMPUTER AND A PHONE ALIKE (mock-up 1796555864-7b22, C6, GO of
 //: 2026-12-06: « La ligne active s'ouvre dans le ticket, à sa place »): the rows under it pushed down, never covered;
-//: no title nor ×, Cancel closes it; brought into view once. A window of another surface (a line of another asset, the
+//: no title nor ×, Cancel closes it; brought into view once, the page back where it was at the closing. A window of another surface (a line of another asset, the
 //: top bar's list) keeps its place over the column (`side`) or its sheet
 function rowOf(me,btn){var b=btn&&btn.isConnected&&P.contains(btn)?btn:null;
   if(!b&&me.oiInl)b=P.querySelector('[data-menu="'+me.dataset.key+'"]');return b?b.closest(".hr"):null;}
+//: — ITS WAY BACK READ BEFORE IT IS PUT IN THE TICKET: inserted above what is in view, the browser's scroll anchoring
+//: moves the page by its height at the next read of `scrollY`
 function place(me,phone,btn){var r0=rowOf(me,btn);
-  if(r0){if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
+  if(r0){if(!me.oiInl)me.oiY=window.scrollY;if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
     if(!me.oiInl){me.oiInl=true;try{me.scrollIntoView({block:phone?"center":"nearest"});}catch(x){}}return;}
   if(me.oiInl){if(me.parentNode!==P)P.appendChild(me);return;}
   var col=!phone&&document.querySelector(".dside");
