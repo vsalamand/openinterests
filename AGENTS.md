@@ -7,9 +7,9 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
 
     sh scripts/install_hooks.sh
 
-It points git at `.githooks/`, for the clone and all its worktrees: `pre-push` then refuses, whatever the harness, a
-push whose tree has not passed its tests on this machine (`scripts/prepush.py`). An Orca workspace runs it at its
-creation (`orca.yaml`); git never installs a hook by itself, so any other clone runs it by hand, once.
+It points git at `.githooks/`, for the clone and all its worktrees. Whatever the harness, `pre-push` then runs
+`scripts/local_tests.py --pre-push`: a stamped tree goes, the tree checked out is controlled on the spot, any other is
+refused. Orca installs it when it creates a workspace (`orca.yaml`); any other clone runs it by hand, once.
 
 ## The loop
 

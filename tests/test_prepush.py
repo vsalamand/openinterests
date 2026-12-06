@@ -1,108 +1,121 @@
-"""THE PUSH GUARD HOLDS FOR EVERY GIT CLIENT, NOT ONLY CLAUDE CODE (Vincent, 2026-12-06: the delivery rules apply
-whatever the harness — Claude Code, Codex, Cursor, a human shell). `scripts/push_guard.py` is a Claude Code hook;
-`.githooks/pre-push`, once `sh scripts/install_hooks.sh` has pointed `core.hooksPath` at it, hands the refs git is about
-to push to `scripts/prepush.py`, which asks the same `push_guard.refused()`: a tree `scripts/local_tests.py` has not
-stamped is refused (exit 1), a stamped one goes, a ref deletion goes."""
+"""THE PUSH RULE HOLDS FOR EVERY GIT CLIENT, NOT ONLY CLAUDE CODE (Vincent, 2026-12-06: the delivery rules apply
+whatever the harness — Claude Code, Codex, Cursor, a human shell). `sh scripts/install_hooks.sh` points
+`core.hooksPath` at the versioned `.githooks/`; its `pre-push` hands what git gives it — the remote's name and URL as
+arguments, the refs pushed on stdin — to `python3 scripts/local_tests.py --pre-push`, which alone decides: a stamped
+tree goes, the tree checked out is controlled on the spot, any other is refused (`tests/test_local_tests.py` proves
+that decision; this file proves the hook reaches it, and that its answer is git's).
+
+No git command here inherits git's own variables: run from inside a hook, `GIT_DIR` would point every `git -C` of
+these tests at the clone that is pushing."""
 from __future__ import annotations
 
-import io
+import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-
 ZERO = "0" * 40
-SHIPPED = ("scripts/push_guard.py", "scripts/prepush.py", "scripts/install_hooks.sh", ".githooks/pre-push")
+SHIPPED = ("scripts/install_hooks.sh", ".githooks/pre-push")
+#: A STAND-IN FOR `scripts/local_tests.py`: it records what the hook hands it and answers what `answer` says
+STUB = """import json, sys
+from pathlib import Path
+here = Path(__file__).resolve().parent
+(here / "called.json").write_text(json.dumps({"argv": sys.argv[1:], "stdin": sys.stdin.read()}))
+sys.exit(int((here / "answer").read_text()))
+"""
 
 
-def _git(where, *args, env=None):
+def _env(home: Path) -> dict:
+    return {"HOME": str(home), "PATH": os.environ["PATH"], "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def _git(where, *args, env):
     return subprocess.run(["git", "-C", str(where), "-c", "user.email=t@t", "-c", "user.name=t", *args],
                           capture_output=True, text=True, env=env)
 
 
-def _repo(tmp_path) -> Path:
-    """A repository that carries the guard as this one ships it, with an empty `scripts/local_tests.py`."""
-    r = tmp_path / "repo"
+def _repo(tmp_path):
+    """A repository that carries the hook as this one ships it, a stand-in for `local_tests.py`, and a bare remote."""
+    r, home, remote = tmp_path / "repo", tmp_path / "home", tmp_path / "remote.git"
     (r / "scripts").mkdir(parents=True)
     (r / ".githooks").mkdir()
-    (r / "scripts" / "local_tests.py").write_text("")
+    home.mkdir()
+    env = _env(home)
     for name in SHIPPED:
         shutil.copy2(ROOT / name, r / name)
-    for args in (["init", "-q", "-b", "work"], ["add", "-A"], ["commit", "-qm", "one"]):
-        assert _git(r, *args).returncode == 0, args
-    return r
+    (r / "scripts" / "local_tests.py").write_text(STUB)
+    (r / ".gitignore").write_text("scripts/called.json\nscripts/answer\n")
+    assert subprocess.run(["git", "init", "-q", "--bare", str(remote)], env=env).returncode == 0
+    for args in (["init", "-q", "-b", "work"], ["add", "-A"], ["commit", "-qm", "one"],
+                 ["remote", "add", "origin", str(remote)]):
+        assert _git(r, *args, env=env).returncode == 0, args
+    return r, remote, env
 
 
-def _rev(r, what="HEAD"):
-    return _git(r, "rev-parse", what).stdout.strip()
+def _answer(r, code):
+    (r / "scripts" / "answer").write_text(str(code))
+    called = r / "scripts" / "called.json"
+    if called.exists():
+        called.unlink()
 
 
-def _refs(r, remote_sha=ZERO):
-    return io.StringIO(f"refs/heads/work {_rev(r)} refs/heads/work {remote_sha}\n")
+def _called(r):
+    called = r / "scripts" / "called.json"
+    return json.loads(called.read_text()) if called.exists() else None
 
 
-def test_a_tree_not_stamped_is_refused_with_exit_1_and_a_stamped_one_goes(tmp_path, capsys):
-    import prepush
-    r, stamps = _repo(tmp_path), tmp_path / "stamps"
-    assert prepush.main(_refs(r), str(r), stamps) == 1
-    said = capsys.readouterr().err
-    assert "Push refused" in said and "local_tests.py" in said
-    stamps.mkdir()
-    (stamps / _rev(r, "HEAD^{tree}")).touch()
-    assert prepush.main(_refs(r), str(r), stamps) == 0
+def test_once_installed_the_hook_hands_the_refs_to_local_tests_pre_push_and_its_refusal_is_gits(tmp_path):
+    """The real gesture, from a bare shell: no hook before `install_hooks.sh`; after it, `local_tests.py --pre-push`
+    receives the remote and the refs, and what it answers decides the push."""
+    r, remote, env = _repo(tmp_path)
+    head = _git(r, "rev-parse", "HEAD", env=env).stdout.strip()
 
-
-def test_a_ref_deletion_goes_and_one_refused_ref_among_several_refuses_the_push(tmp_path):
-    import prepush
-    r, stamps = _repo(tmp_path), tmp_path / "stamps"
-    assert prepush.main(io.StringIO(f"(delete) {ZERO} refs/heads/work {_rev(r)}\n"), str(r), stamps) == 0
-    assert prepush.main(io.StringIO(""), str(r), stamps) == 0
-    several = f"(delete) {ZERO} refs/heads/old {_rev(r)}\nrefs/heads/work {_rev(r)} refs/heads/work {ZERO}\n"
-    assert prepush.main(io.StringIO(several), str(r), stamps) == 1
-
-
-def test_a_repository_without_local_tests_and_unreadable_input_go(tmp_path):
-    """As the Claude Code hook: the reviews' repository has no `scripts/local_tests.py`, and the guard never blocks on
-    its own failure."""
-    import prepush
-    r, stamps = _repo(tmp_path), tmp_path / "stamps"
-    assert prepush.main(io.StringIO("not a ref line\n"), str(r), stamps) == 0
-    line = _refs(r).getvalue()
-    (r / "scripts" / "local_tests.py").unlink()
-    assert prepush.main(io.StringIO(line), str(r), stamps) == 0
-
-
-def test_git_push_itself_is_refused_once_the_hooks_are_installed_outside_claude(tmp_path):
-    """The real gesture, from a bare shell: no hook before `install_hooks.sh`, a refusal after it, a push once the tree
-    is stamped, and a branch deletion at any time."""
-    r, home = _repo(tmp_path), tmp_path / "home"
-    home.mkdir()
-    remote = tmp_path / "remote.git"
-    assert subprocess.run(["git", "init", "-q", "--bare", str(remote)]).returncode == 0
-    env = {"HOME": str(home), "PATH": os.environ["PATH"], "GIT_CONFIG_NOSYSTEM": "1"}
-    assert _git(r, "remote", "add", "origin", str(remote), env=env).returncode == 0
+    _answer(r, 1)
     assert _git(r, "push", "-q", "origin", "work:before-install", env=env).returncode == 0
+    assert _called(r) is None                                           # nothing is installed by a clone alone
 
     done = subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=r, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert _git(r, "config", "core.hooksPath", env=env).stdout.strip() == ".githooks"
 
-    got = _git(r, "push", "origin", "work", env=env)
-    assert got.returncode != 0 and "Push refused" in got.stderr and "local_tests.py" in got.stderr
-    assert _git(remote, "rev-parse", "--verify", "-q", "refs/heads/work").returncode != 0
+    assert _git(r, "push", "origin", "work", env=env).returncode != 0
+    got = _called(r)
+    assert got["argv"] == ["--pre-push", "origin", str(remote)]
+    assert got["stdin"].split() == ["refs/heads/work", head, "refs/heads/work", ZERO]
+    assert _git(remote, "rev-parse", "--verify", "-q", "refs/heads/work", env=env).returncode != 0
 
-    assert _git(r, "push", "-q", "origin", "--delete", "before-install", env=env).returncode == 0
+    _answer(r, 0)
+    pushed = _git(r, "push", "-q", "origin", "work", env=env)
+    assert pushed.returncode == 0, pushed.stderr
+    assert _git(remote, "rev-parse", "refs/heads/work", env=env).stdout.strip() == head
 
-    stamps = home / ".cache" / "openinterests" / "local-green"
-    stamps.mkdir(parents=True)
-    (stamps / _rev(r, "HEAD^{tree}")).touch()
-    got = _git(r, "push", "-q", "origin", "work", env=env)
+
+def test_the_hook_answers_the_same_from_a_linked_worktree(tmp_path):
+    """`core.hooksPath` lives in the clone's configuration: one installation covers every worktree, each running the
+    `local_tests.py` of its own checkout."""
+    r, remote, env = _repo(tmp_path)
+    assert subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=r, env=env, capture_output=True).returncode == 0
+    wt = tmp_path / "wt"
+    assert _git(r, "worktree", "add", "-q", str(wt), "-b", "other", env=env).returncode == 0
+    shutil.copy2(r / "scripts" / "local_tests.py", wt / "scripts" / "local_tests.py")
+    _answer(wt, 1)
+    assert _git(wt, "push", "origin", "other", env=env).returncode != 0
+    assert _called(wt)["argv"][0] == "--pre-push" and _called(r) is None
+    assert _git(remote, "rev-parse", "--verify", "-q", "refs/heads/other", env=env).returncode != 0
+
+
+def test_the_real_local_tests_takes_what_the_hook_hands_it(tmp_path):
+    """The shipped hook against the shipped script, on a push that carries nothing to control (a ref deletion): the
+    script accepts the hook's arguments and lets it go, without a test run. Git's variables are dropped, as in a
+    bare shell."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    line = f"(delete) {ZERO} refs/heads/gone {'1' * 40}\n"
+    got = subprocess.run([str(ROOT / ".githooks" / "pre-push"), "origin", "https://example.invalid/r.git"],
+                         cwd=ROOT, env=env, input=line, capture_output=True, text=True)
     assert got.returncode == 0, got.stderr
-    assert _git(remote, "rev-parse", "refs/heads/work").stdout.strip() == _rev(r)
+    assert "local tests:" in got.stderr                                 # the script itself answered, not a bypass
 
 
 def test_an_orca_workspace_installs_the_hooks_at_its_creation():

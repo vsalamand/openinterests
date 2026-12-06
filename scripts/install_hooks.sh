@@ -4,4 +4,4 @@
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 git config core.hooksPath .githooks
-echo "git hooks installed: core.hooksPath=.githooks (pre-push runs scripts/prepush.py)"
+echo "git hooks installed: core.hooksPath=.githooks (pre-push runs scripts/local_tests.py --pre-push)"
