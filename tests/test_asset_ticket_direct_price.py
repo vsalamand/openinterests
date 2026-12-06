@@ -365,6 +365,12 @@ def test_the_editor_sits_in_the_ticket_under_its_row_and_stays_there_through_a_r
     got = p.evaluate(INL)
     assert got == {"inl": True, "ticket": True, "row": "target", "head": False, "pushed": True,
                    "hit": [True, True, True]}, got
+    #: IN THE TICKET'S OWN COLOUR (W2, 2026-12-06: on a phone the ticket is a card, its editor showed the page's darker
+    #: colour): the editor's held top as the ticket under it, at every width
+    bg = p.evaluate("""() => { const c = e => getComputedStyle(e).backgroundColor, t = document.querySelector('#oiprep');
+      let e = t, b = c(e); while (b === 'rgba(0, 0, 0, 0)' && e.parentElement) { e = e.parentElement; b = c(e); }
+      return [c(document.querySelector('.pm.inl .pmtop')), b]; }""")
+    assert bg[0] == bg[1], bg
     p.keyboard.type("0.1123")
     p.keyboard.press("Shift+ArrowLeft")
     _read(p, False, data)

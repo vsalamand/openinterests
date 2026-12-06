@@ -3004,6 +3004,8 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  margin:0;padding:4px 0 12px;border:0;border-bottom:1px solid var(--oi-line);border-radius:0;background:none;box-shadow:none}
 .em.pm.full.inl .pmh{display:none}
 .em.pm.full.inl .pmtop{position:sticky;top:0;z-index:2;margin:0;padding:0 0 2px;background:var(--oi-bg);box-shadow:none}
+/* ON A PHONE THE TICKET IS A CARD OF ITS OWN COLOUR (`.v6 .tb`): the editor and its held top take the card's, never the page's */
+@media (max-width:899px){.em.pm.full.inl,.em.pm.full.inl .pmtop{background:inherit}}
 .em.pm.full.inl .pin{min-height:48px;height:48px;border-radius:12px;font:500 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif;
  font-variant-numeric:tabular-nums;letter-spacing:0}
 .em.pm.full.inl .pinf{display:block;min-height:17px;margin:8px 0 0;font-size:var(--oi-fs-sm)}
