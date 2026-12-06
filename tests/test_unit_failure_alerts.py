@@ -23,8 +23,8 @@ ON_FAILURE = "OnFailure=openinterests-alert@%n.service"
 JETON, CHAT = "jeton-alert", 424242
 
 
-def _load(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "machine" / f"{name}.py")
+def _load(file):
+    spec = importlib.util.spec_from_file_location(Path(file).stem, ROOT / "scripts" / "machine" / file)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -121,7 +121,7 @@ def test_a_failed_unit_is_recorded_for_its_analysis_and_never_sent_to_telegram(t
     Les erreurs techniques sont détectées, analysées et suivies jusqu'à résolution ». A failed unit is written to the
     incident register with what its analysis needs — its words, its result, its last error, its journal's tail."""
     double = TelegramDouble(jeton=JETON, chat=CHAT)
-    assert _send(_load("momentum_unit_alert"), tmp_path, double, 1_800_000_000) == 0
+    assert _send(_load("momentum_unit_alert.py"), tmp_path, double, 1_800_000_000) == 0
     assert double.envoyes == {}
     [i] = _incidents(tmp_path)
     assert (i["unit"], i["at_ms"], i["result"]) == (TRADER, 1_800_000_000_000, "exit-code")
@@ -131,7 +131,7 @@ def test_a_failed_unit_is_recorded_for_its_analysis_and_never_sent_to_telegram(t
 
 
 def test_a_unit_failing_every_minute_is_recorded_each_time(tmp_path):
-    m, double = _load("momentum_unit_alert"), TelegramDouble(jeton=JETON, chat=CHAT)
+    m, double = _load("momentum_unit_alert.py"), TelegramDouble(jeton=JETON, chat=CHAT)
     t0 = 1_800_000_000
     for minute in range(60):
         assert _send(m, tmp_path, double, t0 + 60 * minute) == 0
@@ -143,7 +143,7 @@ def test_a_register_it_cannot_write_fails_the_alert_and_says_it_in_the_journal(t
     words are in its journal."""
     blocked = tmp_path / "file"
     blocked.write_text("not a directory")
-    m = _load("momentum_unit_alert")
+    m = _load("momentum_unit_alert.py")
     assert m.main([TRADER], {**env(), "OI_ALERT_STATE": str(blocked / "alerts")}, show=lambda u: SHOW,
                   journal=lambda u: JOURNAL, clock=lambda: 1_800_000_000, network_of=lambda e: "testnet") == 1
     assert "RuntimeError: the transport refused" in capsys.readouterr().err
@@ -166,26 +166,26 @@ class Pings:
 
 def test_without_its_url_the_heartbeat_is_disabled_and_pings_nothing(capsys):
     pings = Pings()
-    assert _load("heartbeat").main({}, ping=pings, failed=lambda: []) == 0
+    assert _load("heartbeat.py").main({}, ping=pings, failed=lambda: []) == 0
     assert pings.calls == []
     assert "disabled" in capsys.readouterr().out
 
 
 def test_a_healthy_vps_pings_the_url():
     pings = Pings()
-    assert _load("heartbeat").main({"OI_HEARTBEAT_URL": URL}, ping=pings, failed=lambda: []) == 0
+    assert _load("heartbeat.py").main({"OI_HEARTBEAT_URL": URL}, ping=pings, failed=lambda: []) == 0
     assert pings.calls == [(URL, "")]
 
 
 def test_a_failed_unit_turns_the_ping_into_a_failure_naming_it():
     pings = Pings()
     failed = ["openinterests-momentum-follow.service", "openinterests-approval.service"]
-    assert _load("heartbeat").main({"OI_HEARTBEAT_URL": URL + "/"}, ping=pings, failed=lambda: failed) == 0
+    assert _load("heartbeat.py").main({"OI_HEARTBEAT_URL": URL + "/"}, ping=pings, failed=lambda: failed) == 0
     assert pings.calls == [(URL + "/fail", "openinterests-momentum-follow.service\nopeninterests-approval.service")]
 
 
 def test_a_ping_that_cannot_leave_fails_the_unit_and_a_plain_http_url_is_refused():
-    m = _load("heartbeat")
+    m = _load("heartbeat.py")
     assert m.main({"OI_HEARTBEAT_URL": URL}, ping=Pings(fail=OSError("down")), failed=lambda: []) == 1
     assert m.main({"OI_HEARTBEAT_URL": "http://hc-ping.com/x"}, ping=Pings(), failed=lambda: []) == 2
 
@@ -194,7 +194,7 @@ def test_a_ping_that_cannot_leave_fails_the_unit_and_a_plain_http_url_is_refused
     ("openinterests-paper.service loaded failed failed OpenInterests - MVP 1", "openinterests-paper.service"),
     ("", None)])
 def test_the_failed_units_are_read_from_systemd(line, expected):
-    m = _load("heartbeat")
+    m = _load("heartbeat.py")
     assert m.parse_failed(line) == ([expected] if expected else [])
 
 
@@ -213,7 +213,7 @@ def test_the_heartbeat_units_are_optional_light_and_alert_too():
 def test_on_mainnet_or_an_unread_network_the_alert_is_also_sent_once_an_hour(tmp_path, net):
     """Review of 726a5543: Mainnet's perimeter kept — beside the register, the alert goes to Telegram once an hour per
     unit, as before; a network that cannot be read is treated so."""
-    m, double = _load("momentum_unit_alert"), TelegramDouble(jeton=JETON, chat=CHAT)
+    m, double = _load("momentum_unit_alert.py"), TelegramDouble(jeton=JETON, chat=CHAT)
     t0 = 1_800_000_000
     for minute in range(60):
         assert _send(m, tmp_path, double, t0 + 60 * minute, net=net) == 0
@@ -226,12 +226,12 @@ def test_on_mainnet_or_an_unread_network_the_alert_is_also_sent_once_an_hour(tmp
 
 
 def test_the_network_is_the_alert_s_own_else_its_trader_unit_s():
-    m = _load("momentum_unit_alert")
+    m = _load("momentum_unit_alert.py")
     assert m.deployment_network({"OI_NETWORK": "Mainnet"}) == "mainnet"
 
 
 def test_a_dry_run_records_nothing(tmp_path, capsys):
-    m = _load("momentum_unit_alert")
+    m = _load("momentum_unit_alert.py")
     assert m.main(["--dry-run", TRADER], env(tmp_path), show=lambda u: SHOW, journal=lambda u: JOURNAL,
                   clock=lambda: 1_800_000_000, network_of=lambda e: "testnet") == 0
     assert _incidents(tmp_path) == [] and "Testnet trader failed" in capsys.readouterr().out

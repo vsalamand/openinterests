@@ -49,7 +49,7 @@ def test_a_step_not_given_is_asked_again_after_a_pause_never_at_once():
 
 
 def _serve_local():
-    spec = importlib.util.spec_from_file_location("serve_local", REPO / "scripts/wallet/serve_local.py")
+    spec = importlib.util.spec_from_file_location("serve_local", REPO / "scripts" / "wallet" / "serve_local.py")
     sl = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sl)
     return sl

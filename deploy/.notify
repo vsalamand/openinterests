@@ -1,6 +1,0 @@
-# Canal de notification : ce fichier est lu par notify.yml au SHA qui
-# l'a déclenché et envoyé verbatim sur le bot Telegram AGENT via
-# analysis/send_notify.py. Vide ou uniquement des lignes `#` = aucun
-# envoi. Remis au repos après chaque envoi, même discipline que
-# deploy/.probe. Dernier envoi réel : test de bout en bout du
-# 2026-08-22 (vérifié : « notification Telegram envoyée (bot AGENT) »).
