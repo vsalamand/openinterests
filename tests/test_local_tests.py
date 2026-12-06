@@ -515,6 +515,75 @@ def test_a_listing_counts_in_the_test_or_its_scenes_never_in_a_test_module_impor
     assert not L.lists_a_directory("tests/test_with_helper.py", g) and not L.lists_a_directory("tests/test_tmp.py", g)
 
 
+# -- a dependency that cannot be proven replays (Opus review of #1635 at f6facaa2) ---------------------------------------
+
+def test_a_data_file_read_by_a_computed_name_is_never_reused_after_it_changes(repo):
+    """Review, finding 1 (reproduced: `KeyError: 'panel'`): a re-pin of `asset-position.part.json` reused
+    `test_asset_ticket_direct_price.py`, which reads `FIXTURES / f"asset-{name}.part.json"` with
+    `FIXTURES = …/"fixtures"/"manual"/"web"`. A changed data file invalidates every required test that names its
+    folder as a path component, in its text or in what it reaches of `tests/` and `scripts/`."""
+    repo.commit("own test", {"src/openinterests/a.py": "A = 2\n", "tests/test_ticket.py": (
+        "import json\nfrom pathlib import Path\nfrom openinterests import a\n"
+        "FIXTURES = Path(__file__).parent / 'fixtures' / 'manual' / 'web'\n"
+        "def _fixture(name):\n    return json.loads((FIXTURES / f'asset-{name}.part.json').read_text())\n"),
+        "tests/fixtures/manual/web/asset-position.part.json": "{}\n"})
+    assert repo.main() == 0 and "tests/test_ticket.py" in repo.ran()
+    repo.commit("re-pin", {"tests/fixtures/manual/web/asset-position.part.json": '{"panel": 1}\n'})
+    assert repo.main() == 0
+    assert "tests/test_ticket.py" in repo.ran() and "tests/test_a.py" not in repo.ran()
+
+
+def test_a_data_file_read_by_a_script_the_test_imports_is_never_reused(repo):
+    """The reader may be a script the test imports by its bare name (`sys.path` holds `scripts/`)."""
+    repo.commit("script reader", {
+        "src/openinterests/a.py": "A = 2\n",
+        "scripts/reader.py": "from pathlib import Path\nDATA = Path('data') / 'rows'\n",
+        "tests/test_reader.py": "import sys\nsys.path.insert(0, 'scripts')\nimport reader\nfrom openinterests import a\n",
+        "data/rows/one.csv": "1\n", "tests/test_names_it.py": "X = 'data/rows/one.csv'\nfrom openinterests import a\n"})
+    assert repo.main() == 0
+    repo.commit("data", {"data/rows/one.csv": "2\n"})
+    assert repo.main() == 0
+    assert {"tests/test_reader.py", "tests/test_names_it.py"} <= repo.ran()
+
+
+def test_a_test_module_imported_by_its_bare_name_carries_its_imports(repo):
+    """Review, finding 2: `import test_probe_pilot` after `sys.path.insert(0, tests/)` is an edge `ci_select`'s graph
+    cannot resolve — `test_machine_flat_proven.py` was reused after `probe_pilot.py` changed. Bare names of `tests/` and
+    `scripts/` modules are edges too."""
+    repo.commit("bare", {
+        "src/openinterests/a.py": "A = 2\n", "src/openinterests/probe.py": "P = 1\n",
+        "tests/test_probe.py": "from openinterests import probe\n",
+        "tests/test_flat.py": ("import sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).parent))\n"
+                               "import test_probe\nfrom openinterests import a\n")})
+    assert repo.main() == 0 and "tests/test_flat.py" in repo.ran()
+    repo.commit("probe moves", {"src/openinterests/probe.py": "P = 2\n"})
+    assert repo.main() == 0
+    assert "tests/test_flat.py" in repo.ran()
+
+
+def test_a_listing_done_by_a_script_the_test_imports_counts(repo):
+    """Review, finding 3: a script the test calls may list a directory (`pr_says.py`: `fixtures.rglob(...)`)."""
+    repo.commit("script lister", {
+        "src/openinterests/a.py": "A = 2\n",
+        "scripts/lister.py": "from pathlib import Path\nALL = sorted(Path('docs').rglob('*'))\n",
+        "tests/test_uses_lister.py": "import sys\nsys.path.insert(0, 'scripts')\nimport lister\nfrom openinterests import a\n"})
+    g = L.graph_of()
+    assert L.lists_a_directory("tests/test_uses_lister.py", g)
+
+
+def test_the_real_bare_imports_the_review_found_are_edges():
+    """The pairs the review recorded from the real imports (2026-12-06): each test is invalidated by the module."""
+    g = L.graph_of()
+    for module, test in (("src/openinterests/execution/probe_pilot.py", "tests/test_machine_flat_proven.py"),
+                         ("src/openinterests/execution/probe_pilot.py", "tests/test_replay_testnet_l3_20260921.py"),
+                         ("src/openinterests/execution/identity_check.py", "tests/test_replay_testnet_l3_20260921.py"),
+                         ("src/openinterests/execution/prelive.py", "tests/test_replay_testnet_l3_20260921.py"),
+                         ("src/openinterests/execution/safety.py", "tests/test_replay_testnet_l3_20260921.py"),
+                         ("src/openinterests/execution/wiring.py", "tests/test_replay_testnet_l3_20260921.py")):
+        if (L.ROOT / module).exists() and (L.ROOT / test).exists():
+            assert test in L.invalidated([module], g), (module, test)
+
+
 def test_a_file_whose_import_closure_reaches_the_change_is_never_reused(repo):
     """Beyond `concerned`: a test importing a module that imports the changed one runs again."""
     repo.commit("chain", {"src/openinterests/c.py": "from openinterests import b\n",

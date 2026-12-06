@@ -43,7 +43,10 @@ branch's whole selection, 18 min 49 s on #1634): a JSON receipt — the tree, th
 those run with their journeys `whole`), `journeys`, the bytes of what decides the selection (`selector`) and the
 environment the run used (`env`, read by a preflight before any test). A later run REUSES a file green on the tree of
 a commit of HEAD's line (or `--since <commit>`) only when nothing the tree changed since can reach it: no changed path the
-selection ties to it (`concerned`), none it imports at any depth, none it names, and it lists no directory. It plays the
+selection ties to it (`concerned`), none it imports at any depth (a bare name of `tests/` or `scripts/` included:
+`edges`), none it names, no changed data file whose folder it, a helper of `tests/` or a script it reaches names as a
+path component (`readers`: a file read by a computed name, `FIXTURES / f"asset-{name}.part.json"`), and it, or one of
+these, lists no directory. When a dependency cannot be proven, the file replays (Opus review of #1635). It plays the
 rest of what `base...HEAD` requires. ANY UNKNOWN PLAYS THE WHOLE SELECTION, its reason said: no receipt or one in the old
 (empty) format, another selector or environment, a changed path no test is tied to, a rule of every test touched
 (`conftest.py`, `pyproject.toml`, `uv.lock`, `.github/`), a helper of `tests/` or a non-Python source changed, a Python
@@ -55,7 +58,11 @@ Playwright: a missing browser would be stamped green, so the preflight refuses (
 pinned, as the proof's are not: a new release uv resolves (pytest, Playwright, any installed distribution) changes `env`
 and the next run plays the whole selection once, the keys that changed said — kept, never pinned apart from the proof.
 A stamp folder this run cannot write (Codex's `workspace-write` sandbox) is said before the tests; green, the run then
-exits 1, not stamped.
+exits 1, not stamped. A test that skips for its own environment counts green, as before this receipt: one without
+`flock` (`tests/test_mainnet_swap.py`, absent on this Mac), without `pgpy` (`tests/test_backup_key.py`, not in `WITH`),
+without `OI_JOURNEY_SCENE_PORT`; CI lists them (`-rs`). A branch changing only `scripts/` or `deploy/` with no test tied
+to it is stamped with 0 test (exit 0: only `src/` and `tests/` refuse an empty selection). The push guard checks that a
+stamp exists, not what it holds (its reading of the receipt: the merge guard's batch, reserved to Vincent).
 
 WHERE IT RUNS: this Mac, the merge machine (`UV` is its uv; the stamps the push guard reads are its own). Elsewhere the
 preflight refuses: no uv there.
@@ -105,6 +112,9 @@ SELECTOR = ("scripts/local_tests.py", "scripts/ci_select.py", "tests/conftest.py
 EVERY = re.compile(r"^((.+/)?conftest\.py|pyproject\.toml|uv\.lock|\.github/)")
 #: A TEST THAT LISTS A DIRECTORY reads files no name ties to it: never reused
 ENUMERATES = re.compile(r"\.r?glob\(|\bos\.walk\(|\.iterdir\(|\bos\.listdir\(|\bos\.scandir\(|ls-files")
+#: AN IMPORT BY A BARE NAME: `from x import …`, `import x, y as z` (a dotted name is `ci_select`'s)
+BARE = re.compile(r"^[ \t]*(?:from[ \t]+(\w+)[ \t]+import\b|import[ \t]+(\w+(?:[ \t]+as[ \t]+\w+)?"
+                  r"(?:[ \t]*,[ \t]*\w+(?:[ \t]+as[ \t]+\w+)?)*)[ \t]*(?:#.*)?$)", re.M)
 #: A LISTING OF A TEMPORARY DIRECTORY reads no file of the repository
 TEMPORARY = re.compile(r"\btmp_path\b|\btmpdir\b|\btmp\b|TemporaryDirectory")
 #: THE RUN'S OWN ENVIRONMENT, as CI's proof installs it (`browser-nightly.yml`): never what a `.venv` happens to hold — a
@@ -452,38 +462,78 @@ def unknown(p: str, graph) -> str:
     return "" if invalidated([p], graph) else f"no test is tied to {p}"
 
 
-def invalidated(delta: list, graph) -> set:
+def edges(graph) -> tuple:
+    """`(importers, deps)`: `ci_select`'s import edges, and those of a BARE NAME (`import test_probe_pilot` after
+    `sys.path.insert(0, tests/)`, `import pr_says`), which its graph cannot resolve (Opus review of #1635, finding 2:
+    8 pairs missed against the real imports) — a bare name of a top-level module of `tests/` or `scripts/`."""
+    got = getattr(graph, "_local_edges", None)
+    if got is not None:
+        return got
+    stems = {}
+    for t in graph.texts:
+        if re.fullmatch(r"(?:tests|scripts)/[^/]+\.py", t):
+            stems.setdefault(Path(t).stem, set()).add(t)
+    importers = {b: set(a) for b, a in graph.importers.items()}
+    for a, text in graph.texts.items():
+        for m in BARE.finditer(text):
+            names = [m.group(1)] if m.group(1) else [n.split()[0] for n in m.group(2).split(",") if n.split()]
+            for n in names:
+                for b in stems.get(n, ()):
+                    if b != a:
+                        importers.setdefault(b, set()).add(a)
+    deps = {}
+    for b, ims in importers.items():
+        for a in ims:
+            deps.setdefault(a, set()).add(b)
+    graph._local_edges = (importers, deps)
+    return graph._local_edges
+
+
+def invalidated(delta: list, graph, among: "list | None" = None) -> set:
     """THE TEST FILES A CHANGE CAN REACH, never reused: those it concerns (`concerned`), those the graph ties to it
-    (CI's rule, `tests_of`), and those importing it at any depth, through any module."""
+    (CI's rule, `tests_of`), those importing it at any depth through any module (bare names included, `edges`), and,
+    for a changed data file, every test (of `among`) that names its folder as a path component in what it reads
+    (`readers`) — a fixture read by a computed name (review of #1635, finding 1: `asset-{name}.part.json`)."""
     import ci_select
     out = set(concerned(delta, graph=graph))
     for p in delta:
         out |= graph.tests_of(p)
-    out |= {t for t in graph._upward(set(delta), lambda a: True) if ci_select.TEST_FILE.match(t)}
+    importers, _ = edges(graph)
+    seen, todo = set(delta), list(delta)
+    while todo:
+        for a in importers.get(todo.pop(), ()):
+            if a not in seen:
+                seen.add(a)
+                todo.append(a)
+    out |= {t for t in seen if ci_select.TEST_FILE.match(t)}
+    folders = {Path(p).parent.name for p in delta if not p.endswith(".py") and "/" in p}
+    if folders:
+        named = re.compile(r"""["'](?:[^"'\n]*/)?(?:%s)(?:/[^"'\n]*)?["']""" % "|".join(map(re.escape, sorted(folders))))
+        pool = among if among is not None else [t for t in graph.texts if ci_select.TEST_FILE.match(t)]
+        out |= {f for f in pool if any(named.search(t) for t in readers(f, graph))}
     return out
 
 
-def lists_a_directory(f: str, graph) -> bool:
-    """`f`, or a helper of `tests/` that is no test module (scenes, surfaces) it imports at any depth, lists a directory
-    of the repository (`ENUMERATES`; a line on `tmp_path` reads no repository). A test module imported for its helpers
-    runs none of its own tests in the importer (measured on #1634: counting them blocked 164 of 284 files)."""
-    deps = getattr(graph, "_local_deps", None)
-    if deps is None:
-        deps = {}
-        for b, importers in graph.importers.items():
-            for a in importers:
-                deps.setdefault(a, set()).add(b)
-        graph._local_deps = deps
+def readers(f: str, graph) -> list:
+    """The texts that read files for `f`: its own, and those of the helpers of `tests/` that are no test module and of
+    the modules of `scripts/` it reaches through `tests/` and `scripts/`, at any depth. A test module imported for its
+    helpers runs none of its own tests in the importer (measured on #1634: counting them blocked 164 of 284 files)."""
+    _, deps = edges(graph)
     seen, todo = {f}, [f]
     while todo:
         for b in deps.get(todo.pop(), ()):
-            if b.startswith("tests/") and b not in seen:
+            if b.startswith(("tests/", "scripts/")) and b not in seen:
                 seen.add(b)
                 todo.append(b)
     read = [m for m in seen if m == f or not re.search(r"(^|/)test_[^/]+\.py$", m)]
-    texts = [graph.texts.get(m) if m in graph.texts else (ROOT / m).read_text(errors="replace") for m in read]
+    return [(graph.texts.get(m) if m in graph.texts else (ROOT / m).read_text(errors="replace")) or "" for m in read]
+
+
+def lists_a_directory(f: str, graph) -> bool:
+    """`f`, or what it reads through (`readers`: a scene of `tests/`, a script it calls), lists a directory of the
+    repository (`ENUMERATES`; a line on `tmp_path` reads no repository)."""
     return any(ENUMERATES.search(line) and not TEMPORARY.search(line)
-               for t in texts for line in (t or "").splitlines())
+               for t in readers(f, graph) for line in t.splitlines())
 
 
 def reuse(since: str, required: list, own: list, current: str, env: dict, journeys: bool, graph,
@@ -513,7 +563,7 @@ def reuse(since: str, required: list, own: list, current: str, env: dict, journe
         why = unknown(p, graph)
         if why:
             return [], why
-    reached = invalidated(delta, graph) if delta else set()
+    reached = invalidated(delta, graph, among=required) if delta else set()
     whole = set(got["files"]) if got["journeys"] else set(got["whole"])
     kept = [f for f in required if f in got["files"] and f not in reached
             and not (delta and lists_a_directory(f, graph)) and (f in whole or not (journeys or f in own))]
