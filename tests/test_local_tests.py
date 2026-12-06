@@ -1096,3 +1096,72 @@ def test_the_preflight_returns_the_environment_it_read(monkeypatch, tmp_path):
     monkeypatch.setattr(L.subprocess, "run", fake)
     assert L.preflight() == ENV
     assert "playwright" in seen[0] and "launch()" in seen[0][-1]
+
+
+# -- at most four processes (Vincent, 2026-12-06: « Oui, mais au plus 4 »): one process at low priority (2026-11-21) left
+# -- #1634's first pass at 10 min 58 s once its repeated costs were gone, against a target of five ------------------------
+
+def _workers(cmd: list) -> "str | None":
+    """pytest's own `-n`, never `nice -n 19`."""
+    tail = cmd[3:]
+    return tail[tail.index("-n") + 1] if "-n" in tail else None
+
+
+def test_the_tests_run_on_four_processes_at_most_at_low_priority():
+    """The ceiling is Vincent's (« au plus 4 »): whatever is asked, pytest is given four workers at most, under
+    `nice -n 19` as before; one unit, one process, as before lot C."""
+    assert L.PROCESSES == 4
+    assert [L.processes(n) for n in (0, 1, 2, 3, 4, 5, 281)] == [1, 1, 2, 3, 4, 4, 4]
+    for asked, got in ((1, None), (2, "2"), (4, "4"), (5, "4"), (99, "4")):
+        for browser in (False, True):
+            cmd = L.command(["tests/test_a.py"], browser=browser, extra=[], processes=asked)
+            assert cmd[:3] == ["nice", "-n", "19"] and _workers(cmd) == got, cmd
+    assert _workers(L.command(["tests/test_a.py"], browser=False, extra=[])) is None
+    assert _workers(L.command(["tests/test_a.py"], browser=None, extra=[], processes=4)) is None     # a re-pin writes: one
+    cmd = L.command(["tests/test_a.py"], browser=False, extra=[], processes=4)
+    assert cmd[cmd.index("pytest-xdist") - 1] == "--with"
+    proof = (L.ROOT / ".github" / "workflows" / "browser-nightly.yml").read_text()
+    assert "--with pytest-xdist" in proof                   # the workers the proof itself runs its tests on
+
+
+def test_a_control_gives_each_run_as_many_processes_as_it_has_units_four_at_most(repo, monkeypatch):
+    """The files of the first run, the browser tests of the plan: each run on as many processes as it has of them, four at
+    most — a run of one file starts none beside its own."""
+    seen = []
+    monkeypatch.setattr(L, "pytest_run", lambda cmd, env: seen.append(_workers(cmd)) or repo.pytest(cmd, env))
+    more = {f"tests/test_a{i}.py": "from openinterests import a\n" for i in range(5)}
+    more.update({f"tests/test_b{i}_page.py": FILES["tests/test_b_page.py"] for i in range(2)})
+    repo.commit("a and b change, more tests", {**more, "src/openinterests/a.py": "A = 2\n", "src/openinterests/b.py": "B = 2\n"})
+    assert repo.main() == 0
+    first, browser = repo.runs
+    assert len(first[0]) > 4 and not first[1] and browser[1] and seen[0] == "4"
+    assert seen[1] == str(min(4, len(browser[0]))) and 2 <= len(browser[0])
+    repo.commit("one test", {"tests/test_a.py": "from openinterests import a\nX = 3\n"})
+    seen.clear()
+    assert repo.main() == 0 and repo.runs == [(["tests/test_a.py"], False)] and seen == [None]
+
+
+def test_a_real_run_never_has_more_than_four_processes_each_at_low_priority(tmp_path):
+    """THE CEILING, OBSERVED: the script's own command, asked for far more, run for real on twenty-four tests that each
+    write their process and its priority — four processes at most, every one at the lowest priority. The interpreter is
+    this suite's (never the Mac's own `UV`, which the proof has not)."""
+    pytest.importorskip("xdist")                            # the preflight refuses a run's environment without it
+    seen = tmp_path / "seen"
+    (tmp_path / "test_many.py").write_text(
+        "import os, time\nimport pytest\n\n\n@pytest.mark.parametrize('i', range(24))\ndef test_one(i):\n"
+        f"    with open({str(seen)!r}, 'a') as f:\n        f.write(f'{{os.getpid()}} {{os.nice(0)}}\\n')\n"
+        "    time.sleep(0.05)\n")
+    cmd = L.command(["test_many.py"], browser=False, extra=[], processes=99)
+    real = [*cmd[:3], sys.executable, *cmd[cmd.index("python") + 1:]]
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "PYTEST_"))}
+    got = subprocess.run(real, cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert got.returncode == 0, got.stdout[-2000:] + got.stderr[-2000:]
+    rows = [line.split() for line in seen.read_text().splitlines()]
+    assert len(rows) == 24
+    assert 2 <= len({pid for pid, _ in rows}) <= 4 == L.PROCESSES
+    assert all(int(nice) >= 19 for _, nice in rows), rows
+
+
+def test_the_preflight_asks_for_the_workers_plugin():
+    """Without pytest-xdist, `-n` is an unknown option: said before any test, never after the selection's minutes."""
+    assert "import xdist" in L.PROBE
