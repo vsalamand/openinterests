@@ -2,6 +2,7 @@
 those it changes, those importing a source module it changes — and runs them on one process, `nice -n 19`."""
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -142,6 +143,7 @@ def test_the_command_runs_every_reference_and_names_the_pages(tmp_path, monkeypa
     root = _fixtures(tmp_path)
     monkeypatch.setattr(L, "FIXTURES", root)
     monkeypatch.setattr(L, "references", lambda: ["tests/test_x_references.py"])
+    monkeypatch.setattr(L, "preflight", lambda: {})
 
     def fake(cmd, cwd, env):
         assert env["OI_UX_GOLDENS"] == "write" and "tests/test_x_references.py" in cmd
@@ -204,7 +206,11 @@ def test_the_macs_python_runs_it_again_under_the_python_that_reads_the_graph():
 
 def test_the_omitted_browser_tests_are_reported(monkeypatch, capsys):
     monkeypatch.setattr(L, "changed", lambda base: ["src/openinterests/market/chart.py"])
-    monkeypatch.setattr(L, "concerned", lambda paths: ["tests/test_entry_choice_page.py", "tests/test_local_tests.py"])
+    monkeypatch.setattr(L, "concerned", lambda paths, graph=None: ["tests/test_entry_choice_page.py",
+                                                                    "tests/test_local_tests.py"])
+    monkeypatch.setattr(L, "preflight", lambda: {})
+    monkeypatch.setattr(L, "graph_of", lambda: None)
+    monkeypatch.setattr(L, "reuse", lambda *a: ([], "no receipt"))
     assert L.main(["--dry"]) == 0
     out = capsys.readouterr().out
     assert "browser tests omitted in 1 selected file(s)" in out and "--journeys" in out
@@ -250,3 +256,310 @@ def test_git_errors_stop_before_selection_or_stamping(selection_repo, monkeypatc
     assert L.main(["--base", base]) == 2
     out = capsys.readouterr()
     assert "could not read changes" in out.err and "stamped" not in out.out
+
+
+# -- the receipt and the delta (audit of 2026-12-06: a naming commit replayed the branch's 18 min 49 s) -------------------
+
+ENV = {"python": "3.12.14", "pytest": "9.0.0", "pyyaml": "6.0", "playwright": "1.62.0", "pillow": "12.0",
+       "packages": "p", "vars": "v", "chromium": "/c"}
+FILES = {"src/openinterests/__init__.py": "", "src/openinterests/a.py": "A = 1\n", "src/openinterests/b.py": "B = 1\n",
+         "tests/__init__.py": "", "tests/test_a.py": "from openinterests import a\n",
+         "tests/test_b.py": "from openinterests import b\n",
+         "tests/test_page_references.py": "from openinterests import a\n",
+         "tests/test_harness_rules.py": "RULES = 1\n",
+         "tests/fixtures/web/VALIDATED.json": "{}\n", "tests/fixtures/web/page.html": "<p>page</p>\n",
+         "docs/NOTE.md": "note\n", "scripts/local_tests.py": "# the push guard guards a repository holding it\n"}
+
+
+class Repo:
+    """A repository of its own: `main` at `base`, a branch `feature` on it; pytest doubled, its runs recorded."""
+
+    def __init__(self, root: Path, stamps: Path):
+        self.root, self.stamps, self.runs, self.env, self.code = root, stamps, [], dict(ENV), 0
+
+    def git(self, *args) -> str:
+        return subprocess.check_output(["git", "-C", str(self.root), *args], text=True).strip()
+
+    def commit(self, message: str, files: dict) -> str:
+        for name, text in files.items():
+            p = self.root / name
+            if text is None:
+                p.unlink()
+            else:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(text)
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                 "commit", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+    def pytest(self, cmd, env):
+        start = next(i for i in range(len(cmd)) if cmd[i - 2:i] == ["-m", "pytest"])
+        files = cmd[start:cmd.index("-q")]
+        marks = cmd[len(cmd) - cmd[::-1].index("-m")]                   # the last `-m`: the marks, not `python -m`
+        self.runs.append((sorted(files), "not journey" not in marks))
+        return self.code
+
+    def ran(self) -> set:
+        return {f for files, _ in self.runs for f in files}
+
+    def main(self, *argv) -> int:
+        self.runs = []
+        return L.main(["--base", self.base, *argv])
+
+    def receipt(self) -> dict:
+        return json.loads((self.stamps / self.git("rev-parse", "HEAD^{tree}")).read_text())
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    r = Repo(tmp_path / "repo", tmp_path / "stamps")
+    r.root.mkdir()
+    r.git("init", "-q", "-b", "main")
+    r.base = r.commit("base", FILES)
+    r.git("checkout", "-q", "-b", "feature")
+    monkeypatch.setattr(L, "ROOT", r.root)
+    monkeypatch.setattr(L, "STAMPS", r.stamps)
+    monkeypatch.setattr(L, "preflight", lambda: dict(r.env))
+    monkeypatch.setattr(L, "pytest_run", r.pytest)
+    return r
+
+
+def _first_green(repo) -> None:
+    """The branch changes `a.py`; a complete run stamps it."""
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    assert repo.main() == 0
+    assert repo.ran() == {"tests/test_a.py", "tests/test_page_references.py"}
+
+
+def test_a_branch_touching_only_a_pinned_reference_plays_every_reference_test(repo, capsys):
+    """(a) THE AUDIT, 2026-12-06: `concerned(["tests/fixtures/manual/web/VALIDATED.json"])` rendered 0 file — a branch
+    touching only references ran 0 test, exited 0 and was stamped. As CI does: every reference test and the harness."""
+    assert set(L.concerned(["tests/fixtures/web/page.html"])) == {"tests/test_page_references.py",
+                                                                    "tests/test_harness_rules.py"}
+    repo.commit("re-pin", {"tests/fixtures/web/page.html": "<p>new</p>\n"})
+    assert repo.main() == 0
+    assert repo.ran() == {"tests/test_page_references.py", "tests/test_harness_rules.py"}
+    assert "complete: no receipt" in capsys.readouterr().out
+
+
+def test_the_real_registry_plays_every_reference_and_its_guards():
+    got = set(L.concerned(["tests/fixtures/manual/web/VALIDATED.json"]))
+    assert set(L.references()) | {g for g in L.REFERENCE_GUARDS if (L.ROOT / g).exists()} <= got
+    assert "tests/test_name_validation.py" in got and "tests/test_harness_rules.py" in got
+
+
+def test_the_stamp_is_a_receipt_saying_what_it_proves(repo):
+    _first_green(repo)
+    got = repo.receipt()
+    assert got["version"] == 1 and got["tree"] == repo.git("rev-parse", "HEAD^{tree}") and got["base"] == repo.base
+    assert got["files"] == ["tests/test_a.py", "tests/test_page_references.py"] and got["journeys"] is False
+    assert got["env"] == ENV and set(got["selector"]) == set(L.SELECTOR) and got["since"] is None
+
+
+def test_a_naming_commit_plays_only_the_references_and_their_harness(repo, capsys):
+    """(b) Registry alone: the commit naming Vincent's words changes `VALIDATED.json` only — the references and the
+    harness run; the branch's other tests, green on the parent tree that differs only there, are reused."""
+    _first_green(repo)
+    parent = repo.git("rev-parse", "HEAD")
+    repo.commit("name his words", {"tests/fixtures/web/VALIDATED.json": '{"ok": 1}\n'})
+    capsys.readouterr()
+    assert repo.main() == 0
+    assert repo.ran() == {"tests/test_page_references.py", "tests/test_harness_rules.py"}
+    assert f"delta since {parent[:8]}: 2 file(s) to run (1 reused)" in capsys.readouterr().out
+    got = repo.receipt()
+    assert got["since"] == parent and "tests/test_a.py" in got["files"]
+
+
+def test_a_fixture_alone_plays_the_references_not_the_rest(repo):
+    """Fixture alone: a re-pinned page, as the registry."""
+    _first_green(repo)
+    repo.commit("re-pin", {"tests/fixtures/web/page.html": "<p>re-pinned</p>\n"})
+    assert repo.main() == 0
+    assert repo.ran() == {"tests/test_page_references.py", "tests/test_harness_rules.py"}
+
+
+def test_a_commit_changing_only_a_test_plays_it_whole_and_nothing_else(repo):
+    """(c) Tests alone: the changed test file runs whole, its journeys included; the rest is reused."""
+    _first_green(repo)
+    repo.commit("test only", {"tests/test_a.py": "from openinterests import a\nX = 2\n"})
+    assert repo.main() == 0
+    assert repo.runs == [(["tests/test_a.py"], True)]
+    assert "tests/test_a.py" in repo.receipt()["whole"]
+
+
+def test_a_moving_base_plays_what_the_new_base_requires_and_what_it_changed(repo, capsys):
+    """(d) Moving base: `main` adds a test of `a.py` (which the branch changes) and changes `b.py`; the branch merges it.
+    The new test runs (only the new base makes it required); `test_b.py` is not required; the rest is reused."""
+    _first_green(repo)
+    repo.commit("test only", {"tests/test_a.py": "from openinterests import a\nX = 2\n"})
+    assert repo.main() == 0
+    parent = repo.git("rev-parse", "HEAD")
+    repo.git("checkout", "-q", "main")
+    repo.base = repo.commit("main moves", {"tests/test_new.py": "from openinterests import a\n",
+                                           "src/openinterests/b.py": "B = 2\n"})
+    repo.git("checkout", "-q", "feature")
+    repo.git("-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+             "merge", "-q", "--no-edit", "main")
+    capsys.readouterr()
+    assert repo.main() == 0
+    assert repo.runs == [(["tests/test_new.py"], False)]
+    assert f"delta since {parent[:8]}" in capsys.readouterr().out
+
+
+def _unknown(repo, case):
+    if case == "old receipt":
+        (repo.stamps / repo.git("rev-parse", "HEAD^{tree}")).write_text("")
+        repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+        return "old format"
+    if case == "other selector":
+        p = repo.stamps / repo.git("rev-parse", "HEAD^{tree}")
+        got = json.loads(p.read_text())
+        got["selector"]["tests/conftest.py"] = "0" * 40
+        p.write_text(json.dumps(got))
+        repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+        return "the selection changed"
+    if case == "altered environment":
+        repo.env["playwright"] = "1.63.0"
+        repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+        return "the environment changed"
+    changes, why = {
+        "unplaced path": ({"data/rows.csv": "1\n"}, "no test is tied to data/rows.csv"),
+        "conftest": ({"tests/conftest.py": "X = 1\n"}, "tests/conftest.py"),
+        "test helper": ({"tests/scene.py": "X = 1\n"}, "tests/scene.py is a helper of the tests"),
+        "removed module": ({"src/openinterests/b.py": None}, "src/openinterests/b.py removed"),
+        "source data": ({"src/openinterests/page.html": "<p>\n"}, "is read at run time by the source"),
+    }[case]
+    repo.commit(case, changes)
+    return why
+
+
+@pytest.mark.parametrize("case", ["old receipt", "other selector", "altered environment", "unplaced path", "conftest",
+                                  "test helper", "removed module", "source data"])
+def test_any_unknown_plays_the_whole_selection_and_says_why(repo, capsys, case):
+    """(e) Closed on the unknown: an old (empty) receipt, another selector, another environment, a path no test is tied
+    to, a rule of every test, a helper of the tests, a removed module, a file the source reads at run time — the whole
+    selection plays, its reason said."""
+    _first_green(repo)
+    why = _unknown(repo, case)
+    capsys.readouterr()
+    assert repo.main() == 0
+    assert repo.ran() >= {"tests/test_a.py", "tests/test_page_references.py"}
+    out = capsys.readouterr().out
+    assert "local tests: complete: " in out and why in out
+
+
+def test_the_push_guard_reads_the_new_stamp_as_it_read_the_old(repo):
+    """(f) The push guard is unchanged: it reads that the stamp of the tree pushed exists."""
+    import push_guard
+    _first_green(repo)
+    assert push_guard.refused("git push origin feature", str(repo.root), stamps=repo.stamps) is None
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    assert push_guard.refused("git push origin feature", str(repo.root), stamps=repo.stamps)
+
+
+def test_a_test_that_lists_a_directory_is_never_reused_across_a_change(repo):
+    """A test that globs reads files no name ties to it: across any change it runs again."""
+    repo.commit("lister", {"tests/test_lists.py": "from openinterests import a\nimport pathlib\n"
+                                                  "N = list(pathlib.Path('.').glob('*'))\n",
+                           "src/openinterests/a.py": "A = 2\n"})
+    assert repo.main() == 0
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    assert repo.main() == 0
+    assert repo.ran() == {"tests/test_lists.py"}
+
+
+def test_a_file_whose_import_closure_reaches_the_change_is_never_reused(repo):
+    """Beyond `concerned`: a test importing a module that imports the changed one runs again."""
+    repo.commit("chain", {"src/openinterests/c.py": "from openinterests import b\n",
+                          "tests/test_c.py": "from openinterests import c\n",
+                          "src/openinterests/a.py": "A = 2\n"})
+    assert repo.main() == 0
+    assert "tests/test_c.py" in repo.ran()
+    repo.commit("b moves", {"src/openinterests/b.py": "B = 3\n"})
+    assert repo.main() == 0
+    assert repo.ran() == {"tests/test_b.py", "tests/test_c.py"}
+
+
+def test_extra_arguments_reuse_nothing_and_stamp_nothing(repo, capsys):
+    _first_green(repo)
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    capsys.readouterr()
+    assert repo.main("--", "-k", "x") == 0
+    assert "complete: extra arguments" in capsys.readouterr().out
+    assert not (repo.stamps / repo.git("rev-parse", "HEAD^{tree}")).exists()
+
+
+def test_a_red_run_stamps_nothing(repo):
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    repo.code = 1
+    assert repo.main() == 1
+    assert not repo.stamps.exists()
+
+
+def test_a_changed_source_no_test_is_tied_to_is_never_stamped(repo, capsys):
+    """An empty selection proves nothing: a source changed, no test tied to it — exit 1, no stamp."""
+    repo.commit("orphan", {"src/openinterests/orphan.py": "X = 1\n"})
+    assert repo.main() == 1
+    assert "no test is tied to src/openinterests/orphan.py" in capsys.readouterr().err
+    assert not repo.stamps.exists()
+
+
+def test_a_document_only_branch_is_still_stamped_without_tests(repo):
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    assert repo.main() == 0 and repo.runs == []
+    assert repo.receipt()["files"] == []
+
+
+# -- the preflight: the environment read before any test ------------------------------------------------------------------
+
+def test_a_refused_preflight_runs_nothing_and_stamps_nothing(repo, monkeypatch, capsys):
+    def refused():
+        raise L.Preflight("Chromium: Error: Executable doesn't exist")
+    monkeypatch.setattr(L, "preflight", refused)
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    assert repo.main() == 2 and repo.runs == []
+    assert "preflight refused, nothing run: Chromium" in capsys.readouterr().err
+    assert not repo.stamps.exists()
+
+
+def test_the_run_installs_what_the_browser_tests_need_as_the_proof_does():
+    """A fresh worktree's `.venv` held no Playwright (read on 2026-12-06): its browser tests skipped, green. The run's
+    own environment installs Playwright and Pillow, as `browser-nightly.yml` does."""
+    cmd = L.command(["tests/test_a.py"], journeys=False, extra=[])
+    for p in ("pytest", "pyyaml", "playwright", "pillow"):
+        assert cmd[cmd.index(p) - 1] == "--with", p
+    proof = (L.ROOT / ".github" / "workflows" / "browser-nightly.yml").read_text()
+    assert "--with playwright --with pillow" in proof
+
+
+def test_the_preflight_refuses_a_missing_uv(monkeypatch, tmp_path):
+    monkeypatch.setattr(L, "UV", tmp_path / "uv")
+    with pytest.raises(L.Preflight, match="uv not found"):
+        L.preflight()
+
+
+@pytest.mark.parametrize("stdout,match", [
+    ('{"env": {}, "problems": ["Chromium: Error: no browser"]}', "Chromium: Error: no browser"),
+    ("Traceback", "did not answer")])
+def test_the_preflight_refuses_what_the_environment_says_or_fails_to_say(monkeypatch, tmp_path, stdout, match):
+    uv = tmp_path / "uv"
+    uv.touch()
+    monkeypatch.setattr(L, "UV", uv)
+    monkeypatch.setattr(L.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout, ""))
+    with pytest.raises(L.Preflight, match=match):
+        L.preflight()
+
+
+def test_the_preflight_returns_the_environment_it_read(monkeypatch, tmp_path):
+    uv = tmp_path / "uv"
+    uv.touch()
+    monkeypatch.setattr(L, "UV", uv)
+    seen = []
+
+    def fake(cmd, **kw):
+        seen.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, json.dumps({"env": ENV, "problems": []}) + "\n", "")
+    monkeypatch.setattr(L.subprocess, "run", fake)
+    assert L.preflight() == ENV
+    assert "playwright" in seen[0] and "launch()" in seen[0][-1]

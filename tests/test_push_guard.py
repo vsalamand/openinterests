@@ -69,8 +69,10 @@ def test_local_tests_stamps_the_tree_of_the_working_tree_a_commit_of_it_carries(
 def test_the_test_files_a_change_changes_run_whole_journeys_included(monkeypatch):
     ran = []
     monkeypatch.setattr(lt, "changed", lambda base: ["src/openinterests/app/ui.py", "tests/test_a_journey.py"])
-    monkeypatch.setattr(lt, "concerned", lambda paths: ["tests/test_a_journey.py", "tests/test_b.py"])
+    monkeypatch.setattr(lt, "concerned", lambda paths, graph=None: ["tests/test_a_journey.py", "tests/test_b.py"])
     monkeypatch.setattr(lt, "tree", lambda root=lt.ROOT: None)
+    monkeypatch.setattr(lt, "preflight", lambda: {})            # the environment read before any test, doubled
+    monkeypatch.setattr(lt, "graph_of", lambda: None)
     monkeypatch.setattr(lt.subprocess, "run", lambda cmd, **k: ran.append(cmd) or subprocess.CompletedProcess(cmd, 0))
     assert lt.main([]) == 0
     marks = {c[len(c) - 1 - c[::-1].index("-m") + 1]: [f for f in c if f.startswith("tests/")] for c in ran}
