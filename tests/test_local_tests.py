@@ -1207,6 +1207,17 @@ def test_a_change_outside_the_documents_with_no_test_is_never_stamped(repo, caps
     assert "no test is tied to scripts/orphan_tool.py" in capsys.readouterr().err
 
 
+def test_a_deletion_outside_the_documents_with_no_test_is_refused_at_the_push_as_at_the_merge(repo, capsys):
+    """Opus final review of #1640 (91f3bd06), M1: `local_tests.py` counted only the paths that exist, the merge guard
+    every path of the diff — a PR deleting only an untested script got a receipt at 0 test, pushed, then was refused at
+    the merge with no way out. One rule on both sides: a deleted path counts, the refusal comes at the push."""
+    repo.base = repo.commit("orphan", {"scripts/orphan_tool.py": "X = 1\n"})
+    repo.git("update-ref", "refs/heads/main", repo.base)
+    repo.commit("delete it", {"scripts/orphan_tool.py": None})
+    assert repo.main() == 1 and not repo.stamped()
+    assert "no test is tied to scripts/orphan_tool.py" in capsys.readouterr().err
+
+
 def test_a_document_only_branch_is_still_stamped_without_tests(repo):
     repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
     assert repo.main() == 0 and repo.runs == []

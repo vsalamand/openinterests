@@ -1046,7 +1046,8 @@ def control(a, clock: dict) -> int:
     if not pins:
         #: NOTHING TESTED IS NOTHING PROVEN: anything but a document changed, no test tied to it, never stamped (a
         #: receipt at 0 test proves a documents' change only: adversarial review of #1640 on 96b45ce7, R-A)
-        code_paths = [p for p in paths if not document(p) and (ROOT / p).exists()]
+        #: A DELETED PATH COUNTS, as the merge guard counts it (Opus final review of #1640, M1): the refusal comes here
+        code_paths = [p for p in paths if not document(p)]
         if not files and code_paths:
             print(f"local tests: no test is tied to {', '.join(code_paths)} — not stamped; a test that covers the "
                   "change makes it concerned", file=sys.stderr)

@@ -126,16 +126,29 @@ def reruns(command: str) -> bool:
                 text = stage[at + 1:] if program == "eval" else stage[stage.index("-c", at) + 1:][:1]
                 if reruns(" ".join(text)):
                     return True
-            words = _gh_words(stage)
-            if not words:
-                continue
-            if words[0].startswith(("$", "`")):
-                return True                                 # gh's command given by a variable: in doubt, refused
-            if words[0] == "run" and len(words) > 1 and (words[1] == "rerun" or words[1].startswith(("$", "`"))):
-                return True                                 # `gh run $SUB`, `gh run $(echo rerun)`: in doubt, refused
-            if words[0] in ("api", "alias") and any("rerun" in t for t in words):
-                return True                                 # any id, a variable's included (security review)
+            if _rerun_words(_gh_words(stage)):
+                return True
+            #: AFTER A LAUNCHER, ANY LATER `gh` (Opus final review of #1640, m3): an option's value (`xargs -n 1`,
+            #: `sudo -u me`, `find . -exec`, `parallel`) hid it — in doubt, each `gh` read as the program
+            if program in LAUNCHING and any(t.rsplit("/", 1)[-1] == "gh" and _rerun_words(_gh_words(stage[k:]))
+                                            for k, t in enumerate(stage) if k > at):
+                return True
     return False
+
+
+#: WHAT RUNS ANOTHER COMMAND given among its own words, read in doubt (m3)
+LAUNCHING = RUNNERS | {"find", "parallel"} | set(shell.LAUNCHERS)
+
+
+def _rerun_words(words: "list | None") -> bool:
+    """These words, read by `gh`, rerun a run — in doubt, yes."""
+    if not words:
+        return False
+    if words[0].startswith(("$", "`")):
+        return True                                         # gh's command given by a variable: in doubt, refused
+    if words[0] == "run" and len(words) > 1 and (words[1] == "rerun" or words[1].startswith(("$", "`"))):
+        return True                                         # `gh run $SUB`, `gh run $(echo rerun)`: in doubt, refused
+    return words[0] in ("api", "alias") and any("rerun" in t for t in words)   # any id (security review)
 
 
 def refused(command: str, cwd: str, stamps: Path = STAMPS) -> "str | None":

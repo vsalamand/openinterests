@@ -128,7 +128,10 @@ def test_a_rerun_of_a_failed_ci_job_is_refused(tmp_path):
     "gh run $SUB 123", "gh run -R o/r $(echo rerun) 1",
     #: gh run by what runs another command, or in a substitution
     "echo 1 | xargs gh run rerun", "sh -c 'gh run rerun 1'", "x=`gh run rerun 1`", "gh run `echo rerun` 1",
-    "x=$(gh run rerun 1)", "gh --repo=o/r run rerun 1", "bash <<'EOF'\ngh run rerun 1\nEOF"])
+    "x=$(gh run rerun 1)", "gh --repo=o/r run rerun 1", "bash <<'EOF'\ngh run rerun 1\nEOF",
+    #: OPUS FINAL REVIEW OF #1640 (91f3bd06), m3: a launcher's option with a value hid gh — in doubt, refused
+    "echo 1 | xargs -n 1 gh run rerun", "echo 1 | xargs -I {} gh run rerun {}", "sudo -u me gh run rerun 1",
+    "find . -exec gh run rerun 1 \\;", "parallel gh run rerun ::: 1", "xargs -P 2 -n 1 gh -R o/r run rerun"])
 def test_a_rerun_in_any_form_gh_reads_is_refused(tmp_path, cmd):
     """Adversarial review of #1640, F7: the variables, launchers and options before `rerun`, and the API's own form."""
     assert "deterministic" in (pg.refused(cmd, str(tmp_path)) or "")
