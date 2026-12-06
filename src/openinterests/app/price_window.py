@@ -38,6 +38,7 @@ function day(ms){return new Date(+ms).toLocaleDateString("en-US",{month:"short",
 function pctw(v,ref){var x=(+v/(+ref)-1)*100;return (x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"%";}
 function rrw(e,s,t){if([e,s,t].some(function(x){return x===null||x===undefined||x===""||!isFinite(+x);})||+e===+s)return "";
   return (Math.abs(+t-(+e))/Math.abs(+e-(+s))).toFixed(1);}
+var INFO='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>';
 function money(x){var a=Math.abs(x);return (x<0?"−":x>0?"+":"")+"$"+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
 //: THE EDITOR'S PROPOSED PRICES, ONE REQUEST FOR THE OPTIONS AND THE REFRESH OF THOSE TAKEN. DEFERRED (`wait`: the
 //: pages' share spent — Codex adversarial review of fbefbab2, its request no longer held until the proxy's deadline):
@@ -96,7 +97,9 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     //: ITS LEVEL REMOVED (Vincent, 2026-11-29): a discreet link under Confirm, no word beside it — given by whoever
     //: opens it where the relay takes it (`cx.remove`: its word, what it does)
     +(cx.remove?'<button type="button" class="prm">'+esc(cx.remove.word)+'</button>':'')
-    +'</div><button type="button" class="plv" aria-expanded="false">Levels<i>⌄</i></button>'
+    //: « LEVELS », A WHOLE ROW, ITS STATE IN WORDS (Vincent on the mock-up, 2026-12-06: « Je ne veux jamais voir ce petit
+    //: signe-là de déplier/plier »): « Show » or « Hide » on its right, no chevron
+    +'</div><button type="button" class="plv" aria-expanded="false"><span>Levels</span><i>Show</i></button>'
     +'<div class="plb" hidden>'+chips+'<div class="lvl"><div class="g oi-sk blk"></div></div></div>';
   document.body.appendChild(me);
   if(cx.place)cx.place(me,phone,btn);
@@ -122,9 +125,13 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     //: de chiffre trompeur »): its context's own figure (`cx.pnl(price, key)`: a position's average entry and size left,
     //: a ticket's estimated entry and size — a number, or nothing known), gross, said so; a field empty, not a price,
     //: or zero says none
+    //: SAID AS THE TICKET SAYS IT (brief of 2026-12-06, C7; R8 §2.1 corrected): « At the Target +$x », « At the stop
+    //: −$x », in the window's grey, the exact figure, no phrase beside it; an estimate (its entry the price now, a
+    //: Market preparation's) says so by the ⓘ beside its name, never by a word or a sign before the figure
     var pat=me.querySelector(".pat"),ok=!!v&&/^\d*\.?\d+$/.test(v)&&+v>0,x=ok&&key!=="entry"&&cx.pnl?cx.pnl(+v,key):null;
     if(pat){if(x===null||x===undefined||!isFinite(x))pat.textContent="";
-      else pat.innerHTML="Est. P&amp;L <b>"+esc(money(x))+"</b> <small>before fees and funding</small>";}
+      else pat.innerHTML="At the "+(key==="target"?"Target":"stop")+(cx.pnlEst&&cx.pnlEst()?' <button type="button" class="oii" aria-label="More" data-tip="Estimated at the price now">'+INFO+"</button>":"")
+        +" <b>"+esc(money(x))+"</b>";}
     if(!ok||!ST.j){tz.textContent="";return;}
     var e=key==="entry"?v:(set("entry")||ST.j.price),rr=key==="entry"?rrw(v,set("stop"),set("target")):key==="stop"?rrw(e,v,set("target")):rrw(e,set("stop"),v);
     tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");}
@@ -191,11 +198,12 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   me.addEventListener("mouseout",function(e){if(phone||!ST.j||!D)return;var l=e.target.closest(".mvl");
     if(l&&!l.contains(e.relatedTarget)){me.querySelectorAll(".mv.hot").forEach(function(x){x.classList.remove("hot");});D.move(mvOf());}
     var r=e.target.closest(".lv.pt");if(r&&!r.contains(e.relatedTarget)){r.classList.remove("pt");redraw();}});
-  me.addEventListener("click",function(e){e.stopPropagation();
+  //: — ITS ⓘ ANSWERED BY THE PAGE'S OWN TIP (`ui`, the document's click), the window's other presses kept to itself
+  me.addEventListener("click",function(e){if(e.target.closest(".oii"))return;e.stopPropagation();
     if(e.target.closest(".pmh .x")||e.target.closest(".pmt .pno"))return close();
     //: THE PROPOSED LEVELS, ASKED (`.plv`): the list, its unit, its move on the chart — closed, the chart keeps the
     //: price typed alone
-    var pl=e.target.closest(".plv");if(pl){LVS=!LVS;pl.setAttribute("aria-expanded",LVS?"true":"false");
+    var pl=e.target.closest(".plv");if(pl){LVS=!LVS;pl.setAttribute("aria-expanded",LVS?"true":"false");pl.querySelector("i").textContent=LVS?"Hide":"Show";
       me.querySelector(".plb").hidden=!LVS;me.classList.toggle("lvs",LVS);if(cx.place)cx.place(me,phone,btn);if(ST.j)redraw();return;}
     //: « CHECK AGAIN » (`hold`): the window of the same price opened anew on what is shown now, the draft carried
     if(e.target.closest(".pag")){var kept=i.value,again=me.oiAgain;if(!again)return;var w2=again();
@@ -242,16 +250,19 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   //: prices, its size) — read at the opening, then at each `check` (a view or the account drawn, or not read). The
   //: window and its draft stay; the reason beside Confirm, greyed; changed, « Check again » opens it anew
   var S0=cx.state?cx.state():null,HOLD=null;
-  function hold(why,again){HOLD=why;var h=me.querySelector(".phold"),go=me.querySelector(".pgo");
-    h.hidden=!why;h.firstChild.textContent=why||"";h.querySelector(".pag").hidden=!again;go.disabled=!!why;
+  //: — THE ACCOUNT NOT READ YET SAYS NO WORD (rule 9: never « not read »; brief of 2026-12-06, §7.4): Confirm greyed at
+  //: its place while the page's own loading blur says the state, the draft kept; a reason in words only for a change
+  function hold(why,again){HOLD=why;var h=me.querySelector(".phold"),go=me.querySelector(".pgo"),say=why==="unread"?"":why;
+    h.hidden=!say;h.firstChild.textContent=say||"";h.querySelector(".pag").hidden=!again;go.disabled=!!why;
     me.oiAgain=again||null;if(cx.place)cx.place(me,phone,btn);}
+  me.oiHeld=function(){return HOLD;};
   me.oiCheck=function(){if(!cx.state)return;var s=cx.state();
-    if(s==="unread")return hold("Account not read");
+    if(s==="unread")return hold("unread");
     if(s==="gone")return hold("No longer available");
     if(S0==="unread"||S0==="gone")S0=s;
     if(s!==S0)return hold(key==="entry"?"Order changed":"Position changed",cx.again||null);
     if(HOLD)hold(null);};
-  if(S0==="unread")hold("Account not read");
+  if(S0==="unread")hold("unread");
   //: A PHONE'S KEYBOARD NEVER COVERS THE FIELD: the sheet sits on the visible part of the screen
   var vv=window.visualViewport;
   function lift(){if(!phone||!vv)return;me.style.bottom=Math.max(0,window.innerHeight-vv.height-vv.offsetTop)+"px";}

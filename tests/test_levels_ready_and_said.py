@@ -62,15 +62,18 @@ def test_the_windows_open_on_the_levels_read_at_the_page_s_opening(tmp_path, sdk
     n = len(asked)
     assert n == 1, asked
     p.click('[data-menu="stop"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full [data-pr="9.50"]', timeout=3000)
     p.click(".pm.full .x")
     p.click('[data-menu="target"]')
+    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
     p.wait_for_selector('.pm.full [data-pr="13.00"]', timeout=3000)
     p.click(".pm.full .x")
     assert len(asked) == n                                   # no read of their own
     p.click('[data-set="direction"][data-v="short"]')
     p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
     p.click('[data-menu="stop"]')
+    p.click('.pm.full .plv')
     p.wait_for_selector('.pm.full [data-pr]', timeout=3000)
     assert len(asked) > n                                    # the preparation changed: read again
     srv.server.shutdown()

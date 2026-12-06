@@ -2375,6 +2375,8 @@ function atStop(o,key){if(!P.dataset.size||!P.dataset.entry)return "";var sh=P.d
 //: entry and size as the block holds them; an order resting, its limit and its size; a ticket's, a Limit's entry or
 //: the price its quote estimates, and the size its field holds, kept — none of them known, nothing (never a figure
 //: on a size typed and not yet quoted)
+//: AN ESTIMATE, SAID BY ITS ⓘ (brief of 2026-12-06, C7; review 86, L4): a Market preparation's, its entry the price now
+function pnlEst(){if(!prepping())return false;var k=P.querySelector('[data-set="kind"][aria-pressed="true"]');return !(k&&k.dataset.v==="limit");}
 function dirNow(){if(P.dataset.dir)return P.dataset.dir==="short"?"short":"long";return P.querySelector(".lsx button.s")?"short":"long";}
 function pnlAt(px,key){if(key==="entry"||!(px>0))return null;var e=NaN,sz=NaN;
   if(P.dataset.size&&P.dataset.entry){e=+P.dataset.entry;sz=Math.abs(+P.dataset.size);}
@@ -2408,7 +2410,7 @@ function confirmed(a){var key=a.key,v=a.value,x=a.sel;
 //: `extra` (framing 84): a dragged stop's own preview and close, the window otherwise the same
 function menu(btn,key,extra){close();var held=P.dataset.kind==="held"&&!!P.dataset.signed;
   var cx=chartCx();if(extra&&extra.closed){var base=cx.closed;cx.closed=function(m){base(m);extra.closed(m);};}
-  M=window.oiPriceWindow.open(btn,key,Object.assign(cx,{coin:coin,side:sideOf(key),mv:mvNow,at:atStop,pnl:pnlAt,state:stateOf(key),
+  M=window.oiPriceWindow.open(btn,key,Object.assign(cx,{coin:coin,side:sideOf(key),mv:mvNow,at:atStop,pnl:pnlAt,pnlEst:pnlEst,state:stateOf(key),
     back:function(){return P.querySelector('[data-menu="'+key+'"]');},quiet:!!(extra&&extra.quiet),
     again:function(){var b=P.querySelector('[data-menu="'+key+'"]');if(!b)return null;menu(b,key);return window.oiPriceWindow.current();},
     //: A POSITION SIGNED HERE, ITS RR ITS OWN PRICES' (framing 74, lot 3: its line's window, the same): its entry, its
@@ -2901,15 +2903,16 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .pm.full .pgo:disabled{opacity:.4;cursor:default}
 .pm.full .pinf{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;min-height:40px;margin:8px 2px 0;color:var(--oi-sub);
  font-size:var(--oi-fs-md);font-variant-numeric:tabular-nums}
-.pm.full .pinf .tz{font-style:normal;white-space:nowrap}.pm.full .pinf .pat{white-space:nowrap}
-.pm.full .pinf .pat b{font-weight:500;color:var(--oi-soft)}.pm.full .pinf .pat small{font-size:var(--oi-fs-xs);color:var(--oi-dim);margin-left:4px}
+.pm.full .pinf .tz{font-style:normal;white-space:nowrap}.pm.full .pinf .pat{white-space:nowrap;font-size:var(--oi-fs-sm)}
+.pm.full .pinf .pat b{font-weight:500;color:inherit}.pm.full .pinf .pat small{font-size:var(--oi-fs-xs);color:var(--oi-dim);margin-left:4px}
 .pm.full .phold{display:flex;align-items:center;gap:10px;margin:6px 2px 0;color:var(--oi-amber);font-size:var(--oi-fs-sm)}
 .pm.full .phold[hidden]{display:none}
 .pm.full .phold .pag{min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--oi-amber);background:none;color:var(--oi-amber);
  font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .pm.full .plv{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;margin-top:6px;padding:0 2px;border:0;
  background:none;color:var(--oi-sub);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
-.pm.full .plv i{font-style:normal}.pm.full .plv[aria-expanded=true] i{transform:rotate(180deg)}
+.pm.full .plv i{font-style:normal;color:var(--oi-text)}
+.pm.full .pinf .pat .oii{width:24px;height:24px;margin:-4px 0;vertical-align:middle;color:var(--oi-sub)}
 .pm.full .plb[hidden]{display:none}
 .pm.full .psay{color:var(--oi-down);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm.full .psay:empty{display:none}
 .pm.full .prm{margin-top:4px}

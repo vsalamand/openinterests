@@ -165,7 +165,11 @@ def test_the_price_typed_is_seen_whole_its_draft_kept_through_a_tick_and_a_faile
     e = p.evaluate(ED)
     #: ITS DIGITS WHOLE IN THE FIELD (the audit: 0 px for 69 px of digits), ITS DISTANCE AND RR UNDER IT
     assert e["value"] == "0.190671" and e["fit"] >= e["digits"] + 8, e
-    assert "RR" in e["tz"] and e["pat"].startswith("Est. P&L +$")
+    #: « At the Target +$x »: the ticket's own words, the exact figure, no phrase nor sign before it (brief C7)
+    assert "RR" in e["tz"] and e["pat"].startswith("At the Target +$") and "fees" not in e["pat"], e
+    assert p.evaluate("getComputedStyle(document.querySelector('.pm .pat')).fontSize") == "13px"
+    #: « LEVELS » SAYS ITS STATE IN WORDS, NO CHEVRON (Vincent on the mock-up, 2026-12-06)
+    assert p.evaluate("document.querySelector('.pm .plv').textContent") == "LevelsShow"
     #: THE WINDOW WITHIN THE SCREEN, CONFIRM IN REACH
     assert e["box"][0] >= 0 and e["box"][2] <= e["vw"] + 1 and e["box"][3] <= e["vh"] + 1, e
     #: THE CHART NEVER MOVED BY THE WINDOW NOR BY THE PRICE AIMED AT
@@ -175,10 +179,12 @@ def test_the_price_typed_is_seen_whole_its_draft_kept_through_a_tick_and_a_faile
     _read(p, False, data)
     e = p.evaluate(ED)
     assert e and e["value"] == "0.190671" and e["active"] and e["hold"] is None and not e["go"]
-    #: A READ FAILED: THE WINDOW, ITS DRAFT AND ITS FOCUS STAY; CONFIRM HELD, THE REASON BESIDE IT
+    #: A READ FAILED: THE WINDOW, ITS DRAFT AND ITS FOCUS STAY; CONFIRM HELD, GREYED AT ITS PLACE, NO « NOT READ »
+    #: (rule 9; brief of 2026-12-06, §7.4: the page's loading blur says the state)
     _read(p, True, data)
     e = p.evaluate(ED)
-    assert e and e["value"] == "0.190671" and e["active"] and e["hold"] == "Account not read" and e["go"]
+    assert e and e["value"] == "0.190671" and e["active"] and e["hold"] is None and e["go"]
+    assert "not read" not in p.evaluate("document.querySelector('.pm.full').innerText").lower()
     _read(p, False, data)
     e = p.evaluate(ED)
     assert e["hold"] is None and not e["go"] and e["value"] == "0.190671"
@@ -186,7 +192,7 @@ def test_the_price_typed_is_seen_whole_its_draft_kept_through_a_tick_and_a_faile
     assert not e["levels"]
     p.locator('.pm .plv').click()
     p.wait_for_timeout(400)
-    assert p.evaluate(ED)["levels"]
+    assert p.evaluate(ED)["levels"] and p.evaluate("document.querySelector('.pm .plv i').textContent") == "Hide"
     v1 = p.evaluate(VIEW)
     assert v1["axis"] == v0["axis"] or width < 900, (v0, v1)
     assert data["writes"] == []
@@ -235,7 +241,7 @@ def test_the_estimated_p_and_l_at_the_price_typed_by_side_and_size_none_on_an_in
         p.wait_for_timeout(100)
         got = p.evaluate(ED)["pat"]
         x = (-1 if short else 1) * size * (float(px) - entry)
-        want = f"Est. P&L {'+' if x >= 0 else '−'}${abs(x):,.2f} before fees and funding"
+        want = f"At the {'Target' if key == 'target' else 'stop'} {'+' if x >= 0 else '−'}${abs(x):,.2f}"
         assert got == want, (px, key, got, want)
         p.locator(".pm .pno").click()
     #: NOTHING TO SAY ON A FIELD EMPTY, NOT A PRICE, OR ZERO — AND CONFIRM SENDS NOTHING
@@ -258,13 +264,14 @@ def test_a_far_target_never_crushes_the_candles_it_is_named_at_the_frame_s_edge(
     up = p.evaluate("[...document.querySelectorAll('#oichart .oiheld[data-edge=up]')].filter(t=>!t.hidden)"
                     ".map(t=>[t.textContent,getComputedStyle(t,'::before').content])")
     assert ["Target $0.19067", '"\u2191\u00a0"'] in up, up
-    #: PRESSED, THE TARGET JOINS THE FRAME; ITS NAME IN THE FRAME TAKES IT OUT AGAIN
-    p.locator("#oichart .oiheld[data-edge=up]").first.click()
+    #: IN ITS LINE'S COLOUR, A NAME AND NEVER A CONTROL (brief of 2026-12-06: no new function): pressed, nothing moves
+    col = p.evaluate("getComputedStyle([...document.querySelectorAll('#oichart .oiheld[data-edge=up]')]"
+                     ".filter(t=>!t.hidden)[0]).color")
+    assert col == "rgb(74, 222, 128)", col
+    v0 = p.evaluate(VIEW)
+    p.locator("#oichart .oiheld[data-edge=up]").first.click(force=True)
     p.wait_for_timeout(300)
-    assert p.evaluate(VIEW)["axis"][0] >= 0.19
-    p.locator("#oichart .oiheld", has_text="×").first.click()
-    p.wait_for_timeout(300)
-    assert p.evaluate(VIEW)["axis"][0] < 0.12
+    assert p.evaluate(VIEW)["axis"] == v0["axis"]
     p.close()
 
 

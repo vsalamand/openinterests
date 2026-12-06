@@ -423,18 +423,13 @@ function oiHeldNames(el, c, s, xs) {
   //: NEVER OVER THE LEGEND (independent review of df7f6d4b: « Target » over the OHLC line on a phone): under it
   //: A LEVEL OUT OF THE FRAME, NAMED AT THE FRAME'S EDGE (Vincent, 2026-12-06: « fit initial sur bougies visibles sans
   //: écrasement par cible distante »; the audit of 071404ba: « représenter les niveaux hors champ par un repère de bord
-  //: explicite et une action […] délibérée »), on the asset's page (`c.oiEdges`): « ↑ Target $0.19067 » under the
-  //: legend, « ↓ … » over the time axis — pressed, that level joins the frame (`c.oiAlso`, the series' provider) and
-  //: its name, in the frame, takes it out again (« × »); the price a window aims at (`c.oiAim`) named at the edge the
-  //: same, never pressed
+  //: explicite »), on the asset's page (`c.oiEdges`): « ↑ Target $0.19067 » under the legend, « ↓ … » over the time
+  //: axis, in its line's colour — a name, never a control (brief of 2026-12-06: no new function; the trader's own zoom
+  //: and drag of the price axis reach it); the price a window aims at (`c.oiAim`) named at the edge the same
   var aim = document.createElement("span"); aim.className = "oiaim"; aim.hidden = true;
   aim.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
   el.appendChild(aim);
-  function seen(x) { return (c.oiAlso || []).indexOf(x) >= 0; }
-  function see(x, on) { c.oiAlso = (c.oiAlso || []).filter(function (y) { return y !== x; }); if (on) c.oiAlso.push(x);
-    try { s.priceScale().applyOptions({autoScale: true}); s.applyOptions({}); } catch (e) {}
-    requestAnimationFrame(function () { requestAnimationFrame(place); }); }
   function place() { var hgt = el.clientHeight, lg = el.querySelector(".ohlc"), last = lg ? lg.offsetTop + lg.offsetHeight - 14 : -99;
     var pane = c.paneSize ? c.paneSize().height || hgt : hgt, ups = [], downs = [], first = last + 16;
     var dd = c.oiLast ? s.data() : [], py = dd.length ? s.priceToCoordinate(dd[dd.length - 1].close) : null;
@@ -451,8 +446,6 @@ function oiHeldNames(el, c, s, xs) {
         if (c.oiEdges && q.y !== null && (q.y < 17 || q.y > pane)) {
           t.hidden = true; (q.y < 17 ? ups : downs).push({t: t, name: name, px: px, key: xs[q.k].key}); return; }
         if (t.hidden) return;
-        if (c.oiEdges && seen(px)) { t.textContent = name + " ×"; t.style.pointerEvents = "auto"; t.style.cursor = "pointer";
-          t.title = "Fit the candles"; t.onclick = function (e) { e.stopPropagation(); see(px, false); }; }
         //: NEVER ON THE PRICE'S LINE (independent review of lot 2, finding 3: « Idea max buy » laid on the dashed live
         //: price as the price neared it, read as its name): a name the price's line would cross goes above its own line
         var top = Math.round(q.y + 2);
@@ -466,9 +459,7 @@ function oiHeldNames(el, c, s, xs) {
       //: ITS ARROW DRAWN BY THE PAGE'S CSS FROM `data-edge` (`asset_page.CSS`): the name and the price alone here
       t.textContent = q.name + " " + oiPrice(q.px);
       t.style.top = (up ? first + 16 * k : pane - 19 - 16 * k) + "px";
-      if (q.aim) { t.style.color = q.aim.color; return; }
-      t.style.pointerEvents = "auto"; t.style.cursor = "pointer"; t.title = "Show on the chart";
-      t.onclick = function (e) { e.stopPropagation(); see(q.px, true); }; }
+      if (q.aim) t.style.color = q.aim.color; }
     ups.forEach(function (q, k) { edge(q, k, true); }); downs.forEach(function (q, k) { edge(q, k, false); });
     //: THE HANDLE ON THE LEFT, BESIDE ITS LINE'S NAME (Vincent, 2026-12-06: « poignées de drag ordre à gauche sans conflit
     //: axe droit »): on its line, after the name — never by the price axis, whose own gesture is the scale's
@@ -569,9 +560,7 @@ function oiDrawChart(el, p, o) {
     //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
     //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
     autoscaleInfoProvider: function (orig) { var r = orig(), pp = c.oiP || p; if (!r) return r;
-      //: A LEVEL THE TRADER ASKED TO SEE IN THE FRAME (`c.oiAlso`: its name pressed at the frame's edge, `oiHeldNames`)
-      function framed(lo, hi) { (c.oiAlso || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
-        return {priceRange: {minValue: lo, maxValue: hi}}; }
+      function framed(lo, hi) { return {priceRange: {minValue: lo, maxValue: hi}}; }
       //: ON THE ASSET'S PAGE, THE CANDLES IN VIEW FIRST (Vincent, 2026-12-06: « fit initial sur bougies visibles sans
       //: écrasement par cible distante »; the audit of 071404ba: a Target at .19067 left 16 px to candles between .0884
       //: and .0951, 73 px with it at .10411): a level joins the frame only while the candles keep %(fit_pct)d % of it
