@@ -360,8 +360,14 @@ def test_the_editor_sits_in_the_ticket_under_its_row_and_stays_there_through_a_r
     its draft, its focus and its selection."""
     p, data = _open(browser, width, height)
     v0 = p.evaluate(VIEW)
+    SCROLLS = "[window.scrollY, (document.querySelector('.dside') || {}).scrollTop || 0]"
+    if width >= 900:                                    # a trade column taller than its window: it scrolls in itself
+        p.evaluate("document.querySelector('.dside').style.maxHeight = '300px'")
+    p.locator('#oiprep [data-menu=target]').scroll_into_view_if_needed()
+    s0 = p.evaluate(SCROLLS)
     p.locator('#oiprep [data-menu=target]').click()
     p.wait_for_timeout(400)
+    s1 = p.evaluate(SCROLLS)
     got = p.evaluate(INL)
     assert got == {"inl": True, "ticket": True, "row": "target", "head": False, "pushed": True,
                    "hit": [True, True, True]}, got
@@ -393,6 +399,9 @@ def test_the_editor_sits_in_the_ticket_under_its_row_and_stays_there_through_a_r
     p.wait_for_timeout(200)
     assert p.evaluate("document.querySelectorAll('#oiprep .pm').length") == 0
     assert p.evaluate("document.activeElement.getAttribute('data-menu')") == "target"
+    #: AND EVERYTHING BACK WHERE IT WAS (the audit of 071404ba; review of 2d7723ff, finding 1: on a computer the trade
+    #: column scrolls in itself, the page never): the page's scroll and the column's, moved to bring the editor in view
+    assert p.evaluate(SCROLLS) == s0, (s0, s1)
     assert data["writes"] == []
     p.close()
 

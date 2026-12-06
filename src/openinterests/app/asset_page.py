@@ -2379,9 +2379,11 @@ function sideOf(key){if(P.dataset.plan||P.dataset.kind==="held")return P.dataset
 function rowOf(me,btn){var b=btn&&btn.isConnected&&P.contains(btn)?btn:null;
   if(!b&&me.oiInl)b=P.querySelector('[data-menu="'+me.dataset.key+'"]');return b?b.closest(".hr"):null;}
 //: — ITS WAY BACK READ BEFORE IT IS PUT IN THE TICKET: inserted above what is in view, the browser's scroll anchoring
-//: moves the page by its height at the next read of `scrollY`
+//: moves the page by its height at the next read of `scrollY`; the trade column's own scroll too (review of 2d7723ff,
+//: finding 1: on a computer the column scrolls in itself, the page never)
 function place(me,phone,btn){var r0=rowOf(me,btn);
-  if(r0){if(!me.oiInl)me.oiY=window.scrollY;if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
+  if(r0){if(!me.oiInl){var sc=r0.closest(".dside");me.oiY=window.scrollY;me.oiCol=sc?[sc,sc.scrollTop]:null;}
+    if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
     if(!me.oiInl){me.oiInl=true;try{me.scrollIntoView({block:phone?"center":"nearest"});}catch(x){}}return;}
   if(me.oiInl){if(me.parentNode!==P)P.appendChild(me);return;}
   var col=!phone&&document.querySelector(".dside");
@@ -2396,7 +2398,8 @@ function place(me,phone,btn){var r0=rowOf(me,btn);
   document.documentElement.classList.add("oi-modal");}
 function chartCx(){return {unit:unitWin,draw:{move:drawMove,line:drawLine},place:place,
   onUnit:function(u){var tb=document.querySelector('#oitf [data-tf="'+u+'"]');if(tb)tb.click();},
-  closed:function(m){if(M===m)M=null;cleanup();if(m&&m.oiY!==undefined)window.scrollTo(0,m.oiY);}};}
+  closed:function(m){if(M===m)M=null;cleanup();if(m&&m.oiY!==undefined)window.scrollTo(0,m.oiY);
+    if(m&&m.oiCol&&m.oiCol[0].isConnected)m.oiCol[0].scrollTop=m.oiCol[1];}};}
 //: A POSITION'S LINE OF THIS VERY ASSET (framing 74, lot 3): its window with this chart's preview, its context its line's
 window.oiAssetCoin=coin;
 //: — THE POSITION THE TICKET HOLDS, ITS ROW'S EDITOR IN THE TICKET (mock-up 1796555864-7b22: the Positions tab's Stop
