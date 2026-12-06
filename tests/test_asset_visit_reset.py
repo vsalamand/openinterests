@@ -139,6 +139,8 @@ def test_a_fifteen_minute_chart_kept_prices_its_windows_on_one_hour(tmp_path, sd
     p.goto(srv.url())
     p.wait_for_timeout(800)
     p.click('[data-menu="entry"]')
+    #: THE PROPOSED LEVELS BEHIND « LEVELS », CLOSED UNTIL ASKED (mock-up 1796555864-7b22, GO and « Ok » of 2026-12-06)
+    p.click(".pm.full .plv")
     p.wait_for_selector(".pm.full .lv")
     #: ITS STATE SAID IF IT FAILS (issue #1345, intermittent in the nightly lane): the chart's unit tabs, the unit kept
     assert "1h" in asked and "15m" not in asked, (asked, p.evaluate(STATE))

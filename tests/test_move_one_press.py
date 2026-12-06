@@ -131,7 +131,7 @@ def test_the_page_never_loads_for_ever_when_the_status_does_not_answer(tmp_path,
 
 
 def test_a_second_change_while_one_runs_is_refused_on_the_page(tmp_path, sdk_types, browser):
-    """§0decies M3 (independent review of #1225): × then the window again, Confirm while the first change runs — refused,
+    """§0decies M3 (independent review of #1225): Cancel then the window again, Confirm while the first change runs — refused,
     said; the first one's answer never closes the second window."""
     s = scene(tmp_path)
     plan_id, _entry = _partly(s)
@@ -140,7 +140,8 @@ def test_a_second_change_while_one_runs_is_refused_on_the_page(tmp_path, sdk_typ
     p.fill(".pm .pin", "10.1")
     p.click(".pm .pgo")
     p.wait_for_selector(".pm .pgo .oisp")
-    p.click(".pm .pmh .x")
+    #: NO × IN THE TICKET'S EDITOR (mock-up 1796555864-7b22, C6, GO and « Ok » of 2026-12-06): Cancel closes it
+    p.click(".pm .pno")
     p.click('#oiprep [data-menu="target"]')
     p.fill(".pm .pin", "12.5")
     p.click(".pm .pgo")
