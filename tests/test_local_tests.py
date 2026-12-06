@@ -14,6 +14,22 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import local_tests as L  # noqa: E402
 
+#: THE REPOSITORY'S OWN GRAPH, READ ONCE FOR THIS FILE (lot C, measured on #1634's first pass: about twelve readings of
+#: some 1 500 files, 2.5 s each): the repository does not change while its tests run. A test's own repository
+#: (`L.ROOT` set to it) is read each time, as it changes under the test
+_REPOSITORY, _graph_of, _READ = L.ROOT, L.graph_of, {}
+
+
+@pytest.fixture(autouse=True)
+def _the_repository_s_graph_is_read_once(monkeypatch):
+    def graph_of(root=None):
+        if (root or L.ROOT) != _REPOSITORY:
+            return _graph_of(root)
+        if "graph" not in _READ:
+            _READ["graph"] = _graph_of(_REPOSITORY)
+        return _READ["graph"]
+    monkeypatch.setattr(L, "graph_of", graph_of)
+
 
 def test_a_changed_module_picks_the_tests_importing_it_and_no_other(tmp_path):
     t = tmp_path / "tests"
