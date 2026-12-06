@@ -1149,7 +1149,7 @@ def test_a_real_run_never_has_more_than_four_processes_each_at_low_priority(tmp_
     seen = tmp_path / "seen"
     (tmp_path / "test_many.py").write_text(
         "import os, time\nimport pytest\n\n\n@pytest.mark.parametrize('i', range(24))\ndef test_one(i):\n"
-        f"    with open({str(seen)!r}, 'a') as f:\n        f.write(f'{{os.getpid()}} {{os.nice(0)}}\\n')\n"
+        f"    with open({str(seen)!r}, 'a') as f:\n        f.write(f'{{os.getpid()}} {{os.getpriority(os.PRIO_PROCESS, 0)}}\\n')\n"
         "    time.sleep(0.05)\n")
     cmd = L.command(["test_many.py"], browser=False, extra=[], processes=99)
     real = [*cmd[:3], sys.executable, *cmd[cmd.index("python") + 1:]]

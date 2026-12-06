@@ -26,8 +26,9 @@ option the plan replaces, is refused. `--repin` rewrites the pinned references w
 `OI_UX_GOLDENS=write`), never only those a change concerns, and lists the pinned pages it rewrote: one re-pin shows
 every page that changes — the step before `scripts/name_validation.py`. `--references` runs them all the same way, lists
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
-(skill `qualite`, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
-`nice -n 19`; the complete Mainnet proof runs on demand. Green on the whole selection, the tree run is stamped under `STAMPS`: the push guard
+(skill `qualite`, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). Four processes at most
+(`PROCESSES`; Vincent, 2026-12-06: « Oui, mais au plus 4 » — one until then, his rule of 2026-11-21), every one under
+`nice -n 19`, a re-pin on one; the complete Mainnet proof runs on demand. Green on the whole selection, the tree run is stamped under `STAMPS`: the push guard
 (`scripts/push_guard.py`) lets only a stamped tree be pushed.
 
 THE FAST PATH IS THE ONLY PATH (Vincent, 2026-12-06: « Je veux surtout que cela soit appliqué automatiquement. Il ne
@@ -132,7 +133,11 @@ BARE = re.compile(r"^[ \t]*(?:from[ \t]+(\w+)[ \t]+import\b|import[ \t]+(\w+(?:[
 TEMPORARY = re.compile(r"\btmp_path\b|\btmpdir\b|\btmp\b|TemporaryDirectory")
 #: THE RUN'S OWN ENVIRONMENT, as CI's proof installs it (`browser-nightly.yml`): never what a `.venv` happens to hold — a
 #: fresh worktree's lacks Playwright, and its browser tests skip
-WITH = ("--with", "pytest", "--with", "pyyaml", "--with", "playwright", "--with", "pillow")
+WITH = ("--with", "pytest", "--with", "pyyaml", "--with", "playwright", "--with", "pillow", "--with", "pytest-xdist")
+#: HOW MANY PROCESSES RUN THE TESTS, AT MOST (Vincent, 2026-12-06: « Oui, mais au plus 4 », every one at low priority):
+#: pytest's own workers (pytest-xdist, the workers the proof runs its tests on), under the same `nice -n 19`. One process
+#: (his rule of 2026-11-21) left #1634's first pass at 10 min 58 s once its repeated costs were gone; the target is five
+PROCESSES = 4
 #: THE PREFLIGHT, run in that environment: what the receipt records, and Chromium launched
 PROBE = r"""
 import hashlib, importlib.metadata as m, json, os, sys
@@ -147,6 +152,7 @@ out["packages"] = hashlib.sha256("\n".join(sorted(
 problems = []
 try:
     import openinterests, pytest, yaml
+    import xdist
 except Exception as e:
     problems.append(f"import: {type(e).__name__}: {e}")
 out["chromium"] = None
@@ -494,13 +500,22 @@ def reasons(files: list, paths: list, graph) -> dict:
     return why
 
 
-def command(files: list, *, browser: "bool | None", extra: list) -> list:
-    """pytest on one process, low priority: `browser` false, the files without their browser tests; true, the browser
-    tests named (ids of the plan, or files); None, a re-pin's run, as before lot C (no journey, no render)."""
+def processes(units: int) -> int:
+    """How many processes a run of `units` files or tests gets: one each, `PROCESSES` at most, never none."""
+    return max(1, min(PROCESSES, units))
+
+
+def command(files: list, *, browser: "bool | None", extra: list, processes: int = 1) -> list:
+    """pytest at low priority, on `processes` workers — `PROCESSES` at most, whatever is asked; one, no worker beside
+    pytest itself: `browser` false, the files without their browser tests; true, the browser tests named (ids of the
+    plan, or files); None, a re-pin's run, as before lot C (no journey, no render), on one process: it writes the
+    pinned references."""
     marks = {True: BROWSER_MARKS, False: FIRST_MARKS,
              None: "not sdk_contract and not retired and not render and not journey"}[browser]
+    workers = 1 if browser is None else min(processes, PROCESSES)
     return ["nice", "-n", "19", str(UV), "run", "--python", "3.12", *WITH,
-            "python", "-m", "pytest", *files, "-q", "-p", "no:cacheprovider", "-m", marks, *extra]
+            "python", "-m", "pytest", *files, "-q", "-p", "no:cacheprovider",
+            *(["-n", str(workers)] if workers > 1 else []), "-m", marks, *extra]
 
 
 def pytest_run(cmd: list, env: dict) -> int:
@@ -890,7 +905,7 @@ def control(a, clock: dict) -> int:
         print(f"local tests: this run will not be stamped: {blocked}", file=sys.stderr)
 
     def run(files: list, env: dict, browser: "bool | None" = None) -> int:
-        return pytest_run(command(files, browser=browser, extra=[]), env)
+        return pytest_run(command(files, browser=browser, extra=[], processes=processes(len(files))), env)
     if not pins:
         #: NOTHING TESTED IS NOTHING PROVEN: a source or a test changed, no test tied to it, never stamped
         code_paths = [p for p in paths if p.startswith(("src/", "tests/")) and (ROOT / p).exists()]
