@@ -178,15 +178,18 @@ def pytest_collection_modifyitems(config, items):
                 modules[path] = False
         #: AND EVERY `render` TEST — « launches a real headless browser » by its own definition (one did through
         #: another module's helper, the only launch the audit of 2026-11-15 found outside the code's reading)
-        if modules[path] or item.get_closest_marker("render"):
-            item.add_marker(pytest.mark.browser)
-            continue
+        render = item.get_closest_marker("render") is not None
         func = getattr(item, "function", None)
         defs = getattr(getattr(item, "_fixtureinfo", None), "name2fixturedefs", None) or {}
-        if (func is not None and _drives_playwright(cache, func)) or any(
-                _drives_playwright(cache, d.func) for ds in defs.values() for d in ds
-                if d.argname != "_browsers_never_reach_hyperliquid"):   # every test's guard, never a browser of its own
+        drives = (func is not None and _drives_playwright(cache, func)) or any(
+            _drives_playwright(cache, d.func) for ds in defs.values() for d in ds
+            if d.argname != "_browsers_never_reach_hyperliquid")       # every test's guard, never a browser of its own
+        if modules[path] or render or drives:
             item.add_marker(pytest.mark.browser)
+        #: A TEST THAT DRIVES A BROWSER ITSELF (`drives_browser`: its code or a fixture, or a `render` or `journey` test),
+        #: never one riding along in its module: what `scripts/local_tests.py` may sample, every other test run there
+        if render or drives or item.get_closest_marker("journey") is not None:
+            item.add_marker(pytest.mark.drives_browser)
 
 
 #: A WAITED-FOR EXPRESSION AS PLAYWRIGHT POLLS IT: a bare one by `eval` at each poll — which the pages that sign refuse,
@@ -217,6 +220,25 @@ def _waits_without_eval():
 
 
 _waits_without_eval()
+
+
+#: HOW OFTEN A TEST'S SERVER LOOKS FOR ITS STOP, in seconds (lot C, measured on #1634's first pass, 2026-12-06: 340 s of
+#: 597 s were teardowns — `socketserver`'s loop looks every half second by default and `shutdown()` waits for that look,
+#: 477 teardowns of half a second and 99 of a whole one). The loop is the standard library's, served as before; only the
+#: wait before a stop is seen changes. An interval a caller names is kept (`tests/test_servers_stop_at_once.py`)
+SERVER_POLL = 0.02
+
+
+def _servers_stop_when_asked():
+    import socketserver
+    serve = socketserver.BaseServer.serve_forever
+
+    def serve_forever(self, poll_interval=None):
+        return serve(self, SERVER_POLL if poll_interval is None else poll_interval)
+    socketserver.BaseServer.serve_forever = serve_forever
+
+
+_servers_stop_when_asked()
 
 
 #: A JOURNEY NEVER READS HYPERLIQUID ITSELF (PR #1436's CI, 2026-11-19: `test_the_close_review_estimates_its_net_…`

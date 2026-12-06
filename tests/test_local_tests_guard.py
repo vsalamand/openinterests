@@ -32,7 +32,7 @@ def test_a_whole_suite_several_processes_or_every_journey_is_refused(command):
 
 
 @pytest.mark.parametrize("command", [
-    "python3 scripts/local_tests.py --journeys",
+    "python3 scripts/local_tests.py --references",
     "nice -n 19 uv run python -m pytest tests/test_a.py tests/test_b.py -q -m 'not render'",
     "PYTHONPATH=src:. python -m pytest tests/test_asset_page.py -m render -k rounds",
     "python -m pytest tests/test_x.py -m journey -q",

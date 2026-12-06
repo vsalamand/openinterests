@@ -19,9 +19,9 @@ yet: rebase it on `main`, or merge `main` into it.
   from a mock-up Vincent has validated, before any screen code.
 - At each correction: reproduce the defect with the shortest test that can fail, fix, run that test again. After a
   failure, reproduce the exact case before running a larger selection again.
-- Before pushing, one command, and no other path to a push: `python3 scripts/local_tests.py` (add `--journeys` when the
-  change concerns a journey: the command names those it left out). It runs the tests concerned in one process at low
-  priority and, green, stamps the tree under `~/.cache/openinterests/local-green/`: only a stamped tree is pushed.
+- Before pushing, one command, and no other path to a push: `python3 scripts/local_tests.py` (the browser tests of the
+  files concerned run by its plan, each said with why). It runs the tests concerned on four processes at most, at low
+  priority, and, green, stamps the tree under `~/.cache/openinterests/local-green/`: only a stamped tree is pushed.
 - No GitHub Actions job tests a push or a pull request (`backup.yml` runs daily, `envsync.yml` on a push of
   `deploy/.envsync`; the rest waits for a dispatch). A red test is made deterministic and fixed, not run again.
 - A real Testnet trial is for effects observable at the exchange: combine the gestures on one position and check the

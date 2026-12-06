@@ -43,8 +43,8 @@ def test_every_selection_of_the_two_workflows_excludes_the_retired_tests():
 def test_the_local_tests_exclude_the_retired_tests():
     sys.path.insert(0, str(ROOT / "scripts"))
     import local_tests as L
-    for journeys in (True, False):
-        cmd = L.command(["tests/test_x.py"], journeys=journeys, extra=[])
+    for browser in (True, False):
+        cmd = L.command(["tests/test_x.py"], browser=browser, extra=[])
         marks = cmd[len(cmd) - 1 - cmd[::-1].index("-m") + 1]          # pytest's `-m`, never `python -m pytest`
         assert re.search(r"\bnot retired\b", marks), cmd
 

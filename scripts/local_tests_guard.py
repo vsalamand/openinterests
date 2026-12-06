@@ -17,9 +17,9 @@ import re
 import shlex
 import sys
 
-SAID = ("Not on this Mac (Vincent, 2026-11-21): local tests are targeted, one process, low priority; the whole suite and "
-        "the journeys run in CI. Run `python3 scripts/local_tests.py` (the tests the change concerns; `--journeys` for "
-        "theirs, `--repin` to rewrite the pinned references), or name the test files, without `-n`.")
+SAID = ("Not on this Mac (Vincent, 2026-11-21): local tests are targeted, low priority, on the script's processes "
+        "alone (four at most, 2026-12-06); the whole suite runs in the proof. Run `python3 scripts/local_tests.py` "
+        "(the tests the change concerns, their browser tests by its plan; `--repin` to rewrite the pinned references), or name the test files, without `-n`.")
 
 
 #: WHAT MAY RUN PYTEST AS A COMMAND (Codex on fad64cce: `uv run pytest`, `nice -n 19 uv run …`) — never `grep pytest`

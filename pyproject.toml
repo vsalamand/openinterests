@@ -29,6 +29,8 @@ markers = [
     "sdk_contract: builds the real pinned SDK object, offline, to pin its shape",
     # EVERY TEST THAT DRIVES A BROWSER (Playwright), set by tests/conftest.py from the code: the nightly lane's selection
     "browser: drives a real browser (Playwright), set from the code by tests/conftest.py; run nightly by browser-nightly.yml",
+    # A TEST THAT DRIVES A BROWSER ITSELF, never a unit test riding along in its module: what scripts/local_tests.py samples
+    "drives_browser: drives a browser by its code or a fixture, or a render or journey test; set by tests/conftest.py",
     # LES TESTS DE RENDU — ceux qui lancent un vrai navigateur (CI-D2). Le
     # marqueur est posé avec le skip « no headless chromium » par un seul
     # décorateur, pour que les deux ne divergent jamais. La CI ordinaire les

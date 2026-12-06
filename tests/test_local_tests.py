@@ -1,5 +1,6 @@
 """TARGETED TESTS ON THIS MAC (Vincent, 2026-11-21): `scripts/local_tests.py` picks the test files a change concerns —
-those it changes, those importing a source module it changes — and runs them on one process, `nice -n 19`."""
+those it changes, those importing a source module it changes — and runs them at low priority (`nice -n 19`), on four
+processes at most (Vincent, 2026-12-06; one until then)."""
 from __future__ import annotations
 
 import json
@@ -13,6 +14,22 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import local_tests as L  # noqa: E402
+
+#: THE REPOSITORY'S OWN GRAPH, READ ONCE FOR THIS FILE (lot C, measured on #1634's first pass: about twelve readings of
+#: some 1 500 files, 2.5 s each): the repository does not change while its tests run. A test's own repository
+#: (`L.ROOT` set to it) is read each time, as it changes under the test
+_REPOSITORY, _graph_of, _READ = L.ROOT, L.graph_of, {}
+
+
+@pytest.fixture(autouse=True)
+def _the_repository_s_graph_is_read_once(monkeypatch):
+    def graph_of(root=None):
+        if (root or L.ROOT) != _REPOSITORY:
+            return _graph_of(root)
+        if "graph" not in _READ:
+            _READ["graph"] = _graph_of(_REPOSITORY)
+        return _READ["graph"]
+    monkeypatch.setattr(L, "graph_of", graph_of)
 
 
 def test_a_changed_module_picks_the_tests_importing_it_and_no_other(tmp_path):
@@ -64,10 +81,88 @@ def test_the_references_include_those_that_pin_through_a_helper_alone():
     assert set(L.REFERENCES) <= set(got)
 
 
-def test_one_process_low_priority_journeys_omitted_unless_asked():
-    cmd = L.command(["tests/test_a.py"], journeys=False, extra=[])
-    assert cmd[:3] == ["nice", "-n", "19"] and "-n" not in cmd[3:] and "not journey" in cmd[-1]
-    assert "journey" not in L.command(["tests/test_a.py"], journeys=True, extra=[])[-1]
+def test_one_process_low_priority_the_browser_tests_in_a_run_of_their_own():
+    """Two runs, each test once: every concerned file without the tests that drive a browser themselves
+    (`drives_browser`, journeys, render), then the browser tests of the plan — a red first run stops before the
+    browser's minutes. The plan is read from a collection of the same marks."""
+    cmd = L.command(["tests/test_a.py"], browser=False, extra=[])
+    assert cmd[:3] == ["nice", "-n", "19"] and "-n" not in cmd[3:] and cmd[-1] == L.FIRST_MARKS
+    assert cmd[-1].startswith("not drives_browser and not journey and not render")
+    marks = L.command(["tests/test_a.py"], browser=True, extra=[])[-1]
+    assert marks.startswith("(drives_browser or journey or render) and ") and "not retired" in marks and "not sdk_contract" in marks
+    got = L.collection(["tests/test_a.py"])
+    assert "--collect-only" in got and got[len(got) - got[::-1].index("-m")] == marks and got[:3] == ["nice", "-n", "19"]
+
+
+# -- the first pass kept short (Vincent, 2026-12-06: « Non, réduis d'abord la première passe »): #1639's first version
+# ran every browser test of every concerned file, 34 to 38 min on Assets (#1634) against 18 min 49 s before -------------
+
+OLD = '''import pytest
+from tests.test_scene import scene
+
+
+def helper():
+    return 1
+
+
+def test_one():
+    assert helper() == 1
+
+
+@pytest.mark.parametrize("x", [1, 2])
+def test_two(x):
+    pass
+
+
+class TestThree:
+    def test_a(self):
+        pass
+'''
+
+
+@pytest.mark.parametrize("new,said", [
+    (OLD.replace("assert helper() == 1", "assert helper() == 1, 'said'"), {"test_one"}),
+    (OLD.replace("    pass\n\n\nclass", "    assert x\n\n\nclass"), {"test_two"}),
+    (OLD.replace("def test_a(self):\n        pass", "def test_a(self):\n        assert self"), {"TestThree"}),
+    (OLD + "\n\ndef test_four():\n    pass\n", {"test_four"}),
+    (OLD.replace("@pytest.mark.parametrize(\"x\", [1, 2])", "@pytest.mark.parametrize(\"x\", [1, 3])"), {"test_two"}),
+    (OLD.replace("def helper():\n    return 1", "def helper():\n    return 2"), None),     # a helper: every test
+    (OLD.replace("from tests.test_scene import scene", "from tests.test_scene import scene, other"), None),
+    (OLD.replace("import pytest\n", "import pytest\nX = 1\n"), None),                     # the module itself
+    (OLD.replace("def test_one():", "# a word\ndef test_one():"), set()),                  # a comment: no test
+    ("def test_one(:\n", None),                                                             # unreadable: every test
+])
+def test_the_changed_tests_of_a_changed_test_file(new, said):
+    """A TEST FILE THE BRANCH CHANGES: its tests whose definition changed (decorators included), or None — every test —
+    when anything else changed (a helper, an import, a statement of the module) or a version cannot be read. A test that
+    cannot be proven unchanged runs."""
+    assert L.changed_tests(OLD, new) == said
+    assert L.changed_tests(None, OLD) is None                                                # a new file: every test
+
+
+IDS = {"tests/test_own.py": ["tests/test_own.py::test_one", "tests/test_own.py::test_two[1]",
+                             "tests/test_own.py::test_two[2]", "tests/test_own.py::TestThree::test_a",
+                             "tests/test_own.py::test_five"],
+       "tests/test_new.py": ["tests/test_new.py::test_x", "tests/test_new.py::test_y"],
+       "tests/test_other.py": [f"tests/test_other.py::test_{i}" for i in range(12)],
+       "tests/test_single.py": ["tests/test_single.py::test_only"]}
+
+
+def test_the_plan_runs_what_changed_whole_and_one_browser_test_of_each_other_file():
+    """Changed tests whole, every test of a test file whose helpers changed or that is new, and one browser test of
+    each other concerned file — the same for the same tree, chosen by a stable hash of the tree and the test's id."""
+    changes = {"tests/test_own.py": {"test_two", "TestThree"}, "tests/test_new.py": None}
+    got = L.browser_plan(IDS, changes, "tree1")
+    assert got["tests/test_new.py"] == {"run": IDS["tests/test_new.py"], "changed": 2, "of": 2}
+    own = got["tests/test_own.py"]
+    assert own["changed"] == 3 and own["of"] == 5 and len(own["run"]) == 4
+    assert {"tests/test_own.py::test_two[1]", "tests/test_own.py::test_two[2]",
+            "tests/test_own.py::TestThree::test_a"} <= set(own["run"])
+    assert got["tests/test_other.py"]["changed"] == 0 and len(got["tests/test_other.py"]["run"]) == 1
+    assert got["tests/test_single.py"]["run"] == ["tests/test_single.py::test_only"]
+    assert L.browser_plan(IDS, changes, "tree1") == got
+    picks = {L.browser_plan(IDS, changes, f"tree{i}")["tests/test_other.py"]["run"][0] for i in range(40)}
+    assert len(picks) > 3                                       # another tree, another test: every test in turn
 
 
 def test_a_repin_runs_the_reference_tests_alone():
@@ -167,8 +262,8 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
     """A RED PROOF, 2026-12-01 (#1612 at 58021c7a): `local_tests.py` green, the proof red on
     `tests/test_entry_choice_page.py`. It renders its pages through `tests/journey_scene.py`, a helper that is no
     `test_*` module and imports `openinterests.market.chart`: the direct rule picked neither. A change to the module
-    picks every test file importing a helper of `tests/` that imports it. The file picked, its `render` tests run here
-    with `--journeys`, otherwise reported as omitted."""
+    picks every test file importing a helper of `tests/` that imports it. The file picked, its `render` tests run here,
+    without asking (lot C)."""
     got = set(L.concerned(["src/openinterests/market/chart.py"]))
     assert "tests/test_entry_choice_page.py" in got
     tests = L.ROOT / "tests"
@@ -205,17 +300,73 @@ def test_the_macs_python_runs_it_again_under_the_python_that_reads_the_graph():
     assert cmd[-2:] == [str(L.ROOT / "scripts" / "local_tests.py"), "--dry"]
 
 
-def test_the_omitted_browser_tests_are_reported(monkeypatch, capsys):
+# -- lot C: the journeys a change concerns run without asking (adverse review of 2026-12-06, M3) --------------------------
+
+def test_a_changed_app_module_runs_its_journeys_and_says_why():
+    """M3: `local_tests.py` left out `journey` and `render` unless `--journeys` was typed, and CI no longer runs on a PR:
+    a broken screen was found at the Mainnet proof, after the merge (about 80 billed minutes, a new PR, a new proof).
+    A change to `src/openinterests/app/asset_page.py` now concerns the files whose browser tests the plan samples, each
+    said with the changed path that concerns it."""
+    path = "src/openinterests/app/asset_page.py"
+    graph = L.graph_of()
+    files = L.concerned([path], graph=graph)
+    got = L.reasons(files, [path], graph)
+    assert {"tests/test_asset_page.py", "tests/test_asset_ticket_direct_price.py"} <= set(got)
+    assert set(got) == set(files) and all(why == [path] for why in got.values())
+
+
+def test_the_plan_is_said_before_it_runs(monkeypatch, capsys):
+    """Each file of the plan said before any test runs: how many of its browser tests run, which, and why."""
     monkeypatch.setattr(L, "changed", lambda base: ["src/openinterests/market/chart.py"])
     monkeypatch.setattr(L, "concerned", lambda paths, graph=None: ["tests/test_entry_choice_page.py",
                                                                     "tests/test_local_tests.py"])
     monkeypatch.setattr(L, "preflight", lambda: {})
     monkeypatch.setattr(L, "graph_of", lambda: None)
-    monkeypatch.setattr(L, "reuse", lambda *a: ([], "no receipt"))
+    monkeypatch.setattr(L, "reuse", lambda *a, **k: ([], "no receipt"))
+    ids = [f"tests/test_entry_choice_page.py::test_{i}" for i in range(7)]
+    monkeypatch.setattr(L, "pytest_collect", lambda cmd, env: (0, "\n".join(ids) + "\n\n7 tests collected in 1s\n"))
     assert L.main(["--dry"]) == 0
     out = capsys.readouterr().out
-    assert "browser tests omitted in 1 selected file(s)" in out and "--journeys" in out
-    assert L.omitted_browser_tests(["tests/test_entry_choice_page.py"], ["tests/test_entry_choice_page.py"]) == []
+    assert "browser tests: 1 of 7 in 1 concerned file(s)" in out and "the complete proof plays them all" in out
+    line = next(x for x in out.splitlines() if x.startswith("  tests/test_entry_choice_page.py — "))
+    assert "1 of 7 by a stable hash" in line and "concerned by src/openinterests/market/chart.py" in line
+    assert "test_local_tests.py —" not in out and "--journeys" not in out
+
+
+def test_only_a_test_that_drives_the_browser_is_sampled_every_other_runs():
+    """OPUS REVIEW OF f21b30a1: `tests/conftest.py` marks `browser` every test of a module whose text names Playwright,
+    unit tests riding along (for the nightly lane). Sampled among them, `tests/test_asset_page.py` ran 1 of its 44 tests,
+    its unit tests unrun yet stamped. The plan samples the tests that drive a browser themselves (`drives_browser`: by
+    their code or a fixture, or `journey`, `render`); the first run plays every other — a real collection of the file."""
+    f = "tests/test_asset_page.py"
+
+    def collected(marks):
+        """A real collection by the interpreter running this suite (the Mac's or the proof's Linux machine: never the
+        Mac's own `UV`, which the proof has not; Opus review of e7a7de0b)."""
+        got = subprocess.run([sys.executable, "-m", "pytest", f, "--collect-only", "-q", "-p", "no:cacheprovider",
+                              "-m", marks], cwd=L.ROOT, capture_output=True, text=True)
+        assert got.returncode == 0, got.stdout[-2000:] + got.stderr[-2000:]
+        return [x.strip() for x in got.stdout.splitlines() if x.startswith(f + "::")]
+    sampled, first = collected(L.BROWSER_MARKS), collected(L.FIRST_MARKS)
+    every = collected("not sdk_contract and not retired")
+    assert sampled and first and set(sampled) | set(first) == set(every) and not set(sampled) & set(first)
+    unit = {f"{f}::test_any_market_of_the_capture_has_its_page_and_no_other", f"{f}::test_a_kept_file_without_volume_still_loads",
+            f"{f}::test_a_market_order_is_placed_by_place_order_too"}
+    assert unit <= set(first), unit - set(first)
+    assert f"{f}::test_the_chart_says_the_candle_s_ohlc_its_change_and_its_volume" in sampled      # a `browser` fixture
+
+
+@pytest.mark.parametrize("code,stdout", [(1, "ERROR collecting\n"), (0, "no id here\n"), (4, "")])
+def test_a_collection_that_cannot_be_read_runs_every_browser_test(monkeypatch, capsys, code, stdout):
+    """What cannot be proven replays: an unreadable collection plays every browser test of the concerned files."""
+    monkeypatch.setattr(L, "pytest_collect", lambda cmd, env: (code, stdout))
+    got, why = L.plan_of(["tests/test_a.py"], {}, "tree")
+    assert got is None and why
+
+
+def test_no_browser_test_collected_is_an_empty_plan(monkeypatch):
+    monkeypatch.setattr(L, "pytest_collect", lambda cmd, env: (5, "no tests collected (3 deselected)\n"))
+    assert L.plan_of(["tests/test_a.py"], {}, "tree") == ({}, "")
 
 
 @pytest.fixture
@@ -269,6 +420,9 @@ ENV = {"python": "3.12.14", "pytest": "9.0.0", "pyyaml": "6.0", "playwright": "1
 FILES = {"src/openinterests/__init__.py": "", "src/openinterests/a.py": "A = 1\n", "src/openinterests/b.py": "B = 1\n",
          "tests/__init__.py": "", "tests/test_a.py": "from openinterests import a\n",
          "tests/test_b.py": "from openinterests import b\n",
+         #: A FILE HOLDING THREE JOURNEYS (the mark split here: this file holds none)
+         "tests/test_b_page.py": "import pytest\nfrom openinterests import b\n" + "".join(
+             f"\n\n@pytest.mark" f".journey\ndef test_the_page_{i}():\n    pass\n" for i in range(3)),
          "tests/test_page_references.py": "from openinterests import a\n",
          "tests/test_harness_rules.py": "RULES = 1\n",
          "tests/fixtures/web/VALIDATED.json": "{}\n", "tests/fixtures/web/page.html": "<p>page</p>\n",
@@ -280,7 +434,7 @@ class Repo:
 
     def __init__(self, root: Path, stamps: Path):
         self.root, self.stamps, self.runs, self.env, self.code = root, stamps, [], dict(ENV), 0
-        self.envs = []
+        self.envs, self.codes = [], []                  # `codes`: pytest's exit for each run in turn, then `code`
 
     def git(self, *args) -> str:
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}     # never the repository git hooks
@@ -304,11 +458,19 @@ class Repo:
         start = next(i for i in range(len(cmd)) if cmd[i - 2:i] == ["-m", "pytest"])
         files = cmd[start:cmd.index("-q")]
         marks = cmd[len(cmd) - cmd[::-1].index("-m")]                   # the last `-m`: the marks, not `python -m`
-        self.runs.append((sorted(files), "not journey" not in marks))
-        return self.code
+        self.runs.append((sorted(files), "not drives_browser" not in marks))      # True: a run of browser tests
+        return self.codes.pop(0) if self.codes else self.code
+
+    def collect(self, cmd, env):
+        """`--collect-only -q` of the browser tests: a test decorated with a journey or render mark is one."""
+        start = next(i for i in range(len(cmd)) if cmd[i - 2:i] == ["-m", "pytest"])
+        ids = [f"{f}::{name}" for f in cmd[start:cmd.index("-q")] if (self.root / f).is_file()
+               for name in re.findall(r"@pytest\.mark\.(?:journey|render)\s*\ndef (test_\w+)",
+                                      (self.root / f).read_text())]
+        return (0, "\n".join(ids) + f"\n\n{len(ids)} tests collected\n") if ids else (5, "no tests collected\n")
 
     def ran(self) -> set:
-        return {f for files, _ in self.runs for f in files}
+        return {f.split("::")[0] for files, _ in self.runs for f in files}
 
     def main(self, *argv) -> int:
         self.runs = []
@@ -334,6 +496,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "STAMPS", r.stamps)
     monkeypatch.setattr(L, "preflight", lambda: dict(r.env))
     monkeypatch.setattr(L, "pytest_run", r.pytest)
+    monkeypatch.setattr(L, "pytest_collect", r.collect)
     return r
 
 
@@ -365,7 +528,8 @@ def test_the_stamp_is_a_receipt_saying_what_it_proves(repo):
     _first_green(repo)
     got = repo.receipt()
     assert got["version"] == 1 and got["tree"] == repo.git("rev-parse", "HEAD^{tree}") and got["base"] == repo.base
-    assert got["files"] == ["tests/test_a.py", "tests/test_page_references.py"] and got["journeys"] is False
+    assert got["files"] == ["tests/test_a.py", "tests/test_page_references.py"] and got["journeys"] is True
+    assert got["whole"] == got["files"]
     assert {k: v for k, v in got["env"].items() if k != "vars"} == {k: v for k, v in ENV.items() if k != "vars"}
     assert set(got["selector"]) == set(L.SELECTOR) and got["since"] is None
     #: MEASURED (n12): when it started and ended, how long each part took, what it ran
@@ -396,12 +560,111 @@ def test_a_fixture_alone_plays_the_references_not_the_rest(repo):
 
 
 def test_a_commit_changing_only_a_test_plays_it_whole_and_nothing_else(repo):
-    """(c) Tests alone: the changed test file runs whole, its journeys included; the rest is reused."""
+    """(c) Tests alone: the changed test file runs whole (it holds no journey: one run); the rest is reused."""
     _first_green(repo)
     repo.commit("test only", {"tests/test_a.py": "from openinterests import a\nX = 2\n"})
     assert repo.main() == 0
-    assert repo.runs == [(["tests/test_a.py"], True)]
+    assert repo.runs == [(["tests/test_a.py"], False)]
     assert "tests/test_a.py" in repo.receipt()["whole"]
+
+
+PAGE = [f"tests/test_b_page.py::test_the_page_{i}" for i in range(3)]
+
+
+def test_a_concerned_file_runs_one_browser_test_by_a_stable_hash_and_says_why(repo, capsys):
+    """`b.py` changes; `test_b_page.py`, not changed itself, runs one of its three journeys — after every concerned file
+    green without its browser tests — said with the path that concerns it; the receipt says it was sampled."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    assert repo.main() == 0
+    assert repo.runs[0] == (["tests/test_b.py", "tests/test_b_page.py"], False)
+    assert len(repo.runs) == 2 and repo.runs[1][1] is True and len(repo.runs[1][0]) == 1 and repo.runs[1][0][0] in PAGE
+    out = capsys.readouterr().out
+    line = next(x for x in out.splitlines() if x.startswith("  tests/test_b_page.py — "))
+    assert "1 of 3 by a stable hash" in line and "concerned by src/openinterests/b.py" in line
+    assert "tests/test_b.py —" not in out
+    got = repo.receipt()
+    assert got["journeys"] is True and got["files"] == ["tests/test_b.py", "tests/test_b_page.py"]
+    assert got["whole"] == ["tests/test_b.py"] and got["sampled"] == {"tests/test_b_page.py": repo.runs[1][0]}
+
+
+def test_a_changed_test_runs_whole_its_file_sampled_for_the_rest(repo):
+    """The branch changes one journey of `test_b_page.py` (its body only): that journey runs, and one of the others."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    text = (repo.root / "tests/test_b_page.py").read_text()
+    repo.commit("one journey", {"tests/test_b_page.py": text.replace(
+        "def test_the_page_1():\n    pass", "def test_the_page_1():\n    assert True")})
+    assert repo.main() == 0
+    ran = repo.runs[-1][0]
+    assert repo.runs[-1][1] is True and len(ran) == 2 and PAGE[1] in ran
+    assert repo.receipt()["sampled"] == {"tests/test_b_page.py": ran}
+
+
+def test_a_changed_helper_of_a_test_file_runs_every_browser_test_of_it(repo):
+    text = FILES["tests/test_b_page.py"]
+    repo.commit("a helper", {"tests/test_b_page.py": text + "\n\ndef helper():\n    return 1\n"})
+    assert repo.main() == 0
+    assert repo.runs[-1] == (PAGE, True)
+    assert "tests/test_b_page.py" in repo.receipt()["whole"] and repo.receipt()["sampled"] == {}
+
+
+def test_a_sampled_file_green_on_identical_inputs_is_reused_not_run_again(repo, capsys):
+    """A document changes after the green run: the sampled file, green on inputs the document cannot reach, is reused —
+    a run on this tree would sample it the same way."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    assert repo.main() == 0
+    green = repo.git("rev-parse", "HEAD")
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    capsys.readouterr()
+    assert repo.main() == 0 and repo.runs == []
+    assert f"delta since {green[:8]}: 0 file(s) to run (2 reused)" in capsys.readouterr().out
+
+
+def test_a_file_green_without_its_browser_tests_is_never_reused_for_them(repo, capsys):
+    """A receipt from before lot C proved `test_b_page.py` without its journeys (`journeys` false, neither whole nor
+    sampled): the file runs again, a journey included; `test_b.py`, proven whole there, is reused."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    assert repo.main() == 0
+    p = repo.stamps / repo.git("rev-parse", "HEAD^{tree}")
+    old = json.loads(p.read_text())
+    old.update(journeys=False, whole=["tests/test_b.py"])
+    old.pop("sampled")
+    p.write_text(json.dumps(old))
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    capsys.readouterr()
+    assert repo.main() == 0
+    assert repo.runs[0] == (["tests/test_b_page.py"], False) and repo.runs[1][1] is True
+    assert "1 file(s) to run (1 reused)" in capsys.readouterr().out
+
+
+def test_an_unreadable_collection_runs_every_browser_test_of_the_concerned_files(repo, monkeypatch, capsys):
+    monkeypatch.setattr(L, "pytest_collect", lambda cmd, env: (2, "ERROR\n"))
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    assert repo.main() == 0
+    assert repo.runs[1] == (["tests/test_b.py", "tests/test_b_page.py"], True)
+    assert "every browser test runs" in capsys.readouterr().out
+    assert repo.receipt()["whole"] == ["tests/test_b.py", "tests/test_b_page.py"]
+
+
+@pytest.mark.parametrize("codes,exit,second,stamped", [
+    ([5, 0], 0, True, True),        # every concerned test drives a browser: the first run collects none
+    ([0, 5], 0, True, True),        # the second run collects none (a test skipped by a mark)
+    ([5, 5], 5, True, False),       # nothing collected at all: nothing proven
+    ([1], 1, False, False),         # red first: the browser's minutes are not spent
+    ([0, 1], 1, True, False),       # a red journey
+])
+def test_the_two_runs_decide_together(repo, codes, exit, second, stamped):
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    repo.codes = list(codes)
+    assert repo.main() == exit
+    assert len(repo.runs) == (2 if second else 1)
+    assert bool(repo.stamped()) is stamped
+
+
+def test_journeys_is_no_option_any_more(repo, capsys):
+    """The journeys a change concerns always run: `--journeys` is refused, said, nothing run."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    assert repo.main("--journeys") == 2 and repo.runs == []
+    assert "refused, --journeys" in capsys.readouterr().err and not repo.stamped()
 
 
 def test_a_moving_base_plays_what_the_new_base_requires_and_what_it_changed(repo, capsys):
@@ -593,7 +856,7 @@ def test_a_file_whose_import_closure_reaches_the_change_is_never_reused(repo):
     assert "tests/test_c.py" in repo.ran()
     repo.commit("b moves", {"src/openinterests/b.py": "B = 3\n"})
     assert repo.main() == 0
-    assert repo.ran() == {"tests/test_b.py", "tests/test_c.py"}
+    assert repo.ran() == {"tests/test_b.py", "tests/test_b_page.py", "tests/test_c.py"}
 
 
 # -- the slow path refused by the tooling (Vincent, 2026-12-06: « Il ne doit pas être possible de garder les process de
@@ -645,7 +908,7 @@ def test_the_best_receipt_on_head_s_line_is_found_beyond_the_parent(repo, capsys
     repo.commit("test only", {"tests/test_a.py": "from openinterests import a\nX = 2\n"})
     capsys.readouterr()
     assert repo.main() == 0
-    assert repo.runs == [(["tests/test_a.py"], True)] and f"delta since {green[:8]}" in capsys.readouterr().out
+    assert repo.runs == [(["tests/test_a.py"], False)] and f"delta since {green[:8]}" in capsys.readouterr().out
 
 
 def test_only_a_variable_the_code_reads_is_an_input(repo, monkeypatch, capsys):
@@ -671,14 +934,15 @@ def test_every_control_says_its_duration_against_the_target(repo, capsys):
 
 
 def test_over_the_target_the_control_says_why(repo, monkeypatch, capsys):
-    """Over the target: the whole selection and its reason, the files run, whole ones, each part's duration."""
+    """Over the target: the whole selection and its reason, the files run, those with journeys, each part's
+    duration."""
     monkeypatch.setattr(L, "TARGET", -1)
-    repo.commit("a and its test", {"src/openinterests/a.py": "A = 2\n",
-                                   "tests/test_a.py": "from openinterests import a\nX = 2\n"})
+    repo.commit("b and its test", {"src/openinterests/b.py": "B = 2\n",
+                                   "tests/test_b.py": "from openinterests import b\nX = 2\n"})
     assert repo.main() == 0
     err = capsys.readouterr().err
-    assert "OVER the" in err and "complete: no receipt" in err and "2 file(s) run, 1 whole with their journeys" in err
-    assert "preflight" in err and "selection" in err and "tests" in err
+    assert "OVER the" in err and "complete: no receipt" in err and "2 file(s) run, 1 of 3 browser test(s)" in err
+    assert "preflight" in err and "selection" in err and "tests" in err and "browser" in err
 
 
 def test_a_refused_control_is_measured_too(repo, capsys):
@@ -796,7 +1060,7 @@ def test_a_refused_preflight_runs_nothing_and_stamps_nothing(repo, monkeypatch, 
 def test_the_run_installs_what_the_browser_tests_need_as_the_proof_does():
     """A fresh worktree's `.venv` held no Playwright (read on 2026-12-06): its browser tests skipped, green. The run's
     own environment installs Playwright and Pillow, as `browser-nightly.yml` does."""
-    cmd = L.command(["tests/test_a.py"], journeys=False, extra=[])
+    cmd = L.command(["tests/test_a.py"], browser=False, extra=[])
     for p in ("pytest", "pyyaml", "playwright", "pillow"):
         assert cmd[cmd.index(p) - 1] == "--with", p
     proof = (L.ROOT / ".github" / "workflows" / "browser-nightly.yml").read_text()
@@ -833,3 +1097,74 @@ def test_the_preflight_returns_the_environment_it_read(monkeypatch, tmp_path):
     monkeypatch.setattr(L.subprocess, "run", fake)
     assert L.preflight() == ENV
     assert "playwright" in seen[0] and "launch()" in seen[0][-1]
+
+
+# -- at most four processes (Vincent, 2026-12-06: « Oui, mais au plus 4 »): one process at low priority (2026-11-21) left
+# -- #1634's first pass at 10 min 58 s once its repeated costs were gone, against a target of five ------------------------
+
+def _workers(cmd: list) -> "str | None":
+    """pytest's own `-n`, never `nice -n 19`."""
+    tail = cmd[3:]
+    return tail[tail.index("-n") + 1] if "-n" in tail else None
+
+
+def test_the_tests_run_on_four_processes_at_most_at_low_priority():
+    """The ceiling is Vincent's (« au plus 4 »): whatever is asked, pytest is given four workers at most, under
+    `nice -n 19` as before; one unit, one process, as before lot C."""
+    assert L.PROCESSES == 4
+    assert [L.processes(n) for n in (0, 1, 2, 3, 4, 5, 281)] == [1, 1, 2, 3, 4, 4, 4]
+    for asked, got in ((1, None), (2, "2"), (4, "4"), (5, "4"), (99, "4")):
+        for browser in (False, True):
+            cmd = L.command(["tests/test_a.py"], browser=browser, extra=[], processes=asked)
+            assert cmd[:3] == ["nice", "-n", "19"] and _workers(cmd) == got, cmd
+    assert _workers(L.command(["tests/test_a.py"], browser=False, extra=[])) is None
+    assert _workers(L.command(["tests/test_a.py"], browser=None, extra=[], processes=4)) is None     # a re-pin writes: one
+    cmd = L.command(["tests/test_a.py"], browser=False, extra=[], processes=4)
+    assert cmd[cmd.index("pytest-xdist") - 1] == "--with"
+    proof = (L.ROOT / ".github" / "workflows" / "browser-nightly.yml").read_text()
+    assert "--with pytest-xdist" in proof                   # the workers the proof itself runs its tests on
+
+
+def test_a_control_gives_each_run_as_many_processes_as_it_has_units_four_at_most(repo, monkeypatch):
+    """The files of the first run, the browser tests of the plan: each run on as many processes as it has of them, four at
+    most — a run of one file starts none beside its own."""
+    seen = []
+    monkeypatch.setattr(L, "pytest_run", lambda cmd, env: seen.append(_workers(cmd)) or repo.pytest(cmd, env))
+    more = {f"tests/test_a{i}.py": "from openinterests import a\n" for i in range(5)}
+    more.update({f"tests/test_b{i}_page.py": FILES["tests/test_b_page.py"] for i in range(2)})
+    repo.commit("a and b change, more tests", {**more, "src/openinterests/a.py": "A = 2\n", "src/openinterests/b.py": "B = 2\n"})
+    assert repo.main() == 0
+    first, browser = repo.runs
+    assert len(first[0]) > 4 and not first[1] and browser[1] and seen[0] == "4"
+    assert seen[1] == str(min(4, len(browser[0]))) and 2 <= len(browser[0])
+    repo.commit("one test", {"tests/test_a.py": "from openinterests import a\nX = 3\n"})
+    seen.clear()
+    assert repo.main() == 0 and repo.runs == [(["tests/test_a.py"], False)] and seen == [None]
+
+
+def test_a_real_run_never_has_more_than_four_processes_each_at_low_priority(tmp_path):
+    """THE CEILING, OBSERVED: the script's own command, asked for far more, run for real on twelve tests that each write
+    their process and its priority — four processes at most, every one at the lowest priority. The interpreter is this
+    suite's (never the Mac's own `UV`, which the proof has not). This run is a subprocess of the test, as a browser or
+    a git is of others: for its second (twelve tests of 30 ms) its four processes run beside the control's own (Opus
+    review of eb417acc) — the ceiling is that of the workers a control starts."""
+    pytest.importorskip("xdist")                            # the preflight refuses a run's environment without it
+    seen = tmp_path / "seen"
+    (tmp_path / "test_many.py").write_text(
+        "import os, time\nimport pytest\n\n\n@pytest.mark.parametrize('i', range(12))\ndef test_one(i):\n"
+        f"    with open({str(seen)!r}, 'a') as f:\n        f.write(f'{{os.getpid()}} {{os.getpriority(os.PRIO_PROCESS, 0)}}\\n')\n"
+        "    time.sleep(0.03)\n")
+    cmd = L.command(["test_many.py"], browser=False, extra=[], processes=99)
+    real = [*cmd[:3], sys.executable, *cmd[cmd.index("python") + 1:]]
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "PYTEST_"))}
+    got = subprocess.run(real, cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert got.returncode == 0, got.stdout[-2000:] + got.stderr[-2000:]
+    rows = [line.split() for line in seen.read_text().splitlines()]
+    assert len(rows) == 12
+    assert 2 <= len({pid for pid, _ in rows}) <= 4 == L.PROCESSES
+    assert all(int(nice) >= 19 for _, nice in rows), rows
+
+
+def test_the_preflight_asks_for_the_workers_plugin():
+    """Without pytest-xdist, `-n` is an unknown option: said before any test, never after the selection's minutes."""
+    assert "import xdist" in L.PROBE
