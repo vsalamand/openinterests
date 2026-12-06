@@ -7,8 +7,9 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
 
     sh scripts/install_hooks.sh
 
-It points git at `.githooks/`: the `pre-push` hook then refuses a push whose tree has not passed its tests on this
-machine (`scripts/prepush.py`, the same rule as Claude Code's hook `scripts/push_guard.py`).
+It points git at `.githooks/`, for the clone and all its worktrees: `pre-push` then refuses, whatever the harness, a
+push whose tree has not passed its tests on this machine (`scripts/prepush.py`). An Orca workspace runs it at its
+creation (`orca.yaml`); git never installs a hook by itself, so any other clone runs it by hand, once.
 
 ## The loop
 
@@ -16,15 +17,14 @@ machine (`scripts/prepush.py`, the same rule as Claude Code's hook `scripts/push
   from a mock-up Vincent has validated, before any screen code.
 - At each correction: reproduce the defect with the shortest test that can fail, fix, run that test again. After a
   failure, reproduce the exact case before running a larger selection again.
-- Before pushing, the tests the change concerns, one process, low priority:
+- Before pushing, one command, and no other path to a push:
 
-      python3 scripts/local_tests.py [--base <base sha>] [--journeys] [--references] [--repin]
+      python3 scripts/local_tests.py
 
-  Green, it stamps the tree under `~/.cache/openinterests/local-green/`; the push hooks let only a stamped tree go.
-  The whole suite (`pytest tests`) is not run on this machine, and a test output is not cut through `tail` or `head`.
-- No GitHub Actions job tests a push or a pull request: the test workflows run on dispatch only (`backup.yml` runs
-  daily, `envsync.yml` on a push of `deploy/.envsync`). A job is not rerun by hand (`gh run rerun`): a flaky test is
-  made deterministic, a failure is reproduced locally first.
+  It runs the tests the change concerns, in one process at low priority. Green, it stamps the tree under
+  `~/.cache/openinterests/local-green/`; the push hooks let only a stamped tree go.
+- No GitHub Actions job tests a push or a pull request (`backup.yml` runs daily, `envsync.yml` on a push of
+  `deploy/.envsync`; the rest waits for a dispatch). A red test is made deterministic and fixed, not run again.
 - A real Testnet trial is for effects observable at the exchange: combine the gestures on one position and check the
   clean-up once, at the end (`.claude/skills/deployer-testnet/SKILL.md`).
 

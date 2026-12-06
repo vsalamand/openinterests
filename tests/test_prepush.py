@@ -103,3 +103,12 @@ def test_git_push_itself_is_refused_once_the_hooks_are_installed_outside_claude(
     got = _git(r, "push", "-q", "origin", "work", env=env)
     assert got.returncode == 0, got.stderr
     assert _git(remote, "rev-parse", "refs/heads/work").stdout.strip() == _rev(r)
+
+
+def test_an_orca_workspace_installs_the_hooks_at_its_creation():
+    """Orca runs `scripts.setup` of the repository's `orca.yaml` when it creates a workspace: the hook is installed
+    without anyone remembering to. Any other clone runs `install_hooks.sh` by hand (git installs no hook by itself)."""
+    import yaml
+    said = yaml.safe_load((ROOT / "orca.yaml").read_text())
+    assert said["scripts"]["setup"] == "sh scripts/install_hooks.sh"
+    assert (ROOT / "scripts" / "install_hooks.sh").exists() and os.access(ROOT / ".githooks" / "pre-push", os.X_OK)
