@@ -94,6 +94,10 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "tests/test_harness_rules.py", "scripts/session_rules.py", "scripts/presentation_check.py",
                   "scripts/local_tests_guard.py", "scripts/phase_hint.py", "scripts/brief_guard.py",
                   "scripts/push_guard.py",
+                  #: what writes the stamps the push guard trusts (audit of 2026-12-06: an ordinary PR could relax it)
+                  "scripts/local_tests.py",
+                  #: and what decides its selection and reuse (Opus review of #1635, finding 4; Vincent, 2026-12-06)
+                  "scripts/ci_select.py",
                   "scripts/full_suite_green.py", "scripts/ci_delivery_lane.py",
                   #: what the session hook imports (fresh-context review)
                   "scripts/actions_minutes.py", "scripts/daily_digest.py",

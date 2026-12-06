@@ -322,6 +322,11 @@ def test_nothing_is_pushed_that_did_not_pass_its_tests_on_this_mac():
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
     assert "scripts/push_guard.py" in pr_says.GATE
+    #: THE GUARD TRUSTS WHAT WRITES ITS STAMPS (audit of 2026-12-06): relaxing the stamp relaxes the guard
+    assert "scripts/local_tests.py" in pr_says.GATE
+    #: AND WHAT DECIDES ITS SELECTION AND REUSE (Opus review of #1635, finding 4; Vincent, 2026-12-06): `local_tests.py`
+    #: takes its graph, `tests_of` and import closure from `ci_select.py`, so relaxing it relaxes the stamp
+    assert "scripts/ci_select.py" in pr_says.GATE
 
 
 def test_a_fix_says_its_cause_and_a_new_source_its_framing_at_merge():
