@@ -1477,7 +1477,8 @@ _INSTANT = re.compile(rb"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 
 def _whole(root, as_root=THE_BOX):
     """Every folder, file and link under a box, by its relative path: its kind, its mode, its content or target — the
-    box's own path written `as_root`."""
+    box's own path written `as_root`. Not its dates, nor the code a link leads to outside the box (`frozen_code`,
+    written by no test): `test_the_script_never_reads_a_file_s_date`."""
     root = Path(root)
     here, there = str(root).encode(), str(as_root).encode()
     out = {}
@@ -2414,8 +2415,24 @@ def test_inspect_needs_no_temporary_file(box, tmp_path_factory):
 # `AT_ONCE` of them at a time, before the first one reports; each then reports its own end, a failure with its trace.
 # Under pytest-xdist the workers already share the tests: each is played when it is run.
 
-#: HOW MANY TESTS ARE PLAYED AT ONCE
-AT_ONCE = 1 if os.environ.get("PYTEST_XDIST_WORKER") else max(1, min(8, os.cpu_count() or 1))
+# AT MOST 4 AT ONCE, AT LOW PRIORITY (Vincent, 2026-12-06, asked whether a local control may play several at once:
+# « Oui, mais au plus 4 »): each play's processes inherit the priority `scripts/local_tests.py` starts pytest with
+# (`nice -n 19`). `OI_AT_ONCE=1` plays each test when it is run — what `--durations` needs to name this file's slow
+# tests one by one: played ahead, their time is the setup of the first one.
+
+#: THE MOST TESTS PLAYED AT ONCE, whatever asks for more
+MOST_AT_ONCE = 4
+
+
+def _at_once(environ, cores):
+    """How many tests are played at once: 1 under pytest-xdist, else `OI_AT_ONCE` or the cores, never over 4."""
+    if environ.get("PYTEST_XDIST_WORKER"):
+        return 1
+    asked = environ.get("OI_AT_ONCE", "")
+    return max(1, min(MOST_AT_ONCE, int(asked) if asked.isdigit() else cores or 1))
+
+
+AT_ONCE = _at_once(os.environ, os.cpu_count())
 
 
 def _ends(plays, at_once):
@@ -2427,7 +2444,7 @@ def _ends(plays, at_once):
             play()
         except BaseException as exc:                                             # raised again by its own test
             return exc
-    with ThreadPoolExecutor(max(1, at_once)) as pool:
+    with ThreadPoolExecutor(max(1, min(MOST_AT_ONCE, at_once))) as pool:
         return dict(zip([key for key, _ in plays], pool.map(end, [play for _, play in plays])))
 
 
@@ -2488,6 +2505,48 @@ def _played_at_once(test, given):
 for _name, _test in list(globals().items()):
     if _name.startswith("test_") and callable(_test) and _with_a_machine_of_its_own(_test) is not None:
         globals()[_name] = _played_at_once(_test, _with_a_machine_of_its_own(_test))
+
+
+def test_at_most_4_tests_are_played_at_once_whatever_the_machine_or_the_asking():
+    """Vincent, 2026-12-06: « Oui, mais au plus 4 ». The number chosen, and the plays really running together."""
+    import threading
+    assert MOST_AT_ONCE == 4 and 1 <= AT_ONCE <= 4
+    assert [_at_once({}, cores) for cores in (None, 1, 2, 4, 8, 12, 64)] == [1, 1, 2, 4, 4, 4, 4]
+    assert [_at_once({"OI_AT_ONCE": asked}, 12) for asked in ("1", "3", "8", "0", "", "many")] == [1, 3, 4, 1, 4, 4]
+    assert _at_once({"PYTEST_XDIST_WORKER": "gw0"}, 12) == 1 and _at_once({"PYTEST_XDIST_WORKER": "gw0", "OI_AT_ONCE": "4"}, 12) == 1
+    running, most, lock = [0], [0], threading.Lock()
+    four = threading.Barrier(4, timeout=20)
+
+    def play():
+        with lock:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        try:
+            four.wait()                                                          # 4 together, or it fails: really at once
+        finally:
+            with lock:
+                running[0] -= 1
+    ends = _ends([(n, play) for n in range(12)], 12)                              # 12 asked at once
+    assert most[0] == 4 and list(ends.values()) == [None] * 12, (most, ends)
+
+
+def test_a_test_played_runs_at_the_priority_pytest_was_started_with(box):
+    """`scripts/local_tests.py` starts pytest by `nice -n 19` (tests/test_local_tests.py holds that): the script and the
+    doubles a test starts, played ahead or not, run at this process's priority — never back at the default one."""
+    getent = box.path / "bin" / "getent"
+    getent.write_text(getent.read_text().replace("#!/bin/sh\n", '#!/bin/sh\nps -o ni= -p $$ > "$FAKE_STATE/priority"\n', 1))
+    done = box.run("prepare", SHA)                                               # the script itself: the box is changed
+    assert isinstance(done.args, list) and done.returncode == 0, done.stdout + done.stderr
+    assert int((box.path / "state" / "priority").read_text()) == os.getpriority(os.PRIO_PROCESS, 0)
+
+
+def test_the_script_never_reads_a_file_s_date():
+    """What `_done_once` gives a box is the files' content, kind and mode — not their dates, which are the instant of
+    the copy (review of 4e83d163): a script choosing by date (`-nt`, `find -newer`, `ls -t`) would see another order in
+    a box given than in a box where it ran. It reads none; the day it does, the first verbs are run, not given."""
+    code = "\n".join(line for line in (DEPLOY / "mainnet-env.sh").read_text().splitlines() if not line.lstrip().startswith("#"))
+    assert not re.findall(r"\s-(?:nt|ot|newer\w*|cnewer|mtime|mmin|ctime|cmin)\s|\bls\s+-\w*t|\bstat\s", code)
+    assert re.search(r"\s-nt\s", ' [ "$a" -nt "$b" ] ') and re.search(r"\bls\s+-\w*t", "ls -1t x")
 
 
 def test_each_play_ends_under_its_own_key_a_failure_kept_for_its_test_alone():
