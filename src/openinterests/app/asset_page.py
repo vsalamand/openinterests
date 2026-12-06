@@ -2893,7 +2893,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
    Confirm); the two acts under them, side by side */
 .pm.full .pmt{display:flex;gap:10px;margin-top:10px}
 .pm.full .pin{flex:1;min-height:56px;border-radius:12px;border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-text);
- font:600 22px/1.2 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em;padding:0 14px}
+ font:600 var(--oi-fs-xl)/1.2 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em;padding:0 14px}
 .pm.full .pin:focus{outline:none;border-color:var(--oi-up);box-shadow:0 0 0 1px var(--oi-up)}
 .pm.full .pgo,.pm.full .pno{flex:1 1 0;min-height:48px;padding:0 16px;border:0;border-radius:12px;background:var(--oi-up);color:#06210F;
  font:600 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
@@ -2902,7 +2902,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .pm.full .pinf{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;min-height:40px;margin:8px 2px 0;color:var(--oi-sub);
  font-size:var(--oi-fs-md);font-variant-numeric:tabular-nums}
 .pm.full .pinf .tz{font-style:normal;white-space:nowrap}.pm.full .pinf .pat{white-space:nowrap}
-.pm.full .pinf .pat b{font-weight:500;color:#C9C9C4}.pm.full .pinf .pat small{font-size:var(--oi-fs-xs);color:var(--oi-dim);margin-left:4px}
+.pm.full .pinf .pat b{font-weight:500;color:var(--oi-soft)}.pm.full .pinf .pat small{font-size:var(--oi-fs-xs);color:var(--oi-dim);margin-left:4px}
 .pm.full .phold{display:flex;align-items:center;gap:10px;margin:6px 2px 0;color:var(--oi-amber);font-size:var(--oi-fs-sm)}
 .pm.full .phold[hidden]{display:none}
 .pm.full .phold .pag{min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--oi-amber);background:none;color:var(--oi-amber);
@@ -2914,6 +2914,8 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .pm.full .psay{color:var(--oi-down);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm.full .psay:empty{display:none}
 .pm.full .prm{margin-top:4px}
 .tb .hr.szr.no #oiszi{border-color:var(--oi-amber)}
+/* A LEVEL OUT OF THE FRAME, NAMED AT ITS EDGE (`market.chart`, `oiHeldNames`): the arrow says which way it lies */
+#oichart [data-edge=up]::before{content:"\\2191\\00a0"}#oichart [data-edge=down]::before{content:"\\2193\\00a0"}
 .pm.full .g{padding:18px 2px 6px}.pm.full .o{padding:14px 4px;border-radius:0;font-size:var(--oi-fs-lg)}
 .pm.full,.pm.full *,#oiprep [data-menu]{-webkit-tap-highlight-color:transparent}
 .pm.full .o b{min-width:5.2em;text-align:right}

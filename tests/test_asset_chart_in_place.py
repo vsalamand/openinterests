@@ -283,6 +283,7 @@ def test_a_late_answer_never_fills_another_menu(tmp_path, sdk_types, browser):
     p.click('[data-menu="stop"]')
     p.click(".pm.full .x")
     p.click('[data-menu="target"]')
+    p.click(".pm.full .plv")                                            # the proposed levels, asked (2026-12-06)
     p.wait_for_timeout(400)
     assert held.seen == 1 and p.locator(".pm.full [data-pr]").count() == 0
     held.answer(0, body("9.40", "13.20"))

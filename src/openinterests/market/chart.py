@@ -388,7 +388,7 @@ function oiShownHeld(xs) {
 //: A HELD LINE NAMED IN THE CHART, as a configuration's level (`oiNamed`): « Max buy », « Limit » — never in the
 //: price column; it follows its line when the line moves (`oiHeldLine`)
 function oiHeldNames(el, c, s, xs) {
-  [].slice.call(el.querySelectorAll(".oiheld,.oigrip")).forEach(function (n) { n.remove(); });
+  [].slice.call(el.querySelectorAll(".oiheld,.oigrip,.oiaim")).forEach(function (n) { n.remove(); });
   //: THE STOP'S HANDLE WHERE IT IS DRAGGED (framing 84, §4.7; independent product review of aeddd388: on a phone nothing
   //: said the line could be taken): on the stop in force's line, left of the price column, as Hyperliquid's own; shown
   //: only while the page says it may be taken (`oiGrip`, the asset page's: « Move stop » permitted, nothing under way)
@@ -427,7 +427,7 @@ function oiHeldNames(el, c, s, xs) {
   //: legend, « ↓ … » over the time axis — pressed, that level joins the frame (`c.oiAlso`, the series' provider) and
   //: its name, in the frame, takes it out again (« × »); the price a window aims at (`c.oiAim`) named at the edge the
   //: same, never pressed
-  var aim = document.createElement("span"); aim.className = "oiheld oiaim"; aim.hidden = true;
+  var aim = document.createElement("span"); aim.className = "oiaim"; aim.hidden = true;
   aim.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
   el.appendChild(aim);
@@ -463,7 +463,8 @@ function oiHeldNames(el, c, s, xs) {
     var a = c.oiAim, ay = a ? s.priceToCoordinate(a.price) : null; aim.hidden = true;
     if (c.oiEdges && a && ay !== null && (ay < 17 || ay > pane)) (ay < 17 ? ups : downs).push({t: aim, name: a.title, px: a.price, aim: a});
     function edge(q, k, up) { var t = q.t; t.hidden = false; t.dataset.edge = up ? "up" : "down";
-      t.textContent = (up ? "↑ " : "↓ ") + q.name + " " + oiPrice(q.px);
+      //: ITS ARROW DRAWN BY THE PAGE'S CSS FROM `data-edge` (`asset_page.CSS`): the name and the price alone here
+      t.textContent = q.name + " " + oiPrice(q.px);
       t.style.top = (up ? first + 16 * k : pane - 19 - 16 * k) + "px";
       if (q.aim) { t.style.color = q.aim.color; return; }
       t.style.pointerEvents = "auto"; t.style.cursor = "pointer"; t.title = "Show on the chart";

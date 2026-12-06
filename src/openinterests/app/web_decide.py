@@ -2926,7 +2926,10 @@ class Desk:
             panel = asset_page.ticket(dict(st, now_px=self._now_px(coin)), row)
         return {"state": st, "panel": panel, "chart": p, **said,
                 "chip": chip, "pill": asset_page.pill(asset_page.side_of(word, st)),
-                "signal": asset_page.signal_line(st.get("strategy"), now_ms) or context,
+                #: NO DATE AND TREND LINE OVER THE UNITS (Vincent, 2026-12-06: « retirer ligne date/tendance au-dessus
+                #: des timeframes »): the strategy's line alone — the signal's `context` was drawn again here by the
+                #: first view (`asset_page.SCRIPT`, `fill`) once the page had left it out
+                "signal": asset_page.signal_line(st.get("strategy"), now_ms),
                 "active": asset_page.opened_tab(chosen, hist, position, rows),
                 "tf": (idea_card.DATA_PERIOD.get(born["unit"]) if born else None)
                 or (columns.load(root).get("scope") or {}).get("tf") or "24h",

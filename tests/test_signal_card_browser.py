@@ -31,6 +31,15 @@ def _shot(p, name):
             p.evaluate("() => window.scrollTo(0, 0)")
 
 
+def _unfold(p):
+    """THE CARD ARRIVES FOLDED (Vincent, 2026-12-06: « Trade ID replié à arrivée »): its header alone until pressed —
+    pressed here once, the trader's choice then kept across its redraws."""
+    p.wait_for_selector("#oiideas .idea.sg1")
+    if p.get_attribute("#oiideas .ih", "aria-expanded") == "false":
+        p.click("#oiideas .ih")
+        p.wait_for_selector('#oiideas .ih[aria-expanded="true"]')
+
+
 def _ticket_at(p) -> tuple:
     """Where the ticket stands: the top of its block and of its « Place order », in the page."""
     return p.evaluate("""() => {const b=document.getElementById('oiprep'),g=b&&b.querySelector('.go');
@@ -65,7 +74,7 @@ def test_watching_then_ready_on_the_same_page_the_ticket_never_moves_and_copy_tr
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     p.wait_for_selector("#oiprep")
-    p.wait_for_selector("#oiideas .idea.sg1")
+    _unfold(p)
     card = p.inner_text("#oiideas")
     assert "Watching" in card and "Trigger" in card and "Copy trade" not in card and "Entry zone" not in card
     watching = _ticket_at(p)
@@ -105,7 +114,7 @@ def _open(srv, browser, width):
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     p.wait_for_selector("#oiprep")
-    p.wait_for_selector("#oiideas .idea.sg1")
+    _unfold(p)
     return p
 
 
@@ -148,7 +157,7 @@ def test_a_ready_with_the_user_s_own_position_shows_the_plan_never_copy_trade(tm
     p = browser.new_page(viewport={"width": width, "height": 900}, has_touch=width < 900, is_mobile=width < 900)
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
-    p.wait_for_selector("#oiideas .idea.sg1")
+    _unfold(p)
     card = p.inner_text("#oiideas")
     assert "Entry zone" in card and "Copy trade" not in card, card
     assert "Close position" in p.inner_text(".dside"), p.inner_text(".dside")

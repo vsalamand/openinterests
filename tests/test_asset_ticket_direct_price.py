@@ -1,0 +1,332 @@
+"""THE ASSET PAGE'S PRICES TYPED IN THE TICKET, THE CHART KEPT STILL, THE ROWS' MENUS WHOLE (Vincent, 2026-12-06:
+« saisie directe Entry/Stop/Target dans ticket avec chart visible, grand champ décimal […] validation/annulation
+explicites, suggestions weekly/Fib derrière option », « focus et brouillon stables même si lecture compte échoue »,
+« le P&L estimé au prix saisi, avec signe et devise […] Valeur absente ou invalide : pas de chiffre trompeur »,
+« préserver plage et échelle lors de saisie/aperçu/tick », « fit initial sur bougies visibles sans écrasement par cible
+distante », « poignées de drag ordre à gauche sans conflit axe droit », « menus de chaque ligne Positions entièrement
+visibles », « Trade ID replié à arrivée », « retirer ligne date/tendance au-dessus des timeframes »).
+
+Cause: the audit of 071404ba (`/tmp/openinterests-audit-assets-071404ba/rapport.md`, reproduced on b72e35bd): the
+Target's field left 0 px to its digits under its own « +111.6% · RR 20.4 »; a failed account read closed the window and
+took the price typed (`view.catch → oiAccountUnread → grey → lines → close`); the preview framed the chart on the move
+and on the price aimed at, never given back; a drag on the right axis at the stop's height opened the Stop's window; a
+Target at .19067 left 16 px to candles between .0884 and .0951; the second row's « Close » under its panel's edge; the
+signal's card open at the arrival.
+
+One scene, the audit's: ENA held long (entry .084228, stop .079, Target .19067, liquidation .073904, 3 909 ENA), a
+second position (xyz:CL), a Watching signal, synthetic 4h candles — the real page, script and CSS, every write refused."""
+from __future__ import annotations
+
+import copy
+import json
+import time
+from decimal import Decimal as D
+from pathlib import Path
+from urllib.parse import urlparse
+
+import pytest
+
+from tests.test_asset_page import browser  # noqa: F401
+
+pytestmark = [pytest.mark.render]
+
+FIXTURES = Path(__file__).parent / "fixtures" / "manual" / "web"
+HOST = "ticket.test"
+
+#: THE CHART AS SHOWN: its time range, its pane, the price at its top and bottom, the candles in view and their height
+VIEW = """() => {const e=document.querySelector('#oichart'),c=e.oiChart,s=c.oiSeries,r=c.timeScale().getVisibleLogicalRange(),
+  h=c.paneSize().height,rows=s.data().slice(Math.max(0,Math.ceil(r.from)),Math.floor(r.to)+1),
+  hi=Math.max(...rows.map(b=>b.high)),lo=Math.min(...rows.map(b=>b.low));
+  return {from:r.from,to:r.to,h:h,axis:[s.coordinateToPrice(0),s.coordinateToPrice(h)],
+    candlesPx:Math.round(s.priceToCoordinate(lo)-s.priceToCoordinate(hi)),auto:s.priceScale().options().autoScale};}"""
+#: THE PRICE'S WINDOW: its field's value, focus and room for its digits; its figures; its hold; Confirm's state
+ED = """() => {const m=document.querySelector('.pm.full');if(!m)return null;const e=m.querySelector('.pin'),s=getComputedStyle(e),
+  c=document.createElement('canvas').getContext('2d');c.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
+  const go=m.querySelector('.pgo'),r=m.getBoundingClientRect(),h=m.querySelector('.phold');
+  return {value:e.value,active:document.activeElement===e,sel:[e.selectionStart,e.selectionEnd],
+    fit:Math.round(e.clientWidth-parseFloat(s.paddingRight)-parseFloat(s.paddingLeft)),digits:Math.round(c.measureText(e.value).width),
+    tz:m.querySelector('.tz').textContent,pat:(m.querySelector('.pat')||{}).textContent||'',
+    hold:!h||h.hidden?null:h.querySelector('span').textContent,go:go.disabled,levels:!!m.querySelector('.plb:not([hidden])'),box:[r.left,r.top,r.right,r.bottom],vw:innerWidth,vh:innerHeight};}"""
+NAMES = "[...document.querySelectorAll('#oichart .oiheld')].filter(t=>!t.hidden).map(t=>t.textContent)"
+
+
+def _fixture(name):
+    return json.loads((FIXTURES / f"asset-{name}.part.json").read_text())["/api/asset/view"]["state"]
+
+
+def _candles(now):
+    from openinterests.market import chart
+    end = now // chart.H4_MS * chart.H4_MS
+    out = []
+    for i in range(320):
+        x = D(".089") + D(i % 13) * D(".00045") + max(0, 170 - i) * D(".00055")
+        out.append({"t": end - (320 - i) * chart.H4_MS, "o": str(x), "c": str(x + D(".0002")),
+                    "h": str(x + D(".0007")), "l": str(x - D(".0006")), "v": "15000"})
+    return out, end
+
+
+def _scene(short=False):
+    """The audit's ENA position (long, or its mirror short), the page and the view the page reads."""
+    from openinterests.app import account_bar, asset_page, signal_card
+    now = int(time.time() * 1000)
+    bars, end = _candles(now)
+    entry, stop, tgt, liq = (".084228", ".0885", ".06", ".0945") if short else (".084228", ".079", ".19067", ".073904")
+    trade = _fixture("position")
+    trade.update(coin="ENA", signed=True, plan_id="ticket", may={"move_stop": True, "remove_target": True})
+    held = trade["held"]
+    held["held"].update(entry=entry, liq=liq, size="3909", value="352.27", risk="20.44")
+    held["block"].update(initial_stop=stop, stop=stop, mark=".090118", target=tgt, leverage=6, stop_sizes=["3909"])
+    for level, price in zip(held["lines"], (entry, stop, tgt, liq)):
+        level["price"] = float(price)
+    trade["trade"].update(limit=entry, stop=stop, target=tgt, direction="short" if short else "long")
+    signal = dict(coin="ENA", side="short", scenario="bounce", state="watching", level=D(".10872"),
+                  invalidation=D(".11119"), objective=D(".089735"), configuration="Range",
+                  trigger={"kind": "close", "price": D(".088")}, identity="ticket-ena-watching", close_ms=end)
+    values = dict(coin="ENA", long=not short, size=D("3909"), entry=D(entry), mark=D(".090118"), lev=6, stop=D(stop),
+                  target=D(tgt), liq=D(liq), value=D("352.27"), pnl=D("23.02"), roe=D(".42"), may=trade["may"])
+    rows = [values, dict(values, coin="xyz:CL", long=True, size=D("7.256"), entry=D("83.197"), mark=D("83.152"),
+                         stop=D("82.085"), target=D("86.584"), liq=D("81.086"), value=D("603.35"), pnl=D("-.33"),
+                         roe=D("-.011"))]
+    trade["close_rows"] = account_bar._close_review(values)
+    account = account_bar.payload(dict(positions=rows, available=D("33.03"), net="test"))
+    html = asset_page.page(
+        "ENA", capture={"t_ms": now - 1000, "ctx": {"ENA": ["21200000", ".090118", ".090118", ".0000125", "12900000"]}},
+        bases={}, config=None, origin=None, states={}, hrefs={}, state=trade, candles=bars, now_ms=now, net="test",
+        signal=signal, context='<div class="sigl sctx">Sun 6 Dec 08:00 UTC close · Downtrend 1D</div>',
+        now_px=({"ENA": ".090118"}, now), common=True)
+    cp = asset_page.chart_payload("ENA", trade, bars, now_ms=now, net="test")
+    card = signal_card.card(signal, price=D(".090118"), current=True, use=False)
+    view = dict(panel=asset_page.panel(trade), state=dict(panel=trade["panel"], signed=True), chart=cp,
+                panes={"Positions": account["tab"]}, counts={"Positions": 2}, active="Positions", account=account,
+                ideas={"sig": "ticket-ena-watching/watching", "html": card})
+    return html, view, bars
+
+
+LEVEL = dict(price=".29", words="Far weekly open", name="Far weekly open")
+
+
+def _open(browser, width, height, short=False):
+    """The page served by the test alone — its assets, its view (or a failed read when `data["fail"]`), the assisted
+    levels; every write and every other host refused."""
+    from openinterests.app import ui
+    from openinterests.market import chart
+    html, view, bars = _scene(short)
+    assets = ui.assets()
+    assets["lwc.js"] = chart.library()
+    move = dict(t_low=bars[-45]["t"], t_high=bars[-8]["t"], low=".09", high=".095", unit="4h", levels=[])
+    levels = dict(price=".090118", ref=".090118", set={"entry": ".084228", "stop": ".079", "target": ".19067"},
+                  moves=[move], entry=[dict(LEVEL, price=".082")], stop=[dict(LEVEL, price=".078")], target=[LEVEL])
+    data = {"fail": False, "writes": [], "view": view}
+    p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
+    p.add_init_script("localStorage.setItem('oi.ind','[20,50,200]');window.WebSocket=function(){throw Error('offline')};")
+
+    def route(r):
+        u = urlparse(r.request.url)
+        if u.netloc != HOST:
+            return r.abort()
+        if u.path == "/asset/ena/":
+            return r.fulfill(body=html, content_type="text/html")
+        key = u.path.rsplit("/", 1)[-1]
+        if key in assets:
+            return r.fulfill(body=assets[key], content_type="text/css" if key.endswith(".css") else "application/javascript")
+        if u.path == "/api/asset/view":
+            return r.fulfill(status=500, json={"error": "unread"}) if data["fail"] else r.fulfill(json=data["view"])
+        if u.path == "/api/strategies/assisted":
+            return r.fulfill(json=levels)
+        if r.request.method != "GET":
+            data["writes"].append(u.path)
+            return r.abort()
+        return r.fulfill(status=404, body="")
+    p.route("**/*", route)
+    p.goto(f"http://{HOST}/asset/ena/")
+    p.wait_for_function("document.querySelector('#oichart')?.oiChart?.oiSeries.data().length"
+                        " && !document.querySelector('.dside[inert]')", timeout=8000)
+    p.wait_for_timeout(300)
+    return p, data
+
+
+def _read(p, fail, data):
+    data["fail"] = fail
+    p.evaluate("window.oiViewRead()")
+    p.wait_for_timeout(400)
+
+
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 680), (390, 640)])
+def test_the_price_typed_is_seen_whole_its_draft_kept_through_a_tick_and_a_failed_read(browser, width, height):
+    p, data = _open(browser, width, height)
+    v0 = p.evaluate(VIEW)
+    p.locator('#oiprep [data-menu=target]').click()
+    p.wait_for_timeout(300)
+    e = p.evaluate(ED)
+    #: FOCUSED AT ONCE, ITS PRICE SELECTED: the first key replaces it
+    assert e["active"] and e["sel"] == [0, len(e["value"])]
+    p.keyboard.type("0.190671")
+    p.wait_for_timeout(400)
+    e = p.evaluate(ED)
+    #: ITS DIGITS WHOLE IN THE FIELD (the audit: 0 px for 69 px of digits), ITS DISTANCE AND RR UNDER IT
+    assert e["value"] == "0.190671" and e["fit"] >= e["digits"] + 8, e
+    assert "RR" in e["tz"] and e["pat"].startswith("Est. P&L +$")
+    #: THE WINDOW WITHIN THE SCREEN, CONFIRM IN REACH
+    assert e["box"][0] >= 0 and e["box"][2] <= e["vw"] + 1 and e["box"][3] <= e["vh"] + 1, e
+    #: THE CHART NEVER MOVED BY THE WINDOW NOR BY THE PRICE AIMED AT
+    assert p.evaluate(VIEW) == v0
+    p.evaluate("document.dispatchEvent(new CustomEvent('oi-mid',{detail:{net:document.querySelector('#oichart')"
+               ".oiChart.oiNet,mids:{ENA:'.0902'}}}))")
+    _read(p, False, data)
+    e = p.evaluate(ED)
+    assert e and e["value"] == "0.190671" and e["active"] and e["hold"] is None and not e["go"]
+    #: A READ FAILED: THE WINDOW, ITS DRAFT AND ITS FOCUS STAY; CONFIRM HELD, THE REASON BESIDE IT
+    _read(p, True, data)
+    e = p.evaluate(ED)
+    assert e and e["value"] == "0.190671" and e["active"] and e["hold"] == "Account not read" and e["go"]
+    _read(p, False, data)
+    e = p.evaluate(ED)
+    assert e["hold"] is None and not e["go"] and e["value"] == "0.190671"
+    #: THE PROPOSED LEVELS BEHIND « LEVELS », CLOSED UNTIL ASKED; ASKED, THE CHART STILL UNMOVED IN TIME AND PRICE
+    assert not e["levels"]
+    p.locator('.pm .plv').click()
+    p.wait_for_timeout(400)
+    assert p.evaluate(ED)["levels"]
+    v1 = p.evaluate(VIEW)
+    assert v1["axis"] == v0["axis"] or width < 900, (v0, v1)
+    assert data["writes"] == []
+    p.close()
+
+
+def test_cancel_and_escape_give_the_price_in_force_back_the_focus_on_its_row_nothing_sent(browser):
+    p, data = _open(browser, 1440, 900)
+    v0 = p.evaluate(VIEW)
+    for how in ("cancel", "escape", "x"):
+        p.locator('#oiprep [data-menu=stop]').click()
+        p.wait_for_timeout(200)
+        p.keyboard.type("0.0801")
+        #: A TAP ON THE CHART, OR ELSEWHERE ON THE PAGE, NEVER TAKES A DRAFT AWAY
+        p.mouse.click(300, 300)
+        p.locator(".dh").first.click()
+        p.wait_for_timeout(150)
+        assert p.evaluate(ED)["value"] == "0.0801"
+        if how == "cancel":
+            p.locator(".pm .pno").click()
+        elif how == "escape":
+            p.keyboard.press("Escape")
+        else:
+            p.locator(".pm .pmh .x").click()
+        p.wait_for_timeout(200)
+        assert p.evaluate(ED) is None
+        assert p.evaluate("document.activeElement && document.activeElement.getAttribute('data-menu')") == "stop", how
+        assert p.evaluate("document.getElementById('oichart').oiChart.oiHeld.Stop.options().price") == 0.079
+    #: THE CHART'S TIME RANGE AND SCALE AS BEFORE
+    v1 = p.evaluate(VIEW)
+    assert (v1["from"], v1["to"], v1["axis"]) == (v0["from"], v0["to"], v0["axis"])
+    assert data["writes"] == []
+    p.close()
+
+
+@pytest.mark.parametrize("short", [False, True])
+def test_the_estimated_p_and_l_at_the_price_typed_by_side_and_size_none_on_an_invalid_draft(browser, short):
+    p, _ = _open(browser, 1280, 900, short=short)
+    size, entry = 3909, 0.084228
+    cases = ((".075", "stop"), (".0875", "stop"), (".1", "target")) if not short else \
+        ((".09", "stop"), (".08", "stop"), (".06", "target"))
+    for px, key in cases:
+        p.locator(f'#oiprep [data-menu={key}]').click()
+        p.wait_for_timeout(200)
+        p.locator(".pin").fill(px)
+        p.wait_for_timeout(100)
+        got = p.evaluate(ED)["pat"]
+        x = (-1 if short else 1) * size * (float(px) - entry)
+        want = f"Est. P&L {'+' if x >= 0 else '−'}${abs(x):,.2f} before fees and funding"
+        assert got == want, (px, key, got, want)
+        p.locator(".pm .pno").click()
+    #: NOTHING TO SAY ON A FIELD EMPTY, NOT A PRICE, OR ZERO — AND CONFIRM SENDS NOTHING
+    for bad in ("abc", "", "0", "1.2.3"):
+        p.locator('#oiprep [data-menu=stop]').click()
+        p.wait_for_timeout(150)
+        p.locator(".pin").fill(bad)
+        p.wait_for_timeout(100)
+        e = p.evaluate(ED)
+        assert e["pat"] == "" and e["tz"] == "", (bad, e)
+        p.locator(".pm .pno").click()
+    p.close()
+
+
+def test_a_far_target_never_crushes_the_candles_it_is_named_at_the_frame_s_edge(browser):
+    p, _ = _open(browser, 1440, 900)
+    v = p.evaluate(VIEW)
+    #: THE CANDLES KEEP A QUARTER OF THE FRAME (the audit: 16 px of 402 with the Target at .19067)
+    assert v["candlesPx"] >= v["h"] * 0.25, v
+    up = p.evaluate("[...document.querySelectorAll('#oichart .oiheld[data-edge=up]')].filter(t=>!t.hidden)"
+                    ".map(t=>[t.textContent,getComputedStyle(t,'::before').content])")
+    assert ["Target $0.19067", '"\u2191\u00a0"'] in up, up
+    #: PRESSED, THE TARGET JOINS THE FRAME; ITS NAME IN THE FRAME TAKES IT OUT AGAIN
+    p.locator("#oichart .oiheld[data-edge=up]").first.click()
+    p.wait_for_timeout(300)
+    assert p.evaluate(VIEW)["axis"][0] >= 0.19
+    p.locator("#oichart .oiheld", has_text="×").first.click()
+    p.wait_for_timeout(300)
+    assert p.evaluate(VIEW)["axis"][0] < 0.12
+    p.close()
+
+
+def test_a_drag_on_the_price_axis_scales_the_chart_one_in_the_pane_takes_the_stop(browser):
+    for where in ("axis", "pane"):
+        p, data = _open(browser, 1440, 900)
+        pt = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,r=c.chartElement().getBoundingClientRect(),
+          w=c.priceScale('right').width();return {axis:r.right-w/2,pane:r.left+400,y:r.top+c.oiSeries.priceToCoordinate(.079)};}""")
+        x = pt[where]
+        p.mouse.move(x, pt["y"])
+        p.mouse.down()
+        p.mouse.move(x, pt["y"] - 24, steps=6)
+        p.mouse.up()
+        p.wait_for_timeout(300)
+        e = p.evaluate(ED)
+        if where == "axis":
+            assert e is None
+        else:
+            #: THE WINDOW ON THE PRICE DRAGGED, NO KEYBOARD RAISED BY A RELEASE, NOTHING SENT
+            assert e and 0.079 < float(e["value"]) < 0.0815 and not e["active"], e
+            p.keyboard.press("Escape")
+            p.wait_for_timeout(200)
+        assert p.evaluate("document.getElementById('oichart').oiChart.oiHeld.Stop.options().price") == 0.079
+        assert data["writes"] == []
+        #: ITS HANDLE ON THE LEFT, NEVER BY THE PRICE AXIS
+        g = p.evaluate("(() => { const g = document.querySelector('#oichart .oigrip:not([hidden])'); return g ? g.offsetLeft : null; })()")
+        assert g is not None and g < 200, g
+        p.close()
+
+
+def test_each_row_s_menu_whole_its_close_pressed_on_its_own_row(browser):
+    p, _ = _open(browser, 1280, 800)
+    for i, coin in ((0, "ENA"), (1, "xyz:CL")):
+        p.locator('.bpanel[data-panel=Positions] .lgm summary').nth(i).click()
+        p.wait_for_timeout(200)
+        got = p.evaluate("""() => {const out={};for (const g of ['reduce','close']) {const m=document.querySelector('.lgm[open] [data-lg='+g+']'),
+          r=m.getBoundingClientRect();out[g]=r.bottom<=innerHeight&&r.top>=0&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===m;}
+          out.coin=document.querySelector('.lgm[open]').closest('[data-coin]').dataset.coin;return out;}""")
+        assert got == {"reduce": True, "close": True, "coin": coin}, (i, got)
+        p.locator('.lgm[open] [data-lg=close]').click()
+        p.wait_for_timeout(200)
+        assert p.evaluate("document.querySelector('.wz[data-line]').getAttribute('data-line')") == coin
+        p.locator('.wz .no').click()
+        p.wait_for_timeout(100)
+    p.close()
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_signal_s_card_arrives_folded_no_date_and_trend_line_over_the_units_the_fold_kept(browser, width):
+    p, data = _open(browser, width, 800)
+    assert p.evaluate("document.querySelector('#oiideas .ih').getAttribute('aria-expanded')") == "false"
+    assert p.evaluate("document.querySelectorAll('.sctx').length") == 0
+    #: OPENED BY A PRESS, IT STAYS OPEN WHEN WHAT IT SAYS CHANGES
+    p.locator("#oiideas .ih").click()
+    p.wait_for_timeout(200)
+    assert p.evaluate("document.querySelector('#oiideas .ih').getAttribute('aria-expanded')") == "true"
+    v = copy.deepcopy(data["view"])
+    v["ideas"]["sig"] = "ticket-ena-watching/watching-2"
+    v["ideas"]["html"] = v["ideas"]["html"].replace('data-sig="ticket-ena-watching/watching"',
+                                                    'data-sig="ticket-ena-watching/watching-2"')
+    data["view"] = v
+    _read(p, False, data)
+    assert p.evaluate("document.querySelector('#oiideas').dataset.sig") == "ticket-ena-watching/watching-2"
+    assert p.evaluate("document.querySelector('#oiideas .ih').getAttribute('aria-expanded')") == "true"
+    p.close()
