@@ -3,5 +3,15 @@
 # finds through its own directory, wherever the push is driven from. It runs the hook versioned in the worktree that
 # pushes; a worktree whose branch has no `.githooks/pre-push` yet (it predates the hook) has none.
 top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+# With GIT_DIR exported alone, git takes the caller's folder for the work tree: that folder's hook is not this
+# repository's, and nothing can be controlled there. The work tree must be one of the repository that is pushing.
+pushing=$(cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd -P)
+owner=$(unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
+        cd "$top" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd -P)
+if [ -z "$pushing" ] || [ "$pushing" != "$owner" ]; then
+  echo "push refused: $top is not a work tree of the repository being pushed (GIT_DIR exported without" \
+       "GIT_WORK_TREE?): push from the work tree itself" >&2
+  exit 1
+fi
 [ -x "$top/.githooks/pre-push" ] || exit 0
 exec "$top/.githooks/pre-push" "$@"

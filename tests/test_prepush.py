@@ -134,6 +134,28 @@ def test_a_push_driven_from_another_folder_runs_this_repositorys_hook_never_the_
     assert _git(remote, "rev-parse", "--verify", "-q", "refs/heads/from-outside", env=env).returncode != 0
 
 
+def test_a_push_with_git_dir_alone_from_another_folder_is_refused_not_handed_to_the_callers_hook(tmp_path):
+    """Opus reread of the delta: with `GIT_DIR` exported alone, git takes the caller's folder for the work tree; the
+    relay then ran the caller's `.githooks/pre-push`, and the project's did not run. The relay refuses a work tree
+    that is not one of this repository's: nothing can be controlled there."""
+    r, remote, env = _repo(tmp_path)
+    assert subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=r, env=env, capture_output=True).returncode == 0
+    other, bare = tmp_path / "other", tmp_path / "no-repository"
+    for folder in (other, bare):
+        (folder / ".githooks").mkdir(parents=True)
+        hook = folder / ".githooks" / "pre-push"
+        hook.write_text("#!/bin/sh\ntouch \"$(dirname \"$0\")/ran\"\n")
+        hook.chmod(0o755)
+    assert subprocess.run(["git", "init", "-q", str(other)], env=env).returncode == 0
+    _answer(r, 0)
+    for folder in (other, bare):
+        got = subprocess.run(["git", "push", "origin", "work:refs/heads/git-dir-alone"], cwd=folder,
+                             env=dict(env, GIT_DIR=str(r / ".git")), capture_output=True, text=True)
+        assert got.returncode != 0 and "push refused" in got.stderr, (folder, got.stderr)
+        assert not (folder / ".githooks" / "ran").exists() and _called(r) is None
+    assert _git(remote, "rev-parse", "--verify", "-q", "refs/heads/git-dir-alone", env=env).returncode != 0
+
+
 def test_the_installation_leaves_a_hook_that_is_not_its_own(tmp_path):
     r, _remote, env = _repo(tmp_path)
     theirs = r / ".git" / "hooks" / "pre-push"

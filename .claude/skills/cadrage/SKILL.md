@@ -51,9 +51,8 @@ sans PR) avec `CADRAGE.md` : besoin, existant, sources, approche retenue, lots d
 - Page publique ou texte marketing : la revue produit et la revue marketing du skill `qualite`, §6.
 - Revue du cadrage par l'agent `relecteur` (`.claude/agents/relecteur.md`, Opus, lecture seule), le cadrage et la
   question posée écrits dans un fichier ; ce qui touche la colonne de Vincent : l'agent `relecteur-adverse` (Fable).
-  Chaque constat
-  reproduit, puis corrigé ou écarté avec sa raison. Deux passes au plus ; deux passes sans changement pour
-  l'utilisateur : s'arrêter.
+  Chaque constat reproduit, puis corrigé ou écarté avec sa raison. Deux passes au plus ; deux passes sans changement
+  pour l'utilisateur : s'arrêter.
 
 ## 7. Présenter une fois
 

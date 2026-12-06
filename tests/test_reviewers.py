@@ -6,6 +6,7 @@ review (Chief's arbitration on the Opus review of #1637, 2026-12-06): the rule i
 `docs/ci-pilote.md` and the quality skill. A reviewer that gains a writing tool, loses its model or its correctness-only instruction fails here."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -45,6 +46,18 @@ def test_the_review_rule_is_written_the_same_way_in_the_three_places_that_say_it
     assert " ".join(RULE_EN) in _flat("AGENTS.md")
     for path in ("docs/ci-pilote.md", ".claude/skills/qualite/SKILL.md"):
         assert " ".join(RULE_FR) in _flat(path).replace("’", "'"), path
+
+
+def test_the_steering_document_gives_no_review_to_codex():
+    """Opus reread of #1637's delta: `docs/PILOTAGE.md` §5, the document read first, still said « Codex tient les
+    revues de code et les revues adverses » — an agent reading it launched Codex as the reviewer. « Qui agit » says the
+    common rule, and no sentence of it hands Codex a review. Dated history above it is left as it was written."""
+    who = (ROOT / "docs" / "PILOTAGE.md").read_text().split("## 5 · Qui agit", 1)[1].split("\n## ", 1)[0]
+    flat = " ".join(who.split()).replace("’", "'").replace("**", "")
+    assert " ".join(RULE_FR) in flat
+    for sentence in re.split(r"(?<=[.;:]) ", flat):
+        if "codex" in sentence.lower():
+            assert sentence.startswith("Codex ne relit pas"), sentence
 
 
 def test_the_quality_and_framing_skills_name_the_reviewers():
