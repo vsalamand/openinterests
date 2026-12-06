@@ -73,6 +73,7 @@ def attempt(monkeypatch, tmp_path):
     evidence.write_text(json.dumps(proof()))
     monkeypatch.setattr(guard, "LOCK", lock)
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [PATH])
+    monkeypatch.setattr(guard, "present", lambda repo_dir, head, paths: set(paths))
     stamps = tmp_path / "local-green"
     stamps.mkdir()
     (stamps / TREE).write_text(json.dumps(receipt()))
@@ -196,6 +197,7 @@ def test_review_must_approve_exact_pair_in_a_separate_session(attempt, field, va
 def test_reserved_path_requires_ratification_on_the_reviewed_head(attempt, monkeypatch):
     path = "scripts/merge_guard.py"
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
+    (attempt.stamps / TREE).write_text(json.dumps(receipt(syntax=[path])))
     data = proposal(path)
     data["body"] += "\n\n**Review.** An independent reviewer examined the full patch."
     assert attempt.invoke(fake_github(data)) == (1, [])
@@ -230,19 +232,49 @@ def test_no_merge_without_a_green_receipt_of_the_head_tree_on_the_reviewed_base(
     assert attempt.invoke(options=("--check-only",)) == (1, [])
 
 
-@pytest.mark.parametrize("path,goes", [("src/openinterests/app.py", False), ("scripts/x.py", False), (PATH, True)])
-def test_a_receipt_at_0_test_proves_nothing_of_a_change_outside_the_documents(attempt, monkeypatch, capsys, path,
-                                                                              goes):
-    """Adversarial review of #1640 on 96b45ce7, R-A: a graft emptied the selection and `local_tests.py` wrote a real
-    receipt at 0 test. Read against the paths the guard itself reads, such a receipt only proves a documents' change."""
-    (attempt.stamps / TREE).write_text(json.dumps(receipt(files=[], ran=0)))
+#: A FILE OF THE MAINNET LIST, never a literal here: this file would aim at it (`local_tests.aimed_at` reads strings)
+DELIVER = guard.local_tests.RISKY[-1]
+
+
+@pytest.mark.parametrize("path,present,said,goes", [
+    ("src/openinterests/app.py", True, {}, "proves 0 test"),
+    ("scripts/x.py", True, {}, "syntax of scripts/x.py"),
+    ("scripts/x.py", True, {"syntax": ["scripts/x.py"]}, None),
+    (DELIVER, True, {}, f"no test aimed at {DELIVER}"),
+    (DELIVER, True, {"targets": {DELIVER: []}}, f"no test aimed at {DELIVER}"),
+    (DELIVER, True, {"targets": {DELIVER: ["tests/test_other.py"]}}, f"no test aimed at {DELIVER}"),
+    (DELIVER, True, {"targets": {DELIVER: ["tests/test_deliver.py"]}, "files": ["tests/test_deliver.py"]}, None),
+    (DELIVER, False, {}, None), ("scripts/x.py", False, {}, None), ("src/openinterests/app.py", False, {}, None),
+    (PATH, True, {}, None), ("tmp/fast.log", True, {}, None), ("deploy/.trigger", True, {}, None),
+    ("tools/share.png", True, {}, None)])
+def test_the_receipt_proves_what_each_change_requires_by_its_class(attempt, monkeypatch, capsys, path, present, said,
+                                                                   goes):
+    """Vincent, 2026-12-06 (the third way of the adversarial review of M2): one classification
+    (`local_tests.classify`) on both sides, deletions included — a file of the Mainnet list requires a test aimed at it
+    in the receipt, `src/` a test (as on main), the rest of the code its syntax checked, the rest nothing."""
+    (attempt.stamps / TREE).write_text(json.dumps(receipt(**{"files": [], "ran": 0, **said})))
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
+    monkeypatch.setattr(guard, "present", lambda repo_dir, head, paths: set(paths) if present else set())
     data = proposal(path)
     data["body"] += "\n\n**Review.** An independent reviewer examined the full patch."
     code, _ = attempt.invoke(fake_github(data), options=("--check-only",))
     out = capsys.readouterr().out
-    assert (code == 0) is goes, out
-    assert goes or "proves 0 test" in out
+    assert (code == 0) is (goes is None), out
+    assert goes is None or goes in out
+
+
+def test_present_reads_the_head_s_own_tree(tmp_path, capfd):
+    """What exists at the head, read from git without graft nor replacement: a deleted path is absent — and git's hint
+    on grafts (`GIT_GRAFT_FILE` set) never clutters the guard's output."""
+    git(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "a.txt").write_text("a\n")
+    (tmp_path / "b.txt").write_text("b\n")
+    commit(tmp_path, "both")
+    (tmp_path / "b.txt").unlink()
+    head = commit(tmp_path, "b deleted")
+    capfd.readouterr()
+    assert guard.present(tmp_path, head, ["a.txt", "b.txt"]) == {"a.txt"}
+    assert "hint" not in capfd.readouterr().err
 
 
 def test_a_graft_never_makes_the_head_contain_its_base(tmp_path):
@@ -421,8 +453,9 @@ def test_the_wrapper_never_runs_a_guard_a_replace_or_a_graft_substitutes_for_mai
         (repo / ".git" / "info").mkdir(exist_ok=True)
         (repo / ".git" / "info" / "grafts").write_text(f"{base} {other}\n")
         (scripts / "merge_guard.py").write_text('print("main guard")\n')
-    output = subprocess.check_output(["bash", str(wrapper), "7"], text=True)
-    assert output == "main guard\n"
+    got = subprocess.run(["bash", str(wrapper), "7"], capture_output=True, text=True, check=True)
+    assert got.stdout == "main guard\n"
+    assert "hint" not in got.stderr                     # git's hint on grafts never clutters a merge
 
 
 @pytest.mark.parametrize(("args", "message"), [

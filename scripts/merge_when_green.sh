@@ -4,6 +4,8 @@
 set -euo pipefail
 # Main's commit as GitHub has it: no `git replace` nor graft of the clone substitutes another (#1640, R-A).
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null
+# Without git's hint on grafts at each call (`GIT_GRAFT_FILE` set): the merge's output says only what it decides.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=advice.graftFileDeprecated GIT_CONFIG_VALUE_0=false
 
 if [ "${OI_MERGE_AS_MAIN:-}" = 1 ]; then
   # The legacy launcher did not pass the SHA. Resolve it from origin again.

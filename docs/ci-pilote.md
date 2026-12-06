@@ -50,8 +50,13 @@ Le garde exige en plus, sur la machine de fusion, le reçu que `scripts/local_te
 tête (`~/.cache/openinterests/local-green/<tree(head)>`), lu par le lecteur de `main` et fait contre la base revue.
 Sans lui, aucune fusion, quel que soit l’outil qui a poussé (`git push --no-verify`, un clone sans hook). Une base
 qui a bougé se rejoue par `git fetch origin` puis `python3 scripts/local_tests.py` : le même arbre ne rejoue que ce
-que la nouvelle base exige. Un reçu à 0 test ne prouve qu’un changement de documents (`docs/`, Markdown) : une PR qui
-change ou supprime autre chose sans test lié est refusée, à la poussée comme à la fusion. Le garde lit l’historique sans `git replace` ni greffe du clone. La
+que la nouvelle base exige. Une seule règle, `local_tests.classify`, dit ce que chaque chemin changé exige, lue à
+la poussée comme à la fusion :
+- les six fichiers qui partent sur Mainnet sans test (`RISKY`) exigent un test qui les vise eux-mêmes, dont le code les
+  nomme ;
+- `src/` et `tests/` exigent un test lié ;
+- le reste du code passe un contrôle de syntaxe ;
+- documents, images, `tmp/`, fichiers témoins de `deploy/` et suppressions n’exigent rien. Le garde lit l’historique sans `git replace` ni greffe du clone. La
 preuve Mainnet refuse d’elle-même une relance (`gh run rerun`) et une nouvelle demande sur un SHA déjà répondu sous la
 même définition, ou encore en cours. Un run resté en file garde le SHA jusqu’à ce qu’il tourne ou soit annulé :
 `gh run cancel <id>`, puis une nouvelle demande.

@@ -16,6 +16,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import local_tests as L  # noqa: E402
 
+#: A FILE OF THE MAINNET LIST, never written here as a literal: this file would aim at it (`L.aimed_at` reads strings)
+DELIVER = L.RISKY[-1]
+
 #: THE REPOSITORY'S OWN GRAPH, READ ONCE FOR THIS FILE (lot C, measured on #1634's first pass: about twelve readings of
 #: some 1 500 files, 2.5 s each): the repository does not change while its tests run. A test's own repository
 #: (`L.ROOT` set to it) is read each time, as it changes under the test
@@ -54,7 +57,7 @@ def test_a_changed_file_outside_src_picks_the_tests_that_read_it_by_name(tmp_pat
     (t / "test_script.py").write_text("import deliver as D\n")
     (t / "test_from_script.py").write_text("from deliver import main\n")
     (t / "test_unrelated.py").write_text('X = "PILOTAGE.md"  # BRIQUES is a word here, not a file\n')
-    got = L.concerned(["docs/BRIQUES.md", "scripts/deliver.py"], tests_dir=t)
+    got = L.concerned(["docs/BRIQUES.md", DELIVER], tests_dir=t)
     assert {Path(p).name for p in got} == {"test_registry_doc.py", "test_script.py", "test_from_script.py"}
 
 
@@ -278,7 +281,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 60), ("scripts/deliver.py", 5)])
+                                       ("src/openinterests/app/asset_page.py", 60), (DELIVER, 5)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
@@ -1199,23 +1202,79 @@ def test_a_graft_never_empties_the_selection(repo):
     assert repo.main() == 0 and "tests/test_a.py" in repo.ran()
 
 
-def test_a_change_outside_the_documents_with_no_test_is_never_stamped(repo, capsys):
-    """R-A, the second line: a receipt at 0 test proves nothing of a change outside the documents — a script, a
-    workflow, a deploy file no test is tied to is refused, as a source was."""
-    repo.commit("script", {"scripts/orphan_tool.py": "X = 1\n"})
+# -- WHAT A CHANGE REQUIRES, BY ITS CLASS (Vincent, 2026-12-06: the third way of the adversarial review of M2, #1640):
+# a file that goes to Mainnet untested, a test aimed at it; `src/` and `tests/`, a test tied, as on main; the rest of
+# the code, its syntax checked; documents, images, `tmp/`, witness files and deletions, nothing ------------------------
+
+def test_the_mainnet_list_is_the_six_files_of_class_b():
+    assert len(L.RISKY) == 6 and {Path(p).name for p in L.RISKY} == {
+        "requirements" + ".txt", "desk-requirements" + ".txt", "openinterests-paper" + ".timer",
+        "signer_server" + ".py", "heartbeat" + ".py", "deliver" + ".py"}
+
+
+@pytest.mark.parametrize("path,exists,kind", [
+    ("docs/PILOTAGE.md", True, "exempt"), ("README.md", True, "exempt"), ("web/landing/assets/share.png", True, "exempt"),
+    ("web/landing/assets/mark.svg", True, "exempt"), ("tmp/fast.log", True, "exempt"), ("deploy/.trigger", True, "exempt"),
+    (DELIVER, False, "exempt"), *[(p, True, "risky") for p in L.RISKY],
+    ("src/openinterests/app.py", True, "tested"), ("tests/test_a.py", True, "tested"),
+    ("scripts/orphan_tool.py", True, "syntax"), ("deploy/update.sh", True, "syntax"),
+    (".github/workflows/envsync.yml", True, "syntax"), ("scripts/wallet/package.json", True, "syntax")])
+def test_one_classification_says_what_each_change_requires(path, exists, kind):
+    assert L.classify(path, exists) == kind
+
+
+def test_a_script_no_test_is_tied_to_is_stamped_on_its_syntax(repo):
+    """The rest of the code: no test required (the 5 refusals of 90 days were Testnet tools), its syntax checked."""
+    repo.commit("tools", {"scripts/orphan_tool.py": "X = 1\n", "deploy/fix.sh": "set -e\necho ok\n",
+                          "scripts/conf.json": '{"a": 1}\n'})
+    assert repo.main() == 0 and repo.runs == []
+    got = repo.receipt()
+    assert got["files"] == [] and got["syntax"] == ["deploy/fix.sh", "scripts/conf.json", "scripts/orphan_tool.py"]
+
+
+@pytest.mark.parametrize("path,text", [("scripts/orphan_tool.py", "X = (\n"), ("deploy/fix.sh", "if then fi\n"),
+                                       ("scripts/conf.json", "{a: 1}\n")])
+def test_a_syntax_error_is_never_stamped(repo, capsys, path, text):
+    repo.commit("broken", {path: text})
     assert repo.main() == 1 and not repo.stamped()
-    assert "no test is tied to scripts/orphan_tool.py" in capsys.readouterr().err
+    assert f"syntax of {path}" in capsys.readouterr().err
 
 
-def test_a_deletion_outside_the_documents_with_no_test_is_refused_at_the_push_as_at_the_merge(repo, capsys):
-    """Opus final review of #1640 (91f3bd06), M1: `local_tests.py` counted only the paths that exist, the merge guard
-    every path of the diff — a PR deleting only an untested script got a receipt at 0 test, pushed, then was refused at
-    the merge with no way out. One rule on both sides: a deleted path counts, the refusal comes at the push."""
-    repo.base = repo.commit("orphan", {"scripts/orphan_tool.py": "X = 1\n"})
+def test_a_file_that_goes_to_mainnet_requires_a_test_aimed_at_it_not_any_test(repo, capsys):
+    """Adversarial review of M2: a test for the PR is no test of the file — touching any test, or naming the file in a
+    comment or a docstring, satisfied it. A file of the Mainnet list requires a test whose code names it."""
+    repo.commit("deliver and a test", {
+        DELIVER: "X = 1\n", "tests/test_a.py": "from openinterests import a\n\n\ndef test_a():\n    pass\n",
+        "tests/test_mentions.py": f'"""Covers {DELIVER}."""\n# "{DELIVER}"\n\n\ndef test_m():\n    pass\n'})
+    assert repo.main() == 1 and not repo.stamped()
+    assert f"no test aims at {DELIVER} itself" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("text", [f'DELIVER = "{DELIVER}"\n', 'M = "scripts.' + 'deliver"\n',
+                                  "import sys\nsys.path.insert(0, 'scripts')\nimport deliver  # noqa\n"])
+def test_a_test_aimed_at_the_file_runs_and_is_recorded(repo, capsys, text):
+    repo.commit("deliver", {DELIVER: "X = 1\n", "tests/test_deliver.py": text + "\n\ndef test_d():\n    pass\n"})
+    repo.commit("deliver changes", {DELIVER: "X = 2\n"})
+    assert repo.main() == 0 and "tests/test_deliver.py" in repo.ran()
+    got = repo.receipt()
+    assert got["targets"] == {DELIVER: ["tests/test_deliver.py"]} and "tests/test_deliver.py" in got["files"]
+    #: WHAT AIMS AT IT, SAID (adversarial review of M2, detection 3): a reviewer sees a link that proves nothing
+    assert f"aimed at {DELIVER}: tests/test_deliver.py" in capsys.readouterr().out
+
+
+def test_a_deletion_requires_nothing_on_both_sides(repo):
+    """Opus final review of #1640, M1, settled by the third way: a deleted file has nothing left to test or check — one
+    classification on both sides, so no PR gets a receipt the merge guard then refuses."""
+    repo.base = repo.commit("deliver", {DELIVER: "X = 1\n", "scripts/orphan_tool.py": "X = 1\n"})
     repo.git("update-ref", "refs/heads/main", repo.base)
-    repo.commit("delete it", {"scripts/orphan_tool.py": None})
+    repo.commit("delete them", {DELIVER: None, "scripts/orphan_tool.py": None})
+    assert repo.main() == 0 and repo.receipt()["files"] == [] and repo.receipt()["syntax"] == []
+
+
+def test_a_source_no_test_is_tied_to_is_still_refused_as_on_main(repo, capsys):
+    repo.commit("orphan source", {"src/openinterests/orphan.py": "X = 1\n"})
     assert repo.main() == 1 and not repo.stamped()
-    assert "no test is tied to scripts/orphan_tool.py" in capsys.readouterr().err
+    assert "no test is tied to src/openinterests/orphan.py" in capsys.readouterr().err
 
 
 def test_a_document_only_branch_is_still_stamped_without_tests(repo):

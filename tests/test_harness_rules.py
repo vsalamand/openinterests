@@ -365,6 +365,9 @@ def test_no_merge_without_the_receipt_of_the_head_s_tree_on_the_reviewed_base():
     import local_tests
     source = (ROOT / "scripts" / "merge_guard.py").read_text()
     assert merge_guard.STAMPS == local_tests.STAMPS and "tested(repo_dir, head, base, paths)" in source
+    #: ONE CLASSIFICATION, read by both sides (Vincent, 2026-12-06, the third way of M2): the guard has no rule of its own
+    assert "local_tests.classify(" in source and "RISKY" not in source and "document(" not in source
+    assert "classify(p, (ROOT / p).exists())" in (ROOT / "scripts" / "local_tests.py").read_text()
     assert "scripts/local_tests.py" in (ROOT / "scripts" / "merge_when_green.sh").read_text()
 
 

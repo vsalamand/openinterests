@@ -92,11 +92,13 @@ because nothing changed (its receipt proves it); with `--references`, 1 when a p
 from __future__ import annotations
 
 import argparse
+import ast
 import collections
 import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -231,8 +233,100 @@ def hashed(value: "str | None") -> "str | None":
 
 
 def document(path: str) -> bool:
-    """A document: what no test proves, the one change a receipt at 0 test may carry (`docs/`, Markdown)."""
+    """A document: what no test proves (`docs/`, Markdown)."""
     return path.startswith("docs/") or path.endswith(".md")
+
+
+#: WHAT GOES TO MAINNET WITH NO TEST READING IT (adversarial review of M2, #1640, §2 class B; Vincent chose its third
+#: way, 2026-12-06): the dependencies Mainnet installs (`deploy/mainnet-env.sh`), a Mainnet unit, the signer's server,
+#: the heartbeat, the delivery chain. Each change requires a test aimed at the file itself (`aimed_at`)
+RISKY = ("deploy/requirements.txt", "deploy/desk-requirements.txt", "deploy/openinterests-paper.timer",
+         "scripts/machine/signer_server.py", "scripts/machine/heartbeat.py", "scripts/deliver.py")
+#: NOTHING TO RUN NOR TO PARSE: images, and `tmp/`
+INERT = (".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp", ".ico")
+
+
+def classify(path: str, exists: bool) -> str:
+    """What a change of `path` requires, the one rule `local_tests.py` and the merge guard read:
+    - `exempt`, nothing: a document, an image, `tmp/`, a witness file of `deploy/` (`deploy/.trigger`), or a deletion
+      (nothing left to test or check);
+    - `risky`, a test aimed at the file itself (`RISKY`);
+    - `tested`, a test tied to the change (`src/`, `tests/`, as on main);
+    - `syntax`, the rest of the code: its syntax checked (`syntax_errors`), no test required."""
+    if not exists or document(path) or path.endswith(INERT) or path.startswith("tmp/") \
+            or re.fullmatch(r"deploy/\.[^/]+", path):
+        return "exempt"
+    if path in RISKY:
+        return "risky"
+    return "tested" if path.startswith(("src/", "tests/")) else "syntax"
+
+
+def aimed_at(path: str, tests_dir: "Path | None" = None) -> list:
+    """The test files whose code names `path` itself: a string equal to the path (or ending with `/path`) or to its
+    module's dotted name, or an import of that module. Never a comment nor a docstring (adversarial review of M2: a
+    name in a comment tied any test to any file)."""
+    tests_dir = tests_dir or ROOT / "tests"
+    dotted = path[:-3].replace("/", ".") if path.endswith(".py") else None
+    modules = {dotted, Path(path).stem} - {None} if dotted else set()
+    out = []
+    for f in sorted(tests_dir.glob("test_*.py")):
+        try:
+            tree = ast.parse(f.read_text(errors="replace"))
+        except (SyntaxError, ValueError):
+            continue
+        docs = {id(n.body[0].value) for n in ast.walk(tree)
+                if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body
+                and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
+                hit = n.value == path or n.value.endswith("/" + path) or n.value == dotted
+            elif isinstance(n, ast.Import):
+                hit = any(a.name in modules for a in n.names)
+            elif isinstance(n, ast.ImportFrom):
+                hit = n.module in modules or any(f"{n.module}.{a.name}" == dotted for a in n.names)
+            else:
+                continue
+            if hit:
+                out.append(f"tests/{f.name}")
+                break
+    return out
+
+
+def syntax_errors(paths: list) -> dict:
+    """`{path: why}` for the paths whose syntax does not hold, read by their kind: `bash -n` for a shell script,
+    Python's compiler, JSON, `node --check` (when node is here), YAML (when PyYAML is here); a kind without a reader
+    has nothing to check."""
+    out = {}
+    for p in paths:
+        f = ROOT / p
+        try:
+            if p.endswith(".sh"):
+                got = subprocess.run(["bash", "-n", str(f)], capture_output=True, text=True)
+                why = got.stderr.strip() if got.returncode else ""
+            elif p.endswith(".py"):
+                compile(f.read_bytes(), p, "exec", dont_inherit=True)
+                why = ""
+            elif p.endswith(".json"):
+                json.loads(f.read_text())
+                why = ""
+            elif p.endswith((".js", ".mjs")) and shutil.which("node"):
+                got = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
+                why = got.stderr.strip() if got.returncode else ""
+            elif p.endswith((".yml", ".yaml")):
+                try:
+                    import yaml
+                except ImportError:
+                    why = ""
+                else:
+                    yaml.safe_load(f.read_text())
+                    why = ""
+            else:
+                why = ""
+        except Exception as error:                          # noqa: BLE001 — any reader's refusal is the answer
+            why = f"{type(error).__name__}: {error}"
+        if why:
+            out[p] = why.splitlines()[-1] if why.splitlines() else why
+    return out
 
 
 def same_env(recorded: dict, env: dict) -> list:
@@ -605,7 +699,7 @@ def pytest_run(cmd: list, env: dict) -> int:
 
 #: A COMMIT'S OWN OBJECTS, NEVER A REPLACEMENT (adversarial review of #1640, F1): a `git replace` in the clone's common
 #: directory would make a commit read as another's tree, for the push, the reuse and the merge alike
-GIT = ("env", "GIT_GRAFT_FILE=/dev/null", "git", "--no-replace-objects")
+GIT = ("env", "GIT_GRAFT_FILE=/dev/null", "git", "-c", "advice.graftFileDeprecated=false", "--no-replace-objects")
 #: NOR A GRAFT (adversarial review of #1640 on 96b45ce7, R-A): `.git/info/grafts`, shared the same way, could make the
 #: base a descendant of the head — `base...HEAD` read empty, a real receipt at 0 test
 
@@ -965,7 +1059,33 @@ def control(a, clock: dict) -> int:
     started = time.time()
     graph = None if pins else graph_of()
     files = references() if pins else concerned(paths, graph=graph)
-    print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}")
+    #: WHAT EACH CHANGE REQUIRES, by its class (`classify`, the merge guard's own rule), said before any test runs
+    classes = {} if pins else {p: classify(p, (ROOT / p).exists()) for p in paths}
+    targets = {p: aimed_at(p) for p, c in sorted(classes.items()) if c == "risky"}
+    checked = sorted(p for p, c in classes.items() if c == "syntax")
+    if not pins:
+        unaimed = [p for p, t in targets.items() if not t]
+        if unaimed:
+            print(f"local tests: no test aims at {', '.join(unaimed)} itself — not stamped; it goes to Mainnet with no "
+                  "test reading it: a test whose code names the file (its path, its module) makes it proven",
+                  file=sys.stderr)
+            return 1
+        tied = [p for p, c in classes.items() if c == "tested"]
+        if not files and tied:
+            print(f"local tests: no test is tied to {', '.join(tied)} — not stamped; a test that covers the change "
+                  "makes it concerned", file=sys.stderr)
+            return 1
+        broken = syntax_errors(checked)
+        for p, why in broken.items():
+            print(f"local tests: syntax of {p} does not hold — not stamped: {why}", file=sys.stderr)
+        if broken:
+            return 1
+        for p, aimed in targets.items():
+            #: WHAT AIMS AT IT, SAID (adversarial review of M2, detection 3): a link that proves nothing is seen
+            print(f"local tests: aimed at {p}: {', '.join(aimed)}")
+        files = sorted(set(files) | {t for aimed in targets.values() for t in aimed})
+    print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}"
+          + (f"; syntax checked: {len(checked)} file(s)" if checked else ""))
     before = None if pins else tree()
     reused, since, since_tree = [], None, None
     if not pins:
@@ -1044,15 +1164,7 @@ def control(a, clock: dict) -> int:
     def run(files: list, env: dict, browser: "bool | None" = None) -> int:
         return pytest_run(command(files, browser=browser, extra=[], processes=processes(len(files))), env)
     if not pins:
-        #: NOTHING TESTED IS NOTHING PROVEN: anything but a document changed, no test tied to it, never stamped (a
-        #: receipt at 0 test proves a documents' change only: adversarial review of #1640 on 96b45ce7, R-A)
-        #: A DELETED PATH COUNTS, as the merge guard counts it (Opus final review of #1640, M1): the refusal comes here
-        code_paths = [p for p in paths if not document(p)]
-        if not files and code_paths:
-            print(f"local tests: no test is tied to {', '.join(code_paths)} — not stamped; a test that covers the "
-                  "change makes it concerned", file=sys.stderr)
-            return 1
-        browser = sorted(t for p in plan.values() for t in p["run"]) if plan is not None else todo
+        browser =sorted(t for p in plan.values() for t in p["run"]) if plan is not None else todo
         clock["ran"] = len(todo)
         if plan:
             clock["browser"] = (len(browser), sum(p["of"] for p in plan.values()))
@@ -1086,6 +1198,9 @@ def control(a, clock: dict) -> int:
                     "selector": selector(),
                     #: THE VARIABLES THE CODE OF WHAT IT PROVES READS, each hashed: read again before a reuse
                     "env": {**env, "vars": variables(graph, sorted(proven))},
+                    #: WHAT EACH CHANGE REQUIRED, for the merge guard: the tests aimed at each file of `RISKY`, the
+                    #: files whose syntax held (`classify`)
+                    "targets": targets, "syntax": checked,
                     "mode": mode, "ran": len(todo), "started": iso(clock["start"]), "ended": iso(ended),
                     "seconds": {k: round(v, 1) for k, v in {**clock["seconds"],
                                                             "total": ended - clock["start"]}.items()}})
