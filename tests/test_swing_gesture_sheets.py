@@ -60,9 +60,9 @@ def test_reduce_by_a_quarter_shows_what_is_left_and_its_stop(tmp_path, sdk_types
     d = desk(tn)
     got = rows(d.press(PID, "reduce", value="0.25")["state"])
     #: ITS ESTIMATES TOO, as a close's part is this Reduce (UX-M2 validated, 2026-11-02: §0quinquies.9)
-    assert list(got) == ["Position", "Reduce", "Left", "At the stop", "Est. net ≈", "Est. fees ≈"]
+    assert list(got) == ["Position", "Reduce", "Left", "At the stop", "Est. net", "Est. fees"]
     assert got["Reduce"] == "90.25 COINA · 25%" and got["Left"] == "270.75 COINA"
-    assert got["Est. net ≈"].endswith("· excl. funding")
+    assert got["Est. net"].endswith("· excl. funding")
     assert got["At the stop"].replace("\u2060", "") == "−$73.10"         # 270.75 × (3.18 − 3.45)
     assert d.press(PID, "move_confirm")["ok"] and requests(tn)[-1]["fraction"] == "0.25"
 

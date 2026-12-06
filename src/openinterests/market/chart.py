@@ -440,7 +440,7 @@ function oiHeldNames(el, c, s, xs) {
         //: A LIMIT CHOSEN AT THE TRADE NAMED AT ONCE (`oiHeldName`), never at the next render only
         var name = (window.oiHeldNameOf || {})[xs[q.k].key] || xs[q.k].title, o = (window.oiHeldOverride || {})[xs[q.k].key];
         var px = o && o.price ? o.price : xs[q.k].price;
-        t.textContent = name; t.style.pointerEvents = "none"; t.style.cursor = ""; t.onclick = null; delete t.dataset.y;
+        t.textContent = name; t.style.left = "8px"; t.style.pointerEvents = "none"; t.style.cursor = ""; t.onclick = null; delete t.dataset.y;
         t.removeAttribute("data-edge"); t.removeAttribute("title");
         t.hidden = q.y === null || q.y < 17 || q.y > hgt;
         if (c.oiEdges && q.y !== null && (q.y < 17 || q.y > pane)) {
@@ -462,13 +462,14 @@ function oiHeldNames(el, c, s, xs) {
       if (q.aim) t.style.color = q.aim.color; }
     ups.forEach(function (q, k) { edge(q, k, true); }); downs.forEach(function (q, k) { edge(q, k, false); });
     //: THE HANDLE ON THE LEFT, BESIDE ITS LINE'S NAME (Vincent, 2026-12-06: « poignées de drag ordre à gauche sans conflit
-    //: axe droit »): on its line, after the name — never by the price axis, whose own gesture is the scale's
+    //: axe droit »): on its line at the pane's left edge, its name after it (mock-up 1796555864-7b22, C2) — never by the
+    //: price axis, whose own gesture is the scale's
     grips.forEach(function (grip) { var k = grip.dataset.k, st = c.oiHeld && c.oiHeld[k];
       var gy = st ? s.priceToCoordinate(st.options().price) : null;
       grip.hidden = !(window.oiGrip && window.oiGrip(c, k)) || gy === null || gy < 8 || gy > pane - 8;
       if (grip.hidden) return;
       var tag = null; xs.forEach(function (x, j) { if (x.key === k && !tags[j].hidden && !tags[j].dataset.edge) tag = tags[j]; });
-      grip.style.top = Math.round(gy - 7) + "px"; grip.style.left = (tag ? 8 + tag.offsetWidth + 6 : 8) + "px"; }); }
+      grip.style.top = Math.round(gy - 7) + "px"; grip.style.left = "8px"; if (tag) tag.style.left = "40px"; }); }
   //: WHERE A LINE'S HANDLE IS (its centre, in the chart's own pixels) — none while it is not shown: what a finger takes
   c.oiGripAt = function (k) { var g = grips.filter(function (x) { return x.dataset.k === k; })[0];
     return g && !g.hidden ? {x: g.offsetLeft + 13, y: g.offsetTop + 7} : null; };

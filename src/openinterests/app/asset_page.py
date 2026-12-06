@@ -223,9 +223,6 @@ UNIT_WORD = {"1h": "1H", "4h": "4H", "1D": "1D", "1W": "1W"}
 #: THE BOOK'S VENUES AS ITS SOURCE LINE SAYS THEM (`ui.LIVE_JS`'s `BOOK`)
 BOOK_VENUES = {"binance-spot": "Binance spot", "coinbase": "Coinbase"}
 NOT_READ = f'<span class="na">{readings.NOT_AVAILABLE}</span>'
-DQ_CHEV = ('<svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" '
-           'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
-
 
 def _sg(x) -> str:
     """« +5.0% », « +0.04% », « 0.00% »: a change written by `columns.value_text`'s rule (lot 2, seventh review) — two
@@ -479,7 +476,8 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
         #: THE ⓘ FOR A WARNING ONLY (framing 61): open interest does not say who opens or closes
         info = (f'<button type="button" class="dfi" data-sheet="oidat-positioning" aria-label="{h(name)}">'
                 f'{ui.ICON_INFO}</button>' if q == "positioning" else "")
-        qs.append(f'<details class="dq" data-q="{q}"><summary><span class="q">{h(name)}{info}</span>{line}{DQ_CHEV}'
+        #: NO FOLD SIGN (Vincent, 2026-12-06; mock-up 1796555864-7b22): the whole row opens its measures
+        qs.append(f'<details class="dq" data-q="{q}"><summary><span class="q">{h(name)}{info}</span>{line}'
                   #: ITS SOURCE BEHIND A ⓘ, NEVER IN CLEAR (Vincent, 2026-12-01: « pour les sources, cache les toujours
                   #: derrière des i »)
                   f'</summary><div class="dm">{"".join(rows)}<div class="msrc">Source{ui.info(src)}</div></div></details>')
@@ -849,10 +847,20 @@ def prepare_panel(state: dict) -> str:
         #: A SIZE OR A RISK TYPED THAT THE QUOTE REFUSES, ITS WAY BACK UNDER THE REFUSAL (Vincent, 2026-12-06: « refus
         #: explicite et manière de revenir à une taille cotable »): « Reset size » clears the one typed for this trade —
         #: the Profile's rule sizes it again (`manual.save_draft`: an empty size or risk), the desk's checks unchanged;
-        #: the Size row marked while its size is the one refused
+        #: the Size row marked while its size is the one refused. SAID WHERE THE SIZE WAS TYPED (mock-up
+        #: 1796555864-7b22, C8, GO of 2026-12-06): the limit in short words under the Size row, « Reset size » beside it,
+        #: the one way back while the refusal lasts; « Place order » greyed at its place
         back = size_refused(label) and ("size" if d.get("size") else "risk" if fig.get("forced") else "")
         if back:
-            act += f'<button type="button" class="back" data-szback="{back}">Reset size</button>'
+            at = out.find('data-row="size"')
+            end = out.find("</div>", at) + len("</div>") if at >= 0 else -1
+            say = (f'<div class="szx" role="status"><span class="szw">{h(label)}{ui.info(tip) if tip else ""}</span>'
+                   f'<button type="button" class="back" data-szback="{back}">Reset size</button></div>')
+            if end > 0:
+                out = out[:end] + say + out[end:]
+                act = f'<button type="button" class="go" disabled>{PLACE}</button>'
+            else:
+                act += f'<button type="button" class="back" data-szback="{back}">Reset size</button>'
             out = out.replace('class="hr ef szr"', 'class="hr ef szr no"', 1)
         go = f'<div class="bact"><div class="decide"><div class="row2">{act}</div></div></div>'
     else:
@@ -1816,6 +1824,8 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
 //: and unfolds it in place, and says which
 function fold(card,shut){card.classList.toggle("used",shut);var b=card.querySelector("button.ih");
   if(b)b.setAttribute("aria-expanded",shut?"false":"true");
+  //: ITS STATE IN WORDS (Vincent, 2026-12-06: no fold sign): « Show » folded, « Hide » open
+  var w=b&&b.querySelector(".shw");if(w)w.textContent=shut?"Show":"Hide";
   //: ITS LEVELS ON THE CHART WITH IT (Vincent, 2026-11-21: « seulement tant que sa carte est ouverte »): the lines in
   //: force drawn again, the idea's left out while it is folded (`oiIdeaShown`)
   if(window.oiReplan)window.oiReplan(window.oiPlanP||{});}
@@ -1841,7 +1851,12 @@ function busyP(on){if(on)P.setAttribute("aria-busy","true");else P.removeAttribu
 function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t.firstElementChild;if(!n)return false;
   Array.from(P.attributes).forEach(function(a){if(a.name!=="id"&&a.name!=="aria-busy")P.removeAttribute(a.name);});
   Array.from(n.attributes).forEach(function(a){if(a.name!=="id")P.setAttribute(a.name,a.value);});
+  //: THE PRICE TYPED IN THE TICKET SURVIVES ITS REDRAW (C6: « Le focus, la sélection et le brouillon survivent à un tick,
+  //: à une nouvelle lecture »): the editor, its field, its focus and its selection put back under the same row
+  var W1=window.oiPriceWindow,ed=W1&&W1.current(),fa=ed&&P.contains(ed)?document.activeElement:null,fs=null;
+  if(fa&&!ed.contains(fa))fa=null;if(fa)try{fs=[fa.selectionStart,fa.selectionEnd];}catch(x){}if(ed&&!P.contains(ed))ed=null;
   var sk=szKeep();P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();if(window.oiRepaint)window.oiRepaint();
+  if(ed){place(ed,window.innerWidth<900,null);if(fa)try{fa.focus({preventScroll:true});if(fs&&fs[0]!==null)fa.setSelectionRange(fs[0],fs[1]);}catch(x){}}
   //: A PRICE'S WINDOW OPEN OVER THE BLOCK DRAWN AGAIN: what it acts on read again (`price_window`, `check`)
   if(window.oiPriceWindow)oiPriceWindow.check();
   return true;}
@@ -2347,7 +2362,17 @@ function sideOf(key){if(P.dataset.plan||P.dataset.kind==="held")return P.dataset
 //: holds, the chart, its axis and the rest of the column left in view —, kept within the screen as it grows (its
 //: levels opened); a line's of the Positions tab, at the column's top. On a phone the page goes to the chart above its
 //: sheet, AND COMES BACK WHERE IT WAS at the closing (the audit of 071404ba: `scrollTo` with no way back)
-function place(me,phone,btn){var col=!phone&&document.querySelector(".dside");
+//: — NOW IN THE TICKET'S FLOW, UNDER ITS ROW, ON A COMPUTER AND A PHONE ALIKE (mock-up 1796555864-7b22, C6, GO of
+//: 2026-12-06: « La ligne active s'ouvre dans le ticket, à sa place »): the rows under it pushed down, never covered;
+//: no title nor ×, Cancel closes it; brought into view once. A window of another surface (a line of another asset, the
+//: top bar's list) keeps its place over the column (`side`) or its sheet
+function rowOf(me,btn){var b=btn&&btn.isConnected&&P.contains(btn)?btn:null;
+  if(!b&&me.oiInl)b=P.querySelector('[data-menu="'+me.dataset.key+'"]');return b?b.closest(".hr"):null;}
+function place(me,phone,btn){var r0=rowOf(me,btn);
+  if(r0){if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
+    if(!me.oiInl){me.oiInl=true;try{me.scrollIntoView({block:phone?"center":"nearest"});}catch(x){}}return;}
+  if(me.oiInl){if(me.parentNode!==P)P.appendChild(me);return;}
+  var col=!phone&&document.querySelector(".dside");
   if(col){var r=col.getBoundingClientRect(),row=btn&&btn.isConnected&&col.contains(btn)?btn.closest(".hr")||btn:null;
     me.classList.add("side");me.style.left=r.left+"px";me.style.width=r.width+"px";
     if(me.oiTop===undefined)me.oiTop=row?row.getBoundingClientRect().top-12:r.top;
@@ -2362,7 +2387,14 @@ function chartCx(){return {unit:unitWin,draw:{move:drawMove,line:drawLine},place
   closed:function(m){if(M===m)M=null;cleanup();if(m&&m.oiY!==undefined)window.scrollTo(0,m.oiY);}};}
 //: A POSITION'S LINE OF THIS VERY ASSET (framing 74, lot 3): its window with this chart's preview, its context its line's
 window.oiAssetCoin=coin;
-window.oiAssetWindow=function(btn,key,cx){close();var o=chartCx(),c=Object.assign({},o,cx);
+//: — THE POSITION THE TICKET HOLDS, ITS ROW'S EDITOR IN THE TICKET (mock-up 1796555864-7b22: the Positions tab's Stop
+//: and Target open the same editor as the ticket's rows), from the tab only — the top bar's list keeps its window; on a
+//: phone any other line its sheet, as before
+window.oiAssetWindow=function(btn,key,cx){var pb=P.dataset.kind==="held"&&P.dataset.signed&&cx&&cx.line===coin
+    &&!(btn&&btn.closest(".cpop"))&&P.querySelector('[data-menu="'+key+'"]:not([disabled])');
+  if(pb){menu(pb,key);return M;}
+  if(window.innerWidth<900)return window.oiPriceWindow.open(btn,key,cx);
+  close();var o=chartCx(),c=Object.assign({},o,cx);
   c.closed=function(m){if(cx.closed)cx.closed(m);o.closed(m);};M=window.oiPriceWindow.open(btn,key,c);return M;};
 //: A MOVE'S LEVELS FROM THE PRICE NOW (Move stop's, Move Target's): the position's side, and each level with what it
 //: gives this position there (UX-M1 t6, objection 6: « At the stop » beside each level) — a strategy's trade's, and a
@@ -2903,20 +2935,24 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .pm.full .pgo:disabled{opacity:.4;cursor:default}
 .pm.full .pinf{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;min-height:40px;margin:8px 2px 0;color:var(--oi-sub);
  font-size:var(--oi-fs-md);font-variant-numeric:tabular-nums}
-.pm.full .pinf .tz{font-style:normal;white-space:nowrap}.pm.full .pinf .pat{white-space:nowrap;font-size:var(--oi-fs-sm)}
-.pm.full .pinf .pat b{font-weight:500;color:inherit}.pm.full .pinf .pat small{font-size:var(--oi-fs-xs);color:var(--oi-dim);margin-left:4px}
+.pm.full .pinf .tz{font-style:normal;white-space:nowrap}.pm.full .pat{white-space:nowrap;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.pm.full .pat b{font-weight:500;color:inherit}.pm.full .pat small{font-size:var(--oi-fs-xs);color:var(--oi-dim);margin-left:4px}
 .pm.full .phold{display:flex;align-items:center;gap:10px;margin:6px 2px 0;color:var(--oi-amber);font-size:var(--oi-fs-sm)}
 .pm.full .phold[hidden]{display:none}
 .pm.full .phold .pag{min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--oi-amber);background:none;color:var(--oi-amber);
  font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .pm.full .plv{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;margin-top:6px;padding:0 2px;border:0;
  background:none;color:var(--oi-sub);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
-.pm.full .plv i{font-style:normal;color:var(--oi-text)}
-.pm.full .pinf .pat .oii{width:24px;height:24px;margin:-4px 0;vertical-align:middle;color:var(--oi-sub)}
+.pm.full .plv{margin-top:8px;border-top:1px solid var(--oi-line);color:var(--oi-soft)}.pm.full .plv i{font-style:normal;color:var(--oi-sub)}
+.pm.full .pat .oii{width:24px;height:24px;margin:-4px 0;vertical-align:middle;color:var(--oi-sub)}
 .pm.full .plb[hidden]{display:none}
 .pm.full .psay{color:var(--oi-down);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm.full .psay:empty{display:none}
 .pm.full .prm{margin-top:4px}
-.tb .hr.szr.no #oiszi{border-color:var(--oi-amber)}
+.tb.prep .hr.szr.no{border-color:rgba(251,113,133,.55)}
+.tb .szx{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-2px 0 6px}
+.tb .szx .szw{display:inline-flex;align-items:center;color:var(--oi-down);font-size:var(--oi-fs-sm)}
+.tb .szx .back{min-height:32px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);
+ font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 /* A LEVEL OUT OF THE FRAME, NAMED AT ITS EDGE (`market.chart`, `oiHeldNames`): the arrow says which way it lies */
 #oichart [data-edge=up]::before{content:"\\2191\\00a0"}#oichart [data-edge=down]::before{content:"\\2193\\00a0"}
 .pm.full .g{padding:18px 2px 6px}.pm.full .o{padding:14px 4px;border-radius:0;font-size:var(--oi-fs-lg)}
@@ -2960,6 +2996,22 @@ html:not(.oi-visit) #oiprep[data-reset]{visibility:hidden}
 @media (min-width:900px){.em.pm.full.side{transform:none;top:72px;max-height:calc(100vh - 96px);padding:14px 16px;border-radius:14px;
  box-shadow:0 0 0 1px var(--oi-line2),0 12px 32px rgba(0,0,0,.55)}.em.pm.full.side{--pt:14px}.em.pm.full.side .pmh{margin-bottom:8px}}
 html.oi-modal,html.oi-modal body{overflow:hidden}
+/* THE EDITOR IN THE TICKET'S FLOW (mock-up 1796555864-7b22, C6; GO of 2026-12-06): under its row, whose price button
+   is outlined; no title nor ×; the field whole width, 48 px, its digits at 17 px; its distance and RR, then « At the
+   Target », two grey lines of 13 px kept even empty; Cancel and Confirm under them, staying in view while the levels
+   scroll; « Remove … » a discreet link; « Levels » a whole row, « Show » or « Hide » */
+.em.pm.full.inl{position:static;inset:auto;transform:none;z-index:auto;width:auto;min-width:0;max-height:none;overflow:visible;
+ margin:0;padding:4px 0 12px;border:0;border-bottom:1px solid var(--oi-line);border-radius:0;background:none;box-shadow:none}
+.em.pm.full.inl .pmh{display:none}
+.em.pm.full.inl .pmtop{position:sticky;top:0;z-index:2;margin:0;padding:0 0 2px;background:var(--oi-bg);box-shadow:none}
+.em.pm.full.inl .pin{min-height:48px;height:48px;border-radius:12px;font:500 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif;
+ font-variant-numeric:tabular-nums;letter-spacing:0}
+.em.pm.full.inl .pinf{display:block;min-height:17px;margin:8px 0 0;font-size:var(--oi-fs-sm)}
+.em.pm.full.inl .pat{display:block;min-height:17px;margin:2px 0 0}
+.em.pm.full.inl .pmt{margin-top:10px}
+.em.pm.full.inl .pgo,.em.pm.full.inl .pno{min-height:44px;border-radius:10px;font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif}
+.em.pm.full.inl .g{padding:10px 2px 4px}
+.tb .hr:has(+.pm.inl){border-bottom:0;padding-bottom:4px}.tb .hr:has(+.pm.inl) .eb{border-color:var(--oi-text)}
 @media (min-width:900px){.em.pm.full{inset:auto;left:50%;top:10vh;transform:translateX(-50%);width:460px;max-height:78vh;
  border:1px solid var(--oi-line2);border-radius:16px;background:var(--oi-raise);padding:18px 20px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}}
 .tb.prep .eb i{display:inline-flex;align-items:center;line-height:0}

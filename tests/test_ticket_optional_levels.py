@@ -475,6 +475,9 @@ def test_4b_r8_a_signed_market_with_its_size_alone_is_pressable(tmp_path, monkey
 def test_4b_r8_the_max_loss_binds_only_a_trade_with_a_stop(tmp_path, monkeypatch, sdk_types, r8):
     #: THE PROFILE'S MAX LOSS $50 (`_signed_in`): 60 AVAX × (10.5 − 9) = $90 at a stop, refused; without one, no bound
     _s, panel, st = _ticket(tmp_path, monkeypatch, {"kind": "market", "stop": "9", "size": "60"})
-    assert _go_label(panel) == "Max $50"
+    #: SAID WHERE THE SIZE WAS TYPED (mock-up 1796555864-7b22, C8, GO of 2026-12-06): « Max $50 » under the Size row,
+    #: « Reset size » beside it, « Place order » greyed
+    assert _go_label(panel) == "Place order" and '<span class="szw">Max $50</span>' in panel
+    assert re.search(r'<div class="szx" role="status">.*?data-szback="size">Reset size</button></div>', panel)
     _s, panel, st = _ticket(tmp_path / "b", monkeypatch, {"kind": "market", "size": "60"})
     assert _go_label(panel) == "Place order" and st["figures"]["quote"]["qty"] in ("60", "60.00")

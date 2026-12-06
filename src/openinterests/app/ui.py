@@ -668,8 +668,11 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
    child of a table that scrolls, in a panel that scrolls): on a phone in its card's flow, as the bar's list; on a
    desktop placed on the screen by the page (`SIGNED_JS`: fixed, under its button, above it when the room is short) */
 @media (max-width:899px){.lgmn{position:static;margin-top:6px;box-shadow:none}}
-.pm.full .pinf .pat{margin:0;font-size:inherit}
 @media (max-width:899px){.lgk,.lgm>summary{width:40px;min-width:40px;min-height:40px}.lga{gap:10px}}
+/* THE ALERT BANNER (DESIGN-SYSTEM.md §3, rule 7): one amber line under the top bar, a state that lasts */
+.abnr{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 24px;background:rgba(240,169,59,.10);
+ border-bottom:1px solid rgba(240,169,59,.35);color:var(--oi-amber);font-size:var(--oi-fs-md)}
+@media (max-width:899px){.abnr{padding:0 16px}}
 .pm .pat{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm .pat:empty{display:none}
 .pm .prm{display:block;margin:8px 2px 0 auto;padding:0;background:none;border:0;color:var(--oi-sub);cursor:pointer;
  font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}.apc4{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
@@ -1255,7 +1258,15 @@ function lines(){var W0=window.oiPriceWindow,m=W0&&W0.current();
   if(m&&m.hasAttribute("data-line"))W0.check();
   [].forEach.call(document.querySelectorAll(".wz[data-line]"),function(w){
     if(!offered(w.getAttribute("data-line"),w.getAttribute("data-lg")))w.remove();});}
-window.oiAccountUnread=function(){if(FROZEN)return;UNREAD=true;grey(true);lines();};
+//: THE ACCOUNT NOT READ, SAID BY THE ALERT BANNER (DESIGN-SYSTEM.md, rule 7: a state that lasts; mock-up
+//: 1796555864-7b22, arbitration 4, GO of 2026-12-06): one amber line under the top bar, in the product's words
+//: (`asset_page.ACCOUNT_UNREAD`), no action — the page reads again by itself; gone at the first account drawn. The
+//: gestures on figures not known greyed as before, a price typed kept, its Confirm greyed without a word (rule 9)
+function banner(on){var b=document.getElementById("oiunread");if(!on){if(b)b.remove();return;}if(b)return;
+  var t=document.querySelector(".wrap>.top")||document.querySelector(".top");if(!t)return;
+  b=document.createElement("div");b.id="oiunread";b.className="abnr";b.setAttribute("role","status");
+  b.innerHTML="<span>The account could not be read</span>";t.insertAdjacentElement("afterend",b);}
+window.oiAccountUnread=function(){if(FROZEN)return;UNREAD=true;grey(true);banner(true);lines();};
 window.oiAccountFreeze=function(on){FROZEN=!!on;if(on)++NS;};
 function read(fresh){var n=++NS;return window.oiOwnRead("/api/orders/nostop"+(fresh?"?fresh=1":""),{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
   .then(function(j){if(n!==NS)return false;if(j&&j.account!==undefined){window.oiAccountDraw(j.account);return true;}
@@ -1274,7 +1285,7 @@ window.oiNoStopDraw=function(){++NS;};
 window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector(".top [data-oi-acc]");
   //: AN ACCOUNT NOT TRADING HERE (none enabled, its agent expired): no bar, the page's title back on a phone
   if(a===null){if(s){s.hidden=true;s.innerHTML="";}document.documentElement.classList.remove("oi-acc");
-    var q=document.querySelector('.cpop[data-of="oipos"]');if(q&&window.oiUI)window.oiUI.close();pfTab(null);UNREAD=false;grey(false);
+    var q=document.querySelector('.cpop[data-of="oipos"]');if(q&&window.oiUI)window.oiUI.close();pfTab(null);UNREAD=false;grey(false);banner(false);
     lines();return;}
   if(!a||typeof a.bar!=="string")return;
   //: A LINE'S MENU OPEN, OPEN AGAIN ON ITS LINE DRAWN AGAIN (CI run 46265812140: drawn again under the press, it closed)
@@ -1292,7 +1303,7 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
     if(a.n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}
   if(OPEN.length)[].forEach.call(document.querySelectorAll(".apr[data-coin],.apc[data-coin]"),function(L){
     var m=L.querySelector("details.lgm");if(m&&OPEN.indexOf(MK(L))>=0)m.open=true;});
-  UNREAD=false;grey(false);lines();};
+  UNREAD=false;grey(false);banner(false);lines();};
 //: THE LIST OPENED: read at once — greyed meanwhile if its last read failed —, then every LIST_MS while it stays open
 document.addEventListener("click",function(e){if(!(e.target.closest&&e.target.closest('[data-sheet="oipos"]')))return;
   setTimeout(function(){if(!document.querySelector('.cpop[data-of="oipos"]'))return;if(UNREAD)grey(true);window.oiAccountRead();},0);});
@@ -1716,7 +1727,8 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   if(!LG[lg]||!W0)return;var key=LG[lg][0],cx=lineCx(b,L,lg,LG[lg][1]);
   //: THE CHART'S PREVIEW ON A COMPUTER ONLY (review of the integration, finding 3; criterion 8): on a phone the page's
   //: window puts the page on its chart, the line pressed off the screen — a line's is the sheet any other line opens
-  var m=window.oiAssetWindow&&window.oiAssetCoin===L.dataset.coin&&window.innerWidth>=900?window.oiAssetWindow(b,key,cx)
+  //: — ON THE ASSET'S OWN PAGE AT EVERY WIDTH, WHICH OPENS ITS TICKET'S EDITOR FOR THE POSITION IT HOLDS (`oiAssetWindow`)
+  var m=window.oiAssetWindow&&window.oiAssetCoin===L.dataset.coin?window.oiAssetWindow(b,key,cx)
     :W0.open(b,key,cx);
   if(m)m.setAttribute("data-lg",lg);});})();
 """

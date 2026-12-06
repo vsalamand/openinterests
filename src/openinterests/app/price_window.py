@@ -71,7 +71,7 @@ function close(){var m=M,c=CX;M=null;CX=null;if(!m)return;var had=m.contains(doc
 //: HALF (reviews/47: the chart seen above it, the price drawn on it): its name and × on top, the price typed there with
 //: Confirm, the levels under it
 function open(btn,key,cx){close();var me=document.createElement("div"),phone=window.innerWidth<900;M=me;CX=cx;
-  me.className="em pm full";me.setAttribute("role","dialog");if(cx.line)me.setAttribute("data-line",cx.line);
+  me.className="em pm full";me.dataset.key=key;me.setAttribute("role","dialog");if(cx.line)me.setAttribute("data-line",cx.line);
   var label={entry:"Entry",stop:"Stop",target:"Target"}[key],role={entry:"Entry",stop:"Stop loss",target:"Target"}[key];
   //: ITS UNIT: the chart's when a chart chooses it; else its own, the chart's last choice to begin with
   var OWN=null;if(!cx.unit){try{OWN={"15m":"1h","1w":"1d"}[localStorage.getItem("oi.tf")]||localStorage.getItem("oi.tf");}catch(x){}
@@ -91,7 +91,10 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   //: Cancel and Confirm under them; the proposed levels behind « Levels », closed until asked
   me.innerHTML='<div class="pmtop"><div class="pmh"><h3>'+label+" <em>"+esc(cx.side||"")+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
     +'<span class="pfield"><input class="pin" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Price" aria-label="'+label+' price"></span>'
-    +'<div class="pinf"><i class="tz"></i><span class="pat"></span></div>'
+    //: TWO LINES UNDER THE FIELD, AS DRAWN (mock-up 1796555864-7b22, GO of 2026-12-06): its distance and RR, then « At
+    //: the Target +$x » — each kept even empty, so that a figure come never moves Cancel and Confirm; none of the second
+    //: for an Entry
+    +'<div class="pinf"><i class="tz"></i></div>'+(key!=="entry"?'<div class="pat"></div>':"")
     +'<div class="psay" aria-live="polite"></div><div class="phold" role="status" hidden><span></span><button type="button" class="pag" hidden>Check again</button></div>'
     +'<div class="pmt"><button type="button" class="pno">Cancel</button><button type="button" class="pgo">Confirm</button></div>'
     //: ITS LEVEL REMOVED (Vincent, 2026-11-29): a discreet link under Confirm, no word beside it — given by whoever
@@ -155,10 +158,11 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   function at(o){return cx.at?cx.at(o,key):"";}
   function render(){var L=me.querySelector(".lvl"),j=ST.j||{},html="",why=(j.unknown||{})["*"],ms=j.moves||[];
     if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
-    //: THE MOVE ON TOP, ITS LEVELS IN THE ONE LIST (R1, R9); NO MOVE, NO FIB CATEGORY (Vincent's comments, 2026-11-07)
+    //: THE MOVE ON TOP, ITS LEVELS IN THE ONE LIST (R1, R9); NO MOVE, NO FIB CATEGORY (Vincent's comments, 2026-11-07);
+    //: the move in use ticked, its row the press that lists the others — no fold sign (2026-12-06)
     if(key==="entry"&&ms.length){html+='<div class="g">Fib'+(phone?"":" · "+esc(UW[mvOf().unit]||""))+"</div>";
       if(ST.open)html+='<div class="mvl">'+ms.map(function(m,k){return mvRow(m,k,{on:k===ST.mi,chev:""});}).join("")+"</div>";
-      else html+=mvRow(mvOf(),ST.mi,{chev:ms.length>1?"⌄":""});}
+      else html+=mvRow(mvOf(),ST.mi,{chev:"✓"});}
     ST.rows=rowsOf();var ok=ST.rows.filter(function(x){return !x.o.why;}),off=ST.rows.filter(function(x){return x.o.why;});
     function row(x,k){var on=chosen(x),o=x.o,under=o.why?"":o.rr?"RR "+o.rr:pctw(o.price,ref());
       return '<div class="o lv'+(o.why?" off":"")+(on?" on":"")+'" role="option" data-i="'+k+'" data-pr="'+esc(o.price)+'" data-n="'+esc(o.name)+'"><span>'
@@ -167,11 +171,12 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     if(ok.length||off.length)html+='<div class="g">Levels</div>';
     ok.forEach(function(x){html+=row(x,ST.rows.indexOf(x));});
     //: ONE FOLD PER REASON, ITS REASON ITS TITLE (Vincent's comment, 2026-11-07: « Under/above entry ici, plutôt que
-    //: répété de partout »): opened on demand
+    //: répété de partout »): opened on demand — its state in words, « Show » or « Hide », never a fold sign (Vincent,
+    //: 2026-12-06: « Je ne veux jamais voir ce petit signe-là de déplier/plier »)
     var whys=[];off.forEach(function(x){if(whys.indexOf(x.o.why)<0)whys.push(x.o.why);});
     whys.forEach(function(w){var xs=off.filter(function(x){return x.o.why===w;}),open=!!ST.folds[w];
       html+='<div class="os'+(open?" open":"")+'" data-why="'+esc(w)+'"><span>'+esc(w.charAt(0).toUpperCase()+w.slice(1))+" · "+xs.length
-        +"</span><span>"+(open?"⌃":"⌄")+"</span></div>";if(open)xs.forEach(function(x){html+=row(x,ST.rows.indexOf(x));});});
+        +"</span><span>"+(open?"Hide":"Show")+"</span></div>";if(open)xs.forEach(function(x){html+=row(x,ST.rows.indexOf(x));});});
     L.innerHTML=html;tag();
     //: AT REOPENING, THE LIST ON THE LINE TAKEN (independent review of R9: on a phone, under the half-height sheet's fold)
     var on=L.querySelector(".o.on");if(on&&phone)me.scrollTop+=on.getBoundingClientRect().top-me.getBoundingClientRect().top-me.clientHeight/2;

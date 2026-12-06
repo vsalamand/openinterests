@@ -202,7 +202,8 @@ def test_the_price_typed_is_seen_whole_its_draft_kept_through_a_tick_and_a_faile
 def test_cancel_and_escape_give_the_price_in_force_back_the_focus_on_its_row_nothing_sent(browser):
     p, data = _open(browser, 1440, 900)
     v0 = p.evaluate(VIEW)
-    for how in ("cancel", "escape", "x"):
+    #: NO × IN THE TICKET (mock-up 1796555864-7b22): Cancel and Escape the two ways out
+    for how in ("cancel", "escape"):
         p.locator('#oiprep [data-menu=stop]').click()
         p.wait_for_timeout(200)
         p.keyboard.type("0.0801")
@@ -213,10 +214,8 @@ def test_cancel_and_escape_give_the_price_in_force_back_the_focus_on_its_row_not
         assert p.evaluate(ED)["value"] == "0.0801"
         if how == "cancel":
             p.locator(".pm .pno").click()
-        elif how == "escape":
-            p.keyboard.press("Escape")
         else:
-            p.locator(".pm .pmh .x").click()
+            p.keyboard.press("Escape")
         p.wait_for_timeout(200)
         assert p.evaluate(ED) is None
         assert p.evaluate("document.activeElement && document.activeElement.getAttribute('data-menu')") == "stop", how
@@ -264,10 +263,11 @@ def test_a_far_target_never_crushes_the_candles_it_is_named_at_the_frame_s_edge(
     up = p.evaluate("[...document.querySelectorAll('#oichart .oiheld[data-edge=up]')].filter(t=>!t.hidden)"
                     ".map(t=>[t.textContent,getComputedStyle(t,'::before').content])")
     assert ["Target $0.19067", '"\u2191\u00a0"'] in up, up
-    #: IN ITS LINE'S COLOUR, A NAME AND NEVER A CONTROL (brief of 2026-12-06: no new function): pressed, nothing moves
+    #: IN ITS NAME'S COLOUR, AS THE CHART'S OTHER NAMES OF THAT LINE (mock-up 1796555864-7b22: « ↑ Target » in the
+    #: Target's label green), A NAME AND NEVER A CONTROL (brief of 2026-12-06: no new function): pressed, nothing moves
     col = p.evaluate("getComputedStyle([...document.querySelectorAll('#oichart .oiheld[data-edge=up]')]"
                      ".filter(t=>!t.hidden)[0]).color")
-    assert col == "rgb(74, 222, 128)", col
+    assert col == "rgb(86, 212, 176)", col
     v0 = p.evaluate(VIEW)
     p.locator("#oichart .oiheld[data-edge=up]").first.click(force=True)
     p.wait_for_timeout(300)
@@ -336,4 +336,106 @@ def test_the_signal_s_card_arrives_folded_no_date_and_trend_line_over_the_units_
     _read(p, False, data)
     assert p.evaluate("document.querySelector('#oiideas').dataset.sig") == "ticket-ena-watching/watching-2"
     assert p.evaluate("document.querySelector('#oiideas .ih').getAttribute('aria-expanded')") == "true"
+    p.close()
+
+
+# -- the corrected mock-up, 1796555864-7b22 (GO of Vincent, 2026-12-06) ---------------------------------------------
+
+#: THE EDITOR AS DRAWN: in the ticket, right under its row; its title and × hidden; the row under it below it (pushed,
+#: never covered); its field, Cancel and Confirm each the element under their own centre
+INL = """() => {const m=document.querySelector('.pm.full');if(!m)return null;const prev=m.previousElementSibling,next=m.nextElementSibling,
+  top=(e)=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);},
+  head=m.querySelector('.pmh');
+  return {inl:m.classList.contains('inl'),ticket:!!m.closest('#oiprep'),row:prev&&prev.dataset.row,
+    head:!!head&&getComputedStyle(head).display!=='none',
+    pushed:!next||next.getBoundingClientRect().top>=m.getBoundingClientRect().bottom-1,
+    hit:['.pin','.pno','.pgo'].map(s=>{const e=m.querySelector(s),r=e.getBoundingClientRect();
+      return r.top>=0&&r.bottom<=innerHeight&&top(e)===e;})};}"""
+
+
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 680), (390, 640)])
+def test_the_editor_sits_in_the_ticket_under_its_row_and_stays_there_through_a_redraw(browser, width, height):
+    """C6 as drawn (mock-up 1796555864-7b22): « La ligne active s'ouvre dans le ticket, à sa place » — on a computer and a
+    phone alike, no popup over the ticket, no title nor ×; the block drawn again by a read keeps it under the same row,
+    its draft, its focus and its selection."""
+    p, data = _open(browser, width, height)
+    v0 = p.evaluate(VIEW)
+    p.locator('#oiprep [data-menu=target]').click()
+    p.wait_for_timeout(400)
+    got = p.evaluate(INL)
+    assert got == {"inl": True, "ticket": True, "row": "target", "head": False, "pushed": True,
+                   "hit": [True, True, True]}, got
+    p.keyboard.type("0.1123")
+    p.keyboard.press("Shift+ArrowLeft")
+    _read(p, False, data)
+    got, e = p.evaluate(INL), p.evaluate(ED)
+    assert got["row"] == "target" and got["ticket"] and e["value"] == "0.1123" and e["active"] and e["sel"] == [5, 6], (got, e)
+    #: THE CHART UNMOVED (C1); CANCEL GIVES THE ROW BACK ITS FOCUS AND LEAVES THE TICKET AS IT WAS
+    assert p.evaluate(VIEW)["axis"] == v0["axis"] or width < 900
+    p.locator(".pm .pno").click()
+    p.wait_for_timeout(200)
+    assert p.evaluate("document.querySelectorAll('#oiprep .pm').length") == 0
+    assert p.evaluate("document.activeElement.getAttribute('data-menu')") == "target"
+    assert data["writes"] == []
+    p.close()
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_a_position_s_stop_from_its_positions_row_opens_the_ticket_s_editor_another_asset_its_own_window(browser, width):
+    """The mock-up's Positions tab: the asset's own position's Stop opens the same editor as the ticket's row; another
+    asset's line keeps its window (its title names that asset)."""
+    p, _ = _open(browser, width, 800)
+    if width < 900:
+        p.locator('.btabs [data-tab="Positions"]').first.click()
+        p.wait_for_timeout(200)
+    p.locator('.bpanel[data-panel=Positions] [data-coin="ENA"] [data-lg=move_stop]').first.click()
+    p.wait_for_timeout(400)
+    got = p.evaluate(INL)
+    assert got and got["inl"] and got["ticket"] and got["row"] == "stop", got
+    p.locator(".pm .pno").click()
+    p.wait_for_timeout(200)
+    if width >= 900:
+        p.locator('.bpanel[data-panel=Positions] [data-coin="xyz:CL"] [data-lg=move_stop]').first.click()
+        p.wait_for_timeout(400)
+        got = p.evaluate(INL)
+        assert got and not got["inl"] and not got["ticket"] and got["head"], got
+        assert "CL" in p.inner_text(".pm.full h3")
+    p.close()
+
+
+def test_the_account_not_read_is_said_by_the_alert_banner_gone_at_the_next_read(browser):
+    """Arbitration 4 as drawn: the account not read is a state that lasts — the amber banner under the top bar, in the
+    product's words (`ACCOUNT_UNREAD`), no action; a price being typed keeps its draft, its Confirm greyed without a
+    word (rule 9); the first account drawn takes the banner away."""
+    from openinterests.app import asset_page
+    p, data = _open(browser, 1280, 800)
+    assert p.evaluate("document.getElementById('oiunread')") is None
+    p.locator('#oiprep [data-menu=stop]').click()
+    p.keyboard.type("0.0802")
+    _read(p, True, data)
+    got = p.evaluate("""() => {const b=document.getElementById('oiunread');return b&&{text:b.innerText,after:b.previousElementSibling.classList.contains('top'),
+      buttons:b.querySelectorAll('button').length,colour:getComputedStyle(b).color};}""")
+    assert got == {"text": asset_page.ACCOUNT_UNREAD, "after": True, "buttons": 0, "colour": "rgb(240, 169, 59)"}, got
+    e = p.evaluate(ED)
+    assert e["value"] == "0.0802" and e["go"] and e["hold"] is None
+    _read(p, False, data)
+    assert p.evaluate("document.getElementById('oiunread')") is None and not p.evaluate(ED)["go"]
+    p.close()
+
+
+def test_no_fold_sign_on_the_asset_page_its_folds_say_show_or_hide(browser):
+    """Vincent on the mock-up, 2026-12-06: « Je ne veux jamais voir ce petit signe-là de déplier/plier ». The signal's
+    card, Levels, the folds by reason, the moves and Data's questions say their state in words or by their row alone;
+    the menus' own chevrons (a ticket's Leverage, the account chip, the pane's column) stay: they open a menu."""
+    from openinterests.app import price_window
+    assert "⌃" not in price_window.SCRIPT and "⌄" not in price_window.SCRIPT
+    p, _ = _open(browser, 1280, 800)
+    card = "() => [document.querySelector('#oiideas .ih .shw').textContent, document.querySelectorAll('#oiideas .chev, #oiideas svg.chev').length]"
+    assert p.evaluate(card) == ["Show", 0]
+    p.locator("#oiideas .ih").click()
+    p.wait_for_timeout(200)
+    assert p.evaluate(card) == ["Hide", 0]
+    p.locator('.btabs [data-tab="Data"]').first.click()
+    p.wait_for_timeout(300)
+    assert p.evaluate("document.querySelectorAll('.dq .dqc').length") == 0
     p.close()

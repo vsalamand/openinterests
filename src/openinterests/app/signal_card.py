@@ -229,13 +229,13 @@ def card(sig: dict, *, price, current: bool, use: bool, folded: bool = True) -> 
     `data-sig` what it says, so that a page left open redraws it only when that changes. FOLDED AT THE ARRIVAL
     (`folded`; Vincent, 2026-12-06: « Trade ID replié à arrivée et recherche/changement actif »): its header — the asset,
     its side, its scenario and state — alone, its rows and its levels on the chart one press away (`asset_page.SCRIPT`,
-    `fold`, which keeps the trader's choice across its redraws, by its `data-id`)."""
-    from openinterests.app.asset_page import CHEV
+    `fold`, which keeps the trader's choice across its redraws, by its `data-id`). ITS STATE IN WORDS, « Show » or
+    « Hide », never a fold sign (Vincent, 2026-12-06: « Je ne veux jamais voir ce petit signe-là de déplier/plier »)."""
     long = sig["side"] == "long"
     side = f'<i class="{"pos" if long else "neg"}">{"Long" if long else "Short"}</i>'
     head = (f'<button type="button" class="ih" aria-expanded="{"false" if folded else "true"}"><span class="n2">{ui.logo(sig["coin"])}'
             f'<span><b>{h(ui.short(sig["coin"]))} {side}</b><em>{h(words(sig))}</em></span></span>'
-            f'<span><i class="chev">{CHEV}</i></span></button>')
+            f'<span class="shw">{"Show" if folded else "Hide"}</span></button>')
     mute, slot, said = "", "", sig["state"]
     if sig["state"] == hx.WATCHING:
         t = sig["trigger"]

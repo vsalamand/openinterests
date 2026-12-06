@@ -644,7 +644,7 @@ def test_the_close_review_estimates_its_net_after_fees_at_the_panel_s_mark(tmp_p
     review = text(p.inner_html(".wz .wzc"))
     #: 250 × (10.6 − 10.2) = 100.00; fees 250 × 10.2 × 0.045 % + 250 × 10.6 × 0.045 % = 1.1475 + 1.1925 = 2.34
     assert review.startswith("Close 250 AVAX · Long · limit 1")
-    assert "Est. net ≈ +$97.66 · excl. funding" in review and "Est. fees ≈ $2.34" in review
+    assert "Est. net +$97.66 · excl. funding" in review and "Est. fees $2.34" in review
     srv.server.shutdown()
 
 
@@ -983,7 +983,7 @@ def test_close_chooses_its_part_first_and_a_part_is_the_existing_reduce(tmp_path
     p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
     review = text(p.inner_html(".wz .wzc"))
     #: 125 × (10.6 − 10.2) = 50.00; fees 125 × (10.2 + 10.6) × 0.045 % = 1.17
-    assert "Reduce 125 AVAX · 50%" in review and "Est. net ≈ +$48.83 · excl. funding" in review, review
+    assert "Reduce 125 AVAX · 50%" in review and "Est. net +$48.83 · excl. funding" in review, review
     p.click(".wz .cl")
     p.wait_for_selector(".wz", state="detached")
     assert any(str(v) == "0.5" for v in _moves(s)[-1].values()), _moves(s)[-1]
@@ -1007,6 +1007,7 @@ def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_sto
     p.goto(srv.url())
     #: THE STOP'S PRICE IS THE GESTURE (§0octies): the same menu as at the preparation, from the price now
     p.click('#oiprep [data-menu="stop"]')
+    p.click(".pm.full .plv")                                            # the proposed levels, asked (2026-12-06)
     p.wait_for_selector(".pm .o[data-pr]")
     got = levels({"coin": "AVAX", "unit": "4h", "direction": "long", "reference": "price"})
     #: THE NEAREST LEVEL WITHIN THE TRADE'S RISK (a wider one is refused at its press: over the risk per trade)
@@ -1085,6 +1086,7 @@ def test_the_page_checks_an_assisted_price_older_than_its_close_and_keeps_it(tmp
     p.clock.set_fixed_time(at())
     p.goto(srv.url())
     p.click('[data-menu="entry"]')
+    p.click(".pm.full .plv")                                            # the proposed levels, asked (2026-12-06)
     p.click('.em.pm [data-n="EMA 50 · 4H"]')
     p.click(".em.pm .pgo")
     p.wait_for_function("document.querySelector('#oiprep') && document.querySelector('#oiprep').dataset.opts")
