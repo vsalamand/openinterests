@@ -1,5 +1,6 @@
 """TARGETED TESTS ON THIS MAC (Vincent, 2026-11-21): `scripts/local_tests.py` picks the test files a change concerns —
-those it changes, those importing a source module it changes — and runs them on one process, `nice -n 19`."""
+those it changes, those importing a source module it changes — and runs them at low priority (`nice -n 19`), on four
+processes at most (Vincent, 2026-12-06; one until then)."""
 from __future__ import annotations
 
 import json
@@ -1142,22 +1143,24 @@ def test_a_control_gives_each_run_as_many_processes_as_it_has_units_four_at_most
 
 
 def test_a_real_run_never_has_more_than_four_processes_each_at_low_priority(tmp_path):
-    """THE CEILING, OBSERVED: the script's own command, asked for far more, run for real on twenty-four tests that each
-    write their process and its priority — four processes at most, every one at the lowest priority. The interpreter is
-    this suite's (never the Mac's own `UV`, which the proof has not)."""
+    """THE CEILING, OBSERVED: the script's own command, asked for far more, run for real on twelve tests that each write
+    their process and its priority — four processes at most, every one at the lowest priority. The interpreter is this
+    suite's (never the Mac's own `UV`, which the proof has not). This run is a subprocess of the test, as a browser or
+    a git is of others: for its second (twelve tests of 30 ms) its four processes run beside the control's own (Opus
+    review of eb417acc) — the ceiling is that of the workers a control starts."""
     pytest.importorskip("xdist")                            # the preflight refuses a run's environment without it
     seen = tmp_path / "seen"
     (tmp_path / "test_many.py").write_text(
-        "import os, time\nimport pytest\n\n\n@pytest.mark.parametrize('i', range(24))\ndef test_one(i):\n"
+        "import os, time\nimport pytest\n\n\n@pytest.mark.parametrize('i', range(12))\ndef test_one(i):\n"
         f"    with open({str(seen)!r}, 'a') as f:\n        f.write(f'{{os.getpid()}} {{os.getpriority(os.PRIO_PROCESS, 0)}}\\n')\n"
-        "    time.sleep(0.05)\n")
+        "    time.sleep(0.03)\n")
     cmd = L.command(["test_many.py"], browser=False, extra=[], processes=99)
     real = [*cmd[:3], sys.executable, *cmd[cmd.index("python") + 1:]]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "PYTEST_"))}
     got = subprocess.run(real, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert got.returncode == 0, got.stdout[-2000:] + got.stderr[-2000:]
     rows = [line.split() for line in seen.read_text().splitlines()]
-    assert len(rows) == 24
+    assert len(rows) == 12
     assert 2 <= len({pid for pid, _ in rows}) <= 4 == L.PROCESSES
     assert all(int(nice) >= 19 for _, nice in rows), rows
 
