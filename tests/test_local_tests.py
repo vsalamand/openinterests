@@ -469,6 +469,21 @@ def test_a_test_that_lists_a_directory_is_never_reused_across_a_change(repo):
     assert repo.ran() == {"tests/test_lists.py"}
 
 
+def test_a_listing_counts_in_the_test_or_its_scenes_never_in_a_test_module_imported_for_its_helpers(repo):
+    """Measured on #1634: counting the listings of test modules imported for their helpers blocked 164 of 284 files —
+    their own tests do not run in the importer. A scene of `tests/` that lists the repository still counts; a listing
+    of `tmp_path` reads no file of the repository."""
+    repo.commit("listers", {
+        "tests/surfaces.py": "import pathlib\nALL = sorted(pathlib.Path('src').rglob('*.py'))\n",
+        "tests/test_with_scene.py": "from tests import surfaces\nfrom openinterests import a\n",
+        "tests/test_lister.py": "import pathlib\ndef test_x():\n    list(pathlib.Path('docs').glob('*'))\n",
+        "tests/test_with_helper.py": "from tests.test_lister import test_x as _x\nfrom openinterests import a\n",
+        "tests/test_tmp.py": "from openinterests import a\ndef test_t(tmp_path):\n    list(tmp_path.glob('*'))\n"})
+    g = L.graph_of()
+    assert L.lists_a_directory("tests/test_with_scene.py", g) and L.lists_a_directory("tests/test_lister.py", g)
+    assert not L.lists_a_directory("tests/test_with_helper.py", g) and not L.lists_a_directory("tests/test_tmp.py", g)
+
+
 def test_a_file_whose_import_closure_reaches_the_change_is_never_reused(repo):
     """Beyond `concerned`: a test importing a module that imports the changed one runs again."""
     repo.commit("chain", {"src/openinterests/c.py": "from openinterests import b\n",

@@ -80,6 +80,8 @@ SELECTOR = ("scripts/local_tests.py", "scripts/ci_select.py", "tests/conftest.py
 EVERY = re.compile(r"^((.+/)?conftest\.py|pyproject\.toml|uv\.lock|\.github/)")
 #: A TEST THAT LISTS A DIRECTORY reads files no name ties to it: never reused
 ENUMERATES = re.compile(r"\.r?glob\(|\bos\.walk\(|\.iterdir\(|\bos\.listdir\(|\bos\.scandir\(|ls-files")
+#: A LISTING OF A TEMPORARY DIRECTORY reads no file of the repository
+TEMPORARY = re.compile(r"\btmp_path\b|\btmpdir\b|\btmp\b|TemporaryDirectory")
 #: THE RUN'S OWN ENVIRONMENT, as CI's proof installs it (`browser-nightly.yml`): never what a `.venv` happens to hold — a
 #: fresh worktree's lacks Playwright, and its browser tests skip
 WITH = ("--with", "pytest", "--with", "pyyaml", "--with", "playwright", "--with", "pillow")
@@ -401,7 +403,9 @@ def invalidated(delta: list, graph) -> set:
 
 
 def lists_a_directory(f: str, graph) -> bool:
-    """`f`, or a module of `tests/` it imports at any depth, lists a directory (`ENUMERATES`)."""
+    """`f`, or a helper of `tests/` that is no test module (scenes, surfaces) it imports at any depth, lists a directory
+    of the repository (`ENUMERATES`; a line on `tmp_path` reads no repository). A test module imported for its helpers
+    runs none of its own tests in the importer (measured on #1634: counting them blocked 164 of 284 files)."""
     deps = getattr(graph, "_local_deps", None)
     if deps is None:
         deps = {}
@@ -415,8 +419,10 @@ def lists_a_directory(f: str, graph) -> bool:
             if b.startswith("tests/") and b not in seen:
                 seen.add(b)
                 todo.append(b)
-    texts = [graph.texts.get(m) if m in graph.texts else (ROOT / m).read_text(errors="replace") for m in seen]
-    return any(ENUMERATES.search(t or "") for t in texts)
+    read = [m for m in seen if m == f or not re.search(r"(^|/)test_[^/]+\.py$", m)]
+    texts = [graph.texts.get(m) if m in graph.texts else (ROOT / m).read_text(errors="replace") for m in read]
+    return any(ENUMERATES.search(line) and not TEMPORARY.search(line)
+               for t in texts for line in (t or "").splitlines())
 
 
 def reuse(since: str, required: list, own: list, current: str, env: dict, journeys: bool, graph,
