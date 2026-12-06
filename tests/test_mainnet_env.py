@@ -1767,35 +1767,41 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
     _served_as_checked(box, SHA)
 
 
-def test_a_failure_at_any_gesture_of_the_switch_ends_served_and_checked_or_says_no_longer_served(box):
-    """Dossier 80, §4, the rule of the exits (revue adverse, constat 1): past the first gesture of B, `replace` never exits
-    0 or 1 without a check passed on the release `current` names — 0 on B, 1 on A, else 3 (the swap leaves trading
-    closed). A failure injected in turn at each gesture of the switch to B: systemctl, install, each rename."""
+#: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
+#: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
+#: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
+GESTURES = 48
+
+
+def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):
+    """A gesture added to or removed from the switch changes the count: this test says so, and the constant above is the
+    one thing to change — never a gesture left out of the failure test."""
     _served_a(box)
     _record(box.path / "metc", SHA2)
-    counter = box.path / "state" / f"fail-{SHA2}"
     dry = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:0")                         # counts the gestures, fails none
     assert dry.returncode == 0, dry.stdout + dry.stderr
-    gestures = int(counter.read_text())
-    assert gestures >= 30, gestures
-    assert box.run("replace", SHA).returncode == 0
+    assert int((box.path / "state" / f"fail-{SHA2}").read_text()) == GESTURES
+
+
+@pytest.mark.parametrize("gesture", range(1, GESTURES + 1))
+def test_a_failure_at_any_gesture_of_the_switch_ends_served_and_checked_or_says_no_longer_served(box, gesture):
+    """Dossier 80, §4, the rule of the exits (revue adverse, constat 1): past the first gesture of B, `replace` never exits
+    0 or 1 without a check passed on the release `current` names — 0 on B, 1 on A, else 3 (the swap leaves trading
+    closed). A failure injected at this gesture of the switch to B: systemctl, install, or a rename."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
     (box.path / "sites.log").unlink(missing_ok=True)
-    outcomes = {}
-    for n in range(1, gestures + 1):
-        counter.unlink(missing_ok=True)
-        done = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:{n}")
-        outcomes[n] = done.returncode
-        assert done.returncode in (0, 1, 3), (n, done.stdout + done.stderr)
-        if done.returncode == 3:
-            assert "NO LONGER SERVED" in done.stderr, (n, done.stderr)
-            assert box.run("replace", SHA).returncode in (0, 1)                   # taken back to A by the next one
-            _served_as_checked(box, SHA)
-            continue
+    done = box.run("replace", SHA2, FAKE_FAIL=f"{SHA2}:{gesture}")
+    assert done.returncode in (0, 1, 3), (gesture, done.stdout + done.stderr)
+    if done.returncode == 3:
+        assert "NO LONGER SERVED" in done.stderr, (gesture, done.stderr)
+        assert box.run("replace", SHA).returncode in (0, 1)                       # taken back to A by the next one
+        _served_as_checked(box, SHA)
+    else:
         _served_as_checked(box, SHA2 if done.returncode == 0 else SHA)
         if done.returncode == 0:
             assert box.run("replace", SHA).returncode == 0
     assert "absent" not in _sites(box)
-    assert 1 in outcomes.values(), outcomes
 
 
 def test_the_app_s_proxy_holds_a_request_through_a_restart_and_never_replays_one():

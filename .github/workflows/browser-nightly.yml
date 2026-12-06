@@ -141,7 +141,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -170,11 +170,11 @@ jobs:
       - name: Install
         run: |
           pip install uv
-      - name: The whole fast suite, part ${{ matrix.shard }} of 2
+      - name: The whole fast suite, part ${{ matrix.shard }} of 3
         run: |
           set -o pipefail
           mkdir -p proof
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/2 --outcomes=proof/outcomes-fast-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "not sdk_contract and not render and not heavy and not retired" 2>&1 | tee /tmp/pytest-out
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/3 --outcomes=proof/outcomes-fast-${{ matrix.shard }}.tsv -q -rs --color=no --durations=50 -n 2 -m "not sdk_contract and not render and not heavy and not retired" 2>&1 | tee /tmp/pytest-out
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
