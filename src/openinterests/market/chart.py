@@ -46,6 +46,11 @@ FRAMES = {900: 96, 3600: 120, 14400: 90, 86400: 120, 604800: 104}
 #: references open theirs — measured on their public pages at 1 440 px, Hyperliquid's 1h 6.0 px, Binance Futures' 1D
 #: 6.7 px; TradingView's and Lightweight Charts' own default spacing
 BAR_PX = 6
+#: THE SHARE OF AN ASSET PAGE'S FRAME ITS CANDLES KEEP (Vincent, 2026-12-06: « fit initial sur bougies visibles sans
+#: écrasement par cible distante »): a level joins the frame only while the candles in view still fill a quarter of its
+#: price range — the audit of 071404ba's readable case (a Target at .10411 over candles at .0884–.0951: 27 %) kept, its
+#: crushed one (a Target at .19067: 6 %) named at the frame's edge instead
+FIT_PCT = 25
 
 
 def opened_on(tf_s: int, width: float) -> int:
@@ -416,27 +421,65 @@ function oiHeldNames(el, c, s, xs) {
   //: TWO NAMES AT ONE PRICE NEVER LAID OVER EACH OTHER (the four journeys' review, 2026-10-29): « Filled » and the
   //: « Limit » of its rest, one under the other
   //: NEVER OVER THE LEGEND (independent review of df7f6d4b: « Target » over the OHLC line on a phone): under it
+  //: A LEVEL OUT OF THE FRAME, NAMED AT THE FRAME'S EDGE (Vincent, 2026-12-06: « fit initial sur bougies visibles sans
+  //: écrasement par cible distante »; the audit of 071404ba: « représenter les niveaux hors champ par un repère de bord
+  //: explicite et une action […] délibérée »), on the asset's page (`c.oiEdges`): « ↑ Target $0.19067 » under the
+  //: legend, « ↓ … » over the time axis — pressed, that level joins the frame (`c.oiAlso`, the series' provider) and
+  //: its name, in the frame, takes it out again (« × »); the price a window aims at (`c.oiAim`) named at the edge the
+  //: same, never pressed
+  var aim = document.createElement("span"); aim.className = "oiheld oiaim"; aim.hidden = true;
+  aim.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;" +
+                      "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
+  el.appendChild(aim);
+  function seen(x) { return (c.oiAlso || []).indexOf(x) >= 0; }
+  function see(x, on) { c.oiAlso = (c.oiAlso || []).filter(function (y) { return y !== x; }); if (on) c.oiAlso.push(x);
+    try { s.priceScale().applyOptions({autoScale: true}); s.applyOptions({}); } catch (e) {}
+    requestAnimationFrame(function () { requestAnimationFrame(place); }); }
   function place() { var hgt = el.clientHeight, lg = el.querySelector(".ohlc"), last = lg ? lg.offsetTop + lg.offsetHeight - 14 : -99;
+    var pane = c.paneSize ? c.paneSize().height || hgt : hgt, ups = [], downs = [], first = last + 16;
     var dd = c.oiLast ? s.data() : [], py = dd.length ? s.priceToCoordinate(dd[dd.length - 1].close) : null;
     xs.map(function (x, k) { var o = (window.oiHeldOverride || {})[x.key];
       return {k: k, y: s.priceToCoordinate(o && o.price ? o.price : x.price)}; })
       .sort(function (a, b) { return (a.y === null ? 1e9 : a.y) - (b.y === null ? 1e9 : b.y); })
       .forEach(function (q) { var t = tags[q.k];
         //: A LIMIT CHOSEN AT THE TRADE NAMED AT ONCE (`oiHeldName`), never at the next render only
-        t.textContent = (window.oiHeldNameOf || {})[xs[q.k].key] || xs[q.k].title;
-        t.hidden = q.y === null || q.y < 17 || q.y > hgt; if (t.hidden) return;
+        var name = (window.oiHeldNameOf || {})[xs[q.k].key] || xs[q.k].title, o = (window.oiHeldOverride || {})[xs[q.k].key];
+        var px = o && o.price ? o.price : xs[q.k].price;
+        t.textContent = name; t.style.pointerEvents = "none"; t.style.cursor = ""; t.onclick = null; delete t.dataset.y;
+        t.removeAttribute("data-edge"); t.removeAttribute("title");
+        t.hidden = q.y === null || q.y < 17 || q.y > hgt;
+        if (c.oiEdges && q.y !== null && (q.y < 17 || q.y > pane)) {
+          t.hidden = true; (q.y < 17 ? ups : downs).push({t: t, name: name, px: px, key: xs[q.k].key}); return; }
+        if (t.hidden) return;
+        if (c.oiEdges && seen(px)) { t.textContent = name + " ×"; t.style.pointerEvents = "auto"; t.style.cursor = "pointer";
+          t.title = "Fit the candles"; t.onclick = function (e) { e.stopPropagation(); see(px, false); }; }
         //: NEVER ON THE PRICE'S LINE (independent review of lot 2, finding 3: « Idea max buy » laid on the dashed live
         //: price as the price neared it, read as its name): a name the price's line would cross goes above its own line
         var top = Math.round(q.y + 2);
         if (py !== null && py > top - 3 && py < top + 18 && q.y - 17 > last + 16) top = Math.round(q.y - 17);
         top = Math.max(top, last + 16); last = top; t.dataset.y = top; t.style.top = top + "px"; });
     oiSpaceNames(el);
-    var ps = 0;
-    try { ps = c.priceScale("right").width(); } catch (e) {}
+    //: THE PRICE A WINDOW AIMS AT, OUT OF THE FRAME (`c.oiAim`, the asset page's `also`): named at the edge the same
+    var a = c.oiAim, ay = a ? s.priceToCoordinate(a.price) : null; aim.hidden = true;
+    if (c.oiEdges && a && ay !== null && (ay < 17 || ay > pane)) (ay < 17 ? ups : downs).push({t: aim, name: a.title, px: a.price, aim: a});
+    function edge(q, k, up) { var t = q.t; t.hidden = false; t.dataset.edge = up ? "up" : "down";
+      t.textContent = (up ? "↑ " : "↓ ") + q.name + " " + oiPrice(q.px);
+      t.style.top = (up ? first + 16 * k : pane - 19 - 16 * k) + "px";
+      if (q.aim) { t.style.color = q.aim.color; return; }
+      t.style.pointerEvents = "auto"; t.style.cursor = "pointer"; t.title = "Show on the chart";
+      t.onclick = function (e) { e.stopPropagation(); see(q.px, true); }; }
+    ups.forEach(function (q, k) { edge(q, k, true); }); downs.forEach(function (q, k) { edge(q, k, false); });
+    //: THE HANDLE ON THE LEFT, BESIDE ITS LINE'S NAME (Vincent, 2026-12-06: « poignées de drag ordre à gauche sans conflit
+    //: axe droit »): on its line, after the name — never by the price axis, whose own gesture is the scale's
     grips.forEach(function (grip) { var k = grip.dataset.k, st = c.oiHeld && c.oiHeld[k];
       var gy = st ? s.priceToCoordinate(st.options().price) : null;
-      grip.hidden = !(window.oiGrip && window.oiGrip(c, k)) || gy === null || gy < 8 || gy > el.clientHeight - 8;
-      if (!grip.hidden) { grip.style.top = Math.round(gy - 7) + "px"; grip.style.right = (ps + 6) + "px"; } }); }
+      grip.hidden = !(window.oiGrip && window.oiGrip(c, k)) || gy === null || gy < 8 || gy > pane - 8;
+      if (grip.hidden) return;
+      var tag = null; xs.forEach(function (x, j) { if (x.key === k && !tags[j].hidden && !tags[j].dataset.edge) tag = tags[j]; });
+      grip.style.top = Math.round(gy - 7) + "px"; grip.style.left = (tag ? 8 + tag.offsetWidth + 6 : 8) + "px"; }); }
+  //: WHERE A LINE'S HANDLE IS (its centre, in the chart's own pixels) — none while it is not shown: what a finger takes
+  c.oiGripAt = function (k) { var g = grips.filter(function (x) { return x.dataset.k === k; })[0];
+    return g && !g.hidden ? {x: g.offsetLeft + 13, y: g.offsetTop + 7} : null; };
   c.oiPlaceNames = place;
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
@@ -525,22 +568,27 @@ function oiDrawChart(el, p, o) {
     //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
     //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
     autoscaleInfoProvider: function (orig) { var r = orig(), pp = c.oiP || p; if (!r) return r;
-      //: THE PRICE A WINDOW AIMS AT IN THE FRAME TOO, while it is open (Vincent's test, 2026-11-08: a Target far under
-      //: the candles « que le chart se dézoome pour afficher le niveau »): `c.oiAlso`, set and cleared by the window
+      //: A LEVEL THE TRADER ASKED TO SEE IN THE FRAME (`c.oiAlso`: its name pressed at the frame's edge, `oiHeldNames`)
       function framed(lo, hi) { (c.oiAlso || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
         return {priceRange: {minValue: lo, maxValue: hi}}; }
+      //: ON THE ASSET'S PAGE, THE CANDLES IN VIEW FIRST (Vincent, 2026-12-06: « fit initial sur bougies visibles sans
+      //: écrasement par cible distante »; the audit of 071404ba: a Target at .19067 left 16 px to candles between .0884
+      //: and .0951, 73 px with it at .10411): a level joins the frame only while the candles keep %(fit_pct)d % of it
+      //: (`oiFitLevels`), the nearest first; a farther one is named at the frame's edge. The cards' pictures, which
+      //: nobody scrolls, keep every level (grouped validation, 2026-10-15)
+      function fitted(xs) { var lo = r.priceRange.minValue, hi = r.priceRange.maxValue;
+        (c.oiEdges ? oiFitLevels(lo, hi, xs) : xs).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
+        return framed(lo, hi); }
       //: EVERY LINE OF A PREPARATION IN THE FRAME, its prices not all set yet (2026-11-03: a Target off the chart)
       if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return framed(r.priceRange.minValue, r.priceRange.maxValue);
-        var hi = r.priceRange.maxValue, lo = r.priceRange.minValue;
-        oiShownHeld(pp.held).forEach(function (l) { hi = Math.max(hi, l.price); lo = Math.min(lo, l.price); });
-        return framed(lo, hi); }
-      var tg = pp.target_rule ? pp.stop : pp.target;
-      var top = Math.max(r.priceRange.maxValue, tg, pp.stop), low = Math.min(r.priceRange.minValue, pp.stop, tg);
-      (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
+        return fitted(oiShownHeld(pp.held).map(function (l) { return l.price; })); }
+      var tg = pp.target_rule ? pp.stop : pp.target, xs = [tg, pp.stop];
+      (web && p.keys || []).forEach(function (k) { xs.push(k.price); });
       //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
       ((web && p.trigger && p.trigger.named) || []).forEach(function (k) {
-        if (k.kind === "trigger" && (k.awaited || k.tf_s === (p.tf_s || H4))) { top = Math.max(top, k.price); low = Math.min(low, k.price); } });
-      return framed(low, top); }});
+        if (k.kind === "trigger" && (k.awaited || k.tf_s === (p.tf_s || H4))) xs.push(k.price); });
+      return fitted(xs); }});
+  c.oiEdges = !!(web && p.legend);
   s.setData(p.bars);
   //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two
   //: fixed decimals read every kPEPE price « 0.00 » on its card)
@@ -693,21 +741,34 @@ function oiDrawChart(el, p, o) {
   //: density. The history before is one scroll away; the frame is every candle in view, as any chart
   var recent = %(frames)s[tfs] || %(framed)d;
   var shown = p.shown || (small ? 30 : web ? oiOpenedOn(p.bars, recent, Math.floor((el.clientWidth || 0) / %(bar_px)d),
-                                                        oiPlanPrices(p)) : %(framed)d);
+                                                        oiPlanPrices(p), c.oiEdges) : %(framed)d);
   //: NEVER BEFORE THE FIRST CANDLE (2026-10-06: BTC drawn squeezed to the right)
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
 }
 //: HOW MANY CANDLES A PAGE'S CHART OPENS ON (review 85): its unit's window `k`, then each older candle while it meets
 //: the price range of that window and of the plan's `extra` prices, `most` at most
-function oiOpenedOn(bars, k, most, extra) {
+//: — `fit` (the asset's page): only the levels its frame takes (`oiFitLevels`): a far Target no longer opens the chart
+//: on more history than its candles' own range calls for
+function oiOpenedOn(bars, k, most, extra, fit) {
   var n = bars.length, lo = Infinity, hi = -Infinity, i;
   if (most <= k || n <= k) return Math.max(k, Math.min(most, n));
   for (i = n - k; i < n; i++) { hi = Math.max(hi, bars[i].high); lo = Math.min(lo, bars[i].low); }
-  (extra || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
+  (fit ? oiFitLevels(lo, hi, extra || []) : extra || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
   var count = k;
   for (i = n - k - 1; i >= 0 && count < most && bars[i].low <= hi && bars[i].high >= lo; i--) count++;
   return count;
+}
+//: THE LEVELS A FRAME TAKES BESIDE ITS CANDLES (2026-12-06): from the nearest to the candles' range `lo`–`hi` outwards,
+//: each one kept while the candles still fill %(fit_pct)d % of the range it would make; candles without a range keep all
+function oiFitLevels(lo, hi, xs) {
+  var span = hi - lo, ok = function (x) { return typeof x === "number" && isFinite(x) && x > 0; };
+  xs = xs.filter(ok); if (!(span > 0)) return xs;
+  var far = function (x) { return Math.max(0, lo - x, x - hi); }, a = lo, b = hi, kept = [];
+  xs.slice().sort(function (x, y) { return far(x) - far(y); }).forEach(function (x) {
+    var na = Math.min(a, x), nb = Math.max(b, x);
+    if (span / (nb - na) >= %(fit_pct)d / 100) { a = na; b = nb; kept.push(x); } });
+  return kept;
 }
 //: THE PLAN'S PRICES AS ITS SERIES' PROVIDER FRAMES THEM (independent review of review 85: a far liquidation widened the
 //: history opened on, never in the frame): the stop and the Target once both are set, else the lines held and shown
@@ -737,7 +798,8 @@ function oiTicks(c, xs) {
     return y !== null && ys.some(function (v) { return Math.abs(v - y) < OI_LABEL_PX; }) ? "" : oiPrice(x); });
 }
 """.replace("%(framed)d", str(FRAMED)).replace("%(bar_px)d", str(BAR_PX)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \
-    .replace("%(price_line_colour)s", PRICE_LINE_COLOUR).replace("%(price_line_style)d", str(PRICE_LINE_STYLE))
+    .replace("%(price_line_colour)s", PRICE_LINE_COLOUR).replace("%(price_line_style)d", str(PRICE_LINE_STYLE)) \
+    .replace("%(fit_pct)d", str(FIT_PCT))
 #: THE BLOCKS' SURFACE, the web chart's background (`market.CSS` `.chartcard`)
 SURFACE = "#111113"
 

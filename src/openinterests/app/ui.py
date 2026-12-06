@@ -663,6 +663,12 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .lgmn .lgb{text-align:left;min-height:34px}
 /* in the bar's list, which scrolls: the menu opens in the card's flow, never cut by its edge */
 .cpop .lgmn{position:static;margin-top:6px;box-shadow:none}
+/* A ROW'S MENU WHOLE, WHATEVER SCROLLS AROUND IT (Vincent, 2026-12-06: « menus de chaque ligne Positions entièrement
+   visibles »; the audit of 071404ba: the last row's « Close » inside the tab's rectangle, under its edge — the menu a
+   child of a table that scrolls, in a panel that scrolls): on a phone in its card's flow, as the bar's list; on a
+   desktop placed on the screen by the page (`SIGNED_JS`: fixed, under its button, above it when the room is short) */
+@media (max-width:899px){.lgmn{position:static;margin-top:6px;box-shadow:none}}
+.pm.full .pinf .pat{margin:0;font-size:inherit}
 @media (max-width:899px){.lgk,.lgm>summary{width:40px;min-width:40px;min-height:40px}.lga{gap:10px}}
 .pm .pat{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm .pat:empty{display:none}
 .pm .prm{display:block;margin:8px 2px 0 auto;padding:0;background:none;border:0;color:var(--oi-sub);cursor:pointer;
@@ -1241,8 +1247,12 @@ function grey(on){[].forEach.call(document.querySelectorAll(SURF),function(e){e.
 //: A LINE'S GESTURE STILL OFFERED: its market's line drawn, readable, its button there and not greyed
 function offered(coin,g){return [].some.call(document.querySelectorAll(".apr[data-coin],.apc[data-coin]"),function(L){
   return L.dataset.coin===coin&&!L.closest(".oi-view")&&(!g||!!L.querySelector('[data-lg="'+g+'"]:not([disabled])'));});}
+//: A LINE'S PRICE WINDOW NEVER CLOSED BY A READ (Vincent, 2026-12-06: « focus et brouillon stables même si lecture
+//: compte échoue »; the audit of 071404ba: `view.catch → oiAccountUnread → grey → lines → close` destroyed the window
+//: and the price typed): it reads what it acts on again (`price_window`, `check`; its context's `state`) — the account
+//: not read, or its gesture no longer offered, its Confirm held with the reason beside it; the draft stays
 function lines(){var W0=window.oiPriceWindow,m=W0&&W0.current();
-  if(m&&m.hasAttribute("data-line")&&!offered(m.getAttribute("data-line"),m.getAttribute("data-lg")))W0.close();
+  if(m&&m.hasAttribute("data-line"))W0.check();
   [].forEach.call(document.querySelectorAll(".wz[data-line]"),function(w){
     if(!offered(w.getAttribute("data-line"),w.getAttribute("data-lg")))w.remove();});}
 window.oiAccountUnread=function(){if(FROZEN)return;UNREAD=true;grey(true);lines();};
@@ -1638,7 +1648,11 @@ function lineReduce(b,L){var v="0.5",S=lineSheet("Reduce",L,"reduce"),size=Strin
 //: « SET STOP », « MOVE STOP », « MOVE TARGET »: TODAY'S WINDOW, ITS CONTEXT THE LINE'S — its side, its levels from the
 //: price now, its RR on the position's own prices, what each level gives it —; CONFIRM AS THE BLOCK'S (above): the field
 //: as typed, the window closed at once, the line's price carrying the wait
-function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPriceWindow;
+//: A MARKET'S LINE AS DRAWN NOW, ON THE SURFACE ITS BUTTON WAS PRESSED ON
+function lineNow(coin,list){return [].filter.call(document.querySelectorAll(list?'.cpop[data-of="oipos"] .apc[data-coin]':
+  '.apos .apr[data-coin],.posx .apr[data-coin],.posx .apc[data-coin]'),function(x){return x.dataset.coin===coin;})[0]||null;}
+function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPriceWindow,coin0=L.dataset.coin,list0=b.oiList;
+  function now(){var n=lineNow(coin0,list0);return n&&n.querySelector('[data-lg="'+lg+'"]');}
   //: ITS TITLE NAMES THE ASSET (product design review, 2026-11-29: from the bar's list, which position is touched?)
   return {coin:L.dataset.coin,line:L.dataset.coin,side:(L.dataset.coin?L.dataset.coin+" \u00b7 ":"")+(sh?"Short":"Long"),
     mv:function(){return {direction:sh?"short":"long",reference:"price"};},
@@ -1646,6 +1660,16 @@ function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPrice
     at:function(o,k){if(!L.dataset.size||!L.dataset.entry)return "";
       var x=(sh?-1:1)*Math.abs(+L.dataset.size)*(+o.price-(+L.dataset.entry));
       return "<small>At the "+(k==="target"?"Target":"stop")+" "+W0.money(x)+"</small>";},
+    //: THE ESTIMATED P&L AT THE PRICE TYPED (Vincent, 2026-12-06): the position's average entry and its size left, its
+    //: side — gross, whatever the field; nothing without them
+    pnl:function(px,k){var e=+L.dataset.entry,z=Math.abs(+L.dataset.size);
+      return k==="entry"||!(e>0)||!(z>0)||!(px>0)?null:(sh?-1:1)*z*(px-e);},
+    //: WHAT IT ACTS ON (`price_window`, `state`): its line greyed, the account not read; its line or its gesture gone;
+    //: else the position's side, entry, size, stop and Target as its line says them now
+    state:function(){var n=lineNow(coin0,list0);if(n&&n.closest(".oi-view,[inert]"))return "unread";
+      var g=n&&n.querySelector('[data-lg="'+lg+'"]:not([disabled])');if(!g)return "gone";
+      return [n.dataset.dir,n.dataset.entry,n.dataset.size,n.dataset.stop,n.dataset.target].join("|");},
+    back:now,again:function(){var g=now();if(!g)return null;g.click();return W0.current();},
     confirm:function(a){if(!a.field||a.go.disabled||busy())return;W0.close();lineGo(b,L,lg,gesture,a.field);},
     //: ITS LEVEL REMOVED WHERE THE RELAY TAKES IT (Vincent, 2026-11-29; the line's `data-rm`, `relay.line_gestures`)
     remove:/^move_/.test(lg)&&(" "+(L.dataset.rm||"")+" ").indexOf(" "+lg.slice(5)+" ")>=0?{
@@ -1661,6 +1685,20 @@ window.oiBlockRemove=function(key){var P=document.querySelector("#oiprep[data-si
   if(window.oiPriceWindow)oiPriceWindow.close();
   if(P.dataset.kind==="held")return run(row,"remove_"+key,row.dataset.v||null,null,true);
   run(row,"modify",null,{key:key,remove:true},true);};
+//: A ROW'S MENU PLACED ON THE SCREEN, ON A DESKTOP (Vincent, 2026-12-06; `.lgmn`'s CSS): fixed under its button, its
+//: right edge on the button's; above it when the room under is short; never cut by the table nor the panel that
+//: scroll around it — placed again as they move. Still its row's child:
+//: its buttons act on that row alone (`lineOf`). Escape closes it, the focus back on its button
+function menuPlace(m){var n=m.querySelector(".lgmn");if(!n)return;n.style.cssText="";
+  if(!m.open||m.closest(".cpop")||window.innerWidth<900)return;
+  var r=m.querySelector("summary").getBoundingClientRect(),h=n.offsetHeight,w=n.offsetWidth,
+    up=r.bottom+4+h>window.innerHeight-8&&r.top-4-h>=8;
+  n.style.position="fixed";n.style.right="auto";n.style.left=Math.max(8,r.right-w)+"px";n.style.top=(up?r.top-4-h:r.bottom+4)+"px";}
+document.addEventListener("toggle",function(e){var m=e.target;if(m&&m.matches&&m.matches("details.lgm"))menuPlace(m);},true);
+function menusPlace(){[].forEach.call(document.querySelectorAll("details.lgm[open]"),menuPlace);}
+document.addEventListener("scroll",menusPlace,true);window.addEventListener("resize",menusPlace);
+document.addEventListener("keydown",function(e){if(e.key!=="Escape")return;var m=document.querySelector("details.lgm[open]");if(!m)return;
+  m.open=false;var s=m.querySelector("summary");if(s)s.focus();});
 //: A LINE'S MENU (Reduce, Close) CLOSED BY A PRESS ELSEWHERE, AND BY ITS OWN CHOICE
 document.addEventListener("click",function(e){[].forEach.call(document.querySelectorAll("details.lgm[open]"),function(m){
   if(!m.contains(e.target)||e.target.closest("[data-lg]"))m.open=false;});},true);
