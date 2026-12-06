@@ -1,0 +1,7 @@
+#!/bin/sh
+# openinterests-hook-relay: copied by `sh scripts/install_hooks.sh` to <git common dir>/hooks/pre-push, the folder git
+# finds through its own directory, wherever the push is driven from. It runs the hook versioned in the worktree that
+# pushes; a worktree whose branch has no `.githooks/pre-push` yet (it predates the hook) has none.
+top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ -x "$top/.githooks/pre-push" ] || exit 0
+exec "$top/.githooks/pre-push" "$@"

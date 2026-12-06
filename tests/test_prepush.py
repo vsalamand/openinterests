@@ -1,6 +1,7 @@
 """THE PUSH RULE HOLDS FOR EVERY GIT CLIENT, NOT ONLY CLAUDE CODE (Vincent, 2026-12-06: the delivery rules apply
-whatever the harness — Claude Code, Codex, Cursor, a human shell). `sh scripts/install_hooks.sh` points
-`core.hooksPath` at the versioned `.githooks/`; its `pre-push` hands what git gives it — the remote's name and URL as
+whatever the harness — Claude Code, Codex, Cursor, a human shell). `sh scripts/install_hooks.sh` copies a relay
+(`.githooks/relay`) into the clone's own hooks folder; the relay runs the `.githooks/pre-push` of the worktree that
+pushes, which hands what git gives it — the remote's name and URL as
 arguments, the refs pushed on stdin — to `python3 scripts/local_tests.py --pre-push`, which alone decides: a stamped
 tree goes, the tree checked out is controlled on the spot, any other is refused (`tests/test_local_tests.py` proves
 that decision; this file proves the hook reaches it, and that its answer is git's).
@@ -17,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ZERO = "0" * 40
-SHIPPED = ("scripts/install_hooks.sh", ".githooks/pre-push")
+SHIPPED = ("scripts/install_hooks.sh", ".githooks/pre-push", ".githooks/relay")
 #: A STAND-IN FOR `scripts/local_tests.py`: it records what the hook hands it and answers what `answer` says
 STUB = """import json, sys
 from pathlib import Path
@@ -78,7 +79,8 @@ def test_once_installed_the_hook_hands_the_refs_to_local_tests_pre_push_and_its_
 
     done = subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=r, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    assert _git(r, "config", "core.hooksPath", env=env).stdout.strip() == ".githooks"
+    assert _git(r, "config", "core.hooksPath", env=env).stdout.strip() == ""       # nothing relative to a caller
+    assert (r / ".git" / "hooks" / "pre-push").read_text() == (ROOT / ".githooks" / "relay").read_text()
 
     assert _git(r, "push", "origin", "work", env=env).returncode != 0
     got = _called(r)
@@ -93,8 +95,9 @@ def test_once_installed_the_hook_hands_the_refs_to_local_tests_pre_push_and_its_
 
 
 def test_the_hook_answers_the_same_from_a_linked_worktree(tmp_path):
-    """`core.hooksPath` lives in the clone's configuration: one installation covers every worktree, each running the
-    `local_tests.py` of its own checkout."""
+    """The relay lives in the clone's own hooks folder, common to its worktrees: each runs the `.githooks/pre-push`
+    and the `local_tests.py` of its own checkout. A worktree whose branch has no `.githooks/pre-push` (it predates
+    the hook) is not covered until it carries `main`: said in `AGENTS.md`, not hidden."""
     r, remote, env = _repo(tmp_path)
     assert subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=r, env=env, capture_output=True).returncode == 0
     wt = tmp_path / "wt"
@@ -104,6 +107,41 @@ def test_the_hook_answers_the_same_from_a_linked_worktree(tmp_path):
     assert _git(wt, "push", "origin", "other", env=env).returncode != 0
     assert _called(wt)["argv"][0] == "--pre-push" and _called(r) is None
     assert _git(remote, "rev-parse", "--verify", "-q", "refs/heads/other", env=env).returncode != 0
+
+    (wt / ".githooks" / "pre-push").unlink()                             # a branch that predates the hook
+    _answer(wt, 1)
+    assert _git(wt, "push", "-q", "origin", "other", env=env).returncode == 0 and _called(wt) is None
+
+
+def test_a_push_driven_from_another_folder_runs_this_repositorys_hook_never_the_callers(tmp_path):
+    """Opus review of #1637: a relative `core.hooksPath` is resolved from the caller's folder. With `GIT_DIR` and
+    `GIT_WORK_TREE` exported from another repository, the project's hook did not run and the caller's own
+    `.githooks/pre-push` ran in its place. An earlier installation's setting is removed by the new one."""
+    r, remote, env = _repo(tmp_path)
+    assert _git(r, "config", "core.hooksPath", ".githooks", env=env).returncode == 0      # as installed before
+    assert subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=r, env=env, capture_output=True).returncode == 0
+    caller = tmp_path / "caller"
+    (caller / ".githooks").mkdir(parents=True)
+    hook = caller / ".githooks" / "pre-push"
+    hook.write_text("#!/bin/sh\ntouch \"$(dirname \"$0\")/ran\"\n")
+    hook.chmod(0o755)
+    _answer(r, 1)
+    outside = dict(env, GIT_DIR=str(r / ".git"), GIT_WORK_TREE=str(r))
+    got = subprocess.run(["git", "push", "origin", "work:refs/heads/from-outside"], cwd=caller, env=outside,
+                         capture_output=True, text=True)
+    assert got.returncode != 0 and _called(r)["argv"][0] == "--pre-push"
+    assert not (caller / ".githooks" / "ran").exists()
+    assert _git(remote, "rev-parse", "--verify", "-q", "refs/heads/from-outside", env=env).returncode != 0
+
+
+def test_the_installation_leaves_a_hook_that_is_not_its_own(tmp_path):
+    r, _remote, env = _repo(tmp_path)
+    theirs = r / ".git" / "hooks" / "pre-push"
+    theirs.parent.mkdir(exist_ok=True)
+    theirs.write_text("#!/bin/sh\nexit 0\n")
+    done = subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=r, env=env, capture_output=True, text=True)
+    assert done.returncode != 0 and "pre-push" in done.stderr
+    assert theirs.read_text() == "#!/bin/sh\nexit 0\n"
 
 
 def test_the_real_local_tests_takes_what_the_hook_hands_it(tmp_path):

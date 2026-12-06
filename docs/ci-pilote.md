@@ -6,9 +6,10 @@ Le builder met la tête à jour sur la base qu’il va tester et vérifie que le
 `python3 scripts/local_tests.py --base <sha-base>` et les tests nommés par le risque du diff. Pour un parcours
 concerné, il ajoute `--journeys` ou un test de parcours nommé. Il conserve les commandes, les résultats et les
 deux SHA dans le reçu de test. La revue indépendante lit le diff du **même couple**, analyse les cas hors sélection,
-consigne son verdict et identifie sa session. Le relecteur est une session Claude Opus à contexte neuf, distincte de
-celle du builder ; après une correction, il relit le seul delta ; Codex ne fait pas cette revue. Cette règle, comme les
-autres règles de livraison communes à tout harness, s’écrit une fois, dans [`AGENTS.md`](../AGENTS.md).
+consigne son verdict et identifie sa session. Le relecteur est une session à contexte neuf, distincte de celle
+du builder ; après une correction, il relit le seul delta. La revue indépendante avant fusion se fait avec Claude
+Opus. Sonnet est permis pour les relectures intermédiaires de routine pendant l’itération. Codex ne relit pas. Les
+règles de livraison communes à tout harness sont dans [`AGENTS.md`](../AGENTS.md), qui porte la même règle.
 Chief vérifie les reçus de ces sessions et constitue le fichier de preuve. Les champs du fichier permettent de
 vérifier le lien entre les deux reçus et la PR. L’autorité des reçus vient de Chief et de sa lecture des sources.
 
@@ -50,12 +51,13 @@ Chaque fusion dans `main` périme la paire des autres PR prêtes. Le builder act
 locale sur la nouvelle paire. Le relecteur compare ensuite le changement de la PR avant et après :
 
 ```sh
-git diff <ancienne-base>...<ancienne-tête> | git patch-id --stable
-git diff <nouvelle-base>...<nouvelle-tête> | git patch-id --stable
+git diff <ancienne-base>...<ancienne-tête> | git patch-id --verbatim
+git diff <nouvelle-base>...<nouvelle-tête> | git patch-id --verbatim
 ```
 
-Le premier champ de chaque ligne est l’identifiant du changement. S’il est le même, la PR apporte exactement le même
-changement sur la nouvelle base : le relecteur approuve la nouvelle paire sans relire, et son reçu cite les deux
+Le premier champ de chaque ligne est l’identifiant du changement. `--verbatim` compare à l’octet près : les autres
+modes ignorent les espaces et donneraient le même identifiant à une ligne Python passée sous un autre bloc. S’il est
+le même, la PR apporte exactement le même changement sur la nouvelle base : le relecteur approuve la nouvelle paire sans relire, et son reçu cite les deux
 paires et l’identifiant commun. S’il diffère, il relit le seul delta
 (`git range-diff <ancienne-base>..<ancienne-tête> <nouvelle-base>..<nouvelle-tête>`), puis approuve la nouvelle paire.
 L’identifiant ne dit rien de ce que `main` a apporté entre les deux bases : c’est la preuve locale rejouée sur la

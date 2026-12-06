@@ -7,9 +7,11 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
 
     sh scripts/install_hooks.sh
 
-It points git at `.githooks/`, for the clone and all its worktrees. Whatever the harness, `pre-push` then runs
-`scripts/local_tests.py --pre-push`: a stamped tree goes, the tree checked out is controlled on the spot, any other is
-refused. Orca installs it when it creates a workspace (`orca.yaml`); any other clone runs it by hand, once.
+It copies a relay into the clone's own hooks folder, shared by its worktrees. Whatever the harness, a push then runs
+the `.githooks/pre-push` of the worktree that pushes, hence `scripts/local_tests.py --pre-push`: a stamped tree goes,
+the tree checked out is controlled on the spot, any other is refused. Orca runs the installation when it creates a
+workspace (`orca.yaml`); any other clone runs it by hand. A worktree whose branch predates `.githooks/` has no hook
+yet: rebase it on `main`, or merge `main` into it.
 
 ## The loop
 
@@ -17,12 +19,9 @@ refused. Orca installs it when it creates a workspace (`orca.yaml`); any other c
   from a mock-up Vincent has validated, before any screen code.
 - At each correction: reproduce the defect with the shortest test that can fail, fix, run that test again. After a
   failure, reproduce the exact case before running a larger selection again.
-- Before pushing, one command, and no other path to a push:
-
-      python3 scripts/local_tests.py
-
-  It runs the tests the change concerns, in one process at low priority. Green, it stamps the tree under
-  `~/.cache/openinterests/local-green/`; the push hooks let only a stamped tree go.
+- Before pushing, one command, and no other path to a push: `python3 scripts/local_tests.py` (add `--journeys` when the
+  change concerns a journey: the command names those it left out). It runs the tests concerned in one process at low
+  priority and, green, stamps the tree under `~/.cache/openinterests/local-green/`: only a stamped tree is pushed.
 - No GitHub Actions job tests a push or a pull request (`backup.yml` runs daily, `envsync.yml` on a push of
   `deploy/.envsync`; the rest waits for a dispatch). A red test is made deterministic and fixed, not run again.
 - A real Testnet trial is for effects observable at the exchange: combine the gestures on one position and check the
@@ -30,17 +29,16 @@ refused. Orca installs it when it creates a workspace (`orca.yaml`); any other c
 
 ## Review and merge
 
-- One independent review on the ready head and its base, by a fresh Claude Opus session that did not write the change
-  (Sonnet for routine documents and tests: `.claude/agents/`). After a correction, only the delta is read again.
-  Codex does not do this review: where a skill names it, it is an optional second opinion that replaces nothing. The
-  adversarial pass by Fable stays where the repository already requires it (`.claude/skills/qualite/SKILL.md`, §3).
+- The independent review before a merge is done by Claude Opus. Sonnet is allowed for routine intermediate rereads
+  during the iteration. Codex does not review. The reviewer is a fresh session that did not write the change: it reads
+  the ready head and its base, then only the delta after a correction. The adversarial pass by Fable stays where the
+  repository already requires it (`.claude/skills/qualite/SKILL.md`, §3).
 - The only path of a merge, from the trusted clone on the merge machine:
 
       /Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <PR> --proof <file> [--ratified "<his words>" --ratified-head <sha>]
 
-  The proof file names the head, the base, the local test receipt and the review receipt. Its form, what the pull
-  request must say, and the re-approval by `git patch-id` when the base moves: `docs/ci-pilote.md`. `gh pr merge` by
-  hand, `--admin` and a push to `main` are not used; GitHub reserves merges into `main` to the dedicated App.
+  The proof file (head, base, test and review receipts), what the pull request says and the re-approval
+  by `git patch-id` when the base moves: `docs/ci-pilote.md`. No `gh pr merge` by hand, no `--admin`, no push to `main`.
 
 ## What belongs to Vincent
 
@@ -56,5 +54,7 @@ conversation. Claude Code enforces it (`scripts/mainnet_guard.py`); no other har
 
 - 3,000 billed GitHub Actions minutes per month; `python3 scripts/actions_minutes.py budget` before any dispatch.
 - `scripts/local_tests.py` runs on Vincent's Mac only (its `uv` path is fixed), and the stamps live on that machine.
-- The `pre-push` hook gives an earlier answer, no more: it needs `install_hooks.sh`, and `--no-verify` skips it. The
-  merge is the barrier common to every harness, and today it checks the proof's declared verdicts, not the stamp.
+- A receipt is reused only in the environment that wrote it: the first control from another harness (`OI_VPS` is set
+  under Claude Code only) replays the whole selection inside `git push`, 1 to 19 minutes as measured.
+- The hook gives an earlier answer, no more: it needs the installation, and `--no-verify` skips it. The merge is the
+  barrier common to every harness, and today it checks the proof's declared verdicts, not the stamp.
