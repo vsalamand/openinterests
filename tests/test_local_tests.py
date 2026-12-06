@@ -65,13 +65,14 @@ def test_the_references_include_those_that_pin_through_a_helper_alone():
 
 
 def test_one_process_low_priority_the_browser_tests_in_a_run_of_their_own():
-    """Two runs, each test once: every concerned file without its browser tests (`browser`: journeys, render and
-    Playwright, as conftest marks them), then the browser tests of the plan — a red first run stops before the browser's
-    minutes. The plan is read from a collection of the same marks."""
+    """Two runs, each test once: every concerned file without the tests that drive a browser themselves
+    (`drives_browser`, journeys, render), then the browser tests of the plan — a red first run stops before the
+    browser's minutes. The plan is read from a collection of the same marks."""
     cmd = L.command(["tests/test_a.py"], browser=False, extra=[])
-    assert cmd[:3] == ["nice", "-n", "19"] and "-n" not in cmd[3:] and cmd[-1].startswith("not browser and ")
+    assert cmd[:3] == ["nice", "-n", "19"] and "-n" not in cmd[3:] and cmd[-1] == L.FIRST_MARKS
+    assert cmd[-1].startswith("not drives_browser and not journey and not render")
     marks = L.command(["tests/test_a.py"], browser=True, extra=[])[-1]
-    assert marks.startswith("browser and ") and "not retired" in marks and "not sdk_contract" in marks
+    assert marks.startswith("(drives_browser or journey or render) and ") and "not retired" in marks and "not sdk_contract" in marks
     got = L.collection(["tests/test_a.py"])
     assert "--collect-only" in got and got[len(got) - got[::-1].index("-m")] == marks and got[:3] == ["nice", "-n", "19"]
 
@@ -315,6 +316,22 @@ def test_the_plan_is_said_before_it_runs(monkeypatch, capsys):
     assert "test_local_tests.py —" not in out and "--journeys" not in out
 
 
+def test_only_a_test_that_drives_the_browser_is_sampled_every_other_runs():
+    """OPUS REVIEW OF f21b30a1: `tests/conftest.py` marks `browser` every test of a module whose text names Playwright,
+    unit tests riding along (for the nightly lane). Sampled among them, `tests/test_asset_page.py` ran 1 of its 44 tests,
+    its unit tests unrun yet stamped. The plan samples the tests that drive a browser themselves (`drives_browser`: by
+    their code or a fixture, or `journey`, `render`); the first run plays every other — a real collection of the file."""
+    f = "tests/test_asset_page.py"
+    sampled = L.collected([f], L.BROWSER_MARKS)
+    first = L.collected([f], L.command([f], browser=False, extra=[])[-1])
+    every = L.collected([f], "not sdk_contract and not retired")
+    assert sampled and first and set(sampled) | set(first) == set(every) and not set(sampled) & set(first)
+    unit = {f"{f}::test_any_market_of_the_capture_has_its_page_and_no_other", f"{f}::test_a_kept_file_without_volume_still_loads",
+            f"{f}::test_a_market_order_is_placed_by_place_order_too"}
+    assert unit <= set(first), unit - set(first)
+    assert f"{f}::test_the_chart_says_the_candle_s_ohlc_its_change_and_its_volume" in sampled      # a `browser` fixture
+
+
 @pytest.mark.parametrize("code,stdout", [(1, "ERROR collecting\n"), (0, "no id here\n"), (4, "")])
 def test_a_collection_that_cannot_be_read_runs_every_browser_test(monkeypatch, capsys, code, stdout):
     """What cannot be proven replays: an unreadable collection plays every browser test of the concerned files."""
@@ -417,7 +434,7 @@ class Repo:
         start = next(i for i in range(len(cmd)) if cmd[i - 2:i] == ["-m", "pytest"])
         files = cmd[start:cmd.index("-q")]
         marks = cmd[len(cmd) - cmd[::-1].index("-m")]                   # the last `-m`: the marks, not `python -m`
-        self.runs.append((sorted(files), "not browser" not in marks))      # True: a run of browser tests
+        self.runs.append((sorted(files), "not drives_browser" not in marks))      # True: a run of browser tests
         return self.codes.pop(0) if self.codes else self.code
 
     def collect(self, cmd, env):

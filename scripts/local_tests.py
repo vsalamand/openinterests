@@ -15,7 +15,8 @@ THE BROWSER TESTS A CHANGE CONCERNS RUN WITHOUT ASKING (adverse review of 2026-1
 before the merge, a broken screen was found at the Mainnet proof), AND THE FIRST PASS STAYS SHORT (Vincent, 2026-12-06:
 « Non, réduis d'abord la première passe »: every browser test of every concerned file took Assets, #1634, from
 18 min 49 s to 34 to 38 min). Two runs, each test once: every concerned file without its browser tests
-(`-m "not browser"`: journeys, render and Playwright, as `tests/conftest.py` marks them), then, that green, THE PLAN
+(`FIRST_MARKS`: the tests that drive a browser themselves are left out, `drives_browser`, `journey`, `render` — never a
+unit test riding along in a module naming Playwright, which conftest's `browser` counts), then, that green, THE PLAN
 (`browser_plan`), read from a collection of their browser tests: every one of a test file the branch adds or changes
 beyond its tests (a helper, an import, a statement: `changed_tests`); the tests it changes; and one test of the rest of
 each concerned file, the lowest of a stable hash of the tree and the test's id — another tree, another test. Each file is
@@ -366,8 +367,12 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
 SAID = 3
 #: PYTEST'S EXIT WHEN IT COLLECTED NO TEST
 NONE = 5
-#: THE BROWSER TESTS (journeys, render, Playwright: `tests/conftest.py` marks them `browser` from the code)
-BROWSER_MARKS = "browser and not sdk_contract and not retired"
+#: THE BROWSER TESTS THE PLAN SAMPLES: those that drive a browser themselves (`drives_browser`, set by `tests/conftest.py`
+#: from their code or a fixture), journeys and render — never a unit test riding along in a module that names Playwright,
+#: which `browser` counts (Opus review of f21b30a1: 1 of 44 tests of `tests/test_asset_page.py` ran)
+BROWSER_MARKS = "(drives_browser or journey or render) and not sdk_contract and not retired"
+#: EVERY OTHER TEST: the first run
+FIRST_MARKS = "not drives_browser and not journey and not render and not sdk_contract and not retired"
 
 
 def changed_tests(old: "str | None", new: "str | None") -> "set | None":
@@ -425,15 +430,26 @@ def browser_plan(ids: dict, changes: dict, seed: str) -> dict:
     return plan
 
 
-def collection(files: list) -> list:
-    """The browser tests of `files`, collected: their ids, one per line (`-q`)."""
+def collection(files: list, marks: str = BROWSER_MARKS) -> list:
+    """The tests of `files` these marks keep, collected: their ids, one per line (`-q`)."""
     return ["nice", "-n", "19", str(UV), "run", "--python", "3.12", *WITH, "python", "-m", "pytest", *files,
-            "-q", "--collect-only", "-p", "no:cacheprovider", "-m", BROWSER_MARKS]
+            "-q", "--collect-only", "-p", "no:cacheprovider", "-m", marks]
 
 
 def pytest_collect(cmd: list, env: dict) -> tuple:
     got = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
     return got.returncode, got.stdout or ""
+
+
+def _ids(out: str, files: list) -> list:
+    return [line.strip() for line in out.splitlines()
+            if line.strip().partition("::")[1] and line.strip().partition("::")[0] in files]
+
+
+def collected(files: list, marks: str) -> list:
+    """The ids of the tests of `files` these marks keep (a real collection)."""
+    code, out = pytest_collect(collection(files, marks), dict(os.environ))
+    return _ids(out, files) if code == 0 else []
 
 
 def plan_of(files: list, changes: dict, seed: str) -> "tuple[dict | None, str]":
@@ -445,10 +461,8 @@ def plan_of(files: list, changes: dict, seed: str) -> "tuple[dict | None, str]":
     if code == NONE:
         return {}, ""
     ids = {}
-    for line in out.splitlines():
-        f, sep, _ = line.strip().partition("::")
-        if sep and f in files:
-            ids.setdefault(f, []).append(line.strip())
+    for t in _ids(out, files):
+        ids.setdefault(t.partition("::")[0], []).append(t)
     if code != 0 or not ids:
         return None, f"the collection exited {code} with {sum(map(len, ids.values()))} test id(s) read"
     return browser_plan(ids, changes, seed), ""
@@ -489,7 +503,7 @@ def reasons(files: list, paths: list, graph) -> dict:
 def command(files: list, *, browser: "bool | None", extra: list) -> list:
     """pytest on one process, low priority: `browser` false, the files without their browser tests; true, the browser
     tests named (ids of the plan, or files); None, a re-pin's run, as before lot C (no journey, no render)."""
-    marks = {True: BROWSER_MARKS, False: "not browser and not sdk_contract and not retired",
+    marks = {True: BROWSER_MARKS, False: FIRST_MARKS,
              None: "not sdk_contract and not retired and not render and not journey"}[browser]
     return ["nice", "-n", "19", str(UV), "run", "--python", "3.12", *WITH,
             "python", "-m", "pytest", *files, "-q", "-p", "no:cacheprovider", "-m", marks, *extra]

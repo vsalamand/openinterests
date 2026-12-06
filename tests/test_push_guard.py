@@ -83,7 +83,7 @@ def test_the_browser_tests_of_the_concerned_files_run_after_the_others(monkeypat
     monkeypatch.setattr(lt.subprocess, "run", lambda cmd, **k: ran.append(cmd) or subprocess.CompletedProcess(cmd, 0))
     assert lt.main([]) == 0
     marks = {c[len(c) - 1 - c[::-1].index("-m") + 1]: [f for f in c if f.startswith("tests/")] for c in ran}
-    first = marks.pop("not browser and not sdk_contract and not retired")
+    first = marks.pop(lt.FIRST_MARKS)
     assert first == ["tests/test_a_journey.py", "tests/test_b.py", "tests/test_c_journey.py"]
     (second,) = marks.values()
     assert second[:2] == ids[:2] and len(second) == 3 and second[2] in ids[2:]
