@@ -46,7 +46,8 @@ def test_a_forced_risk_sizes_and_above_the_max_its_sheet_stays_reachable(tmp_pat
     assert "200 AVAX" in s.desk.asset_page("avax", "0")                       # 40 / 0.2, under the capital's 980
     s.desk.prepare("AVAX", {"risk": "150"})
     page = s.desk.asset_page("avax", "0")
-    assert '<button type="button" class="go" disabled>Max $100</button>' in page and 'data-sheet="oirisk"' in page
+    #: SAID UNDER THE SIZE ROW (mock-up 1796555864-7b22, C8, GO of 2026-12-06), « Place order » greyed at its place
+    assert '<span class="szw">Max $100</span>' in page and '<button type="button" class="go" disabled>Place order</button>' in page and 'data-sheet="oirisk"' in page
 
 
 def test_no_volatility_the_order_is_sized_and_open(tmp_path, monkeypatch, sdk_types):

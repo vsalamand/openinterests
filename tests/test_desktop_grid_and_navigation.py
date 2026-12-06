@@ -400,9 +400,12 @@ def test_the_ticket_s_insufficient_margin_says_its_platform_behind_its_i(tmp_pat
     _no_profile(s)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "risk": "300"})
     page = s.desk.asset_page("avax", "0")
-    assert re.search(r'<button type="button" class="go" disabled>Insufficient margin</button><button type="button" '
+    #: SAID WHERE THE SIZE IS DECIDED (mock-up 1796555864-7b22, C8, GO of 2026-12-06): under the Size row, its ⓘ with it,
+    #: « Reset size » beside it; « Place order » greyed at its place
+    assert re.search(r'<div class="szx" role="status"><span class="szw">Insufficient margin<button type="button" '
                      r'class="oii" aria-label="More" data-tip="Available to trade \$[\d,.]+ · \$[\d,.]+ '
                      r'needed at \d+×">', page)
+    assert '<button type="button" class="go" disabled>Place order</button>' in page
 
 
 # -- round 3 ---------------------------------------------------------------------------------------------------------
@@ -435,12 +438,13 @@ def test_the_ticket_s_margin_i_opens_its_tip_and_leaves_the_button_its_width(wid
     files = {"index.html": _short_ticket(tmp_path), **ui.assets()}
     with sync_playwright() as pw:
         b, p = _page(pw, width, files)
+        #: THE REFUSAL UNDER THE SIZE ROW (C8, GO of 2026-12-06), its ⓘ with it; the button keeps its row
         row = p.locator("#oiprep .decide .row2")
-        go, i = row.locator(".go"), row.locator(".oii")
-        assert go.inner_text() == "Insufficient margin"
+        go, i = row.locator(".go"), p.locator("#oiprep .szx .oii")
+        assert go.inner_text() == "Place order" and p.locator("#oiprep .szx .szw").inner_text() == "Insufficient margin"
         gb, ib, rb = go.bounding_box(), i.bounding_box(), row.bounding_box()
         assert ib["width"] <= 28 and ib["height"] <= 28
-        assert gb["width"] >= rb["width"] - ib["width"] - 12                     # the button keeps the row
+        assert gb["width"] >= rb["width"] - 1                                    # the button keeps the row
         i.click()
         tip = p.locator(".oitip")
         assert tip.count() == 1 and re.match(r"Available to trade \$1,\d{3}\.\d\d · \$", tip.inner_text())
@@ -550,7 +554,7 @@ def test_the_ticket_s_tip_closes_when_another_control_opens(width, tmp_path, sdk
     files = {"index.html": _short_ticket(tmp_path), **ui.assets()}
     with sync_playwright() as pw:
         b, p = _page(pw, width, files)
-        p.locator("#oiprep .decide .oii").click()
+        p.locator("#oiprep .szx .oii").click()
         assert p.locator(".oitip").count() == 1
         p.locator('#oiprep [data-menu="entry"]').click()
         assert p.locator(".oitip").count() == 0

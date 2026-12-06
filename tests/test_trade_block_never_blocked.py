@@ -68,7 +68,8 @@ def test_the_free_margin_short_the_button_says_it(tmp_path, sdk_types):
     _no_profile(s)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "risk": "300"})
     page = s.desk.asset_page("avax", "0")
-    assert "1500 AVAX" in page and '<button type="button" class="go" disabled>Insufficient margin</button>' in page
+    #: SAID UNDER THE SIZE ROW (mock-up 1796555864-7b22, C8, GO of 2026-12-06), « Place order » greyed at its place
+    assert "1500 AVAX" in page and '<span class="szw">Insufficient margin<button' in page and '<button type="button" class="go" disabled>Place order</button>' in page
 
 
 def test_without_a_drawdown_the_size_is_the_stop_s_and_the_capital_s_and_the_pill_shows(tmp_path, sdk_types):

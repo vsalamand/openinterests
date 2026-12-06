@@ -1264,6 +1264,9 @@ function lines(){var W0=window.oiPriceWindow,m=W0&&W0.current();
 //: gestures on figures not known greyed as before, a price typed kept, its Confirm greyed without a word (rule 9)
 function banner(on){var b=document.getElementById("oiunread");if(!on){if(b)b.remove();return;}if(b)return;
   var t=document.querySelector(".wrap>.top")||document.querySelector(".top");if(!t)return;
+  //: THE WAY BACK KEPT ON THE TOP LINE (Vincent, 2026-10-20): a detail page's back button follows the bar, lifted onto
+  //: it (`margin-top:-48px`, the same selector) from the head of its content; the banner goes after it, never between
+  t=document.querySelector("body.detail :not(.brow)>.backbtn")||t;
   b=document.createElement("div");b.id="oiunread";b.className="abnr";b.setAttribute("role","status");
   b.innerHTML="<span>The account could not be read</span>";t.insertAdjacentElement("afterend",b);}
 window.oiAccountUnread=function(){if(FROZEN)return;UNREAD=true;grey(true);banner(true);lines();};

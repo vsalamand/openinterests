@@ -97,11 +97,12 @@ def test_a_market_s_size_typed_stays_as_the_book_moves(tmp_path, monkeypatch, sd
         assert D(moved["risk_usd"]) == (D(moved["qty"]) * abs(D(moved["limit_px"]) - D("10"))).quantize(D("0.01"))
 
 
-def test_a_size_whose_risk_is_above_the_max_loss_is_refused_by_its_button(tmp_path, monkeypatch, sdk_types):
+def test_a_size_whose_risk_is_above_the_max_loss_is_refused_at_its_field(tmp_path, monkeypatch, sdk_types):
     s = prepared(tmp_path, monkeypatch)
     s.desk.prepare("AVAX", {"size": "600"})                                     # 600 × 0.2 = $120 > $100
     page = s.desk.asset_page("avax", "0")
-    assert '<button type="button" class="go" disabled>Max $100</button>' in page
+    #: SAID UNDER THE SIZE ROW (mock-up 1796555864-7b22, C8, GO of 2026-12-06), « Place order » greyed at its place
+    assert '<span class="szw">Max $100</span>' in page and '<button type="button" class="go" disabled>Place order</button>' in page
     #: THE SIZE STAYS REACHABLE TO CORRECT IT, as typed, as Risk
     assert attrs(page, "oiszi")["v0"] == "600" and 'value="600"' in page and 'data-sheet="oirisk"' in page
 
@@ -112,7 +113,9 @@ def test_a_size_above_the_trading_capital_is_refused_never_shrunk_in_silence(tmp
     s.desk.prepare("AVAX", {"size": "1000"})                                    # $10,200 > $10,000
     st = s.desk.asset("AVAX")
     assert st["why"] == "Max $10,000" and not (st["figures"] or {}).get("quote")
-    assert '<button type="button" class="go" disabled>Max $10,000</button>' in s.desk.asset_page("avax", "0")
+    page = s.desk.asset_page("avax", "0")
+    #: SAID UNDER THE SIZE ROW (mock-up 1796555864-7b22, C8, GO of 2026-12-06), « Place order » greyed at its place
+    assert '<span class="szw">Max $10,000</span>' in page and '<button type="button" class="go" disabled>Place order</button>' in page
 
 
 def test_without_a_risk_set_a_size_typed_sizes_the_order(tmp_path, sdk_types):
@@ -221,10 +224,11 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
         assert not p.is_enabled("#oiprep .go") and p.input_value("#oiszi") == bad, bad
     _type(p, "255")
     assert p.is_enabled("#oiprep .go")
-    #: ABOVE THE MAX LOSS, THE BUTTON SAYS IT, the field kept as typed to correct it — never a line added
+    #: ABOVE THE MAX LOSS, SAID UNDER THE SIZE ROW (mock-up 1796555864-7b22, C8, GO of 2026-12-06), the field kept as
+    #: typed to correct it, the button greyed — never a ticket row added
     _type(p, "600")
     p.press("#oiszi", "Enter")
-    p.wait_for_function("() => /Max \\$100/.test(document.querySelector('#oiprep .go').textContent)")
+    p.wait_for_function("() => /Max \\$100/.test((document.querySelector('#oiprep .szx .szw') || {}).textContent || '')")
     assert not p.is_enabled("#oiprep .go") and p.input_value("#oiszi") == "600"
     assert 'class="why"' not in p.inner_html("#oiprep")
     _type(p, "255")
