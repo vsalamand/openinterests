@@ -12,7 +12,7 @@ import pytest
 
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
-SPEC = importlib.util.spec_from_file_location("testnet_trial", Path(__file__).parents[1] / "scripts/machine/testnet_trial.py")
+SPEC = importlib.util.spec_from_file_location("testnet_trial", Path(__file__).parents[1] / "scripts" / "machine" / "testnet_trial.py")
 trial = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(trial)
 
@@ -233,7 +233,7 @@ def test_the_script_runs_as_the_vps_runs_it_without_an_import_path(tmp_path):
     import os
     import subprocess
     import sys
-    script = Path(__file__).parents[1] / "scripts/machine/testnet_trial.py"
+    script = Path(__file__).parents[1] / "scripts" / "machine" / "testnet_trial.py"
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "HL_ACCOUNT_ADDRESS", "HL_AGENT_KEY")}
     env["OI_NETWORK"] = "testnet"
     got = subprocess.run([sys.executable, "-I", str(script), "modify-attached"], cwd=tmp_path, env=env,

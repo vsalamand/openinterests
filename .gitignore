@@ -68,3 +68,6 @@ data/executor_*.jsonl
 
 # Playwright MCP session logs and page snapshots (local tool output, never committed)
 .playwright-mcp/
+
+# Local captures and run logs at the root (tmp/ held six by mistake until 2026-12-06), never committed
+/tmp/

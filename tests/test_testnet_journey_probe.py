@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("testnet_journey_probe", REPO / "scripts/signer/testnet_journey.py")
+_spec = importlib.util.spec_from_file_location("testnet_journey_probe", REPO / "scripts" / "signer" / "testnet_journey.py")
 J = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(J)
 
@@ -90,7 +90,7 @@ def test_the_real_run_sends_nothing_without_the_go():
     (mark,) = [m for m in J.test_testnet_journey.pytestmark if m.name == "skipif"]
     if not (J.APP and J.GO) or J.DRY:
         assert mark.args[0] is True
-    assert "send=testnet_exchange" in (REPO / "scripts/signer/testnet_journey.py").read_text()
+    assert "send=testnet_exchange" in (REPO / "scripts" / "signer" / "testnet_journey.py").read_text()
 
 
 # -- the gesture, its page and its signer doubled -------------------------------------------------------------------

@@ -8,15 +8,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _load(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+def _load(file):
+    spec = importlib.util.spec_from_file_location(Path(file).stem, ROOT / "scripts" / file)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
 def test_every_mainnet_gesture_printed_passes_the_guard_without_a_click(monkeypatch, tmp_path):
-    deliver, guard = _load("deliver"), _load("mainnet_guard")
+    deliver, guard = _load("deliver.py"), _load("mainnet_guard.py")
     sha = "3131a32c344beb3533700d0f80df910d428ee832"
     monkeypatch.setattr(guard, "on_main", lambda s: s == sha)
     printed = deliver.gestures(sha, Path.home() / ".cache" / "openinterests" / f"oi-{sha}.bundle")
@@ -31,7 +31,7 @@ def test_the_printed_checks_read_mainnet_s_incidents_through_inspect(monkeypatch
     """Vincent's objection on 6f1bc041 (2026-11-30): « Le message généré par `deliver.py` renvoie encore vers le contrôle
     d'incidents qui lit Testnet par défaut. » The checks after the swap name `inspect` — its exact gesture, which the
     guard lets pass — never a bare incident check."""
-    deliver, guard = _load("deliver"), _load("mainnet_guard")
+    deliver, guard = _load("deliver.py"), _load("mainnet_guard.py")
     sha = "3131a32c344beb3533700d0f80df910d428ee832"
     printed = deliver.gestures(sha, Path("/tmp/x.bundle"))
     assert "incidents.py check" not in printed
@@ -41,7 +41,7 @@ def test_the_printed_checks_read_mainnet_s_incidents_through_inspect(monkeypatch
 
 
 def test_a_commit_outside_main_is_never_installed_by_the_printed_gestures(monkeypatch, tmp_path):
-    deliver, guard = _load("deliver"), _load("mainnet_guard")
+    deliver, guard = _load("deliver.py"), _load("mainnet_guard.py")
     sha = "f" * 40
     monkeypatch.setattr(guard, "on_main", lambda s: False)
     printed = deliver.gestures(sha, Path("/tmp/x.bundle"))
@@ -55,7 +55,7 @@ def test_the_bundle_starts_from_a_commit_served_never_from_one_only_proven(monke
     (`deliver.py --served`, its delivery log), never a proof alone."""
     import json
     import subprocess
-    deliver = _load("deliver")
+    deliver = _load("deliver.py")
     repo = tmp_path / "r"
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     shas = []

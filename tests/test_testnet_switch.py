@@ -24,16 +24,16 @@ ADDRESS = "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7"
 NOW_MS = 1_800_000_000_000
 
 
-def _load(name):
+def _load(file):
     sys.path.insert(0, str(ROOT / "scripts" / "machine"))
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "machine" / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(Path(file).stem, ROOT / "scripts" / "machine" / file)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
 
 
-P = _load("switch_preflight")
-SIGNER = _load("signer_server")
+P = _load("switch_preflight.py")
+SIGNER = _load("signer_server.py")
 
 
 def _committed():
@@ -255,7 +255,7 @@ def test_the_operator_is_the_trader_s_account(tmp_path):
 
 
 def _backup(tmp_path, *, state=True):
-    sb = _load("state_backup")
+    sb = _load("state_backup.py")
     root = tmp_path / "state"
     if state:
         _trader(root / "momentum-breakout")

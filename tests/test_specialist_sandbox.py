@@ -139,7 +139,7 @@ def _sur_le_vps():
 
 @pytest.mark.skipif(not _sur_le_vps(), reason="the confinement is measured on the VPS, as root")
 def test_on_the_vps_each_attack_is_stopped_with_its_property_and_succeeds_without_it():
-    chemin = Path(__file__).resolve().parents[1] / "scripts/machine/sandbox_probe.py"
+    chemin = Path(__file__).resolve().parents[1] / "scripts" / "machine" / "sandbox_probe.py"
     spec = importlib.util.spec_from_file_location("sandbox_probe", chemin)
     sonde = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sonde)
