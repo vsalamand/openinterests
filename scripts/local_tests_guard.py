@@ -278,8 +278,135 @@ def cut(command: str) -> "str | None":
     return None
 
 
+RECEIPTS = ("The receipts under ~/.cache/openinterests/local-green are written by `python3 scripts/local_tests.py` "
+            "alone (Opus review of #1640, m2; Vincent, 2026-12-07): the merge guard trusts them. Read them with ls, cat, "
+            "jq, grep, stat or find, nothing else in the same command; write nothing beside them.")
+
+#: WHAT NAMES THE RECEIPTS, or may (in doubt): the folder, the script's own names for it and its writer, a glob or a
+#: variable into the cache folder, the cache folder itself or its parent as a `cd`'s target
+#: The paths in any case (Chief's Opus review of 8826d632, C1: APFS ignores case, `~/.cache/openinterests/LOCAL-GREEN`
+#: is the receipts' folder on this Mac); the script's own names in Python's, whose case counts
+NAMES_RECEIPTS = re.compile(
+    r"\bSTAMPS\b|\bstamp\s*\(|\breceipt_of\b|(?i:local[-_ ]?green|\.cache/openinterests/[^/\s'\"]*[*?\[$`]"
+    r"|\.cache(?:/openinterests)?/?(?=$|[\s'\";&|)])|\.cache/[^\s'\"]*\.\.|\.\./[^\s'\"]*(?:local|[*?\[]))")
+#: A `cd` INTO THE CACHE FOLDER, THEN A `cd` UP OUT OF IT (security review of 645f368e): the receipts' parent reached
+#: — the cache folder as a `cd`'s target, never as a program's path (Opus review of 1edc0a6d, 1: `~/.cache/openinterests/
+#: venv312/bin/python …; cd ..` was refused)
+CD_UP = re.compile(r"\b(?:cd|pushd)\s+[^;&|\n]*(?i:\.cache/openinterests)\b.*\b(?:cd|pushd)\s+[^;&|\n]*\.\.", re.S)
+#: WHAT ONLY READS, its output to the terminal or a pipe (a redirection is read apart)
+READS = {"ls", "cat", "head", "tail", "wc", "stat", "jq", "grep", "egrep", "fgrep", "rg", "file", "diff", "cmp",
+         "sha256sum", "shasum", "du", "echo", "printf", "test", "[", "true", "false", "cd", "pushd", "popd", "realpath",
+         "readlink", "basename", "dirname", "date"}
+#: `find` READS, unless one of these runs, deletes or writes
+FIND_WRITES = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
+#: git's AND gh's SUBCOMMANDS that write nothing here (`--output` refused apart): a message may name the receipts
+GIT_READS = {"log", "show", "diff", "status", "grep", "commit", "rev-parse", "ls-files", "ls-tree", "cat-file", "branch"}
+GH_READS = {"pr", "issue"}
+#: THE OPTIONS BEFORE git's OR gh's SUBCOMMAND THAT KEEP IT A READING (security review of 30473537: `git -c core.pager=…`
+#: runs a command): any other, refused
+FRONT = {"-C": 2, "-R": 2, "--repo": 2, "--no-pager": 1, "-P": 1}
+#: OPTIONS THAT MAKE A READING PROGRAM RUN ANOTHER ONE (`rg --pre`) or write a file (`--output`)
+RUNS_OR_WRITES = re.compile(r"--(pre|pre-glob|output|ext-diff|textconv|exec-path|config-env)\b")
+#: THE SAME OPTIONS OF git'S, BY ANY PREFIX git ACCEPTS (`--op…`, `--ou…`, `--ex…`, `--textc…`, `--conf…`)
+GIT_PREFIXED = re.compile(r"--(op|ou|ex|textc|conf)")
+#: A REDIRECTION THAT WRITES NO FILE: to the terminal's streams, or nowhere
+HARMLESS = re.compile(r"&\d|/dev/null|/dev/std(out|err)")
+
+
+def _substitutions(command: str) -> list:
+    """The text of each `$(…)`, `<(…)`, `>(…)` and backquoted command, nested ones included (quotes not read: in doubt,
+    more text, never less)."""
+    out, starts = [], []
+    for k, c in enumerate(command):
+        if c == "(" and k and command[k - 1] in "$<>" and not command[k + 1:k + 2] == "(":
+            starts.append(k + 1)
+        elif c == "(":
+            starts.append(None)
+        elif c == ")" and starts:
+            at = starts.pop()
+            if at is not None:
+                out.append(command[at:k])
+    return out + re.findall(r"`([^`]*)`", command)
+
+
+def _writes_a_file(stage: list) -> bool:
+    """A redirection of this stage writes a file (`>`, `>>`, `>|`, `&>`, `2>`, `<>`), its target joined or next; a `>`
+    inside a word (`cat r>~/…`, stuck to the word before it: Opus review of 645f368e, 1) is one, in doubt."""
+    for k, t in enumerate(stage):
+        m = re.fullmatch(r"(?:\d*|&)(?:>>?|>\||<>)(.*)", t)
+        if m:
+            target = m.group(1) or (stage[k + 1] if k + 1 < len(stage) else "")
+            if not HARMLESS.fullmatch(target):
+                return True
+        elif ">" in t:
+            return True
+    return False
+
+
+def _only_reads(stage: list) -> bool:
+    """This stage runs a program that only reads (`READS`, `find` without its writing actions, git's and gh's reading
+    subcommands), with no option that runs another program or writes a file, and writes no file by a redirection.
+    `scripts/local_tests.py` never takes a receipt's path: a Python naming the receipts is refused, whatever it runs."""
+    if _writes_a_file(stage):
+        return False
+    i = _program(stage)
+    if i is None:
+        return False                                        # an assignment alone: its value used later, unread here
+    name = stage[i].rsplit("/", 1)[-1]
+    #: A VARIABLE SET FOR THE PROGRAM (`GIT_PAGER=…`, `env GIT_EXTERNAL_DIFF=…`) may make it run another: in doubt, no
+    if any(re.match(r"\w+=", t) for t in stage[:i]) or any(RUNS_OR_WRITES.match(t) for t in stage[i + 1:]):
+        return False
+    if name == "find":
+        return not FIND_WRITES & set(stage[i + 1:])
+    if name in ("git", "gh"):
+        j = i + 1
+        while j < len(stage) and stage[j].startswith("-"):
+            if stage[j] not in FRONT:
+                return False
+            j += FRONT[stage[j]]
+        #: `git grep -O<program>` runs it on the files found; git takes a long option by any unique prefix (`--open=`,
+        #: `--outp=`, `--ext`: Opus review of 1edc0a6d, 3)
+        if name == "git" and any(t.startswith("-O") or GIT_PREFIXED.match(t) for t in stage[j + 1:]):
+            return False
+        return j < len(stage) and stage[j] in (GIT_READS if name == "git" else GH_READS)
+    return name in READS
+
+
+def receipts(command: str) -> "str | None":
+    """Why this command may write a receipt by hand, or None. A command naming the receipts (`NAMES_RECEIPTS`, a
+    heredoc's body included) goes only when each stage that names them, and each one after a `cd` into them, only reads
+    (`_only_reads`); a command substituted (`$(…)`, backquotes) that names them, or a command that cannot be read,
+    never goes."""
+    try:
+        stages = [s for p in _split(_tokens(command)) for s in p]
+    except ValueError:
+        stages = None
+    #: THE TEXT, AND ITS WORDS AS THE SHELL GIVES THEM, quotes and escapes removed (`local-gr""een`: security review of
+    #: 30473537)
+    if not NAMES_RECEIPTS.search(command) and not CD_UP.search(command) \
+            and not any(NAMES_RECEIPTS.search(t) for s in stages or [] for t in s):
+        return None
+    if stages is None or any(NAMES_RECEIPTS.search(s) for s in _substitutions(command)):
+        return RECEIPTS
+    inside = seen = cache = False
+    for stage in stages:
+        i = _program(stage)
+        moves = i is not None and stage[i] in ("cd", "pushd")
+        inside = inside or (moves and any(NAMES_RECEIPTS.search(t) or (cache and ".." in t) for t in stage[i + 1:]))
+        cache = cache or (moves and any(".cache" in t.lower() for t in stage[i + 1:]))
+        named = inside or any(NAMES_RECEIPTS.search(t) for t in stage)
+        seen = seen or named
+        if named and not _only_reads(stage):
+            return RECEIPTS
+    #: NAMED IN THE TEXT, BY NO STAGE READ (`local_tests.stamp(…)` in a heredoc's body, its parenthesis read as the
+    #: shell's): in doubt, refused
+    return None if seen else RECEIPTS
+
+
 def refused(command: str) -> "str | None":
     """Why this shell command is refused here, or None."""
+    if receipts(command):
+        return RECEIPTS
     if cut(command):
         return CUT
     for tokens in (stage for stages in _pipelines(command) for stage in stages):

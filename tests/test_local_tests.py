@@ -82,6 +82,52 @@ def test_a_file_is_also_selected_by_its_full_path_its_parts_its_dotted_name_and_
     assert "tests/test_name_only.py" not in L.concerned(["src/openinterests/app.py"], tests_dir=t)
 
 
+def test_a_data_file_of_src_concerns_the_tests_of_the_module_that_reads_it_not_its_whole_package(tmp_path):
+    """Opus final review of #1640, m-a: « the package that serves it » tied `plan.schema.json` to 148 test files,
+    `binance_usdm.json` to 141, the signer's `index.html` to 51 — every test importing anything of their package. A file
+    of `src/` that is no Python concerns the tests importing the module of its folder that names it (`record.py` reads
+    `plan.schema.json`); the package only when no module of its folder names it."""
+    t = tmp_path / "tests"
+    t.mkdir()
+    (t / "test_reader.py").write_text("from openinterests.orders import record\n")
+    (t / "test_reader_dotted.py").write_text("import openinterests.orders.record as R\n")
+    (t / "test_sibling.py").write_text("from openinterests.orders import ticket\n")
+    got = L.concerned(["src/openinterests/orders/plan.schema.json"], tests_dir=t)
+    assert {Path(p).name for p in got} == {"test_reader.py", "test_reader_dotted.py"}
+
+
+@pytest.mark.parametrize("data,reader", [("src/openinterests/orders/plan.schema.json", "src/openinterests/orders/record.py"),
+                                         ("src/openinterests/market/binance_usdm.json",
+                                          "src/openinterests/market/binance.py")])
+def test_a_data_file_of_src_is_selected_as_the_module_that_reads_it(data, reader):
+    """Opus review of 645f368e, 3: the reader's own rule (its importers, and the tests reaching it through the helpers of
+    `tests/`), never less — a test reaching the data through another module of the package (`markets_sources`) is the
+    complete proof's, as for a change of the reader itself."""
+    assert set(L.concerned([reader])) <= set(L.concerned([data]))
+
+
+#: THE DATA FILES OF `src/` THE PACKAGE RULE TIED TO MOST OF THEIR PACKAGE'S TESTS (m-a: 148 and 141 on 7742495f). The
+#: signer's `index.html` (52) is tied by its name between quotes, which many tracked files bear: never narrowed here, a
+#: test reaching `LANDING / "index.html"` names it no other way
+DATA_FILES = [("src/openinterests/orders/plan.schema.json", 60), ("src/openinterests/market/binance_usdm.json", 40)]
+
+
+@pytest.mark.parametrize("path,most", DATA_FILES)
+def test_a_data_file_of_src_stays_targeted(path, most):
+    got = L.concerned([path])
+    assert 0 < len(got) <= most, len(got)
+
+
+def test_a_test_of_the_delivery_rules_stays_concerned_by_the_files_it_reads():
+    """Opus final review of #1640, m-b, NOT applied (Opus review of 645f368e, 2): a test of the delivery rules names
+    paths as data, but also reads files by their path — `tests/test_pr_says.py` reads `.claude/settings.json` (every
+    hook script reserved), `tests/test_selector_links.py` checks each of its links exists. Read by its imports alone, a
+    hook added without its reservation was stamped. `NAMES_FILES_AS_DATA` keeps it from aiming at a file (`aimed_at`),
+    never from being concerned by one; the cost is a few more files in a selection."""
+    assert "tests/test_pr_says.py" in L.concerned([".claude/settings.json"])
+    assert "tests/test_selector_links.py" in L.concerned(["scripts/machine/testnet_trial.py"])
+
+
 def test_a_unique_file_name_aims_at_its_file_never_a_shared_one_nor_a_test_of_the_rules(repo):
     """After #1641 the tests of the Mainnet list load their file by its quoted name (`_load("deliver.py")`): a name no
     other tracked file bears aims at its file. A name two files share aims at neither. The tests of the delivery rules
@@ -1320,10 +1366,24 @@ def test_a_test_aimed_at_the_file_runs_and_is_recorded(repo, capsys, text):
 def test_a_deletion_requires_nothing_on_both_sides(repo):
     """Opus final review of #1640, M1, settled by the third way: a deleted file has nothing left to test or check — one
     classification on both sides, so no PR gets a receipt the merge guard then refuses."""
-    repo.base = repo.commit("deliver", {DELIVER: "X = 1\n", "scripts/orphan_tool.py": "X = 1\n"})
+    repo.base = repo.commit("orphan", {"scripts/orphan_tool.py": "X = 1\n"})
     repo.git("update-ref", "refs/heads/main", repo.base)
-    repo.commit("delete them", {DELIVER: None, "scripts/orphan_tool.py": None})
+    repo.commit("delete it", {"scripts/orphan_tool.py": None})
     assert repo.main() == 0 and repo.receipt()["files"] == [] and repo.receipt()["syntax"] == []
+
+
+@pytest.mark.parametrize("renamed", [{}, {"scripts/deliver_v2.py": "X = 1\n"}])
+def test_a_file_of_the_mainnet_list_leaves_the_tree_only_with_the_list_itself(repo, capsys, renamed):
+    """Opus final review of #1640, m-c: `scripts/deliver.py` renamed `scripts/deliver_v2.py` read as a deletion (nothing
+    required) and an addition (its syntax alone) — the new file went to Mainnet with no test aimed at it. A file of
+    `RISKY` deleted while `RISKY` still names it is never stamped: the list changes with it, in this reserved script."""
+    repo.base = repo.commit("deliver", {DELIVER: "X = 1\n",
+                                        "tests/test_deliver.py": f'D = "{DELIVER}"\n\n\ndef test_d():\n    pass\n'})
+    repo.git("update-ref", "refs/heads/main", repo.base)
+    repo.commit("rename", {DELIVER: None, **renamed,
+                           "tests/test_deliver.py":'D = "scripts/deliver_v2.py"\n\n\ndef test_d():\n    pass\n'})
+    assert repo.main() == 1 and not repo.stamped()
+    assert f"{DELIVER} goes to Mainnet" in capsys.readouterr().err
 
 
 def test_a_source_no_test_is_tied_to_is_still_refused_as_on_main(repo, capsys):

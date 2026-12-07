@@ -169,3 +169,132 @@ def test_a_whole_suite_behind_launchers_and_their_values_is_still_refused(comman
 ])
 def test_a_substitution_or_arithmetic_alone_goes(command):
     assert G.refused(command) is None
+
+
+#: THE RECEIPTS ARE WRITTEN BY `scripts/local_tests.py` ALONE (Opus review of #1640, m2: a JSON written by hand under
+#: `local-green` satisfied the merge guard; Vincent, 2026-12-07: « Oui, au prochain lot »). A command that names them
+#: and is no reading — a redirection, tee, cp, mv, install, touch, Python's own code, a heredoc, a launcher, a shell —
+#: is refused; in doubt (a program this guard does not know to only read), refused too
+WRITES = [
+    "echo '{}' > ~/.cache/openinterests/local-green/abc",
+    "printf x >> $HOME/.cache/openinterests/local-green/abc",
+    "echo x >/Users/x/.cache/openinterests/local-green/abc",
+    "echo x | tee ~/.cache/openinterests/local-green/abc",
+    "echo x | tee -a /Users/x/.cache/openinterests/local-green/abc > /dev/null",
+    "cp /tmp/r.json ~/.cache/openinterests/local-green/abc",
+    "mv r.json /Users/x/.cache/openinterests/local-green/",
+    "install -m 644 r ~/.cache/openinterests/local-green/abc",
+    "touch ~/.cache/openinterests/local-green/abc",
+    "ln -sf /tmp/r ~/.cache/openinterests/local-green/abc",
+    "rsync r ~/.cache/openinterests/local-green/",
+    "sed -i '' s/a/b/ ~/.cache/openinterests/local-green/abc",
+    "python3 -c \"import pathlib; pathlib.Path.home().joinpath('.cache/openinterests/local-green/a').write_text('{}')\"",
+    "python3 -c \"import sys; sys.path.insert(0, 'scripts'); import local_tests as L; L.stamp('abc', receipt={})\"",
+    "uv run python -c \"import local_tests; local_tests.STAMPS.joinpath('abc').write_text('{}')\"",
+    "cat > ~/.cache/openinterests/local-green/abc <<'EOF'\n{}\nEOF",
+    "cat <<'EOF' > ~/.cache/openinterests/local-green/abc\n{}\nEOF",
+    "python3 - <<'EOF'\nopen('/Users/x/.cache/openinterests/local-green/abc', 'w').write('{}')\nEOF",
+    "python3 <<'EOF'\nimport local_tests\nlocal_tests.stamp('abc', receipt={})\nEOF",
+    "nice -n 19 cp r ~/.cache/openinterests/local-green/abc",
+    "env X=1 sh -c 'cp r ~/.cache/openinterests/local-green/abc'",
+    "bash -c \"echo {} > ~/.cache/openinterests/local-green/abc\"",
+    "eval \"cp r ~/.cache/openinterests/local-green/abc\"",
+    "d=~/.cache/openinterests/local-green; cp r $d/abc",
+    "export D=$HOME/.cache/openinterests/local-green\ncp r $D/abc",
+    "cd ~/.cache/openinterests/local-green && cp /tmp/r abc",
+    "cd ~/.cache/openinterests && cp /tmp/r local-g*/abc",
+    "cd ~/.cache && cp /tmp/r openinterests/local-green/abc",
+    "cp r ~/.cache/openinterests/local-*/abc",
+    "cp r ~/.cache/openinterests/$D/abc",
+    "dd of=$(echo ~/.cache/openinterests/local-green/abc) if=r",
+    "cp r `echo ~/.cache/openinterests/local-green`/abc",
+    "find ~/.cache/openinterests/local-green -name abc -exec cp /tmp/r {} \\;",
+    "find ~/.cache/openinterests/local-green -name abc -delete",
+    "git show HEAD:r.json > ~/.cache/openinterests/local-green/abc",
+    "git diff --output=/Users/x/.cache/openinterests/local-green/abc",
+    "git worktree add ~/.cache/openinterests/local-green/abc",
+    "xargs -I{} cp {} ~/.cache/openinterests/local-green/ < list",
+    "for f in ~/.cache/openinterests/local-green/*; do cp r $f; done",
+    "rm ~/.cache/openinterests/local-green/abc",
+    "cat ~/.cache/openinterests/local-green/abc > /tmp/copy",            # in doubt: no writing beside a receipt named
+    "sed -n 1,5p ~/.cache/openinterests/local-green/abc",                # in doubt: sed may write (`w`)
+    #: security review of 30473537: a reading program made to run a command, a script of that name elsewhere, the name
+    #: quoted or escaped in pieces, a relative path out of a sibling folder
+    "git -c core.pager='cp r ~/.cache/openinterests/local-green/abc' log",
+    "git --config-env=core.pager=X log ~/.cache/openinterests/local-green",
+    "git --exec-path=/tmp/x log -- ~/.cache/openinterests/local-green",
+    "rg --pre ./cp-into x ~/.cache/openinterests/local-green",
+    "python3 /tmp/x/scripts/local_tests.py ~/.cache/openinterests/local-green/abc",
+    "cp r ~/.cache/openinterests/local-gr\"\"een/abc",
+    "cp r ~/.cache/openinterests/local-gr\\een/abc",
+    "cp r ~/.cache/openinterests/'local-green'/abc",
+    "cd ~/.cache/openinterests/journeys && cp r ../local-gr??n/abc",
+    #: OPUS REVIEW OF 645f368e, 1: a redirection stuck to the word before it, an ordinary form of the shell
+    "printf '%s' '{\"tree\":\"t\"}'>$HOME/.cache/openinterests/local-green/abc",
+    "cat /tmp/r.json>~/.cache/openinterests/local-green/abc",
+    "jq . r>>~/.cache/openinterests/local-green/abc",
+    "cat <<'EOF'>~/.cache/openinterests/local-green/abc\n{}\nEOF",
+    "cd ~/.cache/openinterests/local-green && cat /tmp/r>abc",
+    #: OPUS REVIEW OF 645f368e, 5, and the security review of 645f368e: a reading program made to run another
+    "GIT_PAGER='cp r ~/.cache/openinterests/local-green/abc' git log",
+    "env GIT_EXTERNAL_DIFF=./x git diff ~/.cache/openinterests/local-green",
+    "git grep -Ocp x -- ~/.cache/openinterests/local-green",
+    "git grep --open-files-in-pager=./x a ~/.cache/openinterests/local-green",
+    #: the security review of 645f368e: ANSI-C quoting, a glob of a word starting `local`, a `cd ..` out of a sibling
+    "cp r ~/.cache/openinterests/$'\\x6c'ocal-green/abc",
+    "cp r ~/.cache/openinterests/local*/abc",
+    "cd ~/.cache/openinterests/journeys && cd .. && cp /tmp/r l*n/abc",
+    #: OPUS REVIEW OF 1edc0a6d, 3: git takes a long option by any unique prefix
+    "git grep --open=./x a -- ~/.cache/openinterests/local-green",
+    "git diff --outp=/tmp/x -- ~/.cache/openinterests/local-green",
+    "git diff --ext -- ~/.cache/openinterests/local-green",
+    #: CHIEF'S OPUS REVIEW OF 8826d632, C1: APFS ignores case, `~/.cache/openinterests/LOCAL-GREEN` IS the receipts'
+    #: folder (read on this Mac, 2026-12-07) — absolute, `~`, `$HOME`, relative, every spelling
+    "cp r ~/.cache/openinterests/LOCAL-GREEN/abc",
+    "echo x > $HOME/.CACHE/OpenInterests/Local-Green/abc",
+    "cp r /Users/x/.Cache/openinterests/local-GREEN/abc",
+    "cd ~/.Cache/OpenInterests && cp r Local-G*/abc",
+    "cd ~/.cache/openinterests/LOCAL-GREEN && cp r abc",
+    "cd ~/.CACHE && cp r openinterests/Local_Green/abc",
+    "cd ~/.cache/OPENINTERESTS/journeys && cd .. && cp /tmp/r l*n/abc",
+]
+
+
+@pytest.mark.parametrize("command", WRITES)
+def test_a_command_that_writes_a_receipt_by_hand_is_refused(command):
+    assert G.refused(command) == G.RECEIPTS
+
+
+@pytest.mark.parametrize("command", [
+    "ls -la ~/.cache/openinterests/local-green/",
+    "ls -t ~/.cache/openinterests/local-green | head -3",
+    "cat ~/.cache/openinterests/local-green/abc | jq .files",
+    "jq '.base' ~/.cache/openinterests/local-green/$(git rev-parse HEAD^{tree})",
+    "stat -f %m ~/.cache/openinterests/local-green/abc > /dev/null 2>&1",
+    "find ~/.cache/openinterests/local-green -newer x -name '*' | wc -l",
+    "grep -n STAMPS scripts/local_tests.py",
+    'grep -n "stamp(" scripts/local_tests.py scripts/push_guard.py',
+    "git commit -qm 'Guard: the receipts under local-green, written by local_tests.py alone'",
+    "git log --oneline -3 -- scripts/local_tests.py",
+    "python3 scripts/local_tests.py",
+    "nice -n 19 python3 scripts/local_tests.py --base origin/main > /tmp/log 2>&1",
+    "cp -r ~/.cache/openinterests/journeys/last /tmp/x",
+    "cat ~/.cache/openinterests/revue-1640/REVUE-OPUS.md",
+    "echo ~/.cache/openinterests/local-green",
+    #: a receipt read, its text given to a program on a pipe: that program names no receipt, writes none by name
+    "jq . ~/.cache/openinterests/local-green/abc | python3 -c 'import sys; print(len(sys.stdin.read()))'",
+    "git log --oneline -- ~/.cache/openinterests/local-green",
+    #: OPUS REVIEW OF 1edc0a6d, 1: the cache folder named by a program, then a `cd ..`, never into it
+    "~/.cache/openinterests/venv312/bin/python -m pytest tests/test_x.py > /tmp/log 2>&1; cd ..",
+    "ls ~/.cache/openinterests/revue-1642 && cd .. && ls",
+    "ls -la ~/.cache/openinterests/LOCAL-GREEN/",
+    #: the script's own names stay Python's, whose case counts: a word `stamps` names no receipt
+    "printf 'Stamps of the week\\n' > /tmp/x",
+])
+def test_a_reading_of_the_receipts_and_the_script_that_writes_them_go(command):
+    assert G.refused(command) is None
+
+
+def test_the_hook_refuses_a_receipt_written_by_hand_with_exit_2(capsys):
+    ev = {"tool_name": "Bash", "tool_input": {"command": WRITES[0]}}
+    assert G.hook(io.StringIO(json.dumps(ev))) == 2 and "local_tests.py" in capsys.readouterr().err

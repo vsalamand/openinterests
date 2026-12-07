@@ -57,4 +57,8 @@ conversation. Claude Code enforces it (`scripts/mainnet_guard.py`); no other har
 - A receipt is reused only in the environment that wrote it: the first control from another harness (`OI_VPS` is set
   under Claude Code only) replays the whole selection inside `git push`, 1 to 19 minutes as measured.
 - The hook gives an earlier answer, no more: it needs the installation, and `--no-verify` skips it. The merge is the
-  barrier common to every harness, and today it checks the proof's declared verdicts, not the stamp.
+  barrier common to every harness: it requires the receipt of the head's exact tree (`docs/ci-pilote.md`).
+- The receipts under `~/.cache/openinterests/local-green/` are written by `scripts/local_tests.py` alone. A Claude Code
+  session opened on this repository refuses its own writes there (a deny rule, and `scripts/local_tests_guard.py` for
+  the shell); no other harness does, nor a session opened elsewhere: there a receipt written by hand would fool the
+  merge guard, and it rests on this line.
