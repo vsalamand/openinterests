@@ -647,7 +647,7 @@ function oiLegend(el, c, s, p) {
       var open = lgOpen(), n = window.oiIndShown ? window.oiIndShown().length : 0;
       head.innerHTML = '<span class="olgn"></span><button type="button" class="olgc" aria-expanded="' + open
         + '" aria-label="Legend">' + (n ? '<b>' + n + '</b>' : "") + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>';
-      head.firstChild.textContent = (p.net === "test" ? "Hyperliquid Testnet · " : "Hyperliquid · ") + unit + " · " + (p.tf || "4H");
+      head.firstChild.textContent = (p.net === "test" ? "Hyperliquid Testnet · " : "Hyperliquid · ") + unit + " · " + oiTfLabel(p.tf || "4H");
       body.hidden = !open; inds.hidden = !open; box.classList.toggle("open", open);
     }
     body.innerHTML = '<div class="' + cls + '"><span class="ohl">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " </span>C " + f(b.close)
@@ -1146,6 +1146,8 @@ TIMEFRAMES = (("15M", "15m", 900), ("1H", "1h", 3600), ("4H", "4h", 14400), ("1D
 SWITCH_JS = r"""
 //: A UNIT'S WORD ON THE CHART (« 1H », « 1D »): its button's `data-w`, else its text
 function oiTfWord(b) { return (b.dataset && b.dataset.w) || b.textContent; }
+//: AND ITS LABEL IN THE BAR'S WORDS (the legend, as TradingView's: « 1h », « D »)
+function oiTfLabel(w) { return {"1D": "D", "1W": "W"}[w] || String(w).toLowerCase(); }
 //: THE CHART'S TYPE (framing 88, lot 2; TradingView's Bars, Candles, Line, Area — the four Lightweight Charts draws), kept
 //: in this browser (`oi.ct`): the candles stay the chart's series, which frames it and carries its lines, drawn
 //: transparent under another type's series of the same candles, which never frames anything

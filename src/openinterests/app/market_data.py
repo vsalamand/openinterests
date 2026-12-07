@@ -108,7 +108,7 @@ def _curve(kind: str) -> str:
 
 
 def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | None" = None,
-           books: "str | None" = None, series: "str | None" = None) -> str:
+           books: "str | None" = None, series: "str | None" = None, updated_ms: "int | None" = None) -> str:
     """THE COLUMN: its title, the period, the nine tiles. `pair`: Binance spot's pair (Vol Spot's and CVD Spot's
     curves); `books`: the book's venues (`venue:pair` …); `series`: where the desk serves the open interest's series."""
     period = period if period in PERIODS else "24h"
@@ -166,8 +166,10 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
                        _curve("rsi"), foot=h(others)))
     attrs = (f' data-coin="{h(coin)}"' + (f' data-pair="{h(pair)}"' if pair else "")
              + (f' data-series="{h(series)}"' if series else ""))
+    #: « UPDATED HH:MM » UNDER THE TILES (the mock-up v7b): the capture's instant, Paris, as Markets says it
+    foot = f'<div class="mdu">Updated {ui.paris(updated_ms)}</div>' if updated_ms else ""
     return (f'<aside class="lp md" id="oimd"><div class="mdin" data-period="{period}"{attrs}>{head}'
-            + "".join(cards) + "</div></aside>")
+            + "".join(cards) + foot + "</div></aside>")
 
 
 #: THE COLUMN'S SCRIPT, PART OF THE PAGE'S (`asset_page.SCRIPT`): the period; then, ONCE THE CHART IS DRAWN, the book and
@@ -274,9 +276,9 @@ CSS = """
 .mdseg button[aria-selected="true"]{background:var(--oi-line2);color:var(--oi-text);font-weight:600}
 .mdc{border:1px solid var(--oi-line);border-radius:12px;padding:9px 12px;margin-bottom:8px;background:var(--oi-bg)}
 .mdc.hot.pos{border-color:rgba(74,222,128,.35)}.mdc.hot.neg{border-color:rgba(251,113,133,.35)}
-.mdr{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+.mdr{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:24px}
 .mdn{flex:none;color:var(--oi-sub);font-size:var(--oi-fs-sm);white-space:nowrap}.mdn i{font-style:normal}
-.mdp{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:6px;
+.mdp{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;border-radius:6px;
  background:var(--oi-line);color:var(--oi-soft);font-size:var(--oi-fs-xs);font-weight:600}
 .mdp.hot{color:var(--oi-text)}.mdp.hot.pos{color:var(--oi-up);background:rgba(74,222,128,.12)}
 .mdp.hot.neg{color:var(--oi-down);background:rgba(251,113,133,.12)}.mdp.na{color:var(--oi-dim);background:none;padding:2px 0}
@@ -296,6 +298,7 @@ CSS = """
 .vgx .tk{position:absolute;left:50%;top:-3px;width:1px;height:12px;background:var(--oi-sub)}
 .vgx b{position:absolute;top:-3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--oi-text)}
 .mdin .mdsk{display:block;height:64px;margin-bottom:8px;border-radius:12px}
+.mdu{margin:12px 4px 0;color:var(--oi-dim);font-size:var(--oi-fs-sm)}
 /* A READING NOT READ SAYS NOTHING IN ITS PILL: its figure says « Not available » once; the tab already names the column */
 .mdp.na:not([data-books]){visibility:hidden}
 .bpanel .mdin .mdh{display:none}

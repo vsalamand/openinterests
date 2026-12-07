@@ -1377,7 +1377,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE MARKET DATA COLUMN (framing 88, lot 2), in place of Markets' list and of the Data tab: Markets' figures for
     #: the asset, its period Markets' timeframe — an idea's unit when opened from one
     left = market_data.column(coin, f, period=period or (cfg.get("scope") or {}).get("tf") or "24h", pair=cvd_pair,
-                              books=books, series=series_url)
+                              books=books, series=series_url, updated_ms=(capture or {}).get("t_ms"))
     #: NO DATE AND TREND LINE OVER THE UNITS (Vincent, 2026-12-06: « retirer ligne date/tendance au-dessus des
     #: timeframes »): the signal's `context` is no longer written on this page — its facts stay on its card and on Home
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
@@ -2807,13 +2807,15 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .tvc svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2}
 .cti{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;vertical-align:middle;margin-right:8px}
 .ctb .cti{margin:0}.ctb[aria-pressed="true"]{color:var(--oi-text);background:var(--oi-raise)}
+.tri .tvb .tfbar button.on{background:var(--oi-raise);color:var(--oi-text);border-radius:6px;font-weight:600}
+.tvb .indb{border:0;padding:0 10px}
 .tvs{flex:none;width:1px;height:18px;margin:0 4px;background:var(--oi-line)}
 /* ON A PHONE THE BAR HOLDS IN ITS WIDTH: Indicators by its icon, as TradingView's app */
 @media (max-width:899px){.tvb .indb{font-size:0;gap:0;padding:0 8px;border:0}.tvb .tvs{margin:0 2px}.tri .tvb .tfbar button{padding:0 7px}}
 .cpop .tvg{padding:10px 10px 4px;color:var(--oi-sub);font-size:var(--oi-fs-xs);text-transform:uppercase;letter-spacing:.04em}
 .cpop .star{color:var(--oi-line)}.cpop .star.on{color:var(--oi-amber)}
 .cpop [data-ct] b{visibility:hidden}.cpop [data-ct][aria-pressed="true"] b{visibility:visible}
-.ohlc .olgh{display:flex;align-items:center;gap:6px;color:var(--oi-text)}
+.ohlc .olgh{display:flex;align-items:center;gap:6px;color:var(--oi-sub)}
 .ohlc .olgc{pointer-events:auto;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border:1px solid var(--oi-line);
  border-radius:6px;background:var(--oi-surface,transparent);color:var(--oi-sub);font:inherit;cursor:pointer}
 .ohlc .olgc svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2}.ohlc.open .olgc svg{transform:rotate(180deg)}
@@ -2835,6 +2837,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .dh.pf .kst{display:flex;flex:1;justify-content:flex-end;min-width:0;gap:4px 16px;grid-template-columns:none}
  .tri .dh.pf .kst>div:not(:first-child){display:none}.tri .dh.pf .kst>div:first-child em{display:none}
  .tri .dh.pf .kst>div:first-child{grid-row:auto}
+ .tri .dh.pf .nm{flex:none}.tri .dh.pf .kst>div:first-child b.big{white-space:nowrap}
  .tri .dh.pf.kopen .hrow{flex-wrap:wrap}.tri .dh.pf.kopen .kst{flex-basis:100%;flex-wrap:wrap;justify-content:flex-start}
  .tri .dh.pf.kopen .kst>div:not(:first-child){display:block}
 }
@@ -2842,6 +2845,8 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 @media (max-width:899px){
  .tri .v6 .dchart{display:contents}
  .tri .dh.pf{position:sticky;top:0;z-index:6;background:var(--oi-bg);padding:8px 16px}
+ .tri .dh.pf .hrow>.logo,.tri .dh.pf .hrow>img,.tri .dh.pf .hrow>span:first-child{width:28px;height:28px;flex:none}
+ .tri .dh.pf .name{font-size:var(--oi-fs-lg)}
 }
 /* AT 1 280 × 680 THE CHART TAKES THE FRAME'S HEIGHT (« donner plus de hauteur, plus de place au chart »): 488 px, the
    tabs under it reached by scrolling, the column scrolling alone */
