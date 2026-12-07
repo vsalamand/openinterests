@@ -50,6 +50,9 @@ BAR_PX = 6
 #: écrasement par cible distante »): a level joins the frame only while the candles in view still fill a quarter of its
 #: price range — the audit of 071404ba's readable case (a Target at .10411 over candles at .0884–.0951: 27 %) kept, its
 #: crushed one (a Target at .19067: 6 %) named at the frame's edge instead
+#: — A QUARTER OF THE PANE, ITS MARGINS INCLUDED (framing 88, lot 0, ENA's real 1h candles, 2026-12-07: a quarter of the
+#: price range made 77 px of a 402 px pane once the scale's margins, .18 and .14, and the legend's on a phone, up to .45,
+#: were taken off): the candles' share is measured on the pane as drawn
 FIT_PCT = 25
 
 
@@ -433,6 +436,11 @@ function oiHeldNames(el, c, s, xs) {
   function place() { var hgt = el.clientHeight, lg = el.querySelector(".ohlc"), last = lg ? lg.offsetTop + lg.offsetHeight - 14 : -99;
     var pane = c.paneSize ? c.paneSize().height || hgt : hgt, ups = [], downs = [], first = last + 16;
     var dd = c.oiLast ? s.data() : [], py = dd.length ? s.priceToCoordinate(dd[dd.length - 1].close) : null;
+    //: A LINE THE SCALE GIVES NO COORDINATE, NAMED ON ITS SIDE OF THE FRAME (framing 88, B7): above or under the price
+    //: at the frame's middle, else the last close — never hidden without a name
+    var all = s.data(), mid = pane ? s.coordinateToPrice(pane / 2) : null;
+    if (mid === null && all.length) mid = all[all.length - 1].close;
+    function side(y, px) { return y !== null ? (y < 0 ? "up" : y > pane ? "down" : null) : mid === null ? null : px > mid ? "up" : "down"; }
     xs.map(function (x, k) { var o = (window.oiHeldOverride || {})[x.key];
       return {k: k, y: s.priceToCoordinate(o && o.price ? o.price : x.price)}; })
       .sort(function (a, b) { return (a.y === null ? 1e9 : a.y) - (b.y === null ? 1e9 : b.y); })
@@ -444,8 +452,8 @@ function oiHeldNames(el, c, s, xs) {
         t.removeAttribute("data-edge"); t.removeAttribute("title");
         t.hidden = q.y === null || q.y < 17 || q.y > hgt;
         //: OUT OF THE FRAME ONLY (a line drawn in the pane, under the legend, is never also named at its edge)
-        if (c.oiEdges && q.y !== null && (q.y < 0 || q.y > pane)) {
-          t.hidden = true; (q.y < 0 ? ups : downs).push({t: t, name: name, px: px, key: xs[q.k].key}); return; }
+        var out = c.oiEdges ? side(q.y, px) : null;
+        if (out) { t.hidden = true; (out === "up" ? ups : downs).push({t: t, name: name, px: px, key: xs[q.k].key}); return; }
         if (t.hidden) return;
         //: NEVER ON THE PRICE'S LINE (independent review of lot 2, finding 3: « Idea max buy » laid on the dashed live
         //: price as the price neared it, read as its name): a name the price's line would cross goes above its own line
@@ -454,8 +462,8 @@ function oiHeldNames(el, c, s, xs) {
         top = Math.max(top, last + 16); last = top; t.dataset.y = top; t.style.top = top + "px"; });
     oiSpaceNames(el);
     //: THE PRICE A WINDOW AIMS AT, OUT OF THE FRAME (`c.oiAim`, the asset page's `also`): named at the edge the same
-    var a = c.oiAim, ay = a ? s.priceToCoordinate(a.price) : null; aim.hidden = true;
-    if (c.oiEdges && a && ay !== null && (ay < 0 || ay > pane)) (ay < 0 ? ups : downs).push({t: aim, name: a.title, px: a.price, aim: a});
+    var a = c.oiAim, ay = a ? s.priceToCoordinate(a.price) : null, aout = c.oiEdges && a ? side(ay, a.price) : null; aim.hidden = true;
+    if (aout) (aout === "up" ? ups : downs).push({t: aim, name: a.title, px: a.price, aim: a});
     function edge(q, k, up) { var t = q.t; t.hidden = false; t.dataset.edge = up ? "up" : "down";
       //: ITS ARROW DRAWN BY THE PAGE'S CSS FROM `data-edge` (`asset_page.CSS`): the name and the price alone here
       t.textContent = q.name + " " + oiPrice(q.px);
@@ -480,6 +488,15 @@ function oiHeldNames(el, c, s, xs) {
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
   c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(place); });
+  //: PLACED AGAIN ON EVERY CHANGE OF THE PRICE SCALE (framing 88, B7: a drag of the price axis took a line out of the
+  //: frame, its name at the edge left behind): the library redraws its series' primitives at each change — once a frame,
+  //: the names follow when the prices at the pane's top and bottom moved
+  if (!c.oiScaleWatch) { var seen = "", queued = false;
+    c.oiScaleWatch = {updateAllViews: function () { if (queued) return; queued = true;
+      requestAnimationFrame(function () { queued = false;
+        var h = c.paneSize().height, key = s.coordinateToPrice(0) + "|" + s.coordinateToPrice(h) + "|" + h;
+        if (key !== seen) { seen = key; if (c.oiPlaceNames) c.oiPlaceNames(); } }); }};
+    s.attachPrimitive(c.oiScaleWatch); }
 }
 //: THE ASSET PAGE'S LEGEND AND VOLUME (manual trade process, UX-M1 a6; pump.fun's chart), on that page alone (`legend`):
 //: the open, high, low and close of the candle under the cursor, else the last, its change from the close before; its
@@ -571,7 +588,7 @@ function oiDrawChart(el, p, o) {
       //: (`oiFitLevels`), the nearest first; a farther one is named at the frame's edge. The cards' pictures, which
       //: nobody scrolls, keep every level (grouped validation, 2026-10-15)
       function fitted(xs) { var lo = r.priceRange.minValue, hi = r.priceRange.maxValue;
-        (c.oiEdges ? oiFitLevels(lo, hi, xs) : xs).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
+        (c.oiEdges ? oiFitLevels(lo, hi, xs, oiRoom(c)) : xs).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
         return framed(lo, hi); }
       //: EVERY LINE OF A PREPARATION IN THE FRAME, its prices not all set yet (2026-11-03: a Target off the chart)
       if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return framed(r.priceRange.minValue, r.priceRange.maxValue);
@@ -735,34 +752,41 @@ function oiDrawChart(el, p, o) {
   //: density. The history before is one scroll away; the frame is every candle in view, as any chart
   var recent = %(frames)s[tfs] || %(framed)d;
   var shown = p.shown || (small ? 30 : web ? oiOpenedOn(p.bars, recent, Math.floor((el.clientWidth || 0) / %(bar_px)d),
-                                                        oiPlanPrices(p), c.oiEdges) : %(framed)d);
+                                                        oiPlanPrices(p), c.oiEdges && oiRoom(c)) : %(framed)d);
   //: NEVER BEFORE THE FIRST CANDLE (2026-10-06: BTC drawn squeezed to the right)
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
 }
 //: HOW MANY CANDLES A PAGE'S CHART OPENS ON (review 85): its unit's window `k`, then each older candle while it meets
 //: the price range of that window and of the plan's `extra` prices, `most` at most
-//: — `fit` (the asset's page): only the levels its frame takes (`oiFitLevels`): a far Target no longer opens the chart
-//: on more history than its candles' own range calls for
+//: — `fit` (the asset's page, the share of its pane its prices are drawn on, `oiRoom`): only the levels its frame takes
+//: (`oiFitLevels`): a far Target no longer opens the chart on more history than its candles' own range calls for
 function oiOpenedOn(bars, k, most, extra, fit) {
   var n = bars.length, lo = Infinity, hi = -Infinity, i;
   if (most <= k || n <= k) return Math.max(k, Math.min(most, n));
   for (i = n - k; i < n; i++) { hi = Math.max(hi, bars[i].high); lo = Math.min(lo, bars[i].low); }
-  (fit ? oiFitLevels(lo, hi, extra || []) : extra || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
+  (fit ? oiFitLevels(lo, hi, extra || [], fit) : extra || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
   var count = k;
   for (i = n - k - 1; i >= 0 && count < most && bars[i].low <= hi && bars[i].high >= lo; i--) count++;
   return count;
 }
 //: THE LEVELS A FRAME TAKES BESIDE ITS CANDLES (2026-12-06): from the nearest to the candles' range `lo`–`hi` outwards,
-//: each one kept while the candles still fill %(fit_pct)d % of the range it would make; candles without a range keep all
-function oiFitLevels(lo, hi, xs) {
+//: each one kept while the candles still fill %(fit_pct)d % of the PANE — `room`, the share of the pane the price
+//: range is drawn on, its margins taken off (framing 88, lot 0) —; candles without a range keep all
+function oiFitLevels(lo, hi, xs, room) {
   var span = hi - lo, ok = function (x) { return typeof x === "number" && isFinite(x) && x > 0; };
   xs = xs.filter(ok); if (!(span > 0)) return xs;
   var far = function (x) { return Math.max(0, lo - x, x - hi); }, a = lo, b = hi, kept = [];
   xs.slice().sort(function (x, y) { return far(x) - far(y); }).forEach(function (x) {
     var na = Math.min(a, x), nb = Math.max(b, x);
-    if (span / (nb - na) >= %(fit_pct)d / 100) { a = na; b = nb; kept.push(x); } });
+    if (span / (nb - na) * (room || 1) >= %(fit_pct)d / 100) { a = na; b = nb; kept.push(x); } });
   return kept;
+}
+//: THE SHARE OF THE PANE A CHART'S PRICES ARE DRAWN ON: its price scale's margins taken off, as they are now — the
+//: legend's raised on a phone (`oiLegend`, `under`)
+function oiRoom(c) {
+  var m = c.priceScale("right").options().scaleMargins || {};
+  return Math.max(0, 1 - (m.top || 0) - (m.bottom || 0));
 }
 //: THE PLAN'S PRICES AS ITS SERIES' PROVIDER FRAMES THEM (independent review of review 85: a far liquidation widened the
 //: history opened on, never in the frame): the stop and the Target once both are set, else the lines held and shown

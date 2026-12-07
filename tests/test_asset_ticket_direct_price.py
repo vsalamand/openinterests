@@ -65,12 +65,32 @@ def _candles(now):
     return out, end
 
 
-def _scene(short=False):
-    """The audit's ENA position (long, or its mirror short), the page and the view the page reads."""
+#: THE POSITION OF CHANTIER 88, LOT 0 (framing 88, §6: ENA long on Mainnet, its stop moved over its entry), its chart
+#: on 1h
+ENA_1H = (".084228", ".08645", ".19067", ".073935")
+
+
+def _hourly(now):
+    """ENA's 1h candles as Hyperliquid serves them: a flat market between .087 and .093, one candle in view whose high
+    reaches .12 (framing 88, §6, lot 0: « une bougie en vue au haut 0,12 »)."""
+    end = now // 3_600_000 * 3_600_000
+    out = []
+    for i in range(400):
+        x = D(".0885") + D(i % 7) * D(".0006")
+        hi = D(".12") if i == 394 else x + D(".0007")
+        out.append({"t": end - (399 - i) * 3_600_000, "T": end - (398 - i) * 3_600_000 - 1, "o": str(x),
+                    "c": str(x + D(".0002")), "h": str(hi), "l": str(x - D(".0015")), "v": "250000", "n": 1,
+                    "s": "ENA", "i": "1h"})
+    return out
+
+
+def _scene(short=False, plan=None, rest=None):
+    """The audit's ENA position (long, or its mirror short), the page and the view the page reads — or `plan`'s prices
+    (entry, stop, Target, liquidation); `rest`, the price of a part still resting (« Limit »)."""
     from openinterests.app import account_bar, asset_page, signal_card
     now = int(time.time() * 1000)
     bars, end = _candles(now)
-    entry, stop, tgt, liq = (".084228", ".0885", ".06", ".0945") if short else (".084228", ".079", ".19067", ".073904")
+    entry, stop, tgt, liq = plan or ((".084228", ".0885", ".06", ".0945") if short else (".084228", ".079", ".19067", ".073904"))
     trade = _fixture("position")
     trade.update(coin="ENA", signed=True, plan_id="ticket", may={"move_stop": True, "remove_target": True})
     held = trade["held"]
@@ -78,6 +98,8 @@ def _scene(short=False):
     held["block"].update(initial_stop=stop, stop=stop, mark=".090118", target=tgt, leverage=6, stop_sizes=["3909"])
     for level, price in zip(held["lines"], (entry, stop, tgt, liq)):
         level["price"] = float(price)
+    if rest:
+        held["lines"].insert(1, {"price": float(rest), "title": "Limit", "color": "#58a6ff", "role": "placed", "name": "Limit"})
     trade["trade"].update(limit=entry, stop=stop, target=tgt, direction="short" if short else "long")
     signal = dict(coin="ENA", side="short", scenario="bounce", state="watching", level=D(".10872"),
                   invalidation=D(".11119"), objective=D(".089735"), configuration="Range",
@@ -105,12 +127,14 @@ def _scene(short=False):
 LEVEL = dict(price=".29", words="Far weekly open", name="Far weekly open")
 
 
-def _open(browser, width, height, short=False):
+def _open(browser, width, height, short=False, plan=None, hourly=False, rest=None):
     """The page served by the test alone — its assets, its view (or a failed read when `data["fail"]`), the assisted
-    levels; every write and every other host refused."""
+    levels; every write and every other host refused. `hourly`: Hyperliquid's 1h candles served (`_hourly`), the chart
+    switched to 1H."""
     from openinterests.app import ui
     from openinterests.market import chart
-    html, view, bars = _scene(short)
+    html, view, bars = _scene(short, plan, rest)
+    candles = _hourly(int(time.time() * 1000)) if hourly else None
     assets = ui.assets()
     assets["lwc.js"] = chart.library()
     move = dict(t_low=bars[-45]["t"], t_high=bars[-8]["t"], low=".09", high=".095", unit="4h", levels=[])
@@ -122,6 +146,8 @@ def _open(browser, width, height, short=False):
 
     def route(r):
         u = urlparse(r.request.url)
+        if candles and u.netloc.startswith("api.hyperliquid") and (json.loads(r.request.post_data or "{}").get("req") or {}).get("interval") == "1h":
+            return r.fulfill(json=candles)
         if u.netloc != HOST:
             return r.abort()
         if u.path == "/asset/ena/":
@@ -142,6 +168,10 @@ def _open(browser, width, height, short=False):
     p.wait_for_function("document.querySelector('#oichart')?.oiChart?.oiSeries.data().length"
                         " && !document.querySelector('.dside[inert]')", timeout=8000)
     p.wait_for_timeout(300)
+    if hourly:
+        p.locator('#oitf [data-tf="1h"]').click()
+        p.wait_for_function("document.querySelector('#oichart')?.oiChart?.oiTfS === 3600", timeout=8000)
+        p.wait_for_timeout(600)
     return p, data
 
 
@@ -272,6 +302,113 @@ def test_a_far_target_never_crushes_the_candles_it_is_named_at_the_frame_s_edge(
     p.locator("#oichart .oiheld[data-edge=up]").first.click(force=True)
     p.wait_for_timeout(300)
     assert p.evaluate(VIEW)["axis"] == v0["axis"]
+    p.close()
+
+
+#: THE NAMES AT THE FRAME'S EDGES, shown: [edge, text]
+EDGES = "[...document.querySelectorAll('#oichart [data-edge]')].filter(t=>!t.hidden).map(t=>[t.dataset.edge,t.textContent])"
+#: EVERY REAL LINE OF THE PLAN (the position's, the proposed price) OUT OF THE PANE WITHOUT ITS NAME AND PRICE AT THE EDGE
+#: — and every line in the pane still named at an edge: [title, price, y]
+UNNAMED = """() => {const c=document.getElementById('oichart').oiChart,s=c.oiSeries,h=c.paneSize().height,
+  edges=[...document.querySelectorAll('#oichart [data-edge]')].filter(t=>!t.hidden).map(t=>t.textContent),bad=[];
+  const lines=Object.keys(c.oiHeld).map(k=>[k,c.oiHeld[k].options().price]);
+  if(c.oiProp)lines.push(['Proposed',c.oiProp.options().price]);
+  lines.forEach(([k,px])=>{const y=s.priceToCoordinate(px),out=y===null||y<0||y>h,at=edges.some(t=>t.endsWith(' '+oiPrice(px)));
+    if(out!==at)bad.push([k,px,y]);});
+  return bad;}"""
+#: THE LEGEND'S LINES, as laid out
+LEGEND_LINES = """() => {const b=document.querySelector('#oichart .ohlc'),r=document.createRange();r.selectNodeContents(b);
+  return new Set([...r.getClientRects()].filter(x=>x.height>0).map(x=>Math.round(x.top))).size;}"""
+
+
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 680)])
+def test_ena_on_1h_one_candle_at_0_12_the_candles_keep_a_quarter_of_the_pane_margins_included(browser, width, height):
+    """Framing 88, lot 0 (cause established on ENA's real 1h candles, 2026-12-07): `oiFitLevels` kept the Target at .19067
+    while the candles made 25 % of the price range — the scale's margins (.18 and .14) brought them to about 17 % of the
+    pane: 77 px of 402. The quarter is the pane's, margins included; the Target left out is named at the edge."""
+    p, _ = _open(browser, width, height, plan=ENA_1H, hourly=True)
+    v = p.evaluate(VIEW)
+    assert v["candlesPx"] >= v["h"] * 0.25, v
+    assert ["up", "Target $0.19067"] in p.evaluate(EDGES)
+    p.close()
+
+
+def test_ena_on_1h_on_a_phone_the_legend_on_three_lines_the_candles_keep_a_quarter_of_the_pane(browser):
+    """Framing 88, B6: on a phone `under()` raises the top margin up to .45 under the legend (`chart.py`, `oiLegend`);
+    25 % of the price range then made about 10 % of the pane. The quarter is measured on the pane as it is, its margins
+    raised by the legend included."""
+    p, _ = _open(browser, 400, 760, plan=ENA_1H, hourly=True)
+    #: THE LEGEND ON THREE LINES, as a long close and its volume wrap on a narrow phone
+    p.add_style_tag(content="#oichart .ohlc{max-width:96px!important}")
+    p.evaluate("document.getElementById('oichart').oiChart.oiLegend()")
+    p.wait_for_timeout(400)
+    assert p.evaluate(LEGEND_LINES) >= 3
+    top = p.evaluate("document.getElementById('oichart').oiChart.oiSeries.priceScale().options().scaleMargins.top")
+    assert top > 0.18, top
+    v = p.evaluate(VIEW)
+    assert v["candlesPx"] >= v["h"] * 0.25, (v, top)
+    assert p.evaluate(UNNAMED) == []
+    p.close()
+
+
+def test_ena_on_1h_the_target_and_the_liquidation_out_of_the_frame_together_each_named_at_its_edge(browser):
+    """Framing 88, A1: the candles kept to a quarter of the pane take the liquidation out of the frame with the Target;
+    every real line out of the frame is named at the edge with its price — the entry and the stop, in the frame, are not."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly=True)
+    edges = p.evaluate(EDGES)
+    assert ["up", "Target $0.19067"] in edges and ["down", "Liquidation $0.073935"] in edges, edges
+    assert not [e for e in edges if e[1].startswith(("Entry", "Stop"))], edges
+    assert p.evaluate(UNNAMED) == []
+    p.close()
+
+
+def test_the_price_proposed_out_of_the_frame_is_named_at_its_edge(browser):
+    """Framing 88, B7: the stop proposed (`oiPropose`, typed in its window or dragged) out of the frame, named at the
+    edge with its price, as the stop in force's own lines."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly=True)
+    p.evaluate("oiPropose(.05, false, 'Stop')")
+    p.wait_for_timeout(400)
+    assert ["down", "New stop $0.050000"] in p.evaluate(EDGES)
+    assert p.evaluate(UNNAMED) == []
+    p.close()
+
+
+def test_the_rest_of_a_partial_order_out_of_the_frame_is_named_at_its_edge(browser):
+    """Framing 88, B7: a part filled, its rest still on the book (« Limit ») under the frame, named at the edge with its
+    price."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly=True, rest=".07")
+    assert ["down", "Limit $0.070000"] in p.evaluate(EDGES)
+    assert p.evaluate(UNNAMED) == []
+    p.close()
+
+
+def test_a_line_whose_coordinate_is_null_is_named_at_the_edge_on_its_side(browser):
+    """Framing 88, B7 (`chart.py`, `oiHeldNames`): a line the price scale gives no coordinate was hidden without a name at
+    any edge. Named on its side of the frame, with its price."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly=True)
+    p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,s=c.oiSeries,f=s.priceToCoordinate.bind(s);
+      s.priceToCoordinate=x=>x===.19067||x===.073935?null:f(x);c.oiPlaceNames();}""")
+    edges = p.evaluate(EDGES)
+    assert ["up", "Target $0.19067"] in edges and ["down", "Liquidation $0.073935"] in edges, edges
+    p.close()
+
+
+def test_after_a_vertical_drag_of_the_price_axis_each_line_out_of_the_frame_is_named_at_its_edge(browser):
+    """Framing 88, B7: the names were placed again on a change of the time range only; a drag of the price axis took a
+    line out of the frame (or brought it back) and its name at the edge did not follow."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly=True)
+    for dy in (-140, 260):
+        before = p.evaluate(VIEW)["axis"]
+        pt = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,r=c.chartElement().getBoundingClientRect(),
+          w=c.priceScale('right').width();return {x:r.right-w/2,y:r.top+c.paneSize().height/2};}""")
+        p.mouse.move(pt["x"], pt["y"])
+        p.mouse.down()
+        p.mouse.move(pt["x"], pt["y"] + dy, steps=8)
+        p.mouse.up()
+        p.wait_for_timeout(300)
+        after = p.evaluate(VIEW)["axis"]
+        assert after != before, (before, after)
+        assert p.evaluate(UNNAMED) == [], (dy, after, p.evaluate(EDGES))
     p.close()
 
 
