@@ -15,8 +15,19 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import merge_guard as guard
 
 HEAD, BASE, MERGED = "a" * 40, "b" * 40, "c" * 40
+#: THE GIT TREE OF HEAD: what `scripts/local_tests.py` names its receipt after
+TREE = "d" * 40
 PR, APP = 7, 19
 PATH = "docs/PILOTAGE.md"
+
+
+def receipt(**changes):
+    """A receipt as `scripts/local_tests.py` writes it, green on TREE against BASE."""
+    got = {"version": 1, "tree": TREE, "base": BASE, "since": None, "files": ["tests/test_gate.py"], "whole": [],
+           "journeys": False, "selector": {}, "env": {}, "mode": "complete: no receipt", "ran": 1,
+           "started": "2026-12-06T10:00:00Z", "ended": "2026-12-06T10:01:00Z", "seconds": {"total": 60.0}}
+    got.update(changes)
+    return got
 
 
 def proof():
@@ -62,6 +73,12 @@ def attempt(monkeypatch, tmp_path):
     evidence.write_text(json.dumps(proof()))
     monkeypatch.setattr(guard, "LOCK", lock)
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [PATH])
+    monkeypatch.setattr(guard, "present", lambda repo_dir, head, paths: set(paths))
+    stamps = tmp_path / "local-green"
+    stamps.mkdir()
+    (stamps / TREE).write_text(json.dumps(receipt()))
+    monkeypatch.setattr(guard, "STAMPS", stamps)
+    monkeypatch.setattr(guard, "tree_of", lambda repo_dir, head: TREE if head == HEAD else MERGED)
     monkeypatch.setenv("OI_MERGE_APP_ID", str(APP))
     monkeypatch.setattr(guard, "run", lambda *_, **kw: json.dumps(
         {"default_branch": "main", "allow_merge_commit": True, "allow_auto_merge": False}))
@@ -86,7 +103,7 @@ def attempt(monkeypatch, tmp_path):
                             root=ROOT, repo_dir=ROOT, guard_sha=sha)
         return result, [args for path, args in calls if path == f"pulls/{PR}/merge"]
 
-    return SimpleNamespace(invoke=invoke, lock=lock, evidence=evidence)
+    return SimpleNamespace(invoke=invoke, lock=lock, evidence=evidence, stamps=stamps)
 
 
 def test_happy_path_pins_head_and_reads_actual_parents(attempt):
@@ -180,11 +197,142 @@ def test_review_must_approve_exact_pair_in_a_separate_session(attempt, field, va
 def test_reserved_path_requires_ratification_on_the_reviewed_head(attempt, monkeypatch):
     path = "scripts/merge_guard.py"
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
+    (attempt.stamps / TREE).write_text(json.dumps(receipt(syntax=[path])))
     data = proposal(path)
     data["body"] += "\n\n**Review.** An independent reviewer examined the full patch."
     assert attempt.invoke(fake_github(data)) == (1, [])
     assert attempt.invoke(fake_github(data), options=("--ratified", "approved", "--ratified-head", BASE)) == (1, [])
     assert attempt.invoke(fake_github(data), options=("--ratified", "approved", "--ratified-head", HEAD))[0] == 0
+
+
+# -- no merge without a green receipt of the head's exact tree on the reviewed base (adversarial review of the plan of
+# 2026-12-06, M2: the merge is the one barrier every harness meets; the local proof was text) -------------------------
+
+@pytest.mark.parametrize("case", ["absent", "old empty stamp", "unreadable", "another tree", "another base",
+                                  "another format"])
+def test_no_merge_without_a_green_receipt_of_the_head_tree_on_the_reviewed_base(attempt, case, capsys):
+    stamp = attempt.stamps / TREE
+    if case == "absent":
+        stamp.unlink()
+    elif case == "old empty stamp":
+        stamp.write_text("")
+    elif case == "unreadable":
+        stamp.write_text("{not json")
+    elif case == "another tree":
+        stamp.write_text(json.dumps(receipt(tree=MERGED)))
+    elif case == "another base":
+        stamp.write_text(json.dumps(receipt(base=MERGED)))
+    else:
+        stamp.write_text(json.dumps(receipt(version=2)))
+    assert attempt.invoke() == (1, [])
+    out = capsys.readouterr().out
+    assert "Merge stopped" in out and "local_tests.py" in out
+    if case == "another base":
+        assert BASE[:12] in out and MERGED[:12] in out
+    assert attempt.invoke(options=("--check-only",)) == (1, [])
+
+
+#: A FILE OF THE MAINNET LIST, never a literal here: this file would aim at it (`local_tests.aimed_at` reads strings)
+DELIVER = guard.local_tests.RISKY[-1]
+
+
+@pytest.mark.parametrize("path,present,said,goes", [
+    ("src/openinterests/app.py", True, {}, "proves 0 test"),
+    ("scripts/x.py", True, {}, "syntax of scripts/x.py"),
+    ("scripts/x.py", True, {"syntax": ["scripts/x.py"]}, None),
+    (DELIVER, True, {}, f"no test aimed at {DELIVER}"),
+    (DELIVER, True, {"targets": {DELIVER: []}}, f"no test aimed at {DELIVER}"),
+    (DELIVER, True, {"targets": {DELIVER: ["tests/test_other.py"]}}, f"no test aimed at {DELIVER}"),
+    (DELIVER, True, {"targets": {DELIVER: ["tests/test_deliver.py"]}, "files": ["tests/test_deliver.py"]}, None),
+    (DELIVER, False, {}, None), ("scripts/x.py", False, {}, None), ("src/openinterests/app.py", False, {}, None),
+    (PATH, True, {}, None), ("tmp/fast.log", True, {}, None), ("deploy/.trigger", True, {}, None),
+    ("tools/share.png", True, {}, None)])
+def test_the_receipt_proves_what_each_change_requires_by_its_class(attempt, monkeypatch, capsys, path, present, said,
+                                                                   goes):
+    """Vincent, 2026-12-06 (the third way of the adversarial review of M2): one classification
+    (`local_tests.classify`) on both sides, deletions included — a file of the Mainnet list requires a test aimed at it
+    in the receipt, `src/` a test (as on main), the rest of the code its syntax checked, the rest nothing."""
+    (attempt.stamps / TREE).write_text(json.dumps(receipt(**{"files": [], "ran": 0, **said})))
+    monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
+    monkeypatch.setattr(guard, "present", lambda repo_dir, head, paths: set(paths) if present else set())
+    data = proposal(path)
+    data["body"] += "\n\n**Review.** An independent reviewer examined the full patch."
+    code, _ = attempt.invoke(fake_github(data), options=("--check-only",))
+    out = capsys.readouterr().out
+    assert (code == 0) is (goes is None), out
+    assert goes is None or goes in out
+
+
+def test_present_reads_the_head_s_own_tree(tmp_path, capfd):
+    """What exists at the head, read from git without graft nor replacement: a deleted path is absent — and git's hint
+    on grafts (`GIT_GRAFT_FILE` set) never clutters the guard's output."""
+    git(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "a.txt").write_text("a\n")
+    (tmp_path / "b.txt").write_text("b\n")
+    commit(tmp_path, "both")
+    (tmp_path / "b.txt").unlink()
+    head = commit(tmp_path, "b deleted")
+    capfd.readouterr()
+    assert guard.present(tmp_path, head, ["a.txt", "b.txt"]) == {"a.txt"}
+    assert "hint" not in capfd.readouterr().err
+
+
+def test_a_graft_never_makes_the_head_contain_its_base(tmp_path):
+    """R-A at the guard: `.git/info/grafts` giving the head the base for parent made `merge-base --is-ancestor` true."""
+    git(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "a.txt").write_text("a\n")
+    first = commit(tmp_path, "first")
+    (tmp_path / "a.txt").write_text("base\n")
+    base = commit(tmp_path, "base")
+    git(tmp_path, "checkout", "-q", "-b", "side", first)
+    (tmp_path / "b.txt").write_text("b\n")
+    head = commit(tmp_path, "head, not on base")
+    git(tmp_path, "remote", "add", "origin", ".")
+    (tmp_path / ".git" / "info").mkdir(exist_ok=True)
+    (tmp_path / ".git" / "info" / "grafts").write_text(f"{head} {base}\n")
+    with pytest.raises(guard.Refused, match="does not contain its reviewed base"):
+        guard.changed_paths(tmp_path, head, base)
+
+
+def test_the_receipt_is_read_for_the_head_tree_never_another_commit_s(attempt):
+    """The receipt is named after `tree(head)`: one written for the tree of another commit proves nothing here."""
+    (attempt.stamps / TREE).rename(attempt.stamps / MERGED)
+    assert attempt.invoke() == (1, [])
+
+
+def test_the_tree_of_the_head_is_read_from_git(tmp_path):
+    git(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "a.txt").write_text("a\n")
+    head = commit(tmp_path, "one")
+    assert guard.tree_of(tmp_path, head) == git(tmp_path, "rev-parse", f"{head}^{{tree}}")
+
+
+def test_a_replaced_commit_never_lends_its_tree_to_the_head(tmp_path):
+    """Adversarial review of #1640, F1: `git replace <head> <tested>` lives in the clone's common directory, so a
+    builder's worktree would make the guard read the tree of a commit that was tested instead of the head's. The guard
+    reads the head's own objects, never a replacement."""
+    git(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "a.txt").write_text("a\n")
+    base = commit(tmp_path, "base")
+    (tmp_path / "a.txt").write_text("harmless\n")
+    tested_ = commit(tmp_path, "tested")
+    git(tmp_path, "reset", "-q", "--hard", base)
+    (tmp_path / "a.txt").write_text("real\n")
+    (tmp_path / "b.txt").write_text("b\n")
+    head = commit(tmp_path, "head")
+    real = git(tmp_path, "rev-parse", f"{head}^{{tree}}")
+    git(tmp_path, "replace", head, tested_)
+    assert git(tmp_path, "rev-parse", f"{head}^{{tree}}") != real          # what a plain read would believe
+    assert guard.tree_of(tmp_path, head) == real
+    git(tmp_path, "remote", "add", "origin", ".")
+    assert set(guard.changed_paths(tmp_path, head, base)) == {"a.txt", "b.txt"}       # the head's own diff
+
+
+def test_the_merge_reads_the_receipt_with_main_s_own_reader():
+    """One reader of the receipt: `local_tests.receipt_of`, as main has it — the wrapper extracts it beside the guard."""
+    import local_tests
+    assert guard.local_tests is local_tests and guard.STAMPS == local_tests.STAMPS
+    assert "scripts/local_tests.py" in (ROOT / "scripts" / "merge_when_green.sh").read_text()
 
 
 def test_conflicting_pr_is_held_with_an_explicit_emergency_override(attempt):
@@ -258,17 +406,56 @@ def test_wrapper_runs_remote_main_snapshot_and_refuses_unavailable_remote(tmp_pa
     scripts.mkdir()
     wrapper = scripts / "merge_when_green.sh"
     wrapper.write_bytes((ROOT / "scripts" / wrapper.name).read_bytes())
-    (scripts / "merge_guard.py").write_text('import json, sys\nprint(json.dumps(sys.argv[1:]))\n')
+    (scripts / "merge_guard.py").write_text(
+        'import json, os, sys\n'
+        'beside = os.path.join(os.path.dirname(os.path.abspath(__file__)), "local_tests.py")\n'
+        'print(json.dumps(sys.argv[1:] + [open(beside).read()]))\n')
     (scripts / "pr_says.py").touch()
+    (scripts / "local_tests.py").write_text("MAIN_S_READER = 1\n")
     base = commit(repo, "base")
     git(repo, "push", "-q", "origin", "main")
     (scripts / "merge_guard.py").write_text('print("candidate guard")\n')
+    (scripts / "local_tests.py").write_text("CANDIDATE_READER = 1\n")
     supplied = ["7", "--root", "elsewhere", "--guard-sha", HEAD]
     output = subprocess.check_output(["bash", str(wrapper), *supplied], text=True)
-    assert json.loads(output) == [str(repo), base, *supplied]
+    #: THE RECEIPT'S READER IS MAIN'S, extracted beside main's guard — never the candidate's
+    assert json.loads(output) == [str(repo), base, *supplied, "MAIN_S_READER = 1\n"]
     git(repo, "remote", "set-url", "origin", str(tmp_path / "missing"))
     assert subprocess.run(["bash", str(wrapper)], capture_output=True).returncode != 0
     assert git(repo, "for-each-ref", "refs/oi-merge") == ""
+
+
+@pytest.mark.parametrize("swap", ["replace", "graft"])
+def test_the_wrapper_never_runs_a_guard_a_replace_or_a_graft_substitutes_for_main_s(tmp_path, swap):
+    """R-A (adversarial review of #1640 on 96b45ce7), « partout où git est lu »: a `git replace` or a graft in the
+    trusted clone would hand the wrapper another commit's guard for main's."""
+    remote = tmp_path / "remote.git"
+    repo = tmp_path / "repo"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    git(tmp_path, "clone", "-q", str(remote), str(repo))
+    scripts = repo / "scripts"
+    scripts.mkdir()
+    wrapper = scripts / "merge_when_green.sh"
+    wrapper.write_bytes((ROOT / "scripts" / wrapper.name).read_bytes())
+    (scripts / "merge_guard.py").write_text('print("main guard")\n')
+    (scripts / "pr_says.py").touch()
+    (scripts / "local_tests.py").touch()
+    first = commit(repo, "first")
+    (scripts / "README").write_text("main\n")
+    base = commit(repo, "base")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "checkout", "-q", "-b", "side", first)
+    (scripts / "merge_guard.py").write_text('print("candidate guard")\n')
+    other = commit(repo, "candidate")
+    if swap == "replace":
+        git(repo, "replace", base, other)
+    else:
+        (repo / ".git" / "info").mkdir(exist_ok=True)
+        (repo / ".git" / "info" / "grafts").write_text(f"{base} {other}\n")
+        (scripts / "merge_guard.py").write_text('print("main guard")\n')
+    got = subprocess.run(["bash", str(wrapper), "7"], capture_output=True, text=True, check=True)
+    assert got.stdout == "main guard\n"
+    assert "hint" not in got.stderr                     # git's hint on grafts never clutters a merge
 
 
 @pytest.mark.parametrize(("args", "message"), [

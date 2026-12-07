@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Merge a locally proven and independently reviewed pair of GitHub commits."""
+"""Merge a locally proven and independently reviewed pair of GitHub commits.
+
+NO MERGE WITHOUT A GREEN RECEIPT OF THE HEAD'S EXACT TREE ON THE REVIEWED BASE (adversarial review of the plan of
+2026-12-06, M2; Vincent: « Je veux surtout que cela soit appliqué automatiquement »): the merge is the one barrier every
+harness meets — `git push --no-verify`, a clone without `core.hooksPath`, Codex or a human shell all end here. The
+proof's `local` section is what its author says; the receipt `scripts/local_tests.py` wrote on this machine, the merge
+machine, under the name of `tree(head)`, is what ran: it must be there, readable by main's own reader
+(`local_tests.receipt_of`, extracted beside this guard), and made against the reviewed base."""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +19,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+import local_tests
 import pr_says
+
+#: WHERE `scripts/local_tests.py` LEAVES ITS RECEIPTS on this machine: one per tree green under its selection
+STAMPS = local_tests.STAMPS
 
 REPO = "vsalamand/openinterests"
 BASE = "main"
@@ -109,8 +120,14 @@ def pull(pr, head, base):
     return data
 
 
+#: THE HEAD'S OWN OBJECTS, NEVER A REPLACEMENT (adversarial review of #1640, F1): `refs/replace/` lives in the clone's
+#: common directory, so a `git replace <head> <tested>` in any worktree would lend the head another commit's tree and diff
+#: NOR A GRAFT (adversarial review of #1640 on 96b45ce7, R-A): `.git/info/grafts` could give the head its base for parent
+GIT = ("env", "GIT_GRAFT_FILE=/dev/null", "git", "-c", "advice.graftFileDeprecated=false", "--no-replace-objects")
+
+
 def changed_paths(repo_dir, head, base):
-    git = ("git", "-C", str(repo_dir))
+    git = (*GIT, "-C", str(repo_dir))
     run(*git, "fetch", "--quiet", "--no-tags", "origin", head)
     require(subprocess.run([*git, "merge-base", "--is-ancestor", base, head]).returncode == 0,
             "reviewed head does not contain its reviewed base")
@@ -118,6 +135,50 @@ def changed_paths(repo_dir, head, base):
     paths = run(*git, "diff", "--no-renames", "--name-only", "-z", base, head).decode().split("\0")[:-1]
     require(paths and all("\n" not in path and "\r" not in path for path in paths), "unsupported PR file list")
     return paths
+
+
+def tree_of(repo_dir, head):
+    """The git tree of `head`: the name of its receipt."""
+    tree = run(*GIT, "-C", str(repo_dir), "rev-parse", "--verify", f"{head}^{{tree}}").decode().strip()
+    require(SHA.fullmatch(tree), f"the tree of {head} could not be read")
+    return tree
+
+
+def present(repo_dir, head, paths):
+    """The `paths` the head's own tree holds (a deleted one is absent), read without graft nor replacement."""
+    if not paths:
+        return set()
+    out = run(*GIT, "-C", str(repo_dir), "ls-tree", "-r", "-z", "--name-only", head, "--", *paths)
+    return {p for p in out.decode().split("\0") if p}
+
+
+def tested(repo_dir, head, base, paths=()):
+    """The receipt of `tree(head)`, green against `base`, proving what each of `paths` (read here) requires by its class
+    (`local_tests.classify`, the rule `local_tests.py` applied): refused otherwise, with the command that writes it."""
+    tree = tree_of(repo_dir, head)
+    receipt, why = local_tests.receipt_of(tree, STAMPS)
+    run_it = (f"check out {head[:12]} with origin/main at {base[:12]} (`git fetch origin`), then run "
+              "`python3 scripts/local_tests.py`: it reuses what earlier receipts prove")
+    require(receipt is not None, f"no green receipt of the head's tree {tree[:12]} on this machine ({why}): {run_it}")
+    require(receipt["base"] == base, f"the receipt of the head's tree {tree[:12]} was made against base "
+                                     f"{str(receipt['base'])[:12]}, not the reviewed base {base[:12]}: {run_it}")
+    held = present(repo_dir, head, list(paths))
+    classes = {p: local_tests.classify(p, p in held) for p in paths}
+    tied = [p for p, c in classes.items() if c == "tested"]
+    require(receipt["files"] or not tied, f"the receipt of the head's tree {tree[:12]} proves 0 test, and the PR "
+                                          f"changes {', '.join(tied[:3])}: {run_it}")
+    #: A FILE THAT GOES TO MAINNET: a test aimed at it, run green in this receipt (never any test of the PR)
+    targets, files = receipt.get("targets") or {}, set(receipt["files"])
+    for p in (p for p, c in classes.items() if c == "risky"):
+        aimed = targets.get(p) if isinstance(targets, dict) else None
+        require(isinstance(aimed, list) and aimed and set(aimed) <= files,
+                f"no test aimed at {p} in the receipt of the head's tree {tree[:12]}: it goes to Mainnet; a test whose "
+                f"code names it, then {run_it}")
+    checked = receipt.get("syntax") or []
+    for p in (p for p, c in classes.items() if c == "syntax"):
+        require(isinstance(checked, list) and p in checked,
+                f"the syntax of {p} is not in the receipt of the head's tree {tree[:12]}: {run_it}")
+    return receipt
 
 
 def check_description(pr, data, paths, args, head, root):
@@ -213,6 +274,9 @@ def main(argv, *, root, repo_dir, guard_sha):
             policy(app_id)
             data = pull(args.pr, head, base)
             paths = changed_paths(repo_dir, head, base)
+            receipt = tested(repo_dir, head, base, paths)
+            print(f"PR #{args.pr}: receipt of tree {receipt['tree'][:12]} on base {base[:12]}: "
+                  f"{len(receipt['files'])} test file(s) green ({receipt.get('ended', 'end not recorded')})", flush=True)
             check_description(args.pr, data, paths, args, head, root)
             check_batch(args.pr, data["head"]["ref"], paths, args.alone)
             policy(app_id)

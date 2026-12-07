@@ -64,7 +64,10 @@ these, lists no directory. When a dependency cannot be proven, the file replays 
 rest of what `base...HEAD` requires. ANY UNKNOWN PLAYS THE WHOLE SELECTION, its reason said: no receipt or one in the old
 (empty) format, another selector or environment, a changed path no test is tied to, a rule of every test touched
 (`conftest.py`, `pyproject.toml`, `uv.lock`, `.github/`), a helper of `tests/` or a non-Python source changed, a Python
-file removed. The merge guard and the complete Mainnet proof on the exact merged SHA do not read it.
+file removed. THE MERGE GUARD READS IT (main's, beside `merge_when_green.sh`): no merge without the receipt of the head's tree made
+against the reviewed base — the one barrier `git push --no-verify` or a clone without the hook does not skip. The base
+is an input: the same tree controlled against a base that moved records the new base, running only what it newly
+requires. The complete Mainnet proof on the exact merged SHA does not read it.
 
 THE PREFLIGHT (seconds, before any test): the interpreter, pytest, Playwright and Pillow of the run's own environment
 (`uv run --with …`, as CI's proof installs them), the package importable, Chromium launched. A browser test skips without
@@ -75,8 +78,9 @@ A stamp folder this run cannot write (Codex's `workspace-write` sandbox) is said
 exits 1, not stamped. A test that skips for its own environment counts green, as before this receipt: one without
 `flock` (`tests/test_mainnet_swap.py`, absent on this Mac), without `pgpy` (`tests/test_backup_key.py`, not in `WITH`),
 without `OI_JOURNEY_SCENE_PORT`; CI lists them (`-rs`). A branch changing only `scripts/` or `deploy/` with no test tied
-to it is stamped with 0 test (exit 0: only `src/` and `tests/` refuse an empty selection). The push guard checks that a
-stamp exists, not what it holds (its reading of the receipt: the merge guard's batch, reserved to Vincent).
+to it is stamped with 0 test (exit 0: only `src/` and `tests/` refuse an empty selection). The push guard, the hook and
+the merge guard read the receipt (`receipt_of`): an empty or foreign file under a tree's name proves nothing. Refused
+too: a `PYTHONPATH` entry outside the repository (the tests would import another clone's code, not the tree stamped).
 
 WHERE IT RUNS: this Mac, the merge machine (`UV` is its uv; the stamps the push guard reads are its own). Elsewhere the
 preflight refuses: no uv there.
@@ -88,10 +92,14 @@ because nothing changed (its receipt proves it); with `--references`, 1 when a p
 from __future__ import annotations
 
 import argparse
+import ast
+import collections
 import hashlib
 import json
 import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -180,11 +188,210 @@ class Preflight(Exception):
     """The run's environment cannot prove anything: said before any test."""
 
 
-def variables(graph) -> str:
-    """A hash of the values of the variables the repository's code reads (`VARIABLE`): never the values themselves."""
-    names = {n for text in graph.texts.values() for n in VARIABLE.findall(text)}
-    seen = sorted((k, os.environ[k]) for k in names if k in os.environ)
-    return hashlib.sha256(json.dumps(seen).encode()).hexdigest()
+def reached(graph, files: list) -> set:
+    """The code these test files reach: themselves, every `conftest.py`, what they import at any depth, and the files
+    their code names by path or module (a script run by `subprocess`, `python -m`) — in doubt, reached."""
+    deps = collections.defaultdict(set)
+    for b, importers in graph.importers.items():
+        for a in importers:
+            deps[a].add(b)
+    paths = set(graph.texts)
+    byname = {Path(t).name: t for t in graph.texts if graph.names[Path(t).name] == 1}
+    modules = {m: t for m, t in graph.modules.items() if "." in m}
+
+    def named(text: str) -> set:
+        out = set()
+        for tok in set(re.findall(r"[\w./-]+", text)):
+            parts = tok.split("/")
+            out |= {p for k in range(len(parts)) for p in ["/".join(parts[k:])] if p in paths}
+            if tok.endswith(".py") and parts[-1] in byname:
+                out.add(byname[parts[-1]])
+            dots = tok.split(".")
+            out |= {modules[m] for k in range(2, len(dots) + 1) for m in [".".join(dots[:k])] if m in modules}
+        return out
+
+    seen = {f for f in files if f in graph.texts} | {t for t in graph.texts if t.endswith("conftest.py")}
+    todo = list(seen)
+    while todo:
+        f = todo.pop()
+        more = set(deps.get(f, ())) | named(graph.texts[f])
+        for b in more - seen:
+            seen.add(b)
+            todo.append(b)
+    return seen
+
+
+def variables(graph, files: list) -> dict:
+    """Each variable the code these files reach reads (`VARIABLE`; coordinator, 2026-12-06: never one only unreached
+    code reads, as `OI_VPS`), with a hash of its value, None when unset: never the values themselves."""
+    names = {n for f in reached(graph, files) for n in VARIABLE.findall(graph.texts[f])}
+    return {k: hashed(os.environ.get(k)) for k in sorted(names)}
+
+
+def hashed(value: "str | None") -> "str | None":
+    return None if value is None else hashlib.sha256(value.encode()).hexdigest()[:16]
+
+
+def document(path: str) -> bool:
+    """A document: what no test proves (`docs/`, Markdown)."""
+    return path.startswith("docs/") or path.endswith(".md")
+
+
+#: WHAT GOES TO MAINNET WITH NO TEST READING IT (adversarial review of M2, #1640, §2 class B; Vincent chose its third
+#: way, 2026-12-06): the dependencies Mainnet installs (`deploy/mainnet-env.sh`), a Mainnet unit, the signer's server,
+#: the heartbeat, the delivery chain. Each change requires a test aimed at the file itself (`aimed_at`)
+RISKY = ("deploy/requirements.txt", "deploy/desk-requirements.txt", "deploy/openinterests-paper.timer",
+         "scripts/machine/signer_server.py", "scripts/machine/heartbeat.py", "scripts/deliver.py")
+#: NOTHING TO RUN NOR TO PARSE: images, and `tmp/`
+INERT = (".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp", ".ico")
+
+
+def classify(path: str, exists: bool) -> str:
+    """What a change of `path` requires, the one rule `local_tests.py` and the merge guard read:
+    - `exempt`, nothing: a document, an image, `tmp/`, a witness file of `deploy/` (`deploy/.trigger`), or a deletion
+      (nothing left to test or check);
+    - `risky`, a test aimed at the file itself (`RISKY`);
+    - `tested`, a test tied to the change (`src/`, `tests/`, as on main);
+    - `syntax`, the rest of the code: its syntax checked (`syntax_errors`), no test required."""
+    if not exists or document(path) or path.endswith(INERT) or path.startswith("tmp/") \
+            or re.fullmatch(r"deploy/\.[^/]+", path):
+        return "exempt"
+    if path in RISKY:
+        return "risky"
+    return "tested" if path.startswith(("src/", "tests/")) else "syntax"
+
+
+#: WHAT A TEST'S CODE NAMES, read once per version of the file: `(strings, imported modules)`
+_NAMES: dict = {}
+
+
+def _names_of(f: Path) -> tuple:
+    """The strings of a test's code (never a comment nor a docstring; a path in parts, `ROOT / "a" / "b"`, joined to
+    `a/b`) and the modules it imports — adversarial review of M2 (#1640), detection 1: a name in a comment tied any
+    test to any file."""
+    try:
+        st = f.stat()
+    except OSError:
+        return set(), set(), set()
+    key = (str(f), st.st_mtime_ns, st.st_size)
+    if key not in _NAMES:
+        strings, modules, top = set(), set(), set()
+        try:
+            tree = ast.parse(f.read_text(errors="replace"))
+        except (SyntaxError, ValueError):
+            tree = None
+        if tree is not None:
+            #: the module's own top-level names, set to True (`NAMES_FILES_AS_DATA = True`, `AS_DATA`)
+            top = {t.id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
+                   and n.value.value is True for t in n.targets if isinstance(t, ast.Name)}
+            docs = {id(n.body[0].value) for n in ast.walk(tree)
+                    if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body
+                    and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
+                    strings.add(n.value)
+                elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div):
+                    parts, at = [], n
+                    while isinstance(at, ast.BinOp) and isinstance(at.op, ast.Div):
+                        parts.append(at.right)
+                        at = at.left
+                    parts.append(at)
+                    words = [p.value for p in reversed(parts) if isinstance(p, ast.Constant) and isinstance(p.value, str)]
+                    if len(words) > 1:
+                        strings.add("/".join(words))
+                elif isinstance(n, ast.Import):
+                    modules |= {a.name for a in n.names}
+                elif isinstance(n, ast.ImportFrom) and n.module:
+                    modules |= {n.module} | {f"{n.module}.{a.name}" for a in n.names}
+        if len(_NAMES) > 4096:
+            _NAMES.clear()
+        _NAMES[key] = (strings, modules, top)
+    return _NAMES[key]
+
+
+def names_path(names: tuple, path: str) -> bool:
+    """These names (`_names_of`) name `path` itself: its full path in a string or in parts (or a longer path ending
+    with it), its module's dotted name, or an import of that module (a script also by its own name)."""
+    strings, modules = names[0], names[1]
+    dotted = path[:-3].replace("/", ".") if path.endswith(".py") else None
+    if path in strings or any(s.endswith("/" + path) for s in strings) or (dotted and dotted in strings):
+        return True
+    stem = Path(path).stem if path.startswith("scripts/") and dotted else None
+    #: A FILE OF A PACKAGE OF `src/` THAT IS NO PYTHON (`signer.js`): the package that serves it, imported
+    package = str(Path(path[4:]).parent).replace("/", ".") if path.startswith("src/") and not dotted else None
+    return bool(modules & ({dotted, stem, package} - {None}))
+
+
+#: A TEST OF THE DELIVERY RULES SAYS SO ITSELF (`NAMES_FILES_AS_DATA = True` at its top): it names paths as data (the
+#: selector's links, a classification, a reserved list), never tests those files — it aims at nothing. Never a list of
+#: test files here, not even in a comment: the CI selection reads this file's text, and a test named in it was tied to
+#: every test importing this script (a change of the PR guard's own test went from no render test to 261 files)
+AS_DATA = "NAMES_FILES_AS_DATA"
+
+
+def aimed_at(path: str, tests_dir: "Path | None" = None) -> list:
+    """The test files whose code names `path` itself (`names_path`), or its file name between quotes when no other
+    tracked file bears it (#1641: `_load("deliver.py")`); never a test of the delivery rules (`AS_DATA`)."""
+    tests_dir = tests_dir or ROOT / "tests"
+    name = Path(path).name
+    try:
+        bearers = [p for p in _git("ls-files", "-z").split("\0") if p and Path(p).name == name]
+    except subprocess.CalledProcessError:
+        bearers = []
+    unique = bearers == [path]
+    out = []
+    for f in sorted(tests_dir.glob("test_*.py")):
+        names = _names_of(f)
+        if AS_DATA not in names[2] and (names_path(names, path) or (unique and name in names[0])):
+            out.append(f"tests/{f.name}")
+    return out
+
+
+def syntax_errors(paths: list) -> dict:
+    """`{path: why}` for the paths whose syntax does not hold, read by their kind: `bash -n` for a shell script,
+    Python's compiler, JSON, `node --check` (when node is here), YAML (when PyYAML is here); a kind without a reader
+    has nothing to check."""
+    out = {}
+    for p in paths:
+        f = ROOT / p
+        try:
+            if p.endswith(".sh"):
+                got = subprocess.run(["bash", "-n", str(f)], capture_output=True, text=True)
+                why = got.stderr.strip() if got.returncode else ""
+            elif p.endswith(".py"):
+                compile(f.read_bytes(), p, "exec", dont_inherit=True)
+                why = ""
+            elif p.endswith(".json"):
+                json.loads(f.read_text())
+                why = ""
+            elif p.endswith((".js", ".mjs")) and shutil.which("node"):
+                got = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
+                why = got.stderr.strip() if got.returncode else ""
+            elif p.endswith((".yml", ".yaml")):
+                try:
+                    import yaml
+                except ImportError:
+                    why = ""
+                else:
+                    yaml.safe_load(f.read_text())
+                    why = ""
+            else:
+                why = ""
+        except Exception as error:                          # noqa: BLE001 — any reader's refusal is the answer
+            why = f"{type(error).__name__}: {error}"
+        if why:
+            out[p] = why.splitlines()[-1] if why.splitlines() else why
+    return out
+
+
+def same_env(recorded: dict, env: dict) -> list:
+    """The keys of `recorded` the current environment differs on: the versions, and each variable the receipt's own
+    code read (its `vars`, read again now)."""
+    keys = sorted(k for k in set(env) | set(recorded) if k != "vars" and env.get(k) != recorded.get(k))
+    old = recorded.get("vars")
+    if not isinstance(old, dict):
+        return keys + ["vars"]
+    return keys + [k for k, v in sorted(old.items()) if hashed(os.environ.get(k)) != v]
 
 
 def iso(t: float) -> str:
@@ -280,7 +487,7 @@ def _helpers(f: Path, tests_dir: Path) -> set:
 
 def changed(base: str) -> list:
     """The paths the branch and the working tree change against `base`, new files included."""
-    git = ("git", "-C", str(ROOT))
+    git = (*GIT, "-C", str(ROOT))
     commit = subprocess.run([*git, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"],
                             check=True, capture_output=True, text=True).stdout.strip()
     diff = ("diff", "--no-renames", "--name-only", "-z")
@@ -334,10 +541,13 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
     #: A FILE OUTSIDE `src/` IS READ BY NAME, NOT IMPORTED (a red CI, 2026-11-30: a `docs/BRIQUES.md` row failed
     #: `test_briques_registry.py`, which the targeted run never picked): the tests naming its file in a string, and,
     #: for a script, those importing it by its module name
-    named = []
+    named, read = [], []
     for p in paths:
-        if p.startswith("src/") or (p.startswith("tests/") and (p.endswith(".py") or p.startswith("tests/fixtures/"))):
+        #: A FILE OF `src/` THAT IS NO PYTHON (`signer.js`, #1641) is read by name too; a module, by its imports
+        if (p.startswith("src/") and p.endswith(".py")) or (
+                p.startswith("tests/") and (p.endswith(".py") or p.startswith("tests/fixtures/"))):
             continue
+        read.append(p)
         name = Path(p).name
         named.append(re.compile(rf"""["']{re.escape(name)}["']"""))
         if p.startswith("scripts/") and name.endswith(".py"):
@@ -346,7 +556,8 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
     if named:
         for f in sorted(tests_dir.glob("test_*.py")):
             text = f.read_text(errors="replace")
-            if any(r.search(text) for r in named):
+            #: ALSO A FULL PATH, A PATH IN PARTS, A DOTTED NAME, read on the syntax tree (#1641; review of M2, §3)
+            if any(r.search(text) for r in named) or any(names_path(_names_of(f), p) for p in read):
                 picked.add(f"tests/{f.name}")
     patterns = []
     for p in paths:
@@ -481,7 +692,7 @@ def branch_test_changes(files: list, paths: list, base: str) -> dict:
         return dict.fromkeys(own)
     out = {}
     for f in own:
-        got = subprocess.run(["git", "-C", str(ROOT), "show", f"{fork}:{f}"], capture_output=True)
+        got = subprocess.run([*GIT, "-C", str(ROOT), "show", f"{fork}:{f}"], capture_output=True)
         old = got.stdout.decode(errors="replace") if got.returncode == 0 else None
         p = ROOT / f
         out[f] = changed_tests(old, p.read_text(errors="replace") if p.is_file() else None)
@@ -518,8 +729,38 @@ def command(files: list, *, browser: "bool | None", extra: list, processes: int 
             *(["-n", str(workers)] if workers > 1 else []), "-m", marks, *extra]
 
 
+#: THE CONTROL GIT'S HOOK RUNS IS BOUNDED (coordinator, 2026-12-06; Opus review of #1637, finding 6: a screens branch's
+#: selection took 18 min 49 s inside a synchronous `git push`): past `HOOK_LIMIT`, the run is stopped and the push refused
+#: with the reason. Outside the hook, no limit (`DEADLINE` None)
+HOOK_LIMIT = TARGET
+DEADLINE: "float | None" = None
+TIMED_OUT = 124
+
+
 def pytest_run(cmd: list, env: dict) -> int:
-    return subprocess.run(cmd, cwd=ROOT, env=env).returncode
+    if DEADLINE is None:
+        return subprocess.run(cmd, cwd=ROOT, env=env).returncode
+    proc = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True)
+    try:
+        return proc.wait(timeout=max(0.0, DEADLINE - time.time()))
+    except subprocess.TimeoutExpired:
+        for sig in (signal.SIGTERM, signal.SIGKILL):        # pytest and every process it started (uv, browsers)
+            try:
+                os.killpg(proc.pid, sig)
+            except ProcessLookupError:
+                pass
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+        return TIMED_OUT
+
+
+#: A COMMIT'S OWN OBJECTS, NEVER A REPLACEMENT (adversarial review of #1640, F1): a `git replace` in the clone's common
+#: directory would make a commit read as another's tree, for the push, the reuse and the merge alike
+GIT = ("env", "GIT_GRAFT_FILE=/dev/null", "git", "-c", "advice.graftFileDeprecated=false", "--no-replace-objects")
+#: NOR A GRAFT (adversarial review of #1640 on 96b45ce7, R-A): `.git/info/grafts`, shared the same way, could make the
+#: base a descendant of the head — `base...HEAD` read empty, a real receipt at 0 test
 
 
 def tree(root: "Path | None" = None) -> "str | None":
@@ -529,9 +770,9 @@ def tree(root: "Path | None" = None) -> "str | None":
     with tempfile.TemporaryDirectory() as d:
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(d) / "index")}
         for args in (["read-tree", "HEAD"], ["add", "-A"]):
-            if subprocess.run(["git", "-C", str(root), *args], env=env, capture_output=True).returncode:
+            if subprocess.run([*GIT, "-C", str(root), *args], env=env, capture_output=True).returncode:
                 return None
-        got = subprocess.run(["git", "-C", str(root), "write-tree"], env=env, capture_output=True, text=True)
+        got = subprocess.run([*GIT, "-C", str(root), "write-tree"], env=env, capture_output=True, text=True)
         return got.stdout.strip() if got.returncode == 0 else None
 
 
@@ -594,7 +835,7 @@ def selector(root: "Path | None" = None) -> dict:
 
 
 def _git(*args: str) -> str:
-    return subprocess.run(["git", "-C", str(ROOT), *args], check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run([*GIT, "-C", str(ROOT), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
 def unknown(p: str, graph) -> str:
@@ -703,10 +944,10 @@ def reuse(since: str, required: list, current: str, env: dict, graph,
     if got["selector"] != now:
         moved = sorted(k for k in now if now[k] != got["selector"].get(k))
         return [], f"the selection changed since {since[:8]} ({', '.join(moved) or 'format'})"
-    if got["env"] != env:
-        keys = sorted(k for k in set(env) | set(got["env"]) if env.get(k) != got["env"].get(k))
+    keys = same_env(got["env"], env)
+    if keys:
         return [], f"the environment changed since {since[:8]} ({', '.join(keys)})"
-    out = subprocess.run(["git", "-C", str(ROOT), "diff", "--no-renames", "--name-only", "-z", old_tree, current],
+    out = subprocess.run([*GIT, "-C", str(ROOT), "diff", "--no-renames", "--name-only", "-z", old_tree, current],
                          capture_output=True)
     if out.returncode:
         return [], f"cannot compare {since[:8]} with this tree"
@@ -725,9 +966,35 @@ def reuse(since: str, required: list, current: str, env: dict, graph,
 
 #: WHAT GIT EXPORTS TO ITS HOOKS (githooks(5)): left in place, every git the control runs — the tests' own repositories
 #: under `git -C` among them — writes into the repository pushed (a real push, 2026-12-06: a branch moved, `core.bare`
-#: set on the clone)
+#: set on the clone). The floor; git's own list is added (`hook_vars`)
 HOOK_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH", "GIT_NAMESPACE")
+             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH", "GIT_NAMESPACE", "GIT_CONFIG",
+             "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",
+             "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE")
+
+
+def hook_vars() -> list:
+    """GIT'S OWN LIST OF THE VARIABLES THAT POINT IT AT A REPOSITORY (`git rev-parse --local-env-vars`; Opus review of
+    #1635: a list by hand misses what a newer git adds), `HOOK_VARS`, and the pairs `GIT_CONFIG_COUNT` numbers."""
+    got = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True,
+                         env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+    listed = got.stdout.split() if got.returncode == 0 else []
+    numbered = [k for k in os.environ if re.fullmatch(r"GIT_CONFIG_(KEY|VALUE)_\d+", k)]
+    return sorted(set(HOOK_VARS) | set(listed) | set(numbered))
+
+
+def foreign_pythonpath(root: "Path | None" = None) -> list:
+    """The entries of `PYTHONPATH` outside the repository (relative ones read from it, where pytest runs): with one, the
+    tests import another clone's code, not the tree stamped (Opus review of #1635, R1)."""
+    root = (root or ROOT).resolve()
+    #: ONLY THE TREE'S OWN FOLDERS (adversarial review of #1640, F10): under the visible clone, `.claude/worktrees/…`
+    #: is another tree, and an ignored folder may carry a `sitecustomize.py`
+    allowed = {root, *(root / d for d in ("src", "tests", "scripts"))}
+    out = []
+    for entry in (os.environ.get("PYTHONPATH") or "").split(os.pathsep):
+        if entry and (root / os.path.expanduser(entry)).resolve() not in allowed:
+            out.append(entry)
+    return out
 #: HOW FAR BACK A RECEIPT IS LOOKED FOR, on the first-parent line of `HEAD` (and `ORIG_HEAD`, the head before a rebase)
 ANCESTORS = 10
 
@@ -776,21 +1043,32 @@ def pre_push(a, lines: list, clock: dict) -> int:
     """GIT'S PRE-PUSH HOOK, WHATEVER THE HARNESS: each tree pushed is stamped, or controlled here when it is the tree
     checked out (the fast path, reusing what its receipts prove), or the push is refused (exit 1). Git's own variables
     are dropped first (`HOOK_VARS`): the script finds its repository by its own path."""
-    for k in HOOK_VARS:
+    for k in hook_vars():
         os.environ.pop(k, None)
-    pushed =[f[1] for f in (line.split() for line in lines)
+    pushed = [f[1] for f in (line.split() for line in lines)
               if len(f) == 4 and re.fullmatch(r"[0-9a-f]{40,64}", f[1]) and f[1].strip("0")]
     for sha in dict.fromkeys(pushed):
         name = _git("rev-parse", f"{sha}^{{tree}}")
-        if (STAMPS / name).exists():
+        #: THE RECEIPT IS READ, NEVER ONLY ITS EXISTENCE (review of #1635, finding 6): an old empty stamp proves nothing
+        if receipt_of(name)[0] is not None:
             clock["mode"] = f"tree {name[:8]} already stamped"
             continue
         if sha != _git("rev-parse", "HEAD") or tree() != name:
             print(f"push refused: {sha[:8]} is not the tree checked out here, and its tests have not passed on this "
                   f"machine — check it out with nothing else in the working tree, then push again", file=sys.stderr)
             return 1
-        code = control(parser().parse_args(["--base", a.base]), clock)
-        if code or not (STAMPS / name).exists():
+        global DEADLINE
+        DEADLINE = clock["start"] + HOOK_LIMIT
+        try:
+            code = control(parser().parse_args(["--base", a.base]), clock)
+        finally:
+            DEADLINE = None
+        if code == TIMED_OUT:
+            print(f"push refused: the control of tree {name[:8]} passed {HOOK_LIMIT // 60} min in git's hook and was "
+                  "stopped — run `python3 scripts/local_tests.py` before pushing: its receipt makes the push instant",
+                  file=sys.stderr)
+            return 1
+        if code or receipt_of(name)[0] is None:
             print(f"push refused: tree {name[:8]} is not stamped (exit {code})", file=sys.stderr)
             return code or 1
     return 0
@@ -815,6 +1093,12 @@ def control(a, clock: dict) -> int:
         return 2
     if a.pre_push:
         return pre_push(a, sys.stdin.read().splitlines(), clock)
+    #: WHERE TESTS RUN, never before the hook's own work: a stamped tree runs none (Opus review of #1640, m3)
+    foreign = foreign_pythonpath()
+    if foreign:
+        print(f"local tests: refused, PYTHONPATH names {', '.join(foreign)}, outside {ROOT}: the tests would import that "
+              "code, not the tree stamped; unset it (`src:.` is fine)", file=sys.stderr)
+        return 2
     pins = a.repin or a.references
     try:
         paths = [] if pins else changed(a.base)
@@ -833,10 +1117,34 @@ def control(a, clock: dict) -> int:
         clock["seconds"]["preflight"] = time.time() - started
     started = time.time()
     graph = None if pins else graph_of()
-    if graph is not None:
-        env = {**env, "vars": variables(graph)}
     files = references() if pins else concerned(paths, graph=graph)
-    print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}")
+    #: WHAT EACH CHANGE REQUIRES, by its class (`classify`, the merge guard's own rule), said before any test runs
+    classes = {} if pins else {p: classify(p, (ROOT / p).exists()) for p in paths}
+    targets = {p: aimed_at(p) for p, c in sorted(classes.items()) if c == "risky"}
+    checked = sorted(p for p, c in classes.items() if c == "syntax")
+    if not pins:
+        unaimed = [p for p, t in targets.items() if not t]
+        if unaimed:
+            print(f"local tests: no test aims at {', '.join(unaimed)} itself — not stamped; it goes to Mainnet with no "
+                  "test reading it: a test whose code names the file (its path, its module) makes it proven",
+                  file=sys.stderr)
+            return 1
+        tied = [p for p, c in classes.items() if c == "tested"]
+        if not files and tied:
+            print(f"local tests: no test is tied to {', '.join(tied)} — not stamped; a test that covers the change "
+                  "makes it concerned", file=sys.stderr)
+            return 1
+        broken = syntax_errors(checked)
+        for p, why in broken.items():
+            print(f"local tests: syntax of {p} does not hold — not stamped: {why}", file=sys.stderr)
+        if broken:
+            return 1
+        for p, aimed in targets.items():
+            #: WHAT AIMS AT IT, SAID (adversarial review of M2, detection 3): a link that proves nothing is seen
+            print(f"local tests: aimed at {p}: {', '.join(aimed)}")
+        files = sorted(set(files) | {t for aimed in targets.values() for t in aimed})
+    print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}"
+          + (f"; syntax checked: {len(checked)} file(s)" if checked else ""))
     before = None if pins else tree()
     reused, since, since_tree = [], None, None
     if not pins:
@@ -891,14 +1199,22 @@ def control(a, clock: dict) -> int:
     clock["seconds"]["selection"] = time.time() - started
     if a.dry:
         return 0
-    #: A CONTROL WHOSE INPUTS DID NOT CHANGE IS REFUSED: its receipt already says it
-    if not pins and since_tree == before and not todo:
-        proof, _ = receipt_of(before)
+    base = None if pins or not before else _git("rev-parse", "--verify", "--end-of-options", f"{a.base}^{{commit}}")
+    #: THE SAME TREE'S OWN RECEIPT, when the best one is it: what it proved is proven again on this tree
+    same = receipt_of(before)[0] if not pins and before and since_tree == before else None
+    #: A CONTROL WHOSE INPUTS DID NOT CHANGE IS REFUSED: its receipt already says it. The base is an input: the merge
+    #: guard requires the receipt's base to be the reviewed one, so a moved base records itself, running only what it
+    #: newly requires
+    if same and same["base"] == base and not todo:
+        proof = same
         clock["mode"] = f"already proven by the receipt of tree {before[:8]}"
         print(f"local tests: refused, nothing changed since the receipt {STAMPS / before} "
               f"({(proof or {}).get('ended', 'no end recorded')}): it proves these {len(files)} file(s) on this tree, "
               "under this selector and environment — nothing is run again", file=sys.stderr)
         return 0
+    if same and same["base"] != base:
+        print(f"local tests: the base moved since this tree's receipt ({str(same['base'])[:8]} -> {base[:8]}): "
+              f"{len(todo)} file(s) newly required run, the rest stays proven on this tree")
     #: A RUN THAT CANNOT BE STAMPED, said before its minutes are spent (a sandbox: the run still gives its feedback)
     blocked = "" if pins or not before else unwritable()
     if blocked:
@@ -907,13 +1223,7 @@ def control(a, clock: dict) -> int:
     def run(files: list, env: dict, browser: "bool | None" = None) -> int:
         return pytest_run(command(files, browser=browser, extra=[], processes=processes(len(files))), env)
     if not pins:
-        #: NOTHING TESTED IS NOTHING PROVEN: a source or a test changed, no test tied to it, never stamped
-        code_paths = [p for p in paths if p.startswith(("src/", "tests/")) and (ROOT / p).exists()]
-        if not files and code_paths:
-            print(f"local tests: no test is tied to {', '.join(code_paths)} — not stamped; a test that covers the "
-                  "change makes it concerned", file=sys.stderr)
-            return 1
-        browser = sorted(t for p in plan.values() for t in p["run"]) if plan is not None else todo
+        browser =sorted(t for p in plan.values() for t in p["run"]) if plan is not None else todo
         clock["ran"] = len(todo)
         if plan:
             clock["browser"] = (len(browser), sum(p["of"] for p in plan.values()))
@@ -930,18 +1240,26 @@ def control(a, clock: dict) -> int:
         code = NONE if codes and all(c == NONE for c in codes) else next((c for c in codes if c not in (0, NONE)), 0)
         #: GREEN ON A WHOLE RUN, AND ON THE TREE IT STARTED FROM: the push guard's stamp, saying what it proves
         if code == 0 and before and tree() == before:
-            base = _git("rev-parse", "--verify", "--end-of-options", f"{a.base}^{{commit}}")
+            #: WHAT THIS VERY TREE PROVED, under this selector and environment, stays proven (a moved base)
+            proven = set(files) | (set(same["files"]) if same else set())
             ended = time.time()
             #: WHAT EACH FILE PROVES: whole, or the browser tests the plan sampled in it (named) — a file reused keeps
             #: what its receipt said of it
             earlier = (receipt_of(since_tree)[0] or {}).get("sampled") or {} if since_tree else {}
             sampled = {f: earlier[f] for f in reused if f in earlier}
+            if same:
+                sampled.update({f: v for f, v in (same.get("sampled") or {}).items() if f in proven - set(files)})
             sampled.update({f: p["run"] for f, p in (plan or {}).items() if len(p["run"]) < p["of"]})
             try:
                 stamp(before, receipt={
-                    "version": 1, "tree": before, "base": base, "since": since, "files": sorted(files),
-                    "whole": sorted(set(files) - set(sampled)), "sampled": sampled, "journeys": True,
-                    "selector": selector(), "env": env,
+                    "version": 1, "tree": before, "base": base, "since": since, "files": sorted(proven),
+                    "whole": sorted(proven - set(sampled)), "sampled": sampled, "journeys": True,
+                    "selector": selector(),
+                    #: THE VARIABLES THE CODE OF WHAT IT PROVES READS, each hashed: read again before a reuse
+                    "env": {**env, "vars": variables(graph, sorted(proven))},
+                    #: WHAT EACH CHANGE REQUIRED, for the merge guard: the tests aimed at each file of `RISKY`, the
+                    #: files whose syntax held (`classify`)
+                    "targets": targets, "syntax": checked,
                     "mode": mode, "ran": len(todo), "started": iso(clock["start"]), "ended": iso(ended),
                     "seconds": {k: round(v, 1) for k, v in {**clock["seconds"],
                                                             "total": ended - clock["start"]}.items()}})
@@ -949,6 +1267,11 @@ def control(a, clock: dict) -> int:
                 print(f"local tests: green, NOT stamped: {error}", file=sys.stderr)
                 return 1
             print(f"stamped: tree {before[:8]} passed — it may be pushed")
+        elif code and code != TIMED_OUT and before and (STAMPS / before).exists():
+            #: A RED RUN IS THE LAST WORD ON ITS TREE (adversarial review of #1640, F2): green without journeys, then red
+            #: with them, under a new pytest or by a flaky test — no receipt says green for these bytes any more
+            (STAMPS / before).unlink(missing_ok=True)
+            print(f"local tests: red on tree {before[:8]}: its green receipt is removed", file=sys.stderr)
         return code
     clock["mode"] = f"{'re-pin' if a.repin else 'references'}: every reference test, {len(files)} file(s)"
     started = time.time()

@@ -156,6 +156,24 @@ def test_a_push_with_git_dir_alone_from_another_folder_is_refused_not_handed_to_
     assert _git(remote, "rev-parse", "--verify", "-q", "refs/heads/git-dir-alone", env=env).returncode != 0
 
 
+def test_a_push_with_git_dir_alone_from_a_subfolder_of_the_work_tree_is_refused(tmp_path):
+    """Opus reread 3 of #1637, R3-1: from `src/` with `GIT_DIR` exported alone, git takes `src/` for the work tree's
+    root; its repository is the right one, so the relay looked for `src/.githooks/pre-push`, found none and let an
+    untested commit go. The work tree must be the real root of a checkout."""
+    r, remote, env = _repo(tmp_path)
+    assert subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=r, env=env, capture_output=True).returncode == 0
+    (r / "src").mkdir()
+    _answer(r, 1)
+    got = subprocess.run(["git", "push", "origin", "work:refs/heads/from-src"], cwd=r / "src",
+                         env=dict(env, GIT_DIR=str(r / ".git")), capture_output=True, text=True)
+    assert got.returncode != 0 and "push refused" in got.stderr, got.stderr
+    assert _git(remote, "rev-parse", "--verify", "-q", "refs/heads/from-src", env=env).returncode != 0
+    #: AT THE ROOT, `GIT_DIR` ALONE STAYS A PUSH OF THIS WORK TREE (reread 3, case 6): the hook runs
+    got = subprocess.run(["git", "push", "origin", "work:refs/heads/from-root"], cwd=r,
+                         env=dict(env, GIT_DIR=".git"), capture_output=True, text=True)
+    assert got.returncode != 0 and _called(r)["argv"][0] == "--pre-push"
+
+
 def test_the_installation_leaves_a_hook_that_is_not_its_own(tmp_path):
     r, _remote, env = _repo(tmp_path)
     theirs = r / ".git" / "hooks" / "pre-push"

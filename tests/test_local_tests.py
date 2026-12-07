@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import re
 import subprocess
 import sys
@@ -14,6 +15,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import local_tests as L  # noqa: E402
+
+#: A FILE OF THE MAINNET LIST, never written here as a literal: this file would aim at it (`L.aimed_at` reads strings)
+DELIVER = L.RISKY[-1]
 
 #: THE REPOSITORY'S OWN GRAPH, READ ONCE FOR THIS FILE (lot C, measured on #1634's first pass: about twelve readings of
 #: some 1 500 files, 2.5 s each): the repository does not change while its tests run. A test's own repository
@@ -53,8 +57,53 @@ def test_a_changed_file_outside_src_picks_the_tests_that_read_it_by_name(tmp_pat
     (t / "test_script.py").write_text("import deliver as D\n")
     (t / "test_from_script.py").write_text("from deliver import main\n")
     (t / "test_unrelated.py").write_text('X = "PILOTAGE.md"  # BRIQUES is a word here, not a file\n')
-    got = L.concerned(["docs/BRIQUES.md", "scripts/deliver.py"], tests_dir=t)
+    got = L.concerned(["docs/BRIQUES.md", DELIVER], tests_dir=t)
     assert {Path(p).name for p in got} == {"test_registry_doc.py", "test_script.py", "test_from_script.py"}
+
+
+def test_a_file_is_also_selected_by_its_full_path_its_parts_its_dotted_name_and_outside_python_in_src(tmp_path):
+    """#1641 (the point it left in this reserved file): `signer.js`, a file of `src/` that is no Python, was tied to no
+    test, the name rule skipping all of `src/`; a full path in one string, a dotted module name, were never read
+    (adversarial review of M2, §3 and detection 1: from the test's syntax tree, never its comments nor docstrings)."""
+    t = tmp_path / "tests"
+    t.mkdir()
+    (t / "test_signer_page.py").write_text("U = '/signer.js'\nJS = 'signer.js'\n")
+    (t / "test_full.py").write_text('P = "scripts/machine/tool_x.py"\n')
+    (t / "test_dotted.py").write_text('M = "scripts.machine.tool_x"\n')
+    (t / "test_parts.py").write_text('P = ROOT / "scripts" / "machine" / "tool_y.py"\n')
+    (t / "test_said_only.py").write_text('"""Reads scripts/machine/tool_x.py."""\n# "scripts/machine/tool_x.py"\n')
+    #: the package that serves it (`tests/test_orders_signer.py`: `from openinterests.orders import signer`)
+    (t / "test_package.py").write_text("from openinterests.orders import signer as SG\n")
+    got = L.concerned(["src/openinterests/orders/signer/signer.js", "scripts/machine/tool_x.py"], tests_dir=t)
+    assert {Path(p).name for p in got} == {"test_signer_page.py", "test_full.py", "test_dotted.py", "test_package.py"}
+    assert {Path(p).name for p in L.concerned(["scripts/machine/tool_y.py"], tests_dir=t)} == {"test_parts.py"}
+    #: a source module of `src/` stays read by its imports, as before: never by a name in a string
+    (t / "test_name_only.py").write_text('X = "app.py"\n')
+    assert "tests/test_name_only.py" not in L.concerned(["src/openinterests/app.py"], tests_dir=t)
+
+
+def test_a_unique_file_name_aims_at_its_file_never_a_shared_one_nor_a_test_of_the_rules(repo):
+    """After #1641 the tests of the Mainnet list load their file by its quoted name (`_load("deliver.py")`): a name no
+    other tracked file bears aims at its file. A name two files share aims at neither. The tests of the delivery rules
+    (`NAMES_FILES_AS_DATA = True`: the selector's links, the guards) name paths as data, never test those files: they
+    aim at nothing."""
+    name, pins = Path(DELIVER).name, L.RISKY[0]
+    repo.commit("files", {DELIVER: "X = 1\n", f"scripts/other/{Path(pins).name}": "a==1\n", pins: "a==1\n",
+                          "tests/test_by_name.py": f'D = _load("{name}")\n',
+                          "tests/test_shared.py": f'R = "{Path(pins).name}"\n',
+                          "tests/test_links.py": f'{L.AS_DATA} = True\nLINKS = (("{DELIVER}", "x"),)\n'})
+    assert L.aimed_at(DELIVER) == ["tests/test_by_name.py"]
+    assert L.aimed_at(pins) == []
+
+
+def test_each_file_of_the_mainnet_list_is_aimed_at_by_the_test_that_reads_it():
+    """The state the third way of M2 starts from, after #1641: each of the six files has a test that reads it, never a
+    test of the delivery rules (`test_selector_links.py`, `test_pr_says.py` say they name files as data)."""
+    got = {p: L.aimed_at(p) for p in L.RISKY}
+    assert all(got.values()), got
+    rules = {"tests/test_selector_links.py", "tests/test_pr_says.py"}
+    assert not {t for aimed in got.values() for t in aimed} & rules, got
+    assert all(L.AS_DATA in L._names_of(L.ROOT / r)[2] for r in rules)
 
 
 def test_a_reference_reaching_a_changed_module_through_a_test_helper_is_picked(tmp_path):
@@ -277,13 +326,23 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 60), ("scripts/deliver.py", 5)])
+                                       ("src/openinterests/app/asset_page.py", 60), (DELIVER, 5)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
     `tests/` alone keep it near the direct rule — the rest plays in the PR."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
+
+
+@pytest.mark.parametrize("path,most", [("scripts/merge_guard.py", 40), ("tests/test_pr_says.py", 20),
+                                       ("tests/test_selector_links.py", 20)])
+def test_naming_a_file_in_this_script_never_ties_it_to_every_test_that_imports_the_script(path, most):
+    """The CI selection reads a file's names in the text of every file (`ci_select.Graph.named`): a path written in this
+    script's docstring or a list of tests in its code tied that file to every test importing the script — a change of
+    the merge guard selected 265 test files, of the PR guard's test 261 (19 and 12 on main 4b5b897c)."""
+    got = _ci_select().select([path], said=lambda _p: None)
+    assert got != "ALL" and len(got) <= most, len(got)
 
 
 def test_a_document_pays_no_graph_only_the_tests_that_name_it():
@@ -891,6 +950,30 @@ def test_a_control_whose_inputs_did_not_change_is_refused_and_names_its_receipt(
     assert repo.receipt() == first
 
 
+def test_a_red_control_removes_the_green_receipt_of_its_own_tree(repo, monkeypatch, capsys):
+    """Adversarial review of #1640, F2: green without journeys, then red with them (or under a new pytest, or a flaky
+    test) on the same tree — the last word of this machine is red, so no receipt says green for these bytes. Since lot C
+    (#1639) the journeys always run: a changed input (a variable the code reads) makes the same tree run again."""
+    repo.commit("a reads", {"src/openinterests/a.py": "import os\nA = os.environ.get('OI_NETWORK_X')\n"})
+    assert repo.main() == 0
+    tree = repo.receipt()["tree"]
+    repo.code = 1
+    monkeypatch.setenv("OI_NETWORK_X", "testnet")
+    capsys.readouterr()
+    assert repo.main() == 1 and repo.runs
+    assert L.receipt_of(tree, repo.stamps)[0] is None
+    assert "removed" in capsys.readouterr().err
+
+
+def test_a_replaced_commit_never_lends_its_tree(repo):
+    """F1, on the tool's side: a `git replace` in the clone's common directory never makes a commit read as another's
+    tree, for the push or the reuse of a receipt."""
+    real_head = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    real = repo.git("rev-parse", f"{real_head}^{{tree}}")
+    repo.git("replace", real_head, repo.base)
+    assert L._git("rev-parse", f"{real_head}^{{tree}}") == real
+
+
 def test_since_cannot_force_the_whole_selection(repo, capsys):
     """`--since` a commit without a receipt only adds a candidate: HEAD's line still gives its receipt."""
     _first_green(repo)
@@ -922,6 +1005,27 @@ def test_only_a_variable_the_code_reads_is_an_input(repo, monkeypatch, capsys):
     repo.commit("doc", {"docs/NOTE.md": "note 3\n"})
     monkeypatch.setenv("OI_NETWORK_X", "testnet")
     assert repo.main() == 0 and "the environment changed" in capsys.readouterr().out
+
+
+def test_a_variable_read_only_by_code_the_selection_never_reaches_is_no_input(repo, monkeypatch, capsys):
+    """Coordinator, 2026-12-06 (Opus review of #1637, finding 6): `OI_VPS`, set under Claude Code only, made every
+    receipt useless to another harness although no selected test reaches the code reading it. Only the variables read
+    by the code the selection reaches (its tests, what they import, the scripts they name) are inputs."""
+    repo.base = repo.commit("b reads", {"src/openinterests/b.py": "import os\nB = os.environ.get('OI_VPS_X')\n"})
+    repo.git("update-ref", "refs/heads/main", repo.base)
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    assert repo.main() == 0 and "tests/test_b.py" not in repo.ran()
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    monkeypatch.setenv("OI_VPS_X", "1")
+    capsys.readouterr()
+    assert repo.main() == 0 and "delta since" in capsys.readouterr().out and repo.runs == []
+    #: WHAT THE SELECTION REACHES STAYS AN INPUT: a script a selected test names, read by its path
+    repo.commit("a's test runs a script", {"tests/test_a.py": "from openinterests import a\nS = 'scripts/tool.py'\n",
+                                           "scripts/tool.py": "import os\nT = os.environ.get('OI_TOOL_X')\n"})
+    assert repo.main() == 0
+    repo.commit("doc", {"docs/NOTE.md": "note 3\n"})
+    monkeypatch.setenv("OI_TOOL_X", "1")
+    assert repo.main() == 0 and repo.ran() == {"tests/test_a.py"}                  # the test reaching it runs again
 
 
 # -- every control measured (n12) -----------------------------------------------------------------------------------------
@@ -958,6 +1062,32 @@ def _push(repo, monkeypatch, *shas) -> int:
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(lines))
     repo.runs = []
     return L.main(["--pre-push", "--base", repo.base, "origin", "https://github.com/o/r.git"])
+
+
+def test_a_run_past_its_deadline_is_stopped_with_its_processes(monkeypatch, tmp_path):
+    """Coordinator, 2026-12-06 (Opus review of #1637, finding 6: a screens branch's selection took 18 min 49 s in a
+    synchronous `git push`): past its deadline the run is stopped, the processes it started with it."""
+    marker = tmp_path / "child"
+    monkeypatch.setattr(L, "DEADLINE", time.time() + 1)
+    started = time.time()
+    code = L.pytest_run(["sh", "-c", f"(sleep 3; touch {marker}) & sleep 30"], dict(os.environ))
+    assert code == L.TIMED_OUT and time.time() - started < 10
+    time.sleep(3)
+    assert not marker.exists()                                          # its child stopped with it
+
+
+def test_the_hook_refuses_a_control_past_its_limit_and_says_why(repo, monkeypatch, capsys):
+    """In git's hook the control has `HOOK_LIMIT`: past it, the push is refused with the reason and the command that
+    proves the tree outside the push, whose receipt then makes the push instant."""
+    seen = []
+    monkeypatch.setattr(L, "pytest_run", lambda cmd, env: seen.append(L.DEADLINE) or L.TIMED_OUT)
+    head = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    capsys.readouterr()
+    assert _push(repo, monkeypatch, head) != 0 and not repo.stamped()
+    err = capsys.readouterr().err
+    assert f"{L.HOOK_LIMIT // 60} min" in err and "python3 scripts/local_tests.py" in err
+    assert seen and seen[0] is not None and seen[0] <= time.time() + L.HOOK_LIMIT
+    assert L.DEADLINE is None                                           # outside the hook, no limit
 
 
 def test_the_hook_takes_git_s_two_arguments_and_nothing_more(repo, monkeypatch, capsys):
@@ -1024,6 +1154,83 @@ def test_the_hook_lets_a_deletion_go(repo, monkeypatch):
     assert _push(repo, monkeypatch, "0" * 40) == 0 and repo.runs == []
 
 
+def test_the_hook_reads_the_receipt_never_only_that_a_stamp_exists(repo, monkeypatch, capsys):
+    """Review of #1635, finding 6: an old empty stamp, or any file under the tree's name, let the tree go. A stamp that
+    proves nothing is no stamp: a tree not checked out is refused, the one checked out is controlled."""
+    other = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    (repo.stamps).mkdir(exist_ok=True)
+    (repo.stamps / repo.git("rev-parse", f"{other}^{{tree}}")).write_text("")
+    repo.commit("more", {"src/openinterests/a.py": "A = 3\n"})
+    assert _push(repo, monkeypatch, other) == 1 and repo.runs == []
+    assert "is not the tree checked out here" in capsys.readouterr().err
+    head = repo.git("rev-parse", "HEAD")
+    (repo.stamps / repo.git("rev-parse", "HEAD^{tree}")).write_text("{}")
+    assert _push(repo, monkeypatch, head) == 0 and repo.ran() == {"tests/test_a.py", "tests/test_page_references.py"}
+    assert repo.receipt()["version"] == 1
+
+
+def test_git_s_own_list_of_its_repository_variables_is_dropped(repo, monkeypatch):
+    """Opus review of #1635: `HOOK_VARS` was written by hand; `git rev-parse --local-env-vars` adds `GIT_CONFIG`,
+    `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`… — `GIT_CONFIG` exported would send the tests' `git config` to that
+    file. The hook drops git's own list, and the variables `GIT_CONFIG_COUNT` numbers."""
+    listed = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True,
+                            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}).stdout.split()
+    assert listed and set(listed) <= set(L.hook_vars()) and set(L.HOOK_VARS) <= set(L.hook_vars())
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    head = repo.git("rev-parse", "HEAD")
+    for k, v in {"GIT_CONFIG": "/nonexistent/config", "GIT_CONFIG_PARAMETERS": "'core.bare'='true'",
+                 "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.bare", "GIT_CONFIG_VALUE_0": "true"}.items():
+        monkeypatch.setenv(k, v)
+    assert _push(repo, monkeypatch, head) == 0
+    assert repo.envs and not any(k.startswith("GIT_CONFIG") for e in repo.envs for k in e)
+
+
+def test_a_moved_base_on_the_same_tree_is_a_changed_input_proven_without_running_again(repo, capsys):
+    """The merge guard requires the receipt's base to be the reviewed base. The same tree controlled against a base
+    that moved (origin/main fetched since) is no control « whose inputs did not change »: it records the new base,
+    reusing every file this tree proved, and runs only what the new base newly requires."""
+    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
+    moved = repo.git("rev-parse", "HEAD")
+    _first_green(repo)
+    old = repo.receipt()
+    repo.base = moved
+    capsys.readouterr()
+    assert repo.main() == 0 and repo.runs == []
+    got = repo.receipt()
+    assert got["base"] == moved and got["tree"] == old["tree"] and set(old["files"]) <= set(got["files"])
+    assert "refused, nothing changed" not in capsys.readouterr().err
+    capsys.readouterr()
+    assert repo.main() == 0 and "refused, nothing changed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["/elsewhere/src", "src:/elsewhere/src", "../other-clone/src",
+                                   #: F10 (adversarial review of #1640): another worktree under this one, an ignored folder
+                                   ".claude/worktrees/other/src", "data/site"])
+def test_a_pythonpath_outside_the_repository_is_refused_nothing_run(repo, monkeypatch, capsys, value):
+    """Opus review of #1635 (R1): `PYTHONPATH=<the visible clone>/src` made the tests import `openinterests` from the
+    clone, not from the tree stamped. An entry outside the repository is refused; `src:.` (CLAUDE.md) goes."""
+    monkeypatch.setenv("PYTHONPATH", value)
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    assert repo.main() == 2 and repo.runs == []
+    assert "PYTHONPATH" in capsys.readouterr().err and not repo.stamped()
+
+
+def test_a_stamped_tree_is_pushed_whatever_pythonpath_says(repo, monkeypatch):
+    """Opus review of #1640, m3: the refusal came before the hook's own work, so a tree already stamped, which runs no
+    test, was refused at push while the Claude Code guard let it go. It applies where tests run."""
+    _first_green(repo)
+    monkeypatch.setenv("PYTHONPATH", "/elsewhere/src")
+    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 0 and repo.runs == []
+    repo.commit("more", {"src/openinterests/a.py": "A = 3\n"})
+    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 2 and repo.runs == []
+
+
+def test_a_pythonpath_inside_the_repository_goes(repo, monkeypatch):
+    monkeypatch.setenv("PYTHONPATH", f"src:.:{repo.root / 'scripts'}")
+    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    assert repo.main() == 0 and repo.stamped()
+
+
 def test_a_red_run_stamps_nothing(repo):
     repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
     repo.code = 1
@@ -1037,6 +1244,92 @@ def test_a_changed_source_no_test_is_tied_to_is_never_stamped(repo, capsys):
     assert repo.main() == 1
     assert "no test is tied to src/openinterests/orphan.py" in capsys.readouterr().err
     assert not repo.stamped()
+
+
+def test_a_graft_never_empties_the_selection(repo):
+    """Adversarial review of #1640 on 96b45ce7, R-A: a line `<base> <head>` in `.git/info/grafts` (the clone's common
+    directory, any worktree) made the base a descendant of the head: `base...HEAD` read empty, a real receipt at 0
+    test. Git is read without grafts."""
+    head = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
+    (repo.root / ".git" / "info").mkdir(exist_ok=True)
+    (repo.root / ".git" / "info" / "grafts").write_text(f"{repo.base} {head}\n")
+    assert "src/openinterests/a.py" in L.changed(repo.base)
+    assert repo.main() == 0 and "tests/test_a.py" in repo.ran()
+
+
+# -- WHAT A CHANGE REQUIRES, BY ITS CLASS (Vincent, 2026-12-06: the third way of the adversarial review of M2, #1640):
+# a file that goes to Mainnet untested, a test aimed at it; `src/` and `tests/`, a test tied, as on main; the rest of
+# the code, its syntax checked; documents, images, `tmp/`, witness files and deletions, nothing ------------------------
+
+def test_the_mainnet_list_is_the_six_files_of_class_b():
+    assert len(L.RISKY) == 6 and {Path(p).name for p in L.RISKY} == {
+        "requirements" + ".txt", "desk-requirements" + ".txt", "openinterests-paper" + ".timer",
+        "signer_server" + ".py", "heartbeat" + ".py", "deliver" + ".py"}
+
+
+@pytest.mark.parametrize("path,exists,kind", [
+    ("docs/PILOTAGE.md", True, "exempt"), ("README.md", True, "exempt"), ("web/landing/assets/share.png", True, "exempt"),
+    ("web/landing/assets/mark.svg", True, "exempt"), ("tmp/fast.log", True, "exempt"), ("deploy/.trigger", True, "exempt"),
+    (DELIVER, False, "exempt"), *[(p, True, "risky") for p in L.RISKY],
+    ("src/openinterests/app.py", True, "tested"), ("tests/test_a.py", True, "tested"),
+    ("scripts/orphan_tool.py", True, "syntax"), ("deploy/update.sh", True, "syntax"),
+    (".github/workflows/envsync.yml", True, "syntax"), ("scripts/wallet/package.json", True, "syntax")])
+def test_one_classification_says_what_each_change_requires(path, exists, kind):
+    assert L.classify(path, exists) == kind
+
+
+def test_a_script_no_test_is_tied_to_is_stamped_on_its_syntax(repo):
+    """The rest of the code: no test required (the 5 refusals of 90 days were Testnet tools), its syntax checked."""
+    repo.commit("tools", {"scripts/orphan_tool.py": "X = 1\n", "deploy/fix.sh": "set -e\necho ok\n",
+                          "scripts/conf.json": '{"a": 1}\n'})
+    assert repo.main() == 0 and repo.runs == []
+    got = repo.receipt()
+    assert got["files"] == [] and got["syntax"] == ["deploy/fix.sh", "scripts/conf.json", "scripts/orphan_tool.py"]
+
+
+@pytest.mark.parametrize("path,text", [("scripts/orphan_tool.py", "X = (\n"), ("deploy/fix.sh", "if then fi\n"),
+                                       ("scripts/conf.json", "{a: 1}\n")])
+def test_a_syntax_error_is_never_stamped(repo, capsys, path, text):
+    repo.commit("broken", {path: text})
+    assert repo.main() == 1 and not repo.stamped()
+    assert f"syntax of {path}" in capsys.readouterr().err
+
+
+def test_a_file_that_goes_to_mainnet_requires_a_test_aimed_at_it_not_any_test(repo, capsys):
+    """Adversarial review of M2: a test for the PR is no test of the file — touching any test, or naming the file in a
+    comment or a docstring, satisfied it. A file of the Mainnet list requires a test whose code names it."""
+    repo.commit("deliver and a test", {
+        DELIVER: "X = 1\n", "tests/test_a.py": "from openinterests import a\n\n\ndef test_a():\n    pass\n",
+        "tests/test_mentions.py": f'"""Covers {DELIVER}."""\n# "{DELIVER}"\n\n\ndef test_m():\n    pass\n'})
+    assert repo.main() == 1 and not repo.stamped()
+    assert f"no test aims at {DELIVER} itself" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("text", [f'DELIVER = "{DELIVER}"\n', 'M = "scripts.' + 'deliver"\n',
+                                  "import sys\nsys.path.insert(0, 'scripts')\nimport deliver  # noqa\n"])
+def test_a_test_aimed_at_the_file_runs_and_is_recorded(repo, capsys, text):
+    repo.commit("deliver", {DELIVER: "X = 1\n", "tests/test_deliver.py": text + "\n\ndef test_d():\n    pass\n"})
+    repo.commit("deliver changes", {DELIVER: "X = 2\n"})
+    assert repo.main() == 0 and "tests/test_deliver.py" in repo.ran()
+    got = repo.receipt()
+    assert got["targets"] == {DELIVER: ["tests/test_deliver.py"]} and "tests/test_deliver.py" in got["files"]
+    #: WHAT AIMS AT IT, SAID (adversarial review of M2, detection 3): a reviewer sees a link that proves nothing
+    assert f"aimed at {DELIVER}: tests/test_deliver.py" in capsys.readouterr().out
+
+
+def test_a_deletion_requires_nothing_on_both_sides(repo):
+    """Opus final review of #1640, M1, settled by the third way: a deleted file has nothing left to test or check — one
+    classification on both sides, so no PR gets a receipt the merge guard then refuses."""
+    repo.base = repo.commit("deliver", {DELIVER: "X = 1\n", "scripts/orphan_tool.py": "X = 1\n"})
+    repo.git("update-ref", "refs/heads/main", repo.base)
+    repo.commit("delete them", {DELIVER: None, "scripts/orphan_tool.py": None})
+    assert repo.main() == 0 and repo.receipt()["files"] == [] and repo.receipt()["syntax"] == []
+
+
+def test_a_source_no_test_is_tied_to_is_still_refused_as_on_main(repo, capsys):
+    repo.commit("orphan source", {"src/openinterests/orphan.py": "X = 1\n"})
+    assert repo.main() == 1 and not repo.stamped()
+    assert "no test is tied to src/openinterests/orphan.py" in capsys.readouterr().err
 
 
 def test_a_document_only_branch_is_still_stamped_without_tests(repo):

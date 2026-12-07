@@ -1,0 +1,214 @@
+"""NO RERUN, NO RELAUNCH WHOSE INPUTS DID NOT CHANGE, REFUSED BY THE TOOLING (Vincent, 2026-12-06: « Il ne doit pas être
+possible de garder les process de livraison lents et longs » — refus de `gh run rerun` et des relances sans changement
+des entrées). The refusal lives in the workflow itself, whatever harness dispatches it: the Claude Code hook
+(`scripts/push_guard.py`) sees only Claude's own commands. Each job of the Mainnet proof (`browser-nightly.yml`) opens
+on the same step: an attempt after the first is refused, and so is a run of a SHA a completed run on main already
+answered under the same definition — a success, or a failure where a lane's tests ran and failed (the failure is
+theirs). A run cancelled, or whose lanes never ran their tests (the spending limit, a runner lost, even after `plan`:
+Opus review of #1640, C2), answered nothing."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+FLOWS = ROOT / ".github" / "workflows"
+NIGHTLY = FLOWS / "browser-nightly.yml"
+STEP = "No rerun, no relaunch whose inputs did not change"
+SHA, MAIN, OLD_MAIN, ME = "a" * 40, "b" * 40, "c" * 40, 900
+TITLE = f"browser-nightly {SHA}"
+
+#: A `gh` THAT ANSWERS FROM A FILE: the runs listed, each run's jobs, the definition's blob at a commit
+FAKE_GH = r"""#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+with open(os.environ["FAKE_CALLS"], "a") as f:
+    f.write(" ".join(a) + "\n")
+said = json.load(open(os.environ["FAKE_GH"]))
+if a[:2] == ["run", "list"]:
+    print(json.dumps(said["runs"]))
+elif a[:2] == ["run", "view"]:
+    print(json.dumps({"jobs": said["jobs"][a[2]]}))
+elif a[0] == "api" and "/contents/" in a[1]:
+    print(json.dumps({"sha": said["definitions"][a[1].rsplit("ref=", 1)[1]]}))
+else:
+    sys.exit(f"unexpected gh {a}")
+"""
+
+
+def flow(path: Path) -> dict:
+    return yaml.safe_load(path.read_text())
+
+
+def first_steps(path: Path) -> dict:
+    return {name: job["steps"][0] for name, job in flow(path)["jobs"].items()}
+
+
+def test_every_job_of_the_proof_opens_on_the_refusal():
+    steps = first_steps(NIGHTLY)
+    assert set(steps) == set(flow(NIGHTLY)["jobs"]) and len(steps) >= 6
+    assert all(s.get("name") == STEP for s in steps.values()), {k: s.get("name") for k, s in steps.items()}
+    assert len({json.dumps(s, sort_keys=True) for s in steps.values()}) == 1      # one step, every job
+
+
+@pytest.mark.parametrize("path", [FLOWS / "qa.yml", FLOWS / "tests.yml"])
+def test_the_other_dispatched_checks_refuse_an_attempt_after_the_first(path, tmp_path):
+    for name, step in first_steps(path).items():
+        script = tmp_path / f"{name}.sh"
+        script.write_text(step["run"])
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        got = subprocess.run(["bash", str(script)], env=dict(env, GITHUB_RUN_ATTEMPT="2", GITHUB_SHA=SHA),
+                             capture_output=True, text=True)
+        assert got.returncode == 1 and "::error::" in got.stdout, (path.name, name)
+        assert subprocess.run(["bash", str(script)], env=dict(env, GITHUB_RUN_ATTEMPT="1", GITHUB_SHA=SHA),
+                              capture_output=True, text=True).returncode == 0
+
+
+def run_step(tmp_path, *, attempt="1", runs=(), jobs=None, definitions=None):
+    """The proof's first step, run as GitHub runs it, `gh` answering from `runs`, `jobs` and `definitions`."""
+    step = first_steps(NIGHTLY)["plan"]
+    script = tmp_path / "step.sh"
+    script.write_text(step["run"])
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    gh = bin_ / "gh"
+    gh.write_text(FAKE_GH.replace("/usr/bin/env python3", sys.executable, 1))
+    gh.chmod(0o755)
+    answers = tmp_path / "gh.json"
+    answers.write_text(json.dumps({"runs": list(runs), "jobs": jobs or {},
+                                   "definitions": definitions or {MAIN: "d1", OLD_MAIN: "d1"}}))
+    calls = tmp_path / "calls"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(PATH=f"{bin_}:{env['PATH']}", FAKE_GH=str(answers), FAKE_CALLS=str(calls), GITHUB_RUN_ATTEMPT=attempt,
+               GITHUB_RUN_ID=str(ME), GITHUB_SHA=MAIN, RUNNER_TEMP=str(tmp_path), SHA=SHA, GH_TOKEN="t",
+               REPO="o/r")
+    env.update({k: str(v) for k, v in step.get("env", {}).items() if k not in ("SHA", "GH_TOKEN", "REPO")})
+    got = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=30)
+    return got, (calls.read_text() if calls.exists() else "")
+
+
+def earlier(run_id=800, *, conclusion="success", status="completed", title=TITLE, head=OLD_MAIN, branch="main"):
+    return {"databaseId": run_id, "displayTitle": title, "headSha": head, "status": status, "conclusion": conclusion,
+            "headBranch": branch}
+
+
+def lane(name, step, conclusion):
+    """A lane's job as `gh run view --json jobs` gives it: its steps and theirs conclusions."""
+    return {"name": name, "conclusion": conclusion,
+            "steps": [{"name": "Set up job", "conclusion": "success"},
+                      {"name": STEP, "conclusion": "success"},
+                      {"name": "The exact commit, of main", "conclusion": "success"},
+                      {"name": step, "conclusion": conclusion}]}
+
+
+#: THE TESTS OF A LANE FAILED: its tests ran and answered
+TESTS_RED = [{"name": "plan", "conclusion": "success", "steps": []},
+             lane("fast (1)", "The whole fast suite, part 1 of 2", "failure")]
+
+
+def test_the_token_may_read_the_runs_it_judges():
+    """Opus review of #1640, B1: on this private repository, a token without `actions: read` gets 403 from `gh run
+    list` — every job of the proof would fail, no Mainnet installation possible. The permission, and only that."""
+    permissions = flow(NIGHTLY)["permissions"]
+    assert permissions == {"contents": "read", "actions": "read"}
+
+
+def test_each_lane_s_test_step_is_one_the_refusal_reads():
+    """C2: the refusal reads a lane's test step by its name's opening; renamed, it would never see a lane answer."""
+    script = first_steps(NIGHTLY)["plan"]["run"]
+    for name, job in flow(NIGHTLY)["jobs"].items():
+        if name in ("plan", "verify"):
+            continue
+        assert any(any(s.get("name", "").startswith(p) and p in script for p in (
+            "Every browser test", "The whole fast suite", "Every heavy test", "Verify the SDK form contract"))
+            for s in job["steps"]), name
+
+
+def test_a_rerun_is_refused_before_github_is_asked(tmp_path):
+    got, calls = run_step(tmp_path, attempt="2")
+    assert got.returncode == 1 and "never rerun" in got.stdout and calls == ""
+
+
+def test_a_first_run_of_a_sha_goes(tmp_path):
+    got, _ = run_step(tmp_path, runs=[earlier(ME, status="in_progress", conclusion=None),
+                                      earlier(801, title=f"browser-nightly {'e' * 40}")])
+    assert got.returncode == 0, got.stdout + got.stderr
+
+
+@pytest.mark.parametrize("conclusion", ["success", "failure"])
+def test_a_sha_already_answered_under_the_same_definition_is_refused(tmp_path, conclusion):
+    got, _ = run_step(tmp_path, runs=[earlier(conclusion=conclusion)], jobs={"800": TESTS_RED})
+    assert got.returncode == 1 and "run 800" in got.stdout and "::error::" in got.stdout
+
+
+@pytest.mark.parametrize("step", ["Every browser test, part 2 of 4", "Every heavy test, part 1 of 2",
+                                  "Verify the SDK form contract in its exact environment"])
+def test_any_lane_whose_tests_failed_answered(tmp_path, step):
+    jobs = {"800": [{"name": "plan", "conclusion": "success", "steps": []}, lane("x", step, "failure")]}
+    assert run_step(tmp_path, runs=[earlier(conclusion="failure")], jobs=jobs)[0].returncode == 1
+
+
+@pytest.mark.parametrize("case", ["cancelled", "failed before plan", "another definition", "plan green, lanes never ran",
+                                  "a lane lost before its tests", "a lane's tests cancelled", "another ref"])
+def test_a_run_that_answered_nothing_or_under_another_definition_lets_a_relaunch_go(tmp_path, case):
+    """C2 (Opus review of #1640): the spending limit reached, or a runner lost, after `plan` — the lanes never ran their
+    tests: no answer, the merged commit stays provable. m1: a run of another ref is no proof `full_suite_green.py`
+    reads, nor an answer here."""
+    run = earlier(conclusion="cancelled" if case == "cancelled" else "failure")
+    plan_green = {"name": "plan", "conclusion": "success", "steps": []}
+    jobs = {"800": [{"name": "plan", "conclusion": "failure", "steps": []}]}
+    definitions = None
+    if case == "another definition":
+        definitions = {MAIN: "d2", OLD_MAIN: "d1"}
+        run["conclusion"], jobs = "success", {"800": TESTS_RED}
+    if case == "plan green, lanes never ran":
+        jobs = {"800": [plan_green, {"name": "fast (1)", "conclusion": "failure", "steps": []},
+                        {"name": "verify", "conclusion": "failure",
+                         "steps": [{"name": "Every required test played, in its part", "conclusion": "failure"}]}]}
+    if case == "a lane lost before its tests":
+        jobs = {"800": [plan_green, dict(lane("fast (1)", "Install", "failure"))]}
+    if case == "a lane's tests cancelled":
+        jobs = {"800": [plan_green, lane("fast (1)", "The whole fast suite, part 1 of 2", "cancelled")]}
+    if case == "another ref":
+        run = earlier(conclusion="success", branch="feature/x")
+        jobs = {"800": TESTS_RED}
+    got, _ = run_step(tmp_path, runs=[run], jobs=jobs, definitions=definitions)
+    assert got.returncode == 0, got.stdout + got.stderr
+
+
+def test_verify_s_refusal_after_every_lane_s_tests_ran_answered(tmp_path):
+    """Opus review of #1640 (second reading), r2, and adversarial review, F8: every lane's tests green, `verify` refuses
+    (a test played nowhere, an empty part) — the same answer for the same SHA and definition. Lanes that never ran their
+    tests leave `verify` red too: that stays no answer (C2, above)."""
+    lanes = [{"name": "plan", "conclusion": "success", "steps": []},
+             lane("fast (1)", "The whole fast suite, part 1 of 2", "success"),
+             lane("sdk", "Verify the SDK form contract in its exact environment", "success"),
+             {"name": "verify", "conclusion": "failure",
+              "steps": [{"name": "Every required test played, in its part", "conclusion": "failure"}]}]
+    got, _ = run_step(tmp_path, runs=[earlier(conclusion="failure")], jobs={"800": lanes})
+    assert got.returncode == 1 and "run 800" in got.stdout
+
+
+@pytest.mark.parametrize("status", ["queued", "in_progress"])
+def test_a_proof_of_the_same_sha_already_running_refuses_the_later_one(tmp_path, status):
+    """F8: two dispatches seconds apart both started — two proofs billed. The later one (a greater id) stops; the
+    earlier one goes on."""
+    got, _ = run_step(tmp_path, runs=[earlier(ME - 1, status=status, conclusion=None, head=MAIN)])
+    assert got.returncode == 1 and f"run {ME - 1}" in got.stdout
+    #: OPUS REVIEW OF #1640 on 96b45ce7, t2: a run stuck in the queue holds the SHA until it runs or is cancelled —
+    #: the refusal says how to free it, a cancelled run answering nothing
+    assert f"gh run cancel {ME - 1}" in got.stdout
+    assert run_step(tmp_path, runs=[earlier(ME - 1, status="completed", conclusion="cancelled", head=MAIN)])[
+        0].returncode == 0
+    assert run_step(tmp_path, runs=[earlier(ME + 1, status=status, conclusion=None, head=MAIN)])[0].returncode == 0
+
+
+def test_github_unread_refuses_never_a_silent_pass(tmp_path):
+    got, _ = run_step(tmp_path, runs=[earlier(conclusion="failure")], jobs={})   # `gh run view` fails: no such run
+    assert got.returncode != 0

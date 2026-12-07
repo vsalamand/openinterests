@@ -327,6 +327,48 @@ def test_nothing_is_pushed_that_did_not_pass_its_tests_on_this_mac():
     #: AND WHAT DECIDES ITS SELECTION AND REUSE (Opus review of #1635, finding 4; Vincent, 2026-12-06): `local_tests.py`
     #: takes its graph, `tests_of` and import closure from `ci_select.py`, so relaxing it relaxes the stamp
     assert "scripts/ci_select.py" in pr_says.GATE
+    #: GIT'S OWN HOOK, WHATEVER DRIVES GIT (adversarial review of the plan of 2026-12-06, lot B): the versioned hooks, the
+    #: script that points git at them, and what installs it at a workspace's creation — any file of `.githooks/`
+    assert pr_says.reserved([".githooks/pre-push", ".githooks/pre-commit", "scripts/install_hooks.sh", "orca.yaml"],
+                            root=ROOT) == [".githooks/pre-push", ".githooks/pre-commit", "scripts/install_hooks.sh",
+                                           "orca.yaml"]
+    assert not pr_says.reserved([".githooksx/a", "docs/.githooks.md"], root=ROOT)
+    #: A DISK THAT IGNORES CASE (macOS): `.GitHooks/pre-push` is the hook `core.hooksPath=.githooks` runs (Opus review of
+    #: #1640, m4), and `Scripts/Merge_Guard.py` the guard
+    assert pr_says.reserved([".GitHooks/pre-push", "Scripts/Merge_Guard.py", "ORCA.yaml"], root=ROOT) == [
+        ".GitHooks/pre-push", "Scripts/Merge_Guard.py", "ORCA.yaml"]
+    #: EVERY RESERVED PATH, NOT ONLY GATE (security review of #1640): the contract, the UX guard, a VALIDATED.json and
+    #: a validated folder, whatever their case
+    cased = ["docs/contrat-capital.md", "Tests/Test_UX_Coverage.py", "tests/fixtures/new/validated.json",
+             "Tests/Fixtures/UX/home.png"]
+    assert pr_says.reserved(cased, root=ROOT) == cased
+    #: A NAME THE DISK READS AS ANOTHER (security review of #1640): APFS folds Unicode forms and `str.lower()` does not
+    #: model them; no path of this repository is outside ASCII, so any such path is held, never modelled
+    odd = ["docs/CONTRAT-CAPİTAL.md", "scripts/merge_guardK.py", "tests/fixtures/ux/café.png", "docs/note-é.md"]
+    assert pr_says.reserved(odd, root=ROOT) == odd
+    assert not pr_says.reserved(["docs/note.md", "src/app/x.py"], root=ROOT)
+    #: `.githooks` ITSELF (adversarial review of #1640, F4): a symbolic link or a submodule is named without its slash,
+    #: and `core.hooksPath=.githooks` follows it
+    assert pr_says.reserved([".githooks", ".GitHooks"], root=ROOT) == [".githooks", ".GitHooks"]
+    #: THE RELAY (#1637), and every file of the folder as it stands
+    shipped = [p.relative_to(ROOT).as_posix() for p in (ROOT / ".githooks").iterdir()]
+    assert ".githooks/relay" in shipped and pr_says.reserved(shipped, root=ROOT) == shipped
+
+
+def test_no_merge_without_the_receipt_of_the_head_s_tree_on_the_reviewed_base():
+    """The merge is the one barrier every harness meets (adversarial review of the plan of 2026-12-06, M2): main's guard
+    reads the receipt `scripts/local_tests.py` wrote for `tree(head)` with main's own reader, extracted beside it, and
+    refuses a missing one or one made against another base."""
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import merge_guard
+    import local_tests
+    source = (ROOT / "scripts" / "merge_guard.py").read_text()
+    assert merge_guard.STAMPS == local_tests.STAMPS and "tested(repo_dir, head, base, paths)" in source
+    #: ONE CLASSIFICATION, read by both sides (Vincent, 2026-12-06, the third way of M2): the guard has no rule of its own
+    assert "local_tests.classify(" in source and "RISKY" not in source and "document(" not in source
+    assert "classify(p, (ROOT / p).exists())" in (ROOT / "scripts" / "local_tests.py").read_text()
+    assert "scripts/local_tests.py" in (ROOT / "scripts" / "merge_when_green.sh").read_text()
 
 
 def test_a_fix_says_its_cause_and_a_new_source_its_framing_at_merge():
