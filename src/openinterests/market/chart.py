@@ -347,18 +347,6 @@ function oiLayoutOn(el, c, s) {
   //: ONE SUBSCRIPTION PER CHART (the code review of 893f0b3b: one more at each plan drawn again, never removed)
   c.timeScale().subscribeVisibleLogicalRangeChange(c.oiLayoutSoon);
   oiWatchScale(el, c, s);
-  //: MEASURED AGAIN WHEN THE PAGE'S FONTS ARRIVE (the code review of 40cabe16: IBM Plex loads with `display=swap`, the
-  //: names' widths and the legend's lines were kept as the fallback font drew them): every width and the legend's top
-  //: (`oiReserve`) read again, the legend and the frame laid again; a chart the page has drawn again lets go
-  function fonts() {
-    if ((window.oiCharts || []).indexOf(c) < 0) { document.fonts.removeEventListener("loadingdone", fonts); return; }
-    c.oiItems.forEach(function (i) { i.wKey = null; }); c.oiReserveAt = null;
-    if (c.oiLegend) c.oiLegend();
-    s.priceScale().applyOptions({});
-    c.oiLayoutSoon(); }
-  if (document.fonts && document.fonts.addEventListener) {
-    document.fonts.addEventListener("loadingdone", fonts);
-    if (document.fonts.ready) document.fonts.ready.then(fonts); }
 }
 //: `kinds` registered again: `items` in place of those the chart had, laid out once the chart is drawn and at 400 ms
 function oiRegister(el, c, s, kinds, items) {
@@ -367,25 +355,39 @@ function oiRegister(el, c, s, kinds, items) {
   requestAnimationFrame(c.oiLayoutSoon);
   setTimeout(c.oiLayoutSoon, 400);
 }
-//: A NAME'S WIDTH, MEASURED ONCE PER TEXT (the code review of e7465b05: one layout forced per name and per placement)
-//: — and per font (`oiLayoutOn`); a width of 0, measured while the chart is hidden, never kept (the code review of
-//: 40cabe16)
-function oiWidth(it, key) {
-  if (it.wKey !== key) { it.w = it.el.offsetWidth; it.wKey = it.w ? key : null; }
-  return it.w;
+//: A NAME'S BOX AND ITS TWO PARTS (the code review of d91c7d04, Fable's rule: a name never changes row because of its
+//: width, it shrinks): one row whatever its length; its title cut short with « … » first, its price never — the arrow
+//: the page draws from `data-edge` never shrinks either. Shown with `display`, hidden with `hidden`
+var OI_NAME_CSS = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;" +
+                  "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px;white-space:nowrap;box-sizing:border-box;";
+function oiNameText(t, name, price) {
+  var a = t.firstChild, b = a && a.nextSibling;
+  if (!b || a.className !== "oit") { t.textContent = "";
+    a = document.createElement("span"); a.className = "oit"; a.style.cssText = "min-width:0;overflow:hidden;text-overflow:ellipsis";
+    b = document.createElement("span"); b.className = "oip"; b.style.cssText = "flex:none;white-space:pre";
+    t.appendChild(a); t.appendChild(b); }
+  var p = price ? " " + price : "";
+  if (a.textContent !== name) a.textContent = name;
+  if (b.textContent !== p) b.textContent = p;
 }
-//: WHERE EACH NAME AND EACH HANDLE IS, in a fixed order — every box placed after those before it, never over one:
-//: 1. the fixed boxes: the library's mark, then each handle shown, on its line;
-//: 2. the names in the frame, the orders' and the levels' together, from their lines downwards, 16 px apart under the
-//:    legend (Builder cadrage 42: « Limit · Fib 50% » over « Weekly · Previous low »);
-//: 3. the names at the frame's edges, under the legend and over the time axis, 16 px apart;
-//: 4. each one's left side after every box already placed that its row meets — the mark (the ergonomics review of
-//:    0735e332: « Liquidation » over it), a handle (the code review of e7465b05: « Stop loss » under its own; of
-//:    893f0b3b: a name over another line's), a name in the frame (the test of e7465b05's review: « ↓ Entry » over
-//:    « Stop loss ») — A NAME THAT WOULD RUN PAST THE PANE'S WIDTH, under the price axis (the code review of 40cabe16),
-//:    takes the next row its way: down from the legend, up from the time axis; none left, it is not shown.
-//: Read from the page once: the chart's height, its pane's, the legend's last line, the mark; a name's width once per text
-//: — never for a chart the page has drawn again (the code review of 40cabe16)
+function oiNameHide(t) { t.hidden = true; t.style.display = ""; }
+//: WHERE EACH NAME AND EACH HANDLE IS — the code review of d91c7d04, Fable's rule: A NAME NEVER CHANGES ROW BECAUSE OF
+//: ITS WIDTH, IT SHRINKS (`oiNameText`); no width is read, so no font, no hidden chart can move one:
+//: 1. three bands, set before any name is placed: under the legend, one row for each name at the frame's top edge;
+//:    over the time axis, one for each at its bottom edge, 3 px clear of the axis; the frame's names between them;
+//: 2. a name at an edge on its band's row, in its lines' order (A LEVEL OUT OF THE FRAME, NAMED AT THE FRAME'S EDGE —
+//:    Vincent, 2026-12-06: « fit initial sur bougies visibles sans écrasement par cible distante »), the aimed price's
+//:    last;
+//: 3. a name in the frame by its line, the orders' and the levels' together, 16 px apart (Builder cadrage 42: « Limit ·
+//:    Fib 50% » over « Weekly · Previous low »): pushed down from the band's top, then up from its end — AN IN-FRAME
+//:    LINE ALWAYS HAS ITS NAME on the asset's page (`c.oiEdges`; the code review of d91c7d04: a name hidden on a phone);
+//: 4. its left side after the obstacles its row meets — the library's mark (the ergonomics review of 0735e332:
+//:    « Liquidation » over it) and the handles (the code reviews of e7465b05 and 893f0b3b: a name under its own handle,
+//:    or another line's), each of a fixed width; from 8 px, from 52 px over the time axis (mock-up 1796555864-7b22:
+//:    « ↓ » names from 56 px); its width bounded by the pane's, under the price axis never (the code review of
+//:    40cabe16).
+//: Read from the page once: the chart's height, its pane's, the legend's last line, the mark — never for a chart the
+//: page has drawn again (the code review of 40cabe16)
 function oiLayout(el, c, s) {
   var items = (c.oiItems || []).filter(function (i) { return i.el.isConnected; });
   if (!items.length || (window.oiCharts || []).indexOf(c) < 0) return;
@@ -412,66 +414,59 @@ function oiLayout(el, c, s) {
       return; }
     //: THE PRICE A WINDOW AIMS AT, OUT OF THE FRAME (`c.oiAim`, the asset page's `also`): named at the edge as a line
     if (it.kind === "aim") { var a = c.oiAim, ay = a ? s.priceToCoordinate(a.price) : null, aout = c.oiEdges && a ? side(ay, a.price) : null;
-      t.hidden = !aout;
-      if (aout) (aout === "up" ? ups : downs).push({it: it, text: a.title + " " + oiPrice(a.price), color: a.color, at: 2e9});
+      if (aout) (aout === "up" ? ups : downs).push({it: it, name: a.title, price: oiPrice(a.price), color: a.color, at: 2e9});
+      else oiNameHide(t);
       return; }
     //: A LEVEL'S NAME OUT OF THE FRAME IS HIDDEN, never laid over the timeframes' tabs (M3, revision 4); over its line
     if (it.kind === "named") { var ny = s.priceToCoordinate(it.price);
-      t.hidden = ny === null || ny < 17 || ny > hgt;
-      if (!t.hidden) inside.push({it: it, want: Math.round(ny - 17), text: it.text});
+      if (ny === null || (c.oiEdges ? ny < 0 || ny > pane : ny < 17 || ny > hgt)) oiNameHide(t);
+      else inside.push({it: it, want: Math.round(ny - 17), name: it.text});
       return; }
     //: A LIMIT CHOSEN AT THE TRADE NAMED AT ONCE (`oiHeldName`); a line moved, at its price (`oiHeldLine`)
     var o = over[it.key], px = o && o.price ? o.price : it.price, name = called[it.key] || it.title, y = s.priceToCoordinate(px);
     //: OUT OF THE FRAME ONLY (a line drawn in the pane, under the legend, is never also named at its edge)
     var out = c.oiEdges ? side(y, px) : null;
-    if (out) { (out === "up" ? ups : downs).push({it: it, text: name + " " + oiPrice(px), at: y === null ? 1e9 : y}); return; }
-    t.hidden = y === null || y < 17 || y > hgt;
-    if (t.hidden) return;
+    if (out) { (out === "up" ? ups : downs).push({it: it, name: name, price: oiPrice(px), at: y === null ? 1e9 : y}); return; }
+    //: hidden near the chart's top and under it only on a chart without edges (`c.oiEdges`): there a line is in the frame
+    if (y === null || (!c.oiEdges && (y < 17 || y > hgt))) { oiNameHide(t); return; }
     //: NEVER ON THE PRICE'S LINE (independent review of lot 2, finding 3: « Idea max buy » laid on the dashed live
     //: price as the price neared it, read as its name): a name the price's line would cross goes above its own line
     var top = Math.round(y + 2);
     if (py !== null && py > top - 3 && py < top + 18 && y - 17 > floor) top = Math.round(y - 17);
-    inside.push({it: it, want: top, text: name}); });
-  //: EACH NAME'S TEXT AND STATE FIRST, THEN THE WIDTHS READ TOGETHER — one layout at most, and only for a new text
-  function dress(q, edge) { var t = q.it.el; t.hidden = false;
+    inside.push({it: it, want: top, name: name}); });
+  //: EACH NAME'S TEXT AND STATE
+  function dress(q, edge) { var t = q.it.el; t.hidden = false; t.style.display = "inline-flex";
     if (edge) t.dataset.edge = edge; else t.removeAttribute("data-edge");
-    if (t.textContent !== q.text) t.textContent = q.text;
+    oiNameText(t, q.name, edge ? q.price : "");
     //: READ OVER THE CANDLES (the ergonomics review of 0735e332: « ↑ Target $0.19067 » over them on a phone): its chip
     //: nearly opaque at the frame's edges, where the candles run; its arrow drawn by the page's CSS from `data-edge`
     t.style.background = edge ? "rgba(11,14,19,.92)" : "rgba(11,14,19,.78)";
     if (q.color) t.style.color = q.color; }
   inside.forEach(function (q) { dress(q, null); });
   ups.forEach(function (q) { dress(q, "up"); }); downs.forEach(function (q) { dress(q, "down"); });
-  inside.concat(ups, downs).forEach(function (q) { q.w = oiWidth(q.it, (q.it.el.dataset.edge || "") + "|" + q.text); });
-  //: 4. a box starts after every box already placed that its row meets; `next`, where the one after it may start — none
-  //: placed past the pane's width (a handle, on its line, always is)
+  //: 1. THE BANDS: [floor, mid) the top edge's, [mid, end) the frame's, [end, pane − 3) the bottom edge's
+  var mid = floor + 16 * ups.length, end = pane - 3 - 16 * downs.length;
+  //: 4. THE OBSTACLES: the mark, then each handle shown on its line, after those its row meets; `next`, where a box
+  //: beside it may start
   var placed = logo ? [{top: logo.top, bottom: logo.bottom, next: logo.right}] : [];
-  function put(t, top, h, w, base, gap, any) { var left = base;
+  function after(top, h, base) { var left = base;
     placed.forEach(function (b) { if (top < b.bottom && top + h > b.top) left = Math.max(left, b.next); });
-    if (!any && left + w > wide) return false;
-    placed.push({top: top, bottom: top + h, next: left + w + gap});
-    t.style.top = top + "px"; t.style.left = left + "px"; return true; }
-  //: a name on the first row from `top` that holds it, `step` px a row, while `ok` — else not shown; the row it took
-  function row(q, top, step, base, ok) {
-    while (ok(top)) { if (put(q.it.el, top, 15, q.w, base, 4)) return top; top += step; }
-    q.it.el.hidden = true; return null; }
-  //: 1. the handles, each on its line; its name 6 px after it
-  grips.sort(function (a, b) { return a.top - b.top; }).forEach(function (q) { put(q.it.el, q.top, 14, 26, 8, 6, true); });
-  //: 2. the names in the frame, the lower pushed down
-  var last = floor - 16;
-  inside.sort(function (a, b) { return a.want - b.want; }).forEach(function (q) {
-    var top = row(q, Math.max(q.want, last + 16), 16, 8, function (y) { return y <= hgt; });
-    if (top !== null) last = top; });
-  //: 3. the names at the edges (A LEVEL OUT OF THE FRAME, NAMED AT THE FRAME'S EDGE — Vincent, 2026-12-06: « fit initial
-  //: sur bougies visibles sans écrasement par cible distante »): from 8 px under the legend, from 52 px over the time
-  //: axis, clear of the library's mark (mock-up 1796555864-7b22: « ↓ » names from 56 px)
-  //: — each edge's names in their lines' order, the aimed price's last
+    return left; }
+  grips.sort(function (a, b) { return a.top - b.top; }).forEach(function (q) { var left = after(q.top, 14, 8);
+    placed.push({top: q.top, bottom: q.top + 14, next: left + 26 + 6});
+    q.it.el.style.top = q.top + "px"; q.it.el.style.left = left + "px"; });
+  function put(q, top, base) { var t = q.it.el, left = after(top, 15, base);
+    t.style.top = top + "px"; t.style.left = left + "px"; t.style.maxWidth = Math.max(0, wide - left - 4) + "px"; }
+  //: 2. THE EDGES' NAMES, row k of their band, in their lines' order
   function byAt(a, b) { return a.at - b.at; }
-  var up = floor, down = pane - 19;
-  ups.sort(byAt).forEach(function (q) { var y = row(q, up, 16, 8, function (y) { return y + 15 <= pane; });
-    if (y !== null) up = y + 16; });
-  downs.sort(byAt).forEach(function (q) { var y = row(q, down, -16, 52, function (y) { return y >= floor; });
-    if (y !== null) down = y - 16; });
+  ups.sort(byAt).forEach(function (q, k) { put(q, floor + 16 * k, 8); });
+  downs.sort(byAt).forEach(function (q, k) { put(q, end + 16 * k, 52); });
+  //: 3. THE FRAME'S NAMES, down from their lines, then up from the band's end
+  inside.sort(function (a, b) { return a.want - b.want; });
+  var tops = [], n = inside.length, i;
+  for (i = 0; i < n; i++) tops[i] = Math.max(inside[i].want, i ? tops[i - 1] + 16 : mid);
+  for (i = n - 1; i >= 0; i--) tops[i] = Math.min(tops[i], end - 16 * (n - i));
+  inside.forEach(function (q, k) { put(q, tops[k], 8); });
 }
 //: THE LIBRARY'S MARK, bottom left, in its chart's own pixels, 3 px kept clear around it (the delta ergonomics review of
 //: df1dc054: « Entry » edge to edge on top of it); `right`, where a box beside it starts — none on a chart without it
@@ -503,8 +498,7 @@ function oiNamed(el, c, s, t, tfs) {
                                            axisLabelVisible: false, title: ""}));
     var n = document.createElement("span"), text = x.awaited ? "Trigger · " + x.title : x.title; n.className = "oinamed";
     n.textContent = text; n.hidden = true;
-    n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:#C9C9C4;" +
-                      "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
+    n.style.cssText = OI_NAME_CSS + "color:#C9C9C4";
     el.appendChild(n); return {kind: "named", price: x.price, text: text, el: n}; }));
 }
 //: A HELD LINE'S STYLE BY ITS ROLE — [lineStyle, lineWidth]: 0 solid, 2 dashed, 4 sparse dots (the four journeys' review)
@@ -559,8 +553,7 @@ function oiHeldNames(el, c, s, xs) {
     var col = key === "Stop" || line === "#FB7185" ? "#ff7b72"
             : key === "Target" || line === "#4ADE80" ? "#56d4b0" : key === "Liquidation" || line === "#F0A93B" ? "#F0A93B"
             : line === "#8B8B93" ? "#C9C9C4" : "#9ecbff";
-    n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:" + col + ";" +
-                      "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
+    n.style.cssText = OI_NAME_CSS + "color:" + col;
     el.appendChild(n); return n; });
   //: TWO NAMES AT ONE PRICE NEVER LAID OVER EACH OTHER (the four journeys' review, 2026-10-29): « Filled » and the
   //: « Limit » of its rest, one under the other
@@ -571,8 +564,7 @@ function oiHeldNames(el, c, s, xs) {
   //: axis, in its line's colour — a name, never a control (brief of 2026-12-06: no new function; the trader's own zoom
   //: and drag of the price axis reach it); the price a window aims at (`c.oiAim`) named at the edge the same
   var aim = document.createElement("span"); aim.className = "oiaim"; aim.hidden = true;
-  aim.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;" +
-                      "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
+  aim.style.cssText = OI_NAME_CSS;
   el.appendChild(aim);
   //: EACH ONE MADE AND REGISTERED, PLACED BY THE CHART'S LAYOUT ALONE (`oiLayout`): the handles, the names, the aimed price
   oiRegister(el, c, s, ["grip", "held", "aim"], grips.map(function (g) { return {kind: "grip", key: g.dataset.k, el: g}; })
@@ -646,7 +638,9 @@ function oiLegend(el, c, s, p) {
   function under() { var h = c.paneSize ? c.paneSize().height : el.clientHeight; if (!h) return;
     var m = s.priceScale().options().scaleMargins, top = Math.max(.18, Math.min(oiReserve(c), (box.offsetTop + box.offsetHeight + 4) / h));
     if (Math.abs(top - m.top) > .004) s.priceScale().applyOptions({scaleMargins: {top: top, bottom: m.bottom}}); }
-  if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(under); }).observe(el);
+  //: AND THE NAMES LAID OUT AGAIN (the code review of d91c7d04): a chart laid out while hidden is laid out when shown
+  if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(function () { under();
+    if (c.oiLayout) c.oiLayout(); }); }).observe(el);
   c.subscribeCrosshairMove(function (q) {
     hover = q && q.time !== undefined && index[q.time] !== undefined ? index[q.time] : null; show(); });
   c.oiLegend = show;

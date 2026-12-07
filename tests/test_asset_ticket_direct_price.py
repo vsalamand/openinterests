@@ -530,8 +530,9 @@ def test_no_name_handle_or_mark_lies_over_another_whatever_the_gesture(browser, 
     places each box after every box already placed that its row meets. After each gesture — the draw, a scroll of the
     time axis, a drag of the price axis, a candle hovered, the stop's handle hidden and shown again, the levels and the
     orders registered again in either order —: no two boxes over each other, every one within the pane's width (the code
-    review of 40cabe16: pushed right without a bound, a name ran under the price axis on a phone; it takes the next row
-    instead), and the layout run twice gives the same; the levels' lines drawn again, never added (`c.oiNamedLines`)."""
+    review of 40cabe16: pushed right without a bound, a name ran under the price axis on a phone) and its band, shrunk
+    rather than moved (the code review of d91c7d04), and the layout run twice gives the same; the levels' lines drawn
+    again, never added (`c.oiNamedLines`)."""
     hourly, by_mark, level, rest, extra = PLACEMENT[scene]
     p, _ = _open(browser, width, height, plan=ENA_1H, hourly=hourly, rest=rest)
     again = ["document.getElementById('oichart').oiChart.oiReplan(document.getElementById('oichart').oiChart.oiP)"]
@@ -545,6 +546,7 @@ def test_no_name_handle_or_mark_lies_over_another_whatever_the_gesture(browser, 
         p.wait_for_timeout(450)
         assert p.evaluate(OVERLAPS) == [], step
         assert p.evaluate(OUTSIDE) == [], step
+        assert p.evaluate(BANDS) == [], step
         assert p.evaluate(TWICE) is True, step
 
     register()
@@ -580,26 +582,112 @@ def test_no_name_handle_or_mark_lies_over_another_whatever_the_gesture(browser, 
     p.close()
 
 
-def test_the_names_are_measured_again_when_the_web_font_arrives_or_the_chart_is_shown_again(browser):
-    """The code review of 40cabe16 (`chart.py`, `oiWidth`): a name's width was kept from its first measure — in the
-    fallback font, before IBM Plex arrived (`display=swap`), or 0 while the chart was hidden — and the names laid out on
-    those widths ran over each other. The widths and the legend's top are measured again when the fonts are loaded, and a
-    width of 0 is never kept. The names drawn wider (3 px between letters) as a new font would, then the fonts' event:
-    no two boxes over each other, every one within the pane."""
-    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly={"wick": False})
-    p.evaluate(STOP_BY_LOGO)
-    p.wait_for_timeout(400)
-    assert p.evaluate(OVERLAPS) == [] and p.evaluate(OUTSIDE) == []
-    #: THE ORDERS' NAMES MADE AGAIN AND LAID OUT WHILE THE CHART IS HIDDEN, then shown again and laid out by the page
+#: EVERY NAME SHOWN OUT OF ITS BAND, PAST THE PANE'S WIDTH, NOT WHOLE, AND EVERY REAL LINE WITHOUT ITS NAME (the code
+#: review of d91c7d04, Fable's rule): the bands — under the legend one row per name at the top edge, over the time axis
+#: one per name at the bottom edge and 3 px clear of it, the frame's names between —; a box whose content runs past it,
+#: a price cut; an order's line, or a level's in the pane, whose name is hidden
+BANDS = """() => {const e=document.getElementById('oichart'),c=e.oiChart,s=c.oiSeries,pane=c.paneSize().height,wide=c.paneSize().width,
+    lg=e.querySelector('.ohlc'),floor=lg.offsetTop+lg.offsetHeight+2,
+    shown=[...e.querySelectorAll('.oiheld,.oiaim,.oinamed')].filter(t=>!t.hidden),
+    nu=shown.filter(t=>t.dataset.edge==='up').length,nd=shown.filter(t=>t.dataset.edge==='down').length,
+    band={up:[floor,floor+16*nu],mid:[floor+16*nu,pane-3-16*nd],down:[pane-3-16*nd,pane]},bad=[];
+  shown.forEach(t=>{const b=band[t.dataset.edge||'mid'],top=t.offsetTop,bot=top+t.offsetHeight,l=t.offsetLeft,
+      r=l+t.offsetWidth,p=t.querySelector('.oip');
+    if(top<b[0]||bot>b[1])bad.push(['band',t.textContent,top,bot,b]);
+    if(l<0||r>wide)bad.push(['width',t.textContent,l,r,wide]);
+    if(t.scrollWidth>t.clientWidth)bad.push(['box cut',t.textContent,t.scrollWidth,t.clientWidth]);
+    if(!p||p.scrollWidth>p.clientWidth)bad.push(['price cut',t.textContent]);});
+  c.oiItems.forEach(i=>{if(!i.el.hidden||(i.kind!=='held'&&i.kind!=='named'))return;
+    const y=s.priceToCoordinate(i.kind==='held'&&(window.oiHeldOverride||{})[i.key]?window.oiHeldOverride[i.key].price:i.price);
+    if(i.kind==='held'||(y!==null&&y>=0&&y<=pane))bad.push(['hidden',i.key||i.text,y]);});
+  return bad;}"""
+#: THE PRICE SCALE SET SO THAT `px` LIES AT `y` IN THE PANE, `top` THE PRICE AT ITS TOP (as `STOP_BY_LOGO`)
+AT_Y = """([px, y, top]) => {const c=document.getElementById('oichart').oiChart,s=c.oiSeries,h=c.paneSize().height,
+  m=s.priceScale().options().scaleMargins,bottom=top-(top-px)*h*(1-m.top-m.bottom)/(y-m.top*h);
+  s.priceScale().setVisibleRange({from:bottom,to:top});}"""
+#: TWO LEVELS NAMED IN THE CHART (`oiNamed`), on a unit longer than the chart's
+TWO_LEVELS = """() => {const e=document.getElementById('oichart'),c=e.oiChart;
+  oiNamed(e,c,c.oiSeries,{named:[{kind:'level',title:'Weekly open',price:.0895,tf_s:1e9},
+                                 {kind:'level',title:'Previous week low · Fib 61.8%',price:.0905,tf_s:1e9}]},c.oiTfS);}"""
+#: THE CROWDED SCENES (the code review of d91c7d04): « New stop · pending » and the stop named « Limit · Fib 61.8% »
+#: out of the frame, under it with the entry and the liquidation, the Target over it; the stop's line by the library's
+#: mark; the stop's line 10 px over the time axis; eight names — five orders' lines, the stop proposed, two levels
+CROWDED = {
+    "off-frame": ["oiPropose(.0855, true, 'Stop')", "oiHeldName('Stop', 'Limit · Fib 61.8%', 'limit')",
+                  """(() => {const h=document.getElementById('oichart').oiChart.paneSize().height;
+                     (%s)([.0875, h, .0935]);})()""" % AT_Y],
+    "stop-by-mark": [STOP_BY_LOGO],
+    "ten-over-the-axis": ["""(() => {const h=document.getElementById('oichart').oiChart.paneSize().height;
+                            (%s)([.08645, h - 10, .0935]);})()""" % AT_Y],
+    "eight-names": ["oiPropose(.0872, true, 'Stop')", TWO_LEVELS],
+}
+
+
+def _crowd(p, scene):
+    """The scene's gestures, in order, the layout settled."""
+    for step in CROWDED[scene]:
+        p.evaluate(step)
+        p.wait_for_timeout(150)
+    p.wait_for_timeout(500)
+
+
+@pytest.mark.parametrize("scene", list(CROWDED))
+@pytest.mark.parametrize("width,height", [(320, 760), (360, 760), (400, 760), (1280, 680)])
+def test_a_name_never_changes_row_for_its_width_it_shrinks_its_price_whole_each_in_its_band(browser, width, height, scene):
+    """The code review of d91c7d04: a name too wide for its row took the next one — on a small phone none was left and an
+    order's name was hidden; a name in the frame pushed down ran over the time axis. Fable's rule: three bands set
+    before any name is placed (the top edge's names under the legend, the bottom edge's over the time axis, the frame's
+    between), a name never changes row because of its width, it shrinks — its title cut with « … », its price whole.
+    On a 320, 360 and 400 px phone and on a computer, in every crowded scene: no real line's name hidden, every name in
+    its band and within the pane's width, whole, no two boxes over each other (the mark and the handles included)."""
+    p, _ = _open(browser, width, height, plan=ENA_1H, hourly={"wick": False}, rest=".0866")
+    _crowd(p, scene)
+    assert p.evaluate(BANDS) == []
+    assert p.evaluate(OVERLAPS) == []
+    if scene == "off-frame":
+        assert {"New stop · pending $0.085500", "Limit · Fib 61.8% $0.086450"} <= {t for e, t in p.evaluate(EDGES) if e == "down"}
+    p.close()
+
+
+#: EVERY NAME'S PLACE AND WIDTH LIMIT: [text, top, left, max-width]
+PLACES = """() => [...document.querySelectorAll('#oichart .oiheld,#oichart .oiaim,#oichart .oinamed,#oichart .oigrip')]
+  .filter(t=>!t.hidden).map(t=>[t.className+':'+(t.dataset.k||t.textContent),t.style.top,t.style.left,t.style.maxWidth])"""
+#: THE NAMES' WIDTHS, IN THE FONT DRAWN
+WIDTHS = "[...document.querySelectorAll('#oichart .oiheld,#oichart .oinamed')].filter(t=>!t.hidden).map(t=>t.offsetWidth)"
+
+
+@pytest.mark.parametrize("width,height", [(400, 760), (1280, 680)])
+def test_a_name_s_place_is_the_same_with_the_web_font_blocked_then_loaded(browser, width, height):
+    """The code review of 40cabe16, then of d91c7d04: the names were laid out on their widths, measured in the fallback
+    font while IBM Plex was blocked, again when it arrived — a name could change row with the font. No width is read: the
+    names opened with the web font blocked (the test's own routing), then a font loaded under its family (another face,
+    wider, so that the change shows): every name and handle where it was, its width limit the same, each one whole."""
+    p, _ = _open(browser, width, height, plan=ENA_1H, hourly={"wick": False}, rest=".0866")
+    _crowd(p, "off-frame")
+    before, wide = p.evaluate(PLACES), p.evaluate(WIDTHS)
+    p.evaluate("""async () => {const f=new FontFace('IBM Plex Sans','local("Courier New"), local("Courier")');
+      document.fonts.add(f);await f.load();await document.fonts.ready;}""")
+    p.wait_for_timeout(600)
+    assert p.evaluate(WIDTHS) != wide
+    assert p.evaluate(PLACES) == before
+    assert p.evaluate(BANDS) == [] and p.evaluate(OVERLAPS) == []
+    p.close()
+
+
+def test_a_chart_laid_out_while_hidden_is_laid_out_again_when_shown(browser):
+    """The code review of d91c7d04: the names laid out while the chart was hidden (no legend, no mark to read) stayed
+    there once it was shown, until the page laid them out again by hand. The orders' names registered again while the
+    chart is hidden, past their replay at 400 ms, then the chart shown — and nothing called by hand: every name in its
+    band, none over another."""
+    p, _ = _open(browser, 400, 760, plan=ENA_1H, hourly={"wick": False}, rest=".0866")
+    _crowd(p, "eight-names")
     p.evaluate("""(() => { const e = document.getElementById('oichart'), c = e.oiChart; e.style.display = 'none';
-      c.oiReplan(c.oiP); c.oiPlaceNames(); e.style.display = ''; })()""")
-    p.evaluate("document.getElementById('oichart').oiChart.oiPlaceNames()")
-    assert p.evaluate(OVERLAPS) == [] and p.evaluate(OUTSIDE) == []
-    #: THE NAMES WIDER, AS IN THE FONT THAT ARRIVES, then the fonts' event
-    p.add_style_tag(content="#oichart .oiheld,#oichart .oinamed,#oichart .oiaim{letter-spacing:3px!important}")
-    p.evaluate("document.fonts.dispatchEvent(new Event('loadingdone'))")
+      c.oiReplan(c.oiP); })()""")
+    p.wait_for_timeout(700)
+    p.evaluate("document.getElementById('oichart').style.display = ''")
     p.wait_for_timeout(300)
-    assert p.evaluate(OVERLAPS) == [] and p.evaluate(OUTSIDE) == []
+    assert p.evaluate(BANDS) == []
+    assert p.evaluate(OVERLAPS) == []
     p.close()
 
 
