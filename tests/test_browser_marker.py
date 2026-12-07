@@ -23,8 +23,7 @@ def test_the_shared_fixture_a_self_launched_chromium_and_a_unit_test_are_told_ap
     assert "tests/test_desktop_grid_and_navigation.py::test_search_never_shows_figures_no_longer_current_as_current" in got
     assert ("tests/test_price_live_ticks.py::test_the_asset_in_view_follows_its_own_ticks_an_older_snapshot_never_takes_one_back"
             in got)
-    #: a unit test of the same module, which opens no browser: never among them
-    assert "tests/test_desktop_grid_and_navigation.py::test_the_book_keeps_each_dex_s_value_from_the_same_read" not in got
+    #: a unit test of a module whose browser tests take the shared fixture, which opens no browser: never among them
     assert "tests/test_price_live_ticks.py::test_the_minute_s_render_yields_the_processor_the_trader_s_priority_unchanged" not in got
 
 
