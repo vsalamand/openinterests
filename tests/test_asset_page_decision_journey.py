@@ -24,7 +24,8 @@ REFUSED = "3m"
 
 def _open(browser, srv, end, width, height, init=""):
     p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
-    errors = []
+    errors, reads = [], []
+    p.oi_reads = reads                                          # the tiles' candle reads, Mainnet's (the chart's are Testnet's)
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.add_init_script(init + "window.WebSocket=function(){throw Error('offline')};"
                       "try{localStorage.removeItem('oi.tf');localStorage.removeItem('oi.ct');}catch(e){}")
@@ -35,6 +36,8 @@ def _open(browser, srv, end, width, height, init=""):
         except ValueError:
             body = None
         req = body.get("req") if isinstance(body, dict) and body.get("type") == "candleSnapshot" else None
+        if isinstance(req, dict) and r.request.url.startswith("https://api.hyperliquid.xyz"):
+            reads.append(req.get("interval"))
         if isinstance(req, dict) and req.get("interval") in UNIT_MS and req["interval"] != REFUSED:
             return r.fulfill(json=_candles(end, UNIT_MS[req["interval"]]))
         return r.fulfill(status=500 if req else 404, body="")
@@ -109,6 +112,18 @@ def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_po
     got = _layout(p)
     assert got["column"] and got["tiles"] == 9 and got["tab"] == "Positions" and not got["mdTab"], got
     assert got["sw"] == 1440 and not errors, (got, errors)
+    #: THE NINE TILES WHOLE IN THE FIRST SCREEN, NO PILL CUT (mock-up v7b `1440-arrivee`, its 280 px column)
+    whole = p.evaluate("""() => {var t=[...document.querySelectorAll('#oimd .mdc')],l=t[t.length-1].getBoundingClientRect();
+      return {bottom: l.bottom <= innerHeight, cut: [...document.querySelectorAll('#oimd .mdp')].filter(e => e.offsetParent
+        && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)}}""")
+    assert whole == {"bottom": True, "cut": []}, whole
+    #: ONE READ OF THE 1H CANDLES FOR THE 24H PERIOD AND THE RSI (review of 3de5a9d7)
+    p.wait_for_function("document.querySelector('#oimd .mds[data-s=\"rsi\"]').innerHTML.length > 0", timeout=5_000)
+    assert p.oi_reads.count("1h") == 1, p.oi_reads
+    #: A COMPUTER UNDER 1 180 PX OPENS ON POSITIONS TOO, MARKET DATA A TAB (A5; review of 3de5a9d7)
+    q, _ = _open(browser, srv, s.now_ms(), 1024, 800)
+    got = _layout(q)
+    assert got["tab"] == "Positions" and got["mdTab"] and got["first"] == "Market data", got
     srv.server.shutdown()
 
 

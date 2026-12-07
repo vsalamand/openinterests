@@ -65,8 +65,16 @@ def test_each_pill_is_its_rules_words_neutral_when_the_word_is():
                     ("vol", readings.volatility(f)), ("rsi", readings.rsi(f))):
         pill = re.search(r'<span class="(mdp[^"]*)"(?: data-p="24h")?>([^<]*)</span>', _shown_pills(_tile(html, tile)))
         assert pill and unescape(pill.group(2)) == r["words"], (tile, r["words"])
-        sided = r["tone"] == readings.HOT and r["words"].startswith(market_data.POS + market_data.NEG)
+        sided = r["tone"] == readings.HOT and (r["words"].startswith(market_data.POS + market_data.NEG)
+                                               or r["words"].endswith(market_data.OI_POS + market_data.OI_NEG))
         assert (" pos" in pill.group(1) or " neg" in pill.group(1)) == sided, (tile, pill.group(1))
+    #: OPEN INTEREST'S PILL IN THE MARKET SIDE ITS WORD MEANS, the price's direction (review of 3de5a9d7)
+    for oi, px, words, colour in (("3.2", "-1.5", "OI rising as price falls", "neg"),
+                                  ("-3.2", "1.5", "OI falling as price rises", "pos"),
+                                  ("3.2", "1.5", "OI rising as price rises", "pos"), ("3.2", "0", "OI rising", "")):
+        g = _facts(oi_change={"24h": D(oi)}, price_change={"24h": D(px)})
+        pill = re.search(r'<span class="(mdp[^"]*)" data-p="24h">([^<]*)</span>', _tile(market_data.column("AVAX", g), "pos"))
+        assert pill.group(2) == words and pill.group(1).split()[2:] == ([colour] if colour else []), (words, pill.group(1))
 
 
 def _shown_pills(fragment: str) -> str:
@@ -105,6 +113,12 @@ def test_a_higher_high_on_a_weaker_rsi_is_a_bearish_divergence():
     # a strong climb to 120, a pull back, then a slow grind to a marginally higher 121: RSI lower on the second high
     closes = _walk([(0, 100), (20, 120), (30, 110), (60, 121), (70, 112)])
     assert divergence.last_regular(_bars(closes), n=5) == "bearish"
+
+
+def test_a_divergence_older_than_sixty_candles_is_no_longer_said():
+    # the bearish divergence above, then 70 candles of a steady fall: its newer pivot confirmed too long ago
+    closes = _walk([(0, 100), (20, 120), (30, 110), (60, 121), (70, 112), (140, 98)])
+    assert divergence.last_regular(_bars(closes), n=5) is None
 
 
 def test_a_lower_low_on_a_stronger_rsi_is_a_bullish_divergence():

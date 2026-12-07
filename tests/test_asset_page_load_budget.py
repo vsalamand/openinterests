@@ -26,7 +26,7 @@ pytestmark = [pytest.mark.render]
 BUDGET = {
     #: main c71d0254: 534,581 bytes — the page 115,025, `oi.js` 131,285, `lwc.js` 288,271 (three loads, the same);
     #: main 200c1add with the page's own fetches counted (the pane's HTML, the view; review of #1654): 641,899
-    #: LOWERED BY FRAMING 88, LOT 2: 554,385 (three loads, the same) — the page 121,266 (the Market data column, +6.2 k),
+    #: LOWERED BY FRAMING 88, LOT 2: 554,694 (three loads, the same) — the page 121,266 (the Market data column, +6.2 k),
     #: `oi.js` 130,316, `lwc.js` 295,122 (the TradingView bar, the chart's types, the folded legend, +6.9 k), and the
     #: pane's HTML gone (its open interest series, 36 bytes, read after the chart)
     "bytes": 555_000,

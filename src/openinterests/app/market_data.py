@@ -31,8 +31,12 @@ TILES = ("svol", "act", "cvs", "prs", "pos", "fund", "book", "vol", "rsi")
 #: THE BOOK'S VENUES AS THE BROWSER READS THEM (`ui.LIVE_JS`'s `BOOK`)
 NA = readings.NOT_AVAILABLE
 #: A WORD THAT SAYS A SIDE, GREEN OR RED; EVERY OTHER WORD NEUTRAL (C2: « sa couleur reste neutre quand le mot l'est »)
-POS = ("Spot buying", "Perps buying", "OI rising", "Bullish divergence")
-NEG = ("Spot selling", "Perps selling", "OI falling", "Bearish divergence")
+POS = ("Spot buying", "Perps buying", "Bullish divergence")
+NEG = ("Spot selling", "Perps selling", "Bearish divergence")
+#: OPEN INTEREST'S WORD COLOURED BY THE MARKET SIDE IT MEANS, the price's direction (independent review of 3de5a9d7):
+#: green with a rising price, red with a falling one (« OI rising as price falls » is bearish, « OI falling as price
+#: rises » short covering); open interest without a price direction says no side
+OI_POS, OI_NEG = (" as price rises",), (" as price falls",)
 #: VOLATILITY'S GAUGE: `volatility_x` from 0 to 2× its 90 days, the usual (1×) marked
 GAUGE_MAX = D(2)
 
@@ -42,6 +46,8 @@ def side(r: dict) -> str:
     if r["tone"] != readings.HOT:
         return ""
     w = r["words"]
+    if w.startswith(("OI rising", "OI falling")):
+        return "pos" if w.endswith(OI_POS) else "neg" if w.endswith(OI_NEG) else ""
     return "pos" if w.startswith(POS) else "neg" if w.startswith(NEG) else ""
 
 
@@ -174,7 +180,8 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
 
 #: THE COLUMN'S SCRIPT, PART OF THE PAGE'S (`asset_page.SCRIPT`): the period; then, ONCE THE CHART IS DRAWN, the book and
 #: the curves of the period shown — each read once, another period's when it is chosen; a read that fails leaves its
-#: curve empty (the figure stays), the book « Not available »
+#: curve empty (the figure stays), the book « Not available ». The RSI's figure, when the pass has none, from the
+#: candles its curve is drawn from — never « Not available » beside a curve (review of 3de5a9d7)
 SCRIPT = r"""
 //: THE HEADER'S CHEVRON (framing 88, lot 2): its four other figures shown or hidden where room is short
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".kfold");if(!b)return;
@@ -186,9 +193,9 @@ var HL="https://api.hyperliquid.xyz/info",BN="https://data-api.binance.vision/ap
 function post(body){return fetch(HL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
   .then(function(r){if(!r.ok)throw r.status;return r.json();});}
 function getj(u){return fetch(u).then(function(r){if(!r.ok)throw r.status;return r.json();});}
-//: ONE READ OF HYPERLIQUID'S CANDLES PER UNIT, shared by the tiles that draw from it (Vol Perps 24h and RSI 1h)
-var CS={};
-function candles(iv,n,sec){var k=iv+":"+n;if(!CS[k]){var now=Date.now();
+//: ONE READ PER UNIT: 1h once at the RSI's 160 candles, Vol Perps taking its last 24
+var CS={},RSI_N=160;
+function candles(iv,n,sec){if(iv==="1h")n=Math.max(n,RSI_N);var k=iv+":"+n;if(!CS[k]){var now=Date.now();
   CS[k]=post({type:"candleSnapshot",req:{coin:M.dataset.coin,interval:iv,startTime:now-(n+1)*sec*1000,endTime:now}})
     .then(function(cs){if(!Array.isArray(cs)||!cs.length)throw 0;return cs;});}return CS[k];}
 function svg(kind){return M.querySelectorAll('.mds[data-s="'+kind+'"]');}
@@ -239,7 +246,8 @@ function book(){var e=M.querySelector(".mdp[data-books]"),S=window.oiSpot;if(!e)
     var g=c.querySelectorAll(".obb i");g[0].style.width=pb+"%";g[1].style.width=pa+"%";c.classList.add("read");})
   .catch(fail);}
 function start(){if(started)return;started=true;book();load(M.dataset.period);
-  candles("1h",160,3600).then(function(cs){var r=rsi(cs.map(function(k){return +k.c;}));draw("rsi",r.slice(-120),"line",[30,70]);})
+  candles("1h",RSI_N,3600).then(function(cs){var r=rsi(cs.map(function(k){return +k.c;}));draw("rsi",r.slice(-120),"line",[30,70]);
+    var na=M.querySelector('.mdc[data-t="rsi"] .mdf b.na');if(na&&r.length){na.textContent=r[r.length-1].toFixed(1);na.classList.remove("na");}})
     .catch(function(){});}
 //: THE PERIOD: this column alone, never Markets' setting nor the chart's unit
 M.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".mdseg [data-p]");if(!b)return;
@@ -254,14 +262,16 @@ if(c&&c.oiChart)after();else{if(c)c.addEventListener("oi-drawn",after,{once:true
   setTimeout(start,4000);}
 //: ON A NARROW SCREEN THE COLUMN IS THE FIRST TAB (lot 2: « au téléphone, Market data en premier onglet »): its content
 //: moved into the tab's panel, and back when the screen widens
-var mq=window.matchMedia&&window.matchMedia("(max-width:1179px)"),IN=M;
+var mq=window.matchMedia&&window.matchMedia("(max-width:1179px)"),IN=M,
+  phone=window.matchMedia&&window.matchMedia("(max-width:899px)");
 function place(){var t=document.querySelector('.bpanel[data-panel="Market data"]');if(!t||!IN)return;
   if(mq&&mq.matches){if(IN.parentNode!==t)t.appendChild(IN);}else if(IN.parentNode!==A)A.appendChild(IN);}
-window.oiMdFirst=function(){return !!(mq&&mq.matches);};
+//: ONLY THE PHONE OPENS ON MARKET DATA; A COMPUTER ON POSITIONS (A5)
+window.oiMdFirst=function(){return !!(phone&&phone.matches);};
 place();
 //: AND THE PAGE OPENS ON IT THERE (the phone's mock-up `ppos`), unless it opens on History (from the Journal)
 var on=document.querySelector(".btabs [data-tab].on"),mt=document.querySelector('.btabs [data-tab="Market data"]');
-if(mq&&mq.matches&&mt&&!(on&&on.dataset.tab==="History"))mt.click();
+if(window.oiMdFirst()&&mt&&!(on&&on.dataset.tab==="History"))mt.click();
 if(mq){if(mq.addEventListener)mq.addEventListener("change",place);else if(mq.addListener)mq.addListener(place);}
 })();
 """
@@ -269,21 +279,21 @@ if(mq){if(mq.addEventListener)mq.addEventListener("change",place);else if(mq.add
 CSS = """
 /* MARKET DATA (framing 88, lot 2): the period, then nine tiles of two rows — the name and its pill, the figure and its
    curve */
-.md .mdin{padding:12px 12px 20px}
+.md .mdin{padding:12px 10px 20px}
 .mdin .mdh h2{margin:4px 4px 10px;font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;color:var(--oi-text)}
 .mdseg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:3px;border-radius:10px;background:var(--oi-raise);margin:0 0 10px}
 .mdseg button{min-height:30px;border:0;border-radius:8px;background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .mdseg button[aria-selected="true"]{background:var(--oi-line2);color:var(--oi-text);font-weight:600}
-.mdc{border:1px solid var(--oi-line);border-radius:12px;padding:9px 12px;margin-bottom:8px;background:var(--oi-bg)}
+.mdc{border:1px solid var(--oi-line);border-radius:12px;padding:7px 10px;margin-bottom:6px;background:var(--oi-bg)}
 .mdc.hot.pos{border-color:rgba(74,222,128,.35)}.mdc.hot.neg{border-color:rgba(251,113,133,.35)}
-.mdr{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:24px}
+.mdr{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:22px}
 .mdn{flex:none;color:var(--oi-sub);font-size:var(--oi-fs-sm);white-space:nowrap}.mdn i{font-style:normal}
 .mdp{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;border-radius:6px;
  background:var(--oi-line);color:var(--oi-soft);font-size:var(--oi-fs-xs);font-weight:600}
 .mdp.hot{color:var(--oi-text)}.mdp.hot.pos{color:var(--oi-up);background:rgba(74,222,128,.12)}
 .mdp.hot.neg{color:var(--oi-down);background:rgba(251,113,133,.12)}.mdp.na{color:var(--oi-dim);background:none;padding:2px 0}
 .mdp.oi-sk{min-width:96px;min-height:18px}
-.mdb{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px;margin-top:4px}
+.mdb{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;margin-top:2px}
 .mdf b{font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text);font-variant-numeric:tabular-nums}
 .mdf em{font-style:normal;margin-left:7px;font-size:var(--oi-fs-sm);color:var(--oi-soft);font-variant-numeric:tabular-nums}
 .mdf .pos{color:var(--oi-up)}.mdf .neg{color:var(--oi-down)}.mdf b.na{font-size:var(--oi-fs-sm);color:var(--oi-dim);font-weight:500}

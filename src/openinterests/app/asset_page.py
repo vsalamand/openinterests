@@ -2806,8 +2806,8 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  body:has(.page.tri) .oitoast{right:auto;left:calc((100vw - 312px) / 2);bottom:auto;top:72px;transform:translateX(-50%)}
 }
 @media (min-width:1180px) and (min-height:760px){
- .page.tri{grid-template-columns:248px minmax(0,1fr)}
- body:has(.page.tri) .oitoast{left:calc(248px + (100vw - 248px - 312px) / 2)}
+ .page.tri{grid-template-columns:280px minmax(0,1fr)}
+ body:has(.page.tri) .oitoast{left:calc(280px + (100vw - 280px - 312px) / 2)}
  .tri .lp{position:static;max-height:none;height:100%;min-height:0}
 }
 /* FRAMING 88, LOT 2. THE CHART BAR AS TRADINGVIEW'S: favourites, their list, two types and theirs, Indicators */
