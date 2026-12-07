@@ -333,9 +333,18 @@ function oiTriggerLines(c, L, t, bars, tfs) {
 //: place (`data-y`), the lower pushed down
 function oiSpaceNames(el) {
   var last = -99;
+  //: NEVER OVER THE LIBRARY'S MARK (the ergonomics review of 0735e332: « Liquidation » and « Entry », low in the frame,
+  //: laid over it, bottom left): a name whose box meets the mark starts after it, at its own line — as the names at the
+  //: lower edge (`oiHeldNames`, 52 px)
+  var g = el.querySelector("#tv-attr-logo"), er = el.getBoundingClientRect(), gr = g ? g.getBoundingClientRect() : null;
+  if (gr && !gr.width) gr = null;
   [].slice.call(el.querySelectorAll(".oiheld,.oinamed")).filter(function (t) { return !t.hidden && t.dataset.y !== undefined; })
     .sort(function (a, b) { return a.dataset.y - b.dataset.y; })
-    .forEach(function (t) { var top = Math.max(+t.dataset.y, last + 16); last = top; t.style.top = top + "px"; });
+    .forEach(function (t) { var top = Math.max(+t.dataset.y, last + 16); last = top; t.style.top = top + "px";
+      //: every name starts at 8 px, left of the mark's right side
+      var clash = gr && top < gr.bottom - er.top && top + t.offsetHeight > gr.top - er.top;
+      if (clash) { t.dataset.logo = "1"; t.style.left = Math.round(gr.right - er.left + 7) + "px"; }
+      else if (t.dataset.logo) { delete t.dataset.logo; t.style.left = "8px"; } });
 }
 //: NAMED IN THE CHART, NEVER IN THE PRICE COLUMN (timeframe mandate §2, checkpoint A): a configuration's B and C on the
 //: charts of a shorter unit, the trigger's level on its own — a dashed line, its name at its price on the left
@@ -448,7 +457,7 @@ function oiHeldNames(el, c, s, xs) {
         //: A LIMIT CHOSEN AT THE TRADE NAMED AT ONCE (`oiHeldName`), never at the next render only
         var name = (window.oiHeldNameOf || {})[xs[q.k].key] || xs[q.k].title, o = (window.oiHeldOverride || {})[xs[q.k].key];
         var px = o && o.price ? o.price : xs[q.k].price;
-        t.textContent = name; t.style.left = "8px"; t.style.pointerEvents = "none"; t.style.cursor = ""; t.onclick = null; delete t.dataset.y;
+        t.textContent = name; t.style.left = "8px"; t.style.background = "rgba(11,14,19,.78)"; t.style.pointerEvents = "none"; t.style.cursor = ""; t.onclick = null; delete t.dataset.y;
         t.removeAttribute("data-edge"); t.removeAttribute("title");
         t.hidden = q.y === null || q.y < 17 || q.y > hgt;
         //: OUT OF THE FRAME ONLY (a line drawn in the pane, under the legend, is never also named at its edge)
@@ -470,6 +479,9 @@ function oiHeldNames(el, c, s, xs) {
       t.style.top = (up ? first + 16 * k : pane - 19 - 16 * k) + "px";
       //: AT THE LOWER EDGE CLEAR OF THE LIBRARY'S MARK, bottom left (mock-up 1796555864-7b22: « ↓ » names from 56 px)
       t.style.left = up ? "8px" : "52px";
+      //: READ OVER THE CANDLES (the ergonomics review of 0735e332: « ↑ Target $0.19067 » over them on a phone): its chip
+      //: nearly opaque at the frame's edges, where the candles run
+      t.style.background = "rgba(11,14,19,.92)";
       if (q.aim) t.style.color = q.aim.color; }
     ups.forEach(function (q, k) { edge(q, k, true); }); downs.forEach(function (q, k) { edge(q, k, false); });
     //: THE HANDLE ON THE LEFT, BESIDE ITS LINE'S NAME (Vincent, 2026-12-06: « poignées de drag ordre à gauche sans conflit
@@ -480,7 +492,8 @@ function oiHeldNames(el, c, s, xs) {
       grip.hidden = !(window.oiGrip && window.oiGrip(c, k)) || gy === null || gy < 8 || gy > pane - 8;
       if (grip.hidden) return;
       var tag = null; xs.forEach(function (x, j) { if (x.key === k && !tags[j].hidden && !tags[j].dataset.edge) tag = tags[j]; });
-      grip.style.top = Math.round(gy - 7) + "px"; grip.style.left = "8px"; if (tag) tag.style.left = "40px"; }); }
+      grip.style.top = Math.round(gy - 7) + "px"; grip.style.left = "8px";
+      if (tag) tag.style.left = Math.max(40, parseFloat(tag.style.left) || 0) + "px"; }); }
   //: WHERE A LINE'S HANDLE IS (its centre, in the chart's own pixels) — none while it is not shown: what a finger takes
   c.oiGripAt = function (k) { var g = grips.filter(function (x) { return x.dataset.k === k; })[0];
     return g && !g.hidden ? {x: g.offsetLeft + 13, y: g.offsetTop + 7} : null; };
@@ -597,6 +610,9 @@ function oiDrawChart(el, p, o) {
       if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return framed(r.priceRange.minValue, r.priceRange.maxValue);
         return fitted(oiShownHeld(pp.held).map(function (l) { return l.price; })); }
       var tg = pp.target_rule ? pp.stop : pp.target, xs = [tg, pp.stop];
+      //: THE ENTRY A LEVEL OF THE ASSET PAGE'S FRAME AS ITS STOP (the ergonomics review of 0735e332: over flat candles the
+      //: entry stayed out of the frame, the stop in, the frame weighing only the stop and the Target)
+      if (c.oiEdges) xs.push(pp.entry);
       (web && p.keys || []).forEach(function (k) { xs.push(k.price); });
       //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
       ((web && p.trigger && p.trigger.named) || []).forEach(function (k) {
@@ -759,7 +775,8 @@ function oiDrawChart(el, p, o) {
   //: density. The history before is one scroll away; the frame is every candle in view, as any chart
   var recent = %(frames)s[tfs] || %(framed)d;
   var shown = p.shown || (small ? 30 : web ? oiOpenedOn(p.bars, recent, Math.floor((el.clientWidth || 0) / %(bar_px)d),
-                                                        oiPlanPrices(p), c.oiEdges ? c.oiFit : null) : %(framed)d);
+                                                        oiPlanPrices(p).concat(c.oiEdges ? [p.entry] : []),
+                                                        c.oiEdges ? c.oiFit : null) : %(framed)d);
   //: NEVER BEFORE THE FIRST CANDLE (2026-10-06: BTC drawn squeezed to the right)
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;

@@ -70,10 +70,11 @@ def _candles(now):
 ENA_1H = (".084228", ".08645", ".19067", ".073935")
 
 
-def _hourly(now, wick=True, jump=False):
+def _hourly(now, wick=True, jump=False, dip=False):
     """ENA's 1h candles as Hyperliquid serves them: a flat market between .087 and .093, one candle in view whose high
     reaches .12 (framing 88, §6, lot 0: « une bougie en vue au haut 0,12 ») — none without `wick`; with `jump`, one
-    candle in view closing 11 % over the one before, inside that range (its legend one word longer)."""
+    candle in view closing 11 % over the one before, inside that range (its legend one word longer); with `dip`, one
+    candle in view whose low reaches .077593, ENA's real wick of 2026-12-05 (the liquidation then low in the frame)."""
     end = now // 3_600_000 * 3_600_000
     out = []
     for i in range(400):
@@ -82,7 +83,8 @@ def _hourly(now, wick=True, jump=False):
         c = D(".0985") if jump and i == 380 else x + D(".0002")
         hi = max(hi, c)
         out.append({"t": end - (399 - i) * 3_600_000, "T": end - (398 - i) * 3_600_000 - 1, "o": str(x),
-                    "c": str(c), "h": str(hi), "l": str(x - D(".0015")), "v": "250000", "n": 1,
+                    "c": str(c), "h": str(hi), "l": str(D(".077593") if dip and i == 360 else x - D(".0015")),
+                    "v": "250000", "n": 1,
                     "s": "ENA", "i": "1h"})
     return out
 
@@ -373,6 +375,10 @@ def test_ena_on_1h_the_target_and_the_liquidation_out_of_the_frame_together_each
     assert ["up", "Target $0.19067"] in edges and ["down", "Liquidation $0.073935"] in edges, edges
     assert not [e for e in edges if e[1].startswith(("Entry", "Stop"))], edges
     assert p.evaluate(UNNAMED) == []
+    #: READ OVER THE CANDLES (the ergonomics review of 0735e332): each name at an edge on a nearly opaque chip
+    chips = p.evaluate("[...document.querySelectorAll('#oichart [data-edge]')].filter(t=>!t.hidden)"
+                       ".map(t=>getComputedStyle(t).backgroundColor)")
+    assert chips and set(chips) == {"rgba(11, 14, 19, 0.92)"}, chips
     p.close()
 
 
@@ -419,6 +425,40 @@ def test_on_a_phone_a_crosshair_move_that_wraps_the_legend_leaves_the_frame_as_i
     #: within a pixel's rounding (a pixel is about .00026 here)
     assert after[0] == pytest.approx(before[0], rel=1e-3) and after[1] == pytest.approx(before[1], rel=1e-3), (before, after)
     assert p.evaluate(EDGES) == edges
+    p.close()
+
+
+#: THE NAMES OVER THE LIBRARY'S MARK (`a#tv-attr-logo`, bottom left): [text, name's box, mark's box], each intersecting it
+ON_LOGO = """() => {const g=document.querySelector('#oichart #tv-attr-logo');if(!g)return 'no logo';const b=g.getBoundingClientRect();
+  return [...document.querySelectorAll('#oichart .oiheld,#oichart .oiaim,#oichart .oinamed')].filter(t=>!t.hidden)
+    .map(t=>[t.textContent,t.getBoundingClientRect()]).filter(([,r])=>r.left<b.right&&r.right>b.left&&r.top<b.bottom&&r.bottom>b.top)
+    .map(([n,r])=>[n,[r.left,r.top,r.right,r.bottom],[b.left,b.top,b.right,b.bottom]]);}"""
+
+
+@pytest.mark.parametrize("width,height", [(1280, 680), (400, 760)])
+@pytest.mark.parametrize("hourly", [True, {"wick": False}, {"dip": True}], ids=["wick", "flat", "dip"])
+def test_no_line_s_name_lies_over_the_library_s_mark(browser, width, height, hourly):
+    """The ergonomics review of 0735e332: with the candles framed, a line low in the pane (« Entry », « Liquidation ») had
+    its name over the library's mark, bottom left; the names at the lower edge already start clear of it (52 px). A name
+    whose box meets the mark's starts after it, at its own line."""
+    p, _ = _open(browser, width, height, plan=ENA_1H, hourly=hourly)
+    assert p.evaluate(ON_LOGO) == []
+    p.close()
+
+
+@pytest.mark.parametrize("width,height", [(1280, 680), (400, 760)])
+def test_on_a_flat_market_the_open_position_s_entry_is_in_the_frame_beside_its_stop(browser, width, height):
+    """The ergonomics review of 0735e332, its cause read in `chart.py` (`autoscaleInfoProvider`: `xs = [tg, pp.stop]`): the
+    frame weighed the stop and the Target, never the entry — on main as here. Over flat candles (.087–.0928) the entry at
+    .084228 stayed out of the frame, « ↓ Entry » at its edge, while the candles would keep 60 % of the pane with it. The
+    entry is a level of the frame as the stop is."""
+    p, _ = _open(browser, width, height, plan=ENA_1H, hourly={"wick": False})
+    y, h = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart;
+      return [c.oiSeries.priceToCoordinate(.084228),c.paneSize().height];}""")
+    assert 0 <= y <= h, (y, h)
+    assert not [e for e in p.evaluate(EDGES) if e[1].startswith("Entry")]
+    v = p.evaluate(VIEW)
+    assert v["candlesPx"] >= v["h"] * 0.25, v
     p.close()
 
 
