@@ -760,8 +760,10 @@ function oiDrawChart(el, p, o) {
         var ts = me.a.chart.timeScale(), x1 = p.to ? ts.timeToCoordinate(p.to) : null;
         var w = x1 === null ? sc.bitmapSize.width - x0 * sc.horizontalPixelRatio
                             : (x1 + ts.options().barSpacing / 2 - x0) * sc.horizontalPixelRatio;
+        //: DIMMED WHILE THE LONG / SHORT POSITION TOOL IS SELECTED (framing 88, lot 4, A2)
+        g.globalAlpha = c.oiDim ? .35 : 1;
         g.fillStyle = me.color; g.fillRect(x0 * sc.horizontalPixelRatio, Math.min(y0, y1) * sc.verticalPixelRatio,
-          w, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
+          w, Math.abs(y1 - y0) * sc.verticalPixelRatio); g.globalAlpha = 1; }); }}; }}]; };
   //: THE PLAN'S BOXES AND LINES, REPLAYABLE ON THE SAME CHART (Vincent's test, 2026-11-03: « le chart se recharge alors
   //: que c'est le même chart »): `c.oiReplan(p)` takes the old ones away and draws the new — the candles, the zoom and
   //: the scroll stay
@@ -855,7 +857,8 @@ function oiDrawChart(el, p, o) {
   if (named.length) oiHeldNames(el, c, s, named);
   }
   heldLines(p);
-  c.oiReplan = function (np) { c.oiP = np; boxes(np); heldLines(np); };
+  c.oiReplan = function (np) { c.oiP = np; boxes(np); heldLines(np); if (c.oiDimW) c.oiDimW = {};
+    if (window.oiToolDim) window.oiToolDim(c); };
   c.oiBarTimes = {}; p.bars.forEach(function (k) { c.oiBarTimes[k.time] = 1; });
   //: THE EMA A CHOSEN LIMIT SITS ON, kept across a timeframe switch (`oiEmaCurve`)
   if (web && window.oiEmaOn) window.oiEmaOn(c);
@@ -864,7 +867,9 @@ function oiDrawChart(el, p, o) {
   (window.oiCharts = window.oiCharts || []).push(c);
   //: AND THOSE OF FRAMING 88, LOT 3 (`chart_indicators`), once the page holds the chart — none read while all are off
   if (web && p.indicators && window.oiInd3) setTimeout(function () {
-    if ((window.oiCharts || []).indexOf(c) >= 0) window.oiInd3(c); }, 0);
+    if ((window.oiCharts || []).indexOf(c) >= 0) { window.oiInd3(c);
+      //: AND THE LONG / SHORT POSITION TOOL OF LOT 4, drawn again on the new chart while it is on
+      if (window.oiToolOn && window.oiToolState && window.oiToolState()) window.oiToolOn(c); } }, 0);
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   //: ON THE ASSET PAGE THE FOLDED LEGEND SAYS IT (framing 88, lot 2): no watermark under it
   if (!small && !(web && p.legend && p.indicators) && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
@@ -1653,9 +1658,11 @@ def web_script(element_id: str, bar_id: str, p: dict, *, library_src: "str | Non
 
 def _ind_js() -> str:
     """The indicators of framing 88, lot 3 (`chart_indicators.IND_JS`), each line's indentation left out: bytes every
-    asset page loads (`tests/test_asset_page_load_budget.py`)."""
+    asset page loads (`tests/test_asset_page_load_budget.py`) — then lot 4's Long / Short Position tool
+    (`chart_position_tool.TOOL_JS`), which runs only once chosen."""
     from .chart_indicators import IND_JS
-    return "\n".join(x.strip() for x in IND_JS.splitlines() if x.strip()) + "\n"
+    from .chart_position_tool import TOOL_JS
+    return "\n".join(x.strip() for x in (IND_JS + TOOL_JS).splitlines() if x.strip()) + "\n"
 
 
 def library() -> str:

@@ -162,6 +162,8 @@ class Served:
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
                 if self.path == "/api/asset/leave":
                     return self._send(200, desk.leave(body.get("coin"), body.get("base")))
+                if self.path == "/api/asset/tool":                  # the Long / Short Position tool's size (lot 4)
+                    return self._send(200, desk.tool_size(body.get("coin"), body))
                 if self.path == "/api/asset/place":
                     return self._send(200, desk.place(body.get("coin"), body.get("quote")))
                 if self.path == "/api/asset/approve":

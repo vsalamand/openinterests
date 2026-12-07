@@ -547,7 +547,12 @@ def chart_html(p) -> str:
                                   + '<i class="msep"></i>' + "".join(
                                       f'<button type="button" class="srow mrow" data-i3="menu" data-k="{k}" '
                                       f'aria-pressed="false"><span>{name}</span><b>✓</b></button>'
-                                      for k, name, *_ in chart_indicators.MENU))
+                                      for k, name, *_ in chart_indicators.MENU)
+                                  #: AND LOT 4'S LONG / SHORT POSITION TOOL, TradingView's group (Vincent, 2026-12-07, 14:37:
+                                  #: « le point d'entrée, il est dans les indicateurs »)
+                                  + '<i class="msep"></i><div class="mgl">Forecasting and measurement</div>' + "".join(
+                                      f'<button type="button" class="srow mrow" data-tool="{k}"><span>{n} Position</span>'
+                                      '</button>' for k, n in (("long", "Long"), ("short", "Short"))))
     return ('<div class="chartcard">' + bar + '<div class="chartbox" id="oichart"></div>' + cvd
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 

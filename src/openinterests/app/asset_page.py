@@ -1862,7 +1862,9 @@ function onLine(c,e,k,ly,tol){var r=c.chartElement().getBoundingClientRect();
   if(e.pointerType==="mouse")return Math.abs(ly-(e.clientY-r.top))<=tol?Math.abs(ly-(e.clientY-r.top)):null;
   var g=c.oiGripAt&&c.oiGripAt(RN[k]);if(!g)return null;var dx=Math.abs(e.clientX-r.left-g.x),dy=Math.abs(e.clientY-r.top-g.y);
   return dx<=30&&dy<=22?dy:null;}
-function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld)return null;
+//: THE LONG / SHORT POSITION TOOL'S PRESS IS ITS OWN (framing 88, lot 4, A2 and B4): selected, no real line is taken;
+//: unselected, a press within 5 px of it neither
+function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld||window.oiToolOwns&&oiToolOwns(e))return null;
   var r=c.chartElement().getBoundingClientRect(),ax=0;try{ax=c.priceScale("right").width();}catch(x){}
   if(e.clientX>=r.right-ax)return null;
   var tol=5,best=null;
@@ -1898,9 +1900,21 @@ function grabHeld(c,e){if(PROP)return null;var best=null;
 //: ITS HANDLE SHOWN WHILE IT MAY BE TAKEN (`market.chart`, `oigrip`, one per line), placed again whenever that may change
 //: — A PREPARATION'S LINES TOO (2026-12-06: a finger takes a line on its handle, so each line that moves shows one)
 window.oiGrip=function(c,t){var k={Entry:"entry",Stop:"stop",Target:"target"}[t||"Stop"];if(PROP||DG||M||!k)return false;
+  var T=window.oiToolState&&oiToolState();if(T&&T.sel)return false;
   return prepping()?rowV(k)!==null&&idle():mayDrag(k);};
-function regrip(){var c=chartOf();if(c&&c.oiPlaceNames)requestAnimationFrame(c.oiPlaceNames);}
-if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:true,attributes:true,attributeFilter:["data-mvstop","inert","aria-busy","data-kind","data-signed"]});
+function regrip(){var c=chartOf();if(c&&c.oiPlaceNames)requestAnimationFrame(c.oiPlaceNames);if(window.oiToolRefresh)oiToolRefresh();}
+window.oiToolMoved=regrip;
+//: THE LONG / SHORT POSITION TOOL'S TICKET (framing 88, lot 4): its size the ticket's own, asked of the desk (B1);
+//: « Prepare » offered only on a preparation once the account's view is read — no position, no order resting, nothing
+//: under way (A3, B3) —, and written as one change of the ticket (B2), refused by the desk if the account holds one
+//: since (B5), said on the tool's bar; nothing sent to an exchange: the order is « Place order »'s
+window.oiToolHost={size:function(t){return fetch("/api/asset/tool",{method:"POST",headers:{"Content-Type":"application/json",
+  "X-OI-Decide":"1"},body:JSON.stringify(Object.assign({coin:coin},t))}).then(function(r){return r.json();});},
+ can:function(){return FILLED&&!NOBODY&&!STALE&&prepping()&&idle()&&!P.dataset.plan;},
+ prepare:function(t,say,done){if(!this.can())return;var s=function(x){return String(pxw(x)).replace(/[$,]/g,"");};
+  post({direction:t.direction,kind:"limit",entry:s(t.entry),stop:s(t.stop),target:s(t.target),size:"",risk:"",lev:"",
+   origin:"",bound:"",tool:true},say,done);}};
+if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:true,attributes:true,attributeFilter:["data-mvstop","inert","aria-busy","data-kind","data-signed","class"]});
   new MutationObserver(regrip).observe(document.documentElement,{attributes:true,attributeFilter:["data-oi-gesture"]});}
 //: THE PRICE PROPOSED (`PROP`): dragged, then in its window — its field's price, as the window's own preview would draw
 //: it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way): « Move stop » on a position,
@@ -2353,7 +2367,7 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
     var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==act;});
   //: THE MARKET DATA COLUMN ON MARKETS' TIMEFRAME, the account's (`market_data.SCRIPT`)
   if(j.tf&&window.oiMdPeriod)window.oiMdPeriod(j.tf);}
-function filled(){FILLED=true;if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();toClosed();warm();originMarks();checkOpts();
+function filled(){FILLED=true;if(window.oiToolRefresh)oiToolRefresh();if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();toClosed();warm();originMarks();checkOpts();
   visit(false);done();setStop();noStop();}
 //: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
 function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
@@ -2771,6 +2785,26 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .ohlc.rlg{top:0;left:12px}
 .pna{position:absolute;z-index:3;right:90px;top:45%;color:var(--oi-sub);font-size:var(--oi-fs-sm);pointer-events:none}
 .mdc[data-t=rsi]{cursor:pointer}
+/* FRAMING 88, LOT 4: the Long / Short Position tool, TradingView's (`chart_position_tool`; its colours set by its script) */
+.cpop .mgl{padding:6px 10px 2px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+.oipt{position:absolute;inset:0;z-index:5;pointer-events:none}.oipt [hidden]{display:none!important}
+.oiptl{position:absolute;padding:2px 6px;border-radius:4px;color:var(--oi-text);font-size:var(--oi-fs-xs);line-height:16px;
+ text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.oipth{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;box-sizing:border-box;border:2px solid;border-radius:2px;
+ cursor:ns-resize;touch-action:none;pointer-events:auto}.oipth.r{border-radius:50%}.oipth[data-k=w]{cursor:ew-resize}
+.oipth[data-k=e]{cursor:move}@media (pointer:coarse){.oipth::before{content:"";position:absolute;inset:-16px}}
+.oiptb,.oipts{position:absolute;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--oi-line2);
+ border-radius:6px;background:var(--oi-chip);box-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:auto;white-space:nowrap}
+.oiptb button{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;
+ border-radius:4px;background:none;color:var(--oi-text);cursor:pointer}.oiptb button:hover{background:var(--oi-line2)}
+.oiptb button[aria-pressed=true]{color:var(--oi-blue)}.oiptb svg{width:18px;height:18px;fill:none;stroke:currentColor;
+ stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.oiptb .dsep{width:1px;height:18px;margin:0 3px;background:var(--oi-line2)}
+.oiptb button.txt{width:auto;padding:0 10px;font:500 var(--oi-fs-xs) 'IBM Plex Sans',system-ui,sans-serif}
+.oiptb .oisay{padding:0 6px;color:var(--oi-down);font-size:var(--oi-fs-xs)}.oiptb .oisay:empty{display:none}
+.oipts{transform:translateX(-50%);gap:8px;padding:6px}.oipts label{display:flex;flex-direction:column;gap:2px;
+ font-size:var(--oi-fs-xs);color:var(--oi-sub)}.oipts input{width:84px;padding:4px 6px;border:1px solid var(--oi-line2);
+ border-radius:4px;background:var(--oi-raise);color:var(--oi-text);font:inherit;font-variant-numeric:tabular-nums}
+.oiptdim .oiheld,.oiptdim .oiaim{opacity:.4}.oiptdim .oigrip{visibility:hidden}
 @media (max-width:899px){.tfrow{padding:0 16px}.tfrow .tfbar{padding:0}}
 /* THE TERMINAL (framing 74, lot 1; Vincent, 2026-11-27: « les blocs fixes, chacun défilant en lui-même, comme un
    terminal »): on a desktop the page fits the window — the top bar, then the list on the left (from 1 180 px), the

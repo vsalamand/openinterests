@@ -1,0 +1,245 @@
+"""THE LONG / SHORT POSITION TOOL NEVER PREPARES NOR SENDS AN ORDER BEHIND THE TICKET'S BACK (framing 88, lot 4,
+`openinterests-reviews/88-page-actif-decision/CADRAGE.md` §9, §9 bis A2, A3, B1, B2, B5): the tool launched from
+« Indicators », drawn on the chart, sized by the ticket's own rule, « Prepare » writing a Limit preparation at its three
+prices — the order is « Place order »'s alone.
+
+The lot's criteria, one test each:
+- the tool selected, a press on the real stop of a position moves nothing and opens nothing;
+- « Prepare » with no position and no order writes a Limit preparation at the tool's three prices, in its direction;
+- with a position or an order resting, « Prepare » is not offered, and the desk refuses it if sent all the same;
+- no order call without the ticket's gesture;
+- the size: the Profile's risk over the distance to the stop, the leverage the ticket's (its cap), rounded down to the
+  contract's step — the ticket's own figures."""
+from __future__ import annotations
+
+import json
+from decimal import ROUND_DOWN, Decimal as D
+
+import pytest
+
+from openinterests.app import web_decide as W
+from openinterests.execution import margin as mg
+from openinterests.orders import manual
+from openinterests.orders import relay as RL
+from tests.test_asset_page import browser, scene  # noqa: F401
+from tests.test_drag_position_stop import (IN_FORCE, NAMES, PROPOSED, UNDER_ENTRY, _candles, _drag, _position, _shot,
+                                           _y)
+from tests.test_orders_enable_journey import B, GO, PLACE, _head, _trading, stack  # noqa: F401
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+TOOL = "(window.oiToolState && window.oiToolState())"
+PREP = '#oichart .oiptb [data-tb="prep"]'
+#: EVERY CALL THAT PREPARES OR SENDS AN ORDER: the relay's, the trader's ticket's
+ORDER_CALLS = {RL.PREPARE_PATH, RL.RELAY_PATH, W.PLACE_ASSET_PATH, W.APPROVE_ASSET_PATH}
+
+
+def signed_scene(f):
+    """A browser journey of a signed account at Hyperliquid's double (`tests/test_orders_enable_journey.stack`)."""
+    return pytest.mark.render(pytest.mark.journey(pytest.mark.real_account(f)))
+
+
+# -- the size: the ticket's own -----------------------------------------------------------------------------------------
+
+def _ticket(s, given):
+    """The ticket's figures once « Prepare » has written the tool's preparation (B2: nothing typed kept)."""
+    s.desk.prepare("AVAX", {"direction": given["direction"], "kind": "limit", "entry": given["entry"],
+                            "stop": given["stop"], "target": given["target"], "size": "", "risk": "", "lev": "",
+                            "origin": "", "bound": "", "tool": True})
+    return s.desk.asset("AVAX")["figures"]
+
+
+@pytest.mark.parametrize("given", (
+    {"direction": "long", "entry": "10.2", "stop": "10.07", "target": "12"},
+    {"direction": "short", "entry": "10.9", "stop": "11.03", "target": "10.1"}))
+def test_the_tool_s_size_is_the_ticket_s_risk_over_the_stop_rounded_down_to_the_step(tmp_path, sdk_types, given):
+    s = scene(tmp_path)
+    got = s.desk.tool_size("AVAX", given)
+    fig = _ticket(s, given)
+    assert got["ok"] and got["why"] is None
+    assert (got["qty"], got["risk"]) == (fig["qty"], fig["risk"])
+    #: THE PROFILE'S RISK, $50 in the scene (« Risk $50.00 » for 250 AVAX at 0.2), over 0.13: 384.615…, DOWN to the step
+    step = D(1).scaleb(-int(fig["szd"]))
+    assert D(got["qty"]) == (D(50) / D("0.13")).quantize(step, rounding=ROUND_DOWN) == D("384.61")
+    assert got["risk"] == "$50.00"                                  # 384.61 × 0.13 = 49.9993
+
+
+def test_the_tool_s_leverage_is_the_ticket_s_capped_by_the_stop_and_the_market_s_maximum(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    given = {"direction": "long", "entry": "10.2", "stop": "10.07", "target": "12"}
+    got, fig = s.desk.tool_size("AVAX", given), _ticket(s, given)
+    top = s.desk._max_leverage("AVAX")
+    assert top and got["lev"] == fig["lev"] == min(mg.leverage(D("10.2"), D("10.07"), top, short=False), top)
+    #: A STOP SO CLOSE THAT THE MARKET'S MAXIMUM CAPS THE LEVERAGE: the cap the ticket's, the size still the risk's
+    near = {"direction": "long", "entry": "10.2", "stop": "10.19", "target": "12"}
+    got, fig = s.desk.tool_size("AVAX", near), _ticket(s, near)
+    assert got["lev"] == fig["lev"] == top and got["qty"] == fig.get("qty")
+
+
+def test_the_tool_s_size_refused_says_the_ticket_s_reason_and_writes_nothing(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    rev = manual.revision(s.root, "AVAX")
+    got = s.desk.tool_size("AVAX", {"direction": "long", "entry": "10.2", "stop": "10.3", "target": "12"})
+    assert got["ok"] is False and got["say"]
+    assert manual.revision(s.root, "AVAX") == rev and manual.draft(s.root, "AVAX") is None
+
+
+# -- in the browser, a signed account at Hyperliquid's double -------------------------------------------------------------
+
+def _tool(p, direction):
+    """The tool chosen in « Indicators », drawn and selected."""
+    p.click(".indb")
+    p.click(f'.cpop [data-tool="{direction}"]')
+    p.wait_for_function(f"{TOOL} && {TOOL}.sel && document.querySelector('#oichart .oipt .oiptl')", timeout=10000)
+
+
+def _set(p, entry, stop, target):
+    """The tool's three prices typed in its settings, then its size asked of the desk."""
+    if p.evaluate("document.querySelector('#oichart .oipts').hidden"):
+        p.click('#oichart .oiptb [data-tb="set"]')
+    for k, v in (("e", entry), ("s", stop), ("t", target)):
+        sel = f'#oichart .oipts [data-ts="{k}"]'
+        p.fill(sel, str(v))
+        p.dispatch_event(sel, "change")
+    p.wait_for_function(f"{TOOL}.entry === {entry} && {TOOL}.stop === {stop} && {TOOL}.sized && {TOOL}.q.qty",
+                        timeout=15000)
+
+
+def _calls(p, stack):
+    """Every request the page sends to the desk from now on: its paths."""
+    seen = []
+    p.on("request", lambda r: seen.append(r.url[len(stack.origin):].split("?")[0])
+         if r.url.startswith(stack.origin + "/api/") else None)
+    return seen
+
+
+def _offered(p) -> bool:
+    return p.evaluate(f"(() => {{ const b = document.querySelector('{PREP}'); return !!b && !b.hidden"
+                      " && b.offsetParent !== null; })()")
+
+
+def _forced(p):
+    """« Prepare »'s change sent by the page itself, as a stale tab would: the desk's answer."""
+    return p.evaluate("""() => { const P = document.getElementById('oiprep');
+      return fetch('/api/asset/prepare', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-OI-Decide': '1'},
+        body: JSON.stringify({coin: 'AVAX', changes: {direction: 'long', kind: 'limit', entry: '10.2', stop: '10.1',
+          target: '10.6', tool: true, base: P.dataset.rev || '0', page: true}})}).then(r => r.json()); }""")
+
+
+@signed_scene
+def test_the_tool_selected_a_press_on_the_real_stop_moves_nothing_and_opens_nothing(stack, browser):
+    """A2: a position held (AVAX long, its stop 10), the tool selected; the real stop pressed, dragged under the entry and
+    released — no « Move stop » window, the stop in force at 10, no price proposed, nothing sent; its lines dimmed, its
+    handle hidden. « Prepare » is not offered there (A3), and the desk refuses it if sent all the same (B5)."""
+    p = _position(stack, browser)
+    calls = _calls(p, stack)
+    _tool(p, "long")
+    assert p.evaluate("document.getElementById('oichart').classList.contains('oiptdim')")
+    assert p.evaluate("document.getElementById('oichart').oiChart.oiHeld.Stop.options().color").startswith("rgba(")
+    _drag(p, to=_y(p, UNDER_ENTRY))
+    p.wait_for_timeout(800)
+    assert p.query_selector(".pm") is None
+    assert p.evaluate(IN_FORCE) == 10 and p.evaluate(PROPOSED) is None and "Stop loss" in p.evaluate(NAMES)
+    assert not _offered(p)
+    _shot(p, "tool-position-1440.png")
+    from openinterests.account import files as af
+    with af.account(B):
+        rev = manual.revision(stack.root, "AVAX")
+    said = _forced(p)
+    #: REFUSED, NOTHING WRITTEN: for the position (`OPEN_ON_ASSET`), or, its account's read not given by the page since the
+    #: scene cleared them, for want of the pages' share (« Busy ») — never written in either case
+    assert said["ok"] is False and (said["say"] == W.OPEN_ON_ASSET or said["say"].startswith("Busy")), said
+    with af.account(B):
+        assert manual.revision(stack.root, "AVAX") == rev
+    assert stack.hl.sent == [] and not ORDER_CALLS & set(calls), calls
+    #: UNSELECTED (Escape), THE REAL STOP IS ITS OWN AGAIN, its colour back
+    p.keyboard.press("Escape")
+    p.wait_for_function(f"!{TOOL}.sel")
+    assert p.evaluate("document.getElementById('oichart').oiChart.oiHeld.Stop.options().color") == "#FB7185"
+
+
+@signed_scene
+def test_with_an_order_resting_prepare_is_not_offered(stack, browser):
+    """A3: a Limit resting on the book (« Long · Limit »): the tool selected offers settings, lock and bin, never
+    « Prepare »; sent all the same, the desk refuses it (B5) and the order rests as it was."""
+    from tests.test_drag_position_stop import _candles as candles
+    candles(stack)
+    p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long · Limit")
+    stack.hl.sent.clear()
+    _tool(p, "short")
+    p.wait_for_timeout(500)
+    assert not _offered(p)
+    said = _forced(p)
+    assert said["ok"] is False and said["say"] == W.OPEN_ON_ASSET
+    assert stack.hl.sent == [] and len(stack.hl.resting) >= 1
+
+
+def _blank(stack, browser, width):
+    """A signed account trading, nothing held nor resting, AVAX's chart drawn: the ticket a blank preparation."""
+    _candles(stack)
+    p = _trading(stack, browser, width, {"kind": "market"})
+    p.wait_for_function("(() => { const c = document.getElementById('oichart').oiChart;"
+                        " return c && c.oiSeries.data().length > 20; })()", timeout=20000)
+    p.evaluate("document.getElementById('oichart').scrollIntoView({block: 'center'})")
+    return p
+
+
+@signed_scene
+@pytest.mark.parametrize("direction,prices,width", (("long", ("10.2", "10.1", "10.6"), 1280),
+                                                    ("short", ("10.8", "10.9", "10.4"), 400)))
+def test_prepare_with_nothing_open_writes_a_limit_at_the_tool_s_three_prices_in_its_direction(stack, browser, direction,
+                                                                                               prices, width):
+    """A3, B2: « Prepare » offered; pressed, the ticket a Limit in the tool's direction at its Entry, its Stop and its
+    Target, nothing typed kept (size, risk, leverage, origin); the ticket's size the tool's (B1); the tool removed; no
+    order called."""
+    p = _blank(stack, browser, width)
+    _tool(p, direction)
+    _set(p, *prices)
+    qty = p.evaluate(f"{TOOL}.q.qty")
+    p.wait_for_function(f"(() => {{ const b = document.querySelector('{PREP}'); return b && !b.hidden; }})()", timeout=10000)
+    _shot(p, f"tool-{direction}-{width}.png")
+    calls = _calls(p, stack)
+    p.click(PREP)
+    p.wait_for_function(f"!{TOOL} && !document.querySelector('#oichart .oipt')", timeout=15000)
+    p.wait_for_function("(() => { const k = document.querySelector('#oiprep [data-set=\"kind\"][aria-pressed=\"true\"]');"
+                        " return k && k.dataset.v === 'limit'; })()", timeout=15000)
+    from openinterests.account import files as af
+    with af.account(B):
+        d = manual.draft(stack.root, "AVAX")
+    assert (d["direction"], d["kind"], D(d["entry"]), D(d["stop"]), D(d["target"])) == (
+        direction, "limit", *map(D, prices))
+    assert not {"size", "risk", "lev", "origin", "bound"} & set(d)
+    #: THE TICKET'S SIZE THE TOOL'S (B1)
+    p.wait_for_function(PLACE + "()", timeout=15000)
+    assert f"${(D(qty) * D(prices[0])).quantize(D(1)):,}" in p.inner_text("#oiprep")      # its Size, in USDC
+    _shot(p, f"tool-after-prepare-{width}.png")
+    assert W.PREPARE_PATH in calls and not ORDER_CALLS & set(calls) and stack.hl.sent == [], calls
+
+
+@signed_scene
+def test_no_order_call_without_the_ticket_s_gesture(stack, browser):
+    """Every gesture of the tool — chosen, its handles dragged, locked, its settings, « Prepare » — calls no order and
+    sends nothing to the exchange; the ticket's « Place order » alone does."""
+    p = _blank(stack, browser, 1280)
+    calls = _calls(p, stack)
+    _tool(p, "long")
+    _set(p, "10.2", "10.1", "10.6")
+    box = p.locator('#oichart .oipth[data-k="t"]').bounding_box()
+    p.mouse.move(box["x"] + 6, box["y"] + 6)
+    p.mouse.down()
+    p.mouse.move(box["x"] + 6, box["y"] - 20, steps=4)
+    p.mouse.up()
+    p.click('#oichart .oiptb [data-tb="lock"]')
+    p.click('#oichart .oiptb [data-tb="lock"]')
+    _set(p, "10.2", "10.1", "10.6")
+    p.wait_for_function(f"(() => {{ const b = document.querySelector('{PREP}'); return b && !b.hidden; }})()", timeout=10000)
+    p.click(PREP)
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.wait_for_timeout(500)
+    assert not ORDER_CALLS & set(calls) and stack.hl.sent == [], calls
+    p.click(GO)
+    _head(p, "Long · Limit", timeout=45000)
+    assert RL.PREPARE_PATH in calls and stack.hl.sent, calls
+    assert json.dumps(stack.hl.sent)                               # the order the gesture sent, at the exchange

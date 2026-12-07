@@ -126,6 +126,11 @@ SCOPE_PATH = "/api/markets/scope"
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
 #: AN ASSET PAGE'S MARKET DATA SERIES, READ AFTER ITS CHART (framing 88, lot 2): the open interest over a period
 PANE_PATH = "/api/asset/pane"
+#: THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1): the ticket's own at the tool's three prices, nothing
+#: written
+TOOL_PATH = "/api/asset/tool"
+#: ITS « PREPARE » REFUSED: a position or an order on the asset (A3, B5)
+OPEN_ON_ASSET = "A position or an order is open on this market"
 
 #: AN ASSET PAGE'S SERVER TIME BY PHASE, ON DEMAND (Vincent, 2026-11-15: « diagnostic ciblé du temps serveur restant :
 #: lectures et décompression, appels Testnet, rendu et attente du verrou »): wall times in ms for a request asked
@@ -207,7 +212,7 @@ ACCOUNT_PAGE_PATH = "/api/page/account"
 PART_PATH = "/api/account/part"
 #: A PAGE'S ROUTES, THE SERVER'S READS OUTSIDE ANY GESTURE (Vincent's objection to #1445, O1): within the pages' share of
 #: the minute (`orders.budget.background`), never the entries' nor the exits'
-PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, "/api/orders/nostop")
+PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, TOOL_PATH, "/api/orders/nostop")
 #: A SIGNED ASSET PAGE OPEN (framing 67, « Recommandation » 2): a signed session's request on an asset's page, its view or
 #: its preparation says so (`budget.Budget.present`) — on Testnet the background then reads at its lower level, so that an
 #: entry's whole reservation fits beside it. A visitor's never
@@ -243,7 +248,7 @@ def _routes() -> dict:
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
                              *("/api/" + p for p in PRESSES)), TRADER), **dict.fromkeys(ACCOUNT_POSTS, MARKET),
             #: AN ASSET'S VIEW ASKED AGAIN WITH THE READS ITS BROWSER MADE OF ITS ACCOUNT (trading plan, lot L5)
-            **dict.fromkeys(ORDER_POSTS + (LEAVE_PATH, PREPARE_PATH, ASSET_VIEW_PATH), OWN)}
+            **dict.fromkeys(ORDER_POSTS + (LEAVE_PATH, PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH), OWN)}
     return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
 
 
@@ -251,7 +256,7 @@ ROUTES = _routes()
 #: AN ASSET'S VIEW AND ITS PREPARATION, THE ONE SWITCH (trading plan §2, lot L2): the trader's account keeps today's path,
 #: byte for byte; any other account its own, signed (`Desk._signed`) — only where signed trading is configured, else
 #: refused as before (403)
-SIGNED_ROUTES = (ASSET_VIEW_PATH, LEAVE_PATH, PREPARE_PATH)
+SIGNED_ROUTES = (ASSET_VIEW_PATH, LEAVE_PATH, PREPARE_PATH, TOOL_PATH)
 
 
 def _sig(html: str, ident: str) -> str:
@@ -999,7 +1004,49 @@ class Desk:
 
     # -- an asset's preparation (manual trade process mandate, revision 6, §0quinquies.8, lot 2) -------------------
 
-    def _manual_figures(self, m: dict, price: Decimal, szd: int) -> dict:
+    def _state_now(self, coin) -> dict:
+        """THE ASSET'S STATE AT A PRESS, a signed account's from what its browser last read of it at Hyperliquid (the
+        view's own rule, `shown_view`: its reads given, those it lacks read here within the pages' share)."""
+        if not self._signed():
+            return self.asset(coin)
+        account = self._account()
+        with self.trading.shown(account, None, fill=True, kept=self.trading.given(account)):
+            return self.asset(coin)
+
+    def tool_size(self, coin, given) -> dict:
+        """THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1: « la taille de l'outil est celle du serveur, par
+        `sizing.size_at`, avec la même lecture du Profil »): the ticket's own figures (`_manual_figures`) for a Limit at
+        the tool's entry, with its stop and Target and nothing typed — what « Prepare » gives the ticket, which empties
+        the size, the risk and the leverage typed (B2). Its quantity, its risk, its leverage, the trading capital, or why
+        there is no size, in the ticket's words. Nothing written, nothing sent; « At the stops after » left out (the
+        other positions' reads are the ticket's)."""
+        from openinterests.orders import manual
+        given = given if isinstance(given, dict) else {}
+        if not isinstance(coin, str) or not coin:
+            return {"ok": False, "say": "Not available"}
+        try:
+            price = Decimal(str(given.get("entry")))
+            if not price.is_finite() or price <= 0:
+                raise InvalidOperation
+            rec = manual.build(coin=coin, direction=given.get("direction"), entry={"kind": "limit", "price": str(price)},
+                               stop=str(given.get("stop")), target=str(given.get("target")),
+                               now_ms=int(self.clock() * 1000))
+        except (InvalidOperation, ValueError, TypeError):
+            return {"ok": False, "say": "Not a price"}
+        except manual.Refused as exc:
+            return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:]}
+        signed = self.trading.reading(self._account()) if self._signed() else nullcontext()
+        with signed:
+            circuit = self._circuit(coin)
+            if isinstance(circuit, str):
+                return {"ok": False, "say": circuit[:1].upper() + circuit[1:]}
+            fig = self._manual_figures(rec, price, circuit["szd"], after=False)
+        why = fig.get("why")
+        return {"ok": True, "qty": None if why else fig.get("qty"), "risk": None if why else fig.get("risk"),
+                "lev": fig.get("lev"), "cap": fig.get("cap"),
+                "why": (why[:1].upper() + why[1:]) if why else None}
+
+    def _manual_figures(self, m: dict, price: Decimal, szd: int, *, after: bool = True) -> dict:
         """THE PREPARATION'S FIGURES, its record's (`manual.build`) at `price`: RR, Risk — the effective risk, size ×
         |entry − stop| (§1.2) —, At the stops after, Size, Leverage; or why there is no size."""
         from openinterests.ideas import recommendations as recs
@@ -1043,7 +1090,7 @@ class Desk:
         out = dict(out, qty=f"{q.normalize():f}", lev=lev,
                    risk=f"${(q * abs(price - stop)).quantize(Decimal('0.01')):,}",
                    value=f"${(q * price).quantize(Decimal(1)):,}",
-                   after=stops_after(self, plan, {"qty": q, "limit_px": price, "stop": stop}))
+                   after=stops_after(self, plan, {"qty": q, "limit_px": price, "stop": stop}) if after else None)
         if lev > out["lev_auto"]:
             #: A LEVERAGE CHOSEN WHOSE LIQUIDATION COMES BEFORE THE STOP: its button says it, the figures stay
             return dict(out, why=f"{mg.LIQUIDATION_FIRST}: at {lev}× isolated the liquidation is not beyond the stop")
@@ -2762,6 +2809,14 @@ class Desk:
         if not isinstance(coin, str) or not coin or self._manual_live(coin) is not None:
             return {"ok": False, "say": "Nothing to prepare.", "state": self.asset(coin) if coin else {}}
         from openinterests.orders import budget
+        #: « PREPARE » OF THE LONG / SHORT POSITION TOOL (framing 88, lot 4, A3 and B5: « Prepare relit l'état du compte à
+        #: l'appui. Le serveur refuse l'écriture d'un brouillon quand une position ou un ordre au repos existe sur
+        #: l'actif »): the asset's state read now — anything but a preparation (a position, an order resting, an entry
+        #: under way, a new price to confirm) refuses it, nothing written; another tab's fill included
+        if isinstance(changes, dict) and changes.get("tool") is True:
+            changes = {k: v for k, v in changes.items() if k != "tool"}
+            if self._state_now(coin).get("panel") != "prepare":
+                return {"ok": False, "say": OPEN_ON_ASSET, "rev": manual.revision(root, coin)}
         #: THE SAVE'S OUTCOME AND ITS REVISION SAID APART FROM ITS DRAWING (Codex adversarial review of 72df03e2 against
         #: framing 67: a change saved and its ticket not read answered « ok » with no revision — the page's next change,
         #: on its former revision, refused « changed in another page », and that refusal, its drawing refused too,
@@ -4805,7 +4860,7 @@ def _handler(desk: Desk):
             import contextlib
             #: A PLAN CHANGE IS A DISPLAY (2026-11-04: 0.36–0.76 s, Testnet read afresh under the press lock): it keeps the
             #: draft and shows the block — nothing sent; the press verifies the figures again (§0septies.2)
-            if urlparse(self.path).path in (PREPARE_PATH, ASSET_VIEW_PATH, *ACCOUNT_POSTS):
+            if urlparse(self.path).path in (PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH, *ACCOUNT_POSTS):
                 return self._post()
             scope = getattr(desk.service, "press_reads", None)
             with (scope() if scope else contextlib.nullcontext()):
@@ -4854,6 +4909,16 @@ def _handler(desk: Desk):
                     return self._send(200, desk.modify_status(plan, str(body.get("request") or "")))
             if url.path == MOVE_STATUS_PATH:
                 return self._send(200, desk.move_status(str(body.get("plan") or ""), str(body.get("request") or "")))
+            if url.path == TOOL_PATH:
+                from openinterests.orders import budget
+                #: A PAGE'S READ, AS THE TICKET'S (`_page`, O1): within the pages' share, nothing written
+                coin = body.get("coin") if isinstance(body.get("coin"), str) else None
+                desk.prime_display(coin)
+                try:
+                    with budget.yields():
+                        return self._send(200, desk.tool_size(coin, body))
+                except budget.Yielded as busy:
+                    return self._send(200, {"ok": False, "say": str(busy), "wait": PREPARE_WAIT_S})
             if url.path == LEAVE_PATH:
                 with desk.lock():
                     return self._send(200, desk.leave(body.get("coin"), body.get("base")))
