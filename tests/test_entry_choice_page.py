@@ -246,8 +246,12 @@ def test_the_decision_stays_in_view_when_the_page_scrolls(site):
             b.close()
         b, p = _open(pw, url, 400)
         try:
-            #: a phone's height, so the panel's button can scroll out of view on the scene's short page
-            p.set_viewport_size({"width": 400, "height": 560})
+            #: a phone's height with the panel's button in view at the top (its bottom at 628 px on this scene), so it can
+            #: scroll out of view on the scene's short page. At 560 px the button began out of view and the dock rightly
+            #: showed: the test passed only when it read the dock before the panel's observer fired (full proof of
+            #: 0a1aac1e, run 47908347484). The resize settles two frames before the dock is read.
+            p.set_viewport_size({"width": 400, "height": 680})
+            p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             dock = p.locator("[data-dock]")
             assert dock.is_hidden()
             p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
