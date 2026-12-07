@@ -665,9 +665,23 @@ LAID_WITHOUT_WIDTHS = """() => {const c=document.getElementById('oichart').oiCha
   spy(Element.prototype,'getBoundingClientRect');spy(Element.prototype,'getClientRects');
   try{c.oiLayout();}finally{kept.forEach(([proto,k,d])=>Object.defineProperty(proto,k,d));}
   return reads;}"""
-#: A FONT LOADED UNDER THE PAGE'S FAMILY (another face, wider, so that the change shows)
-FONT_LOADED = """async () => {const f=new FontFace('IBM Plex Sans','local("Courier New"), local("Courier")');
-  document.fonts.add(f);await f.load();await document.fonts.ready;}"""
+#: THE FACES A FONT IS LOADED FROM, the first one found on the machine: Courier New and Courier on this Mac; Liberation
+#: Mono on the CI runner, from `fonts-liberation`, which Playwright's `install --with-deps` puts there; DejaVu Sans Mono
+#: on most Linux (the full proof of #1645: Courier alone, `load()` rejected on ubuntu-24.04 with a `NetworkError`)
+FONT_SOURCES = 'local("Courier New"), local("Courier"), local("Liberation Mono"), local("DejaVu Sans Mono")'
+#: A FONT LOADED UNDER THE PAGE'S FAMILY (another face, wider, so that the change shows): null once loaded, else why not
+#: — added to the page's fonts before it loads, as a web font arrives, so that the page hears `loadingdone`
+FONT_LOADED = """async (src) => {const f=new FontFace('IBM Plex Sans',src);document.fonts.add(f);
+  try{await f.load();}catch(e){document.fonts.delete(f);return String(e&&e.name)+': '+String(e&&e.message);}
+  await document.fonts.ready;return f.status==='loaded'?null:'status '+f.status;}"""
+
+
+def _load_font(p):
+    """A font loaded under the page's family from `FONT_SOURCES` — failing, with what to install, when none of its faces
+    exists on this machine."""
+    why = p.evaluate(FONT_LOADED, FONT_SOURCES)
+    assert why is None, (f"no face of FONT_SOURCES ({FONT_SOURCES}) could be loaded on this machine ({why}): install one "
+                         "(fonts-liberation on Linux, which `playwright install --with-deps` brings) or add one it has")
 
 
 @pytest.mark.parametrize("width,height", [(400, 760), (1280, 680)])
@@ -679,9 +693,9 @@ def test_a_name_s_place_is_the_same_with_the_web_font_blocked_then_loaded(browse
     p, _ = _open(browser, width, height, plan=ENA_1H, hourly={"wick": False}, rest=".0866")
     _crowd(p, "off-frame")
     before, wide = p.evaluate(PLACES), p.evaluate(WIDTHS)
-    p.evaluate(FONT_LOADED)
+    _load_font(p)
     p.wait_for_timeout(600)
-    assert p.evaluate(WIDTHS) != wide
+    assert p.evaluate(WIDTHS) != wide, "the font loaded draws the names at the widths of the fallback: no change to test"
     assert p.evaluate(LAID_WITHOUT_WIDTHS) == []
     assert p.evaluate(PLACES) == before
     assert p.evaluate(BANDS) == [] and p.evaluate(OVERLAPS) == []
@@ -705,7 +719,7 @@ def test_the_legend_s_top_and_the_names_are_taken_again_when_the_web_font_arrive
     p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,z=c.paneSize(),f=c.oiLayout;window.oiLaid=0;
       c.oiLayout=function(){window.oiLaid++;return f.apply(this,arguments);};
       c.oiReserveAt={key:z.width+'|'+z.height,top:.3};}""")
-    p.evaluate(FONT_LOADED)
+    _load_font(p)
     p.wait_for_timeout(600)
     assert p.evaluate("document.getElementById('oichart').oiChart.oiReserveAt.top") != .3
     assert p.evaluate("window.oiLaid") >= 1
@@ -729,7 +743,7 @@ def test_a_chart_with_a_legend_and_no_named_line_measures_its_legend_again_when_
     p.wait_for_timeout(500)
     assert p.evaluate("!window.oiBare.oiLayout && !!window.oiBare.oiLegend")
     p.evaluate("() => {const z=window.oiBare.paneSize();window.oiBare.oiReserveAt={key:z.width+'|'+z.height,top:.3};}")
-    p.evaluate(FONT_LOADED)
+    _load_font(p)
     p.wait_for_timeout(600)
     assert p.evaluate("window.oiBare.oiReserveAt.top") != .3
     assert p.evaluate("window.oiFontListeners.size") == p.evaluate("(window.oiCharts||[]).filter(c=>c.oiLegend).length") == 2
