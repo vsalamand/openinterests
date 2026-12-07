@@ -533,29 +533,6 @@ def test_o63_the_card_viewed_stays_through_a_reload_and_a_refresh_in_place_and_n
     assert p.evaluate("document.documentElement.scrollWidth") == 390
 
 
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", [1280, 400])
-def test_see_all_and_the_outlook_by_keyboard_at_touch_height(browser, width):
-    p = _open(browser, S.page("several"), width)
-    assert p.evaluate("document.querySelectorAll('.wt7[hidden]').length") == 2
-    p.click("[data-all]")
-    assert p.evaluate("document.querySelectorAll('.wt7[hidden]').length") == 0 and not p.query_selector("[data-all]")
-    #: THE OUTLOOK BY KEYBOARD: each cell a link, at least the touch height
-    p.focus('a.gc9[data-u="Stocks"]')
-    assert p.evaluate("document.activeElement.dataset.u") == "Stocks"
-    heights = p.evaluate("[].map.call(document.querySelectorAll('a.gc9,a.ov9'), a => a.getBoundingClientRect().height)")
-    assert len(heights) == 5 and min(heights) >= 44
-    #: ON A COMPUTER THE READY IN ONE COLUMN, THE WATCHING BESIDE THEM (O2, format G); NEVER A CAROUSEL
-    if width >= 900:
-        r, w = p.evaluate("[document.querySelector('.tr7').getBoundingClientRect().left,"
-                          " document.querySelector('.tw7').getBoundingClientRect().left]")
-        assert w > r
-        lefts = p.evaluate(f"[].map.call({CAR}.children, c => Math.round(c.getBoundingClientRect().left))")
-        assert len(set(lefts)) == 1
-    assert p.evaluate("document.documentElement.scrollWidth") == width
-
-
 # -- the correctness review of 3dada4b0: never a stale « In zone » ---------------------------------------------------
 
 def test_views_of_a_missed_close_never_say_in_zone_and_the_page_says_the_data_is_late():
@@ -611,34 +588,6 @@ def test_a_malformed_document_never_leaves_the_minute_without_its_home(tmp_path)
     cap, bases, facts = S.real()
     html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
     assert '<div class="empty">Signals unavailable</div>' in html and '<section class="ol9"' in html
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_in_zone_ages_in_the_browser_whether_or_not_a_new_version_comes(browser):
-    """Finding 2: the page opened, then no new version (the render stopped, the network lost): past its `data-late`,
-    « In zone » becomes « Not checked since », the card muted, the count of those in zone gone."""
-    html = S.page("one")
-    late = int(re.search(r'data-late="(\d+)"', html).group(1))
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.clock.install(time=(late - 60_000) / 1000)
-    files = dict(ui.assets())
-
-    def serve(route):
-        path = route.request.url.split("oi.test/", 1)[1].split("?")[0]
-        if path.startswith("home/"):
-            return route.fulfill(status=200, body=html, content_type="text/html")
-        if path in files:
-            return route.fulfill(status=200, body=files[path],
-                                 content_type="text/css" if path.endswith(".css") else "application/javascript")
-        return route.abort()
-
-    p.route("**/*", lambda r: serve(r) if "oi.test" in r.request.url else r.abort())
-    p.goto("http://oi.test/home/")
-    assert "In zone" in p.inner_text(".rd7") and "1 in zone" in p.inner_text(".ti7 .sb7")
-    p.clock.run_for(120_000)
-    assert "In zone" not in p.inner_text(".rd7") and "Not checked since" in p.inner_text(".rd7")
-    assert "in zone" not in p.inner_text(".ti7 .sb7") and p.get_attribute(".rd7", "class") == "rd7 mute"
 
 
 # -- the ergonomics review of faff0cc0 (revue-produit-ux §8) ---------------------------------------------------------

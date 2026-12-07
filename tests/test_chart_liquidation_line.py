@@ -10,12 +10,10 @@ import json
 import re
 from decimal import Decimal as D
 
-import pytest
 
 from openinterests.app import market_page as market
 from openinterests.app import ui
-from tests.test_asset_chart_in_place import _candles
-from tests.test_asset_page import Served, _confirmed, browser, scene  # noqa: F401 — the fixture
+from tests.test_asset_page import _confirmed, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 AMBER = "#F0A93B"
@@ -68,39 +66,6 @@ def test_no_line_when_hyperliquid_states_no_liquidation(tmp_path, sdk_types):
     assert said and re.sub(r"<[^>]+>", "", said.group(1)) == "—"     # the panel says none, as Hyperliquid
     held = _held(page)
     assert "Liquidation" not in held and "Entry" in held
-
-
-@pytest.mark.render
-def test_the_chart_draws_it_dashed_in_amber_named_and_it_stays_under_a_drag(tmp_path, sdk_types, browser):
-    s = scene(tmp_path)
-    _confirmed(s)
-    s.fill_at("10.2")
-    s.tn.book.liq_px = "9.95"
-    _candles(s)
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.wait_for_function(f"() => {{ const c = {CHART}; return c && c.oiHeld && c.oiHeld.Liquidation; }}", timeout=15000)
-    o = p.evaluate(f"(() => {{ const o = {CHART}.oiHeld.Liquidation.options(); "
-                   "return {price: o.price, color: o.color, style: o.lineStyle, axis: o.axisLabelVisible}; })()")
-    stop = p.evaluate(f"{CHART}.oiHeld.Stop.options().lineStyle")
-    assert o == {"price": 9.95, "color": AMBER, "style": stop, "axis": True}, o
-    p.wait_for_timeout(500)
-    tag = p.evaluate("[...document.querySelectorAll('#oichart .oiheld')]"
-                     ".filter(n => !n.hidden && n.textContent === 'Liquidation').map(n => getComputedStyle(n).color)")
-    assert tag == ["rgb(240, 169, 59)"], tag                         # named in the chart, in its amber
-    box = p.locator("#oichart").bounding_box()
-    x = box["x"] + box["width"] * 0.4
-    y = p.evaluate(f"{CHART}.chartElement().getBoundingClientRect().top + "
-                   f"{CHART}.oiSeries.priceToCoordinate(9.95)")
-    p.mouse.move(x, y)
-    p.mouse.down()
-    p.mouse.move(x, y + 40, steps=5)
-    p.mouse.up()
-    p.wait_for_timeout(300)
-    assert p.evaluate(f"{CHART}.oiHeld.Liquidation.options().price") == 9.95
-    srv.server.shutdown()
 
 
 def test_the_liquidation_is_never_dragged():

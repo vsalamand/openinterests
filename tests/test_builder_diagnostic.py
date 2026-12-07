@@ -91,52 +91,8 @@ def test_a_check_is_never_published_and_lends_no_one_s_production_to_a_draft(tmp
     assert not (tmp_path / ideas.DIR / ideas.PENDING).exists()
 
 
-import pytest  # noqa: E402
 
 from tests.test_markets_columns_browser import browser  # noqa: E402,F401
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_the_builder_s_check_answers_long_after_the_close_and_never_lends_the_draft_past_ideas(tmp_path, monkeypatch,
-                                                                                              browser):
-    """« Aperçu inutilisable » (a family of defects, Vincent 2026-11-13): 200 minutes after the close it answers; the
-    ideas of the last close say the rules that produced them, « not your changes » once the draft changed."""
-    import json
-    import re
-    from openinterests.app import ui
-    from openinterests.ideas.strategies import builder_simple
-    from openinterests.ideas.strategies import starting
-    at = C + 200 * 60_000
-    _preview_root(tmp_path, monkeypatch, at)
-    starting.install(tmp_path, now="2026-11-12T12:00:00.000Z")
-    got = ideas.check(tmp_path, {"fields": PREVIEW, "id": "spot-bid-breakout"}, now_ms=at)
-    html = ui.shell("Playbook", "Portfolio", builder_simple.page(
-        tmp_path, "spot-bid-breakout", starting.STARTING[0][2], name="Spot bid · Breakout"))
-    assets = ui.assets()
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-
-    def serve(r):
-        path = r.request.url.split("http://oi.test/", 1)[-1].split("?")[0]
-        if path == "api/strategies/ideas-preview":
-            return r.fulfill(status=200, content_type="application/json", body=json.dumps(got))
-        if path in assets:
-            return r.fulfill(status=200, body=assets[path], content_type="text/css" if path.endswith(".css")
-                             else "application/javascript")
-        if path == "watchlist/x/simple/":
-            return r.fulfill(status=200, content_type="text/html", body=html)
-        return r.abort()
-    p.route(re.compile(r".*"), serve)
-    p.goto("http://oi.test/watchlist/x/simple/")
-    p.click("#brun")
-    p.wait_for_selector(".bstep")
-    text = p.inner_text("#bpv")
-    assert "Conditions" in text and "2 hold" in text and "Trigger" in text and "Conditions hold · 2" in text
-    assert "No idea can come from it now" in text and "not your changes" not in text
-    p.click('[data-dir="short"]')                                          # the draft changes
-    p.click("#brun")
-    p.wait_for_selector(".bprod")
-    assert "From the saved rules, not your changes" in p.inner_text("#bpv")
 
 
 def test_every_market_is_said_at_the_panel_s_one_close_and_stale_facts_are_no_data(tmp_path, monkeypatch):

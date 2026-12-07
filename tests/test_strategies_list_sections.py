@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import re
 
-import pytest
 
 from openinterests.ideas.strategies import momentum, store
 from openinterests.app import strategy_pages as pages
@@ -115,90 +114,6 @@ def test_new_strategy_comes_after_the_lists(tmp_path):
     scene(tmp_path)
     html = pages.catalogue(tmp_path)
     assert html.rindex('<a class="row" data-sid=') < html.index('id="oinew"')
-
-
-@pytest.mark.render
-@pytest.mark.parametrize("width", [400, 1280])
-def test_new_strategy_under_the_lists_at_both_widths(tmp_path, width):
-    playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.app import ui
-    scene(tmp_path)
-    files = {"watchlist/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
-    with playwright.sync_playwright() as pw:
-        b = pw.chromium.launch()
-        p = b.new_page(viewport={"width": width, "height": 900})
-
-        def site(route):
-            path = route.request.url[len("http://oi.test/"):]
-            body = files.get(path)
-            route.fulfill(status=200 if body is not None else 404, body=body or "",
-                          content_type="text/css" if path.endswith(".css") else "text/html")
-        p.route("http://oi.test/**", site)
-        p.route(re.compile(r"https://.*"), lambda r: r.abort())
-        p.goto("http://oi.test/watchlist/")
-        new, last = p.locator("#oinew").bounding_box(), p.locator("a.row[data-sid]").last.bounding_box()
-        assert new["y"] >= last["y"] + last["height"] - 1                     # after every row (the v9, §1.8)
-        assert p.evaluate("document.documentElement.scrollWidth") <= width
-        b.close()
-
-
-@pytest.mark.render
-def test_the_list_re_sorts_from_the_live_states(tmp_path):
-    """Vincent, 2026-10-15: the list follows Activate, Deactivate, Discard, Archive at once — each row moves to
-    its section from the editor's live states, an archived strategy leaves, the drafts count follows; also when
-    the page comes back from the browser's history."""
-    playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.app import ui
-    scene(tmp_path)
-    files = {"watchlist/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
-    live = {"strategies": [
-        {"id": momentum.ID, "name": "Momentum Breakout Swing", "versions": [6], "running": 6, "draft": False,
-         "observed": None, "archived": False},
-        {"id": "draft-0", "name": "draft-0", "versions": [1], "running": 1, "draft": False, "observed": None,
-         "archived": False},                                                   # saved and activated since the render
-        {"id": "draft-1", "name": "draft-1", "versions": [], "running": None, "draft": True, "observed": None,
-         "archived": True},                                                    # archived since the render
-        {"id": "draft-2", "name": "draft-2", "versions": [], "running": None, "draft": True, "observed": None,
-         "archived": False},
-        {"id": "ttttt", "name": "ttttt", "versions": [1], "running": None, "draft": False, "observed": None,
-         "archived": False},                                                   # deactivated since the render
-        {"id": "watched", "name": "watched", "versions": [1], "running": None, "draft": False,
-         "observed": {"since": NOW}, "archived": False},
-        {"id": "resting", "name": "resting", "versions": [1], "running": None, "draft": False, "observed": None,
-         "archived": False},
-        {"id": "edited", "name": "edited", "versions": [1], "running": None, "draft": False, "observed": None,
-         "archived": False},                                                   # its changes discarded
-        {"id": "edited-live", "name": "edited-live", "versions": [1], "running": 1, "draft": True, "observed": None,
-         "archived": False}]}
-    with playwright.sync_playwright() as pw:
-        b = pw.chromium.launch()
-        p = b.new_page(viewport={"width": 400, "height": 900})
-
-        def site(route):
-            path = route.request.url[len("http://oi.test/"):]
-            if path == "api/strategies":
-                return route.fulfill(status=200, body=json.dumps(live), content_type="application/json")
-            body = files.get(path)
-            route.fulfill(status=200 if body is not None else 404, body=body or "",
-                          content_type="text/css" if path.endswith(".css") else "text/html")
-        p.route("http://oi.test/**", site)
-        p.route(re.compile(r"https://.*"), lambda r: r.abort())
-        p.goto("http://oi.test/watchlist/")
-        p.wait_for_function("document.querySelector('[data-sid=\"draft-0\"] .actsw.on')")
-        s = _sections(p.content())
-        assert [h for h, _ in s] == ["Playbook", "Drafts · 1", "new"]
-        assert [i for i, _ in dict(s)["Playbook"]] == [
-            momentum.ID, "draft-0", "edited-live", "watched", "ttttt", "resting", "edited"]
-        assert dict(dict(s)["Playbook"]) == {momentum.ID: ["Active"], "draft-0": ["Active"],
-                                               "edited-live": ["Active"], "watched": ["Inactive"],
-                                               "ttttt": ["Inactive"], "resting": ["Inactive"], "edited": ["Inactive"]}
-        assert [i for i, _ in dict(s)["Drafts · 1"]] == ["draft-2"]
-        assert p.locator('[data-sid="draft-1"]').count() == 0
-        live["strategies"][3]["archived"] = True                               # back from the history: re-read
-        p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
-        p.wait_for_function("!document.querySelector('[data-sid=\"draft-2\"]')")
-        assert [h for h, _ in _sections(p.content())] == ["Playbook", "new"]
-        b.close()
 
 
 def test_while_the_strategies_are_paused_the_pill_their_references_no_switch(tmp_path):

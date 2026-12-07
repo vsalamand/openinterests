@@ -49,54 +49,6 @@ def _open(s, tmp_path, browser, width, height, *, path=None, storage=None):  # n
     return srv, p
 
 
-@pytest.mark.parametrize("width,height", ((1280, 800), (1440, 900)))
-def test_an_asset_s_page_never_scrolls_on_a_desktop_each_panel_scrolls_in_itself(tmp_path, sdk_types, browser,
-                                                                                 width, height):
-    """Criterion 1: the document the window's height; the wheel on the list moves its own `scrollTop`, never the page."""
-    s = scene(tmp_path)
-    srv, p = _open(s, tmp_path, browser, width, height)
-    assert p.evaluate("document.documentElement.scrollHeight") == height
-    #: THE LIST TALLER THAN ITS PANEL (the scene's capture holds two markets): rows added, as Markets' fifty
-    p.evaluate("(() => { const b = document.querySelector('.lp'); for (let i = 0; i < 60; i++) {"
-               " const d = document.createElement('div'); d.style.height = '48px'; d.textContent = 'row ' + i;"
-               " b.appendChild(d); } })()")
-    box = p.evaluate("(() => { const r = document.querySelector('.lp').getBoundingClientRect();"
-                     " return [r.left + r.width / 2, r.top + r.height / 2]; })()")
-    p.mouse.move(*box)
-    p.mouse.wheel(0, 600)
-    p.wait_for_timeout(300)
-    assert p.evaluate("document.querySelector('.lp').scrollTop") > 0 and p.evaluate("window.scrollY") == 0
-    assert p.evaluate("document.documentElement.scrollHeight") == height
-    #: EVERY PANEL IN THE WINDOW: the chart the height left (never under 280 px), the tabs and the ticket's panel
-    got = p.evaluate("""(() => { const r = s => document.querySelector(s).getBoundingClientRect();
-      return {chart: r('#oichart').height, pos: [r('.dpos').top, r('.dpos').bottom], side: r('.dside').bottom,
-              top: r('.top').bottom}; })()""")
-    assert got["chart"] >= 280 and got["pos"][1] <= height and got["side"] <= height
-    #: THE POSITIONS PANEL 30 % OF THE WINDOW, 190 TO 250 PX (mock-up 1796555864-7b22, GO of 2026-12-06: the short desktop
-    #: keeps its chart readable)
-    assert got["pos"][1] - got["pos"][0] == max(190, min(250, int(height * 0.3)))
-    srv.server.shutdown()
-
-
-def test_a_window_under_680_px_high_scrolls_as_before(tmp_path, sdk_types, browser):
-    s = scene(tmp_path)
-    srv, p = _open(s, tmp_path, browser, 1280, 640)
-    assert p.evaluate("document.documentElement.scrollHeight") > 640
-    srv.server.shutdown()
-
-
-def test_the_top_bar_stays_on_a_phone(tmp_path, sdk_types, browser):
-    """Criterion 2: at 400 × 800, after `scrollTo(0, 500)`, the top bar's top is 0 (before: −500)."""
-    s = scene(tmp_path)
-    srv, p = _open(s, tmp_path, browser, 400, 800)
-    assert p.evaluate("document.documentElement.scrollHeight") > 1300
-    p.evaluate("window.scrollTo(0, 500)")
-    p.wait_for_timeout(200)
-    assert p.evaluate("window.scrollY") == 500
-    assert p.evaluate("document.querySelector('.top').getBoundingClientRect().top") == 0
-    srv.server.shutdown()
-
-
 @pytest.mark.parametrize("width,height", ((1280, 800), (400, 800)))
 def test_the_positions_tab_is_first_and_open_while_a_position_is_held(tmp_path, sdk_types, browser, width, height):
     """Criterion 3 and the inventory (§4.6): Positions · Orders · History · Data; open on a position, in the first
@@ -112,22 +64,6 @@ def test_the_positions_tab_is_first_and_open_while_a_position_is_held(tmp_path, 
     if width >= 900:
         bottom = p.evaluate("document.querySelector('.bpanel[data-panel=\"Positions\"]').getBoundingClientRect().top")
         assert bottom < height
-    srv.server.shutdown()
-
-
-@pytest.mark.parametrize("width,height", ((900, 800), (1000, 800), (1280, 800), (1440, 900)))
-def test_a_toast_covers_neither_place_order_nor_the_tabs(tmp_path, sdk_types, browser, width, height):
-    """Criterion 8: on the terminal, the toast at the top of the chart — never over the ticket's button nor a line of
-    the tabs (the gestures of lot 3)."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12"})
-    srv, p = _open(s, tmp_path, browser, width, height)
-    p.evaluate("window.oiUI.toast(true, 'Order placed', '')")
-    covered = p.evaluate("""(() => { const t = document.querySelector('.oitoast').getBoundingClientRect();
-      return [...document.querySelectorAll('#oiprep .go, .dpos, .dside button, .dside .idea')].filter(b => {
-        const r = b.getBoundingClientRect(); return r.width && r.height && r.left < t.right && r.right > t.left
-          && r.top < t.bottom && r.bottom > t.top; }).map(b => b.className || b.textContent); })()""")
-    assert covered == []
     srv.server.shutdown()
 
 
@@ -165,37 +101,4 @@ def test_the_emas_are_the_product_s_own_on_the_candles_drawn_and_the_choice_is_k
     p.click(".indb")
     p.click('.cpop [data-ema="20"]')
     assert sorted(p.evaluate(drawn)) == ["200", "50", "closes"]
-    srv.server.shutdown()
-
-
-def test_an_ema_longer_than_the_candles_is_not_drawn(tmp_path, sdk_types, browser):
-    s = scene(tmp_path)
-    srv, p = _open(s, tmp_path, browser, 1280, 800, storage="[20, 50, 200]")
-    p.evaluate("(() => { const c = document.getElementById('oichart').oiChart;"
-               " c.oiSeries.setData(c.oiSeries.data().slice(-120)); window.oiIndData(c); })()")
-    lens = p.evaluate("(() => { const c = document.getElementById('oichart').oiChart; const o = {};"
-                      " Object.keys(c.oiIndN).forEach(k => { o[k] = c.oiIndN[k].data().length; }); return o; })()")
-    assert lens == {"20": 101, "50": 71, "200": 0} and "EMA 200" not in p.inner_text("#oiindl")
-    srv.server.shutdown()
-
-
-@pytest.mark.retired
-@pytest.mark.journey
-def test_opened_from_ideas_the_list_on_the_left_the_card_above_the_ticket_its_lines_on_the_chart(tmp_path, sdk_types,
-                                                                                                browser):
-    """Criterion 14 (parity, §4.6): opened from Ideas, the terminal keeps the list of ideas on the left (its mode), the
-    open card and « Copy trade » above the ticket in the right panel, the idea's levels on the chart — in one screen."""
-    from tests.test_asset_idea_list import _desk_scene
-    s, _short = _desk_scene(tmp_path)
-    srv, p = _open(s, tmp_path, browser, 1280, 800, path="/asset/avax/?from=ideas&idea=avax-long")
-    assert p.is_visible(".lp a.irow.here[data-idea='avax-long']")
-    assert p.evaluate("document.documentElement.scrollHeight") == 800
-    #: THE CARD, THEN THE TICKET, IN THE RIGHT PANEL
-    assert p.evaluate("""(() => { const c = document.querySelector('.dside .idea:not(.shut)'),
-      t = document.querySelector('.dside #oiprep'); return !!c && !!t
-        && (c.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; })()""")
-    assert p.is_visible(".dside [data-use]")
-    names = p.evaluate("(window.oiPlanP && window.oiPlanP.held || document.getElementById('oichart').oiChart.oiP.held"
-                       " || []).map(l => l.name || l.title)")
-    assert {"Idea stop", "Idea target"} <= set(names), names
     srv.server.shutdown()

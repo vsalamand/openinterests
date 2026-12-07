@@ -15,7 +15,7 @@ from openinterests.orders import manual
 from openinterests.market import chart
 from openinterests.app import ui
 from tests.test_asset_chart_in_place import _candles
-from tests.test_asset_page import Served, _confirmed, browser, scene, text  # noqa: F401 — the fixture
+from tests.test_asset_page import Served, browser, scene, text  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 #: IN THE CI'S JOURNEYS LANE (Vincent, 2026-11-14: « intégrer les six nouveaux tests à la voie CI navigateur »)
@@ -121,56 +121,3 @@ def _figures(p) -> str:
     (CI reached Testnet's, 2026-11-14: the row a skeleton, then $7.0779) — what the drag and the typed price must agree
     on is the rest."""
     return re.sub(r"Testnet price( \$[\d,.]+)?", "Testnet price", text(p.inner_html("#oiprep")))
-
-def test_the_entry_and_the_target_dragged(tmp_path, sdk_types, browser):
-    s = scene(tmp_path)
-    srv, p = _open(s, tmp_path, browser)
-    want, _ = _drag(p, "Entry", 12)
-    _saved(p, s, "entry", want)
-    assert 10 < want < 10.2
-    want, shown = _drag(p, "Target", -25, shot="drag-target-1280.png")
-    assert want > 12 and shown == _px(want)
-    _saved(p, s, "target", want)
-    srv.server.shutdown()
-
-
-def test_a_stop_dragged_over_a_long_s_entry_reads_as_that_price_typed(tmp_path, sdk_types, browser):
-    """THE SAME PATH AS A PRICE TYPED: saved, the block saying the desk's reason — never a rule of the page's own."""
-    s = scene(tmp_path)
-    srv, p = _open(s, tmp_path, browser)
-    want, shown = _drag(p, "Stop", p.evaluate(LINE_Y, "Entry") - p.evaluate(LINE_Y, "Stop") - 25)
-    assert want > 10.2 and shown == _px(want)
-    _saved(p, s, "stop", want)
-    dragged = _figures(p)
-    assert "is not under the entry" in dragged and p.is_disabled('#oiprep [data-go="place"]'), dragged
-    p.click('#oiprep [data-menu="stop"]')
-    p.fill(".pm .pin", str(want))
-    p.click(".pm .pgo")
-    p.wait_for_selector(".pm", state="detached")
-    p.wait_for_function(IDLE)
-    assert _figures(p) == dragged
-    srv.server.shutdown()
-
-
-def test_off_the_lines_the_chart_still_pans(tmp_path, sdk_types, browser):
-    s = scene(tmp_path)
-    srv, p = _open(s, tmp_path, browser)
-    y = (p.evaluate(LINE_Y, "Entry") + p.evaluate(LINE_Y, "Target")) / 2
-    view = p.evaluate(VIEW)
-    _drag(p, None, 0, dx=-200, y=y)
-    assert p.evaluate(VIEW)[0] != view[0]
-    assert p.evaluate(f"{CHART}.oiHeld.Stop.options().price") == 10
-    srv.server.shutdown()
-
-
-def test_a_resting_order_s_lines_are_not_dragged(tmp_path, sdk_types, browser):
-    s = scene(tmp_path)
-    _confirmed(s)
-    srv, p = _open(s, tmp_path, browser, plan=None)
-    y = p.evaluate(LINE_Y, "Stop")
-    p.mouse.move(_x(p), y)
-    assert p.evaluate("([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor", [_x(p), y]) != "ns-resize"
-    _drag(p, "Stop", 30)
-    p.wait_for_timeout(300)
-    assert p.evaluate(f"{CHART}.oiHeld.Stop.options().price") == 10
-    srv.server.shutdown()

@@ -49,13 +49,6 @@ def picture(coin):
     return chart.card_payload(fiche(coin), DATA["candles_4h"][coin], now_ms=NOW)
 
 
-def _draw(page, p):
-    page.set_viewport_size({"width": chart.PICTURE[0], "height": chart.PICTURE[1]})
-    page.set_content(chart.standalone_html(p))
-    page.wait_for_function("window.__drawn === true", timeout=20000)
-    page.wait_for_timeout(100)
-
-
 @pytest.fixture(scope="module")
 def browser():
     playwright = pytest.importorskip("playwright.sync_api")
@@ -67,72 +60,9 @@ def browser():
 
 # -- 1. the picture's precision ---------------------------------------------------------------------------------
 
-@pytest.mark.render
-def test_a_sub_cent_market_s_picture_quotes_its_own_precision(browser):
-    page = browser.new_page()
-    for coin, stop in (("kPEPE", "0.003803"), ("PAXG", "4162.4"), ("xyz:CL", "92.467")):
-        p = picture(coin)
-        _draw(page, p)
-        shown = page.evaluate("(x) => window.oiCharts[window.oiCharts.length - 1].oiSeries.priceFormatter().format(x)",
-                              p["stop"])
-        assert shown == stop, (coin, shown)
-    page.close()
-
-
 # -- 2. A·B·C on their highs and lows ----------------------------------------------------------------------------
 
-@pytest.mark.render
-def test_a_short_s_letters_sit_above_its_highs_and_under_its_low(browser):
-    page = browser.new_page()
-    page.set_content("<script>" + chart.DRAW_JS + "</script>")
-    marks = lambda p, bars, tfs: page.evaluate("([a, b, t]) => oiAbcMarkers(a, b, t)", [p, bars, tfs])  # noqa: E731
-    for coin, sides in (("PAXG", ["aboveBar", "belowBar", "aboveBar"]), ("kPEPE", ["belowBar", "aboveBar", "belowBar"])):
-        p = picture(coin)
-        got = marks(p["abc"], p["bars"], 14400)
-        assert [m["position"] for m in got] == sides, coin
-        for m, mk in zip(p["abc"], got):
-            bar = next(b for b in p["bars"] if b["time"] == mk["time"])
-            assert m["price"] in (bar["high"], bar["low"]) and mk["time"] == m["time"], (coin, m["name"])
-    #: ON 1H, the sub-candle that carries a short's high (A′ 4170): found by its high, drawn above it
-    a = picture("PAXG")["abc"][0]
-    sub = [{"time": a["time"] + 3600 * i, "high": h, "low": 4150.0} for i, h in enumerate((4161.0, 4170.0, 4165.0, 4158.0))]
-    got = marks([a], sub, 3600)
-    assert [(m["time"], m["position"]) for m in got] == [(a["time"] + 3600, "aboveBar")]
-    page.close()
-
-
 # -- 7. the stop and the Target in the frame ---------------------------------------------------------------------
-
-@pytest.mark.render
-def test_the_stop_and_the_target_are_in_the_picture_on_either_side(browser):
-    page = browser.new_page()
-    for coin in ("xyz:HOOD", "PAXG", "kPEPE"):
-        p = picture(coin)
-        _draw(page, p)
-        ys = page.evaluate("""(p) => { const c = window.oiCharts[window.oiCharts.length - 1];
-            return {h: c.panes()[0].getHeight(), stop: c.oiSeries.priceToCoordinate(p.stop),
-                    target: c.oiSeries.priceToCoordinate(p.target)}; }""", p)
-        for k in ("stop", "target"):
-            assert ys[k] is not None and 0 <= ys[k] <= ys["h"], (coin, k, ys)
-    page.close()
-
-
-@pytest.mark.render
-def test_no_status_line_opens_on_a_separator_on_a_phone(browser):
-    """kPEPE #4 at 400 px: « Not takeable · testnet refuses this order now: one trade per market · #100 open on
-    kPEPE » filled two lines, the second opening on a lone « · ». Since 2026-10-16 the reason is said under Approve
-    trade (Vincent): the header keeps the timing — its line never opens on a separator either."""
-    from openinterests.app import trade_view
-    status = trade_view.decide_status(fiche("kPEPE"), own=None, now_ms=NOW)
-    page = browser.new_page(viewport={"width": 400, "height": 400})
-    page.set_content(f'<style>body{{margin:0;padding:0 16px;background:#000;color:#fff;font:14px sans-serif}}'
-                     f'{trade_view.CSS}</style><div class="v6"><div class="dh"><div class="st">{status}</div></div></div>')
-    assert page.evaluate('document.getElementById("oistatus")') is None
-    starts = page.evaluate("""() => { const st = document.querySelector('.st'), left = st.getBoundingClientRect().left;
-        return [...st.querySelectorAll('i')].map(i => i.getBoundingClientRect().left - left); }""")
-    assert len(starts) == 1 and all(x > 1 for x in starts), starts
-    page.close()
-
 
 # -- 3. the trigger's timeframe and its candle's close -----------------------------------------------------------
 

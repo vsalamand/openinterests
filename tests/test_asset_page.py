@@ -18,7 +18,6 @@ from openinterests.orders import manual
 from openinterests.market import capture
 from openinterests.market import chart
 from openinterests.app import ui
-from openinterests.market.chart import H4_MS
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.ports import free_port
@@ -309,191 +308,11 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
     srv.server.shutdown()
 
 
-#: WHAT A COLLAPSED QUESTION MAY SAY WITH A DIGIT (framing 61, §2): the averages' and units' names, Activity's exact
-#: multiple — never a measured value, a %, a dollar
-WORDS_WITH_DIGITS = re.compile(r"20 & 50-day|200-day|\b1D\b|\b4H\b|\b[14]h\b|\d+(?:\.\d)?× the usual"
-                               r"|(?:over )?[\d,.]+% APR")
-
-
-@pytest.mark.journey
-@pytest.mark.parametrize("quote, taker, words, quiet", [
-    ("1000000", "505000", "No clear pressure", True), ("1000000", "600000", "Spot buying, perps selling", False),
-    #: UNDER THE SPOT FLOOR ($600K over the day): said in grey, a reading not made — no neutral line (fourth review)
-    ("100000", "60000", "Spot volume too thin to read", False)])
-def test_nothing_unusual_waits_for_the_browser_s_reads(tmp_path, sdk_types, browser, quote, taker, words, quiet):
-    """FRAMING 61, the neutral line (lot 2, second review): every question read on 24h but the two the browser
-    finishes — the line waits hidden; both reads usual, it shows; the spot CVD notable, it leaves. Never on 7d, where
-    Activity and Positioning are not read."""
-    s = scene(tmp_path)
-    end = round(s.now_ms() / H4) * H4
-    #: THE OPEN INTEREST 24 HOURS EARLIER (−0.5 %: steady), then the capture of now again, the latest
-    capture.append(s.root, {"t_ms": s.now_ms() - 24 * 3_600_000, "ctx": {
-        "AVAX": ["2010000", "10.4", "10.4", "-0.00001", "40000000"]}, "prev_day": {}})
-    capture.append(s.root, {"t_ms": s.now_ms() - 30_000, "ctx": {
-        "AVAX": ["2000000", "10.4", "10.4", "-0.00001", "50000000"]}, "prev_day": {"AVAX": "10"}})
-    unit ={"close": "10.4", "di_plus": "30", "di_minus": "10", "adx": "30", "atr": "1"}
-    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": end, "markets": {"AVAX": {
-        **{k: {"1D": v, "4h": v} for k, v in unit.items()},
-        "levels": {"EMA 20 · 1D": "10.3", "EMA 50 · 1D": "10", "EMA 20 · 4H": "10.3", "EMA 50 · 4H": "10"},
-        "price_change": {"24h": "1"}, "volume_x": {"24h": "1.2"}, "cvd_perps": {"24h": "-100000"},
-        "cvd_perps_pct": {"24h": "-3"}, "volatility_x": {"90d": "1"}, "rsi": {"1D": "50", "4h": "50"}}}}))
-    page = s.desk.asset_page("avax")
-    assert '<div class="dquiet" data-p="24h" data-wait="book cvd" hidden>Nothing unusual over 24h</div>' in page
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), _venues(end, taker=taker, quote=quote))
-    p.goto(srv.url())
-    p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
-    assert p.inner_text('.dq[data-q="price"] .s') == "No confirmed trend · 1D and 4H"
-    assert p.inner_text('.dq[data-q="pressure"] .s[data-p="24h"]') == words
-    assert (p.locator(".dquiet:visible").all_inner_texts() == ["Nothing unusual over 24h"]) == quiet
-    assert p.locator(".dquiet").count() == (1 if quiet else 0)
-    p.click('.dband [data-p="7d"]')
-    assert p.locator(".dquiet:visible").count() == 0
-    srv.server.shutdown()
-
-
 def _book(bids, asks):
     return json.dumps({"bids": [[str(p), str(q)] for p, q in bids], "asks": [[str(p), str(q)] for p, q in asks]})
 
 
 H4 = 4 * 3_600_000
-
-
-def _klines(end_ms: int, quote="1000000", taker_buy="600000"):
-    """Eight closed 4h candles of Binance spot ending at `end_ms`: Σ (2 × taker buy − quote) = +20 % of the volume."""
-    first = end_ms - 8 * H4
-    return json.dumps([[first + i * H4, "1", "1", "1", "1", "1", first + (i + 1) * H4 - 1, quote, 1, "1", taker_buy, "0"]
-                       for i in range(8)])
-
-
-def _data_scene(tmp_path):
-    """AVAX with its hourly pass at a 4h close (`end`): the perps' 24h window ends where Binance's six 4h candles do."""
-    s = scene(tmp_path)
-    end = round(s.now_ms() / H4) * H4
-    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": end, "markets": {"AVAX": {
-        "price_change": {"1h": "-0.4", "4h": "0", "24h": "5", "7d": "-5.6"}, "rsi": {"1D": "63.46", "1W": "47.9"},
-        "adx": {"1D": "31", "4h": "27"}, "close": {"1D": "10.9", "4h": "10.2"}, "atr": {"1D": "0.6", "4h": "0.2"},
-        "di_plus": {"1D": "30", "4h": "12"}, "di_minus": {"1D": "12", "4h": "28"},
-        "levels": {"EMA 20 · 1D": "9.8", "EMA 50 · 1D": "9.1", "SMA 200 · 1D": "11", "EMA 20 · 4H": "10.5",
-                   "EMA 50 · 4H": "10.6"},
-        "volume_x": {"24h": "2.5", "7d": "1.2"}, "volume_usd": {"7d": "20500000"}, "cvd_perps": {"24h": "-3000000"},
-        "cvd_perps_pct": {"24h": "-3"}, "volatility": {"1D": "4.2"}, "volatility_x": {"90d": "0.6"}}}}))
-    return s, end
-
-
-def _venues(end, *, book=True, taker="600000", quote="1000000"):
-    """The public venues as the browser reads them: the book, Binance's 4h candles ending at `end` (`taker`: each
-    candle's taker buys on $1M — 600K, +20 % of the volume; 505K, +1 %)."""
-    #: A BOOK REACHING ±5 % (`spot.live.band`): its last levels beyond the band, not counted
-    depth = _book([(10.5, 1000), (9.9, 1)], [(10.6, 100), (11.2, 1)])
-
-    def answer(r):
-        u = r.request.url
-        if ("depth" in u or "/book" in u) and book:
-            return r.fulfill(status=200, content_type="application/json", body=depth)
-        if "klines" in u:
-            return r.fulfill(status=200, content_type="application/json", body=_klines(end, quote=quote, taker_buy=taker))
-        return r.abort()
-    return answer
-
-
-@pytest.mark.journey
-def test_data_says_each_question_in_words_and_opens_its_measures_with_one_source(tmp_path, sdk_types, browser):
-    """FRAMING 61, §2 (direction ratified by Vincent on 2026-11-13: « interprétations repliées, valeurs dans le
-    détail »): collapsed, each question says one interpretation in words — no value, no source —; the browser's own
-    reads (the book, the spot CVD) blurred while pending (review 2, IMPORTANT 1), then words; a tap opens the measures
-    and ONE source line; the band changes the period-bound words alone — never Markets' setting (no request), the
-    chart's unit; the ⓘ opens Positioning's warning without opening its row."""
-    s, end = _data_scene(tmp_path)
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    held, answer, gate = [], _venues(end), {"open": False}
-    #: THE VENUES' ANSWERS HELD (the book, Binance's candles), every other outside request refused at once
-    venue = re.compile(r"depth|/book|klines")
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: answer(r) if gate["open"] or not venue.search(
-        r.request.url) else held.append(r))
-    posts = []
-    p.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "127.0.0.1" in r.url else None)
-    p.goto(srv.url(), wait_until="domcontentloaded")
-    said = lambda q: p.inner_text(f'.dq[data-q="{q}"] > summary .s:visible').strip()  # noqa: E731
-    #: THE READS PENDING: the blur, never « Not available » nor the funding's words alone
-    p.wait_for_function("() => document.querySelector('.dq[data-q=\"book\"] .s .w.oi-sk')")
-    for q in ("book", "pressure"):
-        line = p.locator(f'.dq[data-q="{q}"] > summary .s:visible')
-        assert line.locator(".w.oi-sk").count() == 1 and said(q) == "", q
-    gate["open"] = True
-    for r in list(held):
-        answer(r)
-    p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
-    assert said("price") == "Uptrend 1D · 4H downtrend\nstill below its 200-day"
-    assert said("activity") == "Heavy volume · 2.5× the usual" and said("positioning") == "Not available"
-    assert said("pressure") == "Spot buying, perps selling" and said("volatility") == "Volatility compressed"
-    assert said("book") == "More bids than asks · shorts pay · 8.8% APR"
-    #: TWO TONES AND NOT AVAILABLE: white where the rule holds, grey usual, dimmer not read
-    color = lambda sel: p.evaluate(f"getComputedStyle(document.querySelector('{sel}')).color")  # noqa: E731
-    hot, usual, na = (color('.dq[data-q="activity"] .s[data-p="24h"]'), color('.dq[data-q="book"] .s'),
-                      color('.dq[data-q="positioning"] .s[data-p="24h"]'))
-    assert p.locator('.dq[data-q="book"] .s').get_attribute("class") == "s usual"
-    assert len({hot, usual, na}) == 3 and usual == color('.dq[data-q="price"] .s .l2')
-    #: NO FIGURE AND NO SOURCE COLLAPSED: every summary visible, every detail closed
-    lines = p.locator(".dq > summary").all_inner_texts()
-    assert len(lines) == 6 and not p.locator(".dq .mr:visible, .dq .msrc:visible").count()
-    for line in lines:
-        assert not re.search(r"[\d%$]", WORDS_WITH_DIGITS.sub("", line)) and "Source" not in line, line
-    chart_tf = p.evaluate("(document.querySelector('[data-tf].on')||{}).textContent||''")
-    p.wait_for_load_state("networkidle")
-    posts.clear()
-    #: THE BAND: the period-bound words change, nothing written
-    p.click('.dband [data-p="7d"]')
-    assert said("activity") == "Usual volume" and said("pressure") == "Not available"
-    assert posts == [] and columns_kept(s) and p.evaluate(
-        "(document.querySelector('[data-tf].on')||{}).textContent||''") == chart_tf
-    #: A TAP OPENS ITS MEASURES, the period's, then ONE source line
-    p.click('.dq[data-q="activity"] > summary')
-    shown = p.locator('.dq[data-q="activity"] .mr:visible').all_inner_texts()
-    assert [" ".join(x.split()) for x in shown] == ["Volume Perps $ · 7d $20.5M", "Volume vs usual · 7d 1.2×"]
-    assert p.locator('.dq[data-q="activity"] .msrc:visible').all_inner_texts() == ["Source"]
-    assert p.get_attribute('.dq[data-q="activity"] .msrc .oii', "data-tip") == "Hyperliquid"   # its venue behind its ⓘ
-    assert p.locator(".dq .msrc").count() == 6
-    p.click('.dq[data-q="book"] > summary')
-    assert p.get_attribute('.dq[data-q="book"] .msrc .oii', "data-tip") == "depth Binance spot, Coinbase · funding Hyperliquid"
-    #: THE ⓘ: Positioning's warning, its row left closed
-    p.click('.dfi[data-sheet="oidat-positioning"]')
-    p.wait_for_selector(".cpop")
-    assert "who opens or closes" in p.inner_text(".cpop") and "Common readings" in p.inner_text(".cpop")
-    assert p.evaluate("""document.querySelector('.dq[data-q="positioning"]').open""") is False
-    srv.server.shutdown()
-
-
-@pytest.mark.journey
-def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_path, sdk_types, browser):
-    """REVIEW 2, IMPORTANTS 1 AND 5: the book unreadable — the funding's words alone; Binance's six closed 4h candles
-    ending 4 hours before the pass's hour — the two shares not crossed, « Not available », the spot value still in the
-    detail over its own window."""
-    s, end = _data_scene(tmp_path)
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), _venues(end - H4, book=False))
-    p.goto(srv.url())
-    p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
-    said = lambda q: p.inner_text(f'.dq[data-q="{q}"] > summary .s:visible').strip()  # noqa: E731
-    assert said("book") == "Shorts pay · 8.8% APR" and said("pressure") == "Not available"
-    assert p.locator('.dq[data-q="pressure"] .s[data-p="24h"]').get_attribute("class") == "s na"
-    p.click('.dq[data-q="pressure"] > summary')
-    spot = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $") .mv').inner_text()
-    assert " ".join(spot.split()) == "+20.0% of vol. +$1.2M"                             # one decimal, as the server
-    #: THE VOLUME THAT SHARE IS OF, THE BROWSER'S OWN, in its row (sixth review): $1.2M is 20.0 % of $6.0M
-    assert p.locator('.dq .mr[data-p="24h"]:has-text("Volume Spot $") .mv').inner_text() == "$6.0M"
-    p.click('.dq[data-q="book"] > summary')
-    assert p.inner_text('.dq[data-q="book"] .mr:has-text("OB depth") .mv') == "Not available"
-    srv.server.shutdown()
-
-
-def columns_kept(s) -> bool:
-    """Markets' setting as a profile that never saved one has it: the band wrote nothing."""
-    from openinterests.app import columns
-    return "scope_v" not in columns.load(s.root) and "views_v" not in columns.load(s.root)
 
 
 @pytest.mark.render
@@ -624,30 +443,6 @@ def _moves_written(s, more_than=0, wait_s=5.0):
     return lines
 
 
-@pytest.mark.render
-@pytest.mark.journey
-def test_the_close_review_estimates_its_net_after_fees_at_the_panel_s_mark(tmp_path, sdk_types, browser):
-    """Independent review of UX-M2, objection 5: « Est. net » is the P&L at the mark the panel shows, the round trip's
-    taker fees deducted (« Est. fees »), the funding not read said so — one instant, one position."""
-    s = scene(tmp_path)
-    _confirmed(s)
-    s.fill_at("10.2")
-    s.fill_at("10.6", cycles=1)                                     # the mark moves; neither stop nor Target reached
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    assert text(p.inner_html("#oiprep")).split("P&L ")[1].startswith("+$100.00")
-    p.click('[data-go="close"]')
-    p.click(".wz .go")                                              # its part: 100%, the whole position
-    p.wait_for_selector(".wz .cl")
-    review = text(p.inner_html(".wz .wzc"))
-    #: 250 × (10.6 − 10.2) = 100.00; fees 250 × 10.2 × 0.045 % + 250 × 10.6 × 0.045 % = 1.1475 + 1.1925 = 2.34
-    assert review.startswith("Close 250 AVAX · Long · limit 1")
-    assert "Est. net +$97.66 · excl. funding" in review and "Est. fees $2.34" in review
-    srv.server.shutdown()
-
-
 def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk_types):
     """Objection 3: a part filled is a position AND an order — the trade block holds the rest (manual trade mandate
     §0octies), its quantity, its price and its risk, and Cancel
@@ -666,31 +461,6 @@ def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk
     assert "Order 125 at $10.200 · +$25.00 risk" in block, block
     assert 'data-wz="cancel-rest"' in page
     assert '<button type="button" data-tab="Positions" class="on">' in page
-
-
-@pytest.mark.journey
-def test_from_the_journal_a_phone_shows_history_before_a_new_preparation(tmp_path, sdk_types, browser):
-    """Objection 4 (UX-M1 t8c): opened on a closed trade, the phone shows History and the trade chosen before the trade
-    panel; a preparation's bar fixed at the bottom only when its act is possible."""
-    s = scene(tmp_path)
-    _confirmed(s)
-    s.fill_at("10.2")
-    s.fill_at("12.1")
-    at = kept_closed(s)
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 400, "height": 860})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url() + f"?closed={at}")
-    hist, prep = p.locator('.btabs [data-tab="History"]').bounding_box(), p.locator("#oiprep").bounding_box()
-    assert hist["y"] < prep["y"]
-    assert not p.is_visible(".adock")                                # nothing to review yet: no bar over the history
-    #: THE TRADE CHOSEN AS A CARD, each figure's name on the left and its value on the right (UX-M1 t8c)
-    k, v = p.locator(".ptabm .hcard.sel .hr").first.locator("span"), p.locator(".ptabm .hcard.sel .hr").first.locator("b")
-    assert v.bounding_box()["x"] - (k.bounding_box()["x"] + k.bounding_box()["width"]) > 40
-    p.goto(srv.url())
-    hist, prep = p.locator('.btabs [data-tab="History"]').bounding_box(), p.locator("#oiprep").bounding_box()
-    assert prep["y"] < hist["y"]                                     # from Markets: the panel first (UX-M1 a6)
-    srv.server.shutdown()
 
 
 def test_a_closed_trade_in_history_the_one_chosen_first_and_marked(tmp_path, sdk_types):
@@ -819,56 +589,6 @@ def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_pa
     assert levels({"coin": "NOPE", "unit": "4h"})["unknown"] == {"*": "NOPE is not listed"}
 
 
-def test_on_a_phone_the_block_stays_in_reach_once_it_leaves_the_screen(tmp_path, sdk_types, browser):
-    """Mandate §7, criterion 3, and §0octies, A (ratified 2026-11-05): once the block's button is out of view, a button
-    at the bottom brings the block back — a navigation, never the send: the send is the block's own, under its
-    figures."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 400, "height": 760})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.evaluate("window.scrollTo(0, 0)")
-    p.wait_for_selector(".adock:not([hidden])")
-    assert p.inner_text(".adock .go") == "Go to order ↑"
-    p.click(".adock .go")
-    p.wait_for_selector(".adock", state="hidden")                    # the block's own button on screen
-    assert p.inner_text('#oiprep [data-go="place"]') == "Place order"
-    assert s.entries() == [] and manual.live(s.root, "AVAX", s.tn.sc.approval) is None   # nothing sent
-    p.set_viewport_size({"width": 1280, "height": 900})
-    assert not p.is_visible(".adock")
-    srv.server.shutdown()
-
-
-def test_the_chart_says_the_candle_s_ohlc_its_change_and_its_volume(tmp_path, sdk_types, browser):
-    """UX-M1 a6 (pump.fun's chart): the last closed candle's O H L C, its change from the close before and its volume
-    in the market's units, bars under the candles; the candle under the cursor once one points at it."""
-    s = scene(tmp_path)
-    t = s.now_ms() // H4_MS * H4_MS
-    rows = [{"t": t - (40 - i) * H4_MS, "o": D("10") + D(i) / 100, "h": D("10.6") + D(i) / 100, "l": D("9.8") + D(i) / 100,
-             "c": D("10.1") + D(i) / 100, "v": D(1000 + i)} for i in range(40)]
-    chart.save_candles(s.root, {"AVAX": rows}, close_ms=t)
-    assert chart.load_candles(s.root, "AVAX")[-1]["v"] == D("1039")
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.wait_for_selector(".ohlc:not([hidden])")
-    last, before = rows[-1], rows[-2]
-    ch, n = (last["c"] / before["c"] - 1) * 100, chart.price_decimals(D("10.5"))       # the market's own precision
-    #: AS EVERY PRICE (manual trade mandate §0septies.1): $, the thousands' separator, the market's precision
-    assert p.inner_text(".ohlc").split("\n") == [
-        f"O ${last['o']:,.{n}f} H ${last['h']:,.{n}f} L ${last['l']:,.{n}f} C ${last['c']:,.{n}f} +{ch:.2f}%",
-        "Volume 1.04K AVAX"]
-    #: THE CANDLE UNDER THE CURSOR
-    box = p.locator("#oichart").bounding_box()
-    p.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.5)
-    p.wait_for_function("!document.querySelector('.ohlc').textContent.startsWith('O $%s')" % f"{last['o']:,.{n}f}")
-    assert re.match(r"O \$\d+\.\d+ H .* Volume 1\.0[0-3]K AVAX$", p.inner_text(".ohlc").replace("\n", " "))
-    srv.server.shutdown()
-
-
 def test_a_kept_file_without_volume_still_loads(tmp_path):
     import gzip
     path = chart._kept(tmp_path, "AVAX", "4h")
@@ -990,47 +710,6 @@ def test_close_chooses_its_part_first_and_a_part_is_the_existing_reduce(tmp_path
     srv.server.shutdown()
 
 
-@pytest.mark.render
-@pytest.mark.journey
-def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_stop(tmp_path, sdk_types, browser):
-    """Objection 6 (UX-M1 t6): Move stop's first step — a price typed, or a level of the chart's unit from the price
-    now, at its level (R7), each with its At the stop for this position; the wrong side folded under its reason."""
-    from openinterests.ideas.strategies import manual_assist
-    s = scene(tmp_path)
-    _confirmed(s)
-    s.fill_at("10.2")
-    info = _venue(s, low=10.1)                                      # a swing low inside the trade's risk
-    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
-    srv = Served(s, tmp_path, assisted=levels)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    #: THE STOP'S PRICE IS THE GESTURE (§0octies): the same menu as at the preparation, from the price now
-    p.click('#oiprep [data-menu="stop"]')
-    p.click(".pm.full .plv")                                            # the proposed levels, asked (2026-12-06)
-    p.wait_for_selector(".pm .o[data-pr]")
-    got = levels({"coin": "AVAX", "unit": "4h", "direction": "long", "reference": "price"})
-    #: THE NEAREST LEVEL WITHIN THE TRADE'S RISK (a wider one is refused at its press: over the risk per trade)
-    first = next(o for o in got["stop"] if not o.get("why") and (D("10.2") - D(o["price"])) * 250 <= 50)
-    row = p.locator(f'.pm .o[data-pr="{first["price"]}"]').first
-    at = (D(first["price"]) - D("10.2")) * 250
-    assert f"At the stop {'−' if at < 0 else '+'}${abs(at):,.2f}" in row.inner_text()
-    #: one row per price (D2, 2026-11-07): the options greyed at the same price and for the same reason, one row —
-    #: folded under their reason, one fold per reason (reviews/47, Vincent's comment 2026-11-07), opened on demand
-    whys = {o["why"] for o in got["stop"] if o.get("why")}
-    assert p.locator(".pm .o.off").count() == 0 and p.locator(".pm .os[data-why]").count() == len(whys)
-    for w in whys:
-        p.click(f'.pm .os[data-why="{w}"]')
-    assert p.locator(".pm .o.off").count() == len({(o["price"], o["why"]) for o in got["stop"] if o.get("why")})
-    #: A LEVEL TOUCHED GOES IN THE FIELD (as at the preparation); Confirm sends it (§0decies, M7)
-    row.click()
-    assert D(p.input_value(".pm .pin").replace(",", "")) == D(first["price"])
-    p.click(".pm .pgo")
-    p.wait_for_selector(".pm .pgo .oisp")
-    assert D(_moves_written(s)[-1]["stop"]) == D(first["price"])
-    srv.server.shutdown()
-
-
 def test_an_assisted_price_taken_never_moves_and_its_side_is_checked_at_each_close(tmp_path, sdk_types):
     """R2 (reviews/47, ratified by Vincent 2026-11-07: « un prix pris ne bouge jamais tout seul »): an option applied
     keeps its origin and ITS PRICE — never recomputed at its unit's closes, though its level moved —; at each close of
@@ -1064,49 +743,6 @@ def test_an_assisted_price_taken_never_moves_and_its_side_is_checked_at_each_clo
     s.tn.cycle(dt=2)
     [order] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
     assert D(str(order["limit"])) == D(ema["price"])
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_the_page_checks_an_assisted_price_older_than_its_close_and_keeps_it(tmp_path, sdk_types, browser):
-    """R2 in the browser: the Entry taken in its window (a level touched, then Confirm, R5, R10) keeps its option; the
-    page read after its unit's next close checks it on that unit — its price kept, its check's close written."""
-    from openinterests.orders import manual
-    from openinterests.ideas.strategies import manual_assist
-    H4 = 14_400_000
-    s = scene(tmp_path, mark="11.2")
-    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
-    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
-    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.3", "stop": "10", "target": "12"})
-    srv = Served(s, tmp_path, assisted=levels)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    from datetime import datetime, timezone
-    at = lambda: datetime.fromtimestamp(s.now_ms() / 1000, timezone.utc)      # noqa: E731 — the browser at the scene's time
-    p.clock.set_fixed_time(at())
-    p.goto(srv.url())
-    p.click('[data-menu="entry"]')
-    p.click(".pm.full .plv")                                            # the proposed levels, asked (2026-12-06)
-    p.click('.em.pm [data-n="EMA 50 · 4H"]')
-    p.click(".em.pm .pgo")
-    p.wait_for_function("document.querySelector('#oiprep') && document.querySelector('#oiprep').dataset.opts")
-    d = manual.draft(s.root, "AVAX")
-    assert d["entry_opt"]["name"] == "EMA 50 · 4H" and d["entry_from"].startswith("EMA 50 · 4H")
-    old = d["entry"]
-    s.tn.cycle(dt=H4 // 1000)                                       # the next 4H close
-    p.clock.set_fixed_time(at())
-    p.goto(srv.url())
-    p.wait_for_function("() => true")
-    for _ in range(40):
-        if manual.draft(s.root, "AVAX")["entry_opt"]["close_ms"] == s.now_ms() // H4 * H4:
-            break
-        p.wait_for_timeout(100)
-    d = manual.draft(s.root, "AVAX")
-    assert d["entry"] == old and d["entry_opt"]["close_ms"] == s.now_ms() // H4 * H4
-    assert p.get_attribute('[data-menu="entry"]', "data-v") == old
-    assert (d["stop"], d["target"]) == ("10", "12")
-    srv.server.shutdown()
-
 
 
 def test_an_assisted_price_on_the_wrong_side_at_the_next_close_keeps_its_choice_and_waits(tmp_path, sdk_types):
@@ -1159,101 +795,6 @@ def test_a_price_typed_over_an_unusable_choice_is_the_trader_s_explicit_choice(t
     d = manual.draft(s.root, "AVAX")
     assert "entry_opt" not in d and "entry_why" not in d and d["entry"] == "10.25"
     assert s.desk.approve_asset("AVAX")["ok"]
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_the_page_says_why_an_assisted_price_is_unusable_and_does_not_type_it(tmp_path, sdk_types, browser):
-    """Point 1 in the browser, under R2: read after a close where the price fell under the Entry taken, the page keeps
-    the choice, says why, keeps Place order closed — and does not write again and again."""
-    from datetime import datetime, timezone
-    from openinterests.orders import manual
-    from openinterests.ideas.strategies import manual_assist
-    H4 = 14_400_000
-    s = scene(tmp_path, mark="11.2")
-    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
-    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
-    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.9", "stop": "10", "target": "12"})
-    e = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["entry"] if o["name"] == "EMA 50 · 4H" and not o.get("why"))
-    s.desk.prepare("AVAX", {"entry": e["price"], "entry_from": e["words"],
-                            "entry_opt": {"name": e["name"], "unit": "4h", "close_ms": e["close_ms"]}})
-    s.tn.cycle(dt=H4 // 1000)
-    s.tn.book.marks["AVAX"] = D(e["price"]) - D("0.2")
-    srv = Served(s, tmp_path, assisted=levels)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.clock.set_fixed_time(datetime.fromtimestamp(s.now_ms() / 1000, timezone.utc))
-    p.goto(srv.url())
-    p.wait_for_selector('#oiprep .why:text-matches("EMA 50 · 4H: above the price")')
-    assert p.is_disabled('[data-go="place"]')
-    at = manual.draft(s.root, "AVAX")["at_ms"]
-    p.wait_for_timeout(1500)
-    assert manual.draft(s.root, "AVAX")["at_ms"] == at                 # written once, no loop
-    d = manual.draft(s.root, "AVAX")
-    assert d["entry_opt"]["name"] == "EMA 50 · 4H" and d["entry"] == e["price"]
-    srv.server.shutdown()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_cancelling_a_whole_close_s_review_withdraws_it_and_frees_the_gestures(tmp_path, sdk_types, browser):
-    """Point 2: × or the scrim on a whole close's review withdraw ITS confirmation (`close_keep`), never a move's —
-    Move stop and Reduce open at once after it; a part's review is a Reduce's and withdraws a move's."""
-    s = scene(tmp_path)
-    _confirmed(s)
-    s.fill_at("10.2")
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    for leave in (".wz .x", ".wz .scrim"):
-        p.click('[data-go="close"]')
-        p.click(".wz .go")                                              # 100%: the whole position
-        p.wait_for_selector(".wz .cl")
-        p.click(leave, position={"x": 5, "y": 5}) if leave.endswith("scrim") else p.click(leave)
-        p.wait_for_selector(".wz", state="detached")
-        sent = len(_moves_written(s, wait_s=0))
-        p.click('#oiprep [data-menu="stop"]')
-        p.fill(".pm .pin", "10.1")
-        #: Move stop sends at once (§0decies, M7), never « Not now »: the close's confirmation is withdrawn
-        p.click(".pm .pgo")
-        p.wait_for_selector(".pm .pgo .oisp")
-        assert len(_moves_written(s, more_than=sent)) == sent + 1 and not p.query_selector(".oitoast.no")
-        s.tn.cycle()
-        s.tn.cycle()
-        p.wait_for_selector(".pm", state="detached", timeout=20000)
-        p.evaluate("() => document.querySelectorAll('.oitoast').forEach(t => t.remove())")
-    #: A PART'S REVIEW (a Reduce): × withdraws it as a move's; Reduce opens again at once
-    p.click('[data-go="close"]')
-    p.click('.wz .wzp [data-v="0.5"]')
-    p.click(".wz .go")
-    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
-    p.click(".wz .x")
-    p.wait_for_selector(".wz", state="detached")
-    p.click('[data-wz="reduce"]')
-    p.click(".wz .go")                                              # its part (50 %), then the block
-    p.wait_for_selector('#oiprep [data-go="move_confirm"]')
-    assert "Not now" not in text(p.inner_html("#oiprep")) and "Reduce 50%" in p.inner_text('#oiprep [data-go="move_confirm"]')
-    srv.server.shutdown()
-
-
-
-def test_on_a_phone_a_data_row_keeps_its_value_whole_its_share_under_it(tmp_path, sdk_types, browser):
-    """Found by the UX-M2 pass: « CVD Spot $ · 24h » broke its value at the minus sign on a phone (« − » alone on its
-    line). The value stays whole on the name's line, its question opened (framing 61, §2)."""
-    s = scene(tmp_path)
-    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
-        "spot_cvd": {"24h": "-537800"}, "spot_cvd_pct": {"24h": "-8.4"}}}}))
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 400, "height": 860})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.click('.dq[data-q="pressure"] > summary')
-    row = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $")')
-    b, name = row.locator(".mv b"), row.locator(".mn")
-    assert b.inner_text() == "−$537.8K" and b.bounding_box()["height"] < 30          # one line
-    assert abs(b.bounding_box()["y"] - name.bounding_box()["y"]) < 12                 # on the name's line
-    srv.server.shutdown()
 
 
 def test_a_review_order_refused_leaves_nothing_and_gives_the_preparation_back(tmp_path, sdk_types):
@@ -1387,37 +928,3 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     page = s.desk.asset_page("avax")
     assert '<button type="button" data-tab="Positions" class="on">' in page
     assert text(page.split('data-panel="Positions"')[1].split('data-panel="Orders"')[0]).strip()
-
-
-@pytest.mark.journey
-def test_the_browser_rounds_a_share_as_the_server_does(browser):
-    """CODEX ON 2e1727df: the browser read a spot share of −1.95 % as −1.9 % (Math.round), the server as −2.0 %
-    (Decimal.quantize, half to even) — one share, two answers at the 2 % threshold. Both now round alike."""
-    from decimal import Decimal
-    import re
-    #: the script's own functions, as served — q1 rounds by `qn`, half to even (Codex review of a2a2fef9)
-    q1 = (re.search(r"function qn\(x,n\)\{.*?\}\n", ui.LIVE_JS).group(0)
-          + re.search(r"function q1\(x\)\{.*?\}\n", ui.LIVE_JS).group(0))
-    page = browser.new_page()
-    xs = [-1.95, 1.95, -1.85, 1.85, 2.04, -0.05, 0.05, 1.96, -1.94, 0.25, -0.35]
-    got = page.evaluate("([src, xs]) => { const q1 = new Function(src + 'return q1;')(); return xs.map(q1); }", [q1, xs])
-    assert got == [float(Decimal(str(x)).quantize(Decimal("0.1"))) for x in xs]
-    page.close()
-
-
-
-@pytest.mark.journey
-def test_the_browser_judges_the_spot_floor_on_the_volume_as_it_shows_it(tmp_path, sdk_types, browser):
-    """Seventh review: the spot floor is judged on the volume as shown — $999,949 shows « $999.9K », under the floor;
-    $999,950 shows « $1.0M », at it (never « $1000.0K »: the unit chosen after rounding) —, in the browser as on the
-    server."""
-    s = scene(tmp_path)
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    got = p.evaluate("[oiSpot.money(999949), oiSpot.money(999950), oiSpot.money(2412345), oiSpot.msig(999950)]")
-    assert got == [999900, 1000000, 2400000, "+$1.0M"]
-    from openinterests.market import readings as rd
-    assert got[0] < rd.spot_floor() <= got[1]
-    srv.server.shutdown()

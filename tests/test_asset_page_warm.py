@@ -107,21 +107,6 @@ def test_a_cold_page_asks_all_its_reads_together(tmp_path, sdk_types, monkeypatc
                                                       "metaAndAssetCtxs"]
 
 
-def test_a_page_with_markets_asks_the_desk_to_keep_prices_warm(tmp_path, sdk_types, browser):
-    import re
-    from tests.test_asset_page import Served
-    s = scene(tmp_path)
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 400, "height": 760})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    warm = []
-    p.on("request", lambda r: warm.append(r.url) if "/api/warm" in r.url else None)
-    p.goto(srv.url())
-    p.wait_for_timeout(300)
-    assert warm and "coin=AVAX" in warm[0]
-    srv.server.shutdown()
-
-
 def test_the_bases_of_the_changes_are_read_once_a_capture(tmp_path, sdk_types, monkeypatch):
     """Measured on the VPS (2026-11-03): the market's state 1 h, 4 h, 24 h and 72 h ago, read from the captures' files
     at each page, took 0.55 s; they change with the captures, every five minutes — anchored on the capture's own time

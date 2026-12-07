@@ -14,6 +14,25 @@ from tests.portfolio_figures import given as _given
 
 NOW = 1_794_300_000_000                                 # 2026-11-10 08:40 UTC, 09:40 in Paris
 H = 3_600_000
+SITE = "http://oi.test/"
+KINDS = {".js": "application/javascript", ".css": "text/css"}
+
+
+def _page(pw, width, files):
+    """A headless page serving `files` at SITE, the network outside refused."""
+    b = pw.chromium.launch()
+    p = b.new_page(viewport={"width": width, "height": 800})
+
+    def site(route):
+        path = route.request.url[len(SITE):].split("?")[0]
+        body = files.get(path or "index.html")
+        route.fulfill(status=200 if body is not None else 404, body=body or "",
+                      content_type=KINDS.get(path[path.rfind("."):], "text/html"))
+    p.route(SITE + "**", site)
+    p.route(re.compile(r"https://.*"), lambda q: q.abort())
+    p.route_web_socket(re.compile(r"wss://.*"), lambda ws: None)
+    p.goto(SITE)
+    return b, p
 
 
 def _portfolio(at_ms=NOW, value="978.18"):
@@ -97,7 +116,6 @@ def test_the_live_render_s_portfolio_carries_the_head(tmp_path, monkeypatch):
 @pytest.mark.parametrize("width, first", [(400, "day"), (1280, "week")])
 def test_the_period_24h_on_a_phone_7d_on_a_desktop_a_chip_sets_it_the_menu_under_its_button(width, first, monkeypatch):
     from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
     monkeypatch.setenv("OI_NETWORK", "testnet")
     with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 1):
         _given(monkeypatch, HEAD=pf.head(_portfolio(), OPEN, now_ms=NOW))

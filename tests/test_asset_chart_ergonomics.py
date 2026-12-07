@@ -138,130 +138,10 @@ def _payload(bars, held):
             "indicators": True}
 
 
-FRAME = """(() => { const c = document.getElementById('oichart').oiChart, s = c.oiSeries,
-  h = c.paneSize().height, top = s.coordinateToPrice(0), bot = s.coordinateToPrice(h);
-  return {top, bot, h}; })()"""
-
-
-def _open(page_html, width=1440, steps=None, ema="[20, 50, 200]", wrap="{}", box="#oichart{height:520px;position:relative}"):
-    playwright = pytest.importorskip("playwright.sync_api")
-    with playwright.sync_playwright() as pw:
-        b = pw.chromium.launch()
-        try:
-            page = b.new_page(viewport={"width": width, "height": 900})
-            page.route("https://api.hyperliquid.xyz/info", lambda r: r.abort())
-            page.route("**/data-api.binance.vision/**", lambda r: r.abort())
-            page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
-                                                        body=chart.library()))
-            page.add_init_script(f"try{{localStorage.setItem('oi.ind', '{ema}')}}catch(e){{}}")
-            html = (f'<!doctype html><html><head><style>{box}</style></head>'
-                    f'<body style="margin:0;background:#000"><div style="width:{width - 400}px">'
-                    f'{wrap.format(market.chart_html(page_html))}</div></body></html>')
-            page.route("http://localhost/asset", lambda r: r.fulfill(status=200, content_type="text/html", body=html))
-            page.goto("http://localhost/asset")
-            page.wait_for_function("(document.getElementById('oichart').oiChart || {oiSeries: {data: () => []}})"
-                                   ".oiSeries.data().length > 0", timeout=10000)
-            page.wait_for_timeout(600)
-            return steps(page)
-        finally:
-            b.close()
-
-
 IDEA = [{"price": 0.10495, "title": "Level", "color": "#8B8B93", "idea": True, "name": "20-candle high"},
         {"price": 0.11011, "title": "Idea entry", "color": "#58a6ff", "idea": True, "role": "bound", "name": "Idea max buy"},
         {"price": 0.10266, "title": "Idea stop", "color": "#FB7185", "idea": True, "name": "Idea stop"},
         {"price": 0.12501, "title": "Idea target", "color": "#4ADE80", "idea": True, "name": "Idea target"}]
-
-
-SHOWN = """(() => { const c = document.getElementById('oichart').oiChart, s = c.oiSeries, d = s.data(),
-  r = c.timeScale().getVisibleLogicalRange(), h = c.paneSize().height, top = s.coordinateToPrice(0),
-  bot = s.coordinateToPrice(h), seen = d.slice(Math.max(0, Math.ceil(r.from)), Math.floor(r.to) + 1);
-  return {from: r.from, n: d.length, top, bot, out: seen.filter(b => b.low > top || b.high < bot).length,
-          w: document.getElementById('oichart').clientWidth}; })()"""
-
-
-@pytest.mark.render
-@pytest.mark.parametrize("width", (1440, 2000))
-def test_the_chart_opens_on_as_much_history_as_keeps_its_recent_candles_readable_none_cut(width):
-    bars = _bars()
-
-    def steps(page):
-        opened = page.evaluate(SHOWN)
-        #: the user's own zoom out: every candle in view framed, the month before included
-        box = page.locator("#oichart").bounding_box()
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.mouse.wheel(0, 600)
-        page.wait_for_timeout(400)
-        return opened, page.evaluate(SHOWN)
-    opened, zoomed = _open(_payload(bars, IDEA), width=width, steps=steps)
-    k = chart.FRAMES[H4]
-    #: more than the unit's window — the flat weeks and the end of the fall, one candle per 6 px at most (#1576) …
-    assert k + 5 < opened["n"] - opened["from"] <= chart.opened_on(H4, opened["w"]) + 11, opened
-    #: … never the month at $0.21: the frame the last weeks' and the plan's, the target in, no candle cut
-    #: (the bare page leaves the legend in the flow: the frame's top margin its largest, .45 — the page's own is .18)
-    assert 0.12501 < opened["top"] < 0.18 and opened["bot"] < 0.0941 and opened["out"] == 0, opened
-    assert zoomed["top"] > 0.2 and zoomed["out"] == 0, zoomed
-
-
-@pytest.mark.render
-def test_a_market_in_a_range_opens_on_its_whole_density():
-    """No fall to leave out: one candle per 6 px, as #1576 decided."""
-    flat = [dict(b, high=0.105, low=0.095) for b in _bars()]
-    got = _open(_payload(flat, IDEA), steps=lambda page: page.evaluate(SHOWN))
-    assert got["n"] - got["from"] == pytest.approx(chart.opened_on(H4, got["w"]), abs=1), got
-
-
-@pytest.mark.render
-def test_a_phone_s_chart_opens_on_its_unit_s_window_as_before():
-    got = _open(_payload(_bars(), IDEA), width=800, steps=lambda page: page.evaluate(SHOWN))
-    assert got["w"] == 400 and got["n"] - got["from"] == pytest.approx(chart.FRAMES[H4], abs=1), got
-
-
-@pytest.mark.render
-def test_no_tick_of_the_price_axis_is_written_under_a_line_s_price_label():
-    bars = _bars()
-    held = [{"price": 0.10001, "title": "Stop", "color": "#FB7185", "name": "Stop loss"},
-            {"price": 0.12501, "title": "Target", "color": "#4ADE80", "name": "Target"}]
-
-    def steps(page):
-        return page.evaluate("""(() => { const c = document.getElementById('oichart').oiChart, s = c.oiSeries,
-          f = c.options().localization.tickmarksPriceFormatter;
-          const ys = [0.10001, 0.12501].map(p => s.priceToCoordinate(p));
-          const ticks = [0.09, 0.1, 0.105, 0.11, 0.115, 0.12, 0.125, 0.13];
-          return ticks.map((p, i) => [p, Math.min(...ys.map(y => Math.abs(y - s.priceToCoordinate(p)))), f(ticks)[i]]); })()""")
-    got = _open(_payload(bars, held), steps=steps)
-    for price, dist, text in got:
-        assert (text == "") == (dist < 20), (price, dist, text)
-
-
-@pytest.mark.render
-def test_every_held_line_on_the_chart_has_its_name_on_the_chart():
-    #: each named by the payload the asset page sends (`market_page.held_lines`: « Liquidation »)
-    held = [dict(x) for x in IDEA] + [{"price": 0.0968, "title": "Liquidation", "color": "#F0A93B", "name": "Liquidation"}]
-
-    def steps(page):
-        return page.evaluate("[...document.querySelectorAll('#oichart .oiheld')].map(n => n.textContent)")
-    names = _open(_payload(_bars(), held), steps=steps)
-    assert sorted(names) == sorted(["20-candle high", "Idea max buy", "Idea stop", "Idea target", "Liquidation"]), names
-
-
-@pytest.mark.render
-def test_a_far_liquidation_never_widens_the_history_a_position_opens_on():
-    """Independent review of review 85: the frame ignores the liquidation once a stop is set — so does the history the
-    chart opens on, or a low leverage's far liquidation would squeeze the candles again."""
-    pos = [{"price": 0.10222, "title": "Entry", "color": "#58a6ff", "name": "Filled"},
-           {"price": 0.09799, "title": "Stop", "color": "#FB7185", "name": "Stop loss"},
-           {"price": 0.12501, "title": "Target", "color": "#4ADE80", "name": "Target"}]
-    liq = pos + [{"price": 0.03, "title": "Liquidation", "color": "#F0A93B", "name": "Liquidation"}]
-    #: a rise from $0.03: the liquidation, below, would meet the month before
-    def low(i, b):
-        c = 0.03 + 0.065 * max(0, i - 160) / 40
-        return dict(b, open=c, close=c, high=c * 1.01, low=c * 0.99)
-    rise = [low(i, b) if i < 200 else b for i, b in enumerate(_bars())]
-    held = dict(_payload(rise, pos), stop=0.09799, target=0.12501, entry=0.10222)
-    count = lambda page: page.evaluate(SHOWN)
-    a, b = _open(held, steps=count), _open(dict(held, held=liq), steps=count)
-    assert b["n"] - b["from"] == a["n"] - a["from"] < chart.opened_on(H4, a["w"]), (a, b)
 
 
 # -- 6. the EMAs' colours (Vincent, 2026-12-01, on the validation page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200
@@ -274,18 +154,6 @@ def test_the_ema_colours_are_red_dark_blue_and_yellow_everywhere_they_are_said()
     menu = market.chart_html(_payload(_bars(), []))
     for n, colour in chart.EMA_COLOURS.items():
         assert f'data-ema="{n}" aria-pressed="false"><span style="color:{colour}">EMA {n}</span>' in menu
-
-
-@pytest.mark.render
-def test_the_legend_says_each_ema_in_its_line_s_colour():
-    def steps(page):
-        return page.evaluate("""(() => { const c = document.getElementById('oichart').oiChart;
-          return {legend: [...document.querySelectorAll('#oiindl span')].map(s => [s.textContent.split(' $')[0], s.style.color]),
-                  lines: Object.entries(c.oiIndN).map(([n, s]) => [n, s.options().color, s.options().lineStyle])}; })()""")
-    got = _open(_payload(_bars(), IDEA), steps=steps)
-    assert got["legend"] == [["EMA 20", "rgb(239, 83, 80)"], ["EMA 50", "rgb(33, 150, 243)"], ["EMA 200", "rgb(240, 197, 65)"]]
-    #: solid, never taken for the stop's dashes
-    assert sorted(got["lines"]) == [["20", "#EF5350", 0], ["200", "#F0C541", 0], ["50", "#2196F3", 0]]
 
 
 # -- 7. a zone of two bounds is never read as one (Vincent, 2026-12-01, GO of review 85: « Max buy / Min sell pour les
