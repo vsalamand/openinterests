@@ -132,10 +132,11 @@ def _scene(short=False, plan=None, rest=None):
 LEVEL = dict(price=".29", words="Far weekly open", name="Far weekly open")
 
 
-def _open(browser, width, height, short=False, plan=None, hourly=False, rest=None):
+def _open(browser, width, height, short=False, plan=None, hourly=False, rest=None, init=""):
     """The page served by the test alone — its assets, its view (or a failed read when `data["fail"]`), the assisted
     levels; every write and every other host refused. `hourly`: Hyperliquid's 1h candles served (`_hourly`, or its
-    options as a dict, or the candles themselves as a list), the chart switched to 1H."""
+    options as a dict, or the candles themselves as a list), the chart switched to 1H; `init`, a script run before the
+    page's own."""
     from openinterests.app import ui
     from openinterests.market import chart
     html, view, bars = _scene(short, plan, rest)
@@ -149,7 +150,7 @@ def _open(browser, width, height, short=False, plan=None, hourly=False, rest=Non
                   moves=[move], entry=[dict(LEVEL, price=".082")], stop=[dict(LEVEL, price=".078")], target=[LEVEL])
     data = {"fail": False, "writes": [], "view": view}
     p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
-    p.add_init_script("localStorage.setItem('oi.ind','[20,50,200]');window.WebSocket=function(){throw Error('offline')};")
+    p.add_init_script("localStorage.setItem('oi.ind','[20,50,200]');window.WebSocket=function(){throw Error('offline')};" + init)
 
     def asked(r):
         """The interval a read of Hyperliquid's info asks — None for any body that is not a JSON object."""
@@ -654,23 +655,110 @@ PLACES = """() => [...document.querySelectorAll('#oichart .oiheld,#oichart .oiai
   .filter(t=>!t.hidden).map(t=>[t.className+':'+(t.dataset.k||t.textContent),t.style.top,t.style.left,t.style.maxWidth])"""
 #: THE NAMES' WIDTHS, IN THE FONT DRAWN
 WIDTHS = "[...document.querySelectorAll('#oichart .oiheld,#oichart .oinamed')].filter(t=>!t.hidden).map(t=>t.offsetWidth)"
+#: THE LAYOUT RUN ONCE, EVERY READ OF A NAME'S WIDTH OR BOX IT MAKES: [the property read]
+LAID_WITHOUT_WIDTHS = """() => {const c=document.getElementById('oichart').oiChart,reads=[],kept=[],
+    named=x=>!!(x&&x.closest&&x.closest('.oiheld,.oinamed,.oiaim'));
+  const spy=(proto,k)=>{const d=Object.getOwnPropertyDescriptor(proto,k);kept.push([proto,k,d]);
+    Object.defineProperty(proto,k,d.get?{configurable:true,get(){if(named(this))reads.push(k);return d.get.call(this);}}
+      :{configurable:true,writable:true,value:function(...a){if(named(this))reads.push(k);return d.value.apply(this,a);}});};
+  spy(HTMLElement.prototype,'offsetWidth');spy(Element.prototype,'clientWidth');spy(Element.prototype,'scrollWidth');
+  spy(Element.prototype,'getBoundingClientRect');spy(Element.prototype,'getClientRects');
+  try{c.oiLayout();}finally{kept.forEach(([proto,k,d])=>Object.defineProperty(proto,k,d));}
+  return reads;}"""
+#: A FONT LOADED UNDER THE PAGE'S FAMILY (another face, wider, so that the change shows)
+FONT_LOADED = """async () => {const f=new FontFace('IBM Plex Sans','local("Courier New"), local("Courier")');
+  document.fonts.add(f);await f.load();await document.fonts.ready;}"""
 
 
 @pytest.mark.parametrize("width,height", [(400, 760), (1280, 680)])
 def test_a_name_s_place_is_the_same_with_the_web_font_blocked_then_loaded(browser, width, height):
-    """The code review of 40cabe16, then of d91c7d04: the names were laid out on their widths, measured in the fallback
-    font while IBM Plex was blocked, again when it arrived — a name could change row with the font. No width is read: the
-    names opened with the web font blocked (the test's own routing), then a font loaded under its family (another face,
-    wider, so that the change shows): every name and handle where it was, its width limit the same, each one whole."""
+    """The code review of 40cabe16, then of d91c7d04 and f7b81693: the names were laid out on their widths, measured in
+    the fallback font while IBM Plex was blocked, again when it arrived — a name could change row with the font. The
+    names opened with the web font blocked (the test's own routing), then a font loaded under its family and the layout
+    run: it reads no name's width, and every name and handle is where it was, its width limit the same, each one whole."""
     p, _ = _open(browser, width, height, plan=ENA_1H, hourly={"wick": False}, rest=".0866")
     _crowd(p, "off-frame")
     before, wide = p.evaluate(PLACES), p.evaluate(WIDTHS)
-    p.evaluate("""async () => {const f=new FontFace('IBM Plex Sans','local("Courier New"), local("Courier")');
-      document.fonts.add(f);await f.load();await document.fonts.ready;}""")
+    p.evaluate(FONT_LOADED)
     p.wait_for_timeout(600)
     assert p.evaluate(WIDTHS) != wide
+    assert p.evaluate(LAID_WITHOUT_WIDTHS) == []
     assert p.evaluate(PLACES) == before
     assert p.evaluate(BANDS) == [] and p.evaluate(OVERLAPS) == []
+    p.close()
+
+
+#: THE FONTS' `loadingdone` LISTENERS IN PLACE (`window.oiFontListeners`), counted before the page's script runs
+FONT_LISTENERS = """(() => {const f=document.fonts,add=f.addEventListener.bind(f),rm=f.removeEventListener.bind(f),on=new Set();
+  window.oiFontListeners=on;
+  f.addEventListener=function(t,h,o){if(t==='loadingdone')on.add(h);return add(t,h,o);};
+  f.removeEventListener=function(t,h,o){if(t==='loadingdone')on.delete(h);return rm(t,h,o);};})();"""
+
+
+def test_the_legend_s_top_and_the_names_are_taken_again_when_the_web_font_arrives_nothing_called_by_hand(browser):
+    """The code review of f7b81693 (`chart.py`, `oiReserve`): on every first visit the top kept for the legend and the
+    names under it stayed measured in the fallback font, the fonts' trigger gone with the widths. A font loaded, nothing
+    called by hand: the top kept for the legend measured again (a value set before the font is gone), the names laid out
+    again; the chart drawn again at another unit, then back, one listener left per chart laid out — none kept for a
+    chart the page has drawn again (the leak of d91c7d04's listener)."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly={"wick": False}, rest=".0866", init=FONT_LISTENERS)
+    p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,z=c.paneSize(),f=c.oiLayout;window.oiLaid=0;
+      c.oiLayout=function(){window.oiLaid++;return f.apply(this,arguments);};
+      c.oiReserveAt={key:z.width+'|'+z.height,top:.3};}""")
+    p.evaluate(FONT_LOADED)
+    p.wait_for_timeout(600)
+    assert p.evaluate("document.getElementById('oichart').oiChart.oiReserveAt.top") != .3
+    assert p.evaluate("window.oiLaid") >= 1
+    for tf, s in (("4h", 14400), ("1h", 3600)):
+        p.locator(f'#oitf [data-tf="{tf}"]').click()
+        p.wait_for_function(f"document.querySelector('#oichart')?.oiChart?.oiTfS === {s}", timeout=8000)
+        p.wait_for_timeout(600)
+    assert p.evaluate("window.oiFontListeners.size") == p.evaluate("(window.oiCharts||[]).filter(c=>c.oiLayout).length") == 1
+    p.close()
+
+
+#: EVERY NAME DRAWN PAST THE PANE'S WIDTH, UNDER THE PRICE AXIS — its children included, unless its box cuts them:
+#: [name, the right of what is drawn]
+PAINTED = """() => {const e=document.getElementById('oichart'),c=e.oiChart,wide=c.paneSize().width,x=e.getBoundingClientRect().left;
+  return [...e.querySelectorAll('.oiheld,.oiaim,.oinamed')].filter(t=>!t.hidden).map(t=>{const b=t.getBoundingClientRect(),
+      cut=getComputedStyle(t).overflowX!=='visible';let r=b.right;
+    [...t.children].forEach(k=>{const q=k.getBoundingClientRect().right;r=Math.max(r,cut?Math.min(q,b.right):q);});
+    return [t.textContent,Math.round(r-x)];}).filter(([,r])=>r>wide);}"""
+
+
+def test_three_handles_by_the_mark_on_a_320_px_phone_no_name_is_drawn_under_the_price_axis(browser):
+    """The code review of f7b81693 (`chart.py`, the name's box): a name's width is bounded, but a price and its arrow
+    wider than the room its row leaves ran out of the box, under the price axis. The stop's, the entry's and the Target's
+    handles on one row by the library's mark on a 320 px phone, the entry and the liquidation named at the lower edge
+    on that row: nothing drawn past the pane's width (the box cuts it; the price itself is cut in this extreme case only,
+    a limit written in the PR)."""
+    p, _ = _open(browser, 320, 760, plan=ENA_1H, hourly={"wick": False})
+    p.evaluate(STOP_BY_LOGO)
+    p.wait_for_timeout(300)
+    p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,at=c.oiHeld.Stop.options().price;window.oiGrip=()=>true;
+      c.oiHeld.Entry.applyOptions({price:at});c.oiHeld.Target.applyOptions({price:at});c.oiLayout();}""")
+    p.wait_for_timeout(300)
+    lefts = p.evaluate("[...document.querySelectorAll('#oichart .oigrip')].filter(g=>!g.hidden).map(g=>g.offsetLeft).sort((a,b)=>a-b)")
+    assert lefts == [52, 84, 116]
+    assert p.evaluate(PAINTED) == []
+    p.close()
+
+
+def test_a_name_lifted_off_the_price_s_line_never_straddles_its_own_line_under_the_top_edge_s_names(browser):
+    """The code review of f7b81693 (`chart.py`, the lift): a name the live price's line would cross goes above its own
+    line only while there is room under the legend — tested against the legend, not against the top edge's names under
+    it; lifted into their band, it was pushed down again over its own line. The resting « Limit » at the last close,
+    its line 10 px under the band of « ↑ Target »: its name over its line or under it, never across."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly={"wick": False}, rest=".0887")
+    p.evaluate("""() => {const e=document.getElementById('oichart'),lg=e.querySelector('.ohlc'),floor=lg.offsetTop+lg.offsetHeight+2;
+      (%s)([.0887, floor + 26, .088]);}""" % AT_Y)
+    p.wait_for_timeout(500)
+    box = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,
+      t=[...document.querySelectorAll('#oichart .oiheld')].find(t=>!t.hidden&&t.textContent==='Limit');
+      return {y:c.oiSeries.priceToCoordinate(.0887),top:t.offsetTop,bottom:t.offsetTop+t.offsetHeight,
+        edges:[...document.querySelectorAll('#oichart [data-edge=up]')].filter(t=>!t.hidden).length};}""")
+    assert box["edges"] == 1
+    assert box["bottom"] <= box["y"] or box["top"] >= box["y"], box
     p.close()
 
 
