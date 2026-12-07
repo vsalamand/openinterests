@@ -5,16 +5,21 @@ each rare case they found was fixed with its own test, the test file grew from 3
 broke the full proof. The rule already existed as text (skill `qualite` §2: « Deux passes au plus », a rare,
 recoverable case with no capital becomes a stated limit) and was not applied.
 
-Claude Code's PreToolUse hook on `Skill` (`tool_input`: `skill`, `args`) and on `Agent` (`prompt`, `subagent_type`):
+Claude Code hooks:
 
-    python3 scripts/review_budget.py hook
+    python3 scripts/review_budget.py hook    PreToolUse on Skill, Agent, Task and SendMessage
+    python3 scripts/review_budget.py post    PostToolUse on Agent and Task
 
-A review of a pull request is counted by its number and its kind: `code` (the `code-review` skill, a `relecteur` or
-`relecteur-routine` agent) or `ergonomics` (a prompt that names ergonomics or `revue-produit-ux` §8). The third
-review of a kind on the same pull request is refused (exit 2, one line on stderr) unless the pull request touches the
-capital (the paths of `.claude/rules/capital.md`) or the review is the adversarial one (`relecteur-adverse`, Fable),
-which the capital and the guardrails require. The refusal says what to do instead: triage, a limit line, merge.
-Anything unread lets the launch go (exit 0): no number, no `gh`, an unknown tool.
+What counts as a review, and only that (a builder's brief never counts, whatever its words):
+- the `code-review` skill, its pull request read from its arguments (kind `code`);
+- an agent launched as `relecteur` or `relecteur-routine`, its pull request read from its prompt (`PR #n`, `#n`,
+  `pull/n`); kind `ergonomics` when the prompt names ergonomics or `revue-produit-ux` §8, else `code`. `post` keeps
+  that agent's id with its pull request and kind;
+- a message (`SendMessage`) to an agent kept that way: a further round of the same review.
+
+The third review of a kind on the same pull request is refused (exit 2, one line on stderr) unless the pull request
+touches the capital (the paths of `.claude/rules/capital.md`). The adversarial review (`relecteur-adverse`, Fable) is
+never counted. Anything unread lets the launch go (exit 0): no number, no `gh`, an unknown tool.
 """
 import fnmatch
 import json
@@ -29,29 +34,47 @@ STORE = os.path.expanduser("~/.cache/openinterests/review-budget")
 CAPITAL = ("src/openinterests/orders/*", "src/openinterests/execution/*", "src/openinterests/account/*",
            "docs/CONTRAT-CAPITAL.md")
 REVIEWERS = {"relecteur", "relecteur-routine"}
-PR = re.compile(r"(?:PR|pull request)\s*#?\s*(\d{3,6})", re.I)
+NUMBER = re.compile(r"(?:\bPR\s*#?\s*|pull request\s*#?\s*|/pull/|(?<![\w/])#)(\d{3,6})\b", re.I)
 ERGONOMICS = re.compile(r"ergonom|revue-produit-ux[^\n]{0,20}§\s*8", re.I)
+AGENT_ID = re.compile(r"agentId:\s*([0-9a-z]+)")
 
 
-def review(event: dict):
-    """(pr, kind) for a review launch, else None."""
+def load(path: str, empty):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return empty
+
+
+def save(path: str, data) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f)
+
+
+def launched(event: dict):
+    """(pr, kind) for a reviewer's launch, else None."""
     tool, given = event.get("tool_name"), event.get("tool_input") or {}
     if tool == "Skill" and given.get("skill") == "code-review":
         args = str(given.get("args") or "")
-        found = PR.search(args) or re.search(r"(?<![\w.])(\d{3,6})(?![\w.])", args)
+        found = NUMBER.search(args) or re.search(r"(?<![\w.])(\d{3,6})(?![\w.])", args)
         return (int(found.group(1)), "code") if found else None
-    if tool in ("Agent", "Task"):
+    if tool in ("Agent", "Task") and given.get("subagent_type") in REVIEWERS:
         prompt = str(given.get("prompt") or "")
-        kind = given.get("subagent_type")
-        if kind == "relecteur-adverse":
-            return None
-        if kind not in REVIEWERS and not re.search(r"\breview\b|\brevue\b", prompt[:400], re.I):
-            return None
-        found = PR.search(prompt)
-        if not found:
-            return None
-        return int(found.group(1)), ("ergonomics" if ERGONOMICS.search(prompt) else "code")
+        found = NUMBER.search(prompt)
+        if found:
+            return int(found.group(1)), ("ergonomics" if ERGONOMICS.search(prompt) else "code")
     return None
+
+
+def review(event: dict, store: str):
+    """(pr, kind) for a review, a launch or a further round sent to a reviewer, else None."""
+    if event.get("tool_name") == "SendMessage":
+        kept = load(os.path.join(store, "reviewers.json"), {})
+        seen = kept.get(str((event.get("tool_input") or {}).get("to") or ""))
+        return (seen["pr"], seen["kind"]) if seen else None
+    return launched(event)
 
 
 def touches_capital(pr: int):
@@ -65,38 +88,47 @@ def touches_capital(pr: int):
 
 
 def judge(event: dict, store: str = STORE, capital=touches_capital):
-    """None to let the launch go, else the refusal's text. Records the launches it lets go."""
-    seen = review(event)
+    """None to let the review go, else the refusal's text. Records the reviews it lets go."""
+    seen = review(event, store)
     if not seen:
         return None
     pr, kind = seen
     path = os.path.join(store, f"{pr}.json")
-    try:
-        done = json.load(open(path))
-    except Exception:
-        done = []
+    done = load(path, [])
     count = sum(1 for d in done if d.get("kind") == kind)
     if count >= LIMIT and capital(pr) is False:
         return (f"Revue refusée : PR #{pr} a déjà {count} revues « {kind} », sans capital (Vincent, 2026-12-07). "
                 "Trier les constats : courant ou garantie cassée dans un cas réaliste, corrigé ; le reste, une ligne "
                 "de limite dans la PR, sans test nouveau ; puis fusionner. / Review refused: PR "
                 f"#{pr} already had {count} {kind} reviews and touches no capital: triage, write limits, merge.")
-    os.makedirs(store, exist_ok=True)
     done.append({"kind": kind, "at": int(time.time())})
-    with open(path, "w") as f:
-        json.dump(done, f)
+    save(path, done)
     return None
 
 
+def keep(event: dict, store: str = STORE) -> None:
+    """After a reviewer's launch, keep its id with its pull request and kind, so its further rounds count."""
+    seen = launched(event)
+    found = AGENT_ID.search(json.dumps(event.get("tool_response") or ""))
+    if seen and found:
+        path = os.path.join(store, "reviewers.json")
+        kept = load(path, {})
+        kept[found.group(1)] = {"pr": seen[0], "kind": seen[1]}
+        save(path, kept)
+
+
 def main() -> int:
-    if sys.argv[1:] != ["hook"]:
+    if sys.argv[1:] not in (["hook"], ["post"]):
         print(__doc__)
         return 0
     try:
         event = json.load(sys.stdin)
+        if sys.argv[1] == "post":
+            keep(event)
+            return 0
+        refusal = judge(event)
     except Exception:
         return 0
-    refusal = judge(event)
     if refusal:
         print(refusal, file=sys.stderr)
         return 2

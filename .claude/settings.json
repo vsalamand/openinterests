@@ -102,7 +102,7 @@
         ]
       },
       {
-        "matcher": "Skill|Agent|Task",
+        "matcher": "Skill|Agent|Task|SendMessage",
         "hooks": [
           {
             "type": "command",
@@ -131,6 +131,16 @@
             "type": "command",
             "timeout": 10,
             "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/mainnet_guard.py\" post"
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/review_budget.py\" post"
           }
         ]
       }
