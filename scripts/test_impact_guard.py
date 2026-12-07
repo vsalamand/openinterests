@@ -11,9 +11,10 @@ Claude Code's PreToolUse hook on `Edit`, `MultiEdit` and `Write` (`tool_input`: 
 
 A write that adds a test (`def test_`) to a browser test file, or creates one, is refused (exit 2, one line on stderr)
 unless the file guards what has impact: the capital (orders, execution, account, stop, signature, keys, Mainnet), an
-essential journey (`journey` in its name), or the delivery's own tooling (`IMPACT`). A browser test file is one that
-drives a browser (`playwright`, the `browser` fixture). Unit tests, which run in milliseconds and never flake on a
-font, are never refused; nor is removing a test or changing one. Anything unread lets the write go (exit 0).
+essential journey (`journey` in its name), or the delivery's own tooling (`IMPACT`). A browser test is one that
+drives a browser in what the write adds (a test taking the `browser` fixture, or Playwright launched). Unit tests,
+which run in milliseconds and never flake on a font, are never refused; nor is removing a test or changing one.
+Anything unread lets the write go (exit 0).
 """
 import json
 import os
@@ -22,8 +23,11 @@ import sys
 
 #: a file whose name says it guards the capital, an essential journey or the delivery's tooling
 IMPACT = re.compile(r"order|execution|account|stop|sign|key|capital|mainnet|wallet|approv|position|isolation|"
-                    r"journey|ticket|trading|merge|guard|harness|local_tests|pr_says|deliver|proof", re.I)
-BROWSER = re.compile(r"playwright|\bbrowser\b")
+                    r"journey|ticket|trad|entry|exit|size|fill|settle|confirm|budget|network|_rr|risk|"
+                    r"merge|guard|harness|local_tests|pr_says|deliver|proof|ci_", re.I)
+#: A BROWSER TEST IS ONE THAT DRIVES A BROWSER: a test taking the `browser` fixture or launching Playwright in what the
+#: write adds — never a word in a docstring, nor the file's other tests (a unit test beside a browser one goes)
+BROWSER = re.compile(r"def test_\w*\([^)]*\bbrowser\b|sync_playwright\(|\.chromium\.launch\(")
 TEST = re.compile(r"^\s*def test_", re.M)
 
 
@@ -47,8 +51,9 @@ def judge(event: dict):
         before = open(path).read()
     except OSError:
         before = ""
-    after = before + str(given.get("content") or "") + json.dumps(given.get("edits") or given.get("new_string") or "")
-    if not BROWSER.search(after) or tests_added(given, before) <= 0:
+    added = (str(given.get("content") or "") + str(given.get("new_string") or "")
+             + "".join(str(e.get("new_string") or "") for e in given.get("edits") or []))
+    if not BROWSER.search(added) or tests_added(given, before) <= 0:
         return None
     return (f"Test refusé : {name} est un test navigateur sans capital ni parcours essentiel (Vincent, 2026-12-07 : "
             "« N'optimise pas pour les edge cases »). Un défaut de mise en page se corrige sans test et se dit en limite "

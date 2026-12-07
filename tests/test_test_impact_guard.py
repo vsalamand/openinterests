@@ -27,9 +27,14 @@ def test_capital_journeys_tooling_unit_tests_and_changes_always_go(tmp_path):
         f = tmp_path / "tests" / name
         f.write_text("def test_a(browser):\n    pass\n")
         assert judge(edit(f, "    pass\n", "    pass\n\n\n" + NEW)) is None
+    for name in ("test_trade_page_after_the_fill.py", "test_size_editable.py", "test_exit_settle.py"):
+        f = tmp_path / "tests" / name
+        f.write_text("def test_a(browser):\n    pass\n")
+        assert judge(edit(f, "    pass\n", "    pass\n\n\n" + NEW)) is None
+    #: a unit test beside browser tests, its docstring saying « browser »: it goes
     unit = tmp_path / "tests" / "test_markets_filters.py"
-    unit.write_text("def test_a():\n    assert 1\n")
-    assert judge(edit(unit, "    assert 1\n", "    assert 1\n\n\ndef test_b():\n    assert 2\n")) is None
+    unit.write_text('"""The browser-nightly lane."""\ndef test_a(browser):\n    assert 1\n')
+    assert judge(edit(unit, "    assert 1\n", '    assert 1\n\n\ndef test_b():\n    """browser-nightly"""\n    assert 2\n')) is None
     layout = tmp_path / "tests" / "test_asset_chart_ergonomics.py"
     layout.write_text("def test_a(browser):\n    pass\n" + NEW)
     assert judge(edit(layout, NEW, "")) is None                                   # removing a test
