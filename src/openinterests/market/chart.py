@@ -347,19 +347,6 @@ function oiLayoutOn(el, c, s) {
   //: ONE SUBSCRIPTION PER CHART (the code review of 893f0b3b: one more at each plan drawn again, never removed)
   c.timeScale().subscribeVisibleLogicalRangeChange(c.oiLayoutSoon);
   oiWatchScale(el, c, s);
-  //: THE LEGEND MEASURED AGAIN WHEN THE PAGE'S FONTS ARRIVE (the code review of f7b81693: on every first visit the top
-  //: kept for the legend, `oiReserve`, and the names under it stayed as the fallback font drew them; IBM Plex loads with
-  //: `display=swap`): that top read again, the legend and the names laid again — no name's width is read. Let go when
-  //: the page draws the chart again (`c.oiFontsOff`), or at the next font for a chart it no longer holds
-  function fonts() {
-    if ((window.oiCharts || []).indexOf(c) < 0) { c.oiFontsOff(); return; }
-    c.oiReserveAt = null;
-    if (c.oiLegend) c.oiLegend();
-    c.oiLayoutSoon(); }
-  c.oiFontsOff = function () { if (document.fonts && document.fonts.removeEventListener) document.fonts.removeEventListener("loadingdone", fonts); };
-  if (document.fonts && document.fonts.addEventListener) {
-    document.fonts.addEventListener("loadingdone", fonts);
-    if (document.fonts.ready) document.fonts.ready.then(fonts); }
 }
 //: `kinds` registered again: `items` in place of those the chart had, laid out once the chart is drawn and at 400 ms
 function oiRegister(el, c, s, kinds, items) {
@@ -450,7 +437,7 @@ function oiLayout(el, c, s) {
     //: — while there is room under the top edge's names (`mid`, the code review of f7b81693: lifted into their band, it
     //: was pushed down again across its own line)
     var top = Math.round(y + 2), cross = py !== null && py > top - 3 && py < top + 18;
-    inside.push({it: it, want: top, lift: cross ? y - 17 : null, name: name}); });
+    inside.push({it: it, want: top, lift: cross ? Math.round(y - 17) : null, name: name}); });
   //: EACH NAME'S TEXT AND STATE
   function dress(q, edge) { var t = q.it.el; t.hidden = false; t.style.display = "inline-flex";
     if (edge) t.dataset.edge = edge; else t.removeAttribute("data-edge");
@@ -463,7 +450,8 @@ function oiLayout(el, c, s) {
   ups.forEach(function (q) { dress(q, "up"); }); downs.forEach(function (q) { dress(q, "down"); });
   //: 1. THE BANDS: [floor, mid) the top edge's, [mid, end) the frame's, [end, pane − 3) the bottom edge's
   var mid = floor + 16 * ups.length, end = pane - 3 - 16 * downs.length;
-  inside.forEach(function (q) { if (q.lift !== undefined && q.lift !== null && q.lift > mid) q.want = Math.round(q.lift); });
+  //: the row it is lifted to, the band's first included (the code review of dfe358b1)
+  inside.forEach(function (q) { if (q.lift !== undefined && q.lift !== null && q.lift >= mid) q.want = q.lift; });
   //: 4. THE OBSTACLES: the mark, then each handle shown on its line, after those its row meets; `next`, where a box
   //: beside it may start
   var placed = logo ? [{top: logo.top, bottom: logo.bottom, next: logo.right}] : [];
@@ -662,6 +650,21 @@ function oiLegend(el, c, s, p) {
   c.subscribeCrosshairMove(function (q) {
     hover = q && q.time !== undefined && index[q.time] !== undefined ? index[q.time] : null; show(); });
   c.oiLegend = show;
+  //: THE LEGEND MEASURED AGAIN WHEN THE PAGE'S FONTS ARRIVE (the code review of f7b81693: on every first visit the top
+  //: kept for the legend, `oiReserve`, and the names under it stayed as the fallback font drew them; IBM Plex loads with
+  //: `display=swap`): that top read again, the legend and the names laid again — no name's width is read. ON EVERY
+  //: CHART WITH A LEGEND, names or none (the code review of dfe358b1: an asset page without a position or an idea never
+  //: had it). Let go when the page draws the chart again (`c.oiFontsOff`), or at the next font for a chart it no
+  //: longer holds
+  function fonts() {
+    if ((window.oiCharts || []).indexOf(c) < 0) { c.oiFontsOff(); return; }
+    c.oiReserveAt = null;
+    show();
+    if (c.oiLayoutSoon) c.oiLayoutSoon(); }
+  c.oiFontsOff = function () { if (document.fonts && document.fonts.removeEventListener) document.fonts.removeEventListener("loadingdone", fonts); };
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener("loadingdone", fonts);
+    if (document.fonts.ready) document.fonts.ready.then(fonts); }
   show();
 }
 function oiDrawChart(el, p, o) {

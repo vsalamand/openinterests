@@ -699,8 +699,8 @@ def test_the_legend_s_top_and_the_names_are_taken_again_when_the_web_font_arrive
     """The code review of f7b81693 (`chart.py`, `oiReserve`): on every first visit the top kept for the legend and the
     names under it stayed measured in the fallback font, the fonts' trigger gone with the widths. A font loaded, nothing
     called by hand: the top kept for the legend measured again (a value set before the font is gone), the names laid out
-    again; the chart drawn again at another unit, then back, one listener left per chart laid out — none kept for a
-    chart the page has drawn again (the leak of d91c7d04's listener)."""
+    again; the chart drawn again at another unit, then back, one listener left per chart with a legend — none kept for
+    a chart the page has drawn again (the leak of d91c7d04's listener)."""
     p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly={"wick": False}, rest=".0866", init=FONT_LISTENERS)
     p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,z=c.paneSize(),f=c.oiLayout;window.oiLaid=0;
       c.oiLayout=function(){window.oiLaid++;return f.apply(this,arguments);};
@@ -713,7 +713,26 @@ def test_the_legend_s_top_and_the_names_are_taken_again_when_the_web_font_arrive
         p.locator(f'#oitf [data-tf="{tf}"]').click()
         p.wait_for_function(f"document.querySelector('#oichart')?.oiChart?.oiTfS === {s}", timeout=8000)
         p.wait_for_timeout(600)
-    assert p.evaluate("window.oiFontListeners.size") == p.evaluate("(window.oiCharts||[]).filter(c=>c.oiLayout).length") == 1
+    assert p.evaluate("window.oiFontListeners.size") == p.evaluate("(window.oiCharts||[]).filter(c=>c.oiLegend).length") == 1
+    p.close()
+
+
+def test_a_chart_with_a_legend_and_no_named_line_measures_its_legend_again_when_the_web_font_arrives(browser):
+    """The code review of dfe358b1 (`chart.py`, the fonts' listener in `oiLayoutOn`): only a chart with a named line had
+    it — an asset page without a position or an idea, the common case, kept its legend's top in the fallback font. A
+    chart drawn with the legend and no line (no order, no level), then a font loaded, nothing called by hand: its top
+    kept for the legend measured again (a value set before the font is gone); one listener per chart with a legend."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly={"wick": False}, init=FONT_LISTENERS)
+    p.evaluate("""() => {const e=document.createElement('div');e.style.cssText='width:600px;height:400px';document.body.appendChild(e);
+      const c=document.getElementById('oichart').oiChart;
+      window.oiBare=oiDrawChart(e,Object.assign({},c.oiP,{held:[],trigger:null}),{web:true,bg:'#0b0e13'});}""")
+    p.wait_for_timeout(500)
+    assert p.evaluate("!window.oiBare.oiLayout && !!window.oiBare.oiLegend")
+    p.evaluate("() => {const z=window.oiBare.paneSize();window.oiBare.oiReserveAt={key:z.width+'|'+z.height,top:.3};}")
+    p.evaluate(FONT_LOADED)
+    p.wait_for_timeout(600)
+    assert p.evaluate("window.oiBare.oiReserveAt.top") != .3
+    assert p.evaluate("window.oiFontListeners.size") == p.evaluate("(window.oiCharts||[]).filter(c=>c.oiLegend).length") == 2
     p.close()
 
 
@@ -744,21 +763,25 @@ def test_three_handles_by_the_mark_on_a_320_px_phone_no_name_is_drawn_under_the_
     p.close()
 
 
-def test_a_name_lifted_off_the_price_s_line_never_straddles_its_own_line_under_the_top_edge_s_names(browser):
+@pytest.mark.parametrize("under", [10, 16.7], ids=["in-the-band", "lifted-to-the-band-s-end"])
+def test_a_name_lifted_off_the_price_s_line_never_straddles_its_own_line_under_the_top_edge_s_names(browser, under):
     """The code review of f7b81693 (`chart.py`, the lift): a name the live price's line would cross goes above its own
     line only while there is room under the legend — tested against the legend, not against the top edge's names under
     it; lifted into their band, it was pushed down again over its own line. The resting « Limit » at the last close,
-    its line 10 px under the band of « ↑ Target »: its name over its line or under it, never across."""
+    its line `under` px under the band of « ↑ Target »: 10 px, its name under its line; 16.7 px, its name lifted to the
+    band's first row, the room exact (the code review of dfe358b1: `>` refused a lift that fits) — never across."""
     p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly={"wick": False}, rest=".0887")
-    p.evaluate("""() => {const e=document.getElementById('oichart'),lg=e.querySelector('.ohlc'),floor=lg.offsetTop+lg.offsetHeight+2;
-      (%s)([.0887, floor + 26, .088]);}""" % AT_Y)
+    #: the price at the scale's top margin over the line's when the line is under that margin, else under it
+    p.evaluate("""() => {const e=document.getElementById('oichart'),c=e.oiChart,lg=e.querySelector('.ohlc'),
+        floor=lg.offsetTop+lg.offsetHeight+2,y=floor+16+%s,m=c.oiSeries.priceScale().options().scaleMargins;
+      (%s)([.0887, y, y > m.top * c.paneSize().height ? .0895 : .088]);}""" % (under, AT_Y))
     p.wait_for_timeout(500)
     box = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,
       t=[...document.querySelectorAll('#oichart .oiheld')].find(t=>!t.hidden&&t.textContent==='Limit');
       return {y:c.oiSeries.priceToCoordinate(.0887),top:t.offsetTop,bottom:t.offsetTop+t.offsetHeight,
         edges:[...document.querySelectorAll('#oichart [data-edge=up]')].filter(t=>!t.hidden).length};}""")
     assert box["edges"] == 1
-    assert box["bottom"] <= box["y"] or box["top"] >= box["y"], box
+    assert (box["top"] >= box["y"] if under == 10 else box["bottom"] <= box["y"]), box
     p.close()
 
 
