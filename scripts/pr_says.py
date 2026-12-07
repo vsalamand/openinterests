@@ -96,6 +96,8 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "scripts/push_guard.py",
                   #: two reviews of a kind per PR without capital (Vincent, 2026-12-07)
                   "scripts/review_budget.py",
+                  #: no browser test for a rare case without impact (Vincent, 2026-12-07)
+                  "scripts/test_impact_guard.py",
                   #: what writes the stamps the push guard trusts (audit of 2026-12-06: an ordinary PR could relax it)
                   "scripts/local_tests.py",
                   #: and what decides its selection and reuse (Opus review of #1635, finding 4; Vincent, 2026-12-06)

@@ -110,6 +110,16 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/review_budget.py\" hook"
           }
         ]
+      },
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/test_impact_guard.py\" hook"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [

@@ -27,7 +27,9 @@ protection coûte moins que le sinistre qu'elle évite.
   refuse (`scripts/brief_guard.py`, sur `Agent` et `SendMessage`) ; au merge,
   une PR de correctif porte « **Cause.** », une nouvelle source, un collecteur ou un service « **Framing.** » (`pr_says.py`).
 - Un défaut corrigé devient un test de sa famille (chiffres divergents entre surfaces, navigation qui saute, lien sans
-  destination, aperçu inutilisable), pas de son seul cas ; la règle violée est nommée.
+  destination, aperçu inutilisable), pas de son seul cas ; la règle violée est nommée. Seulement pour le capital ou
+  un parcours essentiel : un cas rare de mise en page n'a jamais de test navigateur (Vincent, 2026-12-07 :
+  « N'optimise pas pour les edge cases » ; le hook `scripts/test_impact_guard.py` le refuse), il devient une limite.
 - `python3 scripts/local_tests.py` sur les tests concernés, leurs tests navigateur selon son plan (un test changé en
   entier, un test tiré par fichier), aucune CI ne les joue avant la fusion. La suite entière ne tourne qu'à la
   demande, sur le commit fusionné d'un candidat Mainnet (le hook Bash la refuse ici ; règles communes à tout
