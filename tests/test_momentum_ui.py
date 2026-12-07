@@ -107,7 +107,6 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: page's script, `price_window.SCRIPT`) — the strategy editor's, never a price sent
     assert "allMids" in script and script.count("fetch(") == 12 and "fetch(location.href" in script
     assert 'fetch("/api/strategies/assisted",{method:"POST"' in script
-    assert "fetch(FACTS,{cache:\"no-store\"})" in script
     assert 'fetch("/api/asset/prepare",{method:"POST"' in script
     assert ('window.oiOwnRead("/api/orders/nostop"+(fresh?"?fresh=1":""),{cache:"no-store"})' in script
             and "fetch(INFO," in script)

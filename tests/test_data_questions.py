@@ -487,10 +487,6 @@ def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
     #: THE SCRIPT THE SAME: the order no longer drops the reading, a change gives the rule as title
     assert '(s.order||"highest")!==want.order' not in columns.SCRIPT and "if(s.name===was)" in columns.SCRIPT
 
-#: THE HEADER SIGNED AS THE TILE, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% »,
-#: « +3.2% »), plutôt que les flèches »): the header now reads exactly as the band's tile
-@pytest.mark.parametrize("x, tile, header", [("0.04", "+0.04%", "+0.04%"), ("-0.03", "−0.03%", "−0.03%"),
-                                              ("0.004", "0.00%", "0.00%"), ("3.25", "+3.2%", "+3.2%")])
 def test_a_funding_condition_says_its_unit_and_is_judged_in_it_in_a_column_of_ideas():
     """Seventh review: a column's condition keeps Funding's unit as « window », a scope's criterion as « unit » — both
     judged in it (a « Funding %/h ≥ 0.01 » was judged in APR) and both said with it."""

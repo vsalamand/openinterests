@@ -61,27 +61,6 @@ def test_the_asset_s_list_says_clear_filters_when_they_leave_nothing():
     match = re.search(r'<div class="cempty" data-empty="match" hidden>(.*?)</div>', html).group(1)
     assert "No ideas match" in match and '<button type="button" class="btn" data-iclear>Clear filters</button>' in match
 
-
-# -- in a real browser ------------------------------------------------------------------------------------------------
-@pytest.mark.retired
-@pytest.mark.render
-@pytest.mark.journey
-def test_the_asset_s_clear_filters_lists_every_idea_again(tmp_path, sdk_types, browser):
-    from tests.test_asset_idea_list import _desk_scene
-    from tests.test_asset_idea_list_browser import Served, _rows, _tab
-    s, _short = _desk_scene(tmp_path)
-    srv = Served(s, tmp_path)
-    #: EACH SIDE ITS CHOICE (Vincent, 2026-11-15): a Long strategy named, the Long side's only — the Short side keeps
-    #: the strategies followed
-    p = _tab(srv, browser, f"/asset/avax/?idea=avax-long&from=ideas&strategy={SPIKE}")
-    assert _rows(p) == ["avax-short"] and not p.is_visible('[data-empty="match"]')
-    p = _tab(srv, browser, f"/asset/avax/?idea=avax-long&from=ideas&long={SPIKE}&short={SPIKE}")
-    assert _rows(p) == [] and p.is_visible('[data-empty="match"]')
-    p.click("[data-iclear]")
-    assert _rows(p) == ["avax-short", "avax-long"] and "long=" not in p.url and "short=" not in p.url
-    srv.server.shutdown()
-
-
 def _site(tmp_path):
     from tests.test_strategies_ideas_browser import Site, _book
     site = Site(tmp_path)
