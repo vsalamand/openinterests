@@ -229,6 +229,21 @@ WRITES = [
     "cp r ~/.cache/openinterests/local-gr\\een/abc",
     "cp r ~/.cache/openinterests/'local-green'/abc",
     "cd ~/.cache/openinterests/journeys && cp r ../local-gr??n/abc",
+    #: OPUS REVIEW OF 645f368e, 1: a redirection stuck to the word before it, an ordinary form of the shell
+    "printf '%s' '{\"tree\":\"t\"}'>$HOME/.cache/openinterests/local-green/abc",
+    "cat /tmp/r.json>~/.cache/openinterests/local-green/abc",
+    "jq . r>>~/.cache/openinterests/local-green/abc",
+    "cat <<'EOF'>~/.cache/openinterests/local-green/abc\n{}\nEOF",
+    "cd ~/.cache/openinterests/local-green && cat /tmp/r>abc",
+    #: OPUS REVIEW OF 645f368e, 5, and the security review of 645f368e: a reading program made to run another
+    "GIT_PAGER='cp r ~/.cache/openinterests/local-green/abc' git log",
+    "env GIT_EXTERNAL_DIFF=./x git diff ~/.cache/openinterests/local-green",
+    "git grep -Ocp x -- ~/.cache/openinterests/local-green",
+    "git grep --open-files-in-pager=./x a ~/.cache/openinterests/local-green",
+    #: the security review of 645f368e: ANSI-C quoting, a glob of a word starting `local`, a `cd ..` out of a sibling
+    "cp r ~/.cache/openinterests/$'\\x6c'ocal-green/abc",
+    "cp r ~/.cache/openinterests/local*/abc",
+    "cd ~/.cache/openinterests/journeys && cd .. && cp /tmp/r l*n/abc",
 ]
 
 

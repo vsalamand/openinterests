@@ -287,6 +287,8 @@ RECEIPTS = ("The receipts under ~/.cache/openinterests/local-green are written b
 NAMES_RECEIPTS = re.compile(
     r"local[-_ ]?green|\bSTAMPS\b|\bstamp\s*\(|\breceipt_of\b|\.cache/openinterests/[^/\s'\"]*[*?\[$`]"
     r"|\.cache(?:/openinterests)?/?(?=$|[\s'\";&|)])|\.cache/[^\s'\"]*\.\.|\.\./[^\s'\"]*(?:local|[*?\[])")
+#: A `cd` INTO THE CACHE FOLDER, THEN A `cd` UP OUT OF IT (security review of 645f368e): the receipts' parent reached
+CD_UP = re.compile(r"\.cache/openinterests\b.*\b(?:cd|pushd)\s+[^;&|\n]*\.\.", re.S)
 #: WHAT ONLY READS, its output to the terminal or a pipe (a redirection is read apart)
 READS = {"ls", "cat", "head", "tail", "wc", "stat", "jq", "grep", "egrep", "fgrep", "rg", "file", "diff", "cmp",
          "sha256sum", "shasum", "du", "echo", "printf", "test", "[", "true", "false", "cd", "pushd", "popd", "realpath",
@@ -322,13 +324,16 @@ def _substitutions(command: str) -> list:
 
 
 def _writes_a_file(stage: list) -> bool:
-    """A redirection of this stage writes a file (`>`, `>>`, `>|`, `&>`, `2>`, `<>`), its target joined or next."""
+    """A redirection of this stage writes a file (`>`, `>>`, `>|`, `&>`, `2>`, `<>`), its target joined or next; a `>`
+    inside a word (`cat r>~/…`, stuck to the word before it: Opus review of 645f368e, 1) is one, in doubt."""
     for k, t in enumerate(stage):
         m = re.fullmatch(r"(?:\d*|&)(?:>>?|>\||<>)(.*)", t)
         if m:
             target = m.group(1) or (stage[k + 1] if k + 1 < len(stage) else "")
             if not HARMLESS.fullmatch(target):
                 return True
+        elif ">" in t:
+            return True
     return False
 
 
@@ -342,7 +347,8 @@ def _only_reads(stage: list) -> bool:
     if i is None:
         return False                                        # an assignment alone: its value used later, unread here
     name = stage[i].rsplit("/", 1)[-1]
-    if any(RUNS_OR_WRITES.match(t) for t in stage[i + 1:]):
+    #: A VARIABLE SET FOR THE PROGRAM (`GIT_PAGER=…`, `env GIT_EXTERNAL_DIFF=…`) may make it run another: in doubt, no
+    if any(re.match(r"\w+=", t) for t in stage[:i]) or any(RUNS_OR_WRITES.match(t) for t in stage[i + 1:]):
         return False
     if name == "find":
         return not FIND_WRITES & set(stage[i + 1:])
@@ -352,6 +358,9 @@ def _only_reads(stage: list) -> bool:
             if stage[j] not in FRONT:
                 return False
             j += FRONT[stage[j]]
+        #: `git grep -O<program>` runs it on the files found
+        if name == "git" and any(t.startswith(("-O", "--open-files")) for t in stage[j + 1:]):
+            return False
         return j < len(stage) and stage[j] in (GIT_READS if name == "git" else GH_READS)
     return name in READS
 
@@ -367,15 +376,17 @@ def receipts(command: str) -> "str | None":
         stages = None
     #: THE TEXT, AND ITS WORDS AS THE SHELL GIVES THEM, quotes and escapes removed (`local-gr""een`: security review of
     #: 30473537)
-    if not NAMES_RECEIPTS.search(command) and not any(NAMES_RECEIPTS.search(t) for s in stages or [] for t in s):
+    if not NAMES_RECEIPTS.search(command) and not CD_UP.search(command) \
+            and not any(NAMES_RECEIPTS.search(t) for s in stages or [] for t in s):
         return None
     if stages is None or any(NAMES_RECEIPTS.search(s) for s in _substitutions(command)):
         return RECEIPTS
-    inside = seen = False
+    inside = seen = cache = False
     for stage in stages:
         i = _program(stage)
-        inside = inside or (i is not None and stage[i] in ("cd", "pushd")
-                            and any(NAMES_RECEIPTS.search(t) for t in stage[i + 1:]))
+        moves = i is not None and stage[i] in ("cd", "pushd")
+        inside = inside or (moves and any(NAMES_RECEIPTS.search(t) or (cache and ".." in t) for t in stage[i + 1:]))
+        cache = cache or (moves and any(".cache" in t for t in stage[i + 1:]))
         named = inside or any(NAMES_RECEIPTS.search(t) for t in stage)
         seen = seen or named
         if named and not _only_reads(stage):

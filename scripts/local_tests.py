@@ -336,6 +336,12 @@ def readers_of(path: str) -> set:
     return out or {package}
 
 
+def _module_files(dotted: str, root: Path) -> list:
+    """The file of `src/` this dotted module name is: a module, or a package's `__init__.py`."""
+    base = "src/" + dotted.replace(".", "/")
+    return [p for p in (base + ".py", base + "/__init__.py") if (root / p).exists()]
+
+
 #: A TEST OF THE DELIVERY RULES SAYS SO ITSELF (`NAMES_FILES_AS_DATA = True` at its top): it names paths as data (the
 #: selector's links, a classification, a reserved list), never tests those files — it aims at nothing. Never a list of
 #: test files here, not even in a comment: the CI selection reads this file's text, and a test named in it was tied to
@@ -547,7 +553,12 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
     page through another test's scene (a red CI, 2026-11-25). In this repository (`tests_dir` left out), at least what
     the test files reaching a changed file through the helpers of `tests/` (`graphed`). A changed pinned reference
     (`tests/fixtures/**`): every reference test and `REFERENCE_GUARDS`, as CI plays them."""
-    picked = set() if tests_dir else graphed(paths, graph=graph)
+    #: A FILE OF `src/` THAT IS NO PYTHON IS SELECTED AS THE MODULES THAT READ IT (`readers_of`; Opus final review of
+    #: #1640, m-a, and Opus review of 645f368e, 3): their importers, their tests through the helpers of `tests/`
+    root = tests_dir.parent if tests_dir else ROOT
+    modules = list(paths) + sorted({m for p in paths if p.startswith("src/") and not p.endswith(".py")
+                                    for d in readers_of(p) for m in _module_files(d, root)})
+    picked = set() if tests_dir else graphed(modules, graph=graph)
     tests_dir = tests_dir or ROOT / "tests"
     picked |= {p for p in paths if re.fullmatch(r"tests/test_[^/]+\.py", p) and (ROOT / p).exists()}
     if any(p.startswith("tests/fixtures/") for p in paths):
@@ -568,20 +579,15 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
             stem = re.escape(name[:-3])
             named.append(re.compile(rf"^\s*(import {stem}\b|from {stem} import )", re.M))
     if named:
-        imports = [r for r in named if r.pattern.startswith("^")]
         for f in sorted(tests_dir.glob("test_*.py")):
-            text, names = f.read_text(errors="replace"), _names_of(f)
-            #: A TEST OF THE DELIVERY RULES (`AS_DATA`) names paths as data: concerned by its imports alone (Opus final
-            #: review of #1640, m-b: `deploy/update.sh` went from 1 to 4 files, an image from 0 to 3)
-            if AS_DATA in names[2]:
-                names, kept = (set(), names[1], names[2]), imports
-            else:
-                kept = named
-            #: ALSO A FULL PATH, A PATH IN PARTS, A DOTTED NAME, read on the syntax tree (#1641; review of M2, §3)
-            if any(r.search(text) for r in kept) or any(names_path(names, p) for p in read):
+            text = f.read_text(errors="replace")
+            #: ALSO A FULL PATH, A PATH IN PARTS, A DOTTED NAME, read on the syntax tree (#1641; review of M2, §3). A test
+            #: of the delivery rules (`AS_DATA`) stays concerned by the paths it names: it also reads files by them
+            #: (`.claude/settings.json`), so m-b of #1640's final review is not applied (Opus review of 645f368e, 2)
+            if any(r.search(text) for r in named) or any(names_path(_names_of(f), p) for p in read):
                 picked.add(f"tests/{f.name}")
     patterns = []
-    for p in paths:
+    for p in modules:
         m = re.fullmatch(r"src/(openinterests/.+)\.py", p)
         if not m:
             continue

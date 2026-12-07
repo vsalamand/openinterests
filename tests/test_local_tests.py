@@ -96,10 +96,20 @@ def test_a_data_file_of_src_concerns_the_tests_of_the_module_that_reads_it_not_i
     assert {Path(p).name for p in got} == {"test_reader.py", "test_reader_dotted.py"}
 
 
+@pytest.mark.parametrize("data,reader", [("src/openinterests/orders/plan.schema.json", "src/openinterests/orders/record.py"),
+                                         ("src/openinterests/market/binance_usdm.json",
+                                          "src/openinterests/market/binance.py")])
+def test_a_data_file_of_src_is_selected_as_the_module_that_reads_it(data, reader):
+    """Opus review of 645f368e, 3: the reader's own rule (its importers, and the tests reaching it through the helpers of
+    `tests/`), never less — a test reaching the data through another module of the package (`markets_sources`) is the
+    complete proof's, as for a change of the reader itself."""
+    assert set(L.concerned([reader])) <= set(L.concerned([data]))
+
+
 #: THE DATA FILES OF `src/` THE PACKAGE RULE TIED TO MOST OF THEIR PACKAGE'S TESTS (m-a: 148 and 141 on 7742495f). The
 #: signer's `index.html` (52) is tied by its name between quotes, which many tracked files bear: never narrowed here, a
 #: test reaching `LANDING / "index.html"` names it no other way
-DATA_FILES = [("src/openinterests/orders/plan.schema.json", 40), ("src/openinterests/market/binance_usdm.json", 40)]
+DATA_FILES = [("src/openinterests/orders/plan.schema.json", 60), ("src/openinterests/market/binance_usdm.json", 40)]
 
 
 @pytest.mark.parametrize("path,most", DATA_FILES)
@@ -108,18 +118,14 @@ def test_a_data_file_of_src_stays_targeted(path, most):
     assert 0 < len(got) <= most, len(got)
 
 
-def test_a_test_of_the_delivery_rules_is_concerned_by_its_imports_never_by_the_paths_it_names(tmp_path):
-    """Opus final review of #1640, m-b: `NAMES_FILES_AS_DATA` was read by `aimed_at` alone — a test of the delivery
-    rules, naming paths as data, still entered the selection of each path it names (`deploy/update.sh` from 1 to 4
-    files, an image from 0 to 3). It is concerned by what it imports, as any test."""
-    t = tmp_path / "tests"
-    t.mkdir()
-    (t / "test_rules.py").write_text(f'{L.AS_DATA} = True\nimport pr_says\n'
-                                     f'P = ("deploy/update.sh", "share.png", ROOT / "scripts" / "x.py", "{DELIVER}")\n')
-    (t / "test_rules_dotted.py").write_text(f'{L.AS_DATA} = True\nfrom scripts import pr_says as P\nX = "update.sh"\n')
-    for path in ("deploy/update.sh", "web/landing/assets/share.png", "scripts/x.py", DELIVER):
-        assert L.concerned([path], tests_dir=t) == [], path
-    assert L.concerned(["scripts/pr_says.py"], tests_dir=t) == ["tests/test_rules.py", "tests/test_rules_dotted.py"]
+def test_a_test_of_the_delivery_rules_stays_concerned_by_the_files_it_reads():
+    """Opus final review of #1640, m-b, NOT applied (Opus review of 645f368e, 2): a test of the delivery rules names
+    paths as data, but also reads files by their path — `tests/test_pr_says.py` reads `.claude/settings.json` (every
+    hook script reserved), `tests/test_selector_links.py` checks each of its links exists. Read by its imports alone, a
+    hook added without its reservation was stamped. `NAMES_FILES_AS_DATA` keeps it from aiming at a file (`aimed_at`),
+    never from being concerned by one; the cost is a few more files in a selection."""
+    assert "tests/test_pr_says.py" in L.concerned([".claude/settings.json"])
+    assert "tests/test_selector_links.py" in L.concerned(["scripts/machine/testnet_trial.py"])
 
 
 def test_a_unique_file_name_aims_at_its_file_never_a_shared_one_nor_a_test_of_the_rules(repo):
