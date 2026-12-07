@@ -84,7 +84,8 @@ sha256 4b064e45f8f36590cda5fbab848468dd5bab91c5c308ca4997550e4187d504f5
 
 - La chaîne de preuve : affirmation, observable, preuve, horodatage. La preuve est proportionnée au risque (skill
   `livraison`, §1).
-- Tout bug corrigé devient un test avant d'être corrigé.
+- Tout bug du capital ou d'un parcours essentiel devient un test avant d'être corrigé ; un cas rare de mise en page,
+  jamais : une limite (Vincent, 2026-12-07 : « N'optimise pas pour les edge cases » ; `scripts/test_impact_guard.py`).
 - Un mauvais résultat économique est un résultat, jamais une raison de modifier le protocole.
 - Une position par `(coin, hypothèse)` ; `UNKNOWN` n'est jamais `FLAT` ; la clé d'exécution n'est jamais la clé maître.
 - Aucun code sans son nom dans un texte qu'un humain lit : chaque étiquette (« R9 », « L4a-1 ») donne son nom
