@@ -24,8 +24,9 @@ pytestmark = [pytest.mark.render]
 #: THE BUDGET, measured on main at c71d0254 (2026-12-07) on this scene. Raise a figure only in the pull request that
 #: raises it, with its reason on the line.
 BUDGET = {
-    #: main c71d0254: 534,581 bytes — the page 115,025, `oi.js` 131,285, `lwc.js` 288,271 (three loads, the same)
-    "bytes": 535_000,
+    #: main c71d0254: 534,581 bytes — the page 115,025, `oi.js` 131,285, `lwc.js` 288,271 (three loads, the same);
+    #: main 200c1add with the page's own fetches counted (the pane's HTML, the view; review of #1654): 641,899
+    "bytes": 642_000,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     "requests": 14,
@@ -73,7 +74,8 @@ def measure(browser, s, tmp_path) -> dict:
 
     def got(resp):
         kind = resp.request.resource_type
-        if kind in ("document", "script"):
+        #: the page's own fetches too (the pane's HTML, the view): the Market data column arrives by them
+        if kind in ("document", "script") or kind in ("fetch", "xhr") and resp.url.startswith("http://127.0.0.1"):
             try:
                 sizes[resp.url] = len(resp.body())
             except Exception:                                       # a body the browser dropped: counted as none
