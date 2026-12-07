@@ -103,14 +103,17 @@ function oiTpo(cs, start, row) {
           vah: (r0 + va[1] + 1) * row, val: (r0 + va[0]) * row,
           ib: per[0] ? [Math.min(per[0][0], b[0]), Math.max(per[0][1], b[1])] : null}; }
 function oiKeyLevels(src, mark, conf, n) {
+  //: A GROUP UNDER 0.3 %% OF THE MARK FROM ITS FIRST PRICE, never chained; its level a real price, the one of its sources
+  //: nearest the Mark, which sets its side; a level on the Mark a resistance (review of eaa9ed4d: the mean moved a
+  //: level across the Mark, and one equal to it vanished)
   var g = [];
   src.filter(function (x) { return x && isFinite(x.price) && x.price > 0; }).sort(function (a, b) { return a.price - b.price; })
     .forEach(function (x) { var q = g[g.length - 1];
-      if (q && Math.abs(x.price - q.ps[q.ps.length - 1]) / mark < conf) { q.ps.push(x.price); q.names.push(x.name); }
+      if (q && Math.abs(x.price - q.ps[0]) / mark < conf) { q.ps.push(x.price); q.names.push(x.name); }
       else g.push({ps: [x.price], names: [x.name]}); });
-  var lv = g.map(function (q) { return {price: q.ps.reduce(function (a, x) { return a + x; }, 0) / q.ps.length,
+  var lv = g.map(function (q) { return {price: q.ps.reduce(function (a, x) { return Math.abs(x - mark) < Math.abs(a - mark) ? x : a; }),
                                         names: q.names, conf: q.names.length > 1}; });
-  return {above: lv.filter(function (l) { return l.price > mark; }).slice(0, n),
+  return {above: lv.filter(function (l) { return l.price >= mark; }).slice(0, n),
           below: lv.filter(function (l) { return l.price < mark; }).reverse().slice(0, n)}; }
 function oiSessions(cs, sec) {
   var by = {};
@@ -306,7 +309,9 @@ function oiInd3(c) {
     c.timeScale().subscribeVisibleLogicalRangeChange(function () { var o = oiI3On(); if (!(o.vr || o.svp || o.tpo)) return;
       clearTimeout(c.oiI3D); c.oiI3D = setTimeout(function () { oiI3Range(c); }, 250); });
     c.oiI3T = setInterval(function () { if ((window.oiCharts || []).indexOf(c) < 0) return clearInterval(c.oiI3T);
-      var o = oiI3On(); if (o.vr || o.svp || o.tpo) oiI3Range(c); }, 60000); }
+      //: KEY LEVELS TOO (review of eaa9ed4d: read once per chart, PDH never rolled over at UTC midnight, nor the three
+      //: each side followed the Mark)
+      var o = oiI3On(); if (o.vr || o.svp || o.tpo) oiI3Range(c); if (o.kl) oiI3Keys(c); }, 60000); }
   oiI3Range(c);
   if (on.kl) { if (!c.oiI3.kl) oiI3Keys(c); } else c.oiI3.kl = null;
   oiI3Rsi(c, !!on.rsi);

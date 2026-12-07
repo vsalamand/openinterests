@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from datetime import datetime, timezone
 from decimal import Decimal as D
 
 import pytest
@@ -78,8 +79,8 @@ def test_key_levels_three_on_each_side_of_the_mark_two_within_0_3_percent_one_le
     src = [{"name": n, "price": p} for n, p in (("PDH", 10.5), ("POC 5D", 10.52), ("VAH 5D", 10.8), ("PWH", 11),
                                                 ("X", 11.5), ("VAL 5D", 9.8), ("PDL", 9.5), ("PWL", 9))]
     got = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src), ci.CONFLUENCE))
-    assert [(x["names"], round(x["price"], 6), x["conf"]) for x in got["above"]] == \
-        [(["PDH", "POC 5D"], 10.51, True), (["VAH 5D"], 10.8, False), (["PWH"], 11, False)]
+    assert [(x["names"], x["price"], x["conf"]) for x in got["above"]] == \
+        [(["PDH", "POC 5D"], 10.5, True), (["VAH 5D"], 10.8, False), (["PWH"], 11, False)]
     assert [x["names"] for x in got["below"]] == [["VAL 5D"], ["PDL"], ["PWL"]]
     #: 0.3 % of the Mark apart and more: two levels
     far = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src[:1] + [{"name": "Y", "price": 10.531}]), ci.CONFLUENCE))
@@ -90,7 +91,34 @@ def test_key_levels_three_on_each_side_of_the_mark_two_within_0_3_percent_one_le
 LISTED = [{"universe": [{"name": "AVAX", "szDecimals": 2}]}, [{"midPx": "10.5"}]]
 
 
-def test_key_levels_take_the_previous_day_and_week_from_the_key_level_matrix(tmp_path, sdk_types):
+def test_a_merged_level_keeps_its_source_nearest_the_mark_and_the_mark_on_it_keeps_it_shown():
+    #: the Mark on PDH, VAL 5D 0.2 % under it: one level, at the Mark, never the mean; POC 5D 0.4 % from the group's
+    #: first price, its own level though 0.2 % from PDH; three 0.2 % apart: two groups, never one chain
+    src = [{"name": "PDH", "price": 10}, {"name": "POC 5D", "price": 10.02}, {"name": "VAL 5D", "price": 9.98}]
+    got = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src), ci.CONFLUENCE))
+    assert [(x["names"], x["price"]) for x in got["above"]] == [(["VAL 5D", "PDH"], 10), (["POC 5D"], 10.02)]
+    assert [(x["names"], x["price"]) for x in got["below"]] == []
+    chain = [{"name": n, "price": p} for n, p in (("A", 11), ("B", 11.02), ("C", 11.04))]
+    assert len(run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(chain), ci.CONFLUENCE))["above"]) == 2
+
+
+def test_at_01_00_utc_the_previous_day_is_yesterday_and_on_monday_the_previous_week_last_week():
+    day = 86_400_000
+    monday = 1_796_601_600_000                             # 2026-12-07 00:00 UTC, a Monday
+    assert datetime.fromtimestamp(monday / 1000, timezone.utc).strftime("%a %H:%M") == "Mon 00:00"
+    at = monday + day + 3_600_000                          # Tuesday 2026-12-08, 01:00 UTC
+    daily = [dict(t=monday - (14 - i) * day, o=D(10), h=D(20 + i), l=D(10 - i / D(10)), c=D(10)) for i in range(16)]
+    got = {x["name"]: D(x["price"]) for x in levels.key_levels(daily, [], at_ms=at)}
+    #: yesterday, Monday 7 (i = 14): never Sunday 6 as the matrix's last closed 4h candle gives until 04:00
+    assert (got["PDH"], got["PDL"]) == (D(34), D("8.6"))
+    #: last week, Monday 30 Nov to Sunday 6 Dec (i = 7 to 13)
+    assert (got["PWH"], got["PWL"]) == (D(33), D("8.7"))
+    at = monday + 3_600_000                                # Monday 01:00: last week is closed, yesterday Sunday
+    got = {x["name"]: D(x["price"]) for x in levels.key_levels(daily, [], at_ms=at)}
+    assert (got["PDH"], got["PWH"], got["PWL"]) == (D(33), D(33), D("8.7"))
+
+
+def test_the_key_levels_request_answers_the_previous_utc_day_s_and_week_s_highs_and_lows(tmp_path, sdk_types):
     s = scene(tmp_path)
     now = s.now_ms()
 
@@ -109,10 +137,10 @@ def test_key_levels_take_the_previous_day_and_week_from_the_key_level_matrix(tmp
     def rows(iv, step):
         return [dict(t=x["t"], o=D(x["o"]), h=D(x["h"]), l=D(x["l"]), c=D(x["c"])) for x in bars(iv, 60, step)
                 if x["t"] >= (now - (20 if iv == "1d" else 60) * step) // step * step]
-    m = levels.matrix(rows("1d", 86_400_000), rows("4h", 14_400_000), at_ms=now)
-    want = {"PDH": m["Daily"]["prev_high"], "PDL": m["Daily"]["prev_low"], "PWH": m["Weekly"]["prev_high"],
-            "PWL": m["Weekly"]["prev_low"]}
-    assert {x["name"]: D(x["price"]) for x in got["key_levels"]} == {n: c["value"] for n, c in want.items()}
+    yesterday = [x for x in rows("1d", 86_400_000) if x["t"] == now // 86_400_000 * 86_400_000 - 86_400_000]
+    got = {x["name"]: D(x["price"]) for x in got["key_levels"]}
+    assert set(got) == {"PDH", "PDL", "PWH", "PWL"}
+    assert (got["PDH"], got["PDL"]) == (yesterday[0]["h"], yesterday[0]["l"])
 
 
 def test_key_levels_of_a_coin_the_market_does_not_list_read_no_candle(tmp_path, sdk_types):
