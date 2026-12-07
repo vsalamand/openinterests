@@ -1,0 +1,101 @@
+"""THE ASSET PAGE STAYS FAST (Vincent, 2026-12-07: « le temps de chargement de la page. Je veux que ça reste ultra
+rapide »; framing 88, the asset page for deciding a trade, §9, « Contrainte de Vincent »): before the Market data column
+and the chart's indicators arrive, a guard on what the page costs to open, measured on a fixed scene.
+
+Two figures, deterministic on that scene, each held to its budget:
+- the page's weight: the HTML and the scripts the browser receives (bytes of their bodies);
+- the requests made before the chart is drawn (the document included).
+
+A change that raises either fails here until the budget below is raised in its pull request, with its reason beside the
+figure. Time itself is measured in each pull request's proof (median of ten loads), not here: a time on a shared machine
+is never deterministic."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+pytestmark = [pytest.mark.render]
+
+#: THE BUDGET, measured on main at c71d0254 (2026-12-07) on this scene. Raise a figure only in the pull request that
+#: raises it, with its reason on the line.
+BUDGET = {
+    #: main c71d0254: 534,581 bytes — the page 115,025, `oi.js` 131,285, `lwc.js` 288,271 (three loads, the same);
+    #: main 200c1add with the page's own fetches counted (the pane's HTML, the view; review of #1654): 641,899
+    "bytes": 642_000,
+    #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
+    #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
+    "requests": 14,
+}
+
+#: THE INSTANT THE CHART IS DRAWN: the first frame whose series holds candles (`chart.py`, `oiChart.oiSeries`)
+DRAWN = """(function t(){var e=document.querySelector('#oichart'),c=e&&e.oiChart;
+  if(c&&c.oiSeries&&c.oiSeries.data().length){window.oiDrawnAt=performance.now();return;}requestAnimationFrame(t);})();"""
+
+
+def _candles(end_ms: int, interval_ms: int) -> list:
+    """Hyperliquid's candles as `candleSnapshot` serves them: 300 of the interval asked, a fixed walk."""
+    out = []
+    for i in range(300):
+        x = 10 + (i % 11) * 0.05
+        t = end_ms - (300 - i) * interval_ms
+        out.append({"t": t, "T": t + interval_ms - 1, "o": f"{x:.3f}", "c": f"{x + 0.02:.3f}", "h": f"{x + 0.06:.3f}",
+                    "l": f"{x - 0.05:.3f}", "v": "1200", "n": 1, "s": "AVAX", "i": "4h"})
+    return out
+
+
+UNIT_MS = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000, "1w": 604_800_000}
+
+
+def measure(browser, s, tmp_path) -> dict:
+    """The page opened once on the scene: its HTML and scripts' bytes, its requests before the chart is drawn. Every
+    request outside the desk answered at once and the same way (candles fixed, the rest an empty 404), none left to
+    the network."""
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 800}, service_workers="block")
+    p.add_init_script("window.WebSocket=function(){throw Error('offline')};" + DRAWN)
+    end = s.now_ms()
+
+    def outside(r):
+        try:
+            body = json.loads(r.request.post_data or "")
+        except ValueError:
+            body = None
+        req = body.get("req") if isinstance(body, dict) and body.get("type") == "candleSnapshot" else None
+        if isinstance(req, dict) and req.get("interval") in UNIT_MS:
+            return r.fulfill(json=_candles(end, UNIT_MS[req["interval"]]))
+        return r.fulfill(status=404, body="")
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), outside)
+    sizes = {}
+
+    def got(resp):
+        kind = resp.request.resource_type
+        #: the page's own fetches too (the pane's HTML, the view): the Market data column arrives by them
+        if kind in ("document", "script") or kind in ("fetch", "xhr") and resp.url.startswith("http://127.0.0.1"):
+            try:
+                sizes[resp.url] = len(resp.body())
+            except Exception:                                       # a body the browser dropped: counted as none
+                sizes.setdefault(resp.url, 0)
+    p.on("response", got)
+    p.goto(srv.url())
+    p.wait_for_function("window.oiDrawnAt", timeout=10_000)
+    p.wait_for_load_state("networkidle")
+    before = p.evaluate("""() => performance.getEntriesByType('resource')
+        .filter(e => e.startTime <= window.oiDrawnAt).map(e => e.name)""")
+    p.close()
+    srv.server.shutdown()
+    return {"bytes": sum(sizes.values()), "requests": 1 + len(before), "seen": sorted(before),
+            "files": {re.sub(r"^https?://[^/]+", "", u): n for u, n in sizes.items()}}
+
+
+def test_the_asset_page_s_weight_and_requests_before_the_chart_stay_within_their_budget(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    got = measure(browser, s, tmp_path)
+    said = json.dumps(got, indent=1)
+    assert got["bytes"] <= BUDGET["bytes"], f"the page weighs {got['bytes']} bytes, its budget {BUDGET['bytes']}\n{said}"
+    assert got["requests"] <= BUDGET["requests"], (f"{got['requests']} requests before the chart is drawn, its budget "
+                                                   f"{BUDGET['requests']}\n{said}")
