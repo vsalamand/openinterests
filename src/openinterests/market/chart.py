@@ -332,20 +332,27 @@ function oiTriggerLines(c, L, t, bars, tfs) {
 //: Previous low »): the orders' names (`oiHeldNames`) and the levels' (`oiNamed`) spaced together, each from its own
 //: place (`data-y`), the lower pushed down
 function oiSpaceNames(el) {
-  var last = -99;
+  var last = -99, logo = oiLogoBox(el);
   //: NEVER OVER THE LIBRARY'S MARK (the ergonomics review of 0735e332: « Liquidation » and « Entry », low in the frame,
   //: laid over it, bottom left): a name whose box meets the mark starts after it, at its own line — as the names at the
   //: lower edge (`oiHeldNames`, 52 px)
-  var g = el.querySelector("#tv-attr-logo"), er = el.getBoundingClientRect(), gr = g ? g.getBoundingClientRect() : null;
-  if (gr && !gr.width) gr = null;
   [].slice.call(el.querySelectorAll(".oiheld,.oinamed")).filter(function (t) { return !t.hidden && t.dataset.y !== undefined; })
     .sort(function (a, b) { return a.dataset.y - b.dataset.y; })
     .forEach(function (t) { var top = Math.max(+t.dataset.y, last + 16); last = top; t.style.top = top + "px";
       //: every name starts at 8 px, left of the mark's right side
-      var clash = gr && top < gr.bottom - er.top && top + t.offsetHeight > gr.top - er.top;
-      if (clash) { t.dataset.logo = "1"; t.style.left = Math.round(gr.right - er.left + 7) + "px"; }
+      if (oiOnLogo(logo, top, t.offsetHeight)) { t.dataset.logo = "1"; t.style.left = logo.right + "px"; }
       else if (t.dataset.logo) { delete t.dataset.logo; t.style.left = "8px"; } });
 }
+//: THE LIBRARY'S MARK, bottom left, in its chart's own pixels, 3 px kept clear around it (the delta ergonomics review of
+//: df1dc054: « Entry » edge to edge on top of it); `right`, where a name or a handle moved off it starts — none on a chart
+//: without it
+function oiLogoBox(el) {
+  var g = el.querySelector("#tv-attr-logo"), r = g ? g.getBoundingClientRect() : null;
+  if (!r || !r.width) return null;
+  var e = el.getBoundingClientRect();
+  return {top: r.top - e.top - 3, bottom: r.bottom - e.top + 3, right: Math.round(r.right - e.left + 7)};
+}
+function oiOnLogo(box, top, h) { return !!box && top < box.bottom && top + h > box.top; }
 //: NAMED IN THE CHART, NEVER IN THE PRICE COLUMN (timeframe mandate §2, checkpoint A): a configuration's B and C on the
 //: charts of a shorter unit, the trigger's level on its own — a dashed line, its name at its price on the left
 function oiNamed(el, c, s, t, tfs) {
@@ -447,9 +454,11 @@ function oiHeldNames(el, c, s, xs) {
     //: A LINE THE SCALE GIVES NO COORDINATE, NAMED ON ITS SIDE OF THE FRAME (framing 88, B7, the adverse review's finding
     //: « every real line has its edge name »): above or under the price at the frame's middle — ONLY WHILE THE SCALE GIVES
     //: THAT PRICE (code review of 3e839bc3: a scale not ready sent the entry and the stop to an edge by the last close);
-    //: a scale without value names no line
-    var mid = pane ? s.coordinateToPrice(pane / 2) : null;
-    function side(y, px) { return y !== null ? (y < 0 ? "up" : y > pane ? "down" : null) : mid === null ? null : px > mid ? "up" : "down"; }
+    //: a scale without value names no line — AND ONLY A PRICE OVER THE FRAME'S TOP OR UNDER ITS BOTTOM (code review of
+    //: df1dc054: a price inside the frame was sent to an edge by the middle's)
+    var hiPx = pane ? s.coordinateToPrice(0) : null, loPx = pane ? s.coordinateToPrice(pane) : null;
+    function side(y, px) { if (y !== null) return y < 0 ? "up" : y > pane ? "down" : null;
+      return hiPx === null || loPx === null ? null : px > hiPx ? "up" : px < loPx ? "down" : null; }
     xs.map(function (x, k) { var o = (window.oiHeldOverride || {})[x.key];
       return {k: k, y: s.priceToCoordinate(o && o.price ? o.price : x.price)}; })
       .sort(function (a, b) { return (a.y === null ? 1e9 : a.y) - (b.y === null ? 1e9 : b.y); })
@@ -487,13 +496,16 @@ function oiHeldNames(el, c, s, xs) {
     //: THE HANDLE ON THE LEFT, BESIDE ITS LINE'S NAME (Vincent, 2026-12-06: « poignées de drag ordre à gauche sans conflit
     //: axe droit »): on its line at the pane's left edge, its name after it (mock-up 1796555864-7b22, C2) — never by the
     //: price axis, whose own gesture is the scale's
+    //: — AFTER THE LIBRARY'S MARK when its line runs by it (code review of df1dc054), its name after it
+    var logo = oiLogoBox(el);
     grips.forEach(function (grip) { var k = grip.dataset.k, st = c.oiHeld && c.oiHeld[k];
       var gy = st ? s.priceToCoordinate(st.options().price) : null;
       grip.hidden = !(window.oiGrip && window.oiGrip(c, k)) || gy === null || gy < 8 || gy > pane - 8;
       if (grip.hidden) return;
       var tag = null; xs.forEach(function (x, j) { if (x.key === k && !tags[j].hidden && !tags[j].dataset.edge) tag = tags[j]; });
-      grip.style.top = Math.round(gy - 7) + "px"; grip.style.left = "8px";
-      if (tag) tag.style.left = Math.max(40, parseFloat(tag.style.left) || 0) + "px"; }); }
+      var gl = oiOnLogo(logo, gy - 7, 14) ? logo.right : 8;
+      grip.style.top = Math.round(gy - 7) + "px"; grip.style.left = gl + "px";
+      if (tag) tag.style.left = Math.max(gl + 32, parseFloat(tag.style.left) || 0) + "px"; }); }
   //: WHERE A LINE'S HANDLE IS (its centre, in the chart's own pixels) — none while it is not shown: what a finger takes
   c.oiGripAt = function (k) { var g = grips.filter(function (x) { return x.dataset.k === k; })[0];
     return g && !g.hidden ? {x: g.offsetLeft + 13, y: g.offsetTop + 7} : null; };
@@ -603,21 +615,18 @@ function oiDrawChart(el, p, o) {
       //: and .0951, 73 px with it at .10411): a level joins the frame only while the candles keep %(fit_pct)d % of it
       //: (`oiFitLevels`), the nearest first; a farther one is named at the frame's edge. The cards' pictures, which
       //: nobody scrolls, keep every level (grouped validation, 2026-10-15)
-      function fitted(xs) { var lo = r.priceRange.minValue, hi = r.priceRange.maxValue;
-        (c.oiEdges ? oiFitLevels(lo, hi, xs, c.oiFit) : xs).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
+      function fitted(xs, entry) { var lo = r.priceRange.minValue, hi = r.priceRange.maxValue;
+        (c.oiEdges ? oiFitPlan(lo, hi, xs, entry, c.oiFit) : xs).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
         return framed(lo, hi); }
       //: EVERY LINE OF A PREPARATION IN THE FRAME, its prices not all set yet (2026-11-03: a Target off the chart)
       if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return framed(r.priceRange.minValue, r.priceRange.maxValue);
         return fitted(oiShownHeld(pp.held).map(function (l) { return l.price; })); }
       var tg = pp.target_rule ? pp.stop : pp.target, xs = [tg, pp.stop];
-      //: THE ENTRY A LEVEL OF THE ASSET PAGE'S FRAME AS ITS STOP (the ergonomics review of 0735e332: over flat candles the
-      //: entry stayed out of the frame, the stop in, the frame weighing only the stop and the Target)
-      if (c.oiEdges) xs.push(pp.entry);
       (web && p.keys || []).forEach(function (k) { xs.push(k.price); });
       //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
       ((web && p.trigger && p.trigger.named) || []).forEach(function (k) {
         if (k.kind === "trigger" && (k.awaited || k.tf_s === (p.tf_s || H4))) xs.push(k.price); });
-      return fitted(xs); }});
+      return fitted(xs, oiFrameEntry(c, pp)); }});
   c.oiEdges = !!(web && p.legend);
   //: THE SHARE OF THE PANE THE FRAME IS MEASURED ON, TAKEN WHEN THE CHART IS DRAWN (code review of 3e839bc3: read live,
   //: a crosshair move whose candle wrapped the legend raised its margin and a level near the threshold went in and out
@@ -775,8 +784,8 @@ function oiDrawChart(el, p, o) {
   //: density. The history before is one scroll away; the frame is every candle in view, as any chart
   var recent = %(frames)s[tfs] || %(framed)d;
   var shown = p.shown || (small ? 30 : web ? oiOpenedOn(p.bars, recent, Math.floor((el.clientWidth || 0) / %(bar_px)d),
-                                                        oiPlanPrices(p).concat(c.oiEdges ? [p.entry] : []),
-                                                        c.oiEdges ? c.oiFit : null) : %(framed)d);
+                                                        oiPlanPrices(p), c.oiEdges ? c.oiFit : null,
+                                                        oiFrameEntry(c, p)) : %(framed)d);
   //: NEVER BEFORE THE FIRST CANDLE (2026-10-06: BTC drawn squeezed to the right)
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
@@ -785,15 +794,31 @@ function oiDrawChart(el, p, o) {
 //: the price range of that window and of the plan's `extra` prices, `most` at most
 //: — `fit` (the asset's page: the share of its pane its frame is measured on, `c.oiFit`, the same as its frame's; null
 //: elsewhere): only the levels its frame takes (`oiFitLevels`): a far Target no longer opens the chart on more history
-//: than its candles' own range calls for
-function oiOpenedOn(bars, k, most, extra, fit) {
+//: than its candles' own range calls for; `entry`, the one its frame weighs (`oiFrameEntry`), by the same rule
+function oiOpenedOn(bars, k, most, extra, fit, entry) {
   var n = bars.length, lo = Infinity, hi = -Infinity, i;
   if (most <= k || n <= k) return Math.max(k, Math.min(most, n));
   for (i = n - k; i < n; i++) { hi = Math.max(hi, bars[i].high); lo = Math.min(lo, bars[i].low); }
-  (fit !== null && fit !== undefined ? oiFitLevels(lo, hi, extra || [], fit) : extra || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
+  (fit !== null && fit !== undefined ? oiFitPlan(lo, hi, extra || [], entry, fit) : extra || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
   var count = k;
   for (i = n - k - 1; i >= 0 && count < most && bars[i].low <= hi && bars[i].high >= lo; i--) count++;
   return count;
+}
+//: THE ENTRY AN ASSET PAGE'S FRAME WEIGHS, ONCE A STOP IS SET (the ergonomics review of 0735e332: over flat candles the
+//: entry stayed out of the frame, the stop in, the frame weighing only the stop and the Target): the one its plan's box
+//: draws (`e0`, `boxes`) — the entry applied on the page (`oiPlanEntryAt`), else the payload's; none elsewhere
+function oiFrameEntry(c, p) {
+  if (!c.oiEdges || p.stop === null) return null;
+  return window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
+}
+//: THE PLAN'S LEVELS A FRAME TAKES, ITS STOP BEFORE ITS ENTRY (code review of df1dc054: on a losing position the entry,
+//: nearer to the candles, was kept first and pushed the stop out): the levels as `oiFitLevels` keeps them, then the
+//: entry only while it costs none of them
+function oiFitPlan(lo, hi, xs, entry, room) {
+  var base = oiFitLevels(lo, hi, xs, room);
+  if (!(typeof entry === "number" && isFinite(entry) && entry > 0)) return base;
+  var all = oiFitLevels(lo, hi, xs.concat([entry]), room);
+  return base.every(function (x) { return all.indexOf(x) >= 0; }) ? all : base;
 }
 //: THE LEVELS A FRAME TAKES BESIDE ITS CANDLES (2026-12-06): from the nearest to the candles' range `lo`–`hi` outwards,
 //: each one kept while the candles still fill %(fit_pct)d % of the PANE — `room`, the share of the pane the price

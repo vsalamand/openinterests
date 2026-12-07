@@ -429,9 +429,12 @@ def test_on_a_phone_a_crosshair_move_that_wraps_the_legend_leaves_the_frame_as_i
 
 
 #: THE NAMES OVER THE LIBRARY'S MARK (`a#tv-attr-logo`, bottom left): [text, name's box, mark's box], each intersecting it
-ON_LOGO = """() => {const g=document.querySelector('#oichart #tv-attr-logo');if(!g)return 'no logo';const b=g.getBoundingClientRect();
-  return [...document.querySelectorAll('#oichart .oiheld,#oichart .oiaim,#oichart .oinamed')].filter(t=>!t.hidden)
-    .map(t=>[t.textContent,t.getBoundingClientRect()]).filter(([,r])=>r.left<b.right&&r.right>b.left&&r.top<b.bottom&&r.bottom>b.top)
+#: — a line's handle (`.oigrip`) too; each kept 2 px apart from the mark (the delta ergonomics review of df1dc054: « Entry »
+#: edge to edge on top of it)
+ON_LOGO = """() => {const g=document.querySelector('#oichart #tv-attr-logo');if(!g)return 'no logo';const b=g.getBoundingClientRect(),m=2;
+  return [...document.querySelectorAll('#oichart .oiheld,#oichart .oiaim,#oichart .oinamed,#oichart .oigrip')].filter(t=>!t.hidden)
+    .map(t=>[t.textContent||t.className,t.getBoundingClientRect()])
+    .filter(([,r])=>r.left<b.right+m&&r.right>b.left-m&&r.top<b.bottom+m&&r.bottom>b.top-m)
     .map(([n,r])=>[n,[r.left,r.top,r.right,r.bottom],[b.left,b.top,b.right,b.bottom]]);}"""
 
 
@@ -443,6 +446,50 @@ def test_no_line_s_name_lies_over_the_library_s_mark(browser, width, height, hou
     whose box meets the mark's starts after it, at its own line."""
     p, _ = _open(browser, width, height, plan=ENA_1H, hourly=hourly)
     assert p.evaluate(ON_LOGO) == []
+    p.close()
+
+
+@pytest.mark.parametrize("width,height", [(1280, 680), (400, 760)])
+def test_the_stop_s_handle_never_lies_over_the_library_s_mark(browser, width, height):
+    """The code review of df1dc054 (`chart.py`, `oiHeldNames`, the handles): the stop's handle sits at the pane's left
+    edge on its line — the price axis dragged so that the line runs by the library's mark, the handle lay over it. It
+    starts after the mark, its name after it."""
+    p, _ = _open(browser, width, height, plan=ENA_1H, hourly={"wick": False})
+    p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,s=c.oiSeries,h=c.paneSize().height,
+      g=document.querySelector('#oichart #tv-attr-logo').getBoundingClientRect(),r=c.chartElement().getBoundingClientRect(),
+      m=s.priceScale().options().scaleMargins,ly=(g.top+g.bottom)/2-r.top,top=.0928,
+      bottom=top-(top-.08645)*h*(1-m.top-m.bottom)/(ly-m.top*h);
+      s.priceScale().setVisibleRange({from:bottom,to:top});}""")
+    p.wait_for_timeout(400)
+    #: THE STOP'S LINE AT THE MARK'S HEIGHT
+    gap = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,
+      g=document.querySelector('#oichart #tv-attr-logo').getBoundingClientRect(),r=c.chartElement().getBoundingClientRect();
+      return Math.abs(c.oiSeries.priceToCoordinate(.08645)-((g.top+g.bottom)/2-r.top));}""")
+    assert gap < 4, gap
+    grip = p.evaluate("(() => { const g = document.querySelector('#oichart .oigrip[data-k=Stop]'); return !!g && !g.hidden; })()")
+    assert grip
+    assert p.evaluate(ON_LOGO) == []
+    p.close()
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_a_losing_position_s_entry_never_pushes_its_stop_out_of_the_frame(browser, short):
+    """The code review of df1dc054 (`chart.py`, the frame's levels kept nearest first): on a losing position the entry,
+    nearer to the candles than the stop, was kept first, and the stop then failed the quarter — the stop out of the
+    frame, the entry in. The stop first: the entry joins only while the stop stays with it. Over the flat candles
+    (.087–.0928): the stop alone keeps 45 % of the range, the entry alone 61 %, both 35 % (under 25 / .68)."""
+    plan = (".0833", ".0998", ".03", ".13") if short else (".0965", ".08", ".19067", ".06")
+    p, _ = _open(browser, 1280, 680, short=short, plan=plan, hourly={"wick": False})
+    y, h = p.evaluate("""(x) => {const c=document.getElementById('oichart').oiChart;
+      return [c.oiSeries.priceToCoordinate(x),c.paneSize().height];}""", float(plan[1]))
+    assert 0 <= y <= h, (y, h)
+    edges = p.evaluate(EDGES)
+    assert not [e for e in edges if e[1].startswith("Stop")], edges
+    #: THE ENTRY OUT OF THE FRAME, NAMED AT ITS EDGE WITH ITS PRICE: under the candles on a short, over them on a long
+    assert ["down" if short else "up", "Entry " + p.evaluate(f"oiPrice({plan[0]})")] in edges, edges
+    assert p.evaluate(UNNAMED) == []
+    v = p.evaluate(VIEW)
+    assert v["candlesPx"] >= v["h"] * 0.25, v
     p.close()
 
 
@@ -507,6 +554,32 @@ def test_a_line_whose_coordinate_is_null_is_named_at_the_edge_on_its_side(browse
       s.priceToCoordinate=x=>x===.19067||x===.073935?null:f(x);c.oiPlaceNames();}""")
     edges = p.evaluate(EDGES)
     assert ["up", "Target $0.19067"] in edges and ["down", "Liquidation $0.073935"] in edges, edges
+    p.close()
+
+
+def test_a_line_whose_coordinate_is_null_inside_the_frame_is_named_at_no_edge(browser):
+    """The code review of df1dc054 (`chart.py`, `side`): a line without coordinate was sent to an edge by the price at the
+    frame's middle, its price inside the frame or not. Named at an edge only when its price is over the frame's top or
+    under its bottom."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly=True)
+    p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,s=c.oiSeries,f=s.priceToCoordinate.bind(s);
+      s.priceToCoordinate=x=>x===.084228||x===.08645?null:f(x);c.oiPlaceNames();}""")
+    edges = p.evaluate(EDGES)
+    assert not [e for e in edges if e[1].startswith(("Entry", "Stop"))], edges
+    assert ["up", "Target $0.19067"] in edges, edges
+    p.close()
+
+
+def test_the_entry_the_frame_weighs_is_the_one_the_chart_draws(browser):
+    """The code review of df1dc054: the frame weighed the payload's entry, the plan's box the entry applied on the page
+    (`window.oiPlanEntryAt`, kept across a timeframe switch). One entry on both: the one drawn."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly={"wick": False})
+    p.evaluate("""() => {window.oiPlanEntryAt=.0815;const c=document.getElementById('oichart').oiChart;
+      c.oiSeries.priceScale().applyOptions({autoScale:true});c.oiReplan(c.oiP);}""")
+    p.wait_for_timeout(300)
+    y, h = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart;
+      return [c.oiSeries.priceToCoordinate(.0815),c.paneSize().height];}""")
+    assert 0 <= y <= h, (y, h)
     p.close()
 
 
