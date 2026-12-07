@@ -2760,6 +2760,17 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .indl{display:flex;gap:12px;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
 .cpop[data-of=oiind]{width:220px}.cpop [data-ema] b{color:var(--oi-up);visibility:hidden}
 .cpop [data-ema][aria-pressed=true] b{visibility:visible}
+/* FRAMING 88, LOT 3: the profiles, Key levels and RSI in the menu after a rule; each a legend line, TradingView's */
+.cpop[data-of=oiind]{width:280px}.cpop [data-i3] b{color:var(--oi-up);visibility:hidden}.cpop [data-i3][aria-pressed=true] b{visibility:visible}
+.cpop .msep{display:block;height:1px;margin:4px 10px;background:var(--oi-line)}
+.ohlc .ilg{display:flex;align-items:center;gap:6px;margin-top:3px;white-space:nowrap}.ohlc .ilg span{color:var(--oi-text)}
+.ohlc .ilg em{font-style:normal}.ohlc .ilg.off span,.ohlc .ilg.off em{opacity:.45}
+.ohlc .ilg button{pointer-events:auto;display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;border:0;
+ border-radius:4px;background:none;color:var(--oi-sub);cursor:pointer;padding:0}.ohlc .ilg button:hover{background:var(--oi-raise);color:var(--oi-text)}
+.ohlc .ilg svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}.ohlc .iset{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+.ohlc.rlg{top:0;left:12px}.ohlc.rlg .rv{color:#7E57C2}
+.pna{position:absolute;z-index:3;right:90px;top:45%;color:var(--oi-sub);font-size:var(--oi-fs-sm);pointer-events:none}
+.mdc[data-t=rsi]{cursor:pointer}
 @media (max-width:899px){.tfrow{padding:0 16px}.tfrow .tfbar{padding:0}}
 /* THE TERMINAL (framing 74, lot 1; Vincent, 2026-11-27: « les blocs fixes, chacun défilant en lui-même, comme un
    terminal »): on a desktop the page fits the window — the top bar, then the list on the left (from 1 180 px), the

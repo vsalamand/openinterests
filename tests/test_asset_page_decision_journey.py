@@ -22,11 +22,11 @@ UNIT_MS = {tf: s * 1000 for _g, xs in market_page.INTERVALS for _l, tf, s, _w in
 REFUSED = "3m"
 
 
-def _open(browser, srv, end, width, height):
+def _open(browser, srv, end, width, height, init=""):
     p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
-    p.add_init_script("window.WebSocket=function(){throw Error('offline')};"
+    p.add_init_script(init + "window.WebSocket=function(){throw Error('offline')};"
                       "try{localStorage.removeItem('oi.tf');localStorage.removeItem('oi.ct');}catch(e){}")
 
     def outside(r):
@@ -60,6 +60,36 @@ def test_each_interval_of_the_list_loads_its_candles_or_says_not_available(tmp_p
                 continue
             p.wait_for_function(f"document.querySelector('#oichart').oiChart.oiTfS==={sec}", timeout=5_000)
             assert p.inner_text("#oitf button.on") == label, tf
+    assert not errors, errors
+    srv.server.shutdown()
+
+
+def test_the_volume_profile_draws_the_poc_and_value_area_computed_on_the_candles_it_read(tmp_path, sdk_types, browser):
+    """Framing 88, lot 3 (R6: « rendu réel » proved nothing): the VRVP on, its POC, VAH and VAL drawn at the prices the
+    profile gives on the very candles served for the visible range — the POC's line red on the pane itself."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    end = s.now_ms()
+    p, errors = _open(browser, srv, end, 1440, 900, init="localStorage.setItem('oi.ind3','{\"vr\":1}');")
+    p.wait_for_function("(()=>{var c=document.querySelector('#oichart').oiChart;return c&&c.oiDrawn&&c.oiDrawn.vr})()",
+                        timeout=10_000)
+    seen = p.evaluate("""() => {var c=document.querySelector('#oichart').oiChart,r=c.timeScale().getVisibleRange(),
+      unit=c.oiP.tf_s||14400,now=Date.now()/1000;return {from:+r.from,to:+r.to+unit,now:now,iv:oiFine(+r.from,now,unit)}}""")
+    sec = seen["iv"][1]
+    cs = [{"t": k["t"] // 1000, "o": float(k["o"]), "h": float(k["h"]), "l": float(k["l"]), "c": float(k["c"]),
+           "v": float(k["v"])} for k in _candles(end, sec * 1000)]
+    cs = [k for k in cs if seen["from"] - sec <= k["t"] < seen["to"] and k["t"] + sec <= seen["now"]]
+    got = p.evaluate("""(cs) => {var el=document.querySelector('#oichart'),c=el.oiChart,s=c.oiSeries,w=oiProfile(cs),
+      y=c.oiDrawn.vr,red=0;
+      el.querySelectorAll('canvas').forEach(function(cv){var b=cv.getBoundingClientRect();if(b.width<el.clientWidth/2)return;
+        var g=cv.getContext('2d'),k=cv.height/b.height;[.1,.2,.3,.4,.5,.6].forEach(function(f){
+          var d=g.getImageData(Math.round(cv.width*f),Math.floor((y.poc-.5)*k),1,Math.ceil(2*k)).data;
+          for(var i=0;i<d.length;i+=4)if(d[i]>100&&d[i+1]<30&&d[i+2]<30){red++;break;}});});
+      return {drawn:y,want:{poc:s.priceToCoordinate(w.poc),vah:s.priceToCoordinate(w.vah),val:s.priceToCoordinate(w.val)},red:red}}""",
+                     cs)
+    for k in ("poc", "vah", "val"):
+        assert abs(got["drawn"][k] - got["want"][k]) < .5, got
+    assert got["red"] >= 4, got   # the red POC line across the pane, not a red candle
     assert not errors, errors
     srv.server.shutdown()
 

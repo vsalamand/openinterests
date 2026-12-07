@@ -627,6 +627,11 @@ function oiLegend(el, c, s, p) {
     inds = document.getElementById("oiindl");
     if (!inds) { inds = document.createElement("div"); inds.id = "oiindl"; inds.className = "indl"; }
     box.appendChild(inds);
+    //: AND THE LINE OF EACH INDICATOR OF FRAMING 88, LOT 3 (`chart_indicators`): its inputs, show / hide, settings, remove
+    var i3 = document.getElementById("oiind3l");
+    if (!i3) { i3 = document.createElement("div"); i3.id = "oiind3l"; i3.className = "ind3l"; }
+    box.appendChild(i3);
+    if (window.oiI3Legend) window.oiI3Legend();
   }
   function lgOpen() { try { return localStorage.getItem("oi.lg") === "1"; } catch (e) { return false; } }
   function f(x) { return oiPrice(x); }
@@ -644,11 +649,11 @@ function oiLegend(el, c, s, p) {
     var ch = a ? (b.close / a.close - 1) * 100 : null, cls = ch === null || ch >= 0 ? "pos" : "neg";
     //: ON A PHONE, THE CLOSE AND ITS CHANGE (2026-11-15: three lines of legend ran over the price lines) — `.ohl`
     if (fold) {
-      var open = lgOpen(), n = window.oiIndShown ? window.oiIndShown().length : 0;
+      var open = lgOpen(), n = (window.oiIndShown ? window.oiIndShown().length : 0) + (window.oiI3Count ? window.oiI3Count() : 0);
       head.innerHTML = '<span class="olgn"></span><button type="button" class="olgc" aria-expanded="' + open
         + '" aria-label="Legend">' + (n ? '<b>' + n + '</b>' : "") + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>';
       head.firstChild.textContent = (p.net === "test" ? "Hyperliquid Testnet · " : "Hyperliquid · ") + unit + " · " + oiTfLabel(p.tf || "4H");
-      body.hidden = !open; inds.hidden = !open; box.classList.toggle("open", open);
+      body.hidden = !open; inds.hidden = !open; i3.hidden = !open; box.classList.toggle("open", open);
     }
     body.innerHTML = '<div class="' + cls + '"><span class="ohl">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " </span>C " + f(b.close)
       + (ch === null ? "" : " " + (ch >= 0 ? "+" : "\u2212") + Math.abs(ch).toFixed(2) + "%") + "</div>"
@@ -856,6 +861,9 @@ function oiDrawChart(el, p, o) {
   //: THE INDICATORS THE PAGE OFFERS (framing 74, lot 2: an asset's page), each on the candles drawn
   if (web && p.indicators && window.oiIndOn) window.oiIndOn(c);
   (window.oiCharts = window.oiCharts || []).push(c);
+  //: AND THOSE OF FRAMING 88, LOT 3 (`chart_indicators`), once the page holds the chart — none read while all are off
+  if (web && p.indicators && window.oiInd3) setTimeout(function () {
+    if ((window.oiCharts || []).indexOf(c) >= 0) window.oiInd3(c); }, 0);
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   //: ON THE ASSET PAGE THE FOLDED LEGEND SAYS IT (framing 88, lot 2): no watermark under it
   if (!small && !(web && p.legend && p.indicators) && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
@@ -1281,6 +1289,7 @@ function oiIndData(c) {
     ser.setData(v ? v.map(function (x, i) { return {time: d[i + e[0] - 1].time, value: x}; }) : []);
     if (v) last[e[0]] = v[v.length - 1]; });
   c.oiIndLast = last;
+  if (window.oiI3Tick) window.oiI3Tick(c);
   var l = document.getElementById("oiindl");
   if (l) l.replaceChildren.apply(l, oiIndShown().filter(function (n) {
     return last[n] !== undefined; }).map(function (n) { var s = document.createElement("span"), e = OI_EMAS.filter(function (x) {
@@ -1638,12 +1647,19 @@ def web_script(element_id: str, bar_id: str, p: dict, *, library_src: "str | Non
             f'document.getElementById("{bar_id}"),{_json(p)});</script>')
     if library_src:
         return f'<script src="{library_src}"></script><script>' + call
-    return "<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS + CVD_JS + SWITCH_JS + call
+    return "<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS + CVD_JS + SWITCH_JS + _ind_js() + call
+
+
+def _ind_js() -> str:
+    """The indicators of framing 88, lot 3 (`chart_indicators.IND_JS`), each line's indentation left out: bytes every
+    asset page loads (`tests/test_asset_page_load_budget.py`)."""
+    from .chart_indicators import IND_JS
+    return "\n".join(x.strip() for x in IND_JS.splitlines() if x.strip()) + "\n"
 
 
 def library() -> str:
     """`LIBRARY_FILE`: the library, then the drawing and the timeframe switch."""
-    return VENDOR.read_text(encoding="utf-8") + DRAW_JS + CVD_JS + SWITCH_JS
+    return VENDOR.read_text(encoding="utf-8") + DRAW_JS + CVD_JS + SWITCH_JS + _ind_js()
 
 
 #: The library as the site serves it to the market pages.

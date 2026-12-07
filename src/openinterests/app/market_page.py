@@ -539,9 +539,15 @@ def chart_html(p) -> str:
     #: 200, the ones drawn named with their value (`chart.SWITCH_JS`, `oiIndOn`)
     bar = chart.switch_bar("oitf")
     if (p or {}).get("indicators"):
+        from openinterests.market import chart_indicators
+        #: AND THOSE OF FRAMING 88, LOT 3 under TradingView's names, after a rule, each off until chosen
         bar = tv_bar() + ui.sheet("oiind", "", "".join(f'<button type="button" class="srow mrow" data-ema="{n}" '
                                                        f'aria-pressed="false"><span style="color:{c}">EMA {n}</span><b>✓</b>'
-                                                       '</button>' for n, c in chart.EMA_COLOURS.items()))
+                                                       '</button>' for n, c in chart.EMA_COLOURS.items())
+                                  + '<i class="msep"></i>' + "".join(
+                                      f'<button type="button" class="srow mrow" data-i3="menu" data-k="{k}" '
+                                      f'aria-pressed="false"><span>{name}</span><b>✓</b></button>'
+                                      for k, name, *_ in chart_indicators.MENU))
     return ('<div class="chartcard">' + bar + '<div class="chartbox" id="oichart"></div>' + cvd
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 

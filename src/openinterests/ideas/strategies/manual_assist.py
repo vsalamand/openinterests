@@ -168,8 +168,24 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             out["unknown"] = dict(out.get("unknown") or {}, **{"*": f"No {eo.ui_unit(eo.MANUAL_UNITS[unit])} candles for {coin}"})
         return out
 
+    def key_levels(coin: str) -> dict:
+        """THE CHART'S KEY LEVELS (framing 88, lot 3): `levels.key_levels` on the closed Daily and 4h candles, the same
+        series the assisted prices read; a wait or why none, never a guessed level."""
+        from . import levels
+        now_ms = int(clock() * 1000)
+        got = [series(coin, "1d", 20, now_ms), series(coin, "4h", 60, now_ms)]
+        later = [x for x in got if isinstance(x, cd.Deferred)]
+        if later:
+            return {"wait": max(x.seconds for x in later)}
+        why = next((x for x in got if isinstance(x, str)), None)
+        if why:
+            return {"key_levels": [], "unknown": why}
+        return {"key_levels": levels.key_levels(got[0], got[1], at_ms=now_ms)}
+
     def run(body: dict) -> dict:
         coin, unit = str(body.get("coin") or ""), str(body.get("unit") or "")
+        if body.get("key_levels"):
+            return key_levels(coin)
         none = {"unit": unit, "entry": [], "stop": [], "target": []}
         if unit not in eo.MANUAL_UNITS and not body.get("refresh"):
             return dict(none, unknown={"*": "not available on this unit"})

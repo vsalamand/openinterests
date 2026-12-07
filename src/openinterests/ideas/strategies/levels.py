@@ -101,6 +101,20 @@ def matrix(daily: list, four_hours: list, *, at_ms: int) -> dict:
     return out
 
 
+#: THE CHART'S KEY LEVELS FROM THE MATRIX (framing 88, the asset page for deciding a trade, lot 3: the indicator Key
+#: levels): yesterday's and last week's highs and lows, under TradingView's short names
+KEY_LEVELS = (("PDH", "Daily", "prev_high"), ("PDL", "Daily", "prev_low"),
+              ("PWH", "Weekly", "prev_high"), ("PWL", "Weekly", "prev_low"))
+
+
+def key_levels(daily: list, four_hours: list, *, at_ms: int) -> list:
+    """`[{name, price}]`: the matrix's previous day's and week's high and low at `at_ms` (`KEY_LEVELS`), an undecidable
+    one left out — never guessed."""
+    m = matrix(daily, four_hours, at_ms=at_ms)
+    return [{"name": n, "price": str(m[tf][el]["value"])} for n, tf, el in KEY_LEVELS
+            if m[tf][el].get("state") != UNDECIDABLE]
+
+
 def _next(tf: str, start: int) -> int:
     if tf == "Daily":
         return start + DAY
