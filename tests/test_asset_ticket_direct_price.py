@@ -388,6 +388,13 @@ FRAME = """() => {const c=document.getElementById('oichart').oiChart,s=c.oiSerie
   m=s.priceScale().options().scaleMargins;return [s.coordinateToPrice(h*m.top),s.coordinateToPrice(h*(1-m.bottom)),m.top];}"""
 
 
+#: A TARGET JUST INSIDE THE PHONE'S THRESHOLD (400 × 760, the `jump` scene): the candles .087–.12 down to the entry
+#: .084228, the pane 332 px, the top kept for the legend's three lines .238 (`oiReserve`) and the bottom margin .14 —
+#: the frame takes a Target up to .16856. It was .1713 while the share was the legend's two lines as drawn (.196): the
+#: frame now counts on the legend's third line before it comes, so the threshold moves down
+PHONE_THRESHOLD = (".084228", ".08645", ".168", ".073935")
+
+
 @pytest.mark.parametrize("width,height", [(1280, 680), (400, 760)])
 def test_ena_on_1h_without_the_wick_the_candles_keep_a_quarter_of_the_pane(browser, width, height):
     """The ergonomics review of 3e839bc3: the quarter was met through the single wick at .12. The same plan over the flat
@@ -403,10 +410,8 @@ def test_ena_on_1h_without_the_wick_the_candles_keep_a_quarter_of_the_pane(brows
 def test_on_a_phone_a_crosshair_move_that_wraps_the_legend_leaves_the_frame_as_it_was(browser):
     """The code review of 3e839bc3 (`chart.py`, `oiRoom`): the frame read the scale's margins as they were, and the legend
     raises its top margin on each crosshair move whose candle wraps it (`oiLegend`, `under`) — a level near the threshold
-    went in and out of the frame under the finger. The share of the pane is the one the chart was drawn with."""
-    #: A TARGET AT THE THRESHOLD: the candles (.087–.12) make 38.9 % of the range down to the stop — 25.8 % of the pane
-    #: with the legend on two lines (top margin .196), 24.2 % on three (.238)
-    p, _ = _open(browser, 400, 760, plan=(".084228", ".08645", ".1713", ".073935"), hourly={"jump": True})
+    went in and out of the frame under the finger. The share of the pane is the one kept for the legend (`oiReserve`)."""
+    p, _ = _open(browser, 400, 760, plan=PHONE_THRESHOLD, hourly={"jump": True})
     w = p.evaluate("""() => {const d=document.querySelector('#oichart .ohlc div'),r=document.createRange();r.selectNodeContents(d);
       return r.getBoundingClientRect().width;}""")
     #: THE LEGEND AS WIDE AS THE LAST CANDLE'S LINE: the candle closing 11 % higher, one word longer, wraps it
@@ -428,42 +433,50 @@ def test_on_a_phone_a_crosshair_move_that_wraps_the_legend_leaves_the_frame_as_i
     p.close()
 
 
-def test_on_a_phone_a_legend_that_wraps_after_the_draw_leaves_the_candles_a_quarter_of_the_pane(browser):
-    """The code review of e7465b05 (`chart.py`, `oiLegend`, `under`): the share of the pane the frame is measured on was
-    frozen at the draw; a legend that wraps after it, the crosshair off the candles (a live candle with a longer close,
-    the legend shown again), raised the top margin and left the candles under a quarter of the pane (framing 88, B6).
-    The share is taken again whenever the legend moves the margins with no candle under the crosshair."""
-    #: THE TARGET AT THE THRESHOLD of the crosshair test above: in the frame with the legend as drawn, out once it wraps
-    p, _ = _open(browser, 400, 760, plan=(".084228", ".08645", ".1713", ".073935"), hourly={"jump": True})
-    lines = p.evaluate(LEGEND_LINES)
-    p.add_style_tag(content="#oichart .ohlc{max-width:96px!important}")
+#: THE CANDLES' HEIGHT, THE PANE'S, AND THE PLAN'S LINES IN THE FRAME
+STEP = """() => {const c=document.getElementById('oichart').oiChart,s=c.oiSeries,r=c.timeScale().getVisibleLogicalRange(),
+  h=c.paneSize().height,rows=s.data().slice(Math.max(0,Math.ceil(r.from)),Math.floor(r.to)+1),
+  hi=Math.max(...rows.map(b=>b.high)),lo=Math.min(...rows.map(b=>b.low));
+  return [Math.round(s.priceToCoordinate(lo)-s.priceToCoordinate(hi)),h,Object.keys(c.oiHeld).filter(k=>{
+    const y=s.priceToCoordinate(c.oiHeld[k].options().price);return y!==null&&y>=0&&y<=h;}).sort()];}"""
+
+
+def test_on_a_phone_each_candle_hovered_then_a_tick_that_wraps_the_legend_keep_the_frame_s_lines_and_a_quarter(browser):
+    """The code review of 893f0b3b (`chart.py`, `oiLegend`, `under`): the share of the pane the frame counted on was a copy
+    (`c.oiFit`) taken at the draw and again with no candle under the crosshair — a candle hovered that wrapped the legend
+    raised its margin while the copy stayed, and the candles fell under a quarter of the pane (framing 88, B6). The
+    frame now counts on the top kept for the legend's three lines (`oiReserve`), which the legend's margin never
+    exceeds: whatever the legend says, the lines in the frame stay the same and the candles keep a quarter."""
+    p, _ = _open(browser, 400, 760, plan=PHONE_THRESHOLD, hourly={"jump": True})
+    w = p.evaluate("""() => {const d=document.querySelector('#oichart .ohlc div'),r=document.createRange();r.selectNodeContents(d);
+      return r.getBoundingClientRect().width;}""")
+    #: THE LEGEND AS WIDE AS THE LAST CANDLE'S LINE: the candle closing 11 % higher, one word longer, wraps it
+    p.add_style_tag(content="#oichart .ohlc{max-width:%dpx!important}" % (w + 3))
     p.evaluate("document.getElementById('oichart').oiChart.oiLegend()")
+    p.wait_for_timeout(300)
+    px, h, lines = p.evaluate(STEP)
+    #: AT THE THRESHOLD, THE TARGET IN THE FRAME
+    assert "Target" in lines and px >= h * 0.25, (px, h, lines)
+    xs = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,s=c.oiSeries,t=c.timeScale(),r=t.getVisibleLogicalRange(),
+      b=c.chartElement().getBoundingClientRect();return {y:b.top+c.paneSize().height/2,xs:s.data()
+      .slice(Math.max(0,Math.ceil(r.from)),Math.floor(r.to)+1).map(k=>b.left+t.timeToCoordinate(k.time))};}""")
+    wrapped = 0
+    for x in xs["xs"]:
+        p.mouse.move(x, xs["y"])
+        p.wait_for_timeout(40)
+        wrapped = max(wrapped, p.evaluate(LEGEND_LINES))
+        got = p.evaluate(STEP)
+        assert got[2] == lines and got[0] >= got[1] * 0.25, (x, got, lines)
+    assert wrapped == 3
+    #: A TICK THAT WRAPS THE LEGEND, the cursor off the candles: the legend narrower, the live price read again
+    p.mouse.move(2, 2)
+    p.add_style_tag(content="#oichart .ohlc{max-width:%dpx!important}" % (w - 30))
+    p.evaluate("document.dispatchEvent(new CustomEvent('oi-mid',{detail:{net:document.getElementById('oichart')"
+               ".oiChart.oiNet,mids:{ENA:'.0905'}}}))")
     p.wait_for_timeout(400)
-    assert p.evaluate(LEGEND_LINES) > lines
-    v = p.evaluate(VIEW)
-    assert v["candlesPx"] >= v["h"] * 0.25, (v, p.evaluate(FRAME))
-    assert p.evaluate(UNNAMED) == []
-    p.close()
-
-
-#: THE NAMES OVER THE LIBRARY'S MARK (`a#tv-attr-logo`, bottom left): [text, name's box, mark's box], each intersecting it
-#: — a line's handle (`.oigrip`) too; each kept 2 px apart from the mark (the delta ergonomics review of df1dc054: « Entry »
-#: edge to edge on top of it)
-ON_LOGO = """() => {const g=document.querySelector('#oichart #tv-attr-logo');if(!g)return 'no logo';const b=g.getBoundingClientRect(),m=2;
-  return [...document.querySelectorAll('#oichart .oiheld,#oichart .oiaim,#oichart .oinamed,#oichart .oigrip')].filter(t=>!t.hidden)
-    .map(t=>[t.textContent||t.className,t.getBoundingClientRect()])
-    .filter(([,r])=>r.left<b.right+m&&r.right>b.left-m&&r.top<b.bottom+m&&r.bottom>b.top-m)
-    .map(([n,r])=>[n,[r.left,r.top,r.right,r.bottom],[b.left,b.top,b.right,b.bottom]]);}"""
-
-
-@pytest.mark.parametrize("width,height", [(1280, 680), (400, 760)])
-@pytest.mark.parametrize("hourly", [True, {"wick": False}, {"dip": True}], ids=["wick", "flat", "dip"])
-def test_no_line_s_name_lies_over_the_library_s_mark(browser, width, height, hourly):
-    """The ergonomics review of 0735e332: with the candles framed, a line low in the pane (« Entry », « Liquidation ») had
-    its name over the library's mark, bottom left; the names at the lower edge already start clear of it (52 px). A name
-    whose box meets the mark's starts after it, at its own line."""
-    p, _ = _open(browser, width, height, plan=ENA_1H, hourly=hourly)
-    assert p.evaluate(ON_LOGO) == []
+    assert p.evaluate(LEGEND_LINES) >= 3
+    got = p.evaluate(STEP)
+    assert got[2] == lines and got[0] >= got[1] * 0.25, (got, lines)
     p.close()
 
 
@@ -478,51 +491,76 @@ STOP_BY_LOGO = """() => {const c=document.getElementById('oichart').oiChart,s=c.
 #: at `px`, on a unit longer than the chart's
 NAME_LEVEL = """(px) => {const e=document.getElementById('oichart'),c=e.oiChart;
   oiNamed(e,c,c.oiSeries,{named:[{kind:'level',title:'Weekly open',price:px,tf_s:1e9}]},c.oiTfS);}"""
-#: EVERY NAME LAID OVER A LINE'S HANDLE: [name, handle]
-UNDER_HANDLE = """() => {const q=s=>[...document.querySelectorAll(s)].filter(t=>!t.hidden).map(t=>[t.textContent||t.dataset.k,t.getBoundingClientRect()]);
-  const grips=q('#oichart .oigrip'),bad=[];
-  q('#oichart .oiheld,#oichart .oinamed,#oichart .oiaim').forEach(([n,r])=>grips.forEach(([k,g])=>{
-    if(r.left<g.right&&r.right>g.left&&r.top<g.bottom&&r.bottom>g.top)bad.push([n,k]);}));
+#: EVERY TWO BOXES SHOWN OVER THE CHART LAID OVER EACH OTHER — the names, the handles, the library's mark (kept 2 px
+#: apart: the delta ergonomics review of df1dc054, « Entry » edge to edge on top of it): [one, the other]
+OVERLAPS = """() => {const boxes=[...document.querySelectorAll('#oichart .oiheld,#oichart .oiaim,#oichart .oinamed,#oichart .oigrip')]
+    .filter(t=>!t.hidden).map(t=>[t.textContent||'handle '+t.dataset.k,t.getBoundingClientRect(),0]),
+  g=document.querySelector('#oichart #tv-attr-logo'),b=g&&g.getBoundingClientRect(),bad=[];
+  if(b&&b.width)boxes.push(['mark',b,2]);
+  boxes.forEach(([n,r,m],i)=>boxes.slice(i+1).forEach(([k,q,e])=>{const x=Math.max(m,e);
+    if(r.left<q.right+x&&r.right>q.left-x&&r.top<q.bottom+x&&r.bottom>q.top-x)bad.push([n,k]);}));
   return bad;}"""
+#: THE LAYOUT RUN TWICE IN A ROW GIVES THE SAME PLACES
+TWICE = """() => {const c=document.getElementById('oichart').oiChart,
+  snap=()=>JSON.stringify(c.oiItems.map(i=>[i.kind,i.el.hidden,i.el.style.top,i.el.style.left,i.el.textContent]));
+  c.oiLayout();const a=snap();c.oiLayout();return a===snap()||[a,snap()];}"""
+#: THE SCENES: Hyperliquid's 1h candles (`_hourly`), the stop's line by the library's mark, a level's price
+#: (`oiNamed`), the price a part of the order still rests at (« Limit »)
+PLACEMENT = {"wick": (True, False, .0905, None), "flat": ({"wick": False}, False, .0905, None),
+             "dip": ({"dip": True}, False, .0905, None), "stop-by-mark": ({"wick": False}, True, .0905, None),
+             "level-by-stop": ({"wick": False}, False, .0863, None), "partial": ({"wick": False}, False, .0905, ".0866")}
 
 
+@pytest.mark.parametrize("order", ["levels-last", "orders-last"])
+@pytest.mark.parametrize("scene", list(PLACEMENT))
 @pytest.mark.parametrize("width,height", [(1280, 680), (400, 760)])
-def test_the_stop_s_handle_never_lies_over_the_library_s_mark(browser, width, height):
-    """The code review of df1dc054 (`chart.py`, `oiHeldNames`, the handles): the stop's handle sits at the pane's left
-    edge on its line — the price axis dragged so that the line runs by the library's mark, the handle lay over it. It
-    starts after the mark, its name after it."""
-    p, _ = _open(browser, width, height, plan=ENA_1H, hourly={"wick": False})
-    p.evaluate(STOP_BY_LOGO)
-    p.wait_for_timeout(400)
-    #: THE STOP'S LINE AT THE MARK'S HEIGHT
-    gap = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,
-      g=document.querySelector('#oichart #tv-attr-logo').getBoundingClientRect(),r=c.chartElement().getBoundingClientRect();
-      return Math.abs(c.oiSeries.priceToCoordinate(.08645)-((g.top+g.bottom)/2-r.top));}""")
-    assert gap < 4, gap
-    grip = p.evaluate("(() => { const g = document.querySelector('#oichart .oigrip[data-k=Stop]'); return !!g && !g.hidden; })()")
-    assert grip
-    assert p.evaluate(ON_LOGO) == []
-    p.close()
+def test_no_name_handle_or_mark_lies_over_another_whatever_the_gesture(browser, width, height, scene, order):
+    """The code reviews of df1dc054, e7465b05 and 893f0b3b, and the ergonomics review of 0735e332: a name over the library's
+    mark, a handle over it, a name under its own handle once the levels' names were placed after the orders', a name
+    over another line's handle. Every fix had added one rule per pair of boxes; the chart's one layout (`oiLayout`)
+    places each box after every box already placed that its row meets. After each gesture — the draw, a scroll of the
+    time axis, a drag of the price axis, a candle hovered, the stop's handle hidden and shown again, the levels and the
+    orders registered again in either order —: no two boxes over each other, and the layout run twice gives the same."""
+    hourly, by_mark, level, rest = PLACEMENT[scene]
+    p, _ = _open(browser, width, height, plan=ENA_1H, hourly=hourly, rest=rest)
+    again = ["document.getElementById('oichart').oiChart.oiReplan(document.getElementById('oichart').oiChart.oiP)"]
+    named = ["(%s)(%s)" % (NAME_LEVEL, level)]
 
+    def register():
+        for js in (again + named if order == "levels-last" else named + again):
+            p.evaluate(js)
 
-@pytest.mark.parametrize("width,height", [(1280, 680), (400, 760)])
-def test_no_name_lies_under_a_handle_when_the_levels_names_are_placed_again(browser, width, height):
-    """The code review of e7465b05 (`chart.py`, `oiSpaceNames`): the levels' names (`oiNamed`) are placed after the
-    orders' (their replay at 400 ms, each scroll of the time axis) and space every name again — « Stop loss », its line by
-    the library's mark, went back to the mark's right side, under its own handle. A name keeps clear of its handle
-    whichever placement runs last."""
-    p, _ = _open(browser, width, height, plan=ENA_1H, hourly={"wick": False})
-    p.evaluate(STOP_BY_LOGO)
-    p.wait_for_timeout(400)
-    p.evaluate(NAME_LEVEL, 0.0905)
-    p.wait_for_timeout(600)
+    def check(step):
+        p.wait_for_timeout(450)
+        assert p.evaluate(OVERLAPS) == [], step
+        assert p.evaluate(TWICE) is True, step
+
+    register()
+    if by_mark:
+        p.evaluate(STOP_BY_LOGO)
+    check("draw")
     assert p.evaluate("[...document.querySelectorAll('#oichart .oinamed')].some(t=>!t.hidden)")
-    assert p.evaluate("(() => { const g = document.querySelector('#oichart .oigrip[data-k=Stop]'); return !!g && !g.hidden; })()")
-    assert p.evaluate(UNDER_HANDLE) == [] and p.evaluate(ON_LOGO) == []
-    #: A SCROLL OF THE TIME AXIS PLACES BOTH AGAIN, THE LEVELS' LAST
     p.evaluate("(() => { const t = document.getElementById('oichart').oiChart.timeScale(); t.scrollToPosition(t.scrollPosition() - 3, false); })()")
-    p.wait_for_timeout(600)
-    assert p.evaluate(UNDER_HANDLE) == [] and p.evaluate(ON_LOGO) == []
+    check("time scroll")
+    pt = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,r=c.chartElement().getBoundingClientRect(),
+      w=c.priceScale('right').width();return {x:r.right-w/2,y:r.top+c.paneSize().height/2,l:r.left+c.paneSize().width/2};}""")
+    p.mouse.move(pt["x"], pt["y"])
+    p.mouse.down()
+    p.mouse.move(pt["x"], pt["y"] + 60, steps=6)
+    p.mouse.up()
+    check("price-axis drag")
+    p.mouse.move(pt["l"], pt["y"])
+    check("hover")
+    shown = "(() => { const g = document.querySelector('#oichart .oigrip[data-k=Stop]'); return !!g && !g.hidden; })()"
+    was = p.evaluate(shown)
+    p.locator('#oiprep [data-menu=stop]').click()
+    check("handle hidden")
+    assert not p.evaluate(shown)
+    p.keyboard.press("Escape")
+    check("handle shown")
+    assert p.evaluate(shown) == was
+    register()
+    check("registered again")
     p.close()
 
 

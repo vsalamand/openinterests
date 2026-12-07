@@ -206,14 +206,16 @@ def test_no_two_names_on_the_chart_laid_over_each_other(site):
     with playwright.sync_playwright() as pw:
         b, p = _open(pw, url, 1280)
         try:
-            p.wait_for_function("document.querySelector('.oiheld') && document.querySelector('.oiheld').dataset.y")
-            tops = p.evaluate("""() => { const t = document.querySelector('.oiheld'), el = t.parentElement;
-              for (const name of ['Weekly · Previous low', 'Swing low · 28 Sep']) {
-                const n = document.createElement('span'); n.className = 'oinamed'; n.textContent = name;
-                n.dataset.y = t.dataset.y; n.style.top = t.dataset.y + 'px'; el.appendChild(n); }
-              oiSpaceNames(el);
-              return [...el.querySelectorAll('.oiheld,.oinamed')].map(x => parseFloat(x.style.top)).sort((a, b) => a - b); }""")
-            assert len(tops) == 3 and all(y - x >= 16 for x, y in zip(tops, tops[1:]))
+            p.wait_for_function("document.querySelector('.oiheld') && !document.querySelector('.oiheld').hidden")
+            #: TWO LEVELS NAMED AT THE ORDER'S OWN PRICE (`oiNamed`), laid out by the chart's one layout (`oiLayout`)
+            tops = p.evaluate("""() => { const c = window.oiCharts.find(x => (x.oiItems || []).some(i => i.kind === 'held' && !i.el.hidden));
+              const held = c.oiItems.find(i => i.kind === 'held' && !i.el.hidden);
+              oiNamed(c.oiEl, c, c.oiSeries, {named: ['Weekly · Previous low', 'Swing low · 28 Sep']
+                .map(t => ({kind: 'level', title: t, price: held.price, tf_s: 1e9}))}, 1);
+              c.oiLayout();
+              return [...c.oiEl.querySelectorAll('.oiheld,.oinamed')].filter(x => !x.hidden).map(x => parseFloat(x.style.top))
+                .sort((a, b) => a - b); }""")
+            assert len(tops) == 3 and all(y - x >= 16 for x, y in zip(tops, tops[1:])), tops
         finally:
             b.close()
 
