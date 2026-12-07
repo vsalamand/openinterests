@@ -50,7 +50,9 @@ routine pendant l'itération. Codex ne relit pas. (La même règle, pour tout ha
   best-practices).
 - Chaque constat reproduit, puis trié : corrigé s'il touche le capital, une action irréversible ou une garantie
   annoncée ; sinon un cas rare, récupérable et sans capital devient une limite dite. La solution la plus simple.
-- Deux passes au plus. Deux passes sans changement pour l'utilisateur : s'arrêter.
+- Deux passes au plus, gardées par `scripts/review_budget.py` ; les constats de la seconde, corrigés avec leur test ou
+  dits en limite, font le reçu de fusion (`"verdict": "triaged"`, `docs/ci-pilote.md`). Deux passes sans changement
+  pour l'utilisateur : s'arrêter.
 
 ## 3. Ce qui touche la colonne de droite (ordres, signature, clés, capital, isolation des comptes, Mainnet)
 
