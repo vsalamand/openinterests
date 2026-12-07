@@ -12,7 +12,7 @@ from scripts import pr_says as P
 #: (`scripts/local_tests.py`, `aimed_at`)
 NAMES_FILES_AS_DATA = True
 
-FULL ="""**Result.** The asset page waits for its view after a Busy refusal.
+FULL = """**Result.** The asset page waits for its view after a Busy refusal.
 
 **Risk.** No capital path; the asset page's script.
 

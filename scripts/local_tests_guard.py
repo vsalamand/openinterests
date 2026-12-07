@@ -278,8 +278,110 @@ def cut(command: str) -> "str | None":
     return None
 
 
+RECEIPTS = ("The receipts under ~/.cache/openinterests/local-green are written by `python3 scripts/local_tests.py` "
+            "alone (Opus review of #1640, m2; Vincent, 2026-12-07): the merge guard trusts them. Read them with ls, cat, "
+            "jq, grep, stat or find, nothing else in the same command; write nothing beside them.")
+
+#: WHAT NAMES THE RECEIPTS, or may (in doubt): the folder, the script's own names for it and its writer, a glob or a
+#: variable into the cache folder, the cache folder itself or its parent as a `cd`'s target
+NAMES_RECEIPTS = re.compile(
+    r"local[-_ ]?green|\bSTAMPS\b|\bstamp\s*\(|\breceipt_of\b|\.cache/openinterests/[^/\s'\"]*[*?\[$`]"
+    r"|\.cache(?:/openinterests)?/?(?=$|[\s'\";&|)])|\.cache/[^\s'\"]*\.\.")
+#: WHAT ONLY READS, its output to the terminal or a pipe (a redirection is read apart)
+READS = {"ls", "cat", "head", "tail", "wc", "stat", "jq", "grep", "egrep", "fgrep", "rg", "file", "diff", "cmp",
+         "sha256sum", "shasum", "du", "echo", "printf", "test", "[", "true", "false", "cd", "pushd", "popd", "realpath",
+         "readlink", "basename", "dirname", "date"}
+#: `find` READS, unless one of these runs, deletes or writes
+FIND_WRITES = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
+#: git's AND gh's SUBCOMMANDS that write nothing here (`--output` refused apart): a message may name the receipts
+GIT_READS = {"log", "show", "diff", "status", "grep", "commit", "rev-parse", "ls-files", "ls-tree", "cat-file", "branch"}
+GH_READS = {"pr", "issue"}
+#: A REDIRECTION THAT WRITES NO FILE: to the terminal's streams, or nowhere
+HARMLESS = re.compile(r"&\d|/dev/null|/dev/std(out|err)")
+
+
+def _substitutions(command: str) -> list:
+    """The text of each `$(…)`, `<(…)`, `>(…)` and backquoted command, nested ones included (quotes not read: in doubt,
+    more text, never less)."""
+    out, starts = [], []
+    for k, c in enumerate(command):
+        if c == "(" and k and command[k - 1] in "$<>" and not command[k + 1:k + 2] == "(":
+            starts.append(k + 1)
+        elif c == "(":
+            starts.append(None)
+        elif c == ")" and starts:
+            at = starts.pop()
+            if at is not None:
+                out.append(command[at:k])
+    return out + re.findall(r"`([^`]*)`", command)
+
+
+def _writes_a_file(stage: list) -> bool:
+    """A redirection of this stage writes a file (`>`, `>>`, `>|`, `&>`, `2>`, `<>`), its target joined or next."""
+    for k, t in enumerate(stage):
+        m = re.fullmatch(r"(?:\d*|&)(?:>>?|>\||<>)(.*)", t)
+        if m:
+            target = m.group(1) or (stage[k + 1] if k + 1 < len(stage) else "")
+            if not HARMLESS.fullmatch(target):
+                return True
+    return False
+
+
+def _only_reads(stage: list) -> bool:
+    """This stage runs a program that only reads (`READS`, `find` without its writing actions, git's and gh's reading
+    subcommands, `scripts/local_tests.py` itself), and writes no file by a redirection."""
+    if _writes_a_file(stage):
+        return False
+    i = _program(stage)
+    if i is None:
+        return False                                        # an assignment alone: its value used later, unread here
+    name = stage[i].rsplit("/", 1)[-1]
+    if name.startswith("python"):
+        j = _python_options(stage, i + 1)
+        return j < len(stage) and stage[j].endswith("local_tests.py")
+    if name == "find":
+        return not FIND_WRITES & set(stage[i + 1:])
+    if name in ("git", "gh"):
+        if any(t.startswith("--output") for t in stage[i + 1:]):
+            return False
+        j = i + 1
+        while j < len(stage) and stage[j].startswith("-"):
+            j += 2 if stage[j] in ("-C", "-c", "-R", "--repo") else 1
+        return j < len(stage) and stage[j] in (GIT_READS if name == "git" else GH_READS)
+    return name in READS
+
+
+def receipts(command: str) -> "str | None":
+    """Why this command may write a receipt by hand, or None. A command naming the receipts (`NAMES_RECEIPTS`, a
+    heredoc's body included) goes only when each stage that names them, and each one after a `cd` into them, only reads
+    (`_only_reads`); a command substituted (`$(…)`, backquotes) that names them, or a command that cannot be read,
+    never goes."""
+    if not NAMES_RECEIPTS.search(command):
+        return None
+    if any(NAMES_RECEIPTS.search(s) for s in _substitutions(command)):
+        return RECEIPTS
+    try:
+        stages = [s for p in _split(_tokens(command)) for s in p]
+    except ValueError:
+        return RECEIPTS
+    inside = seen = False
+    for stage in stages:
+        i = _program(stage)
+        inside = inside or (i is not None and stage[i] in ("cd", "pushd")
+                            and any(NAMES_RECEIPTS.search(t) for t in stage[i + 1:]))
+        named = inside or any(NAMES_RECEIPTS.search(t) for t in stage)
+        seen = seen or named
+        if named and not _only_reads(stage):
+            return RECEIPTS
+    #: NAMED IN THE TEXT, BY NO STAGE READ (`local_tests.stamp(…)` in a heredoc's body, its parenthesis read as the
+    #: shell's): in doubt, refused
+    return None if seen else RECEIPTS
+
+
 def refused(command: str) -> "str | None":
     """Why this shell command is refused here, or None."""
+    if receipts(command):
+        return RECEIPTS
     if cut(command):
         return CUT
     for tokens in (stage for stages in _pipelines(command) for stage in stages):

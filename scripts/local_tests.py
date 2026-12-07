@@ -317,9 +317,23 @@ def names_path(names: tuple, path: str) -> bool:
     if path in strings or any(s.endswith("/" + path) for s in strings) or (dotted and dotted in strings):
         return True
     stem = Path(path).stem if path.startswith("scripts/") and dotted else None
-    #: A FILE OF A PACKAGE OF `src/` THAT IS NO PYTHON (`signer.js`): the package that serves it, imported
-    package = str(Path(path[4:]).parent).replace("/", ".") if path.startswith("src/") and not dotted else None
-    return bool(modules & ({dotted, stem, package} - {None}))
+    #: A FILE OF A PACKAGE OF `src/` THAT IS NO PYTHON (`signer.js`): the modules of its folder that read it, imported
+    #: (Opus final review of #1640, m-a: the whole package tied `plan.schema.json` to 148 test files)
+    readers = readers_of(path) if path.startswith("src/") and not dotted else set()
+    return bool(modules & ({dotted, stem} - {None} | readers))
+
+
+def readers_of(path: str) -> set:
+    """The dotted names of the modules of this file's folder whose code names its file name in a string (`record.py`:
+    `with_name("plan.schema.json")`; a package's `__init__.py` as the package); the package itself when none does."""
+    folder = (ROOT / path).parent
+    package = str(Path(path[4:]).parent).replace("/", ".")
+    name = Path(path).name
+    out = set()
+    for f in sorted(folder.glob("*.py")):
+        if name in _names_of(f)[0]:
+            out.add(package if f.name == "__init__.py" else f"{package}.{f.stem}")
+    return out or {package}
 
 
 #: A TEST OF THE DELIVERY RULES SAYS SO ITSELF (`NAMES_FILES_AS_DATA = True` at its top): it names paths as data (the
@@ -554,10 +568,17 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
             stem = re.escape(name[:-3])
             named.append(re.compile(rf"^\s*(import {stem}\b|from {stem} import )", re.M))
     if named:
+        imports = [r for r in named if r.pattern.startswith("^")]
         for f in sorted(tests_dir.glob("test_*.py")):
-            text = f.read_text(errors="replace")
+            text, names = f.read_text(errors="replace"), _names_of(f)
+            #: A TEST OF THE DELIVERY RULES (`AS_DATA`) names paths as data: concerned by its imports alone (Opus final
+            #: review of #1640, m-b: `deploy/update.sh` went from 1 to 4 files, an image from 0 to 3)
+            if AS_DATA in names[2]:
+                names, kept = (set(), names[1], names[2]), imports
+            else:
+                kept = named
             #: ALSO A FULL PATH, A PATH IN PARTS, A DOTTED NAME, read on the syntax tree (#1641; review of M2, §3)
-            if any(r.search(text) for r in named) or any(names_path(_names_of(f), p) for p in read):
+            if any(r.search(text) for r in kept) or any(names_path(names, p) for p in read):
                 picked.add(f"tests/{f.name}")
     patterns = []
     for p in paths:
@@ -1123,6 +1144,14 @@ def control(a, clock: dict) -> int:
     targets = {p: aimed_at(p) for p, c in sorted(classes.items()) if c == "risky"}
     checked = sorted(p for p, c in classes.items() if c == "syntax")
     if not pins:
+        #: A FILE OF THE MAINNET LIST NEVER LEAVES IT BY A RENAME (Opus final review of #1640, m-c): deleted while
+        #: `RISKY` names it, never stamped — the list changes with it, in this reserved script
+        gone = [p for p, c in classes.items() if p in RISKY and c == "exempt" and not (ROOT / p).exists()]
+        if gone:
+            print(f"local tests: {', '.join(gone)} goes to Mainnet and leaves the tree while `RISKY` names it — not "
+                  "stamped; a rename or a removal changes `RISKY` (scripts/local_tests.py, reserved) with it",
+                  file=sys.stderr)
+            return 1
         unaimed = [p for p, t in targets.items() if not t]
         if unaimed:
             print(f"local tests: no test aims at {', '.join(unaimed)} itself — not stamped; it goes to Mainnet with no "
@@ -1223,7 +1252,7 @@ def control(a, clock: dict) -> int:
     def run(files: list, env: dict, browser: "bool | None" = None) -> int:
         return pytest_run(command(files, browser=browser, extra=[], processes=processes(len(files))), env)
     if not pins:
-        browser =sorted(t for p in plan.values() for t in p["run"]) if plan is not None else todo
+        browser = sorted(t for p in plan.values() for t in p["run"]) if plan is not None else todo
         clock["ran"] = len(todo)
         if plan:
             clock["browser"] = (len(browser), sum(p["of"] for p in plan.values()))

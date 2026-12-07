@@ -57,7 +57,13 @@ la poussée comme à la fusion :
   règles de livraison qui nomme des chemins comme données le déclare (`NAMES_FILES_AS_DATA = True`) et ne vise rien ;
 - `src/` et `tests/` exigent un test lié ;
 - le reste du code passe un contrôle de syntaxe ;
-- documents, images, `tmp/`, fichiers témoins de `deploy/` et suppressions n’exigent rien. Le garde lit l’historique sans `git replace` ni greffe du clone. La
+- documents, images, `tmp/`, fichiers témoins de `deploy/` et suppressions n’exigent rien, sauf la suppression ou le
+  renommage d’un des six fichiers tant que `RISKY` le nomme : la liste change avec lui.
+
+Le garde lit l’historique sans `git replace` ni greffe du clone. Les reçus ne s’écrivent que par
+`scripts/local_tests.py` : sous Claude Code, une règle `deny` refuse les outils d’édition sous `local-green` et
+`scripts/local_tests_guard.py` refuse toute commande shell qui les nomme sans seulement les lire. Hors de Claude Code,
+rien ne l’empêche : un reçu écrit à la main satisferait le garde de fusion, qui reste la seule barrière. La
 preuve Mainnet refuse d’elle-même une relance (`gh run rerun`) et une nouvelle demande sur un SHA déjà répondu sous la
 même définition, ou encore en cours. Un run resté en file garde le SHA jusqu’à ce qu’il tourne ou soit annulé :
 `gh run cancel <id>`, puis une nouvelle demande.

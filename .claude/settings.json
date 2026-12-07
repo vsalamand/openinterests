@@ -34,6 +34,7 @@
       "Bash(* --admin)",
       "Bash(gh repo delete *)",
       "Edit(/docs/CONTRAT-CAPITAL.md)",
+      "Edit(~/.cache/openinterests/local-green/**)",
       "Edit(/tests/fixtures/home/web/**)",
       "Edit(/tests/fixtures/ideas/web/**)",
       "Edit(/tests/fixtures/manual/web/**)",

@@ -55,6 +55,21 @@ def test_the_capital_contract_cannot_be_edited_by_claude():
     assert "Edit(/docs/CONTRAT-CAPITAL.md)" in PERMS["deny"]
 
 
+#: THE RECEIPTS OF `scripts/local_tests.py`, which the merge guard trusts (Opus review of #1640, m2; Vincent, 2026-12-07:
+#: « Oui, au prochain lot »): never written by Claude's own file tools. `~/` is the home folder in a permission rule
+#: (code.claude.com/docs/en/permissions; Claude Code's own `/statusline` rule, `Edit(~/.claude/settings.json)`), and an
+#: Edit rule covers every built-in tool that writes a file (Write included)
+RECEIPTS = "Edit(~/.cache/openinterests/local-green/**)"
+
+
+def test_the_test_receipts_cannot_be_written_by_claude():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import local_tests
+    assert RECEIPTS in PERMS["deny"]
+    assert Path.home() / RECEIPTS[len("Edit(~/"):-len("/**)")] == local_tests.STAMPS
+
+
 @pytest.mark.parametrize("folder", _validated_dirs())
 def test_each_folder_of_validated_references_cannot_be_edited_by_claude(folder):
     """A new folder of references (a new VALIDATED.json) fails here until its rule is added."""
@@ -173,7 +188,7 @@ RIGHT_COLUMN = {
     "écrans": ["Edit(/tests/fixtures/manual/web/**)", "reserved:tests/fixtures/manual/web/VALIDATED.json"],
     "garde-fous": ["reserved:.claude/settings.json", "reserved:scripts/pr_says.py", "reserved:scripts/merge_when_green.sh",
                    "reserved:tests/test_harness_rules.py", "reserved:.claude/auto-mode.json",
-                   "automode:--ratified"],
+                   "automode:--ratified", RECEIPTS, "reserved:scripts/local_tests_guard.py"],
 }
 
 
