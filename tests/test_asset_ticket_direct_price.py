@@ -65,21 +65,24 @@ def _candles(now):
     return out, end
 
 
-#: THE POSITION OF CHANTIER 88, LOT 0 (framing 88, §6: ENA long on Mainnet, its stop moved over its entry), its chart
-#: on 1h
+#: THE POSITION OF FRAMING 88'S FIRST LOT, THE FLATTENED CHART (framing 88, the asset page for deciding a trade, §6, lot
+#: 0: ENA long on Mainnet, its stop moved over its entry), its chart on 1h
 ENA_1H = (".084228", ".08645", ".19067", ".073935")
 
 
-def _hourly(now):
+def _hourly(now, wick=True, jump=False):
     """ENA's 1h candles as Hyperliquid serves them: a flat market between .087 and .093, one candle in view whose high
-    reaches .12 (framing 88, §6, lot 0: « une bougie en vue au haut 0,12 »)."""
+    reaches .12 (framing 88, §6, lot 0: « une bougie en vue au haut 0,12 ») — none without `wick`; with `jump`, one
+    candle in view closing 11 % over the one before, inside that range (its legend one word longer)."""
     end = now // 3_600_000 * 3_600_000
     out = []
     for i in range(400):
         x = D(".0885") + D(i % 7) * D(".0006")
-        hi = D(".12") if i == 394 else x + D(".0007")
+        hi = D(".12") if wick and i == 394 else x + D(".0007")
+        c = D(".0985") if jump and i == 380 else x + D(".0002")
+        hi = max(hi, c)
         out.append({"t": end - (399 - i) * 3_600_000, "T": end - (398 - i) * 3_600_000 - 1, "o": str(x),
-                    "c": str(x + D(".0002")), "h": str(hi), "l": str(x - D(".0015")), "v": "250000", "n": 1,
+                    "c": str(c), "h": str(hi), "l": str(x - D(".0015")), "v": "250000", "n": 1,
                     "s": "ENA", "i": "1h"})
     return out
 
@@ -129,12 +132,14 @@ LEVEL = dict(price=".29", words="Far weekly open", name="Far weekly open")
 
 def _open(browser, width, height, short=False, plan=None, hourly=False, rest=None):
     """The page served by the test alone — its assets, its view (or a failed read when `data["fail"]`), the assisted
-    levels; every write and every other host refused. `hourly`: Hyperliquid's 1h candles served (`_hourly`), the chart
-    switched to 1H."""
+    levels; every write and every other host refused. `hourly`: Hyperliquid's 1h candles served (`_hourly`, or its
+    options as a dict, or the candles themselves as a list), the chart switched to 1H."""
     from openinterests.app import ui
     from openinterests.market import chart
     html, view, bars = _scene(short, plan, rest)
-    candles = _hourly(int(time.time() * 1000)) if hourly else None
+    now = int(time.time() * 1000)
+    candles = (hourly if isinstance(hourly, list) else _hourly(now, **hourly) if isinstance(hourly, dict)
+               else _hourly(now) if hourly else None)
     assets = ui.assets()
     assets["lwc.js"] = chart.library()
     move = dict(t_low=bars[-45]["t"], t_high=bars[-8]["t"], low=".09", high=".095", unit="4h", levels=[])
@@ -144,9 +149,18 @@ def _open(browser, width, height, short=False, plan=None, hourly=False, rest=Non
     p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
     p.add_init_script("localStorage.setItem('oi.ind','[20,50,200]');window.WebSocket=function(){throw Error('offline')};")
 
+    def asked(r):
+        """The interval a read of Hyperliquid's info asks — None for any body that is not a JSON object."""
+        try:
+            body = json.loads(r.request.post_data or "")
+        except ValueError:
+            return None
+        req = body.get("req") if isinstance(body, dict) else None
+        return req.get("interval") if isinstance(req, dict) else None
+
     def route(r):
         u = urlparse(r.request.url)
-        if candles and u.netloc.startswith("api.hyperliquid") and (json.loads(r.request.post_data or "{}").get("req") or {}).get("interval") == "1h":
+        if candles and u.netloc.startswith("api.hyperliquid") and asked(r) == "1h":
             return r.fulfill(json=candles)
         if u.netloc != HOST:
             return r.abort()
@@ -334,7 +348,7 @@ def test_ena_on_1h_one_candle_at_0_12_the_candles_keep_a_quarter_of_the_pane_mar
 
 
 def test_ena_on_1h_on_a_phone_the_legend_on_three_lines_the_candles_keep_a_quarter_of_the_pane(browser):
-    """Framing 88, B6: on a phone `under()` raises the top margin up to .45 under the legend (`chart.py`, `oiLegend`);
+    """Framing 88, B6 (the adverse review's finding « the phone's legend margin »): on a phone `under()` raises the top margin up to .45 under the legend (`chart.py`, `oiLegend`);
     25 % of the price range then made about 10 % of the pane. The quarter is measured on the pane as it is, its margins
     raised by the legend included."""
     p, _ = _open(browser, 400, 760, plan=ENA_1H, hourly=True)
@@ -352,7 +366,7 @@ def test_ena_on_1h_on_a_phone_the_legend_on_three_lines_the_candles_keep_a_quart
 
 
 def test_ena_on_1h_the_target_and_the_liquidation_out_of_the_frame_together_each_named_at_its_edge(browser):
-    """Framing 88, A1: the candles kept to a quarter of the pane take the liquidation out of the frame with the Target;
+    """Framing 88, A1 (the adverse review's finding « every line of the plan out of the frame named »): the candles kept to a quarter of the pane take the liquidation out of the frame with the Target;
     every real line out of the frame is named at the edge with its price — the entry and the stop, in the frame, are not."""
     p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly=True)
     edges = p.evaluate(EDGES)
@@ -362,8 +376,71 @@ def test_ena_on_1h_the_target_and_the_liquidation_out_of_the_frame_together_each
     p.close()
 
 
+#: THE FRAME'S PRICES: those at the pane's top and bottom margins (what the frame takes, whatever the margins) and the
+#: legend's lines
+FRAME = """() => {const c=document.getElementById('oichart').oiChart,s=c.oiSeries,h=c.paneSize().height,
+  m=s.priceScale().options().scaleMargins;return [s.coordinateToPrice(h*m.top),s.coordinateToPrice(h*(1-m.bottom)),m.top];}"""
+
+
+@pytest.mark.parametrize("width,height", [(1280, 680), (400, 760)])
+def test_ena_on_1h_without_the_wick_the_candles_keep_a_quarter_of_the_pane(browser, width, height):
+    """The ergonomics review of 3e839bc3: the quarter was met through the single wick at .12. The same plan over the flat
+    candles alone (.087–.093), measured on their bodies and wicks."""
+    p, _ = _open(browser, width, height, plan=ENA_1H, hourly={"wick": False})
+    v = p.evaluate(VIEW)
+    assert v["candlesPx"] >= v["h"] * 0.25, v
+    assert ["up", "Target $0.19067"] in p.evaluate(EDGES)
+    assert p.evaluate(UNNAMED) == []
+    p.close()
+
+
+def test_on_a_phone_a_crosshair_move_that_wraps_the_legend_leaves_the_frame_as_it_was(browser):
+    """The code review of 3e839bc3 (`chart.py`, `oiRoom`): the frame read the scale's margins as they were, and the legend
+    raises its top margin on each crosshair move whose candle wraps it (`oiLegend`, `under`) — a level near the threshold
+    went in and out of the frame under the finger. The share of the pane is the one the chart was drawn with."""
+    #: A TARGET AT THE THRESHOLD: the candles (.087–.12) make 38.9 % of the range down to the stop — 25.8 % of the pane
+    #: with the legend on two lines (top margin .196), 24.2 % on three (.238)
+    p, _ = _open(browser, 400, 760, plan=(".084228", ".08645", ".1713", ".073935"), hourly={"jump": True})
+    w = p.evaluate("""() => {const d=document.querySelector('#oichart .ohlc div'),r=document.createRange();r.selectNodeContents(d);
+      return r.getBoundingClientRect().width;}""")
+    #: THE LEGEND AS WIDE AS THE LAST CANDLE'S LINE: the candle closing 11 % higher, one word longer, wraps it
+    p.add_style_tag(content="#oichart .ohlc{max-width:%dpx!important}" % (w + 3))
+    p.evaluate("document.getElementById('oichart').oiChart.oiLegend()")
+    p.wait_for_timeout(300)
+    assert p.evaluate(LEGEND_LINES) == 2
+    before, edges = p.evaluate(FRAME), p.evaluate(EDGES)
+    pt = p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,d=c.oiSeries.data(),r=c.chartElement().getBoundingClientRect();
+      return {x:r.left+c.timeScale().timeToCoordinate(d[d.length-20].time),y:r.top+c.paneSize().height/2};}""")
+    p.mouse.move(pt["x"], pt["y"])
+    p.wait_for_timeout(400)
+    assert p.evaluate(LEGEND_LINES) == 3
+    after = p.evaluate(FRAME)
+    assert after[2] > before[2], (before, after)
+    #: within a pixel's rounding (a pixel is about .00026 here)
+    assert after[0] == pytest.approx(before[0], rel=1e-3) and after[1] == pytest.approx(before[1], rel=1e-3), (before, after)
+    assert p.evaluate(EDGES) == edges
+    p.close()
+
+
+def test_a_scale_without_value_names_no_line_at_an_edge(browser):
+    """The code review of 3e839bc3 (`chart.py`, `oiHeldNames`): when the scale gives no value at all (a place before it
+    is ready), every line has no coordinate and each was sent to an edge by the last close, the entry and the stop with
+    them. A line is named on its side only when the scale says which price is at its middle; otherwise no name. The time
+    axis scrolled into the empty future still gives a value (the library frames the last price, .0851–.0945 on this
+    scene): each line is judged against that frame, a name at the edge for a line out of it only."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly=True)
+    p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,n=c.oiSeries.data().length;
+      c.timeScale().setVisibleLogicalRange({from:n+60,to:n+200});}""")
+    p.wait_for_timeout(500)
+    assert p.evaluate(UNNAMED) == []
+    p.evaluate("""() => {const c=document.getElementById('oichart').oiChart,s=c.oiSeries;
+      s.priceToCoordinate=()=>null;s.coordinateToPrice=()=>null;c.oiPlaceNames();}""")
+    assert p.evaluate(EDGES) == []
+    p.close()
+
+
 def test_the_price_proposed_out_of_the_frame_is_named_at_its_edge(browser):
-    """Framing 88, B7: the stop proposed (`oiPropose`, typed in its window or dragged) out of the frame, named at the
+    """Framing 88, B7 (the adverse review's finding « every real line has its edge name »): the stop proposed (`oiPropose`, typed in its window or dragged) out of the frame, named at the
     edge with its price, as the stop in force's own lines."""
     p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly=True)
     p.evaluate("oiPropose(.05, false, 'Stop')")
