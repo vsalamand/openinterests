@@ -359,6 +359,12 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
     position's page, `#stop`); the stop set, the line says it. On a phone, the page's title gives its place to Available
     and the button (decision of 2026-11-27)."""
     p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
+    #: THE TRADING PAGE'S LAST VIEW LANDED AND THE PAGE GONE BEFORE THE CLEAR: its view after enabling posts the flat
+    #: account's reads to the desk (`oiOwnRead`, `Trading.shown`); one landing after the clear refilled `_given` for
+    #: GIVEN_MS and the bar drew no position (full proof of 8eb43a37, run 47911998723, [400]; CI of #1625). The page
+    #: never goes network-idle (it reads on a timer): it is left, then a post the desk already received ends
+    p.goto("about:blank")
+    p.wait_for_timeout(500)
     stack.hl.position, stack.hl.entry = D("2"), D("10.5")
     #: THE POSITION OPENED ELSEWHERE, AFTER THE READS ITS PAGES GAVE: the bar answers from them up to GIVEN_MS (the
     #: read budget, #1445) — their minute passed here, as for a page opened a minute later
