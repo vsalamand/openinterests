@@ -195,6 +195,21 @@ def test_review_must_approve_exact_pair_in_a_separate_session(attempt, field, va
     assert attempt.invoke() == (1, [])
 
 
+def test_after_two_passes_the_builder_s_triage_stands_for_the_approval(attempt):
+    """Vincent, 2026-12-07: the review budget refuses a third pass; the last findings, each fixed with its test or said
+    as a limit, are the receipt — never with fewer than two passes, an unnamed test or an empty triage."""
+    fixed = {"finding": "a render test through `_open` not refused", "outcome": "fixed", "test": "tests/test_x.py::t"}
+    for review, merged in (({"passes": 2, "triage": [fixed]}, True),
+                           ({"passes": 1, "triage": [fixed]}, False),
+                           ({"passes": 2, "triage": []}, False),
+                           ({"passes": 2, "triage": [dict(fixed, test="")]}, False),
+                           ({"passes": 2, "triage": [{"finding": "rare", "outcome": "limit", "line": "Limit: …"}]}, True)):
+        data = proof()
+        data["review"].update(review, verdict="triaged")
+        attempt.evidence.write_text(json.dumps(data))
+        assert (attempt.invoke()[0] == 0) is merged, review
+
+
 def test_reserved_path_requires_ratification_on_the_reviewed_head(attempt, monkeypatch):
     path = "scripts/merge_guard.py"
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])

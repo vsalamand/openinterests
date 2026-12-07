@@ -51,6 +51,19 @@ def api(path, *args, **kwargs):
     return json.loads(run("gh", "api", f"repos/{REPO}/{path}", *args, **kwargs))
 
 
+def triaged(review):
+    """AFTER TWO PASSES, THE BUILDER'S TRIAGE STANDS FOR THE APPROVAL (Vincent, 2026-12-07: « Ok », on the review budget
+    of `scripts/review_budget.py` refusing a third pass while this guard asked an approval of the head): verdict
+    `triaged`, `passes` two or more, and `triage` naming each finding of the last pass with its outcome, `fixed` with
+    the test that proves it, or `limit` with the line said in the PR."""
+    rows = review.get("triage")
+    return (review.get("verdict") == "triaged" and type(review.get("passes")) is int and review["passes"] >= 2 and
+            isinstance(rows, list) and bool(rows) and
+            all(isinstance(r, dict) and str(r.get("finding") or "").strip() and
+                (r.get("outcome") == "fixed" and str(r.get("test") or "").strip() or
+                 r.get("outcome") == "limit" and str(r.get("line") or "").strip()) for r in rows))
+
+
 def load_proof(path, pr):
     proof = json.loads(path.read_text())
     require(proof["repository"] == REPO and type(proof["pr"]) is int and proof["pr"] == pr,
@@ -64,7 +77,8 @@ def load_proof(path, pr):
     require(local["verdict"] == "pass" and isinstance(local["commands"], list) and local["commands"] and
             all(isinstance(command, str) and command.strip() for command in local["commands"]) and
             local["receipt"].strip(), "targeted local proof is missing")
-    require(review["verdict"] == "approve" and review["receipt"].strip() and
+    require(review["verdict"] == "approve" or triaged(review), "independent approval is missing")
+    require(review["receipt"].strip() and
             review["reviewer"].strip() and proof["builder"].strip() and
             review["reviewer"].strip() != proof["builder"].strip() and
             review["receipt"].strip() != local["receipt"].strip(), "independent approval is missing")

@@ -38,6 +38,10 @@ vérifier le lien entre les deux reçus et la PR. L’autorité des reçus vient
 }
 ```
 
+Après deux passes, la troisième étant refusée par `scripts/review_budget.py`, le tri du builder tient lieu
+d’approbation (Vincent, 2026-12-07) : `"verdict": "triaged"`, `"passes": 2`, et `"triage"` liste chaque constat de
+la dernière passe, `{"finding", "outcome": "fixed", "test"}` ou `{"finding", "outcome": "limit", "line"}`.
+
 Chief lance `scripts/merge_when_green.sh <PR> --proof <json> --check-only` depuis le clone de confiance pour
 relire l’état. Avec le jeton d’installation et sans `--check-only`, le garde relit les règles et la paire sous
 verrou, puis envoie la tête comme condition GitHub. Si l’un des deux SHA change, le builder actualise sa branche
