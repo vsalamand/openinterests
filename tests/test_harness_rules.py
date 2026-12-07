@@ -58,8 +58,11 @@ def test_the_capital_contract_cannot_be_edited_by_claude():
 #: THE RECEIPTS OF `scripts/local_tests.py`, which the merge guard trusts (Opus review of #1640, m2; Vincent, 2026-12-07:
 #: « Oui, au prochain lot »): never written by Claude's own file tools. `~/` is the home folder in a permission rule
 #: (code.claude.com/docs/en/permissions; Claude Code's own `/statusline` rule, `Edit(~/.claude/settings.json)`), and an
-#: Edit rule covers every built-in tool that writes a file (Write included)
-RECEIPTS = "Edit(~/.cache/openinterests/local-green/**)"
+#: Edit rule covers every built-in tool that writes a file (Write included). Observed on this Mac, 2026-12-07 (Chief's
+#: review of 8826d632, C1), on a witness folder under the same kind of rule: a write through another case
+#: (`~/.CACHE/OpenInterests/…`, APFS ignoring case) or through a symbolic link is denied too — Claude Code resolves the
+#: real path, so no variant is added
+RECEIPTS ="Edit(~/.cache/openinterests/local-green/**)"
 
 
 def test_the_test_receipts_cannot_be_written_by_claude():

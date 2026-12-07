@@ -284,13 +284,15 @@ RECEIPTS = ("The receipts under ~/.cache/openinterests/local-green are written b
 
 #: WHAT NAMES THE RECEIPTS, or may (in doubt): the folder, the script's own names for it and its writer, a glob or a
 #: variable into the cache folder, the cache folder itself or its parent as a `cd`'s target
+#: The paths in any case (Chief's Opus review of 8826d632, C1: APFS ignores case, `~/.cache/openinterests/LOCAL-GREEN`
+#: is the receipts' folder on this Mac); the script's own names in Python's, whose case counts
 NAMES_RECEIPTS = re.compile(
-    r"local[-_ ]?green|\bSTAMPS\b|\bstamp\s*\(|\breceipt_of\b|\.cache/openinterests/[^/\s'\"]*[*?\[$`]"
-    r"|\.cache(?:/openinterests)?/?(?=$|[\s'\";&|)])|\.cache/[^\s'\"]*\.\.|\.\./[^\s'\"]*(?:local|[*?\[])")
+    r"\bSTAMPS\b|\bstamp\s*\(|\breceipt_of\b|(?i:local[-_ ]?green|\.cache/openinterests/[^/\s'\"]*[*?\[$`]"
+    r"|\.cache(?:/openinterests)?/?(?=$|[\s'\";&|)])|\.cache/[^\s'\"]*\.\.|\.\./[^\s'\"]*(?:local|[*?\[]))")
 #: A `cd` INTO THE CACHE FOLDER, THEN A `cd` UP OUT OF IT (security review of 645f368e): the receipts' parent reached
 #: — the cache folder as a `cd`'s target, never as a program's path (Opus review of 1edc0a6d, 1: `~/.cache/openinterests/
 #: venv312/bin/python …; cd ..` was refused)
-CD_UP = re.compile(r"\b(?:cd|pushd)\s+[^;&|\n]*\.cache/openinterests\b.*\b(?:cd|pushd)\s+[^;&|\n]*\.\.", re.S)
+CD_UP = re.compile(r"\b(?:cd|pushd)\s+[^;&|\n]*(?i:\.cache/openinterests)\b.*\b(?:cd|pushd)\s+[^;&|\n]*\.\.", re.S)
 #: WHAT ONLY READS, its output to the terminal or a pipe (a redirection is read apart)
 READS = {"ls", "cat", "head", "tail", "wc", "stat", "jq", "grep", "egrep", "fgrep", "rg", "file", "diff", "cmp",
          "sha256sum", "shasum", "du", "echo", "printf", "test", "[", "true", "false", "cd", "pushd", "popd", "realpath",
@@ -391,7 +393,7 @@ def receipts(command: str) -> "str | None":
         i = _program(stage)
         moves = i is not None and stage[i] in ("cd", "pushd")
         inside = inside or (moves and any(NAMES_RECEIPTS.search(t) or (cache and ".." in t) for t in stage[i + 1:]))
-        cache = cache or (moves and any(".cache" in t for t in stage[i + 1:]))
+        cache = cache or (moves and any(".cache" in t.lower() for t in stage[i + 1:]))
         named = inside or any(NAMES_RECEIPTS.search(t) for t in stage)
         seen = seen or named
         if named and not _only_reads(stage):

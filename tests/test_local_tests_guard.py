@@ -248,6 +248,15 @@ WRITES = [
     "git grep --open=./x a -- ~/.cache/openinterests/local-green",
     "git diff --outp=/tmp/x -- ~/.cache/openinterests/local-green",
     "git diff --ext -- ~/.cache/openinterests/local-green",
+    #: CHIEF'S OPUS REVIEW OF 8826d632, C1: APFS ignores case, `~/.cache/openinterests/LOCAL-GREEN` IS the receipts'
+    #: folder (read on this Mac, 2026-12-07) — absolute, `~`, `$HOME`, relative, every spelling
+    "cp r ~/.cache/openinterests/LOCAL-GREEN/abc",
+    "echo x > $HOME/.CACHE/OpenInterests/Local-Green/abc",
+    "cp r /Users/x/.Cache/openinterests/local-GREEN/abc",
+    "cd ~/.Cache/OpenInterests && cp r Local-G*/abc",
+    "cd ~/.cache/openinterests/LOCAL-GREEN && cp r abc",
+    "cd ~/.CACHE && cp r openinterests/Local_Green/abc",
+    "cd ~/.cache/OPENINTERESTS/journeys && cd .. && cp /tmp/r l*n/abc",
 ]
 
 
@@ -278,6 +287,9 @@ def test_a_command_that_writes_a_receipt_by_hand_is_refused(command):
     #: OPUS REVIEW OF 1edc0a6d, 1: the cache folder named by a program, then a `cd ..`, never into it
     "~/.cache/openinterests/venv312/bin/python -m pytest tests/test_x.py > /tmp/log 2>&1; cd ..",
     "ls ~/.cache/openinterests/revue-1642 && cd .. && ls",
+    "ls -la ~/.cache/openinterests/LOCAL-GREEN/",
+    #: the script's own names stay Python's, whose case counts: a word `stamps` names no receipt
+    "printf 'Stamps of the week\\n' > /tmp/x",
 ])
 def test_a_reading_of_the_receipts_and_the_script_that_writes_them_go(command):
     assert G.refused(command) is None
