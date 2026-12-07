@@ -504,11 +504,20 @@ OVERLAPS = """() => {const boxes=[...document.querySelectorAll('#oichart .oiheld
 TWICE = """() => {const c=document.getElementById('oichart').oiChart,
   snap=()=>JSON.stringify(c.oiItems.map(i=>[i.kind,i.el.hidden,i.el.style.top,i.el.style.left,i.el.textContent]));
   c.oiLayout();const a=snap();c.oiLayout();return a===snap()||[a,snap()];}"""
+#: EVERY BOX SHOWN OUT OF THE PANE'S WIDTH, UNDER THE PRICE AXIS (the code review of 40cabe16): [box, left, right, width]
+OUTSIDE = """() => {const c=document.getElementById('oichart').oiChart,w=c.paneSize().width;
+  return [...document.querySelectorAll('#oichart .oiheld,#oichart .oiaim,#oichart .oinamed,#oichart .oigrip')].filter(t=>!t.hidden)
+    .map(t=>[t.textContent||'handle '+t.dataset.k,t.offsetLeft,t.offsetLeft+t.offsetWidth,w]).filter(([,l,r])=>l<0||r>w);}"""
 #: THE SCENES: Hyperliquid's 1h candles (`_hourly`), the stop's line by the library's mark, a level's price
-#: (`oiNamed`), the price a part of the order still rests at (« Limit »)
-PLACEMENT = {"wick": (True, False, .0905, None), "flat": ({"wick": False}, False, .0905, None),
-             "dip": ({"dip": True}, False, .0905, None), "stop-by-mark": ({"wick": False}, True, .0905, None),
-             "level-by-stop": ({"wick": False}, False, .0863, None), "partial": ({"wick": False}, False, .0905, ".0866")}
+#: (`oiNamed`), the price a part of the order still rests at (« Limit »), what the page does before the gestures
+#: — THE ROW CROWDED (the code review of 40cabe16): the stop's line by the mark, named as a limit chosen at the trade
+#: (`oiHeldName`), the entry and the liquidation named at the lower edge: the mark, the handle, « Limit · Fib 61.8% »
+#: and « ↓ Entry $0.084228 » on one row, 12 px more than a 400 px phone's pane (« Limit · Fib 50% » fits it to 1 px)
+PLACEMENT = {"wick": (True, False, .0905, None, None), "flat": ({"wick": False}, False, .0905, None, None),
+             "dip": ({"dip": True}, False, .0905, None, None), "stop-by-mark": ({"wick": False}, True, .0905, None, None),
+             "level-by-stop": ({"wick": False}, False, .0863, None, None),
+             "partial": ({"wick": False}, False, .0905, ".0866", None),
+             "crowded-row": ({"wick": False}, True, .0905, None, "oiHeldName('Stop', 'Limit · Fib 61.8%', 'limit')")}
 
 
 @pytest.mark.parametrize("order", ["levels-last", "orders-last"])
@@ -520,8 +529,10 @@ def test_no_name_handle_or_mark_lies_over_another_whatever_the_gesture(browser, 
     over another line's handle. Every fix had added one rule per pair of boxes; the chart's one layout (`oiLayout`)
     places each box after every box already placed that its row meets. After each gesture — the draw, a scroll of the
     time axis, a drag of the price axis, a candle hovered, the stop's handle hidden and shown again, the levels and the
-    orders registered again in either order —: no two boxes over each other, and the layout run twice gives the same."""
-    hourly, by_mark, level, rest = PLACEMENT[scene]
+    orders registered again in either order —: no two boxes over each other, every one within the pane's width (the code
+    review of 40cabe16: pushed right without a bound, a name ran under the price axis on a phone; it takes the next row
+    instead), and the layout run twice gives the same; the levels' lines drawn again, never added (`c.oiNamedLines`)."""
+    hourly, by_mark, level, rest, extra = PLACEMENT[scene]
     p, _ = _open(browser, width, height, plan=ENA_1H, hourly=hourly, rest=rest)
     again = ["document.getElementById('oichart').oiChart.oiReplan(document.getElementById('oichart').oiChart.oiP)"]
     named = ["(%s)(%s)" % (NAME_LEVEL, level)]
@@ -533,11 +544,14 @@ def test_no_name_handle_or_mark_lies_over_another_whatever_the_gesture(browser, 
     def check(step):
         p.wait_for_timeout(450)
         assert p.evaluate(OVERLAPS) == [], step
+        assert p.evaluate(OUTSIDE) == [], step
         assert p.evaluate(TWICE) is True, step
 
     register()
     if by_mark:
         p.evaluate(STOP_BY_LOGO)
+    if extra:
+        p.evaluate(extra)
     check("draw")
     assert p.evaluate("[...document.querySelectorAll('#oichart .oinamed')].some(t=>!t.hidden)")
     p.evaluate("(() => { const t = document.getElementById('oichart').oiChart.timeScale(); t.scrollToPosition(t.scrollPosition() - 3, false); })()")
@@ -561,6 +575,31 @@ def test_no_name_handle_or_mark_lies_over_another_whatever_the_gesture(browser, 
     assert p.evaluate(shown) == was
     register()
     check("registered again")
+    #: ONE LINE PER LEVEL NAMED, however often the levels are registered again (the code review of 40cabe16)
+    assert p.evaluate("document.getElementById('oichart').oiChart.oiNamedLines.length") == 1
+    p.close()
+
+
+def test_the_names_are_measured_again_when_the_web_font_arrives_or_the_chart_is_shown_again(browser):
+    """The code review of 40cabe16 (`chart.py`, `oiWidth`): a name's width was kept from its first measure — in the
+    fallback font, before IBM Plex arrived (`display=swap`), or 0 while the chart was hidden — and the names laid out on
+    those widths ran over each other. The widths and the legend's top are measured again when the fonts are loaded, and a
+    width of 0 is never kept. The names drawn wider (3 px between letters) as a new font would, then the fonts' event:
+    no two boxes over each other, every one within the pane."""
+    p, _ = _open(browser, 1280, 680, plan=ENA_1H, hourly={"wick": False})
+    p.evaluate(STOP_BY_LOGO)
+    p.wait_for_timeout(400)
+    assert p.evaluate(OVERLAPS) == [] and p.evaluate(OUTSIDE) == []
+    #: THE ORDERS' NAMES MADE AGAIN AND LAID OUT WHILE THE CHART IS HIDDEN, then shown again and laid out by the page
+    p.evaluate("""(() => { const e = document.getElementById('oichart'), c = e.oiChart; e.style.display = 'none';
+      c.oiReplan(c.oiP); c.oiPlaceNames(); e.style.display = ''; })()""")
+    p.evaluate("document.getElementById('oichart').oiChart.oiPlaceNames()")
+    assert p.evaluate(OVERLAPS) == [] and p.evaluate(OUTSIDE) == []
+    #: THE NAMES WIDER, AS IN THE FONT THAT ARRIVES, then the fonts' event
+    p.add_style_tag(content="#oichart .oiheld,#oichart .oinamed,#oichart .oiaim{letter-spacing:3px!important}")
+    p.evaluate("document.fonts.dispatchEvent(new Event('loadingdone'))")
+    p.wait_for_timeout(300)
+    assert p.evaluate(OVERLAPS) == [] and p.evaluate(OUTSIDE) == []
     p.close()
 
 
