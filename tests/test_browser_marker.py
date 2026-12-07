@@ -18,12 +18,13 @@ def _selected(*args) -> set:
 
 
 def test_the_shared_fixture_a_self_launched_chromium_and_a_unit_test_are_told_apart():
-    files = ["tests/test_ui_corrections_2026_11_15.py", "tests/test_price_live_ticks.py"]
+    files = ["tests/test_desktop_grid_and_navigation.py", "tests/test_price_live_ticks.py"]
     got = _selected(*files, "-m", "browser")
-    assert "tests/test_ui_corrections_2026_11_15.py::test_a_phone_s_chart_legend_keeps_the_close_and_its_change" in got
-    assert "tests/test_price_live_ticks.py::test_a_pointer_resting_on_an_asset_s_row_reads_its_page_ahead_once" in got
+    assert "tests/test_desktop_grid_and_navigation.py::test_search_never_shows_figures_no_longer_current_as_current" in got
+    assert ("tests/test_price_live_ticks.py::test_the_asset_in_view_follows_its_own_ticks_an_older_snapshot_never_takes_one_back"
+            in got)
     #: a unit test of the same module, which opens no browser: never among them
-    assert "tests/test_ui_corrections_2026_11_15.py::test_the_header_says_once_its_market_data_are_mainnet_s_on_testnet" not in got
+    assert "tests/test_desktop_grid_and_navigation.py::test_the_book_keeps_each_dex_s_value_from_the_same_read" not in got
     assert "tests/test_price_live_ticks.py::test_the_minute_s_render_yields_the_processor_the_trader_s_priority_unchanged" not in got
 
 

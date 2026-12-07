@@ -3,7 +3,7 @@ en fuzzy de manière générale »; « ou de load en fuzzy et afficher dès que 
 loads after it is served shows a shimmering block of its width — no word —, then the value as soon as it arrives,
 « — » only on a real failure. Never a skeleton for a value the server already has.
 
-Where (server side, these tests; the browser's fill: `tests/test_skeleton_browser.py`):
+Where (server side, these tests):
 - POSITIONING: CVD 24h and OB depth ±5 % missing from the spot cache, on a market spot venues cover — the page's
   script reads them from the public venues (Binance spot, Coinbase; CORS open, checked 2026-10-14);
 - the DECISION PANEL before the desk's first answer: the status line, the leverage row and the panel itself;

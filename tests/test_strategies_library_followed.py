@@ -3,21 +3,16 @@ Playbook par Library filtrée sur Followed »): the toggles « Followed n », «
 Archived selector; Portfolio's Playbook tab gone, its address sent on to Library filtered on Followed, every link to it now Library's."""
 from __future__ import annotations
 
-import functools
-import http.client
 import json
 import re
-import threading
 import time
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from openinterests.ideas import trade_ideas as ideas
 from openinterests.app import pages as mpages
-from openinterests.app import portfolio_page, ui
-from openinterests.ideas.strategies import editor as ed
+from openinterests.app import portfolio_page
 from openinterests.ideas.strategies import library
 from openinterests.ideas.strategies import store
 from openinterests.app import strategy_pages as pages, playbook
@@ -47,11 +42,6 @@ def root(tmp_path):
     #: READ NOW (the minute's render keeps it an hour): fresh, as Ideas requires it
     listing.write_text(json.dumps({"at_ms": int(time.time() * 1000), "markets": ["BNB", "ARB", "XRP"]}))
     return tmp_path
-
-
-def _rows(html: str, which="library") -> list:
-    part = html.split('data-list="archived"')[0 if which == "library" else 1]
-    return re.findall(r'class="slr" data-sid="([^"]+)"', part)
 
 
 def test_the_toggles_followed_n_mine_archived_replace_the_library_archived_selector(root):
@@ -97,77 +87,3 @@ def test_no_page_nor_way_back_leads_to_the_playbook_any_more(root):
     moved += sorted((src.parent / "app").glob("*.py"))
     for f in list((src / "strategies").glob("*.py")) + moved:
         assert not re.search(r'(href=|location\.href = )"/?portfolio/playbook', f.read_text()), f.name
-
-
-@pytest.fixture
-def served(root):
-    """The minute's pages, the editor's process and the dashboard's server, as on the VPS."""
-    playwright = pytest.importorskip("playwright.sync_api")
-    import os
-    out = root / "site"
-    for rel, text in {**ui.assets(), **pages.render(root)}.items():
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        (out / rel).write_text(text)
-    editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
-    from http.server import BaseHTTPRequestHandler
-
-    class Part(BaseHTTPRequestHandler):
-        """THE DESK'S ACCOUNT PART (plan A3, lot 2), read now: the library everybody's takes its follows from it."""
-        def do_GET(self):
-            import json
-            from openinterests.account import files as account_files
-            from openinterests.app import pages as mpages
-            from tests.conftest import SCENE_ACCOUNT
-            if not self.path.startswith("/api/account/part"):
-                self.send_response(404)
-                self.end_headers()
-                return
-            with account_files.account(account_files.configured(root) or SCENE_ACCOUNT):
-                data = json.dumps(mpages.account_part(root, None)).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        def log_message(self, *a):
-            return
-    desk = ThreadingHTTPServer(("127.0.0.1", 0), Part)
-    dash = _dashboard()
-    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], desk.server_address[1]
-    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(out)))
-    for s in (editor, desk, front):
-        threading.Thread(target=s.serve_forever, daemon=True).start()
-    with playwright.sync_playwright() as pw:
-        b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
-        yield b, f"http://127.0.0.1:{front.server_address[1]}"
-        b.close()
-    for s in (editor, desk, front):
-        s.shutdown()
-
-
-@pytest.mark.retired
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", [400, 1280])
-def test_the_playbook_s_address_opens_library_on_followed_unfollow_there_then_every_strategy(served, root, width):
-    b, base = served
-    c = http.client.HTTPConnection(base.split("//")[1], timeout=5)
-    c.request("GET", "/portfolio/playbook/")
-    assert c.getresponse().getheader("Location") == "/watchlist/library/?followed=1"
-    p = b.new_page(viewport={"width": width, "height": 900})
-    p.goto(base + "/portfolio/playbook/")
-    p.wait_for_url(re.compile(r"/watchlist/library/\?followed=1$"))
-    shown = lambda: [r.get_attribute("data-sid") for r in p.locator('.slib[data-list="library"] .slr:visible').all()]
-    p.wait_for_function("document.querySelector('[data-lf=followed]').getAttribute('aria-pressed')==='true'")
-    assert shown() == [SHORT, SPOT, VOLUME] and p.inner_text("[data-lf=followed]").split() == ["Followed", "3"]
-    p.click(f'.slr[data-sid="{SPOT}"] [data-follow]')                      # « ✓ Following »: unfollowed, out of the list
-    p.wait_for_function("document.querySelector('[data-lfn]').textContent==='2'")
-    assert shown() == [SHORT, VOLUME] and SPOT not in store.following(root)
-    p.click("[data-lf=followed]")                                            # every strategy, the address said so
-    assert shown() == [SHORT, SPOT, VOLUME] and p.url.endswith("/watchlist/library/")
-    assert p.inner_text(f'.slr[data-sid="{SPOT}"] [data-follow]') == "Follow"
-    p.click("[data-lf=archived]")
-    assert shown() == [] and p.is_visible(".slib[data-list=archived] .slnone") and p.url.endswith("?archived=1")
-    p.click("[data-lf=followed]")                                            # « Followed » and « Archived »: none
-    assert p.inner_text(".slib[data-list=archived] .slnone") == "No strategy followed"

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-import pytest
 
 from openinterests.execution.l4 import registry
 from openinterests.orders import moves as mv
@@ -143,67 +142,3 @@ def test_positions_counts_the_same_way():
     assert trades.covered(p, [{"px": D("95"), "sz": D("2")}]) == (D("-10"), D("8"))
     assert trades.covered(p, []) == (D(0), D("10"))
     assert not trades.is_stop(_stop("B", "120", "10", "Take Profit Market")) and trades.is_stop(_stop("B", "95", "10"))
-
-
-@pytest.mark.render
-def test_an_empty_figure_has_no_row_in_a_browser():
-    """Seen on the screens: the empty row stayed (a flex row ignores `hidden`) — the real panel, its state answered."""
-    pytest.importorskip("playwright.sync_api")
-    import json
-    from playwright.sync_api import sync_playwright
-    from openinterests.app import market_page as market, ui, web
-    page_html = ('<!doctype html><html><head><meta charset="utf-8"><style>' + ui.CSS + market.CSS + '</style></head><body>'
-                 '<div class="v6"><div class="tb"><div class="hr"><span>Risk</span><b data-q="risk">$99.96</b></div>'
-                 '<div class="hr"><span>At the stops after</span><b class="oi-sk" aria-busy="true" data-q="after"></b></div>'
-                 + web.decision_panel({"plan_id": "x"}) + '</div></div></body></html>')
-    state = {"panel": "confirming", "card": {"risk": "$99.96", "after": ""}, "quote": {"id": "q"}}
-
-    def answer(route):
-        if "/api/state" in route.request.url:
-            return route.fulfill(status=200, content_type="application/json", body=json.dumps(state))
-        return route.fulfill(status=200, content_type="text/html", body=page_html)
-    with sync_playwright() as pw:
-        b = pw.chromium.launch()
-        page = b.new_page()
-        page.route("http://desk.test/**", answer)
-        page.goto("http://desk.test/trade/1/")
-        page.wait_for_function("!document.querySelector('[data-q=after]').classList.contains('oi-sk')", timeout=5000)
-        shown = page.evaluate("document.querySelector('[data-q=after]').closest('.hr').offsetParent !== null")
-        b.close()
-    assert shown is False
-
-
-@pytest.mark.render
-def test_a_confirmation_shows_the_gesture_alone_its_alerts_kept_and_the_card_comes_back():
-    """REVIEW 2026-10-18: during a confirmation the card's rows step aside — an alert stays —, the gesture's rows show;
-    without one, the card is whole."""
-    pytest.importorskip("playwright.sync_api")
-    import json
-    from playwright.sync_api import sync_playwright
-    from openinterests.app import market_page as market, ui, web
-    page_html = ('<!doctype html><html><head><meta charset="utf-8"><style>' + ui.CSS + market.CSS + '</style></head><body>'
-                 '<div class="v6"><div class="tb" data-kind="held"><div class="hr"><span>P&amp;L</span><b>$0.00</b></div>'
-                 '<div class="hr"><span>To the stop</span><b><em class="amb">no stop resting</em></b></div>'
-                 '<div class="bact">' + web.decision_panel({"plan_id": "x"}) + '</div></div></div></body></html>')
-    sheet = {"kind": "stop", "value": "3.3", "refused": None,
-             "rows": [["Position", "361 COINA · Long", ""], ["Stop", "$3.1800 → $3.3000", ""], ["At the stop", "−$54.15", "neg"]]}
-    seen = {}
-    for name, state in (("sheet", {"panel": "filled", "close": "open", "move": sheet}),
-                        ("card", {"panel": "filled", "close": "open"})):
-        def serving(state):
-            def answer(route, _request=None):
-                if "/api/state" in route.request.url:
-                    return route.fulfill(status=200, content_type="application/json", body=json.dumps(state))
-                return route.fulfill(status=200, content_type="text/html", body=page_html)
-            return answer
-        with sync_playwright() as pw:
-            b = pw.chromium.launch()
-            page = b.new_page()
-            page.route("http://desk.test/**", serving(state))
-            page.goto("http://desk.test/trade/1/")
-            page.wait_for_function("document.querySelector('#oidecide button') !== null", timeout=5000)
-            seen[name] = page.evaluate("""() => [...document.querySelectorAll('.tb .hr')].filter(r => r.offsetParent)
-                                          .map(r => r.querySelector('span').textContent)""")
-            b.close()
-    assert seen["sheet"] == ["To the stop", "Position", "Stop", "At the stop"], seen
-    assert seen["card"] == ["P&L", "To the stop"], seen

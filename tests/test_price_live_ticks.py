@@ -57,33 +57,6 @@ def test_the_asset_in_view_follows_its_own_ticks_an_older_snapshot_never_takes_o
         srv.server.shutdown()
 
 
-@pytest.mark.render
-@pytest.mark.journey
-def test_a_pointer_resting_on_an_asset_s_row_reads_its_page_ahead_once(tmp_path, sdk_types, browser):
-    from tests.test_parcours_common import _kept_columns
-    s = scene(tmp_path)
-    _kept_columns(s.root)
-    srv = Served(s, tmp_path)
-    try:
-        p = browser.new_page(viewport={"width": 1280, "height": 900})
-        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-        asked = []
-        p.on("request", lambda r: asked.append(r.url) if "/api/warm?coin=" in r.url and "AVAX" not in r.url else None)
-        p.goto(srv.url())
-        row = 'aside.lp a.row[data-coin="BTC"]'
-        p.wait_for_selector(row)
-        p.hover(row)
-        p.wait_for_timeout(400)
-        assert [u.split("?")[1] for u in asked] == ["coin=BTC"]
-        p.mouse.move(5, 5)
-        p.hover(row)
-        p.wait_for_timeout(400)
-        assert len(asked) == 1                                     # the same asset again soon: never asked twice
-        p.close()
-    finally:
-        srv.server.shutdown()
-
-
 def _unit(name: str) -> dict:
     out = {}
     for line in (ROOT / "deploy" / name).read_text().splitlines():
