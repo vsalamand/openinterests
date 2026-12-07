@@ -233,7 +233,7 @@ function oiI3RsiLeg(c, v) {
   var h = 0; try { h = c.panes()[0].getHeight(); } catch (e) {}
   lg.style.top = (h + 6) + "px";
   var val = v === null || v === undefined ? c.oiRsiLast : v;
-  lg.innerHTML = oiI3Line(x, null, !!oiI3Hid().rsi, val === undefined ? "" : '<em class="rv">' + val.toFixed(2) + "</em>"); }
+  lg.innerHTML = oiI3Line(x, null, !!oiI3Hid().rsi, val === undefined ? "" : '<em class="rv" style="color:#7E57C2">' + val.toFixed(2) + "</em>"); }
 function oiI3RsiData(c) { if (!c.oiRsi) return;
   var d = c.oiSeries.data(), r = oiRsi(d.map(function (k) { return k.close; }));
   c.oiRsi.setData(r.map(function (v, i) { return {time: d[i + 14].time, value: v}; }));

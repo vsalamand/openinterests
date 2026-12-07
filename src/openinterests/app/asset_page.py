@@ -2768,7 +2768,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .ohlc .ilg button{pointer-events:auto;display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;border:0;
  border-radius:4px;background:none;color:var(--oi-sub);cursor:pointer;padding:0}.ohlc .ilg button:hover{background:var(--oi-raise);color:var(--oi-text)}
 .ohlc .ilg svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}.ohlc .iset{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
-.ohlc.rlg{top:0;left:12px}.ohlc.rlg .rv{color:#7E57C2}
+.ohlc.rlg{top:0;left:12px}
 .pna{position:absolute;z-index:3;right:90px;top:45%;color:var(--oi-sub);font-size:var(--oi-fs-sm);pointer-events:none}
 .mdc[data-t=rsi]{cursor:pointer}
 @media (max-width:899px){.tfrow{padding:0 16px}.tfrow .tfbar{padding:0}}
