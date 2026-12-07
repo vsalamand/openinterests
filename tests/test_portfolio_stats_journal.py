@@ -124,7 +124,7 @@ def test_the_journal_s_lines_keep_their_figures_at_both_widths(width, monkeypatc
     line keeps its figures; a desktop's is a row of the table (framing 61, N2), its figures in their columns."""
     from playwright.sync_api import sync_playwright
     from openinterests.app import ui
-    from tests.test_portfolio_components import _page
+    from tests.test_portfolio_head import _page
     monkeypatch.setenv("OI_NETWORK", "testnet")
     page = ui.shell("Trade journal", "Portfolio", pf.frame("Trade journal", pf.journal_body(hf.round_trips(DOC["fills"]))))
     with sync_playwright() as pw:

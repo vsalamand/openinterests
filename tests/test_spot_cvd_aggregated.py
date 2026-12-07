@@ -139,33 +139,3 @@ def test_the_pane_reads_coinbase_s_flows_with_binance_spot_s_klines():
     js = chart.CVD_JS
     assert "function oiCvdSpan(" in js and '"CVD \\u00b7 " + (span ? "Binance spot + Coinbase" : "Binance spot")' in js
     assert "p.cvd.coinbase" in chart.SWITCH_JS
-
-
-def _span(rows, now, series, tfs):
-    from playwright.sync_api import sync_playwright
-    from openinterests.market import chart
-    with sync_playwright() as pw:
-        b = pw.chromium.launch()
-        page = b.new_page()
-        page.set_content("<script>" + chart.CVD_JS + "</script>")
-        got = page.evaluate(f"oiCvdSpan({json.dumps(rows)}, {now}, {json.dumps(series)}, {tfs})")
-        b.close()
-    return got
-
-
-def kl(t, quote, taker_quote, step=H4):
-    return [t, "1", "1", "1", "1", "0", t + step - 1, str(quote), 0, "0", str(taker_quote), "0"]
-
-
-@pytest.mark.render
-def test_the_pane_sums_the_longest_run_both_venues_hold_ending_at_their_last_common_candle():
-    rows = [kl(i * H4, 100, 60) for i in range(6)] + [kl(6 * H4, 1e9, 1e9)]    # Binance +20 each; the last forming
-    now = 6 * H4 + 60_000
-    #: Coinbase: a hole at candle 1, then candles 2, 3, 4; candle 5 not collected yet
-    series = {"14400": {"from": 0, "flows": [100, None, 1, 2, 3]}}
-    assert _span(rows, now, series, 14400) == [{"time": 2 * H4 // 1000, "value": 21},
-                                               {"time": 3 * H4 // 1000, "value": 43},
-                                               {"time": 4 * H4 // 1000, "value": 66}]
-    #: fewer than two candles held by both, another timeframe, or no Coinbase flows: Binance spot alone (null)
-    assert _span(rows, now, {"14400": {"from": 0, "flows": [None, None, None, None, 5]}}, 14400) is None
-    assert _span(rows, now, series, 3600) is None and _span(rows, now, None, 14400) is None

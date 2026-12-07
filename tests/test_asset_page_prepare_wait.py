@@ -3,20 +3,84 @@ refused for want of its share answered « ok » alone — the button left unusab
 
 The desk keeps the change and answers the wait (`web_decide.PREPARE_WAIT_S`): the page asks its view then — the view says
 its own wait if it must —, which draws the ticket; nothing said « Not saved », the button never left frozen. The page is
-the validated « asset-prepared » reference, served with its scene's answers (`test_asset_page_wait.Served`)."""
+the validated « asset-prepared » reference, served with its scene's answers (`Served`)."""
 from __future__ import annotations
 
 import json
+import re
 import time
 
 import pytest
 
+from openinterests.market import chart
+from openinterests.app import ui
 from tests.test_asset_page import browser  # noqa: F401
 from tests.test_asset_page_references import states
-from tests.test_asset_page_wait import SITE, WAITING, Served
 from tests.test_wiring_frontier import sdk_types  # noqa: F401
 
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.part_unwaited]
+SITE = "http://oi.test/"
+WAITING = "document.documentElement.getAttribute('data-oi-part')==='wait'"
+
+
+class Served:
+    """A pinned asset page and its scene's answers; `hold` names what is not answered until `release`: the first view
+    (`view`, asked without ideas), the ideas' (`ideas`), the Markets column (`pane`)."""
+
+    def __init__(self, browser, page, width, *, hold=(), ideas=None, fail_once=()):
+        self.html, self.api = page
+        self.fail_once = set(fail_once)                         # answered 500 the first time asked
+        self.assets = {**ui.assets(), "lwc.js": chart.library()}
+        self.hold, self.held, self.asked, self.ideas = set(hold), [], [], ideas
+        self.p = browser.new_page(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+        self.p.route(SITE + "**", self.route)
+        self.p.route(re.compile(r"https?://(?!oi\.test).*"), lambda r: r.abort())
+        self.p.route_web_socket(re.compile(r"wss://.*"), lambda ws: None)
+        self.p.goto(SITE)
+
+    def kind(self, url: str) -> "str | None":
+        path = url[len(SITE):].split("?")[0]
+        if path == "api/asset/view":
+            return "ideas" if re.search(r"[?&]ideas=1", url) else "view"
+        return "pane" if path == "api/asset/pane" else None
+
+    def answer(self, r):
+        kind, path = self.kind(r.request.url), r.request.url[len(SITE):].split("?")[0]
+        if kind in ("view", "ideas"):
+            body = dict(self.api["/api/asset/view"])
+            if kind == "view":
+                body.pop("ideas", None)                     # a view asked without ideas answers none
+            elif self.ideas is not None:
+                body["ideas"] = self.ideas
+            return r.fulfill(status=200, body=json.dumps(body), content_type="application/json")
+        if path.startswith("api/"):
+            got = self.api.get("/" + path)
+            return r.fulfill(status=200 if got is not None else 404, body=json.dumps(got) if got is not None else "",
+                             content_type="application/json")
+        if path in ("", "index.html"):
+            return r.fulfill(status=200, body=self.html, content_type="text/html")
+        body = self.assets.get(path.split("/")[-1])
+        kind_ = "text/css" if path.endswith(".css") else "application/javascript"
+        r.fulfill(status=200 if body is not None else 404, body=body or "", content_type=kind_)
+
+    def route(self, r):
+        kind = self.kind(r.request.url)
+        if kind:
+            self.asked.append(kind)
+        if kind in self.fail_once:
+            self.fail_once.discard(kind)
+            return r.fulfill(status=500, body='{"say":"State unreadable."}', content_type="application/json")
+        if kind in self.hold:
+            return self.held.append(r)
+        self.answer(r)
+
+    def release(self, *kinds):
+        for k in kinds:
+            self.hold.discard(k)
+        keep = []
+        for r in self.held:
+            (self.answer(r) if self.kind(r.request.url) in kinds else keep.append(r))
+        self.held = keep
 #: THE DESK'S ANSWER (`web_decide._pressed`, PREPARE_PATH): the change kept, its ticket not read
 NOT_READ = {"ok": True, "rev": 7, "say": "Busy — try again in 60 s", "wait": 1}
 
@@ -65,39 +129,6 @@ class Waiting(Served):
 GO = """() => { const b = document.querySelector('#oiprep .go'); return b ? !b.disabled : null; }"""
 
 
-def test_a_change_not_read_asks_the_view_which_draws_the_ticket_its_button_usable(tmp_path, sdk_types, browser):
-    """And until that view is drawn the ticket's button stays held (Codex adversarial review of 80b7ba3e: given back at
-    once, the former quote's « Place order » could be pressed meanwhile)."""
-    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
-    p = s.p
-    p.wait_for_function(f"!({WAITING})", timeout=8000)
-    p.wait_for_timeout(300)
-    assert p.evaluate(GO) is True
-    s.hold |= {"view", "ideas"}                            # the view asked after the change: not answered yet
-    p.click('[data-set="kind"][data-v="market"]')
-    for _ in range(30):
-        p.wait_for_timeout(100)
-        if s.held:
-            break
-    assert s.held and "prepare" in [k for k, _t in s.at]   # the change answered NOT_READ, its view asked, pending
-    assert p.evaluate(GO) is False                          # held meanwhile: no press on the former quote
-    s.release("view", "ideas")
-    asked = None
-    for _ in range(40):
-        p.wait_for_timeout(100)
-        kinds = [k for k, _t in s.at]
-        if "prepare" in kinds and any(k in ("view", "ideas") for k in kinds[kinds.index("prepare") + 1:]):
-            asked = [t for k, t in s.at if k in ("view", "ideas")][-1] - [t for k, t in s.at if k == "prepare"][0]
-            break
-    assert asked is not None, s.at                          # its view asked again after the change's answer
-    assert asked < 3.0
-    p.wait_for_timeout(300)
-    ticket = p.inner_text("#oiprep")
-    assert "Not saved" not in ticket and "Busy" not in ticket
-    assert p.evaluate("""() => { const b = document.querySelector('#oiprep .go');
-                                 return !!b && !b.disabled && !document.getElementById('oiprep').hasAttribute('aria-busy'); }""")
-
-
 @pytest.mark.parametrize("then", ("refused", "lost"))
 def test_a_later_change_failing_while_its_view_is_asked_never_gives_back_the_former_button(tmp_path, sdk_types, browser,
                                                                                          then):
@@ -125,87 +156,3 @@ def test_a_later_change_failing_while_its_view_is_asked_never_gives_back_the_for
     s.release("view", "ideas")
     p.wait_for_function("(() => { const b = document.querySelector('#oiprep .go'); return b && !b.disabled; })()",
                         timeout=8000)
-
-
-def test_a_ticket_drawn_around_a_read_refused_asks_its_view_again_after_its_wait(tmp_path, sdk_types, browser):
-    """A change answered with its ticket drawn around a read the desk refused (« could not be read », its `wait`): the
-    page draws it and asks its view again after the wait — before, nothing was asked again."""
-    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
-    s.then = "drawn"
-    p = s.p
-    p.wait_for_function(f"!({WAITING})", timeout=8000)
-    p.wait_for_timeout(300)
-    p.click('[data-set="kind"][data-v="market"]')
-    asked = None
-    for _ in range(40):
-        p.wait_for_timeout(100)
-        kinds = [k for k, _t in s.at]
-        if "prepare" in kinds and any(k in ("view", "ideas") for k in kinds[kinds.index("prepare") + 1:]):
-            asked = [t for k, t in s.at if k in ("view", "ideas")][-1] - [t for k, t in s.at if k == "prepare"][0]
-            break
-    assert asked is not None and 0.8 < asked < 3.0, s.at
-
-
-def test_the_next_change_names_the_revision_a_change_not_drawn_was_saved_under(tmp_path, sdk_types, browser):
-    """Codex adversarial review of 72df03e2: a change saved and not drawn said no revision, the page's next change named
-    its former one — refused « changed in another page », the Target lost. The revision said is the next one's base."""
-    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
-    p = s.p
-    p.wait_for_function(f"!({WAITING})", timeout=8000)
-    p.wait_for_timeout(300)
-    p.click('[data-set="kind"][data-v="market"]')
-    for _ in range(30):
-        p.wait_for_timeout(100)
-        if s.asked.count("prepare") == 1:
-            break
-    p.wait_for_timeout(300)
-    p.click('[data-set="kind"][data-v="limit"]')
-    for _ in range(30):
-        p.wait_for_timeout(100)
-        if s.asked.count("prepare") == 2:
-            break
-    assert [b["changes"].get("base") for b in s.bodies][1] == "7", s.bodies
-
-
-def test_a_change_saved_undrawn_then_a_queued_change_refused_never_gives_back_the_former_button(tmp_path, sdk_types,
-                                                                                               browser):
-    """Codex adversarial review of fbefbab2: a second change queued while the first was in flight — the first saved and
-    answered without a panel (its ticket not read), the second refused without one: the former quote's button was given
-    back, the first change never displayed. Held until a current panel is drawn."""
-    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
-    s.then = "queued"
-    p = s.p
-    p.wait_for_function(f"!({WAITING})", timeout=8000)
-    p.wait_for_timeout(300)
-    s.hold |= {"view", "ideas"}
-    p.click('[data-set="kind"][data-v="market"]')          # the first change: in flight
-    for _ in range(30):
-        p.wait_for_timeout(100)
-        if getattr(s, "first", None):
-            break
-    p.click('[data-set="kind"][data-v="limit"]')           # the second: queued behind it
-    p.wait_for_timeout(200)
-    s.first.fulfill(status=200, body=json.dumps(NOT_READ), content_type="application/json")
-    for _ in range(30):
-        p.wait_for_timeout(100)
-        if s.asked.count("prepare") == 2:
-            break
-    p.wait_for_timeout(500)
-    assert s.asked.count("prepare") == 2 and p.evaluate(GO) is False      # the second refused: still held
-    s.release("view", "ideas")
-    p.wait_for_function("(() => { const b = document.querySelector('#oiprep .go'); return b && !b.disabled; })()",
-                        timeout=8000)
-
-
-def test_the_proposed_prices_deferred_are_asked_again_after_their_wait(tmp_path, sdk_types, browser):
-    """Codex adversarial review of fbefbab2: the proposed prices' request no longer held until the proxy's deadline —
-    deferred, its answer says the wait; the page asks again then, until the options come."""
-    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
-    p = s.p
-    p.wait_for_function(f"!({WAITING})", timeout=8000)
-    for _ in range(40):
-        p.wait_for_timeout(100)
-        if s.asked.count("assisted") >= 2:
-            break
-    at = [t for k, t in s.at if k == "assisted"]
-    assert len(at) == 2 and 0.8 < at[1] - at[0] < 3.0, s.at

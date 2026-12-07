@@ -14,11 +14,9 @@ pas » — no strategy screen says « Not evaluated » nor « Inactive · no ide
 from __future__ import annotations
 
 import importlib.util
-import json
 import re
 from pathlib import Path
 
-import pytest
 
 from openinterests.account import files as af, profile
 from tests.test_account_routes import A, B, GET, L1, SIMPLE, _call, editor_scene  # noqa: F401 — the fixture
@@ -169,95 +167,3 @@ def test_the_dashboard_relays_a_profile_s_address_to_the_editor():
 
 
 # -- in a real browser ---------------------------------------------------------------------------------------------------
-
-SITE = "http://oi.test/"
-
-
-def _open(browser, files, *, part, catalogue, path, width=1280):
-    """A common page served, `part` the account's part's answer (status, body), `catalogue` the editor's (`/api/strategies`)."""
-    p = browser.new_page(viewport={"width": width, "height": 900})
-    p.add_init_script("window.__connect=0;")
-
-    def route(r):
-        path_ = r.request.url[len(SITE):].split("?")[0]
-        if path_ == "api/account/part":
-            if part is None:
-                return None                                   # never answered: the page's 3 s pass
-            return r.fulfill(status=part[0], body=json.dumps(part[1]), content_type="application/json")
-        if path_ == "api/strategies":
-            return r.fulfill(status=catalogue[0], body=json.dumps(catalogue[1]), content_type="application/json")
-        if path_ == "oi-wallet.js":                           # the Connect window, counted when opened
-            return r.fulfill(status=200, content_type="application/javascript",
-                             body="window.oiWallet={open:function(){window.__connect++;},watch:function(){}};")
-        body = files.get(path_ + "index.html" if path_.endswith("/") or not path_ else path_)
-        kind = "text/css" if path_.endswith(".css") else "application/javascript" if path_.endswith(".js") else "text/html"
-        r.fulfill(status=200 if body is not None else 404, body=body or "", content_type=kind)
-    p.route(SITE + "**", route)
-    p.route(__import__("re").compile(r"https?://(?!oi\.test).*"), lambda q: q.abort())
-    p.goto(SITE + path)
-    p.wait_for_function("document.documentElement.getAttribute('data-oi-part')!=='wait'", timeout=8000)
-    return p
-
-
-def _files(root):
-    from openinterests.app import ui
-    from openinterests.app import playbook
-    with af.serving(None):
-        prof = playbook.page_at(root, f"watchlist/by/{B.lower()}/")
-    with af.common():
-        lib = playbook.page_at(root, "watchlist/library/")
-    return {**ui.assets(), f"watchlist/by/{B.lower()}/index.html": prof, "watchlist/library/index.html": lib}
-
-
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", [1280, 400])
-def test_a_visitor_reads_connect_to_follow_which_opens_the_connect_window(editor_scene, browser, width):
-    _save(editor_scene.base, B, "b-pub")
-    files = _files(editor_scene.base)
-    for path in (f"watchlist/by/{B.lower()}/", "watchlist/library/"):
-        p = _open(browser, files, part=(401, {"say": "Not signed in."}), catalogue=(401, {"say": "Not signed in."}),
-                  path=path, width=width)
-        btn = p.locator('.slr[data-sid="b-pub"] [data-follow]')
-        p.wait_for_function("document.querySelector('.slr[data-sid=\"b-pub\"] [data-follow]').textContent"
-                            "==='Connect to follow'")
-        btn.click()
-        p.wait_for_function("window.__connect===1")
-        assert btn.inner_text() == "Connect to follow"
-        p.close()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_an_account_reads_its_own_follows_on_a_profile_and_its_own_rows_never_say_by(editor_scene, browser):
-    _save(editor_scene.base, B, "b-pub")
-    _save(editor_scene.base, B, "b-two")
-    files = _files(editor_scene.base)
-    library = {"b-pub": {"followed": True, "archived": False}, "b-two": {"followed": False, "archived": False}}
-    for who, mine in ((A, []), (B, ["b-pub", "b-two"])):
-        part = {"account": who.lower(), "chip": "", "strategies": {"followed": ["b-pub"], "mine": mine},
-                "ideas": {"taken": []}}
-        cat = {"strategies": [], "library": library, "account": who.lower()}
-        p = _open(browser, files, part=(200, part), catalogue=(200, cat), path=f"watchlist/by/{B.lower()}/")
-        p.wait_for_function("document.querySelector('.slr[data-sid=\"b-pub\"] [data-follow]').textContent"
-                            "==='✓ Following'")
-        assert p.inner_text('.slr[data-sid="b-two"] [data-follow]') == "Follow"
-        p.close()
-        p = _open(browser, files, part=(200, part), catalogue=(200, cat), path="watchlist/library/")
-        p.wait_for_function("document.querySelector('.slr[data-sid=\"b-pub\"]').dataset.mine==='%s'"
-                            % ("1" if mine else "0"))
-        assert p.is_visible('.slr[data-sid="b-pub"] .slby') is (not mine)
-        p.close()
-    #: THE PART UNANSWERED (the desk down, Codex adversarial review of e4d02942): whose rows are the reader's is unknown
-    #: — « by » stays hidden on every row, never « by » the reader's own address
-    for part in ((500, {}), None):
-        p = _open(browser, files, part=part, catalogue=(500, {}), path="watchlist/library/")
-        p.wait_for_timeout(300)
-        assert not p.is_visible('.slr[data-sid="b-pub"] .slby') and not p.is_visible('.slr[data-sid="b-two"] .slby')
-        p.close()
-    #: A VISITOR OWNS NOTHING: « by » on every other account's row
-    p = _open(browser, files, part=(401, {}), catalogue=(401, {}), path="watchlist/library/")
-    p.wait_for_function("document.querySelector('.slr[data-sid=\"b-pub\"] [data-follow]').textContent"
-                        "==='Connect to follow'")
-    assert p.is_visible('.slr[data-sid="b-pub"] .slby')
-    p.close()

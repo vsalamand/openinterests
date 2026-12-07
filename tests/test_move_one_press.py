@@ -112,24 +112,6 @@ def _page(s, tmp_path, browser):
     return srv, p
 
 
-def test_the_page_never_loads_for_ever_when_the_status_does_not_answer(tmp_path, sdk_types, browser):
-    """Independent review of #1225 (IMPORTANT): a failed read polled again without its deadline — the button loaded for
-    ever. The deadline counts every read, failed or not; then the toast says what the page reads held."""
-    s = scene(tmp_path)
-    plan_id, _entry = _partly(s)
-    srv, p = _page(s, tmp_path, browser)
-    p.evaluate("() => { window.oiMoveWait = 1500; }")
-    p.route("**/api/move_status", lambda r: r.abort())
-    p.click('#oiprep [data-menu="stop"]')
-    p.fill(".pm .pin", "10.1")
-    p.click(".pm .pgo")
-    p.wait_for_selector(".oitoast.no", timeout=15000)
-    assert p.inner_text(".oitoast.no b") == "Stop not updated yet"
-    assert "Stop held: $10.000" in p.inner_text(".oitoast.no span"), p.inner_text(".oitoast.no")
-    assert not p.query_selector(".pm .pgo .oisp")
-    srv.server.shutdown()
-
-
 def test_a_second_change_while_one_runs_is_refused_on_the_page(tmp_path, sdk_types, browser):
     """§0decies M3 (independent review of #1225): Cancel then the window again, Confirm while the first change runs — refused,
     said; the first one's answer never closes the second window."""

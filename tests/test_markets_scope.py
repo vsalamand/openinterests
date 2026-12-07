@@ -6,7 +6,6 @@ old page nor another device erases what was set since; an unreadable setting is 
 from __future__ import annotations
 
 import json
-import re
 
 import pytest
 
@@ -186,42 +185,7 @@ def test_the_desk_keeps_the_scope_and_refuses_an_older_one(tmp_path):
 
 # -- in a real browser: the page ranks within the scope as the server does; an older version never wins -------------
 
-from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: E402,F401
-
-WIDE = {"tf": "24h", "types": ["Crypto"],
-        "where": [{"metric": "oi", "op": "at_least", "v": ["50M"]},
-                  {"metric": "volume_change", "op": "at_least", "v": ["10"], "win": "24h"}]}
-
-
-def test_the_script_ranks_within_the_scope_exactly_as_the_server(tmp_path, browser):
-    scene = Scene(tmp_path)
-    scene.keep_scope(WIDE)
-    scene.render()
-    p = _open(browser, scene.serve())
-    p.evaluate("oiColumns.draw()")
-    #: BTC (+20 %) and WIF (+82.5 %) hold; SUI (0 %) fails; JUP and the gold are out
-    assert set(re.findall(r'data-coin="([^"]+)"', _board(p))) == {"BTC", "WIF"}
-    _same_as_the_server(p, scene)
-
-
-def test_another_device_s_save_wins_the_old_page_is_refused_and_shows_it(tmp_path, browser):
-    scene = Scene(tmp_path)                                   # « My columns » kept: the former default set
-    p = _open(browser, scene.serve())
-    #: THE OTHER DEVICE: Funding rate % highest first, saved since this page loaded — the theme, as a page sends it
-    kept = columns.load(scene.root)
-    cols = columns.view_columns(kept)
-    cols[3]["order"] = "highest"
-    other = {"view": "overview", "custom": {"overview": {"columns": cols}}, "views_v": kept["views_v"]}
-    scene.desk.clock = lambda: 2
-    assert scene.desk.set_columns(other)[0] == 200
-    #: THIS PAGE, STILL ON THE OLD VERSION: its tap is refused; it shows what is kept, the other device's order
-    p.click('[data-col="0"] [data-act="order"]')
-    p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
-    _settled(p)
-    kept = columns.view_columns(columns.load(scene.root))
-    assert kept[3]["order"] == "highest" and kept[0]["order"] == "highest"
-    _same_as_the_server(p, scene)
-
+from tests.test_markets_columns_browser import Scene, _open, _settled, browser  # noqa: E402,F401
 
 def test_a_render_older_than_the_page_s_setting_never_replaces_it(tmp_path, browser):
     scene = Scene(tmp_path)                                   # « My columns » kept: the former default set

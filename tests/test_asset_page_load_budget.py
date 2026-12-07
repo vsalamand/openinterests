@@ -24,14 +24,15 @@ pytestmark = [pytest.mark.render]
 #: THE BUDGET, measured on main at c71d0254 (2026-12-07) on this scene. Raise a figure only in the pull request that
 #: raises it, with its reason on the line.
 BUDGET = {
-    #: main c71d0254: 534,581 bytes — the page 115,025, `oi.js` 131,285, `lwc.js` 288,271 (three loads, the same)
-    #: RAISED BY FRAMING 88, LOT 2: 546,473 bytes — the page 121,223 (the Market data column's nine tiles, +6,198),
-    #: `oi.js` 130,316 (the Data tab's script gone), `lwc.js` 294,934 (the TradingView bar, the chart's types and the
-    #: folded legend, +6,663)
-    "bytes": 547_000,
+    #: main c71d0254: 534,581 bytes — the page 115,025, `oi.js` 131,285, `lwc.js` 288,271 (three loads, the same);
+    #: main 200c1add with the page's own fetches counted (the pane's HTML, the view; review of #1654): 641,899
+    #: LOWERED BY FRAMING 88, LOT 2: 554,385 (three loads, the same) — the page 121,266 (the Market data column, +6.2 k),
+    #: `oi.js` 130,316, `lwc.js` 295,122 (the TradingView bar, the chart's types, the folded legend, +6.9 k), and the
+    #: pane's HTML gone (its open interest series, 36 bytes, read after the chart)
+    "bytes": 555_000,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
-    #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book.
-    #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting and the three books and klines now read after the
+    #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
+    #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
     #: chart (the tiles' curves); the page's ideas read and the assisted prices before it
     "requests": 11,
 }
@@ -78,7 +79,8 @@ def measure(browser, s, tmp_path) -> dict:
 
     def got(resp):
         kind = resp.request.resource_type
-        if kind in ("document", "script"):
+        #: the page's own fetches too (the pane's HTML, the view): the Market data column arrives by them
+        if kind in ("document", "script") or kind in ("fetch", "xhr") and resp.url.startswith("http://127.0.0.1"):
             try:
                 sizes[resp.url] = len(resp.body())
             except Exception:                                       # a body the browser dropped: counted as none

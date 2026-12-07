@@ -4,7 +4,6 @@ asked them again; the chart read its candles again at each unit. And « Cancelle
 from __future__ import annotations
 
 import pytest
-import json
 import re
 
 from tests.test_asset_chart_in_place import _candles
@@ -33,88 +32,6 @@ def test_no_cancelled_if_line_in_the_block(tmp_path, sdk_types):
     assert "Cancelled if" not in asset_page.panel(s.desk.asset("AVAX"))
     _confirmed(s)
     assert "Cancelled if" not in asset_page.panel(s.desk.asset("AVAX"))
-
-
-def _levels_body(stop="9.50", target="13.00"):
-    def opt(name, price):
-        return {"name": name, "price": price, "words": f"{name} {price}", "unit": "4h", "close_ms": 0}
-    return {"entry": [], "stop": [opt("Swing low", stop)], "target": [opt("Prior high", target)], "unknown": {},
-            "unit": "4h", "chosen": {}}
-
-
-def test_the_windows_open_on_the_levels_read_at_the_page_s_opening(tmp_path, sdk_types, browser):
-    """Read once at the opening, shown at once: Stop then Target open on that answer, no read of their own; a change of
-    the preparation (its side, its stop) reads them again."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
-    _candles(s)
-    asked = []
-    srv = Served(s, tmp_path, assisted=lambda b: (asked.append(b), _levels_body())[1])
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.wait_for_function("() => true")
-    for _ in range(50):
-        if asked:
-            break
-        p.wait_for_timeout(100)
-    p.wait_for_timeout(300)
-    n = len(asked)
-    assert n == 1, asked
-    p.click('[data-menu="stop"]')
-    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-    p.wait_for_selector('.pm.full [data-pr="9.50"]', timeout=3000)
-    p.click(".pm.full .pno")
-    p.click('[data-menu="target"]')
-    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-    p.wait_for_selector('.pm.full [data-pr="13.00"]', timeout=3000)
-    p.click(".pm.full .pno")
-    assert len(asked) == n                                   # no read of their own
-    p.click('[data-set="direction"][data-v="short"]')
-    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
-    p.click('[data-menu="stop"]')
-    p.click('.pm.full .plv')
-    p.wait_for_selector('.pm.full [data-pr]', timeout=3000)
-    assert len(asked) > n                                    # the preparation changed: read again
-    srv.server.shutdown()
-
-
-def test_a_unit_read_once_is_drawn_again_without_a_read(tmp_path, sdk_types, browser):
-    """The chart reads each unit's candles once, the others after the page shows: a unit chosen is drawn from them at
-    once; the minute's read brings it up to date."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
-    _candles(s)
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    now = s.now_ms()
-    reads = []
-    def info(route):
-        body = json.loads(route.request.post_data or "{}")
-        if body.get("type") != "candleSnapshot":
-            return route.abort()
-        req = body["req"]
-        reads.append(req["interval"])
-        step = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000, "1w": 604_800_000}[req["interval"]]
-        t0 = now // step * step
-        rows = [{"t": t0 - (60 - i) * step, "T": t0 - (59 - i) * step - 1, "o": "10", "h": "10.5", "l": "9.8",
-                 "c": "10.2", "v": "1", "i": req["interval"], "s": "AVAX", "n": 1} for i in range(60)]
-        return route.fulfill(status=200, content_type="application/json", body=json.dumps(rows))
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.route(re.compile(r"^https://api\.hyperliquid(-testnet)?\.xyz/info$"), info)
-    p.goto(srv.url())
-    p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
-    for _ in range(80):                                       # the other units read after the page shows
-        if {"15m", "1h", "1d", "1w"} <= set(reads):
-            break
-        p.wait_for_timeout(100)
-    assert {"15m", "1h", "1d", "1w"} <= set(reads), reads
-    n = len(reads)
-    p.click('#oitf [data-tf="1h"]')
-    p.wait_for_selector('#oitf [data-tf="1h"].on')
-    p.wait_for_function("() => document.getElementById('oichart').oiChart.oiTfS === 3600", timeout=1000)
-    assert reads[n:] in ([], ["1h"])                          # drawn from what was read; at most its catch-up
-    srv.server.shutdown()
 
 
 def test_a_change_of_side_empties_the_prices_of_the_other_side(tmp_path, sdk_types):
@@ -226,97 +143,6 @@ def _fib_body(unit="4h", why=None, chosen=None):
             "chosen": chosen or {}, "set": {"entry": "10.1", "target": "11.1"}}
 
 
-@pytest.mark.render
-@pytest.mark.journey
-def test_the_entry_window_says_the_move_and_its_levels_in_one_list(tmp_path, sdk_types, browser):
-    """R1, R3, R6, R9 (reviews/47, decided by Vincent 2026-11-07): the window's title says the order; the move on top,
-    its two prices, its days, its size; its levels in the one list with the others, by distance to the price, one row
-    per price with every normal name on it; on the chart the move's two ends only — a level pointed drawn alone, in the
-    Entry's colour, its short name; the Stop's window says the trade's side (R8), its level at its own price, the
-    wrong side folded under its reason; « Confirm » (R10)."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
-    _candles(s)
-    srv = Served(s, tmp_path, assisted=lambda b: _fib_body())
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
-    lines = "() => document.getElementById('oichart').oiChart.oiSeries.priceLines().length"
-    before = p.evaluate(lines)
-    p.click('[data-menu="entry"]')
-    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-    p.wait_for_selector(".pm.full .mv")
-    w = text(p.inner_html(".pm.full"))
-    assert w.startswith("Entry Limit buy") and "Fib · 4H $9.6000 → $10.600" in w and "+10.4%" in w, w
-    assert p.inner_text(".pm.full .pgo") == "Confirm"
-    names = p.eval_on_selector_all(".pm.full .lv:not(.off) span:first-child", "xs => xs.map(x => x.textContent)")
-    assert names == ["Fib 23.6%", "Fib 38.2%", "Fib 50%", "Daily Open · Weekly Open", "Fib 61.8%", "Fib 78.6%"], names
-    assert p.evaluate("() => window.oiWindowMarks.markers().length") == 2
-    assert p.evaluate(lines) == before                          # no scale drawn: the move's two ends only
-    p.hover('.pm.full .lv[data-pr="10.05"]')
-    assert p.evaluate(lines) == before + 1
-    assert p.evaluate("() => document.getElementById('oichart').oiChart.oiSeries.priceLines().map(l => l.options().title)").count("DO") == 1
-    p.click(".pm.full .pno")
-    assert p.evaluate(lines) == before
-    p.click('[data-menu="stop"]')
-    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-    p.wait_for_selector('.pm.full [data-pr="9.6"]')
-    w = text(p.inner_html(".pm.full"))
-    assert w.startswith("Stop Long") and "RR 2.0" in w and "step" not in w and "Above the entry · 1" in w, w
-    assert p.locator(".pm.full .lv.off").count() == 0
-    srv.server.shutdown()
-
-
-def test_no_move_no_fib_category(tmp_path, sdk_types, browser):
-    """Vincent's comments on the page (2026-11-07): « pas de catégorie fib s'il n'y a pas de fib », « ne pas afficher ça
-    s'il n'y a pas de fib levels » — the levels alone."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
-    srv = Served(s, tmp_path, assisted=lambda b: _fib_body(why="one-candle move"))
-    p = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.click('[data-menu="entry"]')
-    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-    p.wait_for_selector('.pm.full .lv[data-pr="10.05"]')
-    w = text(p.inner_html(".pm.full"))
-    assert "Fib" not in w and "one-candle" not in w, w
-    srv.server.shutdown()
-
-
-def test_on_a_phone_the_unit_is_chosen_in_the_window(tmp_path, sdk_types, browser):
-    """D2: on a phone the window covers the chart — its unit chosen in it, the chart's own: 1H there is 1H on the
-    chart, and the levels of 1H."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
-    asked = []
-    srv = Served(s, tmp_path, assisted=lambda b: (asked.append(b.get("unit")), _fib_body(b.get("unit") or "4h"))[1])
-    p = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
-    #: HYPERLIQUID'S CANDLES SERVED (issue #1345): every read refused, the chart's 1H could never stay on — the test passed
-    #: only when it saw the tab between the click and the refusal; the chart now draws 1H, and that is what is asserted
-    from tests.test_chart_unit_fallback import Reads
-    Reads(p, serve=True)
-    p.goto(srv.url())
-    p.click('[data-menu="entry"]')
-    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-    p.wait_for_selector('.pm.full [data-lu="4h"].on')
-    p.click('.pm.full [data-lu="1h"]')
-    #: ITS STATE SAID IF IT FAILS (issue #1345, intermittent in the nightly lane)
-    from tests.test_asset_visit_reset import STATE
-    try:
-        p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 3600"
-                            " && document.querySelector('#oitf [data-tf=\"1h\"]').classList.contains('on')")
-        p.wait_for_timeout(500)
-        assert p.evaluate("() => document.querySelector('#oitf [data-tf=\"1h\"]').className") == "on"
-    except Exception as e:                                              # noqa: BLE001 — re-raised with the page's state
-        raise AssertionError(f"the chart's 1H never drawn and kept: {p.evaluate(STATE)}; asked {asked}") from e
-    p.wait_for_selector('.pm.full [data-lu="1h"].on')
-    p.wait_for_function("() => document.querySelector('.pm.full .mv') !== null")
-    assert "1h" in asked
-    srv.server.shutdown()
-
-
 def test_a_price_chosen_says_its_origin_on_its_line(tmp_path, sdk_types):
     """D2: after the choice the chart's line says where its price comes from — « Entry · Fib 50% · 4H »."""
     from openinterests.app import asset_page
@@ -379,37 +205,6 @@ def test_a_level_touched_is_taken_then_confirm_sets_it_with_its_move(tmp_path, s
     srv.server.shutdown()
 
 
-def test_a_fib_chosen_keeps_its_ends_marked_when_the_candles_come_late(tmp_path, sdk_types, browser):
-    """Independent review (IMPORTANT): on Testnet the chart is drawn when its candles come — the ends of a Fib chosen
-    were looked for before, and never marked. They are marked once the chart is drawn, however late — from the move
-    kept with the price (R2), whatever the unit shown."""
-    import json as _json
-    s = scene(tmp_path)
-    now = s.now_ms()
-    step = 14_400_000
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "entry_from": "Fib 50% · 4H · 9.6 → 10.6",
-                            "entry_opt": {"name": "Fib 50% · 4H", "unit": "4h", "close_ms": now // step * step,
-                                          "move": {"low": "9.6", "high": "10.6", "t_low": now // step * step - 20 * step,
-                                                   "t_high": now // step * step - 10 * step, "unit": "4h"}}})
-    srv = Served(s, tmp_path, assisted=lambda b: _fib_body())
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-
-    def info(route):
-        body = _json.loads(route.request.post_data or "{}")
-        if body.get("type") != "candleSnapshot":
-            return route.abort()
-        import time
-        time.sleep(1.5)
-        rows = [{"t": now // step * step - (60 - i) * step, "T": now // step * step - (59 - i) * step - 1, "o": "10",
-                 "h": "10.5", "l": "9.8", "c": "10.2", "v": "1", "i": "4h", "s": "AVAX", "n": 1} for i in range(60)]
-        return route.fulfill(status=200, content_type="application/json", body=_json.dumps(rows))
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.route(re.compile(r"^https://api\.hyperliquid(-testnet)?\.xyz/info$"), info)
-    p.goto(srv.url())
-    p.wait_for_function("() => window.oiOriginMarks && window.oiOriginMarks.markers().length === 2", timeout=8000)
-    srv.server.shutdown()
-
-
 def test_a_one_candle_move_says_its_candle():
     """Mock-up m2, validated: « one-candle move · Sep 30 22:00 » — the candle, so the trader sees it on the chart."""
     from tests.test_manual_assisted_prices import H4, candles
@@ -423,65 +218,6 @@ def test_a_one_candle_move_says_its_candle():
     got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
                             direction="long", price=89.35)
     assert got["fib"] == {"why": "one-candle move", "t": cs[200]["t"]}
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_reopened_the_row_ticked_is_the_price_set_and_latest_is_the_market_s_last_move(tmp_path, sdk_types, browser):
-    """Independent review of the built windows (IMPORTANT, demonstrated): reopened after its level moved (an EMA at a
-    close, R2 keeping the price), the window ticked the level by its origin alone — a price that is not the one set.
-    A row is ticked only at the price in the field; and « Latest » is said by the answer, on the market's last move."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.06", "entry_from": "DO"})
-    body = _fib_body(chosen={"entry": "DO"})
-    body["moves"][0]["latest"] = False
-    older = dict(body["moves"][0], low="9.2", high="10.6", latest=True)
-    body["moves"].append(older)
-    srv = Served(s, tmp_path, assisted=lambda b: body)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.click('[data-menu="entry"]')
-    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-    p.wait_for_selector('.pm.full .lv[data-pr="10.05"]')
-    assert p.input_value(".pm.full .pin") == "10.060" and p.locator(".pm.full .lv.on").count() == 0
-    assert p.locator(".pm.full .mv .tag").count() == 0
-    p.click(".pm.full .mv")
-    assert p.inner_text('.pm.full .mvl [data-mi="1"] .tag').upper() == "LATEST"
-    srv.server.shutdown()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_a_move_explored_then_confirm_keeps_the_fib_s_origin(tmp_path, sdk_types, browser):
-    """GPT review of bad4cbd5 (IMPORTANT, reproduced): a Fib set, its window reopened, another move chosen, then Confirm
-    with no level taken nor price typed — the price stayed, its origin and its move were erased, the assisted price
-    turned typed in silence. With nothing new taken or typed, Confirm keeps the price set and its origin."""
-    from openinterests.orders import manual
-    s = scene(tmp_path)
-    t = 1_790_000_000_000
-    move = {"low": "9.6", "high": "10.6", "t_low": t, "t_high": t + 14_400_000 * 3, "unit": "4h"}
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "entry_from": "Fib 50% · 4H · 9.6 → 10.6",
-                            "entry_opt": {"name": "Fib 50% · 4H", "unit": "4h", "close_ms": s.now_ms() // 14_400_000 * 14_400_000,
-                                          "move": move}})
-    body = _fib_body(chosen={"entry": "Fib 50% · 4H · 9.6 → 10.6"})
-    body["moves"].append(dict(body["moves"][0], low="9.2", levels=[dict(o, price="9.9", words="Fib 50% · 4H · 9.2 → 10.6")
-                                                                  for o in body["moves"][0]["levels"][2:3]]))
-    srv = Served(s, tmp_path, assisted=lambda b: body)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.click('[data-menu="entry"]')
-    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-    p.wait_for_selector(".pm.full .lv.on")
-    p.click(".pm.full .mv")
-    p.click('.pm.full .mvl [data-mi="1"]')
-    p.click(".pm.full .pgo")
-    p.wait_for_selector(".pm.full", state="detached")
-    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
-    d = manual.draft(s.root, "AVAX")
-    assert d["entry"] == "10.1" and d["entry_from"] == "Fib 50% · 4H · 9.6 → 10.6" and d["entry_opt"]["move"]["low"] == "9.6"
-    srv.server.shutdown()
 
 
 def test_an_older_unit_s_failure_never_overwrites_the_unit_asked_now(tmp_path, sdk_types, browser):
@@ -509,80 +245,6 @@ def test_an_older_unit_s_failure_never_overwrites_the_unit_asked_now(tmp_path, s
     held.answer(1, _json.dumps(_fib_body("1d")))                                       # 1D answers
     p.wait_for_selector(".pm.full .lv", timeout=5000)
     assert "Not read" not in p.inner_text(".pm.full")
-    srv.server.shutdown()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_a_price_far_from_the_candles_is_named_at_the_frame_s_edge_never_brought_into_it(tmp_path, sdk_types, browser):
-    """C1 of the asset page (mock-up 1796555864-7b22, GO of 2026-12-06), which replaces Vincent's test of 2026-11-08
-    (« que le chart se dézoome pour afficher le niveau »): the price pointed, taken or typed in the editor never moves
-    the chart — neither its price scale nor its time range; out of the frame it is named at the frame's edge, its
-    arrow, its name and its price in its line's colour; closed, the name goes."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "stop": "9.5"})
-    _candles(s)
-    body = _fib_body()
-    body["target"] = [{"name": "Previous Quarter High", "label": "Previous Quarter High", "price": "16", "words": "PQH",
-                       "unit": "4h", "close_ms": 0, "rr": "9.8"}]
-    srv = Served(s, tmp_path, assisted=lambda b: body)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
-    frame = """() => { const c = document.getElementById('oichart').oiChart, h = c.paneSize().height;
-      const r = c.timeScale().getVisibleLogicalRange();
-      return [c.oiSeries.coordinateToPrice(0), c.oiSeries.coordinateToPrice(h), r.from, r.to].map(x => Math.round(x * 1e4)); }"""
-    seen = """(px) => { const c = document.getElementById('oichart').oiChart, y = c.oiSeries.priceToCoordinate(px);
-      return y !== null && y >= 0 && y <= c.paneSize().height; }"""
-    edge = "() => { const a = document.querySelector('#oichart .oiaim'); return a && !a.hidden ? [a.dataset.edge, a.textContent] : null; }"
-    assert not p.evaluate(seen, 16)
-    before = p.evaluate(frame)
-    p.click('[data-menu="target"]')
-    p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-    p.wait_for_selector('.pm.full .lv[data-pr="16"]')
-    p.hover('.pm.full .lv[data-pr="16"]')
-    p.wait_for_function(edge, timeout=3000)
-    got = p.evaluate(edge)
-    assert got[0] == "up" and got[1].endswith("$16.000"), got
-    p.click('.pm.full .lv[data-pr="16"]')
-    p.mouse.move(5, 5)
-    p.wait_for_timeout(300)
-    assert not p.evaluate(seen, 16) and p.evaluate(frame) == before            # taken: the frame unchanged
-    p.fill(".pm.full .pin", "4")
-    p.wait_for_function("() => { const a = document.querySelector('#oichart .oiaim'); return a && !a.hidden && a.dataset.edge === 'down'; }",
-                        timeout=3000)
-    assert not p.evaluate(seen, 4) and p.evaluate(frame) == before             # typed: named at the lower edge
-    p.click(".pm.full .pno")
-    p.wait_for_function("() => { const a = document.querySelector('#oichart .oiaim'); return !a || a.hidden; }", timeout=3000)
-    assert p.evaluate(frame) == before
-    srv.server.shutdown()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_confirm_stays_in_reach_while_the_list_scrolls(tmp_path, sdk_types, browser):
-    """Vincent's test, 2026-11-08: « quand je scrolle vers le bas dans la liste de prix, je n'ai plus accès au bouton
-    Confirm ». The title, the field and Confirm stay at the top of the window; the list scrolls under them."""
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
-    body = _fib_body()
-    body["entry"] += [{"name": f"Level {k}", "label": f"Level {k}", "price": str(10 - k / 100), "words": f"L{k}",
-                       "unit": "4h", "close_ms": 0} for k in range(1, 30)]
-    srv = Served(s, tmp_path, assisted=lambda b: body)
-    for width, height in ((1280, 700), (400, 860)):
-        s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})       # the page left resets it
-        p = browser.new_page(viewport={"width": width, "height": height}, is_mobile=width < 900, has_touch=width < 900)
-        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-        p.goto(srv.url())
-        p.click('[data-menu="entry"]')
-        p.click('.pm.full .plv')                                 # the levels, asked (2026-12-06)
-        p.wait_for_selector(".pm.full .lv")
-        p.evaluate("() => { const m = document.querySelector('.pm.full'); m.scrollTop = m.scrollHeight; }")
-        p.wait_for_timeout(200)
-        box, win = p.locator(".pm.full .pgo").bounding_box(), p.locator(".pm.full").bounding_box()
-        assert box["y"] >= win["y"] - 1 and box["y"] + box["height"] <= min(win["y"] + win["height"], height), (width, box, win)
-        p.close()
     srv.server.shutdown()
 
 

@@ -4,10 +4,7 @@ label (« je ne veux pas de label comme Observed et Draft », Vincent 2026-11-01
 Activate / Deactivate sheet — the same component, endpoint and refusals — over the list."""
 from __future__ import annotations
 
-import functools
 import re
-import threading
-from http.server import ThreadingHTTPServer
 
 import pytest
 
@@ -73,110 +70,11 @@ def test_the_switch_opens_the_builder_s_own_sheet(tmp_path):
 
 # ── In a browser: the library's row, its Builder, the Builder's own sheet ───────────────────────────────────────────
 
-@pytest.fixture
-def site(tmp_path):
-    playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.app import ui
-    from tests.test_strategies_edit_page import _dashboard
-    root, out = tmp_path / "root", tmp_path / "site"
-    scene(root)
-    for rel, text in pages.render(root).items():
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        (out / rel).write_text(text)
-    for name, text in ui.assets().items():
-        (out / name).write_text(text)
-    editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
-    from tests.part_wait import part_desk
-    from tests.conftest import SCENE_ACCOUNT
-    from openinterests.execution import network
-    #: THE TRADER'S ACCOUNT NAMED, the editor's and the part's the same (plan A3, lot 2: its own rows beside its part)
-    (root / network.current()).mkdir(parents=True, exist_ok=True)
-    (root / network.current() / "state.json").write_text('{"account": "%s"}' % SCENE_ACCOUNT)
-    desk = part_desk(root)                              # the library's account part (plan A3, lot 2)
-    dash = _dashboard()
-    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], desk.server_address[1]
-    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(out)))
-    for s in (editor, front):
-        threading.Thread(target=s.serve_forever, daemon=True).start()
-    with playwright.sync_playwright() as pw:
-        import os
-        b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
-        yield b, f"http://127.0.0.1:{front.server_address[1]}/watchlist/library/", root
-        b.close()
-    for s in (editor, desk, front):
-        s.shutdown()
-
-
 #: THE LIST NO LONGER SWITCHES A FORMER STRATEGY (Trade Ideas lot F, 3b0c5c33 via #1294, mandate rev. 7 §6.1 ratified by
 #: Vincent 2026-11-12: « leur interrupteur est grisé »; Strategies lot 4, b4faf291 via #1305, screens validated by Vincent
 #: 2026-11-13: /watchlist/ is the library, « the former strategies listed after, greyed, their former Builder kept »).
 #: Lot A's guarantee holds on that structure: a former strategy is switched only through its Builder's OWN Activate /
 #: Deactivate sheet — the same component, endpoint and refusals —, which its row opens; the row itself switches nothing.
-
-def _open_from_the_library(p, url, ident):
-    p.goto(url)
-    row = p.locator(f'.slib[data-list="library"] .slr.old[data-sid="{ident}"]')
-    row.wait_for()
-    assert row.locator('[role="switch"]').count() == 0                # the list switches nothing (lot F, lot 4)
-    row.locator("a").click()
-    p.wait_for_url(f"**/watchlist/{ident}/edit/")
-    p.wait_for_selector("#bact")
-    return p.locator("#bact")
-
-
-@pytest.mark.render
-@pytest.mark.parametrize("width", [400, 1280])
-@pytest.mark.retired
-def test_activate_from_the_list_through_the_builder_s_sheet(site, width):
-    b, url, root = site
-    p = b.new_page(viewport={"width": width, "height": 900})
-    sw = _open_from_the_library(p, url, "resting")
-    assert sw.get_attribute("aria-checked") == "false" and "resting" not in store.running(root)  # opening is not switching
-    sw.click()
-    p.locator(".sheet h3").wait_for()
-    assert p.locator(".sheet h3").inner_text() == "Activate"         # the Builder's own sheet, in its own page
-    assert p.locator("iframe.oisheet").count() == 0
-    p.locator('.sheet [data-sa="1"]').click()
-    p.wait_for_selector(".sheet", state="detached")
-    p.wait_for_selector('#bact[aria-checked="true"]')
-    assert "resting" in store.running(root)
-    p.reload()                                                        # what the editor wrote, not the page's guess
-    p.wait_for_selector('#bact[aria-checked="true"]')
-
-
-@pytest.mark.render
-@pytest.mark.retired
-def test_deactivate_from_the_list_and_cancel_changes_nothing(site):
-    b, url, root = site
-    p = b.new_page(viewport={"width": 1280, "height": 900})
-    sw = _open_from_the_library(p, url, "ttttt")
-    assert sw.get_attribute("aria-checked") == "true" and "ttttt" in store.running(root)
-    sw.click()
-    p.locator(".sheet h3").wait_for()
-    assert p.locator(".sheet h3").inner_text() == "Deactivate"
-    p.locator('.sheet [data-sa="0"]').click()                         # Cancel
-    p.wait_for_selector(".sheet", state="detached")
-    assert "ttttt" in store.running(root) and sw.get_attribute("aria-checked") == "true"
-    sw.click()
-    p.locator('.sheet [data-sa="1"]').click()
-    p.wait_for_selector('#bact[aria-checked="false"]')
-    assert "ttttt" not in store.running(root)
-
-
-@pytest.mark.render
-@pytest.mark.parametrize("width", [400, 1280])
-@pytest.mark.retired
-def test_a_draft_s_switch_opens_its_builder_never_a_sheet_that_can_only_fail(site, width):
-    """A draft has no saved version: Activate could only answer « Save first » — a gesture with no way out (review of
-    #1118). Its row, no switch on it, opens the strategy's Builder, where Save then Activate are done: no sheet open,
-    still Inactive."""
-    b, url, root = site
-    p = b.new_page(viewport={"width": width, "height": 900})
-    sw = _open_from_the_library(p, url, "draft-0")
-    assert sw.get_attribute("aria-checked") == "false" and sw.inner_text() == "Inactive"
-    assert p.locator("iframe.oisheet").count() == 0 and p.locator(".sheet").count() == 0
-    assert "draft-0" not in store.running(root)
-
 
 # ── The version really in service (independent review, 2026-11-01) ───────────────────────────────────────────────────
 

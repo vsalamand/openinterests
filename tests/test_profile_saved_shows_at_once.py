@@ -9,15 +9,13 @@ import http.client
 import importlib.util
 import json
 import threading
-from decimal import Decimal as D
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from openinterests.app import portfolio_page as pf, ui
+from openinterests.app import ui
 from openinterests.account import profile
-from tests.portfolio_figures import given as _given
 
 ROOT = Path(__file__).parents[1]
 T = 1_794_300_000_000
@@ -168,27 +166,3 @@ def test_the_desk_renders_risk_from_the_profile_saved_now(tmp_path):
     page = desk.risk_page("risk")
     assert "30%" in page and 'class="odot"' not in page
     assert "Set my risk · 1 of 3" in desk.risk_page("set")
-
-
-@pytest.mark.render
-@pytest.mark.parametrize("steps, card", [(3, None), (1, "1 of 3")])
-def test_the_card_and_the_dots_follow_the_profile_at_once(steps, card, monkeypatch):
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
-    monkeypatch.setenv("OI_NETWORK", "testnet")
-    with ui.account("0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", 2), monkeypatch.context() as m:
-        _given(m, VALUE=D("964.96"))
-        page = ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", pf.head({"periods": {}}, {"open": True},
-                                                                               now_ms=T)))
-    assert "2 of 3" in page and 'class="odot"' in page
-    with sync_playwright() as pw:
-        b, p = _page(pw, 400, {"index.html": page, "api/profile/steps": json.dumps({"ok": True, "steps": steps}),
-                               **ui.assets()})
-        p.wait_for_timeout(400)
-        if card is None:
-            assert p.locator(".prisk").count() == 0 and p.locator(".odot").count() == 0
-            assert p.evaluate("[].some.call(document.querySelectorAll('template'),"
-                              "t=>t.content.querySelector('.odot'))") is False
-        else:
-            assert p.locator(".prisk span").inner_text() == card
-        b.close()

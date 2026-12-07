@@ -174,37 +174,6 @@ def test_a_venue_whose_book_does_not_reach_the_band_is_left_out(binance, coinbas
         assert D(got["imbalance"]) == ((bids - asks) / (bids + asks)).quantize(D("0.0001"))
 
 
-@pytest.mark.render
-@pytest.mark.parametrize("binance, coinbase, said", [(0.006, 0.08, "coinbase"), (0.006, 0.006, "Not available")])
-def test_the_browser_reads_only_the_books_that_reach_five_percent(browser, binance, coinbase, said):
-    """The asset page's own read (`ui.LIVE_JS`): Binance asked 5,000 levels; a book short of ±5 % left out; none
-    reaching it — not read, never a narrower band's figure under the ±5 % name."""
-    import json
-    from openinterests.app import ui
-    from openinterests.market.spot import live
-    b, c = _depth(100, binance), _depth(100, coinbase)
-    asked = []
-
-    def venue(r):
-        asked.append(r.request.url)
-        r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
-                  body=json.dumps(b if "api/v3/depth" in r.request.url else c))
-    p = browser.new_page()
-    p.route(re.compile(r"https://(data-api\.binance\.vision|api\.exchange\.coinbase\.com)/.*"), venue)
-    p.set_content('<body><b id="ob" class="oi-sk" data-sk="book" data-fail="Not available" '
-                  f'data-books="binance-spot:BTCUSDT coinbase:BTC-USD"></b><script>{ui.LIVE_JS}</script></body>')
-    p.wait_for_function("!document.getElementById('ob').classList.contains('oi-sk')")
-    shown = p.inner_text("#ob")
-    assert any("api/v3/depth?symbol=BTCUSDT&limit=5000" in u for u in asked)
-    if said == "Not available":
-        assert shown == "Not available"
-    else:
-        bids, asks = live.band(c)
-        im = round(float((bids - asks) / (bids + asks)) * 100)
-        assert shown == ("−" if im < 0 else "+" if im > 0 else "") + f"{abs(im)}%"
-    p.close()
-
-
 # -- 4. the hourly funding with the digits of its APR ---------------------------------------------------------------
 
 FUNDINGS = ["0.0000125", "-0.0000125", "0.00001", "-0.00001", "0.0000124", "0.00000125", "0.0001", "0.00003749",

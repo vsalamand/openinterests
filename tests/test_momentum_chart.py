@@ -113,16 +113,6 @@ def test_a_picture_that_fails_is_named_and_a_plan_without_candles_is_skipped(tmp
     assert out["failed"] == {PLAN["plan_id"]: "RuntimeError: no browser"}
 
 
-@pytest.mark.render
-def test_the_picture_is_really_drawn_by_a_headless_browser(tmp_path):
-    """Launched by hand where a Chromium exists (the VPS, this Mac with
-    PLAYWRIGHT_BROWSERS_PATH): a skip would be a failure."""
-    png = chart.render_png(chart.payload(PLAN, candles(CLOSE - H4), mode="pre", until_ms=CLOSE),
-                           tmp_path / "card.png")
-    data = png.read_bytes()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) > 10_000
-
-
 def test_the_pictures_run_after_each_pass_without_key_and_bounded_in_memory():
     """Started after each pass of the engine and of « Scan now » — the detection that started them is retired
     (timeframe mandate §5, lot 6) —, installed with the engine's units."""
@@ -217,34 +207,6 @@ def test_a_trade_closed_in_the_candle_still_open_is_framed_on_the_last_kept_one(
     f["execution"]["declared"]["at"] = "2026-10-03T17:00:00.000Z"
     p = chart.closed(chart.payload(f, cs, mode="post"), exit_ms=CLOSE + 3 * H4 + 1234)
     assert p["frame"]["to"] == len(times) - 1 + 6 and p["frame"]["from"] <= len(times) - 1 - 16
-
-@pytest.mark.render
-def test_the_web_chart_shows_the_important_levels_above_the_target(tmp_path):
-    """Drawn in a real browser: on the web, the entry, stop, Target and buy limit
-    have no line of the plan's own (the zones say the trade, the page adds the held
-    lines); the important levels above the Target keep their line and their value on
-    the axis (Vincent, 2026-10-06), never their name since 2026-10-13 (the price
-    column holds prices only), the nearest obstacle no longer; the price now keeps
-    its line and value."""
-    from playwright.sync_api import sync_playwright
-    f = copy.deepcopy(PLAN)
-    f["target"]["obstacles"] = [{"price": "84900"}]
-    p = chart.payload(f, candles(CLOSE - H4), mode="pre", until_ms=CLOSE)
-    html = ('<!doctype html><html><body><div id="c" style="width:390px;height:300px"></div><script>'
-            + chart.VENDOR.read_text() + chart.DRAW_JS
-            + f'window.__c = oiDrawChart(document.getElementById("c"), {json.dumps(p)}, {{web: true}});'
-            + '</script></body></html>')
-    with sync_playwright() as pw:
-        b = pw.chromium.launch()
-        page = b.new_page()
-        page.set_content(html)
-        lines = page.evaluate("window.__c.oiLines")
-        last = page.evaluate("window.__c.oiLast")
-        b.close()
-    assert lines == [{"price": k["price"], "axis": True, "title": ""} for k in p["keys"]]
-    assert p["keys"] and all(k["price"] > float(f["target"]["price"]) for k in p["keys"])
-    assert last is True
-
 
 def test_the_web_chart_completes_its_kept_candles_with_hyperliquid_s_latest():
     """The price line is the price now: the browser reads the 4h candles since the

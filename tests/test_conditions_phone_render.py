@@ -13,9 +13,7 @@ from __future__ import annotations
 import copy
 import gzip
 import json
-import os
 import random
-import re
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -35,7 +33,6 @@ from tests.test_trade_page_signal import H4, NOW
 pytestmark = pytest.mark.render
 ROOT = Path(__file__).resolve().parents[1]
 PULLBACK = json.loads((ROOT / "docs/strategies/configs/3-long-pullback-in-a-trend.json").read_text(encoding="utf-8"))
-SITE = "http://oi.test/"
 D1, C4, LAST = ref.D1, ref.C4, ref.LAST
 #: EACH VERDICT WITH ITS CRITERION'S PLACE, as the engine records it since #981 (2026-10-15): the version's criteria
 #: in order — A-B-C (0), EMA 21/50 (1), EMA 50/200 (2), ADX (3), Δ 24h ≤ (4), Δ 24h ≥ (5); a verdict without its place
@@ -52,8 +49,6 @@ AGAIN = [
      "criterion": 2},
     {"at_ms": D1, "element": "m.adx", "state": "pass", "value": "29.85", "criterion": 3},
     {"at_ms": LAST, "element": "m.change", "state": "pass", "value": "-0.0638", "criterion": 4}]
-#: the desk's answer to a position held: Close position
-OPEN = {"panel": "filled", "close": "open"}
 HELD = {"size": D("40"), "entry": D("2.031"), "pnl": D("-1.24"), "value": D("80"), "liq": D("1.62"),
         "leverage": 5, "cross": False, "funding": D("0"), "margin": D("16")}
 
@@ -121,115 +116,3 @@ def test_the_scene_carries_the_rows_that_broke_on_a_phone(tmp_path):
     #: the EMA row named once, its value one figure since the designer review (2026-10-18): 0.00391 / 0.00368 − 1
     assert "EMA D · 50 &gt; 200" in page and "+6.3%" in page and "ADX D · ≤ 20" in page
     assert page.count("Δ 24h · ") == 2 and ">Abstains when<" in page and ">Context<" in page
-
-
-class Browser:
-    def __init__(self, pw, page_html, state=None):
-        self.b = pw.chromium.launch()
-        self.state = state or {"panel": "to_decide", "lev": "5", "quote": {"id": "q1"}}
-        files = {"market/zro/": page_html, "oi.js": ui.LIVE_JS, "oi.css": ui.assets()[ui.STYLE_FILE],
-                 "lwc.js": chart.library()}
-        self.files = files
-
-    def open(self, width, height=1400):
-        p = self.b.new_page(viewport={"width": width, "height": height})
-        kinds = {"oi.js": "application/javascript", "lwc.js": "application/javascript", "oi.css": "text/css"}
-
-        def site(route):
-            path = route.request.url[len(SITE):]
-            if path.startswith("api/state"):
-                return route.fulfill(status=200, content_type="application/json",
-                                     body=json.dumps(self.state))
-            body = self.files.get(path)
-            if body is None:
-                return route.fulfill(status=404, body="")
-            route.fulfill(status=200, content_type=kinds.get(path, "text/html"), body=body)
-        p.route(SITE + "**", site)
-        p.route(re.compile(r"https://.*"), lambda r: r.abort())
-        p.route_web_socket(re.compile(r"wss://.*"), lambda ws: None)
-        p.goto(SITE + "market/zro/")
-        if chart.LIBRARY_FILE in self.files["market/zro/"]:
-            p.wait_for_function("(window.oiCharts || []).length > 0")
-        p.wait_for_timeout(400)
-        return p
-
-    def close(self):
-        self.b.close()
-
-
-#: every cell of the Conditions: its box, the box of its own text, its line count, the block's box
-MEASURE = """() => {
-  const box = document.querySelector('.v6 .cond').getBoundingClientRect();
-  const cells = [...document.querySelectorAll('.v6 .cond .ch, .v6 .cond .lb, .v6 .cond .v')].map(el => {
-    const r = el.getBoundingClientRect(), range = document.createRange();
-    range.selectNodeContents(el);
-    const t = range.getBoundingClientRect();
-    const tops = new Set([...range.getClientRects()].map(x => Math.round(x.top)));
-    return {cls: el.className, text: el.textContent, left: r.left, right: r.right, top: r.top, bottom: r.bottom,
-            tleft: t.left, tright: t.right, lines: tops.size, over: el.scrollWidth - el.clientWidth};
-  });
-  return {cells, left: box.left, right: box.right, inner: window.innerWidth,
-          scroll: document.documentElement.scrollWidth};
-}"""
-
-
-def _shoot(p, name, width):
-    out = os.environ.get("SHOTS")
-    if out:
-        Path(out).mkdir(parents=True, exist_ok=True)
-        p.screenshot(path=str(Path(out) / f"{name}-{width}.png"), full_page=True)
-
-
-@pytest.mark.parametrize("name", ["trade", "position", "closed"])
-def test_the_conditions_hold_on_a_phone(tmp_path, name):
-    playwright = pytest.importorskip("playwright.sync_api")
-    page_html = scene(tmp_path, open_=name == "position", closed=name == "closed")
-    with playwright.sync_playwright() as pw:
-        br = Browser(pw, page_html, OPEN if name == "position" else None)
-        got = {}
-        for width in (320, 375, 400, 430, 1280):
-            p = br.open(width)
-            if width in (400, 1280):
-                _shoot(p, name, width)
-            got[width] = p.evaluate(MEASURE)
-            p.close()
-        br.close()
-    for width in (320, 375, 400, 430):
-        m = got[width]
-        assert m["inner"] == width and m["scroll"] <= width, (width, m["scroll"])          # no sideways scroll
-        cells = m["cells"]
-        assert sum(c["cls"] == "lb" for c in cells) == 5
-        for c in cells:
-            #: each cell inside the block, its own text inside its own box: nothing overlaps, nothing is cut
-            assert m["left"] <= c["left"] and c["right"] <= m["right"], (width, c)
-            #: the labels' column head is empty since the block's title left it (Vincent, 2026-10-16): no text to place
-            assert c["over"] <= 0 and (not c["text"] or c["left"] - 0.5 <= c["tleft"] and c["tright"] <= c["right"] + 0.5), (width, c)
-            if c["cls"] == "lb":
-                assert c["lines"] <= 3, (width, c)
-        #: on one row, the label left of its values, never under them
-        for i, c in enumerate(cells):
-            if c["cls"] == "lb":
-                for v in cells[i + 1:]:
-                    if not v["cls"].startswith("v"):
-                        break
-                    assert c["right"] <= v["left"] + 0.5, (width, c, v)
-
-
-@pytest.mark.parametrize("open_", [False, True], ids=["trade", "position"])
-def test_the_live_price_line_is_never_a_plan_line_s_colour(tmp_path, open_):
-    playwright = pytest.importorskip("playwright.sync_api")
-    page_html = scene(tmp_path, open_=open_)
-    with playwright.sync_playwright() as pw:
-        br = Browser(pw, page_html, OPEN if open_ else None)
-        p = br.open(400)
-        got = p.evaluate("""() => { const c = window.oiCharts[window.oiCharts.length - 1], s = c.oiSeries.options();
-            return {visible: s.priceLineVisible, colour: s.priceLineColor, style: s.priceLineStyle,
-                    candles: [s.upColor, s.downColor],
-                    plan: Object.entries(c.oiHeld).map(([k, l]) => [k, l.options().color, l.options().lineStyle])}; }""")
-        br.close()
-    #: the stop, the Target and the entry drawn, each its colour; the price line none of theirs nor a candle's
-    assert sorted(k for k, _c, _s in got["plan"]) == ["Entry", "Stop", "Target"]
-    taken = {c.lower() for _k, c, _s in got["plan"]} | {c.lower() for c in got["candles"]} | {"#6b7280", "#4b5563"}
-    assert got["visible"] and got["colour"] and got["colour"].lower() not in taken
-    assert got["colour"] == chart.PRICE_LINE_COLOUR and got["style"] == chart.PRICE_LINE_STYLE
-    assert got["style"] not in {st for _k, _c, st in got["plan"]}

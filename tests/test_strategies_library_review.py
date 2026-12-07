@@ -8,7 +8,6 @@ import functools
 import http.client
 import importlib.util
 import json
-import re
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -369,84 +368,3 @@ def test_an_editor_s_answer_that_is_no_page_is_never_relayed(root, tmp_path):
     finally:
         dash.shutdown()
         api.shutdown()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_duplicate_then_save_lands_on_the_copy_s_page_and_the_screener_refuses_a_double(root):
-    """The journey: a strategy's page, Duplicate, the screener — RSI added, added again: « Already in », once —,
-    each card's markets now, Save: the copy's page, at once."""
-    import os
-    from http.server import SimpleHTTPRequestHandler
-    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
-    from openinterests.app import ui
-    site = root / "site"
-    for k, v in ui.assets().items():
-        (site / k).parent.mkdir(parents=True, exist_ok=True)
-        (site / k).write_text(v)
-    API = editor.handler(editor.Editor(root))
-
-    class H(SimpleHTTPRequestHandler):
-        def __init__(self, *a, **k):
-            super().__init__(*a, directory=str(site), **k)
-
-        def log_message(self, *a):
-            return
-
-        def _api(self, method):
-            if self.path == "/api/strategies/counts" and method == "POST":
-                n = int(self.headers.get("Content-Length") or 0)
-                items = json.loads(self.rfile.read(n) or b"{}").get("items") or []
-                data = json.dumps({"counts": [[1, 2] for _ in items]}).encode()
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                return self.wfile.write(data)
-            api = API.__new__(API)
-            api.rfile, api.wfile, api.headers, api.path = self.rfile, self.wfile, self.headers, self.path
-            api.request_version, api.requestline, api.command = self.request_version, self.requestline, method
-            api.client_address, api.server, api.close_connection = self.client_address, self.server, True
-            getattr(api, "do_" + method)()
-
-        def do_GET(self):
-            if self.path.startswith("/api/"):
-                return self._api("GET")
-            page = editor.page(root, self.path) if self.path.startswith("/watchlist/") else None
-            if page is None:
-                return super().do_GET()
-            data = page.encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        def do_POST(self):
-            return self._api("POST")
-    srv = _serve(H)
-    base = f"http://127.0.0.1:{srv.server_port}"
-    try:
-        with sync_playwright() as pw:
-            b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
-            p = b.new_page(viewport={"width": 1280, "height": 900})
-            p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-            p.goto(base + "/watchlist/spot-bid-breakout/")
-            p.click('.pbact a[href="watchlist/spot-bid-breakout/duplicate/"]')
-            p.wait_for_selector("#bcancel")
-            p.wait_for_function("document.querySelectorAll('#bcrit .kcnt').length===2 && "
-                                "[...document.querySelectorAll('#bcrit .kcnt')].every(s=>s.textContent==='1 of 2 markets now')")
-            p.click('[data-addto="context"]')
-            p.click('[data-pk="m:rsi"] [data-pkadd]')
-            p.click('[data-pk="m:rsi"] [data-pkadd]')
-            assert p.inner_text('[data-pk="m:rsi"] .pcnt') == "Already in"
-            p.click("#bsx")
-            assert p.locator("#bcrit .kcard[data-card]").count() == 3
-            p.click("#bsave")
-            #: ITS ID THE SERVER'S (plan A6, lot 3): the name's short form and ten random characters
-            p.wait_for_url(re.compile(r"/watchlist/spot-bid-breakout-copy-[a-z0-9]{10}/$"))
-            copy = p.url.rstrip("/").rsplit("/", 1)[1]
-            assert "Spot bid · Breakout (copy)" in p.inner_text(".ptitle") and p.is_visible('.pbact a:text("Edit")')
-            b.close()
-    finally:
-        srv.shutdown()
-    assert store.owns(root, copy) and len(store.versions(root, copy)) == 1

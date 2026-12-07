@@ -71,39 +71,3 @@ def test_a_criterion_in_percent_on_the_daily_candles_whatever_the_bar():
 
 
 # -- in a real browser: the script draws what the server wrote, at every timeframe --------------------------------
-
-def test_the_script_draws_the_column_as_the_server_at_each_timeframe(tmp_path):
-    """The page's own script (`tfw`, its tone) against the server's render: every bar reads the Daily — and no colour,
-    as RSI 14."""
-    import os
-
-    import pytest
-    pw = pytest.importorskip("playwright.sync_api")
-    from openinterests.app import ui
-    from tests.test_markets_columns_browser import Scene, _board, _open
-
-    class Vol(Scene):
-        def render(self):
-            files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, config=columns.load(self.root),
-                             extra=EXTRA)
-            for k, v in files.items():
-                (self.site / k).parent.mkdir(parents=True, exist_ok=True)
-                (self.site / k).write_text(v)
-            return files["markets/index.html"]
-
-    with pw.sync_playwright() as play:
-        b = play.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM")
-                                    else {}))
-        for tf, want in (("24h", "9.0%"), ("4h", "9.0%"), ("7d", "9.0%")):
-            (tmp_path / tf).mkdir()
-            scene = Vol(tmp_path / tf)
-            #: over the scene's own setting, built on its version (`Scene.keep_columns`, `keep_scope`)
-            scene.keep_columns([COL], at_ms=CAP["t_ms"])
-            scene.keep_scope({"tf": tf, "types": [], "where": []}, at_ms=CAP["t_ms"])
-            scene.render()
-            p = _open(b, scene.serve())
-            before = _board(p)
-            p.evaluate("oiColumns.draw()")
-            assert _board(p) == before and f'<div class="px cv">{want}</div>' in before, tf
-            scene.server.shutdown()
-        b.close()

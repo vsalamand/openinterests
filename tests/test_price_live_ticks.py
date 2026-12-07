@@ -56,6 +56,7 @@ def test_the_asset_in_view_follows_its_own_ticks_an_older_snapshot_never_takes_o
     finally:
         srv.server.shutdown()
 
+
 def _unit(name: str) -> dict:
     out = {}
     for line in (ROOT / "deploy" / name).read_text().splitlines():
