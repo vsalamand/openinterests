@@ -1,0 +1,108 @@
+"""THE ASSET PAGE FOR DECIDING A TRADE, AS A TRADER WALKS IT (framing 88, lot 2): the chart bar's intervals each load
+their candles or say « Not available »; the page at the three widths of the validated mock-ups — the Market data column
+beside the chart and the page opened on Positions, the chart 488 px high at 1 280 × 680, and on a phone a one-line
+header, held at the top, over the tabs opened on Market data."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from openinterests.app import market_page
+from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
+from tests.test_asset_page_load_budget import _candles
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+pytestmark = [pytest.mark.render]
+
+#: every interval of the bar's list, in milliseconds
+UNIT_MS = {tf: s * 1000 for _g, xs in market_page.INTERVALS for _l, tf, s, _w in xs}
+#: the interval Hyperliquid refuses in this scene
+REFUSED = "3m"
+
+
+def _open(browser, srv, end, width, height):
+    p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.add_init_script("window.WebSocket=function(){throw Error('offline')};"
+                      "try{localStorage.removeItem('oi.tf');localStorage.removeItem('oi.ct');}catch(e){}")
+
+    def outside(r):
+        try:
+            body = json.loads(r.request.post_data or "")
+        except ValueError:
+            body = None
+        req = body.get("req") if isinstance(body, dict) and body.get("type") == "candleSnapshot" else None
+        if isinstance(req, dict) and req.get("interval") in UNIT_MS and req["interval"] != REFUSED:
+            return r.fulfill(json=_candles(end, UNIT_MS[req["interval"]]))
+        return r.fulfill(status=500 if req else 404, body="")
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), outside)
+    p.goto(srv.url())
+    p.wait_for_function("(()=>{var e=document.querySelector('#oichart');return e&&e.oiChart&&e.oiChart.oiSeries"
+                        "&&e.oiChart.oiSeries.data().length})()", timeout=10_000)
+    return p, errors
+
+
+def test_each_interval_of_the_list_loads_its_candles_or_says_not_available(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1440, 900)
+    for _g, xs in market_page.INTERVALS:
+        for label, tf, sec, _w in xs:
+            p.click('.tvc[data-sheet="oitfl"]')
+            p.click(f'.cpop [data-tfl="{tf}"]')
+            if tf == REFUSED:
+                p.wait_for_function("(()=>{var n=document.querySelector('#oichart .tfna');return n&&!n.hidden})()",
+                                    timeout=5_000)
+                assert p.inner_text("#oichart .tfna") == f"{label} · Not available"
+                continue
+            p.wait_for_function(f"document.querySelector('#oichart').oiChart.oiTfS==={sec}", timeout=5_000)
+            assert p.inner_text("#oitf button.on") == label, tf
+    assert not errors, errors
+    srv.server.shutdown()
+
+
+def _layout(p) -> dict:
+    return p.evaluate("""() => {var r=e=>{var x=document.querySelector(e);return x&&x.getBoundingClientRect();},
+      on=document.querySelector('.btabs [data-tab].on'),md=document.querySelector('.btabs [data-tab="Market data"]');
+      return {chart: r('.tri .chartbox').height, head: r('.dh.pf').height, sw: document.documentElement.scrollWidth,
+              tab: on && on.dataset.tab, mdTab: !!(md && md.offsetParent), tiles: document.querySelectorAll('.mdin .mdc').length,
+              column: !!document.querySelector('#oimd .mdin'), first: document.querySelector('.btabs [data-tab]').dataset.tab}}""")
+
+
+def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_positions(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1440, 900)
+    got = _layout(p)
+    assert got["column"] and got["tiles"] == 9 and got["tab"] == "Positions" and not got["mdTab"], got
+    assert got["sw"] == 1440 and not errors, (got, errors)
+    srv.server.shutdown()
+
+
+def test_at_1280_by_680_the_chart_takes_488_px_under_a_one_line_header(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1280, 680)
+    got = _layout(p)
+    assert got["chart"] == 488 and got["head"] < 72 and got["column"] and got["sw"] == 1280, got
+    p.click(".kfold")
+    assert p.locator(".dh.pf .kst > div").nth(1).is_visible()
+    assert not errors, errors
+    srv.server.shutdown()
+
+
+def test_on_a_phone_the_header_holds_at_the_top_over_the_tabs_opened_on_market_data(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 390, 844)
+    got = _layout(p)
+    assert got["first"] == "Market data" and got["tab"] == "Market data" and got["tiles"] == 9, got
+    assert got["head"] < 72 and got["sw"] == 390, got
+    p.evaluate("window.scrollTo(0, 1200)")
+    p.wait_for_timeout(100)
+    assert p.evaluate("Math.round(document.querySelector('.dh.pf').getBoundingClientRect().top)") == 0
+    assert not errors, errors
+    srv.server.shutdown()

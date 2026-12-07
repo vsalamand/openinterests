@@ -35,7 +35,9 @@ FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_vo
               #: DATA'S LEVELS AND THE VOLATILITY AGAINST ITS HISTORY (Trade Ideas mandate §5.5): in Data only
               "levels", "volatility_x",
               #: PRICE'S TREND ON 1D AND 4H (framing 61): each unit's last close, +DI, −DI, ATR 14 — in Data only
-              "close", "di_plus", "di_minus", "atr")
+              "close", "di_plus", "di_minus", "atr",
+              #: THE RSI 1H TILE'S DIVERGENCE (framing 88, lot 2): 1 bullish, −1 bearish, 0 none — in Market data only
+              "rsi_div")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
 FACTS_FRESH_MS = 2 * 3_600_000
 #: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active

@@ -25,10 +25,15 @@ pytestmark = [pytest.mark.render]
 #: raises it, with its reason on the line.
 BUDGET = {
     #: main c71d0254: 534,581 bytes — the page 115,025, `oi.js` 131,285, `lwc.js` 288,271 (three loads, the same)
-    "bytes": 535_000,
+    #: RAISED BY FRAMING 88, LOT 2: 546,473 bytes — the page 121,223 (the Market data column's nine tiles, +6,198),
+    #: `oi.js` 130,316 (the Data tab's script gone), `lwc.js` 294,934 (the TradingView bar, the chart's types and the
+    #: folded legend, +6,663)
+    "bytes": 547_000,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
-    #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
-    "requests": 14,
+    #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book.
+    #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting and the three books and klines now read after the
+    #: chart (the tiles' curves); the page's ideas read and the assisted prices before it
+    "requests": 11,
 }
 
 #: THE INSTANT THE CHART IS DRAWN: the first frame whose series holds candles (`chart.py`, `oiChart.oiSeries`)

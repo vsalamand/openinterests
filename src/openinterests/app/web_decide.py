@@ -124,7 +124,7 @@ COLUMNS_PATH = "/api/markets/columns"
 SCOPE_PATH = "/api/markets/scope"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
-#: AN ASSET PAGE'S MARKETS COLUMN, READ APART (Vincent, 2026-11-15: the page opens without waiting for it)
+#: AN ASSET PAGE'S MARKET DATA SERIES, READ AFTER ITS CHART (framing 88, lot 2): the open interest over a period
 PANE_PATH = "/api/asset/pane"
 
 #: AN ASSET PAGE'S SERVER TIME BY PHASE, ON DEMAND (Vincent, 2026-11-15: « diagnostic ciblé du temps serveur restant :
@@ -271,7 +271,7 @@ def _account_tab(view: dict, account: dict) -> None:
         view["panes"].pop("Positions", None)
         view.setdefault("counts", {})["Positions"] = account["n"]
         if view.get("active") != "History":
-            view["active"] = "Positions" if account["n"] else "Orders" if view["counts"].get("Orders") else "Data"
+            view["active"] = "Positions" if account["n"] else "Orders" if view["counts"].get("Orders") else "Positions"
 
 
 #: A PRESS ON FIGURES NOT SHOWN — or no longer — sends nothing; the new ones are shown (the service's own words)
@@ -2322,9 +2322,8 @@ class Desk:
                                ideas=ideas, idea=idea, **fate,
                                from_ideas=from_ideas, followed=idea_list.followed(root),
                                order_mark=order_mark, now_px=now_px, prev_day=self._now_prev_day(coin),
-                               #: ITS MARKETS COLUMN READ APART WHILE ITS FIGURES ARE NOT READY (2026-11-15)
-                               pane_url=(None if from_ideas or left[1] is not None else
-                                         f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"))
+                               #: THE MARKET DATA COLUMN'S OPEN INTEREST SERIES, READ AFTER THE CHART (framing 88, lot 2)
+                               series_url=f"{PANE_PATH}?coin={quote(ui_slug(coin))}")
 
     def _common_asset_page(self, coin, root, origin, idea, on_trade=False, *, visit=None) -> str:
         """THE ASSET'S PAGE FOR NOBODY (plan A3, lot 3): the market's alone — its header, chart, Data, ideas — at the
@@ -2367,45 +2366,24 @@ class Desk:
                                    ideas=ideas, idea=idea, asked=None, ended=None, from_ideas=from_ideas, followed=None,
                                    order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
                                    prev_day=self._now_prev_day(coin),
-                                   pane_url=(None if from_ideas else
-                                             f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"
-                                             + columns.visit_query(visit)),
+                                   series_url=f"{PANE_PATH}?coin={quote(ui_slug(coin))}",
                                    common=True, on_trade=on_trade, signal=signal, context=context)
 
-    def asset_pane(self, coin, origin=None, *, visit=None) -> dict:
-        """THE ASSET PAGE'S MARKETS COLUMN, READ APART (`PANE_PATH`): the same column the page carries when its figures
-        are ready (`asset_page.market_pane`) — computed now, kept for the minute. ITS READS THE PAGES' SHARED ONES (Codex
-        adversarial review of befc375f: a visitor's column read Testnet's listing at each request), as the page's own."""
-        with self.service.display_reads():
-            return self._asset_pane(coin, origin, visit=visit)
-
-    def _asset_pane(self, coin, origin, *, visit=None) -> dict:
-        from openinterests.app import asset_page
-        from openinterests.app import columns
-        root = Path(self.service._momentum)
-        #: BY THE PAGE'S OWN ADDRESS (`ui.slug`; Codex's review: a builder market's `xyz:BRENTOIL` read as an address)
+    def asset_pane(self, coin, period=None) -> dict:
+        """THE MARKET DATA COLUMN'S OPEN INTEREST OVER ITS PERIOD (`PANE_PATH`; framing 88, §9 ter, C3): Hyperliquid's,
+        from the captures kept seven days (`capture.samples`) — 24 points over 1h, 4h and 24h, 42 over 7d, each the
+        capture nearest its instant —, read by the page after its chart. Never Binance's open interest. The market's,
+        for anyone; no account read."""
+        from openinterests.market import capture
         coin = self.coin_of(coin) if coin else None
-        if coin is None:
-            return {"html": None}
+        span = {"1h": 3_600_000, "4h": 14_400_000, "24h": 86_400_000, "7d": 7 * 86_400_000}.get(period or "24h")
+        if coin is None or span is None:
+            return {"oi": []}
+        n = 42 if period == "7d" else 24
         now_ms = int(self.clock() * 1000)
-        cap, _bases, _extra, (table, per) = self._left_table(root, now_ms)
-        #: NOBODY'S (a visitor): the product's setting, no word of an account — no personal file asked
-        nobody = account_files.nobody()
-        try:
-            seen = {} if nobody or account_files.signs(root) else json.loads((mine(root) / MARKET_STATES).read_text())
-        except (OSError, ValueError):
-            seen = {}
-        try:
-            o = int(origin) if origin not in (None, "") else None
-        except (TypeError, ValueError):
-            o = None
-        live = self._traded_here()
-        ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
-        #: ITS ROWS ON THE CAPTURE'S NETWORK, AS MARKETS (`asset_page.market_pane`)
-        return {"html": asset_page.market_pane(coin, capture=cap, config=columns.default() if nobody else columns.load(root),
-                                                origin=o,
-                                                states=dict(seen.get("words") or {}), hrefs=dict(seen.get("hrefs") or {}),
-                                                table=table, per=per, now_ms=now_ms, ideas=ideas, visit=visit)}
+        root = Path(self.service._momentum)
+        got = capture.samples(root, coin, [now_ms - span + span * i // n for i in range(n + 1)])
+        return {"oi": [[t, float(v)] for t, v in got]}
 
     def _now_px(self, coin) -> "tuple | None":
         """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
@@ -4732,14 +4710,13 @@ def _handler(desk: Desk):
             if url.path == asset_page_facts_path():
                 return self._send(200, desk.markets_facts())
             if url.path == PANE_PATH:
-                from openinterests.app import columns
                 q = parse_qs(url.query)
                 try:
-                    return self._send(200, desk.asset_pane((q.get("coin") or [None])[0], (q.get("from") or [None])[0],
-                                                          visit=columns.market_visit(q)))
-                except Exception:                                   # noqa: BLE001 — the page reads it again
-                    log.exception("web asset pane %s", url.query)
-                    return self._send(500, {"html": None})
+                    with desk.service.display_reads():
+                        return self._send(200, desk.asset_pane((q.get("coin") or [None])[0], (q.get("p") or [None])[0]))
+                except Exception:                                   # noqa: BLE001 — the curve stays empty
+                    log.exception("web asset series %s", url.query)
+                    return self._send(500, {"oi": []})
             if url.path == ASSET_VIEW_PATH:
                 return self._view(url)
             if url.path == ASSET_PATH:
