@@ -104,13 +104,16 @@ def divergences(candles: list, *, deltas: "dict | None" = None, combine: str = "
 #: THE MARKET DATA COLUMN'S RSI TILE (framing 88, §9, lot 2; Vincent, 2026-12-07 15:00: « un RSI se lit en divergence et
 #: valeur »): a regular divergence on the last two confirmed pivots of a type, each confirmed by 5 candles on both sides
 TILE_PIVOT = 5
+#: AND ITS RANGE, TRADINGVIEW'S « RSI Divergence Indicator » (`rangeLower` 5, `rangeUpper` 60): the two pivots 5 to 60
+#: candles apart, the newer one confirmed within the last 60 — an older divergence is no longer said (review of 3de5a9d7)
+TILE_RANGE = (5, 60)
 
 
-def last_regular(candles: list, n: int = TILE_PIVOT) -> "str | None":
+def last_regular(candles: list, n: int = TILE_PIVOT, span: tuple = TILE_RANGE) -> "str | None":
     """« bullish », « bearish » or None: the regular RSI divergence of the LAST TWO confirmed pivots of each type —
     a lower low on price with a higher low on RSI 14, a higher high with a lower high —, the more recently confirmed
-    when both hold. Pivots further apart than any bound count (`divergences`' `k=None`); a divergence of older pivots,
-    superseded by a newer pivot of its type, is not said."""
+    when both hold, within `span` (`TILE_RANGE`); a divergence of older pivots, superseded by a newer pivot of its type
+    or confirmed more than `span[1]` candles ago, is not said."""
     if len(candles) < 2 * n + 2:
         return None
     rsi = rsi_series([c["c"] for c in candles])
@@ -120,6 +123,8 @@ def last_regular(candles: list, n: int = TILE_PIVOT) -> "str | None":
         if len(piv) < 2:
             continue
         (a, pa, _), (b, pb, _) = piv[-2], piv[-1]
+        if not span[0] <= b - a <= span[1] or len(candles) - 1 - b > span[1]:
+            continue
         ra, rb = rsi[a], rsi[b]
         if ra is None or rb is None:
             continue
