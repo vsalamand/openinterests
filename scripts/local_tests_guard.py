@@ -286,7 +286,7 @@ RECEIPTS = ("The receipts under ~/.cache/openinterests/local-green are written b
 #: variable into the cache folder, the cache folder itself or its parent as a `cd`'s target
 NAMES_RECEIPTS = re.compile(
     r"local[-_ ]?green|\bSTAMPS\b|\bstamp\s*\(|\breceipt_of\b|\.cache/openinterests/[^/\s'\"]*[*?\[$`]"
-    r"|\.cache(?:/openinterests)?/?(?=$|[\s'\";&|)])|\.cache/[^\s'\"]*\.\.")
+    r"|\.cache(?:/openinterests)?/?(?=$|[\s'\";&|)])|\.cache/[^\s'\"]*\.\.|\.\./[^\s'\"]*(?:local|[*?\[])")
 #: WHAT ONLY READS, its output to the terminal or a pipe (a redirection is read apart)
 READS = {"ls", "cat", "head", "tail", "wc", "stat", "jq", "grep", "egrep", "fgrep", "rg", "file", "diff", "cmp",
          "sha256sum", "shasum", "du", "echo", "printf", "test", "[", "true", "false", "cd", "pushd", "popd", "realpath",
@@ -296,6 +296,11 @@ FIND_WRITES = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fpr
 #: git's AND gh's SUBCOMMANDS that write nothing here (`--output` refused apart): a message may name the receipts
 GIT_READS = {"log", "show", "diff", "status", "grep", "commit", "rev-parse", "ls-files", "ls-tree", "cat-file", "branch"}
 GH_READS = {"pr", "issue"}
+#: THE OPTIONS BEFORE git's OR gh's SUBCOMMAND THAT KEEP IT A READING (security review of 30473537: `git -c core.pager=…`
+#: runs a command): any other, refused
+FRONT = {"-C": 2, "-R": 2, "--repo": 2, "--no-pager": 1, "-P": 1}
+#: OPTIONS THAT MAKE A READING PROGRAM RUN ANOTHER ONE (`rg --pre`) or write a file (`--output`)
+RUNS_OR_WRITES = re.compile(r"--(pre|pre-glob|output|ext-diff|textconv|exec-path|config-env)\b")
 #: A REDIRECTION THAT WRITES NO FILE: to the terminal's streams, or nowhere
 HARMLESS = re.compile(r"&\d|/dev/null|/dev/std(out|err)")
 
@@ -329,24 +334,24 @@ def _writes_a_file(stage: list) -> bool:
 
 def _only_reads(stage: list) -> bool:
     """This stage runs a program that only reads (`READS`, `find` without its writing actions, git's and gh's reading
-    subcommands, `scripts/local_tests.py` itself), and writes no file by a redirection."""
+    subcommands), with no option that runs another program or writes a file, and writes no file by a redirection.
+    `scripts/local_tests.py` never takes a receipt's path: a Python naming the receipts is refused, whatever it runs."""
     if _writes_a_file(stage):
         return False
     i = _program(stage)
     if i is None:
         return False                                        # an assignment alone: its value used later, unread here
     name = stage[i].rsplit("/", 1)[-1]
-    if name.startswith("python"):
-        j = _python_options(stage, i + 1)
-        return j < len(stage) and stage[j].endswith("local_tests.py")
+    if any(RUNS_OR_WRITES.match(t) for t in stage[i + 1:]):
+        return False
     if name == "find":
         return not FIND_WRITES & set(stage[i + 1:])
     if name in ("git", "gh"):
-        if any(t.startswith("--output") for t in stage[i + 1:]):
-            return False
         j = i + 1
         while j < len(stage) and stage[j].startswith("-"):
-            j += 2 if stage[j] in ("-C", "-c", "-R", "--repo") else 1
+            if stage[j] not in FRONT:
+                return False
+            j += FRONT[stage[j]]
         return j < len(stage) and stage[j] in (GIT_READS if name == "git" else GH_READS)
     return name in READS
 
@@ -356,13 +361,15 @@ def receipts(command: str) -> "str | None":
     heredoc's body included) goes only when each stage that names them, and each one after a `cd` into them, only reads
     (`_only_reads`); a command substituted (`$(…)`, backquotes) that names them, or a command that cannot be read,
     never goes."""
-    if not NAMES_RECEIPTS.search(command):
-        return None
-    if any(NAMES_RECEIPTS.search(s) for s in _substitutions(command)):
-        return RECEIPTS
     try:
         stages = [s for p in _split(_tokens(command)) for s in p]
     except ValueError:
+        stages = None
+    #: THE TEXT, AND ITS WORDS AS THE SHELL GIVES THEM, quotes and escapes removed (`local-gr""een`: security review of
+    #: 30473537)
+    if not NAMES_RECEIPTS.search(command) and not any(NAMES_RECEIPTS.search(t) for s in stages or [] for t in s):
+        return None
+    if stages is None or any(NAMES_RECEIPTS.search(s) for s in _substitutions(command)):
         return RECEIPTS
     inside = seen = False
     for stage in stages:

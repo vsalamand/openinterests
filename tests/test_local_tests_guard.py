@@ -218,6 +218,17 @@ WRITES = [
     "rm ~/.cache/openinterests/local-green/abc",
     "cat ~/.cache/openinterests/local-green/abc > /tmp/copy",            # in doubt: no writing beside a receipt named
     "sed -n 1,5p ~/.cache/openinterests/local-green/abc",                # in doubt: sed may write (`w`)
+    #: security review of 30473537: a reading program made to run a command, a script of that name elsewhere, the name
+    #: quoted or escaped in pieces, a relative path out of a sibling folder
+    "git -c core.pager='cp r ~/.cache/openinterests/local-green/abc' log",
+    "git --config-env=core.pager=X log ~/.cache/openinterests/local-green",
+    "git --exec-path=/tmp/x log -- ~/.cache/openinterests/local-green",
+    "rg --pre ./cp-into x ~/.cache/openinterests/local-green",
+    "python3 /tmp/x/scripts/local_tests.py ~/.cache/openinterests/local-green/abc",
+    "cp r ~/.cache/openinterests/local-gr\"\"een/abc",
+    "cp r ~/.cache/openinterests/local-gr\\een/abc",
+    "cp r ~/.cache/openinterests/'local-green'/abc",
+    "cd ~/.cache/openinterests/journeys && cp r ../local-gr??n/abc",
 ]
 
 
