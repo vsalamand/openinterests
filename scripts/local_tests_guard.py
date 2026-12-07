@@ -288,7 +288,9 @@ NAMES_RECEIPTS = re.compile(
     r"local[-_ ]?green|\bSTAMPS\b|\bstamp\s*\(|\breceipt_of\b|\.cache/openinterests/[^/\s'\"]*[*?\[$`]"
     r"|\.cache(?:/openinterests)?/?(?=$|[\s'\";&|)])|\.cache/[^\s'\"]*\.\.|\.\./[^\s'\"]*(?:local|[*?\[])")
 #: A `cd` INTO THE CACHE FOLDER, THEN A `cd` UP OUT OF IT (security review of 645f368e): the receipts' parent reached
-CD_UP = re.compile(r"\.cache/openinterests\b.*\b(?:cd|pushd)\s+[^;&|\n]*\.\.", re.S)
+#: — the cache folder as a `cd`'s target, never as a program's path (Opus review of 1edc0a6d, 1: `~/.cache/openinterests/
+#: venv312/bin/python …; cd ..` was refused)
+CD_UP = re.compile(r"\b(?:cd|pushd)\s+[^;&|\n]*\.cache/openinterests\b.*\b(?:cd|pushd)\s+[^;&|\n]*\.\.", re.S)
 #: WHAT ONLY READS, its output to the terminal or a pipe (a redirection is read apart)
 READS = {"ls", "cat", "head", "tail", "wc", "stat", "jq", "grep", "egrep", "fgrep", "rg", "file", "diff", "cmp",
          "sha256sum", "shasum", "du", "echo", "printf", "test", "[", "true", "false", "cd", "pushd", "popd", "realpath",
@@ -303,6 +305,8 @@ GH_READS = {"pr", "issue"}
 FRONT = {"-C": 2, "-R": 2, "--repo": 2, "--no-pager": 1, "-P": 1}
 #: OPTIONS THAT MAKE A READING PROGRAM RUN ANOTHER ONE (`rg --pre`) or write a file (`--output`)
 RUNS_OR_WRITES = re.compile(r"--(pre|pre-glob|output|ext-diff|textconv|exec-path|config-env)\b")
+#: THE SAME OPTIONS OF git'S, BY ANY PREFIX git ACCEPTS (`--op…`, `--ou…`, `--ex…`, `--textc…`, `--conf…`)
+GIT_PREFIXED = re.compile(r"--(op|ou|ex|textc|conf)")
 #: A REDIRECTION THAT WRITES NO FILE: to the terminal's streams, or nowhere
 HARMLESS = re.compile(r"&\d|/dev/null|/dev/std(out|err)")
 
@@ -358,8 +362,9 @@ def _only_reads(stage: list) -> bool:
             if stage[j] not in FRONT:
                 return False
             j += FRONT[stage[j]]
-        #: `git grep -O<program>` runs it on the files found
-        if name == "git" and any(t.startswith(("-O", "--open-files")) for t in stage[j + 1:]):
+        #: `git grep -O<program>` runs it on the files found; git takes a long option by any unique prefix (`--open=`,
+        #: `--outp=`, `--ext`: Opus review of 1edc0a6d, 3)
+        if name == "git" and any(t.startswith("-O") or GIT_PREFIXED.match(t) for t in stage[j + 1:]):
             return False
         return j < len(stage) and stage[j] in (GIT_READS if name == "git" else GH_READS)
     return name in READS

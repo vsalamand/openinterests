@@ -244,6 +244,10 @@ WRITES = [
     "cp r ~/.cache/openinterests/$'\\x6c'ocal-green/abc",
     "cp r ~/.cache/openinterests/local*/abc",
     "cd ~/.cache/openinterests/journeys && cd .. && cp /tmp/r l*n/abc",
+    #: OPUS REVIEW OF 1edc0a6d, 3: git takes a long option by any unique prefix
+    "git grep --open=./x a -- ~/.cache/openinterests/local-green",
+    "git diff --outp=/tmp/x -- ~/.cache/openinterests/local-green",
+    "git diff --ext -- ~/.cache/openinterests/local-green",
 ]
 
 
@@ -270,6 +274,10 @@ def test_a_command_that_writes_a_receipt_by_hand_is_refused(command):
     "echo ~/.cache/openinterests/local-green",
     #: a receipt read, its text given to a program on a pipe: that program names no receipt, writes none by name
     "jq . ~/.cache/openinterests/local-green/abc | python3 -c 'import sys; print(len(sys.stdin.read()))'",
+    "git log --oneline -- ~/.cache/openinterests/local-green",
+    #: OPUS REVIEW OF 1edc0a6d, 1: the cache folder named by a program, then a `cd ..`, never into it
+    "~/.cache/openinterests/venv312/bin/python -m pytest tests/test_x.py > /tmp/log 2>&1; cd ..",
+    "ls ~/.cache/openinterests/revue-1642 && cd .. && ls",
 ])
 def test_a_reading_of_the_receipts_and_the_script_that_writes_them_go(command):
     assert G.refused(command) is None
