@@ -29,7 +29,9 @@ BUDGET = {
     #: LOWERED BY FRAMING 88, LOT 2: 554,694 (three loads, the same) — the page 121,266 (the Market data column, +6.2 k),
     #: `oi.js` 130,316, `lwc.js` 295,122 (the TradingView bar, the chart's types, the folded legend, +6.9 k), and the
     #: pane's HTML gone (its open interest series, 36 bytes, read after the chart)
-    "bytes": 555_000,
+    #: RAISED BY FRAMING 88, LOT 3: 578,303 — `lwc.js` 318,022 (the five indicators' code, +22.9 k, run only when one is
+    #: on), the page 122,284 (the Indicators menu's five rows and the legend lines' style, +1.0 k); no request added
+    "bytes": 579_000,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the

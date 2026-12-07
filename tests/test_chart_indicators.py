@@ -86,6 +86,10 @@ def test_key_levels_three_on_each_side_of_the_mark_two_within_0_3_percent_one_le
     assert len(far["above"]) == 2
 
 
+#: the market's read: AVAX listed
+LISTED = [{"universe": [{"name": "AVAX", "szDecimals": 2}]}, [{"midPx": "10.5"}]]
+
+
 def test_key_levels_take_the_previous_day_and_week_from_the_key_level_matrix(tmp_path, sdk_types):
     s = scene(tmp_path)
     now = s.now_ms()
@@ -96,6 +100,8 @@ def test_key_levels_take_the_previous_day_and_week_from_the_key_level_matrix(tmp
                  "s": "AVAX", "i": interval} for i in range(n)]
 
     def info(body):
+        if body["type"] == "metaAndAssetCtxs":
+            return LISTED
         iv = body["req"]["interval"]
         return bars(iv, 60, {"4h": 14_400_000, "1d": 86_400_000}[iv])
     got = manual_assist.assisted(s.root, post=info, clock=lambda: now / 1000)({"coin": "AVAX", "key_levels": 1})
@@ -107,6 +113,19 @@ def test_key_levels_take_the_previous_day_and_week_from_the_key_level_matrix(tmp
     want = {"PDH": m["Daily"]["prev_high"], "PDL": m["Daily"]["prev_low"], "PWH": m["Weekly"]["prev_high"],
             "PWL": m["Weekly"]["prev_low"]}
     assert {x["name"]: D(x["price"]) for x in got["key_levels"]} == {n: c["value"] for n, c in want.items()}
+
+
+def test_key_levels_of_a_coin_the_market_does_not_list_read_no_candle(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    asked = []
+
+    def info(body):
+        asked.append(body["type"])
+        return LISTED
+    ask = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
+    for coin in ("NOPE", "", "A" * 40):
+        assert ask({"coin": coin, "key_levels": 1}) == {"key_levels": [], "unknown": "not listed"}
+    assert asked == ["metaAndAssetCtxs"]                   # the market once, never a series
 
 
 def test_no_candle_is_not_available_and_a_read_short_of_the_range_says_where_it_starts():
