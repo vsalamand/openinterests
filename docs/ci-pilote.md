@@ -47,10 +47,12 @@ et rejoue la preuve. La revue approuve ensuite la nouvelle paire. Les changement
 `scripts/full_suite_green.py <sha-fusionné> --record`.
 
 Le wrapper du clone de confiance doit être octet pour octet celui de `main` (fusion de #1642, 2026-12-07 : un wrapper
-ancien extrayait le garde de `main` sans un module qu’il importe, `ModuleNotFoundError`). En retard, le clone se met à
-jour seul (Vincent, 2026-12-07 : « Tu me feras toi-même automatiquement. ») : sur `main`, sans modification suivie,
-il avance rapidement jusqu’au commit de `main` qu’il vient de lire, puis le wrapper se relance une fois. Il refuse,
-sans rien changer et avec la raison, sur une autre branche, des modifications locales, une divergence, ou s’il
+ancien extrayait le garde de `main` sans un module qu’il importe, `ModuleNotFoundError`). À chaque passage, un clone
+en retard se met à jour seul (Vincent, 2026-12-07 : « Tu me feras toi-même automatiquement. ») : sur `main`, sans
+modification suivie, il avance rapidement jusqu’au commit de `main` qu’il vient de lire, sans jamais écraser un
+fichier local, même ignoré (`--no-overwrite-ignore` : `.env`, `data/`, `docs/v5/`), puis le wrapper se relance une
+fois. Sinon le clone reste intact et le wrapper dit pourquoi (autre branche, modifications locales, divergence, un
+fichier local sur le chemin) : il continue si son wrapper est déjà celui de `main`, il refuse sinon, de même s’il
 diffère encore de `main` après sa relance. La liste des modules extraits à
 côté du garde est tenue par `tests/test_merge_when_green.py` à la fermeture de ses imports.
 

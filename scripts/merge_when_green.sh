@@ -41,29 +41,43 @@ if ! git -C "$repo" cat-file -e "$sha:scripts/merge_guard.py"; then
     bash "$snapshot/scripts/merge_when_green.sh" "$@"
   exit
 fi
+# Behind main, the clone moves itself, at each merge (Vincent, 2026-12-07: « Tu me feras toi-même automatiquement. »):
+# a fast-forward of a clean main to the exact commit just fetched, never over a local file, even ignored (`.env`,
+# `data/`, `docs/v5/`: Opus review of #1644, C1), then one relaunch as main's wrapper. Anything else leaves it untouched.
+from=$(git -C "$repo" rev-parse HEAD)
+why=""
+if [ "$from" != "$sha" ]; then
+  branch=$(git -C "$repo" symbolic-ref -q --short HEAD || echo "a detached HEAD")
+  if [ "${OI_MERGE_RELAUNCHED:-}" = 1 ]; then
+    why="main moved after its one fast-forward"
+  elif [ "$branch" != main ]; then
+    why="the clone is on $branch, not main"
+  elif [ -n "$(git -C "$repo" status --porcelain --untracked-files=no)" ]; then
+    why="the clone has local changes (git -C $repo status)"
+  elif ! git -C "$repo" merge-base --is-ancestor "$from" "$sha"; then
+    why="the clone's main has commits main lacks"
+  elif ! git -C "$repo" merge --ff-only --no-overwrite-ignore --quiet "$sha"; then
+    why="git could not fast-forward it (a local file, even ignored, in the way)"
+  else
+    echo "merge_when_green.sh: the clone fast-forwarded from ${from:0:12} to ${sha:0:12}; relaunched as main's" >&2
+    cleanup
+    trap - EXIT
+    OI_MERGE_RELAUNCHED=1 exec bash "$0" "$@"
+  fi
+fi
 # Only main's own wrapper runs main's guard: an older one would extract another list of companions (the merge of
 # #1642, 2026-12-07: ModuleNotFoundError). Its bytes against main's blob, before anything is extracted or run.
-# Behind main, the clone moves itself (Vincent, 2026-12-07: « Tu me feras toi-même automatiquement. »): a fast-forward
-# of a clean main to the exact commit just fetched, then one relaunch as main's wrapper. Anything else refuses, untouched.
 if [ "$(git hash-object --no-filters -- "$0")" != "$(git -C "$repo" rev-parse "$sha:scripts/merge_when_green.sh")" ]
 then
-  refuse() {
-    echo "merge_when_green.sh: refused, this clone's wrapper is not main's (${sha:0:12}) and $1;" \
-      "nothing was changed in $repo" >&2
-    exit 2
-  }
-  [ "${OI_MERGE_RELAUNCHED:-}" != 1 ] || refuse "it is still not main's after its fast-forward"
-  branch=$(git -C "$repo" symbolic-ref -q --short HEAD || echo "a detached HEAD")
-  [ "$branch" = main ] || refuse "the clone is on $branch, not main"
-  [ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ] \
-    || refuse "the clone has local changes (git -C $repo status)"
-  from=$(git -C "$repo" rev-parse HEAD)
-  git -C "$repo" merge-base --is-ancestor "$from" "$sha" || refuse "the clone's main has commits main lacks"
-  git -C "$repo" merge --ff-only --quiet "$sha" || refuse "git could not fast-forward it"
-  echo "merge_when_green.sh: the clone fast-forwarded from ${from:0:12} to ${sha:0:12}; relaunched as main's" >&2
-  cleanup
-  trap - EXIT
-  OI_MERGE_RELAUNCHED=1 exec bash "$0" "$@"
+  if [ "${OI_MERGE_RELAUNCHED:-}" = 1 ]; then
+    why="it is still not main's after its fast-forward"
+  fi
+  echo "merge_when_green.sh: refused, this clone's wrapper is not main's (${sha:0:12}) and" \
+    "${why:-the clone has local changes (git -C $repo status)}; nothing was changed in $repo" >&2
+  exit 2
+fi
+if [ -n "$why" ]; then
+  echo "merge_when_green.sh: the clone stays at ${from:0:12}, not fast-forwarded to ${sha:0:12}: $why" >&2
 fi
 git -C "$repo" archive "$sha" scripts/merge_guard.py "${files[@]}" | tar -x -C "$snapshot"
 python3 "$snapshot/scripts/merge_guard.py" "$repo" "$sha" "$@"
