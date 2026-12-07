@@ -3,6 +3,7 @@ import copy
 import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -410,8 +411,9 @@ def test_wrapper_runs_remote_main_snapshot_and_refuses_unavailable_remote(tmp_pa
         'import json, os, sys\n'
         'beside = os.path.join(os.path.dirname(os.path.abspath(__file__)), "local_tests.py")\n'
         'print(json.dumps(sys.argv[1:] + [open(beside).read()]))\n')
-    (scripts / "pr_says.py").touch()
     (scripts / "local_tests.py").write_text("MAIN_S_READER = 1\n")
+    for name in _extracted(wrapper.read_text()):
+        (repo / name).touch()
     base = commit(repo, "base")
     git(repo, "push", "-q", "origin", "main")
     (scripts / "merge_guard.py").write_text('print("candidate guard")\n')
@@ -423,6 +425,78 @@ def test_wrapper_runs_remote_main_snapshot_and_refuses_unavailable_remote(tmp_pa
     git(repo, "remote", "set-url", "origin", str(tmp_path / "missing"))
     assert subprocess.run(["bash", str(wrapper)], capture_output=True).returncode != 0
     assert git(repo, "for-each-ref", "refs/oi-merge") == ""
+
+
+def _extracted(wrapper_text):
+    """The files the wrapper extracts from main beside main's guard (its `files=(…)` line)."""
+    lists = re.findall(r"^files=\(([^)]*)\)$", wrapper_text, re.M)
+    assert len(lists) == 1, "the wrapper names the guard's companions on one `files=(…)` line"
+    return lists[0].split()
+
+
+def test_the_wrapper_extracts_every_module_main_s_guard_imports():
+    """The merge of #1642 (2026-12-07): a guard that imports a module the wrapper does not extract dies on
+    ModuleNotFoundError. Every module of `scripts/` that `merge_guard.py` reaches by an import, at any depth and
+    inside a function too, is extracted beside it."""
+    import ast
+    scripts = ROOT / "scripts"
+    seen, todo = set(), ["merge_guard"]
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for node in ast.walk(ast.parse((scripts / f"{name}.py").read_text())):
+            if isinstance(node, ast.Import):
+                found = [alias.name.split(".")[0] for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                found = [node.module.split(".")[0]]
+            else:
+                found = []
+            todo += [module for module in found if (scripts / f"{module}.py").is_file()]
+    needed = {f"scripts/{name}.py" for name in seen - {"merge_guard"}}
+    assert needed <= set(_extracted((scripts / "merge_when_green.sh").read_text()))
+
+
+def test_a_clone_behind_main_refuses_with_the_pull_to_do_never_a_python_error(tmp_path, monkeypatch):
+    """The merge of #1642 (2026-12-07): the trusted clone, left behind on an older wrapper, ran main's guard with
+    the companions its own list named, and the guard died on ModuleNotFoundError. A wrapper that is not main's
+    refuses before running anything, and names the fast-forward to do."""
+    for name in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_GRAFT_FILE", "/dev/null")
+    monkeypatch.setenv("GIT_NO_REPLACE_OBJECTS", "1")
+    remote, repo = tmp_path / "remote.git", tmp_path / "repo"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    git(tmp_path, "clone", "-q", str(remote), str(repo))
+    scripts = repo / "scripts"
+    scripts.mkdir()
+    wrapper = scripts / "merge_when_green.sh"
+    current = (ROOT / "scripts" / wrapper.name).read_text()
+    older = current.replace(f"files=({' '.join(_extracted(current))})", "files=(scripts/pr_says.py)")
+    assert older != current
+    wrapper.write_text(older)                                  # the wrapper as the clone last had it
+    (scripts / "merge_guard.py").write_text('print("older guard")\n')
+    (scripts / "pr_says.py").touch()
+    behind = commit(repo, "older")
+    wrapper.write_text(current)
+    (scripts / "merge_guard.py").write_text('import local_tests\nprint("main guard", local_tests.READER)\n')
+    (scripts / "local_tests.py").write_text("READER = 1\n")    # main's guard has one more companion
+    for name in _extracted(current):
+        (repo / name).touch()                                  # the rest of main's companions, contents kept
+    commit(repo, "main")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "reset", "-q", "--hard", behind)                 # the trusted clone, not fast-forwarded
+
+    got = subprocess.run(["bash", str(wrapper), "7"], capture_output=True, text=True, timeout=60)
+    assert got.returncode != 0 and got.stdout == ""
+    assert "Error" not in got.stderr and "Traceback" not in got.stderr
+    assert f"git -C {repo} pull --ff-only" in got.stderr
+    assert git(repo, "for-each-ref", "refs/oi-merge") == ""
+
+    git(repo, "pull", "-q", "--ff-only")
+    got = subprocess.run(["bash", str(wrapper), "7"], capture_output=True, text=True, timeout=60, check=True)
+    assert got.stdout == "main guard 1\n"
 
 
 @pytest.mark.parametrize("swap", ["replace", "graft"])
@@ -438,8 +512,8 @@ def test_the_wrapper_never_runs_a_guard_a_replace_or_a_graft_substitutes_for_mai
     wrapper = scripts / "merge_when_green.sh"
     wrapper.write_bytes((ROOT / "scripts" / wrapper.name).read_bytes())
     (scripts / "merge_guard.py").write_text('print("main guard")\n')
-    (scripts / "pr_says.py").touch()
-    (scripts / "local_tests.py").touch()
+    for name in _extracted(wrapper.read_text()):
+        (repo / name).touch()
     first = commit(repo, "first")
     (scripts / "README").write_text("main\n")
     base = commit(repo, "base")

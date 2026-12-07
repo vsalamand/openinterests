@@ -46,6 +46,11 @@ et rejoue la preuve. La revue approuve ensuite la nouvelle paire. Les changement
 `gh workflow run browser-nightly.yml --ref main -f sha=<sha-fusionné>` et s’appuie sur la fiche
 `scripts/full_suite_green.py <sha-fusionné> --record`.
 
+Le wrapper du clone de confiance doit être octet pour octet celui de `main` : sinon il refuse avant d’extraire quoi
+que ce soit et nomme le geste, `git -C <clone> pull --ff-only` (fusion de #1642, 2026-12-07 : un wrapper ancien
+extrayait le garde de `main` sans un module qu’il importe, `ModuleNotFoundError`). La liste des modules extraits à
+côté du garde est tenue par `tests/test_merge_when_green.py` à la fermeture de ses imports.
+
 Le garde exige en plus, sur la machine de fusion, le reçu que `scripts/local_tests.py` a écrit pour l’arbre exact de la
 tête (`~/.cache/openinterests/local-green/<tree(head)>`), lu par le lecteur de `main` et fait contre la base revue.
 Sans lui, aucune fusion, quel que soit l’outil qui a poussé (`git push --no-verify`, un clone sans hook). Une base
