@@ -63,10 +63,13 @@ récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
 **La bêta fermée est ouverte sur Mainnet** depuis le 2026-11-25, sous le GO d'ouverture général de Vincent (aucune liste
 de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne seule sur sa machine, **Dedibox VPS
-`vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`ff84a4a1`** (fusion de #1589), installé par l'agent et trading rouvert le 2026-11-30 à 19:03:36 UTC
-(`deploy/mainnet-swap.sh`, preuve complète répartie 46488004987 verte) — la première bascule sans retrait du site
-(dossier 80) : commerce fermé 1 min 44 (5 min 00 avant), le site jamais absent, l'app en 5xx 2 s sur `/markets/` et
-jusqu'à 6 s sur une page d'actif (« Busy » de l'app, cache froid ; cause non prouvée). Il sert l'écran de trading lots 3–4 et R8 (#1568),
+`vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`86463a39`**, installé par l'agent et trading rouvert le 2026-12-01 à 08:57:08 UTC (`deploy/mainnet-swap.sh`,
+preuve complète répartie 46609036000 verte), sans aucun clic de Vincent : commerce fermé 95 s (5 min 00 le
+2026-11-30 au matin), le site jamais absent, l'app en 502 3 s au redémarrage des services, la page d'actif en
+« Reconnecting… » 9 s (le tableau de bord pendant que le service d'approbation redémarre — cause prouvée par la sonde).
+Il sert en plus le glissement du stop d'une position ouverte (#1610, essayé sur Testnet le 2026-12-01 : accepté,
+annulé, refusé, relus chez Hyperliquid), et Mainnet se lit par `mainnet-env.sh inspect` (incidents de son propre
+registre). Il sert l'écran de trading lots 3–4 et R8 (#1568),
 la page d'un actif d'où un ordre d'idée attend en carnet (#1574 : elle restait floue), le graphique ouvert à une bougie
 par 6 px comme Hyperliquid et Binance (#1575, #1576). La page d'accueil est sur `openinterests.trade`, l'application sur `app.`. **Testnet tourne seul sur
 `vps-fr`, `64.31.63.249`** (Dedibox VPS-START-2-XS). Mandat : `docs/machine/BETA-MAINNET-MANDATE.md` ; activation :
@@ -136,7 +139,7 @@ où chaque phase commence.
 | # | Sujet | Qui décide | État |
 |---|---|---|---|
 | 0 | **Construire la direction C** (§1). D'abord : O56 à O58 ; le moteur Break/Bounce sur les fondations gardées (mesure théorique, coûts, registre) ; la passe à chaque clôture de 4 heures ; Market Intelligence câblée (lot 1). En parallèle : les maquettes de la Home sur quatre journées réelles du prototype (normale, riche, sans Ready, peu de Watching), avec les hypothèses visibles en même temps, puis Markets et l'Admin (registre des hypothèses). Puis l'implémentation des écrans validés, Testnet, Mainnet. **Estimation** : la sortie publique deux à trois semaines après la reprise. **Chemin critique** : le moteur Break/Bounce et la validation des maquettes de la Home | maquettes et retrait des surfaces : Vincent ; le reste autonome | Moteur et maquettes |
-| 1 | **Livrer vite sans perdre la preuve** (Vincent, 2026-11-30 ; discovery `openinterests-reviews/79`, aucune machine louée) : la preuve complète répartie sur 11 machines GitHub (#1586 : 9 à 14 min au lieu de 23, 64 à 68 min facturées au lieu de 60, chaque test requis vérifié joué) ; une chaîne de livraison (`scripts/deliver.py`) ; la bascule Mainnet sans retrait du site (#1589, dossier 80) ; la veille quotidienne des dérives (tâche planifiée, 7 h Paris). Reste : le premier résultat d'une PR (9 à 18 min, complet 27 à 40) | le parallélisme des tests de PR (Vincent, au vu des mesures) | Lot 1 livré |
+| 1 | **Livrer vite sans perdre la preuve** (Vincent, 2026-11-30 ; discovery `openinterests-reviews/79`, aucune machine louée) : la preuve complète répartie sur 11 machines GitHub (#1586 : 9 à 14 min au lieu de 23, 64 à 68 min facturées au lieu de 60, chaque test requis vérifié joué) ; une chaîne de livraison (`scripts/deliver.py`) ; la bascule Mainnet sans retrait du site (#1589, dossier 80) ; la veille quotidienne des dérives (tâche planifiée, 7 h Paris). La CI des PR en parallèle (#1601 : premier résultat 2 à 7,6 min, verdict complet 2 à 11,8 min sur 11 PR) ; `inspect` (#1600) ; la garde qui ne demande plus que pour un geste destructeur (#1605). Reste : le tableau de bord qui retient une requête pendant le redémarrage (au lieu de « Reconnecting… » 503) ; quatre défauts vus sur Testnet le 2026-12-01 (« Max $0.50 » contredit la ligne Risk ; un stop du mauvais côté non signalé avant Confirm ; le zoom perdu après un refus ; les niveaux proposés qui ne chargent pas) — les deux premiers changent un écran validé ; un décalage de mise en page de Library à 400 px (cause non prouvée) ; la dépense GitHub Actions du mois (~22 000 min) | les écrans des deux premiers défauts | Lots 1 et 2 livrés |
 | 1b | **Le budget GitHub en alertes seulement** (30 $/mois, 75 et 90 %, jamais d'arrêt) | autonome (décidé) | Le 1er décembre |
 | 2 | **Alerte si les clés SSH acceptées par Mainnet changent** : l'unité `openinterests-mainnet-ssh-keys` compare toutes les cinq minutes les empreintes épinglées à l'installation ; un écart la fait échouer, et le signal envoie `/fail` | autonome | Installé et actif sur Mainnet depuis le 2026-11-28 (1184537c) ; après le retrait de l'ancienne clé (4), `mainnet-env.sh keys` |
 | 3 | **Seconde clé de secours sur Testnet** (même risque d'accès ; porte la seule copie de l'état Mainnet d'avant le 26) | autonome | À faire |
