@@ -458,14 +458,16 @@ def test_the_wrapper_extracts_every_module_main_s_guard_imports():
     assert needed <= set(_extracted((scripts / "merge_when_green.sh").read_text()))
 
 
-def test_a_clone_behind_main_refuses_with_the_pull_to_do_never_a_python_error(tmp_path, monkeypatch):
-    """The merge of #1642 (2026-12-07): the trusted clone, left behind on an older wrapper, ran main's guard with
-    the companions its own list named, and the guard died on ModuleNotFoundError. A wrapper that is not main's
-    refuses before running anything, and names the fast-forward to do."""
+def _behind_clone(tmp_path, monkeypatch):
+    """A trusted clone left behind main: its wrapper is an older one (it extracts only `pr_says.py`), and main's
+    guard imports one more module — the merge of #1642 (2026-12-07), where the guard died on ModuleNotFoundError.
+    Returns `(repo, wrapper, behind, main)`; git's own variables removed, as the wrapper reads git."""
     for name in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("GIT_GRAFT_FILE", "/dev/null")
     monkeypatch.setenv("GIT_NO_REPLACE_OBJECTS", "1")
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+    (tmp_path / "tmp").mkdir()
     remote, repo = tmp_path / "remote.git", tmp_path / "repo"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
     git(tmp_path, "clone", "-q", str(remote), str(repo))
@@ -484,19 +486,64 @@ def test_a_clone_behind_main_refuses_with_the_pull_to_do_never_a_python_error(tm
     (scripts / "local_tests.py").write_text("READER = 1\n")    # main's guard has one more companion
     for name in _extracted(current):
         (repo / name).touch()                                  # the rest of main's companions, contents kept
-    commit(repo, "main")
+    main = commit(repo, "main")
     git(repo, "push", "-q", "origin", "main")
     git(repo, "reset", "-q", "--hard", behind)                 # the trusted clone, not fast-forwarded
+    return repo, wrapper, behind, main
 
+
+def _state(repo):
+    """What the wrapper may not touch when it refuses: the commit, the branch, the working tree, its private refs."""
+    return (git(repo, "rev-parse", "HEAD"), git(repo, "symbolic-ref", "-q", "--short", "HEAD"),
+            git(repo, "status", "--porcelain"), (repo / "scripts" / "pr_says.py").read_text(),
+            git(repo, "for-each-ref", "refs/oi-merge"))
+
+
+def test_a_clean_clone_behind_main_moves_itself_to_main_and_runs_main_s_guard(tmp_path, monkeypatch):
+    """Vincent, 2026-12-07: « Tu me feras toi-même automatiquement. » The clone on main, clean, behind: the wrapper
+    fast-forwards it to the main it fetched, relaunches itself once as main's wrapper, and main's guard runs."""
+    repo, wrapper, _, main = _behind_clone(tmp_path, monkeypatch)
+    got = subprocess.run(["bash", str(wrapper), "7"], capture_output=True, text=True, timeout=60)
+    assert (got.returncode, got.stdout) == (0, "main guard 1\n"), got.stderr
+    assert "Traceback" not in got.stderr and got.stderr.count("fast-forwarded") == 1
+    assert git(repo, "rev-parse", "HEAD") == main and git(repo, "symbolic-ref", "--short", "HEAD") == "main"
+    assert git(repo, "status", "--porcelain") == ""
+    assert git(repo, "for-each-ref", "refs/oi-merge") == "" and not any((tmp_path / "tmp").iterdir())
+
+
+@pytest.mark.parametrize(("case", "reason"), [
+    ("changed", "local changes"),
+    ("branch", "on side, not main"),
+    ("diverged", "commits main lacks"),
+])
+def test_a_clone_that_cannot_fast_forward_safely_refuses_untouched(tmp_path, monkeypatch, case, reason):
+    """Only a fast-forward of a clean main is the wrapper's to do: local changes, another branch or a divergence
+    refuse with the exact reason, nothing moved, never a Python error."""
+    repo, wrapper, behind, main = _behind_clone(tmp_path, monkeypatch)
+    if case == "changed":
+        (repo / "scripts" / "pr_says.py").write_text("# a local edit\n")
+    elif case == "branch":
+        git(repo, "checkout", "-q", "-b", "side")
+    else:
+        (repo / "local.txt").write_text("a local commit\n")
+        commit(repo, "local")
+    before = _state(repo)
     got = subprocess.run(["bash", str(wrapper), "7"], capture_output=True, text=True, timeout=60)
     assert got.returncode != 0 and got.stdout == ""
     assert "Error" not in got.stderr and "Traceback" not in got.stderr
-    assert f"git -C {repo} pull --ff-only" in got.stderr
-    assert git(repo, "for-each-ref", "refs/oi-merge") == ""
+    assert reason in got.stderr and "not main's" in got.stderr, got.stderr
+    assert _state(repo) == before and not any((tmp_path / "tmp").iterdir())
 
-    git(repo, "pull", "-q", "--ff-only")
-    got = subprocess.run(["bash", str(wrapper), "7"], capture_output=True, text=True, timeout=60, check=True)
-    assert got.stdout == "main guard 1\n"
+
+def test_the_wrapper_relaunches_itself_once_never_in_a_loop(tmp_path, monkeypatch):
+    """After its one relaunch, a wrapper still not main's (main moved again meanwhile) refuses: no second update,
+    no loop."""
+    repo, wrapper, behind, _ = _behind_clone(tmp_path, monkeypatch)
+    monkeypatch.setenv("OI_MERGE_RELAUNCHED", "1")
+    got = subprocess.run(["bash", str(wrapper), "7"], capture_output=True, text=True, timeout=60)
+    assert got.returncode != 0 and got.stdout == ""
+    assert "still not main's after its fast-forward" in got.stderr, got.stderr
+    assert git(repo, "rev-parse", "HEAD") == behind
 
 
 @pytest.mark.parametrize("swap", ["replace", "graft"])
