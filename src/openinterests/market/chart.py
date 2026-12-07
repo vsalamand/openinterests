@@ -704,7 +704,8 @@ function oiDrawChart(el, p, o) {
     //: a tick of the axis within a label's height of a line's price label is left blank, as TradingView's axis does
     localization: web ? {priceFormatter: function (x) { return oiPrice(x); },
                          tickmarksPriceFormatter: function (xs) { return oiTicks(c, xs); }} : {},
-    layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small},
+    layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small,
+             panes: {separatorColor: "#2A2E39", separatorHoverColor: "#2A2E39"}},
     grid: {vertLines: {visible: false}, horzLines: {color: small ? "transparent" : "#161c25"}},
     //: the bottom margin leaves room for a letter under the lowest candle (A, C) — never clipped
     rightPriceScale: {visible: !small, borderVisible: false, scaleMargins: {top: .18, bottom: small ? .08 : .14}},

@@ -242,13 +242,16 @@ function oiI3Rsi(c, on) {
   if (!on) { if (c.oiRsi) { try { c.removeSeries(c.oiRsi); } catch (e) {} c.oiRsi = null; try { if (c.panes().length > 1) c.removePane(1); } catch (e) {} }
     var l0 = c.oiEl && c.oiEl.querySelector(".rlg"); if (l0) l0.remove(); return; }
   if (!c.oiRsi) {
+    //: ITS SCALE UNWRITTEN (the chart's one price format, $ and three decimals, would write « $70.000 »): its value in the
+    //: legend, 70, 50 and 30 its dashed lines
     c.oiRsi = c.addSeries(LightweightCharts.LineSeries, {color: "#7E57C2", lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false,
-      priceFormat: {type: "custom", minMove: .01, formatter: function (v) { return v.toFixed(2); }}, autoscaleInfoProvider: function (o) { var r = o();
+      lastValueVisible: false, autoscaleInfoProvider: function (o) { var r = o();
         return {priceRange: {minValue: Math.min(30, r ? r.priceRange.minValue : 30), maxValue: Math.max(70, r ? r.priceRange.maxValue : 70)}}; }}, 1);
     [70, 50, 30].forEach(function (v) { c.oiRsi.createPriceLine({price: v, color: "#787B86", lineWidth: 1, lineStyle: 2, axisLabelVisible: false}); });
+    try { c.oiRsi.priceScale().applyOptions({textColor: "rgba(0,0,0,0)", ticksVisible: false}); } catch (e) {}
     c.oiRsi.attachPrimitive(new OiPrim(function (g, W, a) { var t = a.series.priceToCoordinate(70), b = a.series.priceToCoordinate(30);
       if (t !== null && b !== null) { g.fillStyle = "rgba(126,87,194,.1)"; g.fillRect(0, t, W, b - t); } }));
-    try { c.applyOptions({layout: {panes: {separatorColor: "#2A2E39", separatorHoverColor: "#2A2E39"}}}); c.panes()[1].setHeight(Math.round((c.oiEl.clientHeight || 400) * .24)); } catch (e) {}
+    try { c.panes()[1].setHeight(Math.round((c.oiEl.clientHeight || 400) * .24)); } catch (e) {}
     c.subscribeCrosshairMove(function (q) { var p = q && q.seriesData && c.oiRsi && q.seriesData.get(c.oiRsi);
       oiI3RsiLeg(c, p ? p.value : null); }); }
   c.oiRsi.applyOptions({visible: !oiI3Hid().rsi});
