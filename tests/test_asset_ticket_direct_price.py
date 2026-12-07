@@ -471,7 +471,9 @@ def test_on_a_phone_each_candle_hovered_then_a_tick_that_wraps_the_legend_keep_t
     assert wrapped == 3
     #: A TICK THAT WRAPS THE LEGEND, the cursor off the candles: the legend narrower, the live price read again
     p.mouse.move(2, 2)
-    p.add_style_tag(content="#oichart .ohlc{max-width:%dpx!important}" % (w - 30))
+    #: 60 % of the last candle's line, not 30 px less: the runner's font is narrower than the Mac's, and 30 px left
+    #: its legend on two lines (full proof of 6b6ff5bc, run 47905057916)
+    p.add_style_tag(content="#oichart .ohlc{max-width:%dpx!important}" % int(w * 0.6))
     p.evaluate("document.dispatchEvent(new CustomEvent('oi-mid',{detail:{net:document.getElementById('oichart')"
                ".oiChart.oiNet,mids:{ENA:'.0905'}}}))")
     p.wait_for_timeout(400)
