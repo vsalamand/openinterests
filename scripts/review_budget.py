@@ -36,7 +36,8 @@ CAPITAL = ("src/openinterests/orders/*", "src/openinterests/execution/*", "src/o
 REVIEWERS = {"relecteur", "relecteur-routine"}
 NUMBER = re.compile(r"(?:\bPR\s*#?\s*|pull request\s*#?\s*|/pull/|(?<![\w/])#)(\d{3,6})\b", re.I)
 ERGONOMICS = re.compile(r"ergonom|revue-produit-ux[^\n]{0,20}§\s*8", re.I)
-AGENT_ID = re.compile(r"agentId:\s*([0-9a-z]+)")
+#: the launch's result is structured (`{"agentId": "a418…", …}`), its text form `agentId: a418…` is the model's
+AGENT_ID = re.compile(r"agentId\"?\s*:\s*\"?([0-9a-z]+)")
 
 
 def load(path: str, empty):

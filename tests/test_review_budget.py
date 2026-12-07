@@ -28,11 +28,18 @@ def test_the_third_code_review_of_a_pr_without_capital_is_refused_the_two_first_
     assert refusal and "1645" in refusal and "limite" in refusal
 
 
-def test_a_further_round_sent_to_a_running_reviewer_counts_as_a_review(tmp_path):
+import pytest
+
+
+@pytest.mark.parametrize("response", [
+    #: the structured result the session's transcript records for a launch
+    {"isAsync": True, "status": "async_launched", "agentId": "abaec3132f3d04384"},
+    {"content": [{"type": "text", "text": "agentId: abaec3132f3d04384 (internal)"}]},
+])
+def test_a_further_round_sent_to_a_running_reviewer_counts_as_a_review(tmp_path, response):
     launch = agent("Ergonomics review, read-only, of PR #1645 (skill revue-produit-ux §8)")
     assert judge(launch, str(tmp_path), no) is None
-    keep(dict(launch, tool_response={"content": [{"type": "text", "text": "agentId: abaec3132f3d04384 (internal)"}]}),
-         str(tmp_path))
+    keep(dict(launch, tool_response=response), str(tmp_path))
     again = {"tool_name": "SendMessage", "tool_input": {"to": "abaec3132f3d04384", "message": "Second pass, delta"}}
     assert judge(again, str(tmp_path), no) is None
     assert "ergonomics" in judge(again, str(tmp_path), no)
