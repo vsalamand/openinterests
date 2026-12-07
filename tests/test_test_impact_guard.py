@@ -17,6 +17,9 @@ def test_a_test_added_to_a_layout_browser_file_is_refused(tmp_path):
     f.parent.mkdir()
     f.write_text("def test_a(browser):\n    pass\n")
     assert judge(edit(f, "    pass\n", "    pass\n\n\n" + NEW))
+    #: the usual shape: a render-marked test calling the file's own helper that launches the browser
+    usual = "@pytest.mark.render\ndef test_the_names_fit(width):\n    p = _open(width)\n    assert p.evaluate('1')\n"
+    assert judge(edit(f, "    pass\n", "    pass\n\n\n" + usual))
     new = tmp_path / "tests" / "test_legend_lines.py"
     assert judge({"tool_name": "Write", "tool_input": {"file_path": str(new), "content": NEW}})
 

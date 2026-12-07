@@ -27,7 +27,8 @@ IMPACT = re.compile(r"order|execution|account|stop|sign|key|capital|mainnet|wall
                     r"merge|guard|harness|local_tests|pr_says|deliver|proof|ci_", re.I)
 #: A BROWSER TEST IS ONE THAT DRIVES A BROWSER: a test taking the `browser` fixture or launching Playwright in what the
 #: write adds — never a word in a docstring, nor the file's other tests (a unit test beside a browser one goes)
-BROWSER = re.compile(r"def test_\w*\([^)]*\bbrowser\b|sync_playwright\(|\.chromium\.launch\(")
+BROWSER = re.compile(r"def test_\w*\([^)]*\bbrowser\b|sync_playwright\(|\.chromium\.launch\(|mark\.render\b|"
+                     r"\b_open\(|\.goto\(|\.evaluate\(|\.locator\(|\.screenshot\(")
 TEST = re.compile(r"^\s*def test_", re.M)
 
 
