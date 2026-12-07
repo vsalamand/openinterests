@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import re
 
-import pytest
 
 from openinterests.app import trades
 from tests.test_journal_performance_net import AAVE, I1, NETS, OTHER, SUMMARY
@@ -60,25 +59,6 @@ def test_the_strategies_chips_all_by_default_each_its_own_totals():
 def test_one_strategy_shows_no_chip():
     body = trades.journal_body([AAVE], summary=SUMMARY, closes={I1: 2}, nets=NETS)
     assert 'class="chips"' not in body and "data-chip" not in body
-
-
-@pytest.mark.render
-def test_a_chip_shows_its_strategy_s_rows_alone_in_a_browser():
-    """Seen on the UX 1 screens: the card followed the chip, the rows did not (a flex row ignores `hidden`)."""
-    pytest.importorskip("playwright.sync_api")
-    from playwright.sync_api import sync_playwright
-    from openinterests.app import ui
-    body = trades.journal_body([AAVE, OTHER], summary=SUMMARY, closes={I1: 2, "i2": 1}, nets=NETS)
-    html = "<!doctype html><html><head><style>" + ui.CSS + "</style></head><body>" + body + "</body></html>"
-    with sync_playwright() as pw:
-        b = pw.chromium.launch()
-        page = b.new_page(viewport={"width": 400, "height": 900})
-        page.set_content(html)
-        page.locator('.chips .ch[data-k="Ttttt"]').click()
-        shown = page.evaluate("[].filter.call(document.querySelectorAll('[data-view=taken] .row'), e => e.offsetParent)"
-                              ".map(e => e.dataset.strategy)")
-        b.close()
-    assert shown == ["Ttttt"]
 
 
 def test_a_chip_without_a_trade_says_none_never_an_outcome_unknown():

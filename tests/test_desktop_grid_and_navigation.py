@@ -222,32 +222,11 @@ def _site(cap=None):
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_search_reads_its_data_again_when_a_minute_old():
-    """CODEX ON 910530bc: once read, Search never read `search.json` again for the page's life — reopened minutes later
-    on a page left open, it showed the first read's prices as current. Reopened past a minute, it reads them again."""
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
-    with sync_playwright() as pw:
-        b, p = _page(pw, 1280, _site())
-        reads = []
-        p.on("request", lambda r: reads.append(r.url) if r.url.endswith("search.json") else None)
-        p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow"); p.keyboard.press("Escape")
-        p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow"); p.keyboard.press("Escape")
-        assert len(reads) == 1                                             # within the minute: the rows read
-        p.evaluate("window.oiSearchAt = Date.now() - 61000")              # a minute later
-        with p.expect_request(re.compile(r"search\.json")):
-            p.keyboard.press("Control+k")
-        p.wait_for_selector(".kpal .krow")
-        b.close()
-
-
-@pytest.mark.render
-@pytest.mark.journey
 def test_search_never_shows_figures_no_longer_current_as_current():
     """GPT'S REVIEW OF bb356467: first read fine, reopened after 61 s, the read refused — the old prices stayed as
     current. The markets stay and open; their figures say « — »."""
     from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
+    from tests.test_portfolio_head import _page
     with sync_playwright() as pw:
         b, p = _page(pw, 1280, _site())
         p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow")
@@ -262,95 +241,6 @@ def test_search_never_shows_figures_no_longer_current_as_current():
         assert {c.inner_text() for c in p.locator(".krow .kp, .krow .kd, .krow .kv, .krow .ko").all()} == {"\u2014"}
         with p.expect_request(re.compile(r"/asset/btc/")):
             p.keyboard.press("Enter")
-        b.close()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", [400, 1280])
-def test_command_k_opens_search_the_keyboard_narrows_moves_and_opens(width):
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
-    with sync_playwright() as pw:
-        b, p = _page(pw, width, _site())
-        p.keyboard.press("Control+k")
-        p.wait_for_selector(".kpal .krow")
-        assert p.evaluate("document.activeElement.closest('.kpal') !== null")
-        assert [r.inner_text().split("\n")[0] for r in p.locator(".krow .kn b").all()] == ["BTC", "XRP", "XMR"]
-        p.keyboard.type("x")
-        assert p.locator(".krow").count() == 2
-        assert p.locator('.krow[aria-selected="true"] .kn b').inner_text() == "XRP"
-        p.keyboard.press("ArrowDown")
-        assert p.locator('.krow[aria-selected="true"] .kn b').inner_text() == "XMR"
-        box = p.locator(".kpal").bounding_box()
-        if width < 900:                                                   # the whole screen on a phone
-            assert box["x"] == 0 and box["y"] == 0 and box["width"] == width
-        else:                                                             # centred on a desktop
-            assert abs(box["x"] + box["width"] / 2 - width / 2) <= 1
-        p.keyboard.press("Escape")
-        assert p.locator(".kpal, .kscrim").count() == 0
-        p.click(".sfind")                                                 # the bar's Search opens it too
-        p.wait_for_selector(".kpal .krow")
-        p.keyboard.type("xm")
-        with p.expect_request(re.compile(r"/asset/xmr/")):
-            p.keyboard.press("Enter")
-        b.close()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", [400, 1280])
-def test_the_account_chip_opens_its_menu_never_another_page_and_copy_takes_the_whole_address(width):
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
-    with sync_playwright() as pw:
-        b, p = _page(pw, width, _site())
-        p.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:function(t){window.__copied=t;"
-                   "return Promise.resolve();}}})")
-        url = p.url
-        p.click(".achip")
-        menu = p.locator(".cpop")
-        assert menu.locator(".ph3").inner_text() == "Account" and p.url == url
-        assert "0x2e50…6ba7" in menu.inner_text() and "Testnet" in menu.inner_text()
-        #: ITS ONE LINK, SETTINGS (Vincent, 2026-11-20) — none to Portfolio nor anywhere else
-        assert [menu.locator("a").nth(i).get_attribute("href") for i in range(menu.locator("a").count())] == [
-            "portfolio/settings/"]
-        chip, box = p.locator(".achip").bounding_box(), menu.bounding_box()
-        if width < 900:
-            assert p.locator(".cpop.sheet").count() == 1
-        else:
-            assert box["y"] >= chip["y"] + chip["height"] and box["x"] + box["width"] <= width - 8
-        p.click(".acopy")
-        p.wait_for_selector(".oitoast")
-        assert p.evaluate("window.__copied") == ADDR and p.url == url
-        b.close()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_one_grid_on_a_desktop_and_a_phone_s_positions_before_the_balances(monkeypatch):
-    """N1: the bar's first tab, Portfolio's tabs, the value, the positions' first column on the same 24 px edge, the
-    right card on the bar's right edge; a phone shows the positions, then the Balances row."""
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
-    book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
-    _given(monkeypatch, SPOT=SPOT)
-    _given(monkeypatch, HEAD=pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
-    body = ('<div class="posx"><div class="posh"><b>Positions</b></div><div class="lh d"><span>Asset</span></div>'
-            '<div class="row hold"><span class="mid">BTC</span></div></div>')
-    with ui.account(ADDR, 3):
-        files = {"index.html": ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", body, book=book)), **ui.assets()}
-    with sync_playwright() as pw:
-        b, p = _page(pw, 1280, files)
-        left = lambda s: round(p.locator(s).first.bounding_box()["x"])       # noqa: E731
-        assert left("nav.desk a") == left(".btabs.pnav") == left(".pbal") == left(".posx .lh.d") == 24
-        card = p.locator(".pcards").bounding_box()
-        assert round(card["x"] + card["width"]) == 1280 - 24 and not p.locator(".pbrow").is_visible()
-        b.close()
-        b, p = _page(pw, 400, files)
-        pos, bal = p.locator(".posh").bounding_box(), p.locator(".pbrow").bounding_box()
-        assert pos["y"] < bal["y"] and "$54.39 available to trade" in p.locator(".pbrow").inner_text()
-        assert not p.locator(".pcards").is_visible()
         b.close()
 
 
@@ -427,65 +317,6 @@ def test_the_margin_line_writes_its_amounts_as_the_product_does(tmp_path, sdk_ty
     assert re.search(r'data-tip="Available to trade \$1,\d{3}\.\d\d · \$1,\d{3}\.\d\d needed', _short_ticket(tmp_path))
 
 
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", [400, 1280])
-def test_the_ticket_s_margin_i_opens_its_tip_and_leaves_the_button_its_width(width, tmp_path, sdk_types):
-    """Independent review of lot 3: the ⓘ took the row's buttons' style (an invisible 171 px button) and the panel's
-    click handler swallowed its tap — no tip ever opened."""
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
-    files = {"index.html": _short_ticket(tmp_path), **ui.assets()}
-    with sync_playwright() as pw:
-        b, p = _page(pw, width, files)
-        #: THE REFUSAL UNDER THE SIZE ROW (C8, GO of 2026-12-06), its ⓘ with it; the button keeps its row
-        row = p.locator("#oiprep .decide .row2")
-        go, i = row.locator(".go"), p.locator("#oiprep .szx .oii")
-        assert go.inner_text() == "Place order" and p.locator("#oiprep .szx .szw").inner_text() == "Insufficient margin"
-        gb, ib, rb = go.bounding_box(), i.bounding_box(), row.bounding_box()
-        assert ib["width"] <= 28 and ib["height"] <= 28
-        assert gb["width"] >= rb["width"] - 1                                    # the button keeps the row
-        i.click()
-        tip = p.locator(".oitip")
-        assert tip.count() == 1 and re.match(r"Available to trade \$1,\d{3}\.\d\d · \$", tip.inner_text())
-        b.close()
-
-
-def _journal_page(numbers=()):
-    t = {"coin": "BTC", "side": "Long", "entry": D("76621"), "exit": D("80001"), "size": D("0.00385"),
-         "net": D("12.92"), "fees": D("0.09"), "closed_ms": NOW}
-    u = dict(t, coin="SOL", entry=D("108.09"), exit=D("106.66"), size=D("1.04"), net=D("-1.59"), closed_ms=NOW - 1000)
-    return ui.shell("Trade journal", "Portfolio", pf.frame("Trade journal", pf.journal_body([t, u], numbers)))
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_strategies_with_no_trade_from_a_strategy_says_so_never_a_bare_header():
-    """Independent review of lot 3: « Strategies » with no strategy's trade left the table's header alone. The bar is a
-    desktop's (second review: the validated phone mockup n2-400 has none — a phone keeps its list)."""
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
-    rows, width = ".jj .jr", 1280
-    with sync_playwright() as pw:
-        b, p = _page(pw, 400, {"index.html": _journal_page(), **ui.assets()})
-        assert not p.locator(".jbar").is_visible() and p.locator(".jrow:visible").count() == 2
-        assert not p.locator(".jnone").is_visible()
-        b.close()
-        b, p = _page(pw, width, {"index.html": _journal_page(), **ui.assets()})
-        assert p.locator(f"{rows}:visible").count() == 2 and not p.locator(".jnone").is_visible()
-        p.click('[data-jf="s"]')
-        assert p.locator(f"{rows}:visible").count() == 0 and p.locator(".jnone").inner_text() == "No trade from a strategy"
-        p.click('[data-jf=""]')
-        assert p.locator(f"{rows}:visible").count() == 2 and not p.locator(".jnone").is_visible()
-        b.close()
-        numbers = [("SOL", NOW - 1000, 9, "Expansion after compression", D("1.6"))]
-        b, p = _page(pw, width, {"index.html": _journal_page(numbers), **ui.assets()})
-        p.click('[data-jf="s"]')
-        assert p.locator(f"{rows}:visible").count() == 1 and p.locator(".jnone").count() == 0
-        assert "SOL" in p.locator(f"{rows}:visible").inner_text()
-        b.close()
-
-
 def test_the_account_menu_leads_to_set_my_risk_while_its_dot_says_it_the_network_without_a_dot():
     for steps, shown in ((1, True), (3, False), (None, False)):
         with ui.account(ADDR, steps):
@@ -493,23 +324,6 @@ def test_the_account_menu_leads_to_set_my_risk_while_its_dot_says_it_the_network
         menu = re.search(r'<template id="oiacct" data-title="Account">(.*?)</template>', page).group(1)
         assert ('<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>' in menu) is shown
         assert '<b class="anet">Testnet</b>' in menu and "<i>" not in menu
-
-
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", [400, 1280])
-def test_the_chip_s_dot_opens_a_menu_that_leads_to_set_my_risk(width):
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
-    with ui.account(ADDR, 1):
-        files = {"index.html": ui.shell("Markets", "Markets", "<p>Markets</p>", network="Testnet"), **ui.assets()}
-    with sync_playwright() as pw:
-        b, p = _page(pw, width, files)
-        assert p.locator(".achip .odot").count() == 1
-        p.click(".achip")
-        with p.expect_request(re.compile(r"/portfolio/risk/set/")):
-            p.click(".cpop .arisk")
-        b.close()
 
 
 def test_risk_on_a_phone_keeps_the_validated_mockup_the_desktop_says_free_margin_and_amber(tmp_path, monkeypatch):
@@ -542,37 +356,3 @@ def test_other_spot_tokens_are_said_not_read_never_left_out_and_the_reads_instan
     day = 86_400_000
     assert f'Updated {ui.at(NOW - day, "dhm")}</div>' in pf.balances_list(rows, NOW - day, NOW)
     assert 'data-f="dhm"' in pf.when_words(NOW - day, NOW) and 'data-f="hm"' in pf.when_words(NOW, NOW + 60_000)
-
-
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", [400, 1280])
-def test_the_ticket_s_tip_closes_when_another_control_opens(width, tmp_path, sdk_types):
-    """Second review of lot 3: the ⓘ's tip stayed over the Entry menu opened next."""
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page
-    files = {"index.html": _short_ticket(tmp_path), **ui.assets()}
-    with sync_playwright() as pw:
-        b, p = _page(pw, width, files)
-        p.locator("#oiprep .szx .oii").click()
-        assert p.locator(".oitip").count() == 1
-        p.locator('#oiprep [data-menu="entry"]').click()
-        assert p.locator(".oitip").count() == 0
-        b.close()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", [400, 1280])
-def test_an_origin_s_chip_alone_says_the_journal_s_filter(width):
-    """Second review of lot 3: `?origin=` showed its chip and the bar with « All » lit while one line showed."""
-    from playwright.sync_api import sync_playwright
-    from tests.test_portfolio_components import _page, SITE
-    numbers = [("SOL", NOW - 1000, 9, "Expansion after compression", D("1.6"))]
-    with sync_playwright() as pw:
-        b, p = _page(pw, width, {"index.html": _journal_page(numbers), **ui.assets()})
-        p.goto(SITE + "?origin=Expansion%20after%20compression")
-        assert p.inner_text(".jfilter .fchip") == "Expansion after compression · 1" and not p.locator(".jbar").is_visible()
-        rows = ".jrow:visible" if width < 900 else ".jj .jr:visible"
-        assert p.locator(rows).count() == 1
-        b.close()

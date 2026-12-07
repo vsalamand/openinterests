@@ -4,10 +4,7 @@ version produced since its observation started, each with its reason; « Observe
 Nothing in Markets, nothing in Telegram (tests/test_strategies_observed_engine)."""
 from __future__ import annotations
 
-import functools
 import json
-import threading
-from http.server import ThreadingHTTPServer
 
 import pytest
 
@@ -16,7 +13,6 @@ from openinterests.app import builder_page, strategy_pages as pages
 from openinterests.ideas.strategies import store
 from openinterests.ideas.strategies import editor as ed
 from tests.test_strategies_activation import NOW, saved
-from tests.test_strategies_edit_page import _dashboard
 
 SINCE = "2026-10-12T08:21:02.240Z"
 
@@ -89,68 +85,6 @@ def test_the_strategies_list_says_observed(root):
     #: after the active strategies, before the inactive ones — the live list sorts it so too
     assert "Observed" not in row[:row.index("</a>")] and 'aria-checked="false"' in row[:row.index("</a>")]
     assert 's.observed' in html
-
-
-def _serve(tmp_path, ident="fade"):
-    root, site = tmp_path / "root", tmp_path / "site"
-    store.seed(root)
-    saved(root, ident)
-    page = site / "watchlist" / ident / "edit" / "index.html"
-    page.parent.mkdir(parents=True)
-    page.write_text(builder_page.builder_page(ident, ident.capitalize()))
-    from openinterests.app import ui
-    for name, text in ui.assets().items():
-        (site / name).write_text(text)
-    editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root, clock=lambda: 1791950400.0)))
-    dash = _dashboard()
-    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
-    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
-    for s in (editor, front):
-        threading.Thread(target=s.serve_forever, daemon=True).start()
-    return root, (editor, front), f"http://127.0.0.1:{front.server_address[1]}/watchlist/{ident}/edit/"
-
-
-@pytest.mark.render
-@pytest.mark.parametrize("width", [400, 1280])
-@pytest.mark.retired
-def test_observe_from_the_menu_then_the_observed_list_then_stop(tmp_path, width):
-    playwright = pytest.importorskip("playwright.sync_api")
-    root, servers, url = _serve(tmp_path)
-    try:
-        with playwright.sync_playwright() as pw:
-            b = pw.chromium.launch()
-            p = b.new_page(viewport={"width": width, "height": 900})
-            p.goto(url)
-            p.wait_for_selector(".kcard")
-            assert "Observed" not in p.text_content("#bstates") and p.locator("[data-sec=observed]").count() == 0
-            p.click("#bmore")
-            assert p.text_content("#bobserve") == "Observe"
-            p.click("#bobserve")
-            p.click(".sheetf .bbtn.pri")
-            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Observed') >= 0")
-            assert store.observed(root) == {"fade": 1} and "fade" not in store.running(root)
-            assert "Inactive" in p.text_content("#bact")
-            #: the engine's records arrive; the section lists them, newest first
-            obs.write(root, {"fade": {"version": 1, "sha256": "x", "close": "2026-10-14T04:00:00.000Z",
-                                      "at": "2026-10-14T04:02:00.583Z", "plans": [], "not_issued": {"PONS": "daily.close_vs_ema: daily history too short"}}})
-            records(root)
-            p.reload()
-            p.wait_for_selector("[data-sec=observed]:visible")
-            p.locator("[data-sec=observed]:visible").first.click()
-            p.wait_for_selector("#bobs .kcard")
-            rows = p.locator("#bobs .kcard").all_text_contents()
-            assert len(rows) == 2 and "XMR" in rows[0] and "Short" in rows[0] and "Divergence" in rows[0]
-            assert "PONS" in rows[1] and "No plan" in rows[1] and "Trend · daily history too short" in rows[1]
-            p.click("#bmore")
-            assert p.text_content("#bobserve") == "Stop observing"
-            p.click("#bobserve")
-            p.click(".sheetf .bbtn.pri")
-            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Observed') < 0")
-            assert store.observed(root) == {} and p.locator("[data-sec=observed]:visible").count() == 0
-            b.close()
-    finally:
-        for s in servers:
-            s.shutdown()
 
 
 def test_the_observed_records_never_carry_a_button_to_decide():

@@ -458,7 +458,7 @@ def test_only_a_test_that_drives_the_browser_is_sampled_every_other_runs():
     unit = {f"{f}::test_any_market_of_the_capture_has_its_page_and_no_other", f"{f}::test_a_kept_file_without_volume_still_loads",
             f"{f}::test_a_market_order_is_placed_by_place_order_too"}
     assert unit <= set(first), unit - set(first)
-    assert f"{f}::test_the_chart_says_the_candle_s_ohlc_its_change_and_its_volume" in sampled      # a `browser` fixture
+    assert f"{f}::test_the_preparation_s_gestures_are_kept_and_the_page_says_them" in sampled      # a `browser` fixture
 
 
 @pytest.mark.parametrize("code,stdout", [(1, "ERROR collecting\n"), (0, "no id here\n"), (4, "")])

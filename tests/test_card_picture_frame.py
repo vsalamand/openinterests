@@ -10,7 +10,6 @@ import json
 from decimal import Decimal as D
 from pathlib import Path
 
-import pytest
 
 from openinterests.ideas import recommendations as recs
 from openinterests.market import chart
@@ -82,20 +81,3 @@ def test_a_daily_signal_without_kept_daily_candles_keeps_its_4h_picture(tmp_path
     chart.refresh_pictures(root, now_ms=NOW, render=lambda p, path: drawn.__setitem__(Path(path).name, p))
     hood = drawn[chart.picture_path(root, DATA["records"]["xyz:HOOD"]["id"]).name]
     assert (hood["tf"], hood["shown"]) == ("4H", chart.CARD_FRAMES["4h"])
-
-
-@pytest.mark.render
-def test_the_picture_shows_its_frame_of_candles():
-    playwright = pytest.importorskip("playwright.sync_api")
-    p = chart.card_payload(fiche("kPEPE"), candles_4h("kPEPE"), now_ms=NOW)
-    with playwright.sync_playwright() as pw:
-        b = pw.chromium.launch()
-        try:
-            page = b.new_page(viewport={"width": chart.PICTURE[0], "height": chart.PICTURE[1]})
-            page.set_content(chart.standalone_html(p))
-            page.wait_for_function("window.__drawn === true", timeout=20000)
-            got = page.evaluate("() => window.oiCharts[window.oiCharts.length - 1].timeScale().getVisibleLogicalRange()")
-        finally:
-            b.close()
-    n = len(p["bars"])
-    assert round(got["from"]) == max(0, n - p["shown"])

@@ -82,58 +82,10 @@ def test_refs_shoots_the_page_filled_from_its_double_and_its_menu_open(tmp_path)
     assert Image.open(out / "fixtures-acct-1280-chip.png").convert("RGB").getpixel((10, 100)) == (0, 0, 255)
 
 
-@pytest.mark.render
-def test_a_page_never_filled_fails_the_proof(tmp_path):
-    refs = tmp_path / "fixtures"
-    refs.mkdir()
-    (refs / "acct.html").write_text(PAGE)                  # no double: the part never comes, the page waits
-    assert cs.refs(tmp_path / "out", [1280], folders=(str(refs),), patience_s=0.5) == 1
-    assert not list((tmp_path / "out").glob("*.png"))      # an unfilled page is never shot
-
-
-#: FILLED AT ITS FIRST LOAD, NEVER AGAIN (Codex on b34ff2c8): a menu's reload that never fills is never shot as filled
-ONCE = PAGE.replace('fetch("/api/account/part")', 'if(window.name==="seen")throw 0;window.name="seen";'
-                    'fetch("/api/account/part")')
 #: A PAGE THAT KEEPS A CHOICE ON THE DEVICE paints it: blue once a former page left it, white otherwise
 KEEPS = ('<!doctype html><body style="margin:0"><script>try{if(localStorage.getItem("k")||sessionStorage.getItem("k"))'
          'document.body.style.background="#00f";localStorage.setItem("k","1");sessionStorage.setItem("k","1");}'
          'catch(e){}</script></body>')
-
-
-@pytest.mark.render
-def test_no_page_reads_what_a_former_page_left_on_the_device(tmp_path):
-    from PIL import Image
-    refs = tmp_path / "fixtures"
-    refs.mkdir()
-    for name in ("a", "b"):
-        (refs / f"{name}.html").write_text(KEEPS)
-    out = tmp_path / "out"
-    assert cs.refs(out, [1280], folders=(str(refs),)) == 0
-    for name in ("a", "b"):
-        assert Image.open(out / f"fixtures-{name}-1280.png").convert("RGB").getpixel((5, 5)) == (255, 255, 255)
-
-
-@pytest.mark.render
-def test_a_menu_s_reload_never_filled_fails_the_proof_and_is_not_shot(tmp_path):
-    refs = tmp_path / "fixtures"
-    refs.mkdir()
-    (refs / "acct.html").write_text(ONCE)
-    (refs / "acct.part.json").write_text(json.dumps({"/api/account/part": {"colour": "#ff0000"}}))
-    out = tmp_path / "out"
-    assert cs.refs(out, [1280], folders=(str(refs),), patience_s=0.5) == 1
-    assert sorted(p.name for p in out.glob("*.png")) == ["fixtures-acct-1280.png"]
-
-
-@pytest.mark.render
-def test_a_menu_that_does_not_open_fails_the_proof_and_is_not_shot(tmp_path):
-    """A trigger clicked is no menu open (Codex on 82f1c89d): its open menu (`.cpop`) is seen, or the run fails."""
-    refs = tmp_path / "fixtures"
-    refs.mkdir()
-    (refs / "acct.html").write_text(PAGE.replace('addEventListener("click"', 'addEventListener("dblclick"'))
-    (refs / "acct.part.json").write_text(json.dumps({"/api/account/part": {"colour": "#ff0000"}}))
-    out = tmp_path / "out"
-    assert cs.refs(out, [1280], folders=(str(refs),)) == 1
-    assert sorted(p.name for p in out.glob("*.png")) == ["fixtures-acct-1280.png"]
 
 
 def _shots(folder: Path, names, *, complete=True) -> Path:

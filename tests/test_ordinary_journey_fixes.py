@@ -41,7 +41,7 @@ def test_the_trade_block_opens_set_my_risk_with_its_way_back(tmp_path, sdk_types
     s = scene(tmp_path)
     (mine(s.root) / "profile.json").unlink()
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
-    #: AND IT CARRIES THE PAGE AS IT WAS, ITS IDEA TOO, WHEN FOLLOWED (`data-back`; tests/test_detour_returns_to_the_idea.py)
+    #: AND IT CARRIES THE PAGE AS IT WAS, ITS IDEA TOO, WHEN FOLLOWED (`data-back`)
     assert ('<a class="srk" data-back href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a>'
             in s.desk.asset_page("avax", "0"))
 

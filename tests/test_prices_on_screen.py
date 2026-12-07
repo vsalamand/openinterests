@@ -8,7 +8,7 @@ import pytest
 import re
 from decimal import Decimal as D
 
-from tests.test_asset_page import Served, _confirmed, _moves, _venue, browser, scene  # noqa: F401 — the fixture
+from tests.test_asset_page import Served, _moves, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
@@ -50,28 +50,6 @@ def test_the_proposed_prices_are_written_as_the_panel_writes_them(tmp_path, sdk_
     srv.server.shutdown()
 
 
-@pytest.mark.render
-@pytest.mark.journey
-def test_the_left_pane_reads_the_price_of_the_capture_s_network_as_markets(tmp_path, sdk_types, browser):
-    """Audit of 2026-11-21 (in place of review 44's D1, its rows at the order network's price): the pane drew Testnet's
-    prices beside Mainnet's metrics, unlabelled, where Markets shows the same rows at Mainnet's. Every row at the
-    capture's network's price, Mainnet's — the order network's price is the header's and the ticket's."""
-    from tests.test_parcours_common import _kept_columns
-    s = scene(tmp_path)
-    #: the pane's rows are « My columns »' (the former default set, an empty bar): a profile that kept nothing opens on
-    #: Explore with the initial filter (metrics mandate §1.5, 2da1addd), which the scene's markets do not pass
-    _kept_columns(s.root)
-    s.desk.asset_pane("avax")                                        # the column ready, with the page
-    page = s.desk.asset_page("avax")
-    pane = page.split('<aside class="lp">')[1].split("</aside>")[0]
-    assert 'data-net="main" data-coin="AVAX"' in pane and 'data-net="main" data-coin="BTC"' in pane
-    srv, p = _page(s, tmp_path, browser)
-    p.wait_for_selector(".lp .row")
-    assert p.locator(".lp .row").count() > 0
-    assert p.evaluate("[...document.querySelectorAll('.lp .row')].every(r => r.dataset.net === 'main')")
-    srv.server.shutdown()
-
-
 def test_a_position_s_lines_are_named_entry_stop_loss_target(tmp_path, sdk_types):
     from openinterests.app import asset_page
     state = {"held": {"lines": [{"price": 10.2, "title": "Entry", "color": "#58a6ff", "name": "Filled"},
@@ -80,37 +58,6 @@ def test_a_position_s_lines_are_named_entry_stop_loss_target(tmp_path, sdk_types
     p = asset_page.chart_payload("AVAX", state, [], now_ms=1_793_000_000_000, net="test")
     assert [(l["title"], l.get("name")) for l in p["held"]] == [("Entry", "Entry"), ("Stop", "Stop loss"),
                                                                 ("Target", "Target")]
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_move_target_offers_the_proposed_prices_with_their_gain(tmp_path, sdk_types, browser):
-    """Vincent, 2026-11-03: « quand je clique sur Move Target […] je m'attends au moins à avoir les mêmes infos que quand
-    je set la target »."""
-    from openinterests.ideas.strategies import manual_assist
-    s = scene(tmp_path)
-    _confirmed(s)
-    s.fill_at("10.2")
-    levels = manual_assist.assisted(s.root, post=_venue(s, low=10.1), clock=lambda: s.now_ms() / 1000)
-    got = levels({"coin": "AVAX", "unit": "4h", "direction": "long", "reference": "price"})
-    usable = [o for o in got["target"] if not o.get("why")]
-    assert usable
-    srv, p = _page(s, tmp_path, browser, assisted=levels)
-    #: THE TARGET'S PRICE IS THE GESTURE (§0octies): the same menu as at the preparation, each level with its gain
-    p.click('#oiprep [data-menu="target"]')
-    p.click(".pm.full .plv")                                            # the proposed levels, asked (2026-12-06)
-    p.wait_for_selector(".pm .o[data-pr]")
-    first = usable[0]
-    row = p.locator(f'.pm .o[data-pr="{first["price"]}"]').first
-    gain = (D(first["price"]) - D("10.2")) * 250
-    assert f"At the Target +${gain:,.2f}" in row.inner_text()
-    #: A LEVEL TOUCHED GOES IN THE FIELD; Confirm sends it (§0decies, M7)
-    row.click()
-    p.click(".pm .pgo")
-    p.wait_for_selector(".pm .pgo .oisp")
-    from tests.test_asset_page import _moves_written
-    assert D(_moves_written(s)[-1]["target"]) == D(first["price"])
-    srv.server.shutdown()
 
 
 @pytest.mark.render

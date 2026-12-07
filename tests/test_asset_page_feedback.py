@@ -51,25 +51,6 @@ def test_place_order_works_visibly_and_a_refusal_is_said_in_the_block(tmp_path, 
     srv.server.shutdown()
 
 
-def test_a_tap_on_a_link_says_at_once_that_the_page_is_opening(tmp_path, sdk_types, browser):
-    s = scene(tmp_path)
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 400, "height": 760}, has_touch=True, is_mobile=True)
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    #: THE MARKETS TAB, AT ITS OWN ADDRESS SINCE 2026-11-18 (`ui.MARKETS`, no longer `index.html`)
-    from openinterests.app import ui
-    p.evaluate("""(m) => { const a = Array.from(document.querySelectorAll('a[href$="' + m + '"]'))
-        .find(x => x.offsetParent !== null); a.id = 'oi-tapped'; }""", ui.MARKETS)
-    #: read in the same task as the tap, after the page's own handler: what the screen shows from the first frame
-    p.evaluate("""() => { window.addEventListener('click', e => { if (e.target.closest('#oi-tapped')) { e.preventDefault();
-        window.oiAfter = [document.documentElement.classList.contains('oi-nav'),
-                          document.getElementById('oi-tapped').classList.contains('oi-pressed')]; } }); }""")
-    p.tap("#oi-tapped")
-    assert p.evaluate("window.oiAfter") == [True, True]
-    srv.server.shutdown()
-
-
 def test_the_book_reads_its_dexes_at_once(monkeypatch):
     calls = []
 

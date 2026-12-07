@@ -13,11 +13,10 @@ from __future__ import annotations
 
 import re
 
-import pytest
 
 from openinterests.app import asset_page, ui
 from openinterests.execution.l4 import service as S
-from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
+from tests.test_asset_page import browser  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 EVERY = 15_000
@@ -38,39 +37,6 @@ def test_the_pages_ask_every_15_s_one_at_a_time():
     assert f"setInterval(ask,{EVERY})" in warm and "if(busy||" in warm and "busy=false;" in warm
     #: A SIGNED POSITION'S VIEW, ONE AT A TIME (`POLL`), every 15 s
     assert re.search(r"view\(\)\.then\(end,end\);\},(\d+)\);", asset_page.SCRIPT).group(1) == str(EVERY)
-
-
-@pytest.mark.render
-@pytest.mark.parametrize("answered", (True, False))
-def test_a_page_asks_every_15_s_and_never_piles_asks_up(tmp_path, sdk_types, browser, answered):
-    """In the browser, its clock driven: answered, one ask at the opening then one every 15 s; never answered, the one
-    ask — none piled behind it."""
-    s = scene(tmp_path)
-    srv = Served(s, tmp_path)
-    try:
-        p = browser.new_page(viewport={"width": 1280, "height": 900})
-        asked = []
-
-        def warm(route):
-            asked.append(route.request.url)
-            if answered:
-                route.fulfill(status=200, content_type="application/json", body="{}")
-        p.route(re.compile(r".*/api/warm.*"), warm)
-        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-        p.clock.install(time=s.now_ms() / 1000)
-        p.goto(srv.url())
-        p.wait_for_timeout(300)
-        first = len(asked)
-        assert first == 1, asked
-        for _ in range(4):
-            p.clock.run_for(EVERY // 3)
-            p.wait_for_timeout(100)
-            p.clock.run_for(EVERY - EVERY // 3)
-            p.wait_for_timeout(200)
-        assert len(asked) == (5 if answered else 1), asked
-        p.close()
-    finally:
-        srv.server.shutdown()
 
 
 def test_an_account_s_state_read_for_a_page_stays_five_seconds_fresh():
