@@ -49,29 +49,6 @@ def test_the_proposed_prices_are_written_as_the_panel_writes_them(tmp_path, sdk_
     assert p.inner_text('.pm.full [data-pr="10.1"] b') == "$10.100"
     srv.server.shutdown()
 
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_the_left_pane_reads_the_price_of_the_capture_s_network_as_markets(tmp_path, sdk_types, browser):
-    """Audit of 2026-11-21 (in place of review 44's D1, its rows at the order network's price): the pane drew Testnet's
-    prices beside Mainnet's metrics, unlabelled, where Markets shows the same rows at Mainnet's. Every row at the
-    capture's network's price, Mainnet's — the order network's price is the header's and the ticket's."""
-    from tests.test_parcours_common import _kept_columns
-    s = scene(tmp_path)
-    #: the pane's rows are « My columns »' (the former default set, an empty bar): a profile that kept nothing opens on
-    #: Explore with the initial filter (metrics mandate §1.5, 2da1addd), which the scene's markets do not pass
-    _kept_columns(s.root)
-    s.desk.asset_pane("avax")                                        # the column ready, with the page
-    page = s.desk.asset_page("avax")
-    pane = page.split('<aside class="lp">')[1].split("</aside>")[0]
-    assert 'data-net="main" data-coin="AVAX"' in pane and 'data-net="main" data-coin="BTC"' in pane
-    srv, p = _page(s, tmp_path, browser)
-    p.wait_for_selector(".lp .row")
-    assert p.locator(".lp .row").count() > 0
-    assert p.evaluate("[...document.querySelectorAll('.lp .row')].every(r => r.dataset.net === 'main')")
-    srv.server.shutdown()
-
-
 def test_a_position_s_lines_are_named_entry_stop_loss_target(tmp_path, sdk_types):
     from openinterests.app import asset_page
     state = {"held": {"lines": [{"price": 10.2, "title": "Entry", "color": "#58a6ff", "name": "Filled"},

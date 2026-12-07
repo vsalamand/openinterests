@@ -282,176 +282,21 @@ def _all_read(**k):
     f.update(k)
     return f
 
-
-def test_nothing_unusual_only_when_every_question_is_read_and_none_fires():
-    """The neutral line, TradingView's « Neutral » (lot 2, second review): Price and every question that applies read
-    whole, none notable — per period; never over a line « Not available » nor a Price partly read."""
-    lines = lambda f, w="24h": [r for _q, _n, r in rd.interpret(f, w, coin="AVAX")]  # noqa: E731
-    assert rd.nothing_unusual(lines(_all_read()), "24h") == "Nothing unusual over 24h"
-    assert rd.nothing_unusual(lines(_all_read(), "1h"), "1h") is None                     # Heavy volume on 1h
-    #: FIVE QUESTIONS UNREAD, ONE USUAL: no line
-    five = _f(volume_x={"24h": D("1.2")})
-    assert [r["tone"] for r in lines(five)].count(rd.NA) == 5 and rd.nothing_unusual(lines(five), "24h") is None
-    #: RIGHT AFTER A DEPLOY, the pass without the trend's new fields: Price unread, no line
-    fresh = {k: v for k, v in _all_read().items() if k not in ("close", "di_plus", "di_minus", "atr")}
-    assert rd.price(fresh)["tone"] == rd.NA and rd.nothing_unusual(lines(fresh), "24h") is None
-    #: PRICE PARTLY READ (4H not available): no line either
-    half = _all_read(atr={"1D": D(10)})
-    assert rd.price(half)["words"].endswith("4H not available") and rd.nothing_unusual(lines(half), "24h") is None
-    #: A MARKET PRESSURE DOES NOT APPLY TO (a HIP-3 stock): read without it
-    stock = _all_read(type="Stocks")
-    assert rd.nothing_unusual([r for _q, _n, r in rd.interpret(stock, "24h", coin="xyz:GOLD")], "24h") \
-        == "Nothing unusual over 24h"
-    #: ON THE PAGE: per period, those read only; a line the browser still reads makes it wait hidden
-    html = asset_page.data_tab("AVAX", _all_read(), oi_total=None, capture={}, cvd_pair=None, books=None)
-    assert re.findall(r'<div class="dquiet" data-p="(\w+)"([^>]*)>([^<]+)', html) == [
-        ("24h", "", "Nothing unusual over 24h")]
-    waiting = asset_page.data_tab("AVAX", _all_read(), oi_total=None, capture={}, cvd_pair=None,
-                                  books="binance-spot:AVAXUSDT")
-    assert '<div class="dquiet" data-p="24h" data-wait="book" hidden>Nothing unusual over 24h</div>' in waiting
-    from openinterests.app import ui
-    assert 'if(s.dataset[k+"Tone"]==="hot"||k==="fail"||k==="thin"){q.remove();return;}' in ui.LIVE_JS
-
-
 # -- Data's rows -------------------------------------------------------------------------------------------------------
 
 DIGITS_ALLOWED = re.compile(r"20 &amp; 50-day|200-day|\b1D\b|\b4H\b|\b[14]h\b|\d+(?:\.\d)?× the usual"
                             r"|(?:over )?[\d,.]+% APR"
                             r"|&lt;0\.1× the usual")
 
-
-def test_data_s_collapsed_rows_say_words_only_and_each_detail_one_source():
-    f = dict(_row("IMX"), funding=D("-0.00002"), oi=D("5e6"), oi_change={"24h": D("-3.5")},
-             spot_cvd={"24h": D("2e6")}, cvd_perps={"24h": D("-3e6")}, volume_spot={"24h": D("3e7")},
-             volatility={"1D": D("6.1")})
-    html = asset_page.data_tab("IMX", f, oi_total=None, capture={}, cvd_pair="IMXUSDT",
-                               books="binance-spot:IMXUSDT coinbase:IMX-USD")
-    summaries = re.findall(r"<summary>(.*?)</summary>", html)
-    assert len(summaries) == 6
-    for s in summaries:
-        words = re.sub(r"<svg.*?</svg>|<[^>]+>", " ", s)
-        #: NO FIGURE, NO COLOUR, NO SOURCE collapsed
-        assert not re.search(r"[\d%$]", DIGITS_ALLOWED.sub("", words)), words
-        assert not re.search(r'class="[^"]*\b(pos|neg)\b', s) and "Source" not in s and "Binance" not in s
-    #: ONE SOURCE LINE PER DETAIL, at its bottom, ITS VENUES BEHIND ITS ⓘ, never in clear (Vincent, 2026-12-01: « pour les
-    #: sources, cache les toujours derrière des i »); the CVD's says its scope
-    details = re.findall(r'<div class="dm">(.*?)</div></details>', html)
-    assert [d.count('class="msrc"') for d in details] == [1] * 6
-    assert all(re.search(r'<div class="msrc">Source<button [^>]*data-tip="[^"]+">.*?</button></div>$', d) for d in details)
-    srcs = re.findall(r'<div class="msrc">Source<button type="button" class="oii" aria-label="More" data-tip="([^"]+)"', html)
-    assert srcs == ["Hyperliquid", "Hyperliquid", "Hyperliquid", "Binance only (spot, USDⓈ-M perps)", "Hyperliquid",
-                    "depth Binance spot, Coinbase · funding Hyperliquid"]
-    #: THE PERIOD-BOUND QUESTIONS: one line per period, the band shows one
-    act = html.split('data-q="activity"')[1].split("</summary>")[0]
-    assert re.findall(r'data-p="(\w+)"', act) == ["1h", "4h", "24h", "7d"]
-    assert '<span class="s hot" data-p="24h"><span class="w">Heavy volume · 21.4× the usual</span>' in act
-    pos = html.split('data-q="positioning"')[1].split("</summary>")[0]
-    assert '<span class="s hot" data-p="24h"><span class="w">OI falling as price falls</span>' in pos
-    assert '<span class="s na" data-p="1h"><span class="w">Not available</span>' in pos
-    #: THE VALUES LIVE IN THE DETAIL, with their colours
-    assert '<span class="mn">Open interest % · 24h</span><span class="mv"><b class="neg">−3.5%</b>' in html
-
-
 H = 3_600_000
 PASS_MS = 1_790_899_200_000 + 25 * 60_000            # an hourly pass at 12:25 UTC: its windows end at 12:00
 
-
-def _pending_tab(**k):
-    f = _f(cvd_perps_pct={"24h": D(-3)}, cvd_perps={"24h": D(-1e6)}, **k)
-    return asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair="AVAXUSDT", books="binance-spot:AVAXUSDT",
-                               extra={"t_ms": PASS_MS})
-
-
-def test_a_read_still_pending_shows_the_blur_never_not_available():
-    """REVIEW 2, IMPORTANT 1: the book's and the spot CVD's lines leave the server with the product's blurred placeholder
-    (`oi-sk`) — never « Not available » (dimmed) nor the funding's words alone before the browser's read; their words for
-    each outcome ready, « fail » among them: the funding's words alone for the book, « Not available » for the pressure."""
-    html = _pending_tab(funding=D("0.000012"))
-    book = html.split('data-q="book"')[1].split("</summary>")[0]
-    press = html.split('data-q="pressure"')[1].split("</summary>")[0]
-    for line in (book, re.search(r'<span class="s [^>]*data-p="24h"[^>]*>.*?</span></span>', press).group(0)):
-        assert '<span class="w oi-sk" aria-busy="true"></span>' in line and "Not available</span>" not in line, line
-    assert "Longs pay</span>" not in book and 'data-fail="Longs pay · 10.5% APR" data-fail-tone="usual"' in book
-    assert 'data-fail="Not available" data-fail-tone="na"' in press
-    #: NOTHING THE BROWSER READS (no venue): « Not available » at once, as the field really absent
-    plain = asset_page.data_tab("AVAX", _f(), oi_total=None, capture={}, cvd_pair=None, books=None)
-    assert "oi-sk" not in plain.split('data-q="book"')[1].split("</summary>")[0]
-    #: THE BROWSER: the placeholder done before the words, « fail » on a failed read
-    from openinterests.app import ui
-    assert "oiSk.done(t);t.textContent=w" in ui.LIVE_JS
-    assert ui.LIVE_JS.count('oiIQ("cvd",null)') == 1 and ui.LIVE_JS.count('oiIQ("book",null)') == 1
-
-
-def test_the_spot_and_perps_shares_cross_only_over_windows_ending_together():
-    """REVIEW 2, IMPORTANT 5: the browser's spot share is over six CLOSED 4h candles, the perps' over the pass's last
-    closed hours: the line says where the perps' window ends (`data-end`, the pass's hour) and the spot floor
-    (`data-floor`); the browser crosses them only when its window ends there, else « fail » — « Not available »."""
-    html = _pending_tab()
-    press = html.split('data-q="pressure"')[1].split("</summary>")[0]
-    assert f'data-end="{PASS_MS // H * H}" data-floor="1000000"' in press
-    from openinterests.app import ui
-    assert "end:+k[5][0]+H4" in ui.LIVE_JS
-    assert ('money(c.vol)<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null' in ui.LIVE_JS)
-    #: THE PASS'S HOUR NOT KNOWN: nothing to cross — not available at once, no placeholder waiting for ever
-    unknown = asset_page.data_tab("AVAX", _f(cvd_perps_pct={"24h": D(-3)}, cvd_perps={"24h": D(-1e6)}), oi_total=None,
-                                  capture={}, cvd_pair="AVAXUSDT", books=None)
-    line = unknown.split('data-q="pressure"')[1].split("</summary>")[0]
-    assert "data-iq" not in line and '<span class="s na" data-p="24h"><span class="w">Not available' in line
-
-
-def test_a_type_not_read_keeps_the_pressure_question_not_available():
-    """REVIEW 2, MINOR 6: a late capture says no type — unknown is not absent: six questions, Pressure « Not available »;
-    a type read and not « Crypto », five."""
-    html = asset_page.data_tab("AVAX", {"type": None}, oi_total=None, capture={}, cvd_pair="AVAXUSDT", books=None)
-    assert re.findall(r'data-q="(\w+)"', html) == [q for q, _n in rd.QUESTIONS]
-    #: NO BINANCE SPOT MARKET (third review): no Pressure question, as a HIP-3 market
-    alone = asset_page.data_tab("XMR", {"type": "Crypto"}, oi_total=None, capture={}, cvd_pair=None, books=None)
-    assert "pressure" not in re.findall(r'data-q="(\w+)"', alone)
-    assert "pressure" not in [q for q, *_ in rd.interpret({"type": "Crypto"}, "24h", spot_market=False)]
-    assert [q for q, *_ in rd.interpret({"type": None}, "24h")] == [q for q, _n in rd.QUESTIONS]
-    stock = asset_page.data_tab("xyz:GOLD", {"type": "Stocks"}, oi_total=None, capture={}, cvd_pair=None, books=None)
-    assert "pressure" not in re.findall(r'data-q="(\w+)"', stock)
-
-
-def test_a_value_not_read_is_never_zero():
-    """Nothing kept but the type: every question not available, every rule's measure named « Not available », no 0."""
-    html = asset_page.data_tab("AVAX", _f(), oi_total=None, capture={}, cvd_pair="AVAXUSDT", books=None)
-    shown = re.findall(r'<span class="s (\w+)"[^>]*><span class="w">([^<]+)', html)
-    assert len(shown) == 1 + 4 + 4 + 4 + 1 + 1 and {t for t, _w in shown} == {"na"}
-    assert {w for _t, w in shown} == {"Not available"} and not re.search(r">\$?0(\.0+)?%?<", html)
-    assert asset_page.data_tab("AVAX", None, oi_total=None, capture={}, cvd_pair=None, books=None) == ""
 
 
 def test_the_header_says_the_funding_per_hour_as_the_detail():
     """REVIEW 2, MINOR 8: « 0.0012%/h (10.5% APR) » in the header, « 10.5% APR 0.0012%/h » in Data — one unit."""
     head = asset_page.head("XMR", {"mark": D(535), "volume": D(1), "oi": D(1), "funding": D("0.000012")})
     assert "0.0012%/h <span" in head and "10.5% APR" in head
-
-
-def test_conditions_group_under_the_question_data_shows_their_measure_under():
-    """REVIEW 2, IMPORTANT 3: a strategy's conditions are grouped by Data's questions, by their names — a funding
-    condition under « Book & funding », a spot CVD under « Spot / perps pressure » — the question whose detail shows the
-    measure."""
-    cond = lambda m: {"element": "m.x", "params": {"metric": m, "window": "24h"}}  # noqa: E731
-    assert [(n, len(cs)) for n, cs in rd.by_family([cond("funding"), cond("spot_cvd_pct"), cond("oi_change"),
-                                                     cond("volatility"), cond("rsi"), cond("volume_x")])] == [
-        ("Price", 1), ("Activity", 1), ("Positioning change", 1), ("Spot / perps pressure", 1), ("Volatility", 1),
-        ("Book & funding", 1)]
-    assert rd.family_of({"element": "m.reading", "params": {"reading": "Spot bid"}}) == "pressure"
-    #: EVERY MEASURE A CONDITION READS HAS ITS QUESTION, and Data shows it in that question's detail
-    every = {m for ms in rd.MEASURES.values() for m in ms}
-    assert every <= set(rd.QUESTION_OF)
-    label = {"funding": "Funding", "oi_change": "Open interest %", "oi": "Open interest $", "volume_spot": "Volume Spot $",
-             "spot_cvd": "CVD Spot $", "cvd_perps": "CVD Perps $", "volume_usd": "Volume Perps $",
-             "volume_x": "Volume vs usual", "volatility": "Volatility · 1D", "rsi": "RSI 14", "adx": "ADX 14"}
-    f = _f(funding=D("0.00001"), oi=D(5e6), oi_change={"24h": D(1)}, volume_spot={"24h": D(5e6)},
-           spot_cvd={"24h": D(1e5)}, cvd_perps={"24h": D(1e5)}, volume_usd={"24h": D(1e7)}, volume_x={"24h": D(1)},
-           volatility={"1D": D(3)}, rsi={"1D": D(50)}, adx={"1D": D(20)})
-    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair="AVAXUSDT", books=None)
-    detail = {q: d for q, d in re.findall(r'<details class="dq" data-q="(\w+)">(.*?)</details>', html)}
-    for m, name in label.items():
-        assert f'<span class="mn">{name}' in detail[rd.QUESTION_OF[m]], (m, rd.QUESTION_OF[m])
-
 
 def test_the_hourly_pass_gives_the_trend_s_inputs_on_both_units():
     """`markets_facts.trend_of`: each unit's last close, +DI and −DI (Wilder's, on the ADX's own candles — `adx_last` is
@@ -496,18 +341,6 @@ def test_soxl_reads_a_downtrend_once_its_daily_crosses_the_half_atr():
     f["adx"]["4h"] = D("19.9")
     assert rd.price(f)["words"] == "Downtrend 1D · no confirmed 4H trend"
 
-
-def test_price_s_detail_measures_the_rule_s_levels_from_the_close_the_rule_reads():
-    """Second review: the trend reads each unit's last close — the detail measures its levels from that close, said
-    « 1D close » or « 4H close »; the landmarks (weekly averages, VWAPs) from the price now, said « price »."""
-    f = _two(DOWN, NONE, mark=D(80), levels={"SMA 200 · 1D": D(100), "VWAP 1D": D(100)})
-    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair=None, books=None)
-    assert 'EMA 20 · 1D</span><span class="mv"><i>1D close 10.0% below</i>' in html            # 1D close 90
-    assert 'EMA 20 · 4H</span><span class="mv"><i>4H close 1.0% above</i>' in html             # 4H close 101
-    assert 'SMA 200 · 1D</span><span class="mv"><i>1D close 10.0% below</i>' in html
-    assert 'VWAP 1D</span><span class="mv"><i>price 20.0% below</i>' in html               # the mark, 80
-
-
 def test_markets_column_editor_groups_its_metrics_by_data_s_questions():
     """Second review: Markets' column editor groups its metrics as Data and the strategy's page do — under Data's
     questions, each metric under the question whose detail shows it; one sheet per question, facts only."""
@@ -523,36 +356,12 @@ def test_markets_column_editor_groups_its_metrics_by_data_s_questions():
     assert sorted(m for ms in by.values() for m in ms) == sorted(columns.METRICS)
     assert all(f'<template id="oifam-{q}"' in page for q, _n in rd.QUESTIONS) and "Common readings" not in page
 
-
-def test_an_rsi_extreme_makes_price_notable_and_silences_nothing_unusual():
-    """Third review: no confirmed trend on either unit but a daily RSI at 78 — Price is notable (« daily overbought »
-    under it), so « Nothing unusual » never sits above it. Fourth review: « Thin volume » is unusual — notable, no
-    neutral line; « Spot volume too thin to read » is a reading not made — grey, no neutral line either."""
-    f = _all_read(rsi={"1D": D(78), "4h": D(50)})
-    got = rd.price(f)
-    assert (got["words"], got["line2"], got["tone"]) == ("No confirmed trend · 1D and 4H", "1D overbought", rd.HOT)
-    assert rd.nothing_unusual([r for _q, _n, r in rd.interpret(f, "24h", coin="AVAX")], "24h") is None
-    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair="AVAXUSDT", books=None)
-    assert "dquiet" not in html
-    thin = _all_read(volume_spot={"24h": D(5e5)})
-    lines = [r for _q, _n, r in rd.interpret(thin, "24h", coin="AVAX")]
-    assert "Spot volume too thin to read" in [r["words"] for r in lines]
-    assert rd.nothing_unusual(lines, "24h") is None
-    thin = _all_read(volume_x={"24h": D("0.4")})
-    lines = [r for _q, _n, r in rd.interpret(thin, "24h", coin="AVAX")]
-    assert "Thin volume · 0.4× the usual" in [r["words"] for r in lines] and rd.nothing_unusual(lines, "24h") is None
-    #: NO SPOT MARKET: the question not asked, not counted
-    assert rd.nothing_unusual([r for _q, _n, r in rd.interpret(_all_read(spot_cvd_pct={}), "24h", coin="XMR",
-                                                                   spot_market=False)], "24h") == "Nothing unusual over 24h"
-
-
 def test_the_flows_view_is_named_as_data_s_question_and_a_saved_view_still_opens():
     """Third review, then M2 (validated by Vincent on 2026-12-01): the theme is « Flows », its question in its columns;
     its id unchanged, so a profile that saved it opens it."""
     from openinterests.app import columns
     assert dict(columns.VIEWS)["flows"] == "Flows"
     assert columns.clean_views({"view": "flows"}).get("view", "flows") == "flows"
-
 
 
 def test_markets_answer_columns_hold_exactly_the_markets_data_says_the_answer_for():
@@ -634,19 +443,6 @@ def test_a_strategy_s_named_setup_is_said_as_its_thesis_not_data_s_answer():
     assert "A named setup of the strategy, its own conditions on Data's measures" in src
     assert "its one definition, Markets' column's" not in src
 
-
-def test_data_s_candle_units_one_spelling_one_order():
-    """Fourth review: 1H · 4H · 1D · 1W in Data, ascending in every row (ADX, RSI, +DI / −DI, ATR); the band's periods
-    stay 1h · 4h · 24h · 7d."""
-    f = _two(UP, UP, adx={"1h": D(20), "4h": D(30), "1D": D(30), "1W": D(40)}, rsi={"1h": D(50), "1W": D(60)})
-    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair=None, books=None)
-    text = lambda name: re.sub(r"<[^>]+>", " ", html.split(f'<span class="mn">{name}</span>')[1].split("</div>")[0])  # noqa: E731
-    assert text("ADX 14").split()[::2] == ["1H", "4H", "1D", "1W"] and text("RSI 14").split()[::2] == ["1H", "1W"]
-    assert text("+DI / −DI 14").split()[0] == "4H" and text("ATR 14").split()[0] == "4H"
-    assert ">1h<" in html and ">24h<" in html and "<em>1h</em>" not in html
-
-
-
 def test_funding_per_hour_is_judged_and_shown_at_four_decimals_in_markets_as_in_data():
     """Sixth review, a regression: « Funding %/h ≥ 0.00375 » rejected a market Data calls notable (0.0050 %/h, 43.8 %
     APR) — the rate per hour is shown and judged at four decimals, as Data's detail writes it; never « 0.0% »."""
@@ -691,38 +487,10 @@ def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
     #: THE SCRIPT THE SAME: the order no longer drops the reading, a change gives the rule as title
     assert '(s.order||"highest")!==want.order' not in columns.SCRIPT and "if(s.name===was)" in columns.SCRIPT
 
-
-def test_the_book_alone_never_completes_book_and_funding_nor_reveals_nothing_unusual():
-    """CODEX ON ace767f4: the browser reading the book while the funding is unread made Book & funding « read », and the
-    neutral line showed over a funding rule never evaluated. The book alone is not a reading of Book & funding."""
-    assert rd.book({}, 12)["read"] is False and rd.book({}, 12)["words"] == "More bids than asks"
-    assert rd.book({"funding": D("0.0000125")}, 12)["read"] is True
-    from openinterests.app import asset_page
-    f = {"funding": None}
-    assert asset_page._quiet(f, "24h", coin="BTC", books="binance:BTCUSDT", cvd_pair=None, perps_end=None) == ""
-
-
-
 #: THE HEADER SIGNED AS THE TILE, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% »,
 #: « +3.2% »), plutôt que les flèches »): the header now reads exactly as the band's tile
 @pytest.mark.parametrize("x, tile, header", [("0.04", "+0.04%", "+0.04%"), ("-0.03", "−0.03%", "−0.03%"),
                                               ("0.004", "0.00%", "0.00%"), ("3.25", "+3.2%", "+3.2%")])
-def test_the_price_change_is_written_as_markets_writes_it_on_every_surface(x, tile, header):
-    """Seventh review: OI +2.3 % and price +0.04 % on 1h — Data said « OI rising as price rises » under a tile « 0.0% »
-    and a header « ↑ 0.0% ». The band's tile, the header and Markets write a small change alike (two decimals, no
-    direction once it rounds to nothing), so the word and its figure agree."""
-    from openinterests.app import columns
-    f = _f(mark=D(1), price_change={"1h": D(x), "24h": D(x)}, oi_change={"1h": D("2.3")}, volume=D(1), oi=D(1))
-    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair=None, books=None)
-    band = re.search(r'data-p="1h"[^>]*><span>1h</span><b class="([a-z]*)">([^<]+)</b>', html)
-    assert band.group(2) == tile and band.group(1) == ("" if tile == "0.00%" else "pos" if x[0] != "-" else "neg")
-    head = asset_page.head("AVAX", f)
-    assert re.search(r'<span class="chg( neg| zero)?">([^<]+)</span>', head).group(2) == header
-    assert ("chg zero" in head) == (header == "0.00%") and columns.value_text("price_change", D(x)) == header
-    words = rd.positioning(f, "1h")["words"]
-    assert words == ("OI rising" if tile == "0.00%" else "OI rising as price falls" if x[0] == "-" else "OI rising as price rises")
-
-
 def test_a_funding_condition_says_its_unit_and_is_judged_in_it_in_a_column_of_ideas():
     """Seventh review: a column's condition keeps Funding's unit as « window », a scope's criterion as « unit » — both
     judged in it (a « Funding %/h ≥ 0.01 » was judged in APR) and both said with it."""

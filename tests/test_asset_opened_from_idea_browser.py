@@ -91,10 +91,10 @@ def test_the_chart_and_data_open_on_the_idea_s_unit_the_user_s_unit_kept(tmp_pat
     p = _tab(srv, browser, "/asset/avax/?from=ideas&idea=avax-short", tf="1h")
     p.wait_for_timeout(800)
     assert p.eval_on_selector("#oitf button.on", "b => b.dataset.tf") == "4h"
-    assert p.eval_on_selector(".dlist", "l => l.dataset.period") == "4h"
+    assert p.eval_on_selector(".mdin", "l => l.dataset.period") == "4h"
     assert p.evaluate("() => localStorage.getItem('oi.tf')") == "1h"
     #: the next page, not opened from an idea, on the user's unit
     q = _tab(srv, browser, "/asset/avax/", tf="1h")
     q.wait_for_function("() => document.querySelector('#oitf button.on').dataset.tf === '1h'", timeout=5000)
-    assert re.fullmatch(r"24h", q.eval_on_selector(".dlist", "l => l.dataset.period"))
+    assert re.fullmatch(r"24h", q.eval_on_selector(".mdin", "l => l.dataset.period"))
     srv.server.shutdown()

@@ -622,8 +622,8 @@ function oiLegend(el, c, s, p) {
   var fold = !!p.indicators, head = null, body = box, inds = null;
   if (fold) {
     box.textContent = "";
-    head = document.createElement("div"); head.className = "lgh"; box.appendChild(head);
-    body = document.createElement("div"); body.className = "lgb"; box.appendChild(body);
+    head = document.createElement("div"); head.className = "olgh"; box.appendChild(head);
+    body = document.createElement("div"); body.className = "olgb"; box.appendChild(body);
     inds = document.getElementById("oiindl");
     if (!inds) { inds = document.createElement("div"); inds.id = "oiindl"; inds.className = "indl"; }
     box.appendChild(inds);
@@ -645,7 +645,7 @@ function oiLegend(el, c, s, p) {
     //: ON A PHONE, THE CLOSE AND ITS CHANGE (2026-11-15: three lines of legend ran over the price lines) — `.ohl`
     if (fold) {
       var open = lgOpen(), n = window.oiIndShown ? window.oiIndShown().length : 0;
-      head.innerHTML = '<span class="lgn"></span><button type="button" class="lgc" aria-expanded="' + open
+      head.innerHTML = '<span class="olgn"></span><button type="button" class="olgc" aria-expanded="' + open
         + '" aria-label="Legend">' + (n ? '<b>' + n + '</b>' : "") + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>';
       head.firstChild.textContent = (p.net === "test" ? "Hyperliquid Testnet · " : "Hyperliquid · ") + unit + " · " + (p.tf || "4H");
       body.hidden = !open; inds.hidden = !open; box.classList.toggle("open", open);
@@ -1189,7 +1189,7 @@ document.addEventListener("click", function (e) {
   var b = e.target.closest && e.target.closest("[data-ct]");
   if (b) { oiCtSet(b.dataset.ct); if (b.closest(".cpop") && window.oiUI) window.oiUI.close(); return; }
   //: THE LEGEND FOLDED OR OPEN (`oi.lg`), every chart's legend drawn again with it
-  var g = e.target.closest && e.target.closest(".ohlc .lgc");
+  var g = e.target.closest && e.target.closest(".ohlc .olgc");
   if (g) { var open = g.getAttribute("aria-expanded") !== "true";
     try { localStorage.setItem("oi.lg", open ? "1" : "0"); } catch (x) {}
     (window.oiCharts || []).forEach(function (c) { if (c.oiLegend) c.oiLegend(); }); return; }

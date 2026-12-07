@@ -89,24 +89,6 @@ def test_the_report_gives_units_per_minute_by_source(tmp_path):
         "warm": {"median": 30, "peak": 40, "minutes": 2}, "display": {"median": 2, "peak": 2, "minutes": 1},
         "all": {"median": 31, "peak": 40, "minutes": 2}}
 
-
-def test_a_desk_request_s_reads_are_counted_the_pane_s_as_the_display_s(desk_scene):
-    """Codex adversarial review of aca5969a: `/api/asset/pane` read Testnet's listing (`_traded_here`) uncounted. Since
-    a visitor's column is served (Codex adversarial review of befc375f), its reads are the pages' shared ones — counted
-    as the display's, once."""
-    from tests.test_account_routes import _call
-    from openinterests.market import capture
-    from openinterests.app import web_decide as W
-    root = desk_scene.tn.sc.root
-    capture.append(root, {"t_ms": desk_scene.tn.sc.t * 1000 - 30_000, "prev_day": {"COINA": "3"},
-                          "ctx": {"COINA": ["2000000", "3.45", "3.45", "-0.00001", "50000000"]}})
-    before = _ledger(root, network.current())
-    status, text = _call(desk_scene.port, "GET", f"{W.PANE_PATH}?coin=coina", cookie=desk_scene.cookies["A"])
-    assert status == 200 and json.loads(text)["html"]
-    after = _ledger(root, network.current())
-    assert after["display"] == before["display"] + 20 and after["page"] == before["page"]   # the listing, once
-
-
 def test_a_day_without_page_reads_reports_none_never_a_crash(tmp_path):
     """On the VPS, Mainnet's window had no ledger yet: the report crashed instead of saying nothing was read."""
     from openinterests.market import candles

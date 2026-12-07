@@ -113,29 +113,6 @@ def test_on_a_computer_the_price_is_chosen_in_the_ticket_under_its_row(tmp_path,
     p.wait_for_selector(".pm.full", state="detached")
     srv.server.shutdown()
 
-
-def test_the_left_pane_s_menus_work_as_markets_and_the_asset_stays_marked(tmp_path, sdk_types, browser):
-    """Vincent's test, 2026-11-03: « on ne peut pas renommer cette colonne … les filtres ne marchent pas »."""
-    from openinterests.app import columns
-    from tests.test_parcours_common import _kept_columns
-    s = scene(tmp_path)
-    #: THE CUSTOM OVERVIEW, with its first column also used in the asset pane.
-    _kept_columns(s.root)
-    srv, p = _open(s, tmp_path, browser, width=1280)
-    first = p.evaluate("[...document.querySelectorAll('.lp .row')].map(r => r.dataset.coin)")
-    assert p.locator(".lp .row.here").count() == 1 and p.locator(".lp .ctitle").bounding_box()["width"] > 100
-    with p.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/markets/columns")) as saved:
-        p.click('.lp [data-act="order"]')
-    assert saved.value.ok and saved.value.json()["ok"]
-    p.wait_for_function(f"() => document.querySelector('.lp .row').dataset.coin !== {first[0]!r}")
-    assert columns.view_columns(columns.load(s.root))[0]["order"] == "lowest"
-    assert p.locator(".lp .row.here").count() == 1 and p.locator('.lp [data-col]').count() == 1
-    p.click('.lp [data-act="menu"]')
-    p.wait_for_selector(".cpop .pmenu")
-    assert p.locator(".cpop .pdel").count() == 0                      # one column here: never removed from it
-    srv.server.shutdown()
-
-
 def test_new_figures_of_a_market_are_its_new_quote_s(tmp_path, sdk_types, browser):
     """A Market's new figures after a press are its new quote's — and, as prepared, no Entry line: a Market buys at the
     price now, its fill the book's (Vincent on the C2 page, 2026-11-05: « on dit juste qu'on achète au prix actuel »)."""

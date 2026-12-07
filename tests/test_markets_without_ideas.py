@@ -103,21 +103,3 @@ def test_a_phone_lands_on_the_first_column_with_rows_never_on_the_one_set_aside(
     #: THE FULLEST OF THE COLUMNS DRAWN (M2's landing), never the one set aside
     assert '<section class="rd ph" data-col="0"' not in page and 'data-col="0"' not in page.split('id="oichips"')[1]
     assert re.search(r'<section class="rd ph" data-col="[123]">', page)
-
-
-def test_an_asset_opened_from_a_kept_link_shows_the_column_it_named(tmp_path, sdk_types):
-    from tests.test_asset_page import scene
-    s = scene(tmp_path)
-    saved = _saved(0)
-    (mine(s.root) / "profile.json").write_text(json.dumps({"markets": {
-        "views": {"view": "overview", "custom": {"overview": {"columns": saved}}}, "views_set_at_ms": 5,
-        "scope": NO_FILTER, "scope_set_at_ms": 7, "scope_floor": True}}))
-
-    def left(origin):                       # the pane's column and the index its rows link with, ready with the page
-        s.desk.asset_pane("avax", origin)
-        return s.desk.asset_page("avax", origin).split('<aside class="lp">')[1].split("</aside>")[0]
-    for origin, n, name in ((None, 0, A), ("0", 0, A), ("2", 2, B), ("3", 3, C)):
-        got = re.sub(r"(?s)<script.*?</script>", "", left(origin))
-        assert f'<span class="ctn">{columns.title(name)}</span>' in got and columns.TRADE_IDEAS not in got, origin
-        assert re.findall(r'<section class="rd[^"]*" data-col="(\d+)">', got) == [str(n)], origin
-

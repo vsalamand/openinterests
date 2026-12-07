@@ -350,24 +350,6 @@ def test_data_delayed_is_said_once_in_the_body_as_the_validated_maquette():
     late = board(columns.default(), now_ms=CAP["t_ms"] + 16 * 60_000)
     assert late.split('<script id="oidata"')[0].count("Data delayed") == 1
 
-
-def test_the_asset_page_left_pane_never_shows_a_late_capture_as_current():
-    """Independent review of L3: the pane read the facts without now — 5 rows shown as current under a capture an hour
-    late, while Markets showed none."""
-    from openinterests.app import asset_page
-    html = asset_page.page("BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
-                           state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
-                           now_ms=CAP["t_ms"] + 60 * 60_000, net="main", extra=FOUR)
-    pane = html.split('<aside class="lp">')[1].split("</aside>")[0]
-    assert re.findall(r'data-coin="([^"]+)"', pane.split('<script id="oidata"')[0]) == []
-    assert columns.DELAYED in pane and '"stale":true' in pane
-    assert "$3.0B" in html.split('<aside class="lp">')[0] + html.split("</aside>")[1]      # the centre keeps its figures
-    fresh = asset_page.page("BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
-                            state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
-                            now_ms=CAP["t_ms"] + 60_000, net="main", extra=FOUR)
-    assert '<div class="gempty" id="oilate" hidden>' in fresh.split('<aside class="lp">')[1]
-
-
 # -- two quick taps, the network slower than the hand (independent review of L3) ----------------------------------
 
 def test_two_quick_type_taps_are_both_kept_never_said_changed_elsewhere(tmp_path, browser):

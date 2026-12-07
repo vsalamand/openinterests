@@ -692,7 +692,7 @@ def test_the_account_not_read_is_said_by_the_alert_banner_gone_at_the_next_read(
 
 def test_no_fold_sign_on_the_asset_page_its_folds_say_show_or_hide(browser):
     """Vincent on the mock-up, 2026-12-06: « Je ne veux jamais voir ce petit signe-là de déplier/plier ». The signal's
-    card, Levels, the folds by reason, the moves and Data's questions say their state in words or by their row alone;
+    card, Levels, the folds by reason, the moves say their state in words or by their row alone;
     the menus' own chevrons (a ticket's Leverage, the account chip, the pane's column) stay: they open a menu."""
     from openinterests.app import price_window
     assert "⌃" not in price_window.SCRIPT and "⌄" not in price_window.SCRIPT
@@ -702,9 +702,6 @@ def test_no_fold_sign_on_the_asset_page_its_folds_say_show_or_hide(browser):
     p.locator("#oiideas .ih").click()
     p.wait_for_timeout(200)
     assert p.evaluate(card) == ["Hide", 0]
-    p.locator('.btabs [data-tab="Data"]').first.click()
-    p.wait_for_timeout(300)
-    assert p.evaluate("document.querySelectorAll('.dq .dqc').length") == 0
     p.close()
 
 

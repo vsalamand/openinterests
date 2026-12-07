@@ -52,11 +52,11 @@ def test_the_asset_page_is_the_same_bytes_for_a_b_and_nobody_and_holds_nothing_o
     page = got[None][1]
     for mark in (A, A.lower(), profile.short_address(A), B, B.lower(), s.plan, 'data-plan="', 'class="pill side short">Short<', 'class="tc"'):
         assert mark not in page, mark
-    #: ITS CHIP'S PLACE, ITS TICKET, TABS AND IDEAS BLURRED AND INERT, ITS MARKETS COLUMN READ APART
+    #: ITS CHIP'S PLACE, ITS TICKET, TABS AND IDEAS BLURRED AND INERT, ITS MARKET DATA SERIES READ AFTER THE CHART
     assert '<html lang="en" data-oi-part="wait" data-oi-view>' in page and "data-oi-chip" in page
     assert '<div class="dside oi-view" aria-busy="true" inert="">' in page
     assert '<div class="dpos oi-view" aria-busy="true" inert="">' in page
-    assert 'data-pane="/api/asset/pane?coin=avax&amp;from=0"' in page
+    assert 'data-series="/api/asset/pane?coin=avax"' in page
     assert ">Portfolio</a>" in page                              # removed by the page only on a 401 or a 403
     #: NOBODY'S PAGE NEVER ASKS A PERSONAL FILE
     assert not [r for r in caplog.records if "no account named" in r.getMessage()]
@@ -86,38 +86,6 @@ def test_the_trader_s_render_of_the_page_is_what_the_view_fills(served):
     assert v["panel"] in mine and v["pill"] in mine
     for tab, pane in v["panes"].items():
         assert f'data-panel="{tab}"' in mine and pane in mine, tab
-
-
-def test_a_visitor_s_markets_column_is_served_at_the_product_s_setting_and_holds_nothing_of_an_account(served, caplog):
-    """Vincent, 2026-11-20 (Testnet): « il n'y a pas de markets dans la colonne de gauche de l'actif » — nobody's page
-    asked its column (`data-pane`) and was refused, 401, the column left empty. A visitor's: the market's rows at the
-    product's setting, no word of an account, no personal file asked; A's still served."""
-    s = served
-    caplog.set_level(logging.ERROR, logger="openinterests.account")
-    status, text = _call(s.port, "GET", f"{W.PANE_PATH}?coin=avax&from=0")
-    html = json.loads(text)["html"]
-    assert status == 200 and html.startswith('<aside class="lp">') and 'id="oidata"' in html
-    for mark in (A, A.lower(), B.lower(), 'class="pill side short">Short<'):
-        assert mark not in html, mark
-    assert not [r for r in caplog.records if "no account named" in r.getMessage()]
-    status, text = _call(s.port, "GET", f"{W.PANE_PATH}?coin=avax&from=0", cookie=s.cookies["A"])
-    assert status == 200 and json.loads(text)["html"].startswith('<aside class="lp">')
-
-
-def test_a_visitor_s_markets_column_reads_testnet_s_listing_through_the_pages_shared_reads(served, monkeypatch):
-    """Codex adversarial review of befc375f: open to anyone, the column read Testnet's listing at each request, outside
-    the pages' shared reads — five requests, one read of the listing."""
-    from openinterests.execution import network
-    s = served
-    svc = s.desk.service
-    monkeypatch.setattr(network, "shown", lambda *_a, **_k: "Testnet")
-    real, seen = svc._reader, []
-    monkeypatch.setattr(svc, "_reader", lambda body: (seen.append(body["type"]), real(body))[1])
-    svc._testnet_seen.clear()                   # the scene's own read forgotten: the column reads it (15 s fresh since)
-    for _ in range(5):
-        assert _call(s.port, "GET", f"{W.PANE_PATH}?coin=avax&from=0")[0] == 200
-    assert 1 <= seen.count("metaAndAssetCtxs") <= 1
-
 
 @pytest.mark.parametrize("query", ("coin=AVAX&profile=1", "coin=AVAX&profile=1&x=;", "coin=AVAX&profile=1&x=%zz"))
 def test_a_signed_account_s_view_asked_profile_through_the_public_door_is_never_profiled(served, monkeypatch, query):

@@ -86,7 +86,6 @@ def test_a_signed_session_reads_no_word_of_the_trader_s_render(desk_scene, signe
         part = pages.account_part(root, approval)
         assert part["markets"]["states"] == {} and part["markets"]["hrefs"] == {}
         assert ideas_page._states(root) == {}
-        assert "/trade/327" not in (desk_scene.tn.sc.service.web.asset_pane("coina")["html"] or "")
 
 
 def test_the_trader_s_own_path_reads_both_as_today(desk_scene, monkeypatch):

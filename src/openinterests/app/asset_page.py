@@ -11,7 +11,7 @@ from __future__ import annotations
 import json as _json
 from decimal import Decimal
 
-from openinterests.market import chart, readings
+from openinterests.market import chart
 from openinterests.app import columns, market_data
 from openinterests.app import ui
 from .ui import h
@@ -2811,13 +2811,13 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 /* ON A PHONE THE BAR HOLDS IN ITS WIDTH: Indicators by its icon, as TradingView's app */
 @media (max-width:899px){.tvb .indb{font-size:0;gap:0;padding:0 8px;border:0}.tvb .tvs{margin:0 2px}.tri .tvb .tfbar button{padding:0 7px}}
 .cpop .tvg{padding:10px 10px 4px;color:var(--oi-sub);font-size:var(--oi-fs-xs);text-transform:uppercase;letter-spacing:.04em}
-.cpop .star{color:var(--oi-line)}.cpop .star.on{color:#F5B83D}
+.cpop .star{color:var(--oi-line)}.cpop .star.on{color:var(--oi-amber)}
 .cpop [data-ct] b{visibility:hidden}.cpop [data-ct][aria-pressed="true"] b{visibility:visible}
-.ohlc .lgh{display:flex;align-items:center;gap:6px;color:var(--oi-text)}
-.ohlc .lgc{pointer-events:auto;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border:1px solid var(--oi-line);
+.ohlc .olgh{display:flex;align-items:center;gap:6px;color:var(--oi-text)}
+.ohlc .olgc{pointer-events:auto;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border:1px solid var(--oi-line);
  border-radius:6px;background:var(--oi-surface,transparent);color:var(--oi-sub);font:inherit;cursor:pointer}
-.ohlc .lgc svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2}.ohlc.open .lgc svg{transform:rotate(180deg)}
-.ohlc .lgn{white-space:nowrap;font-family:'IBM Plex Sans',system-ui,sans-serif;font-weight:500}.ohlc .lgb{margin-top:3px}.ohlc .indl{margin-top:3px}
+.ohlc .olgc svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2}.ohlc.open .olgc svg{transform:rotate(180deg)}
+.ohlc .olgn{white-space:nowrap;font-family:'IBM Plex Sans',system-ui,sans-serif;font-weight:500}.ohlc .olgb{margin-top:3px}.ohlc .indl{margin-top:3px}
 .tfna{position:absolute;z-index:4;left:50%;top:12px;transform:translateX(-50%);padding:6px 10px;border-radius:8px;
  background:var(--oi-raise);color:var(--oi-text);font-size:var(--oi-fs-sm);pointer-events:none}
 /* Market data's tab only where the column has no room */

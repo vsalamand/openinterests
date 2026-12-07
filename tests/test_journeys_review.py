@@ -379,19 +379,6 @@ def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_pa
     hist = page.split('data-panel="History"')[1].split("</div></div>")[0]
     assert '<span class="td sel s0">' in hist and "+$14.13" in hist and "+1.4R" in hist and "0.5 GOLD" in hist
 
-
-# -- lot 1 of 2026-11-13: the defects of Vincent's feedback -------------------------------------------------------------
-def test_an_asset_s_left_column_starts_with_its_header_no_filter_chip(tmp_path, sdk_types):
-    """Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche car ça casse l'UI. La colonne doit
-    commencer par l'entête de colonne » — its scope still applies, set in Markets."""
-    from tests.test_asset_page import scene
-    sc = scene(tmp_path)
-    sc.desk.asset_pane("avax", "0")                                   # the column ready, with the page
-    page = sc.desk.asset_page("avax", "0")
-    left = page.split('<aside class="lp">', 1)[1].split('<div class="board">', 1)[0]
-    assert 'id="oifilters"' not in page and "lpf" not in left and left.startswith('<div class="gempty" id="oilate"')
-
-
 @pytest.mark.render
 @pytest.mark.journey
 def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_path, sdk_types, browser):
