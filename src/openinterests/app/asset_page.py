@@ -2968,7 +2968,9 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb .szx .szw{display:inline-flex;align-items:center;color:var(--oi-down);font-size:var(--oi-fs-sm)}
 .tb .szx .back{min-height:32px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);
  font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
-/* A LEVEL OUT OF THE FRAME, NAMED AT ITS EDGE (`market.chart`, `oiHeldNames`): the arrow says which way it lies */
+/* A LEVEL OUT OF THE FRAME, NAMED AT ITS EDGE (`market.chart`, `oiHeldNames`): the arrow says which way it lies — never
+   shrunk, as the price beside it (`oiNameText`) */
+#oichart [data-edge]::before{flex:none}
 #oichart [data-edge=up]::before{content:"\\2191\\00a0"}#oichart [data-edge=down]::before{content:"\\2193\\00a0"}
 .pm.full .g{padding:18px 2px 6px}.pm.full .o{padding:14px 4px;border-radius:0;font-size:var(--oi-fs-lg)}
 .pm.full,.pm.full *,#oiprep [data-menu]{-webkit-tap-highlight-color:transparent}
