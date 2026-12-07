@@ -47,12 +47,11 @@ FRAMES = {900: 96, 3600: 120, 14400: 90, 86400: 120, 604800: 104}
 #: 6.7 px; TradingView's and Lightweight Charts' own default spacing
 BAR_PX = 6
 #: THE SHARE OF AN ASSET PAGE'S FRAME ITS CANDLES KEEP (Vincent, 2026-12-06: « fit initial sur bougies visibles sans
-#: écrasement par cible distante »): a level joins the frame only while the candles in view still fill a quarter of its
-#: price range — the audit of 071404ba's readable case (a Target at .10411 over candles at .0884–.0951: 27 %) kept, its
-#: crushed one (a Target at .19067: 6 %) named at the frame's edge instead
-#: — A QUARTER OF THE PANE, ITS MARGINS INCLUDED (framing 88, lot 0, ENA's real 1h candles, 2026-12-07: a quarter of the
-#: price range made 77 px of a 402 px pane once the scale's margins, .18 and .14, and the legend's on a phone, up to .45,
-#: were taken off): the candles' share is measured on the pane as drawn
+#: écrasement par cible distante »): a level joins the frame only while the candles in view still fill a quarter of the
+#: PANE, ITS MARGINS INCLUDED (framing 88, lot 0, ENA's real 1h candles, 2026-12-07: a quarter of the price range made
+#: 77 px of a 402 px pane once the scale's margins, .18 and .14, and the legend's on a phone, up to .45, were taken off).
+#: A farther level is named at the frame's edge with its price — the audit of 071404ba's Target at .10411 over candles at
+#: .0884–.0951 (27 % of the range, 18 % of the pane) as its Target at .19067
 FIT_PCT = 25
 
 
