@@ -250,6 +250,72 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
     srv.server.shutdown()
 
 
+def test_a_risk_confirmed_after_a_size_typed_sizes_the_trade_within_the_trading_capital(tmp_path, monkeypatch,
+                                                                                         sdk_types):
+    """THE CAUSE (Vincent, 2026-12-08, on Mainnet: « je change le risque, je le mets sur 10, et quand je valide, ça reste
+    sur 5,67 »): a risk confirmed does clear the size typed (`manual.save_draft`), the risk becomes the size's source;
+    the size it gives is then bounded by the trading capital (`sizing.size_at`, R6 §2.2), and the risk shown falls back
+    to the capital's at this stop. At a stop 0.05 away, $10,000 buys 980.39 AVAX at 10.2: $49.02 at most."""
+    s = prepared(tmp_path, monkeypatch)
+    s.desk.prepare("AVAX", {"stop": "10.15"})
+    s.desk.prepare("AVAX", {"size": "900"})
+    s.desk.prepare("AVAX", {"risk": "60"})
+    d, fig = manual.draft(s.root, "AVAX"), s.desk.asset("AVAX")["figures"]
+    assert (d.get("size"), d.get("risk")) == (None, "60")
+    assert (fig["qty"], fig["risk"]) == ("980.39", "$49.02")
+
+
+def test_the_ticket_has_no_at_the_stops_after_row_and_reads_no_book_for_it(tmp_path, monkeypatch, sdk_types):
+    """Vincent, 2026-12-08, on the ticket: « il faut le supprimer, ça » — « At the stops after » gone from the ticket,
+    prepared and confirmed, on every width (one panel); the other positions' book no longer read to say it."""
+    from openinterests.app import asset_page, web_decide
+    asked = []
+    monkeypatch.setattr(web_decide, "stops_after", lambda *a, **k: asked.append(a) or "$-12.00 · 1 without a stop")
+    s = prepared(tmp_path, monkeypatch)
+    page = s.desk.asset_page("avax", "0")
+    assert "At the stops after" not in page and "$-12.00" not in page and not asked
+    state = {"coin": "AVAX", "plan_id": "p", "trade": {"direction": "long", "kind": "limit", "stop": "10"},
+             "card": {"risk": "$16.42", "after": "$-12.00", "size": "82.1 AVAX · $837"}, "panel": "confirming"}
+    assert "At the stops after" not in asset_page.confirm_panel(state)
+
+
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_a_risk_above_the_trading_capital_s_is_said_in_its_sheet_before_confirm(tmp_path, monkeypatch, sdk_types,
+                                                                                browser, width):
+    """THE RISK SHEET NEVER CONFIRMS A RISK THE SIZE CANNOT CARRY (Vincent, 2026-12-08): a size typed, then a risk the
+    trading capital does not allow at this stop: Confirm greyed, its words the most this stop allows, the Size row the
+    capital's size and the capital — never a Confirm that changes nothing. Within it, the risk confirmed sizes the
+    trade, the size typed cleared, the Size row following the amount as it is typed."""
+    s = prepared(tmp_path, monkeypatch)
+    s.desk.prepare("AVAX", {"stop": "10.15"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": width, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_selector("#oiszi")
+    _type(p, "900")
+    p.press("#oiszi", "Enter")
+    p.wait_for_function("() => document.getElementById('oiszi').dataset.v0 === '900'")
+    _open(p, "oirisk")
+    assert p.input_value("#oirk") == "45"
+    p.fill("#oirk", "60")
+    #: 980.39 AVAX × 0.05 = $49.0195: the most this stop allows, to the cent below
+    assert not p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Max $49.01"
+    assert p.inner_text(".cpop .rkd b") == "980.39 AVAX · trading capital $10,000"
+    #: THE MAX LOSS'S CHIP ($100) TOO: the capital's bound is the lower here
+    p.click('.cpop [data-rk="$100"]')
+    assert not p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Max $49.01"
+    p.fill("#oirk", "40")
+    assert p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Confirm"
+    assert p.inner_text(".cpop .rkd b") == "800 AVAX · $8,160"
+    p.click(".cpop .rkok")
+    p.wait_for_function("() => document.getElementById('oiszi').value === '800'")
+    d = manual.draft(s.root, "AVAX")
+    assert (d.get("size"), d.get("risk")) == (None, "40") and "Risk $40.00" in text(p.inner_html("#oiprep"))
+    srv.server.shutdown()
+
+
 @pytest.mark.journey
 def test_a_long_size_never_squeezes_its_field_out_of_sight(tmp_path, monkeypatch, sdk_types, browser):
     """CI on 005e5b57 (Linux's wider font, twice): 2,574.5 AVAX typed, its value « ≈ $26,259.90 » beside it took the row

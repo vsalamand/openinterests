@@ -429,7 +429,7 @@ IDEA_STOP_TIP = "With the order · a partial fill is protected by the app, not w
 def prepare_panel(state: dict) -> str:
     """THE TRADE PANEL OF A PREPARATION (§0quinquies.8; arbitrages B, C, F): Long · Short; Market buy · Limit buy (sell
     for a short); Entry, Stop and Target, each a menu that shows its price alone, « Set › » until it is set; RR, Risk,
-    At the stops after, Size, Leverage, « — » until the prices are set (C); for a limit, what ends it; Review order,
+    Size, Leverage, « — » until the prices are set (C); for a limit, what ends it; Review order,
     disabled with its reason until the order can be proposed."""
     d = state.get("draft") or {}
     short, limit = d.get("direction") == "short", d.get("kind") == "limit"
@@ -527,9 +527,6 @@ def prepare_panel(state: dict) -> str:
     #: second pass) — no estimate to say; a limit's at the price it already reaches is one
     row = _hr("Risk", risk, "rkrow" if pill else "", tip=EST_TIP if fig.get("at_quote") and fig.get("risk") else "")
     out += row.replace('class="hr"', 'class="hr ef"', 1) if fig.get("rr") else row
-    #: SHOWN ONLY WHEN IT SAYS SOMETHING (§0octies): another position's stop
-    if fig.get("after"):
-        out += _hr("At the stops after", h(fig["after"]))
     #: FUNDING AND THE ORDER'S DURATION, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of
     #: an open position at the rate read and the size proposed, and in R — a rate read, no forecast, no total —; a free
     #: limit rests until cancelled, one born from an idea until the idea's end (framing 61 §5.2, amendment 2)
@@ -666,7 +663,6 @@ def confirm_panel(state: dict) -> str:
     rows += _hr("Target", h(ui.price_text(D(m["target"]))) if m.get("target") else DASH)
     rows += _hr("RR", h(m.get("rr") or "—"))
     rows += _hr("Risk", h(card.get("risk") or "—"))
-    rows += _hr("At the stops after", h(card["after"]) if card.get("after") else DASH)
     rows += _hr("Size", h(card.get("size") or "—"))
     rows += _hr("Leverage", f"{int(lev)}× isolated" if lev else DASH)
     pending = state.get("panel") == "confirming"
@@ -1663,11 +1659,21 @@ document.addEventListener("click",function(e){var u=e.target.closest&&e.target.c
 //: THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a chip fills the amount; above the max loss Confirm says « Max $x »,
 //: greyed; Confirm keeps it for this trade — the Profile's amount clears it. Caught before the sheet closes
 function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=(window.oiNum||Number)(i.value),m=i.dataset.max?+i.dataset.max:Infinity;
-  ok.disabled=!(v>0)||v>m;ok.textContent=v>m?mx(m):"Confirm";
   //: SIZE AND RISK LINKED (Vincent, 2026-11-19): the size this amount gives, as the quote sizes it — the risk over the
   //: distance to the stop, rounded down, at most the trading capital's value
-  var row=document.querySelector(".cpop .rkd b"),r=dz(i.value),d=dz(i.dataset.dist),k=+i.dataset.szd;if(!row||!d)return;
-  if(!r||!(v>0)){row.textContent="—";return;}var u=r[0]*p10(d[1]+k)/(d[0]*p10(r[1])),c=capq(i);if(c!==null&&u>c)u=c;
+  var row=document.querySelector(".cpop .rkd b"),r=dz(i.value),d=dz(i.dataset.dist),k=+i.dataset.szd;
+  var u=r&&d&&v>0?r[0]*p10(d[1]+k)/(d[0]*p10(r[1])):null,c=d?capq(i):null,top=null;
+  //: ABOVE WHAT THE TRADING CAPITAL CARRIES AT THIS STOP, SAID BEFORE CONFIRM (Vincent, 2026-12-08, on Mainnet: « je le
+  //: mets sur 10, et quand je valide, ça reste sur 5,67 »): the size it gives is the capital's (`sizing.size_at`), its
+  //: risk lower than the amount typed. Confirm greyed, its words the most this stop allows, to the cent below; the
+  //: lower of it and the max loss named
+  if(u!==null&&c!==null&&u>c){var n=c*d[0],s=k+d[1];if(s>2){n=n/p10(s-2);s=2;}if(Number(ds(n,s))<m||!(v>m))top=usd([n,s]);}
+  ok.disabled=!(v>0)||v>m||!!top;ok.textContent=top?"Max "+top:v>m?mx(m):"Confirm";
+  if(!row||!d)return;
+  if(u===null){row.textContent="—";return;}
+  //: THE CAPITAL'S SIZE AND THE CAPITAL ITSELF, on the Size row: why the amount typed is not the risk
+  if(top){row.textContent=ds(c,k)+" "+i.dataset.coin+" · trading capital "+usd(dz(i.dataset.cap)).replace(/\.00$/,"");return;}
+  if(c!==null&&u>c)u=c;
   var px=dz(i.dataset.spx);row.textContent=ds(u,k)+" "+i.dataset.coin+" · $"+Math.round(Number(ds(u*px[0],k+px[1]))).toLocaleString("en-US");}
 function mx(m){return "Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2));}
 //: A DECIMAL TYPED, EXACT (`[digits, scale]`, BigInt): a size or a risk computed as the server does, never a float's

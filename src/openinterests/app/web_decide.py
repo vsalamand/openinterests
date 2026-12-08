@@ -1019,7 +1019,7 @@ class Desk:
         « Prepare » would write — a Limit at the tool's entry, its stop and its Target, nothing typed (B2) —, its quote
         included (reviews of b577f428: a size the ticket refuses, « Insufficient margin », never shown). Its quantity, its
         risk, its leverage, the trading capital; or why there is none, in the ticket's words. Nothing written, nothing
-        sent; « At the stops after » left out (the other positions' reads are the ticket's)."""
+        sent."""
         from openinterests.orders import manual
         given = given if isinstance(given, dict) else {}
         if not isinstance(coin, str) or not coin:
@@ -1044,9 +1044,9 @@ class Desk:
                 account = self._account()
                 with self.trading.reading(account), self.trading.shown(account, None, fill=True,
                                                                        kept=self.trading.given(account)):
-                    out = self._preparation(coin, d, after=False)
+                    out = self._preparation(coin, d)
             else:
-                out = self._preparation(coin, d, after=False)
+                out = self._preparation(coin, d)
         fig, why = out.get("figures") or {}, out.get("why")
         if not why and not fig.get("qty"):
             why = "Not available"
@@ -1054,9 +1054,9 @@ class Desk:
                 "lev": fig.get("lev"), "cap": fig.get("cap"),
                 "why": (why[:1].upper() + why[1:]) if why else None}
 
-    def _manual_figures(self, m: dict, price: Decimal, szd: int, *, after: bool = True) -> dict:
+    def _manual_figures(self, m: dict, price: Decimal, szd: int) -> dict:
         """THE PREPARATION'S FIGURES, its record's (`manual.build`) at `price`: RR, Risk — the effective risk, size ×
-        |entry − stop| (§1.2) —, At the stops after, Size, Leverage; or why there is no size."""
+        |entry − stop| (§1.2) —, Size, Leverage; or why there is no size."""
         from openinterests.ideas import recommendations as recs
         from openinterests.execution import margin as mg, testnet as tn
         from openinterests.app import ui
@@ -1097,8 +1097,7 @@ class Desk:
         q = Decimal(str(qty))
         out = dict(out, qty=f"{q.normalize():f}", lev=lev,
                    risk=f"${(q * abs(price - stop)).quantize(Decimal('0.01')):,}",
-                   value=f"${(q * price).quantize(Decimal(1)):,}",
-                   after=stops_after(self, plan, {"qty": q, "limit_px": price, "stop": stop}) if after else None)
+                   value=f"${(q * price).quantize(Decimal(1)):,}")
         if lev > out["lev_auto"]:
             #: A LEVERAGE CHOSEN WHOSE LIQUIDATION COMES BEFORE THE STOP: its button says it, the figures stay
             return dict(out, why=f"{mg.LIQUIDATION_FIRST}: at {lev}× isolated the liquidation is not beyond the stop")
@@ -1131,7 +1130,7 @@ class Desk:
     def _typed_figures(self, m: dict, plan: dict, price: Decimal, szd: int) -> dict:
         """A TICKET WITHOUT A STOP (framing 74, lot 4B; capital contract R8 §2.1–§2.3 proposed): its size typed — none,
         no size and the button says it —, its value, its leverage (chosen, else Hyperliquid's held, read: `_preparation`),
-        its estimated liquidation; no RR, no Risk, no « At the stops after »: there is no stop to measure them by."""
+        its estimated liquidation; no RR, no Risk: there is no stop to measure them by."""
         from openinterests.account import profile
         from openinterests.orders import sizing
         short = m["direction"] == "short"
@@ -1202,10 +1201,9 @@ class Desk:
                 return got
         return self._preparation(coin)
 
-    def _preparation(self, coin, draft: "dict | None" = None, *, after: bool = True) -> dict:
+    def _preparation(self, coin, draft: "dict | None" = None) -> dict:
         """AN ASSET'S PREPARATION, ITS FIGURES AND WHY ITS PRESS WAITS (`asset`), the trader's and a beta account's.
-        `draft`: a preparation not saved, drawn as the ticket would draw it (the Long / Short Position tool, `tool_size`);
-        `after`: « At the stops after » read."""
+        `draft`: a preparation not saved, drawn as the ticket would draw it (the Long / Short Position tool, `tool_size`)."""
         from openinterests.orders import manual
         root = Path(self.service._momentum)
         d = manual.draft(root, coin) if draft is None else draft
@@ -1270,7 +1268,7 @@ class Desk:
             short, stop = rec["direction"] == "short", (Decimal(rec["stop"]) if rec.get("stop") else None)
             fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
-        fig = self._manual_figures(rec, price, circuit["szd"], after=after)
+        fig = self._manual_figures(rec, price, circuit["szd"])
         #: A LIMIT ENTRY ON THE WRONG SIDE OF THE PRICE IS REFUSED (Vincent, 2026-11-25: « il faut refuser un limit buy
         #: s'il ne correspond à ce qui est voulu par le user »): it would fill at once, a taker's — never its idea's bound
         #: (« Copy trade », `manual.at_its_bound`, the bound as the server holds it: `_at_its_bound`). On the book the quote
@@ -1308,7 +1306,7 @@ class Desk:
                 if sizing.unsized(refused):
                     #: NO SIZE THE ORDER WOULD SEND (scene S-A, 2026-11-19): the size at the quote's limit under
                     #: Hyperliquid's minimum — the Size line « — », as when the page's price gives none
-                    fig = {k: v for k, v in fig.items() if k not in ("qty", "value", "risk", "after")}
+                    fig = {k: v for k, v in fig.items() if k not in ("qty", "value", "risk")}
             #: NO QUOTE (the free margin short, a read failed): the Entry on the page's price, its side said first
             if q is None and crossing and now is not None and crossing(d["entry"], now):
                 return dict(out, figures=fig, why=manual.unusable(d) or crossing(d["entry"], now))
