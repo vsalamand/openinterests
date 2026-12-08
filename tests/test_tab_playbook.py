@@ -74,7 +74,8 @@ def test_a_risk_profile_to_set_dots_the_chip_and_risk_never_on_a_guess():
     with ui.account(ADDR, 1):
         page = ui.shell("Portfolio", "Portfolio", "", network="Testnet")
     assert page.count('class="odot"') == 1                      # the chip; Risk's tab carries its own on Portfolio
-    assert re.search(r'class="achip"[^>]*>0x2e50…6ba7<i class="odot"', page)
+    assert re.search(r'class="achip"[^>]*><span class="aad">0x2e50…6ba7</span><svg class="aic"[^>]*>.*?</svg>'
+                     r'<i class="odot"', page)
     for steps in (3, None):                                      # complete, or unread: no dot
         with ui.account(ADDR, steps):
             assert "odot" not in ui.shell("Portfolio", "Portfolio", "", network="Testnet")

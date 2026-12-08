@@ -53,7 +53,10 @@ BUDGET = {
     #: every state, the position's P&L beside its Stop and Target (C17), the tab's title following the price (C20), the
     #: menu's checks read as it opens (C22); less the account banner, the amber words, Risk and the dated alert (C18) and
     #: Key levels' five-day profile read (C23); no request added
-    "bytes": 630_800,
+    #: RAISED BY FRAMING 88, C21: +650 (measured on 8b6d6c81's base) — `oi.js` (the top bar's list redrawn with its
+    #: orders, their marks at once, the sheet's name without a title); no request added (a signed account's view reads
+    #: its orders on Hyperliquid's dex and xyz in the round it already makes, `relay.account_read`)
+    "bytes": 631_450,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the

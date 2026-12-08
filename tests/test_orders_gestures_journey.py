@@ -19,6 +19,7 @@ import pytest
 from tests.inplace_harness import Held
 from tests.test_asset_page import browser  # noqa: F401
 from tests.test_orders_enable_journey import BLANK, GO, PLACE, _head, _trading, stack  # noqa: F401
+from tests.test_orders_relay import Hyperliquid
 
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.real_account]
 
@@ -385,10 +386,10 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
         assert p.inner_text(".top .avl i") == "Available" and "oiban" not in p.content()
         assert "stop" not in p.inner_text(".top .oiacc").lower()               # count and P&L only (2026-11-27)
         p.click(".top .posb")
-        p.wait_for_selector('.cpop[data-of="oipos"] .apc[data-coin="AVAX"]')
-        link = '.cpop[data-of="oipos"] .apc[data-coin="AVAX"] .setstp[data-lg="stop"]'
-        p.wait_for_selector(link, timeout=10000)
-        assert p.inner_text(link) == "Set stop"
+        #: THE BUTTON'S LIST A LINK TO THE ASSET, NO GESTURE IN IT (framing 88, C21): « Set stop » on the asset's page
+        line = '.cpop[data-of="oipos"] a.apl[data-coin="AVAX"]'
+        p.wait_for_selector(line)
+        assert p.get_attribute(line, "href") == "/asset/avax/" and not p.query_selector(line + " [data-lg]")
         if __import__("os").environ.get("OI_SHOTS"):
             p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/74-positions{page.replace('/', '-')}{width}.png")
         p.keyboard.press("Escape")
@@ -407,6 +408,44 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
     p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]', state="detached",
                         timeout=10000)
     assert "$9.5" in p.inner_text('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"]')
+
+
+class _GoogleOrder(Hyperliquid):
+    """The double, its account holding one limit resting on the builder's dex xyz: GOOGL, a buy at 172.50."""
+
+    def info(self, body):
+        if body["type"] == "frontendOpenOrders" and body.get("dex") == "xyz":
+            return [{"coin": "xyz:GOOGL", "oid": 9001, "cloid": None, "side": "B", "limitPx": "172.5", "sz": "5.0",
+                     "origSz": "5.0", "timestamp": 0, "isTrigger": False, "isPositionTpsl": False, "reduceOnly": False,
+                     "orderType": "Limit", "triggerPx": "0.0"}]
+        return super().info(body)
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_an_order_alone_on_xyz_is_in_the_top_bar_and_its_line_leads_to_its_asset(stack, browser, width):
+    """Framing 88, C21 (Vincent, 2026-12-08: « si j'ai un ordre en attente sur Google et qu'il est toujours pas passé,
+    j'aimerais pouvoir avoir un endroit rapide pour voir que j'en ai un et aller sur la page »): no position, one limit
+    resting on xyz — the button says « 1 order » (« 1 » on a phone), its list « Open orders », the order's line « Limit
+    $172.50 », a link to its asset's page, which it opens."""
+    p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
+    p.goto("about:blank")
+    p.wait_for_timeout(500)
+    stack.hl.__class__ = _GoogleOrder
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
+    p.goto(stack.origin + "/portfolio/")
+    p.wait_for_selector(".top .posb", timeout=15000)
+    assert " ".join(p.inner_text(".top .posb").split()) == ("1 order" if width >= 900 else "1")
+    p.click(".top .posb")
+    line = '.cpop[data-of="oipos"] a.apl[data-coin="xyz:GOOGL"]'
+    p.wait_for_selector(line)
+    assert p.inner_text('.cpop[data-of="oipos"] .aplh') == "Open orders"
+    assert (p.inner_text(line + " .aplf i"), p.inner_text(line + " .aplf b")) == ("Limit", "$172.50")
+    assert " ".join(p.inner_text(line + " .apln b").split()) == "GOOGL xyz" and p.inner_text(line + " .pill") == "LONG"
+    if __import__("os").environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/c21-order-alone-{width}.png")
+    p.click(line)
+    p.wait_for_function("location.pathname === '/asset/xyz-googl/'", timeout=10000)
 
 
 #: THE TICKET'S BUTTONS THE GESTURE'S TOAST COVERS, as drawn: none (Vincent: « a message never shifts an element » —

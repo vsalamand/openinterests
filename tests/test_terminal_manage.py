@@ -56,7 +56,9 @@ def test_each_line_offers_today_s_gestures_where_they_are_permitted_in_the_tab_a
            "SOL": {"move_stop": False, "reduce": True, "set_target": True},
            "xyz:NVDA": {"move_stop": False, "reduce": False, "set_target": False}}
     fig = dict(fig, positions=[dict(p, may=may[p["coin"]]) for p in fig["positions"]])
-    for html in (account_bar.tab(fig), account_bar.listing(fig)):
+    #: THE BUTTON'S LIST HAS NONE (framing 88, C21: a line a link to its asset, its gestures there)
+    assert "data-lg" not in account_bar.listing(fig)
+    for html in (account_bar.tab(fig),):
         eth, sol, nvda = (_line(html, c) for c in ("ETH", "SOL", "xyz:NVDA"))
         assert _gestures(eth) == [("move_stop", ""), ("move_target", ""), ("reduce", ""), ("close", "")]
         assert 'data-lg="move_stop" data-v="1820.0" aria-label="Move stop">$1,820.0<svg' in eth

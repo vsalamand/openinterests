@@ -80,7 +80,8 @@ def test_the_bar_says_the_count_and_the_sum_of_the_p_and_l_and_nothing_else():
     fig = _fig(STATES, BOOK)
     bar = account_bar.bar(fig)
     text = " ".join(re.sub(r"<[^>]+>", " ", bar).split())
-    assert text == "Available $2,068.87 3 positions +$39.23"
+    #: THE BUTTON LEFT OF AVAILABLE, WHICH NEVER MOVES (framing 88, C21)
+    assert text == "3 positions +$39.23 Available $2,068.87"
     assert 'data-sheet="oipos"' in bar and "stop" not in bar.lower()
     #: NO POSITION: Available alone
     assert " ".join(re.sub(r"<[^>]+>", " ", account_bar.bar({"positions": [], "available": D("5")})).split()) == \
@@ -95,7 +96,10 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_its_window_in_place
     in the tab and in the button's list —, its stop's window opened there (framing 74, lot 3: « Poser un stop […] le
     même panneau »; until lot 3, a link to the position's page, `#stop`)."""
     fig = _fig(STATES, BOOK)
-    for html in (account_bar.tab(fig), account_bar.listing(fig)):
+    #: THE BUTTON'S LIST NO LONGER (framing 88, C21: « Je veux juste voir quelle est l'asset, quelle est la direction,
+    #: quel est le PNL et le pourcentage, c'est tout »): its line leads to the asset, where « Set stop » is
+    assert "Set stop" not in account_bar.listing(fig)
+    for html in (account_bar.tab(fig),):
         line = html[html.index('data-coin="xyz:NVDA"'):]
         assert 'class="setstp lgk" data-lg="stop" title="Set stop">' in line and '<span class="lgs">Set stop</span>' in line
         eth = html[html.index('data-coin="ETH"'):html.index('data-coin="SOL"')]
@@ -142,10 +146,41 @@ def test_the_route_and_an_asset_s_view_draw_the_account_from_the_browser_s_reads
     assert set(seen) == {"clearinghouseState", "frontendOpenOrders", "userAbstraction", "spotClearinghouseState"}
     acc = out["account"]
     assert out["coins"] == [] and acc["n"] == 1 and 'data-coin="AVAX"' in acc["tab"]
-    assert " ".join(re.sub(r"<[^>]+>", " ", acc["bar"]).split()).startswith("Available $1,000.00 1 position ")
+    assert " ".join(re.sub(r"<[^>]+>", " ", acc["bar"]).split()).startswith("1 position ")
+    assert acc["bar"].endswith('<span class="avl"><i>Available</i><b>$1,000.00</b></span>')
     v = _browser(s, s.desk.shown_view, "AVAX")[0]
     assert v["account"]["n"] == 1 and "Positions" not in v["panes"] and v["counts"]["Positions"] == 1
     assert v["active"] == "Positions" and _mine(s) == []
+
+
+def test_an_order_on_xyz_without_a_position_is_read_in_the_bar_s_one_round(s):  # noqa: F811
+    """Framing 88, C21: the orders of each of Portfolio's dexes read, a position held there or not — in the first round,
+    beside the states (no round added: the pause's state first, then the account's mode and spot state with the two
+    orders' reads, as before with its mode and spot state alone). Its order's line: its side, « Limit » and its price, a
+    link to its asset's page."""
+    real = s.info_
+    googl = {"coin": "xyz:GOOGL", "oid": 9, "side": "B", "limitPx": "172.5", "sz": "5", "isTrigger": False,
+             "isPositionTpsl": False, "reduceOnly": False, "orderType": "Limit", "triggerPx": "0.0"}
+    s.info_ = lambda body: [googl] if body["type"] == "frontendOpenOrders" and body.get("dex") == "xyz" else real(body)
+    asked, reads = [], None
+    for _ in range(4):
+        with s.desk.trading.reading():
+            status, out, _h = s.desk.trading._route("POST", NOSTOP_PATH, {"reads": reads}, None, {}, B, None)
+        if not out.get("reads"):
+            break
+        asked.append(sorted((b["type"], b.get("dex", "")) for b in out["reads"]))
+        reads = (reads or []) + [[b, s.info_(b)] for b in out["reads"]]
+    assert asked == [[("clearinghouseState", "")],
+                     [("frontendOpenOrders", ""), ("frontendOpenOrders", "xyz"), ("spotClearinghouseState", ""),
+                      ("userAbstraction", "")]]
+    acc = out["account"]
+    assert (acc["n"], acc["k"]) == (0, 1) and _mine(s) == []
+    assert " ".join(re.sub(r"<[^>]+>", " ", acc["bar"]).split()) == "1 order Available $1,000.00"
+    assert '<div class="aplh">Open orders</div><a class="apl" href="/asset/xyz-googl/" data-coin="xyz:GOOGL"' in acc["list"]
+    assert "<i>Limit</i><b>$172.50</b>" in acc["list"] and '<span class="pill side">Long</span>' in acc["list"]
+    #: A STOP OR A TARGET PROTECTS A POSITION: never an order of its own
+    assert account_bar.pending([_stop("ETH", "1820.0"), _tp("ETH", "1650.0"), googl]) == [
+        {"coin": "xyz:GOOGL", "long": True, "kind": "Limit", "px": D("172.5")}]
 
 
 def test_an_asset_s_view_opens_on_the_account_s_positions_whatever_the_asset(s):  # noqa: F811
@@ -163,7 +198,7 @@ def test_the_tab_s_lines_follow_the_price_as_the_position_s_panel():
     `held`) — its mark, P&L and ROE — never a second, older P&L beside the panel's."""
     fig = dict(_fig(STATES, BOOK), net="main")
     for html in (account_bar.tab(fig), account_bar.listing(fig)):
-        eth = re.search(r'<div class="ap[rc]" data-coin="ETH"([^>]*)>', html).group(1)
+        eth = re.search(r'<(?:div class="apr"|a class="apl" href="[^"]+") data-coin="ETH"([^>]*)>', html).group(1)
         assert eth.startswith(' data-net="main" data-kind="held" data-entry="1768.0" data-size="-0.5" data-lev="5"')
         assert "<span data-pnl>+$18.95</span>" in html and "data-pct data-tone" in html and "data-px" in html
 

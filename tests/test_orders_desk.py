@@ -168,8 +168,10 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
     def fees(given_fills):
         """The view as its browser gives its reads (lot H3: its position, its orders and the pause's)."""
         #: AND THE ACCOUNT'S MODE AND SPOT STATE, THE TOP BAR'S AVAILABLE (framing 74, lot 1, `Trading.account_read`)
+        #: AND ITS ORDERS ON EACH OF PORTFOLIO'S DEXES, THE BUTTON'S « Open orders » (framing 88, C21)
         bodies = [margin.state_query(B, "AVAX"), margin.orders_query(B, "AVAX")] + pause + [
-            margin.mode_query(B), {"type": "spotClearinghouseState", "user": B}]
+            margin.mode_query(B), {"type": "spotClearinghouseState", "user": B},
+            {"type": "frontendOpenOrders", "user": B, "dex": "xyz"}]
         reads = [[b, given_fills if b["type"] == "userFillsByTime" else s.hl.info(b)] for b in bodies]
         v = _as_b(s, s.desk.shown_view, "AVAX", reads=reads)
         assert "reads" not in v                         # never a read asked for this figure alone (Codex, 3273ce2b)
