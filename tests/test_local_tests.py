@@ -372,11 +372,12 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 60), (DELIVER, 5)])
+                                       ("src/openinterests/app/asset_page.py", 60), (DELIVER, 6)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
-    `tests/` alone keep it near the direct rule — the rest plays in the PR."""
+    `tests/` alone keep it near the direct rule — the rest plays in the PR. `deliver.py`: 6 since framing 89 (the hook
+    refusing a hand dispatch names it as the path that runs the full proof)."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 
