@@ -469,15 +469,20 @@ function oiLayout(el, c, s) {
   ups.sort(byAt).forEach(function (q, k) { put(q, floor + 16 * k, 8); });
   downs.sort(byAt).forEach(function (q, k) { put(q, end + 16 * k, 52); });
   //: 3. THE FRAME'S NAMES, down from their lines, then up from the band's end
-  inside.sort(function (a, b) { return a.want - b.want; });
-  var tops = [], n = inside.length, i;
-  for (i = 0; i < n; i++) tops[i] = Math.max(inside[i].want, i ? tops[i - 1] + 16 : mid);
-  for (i = n - 1; i >= 0; i--) tops[i] = Math.min(tops[i], end - 16 * (n - i));
   //: AN ORDER'S NAME AT THE RIGHT EDGE, BESIDE ITS PRICE ON THE AXIS (framing 88, C14: « Target, Entry, Stop loss » were
-  //: laid on the chart's legend, drawn from the left edge): never under the legend; a level's name stays on the left
-  inside.forEach(function (q, k) { if (q.it.kind !== "held") return put(q, tops[k], 8);
-    var t = q.it.el; t.style.top = tops[k] + "px"; t.style.maxWidth = Math.max(0, wide - 12) + "px";
-    t.style.left = Math.max(8, wide - t.offsetWidth - 6) + "px"; });
+  //: laid on the chart's legend, drawn from the left edge): a column of its own, on its line — the legend, on the left,
+  //: never pushes it down (the review of 9661b0df: « Target » sent under the open legend, far from its line); a level's
+  //: name stays on the left, under the legend and the top edge's names
+  function stack(qs, from) { qs.sort(function (a, b) { return a.want - b.want; });
+    var tops = [], n = qs.length, i;
+    for (i = 0; i < n; i++) tops[i] = Math.max(qs[i].want, i ? tops[i - 1] + 16 : from);
+    for (i = n - 1; i >= 0; i--) tops[i] = Math.min(tops[i], end - 16 * (n - i));
+    return tops; }
+  var left = inside.filter(function (q) { return q.it.kind !== "held"; }),
+      right = inside.filter(function (q) { return q.it.kind === "held"; });
+  stack(left, mid).forEach(function (top, k) { put(left[k], top, 8); });
+  stack(right, 2).forEach(function (top, k) { var t = right[k].it.el; t.style.top = top + "px";
+    t.style.maxWidth = Math.max(0, wide - 12) + "px"; t.style.left = Math.max(8, wide - t.offsetWidth - 6) + "px"; });
 }
 //: THE LIBRARY'S MARK, bottom left, in its chart's own pixels, 3 px kept clear around it (the delta ergonomics review of
 //: df1dc054: « Entry » edge to edge on top of it); `right`, where a box beside it starts — none on a chart without it
@@ -1006,7 +1011,10 @@ function oiTicks(c, xs) {
     if (c.oiLast && d.length) ys.push(s.priceToCoordinate(d[d.length - 1].close));
   } catch (e) { ys = []; }
   ys = ys.filter(function (y) { return y !== null; });
-  return xs.map(function (x) { var y = ys.length ? s.priceToCoordinate(x) : null;
+  //: THE RSI PANE'S TICKS AT THEIR OWN WIDTH (the review of 9661b0df: « $1,000,000,050 », transparent, widened the axis
+  //: by 40 px): its value as its scale writes it
+  return xs.map(function (x) { if (typeof OI_RSI_AT !== "undefined" && x >= OI_RSI_AT / 2) return (x - OI_RSI_AT).toFixed(2);
+    var y = ys.length ? s.priceToCoordinate(x) : null;
     return y !== null && ys.some(function (v) { return Math.abs(v - y) < OI_LABEL_PX; }) ? "" : oiPrice(x); });
 }
 """.replace("%(framed)d", str(FRAMED)).replace("%(bar_px)d", str(BAR_PX)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \

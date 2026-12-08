@@ -485,16 +485,18 @@ def _head(p, words, timeout=20000):
 
 @pytest.mark.parametrize("width", (1280, 400))
 def test_a_limit_rests_on_the_book_then_cancel_order_removes_it_and_its_stop(stack, browser, width):
-    """Trading plan, lot L3 (UX-B1 05, 08): the ticket's limit — its one uncovered case behind the ⓘ of its Order line —
-    placed: the leverage, the position's stop alone, the `Gtc` limit with its Target attached; the order on the book;
-    « Cancel order », its button carrying the wait; « Cancelled », the ticket back, nothing left at Hyperliquid."""
+    """Trading plan, lot L3 (UX-B1 05, 08): the ticket's limit — its one uncovered case behind the ⓘ of its Stop line
+    (framing 88 §6: the Order line left the ticket) — placed: the leverage, the position's stop alone, the `Gtc` limit
+    with its Target attached; the order on the book; « Cancel order », its button carrying the wait; « Cancelled », the
+    ticket back, nothing left at Hyperliquid."""
     p = _trading(stack, browser, width, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
                         " && !b.disabled; })", timeout=15000)
-    assert p.get_attribute("#oiprep .oii", "data-tip") == "A rest filled after the stop closed the position has no stop"
+    tip = '#oiprep [data-row="stop"] .oii'
+    assert p.get_attribute(tip, "data-tip") == "A rest filled after the stop closed the position has no stop"
     shots = os.environ.get("OI_SHOTS")
     if shots:
-        p.click("#oiprep .oii")
+        p.click(tip)
         p.screenshot(path=f"{shots}/05-limit-tip-{width}.png")
         p.keyboard.press("Escape")
     p.click(GO)

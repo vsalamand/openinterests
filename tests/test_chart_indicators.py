@@ -66,6 +66,12 @@ def test_the_tpo_counts_the_30_minute_periods_that_traded_at_each_row():
     assert t["r0"] == 1 and t["p"] == [[0], [0, 1, 2], [0, 2], [2]]
     assert (t["poc"], t["val"], t["vah"]) == (2.5, 2, 4)
     assert t["ib"] == [1, 3]                               # the Initial Balance: its first 60 minutes, A and B
+    #: THE INITIAL BALANCE 60 MINUTES WHATEVER THE BLOCK (the review of 9661b0df): blocks of 1h, its first candle; of
+    #: 4h, none — a candle longer than the first hour never stands for it
+    h1 = [k(0, 2, 3, 1, 2, 1), k(3600, 2, 5, 2, 4, 1)]
+    assert run("oiTpo(%s, 0, 1, 3600, 3600)" % json.dumps(h1))["ib"] == [1, 3]
+    h4 = [k(0, 2, 3, 1, 2, 1), k(14400, 2, 5, 2, 4, 1)]
+    assert run("oiTpo(%s, 0, 1, 14400, 14400)" % json.dumps(h4))["ib"] is None
 
 
 def test_a_profile_reads_the_finest_unit_whose_candles_since_the_range_start_stay_under_5000():

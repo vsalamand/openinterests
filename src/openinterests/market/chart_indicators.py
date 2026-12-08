@@ -105,21 +105,24 @@ function oiProfile(cs, rows, step) {
           poc: lo + (pi + .5) * st, vah: lo + (va[1] + 1) * st, val: lo + va[0] * st}; }
 function oiNice(x) { var e = Math.pow(10, Math.floor(Math.log10(x))), m = x / e;
   return (m >= 5 ? 5 : m >= 2.5 ? 2.5 : m >= 2 ? 2 : 1) * e; }
-function oiTpo(cs, start, row, block) {
-  var per = [], lo = Infinity, hi = -Infinity;
-  block = block || OI_TPO_S;
+//: `unit`, the candles' own length: THE INITIAL BALANCE THE SESSION'S FIRST 60 MINUTES, as TradingView's, whatever the
+//: block — the candles wholly inside them; none when a candle is longer (the review of 9661b0df: two blocks of 4h made
+//: an « Initial balance » of 8 hours)
+function oiTpo(cs, start, row, block, unit) {
+  var per = [], lo = Infinity, hi = -Infinity, ib = null;
+  block = block || OI_TPO_S; unit = unit || OI_TPO_S;
   cs.forEach(function (k) { var j = Math.floor((k.t - start) / block); if (j < 0) return;
     var q = per[j] || (per[j] = [Infinity, -Infinity]); q[0] = Math.min(q[0], k.l); q[1] = Math.max(q[1], k.h);
+    if (k.t + unit <= start + 3600) ib = ib ? [Math.min(ib[0], k.l), Math.max(ib[1], k.h)] : [k.l, k.h];
     lo = Math.min(lo, k.l); hi = Math.max(hi, k.h); });
   if (!(hi >= lo)) return null;
   function ix(x) { return Math.floor(x / row + 1e-9); }
   var r0 = ix(lo), p = [], i;
   for (i = ix(hi) - r0; i >= 0; i--) p.push([]);
   per.forEach(function (q, j) { for (var r = ix(q[0]); r <= ix(q[1]); r++) p[r - r0].push(j); });
-  var tot = p.map(function (r) { return r.length; }), pi = oiPoc(tot), va = oiValueArea(tot, pi, OI_VA), b = per[1] || per[0];
+  var tot = p.map(function (r) { return r.length; }), pi = oiPoc(tot), va = oiValueArea(tot, pi, OI_VA);
   return {r0: r0 * row, row: row, p: p, tot: tot, pi: pi, ai: va[0], zi: va[1], poc: (r0 + pi + .5) * row,
-          vah: (r0 + va[1] + 1) * row, val: (r0 + va[0]) * row,
-          ib: per[0] ? [Math.min(per[0][0], b[0]), Math.max(per[0][1], b[1])] : null}; }
+          vah: (r0 + va[1] + 1) * row, val: (r0 + va[0]) * row, ib: ib}; }
 function oiKeyLevels(src, mark, conf, n) {
   //: A GROUP UNDER 0.3 %% OF THE MARK FROM ITS FIRST PRICE, never chained; its level a real price, the one of its sources
   //: nearest the Mark, which sets its side; a level on the Mark a resistance (review of eaa9ed4d: the mean moved a
@@ -227,7 +230,7 @@ function oiI3Draw(c, g, W) {
           g.save(); g.textAlign = "center"; g.font = Math.min(10, rh - 1).toFixed(0) + "px 'IBM Plex Mono',monospace";
           g.fillStyle = "rgb(" + col + ")"; g.fillText(OI_L48[pi] || "", xx + cell / 2, top + rh / 2 + 3.5); g.restore(); }); });
       line(x0, x1 - 2, y(T.vah), "#B0B0B0", [4, 3]); line(x0, x1 - 2, y(T.val), "#B0B0B0", [4, 3]);
-      if (T.ib && st.tpo.per === OI_DAY) { g.fillStyle = "#26A69A"; g.fillRect(x0 - 3, y(T.ib[1]), 2, Math.max(1, y(T.ib[0]) - y(T.ib[1]))); }
+      if (T.ib) { g.fillStyle = "#26A69A"; g.fillRect(x0 - 3, y(T.ib[1]), 2, Math.max(1, y(T.ib[0]) - y(T.ib[1]))); }
       [["POC", T.poc, "#F2F2F0"], ["VAH", T.vah, "#B0B0B0"], ["VAL", T.val, "#B0B0B0"]].forEach(function (l) {
         var yy = y(l[1]), bx = [x0 - 28, yy - 6, x0 - 4, yy + 6];
         if (yy === null || put.some(function (b) { return b[0] < bx[2] && bx[0] < b[2] && b[1] < bx[3] && bx[1] < b[3]; })) return;
@@ -278,13 +281,13 @@ function oiI3Line(x, q, off, extra) { var n = oiI3Note(q);
 //: AN INDICATOR'S SETTINGS, TradingView's dialog (framing 88, C6, C7, the mock-ups v8c): its name, Inputs / Style /
 //: Visibility, its own inputs and names, Defaults, Cancel, Ok; the Row size of the volume profile and the Ticks per row of
 //: the session's profile and the TPO the ones set here, the others said as they are
-var OI_DD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>';
 function oiI3Dlg() {
   var c = oiI3Chart(), el = c && c.oiEl, old = document.querySelector(".i3d"); if (old) old.remove();
   var k = OI_I3S, x = OI_I3.filter(function (q) { return q[0] === k; })[0]; if (!el || !x) return;
   function row(l, v) { return '<div class="i3r"><label>' + l + '</label><span class="i3c">' + v + "</span></div>"; }
-  function sel(t) { return '<span class="i3i">' + t + "<b>" + OI_DD + "</b></span>"; }
-  function num(t) { return '<span class="i3i">' + t + "</span>"; }
+  //: A VALUE NOT SET HERE, PLAIN TEXT (the review of 9661b0df: a chevron promised a menu none opened)
+  function sel(t) { return '<span class="i3v">' + t + "</span>"; }
+  var num = sel;
   function inp(l, v, min, max, off) { return '<input class="i3i" type="number" inputmode="numeric" step="1" min="' + min + '" max="' + max
     + '" data-i3r="' + k + '" value="' + v + '" aria-label="' + l + '"' + (off ? " disabled" : "") + ">"; }
   var def = OI_I3DEF, t = def ? 0 : oiI3Ticks(k), per = oiI3Per(c) === OI_DAY;
@@ -293,7 +296,7 @@ function oiI3Dlg() {
     + row("Ticks per row", inp("Ticks per row", t || oiAutoTicks(c), 1, OI_TICKS_MAX, !t)); }
   var body = k === "vr" ? row("Rows layout", sel("Number of rows")) + row("Row size", inp("Row size", def ? OI_ROWS_BY.vr : oiI3Rows("vr"), OI_ROWS_MIN, OI_ROWS_MAX))
       + row("Volume", sel("Up/Down")) + row("Value area volume", num("70"))
-    : k === "tpo" ? row("Period", num("1") + sel(per ? "Days" : "Weeks")) + row("Block size", sel(oiDurName(oiI3Block(c)))) + size()
+    : k === "tpo" ? row("Period", sel(per ? "1 day" : "1 week")) + row("Block size", sel(oiDurName(oiI3Block(c)))) + size()
       + row("Value area percentage", num("70"))
     : k === "svp" ? row("Session", sel(per ? "Day" : "Week")) + row("Rows layout", sel("Ticks per row")) + size()
       + row("Volume", sel("Up/Down")) + row("Value area volume", num("70"))
@@ -303,7 +306,7 @@ function oiI3Dlg() {
   d.innerHTML = '<div class="i3h">' + name + '<button type="button" data-i3="set" data-k="' + k + '" aria-label="Close">'
     + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>'
     + '<div class="i3t"><span class="on">Inputs</span><span>Style</span><span>Visibility</span></div><div class="i3b">' + body + "</div>"
-    + '<div class="i3f"><button type="button" class="df" data-i3="def" data-k="' + k + '">Defaults' + OI_DD + '</button><i></i>'
+    + '<div class="i3f"><button type="button" class="df" data-i3="def" data-k="' + k + '">Defaults</button><i></i>'
     + '<button type="button" data-i3="set" data-k="' + k + '">Cancel</button><button type="button" class="ok" data-i3="ok" data-k="' + k + '">Ok</button></div>';
   el.appendChild(d); }
 function oiI3Legend() {
@@ -390,7 +393,7 @@ function oiI3Range(c) {
   //: THE TPO'S BLOCKS THE CHART'S OWN CANDLES (C7: its unit, 30 minutes at least), closed ones only (A4); no read
   if (on.tpo) { var row = oiI3Step(c, "tpo"), B = oiI3Block(c), ks = c.oiSeries.data().filter(function (k) {
       return k.time >= open && k.time + unit <= now; }).map(function (k) { return {t: k.time, o: k.open, h: k.high, l: k.low, c: k.close}; });
-    said("tpo", row > 0 ? sessions(ks, unit, function (x) { return oiTpo(x.cs, x.start, row, B); }) : {na: 1}); } }
+    said("tpo", row > 0 ? sessions(ks, unit, function (x) { return oiTpo(x.cs, x.start, row, B, unit); }) : {na: 1}); } }
 function oiInd3(c) {
   var on = oiI3On();
   if (!oiI3Count() && !c.oiI3P) return;

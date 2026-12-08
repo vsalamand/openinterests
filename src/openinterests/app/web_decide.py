@@ -1377,8 +1377,10 @@ class Desk:
         from openinterests.orders.relay import Wanted
         from openinterests.execution import margin as mg
         q = fig.get("quote") or {}
-        at = Decimal(str(q["limit_px"])) if q.get("limit_px") else Decimal(str(price))
         lev = q.get("leverage") or fig.get("lev")
+        #: AT THE PRICE THE SERVER JUDGES THE SIZE AT (adversarial review of 9661b0df, 2): the quote's limit, else the
+        #: limit the quote would take (`sizing.entry_limit`: a Market long 0.2 % over the ask, a short under the bid), read
+        #: by the quote's attempt or here — never the page's price, which a Market's limit is above
         free = seen.get("free")
         if free is None and self._signed() and lev:
             try:
@@ -1387,20 +1389,26 @@ class Desk:
                 raise
             except Exception:                               # noqa: BLE001 — unread: no gauge, never a guess
                 free = None
-        if free is None or not lev or at <= 0:
+        if free is None or not lev:
+            return fig
+        at = (Decimal(str(q["limit_px"])) if q.get("limit_px") else seen["at"] if seen.get("at")
+              else self._entry_at(coin, rec, szd))
+        if at is None or at <= 0:
             return fig
         root = Path(self.service._momentum)
-        top, by, tip = None, None, None
+        top, by, tip, auto = None, None, None, False
         if rec.get("stop"):
             unforced = profile.attach(root, recs.as_plan({k: v for k, v in rec.items()
                                                           if k not in ("forced_risk_usd", "forced_qty")}))
             top, by = sizing.size_by(unforced, at, szd)
             if top is not None:
+                #: THE PROFILE'S OWN SIZE: a size cleared is sized again to it at each quote (`size_max_auto`)
+                auto = True
                 b = unforced.get("risk_budget") or {}
                 tip = (f"max loss ${Decimal(str(b['usd'])):,.2f} at this stop" if by == sizing.BY_RISK
                        else f"daily target ${Decimal(str(b['daily_target_usd'])):,.2f}" if by == sizing.BY_DAILY
                        else f"trading capital {profile.money(Decimal(str(fig['cap'])))}")
-            elif fig.get("no_risk") is False:
+            elif unforced.get("risk_unset") != profile.NO_RISK:
                 return fig                                  # under the minimum, or no price above the stop: none
         if top is None and fig.get("cap"):
             #: WITHOUT A STOP, OR NO MAX LOSS SET: a size typed, the trading capital its one bound (`_typed_size`)
@@ -1408,13 +1416,48 @@ class Desk:
             by, tip = sizing.BY_CAPITAL, f"trading capital {profile.money(Decimal(str(fig['cap'])))}"
         room = sizing.floor_size(Decimal(str(free)) * mg.HEADROOM * int(lev) / at, szd) if free > 0 else Decimal(0)
         if top is None or room < top:
-            top, by = room, "margin"
+            top, by, auto = room, "margin", False
             tip = f"available ${Decimal(str(free)).quantize(Decimal('0.01'), rounding='ROUND_FLOOR'):,} at {int(lev)}×"
         if top <= 0:
             return fig
         qty = Decimal(str(fig["qty"])) if fig.get("qty") else Decimal(0)
         pct = min(100, int((qty * 100 / top).to_integral_value(rounding="ROUND_HALF_UP")))
-        return dict(fig, size_max=f"{top.normalize():f}", size_max_by=by, size_max_tip=f"100%: {tip}", size_pct=pct)
+        return dict(fig, size_max=f"{top.normalize():f}", size_max_by=by, size_max_tip=f"100%: {tip}", size_pct=pct,
+                    size_max_auto=auto)
+
+    def _entry_at(self, coin, rec: dict, szd: int) -> "Decimal | None":
+        """THE LIMIT A QUOTE OF THIS TICKET WOULD TAKE NOW (`quotes.quote`): a prepared limit's own price; a Market's
+        `sizing.entry_limit` over the ask read now (a short's `short_entry_limit` under the bid), never past its sheet's
+        limit; None when it cannot be read — no gauge, never a 100 % at another price."""
+        from openinterests.ideas import recommendations as recs
+        from openinterests.notify import recommendations as rt
+        from openinterests.orders import sizing
+        from openinterests.orders.relay import Wanted
+        account = self._account()
+        if not account:
+            return None
+        try:
+            fiche, _why = rt.prepared_sheet(rec, 0, int(self.clock()), account=account, sz_decimals=szd,
+                                            root=Path(self.service._momentum))
+            if fiche is None:
+                return None
+            if fiche.get("tif"):
+                return Decimal(str(fiche["limit_px"]))
+            short = sizing.is_short(recs.as_plan(rec))
+            levels = self.service._read_testnet({"type": "l2Book", "coin": coin})["levels"]
+            book = Decimal(str(levels[0][0]["px"] if short else levels[1][0]["px"]))
+            return self._limit_of(book, szd, fiche["limit_px"], short)
+        except Wanted:
+            raise
+        except Exception:                                   # noqa: BLE001 — unread: no gauge, never a guess
+            return None
+
+    @staticmethod
+    def _limit_of(book, szd: int, limit_px, short: bool) -> "Decimal | None":
+        """`quotes.quote`'s limit at `book`, as it computes it."""
+        from openinterests.orders import sizing
+        lim = (sizing.short_entry_limit(book, szd, limit_px) if short else sizing.entry_limit(book, szd, limit_px))
+        return None if lim is None else Decimal(str(lim))
 
     #: THE QUOTES THE BLOCK SHOWED, by coin, kept a little while: one press sends the one it names (§0octies)
     SHOWN_KEPT_MS, SHOWN_KEPT_N = 120_000, 16
@@ -1459,7 +1502,7 @@ class Desk:
         from openinterests.ideas import recommendations as recs
         from openinterests.notify import recommendations as rt
         from openinterests.account import profile
-        from openinterests.orders import quotes
+        from openinterests.orders import quotes, sizing
         root = Path(self.service._momentum)
         now_ms = int(self.clock() * 1000)
         #: NO REASON DROPPED (scene S-A, 2026-11-19: the sheet's « under Hyperliquid's minimum » was, and « Place
@@ -1494,6 +1537,9 @@ class Desk:
             book, szd, top, free = got
             if seen is not None:
                 seen["free"] = free
+                #: THE LIMIT THIS QUOTE TAKES, for the gauge's 100 % when the quote is refused (`_gauge`)
+                seen["at"] = (Decimal(str(fiche["limit_px"])) if fiche.get("tif")
+                              else self._limit_of(book, szd, fiche["limit_px"], sizing.is_short(plan)))
             q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
                                    max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"))
         except Exception:                                   # noqa: BLE001 — no quote, nothing kept, nothing sent

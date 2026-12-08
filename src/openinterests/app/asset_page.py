@@ -388,7 +388,8 @@ def size_gauge(fig: dict, d: dict, state: dict) -> str:
     pct = int(fig.get("size_pct") or 0)
     marks = "".join(f'<b class="sgk{" on" if pct >= k else ""}" style="left:{k}%"></b>' for k in (25, 50, 75, 100))
     coin = ui.short(state["coin"])
-    return (f'<div class="sgz" data-smax="{h(top)}" data-sby="{h(fig.get("size_max_by") or "")}">'
+    auto = ' data-sauto="1"' if fig.get("size_max_auto") else ""
+    return (f'<div class="sgz" data-smax="{h(top)}" data-sby="{h(fig.get("size_max_by") or "")}"{auto}>'
             f'<div class="sgt" style="--p:{pct}%"><i class="sgf"></i>{marks}<span class="sgh"></span>'
             f'<input type="range" class="sgr" min="0" max="100" step="1" value="{pct}" '
             f'aria-label="Size, share of the largest accepted" aria-valuetext="{pct}% · max {h(top)} {h(coin)}"></div>'
@@ -565,7 +566,9 @@ def prepare_panel(state: dict) -> str:
     #: stop, on le voit »): its amount is the risk, size × distance, following the size as it is typed (`data-rv`); a
     #: click opens the Risk sheet (Portfolio mandate rev. 3 §1.6). A RISK CONFIRMED THE TRADING CAPITAL LOWERS AT THIS
     #: QUOTE (adversarial review of 8f3b0595, 3): « · max » beside it, why behind the Stop's ⓘ
-    tips = [f'Max at this stop: trading capital {fig["capped"]}' if fig.get("capped") else "",
+    #: A SIGNED LIMIT'S ONE UNCOVERED CASE (UX-B1 05), behind the Stop's ⓘ since its Order line left (framing 88 §6)
+    tips = [LIMIT_TIP if limit and signed else "",
+            f'Max at this stop: trading capital {fig["capped"]}' if fig.get("capped") else "",
             IDEA_STOP_TIP if idea_end else "",
             #: A MARKET'S QUOTED RISK IS ITS BOUND, AT THE QUOTE'S LIMIT (`quotes`: the book + 0.2 %) — no estimate to
             #: say; a limit's at the price it already reaches is one
@@ -1766,7 +1769,7 @@ function sgSet(pc){var g=P.querySelector(".sgz"),i=document.getElementById("oisz
   else i.value=u>BigInt(0)?ds(u,k):"";
   szShow(i);sgDraw(g,pc);}
 function sgKeep(pc){var g=P.querySelector(".sgz"),i=document.getElementById("oiszi");if(!g||!i)return;
-  if(pc>=100&&g.dataset.sby!=="margin"&&P.querySelector('[data-row="stop"] .eb[data-menu="stop"]'))return post({size:"",risk:""});
+  if(pc>=100&&g.dataset.sauto==="1")return post({size:"",risk:""});
   var q=szq(i);if(q===null||q<=BigInt(0)){if(i.dataset.v0)post({size:""});return;}
   var s=ds(q,szk(i));if(s!==i.dataset.v0)post({size:s});}
 document.addEventListener("input",function(e){var t=e.target;if(t&&t.classList&&t.classList.contains("sgr")&&P.contains(t))sgSet(+t.value);});
@@ -2965,9 +2968,9 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .i3d .i3r label{color:var(--oi-sub)}.i3d .i3c{display:flex;gap:6px}
 .i3d .i3i{min-width:96px;width:auto;white-space:nowrap;height:30px;box-sizing:border-box;padding:0 10px;display:inline-flex;align-items:center;justify-content:space-between;
  gap:8px;border:1px solid var(--oi-line2);border-radius:6px;background:var(--oi-bg);color:var(--oi-text);font:inherit;
- font-variant-numeric:tabular-nums}.i3d input.i3i{width:96px}.i3d span.i3i:first-child:not(:last-child){min-width:56px;width:56px}
+ font-variant-numeric:tabular-nums}.i3d input.i3i{width:96px}
 .i3d input.i3i:focus,.i3d select.i3i:focus{outline:none;border-color:var(--oi-blue)}.i3d .i3i:disabled{color:var(--oi-dim);border-color:var(--oi-line)}
-.i3d .i3i b{font-weight:400;color:var(--oi-sub);display:inline-flex}
+.i3d .i3v{color:var(--oi-text);font-variant-numeric:tabular-nums}
 .i3d .i3f{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--oi-line)}.i3d .i3f i{flex:1}
 .i3d .i3f button{height:32px;display:inline-flex;align-items:center;gap:4px;padding:0 14px;border-radius:6px;border:1px solid var(--oi-line2);
  background:none;color:var(--oi-text);font:inherit;cursor:pointer}

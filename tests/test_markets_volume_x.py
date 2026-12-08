@@ -90,6 +90,34 @@ def test_c13_the_spot_volume_against_its_usual_the_same_rule_on_binance_spot_s_h
     assert "spot_volume_x" not in got and why["spot_volume_x|1h"]
 
 
+def test_the_spot_s_daily_candles_are_read_once_a_utc_day_per_market(tmp_path):
+    """The review of 9661b0df: one Binance request more per market (1.1 s measured) at every hourly pass, already at 54
+    of its 59 minutes — the Daily candles read at a market's first pass of the day, kept until the next; a read that
+    fails kept never; the hours read at every pass."""
+    end = MONDAY + 9 * DAY + 15 * H + 30 * 60_000
+    asked = []
+
+    def rows(coin, iv, start, stop):
+        asked.append((coin, iv, stop // DAY))
+        if coin == "BAD":
+            raise binance.Unavailable("Binance spot BADUSDT klines not served (OSError)")
+        return {stop // DAY * DAY - DAY: (D(0), D("12.5"), D(0))}
+    read = mf.spot_daily_kept(tmp_path, rows)
+    for t in (end, end + H, end + 2 * H):
+        assert read("AVAX", "1d", t - 92 * DAY, t) == {end // DAY * DAY - DAY: (D(0), D("12.5"), D(0))}
+        read("AVAX", "1h", t - 15 * DAY, t)
+    assert [a for a in asked if a[1] == "1d"] == [("AVAX", "1d", end // DAY)]
+    assert len([a for a in asked if a[1] == "1h"]) == 3
+    #: THE NEXT UTC DAY, READ AGAIN
+    read("AVAX", "1d", end + DAY - 92 * DAY, end + DAY)
+    assert asked[-1] == ("AVAX", "1d", end // DAY + 1)
+    #: A FAILED READ, NEVER KEPT
+    for _ in range(2):
+        with pytest.raises(binance.Unavailable):
+            read("BAD", "1d", end - 92 * DAY, end)
+    assert [a[0] for a in asked].count("BAD") == 2
+
+
 def test_an_hour_twice_as_busy_as_its_usual_is_two_and_its_window_weighs_it():
     end = MONDAY + 9 * DAY + 15 * H + 30 * 60_000                 # a Wednesday, 15:30 UTC
     last = end // H * H - H

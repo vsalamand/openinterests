@@ -14,9 +14,10 @@ from decimal import Decimal as D
 
 import pytest
 
+from openinterests.account import profile
 from openinterests.orders import manual, sizing
 from tests.test_asset_page import Served, browser, text  # noqa: F401 — the browser fixture
-from tests.test_portfolio_trade_block import prepared
+from tests.test_portfolio_trade_block import T, prepared
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
@@ -128,4 +129,78 @@ def test_the_gauge_types_the_size_the_risk_follows_and_100_gives_the_profile_s_s
     p.click('#oiprep [data-row="stop"] .rkhat')
     p.wait_for_selector(".cpop .rkgo")
     assert p.input_value("#oirk") == "100.00"
+    srv.server.shutdown()
+
+
+def _market(tmp_path, monkeypatch, *, free=None):
+    """A Market long on AVAX (ask 10.5, the quote's limit 10.521), its stop at 10, a size typed the quote refuses."""
+    s = prepared(tmp_path, monkeypatch, vol=None)
+    if free is not None:
+        real = s.desk.service.quote_inputs
+
+        def poor(coin, plan, read, **k):
+            got = real(coin, plan, read, **k)
+            return got if isinstance(got, str) else (*got[:3], D(free))
+        monkeypatch.setattr(s.desk.service, "quote_inputs", poor)
+    s.desk.prepare("AVAX", {"kind": "market"})
+    s.desk.prepare("AVAX", {"size": "100"})
+    return s
+
+
+def test_a_market_s_100_at_the_margin_is_a_size_the_quote_accepts(tmp_path, monkeypatch, sdk_types):
+    """Adversarial review of 9661b0df, 2: no quote (100 AVAX does not fit $50 at 10×), the 100 % at the limit the quote
+    takes (the ask + 0.2 %, 10.521), not at the page's price: 50 × 0.98 × 10 ÷ 10.521 → 46.57 AVAX, which the margin
+    accepts; at 10.5 it was 46.66, which it refused (« does not cover »)."""
+    s = _market(tmp_path, monkeypatch, free="50")
+    fig = s.desk.asset("AVAX")["figures"]
+    assert not fig.get("quote") and fig["size_max_by"] == "margin"
+    s.desk.prepare("AVAX", {"size": fig["size_max"]})
+    st = s.desk.asset("AVAX")
+    assert st["figures"].get("quote") and not st.get("why"), (fig["size_max"], st.get("why"))
+
+
+def test_a_market_s_100_at_the_trading_capital_is_a_size_the_quote_accepts(tmp_path, monkeypatch, sdk_types):
+    """Adversarial review of 9661b0df, 2: a $300 trading capital, its max loss $100: no quote (100 AVAX is over $300), the
+    100 % the capital at the quote's limit, 300 ÷ 10.521 → 28.51 AVAX — never « Max $300 » (300 ÷ 10.5 gave 28.57)."""
+    s = _market(tmp_path, monkeypatch)
+    profile.write_profile(s.root, "300", at_ms=T)
+    profile.write_risk(s.root, "usd", "100", at_ms=T)
+    assert not s.desk.asset("AVAX")["figures"].get("quote")
+    #: THE GAUGE AS A SIGNED TICKET COMPUTES IT, ITS FREE MARGIN READ ($1,000): the unsigned scene reads none without a
+    #: quote; the 100 % at the limit the quote would take, its book read now
+    rec = manual.build(coin="AVAX", direction="long", entry={"kind": "market", "price": "10.5"}, stop="10",
+                       target="12", now_ms=int(s.desk.clock() * 1000))
+    fig = s.desk._gauge("AVAX", {"lev": 10, "cap": "300"}, rec, D("10.5"), 2, {"free": D("1000")})
+    assert fig["size_max_by"] == sizing.BY_CAPITAL
+    s.desk.prepare("AVAX", {"size": fig["size_max"]})
+    st = s.desk.asset("AVAX")
+    assert st["figures"].get("quote") and not st.get("why"), (fig["size_max"], st.get("why"))
+
+
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [1280])
+def test_without_a_max_loss_the_gauge_s_100_types_the_trading_capital_s_size_and_quotes_it(tmp_path, monkeypatch,
+                                                                                           sdk_types, browser, width):
+    """Adversarial review of 9661b0df, 1: a trading capital of $10,000 and no max loss per trade, a stop set, a size
+    typed: the 100 % the capital's, 10,000 ÷ 10.2 → 980.39 AVAX. Released there, that size is typed and quoted — never the
+    size cleared, which no max loss can size again (« Risk not set », no quote)."""
+    s = prepared(tmp_path, monkeypatch, vol=None)
+    profile.update(s.root, {"risk": None, "risk_at": None})
+    real = s.desk.service.quote_inputs
+
+    def rich(coin, plan, read, **k):                          # the margin never the bound: $10,000 free
+        got = real(coin, plan, read, **k)
+        return got if isinstance(got, str) else (*got[:3], D("10000"))
+    monkeypatch.setattr(s.desk.service, "quote_inputs", rich)
+    s.desk.prepare("AVAX", {"size": "100"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": width, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_selector("#oiprep .sgr")
+    assert p.get_attribute("#oiprep .sgz", "data-smax") == "980.39"
+    _range(p, 100, release=True)
+    p.wait_for_function("() => document.getElementById('oiszi').dataset.v0 === '980.39'", timeout=10_000)
+    assert manual.draft(s.root, "AVAX").get("size") == "980.39"
+    assert s.desk.asset("AVAX")["figures"].get("quote") and p.is_enabled('[data-go="place"]')
     srv.server.shutdown()
