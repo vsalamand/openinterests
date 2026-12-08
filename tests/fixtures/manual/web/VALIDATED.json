@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "36da7424d196021b00e025fc07a455c9a6983a01a7fbd49c55f0e98011bc8ad2",
-  "asset-empty": "36da7424d196021b00e025fc07a455c9a6983a01a7fbd49c55f0e98011bc8ad2",
-  "asset-history": "c4ec2c5a8016c468fb68a634fa56595bbfa02cefb9fee6dd2d876130e03ee9b0",
-  "asset-order-on-the-book": "7cb801bcc754026f0d7d8796d744859ffac0525d3a9d797daa73822c73f7c4cb",
-  "asset-position": "55a915c2cbd9ba7bc7ce1f83726e9851219ddef6ae437bc7c984b9bc867e5564",
-  "asset-prepared": "36da7424d196021b00e025fc07a455c9a6983a01a7fbd49c55f0e98011bc8ad2",
-  "asset-signal-ready": "bed3d5f22974b4044ba17ab56a627cb6c7a1835939d24c56c35646e30160e72b",
-  "asset-signal-watching": "2c24b29b1888b2a8f68be510b69f6dea9777def624df9bc10373931e0cc1017f"
+  "asset-confirm": "39bbf621897186c1bc95f50be6394139866f85e97358075a3cfe4d55173431a2",
+  "asset-empty": "39bbf621897186c1bc95f50be6394139866f85e97358075a3cfe4d55173431a2",
+  "asset-history": "a81cde072eeb8a80336bd9b091981e2a7cf265c81e1a6fe40cd82976b7400afd",
+  "asset-order-on-the-book": "9ad4a7b4aa51c03e8df1ae42e60f73f2bfb21899d45bdd52dcfc629915171142",
+  "asset-position": "007fdece9540712d2f3a77d8ff6a83a79737c40c073e5660787ae241a4985cde",
+  "asset-prepared": "39bbf621897186c1bc95f50be6394139866f85e97358075a3cfe4d55173431a2",
+  "asset-signal-ready": "542f1cea194188a38455aadeefe0299cd44b0e14fdda54f2faf8a59f67fb1fa3",
+  "asset-signal-watching": "071a140e43dd3ac64e56faad382834b37bd45806acab3462b17a6c3c43f0ac50"
  },
  "validated": {
   "by": "Vincent",
@@ -891,6 +891,24 @@
   ],
   "from": "88 correctifs C1-C16 after reviews, maquettes v8c, page https://claude.ai/artifact/683eBB4bJfowEcyyth2jVt",
   "head": "4b30a9b626844cb70107be35475e5ff3fb7338df",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-lot5-volets": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« j'ai dit ok pour le lot 5 »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing 88 lot 5, mock-ups v9b (88-page-actif-decision/maquettes/v9b-volets*), page https://claude.ai/artifact/4S4VVTDeD2QoTfwrNTejrE",
+  "head": "f440914d6f31a19a00f22ec0a968344dec2589e3",
   "status": "validated by Vincent, 2026-12-08"
  }
 }
