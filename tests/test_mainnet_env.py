@@ -708,6 +708,9 @@ case "$*" in
   *cat-file*) exit "${FAKE_NO_COMMIT:-0}" ;;
   *archive*) out=""; prev=""; for a in "$@"; do [ "$prev" = -o ] && out="$a"; prev="$a"; done
              cd "$FAKE_TREE" && tar -c -f "$out" . ;;
+  *rev-parse*) [ -n "$FAKE_TREE_OF" ] && echo "$FAKE_TREE_OF" ;;
+  *" show "*) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/capital-paths.txt" ;;
+  *" diff "*) printf '%b' "${FAKE_DIFF:-}" ;;
 esac
 '''
 
@@ -1738,6 +1741,52 @@ def test_replace_needs_a_release_served_and_another_commit(box):
     _record(box.path / "metc", SHA)
     assert "already the served release" in box.run("replace", SHA).stderr
     assert box.run("replace", "main").returncode == 1
+
+
+# -- a local record, for a diff without capital (framing 89-livraison-continue, Vincent 2026-12-08: « je ne veux pas
+# qu'on fasse des preuves complètes à chaque fois ») ---------------------------------------------------------------------
+
+TREE2 = "e" * 40
+
+
+def _local_record(metc, sha, tree=TREE2):
+    """THE LOCAL RECORD, AS `scripts/deliver.py` WRITES IT: the merge commit and its tree, no run."""
+    (metc / "proofs").mkdir(exist_ok=True)
+    (metc / "proofs" / f"{sha}.json").write_text(json.dumps({"commit": sha, "workflow": "local", "tree": tree}))
+
+
+def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares_the_capital(box):
+    _served_a(box)
+    _local_record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_TREE_OF=TREE2, FAKE_DIFF="src/openinterests/app/pages.py\\ndocs/PILOTAGE.md\\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"ok       proof: local record of {SHA2[:8]}, tree {TREE2[:12]}" in done.stdout
+    assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
+
+
+@pytest.mark.parametrize("more, why", [
+    ({"FAKE_TREE_OF": "f" * 40, "FAKE_DIFF": "docs/x.md\\n"}, "a full proof (browser-nightly.yml) is required"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\nsrc/openinterests/orders/place.py\\n"},
+     "touches the capital (src/openinterests/orders/place.py"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "deploy/mainnet-env.sh\\n"}, "touches the capital (deploy/mainnet-env.sh"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "pyproject.toml\\n"}, "touches the capital (pyproject.toml"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_LIST": "1"}, "lists no capital path"),
+])
+def test_replace_refuses_a_local_record_whose_tree_differs_or_whose_diff_touches_the_capital(box, more, why):
+    _served_a(box)
+    _local_record(box.path / "metc", SHA2)
+    before = _units_state(box)
+    done = box.run("replace", SHA2, **more)
+    assert done.returncode == 1 and "no proof" in done.stderr and why in done.stderr, done.stdout + done.stderr
+    assert "full proof" in done.stderr
+    assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))] and _units_state(box) == before
+
+
+def test_a_local_record_without_a_release_served_is_refused(box):
+    _local_record(box.path / "metc", SHA)
+    done = box.run("prepare", SHA, FAKE_TREE_OF=TREE2)
+    assert done.returncode == 1 and "no release served here" in done.stderr, done.stdout + done.stderr
+    assert not (box.path / "srv" / "releases" / SHA).exists()
 
 
 @pytest.mark.parametrize("verb", [("replace", SHA2), ("apply", SHA2), ("rollback",), ("check",), ("landing", SHA2),

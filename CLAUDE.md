@@ -51,7 +51,7 @@ Ce qui l'applique, sans dépendre de ce texte :
 - règles `ask` : la machine éphémère payante, le budget GitHub ; `scripts/mainnet_guard.py` : seulement une action
   destructrice sur Mainnet — données effacées, service arrêté ou relancé, GO, interrupteur ou clé écrits, secret lu, commit hors `main` (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de ») — et, fermé par défaut (2026-12-01), du code inline que le garde ne sait pas lire, un programme inconnu sur les dossiers de Mainnet ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
 - `scripts/merge_when_green.sh <n> --proof <fichier>`, seul chemin d'une fusion, tel que `main` l'a, retient une PR qui touche la colonne de
-  droite ; `--ratified "<ses mots>" --ratified-head <la tête vue>` la libère, sur ses mots dans la conversation ;
+  droite ; `--ratified "<ses mots>" --framing <NN-dossier>` la libère, sur ses mots dans la conversation qui valident le cadrage et les maquettes de ce dossier d'`openinterests-reviews`, cité par la ligne « Framing. » de la PR, pour toutes les PR du chantier, sans tête (cadrage 89, 2026-12-08) ; Mainnet accepte une fiche locale (commit, arbre, reçu local) si le diff depuis le commit servi épargne le capital (`deploy/capital-paths.txt`), sinon la preuve complète, lancée par `scripts/deliver.py` seul (`scripts/proof_dispatch_guard.py`) et chaque lundi sur `main` ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
 
 GitHub réserve les fusions dans `main` à l’App dédiée. Chief contrôle seul son jeton et le garde sérialise ses appels

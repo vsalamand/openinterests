@@ -53,6 +53,23 @@ def test_the_session_hears_yesterday_and_today(monkeypatch):
     assert "merged:>=2026-11-26" in calls[0]
 
 
+def test_a_red_weekly_full_proof_is_said_at_the_session_s_start(monkeypatch):
+    """Framing 89-livraison-continue (Vincent, 2026-12-08): the weekly net on main blocks nothing; a red is said in the
+    day's summary; a green or a running one says nothing."""
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+
+    def answering(weekly):
+        def run(cmd, **kw):
+            return Got(json.dumps(weekly if "schedule" in cmd else PRS))
+        return run
+    red = [{"databaseId": 501, "status": "completed", "conclusion": "failure", "headSha": "ab" * 20,
+            "createdAt": "2026-12-07T03:00:00Z"}]
+    out = D.said(dt.date(2026, 11, 27), answering(red))
+    assert "Weekly full proof RED" in out and "run 501 on abababab" in out and "gh run view 501 --log-failed" in out
+    for calm in ([dict(red[0], conclusion="success")], [dict(red[0], status="in_progress", conclusion="")], []):
+        assert "Weekly full proof" not in D.said(dt.date(2026, 11, 27), answering(calm))
+
+
 def test_github_unread_is_said_never_an_empty_day(monkeypatch, capsys):
     monkeypatch.setattr(D.subprocess, "run", lambda *a, **k: Got("", 1))
     assert D.main(["--day", "2026-11-26"]) == 2 and "could not be read" in capsys.readouterr().out

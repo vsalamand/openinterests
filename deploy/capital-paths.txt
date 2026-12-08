@@ -1,0 +1,27 @@
+# THE CAPITAL'S PATHS (framing 89-livraison-continue, validated by Vincent 2026-12-08): a commit whose diff from the
+# commit served on Mainnet changes a path starting with one of these lines needs the full proof (browser-nightly.yml);
+# any other is installed on the local receipt of its tree. One prefix a line; `#` opens a comment.
+# Read by deploy/mainnet-env.sh (`proof_holds`, from the SERVED commit's copy of this file, never the candidate's) and by
+# scripts/deliver.py (the same copy), so that a change of this list is judged by the list in force.
+#
+# The orders, their execution, the account
+src/openinterests/orders/
+src/openinterests/execution/
+src/openinterests/account/
+# The capital contract
+docs/CONTRAT-CAPITAL.md
+# Signature and keys: the signer and the wallet, the approval chain, the keys' scripts
+scripts/signer/
+scripts/wallet/
+scripts/machine/signer_server.py
+scripts/machine/approval.py
+scripts/machine/ssh_keys.py
+scripts/machine/momentum_testnet_key.sh
+scripts/backup_key.py
+src/openinterests/app/wallet.py
+# What installs and runs Mainnet (deploy/requirements.txt, its pinned libraries, included)
+deploy/
+# The dependencies
+pyproject.toml
+uv.lock
+requirements

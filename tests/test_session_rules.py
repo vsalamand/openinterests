@@ -92,6 +92,19 @@ def test_the_session_no_longer_repeats_what_claude_code_loads_itself(monkeypatch
     assert "Décider et avancer" in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
 
 
+def test_each_session_hears_the_delivery_rule_in_force(monkeypatch, capsys):
+    """Framing 89-livraison-continue (Vincent, 2026-12-08: « je ne veux pas que ces regles soient seulement dans ta
+    mémoire »): his words on a framing hold for the work; the full proof only on capital, and weekly."""
+    import actions_minutes
+    import daily_digest
+    monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({}, True))
+    monkeypatch.setattr(daily_digest, "said", lambda: "DIGEST")
+    monkeypatch.setattr(sr, "ratified_open", lambda: "REMINDER")
+    sr.main([str(ROOT)])
+    out = capsys.readouterr().out
+    assert "--framing" in out and "no head" in out and "touches the capital" in out and "weekly" in out
+
+
 def test_the_day_s_digest_unread_is_said_never_a_failure(monkeypatch, capsys):
     import actions_minutes
     import daily_digest

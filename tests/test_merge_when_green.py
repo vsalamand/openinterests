@@ -210,15 +210,45 @@ def test_after_two_passes_the_builder_s_triage_stands_for_the_approval(attempt):
         assert (attempt.invoke()[0] == 0) is merged, review
 
 
-def test_reserved_path_requires_ratification_on_the_reviewed_head(attempt, monkeypatch):
+FOLDER = "89-livraison-continue"
+
+
+def test_a_reserved_path_merges_on_his_words_and_the_framing_they_validate_without_a_head(attempt, monkeypatch, capsys):
+    """Framing 89-livraison-continue (Vincent, 2026-12-08: « je ne veux pas avoir à ratifier chaque PR. Je veux juste
+    qu'on valide le cadrage et les maquettes ensemble »): his words and the folder they validate, cited by the PR's
+    **Framing.**, release a PR of his column; no head is named, one given is ignored."""
+    path = "scripts/merge_guard.py"
+    monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
+    (attempt.stamps / TREE).write_text(json.dumps(receipt(syntax=[path])))
+    data = proposal(path)
+    data["body"] += ("\n\n**Review.** An independent reviewer examined the full patch."
+                     f"\n\n**Framing.** openinterests-reviews/{FOLDER}, validated by Vincent on 2026-12-08.")
+    words = ("--ratified", "« ok pour tes recommandations »")
+    assert attempt.invoke(fake_github(data), options=(*words, "--framing", FOLDER))[0] == 0
+    assert f"ratified by Vincent on the framing {FOLDER}" in capsys.readouterr().out
+    assert attempt.invoke(fake_github(data), options=(*words, "--framing", FOLDER, "--ratified-head", BASE))[0] == 0
+
+
+@pytest.mark.parametrize("options, cited", [
+    ((), True),                                                                         # no words, no folder
+    (("--ratified", "ok"), True),                                                       # words without a folder
+    (("--framing", FOLDER), True),                                                      # a folder without words
+    (("--ratified", "ok", "--ratified-head", HEAD), True),                              # the old rule: a head, no folder
+    (("--ratified", "ok", "--framing", FOLDER), False),                                 # the PR does not cite it
+    (("--ratified", "ok", "--framing", "90-another-work"), True),                       # another folder than cited
+    (("--ratified", "ok", "--framing", "../89-livraison-continue"), True),              # not a folder's name
+    (("--ratified", "  ", "--framing", FOLDER), True),                                  # empty words
+])
+def test_a_reserved_path_without_his_words_or_without_the_framing_cited_stays_held(attempt, monkeypatch, options,
+                                                                                    cited):
     path = "scripts/merge_guard.py"
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
     (attempt.stamps / TREE).write_text(json.dumps(receipt(syntax=[path])))
     data = proposal(path)
     data["body"] += "\n\n**Review.** An independent reviewer examined the full patch."
-    assert attempt.invoke(fake_github(data)) == (1, [])
-    assert attempt.invoke(fake_github(data), options=("--ratified", "approved", "--ratified-head", BASE)) == (1, [])
-    assert attempt.invoke(fake_github(data), options=("--ratified", "approved", "--ratified-head", HEAD))[0] == 0
+    if cited:
+        data["body"] += f"\n\n**Framing.** openinterests-reviews/{FOLDER}, validated by Vincent on 2026-12-08."
+    assert attempt.invoke(fake_github(data), options=options) == (1, [])
 
 
 # -- no merge without a green receipt of the head's exact tree on the reviewed base (adversarial review of the plan of

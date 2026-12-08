@@ -398,3 +398,54 @@ def test_a_fix_says_its_cause_and_a_new_source_its_framing_at_merge():
     assert "Framing" in pr_says.needed(["src/openinterests/market/new_source.py"], files=added)
     merge = (ROOT / "scripts" / "merge_guard.py").read_text(encoding="utf-8")
     assert '"--lineage", str(lineage), "--files-json", str(files_json)' in merge
+
+
+# --------------------------------------------------------------- continuous delivery (framing 89-livraison-continue)
+# Vincent, 2026-12-08: « je ne veux pas que ces regles soient seulement dans ta mémoire. Elles doivent etre appliquées
+# automatiquement. Par un hook si nécessaire »: each mechanism of the framing, held here so that none disappears.
+
+def test_his_words_on_a_framing_release_his_column_without_a_head():
+    """The merge guard asks his words AND the folder of openinterests-reviews they validate, cited by the PR's
+    **Framing.** (pr_says judges it), never a head."""
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import merge_guard
+    import pr_says
+    merge = (ROOT / "scripts" / "merge_guard.py").read_text(encoding="utf-8")
+    assert "require(args.ratified and args.framing," in merge and 'framing = ["--framing", args.framing]' in merge
+    assert "args.ratified_head == head" not in merge
+    assert merge_guard.FRAMING.fullmatch("89-livraison-continue") and not merge_guard.FRAMING.fullmatch("../89-x")
+    body = "**Framing.** openinterests-reviews/89-livraison-continue, validated."
+    assert pr_says.missing(body, ["scripts/x.py"], framing="89-livraison-continue") == ["Result", "Risk", "Proof",
+                                                                                         "Review"]
+    assert "Framing" in pr_says.missing(body, ["scripts/x.py"], framing="90-another")
+
+
+def test_mainnet_accepts_a_local_record_only_without_capital_since_the_served_commit():
+    """deploy/mainnet-env.sh: a record `"workflow": "local"` holds only when the clone reads its tree and the diff from
+    the served commit touches no path of the capital, as the SERVED commit lists them."""
+    env = (ROOT / "deploy" / "mainnet-env.sh").read_text(encoding="utf-8")
+    assert 'r.get("workflow") == "local"' in env and 'local_holds "$sha"' in env
+    assert 'rev-parse --verify -q "$sha^{tree}"' in env and 'show "$served:$CAPITAL_LIST"' in env
+    assert 'hit=$(capital_hits "$list" "$changed")' in env and 'CAPITAL_LIST="deploy/capital-paths.txt"' in env
+    listed = (ROOT / "deploy" / "capital-paths.txt").read_text(encoding="utf-8").split("\n")
+    assert {"src/openinterests/orders/", "src/openinterests/execution/", "src/openinterests/account/",
+            "docs/CONTRAT-CAPITAL.md", "deploy/", "pyproject.toml", "scripts/signer/", "scripts/wallet/"} <= set(listed)
+
+
+def test_deliver_chooses_the_proof_by_the_capital_touched():
+    deliver = (ROOT / "scripts" / "deliver.py").read_text(encoding="utf-8")
+    assert "touched, why = capital_touched(served, sha)" in deliver
+    assert "if touched == []:" in deliver and "record_local(sha, served, log, save)" in deliver
+    assert 'CAPITAL_LIST = "deploy/capital-paths.txt"' in deliver
+
+
+def test_the_full_proof_runs_weekly_and_is_never_dispatched_by_hand():
+    flow = (ROOT / ".github" / "workflows" / "browser-nightly.yml").read_text(encoding="utf-8")
+    assert '  schedule:\n    - cron: "0 3 * * 1"' in flow
+    hooks = [h for e in SETTINGS["hooks"]["PreToolUse"] if "Bash" in e.get("matcher", "").split("|") for h in e["hooks"]]
+    assert any(h["command"] == 'python3 "$CLAUDE_PROJECT_DIR/scripts/proof_dispatch_guard.py" hook' for h in hooks)
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert "scripts/proof_dispatch_guard.py" in pr_says.GATE

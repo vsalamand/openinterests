@@ -60,6 +60,16 @@ def report(root) -> str:
     return said
 
 
+#: THE DELIVERY RULE IN FORCE (framing 89-livraison-continue, Vincent 2026-12-08: « je ne veux pas que ces regles soient
+#: seulement dans ta mémoire. Elles doivent etre appliquées automatiquement »), said at each session; the merge guard,
+#: deploy/mainnet-env.sh, scripts/deliver.py and scripts/proof_dispatch_guard.py apply it
+DELIVERY = ("Delivery in force (framing 89-livraison-continue): Vincent's words on a framing and its mock-ups hold for "
+            "every PR of that work (`merge_when_green.sh <n> --proof <file> --ratified \"<his words>\" --framing "
+            "<NN-folder>`, the PR's **Framing.** citing it; no head); `scripts/deliver.py` dispatches the full proof only "
+            "when the diff from the commit Mainnet serves touches the capital (deploy/capital-paths.txt), a local record "
+            "otherwise, never by hand; the full proof runs weekly on main (Monday 03:00 UTC), a red fixed first.")
+
+
 def walked(walks: Path = WALKS) -> str:
     """THE SERVED PRODUCT AS ITS LAST DEPLOYMENT'S WALK SAW IT (Vincent, 2026-11-21: « déclencher les règles
     automatiquement à travers les sessions et les chantiers »): its commit, its age, its pages with findings — what a
@@ -114,6 +124,7 @@ def main(argv=None) -> int:
         print(report(argv[0] if argv else "."))
     except Exception as exc:                            # noqa: BLE001 — a session is never blocked by this check
         print(f"Rules in force not read ({exc}). The authority is CLAUDE.md on main.")
+    print(DELIVERY)
     try:
         print(walked())
     except Exception as exc:                            # noqa: BLE001

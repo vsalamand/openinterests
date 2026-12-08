@@ -4,7 +4,7 @@ déclencher les règles automatiquement à travers les sessions et les chantiers
 for three points — « résultat · risque · preuve » — and, « Le résumé tient dans ce qui existe », the journeys followed and the
 tools really used with their outcome. Written rules were skipped; this check makes them the merge's condition.
 
-    python3 scripts/pr_says.py BODY_FILE CHANGED_FILE [--lineage LINEAGE_FILE] [--files-json FILES_FILE]
+    python3 scripts/pr_says.py BODY_FILE CHANGED_FILE [--lineage LINEAGE_FILE] [--files-json FILES_FILE] [--framing NN-FOLDER]
 
 CHANGED_FILE: the paths the PR changes, one per line. LINEAGE_FILE: its head branch, then its commits' headlines, one
 per line. FILES_FILE: GitHub's files of the PR, one JSON object a line (`filename`, `status`, `patch`) — a line that is
@@ -29,7 +29,10 @@ Required, each a bold label followed by its words on the same paragraph (« **Re
   what was read to establish it, never « unknown » or « non prouvée » (skill `qualite` §1, « La cause avant le
   correctif »);
 - a new data source, collector or service (`--files-json`, see `new_sources`): **Framing.** — citing its framing,
-  a `CADRAGE….md` or a folder `openinterests-reviews/<NN>-…` (skill `cadrage`).
+  a `CADRAGE….md` or a folder `openinterests-reviews/<NN>-…` (skill `cadrage`);
+- a change of Vincent's column (`--framing <NN-folder>`, passed by the merge guard with his words): **Framing.**,
+  citing that very folder, the framing his words validate (framing 89-livraison-continue, Vincent 2026-12-08: « je veux
+  juste qu'on valide le cadrage et les maquettes ensemble, puis que tu livres de bout en bout sans interruption »).
 The last two after two errors (Vincent, 2026-11-28: « Il faut aussi automatiser ces réflexes dans le process. Contrôle,
 hook, je ne sais pas ce qu'il faut »): a Binance 451 taken as final without a second read built two workarounds; a
 Hyperliquid collector was reworked on a stated preference without checking it answered the data need. The same words
@@ -94,6 +97,8 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "tests/test_harness_rules.py", "scripts/session_rules.py", "scripts/presentation_check.py",
                   "scripts/local_tests_guard.py", "scripts/phase_hint.py", "scripts/brief_guard.py",
                   "scripts/push_guard.py",
+                  #: no full proof dispatched by hand (framing 89-livraison-continue, Vincent 2026-12-08)
+                  "scripts/proof_dispatch_guard.py",
                   #: two reviews of a kind per PR without capital (Vincent, 2026-12-07)
                   "scripts/review_budget.py",
                   #: no browser test for a rare case without impact (Vincent, 2026-12-07)
@@ -223,7 +228,12 @@ def fixes(lineage: list) -> bool:
     return any(FIX_BRANCH.match(n) for n in names)
 
 
-def needed(changed: list, lineage=(), files=()) -> tuple:
+def cites(words: str, framing: str) -> bool:
+    """The folder `framing` (« 89-livraison-continue ») named whole in `words`, never as a part of another name."""
+    return bool(re.search(rf"(?<![\w-]){re.escape(framing)}(?![\w-])", words or ""))
+
+
+def needed(changed: list, lineage=(), files=(), framing=None) -> tuple:
     labels = list(ALWAYS)
     if any(CODE.match(p) for p in changed):
         labels.append("Review")
@@ -235,7 +245,7 @@ def needed(changed: list, lineage=(), files=()) -> tuple:
         labels.append("Marketing review")
     if fixes(list(lineage)) and not all(DOCS.match(p) for p in changed):
         labels.append("Cause")
-    if new_sources(list(files)):
+    if new_sources(list(files)) or framing:
         labels.append("Framing")
     return tuple(labels)
 
@@ -248,15 +258,16 @@ def ux_said(words: str, changed: list) -> bool:
     return bool(UX_NONE.search(words)) and not any(PAGE_FIXTURE.match(p) for p in changed)
 
 
-def missing(body: str, changed: list, lineage=(), files=()) -> list:
+def missing(body: str, changed: list, lineage=(), files=(), framing=None) -> list:
     out = []
-    for label in needed(changed, lineage, files):
+    for label in needed(changed, lineage, files, framing):
         #: ITS WORDS UP TO A BLANK LINE, THE NEXT LABEL OR THE END (Codex review of a129f33b: labels on following lines
         #: lent their words to the empty ones before them)
         m = re.search(rf"\*\*{label}\.?\*\*\.?(.*?)(?=\n\s*\n|\n\s*\*\*[A-Z]|\Z)", body or "", re.S)
         words = re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
         if (len(words) < SAID or (label == "Cause" and not established(words))
                 or (label == "Framing" and not FRAMED.search(words))
+                or (label == "Framing" and framing and not cites(words, framing))
                 or (label == "UX review" and not ux_said(words, changed))):
             out.append(label)
     return out
@@ -278,16 +289,19 @@ def main(argv=None) -> int:
              if "--files-json" in opts else [])
     if not all(isinstance(f, dict) for f in files):
         raise ValueError("--files-json: one JSON object a line")
-    gone = missing(body, changed, lineage, files)
+    framing = opts.get("--framing")
+    gone = missing(body, changed, lineage, files, framing)
     if gone:
         print("The PR's description does not say: " + ", ".join(f"**{x}.**" for x in gone)
-              + f" — required for the paths it changes ({', '.join(needed(changed, lineage, files))}); a **Cause.** "
-              "says what was read, never an unproven one; a **Framing.** cites its CADRAGE; a **UX review.** names "
+              + f": required for the paths it changes ({', '.join(needed(changed, lineage, files, framing))}); a "
+              "**Cause.** says what was read, never an unproven one; a **Framing.** cites its CADRAGE"
+              + (f" and the folder Vincent's words validate (openinterests-reviews/{framing})" if framing else "")
+              + "; a **UX review.** names "
               "`revue-produit-ux` and its score out of five; the skill `livraison`, "
               "§3. Edit the description: the merge "
               "script judges it again.")
         return 1
-    print("The PR says " + ", ".join(needed(changed, lineage, files)) + ".")
+    print("The PR says " + ", ".join(needed(changed, lineage, files, framing)) + ".")
     return 0
 
 

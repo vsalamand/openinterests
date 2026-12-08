@@ -31,11 +31,14 @@ Les étapes 1 à 3 s'enchaînent seules : `python3 scripts/deliver.py <PR>` (ou 
 les gestes des étapes 3 et 4, lancés un à un.
 
 
-1. La preuve complète de ce commit : `python3 scripts/full_suite_green.py <sha>` sort 0 (« PROVEN »). Sinon la lancer
-   et l'attendre : `gh workflow run browser-nightly.yml --ref main -f sha=<sha>`. `tests.yml` lancé à la main ne prouve
-   pas un commit : il ne joue pas tous les tests navigateur. Une preuve rouge : sa cause lue d'abord (skill `qualite`).
-2. Sa fiche : `python3 scripts/full_suite_green.py <sha> --record`, déposée sur la machine sous
-   `/etc/openinterests-mainnet/proofs/<sha>.json` ; `deploy/mainnet-env.sh` l'exige (`proof_holds`).
+1. La preuve de ce commit, selon le risque (cadrage 89-livraison-continue, 2026-12-08), choisie par `deliver.py` sur
+   le diff depuis le commit servi : sans chemin du capital (`deploy/capital-paths.txt`), la fiche locale (commit, arbre,
+   reçu local) ; sinon la preuve complète, que `deliver.py` lance et attend, jamais à la main
+   (`scripts/proof_dispatch_guard.py`). `tests.yml` lancé à la main ne prouve pas un commit. Une preuve rouge : sa
+   cause lue d'abord (skill `qualite`).
+2. Sa fiche, déposée sur la machine sous `/etc/openinterests-mainnet/proofs/<sha>.json` ; `deploy/mainnet-env.sh`
+   l'exige (`proof_holds` : la complète toute verte, ou la locale si le clone lit le même arbre et si le diff depuis la
+   version servie épargne le capital).
 3. Le commit sur la machine : un paquet git déposé sous `/root/` (`scp … mnew:/root/`), `git -C /root/openinterests fetch -q
    /root/<nom>.bundle …`, puis `git -C /root/openinterests merge --ff-only <sha>` — sans clic (`scripts/mainnet_guard.py`).
 4. Machine déjà servie, commerce ouvert : `bash /root/openinterests/deploy/mainnet-swap.sh <sha>` — la copie du clone,

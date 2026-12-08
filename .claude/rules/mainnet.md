@@ -24,8 +24,10 @@ paths:
   ou le clone, `git` qui écrit hors `/tmp` par son option ; un texte qui cite ces commandes sans les exécuter (fichier,
   description de PR, message de commit) ne demande rien ; lectures, bascule, `mainnet-env.sh check|inspect|replace|prepare|landing`
   sur un commit de `main` et fusions passent sans clic.
-- `deploy/mainnet-env.sh` refuse un commit sans la fiche de sa preuve complète (`proof_holds`,
-  `scripts/full_suite_green.py <sha> --record`) et laisse servie la version en place quand une lecture échoue.
+- `deploy/mainnet-env.sh` refuse un commit sans la fiche de sa preuve (`proof_holds`) : la complète
+  (`scripts/full_suite_green.py <sha> --record`), ou la locale de `scripts/deliver.py` quand le diff depuis la version
+  servie ne touche aucun chemin du capital (`deploy/capital-paths.txt`) ; il laisse servie la version en place quand une
+  lecture échoue.
 - La bascule est de l'agent, la décision de commerce de Vincent : `deploy/mainnet-swap.sh` ne part que si le GO en
   vigueur nomme la version servie et que l'interrupteur (`trading.env`) est là ; il ferme le commerce, remplace, réécrit
   le seul champ `commit` du fichier GO sur la version servie, rouvre et contrôle. Ouvrir ou fermer le commerce comme

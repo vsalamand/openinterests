@@ -69,12 +69,35 @@ def digest(prs: list, runs: dict, days: list) -> str:
     return "\n".join(out)
 
 
+def weekly(run=None, timeout: float = 5) -> str:
+    """THE WEEKLY NET, SAID WHEN RED (framing 89-livraison-continue, Vincent 2026-12-08: « un rouge se corrige en
+    priorité et se dit dans le résumé du jour »): the last scheduled run of `browser-nightly.yml` on main, one line when
+    it ended other than a success; nothing when green or still running; unread, said so."""
+    got = (run or subprocess.run)(["gh", "run", "list", "--workflow", "browser-nightly.yml", "--event", "schedule",
+                                   "--branch", "main", "--limit", "1", "--json",
+                                   "databaseId,status,conclusion,headSha,createdAt"],
+                                  capture_output=True, text=True, timeout=timeout)
+    if got.returncode != 0:
+        return f"Weekly full proof: not read ({(got.stderr or 'gh failed').strip()[:120]})."
+    runs = json.loads(got.stdout or "[]")
+    if not runs or runs[0].get("status") != "completed" or runs[0].get("conclusion") == "success":
+        return ""
+    r = runs[0]
+    return (f"Weekly full proof RED, fix it first: run {r.get('databaseId')} on {str(r.get('headSha'))[:8]} "
+            f"({r.get('createdAt', '')[:10]}, {r.get('conclusion')}): `gh run view {r.get('databaseId')} --log-failed`.")
+
+
 def said(today: "dt.date | None" = None, run=None) -> str:
-    """At a session's start: yesterday and today so far."""
+    """At a session's start: yesterday and today so far, then the weekly full proof when it is red."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
     days = [today - dt.timedelta(days=1), today]
     runs = actions_minutes._load(actions_minutes.CACHE)["runs"]
-    return "The day's digest (what merged without asking, and why):\n" + digest(merged(days[0], run, timeout=5), runs, days)
+    out = "The day's digest (what merged without asking, and why):\n" + digest(merged(days[0], run, timeout=5), runs, days)
+    try:
+        red = weekly(run)
+    except Exception as exc:                                # noqa: BLE001: said, never taken for a green
+        red = f"Weekly full proof: not read ({exc})."
+    return out + ("\n" + red if red else "")
 
 
 def main(argv=None) -> int:
