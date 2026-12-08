@@ -312,11 +312,11 @@ def test_the_ticket_of_an_idea_says_until_its_end_with_its_two_infos(tmp_path, s
     end = plan["origin"]["valid_until_ms"]
     shown = datetime.fromtimestamp(end / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%a %H:%M")
     #: NO ORDER ROW (Vincent, 2026-12-08, framing 88 §6: « le type d'ordre, pas besoin d'avoir ici »; its duration shown
-    #: nowhere); the limits of its protection still behind the Stop's ⓘ
+    #: nowhere); NO ⓘ BESIDE THE STOP (framing 88, C17, « Tu mets des i partout »)
     panel = page.split('id="oiprep"')[1].split('<div class="bact">')[0]
     assert "<span>Order" not in panel and ORDER_TIP not in page and f'data-at="{end}"' not in panel
     assert shown and "Good till cancelled" not in page
-    assert ui.info(STOP_TIP) in _row(page, "Stop")
+    assert STOP_TIP not in page and 'class="oii"' not in _row(page, "Stop")
 
 
 def test_the_ticket_of_a_free_trade_has_no_order_row(tmp_path, sdk_types):
@@ -336,7 +336,7 @@ def test_the_end_s_day_is_said_only_when_it_is_not_today():
 @pytest.mark.render
 @pytest.mark.parametrize("width", [1280, 400])
 @pytest.mark.journey
-def test_the_idea_ticket_s_rows_hold_on_one_line_and_their_infos_open(tmp_path, sdk_types, browser, width):
+def test_the_idea_ticket_s_rows_hold_on_one_line_without_an_i(tmp_path, sdk_types, browser, width):
     import re
     from tests.test_asset_page import Served
     s = scene(tmp_path)
@@ -351,7 +351,6 @@ def test_the_idea_ticket_s_rows_hold_on_one_line_and_their_infos_open(tmp_path, 
     assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     if os.environ.get("OI_SHOTS"):                     # the designer's look, on demand
         p.locator("#oiprep").screenshot(path=os.path.join(os.environ["OI_SHOTS"], f"idea-ticket-{width}.png"))
-    for k, tip in (("Stop", STOP_TIP),):
-        rows[k].locator(".oii").click()
-        assert p.get_by_text(tip).is_visible()
+    #: NO ⓘ IN THE TICKET (framing 88, C17, « Tu mets des i partout »)
+    assert p.locator("#oiprep .oii").count() == 0
     srv.server.shutdown()

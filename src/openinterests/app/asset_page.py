@@ -626,11 +626,12 @@ def prepare_panel(state: dict) -> str:
     #: A MARKET'S, AT THE BOOK'S ESTIMATE: said beside its name, as its other figures
     out += _hr("Liq. price", h(fig["liq"]) if fig.get("liq") else DASH, attrs=' data-row="liq"')
     why = state.get("why")
-    #: « SET A SIZE » WHILE THERE IS NO SIZE, ONE WORDING WHATEVER THE ACCOUNT OR THE LEVEL STILL MISSING (framing 88,
-    #: C17): never a greyed « Place order » on one ticket and « Set a size » on another for the same blank ticket
+    #: « SET A SIZE » WHILE THERE IS NO SIZE, ONE WORDING WHATEVER THE ACCOUNT (framing 88, C17): never a greyed
+    #: « Place order » on the trader's ticket and « Set a size » on a signed one for the same blank ticket; a level still
+    #: missing keeps its own words (« Set a stop », « Set an entry »)
     from openinterests.account import profile as _profile
     from openinterests.orders import sizing as _sizing
-    if not fig.get("qty") and str(why or "") in ("", _profile.NO_RISK, SET_ENTRY, SET_STOP, SET_TARGET):
+    if not fig.get("qty") and str(why or "") in ("", _profile.NO_RISK):
         why = _sizing.NO_SIZE
     ready = bool(fig.get("qty")) and not why
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
@@ -2627,7 +2628,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .hr b.szf{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:4px 8px;min-width:0;flex:1}
 .tb.prep .hr.ef>b{min-height:34px;display:flex;align-items:center;justify-content:flex-end}
 .tb.prep .hr.ef>span{align-self:center}
-.tb.prep .hr b.szf input{flex:1;min-width:2em;width:2em;border:0;background:none;color:var(--oi-text);text-align:right;outline:0;padding:0;
+.tb.prep .hr b.szf input{flex:1;min-width:4em;width:4em;border:0;background:none;color:var(--oi-text);text-align:right;outline:0;padding:0;
  font:600 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .tb.prep .hr b.szf input::placeholder{color:var(--oi-dim)}
 .tb.prep .hr b.szf .szv{flex:none;font-style:normal;font-weight:400;color:var(--oi-sub);margin:0;white-space:nowrap}

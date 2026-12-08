@@ -417,7 +417,7 @@ def test_4a_a_signed_market_with_its_stop_and_no_target_is_pressable(tmp_path, m
     q = st["figures"]["quote"]
     assert _go_label(panel) == "Place order" and f'data-quote="{q["id"]}"' in panel and not st.get("why")
     #: « ADD › » FOR THE TARGET, NO RR; « SET A TARGET » GONE
-    assert 'data-menu="target">Add<i>' in panel and rows(panel)["RR"] == "—" and "Set a target" not in panel
+    assert 'data-menu="target">Set<i>' in panel and rows(panel)["RR"] == "—" and "Set a target" not in panel
     plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
     assert why == "" and plan["target"] is None and plan["stop"] == "10"
 
@@ -438,8 +438,9 @@ def test_a_quote_whose_stop_is_not_the_ticket_s_never_becomes_a_plan(tmp_path, m
 
 def test_4a_under_r7_a_ticket_without_its_stop_says_set_a_stop(tmp_path, monkeypatch, sdk_types, r7):
     _s, panel, _st = _ticket(tmp_path, monkeypatch, {"kind": "market", "target": "12"})
-    #: ITS ROW « ADD › » AS THE TARGET'S (framing 74, §4.4, `mockup-1280.png`): under R7 its absence said by the button
-    assert _go_label(panel) == "Set a stop" and 'data-menu="stop">Add<i>' in panel
+    #: ITS ROW « SET › » AS THE TARGET'S, ONE WORD WHATEVER THE ACCOUNT (framing 88, C17): under R7 its absence said by
+    #: the button
+    assert _go_label(panel) == "Set a stop" and 'data-menu="stop">Set<i>' in panel
     #: THE SIZE FIELD TAKES A SIZE ALL THE SAME, ITS VALUE SAID AT THE TICKET'S PRICE
     assert re.search(r'<input id="oiszi"[^>]*data-spx="10\.5"', panel)
 
@@ -447,7 +448,7 @@ def test_4a_under_r7_a_ticket_without_its_stop_says_set_a_stop(tmp_path, monkeyp
 def test_4b_r8_a_signed_market_without_a_stop_waits_for_its_size(tmp_path, monkeypatch, sdk_types, r8):
     from tests.test_orders_desk import rows
     _s, panel, st = _ticket(tmp_path, monkeypatch, {"kind": "market"})
-    assert _go_label(panel) == "Set a size" and 'data-menu="stop">Add<i>' in panel and 'data-menu="target">Add<i>' in panel
+    assert _go_label(panel) == "Set a size" and 'data-menu="stop">Set<i>' in panel and 'data-menu="target">Set<i>' in panel
     #: ITS LEVERAGE, HYPERLIQUID'S HELD ON THE ACCOUNT FOR THIS MARKET, READ (the double's 5×): never the product's
     assert rows(panel)["Leverage"].startswith("5× isolated") and "New orders paused" not in panel
     #: NO SIZE, NO LIQUIDATION (the built screens under R8: « Liq. price $8.8532 » beside a Size of 0): « — » until a
@@ -466,8 +467,8 @@ def test_4b_r8_a_signed_market_with_its_size_alone_is_pressable(tmp_path, monkey
     assert r["RR"] == "—" and "Risk" not in r and "data-rv" not in panel and r["Liq. price"].startswith("$")
     #: CRITERION 6 UNDER R8: the size typed, its value beside it
     assert re.search(r'<input id="oiszi"[^>]* value="3(\.00)?"', panel) and re.search(r'<em class="szv">\$3\d</em>', panel)
-    #: its value at the price now, said beside « Size » (review 85's next lot), never « ≈ » before it
-    assert 'data-row="size"><span>Size<button type="button" class="oii" aria-label="More" data-tip="Estimated at the price now"' in panel
+    #: never « ≈ » before it, and no ⓘ in the ticket (framing 88, C17, « Tu mets des i partout »)
+    assert 'data-row="size"><span>Size</span>' in panel and 'class="oii"' not in panel
     plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
     assert why == "" and plan["stop"] is None and plan["target"] is None and "risk" not in plan
 

@@ -47,10 +47,10 @@ def test_a_market_whose_quote_is_above_the_minimum_is_pressable_its_size_the_quo
     st = s.desk.asset("AVAX")
     q = st["figures"]["quote"]
     assert q and q["qty"] == "1.05" and q["limit_px"] == "10.521" and not st["why"]
-    #: ITS SIZE IN ITS FIELD, ITS VALUE BESIDE IT (framing 74, lot 4: typed in place) — estimated at the price now, said
-    #: by the ⓘ beside « Size », never « ≈ » before the figure (review 85's lot 2)
+    #: ITS SIZE IN ITS FIELD, ITS VALUE BESIDE IT (framing 74, lot 4: typed in place) — never « ≈ » before the figure
+    #: (review 85's lot 2), no ⓘ in the ticket (framing 88, C17)
     assert 'value="1.05"' in panel and '<em class="szv">$11</em>' in panel
-    assert '<span>Size<button type="button" class="oii" aria-label="More" data-tip="Estimated at the price now"' in panel
+    assert '<span>Size</span>' in panel and 'class="oii"' not in panel
     assert re.search(r'<button type="button" class="go" data-go="place" data-quote="[0-9a-f]{32}">Place order</button>',
                      _go(panel))
 

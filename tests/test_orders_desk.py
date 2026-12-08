@@ -248,7 +248,7 @@ def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_paus
     s.desk.trading.paused = lambda account: RL.PAUSED          # a position elsewhere without a stop (`Trading.paused`)
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     assert '<button type="button" class="go" disabled>New orders paused</button>' in panel
-    assert f'data-tip="{asset_page.NO_STOP}"' in panel
+    assert f'data-tip="{asset_page.NO_STOP}"' not in panel               # no ⓘ in the ticket (framing 88, C17)
 
 
 def test_an_entry_s_checks_read_its_balance_together_the_markets_kept_and_the_book_last(tmp_path, monkeypatch,

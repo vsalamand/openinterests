@@ -56,7 +56,8 @@ def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types)
             in t)
     #: « At the stops after » never on the ticket (Vincent, 2026-12-08); one press, closed till set
     assert "RR — Funding — Liq. price —" in t and "Risk" not in t and "At the stops after" not in t
-    assert 'data-go="place" disabled' in panel
+    #: « SET A SIZE » WHILE THERE IS NONE, WHATEVER THE ACCOUNT (framing 88, C17)
+    assert 'class="go" disabled>Set a size</button>' in panel
 
 
 def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_types):
@@ -816,7 +817,7 @@ def test_a_market_has_no_entry_line(tmp_path, sdk_types):
         t = text(html)
         #: AT THE PRICE NOW, SAID BESIDE ITS NAME (review 85's next lot), never « ≈ » before the figure
         assert "Entry" not in t and "max $" not in t and "RR 3" in t and "Stop −$" in t and "≤" not in t and "≈" not in t, t
-        assert re.search(r'<span>RR<button[^>]*data-tip="Estimated at the price now"', html)
+        assert "<span>RR</span>" in html and 'class="oii"' not in html     # no ⓘ in the ticket (framing 88, C17)
     s.desk.prepare("AVAX", {"kind": "limit", "direction": "long", "entry": "10.2", "stop": "10", "target": "12"})
     assert "Entry $10.200" in text(asset_page.panel(s.desk.asset("AVAX")))
 
