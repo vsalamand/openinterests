@@ -122,15 +122,16 @@ sur cinq jours, environ 9 170 projetées (environ 37 $) : **au-dessus du budget*
 - Change Lead Time : jusqu'au merge, médiane 17 min, 90e percentile 8,1 h sur 29 PR [1,2 h · 11,8 h] ; jusqu'au dépôt
   Testnet : inconnu (aucune des 29 n'y est) ; mise en service Mainnet : 12 min du lancement de la livraison de #1657 à la marque servie ;
 - Deployment Frequency : 29 merges sur `main` [79], 0 mise à jour du dépôt Testnet [18] ;
-- Change Fail Rate : 0 % au titre des PR [3 %] ; en fait 1 sur 29, #1657 corrigeant deux tests de #1656 trouvés par la
-  preuve complète, non comptée par le script ;
+- Change Fail Rate : 0 % [3 %] ; #1657 corrige deux tests, pas le produit, et 6994374e n'a jamais été servi ;
 - Failed Deployment Recovery Time : aucun retour arrière ;
-- Deployment Rework Rate : 7 % (2 sur 29) [39 %], objectif (sous 45 %) tenu.
+- Deployment Rework Rate : 7 % (2 sur 29) [39 %] ; **ne mesure plus les reprises** : le script compte les passages de
+  `tests.yml`, qui ne tourne plus sur une PR depuis la validation locale ; les reprises locales ne sont pas vues.
 
-**Ce que ces chiffres changent.** La validation locale a fait tomber les reprises de 39 % à 7 %. Ce qu'elle laisse
-passer, la preuve complète l'a trouvé : un test dont le plan local ne voyait pas le lien (la portée des services) et
+**Ce que ces chiffres changent.** Le taux de reprise est à remesurer sur les têtes poussées par PR (les reçus de
+`local_tests.py`), pas sur la CI : sans cela, l'objectif (sous 45 %) n'est plus jugé. Ce que la validation locale a
+laissé passer, la preuve complète l'a trouvé : un test dont le plan local ne voyait pas le lien (la portée des services) et
 une mesure dépendante de la police du système. Le changement : une mesure de texte charge sa police (déjà la règle
-pour le ticket, #1646). Les minutes facturées dépassent le budget dès le 8 : chaque preuve complète coûte environ
+pour le ticket, #1646). Les minutes facturées ont passé les 3 000 incluses vers le 3 : chaque preuve complète coûte environ
 65 min ; chiffres qui jugeront : les minutes par jour d'ici la fin du mois, et le nombre de preuves complètes rouges.
 
 ## 3 · Pourquoi cette étape
