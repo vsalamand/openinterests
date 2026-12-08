@@ -147,7 +147,7 @@ def test_a_visitor_s_asset_page_says_connect_and_its_ticket_connect_to_trade(sce
     p.click('.oiconn .wrow[data-wallet="io.oi.fake"]')
     _signed_in(p, A)                                                    # the same address, A's ticket
     assert p.url == scene.origin + "/asset/avax/"
-    _ticket(p, "Place order")
+    _ticket(p, "Set a size")                                            # a blank ticket (framing 88, C17)
 
 
 @pytest.mark.parametrize("path", ["/portfolio/", "/portfolio/risk/set/"])
@@ -190,7 +190,7 @@ def test_a_price_menu_open_on_the_trader_s_asset_page_is_masked_with_it(scene, b
     _connect(p)
     _signed_in(p, A)
     p.goto(scene.origin + "/asset/avax/")
-    _ticket(p, "Place order")
+    _ticket(p, "Set a size")                                            # a blank ticket (framing 88, C17)
     p.click('#oiprep [data-menu="stop"]')
     #: IN THE TICKET NOW (mock-up 1796555864-7b22, C6, GO of 2026-12-06): inside the page masked, never over it
     p.wait_for_selector("#oiprep > .pm")
@@ -252,7 +252,7 @@ def test_two_accounts_in_one_browser_b_sees_nothing_of_a_and_a_finds_its_own_aga
     _connect(p)
     _signed_in(p, A)
     p.goto(scene.origin + "/asset/avax/")
-    _ticket(p, "Place order")
+    _ticket(p, "Set a size")                                            # a blank ticket (framing 88, C17)
     assert _dot(p) == (False, False)                                    # A's risk profile: its three settings set
     p.goto(scene.origin + "/portfolio/risk/set/")
     p.fill("input", "73519")
