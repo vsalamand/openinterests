@@ -1,0 +1,186 @@
+"""THE OPEN INTEREST AND THE FUNDING KEPT PER HOUR, SERVED PER CANDLE (framing 88, lot 5, validated 2026-12-08; data of
+`maquettes/v9b-volets.md` §2): an hour folds into its open, high, low and close in dollars; W opens on Thursday as
+Hyperliquid's own `1w`; a short series says its first instant; nothing kept is ever pruned; a candle's funding is the
+mean of the hourly rates paid within it, read within the budget."""
+from __future__ import annotations
+
+import importlib.util
+from datetime import datetime, timezone
+from pathlib import Path
+
+from openinterests.market import capture as cap
+from openinterests.market import kept_series as ks
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam of the desk's scene
+
+H = 3_600_000
+DAY = 24 * H
+MIN = 60_000
+
+
+def ms(text: str) -> int:
+    return int(datetime.fromisoformat(text).replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def put(root, t_ms: int, **coins):
+    """One capture: each coin `(contracts, mark)`."""
+    cap.append(root, {"t_ms": t_ms, "source": cap.SOURCE,
+                      "ctx": {c: [str(oi), str(m), str(m), "0.00001", "1000"] for c, (oi, m) in coins.items()}})
+
+
+def test_an_hour_folds_into_its_open_high_low_and_close_in_dollars_and_the_open_hour_waits(tmp_path):
+    t = ms("2026-12-07T10:00:00")
+    for minute, oi in ((0, 100), (20, 150), (40, 50), (55, 120)):
+        put(tmp_path, t + minute * MIN + 30_000, BTC=(oi, 2), ETH=(oi * 10, "0.5"))
+    put(tmp_path, t + H + MIN, BTC=(130, 2), ETH=(1, "0.5"))
+    assert ks.fold(tmp_path, now_ms=t + H + 2 * MIN) == 11  # from the oldest day file's midnight to 10:00
+    rows = (tmp_path / "series" / "oi" / "2026" / "BTC.csv").read_text().splitlines()
+    assert rows == [f"{t},200,300,100,240"]                 # contracts × mark: o, h, l, c
+    assert ks.fold(tmp_path, now_ms=t + H + 7 * MIN) == 0   # the hour still open is not folded, nothing twice
+    #: SERVED AT 4H (the 08:00 candle): the kept hour, then the open hour from the captures
+    got = ks.open_interest(tmp_path, "BTC", "4h", start_ms=ms("2026-12-07T08:00:00"), now_ms=t + H + 7 * MIN)
+    assert got["oi"] == [[ms("2026-12-07T08:00:00"), 200, 300, 100, 260]]
+    #: AT 15M, FROM THE CAPTURES THEMSELVES
+    got = ks.open_interest(tmp_path, "BTC", "15m", start_ms=t, now_ms=t + H + 7 * MIN)
+    assert got["oi"] == [[t + q * 15 * MIN, v, v, v, v] for q, v in ((0, 200), (1, 300), (2, 100), (3, 240), (4, 260))]
+
+
+def test_a_week_opens_on_thursday_00_00_utc_as_hyperliquid_s_own_1w(tmp_path):
+    wed, thu = ms("2026-12-02T23:00:00"), ms("2026-12-03T00:00:00")
+    put(tmp_path, wed + MIN, BTC=(10, 1))
+    put(tmp_path, thu + MIN, BTC=(20, 1))
+    put(tmp_path, thu + H + MIN, BTC=(30, 1))
+    assert ks.fold(tmp_path, now_ms=thu + H + 2 * MIN) == 24    # Wednesday's day; Thursday's first hour next run
+    got = ks.open_interest(tmp_path, "BTC", "W", start_ms=ms("2026-11-01T00:00:00"), now_ms=thu + H + 2 * MIN)
+    #: Hyperliquid's `1w` of BTC, read 2026-12-08: 1795651200000 (Thu 26 Nov) and 1796256000000 (Thu 3 Dec)
+    assert [c[0] for c in got["oi"]] == [1795651200000, 1796256000000]
+    assert got["oi"] == [[1795651200000, 10, 10, 10, 10], [1796256000000, 20, 30, 20, 30]]
+    assert ks.unit_of("W") == "1w" and ks.unit_of("D") == "1d" and ks.unit_of("2h") is None
+
+
+def test_a_short_series_says_its_first_instant_and_nothing_before_it(tmp_path):
+    first = ms("2026-12-01T00:00:30")
+    for k in range(30):
+        put(tmp_path, first + k * H, BTC=(100 + k, 1))
+    now = first + 30 * H
+    #: BEFORE ANY FOLD: the first capture holding the market
+    got = ks.open_interest(tmp_path, "BTC", "1w", start_ms=now - 104 * 7 * DAY, now_ms=now)
+    assert got["oi_from"] == first and len(got["oi"]) == 1
+    assert ks.fold(tmp_path, now_ms=now) == 24 and ks.fold(tmp_path, now_ms=now) == 6
+    for unit in ("1h", "4h", "1d", "1w"):
+        got = ks.open_interest(tmp_path, "BTC", unit, start_ms=now - 104 * 7 * DAY, now_ms=now)
+        assert got["oi_from"] == ms("2026-12-01T00:00:00"), unit     # the first hour kept
+        assert got["oi"][0][0] <= got["oi_from"] and got["oi"][0][1] == 100, unit
+    assert len(ks.open_interest(tmp_path, "BTC", "1h", start_ms=0, now_ms=now)["oi"]) == 30
+    assert ks.open_interest(tmp_path, "ETH", "1d", now_ms=now) == {"oi": [], "oi_from": None}
+
+
+def test_nothing_kept_is_ever_pruned_while_the_captures_roll(tmp_path):
+    """Eleven days of a capture an hour, each run folding then rolling the window as the capture's process does: the
+    captures of the first days are gone, every closed hour of them is still served."""
+    t0 = ms("2026-11-20T00:00:00")
+    for k in range(11 * 24):
+        t = t0 + k * H + 30 * MIN
+        put(tmp_path, t, BTC=(1000 + k, 1))
+        ks.fold(tmp_path, now_ms=t)
+        cap.prune(tmp_path, now_ms=t)
+    assert not (tmp_path / "asset-ctx-2026-11-20.jsonl.gz").exists()
+    now = t0 + 11 * DAY - 1
+    got = ks.open_interest(tmp_path, "BTC", "1h", start_ms=t0, now_ms=now)
+    assert [c[0] for c in got["oi"]] == [t0 + k * H for k in range(11 * 24)]
+    assert [c[4] for c in got["oi"]] == [1000 + k for k in range(11 * 24)]
+    assert got["oi_from"] == t0
+    day = ks.open_interest(tmp_path, "BTC", "D", start_ms=t0, now_ms=now)["oi"]
+    assert day[0] == [t0, 1000, 1023, 1000, 1023] and len(day) == 11
+
+
+class Funding:
+    """Hyperliquid's `fundingHistory` over `rates` ({hour: rate}), 500 rows at most from `startTime`, a few ms past
+    the hour as it writes them."""
+
+    def __init__(self, rates: dict):
+        self.rates, self.asked = rates, []
+
+    def __call__(self, body):
+        assert body["type"] == "fundingHistory"
+        self.asked.append(body)
+        end = body.get("endTime", 10 ** 15)
+        hours = [h for h in sorted(self.rates[body["coin"]]) if body["startTime"] <= h + 37 <= end][:500]
+        return [{"coin": body["coin"], "fundingRate": self.rates[body["coin"]][h], "premium": "0", "time": h + 37}
+                for h in hours]
+
+
+def test_a_candle_s_funding_is_the_mean_of_the_hourly_rates_paid_within_it(tmp_path):
+    now = ms("2026-12-08T04:10:00")
+    listed = now // H * H - 3000 * H                    # 3 000 hours of history: six reads back
+    rates = {"BTC": {listed + k * H: str(k % 4) + "e-6" for k in range(3001)}}
+    post = Funding(rates)
+    n = 0
+    while ks.fill(tmp_path, post=post, admit=lambda w: True, now_ms=now, coins=["BTC"]):
+        n += 1
+        assert n < 10
+    assert len(post.asked) == 7                         # the last 500 hours, five back, then its listing's hour
+    state = ks._load(tmp_path / ks.FUNDING_STATE, {})["BTC"]
+    assert state == {"first": listed, "last": now // H * H, "done": True}
+    got = ks.funding(tmp_path, "BTC", "4h", start_ms=listed, now_ms=now)
+    #: each 4h candle holds the hours paid at 00, 01, 02, 03 of it: rates 0, 1, 2, 3 e-6 in some order, mean 1.5e-6
+    assert all(abs(m - 1.5e-6) < 1e-15 for _t, m in got["funding"][:-1])
+    assert got["funding_from"] == listed and got["funding_to"] == now // H * H
+    d = ks.funding(tmp_path, "BTC", "D", start_ms=listed, now_ms=now)["funding"]
+    assert abs(d[1][1] - 1.5e-6) < 1e-15
+    assert ks.funding(tmp_path, "BTC", "1h", now_ms=now) == {}
+
+
+def test_funding_reads_only_what_the_budget_admits_and_a_page_s_market_first(tmp_path):
+    now = ms("2026-12-08T04:10:00")
+    rates = {c: {now // H * H - k * H: "1e-6" for k in range(100)} for c in ("BTC", "ETH", "SOL")}
+    post = Funding(rates)
+    assert ks.fill(tmp_path, post=post, admit=lambda w: False, now_ms=now, coins=["BTC", "ETH", "SOL"]) == 0
+    assert post.asked == []
+    ks.want(tmp_path, "SOL", now_ms=now)
+    weights = []
+    assert ks.fill(tmp_path, post=post, admit=lambda w: weights.append(w) or True, now_ms=now,
+                   coins=["BTC", "ETH", "SOL"], calls=2) == 2
+    assert [b["coin"] for b in post.asked] == ["SOL", "BTC"] and weights == [45, 45]
+    #: AN HOUR LATER the page's market is read to its last hour paid before any other's day
+    post.rates["SOL"][now // H * H + H] = "2e-6"
+    ks.fill(tmp_path, post=post, admit=lambda w: True, now_ms=now + H, coins=["BTC", "ETH", "SOL"], calls=1)
+    assert post.asked[-1]["coin"] == "SOL" and post.asked[-1]["startTime"] == now // H * H + H
+
+
+def test_an_answer_not_understood_keeps_nothing(tmp_path):
+    now = ms("2026-12-08T04:10:00")
+    assert ks.fill(tmp_path, post=lambda b: {"error": 1}, admit=lambda w: True, now_ms=now, coins=["BTC"]) == 1
+    assert ks.funding(tmp_path, "BTC", "4h", now_ms=now) == {"funding": [], "funding_from": None, "funding_to": None}
+
+
+def test_the_desk_serves_an_asset_s_panes_per_candle_and_keeps_its_funding_to_the_hour(tmp_path, sdk_types):
+    """`/api/asset/series`: the market's, read from the files kept, nothing from the network."""
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    got = s.desk.asset_series("avax", "4h")
+    t = s.now_ms() - MIN
+    assert got["unit"] == "4h" and got["oi"] == [[t // (4 * H) * 4 * H, 21_000_000, 21_000_000, 21_000_000, 21_000_000]]
+    assert got["oi_from"] == t and got["funding"] == [] and got["funding_from"] is None
+    assert "AVAX" in ks._load(Path(s.desk.service._momentum) / ks.WANTED, {})
+    assert "funding" not in s.desk.asset_series("avax", "1h")
+    assert s.desk.asset_series("avax", "2h") == {"oi": []} and s.desk.asset_series("nothing", "4h") == {"oi": []}
+    assert s.desk.asset_series("avax", "D", "not a time")["unit"] == "1d"
+
+
+_SPEC = importlib.util.spec_from_file_location(
+    "momentum_capture", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "momentum_capture.py")
+script = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(script)
+
+
+def test_the_capture_folds_the_oldest_day_before_its_window_rolls_it_out(tmp_path):
+    """The capture's process: a day file eight days old is rolled out by this run — its hours are kept first."""
+    from tests.test_momentum_capture import NOON_MS, _fake_time, first_market_only
+    old = NOON_MS // DAY * DAY - 8 * DAY
+    for k in range(24):
+        put(tmp_path, old + k * H + MIN, BTC=(10 + k, 2))
+    clock, sleep, _slept = _fake_time()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=first_market_only(), clock=clock, sleep=sleep) == 0
+    assert not (tmp_path / f"{cap.PREFIX}{cap._day(old)}{cap.SUFFIX}").exists()
+    got = ks.open_interest(tmp_path, "BTC", "D", start_ms=old, now_ms=NOON_MS)
+    assert got["oi"][0] == [old, 20, 66, 20, 66] and got["oi_from"] == old

@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.market import candles as cd  # noqa: E402
 from openinterests.market import capture as cap  # noqa: E402
+from openinterests.market import kept_series as series  # noqa: E402
 from openinterests.market.hl_info import Unavailable, post_json  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
@@ -53,7 +54,20 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
         print(f"capture unavailable: {exc}", file=sys.stderr)
         return 1
     path = cap.append(root, capture)
+    #: THE CLOSED HOURS' OPEN INTEREST KEPT BEFORE THE WINDOW ROLLS (framing 88, lot 5), and a few funding hours read
+    #: within the background's budget, never waited for: neither ever fails the capture written
+    try:
+        series.fold(root, now_ms=capture["t_ms"])
+    except Exception as exc:                            # noqa: BLE001
+        print(f"open interest not folded: {type(exc).__name__}: {exc}", file=sys.stderr)
     removed = cap.prune(root, now_ms=capture["t_ms"])
+    try:
+        ctx = capture["ctx"]
+        coins = sorted(ctx, key=lambda c: -float(ctx[c][cap.DAY_NOTIONAL] or 0))
+        series.fill(root, post=post, admit=cd.pacer_for(root, "series", clock=clock, sleep=sleep).admit,
+                    now_ms=capture["t_ms"], coins=coins)
+    except Exception as exc:                            # noqa: BLE001
+        print(f"funding not kept: {type(exc).__name__}: {exc}", file=sys.stderr)
     print(f"capture {capture['t_ms']}: {len(capture['ctx'])} perpetuals, "
           f"{len(capture['invalid'])} unreadable, -> {path.name}; "
           f"{len(removed)} day file(s) rolled out", flush=True)

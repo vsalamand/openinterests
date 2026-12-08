@@ -307,6 +307,8 @@ def test_a_capture_within_the_hour_reuses_its_markets_and_categories_never_read_
     asked.clear()
     assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post,
                        clock=lambda: clock() + 300, sleep=sleep) == 0
+    #: THE CAPTURE'S OWN READS (the funding kept after it, `kept_series.fill`, is another reader's)
+    asked = [a for a in asked if a != "fundingHistory"]
     assert "perpDexs" not in asked and "perpCategories" not in asked and asked == ["metaAndAssetCtxs"]
     latest = cap.latest(tmp_path, now_ms=int((clock() + 300) * 1000))
     assert latest["categories"] == {"BTC": "crypto"} and latest["markets"] == [cap.FIRST]

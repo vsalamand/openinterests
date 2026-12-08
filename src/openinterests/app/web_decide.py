@@ -126,6 +126,8 @@ SCOPE_PATH = "/api/markets/scope"
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
 #: AN ASSET PAGE'S MARKET DATA SERIES, READ AFTER ITS CHART (framing 88, lot 2): the open interest over a period
 PANE_PATH = "/api/asset/pane"
+#: AN ASSET'S PANES UNDER ITS CHART, PER CANDLE AT THE CHART'S UNIT (framing 88, lot 5): its open interest and its funding
+SERIES_PATH = "/api/asset/series"
 #: THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1): the ticket's own at the tool's three prices, nothing
 #: written
 TOOL_PATH = "/api/asset/tool"
@@ -212,7 +214,8 @@ ACCOUNT_PAGE_PATH = "/api/page/account"
 PART_PATH = "/api/account/part"
 #: A PAGE'S ROUTES, THE SERVER'S READS OUTSIDE ANY GESTURE (Vincent's objection to #1445, O1): within the pages' share of
 #: the minute (`orders.budget.background`), never the entries' nor the exits'
-PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, TOOL_PATH, "/api/orders/nostop")
+PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, SERIES_PATH, TOOL_PATH,
+               "/api/orders/nostop")
 #: A SIGNED ASSET PAGE OPEN (framing 67, « Recommandation » 2): a signed session's request on an asset's page, its view or
 #: its preparation says so (`budget.Budget.present`) — on Testnet the background then reads at its lower level, so that an
 #: entry's whole reservation fits beside it. A visitor's never
@@ -234,7 +237,7 @@ def _routes() -> dict:
            **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PART_PATH), OWN),
            #: AN ASSET'S MARKETS COLUMN, A VISITOR'S TOO (Vincent, 2026-11-20: « il n'y a pas de markets dans la colonne
            #: de gauche de l'actif » — nobody's page asked it and was refused, 401): at the product's setting for nobody
-           PANE_PATH: MARKET,
+           PANE_PATH: MARKET, SERIES_PATH: MARKET,
            #: THE PRICES KEPT WARM ARE THE MARKET'S, FOR ANYONE (plan A3, lot 3; review of the plan, blocker 2)
            asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET,
            #: PORTFOLIO, ITS JOURNAL, A TRADE PAGE'S ADDRESS: each account's own (Testnet switch, lot P2)
@@ -2554,6 +2557,29 @@ class Desk:
         root = Path(self.service._momentum)
         got = capture.samples(root, coin, [now_ms - span + span * i // n for i in range(n + 1)])
         return {"oi": [[t, float(v)] for t, v in got]}
+
+    def asset_series(self, coin, unit=None, start=None) -> dict:
+        """THE PANES' SERIES PER CANDLE AT THE CHART'S UNIT (`SERIES_PATH`; framing 88, lot 5): Hyperliquid's open
+        interest `[t, open, high, low, close]` in dollars, and on 4h, D and W the mean hourly funding paid within each
+        candle, from `start` (the chart's first candle) — each with its first instant kept (`kept_series.candles`). Read
+        from the files the capture keeps, nothing from the network; the market's, for anyone. The asset asked is kept to
+        the hour from then on (`kept_series.want`)."""
+        from openinterests.market import kept_series
+        coin = self.coin_of(coin) if coin else None
+        unit = kept_series.unit_of(unit)
+        if coin is None or unit is None:
+            return {"oi": []}
+        try:
+            start = int(start) if start not in (None, "") else None
+        except ValueError:
+            start = None
+        now_ms = int(self.clock() * 1000)
+        root = Path(self.service._momentum)
+        try:
+            kept_series.want(root, coin, now_ms=now_ms)
+        except OSError:
+            log.warning("asset series: %s not marked wanted", coin, exc_info=True)
+        return kept_series.candles(root, coin, unit, start_ms=start, now_ms=now_ms)
 
     def _now_px(self, coin) -> "tuple | None":
         """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
@@ -4904,6 +4930,14 @@ def _handler(desk: Desk):
                         return self._send(200, desk.asset_pane((q.get("coin") or [None])[0], (q.get("p") or [None])[0]))
                 except Exception:                                   # noqa: BLE001 — the curve stays empty
                     log.exception("web asset series %s", url.query)
+                    return self._send(500, {"oi": []})
+            if url.path == SERIES_PATH:
+                q = parse_qs(url.query)
+                try:
+                    return self._send(200, desk.asset_series((q.get("coin") or [None])[0], (q.get("u") or [None])[0],
+                                                             (q.get("start") or [None])[0]))
+                except Exception:                                   # noqa: BLE001 — the panes stay empty
+                    log.exception("web asset panes %s", url.query)
                     return self._send(500, {"oi": []})
             if url.path == ASSET_VIEW_PATH:
                 return self._view(url)
