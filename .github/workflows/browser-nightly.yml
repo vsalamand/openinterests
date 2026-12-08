@@ -47,7 +47,7 @@ jobs:
       #: before any checkout: an attempt after the first; a SHA a completed run on main already answered under this
       #: definition — a success, a failure where a lane's tests ran and failed, or `verify`'s refusal after every lane's
       #: tests ran green (read it, fix it in a new commit) — or an earlier run of it still going. A run cancelled AFTER a
-      #: lane's tests failed answered as a failure does (`scripts/deliver.py` cancels the proof at its first red part,
+      #: lane's tests failed answered as a failure does (by hand; `scripts/deliver.py` lets the proof run to its end,
       #: review of 50169177). A run cancelled before, or whose lanes never ran their tests (the spending limit, a runner
       #: lost), answered nothing. GitHub unread: refused (tests/test_ci_relaunch.py).
       - &no_relaunch

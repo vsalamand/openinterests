@@ -251,7 +251,7 @@ def test_without_the_local_receipt_of_the_tree_the_chain_stops_and_says_how(tmp_
     assert not (tmp_path / "proofs" / f"{docs}.json").exists()
 
 
-# -- the proof stopped at its first red (Vincent, 2026-12-08: « On laisse pas courir 70 minutes si, tout de suite, on se
+# -- each red part said at once (Vincent, 2026-12-08: « On laisse pas courir 70 minutes si, tout de suite, on se
 # rend compte que ça va pas »; run 48053423402 on 76e2abab, four parts red in their first seven minutes) ----------------
 
 #: A RED PART'S LOG AS GITHUB GIVES IT (run 48053423402, browser (1), shortened): time stamps, pytest's section, its count
@@ -286,29 +286,39 @@ def _fake_gh(monkeypatch, deliver, views, logs=None):
     return calls
 
 
-def test_the_proof_stops_at_its_first_red_part_says_its_failures_and_cancels_the_run(monkeypatch, capsys):
+def test_a_red_part_is_said_at_once_and_the_proof_runs_to_its_end_to_say_every_red_part(monkeypatch, capsys):
+    """Vincent, 2026-12-08: delivery speed first. A proof lasts about 11 minutes; cancelled at its first red, it hid the
+    failures of the other parts (9193d13e: browser (2) to (4) unfinished, their failures found by the next proof, one
+    more cycle). Each red part is printed as soon as it is red, so the fix starts at once; the run is never cancelled."""
     import pytest
     deliver = _load("deliver.py")
     running = {"status": "in_progress", "conclusion": "", "jobs": [
         _job("plan"), _job("browser (1)", "in_progress", ident=11), _job("fast (1)", "in_progress", ident=12)]}
     red = {"status": "in_progress", "conclusion": "", "jobs": [
         _job("plan"), _job("browser (1)", conclusion="failure", ident=11), _job("fast (1)", "in_progress", ident=12)]}
-    never = {"status": "completed", "conclusion": "failure", "jobs": []}
-    calls = _fake_gh(monkeypatch, deliver, [running, red, never], logs={"11": RED_LOG})
-    log, saved = {}, []
-    with pytest.raises(RuntimeError, match="red at its first failure"):
+    ended = {"status": "completed", "conclusion": "failure", "jobs": [
+        _job("plan"), _job("browser (1)", conclusion="failure", ident=11), _job("fast (1)", conclusion="failure",
+                                                                               ident=12)]}
+    second = RED_LOG.replace("test_no_two_names_on_the_chart_laid_over_each_other", "test_a_second_failure")
+    calls = _fake_gh(monkeypatch, deliver, [running, red, red, ended], logs={"11": RED_LOG, "12": second})
+    log, saved, early = {}, [], []
+    monkeypatch.setattr("builtins.print", lambda *a, **k: early.append((len(calls), " ".join(map(str, a)))))
+    with pytest.raises(RuntimeError, match="red: browser \\(1\\), fast \\(1\\)"):
         deliver.watch(48053423402, log, lambda: saved.append(dict(log)))
-    #: READ TWICE, CANCELLED AT THE SECOND READING, NEVER WAITED FOR TO ITS END
-    assert [c[:2] for c in calls].count(("run", "view")) == 2
-    assert ("run", "cancel", "48053423402", "--repo", deliver.REPO) in calls
+    #: NEVER CANCELLED, READ TO ITS END
+    assert not any(c[:2] == ("run", "cancel") for c in calls)
+    assert [c[:2] for c in calls].count(("run", "view")) == 4
+    #: THE FIRST RED PART PRINTED AT THE SECOND READING, BEFORE THE RUN ENDED; ITS LOG READ ONCE
+    said_first = [n for n, x in early if "browser (1) red" in x]
+    assert said_first and said_first[0] < len(calls)
+    assert sum(1 for c in calls if c[0] == "api" and c[1].endswith("/11/logs")) == 1
     assert log["proof"] == "red" and saved and saved[-1]["proof"] == "red"
-    assert log["proof_jobs"] == {"green": ["plan"], "red": ["browser (1)"], "unfinished": ["fast (1)"]}
+    assert log["proof_jobs"] == {"green": ["plan"], "red": ["browser (1)", "fast (1)"], "unfinished": []}
     said = log["proof_failures"]["browser (1)"]
     assert said[0] == ("FAILED test_no_two_names_on_the_chart_laid_over_each_other (tests/test_entry_choice_page.py:218)"
                        ": AssertionError: [135, 138, 154]")
     assert "1 failed, 234 passed in 215.56s (0:03:35)" in said
-    out = capsys.readouterr().out
-    assert "browser (1) red" in out and "test_no_two_names_on_the_chart_laid_over_each_other" in out
+    assert "test_a_second_failure" in log["proof_failures"]["fast (1)"][0]
 
 
 def test_pytest_s_short_summary_names_each_failure_and_a_message_opened_by_a_colon_keeps_its_next_line():
