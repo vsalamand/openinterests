@@ -118,6 +118,15 @@ def test_a_data_file_of_src_stays_targeted(path, most):
     assert 0 < len(got) <= most, len(got)
 
 
+def test_a_source_file_a_script_names_by_a_computed_path_concerns_the_tests_reaching_that_script():
+    """Run 48053423402 on 76e2abab (2026-12-08): `orders/sizing.py` changed, its local receipt green, the full proof red
+    on the mutation anchors: `scripts/mutate_execution.py` names it `f"{ORD}/sizing.py"` (`ORD =
+    "src/openinterests/orders"`), which no import and no whole path ties to `tests/test_execution_core.py` or
+    `tests/test_mutation_frontier.py`, both reaching that script."""
+    got = L.concerned(["src/openinterests/orders/sizing.py"])
+    assert {"tests/test_execution_core.py", "tests/test_mutation_frontier.py"} <= set(got)
+
+
 def test_a_test_of_the_delivery_rules_stays_concerned_by_the_files_it_reads():
     """Opus final review of #1640, m-b, NOT applied (Opus review of 645f368e, 2): a test of the delivery rules names
     paths as data, but also reads files by their path — `tests/test_pr_says.py` reads `.claude/settings.json` (every

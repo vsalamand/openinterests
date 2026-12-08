@@ -27,6 +27,16 @@ def test_the_fast_lane_is_cut_into_three_parts_and_names_its_fifty_slowest_tests
     assert not re.search(r"--shard=\S+/2\b", step["run"])
 
 
+def test_each_part_names_its_failures_in_pytest_s_short_summary():
+    """`scripts/deliver.py` reads a red part's log at once (Vincent, 2026-12-08: « On laisse pas courir 70 minutes si,
+    tout de suite, on se rend compte que ça va pas »): each part prints its `FAILED`/`ERROR` lines (`-rfE`), and still
+    lists its skips (`s`), which the strict lanes refuse."""
+    jobs = yaml.safe_load(FLOW.read_text(encoding="utf-8"))["jobs"]
+    for name in ("browser", "fast", "heavy"):
+        runs = [s["run"] for s in jobs[name]["steps"] if "-p tests.proof_plugin" in (s.get("run") or "")]
+        assert len(runs) == 1 and " -rfEs " in runs[0], name
+
+
 def test_the_verifiers_read_three_fast_parts_from_the_workflow():
     import full_suite_green
     import proof_coverage

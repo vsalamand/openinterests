@@ -15,7 +15,10 @@ bon moment et un seul enchaînement de livraison pour le candidat »).
      local receipt of that tree read (never written) under ~/.cache/openinterests/local-green/, made against a base the
      commit contains and having run at least one test file; without it the chain stops and says how to make it;
    - any path not listed (a new file included), or the served commit or its list unknown: `browser-nightly.yml`
-     dispatched on the merge commit at once and awaited (`gh run watch`), never by hand later;
+     dispatched on the merge commit at once, never by hand later, and FOLLOWED JOB BY JOB (Vincent, 2026-12-08: « On
+     laisse pas courir 70 minutes si, tout de suite, on se rend compte que ça va pas »; run 48053423402, three parts red
+     in their first five minutes): at the first job red, its failing tests and their `E` lines are printed from its
+     log, the run is cancelled, and the delivery log keeps the jobs green, red and unfinished (`watch`);
    A commit not on origin/main is refused before anything (`--sha`).
 3. record: the local record, or `scripts/full_suite_green.py <sha> --record`; a git bundle from the last commit served;
 4. the Mainnet gestures, PRINTED EXACT, never run here: each one run as its own visible command, judged by
@@ -161,6 +164,93 @@ def pr_times(pr: int) -> dict:
             "merge_commit": (info.get("mergeCommit") or {}).get("oid")}
 
 
+#: HOW OFTEN THE PROOF'S JOBS ARE READ (seconds), and how many readings in a row may fail before the chain stops
+POLL, UNREAD = 30, 5
+#: A JOB THAT ANSWERED RED: the proof is lost, the run is cancelled at once
+RED = {"failure", "timed_out", "startup_failure"}
+#: A LINE OF A JOB'S LOG, ITS TIME STAMP LEFT OUT
+STAMP = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
+
+
+def failures(text: str, limit: int = 20) -> list:
+    """The failing tests a job's log names: pytest's short summary (`FAILED`/`ERROR` lines, `-rfE`), else each failure's
+    section (its name, its `tests/…:line`, its first `E` line); then the workflow's own errors and pytest's count."""
+    lines = [STAMP.sub("", x) for x in text.splitlines()]
+    out = []
+    for x in lines:
+        m = re.match(r"(FAILED|ERROR) (tests/\S+)(?: - (.*))?$", x)
+        if m:
+            out.append(f"{m.group(1)} {m.group(2)}" + (f": {m.group(3)[:200]}" if m.group(3) else ""))
+    if not out:
+        sections = []
+        for x in lines:
+            h = re.match(r"_{3,} (.+?) _{3,}$", x)
+            if h:
+                sections.append([h.group(1), "", ""])
+            elif sections and not sections[-1][1] and re.match(r"tests/\S+\.py:\d+", x):
+                sections[-1][1] = x.split(" ")[0].rstrip(":")
+            elif sections and x.startswith("E ") and (not sections[-1][2] or sections[-1][2].endswith(":")):
+                #: THE FIRST `E` LINE, and the next when it only opens a message (`SystemExit: ANCRES PÉRIMÉES :`)
+                sections[-1][2] = (sections[-1][2] + " " + x[1:].strip()).strip()[:200]
+        out = [f"FAILED {name}" + (f" ({where})" if where else "") + (f": {e}" if e else "")
+               for name, where, e in sections]
+    out = out[:limit] + ([f"... and {len(out) - limit} more"] if len(out) > limit else [])
+    out += [x.split("::error::", 1)[-1] if "::error::" in x else x[len("##[error]"):]
+            for x in lines if x.startswith(("##[error]", "::error::"))][:5]
+    out += [x for x in lines if re.match(r"\d+ (failed|error)", x) and " in " in x][-1:]
+    return out
+
+
+def watch(run_id: int, log: dict, save) -> None:
+    """THE RUN FOLLOWED JOB BY JOB until it succeeds; at the first job red, its failures printed, the run cancelled, the
+    jobs green, red and unfinished kept in the delivery log, and the chain stopped (RuntimeError)."""
+    unread = 0
+    while True:
+        time.sleep(POLL)
+        try:
+            view = json.loads(gh("run", "view", str(run_id), "--repo", REPO, "--json", "status,conclusion,jobs"))
+            unread = 0
+        except (RuntimeError, ValueError) as exc:
+            unread += 1
+            if unread >= UNREAD:
+                raise RuntimeError(f"run {run_id} unread {UNREAD} times in a row ({exc}): read it, never relaunch it")
+            continue
+        jobs = view.get("jobs") or []
+        red = [j for j in jobs if j.get("conclusion") in RED]
+        if red:
+            said = {}
+            for j in red:
+                try:
+                    text = gh("api", f"repos/{REPO}/actions/jobs/{j.get('databaseId')}/logs")
+                except RuntimeError:
+                    text = ""
+                said[j["name"]] = failures(text) or [f"its log unread: `gh run view {run_id} --log-failed`"]
+            try:
+                gh("run", "cancel", str(run_id), "--repo", REPO)
+                cancelled = "cancelled at once"
+            except RuntimeError as exc:
+                cancelled = f"NOT cancelled ({exc}): `gh run cancel {run_id} --repo {REPO}`"
+            log.update({"proof": "red", "proof_finished": now(), "proof_failures": said, "proof_jobs": {
+                "green": sorted(j["name"] for j in jobs if j.get("conclusion") == "success"),
+                "red": sorted(j["name"] for j in red),
+                "unfinished": sorted(j["name"] for j in jobs if j.get("status") != "completed")}})
+            save()
+            for name, lines in said.items():
+                print(f"deliver: {name} red")
+                for x in lines:
+                    print(f"  {x}")
+            raise RuntimeError(f"not proven: run {run_id} red at its first failure ({', '.join(sorted(said))}), "
+                               f"{cancelled}. Fix it in a new commit of main, whose proof plays again")
+        if view.get("status") == "completed":
+            if view.get("conclusion") == "success":
+                return
+            log.update({"proof": "red", "proof_finished": now(), "proof_jobs": {
+                "green": sorted(j["name"] for j in jobs if j.get("conclusion") == "success"), "red": [],
+                "unfinished": sorted(j["name"] for j in jobs if j.get("conclusion") != "success")}})
+            save()
+            raise RuntimeError(f"not proven: run {run_id} ended {view.get('conclusion')} with no job red: read it")
+
+
 def prove(sha: str, log: dict, save) -> None:
     log["proof_dispatched"] = now()
     save()
@@ -178,8 +268,8 @@ def prove(sha: str, log: dict, save) -> None:
         raise RuntimeError("the proof's run never appeared")
     log["proof_run"] = run_id
     save()
-    subprocess.run(["gh", "run", "watch", str(run_id), "--repo", REPO, "--interval", "30", "--exit-status"],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print(f"deliver: run {run_id} followed job by job, stopped at its first red")
+    watch(run_id, log, save)
     log["proof_finished"] = now()
     save()
     got = subprocess.run([sys.executable, str(ROOT / "scripts" / "full_suite_green.py"), sha, "--record"],

@@ -547,6 +547,22 @@ def graphed(paths: list, root: "Path | None" = None, graph=None) -> set:
     return picked
 
 
+def computed(paths: list, graph) -> set:
+    """THE TEST FILES READING A CHANGED FILE OF `src/` BY A COMPUTED PATH (run 48053423402 on 76e2abab, 2026-12-08:
+    `orders/sizing.py` changed, its receipt green, the full proof red: `scripts/mutate_execution.py` names it
+    `f"{ORD}/sizing.py"` beside `ORD = "src/openinterests/orders"`, which no import nor whole path ties to the tests
+    reaching that script): a test whose text, or one it reads through (`readers`: the helpers of `tests/`, the scripts
+    it reaches), names both the file's name as a path's last part and its folder's name as a path's part."""
+    import ci_select
+    rules = [(re.compile(r"""[/"']%s["']""" % re.escape(Path(p).name)),
+              re.compile(r"""[/"']%s["'/]""" % re.escape(Path(p).parent.name)))
+             for p in paths if p.startswith("src/") and "/" in p]
+    if not rules:
+        return set()
+    return {t for t in graph.texts if ci_select.TEST_FILE.match(t) and (ROOT / t).exists()
+            and any(a.search(x) and b.search(x) for x in readers(t, graph) for a, b in rules)}
+
+
 def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
     """The test files these paths concern: those changed, and those importing a changed source module — a test that
     pins a reference (`references`) also through the test modules it imports, at any depth: a reference renders its
@@ -558,7 +574,10 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
     root = tests_dir.parent if tests_dir else ROOT
     modules = list(paths) + sorted({m for p in paths if p.startswith("src/") and not p.endswith(".py")
                                     for d in readers_of(p) for m in _module_files(d, root)})
-    picked = set() if tests_dir else graphed(modules, graph=graph)
+    picked = set()
+    if not tests_dir:
+        graph = graph or graph_of(root)
+        picked = graphed(modules, graph=graph) | computed(modules, graph)
     tests_dir = tests_dir or ROOT / "tests"
     picked |= {p for p in paths if re.fullmatch(r"tests/test_[^/]+\.py", p) and (ROOT / p).exists()}
     if any(p.startswith("tests/fixtures/") for p in paths):
