@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "0818ea80c210b2b5acf6867dee66c81f760d330e2a0a6acdb0f77f9323f26a7f",
-  "asset-empty": "0818ea80c210b2b5acf6867dee66c81f760d330e2a0a6acdb0f77f9323f26a7f",
-  "asset-history": "226c08b089ae67ef436211155cf6785e06a3a4ea17292f7b901e6f072689d042",
-  "asset-order-on-the-book": "35a99cee40fa5f0763948b4df676179d14040d5629fc3e04d44261be7e4c4e2e",
-  "asset-position": "7f754a3a4bd6e64b44b923b3da2cc3c63fbf94723b4757f6ed6136dc00be481b",
-  "asset-prepared": "0818ea80c210b2b5acf6867dee66c81f760d330e2a0a6acdb0f77f9323f26a7f",
-  "asset-signal-ready": "543449e9ff4e59823a61c9955de72d17cf05eb78d601345d15d8cf1780adb3f5",
-  "asset-signal-watching": "1ecf04263f6ec3ecff68d76f66c7a40bce9c0f82efa21bf1b54393a7fd6481c1"
+  "asset-confirm": "1183bcea7309682fcb7b48feae9be28358dfb087284c2c601f83849f9c47f6bd",
+  "asset-empty": "1183bcea7309682fcb7b48feae9be28358dfb087284c2c601f83849f9c47f6bd",
+  "asset-history": "d198822b4a3ed5457037097e33d4161238f1400ab578c283a5908e8523ad3fff",
+  "asset-order-on-the-book": "4ebc9fc2bc0a93374a8947330db7d7923e385aa68cdcddee8e54c83f52c9cfe6",
+  "asset-position": "0b91dbc47c03f180738c8ea4d86d7039b14c383000fc506c51336ccf02b22972",
+  "asset-prepared": "1183bcea7309682fcb7b48feae9be28358dfb087284c2c601f83849f9c47f6bd",
+  "asset-signal-ready": "91b434c5e4a7a0075772d917973cb734c5cb2a5c686263fa85a99d1631ba7481",
+  "asset-signal-watching": "4951b2821543f05b79c2f07d85ed644b39e3fcaa823552b84cf87b87fdef48dc"
  },
  "validated": {
   "by": "Vincent",
@@ -856,5 +856,23 @@
   "from": "the published page https://claude.ai/artifact/RQcXM9qfVSnENabyXhvtCh: the eight asset-* references at 400 and 1280 px and the four UX arbitrages of mock-up 1796555864-7b22, at head 18ca509f and its one naming commit",
   "head": "18ca509f85e54661a6065cc9d13fe808e859fe2f",
   "status": "validated by Vincent, 2026-12-06"
+ },
+ "asset_page_decision_88": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« Ok pour moi après les 2 commentaires je valide. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "Chantier 88, page d'actif, lots 2, 3 et 4 (integration/88-page-actif), page https://claude.ai/artifact/LHkQF1aMu3C9WFF2igWJfD",
+  "head": "a274bf5e3ee24ec73b00d45994ca8245abdacf92",
+  "status": "validated by Vincent, 2026-12-08"
  }
 }
