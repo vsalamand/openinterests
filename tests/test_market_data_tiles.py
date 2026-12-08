@@ -61,7 +61,7 @@ def test_each_pill_is_its_rules_words_neutral_when_the_word_is():
     for tile, r in (("svol", readings.spot_activity(f, "24h")), ("act", readings.perps_activity(f, "24h")),
                     ("cvs", readings.spot_pressure(f, "24h")), ("prs", readings.perps_pressure(f, "24h")),
                     ("pos", readings.oi_quadrant(f, "24h")), ("fund", readings.funding(f)),
-                    ("vol", readings.volatility(f)), ("rsi", readings.rsi(f))):
+                    ("vol", readings.volatility(f)), ("rsi", readings.rsi(f, "1D"))):
         pill = re.search(r'<span class="(mdp[^"]*)"(?: data-p="24h")?>([^<]*)</span>', _shown_pills(_tile(html, tile)))
         assert pill and unescape(pill.group(2)) == r["words"], (tile, r["words"])
         sided = r["tone"] == readings.HOT and (r["words"].startswith(market_data.POS + market_data.NEG) or bool(r.get("side")))

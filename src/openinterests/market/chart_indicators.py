@@ -7,8 +7,10 @@ TradingView's standard (« inspire-toi de TradingView, Kiyotaka notamment. Ne r�
   start to now, stay under 5,000 (Hyperliquid serves the 5,000 most recent of each unit). 24 rows; each fine candle's
   volume spread evenly between its low and its high, Up when it closes at or over its open; the POC the fullest row, the
   value area grown from it, row by row towards the fuller side, until it holds 70 % of the volume.
-- THE TPO counts the 30-minute periods (A to Z, then a to v) that traded at each row, one session per UTC day; its row
-  a round step near a 24th of the visible range; the Initial Balance its first 60 minutes.
+- THE TPO counts the blocks (A to Z, then a to v) that traded at each row (framing 88, C7, the mock-ups v8c, TradingView's
+  TPO inputs): a session of one week from Monday 00:00 UTC on a chart of 4h and over, else of one UTC day; a block the
+  chart's unit, 30 minutes at least; Row size Auto, TradingView's: the range of the chart's last 300 bars over 80 rows,
+  in whole ticks (the price's last decimal). The Session volume profile has the same session and Row size.
 - KEY LEVELS: yesterday's and last week's highs and lows from the key-level matrix (`levels.key_levels`, served by
   `/api/strategies/assisted`) and the POC, VAH and VAL of the last five days' profile; at most three on each side of the
   Mark; two within 0.3 % of the Mark one level, its names joined, its line thicker (confluence).
@@ -25,11 +27,15 @@ from __future__ import annotations
 
 ROWS = 24
 #: EACH PROFILE'S « NUMBER OF ROWS » BY DEFAULT, TradingView's setting in its ⚙ (framing 88, C6, Vincent 2026-12-08: the
-#: visible range's bands « beaucoup trop larges » at 24; 80 measured on the mock-ups v8c), the session's and the TPO's
-#: kept (C7: each settable)
-ROWS_BY = {"vr": 80, "svp": ROWS, "tpo": ROWS}
+#: visible range's bands « beaucoup trop larges » at 24; 80 measured on the mock-ups v8c)
+ROWS_BY = {"vr": 80}
 #: the rows a setting accepts
 ROWS_MIN, ROWS_MAX = 4, 200
+#: ROW SIZE AUTO OF THE TPO AND THE SESSION PROFILE (C7, TradingView's): the last 300 bars' range over 80 rows, in ticks;
+#: the ticks per row a setting accepts
+AUTO_BARS, AUTO_ROWS, TICKS_MAX = 300, 80, 100000
+#: a chart of this unit and over has weekly sessions (C7: « 1W » on a 4h chart)
+WEEK_FROM_S = 14400
 VALUE_AREA = 0.70
 #: the most candles Hyperliquid serves of one unit (`candleSnapshot`)
 FINE_MAX = 5000
@@ -44,8 +50,8 @@ UNITS = (("1m", 60), ("5m", 300), ("15m", 900), ("30m", 1800), ("1h", 3600), ("2
 MENU = (("vr", "Volume profile visible range", "VRVP", "Up/Down 70",
          "Volume Up/Down · Value area 70% · Width 30%"),
         ("svp", "Session volume profile", "SVP", "Up/Down 70",
-         "Session UTC day · Volume Up/Down · Value area 70%"),
-        ("tpo", "TPO", "TPO", "30m 70", "Session UTC day · Period 30m · Value area 70% · Initial balance 60m"),
+         "Session Week · Row size Auto · Volume Up/Down · Value area 70%"),
+        ("tpo", "TPO", "TPO", "70", "Period 1 week · Block size 4 hours · Row size Auto · Value area 70%"),
         ("kl", "Key levels", "Key levels", "5D",
          "Previous day and week high and low, POC, VAH, VAL 5D · Confluence 0.3% · 3 above and 3 below the Mark"),
         ("rsi", "Relative Strength Index", "RSI", "14 close", "Length 14 · Source close · Levels 70, 50, 30"))
@@ -59,7 +65,8 @@ def _js_list(xs) -> str:
 IND_JS = r"""
 var OI_IV = %(units)s, OI_I3 = %(menu)s, OI_ROWS = %(rows)d, OI_VA = %(va)s, OI_FINE_N = %(fine)d, OI_CONF = %(conf)s,
     OI_KEYS_N = %(keys)d, OI_TPO_S = %(tpo)d, OI_DAY = 86400, OI_I3S = null, OI_ROWS_BY = %(rows_by)s,
-    OI_ROWS_MIN = %(rows_min)d, OI_ROWS_MAX = %(rows_max)d, OI_RSI_AT = 1e9,
+    OI_ROWS_MIN = %(rows_min)d, OI_ROWS_MAX = %(rows_max)d, OI_RSI_AT = 1e9, OI_I3DEF = false,
+    OI_AUTO_BARS = %(auto_bars)d, OI_AUTO_ROWS = %(auto_rows)d, OI_TICKS_MAX = %(ticks_max)d, OI_WEEK_AT = %(week_at)d,
     OI_HL3 = {main: "https://api.hyperliquid.xyz/info", test: "https://api.hyperliquid-testnet.xyz/info"},
     OI_L48 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuv";
 function oiFine(fromS, nowS, unitS) {
@@ -76,12 +83,15 @@ function oiValueArea(tot, pi, va) {
     var up = z < tot.length - 1 ? tot[z + 1] : -1, dn = a > 0 ? tot[a - 1] : -1;
     if (up >= dn) { z++; got += up; } else { a--; got += dn; } }
   return [a, z]; }
-function oiProfile(cs, rows) {
+//: `step`, a row's height in price (Row size in ticks, C7): the rows aligned on it; else `rows` rows over the range
+function oiProfile(cs, rows, step) {
   rows = rows || OI_ROWS;
   var lo = Infinity, hi = -Infinity, up = [], dn = [], i;
   cs.forEach(function (k) { lo = Math.min(lo, k.l); hi = Math.max(hi, k.h); });
   if (!(hi > lo)) return null;
-  var st = (hi - lo) / rows;
+  if (step > 0) { lo = Math.floor(lo / step + 1e-9) * step; rows = Math.max(1, Math.ceil((hi - lo) / step - 1e-9));
+    if (rows > 1000) { rows = 1000; step = (hi - lo) / rows; } }
+  var st = step > 0 ? step : (hi - lo) / rows;
   for (i = 0; i < rows; i++) { up.push(0); dn.push(0); }
   cs.forEach(function (k) { var v = +k.v, b = k.c >= k.o ? up : dn; if (!(v > 0)) return;
     var r0 = Math.min(rows - 1, Math.floor((k.l - lo) / st)), r1 = Math.min(rows - 1, Math.floor((k.h - lo) / st));
@@ -95,9 +105,10 @@ function oiProfile(cs, rows) {
           poc: lo + (pi + .5) * st, vah: lo + (va[1] + 1) * st, val: lo + va[0] * st}; }
 function oiNice(x) { var e = Math.pow(10, Math.floor(Math.log10(x))), m = x / e;
   return (m >= 5 ? 5 : m >= 2.5 ? 2.5 : m >= 2 ? 2 : 1) * e; }
-function oiTpo(cs, start, row) {
+function oiTpo(cs, start, row, block) {
   var per = [], lo = Infinity, hi = -Infinity;
-  cs.forEach(function (k) { var j = Math.floor((k.t - start) / OI_TPO_S); if (j < 0) return;
+  block = block || OI_TPO_S;
+  cs.forEach(function (k) { var j = Math.floor((k.t - start) / block); if (j < 0) return;
     var q = per[j] || (per[j] = [Infinity, -Infinity]); q[0] = Math.min(q[0], k.l); q[1] = Math.max(q[1], k.h);
     lo = Math.min(lo, k.l); hi = Math.max(hi, k.h); });
   if (!(hi >= lo)) return null;
@@ -125,11 +136,28 @@ function oiKeyLevels(src, mark, conf, n) {
   function keep(l, i) { return i < n || l.names.some(function (x) { return /^P[DW][HL]$/.test(x); }); }
   return {above: lv.filter(function (l) { return l.price >= mark; }).filter(keep),
           below: lv.filter(function (l) { return l.price < mark; }).reverse().filter(keep)}; }
-function oiSessions(cs, sec) {
+//: A SESSION'S OPEN (C7): Monday 00:00 UTC for a week (the epoch's first day a Thursday), 00:00 UTC for a day
+function oiPerStart(t, per) { var d = Math.floor(t / OI_DAY); return (per > OI_DAY ? d - (d + 3) %% 7 : d) * OI_DAY; }
+function oiSessions(cs, sec, per) {
   var by = {};
-  cs.forEach(function (k) { var d = Math.floor(k.t / OI_DAY) * OI_DAY; (by[d] = by[d] || []).push(k); });
+  cs.forEach(function (k) { var d = oiPerStart(k.t, per || OI_DAY); (by[d] = by[d] || []).push(k); });
   return Object.keys(by).map(Number).sort(function (a, b) { return a - b; })
     .filter(function (d) { return by[d][0].t < d + sec; }).map(function (d) { return {start: d, cs: by[d]}; }); }
+//: THE SESSION OF THE TPO AND THE SESSION PROFILE (C7, mock-ups v8c): a week on a chart of 4h and over, else a UTC day;
+//: the TPO's block the chart's unit, 30 minutes at least
+function oiI3Per(c) { return (c.oiP.tf_s || 14400) >= OI_WEEK_AT ? 7 * OI_DAY : OI_DAY; }
+function oiI3Block(c) { return Math.max(c.oiP.tf_s || 14400, OI_TPO_S); }
+//: A TICK, the price's last decimal as the chart writes it (`p.dec`, five significant figures)
+function oiTick(c) { var d = c.oiP.dec, cs = c.oiSeries.data(), x = cs.length ? cs[cs.length - 1].close : 0;
+  if (d === undefined || d === null) d = x ? Math.max(0, Math.min(6, 4 - Math.floor(Math.log10(x)))) : 2;
+  return Math.pow(10, -d); }
+//: ROW SIZE AUTO, TradingView's: the range of the chart's last 300 bars over 80 rows, in whole ticks
+function oiAutoTicks(c) { var lo = Infinity, hi = -Infinity;
+  c.oiSeries.data().slice(-OI_AUTO_BARS).forEach(function (k) { lo = Math.min(lo, k.low); hi = Math.max(hi, k.high); });
+  return hi > lo ? Math.max(1, Math.round((hi - lo) / OI_AUTO_ROWS / oiTick(c))) : 1; }
+//: THE USER'S TICKS PER ROW (its ⚙, kept in this browser, `oi.ind3r`), 0 for Auto
+function oiI3Ticks(k) { var t = +oiI3Get("oi.ind3r")[k]; return t >= 1 && t <= OI_TICKS_MAX ? Math.round(t) : 0; }
+function oiI3Step(c, k) { return (oiI3Ticks(k) || oiAutoTicks(c)) * oiTick(c); }
 function oiFrom(cs, fromS, sec) { return !cs || !cs.length ? null : cs[0].t >= fromS + sec ? cs[0].t : fromS; }
 var OI_FINE3 = {};
 function oiFineRead(c, iv, fromS) {
@@ -180,23 +208,26 @@ function oiI3Draw(c, g, W) {
       g.fillStyle = "rgba(21,146,230," + (va ? .6 : .3) + ")"; g.fillRect(x, a + .5, wu, h);
       g.fillStyle = "rgba(251,193,35," + (va ? .6 : .3) + ")"; g.fillRect(x + wu, a + .5, wd - wu, h); }); }
   c.oiDrawn = {};
-  if (on.svp && !hid.svp && st.svp && st.svp.ss) st.svp.ss.forEach(function (x) {
-    var x0 = oiX(c, x.start), x1 = oiX(c, x.start + OI_DAY); if (x0 === null || x1 === null || !x.p) return;
+  if (on.svp && !hid.svp && st.svp && st.svp.ss) st.svp.ss.slice(W < 600 ? -2 : 0).forEach(function (x) {
+    var x0 = oiX(c, x.start), x1 = oiX(c, x.start + st.svp.per); if (x0 === null || x1 === null || !x.p) return;
     rows(x.p, x0, (x1 - x0) * .7, false);
     line(x0, x1, y(x.p.poc), "#FF0000"); line(x0, x1, y(x.p.vah), "#B0B0B0", [4, 3]); line(x0, x1, y(x.p.val), "#B0B0B0", [4, 3]); });
   if (on.tpo && !hid.tpo && st.tpo && st.tpo.ss) { var put = [];
     g.font = "600 9px 'IBM Plex Sans',system-ui,sans-serif"; g.textAlign = "right";
-    st.tpo.ss.slice(W < 600 ? -2 : 0).forEach(function (x) { var T = x.p, x0 = oiX(c, x.start), x1 = oiX(c, x.start + OI_DAY); if (x0 === null || x1 === null || !T) return;
-      x0 += 3; var mx = Math.max.apply(null, T.tot), cell = Math.min(9, Math.max(1, (x1 - x0 - 3) / mx)), rh = y(T.r0) - y(T.r0 + T.row),
+    st.tpo.ss.slice(W < 600 ? -2 : 0).forEach(function (x) { var T = x.p, x0 = oiX(c, x.start), x1 = oiX(c, x.start + st.tpo.per); if (x0 === null || x1 === null || !T) return;
+      //: C7 (mock-ups v8c): a block per period stacked from the session's open, letters where a row has room, else one
+      //: bar per row; the value area blue, the POC white, the rest grey
+      x0 += 1; var mx = Math.max.apply(null, T.tot), cell = Math.min(9, Math.max(.5, (x1 - x0 - 4) / mx)), rh = y(T.r0) - y(T.r0 + T.row),
         big = rh >= 10 && cell >= 6.5;
       T.p.forEach(function (r, j) { var top = y(T.r0 + (j + 1) * T.row), va = j >= T.ai && j <= T.zi,
-          col = j === T.pi ? "242,242,240" : va ? "21,146,230" : "128,128,128", op = j === T.pi ? .7 : va ? .35 : .3;
+          col = j === T.pi ? "242,242,240" : va ? "21,146,230" : "128,128,128", op = j === T.pi ? .75 : va ? .42 : .3;
+        if (!r.length) return;
+        if (!big) { g.fillStyle = "rgba(" + col + "," + op + ")"; g.fillRect(x0, top + .5, Math.max(1, r.length * cell - .6), Math.max(1, rh - 1)); return; }
         r.forEach(function (pi, k) { var xx = x0 + k * cell;
-          if (big) { g.save(); g.textAlign = "center"; g.font = Math.min(10, rh - 1).toFixed(0) + "px 'IBM Plex Mono',monospace";
-            g.fillStyle = "rgb(" + col + ")"; g.fillText(OI_L48[pi] || "", xx + cell / 2, top + rh / 2 + 3.5); g.restore(); }
-          else { g.fillStyle = "rgba(" + col + "," + op + ")"; g.fillRect(xx, top + .5, Math.max(1, cell - 1), Math.max(1, rh - 1)); } }); });
-      line(x0, x1 - 3, y(T.vah), "#B0B0B0", [4, 3]); line(x0, x1 - 3, y(T.val), "#B0B0B0", [4, 3]);
-      if (T.ib) { g.fillStyle = "#26A69A"; g.fillRect(x0 - 3, y(T.ib[1]), 2, Math.max(1, y(T.ib[0]) - y(T.ib[1]))); }
+          g.save(); g.textAlign = "center"; g.font = Math.min(10, rh - 1).toFixed(0) + "px 'IBM Plex Mono',monospace";
+          g.fillStyle = "rgb(" + col + ")"; g.fillText(OI_L48[pi] || "", xx + cell / 2, top + rh / 2 + 3.5); g.restore(); }); });
+      line(x0, x1 - 2, y(T.vah), "#B0B0B0", [4, 3]); line(x0, x1 - 2, y(T.val), "#B0B0B0", [4, 3]);
+      if (T.ib && st.tpo.per === OI_DAY) { g.fillStyle = "#26A69A"; g.fillRect(x0 - 3, y(T.ib[1]), 2, Math.max(1, y(T.ib[0]) - y(T.ib[1]))); }
       [["POC", T.poc, "#F2F2F0"], ["VAH", T.vah, "#B0B0B0"], ["VAL", T.val, "#B0B0B0"]].forEach(function (l) {
         var yy = y(l[1]), bx = [x0 - 28, yy - 6, x0 - 4, yy + 6];
         if (yy === null || put.some(function (b) { return b[0] < bx[2] && bx[0] < b[2] && b[1] < bx[3] && bx[1] < b[3]; })) return;
@@ -231,20 +262,53 @@ function oiI3Btns(x, off) { function b(a, lab, p) { return '<button type="button
   return b("eye", (off ? "Show " : "Hide ") + x[1], OI_EYE + (off ? '<path d="M4 4l16 16"></path>' : "")) + b("set", "Settings · " + x[1], OI_GEAR)
     + b("x", "Remove " + x[1], '<path d="M6 6l12 12M18 6L6 18"></path>'); }
 function oiI3Note(q) { return !q ? "" : q.na ? "Not available" : q.at > q.from ? "From " + oiWhen(q.at) : ""; }
-//: A PROFILE'S SETTINGS (C6, C7, TradingView's « Number of rows » in its ⚙): the rows, Ok to apply them, Cancel to leave
-function oiI3Form(x) { var k = x[0], rows = k === "vr" || k === "svp" || k === "tpo";
-  return '<div class="iset">' + (rows ? '<label>Number of rows <input type="number" inputmode="numeric" min="' + OI_ROWS_MIN
-    + '" max="' + OI_ROWS_MAX + '" step="1" data-i3r="' + k + '" value="' + oiI3Rows(k) + '"></label>'
-    + '<button type="button" class="ok" data-i3="ok" data-k="' + k + '">Ok</button>'
-    + '<button type="button" class="no" data-i3="set" data-k="' + k + '">Cancel</button>' : "") + "<span>" + x[4] + "</span></div>"; }
-function oiI3Line(x, q, off, extra) { var n = oiI3Note(q), k = x[0];
-  //: THE ROWS IN THE LEGEND'S INPUTS (« 80 Up/Down 70 », TradingView's), the user's setting
-  var inputs = k === "vr" || k === "svp" ? oiI3Rows(k) + " " + x[3] : x[3];
-  return '<div class="ilg' + (off ? " off" : "") + '"><span>' + x[2] + "</span><em>" + inputs + "</em>" + (extra || "")
-    + (n ? '<em class="na">' + n + "</em>" : "") + oiI3Btns(x, off) + "</div>" + (OI_I3S === k ? oiI3Form(x) : ""); }
+function oiI3Chart() { return (document.getElementById("oichart") || {}).oiChart; }
+function oiTfName(s) { return s >= OI_DAY ? s / OI_DAY + "D" : s >= 3600 ? s / 3600 + "h" : s / 60 + "m"; }
+function oiDurName(s) { var n = s >= OI_DAY ? [s / OI_DAY, "day"] : s >= 3600 ? [s / 3600, "hour"] : [s / 60, "minute"];
+  return n[0] + " " + n[1] + (n[0] > 1 ? "s" : ""); }
+//: THE LEGEND'S INPUTS, TradingView's (mock-ups v8c): « 80 Up/Down 70 », « 1W Auto Up/Down 70 », « 1W 4h Auto 70 »
+function oiI3Inputs(x) { var k = x[0], c = oiI3Chart();
+  if (k === "vr") return oiI3Rows("vr") + " " + x[3];
+  if ((k === "svp" || k === "tpo") && c && c.oiP) { var per = oiI3Per(c) === OI_DAY ? "1D" : "1W", t = oiI3Ticks(k) || "Auto";
+    return per + " " + (k === "tpo" ? oiTfName(oiI3Block(c)) + " " : "") + t + " " + x[3]; }
+  return x[3]; }
+function oiI3Line(x, q, off, extra) { var n = oiI3Note(q);
+  return '<div class="ilg' + (off ? " off" : "") + '"><span>' + x[2] + "</span><em>" + oiI3Inputs(x) + "</em>" + (extra || "")
+    + (n ? '<em class="na">' + n + "</em>" : "") + oiI3Btns(x, off) + "</div>"; }
+//: AN INDICATOR'S SETTINGS, TradingView's dialog (framing 88, C6, C7, the mock-ups v8c): its name, Inputs / Style /
+//: Visibility, its own inputs and names, Defaults, Cancel, Ok; the Row size of the volume profile and the Ticks per row of
+//: the session's profile and the TPO the ones set here, the others said as they are
+var OI_DD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>';
+function oiI3Dlg() {
+  var c = oiI3Chart(), el = c && c.oiEl, old = document.querySelector(".i3d"); if (old) old.remove();
+  var k = OI_I3S, x = OI_I3.filter(function (q) { return q[0] === k; })[0]; if (!el || !x) return;
+  function row(l, v) { return '<div class="i3r"><label>' + l + '</label><span class="i3c">' + v + "</span></div>"; }
+  function sel(t) { return '<span class="i3i">' + t + "<b>" + OI_DD + "</b></span>"; }
+  function num(t) { return '<span class="i3i">' + t + "</span>"; }
+  function inp(l, v, min, max, off) { return '<input class="i3i" type="number" inputmode="numeric" step="1" min="' + min + '" max="' + max
+    + '" data-i3r="' + k + '" value="' + v + '" aria-label="' + l + '"' + (off ? " disabled" : "") + ">"; }
+  var def = OI_I3DEF, t = def ? 0 : oiI3Ticks(k), per = oiI3Per(c) === OI_DAY;
+  function size() { return row("Row size", '<select class="i3i" data-i3m="' + k + '" aria-label="Row size"><option value="auto"'
+      + (t ? "" : " selected") + '>Auto</option><option value="fixed"' + (t ? " selected" : "") + ">Fixed</option></select>")
+    + row("Ticks per row", inp("Ticks per row", t || oiAutoTicks(c), 1, OI_TICKS_MAX, !t)); }
+  var body = k === "vr" ? row("Rows layout", sel("Number of rows")) + row("Row size", inp("Row size", def ? OI_ROWS_BY.vr : oiI3Rows("vr"), OI_ROWS_MIN, OI_ROWS_MAX))
+      + row("Volume", sel("Up/Down")) + row("Value area volume", num("70"))
+    : k === "tpo" ? row("Period", num("1") + sel(per ? "Days" : "Weeks")) + row("Block size", sel(oiDurName(oiI3Block(c)))) + size()
+      + row("Value area percentage", num("70"))
+    : k === "svp" ? row("Session", sel(per ? "Day" : "Week")) + row("Rows layout", sel("Ticks per row")) + size()
+      + row("Volume", sel("Up/Down")) + row("Value area volume", num("70"))
+    : x[4].split(" · ").map(function (s) { return '<div class="i3r"><label>' + s + "</label></div>"; }).join("");
+  var d = document.createElement("div"), name = k === "tpo" ? "Time Price Opportunity" : x[1];
+  d.className = "i3d"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", name);
+  d.innerHTML = '<div class="i3h">' + name + '<button type="button" data-i3="set" data-k="' + k + '" aria-label="Close">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>'
+    + '<div class="i3t"><span class="on">Inputs</span><span>Style</span><span>Visibility</span></div><div class="i3b">' + body + "</div>"
+    + '<div class="i3f"><button type="button" class="df" data-i3="def" data-k="' + k + '">Defaults' + OI_DD + '</button><i></i>'
+    + '<button type="button" data-i3="set" data-k="' + k + '">Cancel</button><button type="button" class="ok" data-i3="ok" data-k="' + k + '">Ok</button></div>';
+  el.appendChild(d); }
 function oiI3Legend() {
   var box = document.getElementById("oiind3l"); if (!box) return;
-  var on = oiI3On(), hid = oiI3Hid(), c = (document.getElementById("oichart") || {}).oiChart, st = (c && c.oiI3) || {};
+  var on = oiI3On(), hid = oiI3Hid(), c = oiI3Chart(), st = (c && c.oiI3) || {};
   box.innerHTML = OI_I3.filter(function (x) { return on[x[0]] && x[0] !== "rsi"; }).map(function (x) {
     return oiI3Line(x, st[x[0]], !!hid[x[0]]); }).join(""); }
 function oiRsi(cl) { var n = 14, g = 0, l = 0, out = [], i; if (cl.length <= n) return out;
@@ -312,22 +376,21 @@ function oiI3Range(c) {
   var r = c.timeScale().getVisibleRange();
   if (!r || !(on.vr || on.svp || on.tpo)) { oiI3Lines(c); oiI3Legend(); return; }
   var now = Date.now() / 1000, unit = c.oiP.tf_s || 14400, from = +r.from, to = +r.to + unit,
-      day = Math.floor(from / OI_DAY) * OI_DAY, start = on.svp || on.tpo ? day : from, iv = oiFine(start, now, unit);
+      per = oiI3Per(c), open = oiPerStart(from, per), start = on.svp ? open : from, iv = oiFine(start, now, unit);
   function said(k, v) { if (my !== c.oiI3G) return; st[k] = v; oiI3Lines(c); oiI3Legend(); }
-  function sessions(cs, sec, f) { var ss = oiSessions(cs.filter(function (k) { return k.t < to; }), sec);
-    return ss.length ? {ss: ss.map(function (x) { return {start: x.start, p: f(x)}; }), from: day, at: ss[0].start} : {na: 1}; }
+  function sessions(cs, sec, f) { var ss = oiSessions(cs.filter(function (k) { return k.t < to; }), sec, per);
+    return ss.length ? {ss: ss.map(function (x) { return {start: x.start, p: f(x)}; }), from: open, at: ss[0].start, per: per} : {na: 1}; }
   if (on.vr || on.svp) oiFineRead(c, iv, start).then(function (cs) {
     if (on.vr) { var xs = cs.filter(function (k) { return k.t >= from - iv[1] && k.t < to; }), at = oiFrom(xs, from, iv[1]),
         p = at === null ? null : oiProfile(xs, oiI3Rows("vr"));
       said("vr", p ? {p: p, at: at, from: from} : {na: 1}); }
-    if (on.svp) said("svp", sessions(cs, iv[1], function (x) { return oiProfile(x.cs, oiI3Rows("svp")); }));
+    if (on.svp) { var step = oiI3Step(c, "svp");
+      said("svp", sessions(cs, iv[1], function (x) { return oiProfile(x.cs, 0, step); })); }
   }, function () { if (on.vr) said("vr", {na: 1}); if (on.svp) said("svp", {na: 1}); });
-  if (on.tpo) { var ivT = iv[1] <= OI_TPO_S ? iv : ["30m", OI_TPO_S], lo = Infinity, hi = -Infinity;
-    c.oiSeries.data().forEach(function (k) { if (k.time >= from && k.time <= +r.to) { lo = Math.min(lo, k.low); hi = Math.max(hi, k.high); } });
-    var row = hi > lo ? oiNice((hi - lo) / oiI3Rows("tpo")) : 0;
-    oiFineRead(c, ivT, day).then(function (cs) {
-      said("tpo", row ? sessions(cs, ivT[1], function (x) { return oiTpo(x.cs, x.start, row); }) : {na: 1}); },
-      function () { said("tpo", {na: 1}); }); } }
+  //: THE TPO'S BLOCKS THE CHART'S OWN CANDLES (C7: its unit, 30 minutes at least), closed ones only (A4); no read
+  if (on.tpo) { var row = oiI3Step(c, "tpo"), B = oiI3Block(c), ks = c.oiSeries.data().filter(function (k) {
+      return k.time >= open && k.time + unit <= now; }).map(function (k) { return {t: k.time, o: k.open, h: k.high, l: k.low, c: k.close}; });
+    said("tpo", row > 0 ? sessions(ks, unit, function (x) { return oiTpo(x.cs, x.start, row, B); }) : {na: 1}); } }
 function oiInd3(c) {
   var on = oiI3On();
   if (!oiI3Count() && !c.oiI3P) return;
@@ -363,17 +426,26 @@ document.addEventListener("click", function (e) {
   if (b) { var k = b.dataset.k, a = b.dataset.i3;
     if (a === "menu") oiI3Set(k, b.getAttribute("aria-pressed") !== "true");
     else if (a === "x") oiI3Set(k, false);
-    else if (a === "set") { OI_I3S = OI_I3S === k ? null : k; oiI3All(); }
-    else if (a === "ok") { var f = document.querySelector('[data-i3r="' + k + '"]'), r = f ? Math.round(+f.value) : NaN,
-        all = oiI3Get("oi.ind3r");
-      if (r >= OI_ROWS_MIN && r <= OI_ROWS_MAX) { all[k] = r; oiI3Put("oi.ind3r", all); }
-      OI_I3S = null; oiI3All(); }
+    else if (a === "set") { OI_I3S = OI_I3S === k ? null : k; OI_I3DEF = false; oiI3Dlg(); }
+    else if (a === "def") { OI_I3DEF = true; oiI3Dlg(); }
+    else if (a === "ok") { var f = document.querySelector('.i3d [data-i3r="' + k + '"]'), m = document.querySelector('.i3d [data-i3m="' + k + '"]'),
+        r = f ? Math.round(+f.value) : NaN, all = oiI3Get("oi.ind3r");
+      //: THE VOLUME PROFILE'S ROWS; THE TICKS PER ROW OF THE OTHERS, Auto forgetting them
+      if (k === "vr") { if (r >= OI_ROWS_MIN && r <= OI_ROWS_MAX) all[k] = r; }
+      else if (m && m.value === "auto") delete all[k];
+      else if (r >= 1 && r <= OI_TICKS_MAX) all[k] = r;
+      oiI3Put("oi.ind3r", all); OI_I3S = null; OI_I3DEF = false; oiI3Dlg(); oiI3All(); }
     else { var h = oiI3Hid(); if (h[k]) delete h[k]; else h[k] = 1; oiI3Put("oi.ind3h", h); oiI3All(); }
     return; }
   if (e.target.closest && e.target.closest('.mdc[data-t="rsi"]') && !oiI3On().rsi) oiI3Set("rsi", true); });
+//: ROW SIZE AUTO OR FIXED: Ticks per row typed only when Fixed
+document.addEventListener("change", function (e) { var m = e.target.closest && e.target.closest("[data-i3m]"); if (!m) return;
+  var f = document.querySelector('.i3d [data-i3r="' + m.dataset.i3m + '"]'); if (f) f.disabled = m.value === "auto"; });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && OI_I3S) { OI_I3S = null; oiI3Dlg(); } });
 function oiI3Tick(c) { if (c.oiRsi) oiI3RsiData(c); }
 window.oiInd3 = oiInd3; window.oiI3Count = oiI3Count; window.oiI3Legend = oiI3Legend; window.oiI3Tick = oiI3Tick;
 window.oiI3Menu = oiI3Menu; window.oiI3Set = oiI3Set; window.oiI3Dim = oiI3Dim; window.oiProfile = oiProfile; window.oiTpo = oiTpo; window.oiFine = oiFine;
 """ % {"units": _js_list(UNITS), "menu": _js_list(MENU), "rows": ROWS, "va": repr(VALUE_AREA), "fine": FINE_MAX,
        "rows_by": str(ROWS_BY).replace("'", '"'), "rows_min": ROWS_MIN, "rows_max": ROWS_MAX,
+       "auto_bars": AUTO_BARS, "auto_rows": AUTO_ROWS, "ticks_max": TICKS_MAX, "week_at": WEEK_FROM_S,
        "conf": repr(CONFLUENCE), "keys": KEYS_EACH_SIDE, "tpo": TPO_PERIOD_S}

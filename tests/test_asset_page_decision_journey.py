@@ -124,7 +124,10 @@ def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_po
       return {bottom: l.bottom <= innerHeight, cut: [...document.querySelectorAll('#oimd .mdp')].filter(e => e.offsetParent
         && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)}}""")
     assert whole == {"bottom": True, "cut": []}, whole
-    #: ONE READ OF THE 1H CANDLES FOR THE 24H PERIOD AND THE RSI (review of 3de5a9d7)
+    #: THE RSI TILE IN THE COLUMN'S PERIOD (the mock-up v8c): 24h its 1D figure, no curve on a 4h chart; the 4h period
+    #: its curve, drawn from the chart's own candles; one read of the 1h candles, the 24h period's Vol Perps
+    assert p.evaluate("getComputedStyle(document.querySelector('#oimd .mds[data-s=\"rsi\"]')).display") == "none"
+    p.evaluate("window.oiMdPeriod('4h')")
     p.wait_for_function("document.querySelector('#oimd .mds[data-s=\"rsi\"]').innerHTML.length > 0", timeout=5_000)
     assert p.oi_reads.count("1h") == 1, p.oi_reads
     #: A COMPUTER UNDER 1 180 PX OPENS ON POSITIONS TOO, MARKET DATA A TAB (A5; review of 3de5a9d7)

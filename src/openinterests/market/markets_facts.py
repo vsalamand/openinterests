@@ -66,6 +66,8 @@ PERPS_HOURS = ("1h", "4h", "24h", "7d")
 #: THE READS, LONGER, NEVER MORE: the spot over 15 days (two weeks for Spot volume % 7d), the USDⓈ-M 1h over 8 days —
 #: one request each, under 1 000 rows
 SPOT_DAYS, PERPS_DAYS = 15, 8
+#: the spot's Daily candles Vol Spot × usual in 7d reads: the week of the window and the `WEEK_BLOCKS` before it, a day more
+SPOT_WEEKS_DAYS = (WEEK_BLOCKS + 1) * 7 + 1
 #: VOLUME × (metrics mandate rev. 3, §1.3): `closed_hours.volume_x` and `volume_x_week`, its windows and its usuals
 #: kept for the reading of a former version: the perps' windows by their candles
 PERPS_WINDOWS = {"4h": ("1h", 4), "24h": ("1h", 24)}
@@ -300,11 +302,18 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
                 else:
                     why[f"{m}|{w}"] = "no spot volume in the window before"
     #: SPOT VOLUME × ITS USUAL (framing 88, C13: Vol Spot's one reference, as Vol Perps'): `closed_hours.volume_x` on
-    #: Binance spot's 1h quote volume, in 1h, 4h and 24h — the `SPOT_DAYS` of spot hours kept cover its 13 days; 7d's
-    #: usual reads Daily candles, none read for spot
+    #: Binance spot's 1h quote volume, in 1h, 4h and 24h — the `SPOT_DAYS` of spot hours kept cover its 13 days; in 7d,
+    #: `volume_x_week` on its Daily quote volume, as Vol Perps' (`markets_reading` reads them)
     spot_usd = {t: x[1] for t, x in rows.items()} if isinstance(rows, dict) else {}
-    for w in ("1h", "4h", "24h"):
-        x, reason = volume_x(spot_usd, end, HOURS[w]) if spot_usd else (None, rows if isinstance(rows, str) else "no spot hours")
+    sd = (r.spot or {}).get("1d", "no spot Daily candles")
+    spot_daily = [{"t": t, "v": x[1], "c": 1} for t, x in sorted(sd.items())] if isinstance(sd, dict) else sd
+    for w in ("1h", "4h", "24h", "7d"):
+        if not spot_usd:
+            x, reason = None, rows if isinstance(rows, str) else "no spot hours"
+        elif w == "7d":
+            x, reason = volume_x_week(spot_usd, spot_daily, end)
+        else:
+            x, reason = volume_x(spot_usd, end, HOURS[w])
         if x is None:
             why[f"spot_volume_x|{w}"] = reason
         else:
@@ -390,13 +399,21 @@ def markets_reading(r: ev.Reading, coin: str, rows, *, now_ms: int) -> ev.Readin
     """THE READING MARKETS' FACTS ARE VALUED ON (framing 83 §6 step 1 bis): `r` itself, or — for a market the strategies'
     spot list does not name and Markets' section does (`xyz:EUR` by EURUSDT) — a copy holding that pair's rows. `r`, which
     the trade ideas' judge and the Builder's spot criteria read, is never changed."""
-    if (r.spot or {}).get("1h") != binance.NO_SPOT_PAIR or binance.facts_spot_symbol(coin) is None:
+    def read(iv, days):
+        try:
+            return rows(coin, iv, now_ms - days * 86_400_000, now_ms)
+        except binance.Unavailable as exc:
+            return str(exc)
+    if binance.facts_spot_symbol(coin) is None:
         return r
-    try:
-        got = rows(coin, "1h", now_ms - SPOT_DAYS * 86_400_000, now_ms)
-    except binance.Unavailable as exc:
-        got = str(exc)
-    return dataclasses.replace(r, spot={"1h": got})
+    spot = dict(r.spot or {})
+    if spot.get("1h") == binance.NO_SPOT_PAIR:
+        spot["1h"] = read("1h", SPOT_DAYS)
+    #: THE SPOT'S DAILY CANDLES, FOR VOL SPOT × USUAL IN 7D (framing 88, C13, as Vol Perps' 7d reads Hyperliquid's Daily):
+    #: the same source and pair as its hours, its `WEEK_BLOCKS` weeks before the window and the window's own; Markets'
+    #: copy only, the trade ideas' reading never holds it
+    spot["1d"] = read("1d", SPOT_WEEKS_DAYS)
+    return dataclasses.replace(r, spot=spot)
 
 
 def coinbase_hours(coin: str, spot_root=None) -> "dict | str | None":

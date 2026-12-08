@@ -552,11 +552,11 @@ def depth(imbalance) -> dict:
     return said("More bids than asks" if im > 0 else "More asks than bids" if im < 0 else "Bids and asks even", USUAL)
 
 
-def rsi(f: dict, unit: str = "1h") -> dict:
+def rsi(f: dict, unit: str = "1h", *, divergence: bool = True) -> dict:
     """RSI 14 · 1h: a regular divergence on its last two confirmed pivots (`divergence.last_regular`, the facts pass's
     `rsi_div`) — « Bullish divergence », « Bearish divergence » —, else its zone on Wilder's extremes: « Overbought » from
-    70, « Oversold » to 30, else « Neutral »."""
-    div, x = _d((f.get("rsi_div") or {}).get(unit)), _at(f, "rsi", unit)
+    70, « Oversold » to 30, else « Neutral ». `divergence` False: the zone alone."""
+    div, x = _d((f.get("rsi_div") or {}).get(unit)) if divergence else None, _at(f, "rsi", unit)
     if div:
         return said("Bullish divergence" if div > 0 else "Bearish divergence", HOT)
     if x is None:

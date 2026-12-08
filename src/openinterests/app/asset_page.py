@@ -2880,7 +2880,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .ohlc .ilg em{font-style:normal}.ohlc .ilg.off span,.ohlc .ilg.off em{opacity:.45}
 .ohlc .ilg button{pointer-events:auto;display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;border:0;
  border-radius:4px;background:none;color:var(--oi-sub);cursor:pointer;padding:0}.ohlc .ilg button:hover{background:var(--oi-raise);color:var(--oi-text)}
-.ohlc .ilg svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}.ohlc .iset{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+.ohlc .ilg svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
 .ohlc.rlg{top:0;left:12px}
 .pna{position:absolute;z-index:3;right:90px;top:45%;color:var(--oi-sub);font-size:var(--oi-fs-sm);pointer-events:none}
 .mdc[data-t=rsi]{cursor:pointer}
@@ -2952,13 +2952,29 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .cti{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;vertical-align:middle;margin-right:8px}
 .ctb .cti{margin:0}.ctb[aria-pressed="true"]{color:var(--oi-text);background:var(--oi-raise)}.ctb.ptb .cti{width:20px;height:20px;stroke-width:1.3}
 .ctsep{border:0;border-top:1px solid var(--oi-line);margin:4px 8px}
-.ohlc .iset{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 2px}
-.ohlc .iset label{display:inline-flex;align-items:center;gap:6px;color:var(--oi-text)}
-.ohlc .iset input{width:56px;height:26px;padding:0 6px;border:1px solid var(--oi-line2);border-radius:6px;background:var(--oi-bg);
- color:var(--oi-text);font:inherit;font-variant-numeric:tabular-nums}
-.ohlc .iset button{pointer-events:auto;height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--oi-line2);background:none;
- color:var(--oi-text);font:inherit;cursor:pointer}.ohlc .iset button.ok{background:var(--oi-text);color:var(--oi-bg);border-color:var(--oi-text)}
-.ohlc .iset span{flex-basis:100%;color:var(--oi-sub)}
+/* C6, C7 (mock-ups v8c): an indicator's settings, TradingView's dialog over the chart; a sheet at the foot on a phone */
+.i3d{position:absolute;z-index:20;left:50%;top:12px;transform:translateX(-50%);width:340px;max-height:calc(100% - 24px);overflow:auto;
+ border:1px solid var(--oi-line2);border-radius:8px;background:var(--oi-panel);box-shadow:0 8px 28px rgba(0,0,0,.55);color:var(--oi-text);
+ font-size:var(--oi-fs-sm)}
+.i3d .i3h{display:flex;align-items:center;padding:14px 16px 8px;font-size:var(--oi-fs-md);font-weight:600}
+.i3d .i3h button{margin-left:auto;width:24px;height:24px;border:0;background:none;color:var(--oi-sub);cursor:pointer;padding:0}
+.i3d svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
+.i3d .i3t{display:flex;gap:18px;padding:0 16px;border-bottom:1px solid var(--oi-line)}.i3d .i3t span{padding:8px 0;color:var(--oi-sub)}
+.i3d .i3t span.on{color:var(--oi-text);box-shadow:inset 0 -2px var(--oi-blue)}
+.i3d .i3b{padding:10px 16px 4px}.i3d .i3r{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px}
+.i3d .i3r label{color:var(--oi-sub)}.i3d .i3c{display:flex;gap:6px}
+.i3d .i3i{min-width:96px;width:auto;white-space:nowrap;height:30px;box-sizing:border-box;padding:0 10px;display:inline-flex;align-items:center;justify-content:space-between;
+ gap:8px;border:1px solid var(--oi-line2);border-radius:6px;background:var(--oi-bg);color:var(--oi-text);font:inherit;
+ font-variant-numeric:tabular-nums}.i3d input.i3i{width:96px}.i3d span.i3i:first-child:not(:last-child){min-width:56px;width:56px}
+.i3d input.i3i:focus,.i3d select.i3i:focus{outline:none;border-color:var(--oi-blue)}.i3d .i3i:disabled{color:var(--oi-dim);border-color:var(--oi-line)}
+.i3d .i3i b{font-weight:400;color:var(--oi-sub);display:inline-flex}
+.i3d .i3f{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--oi-line)}.i3d .i3f i{flex:1}
+.i3d .i3f button{height:32px;display:inline-flex;align-items:center;gap:4px;padding:0 14px;border-radius:6px;border:1px solid var(--oi-line2);
+ background:none;color:var(--oi-text);font:inherit;cursor:pointer}
+.i3d .i3f button.ok{background:var(--oi-text);color:var(--oi-bg);border-color:var(--oi-text);font-weight:600}
+.i3d .i3f button.df{border:0;padding:0;color:var(--oi-sub)}
+@media (max-width:899px){.i3d{position:fixed;z-index:1000;left:0;right:0;width:auto;top:auto;bottom:0;max-height:85vh;transform:none;
+ border-radius:12px 12px 0 0}}
 .tri .tvb .tfbar button.on{background:var(--oi-raise);color:var(--oi-text);border-radius:6px;font-weight:600}
 .tvb .indb{border:0;padding:0 10px}
 .tvs{flex:none;width:1px;height:18px;margin:0 4px;background:var(--oi-line)}

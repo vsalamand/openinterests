@@ -61,16 +61,30 @@ def test_a_constant_rhythm_is_one_at_every_hour_of_a_week_weekend_changes_includ
 
 def test_c13_the_spot_volume_against_its_usual_the_same_rule_on_binance_spot_s_hours():
     """Framing 88, C13 (Vincent, 2026-12-08): Vol Spot says its volume against its usual, as Vol Perps — `volume_x` on
-    Binance spot's 1h quote volume, in 1h, 4h and 24h (the 15 days of spot hours kept); never in 7d, no spot Daily read."""
+    Binance spot's 1h quote volume, in 1h, 4h and 24h (the 15 days of spot hours kept); in 7d, `volume_x_week` on the
+    spot's Daily quote volume, which Markets' reading reads from the same source and pair as its hours."""
     end = MONDAY + 9 * DAY + 15 * H + 30 * 60_000                 # a Wednesday, 15:30 UTC
     last = end // H * H - H
     rows = {k["t"]: (D(0), k["v"] * (3 if k["t"] == last else 1), D(0)) for k in hourly(end, n=mf.SPOT_DAYS * 24)}
+    days = {k["t"]: (D(0), k["v"], D(0)) for k in daily(end)}
+    asked = []
+
+    def spot_rows(coin, iv, start, stop):
+        asked.append((iv, (stop - start) // DAY))
+        return {"1h": rows, "1d": days}[iv]
     r = ev.Reading(coin="AVAX", signal_candle_ms=end // (4 * H) * 4 * H - 4 * H, at_ms=end, daily="not read",
                    four_hours="not read", candles={"1h": hourly(end), "12h": "not read"}, spot={"1h": rows},
                    closed_at_ms=end // H * H)
-    got, why = mf.facts_of(r)
+    seen = mf.markets_reading(r, "AVAX", spot_rows, now_ms=end)
+    assert asked == [("1d", mf.SPOT_WEEKS_DAYS)] and r.spot == {"1h": rows}      # the ideas' reading never holds it
+    got, why = mf.facts_of(seen)
     assert D(got["spot_volume_x"]["1h"]) == 3 and D(got["spot_volume_x"]["4h"]) == D(600) / D(400)
-    assert "7d" not in got["spot_volume_x"]
+    #: 7D: the last 168 hours (one hour three times its usual) over the median of the 12 weeks of Daily before
+    week = D(5 * 2400 + 2 * 240)
+    assert D(got["spot_volume_x"]["7d"]) == ((week + 200) / week).quantize(D("0.001"))
+    #: NO SPOT DAILY: no 7d, its reason said
+    got, why = mf.facts_of(r)
+    assert "7d" not in got["spot_volume_x"] and why["spot_volume_x|7d"]
     #: NO SPOT HOURS: absent, with its reason
     got, why = mf.facts_of(reading(end, hourly(end)))
     assert "spot_volume_x" not in got and why["spot_volume_x|1h"]

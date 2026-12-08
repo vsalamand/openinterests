@@ -28,6 +28,9 @@ D = Decimal
 PERIODS = ("1h", "4h", "24h", "7d")
 #: THE TILES, IN VINCENT'S ORDER (2026-12-07 14:59), RSI LAST (14:55)
 TILES = ("svol", "act", "cvs", "prs", "pos", "fund", "book", "vol", "rsi")
+#: THE RSI'S UNIT OF EACH PERIOD (the mock-up v8c), and the units its foot names, the longest first
+RSI_UNIT = {"1h": "1h", "4h": "4h", "24h": "1D", "7d": "1W"}
+RSI_UNITS = ("1W", "1D", "4h", "1h")
 #: THE BOOK'S VENUES AS THE BROWSER READS THEM (`ui.LIVE_JS`'s `BOOK`)
 NA = readings.NOT_AVAILABLE
 #: A WORD THAT SAYS A SIDE, GREEN OR RED; EVERY OTHER WORD NEUTRAL (C2: « sa couleur reste neutre quand le mot l'est »)
@@ -188,11 +191,21 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
                  f'<b style="left:{at.quantize(D("0.1"))}%"></b></span>')
     cards.append(_card("vol", "Volatility · 1D", pill(readings.volatility(f)), _na() if vol is None else f"<b>{h(vol)}</b>",
                        gauge))
-    #: RSI 14 · 1H: ITS DIVERGENCE OR ITS ZONE (`readings.rsi`); the other units' RSI under it, found nowhere else
-    r1 = _text(f, "rsi", "1h")
-    others = " · ".join(f"{u} {t}" for u, t in ((u, _text(f, "rsi", u)) for u in ("1W", "1D", "4h")) if t)
-    cards.append(_card("rsi", "RSI 14 · 1h", pill(readings.rsi(f)), _na() if r1 is None else f"<b>{h(r1)}</b>",
-                       _curve("rsi"), foot=h(others)))
+    #: RSI 14 IN THE COLUMN'S PERIOD (framing 88, the mock-up v8c: 1h, 4h, 24h as 1D, 7d as 1W): its zone, its figure, the
+    #: other units' RSI under it, found nowhere else; its curve and its divergence only when the period's unit is the
+    #: chart's, whose candles the curve reads (`SCRIPT`), the divergence the facts pass's (1h, `readings.rsi`)
+    pills, figs, foot = "", "", ""
+    for w in PERIODS:
+        u = RSI_UNIT[w]
+        zone, div = readings.rsi(f, u, divergence=False), readings.rsi(f, u)
+        pills += (pill(div, w).replace('class="mdp', 'class="mdp rdv', 1) + pill(zone, w).replace('class="mdp', 'class="mdp rzn', 1)
+                  if div["words"] != zone["words"] else pill(zone, w))
+        t = _text(f, "rsi", u)
+        figs += f'<div class="mdw" data-p="{w}">' + (_na() if t is None else f"<b>{h(t)}</b>") + "</div>"
+        foot += f'<span data-p="{w}">' + h(" · ".join(f"{o} {x}" for o, x in ((o, _text(f, "rsi", o)) for o in RSI_UNITS)
+                                                     if o != u and x)) + "</span>"
+    named = h("RSI 14") + "".join(f'<i data-p="{w}"> · {RSI_UNIT[w]}</i>' for w in PERIODS)
+    cards.append(_card("rsi", named, pills, figs, _curve("rsi"), foot=foot))
     attrs = (f' data-coin="{h(coin)}"' + (f' data-pair="{h(pair)}"' if pair else "")
              + (f' data-series="{h(series)}"' if series else ""))
     #: NO « UPDATED HH:MM » UNDER THE TILES (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui
@@ -216,9 +229,9 @@ var HL="https://api.hyperliquid.xyz/info",BN="https://data-api.binance.vision/ap
 function post(body){return fetch(HL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
   .then(function(r){if(!r.ok)throw r.status;return r.json();});}
 function getj(u){return fetch(u).then(function(r){if(!r.ok)throw r.status;return r.json();});}
-//: ONE READ PER UNIT: 1h once at the RSI's 160 candles, Vol Perps taking its last 24
-var CS={},RSI_N=160;
-function candles(iv,n,sec){if(iv==="1h")n=Math.max(n,RSI_N);var k=iv+":"+n;if(!CS[k]){var now=Date.now();
+//: ONE READ PER UNIT AND LENGTH
+var CS={};
+function candles(iv,n,sec){var k=iv+":"+n;if(!CS[k]){var now=Date.now();
   CS[k]=post({type:"candleSnapshot",req:{coin:M.dataset.coin,interval:iv,startTime:now-(n+1)*sec*1000,endTime:now}})
     .then(function(cs){if(!Array.isArray(cs)||!cs.length)throw 0;return cs;});}return CS[k];}
 function svg(kind){return M.querySelectorAll('.mds[data-s="'+kind+'"]');}
@@ -268,14 +281,19 @@ function book(){var e=M.querySelector(".mdp[data-books]"),S=window.oiSpot;if(!e)
     c.querySelector('[data-ob="b"]').textContent=pb.toFixed(1)+"%";c.querySelector('[data-ob="a"]').textContent=pa.toFixed(1)+"%";
     var g=c.querySelectorAll(".obb i");g[0].style.width=pb+"%";g[1].style.width=pa+"%";c.classList.add("read");})
   .catch(fail);}
-function start(){if(started)return;started=true;book();load(M.dataset.period);
-  candles("1h",RSI_N,3600).then(function(cs){var r=rsi(cs.map(function(k){return +k.c;}));draw("rsi",r.slice(-120),"line",[30,70]);
-    var na=M.querySelector('.mdc[data-t="rsi"] .mdf b.na');if(na&&r.length){na.textContent=r[r.length-1].toFixed(1);na.classList.remove("na");}})
-    .catch(function(){});}
+//: THE RSI TILE (the mock-up v8c): its curve and its divergence only when the period's unit is the chart's, the curve
+//: Wilder's RSI 14 on the chart's own candles (no read); the figure, when the pass has none, the curve's last
+var RU={"1h":3600,"4h":14400,"24h":86400,"7d":604800};
+function rsiTile(){var t=M.querySelector('.mdc[data-t="rsi"]'),c=document.getElementById("oichart"),w=M.dataset.period;
+  c=c&&c.oiChart;if(!t)return;var same=!!(c&&c.oiP&&c.oiP.tf_s===RU[w]);t.classList.toggle("same",same);
+  if(!same){svg("rsi").forEach(function(e){e.innerHTML="";});return;}
+  var r=rsi(c.oiSeries.data().map(function(k){return k.close;}));draw("rsi",r.slice(-120),"line",[30,70]);
+  var na=t.querySelector('.mdw[data-p="'+w+'"] b.na');if(na&&r.length){na.textContent=r[r.length-1].toFixed(1);na.classList.remove("na");}}
+function start(){if(started)return;started=true;book();load(M.dataset.period);rsiTile();}
 //: THE PERIOD: this column alone, never Markets' setting nor the chart's unit
 M.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".mdseg [data-p]");if(!b)return;
   M.dataset.period=b.dataset.p;M.querySelectorAll(".mdseg [data-p]").forEach(function(x){
-    x.setAttribute("aria-selected",x===b?"true":"false");});if(started)load(b.dataset.p);});
+    x.setAttribute("aria-selected",x===b?"true":"false");});if(started){load(b.dataset.p);rsiTile();}});
 window.oiMdPeriod=function(w){var b=M.querySelector('.mdseg [data-p="'+w+'"]');if(b)b.click();};
 //: AFTER THE CHART: once its first drawing is painted (the frame after it), else 4 s after the page (a chart that never
 //: draws keeps nothing waiting)
@@ -283,6 +301,8 @@ function after(){requestAnimationFrame(function(){requestAnimationFrame(function
 var c=document.getElementById("oichart");
 if(c&&c.oiChart)after();else{if(c)c.addEventListener("oi-drawn",after,{once:true});
   setTimeout(start,4000);}
+//: THE CHART'S UNIT CHANGED, THE RSI TILE FOLLOWS
+if(c)c.addEventListener("oi-drawn",function(){if(started)rsiTile();});
 //: ON A NARROW SCREEN THE COLUMN IS THE FIRST TAB (lot 2: « au téléphone, Market data en premier onglet »): its content
 //: moved into the tab's panel, and back when the screen widens
 var mq=window.matchMedia&&window.matchMedia("(max-width:1179px)"),IN=M,
@@ -324,6 +344,7 @@ CSS = """
 .mdl{margin-top:2px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
 .mdin[data-period="1h"] .mdc [data-p]:not([data-p="1h"]),.mdin[data-period="4h"] .mdc [data-p]:not([data-p="4h"]),
 .mdin[data-period="24h"] .mdc [data-p]:not([data-p="24h"]),.mdin[data-period="7d"] .mdc [data-p]:not([data-p="7d"]){display:none}
+.mdc[data-t="rsi"]:not(.same) .rdv,.mdc[data-t="rsi"].same .rzn,.mdc[data-t="rsi"]:not(.same) .mds{display:none}
 .obg{display:flex;align-items:center;gap:8px;width:100%}.obg b{font-size:var(--oi-fs-md)!important}
 .obb{flex:1;display:flex;gap:2px;height:6px}.obb i{display:block;height:100%;border-radius:3px;width:50%;background:var(--oi-line2)}
 .mdc.read .obb i:first-child{background:var(--oi-up)}.mdc.read .obb i:last-child{background:var(--oi-down)}
