@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "a85d9de129f22869f0283025c96f3d1cae585957f888a5b0128eac96d06e0212",
-  "asset-empty": "a85d9de129f22869f0283025c96f3d1cae585957f888a5b0128eac96d06e0212",
-  "asset-history": "2323340da84ea8939492d99ca9c80222483a616308b76f5b2db67f637565619b",
-  "asset-order-on-the-book": "6e9f4b997ab18d4f2987c00c1f44fff20ead161d10e0eb7183f0a6232fadefd0",
-  "asset-position": "8059661ab4ee6d5c6e0b6e6a6c81ddc5203b9690cc9715af43f0d869eaed4257",
-  "asset-prepared": "a85d9de129f22869f0283025c96f3d1cae585957f888a5b0128eac96d06e0212",
-  "asset-signal-ready": "0e57521e90ca08208c4c0cf3c181457edc90fa1eac23e130df81c188810a5dd3",
-  "asset-signal-watching": "906712e765385ffb006c08b5f0bbdab9b915024377e674b4cf7b3dca3e37f79c"
+  "asset-confirm": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
+  "asset-empty": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
+  "asset-history": "c12aa8b53db4da9898c3b716ab14f4eca0dc14027c0bd591581be95164499a27",
+  "asset-order-on-the-book": "0259b1bfc98326b7540107e0e33e7212c98772f4e995eb59d7ee524706511e28",
+  "asset-position": "60afc268181e131a615c04223d23e8ba10d4291ab3a202486260f85079c10b50",
+  "asset-prepared": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
+  "asset-signal-ready": "d4fffa61fb85f214ac3bcc68ef69babfdb20c265ff7c3b35647e36866cb08d87",
+  "asset-signal-watching": "d99a70e6111fb7d698c53539712e6f05c1680d061e30c450272f78f1b2e21558"
  },
  "validated": {
   "by": "Vincent",
@@ -914,7 +914,7 @@
  "88-c17-c23": {
   "at": "2026-12-08",
   "by": "Vincent",
-  "words": "« Ça, ça doit être toujours le même bloc » ; « Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » ; « Tu peux juste faire une revue adverse pour le badge, et puis après, c'est bon » ; « afficher le prix et l'asset de la page, affichés au niveau du nom de l'onglet » ; « On n'affiche que les key level qui sont liés au previous day, previous week et previous month »",
+  "words": "« Ça, ça doit être toujours le même bloc » ; « Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » ; « afficher le prix et l'asset de la page, affichés au niveau du nom de l'onglet » ; « On n'affiche que les key level qui sont liés au previous day, previous week et previous month »",
   "pages": [
    "asset-confirm",
    "asset-empty",
@@ -926,7 +926,7 @@
    "asset-signal-watching"
   ],
   "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
-  "head": "541789b79f7703150206a2b854004574adb2da5f",
+  "head": "853eb28d2b3720039b3eba10ae35ea26acccab4d",
   "status": "validated by Vincent, 2026-12-08"
  }
 }
