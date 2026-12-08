@@ -289,7 +289,7 @@ function szc(a,k){return a[1]>k?a[0]/p10(a[1]-k):a[0]*p10(k-a[1]);}
 function szq(i){var k=szk(i);if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.dataset.q);return q?szc(q,k):null;}
   var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")return szc(a,k);
   var px=dz(i.dataset.spx);return px&&px[0]>BigInt(0)?a[0]*p10(px[1]+k)/(px[0]*p10(a[1])):null;}
-function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
+function szr(i){var u=szq(i),d=dz(i.dataset.hdist||i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
 //: BESIDE THE FIELD: its value in USDC when typed in the coin, its size in the coin when typed in USDC — never « ≈ » before
 //: it (GO of review 85): an estimate is said by the ⓘ beside « Size »
 function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.dataset.spx);
