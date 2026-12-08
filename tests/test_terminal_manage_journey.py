@@ -340,15 +340,17 @@ def test_a_view_drawn_after_a_gesture_s_end_waited_keeps_the_tab_greyed_when_its
         if held:
             break
         p.wait_for_timeout(50)
-    p.wait_for_timeout(4500)                                    # past END_WAIT_MS: the loading blur
+    p.wait_for_timeout(4500)                                    # past END_WAIT_MS: held as it stood (C18: `inert`)
     tab = '.bpanel[data-panel="Positions"]'
-    assert p.evaluate(f"document.querySelector({json.dumps(tab)}).classList.contains('oi-view')")
+    assert p.evaluate(f"document.querySelector({json.dumps(tab)}).hasAttribute('inert')")
     state.update(hold=False, unread=True)
     for r in held:
         answer(r)
-    p.wait_for_function("!document.querySelector('#oiprep').classList.contains('oi-view')", timeout=15000)
+    #: THE VIEW DRAWN (its block's hold lifted, `drawn`), ITS ACCOUNT NOT READ: the lines still held — framing 88, C18:
+    #: drawn as they stood, never darkened nor blurred, their gestures `inert`
+    p.wait_for_function("!document.querySelector('#oiprep').hasAttribute('inert')", timeout=15000)
     p.wait_for_timeout(300)
-    assert p.evaluate(f"(() => {{ const t = document.querySelector({json.dumps(tab)}); return t.classList.contains('oi-view')"
+    assert p.evaluate(f"(() => {{ const t = document.querySelector({json.dumps(tab)}); return !t.classList.contains('oi-view')"
                       " && t.hasAttribute('inert'); })()")
 
 
@@ -734,7 +736,7 @@ def test_r8_move_stop_of_a_position_opened_elsewhere_from_its_line_its_loss_show
 
 def test_an_order_on_the_book_its_target_removed_then_added_from_the_block(stack, browser):
     """Vincent, 2026-11-29 (« Même en pending order »): the order on the book, its Target removed from its window — its
-    limit placed again alone —, then « Add › » its Target again; each « Order updated »."""
+    limit placed again alone —, then « Set › » its Target again; each « Order updated »."""
     p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE, timeout=15000)
     p.click(GO)

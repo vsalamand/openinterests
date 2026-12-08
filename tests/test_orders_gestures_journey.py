@@ -24,14 +24,15 @@ from tests.test_orders_relay import Hyperliquid
 
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.real_account]
 
-#: EACH STATE OF THE BLOCK AS DRAWN: its head, whether something in it carries the wait, whether it is in the page's
-#: loading blur (`blur`), its rows; each toast
+#: EACH STATE OF THE BLOCK AS DRAWN: its head, whether something in it carries the wait, whether it is held until a view
+#: is drawn (`blur`: the page's loading blur, or since framing 88, C18 — « Ça doit rester tel quel », no blur — the block
+#: as it stood with its gestures `inert`), its rows; each toast
 RECORD = """(() => { window.__st = []; const P = document.querySelector('#oiprep');
   document.querySelectorAll('.oitoast').forEach(t => { t.dataset.seen = 1; });     // an earlier gesture's, said before
   const snap = () => { const h = P.querySelector('.sumh');
     const busy = !!P.querySelector('[aria-busy=true],.oiwait');
     const rows = [...P.querySelectorAll('.hr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()).join(' | ');
-    const s = JSON.stringify({head: h ? h.textContent : 'ticket', busy, blur: P.classList.contains('oi-view'), rows,
+    const s = JSON.stringify({head: h ? h.textContent : 'ticket', busy, blur: !!P.closest('.oi-view,[inert]'), rows,
                               button: (P.querySelector('.go') || {}).textContent || '', win: !!document.querySelector('.pm')});
     const last = window.__st[window.__st.length - 1]; if (!last || last.s !== s) window.__st.push({s}); };
   snap(); new MutationObserver(snap).observe(P, {subtree: true, childList: true, characterData: true, attributes: true});
@@ -97,7 +98,7 @@ def test_place_order_goes_from_its_wait_straight_to_the_order_on_the_book(stack,
             break
         p.wait_for_timeout(50)
     if late:                                                    # its read-back still held at the end's bound
-        p.wait_for_selector("#oiprep.oi-view", state="attached", timeout=10000)
+        p.wait_for_selector("#oiprep[inert]", state="attached", timeout=10000)      # held as it stood (C18)
     else:
         p.wait_for_timeout(1500)                                # its read-back held meanwhile
     release(h)
@@ -235,8 +236,8 @@ def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_fail
     h.release(2)
     _toasted(p, "Cancelled")
     #: SAID BY THE RELAY'S ANSWER WITHIN ITS BOUND (Testnet session of 2026-11-23: `oiSigned`'s END_WAIT_MS), NEVER OVER
-    #: THE ORDER STILL DRAWN: the ticket drawn by then, or the block in the page's loading blur until it is
-    assert p.evaluate(BLANK) or p.evaluate("!!document.querySelector('#oiprep').closest('.oi-view')")
+    #: THE ORDER STILL DRAWN: the ticket drawn by then, or the block held (`inert`, C18) until it is
+    assert p.evaluate(BLANK) or p.evaluate("!!document.querySelector('#oiprep').closest('.oi-view,[inert]')")
     p.wait_for_function(BLANK, timeout=10000)
 
 
@@ -571,9 +572,11 @@ def test_a_stop_triggered_in_part_is_said_once_its_account_read_by_the_page_a_la
     assert [x for x in server if b in json.dumps(x)] == [] and any(b in json.dumps(x) for x in stack.browser_reads)
 
 
-#: THE POSITION SHOWN OPEN: the block of a position held, readable (not in the page's loading blur, `oi-view`)
+#: THE POSITION SHOWN OPEN: its block a held position's, neither in the loading blur nor held as it stood until a view is
+#: drawn (framing 88, C18: « Ça doit rester tel quel » — no blur, its gestures `inert`; the product's own rule,
+#: `ui.LIVE_JS` `offered`: `.oi-view,[inert]`)
 SHOWN_OPEN = ("(() => { const P = document.querySelector('#oiprep'); return !!P && P.dataset.kind === 'held' && "
-              "!P.closest('.oi-view'); })()")
+              "!P.closest('.oi-view,[inert]'); })()")
 
 
 @pytest.mark.parametrize("how", ("429", "aborted"))

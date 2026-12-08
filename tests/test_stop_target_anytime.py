@@ -250,7 +250,7 @@ def test_a_strategy_s_order_keeps_its_idea_through_a_cancel_and_re_place(t, r8):
 
 
 def test_under_r7_a_stopless_order_is_never_cancelled_to_be_placed_again_without_its_stop(t, r8):  # noqa: F811
-    """Finding 3: an order without a stop placed under R8, R8 then reverted: « Add › Target » refused before anything is
+    """Finding 3: an order without a stop placed under R8, R8 then reverted: « Set › Target » refused before anything is
     cancelled — never a cancel then a placement R7 refuses, the account's sequence stuck."""
     _resting(t, stop=None, target=None)
     revision.CONTRACT = "R7"
