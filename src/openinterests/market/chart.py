@@ -680,8 +680,11 @@ function oiLegend(el, c, s, p) {
     var m = s.priceScale().options().scaleMargins, top = Math.max(.18, Math.min(oiReserve(c), (box.offsetTop + box.offsetHeight + 4) / h));
     if (Math.abs(top - m.top) > .004) s.priceScale().applyOptions({scaleMargins: {top: top, bottom: m.bottom}}); }
   //: AND THE NAMES LAID OUT AGAIN (the code review of d91c7d04): a chart laid out while hidden is laid out when shown
-  if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(function () { under();
-    if (c.oiLayout) c.oiLayout(); }); }).observe(el);
+  //: NEVER FOR A CHART REMOVED (framing 88, lot 5's full proof, run 48082334483: a change of unit draws a new chart on the
+  //: same element, whose panes then set its height; the removed chart's observer measured itself, « Value is undefined »)
+  if (window.ResizeObserver) { var ro = new ResizeObserver(function () { requestAnimationFrame(function () {
+    if ((window.oiCharts || []).indexOf(c) < 0) { ro.disconnect(); return; }
+    under(); if (c.oiLayout) c.oiLayout(); }); }); ro.observe(el); }
   c.subscribeCrosshairMove(function (q) {
     hover = q && q.time !== undefined && index[q.time] !== undefined ? index[q.time] : null; show(); });
   c.oiLegend = show;

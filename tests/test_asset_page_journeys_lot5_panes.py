@@ -48,6 +48,9 @@ def _series(url: str, now_ms: int, asked: list) -> dict:
 
 def _open(browser, srv, now_ms, width, height):
     p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
+    #: A CPU AS SLOW AS THE PROOF'S RUNNER (run 48082334483: a removed chart's observer fired after a change of unit,
+    #: red on Linux, green on this Mac until slowed six times): the race met on every run
+    p.context.new_cdp_session(p).send("Emulation.setCPUThrottlingRate", {"rate": 6})
     errors, asked = [], []
     p.oi_asked = asked
     p.on("pageerror", lambda e: errors.append(str(e)))
