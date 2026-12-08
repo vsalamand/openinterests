@@ -11,11 +11,13 @@ from collections import Counter
 from openinterests.app import ui
 
 #: measured on main 375f8747: the hex colours written outside `:root`, and how often (134 in all, 41 values)
+#: RAISED BY FRAMING 88'S FIXES (C9, C11): the combined line and the OI quadrant reuse the pills' own up and down
+#: backgrounds and borders (`.pill`, `.pill.short`, `.posblk`), no new value
 HEX_DEBT = {
     "#06210F": 8, "#06240F": 1, "#0B0B0C": 1, "#0B0B0D": 3, "#0D0D0F": 1, "#0F0F11": 4, "#0F1A13": 2, "#121214": 8,
-    "#12301D": 1, "#13161D": 1, "#13241A": 2, "#17171A": 5, "#17171B": 1, "#1A1012": 1, "#1A1A1D": 2, "#1A1A1E": 2,
-    "#1B1B1F": 5, "#1B2A20": 1, "#1C1C20": 13, "#1E3A28": 2, "#1F1F23": 2, "#26262B": 13, "#2A0710": 2, "#2A1418": 2,
-    "#2A2A30": 6, "#2E2E34": 5, "#3A1E24": 1, "#3A2228": 1, "#3A3A40": 1, "#3A3A42": 6, "#4A4A52": 3, "#55555A": 4,
+    "#12301D": 1, "#13161D": 1, "#13241A": 3, "#17171A": 5, "#17171B": 1, "#1A1012": 1, "#1A1A1D": 2, "#1A1A1E": 2,
+    "#1B1B1F": 5, "#1B2A20": 1, "#1C1C20": 13, "#1E3A28": 3, "#1F1F23": 2, "#26262B": 13, "#2A0710": 2, "#2A1418": 3,
+    "#2A2A30": 6, "#2E2E34": 5, "#3A1E24": 2, "#3A2228": 1, "#3A3A40": 1, "#3A3A42": 6, "#4A4A52": 3, "#55555A": 4,
     "#5A5A58": 1, "#5E5E5A": 5, "#5EE896": 1, "#7A7A76": 5, "#7AB8FF": 1, "#B8B8B2": 2, "#F0C541": 7, "#F87171": 1,
     "#FC8C9C": 1}
 #: the one font size written in pixels, outside the scale

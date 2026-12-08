@@ -2616,7 +2616,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .sgt .sgk{position:absolute;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--oi-sub)}
 .tb.prep .sgt .sgk.on{background:var(--oi-up)}
 .tb.prep .sgt .sgh{position:absolute;top:50%;left:var(--p);width:14px;height:14px;margin:-9px 0 0 -9px;border-radius:50%;
- border:2px solid var(--oi-up);background:var(--oi-bg,#0A0A0B);pointer-events:none}
+ border:2px solid var(--oi-up);background:var(--oi-bg);pointer-events:none}
 .tb.prep .sgt .sgr{position:absolute;left:-8px;right:-8px;top:-10px;width:calc(100% + 16px);height:24px;margin:0;opacity:0;cursor:pointer}
 .tb.prep.sh .sgt .sgf,.tb.prep.sh .sgt .sgk.on{background:var(--oi-down)}.tb.prep.sh .sgt .sgh{border-color:var(--oi-down)}
 .tb.prep .sgp{min-width:58px;height:30px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:space-between;
