@@ -61,15 +61,23 @@ récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
 ## 2 · Position actuelle (2026-12-08)
 
-**La page d'actif pour décider un trade est servie sur Mainnet** (chantier 88, lots 2, 3 et 4,
-`openinterests-reviews/88-page-actif-decision/CADRAGE.md`, maquettes v7b et écrans validés par Vincent le 2026-12-08) :
-une colonne Market data de neuf tuiles (chiffre, pastille de lecture, mini-courbe), un menu Indicators (VRVP, profil de
-la séance, TPO, niveaux clés, volet RSI au timeframe du graphique) et l'outil Long / Short sur le graphique, ouvert
-étroit, dont Prepare remplit l'ordre Limit du ticket sans rien envoyer. Fusion #1656 (6994374e), puis #1657 (6df47774) :
-deux tests que la preuve complète a trouvés faux (la portée des services non réépinglée ; une police de secours plus
-large sur Linux). Preuve complète 48003907183 verte ; **`6df47774` servi depuis le 2026-12-08 à 06:50 UTC**, trading
-rouvert sous son GO, aucun incident nouveau (`mainnet-env.sh inspect`), page d'actif relue servie en IBM Plex Sans : neuf
-tuiles, aucune pastille coupée, outil et RSI chargés.
+**La page d'actif pour décider un trade est servie sur Mainnet, chantier 88 livré** (lots 2 à 5 et correctifs C1 à
+C23, `openinterests-reviews/88-page-actif-decision/CADRAGE.md`, chaque écran validé par Vincent le 2026-12-07 et le
+2026-12-08) : la colonne Market data de neuf tuiles ; le menu Indicators (VRVP, profil de séance, TPO, Key levels jour,
+semaine et mois, RSI) qui coche ce qui est tracé ; l'outil Long / Short ; les volets Open Interest, CVD Perps, CVD Spot
+et Funding sous le graphique, à son timeframe ; un ticket de même forme dans chaque état (jauge sans Stop ni Target, P&L
+à côté de Stop et Target, aucun ⓘ sauf la divulgation de §6.3 sur le Stop d'une limite) ; aucune alerte orange, la
+page telle quelle quand le compte ne se lit pas, le flou seulement sur les surfaces d'un geste fini sans vue ; le badge
+OI qui ne nomme un côté qu'avec le flux perps ; le prix et l'actif dans le titre de l'onglet ; dans la barre du haut,
+positions et ordres en attente une ligne chacun, avec le mark, un clic vers l'actif (ordres lus sur chaque dex).
+**`943ee165` servi depuis le 2026-12-08 à 18:58 UTC** (preuve complète 48134048987 verte), trading ouvert sous son GO,
+aucun incident nouveau (`mainnet-env.sh inspect` : les tâches arrêtées sont celles de la bascule), titre servi relu
+(« 47,533 | BTC | Open Interests »), barre du haut vue par Vincent sur son compte. **Ce qu'a coûté la journée** : 12
+preuves complètes, 8 rouges (`~/.cache/openinterests/deliveries/`). Sept venaient des tests (portée des services,
+police, ancre de mutation, budget de poids, tests attendant un comportement retiré) ; une a trouvé un défaut du
+produit avant service (#1669 : une position fermée montrée nette après « Closed », corrigée dans #1670). Depuis le
+2026-12-08 au soir, avant une preuve, chaque comportement retiré est cherché dans tout `tests/` et les fichiers trouvés
+joués en entier.
 
 **La bêta fermée est ouverte sur Mainnet** depuis le 2026-11-25, sous le GO d'ouverture général de Vincent (aucune liste
 de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne seule sur sa machine, **Dedibox VPS
@@ -115,24 +123,29 @@ l'accord de Vincent seulement pour ce qui ne se défait pas ; #1554, les relecte
 
 **Contraintes actives.** Contrat de capital R8 ; mutations ciblées du défaut exigées, campagne complète seulement sur
 demande de Vincent ; déploiement autonome Testnet seul, Mainnet par l'agent dès la preuve complète d'un commit de `main`, sous le GO en vigueur (Vincent, 2026-11-29) ;
-**GitHub Actions, décembre au 2026-12-08** : 4 195 min facturées (environ 7 $ au-delà des 3 000 incluses), 207 par jour
-sur cinq jours, environ 9 170 projetées (environ 37 $) : **au-dessus du budget** ; aucun achat sans Vincent.
+**GitHub Actions, décembre au 2026-12-08 19 h UTC** : 4 914 min facturées (environ 11 $ au-delà des 3 000 incluses),
+207 par jour sur les cinq jours précédents mais 854 le 2026-12-08 (huit preuves rouges), environ 9 890 projetées au
+rythme de 207, davantage si celui du 8 se répète (environ 41 $) : **au-dessus du budget** ; aucun achat sans Vincent.
 
 **DORA, semaine au 2026-12-08** (`scripts/dora_week.py --until 2026-12-08` ; la semaine d'avant entre crochets) :
-- Change Lead Time : jusqu'au merge, médiane 17 min, 90e percentile 8,1 h sur 29 PR [1,2 h · 11,8 h] ; jusqu'au dépôt
-  Testnet : inconnu (aucune des 29 n'y est) ; mise en service Mainnet : 12 min du lancement de la livraison de #1657 à la marque servie ;
-- Deployment Frequency : 29 merges sur `main` [79], 0 mise à jour du dépôt Testnet [18] ;
-- Change Fail Rate : 0 % [3 %] ; #1657 corrige deux tests, pas le produit, et 6994374e n'a jamais été servi ;
+- Change Lead Time : jusqu'au merge, médiane 12 min, 90e percentile 5,1 h sur 43 PR [1,2 h · 11,8 h] ; jusqu'au dépôt
+  Testnet : inconnu (aucune des 43 n'y est) ; mise en service Mainnet de `943ee165` : 14 min du lancement de la
+  livraison (18:45 UTC, fusion et preuve complète comprises) à la marque servie (18:58) ;
+- Deployment Frequency : 43 merges sur `main` [79], 0 mise à jour du dépôt Testnet [18], 3 mises en service Mainnet le
+  2026-12-08 (`6df47774`, `0b5dedce`, `943ee165`) ;
+- Change Fail Rate : 2 % (1 sur 43, par les titres) [3 %] ; aucun commit servi n'a été repris : les défauts sont
+  arrêtés par la preuve complète avant service ;
 - Failed Deployment Recovery Time : aucun retour arrière ;
-- Deployment Rework Rate : 7 % (2 sur 29) [39 %] ; **ne mesure plus les reprises** : le script compte les passages de
+- Deployment Rework Rate : 5 % (2 sur 43) [39 %] ; **ne mesure plus les reprises** : le script compte les passages de
   `tests.yml`, qui ne tourne plus sur une PR depuis la validation locale ; les reprises locales ne sont pas vues.
 
 **Ce que ces chiffres changent.** Le taux de reprise est à remesurer sur les têtes poussées par PR (les reçus de
-`local_tests.py`), pas sur la CI : sans cela, l'objectif (sous 45 %) n'est plus jugé. Ce que la validation locale a
-laissé passer, la preuve complète l'a trouvé : un test dont le plan local ne voyait pas le lien (la portée des services) et
-une mesure dépendante de la police du système. Le changement : une mesure de texte charge sa police (déjà la règle
-pour le ticket, #1646). Les minutes facturées ont passé les 3 000 incluses vers le 3 : chaque preuve complète coûte environ
-65 min ; chiffres qui jugeront : les minutes par jour d'ici la fin du mois, et le nombre de preuves complètes rouges.
+`local_tests.py`), pas sur la CI : sans cela, l'objectif (sous 45 %) n'est plus jugé. Le 2026-12-08, la validation
+locale a laissé passer vers la preuve complète sept rouges venus des tests : surtout des tests, hors du plan local, qui
+attendaient un comportement que le chantier retirait. Le changement : avant une preuve, chercher chaque comportement
+retiré dans tout `tests/` et jouer en entier les fichiers trouvés (le 2026-12-08 au soir, 62 tests sur dix fichiers,
+puis la preuve verte du premier coup). Chaque preuve complète coûte environ 65 min ; chiffres qui jugeront : les preuves
+rouges par mise en service (8 pour 3 le 2026-12-08) et les minutes par jour d'ici la fin du mois.
 
 ## 3 · Pourquoi cette étape
 
@@ -145,7 +158,8 @@ où chaque phase commence.
 | # | Sujet | Qui décide | État |
 |---|---|---|---|
 | 0 | **Construire la direction C** (§1). D'abord : O56 à O58 ; le moteur Break/Bounce sur les fondations gardées (mesure théorique, coûts, registre) ; la passe à chaque clôture de 4 heures ; Market Intelligence câblée (lot 1). En parallèle : les maquettes de la Home sur quatre journées réelles du prototype (normale, riche, sans Ready, peu de Watching), avec les hypothèses visibles en même temps, puis Markets et l'Admin (registre des hypothèses). Puis l'implémentation des écrans validés, Testnet, Mainnet. **Estimation** : la sortie publique deux à trois semaines après la reprise. **Chemin critique** : le moteur Break/Bounce et la validation des maquettes de la Home | maquettes et retrait des surfaces : Vincent ; le reste autonome | Moteur et maquettes |
-| 0b | **Page d'actif, lot 5 : volets synchronisés** (chantier 88) : chaque courbe sous le graphique à son timeframe (Vincent, 2026-12-08) | maquettes : Vincent ; le reste autonome | Lots 2 à 4 servis le 2026-12-08 ; lot 5 à cadrer |
+| 0b | **Page d'actif (chantier 88)** : livrée, `943ee165` servi le 2026-12-08. Reste : la tuile Liquidations (attend une source gratuite) ; nettoyer le code mort de l'ancienne liste de la barre (`lineNow`, `oiList`, `.apc`) | autonome | Livré ; deux restes |
+| 0c | **Badges combinés sans contradiction** (Vincent, 2026-12-08 : « le genre de combinaison badge qu'il faudrait arriver à reporter sur toutes les combinaisons d'indicateurs ») : la règle de C19 (un mot ne contredit aucune tuile) portée à chaque badge combiné, et aux mots « Short covering » encore employés par les idées (`condition_words`) | cadrage puis maquettes : Vincent | À cadrer |
 | 1 | **Livrer vite sans perdre la preuve** (Vincent, 2026-11-30 ; discovery `openinterests-reviews/79`, aucune machine louée) : la preuve complète répartie sur 11 machines GitHub (#1586 : 9 à 14 min au lieu de 23, 64 à 68 min facturées au lieu de 60, chaque test requis vérifié joué) ; une chaîne de livraison (`scripts/deliver.py`) ; la bascule Mainnet sans retrait du site (#1589, dossier 80) ; la veille quotidienne des dérives (tâche planifiée, 7 h Paris). Reste : le premier résultat d'une PR (9 à 18 min, complet 27 à 40) | le parallélisme des tests de PR (Vincent, au vu des mesures) | Lot 1 livré |
 | 1b | **Le budget GitHub en alertes seulement** (30 $/mois, 75 et 90 %, jamais d'arrêt) | autonome (décidé) | Le 1er décembre |
 | 2 | **Alerte si les clés SSH acceptées par Mainnet changent** : l'unité `openinterests-mainnet-ssh-keys` compare toutes les cinq minutes les empreintes épinglées à l'installation ; un écart la fait échouer, et le signal envoie `/fail` | autonome | Installé et actif sur Mainnet depuis le 2026-11-28 (1184537c) ; après le retrait de l'ancienne clé (4), `mainnet-env.sh keys` |
