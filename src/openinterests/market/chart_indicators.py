@@ -11,9 +11,10 @@ TradingView's standard (« inspire-toi de TradingView, Kiyotaka notamment. Ne r�
   TPO inputs): a session of one week from Monday 00:00 UTC on a chart of 4h and over, else of one UTC day; a block the
   chart's unit, 30 minutes at least; Row size Auto, TradingView's: the range of the chart's last 300 bars over 80 rows,
   in whole ticks (the price's last decimal). The Session volume profile has the same session and Row size.
-- KEY LEVELS: yesterday's and last week's highs and lows from the key-level matrix (`levels.key_levels`, served by
-  `/api/strategies/assisted`) and the POC, VAH and VAL of the last five days' profile; at most three on each side of the
-  Mark; two within 0.3 % of the Mark one level, its names joined, its line thicker (confluence).
+- KEY LEVELS: the previous day's, week's and month's highs and lows (PDH, PDL, PWH, PWL, PMH, PML) from the key-level
+  matrix (`levels.key_levels`, served by `/api/strategies/assisted`), nothing else (framing 88, C23: no POC, VAH nor VAL,
+  which the volume profile draws itself when shown); two within 0.3 % of the Mark one level, its names joined, its line
+  thicker (confluence).
 - RSI 14 on closes (Wilder), in its own pane under the chart, the 30 to 70 band filled, 70, 50 and 30 dashed.
 
 A4 (framing 88, §6 bis): a profile reads the very candles' source the chart shows (the same network, the same path,
@@ -57,8 +58,8 @@ MENU = (("vr", "Volume profile visible range", "VRVP", "Up/Down 70",
         ("svp", "Session volume profile", "SVP", "Up/Down 70",
          "Session Week · Row size Auto · Volume Up/Down · Value area 70%"),
         ("tpo", "TPO", "TPO", "70", "Period 1 week · Block size 4 hours · Row size Auto · Value area 70%"),
-        ("kl", "Key levels", "Key levels", "5D",
-         "Previous day and week high and low, POC, VAH, VAL 5D · Confluence 0.3% · 3 above and 3 below the Mark"),
+        ("kl", "Key levels", "Key levels", "",
+         "Previous day, week and month high and low · Confluence 0.3%"),
         ("rsi", "Relative Strength Index", "RSI", "14 close", "Length 14 · Source close · Levels 70, 50, 30"))
 #: THE PANES OF MARKET DATA'S TILES (framing 88, lot 5, the mock-ups v9b Vincent validated on 2026-12-08: « j'ai dit ok
 #: pour le lot 5 »), under « Indicators » in the group « Market data », off by default: key, name, the legend's name, no
@@ -151,8 +152,8 @@ function oiKeyLevels(src, mark, conf, n) {
   var lv = g.map(function (q) { return {price: q.ps.reduce(function (a, x) { return Math.abs(x - mark) < Math.abs(a - mark) ? x : a; }),
                                         names: q.names, conf: q.names.length > 1}; });
   //: THE PREVIOUS DAY'S AND WEEK'S HIGHS AND LOWS ALWAYS, however far (framing 88, C10, as TradingView's indicator);
-  //: the others, the 5D profile's among them, the n nearest on each side
-  function keep(l, i) { return i < n || l.names.some(function (x) { return /^P[DW][HL]$/.test(x); }); }
+  //: AND THE MONTH'S (C23); any other source the n nearest on each side
+  function keep(l, i) { return i < n || l.names.some(function (x) { return /^P[DWM][HL]$/.test(x); }); }
   return {above: lv.filter(function (l) { return l.price >= mark; }).filter(keep),
           below: lv.filter(function (l) { return l.price < mark; }).reverse().filter(keep)}; }
 //: A SESSION'S OPEN (C7): Monday 00:00 UTC for a week (the epoch's first day a Thursday), 00:00 UTC for a day
@@ -632,14 +633,11 @@ function oiAssisted3(b) {
       setTimeout(ok, 1000 * Math.min(60, Math.max(1, j.wait))); }).then(function () { return oiAssisted3(b); }) : j; }); }
 function oiI3Keys(c) {
   var now = Date.now() / 1000, from = now - 5 * OI_DAY, my = c.oiI3K = (c.oiI3K || 0) + 1;
-  var srv = oiAssisted3({coin: c.oiP.coin, key_levels: 1}).then(function (j) {
-    return ((j && j.key_levels) || []).map(function (x) { return {name: x.name, price: +x.price}; }); }).catch(function () { return []; });
-  var five = oiFineRead(c, oiFine(from, now, 300), from).then(function (cs) {
-    var p = oiFrom(cs, from, 300) === null ? null : oiProfile(cs);
-    return p ? [{name: "POC 5D", price: p.poc}, {name: "VAH 5D", price: p.vah}, {name: "VAL 5D", price: p.val}] : []; })
-    .catch(function () { return []; });
-  Promise.all([srv, five]).then(function (a) { if (my !== c.oiI3K || !oiI3On().kl) return;
-    var src = a[0].concat(a[1]), d = c.oiSeries.data(), mark = d.length ? d[d.length - 1].close : 0;
+  //: THE PREVIOUS DAY'S, WEEK'S AND MONTH'S HIGHS AND LOWS ONLY (framing 88, C23): no profile read for them
+  oiAssisted3({coin: c.oiP.coin, key_levels: 1}).then(function (j) {
+    return ((j && j.key_levels) || []).map(function (x) { return {name: x.name, price: +x.price}; }); }).catch(function () { return []; })
+  .then(function (src) { if (my !== c.oiI3K || !oiI3On().kl) return;
+    var d = c.oiSeries.data(), mark = d.length ? d[d.length - 1].close : 0;
     c.oiI3.kl = src.length && mark ? {lv: oiKeyLevels(src, mark, OI_CONF, OI_KEYS_N)} : {na: 1};
     oiI3Lines(c); oiI3Legend(); }); }
 function oiI3Range(c) {
@@ -685,6 +683,12 @@ function oiI3Menu() { var on = oiI3On();
   function mark(b) { b.setAttribute("aria-pressed", on[b.dataset.k] ? "true" : "false"); }
   [].forEach.call(document.querySelectorAll('[data-i3="menu"]'), mark);
   var t = document.getElementById("oiind"); if (t && t.content) [].forEach.call(t.content.querySelectorAll('[data-i3="menu"]'), mark); }
+//: THE MENU CHECKS WHAT IS SHOWN AS IT OPENS (framing 88, C22, Vincent on Mainnet: only the EMAs checked while a
+//: profile, Key levels and two panes were drawn — the checks were set only by a press in the menu): before the sheet
+//: copies its template (capture phase), and once the page has read what it keeps
+document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest('[data-sheet="oiind"]')) {
+  oiI3Menu(); if (window.oiIndMenu) window.oiIndMenu(); } }, true);
+oiI3Menu();
 function oiI3All() { (window.oiCharts || []).forEach(function (c) { if (!c.oiEdges) return; try { oiInd3(c); } catch (e) {}
   //: THE CANDLES' COLOURS AS THE PROFILES NOW SHOWN ASK (C7, `oiI3Dim`)
   try { if (window.oiCt) window.oiCt(c); } catch (e) {}

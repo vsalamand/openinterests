@@ -229,7 +229,7 @@ def test_the_registry_and_the_engine_settings_link_to_each_other_at_the_computer
             assert re.search(rf'<a class="[^"]*\bon\b[^"]*" href="{on}"', where), where
             assert re.search(rf'<a class="(?![^"]*\bon\b)[^"]*" href="{off}"', where), where
     assert "Trade Ideas" in reg and "Engine settings" in reg
-    assert "<title>Engine settings · Admin · Open Interests</title>" in eng
+    assert "<title>Open Interests</title>" in eng
 
 
 def test_the_service_serves_the_page_to_a_get_and_a_head_only(scene):

@@ -49,7 +49,11 @@ BUDGET = {
     #: nothing read before a pane is opened
     #: RAISED BY #1667: 629,485 (+343) — a replaced chart's size observer stops with it (the proof's « Value is
     #: undefined »); no request added
-    "bytes": 629_500,
+    #: RAISED BY FRAMING 88, C17 TO C23: 630,684 (+1.5 k) — the ticket's gauge always drawn and its rows the same in
+    #: every state, the position's P&L beside its Stop and Target (C17), the tab's title following the price (C20), the
+    #: menu's checks read as it opens (C22); less the account banner, the amber words, Risk and the dated alert (C18) and
+    #: Key levels' five-day profile read (C23); no request added
+    "bytes": 630_800,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the

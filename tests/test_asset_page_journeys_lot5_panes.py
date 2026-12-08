@@ -46,7 +46,7 @@ def _series(url: str, now_ms: int, asked: list) -> dict:
     return {"unit": q["u"], "oi": oi, "oi_from": oi[0][0]}
 
 
-def _open(browser, srv, now_ms, width, height):
+def _open(browser, srv, now_ms, width, height, init=""):
     p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
     #: A CPU AS SLOW AS THE PROOF'S RUNNER (run 48082334483: a removed chart's observer fired after a change of unit,
     #: red on Linux, green on this Mac until slowed six times): the race met on every run
@@ -55,7 +55,7 @@ def _open(browser, srv, now_ms, width, height):
     p.oi_asked = asked
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.add_init_script("window.WebSocket=function(){throw Error('offline')};"
-                      "try{['oi.tf','oi.ct','oi.ind3','oi.ind3h'].forEach(function(k){localStorage.removeItem(k)})}catch(e){}")
+                      "try{['oi.tf','oi.ct','oi.ind3','oi.ind3h'].forEach(function(k){localStorage.removeItem(k)})}catch(e){}" + init)
 
     def outside(r):
         url = r.request.url
@@ -154,5 +154,35 @@ def test_on_a_phone_one_pane_at_a_time_the_last_opened_replacing_it_the_header_i
     got = p.evaluate("""() => {var h=document.querySelector('.dh.pf').getBoundingClientRect(),
         c=document.querySelector('#oichart').getBoundingClientRect();return [h.top, c.bottom, innerHeight]}""")
     assert 0 <= got[0] < 120 and got[1] <= got[2], got
+    assert not errors, errors
+    srv.server.shutdown()
+
+
+def _checked(p) -> list:
+    """What the Indicators menu checks, as it opens."""
+    p.click(".indb")
+    p.wait_for_selector(".cpop[data-of=oiind]")
+    got = p.evaluate("[].map.call(document.querySelectorAll('.cpop[data-of=oiind] [aria-pressed=true]'),"
+                     "function(b){return b.dataset.ema ? 'ema' + b.dataset.ema : b.dataset.k}).sort()")
+    p.keyboard.press("Escape")
+    return got
+
+
+def test_the_indicators_menu_checks_exactly_what_the_chart_shows(tmp_path, sdk_types, browser):
+    """Framing 88, C22 (Vincent on Mainnet, BTC 15m: the menu checked EMA 20/50/200 only while Volume profile visible
+    range, Key levels, CVD Perps and Open Interest were drawn; checking one brought every check back): the menu checks,
+    as it opens, what is shown — after a reload, a change of unit, a pane opened from its tile."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    kept = "localStorage.setItem('oi.ind','[20,50,200]');localStorage.setItem('oi.ind3','{\"vr\":1,\"kl\":1,\"cvdp\":1}');"
+    p, errors = _open(browser, srv, s.now_ms(), 1280, 900, init=kept)
+    shown = ["cvdp", "ema20", "ema200", "ema50", "kl", "vr"]
+    assert _checked(p) == shown
+    p.click('#oitf [data-tf="1h"]')
+    p.wait_for_function(f"() => {C}.oiTfS === 3600")
+    assert _checked(p) == shown
+    p.click('.mdin .mdc[data-t="pos"]')
+    _drawn(p, "oi")
+    assert _checked(p) == sorted(shown + ["oi"])
     assert not errors, errors
     srv.server.shutdown()
