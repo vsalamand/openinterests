@@ -44,8 +44,9 @@ def test_no_profile_the_risk_says_set_and_the_pill_opens_set_my_risk(tmp_path, s
     #: its sheet: the amount alone — no max loss, no Profile's amount
     sheet = re.search(r'<template id="oirisk" data-title="Risk">(.*?)</template>', page).group(1)
     assert 'data-max=""' in sheet and "data-rk" not in sheet and 'data-close disabled>Confirm' in sheet
-    #: no size yet, nothing to press — never a sentence, never « Set my risk » on the button
-    assert '<button type="button" class="go" disabled>Place order</button>' in page and "Set my risk</a></div>" not in page
+    #: no size yet, nothing to press — never a sentence, never « Set my risk » on the button: « Set a size », as a
+    #: signed ticket says it (framing 88, C17)
+    assert '<button type="button" class="go" disabled>Set a size</button>' in page and "Set my risk</a></div>" not in page
 
 
 def test_no_profile_a_risk_typed_sizes_the_order_and_it_is_sent(tmp_path, sdk_types):
@@ -70,7 +71,8 @@ def test_the_free_margin_short_the_button_says_it(tmp_path, sdk_types):
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "risk": "300"})
     page = s.desk.asset_page("avax", "0")
     #: SAID UNDER THE SIZE ROW (mock-up 1796555864-7b22, C8, GO of 2026-12-06), « Place order » greyed at its place
-    assert "1500 AVAX" in page and '<span class="szw">Insufficient margin<button' in page and '<button type="button" class="go" disabled>Place order</button>' in page
+    #: NO ⓘ IN THE TICKET (framing 88, C17)
+    assert "1500 AVAX" in page and '<span class="szw">Insufficient margin</span>' in page and '<button type="button" class="go" disabled>Place order</button>' in page
 
 
 def test_without_a_drawdown_the_size_is_the_stop_s_and_the_capital_s_and_the_pill_shows(tmp_path, sdk_types):

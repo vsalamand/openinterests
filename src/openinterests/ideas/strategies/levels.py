@@ -101,21 +101,22 @@ def matrix(daily: list, four_hours: list, *, at_ms: int) -> dict:
     return out
 
 
-#: THE CHART'S KEY LEVELS (framing 88, the asset page for deciding a trade, lot 3: the indicator Key levels): yesterday's
-#: and last week's highs and lows, under TradingView's short names. BY THE CLOCK IN UTC, as TradingView's (review of
+#: THE CHART'S KEY LEVELS (framing 88, the asset page for deciding a trade, lot 3: the indicator Key levels): yesterday's,
+#: last week's and last month's highs and lows (C23), under TradingView's short names. BY THE CLOCK IN UTC, as TradingView's (review of
 #: eaa9ed4d: the matrix's « previous » follows the last closed 4h candle, so from 00:00 to 04:00 UTC its previous day
 #: is the day before yesterday): yesterday is the UTC day before the one holding `at_ms`, at any hour
 KEY_LEVELS = (("PDH", "Daily", "prev_high"), ("PDL", "Daily", "prev_low"),
-              ("PWH", "Weekly", "prev_high"), ("PWL", "Weekly", "prev_low"))
+              ("PWH", "Weekly", "prev_high"), ("PWL", "Weekly", "prev_low"),
+              ("PMH", "Monthly", "prev_high"), ("PML", "Monthly", "prev_low"))
 
 
 def key_levels(daily: list, four_hours: list, *, at_ms: int) -> list:
-    """`[{name, price}]`: the high and low of the UTC day and the ISO week before the ones holding `at_ms`, from closed
+    """`[{name, price}]`: the high and low of the UTC day, the ISO week and the month before the ones holding `at_ms`, from closed
     Daily candles; a period the candles do not cover from its start left out — never guessed. `four_hours` is unused,
     kept for the callers' one read."""
     closed = [k for k in daily if k["t"] + DAY <= at_ms]
     out = []
-    for tf, high, low in (("Daily", "PDH", "PDL"), ("Weekly", "PWH", "PWL")):
+    for tf, high, low in (("Daily", "PDH", "PDL"), ("Weekly", "PWH", "PWL"), ("Monthly", "PMH", "PML")):
         start = period_start(tf, at_ms)
         prev_start = period_start(tf, start - 1)
         prev = [k for k in closed if prev_start <= k["t"] < start]

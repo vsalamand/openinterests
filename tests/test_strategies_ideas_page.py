@@ -253,7 +253,7 @@ def test_the_section_is_named_watchlist_its_objects_stay_strategies(tmp_path):
     files = pages.render(tmp_path, now_ms=NOW)
     ideas_, library = files["watchlist/index.html"], files["watchlist/library/index.html"]
     fiche = files[f"watchlist/{SHORT}/index.html"]
-    assert "<title>Watchlist · Open Interests</title>" in ideas_
+    assert "<title>Open Interests</title>" in ideas_
     for html in (ideas_, library, fiche, files["watchlist/new/index.html"]):
         #: THE WATCHLIST OUT OF THE BAR (lot H1, RETRAIT-SURFACES): its pages' code kept, no tab of theirs, none lit
         nav = re.search(r'<nav class="desk">(.*?)</nav>', html).group(1)

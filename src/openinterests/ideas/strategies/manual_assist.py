@@ -24,6 +24,9 @@ KEEP_S = 3600
 MARKET_KEEP_S = 5
 
 
+#: THE DAILY CANDLES THE KEY LEVELS READ (framing 88, C23): last month from its first day, two months of 31 days at most
+KEY_DAYS = 64
+
 def _kept(root, coin: str, interval: str):
     """THE CLOSED CANDLES THE MACHINE ALREADY KEEPS FOR `coin` (Mainnet, 2026-11-25: every cold opening read again what
     the Markets pass had read): its 1h and 4h series (`markets_facts.CACHE`) and the engine's Daily (`daily_cache`) —
@@ -173,7 +176,8 @@ def assisted(root, *, post, clock=time.time, pacer=None):
         series the assisted prices read; a wait or why none, never a guessed level."""
         from . import levels
         now_ms = int(clock() * 1000)
-        got = [series(coin, "1d", 20, now_ms), series(coin, "4h", 60, now_ms)]
+        #: LAST MONTH FROM ITS FIRST DAY: 62 days at most before today, read in whole
+        got = [series(coin, "1d", KEY_DAYS, now_ms), series(coin, "4h", 60, now_ms)]
         later = [x for x in got if isinstance(x, cd.Deferred)]
         if later:
             return {"wait": max(x.seconds for x in later)}

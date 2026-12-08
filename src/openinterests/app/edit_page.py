@@ -263,7 +263,7 @@ SCRIPT = r"""
   fetch(api + "/draft").then(function (r) { return r.json(); }).then(function (j) {
     if (!j.words) return say(j.say || "The strategy editor is not running.");
     S.doc = j.draft || j.base; S.draft = !!j.draft; S.words = j.words; el("oikind").value = S.doc.result.kind;
-    if (S.doc.name) { el("oititle").textContent = S.doc.name; document.title = S.doc.name + " draft"; }
+    if (S.doc.name) { el("oititle").textContent = S.doc.name; }
     render();
   }).catch(function () { say("The strategy editor is not running."); });
 })();

@@ -68,7 +68,7 @@ def test_a_waiting_stop_protects_nothing_its_position_not_protected(s):
     assert rows(v["panel"])["Stop"] == "Set stop ›" and s.desk.trading.unprotected(B) == ["AVAX"]
     s.hl.resting[7]["sz"], s.hl.position = "0", D("3")                    # the limit filled: its stop active
     del s.hl.resting[7]
-    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"])["Stop"].startswith("$9.9")
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"])["Stop"].startswith("−$0.90 $9.9")   # its P&L first (C17)
     assert s.desk.trading.unprotected(B) == []
 
 
@@ -136,7 +136,7 @@ def test_a_view_and_its_banner_read_the_account_by_its_browser_never_by_the_serv
     s.hl.resting = {7: {"c": "0x" + "1" * 32, "tpsl": "sl", "px": "10", "b": False, "pos": True, "sz": "0.0"}}
     for _ in range(2):
         v, seen = _browser(s, s.desk.shown_view, "AVAX")
-        assert rows(v["panel"])["Stop"].startswith("$10") and v["nostop"] == [] and _mine(s) == []
+        assert rows(v["panel"])["Stop"].startswith("−$1.00 $10") and v["nostop"] == [] and _mine(s) == []
     assert {"clearinghouseState", "frontendOpenOrders"} <= set(seen)
     #: THE SAME FIGURES AS THE SERVER'S OWN READ WOULD DRAW (today's renderers)
     assert v["panel"] == _as_b(s, s.desk.asset_view, "AVAX")["panel"]

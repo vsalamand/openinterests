@@ -35,8 +35,8 @@ def test_a_market_s_estimated_figures_say_so_beside_their_name_never_by_a_sign(t
     html = asset_page.panel(s.desk.asset("AVAX"))
     assert not SIGNS.search(text(html)), text(html)
     got = _labels(html)
-    assert got["RR"] and got["Size"], got                         # at the price now: estimated, said beside its name
-    assert not got["Stop"] and not got["Target"] and not got["Leverage"], got
+    #: NO ⓘ IN THE TICKET (framing 88, C17, Vincent 2026-12-08: « Tu mets des i partout »), the estimate's included
+    assert not any(got.values()) and 'class="oii"' not in html, got
 
 
 def test_a_limit_s_figures_are_certain_no_estimate_said(tmp_path, sdk_types):
@@ -64,10 +64,10 @@ def test_a_market_without_a_quote_still_says_its_figures_are_estimated():
     state = {"coin": "AVAX", "panel": "prepare", "draft": {"direction": "long", "kind": "market", "stop": "10",
                                                             "target": "12"},
              "figures": {"rr": "3.0", "liq": "$9.9584", "at": "10.5"}, "now": "10.5"}
-    got = _labels(a.prepare_panel(state))
-    assert got["RR"] and got["Liq. price"], got
-    #: no value shown beside the size, no ⓘ (an estimate of nothing)
-    assert not got["Size"], got
+    html = a.prepare_panel(state)
+    got = _labels(html)
+    #: NO ⓘ IN THE TICKET (framing 88, C17): RR and Liq. price read at the price now all the same, said by no ⓘ
+    assert not any(got.values()) and 'class="oii"' not in html, got
 
 
 def test_the_size_field_s_value_beside_it_carries_no_sign():

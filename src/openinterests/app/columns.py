@@ -266,6 +266,8 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
         #: « Coinbase » — the facts pass's words, never guessed
         f["spot_cvd_source"] = {w: str(v) for w, v in (got.get("spot_cvd_source") or {}).items()}
         f["spot_cvd_volume"] = {w: _d(v) for w, v in (got.get("spot_cvd_volume") or {}).items()}
+        #: BINANCE USDⓈ-M'S VOLUME UNDER ITS CVD, its share's floor (framing 88, C19)
+        f["cvd_perps_volume"] = {w: _d(v) for w, v in (got.get("cvd_perps_volume") or {}).items()}
         #: VOL SPOT AGAINST ITS USUAL (framing 88, C13), the Market data column's
         f["spot_volume_x"] = {w: _d(v) for w, v in (got.get("spot_volume_x") or {}).items()}
         #: VOLUME PERPS $ 24H IS HYPERLIQUID'S OWN (dayNtlVlm, every capture), never the candles' estimate

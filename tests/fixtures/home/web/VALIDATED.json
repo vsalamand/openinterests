@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "33dd76915cf6d328e098331dddfa5f59fe748570543263a082adcbfa9fbb9612",
-  "home-one": "76de59c30b291e95115c65f21878c3335ad5dc7db871b8666f9060ed575f9d30",
-  "home-out": "5c08a719683306a78aff3d284d10826fc34eaf1d4aea7481a865104aba6c08f8",
-  "home-several": "fc235c72838d378c727447ba8fae18cc92857f757d6df322bf92e08094cd10e2",
-  "home-stale": "d0855f367c44592b25afa3396f4fc97b1f102830cf440f01a131b931596553ba",
-  "home-watching": "c0fdf0f49da3b5f5d80c1645014fcefe4072db21d6858c2b8d6834c3e7f738d6"
+  "home-none": "68fdf8999486aec13aca251a360ac47df7f74789531d77b03feb7d8dacd2e347",
+  "home-one": "fdffea057fe8adbc627bb36a5b03f7c3dc7c920cd793ca6704890e77e6e205de",
+  "home-out": "ae5e7c6214326499c5db94530e256d15ff97155f5d85f21b32450d4d900686f7",
+  "home-several": "7f153f2783790e3e5d5f79344153eb80690be2da921a5e4819707f71f13850b8",
+  "home-stale": "cc0cfa1131353e06850897df71e559b6a5c4871f6d83cb406bdccd369040d44a",
+  "home-watching": "6140c4225c6e8a51eb92e331ebc552f240071e8dc7a6ee316ba30d8342dfbf54"
  },
  "validated": {
   "by": "Vincent",
@@ -44,6 +44,22 @@
   ],
   "from": "88 correctifs C1-C16, maquettes v8c, page https://claude.ai/artifact/683eBB4bJfowEcyyth2jVt",
   "head": "10ed8829",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c17-c23": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« Ça, ça doit être toujours le même bloc » ; « Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » ; « Tu peux juste faire une revue adverse pour le badge, et puis après, c'est bon » ; « afficher le prix et l'asset de la page, affichés au niveau du nom de l'onglet » ; « On n'affiche que les key level qui sont liés au previous day, previous week et previous month »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
+  "head": "541789b79f7703150206a2b854004574adb2da5f",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

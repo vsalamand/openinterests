@@ -283,18 +283,16 @@ def test_the_margin_refusal_says_available_to_trade_the_rule_unchanged():
         mg.platform(""), mg.platform("xyz:HOOD"), "Spot USDC"]
 
 
-def test_the_ticket_s_insufficient_margin_says_its_platform_behind_its_i(tmp_path, sdk_types):
+def test_the_ticket_s_insufficient_margin_is_said_under_the_size_without_an_i(tmp_path, sdk_types):
     from tests.test_trade_block_never_blocked import _no_profile
     from tests.test_asset_page import scene
     s = scene(tmp_path)
     _no_profile(s)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "risk": "300"})
     page = s.desk.asset_page("avax", "0")
-    #: SAID WHERE THE SIZE IS DECIDED (mock-up 1796555864-7b22, C8, GO of 2026-12-06): under the Size row, its ⓘ with it,
-    #: « Reset size » beside it; « Place order » greyed at its place
-    assert re.search(r'<div class="szx" role="status"><span class="szw">Insufficient margin<button type="button" '
-                     r'class="oii" aria-label="More" data-tip="Available to trade \$[\d,.]+ · \$[\d,.]+ '
-                     r'needed at \d+×">', page)
+    #: SAID WHERE THE SIZE IS DECIDED (mock-up 1796555864-7b22, C8, GO of 2026-12-06): under the Size row, « Reset
+    #: size » beside it; « Place order » greyed at its place — NO ⓘ (framing 88, C17: « Tu mets des i partout »)
+    assert '<div class="szx" role="status"><span class="szw">Insufficient margin</span>' in page
     assert '<button type="button" class="go" disabled>Place order</button>' in page
 
 
@@ -314,7 +312,9 @@ def test_the_margin_line_writes_its_amounts_as_the_product_does(tmp_path, sdk_ty
     _lev, why = mg.choose(notional="15300", limit="10.2", stop="10", short=False, free="1000", max_leverage=10)
     assert mg.short_line(why) == "Available to trade $1,000.00 · $1,561.23 needed at 10×"
     assert mg.status_words(why) == "available to trade $1,000.00, $1,561.23 needed"
-    assert re.search(r'data-tip="Available to trade \$1,\d{3}\.\d\d · \$1,\d{3}\.\d\d needed', _short_ticket(tmp_path))
+    #: THE TICKET SAYS IT BY ITS WORDS ALONE, NO ⓘ (framing 88, C17)
+    page = _short_ticket(tmp_path)
+    assert "Insufficient margin" in page and "Available to trade $1," not in page
 
 
 def test_the_account_menu_leads_to_set_my_risk_while_its_dot_says_it_the_network_without_a_dot():

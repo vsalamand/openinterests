@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "39bbf621897186c1bc95f50be6394139866f85e97358075a3cfe4d55173431a2",
-  "asset-empty": "39bbf621897186c1bc95f50be6394139866f85e97358075a3cfe4d55173431a2",
-  "asset-history": "a81cde072eeb8a80336bd9b091981e2a7cf265c81e1a6fe40cd82976b7400afd",
-  "asset-order-on-the-book": "9ad4a7b4aa51c03e8df1ae42e60f73f2bfb21899d45bdd52dcfc629915171142",
-  "asset-position": "007fdece9540712d2f3a77d8ff6a83a79737c40c073e5660787ae241a4985cde",
-  "asset-prepared": "39bbf621897186c1bc95f50be6394139866f85e97358075a3cfe4d55173431a2",
-  "asset-signal-ready": "542f1cea194188a38455aadeefe0299cd44b0e14fdda54f2faf8a59f67fb1fa3",
-  "asset-signal-watching": "071a140e43dd3ac64e56faad382834b37bd45806acab3462b17a6c3c43f0ac50"
+  "asset-confirm": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
+  "asset-empty": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
+  "asset-history": "c12aa8b53db4da9898c3b716ab14f4eca0dc14027c0bd591581be95164499a27",
+  "asset-order-on-the-book": "0259b1bfc98326b7540107e0e33e7212c98772f4e995eb59d7ee524706511e28",
+  "asset-position": "60afc268181e131a615c04223d23e8ba10d4291ab3a202486260f85079c10b50",
+  "asset-prepared": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
+  "asset-signal-ready": "d4fffa61fb85f214ac3bcc68ef69babfdb20c265ff7c3b35647e36866cb08d87",
+  "asset-signal-watching": "d99a70e6111fb7d698c53539712e6f05c1680d061e30c450272f78f1b2e21558"
  },
  "validated": {
   "by": "Vincent",
@@ -909,6 +909,24 @@
   ],
   "from": "framing 88 lot 5, mock-ups v9b (88-page-actif-decision/maquettes/v9b-volets*), page https://claude.ai/artifact/4S4VVTDeD2QoTfwrNTejrE",
   "head": "f440914d6f31a19a00f22ec0a968344dec2589e3",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c17-c23": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« Ça, ça doit être toujours le même bloc » ; « Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » ; « afficher le prix et l'asset de la page, affichés au niveau du nom de l'onglet » ; « On n'affiche que les key level qui sont liés au previous day, previous week et previous month »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
+  "head": "853eb28d2b3720039b3eba10ae35ea26acccab4d",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

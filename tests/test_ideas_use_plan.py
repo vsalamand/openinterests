@@ -134,7 +134,9 @@ def test_the_block_says_the_funding_per_day_of_an_open_position_and_the_order_s_
     #: AS HYPERLIQUID SAYS IT (Vincent, UX-I2: « un montant rouge ou vert en fonction du signe »): one signed amount
     assert '<b class="neg">−$5.03/day</b>' in row and "R/day" not in row
     assert '<b class="pos">+$5.03/day</b>' in asset_page.funding_row("0.000683", fig, "short")
-    assert asset_page.funding_row(None, fig, "long") == "" and asset_page.funding_row("0.0001", {}, "long") == ""
+    #: WITHOUT THE RATE OR A SIZE, ITS ROW ALL THE SAME, « — » (framing 88, C17: the same lines in every state)
+    dash = '<div class="hr"><span>Funding</span><b class=""><span class="dash">—</span></b></div>'
+    assert asset_page.funding_row(None, fig, "long") == dash and asset_page.funding_row("0.0001", {}, "long") == dash
 
 
 def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_the_idea_s_end(tmp_path, sdk_types):
@@ -152,7 +154,8 @@ def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_the_
     fig = st["figures"]
     assert fig.get("at_quote") is True and D(fig["quote"]["book"]) < D("100")
     page = s.desk.asset_page("avax")
-    assert re.search(r"<span>RR<button[^>]*data-tip=\"Estimated at the price now\"[^>]*>.*?</button></span><b class=\"\">", page)
+    #: NO ⓘ IN THE TICKET (framing 88, C17, « Tu mets des i partout »): the RR its figure alone
+    assert re.search(r"<span>RR</span><b class=\"\">", page)
     #: THE ORDER'S DURATION SHOWN NOWHERE (Vincent, 2026-12-08, framing 88 §6: « j'en ai pas besoin »)
     assert "Limit · until <time" not in page and "Good till cancelled" not in page
 
@@ -218,4 +221,4 @@ def test_without_a_risk_set_a_limit_the_book_reaches_says_the_card_s_rr_never_th
     assert card is not None and card[1] is True                                               # the card: « ≈ », at now
     assert fig.get("at_quote") is True and fig["rr"] == card[0], (fig.get("rr"), card)
     page = s.desk.asset_page("avax")
-    assert re.search(r"<span>RR<button[^>]*data-tip=\"Estimated at the price now\"[^>]*>.*?</button></span><b class=\"\">" + re.escape(card[0]), page)
+    assert re.search(r"<span>RR</span><b class=\"\">" + re.escape(card[0]), page)       # no ⓘ (framing 88, C17)

@@ -296,7 +296,7 @@ SCRIPT = r"""
         post("apply").then(function (r) {
           if (r[0] !== 200) return status("Not applied: " + (r[1].say || "nothing written"), true);
           closeSheet(); take(r[1], !!r[1].draft); render(); status("Active · " + paris(Date.now(), true)); }); }, true]]); };
-    el("bname").textContent = S.name || d.name; document.title = S.name || d.name;
+    el("bname").textContent = S.name || d.name;
     //: RENAME (Vincent, 2026-10-10): the name opens its sheet; the id, its pages and its records stay
     el("bname").onclick = function () {
       sheet("Name", field("Name", '<input id="bnamein" maxlength="60" value="' + esc(S.name || d.name) + '">'), [["Cancel", closeSheet], ["Done", function () {

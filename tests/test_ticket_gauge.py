@@ -27,7 +27,7 @@ def _rows(page: str) -> list:
 
 
 def _gauge(page: str) -> str:
-    return re.search(r'<div class="sgz".*?</div></div>', page.split('id="oiprep"')[1], re.S).group(0)
+    return re.search(r'<div class="sgz".*?<span class="sgp">.*?</span></div>', page.split('id="oiprep"')[1], re.S).group(0)
 
 
 def test_the_ticket_s_rows_leverage_first_and_the_risk_beside_the_stop(tmp_path, monkeypatch, sdk_types):
@@ -54,10 +54,10 @@ def test_the_gauge_s_100_is_the_profile_s_size_at_the_quote_and_a_size_typed_its
     fig = s.desk.asset("AVAX")["figures"]
     #: THE PROFILE'S OWN SIZE: 82.1 AVAX, the daily move its bound — the 100 %
     assert (fig["qty"], fig["size_max"], fig["size_max_by"], fig["size_pct"]) == ("82.1", "82.1", sizing.BY_DAILY, 100)
-    assert fig["size_max_tip"] == "100%: daily target $41.87"
+    assert "size_max_tip" not in fig                             # framing 88, C17: no ⓘ beside the gauge
     g = _gauge(s.desk.asset_page("avax", "0"))
     assert 'data-smax="82.1"' in g and 'value="100"' in g and "<b>100</b> %" in g and g.count('class="sgk on"') == 4
-    assert 'data-tip="100%: daily target $41.87"' in g
+    assert "oii" not in g and "data-tip" not in g
     #: A SIZE TYPED, ITS SHARE: 41 of 82.1 → 50 %, the marks at 25 and 50 lit
     s.desk.prepare("AVAX", {"size": "41"})
     fig = s.desk.asset("AVAX")["figures"]
@@ -68,8 +68,7 @@ def test_the_gauge_s_100_is_the_profile_s_size_at_the_quote_and_a_size_typed_its
 def test_without_the_daily_move_the_100_is_the_max_loss_at_this_stop(tmp_path, monkeypatch, sdk_types):
     s = prepared(tmp_path, monkeypatch, vol=None)             # $100 at 0.2: 500 AVAX, under the capital's 980.39
     fig = s.desk.asset("AVAX")["figures"]
-    assert (fig["size_max"], fig["size_max_by"], fig["size_max_tip"]) == ("500", sizing.BY_RISK,
-                                                                         "100%: max loss $100.00 at this stop")
+    assert (fig["size_max"], fig["size_max_by"]) == ("500", sizing.BY_RISK)
 
 
 def test_the_margin_bounds_the_gauge_s_100_as_the_quote_would(tmp_path, monkeypatch, sdk_types):
@@ -83,7 +82,7 @@ def test_the_margin_bounds_the_gauge_s_100_as_the_quote_would(tmp_path, monkeypa
         return got if isinstance(got, str) else (*got[:3], D("50"))
     monkeypatch.setattr(s.desk.service, "quote_inputs", poor)
     fig = s.desk.asset("AVAX")["figures"]
-    assert (fig["size_max"], fig["size_max_by"], fig["size_max_tip"]) == ("48.03", "margin", "100%: available $50.00 at 10×")
+    assert (fig["size_max"], fig["size_max_by"]) == ("48.03", "margin")
     s.desk.prepare("AVAX", {"size": fig["size_max"]})
     st = s.desk.asset("AVAX")
     assert st["figures"]["quote"]["qty"] == "48.03" and not st.get("why") and st["figures"]["size_pct"] == 100

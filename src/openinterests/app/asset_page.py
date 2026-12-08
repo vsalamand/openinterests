@@ -104,8 +104,22 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
     fold = ('<button type="button" class="kfold" aria-expanded="false" aria-label="Market figures">'
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>'
             if f is not None else "")
-    return (f'<div class="dh pf"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
+    #: ITS NAME FOR THE BROWSER TAB'S TITLE, which follows the price below it (framing 88, C20, `SCRIPT`'s `tabTitle`)
+    return (f'<div class="dh pf" data-tab="{h(tab_name(coin))}"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
             f'{ui.name(coin)}-USD{pill_}</div></div>{stats}{fold}</div></div>')
+
+
+def tab_name(coin: str) -> str:
+    """THE ASSET AS THE BROWSER TAB NAMES IT (framing 88, C20, as Hyperliquid's « META (xyz) »): « BTC », « META (xyz) »."""
+    return ui.short(coin) + (f" ({coin.split(':')[0]})" if ":" in coin else "")
+
+
+def tab_title(coin: str, price=None) -> str:
+    """THE ASSET PAGE'S TAB TITLE (framing 88, C20, Vincent 2026-12-08, as Hyperliquid's « 659.41 | META (xyz) |
+    Hyperliquid »): « 659.41 | META (xyz) | Open Interests », the price as the header writes it without « $ »; before a
+    price is read « META (xyz) | Open Interests »."""
+    said = ui.price_text(D(str(price))).lstrip("$") if price is not None else ""
+    return (f"{said} | " if said else "") + f"{tab_name(coin)} | {ui.TAB}"
 
 
 def pill(side: "str | None") -> str:
@@ -318,10 +332,16 @@ def _size_inputs(fig: dict, coin: "str | None", target=None) -> str:
     cap = f' data-cap="{h(format(D(str(fig["cap"])).normalize(), "f"))}"' if fig.get("cap") else ""
     #: `data-spx`, NEVER `data-px`: `[data-px]` is a price shown, which the live prices write and withdraw (`ui.LIVE_JS`) —
     #: the size field read as one took the price as its text and the absent mark (`abs`), hidden (CI on 5efce855)
-    #: THE DISTANCE TO THE TARGET (framing 88, v8c): the gain beside it follows the size as it is typed (`data-tv`)
-    gain = abs(px - D(str(target))) if target else None
+    #: THE P&L BESIDE THE STOP AND THE TARGET, THE POSITION'S RULE (framing 88, C17: « −$0.52 » in the ticket, « −$0.50 »
+    #: in the position for one stop — the ticket counted from the quote's limit, the book + 0.2 %, the position from its
+    #: entry): from the ticket's price, a Market's price now, a Limit's entry (`fig["at"]`), following the size as it is
+    #: typed (`data-hdist`, `data-tdist`); the quote's limit stays what a risk typed is sized with (`data-dist`)
+    at = D(str(fig.get("at") or px))
+    hdist = abs(at - D(str(stop))) if stop else None
+    gain = abs(at - D(str(target))) if target else None
     return (f' data-spx="{h(format(px.normalize(), "f"))}"'
             + (f' data-dist="{h(format(dist.normalize(), "f"))}"' if dist is not None else "")
+            + (f' data-hdist="{h(format(hdist.normalize(), "f"))}"' if hdist else "")
             + (f' data-tdist="{h(format(gain.normalize(), "f"))}"' if gain else "")
             + f' data-szd="{int(fig["szd"])}" data-coin="{h(ui.short(coin))}"{cap}')
 
@@ -334,7 +354,7 @@ def _size_text(fig: dict, coin: str) -> str:
 #: THE TICKET'S ROWS AFTER ITS ENTRY, IN ITS ORDER (framing 74, lot 4, §4.4; framing 88 §6: the leverage first, before
 #: the entry, no Risk row — the risk beside the stop): the size, the stop and the Target, the figures, the estimated
 #: liquidation last before the button
-TICKET_ROWS = ("Size", "Stop", "Target", "RR", "Liq. price")
+TICKET_ROWS = ("Size", "Stop", "Target", "RR", "Funding", "Liq. price")
 
 
 def size_field(state: dict, fig: dict, d: dict, limit: bool, est: bool = False) -> str:
@@ -372,7 +392,8 @@ def size_field(state: dict, fig: dict, d: dict, limit: bool, est: bool = False) 
              f'{h(ui.short(coin))}</button><button type="button" class="szu2" data-u="usd" aria-pressed="false"{off}>'
              'USDC</button></span>')
     #: ITS VALUE ESTIMATED AT THE PRICE NOW, SAID BESIDE « SIZE » (GO of review 85), never « ≈ » before it
-    return _hr("Size", field, "szf", attrs=' data-row="size"', tip=EST_TIP if est else "").replace(
+    #: NO ⓘ IN THE TICKET (framing 88, C17, Vincent 2026-12-08: « Tu mets des i partout »)
+    return _hr("Size", field, "szf", attrs=' data-row="size"').replace(
         'class="hr"', 'class="hr ef szr"', 1)
 
 
@@ -380,11 +401,18 @@ def size_gauge(fig: dict, d: dict, state: dict) -> str:
     """THE SIZE GAUGE UNDER THE SIZE ROW (framing 88, C15, Vincent 2026-12-08: « un peu comme Hyperliquid : une sorte de
     jauge […] max, 50 %, 25 % »): Hyperliquid's drawing — a track from 0 to 100 %, its marks at 25, 50, 75 and 100 %, the
     percentage in a box at its right —; its 100 % the largest size the ticket accepts, served (`web_decide._gauge`:
-    `sizing.size_at` unforced, bounded by the margin), what fixes it behind its ⓘ. Moved, it types the size (`SCRIPT`,
-    `sgSet`): never a bound of its own, the quote judges that size as any size typed. Nothing without a 100 % served."""
-    top = fig.get("size_max")
-    if not top or state.get("visitor"):
+    `sizing.size_at` unforced, bounded by the margin). Moved, it types the size (`SCRIPT`, `sgSet`): never a bound of its
+    own, the quote judges that size as any size typed. ALWAYS THERE, NO ⓘ (framing 88, C17, Vincent 2026-12-08: « Ça, ça
+    doit être toujours le même bloc » ; « il y a encore le i à côté de la barre de max size »): without a 100 % served —
+    the free margin unread, a dex whose collateral is not USDC —, drawn at 0 %, disabled; never a 100 % made up."""
+    if state.get("visitor"):
         return ""
+    top = fig.get("size_max")
+    if not top:
+        marks = "".join(f'<b class="sgk" style="left:{k}%"></b>' for k in (25, 50, 75, 100))
+        return (f'<div class="sgz off"><div class="sgt" style="--p:0%"><i class="sgf"></i>{marks}<span class="sgh"></span>'
+                '<input type="range" class="sgr" min="0" max="100" step="1" value="0" disabled '
+                'aria-label="Size, share of the largest accepted"></div><span class="sgp"><b>0</b> %</span></div>')
     pct = int(fig.get("size_pct") or 0)
     marks = "".join(f'<b class="sgk{" on" if pct >= k else ""}" style="left:{k}%"></b>' for k in (25, 50, 75, 100))
     coin = ui.short(state["coin"])
@@ -393,7 +421,7 @@ def size_gauge(fig: dict, d: dict, state: dict) -> str:
             f'<div class="sgt" style="--p:{pct}%"><i class="sgf"></i>{marks}<span class="sgh"></span>'
             f'<input type="range" class="sgr" min="0" max="100" step="1" value="{pct}" '
             f'aria-label="Size, share of the largest accepted" aria-valuetext="{pct}% · max {h(top)} {h(coin)}"></div>'
-            f'<span class="sgp"><b>{pct}</b> %</span>{ui.info(fig.get("size_max_tip") or "")}</div>')
+            f'<span class="sgp"><b>{pct}</b> %</span></div>')
 
 
 def _stop_risk(fig: dict, d: dict, state: dict) -> str:
@@ -410,7 +438,10 @@ def _stop_risk(fig: dict, d: dict, state: dict) -> str:
         return pill
     sheet = ui.sheet("oirisk", "Risk", risk_sheet(fig, d, state["coin"]))
     if fig.get("risk"):
-        said = f'−{fig["risk"]}' + (" · max" if fig.get("capped") else "")
+        #: THE POSITION'S RULE AND STYLE (framing 88, C17): the size × the distance from the ticket's price to the stop
+        at = fig.get("at")
+        lost = (abs(level_pnl(fig["qty"], at, d["stop"], short=False)) if fig.get("qty") and at else None)
+        said = (f"−${lost:,}" if lost is not None else f'−{fig["risk"]}') + (" · max" if fig.get("capped") else "")
         return (pill + f'<button type="button" class="hat rkhat" data-sheet="oirisk" aria-expanded="false">'
                 f'<span data-rv>{h(said)}</span></button>' + sheet)
     if fig.get("forced") or fig.get("risk_max") or fig.get("no_risk"):
@@ -421,14 +452,27 @@ def _stop_risk(fig: dict, d: dict, state: dict) -> str:
 
 def _target_gain(fig: dict, d: dict) -> str:
     """THE GAIN AT THE TARGET BESIDE IT (framing 88, maquettes v8c): « +$100.03 », the size × the distance from the
-    quote's limit (else the ticket's price) to the Target, following the size as it is typed (`data-tv`); nothing
+    ticket's price to the Target, the position's rule (C17), following the size as it is typed (`data-tv`); nothing
     without a size or a Target."""
-    q = fig.get("quote") or {}
-    at = q.get("limit_px") or fig.get("at")
+    at = fig.get("at")
     if not (d.get("target") and fig.get("qty") and at):
         return ""
-    gain = (D(str(fig["qty"])) * abs(D(str(d["target"])) - D(str(at)))).quantize(D("0.01"))
+    gain = abs(level_pnl(fig["qty"], at, d["target"], short=False))
     return f'<em class="hat pos" data-tv>+${gain:,}</em>'
+
+
+def level_pnl(qty, at, level, *, short: bool) -> D:
+    """THE P&L AT A LEVEL, THE TICKET'S AND THE POSITION'S ONE RULE (framing 88 §6, C17): the size × the distance from
+    the price it is counted from to the level, signed by the side, to the cent — no fee, as the ticket says it."""
+    return ((-1 if short else 1) * D(str(qty)) * (D(str(level)) - D(str(at)))).quantize(D("0.01"))
+
+
+def level_hat(qty, at, level, *, short: bool) -> str:
+    """A POSITION'S P&L BESIDE ITS STOP OR ITS TARGET (framing 88, C17, Vincent 2026-12-08: « une fois que j'ai passé
+    l'ordre, pourquoi je ne vois plus, à côté de stop et target, le PNL ? »): the ticket's figure at the same place,
+    red when lost, green when gained."""
+    x = level_pnl(qty, at, level, short=short)
+    return f'<em class="hat {"neg" if x < 0 else "pos"}">{"−" if x < 0 else "+"}${abs(x):,}</em>'
 
 
 def lev_sheet(lev: int, auto, top: int) -> str:
@@ -469,9 +513,10 @@ CHEV = ('<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><pat
 def funding_row(rate, fig: dict, direction) -> str:
     """AS HYPERLIQUID SAYS IT (Vincent, UX-I2: « un montant rouge ou vert en fonction du signe »): « −$5.04/day » red when
     paid, « +$0.09/day » green when received — the hourly rate × 24 × the order's value, a long paying a positive rate, a
-    short a negative one. Nothing without the rate or the figures."""
+    short a negative one. ALWAYS ITS ROW (framing 88, C17: the same lines in every state): « — » without the rate or a
+    size."""
     if rate is None or not fig.get("qty") or not fig.get("value"):
-        return ""
+        return _hr("Funding", DASH)
     value = D(str(fig["value"]).replace("$", "").replace(",", ""))
     day = D(str(rate)) * 24 * value
     pays = (day > 0) == (direction == "long") and day != 0
@@ -512,7 +557,9 @@ def prepare_panel(state: dict) -> str:
         #: no price to open, every figure « — » — and its press says why
         from openinterests.execution import network
         shut = lambda x: x.replace('<button type="button" data-set', '<button type="button" disabled data-set')  # noqa: E731
-        rows = "".join(_hr(k, DASH) for k in ("Leverage",) + (("Entry",) if limit else ()) + TICKET_ROWS)
+        #: ITS GAUGE UNDER ITS SIZE, DISABLED (framing 88, C17: the same lines in every state)
+        rows = "".join(_hr(k, DASH) + (size_gauge({}, d, state) if k == "Size" else "")
+                       for k in ("Leverage",) + (("Entry",) if limit else ()) + TICKET_ROWS)
         return (f'<div class="tb prep off" id="oiprep" data-coin="{h(state["coin"])}">{shut(side)}{shut(kind)}{rows}'
                 f'<div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" disabled>'
                 f'Not traded on {h(network.where())}</button></div></div></div></div>')
@@ -525,10 +572,6 @@ def prepare_panel(state: dict) -> str:
     from openinterests.execution import network
     if network.two_networks():
         out += _hr("Testnet price", ui.seeded(state.get("now_px"), state["coin"]))
-    #: A LIMIT BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2, C1): the limits of its protection behind the Stop's ⓘ
-    #: SIGNED, NOTHING ENDS IT BUT ITS « CANCEL » (mandate §6.7: no automatism without a key of ours). ITS DURATION SHOWN
-    #: NOWHERE (Vincent, 2026-12-08, framing 88 §6: « le type d'ordre, pas besoin d'avoir ici » ; « j'en ai pas besoin »)
-    idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit and not state.get("signed") else None
     #: ESTIMATED AT A QUOTE, OR AT THE PRICE A LIMIT ALREADY REACHES WITHOUT ONE (no risk set: `web_decide._preparation`)
     #: A MARKET'S FIGURES ARE READ AT THE PRICE NOW, QUOTED OR NOT (independent review of lot 2, finding 1: a size typed
     #: before any quote, a quote refused, no risk set — the same estimate said certain); a limit's only at a price it
@@ -567,27 +610,35 @@ def prepare_panel(state: dict) -> str:
     #: click opens the Risk sheet (Portfolio mandate rev. 3 §1.6). A RISK CONFIRMED THE TRADING CAPITAL LOWERS AT THIS
     #: QUOTE (adversarial review of 8f3b0595, 3): « · max » beside it, why behind the Stop's ⓘ
     #: A SIGNED LIMIT'S ONE UNCOVERED CASE (UX-B1 05), behind the Stop's ⓘ since its Order line left (framing 88 §6)
-    tips = [LIMIT_TIP if limit and signed else "",
-            f'Max at this stop: trading capital {fig["capped"]}' if fig.get("capped") else "",
-            IDEA_STOP_TIP if idea_end else "",
-            #: A MARKET'S QUOTED RISK IS ITS BOUND, AT THE QUOTE'S LIMIT (`quotes`: the book + 0.2 %) — no estimate to
-            #: say; a limit's at the price it already reaches is one
-            EST_TIP if fig.get("at_quote") and fig.get("risk") else ""]
-    out += _hr("Stop", _stop_risk(fig, d, state) + menu("stop", d.get("stop"), "Add" if signed else "Set"),
-               "hwb", attrs=' data-row="stop"', tip=" · ".join(t for t in tips if t)).replace('class="hr"', 'class="hr ef"', 1)
-    out += _hr("Target", _target_gain(fig, d) + menu("target", d.get("target"), "Add" if signed else "Set"), "hwb",
+    #: NO ⓘ IN THE TICKET (framing 88, C17, Vincent 2026-12-08: « Tu mets des i partout »), and ONE WORD, « Set › »,
+    #: whatever the account (C17: « Add › » on a signed ticket, « Set › » on the trader's, said the same thing twice)
+    #: SAVE ONE, THE LIMIT'S UNCOVERED CASE, NAMED BEFORE IT IS SENT (BETA-MAINNET-MANDATE §6.3; the review of 39c02485):
+    #: a signed limit's rest filled after the stop closed the position, an idea's limit protected by the app — behind
+    #: the Stop's ⓘ, on a limit only, the row's height unchanged
+    signed_limit = limit and bool(state.get("signed"))
+    idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit and not state.get("signed") else None
+    tip = LIMIT_TIP if signed_limit else IDEA_STOP_TIP if idea_end else ""
+    out += _hr("Stop", _stop_risk(fig, d, state) + menu("stop", d.get("stop")),
+               "hwb", attrs=' data-row="stop"', tip=tip).replace('class="hr"', 'class="hr ef"', 1)
+    out += _hr("Target", _target_gain(fig, d) + menu("target", d.get("target")), "hwb",
                attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     rr = fig.get("rr") and fig.get("rr") != "—"
-    out += _hr("RR", h(fig.get("rr")) if rr else DASH, tip=EST_TIP if est and rr else "")
+    out += _hr("RR", h(fig.get("rr")) if rr else DASH)
     #: FUNDING, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of an open position at the
     #: rate read and the size proposed — a rate read, no forecast, no total
     out += funding_row(state.get("funding_rate"), fig, d.get("direction"))
     #: « LIQ. PRICE », THE ONE ROW ADDED (framing 74, lot 4, §4.4): the estimated liquidation at the leverage in force —
     #: without a stop the one bound, seen before the button; « — » without a leverage
     #: A MARKET'S, AT THE BOOK'S ESTIMATE: said beside its name, as its other figures
-    out += _hr("Liq. price", h(fig["liq"]) if fig.get("liq") else DASH, attrs=' data-row="liq"',
-               tip=EST_TIP if not limit and fig.get("liq") else "")
+    out += _hr("Liq. price", h(fig["liq"]) if fig.get("liq") else DASH, attrs=' data-row="liq"')
     why = state.get("why")
+    #: « SET A SIZE » WHILE THERE IS NO SIZE, ONE WORDING WHATEVER THE ACCOUNT (framing 88, C17): never a greyed
+    #: « Place order » on the trader's ticket and « Set a size » on a signed one for the same blank ticket; a level still
+    #: missing keeps its own words (« Set a stop », « Set an entry »)
+    from openinterests.account import profile as _profile
+    from openinterests.orders import sizing as _sizing
+    if not fig.get("qty") and str(why or "") in ("", _profile.NO_RISK):
+        why = _sizing.NO_SIZE
     ready = bool(fig.get("qty")) and not why
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
     press = (f'data-go="place" data-quote="{h(q["id"])}"' if q.get("id") else 'data-go="place"')
@@ -604,11 +655,9 @@ def prepare_panel(state: dict) -> str:
         label, href = named
         act = (f'<a class="go" href="{h(href)}">{h(label)}</a>' if href
                else f'<button type="button" class="go" disabled>{h(label)}</button>')
-        #: THE MARGIN SHORT, ITS FIGURES AND ITS PLATFORM BEHIND A ⓘ (framing 61, « Où est l'argent »; Vincent,
-        #: 2026-11-09: secondary information behind a ⓘ): « Available to trade $X · $Y needed at N× » (2026-11-19)
-        from openinterests.execution import margin as mg
-        tip = mg.short_line(why) if label == "Insufficient margin" else NO_STOP if why == PAUSED else None
-        act += ui.info(tip) if tip else ""
+        #: NO ⓘ BESIDE IT (framing 88, C17, « Tu mets des i partout »): the button's words say the block — the margin's
+        #: figures no longer behind one
+        tip = None
         #: A SIZE OR A RISK TYPED THAT THE QUOTE REFUSES, ITS WAY BACK UNDER THE REFUSAL (Vincent, 2026-12-06: « refus
         #: explicite et manière de revenir à une taille cotable »): « Reset size » clears the one typed for this trade —
         #: the Profile's rule sizes it again (`manual.save_draft`: an empty size or risk), the desk's checks unchanged;
@@ -779,31 +828,15 @@ def _eb(key: str, value, words: str) -> str:
             f'{words}<i>{CHEV}</i></button>')
 
 
-def _ehr(k: str, v: str, cls: str = "", tip: str = "") -> str:
-    """A line whose value is a gesture (the stop's or the Target's price): the preparation's editable line."""
+def _ehr(k: str, v: str, cls: str = "", tip: str = "", hat: str = "") -> str:
+    """A line whose value is a gesture (the stop's or the Target's price): the preparation's editable line; `hat`, its
+    P&L before its price, as the ticket's (`hwb`)."""
     return (f'<div class="hr ef{(" " + cls) if cls else ""}" data-row="{k.lower()}"><span>{k}'
-            f'{ui.info(tip) if tip else ""}</span><b>{v}</b></div>')
+            f'{ui.info(tip) if tip else ""}</span><b{' class="hwb"' if hat else ""}>{hat}{v}</b></div>')
 
 
 def _sized(q: D) -> str:
     return f"{q.normalize():f}"
-
-
-def _stop_mark(b: dict, held: D) -> str:
-    """WHAT THE EXCHANGE DOES NOT HOLD, and only that (§0septies.3; Vincent, 2026-11-08: « je ne veux pas la petite
-    checkbox », no orange message beside a price that holds): a stop covering the position says nothing — the field's
-    value is what holds; not resting, or covering a part, is said in amber (a loss not bounded is never silent)."""
-    own = [D(x) for x in b.get("stop_sizes") or ()]
-    if not own:
-        return '<em class="amb">not resting</em>'
-    covered = min(sum(own), held)
-    if covered < held:
-        return f'<em class="amb">{_sized(covered)} of {_sized(held)}</em>'
-    return ""
-
-
-def _target_mark(b: dict) -> str:
-    return "" if b.get("sale") else '<em class="amb">not resting</em>'
 
 
 def _block_position(state: dict) -> "tuple[str, list, str]":
@@ -821,9 +854,6 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     target = D(b["target"]) if b.get("target") else None
     mark = D(b["mark"]) if b.get("mark") else None
     own = [D(x) for x in b.get("stop_sizes") or ()]
-    covered = sum(own, D(0))
-    #: THE RISK ENGAGED (§0octies): the quantity held to the stop that rests
-    risk = size * abs(entry - stop) if stop is not None else None
     #: THE TRADE'S R (§0octies): the quantity held at its initial stop — while the limit fills, after a reduce; a stop
     #: moved changes the risk, never the R
     first = D(b["initial_stop"]) if b.get("initial_stop") else stop
@@ -834,19 +864,12 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         from openinterests.app.market_page import r_text
         return "" if unit is None or unit <= 0 else r_text(x / unit)
 
-    def unbounded(q):
-        """No figure the exchange does not hold (independent review of C2): no stop resting, or one covering a part."""
-        if not own:
-            return '<em class="amb">no stop resting</em>'
-        if covered < q:
-            return f'<em class="amb">covers {_sized(covered)} of {_sized(q)}</em>'
-        return None
-
-    def to_stop(q, at, proposed=False):
-        if not proposed and unbounded(q):
-            return unbounded(q)
+    #: NO ORANGE WORD IN THE BLOCK (framing 88, C18, Vincent 2026-12-08: « ces messages orange-là à propos de mon stop
+    #: et de ma liquidation, et tout ce genre de messages, tu les enlèves »): each line its plain value — « not
+    #: resting », « N of M », « covers … », « after the full fill » said nowhere
+    def to_stop(q, at):
         if at is None:
-            return '<em class="amb">no stop resting</em>'
+            return DASH
         if mark is None:
             return ui.skeleton("span")                  # the price not read: unknown, never « no stop »
         x = sign * q * (at - mark)
@@ -865,13 +888,14 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
             v = v.replace("<span data-r></span>", f"<span data-r>{h(r_of(sign * size * (mark - entry)))}</span>")
         out += f'<div class="hr"><span>P&amp;L</span><b class="{pnl[3]}">{v}</b></div>'
     #: ITS FEES AND FUNDING APART, UNDER ITS P&L (D1, Vincent, 2026-11-13: « funding et frais restent séparés »;
-    #: independent review of 989672ec: nothing showed them here any more) — « unknown » while unread, never 0
+    #: independent review of 989672ec: nothing showed them here any more) — « — » while unread, never 0 nor « unknown »
+    #: (framing 88, C18)
     ff = rows_by.get("Fees · Funding")
     if ff:
         out += _hr("Fees · Funding", ff[1])
     if kind in ("stop", "reduce"):
         out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
-                f'{to_stop(new_size, new_stop, proposed=True)}</b></div>')
+                f'{to_stop(new_size, new_stop)}</b></div>')
     out += _hr("Entry", h(ui.price_text(entry)))
     #: SIGNED, FILLED IN PART (lot L3; UX-B1 09): its stop waits for the entry's end, its Target for the full fill — its
     #: stop and « Reduce » closed until then (lot L4, §6.3), its Target open to « Move target »
@@ -883,23 +907,21 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         #: NOT PROTECTED, NO STOP RESTING (§6.5, §6.6; UX-B1 10): its one gesture in the stop's place, by its price window
         out += _ehr("Stop", '<button type="button" class="set" data-menu="stop">Set stop<i>›</i></button>')
     else:
-        out += _ehr("Stop", (_eb_("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH)
-                    + (" " + _stop_mark(b, size)).rstrip(), tip=AFTER_ENTRY if wait else "")
+        #: ITS P&L AT THE STOP BESIDE IT, AS THE TICKET'S (framing 88, C17): the size held from its entry
+        out += _ehr("Stop", _eb_("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH,
+                    tip=AFTER_ENTRY if wait else "",
+                    hat=level_hat(size, entry, stop, short=short) if stop is not None else "")
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
         #: NONE ON A POSITION SIGNED HERE: « Set Target » (framing 74, §4.3), its price window
         none = ('<button type="button" class="set" data-menu="target">Set Target<i>›</i></button>'
                 if state.get("signed") and not wait else DASH)
-        out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else none)
-                    + ("" if target is None and none != DASH else
-                       (" " + ('<em class="amb">after the full fill</em>' if wait else _target_mark(b))).rstrip()))
+        out += _ehr("Target", _eb("target", target, h(ui.price_text(target))) if target is not None else none,
+                    hat=level_hat(size, entry, target, short=short) if target is not None else "")
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
-    new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
-    if kind in ("stop", "reduce"):
-        out += _chg_hr("Risk", _usd(new_risk) if new_risk is not None else "—", _usd(risk) if risk is not None else "—")
-    else:
-        out += _hr("Risk", unbounded(size) or (h(_usd(risk)) if risk is not None else DASH))
+    #: NO RISK ROW (framing 88, C17-C20, « une chose, un seul endroit »): the loss at the stop is the Stop's P&L beside
+    #: it, as in the ticket; a move of the stop or a reduce says it on « To the stop »
     planned = f" of {_sized(D(part['qty']))}" if part else ""
     size_text = lambda q: f"{_sized(q)}{planned} {coin} · ${(q * entry).quantize(D(1)):,}"     # noqa: E731
     out += _chg_hr("Size", size_text(new_size), size_text(size) if kind == "reduce" else None)
@@ -918,12 +940,7 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         out += _hr("Order", h(f"{_sized(rest)} at {ui.price_text(px)}{extra}"), attrs=' data-q="order"')
     for e in pend.get("estimates") or ():
         out += _hr(h(e[0]), h(e[1]), e[2])
-    if state.get("anomaly"):
-        at, said = state["anomaly"]
-        #: THE PAGE NAMES THE TRADE AND THE NETWORK ALREADY: the alert's own words
-        said = _re.sub(r"^#\d+ [^·]+ · ", "", said)
-        said = _re.sub(r" · (Testnet|Mainnet)$", "", said)
-        out += f'<div class="cif anom"><em class="amb">{h(ui.paris(at))} · {h(said)}</em></div>'
+    #: NO DATED ORANGE ALERT IN THE BLOCK (framing 88, C18: « tout ce genre de messages, tu les enlèves »)
     if kind:
         if pend.get("refused"):
             out += f'<div class="why">{h(pend["refused"])}</div>'
@@ -1450,8 +1467,12 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
             + '<div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div>'
             + f"<script>{SCRIPT}</script>")
     #: OPENED FROM IDEAS, THE WATCHLIST LIT (§5.1)
+    #: THE TAB'S TITLE, THE HEADER'S PRICE IN IT (framing 88, C20): the order network's mid the header shows at once, else
+    #: its Mark — the stream then keeps it as the header (`SCRIPT`'s `tabTitle`)
+    live = net == "test" and coin not in off
+    shown_px = (now_px or ({}, None))[0].get(coin) if live else (f or {}).get("mark")
     page = ui.shell(f"{ui.short(coin)}", "Watchlist" if from_ideas else "Markets", body, wide=True,
-                    common=common).replace('<div class="page wide">', '<div class="page wide tri">', 1)
+                    common=common, tab=tab_title(coin, shown_px)).replace('<div class="page wide">', '<div class="page wide tri">', 1)
     #: THE PAGE WAITS FOR ITS ACCOUNT'S VIEW, not for a common page's part (`ui.LIVE_JS` leaves it to `SCRIPT`)
     return page.replace('<html lang="en" data-oi-part="wait">', '<html lang="en" data-oi-part="wait" data-oi-view>', 1) \
         if common else page
@@ -1598,8 +1619,10 @@ window.oiSigned={start:function(){SIGNING=true;++gen;},
     setTimeout(function(){if(DRAWN!==ok)return;DRAWN=null;unknown(true);if(window.oiAccountUnread)window.oiAccountUnread();
       ok();},END_WAIT_MS);view();});}};
 function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Positions"],'+
-    '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){e.classList.toggle("oi-view",on);
-    if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});
+    '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){
+    //: NEVER DARKENED NOR BLURRED (framing 88, C18, Vincent 2026-12-08: « Ça doit rester tel quel. Quand le trading
+    //: revient, ça sera actif tout seul »): as last drawn, its gestures held (`inert`) until a view is drawn
+    if(on)e.setAttribute("inert","");else e.removeAttribute("inert");});
   if(window.oiPriceWindow)oiPriceWindow.check();}
 function drawn(){FAILS=0;if(window.oiPriceWindow)oiPriceWindow.check();if(STALE)unknown(false);if(PROP&&PROP.view)unpropose();if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
 //: A FAILED VIEW ASKED AGAIN LATER AND LATER (Testnet session of 2026-11-23: every 2 s while a gesture's end waited —
@@ -1748,7 +1771,7 @@ function szc(a,k){return a[1]>k?a[0]/p10(a[1]-k):a[0]*p10(k-a[1]);}
 function szq(i){var k=szk(i);if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.dataset.q);return q?szc(q,k):null;}
   var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")return szc(a,k);
   var px=dz(i.dataset.spx);return px&&px[0]>BigInt(0)?a[0]*p10(px[1]+k)/(px[0]*p10(a[1])):null;}
-function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
+function szr(i){var u=szq(i),d=dz(i.dataset.hdist||i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
 //: BESIDE THE FIELD: its value in USDC when typed in the coin, its size in the coin when typed in USDC — never « ≈ » before
 //: it (GO of review 85): an estimate is said by the ⓘ beside « Size »
 function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.dataset.spx);
@@ -2489,6 +2512,13 @@ if(K&&KB&&window.IntersectionObserver){
   //: A PREPARATION'S ONLY: on a position the block's gestures are where the trader chose them
   IO=new IntersectionObserver(function(es){K.hidden=!G||G.disabled||P.classList.contains("sumr")||es[0].isIntersecting||window.innerWidth>=900;});dock();}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+//: THE BROWSER TAB'S TITLE FOLLOWS THE HEADER'S PRICE (framing 88, C20, as Hyperliquid's « 659.41 | META (xyz) |
+//: Hyperliquid »): « 659.41 | META (xyz) | Open Interests », the price as the header writes it, without « $ », each time
+//: the stream changes it; no price read (its skeleton, « — »), « META (xyz) | Open Interests » (`tab_title`)
+(function(){var D=document.querySelector(".dh[data-tab]");if(!D)return;
+  function tabTitle(){var e=D.querySelector("[data-px]"),t=e&&!e.classList.contains("oi-sk")?e.textContent.trim().replace(/^\$/,""):"";
+    var w=(/\d/.test(t)?t+" | ":"")+D.dataset.tab+" | Open Interests";if(document.title!==w)document.title=w;}
+  tabTitle();if(window.MutationObserver)new MutationObserver(tabTitle).observe(D,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["class"]});})();
 })();""" + market_data.SCRIPT
 
 
@@ -2599,7 +2629,11 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .hr b .set{background:none;border:0;color:var(--oi-soft);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;padding:0}
 .tb.prep .hr.szr{padding:8px 12px;margin:4px 0 6px;border:1px solid var(--oi-line2);border-radius:12px;background:var(--oi-raise)}
 .tb.prep .hr.szr>span{flex:none;color:var(--oi-sub)}
-.tb.prep .hr b.szf{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 8px;min-width:0;flex:1}
+/* THE SAME BLOCK IN EVERY STATE (framing 88, C17, « Ça doit être toujours le même bloc »): the size, its value and its
+   unit on one line; a row's « Set › » as tall as a price's pill, so that nothing moves when one is set */
+.tb.prep .hr b.szf{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:4px 8px;min-width:0;flex:1}
+.tb.prep .hr.ef>b{min-height:34px;display:flex;align-items:center;justify-content:flex-end}
+.tb.prep .hr.ef>span{align-self:center}
 .tb.prep .hr b.szf input{flex:1;min-width:4em;width:4em;border:0;background:none;color:var(--oi-text);text-align:right;outline:0;padding:0;
  font:600 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .tb.prep .hr b.szf input::placeholder{color:var(--oi-dim)}
@@ -2610,10 +2644,12 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .hr b .set i{font-style:normal;color:var(--oi-dim);margin-left:6px}.tb .hr .dash{color:#5E5E5A;font-weight:500}
 .tb.prep .eb{cursor:pointer}
 .tb.prep .hr b.rkrow{display:inline-flex;align-items:center;gap:10px}
-.tb.prep .hr b.hwb{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px;min-width:0}
-.tb.prep .hr b.hwb em.hat{font-style:normal;font-weight:500;font-variant-numeric:tabular-nums;color:var(--oi-up)}
-.tb.prep .hr b.hwb .rkhat{border:0;background:none;padding:0 2px;font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;
- font-variant-numeric:tabular-nums;color:var(--oi-down);cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;white-space:nowrap}
+.tb .hr b.hwb{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px;min-width:0}
+.tb .hr b.hwb em.hat{font-style:normal;font-weight:500;font-variant-numeric:tabular-nums;color:var(--oi-up)}
+.tb .hr b.hwb em.hat.neg{color:var(--oi-down)}
+.tb.prep .sgz.off{opacity:.5}.tb.prep .sgz.off .sgr{cursor:default}
+.tb.prep .hr b.hwb .rkhat{border:0;background:none;padding:0;font:inherit;font-weight:500;
+ font-variant-numeric:tabular-nums;color:var(--oi-down);cursor:pointer;white-space:nowrap}
 .tb.prep .hr b.hwb .rkhat.set{color:var(--oi-soft);text-decoration:none}.tb.prep .hr b.hwb .rkhat.set i{font-style:normal;color:var(--oi-dim);margin-left:6px}
 .tb.prep .sgz{display:flex;align-items:center;gap:12px;padding:4px 0 10px}
 .tb.prep .sgt{position:relative;flex:1;height:4px;border-radius:2px;background:var(--oi-line2);margin:0 8px}

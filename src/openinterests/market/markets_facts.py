@@ -331,6 +331,9 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
         delta = sum((x[0] if isinstance(x, tuple) else x for x in got), D(0))
         put("cvd_perps", w, delta)
         vol = sum((x[1] for x in got), D(0)) if all(isinstance(x, tuple) for x in got) else None
+        if vol is not None:
+            #: ITS VOLUME, THE FLOOR UNDER WHICH ITS SHARE NAMES NO SIDE (framing 88, C19, `readings.perps_pressure`)
+            put("cvd_perps_volume", w, vol)
         if vol:
             put("cvd_perps_pct", w, delta / vol * 100)
         else:

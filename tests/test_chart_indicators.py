@@ -82,26 +82,28 @@ def test_a_profile_reads_the_finest_unit_whose_candles_since_the_range_start_sta
 
 
 def test_key_levels_three_on_each_side_of_the_mark_two_within_0_3_percent_one_level():
-    src = [{"name": n, "price": p} for n, p in (("PDH", 10.5), ("POC 5D", 10.52), ("VAH 5D", 10.8), ("PWH", 11),
-                                                ("X", 11.5), ("VAL 5D", 9.8), ("PDL", 9.5), ("PWL", 9))]
+    src = [{"name": n, "price": p} for n, p in (("PDH", 10.5), ("Q", 10.52), ("R", 10.8), ("PWH", 11),
+                                                ("X", 11.5), ("S", 9.8), ("PDL", 9.5), ("PWL", 9))]
     got = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src), ci.CONFLUENCE))
     assert [(x["names"], x["price"], x["conf"]) for x in got["above"]] == \
-        [(["PDH", "POC 5D"], 10.5, True), (["VAH 5D"], 10.8, False), (["PWH"], 11, False)]
-    assert [x["names"] for x in got["below"]] == [["VAL 5D"], ["PDL"], ["PWL"]]
+        [(["PDH", "Q"], 10.5, True), (["R"], 10.8, False), (["PWH"], 11, False)]
+    assert [x["names"] for x in got["below"]] == [["S"], ["PDL"], ["PWL"]]
     #: 0.3 % of the Mark apart and more: two levels
     far = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src[:1] + [{"name": "Y", "price": 10.531}]), ci.CONFLUENCE))
     assert len(far["above"]) == 2
 
 
-def test_c10_the_previous_day_s_and_week_s_highs_and_lows_are_always_shown_however_far():
-    """Framing 88, C10 (on ZETA, PWH and PWL were further than three levels): PDH, PDL, PWH and PWL always, as
-    TradingView's indicator; the 5D profile's levels and the others three on each side of the Mark."""
-    src = [{"name": n, "price": p} for n, p in (("VAH 5D", 10.2), ("POC 5D", 10.4), ("A", 10.6), ("B", 10.8),
-                                                ("PDH", 11.2), ("PWH", 12), ("VAL 5D", 9.8), ("C", 9.6), ("D", 9.4),
-                                                ("E", 9.2), ("PDL", 9), ("PWL", 8))]
+def test_c23_key_levels_are_the_previous_day_s_week_s_and_month_s_highs_and_lows_always_shown_however_far():
+    """Framing 88, C10 then C23 (Vincent, 2026-12-08: PDH, PDL, PWH, PWL, PMH and PML only, no POC, VAH nor VAL): the
+    six always, as TradingView's indicator, however far from the Mark."""
+    src = [{"name": n, "price": p} for n, p in (("PDH", 10.2), ("PWH", 10.8), ("PMH", 14), ("PDL", 9.6), ("PWL", 9.2),
+                                                ("PML", 6))]
     got = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src), ci.CONFLUENCE))
-    assert [x["names"] for x in got["above"]] == [["VAH 5D"], ["POC 5D"], ["A"], ["PDH"], ["PWH"]]
-    assert [x["names"] for x in got["below"]] == [["VAL 5D"], ["C"], ["D"], ["PDL"], ["PWL"]]
+    assert [x["names"] for x in got["above"]] == [["PDH"], ["PWH"], ["PMH"]]
+    assert [x["names"] for x in got["below"]] == [["PDL"], ["PWL"], ["PML"]]
+    assert [n for n, *_ in levels.KEY_LEVELS] == ["PDH", "PDL", "PWH", "PWL", "PMH", "PML"]
+    #: NO PROFILE LEVEL AMONG THEM (C23): the chart reads only the served six
+    assert "POC 5D" not in ci.IND_JS and "VAH 5D" not in ci.IND_JS and "VAL 5D" not in ci.IND_JS
 
 
 #: the market's read: AVAX listed
@@ -109,11 +111,11 @@ LISTED = [{"universe": [{"name": "AVAX", "szDecimals": 2}]}, [{"midPx": "10.5"}]
 
 
 def test_a_merged_level_keeps_its_source_nearest_the_mark_and_the_mark_on_it_keeps_it_shown():
-    #: the Mark on PDH, VAL 5D 0.2 % under it: one level, at the Mark, never the mean; POC 5D 0.4 % from the group's
+    #: the Mark on PDH, S 0.2 % under it: one level, at the Mark, never the mean; Q 0.4 % from the group's
     #: first price, its own level though 0.2 % from PDH; three 0.2 % apart: two groups, never one chain
-    src = [{"name": "PDH", "price": 10}, {"name": "POC 5D", "price": 10.02}, {"name": "VAL 5D", "price": 9.98}]
+    src = [{"name": "PDH", "price": 10}, {"name": "Q", "price": 10.02}, {"name": "S", "price": 9.98}]
     got = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src), ci.CONFLUENCE))
-    assert [(x["names"], x["price"]) for x in got["above"]] == [(["VAL 5D", "PDH"], 10), (["POC 5D"], 10.02)]
+    assert [(x["names"], x["price"]) for x in got["above"]] == [(["S", "PDH"], 10), (["Q"], 10.02)]
     assert [(x["names"], x["price"]) for x in got["below"]] == []
     chain = [{"name": n, "price": p} for n, p in (("A", 11), ("B", 11.02), ("C", 11.04))]
     assert len(run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(chain), ci.CONFLUENCE))["above"]) == 2
@@ -135,7 +137,8 @@ def test_at_01_00_utc_the_previous_day_is_yesterday_and_on_monday_the_previous_w
     assert (got["PDH"], got["PWH"], got["PWL"]) == (D(33), D(33), D("8.7"))
 
 
-def test_the_key_levels_request_answers_the_previous_utc_day_s_and_week_s_highs_and_lows(tmp_path, sdk_types):
+def test_the_key_levels_request_answers_the_previous_utc_day_s_week_s_and_month_s_highs_and_lows_only(tmp_path, sdk_types):
+    """Framing 88, C23 (Vincent, 2026-12-08): Key levels are PDH, PDL, PWH, PWL, PMH and PML, nothing else."""
     s = scene(tmp_path)
     now = s.now_ms()
 
@@ -148,16 +151,19 @@ def test_the_key_levels_request_answers_the_previous_utc_day_s_and_week_s_highs_
         if body["type"] == "metaAndAssetCtxs":
             return LISTED
         iv = body["req"]["interval"]
-        return bars(iv, 60, {"4h": 14_400_000, "1d": 86_400_000}[iv])
+        return bars(iv, 70, {"4h": 14_400_000, "1d": 86_400_000}[iv])
     got = manual_assist.assisted(s.root, post=info, clock=lambda: now / 1000)({"coin": "AVAX", "key_levels": 1})
 
     def rows(iv, step):
-        return [dict(t=x["t"], o=D(x["o"]), h=D(x["h"]), l=D(x["l"]), c=D(x["c"])) for x in bars(iv, 60, step)
-                if x["t"] >= (now - (20 if iv == "1d" else 60) * step) // step * step]
+        return [dict(t=x["t"], o=D(x["o"]), h=D(x["h"]), l=D(x["l"]), c=D(x["c"])) for x in bars(iv, 70, step)
+                if x["t"] >= (now - (manual_assist.KEY_DAYS if iv == "1d" else 60) * step) // step * step]
     yesterday = [x for x in rows("1d", 86_400_000) if x["t"] == now // 86_400_000 * 86_400_000 - 86_400_000]
     got = {x["name"]: D(x["price"]) for x in got["key_levels"]}
-    assert set(got) == {"PDH", "PDL", "PWH", "PWL"}
+    assert set(got) == {"PDH", "PDL", "PWH", "PWL", "PMH", "PML"}
     assert (got["PDH"], got["PDL"]) == (yesterday[0]["h"], yesterday[0]["l"])
+    start = levels.period_start("Monthly", now)
+    month = [x for x in rows("1d", 86_400_000) if levels.period_start("Monthly", start - 1) <= x["t"] < start]
+    assert (got["PMH"], got["PML"]) == (max(x["h"] for x in month), min(x["l"] for x in month))
 
 
 def test_key_levels_of_a_coin_the_market_does_not_list_read_no_candle(tmp_path, sdk_types):

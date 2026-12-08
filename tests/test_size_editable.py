@@ -195,11 +195,11 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
     assert p.inner_text("#oiprep .szv") == "$255.00" and p.inner_text("#oiprep [data-rv]") == "−$5.00"
     #: TO THE CENT AS THE QUOTE ROUNDS IT, half to even (at a distance of 0.5): 0.25 AVAX → $0.125 → $0.12; 2.51 AVAX →
     #: $1.255 → $1.26; 2,574.50 AVAX → $1,287.25
-    p.evaluate("() => { document.getElementById('oiszi').dataset.dist = '0.5'; }")
+    p.evaluate("() => { document.getElementById('oiszi').dataset.hdist = '0.5'; }")
     for typed, said in (("0.25", "−$0.12"), ("2.51", "−$1.26"), ("2574.5", "−$1,287.25")):
         _type(p, typed)
         assert p.inner_text("#oiprep [data-rv]") == said, typed
-    p.evaluate("() => { document.getElementById('oiszi').dataset.dist = '0.2'; }")
+    p.evaluate("() => { document.getElementById('oiszi').dataset.hdist = '0.2'; }")
     #: A UNIT SWITCHED NEVER CHANGES THE SIZE: 37.37 AVAX → $381.17 → 37.37 AVAX; in USDC the size shown is the one at the price now
     _type(p, "37.37")
     p.click('#oiprep .szu2[data-u="usd"]')
@@ -378,10 +378,9 @@ def test_a_confirmed_risk_the_capital_lowers_later_is_said_on_the_ticket_s_risk_
     fig = st["figures"]
     assert (fig["quote"]["qty"], fig["risk"]) == ("490.19", "$24.51") and not st.get("why")
     page = s.desk.asset_page("avax", "0")
-    #: « max » beside the risk beside the Stop, why behind the Stop's ⓘ (framing 88 §6: no Risk row)
+    #: « max » beside the risk beside the Stop (framing 88 §6: no Risk row); no ⓘ in the ticket (C17)
     assert "<span data-rv>−$24.51 · max</span>" in page
-    assert re.search(r'<span>Stop<button type="button" class="oii" aria-label="More" '
-                     r'data-tip="Max at this stop: trading capital \$5,000">', page)
+    assert "<span>Stop</span>" in page and "Max at this stop" not in page
     panel = lambda x: x.split('id="oiprep"')[1].split('<div class="bact">')[0]  # noqa: E731
     assert panel(page).count('class="hr') == panel(within).count('class="hr')
 

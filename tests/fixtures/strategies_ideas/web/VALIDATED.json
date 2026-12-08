@@ -1,10 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "7fa8c313327f4e1030be0ae4ae4e674a8bb44d077f54c39a36b6e783d26e0501",
-  "strategies-ideas": "d1a0ff4c4c0a6acaf1697526642bc87429ec1d918455d06dc459731b9545b2f9",
-  "strategies-library": "5598f13ac3375f9387dddc3fcfaf1ed5f47667aeff1e32091bf3b87acac1ac66",
-  "watchlist-profile": "a696e328214bb87dc981bfaca6300de4a7279346cb7ef6d85b4f28c317060b93"
+  "strategies-ideas-empty": "8f679ef9e84a09281e9a8972d2cf94fb56d1e88620b11033f33286d0aa7c3c6b",
+  "strategies-ideas": "6a988e0041a14a16b57f32bbebf870a3515eb27732b49b528fdbee80ce6cc2a9",
+  "strategies-library": "b2e7f2cf44e1d551b21b28fac33d40eb2fb59f7b043b44c500f39a1354f6760c",
+  "watchlist-profile": "8c97f13d085fcad7f9b4a5c39490af89b7514cbab6e625d37090277df4c02bed"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -249,6 +249,20 @@
   ],
   "from": "88 correctifs C1-C16, maquettes v8c, page https://claude.ai/artifact/683eBB4bJfowEcyyth2jVt",
   "head": "10ed8829",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c17-c23": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« Ça, ça doit être toujours le même bloc » ; « Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » ; « Tu peux juste faire une revue adverse pour le badge, et puis après, c'est bon » ; « afficher le prix et l'asset de la page, affichés au niveau du nom de l'onglet » ; « On n'affiche que les key level qui sont liés au previous day, previous week et previous month »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
+  "head": "541789b79f7703150206a2b854004574adb2da5f",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

@@ -751,7 +751,7 @@ def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> t
     if carry is not None:
         rows.append(("Fees · Funding", f'{h(money(-net["fees_usd"]))} · {h(money(net["funding_usd"]))}', "", "", ""))
     elif net is not None:
-        rows.append(("Fees · Funding", "unknown", "", "", ""))
+        rows.append(("Fees · Funding", "—", "", "", ""))              # never « unknown » (framing 88, C18)
     #: THE POSITION'S VALUE, NEVER READ AS ITS MARGIN (independent review of b70bcb7: « $1,169 margin ✓ » read as a
     #: margin of $1,169): the value on Size, the margin's state on Leverage, beside the margin it is about
     rows.append(("Size", f"{h(format(abs(size).normalize(), 'f'))}{planned} {h(ui.short(coin))} · ${_q(value, '1'):,}",
@@ -853,7 +853,7 @@ def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, o
         #: the funding unread leaves the net unknown, never the gross
         pnl, r = net["net_usd"], net["r_net"]
         fills = D(net["pnl_usd"]) + D(net["fees_usd"])
-        funding = "unknown" if net["funding_usd"] is None else money(net["funding_usd"])
+        funding = "—" if net["funding_usd"] is None else money(net["funding_usd"])
         parts = _row("Fills · Fees · Funding", f"{h(money(fills))} · {h(money(-D(net['fees_usd'])))} · {h(funding)}")
         fees = None
     rows = (_row("Net", "—" if pnl is None else f"{h(money(pnl))} {h(r_text(r)) if r is not None else ''}".strip(),

@@ -865,7 +865,7 @@ def frame(title: str, body: str, active: str = BASE) -> str:
     sheet = "".join(f'<a class="pi{" on" if href == active else ""}" href="{href}">{h(name)}</a>' for name, href in SECTIONS)
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/">'
-            f'<title>{h(title)} · Admin · Open Interests</title>{ui.ICON_LINK}<link rel="stylesheet" href="{ui.FONTS}">'
+            f'<title>{ui.TAB}</title>{ui.ICON_LINK}<link rel="stylesheet" href="{ui.FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body class="adm"><div class="app">'
             f'<aside class="sbar"><div class="brand"><b>OpenInterests</b><span class="pill tag opill">Admin</span></div>'
             f'<nav>{side}</nav></aside>'
