@@ -24,6 +24,16 @@ REFUSED = [
     f"python3 scripts/actions_minutes.py budget && gh workflow run browser-nightly.yml -f sha={SHA}",
     "gh api repos/vsalamand/openinterests/actions/workflows/browser-nightly.yml/dispatches -f ref=main",
     "gh api -X POST repos/vsalamand/openinterests/actions/workflows/browser-nightly.yml/dispatches -f ref=main",
+    #: THE FORMS THE REVIEWS OF 0951b4c4 FOUND OPEN: a continuation, a shell's `-c`, `eval`, a heredoc fed to a shell,
+    #: a line shlex cannot read, a substitution
+    "gh workflow run \\\n  browser-nightly.yml \\\n  -f sha=x",
+    "gh \\\nworkflow run browser-nightly.yml",
+    'bash -c "gh workflow run browser-nightly.yml -f sha=x"',
+    "sh -c 'cd /tmp && gh workflow run browser-nightly.yml'",
+    'eval "gh workflow run browser-nightly.yml"',
+    "bash <<'EOF'\ngh workflow run browser-nightly.yml -f sha=x\nEOF",
+    "gh workflow run browser-nightly.yml -f sha='x",
+    'echo "$(gh workflow run browser-nightly.yml)"',
 ]
 
 LET_GO = [

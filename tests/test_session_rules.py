@@ -102,7 +102,8 @@ def test_each_session_hears_the_delivery_rule_in_force(monkeypatch, capsys):
     monkeypatch.setattr(sr, "ratified_open", lambda: "REMINDER")
     sr.main([str(ROOT)])
     out = capsys.readouterr().out
-    assert "--framing" in out and "no head" in out and "touches the capital" in out and "weekly" in out
+    assert "--framing" in out and "no head" in out and "--ratified-head" in out and "local-proof-paths.txt" in out
+    assert "weekly" in out
 
 
 def test_the_day_s_digest_unread_is_said_never_a_failure(monkeypatch, capsys):

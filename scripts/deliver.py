@@ -9,12 +9,14 @@ bon moment et un seul enchaînement de livraison pour le candidat »).
 1. merge — `scripts/merge_when_green.sh <pr> --proof <file>` (main's copy and the reviewed pair);
 2. prove, BY THE RISK (framing 89-livraison-continue, Vincent 2026-12-08: « je ne veux pas qu'on fasse des preuves
    complètes à chaque fois »): the diff from the commit Mainnet serves (the newest delivery log marked `served`, or
-   `--served-commit`) against the capital's paths (deploy/capital-paths.txt, as the SERVED commit lists them, the list
-   `deploy/mainnet-env.sh` reads):
-   - no capital path: a LOCAL record, the merge commit, its tree, the local receipt of that tree read (never written)
-     under ~/.cache/openinterests/local-green/; without that receipt the chain stops and says how to make it;
-   - a capital path, or the served commit or its list unknown: `browser-nightly.yml` dispatched on the merge commit at
-     once and awaited (`gh run watch`), the full proof of the exact commit Mainnet will serve, never by hand later;
+   `--served-commit`) against the paths without capital (deploy/local-proof-paths.txt, as the SERVED commit lists them,
+   the list `deploy/mainnet-env.sh` reads):
+   - every path listed, the commit descending from the served one: a LOCAL record, the merge commit, its tree, the
+     local receipt of that tree read (never written) under ~/.cache/openinterests/local-green/, made against a base the
+     commit contains and having run at least one test file; without it the chain stops and says how to make it;
+   - any path not listed (a new file included), or the served commit or its list unknown: `browser-nightly.yml`
+     dispatched on the merge commit at once and awaited (`gh run watch`), never by hand later;
+   A commit not on origin/main is refused before anything (`--sha`).
 3. record: the local record, or `scripts/full_suite_green.py <sha> --record`; a git bundle from the last commit served;
 4. the Mainnet gestures, PRINTED EXACT, never run here: each one run as its own visible command, judged by
    `scripts/mainnet_guard.py` (a wrapper hiding ssh is the escape #1573 closed — changing that is Vincent's).
@@ -39,8 +41,8 @@ PROOFS, LOGS = CACHE / "proofs", CACHE / "deliveries"
 STAMPS = CACHE / "local-green"
 REPO = "vsalamand/openinterests"
 SSH = "~/.cache/openinterests/mainnet-gestes/acces/ssh_config"
-#: THE CAPITAL'S PATHS, read from the served commit (the same file and rule as deploy/mainnet-env.sh, `local_holds`)
-CAPITAL_LIST = "deploy/capital-paths.txt"
+#: THE PATHS WITHOUT CAPITAL, read from the served commit (the same file and rule as deploy/mainnet-env.sh, `local_holds`)
+LOCAL_LIST = "deploy/local-proof-paths.txt"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 
 
@@ -65,24 +67,36 @@ def served_commit(given=None):
     return best[1] if best else None
 
 
-def capital_touched(served, sha) -> tuple:
-    """`(paths, why)`: the paths of the diff `served`..`sha` the served commit's list names: `[]` none; `None` when it
-    cannot be told (no served commit, no list, a diff unread): the full proof then, never a guess."""
+def without_capital(path: str, entries: list) -> bool:
+    """The rule of `outside_list` in deploy/mainnet-env.sh: a line ending in `/` is a folder, `*` a pattern crossing
+    `/` (fnmatch's, as a shell's `case`), any other line one file."""
+    import fnmatch
+    return any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries)
+
+
+def needs_full(served, sha) -> tuple:
+    """`(paths, why)`: the paths of the diff `served`..`sha` the served commit does not list without capital: `[]` none
+    (the local record holds); `None` when it cannot be told (no served commit, `sha` not descending from it, no list, a
+    diff unread): the full proof then, never a guess."""
     if not served:
         return None, "no commit read served on Mainnet (no delivery log marked `served`, no --served-commit)"
+    if subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", served, sha],
+                      capture_output=True).returncode:
+        return None, f"{sha[:8]} does not descend from the served {served[:8]}"
     try:
-        listed = git("show", f"{served}:{CAPITAL_LIST}")
+        listed = git("show", f"{served}:{LOCAL_LIST}")
     except subprocess.CalledProcessError:
-        return None, f"the served commit {served[:8]} lists no capital path ({CAPITAL_LIST})"
+        return None, f"the served commit {served[:8]} lists no path without capital ({LOCAL_LIST})"
     try:
         changed = git("-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", served, sha).splitlines()
     except subprocess.CalledProcessError:
         return None, f"the diff {served[:8]}..{sha[:8]} is unread"
     entries = [e.strip() for e in listed.splitlines() if e.strip() and not e.strip().startswith("#")]
-    hits = [p for p in changed if p and any(p.startswith(e) for e in entries)]
-    if hits:
-        return hits, f"the diff from the served {served[:8]} touches the capital: {', '.join(hits[:5])}"
-    return [], f"the diff from the served {served[:8]} touches no capital path ({len(changed)} path(s))"
+    outside = [p for p in changed if p and not without_capital(p, entries)]
+    if outside:
+        return outside, (f"the diff from the served {served[:8]} changes paths not listed without capital "
+                         f"({LOCAL_LIST}): {', '.join(outside[:5])}")
+    return [], f"the diff from the served {served[:8]} changes only paths without capital ({len(changed)} path(s))"
 
 
 def record_local(sha: str, served: str, log: dict, save) -> None:
@@ -91,10 +105,18 @@ def record_local(sha: str, served: str, log: dict, save) -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import local_tests
     tree = git("rev-parse", "--verify", f"{sha}^{{tree}}").strip()
+    #: THE READER THE MERGE GUARD USES (`local_tests.receipt_of`), and what it holds: a receipt made against a base this
+    #: commit contains, that ran at least one test file (the reviews of 0951b4c4)
     receipt, why = local_tests.receipt_of(tree, STAMPS)
+    if receipt is not None and not receipt["files"]:
+        receipt, why = None, "it ran no test file"
+    if receipt is not None and not (SHA.match(str(receipt.get("base"))) and subprocess.run(
+            ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", receipt["base"], sha],
+            capture_output=True).returncode == 0):
+        receipt, why = None, f"its base {str(receipt.get('base'))[:12]} is not an ancestor of {sha[:8]}"
     if receipt is None:
-        raise RuntimeError(f"no local receipt of the tree {tree[:12]} of {sha[:8]} ({why}): check out {sha[:12]}, run "
-                           f"`python3 scripts/local_tests.py`, then `python3 scripts/deliver.py --sha {sha}`")
+        raise RuntimeError(f"no usable local receipt of the tree {tree[:12]} of {sha[:8]} ({why}): check out "
+                           f"{sha[:12]}, run `python3 scripts/local_tests.py`, then `python3 scripts/deliver.py --sha {sha}`")
     record = {"commit": sha, "workflow": "local", "tree": tree, "served_from": served, "read_at": now(),
               "receipt": {"base": receipt.get("base"), "ended": receipt.get("ended"), "files": len(receipt["files"])}}
     PROOFS.mkdir(parents=True, exist_ok=True)
@@ -219,6 +241,12 @@ def main(argv=None) -> int:
         return 0
     if argv[:1] == ["--sha"] and len(argv) == 2:
         sha, log = argv[1], {"started": now()}
+        #: A COMMIT OF MAIN ONLY (the reviews of 0951b4c4): read against origin/main fetched now
+        subprocess.run(["git", "-C", str(ROOT), "fetch", "-q", "origin", "main"])
+        if not SHA.match(sha) or subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha,
+                                                 "origin/main"], capture_output=True).returncode:
+            print(f"deliver: {sha} is not a commit of origin/main: nothing recorded, nothing dispatched")
+            return 2
     elif argv and argv[0].isdigit():
         pr, log = int(argv[0]), {"started": now(), "pr": int(argv[0])}
         merged = subprocess.run(["bash", str(ROOT / "scripts" / "merge_when_green.sh"), *argv])
@@ -242,10 +270,10 @@ def main(argv=None) -> int:
     try:
         subprocess.run(["git", "-C", str(ROOT), "fetch", "-q", "origin", "main"], check=True)
         served = served_commit(given)
-        touched, why = capital_touched(served, sha)
-        log["served_from"], log["capital"] = served, touched
+        outside, why = needs_full(served, sha)
+        log["served_from"], log["outside_local_list"] = served, outside
         print(f"deliver: {why}")
-        if touched == []:
+        if outside == []:
             log["path"] = "local"
             record_local(sha, served, log, save)
         else:

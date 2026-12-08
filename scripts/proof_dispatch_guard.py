@@ -7,11 +7,13 @@ appliquées automatiquement. Par un hook si nécessaire »). Claude Code's PreTo
 
 A command that dispatches `browser-nightly.yml` (`gh workflow run browser-nightly…`, or `gh api …/dispatches` naming
 it) is refused (exit 2, the reason on stderr, which Claude reads), with the two paths that run it: `scripts/deliver.py`
-dispatches it alone when the diff from the commit Mainnet serves touches the capital (deploy/capital-paths.txt), and the
-weekly proof runs alone on main every Monday at 03:00 UTC. `deliver.py` calls `gh` as its own child process, which no
+dispatches it alone when the diff from the commit Mainnet serves changes a path not listed without capital
+(deploy/local-proof-paths.txt), and the weekly proof runs alone on main every Monday at 03:00 UTC. `deliver.py` calls `gh` as its own child process, which no
 Bash hook sees: it is never refused here. A text that cites the command (a heredoc's data, a commit message, a quoted
-argument) runs nothing and goes; anything unread goes too (exit 0): this guard never blocks what it does not
-understand. Python 3.9: the Mac's own `python3` runs it."""
+argument) runs nothing and goes. Read as a shell would (the reviews of 0951b4c4): continuations (`\\` at a line's end)
+joined, a shell's `-c` argument and `eval` read again, a heredoc fed to a shell read as commands; a line the analysis
+cannot read, or a substitution (`$(…)`, backquotes), is judged on its raw text: `browser-nightly` with `workflow run`
+or `dispatches` is refused. An event that is not one goes (exit 0). Python 3.9: the Mac's own `python3` runs it."""
 from __future__ import annotations
 
 import json
@@ -21,8 +23,8 @@ import sys
 
 SAID = ("Refused: the full proof (browser-nightly.yml) is never dispatched by hand (framing 89-livraison-continue, "
         "Vincent 2026-12-08). `python3 scripts/deliver.py <pr> --proof <file>` (or `--sha <sha>`) dispatches it alone "
-        "when the diff from the commit Mainnet serves touches the capital (deploy/capital-paths.txt), and records the "
-        "local receipt otherwise; the weekly proof runs alone on main every Monday at 03:00 UTC.")
+        "when the diff from the commit Mainnet serves changes a path not listed without capital "
+        "(deploy/local-proof-paths.txt), and records the local receipt otherwise; the weekly proof runs alone on main every Monday at 03:00 UTC.")
 
 #: WHAT RUNS ANOTHER COMMAND BEFORE THE PROGRAM, and their options that take a value
 LAUNCHERS = {"nice": {"-n"}, "env": {"-u", "-C"}, "time": set(), "nohup": set(), "exec": set(), "command": set(),
@@ -35,29 +37,43 @@ SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "{", "}", "!", "then", "do", 
 FLOW = re.compile(r"browser-nightly")
 
 
+#: WHAT RUNS TEXT AS COMMANDS: a heredoc fed to one is commands, its `-c` argument too (the reviews of 0951b4c4)
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
+#: THE RAW TEXT OF A DISPATCH, read when the analysis fails: never a doubt in its favour
+RAW = re.compile(r"browser-nightly.*?(workflow\s+run|dispatches)|(workflow\s+run|dispatches).*?browser-nightly", re.S)
+
+
 def lines_run(command: str) -> list:
-    """The command's lines, a heredoc's body left out."""
-    out, end = [], None
-    for line in command.split("\n"):
+    """The command's lines, continuations (`\\` at a line's end) joined, a heredoc's body left out unless a shell
+    reads it."""
+    out, end, end_kept = [], None, False
+    for line in command.replace("\\\n", " ").split("\n"):
         if end is not None:
             if line.strip() == end:
                 end = None
+            elif end_kept:
+                out.append(line)
             continue
         out.append(line)
         m = HEREDOC.search(line)
         if m:
             end = m.group(2)
+            end_kept = bool(SHELLS & {w.rsplit("/", 1)[-1] for w in re.findall(r"[\w./-]+", line)})
     return out
 
 
+class Unread(Exception):
+    pass
+
+
 def segments(line: str) -> list:
-    """The simple commands of one line, as a shell splits them; unreadable: none."""
+    """The simple commands of one line, as a shell splits them; unreadable: `Unread`."""
     lexer = shlex.shlex(line, posix=True, punctuation_chars=";&|()")
     lexer.whitespace_split = True
     try:
         tokens = list(lexer)
-    except ValueError:
-        return []
+    except ValueError as exc:
+        raise Unread(line) from exc
     out, cur = [], []
     for t in tokens:
         if t in SEPARATORS:
@@ -90,14 +106,32 @@ def program(tokens: list) -> list:
     return []
 
 
-def dispatches(command: str) -> bool:
-    """The command dispatches browser-nightly.yml by `gh`."""
+def dispatches(command: str, depth: int = 0) -> bool:
+    """The command dispatches browser-nightly.yml by `gh`, directly, through a shell's `-c` or `eval`; a line the
+    analysis cannot read is judged on its raw text."""
     for line in lines_run(command):
-        for seg in segments(line):
+        try:
+            parts = segments(line)
+        except Unread:
+            if RAW.search(line):
+                return True
+            continue
+        #: A SUBSTITUTION (`$(…)`, backquotes) IS NOT READ BY THIS ANALYSIS: its raw text judges it
+        if ("$(" in line or "`" in line) and RAW.search(line):
+            return True
+        for seg in parts:
             run = program(seg)
-            if not run or run[0].rsplit("/", 1)[-1] != "gh":
+            if not run:
                 continue
-            args = run[1:]
+            name, args = run[0].rsplit("/", 1)[-1], run[1:]
+            if name in SHELLS | {"eval"}:
+                inner = args[args.index("-c") + 1:args.index("-c") + 2] if "-c" in args else (
+                    [" ".join(args)] if name == "eval" else [])
+                if inner and (depth > 3 and RAW.search(inner[0]) or depth <= 3 and dispatches(inner[0], depth + 1)):
+                    return True
+                continue
+            if name != "gh":
+                continue
             if args[:2] == ["workflow", "run"] and any(FLOW.search(a) for a in args[2:]):
                 return True
             if args[:1] == ["api"] and any("dispatches" in a for a in args) and any(FLOW.search(a) for a in args):

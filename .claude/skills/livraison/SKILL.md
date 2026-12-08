@@ -24,7 +24,7 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 |---|---|---|---|
 | sans capital | outillage, documents, pages sans ordre, tests | un test qui échoue sans le changement ; la preuve locale ; la revue indépendante ; la PR en trois points | rien de plus |
 | testnet | ce que Testnet exécute | idem, plus les mutations ciblées du défaut tuées (skill `qualite`, §3) | autorisation permanente Testnet |
-| capital réel | ordres, protections, clé, signature, isolation des comptes, `deploy/`, dépendances (`deploy/capital-paths.txt`) | idem, plus la revue adverse (agent `relecteur-adverse`, Fable) | la preuve complète du commit verte, puis l'installation par l'agent (skill `deployer-mainnet`) sous le GO en vigueur |
+| capital réel | ordres, protections, clé, signature, isolation des comptes ; pour la preuve Mainnet, tout ce que `deploy/local-proof-paths.txt` ne liste pas sans capital | idem, plus la revue adverse (agent `relecteur-adverse`, Fable) | la preuve complète du commit verte, puis l'installation par l'agent (skill `deployer-mainnet`) sous le GO en vigueur |
 
 - Les contrôles que le changement appelle : skill `qualite`.
 - Le brief d'un agent qui construit ou corrige cite son cadrage (`CADRAGE.md`, `openinterests-reviews/<NN>-…`) ou dit
@@ -53,12 +53,17 @@ Une PR qui touche sa colonne — le contrat de capital, une référence validée
 `VALIDATED.json`, `tests/fixtures/ux/`, `tests/test_ux_coverage.py`), un chemin qui nomme un secret, les garde-fous
 eux-mêmes (`.claude/settings.json`, `.claude/auto-mode.json`, les scripts de ses hooks, `pr_says.py`, `merge_when_green.sh`,
 `tests/test_harness_rules.py`) — est retenue par le script, qui lit la liste de `pr_says.py` telle que `origin/main`
-l'a. Ses mots se recueillent une fois par chantier, sur le cadrage et les maquettes, jamais sur une tête (cadrage
-89-livraison-continue, 2026-12-08 : « je ne veux pas avoir à ratifier chaque PR ») :
+l'a. Pour les garde-fous et le capital (`pr_says.py --strict` : contrat, chemin de secret, `settings.json`,
+`auto-mode.json`, scripts des hooks, `pr_says.py`, `merge_guard.py`, `merge_when_green.sh`, `tests/test_harness_rules.py`,
+`deploy/mainnet-swap.sh`, `deploy/mainnet-env.sh`, `deploy/local-proof-paths.txt`), ses mots portent sur la tête
+exacte : `merge_when_green.sh <n> --proof <fichier> --ratified "<ses mots>" --ratified-head <sha vu>`. Pour les
+références validées, ses mots se recueillent une fois par chantier, sur le cadrage et les maquettes, jamais sur une
+tête (cadrage 89-livraison-continue, 2026-12-08 : « je ne veux pas avoir à ratifier chaque PR ») :
 - la demande présente le cadrage et les maquettes, un dossier d'`openinterests-reviews` (`<NN>-…`), avec les neuf
   points (skill `qualite`, §7) ; une validation d'écrans se demande sur une page publiée ; un chantier qui touche le
   capital, les clés, le GO ou une dépense le dit dans son cadrage ;
 - ses mots seuls valident (« ok », « go », « je valide » sur le cadrage présenté) ; un relecteur ne valide jamais ;
+  ils s'écrivent tels quels dans un `.md` du dossier (le garde les y cherche, mot pour mot) ;
 - ensuite chaque PR du chantier part sans lui : sa ligne « **Framing.** » cite le dossier, puis réépingler et nommer
   ses mots (`local_tests.py --repin`, `scripts/name_validation.py`) et
   `merge_when_green.sh <n> --proof <fichier> --ratified "<ses mots>" --framing <NN-dossier>`. Le réépinglage, la
@@ -83,9 +88,9 @@ incomplète. `gh pr merge` à la main et `--admin` restent des règles deny.
 - Mainnet : le dernier commit d'un chantier livré, dès sa fiche écrite, sans le demander, en suivant les
   étapes du skill `deployer-mainnet` (invocable à la main seulement ; `deploy/mainnet-swap.sh`) ; le résumé du jour le dit.
 - **Un seul enchaînement pour le candidat** (discovery 79) : `python3 scripts/deliver.py <PR> --proof <fichier>` fusionne (par
-  `merge_when_green.sh`), puis prouve selon le risque (cadrage 89-livraison-continue) : sans chemin du capital
-  (`deploy/capital-paths.txt`) depuis le commit servi, une fiche locale (le commit, son arbre, son reçu local) ; avec,
-  ou si le commit servi est inconnu, la preuve complète lancée aussitôt sur le commit de fusion et attendue. Jamais à
+  `merge_when_green.sh`), puis prouve selon le risque (cadrage 89-livraison-continue) : si tout le diff depuis le
+  commit servi est listé sans capital (`deploy/local-proof-paths.txt`), une fiche locale (le commit, son arbre, son reçu
+  local) ; sinon (un nouveau fichier compris), ou si le commit servi est inconnu, la preuve complète lancée aussitôt sur le commit de fusion et attendue. Jamais à
   la main (`scripts/proof_dispatch_guard.py`) ; elle tourne aussi chaque lundi sur `main`, un rouge corrigé d'abord.
   Il écrit le paquet, puis imprime les gestes Mainnet exacts, lancés un à un et visibles (le garde les juge ; aucun enveloppeur).
   Chaque étape est horodatée dans `~/.cache/openinterests/deliveries/<sha>.json` ; `--served <sha>` date la mise en

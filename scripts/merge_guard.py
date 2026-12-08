@@ -29,8 +29,23 @@ REPO = "vsalamand/openinterests"
 BASE = "main"
 LOCK = Path.home() / ".cache" / "openinterests" / "merge-main.lock"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
-#: A FOLDER OF openinterests-reviews: « 89-livraison-continue »
+#: A FOLDER OF openinterests-reviews: « 89-livraison-continue », read in its clone on this machine
 FRAMING = re.compile(r"\d{2,3}-[a-z0-9-]+\Z")
+REVIEWS = Path.home() / ".cache" / "openinterests" / "reviews-repo"
+
+
+def framed(folder, words) -> bool:
+    """The folder exists in the reviews' clone and one of its `.md` files holds `words` as written."""
+    d, said = REVIEWS / folder, (words or "").strip()
+    if not said or not d.is_dir():
+        return False
+    for p in d.rglob("*.md"):
+        try:
+            if said in p.read_text(encoding="utf-8", errors="replace"):
+                return True
+        except OSError:
+            continue
+    return False
 HELD = {"stop", "checkpoint"}
 TARGET_FENCE = "Merge App target fence"
 
@@ -207,16 +222,33 @@ def check_description(pr, data, paths, args, head, root):
         framing = []
         if allowed.returncode:
             require(allowed.returncode == 1 and allowed.stdout.strip(), "reserved paths could not be judged")
-            #: HIS WORDS ON A FRAMING, NOT ON A HEAD (framing 89-livraison-continue, Vincent 2026-12-08: « Je veux juste
-            #: qu'on valide le cadrage et les maquettes ensemble, puis que tu livres de bout en bout sans interruption »):
-            #: his words and the folder of openinterests-reviews they validate, which the PR cites (« **Framing.** »)
-            require(args.ratified and args.framing,
-                    "Vincent's words on the framing of this work are required (`--ratified \"<his words>\" "
-                    f"--framing <NN-folder of openinterests-reviews>`, cited by the PR's **Framing.**) for:\n"
-                    f"{allowed.stdout}")
-            print(f"PR #{pr}: ratified by Vincent on the framing {args.framing}: {args.ratified}\n{allowed.stdout}",
-                  flush=True)
-            framing = ["--framing", args.framing]
+            hard = subprocess.run(["python3", str(root / "scripts/pr_says.py"), "--strict",
+                                   str(paths_file), "--root", str(root)], capture_output=True, text=True)
+            require(hard.returncode in (0, 1), "reserved paths could not be judged")
+            if hard.returncode:
+                #: THE GUARDRAILS AND THE CAPITAL: HIS WORDS ON THIS HEAD (the reviews of 0951b4c4 on framing 89: a
+                #: framing's words must never relax the gate that judges them)
+                require(args.ratified and args.ratified_head == head,
+                        f"Vincent's ratification on this head is required (`--ratified \"<his words>\" "
+                        f"--ratified-head {head}`) for:\n{hard.stdout}")
+                print(f"PR #{pr}: ratified by Vincent on the head {head[:12]}: {args.ratified}\n{allowed.stdout}",
+                      flush=True)
+            else:
+                #: THE REFERENCES HE VALIDATED: HIS WORDS ON A FRAMING, NOT ON A HEAD (framing 89-livraison-continue,
+                #: Vincent 2026-12-08: « Je veux juste qu'on valide le cadrage et les maquettes ensemble, puis que tu
+                #: livres de bout en bout sans interruption »): his words, written in a `.md` of the folder of
+                #: openinterests-reviews they validate, and that folder cited by the PR (« **Framing.** »)
+                require(args.ratified and args.framing,
+                        "Vincent's words on the framing of this work are required (`--ratified \"<his words>\" "
+                        f"--framing <NN-folder of openinterests-reviews>`, cited by the PR's **Framing.**) for:\n"
+                        f"{allowed.stdout}")
+                require(framed(args.framing, args.ratified),
+                        f"{REVIEWS / args.framing} is absent, or none of its .md files holds the words "
+                        f"« {args.ratified.strip()} » as written: his words are recorded in the framing first")
+                print(f"PR #{pr}: ratified by Vincent on the framing {args.framing}: {args.ratified}\n"
+                      f"{allowed.stdout}", flush=True)
+            if args.framing:
+                framing = ["--framing", args.framing]
 
         files = [file for page in api(f"pulls/{pr}/files?per_page=100", "--paginate", "--slurp") for file in page]
         api_paths = {path for file in files for path in (file["filename"], file.get("previous_filename")) if path}
@@ -278,8 +310,8 @@ def main(argv, *, root, repo_dir, guard_sha):
     parser.add_argument("--ratified")
     #: THE FOLDER OF openinterests-reviews HIS WORDS VALIDATE (framing 89-livraison-continue)
     parser.add_argument("--framing")
-    #: ACCEPTED AND IGNORED since framing 89: his words no longer name a head (calls written before still run)
-    parser.add_argument("--ratified-head", help=argparse.SUPPRESS)
+    #: THE HEAD HIS WORDS RATIFY, for the guardrails and the capital (`pr_says.py --strict`)
+    parser.add_argument("--ratified-head")
     parser.add_argument("--check-only", action="store_true", help="verify without writing to GitHub")
     args = parser.parse_args(argv)
     try:
@@ -287,6 +319,8 @@ def main(argv, *, root, repo_dir, guard_sha):
         require(guard_sha == base, "main's guard and the reviewed base differ")
         require(args.alone is None or args.alone.strip(), "an emergency override requires a reason")
         require(args.ratified is None or args.ratified.strip(), "Vincent's words cannot be empty")
+        require(args.ratified_head is None or (args.ratified and args.ratified_head == head),
+                "Vincent's words must name the reviewed head")
         require(args.framing is None or FRAMING.fullmatch(args.framing),
                 "--framing names a folder of openinterests-reviews, `NN-name` (89-livraison-continue)")
         app_id = int(os.environ["OI_MERGE_APP_ID"])

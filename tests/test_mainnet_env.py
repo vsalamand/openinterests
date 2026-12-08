@@ -709,7 +709,8 @@ case "$*" in
   *archive*) out=""; prev=""; for a in "$@"; do [ "$prev" = -o ] && out="$a"; prev="$a"; done
              cd "$FAKE_TREE" && tar -c -f "$out" . ;;
   *rev-parse*) [ -n "$FAKE_TREE_OF" ] && echo "$FAKE_TREE_OF" ;;
-  *" show "*) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/capital-paths.txt" ;;
+  *merge-base*) exit "${FAKE_NOT_DESCENDANT:-0}" ;;
+  *" show "*) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/local-proof-paths.txt" ;;
   *" diff "*) printf '%b' "${FAKE_DIFF:-}" ;;
 esac
 '''
@@ -1758,7 +1759,8 @@ def _local_record(metc, sha, tree=TREE2):
 def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares_the_capital(box):
     _served_a(box)
     _local_record(box.path / "metc", SHA2)
-    done = box.run("replace", SHA2, FAKE_TREE_OF=TREE2, FAKE_DIFF="src/openinterests/app/pages.py\\ndocs/PILOTAGE.md\\n")
+    done = box.run("replace", SHA2, FAKE_TREE_OF=TREE2,
+                   FAKE_DIFF="src/openinterests/app/home_page.py\\ndocs/PILOTAGE.md\\nREADME.md\\ntests/test_x.py\\n")
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"ok       proof: local record of {SHA2[:8]}, tree {TREE2[:12]}" in done.stdout
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
@@ -1767,10 +1769,14 @@ def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares
 @pytest.mark.parametrize("more, why", [
     ({"FAKE_TREE_OF": "f" * 40, "FAKE_DIFF": "docs/x.md\\n"}, "a full proof (browser-nightly.yml) is required"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\nsrc/openinterests/orders/place.py\\n"},
-     "touches the capital (src/openinterests/orders/place.py"),
-    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "deploy/mainnet-env.sh\\n"}, "touches the capital (deploy/mainnet-env.sh"),
-    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "pyproject.toml\\n"}, "touches the capital (pyproject.toml"),
-    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_LIST": "1"}, "lists no capital path"),
+     "not listed without capital in deploy/local-proof-paths.txt (src/openinterests/orders/place.py"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "deploy/mainnet-env.sh\\n"}, "(deploy/mainnet-env.sh"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "pyproject.toml\\n"}, "(pyproject.toml"),
+    #: A NEW FILE, never listed: the full proof (the reviews of 0951b4c4: a new folder escaped a list of the capital)
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/app/web_decide.py\\nsrc/openinterests/new/x.py\\n"},
+     "(src/openinterests/app/web_decide.py src/openinterests/new/x.py"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_LIST": "1"}, "lists no path without capital"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NOT_DESCENDANT": "1"}, "does not descend from the served"),
 ])
 def test_replace_refuses_a_local_record_whose_tree_differs_or_whose_diff_touches_the_capital(box, more, why):
     _served_a(box)

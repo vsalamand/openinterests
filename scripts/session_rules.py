@@ -63,11 +63,13 @@ def report(root) -> str:
 #: THE DELIVERY RULE IN FORCE (framing 89-livraison-continue, Vincent 2026-12-08: « je ne veux pas que ces regles soient
 #: seulement dans ta mémoire. Elles doivent etre appliquées automatiquement »), said at each session; the merge guard,
 #: deploy/mainnet-env.sh, scripts/deliver.py and scripts/proof_dispatch_guard.py apply it
-DELIVERY = ("Delivery in force (framing 89-livraison-continue): Vincent's words on a framing and its mock-ups hold for "
-            "every PR of that work (`merge_when_green.sh <n> --proof <file> --ratified \"<his words>\" --framing "
-            "<NN-folder>`, the PR's **Framing.** citing it; no head); `scripts/deliver.py` dispatches the full proof only "
-            "when the diff from the commit Mainnet serves touches the capital (deploy/capital-paths.txt), a local record "
-            "otherwise, never by hand; the full proof runs weekly on main (Monday 03:00 UTC), a red fixed first.")
+DELIVERY = ("Delivery in force (framing 89-livraison-continue): Vincent's words on a framing and its mock-ups, written "
+            "in its folder of openinterests-reviews, release every PR of that work touching references he validated "
+            "(`--ratified \"<his words>\" --framing <NN-folder>`, the PR's **Framing.** citing it; no head); the "
+            "guardrails and the capital still need his words on the head (`--ratified-head`); `scripts/deliver.py` "
+            "records a local proof when every path changed since the commit Mainnet serves is listed without capital "
+            "(deploy/local-proof-paths.txt), and dispatches the full proof otherwise, never by hand; the full proof "
+            "runs weekly on main (Monday 03:00 UTC), a red fixed first.")
 
 
 def walked(walks: Path = WALKS) -> str:

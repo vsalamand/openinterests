@@ -30,8 +30,8 @@ Required, each a bold label followed by its words on the same paragraph (« **Re
   correctif »);
 - a new data source, collector or service (`--files-json`, see `new_sources`): **Framing.** — citing its framing,
   a `CADRAGE….md` or a folder `openinterests-reviews/<NN>-…` (skill `cadrage`);
-- a change of Vincent's column (`--framing <NN-folder>`, passed by the merge guard with his words): **Framing.**,
-  citing that very folder, the framing his words validate (framing 89-livraison-continue, Vincent 2026-12-08: « je veux
+- a change of the references Vincent validated (`--framing <NN-folder>`, passed by the merge guard with his words):
+  **Framing.**, citing that very folder (`--strict` names the reserved paths a framing never releases), the framing his words validate (framing 89-livraison-continue, Vincent 2026-12-08: « je veux
   juste qu'on valide le cadrage et les maquettes ensemble, puis que tu livres de bout en bout sans interruption »).
 The last two after two errors (Vincent, 2026-11-28: « Il faut aussi automatiser ces réflexes dans le process. Contrôle,
 hook, je ne sais pas ce qu'il faut »): a Binance 451 taken as final without a second read built two workarounds; a
@@ -116,6 +116,8 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   #: served — run without a click from the clone (Vincent's objection of 2026-11-29: « c'est le script
                   #: appelé qui décide de ses effets sur Mainnet »)
                   "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh",
+                  #: what Mainnet installs on a local receipt alone (framing 89-livraison-continue)
+                  "deploy/local-proof-paths.txt",
                   #: git's own hook, whatever drives git (adversarial review of the plan of 2026-12-06, lot B): what
                   #: points git at `.githooks/`, and what installs it when Orca creates a workspace
                   "scripts/install_hooks.sh", "orca.yaml"})
@@ -184,6 +186,19 @@ def reserved(changed: list, root=Path(__file__).resolve().parents[1]) -> list:
     exact = {g.lower() for g in GATE | {CONTRACT, UX_GUARD}} | {d.rstrip("/") for d in GATE_DIRS}
     return [p for p in changed if p.lower() in exact or p.lower().startswith(GATE_DIRS + folders) or SECRET.search(p)
             or p.rsplit("/", 1)[-1].lower() == "validated.json" or not p.isascii()]
+
+
+def strict(changed: list, root=Path(__file__).resolve().parents[1]) -> list:
+    """THE RESERVED PATHS HIS WORDS RATIFY ON A HEAD, NEVER BY A FRAMING (the reviews of 0951b4c4 on framing 89): the
+    guardrails themselves, the capital contract, a path naming a secret, a name outside ASCII. Only the references he
+    validated (a folder a VALIDATED.json pins, the UX registry, the UX guard) are released by his words on a framing."""
+    folders = tuple(d.lower() for d in validated(root))
+
+    def by_framing(p):
+        low = p.lower()
+        return p.isascii() and not SECRET.search(p) and (
+            low.startswith(folders) or low.rsplit("/", 1)[-1] == "validated.json" or low == UX_GUARD.lower())
+    return [p for p in reserved(changed, root) if not by_framing(p)]
 
 
 def mainnet_units_added(patch: str) -> list:
@@ -275,9 +290,10 @@ def missing(body: str, changed: list, lineage=(), files=(), framing=None) -> lis
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if argv[:1] == ["--reserved"]:
+    if argv[:1] in (["--reserved"], ["--strict"]):
         root = Path(argv[3]) if argv[2:3] == ["--root"] and len(argv) > 3 else Path(__file__).resolve().parents[1]
-        held = reserved([x for x in Path(argv[1]).read_text().split("\n") if x.strip()], root)
+        judge = reserved if argv[0] == "--reserved" else strict
+        held = judge([x for x in Path(argv[1]).read_text().split("\n") if x.strip()], root)
         print("\n".join(held))
         return 1 if held else 0
     body = Path(argv[0]).read_text(encoding="utf-8") if Path(argv[0]).exists() else ""

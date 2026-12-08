@@ -63,8 +63,8 @@ Any field missing, another value, another commit or name, a window not holding n
 jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne sois pas sollicité à chaque go »; asked on
 2026-11-29 « le champ commit du GO suit-il la version prouvée que j'installe ? », he answered « Oui »).
 `deploy/mainnet-swap.sh <sha>`, for a commit of `main` whose proof is recorded on the machine: the full proof green
-(which refuses a commit that is not on `main`), or, when the diff from the release served touches no path of the
-capital (`deploy/capital-paths.txt`), the local record of its tree that `scripts/deliver.py` writes for a merge commit
+(which refuses a commit that is not on `main`), or, when every path of the diff from the release served is listed
+without capital (`deploy/local-proof-paths.txt`), the local record of its tree that `scripts/deliver.py` writes for a merge commit
 of `main` (framing 89-livraison-continue, 2026-12-08; `scripts/mainnet_guard.py` asks Vincent before a swap to a
 commit outside `main`). Since then the GO's `commit` names the release served, carried by the
 agent — no longer a commit Vincent named. The last written in the GO on his word is 041e683f (the opening); the last he

@@ -404,40 +404,89 @@ def test_a_fix_says_its_cause_and_a_new_source_its_framing_at_merge():
 # Vincent, 2026-12-08: « je ne veux pas que ces regles soient seulement dans ta mémoire. Elles doivent etre appliquées
 # automatiquement. Par un hook si nécessaire »: each mechanism of the framing, held here so that none disappears.
 
-def test_his_words_on_a_framing_release_his_column_without_a_head():
-    """The merge guard asks his words AND the folder of openinterests-reviews they validate, cited by the PR's
-    **Framing.** (pr_says judges it), never a head."""
+def test_his_words_on_a_framing_release_only_validated_references_never_the_guardrails_nor_the_capital():
+    """The merge guard: his words written in the folder of openinterests-reviews they validate, cited by the PR's
+    **Framing.**, release a reference he validated without a head; the guardrails and the capital (`pr_says --strict`)
+    still need his words on the head (the reviews of 0951b4c4)."""
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import merge_guard
     import pr_says
     merge = (ROOT / "scripts" / "merge_guard.py").read_text(encoding="utf-8")
-    assert "require(args.ratified and args.framing," in merge and 'framing = ["--framing", args.framing]' in merge
-    assert "args.ratified_head == head" not in merge
+    assert "require(args.ratified and args.framing," in merge and "require(framed(args.framing, args.ratified)," in merge
+    assert "require(args.ratified and args.ratified_head == head," in merge and '"--strict"' in merge
     assert merge_guard.FRAMING.fullmatch("89-livraison-continue") and not merge_guard.FRAMING.fullmatch("../89-x")
+    held = [".claude/settings.json", ".claude/auto-mode.json", "scripts/pr_says.py", "scripts/merge_guard.py",
+            "scripts/merge_when_green.sh", "tests/test_harness_rules.py", "docs/CONTRAT-CAPITAL.md",
+            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "deploy/local-proof-paths.txt",
+            "scripts/proof_dispatch_guard.py", "scripts/mainnet_guard.py", "deploy/oi.key"]
+    assert pr_says.strict(held, ROOT) == held
+    assert pr_says.strict(["tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py"], ROOT) == []
     body = "**Framing.** openinterests-reviews/89-livraison-continue, validated."
     assert pr_says.missing(body, ["scripts/x.py"], framing="89-livraison-continue") == ["Result", "Risk", "Proof",
                                                                                          "Review"]
     assert "Framing" in pr_says.missing(body, ["scripts/x.py"], framing="90-another")
 
 
-def test_mainnet_accepts_a_local_record_only_without_capital_since_the_served_commit():
-    """deploy/mainnet-env.sh: a record `"workflow": "local"` holds only when the clone reads its tree and the diff from
-    the served commit touches no path of the capital, as the SERVED commit lists them."""
+def test_mainnet_accepts_a_local_record_only_when_every_path_changed_is_listed_without_capital():
+    """deploy/mainnet-env.sh: a record `"workflow": "local"` holds only when the clone reads its tree, the commit
+    descends from the served one, and every path of their diff is listed without capital, as the SERVED commit has the
+    list; any other path, a new one included, needs the full proof (the reviews of 0951b4c4)."""
     env = (ROOT / "deploy" / "mainnet-env.sh").read_text(encoding="utf-8")
     assert 'r.get("workflow") == "local"' in env and 'local_holds "$sha"' in env
-    assert 'rev-parse --verify -q "$sha^{tree}"' in env and 'show "$served:$CAPITAL_LIST"' in env
-    assert 'hit=$(capital_hits "$list" "$changed")' in env and 'CAPITAL_LIST="deploy/capital-paths.txt"' in env
-    listed = (ROOT / "deploy" / "capital-paths.txt").read_text(encoding="utf-8").split("\n")
-    assert {"src/openinterests/orders/", "src/openinterests/execution/", "src/openinterests/account/",
-            "docs/CONTRAT-CAPITAL.md", "deploy/", "pyproject.toml", "scripts/signer/", "scripts/wallet/"} <= set(listed)
+    assert 'rev-parse --verify -q "$sha^{tree}"' in env and 'show "$served:$LOCAL_LIST"' in env
+    assert 'merge-base --is-ancestor "$served" "$sha"' in env
+    assert 'hit=$(outside_list "$list" "$changed")' in env and 'LOCAL_LIST="deploy/local-proof-paths.txt"' in env
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert "deploy/local-proof-paths.txt" in pr_says.GATE
 
 
-def test_deliver_chooses_the_proof_by_the_capital_touched():
+def _local_list() -> list:
+    text = (ROOT / "deploy" / "local-proof-paths.txt").read_text(encoding="utf-8")
+    return [x.strip() for x in text.split("\n") if x.strip() and not x.strip().startswith("#")]
+
+
+#: WHAT A FILE LISTED WITHOUT CAPITAL NEVER IMPORTS DIRECTLY: the orders, the execution, the account, the wallet, the
+#: decision's web handler, the trades, a signer or a relay
+CAPITAL_IMPORT = re.compile(r"^openinterests\.(orders|execution|account)(\.|$)|^openinterests\.app\.(wallet|web_decide|"
+                            r"trades)(\.|$)|signer|relay|sign_")
+
+
+def test_each_path_listed_without_capital_exists_and_imports_no_capital():
+    import ast
+    import fnmatch
+    import subprocess
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True,
+                             check=True).stdout.split("\n")
+    entries = _local_list()
+    for e in entries:
+        pat = e + "*" if e.endswith("/") else e
+        assert any(fnmatch.fnmatchcase(p, pat) for p in tracked), f"{e} names nothing tracked"
+    #: WHAT NEVER GOES ON A LOCAL RECEIPT: the capital, what installs Mainnet, the dependencies, the scripts
+    for path in ("src/openinterests/orders/x.py", "src/openinterests/execution/x.py", "src/openinterests/account/x.py",
+                 "src/openinterests/app/wallet.py", "src/openinterests/app/web_decide.py", "src/openinterests/app/trades.py",
+                 "src/openinterests/new/x.py", "deploy/mainnet-env.sh", "deploy/local-proof-paths.txt", "pyproject.toml",
+                 "uv.lock", "scripts/machine/approval.py", "scripts/signer/signer.src.js", ".github/workflows/x.yml"):
+        assert not any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries), path
+    for e in (e for e in entries if e.endswith(".py")):
+        tree = ast.parse((ROOT / e).read_text(encoding="utf-8"))
+        names = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names += [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names += [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+        assert not [n for n in names if CAPITAL_IMPORT.search(n)], (e, [n for n in names if CAPITAL_IMPORT.search(n)])
+
+
+def test_deliver_chooses_the_proof_by_the_paths_without_capital():
     deliver = (ROOT / "scripts" / "deliver.py").read_text(encoding="utf-8")
-    assert "touched, why = capital_touched(served, sha)" in deliver
-    assert "if touched == []:" in deliver and "record_local(sha, served, log, save)" in deliver
-    assert 'CAPITAL_LIST = "deploy/capital-paths.txt"' in deliver
+    assert "outside, why = needs_full(served, sha)" in deliver
+    assert "if outside == []:" in deliver and "record_local(sha, served, log, save)" in deliver
+    assert 'LOCAL_LIST = "deploy/local-proof-paths.txt"' in deliver
+    assert '"merge-base", "--is-ancestor", sha,' in deliver and 'receipt["files"]' in deliver
 
 
 def test_the_full_proof_runs_weekly_and_is_never_dispatched_by_hand():

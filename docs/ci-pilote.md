@@ -49,17 +49,21 @@ et rejoue la preuve. La revue approuve ensuite la nouvelle paire. Les changement
 `python3 scripts/deliver.py <PR> --proof <json>` (pour un SHA déjà fusionné : `python3 scripts/deliver.py --sha
 <sha-fusionné>`).
 
-Une PR qui touche la colonne de Vincent se fusionne avec `--ratified "<ses mots>" --framing <NN-dossier>` : ses mots
+Une PR qui touche une référence validée par Vincent se fusionne avec `--ratified "<ses mots>" --framing <NN-dossier>` : ses mots
 dans la conversation valident le cadrage et les maquettes d’un dossier d’`openinterests-reviews`, que la ligne
 « **Framing.** » de la PR cite (`scripts/pr_says.py --framing`) ; ils valent pour toutes les PR du chantier, sans tête
-(cadrage 89-livraison-continue, 2026-12-08). `--ratified-head` est accepté et ignoré.
+(cadrage 89-livraison-continue, 2026-12-08), à condition que ces mots soient écrits tels quels dans un `.md` du dossier
+(`~/.cache/openinterests/reviews-repo/<dossier>/`). Cela vaut pour les références validées seulement : les
+garde-fous et le capital (`pr_says.py --strict`) gardent `--ratified "<ses mots>" --ratified-head <la tête vue>`.
 
 La preuve Mainnet suit le risque (même cadrage). `deliver.py` lit le commit servi (la dernière fiche de
 `~/.cache/openinterests/deliveries/` marquée `served`, ou `--served-commit`) et le diff jusqu’au commit de fusion,
-contre `deploy/capital-paths.txt` tel que le commit servi l’a. Sans chemin du capital, il écrit une fiche locale
-(`"workflow": "local"`, le commit, son arbre, le reçu local de cet arbre lu sans écrire), que `deploy/mainnet-env.sh`
-(`local_holds`) accepte si le clone de la machine lit le même arbre et si son propre diff depuis la version servie
-épargne la même liste. Sinon, ou si le commit servi ou la liste sont inconnus, il déclenche
+contre `deploy/local-proof-paths.txt` (les chemins sans capital) tel que le commit servi l’a. Si chaque chemin du diff
+y est listé et que le commit descend du commit servi, il écrit une fiche locale (`"workflow": "local"`, le commit, son
+arbre, le reçu local de cet arbre, lu sans écrire, fait sur une base que le commit contient et qui a joué au moins un
+test), que `deploy/mainnet-env.sh` (`local_holds`) accepte si le clone de la machine lit le même arbre, si le commit
+descend de la version servie et si leur diff est listé de même. Sinon (un nouveau fichier compris), ou si le commit
+servi ou la liste sont inconnus, il déclenche
 `browser-nightly.yml` sur le commit de fusion, l’attend et écrit la fiche `scripts/full_suite_green.py <sha> --record`.
 Personne ne la lance à la main (`scripts/proof_dispatch_guard.py`, hook Bash). Une preuve complète tourne aussi chaque
 lundi à 03:00 UTC sur `main`, sans rien bloquer ; un rouge se corrige d’abord et `scripts/daily_digest.py` le dit.
