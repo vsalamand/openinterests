@@ -104,26 +104,28 @@ def caused(prompt: str) -> bool:
 
 #: FABLE, FOR VINCENT'S COLUMN ONLY (Vincent, 2026-12-08: « pour un petit sujet comme ça, y a pas besoin d'utiliser
 #: Fable, non ? C'est un peu overkill »; skill `qualite` §3): an agent on Fable — `relecteur-adverse`, whose definition
-#: runs on it, or any agent launched with `model: fable` — goes only when its brief names what belongs to Vincent's
-#: column (CLAUDE.md, « Ce qui revient à Vincent »). Otherwise: the `relecteur` (Opus), briefed as an adversary.
+#: runs on it unless another model is passed, or any agent launched with `model: fable` — goes only when its brief
+#: DECLARES what of Vincent's column it reviews (CLAUDE.md, « Ce qui revient à Vincent »), on a line or a sentence
+#: opening with « Colonne de Vincent : » or « Vincent's column: », a few words after it. Declared, like « Cause : »,
+#: never guessed from words: a list of words let « sans capital » or « in order to » pass and refused a review of a
+#: guardrail script it did not name (Opus review of b44f9a3e). The hook reads that it is declared, not that it is true.
+#: Otherwise: the `relecteur` (Opus), briefed as an adversary.
 FABLE_AGENTS = {"relecteur-adverse"}
-COLUMN = re.compile(r"(?<![\w-])(capital|mainnet|ordres?|orders?|sign\w*|clés?|cles?|keys?|secrets?|wallets?|"
-                    r"isolation|garde-fous?|guardrails?|settings\.json|auto-mode\.json|merge_when_green|pr_says|"
-                    r"test_harness_rules|mainnet-swap|mainnet-env|local-proof-paths|go|trading switch|interrupteur|"
-                    r"positions?|liquidation|leverage|levier|marge|margin|exécution|execution|approval|approbation)"
-                    r"(?![\w-])", re.I)
+COLUMN = re.compile(r"(?:^|[.;!?]\s+)[ \t>*_#-]*(?:colonne de vincent|vincent'?s column)\s*:\s*\S.{3,}",
+                    re.I | re.M)
 SAID_FABLE = ("Lancement refusé (Vincent, 2026-12-08 : « pour un petit sujet comme ça, y a pas besoin d'utiliser Fable, "
               "non ? C'est un peu overkill ») : Fable est réservé à la colonne de Vincent (capital, ordres, signature, "
-              "clés, Mainnet, isolation des comptes, garde-fous), et ce brief n'en nomme rien. Pour une revue adverse "
-              "d'autre chose : l'agent `relecteur` (Opus), consigné en adversaire. / Launch refused: Fable is for "
-              "Vincent's column only (capital, orders, signing, keys, Mainnet, account isolation, guardrails); use "
+              "clés, Mainnet, isolation des comptes, garde-fous). Si le sujet en est, le dire dans le brief : "
+              "« Colonne de Vincent : <ce qui est revu> ». Sinon, l'agent `relecteur` (Opus), consigné en adversaire. "
+              "/ Launch refused: Fable is for Vincent's column only; declare it (« Vincent's column: <what> ») or use "
               "the `relecteur` agent (Opus) briefed as an adversary.")
 
 
 def refused_fable(tool_input: dict) -> "str | None":
     kind = str(tool_input.get("subagent_type") or "").strip().lower()
     model = str(tool_input.get("model") or "").strip().lower()
-    if kind not in FABLE_AGENTS and model != "fable":
+    on_fable = model == "fable" or (kind in FABLE_AGENTS and model in ("", "inherit"))
+    if not on_fable:
         return None
     return None if COLUMN.search(str(tool_input.get("prompt") or "")) else SAID_FABLE
 

@@ -57,7 +57,10 @@ routine pendant l'itération. Codex ne relit pas. (La même règle, pour tout ha
 ## 3. Ce qui touche la colonne de droite (ordres, signature, clés, capital, isolation des comptes, Mainnet)
 
 - Revue adverse ciblée sur les garanties annoncées, seulement ici : l'agent `relecteur-adverse`
-  (`.claude/agents/relecteur-adverse.md`, Fable), le diff et les garanties écrits dans un fichier.
+  (`.claude/agents/relecteur-adverse.md`, Fable), le diff et les garanties écrits dans un fichier ; son brief dit
+  « Colonne de Vincent : <ce qui est revu> », sinon le hook refuse (`scripts/brief_guard.py`). Une revue adverse
+  demandée hors de cette colonne : l'agent `relecteur` (Opus), consigné en adversaire (Vincent, 2026-12-08 :
+  « C'est un peu overkill »).
   Deux passes au plus ; un constat qui revient au même endroit renvoie au cadrage avant toute correction.
 - Skill `verification-contradictoire` avant de présenter.
 - Ce qu'exécute Testnet : les mutations ciblées du défaut tuées — `scripts/mutate_execution.py --check` vérifie
