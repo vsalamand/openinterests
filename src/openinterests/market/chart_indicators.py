@@ -448,7 +448,7 @@ function oiP5Make(c, k, at) {
   if (k !== "oi") s.createPriceLine({price: A, color: "#787B86", lineWidth: 1, lineStyle: k === "fund" ? 2 : 1, axisLabelVisible: true,
     axisLabelColor: OI_SURFACE, axisLabelTextColor: "#B2B5BE", title: ""});
   //: A MARGIN ABOVE AND BELOW, the legend's line kept clear, and no figure cut at the pane's edge (v9b's scales)
-  try { s.priceScale().applyOptions({scaleMargins: {top: .22, bottom: .1}, entireTextOnly: true}); } catch (e) {}
+  try { s.priceScale().applyOptions({scaleMargins: {top: .3, bottom: .1}, entireTextOnly: true}); } catch (e) {}
   (c.oiPS = c.oiPS || {})[k] = s; (c.oiPD = c.oiPD || {})[k] = null;
   if (!c.oiPX) { c.oiPX = 1; c.subscribeCrosshairMove(function (q) { oiP5Legs(c, q && q.time !== undefined ? q.time : null); });
     //: THE VIEW MOVED: the CVD from its new first candle, the hourly funding read further back when it needs to
@@ -460,16 +460,20 @@ function oiP5Make(c, k, at) {
     (c.oiPK || []).forEach(function (x) { if (x !== "rsi") oiP5Load(c, x); }); }, 60000); }
 function oiP5Drop(c, k) { var s = c.oiPS && c.oiPS[k];
   if (s) { try { c.removeSeries(s); } catch (e) {} delete c.oiPS[k]; }
+  //: its tile back to its own figure, a « Not available » of the pane gone with it
+  oiP5TileNa(k, false);
   oiP5Clean(c);
   var l = c.oiEl && c.oiEl.querySelector('.p5lg[data-pk="' + k + '"]'); if (l) l.remove(); }
-//: THE PRICE KEEPS ITS HEIGHT, EACH PANE ADDS ITS OWN UNDER IT (v9b: 150 px on a computer, the RSI's too), the page
-//: growing and scrolling; a phone's pane 100 px under a price of 256 (v9b §1, measured: the time axis above the bottom tabs)
-var OI_P5_H = 150;
+//: THE PRICE KEEPS ITS HEIGHT, HALF THE CHART AT LEAST, EACH PANE ADDS ITS OWN UNDER IT (v9b-volets.md, v8c C8: a pane
+//: alone 104 px, several 90 px each, the RSI's too), the chart growing beyond and the page scrolling; a phone's pane
+//: 100 px under a price of 256 (v9b §1, measured: the time axis above the bottom tabs)
+function oiP5H(n) { return n === 1 ? 104 : 90; }
 function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), page = document.querySelector(".page.tri");
   if (!el) return;
   //: the price's own height, read with no pane under it (the frame's, kept while panes are open)
   if (!el.oiH0 || !n || ph) { el.style.height = ""; el.style.minHeight = ""; if (page) page.classList.remove("oipg"); el.oiH0 = el.clientHeight || 0; }
-  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? (el.oiH0 + OI_P5_H * n) + "px" : "";
+  var add = n * oiP5H(n), price = el.oiH0 - 29;
+  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? (el.oiH0 + add + Math.max(0, add - price)) + "px" : "";
   if (page) page.classList.toggle("oipg", !ph && n > 0);
   //: AND AGAIN AT EACH SIZE THE CHART TAKES (the library spreads a new height over every pane): the panes keep theirs
   if (!c.oiPRO && window.ResizeObserver) { c.oiPRO = new ResizeObserver(function () { requestAnimationFrame(function () { oiP5Hp(c); }); });
@@ -478,7 +482,7 @@ function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phon
 function oiP5Hp(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), ps;
   if ((window.oiCharts || []).indexOf(c) < 0) { if (c.oiPRO) c.oiPRO.disconnect(); return; }
   try { ps = c.panes(); } catch (e) { return; }
-  var hp = ph ? 100 : OI_P5_H - 1;
+  var hp = ph ? 100 : oiP5H(n) - 1;
   //: THE LIBRARY SHARES THE HEIGHT BY STRETCH FACTORS: the price the rest, each pane its own
   var all = ps.reduce(function (a, x) { return a + x.getHeight(); }, 0), i;
   if (ps.length > 1 && ps.some(function (x, j) { return j && Math.abs(x.getHeight() - hp) > 1; })) {
@@ -535,9 +539,10 @@ function oiP5Fund(c, u, t0) { var info = OI_HL3[c.oiNet === "test" ? "test" : "m
     return fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({type: "fundingHistory", coin: coin, startTime: st, endTime: st + 500 * H})})
       .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
-      //: PAID AT THE HOUR'S END, for the hour before it
+      //: AT THE HOUR OF ITS PAYMENT, Hyperliquid's own `time` (as the desk keeps it, `kept_series.fetch_funding`): the
+      //: 4h, D and W means are those of the hours their candle shows
       .then(function (xs) { if (!Array.isArray(xs)) throw 0;
-        return xs.map(function (x) { return [Math.round(+x.time / H) * H - H, +x.fundingRate * 100]; }); }); })
+        return xs.map(function (x) { return [Math.floor(+x.time / H) * H, +x.fundingRate * 100]; }); }); })
     .then(function (rows) { var by = {};
       rows.forEach(function (r) { by[r[0] / 1000] = r[1]; });
       return {pts: c.oiSeries.data().map(function (b) { var v = by[Math.floor(b.time / 3600) * 3600];
@@ -554,11 +559,14 @@ function oiP5Cvd(c, k, u, t0) { var P = c.oiP.panes || {}, sym = k === "cvdp" ? 
     .then(function (rows) { var by = {}, ts = [];
       rows.forEach(function (r) { var t = Math.floor(r[0] / 1000 / u) * u; if (by[t] === undefined) { by[t] = 0; ts.push(t); } by[t] += r[1]; });
       return {pts: ts.map(function (t) { return {time: t, d: by[t]}; })}; }); }
+//: THE FIRST CANDLE IN VIEW (its time)
+function oiP5V0(c) { var d = c.oiSeries.data(), r = c.timeScale().getVisibleLogicalRange();
+  return d.length ? d[Math.min(d.length - 1, Math.max(0, Math.ceil(r ? r.from : 0)))].time : 0; }
 function oiP5Load(c, k) {
   if ((window.oiCharts || []).indexOf(c) < 0) return;
   var d = c.oiSeries.data(); if (!d.length || !c.oiPS || !c.oiPS[k]) return;
   var u = c.oiP.tf_s || 14400, t0 = d[0].time, G = c.oiPG = c.oiPG || {}, g = G[k] = (G[k] || 0) + 1,
-      r = c.timeScale().getVisibleLogicalRange(), v0 = d[Math.min(d.length - 1, Math.max(0, Math.ceil(r ? r.from : 0)))].time;
+      v0 = oiP5V0(c);
   //: THE CVD FROM THE FIRST CANDLE IN VIEW, NOT THE FIRST OF ALL THE HISTORY THE CHART HOLDS (its 5,000 candles: on 4h a
   //: cumulative since 2024, its zero kept in view, drew a flat line); the hourly funding read from a hundred candles
   //: before it; both read again as the view moves back (`oiP5Make`)
@@ -591,7 +599,8 @@ function oiP5Leg(c, k, t) { var x = oiP5X(k), D = c.oiPD && c.oiPD[k], off = !!o
       + OI_P5_COL[k] + '">' + oiM5(q.cum) + "</em><em>since " + oiSince(D.first, u) + "</em>";
     //: FUNDING: ON 4h, D AND W THE MEAN OF THE HOURS, SAID (v9b, finding 3)
     else v = (u > 3600 ? "<em>" + oiUnit5(u) + " avg</em>" : "") + '<em class="' + (q.v >= 0 ? "pos" : "neg") + '">' + oiPct5(q.v, true) + "</em>";
-    if (D.from && (k === "oi" || (k === "fund" && u >= 14400))) v += '<em class="na">From ' + oiWhen(D.from) + "</em>"; }
+    //: OPEN INTEREST STARTING AFTER THE FIRST CANDLE IN VIEW SAYS FROM WHEN (A4); the funding never (v9b)
+    if (k === "oi" && D.from && D.from > oiP5V0(c)) v += '<em class="na">From ' + oiWhen(D.from) + "</em>"; }
   return '<div class="ilg' + (off ? " off" : "") + '"><span>' + x[2] + "</span>" + v + oiI3Btns(x, off) + "</div>"; }
 function oiP5Legs(c, t) { var el = c.oiEl; if (!el) return;
   (c.oiPK || []).forEach(function (k) { if (k === "rsi") return;

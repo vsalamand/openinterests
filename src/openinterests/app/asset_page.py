@@ -2899,6 +2899,10 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .mdc .p5na{display:none}.mdc.p5no .p5na{display:inline}.mdc.p5no .mdw,.mdc.p5no .mdp,.mdc.p5no .mds{display:none}
 .ohlc.p5lg{left:12px;max-width:calc(100% - 84px);font-family:'IBM Plex Sans',system-ui,sans-serif}
 .ohlc.p5lg .ilg{flex-wrap:wrap;row-gap:0;margin-top:0}.ohlc .ilg em.na{color:var(--oi-sub)}
+/* ON A PHONE A PANE'S LEGEND HOLDS ON ONE LINE OVER ITS CURVE'S TOP (v9b-390): the width of the pane, its remove kept, show and
+   settings in Indicators */
+@media (max-width:899px){.ohlc.p5lg{max-width:calc(100% - 20px)}.ohlc.p5lg .ilg{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+ .ohlc.p5lg .ilg button[data-i3=eye],.ohlc.p5lg .ilg button[data-i3=set]{display:none}}
 @media (min-width:900px){
  html:has(.page.tri.oipg),body:has(.page.tri.oipg){height:auto;overflow:visible}
  .wrap:has(.page.tri.oipg){height:auto}.page.tri.oipg>div[data-net]{height:auto}.tri.oipg .v6{height:auto}
