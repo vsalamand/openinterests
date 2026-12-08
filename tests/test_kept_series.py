@@ -235,12 +235,12 @@ def test_the_capture_folds_the_oldest_day_before_its_window_rolls_it_out(tmp_pat
     assert got["oi"][0] == [old, 20, 66, 20, 66] and got["oi_from"] == old
 
 
-@pytest.mark.parametrize("calls", (ks.FUNDING_CALLS, 12))
+@pytest.mark.parametrize("calls", (ks.FUNDING_CALLS, 11))
 def test_funding_waits_for_its_room_behind_a_capture_and_ends_before_the_next(tmp_path, monkeypatch, calls):
     """The review of 65e5296d: behind the capture's own reads the background's smoothing (`SharedPacer`, Mainnet's 190 a
     minute) refused the first funding read, and the fill ended there — nearly nothing ever read. Now it waits for its
-    room: behind a capture of Mainnet's twelve markets (280 of weight), all its reads in the pass (12 with the cap
-    lifted), every one before the next capture's start less its margin (12:06:40 for the 12:02 timer), the background
+    room: behind a capture of Mainnet's twelve markets (280 of weight), all its reads in the pass (11 with the cap
+    lifted), every one before the next capture's start less its margin (12:06:15 for the 12:02 timer, 45 s), the background
     never past its ceiling."""
     import json as _json
     from openinterests.market import candles as cd
@@ -270,9 +270,27 @@ def test_funding_waits_for_its_room_behind_a_capture_and_ends_before_the_next(tm
     assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0], sleep=sleep) == 0
     funding = [t for kind, t in asked if kind == "fundingHistory"]
     assert len(funding) == calls, (len(funding), asked)
-    assert max(funding) <= ms("2026-12-08T12:06:40") / 1000
+    assert max(funding) <= ms("2026-12-08T12:06:15") / 1000
     spends = [_json.loads(x) for x in (tmp_path / "reads" / "reads-2026-12-08.jsonl").read_text().splitlines()]
     back = [(s["t"], s["w"]) for s in spends if s["who"] in cd.BACKGROUND]
     assert {s["who"] for s in spends} == {"capture", "series"}
     for t0, _w in back:
         assert sum(w for t, w in back if t0 <= t < t0 + 60) <= cd.background_share(tmp_path / "reads", t0, "mainnet")
+
+
+def test_a_capture_that_ends_past_the_grid_makes_no_funding_read_aimed_at_the_next_window():
+    """Review of 0564a02f: the deadline came from the capture's end, so a capture started at 12:02:00 and ended at
+    12:07:10 aimed its reads at 12:11:15, past the unit's TimeoutStartSec (360 s). It comes from the pass's start."""
+    start = datetime(2026, 12, 8, 12, 2, tzinfo=timezone.utc).timestamp()
+
+    class Pacer:
+        within, spent = None, 0
+
+        def spend(self, w):
+            self.spent += w
+
+    pacer = Pacer()
+    spend = ks.spender(pacer, clock=lambda: start + 310, started=start)
+    assert spend(45) is False and pacer.spent == 0
+    on_time = ks.spender(pacer, clock=lambda: start + 60, started=start)
+    assert on_time(45) is True and pacer.within == 300 - 60 - ks.TIMER_MARGIN_S

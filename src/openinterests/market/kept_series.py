@@ -81,8 +81,9 @@ WANTED_MS = DAY
 #: A PAYMENT IS READ THIS LONG AFTER ITS HOUR (Hyperliquid writes it within the first second)
 PAID_AFTER_MS = 60_000
 #: THE CAPTURE'S TIMER (`deploy/openinterests-momentum-capture.timer`: every 5 minutes from :02) and the margin the
-#: funding's reads leave before the next capture starts
-TIMER_EVERY_S, TIMER_OFFSET_S, TIMER_MARGIN_S = 300, 120, 20
+#: funding's reads leave before the next capture starts: 45 s, more than one read's network timeout (`post_json`, 20 s
+#: an operation) so that a read admitted at the deadline ends before the next window
+TIMER_EVERY_S, TIMER_OFFSET_S, TIMER_MARGIN_S = 300, 120, 45
 _CHUNK = 1 << 16
 
 
@@ -341,11 +342,12 @@ def want(root, coin: str, *, now_ms: int) -> None:
     _save(path, doc)
 
 
-def spender(pacer, clock=time.time):
+def spender(pacer, clock=time.time, started: "float | None" = None):
     """`spend(weight) -> bool` for `fill`: the read written in the background's budget by `pacer`, WAITING FOR ITS ROOM
     — never past the shared ceiling, never past the next capture's start (its timer, `TIMER_*`, less a margin): there,
-    not made and False."""
-    now = clock()
+    not made and False. The window is the one the pass `started` in (the capture's own time): a capture that ended past
+    the grid makes no read, never one aimed at the next window."""
+    now = clock() if started is None else started
     deadline = ((now - TIMER_OFFSET_S) // TIMER_EVERY_S + 1) * TIMER_EVERY_S + TIMER_OFFSET_S - TIMER_MARGIN_S
 
     def spend(w: int) -> bool:

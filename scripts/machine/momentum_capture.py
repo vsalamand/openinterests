@@ -67,7 +67,8 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
     try:
         ctx = capture["ctx"]
         coins = sorted(ctx, key=lambda c: -float(ctx[c][cap.DAY_NOTIONAL] or 0))
-        spend = series.spender(cd.pacer_for(root, "series", clock=clock, sleep=sleep), clock)
+        spend = series.spender(cd.pacer_for(root, "series", clock=clock, sleep=sleep), clock,
+                               started=capture["t_ms"] / 1000)
         made = series.fill(root, post=post, spend=spend, now_ms=capture["t_ms"], coins=coins)
         print(f"funding: {made} read(s)", flush=True)
     except Exception as exc:                            # noqa: BLE001
