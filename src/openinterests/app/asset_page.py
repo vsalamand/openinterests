@@ -332,10 +332,16 @@ def _size_inputs(fig: dict, coin: "str | None", target=None) -> str:
     cap = f' data-cap="{h(format(D(str(fig["cap"])).normalize(), "f"))}"' if fig.get("cap") else ""
     #: `data-spx`, NEVER `data-px`: `[data-px]` is a price shown, which the live prices write and withdraw (`ui.LIVE_JS`) —
     #: the size field read as one took the price as its text and the absent mark (`abs`), hidden (CI on 5efce855)
-    #: THE DISTANCE TO THE TARGET (framing 88, v8c): the gain beside it follows the size as it is typed (`data-tv`)
-    gain = abs(px - D(str(target))) if target else None
+    #: THE P&L BESIDE THE STOP AND THE TARGET, THE POSITION'S RULE (framing 88, C17: « −$0.52 » in the ticket, « −$0.50 »
+    #: in the position for one stop — the ticket counted from the quote's limit, the book + 0.2 %, the position from its
+    #: entry): from the ticket's price, a Market's price now, a Limit's entry (`fig["at"]`), following the size as it is
+    #: typed (`data-hdist`, `data-tdist`); the quote's limit stays what a risk typed is sized with (`data-dist`)
+    at = D(str(fig.get("at") or px))
+    hdist = abs(at - D(str(stop))) if stop else None
+    gain = abs(at - D(str(target))) if target else None
     return (f' data-spx="{h(format(px.normalize(), "f"))}"'
             + (f' data-dist="{h(format(dist.normalize(), "f"))}"' if dist is not None else "")
+            + (f' data-hdist="{h(format(hdist.normalize(), "f"))}"' if hdist else "")
             + (f' data-tdist="{h(format(gain.normalize(), "f"))}"' if gain else "")
             + f' data-szd="{int(fig["szd"])}" data-coin="{h(ui.short(coin))}"{cap}')
 
@@ -386,7 +392,8 @@ def size_field(state: dict, fig: dict, d: dict, limit: bool, est: bool = False) 
              f'{h(ui.short(coin))}</button><button type="button" class="szu2" data-u="usd" aria-pressed="false"{off}>'
              'USDC</button></span>')
     #: ITS VALUE ESTIMATED AT THE PRICE NOW, SAID BESIDE « SIZE » (GO of review 85), never « ≈ » before it
-    return _hr("Size", field, "szf", attrs=' data-row="size"', tip=EST_TIP if est else "").replace(
+    #: NO ⓘ IN THE TICKET (framing 88, C17, Vincent 2026-12-08: « Tu mets des i partout »)
+    return _hr("Size", field, "szf", attrs=' data-row="size"').replace(
         'class="hr"', 'class="hr ef szr"', 1)
 
 
@@ -431,7 +438,10 @@ def _stop_risk(fig: dict, d: dict, state: dict) -> str:
         return pill
     sheet = ui.sheet("oirisk", "Risk", risk_sheet(fig, d, state["coin"]))
     if fig.get("risk"):
-        said = f'−{fig["risk"]}' + (" · max" if fig.get("capped") else "")
+        #: THE POSITION'S RULE AND STYLE (framing 88, C17): the size × the distance from the ticket's price to the stop
+        at = fig.get("at")
+        lost = (abs(level_pnl(fig["qty"], at, d["stop"], short=False)) if fig.get("qty") and at else None)
+        said = (f"−${lost:,}" if lost is not None else f'−{fig["risk"]}') + (" · max" if fig.get("capped") else "")
         return (pill + f'<button type="button" class="hat rkhat" data-sheet="oirisk" aria-expanded="false">'
                 f'<span data-rv>{h(said)}</span></button>' + sheet)
     if fig.get("forced") or fig.get("risk_max") or fig.get("no_risk"):
@@ -442,10 +452,9 @@ def _stop_risk(fig: dict, d: dict, state: dict) -> str:
 
 def _target_gain(fig: dict, d: dict) -> str:
     """THE GAIN AT THE TARGET BESIDE IT (framing 88, maquettes v8c): « +$100.03 », the size × the distance from the
-    quote's limit (else the ticket's price) to the Target, following the size as it is typed (`data-tv`); nothing
+    ticket's price to the Target, the position's rule (C17), following the size as it is typed (`data-tv`); nothing
     without a size or a Target."""
-    q = fig.get("quote") or {}
-    at = q.get("limit_px") or fig.get("at")
+    at = fig.get("at")
     if not (d.get("target") and fig.get("qty") and at):
         return ""
     gain = abs(level_pnl(fig["qty"], at, d["target"], short=False))
@@ -563,10 +572,6 @@ def prepare_panel(state: dict) -> str:
     from openinterests.execution import network
     if network.two_networks():
         out += _hr("Testnet price", ui.seeded(state.get("now_px"), state["coin"]))
-    #: A LIMIT BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2, C1): the limits of its protection behind the Stop's ⓘ
-    #: SIGNED, NOTHING ENDS IT BUT ITS « CANCEL » (mandate §6.7: no automatism without a key of ours). ITS DURATION SHOWN
-    #: NOWHERE (Vincent, 2026-12-08, framing 88 §6: « le type d'ordre, pas besoin d'avoir ici » ; « j'en ai pas besoin »)
-    idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit and not state.get("signed") else None
     #: ESTIMATED AT A QUOTE, OR AT THE PRICE A LIMIT ALREADY REACHES WITHOUT ONE (no risk set: `web_decide._preparation`)
     #: A MARKET'S FIGURES ARE READ AT THE PRICE NOW, QUOTED OR NOT (independent review of lot 2, finding 1: a size typed
     #: before any quote, a quote refused, no risk set — the same estimate said certain); a limit's only at a price it
@@ -605,27 +610,28 @@ def prepare_panel(state: dict) -> str:
     #: click opens the Risk sheet (Portfolio mandate rev. 3 §1.6). A RISK CONFIRMED THE TRADING CAPITAL LOWERS AT THIS
     #: QUOTE (adversarial review of 8f3b0595, 3): « · max » beside it, why behind the Stop's ⓘ
     #: A SIGNED LIMIT'S ONE UNCOVERED CASE (UX-B1 05), behind the Stop's ⓘ since its Order line left (framing 88 §6)
-    tips = [LIMIT_TIP if limit and signed else "",
-            f'Max at this stop: trading capital {fig["capped"]}' if fig.get("capped") else "",
-            IDEA_STOP_TIP if idea_end else "",
-            #: A MARKET'S QUOTED RISK IS ITS BOUND, AT THE QUOTE'S LIMIT (`quotes`: the book + 0.2 %) — no estimate to
-            #: say; a limit's at the price it already reaches is one
-            EST_TIP if fig.get("at_quote") and fig.get("risk") else ""]
-    out += _hr("Stop", _stop_risk(fig, d, state) + menu("stop", d.get("stop"), "Add" if signed else "Set"),
-               "hwb", attrs=' data-row="stop"', tip=" · ".join(t for t in tips if t)).replace('class="hr"', 'class="hr ef"', 1)
-    out += _hr("Target", _target_gain(fig, d) + menu("target", d.get("target"), "Add" if signed else "Set"), "hwb",
+    #: NO ⓘ IN THE TICKET (framing 88, C17, Vincent 2026-12-08: « Tu mets des i partout »), and ONE WORD, « Set › »,
+    #: whatever the account (C17: « Add › » on a signed ticket, « Set › » on the trader's, said the same thing twice)
+    out += _hr("Stop", _stop_risk(fig, d, state) + menu("stop", d.get("stop")),
+               "hwb", attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
+    out += _hr("Target", _target_gain(fig, d) + menu("target", d.get("target")), "hwb",
                attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     rr = fig.get("rr") and fig.get("rr") != "—"
-    out += _hr("RR", h(fig.get("rr")) if rr else DASH, tip=EST_TIP if est and rr else "")
+    out += _hr("RR", h(fig.get("rr")) if rr else DASH)
     #: FUNDING, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of an open position at the
     #: rate read and the size proposed — a rate read, no forecast, no total
     out += funding_row(state.get("funding_rate"), fig, d.get("direction"))
     #: « LIQ. PRICE », THE ONE ROW ADDED (framing 74, lot 4, §4.4): the estimated liquidation at the leverage in force —
     #: without a stop the one bound, seen before the button; « — » without a leverage
     #: A MARKET'S, AT THE BOOK'S ESTIMATE: said beside its name, as its other figures
-    out += _hr("Liq. price", h(fig["liq"]) if fig.get("liq") else DASH, attrs=' data-row="liq"',
-               tip=EST_TIP if not limit and fig.get("liq") else "")
+    out += _hr("Liq. price", h(fig["liq"]) if fig.get("liq") else DASH, attrs=' data-row="liq"')
     why = state.get("why")
+    #: « SET A SIZE » WHILE THERE IS NO SIZE, ONE WORDING WHATEVER THE ACCOUNT OR THE LEVEL STILL MISSING (framing 88,
+    #: C17): never a greyed « Place order » on one ticket and « Set a size » on another for the same blank ticket
+    from openinterests.account import profile as _profile
+    from openinterests.orders import sizing as _sizing
+    if not fig.get("qty") and str(why or "") in ("", _profile.NO_RISK, SET_ENTRY, SET_STOP, SET_TARGET):
+        why = _sizing.NO_SIZE
     ready = bool(fig.get("qty")) and not why
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
     press = (f'data-go="place" data-quote="{h(q["id"])}"' if q.get("id") else 'data-go="place"')
@@ -642,11 +648,9 @@ def prepare_panel(state: dict) -> str:
         label, href = named
         act = (f'<a class="go" href="{h(href)}">{h(label)}</a>' if href
                else f'<button type="button" class="go" disabled>{h(label)}</button>')
-        #: THE MARGIN SHORT, ITS FIGURES AND ITS PLATFORM BEHIND A ⓘ (framing 61, « Où est l'argent »; Vincent,
-        #: 2026-11-09: secondary information behind a ⓘ): « Available to trade $X · $Y needed at N× » (2026-11-19)
-        from openinterests.execution import margin as mg
-        tip = mg.short_line(why) if label == "Insufficient margin" else NO_STOP if why == PAUSED else None
-        act += ui.info(tip) if tip else ""
+        #: NO ⓘ BESIDE IT (framing 88, C17, « Tu mets des i partout »): the button's words say the block — the margin's
+        #: figures no longer behind one
+        tip = None
         #: A SIZE OR A RISK TYPED THAT THE QUOTE REFUSES, ITS WAY BACK UNDER THE REFUSAL (Vincent, 2026-12-06: « refus
         #: explicite et manière de revenir à une taille cotable »): « Reset size » clears the one typed for this trade —
         #: the Profile's rule sizes it again (`manual.save_draft`: an empty size or risk), the desk's checks unchanged;
@@ -1760,7 +1764,7 @@ function szc(a,k){return a[1]>k?a[0]/p10(a[1]-k):a[0]*p10(k-a[1]);}
 function szq(i){var k=szk(i);if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.dataset.q);return q?szc(q,k):null;}
   var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")return szc(a,k);
   var px=dz(i.dataset.spx);return px&&px[0]>BigInt(0)?a[0]*p10(px[1]+k)/(px[0]*p10(a[1])):null;}
-function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
+function szr(i){var u=szq(i),d=dz(i.dataset.hdist||i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
 //: BESIDE THE FIELD: its value in USDC when typed in the coin, its size in the coin when typed in USDC — never « ≈ » before
 //: it (GO of review 85): an estimate is said by the ⓘ beside « Size »
 function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.dataset.spx);
@@ -2618,8 +2622,12 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .hr b .set{background:none;border:0;color:var(--oi-soft);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;padding:0}
 .tb.prep .hr.szr{padding:8px 12px;margin:4px 0 6px;border:1px solid var(--oi-line2);border-radius:12px;background:var(--oi-raise)}
 .tb.prep .hr.szr>span{flex:none;color:var(--oi-sub)}
-.tb.prep .hr b.szf{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 8px;min-width:0;flex:1}
-.tb.prep .hr b.szf input{flex:1;min-width:4em;width:4em;border:0;background:none;color:var(--oi-text);text-align:right;outline:0;padding:0;
+/* THE SAME BLOCK IN EVERY STATE (framing 88, C17, « Ça doit être toujours le même bloc »): the size, its value and its
+   unit on one line; a row's « Set › » as tall as a price's pill, so that nothing moves when one is set */
+.tb.prep .hr b.szf{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:4px 8px;min-width:0;flex:1}
+.tb.prep .hr.ef>b{min-height:34px;display:flex;align-items:center;justify-content:flex-end}
+.tb.prep .hr.ef>span{align-self:center}
+.tb.prep .hr b.szf input{flex:1;min-width:2em;width:2em;border:0;background:none;color:var(--oi-text);text-align:right;outline:0;padding:0;
  font:600 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .tb.prep .hr b.szf input::placeholder{color:var(--oi-dim)}
 .tb.prep .hr b.szf .szv{flex:none;font-style:normal;font-weight:400;color:var(--oi-sub);margin:0;white-space:nowrap}
@@ -2633,8 +2641,8 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb .hr b.hwb em.hat{font-style:normal;font-weight:500;font-variant-numeric:tabular-nums;color:var(--oi-up)}
 .tb .hr b.hwb em.hat.neg{color:var(--oi-down)}
 .tb.prep .sgz.off{opacity:.5}.tb.prep .sgz.off .sgr{cursor:default}
-.tb.prep .hr b.hwb .rkhat{border:0;background:none;padding:0 2px;font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;
- font-variant-numeric:tabular-nums;color:var(--oi-down);cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;white-space:nowrap}
+.tb.prep .hr b.hwb .rkhat{border:0;background:none;padding:0;font:inherit;font-weight:500;
+ font-variant-numeric:tabular-nums;color:var(--oi-down);cursor:pointer;white-space:nowrap}
 .tb.prep .hr b.hwb .rkhat.set{color:var(--oi-soft);text-decoration:none}.tb.prep .hr b.hwb .rkhat.set i{font-style:normal;color:var(--oi-dim);margin-left:6px}
 .tb.prep .sgz{display:flex;align-items:center;gap:12px;padding:4px 0 10px}
 .tb.prep .sgt{position:relative;flex:1;height:4px;border-radius:2px;background:var(--oi-line2);margin:0 8px}

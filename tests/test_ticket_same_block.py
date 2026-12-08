@@ -137,6 +137,13 @@ from tests.test_asset_page import browser  # noqa: E402,F401 — the browser fix
 from tests.test_orders_enable_journey import GO, NO_SIZE_YET, PLACE, _head, _trading, stack  # noqa: E402,F401
 
 
+def _shape(p) -> list:
+    """THE BLOCK'S GEOMETRY: its height, then the top of its gauge and of its button from its own top (framing 88, C17)."""
+    return p.evaluate("""() => { const b = document.getElementById('oiprep').getBoundingClientRect();
+        const y = s => Math.round(document.querySelector('#oiprep ' + s).getBoundingClientRect().top - b.top);
+        return [Math.round(b.height), y('.sgz'), y('.bact .go')]; }""")
+
+
 def _lines(p) -> list:
     return [x for x in p.evaluate("[...document.querySelectorAll('#oiprep > .hr > span')].map(s => s.firstChild"
                                   " ? s.firstChild.textContent : '')") if x != "Testnet price"]
@@ -150,7 +157,10 @@ def test_a_blank_ticket_s_gauge_types_its_100_then_stop_and_target_keep_the_line
         stack, browser, width):
     """A ticket opened without Stop nor Target: the gauge is there; moved to 100 % and released, it types the 100 % —
     kept by the server, « Place order » enabled. A Stop and a Target set after: the same lines. Placed, the position
-    says beside its Stop and its Target the figures the ticket said, at the same size and price."""
+    says beside its Stop and its Target the figures the ticket said, at the same size and price. THE SAME SHAPE IN
+    EVERY STATE (framing 88, C17, the ergonomics review of the after captures): blank, a size typed, Stop and Target
+    set — the block's height, its gauge and its button where they were; no ⓘ; « Set › » and « Set a size » whatever
+    the account."""
     from openinterests.account import files as af
     from openinterests.orders import manual
     shots = os.environ.get("OI_SHOTS")
@@ -158,7 +168,11 @@ def test_a_blank_ticket_s_gauge_types_its_100_then_stop_and_target_keep_the_line
     p.wait_for_function(NO_SIZE_YET, timeout=15000)
     p.wait_for_selector("#oiprep .sgz[data-smax]")
     before, top = _lines(p), p.get_attribute("#oiprep .sgz", "data-smax")
-    assert before == LINES and not p.query_selector("#oiprep .sgz .oii"), before
+    assert before == LINES and not p.query_selector("#oiprep .oii"), before
+    assert p.inner_text("#oiprep .bact .go") == "Set a size"
+    assert [x.strip() for x in p.eval_on_selector_all("#oiprep .hr b .set", "es => es.map(e => e.textContent)")] == \
+        ["Set›", "Set›"]
+    shape = _shape(p)
     if shots:
         p.screenshot(path=f"{shots}/c17-blank-{width}.png")
     p.evaluate("""() => { const r = document.querySelector('#oiprep .sgr'); r.value = '100';
@@ -170,6 +184,8 @@ def test_a_blank_ticket_s_gauge_types_its_100_then_stop_and_target_keep_the_line
     #: A STOP AND A TARGET AT A SIZE THE STOP'S MAX LOSS ($1) ALLOWS: the same lines
     p.fill("#oiszi", "1")
     p.dispatch_event("#oiszi", "change")
+    p.wait_for_function("() => document.getElementById('oiszi').dataset.v0 === '1'", timeout=15000)
+    assert _shape(p) == shape
     for key, price in (("stop", "10"), ("target", "12")):
         p.click(f'#oiprep [data-menu="{key}"]')
         p.fill(".pm .pin", price)
@@ -178,15 +194,15 @@ def test_a_blank_ticket_s_gauge_types_its_100_then_stop_and_target_keep_the_line
     p.wait_for_function("() => { const b = document.querySelector('#oiprep [data-row=target] [data-tv]');"
                         " return b && b.textContent.startsWith('+$'); }", timeout=15000)
     p.wait_for_function(PLACE, timeout=15000)
-    assert _lines(p) == before
+    assert _lines(p) == before and _shape(p) == shape and not p.query_selector("#oiprep .oii")
     risk, gain = p.inner_text("#oiprep [data-rv]"), p.inner_text("#oiprep [data-tv]")
     if shots:
         p.screenshot(path=f"{shots}/c17-stop-target-{width}.png")
     p.click(GO)
     _head(p, "Long")
-    #: AT THE PRICE THE TICKET COUNTED FROM, THE QUOTE'S LIMIT (the IOC's, as sent): the double fills at its mid
-    sent = [o for x in stack.hl.sent for o in x["action"].get("orders", []) if o["t"].get("limit", {}).get("tif") == "Ioc"]
-    stack.hl.entry = D(str(sent[-1]["p"]))
+    #: THE TICKET COUNTED FROM THE PRICE NOW, THE POSITION FROM ITS ENTRY — the double fills at the mid: one figure
+    #: (C17: « −$0.52 » in the ticket, « −$0.50 » in the position, the ticket counting from the quote's limit)
+    assert (risk, gain) == ("−$0.50", "+$1.50"), (risk, gain)
     p.reload()
     _head(p, "Long")
     p.wait_for_selector('#oiprep [data-row="stop"] em.hat')
