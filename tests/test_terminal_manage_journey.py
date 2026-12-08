@@ -340,15 +340,16 @@ def test_a_view_drawn_after_a_gesture_s_end_waited_keeps_the_tab_greyed_when_its
         if held:
             break
         p.wait_for_timeout(50)
-    p.wait_for_timeout(4500)                                    # past END_WAIT_MS: held as it stood (C18: `inert`)
+    p.wait_for_timeout(4500)                                    # past END_WAIT_MS: the loading blur
     tab = '.bpanel[data-panel="Positions"]'
-    assert p.evaluate(f"document.querySelector({json.dumps(tab)}).hasAttribute('inert')")
+    assert p.evaluate(f"(() => {{ const t = document.querySelector({json.dumps(tab)}); return t.classList.contains('oi-view')"
+                      " && t.hasAttribute('inert'); })()")
     state.update(hold=False, unread=True)
     for r in held:
         answer(r)
-    #: THE VIEW DRAWN (its block's hold lifted, `drawn`), ITS ACCOUNT NOT READ: the lines still held — framing 88, C18:
-    #: drawn as they stood, never darkened nor blurred, their gestures `inert`
-    p.wait_for_function("!document.querySelector('#oiprep').hasAttribute('inert')", timeout=15000)
+    #: THE VIEW DRAWN (the gesture's blur lifted, `drawn`), ITS ACCOUNT NOT READ: the lines still held — framing 88, C18:
+    #: as they stood, never darkened nor blurred, their gestures `inert`
+    p.wait_for_function("!document.querySelector('#oiprep').classList.contains('oi-view')", timeout=15000)
     p.wait_for_timeout(300)
     assert p.evaluate(f"(() => {{ const t = document.querySelector({json.dumps(tab)}); return !t.classList.contains('oi-view')"
                       " && t.hasAttribute('inert'); })()")
