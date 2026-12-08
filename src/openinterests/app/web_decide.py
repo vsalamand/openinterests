@@ -1640,6 +1640,9 @@ class Desk:
         with self.trading.shown(account, reads, fill=fill, kept=kept, once=("userFillsByTime",)) as got:
             got["held"] = held
             try:
+                #: THE TOP BAR'S ORDERS (framing 88, C21) NAMED WITH THE VIEW'S FIRST READS: never a round of their own
+                if not fill and self.trading.enabled(account):
+                    self.trading.named(self.trading.bar_orders(account))
                 out = self.asset_view(coin, **asked)
                 #: THE ACCOUNT'S DEXES NOT ALL READ (`Unseen`; Codex adversarial re-pass on 9608f53a): the view drawn,
                 #: its position's gestures with it — the banner as it was

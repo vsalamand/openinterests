@@ -1631,6 +1631,26 @@ class Trading:
         got = got[2:] + (self._read(_books(account, found))() if found else [])
         return self._unprotected(got)
 
+    def bar_orders(self, account: str) -> list:
+        """THE ORDERS RESTING ON EACH OF PORTFOLIO'S DEXES, A POSITION HELD THERE OR NOT (framing 88, C21: « si j'ai un
+        ordre en attente sur Google […] un endroit rapide pour voir que j'en ai un »), read by `account_read` in its first
+        round beside the states — those the pause's own reads make not asked twice. A display's reads, never a check."""
+        from openinterests.app.trades import DEXES
+        have = {b.get("dex", "") for b in self.pause_reads(account) if b["type"] == "frontendOpenOrders"}
+        return [{"type": "frontendOpenOrders", "user": account, **_on(d)} for d in DEXES if d not in have]
+
+    def named(self, bodies: list) -> None:
+        """READS A VIEW WILL NEED, NAMED TO ITS PAGE WITH THE FIRST IT LACKS (`shown`; framing 88, C21: the top bar's
+        orders never a round of their own on an asset's first view): those not given nor kept added to what it is asked,
+        nothing raised — a view that lacks nothing else reads them where it needs them, as before."""
+        shown = getattr(self._tl, "shown", None)
+        if shown is None or shown["fill"]:
+            return
+        for b in bodies:
+            k = json.dumps(b, sort_keys=True)
+            if k not in shown["given"] and k not in shown["kept"] and b not in shown["wanted"]:
+                shown["wanted"].append(b)
+
     def account_read(self, account: str) -> dict:
         """THE ACCOUNT'S POSITIONS AND ITS AVAILABLE FOR ITS PAGES' TOP BAR AND AN ASSET'S POSITIONS TAB (framing 74, lot
         1): the pause's own reads (`pause_reads`, each dex's state; its orders where a position is held) — a display,
@@ -1638,18 +1658,11 @@ class Trading:
         the two reads this adds to a page of a session, once a minute). What its page draws (`app.account_bar.payload`).
         A read that fails raises, as `unprotected`'s."""
         from openinterests.app import account_bar
-        from openinterests.app.trades import DEXES
         from openinterests.execution import margin
-        bodies = self.pause_reads(account)
-        #: THE ORDERS RESTING ON EACH OF PORTFOLIO'S DEXES, A POSITION HELD THERE OR NOT (framing 88, C21: « si j'ai un
-        #: ordre en attente sur Google […] un endroit rapide pour voir que j'en ai un »): read in the first round, beside
-        #: the states — those the pause's reads already make not asked twice
-        have = {b.get("dex", "") for b in bodies if b["type"] == "frontendOpenOrders"}
-        early = [d for d in DEXES if d not in have]
+        bodies, orders = self.pause_reads(account), self.bar_orders(account)
         mode, spot, *got = self._read([margin.mode_query(account), {"type": "spotClearinghouseState", "user": account}]
-                                      + bodies + [{"type": "frontendOpenOrders", "user": account, **_on(d)}
-                                                  for d in early])()
-        got, early_got = got[:len(bodies)], dict(zip(early, got[len(bodies):]))
+                                      + bodies + orders)()
+        got, early_got = got[:len(bodies)], dict(zip((b.get("dex", "") for b in orders), got[len(bodies):]))
         if bodies[0]["type"] == "clearinghouseState":
             states = {b.get("dex", ""): st for b, st in zip(bodies, got)}
             held_on = [d for d, st in states.items() if any(D(str(r["position"]["szi"])) for r in _positions(st))]
@@ -1664,6 +1677,7 @@ class Trading:
         book += [o for x in early_got.values() for o in _orders(x)]
         #: AVAILABLE ON PORTFOLIO'S DEXES (`trades.DEXES`, and each the account trades here): Portfolio's figure, never a
         #: dex Portfolio does not read (its collateral perhaps not USDC, `NOT_USDC`)
+        from openinterests.app.trades import DEXES
         mine = self._state(account)
         own = set(DEXES) | set(mine.dexes())
         #: EACH LINE'S GESTURES AS THE RELAY WOULD TAKE THEM (framing 74, lot 3, `line_gestures`): the account's own
