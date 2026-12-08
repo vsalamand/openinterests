@@ -41,7 +41,9 @@ BUDGET = {
     #: RAISED BY THE MOCK-UPS V8C, BUILT AS VALIDATED: 613,927 — the page 130,839 (the RSI tile in each period, its
     #: settings dialog's style; +1.2 k), `lwc.js` 345,231 (the TPO's weekly sessions and Row size Auto, the settings
     #: dialog; +6.1 k, run only once chosen); no request added, the RSI tile's curve reading the chart's own candles
-    "bytes": 614_000,
+    #: RAISED BY THE REVIEWS OF 9661B0DF: 614,844 — the gauge's Profile mark and the Limit's tip beside the Stop, C14's
+    #: names in their own column, the RSI ticks at their width, the TPO's 60-minute balance (+0.9 k); no request added
+    "bytes": 615_000,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
