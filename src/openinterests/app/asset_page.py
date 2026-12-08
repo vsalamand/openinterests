@@ -2893,12 +2893,19 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .pna{position:absolute;z-index:3;right:90px;top:45%;color:var(--oi-sub);font-size:var(--oi-fs-sm);pointer-events:none}
 .mdc[data-t=rsi]{cursor:pointer}
 /* FRAMING 88, LOT 5: a tile opens its pane under the chart, marked while open (mock-ups v9b); a CVD Binance refused says
-   « Not available » as its pane; the chart's column scrolls when its panes make the chart taller than it */
+   « Not available » as its pane; on a computer the price keeps its height, each pane adds its own under it and the page
+   grows and scrolls, the terminal's fixed frame left while a pane is open (`.oipg`, `chart_indicators.oiP5Size`) */
 .mdc[role=button]{cursor:pointer}.mdc.sel,.mdc.sel.hot{background:var(--oi-raise);border-color:var(--oi-sub)}
 .mdc .p5na{display:none}.mdc.p5no .p5na{display:inline}.mdc.p5no .mdw,.mdc.p5no .mdp,.mdc.p5no .mds{display:none}
 .ohlc.p5lg{left:12px;max-width:calc(100% - 84px);font-family:'IBM Plex Sans',system-ui,sans-serif}
 .ohlc.p5lg .ilg{flex-wrap:wrap;row-gap:0;margin-top:0}.ohlc .ilg em.na{color:var(--oi-sub)}
-.tri .v6 .dchart.oipg{overflow-y:auto}.tri .v6 .dchart.oipg .chartcard{flex:none}.tri .v6 .dchart.oipg .chartbox{flex:none}
+@media (min-width:900px){
+ html:has(.page.tri.oipg),body:has(.page.tri.oipg){height:auto;overflow:visible}
+ .wrap:has(.page.tri.oipg){height:auto}.page.tri.oipg>div[data-net]{height:auto}.tri.oipg .v6{height:auto}
+ .tri.oipg .v6 .dgrid{height:auto;grid-template-rows:auto clamp(190px,30vh,250px)}
+ .tri.oipg .v6 .dchart .chartcard,.tri.oipg .v6 .dchart .chartbox{flex:none}
+ .tri.oipg .v6 .dside{position:sticky;top:67px;align-self:start;max-height:calc(100vh - 67px)}
+}
 /* FRAMING 88, LOT 4: the Long / Short Position tool, TradingView's (`chart_position_tool`; its colours set by its script) */
 .cpop .mgl{padding:6px 10px 2px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 .oipt{position:absolute;inset:0;z-index:5;pointer-events:none}.oipt [hidden]{display:none!important}

@@ -1014,7 +1014,7 @@ function oiTicks(c, xs) {
   ys = ys.filter(function (y) { return y !== null; });
   //: THE RSI PANE'S TICKS AT THEIR OWN WIDTH (the review of 9661b0df: « $1,000,000,050 », transparent, widened the axis
   //: by 40 px): its value as its scale writes it; the panes' of lot 5 the same (`oiBand`)
-  return xs.map(function (x) { var b = typeof oiBand === "function" ? oiBand(x) : null; if (b !== null) return b;
+  return xs.map(function (x) { var b = typeof oiBandTick === "function" ? oiBandTick(c, x) : null; if (b !== null) return b;
     var y = ys.length ? s.priceToCoordinate(x) : null;
     return y !== null && ys.some(function (v) { return Math.abs(v - y) < OI_LABEL_PX; }) ? "" : oiPrice(x); });
 }

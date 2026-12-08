@@ -94,8 +94,12 @@ def test_a_tile_opens_its_pane_at_the_chart_s_unit_which_follows_a_change_of_uni
     p, errors = _open(browser, srv, s.now_ms(), 1280, 900)
     #: NOTHING READ BEFORE A PANE IS OPENED
     assert p.oi_asked == []
+    price = p.evaluate(f"{C}.panes()[0].getHeight()")
     p.click('.mdin .mdc[data-t="pos"]')
     _drawn(p, "oi")
+    #: THE PANE ADDS ITS HEIGHT UNDER THE PRICE, WHICH KEEPS ITS OWN (v9b: the page grows)
+    p.wait_for_function(f"() => {C}.panes().length === 2 && {C}.panes()[1].getHeight() >= 120", timeout=5_000)
+    assert abs(p.evaluate(f"{C}.panes()[0].getHeight()") - price) <= 2, (price, p.evaluate(f"{C}.panes()[0].getHeight()"))
     first = p.evaluate(f"{C}.oiSeries.data()[0].time")
     assert p.oi_asked[-1] == ("4h", first * 1000)
     assert p.get_attribute('.mdin .mdc[data-t="pos"]', "aria-pressed") == "true"

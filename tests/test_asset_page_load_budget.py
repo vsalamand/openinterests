@@ -43,11 +43,11 @@ BUDGET = {
     #: dialog; +6.1 k, run only once chosen); no request added, the RSI tile's curve reading the chart's own candles
     #: RAISED BY THE REVIEWS OF 9661B0DF: 614,844 — the gauge's Profile mark and the Limit's tip beside the Stop, C14's
     #: names in their own column, the RSI ticks at their width, the TPO's 60-minute balance (+0.9 k); no request added
-    #: RAISED BY FRAMING 88, LOT 5: 627,812 (from 614,844) — `lwc.js` 358,517 (the four panes of Market data's tiles,
-    #: +20.5 k, run only once one is opened, less 8.2 k of the indicators' whole-line comments no longer sent: +12.3 k),
+    #: RAISED BY FRAMING 88, LOT 5: 628,958 (from 614,844) — `lwc.js` 359,663 (the four panes of Market data's tiles,
+    #: +21.6 k, run only once one is opened, less 8.2 k of the indicators' whole-line comments no longer sent: +13.4 k),
     #: the page 131,438 (the menu's group « Market data », four rows, and the panes' style, +0.7 k); no request added,
     #: nothing read before a pane is opened
-    "bytes": 628_000,
+    "bytes": 629_000,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the

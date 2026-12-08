@@ -64,9 +64,9 @@ MENU = (("vr", "Volume profile visible range", "VRVP", "Up/Down 70",
 #: pour le lot 5 »), under « Indicators » in the group « Market data », off by default: key, name, the legend's name, no
 #: input, the settings said, the tile that opens it (`market_data.TILES`)
 PANES = (("oi", "Open Interest", "Open Interest", "", "Source Hyperliquid · Candles at the chart's unit · USD", "pos"),
-         ("cvdp", "CVD Perps", "CVD Perps", "", "Source Binance USDⓈ-M · Cumulative from the first candle loaded · USD",
+         ("cvdp", "CVD Perps", "CVD Perps", "", "Source Binance USDⓈ-M · Cumulative from the first candle in view · USD",
           "prs"),
-         ("cvds", "CVD Spot", "CVD Spot", "", "Source Binance spot · Cumulative from the first candle loaded · USD", "cvs"),
+         ("cvds", "CVD Spot", "CVD Spot", "", "Source Binance spot · Cumulative from the first candle in view · USD", "cvs"),
          ("fund", "Funding", "Funding", "",
           "Source Hyperliquid · 15m and 1h the hourly rate · 4h, D and W the mean of the hours · %/h", "fund"))
 #: THE MOST PAGES ONE PANE READS (Binance: 1,000 spot or 1,500 perps klines a page; Hyperliquid: 500 funding hours)
@@ -399,6 +399,19 @@ function oiBand(x) { if (!(x >= OI_RSI_AT / 2)) return null;
   if (x < OI_BAND.oi - OI_BAND_W) return (x - OI_RSI_AT).toFixed(2);
   for (var k in OI_BAND) { var v = x - OI_BAND[k]; if (Math.abs(v) <= OI_BAND_W) return k === "fund" ? oiPct5(v / OI_FUND_X) : oiM5(v); }
   return null; }
+//: A PANE'S TICK UNDER ITS LABELS OR CUT AT ITS EDGE, LEFT BLANK (TradingView's; the price's own rule, `chart.oiTicks`):
+//: the last value's tag, the zero's « 0 », and half a label from the pane's top and bottom
+function oiBandTick(c, x) { var b = oiBand(x); if (b === null) return null;
+  for (var k in OI_BAND) { if (Math.abs(x - OI_BAND[k]) > OI_BAND_W) continue;
+    var s = c && c.oiPS && c.oiPS[k]; if (!s) return b;
+    try { var y = s.priceToCoordinate(x), h = s.getPane().getHeight(), d = s.data(), ys = [];
+      if (y === null) return b;
+      if (k !== "oi") ys.push(s.priceToCoordinate(OI_BAND[k]));
+      if (k !== "fund" && d.length) ys.push(s.priceToCoordinate(k === "oi" ? d[d.length - 1].close : d[d.length - 1].value));
+      if (y < 10 || y > h - 10 || ys.some(function (v) { return v !== null && Math.abs(v - y) < OI_LABEL_PX; })) return "";
+    } catch (e) {}
+    return b; }
+  return b; }
 function oiP5X(k) { return OI_P5.filter(function (x) { return x[0] === k; })[0]; }
 function oiUnit5(u) { return {86400: "D", 604800: "W"}[u] || oiTfName(u); }
 //: « since 18 Nov », « since 1 Dec 04:00 » under 4h, « since 12 Dec '24 » another year (TradingView's)
@@ -434,6 +447,8 @@ function oiP5Make(c, k, at) {
       return {priceRange: {minValue: Math.min(A, r.priceRange.minValue), maxValue: Math.max(A, r.priceRange.maxValue)}}; }}), at);
   if (k !== "oi") s.createPriceLine({price: A, color: "#787B86", lineWidth: 1, lineStyle: k === "fund" ? 2 : 1, axisLabelVisible: true,
     axisLabelColor: OI_SURFACE, axisLabelTextColor: "#B2B5BE", title: ""});
+  //: A MARGIN ABOVE AND BELOW, the legend's line kept clear, and no figure cut at the pane's edge (v9b's scales)
+  try { s.priceScale().applyOptions({scaleMargins: {top: .22, bottom: .1}, entireTextOnly: true}); } catch (e) {}
   (c.oiPS = c.oiPS || {})[k] = s; (c.oiPD = c.oiPD || {})[k] = null;
   if (!c.oiPX) { c.oiPX = 1; c.subscribeCrosshairMove(function (q) { oiP5Legs(c, q && q.time !== undefined ? q.time : null); });
     //: THE VIEW MOVED: the CVD from its new first candle, the hourly funding read further back when it needs to
@@ -447,13 +462,15 @@ function oiP5Drop(c, k) { var s = c.oiPS && c.oiPS[k];
   if (s) { try { c.removeSeries(s); } catch (e) {} delete c.oiPS[k]; }
   oiP5Clean(c);
   var l = c.oiEl && c.oiEl.querySelector('.p5lg[data-pk="' + k + '"]'); if (l) l.remove(); }
-//: THE PRICE KEEPS HALF THE CHART AT LEAST (v8c, C8): a pane alone 104 px, several 90 px each, the chart growing for them;
-//: a phone's pane 100 px under a price of 256 (v9b §1, measured: the time axis above the bottom tabs)
-function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), box = el && el.closest && el.closest(".dchart");
+//: THE PRICE KEEPS ITS HEIGHT, EACH PANE ADDS ITS OWN UNDER IT (v9b: 150 px on a computer, the RSI's too), the page
+//: growing and scrolling; a phone's pane 100 px under a price of 256 (v9b §1, measured: the time axis above the bottom tabs)
+var OI_P5_H = 150;
+function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), page = document.querySelector(".page.tri");
   if (!el) return;
-  el.style.height = ph && n ? "384px" : "";
-  el.style.minHeight = !ph && n > 1 ? (28 + 180 * n) + "px" : "";
-  if (box) box.classList.toggle("oipg", !ph && n > 1);
+  //: the price's own height, read with no pane under it (the frame's, kept while panes are open)
+  if (!el.oiH0 || !n || ph) { el.style.height = ""; el.style.minHeight = ""; if (page) page.classList.remove("oipg"); el.oiH0 = el.clientHeight || 0; }
+  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? (el.oiH0 + OI_P5_H * n) + "px" : "";
+  if (page) page.classList.toggle("oipg", !ph && n > 0);
   //: AND AGAIN AT EACH SIZE THE CHART TAKES (the library spreads a new height over every pane): the panes keep theirs
   if (!c.oiPRO && window.ResizeObserver) { c.oiPRO = new ResizeObserver(function () { requestAnimationFrame(function () { oiP5Hp(c); }); });
     c.oiPRO.observe(el); }
@@ -461,14 +478,18 @@ function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phon
 function oiP5Hp(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), ps;
   if ((window.oiCharts || []).indexOf(c) < 0) { if (c.oiPRO) c.oiPRO.disconnect(); return; }
   try { ps = c.panes(); } catch (e) { return; }
-  var hp = Math.floor(ph ? 100 : Math.min(n === 1 ? 104 : 90, ((el.clientHeight || 400) - 28) / 2 / Math.max(n, 1)));
+  var hp = ph ? 100 : OI_P5_H - 1;
   //: THE LIBRARY SHARES THE HEIGHT BY STRETCH FACTORS: the price the rest, each pane its own
   var all = ps.reduce(function (a, x) { return a + x.getHeight(); }, 0), i;
   if (ps.length > 1 && ps.some(function (x, j) { return j && Math.abs(x.getHeight() - hp) > 1; })) {
     if (ps[0].setStretchFactor) { ps[0].setStretchFactor(Math.max(1, all - hp * (ps.length - 1)));
       for (i = 1; i < ps.length; i++) ps[i].setStretchFactor(hp); }
     else for (i = 1; i < ps.length; i++) try { ps[i].setHeight(hp); } catch (e) {} }
-  requestAnimationFrame(function () { oiP5Legs(c, null); oiI3RsiLeg(c, null); }); }
+  //: THE LIBRARY'S MARK STAYS IN THE PRICE'S PANE, bottom left (v9b), never on the last pane where the library puts it
+  //: (lifted from the cell it lives in: moved out of it, the library could no longer remove it)
+  requestAnimationFrame(function () { oiP5Legs(c, null); oiI3RsiLeg(c, null);
+    try { var g = el.querySelector("#tv-attr-logo"), b0 = c.panes()[0].getHTMLElement().getBoundingClientRect().bottom;
+      if (g) { g.style.bottom = ""; if (c.panes().length > 1) g.style.bottom = (g.getBoundingClientRect().bottom - b0 + 20) + "px"; } } catch (e) {} }); }
 //: A PANE OPENED OR CLOSED: the panes laid again in their order, each read at the chart's unit
 function oiP5(c) {
   var want = oiP5Want(), had = c.oiPK || [], hid = oiI3Hid();
@@ -698,7 +719,7 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape" && OI
 function oiI3Tick(c) { if (c.oiRsi) oiI3RsiData(c); }
 window.oiInd3 = oiInd3; window.oiI3Count = oiI3Count; window.oiI3Legend = oiI3Legend; window.oiI3Tick = oiI3Tick;
 window.oiI3Menu = oiI3Menu; window.oiI3Set = oiI3Set; window.oiI3Dim = oiI3Dim; window.oiProfile = oiProfile; window.oiTpo = oiTpo; window.oiFine = oiFine;
-window.oiBand = oiBand; window.oiP5Tiles = oiP5Tiles;
+window.oiBand = oiBand; window.oiBandTick = oiBandTick; window.oiP5Tiles = oiP5Tiles;
 """ % {"units": _js_list(UNITS), "menu": _js_list(MENU), "rows": ROWS, "va": repr(VALUE_AREA), "fine": FINE_MAX,
        "panes": _js_list(PANES), "pages": PANE_PAGES,
        "rows_by": str(ROWS_BY).replace("'", '"'), "rows_min": ROWS_MIN, "rows_max": ROWS_MAX,
