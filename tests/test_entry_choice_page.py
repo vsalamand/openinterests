@@ -213,9 +213,13 @@ def test_no_two_names_on_the_chart_laid_over_each_other(site):
               oiNamed(c.oiEl, c, c.oiSeries, {named: ['Weekly · Previous low', 'Swing low · 28 Sep']
                 .map(t => ({kind: 'level', title: t, price: held.price, tf_s: 1e9}))}, 1);
               c.oiLayout();
-              return [...c.oiEl.querySelectorAll('.oiheld,.oinamed')].filter(x => !x.hidden).map(x => parseFloat(x.style.top))
-                .sort((a, b) => a - b); }""")
-            assert len(tops) == 3 and all(y - x >= 16 for x, y in zip(tops, tops[1:])), tops
+              return [...c.oiEl.querySelectorAll('.oiheld,.oinamed')].filter(x => !x.hidden).map(x => {
+                const r = x.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }); }""")
+            #: NEVER OVER EACH OTHER, wherever each column puts them (C14, framing 88: an order's name at the right edge,
+            #: a level's at the left): no two boxes intersect
+            over = [(a, b) for i, a in enumerate(tops) for b in tops[i + 1:]
+                    if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]]
+            assert len(tops) == 3 and not over, (tops, over)
         finally:
             b.close()
 

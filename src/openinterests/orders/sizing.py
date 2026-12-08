@@ -169,9 +169,9 @@ def _bounds(plan: dict, budget: dict, limit: D, stop: D) -> list:
     capital = allocated(plan)
     if capital is not None:
         sizes.append((capital / limit, BY_CAPITAL))
-    vol = plan.get("vol_1d")
-    if not budget.get("forced") and budget.get("daily_target_usd") and vol is not None and D(str(vol)) > 0:
-        sizes.append((D(str(budget["daily_target_usd"])) / (limit * D(str(vol))), BY_DAILY))
+    daily_vol = plan.get("vol_1d")
+    if not budget.get("forced") and budget.get("daily_target_usd") and daily_vol is not None and D(str(daily_vol)) > 0:
+        sizes.append((D(str(budget["daily_target_usd"])) / (limit * D(str(daily_vol))), BY_DAILY))
     return sizes
 
 
