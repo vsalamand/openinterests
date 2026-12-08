@@ -814,23 +814,6 @@ def _sized(q: D) -> str:
     return f"{q.normalize():f}"
 
 
-def _stop_mark(b: dict, held: D) -> str:
-    """WHAT THE EXCHANGE DOES NOT HOLD, and only that (§0septies.3; Vincent, 2026-11-08: « je ne veux pas la petite
-    checkbox », no orange message beside a price that holds): a stop covering the position says nothing — the field's
-    value is what holds; not resting, or covering a part, is said in amber (a loss not bounded is never silent)."""
-    own = [D(x) for x in b.get("stop_sizes") or ()]
-    if not own:
-        return '<em class="amb">not resting</em>'
-    covered = min(sum(own), held)
-    if covered < held:
-        return f'<em class="amb">{_sized(covered)} of {_sized(held)}</em>'
-    return ""
-
-
-def _target_mark(b: dict) -> str:
-    return "" if b.get("sale") else '<em class="amb">not resting</em>'
-
-
 def _block_position(state: dict) -> "tuple[str, list, str]":
     """THE BLOCK OF A POSITION, PARTLY FILLED OR WHOLE: its lines, its gestures, its last button. A gesture chosen and
     not sent (`pending`) shows what follows, marked, above its one press and the way back."""
@@ -846,7 +829,6 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     target = D(b["target"]) if b.get("target") else None
     mark = D(b["mark"]) if b.get("mark") else None
     own = [D(x) for x in b.get("stop_sizes") or ()]
-    covered = sum(own, D(0))
     #: THE RISK ENGAGED (§0octies): the quantity held to the stop that rests
     risk = size * abs(entry - stop) if stop is not None else None
     #: THE TRADE'S R (§0octies): the quantity held at its initial stop — while the limit fills, after a reduce; a stop
@@ -859,19 +841,12 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         from openinterests.app.market_page import r_text
         return "" if unit is None or unit <= 0 else r_text(x / unit)
 
-    def unbounded(q):
-        """No figure the exchange does not hold (independent review of C2): no stop resting, or one covering a part."""
-        if not own:
-            return '<em class="amb">no stop resting</em>'
-        if covered < q:
-            return f'<em class="amb">covers {_sized(covered)} of {_sized(q)}</em>'
-        return None
-
-    def to_stop(q, at, proposed=False):
-        if not proposed and unbounded(q):
-            return unbounded(q)
+    #: NO ORANGE WORD IN THE BLOCK (framing 88, C18, Vincent 2026-12-08: « ces messages orange-là à propos de mon stop
+    #: et de ma liquidation, et tout ce genre de messages, tu les enlèves »): each line its plain value — « not
+    #: resting », « N of M », « covers … », « after the full fill » said nowhere
+    def to_stop(q, at):
         if at is None:
-            return '<em class="amb">no stop resting</em>'
+            return DASH
         if mark is None:
             return ui.skeleton("span")                  # the price not read: unknown, never « no stop »
         x = sign * q * (at - mark)
@@ -890,13 +865,14 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
             v = v.replace("<span data-r></span>", f"<span data-r>{h(r_of(sign * size * (mark - entry)))}</span>")
         out += f'<div class="hr"><span>P&amp;L</span><b class="{pnl[3]}">{v}</b></div>'
     #: ITS FEES AND FUNDING APART, UNDER ITS P&L (D1, Vincent, 2026-11-13: « funding et frais restent séparés »;
-    #: independent review of 989672ec: nothing showed them here any more) — « unknown » while unread, never 0
+    #: independent review of 989672ec: nothing showed them here any more) — « — » while unread, never 0 nor « unknown »
+    #: (framing 88, C18)
     ff = rows_by.get("Fees · Funding")
     if ff:
         out += _hr("Fees · Funding", ff[1])
     if kind in ("stop", "reduce"):
         out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
-                f'{to_stop(new_size, new_stop, proposed=True)}</b></div>')
+                f'{to_stop(new_size, new_stop)}</b></div>')
     out += _hr("Entry", h(ui.price_text(entry)))
     #: SIGNED, FILLED IN PART (lot L3; UX-B1 09): its stop waits for the entry's end, its Target for the full fill — its
     #: stop and « Reduce » closed until then (lot L4, §6.3), its Target open to « Move target »
@@ -909,8 +885,8 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         out += _ehr("Stop", '<button type="button" class="set" data-menu="stop">Set stop<i>›</i></button>')
     else:
         #: ITS P&L AT THE STOP BESIDE IT, AS THE TICKET'S (framing 88, C17): the size held from its entry
-        out += _ehr("Stop", (_eb_("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH)
-                    + (" " + _stop_mark(b, size)).rstrip(), tip=AFTER_ENTRY if wait else "",
+        out += _ehr("Stop", _eb_("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH,
+                    tip=AFTER_ENTRY if wait else "",
                     hat=level_hat(size, entry, stop, short=short) if stop is not None else "")
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
@@ -918,16 +894,14 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         #: NONE ON A POSITION SIGNED HERE: « Set Target » (framing 74, §4.3), its price window
         none = ('<button type="button" class="set" data-menu="target">Set Target<i>›</i></button>'
                 if state.get("signed") and not wait else DASH)
-        out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else none)
-                    + ("" if target is None and none != DASH else
-                       (" " + ('<em class="amb">after the full fill</em>' if wait else _target_mark(b))).rstrip()),
+        out += _ehr("Target", _eb("target", target, h(ui.price_text(target))) if target is not None else none,
                     hat=level_hat(size, entry, target, short=short) if target is not None else "")
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
     if kind in ("stop", "reduce"):
         out += _chg_hr("Risk", _usd(new_risk) if new_risk is not None else "—", _usd(risk) if risk is not None else "—")
     else:
-        out += _hr("Risk", unbounded(size) or (h(_usd(risk)) if risk is not None else DASH))
+        out += _hr("Risk", h(_usd(risk)) if risk is not None else DASH)
     planned = f" of {_sized(D(part['qty']))}" if part else ""
     size_text = lambda q: f"{_sized(q)}{planned} {coin} · ${(q * entry).quantize(D(1)):,}"     # noqa: E731
     out += _chg_hr("Size", size_text(new_size), size_text(size) if kind == "reduce" else None)
@@ -1626,8 +1600,10 @@ window.oiSigned={start:function(){SIGNING=true;++gen;},
     setTimeout(function(){if(DRAWN!==ok)return;DRAWN=null;unknown(true);if(window.oiAccountUnread)window.oiAccountUnread();
       ok();},END_WAIT_MS);view();});}};
 function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Positions"],'+
-    '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){e.classList.toggle("oi-view",on);
-    if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});
+    '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){
+    //: NEVER DARKENED NOR BLURRED (framing 88, C18, Vincent 2026-12-08: « Ça doit rester tel quel. Quand le trading
+    //: revient, ça sera actif tout seul »): as last drawn, its gestures held (`inert`) until a view is drawn
+    if(on)e.setAttribute("inert","");else e.removeAttribute("inert");});
   if(window.oiPriceWindow)oiPriceWindow.check();}
 function drawn(){FAILS=0;if(window.oiPriceWindow)oiPriceWindow.check();if(STALE)unknown(false);if(PROP&&PROP.view)unpropose();if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
 //: A FAILED VIEW ASKED AGAIN LATER AND LATER (Testnet session of 2026-11-23: every 2 s while a gesture's end waited —

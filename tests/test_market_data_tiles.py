@@ -16,7 +16,7 @@ def _facts(**over) -> dict:
          "volume_usd": {"24h": D("50000000")}, "volume_change": {"24h": D("12.5")},
          "volume_spot": {"24h": D("8000000")}, "spot_volume_change": {"24h": D("-20")},
          "spot_cvd": {"24h": D("-1500000")}, "spot_cvd_pct": {"24h": D("-18.75")},
-         "cvd_perps": {"24h": D("3000000")}, "cvd_perps_pct": {"24h": D("6")},
+         "cvd_perps": {"24h": D("3000000")}, "cvd_perps_pct": {"24h": D("6")}, "cvd_perps_volume": {"24h": D("50000000")},
          "oi_change": {"24h": D("3.2")}, "volatility": {"1D": D("4.1")}, "volatility_x": {"90d": D("1.6")},
          "rsi": {"1h": D("55"), "4h": D("61"), "1D": D("48"), "1W": D("52")}, "rsi_div": {"1h": 0}}
     f.update(over)
@@ -132,12 +132,46 @@ def _pill(html: str, tile: str, period: str = "24h"):
 
 def test_c9_the_oi_pill_says_coinglass_s_quadrant_its_side_never_the_price_s_alone():
     """Vincent, 2026-12-08: « OI falling as price rises » green while the OI falls. The word says the side: New longs
-    and New shorts in full green and red; Short covering and Long liquidation, money leaving, softened."""
-    for oi, px, words, colour in (("3.2", "1.5", "New longs", ["pos"]), ("-3.2", "1.5", "Short covering", ["pos", "soft"]),
-                                  ("3.2", "-1.5", "New shorts", ["neg"]), ("-3.2", "-1.5", "Long liquidation", ["neg", "soft"]),
-                                  ("1.9", "1.5", "Positioning steady", []), ("3.2", "0", "OI rising", [])):
-        html = market_data.column("AVAX", _facts(oi_change={"24h": D(oi)}, price_change={"24h": D(px)}))
+    and New shorts in full green and red; Short covering and Long liquidation, money leaving, softened — each with CVD
+    Perps on its side (C19)."""
+    for oi, px, perps, words, colour in (("3.2", "1.5", "6", "New longs", ["pos"]),
+                                         ("-3.2", "1.5", "6", "Short covering", ["pos", "soft"]),
+                                         ("3.2", "-1.5", "-6", "New shorts", ["neg"]),
+                                         ("-3.2", "-1.5", "-6", "Long liquidation", ["neg", "soft"]),
+                                         ("1.9", "1.5", "6", "Positioning steady", []),
+                                         ("3.2", "0", "6", "New positions", [])):
+        html = market_data.column("AVAX", _facts(oi_change={"24h": D(oi)}, price_change={"24h": D(px)},
+                                                 cvd_perps_pct={"24h": D(perps)}))
         assert _pill(html, "pos") == (words, colour), (oi, px)
+
+
+#: THE OI BADGE'S TABLE (framing 88, C19): OI %, price %, CVD Perps %, its Binance volume → the words, the side
+C19 = ((("7.8", "2.1", "-4", "50000000"), ("New positions", None)),        # META xyz, 2026-12-08: perps selling
+       (("7.8", "2.1", "4", "50000000"), ("New longs", "pos")),
+       (("7.8", "-2.1", "-4", "50000000"), ("New shorts", "neg")),
+       (("7.8", "-2.1", "4", "50000000"), ("New positions", None)),
+       (("7.8", "2.1", "1", "50000000"), ("New positions", None)),          # no clear pressure
+       (("7.8", "2.1", "4", "900000"), ("New positions", None)),            # a thin contract: under the spot's floor
+       (("7.8", "2.1", "4", None), ("New positions", None)),                # its volume not read
+       (("7.8", "0", "4", "50000000"), ("New positions", None)),            # the price flat
+       (("7.8", None, "4", "50000000"), ("New positions", None)),           # the price not read
+       (("-7.8", "-2.1", "-4", "50000000"), ("Long liquidation", "neg soft")),
+       (("-7.8", "2.1", "4", "50000000"), ("Short covering", "pos soft")),
+       (("-7.8", "2.1", "-4", "50000000"), ("Positions closing", None)),
+       (("-7.8", "0", "-4", "50000000"), ("Positions closing", None)),
+       (("1.9", "2.1", "4", "50000000"), ("Positioning steady", None)))
+
+
+def test_c19_the_oi_badge_names_a_side_only_with_the_perps_flow_on_it():
+    for (oi, px, perps, vol), (words, side) in C19:
+        f = _facts(oi_change={"24h": D(oi)}, price_change={} if px is None else {"24h": D(px)},
+                   cvd_perps_pct={"24h": D(perps)}, cvd_perps_volume={} if vol is None else {"24h": D(vol)})
+        got = readings.oi_quadrant(f, "24h")
+        assert (got["words"], got.get("side")) == (words, side), (oi, px, perps, vol)
+    #: THE CVD PERPS TILE UNDER THE FLOOR: the spot tile's words for its own, the perps named, not read
+    got = readings.perps_pressure(_facts(cvd_perps_volume={"24h": D("900000")}), "24h")
+    assert (got["words"], got["read"]) == ("Perps volume too thin to read", False)
+    assert readings.spot_pressure(_facts(volume_spot={"24h": D("900000")}), "24h")["words"] == readings.THIN_SPOT
     #: THE PERIOD'S PRICE CHANGE AT THE HEAD OF THE OI TILE (§4: « OI % · 4h · Price +2.0% »), the figure the line reads
     html = market_data.column("AVAX", _facts(oi_change={"24h": D("3.2")}, price_change={"24h": D("1.5")}))
     assert "Price +1.5%" in _shown(_tile(html, "pos"))
@@ -176,6 +210,7 @@ SCENES = (((2.2, 2.4, -2.7, 3.0, 25.91, 100.52), ("Spot-backed rally, perps sell
 def _scene(p, o, perps, spot, vx, svx, w="4h", **over) -> dict:
     f = _facts(price_change={w: D(str(p))}, oi_change={w: D(str(o))}, cvd_perps_pct={w: D(str(perps))},
                spot_cvd_pct={w: D(str(spot))}, volume_spot={w: D("13500000")}, volume_x={w: D(str(vx))},
+               cvd_perps_volume={w: D("13500000")},
                spot_volume_x={} if svx is None else {w: D(str(svx))}, cvd_perps={w: D("1")}, spot_cvd={w: D("1")})
     f.update(over)
     return f
@@ -191,6 +226,12 @@ def test_c11_the_combined_line_reads_the_oi_quadrant_and_who_carries_it_never_ag
         "Crowded longs: funding high, spot selling"
     assert readings.combined(_scene(-2, 3, 0, 3, 1, 1, funding=-hot), "4h")["words"] == \
         "Crowded shorts: funding negative, spot buying"
+    #: NEVER AGAINST THE CVD PERPS TILE (framing 88, C19): crowded longs while the perps sell, crowded shorts while
+    #: they buy — said not
+    assert readings.combined(_scene(2, 3, -4, -3, 1, 1, funding=hot), "4h") is None
+    assert readings.combined(_scene(-2, 3, 4, 3, 1, 1, funding=-hot), "4h") is None
+    #: THE PERPS FLOW UNDER ITS FLOOR: no line read on it
+    assert readings.combined(_scene(2, 3, 4, 3, 1, 1, cvd_perps_volume={"4h": D("900000")}), "4h") is None
     #: NO LINE WITHOUT ITS INPUTS: the spot under its floor, a CVD missing, the price flat
     assert readings.combined(_scene(2, 3, 0, 3, 1, 1, volume_spot={"4h": D("900000")}), "4h") is None
     assert readings.combined(_scene(2, 3, 0, 3, 1, 1, cvd_perps_pct={}), "4h") is None

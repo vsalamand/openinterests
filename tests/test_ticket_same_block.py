@@ -104,6 +104,31 @@ def test_a_position_s_stop_and_target_say_their_p_and_l_as_the_ticket_s():
     assert '<em class="hat neg">−$1.44</em>' in out and '<em class="hat pos">+$4.56</em>' in out
 
 
+@pytest.mark.parametrize("cover", (["3599"], [], ["18540"]), ids=("part", "none", "whole"))
+def test_no_orange_word_in_the_position_each_line_its_plain_value(cover):
+    """Framing 88, C18 (Vincent, 2026-12-08, ENA: « 3599 of 18540 » beside the Stop, « covers 3599 of 18540 » on Risk —
+    « ces messages orange-là […] tu les enlèves »): the Stop its P&L and its price, the Target the same, Risk its
+    amount, whatever covers the position; no amber word in the block."""
+    state = {"coin": "ENA", "panel": "filled", "trade": {"direction": "long"},
+             "held": {"held": {"entry": "0.09", "size": "18540", "risk": "185.4"}, "rows": [],
+                      "block": {"stop": "0.08", "target": "0.1", "mark": "0.091", "stop_sizes": cover, "sale": False,
+                                "leverage": 5}}}
+    out, _acts, _last = asset_page._block_position(state)
+    got = rows(out)
+    assert 'class="amb"' not in out and "of 18540" not in out and "resting" not in out, out
+    assert (got["Stop"], got["Target"], got["Risk"]) == ("−$185.40 $0.080000", "+$185.40 $0.10000", "$185.40"), got
+    #: A MOVE OF THE STOP REVIEWED: « To the stop » its figure, never « no stop resting »
+    state["pending"] = {"kind": "stop", "value": "0.085", "refused": None, "estimates": []}
+    out, _acts, _last = asset_page._block_position(state)
+    assert 'class="amb"' not in out and "To the stop" in out
+
+
+def test_fees_and_funding_unread_say_a_dash_never_unknown():
+    import inspect
+    from openinterests.app import trade_view
+    assert '"unknown"' not in inspect.getsource(trade_view)
+
+
 # -- the journey in a real browser: the signed stack over Hyperliquid's double ----------------------------------------
 
 from tests.test_asset_page import browser  # noqa: E402,F401 — the browser fixture

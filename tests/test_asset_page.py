@@ -746,9 +746,10 @@ def test_the_block_says_what_the_exchange_holds_for_each_protection(tmp_path, sd
     st["held"]["block"]["sale"] = False
     t = text(asset_page.panel(st))
     #: ITS P&L AT THE TARGET BEFORE ITS PRICE (framing 88, C17): 250 × (12 − 10.2)
-    assert "Target +$450.00 $12.000 not resting" in t, t
+    #: NO ORANGE WORD (framing 88, C18, Vincent 2026-12-08: « ces messages orange-là […] tu les enlèves »)
+    assert "Target +$450.00 $12.000 RR" in t and "not resting" not in t, t
     st["held"]["block"]["stop_sizes"] = ["100"]
-    assert "Stop −$50.00 $10.000 100 of 250 " in text(asset_page.panel(st)) and "✓" not in text(asset_page.panel(st))
+    assert "Stop −$50.00 $10.000 Target" in text(asset_page.panel(st)) and "✓" not in text(asset_page.panel(st))
     #: covered whole by two orders (the entry's attached stop beside the trader's own): nothing said — the field's
     #: value is what holds (Vincent, 2026-11-08: no orange message, no checkbox)
     st["held"]["block"]["stop_sizes"], st["held"]["block"]["attached_sizes"] = ["250"], ["100"]
@@ -760,10 +761,10 @@ def test_the_block_says_what_the_exchange_holds_for_each_protection(tmp_path, sd
     assert "−$62.50 · −1.3R" in text(asset_page.panel(st))
 
 
-def test_no_loss_figure_the_exchange_does_not_hold(tmp_path, sdk_types):
-    """Independent review of C2 (BLOCKER, IMPORTANT): without a stop resting, or with one covering a part, the block
-    computed To the stop and Risk for the whole size — a bounded loss that did not exist; a price not read was said
-    « no stop resting ». Now: no stop, said; a part covered, said; a price not read, the placeholder."""
+def test_risk_is_its_plain_amount_whatever_covers_the_position(tmp_path, sdk_types):
+    """Framing 88, C18 (Vincent, 2026-12-08: « ces messages orange-là à propos de mon stop […] tu les enlèves »),
+    replacing the independent review of C2's « no stop resting » / « covers N of M »: Risk its amount, size × distance
+    to the stop, whatever rests; a price not read, the placeholder."""
     from openinterests.app import asset_page
     s = scene(tmp_path)
     _confirmed(s)
@@ -771,10 +772,10 @@ def test_no_loss_figure_the_exchange_does_not_hold(tmp_path, sdk_types):
     st = s.desk.asset("AVAX")
     st["held"]["block"]["stop_sizes"] = []
     t = text(asset_page.panel(st))
-    assert "To the stop" not in t and "Risk no stop resting" in t and "−$" not in t.split("Entry")[0], t
+    assert "To the stop" not in t and "Risk $50.00" in t and "resting" not in t, t
     st["held"]["block"]["stop_sizes"] = ["100"]
     t = text(asset_page.panel(st))
-    assert "To the stop" not in t and "Risk covers 100 of 250" in t, t
+    assert "To the stop" not in t and "Risk $50.00" in t and "covers" not in t, t
     st["held"]["block"]["stop_sizes"] = ["250"]
     st["held"]["block"]["mark"] = None
     panel = asset_page.panel(st)

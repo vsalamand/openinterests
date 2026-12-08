@@ -78,13 +78,13 @@ def test_an_open_position_s_p_and_l_is_hyperliquid_s_unrealized_its_fees_and_fun
     assert "data-carry" not in html                     # the live P&L is the unrealized one too
 
 
-def test_an_open_position_without_its_fees_read_says_unknown():
+def test_an_open_position_without_its_fees_read_says_a_dash():
     from openinterests.app import market_page as market
     f = io()
     pos, hl = _open(f)
     net = market.provisional_net(pos, hl, [{"intent": "open", "oid": 9}], {})
     t = text(trade_view.position_card(f, pos, hl, [], net))
-    assert t[t.index("Fees · Funding") + 1] == "unknown" and "data-carry" not in trade_view.position_card(
+    assert t[t.index("Fees · Funding") + 1] == "—" and "data-carry" not in trade_view.position_card(
         f, pos, hl, [], net)
 
 
@@ -108,4 +108,4 @@ def test_a_closed_trade_shows_its_net_and_its_parts():
 
 def test_a_closed_trade_without_its_funding_has_no_net():
     t = _closed({"pnl_usd": D("-1.81"), "fees_usd": D("0.0564"), "funding_usd": None, "net_usd": None, "r_net": None})
-    assert t[t.index("Net"):t.index("Entry")] == ["Net", "—", "Fills · Fees · Funding", "−$1.75 · −$0.06 · unknown"]
+    assert t[t.index("Net"):t.index("Entry")] == ["Net", "—", "Fills · Fees · Funding", "−$1.75 · −$0.06 · —"]

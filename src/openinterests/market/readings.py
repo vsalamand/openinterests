@@ -434,18 +434,30 @@ QUADRANTS = {(True, True): ("New longs", "pos"), (True, False): ("Short covering
              (False, True): ("New shorts", "neg"), (False, False): ("Long liquidation", "neg soft")}
 
 
+#: THE OI MOVING, NO SIDE NAMED (framing 88, C19): money entering or leaving, who it is not read
+NEW_POSITIONS, POSITIONS_CLOSING = "New positions", "Positions closing"
+
+
 def oi_quadrant(f: dict, window: str) -> dict:
     """THE OI TILE'S PILL: `positioning`'s threshold (`OI_MOVE`) and Coinglass's quadrant of the period's price and open
-    interest (`QUADRANTS`), its colour in `side`; under 2 % « Positioning steady »; a flat or unread price « OI rising »
-    or « OI falling », no side."""
+    interest (`QUADRANTS`), its colour in `side`; under 2 % « Positioning steady ». A SIDE NAMED ONLY WHEN THE PERPS'
+    FLOW CARRIES IT (framing 88, C19, Vincent 2026-12-08, META xyz: « New longs » beside « Perps selling » — « soyons
+    pragmatiques : il faut changer »): the OI rising, « New longs » with the price up AND CVD Perps buying, « New
+    shorts » with the price down AND CVD Perps selling; falling, « Long liquidation » with the price down AND CVD Perps
+    selling, « Short covering » with the price up AND CVD Perps buying; else — the price flat or unread, CVD Perps
+    without a clear side or not read (`perps_pressure`, its volume under the floor among them) — « New positions » or
+    « Positions closing », no side. THE BADGE NEVER NAMES A SIDE A TILE SHOWN CONTRADICTS; the flow is Binance's, the
+    OI Hyperliquid's."""
     oi, px = _at(f, "oi_change", window), _at(f, "price_change", window)
     if oi is None:
         return said(NOT_AVAILABLE, NA)
     if abs(oi) < OI_MOVE:
         return said("Positioning steady", USUAL)
-    if px is None or px == 0:
-        return said("OI rising" if oi > 0 else "OI falling", HOT)
-    words, colour = QUADRANTS[(px > 0, oi > 0)]
+    ps = _pressure_of(perps_pressure(f, window))
+    up = None if px is None or px == 0 else px > 0
+    if up is None or ps is None or ps != (1 if up else -1):
+        return said(NEW_POSITIONS if oi > 0 else POSITIONS_CLOSING, HOT)
+    words, colour = QUADRANTS[(up, oi > 0)]
     return dict(said(words, HOT), side=colour)
 
 
@@ -478,7 +490,8 @@ def combined(f: dict, window: str) -> "dict | None":
         return "spot buying" if s == 1 else "spot selling" if s == -1 else "spot not following"
     words, side = None, ""
     if p > 0 and o > 0:                                         # New longs
-        if rate is not None and rate >= hot and ss == -1:
+        #: NEVER « CROWDED LONGS » WHILE THE PERPS SELL (framing 88, C19): the tile beside it says otherwise
+        if rate is not None and rate >= hot and ss == -1 and ps != -1:
             words, side = "Crowded longs: funding high, spot selling", "neg"
         elif ss == 1:
             words = "Spot-backed rally" + (", perps buying too" if ps == 1 else ", perps selling" if ps == -1 else "")
@@ -489,7 +502,7 @@ def combined(f: dict, window: str) -> "dict | None":
         if ps == 1:
             words, side = f"Short covering rally: perps buying back, {spot(ss)}", "pos" if ss == 1 and backed else ""
     elif o > 0:                                                 # New shorts
-        if rate is not None and rate <= -hot and ss == 1:
+        if rate is not None and rate <= -hot and ss == 1 and ps != 1:
             words, side = "Crowded shorts: funding negative, spot buying", "pos"
         elif ss == -1:
             words = "Spot-backed drop" + (", perps selling too" if ps == -1 else ", perps buying" if ps == 1 else "")
@@ -526,9 +539,19 @@ def spot_pressure(f: dict, window: str, *, spot=None, spot_volume=None) -> dict:
     return _one_side(None if vs is None else s, "Spot")
 
 
+#: A PERPS FLOW TOO THIN TO SAY A SIDE (framing 88, C19): the spot's words for its own floor, the perps named
+THIN_PERPS = "Perps volume too thin to read"
+
+
 def perps_pressure(f: dict, window: str) -> dict:
-    """CVD PERPS: `pressure`'s perps half — Binance USDⓈ-M's CVD share of its own volume."""
-    return _one_side(_at(f, "cvd_perps_pct", window), "Perps")
+    """CVD PERPS: `pressure`'s perps half — Binance USDⓈ-M's CVD share of its own volume. READ ONLY FROM THE SPOT'S
+    FLOOR (framing 88, C19: `SPOT_FLOOR`, the same value, on Binance USDⓈ-M's volume of the period,
+    `cvd_perps_volume`): under it « Perps volume too thin to read », not read — the OI's badge and the combined line
+    name no side on it; its volume not read, « Not available »."""
+    vp = _at(f, "cvd_perps_volume", window)
+    if vp is not None and vp < spot_floor():
+        return said(THIN_PERPS, USUAL, read=False)
+    return _one_side(None if vp is None else _at(f, "cvd_perps_pct", window), "Perps")
 
 
 def funding(f: dict) -> dict:

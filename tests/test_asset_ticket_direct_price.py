@@ -670,23 +670,39 @@ def test_a_position_s_stop_from_its_positions_row_opens_the_ticket_s_editor_anot
     p.close()
 
 
-def test_the_account_not_read_is_said_by_the_alert_banner_gone_at_the_next_read(browser):
-    """Arbitration 4 as drawn: the account not read is a state that lasts — the amber banner under the top bar, in the
-    product's words (`ACCOUNT_UNREAD`), no action; a price being typed keeps its draft, its Confirm greyed without a
-    word (rule 9); the first account drawn takes the banner away."""
-    from openinterests.app import asset_page
-    p, data = _open(browser, 1280, 800)
-    assert p.evaluate("document.getElementById('oiunread')") is None
+#: WHAT A READER SEES OF THE PAGE: the position's block and the Positions list, their text and whether anything is
+#: darkened or blurred; any banner
+SEEN = """() => {const P=document.querySelector('#oiprep'),L=document.querySelector('.bpanel[data-panel="Positions"]');
+  const dim=e=>{for(let x=e;x;x=x.parentElement){const s=getComputedStyle(x);if(s.filter!=='none'||parseFloat(s.opacity)<1)return true;}return false;};
+  return {block:P.innerText,list:L.innerText,dim:dim(P)||dim(L)||[...P.querySelectorAll('.hr b')].some(dim),
+    banner:!!document.querySelector('#oiunread,.abnr')};}"""
+
+
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [1280, 400])
+def test_the_account_not_read_leaves_the_page_as_it_stood_and_the_next_read_draws_it(browser, width):
+    """Framing 88, C18 (Vincent, 2026-12-08, on Mainnet, ENA, while the services restarted: « je veux pas qu'on affiche
+    ça » ; « c'est pas OK de rendre toute la page black ou floutée. Ça doit rester tel quel. Quand le trading revient, ça
+    sera actif tout seul »): a read that fails — no banner, nothing darkened nor blurred, the position and the Positions
+    list as last drawn; a price being typed keeps its draft, its Confirm held (the server judges every order as before).
+    The next read draws the page again by itself."""
+    p, data = _open(browser, width, 800)
     p.locator('#oiprep [data-menu=stop]').click()
     p.keyboard.type("0.0802")
+    p.wait_for_timeout(300)
+    before = p.evaluate(SEEN)
+    assert not before["dim"] and not before["banner"], before
     _read(p, True, data)
-    got = p.evaluate("""() => {const b=document.getElementById('oiunread');return b&&{text:b.innerText,after:b.previousElementSibling.classList.contains('top'),
-      buttons:b.querySelectorAll('button').length,colour:getComputedStyle(b).color};}""")
-    assert got == {"text": asset_page.ACCOUNT_UNREAD, "after": True, "buttons": 0, "colour": "rgb(240, 169, 59)"}, got
+    got = p.evaluate(SEEN)
+    assert got == before, got
     e = p.evaluate(ED)
     assert e["value"] == "0.0802" and e["go"] and e["hold"] is None
+    p.keyboard.press("Escape")
+    #: THE NEXT READ, A FIGURE CHANGED SINCE: drawn
+    data["view"] = dict(data["view"], panel=data["view"]["panel"].replace("3909", "3910"))
     _read(p, False, data)
-    assert p.evaluate("document.getElementById('oiunread')") is None and not p.evaluate(ED)["go"]
+    got = p.evaluate(SEEN)
+    assert "3910" in got["block"] and not got["dim"] and not got["banner"], got
     p.close()
 
 

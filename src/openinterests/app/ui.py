@@ -1245,11 +1245,14 @@ function pfTab(a){var pp=document.querySelector('.posx>[data-ptab="pos"]');if(!p
   pp.innerHTML=a.tab||'<div class="empty">No position</div>';pp.classList.add("oipf");if(out)out.hidden=true;
   if(b){if(a.n){if(!c){c=document.createElement("em");b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}}
 window.oiPfDraw=function(){if(LASTA!==undefined)pfTab(LASTA);if(UNREAD)grey(true);};
-function grey(on){[].forEach.call(document.querySelectorAll(SURF),function(e){e.classList.toggle("oi-view",on);
-  if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});}
+//: NOTHING DARKENED NOR BLURRED (framing 88, C18, Vincent 2026-12-08: « c'est pas OK de rendre toute la page black ou
+//: floutée. Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul »): the lines as last drawn,
+//: their gestures held (`inert`) until a read is drawn — the server judges every order as before
+function grey(on){[].forEach.call(document.querySelectorAll(SURF),function(e){
+  if(on)e.setAttribute("inert","");else e.removeAttribute("inert");});}
 //: A LINE'S GESTURE STILL OFFERED: its market's line drawn, readable, its button there and not greyed
 function offered(coin,g){return [].some.call(document.querySelectorAll(".apr[data-coin],.apc[data-coin]"),function(L){
-  return L.dataset.coin===coin&&!L.closest(".oi-view")&&(!g||!!L.querySelector('[data-lg="'+g+'"]:not([disabled])'));});}
+  return L.dataset.coin===coin&&!L.closest(".oi-view,[inert]")&&(!g||!!L.querySelector('[data-lg="'+g+'"]:not([disabled])'));});}
 //: A LINE'S PRICE WINDOW NEVER CLOSED BY A READ (Vincent, 2026-12-06: « focus et brouillon stables même si lecture
 //: compte échoue »; the audit of 071404ba: `view.catch → oiAccountUnread → grey → lines → close` destroyed the window
 //: and the price typed): it reads what it acts on again (`price_window`, `check`; its context's `state`) — the account
@@ -1258,18 +1261,9 @@ function lines(){var W0=window.oiPriceWindow,m=W0&&W0.current();
   if(m&&m.hasAttribute("data-line"))W0.check();
   [].forEach.call(document.querySelectorAll(".wz[data-line]"),function(w){
     if(!offered(w.getAttribute("data-line"),w.getAttribute("data-lg")))w.remove();});}
-//: THE ACCOUNT NOT READ, SAID BY THE ALERT BANNER (DESIGN-SYSTEM.md, rule 7: a state that lasts; mock-up
-//: 1796555864-7b22, arbitration 4, GO of 2026-12-06): one amber line under the top bar, in the product's words
-//: (`asset_page.ACCOUNT_UNREAD`), no action — the page reads again by itself; gone at the first account drawn. The
-//: gestures on figures not known greyed as before, a price typed kept, its Confirm greyed without a word (rule 9)
-function banner(on){var b=document.getElementById("oiunread");if(!on){if(b)b.remove();return;}if(b)return;
-  var t=document.querySelector(".wrap>.top")||document.querySelector(".top");if(!t)return;
-  //: THE WAY BACK KEPT ON THE TOP LINE (Vincent, 2026-10-20): a detail page's back button follows the bar, lifted onto
-  //: it (`margin-top:-48px`, the same selector) from the head of its content; the banner goes after it, never between
-  t=document.querySelector("body.detail :not(.brow)>.backbtn")||t;
-  b=document.createElement("div");b.id="oiunread";b.className="abnr";b.setAttribute("role","status");
-  b.innerHTML="<span>The account could not be read</span>";t.insertAdjacentElement("afterend",b);}
-window.oiAccountUnread=function(){if(FROZEN)return;UNREAD=true;grey(true);banner(true);lines();};
+//: THE ACCOUNT NOT READ: NO BANNER (framing 88, C18: « je veux pas qu'on affiche ça »), the page as it stood; it reads
+//: again by itself
+window.oiAccountUnread=function(){if(FROZEN)return;UNREAD=true;grey(true);lines();};
 window.oiAccountFreeze=function(on){FROZEN=!!on;if(on)++NS;};
 function read(fresh){var n=++NS;return window.oiOwnRead("/api/orders/nostop"+(fresh?"?fresh=1":""),{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
   .then(function(j){if(n!==NS)return false;if(j&&j.account!==undefined){window.oiAccountDraw(j.account);return true;}
@@ -1288,7 +1282,7 @@ window.oiNoStopDraw=function(){++NS;};
 window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector(".top [data-oi-acc]");
   //: AN ACCOUNT NOT TRADING HERE (none enabled, its agent expired): no bar, the page's title back on a phone
   if(a===null){if(s){s.hidden=true;s.innerHTML="";}document.documentElement.classList.remove("oi-acc");
-    var q=document.querySelector('.cpop[data-of="oipos"]');if(q&&window.oiUI)window.oiUI.close();pfTab(null);UNREAD=false;grey(false);banner(false);
+    var q=document.querySelector('.cpop[data-of="oipos"]');if(q&&window.oiUI)window.oiUI.close();pfTab(null);UNREAD=false;grey(false);
     lines();return;}
   if(!a||typeof a.bar!=="string")return;
   //: A LINE'S MENU OPEN, OPEN AGAIN ON ITS LINE DRAWN AGAIN (CI run 46265812140: drawn again under the press, it closed)
@@ -1306,7 +1300,7 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
     if(a.n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}
   if(OPEN.length)[].forEach.call(document.querySelectorAll(".apr[data-coin],.apc[data-coin]"),function(L){
     var m=L.querySelector("details.lgm");if(m&&OPEN.indexOf(MK(L))>=0)m.open=true;});
-  UNREAD=false;grey(false);banner(false);lines();};
+  UNREAD=false;grey(false);lines();};
 //: THE LIST OPENED: read at once — greyed meanwhile if its last read failed —, then every LIST_MS while it stays open
 document.addEventListener("click",function(e){if(!(e.target.closest&&e.target.closest('[data-sheet="oipos"]')))return;
   setTimeout(function(){if(!document.querySelector('.cpop[data-of="oipos"]'))return;if(UNREAD)grey(true);window.oiAccountRead();},0);});
