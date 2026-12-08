@@ -69,10 +69,34 @@ def test_the_tool_s_leverage_is_the_ticket_s_capped_by_the_stop_and_the_market_s
     got, fig = s.desk.tool_size("AVAX", given), _ticket(s, given)
     top = s.desk._max_leverage("AVAX")
     assert top and got["lev"] == fig["lev"] == min(mg.leverage(D("10.2"), D("10.07"), top, short=False), top)
-    #: A STOP SO CLOSE THAT THE MARKET'S MAXIMUM CAPS THE LEVERAGE: the cap the ticket's, the size still the risk's
+    #: A STOP SO CLOSE THAT THE MARKET'S MAXIMUM CAPS THE LEVERAGE: the cap the ticket's
     near = {"direction": "long", "entry": "10.2", "stop": "10.19", "target": "12"}
-    got, fig = s.desk.tool_size("AVAX", near), _ticket(s, near)
-    assert got["lev"] == fig["lev"] == top and got["qty"] == fig.get("qty")
+    assert s.desk.tool_size("AVAX", near)["lev"] == top
+
+
+def test_a_size_the_ticket_refuses_is_said_in_its_words_and_prepare_writes_nothing(tmp_path, sdk_types):
+    """B1 (reviews of b577f428): a stop so close that the position passes the free margin — the ticket's own refusal,
+    never a size; « Prepare » sent all the same writes nothing (the desk judges the tool's size again)."""
+    near = {"direction": "long", "kind": "limit", "entry": "10.2", "stop": "10.19", "target": "12"}
+    #: THE TICKET'S VERDICT ON THAT PREPARATION, WRITTEN AS THE TRADER WOULD TYPE IT
+    t = scene(tmp_path / "ticket")
+    t.desk.prepare("AVAX", near)
+    said = t.desk.asset("AVAX")["why"]
+    assert said and "does not cover" in said
+    s = scene(tmp_path / "tool")
+    got = s.desk.tool_size("AVAX", near)
+    assert got["ok"] and got["qty"] is None and got["risk"] is None and got["why"] == said[:1].upper() + said[1:]
+    out = s.desk.prepare("AVAX", dict(near, size="", risk="", lev="", origin="", bound="", tool=True))
+    assert out["ok"] is False and out["say"] == got["why"]
+    assert manual.draft(s.root, "AVAX") is None
+
+
+def test_prepare_with_its_stop_on_the_wrong_side_writes_nothing(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    out = s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.2", "stop": "10.3", "target": "12",
+                                  "tool": True})
+    assert out["ok"] is False and out["say"] == "The stop 10.3 is not under the entry 10.2"
+    assert manual.draft(s.root, "AVAX") is None
 
 
 def test_the_tool_s_size_refused_says_the_ticket_s_reason_and_writes_nothing(tmp_path, sdk_types):
@@ -92,16 +116,16 @@ def _tool(p, direction):
     p.wait_for_function(f"{TOOL} && {TOOL}.sel && document.querySelector('#oichart .oipt .oiptl')", timeout=10000)
 
 
-def _set(p, entry, stop, target):
-    """The tool's three prices typed in its settings, then its size asked of the desk."""
+def _set(p, entry, stop, target, sized=True):
+    """The tool's three prices typed in its settings, then its size asked of the desk (`sized` False: its refusal)."""
     if p.evaluate("document.querySelector('#oichart .oipts').hidden"):
         p.click('#oichart .oiptb [data-tb="set"]')
     for k, v in (("e", entry), ("s", stop), ("t", target)):
         sel = f'#oichart .oipts [data-ts="{k}"]'
         p.fill(sel, str(v))
         p.dispatch_event(sel, "change")
-    p.wait_for_function(f"{TOOL}.entry === {entry} && {TOOL}.stop === {stop} && {TOOL}.sized && {TOOL}.q.qty",
-                        timeout=15000)
+    p.wait_for_function(f"{TOOL}.entry === {entry} && {TOOL}.stop === {stop} && {TOOL}.sized && "
+                        f"{TOOL}.q.{'qty' if sized else 'why'}", timeout=15000)
 
 
 def _calls(p, stack):
@@ -117,12 +141,19 @@ def _offered(p) -> bool:
                       " && b.offsetParent !== null; })()")
 
 
-def _forced(p):
+def _forced(p, entry="10.2", stop="10.1", target="10.6"):
     """« Prepare »'s change sent by the page itself, as a stale tab would: the desk's answer."""
-    return p.evaluate("""() => { const P = document.getElementById('oiprep');
+    return p.evaluate("""([e, s, t]) => { const P = document.getElementById('oiprep');
       return fetch('/api/asset/prepare', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-OI-Decide': '1'},
-        body: JSON.stringify({coin: 'AVAX', changes: {direction: 'long', kind: 'limit', entry: '10.2', stop: '10.1',
-          target: '10.6', tool: true, base: P.dataset.rev || '0', page: true}})}).then(r => r.json()); }""")
+        body: JSON.stringify({coin: 'AVAX', changes: {direction: 'long', kind: 'limit', entry: e, stop: s,
+          target: t, tool: true, base: P.dataset.rev || '0', page: true}})}).then(r => r.json()); }""",
+                      [entry, stop, target])
+
+
+def _draft(stack):
+    from openinterests.account import files as af
+    with af.account(B):
+        return manual.revision(stack.root, "AVAX"), manual.draft(stack.root, "AVAX")
 
 
 @signed_scene
@@ -141,15 +172,14 @@ def test_the_tool_selected_a_press_on_the_real_stop_moves_nothing_and_opens_noth
     assert p.evaluate(IN_FORCE) == 10 and p.evaluate(PROPOSED) is None and "Stop loss" in p.evaluate(NAMES)
     assert not _offered(p)
     _shot(p, "tool-position-1440.png")
-    from openinterests.account import files as af
-    with af.account(B):
-        rev = manual.revision(stack.root, "AVAX")
+    rev = _draft(stack)
+    #: THE DOUBLE'S MINUTE IS NOT HYPERLIQUID'S (as the stack's own `budget.minute`): the scene's views spent the pages'
+    #: share, and the desk's fresh read of the account must be made
+    stack.desk.trading.budget.pages.share = 10 ** 9
     said = _forced(p)
-    #: REFUSED, NOTHING WRITTEN: for the position (`OPEN_ON_ASSET`), or, its account's read not given by the page since the
-    #: scene cleared them, for want of the pages' share (« Busy ») — never written in either case
-    assert said["ok"] is False and (said["say"] == W.OPEN_ON_ASSET or said["say"].startswith("Busy")), said
-    with af.account(B):
-        assert manual.revision(stack.root, "AVAX") == rev
+    #: REFUSED FOR THE POSITION READ AT HYPERLIQUID NOW, NOTHING WRITTEN
+    assert said["ok"] is False and said["say"] == W.OPEN_ON_ASSET, said
+    assert _draft(stack) == rev
     assert stack.hl.sent == [] and not ORDER_CALLS & set(calls), calls
     #: UNSELECTED (Escape), THE REAL STOP IS ITS OWN AGAIN, its colour back
     p.keyboard.press("Escape")
@@ -171,6 +201,7 @@ def test_with_an_order_resting_prepare_is_not_offered(stack, browser):
     _tool(p, "short")
     p.wait_for_timeout(500)
     assert not _offered(p)
+    stack.desk.trading.budget.pages.share = 10 ** 9                # the double's minute, as in the test above
     said = _forced(p)
     assert said["ok"] is False and said["say"] == W.OPEN_ON_ASSET
     assert stack.hl.sent == [] and len(stack.hl.resting) >= 1
@@ -243,3 +274,41 @@ def test_no_order_call_without_the_ticket_s_gesture(stack, browser):
     _head(p, "Long · Limit", timeout=45000)
     assert RL.PREPARE_PATH in calls and stack.hl.sent, calls
     assert json.dumps(stack.hl.sent)                               # the order the gesture sent, at the exchange
+
+
+@signed_scene
+def test_a_size_the_ticket_refuses_is_said_on_the_tool_and_prepare_is_not_offered(stack, browser):
+    """B1 (reviews of b577f428): a stop so close that the position passes the account's free margin — the tool's label
+    says the ticket's own reason, never a size; « Prepare » is not offered, and the desk refuses it if sent all the same,
+    nothing written."""
+    p = _blank(stack, browser, 1280)
+    _tool(p, "long")
+    _set(p, "10.2", "10.199", "10.6", sized=False)                 # $1 of risk: 1,000 AVAX, $10,200
+    why = p.evaluate(f"{TOOL}.q.why")
+    assert "does not cover" in why and p.evaluate(f"{TOOL}.q.qty") is None
+    assert why in p.inner_text("#oichart .oipt")
+    p.wait_for_timeout(300)
+    assert not _offered(p)
+    before = _draft(stack)
+    stack.desk.trading.budget.pages.share = 10 ** 9
+    said = _forced(p, "10.2", "10.199", "10.6")
+    assert said["ok"] is False and said["say"] == why, said
+    assert _draft(stack) == before and stack.hl.sent == []
+
+
+@signed_scene
+def test_a_position_opened_elsewhere_since_the_page_s_reads_refuses_prepare(stack, browser):
+    """B5 (adverse review of b577f428, 1): a position opened on Hyperliquid's own interface after the page last read the
+    account — its reads still kept by the desk, flat — refuses « Prepare »: the desk reads the account at Hyperliquid at
+    the press, never the page's reads kept."""
+    p = _blank(stack, browser, 1280)
+    _tool(p, "long")
+    _set(p, "10.2", "10.1", "10.6")
+    assert _offered(p)
+    assert any(stack.desk.trading._given.values())                 # the page's flat reads, kept
+    before = _draft(stack)
+    stack.hl.position, stack.hl.entry = D("5"), D("10.5")
+    stack.desk.trading.budget.pages.share = 10 ** 9
+    said = _forced(p)
+    assert said["ok"] is False and said["say"] == W.OPEN_ON_ASSET, said
+    assert _draft(stack) == before and stack.hl.sent == []

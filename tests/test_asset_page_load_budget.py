@@ -31,8 +31,9 @@ BUDGET = {
     #: pane's HTML gone (its open interest series, 36 bytes, read after the chart)
     #: RAISED BY FRAMING 88, LOT 3: 578,303 — `lwc.js` 318,022 (the five indicators' code, +22.9 k, run only when one is
     #: on), the page 122,284 (the Indicators menu's five rows and the legend lines' style, +1.0 k); no request added
-    #: RAISED BY FRAMING 88, LOT 4: 594,718 — `lwc.js` 332,730 (the Long / Short Position tool's code, +14.5 k, run only
-    #: once chosen), the page 123,991 (its two menu rows, its style and its host, +1.7 k); no request added
+    #: RAISED BY FRAMING 88, LOT 4: 595,487 — `lwc.js` 333,499 (the Long / Short Position tool's code, its comments not
+    #: sent, +14.8 k, run only once chosen), the page 123,991 (its two menu rows, its style and its host, +1.7 k); no
+    #: request added
     "bytes": 595_500,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book

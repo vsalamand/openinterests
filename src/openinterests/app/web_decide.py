@@ -1005,21 +1005,21 @@ class Desk:
     # -- an asset's preparation (manual trade process mandate, revision 6, §0quinquies.8, lot 2) -------------------
 
     def _state_now(self, coin) -> dict:
-        """THE ASSET'S STATE AT A PRESS, a signed account's from what its browser last read of it at Hyperliquid (the
-        view's own rule, `shown_view`: its reads given, those it lacks read here within the pages' share)."""
+        """THE ASSET'S STATE AT A PRESS, a signed account's read at Hyperliquid now (adverse review of b577f428, 1: never
+        what its page gave lately, `given`, up to GIVEN_MS old — a position or an order opened on Hyperliquid's own
+        interface within that minute would be missed): its position and its orders read afresh, as a gesture reads."""
         if not self._signed():
             return self.asset(coin)
-        account = self._account()
-        with self.trading.shown(account, None, fill=True, kept=self.trading.given(account)):
+        with self.trading.reading():
             return self.asset(coin)
 
     def tool_size(self, coin, given) -> dict:
         """THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1: « la taille de l'outil est celle du serveur, par
-        `sizing.size_at`, avec la même lecture du Profil »): the ticket's own figures (`_manual_figures`) for a Limit at
-        the tool's entry, with its stop and Target and nothing typed — what « Prepare » gives the ticket, which empties
-        the size, the risk and the leverage typed (B2). Its quantity, its risk, its leverage, the trading capital, or why
-        there is no size, in the ticket's words. Nothing written, nothing sent; « At the stops after » left out (the
-        other positions' reads are the ticket's)."""
+        `sizing.size_at`, avec la même lecture du Profil »): THE TICKET'S OWN VERDICT (`_preparation`) on the preparation
+        « Prepare » would write — a Limit at the tool's entry, its stop and its Target, nothing typed (B2) —, its quote
+        included (reviews of b577f428: a size the ticket refuses, « Insufficient margin », never shown). Its quantity, its
+        risk, its leverage, the trading capital; or why there is none, in the ticket's words. Nothing written, nothing
+        sent; « At the stops after » left out (the other positions' reads are the ticket's)."""
         from openinterests.orders import manual
         given = given if isinstance(given, dict) else {}
         if not isinstance(coin, str) or not coin:
@@ -1028,20 +1028,28 @@ class Desk:
             price = Decimal(str(given.get("entry")))
             if not price.is_finite() or price <= 0:
                 raise InvalidOperation
-            rec = manual.build(coin=coin, direction=given.get("direction"), entry={"kind": "limit", "price": str(price)},
-                               stop=str(given.get("stop")), target=str(given.get("target")),
-                               now_ms=int(self.clock() * 1000))
+            d = {"coin": coin, "direction": given.get("direction"), "kind": "limit", "entry": format(price, "f"),
+                 "stop": str(Decimal(str(given.get("stop")))), "target": str(Decimal(str(given.get("target"))))}
+            manual.build(coin=coin, direction=d["direction"], entry={"kind": "limit", "price": d["entry"]},
+                         stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000))
+        except manual.Refused as exc:                       # a ValueError: its own reason first
+            return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:]}
         except (InvalidOperation, ValueError, TypeError):
             return {"ok": False, "say": "Not a price"}
-        except manual.Refused as exc:
-            return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:]}
-        signed = self.trading.reading(self._account()) if self._signed() else nullcontext()
-        with signed:
-            circuit = self._circuit(coin)
-            if isinstance(circuit, str):
-                return {"ok": False, "say": circuit[:1].upper() + circuit[1:]}
-            fig = self._manual_figures(rec, price, circuit["szd"], after=False)
-        why = fig.get("why")
+        #: READ AS THE TICKET DRAWN AFTER A CHANGE IS (`_answer_view`): a signed account's from what its page last gave of
+        #: its reads, those it never gave read here, within the pages' share — a display, the press judging it anew
+        #: ITS PUBLIC READS A DISPLAY'S (`display_reads`: Testnet's answers served again for a few seconds, as the view's)
+        with self.service.display_reads():
+            if self._signed():
+                account = self._account()
+                with self.trading.reading(account), self.trading.shown(account, None, fill=True,
+                                                                       kept=self.trading.given(account)):
+                    out = self._preparation(coin, d, after=False)
+            else:
+                out = self._preparation(coin, d, after=False)
+        fig, why = out.get("figures") or {}, out.get("why")
+        if not why and not fig.get("qty"):
+            why = "Not available"
         return {"ok": True, "qty": None if why else fig.get("qty"), "risk": None if why else fig.get("risk"),
                 "lev": fig.get("lev"), "cap": fig.get("cap"),
                 "why": (why[:1].upper() + why[1:]) if why else None}
@@ -1194,11 +1202,13 @@ class Desk:
                 return got
         return self._preparation(coin)
 
-    def _preparation(self, coin) -> dict:
-        """AN ASSET'S PREPARATION, ITS FIGURES AND WHY ITS PRESS WAITS (`asset`), the trader's and a beta account's."""
+    def _preparation(self, coin, draft: "dict | None" = None, *, after: bool = True) -> dict:
+        """AN ASSET'S PREPARATION, ITS FIGURES AND WHY ITS PRESS WAITS (`asset`), the trader's and a beta account's.
+        `draft`: a preparation not saved, drawn as the ticket would draw it (the Long / Short Position tool, `tool_size`);
+        `after`: « At the stops after » read."""
         from openinterests.orders import manual
         root = Path(self.service._momentum)
-        d = manual.draft(root, coin)
+        d = manual.draft(root, coin) if draft is None else draft
         #: A BLANK TICKET OPENED FROM AN IDEA TAKES ITS SIDE (Vincent, 2026-11-21: « Oui sur un ticket vierge, sans écraser
         #: une préparation »): Market still — the idea has no entry type of its own, its bound is « Copy trade »'s Limit,
         #: with its levels. A preparation saved is never changed: its side stays its own
@@ -1260,7 +1270,7 @@ class Desk:
             short, stop = rec["direction"] == "short", (Decimal(rec["stop"]) if rec.get("stop") else None)
             fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
-        fig = self._manual_figures(rec, price, circuit["szd"])
+        fig = self._manual_figures(rec, price, circuit["szd"], after=after)
         #: A LIMIT ENTRY ON THE WRONG SIDE OF THE PRICE IS REFUSED (Vincent, 2026-11-25: « il faut refuser un limit buy
         #: s'il ne correspond à ce qui est voulu par le user »): it would fill at once, a taker's — never its idea's bound
         #: (« Copy trade », `manual.at_its_bound`, the bound as the server holds it: `_at_its_bound`). On the book the quote
@@ -2811,12 +2821,19 @@ class Desk:
         from openinterests.orders import budget
         #: « PREPARE » OF THE LONG / SHORT POSITION TOOL (framing 88, lot 4, A3 and B5: « Prepare relit l'état du compte à
         #: l'appui. Le serveur refuse l'écriture d'un brouillon quand une position ou un ordre au repos existe sur
-        #: l'actif »): the asset's state read now — anything but a preparation (a position, an order resting, an entry
-        #: under way, a new price to confirm) refuses it, nothing written; another tab's fill included
+        #: l'actif »): the asset's state read at Hyperliquid now (`_state_now`, never the page's reads kept) — anything but
+        #: a preparation (a position, an order resting, an entry under way, a new price to confirm) refuses it, nothing
+        #: written; one opened on Hyperliquid's own interface or another tab included
         if isinstance(changes, dict) and changes.get("tool") is True:
             changes = {k: v for k, v in changes.items() if k != "tool"}
             if self._state_now(coin).get("panel") != "prepare":
                 return {"ok": False, "say": OPEN_ON_ASSET, "rev": manual.revision(root, coin)}
+            #: NO SIZE THE TICKET WOULD SEND, NOTHING WRITTEN (adverse review of b577f428, 3): a stop on the wrong side,
+            #: a size under the minimum, the free margin short — the tool's own verdict, the ticket's
+            sized = self.tool_size(coin, changes)
+            if not sized.get("ok") or not sized.get("qty"):
+                return {"ok": False, "say": sized.get("why") or sized.get("say") or "Not available",
+                        "rev": manual.revision(root, coin)}
         #: THE SAVE'S OUTCOME AND ITS REVISION SAID APART FROM ITS DRAWING (Codex adversarial review of 72df03e2 against
         #: framing 67: a change saved and its ticket not read answered « ok » with no revision — the page's next change,
         #: on its former revision, refused « changed in another page », and that refusal, its drawing refused too,

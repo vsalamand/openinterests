@@ -6,12 +6,14 @@ on the Target and the Stop, round ones at the Entry line's two ends (the right o
 (distance, %, ticks, Amount; « Open P&L: 0 », Qty, Risk; Risk/reward ratio), compact on a phone. No dotted outline and no
 word « Simulation » (A6 revised, Vincent 14:52 and 15:12): while it is selected the real lines and zones are dimmed.
 
-ITS SIZE IS THE TICKET'S (B1): asked of the server (`/api/asset/tool`, `Desk.tool_size`, `sizing.size_at` through the
-ticket's own figures) at each change, never computed here; without one, the ticket's reason in its place.
+ITS SIZE IS THE TICKET'S (B1): asked of the server (`/api/asset/tool`, `Desk.tool_size`: the ticket's own verdict on the
+preparation « Prepare » would write, its quote and free margin included) at each change, never computed here; without
+one, the ticket's reason in its place, and no « Prepare ». Placed at the last close, its risk the larger of 1.5 ATR(14)
+and 12 % of the prices in view, its Target at 2R and within view.
 
 SELECTED (A2, B4): TradingView's floating bar above it — settings, lock, bin — and « Prepare », our one addition, where
 the page says a preparation may be written (`oiToolHost.can`: the account's view read, the ticket a preparation — no
-position, no order resting, nothing under way). The real lines' handles are inert while it is selected, and a press
+position, no order resting, nothing under way) and the ticket gives its size; the desk judges both again. The real lines' handles are inert while it is selected, and a press
 within 5 px of it is its own, selected or not (`oiToolOwns`, read by the page's drag). A press elsewhere unselects it
 when released; Escape unselects it, the bin or Delete removes it.
 
@@ -35,6 +37,14 @@ function oiToolStart(dir) {
   var e = oiTK(d[n - 1])[2], a = 0, m = Math.min(14, n - 1), sg = dir === "short" ? -1 : 1;
   for (var i = n - m; i < n; i++) { var k = oiTK(d[i]), p = oiTK(d[i - 1])[2]; a += Math.max(k[0], p) - Math.min(k[1], p); }
   a = a / m || e * .01;
+  //: A BOX THAT READS FIRST (reviews of b577f428, 5: on a calm chart an ATR's box was shorter than its labels): its risk
+  //: the larger of 1.5 ATR(14) and 12 % of the prices in view, its Target at 2R
+  //: — its Target kept in view (a quarter of its room to the pane's edge left over)
+  var vr = 0, room = 0; try { var ph = c.panes()[0].getHeight(), y0 = c.oiSeries.coordinateToPrice(0),
+    y1 = c.oiSeries.coordinateToPrice(ph);
+    if (y0 != null && y1 != null) { vr = Math.abs(y0 - y1); room = sg > 0 ? y0 - e : e - y1; } } catch (x) {}
+  a = Math.max(a * 1.5, vr * .12);
+  if (room > 0) a = Math.min(a, room * .75 / 2);
   oiToolOff();
   OI_T = {dir: dir, e: oiTR(e), s: oiTR(e - sg * a), t: oiTR(e + sg * 2 * a), sel: true, lock: false, w: 20, q: null};
   (window.oiCharts || []).forEach(oiToolOn); oiToolSize(); }
@@ -92,7 +102,7 @@ function oiTDraw(c, g, W) {
   oiTPlace(c, G); }
 function oiTPlace(c, G) {
   var b = c.oiEl.querySelector(".oipt"); if (!b) return;
-  var cx = (G.x0 + G.x1) / 2, up = G.yt < G.ye, sel = OI_T.sel, H = window.oiToolHost, can = !!(H && H.can());
+  var cx = (G.x0 + G.x1) / 2, up = G.yt < G.ye, sel = OI_T.sel, H = window.oiToolHost, can = !!(H && H.can()) && oiTSized();
   function at(q, x, y, tr) { q.style.left = x.toFixed(1) + "px"; q.style.top = y.toFixed(1) + "px"; if (tr !== undefined) q.style.transform = tr; }
   var Hh = 0; try { Hh = c.panes()[0].getHeight(); } catch (e) {}
   //: EACH LABEL IN THE PANE (the audit's rule for the chart's names: never over the bar above it nor under the axis)
@@ -103,9 +113,12 @@ function oiTPlace(c, G) {
   //: A SHORT BOX: its two edge labels pushed clear of the middle one, above and under it
   lab(L[0], up ? Math.min(G.yt, mt - 2) : Math.max(G.yt + 6, mb), up);
   lab(L[2], up ? Math.max(G.ys + 6, mb) : Math.min(G.ys, mt - 2), !up);
-  [].forEach.call(b.querySelectorAll(".oipth"), function (h) { h.hidden = !sel; var k = h.dataset.k;
-    at(h, k === "w" ? G.x1 : G.x0, k === "t" ? G.yt : k === "s" ? G.ys : G.ye); });
-  var tb = b.querySelector(".oiptb"), top = parseFloat(L[up ? 0 : 2].style.top) - 44;
+  //: A HANDLE OUT OF THE PANE NOT DRAWN (never over the bar above it): its price still set in the settings
+  [].forEach.call(b.querySelectorAll(".oipth"), function (h) { var k = h.dataset.k, y = k === "t" ? G.yt : k === "s" ? G.ys : G.ye;
+    h.hidden = !sel || y < 0 || (Hh > 0 && y > Hh); at(h, k === "w" ? G.x1 : G.x0, y); });
+  //: ITS BAR ABOVE ITS TOP LABEL, else under its lower one (never over a label)
+  var tb = b.querySelector(".oiptb"), top = parseFloat(L[up ? 0 : 2].style.top) - 44, lw = L[up ? 2 : 0];
+  if (top < 4) top = Math.min((Hh || 1e4) - 42, parseFloat(lw.style.top) + lw.offsetHeight + 6);
   tb.hidden = !sel; at(tb, cx, Math.max(4, top), "translate(-50%,0)");
   tb.querySelector('[data-tb="prep"]').hidden = tb.querySelector(".dsep").hidden = !can;
   var lk = tb.querySelector('[data-tb="lock"]'), nm = OI_T.lock ? "Unlock" : "Lock";
@@ -130,8 +143,14 @@ function oiTText() {
     [].forEach.call(b.querySelectorAll(".oipts input"), function (i) { if (document.activeElement !== i) i.value = String(T[i.dataset.ts]); });
     (c.oiTL || []).forEach(function (l, i) { l.applyOptions({price: T["tse"[i]]}); });
     if (c.oiTP && c.oiTP.a) c.oiTP.a.requestUpdate(); }); }
-function oiToolSize() {
-  var T = OI_T, H = window.oiToolHost, my = ++OI_TQ, f = T && T.e + "|" + T.s; if (!T || !H) return oiTText();
+//: THE PRICES ITS SIZE WAS READ FOR; « Prepare » only on a size the ticket gives for them (reviews of b577f428)
+function oiTKey(T) { return T ? T.e + "|" + T.s + "|" + T.t : ""; }
+function oiTSized() { var q = OI_T && OI_T.q; return !!(q && q.qty && !q.why && q.f === oiTKey(OI_T)); }
+//: ASKED ONCE ITS PRICES SETTLE (250 ms): three prices typed, one read of the ticket's figures
+var OI_TW = 0;
+function oiToolSize() { clearTimeout(OI_TW); ++OI_TQ; OI_TW = setTimeout(oiTAsk, 250); }
+function oiTAsk() {
+  var T = OI_T, H = window.oiToolHost, my = ++OI_TQ, f = oiTKey(T); if (!T || !H) return oiTText();
   H.size({direction: T.dir, entry: T.e, stop: T.s, target: T.t}).then(function (j) {
     if (my !== OI_TQ || OI_T !== T) return; T.q = j && j.ok ? j : {why: (j && j.say) || "Not available"}; T.q.f = f; oiTText(); },
     function () { if (my === OI_TQ && OI_T === T) { T.q = {why: "Not available", f: f}; oiTText(); } }); }
@@ -175,7 +194,7 @@ function oiTEvents(el) {
     if (a === "x") return oiToolOff();
     if (a === "lock") { OI_T.lock = !OI_T.lock; return oiTText(); }
     if (a === "set") { var st = box.querySelector(".oipts"); st.hidden = !st.hidden; return oiTText(); }
-    if (a === "prep" && window.oiToolHost) { var T = OI_T, say = box.querySelector(".oisay");
+    if (a === "prep" && window.oiToolHost && oiTSized()) { var T = OI_T, say = box.querySelector(".oisay");
       window.oiToolHost.prepare({direction: T.dir, entry: T.e, stop: T.s, target: T.t}, say, function () { if (OI_T === T) oiToolOff(); }); } });
   el.addEventListener("change", function (e) { var i = e.target.closest && e.target.closest("[data-ts]"); if (!i || !OI_T) return;
     var v = (window.oiPlain || Number)(i.value), x = +v; if (x > 0) { OI_T[i.dataset.ts] = oiTR(x); oiToolSize(); } oiTText(); }); }
@@ -186,5 +205,7 @@ document.addEventListener("click", function (e) { var b = e.target.closest && e.
 window.oiToolOn = oiToolOn; window.oiToolDim = oiToolDim; window.oiToolStart = oiToolStart; window.oiToolOff = oiToolOff;
 window.oiToolRefresh = function () { (window.oiCharts || []).forEach(function (c) { if (c.oiTP && c.oiTP.a) c.oiTP.a.requestUpdate(); }); };
 window.oiToolState = function () { return OI_T && {dir: OI_T.dir, entry: OI_T.e, stop: OI_T.s, target: OI_T.t, sel: OI_T.sel, lock: OI_T.lock, q: OI_T.q,
-  sized: !!OI_T.q && OI_T.q.f === OI_T.e + "|" + OI_T.s}; };
+  sized: !!OI_T.q && OI_T.q.f === oiTKey(OI_T)}; };
 """
+#: ITS COMMENTS STAY HERE, NEVER SENT (the page's load budget, `tests/test_asset_page_load_budget.py`)
+TOOL_JS = "\n".join(line for line in TOOL_JS.splitlines() if not line.lstrip().startswith("//"))
