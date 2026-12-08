@@ -4,7 +4,8 @@ des entrées). The refusal lives in the workflow itself, whatever harness dispat
 (`scripts/push_guard.py`) sees only Claude's own commands. Each job of the Mainnet proof (`browser-nightly.yml`) opens
 on the same step: an attempt after the first is refused, and so is a run of a SHA a completed run on main already
 answered under the same definition — a success, or a failure where a lane's tests ran and failed (the failure is
-theirs). A run cancelled, or whose lanes never ran their tests (the spending limit, a runner lost, even after `plan`:
+theirs), cancelled after such a failure included (`scripts/deliver.py` stops the proof at its first red part). A run
+cancelled before, or whose lanes never ran their tests (the spending limit, a runner lost, even after `plan`:
 Opus review of #1640, C2), answered nothing."""
 from __future__ import annotations
 
@@ -182,6 +183,23 @@ def test_a_run_that_answered_nothing_or_under_another_definition_lets_a_relaunch
     assert got.returncode == 0, got.stdout + got.stderr
 
 
+def test_a_run_cancelled_at_its_first_red_lane_answered_one_cancelled_before_any_did_not(tmp_path):
+    """Review of 50169177: `scripts/deliver.py` cancels the proof at its first red part (Vincent, 2026-12-08: « On laisse
+    pas courir 70 minutes »), so the run ends `cancelled`. A lane's tests failed there: it answered, red, and the same
+    SHA is never relaunched until green. Cancelled before any lane's tests failed (by hand, a runner lost): it answered
+    nothing, and the SHA stays provable."""
+    cancelled = earlier(conclusion="cancelled")
+    red = [{"name": "plan", "conclusion": "success", "steps": []},
+           lane("browser (1)", "Every browser test, part 1 of 4", "failure"),
+           lane("fast (1)", "The whole fast suite, part 1 of 3", "cancelled")]
+    got, _ = run_step(tmp_path, runs=[cancelled], jobs={"800": red})
+    assert got.returncode == 1 and "run 800" in got.stdout and "::error::" in got.stdout
+    calm = [{"name": "plan", "conclusion": "success", "steps": []},
+            lane("browser (1)", "Every browser test, part 1 of 4", "cancelled")]
+    got, _ = run_step(tmp_path, runs=[cancelled], jobs={"800": calm})
+    assert got.returncode == 0, got.stdout + got.stderr
+
+
 def test_verify_s_refusal_after_every_lane_s_tests_ran_answered(tmp_path):
     """Opus review of #1640 (second reading), r2, and adversarial review, F8: every lane's tests green, `verify` refuses
     (a test played nowhere, an empty part) — the same answer for the same SHA and definition. Lanes that never ran their
@@ -204,8 +222,8 @@ def test_a_proof_of_the_same_sha_already_running_refuses_the_later_one(tmp_path,
     #: OPUS REVIEW OF #1640 on 96b45ce7, t2: a run stuck in the queue holds the SHA until it runs or is cancelled —
     #: the refusal says how to free it, a cancelled run answering nothing
     assert f"gh run cancel {ME - 1}" in got.stdout
-    assert run_step(tmp_path, runs=[earlier(ME - 1, status="completed", conclusion="cancelled", head=MAIN)])[
-        0].returncode == 0
+    assert run_step(tmp_path, runs=[earlier(ME - 1, status="completed", conclusion="cancelled", head=MAIN)],
+                    jobs={str(ME - 1): []})[0].returncode == 0
     assert run_step(tmp_path, runs=[earlier(ME + 1, status=status, conclusion=None, head=MAIN)])[0].returncode == 0
 
 

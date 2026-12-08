@@ -249,3 +249,83 @@ def test_without_the_local_receipt_of_the_tree_the_chain_stops_and_says_how(tmp_
     out = capsys.readouterr().out
     assert proved == [] and "no usable local receipt" in out and "scripts/local_tests.py" in out
     assert not (tmp_path / "proofs" / f"{docs}.json").exists()
+
+
+# -- the proof stopped at its first red (Vincent, 2026-12-08: « On laisse pas courir 70 minutes si, tout de suite, on se
+# rend compte que ça va pas »; run 48053423402 on 76e2abab, four parts red in their first seven minutes) ----------------
+
+#: A RED PART'S LOG AS GITHUB GIVES IT (run 48053423402, browser (1), shortened): time stamps, pytest's section, its count
+RED_LOG = """2026-12-08T11:53:30.9042540Z _____________ test_no_two_names_on_the_chart_laid_over_each_other ______________
+2026-12-08T11:53:30.9055481Z E               AssertionError: [135, 138, 154]
+2026-12-08T11:53:30.9055848Z E               assert (3 == 3 and False)
+2026-12-08T11:53:30.9057595Z tests/test_entry_choice_page.py:218: AssertionError
+2026-12-08T11:53:30.9067097Z 1 failed, 234 passed in 215.56s (0:03:35)
+2026-12-08T11:53:31.0000000Z ##[error]Process completed with exit code 1.
+"""
+
+
+def _job(name, status="completed", conclusion="success", ident=1):
+    return {"name": name, "status": status, "conclusion": conclusion if status == "completed" else "",
+            "databaseId": ident}
+
+
+def _fake_gh(monkeypatch, deliver, views, logs=None):
+    """`gh` replaced: each `run view` returns the next view, `api …/logs` the job's log, the rest recorded."""
+    import json
+    calls, left = [], list(views)
+
+    def gh(*args):
+        calls.append(args)
+        if args[:2] == ("run", "view"):
+            return json.dumps(left.pop(0))
+        if args[0] == "api" and args[1].endswith("/logs"):
+            return (logs or {}).get(args[1].split("/")[-2], "")
+        return ""
+    monkeypatch.setattr(deliver, "gh", gh)
+    monkeypatch.setattr(deliver.time, "sleep", lambda s: None)
+    return calls
+
+
+def test_the_proof_stops_at_its_first_red_part_says_its_failures_and_cancels_the_run(monkeypatch, capsys):
+    import pytest
+    deliver = _load("deliver.py")
+    running = {"status": "in_progress", "conclusion": "", "jobs": [
+        _job("plan"), _job("browser (1)", "in_progress", ident=11), _job("fast (1)", "in_progress", ident=12)]}
+    red = {"status": "in_progress", "conclusion": "", "jobs": [
+        _job("plan"), _job("browser (1)", conclusion="failure", ident=11), _job("fast (1)", "in_progress", ident=12)]}
+    never = {"status": "completed", "conclusion": "failure", "jobs": []}
+    calls = _fake_gh(monkeypatch, deliver, [running, red, never], logs={"11": RED_LOG})
+    log, saved = {}, []
+    with pytest.raises(RuntimeError, match="red at its first failure"):
+        deliver.watch(48053423402, log, lambda: saved.append(dict(log)))
+    #: READ TWICE, CANCELLED AT THE SECOND READING, NEVER WAITED FOR TO ITS END
+    assert [c[:2] for c in calls].count(("run", "view")) == 2
+    assert ("run", "cancel", "48053423402", "--repo", deliver.REPO) in calls
+    assert log["proof"] == "red" and saved and saved[-1]["proof"] == "red"
+    assert log["proof_jobs"] == {"green": ["plan"], "red": ["browser (1)"], "unfinished": ["fast (1)"]}
+    said = log["proof_failures"]["browser (1)"]
+    assert said[0] == ("FAILED test_no_two_names_on_the_chart_laid_over_each_other (tests/test_entry_choice_page.py:218)"
+                       ": AssertionError: [135, 138, 154]")
+    assert "1 failed, 234 passed in 215.56s (0:03:35)" in said
+    out = capsys.readouterr().out
+    assert "browser (1) red" in out and "test_no_two_names_on_the_chart_laid_over_each_other" in out
+
+
+def test_pytest_s_short_summary_names_each_failure_and_a_message_opened_by_a_colon_keeps_its_next_line():
+    deliver = _load("deliver.py")
+    assert deliver.failures("2026-12-08T11:55:54Z FAILED tests/test_a.py::test_b - assert 1 == 2\n") == [
+        "FAILED tests/test_a.py::test_b: assert 1 == 2"]
+    got = deliver.failures("___ test_x ___\nE           SystemExit: ANCRES PÉRIMÉES :\n"
+                           "E             mutation 1321 : ancre trouvée 2 fois\ntests/test_m.py:190: \n")
+    assert got == ["FAILED test_x (tests/test_m.py:190): SystemExit: ANCRES PÉRIMÉES : mutation 1321 : ancre trouvée 2 fois"]
+
+
+def test_a_green_proof_is_followed_to_its_end_and_never_cancelled(monkeypatch):
+    deliver = _load("deliver.py")
+    going = {"status": "in_progress", "conclusion": "", "jobs": [_job("plan"), _job("fast (1)", "in_progress")]}
+    done = {"status": "completed", "conclusion": "success", "jobs": [_job("plan"), _job("fast (1)"), _job("verify")]}
+    calls = _fake_gh(monkeypatch, deliver, [going, going, done])
+    deliver.watch(7, {}, lambda: None)
+    assert not any(c[:2] == ("run", "cancel") for c in calls)
+
+

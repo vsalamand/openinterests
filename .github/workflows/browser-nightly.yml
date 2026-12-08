@@ -46,9 +46,10 @@ jobs:
       #: les process de livraison lents et longs »), refused here whatever dispatches the proof, first in every job,
       #: before any checkout: an attempt after the first; a SHA a completed run on main already answered under this
       #: definition — a success, a failure where a lane's tests ran and failed, or `verify`'s refusal after every lane's
-      #: tests ran green (read it, fix it in a new commit) — or an earlier run of it still going. A run cancelled, or
-      #: whose lanes never ran their tests (the spending limit, a runner lost), answered nothing. GitHub unread: refused
-      #: (tests/test_ci_relaunch.py).
+      #: tests ran green (read it, fix it in a new commit) — or an earlier run of it still going. A run cancelled AFTER a
+      #: lane's tests failed answered as a failure does (`scripts/deliver.py` cancels the proof at its first red part,
+      #: review of 50169177). A run cancelled before, or whose lanes never ran their tests (the spending limit, a runner
+      #: lost), answered nothing. GitHub unread: refused (tests/test_ci_relaunch.py).
       - &no_relaunch
         name: No rerun, no relaunch whose inputs did not change
         env:
@@ -83,7 +84,8 @@ jobs:
                   continue
               #: THE SAME SHA ALREADY RUNNING: the later dispatch stops, the earlier goes on
               running = r["status"] != "completed" and r["databaseId"] < me
-              if not running and (r["status"] != "completed" or r["conclusion"] not in ("success", "failure")):
+              if not running and (r["status"] != "completed" or r["conclusion"] not in ("success", "failure",
+                                                                                         "cancelled")):
                   continue
               if definition(r["headSha"]) != now:
                   continue
@@ -195,7 +197,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p proof
-          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/4 --outcomes=proof/outcomes-browser-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "browser and not sdk_contract and not retired" 2>&1 | tee /tmp/pytest-out
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/4 --outcomes=proof/outcomes-browser-${{ matrix.shard }}.tsv -q -rfEs --color=no --durations=10 -n 2 -m "browser and not sdk_contract and not retired" 2>&1 | tee /tmp/pytest-out
           if grep -qE "^SKIPPED " /tmp/pytest-out; then
             echo "::error::a test was SKIPPED in a lane that plays every test — a test not played is no proof"
             exit 1
@@ -247,7 +249,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p proof
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/3 --outcomes=proof/outcomes-fast-${{ matrix.shard }}.tsv -q -rs --color=no --durations=50 -n 2 -m "not sdk_contract and not render and not heavy and not retired" 2>&1 | tee /tmp/pytest-out
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/3 --outcomes=proof/outcomes-fast-${{ matrix.shard }}.tsv -q -rfEs --color=no --durations=50 -n 2 -m "not sdk_contract and not render and not heavy and not retired" 2>&1 | tee /tmp/pytest-out
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -295,7 +297,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p proof
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/2 --outcomes=proof/outcomes-heavy-${{ matrix.shard }}.tsv -q -rs --color=no --durations=10 -n 2 -m "heavy and not sdk_contract and not render and not retired" 2>&1 | tee /tmp/pytest-out
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -p tests.proof_plugin --shard=${{ matrix.shard }}/2 --outcomes=proof/outcomes-heavy-${{ matrix.shard }}.tsv -q -rfEs --color=no --durations=10 -n 2 -m "heavy and not sdk_contract and not render and not retired" 2>&1 | tee /tmp/pytest-out
           if grep -qE "^SKIPPED " /tmp/pytest-out; then
             echo "::error::a test was SKIPPED in a lane that plays every test — a test not played is no proof"
             exit 1

@@ -91,7 +91,8 @@ incomplète. `gh pr merge` à la main et `--admin` restent des règles deny.
 - **Un seul enchaînement pour le candidat** (discovery 79) : `python3 scripts/deliver.py <PR> --proof <fichier>` fusionne (par
   `merge_when_green.sh`), puis prouve selon le risque (cadrage 89-livraison-continue) : si tout le diff depuis le
   commit servi est listé sans capital (`deploy/local-proof-paths.txt`), une fiche locale (le commit, son arbre, son reçu
-  local) ; sinon (un nouveau fichier compris), ou si le commit servi est inconnu, la preuve complète lancée aussitôt sur le commit de fusion et attendue. Jamais à
+  local) ; sinon (un nouveau fichier compris), ou si le commit servi est inconnu, la preuve complète lancée aussitôt sur le commit de fusion, suivie tâche par tâche et annulée au premier rouge
+  (ses échecs imprimés). Jamais à
   la main (`scripts/proof_dispatch_guard.py`) ; elle tourne aussi chaque lundi sur `main`, un rouge corrigé d'abord.
   Il écrit le paquet, puis imprime les gestes Mainnet exacts, lancés un à un et visibles (le garde les juge ; aucun enveloppeur).
   Chaque étape est horodatée dans `~/.cache/openinterests/deliveries/<sha>.json` ; `--served <sha>` date la mise en
