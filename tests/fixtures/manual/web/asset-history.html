@@ -313,7 +313,7 @@ function sgSet(pc){var g=P.querySelector(".sgz"),i=document.getElementById("oisz
   else i.value=u>BigInt(0)?ds(u,k):"";
   szShow(i);sgDraw(g,pc);}
 function sgKeep(pc){var g=P.querySelector(".sgz"),i=document.getElementById("oiszi");if(!g||!i)return;
-  if(pc>=100&&g.dataset.sby!=="margin"&&P.querySelector('[data-row="stop"] .eb[data-menu="stop"]'))return post({size:"",risk:""});
+  if(pc>=100&&g.dataset.sauto==="1")return post({size:"",risk:""});
   var q=szq(i);if(q===null||q<=BigInt(0)){if(i.dataset.v0)post({size:""});return;}
   var s=ds(q,szk(i));if(s!==i.dataset.v0)post({size:s});}
 document.addEventListener("input",function(e){var t=e.target;if(t&&t.classList&&t.classList.contains("sgr")&&P.contains(t))sgSet(+t.value);});

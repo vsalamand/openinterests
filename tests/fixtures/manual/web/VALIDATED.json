@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "ad3fc5042686856761dabd0bbfa4ad262ba34cb2ea58933a40582264b3d19131",
-  "asset-empty": "ad3fc5042686856761dabd0bbfa4ad262ba34cb2ea58933a40582264b3d19131",
-  "asset-history": "734fb67ae4559b69266c427eb7421ce84ab5d68aa1bdc18736f0be823a497f68",
-  "asset-order-on-the-book": "aedad5f3d15c34e8eca23db6e3512a95fec087d7670c88f6654c8d03041fbd77",
-  "asset-position": "4010d16513834aceb08c22288d3521378b09cd8e9ef8a891a1db713e4f25d9c9",
-  "asset-prepared": "ad3fc5042686856761dabd0bbfa4ad262ba34cb2ea58933a40582264b3d19131",
-  "asset-signal-ready": "12a4c19d2a8fac31982833375398b0ff592c85bf7668306481705924ff66f4aa",
-  "asset-signal-watching": "22a5e68e03da546dc847f0a2922450412a129ad1717f374db2b731f7d9a9ceb4"
+  "asset-confirm": "36da7424d196021b00e025fc07a455c9a6983a01a7fbd49c55f0e98011bc8ad2",
+  "asset-empty": "36da7424d196021b00e025fc07a455c9a6983a01a7fbd49c55f0e98011bc8ad2",
+  "asset-history": "c4ec2c5a8016c468fb68a634fa56595bbfa02cefb9fee6dd2d876130e03ee9b0",
+  "asset-order-on-the-book": "7cb801bcc754026f0d7d8796d744859ffac0525d3a9d797daa73822c73f7c4cb",
+  "asset-position": "55a915c2cbd9ba7bc7ce1f83726e9851219ddef6ae437bc7c984b9bc867e5564",
+  "asset-prepared": "36da7424d196021b00e025fc07a455c9a6983a01a7fbd49c55f0e98011bc8ad2",
+  "asset-signal-ready": "bed3d5f22974b4044ba17ab56a627cb6c7a1835939d24c56c35646e30160e72b",
+  "asset-signal-watching": "2c24b29b1888b2a8f68be510b69f6dea9777def624df9bc10373931e0cc1017f"
  },
  "validated": {
   "by": "Vincent",
@@ -889,8 +889,8 @@
    "asset-signal-ready",
    "asset-signal-watching"
   ],
-  "from": "88 correctifs C1-C16, maquettes v8c, page https://claude.ai/artifact/683eBB4bJfowEcyyth2jVt",
-  "head": "10ed8829",
+  "from": "88 correctifs C1-C16 after reviews, maquettes v8c, page https://claude.ai/artifact/683eBB4bJfowEcyyth2jVt",
+  "head": "4b30a9b626844cb70107be35475e5ff3fb7338df",
   "status": "validated by Vincent, 2026-12-08"
  }
 }
