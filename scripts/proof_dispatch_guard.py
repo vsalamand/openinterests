@@ -129,7 +129,15 @@ def dispatches(command: str, depth: int = 0) -> bool:
                 #: review of a4446d29), never a long option
                 at = next((i for i, a in enumerate(args)
                            if a.startswith("-") and not a.startswith("--") and "c" in a[1:]), None)
-                inner = args[at + 1:at + 2] if at is not None else ([" ".join(args)] if name == "eval" else [])
+                #: FAIL CLOSED (the security review of the third pass: `bash -c -x "…"`, `bash -lc -- "…"` put an option
+                #: where the command string was read): the whole argument list joined is also judged raw
+                if at is not None and RAW.search(" ".join(args)):
+                    return True
+                if at is not None:
+                    rest = [a for a in args[at + 1:] if not a.startswith("-")]
+                    inner = rest[:1]
+                else:
+                    inner = [" ".join(args)] if name == "eval" else []
                 if inner and (depth > 3 and RAW.search(inner[0]) or depth <= 3 and dispatches(inner[0], depth + 1)):
                     return True
                 continue

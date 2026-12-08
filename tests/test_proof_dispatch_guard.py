@@ -39,6 +39,9 @@ REFUSED = [
     "zsh -ic 'gh workflow run browser-nightly.yml'",
     'sh -xc "gh workflow run browser-nightly.yml"',
     'bash -e -lc "gh workflow run browser-nightly.yml"',
+    #: AN OPTION WHERE THE COMMAND STRING WAS READ (the security review of the third pass)
+    'bash -c -x "gh workflow run browser-nightly.yml"',
+    'bash -lc -- "gh workflow run browser-nightly.yml"',
 ]
 
 LET_GO = [
