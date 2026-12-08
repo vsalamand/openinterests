@@ -11,6 +11,7 @@ a toast once that state is drawn; no read drawn during a gesture; nothing moves.
 from __future__ import annotations
 
 import json
+import re
 import time
 from decimal import Decimal as D
 
@@ -426,14 +427,29 @@ def test_an_order_alone_on_xyz_is_in_the_top_bar_and_its_line_leads_to_its_asset
     """Framing 88, C21 (Vincent, 2026-12-08: « si j'ai un ordre en attente sur Google et qu'il est toujours pas passé,
     j'aimerais pouvoir avoir un endroit rapide pour voir que j'en ai un et aller sur la page »): no position, one limit
     resting on xyz — the button says « 1 order » (« 1 » on a phone), its list « Open orders », the order's line « Limit
-    $172.50 », a link to its asset's page, which it opens."""
+    $172.50 », a link to its asset's page, which it opens. ITS MARK SMALL (« juste ajouter le mark price en petit »), from
+    the xyz dex's own prices, on a page that is not the asset's (Home): the page asks that dex's stream once the line is
+    drawn (`ui.LIVE_JS`, `subDex`), its price put in place."""
     p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
     p.goto("about:blank")
     p.wait_for_timeout(500)
     stack.hl.__class__ = _GoogleOrder
     with stack.desk.trading._lock:
         stack.desk.trading._given.clear()
-    p.goto(stack.origin + "/portfolio/")
+    subs = []
+
+    def prices(ws):
+        """Hyperliquid's stream, its prices: xyz's when that dex's `allMids` is asked — the page's own subscription."""
+        def on(m):
+            d = json.loads(m)
+            sub = d.get("subscription") or {}
+            if d.get("method") == "subscribe" and sub.get("type") == "allMids":
+                subs.append(sub.get("dex", ""))
+                mids = {"xyz:GOOGL": "176.27"} if sub.get("dex") == "xyz" else {"AVAX": "10.5"}
+                ws.send(json.dumps({"channel": "allMids", "data": {"mids": mids}}))
+        ws.on_message(on)
+    p.context.route_web_socket(re.compile(r"^wss://api\.hyperliquid-testnet\.xyz/ws$"), prices)
+    p.goto(stack.origin + "/")
     p.wait_for_selector(".top .posb", timeout=15000)
     assert " ".join(p.inner_text(".top .posb").split()) == ("1 order" if width >= 900 else "1")
     p.click(".top .posb")
@@ -442,6 +458,9 @@ def test_an_order_alone_on_xyz_is_in_the_top_bar_and_its_line_leads_to_its_asset
     assert p.inner_text('.cpop[data-of="oipos"] .aplh') == "Open orders"
     assert (p.inner_text(line + " .aplf i"), p.inner_text(line + " .aplf b")) == ("Limit", "$172.50")
     assert " ".join(p.inner_text(line + " .apln b").split()) == "GOOGL xyz" and p.inner_text(line + " .pill") == "LONG"
+    p.wait_for_function(f"(() => {{ const e = document.querySelector({json.dumps(line + ' .apln em')});"
+                        " return e && e.textContent === '$176.27'; })()", timeout=10000)
+    assert "xyz" in subs
     if __import__("os").environ.get("OI_SHOTS"):
         p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/c21-order-alone-{width}.png")
     p.click(line)

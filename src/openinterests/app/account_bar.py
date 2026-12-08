@@ -28,10 +28,11 @@ def figures(positions: list, states: dict, mode, spot, *, net: str = "test", ord
 def pending(book: list) -> list:
     """ITS OPEN ORDERS (framing 88, C21), Portfolio's « pending orders » (`trades.book`, `entries`): every order resting
     that is not reduce-only — a stop, a Target, a reduce-only limit protect a position, they are not orders of their
-    own —, each its market, its side, its kind as Hyperliquid names it and its price (its trigger's for a trigger)."""
+    own —, each its market, its side, its kind as Hyperliquid names it and its price (its trigger's for a trigger). A
+    spot order (`@…`, `PURR/USDC`, on Hyperliquid's own dex's list) has no asset's page: never a line."""
     out = []
     for o in book:
-        if o.get("reduceOnly"):
+        if o.get("reduceOnly") or o["coin"].startswith("@") or "/" in o["coin"]:
             continue
         try:
             px = D(str(o["triggerPx"] if o.get("isTrigger") else o["limitPx"]))

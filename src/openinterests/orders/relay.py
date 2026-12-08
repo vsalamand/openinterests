@@ -1674,6 +1674,9 @@ class Trading:
             pairs, named = got[2:] + (self._read(more)() if found else []), bodies[2:] + more
             states = {b.get("dex", ""): st for b, st in zip(named[::2], pairs[::2])}
             book = [o for x in pairs[1::2] for o in _orders(x)]
+            #: A DEX READ FIRST FOR THE BAR AND FOUND SINCE (review of 73fa44c1): its orders counted once, its books'
+            for d in found:
+                early_got.pop(d, None)
         book += [o for x in early_got.values() for o in _orders(x)]
         #: AVAILABLE ON PORTFOLIO'S DEXES (`trades.DEXES`, and each the account trades here): Portfolio's figure, never a
         #: dex Portfolio does not read (its collateral perhaps not USDC, `NOT_USDC`)

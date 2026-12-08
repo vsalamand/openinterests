@@ -640,6 +640,9 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
    link to its asset whole — its name, side and mark, then its P&L or its order's price */
 .cpop[data-of=oipos]{width:440px;max-height:calc(100vh - 80px);overflow:auto;padding:8px}
 .cpop.sheet[data-of=oipos]{width:auto;padding:16px 12px 24px}
+/* ITS GRAB HANDLE ON A PHONE (the mock-up v3's `.grab`): drawn by the sheet itself, never by its lines redrawn */
+.cpop.sheet[data-of=oipos]::before{content:"";display:block;width:36px;height:4px;border-radius:2px;background:var(--oi-line2);
+ margin:-6px auto 8px}
 .apk+.apk{margin-top:4px;padding-top:4px;border-top:1px solid var(--oi-line)}
 .aplh{padding:8px 8px 4px;font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text)}
 .apl{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:8px;border-radius:10px;

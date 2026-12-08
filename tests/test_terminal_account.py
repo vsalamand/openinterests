@@ -183,6 +183,33 @@ def test_an_order_on_xyz_without_a_position_is_read_in_the_bar_s_one_round(s):  
         {"coin": "xyz:GOOGL", "long": True, "kind": "Limit", "px": D("172.5")}]
 
 
+def test_an_order_on_xyz_found_by_the_discovery_is_one_order_and_a_spot_order_none(s):  # noqa: F811
+    """Review of 73fa44c1: on Testnet (more builders' dexes than DEXES_READ, found by the account's fills and funding),
+    xyz read first for the bar's orders AND found by a recent fill was read again and its order counted twice —
+    « 2 orders » for one. One order, one line. And a spot order (`@…`, Hyperliquid's own dex's list) is no market of an
+    asset's page: never a line."""
+    real = s.info_
+    googl = {"coin": "xyz:GOOGL", "oid": 9, "side": "B", "limitPx": "172.5", "sz": "5", "isTrigger": False,
+             "isPositionTpsl": False, "reduceOnly": False, "orderType": "Limit", "triggerPx": "0.0"}
+    spot = dict(googl, coin="@107", oid=10, limitPx="0.5")
+    s.hl.fills = [{"coin": "xyz:GOOGL", "px": "170", "sz": "1", "side": "B", "time": s.desk.trading._ms() - 60_000,
+                   "oid": 1, "tid": 1, "fee": "0", "startPosition": "0", "crossed": True}]
+
+    def info(body):
+        if body["type"] == "perpDexs":                  # more than DEXES_READ: the discovery's branch
+            return [None] + [{"name": f"d{i}"} for i in range(20)]
+        if body["type"] == "frontendOpenOrders":
+            return [googl] if body.get("dex") == "xyz" else [spot] if not body.get("dex") else []
+        return real(body)
+    s.info_ = info
+    s.desk.trading._perp = None
+    out, _seen = _route(s)
+    acc = out["account"]
+    #: (Available aside: the double states the same balance for every dex it is asked)
+    assert " ".join(re.sub(r"<[^>]+>", " ", acc["bar"]).split()).startswith("1 order Available ")
+    assert acc["k"] == 1 and acc["list"].count('class="apl"') == 1 and "@107" not in acc["list"]
+
+
 def test_an_asset_s_view_opens_on_the_account_s_positions_whatever_the_asset(s):  # noqa: F811
     """Criterion 3: a page of an asset NOT held, the account holding another — its Positions tab the account's, open."""
     s.hl.position, s.hl.entry = D("2"), D("10.2")
