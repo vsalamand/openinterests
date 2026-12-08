@@ -70,8 +70,10 @@ FUNDING_ROWS = 500
 FUNDING_WEIGHT = 20 + FUNDING_ROWS // 20
 #: THE MOST FUNDING READS AFTER ONE CAPTURE: 4 × 45 every 5 minutes, 36 a minute — about the room the others leave in
 #: the background's one ceiling (Testnet's ledger of 2026-12-07: 173 a minute of 200 spent on average, the Markets pass
-#: 116 of it), so that the hourly pass, which waits for the same room, is slowed by little
-FUNDING_CALLS = 4
+#: 116 of it), so that the hourly pass, which waits for the same room, is slowed by little. LOWERED TO 2 (18 a minute,
+#: 576 reads a day, the 104 weeks of every market in about 22 days): the Markets pass ran 54 of its 59 minutes on
+#: 2026-12-08, it must not end incomplete for a history that can fill a week later
+FUNDING_CALLS = 2
 #: A MARKET NOT ASKED BY A PAGE IS READ FORWARD ONCE THIS FAR BEHIND (its 500 hours a read): the reads go back first
 FORWARD_LATE_MS = 7 * DAY
 #: A MARKET A PAGE ASKED IS KEPT TO THE HOUR THIS LONG AFTER
