@@ -299,6 +299,16 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
                     put(m, w, (vol / prev - 1) * 100)
                 else:
                     why[f"{m}|{w}"] = "no spot volume in the window before"
+    #: SPOT VOLUME × ITS USUAL (framing 88, C13: Vol Spot's one reference, as Vol Perps'): `closed_hours.volume_x` on
+    #: Binance spot's 1h quote volume, in 1h, 4h and 24h — the `SPOT_DAYS` of spot hours kept cover its 13 days; 7d's
+    #: usual reads Daily candles, none read for spot
+    spot_usd = {t: x[1] for t, x in rows.items()} if isinstance(rows, dict) else {}
+    for w in ("1h", "4h", "24h"):
+        x, reason = volume_x(spot_usd, end, HOURS[w]) if spot_usd else (None, rows if isinstance(rows, str) else "no spot hours")
+        if x is None:
+            why[f"spot_volume_x|{w}"] = reason
+        else:
+            put("spot_volume_x", w, x.quantize(D("0.001")))
     #: BINANCE'S USDⓈ-M 1H ROWS {open: (delta $, volume $)}: the perps' CVD over the last N closed hours, and ITS SHARE
     #: OF THE VOLUME OF THE SAME HOURS (§1.2) — A RATIO, Σ delta ÷ Σ volume, as the spot's; a row without its volume (a
     #: former reader's, `{open: delta $}`) gives the CVD alone

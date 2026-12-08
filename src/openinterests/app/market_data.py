@@ -33,21 +33,19 @@ NA = readings.NOT_AVAILABLE
 #: A WORD THAT SAYS A SIDE, GREEN OR RED; EVERY OTHER WORD NEUTRAL (C2: « sa couleur reste neutre quand le mot l'est »)
 POS = ("Spot buying", "Perps buying", "Bullish divergence")
 NEG = ("Spot selling", "Perps selling", "Bearish divergence")
-#: OPEN INTEREST'S WORD COLOURED BY THE MARKET SIDE IT MEANS, the price's direction (independent review of 3de5a9d7):
-#: green with a rising price, red with a falling one (« OI rising as price falls » is bearish, « OI falling as price
-#: rises » short covering); open interest without a price direction says no side
-OI_POS, OI_NEG = (" as price rises",), (" as price falls",)
 #: VOLATILITY'S GAUGE: `volatility_x` from 0 to 2× its 90 days, the usual (1×) marked
 GAUGE_MAX = D(2)
 
 
 def side(r: dict) -> str:
-    """« pos », « neg » or « »: the colour of a rule's word — a side only when the word says one and its rule holds."""
+    """« pos », « neg » or « »: the colour of a rule's word — a side only when the word says one and its rule holds; the
+    OI's quadrant its own (`readings.oi_quadrant`, C9: « pos soft » for Short covering, « neg soft » for Long
+    liquidation)."""
     if r["tone"] != readings.HOT:
         return ""
+    if r.get("side") is not None:
+        return r["side"]
     w = r["words"]
-    if w.startswith(("OI rising", "OI falling")):
-        return "pos" if w.endswith(OI_POS) else "neg" if w.endswith(OI_NEG) else ""
     return "pos" if w.startswith(POS) else "neg" if w.startswith(NEG) else ""
 
 
@@ -75,11 +73,12 @@ def _na() -> str:
 def figures(f: dict, tile: str, w: str) -> str:
     """A tile's figure row at the period `w`, Markets' figures."""
     if tile in ("svol", "act"):
-        m, c = ("volume_spot", "spot_volume_change") if tile == "svol" else ("volume_usd", "volume_change")
-        big, chg = _text(f, m, w), _text(f, c, w)
+        #: ONE REFERENCE, THE USUAL (C13, as TradingView's RVOL): « $10.0M 15.6× usual », never the period before
+        m, x = ("volume_spot", "spot_volume_x") if tile == "svol" else ("volume_usd", "volume_x")
+        big, vx = _text(f, m, w), (f.get(x) or {}).get(w)
         if big is None:
             return _na()
-        return f"<b>{h(big)}</b>" + (f'<em class="{_sign(columns.value(f, c, w))}">{h(chg)}</em>' if chg else "")
+        return f"<b>{h(big)}</b>" + (f"<em>{h(readings.times(vx))} usual</em>" if vx is not None else "")
     if tile in ("cvs", "prs"):
         m, s = ("spot_cvd", "spot_cvd_pct") if tile == "cvs" else ("cvd_perps", "cvd_perps_pct")
         big, share = _text(f, m, w), _text(f, s, w)
@@ -95,6 +94,20 @@ def figures(f: dict, tile: str, w: str) -> str:
             return _na()
         return f'<b class="{_sign(columns.value(f, "oi_change", w))}">{h(chg)}</b>' + (f"<em>{h(oi)}</em>" if oi else "")
     raise ValueError(tile)
+
+
+def _inputs(f: dict, w: str) -> str:
+    """THE COMBINED LINE'S INPUTS, its hover (the mock-up v8c): « Price +2.0% · OI −2.6% · CVD Perps +4.0% · CVD Spot
+    −1.8% · Funding 0.0013%/h · Vol Perps 3.0× · Vol Spot 2.0× usual · 4h », each as its tile writes it."""
+    parts = [f"{n} {t}" for n, t in (("Price", _text(f, "price_change", w)), ("OI", _text(f, "oi_change", w)),
+                                       ("CVD Perps", _text(f, "cvd_perps_pct", w)), ("CVD Spot", _text(f, "spot_cvd_pct", w)))
+             if t]
+    fr = _text(f, "funding", "%/h")
+    vols = [f"{n} {readings.times(x)}" for n, x in (("Vol Perps", (f.get("volume_x") or {}).get(w)),
+                                                     ("Vol Spot", (f.get("spot_volume_x") or {}).get(w))) if x is not None]
+    if vols:
+        vols[-1] += " usual"
+    return " · ".join(parts + ([f"Funding {fr}/h"] if fr else []) + vols + [w])
 
 
 def _card(tile: str, name: str, pills: str, figs: str, curve: str = "", foot: str = "", cls: str = "") -> str:
@@ -122,6 +135,13 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
                   f"{w}</button>" for w in PERIODS)
     head = ('<div class="mdh"><h2>Market data</h2></div>'
             f'<div class="mdseg" role="tablist" aria-label="Period">{seg}</div>')
+    if f is not None:
+        #: THE COMBINED LINE OF EACH PERIOD (C11, `readings.combined`), under the period; none when it adds nothing
+        for w in PERIODS:
+            line = readings.combined(f, w)
+            if line:
+                cls = " ".join(x for x in ("mdcb", line["side"]) if x)
+                head += f'<div class="{cls}" data-p="{w}" title="{h(_inputs(f, w))}">{h(line["words"])}</div>'
     if f is None:
         tiles = "".join(ui.skeleton("div", cls="mdsk") for _ in TILES)
         return f'<aside class="lp md" id="oimd"><div class="mdin" data-period="{period}">{head}{tiles}</div></aside>'
@@ -132,15 +152,18 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
                 "".join(f'<div class="mdw" data-p="{w}">{figs(w)}</div>' for w in PERIODS))
     p, g = per(lambda w: readings.spot_activity(f, w), lambda w: figures(f, "svol", w))
     cards.append(_card("svol", _named("Vol Spot"), p, g, _curve("svol") if pair else ""))
-    p, g = per(lambda w: readings.activity(f, w), lambda w: figures(f, "act", w))
+    p, g = per(lambda w: readings.perps_activity(f, w), lambda w: figures(f, "act", w))
     cards.append(_card("act", _named("Vol Perps"), p, g, _curve("act")))
     p, g = per(lambda w: readings.spot_pressure(f, w), lambda w: figures(f, "cvs", w))
     cards.append(_card("cvs", _named("CVD Spot"), p, g, _curve("cvs") if pair else ""))
     #: CVD PERPS, NO CURVE: Binance USDⓈ-M, which the browser does not read (C3) — its figure alone
     p, g = per(lambda w: readings.perps_pressure(f, w), lambda w: figures(f, "prs", w))
     cards.append(_card("prs", _named("CVD Perps"), p, g))
-    p, g = per(lambda w: readings.positioning(f, w), lambda w: figures(f, "pos", w))
-    cards.append(_card("pos", _named("OI %"), p, g, _curve("pos") if series else ""))
+    #: THE OI'S QUADRANT (C9) AND THE PERIOD'S PRICE CHANGE BESIDE ITS NAME (§4: « OI % · 4h · Price +2.0% »)
+    p, g = per(lambda w: readings.oi_quadrant(f, w), lambda w: figures(f, "pos", w))
+    named = h("OI %") + "".join(f'<i data-p="{w}"> · {w}' + (f" · Price {h(t)}" if t else "") + "</i>"
+                                for w, t in ((w, _text(f, "price_change", w)) for w in PERIODS))
+    cards.append(_card("pos", named, p, g, _curve("pos") if series else ""))
     #: FUNDING NOW, ITS HISTORY OVER THE PERIOD (green when longs pay, red when shorts do)
     fr = _text(f, "funding", "%/h")
     fund = readings.funding(f)
@@ -308,7 +331,15 @@ CSS = """
 .vgx .tk{position:absolute;left:50%;top:-3px;width:1px;height:12px;background:var(--oi-sub)}
 .vgx b{position:absolute;top:-3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--oi-text)}
 .mdin .mdsk{display:block;height:64px;margin-bottom:8px;border-radius:12px}
-.mdu{margin:12px 4px 0;color:var(--oi-dim);font-size:var(--oi-fs-sm)}
+/* THE COMBINED LINE (C11, the mock-up v8c's `.rcmb`): one line under the period, in its side's colour */
+.mdcb{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:var(--oi-raise);color:var(--oi-text);
+ font:600 var(--oi-fs-sm)/1.35 'IBM Plex Sans',system-ui,sans-serif}
+.mdcb.pos{background:#13241A;color:var(--oi-up)}.mdcb.neg{background:#2A1418;color:var(--oi-down)}
+.mdin[data-period="1h"] .mdcb:not([data-p="1h"]),.mdin[data-period="4h"] .mdcb:not([data-p="4h"]),
+.mdin[data-period="24h"] .mdcb:not([data-p="24h"]),.mdin[data-period="7d"] .mdcb:not([data-p="7d"]){display:none}
+/* THE OI'S QUADRANT (C9): Short covering and Long liquidation, money leaving, softened (the mock-up's `soft`) */
+.mdp.hot.pos.soft{background:transparent;box-shadow:inset 0 0 0 1px #1E3A28}
+.mdp.hot.neg.soft{background:transparent;box-shadow:inset 0 0 0 1px #3A1E24}
 /* A READING NOT READ SAYS NOTHING IN ITS PILL: its figure says « Not available » once; the tab already names the column */
 .mdp.na:not([data-books]){visibility:hidden}
 .bpanel .mdin .mdh{display:none}

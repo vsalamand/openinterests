@@ -59,6 +59,23 @@ def test_a_constant_rhythm_is_one_at_every_hour_of_a_week_weekend_changes_includ
             assert D(got["volume_x"][w]) == 1, (k, w, why.get(f"volume_x|{w}"))
 
 
+def test_c13_the_spot_volume_against_its_usual_the_same_rule_on_binance_spot_s_hours():
+    """Framing 88, C13 (Vincent, 2026-12-08): Vol Spot says its volume against its usual, as Vol Perps — `volume_x` on
+    Binance spot's 1h quote volume, in 1h, 4h and 24h (the 15 days of spot hours kept); never in 7d, no spot Daily read."""
+    end = MONDAY + 9 * DAY + 15 * H + 30 * 60_000                 # a Wednesday, 15:30 UTC
+    last = end // H * H - H
+    rows = {k["t"]: (D(0), k["v"] * (3 if k["t"] == last else 1), D(0)) for k in hourly(end, n=mf.SPOT_DAYS * 24)}
+    r = ev.Reading(coin="AVAX", signal_candle_ms=end // (4 * H) * 4 * H - 4 * H, at_ms=end, daily="not read",
+                   four_hours="not read", candles={"1h": hourly(end), "12h": "not read"}, spot={"1h": rows},
+                   closed_at_ms=end // H * H)
+    got, why = mf.facts_of(r)
+    assert D(got["spot_volume_x"]["1h"]) == 3 and D(got["spot_volume_x"]["4h"]) == D(600) / D(400)
+    assert "7d" not in got["spot_volume_x"]
+    #: NO SPOT HOURS: absent, with its reason
+    got, why = mf.facts_of(reading(end, hourly(end)))
+    assert "spot_volume_x" not in got and why["spot_volume_x|1h"]
+
+
 def test_an_hour_twice_as_busy_as_its_usual_is_two_and_its_window_weighs_it():
     end = MONDAY + 9 * DAY + 15 * H + 30 * 60_000                 # a Wednesday, 15:30 UTC
     last = end // H * H - H

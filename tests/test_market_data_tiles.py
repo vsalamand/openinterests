@@ -39,8 +39,7 @@ def _shown(fragment: str, period: str = "24h") -> str:
 def test_each_tile_shows_markets_figure_for_the_asset():
     f = _facts()
     html = market_data.column("AVAX", f, period="24h", pair="AVAXUSDT", books="binance:AVAXUSDT", series="/s?coin=avax")
-    for tile, metric, window in (("svol", "volume_spot", "24h"), ("svol", "spot_volume_change", "24h"),
-                                 ("act", "volume_usd", "24h"), ("act", "volume_change", "24h"),
+    for tile, metric, window in (("svol", "volume_spot", "24h"), ("act", "volume_usd", "24h"),
                                  ("cvs", "spot_cvd", "24h"), ("cvs", "spot_cvd_pct", "24h"),
                                  ("prs", "cvd_perps", "24h"), ("prs", "cvd_perps_pct", "24h"),
                                  ("pos", "oi_change", "24h"), ("pos", "oi", None),
@@ -59,22 +58,15 @@ def test_a_figure_not_read_says_not_available():
 def test_each_pill_is_its_rules_words_neutral_when_the_word_is():
     f = _facts()
     html = market_data.column("AVAX", f, period="24h", pair="AVAXUSDT", series="/s?coin=avax")
-    for tile, r in (("svol", readings.spot_activity(f, "24h")), ("act", readings.activity(f, "24h")),
+    for tile, r in (("svol", readings.spot_activity(f, "24h")), ("act", readings.perps_activity(f, "24h")),
                     ("cvs", readings.spot_pressure(f, "24h")), ("prs", readings.perps_pressure(f, "24h")),
-                    ("pos", readings.positioning(f, "24h")), ("fund", readings.funding(f)),
+                    ("pos", readings.oi_quadrant(f, "24h")), ("fund", readings.funding(f)),
                     ("vol", readings.volatility(f)), ("rsi", readings.rsi(f))):
         pill = re.search(r'<span class="(mdp[^"]*)"(?: data-p="24h")?>([^<]*)</span>', _shown_pills(_tile(html, tile)))
         assert pill and unescape(pill.group(2)) == r["words"], (tile, r["words"])
-        sided = r["tone"] == readings.HOT and (r["words"].startswith(market_data.POS + market_data.NEG)
-                                               or r["words"].endswith(market_data.OI_POS + market_data.OI_NEG))
+        sided = r["tone"] == readings.HOT and (r["words"].startswith(market_data.POS + market_data.NEG) or bool(r.get("side")))
         assert (" pos" in pill.group(1) or " neg" in pill.group(1)) == sided, (tile, pill.group(1))
-    #: OPEN INTEREST'S PILL IN THE MARKET SIDE ITS WORD MEANS, the price's direction (review of 3de5a9d7)
-    for oi, px, words, colour in (("3.2", "-1.5", "OI rising as price falls", "neg"),
-                                  ("-3.2", "1.5", "OI falling as price rises", "pos"),
-                                  ("3.2", "1.5", "OI rising as price rises", "pos"), ("3.2", "0", "OI rising", "")):
-        g = _facts(oi_change={"24h": D(oi)}, price_change={"24h": D(px)})
-        pill = re.search(r'<span class="(mdp[^"]*)" data-p="24h">([^<]*)</span>', _tile(market_data.column("AVAX", g), "pos"))
-        assert pill.group(2) == words and pill.group(1).split()[2:] == ([colour] if colour else []), (words, pill.group(1))
+    #: OPEN INTEREST'S PILL: Coinglass's quadrant (C9, `test_c9_…` below)
 
 
 def _shown_pills(fragment: str) -> str:
@@ -129,3 +121,85 @@ def test_a_lower_low_on_a_stronger_rsi_is_a_bullish_divergence():
 def test_no_divergence_when_price_and_rsi_agree():
     closes = _walk([(0, 110), (15, 100), (30, 110), (40, 105), (55, 125), (65, 118)])
     assert divergence.last_regular(_bars(closes), n=5) is None
+
+
+# -- framing 88, C9, C11, C13 (2026-12-08, validated by Vincent: « ok je valide »; v8c-lecture-combinee.md §2) -------------
+
+def _pill(html: str, tile: str, period: str = "24h"):
+    m = re.search(r'<span class="(mdp[^"]*)" data-p="' + period + r'">([^<]*)</span>', _tile(html, tile))
+    return m.group(2), m.group(1).split()[2:]
+
+
+def test_c9_the_oi_pill_says_coinglass_s_quadrant_its_side_never_the_price_s_alone():
+    """Vincent, 2026-12-08: « OI falling as price rises » green while the OI falls. The word says the side: New longs
+    and New shorts in full green and red; Short covering and Long liquidation, money leaving, softened."""
+    for oi, px, words, colour in (("3.2", "1.5", "New longs", ["pos"]), ("-3.2", "1.5", "Short covering", ["pos", "soft"]),
+                                  ("3.2", "-1.5", "New shorts", ["neg"]), ("-3.2", "-1.5", "Long liquidation", ["neg", "soft"]),
+                                  ("1.9", "1.5", "Positioning steady", []), ("3.2", "0", "OI rising", [])):
+        html = market_data.column("AVAX", _facts(oi_change={"24h": D(oi)}, price_change={"24h": D(px)}))
+        assert _pill(html, "pos") == (words, colour), (oi, px)
+    #: THE PERIOD'S PRICE CHANGE AT THE HEAD OF THE OI TILE (§4: « OI % · 4h · Price +2.0% »), the figure the line reads
+    html = market_data.column("AVAX", _facts(oi_change={"24h": D("3.2")}, price_change={"24h": D("1.5")}))
+    assert "Price +1.5%" in _shown(_tile(html, "pos"))
+
+
+def test_c13_each_volume_tile_one_reference_its_usual_the_figure_and_the_pill_alike():
+    """Vincent, 2026-12-08, on Vol Perps 24h: « Usual volume » beside « +273.6% », « clairement un heavy volume »."""
+    f = _facts(volume_x={"24h": D("17.12")}, spot_volume_x={"24h": D("0.42")}, volume_change={"24h": D("273.6")})
+    html = market_data.column("AVAX", f, pair="AVAXUSDT")
+    act, svol = _shown(_tile(html, "act")), _shown(_tile(html, "svol"))
+    assert "17.1× usual" in act and "273.6" not in act and _pill(html, "act") == ("Heavy volume", [])
+    assert "0.4× usual" in svol and "−20" not in svol and _pill(html, "svol") == ("Thin volume", [])
+    #: NO USUAL READ: the volume alone, its pill « Not available », never the period before
+    html = market_data.column("AVAX", _facts(), pair="AVAXUSDT")
+    assert "usual" not in _shown(_tile(html, "svol")) and _pill(html, "svol") == ("Not available", [])
+
+
+#: THE STRK SCENES OF v8c (08 Dec 04:00 UTC and 07 Dec 05:00 UTC, 4h): P, O, CVD Perps %, CVD Spot %, Vol Perps ×,
+#: Vol Spot × — the line each gives, and its colour
+SCENES = (((2.2, 2.4, -2.7, 3.0, 25.91, 100.52), ("Spot-backed rally, perps selling", "pos")),
+          ((13.4, 18.4, 1.4, 6.9, 15.61, 37.43), ("Spot-backed rally", "pos")),
+          ((11.3, 6.4, 0.1, -3.9, 17.12, 32.10), None),
+          ((103.4, 294.2, -0.2, 0.2, 12.45, None), None),
+          ((2.0, -2.6, 4.0, -1.8, 3.0, 2.0), ("Short covering rally: perps buying back, spot not following", "")),
+          #: the mirrors and the other branches of §2's table
+          ((2.0, 3.0, 4.0, -3.0, 1.0, 1.0), ("Leverage-led rally: perps buying, spot selling", "")),
+          ((2.0, -3.0, 4.0, 3.0, 1.0, 1.5), ("Short covering rally: perps buying back, spot buying", "pos")),
+          ((-2.0, 3.0, -4.0, -3.0, 1.0, 0.8), ("Spot-backed drop, perps selling too", "")),
+          ((-2.0, 3.0, -4.0, 1.0, 1.0, 1.0), ("Leverage-led drop: perps selling, spot not following", "")),
+          ((-2.0, -3.0, -4.0, -3.0, 0.4, 1.2), ("Long liquidation sell-off: perps selling out, spot selling, thin volume",
+                                                 "neg")),
+          ((-2.0, -3.0, 1.0, -3.0, 1.0, 1.2), None),
+          ((2.0, 1.9, 4.0, 3.0, 1.0, 1.0), None))
+
+
+def _scene(p, o, perps, spot, vx, svx, w="4h", **over) -> dict:
+    f = _facts(price_change={w: D(str(p))}, oi_change={w: D(str(o))}, cvd_perps_pct={w: D(str(perps))},
+               spot_cvd_pct={w: D(str(spot))}, volume_spot={w: D("13500000")}, volume_x={w: D(str(vx))},
+               spot_volume_x={} if svx is None else {w: D(str(svx))}, cvd_perps={w: D("1")}, spot_cvd={w: D("1")})
+    f.update(over)
+    return f
+
+
+def test_c11_the_combined_line_reads_the_oi_quadrant_and_who_carries_it_never_against_a_tile():
+    for figures, line in SCENES:
+        got = readings.combined(_scene(*figures), "4h")
+        assert (got and (got["words"], got["side"])) == (line or None), figures
+    #: CROWDED: the funding at its hot rate against the spot
+    hot = D(readings.FUNDING_HOT_RATE)
+    assert readings.combined(_scene(2, 3, 0, -3, 1, 1, funding=hot), "4h")["words"] == \
+        "Crowded longs: funding high, spot selling"
+    assert readings.combined(_scene(-2, 3, 0, 3, 1, 1, funding=-hot), "4h")["words"] == \
+        "Crowded shorts: funding negative, spot buying"
+    #: NO LINE WITHOUT ITS INPUTS: the spot under its floor, a CVD missing, the price flat
+    assert readings.combined(_scene(2, 3, 0, 3, 1, 1, volume_spot={"4h": D("900000")}), "4h") is None
+    assert readings.combined(_scene(2, 3, 0, 3, 1, 1, cvd_perps_pct={}), "4h") is None
+    assert readings.combined(_scene(0, 3, 0, 3, 1, 1), "4h") is None
+
+
+def test_c11_the_line_heads_the_column_at_its_period_and_is_absent_without_one():
+    html = market_data.column("AVAX", _scene(13.4, 18.4, 1.4, 6.9, 15.61, 37.43), period="4h")
+    head = re.search(r'<div class="mdcb pos" data-p="4h"[^>]*>([^<]*)</div>', html)
+    assert head and head.group(1) == "Spot-backed rally"
+    assert html.index('class="mdcb') < html.index('data-t="svol"')
+    assert 'data-p="24h"' not in re.findall(r'<div class="mdcb[^>]*>', html)[0] and len(re.findall('class="mdcb', html)) == 1
