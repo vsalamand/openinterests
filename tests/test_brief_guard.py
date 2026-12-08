@@ -69,7 +69,10 @@ def test_a_framed_or_caused_brief_goes(prompt):
 @pytest.mark.parametrize("kind", ["relecteur", "relecteur-routine", "relecteur-adverse", "Explore", "Plan",
                                   "claude-code-guide", "web-fetch"])
 def test_a_read_only_agent_is_never_refused(kind):
-    assert G.refused({"prompt": "Find what to fix and how to build it; rework nothing.", "subagent_type": kind}) is None
+    """Never for want of a framing or a cause; `relecteur-adverse` runs on Fable, so its brief names Vincent's column
+    (the Fable rule, below)."""
+    assert G.refused({"prompt": "Find what to fix in the order path and how to build it; rework nothing.",
+                      "subagent_type": kind}) is None
 
 
 @pytest.mark.parametrize("prompt", [
@@ -229,3 +232,38 @@ def test_a_build_of_screens_that_does_not_name_the_product_ux_review_is_refused(
 def test_a_build_without_screens_needs_no_product_review():
     assert G.refused({"prompt": "Cadrage : openinterests-reviews/81-trading-intelligence/. Build the 4h pass and its "
                                 "capture file."}) is None
+
+
+# -- Fable for Vincent's column only (Vincent, 2026-12-08: « pour un petit sujet comme ça, y a pas besoin d'utiliser
+# Fable, non ? C'est un peu overkill », on an adversarial review of `deliver.py`'s tooling sent to `relecteur-adverse`)
+
+#: THE BRIEF AS IT WENT TO FABLE THAT DAY (shortened): tooling, no capital, no key, no Mainnet gesture
+SMALL = ("Cause : huit preuves complètes rouges le 2026-12-08, sept venues des tests. Lis la question et réponds : la "
+         "proposition d'automatiser dans scripts/deliver.py le balayage des tests périmés est-elle la bonne chose à "
+         "faire ? Lecture seule.")
+
+
+@pytest.mark.parametrize("launch", [
+    {"subagent_type": "relecteur-adverse", "prompt": SMALL},
+    {"subagent_type": "relecteur", "model": "fable", "prompt": SMALL},
+    {"subagent_type": "general-purpose", "model": "Fable", "prompt": "Research the best volume profile defaults."},
+])
+def test_fable_on_a_subject_outside_vincent_s_column_is_refused(launch):
+    why = G.refused(launch)
+    assert why and "Fable" in why and "relecteur" in why and "overkill" in why
+
+
+@pytest.mark.parametrize("prompt", [
+    "Revue adverse du diff : la signature d'un ordre par la clé d'exécution, garanties dans le fichier.",
+    "Adversarial review: the capital contract's stop rule on Mainnet orders.",
+    "Revue adverse : isolation des comptes entre deux wallets dans un même navigateur.",
+    "Adverse review of the guardrail: .claude/settings.json and merge_when_green.sh.",
+])
+def test_fable_on_vincent_s_column_goes(prompt):
+    assert G.refused({"subagent_type": "relecteur-adverse", "prompt": prompt}) is None
+    assert G.refused({"subagent_type": "relecteur", "model": "fable", "prompt": prompt}) is None
+
+
+def test_an_agent_without_fable_is_not_judged_on_its_subject():
+    assert G.refused({"subagent_type": "relecteur", "prompt": SMALL}) is None
+    assert G.refused({"subagent_type": "relecteur", "model": "opus", "prompt": SMALL}) is None

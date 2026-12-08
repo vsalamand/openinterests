@@ -102,8 +102,37 @@ def caused(prompt: str) -> bool:
     return False
 
 
+#: FABLE, FOR VINCENT'S COLUMN ONLY (Vincent, 2026-12-08: « pour un petit sujet comme ça, y a pas besoin d'utiliser
+#: Fable, non ? C'est un peu overkill »; skill `qualite` §3): an agent on Fable — `relecteur-adverse`, whose definition
+#: runs on it, or any agent launched with `model: fable` — goes only when its brief names what belongs to Vincent's
+#: column (CLAUDE.md, « Ce qui revient à Vincent »). Otherwise: the `relecteur` (Opus), briefed as an adversary.
+FABLE_AGENTS = {"relecteur-adverse"}
+COLUMN = re.compile(r"(?<![\w-])(capital|mainnet|ordres?|orders?|sign\w*|clés?|cles?|keys?|secrets?|wallets?|"
+                    r"isolation|garde-fous?|guardrails?|settings\.json|auto-mode\.json|merge_when_green|pr_says|"
+                    r"test_harness_rules|mainnet-swap|mainnet-env|local-proof-paths|go|trading switch|interrupteur|"
+                    r"positions?|liquidation|leverage|levier|marge|margin|exécution|execution|approval|approbation)"
+                    r"(?![\w-])", re.I)
+SAID_FABLE = ("Lancement refusé (Vincent, 2026-12-08 : « pour un petit sujet comme ça, y a pas besoin d'utiliser Fable, "
+              "non ? C'est un peu overkill ») : Fable est réservé à la colonne de Vincent (capital, ordres, signature, "
+              "clés, Mainnet, isolation des comptes, garde-fous), et ce brief n'en nomme rien. Pour une revue adverse "
+              "d'autre chose : l'agent `relecteur` (Opus), consigné en adversaire. / Launch refused: Fable is for "
+              "Vincent's column only (capital, orders, signing, keys, Mainnet, account isolation, guardrails); use "
+              "the `relecteur` agent (Opus) briefed as an adversary.")
+
+
+def refused_fable(tool_input: dict) -> "str | None":
+    kind = str(tool_input.get("subagent_type") or "").strip().lower()
+    model = str(tool_input.get("model") or "").strip().lower()
+    if kind not in FABLE_AGENTS and model != "fable":
+        return None
+    return None if COLUMN.search(str(tool_input.get("prompt") or "")) else SAID_FABLE
+
+
 def refused(tool_input: dict, asks=ASKS) -> "str | None":
     """Why this launch is refused, or None."""
+    fable = refused_fable(tool_input)
+    if fable:
+        return fable
     kind = str(tool_input.get("subagent_type") or "").strip().lower()
     if kind in READ_ONLY:
         return None
