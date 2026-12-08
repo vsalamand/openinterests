@@ -267,16 +267,21 @@ def test_a_risk_confirmed_after_a_size_typed_sizes_the_trade_within_the_trading_
 
 def test_the_ticket_has_no_at_the_stops_after_row_and_reads_no_book_for_it(tmp_path, monkeypatch, sdk_types):
     """Vincent, 2026-12-08, on the ticket: « il faut le supprimer, ça » — « At the stops after » gone from the ticket,
-    prepared and confirmed, on every width (one panel); the other positions' book no longer read to say it."""
-    from openinterests.app import asset_page, web_decide
+    prepared and confirmed, on every width (one panel); the other positions' book no longer read to say it, at Review
+    order either (adversarial review of 8f3b0595, 4): only a strategy's trade card still says it."""
+    from openinterests.app import web_decide
     asked = []
     monkeypatch.setattr(web_decide, "stops_after", lambda *a, **k: asked.append(a) or "$-12.00 · 1 without a stop")
     s = prepared(tmp_path, monkeypatch)
     page = s.desk.asset_page("avax", "0")
     assert "At the stops after" not in page and "$-12.00" not in page and not asked
-    state = {"coin": "AVAX", "plan_id": "p", "trade": {"direction": "long", "kind": "limit", "stop": "10"},
-             "card": {"risk": "$16.42", "after": "$-12.00", "size": "82.1 AVAX · $837"}, "panel": "confirming"}
-    assert "At the stops after" not in asset_page.confirm_panel(state)
+    #: REVIEW ORDER PRESSED ON THE TRADER'S OWN PATH (`test_asset_page._confirmed`'s scene): the panel confirmed
+    s = scene(tmp_path / "confirmed")
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    st = s.desk.approve_asset("AVAX")["state"]
+    assert st["panel"] == "confirming" and not (st.get("card") or {}).get("after")
+    page = s.desk.asset_page("avax")
+    assert "At the stops after" not in page and "$-12.00" not in page and not asked
 
 
 @pytest.mark.journey
@@ -300,12 +305,18 @@ def test_a_risk_above_the_trading_capital_s_is_said_in_its_sheet_before_confirm(
     _open(p, "oirisk")
     assert p.input_value("#oirk") == "45"
     p.fill("#oirk", "60")
-    #: 980.39 AVAX × 0.05 = $49.0195: the most this stop allows, to the cent below
-    assert not p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Max $49.01"
+    #: 980.39 AVAX × 0.05 = $49.0195: the most this stop allows, to the cent as the quote says it
+    assert not p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Max $49.02"
     assert p.inner_text(".cpop .rkd b") == "980.39 AVAX · trading capital $10,000"
     #: THE MAX LOSS'S CHIP ($100) TOO: the capital's bound is the lower here
     p.click('.cpop [data-rk="$100"]')
-    assert not p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Max $49.01"
+    assert not p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Max $49.02"
+    #: AN AMOUNT THE QUOTE WOULD SAY AS IT IS NEVER GREYED (adversarial review of 8f3b0595, 2): $49.02 is the capital's
+    #: size's risk to the cent; a cent more is not
+    p.fill("#oirk", "49.03")
+    assert not p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Max $49.02"
+    p.fill("#oirk", "49.02")
+    assert p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Confirm"
     p.fill("#oirk", "40")
     assert p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Confirm"
     assert p.inner_text(".cpop .rkd b") == "800 AVAX · $8,160"
@@ -314,6 +325,65 @@ def test_a_risk_above_the_trading_capital_s_is_said_in_its_sheet_before_confirm(
     d = manual.draft(s.root, "AVAX")
     assert (d.get("size"), d.get("risk")) == (None, "40") and "Risk $40.00" in text(p.inner_html("#oiprep"))
     srv.server.shutdown()
+
+
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_a_risk_kept_above_the_bound_is_said_as_its_sheet_opens_and_the_profile_s_amount_is_never_refused(
+        tmp_path, monkeypatch, sdk_types, browser, width):
+    """Adversarial review of 8f3b0595, 1 and 2: a risk confirmed earlier, then above what the trading capital carries at
+    the stop moved since, is said as the sheet OPENS (Confirm greyed, « Max »), never only once something is typed;
+    the Profile's own amount (`risk_auto`, rounded to the cent) is always accepted, its chip and typed alike: it gives
+    the sizing back to the Profile."""
+    s = prepared(tmp_path, monkeypatch, vol=None)            # the Profile's size the capital's: 980.39 AVAX, $49.02
+    s.desk.prepare("AVAX", {"stop": "10.15", "risk": "40"})
+    s.desk.prepare("AVAX", {"stop": "10.17"})                # 40 / 0.03 = 1,333 AVAX: above the capital's 980.39
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": width, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_selector("#oiszi")
+    _open(p, "oirisk")
+    assert p.input_value("#oirk") == "40"
+    assert not p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Max $29.41"
+    assert p.inner_text(".cpop .rkd b") == "980.39 AVAX · trading capital $10,000"
+    #: THE PROFILE'S AMOUNT, $29.41 at this stop (980.39 × 0.03 = 29.4117): accepted, chip and typed
+    p.click('.cpop [data-rk="$29.41"]')
+    assert p.is_enabled(".cpop .rkok") and p.inner_text(".cpop .rkok") == "Confirm"
+    p.fill("#oirk", "29.41")
+    assert p.is_enabled(".cpop .rkok")
+    p.click(".cpop .rkok")
+    for _ in range(30):                                     # the Profile's amount: the risk typed cleared
+        if manual.draft(s.root, "AVAX").get("risk") is None:
+            break
+        p.wait_for_timeout(100)
+    assert manual.draft(s.root, "AVAX").get("risk") is None
+    srv.server.shutdown()
+
+
+def test_a_confirmed_risk_the_capital_lowers_later_is_said_on_the_ticket_s_risk_line(tmp_path, monkeypatch,
+                                                                                     sdk_types):
+    """Adversarial review of 8f3b0595, 3: a risk confirmed within the bound, then the stop moved closer (or the price
+    away): the size the capital allows is less than the risk asks, at each quote. The ticket's Risk line says it in
+    place, never a row added; within the bound, nothing said. A trading capital of $5,000: its size, 490.19 AVAX at 10.2,
+    quoted within the $1,000 available at 10×."""
+    from tests.test_portfolio_trade_block import T
+    s = prepared(tmp_path, monkeypatch)
+    profile.write_profile(s.root, "5000", at_ms=T)
+    s.desk.prepare("AVAX", {"stop": "10.1", "risk": "40"})      # 40 / 0.1 = 400 AVAX, within the capital's 490.19
+    within = s.desk.asset_page("avax", "0")
+    assert "<span data-rv>$40.00</span>" in within and "· max<" not in within
+    s.desk.prepare("AVAX", {"stop": "10.15"})                   # 40 / 0.05 = 800 AVAX: the capital's 490.19
+    st = s.desk.asset("AVAX")
+    fig = st["figures"]
+    assert (fig["quote"]["qty"], fig["risk"]) == ("490.19", "$24.51") and not st.get("why")
+    page = s.desk.asset_page("avax", "0")
+    #: « max » beside the amount, why behind the ⓘ of its name: the ticket's column holds it at 400 and 1,280 px
+    assert "<span data-rv>$24.51 · max</span>" in page
+    assert re.search(r'<span>Risk<button type="button" class="oii" aria-label="More" '
+                     r'data-tip="Max at this stop: trading capital \$5,000">', page)
+    panel = lambda x: x.split('id="oiprep"')[1].split('<div class="bact">')[0]  # noqa: E731
+    assert panel(page).count('class="hr') == panel(within).count('class="hr')
 
 
 @pytest.mark.journey

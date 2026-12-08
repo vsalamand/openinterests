@@ -1320,6 +1320,16 @@ class Desk:
                            liq=self._liq(at, q["leverage"], fig.get("lev_max"), short) or fig.get("liq"),
                            #: NO STOP, NO RISK (lot 4B): the quote carries none, the line says « — »
                            **({"risk": f"${Decimal(q['risk_usd']):,}"} if q.get("risk_usd") is not None else {}))
+                #: A RISK CONFIRMED THE TRADING CAPITAL LOWERS AT THIS QUOTE (adversarial review of 8f3b0595, 3): the
+                #: stop moved closer, or the price away, since it was confirmed: the size the capital's (`sizing.size_at`),
+                #: less than the risk asks. Said by its Risk line, in place, at each quote; never a smaller risk in silence
+                cap = fig.get("cap")
+                if d.get("risk") and not d.get("size") and rec.get("stop") and cap and fig.get("risk"):
+                    dist = abs(lim - Decimal(rec["stop"]))
+                    top = sizing.floor_size(Decimal(str(cap)) / lim, circuit["szd"])
+                    if dist and qty == top and sizing.floor_size(Decimal(str(d["risk"])) / dist, circuit["szd"]) > qty:
+                        from openinterests.account import profile as _pf
+                        fig = dict(fig, capped=_pf.money(Decimal(str(cap))))
                 #: A LIMIT THE BOOK ALREADY REACHES FILLS AT ONCE, never beyond it (Trade Ideas mandate §5.3, the plan's
                 #: bound held until the book): its RR, risk and value estimated at the quote read — « ≈ » —; its size the
                 #: limit's, as any limit's; the fill itself read on the position
@@ -3520,7 +3530,10 @@ class Desk:
         view = dict(f, reference_capital_usd=q.get("base") or f["reference_capital_usd"])
         from openinterests.app import trade_view
         card = trade_view.quote_figures(f, q)
-        card["after"] = stops_after(self, f, q)
+        #: « AT THE STOPS AFTER », A STRATEGY'S TRADE CARD ONLY: the manual ticket no longer says it (Vincent, 2026-12-08:
+        #: « il faut le supprimer, ça »), its book never read for it (adversarial review of 8f3b0595, 4)
+        from openinterests.notify import recommendations as rt
+        card["after"] = "" if rt.is_manual(proposition) else stops_after(self, f, q)
         return {"rows": market.quote_rows(view, q), "limit": q["limit_px"], "card": card,
                 "side": market.side_text(f, None if phase == "peek" else q),
                 "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id"), "leverage": q.get("leverage")}}

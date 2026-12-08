@@ -508,7 +508,11 @@ def prepare_panel(state: dict) -> str:
     #: A MARKET'S RISK, ITS AMOUNT ALONE (Vincent, 2026-11-18: « possible de supprimer le ≤ dans le montant ici ? ça ne
     #: sert à rien »). ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a risk for this trade only, at most
     #: the max loss. ITS AMOUNT FOLLOWS THE SIZE AS IT IS TYPED (`data-rv`, lot 4: the Size sheet's Risk line, now here)
-    risk = f'<span data-rv>{h(fig["risk"])}</span>' if fig.get("risk") else DASH
+    #: A RISK CONFIRMED THE TRADING CAPITAL LOWERS AT THIS QUOTE, SAID IN PLACE (adversarial review of 8f3b0595, 3): the
+    #: amount the quote gives, « max » beside it, why behind its ⓘ (the ticket's narrow column: the whole sentence ran out
+    #: of it at 1,280 px); inside `data-rv`, a size typed then says its own risk alone
+    said = f'{fig["risk"]} · max' if fig.get("capped") else fig.get("risk")
+    risk = f'<span data-rv>{h(said)}</span>' if fig.get("risk") else DASH
     if fig.get("risk") or fig.get("forced") or fig.get("risk_max"):
         risk = (f'<button type="button" class="eb" data-sheet="oirisk" aria-expanded="false">{risk}<i>{CHEV}</i></button>'
                 + ui.sheet("oirisk", "Risk", risk_sheet(fig, d, state["coin"])))
@@ -525,7 +529,9 @@ def prepare_panel(state: dict) -> str:
                 + risk)
     #: A MARKET'S QUOTED RISK IS ITS BOUND, AT THE QUOTE'S LIMIT (`quotes`: the book + 0.2 %; independent review of lot 2,
     #: second pass) — no estimate to say; a limit's at the price it already reaches is one
-    row = _hr("Risk", risk, "rkrow" if pill else "", tip=EST_TIP if fig.get("at_quote") and fig.get("risk") else "")
+    tip = (f'Max at this stop: trading capital {fig["capped"]}' if fig.get("capped")
+           else EST_TIP if fig.get("at_quote") and fig.get("risk") else "")
+    row = _hr("Risk", risk, "rkrow" if pill else "", tip=tip)
     out += row.replace('class="hr"', 'class="hr ef"', 1) if fig.get("rr") else row
     #: FUNDING AND THE ORDER'S DURATION, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of
     #: an open position at the rate read and the size proposed, and in R — a rate read, no forecast, no total —; a free
@@ -1665,9 +1671,12 @@ function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=
   var u=r&&d&&v>0?r[0]*p10(d[1]+k)/(d[0]*p10(r[1])):null,c=d?capq(i):null,top=null;
   //: ABOVE WHAT THE TRADING CAPITAL CARRIES AT THIS STOP, SAID BEFORE CONFIRM (Vincent, 2026-12-08, on Mainnet: « je le
   //: mets sur 10, et quand je valide, ça reste sur 5,67 »): the size it gives is the capital's (`sizing.size_at`), its
-  //: risk lower than the amount typed. Confirm greyed, its words the most this stop allows, to the cent below; the
-  //: lower of it and the max loss named
-  if(u!==null&&c!==null&&u>c){var n=c*d[0],s=k+d[1];if(s>2){n=n/p10(s-2);s=2;}if(Number(ds(n,s))<m||!(v>m))top=usd([n,s]);}
+  //: risk lower than the amount typed. Confirm greyed, its words the most this stop allows, to the cent as the quote
+  //: says it (half to even, `quotes.quote`); the lower of it and the max loss named. NEVER AN AMOUNT THE QUOTE WOULD SAY
+  //: AS IT IS, NOR THE PROFILE'S OWN (adversarial review of 8f3b0595, 2): Confirm gives the sizing back to the Profile
+  var auto=v===+i.dataset.auto&&!!i.dataset.auto;
+  if(!auto&&u!==null&&c!==null&&u>c){var R=cents([c*d[0],k+d[1]]);
+    if(R*p10(r[1])<r[0]*BigInt(100)&&(Number(ds(R,2))<m||!(v>m)))top=usd([R,2]);}
   ok.disabled=!(v>0)||v>m||!!top;ok.textContent=top?"Max "+top:v>m?mx(m):"Confirm";
   if(!row||!d)return;
   if(u===null){row.textContent="—";return;}
@@ -1718,9 +1727,13 @@ function szBack(k){var i=document.getElementById("oiszi");if(!i)return;
   if(SZU==="usd"){var b=P.querySelector('.szu2[data-u="usd"]');if(b)szUnit(b);}
   if(k&&k.f){if(!k.c)i.value=k.v;i.focus();var s=Math.min(k.s,i.value.length);try{i.setSelectionRange(s,s);}catch(x){}szShow(i);}}
 //: TO THE CENT AS THE QUOTE SAYS ITS RISK (`Decimal.quantize`, half to even): never a cent apart from the ticket's line
-function usd(r){var n=r[0],k=r[1];if(k>2){var d=p10(k-2),q=n/d,m=n%d;if(m*BigInt(2)>d||(m*BigInt(2)===d&&q%BigInt(2)===BigInt(1)))q+=BigInt(1);n=q;}
-  else n=n*p10(2-k);var t=ds(n,0);while(t.length<3)t="0"+t;
+function cents(r){var n=r[0],k=r[1];if(k>2){var d=p10(k-2),q=n/d,m=n%d;if(m*BigInt(2)>d||(m*BigInt(2)===d&&q%BigInt(2)===BigInt(1)))q+=BigInt(1);return q;}
+  return n*p10(2-k);}
+function usd(r){var t=ds(cents(r),0);while(t.length<3)t="0"+t;
   return "$"+(+t.slice(0,-2)).toLocaleString("en-US")+"."+t.slice(-2);}
+//: OPENED, THE SHEET JUDGES ITS AMOUNT AT ONCE (adversarial review of 8f3b0595, 1): a risk kept from before, above what
+//: the stop now allows, says « Max » before anything is typed; the sheet focuses its field as it opens (`oiUI`)
+document.addEventListener("focusin",function(e){if(e.target&&e.target.id==="oirk")rk(e.target);});
 document.addEventListener("input",function(e){if(e.target&&e.target.id==="oirk")rk(e.target);
   if(e.target&&e.target.id==="oiszi")szShow(e.target);});
 //: LEFT, THE SIZE IS KEPT FOR THIS TRADE (the sheet's Confirm, now the field's change: Enter, or the field left) —
