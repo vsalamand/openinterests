@@ -99,6 +99,15 @@ def needs_full(served, sha) -> tuple:
     return [], f"the diff from the served {served[:8]} changes only paths without capital ({len(changed)} path(s))"
 
 
+def documents_only(changed) -> bool:
+    """A DELIVERY OF DOCUMENTS ONLY, whose local receipt may have run no test file (the second adverse review of
+    a4446d29): every path a Markdown file, or under `docs/` outside `docs/strategies/` (its configs are read by
+    `scripts/machine/seed_strategy_drafts.py`). Any other diff keeps the demand of at least one test file."""
+    paths = [p for p in changed if p]
+    return bool(paths) and all(p.endswith(".md") or (p.startswith("docs/") and not p.startswith("docs/strategies/"))
+                               for p in paths)
+
+
 def record_local(sha: str, served: str, log: dict, save) -> None:
     """THE LOCAL RECORD Mainnet accepts for a diff without capital (`local_holds`): the commit, its tree, and the local
     receipt of that tree, read here, never written (`scripts/local_tests.py` alone writes them)."""
@@ -106,10 +115,11 @@ def record_local(sha: str, served: str, log: dict, save) -> None:
     import local_tests
     tree = git("rev-parse", "--verify", f"{sha}^{{tree}}").strip()
     #: THE READER THE MERGE GUARD USES (`local_tests.receipt_of`), and what it holds: a receipt made against a base this
-    #: commit contains, that ran at least one test file (the reviews of 0951b4c4)
+    #: commit contains, that ran at least one test file unless the diff is documents only (the reviews of 0951b4c4)
     receipt, why = local_tests.receipt_of(tree, STAMPS)
-    if receipt is not None and not receipt["files"]:
-        receipt, why = None, "it ran no test file"
+    changed = git("-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", served, sha).splitlines()
+    if receipt is not None and not receipt["files"] and not documents_only(changed):
+        receipt, why = None, "it ran no test file, and the diff is not documents only"
     if receipt is not None and not (SHA.match(str(receipt.get("base"))) and subprocess.run(
             ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", receipt["base"], sha],
             capture_output=True).returncode == 0):

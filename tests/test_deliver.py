@@ -177,14 +177,46 @@ def test_a_commit_not_on_origin_main_is_refused_before_anything(tmp_path, monkey
     assert proved == [] and not (tmp_path / "proofs" / f"{off}.json").exists()
 
 
+def _beside(deliver, parent, path):
+    """A commit on `parent` changing `path`, origin/main moved to it."""
+    import subprocess
+    repo = str(deliver.ROOT)
+    subprocess.run(["git", "-C", repo, "checkout", "-q", parent], check=True)
+    (deliver.ROOT / path).parent.mkdir(parents=True, exist_ok=True)
+    (deliver.ROOT / path).write_text("changed " + path)
+    subprocess.run(["git", "-C", repo, "add", "-A"], check=True)
+    subprocess.run(["git", "-C", repo, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", path], check=True)
+    sha = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True,
+                         check=True).stdout.strip()
+    subprocess.run(["git", "-C", repo, "update-ref", "refs/remotes/origin/main", sha], check=True)
+    return sha
+
+
 def test_a_receipt_on_a_base_the_commit_lacks_or_without_a_test_is_never_a_local_record(tmp_path, monkeypatch, capsys):
     deliver, (served, docs, _, new), proved, stamp = _chain(tmp_path, monkeypatch)
-    for base, files in ((new, ("tests/t.py",)), (served, ())):
-        stamp(docs, base=base, files=files)
-        assert deliver.main(["--sha", docs, "--served-commit", served]) == 1
-        out = capsys.readouterr().out
-        assert "no usable local receipt" in out and proved == []
-        assert not (tmp_path / "proofs" / f"{docs}.json").exists()
+    stamp(docs, base=new)
+    assert deliver.main(["--sha", docs, "--served-commit", served]) == 1
+    assert "no usable local receipt" in capsys.readouterr().out and proved == []
+    assert not (tmp_path / "proofs" / f"{docs}.json").exists()
+    #: a diff without capital that is not documents only (a test changed) still needs a receipt that ran a test file
+    tested = _beside(deliver, served, "tests/test_x.py")
+    stamp(tested, files=())
+    assert deliver.main(["--sha", tested, "--served-commit", served]) == 1
+    assert "not documents only" in capsys.readouterr().out and proved == []
+    assert not (tmp_path / "proofs" / f"{tested}.json").exists()
+
+
+def test_a_delivery_of_documents_only_is_recorded_on_a_receipt_that_ran_no_test_file(tmp_path, monkeypatch):
+    """The second adverse review of a4446d29: `local_tests.py` selects no test for documents alone, and the demand of
+    one test file left such a delivery at a dead end."""
+    import json
+    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    stamp(docs, files=())
+    assert deliver.main(["--sha", docs, "--served-commit", served]) == 0 and proved == []
+    assert json.loads((tmp_path / "proofs" / f"{docs}.json").read_text())["receipt"]["files"] == 0
+    assert deliver.documents_only(["docs/PILOTAGE.md", "README.md", "docs/history/x.jsonl"])
+    assert not deliver.documents_only(["docs/strategies/configs/1-long.json"])
+    assert not deliver.documents_only(["docs/PILOTAGE.md", "tests/test_x.py"]) and not deliver.documents_only([])
 
 
 def test_a_commit_not_descending_from_the_served_one_dispatches_the_full_proof(tmp_path, monkeypatch):

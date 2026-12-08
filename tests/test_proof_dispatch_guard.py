@@ -34,6 +34,11 @@ REFUSED = [
     "bash <<'EOF'\ngh workflow run browser-nightly.yml -f sha=x\nEOF",
     "gh workflow run browser-nightly.yml -f sha='x",
     'echo "$(gh workflow run browser-nightly.yml)"',
+    #: THE GROUPED OPTIONS THE SECOND ADVERSE REVIEW OF a4446d29 FOUND OPEN
+    'bash -lc "gh workflow run browser-nightly.yml -f sha=x"',
+    "zsh -ic 'gh workflow run browser-nightly.yml'",
+    'sh -xc "gh workflow run browser-nightly.yml"',
+    'bash -e -lc "gh workflow run browser-nightly.yml"',
 ]
 
 LET_GO = [

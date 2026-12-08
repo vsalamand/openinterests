@@ -266,6 +266,24 @@ def test_a_validated_reference_without_his_recorded_words_or_its_framing_cited_s
     assert attempt.invoke(fake_github(data), options=options) == (1, [])
 
 
+@pytest.mark.parametrize("text, words, merged", [
+    ("Lu dans le book ; ok pour la suite, GO le 8.", "ok", False),          # a bare « ok » found inside the text
+    ("Lu dans le book ; ok pour la suite, GO le 8.", "« GO »", False),
+    ("Validé par Vincent : « ok pour tes recommandations ».", "ok", False),  # a part of a quotation, not its whole
+    ("Validé par Vincent : « ok ».", "ok", True),                            # his whole quotation
+    ("Validé par Vincent : « ok ».", "« ok »", True),
+    ("Validé par Vincent :«ok».", "ok", True),
+    ("Validé par Vincent : « OK ».", "ok", False),                           # compared exactly
+])
+def test_his_words_count_only_as_a_whole_quotation_of_the_framing(attempt, monkeypatch, reviews, text, words,
+                                                                    merged):
+    """The second review of a4446d29: a bare « ok » or « go » passed for being a substring of « book » or « GO »."""
+    (reviews / FOLDER / "CADRAGE.md").write_text(f"# 89\n\n{text}\n", encoding="utf-8")
+    data = _fixture_pr(attempt, monkeypatch)
+    got = attempt.invoke(fake_github(data), options=("--ratified", words, "--framing", FOLDER))
+    assert (got[0] == 0) is merged, got
+
+
 @pytest.mark.parametrize("path", ["scripts/merge_guard.py", "docs/CONTRAT-CAPITAL.md", "deploy/local-proof-paths.txt",
                                   ".claude/settings.json"])
 def test_the_guardrails_and_the_capital_need_his_words_on_the_head_never_a_framing(attempt, monkeypatch, reviews,

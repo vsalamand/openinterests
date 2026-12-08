@@ -35,17 +35,28 @@ REVIEWS = Path.home() / ".cache" / "openinterests" / "reviews-repo"
 
 
 def framed(folder, words) -> bool:
-    """The folder exists in the reviews' clone and one of its `.md` files holds `words` as written."""
-    d, said = REVIEWS / folder, (words or "").strip()
+    """The folder exists in the reviews' clone and one of its `.md` files QUOTES `words` whole, between French
+    guillemets (« <words> », spaces inside the guillemets tolerated), the content compared exactly: a bare « ok » or
+    « go » never passes for being a part of « book » or « GO » (the second review of a4446d29). `words` may be given
+    with or without its guillemets."""
+    said = (words or "").strip()
+    if said.startswith("«") and said.endswith("»"):
+        said = said[1:-1].strip()
+    d = REVIEWS / folder
     if not said or not d.is_dir():
         return False
     for p in d.rglob("*.md"):
         try:
-            if said in p.read_text(encoding="utf-8", errors="replace"):
-                return True
+            text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
+        if any(q.strip() == said for q in QUOTED.findall(text)):
+            return True
     return False
+
+
+#: A QUOTATION BETWEEN FRENCH GUILLEMETS, its content without a guillemet
+QUOTED = re.compile(r"«([^«»]*)»")
 HELD = {"stop", "checkpoint"}
 TARGET_FENCE = "Merge App target fence"
 

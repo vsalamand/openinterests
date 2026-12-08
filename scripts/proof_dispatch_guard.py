@@ -125,8 +125,11 @@ def dispatches(command: str, depth: int = 0) -> bool:
                 continue
             name, args = run[0].rsplit("/", 1)[-1], run[1:]
             if name in SHELLS | {"eval"}:
-                inner = args[args.index("-c") + 1:args.index("-c") + 2] if "-c" in args else (
-                    [" ".join(args)] if name == "eval" else [])
+                #: THE COMMAND STRING follows any option grouping `c` (`-c`, `-lc`, `-ic`, `-xc`; the second adverse
+                #: review of a4446d29), never a long option
+                at = next((i for i, a in enumerate(args)
+                           if a.startswith("-") and not a.startswith("--") and "c" in a[1:]), None)
+                inner = args[at + 1:at + 2] if at is not None else ([" ".join(args)] if name == "eval" else [])
                 if inner and (depth > 3 and RAW.search(inner[0]) or depth <= 3 and dispatches(inner[0], depth + 1)):
                     return True
                 continue

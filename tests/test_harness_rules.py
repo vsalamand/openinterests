@@ -468,17 +468,61 @@ def test_each_path_listed_without_capital_exists_and_imports_no_capital():
     for path in ("src/openinterests/orders/x.py", "src/openinterests/execution/x.py", "src/openinterests/account/x.py",
                  "src/openinterests/app/wallet.py", "src/openinterests/app/web_decide.py", "src/openinterests/app/trades.py",
                  "src/openinterests/new/x.py", "deploy/mainnet-env.sh", "deploy/local-proof-paths.txt", "pyproject.toml",
-                 "uv.lock", "scripts/machine/approval.py", "scripts/signer/signer.src.js", ".github/workflows/x.yml"):
+                 "uv.lock", "scripts/machine/approval.py", "scripts/signer/signer.src.js", ".github/workflows/x.yml",
+                 "docs/strategies/configs/1-long-breakout-after-consolidation.json", "docs/machine/DRIVER.json",
+                 "src/openinterests/market/readings.py"):
         assert not any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries), path
+    listed = {e[len("src/"):-len(".py")].replace("/", "."): e for e in entries
+              if e.endswith(".py") and e.startswith("src/")}
     for e in (e for e in entries if e.endswith(".py")):
-        tree = ast.parse((ROOT / e).read_text(encoding="utf-8"))
-        names = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                names += [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                names += [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+        names = _imports(ROOT / e)
         assert not [n for n in names if CAPITAL_IMPORT.search(n)], (e, [n for n in names if CAPITAL_IMPORT.search(n)])
+    #: NOR IS A PYTHON FILE LISTED IMPORTED (directly) BY THE IDEAS, THE ORDERS, THE EXECUTION, THE ACCOUNT, THE
+    #: NOTIFICATIONS OR scripts/machine/ (the second adverse review of a4446d29: readings.py fed the strategies'
+    #: conditions, so a change of it changed what the capital acts on)
+    users = [p for d in ("src/openinterests/ideas", "src/openinterests/orders", "src/openinterests/execution",
+                         "src/openinterests/account", "src/openinterests/notify", "scripts/machine")
+             for p in sorted((ROOT / d).rglob("*.py"))]
+    assert len(users) > 20
+    hits = [(str(p.relative_to(ROOT)), listed[n]) for p in users for n in _imports(p) if n in listed]
+    assert not hits, hits
+
+
+def _imports(path) -> set:
+    """The modules a Python file imports directly, `openinterests.x.y` named whether by `import openinterests.x.y`, by
+    `from openinterests.x import y` or by `from openinterests.x.y import z`; a relative import (`from . import y`,
+    `from ..x import y`) resolved from the file's package under `src/`."""
+    import ast
+    parts = Path(path).resolve().parts
+    package = list(parts[parts.index("src") + 1:-1]) if "src" in parts else []
+    names = set()
+    for node in ast.walk(ast.parse(Path(path).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                if not package or node.level > len(package):
+                    continue
+                base = package[:len(package) - node.level + 1]
+                module = ".".join(base + ([node.module] if node.module else []))
+            elif node.module:
+                module = node.module
+            else:
+                continue
+            names |= {module} | {f"{module}.{a.name}" for a in node.names}
+    return names
+
+
+def test_the_reverse_import_reader_sees_each_form():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "src" / "openinterests" / "ideas" / "m.py"
+        f.parent.mkdir(parents=True)
+        f.write_text("import openinterests.market.chart_indicators\nfrom openinterests.market import readings as r\n"
+                     "from openinterests.app.home_page import x\nfrom ..app import market_data\n", encoding="utf-8")
+        got = _imports(f)
+    assert {"openinterests.market.chart_indicators", "openinterests.market.readings", "openinterests.app.home_page",
+            "openinterests.app.market_data"} <= got
 
 
 def test_deliver_chooses_the_proof_by_the_paths_without_capital():

@@ -52,8 +52,9 @@ et rejoue la preuve. La revue approuve ensuite la nouvelle paire. Les changement
 Une PR qui touche une référence validée par Vincent se fusionne avec `--ratified "<ses mots>" --framing <NN-dossier>` : ses mots
 dans la conversation valident le cadrage et les maquettes d’un dossier d’`openinterests-reviews`, que la ligne
 « **Framing.** » de la PR cite (`scripts/pr_says.py --framing`) ; ils valent pour toutes les PR du chantier, sans tête
-(cadrage 89-livraison-continue, 2026-12-08), à condition que ces mots soient écrits tels quels dans un `.md` du dossier
-(`~/.cache/openinterests/reviews-repo/<dossier>/`). Cela vaut pour les références validées seulement : les
+(cadrage 89-livraison-continue, 2026-12-08), à condition que ces mots soient écrits dans un `.md` du dossier
+(`~/.cache/openinterests/reviews-repo/<dossier>/`) en citation entière entre guillemets français (« <ses mots> »,
+contenu comparé exactement, espaces intérieurs tolérés) : un « ok » nu pris dans « book » ne vaut rien. Cela vaut pour les références validées seulement : les
 garde-fous et le capital (`pr_says.py --strict`) gardent `--ratified "<ses mots>" --ratified-head <la tête vue>`.
 
 La preuve Mainnet suit le risque (même cadrage). `deliver.py` lit le commit servi (la dernière fiche de

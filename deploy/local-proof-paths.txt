@@ -7,12 +7,14 @@
 # One pattern a line, `#` opens a comment. A line ending in `/` is a folder (everything under it); a line with `*` is a
 # shell pattern (`*` crosses `/`); any other line is one file. tests/test_harness_rules.py holds that each line names
 # what exists and that no Python file listed imports the orders, the execution, the account, the wallet, the trades,
-# the decision's web handler, a signer or a relay.
+# the decision's web handler, a signer or a relay, and that no module of the ideas, the orders, the execution, the
+# account, the notifications or scripts/machine/ imports a Python file listed.
 #
-# Documents and tests
-docs/
-tests/
+# Documents and tests: any Markdown file, the history; not docs/ whole (docs/strategies/configs/ is read by
+# scripts/machine/seed_strategy_drafts.py, docs/machine/*.json by the simulation)
 *.md
+docs/history/
+tests/
 # The public presentation (static pages)
 web/landing/
 # The agents' procedures and rules
@@ -21,6 +23,5 @@ web/landing/
 # Rendering files, named one by one after reading their imports (none imports the capital directly)
 src/openinterests/market/chart_indicators.py
 src/openinterests/market/chart_position_tool.py
-src/openinterests/market/readings.py
 src/openinterests/app/market_data.py
 src/openinterests/app/home_page.py

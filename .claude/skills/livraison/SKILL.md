@@ -63,7 +63,8 @@ tête (cadrage 89-livraison-continue, 2026-12-08 : « je ne veux pas avoir à ra
   points (skill `qualite`, §7) ; une validation d'écrans se demande sur une page publiée ; un chantier qui touche le
   capital, les clés, le GO ou une dépense le dit dans son cadrage ;
 - ses mots seuls valident (« ok », « go », « je valide » sur le cadrage présenté) ; un relecteur ne valide jamais ;
-  ils s'écrivent tels quels dans un `.md` du dossier (le garde les y cherche, mot pour mot) ;
+  ils s'écrivent tels quels dans un `.md` du dossier, en citation entière entre guillemets français (« ses mots ») :
+  le garde ne compte qu'une citation dont le contenu est exactement ses mots, jamais un mot pris dans le texte ;
 - ensuite chaque PR du chantier part sans lui : sa ligne « **Framing.** » cite le dossier, puis réépingler et nommer
   ses mots (`local_tests.py --repin`, `scripts/name_validation.py`) et
   `merge_when_green.sh <n> --proof <fichier> --ratified "<ses mots>" --framing <NN-dossier>`. Le réépinglage, la
