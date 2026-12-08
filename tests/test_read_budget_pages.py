@@ -235,7 +235,9 @@ def test_the_stops_after_read_orders_only_where_a_position_is_held(tmp_path, mon
         if "reads" not in out:
             break
         asked += [[b, s.hl.info(b)] for b in out["reads"]]
-    assert not [b for b, _ in asked if b["type"] == "frontendOpenOrders" and b.get("dex")]   # flat on xyz: never its orders
+    #: FLAT ON A BUILDER'S DEX: its orders never read — but Portfolio's own (xyz), the top bar's « Open orders » (framing
+    #: 88, C21: an order resting with no position), named with the view's first reads
+    assert [b.get("dex") for b, _ in asked if b["type"] == "frontendOpenOrders" and b.get("dex")] == ["xyz"]
 
 
 def test_what_a_page_gives_is_kept_only_as_asked_bounded_and_aged_per_read(tmp_path, monkeypatch, sdk_types):

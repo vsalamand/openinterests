@@ -1,10 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "8f679ef9e84a09281e9a8972d2cf94fb56d1e88620b11033f33286d0aa7c3c6b",
-  "strategies-ideas": "6a988e0041a14a16b57f32bbebf870a3515eb27732b49b528fdbee80ce6cc2a9",
-  "strategies-library": "b2e7f2cf44e1d551b21b28fac33d40eb2fb59f7b043b44c500f39a1354f6760c",
-  "watchlist-profile": "8c97f13d085fcad7f9b4a5c39490af89b7514cbab6e625d37090277df4c02bed"
+  "strategies-ideas-empty": "b46a7d4401c138d5772760d6257b095aebbfe6983520f6aabeb6e9b57eaceb56",
+  "strategies-ideas": "7c34f5346bb4f5cd176d94e491fc67828106d57a7872b1a94189490368bb2a99",
+  "strategies-library": "ddbbf7411a504783a0f2e16fa83f1c17bae6cc22a2591bead827de3b0ecd1d5c",
+  "watchlist-profile": "fa74f7b3a2b9584d3e7fc246a6065b9000cdcf982f75ff1f253ed4bd371a7d4b"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -263,6 +263,20 @@
   ],
   "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
   "head": "541789b79f7703150206a2b854004574adb2da5f",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c21": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« OK pour la version compacte, juste ajouter le mark price en petit quelque part, si ça passe, et puis ensuite, c'est bon, c'est OK. »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
+  "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

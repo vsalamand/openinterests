@@ -193,7 +193,7 @@ def test_a_line_without_a_target_offers_set_target_amber_as_set_stop_in_the_tab_
     for p in fig["positions"]:
         p["target"] = None
         p["may"] = {"move_stop": True, "reduce": True, "set_target": True}
-    for html in (account_bar.tab(fig), account_bar.listing(fig)):
+    for html in (account_bar.tab(fig),):                  # the button's list has no gesture (framing 88, C21)
         line = _line(html, fig["positions"][0]["coin"])
         assert 'class="setstp lgk" data-lg="target" title="Set Target">' in line and '<span class="lgs">Set Target</span>' in line
     #: ITS LIMIT STILL FILLING: none offered, « — »
@@ -266,5 +266,5 @@ def test_a_position_opened_elsewhere_says_not_managed_on_its_line_as_portfolio_d
     fig = _fig(STATES, BOOK)
     for p in fig["positions"]:
         p["may"] = {"move_stop": p["coin"] == "ETH", "reduce": True, "set_target": True, "managed": p["coin"] == "ETH"}
-    for html in (account_bar.tab(fig), account_bar.listing(fig)):
+    for html in (account_bar.tab(fig),):                  # the button's list: asset, side, P&L (framing 88, C21)
         assert "Not managed" not in _line(html, "ETH") and "Not managed" in _line(html, "SOL")

@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
-  "asset-empty": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
-  "asset-history": "c12aa8b53db4da9898c3b716ab14f4eca0dc14027c0bd591581be95164499a27",
-  "asset-order-on-the-book": "0259b1bfc98326b7540107e0e33e7212c98772f4e995eb59d7ee524706511e28",
-  "asset-position": "60afc268181e131a615c04223d23e8ba10d4291ab3a202486260f85079c10b50",
-  "asset-prepared": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
-  "asset-signal-ready": "d4fffa61fb85f214ac3bcc68ef69babfdb20c265ff7c3b35647e36866cb08d87",
-  "asset-signal-watching": "d99a70e6111fb7d698c53539712e6f05c1680d061e30c450272f78f1b2e21558"
+  "asset-confirm": "a2042e03ad6bb129d64ba79a35403a7635e53f9f47e7a2f160b053e342d801bc",
+  "asset-empty": "a2042e03ad6bb129d64ba79a35403a7635e53f9f47e7a2f160b053e342d801bc",
+  "asset-history": "16fe02bb57e10b87dfa68b34631a239c70eceed8149db535b15924270d8ac709",
+  "asset-order-on-the-book": "ee0bec0d1d9e8b8356a4ebdd0aec113ca2d0507419ca8bdc4edb85477b15bd53",
+  "asset-position": "d2a117d2f4148e9bbce826551e9f7d1505230aa146279cd388bb5b53d5182dc8",
+  "asset-prepared": "a2042e03ad6bb129d64ba79a35403a7635e53f9f47e7a2f160b053e342d801bc",
+  "asset-signal-ready": "99b669e462bc84e79b5042e9c74900545ff918f8620d7a9c62a57a297b816231",
+  "asset-signal-watching": "dc19619181e35207fd4de4d28afe2e0cef6b226e1ef22935f8b3da8485f4662a"
  },
  "validated": {
   "by": "Vincent",
@@ -914,7 +914,7 @@
  "88-c17-c23": {
   "at": "2026-12-08",
   "by": "Vincent",
-  "words": "« Ça, ça doit être toujours le même bloc » ; « Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » ; « afficher le prix et l'asset de la page, affichés au niveau du nom de l'onglet » ; « On n'affiche que les key level qui sont liés au previous day, previous week et previous month »",
+  "words": "« Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » (C18 : la lecture du compte qui échoue ; la fin d'un geste garde son flou validé avant)",
   "pages": [
    "asset-confirm",
    "asset-empty",
@@ -925,8 +925,26 @@
    "asset-signal-ready",
    "asset-signal-watching"
   ],
-  "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
-  "head": "853eb28d2b3720039b3eba10ae35ea26acccab4d",
+  "from": "framing 88 C18, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
+  "head": "e8a3c25cf0386499e0041923fe6c3f09ead432b2",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c21": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« OK pour la version compacte, juste ajouter le mark price en petit quelque part, si ça passe, et puis ensuite, c'est bon, c'est OK. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
+  "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

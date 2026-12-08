@@ -1631,6 +1631,26 @@ class Trading:
         got = got[2:] + (self._read(_books(account, found))() if found else [])
         return self._unprotected(got)
 
+    def bar_orders(self, account: str) -> list:
+        """THE ORDERS RESTING ON EACH OF PORTFOLIO'S DEXES, A POSITION HELD THERE OR NOT (framing 88, C21: « si j'ai un
+        ordre en attente sur Google […] un endroit rapide pour voir que j'en ai un »), read by `account_read` in its first
+        round beside the states — those the pause's own reads make not asked twice. A display's reads, never a check."""
+        from openinterests.app.trades import DEXES
+        have = {b.get("dex", "") for b in self.pause_reads(account) if b["type"] == "frontendOpenOrders"}
+        return [{"type": "frontendOpenOrders", "user": account, **_on(d)} for d in DEXES if d not in have]
+
+    def named(self, bodies: list) -> None:
+        """READS A VIEW WILL NEED, NAMED TO ITS PAGE WITH THE FIRST IT LACKS (`shown`; framing 88, C21: the top bar's
+        orders never a round of their own on an asset's first view): those not given nor kept added to what it is asked,
+        nothing raised — a view that lacks nothing else reads them where it needs them, as before."""
+        shown = getattr(self._tl, "shown", None)
+        if shown is None or shown["fill"]:
+            return
+        for b in bodies:
+            k = json.dumps(b, sort_keys=True)
+            if k not in shown["given"] and k not in shown["kept"] and b not in shown["wanted"]:
+                shown["wanted"].append(b)
+
     def account_read(self, account: str) -> dict:
         """THE ACCOUNT'S POSITIONS AND ITS AVAILABLE FOR ITS PAGES' TOP BAR AND AN ASSET'S POSITIONS TAB (framing 74, lot
         1): the pause's own reads (`pause_reads`, each dex's state; its orders where a position is held) — a display,
@@ -1639,19 +1659,25 @@ class Trading:
         A read that fails raises, as `unprotected`'s."""
         from openinterests.app import account_bar
         from openinterests.execution import margin
-        bodies = self.pause_reads(account)
+        bodies, orders = self.pause_reads(account), self.bar_orders(account)
         mode, spot, *got = self._read([margin.mode_query(account), {"type": "spotClearinghouseState", "user": account}]
-                                      + bodies)()
+                                      + bodies + orders)()
+        got, early_got = got[:len(bodies)], dict(zip((b.get("dex", "") for b in orders), got[len(bodies):]))
         if bodies[0]["type"] == "clearinghouseState":
             states = {b.get("dex", ""): st for b, st in zip(bodies, got)}
             held_on = [d for d, st in states.items() if any(D(str(r["position"]["szi"])) for r in _positions(st))]
-            book = [o for x in (self._read(_books(account, held_on)[1::2])() if held_on else []) for o in _orders(x)]
+            late = [d for d in held_on if d not in early_got]
+            book = [o for x in (self._read(_books(account, late)[1::2])() if late else []) for o in _orders(x)]
         else:
             found = self._discovered(account, got[0], got[1])
             more = _books(account, found)
             pairs, named = got[2:] + (self._read(more)() if found else []), bodies[2:] + more
             states = {b.get("dex", ""): st for b, st in zip(named[::2], pairs[::2])}
             book = [o for x in pairs[1::2] for o in _orders(x)]
+            #: A DEX READ FIRST FOR THE BAR AND FOUND SINCE (review of 73fa44c1): its orders counted once, its books'
+            for d in found:
+                early_got.pop(d, None)
+        book += [o for x in early_got.values() for o in _orders(x)]
         #: AVAILABLE ON PORTFOLIO'S DEXES (`trades.DEXES`, and each the account trades here): Portfolio's figure, never a
         #: dex Portfolio does not read (its collateral perhaps not USDC, `NOT_USDC`)
         from openinterests.app.trades import DEXES
@@ -1662,7 +1688,7 @@ class Trading:
         held = [dict(p, may=line_gestures(mine.opened(p["coin"]), book, p["coin"])) for p in held_positions(states, book)]
         return account_bar.payload(account_bar.figures(
             held, {d: st for d, st in states.items() if d in own}, mode, spot,
-            net="test" if self.net == "testnet" else "main"))
+            net="test" if self.net == "testnet" else "main", orders=account_bar.pending(book)))
 
     def _discovered(self, account: str, fills, funding) -> list:
         """The builders' dexes `fills` and `funding` name, besides those the account trades here — read or `Unseen`."""

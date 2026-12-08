@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "8504b4140e4423c6f3ad989423f5db70c9666d6f56c4c352d1f49c1dba8748cc",
-  "journeys-wait-page-b": "a0388b118e4cc5a796196e437507c0204fb254ce27828ace3dc918e35b834cab",
-  "journeys-wait-page-c": "4ad653b022606d5200f830da2c619011e6fff9eabe134efd9991ca7729702759"
+  "journeys-positions-orders": "b31263edeef35d960f54863dbae06228ac0cf9faf854def68bf5a5e7f82c6ad5",
+  "journeys-wait-page-b": "e56edf600ad6882b4f9a58e0d2f737fbd4e39bb206b7c43f7be8ce93179e76ec",
+  "journeys-wait-page-c": "919af158bd04a48654f3c7448c1e78b65801fbea85cf21400cbf5a24496e9b9c"
  },
  "validated": {
   "by": "Vincent",
@@ -313,6 +313,19 @@
   ],
   "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
   "head": "541789b79f7703150206a2b854004574adb2da5f",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c21": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« OK pour la version compacte, juste ajouter le mark price en petit quelque part, si ça passe, et puis ensuite, c'est bon, c'est OK. »",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
+  "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

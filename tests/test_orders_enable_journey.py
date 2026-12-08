@@ -429,7 +429,10 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     assert (lev["type"], lev["isCross"], prot["grouping"], entry["orders"][0]["t"]) == (
         "updateLeverage", False, "positionTpsl", {"limit": {"tif": "Ioc"}})
     block = p.inner_text("#oiprep")
-    assert "Stop\n$10.000" in block.replace("\t", "\n") and "Target\n$12.000" in block.replace("\t", "\n")
+    #: ITS STOP AND TARGET AT THEIR PRICES, EACH ITS P&L BESIDE IT (framing 88, C17: « the position's P&L beside its Stop
+    #: and Target »)
+    rows = block.replace("\t", "\n")
+    assert re.search(r"Stop\n−\$[\d.,]+\n\$10\.000\n", rows) and re.search(r"Target\n\+\$[\d.,]+\n\$12\.000\n", rows), rows
     assert "not resting" not in block and stack.hl.position > 0
     if os.environ.get("OI_SHOTS"):
         p.screenshot(path=f"{os.environ['OI_SHOTS']}/07-position-signed-{width}.png")
@@ -554,7 +557,8 @@ def test_a_limit_filled_in_part_then_cancel_the_rest_keeps_the_stop_and_the_posi
     p.reload()
     _head(p, "Long · partly filled")
     block = p.inner_text("#oiprep")
-    assert "after the full fill" in block and p.query_selector('#oiprep [data-tip="After the entry · cancel the rest first"]')
+    #: ITS STOP'S WAIT NAMED BY ITS ⓘ; NO ORANGE WORD IN THE BLOCK (framing 88, C18: « after the full fill » gone)
+    assert "after the full fill" not in block and p.query_selector('#oiprep [data-tip="After the entry · cancel the rest first"]')
     if os.environ.get("OI_SHOTS"):
         p.screenshot(path=f"{os.environ['OI_SHOTS']}/09-limit-partial-{width}.png")
     stack.hl.sent.clear()

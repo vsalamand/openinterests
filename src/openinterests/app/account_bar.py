@@ -16,13 +16,31 @@ from decimal import Decimal as D
 from . import ui
 
 
-def figures(positions: list, states: dict, mode, spot, *, net: str = "test") -> dict:
+def figures(positions: list, states: dict, mode, spot, *, net: str = "test", orders: list = ()) -> dict:
     """THE ACCOUNT'S POSITIONS AND ITS AVAILABLE: `positions` as its read states them (`orders.relay.held_positions`:
     each its stop the active one that protects it, the pause's own rule, its Target the take-profit that would close
     it), `states` each dex's `clearinghouseState` by its name ("" Hyperliquid's own), `mode` its `userAbstraction`,
     `spot` its `spotClearinghouseState` — Available Portfolio's figure on the same reads, None while one is not read
-    (never a part said as the whole)."""
-    return {"positions": positions, "available": available(states, mode, spot), "net": net}
+    (never a part said as the whole); `orders` its open orders (`pending`)."""
+    return {"positions": positions, "available": available(states, mode, spot), "net": net, "orders": list(orders)}
+
+
+def pending(book: list) -> list:
+    """ITS OPEN ORDERS (framing 88, C21), Portfolio's « pending orders » (`trades.book`, `entries`): every order resting
+    that is not reduce-only — a stop, a Target, a reduce-only limit protect a position, they are not orders of their
+    own —, each its market, its side, its kind as Hyperliquid names it and its price (its trigger's for a trigger). A
+    spot order (`@…`, `PURR/USDC`, on Hyperliquid's own dex's list) has no asset's page: never a line."""
+    out = []
+    for o in book:
+        if o.get("reduceOnly") or o["coin"].startswith("@") or "/" in o["coin"]:
+            continue
+        try:
+            px = D(str(o["triggerPx"] if o.get("isTrigger") else o["limitPx"]))
+        except (KeyError, ArithmeticError):
+            continue
+        out.append({"coin": o["coin"], "long": o.get("side") == "B", "kind": str(o.get("orderType") or "Limit"),
+                    "px": px})
+    return out
 
 
 def available(states: dict, mode, spot) -> "D | None":
@@ -202,39 +220,55 @@ def tab(fig: dict) -> str:
     return f'<div class="apos"><div class="aph">{head}</div>{cells}</div>'
 
 
+def _line(coin: str, long: bool, net: str, live: str, figure: str, mark: str) -> str:
+    """ONE LINE OF THE BUTTON'S LIST (framing 88, C21, mock-up `c21-panneau-v3`), a link to its asset's page whole: its
+    logo, its name and dex, its side, its mark small — following the price (`ui.LIVE_JS`, `[data-px]`) —, then its
+    figure."""
+    side = '<span class="pill side">Long</span>' if long else '<span class="pill side short">Short</span>'
+    return (f'<a class="apl" href="{ui.h(ui.asset_href(coin))}" data-coin="{ui.h(coin)}" data-net="{net}"{live}>'
+            f'<span class="apln">{ui.logo(coin)}<b>{ui.name(coin)}</b>{side}{mark}</span>'
+            f'<span class="aplf">{figure}</span></a>')
+
+
 def listing(fig: dict) -> str:
-    """THE POSITIONS BUTTON'S LIST (Hyperliquid's and Bybit's « all markets »): one card per position — the asset, its
-    side and leverage, its P&L and ROE; its size and value, its entry → the mark; its stop and its Target, each a button
-    where its gesture is permitted; « Reduce » and « Close » (framing 74, lot 3)."""
-    out = ""
-    for p in fig.get("positions") or []:
-        out += (f'<div class="apc" data-coin="{ui.h(p["coin"])}"{_live(p, fig.get("net", "test"))}><div class="apc1">'
-                f'{_asset(p)}<span class="grow"></span>'
-                f'{_pnl(p)}</div><div class="apc2"><span>{ui.h(_qty(p["size"]))} {ui.h(ui.short(p["coin"]))} · '
-                f'<span data-val>{_usd(p["value"]) if p["value"] is not None else "—"}</span></span>'
-                f'<span>{_px(p["entry"])} → <span data-px>{_px(p["mark"])}</span></span></div>'
-                f'<div class="apc3"><span>Stop <b>{_stop(p)}</b></span><span>Target <b>{_target(p)}</b></span>'
-                f'</div><div class="apc4">{_acts(p)}</div></div>')
-    return out
+    """THE BUTTON'S LIST (framing 88, C21; Vincent, 2026-12-08: « Je veux juste voir quelle est l'asset, quelle est la
+    direction, quel est le PNL et le pourcentage, c'est tout » ; « juste ajouter le mark price en petit »): « Positions »,
+    one line each — its P&L and ROE, following the price —, then « Open orders », one line each — its kind and price —;
+    no gesture here, each line its asset's page, where they are."""
+    net = fig.get("net", "test")
+    pos = "".join(_line(p["coin"], p["long"], net, (
+        f' data-kind="held" data-entry="{ui.h(p["entry"])}" data-size="{ui.h(p["size"] if p["long"] else -p["size"])}"'
+        + (f' data-lev="{ui.h(p["lev"])}"' if p.get("lev") else "")) if p["entry"] is not None else "",
+        _pnl(p), f'<em data-px>{_px(p["mark"])}</em>') for p in fig.get("positions") or [])
+    ords = "".join(_line(o["coin"], o["long"], net, "", f'<i>{ui.h(o["kind"])}</i><b>{_px(o["px"])}</b>',
+                         ui.skeleton("em", attrs=" data-px")) for o in fig.get("orders") or [])
+    return ((f'<div class="apk"><div class="aplh">Positions</div>{pos}</div>' if pos else "")
+            + (f'<div class="apk"><div class="aplh">Open orders</div>{ords}</div>' if ords else ""))
 
 
 def bar(fig: dict) -> str:
-    """THE TOP BAR'S PART (framing 74, §4.1; Vincent's decision of 2026-11-27: the button its count and P&L only):
-    Available, then the positions button — none without a position."""
-    rows = fig.get("positions") or []
+    """THE TOP BAR'S PART (framing 74, §4.1; framing 88, C21): the button — its positions' count and P&L, then its
+    orders' count, none without either — LEFT OF Available, which never moves (on a phone, after it: `ui.CSS`)."""
+    rows, ords = fig.get("positions") or [], fig.get("orders") or []
     free = fig.get("available")
-    out = f'<span class="avl"><i>Available</i><b>{_usd(free) if free is not None else "—"}</b></span>'
-    if rows:
-        pnls = [p["pnl"] for p in rows]
-        total = None if any(x is None for x in pnls) else sum(pnls, D(0))
-        out += (f'<button type="button" class="posb" data-sheet="oipos" aria-haspopup="dialog">'
-                f'<b>{len(rows)}</b><i>{"position" if len(rows) == 1 else "positions"}</i>'
-                f'<span class="{_tone(total)}">{_usd(total, sign=True) if total is not None else "—"}</span>'
-                f'{ui.ICON_DOWN}</button>')
-    return out
+    out = ""
+    if rows or ords:
+        out += '<button type="button" class="posb" data-sheet="oipos" aria-haspopup="dialog">'
+        if rows:
+            pnls = [p["pnl"] for p in rows]
+            total = None if any(x is None for x in pnls) else sum(pnls, D(0))
+            out += (f'<b>{len(rows)}</b><i>{"position" if len(rows) == 1 else "positions"}</i>'
+                    f'<span class="{_tone(total)}">{_usd(total, sign=True) if total is not None else "—"}</span>')
+        if rows and ords:
+            out += '<span class="pbs" aria-hidden="true"></span>'
+        if ords:
+            out += f'<b>{len(ords)}</b><i>{"order" if len(ords) == 1 else "orders"}</i>'
+        out += f'{ui.ICON_DOWN}</button>'
+    return out + f'<span class="avl"><i>Available</i><b>{_usd(free) if free is not None else "—"}</b></span>'
 
 
 def payload(fig: dict) -> dict:
-    """WHAT THE PAGE PUTS IN PLACE (`ui.LIVE_JS`, `oiAccountDraw`): the bar's part, the button's list, the tab and its
-    count."""
-    return {"n": len(fig.get("positions") or []), "bar": bar(fig), "list": listing(fig), "tab": tab(fig)}
+    """WHAT THE PAGE PUTS IN PLACE (`ui.LIVE_JS`, `oiAccountDraw`): the bar's part, the button's list and its lines'
+    count (`k`), the tab and its count (`n`)."""
+    return {"n": len(fig.get("positions") or []), "k": len(fig.get("positions") or []) + len(fig.get("orders") or []),
+            "bar": bar(fig), "list": listing(fig), "tab": tab(fig)}

@@ -532,7 +532,11 @@ def test_signed_out_then_connected_again_the_same_address_signs_nothing_another_
     #: the wallet's disconnect: paused the same way, resumed the same way
     p.goto(stack.origin + "/markets/")
     _watched(p)
-    p.evaluate("() => window.__fw.emit('disconnect', {code: 4900})")
+    #: ITS PAGE LOADED AGAIN (`wallet.end`, `leave`: « Connect » put in place, THEN the page replaced) — awaited, never
+    #: raced (full proof of 9193d13e, run 48119154449: that reload landed after the next « Sign out », « /markets/ »
+    #: where « /home/ » was awaited)
+    with p.expect_navigation(url=stack.origin + "/markets/", timeout=10000):
+        p.evaluate("() => window.__fw.emit('disconnect', {code: 4900})")
     p.wait_for_selector("[data-oi-connect]", timeout=10000)
     assert _me(p) is None
     _connect(p)

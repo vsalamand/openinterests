@@ -626,19 +626,40 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .posb b{font-weight:600;font-size:var(--oi-fs-md)}.posb i{font-style:normal;color:var(--oi-sub)}
 .posb span{font-weight:600;font-size:var(--oi-fs-md)}.posb .pos{color:var(--oi-up)}.posb .neg{color:var(--oi-down)}
 .posb .ich{width:16px;height:16px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* ITS ORDERS AFTER ITS POSITIONS, ONE SEPARATOR (framing 88, C21) */
+.achip .aic{display:none;width:18px;height:18px;fill:none;stroke:var(--oi-soft);stroke-width:2;stroke-linecap:round}
+.posb .pbs{width:1px;height:16px;background:var(--oi-line2);margin:0 2px}
 @media (max-width:899px){html.oi-acc .top .ttl{display:none}html.oi-acc .top .grow{display:none}
- .oiacc{flex:1;justify-content:space-between;gap:8px;margin-right:2px}
+ .oiacc{flex:1;justify-content:flex-start;gap:8px;margin-right:2px}.oiacc .avl{order:-1}
  .avl{flex-direction:column;align-items:flex-start;gap:0;line-height:1.2}.avl i{font-size:var(--oi-fs-xs)}
- .posb i{display:none}}
-.cpop[data-of=oipos]{width:440px;max-height:calc(100vh - 80px);overflow:auto}.cpop.sheet[data-of=oipos]{width:auto}
-.apc{padding:12px 2px;border-bottom:1px solid var(--oi-line);font-variant-numeric:tabular-nums}.apc:last-child{border-bottom:0}
-.apc1{display:flex;align-items:center;gap:8px}.apc1 .grow{flex:1}.apc1>b{font-weight:600}
-.apc1 small,.apr small{display:block;font-size:var(--oi-fs-sm)}.apc1 small{display:inline;margin-left:8px}
-.apc2,.apc3{display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
-.apc3{align-items:center}.apc3 b{color:var(--oi-text);font-weight:500;margin-left:4px}
+ .posb i{display:none}
+ /* THE ACCOUNT'S CHIP A ROUND BUTTON (C21, its mock-up v3): the bar's room to the button's figures */
+ .achip[data-sheet=oiacct]{width:34px;padding:0;justify-content:center}.achip .aad,.achip[data-sheet=oiacct]>.ich{display:none}
+ .achip .aic{display:block}.achk{width:34px;padding:0;overflow:hidden;color:transparent}}
+/* THE BUTTON'S LIST (framing 88, C21, mock-up `c21-panneau-v3`): « Positions », then « Open orders », a line each, a
+   link to its asset whole — its name, side and mark, then its P&L or its order's price */
+.cpop[data-of=oipos]{width:440px;max-height:calc(100vh - 80px);overflow:auto;padding:8px}
+.cpop.sheet[data-of=oipos]{width:auto;padding:16px 12px 24px}
+/* ITS GRAB HANDLE ON A PHONE (the mock-up v3's `.grab`): drawn by the sheet itself, never by its lines redrawn */
+.cpop.sheet[data-of=oipos]::before{content:"";display:block;width:36px;height:4px;border-radius:2px;background:var(--oi-line2);
+ margin:-6px auto 8px}
+.apk+.apk{margin-top:4px;padding-top:4px;border-top:1px solid var(--oi-line)}
+.aplh{padding:8px 8px 4px;font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text)}
+.apl{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:8px;border-radius:10px;
+ color:inherit;text-decoration:none;font-variant-numeric:tabular-nums}
+.apl+.apl{border-top:1px solid var(--oi-line)}
+@media(hover:hover){.apl:hover,.apl+.apl:hover{background:var(--oi-chip)}}
+.apln{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}.apln .logo{width:22px;height:22px;border-radius:11px}
+.apln b{font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.apln em{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.aplf{text-align:right;white-space:nowrap}.aplf b{font-weight:600}.aplf small{font-size:var(--oi-fs-sm);margin-left:8px}
+.aplf i{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub);margin-right:6px}
+@media (max-width:899px){.apl{padding:12px 4px;column-gap:8px}.apln{gap:6px}.apln b{gap:6px}.aplf small{margin-left:6px}
+ .aplh{padding:4px}}
+.apr small{display:block;font-size:var(--oi-fs-sm)}
 .pnm{display:inline-flex;align-items:center;gap:8px;color:var(--oi-text)}.pnm b{font-weight:600;display:inline-flex;align-items:center;gap:6px}
 .pnm .logo{width:22px;height:22px}
-.apc1 em,.apr em{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.apr em{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
 .setstp{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(240,169,59,.55);
  background:none;font:inherit;color:var(--oi-amber);font-weight:500;font-size:var(--oi-fs-sm);white-space:nowrap;cursor:pointer}
 /* A LINE'S GESTURES (framing 74, lot 3; the mockup's `.lv`): a price that opens its window, its pencil beside it;
@@ -675,7 +696,7 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 @media (max-width:899px){.abnr{padding:0 16px}}
 .pm .pat{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm .pat:empty{display:none}
 .pm .prm{display:block;margin:8px 2px 0 auto;padding:0;background:none;border:0;color:var(--oi-sub);cursor:pointer;
- font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}.apc4{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+ font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
 /* ITS COLUMNS ONE GRID FOR EVERY LINE AND THE HEADER (subgrid), NONE NARROWER THAN ITS CONTENT (the built screens of lots 3
    and 4: « 1.91 AVAX$10.500 », the Target's button under « Reduce »); « asset · side » on one line, the titles on one
@@ -706,6 +727,8 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
 ICON_DOWN = '<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
+ICON_PERSON = ('<svg class="aic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.5"></circle>'
+               '<path d="M5.5 19c1.2-3.2 3.6-4.8 6.5-4.8s5.3 1.6 6.5 4.8"></path></svg>')
 ICON_COPY = ('<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"></rect>'
              '<path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"></path></svg>')
 ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>'
@@ -1112,7 +1135,7 @@ var FB=null;
 function shut(){if(P){P.remove();P=null;if(FB&&document.contains(FB))FB.focus();FB=null;}if(S){S.remove();S=null;}if(T){T.remove();T=null;}}
 function focusIn(){if(!P)return;var f=P.querySelector("input,select,textarea,button,a[href]");if(f)f.focus({preventScroll:true});}
 function sheet(b){var t=document.getElementById(b.dataset.sheet);if(!t)return;shut();FB=b;P=document.createElement("div");
-  P.className="cpop";P.dataset.of=b.dataset.sheet;P.setAttribute("role","dialog");P.setAttribute("aria-modal","true");P.setAttribute("aria-label",t.dataset.title||"");
+  P.className="cpop";P.dataset.of=b.dataset.sheet;P.setAttribute("role","dialog");P.setAttribute("aria-modal","true");P.setAttribute("aria-label",t.dataset.title||t.dataset.label||"");
   P.innerHTML=(t.dataset.title?'<div class="ph3">'+t.dataset.title+"</div>":"")+t.innerHTML;
   if(window.innerWidth<900&&!b.hasAttribute("data-anchor")){S=document.createElement("div");S.className="cscrim";document.body.appendChild(S);
     P.classList.add("sheet");document.body.appendChild(P);focusIn();return;}
@@ -1294,7 +1317,10 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
   var t=document.getElementById("oipos");if(t)t.innerHTML=a.list;
   //: THE LIST OPEN, DRAWN AGAIN IN PLACE; NO POSITION LEFT, CLOSED
   var o=document.querySelector('.cpop[data-of="oipos"]');
-  if(o){if(!a.n&&window.oiUI)window.oiUI.close();else{var h=o.querySelector(".ph3");o.innerHTML=(h?h.outerHTML:"")+a.list;}}
+  if(o){if(!(a.k===undefined?a.n:a.k)&&window.oiUI)window.oiUI.close();else{var h=o.querySelector(".ph3");o.innerHTML=(h?h.outerHTML:"")+a.list;}}
+  //: ITS LINES' MARKS AT ONCE, THE LAST PRICE THE PAGE HOLDS, A BUILDER'S DEX'S STREAM ASKED (an order's mark, read by
+  //: no account read: C21)
+  if(window.oiLive)window.oiLive();
   var pn=document.querySelector('.bpanel[data-panel="Positions"]');if(pn)pn.innerHTML=a.tab;pfTab(a);
   var b=document.querySelector('.btabs [data-tab="Positions"]');if(b){var c=b.querySelector(".tc");
     if(a.n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}
@@ -1986,8 +2012,10 @@ def account_chip(network: "str | None") -> str:
         return ""
     from openinterests.account.profile import short_address
     dot = DOT if risk_incomplete() else ""
+    #: ON A PHONE A ROUND BUTTON, ITS ICON (framing 88, C21, mock-up v3): its address on a desktop
     return (f'<button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account">'
-            f'{h(short_address(address))}{dot}{ICON_DOWN}</button>' + account_menu(network))
+            f'<span class="aad">{h(short_address(address))}</span>{ICON_PERSON}{dot}{ICON_DOWN}</button>'
+            + account_menu(network))
 
 
 def account_menu(network: "str | None") -> str:
@@ -2041,7 +2069,8 @@ CHIP_SLOT = (f'<span class="oi-sk achk" data-oi-chip aria-busy="true">0x6a6a\u20
 #: there by the account's read (`LIVE_JS`, `oiAccountDraw`) — empty and hidden for a visitor and until it answers;
 #: their list, the button's sheet (`account_bar`)
 ACCOUNT_SLOT = '<span class="oiacc" data-oi-acc hidden></span>'
-POSITIONS_SHEET = '<template id="oipos" data-title="Positions"></template>'
+#: ITS TITLES ITS PARTS' (framing 88, C21: « Positions », « Open orders »), none above them
+POSITIONS_SHEET = '<template id="oipos" data-label="Positions and orders"></template>'
 
 
 CONNECT_FILE = "connect.html"
