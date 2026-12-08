@@ -34,7 +34,11 @@ BUDGET = {
     #: RAISED BY FRAMING 88, LOT 4: 595,487 — `lwc.js` 333,499 (the Long / Short Position tool's code, its comments not
     #: sent, +14.8 k, run only once chosen), the page 123,991 (its two menu rows, its style and its host, +1.7 k); no
     #: request added
-    "bytes": 595_500,
+    #: RAISED BY FRAMING 88'S CORRECTIFS (C1 to C16): 606,670 — the page 129,643 (the ticket's size gauge and its risk
+    #: beside the Stop, C15 and C16; the bar's Long and Short buttons, C1; the combined line and the OI quadrant's style,
+    #: C9 and C11; +5.7 k), `lwc.js` 339,170 (Volume candles and the types, C4; the rows' settings, C6 and C7; Key
+    #: levels' rule, C10; the RSI's scale, C8; +5.7 k, run only once chosen); no request added
+    "bytes": 606_700,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the

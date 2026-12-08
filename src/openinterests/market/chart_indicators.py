@@ -24,6 +24,12 @@ which every asset page already loads."""
 from __future__ import annotations
 
 ROWS = 24
+#: EACH PROFILE'S « NUMBER OF ROWS » BY DEFAULT, TradingView's setting in its ⚙ (framing 88, C6, Vincent 2026-12-08: the
+#: visible range's bands « beaucoup trop larges » at 24; 80 measured on the mock-ups v8c), the session's and the TPO's
+#: kept (C7: each settable)
+ROWS_BY = {"vr": 80, "svp": ROWS, "tpo": ROWS}
+#: the rows a setting accepts
+ROWS_MIN, ROWS_MAX = 4, 200
 VALUE_AREA = 0.70
 #: the most candles Hyperliquid serves of one unit (`candleSnapshot`)
 FINE_MAX = 5000
@@ -35,10 +41,10 @@ TPO_PERIOD_S = 1800
 UNITS = (("1m", 60), ("5m", 300), ("15m", 900), ("30m", 1800), ("1h", 3600), ("2h", 7200),
          ("4h", 14400), ("8h", 28800), ("12h", 43200), ("1d", 86400), ("1w", 604800))
 #: THE MENU AND THE LEGEND (the mock-ups' `IND`): key, TradingView's name, the legend's short name and inputs, settings
-MENU = (("vr", "Volume profile visible range", "VRVP", "24 Up/Down 70",
-         "Rows 24 · Volume Up/Down · Value area 70% · Width 30%"),
-        ("svp", "Session volume profile", "SVP", "24 Up/Down 70",
-         "Session UTC day · Rows 24 · Volume Up/Down · Value area 70%"),
+MENU = (("vr", "Volume profile visible range", "VRVP", "Up/Down 70",
+         "Volume Up/Down · Value area 70% · Width 30%"),
+        ("svp", "Session volume profile", "SVP", "Up/Down 70",
+         "Session UTC day · Volume Up/Down · Value area 70%"),
         ("tpo", "TPO", "TPO", "30m 70", "Session UTC day · Period 30m · Value area 70% · Initial balance 60m"),
         ("kl", "Key levels", "Key levels", "5D",
          "Previous day and week high and low, POC, VAH, VAL 5D · Confluence 0.3% · 3 above and 3 below the Mark"),
@@ -52,7 +58,8 @@ def _js_list(xs) -> str:
 
 IND_JS = r"""
 var OI_IV = %(units)s, OI_I3 = %(menu)s, OI_ROWS = %(rows)d, OI_VA = %(va)s, OI_FINE_N = %(fine)d, OI_CONF = %(conf)s,
-    OI_KEYS_N = %(keys)d, OI_TPO_S = %(tpo)d, OI_DAY = 86400, OI_I3S = null,
+    OI_KEYS_N = %(keys)d, OI_TPO_S = %(tpo)d, OI_DAY = 86400, OI_I3S = null, OI_ROWS_BY = %(rows_by)s,
+    OI_ROWS_MIN = %(rows_min)d, OI_ROWS_MAX = %(rows_max)d, OI_RSI_AT = 1e9,
     OI_HL3 = {main: "https://api.hyperliquid.xyz/info", test: "https://api.hyperliquid-testnet.xyz/info"},
     OI_L48 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuv";
 function oiFine(fromS, nowS, unitS) {
@@ -144,6 +151,12 @@ function oiI3Put(n, o) { try { localStorage.setItem(n, JSON.stringify(o)); } cat
 function oiI3On() { return oiI3Get("oi.ind3"); }
 function oiI3Hid() { return oiI3Get("oi.ind3h"); }
 function oiI3Count() { var on = oiI3On(); return OI_I3.filter(function (x) { return on[x[0]]; }).length; }
+//: A PROFILE'S NUMBER OF ROWS (C6, C7): the user's, set in its ⚙ and kept in this browser (`oi.ind3r`), else its default
+function oiI3Rows(k) { var r = +oiI3Get("oi.ind3r")[k];
+  return r >= OI_ROWS_MIN && r <= OI_ROWS_MAX ? Math.round(r) : OI_ROWS_BY[k] || OI_ROWS; }
+//: THE CANDLES DIMMED UNDER A SESSION'S PROFILE OR A TPO (C7, as TradingView's TPO type), shown and on, or the type's own
+function oiI3Dim() { var on = oiI3On(), hid = oiI3Hid(), t = window.oiCtNow ? window.oiCtNow() : "";
+  return (on.tpo && !hid.tpo) || (on.svp && !hid.svp) || t === "tpo" || t === "svp"; }
 function OiPrim(paint) { this.paint = paint; }
 OiPrim.prototype.attached = function (a) { this.a = a; };
 OiPrim.prototype.detached = function () { this.a = null; };
@@ -218,9 +231,17 @@ function oiI3Btns(x, off) { function b(a, lab, p) { return '<button type="button
   return b("eye", (off ? "Show " : "Hide ") + x[1], OI_EYE + (off ? '<path d="M4 4l16 16"></path>' : "")) + b("set", "Settings · " + x[1], OI_GEAR)
     + b("x", "Remove " + x[1], '<path d="M6 6l12 12M18 6L6 18"></path>'); }
 function oiI3Note(q) { return !q ? "" : q.na ? "Not available" : q.at > q.from ? "From " + oiWhen(q.at) : ""; }
-function oiI3Line(x, q, off, extra) { var n = oiI3Note(q);
-  return '<div class="ilg' + (off ? " off" : "") + '"><span>' + x[2] + "</span><em>" + x[3] + "</em>" + (extra || "")
-    + (n ? '<em class="na">' + n + "</em>" : "") + oiI3Btns(x, off) + "</div>" + (OI_I3S === x[0] ? '<div class="iset">' + x[4] + "</div>" : ""); }
+//: A PROFILE'S SETTINGS (C6, C7, TradingView's « Number of rows » in its ⚙): the rows, Ok to apply them, Cancel to leave
+function oiI3Form(x) { var k = x[0], rows = k === "vr" || k === "svp" || k === "tpo";
+  return '<div class="iset">' + (rows ? '<label>Number of rows <input type="number" inputmode="numeric" min="' + OI_ROWS_MIN
+    + '" max="' + OI_ROWS_MAX + '" step="1" data-i3r="' + k + '" value="' + oiI3Rows(k) + '"></label>'
+    + '<button type="button" class="ok" data-i3="ok" data-k="' + k + '">Ok</button>'
+    + '<button type="button" class="no" data-i3="set" data-k="' + k + '">Cancel</button>' : "") + "<span>" + x[4] + "</span></div>"; }
+function oiI3Line(x, q, off, extra) { var n = oiI3Note(q), k = x[0];
+  //: THE ROWS IN THE LEGEND'S INPUTS (« 80 Up/Down 70 », TradingView's), the user's setting
+  var inputs = k === "vr" || k === "svp" ? oiI3Rows(k) + " " + x[3] : x[3];
+  return '<div class="ilg' + (off ? " off" : "") + '"><span>' + x[2] + "</span><em>" + inputs + "</em>" + (extra || "")
+    + (n ? '<em class="na">' + n + "</em>" : "") + oiI3Btns(x, off) + "</div>" + (OI_I3S === k ? oiI3Form(x) : ""); }
 function oiI3Legend() {
   var box = document.getElementById("oiind3l"); if (!box) return;
   var on = oiI3On(), hid = oiI3Hid(), c = (document.getElementById("oichart") || {}).oiChart, st = (c && c.oiI3) || {};
@@ -242,7 +263,7 @@ function oiI3RsiLeg(c, v) {
   lg.innerHTML = oiI3Line(x, null, !!oiI3Hid().rsi, val === undefined ? "" : '<em class="rv" style="color:#7E57C2">' + val.toFixed(2) + "</em>"); }
 function oiI3RsiData(c) { if (!c.oiRsi) return;
   var d = c.oiSeries.data(), r = oiRsi(d.map(function (k) { return k.close; }));
-  c.oiRsi.setData(r.map(function (v, i) { return {time: d[i + 14].time, value: v}; }));
+  c.oiRsi.setData(r.map(function (v, i) { return {time: d[i + 14].time, value: OI_RSI_AT + v}; }));
   c.oiRsiLast = r[r.length - 1]; oiI3RsiLeg(c, null); }
 function oiI3Rsi(c, on) {
   if (!on) { if (c.oiRsi) { try { c.removeSeries(c.oiRsi); } catch (e) {} c.oiRsi = null; try { if (c.panes().length > 1) c.removePane(1); } catch (e) {} }
@@ -251,18 +272,20 @@ function oiI3Rsi(c, on) {
     //: ITS OWN SCALE ON THE RIGHT, 70, 50 AND 30 WRITTEN AT THEIR LEVEL (framing 88, C8, Vincent 2026-12-08: « C'est du
     //: 70, c'est du 30 ? »), as TradingView's: two decimals, never the chart's dollar format; its value in the legend,
     //: 70, 50 and 30 its dashed lines; no other tick, the three levels its marks
+    //: (its values carried at `OI_RSI_AT` above their own, which the chart's one formatter writes « 70.00 », `chart.py`)
+    var A = OI_RSI_AT, lo = A + 30, hi = A + 70;
     c.oiRsi = c.addSeries(LightweightCharts.LineSeries, {color: "#7E57C2", lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false,
-      lastValueVisible: false, priceFormat: {type: "custom", minMove: .01, formatter: function (v) { return (+v).toFixed(2); }},
+      lastValueVisible: false, priceFormat: {type: "custom", minMove: .01, formatter: function (v) { return (v - A).toFixed(2); }},
       autoscaleInfoProvider: function (o) { var r = o();
-        return {priceRange: {minValue: Math.min(30, r ? r.priceRange.minValue : 30), maxValue: Math.max(70, r ? r.priceRange.maxValue : 70)}}; }}, 1);
-    [70, 50, 30].forEach(function (v) { c.oiRsi.createPriceLine({price: v, color: "#787B86", lineWidth: 1, lineStyle: 2,
+        return {priceRange: {minValue: Math.min(lo, r ? r.priceRange.minValue : lo), maxValue: Math.max(hi, r ? r.priceRange.maxValue : hi)}}; }}, 1);
+    [70, 50, 30].forEach(function (v) { c.oiRsi.createPriceLine({price: A + v, color: "#787B86", lineWidth: 1, lineStyle: 2,
       axisLabelVisible: true, axisLabelColor: OI_SURFACE, axisLabelTextColor: "#B2B5BE", title: ""}); });
     try { c.oiRsi.priceScale().applyOptions({textColor: "rgba(0,0,0,0)", ticksVisible: false}); } catch (e) {}
-    c.oiRsi.attachPrimitive(new OiPrim(function (g, W, a) { var t = a.series.priceToCoordinate(70), b = a.series.priceToCoordinate(30);
+    c.oiRsi.attachPrimitive(new OiPrim(function (g, W, a) { var t = a.series.priceToCoordinate(hi), b = a.series.priceToCoordinate(lo);
       if (t !== null && b !== null) { g.fillStyle = "rgba(126,87,194,.1)"; g.fillRect(0, t, W, b - t); } }));
     try { c.panes()[1].setHeight(Math.round((c.oiEl.clientHeight || 400) * .24)); } catch (e) {}
     c.subscribeCrosshairMove(function (q) { var p = q && q.seriesData && c.oiRsi && q.seriesData.get(c.oiRsi);
-      oiI3RsiLeg(c, p ? p.value : null); }); }
+      oiI3RsiLeg(c, p ? p.value - A : null); }); }
   c.oiRsi.applyOptions({visible: !oiI3Hid().rsi});
   oiI3RsiData(c);
   requestAnimationFrame(function () { oiI3RsiLeg(c, null); }); }
@@ -295,13 +318,13 @@ function oiI3Range(c) {
     return ss.length ? {ss: ss.map(function (x) { return {start: x.start, p: f(x)}; }), from: day, at: ss[0].start} : {na: 1}; }
   if (on.vr || on.svp) oiFineRead(c, iv, start).then(function (cs) {
     if (on.vr) { var xs = cs.filter(function (k) { return k.t >= from - iv[1] && k.t < to; }), at = oiFrom(xs, from, iv[1]),
-        p = at === null ? null : oiProfile(xs);
+        p = at === null ? null : oiProfile(xs, oiI3Rows("vr"));
       said("vr", p ? {p: p, at: at, from: from} : {na: 1}); }
-    if (on.svp) said("svp", sessions(cs, iv[1], function (x) { return oiProfile(x.cs); }));
+    if (on.svp) said("svp", sessions(cs, iv[1], function (x) { return oiProfile(x.cs, oiI3Rows("svp")); }));
   }, function () { if (on.vr) said("vr", {na: 1}); if (on.svp) said("svp", {na: 1}); });
   if (on.tpo) { var ivT = iv[1] <= OI_TPO_S ? iv : ["30m", OI_TPO_S], lo = Infinity, hi = -Infinity;
     c.oiSeries.data().forEach(function (k) { if (k.time >= from && k.time <= +r.to) { lo = Math.min(lo, k.low); hi = Math.max(hi, k.high); } });
-    var row = hi > lo ? oiNice((hi - lo) / OI_ROWS) : 0;
+    var row = hi > lo ? oiNice((hi - lo) / oiI3Rows("tpo")) : 0;
     oiFineRead(c, ivT, day).then(function (cs) {
       said("tpo", row ? sessions(cs, ivT[1], function (x) { return oiTpo(x.cs, x.start, row); }) : {na: 1}); },
       function () { said("tpo", {na: 1}); }); } }
@@ -327,6 +350,8 @@ function oiI3Menu() { var on = oiI3On();
   [].forEach.call(document.querySelectorAll('[data-i3="menu"]'), mark);
   var t = document.getElementById("oiind"); if (t && t.content) [].forEach.call(t.content.querySelectorAll('[data-i3="menu"]'), mark); }
 function oiI3All() { (window.oiCharts || []).forEach(function (c) { if (!c.oiEdges) return; try { oiInd3(c); } catch (e) {}
+  //: THE CANDLES' COLOURS AS THE PROFILES NOW SHOWN ASK (C7, `oiI3Dim`)
+  try { if (window.oiCt) window.oiCt(c); } catch (e) {}
   if (c.oiLegend) c.oiLegend(); }); oiI3Legend(); }
 function oiI3Set(k, v) { var on = oiI3On(), h = oiI3Hid();
   //: THE LEGEND FOLDED OR OPEN AS THE USER LEFT IT (framing 88, C5: adding or removing an indicator unfolded it)
@@ -339,11 +364,16 @@ document.addEventListener("click", function (e) {
     if (a === "menu") oiI3Set(k, b.getAttribute("aria-pressed") !== "true");
     else if (a === "x") oiI3Set(k, false);
     else if (a === "set") { OI_I3S = OI_I3S === k ? null : k; oiI3All(); }
+    else if (a === "ok") { var f = document.querySelector('[data-i3r="' + k + '"]'), r = f ? Math.round(+f.value) : NaN,
+        all = oiI3Get("oi.ind3r");
+      if (r >= OI_ROWS_MIN && r <= OI_ROWS_MAX) { all[k] = r; oiI3Put("oi.ind3r", all); }
+      OI_I3S = null; oiI3All(); }
     else { var h = oiI3Hid(); if (h[k]) delete h[k]; else h[k] = 1; oiI3Put("oi.ind3h", h); oiI3All(); }
     return; }
   if (e.target.closest && e.target.closest('.mdc[data-t="rsi"]') && !oiI3On().rsi) oiI3Set("rsi", true); });
 function oiI3Tick(c) { if (c.oiRsi) oiI3RsiData(c); }
 window.oiInd3 = oiInd3; window.oiI3Count = oiI3Count; window.oiI3Legend = oiI3Legend; window.oiI3Tick = oiI3Tick;
-window.oiI3Menu = oiI3Menu; window.oiProfile = oiProfile; window.oiTpo = oiTpo; window.oiFine = oiFine;
+window.oiI3Menu = oiI3Menu; window.oiI3Set = oiI3Set; window.oiI3Dim = oiI3Dim; window.oiProfile = oiProfile; window.oiTpo = oiTpo; window.oiFine = oiFine;
 """ % {"units": _js_list(UNITS), "menu": _js_list(MENU), "rows": ROWS, "va": repr(VALUE_AREA), "fine": FINE_MAX,
+       "rows_by": str(ROWS_BY).replace("'", '"'), "rows_min": ROWS_MIN, "rows_max": ROWS_MAX,
        "conf": repr(CONFLUENCE), "keys": KEYS_EACH_SIDE, "tpo": TPO_PERIOD_S}

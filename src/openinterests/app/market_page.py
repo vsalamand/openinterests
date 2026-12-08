@@ -495,12 +495,20 @@ FAVOURITES = ("15m", "1h", "4h", "1d", "1w")
 TF_WORDS = {"1m": "1 minute", "3m": "3 minutes", "5m": "5 minutes", "15m": "15 minutes", "30m": "30 minutes",
             "1h": "1 hour", "2h": "2 hours", "4h": "4 hours", "8h": "8 hours", "12h": "12 hours", "1d": "1 day",
             "1w": "1 week"}
-CHART_TYPES = (("candles", "Candles", '<path d="M8 3.5v3.5M8 17v3.5M16 3v4M16 15v4"></path><rect x="6" y="7" width="4" '
+#: THE TYPES IN TRADINGVIEW'S ORDER AND GROUPS (framing 88, C4, mock-up v8c): Bars, Candles, Volume candles · Line, Area
+#: · Time Price Opportunity, Session volume profile
+CHART_TYPES = (("bars", "Bars", '<path d="M8 4v16M5 8h3M8 16h3M16 5v13M13 14h3M16 8h3"></path>'),
+               ("candles", "Candles", '<path d="M8 3.5v3.5M8 17v3.5M16 3v4M16 15v4"></path><rect x="6" y="7" width="4" '
                 'height="10" rx=".6"></rect><rect x="14" y="7" width="4" height="8" rx=".6"></rect>'),
-               ("bars", "Bars", '<path d="M8 4v16M5 8h3M8 16h3M16 5v13M13 14h3M16 8h3"></path>'),
+               ("vcandles", "Volume candles", '<path d="M7 3.5v3.5M7 17v3.5M17 3v4M17 15v4"></path><rect x="4.5" y="7" '
+                'width="5" height="10" rx=".6"></rect><rect x="15" y="7" width="4" height="8" rx=".6"></rect>'),
                ("line", "Line", '<path d="M3.5 17l5-6 4 3.5 8-9"></path>'),
                ("area", "Area", '<path d="M3.5 20.5v-3.5l5-6 4 3.5 8-9v15z" fill="currentColor" fill-opacity=".25" '
-                'stroke="none"></path><path d="M3.5 17l5-6 4 3.5 8-9"></path>'))
+                'stroke="none"></path><path d="M3.5 17l5-6 4 3.5 8-9"></path>'),
+               ("tpo", "Time Price Opportunity", '<path d="M5 4v16M8 7h8M8 10h11M8 13h6M8 16h9"></path>'),
+               ("svp", "Session volume profile", '<path d="M5 4v16M8 6h5M8 9h9M8 12h12M8 15h7M8 18h4"></path>'))
+#: A LINE BEFORE EACH GROUP BUT THE FIRST
+CHART_GROUPS = ("line", "tpo")
 CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
 #: TRADINGVIEW'S LONG AND SHORT POSITION ICONS (framing 88, C1, mock-up v8c): a box split at the entry, the profit part
 #: above (Long) or below (Short)
@@ -525,7 +533,7 @@ def tv_bar() -> str:
         f'<button type="button" class="srow mrow" data-tfl="{tf}" data-s="{s}" data-w="{w}" data-l="{label}">'
         f'<span>{TF_WORDS[tf]}</span><b class="star{" on" if tf in FAVOURITES else ""}">★</b></button>'
         for label, tf, s, w in xs) for g, xs in INTERVALS)
-    types = "".join(f'<button type="button" class="srow mrow" data-ct="{k}" aria-pressed="{"true" if k == "candles" else "false"}">'
+    types = "".join(('<hr class="ctsep">' if k in CHART_GROUPS else "") + f'<button type="button" class="srow mrow" data-ct="{k}" aria-pressed="{"true" if k == "candles" else "false"}">'
                     f'<span>{_icon(i)}{n}</span><b>✓</b></button>' for k, n, i in CHART_TYPES)
     inline = "".join(f'<button type="button" class="ctb" data-ct="{k}" aria-label="{n}" '
                      f'aria-pressed="{"true" if k == "candles" else "false"}">{_icon(i)}</button>'

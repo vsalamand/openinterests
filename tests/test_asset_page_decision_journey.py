@@ -82,7 +82,9 @@ def test_the_volume_profile_draws_the_poc_and_value_area_computed_on_the_candles
     cs = [{"t": k["t"] // 1000, "o": float(k["o"]), "h": float(k["h"]), "l": float(k["l"]), "c": float(k["c"]),
            "v": float(k["v"])} for k in _candles(end, sec * 1000)]
     cs = [k for k in cs if seen["from"] - sec <= k["t"] < seen["to"] and k["t"] + sec <= seen["now"]]
-    got = p.evaluate("""(cs) => {var el=document.querySelector('#oichart'),c=el.oiChart,s=c.oiSeries,w=oiProfile(cs),
+    #: ITS ROWS, THE VRVP'S SETTING: 80 BY DEFAULT (framing 88, C6)
+    assert p.evaluate("oiI3Rows('vr')") == 80
+    got = p.evaluate("""(cs) => {var el=document.querySelector('#oichart'),c=el.oiChart,s=c.oiSeries,w=oiProfile(cs,80),
       y=c.oiDrawn.vr,red=0;
       el.querySelectorAll('canvas').forEach(function(cv){var b=cv.getBoundingClientRect();if(b.width<el.clientWidth/2)return;
         var g=cv.getContext('2d'),k=cv.height/b.height;[.1,.2,.3,.4,.5,.6].forEach(function(f){

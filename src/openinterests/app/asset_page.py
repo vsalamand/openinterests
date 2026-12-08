@@ -2951,11 +2951,21 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .tvc svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2}
 .cti{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;vertical-align:middle;margin-right:8px}
 .ctb .cti{margin:0}.ctb[aria-pressed="true"]{color:var(--oi-text);background:var(--oi-raise)}.ctb.ptb .cti{width:20px;height:20px;stroke-width:1.3}
+.ctsep{border:0;border-top:1px solid var(--oi-line);margin:4px 8px}
+.ohlc .iset{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 2px}
+.ohlc .iset label{display:inline-flex;align-items:center;gap:6px;color:var(--oi-text)}
+.ohlc .iset input{width:56px;height:26px;padding:0 6px;border:1px solid var(--oi-line2);border-radius:6px;background:var(--oi-bg);
+ color:var(--oi-text);font:inherit;font-variant-numeric:tabular-nums}
+.ohlc .iset button{pointer-events:auto;height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--oi-line2);background:none;
+ color:var(--oi-text);font:inherit;cursor:pointer}.ohlc .iset button.ok{background:var(--oi-text);color:var(--oi-bg);border-color:var(--oi-text)}
+.ohlc .iset span{flex-basis:100%;color:var(--oi-sub)}
 .tri .tvb .tfbar button.on{background:var(--oi-raise);color:var(--oi-text);border-radius:6px;font-weight:600}
 .tvb .indb{border:0;padding:0 10px}
 .tvs{flex:none;width:1px;height:18px;margin:0 4px;background:var(--oi-line)}
 /* ON A PHONE THE BAR HOLDS IN ITS WIDTH: Indicators by its icon, as TradingView's app */
-@media (max-width:899px){.tvb .indb{font-size:0;gap:0;padding:0 8px;border:0}.tvb .tvs{margin:0 2px}.tri .tvb .tfbar button{padding:0 7px}}
+@media (max-width:899px){.tvb .indb{font-size:0;gap:0;padding:0 8px;border:0}.tvb .tvs{margin:0 2px}.tri .tvb .tfbar button{padding:0 7px}
+ /* ON A PHONE THE LINE TYPE IN THE LIST ONLY, THE BAR'S LONG AND SHORT IN VIEW (framing 88, C1, the mock-up v8c 390) */
+ .tvb .ctb[data-ct="line"]{display:none}}
 .cpop .tvg{padding:10px 10px 4px;color:var(--oi-sub);font-size:var(--oi-fs-xs);text-transform:uppercase;letter-spacing:.04em}
 .cpop .star{color:var(--oi-line)}.cpop .star.on{color:var(--oi-amber)}
 .cpop [data-ct] b{visibility:hidden}.cpop [data-ct][aria-pressed="true"] b{visibility:visible}

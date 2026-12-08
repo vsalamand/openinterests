@@ -66,7 +66,11 @@ def test_c8_the_rsi_pane_has_its_scale_70_50_30_written_at_their_level(tmp_path,
     _indicator(p, "rsi")
     c = "document.getElementById('oichart').oiChart"
     p.wait_for_function(f"() => {c}.oiRsi && {c}.oiRsi.data().length > 0", timeout=15000)
-    assert p.evaluate(f"[70, 50, 30].map(v => {c}.oiRsi.priceFormatter().format(v))") == ["70.00", "50.00", "30.00"]
-    lines = p.evaluate(f"{c}.oiRsi.priceLines().map(l => [l.options().price, l.options().axisLabelVisible])")
-    assert sorted(lines) == [[30, True], [50, True], [70, True]]
+    #: THE SCALE'S LABELS AS THE CHART WRITES THEM (its one formatter, `localization.priceFormatter`), never « $70.000 »
+    fmt = f"{c}.options().localization.priceFormatter"
+    labels = p.evaluate(f"{c}.oiRsi.priceLines().filter(l => l.options().axisLabelVisible)"
+                        f".map(l => ({fmt})(l.options().price))")
+    assert sorted(labels) == ["30.00", "50.00", "70.00"]
+    #: AND THE LEGEND SAYS ITS VALUE, NEVER THE CARRIED ONE
+    assert 0 <= p.evaluate(f"{c}.oiRsiLast") <= 100
     srv.server.shutdown()
