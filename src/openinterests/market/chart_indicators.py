@@ -20,6 +20,11 @@ A4 (framing 88, §6 bis): a profile reads the very candles' source the chart sho
 `c.oiNet`); the candle still forming is left out; a read that is empty or refused says « Not available », one that does
 not reach the range's start says the range it covers (« From 3 Dec 14:05 ») — never a profile presented as complete.
 
+LOT 5 (the mock-ups v9b, validated on 2026-12-08), THE PANES OF MARKET DATA'S TILES: Open Interest (Hyperliquid's, per
+candle, `/api/asset/series`), CVD Perps and CVD Spot (Binance's klines, the cumulative from the first candle in view, the
+legend the candle's delta first), Funding (the hourly rate on 15m and 1h, the mean of the hours on 4h, D and W) — each a
+pane of the one chart, opened from Indicators or its tile; one at a time on a phone.
+
 NOTHING OFF COSTS (framing 88, §9, Vincent's constraint « ultra rapide »): no read and no computation for an indicator
 that is off; the chart attaches nothing while none is on. The code rides in the chart's library (`chart.library`),
 which every asset page already loads."""
@@ -55,6 +60,17 @@ MENU = (("vr", "Volume profile visible range", "VRVP", "Up/Down 70",
         ("kl", "Key levels", "Key levels", "5D",
          "Previous day and week high and low, POC, VAH, VAL 5D · Confluence 0.3% · 3 above and 3 below the Mark"),
         ("rsi", "Relative Strength Index", "RSI", "14 close", "Length 14 · Source close · Levels 70, 50, 30"))
+#: THE PANES OF MARKET DATA'S TILES (framing 88, lot 5, the mock-ups v9b Vincent validated on 2026-12-08: « j'ai dit ok
+#: pour le lot 5 »), under « Indicators » in the group « Market data », off by default: key, name, the legend's name, no
+#: input, the settings said, the tile that opens it (`market_data.TILES`)
+PANES = (("oi", "Open Interest", "Open Interest", "", "Source Hyperliquid · Candles at the chart's unit · USD", "pos"),
+         ("cvdp", "CVD Perps", "CVD Perps", "", "Source Binance USDⓈ-M · Cumulative from the first candle in view · USD",
+          "prs"),
+         ("cvds", "CVD Spot", "CVD Spot", "", "Source Binance spot · Cumulative from the first candle in view · USD", "cvs"),
+         ("fund", "Funding", "Funding", "",
+          "Source Hyperliquid · 15m and 1h the hourly rate · 4h, D and W the mean of the hours · %/h", "fund"))
+#: THE MOST PAGES ONE PANE READS (Binance: 1,000 spot or 1,500 perps klines a page; Hyperliquid: 500 funding hours)
+PANE_PAGES = 6
 
 
 def _js_list(xs) -> str:
@@ -283,7 +299,7 @@ function oiI3Line(x, q, off, extra) { var n = oiI3Note(q);
 //: the session's profile and the TPO the ones set here, the others said as they are
 function oiI3Dlg() {
   var c = oiI3Chart(), el = c && c.oiEl, old = document.querySelector(".i3d"); if (old) old.remove();
-  var k = OI_I3S, x = OI_I3.filter(function (q) { return q[0] === k; })[0]; if (!el || !x) return;
+  var k = OI_I3S, x = OI_I3.concat(OI_P5).filter(function (q) { return q[0] === k; })[0]; if (!el || !x) return;
   function row(l, v) { return '<div class="i3r"><label>' + l + '</label><span class="i3c">' + v + "</span></div>"; }
   //: A VALUE NOT SET HERE, PLAIN TEXT (the review of 9661b0df: a chevron promised a menu none opened)
   function sel(t) { return '<span class="i3v">' + t + "</span>"; }
@@ -322,19 +338,19 @@ function oiRsi(cl) { var n = 14, g = 0, l = 0, out = [], i; if (cl.length <= n) 
   return out; }
 function oiI3RsiLeg(c, v) {
   var el = c.oiEl; if (!el || !c.oiRsi) return;
-  var lg = el.querySelector(".rlg"), x = OI_I3.filter(function (q) { return q[0] === "rsi"; })[0];
+  var lg = el.querySelector(".rlg:not(.p5lg)"), x = OI_I3.filter(function (q) { return q[0] === "rsi"; })[0];
   if (!lg) { lg = document.createElement("div"); lg.className = "ohlc rlg"; el.appendChild(lg); }
-  var h = 0; try { h = c.panes()[0].getHeight(); } catch (e) {}
-  lg.style.top = (h + 6) + "px";
+  lg.style.top = (oiP5Top(c, "rsi") + 5) + "px";
   var val = v === null || v === undefined ? c.oiRsiLast : v;
   lg.innerHTML = oiI3Line(x, null, !!oiI3Hid().rsi, val === undefined ? "" : '<em class="rv" style="color:#7E57C2">' + val.toFixed(2) + "</em>"); }
 function oiI3RsiData(c) { if (!c.oiRsi) return;
   var d = c.oiSeries.data(), r = oiRsi(d.map(function (k) { return k.close; }));
   c.oiRsi.setData(r.map(function (v, i) { return {time: d[i + 14].time, value: OI_RSI_AT + v}; }));
   c.oiRsiLast = r[r.length - 1]; oiI3RsiLeg(c, null); }
-function oiI3Rsi(c, on) {
-  if (!on) { if (c.oiRsi) { try { c.removeSeries(c.oiRsi); } catch (e) {} c.oiRsi = null; try { if (c.panes().length > 1) c.removePane(1); } catch (e) {} }
-    var l0 = c.oiEl && c.oiEl.querySelector(".rlg"); if (l0) l0.remove(); return; }
+//: `at`, ITS PANE'S PLACE AMONG THE PANES (lot 5: it may follow Market data's), the one under the price by default
+function oiI3Rsi(c, on, at) {
+  if (!on) { if (c.oiRsi) { try { c.removeSeries(c.oiRsi); } catch (e) {} c.oiRsi = null; oiP5Clean(c); }
+    var l0 = c.oiEl && c.oiEl.querySelector(".rlg:not(.p5lg)"); if (l0) l0.remove(); return; }
   if (!c.oiRsi) {
     //: ITS OWN SCALE ON THE RIGHT, 70, 50 AND 30 WRITTEN AT THEIR LEVEL (framing 88, C8, Vincent 2026-12-08: « C'est du
     //: 70, c'est du 30 ? »), as TradingView's: two decimals, never the chart's dollar format; its value in the legend,
@@ -344,18 +360,271 @@ function oiI3Rsi(c, on) {
     c.oiRsi = c.addSeries(LightweightCharts.LineSeries, {color: "#7E57C2", lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false,
       lastValueVisible: false, priceFormat: {type: "custom", minMove: .01, formatter: function (v) { return (v - A).toFixed(2); }},
       autoscaleInfoProvider: function (o) { var r = o();
-        return {priceRange: {minValue: Math.min(lo, r ? r.priceRange.minValue : lo), maxValue: Math.max(hi, r ? r.priceRange.maxValue : hi)}}; }}, 1);
+        return {priceRange: {minValue: Math.min(lo, r ? r.priceRange.minValue : lo), maxValue: Math.max(hi, r ? r.priceRange.maxValue : hi)}}; }}, at || 1);
     [70, 50, 30].forEach(function (v) { c.oiRsi.createPriceLine({price: A + v, color: "#787B86", lineWidth: 1, lineStyle: 2,
       axisLabelVisible: true, axisLabelColor: OI_SURFACE, axisLabelTextColor: "#B2B5BE", title: ""}); });
     try { c.oiRsi.priceScale().applyOptions({textColor: "rgba(0,0,0,0)", ticksVisible: false}); } catch (e) {}
     c.oiRsi.attachPrimitive(new OiPrim(function (g, W, a) { var t = a.series.priceToCoordinate(hi), b = a.series.priceToCoordinate(lo);
       if (t !== null && b !== null) { g.fillStyle = "rgba(126,87,194,.1)"; g.fillRect(0, t, W, b - t); } }));
-    try { c.panes()[1].setHeight(Math.round((c.oiEl.clientHeight || 400) * .24)); } catch (e) {}
     c.subscribeCrosshairMove(function (q) { var p = q && q.seriesData && c.oiRsi && q.seriesData.get(c.oiRsi);
       oiI3RsiLeg(c, p ? p.value - A : null); }); }
   c.oiRsi.applyOptions({visible: !oiI3Hid().rsi});
   oiI3RsiData(c);
   requestAnimationFrame(function () { oiI3RsiLeg(c, null); }); }
+//: THE PANES OF MARKET DATA'S TILES (framing 88, lot 5, the mock-ups v9b): Open Interest, CVD Perps, CVD Spot and
+//: Funding, each a pane of the one chart under the price — its time axis, its crosshair, its pan and zoom —, read at the
+//: chart's unit, its own scale on the right in its unit; under « Indicators » after the RSI, off by default, and opened or
+//: closed from its tile. NOTHING READ WHILE OFF. Each pane's values carried in a band of its own (`OI_BAND`), so that the
+//: chart's one formatter writes « $20.15M » or « 0.028%%/h » on its scale, as the RSI's « 70.00 » (C8)
+var OI_P5 = %(panes)s, OI_P5_PAGES = %(pages)d, OI_P5K = OI_P5.map(function (x) { return x[0]; }),
+    OI_PK = ["rsi"].concat(OI_P5K), OI_TILE = {rsi: "rsi"}, OI_P5C = {},
+    OI_BAND = {oi: 1e13, cvdp: 3e13, cvds: 5e13, fund: 7e13}, OI_BAND_W = 1e12, OI_FUND_X = 1e6,
+    OI_P5_COL = {cvdp: "#2962FF", cvds: "#FF9800"},
+    //: CVD: Binance's klines and the most a page holds; W from the days of Hyperliquid's week (Thursday 00:00 UTC, the
+    //: epoch's own day: Binance's `1w` opens on Monday)
+    OI_BN = {cvds: ["https://data-api.binance.vision/api/v3/klines", 1000], cvdp: ["https://fapi.binance.com/fapi/v1/klines", 1500]},
+    OI_BN_IV = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1d"},
+    OI_SU = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};
+OI_P5.forEach(function (x) { OI_TILE[x[0]] = x[5]; });
+//: « $20.15M », « −$11.38M », « +$1.11M », « $932K » (the mock-ups' figures); the zero « 0 »
+function oiM5(x, sg) { var a = Math.abs(x), s = x < 0 ? "−" : sg && x > 0 ? "+" : "";
+  if (a < 0.5) return "0";
+  return s + "$" + (a >= 1e10 ? (a / 1e9).toFixed(1) + "B" : a >= 1e9 ? (a / 1e9).toFixed(2) + "B" : a >= 1e8 ? (a / 1e6).toFixed(1) + "M"
+    : a >= 1e6 ? (a / 1e6).toFixed(2) + "M" : a >= 1e3 ? (a / 1e3).toFixed(0) + "K" : a.toFixed(0)); }
+//: A RATE IN %%/h: five decimals in the legend, as the header's « 0.00125%%/h »; two significant digits on the scale
+function oiPct5(v, fixed) { if (Math.abs(v) < 1e-9) return "0";
+  return (v < 0 ? "−" : "") + (fixed ? Math.abs(v).toFixed(5) : String(+Math.abs(v).toPrecision(2))) + "%%/h"; }
+//: THE CHART'S ONE FORMATTER, PER BAND (`chart.py`'s `priceFormatter` and ticks): the RSI's, then each pane's; a price none
+function oiBand(x) { if (!(x >= OI_RSI_AT / 2)) return null;
+  if (x < OI_BAND.oi - OI_BAND_W) return (x - OI_RSI_AT).toFixed(2);
+  for (var k in OI_BAND) { var v = x - OI_BAND[k]; if (Math.abs(v) <= OI_BAND_W) return k === "fund" ? oiPct5(v / OI_FUND_X) : oiM5(v); }
+  return null; }
+//: A PANE'S TICK UNDER ITS LABELS OR CUT AT ITS EDGE, LEFT BLANK (TradingView's; the price's own rule, `chart.oiTicks`):
+//: the last value's tag, the zero's « 0 », and half a label from the pane's top and bottom
+function oiBandTick(c, x) { var b = oiBand(x); if (b === null) return null;
+  for (var k in OI_BAND) { if (Math.abs(x - OI_BAND[k]) > OI_BAND_W) continue;
+    var s = c && c.oiPS && c.oiPS[k]; if (!s) return b;
+    try { var y = s.priceToCoordinate(x), h = s.getPane().getHeight(), d = s.data(), ys = [];
+      if (y === null) return b;
+      if (k !== "oi") ys.push(s.priceToCoordinate(OI_BAND[k]));
+      if (k !== "fund" && d.length) ys.push(s.priceToCoordinate(k === "oi" ? d[d.length - 1].close : d[d.length - 1].value));
+      if (y < 10 || y > h - 10 || ys.some(function (v) { return v !== null && Math.abs(v - y) < OI_LABEL_PX; })) return "";
+    } catch (e) {}
+    return b; }
+  return b; }
+function oiP5X(k) { return OI_P5.filter(function (x) { return x[0] === k; })[0]; }
+function oiUnit5(u) { return {86400: "D", 604800: "W"}[u] || oiTfName(u); }
+//: « since 18 Nov », « since 1 Dec 04:00 » under 4h, « since 12 Dec '24 » another year (TradingView's)
+function oiSince(t, u) { var d = new Date(t * 1000), y = d.getUTCFullYear();
+  return d.getUTCDate() + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[d.getUTCMonth()]
+    + (y !== new Date().getUTCFullYear() ? " '" + String(y).slice(2) : "")
+    + (u < 14400 ? " " + ("0" + d.getUTCHours()).slice(-2) + ":" + ("0" + d.getUTCMinutes()).slice(-2) : ""); }
+function oiP5Phone() { return !!(window.matchMedia && window.matchMedia("(max-width:899px)").matches); }
+//: THE PANES ON, IN THE ORDER OPENED (TradingView's: a new one at the bottom); A PHONE ONE AT A TIME, the last (v8c, v9b §1)
+function oiP5Want() { var on = oiI3On(), ks = Object.keys(on).filter(function (k) { return on[k] && OI_PK.indexOf(k) >= 0; });
+  return oiP5Phone() ? ks.slice(-1) : ks; }
+function oiP5Clean(c) { try { var ps = c.panes(); for (var i = ps.length - 1; i >= 1; i--) if (!ps[i].getSeries().length) c.removePane(i); } catch (e) {} }
+//: A PANE'S TOP IN THE CHART'S BOX
+function oiP5Top(c, k) { var s = k === "rsi" ? c.oiRsi : c.oiPS && c.oiPS[k], i, y = 0;
+  if (!s) return 0;
+  try { var pe = s.getPane().getHTMLElement(); if (pe) return pe.getBoundingClientRect().top - c.oiEl.getBoundingClientRect().top; } catch (e) {}
+  try { var at = s.getPane().paneIndex(), ps = c.panes(); for (i = 0; i < at; i++) y += ps[i].getHeight() + 1; } catch (e) {}
+  return y; }
+function oiP5Make(c, k, at) {
+  var L = LightweightCharts, A = OI_BAND[k], s,
+      o = {priceLineVisible: false, priceFormat: {type: "custom", minMove: .01, formatter: oiBand}};
+  //: OPEN INTEREST, CANDLES [open, high, low, close] in the chart's colours, the last tagged on its scale
+  if (k === "oi") s = c.addSeries(L.CandlestickSeries, Object.assign(o, {upColor: "#4ADE80", downColor: "#FB7185", borderVisible: false,
+    wickUpColor: "#4ADE80", wickDownColor: "#FB7185"}), at);
+  //: FUNDING, COLUMNS EITHER SIDE OF A DASHED ZERO, the scale symmetric, no tag (the value the legend's, as the RSI's)
+  else if (k === "fund") s = c.addSeries(L.HistogramSeries, Object.assign(o, {base: A, lastValueVisible: false,
+    autoscaleInfoProvider: function (f) { var r = f(); if (!r) return r;
+      var m = Math.max(Math.abs(r.priceRange.maxValue - A), Math.abs(r.priceRange.minValue - A)) || 1;
+      return {priceRange: {minValue: A - m, maxValue: A + m}}; }}), at);
+  //: CVD, ONE LINE, TradingView's blue (Perps) or orange (Spot), its zero always in view and written « 0 »
+  else s = c.addSeries(L.LineSeries, Object.assign(o, {color: OI_P5_COL[k], lineWidth: 1, crosshairMarkerVisible: false,
+    autoscaleInfoProvider: function (f) { var r = f(); if (!r) return r;
+      return {priceRange: {minValue: Math.min(A, r.priceRange.minValue), maxValue: Math.max(A, r.priceRange.maxValue)}}; }}), at);
+  if (k !== "oi") s.createPriceLine({price: A, color: "#787B86", lineWidth: 1, lineStyle: k === "fund" ? 2 : 1, axisLabelVisible: true,
+    axisLabelColor: OI_SURFACE, axisLabelTextColor: "#B2B5BE", title: ""});
+  //: A MARGIN ABOVE AND BELOW, the legend's line kept clear, and no figure cut at the pane's edge (v9b's scales)
+  try { s.priceScale().applyOptions({scaleMargins: {top: .3, bottom: .1}, entireTextOnly: true}); } catch (e) {}
+  (c.oiPS = c.oiPS || {})[k] = s; (c.oiPD = c.oiPD || {})[k] = null;
+  if (!c.oiPX) { c.oiPX = 1; c.subscribeCrosshairMove(function (q) { oiP5Legs(c, q && q.time !== undefined ? q.time : null); });
+    //: THE VIEW MOVED: the CVD from its new first candle, the hourly funding read further back when it needs to
+    c.timeScale().subscribeVisibleLogicalRangeChange(function () { clearTimeout(c.oiPV); c.oiPV = setTimeout(function () {
+      var u = c.oiP.tf_s || 14400;
+      (c.oiPK || []).forEach(function (x) { if (x === "cvdp" || x === "cvds" || (x === "fund" && u < 14400)) oiP5Load(c, x); }); }, 300); }); }
+  //: KEPT FRESH WHILE ON: each minute, the candles since the last read
+  if (!c.oiPT) c.oiPT = setInterval(function () { if ((window.oiCharts || []).indexOf(c) < 0) return clearInterval(c.oiPT);
+    (c.oiPK || []).forEach(function (x) { if (x !== "rsi") oiP5Load(c, x); }); }, 60000); }
+function oiP5Drop(c, k) { var s = c.oiPS && c.oiPS[k];
+  if (s) { try { c.removeSeries(s); } catch (e) {} delete c.oiPS[k]; }
+  //: its tile back to its own figure, a « Not available » of the pane gone with it
+  oiP5TileNa(k, false);
+  oiP5Clean(c);
+  var l = c.oiEl && c.oiEl.querySelector('.p5lg[data-pk="' + k + '"]'); if (l) l.remove(); }
+//: THE PRICE KEEPS ITS HEIGHT, HALF THE CHART AT LEAST, EACH PANE ADDS ITS OWN UNDER IT (v9b-volets.md, v8c C8: a pane
+//: alone 104 px, several 90 px each, the RSI's too), the chart growing beyond and the page scrolling; a phone's pane
+//: 100 px under a price of 256 (v9b §1, measured: the time axis above the bottom tabs)
+function oiP5H(n) { return n === 1 ? 104 : 90; }
+function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), page = document.querySelector(".page.tri");
+  if (!el) return;
+  //: the price's own height, read with no pane under it (the frame's, kept while panes are open)
+  if (!el.oiH0 || !n || ph) { el.style.height = ""; el.style.minHeight = ""; if (page) page.classList.remove("oipg"); el.oiH0 = el.clientHeight || 0; }
+  var add = n * oiP5H(n), price = el.oiH0 - 29;
+  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? (el.oiH0 + add + Math.max(0, add - price)) + "px" : "";
+  if (page) page.classList.toggle("oipg", !ph && n > 0);
+  //: AND AGAIN AT EACH SIZE THE CHART TAKES (the library spreads a new height over every pane): the panes keep theirs
+  if (!c.oiPRO && window.ResizeObserver) { c.oiPRO = new ResizeObserver(function () { requestAnimationFrame(function () { oiP5Hp(c); }); });
+    c.oiPRO.observe(el); }
+  requestAnimationFrame(function () { oiP5Hp(c); }); }
+function oiP5Hp(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), ps;
+  if ((window.oiCharts || []).indexOf(c) < 0) { if (c.oiPRO) c.oiPRO.disconnect(); return; }
+  try { ps = c.panes(); } catch (e) { return; }
+  var hp = ph ? 100 : oiP5H(n) - 1;
+  //: THE LIBRARY SHARES THE HEIGHT BY STRETCH FACTORS: the price the rest, each pane its own
+  var all = ps.reduce(function (a, x) { return a + x.getHeight(); }, 0), i;
+  if (ps.length > 1 && ps.some(function (x, j) { return j && Math.abs(x.getHeight() - hp) > 1; })) {
+    if (ps[0].setStretchFactor) { ps[0].setStretchFactor(Math.max(1, all - hp * (ps.length - 1)));
+      for (i = 1; i < ps.length; i++) ps[i].setStretchFactor(hp); }
+    else for (i = 1; i < ps.length; i++) try { ps[i].setHeight(hp); } catch (e) {} }
+  //: THE LIBRARY'S MARK STAYS IN THE PRICE'S PANE, bottom left (v9b), never on the last pane where the library puts it
+  //: (lifted from the cell it lives in: moved out of it, the library could no longer remove it)
+  requestAnimationFrame(function () { oiP5Legs(c, null); oiI3RsiLeg(c, null);
+    try { var g = el.querySelector("#tv-attr-logo"), b0 = c.panes()[0].getHTMLElement().getBoundingClientRect().bottom;
+      if (g) { g.style.bottom = ""; if (c.panes().length > 1) g.style.bottom = (g.getBoundingClientRect().bottom - b0 + 20) + "px"; } } catch (e) {} }); }
+//: A PANE OPENED OR CLOSED: the panes laid again in their order, each read at the chart's unit
+function oiP5(c) {
+  var want = oiP5Want(), had = c.oiPK || [], hid = oiI3Hid();
+  if (want.join() !== had.join()) {
+    had.slice().reverse().forEach(function (k) { if (k === "rsi") oiI3Rsi(c, false); else oiP5Drop(c, k); });
+    c.oiPK = [];
+    want.forEach(function (k, i) { if (k === "rsi") oiI3Rsi(c, true, i + 1); else oiP5Make(c, k, i + 1); c.oiPK.push(k); });
+    oiP5Size(c);
+    want.forEach(function (k) { if (k !== "rsi") oiP5Load(c, k); });
+  } else if (c.oiRsi) { c.oiRsi.applyOptions({visible: !hid.rsi}); oiI3RsiLeg(c, null); }
+  want.forEach(function (k) { var s = c.oiPS && c.oiPS[k]; if (s) s.applyOptions({visible: !hid[k]}); });
+  oiP5Legs(c, null); oiP5Tiles(); }
+//: READ ONCE A MINUTE AT MOST, PAGED FROM `from` (ms); after the first read only the candles since the last one
+function oiP5Rows(key, from, step, limit, get) {
+  var k = OI_P5C[key], now = Date.now(), tail = !!(k && k.asked <= from && k.last !== undefined), starts = [], i;
+  if (k && k.asked <= from && now - k.at < 60000) return k.p;
+  if (tail) starts = [k.last];
+  else { var pages = Math.max(1, Math.min(OI_P5_PAGES, Math.ceil((now - from) / step / limit))), s0 = Math.max(from, now - pages * limit * step);
+    for (i = 0; i < pages; i++) starts.push(s0 + i * limit * step); }
+  var e = {asked: tail ? k.asked : from, at: now, rows: tail ? k.rows : {}, last: tail ? k.last : undefined};
+  e.p = Promise.all(starts.map(get)).then(function (all) {
+    all.forEach(function (xs) { xs.forEach(function (r) { e.rows[r[0]] = r; }); });
+    var ts = Object.keys(e.rows).map(Number).sort(function (a, b) { return a - b; });
+    e.last = ts.length ? ts[ts.length - 1] : undefined;
+    return ts.map(function (t) { return e.rows[t]; }); });
+  OI_P5C[key] = e;
+  e.p.catch(function () { if (OI_P5C[key] === e) delete OI_P5C[key]; });
+  return e.p; }
+//: OPEN INTEREST, AND FUNDING ON 4h, D AND W, AS THE DESK SERVES THEM PER CANDLE (`/api/asset/series`, `kept_series`):
+//: from the chart's first candle, the funding the mean of the hours paid within each, per hour
+function oiP5Series(c, k, u, t0) { var P = c.oiP.panes || {};
+  if (!P.series || !OI_SU[u]) return Promise.reject(0);
+  var url = P.series + "&u=" + OI_SU[u] + "&start=" + t0 * 1000, e = OI_P5C[url], now = Date.now();
+  if (!e || now - e.at >= 60000) { e = OI_P5C[url] = {at: now, p: fetch(url).then(function (r) { if (!r.ok) throw r.status; return r.json(); })};
+    var me = e; e.p.catch(function () { if (OI_P5C[url] === me) delete OI_P5C[url]; }); }
+  return e.p.then(function (j) {
+    return {pts: k === "oi" ? (j.oi || []).map(function (x) { return {time: x[0] / 1000, o: +x[1], h: +x[2], l: +x[3], c: +x[4]}; })
+                            : (j.funding || []).map(function (x) { return {time: x[0] / 1000, v: +x[1] * 100}; })}; }); }
+//: FUNDING ON 15m AND 1h, HYPERLIQUID'S HOURLY RATE PAID, as the tile reads it: each candle the rate of its hour
+function oiP5Fund(c, u, t0) { var info = OI_HL3[c.oiNet === "test" ? "test" : "main"], coin = c.oiP.coin, H = 3600000;
+  return oiP5Rows("f|" + info + "|" + coin, t0 * 1000, H, 500, function (st) {
+    oiCandleSpend(45);
+    return fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({type: "fundingHistory", coin: coin, startTime: st, endTime: st + 500 * H})})
+      .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
+      //: AT THE HOUR OF ITS PAYMENT, Hyperliquid's own `time` (as the desk keeps it, `kept_series.fetch_funding`): the
+      //: 4h, D and W means are those of the hours their candle shows
+      .then(function (xs) { if (!Array.isArray(xs)) throw 0;
+        return xs.map(function (x) { return [Math.floor(+x.time / H) * H, +x.fundingRate * 100]; }); }); })
+    .then(function (rows) { var by = {};
+      rows.forEach(function (r) { by[r[0] / 1000] = r[1]; });
+      return {pts: c.oiSeries.data().map(function (b) { var v = by[Math.floor(b.time / 3600) * 3600];
+        return v === undefined ? null : {time: b.time, v: v}; }).filter(Boolean)}; }); }
+//: CVD PERPS AND CVD SPOT, BINANCE'S KLINES AT THE CHART'S UNIT (the forming candle as Binance has it), each candle's delta
+//: 2 × taker buy − volume, in dollars; a refusal (HTTP 451 where Binance refuses) or no pair, « Not available »
+function oiP5Cvd(c, k, u, t0) { var P = c.oiP.panes || {}, sym = k === "cvdp" ? P.perp : P.spot, B = OI_BN[k], iv = OI_BN_IV[u];
+  if (!sym || !iv) return Promise.reject(0);
+  return oiP5Rows(k + "|" + sym + "|" + iv, t0 * 1000, (u === 604800 ? 86400 : u) * 1000, B[1], function (st) {
+    return fetch(B[0] + "?symbol=" + encodeURIComponent(sym) + "&interval=" + iv + "&startTime=" + st + "&limit=" + B[1])
+      .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
+      .then(function (rows) { if (!Array.isArray(rows)) throw 0;
+        return rows.map(function (q) { return [+q[0], 2 * (+q[10]) - (+q[7])]; }); }); })
+    .then(function (rows) { var by = {}, ts = [];
+      rows.forEach(function (r) { var t = Math.floor(r[0] / 1000 / u) * u; if (by[t] === undefined) { by[t] = 0; ts.push(t); } by[t] += r[1]; });
+      return {pts: ts.map(function (t) { return {time: t, d: by[t]}; })}; }); }
+//: THE FIRST CANDLE IN VIEW (its time)
+function oiP5V0(c) { var d = c.oiSeries.data(), r = c.timeScale().getVisibleLogicalRange();
+  return d.length ? d[Math.min(d.length - 1, Math.max(0, Math.ceil(r ? r.from : 0)))].time : 0; }
+function oiP5Load(c, k) {
+  if ((window.oiCharts || []).indexOf(c) < 0) return;
+  var d = c.oiSeries.data(); if (!d.length || !c.oiPS || !c.oiPS[k]) return;
+  var u = c.oiP.tf_s || 14400, t0 = d[0].time, G = c.oiPG = c.oiPG || {}, g = G[k] = (G[k] || 0) + 1,
+      v0 = oiP5V0(c);
+  //: THE CVD FROM THE FIRST CANDLE IN VIEW, NOT THE FIRST OF ALL THE HISTORY THE CHART HOLDS (its 5,000 candles: on 4h a
+  //: cumulative since 2024, its zero kept in view, drew a flat line); the hourly funding read from a hundred candles
+  //: before it; both read again as the view moves back (`oiP5Make`)
+  var pr = k === "oi" || (k === "fund" && u >= 14400) ? oiP5Series(c, k, u, t0)
+      : k === "fund" ? oiP5Fund(c, u, Math.max(t0, v0 - 100 * u)) : oiP5Cvd(c, k, u, v0);
+  function mine() { return G[k] === g && c.oiPS && c.oiPS[k] && (window.oiCharts || []).indexOf(c) >= 0; }
+  pr.then(function (got) { if (mine()) oiP5Set(c, k, Object.assign(got, {origin: v0})); },
+          function () { if (mine()) oiP5Set(c, k, {na: 1}); }); }
+//: A PANE'S SERIES ON THE CHART'S CANDLES ONLY; the CVD cumulated from the first in view; a series shorter than the
+//: chart says from when (A4, « From 1 Dec 00:00 »)
+function oiP5Set(c, k, got) {
+  var s = c.oiPS[k], A = OI_BAND[k], bars = {}, by = {}, cum = 0, d = c.oiSeries.data(), cvd = k === "cvdp" || k === "cvds";
+  d.forEach(function (b) { bars[b.time] = 1; });
+  var pts = (got.pts || []).filter(function (x) { return bars[x.time] && !(cvd && x.time < got.origin); });
+  if (got.na || !pts.length) { s.setData([]); c.oiPD[k] = {na: 1}; oiP5TileNa(k, k !== "oi" && k !== "fund"); oiP5Legs(c, null); return; }
+  s.setData(pts.map(function (x) { by[x.time] = x;
+    if (k === "oi") return {time: x.time, open: A + x.o, high: A + x.h, low: A + x.l, close: A + x.c};
+    if (k === "fund") return {time: x.time, value: A + x.v * OI_FUND_X, color: x.v >= 0 ? "rgba(74,222,128,.8)" : "rgba(251,113,133,.8)"};
+    cum += x.d; x.cum = cum; return {time: x.time, value: A + cum}; }));
+  c.oiPD[k] = {by: by, last: pts[pts.length - 1], first: pts[0].time, from: pts[0].time > d[0].time ? pts[0].time : null};
+  oiP5TileNa(k, false); oiP5Legs(c, null); }
+//: THE LEGEND, TradingView's: its name, its figures at the crosshair's candle or the last, show / hide, settings, remove
+function oiP5Leg(c, k, t) { var x = oiP5X(k), D = c.oiPD && c.oiPD[k], off = !!oiI3Hid()[k], u = c.oiP.tf_s || 14400, v = "", q;
+  if (D && D.na) v = "<em>Not available</em>";
+  else if (D) { q = (t !== null && D.by[t]) || D.last;
+    if (k === "oi") { var ch = q.o ? (q.c - q.o) / q.o * 100 : 0;
+      v = "<em>" + oiM5(q.c) + '</em><em class="' + (ch >= 0 ? "pos" : "neg") + '">' + (ch > 0 ? "+" : ch < 0 ? "−" : "") + Math.abs(ch).toFixed(1) + "%%</em>"; }
+    //: CVD: THE CANDLE'S DELTA FIRST, then the cumulative and its origin (v9b, finding 1)
+    else if (k !== "fund") v = "<em>" + oiUnit5(u) + '</em><em class="' + (q.d >= 0 ? "pos" : "neg") + '">' + oiM5(q.d, true) + '</em><em style="color:'
+      + OI_P5_COL[k] + '">' + oiM5(q.cum) + "</em><em>since " + oiSince(D.first, u) + "</em>";
+    //: FUNDING: ON 4h, D AND W THE MEAN OF THE HOURS, SAID (v9b, finding 3)
+    else v = (u > 3600 ? "<em>" + oiUnit5(u) + " avg</em>" : "") + '<em class="' + (q.v >= 0 ? "pos" : "neg") + '">' + oiPct5(q.v, true) + "</em>";
+    //: OPEN INTEREST STARTING AFTER THE FIRST CANDLE IN VIEW SAYS FROM WHEN (A4); the funding never (v9b)
+    if (k === "oi" && D.from && D.from > oiP5V0(c)) v += '<em class="na">From ' + oiWhen(D.from) + "</em>"; }
+  return '<div class="ilg' + (off ? " off" : "") + '"><span>' + x[2] + "</span>" + v + oiI3Btns(x, off) + "</div>"; }
+function oiP5Legs(c, t) { var el = c.oiEl; if (!el) return;
+  (c.oiPK || []).forEach(function (k) { if (k === "rsi") return;
+    var lg = el.querySelector('.p5lg[data-pk="' + k + '"]');
+    if (!lg) { lg = document.createElement("div"); lg.className = "ohlc rlg p5lg"; lg.dataset.pk = k; el.appendChild(lg); }
+    lg.style.top = (oiP5Top(c, k) + 5) + "px"; lg.innerHTML = oiP5Leg(c, k, t); }); }
+//: THE TILE OF A PANE ON, MARKED; ITS NAME IN INDICATORS CHECKED (`oiI3Menu`)
+function oiP5Tiles() { var on = oiI3On();
+  Object.keys(OI_TILE).forEach(function (k) {
+    [].forEach.call(document.querySelectorAll('.mdc[data-t="' + OI_TILE[k] + '"]'), function (t) {
+      t.classList.toggle("sel", !!on[k]); t.setAttribute("role", "button"); t.setAttribute("tabindex", "0");
+      t.setAttribute("aria-pressed", on[k] ? "true" : "false"); }); }); }
+//: A CVD BINANCE REFUSED: its tile says « Not available » as its pane (v9b, `v9b-1440-not-available`)
+function oiP5TileNa(k, na) { var t = document.querySelector('.mdc[data-t="' + OI_TILE[k] + '"]'), f = t && t.querySelector(".mdf");
+  if (!f) return;
+  if (na && !f.querySelector(".p5na")) { var b = document.createElement("b"); b.className = "na p5na"; b.textContent = "Not available"; f.appendChild(b); }
+  t.classList.toggle("p5no", !!na); }
+//: ON A PHONE, A PANE OPENED FROM ITS TILE BRINGS THE ASSET'S HEADER AND THE CHART INTO VIEW (v9b, finding 5)
+//: (the chart's card under the top bar and the header, both held at the top on a phone)
+function oiP5Show() { if (!oiP5Phone()) return; var card = document.querySelector(".dchart .chartcard"); if (!card) return;
+  var off = 0;
+  [document.querySelector(".wrap > .top"), document.querySelector(".dh.pf")].forEach(function (x) {
+    if (x && getComputedStyle(x).position !== "static") off += x.getBoundingClientRect().height; });
+  window.scrollTo(0, Math.max(0, window.scrollY + card.getBoundingClientRect().top - off)); }
 function oiAssisted3(b) {
   return fetch("/api/strategies/assisted", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
     body: JSON.stringify(b)}).then(function (r) { if (!r.ok) throw r.status; return r.json(); })
@@ -396,6 +665,8 @@ function oiI3Range(c) {
     said("tpo", row > 0 ? sessions(ks, unit, function (x) { return oiTpo(x.cs, x.start, row, B, unit); }) : {na: 1}); } }
 function oiInd3(c) {
   var on = oiI3On();
+  //: THE PANES FIRST, THE RSI'S AMONG THEM (lot 5): none while all are off
+  if (c.oiPK || oiP5Want().length) oiP5(c); else oiP5Tiles();
   if (!oiI3Count() && !c.oiI3P) return;
   c.oiI3 = c.oiI3 || {};
   if (!c.oiI3P) {
@@ -409,7 +680,6 @@ function oiInd3(c) {
       var o = oiI3On(); if (o.vr || o.svp || o.tpo) oiI3Range(c); if (o.kl) oiI3Keys(c); }, 60000); }
   oiI3Range(c);
   if (on.kl) { if (!c.oiI3.kl) oiI3Keys(c); } else c.oiI3.kl = null;
-  oiI3Rsi(c, !!on.rsi);
   oiI3Lines(c); oiI3Legend(); }
 function oiI3Menu() { var on = oiI3On();
   function mark(b) { b.setAttribute("aria-pressed", on[b.dataset.k] ? "true" : "false"); }
@@ -421,7 +691,9 @@ function oiI3All() { (window.oiCharts || []).forEach(function (c) { if (!c.oiEdg
   if (c.oiLegend) c.oiLegend(); }); oiI3Legend(); }
 function oiI3Set(k, v) { var on = oiI3On(), h = oiI3Hid();
   //: THE LEGEND FOLDED OR OPEN AS THE USER LEFT IT (framing 88, C5: adding or removing an indicator unfolded it)
-  if (v) { on[k] = 1; delete h[k]; oiI3Put("oi.ind3h", h); }
+  //: A PANE OPENED LAST, AT THE BOTTOM; ON A PHONE IT REPLACES THE ONE OPEN (lot 5, v8c's rule kept by v9b)
+  if (v) { if (OI_PK.indexOf(k) >= 0 && oiP5Phone()) OI_PK.forEach(function (x) { delete on[x]; });
+    delete on[k]; on[k] = 1; delete h[k]; oiI3Put("oi.ind3h", h); }
   else delete on[k];
   oiI3Put("oi.ind3", on); oiI3All(); oiI3Menu(); }
 document.addEventListener("click", function (e) {
@@ -440,7 +712,15 @@ document.addEventListener("click", function (e) {
       oiI3Put("oi.ind3r", all); OI_I3S = null; OI_I3DEF = false; oiI3Dlg(); oiI3All(); }
     else { var h = oiI3Hid(); if (h[k]) delete h[k]; else h[k] = 1; oiI3Put("oi.ind3h", h); oiI3All(); }
     return; }
-  if (e.target.closest && e.target.closest('.mdc[data-t="rsi"]') && !oiI3On().rsi) oiI3Set("rsi", true); });
+  oiP5Tap(e); });
+//: A TILE OPENS ITS PANE, A SECOND TAP CLOSES IT (lot 5; the RSI's tile as the four others)
+function oiP5Tap(e) { var t = e.target.closest && e.target.closest(".mdc[data-t]"), k = null;
+  if (!t) return;
+  Object.keys(OI_TILE).forEach(function (x) { if (OI_TILE[x] === t.dataset.t) k = x; });
+  if (!k) return;
+  var v = !oiI3On()[k]; oiI3Set(k, v); if (v) oiP5Show(); }
+document.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && e.target.closest
+  && e.target.closest(".mdc[data-t][role=button]")) { e.preventDefault(); oiP5Tap(e); } });
 //: ROW SIZE AUTO OR FIXED: Ticks per row typed only when Fixed
 document.addEventListener("change", function (e) { var m = e.target.closest && e.target.closest("[data-i3m]"); if (!m) return;
   var f = document.querySelector('.i3d [data-i3r="' + m.dataset.i3m + '"]'); if (f) f.disabled = m.value === "auto"; });
@@ -448,7 +728,9 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape" && OI
 function oiI3Tick(c) { if (c.oiRsi) oiI3RsiData(c); }
 window.oiInd3 = oiInd3; window.oiI3Count = oiI3Count; window.oiI3Legend = oiI3Legend; window.oiI3Tick = oiI3Tick;
 window.oiI3Menu = oiI3Menu; window.oiI3Set = oiI3Set; window.oiI3Dim = oiI3Dim; window.oiProfile = oiProfile; window.oiTpo = oiTpo; window.oiFine = oiFine;
+window.oiBand = oiBand; window.oiBandTick = oiBandTick; window.oiP5Tiles = oiP5Tiles;
 """ % {"units": _js_list(UNITS), "menu": _js_list(MENU), "rows": ROWS, "va": repr(VALUE_AREA), "fine": FINE_MAX,
+       "panes": _js_list(PANES), "pages": PANE_PAGES,
        "rows_by": str(ROWS_BY).replace("'", '"'), "rows_min": ROWS_MIN, "rows_max": ROWS_MAX,
        "auto_bars": AUTO_BARS, "auto_rows": AUTO_ROWS, "ticks_max": TICKS_MAX, "week_at": WEEK_FROM_S,
        "conf": repr(CONFLUENCE), "keys": KEYS_EACH_SIDE, "tpo": TPO_PERIOD_S}

@@ -1,0 +1,155 @@
+"""THE PANES OF MARKET DATA'S TILES, AS A TRADER WALKS THEM (framing 88, lot 5, validated by Vincent on 2026-12-08: « j'ai
+dit ok pour le lot 5 »; mock-ups `openinterests-reviews/88-page-actif-decision/maquettes/v9b-volets*`): a tile opens its
+pane under the chart at the chart's unit and a second tap closes it; the pane follows a change of unit; the CVD legend
+says the candle's delta before the cumulative and its origin; an Open Interest series shorter than the chart says from
+when; on a phone one pane at a time, the last opened replacing the other, the asset's header kept in view."""
+from __future__ import annotations
+
+import json
+import re
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
+from tests.test_asset_page_load_budget import UNIT_MS, _candles
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+pytestmark = [pytest.mark.render, pytest.mark.journey]
+
+#: BINANCE'S KLINES OF THE SCENE: every candle 1,000 dollars traded, 600 of them taken by buyers on spot (delta +200),
+#: 450 on perps (delta −100)
+TAKER = {"data-api.binance.vision": 600, "fapi.binance.com": 450}
+#: THE OPEN INTEREST KEPT: the chart's last 40 candles only, so that the pane says from when
+KEPT = 40
+
+
+def _klines(url: str, now_ms: int) -> list:
+    q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    step = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}[q["interval"]]
+    #: the tiles' curves read the last `limit` candles, no start
+    t = -(-int(q.get("startTime") or now_ms - int(q["limit"]) * step) // step) * step
+    out = []
+    while t <= now_ms and len(out) < int(q["limit"]):
+        out.append([t, "1", "1", "1", "1", "1", t + step - 1, "1000", 1, "1", str(TAKER[urlparse(url).hostname]), "0"])
+        t += step
+    return out
+
+
+def _series(url: str, now_ms: int, asked: list) -> dict:
+    q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    asked.append((q["u"], int(q["start"])))
+    step = UNIT_MS[q["u"]]
+    last = now_ms // step * step
+    oi = [[last - (KEPT - 1 - i) * step, 1e6 + i * 1e4, 1e6 + i * 1e4 + 5e3, 1e6 + i * 1e4 - 5e3, 1e6 + (i + 1) * 1e4]
+          for i in range(KEPT)]
+    return {"unit": q["u"], "oi": oi, "oi_from": oi[0][0]}
+
+
+def _open(browser, srv, now_ms, width, height):
+    p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
+    errors, asked = [], []
+    p.oi_asked = asked
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.add_init_script("window.WebSocket=function(){throw Error('offline')};"
+                      "try{['oi.tf','oi.ct','oi.ind3','oi.ind3h'].forEach(function(k){localStorage.removeItem(k)})}catch(e){}")
+
+    def outside(r):
+        url = r.request.url
+        if "binance" in url and "/klines" in url:
+            return r.fulfill(json=_klines(url, now_ms))
+        try:
+            body = json.loads(r.request.post_data or "")
+        except ValueError:
+            body = None
+        req = body.get("req") if isinstance(body, dict) and body.get("type") == "candleSnapshot" else None
+        if isinstance(req, dict) and req.get("interval") in UNIT_MS:
+            #: Hyperliquid's candles open on their unit, the last one forming now
+            step = UNIT_MS[req["interval"]]
+            return r.fulfill(json=_candles(now_ms // step * step + step, step))
+        return r.fulfill(status=404, body="")
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), outside)
+    p.route(re.compile(r".*/api/asset/series\?.*"), lambda r: r.fulfill(json=_series(r.request.url, now_ms, asked)))
+    p.goto(srv.url())
+    p.wait_for_function("(()=>{var e=document.querySelector('#oichart');return e&&e.oiChart&&e.oiChart.oiSeries"
+                        "&&e.oiChart.oiSeries.data().length})()", timeout=10_000)
+    return p, errors
+
+
+C = "document.getElementById('oichart').oiChart"
+
+
+def _legend(p, k) -> str:
+    return re.sub(r"\s+", " ", p.inner_text(f'#oichart .p5lg[data-pk="{k}"]')).strip()
+
+
+def _drawn(p, k):
+    p.wait_for_function(f"() => {{var c={C};return c && c.oiPD && c.oiPD['{k}'] && c.oiPS['{k}'].data().length > 0}}",
+                        timeout=10_000)
+
+
+def test_a_tile_opens_its_pane_at_the_chart_s_unit_which_follows_a_change_of_unit(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1280, 900)
+    #: NOTHING READ BEFORE A PANE IS OPENED
+    assert p.oi_asked == []
+    price = p.evaluate(f"{C}.panes()[0].getHeight()")
+    p.click('.mdin .mdc[data-t="pos"]')
+    _drawn(p, "oi")
+    #: THE PANE ADDS ITS HEIGHT UNDER THE PRICE, WHICH KEEPS ITS OWN (v9b, v8c C8: 104 px alone; the page grows)
+    p.wait_for_function(f"() => {C}.panes().length === 2 && {C}.panes()[1].getHeight() >= 80", timeout=5_000)
+    assert abs(p.evaluate(f"{C}.panes()[0].getHeight()") - price) <= 2, (price, p.evaluate(f"{C}.panes()[0].getHeight()"))
+    first = p.evaluate(f"{C}.oiSeries.data()[0].time")
+    assert p.oi_asked[-1] == ("4h", first * 1000)
+    assert p.get_attribute('.mdin .mdc[data-t="pos"]', "aria-pressed") == "true"
+    p.click(".indb")
+    assert p.get_attribute('.cpop [data-i3="menu"][data-k="oi"]', "aria-pressed") == "true"
+    p.keyboard.press("Escape")
+    #: ITS OWN PANE UNDER THE PRICE, ITS SCALE IN DOLLARS; THE SERIES SHORTER THAN THE CHART SAYS FROM WHEN
+    assert p.evaluate(f"{C}.panes().length") == 2
+    leg = _legend(p, "oi")
+    assert leg.startswith("Open Interest $1.40M +0.7%") and re.search(r"From \d+ \w{3} \d\d:\d\d", leg), leg
+    assert p.evaluate(f"{C}.options().localization.priceFormatter(1e13 + 1.4e6)") == "$1.40M"
+    #: THE CVD: THE CANDLE'S DELTA FIRST, THEN THE CUMULATIVE SINCE THE FIRST CANDLE IN VIEW, ITS ORIGIN DATED
+    p.click('.mdin .mdc[data-t="cvs"]')
+    _drawn(p, "cvds")
+    leg = _legend(p, "cvds")
+    n = p.evaluate(f"{C}.oiPS.cvds.data().length")
+    first = p.evaluate(f"new Date({C}.oiPS.cvds.data()[0].time * 1000).getUTCDate()")
+    assert n > 10 and re.match(rf"CVD Spot 4h \+\$200 \${int(n * 200 / 1000 + .5)}K since {first} \w{{3}}$", leg), (n, leg)
+    #: ANOTHER UNIT: THE PANES FOLLOW IT, READ AT IT
+    p.click('#oitf [data-tf="1h"]')
+    p.wait_for_function(f"() => {C}.oiTfS === 3600 && {C}.oiPS && {C}.oiPS.oi && {C}.oiPS.oi.data().length > 0",
+                        timeout=10_000)
+    _drawn(p, "cvds")
+    assert p.oi_asked[-1] == ("1h", p.evaluate(f"{C}.oiSeries.data()[0].time") * 1000)
+    assert p.evaluate(f"{C}.panes().length") == 3
+    assert re.match(r"CVD Spot 1h \+\$200 ", _legend(p, "cvds")), _legend(p, "cvds")
+    #: A SECOND TAP CLOSES IT
+    p.click('.mdin .mdc[data-t="pos"]')
+    p.wait_for_function(f"() => {C}.panes().length === 2")
+    assert p.get_attribute('.mdin .mdc[data-t="pos"]', "aria-pressed") == "false"
+    assert p.locator('#oichart .p5lg[data-pk="oi"]').count() == 0
+    assert not errors, errors
+    srv.server.shutdown()
+
+
+def test_on_a_phone_one_pane_at_a_time_the_last_opened_replacing_it_the_header_in_view(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 390, 844)
+    p.click('.mdin .mdc[data-t="pos"]')
+    _drawn(p, "oi")
+    p.click('.mdin .mdc[data-t="cvs"]')
+    _drawn(p, "cvds")
+    assert p.evaluate(f"{C}.panes().length") == 2
+    assert p.evaluate(f"{C}.oiPK") == ["cvds"]
+    assert p.get_attribute('.mdin .mdc[data-t="pos"]', "aria-pressed") == "false"
+    assert p.get_attribute('.mdin .mdc[data-t="cvs"]', "aria-pressed") == "true"
+    #: THE HEADER IN VIEW, THE CHART'S TIME AXIS ABOVE THE BOTTOM OF THE SCREEN
+    got = p.evaluate("""() => {var h=document.querySelector('.dh.pf').getBoundingClientRect(),
+        c=document.querySelector('#oichart').getBoundingClientRect();return [h.top, c.bottom, innerHeight]}""")
+    assert 0 <= got[0] < 120 and got[1] <= got[2], got
+    assert not errors, errors
+    srv.server.shutdown()

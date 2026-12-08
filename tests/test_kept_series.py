@@ -178,6 +178,19 @@ def test_a_candle_s_funding_is_the_mean_of_the_hourly_rates_paid_within_it(tmp_p
     assert ks.funding(tmp_path, "BTC", "1h", now_ms=now) == {}
 
 
+def test_a_4h_candle_s_funding_is_the_mean_of_the_four_hours_it_shows_each_at_its_payment(tmp_path):
+    """Framing 88, lot 5: the hour of a rate is the hour Hyperliquid pays it (its `time`), as the 1h pane draws it in the
+    browser (`chart_indicators.oiP5Fund`): the 4h candle opening at 00:00 is the mean of the rates paid at 00:00, 01:00,
+    02:00 and 03:00 — the four 1h bars under it."""
+    now = ms("2026-12-08T04:10:00")
+    start = ms("2026-12-08T00:00:00") - 496 * H
+    rates = {"BTC": {start + k * H: f"{k}e-6" for k in range(501)}}
+    ks.fill(tmp_path, post=Funding(rates), spend=lambda w: True, now_ms=now, coins=["BTC"])
+    got = dict(ks.funding(tmp_path, "BTC", "4h", start_ms=start, now_ms=now)["funding"])
+    k0 = (ms("2026-12-08T00:00:00") - start) // H
+    assert abs(got[ms("2026-12-08T00:00:00")] - (k0 + 1.5) * 1e-6) < 1e-15
+
+
 def test_funding_reads_only_what_the_budget_admits_and_a_page_s_market_first(tmp_path):
     now = ms("2026-12-08T04:10:00")
     rates = {c: {now // H * H - k * H: "1e-6" for k in range(100)} for c in ("BTC", "ETH", "SOL")}
