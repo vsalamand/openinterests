@@ -294,3 +294,26 @@ def test_a_capture_that_ends_past_the_grid_makes_no_funding_read_aimed_at_the_ne
     assert spend(45) is False and pacer.spent == 0
     on_time = ks.spender(pacer, clock=lambda: start + 60, started=start)
     assert on_time(45) is True and pacer.within == 300 - 60 - ks.TIMER_MARGIN_S
+
+
+def test_the_capture_script_bounds_the_funding_by_the_pass_s_start_not_its_capture_s_end(tmp_path, monkeypatch):
+    """Review of e602e842: `capture["t_ms"]` is taken after the capture's reads, so a pass started at 12:02:00 whose
+    reads ended at 12:07:10 still aimed its funding at the next window. The script passes the pass's start."""
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    now = [ms("2026-12-08T12:02:00") / 1000]
+    seen = []
+
+    def spender(pacer, clock=None, started=None):
+        seen.append(started)
+        return lambda w: False
+    monkeypatch.setattr(ks, "spender", spender)
+
+    def post(body):
+        if body["type"] == "metaAndAssetCtxs":
+            now[0] += 310                                   # the capture's reads end past the grid
+            return [{"universe": [{"name": "BTC", "szDecimals": 2}]},
+                    [{"openInterest": "10", "markPx": "2", "oraclePx": "2", "funding": "0.00001", "dayNtlVlm": "1"}]]
+        return [None] if body["type"] == "perpDexs" else []
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0],
+                       sleep=lambda dt: None) == 0
+    assert seen == [ms("2026-12-08T12:02:00") / 1000], seen
