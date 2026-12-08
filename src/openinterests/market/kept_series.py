@@ -2,48 +2,52 @@
 chart's unit (framing `openinterests-reviews/88-page-actif-decision/CADRAGE.md`, lot 5, validated by Vincent on
 2026-12-08; data of `maquettes/v9b-volets.md` §2).
 
-OPEN INTEREST, ONE ROW PER MARKET AND PER HOUR
------------------------------------------------
-Hyperliquid serves no open-interest history; the captures (`capture`, every 5 minutes) roll after seven days. Each
-closed hour is folded, from the captures within it, into one row per market: the open interest in dollars (contracts ×
-mark, whole dollars) at its first capture, its highest, its lowest and its last — `[open, high, low, close]`. The rows
-are kept under `<root>/series/oi/<year>/<coin>.csv`, apart from the captures' files, and nothing prunes them. The fold
-runs in the capture's own process, before its window rolls (`scripts/machine/momentum_capture.py`): every hour is
-folded while its captures still exist. An hour without a capture has no row: a gap stays a gap.
+OPEN INTEREST, FOLDED AT EACH CAPTURE
+-------------------------------------
+Hyperliquid serves no open-interest history; the captures (`capture`, every 5 minutes) roll after seven days. The
+capture's own process folds them (`fold`, `scripts/machine/momentum_capture.py`), before its window rolls:
+- each CLOSED HOUR, from the captures within it, into one row per market — the open interest in dollars (contracts ×
+  mark, whole dollars) at its first capture, its highest, its lowest and its last, `[open, high, low, close]` — under
+  `<root>/series/oi/<year>/<coin>.csv`, which nothing prunes; and its four quarters under
+  `<root>/series/oi15/<day>/<coin>.csv`, kept as long as the captures (15m reads seven days, as the captures did);
+- THE HOUR STILL OPEN, its partial row and its quarters for every market, written again at each capture
+  (`series/oi/open.json`).
+A request reads these files only, never a capture. An hour without a capture has no row: a gap stays a gap.
 
 FUNDING, THE HOURLY RATES PAID
 ------------------------------
 `fundingHistory`, Hyperliquid's paid hourly rates (a capture's `funding` is the rate in force, not the one paid: on BTC
 on 2026-12-07 at 05:00, 0.0000054213 captured at 04:58, 0.0000057563 paid). Kept per market and per hour under
-`<root>/series/funding/<year>/<coin>.csv`, filled a few reads per capture run within the background's budget (`fill`):
-the markets a page asked first, then every market's last 500 hours, then a day behind, then back to two years. A
-candle's funding is the mean of the hourly rates paid within it — on 4h, D and W; the daily mean of W's days is the
-mean of their hours.
+`<root>/series/funding/<year>/<coin>.csv`, read after each capture within the background's budget — waiting for its
+room, never past the next capture's start (`fill`, `spender`): the markets a page asked, to the hour; every market's
+last 500 hours; a market more than seven days behind; then back towards two years. A candle's funding is the mean of the
+hourly rates paid within it — on 4h, D and W; the daily mean of W's days is the mean of their hours.
 
 SERVED PER CANDLE (`candles`)
 -----------------------------
-15m from the captures themselves (three a candle); 1h, 4h, D and W from the hours kept, and the hours not folded yet
-from the captures. D opens at 00:00 UTC; W on Thursday 00:00 UTC, as Hyperliquid's own `1w` candles (checked
-2026-12-08: 2026-11-26 and 2026-12-03, both Thursdays). With each series the instant of its first data, whatever range
-was asked: before it there is nothing, never a zero."""
+D opens at 00:00 UTC; W on Thursday 00:00 UTC, as Hyperliquid's own `1w` candles (checked 2026-12-08: 2026-11-26 and
+2026-12-03, both Thursdays). With each series the instant of its first data, whatever range was asked: before it there
+is nothing, never a zero."""
 from __future__ import annotations
 
-import gzip
 import json
 import os
+import shutil
 import time
+import zlib
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from pathlib import Path
 
 from openinterests.market import capture as cap
-from openinterests.market.candles import _safe
+from openinterests.market.candles import Deferred, _safe
 
 H = 3_600_000
 DAY = 24 * H
+Q = 900_000
 #: THE CHART'S UNITS AND THEIR LENGTH; W opens on Thursday 00:00 UTC, which the epoch's own day is (1970-01-01): every
 #: unit is `t // step * step`
-UNITS = {"15m": 900_000, "1h": H, "4h": 4 * H, "1d": DAY, "1w": 7 * DAY}
+UNITS = {"15m": Q, "1h": H, "4h": 4 * H, "1d": DAY, "1w": 7 * DAY}
 #: THE CHART'S NAMES FOR THEM (`D`, `W` on its buttons)
 ALIASES = {"D": "1d", "W": "1w", "1D": "1d", "1W": "1w"}
 #: FUNDING PER CANDLE ON THESE UNITS ONLY (v9b §3: on 15m and 1h, the hourly rate in force, read by the browser)
@@ -51,23 +55,33 @@ FUNDING_UNITS = ("4h", "1d", "1w")
 #: THE MOST CANDLES ONE ANSWER HOLDS, and the default when no start is asked
 MOST, DEFAULT = 1000, 300
 DIR = Path("series")
-OI_DIR, FUNDING_DIR = DIR / "oi", DIR / "funding"
-FOLDED = OI_DIR / "folded.json"
+OI_DIR, OI15_DIR, FUNDING_DIR = DIR / "oi", DIR / "oi15", DIR / "funding"
+FOLDED, OPEN = OI_DIR / "folded.json", OI_DIR / "open.json"
 FUNDING_STATE = FUNDING_DIR / "state.json"
 WANTED = DIR / "wanted.json"
 #: AT MOST THIS MANY CLOSED HOURS FOLDED IN ONE RUN (a first run catches up the captures' eight days in eight runs)
 FOLD_HOURS = 24
+#: THE QUARTERS KEPT AS LONG AS THE CAPTURES (today and the seven days before, `capture.RETENTION_DAYS`)
+OI15_DAYS = cap.RETENTION_DAYS
 #: FUNDING KEPT BACK TO THIS FAR (W: 104 weeks, v9b §2)
 FUNDING_KEEP_MS = 728 * DAY
 #: ONE `fundingHistory` ANSWER: at most 500 rows; its weight 20 and one per 20 rows (`orders.budget.PER_20`)
 FUNDING_ROWS = 500
 FUNDING_WEIGHT = 20 + FUNDING_ROWS // 20
-#: READS A CAPTURE RUN MAY SPEND ON FUNDING (288 runs a day: 1 152 reads, each market's day forward plus its backfill)
+#: THE MOST FUNDING READS AFTER ONE CAPTURE: 4 × 45 every 5 minutes, 36 a minute — about the room the others leave in
+#: the background's one ceiling (Testnet's ledger of 2026-12-07: 173 a minute of 200 spent on average, the Markets pass
+#: 116 of it), so that the hourly pass, which waits for the same room, is slowed by little
 FUNDING_CALLS = 4
+#: A MARKET NOT ASKED BY A PAGE IS READ FORWARD ONCE THIS FAR BEHIND (its 500 hours a read): the reads go back first
+FORWARD_LATE_MS = 7 * DAY
 #: A MARKET A PAGE ASKED IS KEPT TO THE HOUR THIS LONG AFTER
 WANTED_MS = DAY
 #: A PAYMENT IS READ THIS LONG AFTER ITS HOUR (Hyperliquid writes it within the first second)
 PAID_AFTER_MS = 60_000
+#: THE CAPTURE'S TIMER (`deploy/openinterests-momentum-capture.timer`: every 5 minutes from :02) and the margin the
+#: funding's reads leave before the next capture starts
+TIMER_EVERY_S, TIMER_OFFSET_S, TIMER_MARGIN_S = 300, 120, 20
+_CHUNK = 1 << 16
 
 
 # -- files -------------------------------------------------------------------------------------------------------------
@@ -80,16 +94,23 @@ def _file(root, kind: Path, coin: str, year: int) -> Path:
     return Path(root) / kind / str(year) / f"{_safe(coin)}.csv"
 
 
+def _file15(root, coin: str, day_ms: int) -> Path:
+    return Path(root) / OI15_DIR / cap._day(day_ms) / f"{_safe(coin)}.csv"
+
+
+def _write(path: Path, rows: list) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as f:
+        f.write("".join(",".join(str(x) for x in r) + "\n" for r in rows))
+
+
 def _append(root, kind: Path, coin: str, rows: list) -> None:
     """Rows `[hour, *values]` appended to their years' files, one write per file."""
     by_year: dict = {}
     for r in rows:
         by_year.setdefault(_year(r[0]), []).append(r)
     for year, got in by_year.items():
-        path = _file(root, kind, coin, year)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a") as f:
-            f.write("".join(",".join(str(x) for x in r) + "\n" for r in got))
+        _write(_file(root, kind, coin, year), got)
 
 
 def _years(root, kind: Path, coin: str) -> list:
@@ -100,33 +121,66 @@ def _years(root, kind: Path, coin: str) -> list:
     return sorted(int(d.name) for d in base.iterdir() if d.name.isdigit() and (d / name).exists())
 
 
-def _rows(root, kind: Path, coin: str, first_ms: int, last_ms: int) -> dict:
-    """`{hour: [values]}` kept between two instants; a line not understood left out, a row written twice the last."""
+def _read(path: Path, first_ms: int, last_ms: int, out: dict, number=Decimal) -> None:
+    """`out[t] = [values]` (each read by `number`: whole dollars `int`, rates `Decimal`) for each row of `path` between
+    two instants. A LINE WITHOUT ITS END IS ONE BEING WRITTEN: never read; a line not understood left out; a row written
+    twice the last."""
+    try:
+        f = open(path)
+    except OSError:
+        return
+    with f:
+        for line in f:
+            if not line.endswith("\n"):
+                continue
+            parts = line[:-1].split(",")
+            try:
+                t = int(parts[0])
+                if not first_ms <= t <= last_ms:
+                    continue
+                values = [number(x) for x in parts[1:]]
+            except (ValueError, InvalidOperation):
+                continue
+            if values:
+                out[t] = values
+
+
+def _rows(root, kind: Path, coin: str, first_ms: int, last_ms: int, number=Decimal) -> dict:
+    """`{hour: [values]}` kept between two instants (`_read`)."""
     out: dict = {}
     for year in _years(root, kind, coin):
-        if year < _year(first_ms) or year > _year(last_ms):
-            continue
-        with open(_file(root, kind, coin, year)) as f:
-            for line in f:
-                parts = line.rstrip("\n").split(",")
-                try:
-                    hour = int(parts[0])
-                    values = [Decimal(x) for x in parts[1:]]
-                except (ValueError, InvalidOperation, IndexError):
-                    continue
-                if first_ms <= hour <= last_ms and values:
-                    out[hour] = values
+        if _year(first_ms) <= year <= _year(last_ms):
+            _read(_file(root, kind, coin, year), first_ms, last_ms, out, number)
     return out
+
+
+def _first_line(path: Path) -> "int | None":
+    """The instant of a file's first whole row (rows are appended in time order)."""
+    try:
+        with open(path) as f:
+            for line in f:
+                if line.endswith("\n"):
+                    try:
+                        return int(line.split(",", 1)[0])
+                    except ValueError:
+                        continue
+    except OSError:
+        return None
+    return None
 
 
 def _first(root, kind: Path, coin: str) -> "int | None":
     """The first hour kept of `coin`, whatever the range asked."""
     for year in _years(root, kind, coin):
-        got = _rows(root, kind, coin, int(datetime(year, 1, 1, tzinfo=timezone.utc).timestamp() * 1000),
-                    int(datetime(year + 1, 1, 1, tzinfo=timezone.utc).timestamp() * 1000) - 1)
-        if got:
-            return min(got)
+        got = _first_line(_file(root, kind, coin, year))
+        if got is not None:
+            return got
     return None
+
+
+def _days15(root) -> list:
+    base = Path(root) / OI15_DIR
+    return sorted(d.name for d in base.iterdir() if d.is_dir()) if base.is_dir() else []
 
 
 def _load(path: Path, default):
@@ -143,33 +197,53 @@ def _save(path: Path, doc) -> None:
     os.replace(tmp, path)
 
 
-# -- the captures, read line by line -----------------------------------------------------------------------------------
+# -- the captures, read member by member -------------------------------------------------------------------------------
+
+def _day_lines(path: Path):
+    """Every line of a day file, gzip member by member (`capture.append` writes one per capture). A MEMBER NOT
+    UNDERSTOOD IS PASSED: its next member read, so that the fold goes on; a member being written ends the file."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return
+    view, pos, n = memoryview(data), 0, len(data)
+    while pos < n:
+        d, parts, fed = zlib.decompressobj(31), [], pos
+        try:
+            while not d.eof and fed < n:
+                chunk = view[fed:fed + _CHUNK]
+                parts.append(d.decompress(chunk))
+                fed += len(chunk)
+            text = b"".join(parts).decode() if d.eof else None
+        except (zlib.error, UnicodeDecodeError):
+            nxt = data.find(b"\x1f\x8b\x08", pos + 1)
+            if nxt < 0:
+                return
+            pos = nxt
+            continue
+        if text is None:
+            return
+        yield from text.splitlines()
+        pos = fed - len(d.unused_data)
+
 
 def _lines(root, first_ms: int, last_ms: int):
-    """`(t_ms, line)` of every capture read between two instants, in order — from the day files they span, decompressed
-    as a stream, a line's instant read before the line (`capture._T_MS`)."""
+    """`(t_ms, line)` of every capture read between two instants, in order — from the day files they span, a line's
+    instant read before the line (`capture._T_MS`)."""
     day = first_ms // DAY * DAY
     while day <= last_ms:
         path = Path(root) / f"{cap.PREFIX}{cap._day(day)}{cap.SUFFIX}"
         day += DAY
         if not path.exists():
             continue
-        try:
-            with gzip.open(path, "rt") as f:
-                for line in f:
-                    m = cap._T_MS.match(line)
-                    t = int(m.group(1)) if m else None
-                    if t is None:
-                        try:
-                            t = int(json.loads(line)["t_ms"])
-                        except (ValueError, KeyError, TypeError):
-                            continue
-                    if first_ms <= t <= last_ms:
-                        yield t, line
-                    elif t > last_ms:
-                        break
-        except (OSError, EOFError):                     # a member being written: what was read stands
-            continue
+        for line in _day_lines(path):
+            m = cap._T_MS.match(line)
+            try:
+                t = int(m.group(1)) if m else int(json.loads(line)["t_ms"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            if first_ms <= t <= last_ms:
+                yield t, line
 
 
 def _dollars(values) -> "int | None":
@@ -181,22 +255,6 @@ def _dollars(values) -> "int | None":
     if not (oi.is_finite() and mark.is_finite()) or oi < 0 or mark <= 0:
         return None
     return int((oi * mark).to_integral_value(ROUND_HALF_EVEN))
-
-
-def _coin_values(line: str, coin: str) -> "list | None":
-    """ONE MARKET'S CONTEXT IN A CAPTURE'S LINE, without decoding the others (a capture holds every market: 40 kB)."""
-    at = line.find('"ctx":')
-    if at < 0:
-        return None
-    key = json.dumps(coin) + ":["
-    i = line.find(key, at)
-    if i < 0:
-        return None
-    j = line.find("]", i)
-    try:
-        return json.loads(line[i + len(key) - 1:j + 1])
-    except ValueError:
-        return None
 
 
 def _ohlc(points) -> dict:
@@ -211,6 +269,21 @@ def _ohlc(points) -> dict:
     return out
 
 
+def _per_coin(root, first_ms: int, last_ms: int) -> dict:
+    """`{coin: [(t_ms, dollars)]}` of every market in the captures between two instants."""
+    per: dict = {}
+    for t, line in _lines(root, first_ms, last_ms):
+        try:
+            ctx = json.loads(line).get("ctx") or {}
+        except (ValueError, AttributeError):
+            continue
+        for coin, values in ctx.items():
+            v = _dollars(values)
+            if v is not None:
+                per.setdefault(coin, []).append((t, v))
+    return per
+
+
 # -- open interest: the fold -------------------------------------------------------------------------------------------
 
 def _oldest_capture_ms(root) -> "int | None":
@@ -221,32 +294,37 @@ def _oldest_capture_ms(root) -> "int | None":
 
 
 def fold(root, *, now_ms: int, most: int = FOLD_HOURS) -> int:
-    """THE CLOSED HOURS NOT FOLDED YET, FOLDED: each market's `[open, high, low, close]` of its open interest in dollars
-    over the captures within the hour, appended to its year's file — from the oldest capture kept at the first run, at
-    most `most` hours a run, oldest first. Returns the hours folded. Run before the captures' window rolls."""
+    """THE CLOSED HOURS NOT FOLDED YET, FOLDED — each market's hour and its quarters, appended (from the oldest capture
+    kept at the first run, at most `most` hours a run, oldest first) —, THEN THE OPEN HOUR written again, and the
+    quarters older than the captures removed. Returns the closed hours folded. Run before the captures' window rolls."""
     root = Path(root)
     last_closed = now_ms // H * H - H
     done = _load(root / FOLDED, {}).get("hour")
     start = int(done) + H if done is not None else _oldest_capture_ms(root)
-    if start is None or start > last_closed:
-        return 0
-    end = min(last_closed, start + (most - 1) * H)
-    per: dict = {}                                      # coin -> [(hour, dollars)]
-    for t, line in _lines(root, start, end + H - 1):
-        try:
-            ctx = json.loads(line).get("ctx") or {}
-        except ValueError:
-            continue
-        hour = t // H * H
-        for coin, values in ctx.items():
-            v = _dollars(values)
-            if v is not None:
-                per.setdefault(coin, []).append((hour, v))
-    for coin, points in per.items():
-        rows = _ohlc(points)
-        _append(root, OI_DIR, coin, [[h, *rows[h]] for h in sorted(rows)])
-    _save(root / FOLDED, {"hour": end})
-    return (end - start) // H + 1
+    hours = 0
+    if start is not None and start <= last_closed:
+        end = min(last_closed, start + (most - 1) * H)
+        for coin, points in _per_coin(root, start, end + H - 1).items():
+            rows = _ohlc((t // H * H, v) for t, v in points)
+            _append(root, OI_DIR, coin, [[h, *rows[h]] for h in sorted(rows)])
+            quarters = _ohlc((t // Q * Q, v) for t, v in points)
+            by_day: dict = {}
+            for q in sorted(quarters):
+                by_day.setdefault(q // DAY * DAY, []).append([q, *quarters[q]])
+            for day, got in by_day.items():
+                _write(_file15(root, coin, day), got)
+        _save(root / FOLDED, {"hour": end})
+        hours = (end - start) // H + 1
+    hour = now_ms // H * H
+    per = _per_coin(root, hour, now_ms)
+    _save(root / OPEN, {"hour": hour, "oi": {c: _ohlc((hour, v) for _t, v in p)[hour] for c, p in per.items()},
+                        "q": {c: [[q, *r] for q, r in sorted(_ohlc((t // Q * Q, v) for t, v in p).items())]
+                              for c, p in per.items()}})
+    oldest = cap._day(now_ms - OI15_DAYS * DAY)
+    for day in _days15(root):
+        if day < oldest:
+            shutil.rmtree(root / OI15_DIR / day, ignore_errors=True)
+    return hours
 
 
 # -- funding: the fill -------------------------------------------------------------------------------------------------
@@ -259,6 +337,26 @@ def want(root, coin: str, *, now_ms: int) -> None:
         return
     doc[coin] = now_ms
     _save(path, doc)
+
+
+def spender(pacer, clock=time.time):
+    """`spend(weight) -> bool` for `fill`: the read written in the background's budget by `pacer`, WAITING FOR ITS ROOM
+    — never past the shared ceiling, never past the next capture's start (its timer, `TIMER_*`, less a margin): there,
+    not made and False."""
+    now = clock()
+    deadline = ((now - TIMER_OFFSET_S) // TIMER_EVERY_S + 1) * TIMER_EVERY_S + TIMER_OFFSET_S - TIMER_MARGIN_S
+
+    def spend(w: int) -> bool:
+        left = deadline - clock()
+        if left <= 0:
+            return False
+        pacer.within = left
+        try:
+            pacer.spend(w)
+        except Deferred:
+            return False
+        return True
+    return spend
 
 
 def _paid(post, coin: str, start_ms: int, end_ms: "int | None" = None) -> "list | None":
@@ -286,12 +384,13 @@ def _paid(post, coin: str, start_ms: int, end_ms: "int | None" = None) -> "list 
     return sorted(out.items())
 
 
-def fill(root, *, post, admit, now_ms: int, coins, calls: int = FUNDING_CALLS) -> int:
-    """AT MOST `calls` `fundingHistory` READS, each admitted by the budget first (`admit(weight)`, never waited for), in
-    this order: the markets a page asked (`want`) behind the last hour paid; every market with nothing kept (its last 500
-    hours); a market a day behind; then back towards two years, a page's markets first. `coins` in the order they are
-    taken (the capture's, the largest first). Returns the reads made."""
-    root = Path(root)
+def fill(root, *, post, spend, now_ms: int, coins, calls: "int | None" = None) -> int:
+    """AT MOST `calls` `fundingHistory` READS, each written in the budget first (`spend(weight)`: False, no room before
+    the next capture — the reads end there), in this order: the markets a page asked (`want`) behind the last hour
+    paid; every market with nothing kept (its last 500 hours); a market more than seven days behind; then back towards
+    two years, a page's markets first. `coins` in the order they are taken (the capture's, the largest first). Returns
+    the reads made."""
+    root, calls = Path(root), FUNDING_CALLS if calls is None else calls
     state = _load(root / FUNDING_STATE, {})
     wanted = {c for c, t in _load(root / WANTED, {}).items() if isinstance(t, int) and now_ms - t < WANTED_MS}
     paid_hour = (now_ms - PAID_AFTER_MS) // H * H
@@ -308,7 +407,7 @@ def fill(root, *, post, admit, now_ms: int, coins, calls: int = FUNDING_CALLS) -
                 yield c, "new"
         for c in order:
             s = state.get(c)
-            if s is not None and s["last"] < paid_hour - DAY:
+            if s is not None and s["last"] < paid_hour - FORWARD_LATE_MS:
                 yield c, "forward"
         for c in order:
             s = state.get(c)
@@ -327,7 +426,7 @@ def fill(root, *, post, admit, now_ms: int, coins, calls: int = FUNDING_CALLS) -
             start, end = paid_hour - (FUNDING_ROWS - 1) * H, None
         else:
             start, end = s["last"] + H, None
-        if not admit(FUNDING_WEIGHT):
+        if not spend(FUNDING_WEIGHT):
             break
         made += 1
         rows = _paid(post, coin, start, end)
@@ -356,7 +455,7 @@ def fill(root, *, post, admit, now_ms: int, coins, calls: int = FUNDING_CALLS) -
     return made
 
 
-# -- served per candle -------------------------------------------------------------------------------------------------
+# -- served per candle: the files only ---------------------------------------------------------------------------------
 
 def unit_of(text: "str | None") -> "str | None":
     u = ALIASES.get(text or "", text)
@@ -372,35 +471,12 @@ def _start(unit: str, start_ms: "int | None", now_ms: int) -> int:
     return max(int(start_ms) // step * step, earliest)
 
 
-def _points(root, coin: str, first_ms: int, last_ms: int) -> list:
-    """`[(t_ms, dollars)]` of `coin`'s open interest in the captures between two instants."""
-    out = []
-    for t, line in _lines(root, first_ms, last_ms):
-        v = _coin_values(line, coin)
-        d = _dollars(v) if v is not None else None
-        if d is not None:
-            out.append((t, d))
-    return out
-
-
-def _first_capture(root, coin: str, now_ms: int) -> "int | None":
-    """The first capture kept that holds `coin` — read from the oldest day file, stopped at the first found."""
-    oldest = _oldest_capture_ms(root)
-    if oldest is None:
-        return None
-    for t, line in _lines(root, oldest, now_ms):
-        v = _coin_values(line, coin)
-        if v is not None and _dollars(v) is not None:
-            return t
-    return None
-
-
 def _bucket(rows: dict, step: int) -> list:
-    """Hourly `[o, h, l, c]` rows gathered into candles of `step`."""
+    """`[o, h, l, c]` rows gathered into candles of `step`."""
     out: dict = {}
-    for hour in sorted(rows):
-        o, hi, lo, c = rows[hour]
-        b = hour // step * step
+    for t in sorted(rows):
+        o, hi, lo, c = rows[t]
+        b = t // step * step
         got = out.get(b)
         if got is None:
             out[b] = [o, hi, lo, c]
@@ -411,21 +487,34 @@ def _bucket(rows: dict, step: int) -> list:
 
 def open_interest(root, coin: str, unit: str, *, start_ms: "int | None" = None, now_ms: int) -> dict:
     """`{"oi": [[t, o, h, l, c], …], "oi_from": first instant}` of `coin` at `unit` from `start_ms` (the first candle the
-    chart loaded) to now — the open interest in dollars. `oi_from`: the first data of the market, whatever the range
-    (None: nothing at all)."""
+    chart loaded) to now — the open interest in dollars, read from the fold's files only. `oi_from`: the first data of
+    the market at that unit, whatever the range (None: nothing at all)."""
     root, unit = Path(root), ALIASES.get(unit, unit)
     step = UNITS[unit]
     start = _start(unit, start_ms, now_ms)
+    open_ = _load(root / OPEN, {})
+    rows: dict = {}
     if unit == "15m":
-        rows = _ohlc((t // step * step, v) for t, v in _points(root, coin, start, now_ms))
-        return {"oi": [[b, *rows[b]] for b in sorted(rows)], "oi_from": _first_capture(root, coin, now_ms)}
-    done = _load(root / FOLDED, {}).get("hour")
-    hours = {h: [int(x) for x in v] for h, v in _rows(root, OI_DIR, coin, start, int(done)).items()} \
-        if done is not None else {}
-    after = int(done) + H if done is not None else start
-    hours.update(_ohlc((t // H * H, v) for t, v in _points(root, coin, max(after, start), now_ms)))
-    first = _first(root, OI_DIR, coin)
-    return {"oi": _bucket(hours, step), "oi_from": first if first is not None else _first_capture(root, coin, now_ms)}
+        day = start // DAY * DAY
+        while day <= now_ms:
+            _read(_file15(root, coin, day), start, now_ms, rows, int)
+            day += DAY
+        for q, *v in (open_.get("q") or {}).get(coin, []):
+            if start <= q <= now_ms:
+                rows.setdefault(q, v)
+        first = next((t for d in _days15(root)
+                      for t in [_first_line(root / OI15_DIR / d / f"{_safe(coin)}.csv")] if t is not None), None)
+        if first is None and (open_.get("q") or {}).get(coin):
+            first = open_["q"][coin][0][0]
+    else:
+        rows = _rows(root, OI_DIR, coin, start, now_ms, int)
+        hour, got = open_.get("hour"), (open_.get("oi") or {}).get(coin)
+        if got and hour is not None and start <= hour <= now_ms:
+            rows.setdefault(hour, got)
+        first = _first(root, OI_DIR, coin)
+        if first is None and got:
+            first = hour
+    return {"oi": _bucket(rows, step), "oi_from": first}
 
 
 def funding(root, coin: str, unit: str, *, start_ms: "int | None" = None, now_ms: int) -> dict:

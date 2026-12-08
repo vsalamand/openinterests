@@ -172,6 +172,13 @@ script = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(script)
 
 
+@pytest.fixture(autouse=True)
+def _the_capture_s_own_reads(monkeypatch):
+    """These tests time and count the capture's own reads: the funding read after it (`kept_series.fill`, waiting for
+    the background's room until the next capture) is `tests/test_kept_series.py`'s."""
+    monkeypatch.setattr(script.series, "FUNDING_CALLS", 0)
+
+
 def _fake_time(limit: int = 200):
     """THE CAPTURE'S CLOCK AND SLEEP, ONE FAKE TIME (CI hang of #1514, 2026-11-24: the clock frozen at noon, the sleep
     real — the background's smoothing told the capture to wait for its rate, the frozen clock never let it, the job hung
@@ -307,8 +314,6 @@ def test_a_capture_within_the_hour_reuses_its_markets_and_categories_never_read_
     asked.clear()
     assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post,
                        clock=lambda: clock() + 300, sleep=sleep) == 0
-    #: THE CAPTURE'S OWN READS (the funding kept after it, `kept_series.fill`, is another reader's)
-    asked = [a for a in asked if a != "fundingHistory"]
     assert "perpDexs" not in asked and "perpCategories" not in asked and asked == ["metaAndAssetCtxs"]
     latest = cap.latest(tmp_path, now_ms=int((clock() + 300) * 1000))
     assert latest["categories"] == {"BTC": "crypto"} and latest["markets"] == [cap.FIRST]

@@ -54,23 +54,24 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
         print(f"capture unavailable: {exc}", file=sys.stderr)
         return 1
     path = cap.append(root, capture)
-    #: THE CLOSED HOURS' OPEN INTEREST KEPT BEFORE THE WINDOW ROLLS (framing 88, lot 5), and a few funding hours read
-    #: within the background's budget, never waited for: neither ever fails the capture written
+    #: THE OPEN INTEREST FOLDED BEFORE THE WINDOW ROLLS (framing 88, lot 5), then the funding read within the
+    #: background's budget until the next capture's start: neither ever fails the capture written
     try:
         series.fold(root, now_ms=capture["t_ms"])
     except Exception as exc:                            # noqa: BLE001
         print(f"open interest not folded: {type(exc).__name__}: {exc}", file=sys.stderr)
     removed = cap.prune(root, now_ms=capture["t_ms"])
-    try:
-        ctx = capture["ctx"]
-        coins = sorted(ctx, key=lambda c: -float(ctx[c][cap.DAY_NOTIONAL] or 0))
-        series.fill(root, post=post, admit=cd.pacer_for(root, "series", clock=clock, sleep=sleep).admit,
-                    now_ms=capture["t_ms"], coins=coins)
-    except Exception as exc:                            # noqa: BLE001
-        print(f"funding not kept: {type(exc).__name__}: {exc}", file=sys.stderr)
     print(f"capture {capture['t_ms']}: {len(capture['ctx'])} perpetuals, "
           f"{len(capture['invalid'])} unreadable, -> {path.name}; "
           f"{len(removed)} day file(s) rolled out", flush=True)
+    try:
+        ctx = capture["ctx"]
+        coins = sorted(ctx, key=lambda c: -float(ctx[c][cap.DAY_NOTIONAL] or 0))
+        spend = series.spender(cd.pacer_for(root, "series", clock=clock, sleep=sleep), clock)
+        made = series.fill(root, post=post, spend=spend, now_ms=capture["t_ms"], coins=coins)
+        print(f"funding: {made} read(s)", flush=True)
+    except Exception as exc:                            # noqa: BLE001
+        print(f"funding not kept: {type(exc).__name__}: {exc}", file=sys.stderr)
     return 0
 
 

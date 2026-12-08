@@ -8,6 +8,8 @@ import importlib.util
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from openinterests.market import capture as cap
 from openinterests.market import kept_series as ks
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam of the desk's scene
@@ -50,6 +52,7 @@ def test_a_week_opens_on_thursday_00_00_utc_as_hyperliquid_s_own_1w(tmp_path):
     put(tmp_path, thu + MIN, BTC=(20, 1))
     put(tmp_path, thu + H + MIN, BTC=(30, 1))
     assert ks.fold(tmp_path, now_ms=thu + H + 2 * MIN) == 24    # Wednesday's day; Thursday's first hour next run
+    assert ks.fold(tmp_path, now_ms=thu + H + 2 * MIN) == 1
     got = ks.open_interest(tmp_path, "BTC", "W", start_ms=ms("2026-11-01T00:00:00"), now_ms=thu + H + 2 * MIN)
     #: Hyperliquid's `1w` of BTC, read 2026-12-08: 1795651200000 (Thu 26 Nov) and 1796256000000 (Thu 3 Dec)
     assert [c[0] for c in got["oi"]] == [1795651200000, 1796256000000]
@@ -62,10 +65,13 @@ def test_a_short_series_says_its_first_instant_and_nothing_before_it(tmp_path):
     for k in range(30):
         put(tmp_path, first + k * H, BTC=(100 + k, 1))
     now = first + 30 * H
-    #: BEFORE ANY FOLD: the first capture holding the market
+    #: A REQUEST READS THE FOLD'S FILES ONLY: before any fold, nothing
+    assert ks.open_interest(tmp_path, "BTC", "1w", start_ms=0, now_ms=now) == {"oi": [], "oi_from": None}
+    assert ks.fold(tmp_path, now_ms=now) == 24
     got = ks.open_interest(tmp_path, "BTC", "1w", start_ms=now - 104 * 7 * DAY, now_ms=now)
-    assert got["oi_from"] == first and len(got["oi"]) == 1
-    assert ks.fold(tmp_path, now_ms=now) == 24 and ks.fold(tmp_path, now_ms=now) == 6
+    assert got["oi_from"] == ms("2026-12-01T00:00:00") and len(got["oi"]) == 1
+    assert ks.open_interest(tmp_path, "BTC", "15m", start_ms=0, now_ms=now)["oi_from"] == ms("2026-12-01T00:00:00")
+    assert ks.fold(tmp_path, now_ms=now) == 6
     for unit in ("1h", "4h", "1d", "1w"):
         got = ks.open_interest(tmp_path, "BTC", unit, start_ms=now - 104 * 7 * DAY, now_ms=now)
         assert got["oi_from"] == ms("2026-12-01T00:00:00"), unit     # the first hour kept
@@ -93,6 +99,48 @@ def test_nothing_kept_is_ever_pruned_while_the_captures_roll(tmp_path):
     assert day[0] == [t0, 1000, 1023, 1000, 1023] and len(day) == 11
 
 
+def test_a_last_line_being_written_is_never_read(tmp_path):
+    path = tmp_path / "series" / "oi" / "2026" / "BTC.csv"
+    path.parent.mkdir(parents=True)
+    t = ms("2026-12-07T10:00:00")
+    path.write_text(f"{t},200,300,100,240\n{t + H},26")          # the second row cut while written: « 26 » of 260…
+    got = ks.open_interest(tmp_path, "BTC", "1h", start_ms=t, now_ms=t + 2 * H)
+    assert got["oi"] == [[t, 200, 300, 100, 240]]
+
+
+def test_a_member_not_understood_is_passed_and_the_fold_goes_on(tmp_path):
+    t = ms("2026-12-07T10:00:00")
+    put(tmp_path, t + MIN, BTC=(10, 1))
+    day = tmp_path / f"{cap.PREFIX}2026-12-07{cap.SUFFIX}"
+    with open(day, "ab") as f:
+        f.write(b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03" + b"\xff" * 40)   # a gzip header, its data broken
+    put(tmp_path, t + H + MIN, BTC=(20, 1))
+    put(tmp_path, t + 2 * H + MIN, BTC=(30, 1))
+    while ks.fold(tmp_path, now_ms=t + 2 * H + 2 * MIN):
+        pass
+    got = ks.open_interest(tmp_path, "BTC", "1h", start_ms=t, now_ms=t + 2 * H + 2 * MIN)
+    assert got["oi"] == [[t, 10, 10, 10, 10], [t + H, 20, 20, 20, 20], [t + 2 * H, 30, 30, 30, 30]]
+
+
+def test_a_request_reads_the_fold_s_files_never_a_capture(tmp_path, monkeypatch):
+    t = ms("2026-12-07T10:00:00")
+    for k in range(30):
+        put(tmp_path, t + k * 5 * MIN + 30_000, BTC=(100 + k, 1))
+    now = t + 150 * MIN
+    while ks.fold(tmp_path, now_ms=now):
+        pass
+
+    def no(*_a, **_k):
+        raise AssertionError("a request read the captures")
+    monkeypatch.setattr(ks, "_lines", no)
+    monkeypatch.setattr(ks, "_day_lines", no)
+    q = ks.open_interest(tmp_path, "BTC", "15m", start_ms=t, now_ms=now)["oi"]
+    assert [c[0] for c in q] == [t + k * 15 * MIN for k in range(10)]   # 10:00 to 12:15, the open hour's included
+    assert q[0] == [t, 100, 102, 100, 102] and q[-1] == [t + 135 * MIN, 127, 129, 127, 129]
+    assert ks.open_interest(tmp_path, "BTC", "4h", start_ms=t, now_ms=now)["oi"] == [
+        [ms("2026-12-07T08:00:00"), 100, 123, 100, 123], [ms("2026-12-07T12:00:00"), 124, 129, 124, 129]]
+
+
 class Funding:
     """Hyperliquid's `fundingHistory` over `rates` ({hour: rate}), 500 rows at most from `startTime`, a few ms past
     the hour as it writes them."""
@@ -115,7 +163,7 @@ def test_a_candle_s_funding_is_the_mean_of_the_hourly_rates_paid_within_it(tmp_p
     rates = {"BTC": {listed + k * H: str(k % 4) + "e-6" for k in range(3001)}}
     post = Funding(rates)
     n = 0
-    while ks.fill(tmp_path, post=post, admit=lambda w: True, now_ms=now, coins=["BTC"]):
+    while ks.fill(tmp_path, post=post, spend=lambda w: True, now_ms=now, coins=["BTC"]):
         n += 1
         assert n < 10
     assert len(post.asked) == 7                         # the last 500 hours, five back, then its listing's hour
@@ -134,22 +182,22 @@ def test_funding_reads_only_what_the_budget_admits_and_a_page_s_market_first(tmp
     now = ms("2026-12-08T04:10:00")
     rates = {c: {now // H * H - k * H: "1e-6" for k in range(100)} for c in ("BTC", "ETH", "SOL")}
     post = Funding(rates)
-    assert ks.fill(tmp_path, post=post, admit=lambda w: False, now_ms=now, coins=["BTC", "ETH", "SOL"]) == 0
+    assert ks.fill(tmp_path, post=post, spend=lambda w: False, now_ms=now, coins=["BTC", "ETH", "SOL"]) == 0
     assert post.asked == []
     ks.want(tmp_path, "SOL", now_ms=now)
     weights = []
-    assert ks.fill(tmp_path, post=post, admit=lambda w: weights.append(w) or True, now_ms=now,
+    assert ks.fill(tmp_path, post=post, spend=lambda w: weights.append(w) or True, now_ms=now,
                    coins=["BTC", "ETH", "SOL"], calls=2) == 2
     assert [b["coin"] for b in post.asked] == ["SOL", "BTC"] and weights == [45, 45]
     #: AN HOUR LATER the page's market is read to its last hour paid before any other's day
     post.rates["SOL"][now // H * H + H] = "2e-6"
-    ks.fill(tmp_path, post=post, admit=lambda w: True, now_ms=now + H, coins=["BTC", "ETH", "SOL"], calls=1)
+    ks.fill(tmp_path, post=post, spend=lambda w: True, now_ms=now + H, coins=["BTC", "ETH", "SOL"], calls=1)
     assert post.asked[-1]["coin"] == "SOL" and post.asked[-1]["startTime"] == now // H * H + H
 
 
 def test_an_answer_not_understood_keeps_nothing(tmp_path):
     now = ms("2026-12-08T04:10:00")
-    assert ks.fill(tmp_path, post=lambda b: {"error": 1}, admit=lambda w: True, now_ms=now, coins=["BTC"]) == 1
+    assert ks.fill(tmp_path, post=lambda b: {"error": 1}, spend=lambda w: True, now_ms=now, coins=["BTC"]) == 1
     assert ks.funding(tmp_path, "BTC", "4h", now_ms=now) == {"funding": [], "funding_from": None, "funding_to": None}
 
 
@@ -157,10 +205,11 @@ def test_the_desk_serves_an_asset_s_panes_per_candle_and_keeps_its_funding_to_th
     """`/api/asset/series`: the market's, read from the files kept, nothing from the network."""
     from tests.test_asset_page import scene
     s = scene(tmp_path)
-    got = s.desk.asset_series("avax", "4h")
     t = s.now_ms() - MIN
+    ks.fold(s.desk.service._momentum, now_ms=t)             # the capture's own fold
+    got = s.desk.asset_series("avax", "4h")
     assert got["unit"] == "4h" and got["oi"] == [[t // (4 * H) * 4 * H, 21_000_000, 21_000_000, 21_000_000, 21_000_000]]
-    assert got["oi_from"] == t and got["funding"] == [] and got["funding_from"] is None
+    assert got["oi_from"] == t // H * H and got["funding"] == [] and got["funding_from"] is None
     assert "AVAX" in ks._load(Path(s.desk.service._momentum) / ks.WANTED, {})
     assert "funding" not in s.desk.asset_series("avax", "1h")
     assert s.desk.asset_series("avax", "2h") == {"oi": []} and s.desk.asset_series("nothing", "4h") == {"oi": []}
@@ -184,3 +233,46 @@ def test_the_capture_folds_the_oldest_day_before_its_window_rolls_it_out(tmp_pat
     assert not (tmp_path / f"{cap.PREFIX}{cap._day(old)}{cap.SUFFIX}").exists()
     got = ks.open_interest(tmp_path, "BTC", "D", start_ms=old, now_ms=NOON_MS)
     assert got["oi"][0] == [old, 20, 66, 20, 66] and got["oi_from"] == old
+
+
+@pytest.mark.parametrize("calls", (ks.FUNDING_CALLS, 12))
+def test_funding_waits_for_its_room_behind_a_capture_and_ends_before_the_next(tmp_path, monkeypatch, calls):
+    """The review of 65e5296d: behind the capture's own reads the background's smoothing (`SharedPacer`, Mainnet's 190 a
+    minute) refused the first funding read, and the fill ended there — nearly nothing ever read. Now it waits for its
+    room: behind a capture of Mainnet's twelve markets (280 of weight), all its reads in the pass (12 with the cap
+    lifted), every one before the next capture's start less its margin (12:06:40 for the 12:02 timer), the background
+    never past its ceiling."""
+    import json as _json
+    from openinterests.market import candles as cd
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    monkeypatch.setattr(ks, "FUNDING_CALLS", calls)
+    dexes = [f"d{i}" for i in range(11)]
+    now, slept = [ms("2026-12-08T12:02:00") / 1000], []
+
+    def sleep(dt):
+        slept.append(dt)
+        assert len(slept) < 2000, "a loop on a clock that does not move"
+        now[0] += dt
+    asked = []
+
+    def post(body):
+        asked.append((body["type"], now[0]))
+        if body["type"] == "perpDexs":
+            return [None] + [{"name": d} for d in dexes]
+        if body["type"] == "perpCategories":
+            return []
+        if body["type"] == "metaAndAssetCtxs":
+            name = f"{body['dex']}:X" if body.get("dex") else "BTC"
+            return [{"universe": [{"name": name, "szDecimals": 2}]},
+                    [{"openInterest": "10", "markPx": "2", "oraclePx": "2", "funding": "0.00001", "dayNtlVlm": "1000"}]]
+        assert body["type"] == "fundingHistory"
+        return [{"coin": body["coin"], "fundingRate": "0.00001", "premium": "0", "time": int(now[0] * 1000) // H * H}]
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0], sleep=sleep) == 0
+    funding = [t for kind, t in asked if kind == "fundingHistory"]
+    assert len(funding) == calls, (len(funding), asked)
+    assert max(funding) <= ms("2026-12-08T12:06:40") / 1000
+    spends = [_json.loads(x) for x in (tmp_path / "reads" / "reads-2026-12-08.jsonl").read_text().splitlines()]
+    back = [(s["t"], s["w"]) for s in spends if s["who"] in cd.BACKGROUND]
+    assert {s["who"] for s in spends} == {"capture", "series"}
+    for t0, _w in back:
+        assert sum(w for t, w in back if t0 <= t < t0 + 60) <= cd.background_share(tmp_path / "reads", t0, "mainnet")
