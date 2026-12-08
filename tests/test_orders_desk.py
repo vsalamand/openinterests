@@ -236,7 +236,7 @@ def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_paus
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     got = rows(panel)
     assert '<div class="sumh">Long · partly filled</div>' in panel and got["Order"].startswith("1.5 at $10.200")
-    assert got["Target"] == "$12.000 after the full fill" and f'data-tip="{asset_page.AFTER_ENTRY}"' in panel
+    assert got["Target"] == "+$0.75 $12.000 after the full fill" and f'data-tip="{asset_page.AFTER_ENTRY}"' in panel
     assert 'data-wz="cancel-rest">Cancel the rest' in panel and 'data-wz="reduce" disabled>' in panel
     assert 'data-menu="stop"' not in panel and 'data-menu="target"' in panel               # « Move target » offered
     s.hl.fill_rest(D("1.5"))

@@ -1,0 +1,169 @@
+"""THE TICKET ALWAYS THE SAME BLOCK (framing 88, C17, Vincent 2026-12-08 16:06 UTC, on Mainnet, META xyz: « il faut mettre
+une target et un stop avant. Je pense que ça va pas du tout. […] Ça, ça doit être toujours le même bloc. Pourquoi il y a
+différents états » ; « il y a encore le i à côté de la barre de max size »; then « une fois que j'ai passé l'ordre,
+pourquoi je ne vois plus, à côté de stop et target, le PNL ? »).
+
+- The size gauge always there, without a Stop nor a Target as with them: its 100 % without a stop the served rule's (the
+  free margin at the leverage, or the trading capital) at the limit a quote would take — a blank ticket's sheet
+  refused « Set a size » (`sizing.NO_SIZE`) and the gauge was never drawn. No 100 % read (the margin unread, a dex whose
+  collateral is not USDC): drawn at 0 %, disabled. No ⓘ beside it.
+- The same lines in every state: Size, the gauge, Stop, Target, RR, Funding, Liq. price — « — » while nothing is read.
+- A position's Stop and Target say their P&L beside them, as the ticket's, by the same rule (`asset_page.level_pnl`)."""
+from __future__ import annotations
+
+import json
+import os
+import re
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.app import asset_page
+from openinterests.orders import relay as RL
+from tests.test_orders_desk import _as_b, rows
+from tests.test_ticket_optional_levels import _labels, _ticket
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+#: THE TICKET'S LINES, THE SAME IN EVERY STATE (the Testnet price above them on the two networks' scene)
+LINES = ["Leverage", "Size", "Stop", "Target", "RR", "Funding", "Liq. price"]
+
+
+def _gauge(panel: str) -> str:
+    return re.search(r'<div class="sgz[^"]*".*?<span class="sgp">.*?</span></div>', panel, re.S).group(0)
+
+
+def test_a_blank_signed_market_has_its_gauge_the_margin_s_100_at_the_quote_s_limit(tmp_path, monkeypatch, sdk_types):
+    """No Stop, no Target, no size: $1,000 free at the held 5×, at the limit a quote would take (the ask 10.5 + 0.2 %,
+    10.521): 1,000 × 0.98 × 5 ÷ 10.521 → 465.73 AVAX — the same 100 % as once a size is typed."""
+    _s, panel, st = _ticket(tmp_path, monkeypatch, {"kind": "market"})
+    fig = st["figures"]
+    assert st["why"] == "Set a size" and (fig["size_max"], fig["size_max_by"], fig["size_pct"]) == ("465.73", "margin", 0)
+    g = _gauge(panel)
+    assert 'data-smax="465.73"' in g and "disabled" not in g and "oii" not in g and "data-tip" not in g
+    _s, _panel, st = _ticket(tmp_path / "b", monkeypatch, {"kind": "market", "size": "3"})
+    assert st["figures"]["size_max"] == "465.73"
+
+
+def test_a_blank_signed_limit_has_its_gauge_at_its_own_price(tmp_path, monkeypatch, sdk_types):
+    _s, panel, st = _ticket(tmp_path, monkeypatch, {"kind": "limit", "entry": "10.2"})
+    assert st["figures"]["size_max"] == "480.39"                     # 1,000 × 0.98 × 5 ÷ 10.2
+    assert 'data-smax="480.39"' in _gauge(panel)
+
+
+@pytest.mark.parametrize("why", (ValueError(RL.NOT_USDC), OSError("unread")), ids=("not-usdc", "unread"))
+def test_no_100_read_the_gauge_drawn_disabled_at_0(tmp_path, monkeypatch, sdk_types, why):
+    def refuse(*_a, **_k):
+        raise why
+    monkeypatch.setattr(RL.Trading, "free", refuse)
+    _s, panel, st = _ticket(tmp_path, monkeypatch, {"kind": "market"})
+    assert not st["figures"].get("size_max")
+    g = _gauge(panel)
+    assert 'class="sgz off"' in g and "data-smax" not in g and " disabled" in g and "<b>0</b> %" in g
+
+
+def test_the_ticket_s_lines_are_the_same_in_every_state(tmp_path, monkeypatch, sdk_types):
+    """Blank, a size alone, a stop and a Target with it: the same lines, Funding « — » until a size is read."""
+    got = []
+    for i, changes in enumerate(({"kind": "market"}, {"kind": "market", "size": "3"},
+                                 {"kind": "market", "size": "3", "stop": "10", "target": "12"})):
+        _s, panel, _st = _ticket(tmp_path / str(i), monkeypatch, changes)
+        got.append([x for x in _labels(panel) if x != "Testnet price"])
+        assert 'class="sgz' in panel
+        if i == 0:
+            assert rows(panel)["Funding"] == "—" and rows(panel)["RR"] == "—" and rows(panel)["Liq. price"] == "—"
+    assert got == [LINES] * 3, got
+
+
+def test_a_market_not_traded_keeps_the_same_lines(monkeypatch):
+    monkeypatch.setattr("openinterests.execution.network.where", lambda: "Testnet")
+    page = asset_page.prepare_panel({"coin": "AVAX", "not_traded": True, "draft": {"kind": "market"}})
+    assert [r for r in re.findall(r'<div class="hr[^"]*"[^>]*><span>([^<]+)', page)] == LINES
+    assert 'class="sgz off"' in page
+
+
+def test_a_position_s_stop_and_target_say_their_p_and_l_as_the_ticket_s():
+    """3 AVAX long from 10.521, its stop 10 and its Target 12: −$1.56 and +$4.44, the ticket's own figures at the same size
+    and price (`level_pnl`, the rule the ticket's gain and risk are)."""
+    state = {"coin": "AVAX", "panel": "filled", "trade": {"direction": "long"}, "signed": True,
+             "held": {"held": {"entry": "10.521", "size": "3", "risk": "1.563"}, "rows": [],
+                      "block": {"stop": "10", "target": "12", "mark": "10.6", "stop_sizes": ["3"], "sale": True,
+                                "leverage": 5}}}
+    out, _acts, _last = asset_page._block_position(state)
+    stop = re.search(r'data-row="stop">.*?</b></div>', out, re.S).group(0)
+    target = re.search(r'data-row="target">.*?</b></div>', out, re.S).group(0)
+    assert '<b class="hwb"><em class="hat neg">−$1.56</em>' in stop
+    assert '<b class="hwb"><em class="hat pos">+$4.44</em>' in target
+    #: THE TICKET'S, SAME SIZE, SAME PRICE: its gain the same function, its risk the quote's size × distance
+    assert asset_page._target_gain({"qty": "3", "at": "10.521"}, {"target": "12"}) == '<em class="hat pos" data-tv>+$4.44</em>'
+    assert (D("3") * abs(D("10.521") - D("10"))).quantize(D("0.01")) == D("1.56")
+    #: A SHORT'S: its stop above, its Target below
+    state["trade"]["direction"] = "short"
+    state["held"]["held"]["size"] = "-3"
+    state["held"]["block"].update(stop="11", target="9")
+    out, _acts, _last = asset_page._block_position(state)
+    assert '<em class="hat neg">−$1.44</em>' in out and '<em class="hat pos">+$4.56</em>' in out
+
+
+# -- the journey in a real browser: the signed stack over Hyperliquid's double ----------------------------------------
+
+from tests.test_asset_page import browser  # noqa: E402,F401 — the browser fixture
+from tests.test_orders_enable_journey import GO, NO_SIZE_YET, PLACE, _head, _trading, stack  # noqa: E402,F401
+
+
+def _lines(p) -> list:
+    return [x for x in p.evaluate("[...document.querySelectorAll('#oiprep > .hr > span')].map(s => s.firstChild"
+                                  " ? s.firstChild.textContent : '')") if x != "Testnet price"]
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.real_account
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_blank_ticket_s_gauge_types_its_100_then_stop_and_target_keep_the_lines_and_the_position_its_p_and_l(
+        stack, browser, width):
+    """A ticket opened without Stop nor Target: the gauge is there; moved to 100 % and released, it types the 100 % —
+    kept by the server, « Place order » enabled. A Stop and a Target set after: the same lines. Placed, the position
+    says beside its Stop and its Target the figures the ticket said, at the same size and price."""
+    from openinterests.account import files as af
+    from openinterests.orders import manual
+    shots = os.environ.get("OI_SHOTS")
+    p = _trading(stack, browser, width, {"kind": "market"})
+    p.wait_for_function(NO_SIZE_YET, timeout=15000)
+    p.wait_for_selector("#oiprep .sgz[data-smax]")
+    before, top = _lines(p), p.get_attribute("#oiprep .sgz", "data-smax")
+    assert before == LINES and not p.query_selector("#oiprep .sgz .oii"), before
+    if shots:
+        p.screenshot(path=f"{shots}/c17-blank-{width}.png")
+    p.evaluate("""() => { const r = document.querySelector('#oiprep .sgr'); r.value = '100';
+        r.dispatchEvent(new Event('input', {bubbles: true})); r.dispatchEvent(new Event('change', {bubbles: true})); }""")
+    p.wait_for_function(f"() => document.getElementById('oiszi').dataset.v0 === {json.dumps(top)}", timeout=15000)
+    p.wait_for_function(PLACE, timeout=15000)
+    with af.account("0x" + "b7" * 20):
+        assert manual.draft(stack.root, "AVAX").get("size") == top
+    #: A STOP AND A TARGET AT A SIZE THE STOP'S MAX LOSS ($1) ALLOWS: the same lines
+    p.fill("#oiszi", "1")
+    p.dispatch_event("#oiszi", "change")
+    for key, price in (("stop", "10"), ("target", "12")):
+        p.click(f'#oiprep [data-menu="{key}"]')
+        p.fill(".pm .pin", price)
+        p.click(".pm .pmt .pgo")
+        p.wait_for_selector(".pm", state="detached")
+    p.wait_for_function("() => { const b = document.querySelector('#oiprep [data-row=target] [data-tv]');"
+                        " return b && b.textContent.startsWith('+$'); }", timeout=15000)
+    p.wait_for_function(PLACE, timeout=15000)
+    assert _lines(p) == before
+    risk, gain = p.inner_text("#oiprep [data-rv]"), p.inner_text("#oiprep [data-tv]")
+    if shots:
+        p.screenshot(path=f"{shots}/c17-stop-target-{width}.png")
+    p.click(GO)
+    _head(p, "Long")
+    #: AT THE PRICE THE TICKET COUNTED FROM, THE QUOTE'S LIMIT (the IOC's, as sent): the double fills at its mid
+    sent = [o for x in stack.hl.sent for o in x["action"].get("orders", []) if o["t"].get("limit", {}).get("tif") == "Ioc"]
+    stack.hl.entry = D(str(sent[-1]["p"]))
+    p.reload()
+    _head(p, "Long")
+    p.wait_for_selector('#oiprep [data-row="stop"] em.hat')
+    assert p.inner_text('#oiprep [data-row="stop"] em.hat') == risk
+    assert p.inner_text('#oiprep [data-row="target"] em.hat') == gain
+    if shots:
+        p.screenshot(path=f"{shots}/c17-position-{width}.png")

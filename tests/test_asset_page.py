@@ -51,9 +51,11 @@ def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types)
     t = text(panel)
     #: a Market: no Entry line; the order network's price at once, the desk's own read (Vincent, 2026-11-15)
     #: THE LEVERAGE FIRST, THEN THE SIZE TYPED IN PLACE, STOP, TARGET (framing 88 §6), « LIQ. PRICE » LAST; NO RISK ROW
-    assert "Long Short Market buy Limit buy Testnet price $10.500 Leverage — Size AVAX USDC Stop Set › Target Set ›" in t
+    #: THE GAUGE UNDER THE SIZE AND FUNDING ALWAYS THERE (framing 88, C17: the same lines in every state)
+    assert ("Long Short Market buy Limit buy Testnet price $10.500 Leverage — Size AVAX USDC 0 % Stop Set › Target Set ›"
+            in t)
     #: « At the stops after » never on the ticket (Vincent, 2026-12-08); one press, closed till set
-    assert "RR — Liq. price —" in t and "Risk" not in t and "At the stops after" not in t
+    assert "RR — Funding — Liq. price —" in t and "Risk" not in t and "At the stops after" not in t
     assert 'data-go="place" disabled' in panel
 
 
@@ -743,13 +745,14 @@ def test_the_block_says_what_the_exchange_holds_for_each_protection(tmp_path, sd
     st = s.desk.asset("AVAX")
     st["held"]["block"]["sale"] = False
     t = text(asset_page.panel(st))
-    assert "Target $12.000 not resting" in t, t
+    #: ITS P&L AT THE TARGET BEFORE ITS PRICE (framing 88, C17): 250 × (12 − 10.2)
+    assert "Target +$450.00 $12.000 not resting" in t, t
     st["held"]["block"]["stop_sizes"] = ["100"]
-    assert "Stop $10.000 100 of 250 " in text(asset_page.panel(st)) and "✓" not in text(asset_page.panel(st))
+    assert "Stop −$50.00 $10.000 100 of 250 " in text(asset_page.panel(st)) and "✓" not in text(asset_page.panel(st))
     #: covered whole by two orders (the entry's attached stop beside the trader's own): nothing said — the field's
     #: value is what holds (Vincent, 2026-11-08: no orange message, no checkbox)
     st["held"]["block"]["stop_sizes"], st["held"]["block"]["attached_sizes"] = ["250"], ["100"]
-    assert "Stop $10.000 Target" in text(asset_page.panel(st)), text(asset_page.panel(st))
+    assert "Stop −$50.00 $10.000 Target +$450.00" in text(asset_page.panel(st)), text(asset_page.panel(st))
     st["held"]["block"]["stop_sizes"], st["held"]["block"]["attached_sizes"] = ["100"], []
     st["held"]["block"]["mark"] = "10.5"
     st["pending"] = {"kind": "reduce", "value": "0.5", "refused": None, "estimates": []}

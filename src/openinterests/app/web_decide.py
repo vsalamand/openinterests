@@ -1370,8 +1370,8 @@ class Desk:
         largest size the ticket accepts, by the served rules only — with a stop, `sizing.size_at` unforced (the Profile's
         max loss at this stop, the trading capital, the daily move), without one the trading capital —, then the margin
         `margin.choose` asks at the leverage in force (value ÷ leverage at most `HEADROOM` × the free margin), rounded
-        down to the asset's step; the bound it is, named (`size_max_by`) and said (`size_max_tip`). At the quote's limit
-        when there is one, else at the ticket's price. NO GAUGE WITHOUT THE FREE MARGIN READ, nor a leverage: never a
+        down to the asset's step; the bound it is, named (`size_max_by`), said nowhere (C17: no ⓘ beside the gauge). At the
+        quote's limit when there is one, else at the ticket's price. NO GAUGE WITHOUT THE FREE MARGIN READ, nor a leverage: never a
         100 % the margin would refuse. Nothing here bounds an order: a size the gauge gives is a size typed, judged by the
         quote as any other (`sizing._forced_size`, `_typed_size`, `margin.choose`)."""
         from openinterests.ideas import recommendations as recs
@@ -1399,7 +1399,7 @@ class Desk:
         if at is None or at <= 0:
             return fig
         root = Path(self.service._momentum)
-        top, by, tip, auto = None, None, None, False
+        top, by, auto = None, None, False
         if rec.get("stop"):
             unforced = profile.attach(root, recs.as_plan({k: v for k, v in rec.items()
                                                           if k not in ("forced_risk_usd", "forced_qty")}))
@@ -1407,26 +1407,20 @@ class Desk:
             if top is not None:
                 #: THE PROFILE'S OWN SIZE: a size cleared is sized again to it at each quote (`size_max_auto`)
                 auto = True
-                b = unforced.get("risk_budget") or {}
-                tip = (f"max loss ${Decimal(str(b['usd'])):,.2f} at this stop" if by == sizing.BY_RISK
-                       else f"daily target ${Decimal(str(b['daily_target_usd'])):,.2f}" if by == sizing.BY_DAILY
-                       else f"trading capital {profile.money(Decimal(str(fig['cap'])))}")
             elif unforced.get("risk_unset") != profile.NO_RISK:
                 return fig                                  # under the minimum, or no price above the stop: none
         if top is None and fig.get("cap"):
             #: WITHOUT A STOP, OR NO MAX LOSS SET: a size typed, the trading capital its one bound (`_typed_size`)
             top = sizing.floor_size(Decimal(str(fig["cap"])) / at, szd)
-            by, tip = sizing.BY_CAPITAL, f"trading capital {profile.money(Decimal(str(fig['cap'])))}"
+            by = sizing.BY_CAPITAL
         room = sizing.floor_size(Decimal(str(free)) * mg.HEADROOM * int(lev) / at, szd) if free > 0 else Decimal(0)
         if top is None or room < top:
             top, by, auto = room, "margin", False
-            tip = f"available ${Decimal(str(free)).quantize(Decimal('0.01'), rounding='ROUND_FLOOR'):,} at {int(lev)}×"
         if top <= 0:
             return fig
         qty = Decimal(str(fig["qty"])) if fig.get("qty") else Decimal(0)
         pct = min(100, int((qty * 100 / top).to_integral_value(rounding="ROUND_HALF_UP")))
-        return dict(fig, size_max=f"{top.normalize():f}", size_max_by=by, size_max_tip=f"100%: {tip}", size_pct=pct,
-                    size_max_auto=auto)
+        return dict(fig, size_max=f"{top.normalize():f}", size_max_by=by, size_pct=pct, size_max_auto=auto)
 
     def _entry_at(self, coin, rec: dict, szd: int) -> "Decimal | None":
         """THE LIMIT A QUOTE OF THIS TICKET WOULD TAKE NOW (`quotes.quote`): a prepared limit's own price; a Market's
@@ -1440,8 +1434,15 @@ class Desk:
         if not account:
             return None
         try:
-            fiche, _why = rt.prepared_sheet(rec, 0, int(self.clock()), account=account, sz_decimals=szd,
-                                            root=Path(self.service._momentum))
+            fiche, why = rt.prepared_sheet(rec, 0, int(self.clock()), account=account, sz_decimals=szd,
+                                           root=Path(self.service._momentum))
+            if fiche is None and why == sizing.NO_SIZE:
+                #: NO STOP AND NO SIZE YET (framing 88, C17, Vincent 2026-12-08: « Ça, ça doit être toujours le même
+                #: bloc »): the sheet's limit asked with a nominal size — twice Hyperliquid's minimum at the ticket's
+                #: price, on the asset's step —, its limit the plan's (`sizing.max_price`, a limit's own price), which
+                #: no size changes; the gauge's 100 % then sized at it as any other
+                fiche, _why = rt.prepared_sheet(dict(rec, forced_qty=str(self._nominal(rec, szd))), 0, int(self.clock()),
+                                                account=account, sz_decimals=szd, root=Path(self.service._momentum))
             if fiche is None:
                 return None
             if fiche.get("tif"):
@@ -1454,6 +1455,16 @@ class Desk:
             raise
         except Exception:                                   # noqa: BLE001 — unread: no gauge, never a guess
             return None
+
+    @staticmethod
+    def _nominal(rec: dict, szd: int) -> Decimal:
+        """A SIZE ONLY TO READ A SHEET'S LIMIT (`_entry_at`): twice Hyperliquid's minimum at the ticket's price, rounded
+        up to the asset's step — never sent, never shown."""
+        from openinterests.ideas import recommendations as recs
+        from openinterests.orders import sizing
+        px = Decimal(str(recs.as_plan(rec)["execution"]["suggested"]["entry_price"]))
+        step = Decimal(1).scaleb(-szd)
+        return (2 * sizing.MIN_NOTIONAL_USD / px / step).to_integral_value(rounding="ROUND_CEILING") * step
 
     @staticmethod
     def _limit_of(book, szd: int, limit_px, short: bool) -> "Decimal | None":
