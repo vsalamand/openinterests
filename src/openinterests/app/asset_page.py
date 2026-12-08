@@ -2950,7 +2950,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  background:none;color:var(--oi-sub);cursor:pointer}
 .tvc svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2}
 .cti{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;vertical-align:middle;margin-right:8px}
-.ctb .cti{margin:0}.ctb[aria-pressed="true"]{color:var(--oi-text);background:var(--oi-raise)}
+.ctb .cti{margin:0}.ctb[aria-pressed="true"]{color:var(--oi-text);background:var(--oi-raise)}.ctb.ptb .cti{width:20px;height:20px;stroke-width:1.3}
 .tri .tvb .tfbar button.on{background:var(--oi-raise);color:var(--oi-text);border-radius:6px;font-weight:600}
 .tvb .indb{border:0;padding:0 10px}
 .tvs{flex:none;width:1px;height:18px;margin:0 4px;background:var(--oi-line)}

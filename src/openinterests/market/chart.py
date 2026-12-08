@@ -436,8 +436,9 @@ function oiLayout(el, c, s) {
     //: price as the price neared it, read as its name): a name the price's line would cross goes above its own line
     //: — while there is room under the top edge's names (`mid`, the code review of f7b81693: lifted into their band, it
     //: was pushed down again across its own line)
-    var top = Math.round(y + 2), cross = py !== null && py > top - 3 && py < top + 18;
-    inside.push({it: it, want: top, lift: cross ? Math.round(y - 17) : null, name: name}); });
+    //: ABOVE ITS LINE, AT THE RIGHT EDGE (framing 88, C14, the v8c mock-ups), under it when the price's line crosses there
+    var top = Math.round(y - 17), cross = py !== null && py > top - 3 && py < top + 18;
+    inside.push({it: it, want: cross ? Math.round(y + 2) : top, lift: null, name: name}); });
   //: EACH NAME'S TEXT AND STATE
   function dress(q, edge) { var t = q.it.el; t.hidden = false; t.style.display = "inline-flex";
     if (edge) t.dataset.edge = edge; else t.removeAttribute("data-edge");
@@ -472,7 +473,11 @@ function oiLayout(el, c, s) {
   var tops = [], n = inside.length, i;
   for (i = 0; i < n; i++) tops[i] = Math.max(inside[i].want, i ? tops[i - 1] + 16 : mid);
   for (i = n - 1; i >= 0; i--) tops[i] = Math.min(tops[i], end - 16 * (n - i));
-  inside.forEach(function (q, k) { put(q, tops[k], 8); });
+  //: AN ORDER'S NAME AT THE RIGHT EDGE, BESIDE ITS PRICE ON THE AXIS (framing 88, C14: « Target, Entry, Stop loss » were
+  //: laid on the chart's legend, drawn from the left edge): never under the legend; a level's name stays on the left
+  inside.forEach(function (q, k) { if (q.it.kind !== "held") return put(q, tops[k], 8);
+    var t = q.it.el; t.style.top = tops[k] + "px"; t.style.maxWidth = Math.max(0, wide - 12) + "px";
+    t.style.left = Math.max(8, wide - t.offsetWidth - 6) + "px"; });
 }
 //: THE LIBRARY'S MARK, bottom left, in its chart's own pixels, 3 px kept clear around it (the delta ergonomics review of
 //: df1dc054: « Entry » edge to edge on top of it); `right`, where a box beside it starts — none on a chart without it

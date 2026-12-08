@@ -502,6 +502,15 @@ CHART_TYPES = (("candles", "Candles", '<path d="M8 3.5v3.5M8 17v3.5M16 3v4M16 15
                ("area", "Area", '<path d="M3.5 20.5v-3.5l5-6 4 3.5 8-9v15z" fill="currentColor" fill-opacity=".25" '
                 'stroke="none"></path><path d="M3.5 17l5-6 4 3.5 8-9"></path>'))
 CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
+#: TRADINGVIEW'S LONG AND SHORT POSITION ICONS (framing 88, C1, mock-up v8c): a box split at the entry, the profit part
+#: above (Long) or below (Short)
+POSITION_TOOLS = (
+    ("long", "Long", '<rect x="4" y="4" width="16" height="16" rx="1.5"></rect><path d="M4 12.5h16"></path>'
+     '<path d="M4 4h16v8.5H4z" fill="#089981" fill-opacity=".55" stroke="none"></path>'
+     '<path d="M4 12.5h16v7.5H4z" fill="#F23645" fill-opacity=".35" stroke="none"></path>'),
+    ("short", "Short", '<rect x="4" y="4" width="16" height="16" rx="1.5"></rect><path d="M4 11.5h16"></path>'
+     '<path d="M4 4h16v7.5H4z" fill="#F23645" fill-opacity=".35" stroke="none"></path>'
+     '<path d="M4 11.5h16V20H4z" fill="#089981" fill-opacity=".55" stroke="none"></path>'))
 
 
 def _icon(path: str) -> str:
@@ -526,7 +535,12 @@ def tv_bar() -> str:
             f'{CHEV}</button><span class="tvs"></span>{inline}'
             '<button type="button" class="tvc" data-sheet="oictl" data-anchor aria-haspopup="dialog" aria-label="Chart type">'
             f'{CHEV}</button><span class="tvs"></span><button type="button" class="indb" data-sheet="oiind" data-anchor '
-            f'aria-haspopup="dialog">{INDICATORS_ICON}Indicators</button></div>'
+            f'aria-haspopup="dialog">{INDICATORS_ICON}Indicators</button>'
+            #: THE LONG / SHORT POSITION TOOLS IN THE BAR (framing 88, C1, Vincent 2026-12-08: « en raccourci dans la barre,
+            #: au niveau des timeframes, du menu indicateur »), TradingView's icons; pressed while drawn
+            '<span class="tvs"></span>' + "".join(
+                f'<button type="button" class="ctb ptb" data-tool="{k}" aria-pressed="false" aria-label="{n} position" '
+                f'title="{n} position">{_icon(i)}</button>' for k, n, i in POSITION_TOOLS) + '</div>'
             + ui.sheet("oitfl", "", rows) + ui.sheet("oictl", "", types))
 
 
