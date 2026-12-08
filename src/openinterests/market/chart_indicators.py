@@ -113,8 +113,11 @@ function oiKeyLevels(src, mark, conf, n) {
       else g.push({ps: [x.price], names: [x.name]}); });
   var lv = g.map(function (q) { return {price: q.ps.reduce(function (a, x) { return Math.abs(x - mark) < Math.abs(a - mark) ? x : a; }),
                                         names: q.names, conf: q.names.length > 1}; });
-  return {above: lv.filter(function (l) { return l.price >= mark; }).slice(0, n),
-          below: lv.filter(function (l) { return l.price < mark; }).reverse().slice(0, n)}; }
+  //: THE PREVIOUS DAY'S AND WEEK'S HIGHS AND LOWS ALWAYS, however far (framing 88, C10, as TradingView's indicator);
+  //: the others, the 5D profile's among them, the n nearest on each side
+  function keep(l, i) { return i < n || l.names.some(function (x) { return /^P[DW][HL]$/.test(x); }); }
+  return {above: lv.filter(function (l) { return l.price >= mark; }).filter(keep),
+          below: lv.filter(function (l) { return l.price < mark; }).reverse().filter(keep)}; }
 function oiSessions(cs, sec) {
   var by = {};
   cs.forEach(function (k) { var d = Math.floor(k.t / OI_DAY) * OI_DAY; (by[d] = by[d] || []).push(k); });
@@ -245,12 +248,15 @@ function oiI3Rsi(c, on) {
   if (!on) { if (c.oiRsi) { try { c.removeSeries(c.oiRsi); } catch (e) {} c.oiRsi = null; try { if (c.panes().length > 1) c.removePane(1); } catch (e) {} }
     var l0 = c.oiEl && c.oiEl.querySelector(".rlg"); if (l0) l0.remove(); return; }
   if (!c.oiRsi) {
-    //: ITS SCALE UNWRITTEN (the chart's one price format, $ and three decimals, would write « $70.000 »): its value in the
-    //: legend, 70, 50 and 30 its dashed lines
+    //: ITS OWN SCALE ON THE RIGHT, 70, 50 AND 30 WRITTEN AT THEIR LEVEL (framing 88, C8, Vincent 2026-12-08: « C'est du
+    //: 70, c'est du 30 ? »), as TradingView's: two decimals, never the chart's dollar format; its value in the legend,
+    //: 70, 50 and 30 its dashed lines; no other tick, the three levels its marks
     c.oiRsi = c.addSeries(LightweightCharts.LineSeries, {color: "#7E57C2", lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false,
-      lastValueVisible: false, autoscaleInfoProvider: function (o) { var r = o();
+      lastValueVisible: false, priceFormat: {type: "custom", minMove: .01, formatter: function (v) { return (+v).toFixed(2); }},
+      autoscaleInfoProvider: function (o) { var r = o();
         return {priceRange: {minValue: Math.min(30, r ? r.priceRange.minValue : 30), maxValue: Math.max(70, r ? r.priceRange.maxValue : 70)}}; }}, 1);
-    [70, 50, 30].forEach(function (v) { c.oiRsi.createPriceLine({price: v, color: "#787B86", lineWidth: 1, lineStyle: 2, axisLabelVisible: false}); });
+    [70, 50, 30].forEach(function (v) { c.oiRsi.createPriceLine({price: v, color: "#787B86", lineWidth: 1, lineStyle: 2,
+      axisLabelVisible: true, axisLabelColor: OI_SURFACE, axisLabelTextColor: "#B2B5BE", title: ""}); });
     try { c.oiRsi.priceScale().applyOptions({textColor: "rgba(0,0,0,0)", ticksVisible: false}); } catch (e) {}
     c.oiRsi.attachPrimitive(new OiPrim(function (g, W, a) { var t = a.series.priceToCoordinate(70), b = a.series.priceToCoordinate(30);
       if (t !== null && b !== null) { g.fillStyle = "rgba(126,87,194,.1)"; g.fillRect(0, t, W, b - t); } }));
@@ -323,7 +329,8 @@ function oiI3Menu() { var on = oiI3On();
 function oiI3All() { (window.oiCharts || []).forEach(function (c) { if (!c.oiEdges) return; try { oiInd3(c); } catch (e) {}
   if (c.oiLegend) c.oiLegend(); }); oiI3Legend(); }
 function oiI3Set(k, v) { var on = oiI3On(), h = oiI3Hid();
-  if (v) { on[k] = 1; delete h[k]; oiI3Put("oi.ind3h", h); if (k !== "rsi") { try { localStorage.setItem("oi.lg", "1"); } catch (e) {} } }
+  //: THE LEGEND FOLDED OR OPEN AS THE USER LEFT IT (framing 88, C5: adding or removing an indicator unfolded it)
+  if (v) { on[k] = 1; delete h[k]; oiI3Put("oi.ind3h", h); }
   else delete on[k];
   oiI3Put("oi.ind3", on); oiI3All(); oiI3Menu(); }
 document.addEventListener("click", function (e) {

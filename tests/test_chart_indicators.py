@@ -87,6 +87,17 @@ def test_key_levels_three_on_each_side_of_the_mark_two_within_0_3_percent_one_le
     assert len(far["above"]) == 2
 
 
+def test_c10_the_previous_day_s_and_week_s_highs_and_lows_are_always_shown_however_far():
+    """Framing 88, C10 (on ZETA, PWH and PWL were further than three levels): PDH, PDL, PWH and PWL always, as
+    TradingView's indicator; the 5D profile's levels and the others three on each side of the Mark."""
+    src = [{"name": n, "price": p} for n, p in (("VAH 5D", 10.2), ("POC 5D", 10.4), ("A", 10.6), ("B", 10.8),
+                                                ("PDH", 11.2), ("PWH", 12), ("VAL 5D", 9.8), ("C", 9.6), ("D", 9.4),
+                                                ("E", 9.2), ("PDL", 9), ("PWL", 8))]
+    got = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src), ci.CONFLUENCE))
+    assert [x["names"] for x in got["above"]] == [["VAH 5D"], ["POC 5D"], ["A"], ["PDH"], ["PWH"]]
+    assert [x["names"] for x in got["below"]] == [["VAL 5D"], ["C"], ["D"], ["PDL"], ["PWL"]]
+
+
 #: the market's read: AVAX listed
 LISTED = [{"universe": [{"name": "AVAX", "szDecimals": 2}]}, [{"midPx": "10.5"}]]
 
