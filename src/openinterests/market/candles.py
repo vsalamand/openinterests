@@ -698,7 +698,8 @@ ENTRIES_LINE = 800
 #: its own loop and goes on by itself: deferred, never an error, nothing lost. The pass's own share (PASS_SHARE) stays its
 #: most
 #: THE BREAK / BOUNCE ENGINE'S PASS (`scripts/machine/hypotheses_pass.py`) is one of them: within the same ceiling
-BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies", "hypotheses"))
+#: THE FUNDING KEPT PER HOUR (`kept_series.fill`, framing 88 lot 5): a few reads after each capture, admitted or not made
+BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies", "hypotheses", "series"))
 #: A TICKET'S PROPOSED PRICES, WHAT THE BACKGROUND LENDS THEM (`ProposedPacer`; Mainnet, 2026-11-25 14:33–14:35Z: a cold
 #: opening reads 102, the pages' share leaves them 86 at most and 44 after a signed page's first view — every request
 #: deferred, the sheet empty): their reads past the pages' share, written under this name within the background's ONE

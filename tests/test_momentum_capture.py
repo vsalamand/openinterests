@@ -172,6 +172,13 @@ script = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(script)
 
 
+@pytest.fixture(autouse=True)
+def _the_capture_s_own_reads(monkeypatch):
+    """These tests time and count the capture's own reads: the funding read after it (`kept_series.fill`, waiting for
+    the background's room until the next capture) is `tests/test_kept_series.py`'s."""
+    monkeypatch.setattr(script.series, "FUNDING_CALLS", 0)
+
+
 def _fake_time(limit: int = 200):
     """THE CAPTURE'S CLOCK AND SLEEP, ONE FAKE TIME (CI hang of #1514, 2026-11-24: the clock frozen at noon, the sleep
     real — the background's smoothing told the capture to wait for its rate, the frozen clock never let it, the job hung

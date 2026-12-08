@@ -43,7 +43,8 @@ DESK = {
     (GET, W.STATE_PATH): R.TRADER, (GET, W.PAGES_PATH): R.TRADER,
     (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.MARKET,
     (GET, W.ACCOUNT_PAGE_PATH): R.OWN,
-    (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.MARKET, (GET, W.PART_PATH): R.OWN,
+    (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.MARKET, (GET, W.SERIES_PATH): R.MARKET,
+    (GET, W.PART_PATH): R.OWN,
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
     #: SIGNED TRADING (trading plan, lot L1): the agent the account's own; a prepared action the signer's (no cookie)
     (GET, RL.AGENT_PATH): R.OWN, (GET, RL.PREPARED_PATH): R.MARKET, (GET, RL.NOSTOP_PATH): R.OWN,
