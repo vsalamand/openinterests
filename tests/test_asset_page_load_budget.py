@@ -47,7 +47,9 @@ BUDGET = {
     #: +21.8 k, run only once one is opened, less 8.2 k of the indicators' whole-line comments no longer sent: +13.6 k),
     #: the page 131,438 (the menu's group « Market data », four rows, and the panes' style, +0.7 k); no request added,
     #: nothing read before a pane is opened
-    "bytes": 629_200,
+    #: RAISED BY #1667: 629,485 (+343) — a replaced chart's size observer stops with it (the proof's « Value is
+    #: undefined »); no request added
+    "bytes": 629_500,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
