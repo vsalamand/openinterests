@@ -138,9 +138,11 @@ window.oiSigned={start:function(){SIGNING=true;++gen;},
       ok();},END_WAIT_MS);view();});}};
 function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Positions"],'+
     '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){
-    //: NEVER DARKENED NOR BLURRED (framing 88, C18, Vincent 2026-12-08: « Ça doit rester tel quel. Quand le trading
-    //: revient, ça sera actif tout seul »): as last drawn, its gestures held (`inert`) until a view is drawn
-    if(on)e.setAttribute("inert","");else e.removeAttribute("inert");});
+    //: A GESTURE'S END NOT DRAWN: the state before it never shown sharp (« Long » after « Closed »), in the loading blur
+    //: until a view is drawn. AN ACCOUNT NOT READ OUTSIDE A GESTURE is not this path: as it stood, never blurred
+    //: (framing 88, C18: « Ça doit rester tel quel »; `ui.LIVE_JS`, `grey`)
+    e.classList.toggle("oi-view",on);
+    if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});
   if(window.oiPriceWindow)oiPriceWindow.check();}
 function drawn(){FAILS=0;if(window.oiPriceWindow)oiPriceWindow.check();if(STALE)unknown(false);if(PROP&&PROP.view)unpropose();if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
 //: A FAILED VIEW ASKED AGAIN LATER AND LATER (Testnet session of 2026-11-23: every 2 s while a gesture's end waited —
