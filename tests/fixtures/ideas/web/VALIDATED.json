@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "5598f13ac3375f9387dddc3fcfaf1ed5f47667aeff1e32091bf3b87acac1ac66",
-  "playbook-builder": "981518fa9683c364321b703041799c24d3a6bd33d509059de9b2dc6835ac0a3a",
-  "playbook-fiche": "036df4fdf095ff3274c97f654fc5cd790d27714d493f07c8a0583a312f265abe",
-  "playbook-new": "3ab2c4d0f6a52b80692af383d601ad50d0773b9a7d77d17074e757ea1af895fa",
+  "library-list": "b2e7f2cf44e1d551b21b28fac33d40eb2fb59f7b043b44c500f39a1354f6760c",
+  "playbook-builder": "a79734274a36c8d07c782541983ed28e3b2057c0169780d21236f0ce07a8a7a2",
+  "playbook-fiche": "6a83ac4fec2dc81c8d1d61ffb28b0fcc45538778741fa5ab912f11b2c07d34f1",
+  "playbook-new": "e066f7a90f6db5fca4c7bc4b7bb2f0a014a919f6a0051673a2941ee47964d4c3",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -345,5 +345,19 @@
   "from": "lot H1, the integrated Home: its navigation bar on every page, 77-trade-like-a-machine/v2/build/H1/integrated/validation.html, delegated by Vincent on 2026-12-01",
   "head": "5a677d12",
   "status": "validated by Vincent, 2026-12-01"
+ },
+ "88-c17-c23": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« Ça, ça doit être toujours le même bloc » ; « Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » ; « Tu peux juste faire une revue adverse pour le badge, et puis après, c'est bon » ; « afficher le prix et l'asset de la page, affichés au niveau du nom de l'onglet » ; « On n'affiche que les key level qui sont liés au previous day, previous week et previous month »",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
+  "head": "541789b79f7703150206a2b854004574adb2da5f",
+  "status": "validated by Vincent, 2026-12-08"
  }
 }

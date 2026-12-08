@@ -1,12 +1,12 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "01963945471b78b9c5ba8b163adb9321ac4194f036b3e0e5868f973a00dc7a72",
-  "rec-trade-page-conditions-roles": "affd4064725afa1afc27fcacbed2c712d46394cd598183983df48085f03bd7fb",
-  "rec-trade-page-conditions": "b483b560abd84d3440409ec24c04793f0cedb6ffd1b9f7ddf10880764c76fdff",
-  "rec-trade-page-thesis-exit": "61a129179936bb29e76090bb3b2b2a5ce2f2020d1a0bd072b6b10a7af614ba6c",
-  "rec-trade-page-time-exit": "4a2df4fde6fedc8c1c0c56a9e2a66817e1e31dca17e8c04a6c3f4a09c39d49eb",
-  "rec-trade-page": "2cae49ed9a4bd6255a1178ee1d7c7ae58d5a3716dd38bfe70f016edc0fe92cd5"
+  "rec-markets": "77b8fc3262664d44cd6020f5df4d898bfaa3935c48ab14042ed13d478672adae",
+  "rec-trade-page-conditions-roles": "92a77c0ad2ab1dacca239c83d085bd75b0aaeb4b19b56c5aca2061046b028474",
+  "rec-trade-page-conditions": "78ec0d4cbe08910ec9bdc591702766e29b62fb334b7dd2d174d5ca04ed481f58",
+  "rec-trade-page-thesis-exit": "9d6785b63ed5cefdebad1f95bf55306ab961771b755df6fd354229af857460c0",
+  "rec-trade-page-time-exit": "411ac5ef3f6255cb5f66b70f1fb47a6ab8ef65af863a9980efa1af32b95d4947",
+  "rec-trade-page": "15331ddfe2873c67ab3976cb83f76feb0487c37ffedac0994fef5d6fdf291bd1"
  },
  "validated": {
   "by": "Vincent",
@@ -702,6 +702,22 @@
   ],
   "from": "88 correctifs C1-C16, maquettes v8c, page https://claude.ai/artifact/683eBB4bJfowEcyyth2jVt",
   "head": "10ed8829",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c17-c23": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« Ça, ça doit être toujours le même bloc » ; « Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » ; « Tu peux juste faire une revue adverse pour le badge, et puis après, c'est bon » ; « afficher le prix et l'asset de la page, affichés au niveau du nom de l'onglet » ; « On n'affiche que les key level qui sont liés au previous day, previous week et previous month »",
+  "pages": [
+   "rec-markets",
+   "rec-trade-page",
+   "rec-trade-page-conditions",
+   "rec-trade-page-conditions-roles",
+   "rec-trade-page-thesis-exit",
+   "rec-trade-page-time-exit"
+  ],
+  "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
+  "head": "541789b79f7703150206a2b854004574adb2da5f",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

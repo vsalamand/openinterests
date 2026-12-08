@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "82e56fcfe5a9c4ca3c6b8fef9ea18584d4926ee4ae175c52b7d6ebb31025d393",
-  "journeys-wait-page-b": "5f763655efae1eb1f2109b81fd17cbf525a087c027427c22bfe0ab686566fec0",
-  "journeys-wait-page-c": "b530993fd9c2a361020e4562eb39a231c2398a09057a609cecfc83d9880ca850"
+  "journeys-positions-orders": "8504b4140e4423c6f3ad989423f5db70c9666d6f56c4c352d1f49c1dba8748cc",
+  "journeys-wait-page-b": "a0388b118e4cc5a796196e437507c0204fb254ce27828ace3dc918e35b834cab",
+  "journeys-wait-page-c": "4ad653b022606d5200f830da2c619011e6fff9eabe134efd9991ca7729702759"
  },
  "validated": {
   "by": "Vincent",
@@ -301,5 +301,18 @@
   "from": "lot H1, the integrated Home: its navigation bar on every page, 77-trade-like-a-machine/v2/build/H1/integrated/validation.html, delegated by Vincent on 2026-12-01",
   "head": "5a677d12",
   "status": "validated by Vincent, 2026-12-01"
+ },
+ "88-c17-c23": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« Ça, ça doit être toujours le même bloc » ; « Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul » ; « Tu peux juste faire une revue adverse pour le badge, et puis après, c'est bon » ; « afficher le prix et l'asset de la page, affichés au niveau du nom de l'onglet » ; « On n'affiche que les key level qui sont liés au previous day, previous week et previous month »",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
+  "head": "541789b79f7703150206a2b854004574adb2da5f",
+  "status": "validated by Vincent, 2026-12-08"
  }
 }
