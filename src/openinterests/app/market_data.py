@@ -172,10 +172,10 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
                        _curve("rsi"), foot=h(others)))
     attrs = (f' data-coin="{h(coin)}"' + (f' data-pair="{h(pair)}"' if pair else "")
              + (f' data-series="{h(series)}"' if series else ""))
-    #: « UPDATED HH:MM » UNDER THE TILES (the mock-up v7b): the capture's instant, Paris, as Markets says it
-    foot = f'<div class="mdu">Updated {ui.paris(updated_ms)}</div>' if updated_ms else ""
+    #: NO « UPDATED HH:MM » UNDER THE TILES (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui
+    #: mettent quand c'est été updaté »)
     return (f'<aside class="lp md" id="oimd"><div class="mdin" data-period="{period}"{attrs}>{head}'
-            + "".join(cards) + foot + "</div></aside>")
+            + "".join(cards) + "</div></aside>")
 
 
 #: THE COLUMN'S SCRIPT, PART OF THE PAGE'S (`asset_page.SCRIPT`): the period; then, ONCE THE CHART IS DRAWN, the book and

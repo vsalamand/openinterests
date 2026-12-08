@@ -218,7 +218,8 @@ def page(root, *, now_ms: int) -> str:
     #: caption on the title's line
     return ('<div class="spg sideas"><div class="stop"><h1>Watchlist</h1>' + selector("Ideas") +
             #: NO « MAINNET PRICES » BESIDE IT (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »)
-            f'<span class="icap"><span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
+            #: NO « UPDATED » TIME (framing 88, C12, Vincent 2026-12-08)
+            '<span class="icap"></span></div>'
             f'<div id="sideas"{wait}><div class="itabs" role="tablist">{tabs}</div><div class="icols">{cols}</div>'
             '<div class="inone" data-state="none" hidden><b>You follow no strategy</b>'
             '<a class="btn" href="watchlist/library/">Browse Library</a></div>'

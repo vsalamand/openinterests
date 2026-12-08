@@ -134,7 +134,7 @@ def test_the_default_set_open_interest_first_each_title_its_unit_and_window():
     #: NO TIMEFRAME IN A HEADER, the bar's (global filters, Vincent 2026-11-09): Funding's unit alone
     assert [x[1] for x in heads] == ["", "", "", "%/yr"]
     assert page.count('aria-label="Lowest first"') == 1 and page.count('aria-label="Highest first"') == 3
-    assert "Updated " in page and '>2:41<' in page
+    assert "Updated" not in page and "nextcap" not in page                 # framing 88, C12, Vincent 2026-12-08
     #: FOUR COLUMNS AT MOST (M2): « + Column » only under them
     assert page.count('data-act="add"') == 0
 

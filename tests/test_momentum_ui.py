@@ -130,7 +130,7 @@ def test_markets_is_rendered_at_its_address_and_its_former_files_no_more(tmp_pat
     cap.append(tmp_path, {**capture_of(AAVE=("182.3", 10488289)), "t_ms": SUN_1000 - 60_000})
     files = pages.render_live(tmp_path, [AAVE], rendered_ms=SUN_1000, marks={"AAVE": D("182.565")})
     assert "index.html" not in files and "screener.html" not in files
-    assert "Updated 09:59" in files["markets/index.html"] and 'data-coin="AAVE" data-kind="held"' in files["portfolio/index.html"]
+    assert '<span class="cap">' in files["markets/index.html"] and 'data-coin="AAVE" data-kind="held"' in files["portfolio/index.html"]
     assert {"search.html", "positions.html"} <= set(files)
     assert 'href="portfolio/"' in files["markets/index.html"] and "+$0.50" in files["portfolio/index.html"]
 

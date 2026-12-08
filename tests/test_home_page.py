@@ -116,7 +116,7 @@ def test_stale_data_never_in_zone_not_checked_since_and_data_delayed():
     cap, _b, _f = S.real()
     at = home_page._when(cap["t_ms"], "%H:%M")
     assert "In zone" not in html and f"Not checked since {at}" in _ideas(html)
-    assert "Data delayed" in html and f"Updated {home_page._when(S.close_ms(), '%H:%M')}" in _ideas(html)
+    assert "Data delayed" in html and "Updated" not in _ideas(html)                  # framing 88, C12
     assert "1 Ready" in _text(_ideas(html)) and "in zone" not in _text(_ideas(html))   # O62: never counted on it
     assert all('class="rd7 mute"' in c for c in _cards(html))
 
@@ -475,7 +475,7 @@ def test_the_home_reads_the_pass_s_document(tmp_path):
     cap, bases, facts = S.real()
     html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
     assert "4 Ready · 2 in zone" in _text(_ideas(html)) and len(_cards(html)) == 4
-    assert f"Updated {home_page._when(S.close_ms(), '%H:%M')}" in _ideas(html)
+    assert "Updated" not in _ideas(html) and re.search(r"Next \d\d:\d\d UTC", _ideas(html))   # framing 88, C12
     (tmp_path / home_ideas.VIEWS).write_text("{torn")
     assert '<div class="empty">Signals unavailable</div>' in pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"])
 
@@ -566,7 +566,8 @@ def test_an_old_close_says_its_day():
     got = _read("one")
     later = S.close_ms() + 86_400_000
     html = home_page.page(got, S.OUTLOOK, updated_ms=S.close_ms(), checked_ms=cap["t_ms"], now_ms=later, current=False)
-    assert f"Updated {home_page._when(S.close_ms(), '%-d %b %H:%M')} · " in html
+    #: NO « UPDATED » TIME, of today or another day (framing 88, C12, Vincent 2026-12-08)
+    assert "Updated" not in html
 
 
 def test_the_page_carries_the_instant_its_in_zone_stops_being_true():
@@ -638,7 +639,7 @@ def test_unread_views_say_signals_unavailable_never_no_signals(tmp_path):
     (tmp_path / home_ideas.VIEWS).parent.mkdir(parents=True)
     (tmp_path / home_ideas.VIEWS).write_text(json.dumps(dict(S.doc("none"), close_ms=S.close_ms())))
     ideas = _ideas(pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000))
-    assert '<div class="empty">No signals</div>' in ideas and re.search(r"Updated \d\d:\d\d · next \d\d:\d\d UTC", ideas)
+    assert '<div class="empty">No signals</div>' in ideas and re.search(r"Next \d\d:\d\d UTC", ideas)
 
 
 def test_the_scene_s_rr_is_the_engine_s_from_the_worst_entry():
