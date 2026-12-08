@@ -493,6 +493,30 @@ def day_change(capture: dict, coin: str) -> "Decimal | None":
     return Decimal(values[MARK]) / Decimal(before) - 1
 
 
+def samples(root, coin: str, targets, field: int = OI) -> list:
+    """`[(read instant, value)]` of `field` for `coin` at each instant of `targets`: the capture nearest it within ±10
+    minutes, ONE DECODED PER INSTANT (the index's times compared first); an instant without one left out, never
+    filled. The Market data column's open interest curve (framing 88, lot 2)."""
+    out, seen = [], set()
+    for target in targets:
+        best = None
+        for day in sorted({_day(target - ADMITTED_MS), _day(target + ADMITTED_MS)}):
+            path = Path(root) / f"{PREFIX}{day}{SUFFIX}"
+            if not path.exists():
+                continue
+            for t, decode in _indexed(path):
+                key = (abs(t - target), t)
+                if key[0] <= ADMITTED_MS and (best is None or key < best[0]):
+                    best = (key, decode)
+        if best is None or best[0][1] in seen:
+            continue
+        values = best[1]()["ctx"].get(coin)
+        if values is not None and values[field] is not None:
+            seen.add(best[0][1])
+            out.append((best[0][1], Decimal(values[field])))
+    return out
+
+
 def open_interest_at(root, coin: str, target_ms: int) -> "tuple | None":
     """(open interest, read instant) of the capture closest to `target_ms`."""
     return value_at(root, coin, target_ms, OI)

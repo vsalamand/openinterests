@@ -879,7 +879,7 @@ function oiIQ(kind,x,pick){document.querySelectorAll('[data-iq="'+kind+'"]').for
 //: A DOLLAR AMOUNT AS `msig` SHOWS IT: one decimal of its B, M or K, else whole
 function money(x){var a=Math.abs(x),u=[1e9,1e6,1e3];for(var i=0;i<3;i++)if(a>=u[i])return (x<0?-1:1)*Math.round(a/u[i]*10)/10*u[i];
   return (x<0?-1:1)*Math.round(a);}
-window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ,money:money,share:shr};
+window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ,money:money,share:shr,book:BOOK};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
   getj("https://data-api.binance.vision/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
     var c=cvd(rows,Date.now());if(!c)throw 0;var sh=c.vol>0?c.usd/c.vol*100:null,s=sh===null?null:r0(sh);
@@ -2286,8 +2286,7 @@ def assets() -> dict:
     from openinterests.app import idea_card, idea_list, price_window, signal_card, wallet
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS + idea_list.CSS + signal_card.CSS,
-            SCRIPT_FILE: price_window.SCRIPT + LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS + LOGO_JS
-            + asset_page.PANE_MINUTE_JS,
+            SCRIPT_FILE: price_window.SCRIPT + LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS + LOGO_JS,
             wallet.FILE: wallet.script()}
 
 

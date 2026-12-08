@@ -31,7 +31,7 @@ def served(s, slug, origin=None, trade=None, idea=None, closed=None) -> tuple:
     with af.common():
         page = type(s.desk).asset_page(s.desk, slug, origin, trade, idea, closed)
     view = s.desk.asset_view(s.desk.coin_of(slug), closed=closed, trade=trade, idea=idea, ideas=True)
-    return page, {"/api/asset/view": view, "/api/asset/pane": s.desk.asset_pane(slug, origin)}
+    return page, {"/api/asset/view": view, "/api/asset/pane": s.desk.asset_pane(slug)}
 
 
 def states(tmp_path) -> dict:

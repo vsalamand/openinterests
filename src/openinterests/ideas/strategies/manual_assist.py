@@ -168,11 +168,23 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             out["unknown"] = dict(out.get("unknown") or {}, **{"*": f"No {eo.ui_unit(eo.MANUAL_UNITS[unit])} candles for {coin}"})
         return out
 
+    def key_levels(coin: str) -> dict:
+        """THE CHART'S KEY LEVELS (framing 88, lot 3): `levels.key_levels` on the closed Daily and 4h candles, the same
+        series the assisted prices read; a wait or why none, never a guessed level."""
+        from . import levels
+        now_ms = int(clock() * 1000)
+        got = [series(coin, "1d", 20, now_ms), series(coin, "4h", 60, now_ms)]
+        later = [x for x in got if isinstance(x, cd.Deferred)]
+        if later:
+            return {"wait": max(x.seconds for x in later)}
+        why = next((x for x in got if isinstance(x, str)), None)
+        if why:
+            return {"key_levels": [], "unknown": why}
+        return {"key_levels": levels.key_levels(got[0], got[1], at_ms=now_ms)}
+
     def run(body: dict) -> dict:
         coin, unit = str(body.get("coin") or ""), str(body.get("unit") or "")
         none = {"unit": unit, "entry": [], "stop": [], "target": []}
-        if unit not in eo.MANUAL_UNITS and not body.get("refresh"):
-            return dict(none, unknown={"*": "not available on this unit"})
 
         #: ONE READ OF THE MARKET PER OPENING (2026-11-03): the contracts' steps and the mid together, kept a few
         #: seconds (2026-11-04)
@@ -187,17 +199,35 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             seen = (clock(), post({"type": "metaAndAssetCtxs"}))
             cache["market"] = seen
             return seen
+        def lists(seen):
+            try:
+                return any(a.get("name") == coin for a in seen[1][0]["universe"])
+            except Exception:                               # noqa: BLE001 — unread: not known
+                return None
+        if body.get("key_levels"):
+            #: LISTED FIRST, AS THE ASSISTED PRICES (security review of 42a1c304: any coin read its two series, the
+            #: shared read budget spent on a name the market does not list)
+            if not coin or len(coin) > 32 or not coin.isprintable() or " " in coin:
+                return {"key_levels": [], "unknown": "not listed"}
+            seen = cache.get("market")
+            if seen is None or clock() - seen[0] > KEEP_S or lists(seen) is False:
+                try:
+                    seen = once("market", market)
+                except cd.Deferred as later:
+                    return {"wait": later.seconds}
+                except Exception as exc:                    # noqa: BLE001 — not read: said, never guessed
+                    return {"key_levels": [], "unknown": f"market not read ({type(exc).__name__})"}
+            if lists(seen) is not True:
+                return {"key_levels": [], "unknown": "not listed"}
+            return key_levels(coin)
+        if unit not in eo.MANUAL_UNITS and not body.get("refresh"):
+            return dict(none, unknown={"*": "not available on this unit"})
         read, now_ms = None, int(clock() * 1000)
         if not body.get("refresh"):
             #: THE CANDLES FIRST, THE MARKET LAST (Mainnet, 2026-11-25: read first, the market was read again by every
             #: request asked again after a wait, 20 each time): a request deferred has read nothing it will read again;
             #: its mid read only once its candles are there. A coin a recent read does not list is asked to the market
             #: first — never a coin's candles read for « not listed »
-            def lists(seen):
-                try:
-                    return any(a.get("name") == coin for a in seen[1][0]["universe"])
-                except Exception:                           # noqa: BLE001 — unread: not known
-                    return None
             seen = cache.get("market")
             #: ITS LISTING NOT KNOWN — no market read yet, or a recent one without it (Codex review of 54937043: a coin
             #: not listed read its three series, 82, before « not listed »): the market first, then its candles

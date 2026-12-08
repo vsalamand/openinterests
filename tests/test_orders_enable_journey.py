@@ -663,7 +663,7 @@ def test_the_pages_that_sign_run_under_their_policy_and_disable_trading_ends_all
     p.click(PRESS)
     p.click(".oien .eg")
     p.wait_for_function(NO_SIZE_YET, timeout=15000)
-    p.wait_for_selector("aside.lp:not([data-pane]) .board", state="attached", timeout=15000)
+    p.wait_for_selector("#oimd .mdc, .bpanel .mdc", state="attached", timeout=15000)
     assert p.evaluate("window.__csp") == [] and said == []
     agent = ST.State(stack.root, B, "testnet").agent()
     r = p.goto(stack.origin + "/portfolio/settings/")

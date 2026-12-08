@@ -101,6 +101,31 @@ def matrix(daily: list, four_hours: list, *, at_ms: int) -> dict:
     return out
 
 
+#: THE CHART'S KEY LEVELS (framing 88, the asset page for deciding a trade, lot 3: the indicator Key levels): yesterday's
+#: and last week's highs and lows, under TradingView's short names. BY THE CLOCK IN UTC, as TradingView's (review of
+#: eaa9ed4d: the matrix's « previous » follows the last closed 4h candle, so from 00:00 to 04:00 UTC its previous day
+#: is the day before yesterday): yesterday is the UTC day before the one holding `at_ms`, at any hour
+KEY_LEVELS = (("PDH", "Daily", "prev_high"), ("PDL", "Daily", "prev_low"),
+              ("PWH", "Weekly", "prev_high"), ("PWL", "Weekly", "prev_low"))
+
+
+def key_levels(daily: list, four_hours: list, *, at_ms: int) -> list:
+    """`[{name, price}]`: the high and low of the UTC day and the ISO week before the ones holding `at_ms`, from closed
+    Daily candles; a period the candles do not cover from its start left out — never guessed. `four_hours` is unused,
+    kept for the callers' one read."""
+    closed = [k for k in daily if k["t"] + DAY <= at_ms]
+    out = []
+    for tf, high, low in (("Daily", "PDH", "PDL"), ("Weekly", "PWH", "PWL")):
+        start = period_start(tf, at_ms)
+        prev_start = period_start(tf, start - 1)
+        prev = [k for k in closed if prev_start <= k["t"] < start]
+        if not prev or prev[0]["t"] > prev_start:
+            continue
+        (ph, _), (pl, _) = _extremes(prev)
+        out += [{"name": high, "price": str(ph)}, {"name": low, "price": str(pl)}]
+    return sorted(out, key=lambda x: [n for n, _tf, _e in KEY_LEVELS].index(x["name"]))
+
+
 def _next(tf: str, start: int) -> int:
     if tf == "Daily":
         return start + DAY

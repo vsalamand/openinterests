@@ -1,0 +1,153 @@
+"""THE ASSET PAGE FOR DECIDING A TRADE, AS A TRADER WALKS IT (framing 88, lot 2): the chart bar's intervals each load
+their candles or say « Not available »; the page at the three widths of the validated mock-ups — the Market data column
+beside the chart and the page opened on Positions, the chart 488 px high at 1 280 × 680, and on a phone a one-line
+header, held at the top, over the tabs opened on Market data."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from openinterests.app import market_page
+from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
+from tests.test_asset_page_load_budget import _candles
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+pytestmark = [pytest.mark.render]
+
+#: every interval of the bar's list, in milliseconds
+UNIT_MS = {tf: s * 1000 for _g, xs in market_page.INTERVALS for _l, tf, s, _w in xs}
+#: the interval Hyperliquid refuses in this scene
+REFUSED = "3m"
+
+
+def _open(browser, srv, end, width, height, init=""):
+    p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
+    errors, reads = [], []
+    p.oi_reads = reads                                          # the tiles' candle reads, Mainnet's (the chart's are Testnet's)
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.add_init_script(init + "window.WebSocket=function(){throw Error('offline')};"
+                      "try{localStorage.removeItem('oi.tf');localStorage.removeItem('oi.ct');}catch(e){}")
+
+    def outside(r):
+        try:
+            body = json.loads(r.request.post_data or "")
+        except ValueError:
+            body = None
+        req = body.get("req") if isinstance(body, dict) and body.get("type") == "candleSnapshot" else None
+        if isinstance(req, dict) and r.request.url.startswith("https://api.hyperliquid.xyz"):
+            reads.append(req.get("interval"))
+        if isinstance(req, dict) and req.get("interval") in UNIT_MS and req["interval"] != REFUSED:
+            return r.fulfill(json=_candles(end, UNIT_MS[req["interval"]]))
+        return r.fulfill(status=500 if req else 404, body="")
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), outside)
+    p.goto(srv.url())
+    p.wait_for_function("(()=>{var e=document.querySelector('#oichart');return e&&e.oiChart&&e.oiChart.oiSeries"
+                        "&&e.oiChart.oiSeries.data().length})()", timeout=10_000)
+    return p, errors
+
+
+def test_each_interval_of_the_list_loads_its_candles_or_says_not_available(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1440, 900)
+    for _g, xs in market_page.INTERVALS:
+        for label, tf, sec, _w in xs:
+            p.click('.tvc[data-sheet="oitfl"]')
+            p.click(f'.cpop [data-tfl="{tf}"]')
+            if tf == REFUSED:
+                p.wait_for_function("(()=>{var n=document.querySelector('#oichart .tfna');return n&&!n.hidden})()",
+                                    timeout=5_000)
+                assert p.inner_text("#oichart .tfna") == f"{label} · Not available"
+                continue
+            p.wait_for_function(f"document.querySelector('#oichart').oiChart.oiTfS==={sec}", timeout=5_000)
+            assert p.inner_text("#oitf button.on") == label, tf
+    assert not errors, errors
+    srv.server.shutdown()
+
+
+def test_the_volume_profile_draws_the_poc_and_value_area_computed_on_the_candles_it_read(tmp_path, sdk_types, browser):
+    """Framing 88, lot 3 (R6: « rendu réel » proved nothing): the VRVP on, its POC, VAH and VAL drawn at the prices the
+    profile gives on the very candles served for the visible range — the POC's line red on the pane itself."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    end = s.now_ms()
+    p, errors = _open(browser, srv, end, 1440, 900, init="localStorage.setItem('oi.ind3','{\"vr\":1}');")
+    p.wait_for_function("(()=>{var c=document.querySelector('#oichart').oiChart;return c&&c.oiDrawn&&c.oiDrawn.vr})()",
+                        timeout=10_000)
+    seen = p.evaluate("""() => {var c=document.querySelector('#oichart').oiChart,r=c.timeScale().getVisibleRange(),
+      unit=c.oiP.tf_s||14400,now=Date.now()/1000;return {from:+r.from,to:+r.to+unit,now:now,iv:oiFine(+r.from,now,unit)}}""")
+    sec = seen["iv"][1]
+    cs = [{"t": k["t"] // 1000, "o": float(k["o"]), "h": float(k["h"]), "l": float(k["l"]), "c": float(k["c"]),
+           "v": float(k["v"])} for k in _candles(end, sec * 1000)]
+    cs = [k for k in cs if seen["from"] - sec <= k["t"] < seen["to"] and k["t"] + sec <= seen["now"]]
+    got = p.evaluate("""(cs) => {var el=document.querySelector('#oichart'),c=el.oiChart,s=c.oiSeries,w=oiProfile(cs),
+      y=c.oiDrawn.vr,red=0;
+      el.querySelectorAll('canvas').forEach(function(cv){var b=cv.getBoundingClientRect();if(b.width<el.clientWidth/2)return;
+        var g=cv.getContext('2d'),k=cv.height/b.height;[.1,.2,.3,.4,.5,.6].forEach(function(f){
+          var d=g.getImageData(Math.round(cv.width*f),Math.floor((y.poc-.5)*k),1,Math.ceil(2*k)).data;
+          for(var i=0;i<d.length;i+=4)if(d[i]>100&&d[i+1]<30&&d[i+2]<30){red++;break;}});});
+      return {drawn:y,want:{poc:s.priceToCoordinate(w.poc),vah:s.priceToCoordinate(w.vah),val:s.priceToCoordinate(w.val)},red:red}}""",
+                     cs)
+    for k in ("poc", "vah", "val"):
+        assert abs(got["drawn"][k] - got["want"][k]) < .5, got
+    assert got["red"] >= 4, got   # the red POC line across the pane, not a red candle
+    assert not errors, errors
+    srv.server.shutdown()
+
+
+def _layout(p) -> dict:
+    return p.evaluate("""() => {var r=e=>{var x=document.querySelector(e);return x&&x.getBoundingClientRect();},
+      on=document.querySelector('.btabs [data-tab].on'),md=document.querySelector('.btabs [data-tab="Market data"]');
+      return {chart: r('.tri .chartbox').height, head: r('.dh.pf').height, sw: document.documentElement.scrollWidth,
+              tab: on && on.dataset.tab, mdTab: !!(md && md.offsetParent), tiles: document.querySelectorAll('.mdin .mdc').length,
+              column: !!document.querySelector('#oimd .mdin'), first: document.querySelector('.btabs [data-tab]').dataset.tab}}""")
+
+
+def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_positions(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1440, 900)
+    got = _layout(p)
+    assert got["column"] and got["tiles"] == 9 and got["tab"] == "Positions" and not got["mdTab"], got
+    assert got["sw"] == 1440 and not errors, (got, errors)
+    #: THE NINE TILES WHOLE IN THE FIRST SCREEN, NO PILL CUT (mock-up v7b `1440-arrivee`, its 280 px column)
+    whole = p.evaluate("""() => {var t=[...document.querySelectorAll('#oimd .mdc')],l=t[t.length-1].getBoundingClientRect();
+      return {bottom: l.bottom <= innerHeight, cut: [...document.querySelectorAll('#oimd .mdp')].filter(e => e.offsetParent
+        && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)}}""")
+    assert whole == {"bottom": True, "cut": []}, whole
+    #: ONE READ OF THE 1H CANDLES FOR THE 24H PERIOD AND THE RSI (review of 3de5a9d7)
+    p.wait_for_function("document.querySelector('#oimd .mds[data-s=\"rsi\"]').innerHTML.length > 0", timeout=5_000)
+    assert p.oi_reads.count("1h") == 1, p.oi_reads
+    #: A COMPUTER UNDER 1 180 PX OPENS ON POSITIONS TOO, MARKET DATA A TAB (A5; review of 3de5a9d7)
+    q, _ = _open(browser, srv, s.now_ms(), 1024, 800)
+    got = _layout(q)
+    assert got["tab"] == "Positions" and got["mdTab"] and got["first"] == "Market data", got
+    srv.server.shutdown()
+
+
+def test_at_1280_by_680_the_chart_takes_488_px_under_a_one_line_header(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1280, 680)
+    got = _layout(p)
+    assert got["chart"] == 488 and got["head"] < 72 and got["column"] and got["sw"] == 1280, got
+    p.click(".kfold")
+    assert p.locator(".dh.pf .kst > div").nth(1).is_visible()
+    assert not errors, errors
+    srv.server.shutdown()
+
+
+def test_on_a_phone_the_header_holds_at_the_top_over_the_tabs_opened_on_market_data(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 390, 844)
+    got = _layout(p)
+    assert got["first"] == "Market data" and got["tab"] == "Market data" and got["tiles"] == 9, got
+    assert got["head"] < 72 and got["sw"] == 390, got
+    p.evaluate("window.scrollTo(0, 1200)")
+    p.wait_for_timeout(100)
+    assert p.evaluate("Math.round(document.querySelector('.dh.pf').getBoundingClientRect().top)") == 0
+    assert not errors, errors
+    srv.server.shutdown()

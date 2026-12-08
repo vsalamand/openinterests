@@ -78,8 +78,10 @@ def test_k_requests_of_one_page_in_the_window_render_it_once(served):
     assert served.renders == ["avax"]
 
 
-def test_two_pages_render_one_at_a_time_and_both_are_served(served):
+def test_two_pages_render_one_at_a_time_and_both_are_served(served, monkeypatch):
     served.s.render_s = 0.3
+    #: four renders in a row: the wait for a turn (4 s) is not what this test judges, and a loaded Mac passed it (503)
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 30.0)
     got = _together(served.port, ["slug=avax&from=0", "slug=btc&from=0", "slug=avax&from=1", "slug=btc&from=1"])
     assert [g[0] for g in got] == [200] * 4
     assert served.most[0] == 1 and sorted(served.renders) == ["avax", "avax", "btc", "btc"]

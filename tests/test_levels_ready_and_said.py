@@ -122,26 +122,6 @@ def test_a_listing_not_read_is_never_taken_for_not_traded(tmp_path, sdk_types):
     s.desk.service._testnet_info = info
     assert not s.desk.asset("AVAX").get("not_traded")
 
-
-def test_a_market_not_traded_here_has_one_source_of_prices(tmp_path, sdk_types):
-    """D1: no Testnet price frozen beside the main network's chart — the page of a market Testnet does not trade, its
-    row on the left, its header and its chart, all at the main network's prices."""
-    s = scene(tmp_path)
-    from tests.test_parcours_common import _kept_columns
-    _kept_columns(s.root)
-    s.desk.asset_pane("avax")                                   # the column ready, with the page
-    page = s.desk.asset_page("avax")                            # listed: the column at Mainnet's, as Markets (#1474)
-    assert re.search(r'data-net="main" data-coin="AVAX"', page.split('<aside class="lp">')[1].split("</aside>")[0])
-    _listing(s, delisted=("AVAX",))
-    s.desk.asset_pane("avax")
-    page = s.desk.asset_page("avax")
-    left = page.split('<aside class="lp">')[1].split("</aside>")[0]
-    assert re.search(r'data-net="main" data-coin="AVAX"', left)
-    assert re.search(r'<div data-net="main" data-coin="AVAX">', page)
-    assert '"net":"main"' in left                               # every row at Mainnet's: no market set apart (#1474)
-    assert s.desk.asset_view("AVAX")["chart"]["net"] == "main"
-
-
 def _fib_body(unit="4h", why=None, chosen=None):
     """An answer of `/api/strategies/assisted` as `manual_options` writes it (reviews/47): the move in use and its levels,
     the period levels with their normal name and their short one, the price now 10.5."""
@@ -304,16 +284,6 @@ def test_a_short_s_market_sell_and_limit_sell_are_red(tmp_path, sdk_types):
     page = s.desk.asset_page("avax")
     assert '<div class="side sh">' in asset_page.panel(s.desk.asset("AVAX"))
     assert page and re.search(r"\.tb \.side\.sh button\[aria-pressed=true\]\{[^}]*var\(--oi-down\)", asset_page.CSS)
-
-
-def test_a_data_row_says_its_value_on_the_right_its_detail_before_it(tmp_path, sdk_types):
-    """Vincent's test, 2026-11-08: « toutes les métriques en gras sur la droite, alignées à droite […] les petites infos
-    en grisé à gauche du prix »."""
-    page = scene(tmp_path).desk.asset_page("avax")
-    #: Funding, its rate per year before its rate per hour — in Data's detail too (framing 61, §2)
-    row = re.search(r'<span class="mn">Funding</span><span class="mv">(.*?)</span></div>', page).group(1)
-    assert row.index("<i>") < row.index("<b"), row
-
 
 def test_leaving_never_touches_a_trade_under_way(tmp_path, sdk_types):
     """The preparation dropped on leaving — never a manual trade under way: its order on the book stays, the desk says

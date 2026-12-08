@@ -8,7 +8,6 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.app import asset_page
 from openinterests.app import idea_card
 from openinterests.ideas.strategies import evaluate as ev
 from openinterests.market import markets_facts as mf
@@ -134,32 +133,6 @@ def _f(**k):
     f = {"type": "Crypto", "mark": D("100"), "volume_x": {}, "price_change": {}, "oi_change": {}, "rsi": {}, "adx": {}}
     f.update(k)
     return f
-
-
-def test_data_asks_the_trader_s_questions_in_their_fixed_order():
-    """Framing 61, §2 (ratified 2026-11-13): Price · Activity · Positioning change · Spot / perps pressure · Volatility ·
-    Book & funding — collapsed, Price is one row like the others; Spot / perps pressure for a crypto alone (Binance)."""
-    f = _f(volume_x={"24h": D("2.5")}, volume_usd={"24h": D("9e6")}, oi_change={"24h": D("3")}, rsi={"1D": D("50")},
-           volatility={"1D": D("3")})
-    html = asset_page.data_tab("BTC", f, oi_total=None, capture={}, cvd_pair="BTCUSDT", books=None)
-    assert re.findall(r'<span class="q">([^<]+)', html) == [
-        "Price", "Activity", "Positioning change", "Spot / perps pressure", "Volatility", "Book &amp; funding"]
-    stock = asset_page.data_tab("xyz:GOLD", _f(type="Stocks"), oi_total=None, capture={}, cvd_pair=None, books=None)
-    assert "Spot / perps pressure" not in stock and "CVD" not in stock
-
-
-def test_data_says_price_over_its_band_and_each_level_with_the_price_s_distance():
-    f = _f(levels={"EMA 20 · 1D": D("0.15061"), "SMA 200 · 1D": D("0.081881")}, close={"1D": D("0.12957")},
-           volatility={"1D": D("33")}, volatility_x={"90d": D("4.92")})
-    html = asset_page.data_tab("INIT", f, oi_total=D(1), capture={}, cvd_pair=None, books=None)
-    assert '<div class="dbl">Price %</div>' in html
-    assert 'EMA 20 · 1D</span><span class="mv"><i>1D close 14.0% below</i><b class="">$0.15061</b>' in html
-    assert 'SMA 200 · 1D</span><span class="mv"><i>1D close 58.2% above</i><b class="">$0.081881</b>' in html
-    #: EMA 50 missing: Price's rule not evaluated, said so — and its measure named, never dropped
-    assert re.search(r'EMA 50 · 1D</span><span class="mv"><span class="na">Not available', html)
-    assert '<span class="s na"><span class="w">Not available</span>' in html.split('data-q="activity"')[0]
-    assert "Volatility vs 90 days</span><span class=\"mv\"><b class=\"\">4.9×</b>" in html and "Volatility expanding" in html
-
 
 def test_the_hours_kept_longer_grow_by_their_tails_and_their_renewal_keeps_them(tmp_path):
     """VWAP 30D's 720 hours without a longer read: a renewal reads the `KEEP` last hours, as before, and keeps the older

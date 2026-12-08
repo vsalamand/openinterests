@@ -394,6 +394,91 @@ def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
                 read=fr is not None)
 
 
+# -- the Market data column's tiles (framing 88, §9 ter, C2) ---------------------------------------------------------
+#: EACH TILE'S RULE, NAMED: Vol Perps `activity`; Vol Spot `spot_activity`; CVD Spot and CVD Perps `pressure` split,
+#: one word per market (`spot_pressure`, `perps_pressure`); OI `positioning`; Funding and OB `book` split (`funding`,
+#: `depth`); Volatility `volatility` (its word on `volatility_x`, never on the tile's figure — C6); RSI 14 · 1h `rsi`.
+#: A new rule takes the thresholds of the existing one it extends.
+
+
+def spot_activity(f: dict, window: str) -> dict:
+    """VOL SPOT: Binance spot's volume against the period before (`spot_volume_change`, the one comparison the facts pass
+    serves for spot — no usual spot volume is kept), on `activity`'s thresholds: « Heavy volume · N× the previous » from
+    2×, « Thin volume · N× the previous » to 0.5×, else « Usual volume »."""
+    c = _at(f, "spot_volume_change", window)
+    if c is None:
+        return said(NOT_AVAILABLE, NA)
+    x = 1 + c / 100
+    if x >= _d(HEAVY):
+        return said(f"Heavy volume · {times(x)} the previous", HOT)
+    if x <= _d(THIN):
+        return said(f"Thin volume · {times(x)} the previous", HOT)
+    return said("Usual volume", USUAL)
+
+
+def _one_side(share, market: str) -> dict:
+    """One market's CVD share in words, on `pressure`'s threshold: « Spot buying » from 2 %, « Spot selling » to −2 %."""
+    if share is None:
+        return said(NOT_AVAILABLE, NA)
+    if abs(share) < PRESSURE:
+        return said("No clear pressure", USUAL)
+    return said(f"{market} buying" if share > 0 else f"{market} selling", HOT)
+
+
+def spot_pressure(f: dict, window: str, *, spot=None, spot_volume=None) -> dict:
+    """CVD SPOT: `pressure`'s spot half — its share of its own volume, under the spot floor « Spot volume too thin to
+    read ». `spot`, `spot_volume`: the browser's read, when the facts pass has none."""
+    s = _shown("spot_cvd_pct", spot) if spot is not None else _at(f, "spot_cvd_pct", window)
+    vs = _shown("volume_spot", spot_volume) if spot is not None else _at(f, "volume_spot", window)
+    if spot is None and vs is None and (f.get("spot_cvd_source") or {}).get(window) == "Coinbase":
+        vs = _at(f, "spot_cvd_volume", window)
+    if vs is not None and vs < spot_floor():
+        return said(THIN_SPOT, USUAL, read=False)
+    return _one_side(None if vs is None else s, "Spot")
+
+
+def perps_pressure(f: dict, window: str) -> dict:
+    """CVD PERPS: `pressure`'s perps half — Binance USDⓈ-M's CVD share of its own volume."""
+    return _one_side(_at(f, "cvd_perps_pct", window), "Perps")
+
+
+def funding(f: dict) -> dict:
+    """FUNDING: `book`'s funding half, its words and its threshold — « Longs pay · 10.5% APR »."""
+    fr = _d(f.get("funding"))
+    if fr is None:
+        return said(NOT_AVAILABLE, NA)
+    if not fr:
+        return said("Neither side pays", USUAL)
+    from openinterests.market.figures import as_shown
+    hot = abs(as_shown("funding", fr * 100, "%/h")) >= _d(FUNDING_HOT_RATE) * 100
+    return said(f"{'Longs pay' if fr > 0 else 'Shorts pay'} · {a_year(fr)}", HOT if hot else USUAL)
+
+
+def depth(imbalance) -> dict:
+    """OB ±5%: `book`'s depth half — the bids against the asks within 5 % of the price, never notable (no tested
+    threshold). `imbalance`: the browser's read, in %."""
+    im = _d(imbalance)
+    if im is None:
+        return said(NOT_AVAILABLE, NA)
+    return said("More bids than asks" if im > 0 else "More asks than bids" if im < 0 else "Bids and asks even", USUAL)
+
+
+def rsi(f: dict, unit: str = "1h") -> dict:
+    """RSI 14 · 1h: a regular divergence on its last two confirmed pivots (`divergence.last_regular`, the facts pass's
+    `rsi_div`) — « Bullish divergence », « Bearish divergence » —, else its zone on Wilder's extremes: « Overbought » from
+    70, « Oversold » to 30, else « Neutral »."""
+    div, x = _d((f.get("rsi_div") or {}).get(unit)), _at(f, "rsi", unit)
+    if div:
+        return said("Bullish divergence" if div > 0 else "Bearish divergence", HOT)
+    if x is None:
+        return said(NOT_AVAILABLE, NA)
+    if x >= OVERBOUGHT:
+        return said("Overbought", HOT)
+    if x <= OVERSOLD:
+        return said("Oversold", HOT)
+    return said("Neutral", USUAL)
+
+
 def interpret(f: dict, window: str, *, coin: "str | None" = None, spot_market: "bool | None" = None) -> list:
     """`[(id, question, interpretation)]` in the fixed order, at `window` for the period-bound questions; Spot / perps
     pressure where it applies (`has_pressure`)."""

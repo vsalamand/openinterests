@@ -70,27 +70,6 @@ def test_mainnet_s_mark_keeps_mainnet_s_change():
 
 # -- 2. the asset page's Markets column, on the capture's network ---------------------------------------------------
 
-def test_the_asset_page_s_markets_column_carries_mainnet_s_prices_beside_mainnet_s_metrics(tmp_path, sdk_types):
-    """Audit: on Testnet the pane drew Testnet's prices beside Mainnet's metrics, unlabelled, where Markets shows the
-    same rows at Mainnet's. Its rows carry the capture's network, Mainnet, its price at once — read apart or with the
-    page."""
-    from tests.test_parcours_common import _kept_columns
-    s = scene(tmp_path)
-    _kept_columns(s.root)
-    apart = s.desk.asset_pane("avax")["html"]
-    page = s.desk.asset_page("avax")
-    pane = page.split('<aside class="lp">')[1].split("</aside>")[0]
-    for html in (apart, pane):
-        nets = re.findall(r'class="row cr[^"]*"[^>]*data-net="(\w+)" data-coin="(\w+)"', html)
-        assert {c for _n, c in nets} >= {"AVAX", "BTC"} and {n for n, _c in nets} == {"main"}, nets
-        assert '<div class="sub cp" data-px>$10.500</div>' in html                  # AVAX at the capture's mark
-        assert '"net":"main"' in html                                                # its script redraws at Mainnet's
-        #: NO PROVENANCE NAMED (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit », which retires the
-        #: « · Mainnet prices » foot of 2026-11-21), by the server nor by its script's redraws
-        assert re.search(r'<div class="rfoot">[^<]*</div>', html), html[-400:]
-        assert "Mainnet prices" not in html and '"pxnet"' not in html
-
-
 def test_markets_names_no_network_in_its_foot_on_either(monkeypatch):
     """The same rows on Markets, the same foot; Mainnet never shown (Vincent, 2026-11-22)."""
     from openinterests.execution import network
@@ -143,18 +122,6 @@ def test_the_asset_page_and_markets_read_the_same_open_interest_change_for_one_c
 
 
 # -- 5. the CVD's share of its volume, signed -----------------------------------------------------------------------
-
-def test_data_writes_the_cvd_s_share_of_its_volume_signed_as_markets_does():
-    """Audit: Data said « CVD Spot $ · 1h 21.0% of vol. −$26.4M » where Markets writes −21.0%."""
-    from openinterests.app import asset_page
-    f = {"type": "Crypto", "mark": D(1), "spot_cvd": {"1h": D("-26400000")}, "spot_cvd_pct": {"1h": D("-21")},
-         "cvd_perps": {"1h": D("5000000")}, "cvd_perps_pct": {"1h": D("3.04")}}
-    html = asset_page.data_tab("BTC", f, oi_total=None, capture={}, cvd_pair="BTCUSDT", books=None)
-    spot = re.search(r'CVD Spot \$ · 1h</span><span class="mv"><i>([^<]*)</i>', html).group(1)
-    perps = re.search(r'CVD Perps \$ · 1h</span><span class="mv"><i>([^<]*)</i>', html).group(1)
-    assert spot == f'{columns.value_text("spot_cvd_pct", D("-21"))} of vol.' == "−21.0% of vol."
-    assert perps == "+3.0% of vol."
-
 
 @pytest.mark.render
 def test_the_browser_writes_the_cvd_s_share_as_the_server_does(browser):
@@ -211,23 +178,6 @@ def test_a_venue_whose_book_does_not_reach_the_band_is_left_out(binance, coinbas
 
 FUNDINGS = ["0.0000125", "-0.0000125", "0.00001", "-0.00001", "0.0000124", "0.00000125", "0.0001", "0.00003749",
             "0.0000375", "-0.0000001", "0", "0.000012449"]
-
-
-@pytest.mark.parametrize("fr", FUNDINGS)
-def test_the_hourly_funding_times_a_year_gives_the_apr_shown_beside_it(fr):
-    """Audit: 0.00125 %/h written « 0.0012%/h » beside « 11.0% APR » — 0.0012 × 8760 is 10.5 %. The rate is written with
-    the digits its APR is computed from, on the header and in Data alike."""
-    from openinterests.app import asset_page
-    rate, apr = asset_page.funding_text(D(fr))
-    hourly = D(rate.removesuffix("%/h").replace("−", "-"))
-    assert columns.pct(hourly * 24 * 365) == apr == columns.pct(D(fr) * 24 * 365 * 100)
-    assert len(rate.removesuffix("%/h").split(".")[1]) >= 4                  # never fewer digits than before
-    f = {"type": "Crypto", "mark": D(1), "price_change": {}, "volume": D(1), "oi": D(1), "funding": D(fr)}
-    assert f"{rate} " in asset_page.head("BTC", f) and f"({apr} APR)" in asset_page.head("BTC", f)
-    data = asset_page.data_tab("BTC", f, oi_total=None, capture={}, cvd_pair=None, books=None)
-    assert re.search(rf'<span class="mn">Funding</span><span class="mv"><i>{re.escape(apr)} APR</i><b[^>]*>'
-                     rf'{re.escape(rate)}</b>', data)
-
 
 def test_the_audit_s_funding_reads_0_00125_beside_11_0_apr():
     from openinterests.app import asset_page

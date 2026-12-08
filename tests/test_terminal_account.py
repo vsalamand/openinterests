@@ -155,7 +155,7 @@ def test_an_asset_s_view_opens_on_the_account_s_positions_whatever_the_asset(s):
     assert v["account"]["n"] == 1 and v["active"] == "Positions" and 'data-coin="AVAX"' in v["account"]["tab"]
     s.hl.position = D(0)
     v = _browser(s, s.desk.shown_view, "BTC")[0]
-    assert v["account"]["n"] == 0 and v["active"] == "Data" and v["counts"]["Positions"] == 0
+    assert v["account"]["n"] == 0 and v["active"] == "Positions" and v["counts"]["Positions"] == 0
 
 
 def test_the_tab_s_lines_follow_the_price_as_the_position_s_panel():

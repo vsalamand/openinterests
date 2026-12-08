@@ -209,6 +209,15 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
             why[f"volatility|{w}"] = got if isinstance(got, str) else "no positive close"
         else:
             put("volatility", w, x)
+    #: THE RSI TILE'S DIVERGENCE (framing 88, §9 ter, C2: « nouvelle pour le 1h »): on the 1h candles the RSI 1h is
+    #: judged on, the regular divergence of their last two confirmed pivots — 1 bullish, −1 bearish, 0 none
+    from openinterests.ideas.strategies import divergence
+    got = f.candles("1h")
+    if isinstance(got, str):
+        why["rsi_div|1h"] = got
+    else:
+        side = divergence.last_regular(got[0])
+        put("rsi_div", "1h", 1 if side == "bullish" else -1 if side == "bearish" else 0)
     end = (r.closed_at_ms or r.at_ms) // H * H
     #: HYPERLIQUID'S 1H CANDLES: the price's change, the volume's change and the volume in dollars (Σ volume × close —
     #: an estimate; the 24h figure is Hyperliquid's own, from the capture)

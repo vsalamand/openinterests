@@ -44,26 +44,6 @@ def test_any_market_of_the_capture_has_its_page_and_no_other(tmp_path, sdk_types
     assert page and '<div class="page wide tri">' in page and "AVAX-USD" in page
     assert s.desk.asset_page("nothing") is None
 
-
-def test_the_origin_column_on_the_left_its_row_marked(tmp_path, sdk_types):
-    from openinterests.app import columns
-    s = scene(tmp_path)
-    #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): a profile that kept nothing opens on Overview, Price % first
-    #: (Vincent, 2026-11-21: Explore one gesture away)
-    s.desk.asset_pane("avax", "0")                                   # the column ready, with the page
-    left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
-    assert '<span class="ctn">Gainers</span>' in left
-    #: A THEME KEPT AS THE USER CHANGED IT (M2: « My columns » retired): its first column, the asset's row marked
-    columns.save(s.root, {"view": "overview", "custom": {"overview": {"columns": [dict(c) for c in columns.DEFAULT]}}},
-                 at_ms=1)
-    columns.save_scope(s.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
-    s.desk.asset_pane("avax", "0")
-    page = s.desk.asset_page("avax", "0")
-    left = page.split('<aside class="lp">')[1].split("</aside>")[0]
-    assert '<span class="ctn">Open interest $</span>' in left
-    assert re.search(r'<a class="row cr here" href="/asset/avax/\?from=0"[^>]*data-coin="AVAX"', left)
-
-
 def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types):
     s = scene(tmp_path)
     page = s.desk.asset_page("avax")
@@ -90,64 +70,6 @@ def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_ty
                              page).group(1))
     assert [(x["title"], x["price"]) for x in p["held"]] == [("Entry", 10.2), ("Stop", 10.0), ("Target", 12.0)]
     assert p["entry"] == 10.2 and p["stop"] == 10.0 and p["target"] == 12.0
-
-
-def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
-    """DATA ON ITS OWN PERIOD (metrics mandate rev. 3, §1.6), ONE ROW PER TRADER QUESTION (framing 61, §2): a band of the
-    four periods opening on Markets' timeframe; each question's measures in its detail, a measure of its rule not read
-    said « Not available », never zero; Price % in the header and the band only."""
-    import re as _re
-    s = scene(tmp_path)
-
-    def panel():
-        return s.desk.asset_page("avax").split('data-panel="Data"')[1].split('<div class="adock"')[0]
-
-    def row(html, label, period=None):
-        """The text of a measure, at its period when it follows one."""
-        got = _re.search(r'<div class="mr"' + (f' data-p="{period}"' if period else "") + r'><span class="mn">'
-                         + _re.escape(label) + r'</span><span class="mv">(.*?)</span></div>', html, _re.S)
-        return got and text(got.group(1))
-    html = panel()
-    #: Funding as today, its own unit; the perps' 24h volume Hyperliquid's own
-    assert row(html, "Funding") == "−8.8% APR −0.0010%/h" and row(html, "Volume Perps $ · 24h", "24h") == "$50.0M"
-    assert row(html, "Open interest $") == "$21.0M"
-    #: NO FACTS PASS: the rules' measures said not available, never 0
-    assert row(html, "Volume vs usual · 24h", "24h") == "Not available" and row(html, "EMA 20 · 1D") == "Not available"
-    assert not any(n.startswith("Price %") for n in _re.findall(r'<span class="mn">([^<]+)</span>', html))
-    assert '<div class="clist dlist" data-period="24h">' in html
-    #: THE HOURLY FACTS PASS, every period
-    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
-        "price_change": {"1h": "-0.4", "4h": "0", "24h": "5", "7d": "-5.6"}, "rsi": {"1D": "63.46", "4h": "40"},
-        "adx": {"1D": "21.2"}, "volume_x": {"24h": "1.4", "7d": "1.2"}, "volume_usd": {"7d": "20500000"},
-        "spot_cvd": {"24h": "1200000"}, "spot_cvd_pct": {"24h": "3.04"},
-        "cvd_perps": {"24h": "-332400000"}, "cvd_perps_pct": {"24h": "-2.6"}}}}))
-    html = panel()
-    band = text(html.split('<div class="dband"')[1].split("</div>")[0])
-    assert band.split(">", 1)[1].strip() == "1h −0.4% 4h 0.0% 24h +5.0% 7d −5.6%"
-    assert row(html, "Volume vs usual · 24h", "24h") == "1.4×" and row(html, "Volume Perps $ · 7d", "7d") == "$20.5M"
-    #: RSI AND ADX ON EACH UNIT READ, in Price's detail
-    assert row(html, "RSI 14") == "4H 40.0 1D 63.5" and row(html, "ADX 14") == "1D 21.2"
-    #: SPOT AND PERPS ONE UNDER THE OTHER, each its share of its own venue's volume (§1.2)
-    assert row(html, "CVD Spot $ · 24h", "24h") == "+3.0% of vol. +$1.2M"
-    assert row(html, "CVD Perps $ · 24h", "24h") == "−2.6% of vol. −$332.4M"
-    assert html.index("CVD Spot $") < html.index("CVD Perps $")
-    #: THE QUESTIONS IN THEIR FIXED ORDER; the ⓘ only for Positioning's warning, with a crypto's common readings
-    assert _re.findall(r'<details class="dq" data-q="(\w+)">', html) == [
-        "price", "activity", "positioning", "pressure", "volatility", "book"]
-    assert html.count('class="dfi"') == 1
-    sheet = html.split('<template id="oidat-positioning"')[1].split("</template>")[0]
-    assert "who opens or closes" in sheet and "Common readings" in sheet and "Price down, open interest up" in sheet
-    assert "hourly data to" in text(html)
-    #: A FACTS PASS OLDER THAN ITS TWO HOURS: its values absent, and no hour said for them (independent review)
-    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 3 * 3_600_000, "markets": {"AVAX": {
-        "rsi": {"1D": "63.46"}}}}))
-    stale = panel()
-    assert "63.5" not in text(stale) and "hourly data to" not in text(stale) and "Updated" in text(stale)
-    #: MARKETS' TIMEFRAME OPENS IT, never written by it
-    from openinterests.app import columns
-    columns.save_scope(s.root, {"tf": "4h", "types": [], "where": []}, at_ms=s.now_ms())
-    assert '<div class="clist dlist" data-period="4h">' in panel()
-
 
 # -- in a real browser -----------------------------------------------------------------------------------------------
 
@@ -209,7 +131,7 @@ class Served:
                     return self._send(200, {"ok": True, **_cl.load(s.root)})
                 if u.path == "/api/asset/pane":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
-                    return self._send(200, desk.asset_pane(q.get("coin"), q.get("from")))
+                    return self._send(200, desk.asset_pane(q.get("coin"), q.get("p")))
                 if u.path == "/api/markets/facts":
                     return self._send(200, desk.markets_facts())
                 if u.path == "/api/account/part":                   # a common page's account part, as the desk's route
@@ -240,6 +162,8 @@ class Served:
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
                 if self.path == "/api/asset/leave":
                     return self._send(200, desk.leave(body.get("coin"), body.get("base")))
+                if self.path == "/api/asset/tool":                  # the Long / Short Position tool's size (lot 4)
+                    return self._send(200, desk.tool_size(body.get("coin"), body))
                 if self.path == "/api/asset/place":
                     return self._send(200, desk.place(body.get("coin"), body.get("quote")))
                 if self.path == "/api/asset/approve":
@@ -509,7 +433,6 @@ def test_the_minute_s_render_holds_a_manual_trade_cancelled_before_its_fill(tmp_
     assert "markets/index.html" in files and s.desk.asset("AVAX")["panel"] == "prepare"
 
 
-
 def test_a_strategy_s_proposal_is_not_presented_on_its_asset_s_page(tmp_path, sdk_types):
     """ONLY THE MANUAL TRADES ARE PRESENTED (Vincent, 2026-11-03: « arrêter de présenter les trades de stratégies, on
     affiche que les trades manuels »): a market a strategy proposes on shows the manual preparation, and Review order
@@ -600,14 +523,10 @@ def test_a_kept_file_without_volume_still_loads(tmp_path):
 
 def test_a_preparation_or_a_manual_trade_awaiting_confirm_is_never_tagged(tmp_path, sdk_types):
     """Vincent, 2026-11-03: « pourquoi c'est marqué Manual […] Je ne veux pas qu'on marque ce genre de choses qui ne
-    servent à rien » — no « Manual » on Markets nor on the asset page's list, prepared or approved."""
+    servent à rien » — no « Manual » on Markets, prepared or approved (the asset page's list retired, framing 88)."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
-    left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
-    assert ">Manual<" not in left
     assert s.desk.approve_asset("AVAX")["ok"]
-    left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
-    assert ">Manual<" not in left
     from openinterests.app import pages
     files = pages.render_live(s.root, [], rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
     assert ">Manual<" not in files["markets/index.html"]
@@ -904,12 +823,13 @@ def test_a_market_has_no_entry_line(tmp_path, sdk_types):
 
 def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     """Vincent, 2026-11-05: « je n'ai jamais validé ou demandé d'enlever les onglets Position et Orders ». The tabs stay
-    as validated at UX-M2 — Positions · Orders · History · Data since framing 74 (lot 1), a count beside a tab that holds something, the trade's
+    as validated at UX-M2 — Positions · Orders · History since framing 74 (lot 1), Market data first on a narrow screen
+    since framing 88 (lot 2), a count beside a tab that holds something, the trade's
     tab open — beside the trade block."""
     s = scene(tmp_path)
     page = s.desk.asset_page("avax")
-    #: POSITIONS FIRST, DATA LAST (framing 74, lot 1)
-    assert re.findall(r'<button type="button" data-tab="(\w+)"', page) == ["Positions", "Orders", "History", "Data"]
+    #: POSITIONS FIRST (framing 74, lot 1); MARKET DATA'S TAB, SHOWN ON A NARROW SCREEN ONLY (framing 88, lot 2)
+    assert re.findall(r'<button type="button" data-tab="([\w ]+)"', page) == ["Market data", "Positions", "Orders", "History"]
     _confirmed(s)
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])

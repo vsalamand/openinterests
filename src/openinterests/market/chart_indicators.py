@@ -1,0 +1,342 @@
+"""THE CHART'S INDICATORS OF FRAMING 88, LOT 3 (the asset page for deciding a trade; the mock-ups Vincent validated on
+2026-12-07, planche v20): Volume profile visible range, Session volume profile, TPO, Key levels and the Relative
+Strength Index, each under « Indicators », off by default, each with its legend line (show / hide, settings, remove).
+
+TradingView's standard (« inspire-toi de TradingView, Kiyotaka notamment. Ne réinvente pas la roue »):
+- A PROFILE is computed on a finer unit than the chart's: the finest Hyperliquid serves whose candles, from the range's
+  start to now, stay under 5,000 (Hyperliquid serves the 5,000 most recent of each unit). 24 rows; each fine candle's
+  volume spread evenly between its low and its high, Up when it closes at or over its open; the POC the fullest row, the
+  value area grown from it, row by row towards the fuller side, until it holds 70 % of the volume.
+- THE TPO counts the 30-minute periods (A to Z, then a to v) that traded at each row, one session per UTC day; its row
+  a round step near a 24th of the visible range; the Initial Balance its first 60 minutes.
+- KEY LEVELS: yesterday's and last week's highs and lows from the key-level matrix (`levels.key_levels`, served by
+  `/api/strategies/assisted`) and the POC, VAH and VAL of the last five days' profile; at most three on each side of the
+  Mark; two within 0.3 % of the Mark one level, its names joined, its line thicker (confluence).
+- RSI 14 on closes (Wilder), in its own pane under the chart, the 30 to 70 band filled, 70, 50 and 30 dashed.
+
+A4 (framing 88, §6 bis): a profile reads the very candles' source the chart shows (the same network, the same path,
+`c.oiNet`); the candle still forming is left out; a read that is empty or refused says « Not available », one that does
+not reach the range's start says the range it covers (« From 3 Dec 14:05 ») — never a profile presented as complete.
+
+NOTHING OFF COSTS (framing 88, §9, Vincent's constraint « ultra rapide »): no read and no computation for an indicator
+that is off; the chart attaches nothing while none is on. The code rides in the chart's library (`chart.library`),
+which every asset page already loads."""
+from __future__ import annotations
+
+ROWS = 24
+VALUE_AREA = 0.70
+#: the most candles Hyperliquid serves of one unit (`candleSnapshot`)
+FINE_MAX = 5000
+CONFLUENCE = 0.003
+KEYS_EACH_SIDE = 3
+TPO_PERIOD_S = 1800
+#: Hyperliquid's units a profile reads, finest first (its `candleSnapshot` intervals; 3m left out, as framing 88 §4 reads
+#: TradingView's rule: five days of 1h candles take 5-minute ones, 1,440)
+UNITS = (("1m", 60), ("5m", 300), ("15m", 900), ("30m", 1800), ("1h", 3600), ("2h", 7200),
+         ("4h", 14400), ("8h", 28800), ("12h", 43200), ("1d", 86400), ("1w", 604800))
+#: THE MENU AND THE LEGEND (the mock-ups' `IND`): key, TradingView's name, the legend's short name and inputs, settings
+MENU = (("vr", "Volume profile visible range", "VRVP", "24 Up/Down 70",
+         "Rows 24 · Volume Up/Down · Value area 70% · Width 30%"),
+        ("svp", "Session volume profile", "SVP", "24 Up/Down 70",
+         "Session UTC day · Rows 24 · Volume Up/Down · Value area 70%"),
+        ("tpo", "TPO", "TPO", "30m 70", "Session UTC day · Period 30m · Value area 70% · Initial balance 60m"),
+        ("kl", "Key levels", "Key levels", "5D",
+         "Previous day and week high and low, POC, VAH, VAL 5D · Confluence 0.3% · 3 above and 3 below the Mark"),
+        ("rsi", "Relative Strength Index", "RSI", "14 close", "Length 14 · Source close · Levels 70, 50, 30"))
+
+
+def _js_list(xs) -> str:
+    import json
+    return json.dumps([list(x) for x in xs], ensure_ascii=False)
+
+
+IND_JS = r"""
+var OI_IV = %(units)s, OI_I3 = %(menu)s, OI_ROWS = %(rows)d, OI_VA = %(va)s, OI_FINE_N = %(fine)d, OI_CONF = %(conf)s,
+    OI_KEYS_N = %(keys)d, OI_TPO_S = %(tpo)d, OI_DAY = 86400, OI_I3S = null,
+    OI_HL3 = {main: "https://api.hyperliquid.xyz/info", test: "https://api.hyperliquid-testnet.xyz/info"},
+    OI_L48 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuv";
+function oiFine(fromS, nowS, unitS) {
+  var u = OI_IV.filter(function (x) { return x[1] <= unitS; });
+  for (var i = 0; i < u.length; i++) if ((nowS - fromS) / u[i][1] <= OI_FINE_N) return u[i];
+  return u[u.length - 1] || OI_IV[0];
+}
+function oiPoc(tot) { var mid = (tot.length - 1) / 2, pi = 0;
+  tot.forEach(function (v, i) { if (v > tot[pi] || (v === tot[pi] && Math.abs(i - mid) < Math.abs(pi - mid))) pi = i; });
+  return pi; }
+function oiValueArea(tot, pi, va) {
+  var sum = tot.reduce(function (a, x) { return a + x; }, 0), got = tot[pi], a = pi, z = pi;
+  while (got < sum * va && (a > 0 || z < tot.length - 1)) {
+    var up = z < tot.length - 1 ? tot[z + 1] : -1, dn = a > 0 ? tot[a - 1] : -1;
+    if (up >= dn) { z++; got += up; } else { a--; got += dn; } }
+  return [a, z]; }
+function oiProfile(cs, rows) {
+  rows = rows || OI_ROWS;
+  var lo = Infinity, hi = -Infinity, up = [], dn = [], i;
+  cs.forEach(function (k) { lo = Math.min(lo, k.l); hi = Math.max(hi, k.h); });
+  if (!(hi > lo)) return null;
+  var st = (hi - lo) / rows;
+  for (i = 0; i < rows; i++) { up.push(0); dn.push(0); }
+  cs.forEach(function (k) { var v = +k.v, b = k.c >= k.o ? up : dn; if (!(v > 0)) return;
+    var r0 = Math.min(rows - 1, Math.floor((k.l - lo) / st)), r1 = Math.min(rows - 1, Math.floor((k.h - lo) / st));
+    if (r0 === r1) { b[r0] += v; return; }
+    for (var r = r0; r <= r1; r++) { var a = Math.max(k.l, lo + r * st), z = Math.min(k.h, lo + (r + 1) * st);
+      if (z > a) b[r] += v * (z - a) / (k.h - k.l); } });
+  var tot = up.map(function (u, j) { return u + dn[j]; });
+  if (!(tot.reduce(function (a, x) { return a + x; }, 0) > 0)) return null;
+  var pi = oiPoc(tot), va = oiValueArea(tot, pi, OI_VA);
+  return {lo: lo, hi: hi, st: st, up: up, dn: dn, tot: tot, pi: pi, ai: va[0], zi: va[1],
+          poc: lo + (pi + .5) * st, vah: lo + (va[1] + 1) * st, val: lo + va[0] * st}; }
+function oiNice(x) { var e = Math.pow(10, Math.floor(Math.log10(x))), m = x / e;
+  return (m >= 5 ? 5 : m >= 2.5 ? 2.5 : m >= 2 ? 2 : 1) * e; }
+function oiTpo(cs, start, row) {
+  var per = [], lo = Infinity, hi = -Infinity;
+  cs.forEach(function (k) { var j = Math.floor((k.t - start) / OI_TPO_S); if (j < 0) return;
+    var q = per[j] || (per[j] = [Infinity, -Infinity]); q[0] = Math.min(q[0], k.l); q[1] = Math.max(q[1], k.h);
+    lo = Math.min(lo, k.l); hi = Math.max(hi, k.h); });
+  if (!(hi >= lo)) return null;
+  function ix(x) { return Math.floor(x / row + 1e-9); }
+  var r0 = ix(lo), p = [], i;
+  for (i = ix(hi) - r0; i >= 0; i--) p.push([]);
+  per.forEach(function (q, j) { for (var r = ix(q[0]); r <= ix(q[1]); r++) p[r - r0].push(j); });
+  var tot = p.map(function (r) { return r.length; }), pi = oiPoc(tot), va = oiValueArea(tot, pi, OI_VA), b = per[1] || per[0];
+  return {r0: r0 * row, row: row, p: p, tot: tot, pi: pi, ai: va[0], zi: va[1], poc: (r0 + pi + .5) * row,
+          vah: (r0 + va[1] + 1) * row, val: (r0 + va[0]) * row,
+          ib: per[0] ? [Math.min(per[0][0], b[0]), Math.max(per[0][1], b[1])] : null}; }
+function oiKeyLevels(src, mark, conf, n) {
+  //: A GROUP UNDER 0.3 %% OF THE MARK FROM ITS FIRST PRICE, never chained; its level a real price, the one of its sources
+  //: nearest the Mark, which sets its side; a level on the Mark a resistance (review of eaa9ed4d: the mean moved a
+  //: level across the Mark, and one equal to it vanished)
+  var g = [];
+  src.filter(function (x) { return x && isFinite(x.price) && x.price > 0; }).sort(function (a, b) { return a.price - b.price; })
+    .forEach(function (x) { var q = g[g.length - 1];
+      if (q && Math.abs(x.price - q.ps[0]) / mark < conf) { q.ps.push(x.price); q.names.push(x.name); }
+      else g.push({ps: [x.price], names: [x.name]}); });
+  var lv = g.map(function (q) { return {price: q.ps.reduce(function (a, x) { return Math.abs(x - mark) < Math.abs(a - mark) ? x : a; }),
+                                        names: q.names, conf: q.names.length > 1}; });
+  return {above: lv.filter(function (l) { return l.price >= mark; }).slice(0, n),
+          below: lv.filter(function (l) { return l.price < mark; }).reverse().slice(0, n)}; }
+function oiSessions(cs, sec) {
+  var by = {};
+  cs.forEach(function (k) { var d = Math.floor(k.t / OI_DAY) * OI_DAY; (by[d] = by[d] || []).push(k); });
+  return Object.keys(by).map(Number).sort(function (a, b) { return a - b; })
+    .filter(function (d) { return by[d][0].t < d + sec; }).map(function (d) { return {start: d, cs: by[d]}; }); }
+function oiFrom(cs, fromS, sec) { return !cs || !cs.length ? null : cs[0].t >= fromS + sec ? cs[0].t : fromS; }
+var OI_FINE3 = {};
+function oiFineRead(c, iv, fromS) {
+  var info = OI_HL3[c.oiNet === "test" ? "test" : "main"], key = info + "|" + c.oiP.coin + "|" + iv[0], k = OI_FINE3[key],
+      now = Date.now();
+  if (k && k.from <= fromS && now - k.at < 60000) return k.p;
+  oiCandleSpend(oiCandleWeight(Math.ceil((now / 1000 - fromS) / iv[1])));
+  var p = fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({type: "candleSnapshot", req: {coin: c.oiP.coin, interval: iv[0], startTime: Math.floor(fromS) * 1000, endTime: now}})})
+    .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
+    .then(function (cs) { if (!Array.isArray(cs)) throw 0; var t1 = Date.now() / 1000;
+      return cs.map(function (q) { return {t: Math.floor(q.t / 1000), o: +q.o, h: +q.h, l: +q.l, c: +q.c, v: +q.v}; })
+        .filter(function (q) { return q.t + iv[1] <= t1; }); });
+  OI_FINE3[key] = {from: fromS, at: now, p: p};
+  p.catch(function () { if (OI_FINE3[key] && OI_FINE3[key].p === p) delete OI_FINE3[key]; });
+  return p; }
+function oiI3Get(n) { try { var k = JSON.parse(localStorage.getItem(n)); if (k && typeof k === "object") return k; } catch (e) {} return {}; }
+function oiI3Put(n, o) { try { localStorage.setItem(n, JSON.stringify(o)); } catch (e) {} }
+function oiI3On() { return oiI3Get("oi.ind3"); }
+function oiI3Hid() { return oiI3Get("oi.ind3h"); }
+function oiI3Count() { var on = oiI3On(); return OI_I3.filter(function (x) { return on[x[0]]; }).length; }
+function OiPrim(paint) { this.paint = paint; }
+OiPrim.prototype.attached = function (a) { this.a = a; };
+OiPrim.prototype.detached = function () { this.a = null; };
+OiPrim.prototype.paneViews = function () { var me = this; return [{zOrder: function () { return "bottom"; },
+  renderer: function () { return {draw: function (t) { if (me.a) t.useMediaCoordinateSpace(function (sc) {
+    me.paint(sc.context, sc.mediaSize.width, me.a); }); }}; }}]; };
+function oiX(c, t) {
+  var d = c.oiSeries.data(), n = d.length, ts = c.timeScale(), sec = c.oiP.tf_s || 14400, lo = 0, hi = n - 1;
+  if (!n) return null;
+  while (lo < hi) { var m = (lo + hi + 1) >> 1; if (d[m].time <= t) lo = m; else hi = m - 1; }
+  var x = ts.logicalToCoordinate(lo + (t - d[lo].time) / sec);
+  return x === null ? null : x - ts.options().barSpacing / 2; }
+function oiI3Draw(c, g, W) {
+  var s = c.oiSeries, on = oiI3On(), hid = oiI3Hid(), st = c.oiI3 || {};
+  function y(p) { return s.priceToCoordinate(p); }
+  function line(x0, x1, yy, col, dash) { if (yy === null) return; g.save(); g.strokeStyle = col; g.lineWidth = 1;
+    g.setLineDash(dash || []); g.beginPath(); g.moveTo(x0, Math.round(yy) + .5); g.lineTo(x1, Math.round(yy) + .5); g.stroke(); g.restore(); }
+  function rows(p, x0, wmax, right) { var mx = Math.max.apply(null, p.tot);
+    p.tot.forEach(function (t, i) { var a = y(p.lo + (i + 1) * p.st), b = y(p.lo + i * p.st); if (!t || a === null || b === null) return;
+      var wd = t / mx * wmax, va = i >= p.ai && i <= p.zi, h = Math.max(1, b - a - 1), wu = wd * p.up[i] / t, x = right ? x0 - wd : x0;
+      g.fillStyle = "rgba(21,146,230," + (va ? .6 : .3) + ")"; g.fillRect(x, a + .5, wu, h);
+      g.fillStyle = "rgba(251,193,35," + (va ? .6 : .3) + ")"; g.fillRect(x + wu, a + .5, wd - wu, h); }); }
+  c.oiDrawn = {};
+  if (on.svp && !hid.svp && st.svp && st.svp.ss) st.svp.ss.forEach(function (x) {
+    var x0 = oiX(c, x.start), x1 = oiX(c, x.start + OI_DAY); if (x0 === null || x1 === null || !x.p) return;
+    rows(x.p, x0, (x1 - x0) * .7, false);
+    line(x0, x1, y(x.p.poc), "#FF0000"); line(x0, x1, y(x.p.vah), "#B0B0B0", [4, 3]); line(x0, x1, y(x.p.val), "#B0B0B0", [4, 3]); });
+  if (on.tpo && !hid.tpo && st.tpo && st.tpo.ss) { var put = [];
+    g.font = "600 9px 'IBM Plex Sans',system-ui,sans-serif"; g.textAlign = "right";
+    st.tpo.ss.slice(W < 600 ? -2 : 0).forEach(function (x) { var T = x.p, x0 = oiX(c, x.start), x1 = oiX(c, x.start + OI_DAY); if (x0 === null || x1 === null || !T) return;
+      x0 += 3; var mx = Math.max.apply(null, T.tot), cell = Math.min(9, Math.max(1, (x1 - x0 - 3) / mx)), rh = y(T.r0) - y(T.r0 + T.row),
+        big = rh >= 10 && cell >= 6.5;
+      T.p.forEach(function (r, j) { var top = y(T.r0 + (j + 1) * T.row), va = j >= T.ai && j <= T.zi,
+          col = j === T.pi ? "242,242,240" : va ? "21,146,230" : "128,128,128", op = j === T.pi ? .7 : va ? .35 : .3;
+        r.forEach(function (pi, k) { var xx = x0 + k * cell;
+          if (big) { g.save(); g.textAlign = "center"; g.font = Math.min(10, rh - 1).toFixed(0) + "px 'IBM Plex Mono',monospace";
+            g.fillStyle = "rgb(" + col + ")"; g.fillText(OI_L48[pi] || "", xx + cell / 2, top + rh / 2 + 3.5); g.restore(); }
+          else { g.fillStyle = "rgba(" + col + "," + op + ")"; g.fillRect(xx, top + .5, Math.max(1, cell - 1), Math.max(1, rh - 1)); } }); });
+      line(x0, x1 - 3, y(T.vah), "#B0B0B0", [4, 3]); line(x0, x1 - 3, y(T.val), "#B0B0B0", [4, 3]);
+      if (T.ib) { g.fillStyle = "#26A69A"; g.fillRect(x0 - 3, y(T.ib[1]), 2, Math.max(1, y(T.ib[0]) - y(T.ib[1]))); }
+      [["POC", T.poc, "#F2F2F0"], ["VAH", T.vah, "#B0B0B0"], ["VAL", T.val, "#B0B0B0"]].forEach(function (l) {
+        var yy = y(l[1]), bx = [x0 - 28, yy - 6, x0 - 4, yy + 6];
+        if (yy === null || put.some(function (b) { return b[0] < bx[2] && bx[0] < b[2] && b[1] < bx[3] && bx[1] < b[3]; })) return;
+        put.push(bx); g.lineWidth = 3; g.strokeStyle = "#0b0e13"; g.strokeText(l[0], x0 - 4, yy + 3); g.fillStyle = l[2]; g.fillText(l[0], x0 - 4, yy + 3); }); }); }
+  if (on.vr && !hid.vr && st.vr && st.vr.p) { var v = st.vr.p;
+    rows(v, W, W * .3, true);
+    c.oiDrawn.vr = {poc: y(v.poc), vah: y(v.vah), val: y(v.val)};
+    line(0, W, y(v.poc), "#FF0000"); line(0, W, y(v.vah), "#B0B0B0", [4, 3]); line(0, W, y(v.val), "#B0B0B0", [4, 3]); } }
+function oiI3Paint(c) { if (c.oiI3P && c.oiI3P.a) c.oiI3P.a.requestUpdate(); }
+function oiI3Lines(c) {
+  var s = c.oiSeries, on = oiI3On(), hid = oiI3Hid(), st = c.oiI3 || {};
+  (c.oiI3L || []).forEach(function (l) { try { s.removePriceLine(l); } catch (e) {} });
+  c.oiI3L = [];
+  function add(o) { c.oiI3L.push(s.createPriceLine(Object.assign({lineWidth: 1, lineStyle: 0, axisLabelVisible: true}, o))); }
+  var v = on.vr && !hid.vr && st.vr && st.vr.p, k = on.kl && !hid.kl && st.kl && st.kl.lv;
+  if (v) [["POC", v.poc, "#FF0000", "#FFFFFF"], ["VAH", v.vah, "#2A3038", "#C9D1D9"], ["VAL", v.val, "#2A3038", "#C9D1D9"]].forEach(function (l) {
+    add({price: l[1], color: "rgba(0,0,0,0)", lineVisible: false, title: l[0], axisLabelColor: l[2], axisLabelTextColor: l[3]}); });
+  if (k) k.above.concat(k.below).forEach(function (l) {
+    add({price: l.price, color: "#9598A1", lineWidth: l.conf ? 3 : 1, title: l.names.join(" · "), axisLabelColor: "#363A45",
+         axisLabelTextColor: "#D1D4DC"}); });
+  var el = c.oiEl, na = el && el.querySelector(".pna"), say = !!(on.vr && !hid.vr && st.vr && st.vr.na);
+  if (el && say && !na) { na = document.createElement("span"); na.className = "pna"; na.textContent = "Not available"; el.appendChild(na); }
+  if (na) na.hidden = !say;
+  oiI3Paint(c); }
+function oiWhen(t) { var d = new Date(t * 1000);
+  return d.getUTCDate() + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[d.getUTCMonth()] + " "
+    + ("0" + d.getUTCHours()).slice(-2) + ":" + ("0" + d.getUTCMinutes()).slice(-2); }
+var OI_EYE = '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"></path><circle cx="12" cy="12" r="2.8"></circle>',
+    OI_GEAR = '<circle cx="12" cy="12" r="3"></circle><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"></path>';
+function oiI3Btns(x, off) { function b(a, lab, p) { return '<button type="button" data-i3="' + a + '" data-k="' + x[0] + '" aria-label="' + lab
+    + '" title="' + lab + '"' + (a === "eye" ? ' aria-pressed="' + !off + '"' : "") + '><svg viewBox="0 0 24 24" aria-hidden="true">' + p + "</svg></button>"; }
+  return b("eye", (off ? "Show " : "Hide ") + x[1], OI_EYE + (off ? '<path d="M4 4l16 16"></path>' : "")) + b("set", "Settings · " + x[1], OI_GEAR)
+    + b("x", "Remove " + x[1], '<path d="M6 6l12 12M18 6L6 18"></path>'); }
+function oiI3Note(q) { return !q ? "" : q.na ? "Not available" : q.at > q.from ? "From " + oiWhen(q.at) : ""; }
+function oiI3Line(x, q, off, extra) { var n = oiI3Note(q);
+  return '<div class="ilg' + (off ? " off" : "") + '"><span>' + x[2] + "</span><em>" + x[3] + "</em>" + (extra || "")
+    + (n ? '<em class="na">' + n + "</em>" : "") + oiI3Btns(x, off) + "</div>" + (OI_I3S === x[0] ? '<div class="iset">' + x[4] + "</div>" : ""); }
+function oiI3Legend() {
+  var box = document.getElementById("oiind3l"); if (!box) return;
+  var on = oiI3On(), hid = oiI3Hid(), c = (document.getElementById("oichart") || {}).oiChart, st = (c && c.oiI3) || {};
+  box.innerHTML = OI_I3.filter(function (x) { return on[x[0]] && x[0] !== "rsi"; }).map(function (x) {
+    return oiI3Line(x, st[x[0]], !!hid[x[0]]); }).join(""); }
+function oiRsi(cl) { var n = 14, g = 0, l = 0, out = [], i; if (cl.length <= n) return out;
+  for (i = 1; i <= n; i++) { var d = cl[i] - cl[i - 1]; g += Math.max(d, 0); l += Math.max(-d, 0); } g /= n; l /= n;
+  out.push(l === 0 ? 100 : 100 - 100 / (1 + g / l));
+  for (i = n + 1; i < cl.length; i++) { var m = cl[i] - cl[i - 1]; g = (g * (n - 1) + Math.max(m, 0)) / n; l = (l * (n - 1) + Math.max(-m, 0)) / n;
+    out.push(l === 0 ? 100 : 100 - 100 / (1 + g / l)); }
+  return out; }
+function oiI3RsiLeg(c, v) {
+  var el = c.oiEl; if (!el || !c.oiRsi) return;
+  var lg = el.querySelector(".rlg"), x = OI_I3.filter(function (q) { return q[0] === "rsi"; })[0];
+  if (!lg) { lg = document.createElement("div"); lg.className = "ohlc rlg"; el.appendChild(lg); }
+  var h = 0; try { h = c.panes()[0].getHeight(); } catch (e) {}
+  lg.style.top = (h + 6) + "px";
+  var val = v === null || v === undefined ? c.oiRsiLast : v;
+  lg.innerHTML = oiI3Line(x, null, !!oiI3Hid().rsi, val === undefined ? "" : '<em class="rv" style="color:#7E57C2">' + val.toFixed(2) + "</em>"); }
+function oiI3RsiData(c) { if (!c.oiRsi) return;
+  var d = c.oiSeries.data(), r = oiRsi(d.map(function (k) { return k.close; }));
+  c.oiRsi.setData(r.map(function (v, i) { return {time: d[i + 14].time, value: v}; }));
+  c.oiRsiLast = r[r.length - 1]; oiI3RsiLeg(c, null); }
+function oiI3Rsi(c, on) {
+  if (!on) { if (c.oiRsi) { try { c.removeSeries(c.oiRsi); } catch (e) {} c.oiRsi = null; try { if (c.panes().length > 1) c.removePane(1); } catch (e) {} }
+    var l0 = c.oiEl && c.oiEl.querySelector(".rlg"); if (l0) l0.remove(); return; }
+  if (!c.oiRsi) {
+    //: ITS SCALE UNWRITTEN (the chart's one price format, $ and three decimals, would write « $70.000 »): its value in the
+    //: legend, 70, 50 and 30 its dashed lines
+    c.oiRsi = c.addSeries(LightweightCharts.LineSeries, {color: "#7E57C2", lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false,
+      lastValueVisible: false, autoscaleInfoProvider: function (o) { var r = o();
+        return {priceRange: {minValue: Math.min(30, r ? r.priceRange.minValue : 30), maxValue: Math.max(70, r ? r.priceRange.maxValue : 70)}}; }}, 1);
+    [70, 50, 30].forEach(function (v) { c.oiRsi.createPriceLine({price: v, color: "#787B86", lineWidth: 1, lineStyle: 2, axisLabelVisible: false}); });
+    try { c.oiRsi.priceScale().applyOptions({textColor: "rgba(0,0,0,0)", ticksVisible: false}); } catch (e) {}
+    c.oiRsi.attachPrimitive(new OiPrim(function (g, W, a) { var t = a.series.priceToCoordinate(70), b = a.series.priceToCoordinate(30);
+      if (t !== null && b !== null) { g.fillStyle = "rgba(126,87,194,.1)"; g.fillRect(0, t, W, b - t); } }));
+    try { c.panes()[1].setHeight(Math.round((c.oiEl.clientHeight || 400) * .24)); } catch (e) {}
+    c.subscribeCrosshairMove(function (q) { var p = q && q.seriesData && c.oiRsi && q.seriesData.get(c.oiRsi);
+      oiI3RsiLeg(c, p ? p.value : null); }); }
+  c.oiRsi.applyOptions({visible: !oiI3Hid().rsi});
+  oiI3RsiData(c);
+  requestAnimationFrame(function () { oiI3RsiLeg(c, null); }); }
+function oiAssisted3(b) {
+  return fetch("/api/strategies/assisted", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
+    body: JSON.stringify(b)}).then(function (r) { if (!r.ok) throw r.status; return r.json(); })
+    .then(function (j) { return j && typeof j.wait === "number" ? new Promise(function (ok) {
+      setTimeout(ok, 1000 * Math.min(60, Math.max(1, j.wait))); }).then(function () { return oiAssisted3(b); }) : j; }); }
+function oiI3Keys(c) {
+  var now = Date.now() / 1000, from = now - 5 * OI_DAY, my = c.oiI3K = (c.oiI3K || 0) + 1;
+  var srv = oiAssisted3({coin: c.oiP.coin, key_levels: 1}).then(function (j) {
+    return ((j && j.key_levels) || []).map(function (x) { return {name: x.name, price: +x.price}; }); }).catch(function () { return []; });
+  var five = oiFineRead(c, oiFine(from, now, 300), from).then(function (cs) {
+    var p = oiFrom(cs, from, 300) === null ? null : oiProfile(cs);
+    return p ? [{name: "POC 5D", price: p.poc}, {name: "VAH 5D", price: p.vah}, {name: "VAL 5D", price: p.val}] : []; })
+    .catch(function () { return []; });
+  Promise.all([srv, five]).then(function (a) { if (my !== c.oiI3K || !oiI3On().kl) return;
+    var src = a[0].concat(a[1]), d = c.oiSeries.data(), mark = d.length ? d[d.length - 1].close : 0;
+    c.oiI3.kl = src.length && mark ? {lv: oiKeyLevels(src, mark, OI_CONF, OI_KEYS_N)} : {na: 1};
+    oiI3Lines(c); oiI3Legend(); }); }
+function oiI3Range(c) {
+  var on = oiI3On(), st = c.oiI3, my = c.oiI3G = (c.oiI3G || 0) + 1;
+  ["vr", "svp", "tpo"].forEach(function (k) { if (!on[k]) st[k] = null; });
+  var r = c.timeScale().getVisibleRange();
+  if (!r || !(on.vr || on.svp || on.tpo)) { oiI3Lines(c); oiI3Legend(); return; }
+  var now = Date.now() / 1000, unit = c.oiP.tf_s || 14400, from = +r.from, to = +r.to + unit,
+      day = Math.floor(from / OI_DAY) * OI_DAY, start = on.svp || on.tpo ? day : from, iv = oiFine(start, now, unit);
+  function said(k, v) { if (my !== c.oiI3G) return; st[k] = v; oiI3Lines(c); oiI3Legend(); }
+  function sessions(cs, sec, f) { var ss = oiSessions(cs.filter(function (k) { return k.t < to; }), sec);
+    return ss.length ? {ss: ss.map(function (x) { return {start: x.start, p: f(x)}; }), from: day, at: ss[0].start} : {na: 1}; }
+  if (on.vr || on.svp) oiFineRead(c, iv, start).then(function (cs) {
+    if (on.vr) { var xs = cs.filter(function (k) { return k.t >= from - iv[1] && k.t < to; }), at = oiFrom(xs, from, iv[1]),
+        p = at === null ? null : oiProfile(xs);
+      said("vr", p ? {p: p, at: at, from: from} : {na: 1}); }
+    if (on.svp) said("svp", sessions(cs, iv[1], function (x) { return oiProfile(x.cs); }));
+  }, function () { if (on.vr) said("vr", {na: 1}); if (on.svp) said("svp", {na: 1}); });
+  if (on.tpo) { var ivT = iv[1] <= OI_TPO_S ? iv : ["30m", OI_TPO_S], lo = Infinity, hi = -Infinity;
+    c.oiSeries.data().forEach(function (k) { if (k.time >= from && k.time <= +r.to) { lo = Math.min(lo, k.low); hi = Math.max(hi, k.high); } });
+    var row = hi > lo ? oiNice((hi - lo) / OI_ROWS) : 0;
+    oiFineRead(c, ivT, day).then(function (cs) {
+      said("tpo", row ? sessions(cs, ivT[1], function (x) { return oiTpo(x.cs, x.start, row); }) : {na: 1}); },
+      function () { said("tpo", {na: 1}); }); } }
+function oiInd3(c) {
+  var on = oiI3On();
+  if (!oiI3Count() && !c.oiI3P) return;
+  c.oiI3 = c.oiI3 || {};
+  if (!c.oiI3P) {
+    c.oiI3P = new OiPrim(function (g, W) { oiI3Draw(c, g, W); });
+    c.oiSeries.attachPrimitive(c.oiI3P);
+    c.timeScale().subscribeVisibleLogicalRangeChange(function () { var o = oiI3On(); if (!(o.vr || o.svp || o.tpo)) return;
+      clearTimeout(c.oiI3D); c.oiI3D = setTimeout(function () { oiI3Range(c); }, 250); });
+    c.oiI3T = setInterval(function () { if ((window.oiCharts || []).indexOf(c) < 0) return clearInterval(c.oiI3T);
+      //: KEY LEVELS TOO (review of eaa9ed4d: read once per chart, PDH never rolled over at UTC midnight, nor the three
+      //: each side followed the Mark)
+      var o = oiI3On(); if (o.vr || o.svp || o.tpo) oiI3Range(c); if (o.kl) oiI3Keys(c); }, 60000); }
+  oiI3Range(c);
+  if (on.kl) { if (!c.oiI3.kl) oiI3Keys(c); } else c.oiI3.kl = null;
+  oiI3Rsi(c, !!on.rsi);
+  oiI3Lines(c); oiI3Legend(); }
+function oiI3Menu() { var on = oiI3On();
+  function mark(b) { b.setAttribute("aria-pressed", on[b.dataset.k] ? "true" : "false"); }
+  [].forEach.call(document.querySelectorAll('[data-i3="menu"]'), mark);
+  var t = document.getElementById("oiind"); if (t && t.content) [].forEach.call(t.content.querySelectorAll('[data-i3="menu"]'), mark); }
+function oiI3All() { (window.oiCharts || []).forEach(function (c) { if (!c.oiEdges) return; try { oiInd3(c); } catch (e) {}
+  if (c.oiLegend) c.oiLegend(); }); oiI3Legend(); }
+function oiI3Set(k, v) { var on = oiI3On(), h = oiI3Hid();
+  if (v) { on[k] = 1; delete h[k]; oiI3Put("oi.ind3h", h); if (k !== "rsi") { try { localStorage.setItem("oi.lg", "1"); } catch (e) {} } }
+  else delete on[k];
+  oiI3Put("oi.ind3", on); oiI3All(); oiI3Menu(); }
+document.addEventListener("click", function (e) {
+  var b = e.target.closest && e.target.closest("[data-i3]");
+  if (b) { var k = b.dataset.k, a = b.dataset.i3;
+    if (a === "menu") oiI3Set(k, b.getAttribute("aria-pressed") !== "true");
+    else if (a === "x") oiI3Set(k, false);
+    else if (a === "set") { OI_I3S = OI_I3S === k ? null : k; oiI3All(); }
+    else { var h = oiI3Hid(); if (h[k]) delete h[k]; else h[k] = 1; oiI3Put("oi.ind3h", h); oiI3All(); }
+    return; }
+  if (e.target.closest && e.target.closest('.mdc[data-t="rsi"]') && !oiI3On().rsi) oiI3Set("rsi", true); });
+function oiI3Tick(c) { if (c.oiRsi) oiI3RsiData(c); }
+window.oiInd3 = oiInd3; window.oiI3Count = oiI3Count; window.oiI3Legend = oiI3Legend; window.oiI3Tick = oiI3Tick;
+window.oiI3Menu = oiI3Menu; window.oiProfile = oiProfile; window.oiTpo = oiTpo; window.oiFine = oiFine;
+""" % {"units": _js_list(UNITS), "menu": _js_list(MENU), "rows": ROWS, "va": repr(VALUE_AREA), "fine": FINE_MAX,
+       "conf": repr(CONFLUENCE), "keys": KEYS_EACH_SIDE, "tpo": TPO_PERIOD_S}

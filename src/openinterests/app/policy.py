@@ -3,8 +3,7 @@ politique de contenu stricte »), risk A1. The asset's page and Settings carry t
 runs our files ('self') and only the inline scripts WE wrote — never one an injection would add.
 
 Each inline script is allowed by its SHA-256, computed at render, but only when it is ours: one of the page scripts
-written in the code (`_STATIC`, allowed whether or not the page carries it — the Markets column read apart puts its
-scripts in at once, `asset_page.PANE_JS`), or one of the two scripts that carry the render's data, recognised by their
+written in the code (`_STATIC`, allowed whether or not the page carries it), or one of the two scripts that carry the render's data, recognised by their
 whole shape with their data a JSON document — a call of our own function with data, never code. Any other inline
 script, an event handler other than the logo's, a `javascript:` address: refused by the browser. Every other page keeps
 the policy in report only (`scripts/machine/dashboard_server.py`, `FRAMING`)."""
@@ -34,7 +33,7 @@ def _sha(body: str) -> str:
 def _static() -> frozenset:
     from openinterests.app import asset_page, ui
     from openinterests.app import columns, idea_list, markets_filters
-    return frozenset(_sha(s) for s in (asset_page.SCRIPT, asset_page.PANE_JS, markets_filters.SCRIPT, columns.SCRIPT,
+    return frozenset(_sha(s) for s in (asset_page.SCRIPT, markets_filters.SCRIPT, columns.SCRIPT,
                                        columns.PANE_SCRIPT, idea_list.SCRIPT, HANDLER, ui.VISITOR_BODY))
 
 

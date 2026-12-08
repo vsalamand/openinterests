@@ -481,6 +481,55 @@ def dock_decision(f) -> str:
 INDICATORS_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9"></path></svg>')
 
 
+#: THE ASSET PAGE'S CHART BAR AS TRADINGVIEW'S (framing 88, lot 2; Vincent, 2026-12-07 16:38: « barre du graphique
+#: compacte comme celle de TradingView »): the favourite intervals, then the list of every interval Hyperliquid serves
+#: grouped as TradingView's (3D and 1M left out until the opening of their candle is proven, §9 ter, C4); the chart's
+#: types Candles and Line, then the list of the four; then Indicators. (label, Hyperliquid's interval, seconds, the
+#: chart's word)
+INTERVALS = (("Minutes", (("1m", "1m", 60, "1m"), ("3m", "3m", 180, "3m"), ("5m", "5m", 300, "5m"),
+                          ("15m", "15m", 900, "15M"), ("30m", "30m", 1800, "30m"))),
+             ("Hours", (("1h", "1h", 3600, "1H"), ("2h", "2h", 7200, "2H"), ("4h", "4h", 14400, "4H"),
+                        ("8h", "8h", 28800, "8H"), ("12h", "12h", 43200, "12H"))),
+             ("Days", (("D", "1d", 86400, "1D"), ("W", "1w", 604800, "1W"))))
+FAVOURITES = ("15m", "1h", "4h", "1d", "1w")
+TF_WORDS = {"1m": "1 minute", "3m": "3 minutes", "5m": "5 minutes", "15m": "15 minutes", "30m": "30 minutes",
+            "1h": "1 hour", "2h": "2 hours", "4h": "4 hours", "8h": "8 hours", "12h": "12 hours", "1d": "1 day",
+            "1w": "1 week"}
+CHART_TYPES = (("candles", "Candles", '<path d="M8 3.5v3.5M8 17v3.5M16 3v4M16 15v4"></path><rect x="6" y="7" width="4" '
+                'height="10" rx=".6"></rect><rect x="14" y="7" width="4" height="8" rx=".6"></rect>'),
+               ("bars", "Bars", '<path d="M8 4v16M5 8h3M8 16h3M16 5v13M13 14h3M16 8h3"></path>'),
+               ("line", "Line", '<path d="M3.5 17l5-6 4 3.5 8-9"></path>'),
+               ("area", "Area", '<path d="M3.5 20.5v-3.5l5-6 4 3.5 8-9v15z" fill="currentColor" fill-opacity=".25" '
+                'stroke="none"></path><path d="M3.5 17l5-6 4 3.5 8-9"></path>'))
+CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
+
+
+def _icon(path: str) -> str:
+    return f'<svg class="cti" viewBox="0 0 24 24" aria-hidden="true">{path}</svg>'
+
+
+def tv_bar() -> str:
+    """The asset page's chart bar (`INTERVALS`, `CHART_TYPES`) and its two lists."""
+    favs = "".join(f'<button type="button" data-tf="{tf}" data-s="{s}" data-w="{w}"{" class=\"on\"" if tf == "4h" else ""}>'
+                   f"{label}</button>" for _g, xs in INTERVALS for label, tf, s, w in xs if tf in FAVOURITES)
+    rows = "".join(f'<div class="tvg">{g}</div>' + "".join(
+        f'<button type="button" class="srow mrow" data-tfl="{tf}" data-s="{s}" data-w="{w}" data-l="{label}">'
+        f'<span>{TF_WORDS[tf]}</span><b class="star{" on" if tf in FAVOURITES else ""}">★</b></button>'
+        for label, tf, s, w in xs) for g, xs in INTERVALS)
+    types = "".join(f'<button type="button" class="srow mrow" data-ct="{k}" aria-pressed="{"true" if k == "candles" else "false"}">'
+                    f'<span>{_icon(i)}{n}</span><b>✓</b></button>' for k, n, i in CHART_TYPES)
+    inline = "".join(f'<button type="button" class="ctb" data-ct="{k}" aria-label="{n}" '
+                     f'aria-pressed="{"true" if k == "candles" else "false"}">{_icon(i)}</button>'
+                     for k, n, i in CHART_TYPES if k in ("candles", "line"))
+    return (f'<div class="tfrow tvb">{chart.switch_bar_of("oitf", favs)}'
+            '<button type="button" class="tvc" data-sheet="oitfl" data-anchor aria-haspopup="dialog" aria-label="Intervals">'
+            f'{CHEV}</button><span class="tvs"></span>{inline}'
+            '<button type="button" class="tvc" data-sheet="oictl" data-anchor aria-haspopup="dialog" aria-label="Chart type">'
+            f'{CHEV}</button><span class="tvs"></span><button type="button" class="indb" data-sheet="oiind" data-anchor '
+            f'aria-haspopup="dialog">{INDICATORS_ICON}Indicators</button></div>'
+            + ui.sheet("oitfl", "", rows) + ui.sheet("oictl", "", types))
+
+
 def chart_html(p) -> str:
     #: THE SPOT CVD PANE under the chart, only with a Binance spot pair (2026-10-14): hidden until the browser reads it
     #: A BLOCK OF ITS HEIGHT UNTIL THEY ARRIVE, never an empty pane (2026-10-14); hidden when they cannot be read
@@ -490,11 +539,20 @@ def chart_html(p) -> str:
     #: 200, the ones drawn named with their value (`chart.SWITCH_JS`, `oiIndOn`)
     bar = chart.switch_bar("oitf")
     if (p or {}).get("indicators"):
-        bar = (f'<div class="tfrow">{bar}<button type="button" class="indb" data-sheet="oiind" data-anchor '
-               f'aria-haspopup="dialog">{INDICATORS_ICON}Indicators</button><span class="indl" id="oiindl"></span></div>'
-               + ui.sheet("oiind", "", "".join(f'<button type="button" class="srow mrow" data-ema="{n}" '
-                                             f'aria-pressed="false"><span style="color:{c}">EMA {n}</span><b>✓</b>'
-                                             '</button>' for n, c in chart.EMA_COLOURS.items())))
+        from openinterests.market import chart_indicators
+        #: AND THOSE OF FRAMING 88, LOT 3 under TradingView's names, after a rule, each off until chosen
+        bar = tv_bar() + ui.sheet("oiind", "", "".join(f'<button type="button" class="srow mrow" data-ema="{n}" '
+                                                       f'aria-pressed="false"><span style="color:{c}">EMA {n}</span><b>✓</b>'
+                                                       '</button>' for n, c in chart.EMA_COLOURS.items())
+                                  + '<i class="msep"></i>' + "".join(
+                                      f'<button type="button" class="srow mrow" data-i3="menu" data-k="{k}" '
+                                      f'aria-pressed="false"><span>{name}</span><b>✓</b></button>'
+                                      for k, name, *_ in chart_indicators.MENU)
+                                  #: AND LOT 4'S LONG / SHORT POSITION TOOL, TradingView's group (Vincent, 2026-12-07, 14:37:
+                                  #: « le point d'entrée, il est dans les indicateurs »)
+                                  + '<i class="msep"></i><div class="mgl">Forecasting and measurement</div>' + "".join(
+                                      f'<button type="button" class="srow mrow" data-tool="{k}"><span>{n} Position</span>'
+                                      '</button>' for k, n in (("long", "Long"), ("short", "Short"))))
     return ('<div class="chartcard">' + bar + '<div class="chartbox" id="oichart"></div>' + cvd
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 

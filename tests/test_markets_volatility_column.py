@@ -8,14 +8,9 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
-from openinterests.app import asset_page
-from openinterests.market import chart
 from openinterests.app import columns, markets_filters
-from openinterests.market import daily_cache
-from openinterests.market import markets_facts as mf
 
 from tests.test_markets_columns import BASES, CAP, FACTS, text
-from tests.test_markets_facts import NOW, Reader, perps_rows, spot_rows
 
 #: THE FACTS PASS'S VOLATILITY: BTC and WIF read, SUI too young (under 50 candles: unknown, nothing written)
 VOL = {"BTC": {"1D": "2.96"}, "WIF": {"1D": "8.96"}}
@@ -73,34 +68,6 @@ def test_a_criterion_in_percent_on_the_daily_candles_whatever_the_bar():
     assert columns.admit(t["BTC"], high) == "failed" and columns.admit(t["SUI"], high) == "unknown"
     assert columns.admit(t["BTC"], dict(high, tf="7d")) == "failed"                         # the Daily's 2.96, at 7d too
     assert columns.clean({"columns": [COL], "scope": scope})["scope"]["where"] == [crit]
-
-
-def _data(f):
-    return text(asset_page.data_tab("WIF", f, oi_total=None, capture=CAP, cvd_pair=None, books=None))
-
-
-def test_data_says_volatility_on_the_day_after_the_flows_before_rsi():
-    t = columns.facts(CAP, BASES, {**EXTRA, "markets": {"WIF": {**EXTRA["markets"]["WIF"], "rsi": {"4h": "61.25"}}}})
-    data = _data(t["WIF"])
-    assert "Volatility · 1D 9.0%" in data
-    #: UNDER THEIR QUESTIONS, in their fixed order (framing 61, §2): Price's RSI, Volatility, then Book & funding's Funding
-    assert data.index("RSI 14") < data.index("Volatility · 1D") < data.index("Funding")
-    assert "Volatility · 1D" not in _data(columns.facts(CAP, BASES, FACTS)["WIF"])           # not read: nothing said
-
-
-def test_markets_and_data_say_the_order_size_s_number(tmp_path):
-    """The facts pass to the screens, end to end: Markets' 1D value and Data's line are `chart.volatility_1d`, the
-    measure the order size reads, on the same kept Daily candles."""
-    read = Reader()
-    mf.run(tmp_path, ["WIF"], now_ms=NOW, read=read, daily_read=daily_cache.reader(tmp_path, read),
-           spot_rows=spot_rows, perps_rows=perps_rows)
-    cap = {"t_ms": NOW, "ctx": {"WIF": CAP["ctx"]["WIF"]}, "prev_day": {}}
-    f = columns.facts(cap, {}, mf.load(tmp_path), now_ms=NOW)["WIF"]
-    size = chart.volatility_1d(tmp_path, "WIF", now_ms=NOW) * 100
-    assert columns.value(f, "volatility", "1D") == size
-    #: its value, after its history's ratio when 90 valid days precede it (Trade Ideas mandate §5.5)
-    assert "Volatility · 1D " + columns.pct(size) in _data(f)
-
 
 
 # -- in a real browser: the script draws what the server wrote, at every timeframe --------------------------------

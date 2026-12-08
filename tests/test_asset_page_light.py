@@ -53,25 +53,6 @@ def _until(p, cond, timeout_ms=10_000) -> bool:
 def _metrics(keys) -> set:
     return {k.split("|", 1)[0] for k in keys}
 
-
-def test_the_page_carries_its_pane_s_metrics_for_every_market_and_where_to_read_the_rest(tmp_path, sdk_types):
-    s = scene(tmp_path)
-    _kept_columns(s.root)                                       # « My columns »: Open interest $ first
-    s.desk.asset_pane("avax", "0")                                   # the column ready, with the page
-    d = _doc(s.desk.asset_page("avax", "0"))
-    full = s.desk.markets_facts()["facts"]
-    cfg = columns.load(s.root)
-    shown = columns.view_columns(cfg)[0]
-    need = {shown["metric"], *(c["metric"] for c in shown.get("where") or []),
-            *(c["metric"] for c in (cfg.get("scope") or {}).get("where") or [])}
-    assert d["full"] == "/api/markets/facts" and set(d["facts"]) == set(full)
-    for coin, f in d["facts"].items():
-        assert _metrics(f["v"]) <= need and _metrics(f["t"]) <= need
-        #: the pane's own figures, exactly the full facts'
-        assert f["v"] == {k: v for k, v in full[coin]["v"].items() if _metrics([k]) <= need}
-        assert {k: f[k] for k in ("u", "type", "name", "px", "sp")} == {k: full[coin][k] for k in ("u", "type", "name", "px", "sp")}
-
-
 def test_markets_page_keeps_every_fact(tmp_path, sdk_types):
     """Markets draws every column and its editor: its facts whole, nothing to read later."""
     s = scene(tmp_path)
@@ -87,32 +68,3 @@ def test_the_desk_serves_markets_facts_whole(tmp_path, sdk_types):
     assert s.desk.markets_facts() == {"facts": per, "late_at": columns.late_at(cap)}
     s.tn.sc.t += 16 * 60
     assert s.desk.markets_facts()["stale"] is True
-
-
-@pytest.mark.render
-@pytest.mark.journey
-def test_gestures_made_while_the_facts_are_read_are_all_done_in_order(tmp_path, sdk_types, browser):
-    """Codex's adversarial review of 2fbbbf11: two gestures while the facts are read — the second, replayed on a button
-    the first drew again, was lost. Each is done in its order, on the pane as it then stands."""
-    s = scene(tmp_path)
-    _kept_columns(s.root)
-    srv = Served(s, tmp_path)
-    try:
-        p = browser.new_page(viewport={"width": 1280, "height": 900})
-        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-
-        def slow(route):
-            import time
-            time.sleep(1.0)
-            route.continue_()
-        p.route(re.compile(r".*/api/markets/facts$"), slow)
-        p.goto(srv.url() + "?from=0")
-        p.wait_for_selector(".lp .row.here")
-        saves = _saves(p)
-        p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click(); document.querySelector('.lp [data-act=\"order\"]').click()")
-        assert _until(p, lambda: len(saves) == 2), saves                          # both gestures saved
-        assert _saved(s, "highest", page=p) == "highest"                          # lowest, then highest again
-        assert p.evaluate("window.oiColumns.config().columns[0].order") == "highest"
-        p.close()
-    finally:
-        srv.server.shutdown()

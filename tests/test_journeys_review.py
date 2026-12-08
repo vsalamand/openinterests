@@ -207,9 +207,13 @@ def test_on_a_phone_the_positions_tab_exists_and_opens(tmp_path, sdk_types, brow
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.goto(srv.url())
         assert p.is_visible('.btabs [data-tab="Positions"]')
-        shown = p.evaluate("[].filter.call(document.querySelectorAll('.bpanel'),function(x){return x.offsetHeight>0;})"
-                           ".map(function(x){return x.dataset.panel;})")
-        assert shown == ["Positions"], (width, shown)
+        js = ("[].filter.call(document.querySelectorAll('.bpanel'),function(x){return x.offsetHeight>0;})"
+              ".map(function(x){return x.dataset.panel;})")
+        if width < 900:
+            #: framing 88, mock-ups v7b validated 2026-12-07: a phone opens on Market data, a position held or not
+            assert p.evaluate(js) == ["Market data"], width
+            p.click('.btabs [data-tab="Positions"]')
+        assert p.evaluate(js) == ["Positions"], width
     srv.server.shutdown()
 
 
@@ -378,19 +382,6 @@ def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_pa
     page = s.desk.asset_page("xyz-gold", None, None, None, str(t - 3_600_000))
     hist = page.split('data-panel="History"')[1].split("</div></div>")[0]
     assert '<span class="td sel s0">' in hist and "+$14.13" in hist and "+1.4R" in hist and "0.5 GOLD" in hist
-
-
-# -- lot 1 of 2026-11-13: the defects of Vincent's feedback -------------------------------------------------------------
-def test_an_asset_s_left_column_starts_with_its_header_no_filter_chip(tmp_path, sdk_types):
-    """Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche car ça casse l'UI. La colonne doit
-    commencer par l'entête de colonne » — its scope still applies, set in Markets."""
-    from tests.test_asset_page import scene
-    sc = scene(tmp_path)
-    sc.desk.asset_pane("avax", "0")                                   # the column ready, with the page
-    page = sc.desk.asset_page("avax", "0")
-    left = page.split('<aside class="lp">', 1)[1].split('<div class="board">', 1)[0]
-    assert 'id="oifilters"' not in page and "lpf" not in left and left.startswith('<div class="gempty" id="oilate"')
-
 
 @pytest.mark.render
 @pytest.mark.journey

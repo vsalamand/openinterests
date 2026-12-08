@@ -84,30 +84,6 @@ def _home(browser, base, width, now, cookie=None):
 def _filled(p):
     p.wait_for_function("() => document.documentElement.dataset.oiPart !== 'wait'")
 
-
-@pytest.mark.parametrize("width", (1280, 400))
-def test_outlook_stocks_opens_the_same_column_on_the_visitors_asset(browser, outlook_site, width):
-    s, base, _, _ = outlook_site
-    p = _home(browser, base, width, s.now_ms())
-    p.locator('.ol9 a[data-u="Stocks"]').click()
-    _filled(p)
-    rows = p.locator('.board [data-col="1"] [data-coin]')
-    assert rows.evaluate_all("rs => rs.map(r => r.dataset.coin).sort()") == ["xyz:NVDA", "xyz:SP500"]
-    if width == 400:
-        assert p.locator(".rd.ph").get_attribute("data-col") == "1"
-    with p.expect_response(lambda r: "/api/asset/pane?" in r.url) as pane:
-        p.locator('.board [data-col="1"] [data-coin="xyz:NVDA"]').click()
-    assert p.url.startswith(base + "/asset/xyz-nvda/")
-    assert pane.value.ok
-    p.wait_for_selector("aside.lp .row.here", state="attached")
-    assert p.locator("aside.lp .ctn").text_content() == "Downtrend · 1D"
-    assert p.locator("aside.lp [data-coin]").evaluate_all(
-        "rs => rs.map(r => r.dataset.coin).sort()") == ["xyz:NVDA", "xyz:SP500"]
-    assert "theme=trend" in p.locator('aside.lp [data-coin="xyz:SP500"]').get_attribute("href")
-    plain = p.request.get(base + "/asset/xyz-nvda/?from=1")
-    assert plain.ok and 'data-pane="/api/asset/pane?coin=xyz-nvda&amp;from=1"' in plain.text()
-
-
 @pytest.mark.parametrize("width", (1280, 400))
 def test_outlook_overall_replaces_the_account_type_only_for_the_visit(browser, outlook_site, width):
     s, base, cookie, original = outlook_site

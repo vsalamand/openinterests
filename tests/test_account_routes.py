@@ -58,6 +58,8 @@ DESK = {
                                      W.MODIFY_PREVIEW_PATH, W.MODIFY_ORDER_PATH, W.MODIFY_STATUS_PATH,
                                      W.MOVE_STATUS_PATH)},
     **{(POST, p): R.OWN for p in (W.LEAVE_PATH, W.PREPARE_PATH)},
+    #: THE LONG / SHORT POSITION TOOL'S SIZE, the account's own ticket's (framing 88, lot 4, B1)
+    (POST, W.TOOL_PATH): R.OWN,
     **{(POST, "/api/" + g): R.TRADER for g in ("approve", "confirm", "reject", "again", "close", "close_confirm",
                                                "close_keep", "move_stop", "move_target", "reduce", "move_confirm",
                                                "move_keep", "cancel", "dismiss", "entry_price", "entry_use",

@@ -503,24 +503,6 @@ def real_rows():
     cap = doc["capture"]
     return columns.facts(cap, doc["bases"], doc["facts"], now_ms=cap["t_ms"])
 
-
-def test_the_words_are_the_data_tab_s_price_line_on_every_row_of_a_real_capture(real_rows):
-    import html
-    import re
-    from openinterests.app import asset_page
-    assert len(real_rows) > 300
-    trended = 0
-    for coin, f in real_rows.items():
-        got = mr.reading(f)
-        line = dict((q, said) for q, said, _rows, _src in asset_page._questions(f, cvd_pair=None, books=None,
-                                                                               coin=coin))["price"]
-        words = html.unescape(re.search(r'<span class="w">(.*?)</span>', line).group(1))
-        l2 = re.search(r'<span class="l2">(.*?)</span>', line)
-        assert (got["words"], got["line2"]) == (words, html.unescape(l2.group(1)) if l2 else ""), coin
-        trended += got["trend_1d"] in ("up", "down")
-    assert trended > 10                                             # not vacuous: real trends read
-
-
 def test_the_outlook_s_counts_sum_to_n_on_a_real_capture(real_rows):
     for universe in columns.TYPES[1:]:
         got = mr.outlook(real_rows, universe)

@@ -51,14 +51,18 @@ def _open(s, tmp_path, browser, width, height, *, path=None, storage=None):  # n
 
 @pytest.mark.parametrize("width,height", ((1280, 800), (400, 800)))
 def test_the_positions_tab_is_first_and_open_while_a_position_is_held(tmp_path, sdk_types, browser, width, height):
-    """Criterion 3 and the inventory (§4.6): Positions · Orders · History · Data; open on a position, in the first
-    screen at 1 280 × 800 without scrolling; shown on a phone (it was hidden there)."""
+    """Criterion 3 and the inventory (§4.6): Positions · Orders · History, Market data first where the column has no
+    room (framing 88, lot 2); open on a position, in the first screen at 1 280 × 800 without scrolling; on a phone the
+    page opens on Market data (mock-up v7b `390-data`), Positions one tap away and shown there."""
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
     srv, p = _open(s, tmp_path, browser, width, height)
     assert p.evaluate("[...document.querySelectorAll('.btabs [data-tab]')].map(b => b.dataset.tab)") == [
-        "Positions", "Orders", "History", "Data"]
+        "Market data", "Positions", "Orders", "History"]
+    if width < 900:
+        assert "on" in p.get_attribute('.btabs [data-tab="Market data"]', "class")
+        p.click('.btabs [data-tab="Positions"]')
     assert p.get_attribute('.btabs [data-tab="Positions"]', "class") == "on"
     assert p.is_visible(f'.bpanel[data-panel="Positions"] {".ptab" if width >= 900 else ".ptabm"}')
     if width >= 900:
