@@ -207,9 +207,13 @@ def test_on_a_phone_the_positions_tab_exists_and_opens(tmp_path, sdk_types, brow
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.goto(srv.url())
         assert p.is_visible('.btabs [data-tab="Positions"]')
-        shown = p.evaluate("[].filter.call(document.querySelectorAll('.bpanel'),function(x){return x.offsetHeight>0;})"
-                           ".map(function(x){return x.dataset.panel;})")
-        assert shown == ["Positions"], (width, shown)
+        js = ("[].filter.call(document.querySelectorAll('.bpanel'),function(x){return x.offsetHeight>0;})"
+              ".map(function(x){return x.dataset.panel;})")
+        if width < 900:
+            #: framing 88, mock-ups v7b validated 2026-12-07: a phone opens on Market data, a position held or not
+            assert p.evaluate(js) == ["Market data"], width
+            p.click('.btabs [data-tab="Positions"]')
+        assert p.evaluate(js) == ["Positions"], width
     srv.server.shutdown()
 
 

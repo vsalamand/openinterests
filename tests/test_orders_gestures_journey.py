@@ -393,6 +393,8 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
             p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/74-positions{page.replace('/', '-')}{width}.png")
         p.keyboard.press("Escape")
         if page == "/asset/btc/":
+            if width < 900:                                     # a phone opens on Market data (framing 88, v7b)
+                p.click('.btabs [data-tab="Positions"]')
             assert p.get_attribute('.btabs [data-tab="Positions"]', "class") == "on"
             assert p.query_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]')
     p.click('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]')
