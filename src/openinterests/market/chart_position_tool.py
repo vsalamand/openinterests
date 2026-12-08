@@ -46,7 +46,7 @@ function oiToolStart(dir) {
   a = Math.max(a * 1.5, vr * .12);
   if (room > 0) a = Math.min(a, room * .75 / 2);
   oiToolOff();
-  OI_T = {dir: dir, e: oiTR(e), s: oiTR(e - sg * a), t: oiTR(e + sg * 2 * a), sel: true, lock: false, w: 20, q: null};
+  OI_T = {dir: dir, e: oiTR(e), s: oiTR(e - sg * a), t: oiTR(e + sg * 2 * a), sel: true, lock: false, w: 0, q: null};
   (window.oiCharts || []).forEach(oiToolOn); oiToolSize(); }
 function oiToolOff() { OI_T = null; OI_TD = null; (window.oiCharts || []).forEach(function (c) { oiTDrop(c); }); }
 function oiTDrop(c) {
@@ -86,11 +86,12 @@ function oiToolOn(c) {
   if (!el.oiTOn) { el.oiTOn = 1; oiTEvents(el); }
   oiToolDim(c); oiTText(); }
 function oiTGeo(c, W) {
-  var s = c.oiSeries, ts = c.timeScale(), n = s.data().length, bs = ts.options().barSpacing, xl = ts.logicalToCoordinate(n - 1),
-      m = c.oiEl.querySelector('.oiptl[data-l="m"]'), wm = m ? m.offsetWidth : 0;
+  var s = c.oiSeries, ts = c.timeScale(), n = s.data().length, bs = ts.options().barSpacing, xl = ts.logicalToCoordinate(n - 1);
   if (xl === null) return null;
-  //: AS WIDE AS ITS MIDDLE LABEL, NEVER MORE THAN HALF THE PANE (three quarters on a phone): the candles keep the rest
-  var x0 = xl + bs / 2 + 2, wd = Math.min(Math.max(OI_T.w * bs, wm + 28), W * (W < 600 ? .75 : .5)), ro = Math.ceil(wd / bs) + 2;
+  //: NARROW BY DEFAULT (Vincent, 2026-12-08: « moins large par défaut à l'ouverture »): a fifth of the pane, a third
+  //: on a phone, its labels free to run past its edges as TradingView's do; its width handle sets it in bars after
+  var ph = W < 600, wd = OI_T.w ? Math.min(Math.max(OI_T.w * bs, 40), W * (ph ? .6 : .5)) : W * (ph ? .33 : .2),
+      x0 = xl + bs / 2 + 2, ro = Math.ceil(wd / bs) + 2;
   if (ro !== c.oiTRo && !OI_TD) { c.oiTRo = ro; requestAnimationFrame(function () { try { ts.applyOptions({rightOffset: ro}); } catch (e) {} }); }
   return {x0: x0, x1: Math.min(W - 4, x0 + wd), ye: s.priceToCoordinate(OI_T.e), ys: s.priceToCoordinate(OI_T.s),
           yt: s.priceToCoordinate(OI_T.t), bs: bs, W: W}; }
@@ -138,8 +139,9 @@ function oiTText() {
   (window.oiCharts || []).forEach(function (c) { var b = c.oiEl && c.oiEl.querySelector(".oipt"); if (!b) return;
     var ph = c.oiEl.clientWidth < 600, L = b.querySelectorAll(".oiptl"), said = qty ? (ph ? "Qty " + q.qty + " · Risk " + risk : "Qty: " + q.qty + ", Risk: " + risk) : q.why || "";
     L[0].textContent = ph ? cmp(dT) : leg("Target", dT); L[2].textContent = ph ? cmp(dS) : leg("Stop", dS);
-    L[1].innerHTML = ""; L[1].appendChild(document.createTextNode(ph ? said + (said ? " · " : "") + "RR " + rr : "Open P&L: 0" + (said ? ", " + said : "")));
-    if (!ph) { L[1].appendChild(document.createElement("br")); L[1].appendChild(document.createTextNode("Risk/reward ratio: " + rr)); }
+    L[1].innerHTML = ""; L[1].appendChild(document.createTextNode(ph ? said : "Open P&L: 0" + (said ? ", " + said : "")));
+    if (!ph || said) L[1].appendChild(document.createElement("br"));
+    L[1].appendChild(document.createTextNode(ph ? "RR " + rr : "Risk/reward ratio: " + rr));
     [].forEach.call(b.querySelectorAll(".oipts input"), function (i) { if (document.activeElement !== i) i.value = String(T[i.dataset.ts]); });
     (c.oiTL || []).forEach(function (l, i) { l.applyOptions({price: T["tse"[i]]}); });
     if (c.oiTP && c.oiTP.a) c.oiTP.a.requestUpdate(); }); }
