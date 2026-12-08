@@ -118,6 +118,21 @@ def test_a_data_file_of_src_stays_targeted(path, most):
     assert 0 < len(got) <= most, len(got)
 
 
+def test_a_source_file_a_script_names_by_a_computed_path_concerns_the_tests_reaching_that_script():
+    """Run 48053423402 on 76e2abab (2026-12-08): `orders/sizing.py` changed, its local receipt green, the full proof red
+    on the mutation anchors: `scripts/mutate_execution.py` names it `f"{ORD}/sizing.py"` (`ORD =
+    "src/openinterests/orders"`), which no import and no whole path ties to `tests/test_execution_core.py` or
+    `tests/test_mutation_frontier.py`, both reaching that script."""
+    got = L.concerned(["src/openinterests/orders/sizing.py"])
+    assert {"tests/test_execution_core.py", "tests/test_mutation_frontier.py"} <= set(got)
+
+
+def test_a_module_a_function_imports_in_its_body_concerns_the_tests_calling_that_function():
+    """Review of 50169177: `ui.assets()` imports `asset_page` in its body and concatenates its CSS; a change of
+    `asset_page.py` never chose `tests/test_design_system.py`, which reads that CSS through `ui.assets()`."""
+    assert "tests/test_design_system.py" in L.concerned(["src/openinterests/app/asset_page.py"])
+
+
 def test_a_test_of_the_delivery_rules_stays_concerned_by_the_files_it_reads():
     """Opus final review of #1640, m-b, NOT applied (Opus review of 645f368e, 2): a test of the delivery rules names
     paths as data, but also reads files by their path — `tests/test_pr_says.py` reads `.claude/settings.json` (every
@@ -372,12 +387,14 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 60), (DELIVER, 6)])
+                                       ("src/openinterests/app/asset_page.py", 80), (DELIVER, 6)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
     `tests/` alone keep it near the direct rule — the rest plays in the PR. `deliver.py`: 6 since framing 89 (the hook
-    refusing a hand dispatch names it as the path that runs the full proof)."""
+    refusing a hand dispatch names it as the path that runs the full proof). `asset_page.py`: 80 since the review of
+    50169177 (34 files, + 15 naming it by a computed path, + 25 calling `ui.assets()` or another function importing it
+    in its body: `tests/test_design_system.py` among them)."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 

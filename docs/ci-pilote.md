@@ -65,7 +65,11 @@ arbre, le reçu local de cet arbre, lu sans écrire, fait sur une base que le co
 test), que `deploy/mainnet-env.sh` (`local_holds`) accepte si le clone de la machine lit le même arbre, si le commit
 descend de la version servie et si leur diff est listé de même. Sinon (un nouveau fichier compris), ou si le commit
 servi ou la liste sont inconnus, il déclenche
-`browser-nightly.yml` sur le commit de fusion, l’attend et écrit la fiche `scripts/full_suite_green.py <sha> --record`.
+`browser-nightly.yml` sur le commit de fusion, le suit tâche par tâche et écrit la fiche `scripts/full_suite_green.py
+<sha> --record`. Au premier rouge (Vincent, 2026-12-08 : « On laisse pas courir 70 minutes si, tout de suite, on se rend
+compte que ça va pas »), il imprime les tests en échec et leur ligne `E` lus dans le journal de la tâche, annule le run
+et note dans `~/.cache/openinterests/deliveries/<sha>.json` les tâches vertes, rouges et non finies. Le correctif est un
+nouveau commit de `main`, dont la preuve rejoue en entier (une preuve verte dure 9 à 10 minutes).
 Personne ne la lance à la main (`scripts/proof_dispatch_guard.py`, hook Bash). Une preuve complète tourne aussi chaque
 lundi à 03:00 UTC sur `main`, sans rien bloquer ; un rouge se corrige d’abord et `scripts/daily_digest.py` le dit.
 
