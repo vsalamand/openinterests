@@ -31,7 +31,8 @@ def test_the_chart_s_axis_and_legend_write_prices_as_everywhere_else(tmp_path, s
     fmt = "x => window.oiCharts[window.oiCharts.length - 1].options().localization.priceFormatter(x)"
     assert p.evaluate(f"({fmt})(10.5)") == "$10.500"                       # Hyperliquid's five significant figures
     assert p.evaluate(f"({fmt})(12345.6)") == "$12,346"                     # the thousands' separator, each price its own
-    p.wait_for_selector("#oichart .ohlc")
+    p.wait_for_selector("#oichart .ohlc .olgc")
+    p.click("#oichart .ohlc .olgc")                                         # the legend opens folded (framing 88, lot 2)
     assert re.search(r"O \$\d+\.\d{3} H \$", p.inner_text("#oichart .ohlc"))
     srv.server.shutdown()
 
