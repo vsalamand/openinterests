@@ -1269,6 +1269,8 @@ class Desk:
             fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
+        #: WHAT THE QUOTE READ OF THE ACCOUNT (its free margin), for the size gauge (`_gauge`): no second read
+        seen: dict = {}
         #: A LIMIT ENTRY ON THE WRONG SIDE OF THE PRICE IS REFUSED (Vincent, 2026-11-25: « il faut refuser un limit buy
         #: s'il ne correspond à ce qui est voulu par le user »): it would fill at once, a taker's — never its idea's bound
         #: (« Copy trade », `manual.at_its_bound`, the bound as the server holds it: `_at_its_bound`). On the book the quote
@@ -1296,7 +1298,7 @@ class Desk:
             #: read for the page — what one press sends, as it is, or nothing
             from openinterests.execution import testnet as tn
             from openinterests.orders import sizing
-            q, refused = self._draft_quote(coin, rec, d)
+            q, refused = self._draft_quote(coin, rec, d, seen)
             if d.get("size") and rec.get("forced_risk_usd"):
                 fig = dict(fig, forced_usd=rec["forced_risk_usd"])
             if q is None:
@@ -1357,7 +1359,62 @@ class Desk:
                                risk=f"${(qty * abs(est - stop)).quantize(Decimal('0.01')):,}",
                                value=f"${(qty * est).quantize(Decimal(1)):,}")
         #: AN ASSISTED PRICE NO LONGER USABLE says why first: Review order waits for the trader's choice
+        fig = self._gauge(coin, fig, rec, price, circuit["szd"], seen)
         return dict(out, figures=fig, why=manual.unusable(d) or fig.get("why"))
+
+    def _gauge(self, coin, fig: dict, rec: dict, price, szd: int, seen: dict) -> dict:
+        """THE SIZE GAUGE'S 100 % (framing 88, C15, Vincent 2026-12-08: « une sorte de jauge […] max, 50 %, 25 % »): the
+        largest size the ticket accepts, by the served rules only — with a stop, `sizing.size_at` unforced (the Profile's
+        max loss at this stop, the trading capital, the daily move), without one the trading capital —, then the margin
+        `margin.choose` asks at the leverage in force (value ÷ leverage at most `HEADROOM` × the free margin), rounded
+        down to the asset's step; the bound it is, named (`size_max_by`) and said (`size_max_tip`). At the quote's limit
+        when there is one, else at the ticket's price. NO GAUGE WITHOUT THE FREE MARGIN READ, nor a leverage: never a
+        100 % the margin would refuse. Nothing here bounds an order: a size the gauge gives is a size typed, judged by the
+        quote as any other (`sizing._forced_size`, `_typed_size`, `margin.choose`)."""
+        from openinterests.ideas import recommendations as recs
+        from openinterests.account import profile
+        from openinterests.orders import sizing
+        from openinterests.orders.relay import Wanted
+        from openinterests.execution import margin as mg
+        q = fig.get("quote") or {}
+        at = Decimal(str(q["limit_px"])) if q.get("limit_px") else Decimal(str(price))
+        lev = q.get("leverage") or fig.get("lev")
+        free = seen.get("free")
+        if free is None and self._signed() and lev:
+            try:
+                free = self.trading.free(self._account(), coin)
+            except Wanted:
+                raise
+            except Exception:                               # noqa: BLE001 — unread: no gauge, never a guess
+                free = None
+        if free is None or not lev or at <= 0:
+            return fig
+        root = Path(self.service._momentum)
+        top, by, tip = None, None, None
+        if rec.get("stop"):
+            unforced = profile.attach(root, recs.as_plan({k: v for k, v in rec.items()
+                                                          if k not in ("forced_risk_usd", "forced_qty")}))
+            top, by = sizing.size_by(unforced, at, szd)
+            if top is not None:
+                b = unforced.get("risk_budget") or {}
+                tip = (f"max loss ${Decimal(str(b['usd'])):,.2f} at this stop" if by == sizing.BY_RISK
+                       else f"daily target ${Decimal(str(b['daily_target_usd'])):,.2f}" if by == sizing.BY_DAILY
+                       else f"trading capital {profile.money(Decimal(str(fig['cap'])))}")
+            elif fig.get("no_risk") is False:
+                return fig                                  # under the minimum, or no price above the stop: none
+        if top is None and fig.get("cap"):
+            #: WITHOUT A STOP, OR NO MAX LOSS SET: a size typed, the trading capital its one bound (`_typed_size`)
+            top = sizing.floor_size(Decimal(str(fig["cap"])) / at, szd)
+            by, tip = sizing.BY_CAPITAL, f"trading capital {profile.money(Decimal(str(fig['cap'])))}"
+        room = sizing.floor_size(Decimal(str(free)) * mg.HEADROOM * int(lev) / at, szd) if free > 0 else Decimal(0)
+        if top is None or room < top:
+            top, by = room, "margin"
+            tip = f"available ${Decimal(str(free)).quantize(Decimal('0.01'), rounding='ROUND_FLOOR'):,} at {int(lev)}×"
+        if top <= 0:
+            return fig
+        qty = Decimal(str(fig["qty"])) if fig.get("qty") else Decimal(0)
+        pct = min(100, int((qty * 100 / top).to_integral_value(rounding="ROUND_HALF_UP")))
+        return dict(fig, size_max=f"{top.normalize():f}", size_max_by=by, size_max_tip=f"100%: {tip}", size_pct=pct)
 
     #: THE QUOTES THE BLOCK SHOWED, by coin, kept a little while: one press sends the one it names (§0octies)
     SHOWN_KEPT_MS, SHOWN_KEPT_N = 120_000, 16
@@ -1392,7 +1449,7 @@ class Desk:
                                  direction=d.get("direction"), now_ms=int(self.clock() * 1000))
         return manual.at_its_bound(d, held)
 
-    def _draft_quote(self, coin, rec, d) -> "tuple[dict | None, str]":
+    def _draft_quote(self, coin, rec, d, seen: "dict | None" = None) -> "tuple[dict | None, str]":
         """THE PREPARATION'S QUOTE: its sheet as Approve would propose it (`prepared_sheet`), its plan as the send reads
         it (`trader.plan_of`, at the send), quoted by the trader's rule (`quotes.quote`) on the reads the page holds —
         a Market's estimate (the book) and ceiling (its limit), the size at the ceiling, the isolated leverage. Kept
@@ -1435,6 +1492,8 @@ class Desk:
             if isinstance(got, str):
                 return None, got or unread
             book, szd, top, free = got
+            if seen is not None:
+                seen["free"] = free
             q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
                                    max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"))
         except Exception:                                   # noqa: BLE001 — no quote, nothing kept, nothing sent

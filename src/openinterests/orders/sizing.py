@@ -156,6 +156,38 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     return size, ""
 
 
+#: THE NAMES OF `size_at`'S BOUNDS, said by the ticket's size gauge (framing 88, C15: « 100%: max loss $50.00 at this
+#: stop », « 100%: trading capital $996 »)
+BY_RISK, BY_CAPITAL, BY_DAILY = "max loss", "trading capital", "daily target"
+
+
+def _bounds(plan: dict, budget: dict, limit: D, stop: D) -> list:
+    """`size_at`'S SIZES BEFORE ROUNDING, each with its name, in its order — the risk at the stop, the capital, the daily
+    move —, read as `size_at` reads them, for the label only (framing 88, C15: the gauge names the bound its 100 % is);
+    the size itself is always `size_at`'s."""
+    sizes = [(D(str(budget["usd"])) / abs(limit - stop), BY_RISK)]
+    capital = allocated(plan)
+    if capital is not None:
+        sizes.append((capital / limit, BY_CAPITAL))
+    vol = plan.get("vol_1d")
+    if not budget.get("forced") and budget.get("daily_target_usd") and vol is not None and D(str(vol)) > 0:
+        sizes.append((D(str(budget["daily_target_usd"])) / (limit * D(str(vol))), BY_DAILY))
+    return sizes
+
+
+def size_by(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
+    """`(size, by)`: `size_at`'s size at `limit` and the name of the bound it is (`BY_RISK`, `BY_CAPITAL`, `BY_DAILY`),
+    the first in `_bounds`' order on a tie; `(None, why)` as `size_at` refuses. A plan with a stop and no size forced
+    only — anything else, `size_at`'s own answer and no name."""
+    size, why = size_at(plan, limit, sz_decimals)
+    if size is None or plan.get("initial_stop") in (None, "") or plan.get("forced_qty"):
+        return size, why
+    lim = D(str(limit))
+    named = [(floor_size(x, sz_decimals), by) for x, by in _bounds(plan, plan["risk_budget"], lim,
+                                                                    D(plan["initial_stop"]))]
+    return size, next((by for x, by in named if x == size), BY_RISK)
+
+
 def _forced_size(plan: dict, budget: dict, limit: D, stop: D, sz_decimals: int) -> "tuple[D | None, str]":
     """A SIZE TYPED FOR THIS TRADE (Vincent, 2026-11-19: « Il faudrait pouvoir définir la size »), at every quote: its risk
     forced to the size × the distance from this limit to the stop (R6 §2.2) — at most the max loss per trade when set

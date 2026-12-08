@@ -152,8 +152,9 @@ def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_the_
     fig = st["figures"]
     assert fig.get("at_quote") is True and D(fig["quote"]["book"]) < D("100")
     page = s.desk.asset_page("avax")
-    assert re.search(r"<span>RR<button[^>]*data-tip=\"Estimated at the price now\"[^>]*>.*?</button></span><b class=\"\">", page) and "Limit · until <time" in page
-    assert "Good till cancelled" not in page
+    assert re.search(r"<span>RR<button[^>]*data-tip=\"Estimated at the price now\"[^>]*>.*?</button></span><b class=\"\">", page)
+    #: THE ORDER'S DURATION SHOWN NOWHERE (Vincent, 2026-12-08, framing 88 §6: « j'en ai pas besoin »)
+    assert "Limit · until <time" not in page and "Good till cancelled" not in page
 
 
 def test_the_order_and_the_position_say_their_idea(tmp_path, sdk_types):

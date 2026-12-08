@@ -1,0 +1,131 @@
+"""THE TICKET OF FRAMING 88 (correctifs du 2026-12-08, validated by Vincent at 10:19 UTC, « ok je valide »; mock-ups
+v8c, `v8c-lecture-combinee.md` §1 and §6).
+
+- §6: the Leverage first, under Market / Limit; no Price, Order nor Risk row; the risk beside the Stop (size × distance),
+  following the size, a click on it opening the Risk sheet.
+- C15: under the Size row, Hyperliquid's gauge — 0 to 100 %, its marks at 25, 50, 75 and 100 % —; its 100 % the largest
+  size the ticket accepts: `sizing.size_at` unforced, bounded by the margin `margin.choose` asks; moved, it types the size
+  and the risk follows; at 100 % of the Profile's own size, the size typed is cleared (the Profile sizes it again).
+  No bound of its own: the quote judges a size the gauge gives as any size typed."""
+from __future__ import annotations
+
+import re
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.orders import manual, sizing
+from tests.test_asset_page import Served, browser, text  # noqa: F401 — the browser fixture
+from tests.test_portfolio_trade_block import prepared
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+
+def _rows(page: str) -> list:
+    panel = page.split('id="oiprep"')[1].split('<div class="bact">')[0]
+    return re.findall(r'<div class="hr[^"]*"[^>]*><span>([^<]+)', panel)
+
+
+def _gauge(page: str) -> str:
+    return re.search(r'<div class="sgz".*?</div></div>', page.split('id="oiprep"')[1], re.S).group(0)
+
+
+def test_the_ticket_s_rows_leverage_first_and_the_risk_beside_the_stop(tmp_path, monkeypatch, sdk_types):
+    s = prepared(tmp_path, monkeypatch)
+    page = s.desk.asset_page("avax", "0")
+    rows = _rows(page)
+    #: THE LEVERAGE UNDER MARKET / LIMIT (the Testnet price only on Testnet), THEN ENTRY, SIZE, STOP, TARGET
+    assert [r for r in rows if r != "Testnet price"] == ["Leverage", "Entry", "Size", "Stop", "Target", "RR", "Funding",
+                                                         "Liq. price"]
+    assert "Good till cancelled" not in page and "<span>Risk" not in page.split('id="oiprep"')[1].split("<template")[0]
+    #: THE RISK BESIDE THE STOP: 82.1 AVAX × 0.2 = $16.42, the button that opens the Risk sheet; the gain beside the Target
+    stop = re.search(r'<div class="hr ef" data-row="stop">.*?</b></div>', page, re.S).group(0)
+    assert re.search(r'<button type="button" class="hat rkhat" data-sheet="oirisk" aria-expanded="false">'
+                     r'<span data-rv>−\$16.42</span></button><template id="oirisk"', stop)
+    assert '<em class="hat pos" data-tv>+$147.78</em>' in page              # 82.1 × (12 − 10.2)
+    #: THE ENTRY WITHOUT A ⓘ
+    entry = re.search(r'<div class="hr ef" data-row="entry"><span>([^<]*)(<button[^>]*class="oii")?', page)
+    assert entry.group(1) == "Entry" and entry.group(2) is None
+
+
+def test_the_gauge_s_100_is_the_profile_s_size_at_the_quote_and_a_size_typed_its_share(tmp_path, monkeypatch,
+                                                                                        sdk_types):
+    s = prepared(tmp_path, monkeypatch)
+    fig = s.desk.asset("AVAX")["figures"]
+    #: THE PROFILE'S OWN SIZE: 82.1 AVAX, the daily move its bound — the 100 %
+    assert (fig["qty"], fig["size_max"], fig["size_max_by"], fig["size_pct"]) == ("82.1", "82.1", sizing.BY_DAILY, 100)
+    assert fig["size_max_tip"] == "100%: daily target $41.87"
+    g = _gauge(s.desk.asset_page("avax", "0"))
+    assert 'data-smax="82.1"' in g and 'value="100"' in g and "<b>100</b> %" in g and g.count('class="sgk on"') == 4
+    assert 'data-tip="100%: daily target $41.87"' in g
+    #: A SIZE TYPED, ITS SHARE: 41 of 82.1 → 50 %, the marks at 25 and 50 lit
+    s.desk.prepare("AVAX", {"size": "41"})
+    fig = s.desk.asset("AVAX")["figures"]
+    assert (fig["qty"], fig["size_max"], fig["size_pct"]) == ("41", "82.1", 50)
+    assert _gauge(s.desk.asset_page("avax", "0")).count('class="sgk on"') == 2
+
+
+def test_without_the_daily_move_the_100_is_the_max_loss_at_this_stop(tmp_path, monkeypatch, sdk_types):
+    s = prepared(tmp_path, monkeypatch, vol=None)             # $100 at 0.2: 500 AVAX, under the capital's 980.39
+    fig = s.desk.asset("AVAX")["figures"]
+    assert (fig["size_max"], fig["size_max_by"], fig["size_max_tip"]) == ("500", sizing.BY_RISK,
+                                                                         "100%: max loss $100.00 at this stop")
+
+
+def test_the_margin_bounds_the_gauge_s_100_as_the_quote_would(tmp_path, monkeypatch, sdk_types):
+    """$50 available at 10×: 50 × 0.98 × 10 ÷ 10.2 = 48.039… → 48.03 AVAX, under the Profile's 82.1 — the 100 % the
+    margin's, never a size `margin.choose` refuses; that size quoted as it is."""
+    s = prepared(tmp_path, monkeypatch)
+    real = s.desk.service.quote_inputs
+
+    def poor(coin, plan, read, **k):
+        got = real(coin, plan, read, **k)
+        return got if isinstance(got, str) else (*got[:3], D("50"))
+    monkeypatch.setattr(s.desk.service, "quote_inputs", poor)
+    fig = s.desk.asset("AVAX")["figures"]
+    assert (fig["size_max"], fig["size_max_by"], fig["size_max_tip"]) == ("48.03", "margin", "100%: available $50.00 at 10×")
+    s.desk.prepare("AVAX", {"size": fig["size_max"]})
+    st = s.desk.asset("AVAX")
+    assert st["figures"]["quote"]["qty"] == "48.03" and not st.get("why") and st["figures"]["size_pct"] == 100
+
+
+def _range(p, pct: int, *, release: bool):
+    p.evaluate("""([v, rel]) => { const r = document.querySelector('#oiprep .sgr'); r.value = String(v);
+        r.dispatchEvent(new Event('input', {bubbles: true})); if (rel) r.dispatchEvent(new Event('change', {bubbles: true})); }""",
+               [pct, release])
+
+
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_gauge_types_the_size_the_risk_follows_and_100_gives_the_profile_s_size_back(tmp_path, monkeypatch,
+                                                                                        sdk_types, browser, width):
+    s = prepared(tmp_path, monkeypatch, vol=None)             # the 100 %: 500 AVAX, $100 at the stop
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": width, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_selector("#oiprep .sgr")
+    assert p.inner_text("#oiprep .sgp b") == "100" and p.inner_text("#oiprep [data-rv]") == "−$100.00"
+    #: MOVED TO 50 %: the size typed (250 AVAX), its value, the risk beside the Stop and the gain beside the Target follow,
+    #: « Place order » held until the size is kept
+    _range(p, 50, release=False)
+    assert p.input_value("#oiszi") == "250" and p.inner_text("#oiprep .szv") == "$2,550.00"
+    assert p.inner_text("#oiprep [data-rv]") == "−$50.00" and p.inner_text("#oiprep [data-tv]") == "+$450.00"
+    assert p.inner_text("#oiprep .sgp b") == "50" and not p.is_enabled("#oiprep .go")
+    #: RELEASED: kept for this trade as any size typed, quoted as it is
+    _range(p, 50, release=True)
+    p.wait_for_function("() => document.getElementById('oiszi').dataset.v0 === '250'")
+    assert manual.draft(s.root, "AVAX")["size"] == "250" and p.is_enabled('[data-go="place"]')
+    #: 25 %, A STEP OF THE ASSET ROUNDED DOWN (`floor_size`): 125 AVAX
+    _range(p, 25, release=False)
+    assert p.input_value("#oiszi") == "125" and p.inner_text("#oiprep [data-rv]") == "−$25.00"
+    #: 100 %: THE PROFILE'S OWN SIZE — the size typed cleared, the Profile sizing it at each quote
+    _range(p, 100, release=True)
+    p.wait_for_function("() => document.getElementById('oiszi').dataset.v0 === '500'")
+    d = manual.draft(s.root, "AVAX")
+    assert (d.get("size"), d.get("risk")) == (None, None) and p.inner_text("#oiprep .sgp b") == "100"
+    assert p.inner_text("#oiprep [data-rv]") == "−$100.00" and p.is_enabled('[data-go="place"]')
+    #: A CLICK ON THE RISK OPENS THE RISK SHEET (C16 unchanged)
+    p.click('#oiprep [data-row="stop"] .rkhat')
+    p.wait_for_selector(".cpop .rkgo")
+    assert p.input_value("#oirk") == "100.00"
+    srv.server.shutdown()

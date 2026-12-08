@@ -34,7 +34,7 @@ def test_the_size_on_the_profile_and_risk_s_sheet(tmp_path, monkeypatch, sdk_typ
     s = prepared(tmp_path, monkeypatch)
     page = s.desk.asset_page("avax", "0")
     #: 41.87 / (10.2 × 5 %) = 82.09… → 82.1 AVAX at 2 decimals' 0.1 step; its risk 82.1 × 0.2
-    assert "82.1 AVAX · $837" in page and '<button type="button" class="eb" data-sheet="oirisk"' in page
+    assert "82.1 AVAX · $837" in page and '<button type="button" class="hat rkhat" data-sheet="oirisk"' in page
     sheet = re.search(r'<template id="oirisk" data-title="Risk">(.*?)</template>', page).group(1)
     assert 'data-rk="$16.42">$16.42</button>' in sheet and 'data-rk="$100">$100</button>' in sheet
     assert 'data-max="100"' in sheet
@@ -72,7 +72,8 @@ def test_without_a_drawdown_set_my_risk_left_of_risk_and_the_page_s_account_chip
     doc.pop("max_drawdown_pct")
     (mine(s.root) / "profile.json").write_text(json.dumps(doc))
     page = s.desk.asset_page("avax", "0")
-    assert '<b class="rkrow"><a class="srk" data-back href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a><button type="button" class="eb" ' \
+    #: BESIDE THE STOP, BEFORE ITS RISK (framing 88 §6: no Risk row)
+    assert '<a class="srk" data-back href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a><button type="button" class="hat rkhat" ' \
            'data-sheet="oirisk"' in page and '<a class="go"' not in page
     #: THE ACCOUNT CHIP OPENS THE ACCOUNT MENU (framing 61, N3), DOTTED while the risk profile is to set
     assert 'class="achip" data-sheet="oiacct"' in page and 'class="odot"' in page

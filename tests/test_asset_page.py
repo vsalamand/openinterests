@@ -50,10 +50,10 @@ def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types)
     panel = page.split('id="oiprep"')[1].split("</div></div></div></div>")[0]
     t = text(panel)
     #: a Market: no Entry line; the order network's price at once, the desk's own read (Vincent, 2026-11-15)
-    #: THE SIZE FIRST, TYPED IN PLACE, THEN LEVERAGE, STOP, TARGET (framing 74, lot 4), « LIQ. PRICE » LAST
-    assert "Long Short Market buy Limit buy Testnet price $10.500 Size AVAX USDC Leverage — Stop Set › Target Set ›" in t
-    #: « At the stops after » only when it says something (manual trade mandate §0octies); one press, closed till set
-    assert "RR — Risk — Liq. price —" in t and "At the stops after" not in t
+    #: THE LEVERAGE FIRST, THEN THE SIZE TYPED IN PLACE, STOP, TARGET (framing 88 §6), « LIQ. PRICE » LAST; NO RISK ROW
+    assert "Long Short Market buy Limit buy Testnet price $10.500 Leverage — Size AVAX USDC Stop Set › Target Set ›" in t
+    #: « At the stops after » never on the ticket (Vincent, 2026-12-08); one press, closed till set
+    assert "RR — Liq. price —" in t and "Risk" not in t and "At the stops after" not in t
     assert 'data-go="place" disabled' in panel
 
 
@@ -62,8 +62,9 @@ def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_ty
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split("</div></div></div></div>")[0])
-    assert "Limit buy" in panel and "Entry $10.200" in panel and "Stop $10.000" in panel and "Target $12.000" in panel
-    assert "Risk $50.00" in panel and "Size 250 AVAX · $2,550" in panel and "Cancelled if" not in panel
+    assert "Limit buy" in panel and "Entry $10.200" in panel and "Confirm $10.000 Target" in panel
+    assert "Target +$450.00 $12.000" in panel
+    assert "Stop −$50.00" in panel and "Size 250 AVAX · $2,550" in panel and "Cancelled if" not in panel
     assert 'data-go="approve" disabled' not in page
     #: THE CHART DRAWS THE PRICES SET: the limit dashed, named « Limit »; the stop; the Target; their box
     p = json.loads(re.search(r'oiTimeframes\(document.getElementById\("oichart"\),document.getElementById\("oitf"\),(\{.*?\})\);',
@@ -222,7 +223,7 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
         p.fill(".pin", v)
         p.click(".pgo")
         p.wait_for_selector(f'[data-menu="{key}"].eb')
-    assert "Risk $50.00" in text(p.inner_html("#oiprep")) and p.is_enabled('[data-go="place"]')
+    assert p.inner_text("#oiprep [data-rv]") == "−$50.00" and p.is_enabled('[data-go="place"]')
     #: A PRICE THAT IS NO NUMBER: the sheet says why, nothing written
     p.click('[data-menu="stop"]')
     p.fill(".pin", "ten")
@@ -815,7 +816,7 @@ def test_a_market_has_no_entry_line(tmp_path, sdk_types):
         html = asset_page.panel(s.desk.asset("AVAX"))
         t = text(html)
         #: AT THE PRICE NOW, SAID BESIDE ITS NAME (review 85's next lot), never « ≈ » before the figure
-        assert "Entry" not in t and "max $" not in t and "RR 3" in t and "Risk $" in t and "≤" not in t and "≈" not in t, t
+        assert "Entry" not in t and "max $" not in t and "RR 3" in t and "Stop −$" in t and "≤" not in t and "≈" not in t, t
         assert re.search(r'<span>RR<button[^>]*data-tip="Estimated at the price now"', html)
     s.desk.prepare("AVAX", {"kind": "limit", "direction": "long", "entry": "10.2", "stop": "10", "target": "12"})
     assert "Entry $10.200" in text(asset_page.panel(s.desk.asset("AVAX")))

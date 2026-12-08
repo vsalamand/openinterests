@@ -51,7 +51,7 @@ def test_the_size_line_is_a_field_in_the_coin_with_the_risk_it_gives(tmp_path, m
     assert ('<button type="button" class="szu2" data-u="coin" aria-pressed="true">AVAX</button>'
             '<button type="button" class="szu2" data-u="usd" aria-pressed="false">USDC</button>') in row
     #: ITS RISK ON THE TICKET'S RISK LINE, what the page rewrites as a size is typed
-    assert '<span data-rv>$16.42</span>' in page
+    assert '<span data-rv>−$16.42</span>' in page
     #: AND THE RISK SHEET SAYS THE SIZE ITS AMOUNT GIVES, on the same row
     assert '<div class="srow rkd"><span>Size</span><b>82.1 AVAX · $837</b></div>' in sheet(page, "oirisk")
     assert attrs(sheet(page, "oirisk"), "oirk")["dist"] == "0.2"
@@ -124,7 +124,7 @@ def test_without_a_risk_set_a_size_typed_sizes_the_order(tmp_path, sdk_types):
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     page = s.desk.asset_page("avax", "0")
     a = attrs(page, "oiszi")
-    assert a["v0"] == "" and 'data-sheet="oirisk">Set<i>' in page
+    assert a["v0"] == "" and 'data-sheet="oirisk">Risk<i>' in page
     assert a["spx"] == "10.2" and "cap" not in a
     s.desk.prepare("AVAX", {"size": "5"})
     st = s.desk.asset("AVAX")
@@ -192,11 +192,11 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
     p.wait_for_selector("#oiszi")
     #: 25 AVAX TYPED IN PLACE: its value beside it, the risk it gives on the Risk line, as it is typed
     _type(p, "25")
-    assert p.inner_text("#oiprep .szv") == "$255.00" and p.inner_text("#oiprep [data-rv]") == "$5.00"
+    assert p.inner_text("#oiprep .szv") == "$255.00" and p.inner_text("#oiprep [data-rv]") == "−$5.00"
     #: TO THE CENT AS THE QUOTE ROUNDS IT, half to even (at a distance of 0.5): 0.25 AVAX → $0.125 → $0.12; 2.51 AVAX →
     #: $1.255 → $1.26; 2,574.50 AVAX → $1,287.25
     p.evaluate("() => { document.getElementById('oiszi').dataset.dist = '0.5'; }")
-    for typed, said in (("0.25", "$0.12"), ("2.51", "$1.26"), ("2574.5", "$1,287.25")):
+    for typed, said in (("0.25", "−$0.12"), ("2.51", "−$1.26"), ("2574.5", "−$1,287.25")):
         _type(p, typed)
         assert p.inner_text("#oiprep [data-rv]") == said, typed
     p.evaluate("() => { document.getElementById('oiszi').dataset.dist = '0.2'; }")
@@ -205,13 +205,13 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
     p.click('#oiprep .szu2[data-u="usd"]')
     assert p.input_value("#oiszi") == "381.17" and p.inner_text("#oiprep .szv") == "37.37 AVAX"
     p.click('#oiprep .szu2[data-u="coin"]')
-    assert p.input_value("#oiszi") == "37.37" and p.inner_text("#oiprep [data-rv]") == "$7.47"
+    assert p.input_value("#oiszi") == "37.37" and p.inner_text("#oiprep [data-rv]") == "−$7.47"
     #: $2,601 TYPED IN USDC, LEFT (Enter): the size kept for this trade, the ticket drawn again on it
     p.click('#oiprep .szu2[data-u="usd"]')
     _type(p, "2601")
     p.press("#oiszi", "Enter")
     p.wait_for_function("() => document.getElementById('oiszi').dataset.v0 === '255'")
-    assert "Risk $51.00" in text(p.inner_html("#oiprep")) and manual.draft(s.root, "AVAX")["size"] == "255"
+    assert p.inner_text("#oiprep [data-rv]") == "−$51.00" and manual.draft(s.root, "AVAX")["size"] == "255"
     #: ITS UNIT KEPT ACROSS THE REDRAW (independent review of lot 4, finding 2): still USDC, the size kept said in it
     assert p.input_value("#oiszi") == "2601" and p.get_attribute('#oiprep .szu2[data-u="usd"]', "aria-pressed") == "true"
     #: A SIZE TYPED, NOT KEPT, HOLDS THE BUTTON (finding 1): under the asset's step, or not a number — never the quote
@@ -323,7 +323,7 @@ def test_a_risk_above_the_trading_capital_s_is_said_in_its_sheet_before_confirm(
     p.click(".cpop .rkok")
     p.wait_for_function("() => document.getElementById('oiszi').value === '800'")
     d = manual.draft(s.root, "AVAX")
-    assert (d.get("size"), d.get("risk")) == (None, "40") and "Risk $40.00" in text(p.inner_html("#oiprep"))
+    assert (d.get("size"), d.get("risk")) == (None, "40") and p.inner_text("#oiprep [data-rv]") == "−$40.00"
     srv.server.shutdown()
 
 
@@ -372,15 +372,15 @@ def test_a_confirmed_risk_the_capital_lowers_later_is_said_on_the_ticket_s_risk_
     profile.write_profile(s.root, "5000", at_ms=T)
     s.desk.prepare("AVAX", {"stop": "10.1", "risk": "40"})      # 40 / 0.1 = 400 AVAX, within the capital's 490.19
     within = s.desk.asset_page("avax", "0")
-    assert "<span data-rv>$40.00</span>" in within and "· max<" not in within
+    assert "<span data-rv>−$40.00</span>" in within and "· max<" not in within
     s.desk.prepare("AVAX", {"stop": "10.15"})                   # 40 / 0.05 = 800 AVAX: the capital's 490.19
     st = s.desk.asset("AVAX")
     fig = st["figures"]
     assert (fig["quote"]["qty"], fig["risk"]) == ("490.19", "$24.51") and not st.get("why")
     page = s.desk.asset_page("avax", "0")
-    #: « max » beside the amount, why behind the ⓘ of its name: the ticket's column holds it at 400 and 1,280 px
-    assert "<span data-rv>$24.51 · max</span>" in page
-    assert re.search(r'<span>Risk<button type="button" class="oii" aria-label="More" '
+    #: « max » beside the risk beside the Stop, why behind the Stop's ⓘ (framing 88 §6: no Risk row)
+    assert "<span data-rv>−$24.51 · max</span>" in page
+    assert re.search(r'<span>Stop<button type="button" class="oii" aria-label="More" '
                      r'data-tip="Max at this stop: trading capital \$5,000">', page)
     panel = lambda x: x.split('id="oiprep"')[1].split('<div class="bact">')[0]  # noqa: E731
     assert panel(page).count('class="hr') == panel(within).count('class="hr')
