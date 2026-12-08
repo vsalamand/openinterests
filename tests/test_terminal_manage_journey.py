@@ -279,16 +279,16 @@ def test_the_list_open_follows_the_account_its_line_and_window_gone_its_failed_r
     line = _surface(p, stack, "markets")
     p.reload()
     line = _surface(p, stack, "markets")
-    #: ITS READ FAILING: greyed, its buttons inert
+    #: ITS READ FAILING: drawn as it stood, its buttons inert (framing 88, C18: no grey, no blur)
     cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type"}
     p.route(INFO, lambda r: r.fulfill(status=500, headers=cors, body=""))
     p.wait_for_function("(() => { const c = document.querySelector('.cpop[data-of=\"oipos\"]'); return c && "
-                        "c.classList.contains('oi-view') && c.hasAttribute('inert'); })()", timeout=10000)
+                        "!c.classList.contains('oi-view') && c.hasAttribute('inert'); })()", timeout=10000)
     p.evaluate(f"document.querySelector({json.dumps(line + ' [data-lg=move_target]')}).click()")
     assert not p.query_selector(".pm")
-    #: READ AGAIN: ungreyed; ITS WINDOW OPEN, THE POSITION CLOSED ELSEWHERE: both gone at the next read
+    #: READ AGAIN: its buttons answer again; ITS WINDOW OPEN, THE POSITION CLOSED ELSEWHERE: both gone at the next read
     p.unroute(INFO)                                             # the context's double answers again
-    p.wait_for_function("!document.querySelector('.cpop[data-of=\"oipos\"].oi-view')", timeout=10000)
+    p.wait_for_function("!document.querySelector('.cpop[data-of=\"oipos\"][inert]')", timeout=10000)
     p.click(f'{line} [data-lg="move_target"]')
     p.wait_for_selector(".pm .pin")
     stack.hl.position, stack.hl.resting = D(0), {}
