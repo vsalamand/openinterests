@@ -2496,7 +2496,9 @@ class Desk:
                                from_ideas=from_ideas, followed=idea_list.followed(root),
                                order_mark=order_mark, now_px=now_px, prev_day=self._now_prev_day(coin),
                                #: THE MARKET DATA COLUMN'S OPEN INTEREST SERIES, READ AFTER THE CHART (framing 88, lot 2)
-                               series_url=f"{PANE_PATH}?coin={quote(ui_slug(coin))}")
+                               series_url=f"{PANE_PATH}?coin={quote(ui_slug(coin))}",
+                               #: AND THE PANES' SERIES PER CANDLE, READ ONCE A PANE IS OPENED (lot 5)
+                               panes_url=f"{SERIES_PATH}?coin={quote(ui_slug(coin))}")
 
     def _common_asset_page(self, coin, root, origin, idea, on_trade=False, *, visit=None) -> str:
         """THE ASSET'S PAGE FOR NOBODY (plan A3, lot 3): the market's alone — its header, chart, Data, ideas — at the
@@ -2540,6 +2542,7 @@ class Desk:
                                    order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
                                    prev_day=self._now_prev_day(coin),
                                    series_url=f"{PANE_PATH}?coin={quote(ui_slug(coin))}",
+                                   panes_url=f"{SERIES_PATH}?coin={quote(ui_slug(coin))}",
                                    common=True, on_trade=on_trade, signal=signal, context=context)
 
     def asset_pane(self, coin, period=None) -> dict:

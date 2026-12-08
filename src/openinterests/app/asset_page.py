@@ -1361,7 +1361,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
          order_mark=None, now_px=None, prev_day=None, series_url: "str | None" = None, common: bool = False,
-         on_trade: bool = False, signal: "dict | None" = None, context: str = "") -> str:
+         on_trade: bool = False, signal: "dict | None" = None, context: str = "", panes_url: "str | None" = None) -> str:
     """THE ASSET'S PAGE: the Market data column on the left (framing 88, lot 2; `market_data`), the centre — header,
     chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the capture, the
     bases and the facts hold. `asked`: what became of the idea the address names when it is not live. `series_url`:
@@ -1387,6 +1387,11 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: AN ORDER WITHOUT A POSITION IS « On the book » (decision 6, 2026-11-21), in the header as in Markets
     side = side_of(states.get(coin), state)
     p = chart_payload(coin, state, candles, now_ms=now_ms, net=net)
+    #: THE PANES OF MARKET DATA'S TILES (framing 88, lot 5): where each is read once opened — the desk's series per candle,
+    #: Binance's spot pair and USDⓈ-M perpetual; nothing read while they are off
+    if panes_url:
+        from openinterests.market import binance as usdm
+        p = dict(p, panes={"series": panes_url, "spot": cvd_pair, "perp": usdm.facts_symbol(coin)})
     #: THE ASSET'S IDEAS (Trade Ideas mandate §5.1): above the trade block; the one the user came by open — on the chart,
     #: its level, stop and Target while no price of a preparation or a trade is drawn. « Use this plan » only while the
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
@@ -2887,6 +2892,13 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .ohlc.rlg{top:0;left:12px}
 .pna{position:absolute;z-index:3;right:90px;top:45%;color:var(--oi-sub);font-size:var(--oi-fs-sm);pointer-events:none}
 .mdc[data-t=rsi]{cursor:pointer}
+/* FRAMING 88, LOT 5: a tile opens its pane under the chart, marked while open (mock-ups v9b); a CVD Binance refused says
+   « Not available » as its pane; the chart's column scrolls when its panes make the chart taller than it */
+.mdc[role=button]{cursor:pointer}.mdc.sel,.mdc.sel.hot{background:var(--oi-raise);border-color:var(--oi-sub)}
+.mdc .p5na{display:none}.mdc.p5no .p5na{display:inline}.mdc.p5no .mdw,.mdc.p5no .mdp,.mdc.p5no .mds{display:none}
+.ohlc.p5lg{left:12px;max-width:calc(100% - 84px);font-family:'IBM Plex Sans',system-ui,sans-serif}
+.ohlc.p5lg .ilg{flex-wrap:wrap;row-gap:0;margin-top:0}.ohlc .ilg em.na{color:var(--oi-sub)}
+.tri .v6 .dchart.oipg{overflow-y:auto}.tri .v6 .dchart.oipg .chartcard{flex:none}.tri .v6 .dchart.oipg .chartbox{flex:none}
 /* FRAMING 88, LOT 4: the Long / Short Position tool, TradingView's (`chart_position_tool`; its colours set by its script) */
 .cpop .mgl{padding:6px 10px 2px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 .oipt{position:absolute;inset:0;z-index:5;pointer-events:none}.oipt [hidden]{display:none!important}

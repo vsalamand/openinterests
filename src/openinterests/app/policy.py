@@ -17,9 +17,11 @@ import re
 
 #: THE LOGO'S ONE HANDLER, ON EVERY PAGE THAT DRAWS A MARKET (`ui.logo`, the columns' rows): allowed by its hash alone
 HANDLER = "this.style.visibility='hidden'"
-#: WHERE THE PAGES READ (the policy reported until now; L5: the browser reads Hyperliquid itself)
+#: WHERE THE PAGES READ (the policy reported until now; L5: the browser reads Hyperliquid itself). Binance USDⓈ-M's
+#: klines for the CVD Perps pane (framing 88, lot 5, mock-ups v9b §2: CORS open; a refusal, « Not available »)
 CONNECT = ("'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://api.hyperliquid-testnet.xyz "
-           "wss://api.hyperliquid-testnet.xyz https://data-api.binance.vision https://api.exchange.coinbase.com")
+           "wss://api.hyperliquid-testnet.xyz https://data-api.binance.vision https://api.exchange.coinbase.com "
+           "https://fapi.binance.com")
 _SCRIPT = re.compile(r"<script[^>]*>(.*?)</script>", re.S | re.I)
 #: THE TWO SCRIPTS THAT CARRY THE RENDER'S DATA, by what precedes and follows it (`ui.seed_script`, `chart.web_script`)
 _CHART = ('oiTimeframes(document.getElementById("oichart"),document.getElementById("oitf"),', ");")

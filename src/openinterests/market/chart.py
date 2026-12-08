@@ -713,9 +713,10 @@ function oiDrawChart(el, p, o) {
     //: NO TICK WRITTEN UNDER A LINE'S PRICE (review 85, Vincent's capture of 2026-12-01: « $0.097990 » over « $0.10000 »):
     //: a tick of the axis within a label's height of a line's price label is left blank, as TradingView's axis does
     //: THE RSI PANE'S VALUES, CARRIED AT `OI_RSI_AT` ABOVE THEIR OWN (framing 88, C8: the chart's one formatter writes
-    //: every scale), written as TradingView writes them, « 70.00 »; no price comes near it
-    localization: web ? {priceFormatter: function (x) {
-                           return typeof OI_RSI_AT !== "undefined" && x >= OI_RSI_AT / 2 ? (x - OI_RSI_AT).toFixed(2) : oiPrice(x); },
+    //: every scale), written as TradingView writes them, « 70.00 »; no price comes near it. AND THE PANES OF LOT 5, each in
+    //: its band and its unit (`chart_indicators.oiBand`): « $20.15M », « 0.028%/h »
+    localization: web ? {priceFormatter: function (x) { var b = typeof oiBand === "function" ? oiBand(x) : null;
+                           return b !== null ? b : oiPrice(x); },
                          tickmarksPriceFormatter: function (xs) { return oiTicks(c, xs); }} : {},
     layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small,
              panes: {separatorColor: "#2A2E39", separatorHoverColor: "#2A2E39"}},
@@ -1012,8 +1013,8 @@ function oiTicks(c, xs) {
   } catch (e) { ys = []; }
   ys = ys.filter(function (y) { return y !== null; });
   //: THE RSI PANE'S TICKS AT THEIR OWN WIDTH (the review of 9661b0df: « $1,000,000,050 », transparent, widened the axis
-  //: by 40 px): its value as its scale writes it
-  return xs.map(function (x) { if (typeof OI_RSI_AT !== "undefined" && x >= OI_RSI_AT / 2) return (x - OI_RSI_AT).toFixed(2);
+  //: by 40 px): its value as its scale writes it; the panes' of lot 5 the same (`oiBand`)
+  return xs.map(function (x) { var b = typeof oiBand === "function" ? oiBand(x) : null; if (b !== null) return b;
     var y = ys.length ? s.priceToCoordinate(x) : null;
     return y !== null && ys.some(function (v) { return Math.abs(v - y) < OI_LABEL_PX; }) ? "" : oiPrice(x); });
 }
@@ -1696,10 +1697,12 @@ def web_script(element_id: str, bar_id: str, p: dict, *, library_src: "str | Non
 def _ind_js() -> str:
     """The indicators of framing 88, lot 3 (`chart_indicators.IND_JS`), each line's indentation left out: bytes every
     asset page loads (`tests/test_asset_page_load_budget.py`) — then lot 4's Long / Short Position tool
-    (`chart_position_tool.TOOL_JS`), which runs only once chosen."""
+    (`chart_position_tool.TOOL_JS`), which runs only once chosen. THEIR WHOLE-LINE COMMENTS LEFT OUT TOO (lot 5: 8 KB the
+    browser never runs; no template literal in either, so a line starting with `//` is always a comment)."""
     from .chart_indicators import IND_JS
     from .chart_position_tool import TOOL_JS
-    return "\n".join(x.strip() for x in (IND_JS + TOOL_JS).splitlines() if x.strip()) + "\n"
+    return "\n".join(x.strip() for x in (IND_JS + TOOL_JS).splitlines()
+                     if x.strip() and not x.strip().startswith("//")) + "\n"
 
 
 def library() -> str:
