@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "1183bcea7309682fcb7b48feae9be28358dfb087284c2c601f83849f9c47f6bd",
-  "asset-empty": "1183bcea7309682fcb7b48feae9be28358dfb087284c2c601f83849f9c47f6bd",
-  "asset-history": "d198822b4a3ed5457037097e33d4161238f1400ab578c283a5908e8523ad3fff",
-  "asset-order-on-the-book": "4ebc9fc2bc0a93374a8947330db7d7923e385aa68cdcddee8e54c83f52c9cfe6",
-  "asset-position": "0b91dbc47c03f180738c8ea4d86d7039b14c383000fc506c51336ccf02b22972",
-  "asset-prepared": "1183bcea7309682fcb7b48feae9be28358dfb087284c2c601f83849f9c47f6bd",
-  "asset-signal-ready": "91b434c5e4a7a0075772d917973cb734c5cb2a5c686263fa85a99d1631ba7481",
-  "asset-signal-watching": "4951b2821543f05b79c2f07d85ed644b39e3fcaa823552b84cf87b87fdef48dc"
+  "asset-confirm": "ad3fc5042686856761dabd0bbfa4ad262ba34cb2ea58933a40582264b3d19131",
+  "asset-empty": "ad3fc5042686856761dabd0bbfa4ad262ba34cb2ea58933a40582264b3d19131",
+  "asset-history": "734fb67ae4559b69266c427eb7421ce84ab5d68aa1bdc18736f0be823a497f68",
+  "asset-order-on-the-book": "aedad5f3d15c34e8eca23db6e3512a95fec087d7670c88f6654c8d03041fbd77",
+  "asset-position": "4010d16513834aceb08c22288d3521378b09cd8e9ef8a891a1db713e4f25d9c9",
+  "asset-prepared": "ad3fc5042686856761dabd0bbfa4ad262ba34cb2ea58933a40582264b3d19131",
+  "asset-signal-ready": "12a4c19d2a8fac31982833375398b0ff592c85bf7668306481705924ff66f4aa",
+  "asset-signal-watching": "22a5e68e03da546dc847f0a2922450412a129ad1717f374db2b731f7d9a9ceb4"
  },
  "validated": {
   "by": "Vincent",
@@ -873,6 +873,24 @@
   ],
   "from": "Chantier 88, page d'actif, lots 2, 3 et 4 (integration/88-page-actif), page https://claude.ai/artifact/LHkQF1aMu3C9WFF2igWJfD",
   "head": "a274bf5e3ee24ec73b00d45994ca8245abdacf92",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "asset_page_correctifs_88": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« ok je valide »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "88 correctifs C1-C16, maquettes v8c, page https://claude.ai/artifact/683eBB4bJfowEcyyth2jVt",
+  "head": "10ed8829",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

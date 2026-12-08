@@ -1,8 +1,8 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "c072822660a008b44e435ded8d7eab0d32e6f10b7767bfbfa2254606535c3a0d",
-  "strategies-ideas": "f9be0830eae20586d6acfe6ac02c80cebdc318ac344635e9c05686b927d6e465",
+  "strategies-ideas-empty": "7fa8c313327f4e1030be0ae4ae4e674a8bb44d077f54c39a36b6e783d26e0501",
+  "strategies-ideas": "d1a0ff4c4c0a6acaf1697526642bc87429ec1d918455d06dc459731b9545b2f9",
   "strategies-library": "5598f13ac3375f9387dddc3fcfaf1ed5f47667aeff1e32091bf3b87acac1ac66",
   "watchlist-profile": "a696e328214bb87dc981bfaca6300de4a7279346cb7ef6d85b4f28c317060b93"
  },
@@ -238,5 +238,17 @@
   "from": "lot H1, the integrated Home: its navigation bar on every page, 77-trade-like-a-machine/v2/build/H1/integrated/validation.html, delegated by Vincent on 2026-12-01",
   "head": "5a677d12",
   "status": "validated by Vincent, 2026-12-01"
+ },
+ "asset_page_correctifs_88": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« ok je valide »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty"
+  ],
+  "from": "88 correctifs C1-C16, maquettes v8c, page https://claude.ai/artifact/683eBB4bJfowEcyyth2jVt",
+  "head": "10ed8829",
+  "status": "validated by Vincent, 2026-12-08"
  }
 }

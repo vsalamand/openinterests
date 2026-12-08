@@ -2,11 +2,11 @@
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
   "home-none": "33dd76915cf6d328e098331dddfa5f59fe748570543263a082adcbfa9fbb9612",
-  "home-one": "1ba12ad2e69b97d9411581718244220fe4263eac28756c612d321cc4902ca781",
-  "home-out": "f71f449dbd40a1783963feffc03858f404721a999129342c4301fe64ff674ac4",
-  "home-several": "879cbb544a15de504b8445eefbd6bce07c3349fbd3002da760d60017efa8c9ca",
-  "home-stale": "fd7c87604e316b333f4e3a1d6cb99179ee918b9d830953869f72def3e9b72df4",
-  "home-watching": "c4e1da6ac16cb210cc6f18f74df8e09c25d2193edc864deb89bd4010bb6ae90e"
+  "home-one": "76de59c30b291e95115c65f21878c3335ad5dc7db871b8666f9060ed575f9d30",
+  "home-out": "5c08a719683306a78aff3d284d10826fc34eaf1d4aea7481a865104aba6c08f8",
+  "home-several": "fc235c72838d378c727447ba8fae18cc92857f757d6df322bf92e08094cd10e2",
+  "home-stale": "d0855f367c44592b25afa3396f4fc97b1f102830cf440f01a131b931596553ba",
+  "home-watching": "c0fdf0f49da3b5f5d80c1645014fcefe4072db21d6858c2b8d6834c3e7f738d6"
  },
  "validated": {
   "by": "Vincent",
@@ -30,5 +30,20 @@
   "from": "Markets M2 follow-up question on the Home, Asset, Search and Ideas visual differences shown for fcbeaec4; this manifest records the six Home screens",
   "head": "fcbeaec4df1f2a95bfa2b4a85fda23f6e7d210c1",
   "status": "validated by Vincent, 2026-12-02"
+ },
+ "asset_page_correctifs_88": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« ok je valide »",
+  "pages": [
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "88 correctifs C1-C16, maquettes v8c, page https://claude.ai/artifact/683eBB4bJfowEcyyth2jVt",
+  "head": "10ed8829",
+  "status": "validated by Vincent, 2026-12-08"
  }
 }
