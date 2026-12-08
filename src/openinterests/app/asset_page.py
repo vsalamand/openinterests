@@ -612,8 +612,14 @@ def prepare_panel(state: dict) -> str:
     #: A SIGNED LIMIT'S ONE UNCOVERED CASE (UX-B1 05), behind the Stop's ⓘ since its Order line left (framing 88 §6)
     #: NO ⓘ IN THE TICKET (framing 88, C17, Vincent 2026-12-08: « Tu mets des i partout »), and ONE WORD, « Set › »,
     #: whatever the account (C17: « Add › » on a signed ticket, « Set › » on the trader's, said the same thing twice)
+    #: SAVE ONE, THE LIMIT'S UNCOVERED CASE, NAMED BEFORE IT IS SENT (BETA-MAINNET-MANDATE §6.3; the review of 39c02485):
+    #: a signed limit's rest filled after the stop closed the position, an idea's limit protected by the app — behind
+    #: the Stop's ⓘ, on a limit only, the row's height unchanged
+    signed_limit = limit and bool(state.get("signed"))
+    idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit and not state.get("signed") else None
+    tip = LIMIT_TIP if signed_limit else IDEA_STOP_TIP if idea_end else ""
     out += _hr("Stop", _stop_risk(fig, d, state) + menu("stop", d.get("stop")),
-               "hwb", attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
+               "hwb", attrs=' data-row="stop"', tip=tip).replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", _target_gain(fig, d) + menu("target", d.get("target")), "hwb",
                attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     rr = fig.get("rr") and fig.get("rr") != "—"
