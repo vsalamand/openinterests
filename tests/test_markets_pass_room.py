@@ -148,7 +148,7 @@ def simulate(root, net, monkeypatch, *, ends=True, renewals=None, deadline=None)
             "needed": sum(reads), "capture": cap_spent, "deadline": deadline / MIN}
 
 
-@pytest.mark.parametrize("net, ceiling", [("testnet", 200), ("mainnet", 190)])
+@pytest.mark.parametrize("net, ceiling", [("testnet", 200), ("mainnet", 192)])
 def test_the_pass_is_complete_within_its_deadline_beside_a_capture_every_five_minutes(tmp_path, monkeypatch, net,
                                                                                       ceiling):
     assert cd.background_share(tmp_path / "reads", 0.0, net) == ceiling

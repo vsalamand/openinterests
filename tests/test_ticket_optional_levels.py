@@ -393,11 +393,11 @@ def _go_label(panel: str) -> str:
 def test_criterion_6_the_size_first_entry_before_it_every_row_of_today_kept(tmp_path, monkeypatch, sdk_types):
     _s, panel, _st = _ticket(tmp_path, monkeypatch, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     got = _labels(panel)
-    #: ENTRY, THEN SIZE AND LEVERAGE, THEN STOP AND TARGET, THEN THE FIGURES, « LIQ. PRICE » LAST BEFORE THE BUTTON
+    #: THE LEVERAGE FIRST, THEN ENTRY AND SIZE, THEN STOP AND TARGET, THEN THE FIGURES, « LIQ. PRICE » LAST BEFORE THE
+    #: BUTTON (framing 88 §6: no Risk row — the risk beside the Stop —, no Order row)
     assert [x for x in got if x in ("Entry", "Size", "Leverage", "Stop", "Target", "RR", "Risk", "Liq. price")] == [
-        "Entry", "Size", "Leverage", "Stop", "Target", "RR", "Risk", "Liq. price"]
-    #: EVERY ROW OF TODAY'S TICKET (§4.4): Testnet price, Funding, Order too, nothing removed
-    assert got[0] == "Testnet price" and {"Funding", "Order"} <= set(got) and got[-1] == "Liq. price"
+        "Leverage", "Entry", "Size", "Stop", "Target", "RR", "Liq. price"]
+    assert got[0] == "Testnet price" and "Funding" in got and "Order" not in got and got[-1] == "Liq. price"
     assert re.search(r'<span>Liq\. price</span><b class="">\$\d', panel)
 
 
@@ -407,7 +407,7 @@ def test_criterion_6_on_a_blank_ticket_the_size_field_takes_a_size(tmp_path, mon
     (`test_4b_r8_a_signed_market_with_its_size_alone_is_pressable`) — under R7 Liq. price is « — »."""
     _s, panel, _st = _ticket(tmp_path, monkeypatch, {"kind": "market"})
     field = re.search(r'<input id="oiszi"[^>]*>', panel).group(0)
-    assert "disabled" not in field and 'data-spx="10.5"' in field and _labels(panel)[1] == "Size"
+    assert "disabled" not in field and 'data-spx="10.5"' in field and _labels(panel)[1:3] == ["Leverage", "Size"]
     assert re.search(r'<span>Liq\. price</span><b class=""><span class="dash">—</span>', panel)
 
 
@@ -463,7 +463,7 @@ def test_4b_r8_a_signed_market_with_its_size_alone_is_pressable(tmp_path, monkey
     #: NO STOP: no risk, no RR — « — »; its value and its liquidation said
     assert q["stop"] is None and q["risk_usd"] is None and q["leverage"] == 5 and q["qty"] in ("3", "3.00")
     r = rows(panel)
-    assert r["RR"] == "—" and r["Risk"].startswith("—") and r["Liq. price"].startswith("$")
+    assert r["RR"] == "—" and "Risk" not in r and "data-rv" not in panel and r["Liq. price"].startswith("$")
     #: CRITERION 6 UNDER R8: the size typed, its value beside it
     assert re.search(r'<input id="oiszi"[^>]* value="3(\.00)?"', panel) and re.search(r'<em class="szv">\$3\d</em>', panel)
     #: its value at the price now, said beside « Size » (review 85's next lot), never « ≈ » before it

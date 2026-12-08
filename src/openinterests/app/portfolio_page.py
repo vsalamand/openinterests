@@ -456,7 +456,9 @@ def balances_list(rows, at_ms=None, now_ms=None) -> str:
     without a book; « Updated HH:MM » first when the reads' ages differ (`read_at`)."""
     if rows is None:
         return ui.skeleton("div", cls="blk") * 3
-    out = f'<div class="bwhen">Updated {when_words(at_ms, now_ms)}</div>' if at_ms else ""
+    #: NO « UPDATED » TIME (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui mettent quand c'est
+    #: été updaté »)
+    out = ""
     for label, value, free in rows:
         if value is None:
             fig = "<b>—</b>"

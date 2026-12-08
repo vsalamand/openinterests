@@ -311,17 +311,19 @@ def test_the_ticket_of_an_idea_says_until_its_end_with_its_two_infos(tmp_path, s
     page = s.desk.asset_page("avax")
     end = plan["origin"]["valid_until_ms"]
     shown = datetime.fromtimestamp(end / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%a %H:%M")
-    order = _row(page, "Order")
-    assert ui.info(ORDER_TIP) in order and f'Limit · until <time data-at="{end}" data-f="dhm">{shown}</time>' in order
-    assert "Good till cancelled" not in page
+    #: NO ORDER ROW (Vincent, 2026-12-08, framing 88 §6: « le type d'ordre, pas besoin d'avoir ici »; its duration shown
+    #: nowhere); the limits of its protection still behind the Stop's ⓘ
+    panel = page.split('id="oiprep"')[1].split('<div class="bact">')[0]
+    assert "<span>Order" not in panel and ORDER_TIP not in page and f'data-at="{end}"' not in panel
+    assert shown and "Good till cancelled" not in page
     assert ui.info(STOP_TIP) in _row(page, "Stop")
 
 
-def test_the_ticket_of_a_free_trade_keeps_good_till_cancelled(tmp_path, sdk_types):
+def test_the_ticket_of_a_free_trade_has_no_order_row(tmp_path, sdk_types):
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     page = s.desk.asset_page("avax")
-    assert '<span>Order</span><b class="">Good till cancelled</b>' in page
+    assert "<span>Order" not in page and "Good till cancelled" not in page
     assert ORDER_TIP not in page and STOP_TIP not in page
 
 
@@ -343,13 +345,13 @@ def test_the_idea_ticket_s_rows_hold_on_one_line_and_their_infos_open(tmp_path, 
     p = browser.new_page(viewport={"width": width, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
-    rows = {k: p.locator(f'#oiprep .hr:has(> span:text-is("{k}"))') for k in ("Entry", "Stop", "Order")}
+    rows = {k: p.locator(f'#oiprep .hr:has(> span:text-is("{k}"))') for k in ("Entry", "Stop")}
     h = {k: r.bounding_box()["height"] for k, r in rows.items()}
-    assert h["Stop"] <= h["Entry"] + 1 and h["Order"] <= h["Entry"] + 1, h      # no row wraps
+    assert h["Stop"] <= h["Entry"] + 1, h                                         # no row wraps, its risk beside it
     assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     if os.environ.get("OI_SHOTS"):                     # the designer's look, on demand
         p.locator("#oiprep").screenshot(path=os.path.join(os.environ["OI_SHOTS"], f"idea-ticket-{width}.png"))
-    for k, tip in (("Order", ORDER_TIP), ("Stop", STOP_TIP)):
+    for k, tip in (("Stop", STOP_TIP),):
         rows[k].locator(".oii").click()
         assert p.get_by_text(tip).is_visible()
     srv.server.shutdown()

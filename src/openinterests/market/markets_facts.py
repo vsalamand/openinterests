@@ -66,6 +66,8 @@ PERPS_HOURS = ("1h", "4h", "24h", "7d")
 #: THE READS, LONGER, NEVER MORE: the spot over 15 days (two weeks for Spot volume % 7d), the USDⓈ-M 1h over 8 days —
 #: one request each, under 1 000 rows
 SPOT_DAYS, PERPS_DAYS = 15, 8
+#: the spot's Daily candles Vol Spot × usual in 7d reads: the week of the window and the `WEEK_BLOCKS` before it, a day more
+SPOT_WEEKS_DAYS = (WEEK_BLOCKS + 1) * 7 + 1
 #: VOLUME × (metrics mandate rev. 3, §1.3): `closed_hours.volume_x` and `volume_x_week`, its windows and its usuals
 #: kept for the reading of a former version: the perps' windows by their candles
 PERPS_WINDOWS = {"4h": ("1h", 4), "24h": ("1h", 24)}
@@ -299,6 +301,23 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
                     put(m, w, (vol / prev - 1) * 100)
                 else:
                     why[f"{m}|{w}"] = "no spot volume in the window before"
+    #: SPOT VOLUME × ITS USUAL (framing 88, C13: Vol Spot's one reference, as Vol Perps'): `closed_hours.volume_x` on
+    #: Binance spot's 1h quote volume, in 1h, 4h and 24h — the `SPOT_DAYS` of spot hours kept cover its 13 days; in 7d,
+    #: `volume_x_week` on its Daily quote volume, as Vol Perps' (`markets_reading` reads them)
+    spot_usd = {t: x[1] for t, x in rows.items()} if isinstance(rows, dict) else {}
+    sd = (r.spot or {}).get("1d", "no spot Daily candles")
+    spot_daily = [{"t": t, "v": x[1], "c": 1} for t, x in sorted(sd.items())] if isinstance(sd, dict) else sd
+    for w in ("1h", "4h", "24h", "7d"):
+        if not spot_usd:
+            x, reason = None, rows if isinstance(rows, str) else "no spot hours"
+        elif w == "7d":
+            x, reason = volume_x_week(spot_usd, spot_daily, end)
+        else:
+            x, reason = volume_x(spot_usd, end, HOURS[w])
+        if x is None:
+            why[f"spot_volume_x|{w}"] = reason
+        else:
+            put("spot_volume_x", w, x.quantize(D("0.001")))
     #: BINANCE'S USDⓈ-M 1H ROWS {open: (delta $, volume $)}: the perps' CVD over the last N closed hours, and ITS SHARE
     #: OF THE VOLUME OF THE SAME HOURS (§1.2) — A RATIO, Σ delta ÷ Σ volume, as the spot's; a row without its volume (a
     #: former reader's, `{open: delta $}`) gives the CVD alone
@@ -376,17 +395,56 @@ def usdm_rows(coin: str, interval: str, start_ms: int, end_ms: int, *, get=None)
         raise binance.Unavailable(f"{binance.NAME} {s} klines not served ({type(exc).__name__})") from None
 
 
+#: THE SPOT'S DAILY CANDLES KEPT FOR THE UTC DAY (the review of 9661b0df: one more Binance request per market, about
+#: 1.1 s measured, made the hourly pass of 356 markets, already at 54 of its 59 minutes, risk ending incomplete): read
+#: at a market's first pass of the day, its closed Daily candles the same until the next
+SPOT_DAILY_DIR = "markets_spot_daily"
+
+
+def spot_daily_kept(root, rows):
+    """`rows` with its « 1d » read once per UTC day and market, kept under `root` (`SPOT_DAILY_DIR`); every other read
+    as it is. A read that fails is never kept: the next pass reads again."""
+    from openinterests.market.candles import _safe
+
+    def read(coin, iv, start_ms, end_ms):
+        if iv != "1d":
+            return rows(coin, iv, start_ms, end_ms)
+        day, path = end_ms // DAY, Path(root) / SPOT_DAILY_DIR / f"{_safe(coin)}.json"
+        try:
+            kept = json.loads(path.read_text())
+            if kept["coin"] == coin and kept["day"] == day:
+                return {int(t): tuple(D(x) for x in v) for t, v in kept["rows"].items()}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
+            pass
+        got = rows(coin, iv, start_ms, end_ms)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"coin": coin, "day": day,
+                                   "rows": {str(t): [str(x) for x in v] for t, v in got.items()}}))
+        os.replace(tmp, path)
+        return got
+    return read
+
+
 def markets_reading(r: ev.Reading, coin: str, rows, *, now_ms: int) -> ev.Reading:
     """THE READING MARKETS' FACTS ARE VALUED ON (framing 83 §6 step 1 bis): `r` itself, or — for a market the strategies'
     spot list does not name and Markets' section does (`xyz:EUR` by EURUSDT) — a copy holding that pair's rows. `r`, which
     the trade ideas' judge and the Builder's spot criteria read, is never changed."""
-    if (r.spot or {}).get("1h") != binance.NO_SPOT_PAIR or binance.facts_spot_symbol(coin) is None:
+    def read(iv, days):
+        try:
+            return rows(coin, iv, now_ms - days * 86_400_000, now_ms)
+        except binance.Unavailable as exc:
+            return str(exc)
+    if binance.facts_spot_symbol(coin) is None:
         return r
-    try:
-        got = rows(coin, "1h", now_ms - SPOT_DAYS * 86_400_000, now_ms)
-    except binance.Unavailable as exc:
-        got = str(exc)
-    return dataclasses.replace(r, spot={"1h": got})
+    spot = dict(r.spot or {})
+    if spot.get("1h") == binance.NO_SPOT_PAIR:
+        spot["1h"] = read("1h", SPOT_DAYS)
+    #: THE SPOT'S DAILY CANDLES, FOR VOL SPOT × USUAL IN 7D (framing 88, C13, as Vol Perps' 7d reads Hyperliquid's Daily):
+    #: the same source and pair as its hours, its `WEEK_BLOCKS` weeks before the window and the window's own; Markets'
+    #: copy only, the trade ideas' reading never holds it
+    spot["1d"] = read("1d", SPOT_WEEKS_DAYS)
+    return dataclasses.replace(r, spot=spot)
 
 
 def coinbase_hours(coin: str, spot_root=None) -> "dict | str | None":
@@ -509,6 +567,7 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
     readers = readers or ms.READERS
     coins = list(dict.fromkeys(coins))
     prev = load(root)
+    spot_kept = spot_daily_kept(root, markets_spot_rows)
     #: A DOCUMENT WRITTEN BEFORE THE TIMES PER MARKET: its markets at its time
     at = prev.get("at") if "at" in prev else {c: prev.get("t_ms") for c in {**(prev.get("markets") or {}),
                                                                            **(prev.get("unknown") or {})}}
@@ -561,7 +620,7 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
                 #: ITS CANDLES CLOSED AT THE PASS'S START, ITS JUDGMENT AT ITS OWN INSTANT (Codex's review of 6b0adf0f):
                 #: the trade ideas' window (`receivable`) and their `judged_at_ms` read `at_ms` — never antedated
                 r = dataclasses.replace(r, at_ms=t)
-            got, why = facts_of(markets_reading(r, coin, markets_spot_rows, now_ms=now_ms if at_start else t), perps,
+            got, why = facts_of(markets_reading(r, coin, spot_kept, now_ms=now_ms if at_start else t), perps,
                                 coinbase_rows(coin))
             for src, want in (sources or {}).items():
                 try:

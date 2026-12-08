@@ -64,7 +64,7 @@ def test_a_beta_account_s_ticket_is_today_s_its_press_enable_trading_until_its_a
     q = v["state"]["figures"]["quote"]
     assert f'data-go="place" data-quote="{q["id"]}">Place order</button>' in v["panel"]
     #: ITS SIZE THE QUOTE'S, IN ITS FIELD (framing 74, lot 4: typed in place)
-    assert rows(v["panel"])["Risk"].startswith("$") and re.search(rf'<input id="oiszi"[^>]* value="{q["qty"]}"', v["panel"])
+    assert re.search(r'<span data-rv>−\$', v["panel"]) and re.search(rf'<input id="oiszi"[^>]* value="{q["qty"]}"', v["panel"])
     #: NOTHING OF THE TRADER'S: its orders and its closed trades are not this account's
     assert v["panes"]["Orders"] == "" and v["counts"]["History"] == 0
     #: ITS OWN FREE MARGIN, never the trader's: short, its button says so
@@ -109,8 +109,8 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
         "long": True, "qty": str(q["qty"]), "limit": "10.4", "leverage": q["leverage"], "stop": "9.5", "target": "12",
         "quote": q["id"], "gtc": True, "risk": "50.00"}
     assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""                 # resting: no bound by the book's ask
-    #: ITS ONE UNCOVERED CASE BEHIND THE ⓘ OF ITS ORDER LINE (UX-B1 05), NO END BUT ITS « CANCEL » (§6.7)
-    assert f'data-tip="{asset_page.LIMIT_TIP}"' in v["panel"] and rows(v["panel"])["Order"] == "Good till cancelled"
+    #: NO ORDER ROW (Vincent, 2026-12-08, framing 88 §6: « le type d'ordre, pas besoin d'avoir ici »)
+    assert "Order" not in rows(v["panel"]) and "Good till cancelled" not in v["panel"]
 
 
 def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path, monkeypatch, sdk_types):

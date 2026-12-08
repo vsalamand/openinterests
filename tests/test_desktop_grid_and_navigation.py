@@ -351,8 +351,8 @@ def test_other_spot_tokens_are_said_not_read_never_left_out_and_the_reads_instan
     assert pf.read_at(book, spot) is None and "Updated" not in pf.balances_list(rows, pf.read_at(book, spot))
     late = dict(spot, at_ms=NOW + 120_000)
     assert pf.read_at(book, late) == NOW
-    assert f'<div class="bwhen">Updated {ui.at(NOW)}</div>' in pf.balances_list(rows, pf.read_at(book, late), NOW + 120_000)
-    #: a read of another day: its day with its time (`ui.at`'s dhm)
+    #: NO « UPDATED » TIME, whatever the reads' ages (framing 88, C12, Vincent 2026-12-08)
+    assert "Updated" not in pf.balances_list(rows, pf.read_at(book, late), NOW + 120_000)
     day = 86_400_000
-    assert f'Updated {ui.at(NOW - day, "dhm")}</div>' in pf.balances_list(rows, NOW - day, NOW)
+    assert "Updated" not in pf.balances_list(rows, NOW - day, NOW)
     assert 'data-f="dhm"' in pf.when_words(NOW - day, NOW) and 'data-f="hm"' in pf.when_words(NOW, NOW + 60_000)

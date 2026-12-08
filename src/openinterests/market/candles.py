@@ -722,16 +722,18 @@ PROPOSED_LEND = 102
 #: The line's remainder, line - pages - early - entry, less LINE_MARGIN of it, is what the background may read
 #: (`sized`). A network without a builder's market in its envelope is sized on both all the same
 #: THE TICKET AND ITS COMPLETION 22 LESS SINCE FRAMING 74, LOT 1 (2026-11-27): the account's mode and spot state (20 + 2)
-#: read by the page's own view for its top bar's Available, given — the server's ticket no longer reads them itself
+#: read by the page's own view for its top bar's Available, given — the server's ticket no longer reads them itself.
+#: THE TICKET, ITS COMPLETION AND THE EARLY PRESS 2 LESS SINCE 2026-12-08 (Vincent: « At the stops after », « il faut le
+#: supprimer, ça »): the other positions' book no longer read to say it
 ENTRY_JOURNEY = {
-    ("mainnet", "own"): {"ticket": 64, "completion": 22, "correction": 0, "proposed": 102, "pages": 150, "early": 92,
+    ("mainnet", "own"): {"ticket": 62, "completion": 20, "correction": 0, "proposed": 102, "pages": 150, "early": 90,
                          "entry": 330},
-    ("mainnet", "builder"): {"ticket": 84, "completion": 42, "correction": 0, "proposed": 102, "pages": 150,
-                             "early": 96, "entry": 330},
-    ("testnet", "own"): {"ticket": 64, "completion": 22, "correction": 0, "proposed": 102, "pages": 150, "early": 152,
+    ("mainnet", "builder"): {"ticket": 82, "completion": 40, "correction": 0, "proposed": 102, "pages": 150,
+                             "early": 94, "entry": 330},
+    ("testnet", "own"): {"ticket": 62, "completion": 20, "correction": 0, "proposed": 102, "pages": 150, "early": 150,
                          "entry": 509},
-    ("testnet", "builder"): {"ticket": 124, "completion": 42, "correction": 0, "proposed": 102, "pages": 150,
-                             "early": 215, "entry": 578},
+    ("testnet", "builder"): {"ticket": 122, "completion": 40, "correction": 0, "proposed": 102, "pages": 150,
+                             "early": 213, "entry": 578},
 }
 #: THE MARGIN KEPT, A SHARE OF THE LINE'S REMAINDER (the owner's method: 15 % at least)
 LINE_MARGIN = 0.15
@@ -752,9 +754,9 @@ def _ceiling(net: str, *, early: bool = True) -> int:
 
 
 #: THE BACKGROUND'S CEILING A MINUTE BY NETWORK — (at rest, while a signed asset page is open), DERIVED FROM THE
-#: JOURNEY'S SIZING: Mainnet's 190 (its early reconfirmation within the line: 150 + 96 + 330, 224 left, 34 kept); Testnet's
+#: JOURNEY'S SIZING: Mainnet's 192 (its early reconfirmation within the line: 150 + 94 + 330, 226 left, 34 kept); Testnet's
 #: 200 at rest, while a signed asset page is open its first entry ALONE (150 + 578, 72 left, 11 kept: 61) — its early
-#: reconfirmation does not fit whatever the background (150 + 152 + 509 = 811, `sized` negative): outside the
+#: reconfirmation does not fit whatever the background (150 + 150 + 509 = 809, `sized` negative): outside the
 #: addition, said by its test. A network unread: the lowest
 TESTNET_AT_REST = 200
 #: THE BACKGROUND'S SMOOTHING (`_over_background`): one read's worth ahead of its rate at most — a candle series' 26

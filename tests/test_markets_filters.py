@@ -127,7 +127,7 @@ def test_a_capture_older_than_fifteen_minutes_is_never_shown_as_current():
     assert coins(fresh) and "Data delayed" not in fresh.split('<script id="oidata"')[0]
     late = board(cfg, now_ms=CAP["t_ms"] + 16 * 60_000)
     #: M2: « DATA DELAYED » IN THE LINE OF THE TIME, in amber — a message never moves an element
-    assert coins(late) == [] and re.search(r'<span class="cap late">Updated [^<]* · Data delayed</span>', late)
+    assert coins(late) == [] and '<span class="cap late">Data delayed</span>' in late
     assert '<div class="gempty" id="oiempty" hidden></div>' in late
     assert '"stale":true' in late
     #: the profile that kept nothing (Explore, the initial filter): late alike, never its rows as current

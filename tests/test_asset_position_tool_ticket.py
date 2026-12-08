@@ -250,6 +250,26 @@ def test_prepare_with_nothing_open_writes_a_limit_at_the_tool_s_three_prices_in_
 
 
 @signed_scene
+@pytest.mark.parametrize("width", (1280, 400))
+def test_the_bar_s_long_and_short_tools_draw_it_with_tradingview_s_small_labels(stack, browser, width):
+    """Framing 88, C1 (Vincent, 2026-12-08: Long / Short « en raccourci dans la barre, au niveau des timeframes, du menu
+    indicateur ») and C2 (« Open P&L: 0, Qty: n » and « Risk/Reward Ratio: x », TradingView's, small, one line each; on
+    a phone « Qty n · RR x »): the bar's two buttons draw the tool, pressed while it is theirs."""
+    p = _blank(stack, browser, width)
+    p.click('.tvb .ptb[data-tool="long"]')
+    p.wait_for_function(f"{TOOL} && {TOOL}.dir === 'long' && {TOOL}.sel", timeout=10000)
+    assert p.get_attribute('.tvb .ptb[data-tool="long"]', "aria-pressed") == "true"
+    _set(p, "10.2", "10.1", "10.6")
+    qty, mid = p.evaluate(f"{TOOL}.q.qty"), p.locator('#oichart .oiptl[data-l="m"]')
+    assert mid.inner_text() == (f"Open P&L: 0, Qty: {qty}\nRisk/Reward Ratio: 4.00" if width >= 600
+                                else f"Qty {qty} · RR 4.00")
+    assert mid.bounding_box()["height"] <= (40 if width >= 600 else 22)
+    p.click('.tvb .ptb[data-tool="short"]')
+    p.wait_for_function(f"{TOOL} && {TOOL}.dir === 'short'", timeout=10000)
+    assert [p.get_attribute(f'.tvb .ptb[data-tool="{k}"]', "aria-pressed") for k in ("long", "short")] == ["false", "true"]
+
+
+@signed_scene
 def test_no_order_call_without_the_ticket_s_gesture(stack, browser):
     """Every gesture of the tool — chosen, its handles dragged, locked, its settings, « Prepare » — calls no order and
     sends nothing to the exchange; the ticket's « Place order » alone does."""
@@ -286,7 +306,10 @@ def test_a_size_the_ticket_refuses_is_said_on_the_tool_and_prepare_is_not_offere
     _set(p, "10.2", "10.199", "10.6", sized=False)                 # $1 of risk: 1,000 AVAX, $10,200
     why = p.evaluate(f"{TOOL}.q.why")
     assert "does not cover" in why and p.evaluate(f"{TOOL}.q.qty") is None
-    assert why in p.inner_text("#oichart .oipt")
+    #: NEVER ON THE CHART (framing 88, C2, Vincent 2026-12-08: « beaucoup trop gros. Je ne vois même pas la ligne
+    #: d'entrée »): TradingView's two small lines, no Qty; the refusal is the ticket's, said after Prepare
+    assert why not in p.inner_text("#oichart .oipt")
+    assert p.inner_text('#oichart .oiptl[data-l="m"]') == "Open P&L: 0\nRisk/Reward Ratio: 400.00"
     p.wait_for_timeout(300)
     assert not _offered(p)
     before = _draft(stack)

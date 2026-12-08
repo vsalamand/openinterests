@@ -7,7 +7,7 @@ prices, counted in no share) — 506 under the entries' line of 800 —, the tic
 the entry's R0 509 « Busy 27 s ». The line was promised several times: the pass 300, the pages 150, the capture, the
 editor, the follow and the engine in no share, and an entry's whole reservation — 1 121 at worst on Testnet, 942 on
 Mainnet. Now, under the line: the pages PAGES (a ticket, its corrections, its proposed prices; the visitors and the warm
-prices together within PAGES - VIEW_ROOM = 40), the background one ceiling (Mainnet 190; Testnet 200 at rest, 61 while a
+prices together within PAGES - VIEW_ROOM = 40), the background one ceiling (Mainnet 192; Testnet 200 at rest, 61 while a
 signed asset page is open), and an entry's whole reservation at its press — their sum at most the line. The exits'
 reserve (400), the minute (1 200), the line (800), R0, the press's 12 s and every check unchanged.
 
@@ -241,7 +241,7 @@ def test_the_line_and_the_background_said_by_the_readers_are_the_budget_s():
 
 #: THE JOURNEY'S TERMS, SIZED ONCE (`candles.ENTRY_JOURNEY`), each measured here on the real paths: what a press holds
 #: at most (`relay.R0_*`; on a builder's market of Testnet its top-up: 578 measured, the framing's 575 « 509 + 3 × 22 »
-#: and the 3 its answers' rows add), a cold ticket's reads (64, 84, 124 since framing 74's top bar; 86, 106, 146 before), an early reconfirmation's press's
+#: and the 3 its answers' rows add), a cold ticket's reads (62, 82, 122 since 2026-12-08; 64, 84, 124 since framing 74's top bar; 86, 106, 146 before), an early reconfirmation's press's
 ENTRY = {k: j["entry"] for k, j in cd.ENTRY_JOURNEY.items()}
 TICKET = {k: j["ticket"] for k, j in cd.ENTRY_JOURNEY.items()}
 
@@ -265,7 +265,7 @@ def test_the_journey_s_sizing_derives_the_background_s_ceilings_with_their_margi
         assert whole["background"] < 0                    # past the line whatever the background
         assert alone["background"] >= ceiling and alone["margin"] >= 0.15 * alone["rest"]
         assert j["pages"] + ceiling + j["entry"] + alone["margin"] <= line
-    assert cd.BACKGROUND_SHARE["mainnet"][0] == cd.BACKGROUND_SHARE["mainnet"][1] == 190
+    assert cd.BACKGROUND_SHARE["mainnet"][0] == cd.BACKGROUND_SHARE["mainnet"][1] == 192
     assert cd.BACKGROUND_SHARE["testnet"] == (200, 61)
 
 
@@ -275,8 +275,8 @@ def test_the_addition_closes_under_the_line_entry_read_on_a_real_press_view_room
         tmp_path, monkeypatch, sdk_types, net, market):
     """PAGES + BACKGROUND(network, a signed asset page open) + ENTRY(network) ≤ the entries' line: ENTRY what a real
     press reserves and tops up to, on Hyperliquid's own market and a builder's (Testnet's 575 the dearer); VIEW_ROOM at
-    least the cold ticket on Hyperliquid's own market, read on the real preparation (64), and a builder's on Mainnet
-    (84). Falls if a constant moves."""
+    least the cold ticket on Hyperliquid's own market, read on the real preparation (62), and a builder's on Mainnet
+    (82). Falls if a constant moves."""
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
     before = _spent(s)
     quote = _usable(_cold_ticket(s))
@@ -287,7 +287,7 @@ def test_the_addition_closes_under_the_line_entry_read_on_a_real_press_view_room
     assert (max(got), ticket) == (ENTRY[net, market], TICKET[net, market])
     assert B.PAGES + cd.BACKGROUND_SHARE[net][1] + max(got) <= LINE
     #: THE COLD TICKET ON THE REAL PREPARATION: Hyperliquid's own market within the signed sessions' room on both
-    #: networks, a builder's too on Mainnet — Testnet's (124) drawn in two answers beside the visitors' 40
+    #: networks, a builder's too on Mainnet — Testnet's (122) drawn in two answers beside the visitors' 40
     if market == "own" or net == "mainnet":
         assert B.VIEW_ROOM >= ticket
     assert B.PAGES - B.VIEW_ROOM == 40
@@ -362,8 +362,8 @@ def _early_requote(s) -> tuple:
 @pytest.mark.parametrize("net", NETS)
 def test_an_early_reconfirmation_s_reads_in_the_addition(tmp_path, monkeypatch, sdk_types, net, market):
     """Mainnet: PAGES + background + the early press's reads + R0 ≤ the line — its reconfirmation fits beside the
-    compartments at their ceilings. Testnet: past the line whatever the background (150 + 152 + 509 = 811 on
-    Hyperliquid's own market, 943 on a builder's): outside the addition, said."""
+    compartments at their ceilings. Testnet: past the line whatever the background (150 + 150 + 509 = 809 on
+    Hyperliquid's own market, 941 on a builder's): outside the addition, said."""
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
     early, _again = _early_requote(s)
     assert early == EARLY[net, market]
@@ -634,7 +634,7 @@ def test_the_room_a_ticket_still_needs_to_complete_is_what_its_real_preparation_
                                                                                     net, market):
     """`candles.TICKET_ROOM`, what the proposed prices leave in the pages' share, is what the change completing a ticket
     reads on the real preparation after its first view (stop, then Target): its markets, the builders' dexes, its free
-    margin — 22 on Hyperliquid's own market, 42 on a builder's (its mode and spot state given by its page's view
+    margin — 20 on Hyperliquid's own market, 40 on a builder's (its mode and spot state given by its page's view
     since framing 74's top bar). SINCE LOT 4 OF FRAMING 74 the Target is optional: the stop completes the ticket."""
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
     _view(s)
@@ -917,7 +917,8 @@ def test_each_background_reader_waits_at_the_one_ceiling(tmp_path, monkeypatch, 
             n += 1
         else:
             now[0] += min(wait, t0 + 59 - now[0] + 0.01)
-    assert 100 + 10 * n == cd.BACKGROUND_SHARE[net][0]      # the ceiling reached within the minute, never past it
+    #: the ceiling reached within the minute, to the last read of 10 it holds, never past it
+    assert cd.BACKGROUND_SHARE[net][0] - 10 < 100 + 10 * n <= cd.BACKGROUND_SHARE[net][0]
     now[0] = t0 + 61
     assert p._try(10) is None
 
@@ -955,7 +956,7 @@ def test_a_read_heavier_than_the_lower_level_waits_for_the_page_closed_never_pas
     assert p._try(104) is None
 
 
-@pytest.mark.parametrize("net,rest,opened", (("testnet", 200, 61), ("mainnet", 190, 190)))
+@pytest.mark.parametrize("net,rest,opened", (("testnet", 200, 61), ("mainnet", 192, 192)))
 def test_the_ceiling_by_network_and_presence(tmp_path, monkeypatch, net, rest, opened):
     """Testnet's two levels by the presence of a signed asset page — open while touched within PRESENT_S, never
     written closed, there and unreadable open (the careful sense) —; Mainnet's one level, no file read; a network

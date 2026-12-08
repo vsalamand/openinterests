@@ -62,7 +62,8 @@ def _ticket(**k):
 def test_on_testnet_the_ticket_names_its_price_testnet_s_first_and_live():
     html = _ticket()
     assert re.search(r'</div><div class="hr"><span>Testnet price</span><b class=""><span class="oi-sk" '
-                     r'aria-busy="true" data-px></span></b></div><div class="hr ef" data-row="entry">', html)
+                     r'aria-busy="true" data-px></span></b></div><div class="hr( ef)?" data-row="lev">', html)
+    #: THE LEVERAGE UNDER IT (framing 88, §6: « à la place de price, tu peux mettre le leverage plutôt »)
 
 
 def test_on_mainnet_and_on_a_market_testnet_does_not_trade_the_ticket_names_no_price(monkeypatch):
@@ -82,7 +83,7 @@ def test_no_list_of_ideas_names_a_network_on_either(tmp_path, monkeypatch):
     tp.real_day(tmp_path)
 
     def lists():
-        return (re.search(r'<span class="icap">(.*?)<span class="iupd">', ideas_page.page(tmp_path, now_ms=tp.NOW)).group(1),
+        return (re.search(r'<span class="icap">(.*?)</span></div>', ideas_page.page(tmp_path, now_ms=tp.NOW)).group(1),
                 re.search(r'<div class="chd">(.*?)</div>', idea_list.section(
                     [ONE], {}, strategies=[], states={}, now_ms=tp.NOW)).group(1))
     cap, left = lists()

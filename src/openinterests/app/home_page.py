@@ -189,12 +189,11 @@ def trade_ideas(got: dict, *, updated_ms, checked_ms, now_ms: int, current: bool
     computer —; the empty line when there is none."""
     ready, watching = got["ready"], got["watching"]
     current = current and not got.get("late")
-    #: ITS DAY SAID WHEN IT IS NOT TODAY'S (correctness review of 3dada4b0): never an old close read as today's
-    same_day = updated_ms and _when(updated_ms, "%Y-%m-%d") == _when(now_ms, "%Y-%m-%d")
-    updated = (f"Updated {_when(updated_ms, '%H:%M' if same_day else '%-d %b %H:%M')} · " if updated_ms else "")
+    #: NO « UPDATED » TIME (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui mettent quand c'est
+    #: été updaté »): the next pass only
     shown = got.get("shown", WATCHING_SHOWN)
     #: NO PASS READ: no « next » promised by a pass that is not running (ergonomics review of faff0cc0, finding 2)
-    nxt = "" if got.get("unread") else f'{updated}next {_when((now_ms // H4 + 1) * H4, "%H:%M")} UTC'
+    nxt = "" if got.get("unread") else f'Next {_when((now_ms // H4 + 1) * H4, "%H:%M")} UTC'
     status = f'<span class="st7">{nxt}</span>' if nxt else ""
     out = f'<div class="hd7"><h2 id="h7ti">Trade Signals</h2>{status}</div>'
     if ready:

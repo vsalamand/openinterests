@@ -47,8 +47,11 @@ function oiToolStart(dir) {
   if (room > 0) a = Math.min(a, room * .75 / 2);
   oiToolOff();
   OI_T = {dir: dir, e: oiTR(e), s: oiTR(e - sg * a), t: oiTR(e + sg * 2 * a), sel: true, lock: false, w: 0, q: null};
-  (window.oiCharts || []).forEach(oiToolOn); oiToolSize(); }
-function oiToolOff() { OI_T = null; OI_TD = null; (window.oiCharts || []).forEach(function (c) { oiTDrop(c); }); }
+  (window.oiCharts || []).forEach(oiToolOn); oiTBar(); oiToolSize(); }
+function oiToolOff() { OI_T = null; OI_TD = null; (window.oiCharts || []).forEach(function (c) { oiTDrop(c); }); oiTBar(); }
+//: THE BAR'S TWO TOOLS (framing 88, C1) PRESSED WHILE THEIRS IS DRAWN
+function oiTBar() { [].forEach.call(document.querySelectorAll(".ptb[data-tool]"), function (b) {
+  b.setAttribute("aria-pressed", OI_T && OI_T.dir === b.dataset.tool ? "true" : "false"); }); }
 function oiTDrop(c) {
   if (c.oiTP) { try { c.oiSeries.detachPrimitive(c.oiTP); } catch (e) {} c.oiTP = null; }
   (c.oiTL || []).forEach(function (l) { try { c.oiSeries.removePriceLine(l); } catch (e) {} }); c.oiTL = null;
@@ -80,8 +83,11 @@ function oiToolOn(c) {
     + '<div class="oipts" hidden>' + ["e", "s", "t"].map(function (k) { return '<label>' + {e: "Entry", s: "Stop", t: "Target"}[k]
       + '<input inputmode="decimal" data-ts="' + k + '"></label>'; }).join("") + "</div>";
   el.appendChild(box);
+  //: THREE FINE DOTTED LINES ACROSS THE CHART AT ITS TARGET, STOP AND ENTRY (framing 88, C3, Vincent 2026-12-08: « des
+  //: petites lignes en continu, au niveau du stop, de l'entrée et de la target »), as TradingView's price lines
   c.oiTL = [["t", "#089981"], ["s", "#F23645"], ["e", "#808080"]].map(function (x) { return s.createPriceLine({price: OI_T[x[0]],
-    color: x[1], lineVisible: false, axisLabelVisible: true, axisLabelColor: x[1], axisLabelTextColor: "#FFFFFF", title: ""}); });
+    color: x[1], lineVisible: true, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, axisLabelColor: x[1],
+    axisLabelTextColor: "#FFFFFF", title: ""}); });
   c.oiTP = new OiPrim(function (g, W) { oiTDraw(c, g, W); }); s.attachPrimitive(c.oiTP);
   if (!el.oiTOn) { el.oiTOn = 1; oiTEvents(el); }
   oiToolDim(c); oiTText(); }
@@ -131,17 +137,20 @@ function oiTPlace(c, G) {
   st.style.cssText = "left:" + cx.toFixed(1) + "px;top:" + Math.max(4, Math.min((Hh || 1e4) - st.offsetHeight - 2, bot)).toFixed(1) + "px"; }
 function oiTText() {
   if (!OI_T) return; var T = OI_T, q = T.q || {}, dS = Math.abs(T.e - T.s), dT = Math.abs(T.t - T.e), dec = oiTDec(T.e),
-      tk = Math.pow(10, -dec), rr = dS ? (dT / dS).toFixed(2) : "0", qty = q.qty ? +q.qty : null, cap = q.cap ? +q.cap : null,
-      risk = q.risk ? q.risk.replace(/\.00$/, "") : null;
+      tk = Math.pow(10, -dec), rr = dS ? (dT / dS).toFixed(2) : "0", qty = q.qty && !q.why ? +q.qty : null, cap = q.cap ? +q.cap : null;
   function leg(w, d) { var x = w + ": " + d.toFixed(dec) + " (" + (d / T.e * 100).toFixed(2) + "%) " + Math.round(d / tk);
     return qty && cap ? x + ", Amount: " + (cap + (w === "Target" ? 1 : -1) * qty * d).toFixed(2) : x; }
-  function cmp(d) { return Math.round(d / tk) + " ticks (" + (d / T.e * 100).toFixed(2) + "%)"; }
+  function cmp(d) { return Math.round(d / tk) + " (" + (d / T.e * 100).toFixed(2) + "%)"; }
+  //: TRADINGVIEW'S LABELS, SMALL, ON A LINE EACH (framing 88, C2, Vincent 2026-12-08: « beaucoup trop gros. Je ne vois même
+  //: pas la ligne d'entrée »): « Open P&L: 0, Qty: n » and « Risk/Reward Ratio: x »; THE TICKET'S REFUSAL NEVER ON THE
+  //: CHART — it is said by the ticket after Prepare — the Qty only for a size the ticket gives
   (window.oiCharts || []).forEach(function (c) { var b = c.oiEl && c.oiEl.querySelector(".oipt"); if (!b) return;
-    var ph = c.oiEl.clientWidth < 600, L = b.querySelectorAll(".oiptl"), said = qty ? (ph ? "Qty " + q.qty + " · Risk " + risk : "Qty: " + q.qty + ", Risk: " + risk) : q.why || "";
+    var ph = c.oiEl.clientWidth < 600, L = b.querySelectorAll(".oiptl");
     L[0].textContent = ph ? cmp(dT) : leg("Target", dT); L[2].textContent = ph ? cmp(dS) : leg("Stop", dS);
-    L[1].innerHTML = ""; L[1].appendChild(document.createTextNode(ph ? said : "Open P&L: 0" + (said ? ", " + said : "")));
-    if (!ph || said) L[1].appendChild(document.createElement("br"));
-    L[1].appendChild(document.createTextNode(ph ? "RR " + rr : "Risk/reward ratio: " + rr));
+    L[1].innerHTML = "";
+    if (ph) L[1].appendChild(document.createTextNode((qty ? "Qty " + q.qty + " · " : "") + "RR " + rr));
+    else { L[1].appendChild(document.createTextNode("Open P&L: 0" + (qty ? ", Qty: " + q.qty : "")));
+      L[1].appendChild(document.createElement("br")); L[1].appendChild(document.createTextNode("Risk/Reward Ratio: " + rr)); }
     [].forEach.call(b.querySelectorAll(".oipts input"), function (i) { if (document.activeElement !== i) i.value = String(T[i.dataset.ts]); });
     (c.oiTL || []).forEach(function (l, i) { l.applyOptions({price: T["tse"[i]]}); });
     if (c.oiTP && c.oiTP.a) c.oiTP.a.requestUpdate(); }); }

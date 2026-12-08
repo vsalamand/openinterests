@@ -38,8 +38,9 @@ def test_no_profile_the_risk_says_set_and_the_pill_opens_set_my_risk(tmp_path, s
     _no_profile(s)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     page = s.desk.asset_page("avax", "0")
-    risk = page.split("<span>Risk</span>")[1].split('<div class="hr')[0]
-    assert risk.startswith(f'<b class="rkrow">{PILL}<button type="button" class="set" data-sheet="oirisk">Set<i>›</i>')
+    #: BESIDE THE STOP (framing 88 §6: no Risk row): the pill, then « Risk › » opening the sheet
+    risk = page.split('data-row="stop"><span>Stop</span>')[1].split('<div class="hr')[0]
+    assert risk.startswith(f'<b class="hwb">{PILL}<button type="button" class="hat rkhat set" data-sheet="oirisk">Risk<i>›</i>')
     #: its sheet: the amount alone — no max loss, no Profile's amount
     sheet = re.search(r'<template id="oirisk" data-title="Risk">(.*?)</template>', page).group(1)
     assert 'data-max=""' in sheet and "data-rk" not in sheet and 'data-close disabled>Confirm' in sheet

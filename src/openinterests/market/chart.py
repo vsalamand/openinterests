@@ -436,8 +436,9 @@ function oiLayout(el, c, s) {
     //: price as the price neared it, read as its name): a name the price's line would cross goes above its own line
     //: — while there is room under the top edge's names (`mid`, the code review of f7b81693: lifted into their band, it
     //: was pushed down again across its own line)
-    var top = Math.round(y + 2), cross = py !== null && py > top - 3 && py < top + 18;
-    inside.push({it: it, want: top, lift: cross ? Math.round(y - 17) : null, name: name}); });
+    //: ABOVE ITS LINE, AT THE RIGHT EDGE (framing 88, C14, the v8c mock-ups), under it when the price's line crosses there
+    var top = Math.round(y - 17), cross = py !== null && py > top - 3 && py < top + 18;
+    inside.push({it: it, want: cross ? Math.round(y + 2) : top, lift: null, name: name}); });
   //: EACH NAME'S TEXT AND STATE
   function dress(q, edge) { var t = q.it.el; t.hidden = false; t.style.display = "inline-flex";
     if (edge) t.dataset.edge = edge; else t.removeAttribute("data-edge");
@@ -468,11 +469,20 @@ function oiLayout(el, c, s) {
   ups.sort(byAt).forEach(function (q, k) { put(q, floor + 16 * k, 8); });
   downs.sort(byAt).forEach(function (q, k) { put(q, end + 16 * k, 52); });
   //: 3. THE FRAME'S NAMES, down from their lines, then up from the band's end
-  inside.sort(function (a, b) { return a.want - b.want; });
-  var tops = [], n = inside.length, i;
-  for (i = 0; i < n; i++) tops[i] = Math.max(inside[i].want, i ? tops[i - 1] + 16 : mid);
-  for (i = n - 1; i >= 0; i--) tops[i] = Math.min(tops[i], end - 16 * (n - i));
-  inside.forEach(function (q, k) { put(q, tops[k], 8); });
+  //: AN ORDER'S NAME AT THE RIGHT EDGE, BESIDE ITS PRICE ON THE AXIS (framing 88, C14: « Target, Entry, Stop loss » were
+  //: laid on the chart's legend, drawn from the left edge): a column of its own, on its line — the legend, on the left,
+  //: never pushes it down (the review of 9661b0df: « Target » sent under the open legend, far from its line); a level's
+  //: name stays on the left, under the legend and the top edge's names
+  function stack(qs, from) { qs.sort(function (a, b) { return a.want - b.want; });
+    var tops = [], n = qs.length, i;
+    for (i = 0; i < n; i++) tops[i] = Math.max(qs[i].want, i ? tops[i - 1] + 16 : from);
+    for (i = n - 1; i >= 0; i--) tops[i] = Math.min(tops[i], end - 16 * (n - i));
+    return tops; }
+  var left = inside.filter(function (q) { return q.it.kind !== "held"; }),
+      right = inside.filter(function (q) { return q.it.kind === "held"; });
+  stack(left, mid).forEach(function (top, k) { put(left[k], top, 8); });
+  stack(right, 2).forEach(function (top, k) { var t = right[k].it.el; t.style.top = top + "px";
+    t.style.maxWidth = Math.max(0, wide - 12) + "px"; t.style.left = Math.max(8, wide - t.offsetWidth - 6) + "px"; });
 }
 //: THE LIBRARY'S MARK, bottom left, in its chart's own pixels, 3 px kept clear around it (the delta ergonomics review of
 //: df1dc054: « Entry » edge to edge on top of it); `right`, where a box beside it starts — none on a chart without it
@@ -702,7 +712,10 @@ function oiDrawChart(el, p, o) {
     //: decimals) — Hyperliquid's five significant figures, as the panel and the menu write it
     //: NO TICK WRITTEN UNDER A LINE'S PRICE (review 85, Vincent's capture of 2026-12-01: « $0.097990 » over « $0.10000 »):
     //: a tick of the axis within a label's height of a line's price label is left blank, as TradingView's axis does
-    localization: web ? {priceFormatter: function (x) { return oiPrice(x); },
+    //: THE RSI PANE'S VALUES, CARRIED AT `OI_RSI_AT` ABOVE THEIR OWN (framing 88, C8: the chart's one formatter writes
+    //: every scale), written as TradingView writes them, « 70.00 »; no price comes near it
+    localization: web ? {priceFormatter: function (x) {
+                           return typeof OI_RSI_AT !== "undefined" && x >= OI_RSI_AT / 2 ? (x - OI_RSI_AT).toFixed(2) : oiPrice(x); },
                          tickmarksPriceFormatter: function (xs) { return oiTicks(c, xs); }} : {},
     layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small,
              panes: {separatorColor: "#2A2E39", separatorHoverColor: "#2A2E39"}},
@@ -998,7 +1011,10 @@ function oiTicks(c, xs) {
     if (c.oiLast && d.length) ys.push(s.priceToCoordinate(d[d.length - 1].close));
   } catch (e) { ys = []; }
   ys = ys.filter(function (y) { return y !== null; });
-  return xs.map(function (x) { var y = ys.length ? s.priceToCoordinate(x) : null;
+  //: THE RSI PANE'S TICKS AT THEIR OWN WIDTH (the review of 9661b0df: « $1,000,000,050 », transparent, widened the axis
+  //: by 40 px): its value as its scale writes it
+  return xs.map(function (x) { if (typeof OI_RSI_AT !== "undefined" && x >= OI_RSI_AT / 2) return (x - OI_RSI_AT).toFixed(2);
+    var y = ys.length ? s.priceToCoordinate(x) : null;
     return y !== null && ys.some(function (v) { return Math.abs(v - y) < OI_LABEL_PX; }) ? "" : oiPrice(x); });
 }
 """.replace("%(framed)d", str(FRAMED)).replace("%(bar_px)d", str(BAR_PX)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \
@@ -1165,17 +1181,36 @@ function oiTfLabel(w) { return {"1D": "D", "1W": "W"}[w] || String(w).toLowerCas
 //: THE CHART'S TYPE (framing 88, lot 2; TradingView's Bars, Candles, Line, Area — the four Lightweight Charts draws), kept
 //: in this browser (`oi.ct`): the candles stay the chart's series, which frames it and carries its lines, drawn
 //: transparent under another type's series of the same candles, which never frames anything
-var OI_CT = ["candles", "bars", "line", "area"], OI_UP = "#4ADE80", OI_DN = "#FB7185", OI_NONE = "rgba(0,0,0,0)";
+//: FRAMING 88, C4 (Vincent, 2026-12-08: « volume, session profile et TPO » in the types): Volume candles, each candle's
+//: width its volume against the widest in view (TradingView's); Time Price Opportunity and Session volume profile, the
+//: candles dimmed under the indicator of that name, turned on (C7)
+var OI_CT = ["candles", "bars", "vcandles", "line", "area", "tpo", "svp"], OI_UP = "#4ADE80", OI_DN = "#FB7185",
+    OI_NONE = "rgba(0,0,0,0)", OI_UP_DIM = "rgba(74,222,128,.32)", OI_DN_DIM = "rgba(251,113,133,.32)";
+function oiVcPaint(c, g) {
+  var s = c.oiSeries, d = s.data(), ts = c.timeScale(), r = ts.getVisibleLogicalRange(), vb = {};
+  if (!d.length || !r || !c.oiVol) return;
+  c.oiVol.data().forEach(function (x) { vb[x.time] = x.value; });
+  var a = Math.max(0, Math.floor(r.from)), z = Math.min(d.length - 1, Math.ceil(r.to)), mx = 0, i;
+  for (i = a; i <= z; i++) mx = Math.max(mx, vb[d[i].time] || 0);
+  var bs = ts.options().barSpacing;
+  for (i = a; i <= z; i++) { var k = d[i], x = ts.timeToCoordinate(k.time), o = s.priceToCoordinate(k.open),
+      cl = s.priceToCoordinate(k.close), hi = s.priceToCoordinate(k.high), lo = s.priceToCoordinate(k.low);
+    if (x === null || o === null || cl === null || hi === null || lo === null) continue;
+    var w = Math.max(1, (mx ? (vb[k.time] || 0) / mx : 1) * bs * .9), col = k.close >= k.open ? OI_UP : OI_DN;
+    g.fillStyle = col; g.fillRect(Math.round(x) - .5, hi, 1, Math.max(1, lo - hi));
+    g.fillRect(x - w / 2, Math.min(o, cl), w, Math.max(1, Math.abs(cl - o))); } }
 function oiCtNow() { try { var t = localStorage.getItem("oi.ct"); return OI_CT.indexOf(t) >= 0 ? t : "candles"; } catch (e) { return "candles"; } }
 function oiCtPoint(t, k) { return t === "bars" ? {time: k.time, open: k.open, high: k.high, low: k.low, close: k.close} : {time: k.time, value: k.close}; }
 function oiCt(c) {
   if (!c || !c.oiSeries) return;
   var L = LightweightCharts, t = oiCtNow(), s = c.oiSeries;
   if (c.oiCtS) { try { c.removeSeries(c.oiCtS); } catch (e) {} c.oiCtS = null; }
-  var on = t === "candles";
-  s.applyOptions({upColor: on ? OI_UP : OI_NONE, downColor: on ? OI_DN : OI_NONE, wickUpColor: on ? OI_UP : OI_NONE,
-                  wickDownColor: on ? OI_DN : OI_NONE});
-  if (on) return;
+  if (c.oiVc) { try { s.detachPrimitive(c.oiVc); } catch (e) {} c.oiVc = null; }
+  var on = t === "candles" || t === "tpo" || t === "svp", dim = !!(window.oiI3Dim && window.oiI3Dim()),
+      up = on ? (dim ? OI_UP_DIM : OI_UP) : OI_NONE, dn = on ? (dim ? OI_DN_DIM : OI_DN) : OI_NONE;
+  s.applyOptions({upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn});
+  if (t === "vcandles" && window.OiPrim) { c.oiVc = new OiPrim(function (g) { oiVcPaint(c, g); }); s.attachPrimitive(c.oiVc); }
+  if (on || t === "vcandles") return;
   var o = {priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
            autoscaleInfoProvider: function () { return null; }};
   c.oiCtS = t === "bars" ? c.addSeries(L.BarSeries, Object.assign({upColor: OI_UP, downColor: OI_DN, thinBars: false}, o))
@@ -1188,6 +1223,8 @@ function oiCt(c) {
 function oiCtLast(c) { if (!c || !c.oiCtS) return; var d = c.oiSeries.data(), k = d[d.length - 1];
   if (k) { try { c.oiCtS.update(oiCtPoint(oiCtNow(), k)); } catch (e) { oiCt(c); } } }
 function oiCtSet(t) { try { localStorage.setItem("oi.ct", t); } catch (e) {}
+  //: THE TPO AND SESSION PROFILE TYPES TURN THEIR INDICATOR ON (C4), which draws them over the dimmed candles
+  if ((t === "tpo" || t === "svp") && window.oiI3Set) window.oiI3Set(t, true);
   (window.oiCharts || []).forEach(function (c) { try { oiCt(c); } catch (e) {} });
   document.querySelectorAll("[data-ct]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.ct === t ? "true" : "false"); });
   var t0 = document.getElementById("oictl");

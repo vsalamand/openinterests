@@ -50,8 +50,8 @@ MINUTE, RESERVE, EXIT_WAIT_S = 1200, 400, 10.0
 #: THE SHARES UNDER THE ENTRIES' LINE (MINUTE - RESERVE = 800, `candles.ENTRIES_LINE`), each its readers' own whatever
 #: the others leave: the pages (views, tickets drawn and changed, their proposed prices, warm reads) PAGES; the background
 #: (`candles.BACKGROUND`: the hourly pass — its own share PASS its most —, the capture, the editor, the follow, the engine)
-#: BACKGROUND_SHARE by network, at rest and while a signed asset page is open. What is left — 426 on Mainnet (an early
-#: reconfirmation's press, 96 at most, and its R0 330), 578 on Testnet with a signed asset page open — is an entry's whole
+#: BACKGROUND_SHARE by network, at rest and while a signed asset page is open. What is left — 424 on Mainnet (an early
+#: reconfirmation's press, 94 at most, and its R0 330), 578 on Testnet with a signed asset page open — is an entry's whole
 #: reservation at its press (`relay.R0_*`), guaranteed
 PAGES, PASS = PAGES_SHARE, PASS_SHARE
 #: THE SIGNED SESSIONS' ROOM IN THE PAGES' SHARE (Testnet, 2026-11-20 21:23 UTC: one signed page kept its prices warm every

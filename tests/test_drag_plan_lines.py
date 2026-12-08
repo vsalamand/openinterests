@@ -104,7 +104,7 @@ def test_the_stop_dragged_down_is_the_ticket_s_price_its_figures_as_typed(tmp_pa
     assert p.evaluate(VIEW) == view and p.evaluate("window.scrollY") == scroll   # the chart and the page held still
     assert abs(p.evaluate(f"{CHART}.oiHeld.Stop.options().price") - want) < 1e-9
     dragged = _figures(p)
-    assert "RR 9.0" not in dragged and "Risk $50.00" in dragged
+    assert "RR 9.0" not in dragged and "−$50.00" in dragged
     #: THE SAME PRICE TYPED: the same figures, to the character
     p.click('#oiprep [data-menu="stop"]')
     p.fill(".pm .pin", str(want))

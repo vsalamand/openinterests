@@ -266,6 +266,8 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
         #: « Coinbase » — the facts pass's words, never guessed
         f["spot_cvd_source"] = {w: str(v) for w, v in (got.get("spot_cvd_source") or {}).items()}
         f["spot_cvd_volume"] = {w: _d(v) for w, v in (got.get("spot_cvd_volume") or {}).items()}
+        #: VOL SPOT AGAINST ITS USUAL (framing 88, C13), the Market data column's
+        f["spot_volume_x"] = {w: _d(v) for w, v in (got.get("spot_volume_x") or {}).items()}
         #: VOLUME PERPS $ 24H IS HYPERLIQUID'S OWN (dayNtlVlm, every capture), never the candles' estimate
         f["volume_usd"]["24h"] = f["volume"]
         #: THE OTHER SOURCES A COLUMN ASKED (§0quinquies.12)
@@ -1389,12 +1391,11 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     config = dict(config, view=view)
     t = (capture or {}).get("t_ms")
     stale = is_stale(capture, now_ms)
-    #: « Updated 23:55 · next in 2:41 » (the mock-ups): the capture's instant, Paris, and the next capture's countdown;
-    #: LATE, « Data delayed » IN THAT LINE, in amber (M2, second review: a message never moves an element)
-    nxt = t + CAPTURE_MS if t else None
-    when = (f'<span class="cap late">Updated {ui.paris(t)} · Data delayed</span>' if t and stale else
-            f'<span class="cap">Updated {ui.paris(t)} · next in <span id="nextcap" data-at="{nxt}">'
-            f'{h(clock(nxt - now_ms) if now_ms is not None else "")}</span></span>' if t else ui.skeleton("span", cls="cap"))
+    #: NO « UPDATED » TIME (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui mettent quand c'est
+    #: été updaté »): the line empty while the capture is current; LATE, « Data delayed » in it, in amber (M2, second
+    #: review: a message never moves an element)
+    when = ('<span class="cap late">Data delayed</span>' if t and stale else
+            '<span class="cap"></span>' if t else ui.skeleton("span", cls="cap"))
     #: THE GLOBAL FILTERS ON THE LINE THE SEARCH HELD (maquettes v7, validated): the search is in the navigation bar
     from . import markets_filters
     scope = scope_of(config)
@@ -1786,8 +1787,7 @@ function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.
 //: left pane alike, whether or not the server writes the page again; the chart, the preparation and the trade untouched
 function age(){if(D.stale||!D.late_at||Date.now()<=D.late_at)return;D.stale=true;F={};draw();
   //: « DATA DELAYED » IN THE TIME'S LINE (M2, `columns.board`)
-  var cp=document.querySelector(".rhead .cap");if(cp){cp.classList.add("late");var n=cp.querySelector("#nextcap");
-    if(n)cp.textContent=cp.textContent.split(" · ")[0]+" · Data delayed";}}
+  var cp=document.querySelector(".rhead .cap");if(cp){cp.classList.add("late");cp.textContent="Data delayed";}}
 setInterval(age,15000);document.addEventListener("visibilitychange",age);
 //: THE SETTING KEPT, AT THE PAGE'S OPENING AND ON ITS RETURN (Vincent, 2026-11-09: a column changed, back from an
 //: asset, shown as before — the page is written once a minute): the server's adopted when newer, a save under way

@@ -82,7 +82,9 @@ def test_the_volume_profile_draws_the_poc_and_value_area_computed_on_the_candles
     cs = [{"t": k["t"] // 1000, "o": float(k["o"]), "h": float(k["h"]), "l": float(k["l"]), "c": float(k["c"]),
            "v": float(k["v"])} for k in _candles(end, sec * 1000)]
     cs = [k for k in cs if seen["from"] - sec <= k["t"] < seen["to"] and k["t"] + sec <= seen["now"]]
-    got = p.evaluate("""(cs) => {var el=document.querySelector('#oichart'),c=el.oiChart,s=c.oiSeries,w=oiProfile(cs),
+    #: ITS ROWS, THE VRVP'S SETTING: 80 BY DEFAULT (framing 88, C6)
+    assert p.evaluate("oiI3Rows('vr')") == 80
+    got = p.evaluate("""(cs) => {var el=document.querySelector('#oichart'),c=el.oiChart,s=c.oiSeries,w=oiProfile(cs,80),
       y=c.oiDrawn.vr,red=0;
       el.querySelectorAll('canvas').forEach(function(cv){var b=cv.getBoundingClientRect();if(b.width<el.clientWidth/2)return;
         var g=cv.getContext('2d'),k=cv.height/b.height;[.1,.2,.3,.4,.5,.6].forEach(function(f){
@@ -122,7 +124,10 @@ def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_po
       return {bottom: l.bottom <= innerHeight, cut: [...document.querySelectorAll('#oimd .mdp')].filter(e => e.offsetParent
         && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)}}""")
     assert whole == {"bottom": True, "cut": []}, whole
-    #: ONE READ OF THE 1H CANDLES FOR THE 24H PERIOD AND THE RSI (review of 3de5a9d7)
+    #: THE RSI TILE IN THE COLUMN'S PERIOD (the mock-up v8c): 24h its 1D figure, no curve on a 4h chart; the 4h period
+    #: its curve, drawn from the chart's own candles; one read of the 1h candles, the 24h period's Vol Perps
+    assert p.evaluate("getComputedStyle(document.querySelector('#oimd .mds[data-s=\"rsi\"]')).display") == "none"
+    p.evaluate("window.oiMdPeriod('4h')")
     p.wait_for_function("document.querySelector('#oimd .mds[data-s=\"rsi\"]').innerHTML.length > 0", timeout=5_000)
     assert p.oi_reads.count("1h") == 1, p.oi_reads
     #: A COMPUTER UNDER 1 180 PX OPENS ON POSITIONS TOO, MARKET DATA A TAB (A5; review of 3de5a9d7)

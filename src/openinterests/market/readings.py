@@ -195,6 +195,8 @@ AS_SHOWN = ("rsi", "adx", "di_plus", "di_minus", "volume_x", "oi_change", "price
 
 def _shown(metric: str, x):
     from openinterests.market.figures import as_shown
+    if metric == "spot_volume_x":                     # the spot's ratio written as the perps' (framing 88, C13)
+        metric = "volume_x"
     return as_shown(metric, x) if metric in AS_SHOWN else _d(x)
 
 
@@ -395,25 +397,112 @@ def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
 
 
 # -- the Market data column's tiles (framing 88, §9 ter, C2) ---------------------------------------------------------
-#: EACH TILE'S RULE, NAMED: Vol Perps `activity`; Vol Spot `spot_activity`; CVD Spot and CVD Perps `pressure` split,
-#: one word per market (`spot_pressure`, `perps_pressure`); OI `positioning`; Funding and OB `book` split (`funding`,
+#: EACH TILE'S RULE, NAMED: Vol Perps `perps_activity`; Vol Spot `spot_activity`; CVD Spot and CVD Perps `pressure`
+#: split, one word per market (`spot_pressure`, `perps_pressure`); OI `oi_quadrant` (C9); Funding and OB `book` split (`funding`,
 #: `depth`); Volatility `volatility` (its word on `volatility_x`, never on the tile's figure — C6); RSI 14 · 1h `rsi`.
 #: A new rule takes the thresholds of the existing one it extends.
 
 
-def spot_activity(f: dict, window: str) -> dict:
-    """VOL SPOT: Binance spot's volume against the period before (`spot_volume_change`, the one comparison the facts pass
-    serves for spot — no usual spot volume is kept), on `activity`'s thresholds: « Heavy volume · N× the previous » from
-    2×, « Thin volume · N× the previous » to 0.5×, else « Usual volume »."""
-    c = _at(f, "spot_volume_change", window)
-    if c is None:
+def volume_word(x) -> dict:
+    """A VOLUME TILE'S PILL (framing 88, C13: one reference per tile, the usual, as TradingView's RVOL): `activity`'s
+    thresholds on the ratio the tile's figure says (« 17.1× usual »), in words only — « Heavy volume » from 2×, « Thin
+    volume » to 0.5×, else « Usual volume »."""
+    if x is None:
         return said(NOT_AVAILABLE, NA)
-    x = 1 + c / 100
     if x >= _d(HEAVY):
-        return said(f"Heavy volume · {times(x)} the previous", HOT)
+        return said("Heavy volume", HOT)
     if x <= _d(THIN):
-        return said(f"Thin volume · {times(x)} the previous", HOT)
+        return said("Thin volume", HOT)
     return said("Usual volume", USUAL)
+
+
+def perps_activity(f: dict, window: str) -> dict:
+    """VOL PERPS: Hyperliquid's volume against its usual (`volume_x`), `volume_word`."""
+    return volume_word(_at(f, "volume_x", window))
+
+
+def spot_activity(f: dict, window: str) -> dict:
+    """VOL SPOT: Binance spot's volume against its usual (`spot_volume_x`, `closed_hours.volume_x` on Binance spot's
+    hours, framing 88, C13), `volume_word`; never the period before."""
+    return volume_word(_at(f, "spot_volume_x", window))
+
+
+#: OPEN INTEREST AGAINST PRICE, COINGLASS'S FOUR READINGS (framing 88, C9, Vincent 2026-12-08: « OI falling as price
+#: rises » in green while the OI fell): the word says the side — New longs and New shorts, money entering, in full
+#: green and red; Short covering and Long liquidation, money leaving, in the same colours softened
+QUADRANTS = {(True, True): ("New longs", "pos"), (True, False): ("Short covering", "pos soft"),
+             (False, True): ("New shorts", "neg"), (False, False): ("Long liquidation", "neg soft")}
+
+
+def oi_quadrant(f: dict, window: str) -> dict:
+    """THE OI TILE'S PILL: `positioning`'s threshold (`OI_MOVE`) and Coinglass's quadrant of the period's price and open
+    interest (`QUADRANTS`), its colour in `side`; under 2 % « Positioning steady »; a flat or unread price « OI rising »
+    or « OI falling », no side."""
+    oi, px = _at(f, "oi_change", window), _at(f, "price_change", window)
+    if oi is None:
+        return said(NOT_AVAILABLE, NA)
+    if abs(oi) < OI_MOVE:
+        return said("Positioning steady", USUAL)
+    if px is None or px == 0:
+        return said("OI rising" if oi > 0 else "OI falling", HOT)
+    words, colour = QUADRANTS[(px > 0, oi > 0)]
+    return dict(said(words, HOT), side=colour)
+
+
+def _pressure_of(r: dict) -> "int | None":
+    """A CVD tile's pill as a side: +1 buying, −1 selling, 0 no clear pressure, None not read."""
+    if not r["read"]:
+        return None
+    return 1 if r["words"].endswith("buying") else -1 if r["words"].endswith("selling") else 0
+
+
+def combined(f: dict, window: str) -> "dict | None":
+    """THE COMBINED LINE AT THE HEAD OF MARKET DATA (framing 88, C11, Vincent 2026-12-08: « la valeur d'interpréter une
+    combinaison d'indicateurs »; rules: `v8c-lecture-combinee.md` §2, validated): the OI tile's quadrant (`oi_quadrant`)
+    and who carries it — the CVD tiles' own pills (`perps_pressure`, `spot_pressure`), never a word against a tile —,
+    whether the spot backs it (`spot_volume_x` at least 1×), the funding's hot rate for a crowded side. `{"words",
+    "side"}` (« pos », « neg » or « »), or None: nothing to add, or an input not read (the price, the OI, a CVD, the
+    spot under its floor)."""
+    p, o = _at(f, "price_change", window), _at(f, "oi_change", window)
+    ps, ss = _pressure_of(perps_pressure(f, window)), _pressure_of(spot_pressure(f, window))
+    if None in (p, o, ps, ss) or p == 0 or abs(o) < OI_MOVE:
+        return None
+    fr = _d(f.get("funding"))
+    from openinterests.market.figures import as_shown
+    rate = None if fr is None else as_shown("funding", fr * 100, "%/h")
+    hot = _d(FUNDING_HOT_RATE) * 100
+    svx, vx = _at(f, "spot_volume_x", window), _at(f, "volume_x", window)
+    backed = svx is not None and svx >= 1
+
+    def spot(s):
+        return "spot buying" if s == 1 else "spot selling" if s == -1 else "spot not following"
+    words, side = None, ""
+    if p > 0 and o > 0:                                         # New longs
+        if rate is not None and rate >= hot and ss == -1:
+            words, side = "Crowded longs: funding high, spot selling", "neg"
+        elif ss == 1:
+            words = "Spot-backed rally" + (", perps buying too" if ps == 1 else ", perps selling" if ps == -1 else "")
+            side = "pos" if backed else ""
+        elif ps == 1:
+            words = f"Leverage-led rally: perps buying, {spot(ss)}"
+    elif p > 0:                                                 # Short covering
+        if ps == 1:
+            words, side = f"Short covering rally: perps buying back, {spot(ss)}", "pos" if ss == 1 and backed else ""
+    elif o > 0:                                                 # New shorts
+        if rate is not None and rate <= -hot and ss == 1:
+            words, side = "Crowded shorts: funding negative, spot buying", "pos"
+        elif ss == -1:
+            words = "Spot-backed drop" + (", perps selling too" if ps == -1 else ", perps buying" if ps == 1 else "")
+            side = "neg" if backed else ""
+        elif ps == -1:
+            words = f"Leverage-led drop: perps selling, {spot(ss)}"
+    elif ps == -1:                                              # Long liquidation
+        words, side = f"Long liquidation sell-off: perps selling out, {spot(ss)}", "neg" if ss == -1 and backed else ""
+    if words is None:
+        return None
+    if vx is not None and vx <= _d(THIN):
+        words += ", thin volume"
+    return {"words": words, "side": side}
 
 
 def _one_side(share, market: str) -> dict:
@@ -463,11 +552,11 @@ def depth(imbalance) -> dict:
     return said("More bids than asks" if im > 0 else "More asks than bids" if im < 0 else "Bids and asks even", USUAL)
 
 
-def rsi(f: dict, unit: str = "1h") -> dict:
+def rsi(f: dict, unit: str = "1h", *, divergence: bool = True) -> dict:
     """RSI 14 · 1h: a regular divergence on its last two confirmed pivots (`divergence.last_regular`, the facts pass's
     `rsi_div`) — « Bullish divergence », « Bearish divergence » —, else its zone on Wilder's extremes: « Overbought » from
-    70, « Oversold » to 30, else « Neutral »."""
-    div, x = _d((f.get("rsi_div") or {}).get(unit)), _at(f, "rsi", unit)
+    70, « Oversold » to 30, else « Neutral ». `divergence` False: the zone alone."""
+    div, x = _d((f.get("rsi_div") or {}).get(unit)) if divergence else None, _at(f, "rsi", unit)
     if div:
         return said("Bullish divergence" if div > 0 else "Bearish divergence", HOT)
     if x is None:

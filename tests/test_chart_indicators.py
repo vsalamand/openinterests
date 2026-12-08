@@ -66,6 +66,12 @@ def test_the_tpo_counts_the_30_minute_periods_that_traded_at_each_row():
     assert t["r0"] == 1 and t["p"] == [[0], [0, 1, 2], [0, 2], [2]]
     assert (t["poc"], t["val"], t["vah"]) == (2.5, 2, 4)
     assert t["ib"] == [1, 3]                               # the Initial Balance: its first 60 minutes, A and B
+    #: THE INITIAL BALANCE 60 MINUTES WHATEVER THE BLOCK (the review of 9661b0df): blocks of 1h, its first candle; of
+    #: 4h, none — a candle longer than the first hour never stands for it
+    h1 = [k(0, 2, 3, 1, 2, 1), k(3600, 2, 5, 2, 4, 1)]
+    assert run("oiTpo(%s, 0, 1, 3600, 3600)" % json.dumps(h1))["ib"] == [1, 3]
+    h4 = [k(0, 2, 3, 1, 2, 1), k(14400, 2, 5, 2, 4, 1)]
+    assert run("oiTpo(%s, 0, 1, 14400, 14400)" % json.dumps(h4))["ib"] is None
 
 
 def test_a_profile_reads_the_finest_unit_whose_candles_since_the_range_start_stay_under_5000():
@@ -85,6 +91,17 @@ def test_key_levels_three_on_each_side_of_the_mark_two_within_0_3_percent_one_le
     #: 0.3 % of the Mark apart and more: two levels
     far = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src[:1] + [{"name": "Y", "price": 10.531}]), ci.CONFLUENCE))
     assert len(far["above"]) == 2
+
+
+def test_c10_the_previous_day_s_and_week_s_highs_and_lows_are_always_shown_however_far():
+    """Framing 88, C10 (on ZETA, PWH and PWL were further than three levels): PDH, PDL, PWH and PWL always, as
+    TradingView's indicator; the 5D profile's levels and the others three on each side of the Mark."""
+    src = [{"name": n, "price": p} for n, p in (("VAH 5D", 10.2), ("POC 5D", 10.4), ("A", 10.6), ("B", 10.8),
+                                                ("PDH", 11.2), ("PWH", 12), ("VAL 5D", 9.8), ("C", 9.6), ("D", 9.4),
+                                                ("E", 9.2), ("PDL", 9), ("PWL", 8))]
+    got = run("oiKeyLevels(%s, 10, %s, 3)" % (json.dumps(src), ci.CONFLUENCE))
+    assert [x["names"] for x in got["above"]] == [["VAH 5D"], ["POC 5D"], ["A"], ["PDH"], ["PWH"]]
+    assert [x["names"] for x in got["below"]] == [["VAL 5D"], ["C"], ["D"], ["PDL"], ["PWL"]]
 
 
 #: the market's read: AVAX listed
