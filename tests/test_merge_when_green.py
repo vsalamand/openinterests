@@ -210,15 +210,93 @@ def test_after_two_passes_the_builder_s_triage_stands_for_the_approval(attempt):
         assert (attempt.invoke()[0] == 0) is merged, review
 
 
-def test_reserved_path_requires_ratification_on_the_reviewed_head(attempt, monkeypatch):
-    path = "scripts/merge_guard.py"
+FOLDER = "89-livraison-continue"
+
+
+#: HIS WORDS AS THE FRAMING RECORDS THEM (the reviews' clone, read by the guard)
+WORDS = "« ok pour tes recommandations »"
+#: A REFERENCE HE VALIDATED: released by his words on a framing
+FIXTURE = "tests/fixtures/ux/SURFACES.json"
+
+
+@pytest.fixture
+def reviews(tmp_path, monkeypatch):
+    clone = tmp_path / "reviews-repo"
+    (clone / FOLDER).mkdir(parents=True)
+    (clone / FOLDER / "CADRAGE.md").write_text(f"# 89\n\nValidé par Vincent : {WORDS}\n", encoding="utf-8")
+    (clone / "90-another-work").mkdir()
+    (clone / "90-another-work" / "CADRAGE.md").write_text("# 90\n", encoding="utf-8")
+    monkeypatch.setattr(guard, "REVIEWS", clone)
+    return clone
+
+
+def _fixture_pr(attempt, monkeypatch, cited=True):
+    monkeypatch.setattr(guard, "changed_paths", lambda *_: [FIXTURE])
+    data = proposal(FIXTURE)
+    data["body"] += "\n\n**Journeys.** None visible: the registry's pin moves, no page changes."
+    if cited:
+        data["body"] += f"\n\n**Framing.** openinterests-reviews/{FOLDER}, validated by Vincent on 2026-12-08."
+    return data
+
+
+def test_a_validated_reference_merges_on_his_words_on_its_framing_without_a_head(attempt, monkeypatch, reviews, capsys):
+    """Framing 89-livraison-continue (Vincent, 2026-12-08: « je ne veux pas avoir à ratifier chaque PR. Je veux juste
+    qu'on valide le cadrage et les maquettes ensemble »): his words, recorded in the folder they validate and cited by
+    the PR's **Framing.**, release a reference he validated; no head is named."""
+    data = _fixture_pr(attempt, monkeypatch)
+    assert attempt.invoke(fake_github(data), options=("--ratified", WORDS, "--framing", FOLDER))[0] == 0
+    assert f"ratified by Vincent on the framing {FOLDER}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("options, cited", [
+    ((), True),                                                                         # no words, no folder
+    (("--ratified", WORDS), True),                                                      # words without a folder
+    (("--framing", FOLDER), True),                                                      # a folder without words
+    (("--ratified", WORDS, "--framing", FOLDER), False),                                # the PR does not cite it
+    (("--ratified", WORDS, "--framing", "90-another-work"), True),                      # his words are not in that one
+    (("--ratified", WORDS, "--framing", "91-absent"), True),                            # no such folder
+    (("--ratified", "« ok »", "--framing", FOLDER), True),                              # words he did not write there
+    (("--ratified", WORDS, "--framing", "../89-livraison-continue"), True),             # not a folder's name
+    (("--ratified", "  ", "--framing", FOLDER), True),                                  # empty words
+    (("--ratified", WORDS, "--framing", FOLDER, "--ratified-head", BASE), True),        # another head named
+])
+def test_a_validated_reference_without_his_recorded_words_or_its_framing_cited_stays_held(attempt, monkeypatch,
+                                                                                           reviews, options, cited):
+    data = _fixture_pr(attempt, monkeypatch, cited)
+    assert attempt.invoke(fake_github(data), options=options) == (1, [])
+
+
+@pytest.mark.parametrize("text, words, merged", [
+    ("Lu dans le book ; ok pour la suite, GO le 8.", "ok", False),          # a bare « ok » found inside the text
+    ("Lu dans le book ; ok pour la suite, GO le 8.", "« GO »", False),
+    ("Validé par Vincent : « ok pour tes recommandations ».", "ok", False),  # a part of a quotation, not its whole
+    ("Validé par Vincent : « ok ».", "ok", True),                            # his whole quotation
+    ("Validé par Vincent : « ok ».", "« ok »", True),
+    ("Validé par Vincent :«ok».", "ok", True),
+    ("Validé par Vincent : « OK ».", "ok", False),                           # compared exactly
+])
+def test_his_words_count_only_as_a_whole_quotation_of_the_framing(attempt, monkeypatch, reviews, text, words,
+                                                                    merged):
+    """The second review of a4446d29: a bare « ok » or « go » passed for being a substring of « book » or « GO »."""
+    (reviews / FOLDER / "CADRAGE.md").write_text(f"# 89\n\n{text}\n", encoding="utf-8")
+    data = _fixture_pr(attempt, monkeypatch)
+    got = attempt.invoke(fake_github(data), options=("--ratified", words, "--framing", FOLDER))
+    assert (got[0] == 0) is merged, got
+
+
+@pytest.mark.parametrize("path", ["scripts/merge_guard.py", "docs/CONTRAT-CAPITAL.md", "deploy/local-proof-paths.txt",
+                                  ".claude/settings.json"])
+def test_the_guardrails_and_the_capital_need_his_words_on_the_head_never_a_framing(attempt, monkeypatch, reviews,
+                                                                                   path):
+    """The reviews of 0951b4c4: a framing's words must never relax the gate that judges them nor the capital."""
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
     (attempt.stamps / TREE).write_text(json.dumps(receipt(syntax=[path])))
     data = proposal(path)
-    data["body"] += "\n\n**Review.** An independent reviewer examined the full patch."
-    assert attempt.invoke(fake_github(data)) == (1, [])
-    assert attempt.invoke(fake_github(data), options=("--ratified", "approved", "--ratified-head", BASE)) == (1, [])
-    assert attempt.invoke(fake_github(data), options=("--ratified", "approved", "--ratified-head", HEAD))[0] == 0
+    data["body"] += ("\n\n**Review.** An independent reviewer examined the full patch."
+                     f"\n\n**Framing.** openinterests-reviews/{FOLDER}, validated by Vincent on 2026-12-08.")
+    assert attempt.invoke(fake_github(data), options=("--ratified", WORDS, "--framing", FOLDER)) == (1, [])
+    assert attempt.invoke(fake_github(data), options=("--ratified", WORDS, "--ratified-head", BASE)) == (1, [])
+    assert attempt.invoke(fake_github(data), options=("--ratified", WORDS, "--ratified-head", HEAD))[0] == 0
 
 
 # -- no merge without a green receipt of the head's exact tree on the reviewed base (adversarial review of the plan of

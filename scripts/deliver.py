@@ -4,11 +4,20 @@ bon moment et un seul enchaînement de livraison pour le candidat »).
 
     python3 scripts/deliver.py <pr> --proof <file> [merge options…]   merge, prove, record, then the Mainnet gestures
     python3 scripts/deliver.py --sha <sha>                              prove and record a commit of main already merged
+    [--served-commit <sha>]                                             the commit Mainnet serves, when no log says it
 
 1. merge — `scripts/merge_when_green.sh <pr> --proof <file>` (main's copy and the reviewed pair);
-2. prove — the merge commit, `browser-nightly.yml` dispatched on it at once and awaited (`gh run watch`): the full proof
-   of the exact commit Mainnet will serve, started the moment it exists, never by hand later;
-3. record — `scripts/full_suite_green.py <sha> --record`, and a git bundle from the last commit proven here;
+2. prove, BY THE RISK (framing 89-livraison-continue, Vincent 2026-12-08: « je ne veux pas qu'on fasse des preuves
+   complètes à chaque fois »): the diff from the commit Mainnet serves (the newest delivery log marked `served`, or
+   `--served-commit`) against the paths without capital (deploy/local-proof-paths.txt, as the SERVED commit lists them,
+   the list `deploy/mainnet-env.sh` reads):
+   - every path listed, the commit descending from the served one: a LOCAL record, the merge commit, its tree, the
+     local receipt of that tree read (never written) under ~/.cache/openinterests/local-green/, made against a base the
+     commit contains and having run at least one test file; without it the chain stops and says how to make it;
+   - any path not listed (a new file included), or the served commit or its list unknown: `browser-nightly.yml`
+     dispatched on the merge commit at once and awaited (`gh run watch`), never by hand later;
+   A commit not on origin/main is refused before anything (`--sha`).
+3. record: the local record, or `scripts/full_suite_green.py <sha> --record`; a git bundle from the last commit served;
 4. the Mainnet gestures, PRINTED EXACT, never run here: each one run as its own visible command, judged by
    `scripts/mainnet_guard.py` (a wrapper hiding ssh is the escape #1573 closed — changing that is Vincent's).
 
@@ -19,6 +28,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import subprocess
 import sys
 import time
@@ -27,8 +37,103 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path.home() / ".cache" / "openinterests"
 PROOFS, LOGS = CACHE / "proofs", CACHE / "deliveries"
+#: THE LOCAL RECEIPTS, READ ONLY: `scripts/local_tests.py` alone writes there
+STAMPS = CACHE / "local-green"
 REPO = "vsalamand/openinterests"
 SSH = "~/.cache/openinterests/mainnet-gestes/acces/ssh_config"
+#: THE PATHS WITHOUT CAPITAL, read from the served commit (the same file and rule as deploy/mainnet-env.sh, `local_holds`)
+LOCAL_LIST = "deploy/local-proof-paths.txt"
+SHA = re.compile(r"[0-9a-f]{40}\Z")
+
+
+def git(*args) -> str:
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout
+
+
+def served_commit(given=None):
+    """The commit Mainnet serves: `given`, else the newest delivery log marked `served` (`deliver.py --served`)."""
+    if given:
+        return given
+    best = None
+    for p in LOGS.glob("*.json"):
+        try:
+            log = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(log, dict) and log.get("served"):
+            sha = log.get("commit") or p.stem
+            if SHA.match(str(sha)) and (best is None or str(log["served"]) > best[0]):
+                best = (str(log["served"]), sha)
+    return best[1] if best else None
+
+
+def without_capital(path: str, entries: list) -> bool:
+    """The rule of `outside_list` in deploy/mainnet-env.sh: a line ending in `/` is a folder, `*` a pattern crossing
+    `/` (fnmatch's, as a shell's `case`), any other line one file."""
+    import fnmatch
+    return any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries)
+
+
+def needs_full(served, sha) -> tuple:
+    """`(paths, why)`: the paths of the diff `served`..`sha` the served commit does not list without capital: `[]` none
+    (the local record holds); `None` when it cannot be told (no served commit, `sha` not descending from it, no list, a
+    diff unread): the full proof then, never a guess."""
+    if not served:
+        return None, "no commit read served on Mainnet (no delivery log marked `served`, no --served-commit)"
+    if subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", served, sha],
+                      capture_output=True).returncode:
+        return None, f"{sha[:8]} does not descend from the served {served[:8]}"
+    try:
+        listed = git("show", f"{served}:{LOCAL_LIST}")
+    except subprocess.CalledProcessError:
+        return None, f"the served commit {served[:8]} lists no path without capital ({LOCAL_LIST})"
+    try:
+        changed = git("-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", served, sha).splitlines()
+    except subprocess.CalledProcessError:
+        return None, f"the diff {served[:8]}..{sha[:8]} is unread"
+    entries = [e.strip() for e in listed.splitlines() if e.strip() and not e.strip().startswith("#")]
+    outside = [p for p in changed if p and not without_capital(p, entries)]
+    if outside:
+        return outside, (f"the diff from the served {served[:8]} changes paths not listed without capital "
+                         f"({LOCAL_LIST}): {', '.join(outside[:5])}")
+    return [], f"the diff from the served {served[:8]} changes only paths without capital ({len(changed)} path(s))"
+
+
+def documents_only(changed) -> bool:
+    """A DELIVERY OF DOCUMENTS ONLY, whose local receipt may have run no test file (the second adverse review of
+    a4446d29): every path a Markdown file, or under `docs/` outside `docs/strategies/` (its configs are read by
+    `scripts/machine/seed_strategy_drafts.py`). Any other diff keeps the demand of at least one test file."""
+    paths = [p for p in changed if p]
+    return bool(paths) and all(p.endswith(".md") or (p.startswith("docs/") and not p.startswith("docs/strategies/"))
+                               for p in paths)
+
+
+def record_local(sha: str, served: str, log: dict, save) -> None:
+    """THE LOCAL RECORD Mainnet accepts for a diff without capital (`local_holds`): the commit, its tree, and the local
+    receipt of that tree, read here, never written (`scripts/local_tests.py` alone writes them)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import local_tests
+    tree = git("rev-parse", "--verify", f"{sha}^{{tree}}").strip()
+    #: THE READER THE MERGE GUARD USES (`local_tests.receipt_of`), and what it holds: a receipt made against a base this
+    #: commit contains, that ran at least one test file unless the diff is documents only (the reviews of 0951b4c4)
+    receipt, why = local_tests.receipt_of(tree, STAMPS)
+    changed = git("-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", served, sha).splitlines()
+    if receipt is not None and not receipt["files"] and not documents_only(changed):
+        receipt, why = None, "it ran no test file, and the diff is not documents only"
+    if receipt is not None and not (SHA.match(str(receipt.get("base"))) and subprocess.run(
+            ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", receipt["base"], sha],
+            capture_output=True).returncode == 0):
+        receipt, why = None, f"its base {str(receipt.get('base'))[:12]} is not an ancestor of {sha[:8]}"
+    if receipt is None:
+        raise RuntimeError(f"no usable local receipt of the tree {tree[:12]} of {sha[:8]} ({why}): check out "
+                           f"{sha[:12]}, run `python3 scripts/local_tests.py`, then `python3 scripts/deliver.py --sha {sha}`")
+    record = {"commit": sha, "workflow": "local", "tree": tree, "served_from": served, "read_at": now(),
+              "receipt": {"base": receipt.get("base"), "ended": receipt.get("ended"), "files": len(receipt["files"])}}
+    PROOFS.mkdir(parents=True, exist_ok=True)
+    (PROOFS / f"{sha}.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    log["proof"], log["recorded"] = "local", now()
+    save()
+    print(f"record: {PROOFS / f'{sha}.json'}: local, tree {tree[:12]}, receipt of {len(receipt['files'])} test file(s)")
 
 
 def now() -> str:
@@ -129,6 +234,14 @@ def gestures(sha: str, packed: Path) -> str:
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     LOGS.mkdir(parents=True, exist_ok=True)
+    given = None
+    if "--served-commit" in argv:
+        i = argv.index("--served-commit")
+        given = argv[i + 1] if i + 1 < len(argv) else ""
+        del argv[i:i + 2]
+        if not SHA.match(given):
+            print("deliver: --served-commit takes a full commit SHA")
+            return 2
     if argv[:1] == ["--served"] and len(argv) == 2:
         f = LOGS / f"{argv[1]}.json"
         log = json.loads(f.read_text())
@@ -138,6 +251,12 @@ def main(argv=None) -> int:
         return 0
     if argv[:1] == ["--sha"] and len(argv) == 2:
         sha, log = argv[1], {"started": now()}
+        #: A COMMIT OF MAIN ONLY (the reviews of 0951b4c4): read against origin/main fetched now
+        subprocess.run(["git", "-C", str(ROOT), "fetch", "-q", "origin", "main"])
+        if not SHA.match(sha) or subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha,
+                                                 "origin/main"], capture_output=True).returncode:
+            print(f"deliver: {sha} is not a commit of origin/main: nothing recorded, nothing dispatched")
+            return 2
     elif argv and argv[0].isdigit():
         pr, log = int(argv[0]), {"started": now(), "pr": int(argv[0])}
         merged = subprocess.run(["bash", str(ROOT / "scripts" / "merge_when_green.sh"), *argv])
@@ -159,7 +278,18 @@ def main(argv=None) -> int:
         path.write_text(json.dumps({"commit": sha, **log}, indent=2, sort_keys=True) + "\n")
     save()
     try:
-        prove(sha, log, save)
+        subprocess.run(["git", "-C", str(ROOT), "fetch", "-q", "origin", "main"], check=True)
+        served = served_commit(given)
+        outside, why = needs_full(served, sha)
+        log["served_from"], log["outside_local_list"] = served, outside
+        print(f"deliver: {why}")
+        if outside == []:
+            log["path"] = "local"
+            record_local(sha, served, log, save)
+        else:
+            log["path"] = "full"
+            print("deliver: the full proof (browser-nightly.yml) is required: dispatched now")
+            prove(sha, log, save)
         packed = bundle(sha)
     except (RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"deliver: stopped — {exc}")

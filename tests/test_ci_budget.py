@@ -280,7 +280,8 @@ def test_the_record_names_the_commit_its_run_and_its_jobs(tmp_path, monkeypatch,
 
 def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
-    assert set(on) == {"workflow_dispatch"}
+    #: AND THE WEEKLY NET ON MAIN (framing 89-livraison-continue, Vincent 2026-12-08)
+    assert set(on) == {"workflow_dispatch", "schedule"}
     fast = f["jobs"]["fast"]
     assert "python -m pytest tests" in _run(fast, "The whole fast suite, part ${{ matrix.shard }} of 3")
     assert "sdk_contract" in _run(f["jobs"]["sdk"], "Verify the SDK form contract in its exact environment")
@@ -520,7 +521,9 @@ def test_the_delivery_skill_names_the_proof_never_tests_yml():
     skill = (ROOT / ".claude" / "skills" / "deployer-mainnet" / "SKILL.md").read_text()
     rules = (ROOT / ".claude" / "rules" / "mainnet.md").read_text() + (ROOT / ".claude" / "skills" / "livraison" / "SKILL.md").read_text()
     assert "gh workflow run tests.yml" not in skill + rules
-    assert "scripts/full_suite_green.py <sha>" in skill and "browser-nightly.yml --ref main -f sha=<sha>" in skill
+    #: THE PROOF BY THE RISK, NEVER DISPATCHED BY HAND (framing 89-livraison-continue, Vincent 2026-12-08)
+    assert "scripts/deliver.py" in skill and "scripts/proof_dispatch_guard.py" in skill
+    assert "gh workflow run browser-nightly.yml" not in skill + rules
     assert "scripts/full_suite_green.py <sha> --record" in rules
     assert "deploy/mainnet-env.sh replace <sha>" in skill and "apply <sha>" in skill
     tests_yml = TESTS.read_text()

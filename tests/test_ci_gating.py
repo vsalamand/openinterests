@@ -13,7 +13,9 @@ def triggers(workflow):
 
 def test_pr_validation_and_mainnet_proof_are_manual():
     assert set(triggers("tests.yml")) == {"workflow_dispatch"}
-    assert set(triggers("browser-nightly.yml")) == {"workflow_dispatch"}
+    #: AND A WEEKLY NET ON MAIN, MONDAY 03:00 UTC (framing 89-livraison-continue, Vincent 2026-12-08)
+    assert set(triggers("browser-nightly.yml")) == {"workflow_dispatch", "schedule"}
+    assert triggers("browser-nightly.yml")["schedule"] == [{"cron": "0 3 * * 1"}]
     assert "sha" in triggers("browser-nightly.yml")["workflow_dispatch"]["inputs"]
     for file in WORKFLOWS.glob("*.yml"):
         assert not {"pull_request", "pull_request_target"} & triggers(file.name).keys(), file

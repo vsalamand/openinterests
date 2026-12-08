@@ -92,3 +92,160 @@ def _no_fetch(run, _mp):
             return None
         return run(cmd, *a, **k)
     return wrapped
+
+
+# -- the proof by the risk (framing 89-livraison-continue, Vincent 2026-12-08: « je ne veux pas qu'on fasse des preuves
+# complètes à chaque fois »): a diff without capital is recorded locally, one with capital dispatches the full proof ----
+
+def _chain(tmp_path, monkeypatch):
+    """A repository whose first commit Mainnet serves (it lists the paths without capital), then a change of a document,
+    one of an order's module, a new file; origin/main at the last; the full proof and GitHub replaced by a record."""
+    import json
+    import subprocess
+    deliver = _load("deliver.py")
+    repo = tmp_path / "r"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    (repo / "deploy").mkdir()
+    (repo / "deploy" / "local-proof-paths.txt").write_bytes((ROOT / "deploy" / "local-proof-paths.txt").read_bytes())
+    shas = []
+    for path in ("README.md", "docs/PILOTAGE.md", "src/openinterests/orders/place.py", "src/openinterests/newdir/x.py"):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(path)
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", path],
+                       check=True)
+        shas.append(subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True,
+                                   check=True).stdout.strip())
+    subprocess.run(["git", "-C", str(repo), "update-ref", "refs/remotes/origin/main", shas[-1]], check=True)
+    stamps = tmp_path / "local-green"
+    stamps.mkdir()
+    for d in ("proofs", "deliveries"):
+        (tmp_path / d).mkdir()
+    monkeypatch.setattr(deliver, "ROOT", repo)
+    monkeypatch.setattr(deliver, "PROOFS", tmp_path / "proofs")
+    monkeypatch.setattr(deliver, "LOGS", tmp_path / "deliveries")
+    monkeypatch.setattr(deliver, "CACHE", tmp_path)
+    monkeypatch.setattr(deliver, "STAMPS", stamps)
+    monkeypatch.setattr(deliver.subprocess, "run", _no_fetch(subprocess.run, monkeypatch))
+    proved = []
+    monkeypatch.setattr(deliver, "prove", lambda sha, log, save: proved.append(sha))
+    monkeypatch.setattr(deliver, "bundle", lambda sha: tmp_path / f"oi-{sha}.bundle")
+
+    def stamp(sha, base=None, files=("tests/t.py",)):
+        tree = subprocess.run(["git", "-C", str(repo), "rev-parse", f"{sha}^{{tree}}"], capture_output=True,
+                              text=True, check=True).stdout.strip()
+        (stamps / tree).write_text(json.dumps({"version": 1, "tree": tree, "base": base or shas[0],
+                                               "files": list(files), "whole": [], "journeys": False, "selector": {},
+                                               "env": {}}))
+        return tree
+    return deliver, shas, proved, stamp
+
+
+def test_a_diff_without_capital_is_recorded_locally_and_dispatches_no_full_proof(tmp_path, monkeypatch):
+    import json
+    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    tree = stamp(docs)
+    assert deliver.main(["--sha", docs, "--served-commit", served]) == 0
+    assert proved == []
+    record = json.loads((tmp_path / "proofs" / f"{docs}.json").read_text())
+    assert (record["commit"], record["workflow"], record["tree"]) == (docs, "local", tree)
+
+
+def test_a_diff_touching_the_capital_dispatches_the_full_proof(tmp_path, monkeypatch):
+    deliver, (served, _, orders, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    stamp(orders)
+    assert deliver.main(["--sha", orders, "--served-commit", served]) == 0
+    assert proved == [orders] and not (tmp_path / "proofs" / f"{orders}.json").exists()
+
+
+def test_a_new_file_not_listed_without_capital_dispatches_the_full_proof(tmp_path, monkeypatch):
+    """The reviews of 0951b4c4: a list of the capital missed a new folder; the list without capital never does."""
+    deliver, (served, docs, orders, new), proved, stamp = _chain(tmp_path, monkeypatch)
+    stamp(new)
+    assert deliver.main(["--sha", new, "--served-commit", orders]) == 0 and proved == [new]
+
+
+def test_a_commit_not_on_origin_main_is_refused_before_anything(tmp_path, monkeypatch, capsys):
+    import subprocess
+    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    off = subprocess.run(["git", "-C", str(deliver.ROOT), "-c", "user.email=a@b", "-c", "user.name=a", "commit-tree",
+                          f"{docs}^{{tree}}", "-p", docs, "-m", "off main"], capture_output=True, text=True,
+                         check=True).stdout.strip()
+    stamp(off)
+    assert deliver.main(["--sha", off, "--served-commit", served]) == 2
+    assert "not a commit of origin/main" in capsys.readouterr().out
+    assert proved == [] and not (tmp_path / "proofs" / f"{off}.json").exists()
+
+
+def _beside(deliver, parent, path):
+    """A commit on `parent` changing `path`, origin/main moved to it."""
+    import subprocess
+    repo = str(deliver.ROOT)
+    subprocess.run(["git", "-C", repo, "checkout", "-q", parent], check=True)
+    (deliver.ROOT / path).parent.mkdir(parents=True, exist_ok=True)
+    (deliver.ROOT / path).write_text("changed " + path)
+    subprocess.run(["git", "-C", repo, "add", "-A"], check=True)
+    subprocess.run(["git", "-C", repo, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", path], check=True)
+    sha = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True,
+                         check=True).stdout.strip()
+    subprocess.run(["git", "-C", repo, "update-ref", "refs/remotes/origin/main", sha], check=True)
+    return sha
+
+
+def test_a_receipt_on_a_base_the_commit_lacks_or_without_a_test_is_never_a_local_record(tmp_path, monkeypatch, capsys):
+    deliver, (served, docs, _, new), proved, stamp = _chain(tmp_path, monkeypatch)
+    stamp(docs, base=new)
+    assert deliver.main(["--sha", docs, "--served-commit", served]) == 1
+    assert "no usable local receipt" in capsys.readouterr().out and proved == []
+    assert not (tmp_path / "proofs" / f"{docs}.json").exists()
+    #: a diff without capital that is not documents only (a test changed) still needs a receipt that ran a test file
+    tested = _beside(deliver, served, "tests/test_x.py")
+    stamp(tested, files=())
+    assert deliver.main(["--sha", tested, "--served-commit", served]) == 1
+    assert "not documents only" in capsys.readouterr().out and proved == []
+    assert not (tmp_path / "proofs" / f"{tested}.json").exists()
+
+
+def test_a_delivery_of_documents_only_is_recorded_on_a_receipt_that_ran_no_test_file(tmp_path, monkeypatch):
+    """The second adverse review of a4446d29: `local_tests.py` selects no test for documents alone, and the demand of
+    one test file left such a delivery at a dead end."""
+    import json
+    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    stamp(docs, files=())
+    assert deliver.main(["--sha", docs, "--served-commit", served]) == 0 and proved == []
+    assert json.loads((tmp_path / "proofs" / f"{docs}.json").read_text())["receipt"]["files"] == 0
+    assert deliver.documents_only(["docs/PILOTAGE.md", "README.md", "docs/history/x.jsonl"])
+    assert not deliver.documents_only(["docs/strategies/configs/1-long.json"])
+    assert not deliver.documents_only(["docs/PILOTAGE.md", "tests/test_x.py"]) and not deliver.documents_only([])
+
+
+def test_a_commit_not_descending_from_the_served_one_dispatches_the_full_proof(tmp_path, monkeypatch):
+    deliver, (served, docs, _, new), proved, stamp = _chain(tmp_path, monkeypatch)
+    stamp(docs)
+    assert deliver.main(["--sha", docs, "--served-commit", new]) == 0 and proved == [docs]
+
+
+def test_the_served_commit_unknown_dispatches_the_full_proof(tmp_path, monkeypatch):
+    deliver, (_, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    stamp(docs)
+    assert deliver.main(["--sha", docs]) == 0 and proved == [docs]
+
+
+def test_the_served_commit_is_the_newest_delivery_marked_served(tmp_path, monkeypatch):
+    import json
+    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    logs = tmp_path / "deliveries"
+    (logs / "old.json").write_text(json.dumps({"commit": "1" * 40, "served": "2026-12-01T00:00:00Z"}))
+    (logs / "new.json").write_text(json.dumps({"commit": served, "served": "2026-12-08T00:00:00Z"}))
+    (logs / "unserved.json").write_text(json.dumps({"commit": "2" * 40}))
+    assert deliver.served_commit() == served
+    stamp(docs)
+    assert deliver.main(["--sha", docs]) == 0 and proved == []
+
+
+def test_without_the_local_receipt_of_the_tree_the_chain_stops_and_says_how(tmp_path, monkeypatch, capsys):
+    deliver, (served, docs, _, _), proved, _ = _chain(tmp_path, monkeypatch)
+    assert deliver.main(["--sha", docs, "--served-commit", served]) == 1
+    out = capsys.readouterr().out
+    assert proved == [] and "no usable local receipt" in out and "scripts/local_tests.py" in out
+    assert not (tmp_path / "proofs" / f"{docs}.json").exists()

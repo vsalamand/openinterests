@@ -35,7 +35,12 @@ yet: rebase it on `main`, or merge `main` into it.
   repository already requires it (`.claude/skills/qualite/SKILL.md`, §3).
 - The only path of a merge, from the trusted clone on the merge machine:
 
-      /Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <PR> --proof <file> [--ratified "<his words>" --ratified-head <sha>]
+      /Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <PR> --proof <file> [--ratified "<his words>" --framing <NN-folder> | --ratified "<his words>" --ratified-head <sha>]
+
+  A pull request touching references Vincent validated needs his words on the framing and mock-ups of its work,
+  written in that folder of `openinterests-reviews` and cited by the PR's **Framing.** line: they hold for every PR of
+  that work, with no head named (framing 89-livraison-continue, 2026-12-08). The guardrails and the capital
+  (`scripts/pr_says.py --strict`) keep his words on the exact head (`--ratified-head`).
 
   The proof file (head, base, test and review receipts), what the pull request says and the re-approval
   by `git patch-id` when the base moves: `docs/ci-pilote.md`. No `gh pr merge` by hand, no `--admin`, no push to `main`.

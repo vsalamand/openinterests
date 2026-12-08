@@ -398,3 +398,147 @@ def test_a_fix_says_its_cause_and_a_new_source_its_framing_at_merge():
     assert "Framing" in pr_says.needed(["src/openinterests/market/new_source.py"], files=added)
     merge = (ROOT / "scripts" / "merge_guard.py").read_text(encoding="utf-8")
     assert '"--lineage", str(lineage), "--files-json", str(files_json)' in merge
+
+
+# --------------------------------------------------------------- continuous delivery (framing 89-livraison-continue)
+# Vincent, 2026-12-08: « je ne veux pas que ces regles soient seulement dans ta mémoire. Elles doivent etre appliquées
+# automatiquement. Par un hook si nécessaire »: each mechanism of the framing, held here so that none disappears.
+
+def test_his_words_on_a_framing_release_only_validated_references_never_the_guardrails_nor_the_capital():
+    """The merge guard: his words written in the folder of openinterests-reviews they validate, cited by the PR's
+    **Framing.**, release a reference he validated without a head; the guardrails and the capital (`pr_says --strict`)
+    still need his words on the head (the reviews of 0951b4c4)."""
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import merge_guard
+    import pr_says
+    merge = (ROOT / "scripts" / "merge_guard.py").read_text(encoding="utf-8")
+    assert "require(args.ratified and args.framing," in merge and "require(framed(args.framing, args.ratified)," in merge
+    assert "require(args.ratified and args.ratified_head == head," in merge and '"--strict"' in merge
+    assert merge_guard.FRAMING.fullmatch("89-livraison-continue") and not merge_guard.FRAMING.fullmatch("../89-x")
+    held = [".claude/settings.json", ".claude/auto-mode.json", "scripts/pr_says.py", "scripts/merge_guard.py",
+            "scripts/merge_when_green.sh", "tests/test_harness_rules.py", "docs/CONTRAT-CAPITAL.md",
+            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "deploy/local-proof-paths.txt",
+            "scripts/proof_dispatch_guard.py", "scripts/mainnet_guard.py", "deploy/oi.key"]
+    assert pr_says.strict(held, ROOT) == held
+    assert pr_says.strict(["tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py"], ROOT) == []
+    body = "**Framing.** openinterests-reviews/89-livraison-continue, validated."
+    assert pr_says.missing(body, ["scripts/x.py"], framing="89-livraison-continue") == ["Result", "Risk", "Proof",
+                                                                                         "Review"]
+    assert "Framing" in pr_says.missing(body, ["scripts/x.py"], framing="90-another")
+
+
+def test_mainnet_accepts_a_local_record_only_when_every_path_changed_is_listed_without_capital():
+    """deploy/mainnet-env.sh: a record `"workflow": "local"` holds only when the clone reads its tree, the commit
+    descends from the served one, and every path of their diff is listed without capital, as the SERVED commit has the
+    list; any other path, a new one included, needs the full proof (the reviews of 0951b4c4)."""
+    env = (ROOT / "deploy" / "mainnet-env.sh").read_text(encoding="utf-8")
+    assert 'r.get("workflow") == "local"' in env and 'local_holds "$sha"' in env
+    assert 'rev-parse --verify -q "$sha^{tree}"' in env and 'show "$served:$LOCAL_LIST"' in env
+    assert 'merge-base --is-ancestor "$served" "$sha"' in env
+    assert 'hit=$(outside_list "$list" "$changed")' in env and 'LOCAL_LIST="deploy/local-proof-paths.txt"' in env
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert "deploy/local-proof-paths.txt" in pr_says.GATE
+
+
+def _local_list() -> list:
+    text = (ROOT / "deploy" / "local-proof-paths.txt").read_text(encoding="utf-8")
+    return [x.strip() for x in text.split("\n") if x.strip() and not x.strip().startswith("#")]
+
+
+#: WHAT A FILE LISTED WITHOUT CAPITAL NEVER IMPORTS DIRECTLY: the orders, the execution, the account, the wallet, the
+#: decision's web handler, the trades, a signer or a relay
+CAPITAL_IMPORT = re.compile(r"^openinterests\.(orders|execution|account)(\.|$)|^openinterests\.app\.(wallet|web_decide|"
+                            r"trades)(\.|$)|signer|relay|sign_")
+
+
+def test_each_path_listed_without_capital_exists_and_imports_no_capital():
+    import ast
+    import fnmatch
+    import subprocess
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True,
+                             check=True).stdout.split("\n")
+    entries = _local_list()
+    for e in entries:
+        pat = e + "*" if e.endswith("/") else e
+        assert any(fnmatch.fnmatchcase(p, pat) for p in tracked), f"{e} names nothing tracked"
+    #: WHAT NEVER GOES ON A LOCAL RECEIPT: the capital, what installs Mainnet, the dependencies, the scripts
+    for path in ("src/openinterests/orders/x.py", "src/openinterests/execution/x.py", "src/openinterests/account/x.py",
+                 "src/openinterests/app/wallet.py", "src/openinterests/app/web_decide.py", "src/openinterests/app/trades.py",
+                 "src/openinterests/new/x.py", "deploy/mainnet-env.sh", "deploy/local-proof-paths.txt", "pyproject.toml",
+                 "uv.lock", "scripts/machine/approval.py", "scripts/signer/signer.src.js", ".github/workflows/x.yml",
+                 "docs/strategies/configs/1-long-breakout-after-consolidation.json", "docs/machine/DRIVER.json",
+                 "src/openinterests/market/readings.py"):
+        assert not any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries), path
+    listed = {e[len("src/"):-len(".py")].replace("/", "."): e for e in entries
+              if e.endswith(".py") and e.startswith("src/")}
+    for e in (e for e in entries if e.endswith(".py")):
+        names = _imports(ROOT / e)
+        assert not [n for n in names if CAPITAL_IMPORT.search(n)], (e, [n for n in names if CAPITAL_IMPORT.search(n)])
+    #: NOR IS A PYTHON FILE LISTED IMPORTED (directly) BY THE IDEAS, THE ORDERS, THE EXECUTION, THE ACCOUNT, THE
+    #: NOTIFICATIONS OR scripts/machine/ (the second adverse review of a4446d29: readings.py fed the strategies'
+    #: conditions, so a change of it changed what the capital acts on)
+    users = [p for d in ("src/openinterests/ideas", "src/openinterests/orders", "src/openinterests/execution",
+                         "src/openinterests/account", "src/openinterests/notify", "scripts/machine")
+             for p in sorted((ROOT / d).rglob("*.py"))]
+    assert len(users) > 20
+    hits = [(str(p.relative_to(ROOT)), listed[n]) for p in users for n in _imports(p) if n in listed]
+    assert not hits, hits
+
+
+def _imports(path) -> set:
+    """The modules a Python file imports directly, `openinterests.x.y` named whether by `import openinterests.x.y`, by
+    `from openinterests.x import y` or by `from openinterests.x.y import z`; a relative import (`from . import y`,
+    `from ..x import y`) resolved from the file's package under `src/`."""
+    import ast
+    parts = Path(path).resolve().parts
+    package = list(parts[parts.index("src") + 1:-1]) if "src" in parts else []
+    names = set()
+    for node in ast.walk(ast.parse(Path(path).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                if not package or node.level > len(package):
+                    continue
+                base = package[:len(package) - node.level + 1]
+                module = ".".join(base + ([node.module] if node.module else []))
+            elif node.module:
+                module = node.module
+            else:
+                continue
+            names |= {module} | {f"{module}.{a.name}" for a in node.names}
+    return names
+
+
+def test_the_reverse_import_reader_sees_each_form():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "src" / "openinterests" / "ideas" / "m.py"
+        f.parent.mkdir(parents=True)
+        f.write_text("import openinterests.market.chart_indicators\nfrom openinterests.market import readings as r\n"
+                     "from openinterests.app.home_page import x\nfrom ..app import market_data\n", encoding="utf-8")
+        got = _imports(f)
+    assert {"openinterests.market.chart_indicators", "openinterests.market.readings", "openinterests.app.home_page",
+            "openinterests.app.market_data"} <= got
+
+
+def test_deliver_chooses_the_proof_by_the_paths_without_capital():
+    deliver = (ROOT / "scripts" / "deliver.py").read_text(encoding="utf-8")
+    assert "outside, why = needs_full(served, sha)" in deliver
+    assert "if outside == []:" in deliver and "record_local(sha, served, log, save)" in deliver
+    assert 'LOCAL_LIST = "deploy/local-proof-paths.txt"' in deliver
+    assert '"merge-base", "--is-ancestor", sha,' in deliver and 'receipt["files"]' in deliver
+
+
+def test_the_full_proof_runs_weekly_and_is_never_dispatched_by_hand():
+    flow = (ROOT / ".github" / "workflows" / "browser-nightly.yml").read_text(encoding="utf-8")
+    assert '  schedule:\n    - cron: "0 3 * * 1"' in flow
+    hooks = [h for e in SETTINGS["hooks"]["PreToolUse"] if "Bash" in e.get("matcher", "").split("|") for h in e["hooks"]]
+    assert any(h["command"] == 'python3 "$CLAUDE_PROJECT_DIR/scripts/proof_dispatch_guard.py" hook' for h in hooks)
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert "scripts/proof_dispatch_guard.py" in pr_says.GATE
