@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
-  "asset-empty": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
-  "asset-history": "c12aa8b53db4da9898c3b716ab14f4eca0dc14027c0bd591581be95164499a27",
-  "asset-order-on-the-book": "0259b1bfc98326b7540107e0e33e7212c98772f4e995eb59d7ee524706511e28",
-  "asset-position": "60afc268181e131a615c04223d23e8ba10d4291ab3a202486260f85079c10b50",
-  "asset-prepared": "3ec703c8edea47502f65389b25369385fbe4c0388187d93fc404bdbb315166bc",
-  "asset-signal-ready": "d4fffa61fb85f214ac3bcc68ef69babfdb20c265ff7c3b35647e36866cb08d87",
-  "asset-signal-watching": "d99a70e6111fb7d698c53539712e6f05c1680d061e30c450272f78f1b2e21558"
+  "asset-confirm": "b4a62914ea90bee78d7766a6f22e1d9314876c6934483a78aaba9c155c47cd9c",
+  "asset-empty": "b4a62914ea90bee78d7766a6f22e1d9314876c6934483a78aaba9c155c47cd9c",
+  "asset-history": "9dbd3a364777c8ca554bd2076a85ac6c161292187b8eb7150e31a201d83b3cd7",
+  "asset-order-on-the-book": "5a17e14542e36a36be88fbf5ac107d19e41e7e6eb7e53175040bd36dfdf0a00d",
+  "asset-position": "10d2ecabcfa812f10a46a6892b670aeb27c646aa4864a0c33d3a21864f77758b",
+  "asset-prepared": "b4a62914ea90bee78d7766a6f22e1d9314876c6934483a78aaba9c155c47cd9c",
+  "asset-signal-ready": "6753669f9f3de78c074e8cb9dbeb6a0f7fdca6192862681bcedc7787d5c37260",
+  "asset-signal-watching": "37c87e8d62a3b9ef303e27165ff3be3d1fcb8265a2f929e7997d80e340f1a4eb"
  },
  "validated": {
   "by": "Vincent",
@@ -927,6 +927,24 @@
   ],
   "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
   "head": "853eb28d2b3720039b3eba10ae35ea26acccab4d",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c21": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« OK pour la version compacte, juste ajouter le mark price en petit quelque part, si ça passe, et puis ensuite, c'est bon, c'est OK. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
+  "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "68fdf8999486aec13aca251a360ac47df7f74789531d77b03feb7d8dacd2e347",
-  "home-one": "fdffea057fe8adbc627bb36a5b03f7c3dc7c920cd793ca6704890e77e6e205de",
-  "home-out": "ae5e7c6214326499c5db94530e256d15ff97155f5d85f21b32450d4d900686f7",
-  "home-several": "7f153f2783790e3e5d5f79344153eb80690be2da921a5e4819707f71f13850b8",
-  "home-stale": "cc0cfa1131353e06850897df71e559b6a5c4871f6d83cb406bdccd369040d44a",
-  "home-watching": "6140c4225c6e8a51eb92e331ebc552f240071e8dc7a6ee316ba30d8342dfbf54"
+  "home-none": "1621cffc743153f3a09dd14f93048e061e0ca30df0afba4c7cc2aaf9a7773a2f",
+  "home-one": "ea371eb783e5efb972dce695ce4f109cd1c6c987174956009587285d81aa7baf",
+  "home-out": "f6e842b84edd304faa23f5b24a26c5a80b18caa026d3bbd47cd5566e365ba57c",
+  "home-several": "5603d2bfcabc82fb9df9b644b3b7a8efb92e65412e99ca0d54ef3f0272882036",
+  "home-stale": "d8e51e5c6d3c1bc0ab2683a32e860545272cf8f8ac1441ed489b69e3b72da209",
+  "home-watching": "abd254493bc2b5487b2d0c373cf9538d650525d8dfd9736479d779d55d2c9769"
  },
  "validated": {
   "by": "Vincent",
@@ -60,6 +60,22 @@
   ],
   "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
   "head": "541789b79f7703150206a2b854004574adb2da5f",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c21": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« OK pour la version compacte, juste ajouter le mark price en petit quelque part, si ça passe, et puis ensuite, c'est bon, c'est OK. »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
+  "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
  }
 }

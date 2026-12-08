@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "b2e7f2cf44e1d551b21b28fac33d40eb2fb59f7b043b44c500f39a1354f6760c",
-  "playbook-builder": "a79734274a36c8d07c782541983ed28e3b2057c0169780d21236f0ce07a8a7a2",
-  "playbook-fiche": "6a83ac4fec2dc81c8d1d61ffb28b0fcc45538778741fa5ab912f11b2c07d34f1",
-  "playbook-new": "e066f7a90f6db5fca4c7bc4b7bb2f0a014a919f6a0051673a2941ee47964d4c3",
+  "library-list": "ddbbf7411a504783a0f2e16fa83f1c17bae6cc22a2591bead827de3b0ecd1d5c",
+  "playbook-builder": "2593a5d7e59faa196fce0a53937da1dde4df35ba8a7ab40d358e4ad65208ff9f",
+  "playbook-fiche": "91ad24adcf22cc02b9e08061aadf48e5075e70d72dfa246e9153be3ac292a131",
+  "playbook-new": "5ce8f33d93614a8fce33485e0a0603fdc019c33349e1daa9ba58f6f6d607b948",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -358,6 +358,20 @@
   ],
   "from": "framing 88 C17 to C23, openinterests-reviews 88-page-actif-decision/CADRAGE.md",
   "head": "541789b79f7703150206a2b854004574adb2da5f",
+  "status": "validated by Vincent, 2026-12-08"
+ },
+ "88-c21": {
+  "at": "2026-12-08",
+  "by": "Vincent",
+  "words": "« OK pour la version compacte, juste ajouter le mark price en petit quelque part, si ça passe, et puis ensuite, c'est bon, c'est OK. »",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
+  "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
  }
 }
