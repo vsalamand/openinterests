@@ -104,8 +104,22 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
     fold = ('<button type="button" class="kfold" aria-expanded="false" aria-label="Market figures">'
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>'
             if f is not None else "")
-    return (f'<div class="dh pf"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
+    #: ITS NAME FOR THE BROWSER TAB'S TITLE, which follows the price below it (framing 88, C20, `SCRIPT`'s `tabTitle`)
+    return (f'<div class="dh pf" data-tab="{h(tab_name(coin))}"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
             f'{ui.name(coin)}-USD{pill_}</div></div>{stats}{fold}</div></div>')
+
+
+def tab_name(coin: str) -> str:
+    """THE ASSET AS THE BROWSER TAB NAMES IT (framing 88, C20, as Hyperliquid's « META (xyz) »): « BTC », « META (xyz) »."""
+    return ui.short(coin) + (f" ({coin.split(':')[0]})" if ":" in coin else "")
+
+
+def tab_title(coin: str, price=None) -> str:
+    """THE ASSET PAGE'S TAB TITLE (framing 88, C20, Vincent 2026-12-08, as Hyperliquid's « 659.41 | META (xyz) |
+    Hyperliquid »): « 659.41 | META (xyz) | Open Interests », the price as the header writes it without « $ »; before a
+    price is read « META (xyz) | Open Interests »."""
+    said = ui.price_text(D(str(price))).lstrip("$") if price is not None else ""
+    return (f"{said} | " if said else "") + f"{tab_name(coin)} | {ui.TAB}"
 
 
 def pill(side: "str | None") -> str:
@@ -829,8 +843,6 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     target = D(b["target"]) if b.get("target") else None
     mark = D(b["mark"]) if b.get("mark") else None
     own = [D(x) for x in b.get("stop_sizes") or ()]
-    #: THE RISK ENGAGED (§0octies): the quantity held to the stop that rests
-    risk = size * abs(entry - stop) if stop is not None else None
     #: THE TRADE'S R (§0octies): the quantity held at its initial stop — while the limit fills, after a reduce; a stop
     #: moved changes the risk, never the R
     first = D(b["initial_stop"]) if b.get("initial_stop") else stop
@@ -897,11 +909,8 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         out += _ehr("Target", _eb("target", target, h(ui.price_text(target))) if target is not None else none,
                     hat=level_hat(size, entry, target, short=short) if target is not None else "")
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
-    new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
-    if kind in ("stop", "reduce"):
-        out += _chg_hr("Risk", _usd(new_risk) if new_risk is not None else "—", _usd(risk) if risk is not None else "—")
-    else:
-        out += _hr("Risk", h(_usd(risk)) if risk is not None else DASH)
+    #: NO RISK ROW (framing 88, C17-C20, « une chose, un seul endroit »): the loss at the stop is the Stop's P&L beside
+    #: it, as in the ticket; a move of the stop or a reduce says it on « To the stop »
     planned = f" of {_sized(D(part['qty']))}" if part else ""
     size_text = lambda q: f"{_sized(q)}{planned} {coin} · ${(q * entry).quantize(D(1)):,}"     # noqa: E731
     out += _chg_hr("Size", size_text(new_size), size_text(size) if kind == "reduce" else None)
@@ -920,12 +929,7 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         out += _hr("Order", h(f"{_sized(rest)} at {ui.price_text(px)}{extra}"), attrs=' data-q="order"')
     for e in pend.get("estimates") or ():
         out += _hr(h(e[0]), h(e[1]), e[2])
-    if state.get("anomaly"):
-        at, said = state["anomaly"]
-        #: THE PAGE NAMES THE TRADE AND THE NETWORK ALREADY: the alert's own words
-        said = _re.sub(r"^#\d+ [^·]+ · ", "", said)
-        said = _re.sub(r" · (Testnet|Mainnet)$", "", said)
-        out += f'<div class="cif anom"><em class="amb">{h(ui.paris(at))} · {h(said)}</em></div>'
+    #: NO DATED ORANGE ALERT IN THE BLOCK (framing 88, C18: « tout ce genre de messages, tu les enlèves »)
     if kind:
         if pend.get("refused"):
             out += f'<div class="why">{h(pend["refused"])}</div>'
@@ -1452,8 +1456,12 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
             + '<div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div>'
             + f"<script>{SCRIPT}</script>")
     #: OPENED FROM IDEAS, THE WATCHLIST LIT (§5.1)
+    #: THE TAB'S TITLE, THE HEADER'S PRICE IN IT (framing 88, C20): the order network's mid the header shows at once, else
+    #: its Mark — the stream then keeps it as the header (`SCRIPT`'s `tabTitle`)
+    live = net == "test" and coin not in off
+    shown_px = (now_px or ({}, None))[0].get(coin) if live else (f or {}).get("mark")
     page = ui.shell(f"{ui.short(coin)}", "Watchlist" if from_ideas else "Markets", body, wide=True,
-                    common=common).replace('<div class="page wide">', '<div class="page wide tri">', 1)
+                    common=common, tab=tab_title(coin, shown_px)).replace('<div class="page wide">', '<div class="page wide tri">', 1)
     #: THE PAGE WAITS FOR ITS ACCOUNT'S VIEW, not for a common page's part (`ui.LIVE_JS` leaves it to `SCRIPT`)
     return page.replace('<html lang="en" data-oi-part="wait">', '<html lang="en" data-oi-part="wait" data-oi-view>', 1) \
         if common else page
@@ -2493,6 +2501,13 @@ if(K&&KB&&window.IntersectionObserver){
   //: A PREPARATION'S ONLY: on a position the block's gestures are where the trader chose them
   IO=new IntersectionObserver(function(es){K.hidden=!G||G.disabled||P.classList.contains("sumr")||es[0].isIntersecting||window.innerWidth>=900;});dock();}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+//: THE BROWSER TAB'S TITLE FOLLOWS THE HEADER'S PRICE (framing 88, C20, as Hyperliquid's « 659.41 | META (xyz) |
+//: Hyperliquid »): « 659.41 | META (xyz) | Open Interests », the price as the header writes it, without « $ », each time
+//: the stream changes it; no price read (its skeleton, « — »), « META (xyz) | Open Interests » (`tab_title`)
+(function(){var D=document.querySelector(".dh[data-tab]");if(!D)return;
+  function tabTitle(){var e=D.querySelector("[data-px]"),t=e&&!e.classList.contains("oi-sk")?e.textContent.trim().replace(/^\$/,""):"";
+    var w=(/\d/.test(t)?t+" | ":"")+D.dataset.tab+" | Open Interests";if(document.title!==w)document.title=w;}
+  tabTitle();if(window.MutationObserver)new MutationObserver(tabTitle).observe(D,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["class"]});})();
 })();""" + market_data.SCRIPT
 
 

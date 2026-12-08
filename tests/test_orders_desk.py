@@ -131,7 +131,7 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     beta = _as_b(s, s.desk.asset_view, "AVAX")
     mine, theirs = rows(beta["panel"].split("<template")[0]), rows(trader["panel"])
     assert mine.pop("Fees · Funding") == "—" and theirs.pop("Fees · Funding")             # never « unknown » (C18)
-    assert mine == theirs and len(mine) == 9 and "Liq. price" in mine, (mine, theirs)
+    assert mine == theirs and len(mine) == 8 and "Liq. price" in mine and "Risk" not in mine, (mine, theirs)
     strip = lambda h: " ".join(unescape(re.sub(r"<[^>]+>", " ", h)).split())             # noqa: E731
     assert strip(beta["panes"]["Positions"]) == strip(trader["panes"]["Positions"])
     assert 'data-go="close">Close position</button><template data-oi-close>' in beta["panel"]

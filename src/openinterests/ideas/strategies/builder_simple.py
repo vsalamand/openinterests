@@ -230,7 +230,7 @@ function card(part,c,i){var w=cardWords(c),on=c.on!==false;
     '</span><button class="sw" role="switch" aria-checked="'+on+'" aria-label="'+esc(w[0])+'" data-cw="'+part+":"+i+'"></button></div>';}
 function row(k,label,v,sub,nochev){return '<button class="prow" data-plan="'+k+'"'+(nochev?" disabled":"")+'><span class="pk">'+label+'</span><span class="pv">'+esc(v)+(sub?"<small>"+esc(sub)+"</small>":"")+"</span>"+(nochev?"":'<span class="chev">›</span>')+"</button>";}
 function render(){
-  el("bname").textContent=NAME||"New strategy";document.title=NAME||"New strategy";
+  el("bname").textContent=NAME||"New strategy";
   var n=nchanges();el("bchg").innerHTML=n?"<i></i>"+n+(n===1?" unsaved change":" unsaved changes"):"";
   el("bsave").disabled=!DIRTY;el("bsave").className="bbtn"+(DIRTY?" pri":"");
   el("brail").innerHTML=["conditions","trigger","plan"].map(function(s){return '<button data-sec="'+s+'">'+T[s]+"</button>";}).join("");

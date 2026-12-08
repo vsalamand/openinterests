@@ -323,15 +323,16 @@ def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_type
 @pytest.mark.journey
 def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, browser):
     """The position keeps the plan's lines (§0septies.3): P&L and To the stop on top, then Entry, Stop and Target — their
-    prices the gestures —, RR, Risk, Size, Leverage; Reduce and Close below. A stop chosen shows what follows in the
-    block, marked, above « Move stop » and the way back; one press asks it (§0octies, C)."""
+    prices the gestures, each its P&L beside it —, RR, Size, Leverage (no Risk row, framing 88); Reduce and Close below.
+    A stop chosen shows what follows in the block, marked, above « Move stop » and the way back; one press asks it
+    (§0octies, C)."""
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
     #: NO MARK BESIDE A PRICE THAT HOLDS (Vincent, 2026-11-08: « je ne veux pas la petite checkbox »)
-    assert panel.startswith("Long P&L") and "Entry $10.200 Stop $10.000 Target $12.000 RR 9.0 Risk $50.00" in panel
+    assert panel.startswith("Long P&L") and "Entry $10.200 Stop −$50.00 $10.000 Target +$450.00 $12.000 RR 9.0 Size" in panel
     assert "Reduce › Close position" in panel and '<button type="button" data-tab="Positions" class="on">' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -345,15 +346,15 @@ def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, bro
     assert _moves_written(s)[-1]["stop"] == "10.1"
     assert not p.query_selector('#oiprep [data-go="move_confirm"]')
     #: the trader's cycles: the new stop held, the toast says it; the stop $10.000 → $10.100: RR (12 − 10.2) ÷ 0.1 =
-    #: 18.0, Risk 250 × 0.1 = $25.00
+    #: 18.0, the Stop's P&L beside it 250 × 0.1 = −$25.00 (no Risk row, framing 88)
     s.tn.cycle()
     s.tn.cycle()
     p.wait_for_selector(".oitoast", timeout=20000)
     assert text(p.inner_html(".oitoast")) == "Stop updated Stop $10.100", p.inner_html(".oitoast")
     p.wait_for_selector(".pm", state="detached")
-    p.wait_for_function("() => /Stop \\$10\\.100/.test(document.getElementById('oiprep').innerText.replace(/\\s+/g, ' '))")
+    p.wait_for_function("() => /Stop −\\$25\\.00 \\$10\\.100/.test(document.getElementById('oiprep').innerText.replace(/\\s+/g, ' '))")
     block = text(p.inner_html("#oiprep"))
-    assert "RR 18.0" in block and "Risk $25.00" in block, block
+    assert "RR 18.0" in block and "Stop −$25.00 $10.100" in block and "Risk" not in block, block
     srv.server.shutdown()
 
 
@@ -383,8 +384,9 @@ def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk
     page = s.desk.asset_page("avax")
     block = text(page.split('id="oiprep"')[1].split('<div class="dpos">')[0])
     assert block.split(">", 1)[1].strip().startswith("Long · partly filled P&L"), block
-    #: 125 held at $10.200, stop $10.000: $25.00 engaged; the rest, 125 at $10.200, $25.00 more if it fills
-    assert "Risk $25.00 Size 125 of 250 AVAX · $1,275" in block, block
+    #: 125 held at $10.200, stop $10.000: −$25.00 at the stop, beside it (no Risk row, framing 88); the rest, 125 at
+    #: $10.200, $25.00 more if it fills
+    assert "Stop −$25.00 $10.000" in block and "Size 125 of 250 AVAX · $1,275" in block and "Risk $" not in block, block
     assert "Order 125 at $10.200 · +$25.00 risk" in block, block
     assert 'data-wz="cancel-rest"' in page
     assert '<button type="button" data-tab="Positions" class="on">' in page
@@ -761,10 +763,10 @@ def test_the_block_says_what_the_exchange_holds_for_each_protection(tmp_path, sd
     assert "−$62.50 · −1.3R" in text(asset_page.panel(st))
 
 
-def test_risk_is_its_plain_amount_whatever_covers_the_position(tmp_path, sdk_types):
+def test_the_loss_at_the_stop_is_its_plain_amount_whatever_covers_the_position(tmp_path, sdk_types):
     """Framing 88, C18 (Vincent, 2026-12-08: « ces messages orange-là à propos de mon stop […] tu les enlèves »),
-    replacing the independent review of C2's « no stop resting » / « covers N of M »: Risk its amount, size × distance
-    to the stop, whatever rests; a price not read, the placeholder."""
+    replacing the independent review of C2's « no stop resting » / « covers N of M »: the Stop's P&L its amount, size ×
+    distance to the stop, whatever rests — no Risk row, no amber word; a price not read, the placeholder."""
     from openinterests.app import asset_page
     s = scene(tmp_path)
     _confirmed(s)
@@ -772,21 +774,19 @@ def test_risk_is_its_plain_amount_whatever_covers_the_position(tmp_path, sdk_typ
     st = s.desk.asset("AVAX")
     st["held"]["block"]["stop_sizes"] = []
     t = text(asset_page.panel(st))
-    assert "To the stop" not in t and "Risk $50.00" in t and "resting" not in t, t
+    assert "To the stop" not in t and "Stop −$50.00 $10.000" in t and "resting" not in t and "Risk" not in t, t
     st["held"]["block"]["stop_sizes"] = ["100"]
     t = text(asset_page.panel(st))
-    assert "To the stop" not in t and "Risk $50.00" in t and "covers" not in t, t
+    assert "To the stop" not in t and "Stop −$50.00 $10.000" in t and "covers" not in t, t
     st["held"]["block"]["stop_sizes"] = ["250"]
     st["held"]["block"]["mark"] = None
     panel = asset_page.panel(st)
     assert "no stop resting" not in text(panel) and "To the stop" not in panel
 
 
-def test_an_anomaly_shows_while_it_holds_in_its_own_words(tmp_path, sdk_types, monkeypatch):
-    """Independent review of C2 (IMPORTANT): the last alert stayed beside a ✓ for ever. It shows until the exchange
-    accepts a protection of the trade after it (the executor's acknowledgement, on the service's one clock) — the
-    page naming the trade and the network already, the alert's own words."""
-    import json as _json
+def test_no_dated_orange_alert_in_the_position_s_block(tmp_path, sdk_types, monkeypatch):
+    """Framing 88, C18 (Vincent, 2026-12-08: « ces messages orange-là […] et tout ce genre de messages, tu les
+    enlèves »), replacing the independent review of C2's dated alert: an anomaly held shows nowhere in the block."""
     from openinterests.app import market_page as market
     from openinterests.execution import trader
     s = scene(tmp_path)
@@ -800,12 +800,7 @@ def test_an_anomaly_shows_while_it_holds_in_its_own_words(tmp_path, sdk_types, m
     monkeypatch.setattr(trader, "anomalies", lambda root, net=None: {ident: [(at, "#1 AVAX · Target sale not resting · "
                                                                               "NOT placed again (refused) · Testnet")]})
     page = s.desk.asset_page("avax")
-    words = text(page.split('class="cif anom"')[1].split("</div>")[0])
-    assert "Target sale not resting · NOT placed again (refused)" in words and "#1" not in words and "Testnet" not in words
-    stop = next(e for e in market.read_lines(journal) if e.get("event") == "target" and e.get("intent") == "protect")
-    with open(journal, "a") as f:                                    # the exchange accepts a protection since
-        f.write(_json.dumps({"event": "ack", "cloid": stop["cloid"], "coin": "AVAX", "t": at / 1000 + 5}) + "\n")
-    assert 'class="cif anom"' not in s.desk.asset_page("avax")
+    assert 'class="cif anom"' not in page and "NOT placed again" not in page.split('id="oiprep"')[1].split("<script")[0]
 
 
 def test_a_market_has_no_entry_line(tmp_path, sdk_types):

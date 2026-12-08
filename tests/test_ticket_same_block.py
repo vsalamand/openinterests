@@ -116,7 +116,9 @@ def test_no_orange_word_in_the_position_each_line_its_plain_value(cover):
     out, _acts, _last = asset_page._block_position(state)
     got = rows(out)
     assert 'class="amb"' not in out and "of 18540" not in out and "resting" not in out, out
-    assert (got["Stop"], got["Target"], got["Risk"]) == ("−$185.40 $0.080000", "+$185.40 $0.10000", "$185.40"), got
+    assert (got["Stop"], got["Target"]) == ("−$185.40 $0.080000", "+$185.40 $0.10000"), got
+    #: NO RISK ROW: the Stop's P&L says it, as in the ticket (« une chose, un seul endroit »)
+    assert "Risk" not in got, got
     #: A MOVE OF THE STOP REVIEWED: « To the stop » its figure, never « no stop resting »
     state["pending"] = {"kind": "stop", "value": "0.085", "refused": None, "estimates": []}
     out, _acts, _last = asset_page._block_position(state)
@@ -192,3 +194,29 @@ def test_a_blank_ticket_s_gauge_types_its_100_then_stop_and_target_keep_the_line
     assert p.inner_text('#oiprep [data-row="target"] em.hat') == gain
     if shots:
         p.screenshot(path=f"{shots}/c17-position-{width}.png")
+
+
+# -- C20: the browser tab's title ---------------------------------------------------------------------------------------
+
+def test_c20_the_tab_title_names_the_price_and_the_asset_every_other_page_open_interests():
+    """Framing 88, C20 (Vincent, 2026-12-08, as Hyperliquid's « 659.41 | META (xyz) | Hyperliquid »)."""
+    from openinterests.app import ui
+    assert asset_page.tab_title("xyz:META", D("659.41")) == "659.41 | META (xyz) | Open Interests"
+    assert asset_page.tab_title("BTC", D("91234")) == f"{ui.price_text(D('91234')).lstrip('$')} | BTC | Open Interests"
+    assert asset_page.tab_title("xyz:META") == "META (xyz) | Open Interests"           # before a price is read
+    assert "<title>Open Interests</title>" in ui.shell("Markets", "Markets", "<p></p>")
+    assert "<title>659.41 | META (xyz) | Open Interests</title>" in ui.shell(
+        "META", "Markets", "<p></p>", tab=asset_page.tab_title("xyz:META", D("659.41")))
+    assert 'data-tab="META (xyz)"' in asset_page.head("xyz:META", None)
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_c20_the_tab_title_follows_the_header_s_price(browser):  # noqa: F811
+    from tests.test_asset_ticket_direct_price import _open as _ena
+    p, _data = _ena(browser, 1280, 800)
+    px = p.inner_text(".dh .kst [data-px]").strip()
+    assert p.title() == f"{px.lstrip('$')} | ENA | Open Interests", (p.title(), px)
+    p.evaluate("document.querySelector('.dh .kst [data-px]').textContent = '$0.091234'")
+    p.wait_for_function("document.title === '0.091234 | ENA | Open Interests'", timeout=3000)
+    p.close()

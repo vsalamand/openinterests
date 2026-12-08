@@ -134,13 +134,12 @@ def test_the_position_s_view_shows_the_stop_kept_as_it_rests_and_nothing_of_the_
     before = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     got = rows(before)
     #: EACH LEVEL ITS P&L BEFORE ITS PRICE (framing 88, C17)
-    assert (got["Stop"], got["Target"], got["Risk"], got["Size"]) == ("−$1.00 $10.000", "+$3.00 $12.000", "$1.00",
-                                                                     "2 AVAX · $21")
+    assert (got["Stop"], got["Target"], got["Size"]) == ("−$1.00 $10.000", "+$3.00 $12.000", "2 AVAX · $21")
     del s.hl.resting[2]                                                                 # the cleanup's one cancel
     own_.put(None, was=own_.sequence(), say=SQ.NOT_PLACED)
     after = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     got = rows(after)
-    assert (got["Stop"], got["Target"], got["RR"], got["Risk"]) == ("−$1.00 $10.000", "Set Target ›", "—", "$1.00")
+    assert (got["Stop"], got["Target"], got["RR"]) == ("−$1.00 $10.000", "Set Target ›", "—") and "Risk" not in got
     assert not [x for x in ("Set stop", "New orders paused", "Stop triggered", "Continue", "Placing order") if x in after]
     assert own_.opened("AVAX") is None and s.desk.trading.paused(B) == ""
 

@@ -2075,8 +2075,13 @@ ICON_LINK = ('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,'
              + _url_quote(ICON_SVG, safe=" =:/,.") + '">')
 
 
+#: THE BROWSER TAB'S TITLE (framing 88, C20, as Hyperliquid's « 659.41 | META (xyz) | Hyperliquid »): every page
+#: « Open Interests »; an asset's page its price and its name before it (`asset_page.tab_title`)
+TAB = "Open Interests"
+
+
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
-          wide: bool = False, heading: bool = True, common: bool = False) -> str:
+          wide: bool = False, heading: bool = True, common: bool = False, tab: "str | None" = None) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
     its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). ONE GRID (framing 61, N1): the top bar —
     Home · Markets · Portfolio (lot H1), Search, the account chip — on the content's left edge; the network in the account
@@ -2097,7 +2102,7 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
     return (f'<!doctype html><html lang="en"{" data-oi-part=" + chr(34) + "wait" + chr(34) if common else ""}>'
             f'<head><meta charset="utf-8">{VISITOR_JS}'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-            f'<base href="/"><title>{h(title)} · Open Interests</title>{ICON_LINK}<link rel="stylesheet" href="{FONTS}">'
+            f'<base href="/"><title>{h(tab or TAB)}</title>{ICON_LINK}<link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top">{named}<nav class="desk">{desk}</nav><span class="grow"></span>{ACCOUNT_SLOT}'
             f'{search_field()}{CHIP_SLOT if common else account_chip(network)}</div>{POSITIONS_SHEET}'
