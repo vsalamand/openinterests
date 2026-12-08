@@ -4,7 +4,7 @@ des entrées). The refusal lives in the workflow itself, whatever harness dispat
 (`scripts/push_guard.py`) sees only Claude's own commands. Each job of the Mainnet proof (`browser-nightly.yml`) opens
 on the same step: an attempt after the first is refused, and so is a run of a SHA a completed run on main already
 answered under the same definition — a success, or a failure where a lane's tests ran and failed (the failure is
-theirs), cancelled after such a failure included (`scripts/deliver.py` stops the proof at its first red part). A run
+theirs), cancelled after such a failure included (by hand; `scripts/deliver.py` no longer cancels it). A run
 cancelled before, or whose lanes never ran their tests (the spending limit, a runner lost, even after `plan`:
 Opus review of #1640, C2), answered nothing."""
 from __future__ import annotations
@@ -184,7 +184,7 @@ def test_a_run_that_answered_nothing_or_under_another_definition_lets_a_relaunch
 
 
 def test_a_run_cancelled_at_its_first_red_lane_answered_one_cancelled_before_any_did_not(tmp_path):
-    """Review of 50169177: `scripts/deliver.py` cancels the proof at its first red part (Vincent, 2026-12-08: « On laisse
+    """Review of 50169177: a proof cancelled after a red part (as `scripts/deliver.py` did, Vincent, 2026-12-08: « On laisse
     pas courir 70 minutes »), so the run ends `cancelled`. A lane's tests failed there: it answered, red, and the same
     SHA is never relaunched until green. Cancelled before any lane's tests failed (by hand, a runner lost): it answered
     nothing, and the SHA stays provable."""
