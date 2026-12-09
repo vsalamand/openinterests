@@ -104,9 +104,11 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
     fold = ('<button type="button" class="kfold" aria-expanded="false" aria-label="Market figures">'
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>'
             if f is not None else "")
-    #: ITS NAME FOR THE BROWSER TAB'S TITLE, which follows the price below it (framing 88, C20, `SCRIPT`'s `tabTitle`)
+    #: ITS NAME FOR THE BROWSER TAB'S TITLE, which follows the price below it (framing 88, C20, `SCRIPT`'s `tabTitle`).
+    #: THE NAME IN ITS OWN SPAN, CUT BEFORE THE PRICE IS (framing 90, lot 2, UX review of 7c1d3e70: the star's width took
+    #: the room between the side's pill and the price on a phone)
     return (f'<div class="dh pf" data-tab="{h(tab_name(coin))}"><div class="hrow">{star(coin)}{ui.logo(coin)}<div class="nm"><div class="name">'
-            f'{ui.name(coin)}-USD{pill_}</div></div>{stats}{fold}</div></div>')
+            f'<span class="nmt">{ui.name(coin)}-USD</span>{pill_}</div></div>{stats}{fold}</div></div>')
 
 
 def star(coin: str) -> str:
@@ -2551,8 +2553,9 @@ function starSave(b,on,again){WBUSY=true;
     if(r.status===401){WBUSY=false;starIn({coins:[],v:null});return window.oiWalletLoad(function(){window.oiWallet.open();});}
     return r.json().then(function(j){WBUSY=false;
       if(j&&j.ok)return starIn(j);
-      if(j&&j.stale&&!again){starIn(j);if(((j.coins||[]).indexOf(b.dataset.coin)>=0)!==on){starIn(dict(j,b.dataset.coin,on));return starSave(b,on,true);}return;}
-      if(j&&j.stale)starIn(j);else if(WL)starIn(WL);toast(false,"Not saved","No answer. Try again.");});})
+      if(j&&j.stale&&!again){starIn(j);if(((j.coins||[]).indexOf(b.dataset.coin)>=0)!==on){starIn(dict(j,b.dataset.coin,on));WL=j;return starSave(b,on,true);}return;}
+      if(j&&j.stale)starIn(j);else if(WL)starIn(WL);
+      toast(false,"Not saved",r.status===400&&j&&j.say?j.say:"No answer. Try again.");});})
   .catch(function(){WBUSY=false;if(WL)starIn(WL);toast(false,"Not saved","No answer. Try again.");});}
 function dict(w,c,on){var l=(w.coins||[]).filter(function(x){return x!==c;});if(on)l.push(c);return {coins:l,v:w.v};}
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".wstar");if(!b)return;
@@ -2674,6 +2677,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 @media(max-width:899px){.ohlc .ohl{display:none}}
 @media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}
 .dh.pf .name{font-size:var(--oi-fs-xl);font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.dh.pf .name .nmt .dex{display:inline-block;margin:0 8px;vertical-align:middle;line-height:normal}
 .kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
 .kst em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.kst b{font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text);white-space:nowrap}
 .kst b.big{font-size:var(--oi-fs-xl)}.kst .chg{font-size:var(--oi-fs-sm);padding:2px 6px;border-radius:6px;background:rgba(74,222,128,.14);color:var(--oi-up);margin-left:6px}
@@ -3173,6 +3177,11 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .dh.pf .kst>div:not(:first-child){display:none}.tri .dh.pf .kst>div:first-child em{display:none}
  .tri .dh.pf .kst>div:first-child{grid-row:auto}
  .tri .dh.pf .nm{flex:none}.tri .dh.pf .kst>div:first-child b.big{white-space:nowrap}
+ /* THE NAME YIELDS BEFORE THE PRICE (framing 90, lot 2): cut with an ellipsis, the side's pill whole, the price
+    30 px from it at least, as before the star */
+ .tri .dh.pf .nm{flex:0 1 auto;min-width:0}.tri .dh.pf .name{min-width:0}.tri .dh.pf .name .pill{flex:none}
+ .tri .dh.pf .name .nmt{min-width:0;overflow:hidden;text-overflow:ellipsis}.tri .dh.pf .kst{margin-left:20px;flex:1 0 auto}
+ .tri .dh.pf.kopen .kst{margin-left:0}
  .tri .dh.pf.kopen .hrow{flex-wrap:wrap}.tri .dh.pf.kopen .kst{flex-basis:100%;flex-wrap:wrap;justify-content:flex-start}
  .tri .dh.pf.kopen .kst>div:not(:first-child){display:block}
 }
