@@ -2166,13 +2166,16 @@ class Trading:
         with account_files.account(account):
             mine, r = profile.read_profile(self.root), profile.read_risk(self.root)
             #: A PROFILE THAT DOES NOT READ IS NEVER « NOT SET » (the second adversarial pass on R8's correction 1): its
-            #: bound unread, the change refused as unread — never placed without it
+            #: bound unread, the change refused as unread — never placed without it. ONE READ WITHOUT A CAPITAL IS « NOT
+            #: SET », AS NO FILE (adversarial review of 7c1d3e70, finding B: the watchlist's star writes a profile with no
+            #: capital); only a file that is not read refuses
             path = profile.profile_path(self.root)
             if mine is None and path.exists():
                 try:
                     import json
-                    json.loads(path.read_text())["allocated_usd"]
-                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    if not isinstance(json.loads(path.read_text()), dict):
+                        raise TypeError("not a profile")
+                except (OSError, ValueError, TypeError) as exc:
                     raise OSError("the Profile is not read") from exc
         capital = D(str(mine["allocated_usd"])) if mine else None
         loss = None if r is None or (r["mode"] != "usd" and capital is None) else \

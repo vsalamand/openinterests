@@ -3181,6 +3181,9 @@ class Desk:
             return 409, {"ok": False, "say": "Not saved", "stale": True, **watchlist.load(root)}
         except (ValueError, TypeError) as exc:
             return 400, {"ok": False, "say": str(exc)}
+        except OSError:
+            #: A PROFILE NOT READ IS NEVER WRITTEN OVER (adversarial review of 7c1d3e70, finding A): the page's « Not saved »
+            return 503, {"ok": False, "say": "Not saved"}
         return 200, {"ok": True, **doc}
 
     def _signal_of(self, coin, now_ms: int, candles=None) -> tuple:

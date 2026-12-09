@@ -51,14 +51,38 @@ def load(root) -> dict:
     return {"coins": coins, "v": v}
 
 
+def _whole(root) -> dict:
+    """THE PROFILE AS WRITTEN, TO WRITE OVER IT (adversarial review of 7c1d3e70, finding A): none is `{}`; one that exists
+    and is not read (a read that failed, a file that is not JSON) is refused (OSError), never written over — the star
+    alone written over the capital, the risk, the drawdown and Markets. Only the star's path: `profile.update` and
+    Markets' `_write_locked` still write over a file that does not read (their callers know no refusal, and a broken file
+    would then block the capital for good)."""
+    import json
+    from openinterests.account import profile
+    try:
+        text = profile.profile_path(root).read_text()
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise OSError("the Profile is not read") from exc
+    try:
+        doc = json.loads(text)
+    except ValueError as exc:
+        raise OSError("the Profile is not read") from exc
+    if not isinstance(doc, dict):
+        raise OSError("the Profile is not read")
+    return doc
+
+
 def star(root, coin: str, on: bool, *, base, at_ms: int) -> dict:
     """`coin` starred (`on`) or not, the rest of the list as kept: refused (`Stale`) when built on a version (`base`) that
-    is not the one kept; a star already as asked changes nothing. The list as written."""
+    is not the one kept; a star already as asked changes nothing; a profile that is not read, refused (OSError), nothing
+    written. The list as written."""
     from openinterests.account import profile
     if not isinstance(coin, str) or not coin or len(coin) > 40:
         raise ValueError("a market's name")
     with profile.locked(root):
-        whole = profile._doc(root) or {}
+        whole = _whole(root)
         try:
             coins, kept = _read(whole)
         except (ValueError, TypeError, AttributeError):

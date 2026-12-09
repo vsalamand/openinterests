@@ -52,6 +52,56 @@ def test_an_unreadable_list_is_set_aside_never_overwritten_silently(tmp_path):
     assert doc["watchlist_unreadable"] == {"coins": "BTC"} and doc["watchlist"]["coins"] == ["ETH"]
 
 
+def _profile_set(tmp_path) -> tuple:
+    p = mine(tmp_path) / "profile.json"
+    p.write_text(json.dumps({"allocated_usd": "1000", "risk": {"mode": "pct", "value": "1"}, "max_drawdown_pct": "10",
+                             "markets": {"columns": [], "set_at_ms": 1}}))
+    return p, p.read_text()
+
+
+def _read_fails(monkeypatch, p):
+    from pathlib import Path
+    real = Path.read_text
+
+    def read_text(self, *a, **k):
+        if str(self) == str(p):
+            raise OSError("EIO")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+
+def test_a_profile_not_read_under_the_lock_is_never_written_over_by_a_star(tmp_path, monkeypatch):
+    """The adversarial review of 7c1d3e70, finding A: one failed read of a sound profile.json would have written the
+    watchlist alone over the capital, the risk, the drawdown and Markets. Refused, nothing written."""
+    p, before = _profile_set(tmp_path)
+    _read_fails(monkeypatch, p)
+    with pytest.raises(OSError):
+        watchlist.star(tmp_path, "BTC", True, base=None, at_ms=5)
+    monkeypatch.undo()
+    assert p.read_text() == before
+
+
+def test_a_profile_that_does_not_read_is_never_written_over_by_a_star(tmp_path):
+    p = mine(tmp_path) / "profile.json"
+    p.write_text("{not json")
+    with pytest.raises(OSError):
+        watchlist.star(tmp_path, "BTC", True, base=None, at_ms=5)
+    assert p.read_text() == "{not json"
+
+
+def test_the_desk_says_not_saved_when_the_profile_is_not_read(tmp_path, monkeypatch):
+    from openinterests.app.web_decide import Desk
+    desk = Desk.__new__(Desk)
+    desk.service = type("S", (), {"_momentum": tmp_path})()
+    desk.clock = lambda: 7
+    desk.listed = lambda c: True
+    p, before = _profile_set(tmp_path)
+    _read_fails(monkeypatch, p)
+    code, out = desk.set_watchlist({"coin": "BTC", "on": True, "v": None})
+    monkeypatch.undo()
+    assert code == 503 and out == {"ok": False, "say": "Not saved"} and p.read_text() == before
+
+
 def test_the_desk_keeps_a_star_and_refuses_an_older_one_or_a_market_it_does_not_list(tmp_path):
     from openinterests.app.web_decide import Desk
     desk = Desk.__new__(Desk)
