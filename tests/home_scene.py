@@ -3,16 +3,17 @@
 read by its own `window`), shared by the Home's tests and its captures.
 
 The six states keep the names the screens' registry pins (`tests/fixtures/ux/SURFACES.json`, Vincent's to change); what
-each now shows (the capture's hours after Ironflow's history from May 2023, `home_oi.HISTORY`, lot 5: every period
-offered while a capture is kept):
-- « several »: the Home as served: nine days of capture, the capture current;
-- « one »: thirty hours of capture (without the history, the periods from 7D greyed: `test_home_page`);
-- « watching »: four hundred days of capture, the history before them, no gap;
+each now shows (lot 5: the capture from 2026-12-01 00:00 UTC as served, after Ironflow's history from May 2023 cut at
+2026-07-31 20:00, `HISTORY_CUT`, so that a month Ironflow publishes later changes no reference; the gap between them):
+- « several »: the Home as served: nine days of capture, the capture current; 30D and 90D greyed (they start in the gap);
+- « one »: thirty hours of capture; 7D, 30D and 90D greyed (without the history: from 7D, `test_home_page`);
+- « watching »: four hundred days of capture, every period offered;
 - « none »: nothing kept yet, no capture — the cards « — », Markets « Data delayed »;
 - « out »: nine days of history, no capture read — Markets « Data delayed », its cards « — »;
 - « stale »: nine days of history, the capture 2 h 18 min old — the same, the chart still drawn."""
 from __future__ import annotations
 
+import contextlib
 import gzip
 import json
 import math
@@ -28,6 +29,10 @@ DAY = 24 * H
 STATES = ("none", "watching", "one", "several", "out", "stale")
 #: HOURS OF HISTORY PER STATE (none: nothing kept)
 HISTORY = {"none": 0, "one": 30, "several": 9 * 24, "out": 9 * 24, "stale": 9 * 24, "watching": 400 * 24}
+#: THE SCENES' CAPTURE STARTS AS THE SERVED PRODUCT'S: 2026-12-01 00:00 UTC
+CAPTURE_START = 1_796_083_200_000
+#: THE HISTORY THE SCENES READ, CUT AT A FIXED HOUR (2026-07-31 20:00 UTC, Ironflow's last on 2026-12-09)
+HISTORY_CUT = 1_785_528_000_000
 
 
 def real():
@@ -50,12 +55,38 @@ def levels(k: int) -> tuple:
     return crypto + tradfi + 7_000_000, crypto, tradfi, btc
 
 
-def write_history(root, hours: int, last_ms: int) -> None:
-    """The open interest's files as `home_oi` writes them: `hours` closed hours up to `last_ms`, then the open hour."""
+def cut(path: Path) -> Path:
+    """The repository's history file (`home_oi.HISTORY`, module default) written to `path` up to `HISTORY_CUT`."""
+    from openinterests.market import home_oi
+    source = Path(home_oi.__file__).with_name("home_oi_history.csv")
+    lines = source.read_text().splitlines(keepends=True)
+    path.write_text("".join(x for x in lines if not x[:1].isdigit() or int(x.split(",", 1)[0]) <= HISTORY_CUT))
+    return path
+
+
+@contextlib.contextmanager
+def history(on: bool = True):
+    """`home_oi.HISTORY` for a scene: the repository's file cut at `HISTORY_CUT`, or none (`on` false), then restored."""
+    from openinterests.market import home_oi
+    was = home_oi.HISTORY
+    with tempfile.TemporaryDirectory() as d:
+        path = cut(Path(d) / "history.csv") if on else Path(d) / "none.csv"
+        home_oi.HISTORY = path
+        try:
+            yield path
+        finally:
+            home_oi.HISTORY = was
+
+
+def write_history(root, hours: int, last_ms: "int | None" = None) -> None:
+    """The open interest's files as `home_oi` writes them: `hours` closed hours from `CAPTURE_START` (or up to
+    `last_ms`), then the open hour, 33 minutes in."""
     from openinterests.market import home_oi
     root = Path(root)
     if not hours:
         return
+    if last_ms is None:
+        last_ms = CAPTURE_START + hours * H + 33 * 60_000
     first = last_ms // H * H - hours * H
     by_year: dict = {}
     for k in range(hours):
@@ -68,13 +99,12 @@ def write_history(root, hours: int, last_ms: int) -> None:
     (root / home_oi.NOW).write_text(json.dumps({"t_ms": last_ms, **dict(zip(home_oi.FAMILIES, levels(hours)))}))
 
 
-def window(state: str, last_ms=None) -> dict:
-    """The open interest's All period of a scene, read by `home_oi.window` from its files."""
+def window(state: str, w: str = "All", *, with_history: bool = True) -> dict:
+    """A period of a scene's open interest (All by default), read by `home_oi.window` from its files."""
     from openinterests.market import home_oi
-    cap, _b, _f = real()
-    with tempfile.TemporaryDirectory() as d:
-        write_history(d, HISTORY[state], cap["t_ms"] if last_ms is None else last_ms)
-        return home_oi.window(d, "All")
+    with tempfile.TemporaryDirectory() as d, history(with_history):
+        write_history(d, HISTORY[state])
+        return home_oi.window(d, w)
 
 
 def now_of(state: str) -> int:
@@ -82,11 +112,11 @@ def now_of(state: str) -> int:
     return cap["t_ms"] + ((2 * 60 + 18) * 60_000 if state == "stale" else 60_000)
 
 
-def page(state: str) -> str:
+def page(state: str, *, with_history: bool = True) -> str:
     """The Home of a scene, as the common pass renders it (`pages.home`), a minute after the capture — « stale »,
     2 h 18 min after it; « none » and « out » without a capture."""
     from openinterests.app import pages
     cap, bases, facts = real()
-    with tempfile.TemporaryDirectory() as d:
-        write_history(d, HISTORY[state], cap["t_ms"])
+    with tempfile.TemporaryDirectory() as d, history(with_history):
+        write_history(d, HISTORY[state])
         return pages.home(Path(d), None if state in ("none", "out") else cap, bases, facts, now_ms=now_of(state))

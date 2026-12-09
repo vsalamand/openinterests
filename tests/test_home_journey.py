@@ -47,6 +47,8 @@ def home_site(tmp_path, monkeypatch, sdk_types):
     assert bases.get("24h") and bases.get("1h")
     (s.root / "markets-facts.json").write_text(json.dumps(facts))
     home_scene.write_history(s.root, 9 * 24, now - 30_000)
+    from openinterests.market import home_oi
+    monkeypatch.setattr(home_oi, "HISTORY", home_scene.cut(tmp_path / "history.csv"))
     cookies = _sessions(tmp_path, monkeypatch)
     monkeypatch.delenv("OI_TRADING", raising=False)
     s.desk.signin = TableSignIn(ORIGIN)
@@ -134,8 +136,10 @@ def test_the_chart_s_period_is_kept_in_the_browser_and_the_history_before_the_ca
     _home(p, base)
     assert p.evaluate("oiHomeChart.period()") == "All"
     p.click('#hoi [data-menu="oi"] .dd')
-    #: THE HISTORY BEFORE THE CAPTURE (lot 5, Ironflow's since May 2023): nine days of capture, 1Y offered
-    assert p.locator('#hoi [data-k="1Y"]').is_enabled() and not p.locator("#hoi .hnote").count()
+    #: THE HISTORY BEFORE THE CAPTURE (lot 5, Ironflow's since May 2023): nine days of capture, 1Y offered; 30D, which
+    #: starts in the gap between them, greyed and the gap said
+    assert p.locator('#hoi [data-k="1Y"]').is_enabled() and p.locator('#hoi [data-k="30D"]').is_disabled()
+    assert p.locator("#hoi .hnote").inner_text().startswith("No data 1 Aug to")
     #: A CAPTURE BETWEEN THE RENDER AND THE PERIOD'S READ (code review of 40fbaabd): the open hour moved
     from openinterests.market import home_oi
     now_doc = json.loads((s.root / home_oi.NOW).read_text())

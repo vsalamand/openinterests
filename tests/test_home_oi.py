@@ -53,7 +53,7 @@ def test_the_history_before_the_capture_and_the_capture_make_one_series_and_a_ga
     folded(tmp_path, now)
     home_oi.keep(tmp_path, categories=CATS)
     home_oi.now(tmp_path, t_ms=now, categories=CATS)
-    first, last = ms("2026-07-01T00:00:00"), ms("2026-07-31T20:00:00")
+    first, last = ms("2026-06-10T00:00:00"), ms("2026-07-31T20:00:00")
     history = tmp_path / "history.csv"
     hours = list(range(first, last + 1, 4 * H)) + [start, start + 4 * H]        # two hours the capture holds
     #: THE FIRST DAY WITHOUT ITS HIP-3 MARKETS: Total and TradFi empty, served None (unknown, never 0)
@@ -71,8 +71,10 @@ def test_the_history_before_the_capture_and_the_capture_make_one_series_and_a_ga
     hole = [k for k, x in enumerate(t) if last < x < start + 3 * H]
     assert [t[k] for k in hole] == list(range(last + 4 * H, start + 3 * H, 4 * H))       # its width kept, step by step
     assert all(got["usd"][f][k] is None for f in home_oi.FAMILIES for k in hole)
+    #: A PERIOD WHOSE START THE DATA REACH: 24H (the capture), 180D (the history from 10 Jun), All; 7D, 30D and 90D start
+    #: in the gap (never two days of capture stretched over them); 1Y before the history
     on = home_page.enabled(got)
-    assert on["90D"] and not on["180D"]
+    assert [p for p, x in on.items() if x] == ["24H", "180D", "All"]
 
 
 def test_each_hour_holds_the_sum_of_the_asset_pages_closes_per_family(tmp_path):
