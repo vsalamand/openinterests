@@ -384,12 +384,13 @@ function kept(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 //: THE CHART: four lines in dollars, one scale in billions, each line's last value written as its card (`usd_b`); a
 //: gap's steps (`home_oi._broken`, null) points without a value, keeping its width; the library drawing a line across
-//: them, the segment from the last value before a gap transparent: the line stops there, never drawn across it
+//: them, the segment from the last value before a gap transparent: the line stops there, never drawn across it; the
+//: period whole at a phone's width (`minBarSpacing`: All since May 2023 is about 1 300 points)
 var C=null,S={},TIP=null,DATA=null,WIN="All";
 function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.LightweightCharts;
   C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9A9A96",fontSize:11,attributionLogo:false},
     grid:{vertLines:{color:"#17171A"},horzLines:{color:"#17171A"}},rightPriceScale:{borderVisible:false,scaleMargins:{top:.12,bottom:.08}},
-    timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
+    timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false,minBarSpacing:.1},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
   LINES.forEach(function(k){S[k]=C.addSeries(L.LineSeries,{color:COL[k],lineWidth:k==="Total"?2:1.5,priceLineVisible:false,
     lastValueVisible:true,priceFormat:{type:"custom",formatter:B,minMove:1e7}});});
   TIP=document.createElement("div");TIP.className="htip";CH.appendChild(TIP);
