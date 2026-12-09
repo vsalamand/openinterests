@@ -19,8 +19,8 @@ THE HOUR STILL OPEN: the fold's open hour (`series/oi/open.json`), its closes so
 BEFORE THE CAPTURE (lot 5, framing `90-home-watchlist/LOT5.md`): `HISTORY`, a versioned file of the same rows every
 four hours from 20 May 2023, summed from Ironflow's public dataset (CC BY-NC 4.0) by `scripts/home_oi_history.py`, the
 same definition (contracts x mark), the same families. Its rows before the capture's first hour only; a month Ironflow
-has not published has no row; a family it cannot sum is empty, served `None` (Total and TradFi from HIP-3's start,
-2025-10-13, until Ironflow's first HIP-3 row, 2026-04-29: `partial`).
+has not published has no row; a family it cannot sum is empty, served `None` (TradFi from HIP-3's start, 2025-10-13,
+until Ironflow's first HIP-3 row, 2026-04-29: `partial`; Total there the markets it has, Vincent's words of 2026-12-09).
 
 SERVED (`window`): a period's points, read from these files only, the open hour always last; a gap longer than a day
 (and than four steps) a break, never a line drawn across it."""
@@ -250,9 +250,9 @@ def window(root, w: "str | None") -> dict:
     period's start, its first hour then each step's last value, the open hour's sums last; a break (`None` in every
     line) across a gap (`_broken`). `first`: the first hour kept, whatever the period (a period longer than the history
     starts there). With the history file's rows before the capture's first hour, `history`: `[its last hour, the
-    capture's first]`, and `partial`: `[first, last]` hour of its rows without a Total, when it has some. `offered`:
+    capture's first]`, and `partial`: `[first, last]` hour of its rows without a TradFi, when it has some. `offered`:
     the periods whose start the data reach (`offered`). `same`: with a Total equal to Crypto from the first row, the
-    first hour it differs. {} with nothing captured."""
+    first hour it differs or its TradFi is unknown. {} with nothing captured."""
     w = w if w in WINDOWS else "All"
     root = Path(root)
     rows = _rows(root)
@@ -264,7 +264,7 @@ def window(root, w: "str | None") -> dict:
     before = _history(Path(HISTORY))
     before = before[:bisect.bisect_left(before, rows[0][0], key=lambda r: r[0])]
     joined = [before[-1][0], rows[0][0]] if before else None
-    unread = [t for t, values in before if values[0] is None]
+    unread = [t for t, values in before if values[2] is None]
     rows = before + rows
     span, step = WINDOWS[w]
     end = rows[-1][0]
@@ -293,7 +293,7 @@ def window(root, w: "str | None") -> dict:
         out["history"] = joined
     if unread:
         out["partial"] = [unread[0], unread[-1]]
-    same = next((k for k, (_t, v) in enumerate(rows) if v[0] is None or v[0] != v[1]), len(rows))
+    same = next((k for k, (_t, v) in enumerate(rows) if v[0] is None or v[2] is None or v[0] != v[1]), len(rows))
     if 0 < same < len(rows):
         out["same"] = rows[same][0]
     return out
