@@ -58,7 +58,10 @@
 .hcr .logo{width:24px;height:24px;border-radius:50%}
 .hcm{display:flex;flex-direction:column;flex:1;min-width:0}.hcm .name{font-size:var(--oi-fs-sm);font-weight:600;gap:6px}
 .hcm em{font-style:normal;font-size:var(--oi-fs-xs);color:var(--oi-sub);font-variant-numeric:tabular-nums}
-.hcv{flex:none;font-size:var(--oi-fs-md);font-weight:600;font-variant-numeric:tabular-nums}
+.hcv{flex:none;padding-left:8px;font-size:var(--oi-fs-md);font-weight:600;font-variant-numeric:tabular-nums}
+.hcm .name,.hwn .name{min-width:0;flex-wrap:wrap;height:20px;overflow:hidden;white-space:nowrap}
+.hcm .tk,.hwn .tk{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.hcm em,.hwn em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hnone{display:flex;align-items:center;justify-content:center;min-height:159px;border-top:1px solid var(--oi-line);color:var(--oi-dim);font-size:var(--oi-fs-sm)}
 @media (max-width:899px){
  .hm{padding:16px}
@@ -93,7 +96,7 @@ var C=null,S={},TIP=null,DATA=null,WIN="All";
 function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.LightweightCharts;
   C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9A9A96",fontSize:11,attributionLogo:false},
     grid:{vertLines:{color:"#17171A"},horzLines:{color:"#17171A"}},rightPriceScale:{borderVisible:false,scaleMargins:{top:.12,bottom:.08}},
-    timeScale:{borderVisible:false,timeVisible:true},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
+    timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
   LINES.forEach(function(k){S[k]=C.addSeries(L.LineSeries,{color:COL[k],lineWidth:k==="Total"?2:1.5,priceLineVisible:false,
     lastValueVisible:true,priceFormat:{type:"custom",formatter:B,minMove:1e7}});});
   TIP=document.createElement("div");TIP.className="htip";CH.appendChild(TIP);
@@ -112,7 +115,12 @@ function tip(t,px,py,val){var tot=val("Total");if(tot==null){TIP.hidden=true;ret
 function draw(doc){DATA=doc;if(!chart())return;var t=(doc&&doc.t)||[];
   LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){return {time:Math.floor(x/1000),value:u[i]};})
     .filter(function(p){return p.value!=null;}));});
-  C.timeScale().fitContent();}
+  C.timeScale().fitContent();cards(doc);}
+//: THE CARDS WRITTEN FROM THE SERIES DRAWN (code review of 40fbaabd): a period read after the page carries a newer open
+//: hour — the cards say its last point, with the chart's own formatter, never the render's
+function cards(doc){var u=(doc&&doc.usd)||{},tot=(u.Total||[]).slice(-1)[0];if(tot==null)return;
+  [].forEach.call(document.querySelectorAll("#hoic .hchip"),function(c){var s=u[c.dataset.s]||[],v=s[s.length-1],b=c.querySelector("b"),
+    e=c.querySelector("em");if(v==null)return;if(b)b.textContent=B(v);if(e)e.textContent=P(v,tot);});}
 //: WHAT THE CHART'S LABELS SAY, read by the tests (the card's figure, `usd_b`): each line's last value through its formatter
 window.oiHomeChart={period:function(){return DATA&&DATA.w;},last:function(){var o={};LINES.forEach(function(k){var u=((DATA||{}).usd||{})[k]||[];
   if(u.length)o[k]=S[k]?S[k].priceFormatter().format(u[u.length-1]):B(u[u.length-1]);});return o;},
@@ -173,20 +181,23 @@ function visitorMarkets(k){var n=++PSEQ;fetch("/api/home/markets?tf="+encodeURIC
   .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){if(n!==PSEQ)return;
     document.getElementById("hmkc").innerHTML=j.html;label(mkMenu(),j.tf);mkWait(false);})
   .catch(function(){if(n===PSEQ){label(mkMenu(),"24h");VTF="24h";mkWait(false);}});}
-//: THE MINI-CURVES (the asset page's tiles' units): one read per asset and period, kept a minute; a read that fails
-//: leaves its place empty, never a curve invented
-var STEP={"1h":["5m",12,300],"4h":["15m",16,900],"24h":["1h",24,3600],"7d":["4h",42,14400]},CS={};
+//: THE MINI-CURVES (the asset page's tiles' units): one read per asset and period, kept a minute; the curve drawn kept
+//: through the part's minute (`DRAWN`, UX review of 40fbaabd: never blank between two reads), replaced only by a read
+//: that succeeds; a first read that fails leaves its place empty, never a curve invented
+var STEP={"1h":["5m",12,300],"4h":["15m",16,900],"24h":["1h",24,3600],"7d":["4h",42,14400]},CS={},DRAWN={};
 function closes(c,tf){var s=STEP[tf]||STEP["24h"],k=c+"|"+tf,x=CS[k];if(x&&Date.now()-x.at<60000)return x.p;var now=Date.now();
   var p=fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({type:"candleSnapshot",req:{coin:c,interval:s[0],startTime:now-(s[1]+1)*s[2]*1000,endTime:now}})})
     .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(cs){if(!Array.isArray(cs)||cs.length<2)throw 0;
       return cs.slice(-s[1]-1).map(function(k){return +k.c;});});
   p.catch(function(){delete CS[k];});CS[k]={at:Date.now(),p:p};return p;}
-function sparks(tf){[].forEach.call(WL.querySelectorAll(".hsp[data-coin]"),function(e){closes(e.dataset.coin,tf).then(function(xs){
+function sparks(tf){[].forEach.call(WL.querySelectorAll(".hsp[data-coin]"),function(e){var dk=e.dataset.coin+"|"+tf+"|"+e.dataset.t;
+  if(DRAWN[dk])e.innerHTML=DRAWN[dk];closes(e.dataset.coin,tf).then(function(xs){
   var lo=Math.min.apply(null,xs),hi=Math.max.apply(null,xs),sp=(hi-lo)||1,W=96,Hh=28;
   var pts=xs.map(function(v,i){return (i*W/(xs.length-1)).toFixed(1)+","+(Hh-2-(v-lo)/sp*(Hh-4)).toFixed(1);}).join(" ");
   var t=e.dataset.t,col=t==="pos"?"var(--oi-up)":t==="neg"?"var(--oi-down)":"var(--oi-sub)";
-  e.innerHTML='<polyline points="'+pts+'" fill="none" stroke="'+col+'" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';},function(){});});}
+  e.innerHTML=DRAWN[dk]='<polyline points="'+pts+'" fill="none" stroke="'+col+'" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';},
+  function(){});});}
 //: THE MINUTE'S NEW VERSION, DRAWN IN PLACE: the cards and the All period's points; Markets' cards the product's for a
 //: visitor at its period, the account's part read again otherwise — the chart, the watchlist and the menus kept
 window.oiInPlace=function(nw){var c=nw.querySelector("#hoic"),d=nw.querySelector("#hoid"),m=nw.querySelector('[data-menu="oi"] .hmenu');
