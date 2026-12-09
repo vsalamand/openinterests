@@ -490,8 +490,13 @@ function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phon
   if (!el) return;
   //: the price's own height, read with no pane under it (the frame's, kept while panes are open)
   if (!el.oiH0 || !n || ph) { el.style.height = ""; el.style.minHeight = ""; if (page) page.classList.remove("oipg"); el.oiH0 = el.clientHeight || 0; }
-  var add = n * oiP5H(n), price = el.oiH0 - 29;
-  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? (el.oiH0 + add + Math.max(0, add - price)) + "px" : "";
+  //: PANES OPEN, THE CANDLES KEEP THE HEIGHT THEY HAD BEFORE THE TABS LEFT FOR THE RIGHT COLUMN (framing 90, C26 and
+  //: the second review's finding B): the height the tabs' row took (`clamp(190px,30vh,250px)`) is not given to the
+  //: candles, so the panes stay in the first screen; with no pane the chart takes it all
+  var term = !ph && window.matchMedia && window.matchMedia("(min-width:900px) and (min-height:760px)").matches,
+      base = term && n ? Math.max(280, el.oiH0 - Math.min(250, Math.max(190, window.innerHeight * .3))) : el.oiH0;
+  var add = n * oiP5H(n), price = base - 29;
+  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? (base + add + Math.max(0, add - price)) + "px" : "";
   if (page) page.classList.toggle("oipg", !ph && n > 0);
   //: AND AGAIN AT EACH SIZE THE CHART TAKES (the library spreads a new height over every pane): the panes keep theirs
   if (!c.oiPRO && window.ResizeObserver) { c.oiPRO = new ResizeObserver(function () { requestAnimationFrame(function () { oiP5Hp(c); }); });

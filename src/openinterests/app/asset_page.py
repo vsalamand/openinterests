@@ -2891,8 +2891,9 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .ptab{display:none}.ptabm{display:block;padding:4px 16px 16px}
  .btabs{padding:0 16px}.clist{padding-left:16px;padding-right:16px}.dh.pf{padding-left:16px;padding-right:16px}}
 @media (min-width:900px){
- .tri .v6 .dgrid{grid-template-columns:minmax(0,1fr) 360px;grid-template-areas:"chart side" "pos side";column-gap:24px}
- .tri .v6 .dchart{grid-area:chart}.tri .v6 .dside{grid-area:side;position:sticky;top:75px;align-self:start}
+ .tri .v6 .dgrid{grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr);
+  grid-template-areas:"chart side" "chart pos";column-gap:24px}
+ .tri .v6 .dchart{grid-area:chart}.tri .v6 .dside{grid-area:side;align-self:start}
  .tri .v6 .dpos{grid-area:pos}.tri .v6{padding:0 24px 40px}
  .tri .dside .tb.prep{border:0;background:none;padding:0}
  /* NEVER A FIGURE CUT AT THE COLUMN'S EDGE (UX-I2 visual review): the figures wrap under the name, never scroll */
@@ -2941,12 +2942,23 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
    settings in Indicators */
 @media (max-width:899px){.ohlc.p5lg{max-width:calc(100% - 20px)}.ohlc.p5lg .ilg{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
  .ohlc.p5lg .ilg button[data-i3=eye],.ohlc.p5lg .ilg button[data-i3=set]{display:none}}
+/* THE RIGHT COLUMN'S TABS (framing 90, C26): its width a phone's, so its rows a phone's — the account's positions a card
+   each, Orders and History a line each (`ptabm`) — on every screen */
+@media (min-width:900px){
+ .tri .v6 .dpos .ptab{display:none}.tri .v6 .dpos .ptabm{display:block;padding:4px 0 16px}
+ .tri .v6 .dpos .btabs{gap:18px}.tri .v6 .dpos .btabs button{font-size:var(--oi-fs-sm)}
+ .tri .v6 .dpos .apos{display:block;overflow:visible}.tri .v6 .dpos .apos .aph{display:none}
+ .tri .v6 .dpos .apos .apr{grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0}
+ .tri .v6 .dpos .apos .apr .an,.tri .v6 .dpos .apos .apr .lga{grid-column:1/-1}
+ .tri .v6 .dpos .apos .apr .td:not(.an):not(.lga)::before{content:attr(data-l);display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+ .tri .v6 .dpos .apos .apr .an{flex-wrap:wrap}.tri .v6 .dpos .apos .apr .td{white-space:normal}
+}
 @media (min-width:900px){
  html:has(.page.tri.oipg),body:has(.page.tri.oipg){height:auto;overflow:visible}
  .wrap:has(.page.tri.oipg){height:auto}.page.tri.oipg>div[data-net]{height:auto}.tri.oipg .v6{height:auto}
- .tri.oipg .v6 .dgrid{height:auto;grid-template-rows:auto clamp(190px,30vh,250px)}
+ .tri.oipg .v6 .dgrid{height:auto;grid-template-rows:auto minmax(0,1fr)}
  .tri.oipg .v6 .dchart .chartcard,.tri.oipg .v6 .dchart .chartbox{flex:none}
- .tri.oipg .v6 .dside{position:sticky;top:67px;align-self:start;max-height:calc(100vh - 67px)}
+ .tri.oipg .v6 .dside{position:static;align-self:start;max-height:none}
 }
 /* FRAMING 88, LOT 4: the Long / Short Position tool, TradingView's (`chart_position_tool`; its colours set by its script) */
 .cpop .mgl{padding:6px 10px 2px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
@@ -2993,6 +3005,12 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .v6 .dpos{min-height:0;overflow:auto;border-top:1px solid var(--oi-line);padding:0 16px}
  .tri .v6 .dpos .btabs{position:sticky;top:0;z-index:2;margin-top:0;background:var(--oi-bg)}
  .tri .v6 .dpos .bpanel{padding-top:0}.tri .v6 .dpos .btabs button{padding:11px 0 9px}
+ /* THE TABS UNDER THE TICKET (framing 90, C26, Vincent 2026-12-09: « on les déplace sous le bloc de trade dans la colonne
+    de droite […] pour gagner de la place au milieu »): the chart takes the whole height of the centre; the right
+    column the ticket, then Positions, Orders and History, which scroll in themselves */
+ .tri .v6 .dgrid{grid-template-rows:auto minmax(0,1fr);grid-template-areas:"chart side" "chart pos"}
+ .tri .v6 .dside{max-height:72vh}
+ .tri .v6 .dpos{border-left:1px solid var(--oi-line)}
  /* THE HEADER ON ONE LINE (Hyperliquid's, Rialto's): the asset, its Mark, its four facts */
  .tri .dh.pf{padding:10px 0}.tri .dh.pf .hrow{flex-wrap:nowrap;gap:12px 18px}.tri .dh.pf .hrow .logo{width:32px;height:32px}
  .tri .dh.pf .name{font-size:var(--oi-fs-lg)}
