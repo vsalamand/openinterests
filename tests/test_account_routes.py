@@ -44,6 +44,8 @@ DESK = {
     (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.MARKET,
     (GET, W.ACCOUNT_PAGE_PATH): R.OWN,
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.MARKET, (GET, W.SERIES_PATH): R.MARKET,
+    #: THE HOME'S OPEN INTEREST, THE MARKET'S, FOR ANYONE (framing 90, lot 3)
+    (GET, W.HOME_OI_PATH): R.MARKET,
     (GET, W.PART_PATH): R.OWN,
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
     #: SIGNED TRADING (trading plan, lot L1): the agent the account's own; a prepared action the signer's (no cookie)
