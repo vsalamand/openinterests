@@ -36,6 +36,45 @@ def folded(root, now_ms: int) -> None:
         pass
 
 
+@pytest.fixture(autouse=True)
+def _capture_alone(tmp_path, monkeypatch):
+    """The capture's own hours: the repository's history before it (lot 5) left aside, but in the test that writes one."""
+    monkeypatch.setattr(home_oi, "HISTORY", tmp_path / "no-history.csv")
+
+
+def test_the_history_before_the_capture_and_the_capture_make_one_series_and_a_gap_stays_empty(tmp_path, monkeypatch):
+    """Lot 5 (framing `90-home-watchlist/LOT5.md`): the history file's rows before the capture's first hour, never one of
+    its hours again; the months without data no row, a break in every line (never zero, never a line across)."""
+    from openinterests.app import home_page
+    start = ms("2026-12-01T00:00:00")
+    for k in range(48):
+        put(tmp_path, start + k * H + MIN, BTC=(k + 1, 1))
+    now = start + 48 * H - MIN
+    folded(tmp_path, now)
+    home_oi.keep(tmp_path, categories=CATS)
+    home_oi.now(tmp_path, t_ms=now, categories=CATS)
+    first, last = ms("2026-07-01T00:00:00"), ms("2026-07-31T20:00:00")
+    history = tmp_path / "history.csv"
+    hours = list(range(first, last + 1, 4 * H)) + [start, start + 4 * H]        # two hours the capture holds
+    #: THE FIRST DAY WITHOUT ITS HIP-3 MARKETS: Total and TradFi empty, served None (unknown, never 0)
+    history.write_text("hour,Total,Crypto,TradFi,BTC\n" + "".join(
+        f"{t},,9,,7\n" if t < first + DAY else f"{t},9,9,0,7\n" for t in hours))
+    monkeypatch.setattr(home_oi, "HISTORY", history)
+    got = home_oi.window(tmp_path, "All")
+    t, btc = got["t"], got["usd"]["BTC"]
+    assert t == sorted(set(t)) and got["first"] == first and got["step"] == 4 * H
+    assert got["history"] == [last, start] and got["partial"] == [first, first + DAY - 4 * H]
+    assert got["usd"]["Total"][:7] == [None] * 6 + [9] and got["usd"]["TradFi"][6] == 0 and btc[0] == 7
+    kept = [x for x, v in zip(t, btc) if v is not None]
+    assert [x for x in kept if x < start] == list(range(first, last + 1, 4 * H))
+    assert [v for x, v in zip(t, btc) if x >= start and v is not None][:2] == [4, 8]    # the capture's, not the file's
+    hole = [k for k, x in enumerate(t) if last < x < start + 3 * H]
+    assert [t[k] for k in hole] == list(range(last + 4 * H, start + 3 * H, 4 * H))       # its width kept, step by step
+    assert all(got["usd"][f][k] is None for f in home_oi.FAMILIES for k in hole)
+    on = home_page.enabled(got)
+    assert on["90D"] and not on["180D"]
+
+
 def test_each_hour_holds_the_sum_of_the_asset_pages_closes_per_family(tmp_path):
     t = ms("2026-12-07T10:00:00")
     #: TWO CAPTURES IN 10:00 (its close the last), ONE IN 11:00; `zz:NEW`, a market with no family, counts in Total

@@ -71,12 +71,18 @@ def test_the_cards_say_the_total_then_each_share_before_its_level_the_chart_s_la
     assert data == win and data["w"] == "All"
 
 
-def test_a_period_longer_than_the_history_is_greyed_and_said_once():
+def test_a_period_longer_than_the_history_is_greyed_and_said_once(monkeypatch):
     def menu(state):
         html = S.page(state)
         box = re.search(r'<div class="hdd" data-menu="oi">.*?</div></div>', html).group(0)
         return (re.findall(r'data-k="(\w+)"( disabled)?', box), _text(re.search(r'<div class="hnote">.*?</div>', box).group(0))
                 if "hnote" in box else None, re.search(r'class="dd"[^>]*><span>(\w+)</span>', box).group(1))
+    #: WITH THE HISTORY BEFORE THE CAPTURE (lot 5), since May 2023: every period offered from thirty hours of capture
+    items, note, chosen = menu("one")
+    assert chosen == "All" and not any(off for _, off in items) and note is None
+    #: THE CAPTURE ALONE (no history file): a period longer than it greyed
+    from openinterests.market import home_oi
+    monkeypatch.setattr(home_oi, "HISTORY", ROOT / "no-history.csv")
     items, note, chosen = menu("one")
     assert chosen == "All" and [k for k, off in items if not off] == ["24H", "All"]
     assert re.fullmatch(r"History since \d{1,2} [A-Z][a-z]{2}", note)
@@ -93,7 +99,10 @@ def test_the_i_says_the_source_and_the_limits_never_on_the_page_itself():
     pop = re.search(r'<div class="hpop" role="note" hidden>(.*?)</div>', html).group(1)
     assert _text(pop).startswith("Open interest on Hyperliquid Hyperliquid's perp markets only, all of them, in dollars.")
     assert "TradFi: every non-crypto market" in pop and "%: share of the Total." in pop
-    assert re.search(r"History since \d{1,2} [A-Z][a-z]{2} \d{4}\.", pop)
+    #: THE HISTORY BEFORE THE CAPTURE (lot 5): its first day, its source, the days without data before the capture
+    assert re.search(r"History since 20 May 2023\.</p><p>Before 21 Nov 2026: Ironflow \(CC BY-NC 4\.0\), every 4 hours\."
+                     r"</p><p>No data 1 Aug to 21 Nov 2026\.</p><p>No Total or TradFi 13 Oct 2025 to 29 Apr 2026: no HIP-3 "
+                     r"data\.</p>$", pop), pop
     assert "perp markets only" not in _text(html.replace(pop, ""))
 
 

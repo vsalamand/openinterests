@@ -3,10 +3,11 @@
 read by its own `window`), shared by the Home's tests and its captures.
 
 The six states keep the names the screens' registry pins (`tests/fixtures/ux/SURFACES.json`, Vincent's to change); what
-each now shows:
-- « several »: the Home as served — nine days of history, the capture current;
-- « one »: thirty hours of history — the periods from 7D greyed, « History since … » in the menu;
-- « watching »: four hundred days of history — every period offered, All on a daily step;
+each now shows (the capture's hours after Ironflow's history from May 2023, `home_oi.HISTORY`, lot 5: every period
+offered while a capture is kept):
+- « several »: the Home as served: nine days of capture, the capture current;
+- « one »: thirty hours of capture (without the history, the periods from 7D greyed: `test_home_page`);
+- « watching »: four hundred days of capture, the history before them, no gap;
 - « none »: nothing kept yet, no capture — the cards « — », Markets « Data delayed »;
 - « out »: nine days of history, no capture read — Markets « Data delayed », its cards « — »;
 - « stale »: nine days of history, the capture 2 h 18 min old — the same, the chart still drawn."""

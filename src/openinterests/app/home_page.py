@@ -11,8 +11,9 @@ rapides et puis repérer les assets intéressants. » Three blocks, in his order
   Charts chart of the four lines in dollars, its axis in billions, each line's last value written as its card (`usd_b`,
   the same arithmetic as the chart's formatter: card and chart say the same figure at any width); the hover's tooltip
   (date and hour, the Total, then each line's share and dollars); the ⓘ its source and limits; the period in a menu,
-  All by default, a period longer than the history greyed (« History since 1 Dec »), the choice kept in the browser.
-  Read from the files the capture keeps (`market/home_oi.py`), the All period carried by the page.
+  All by default, a period longer than the history greyed (« History since … »), the choice kept in the browser.
+  Read from the files the capture keeps (`market/home_oi.py`), Ironflow's history before it (lot 5), the line broken
+  across the months without data, the All period carried by the page.
 - WATCHLIST (`watch_block`, the account's part): the assets starred, in their order, with Markets' figures on the
   watchlist's own period (kept with the list in the account): price, change, open interest $, OI % (contracts), funding
   %/h, Vol Perps and Vol Spot each with its change against the previous period in green or red under it (« — » without a
@@ -164,10 +165,27 @@ def oi_cards(win: dict) -> str:
     return out
 
 
+def _day(ms: int, year: bool = True) -> str:
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%-d %b %Y" if year else "%-d %b")
+
+
+def _span(start: int, end: int) -> str:
+    """« 1 Aug to 30 Nov 2026 », « 13 Oct 2025 to 29 Apr 2026 »: the first day's year only when it differs."""
+    return f"{_day(start, year=_day(start)[-4:] != _day(end)[-4:])} to {_day(end)}"
+
+
 def info_pop(win: dict) -> str:
-    """THE ⓘ: the source and the limits, the history's first day last."""
-    since = ([f"History since {_when(win['first'])} {datetime.fromtimestamp(win['first'] / 1000, timezone.utc).year}."]
-             if win and win.get("first") else [])
+    """THE ⓘ: the source and the limits, the history's first day last; with the history before the capture (lot 5),
+    its source and the days without data between them."""
+    since = [f"History since {_day(win['first'])}."] if win and win.get("first") else []
+    if win and win.get("history"):
+        last, capture = win["history"]
+        since.append(f"Before {_day(capture)}: Ironflow (CC BY-NC 4.0), every 4 hours.")
+        start, end = last // home_oi.DAY * home_oi.DAY + home_oi.DAY, capture - 1
+        if start <= end:
+            since.append(f"No data {_span(start, end)}.")
+    if win and win.get("partial"):
+        since.append(f"No Total or TradFi {_span(*win['partial'])}: no HIP-3 data.")
     text = "".join(f"<b>{h(t)}</b>" if t else f"<p>{h(p)}</p>" for t, p in INFO) + "".join(f"<p>{h(x)}</p>" for x in since)
     return (f'<button type="button" class="hinfo" aria-label="About open interest" aria-expanded="false">{ui.ICON_INFO}'
             f'</button><div class="hpop" role="note" hidden>{text}</div>')
@@ -364,7 +382,9 @@ function P(v,t){return t?(v/t*100).toFixed(1)+"%":"—";}
 function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
 function kept(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
-//: THE CHART: four lines in dollars, one scale in billions, each line's last value written as its card (`usd_b`)
+//: THE CHART: four lines in dollars, one scale in billions, each line's last value written as its card (`usd_b`); a
+//: gap's steps (`home_oi._broken`, null) points without a value, keeping its width; the library drawing a line across
+//: them, the segment from the last value before a gap transparent: the line stops there, never drawn across it
 var C=null,S={},TIP=null,DATA=null,WIN="All";
 function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.LightweightCharts;
   C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9A9A96",fontSize:11,attributionLogo:false},
@@ -377,17 +397,17 @@ function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.Ligh
     tip(e.time,e.point.x,e.point.y,function(k){var d=e.seriesData.get(S[k]);return d?d.value:null;});});
   return C;}
 //: THE TOOLTIP, AS COINGLASS'S: the date and hour, the Total, then each line's share of it and its dollars; in the chart
-function tip(t,px,py,val){var tot=val("Total");if(tot==null){TIP.hidden=true;return;}
+function tip(t,px,py,val){var tot=val("Total");if(tot==null&&val("BTC")==null){TIP.hidden=true;return;}
   var d=new Date(t*1000).toISOString(),w=CH.clientWidth,tw=Math.min(250,w-16);
-  TIP.innerHTML='<div class="htt"><span>'+d.slice(0,10)+" "+d.slice(11,16)+"</span><b>"+B(tot)+"</b></div>"
+  TIP.innerHTML='<div class="htt"><span>'+d.slice(0,10)+" "+d.slice(11,16)+"</span><b>"+(tot==null?"":B(tot))+"</b></div>"
     +["Crypto","TradFi","BTC"].map(function(k){var v=val(k);return '<div class="htr"><i style="background:'+COL[k]+'"></i><span>'+k
       +"</span><em>"+(v==null?"—":P(v,tot))+"</em><b>"+(v==null?"—":B(v))+"</b></div>";}).join("");
   TIP.hidden=false;TIP.style.width=tw+"px";
   var x=px+18+tw>w-70?px-18-tw:px+18;TIP.style.left=Math.max(8,Math.min(x,w-tw-8))+"px";
   TIP.style.top=Math.max(8,Math.min(py-40,CH.clientHeight-TIP.offsetHeight-8))+"px";}
 function draw(doc){DATA=doc;if(!chart())return;var t=(doc&&doc.t)||[];
-  LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){return {time:Math.floor(x/1000),value:u[i]};})
-    .filter(function(p){return p.value!=null;}));});
+  LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){var s=Math.floor(x/1000);
+    return u[i]==null?{time:s}:u[i+1]===null?{time:s,value:u[i],color:"transparent"}:{time:s,value:u[i]};}));});
   C.timeScale().fitContent();cards(doc);}
 //: THE CARDS WRITTEN FROM THE SERIES DRAWN (code review of 40fbaabd): a period read after the page carries a newer open
 //: hour — the cards say its last point, with the chart's own formatter, never the render's
