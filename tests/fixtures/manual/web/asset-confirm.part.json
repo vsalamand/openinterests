@@ -131,6 +131,10 @@
    "until": "2100-01-01T00:00:00.000Z",
    "visit_reset": false
   },
-  "tf": "24h"
+  "tf": "24h",
+  "watchlist": {
+   "coins": [],
+   "v": null
+  }
  }
 }
