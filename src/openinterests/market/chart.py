@@ -759,6 +759,15 @@ function oiDrawChart(el, p, o) {
         if (k.kind === "trigger" && (k.awaited || k.tf_s === (p.tf_s || H4))) xs.push(k.price); });
       return fitted(xs, oiFrameEntry(c, pp)); }});
   c.oiEdges = !!(web && p.legend); c.oiEl = el;
+  //: THE PRICE SCALE NEVER NARROWS (Vincent, 2026-12-09, his third recording, 6 s without a gesture: « cet écran qui saute
+  //: là, de gauche à droite, de gauche à droite »): the library sizes the scale on its marks, by steps of 2 px, and every
+  //: pane under the chart shares it; a CVD counted from the first candle in view changed its marks as the frame moved one
+  //: candle, the scale 2 px with them, the frame one candle again — the chart swung each time the CVD was read. As
+  //: TradingView's, the scale widens when a label needs it and keeps that width while the chart lives (`oiAxisW`, carried
+  //: to the next unit's chart by `draw`)
+  if (web) { c.oiAxisHold = function () { try { var w = Math.ceil(c.priceScale("right").width());
+      if (w > (c.oiAxisW || 0)) { c.oiAxisW = w; c.priceScale("right").applyOptions({minimumWidth: w}); } } catch (e) {} };
+    c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(c.oiAxisHold); }); }
   s.setData(p.bars);
   //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two
   //: fixed decimals read every kPEPE price « 0.00 » on its card)
@@ -1449,6 +1458,7 @@ function oiTimeframes(el, bar, p) {
       //: NEVER BEFORE ITS FIRST CANDLE (review of 6f83443b: a young market's 1D squeezed to the right): too few, its own frame
       var f0 = n1 - 1 + rr - (vr ? vr.to - vr.from : 0);
       if (vr && rr >= 0 && n1 && f0 >= 0) q = Object.assign({}, q, {frame: {from: f0, to: n1 - 1 + rr}}); } catch (e) {} }
+    var axw = chart ? chart.oiAxisW || 0 : 0;
     if (chart) { window.oiCharts = (window.oiCharts || []).filter(function (x) { return x !== chart; });
       if (chart.oiFontsOff) chart.oiFontsOff(); chart.remove(); }
     //: A CHART WHOSE DRAWING FAILED LEAVES NO FRAME UNDER THE NEXT (a read answering no usable candle threw in the
@@ -1456,6 +1466,8 @@ function oiTimeframes(el, bar, p) {
     //: height, framing 90, C26)
     [].slice.call(el.children).forEach(function (n) { if (n.classList.contains("tv-lightweight-charts")) n.remove(); });
     chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: OI_SURFACE}); chart.oiTfS = q.tf_s || 14400;
+    //: THE NEXT UNIT'S SCALE AS WIDE AS THE LAST ONE'S: its last candle where the last one was (« ça saute complètement »)
+    if (axw > (chart.oiAxisW || 0)) { chart.oiAxisW = axw; chart.priceScale("right").applyOptions({minimumWidth: axw}); }
     if (p.indicators) oiCt(chart);
     //: SAID ONCE DRAWN (independent review, 2026-11-07): what the page marks on it is marked again, however late
     try { el.dispatchEvent(new Event("oi-drawn")); } catch (e) {}
