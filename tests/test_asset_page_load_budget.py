@@ -79,7 +79,10 @@ BUDGET = {
     #: TradingView »): 638,338 (+2,479) — `lwc.js`, the tool anchored in time, its coloured labels and its Open PnL
     #: following the price, the zoom kept across a change of unit, a kept unit drawn at once then read again; the page,
     #: the dex's badge after « -USD », the star's spacing and the unfolded header; no request added (9)
-    "bytes": 638_338,
+    #: RAISED BY THE PRICE SCALE THAT NEVER NARROWS (#1689, full proof 48419345860; Vincent, 2026-12-09: « cet écran qui
+    #: saute là, de gauche à droite »): 639,625 (+1,287), `lwc.js`, the scale's width held while the chart lives and
+    #: carried to the next unit's chart; no request added (9)
+    "bytes": 639_625,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
