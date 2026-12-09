@@ -129,6 +129,10 @@
    "rev": 1,
    "why": null
   },
-  "tf": "24h"
+  "tf": "24h",
+  "watchlist": {
+   "coins": [],
+   "v": null
+  }
  }
 }

@@ -189,6 +189,20 @@ def test_r8_a_stop_set_on_an_order_without_one_is_bounded_as_at_the_entry(t, r8)
     assert own(t).opened("AVAX")["stop"] == "9.9" and own(t).opened("AVAX")["qty"] == "1.5"
 
 
+def test_r8_an_account_with_only_a_watchlist_in_its_profile_manages_an_order_s_stop(t, r8):  # noqa: F811
+    """The adversarial review of 7c1d3e70, finding B: the star creates a profile.json without a capital; read, it bounds
+    as no file does (no capital set), never « the Profile is not read »."""
+    from openinterests.app import watchlist
+    _resting(t, stop=None)
+    with account_files.account(A):
+        watchlist.star(t.root, "BTC", True, base=None, at_ms=1)
+    assert play(t, "modify", key="stop", price="9.9")[1]["say"] == "Order updated"
+    assert play(t, "modify", key="stop", price="9.8")[1]["say"] == "Order updated"
+    assert play(t, "modify", key="stop", remove=True)[1]["say"] == "Order updated"
+    assert play(t, "modify", key="entry", price="10.3")[1]["say"] == "Order updated"
+    assert own(t).opened("AVAX")["limit"] == "10.3" and own(t).opened("AVAX")["stop"] is None
+
+
 def test_under_r7_an_order_s_stop_is_never_removed(t, r7):  # noqa: F811
     _resting(t)
     assert play(t, "modify", key="stop", remove=True) == (409, {"say": RL.STOP_REQUIRED})

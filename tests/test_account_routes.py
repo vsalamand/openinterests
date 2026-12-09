@@ -46,7 +46,7 @@ DESK = {
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.MARKET, (GET, W.SERIES_PATH): R.MARKET,
     #: THE HOME'S OPEN INTEREST, THE MARKET'S, FOR ANYONE (framing 90, lot 3)
     (GET, W.HOME_OI_PATH): R.MARKET,
-    (GET, W.PART_PATH): R.OWN,
+    (GET, W.PART_PATH): R.OWN, (GET, W.WATCHLIST_PATH): R.OWN,
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
     #: SIGNED TRADING (trading plan, lot L1): the agent the account's own; a prepared action the signer's (no cookie)
     (GET, RL.AGENT_PATH): R.OWN, (GET, RL.PREPARED_PATH): R.MARKET, (GET, RL.NOSTOP_PATH): R.OWN,
@@ -56,7 +56,7 @@ DESK = {
     (POST, W.ASSET_VIEW_PATH): R.OWN, (POST, RL.NOSTOP_PATH): R.OWN,
     **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH, AR.RESUME_PATH)},
     **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.NOTIFICATIONS_PATH,
-                                  W.COLUMNS_PATH, W.SCOPE_PATH)},
+                                  W.COLUMNS_PATH, W.SCOPE_PATH, W.WATCHLIST_PATH)},
     **{(POST, p): R.TRADER for p in (W.PLACE_ASSET_PATH, W.APPROVE_ASSET_PATH, W.CANCEL_ASSET_PATH,
                                      W.MODIFY_PREVIEW_PATH, W.MODIFY_ORDER_PATH, W.MODIFY_STATUS_PATH,
                                      W.MOVE_STATUS_PATH)},
@@ -312,6 +312,27 @@ def test_b_s_own_route_writes_b_s_files_and_a_s_stay_as_they_were(desk_scene):
     assert _call(s.port, POST, W.ALLOCATED_PATH, cookie=s.cookies["B"], body={"amount": "777"})[0] == 200
     assert json.loads((af.account_root(s.tn.sc.root, B) / "profile.json").read_text())["allocated_usd"] == "777"
     assert (af.account_root(s.tn.sc.root, A) / "profile.json").read_text() == a_before
+
+
+def test_a_star_is_written_to_its_own_account_s_watchlist_only_never_a_visitor_s(desk_scene):
+    """Framing 90, lot 2: B's star in B's profile, A's as it was; no session, refused and nothing written; B reads its
+    own list, never A's."""
+    from openinterests.app import watchlist
+    from openinterests.market import capture
+    s = desk_scene
+    capture.append(s.tn.sc.root, {"t_ms": s.tn.sc.t * 1000 - 60_000,
+                                  "ctx": {"COINA": ["1000", "3.45", "3.45", "0.00001", "100000"]}})
+    with af.account(A):
+        watchlist.star(s.tn.sc.root, "BTC", True, base=None, at_ms=1)
+    a_before = (af.account_root(s.tn.sc.root, A) / "profile.json").read_text()
+    star = {"coin": "COINA", "on": True, "v": None}
+    assert _call(s.port, POST, W.WATCHLIST_PATH, body=star)[0] == 401
+    assert _call(s.port, POST, W.WATCHLIST_PATH, cookie=s.cookies["B"], body=star)[0] == 200
+    assert json.loads((af.account_root(s.tn.sc.root, B) / "profile.json").read_text())["watchlist"]["coins"] == ["COINA"]
+    assert (af.account_root(s.tn.sc.root, A) / "profile.json").read_text() == a_before
+    status, text = _call(s.port, GET, W.WATCHLIST_PATH, cookie=s.cookies["B"])
+    assert status == 200 and json.loads(text)["coins"] == ["COINA"]
+    assert _call(s.port, GET, W.WATCHLIST_PATH)[0] == 401
 
 
 def test_single_mode_serves_the_configured_account_as_today(desk_scene, monkeypatch):

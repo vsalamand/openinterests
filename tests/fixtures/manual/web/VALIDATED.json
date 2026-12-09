@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "f89be8c1969196e48e7cb95b3f245955a27af4dcdbf0882cad280bc7e4b5fed5",
-  "asset-empty": "f89be8c1969196e48e7cb95b3f245955a27af4dcdbf0882cad280bc7e4b5fed5",
-  "asset-history": "3f6457df8cc346d9cdb9de487711b615ee390b9ba8daa738f80ceb52e611bbd6",
-  "asset-order-on-the-book": "9b546fb621a0bdc7101adaec3b388c597e33b8fb4c215623ec83005b5d5532c7",
-  "asset-position": "e0338e6a6c69e1823cbd3de67bd732ddadce7aa5e89f19b493191b0422e1cb67",
-  "asset-prepared": "f89be8c1969196e48e7cb95b3f245955a27af4dcdbf0882cad280bc7e4b5fed5",
-  "asset-signal-ready": "ca838e4b4125b6a4fac33b46c191bcfceeb7ca28a3a1a779cd0bed70ae67e998",
-  "asset-signal-watching": "ccc1801a44d03ee8e5d0a1851dad2cdfbcfd071a6c60fbbc0687665773b28b7f"
+  "asset-confirm": "c8ac108cf8e7616b7ac7cacaaefff0bb6b73d95aa966bcdb107644ce1d443c81",
+  "asset-empty": "c8ac108cf8e7616b7ac7cacaaefff0bb6b73d95aa966bcdb107644ce1d443c81",
+  "asset-history": "fcee3514dd12e3b1b1d6b4533d68957af79bfb8a7ac0170419236dd166548906",
+  "asset-order-on-the-book": "4f7dd8a68c3bc70348e7830d3f2400fb1544624dfa0ffb9256654f3599a96707",
+  "asset-position": "7c19fcc0d57f9338c6119d153046305bc1d7e8481542b752c9bd3f48ef1e524e",
+  "asset-prepared": "c8ac108cf8e7616b7ac7cacaaefff0bb6b73d95aa966bcdb107644ce1d443c81",
+  "asset-signal-ready": "f3dedde1a1b876d6dbf5b7704f653dff55df723d50ca2bc8ba3123044a4adbc2",
+  "asset-signal-watching": "da8a96ef8bfdcbc74ab63a90ac793b74c0ecc420af35f221240703183e716836"
  },
  "validated": {
   "by": "Vincent",
@@ -963,6 +963,24 @@
   ],
   "from": "framing and mock-ups of openinterests-reviews 90-home-watchlist (lot 1, C24 to C26: the tabs under the ticket as two-line rows, empty tabs said)",
   "head": "5af6600fdb22d3f6228a056b95c5f3dc9f0b5c3a",
+  "status": "validated by Vincent, 2026-12-09"
+ },
+ "90-lot2-star": {
+  "at": "2026-12-09",
+  "by": "Vincent",
+  "words": "« OK, pour moi, c'est bon, je valide les maquettes. Je te laisse avancer sur la suite et faire, peut-être, comme d'hab, une revue indépendante, adverse, ergonomie, etc. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing and mock-ups of openinterests-reviews 90-home-watchlist (lot 2: the star left of the logo, the watchlist kept in the account; on a phone « -USD » yields first, the ticker whole, reviews of 7c1d3e70 and bfdb43a3)",
+  "head": "2b9861de",
   "status": "validated by Vincent, 2026-12-09"
  }
 }
