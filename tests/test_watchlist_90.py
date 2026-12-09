@@ -134,6 +134,27 @@ def test_the_watchlist_s_period_is_kept_with_the_list_and_a_star_never_resets_it
     assert watchlist.star(other, "BTC", True, base=None, at_ms=9)["coins"] == ["BTC"] and watchlist.period(other) == "7d"
 
 
+def test_a_period_is_never_written_over_a_profile_not_read_and_keeps_an_unreadable_list(tmp_path, monkeypatch):
+    """Adversarial review of 40fbaabd: the period's write is the star's path (`profile.to_write` under the lock) — a
+    profile whose read fails or that is not a JSON object refuses, 503 « Not saved », nothing written; a list that no
+    longer reads is kept as written, never replaced by the period."""
+    from openinterests.app.web_decide import Desk
+    desk = Desk.__new__(Desk)
+    desk.service = type("S", (), {"_momentum": tmp_path})()
+    desk.clock = lambda: 7
+    p, before = _profile_set(tmp_path)
+    with monkeypatch.context() as m:
+        _read_fails(m, p)
+        assert desk.set_watchlist({"tf": "4h"}) == (503, {"ok": False, "say": "Not saved"})
+    assert p.read_text() == before
+    p.write_text("{not json")
+    assert desk.set_watchlist({"tf": "4h"}) == (503, {"ok": False, "say": "Not saved"}) and p.read_text() == "{not json"
+    p.write_text(json.dumps({"risk": {"mode": "pct", "value": "1"}, "watchlist": {"coins": "BTC", "set_at_ms": 3}}))
+    assert desk.set_watchlist({"tf": "4h"})[0] == 200
+    doc = json.loads(p.read_text())
+    assert doc["watchlist"] == {"coins": "BTC", "set_at_ms": 3, "tf": "4h"} and doc["risk"] == {"mode": "pct", "value": "1"}
+
+
 def test_the_desk_keeps_the_watchlist_s_period(tmp_path):
     from openinterests.app.web_decide import Desk
     desk = Desk.__new__(Desk)

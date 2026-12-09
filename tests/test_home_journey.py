@@ -138,12 +138,20 @@ def test_the_chart_s_period_is_kept_in_the_browser_and_a_longer_one_than_the_his
     p.click('#hoi [data-menu="oi"] .dd')
     assert p.locator('#hoi [data-k="30D"]').is_disabled() and p.locator("#hoi .hnote").inner_text().startswith(
         "History since")
+    #: A CAPTURE BETWEEN THE RENDER AND THE PERIOD'S READ (code review of 40fbaabd): the open hour moved
+    from openinterests.market import home_oi
+    now_doc = json.loads((s.root / home_oi.NOW).read_text())
+    (s.root / home_oi.NOW).write_text(json.dumps({**now_doc, "Total": 9_876_000_000, "Crypto": 5_432_000_000,
+                                                  "TradFi": 4_437_000_000, "BTC": 2_345_000_000}))
     p.click('#hoi [data-k="7D"]')
     p.wait_for_function("oiHomeChart.period() === '7D'")
     assert p.evaluate("localStorage.getItem('oi.home.oi')") == "7D"
-    #: THE LAST POINT IS THE OPEN HOUR IN EVERY PERIOD: the cards still the chart's last values
-    assert p.evaluate("oiHomeChart.last()") == p.evaluate(
-        "Object.fromEntries([...document.querySelectorAll('#hoic .hchip')].map(c => [c.dataset.s, c.querySelector('b').textContent]))")
+    #: THE CARDS WRITTEN FROM THE SERIES DRAWN: the chart's last values, the new open hour's
+    chips = ("Object.fromEntries([...document.querySelectorAll('#hoic .hchip')].map(c => [c.dataset.s,"
+             " c.querySelector('b').textContent]))")
+    assert p.evaluate("oiHomeChart.last()") == p.evaluate(chips) == {
+        "Total": "$9.88B", "Crypto": "$5.43B", "TradFi": "$4.44B", "BTC": "$2.35B"}
+    assert p.locator('#hoic [data-s="Crypto"] em').inner_text() == "55.0%"
     p.reload()
     _home(p, base)
     p.wait_for_function("oiHomeChart.period() === '7D'")

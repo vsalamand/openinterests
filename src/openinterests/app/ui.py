@@ -772,7 +772,7 @@ TAB_ICONS = {
 SEED_MS = 30_000
 LIVE_JS = r"""
 //: THE SESSION IN THE BROWSER (plan A5, lot L3), before anything else of the page:
-(function(){var H=document.documentElement,K=["oi.ideas","oi.ideas.at","oi.visit"];
+(function(){var H=document.documentElement,K=["oi.ideas","oi.ideas.at","oi.visit","oi.home.w"];
 //: ARRIVED BY A LINK FROM ANOTHER SITE (I6): the session's cookie (SameSite=Strict) was not sent with the arrival, it is
 //: with this page's own request — a session there: the same address loaded again, once within ten seconds; none: the
 //: Connect window open over the page's frame (`connect_page`, mockup UX-B1 22)

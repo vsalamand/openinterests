@@ -171,10 +171,27 @@ def test_a_card_s_title_opens_markets_on_its_theme_and_column_with_the_account_s
     assert "type=" not in home_page.cards(table, columns.default(), cats=True)
 
 
-def test_an_empty_column_says_none_right_now_and_a_capture_not_read_says_a_dash():
-    assert home_page.cards({}, columns.default(), cats=True).count(home_page.NONE) == sum(
-        len([c for c in columns.saved_columns(dict(columns.default(), view=v)) if not columns.is_ideas(c)])
-        for v, _ in columns.VIEWS)
+def _card_states(html):
+    """{card title: « rows » | « none » | « dash »}."""
+    out = {}
+    for c in html.split('<div class="hcard"')[1:]:
+        name = re.search(r'class="hct"[^>]*>([^<]+)', c).group(1)
+        out[name] = "rows" if 'class="hcr"' in c else "none" if home_page.NONE in c else "dash"
+    return out
+
+
+def test_an_empty_column_says_none_right_now_only_once_its_markets_were_read():
+    """UNKNOWN is never FLAT (code review of 40fbaabd): a column whose markets are all unread — no facts pass, the capture
+    current — says « — », as a capture not read; « None right now » when markets were read and none qualifies."""
+    cap, bases, _facts = S.real()
+    got = _card_states(home_page.cards(columns.facts(cap, bases, None, now_ms=cap["t_ms"] + 60_000), columns.default(),
+                                       cats=True))
+    for name in ("Gainers", "Losers", "Uptrend · 1D", "Oversold · 4H", "Spot buying", "Perps selling"):
+        assert got[name] == "dash", name
+    #: READ, NONE QUALIFIES: the open interest read on every market, none up 2 % — « None right now »
+    assert got["OI rising as price rises"] == "none" and got["Most traded"] == "rows"
+    #: NO MARKET AT ALL: nothing read
+    assert home_page.NONE not in home_page.cards({}, columns.default(), cats=True)
     late = S.page("stale")
     assert home_page.NONE not in late and 'class="hcr"' not in late and '<div class="hnone">—</div>' in late
     assert "Data delayed" in _text(_section(late, "hmk"))
@@ -210,6 +227,27 @@ def test_the_watchlist_s_rows_say_markets_figures_on_its_own_period():
     assert _text(re.findall(r'<span class="hwc[^"]*">(.*?)</span>(?=<span|$)', nvda)[5]) == "—"
     gone = re.search(r'data-coin="GONE">(.*?)</a>', html).group(1)
     assert set(re.findall(r'<span class="hdash">(.)</span>', gone)) == {"—"} and "$" not in _text(gone)
+
+
+def test_a_late_capture_never_shows_its_price_as_current():
+    """Code review of 40fbaabd: the capture past its time, a row's price « — », as Markets says it."""
+    cap, bases, facts = S.real()
+    table = columns.facts(cap, bases, facts, now_ms=S.now_of("stale"))
+    assert table["BTC"].get("mark") is not None                                  # the facts keep the mark
+    row = home_page.watch_row("BTC", table["BTC"], "24h", late=True)
+    assert _text(re.search(r'<span class="hwn">(.*?)</span>(?=<span class="hwc)', row).group(1)) == "BTC —"
+    got = home_page.part(table, columns.default(), {"coins": ["BTC"]}, cats=True, late=True, read=False)
+    assert ui.price_text(table["BTC"]["mark"]) not in got["watch"]["html"]
+    assert ui.price_text(table["BTC"]["mark"]) in home_page.watch_row("BTC", table["BTC"], "24h")
+
+
+def test_a_funding_column_on_binance_shows_binance_s_rate():
+    """Code review of 40fbaabd: the column's venue (`source`), as Markets' row reads it — per hour on the Home."""
+    f = dict(S.rows()["BTC"], src={"Binance": {"funding": {"": D("0.00003")}}})
+    spec = {"metric": "funding", "order": "highest", "window": "%/8h", "source": "Binance"}
+    assert re.search(r'<b class="hcv[^"]*">([^<]+)</b>', home_page.card_row("BTC", f, spec)).group(1) == "0.0030%/h"
+    hl = re.search(r'<b class="hcv[^"]*">([^<]+)</b>', home_page.card_row("BTC", f, dict(spec, source=None))).group(1)
+    assert hl == home_page.funding_h(f)[0] and hl != "0.0030%/h"
 
 
 def test_no_watchlist_block_for_an_empty_list_or_a_visitor():
