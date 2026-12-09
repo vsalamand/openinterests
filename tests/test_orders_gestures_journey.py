@@ -361,6 +361,7 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
     position's page, `#stop`); the stop set, the line says it. On a phone, the page's title gives its place to Available
     and the button (decision of 2026-11-27)."""
     p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
+    row = '.bpanel[data-panel="Positions"] ' + ('.cpl' if width >= 900 else '.apr') + '[data-coin="AVAX"]'
     #: THE TRADING PAGE'S LAST VIEW LANDED AND THE PAGE GONE BEFORE THE CLEAR: its view after enabling posts the flat
     #: account's reads to the desk (`oiOwnRead`, `Trading.shown`); one landing after the clear refilled `_given` for
     #: GIVEN_MS and the bar drew no position (full proof of 8eb43a37, run 47911998723, [400]; CI of #1625). The page
@@ -398,17 +399,22 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
             if width < 900:                                     # a phone opens on Market data (framing 88, v7b)
                 p.click('.btabs [data-tab="Positions"]')
             assert p.get_attribute('.btabs [data-tab="Positions"]', "class") == "on"
-            assert p.query_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]')
-    p.click('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]')
+            assert p.query_selector(f'{row} .setstp[data-lg="stop"]')
+    #: ON A COMPUTER THE RIGHT COLUMN'S ROW, ITS GESTURES BEHIND ITS « ⋯ » (framing 90, C26); ON A PHONE ITS CARD
+    if width >= 900:
+        p.click(f"{row} .lgm summary")
+    p.click(f'{row} .setstp[data-lg="stop"]')
     p.wait_for_selector(".pm .pin", timeout=15000)              # its stop's window, open here, over the line
     assert p.evaluate("location.pathname") == "/asset/btc/"
     assert "Stop" in p.inner_text(".pm h3")
     p.fill(".pm .pin", "9,5")
     p.click(".pm .pmt .pgo")
     _toasted(p, "Stop set")
-    p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]', state="detached",
-                        timeout=10000)
-    assert "$9.5" in p.inner_text('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"]')
+    p.wait_for_selector(f'{row} .setstp[data-lg="stop"]', state="detached", timeout=10000)
+    if width >= 900:
+        assert float(p.get_attribute(f'{row} [data-lg="move_stop"]', "data-v")) == 9.5
+    else:
+        assert "$9.5" in p.inner_text(row)
 
 
 class _GoogleOrder(Hyperliquid):

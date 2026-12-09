@@ -1685,7 +1685,10 @@ class Trading:
         own = set(DEXES) | set(mine.dexes())
         #: EACH LINE'S GESTURES AS THE RELAY WOULD TAKE THEM (framing 74, lot 3, `line_gestures`): the account's own
         #: records, nothing read for them
-        held = [dict(p, may=line_gestures(mine.opened(p["coin"]), book, p["coin"])) for p in held_positions(states, book)]
+        #: AND ITS RISK AS RECORDED, the R its row counts in as the ticket does (framing 90, C26, second review of
+        #: 7f424033: never its current stop's); a position opened elsewhere has none
+        held = [dict(p, may=line_gestures(rec, book, p["coin"]), risk=(rec or {}).get("risk"))
+                for p, rec in ((p, mine.opened(p["coin"])) for p in held_positions(states, book))]
         return account_bar.payload(account_bar.figures(
             held, {d: st for d, st in states.items() if d in own}, mode, spot,
             net="test" if self.net == "testnet" else "main", orders=account_bar.pending(book)))

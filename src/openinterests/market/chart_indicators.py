@@ -70,6 +70,18 @@ PANES = (("oi", "Open Interest", "Open Interest", "", "Source Hyperliquid · Can
          ("cvds", "CVD Spot", "CVD Spot", "", "Source Binance spot · Cumulative from the first candle in view · USD", "cvs"),
          ("fund", "Funding", "Funding", "",
           "Source Hyperliquid · 15m and 1h the hourly rate · 4h, D and W the mean of the hours · %/h", "fund"))
+
+
+def has_pane(p: "dict | None", key: str) -> bool:
+    """WHETHER THE ASSET'S MARKET HAS A PANE'S SOURCE (framing 90, C24): CVD Spot a Binance spot pair, CVD Perps a
+    Binance USDⓈ-M symbol (`chart.p["panes"]`, the page's); the others are Hyperliquid's own. A pane the market has not
+    is neither in Indicators nor drawn (`oiP5Has`)."""
+    panes = (p or {}).get("panes")
+    if panes is None:
+        return True
+    return bool(panes.get("spot")) if key == "cvds" else bool(panes.get("perp")) if key == "cvdp" else True
+
+
 #: THE MOST PAGES ONE PANE READS (Binance: 1,000 spot or 1,500 perps klines a page; Hyperliquid: 500 funding hours)
 PANE_PAGES = 6
 
@@ -422,7 +434,12 @@ function oiSince(t, u) { var d = new Date(t * 1000), y = d.getUTCFullYear();
     + (u < 14400 ? " " + ("0" + d.getUTCHours()).slice(-2) + ":" + ("0" + d.getUTCMinutes()).slice(-2) : ""); }
 function oiP5Phone() { return !!(window.matchMedia && window.matchMedia("(max-width:899px)").matches); }
 //: THE PANES ON, IN THE ORDER OPENED (TradingView's: a new one at the bottom); A PHONE ONE AT A TIME, the last (v8c, v9b §1)
-function oiP5Want() { var on = oiI3On(), ks = Object.keys(on).filter(function (k) { return on[k] && OI_PK.indexOf(k) >= 0; });
+//: WHAT THE MARKET HAS (framing 90, C24, Vincent 2026-12-09: « quand un indicateur […] est unavailable, tu le caches
+//: par défaut »): a CVD pane needs its Binance market — no spot pair, no CVD Spot; no USDⓈ-M symbol, no CVD Perps —, so
+//: it is never drawn, whatever the user kept on (`oi.ind3`); a read that fails still says « Not available »
+function oiP5Has(c, k) { var P = (c && c.oiP && c.oiP.panes) || null;
+  return !P || (k === "cvds" ? !!P.spot : k === "cvdp" ? !!P.perp : true); }
+function oiP5Want(c) { var on = oiI3On(), ks = Object.keys(on).filter(function (k) { return on[k] && OI_PK.indexOf(k) >= 0 && oiP5Has(c, k); });
   return oiP5Phone() ? ks.slice(-1) : ks; }
 function oiP5Clean(c) { try { var ps = c.panes(); for (var i = ps.length - 1; i >= 1; i--) if (!ps[i].getSeries().length) c.removePane(i); } catch (e) {} }
 //: A PANE'S TOP IN THE CHART'S BOX
@@ -473,8 +490,15 @@ function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phon
   if (!el) return;
   //: the price's own height, read with no pane under it (the frame's, kept while panes are open)
   if (!el.oiH0 || !n || ph) { el.style.height = ""; el.style.minHeight = ""; if (page) page.classList.remove("oipg"); el.oiH0 = el.clientHeight || 0; }
-  var add = n * oiP5H(n), price = el.oiH0 - 29;
-  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? (el.oiH0 + add + Math.max(0, add - price)) + "px" : "";
+  //: PANES OPEN, THE CANDLES KEEP THE HEIGHT THEY HAD BEFORE THE TABS LEFT FOR THE RIGHT COLUMN (framing 90, C26 and
+  //: the second review's finding B): the height the tabs' row took (`clamp(190px,30vh,250px)`) is not the candles';
+  //: the frame keeps its whole height, never an empty band under it, and that height is the panes' (review of bd317f9c,
+  //: I2) — each its own at least; with no pane the chart takes it all
+  var term = !ph && window.matchMedia && window.matchMedia("(min-width:900px) and (min-height:760px)").matches,
+      base = term && n ? Math.max(280, el.oiH0 - Math.min(250, Math.max(190, window.innerHeight * .3))) : el.oiH0;
+  var add = n * oiP5H(n), price = base - 29, tall = base + add + Math.max(0, add - price);
+  c.oiP5Hx = term && n ? Math.max(oiP5H(n), Math.floor((Math.max(el.oiH0, tall) - tall + add) / n)) : 0;
+  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? Math.max(term ? el.oiH0 : 0, tall) + "px" : "";
   if (page) page.classList.toggle("oipg", !ph && n > 0);
   //: AND AGAIN AT EACH SIZE THE CHART TAKES (the library spreads a new height over every pane): the panes keep theirs
   if (!c.oiPRO && window.ResizeObserver) { c.oiPRO = new ResizeObserver(function () { requestAnimationFrame(function () { oiP5Hp(c); }); });
@@ -483,7 +507,7 @@ function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phon
 function oiP5Hp(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), ps;
   if ((window.oiCharts || []).indexOf(c) < 0) { if (c.oiPRO) c.oiPRO.disconnect(); return; }
   try { ps = c.panes(); } catch (e) { return; }
-  var hp = ph ? 100 : oiP5H(n) - 1;
+  var hp = ph ? 100 : (c.oiP5Hx || oiP5H(n)) - 1;
   //: THE LIBRARY SHARES THE HEIGHT BY STRETCH FACTORS: the price the rest, each pane its own
   var all = ps.reduce(function (a, x) { return a + x.getHeight(); }, 0), i;
   if (ps.length > 1 && ps.some(function (x, j) { return j && Math.abs(x.getHeight() - hp) > 1; })) {
@@ -497,7 +521,7 @@ function oiP5Hp(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(
       if (g) { g.style.bottom = ""; if (c.panes().length > 1) g.style.bottom = (g.getBoundingClientRect().bottom - b0 + 20) + "px"; } } catch (e) {} }); }
 //: A PANE OPENED OR CLOSED: the panes laid again in their order, each read at the chart's unit
 function oiP5(c) {
-  var want = oiP5Want(), had = c.oiPK || [], hid = oiI3Hid();
+  var want = oiP5Want(c), had = c.oiPK || [], hid = oiI3Hid();
   if (want.join() !== had.join()) {
     had.slice().reverse().forEach(function (k) { if (k === "rsi") oiI3Rsi(c, false); else oiP5Drop(c, k); });
     c.oiPK = [];
@@ -664,7 +688,7 @@ function oiI3Range(c) {
 function oiInd3(c) {
   var on = oiI3On();
   //: THE PANES FIRST, THE RSI'S AMONG THEM (lot 5): none while all are off
-  if (c.oiPK || oiP5Want().length) oiP5(c); else oiP5Tiles();
+  if (c.oiPK || oiP5Want(c).length) oiP5(c); else oiP5Tiles();
   if (!oiI3Count() && !c.oiI3P) return;
   c.oiI3 = c.oiI3 || {};
   if (!c.oiI3P) {

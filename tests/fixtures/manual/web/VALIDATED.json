@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "a2042e03ad6bb129d64ba79a35403a7635e53f9f47e7a2f160b053e342d801bc",
-  "asset-empty": "a2042e03ad6bb129d64ba79a35403a7635e53f9f47e7a2f160b053e342d801bc",
-  "asset-history": "16fe02bb57e10b87dfa68b34631a239c70eceed8149db535b15924270d8ac709",
-  "asset-order-on-the-book": "ee0bec0d1d9e8b8356a4ebdd0aec113ca2d0507419ca8bdc4edb85477b15bd53",
-  "asset-position": "d2a117d2f4148e9bbce826551e9f7d1505230aa146279cd388bb5b53d5182dc8",
-  "asset-prepared": "a2042e03ad6bb129d64ba79a35403a7635e53f9f47e7a2f160b053e342d801bc",
-  "asset-signal-ready": "99b669e462bc84e79b5042e9c74900545ff918f8620d7a9c62a57a297b816231",
-  "asset-signal-watching": "dc19619181e35207fd4de4d28afe2e0cef6b226e1ef22935f8b3da8485f4662a"
+  "asset-confirm": "f89be8c1969196e48e7cb95b3f245955a27af4dcdbf0882cad280bc7e4b5fed5",
+  "asset-empty": "f89be8c1969196e48e7cb95b3f245955a27af4dcdbf0882cad280bc7e4b5fed5",
+  "asset-history": "3f6457df8cc346d9cdb9de487711b615ee390b9ba8daa738f80ceb52e611bbd6",
+  "asset-order-on-the-book": "9b546fb621a0bdc7101adaec3b388c597e33b8fb4c215623ec83005b5d5532c7",
+  "asset-position": "e0338e6a6c69e1823cbd3de67bd732ddadce7aa5e89f19b493191b0422e1cb67",
+  "asset-prepared": "f89be8c1969196e48e7cb95b3f245955a27af4dcdbf0882cad280bc7e4b5fed5",
+  "asset-signal-ready": "ca838e4b4125b6a4fac33b46c191bcfceeb7ca28a3a1a779cd0bed70ae67e998",
+  "asset-signal-watching": "ccc1801a44d03ee8e5d0a1851dad2cdfbcfd071a6c60fbbc0687665773b28b7f"
  },
  "validated": {
   "by": "Vincent",
@@ -946,5 +946,23 @@
   "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
   "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
+ },
+ "90-lot1-c24-c26": {
+  "at": "2026-12-09",
+  "by": "Vincent",
+  "words": "« OK, pour moi, c'est bon, je valide les maquettes. Je te laisse avancer sur la suite et faire, peut-être, comme d'hab, une revue indépendante, adverse, ergonomie, etc. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing and mock-ups of openinterests-reviews 90-home-watchlist (lot 1, C24 to C26: the tabs under the ticket as two-line rows, empty tabs said)",
+  "head": "5af6600fdb22d3f6228a056b95c5f3dc9f0b5c3a",
+  "status": "validated by Vincent, 2026-12-09"
  }
 }

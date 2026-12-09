@@ -64,7 +64,8 @@ def test_the_positions_tab_is_first_and_open_while_a_position_is_held(tmp_path, 
         assert "on" in p.get_attribute('.btabs [data-tab="Market data"]', "class")
         p.click('.btabs [data-tab="Positions"]')
     assert p.get_attribute('.btabs [data-tab="Positions"]', "class") == "on"
-    assert p.is_visible(f'.bpanel[data-panel="Positions"] {".ptab" if width >= 900 else ".ptabm"}')
+    #: ON A COMPUTER THE RIGHT COLUMN'S ROWS (framing 90, C26), ON A PHONE ITS LIST
+    assert p.is_visible(f'.bpanel[data-panel="Positions"] {".pcmp" if width >= 900 else ".ptabm"}')
     if width >= 900:
         bottom = p.evaluate("document.querySelector('.bpanel[data-panel=\"Positions\"]').getBoundingClientRect().top")
         assert bottom < height

@@ -192,6 +192,7 @@ def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: s
 #: says the market; ON A NARROW SCREEN, where the column has no room, it is the first tab (`market_data.SCRIPT` moves it
 #: in), its button hidden where the column shows
 TABS = ("Market data", "Positions", "Orders", "History")
+EMPTY = {"Positions": "No open positions", "Orders": "No open orders", "History": "No trades yet"}
 #: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »): the
 #: preparation is reviewed, then its order placed — market or limit, Hyperliquid's own word; a wait keeps its own
 REVIEW, PLACE = "Review order", "Place order"
@@ -236,8 +237,10 @@ def tabs(panels: dict, *, active: str = "Positions", counts=None) -> str:
     bar = "".join(f'<button type="button" data-tab="{t}" class="{"on" if t == active else ""}'
                   + (' mdt' if t == "Market data" else "") + f'">{t}'
                   + (f'<span class="tc">{counts[t]}</span>' if counts.get(t) else "") + "</button>" for t in TABS)
-    body = "".join(f'<div class="bpanel" data-panel="{t}"{"" if t == active else " hidden"}>{panels.get(t, "")}</div>'
-                   for t in TABS)
+    #: AN EMPTY TAB SAYS SO IN THE RIGHT COLUMN (framing 90, C26, review of bd317f9c, M1), one line (`EMPTY`, its CSS)
+    body = "".join(f'<div class="bpanel" data-panel="{t}"'
+                   + (f' data-empty="{EMPTY[t]}"' if t in EMPTY else "")
+                   + f'{"" if t == active else " hidden"}>{panels.get(t, "")}</div>' for t in TABS)
     return f'<div class="btabs">{bar}</div>{body}'
 
 
@@ -1137,6 +1140,28 @@ def side_summary(state: dict) -> str:
             + (f'<div class="row2">{last}</div>' if last else "") + "</div>")
 
 
+def panes_of(coin: str, url: str) -> dict:
+    """WHERE EACH PANE UNDER THE CHART IS READ (framing 88, lot 5): the desk's series, Binance's spot pair and USDⓈ-M
+    perpetual — the very pairs Market data's tiles are decided by (`market_data.absent`; review of bd317f9c, finding 2:
+    one rule for « this market has spot », xyz:EUR its CVD Spot pane as its tile, by EURUSDT); none, no pane."""
+    from openinterests.market import binance
+    return {"series": url, "spot": binance.facts_spot_symbol(coin), "perp": binance.facts_symbol(coin)}
+
+
+def crow(href: str, l1: str, fig: str, l2: str, end: str, *, tone: str = "", attrs: str = "") -> str:
+    """ONE ROW OF THE RIGHT COLUMN'S TABS (framing 90, C26, mock-ups `asset-*-after.png`): two lines, a link to its asset
+    — the asset, its side and size, its figure right; under it its prices, and its last fact right. Every argument is
+    HTML already escaped."""
+    return (f'<a class="crow" href="{h(href)}"{attrs}><span class="c1"><span>{l1}</span><b class="{tone}">{fig}</b></span>'
+            f'<span class="c2"><span>{l2}</span><span>{end}</span></span></a>')
+
+
+def compact(rows: str) -> str:
+    """The right column's rows (`crow`), shown on a computer's asset page only, the tables and the phone's lists hidden
+    there."""
+    return f'<div class="pcmp">{rows}</div>' if rows else ""
+
+
 def _table(cols) -> str:
     """ONE TABLE PER TAB, HYPERLIQUID'S: a column per figure on a desktop; on a phone, the same figures as a list."""
     head = "".join(f'<span class="th">{h(k)}</span>' for k, _v, _c in cols)
@@ -1154,18 +1179,21 @@ def orders_tab(state: dict, orders=()) -> str:
     from openinterests.app.market_page import paris_day
     cols = ("Time", "Type", "Entry", "Stop", "Target", "Size", "Status")
     head = "".join(f'<span class="th">{c}</span>' for c in cols)
-    cells, phone = "", ""
+    cells, phone, rows = "", "", ""
+    coin = state.get("coin") or ""
     for k, o in enumerate(orders):
         when = paris_day(o["at_ms"])
         vals = (when, o["type"], o["entry"], o["stop"], o["target"], o["size"], o["status"])
         mute = "" if o["open"] or o["status"].startswith("Filled") else " mute"
         cells += "".join(f'<span class="td{mute}">{h(v)}</span>' for v in vals)
+        rows += crow(ui.asset_href(coin) if coin else "#", f'{h(ui.short(coin))} · {h(o["type"])} {h(o["size"].rsplit(" ", 1)[0])}',
+                     h(o["entry"]), f'{h(when)} · Stop {h(o["stop"])}', h(o["status"]), tone=mute.strip())
         if k == 0:
             phone += '<div class="hcard">' + "".join(_hr(c, h(v)) for c, v in zip(cols, vals)) + "</div>"
         else:
             phone += (f'<div class="hrow"><span>{h(when)} · {h(o["type"])} {h(o["entry"])}</span>'
                       f'<b class="{mute.strip()}">{h(o["status"])}</b></div>')
-    return f'<div class="ptab" style="--n:{len(cols)}">{head}{cells}</div><div class="ptabm">{phone}</div>'
+    return f'<div class="ptab" style="--n:{len(cols)}">{head}{cells}</div><div class="ptabm">{phone}</div>' + compact(rows)
 
 
 def position_tab(state: dict) -> str:
@@ -1206,7 +1234,14 @@ def position_tab(state: dict) -> str:
     live = (f' data-net="test" data-coin="{h(state.get("coin") or "")}" data-kind="held" data-entry="{h(hd.get("entry"))}"'
             f' data-size="{h(hd.get("size"))}" data-risk="{h(_live_risk(state.get("held") or {}))}"'
             + (f' data-lev="{h(fx["leverage"])}"' if fx.get("leverage") else ""))
-    return f'<div class="ptab"{live} style="--n:{len(cols)}">{head}{cells}</div>' + phone
+    coin = state.get("coin") or ""
+    size = D(str(hd["size"]))
+    row = crow(ui.asset_href(coin) if coin else "#",
+               f'{h(ui.short(coin))} · {"Long" if size > 0 else "Short"} {h(format(abs(size).normalize(), "f"))}',
+               _re.sub(r"\s*·\s*<span data-pct>.*?</span>", "", by["P&L"][1]).strip(), f'{px(hd.get("entry"))} → '
+               + (f'<span data-px>{px(mark)}</span>' if mark is not None else ui.skeleton("span", attrs=" data-px")),
+               f'Liq. {px(hd.get("liq"))}' if fx.get("leverage") is not None else "", tone=by["P&L"][3], attrs=live)
+    return f'<div class="ptab"{live} style="--n:{len(cols)}">{head}{cells}</div>' + phone + compact(row)
 
 
 # -- the page ------------------------------------------------------------------------------------------------------
@@ -1229,6 +1264,7 @@ def history_rows(trips, numbers, coin: str) -> list:
         m, o, r = pf._matched(t, numbers), pf.origin_of(t, numbers), pf.r_of(t, numbers)
         net = D(str(t["net"])).quantize(D("0.01"))
         out.append({"at_ms": int(t["closed_ms"]), "key": int(t["closed_ms"]), "number": m[2] if m is not None else None,
+                    "coin": coin,
                     "day": paris_day(int(t["closed_ms"])).rsplit(" ", 1)[0],
                     "side": t["side"] + (f" · {o}" if o else ""), "size": f"{pf._qty(t['size'])} {ui.short(coin)}",
                     "entry": price_text(t["entry"]) if t["entry"] is not None else "—",
@@ -1279,7 +1315,7 @@ def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
     cols = ("Closed", "Side", "Size", "Entry", "Exit", "Net", "R", "Held")
     head = "".join(f'<span class="th">{c}</span>' for c in cols)
     cells = ""
-    phone = ""
+    phone = rows_ = ""
     for k, r in enumerate(rows):
         sel = " sel" if chosen is not None and r["key"] == chosen else ""
         vals = (r["day"], r["side"], r["size"], r["entry"], r["exit"], r["net"], r["r"], r["held"])
@@ -1292,7 +1328,14 @@ def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
         else:
             phone += (f'<div class="hrow"><span>{h(vals[0])} · {h(vals[1])}</span>'
                       f'<b class="{r["tone"]}">{h(vals[5])} · {h(vals[6])}</b></div>')
-    return f'<div class="ptab hist" style="--n:8">{head}{cells}</div><div class="ptabm">{phone}</div>'
+        coin = r.get("coin") or ""
+        fig = h(r["net"]) + ("" if r["r"] == "—" else f' · {h(r["r"])}')
+        rows_ += crow((ui.asset_href(coin) + f"?closed={r['key']}") if coin else "#",
+                      f'{h(ui.short(coin))} · {h(r["side"])} · {h(r["day"])}', fig,
+                      f'{h(r["size"])} · {h(r["entry"])} → {h(r["exit"])}', f'Held {h(r["held"])}', tone=r["tone"],
+                      attrs=' aria-current="true"' if sel else "")
+    return (f'<div class="ptab hist" style="--n:8">{head}{cells}</div><div class="ptabm">{phone}</div>'
+            + compact(rows_))
 
 
 def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: str) -> dict:
@@ -1407,8 +1450,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE PANES OF MARKET DATA'S TILES (framing 88, lot 5): where each is read once opened — the desk's series per candle,
     #: Binance's spot pair and USDⓈ-M perpetual; nothing read while they are off
     if panes_url:
-        from openinterests.market import binance as usdm
-        p = dict(p, panes={"series": panes_url, "spot": cvd_pair, "perp": usdm.facts_symbol(coin)})
+        p = dict(p, panes=panes_of(coin, panes_url))
     #: THE ASSET'S IDEAS (Trade Ideas mandate §5.1): above the trade block; the one the user came by open — on the chart,
     #: its level, stop and Target while no price of a preparation or a trade is drawn. « Use this plan » only while the
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
@@ -1460,7 +1502,10 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     body = (ui.seed_script(now_px, "test", now_ms)
             + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
             f'<div class="dchart"{born_tf}>{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside{wait}">{block}{side_ticket}</div><div class="dpos{wait}">{below}</div></div></div></div>'
+            #: THE RIGHT COLUMN, ONE SCROLL (framing 90, C26; review of bd317f9c, finding 1): the ticket, then the
+            #: account's positions, orders and history in its flow — on a phone the wrapper is no box (`display:contents`)
+            f'<div class="dright"><div class="dside{wait}">{block}{side_ticket}</div><div class="dpos{wait}">{below}</div></div>'
+            '</div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
@@ -1489,8 +1534,9 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
   ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
 //: OPENED ON A CLOSED TRADE, THE PAGE SHOWS IT (independent review of 989672ec: on a laptop it sat under the fold): its
-//: row in History brought into view — a phone already shows History first
-function toClosed(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
+//: row in History brought into view — a phone already shows History first; THE ONE SHOWN, the table's or the right
+//: column's (framing 90, C26, second review of 7f424033)
+function toClosed(){var q=new URLSearchParams(location.search),r=[].filter.call(document.querySelectorAll('.bpanel[data-panel="History"]:not([hidden]) .td.sel,.bpanel[data-panel="History"]:not([hidden]) .crow[aria-current]'),function(e){return e.offsetParent;})[0];
   if(r&&(q.get("closed")||q.get("trade"))&&!(window.matchMedia&&window.matchMedia("(max-width:899px)").matches))
     r.scrollIntoView({block:"center"});}
 //: THE PAGE FOR NOBODY WAITS FOR ITS ACCOUNT'S VIEW (plan A3, lot 3: `<html data-oi-view>`): both run once it is in
@@ -2126,7 +2172,7 @@ function rowOf(me,btn){var b=btn&&btn.isConnected&&P.contains(btn)?btn:null;
 //: moves the page by its height at the next read of `scrollY`; the trade column's own scroll too (review of 2d7723ff,
 //: finding 1: on a computer the column scrolls in itself, the page never)
 function place(me,phone,btn){var r0=rowOf(me,btn);
-  if(r0){if(!me.oiInl){var sc=r0.closest(".dside");me.oiY=window.scrollY;me.oiCol=sc?[sc,sc.scrollTop]:null;}
+  if(r0){if(!me.oiInl){var sc=r0.closest(".dright");me.oiY=window.scrollY;me.oiCol=sc?[sc,sc.scrollTop]:null;}
     if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
     if(!me.oiInl){me.oiInl=true;try{me.scrollIntoView({block:phone?"center":"nearest"});}catch(x){}}return;}
   if(me.oiInl){if(me.parentNode!==P)P.appendChild(me);return;}
@@ -2839,6 +2885,8 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .tb.twait .hr .oi-sk{min-width:5em}.tb.twait .hr b.oi-sk{min-width:4em}
 /* WAITING FOR ITS VIEW, ON A PHONE (independent review of be330711, finding 2): what follows the ticket's place moves with
    the ticket's height, which only the view knows — laid out once it is filled, never moved */
+/* THE RIGHT COLUMN'S WRAPPER IS NO BOX BUT ON A COMPUTER'S ASSET PAGE (framing 90, C26): the phone's order unchanged */
+.dright{display:contents}
 @media (max-width:899px){.dgrid:not(.hfirst) .dpos.oi-view,.dgrid.hfirst .dside.oi-view{display:none}}
 @media (max-width:899px){.dgrid.hfirst{display:flex;flex-direction:column}.dgrid.hfirst .dchart{order:0}
  .dgrid.hfirst .dpos{order:1}.dgrid.hfirst .dside{order:2}}
@@ -2891,9 +2939,9 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .ptab{display:none}.ptabm{display:block;padding:4px 16px 16px}
  .btabs{padding:0 16px}.clist{padding-left:16px;padding-right:16px}.dh.pf{padding-left:16px;padding-right:16px}}
 @media (min-width:900px){
- .tri .v6 .dgrid{grid-template-columns:minmax(0,1fr) 360px;grid-template-areas:"chart side" "pos side";column-gap:24px}
- .tri .v6 .dchart{grid-area:chart}.tri .v6 .dside{grid-area:side;position:sticky;top:75px;align-self:start}
- .tri .v6 .dpos{grid-area:pos}.tri .v6{padding:0 24px 40px}
+ .tri .v6 .dgrid{grid-template-columns:minmax(0,1fr) 360px;grid-template-areas:"chart side";column-gap:24px}
+ .tri .v6 .dchart{grid-area:chart}.tri .v6 .dright{grid-area:side;align-self:start;display:block;min-width:0}
+ .tri .v6{padding:0 24px 40px}
  .tri .dside .tb.prep{border:0;background:none;padding:0}
  /* NEVER A FIGURE CUT AT THE COLUMN'S EDGE (UX-I2 visual review): the figures wrap under the name, never scroll */
  .dh.pf .hrow{flex-wrap:wrap;gap:10px 14px}
@@ -2941,12 +2989,21 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
    settings in Indicators */
 @media (max-width:899px){.ohlc.p5lg{max-width:calc(100% - 20px)}.ohlc.p5lg .ilg{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
  .ohlc.p5lg .ilg button[data-i3=eye],.ohlc.p5lg .ilg button[data-i3=set]{display:none}}
+/* THE RIGHT COLUMN'S TABS (framing 90, C26, mock-ups `asset-*-after.png`): two lines a row (`crow`), each a link to its
+   asset (their style the account's tab's, `ui.CSS`) — the tables and the phone's lists not shown there; an empty tab
+   says so in one line */
+@media (min-width:900px){
+ .tri .v6 .dpos .btabs{gap:18px}.tri .v6 .dpos .btabs button{font-size:var(--oi-fs-sm)}
+ /* THE COUNTS AS THE MOCK-UPS (second review of 7f424033): « Positions 3 · Orders 2 · History 4 » in the column's width,
+    never the trade card's margin (`market_page` `.tc`) */
+ .tri .v6 .dpos .btabs .tc{margin:0 0 0 6px}
+ .tri .v6 .dpos .bpanel:empty::before{content:attr(data-empty);display:block;padding:14px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+}
 @media (min-width:900px){
  html:has(.page.tri.oipg),body:has(.page.tri.oipg){height:auto;overflow:visible}
  .wrap:has(.page.tri.oipg){height:auto}.page.tri.oipg>div[data-net]{height:auto}.tri.oipg .v6{height:auto}
- .tri.oipg .v6 .dgrid{height:auto;grid-template-rows:auto clamp(190px,30vh,250px)}
+ .tri.oipg .v6 .dgrid{height:auto;grid-template-rows:auto}
  .tri.oipg .v6 .dchart .chartcard,.tri.oipg .v6 .dchart .chartbox{flex:none}
- .tri.oipg .v6 .dside{position:sticky;top:67px;align-self:start;max-height:calc(100vh - 67px)}
 }
 /* FRAMING 88, LOT 4: the Long / Short Position tool, TradingView's (`chart_position_tool`; its colours set by its script) */
 .cpop .mgl{padding:6px 10px 2px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
@@ -2983,14 +3040,19 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .page.tri{flex:1;min-height:0}
  .page.tri>div[data-net]{height:100%;min-height:0}
  .tri .v6{height:100%;padding:0}
- .tri .v6 .dgrid{height:100%;grid-template-columns:minmax(0,1fr) 312px;grid-template-rows:minmax(0,1fr) clamp(190px,30vh,250px);
-  grid-template-areas:"chart side" "pos side";column-gap:0}
+ /* THE TABS UNDER THE TICKET (framing 90, C26, Vincent 2026-12-09: « on les déplace sous le bloc de trade dans la colonne
+    de droite […] pour gagner de la place au milieu »): the chart takes the whole height of the centre; the right
+    column the ticket, then Positions, Orders and History in its flow, the whole column one scroll (review of bd317f9c,
+    finding 1: the positions always reachable, however tall the ticket) */
+ .tri .v6 .dgrid{height:100%;grid-template-columns:minmax(0,1fr) 312px;grid-template-rows:minmax(0,1fr);
+  grid-template-areas:"chart side";column-gap:0}
  .tri .v6 .dgrid>*{align-self:stretch}
  .tri .v6 .dchart{display:flex;flex-direction:column;min-height:0;padding:0 16px}
  .tri .v6 .dchart .chartcard{flex:1;display:flex;flex-direction:column;min-height:0}
  .tri .v6 .dchart .chartbox{flex:1;min-height:0;height:auto}
- .tri .v6 .dside{position:static;align-self:stretch;min-height:0;overflow:auto;padding:14px 16px;border-left:1px solid var(--oi-line)}
- .tri .v6 .dpos{min-height:0;overflow:auto;border-top:1px solid var(--oi-line);padding:0 16px}
+ .tri .v6 .dright{align-self:stretch;min-height:0;overflow:auto;border-left:1px solid var(--oi-line)}
+ .tri .v6 .dside{position:static;padding:14px 16px}
+ .tri .v6 .dpos{border-top:1px solid var(--oi-line);padding:0 16px}
  .tri .v6 .dpos .btabs{position:sticky;top:0;z-index:2;margin-top:0;background:var(--oi-bg)}
  .tri .v6 .dpos .bpanel{padding-top:0}.tri .v6 .dpos .btabs button{padding:11px 0 9px}
  /* THE HEADER ON ONE LINE (Hyperliquid's, Rialto's): the asset, its Mark, its four facts */

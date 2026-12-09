@@ -68,16 +68,32 @@ def _surface(p, stack, where):
     p.wait_for_selector(LINE["tab"] + " [data-lg]", state="attached", timeout=20000)
     if where != "block":
         p.click('.btabs [data-tab="Positions"]')               # the tab the page opened on: the account held nothing then
-        p.wait_for_selector(LINE["tab"] + " [data-lg]", timeout=5000)
-    return None if where == "block" else LINE["tab"]
+        p.wait_for_selector(_tab(p), timeout=5000)
+    return None if where == "block" else _tab(p)
+
+
+def _tab(p):
+    """AVAX's line in an asset's Positions tab AS SHOWN: on a computer the right column's row (framing 90, C26), its
+    gestures behind its « ⋯ »; on a phone its card."""
+    return LINE["tab"].replace(".apr", ".cpl") if p.evaluate("innerWidth") >= 900 else LINE["tab"]
+
+
+def _lg(p, line, gesture, **kw):
+    """A line's gesture pressed: a row of the right column opens its « ⋯ » first, where its gestures are."""
+    if ".cpl" in line and not p.query_selector(f"{line} details.lgm[open]"):
+        p.click(f"{line} .lgm summary", **kw)
+    p.click(f'{line} [data-lg="{gesture}"]', **kw)
 
 
 def _press(p, line, gesture):
     """One gesture pressed on its surface, its window or sheet filled the same way, Confirm."""
-    sel = PRESS["block"][gesture] if line is None else f'{line} [data-lg="{gesture}"]'
-    if line is not None and gesture in ("reduce", "close"):
+    if line is None:
+        p.click(PRESS["block"][gesture])
+    elif gesture in ("reduce", "close"):
         p.click(f'{line} .lgm summary')                       # Reduce and Close behind the line's « ⋯ », its menu
-    p.click(sel)
+        p.click(f'{line} [data-lg="{gesture}"]')
+    else:
+        _lg(p, line, gesture)
     if gesture in ("move_stop", "move_target"):
         p.wait_for_selector(".pm .pin")
         p.fill(".pm .pin", "10,2" if gesture == "move_stop" else "13")
@@ -129,7 +145,7 @@ def test_the_window_has_the_chart_s_preview_only_for_the_asset_shown(stack, brow
     p = _held(stack, browser)
     for where, side in (("tab", True), ("other", False), ("portfolio", False)):
         line = _surface(p, stack, where)
-        p.click(f'{line} [data-lg="move_target"]')
+        _lg(p, line, "move_target")
         p.wait_for_selector(".pm .pin")
         #: THE ASSET SHOWN'S LINE: ITS EDITOR IN THE TICKET (mock-up 1796555864-7b22, C6, GO of 2026-12-06: « La ligne active s'ouvre dans le ticket, à sa place »), no title
         assert p.evaluate("document.querySelector('.pm').classList.contains('inl')") is side, where
@@ -194,7 +210,7 @@ def test_move_target_and_set_stop_from_portfolio_s_lines_signed_said_and_read_ag
     p = _held(stack, browser)
     line = _surface(p, stack, "portfolio")
     at = _box(p, line)
-    p.click(f'{line} [data-lg="move_target"]')
+    _lg(p, line, "move_target")
     p.wait_for_selector(".pm .pin")
     assert _box(p, line) == at
     p.fill(".pm .pin", "13")
@@ -213,8 +229,8 @@ def test_move_target_and_set_stop_from_portfolio_s_lines_signed_said_and_read_ag
     with stack.desk.trading._lock:
         stack.desk.trading._given.clear()
     p.evaluate("window.oiAccountRead()")
-    p.wait_for_selector(f'{line} [data-lg="stop"]', timeout=20000)
-    p.click(f'{line} [data-lg="stop"]')
+    p.wait_for_selector(f'{line} [data-lg="stop"]', state="attached", timeout=20000)
+    _lg(p, line, "stop")
     p.fill(".pm .pin", "9,5")
     p.click(".pm .pmt .pgo")
     _toast(p, "Stop set")
@@ -240,7 +256,7 @@ def test_two_gestures_on_two_surfaces_only_one_goes(stack, browser):
     exchange = stack.hl.exchange
     stack.hl.exchange = lambda pl: (time.sleep(2), exchange(pl))[1]
     line = _surface(p, stack, "tab")
-    p.click(f'{line} [data-lg="move_target"]')
+    _lg(p, line, "move_target")
     p.fill(".pm .pin", "13")
     p.click(".pm .pmt .pgo")
     p.wait_for_function("document.documentElement.hasAttribute('data-oi-gesture')")
@@ -263,11 +279,11 @@ def test_a_line_of_another_market_on_this_page_sends_its_own_market_never_the_bl
         sent.append(json.loads(route.request.post_data))
         route.fulfill(status=409, content_type="application/json", body=json.dumps({"say": "Refused."}))
     p.route("**/api/orders/prepare", refuse)
-    btc = '.bpanel[data-panel="Positions"] .apr[data-coin="BTC"]'
+    btc = '.bpanel[data-panel="Positions"] .cpl[data-coin="BTC"]'         # the right column's row (framing 90, C26)
     for gesture in ("move_target", "reduce"):
         _clear_toasts(p)
         #: DRAWN AGAIN AFTER EACH GESTURE (its view read back): put back each time
-        p.evaluate("""(() => { const a = document.querySelector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"]');
+        p.evaluate("""(() => { const a = document.querySelector('.bpanel[data-panel="Positions"] .cpl[data-coin="AVAX"]');
           const b = a.cloneNode(true); b.dataset.coin = 'BTC'; a.after(b); })()""")
         _press(p, btc, gesture)
         _toast(p, "Refused.")
@@ -296,7 +312,7 @@ def test_the_list_open_follows_the_account_its_line_and_window_gone_its_failed_r
     p.keyboard.press("Escape")
     #: ITS WINDOW OPEN, THE POSITION CLOSED ELSEWHERE: its line gone at the next read
     line = _surface(p, stack, "portfolio")
-    p.click(f'{line} [data-lg="move_target"]')
+    _lg(p, line, "move_target")
     p.wait_for_selector(".pm .pin")
     stack.hl.position, stack.hl.resting = D(0), {}
     with stack.desk.trading._lock:
@@ -386,7 +402,7 @@ def test_a_line_s_press_while_the_ticket_saves_a_change_opens_its_sheet_and_its_
     line = _surface(p, stack, "other")
     busy = "document.querySelector('#oiprep').setAttribute('aria-busy', 'true')"
     p.evaluate(busy)
-    p.click(f'{line} [data-lg="move_target"]')
+    _lg(p, line, "move_target")
     p.wait_for_selector('.pm[data-line="AVAX"] .pin', timeout=1000)
     p.keyboard.press("Escape")
     p.wait_for_selector(".pm", state="detached", timeout=3000)
@@ -409,7 +425,7 @@ def test_on_a_phone_a_window_from_the_shown_asset_s_line_never_moves_the_line(st
     line = _surface(p, stack, "tab")
     p.evaluate(f"document.querySelector({json.dumps(line)}).scrollIntoView({{block: 'center'}})")
     y = p.evaluate("window.scrollY")
-    p.click(f'{line} [data-lg="move_target"]')
+    _lg(p, line, "move_target")
     p.wait_for_selector(".pm .pin")
     #: ITS EDITOR IN THE TICKET, UNDER ITS ROW (mock-up 1796555864-7b22, C6, GO of 2026-12-06: « La ligne active s'ouvre
     #: dans le ticket, à sa place »), brought into view once
@@ -455,8 +471,8 @@ def test_a_position_without_a_target_its_line_says_a_dash_and_its_stop_s_window_
         line = _surface(p, stack, where)
         assert not p.query_selector(f'{line} [data-lg="move_target"]'), where
         assert p.query_selector(f'{line} [data-lg="move_stop"]'), where
-        assert "Set Target" in p.inner_text(line), where                # framing 74, §4.3: « Set Target »
-        p.click(f'{line} [data-lg="move_stop"]')
+        assert "Set Target" in p.text_content(line), where              # framing 74, §4.3: « Set Target »
+        _lg(p, line, "move_stop")
         p.wait_for_selector(".pm .pin")
         p.fill(".pm .pin", "10,2")
         p.wait_for_timeout(300)
@@ -519,11 +535,11 @@ def test_set_target_from_both_tabs_and_portfolio_the_same_action_signed_said_and
     p.route("**/api/orders/prepare", seen)
     for where in ("tab", "other", "portfolio-tab"):
         line = _line_of(p, stack, where)
-        p.wait_for_selector(f'{line} [data-lg="target"]', timeout=20000)
-        assert p.inner_text(f'{line} [data-lg="target"]') == "Set Target"
+        p.wait_for_selector(f'{line} [data-lg="target"]', state="attached", timeout=20000)
+        assert p.text_content(f'{line} [data-lg="target"]') == "Set Target"           # a row's: behind its « ⋯ »
         _clear_toasts(p)
         stack.hl.sent.clear()
-        p.click(f'{line} [data-lg="target"]')
+        _lg(p, line, "target")
         p.wait_for_selector(".pm .pin")
         #: the asset shown's line: its editor in the ticket, no title (C6)
         assert where == "tab" or p.inner_text(".pm h3") == "Target AVAX · Long"
@@ -534,7 +550,8 @@ def test_set_target_from_both_tabs_and_portfolio_the_same_action_signed_said_and
         assert sent["grouping"] == "positionTpsl" and [(o["b"], o["p"], o["s"], o["r"], o["t"]) for o in sent["orders"]] == [
             (False, "12", "0", True, {"trigger": {"isMarket": True, "triggerPx": "12", "tpsl": "tp"}})], where
         p.wait_for_function(f"(() => {{ const l = document.querySelector({json.dumps(line)});"
-                            " return l && l.innerText.indexOf('$12.000') >= 0; })()", timeout=20000)
+                            " return l && (l.innerText.indexOf('$12.000') >= 0 || +l.dataset.target === 12); })()",
+                            timeout=20000)
         #: ITS TARGET REMOVED ELSEWHERE: « Set Target » offered again on the next surface
         stack.hl.resting = {k: v for k, v in stack.hl.resting.items() if v.get("tpsl") != "tp"}
         with stack.desk.trading._lock:
@@ -578,15 +595,16 @@ def test_the_tab_s_line_at_1280_is_the_mockup_s_one_row_nothing_over_anything_no
     """The built screens of lots 3 and 4 at 1280 × 900, framing 74's mockup (`mockup-1280-positions.png`): « asset ·
     side » on one line, « Liq. price » on one line, each cell and button beside the next (« 1.91 AVAX$10.500 », the
     Target's button under « Reduce » before), the header's titles over their own column, Reduce and Close in view —
-    never behind a sideways scroll; « Set stop » and « Set Target », the widest, too."""
+    never behind a sideways scroll; « Set stop » and « Set Target », the widest, too. THE TABLE NOW PORTFOLIO'S: an asset
+    page's computer shows the right column's rows (framing 90, C26; `test_each_row_s_menu_whole…`)."""
     p = _held(stack, browser) if target else _held_without_target(stack, browser)
     if not target:
         stack.hl.resting = {}                                   # its stop gone too: « Set stop » and « Set Target »
         p.reload()
-    line = _surface(p, stack, "tab")
+    line = _surface(p, stack, "portfolio")
     if not target:
-        p.wait_for_selector(f'{line} [data-lg="stop"]', timeout=20000)
-        p.wait_for_selector(f'{line} [data-lg="target"]', timeout=20000)
+        p.wait_for_selector(f'{line} [data-lg="stop"]', state="attached", timeout=20000)
+        p.wait_for_selector(f'{line} [data-lg="target"]', state="attached", timeout=20000)
     boxes = p.evaluate(BOXES, line)
     for (l1, r1), (l2, r2) in zip(boxes, boxes[1:]):
         assert r1 <= l2 + 0.5, boxes
@@ -672,13 +690,13 @@ def test_r8_remove_stop_from_the_tab_s_window_its_oid_alone_the_line_then_set_st
     p = _held(stack, browser)
     sl = _oid_of(stack, "sl")
     line = _surface(p, stack, "tab")
-    p.click(f'{line} [data-lg="move_stop"]')
+    _lg(p, line, "move_stop")
     p.wait_for_selector(".pm .prm")
     assert p.inner_text(".pm .prm") == "Remove stop"
     p.click(".pm .prm")
     _toast(p, "Stop removed")
     assert _cancelled(stack) == [(1, sl)] and [x["action"]["type"] for x in stack.hl.sent] == ["cancel"]
-    p.wait_for_selector(f'{line} [data-lg="stop"]', timeout=20000)
+    p.wait_for_selector(f'{line} [data-lg="stop"]', state="attached", timeout=20000)
 
 
 def test_under_r7_the_stop_s_window_has_no_remove_and_remove_target_from_portfolio(stack, browser, r7):
@@ -687,13 +705,13 @@ def test_under_r7_the_stop_s_window_has_no_remove_and_remove_target_from_portfol
     p = _held(stack, browser)
     tp = _oid_of(stack, "tp")
     line = _surface(p, stack, "portfolio")
-    p.click(f'{line} [data-lg="move_stop"]')
+    _lg(p, line, "move_stop")
     p.wait_for_selector(".pm .pin")
     assert p.query_selector(".pm .prm") is None
     p.keyboard.press("Escape")
     p.wait_for_selector(".pm", state="detached")
     line = _surface(p, stack, "portfolio")
-    p.click(f'{line} [data-lg="move_target"]')
+    _lg(p, line, "move_target")
     p.wait_for_selector(".pm .prm")
     assert p.inner_text(".pm .prm") == "Remove Target"
     p.click(".pm .prm")
@@ -725,8 +743,8 @@ def test_r8_move_stop_of_a_position_opened_elsewhere_from_its_line_its_loss_show
     line = _surface(p, stack, "portfolio")
     p.reload()
     line = _surface(p, stack, "portfolio")
-    p.wait_for_selector(f'{line} [data-lg="move_stop"]', timeout=20000)
-    p.click(f'{line} [data-lg="move_stop"]')
+    p.wait_for_selector(f'{line} [data-lg="move_stop"]', state="attached", timeout=20000)
+    _lg(p, line, "move_stop")
     p.fill(".pm .pin", "8")
     p.wait_for_function("document.querySelector('.pm .pat').textContent.indexOf('At the stop') >= 0", timeout=5000)
     p.click(".pm .pmt .pgo")

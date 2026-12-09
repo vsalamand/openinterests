@@ -26,7 +26,8 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 def _line(html: str, coin: str) -> str:
     """The line of `coin` in a tab or a list, its own markup only."""
     start = html.index(f'data-coin="{coin}"')
-    nxt = [i for i in (html.find('<div class="apr"', start), html.find('<div class="apc"', start)) if i > 0]
+    nxt = [i for i in (html.find('<div class="apr"', start), html.find('<div class="apc"', start),
+                       html.find('<div class="pcmp"', start)) if i > 0]
     return html[start:min(nxt)] if nxt else html[start:]
 
 

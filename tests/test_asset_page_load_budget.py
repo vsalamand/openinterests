@@ -58,7 +58,19 @@ BUDGET = {
     #: its orders on Hyperliquid's dex and xyz in the round it already makes, `relay.account_read`)
     #: RAISED BY THE REVIEW OF 590B804D: 631,509 (+59) — a gesture's end not drawn in time blurs its surfaces again (the
     #: state before it never shown sharp); an account not read outside a gesture stays as it stood (C18); no request added
-    "bytes": 631_509,
+    #: RAISED BY FRAMING 90, C24 TO C26: 631,880 (+371) — `lwc.js` 360,363 (a pane the market has not, never drawn
+    #: whatever was kept on; the candles' height kept with panes open); the page the same (the right column's tabs are
+    #: style only); no request added (9), the chart drawn in 49 ms against 48 (median of ten loads, this scene)
+    #: RAISED BY THE REVIEW OF BD317F9C: 632,151 (+271) — the page 132,871 (the right column's wrapper, the empty tabs'
+    #: words, +113), `lwc.js` 360,521 (the panes filling the frame, +158); no request added (9)
+    #: RAISED BY THE REVIEW OF 7F424033: 632,372 (+221) — the page 133,092 (the tabs' counts in the column's width, the
+    #: closed trade's row shown brought into view, +221); no request added (9)
+    #: RAISED BY FRAMING 90, C26, THE ROWS' GESTURES (Vincent, 2026-12-09): 633,201 (+829) — `oi.js` 130,176 (a row of the
+    #: right column read as a line, its menu's levels and style, +444), `lwc.js` 360,906 (a failed chart's frame removed
+    #: before the next, +385); no request added (9)
+    #: RAISED BY MAIN a8b1d4ff (#1677, « Sign out » never reloads the page it leaves): 633,417 (+216) — `oi.js`, the
+    #: session channel's own word ignored; no request added (9)
+    "bytes": 633_417,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
