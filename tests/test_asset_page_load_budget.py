@@ -65,7 +65,10 @@ BUDGET = {
     #: words, +113), `lwc.js` 360,521 (the panes filling the frame, +158); no request added (9)
     #: RAISED BY THE REVIEW OF 7F424033: 632,372 (+221) — the page 133,092 (the tabs' counts in the column's width, the
     #: closed trade's row shown brought into view, +221); no request added (9)
-    "bytes": 632_372,
+    #: RAISED BY FRAMING 90, C26, THE ROWS' GESTURES (Vincent, 2026-12-09): 633,201 (+829) — `oi.js` 130,176 (a row of the
+    #: right column read as a line, its menu's levels and style, +444), `lwc.js` 360,906 (a failed chart's frame removed
+    #: before the next, +385); no request added (9)
+    "bytes": 633_201,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
