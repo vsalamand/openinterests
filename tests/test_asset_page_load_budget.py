@@ -61,7 +61,9 @@ BUDGET = {
     #: RAISED BY FRAMING 90, C24 TO C26: 631,880 (+371) — `lwc.js` 360,363 (a pane the market has not, never drawn
     #: whatever was kept on; the candles' height kept with panes open); the page the same (the right column's tabs are
     #: style only); no request added (9), the chart drawn in 49 ms against 48 (median of ten loads, this scene)
-    "bytes": 631_880,
+    #: RAISED BY THE REVIEW OF BD317F9C: 632,151 (+271) — the page 132,871 (the right column's wrapper, the empty tabs'
+    #: words, +113), `lwc.js` 360,521 (the panes filling the frame, +158); no request added (9)
+    "bytes": 632_151,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
