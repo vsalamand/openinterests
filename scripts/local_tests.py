@@ -935,7 +935,7 @@ def behind(base: str) -> str:
     pour que tu l'inclues dans les process »): the merge guard refuses a reviewed head that does not contain its base,
     so tests and reviews of such a branch are all played again after the merge of main. `origin/main` is fetched and
     required whatever `--base` names (a `--base <sha>` taken when the branch started would let an old base through,
-    Opus review of #1681); `base` is required too. A failed fetch (offline, another worktree fetching) is said and the
+    Opus review of #1682); `base` is required too. A failed fetch (offline, another worktree fetching) is said and the
     local copy compared. '' when HEAD contains them."""
     git = (*GIT, "-C", str(ROOT))
     required = [base]
@@ -958,7 +958,7 @@ def behind(base: str) -> str:
         if code != 0:
             return f"could not read changes against {b!r}: not a commit this clone has"
     #: A RECEIPT WHOSE BASE IS NOT MAIN AS IT IS NOW is refused at the merge too (the merge guard): an older
-    #: `--base <sha>` is refused here (Opus review of #1681, second pass)
+    #: `--base <sha>` is refused here (Opus review of #1682, second pass)
     if len(required) > 1 and _git("rev-parse", f"{base}^{{commit}}") != _git("rev-parse", "origin/main^{commit}"):
         return (f"--base {base} is not origin/main ({_git('rev-parse', '--short=8', 'origin/main^{commit}')}): the "
                 "merge guard requires the receipt's base to be main as it is now. Run without --base")
