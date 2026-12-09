@@ -143,8 +143,22 @@ def test_at_1280_by_680_the_chart_takes_488_px_under_a_one_line_header(tmp_path,
     p, errors = _open(browser, srv, s.now_ms(), 1280, 680)
     got = _layout(p)
     assert got["chart"] == 488 and got["head"] < 72 and got["column"] and got["sw"] == 1280, got
+    #: THE STAR BESIDE THE LOGO, NEVER ON IT (Vincent, 2026-12-09: « l'étoile, là, à côté du sigle. C'est trop moche »):
+    #: its drawn star 8 to 12 px from the logo, centred on it
+    gap = p.evaluate("(() => { const s = document.querySelector('.dh.pf .wstar svg').getBoundingClientRect(),"
+                     " l = document.querySelector('.dh.pf .hrow .logo').getBoundingClientRect();"
+                     " return [l.left - s.right, (s.top + s.bottom - l.top - l.bottom) / 2]; })()")
+    assert 8 <= gap[0] <= 12 and abs(gap[1]) <= 1, gap
     p.click(".kfold")
     assert p.locator(".dh.pf .kst > div").nth(1).is_visible()
+    #: UNFOLDED, EACH FIGURE ITS LABEL OVER ITS VALUE, THE CHEVRON KEPT ON THE ASSET'S LINE (Vincent, 2026-12-09: « si je
+    #: déplie le haut, les informations au-dessus du market, c'est trop moche »: « 24h volume$16.7M », the chevron alone)
+    open_ = p.evaluate("(() => { const r = e => e.getBoundingClientRect(), f = r(document.querySelector('.kfold')),"
+                       " n = r(document.querySelector('.dh.pf .hrow .logo'));"
+                       " return {fold: Math.abs((f.top + f.bottom - n.top - n.bottom) / 2),"
+                       " figures: [...document.querySelectorAll('.dh.pf .kst > div:not(:first-child)')].map(d =>"
+                       " r(d.querySelector('b')).top - r(d.querySelector('em')).bottom)}; })()")
+    assert open_["fold"] <= 2 and len(open_["figures"]) == 4 and all(g >= 0 for g in open_["figures"]), open_
     assert not errors, errors
     srv.server.shutdown()
 

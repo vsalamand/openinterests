@@ -107,10 +107,10 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
     #: ITS NAME FOR THE BROWSER TAB'S TITLE, which follows the price below it (framing 88, C20, `SCRIPT`'s `tabTitle`).
     #: THE NAME IN ITS OWN SPAN, IT YIELDS BEFORE THE PRICE DOES (framing 90, lot 2, UX reviews of 7c1d3e70 and bfdb43a3:
     #: the star's width took the room between the side's pill and the price on a phone): « -USD » first, then the ticker
-    #: cut; its dex's badge always whole
+    #: cut; its dex's badge always whole, after the quote (Vincent, 2026-12-09: « le petit XYZ aussi, il va après le USD »)
     dex = f'<span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
     return (f'<div class="dh pf" data-tab="{h(tab_name(coin))}"><div class="hrow">{star(coin)}{ui.logo(coin)}<div class="nm"><div class="name">'
-            f'<span class="nmt"><span class="tk">{h(ui.short(coin))}</span>{dex}<span class="usd">-USD</span></span>{pill_}'
+            f'<span class="nmt"><span class="tk">{h(ui.short(coin))}</span><span class="usd">-USD</span>{dex}</span>{pill_}'
             f'</div></div>{stats}{fold}</div></div>')
 
 
@@ -2656,13 +2656,14 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .adock .go.nav{background:#1A1A1E;color:var(--oi-text);border:1px solid #3A3A42}
 .page.tri{max-width:none}
 .lp{display:none}
-.dh.pf{border-bottom:1px solid var(--oi-line);padding:10px 0 14px;margin-bottom:0}.dh.pf .hrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.dh.pf{border-bottom:1px solid var(--oi-line);padding:10px 0 14px;margin-bottom:0}.dh.pf .hrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px;--hg:10px}
 /* THE WATCHLIST'S STAR (framing 90, lot 2): outlined grey, filled once starred */
-.wstar{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:0 0 0 -5px;padding:0;border:0;background:none;cursor:pointer}
-.wstar svg{width:18px;height:18px;fill:none;stroke:var(--oi-sub);stroke-width:1.6;stroke-linejoin:round}
-/* THE STAR 8 PX FROM THE LOGO, as the mock-ups (the row's own gap less the star's padding) */
-.dh.pf .hrow .wstar+.logo{margin-left:-7px}
-@media (min-width:900px){.tri .dh.pf .hrow .wstar+.logo{margin-left:-15px}}
+.wstar{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:0 calc(4px - var(--hg)) 0 -4px;padding:0;border:0;
+ background:none;cursor:pointer}
+.wstar svg{width:20px;height:20px;fill:none;stroke:var(--oi-sub);stroke-width:1.6;stroke-linejoin:round}
+/* THE STAR 10 PX FROM THE LOGO, WHATEVER THE ROW'S GAP (Vincent, 2026-12-09: « l'étoile, là, à côté du sigle. C'est
+   trop moche »: on a short desktop the row's 10 px less the logo's 15 px put it against the logo): its margin the row's
+   gap `--hg` taken back */
 .wstar:hover svg{stroke:var(--oi-text)}.wstar[aria-pressed="true"] svg{fill:var(--oi-text);stroke:var(--oi-text)}
 .kst em{white-space:nowrap}
 .sigl{color:var(--oi-sub);font-size:var(--oi-fs-md);padding:8px 0 0}
@@ -2684,7 +2685,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 @media(max-width:899px){.ohlc .ohl{display:none}}
 @media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}
 .dh.pf .name{font-size:var(--oi-fs-xl);font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
-.dh.pf .name .nmt{display:flex;align-items:center;min-width:0}.dh.pf .name .nmt>*{flex:none}.dh.pf .name .nmt .dex{margin:0 8px}
+.dh.pf .name .nmt{display:flex;align-items:center;min-width:0}.dh.pf .name .nmt>*{flex:none}.dh.pf .name .nmt .dex{margin-left:8px}
 @media (max-width:899px){.dh.pf .name .nmt .usd{display:none}}
 .kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
 .kst em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.kst b{font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text);white-space:nowrap}
@@ -2995,7 +2996,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .v6{padding:0 24px 40px}
  .tri .dside .tb.prep{border:0;background:none;padding:0}
  /* NEVER A FIGURE CUT AT THE COLUMN'S EDGE (UX-I2 visual review): the figures wrap under the name, never scroll */
- .dh.pf .hrow{flex-wrap:wrap;gap:10px 14px}
+ .dh.pf .hrow{flex-wrap:wrap;gap:10px 14px;--hg:14px}
  .dh.pf .hrow .logo{flex:none}.kst{flex-wrap:wrap;gap:8px 22px}.kst div{flex:none}
 }
 @media (min-width:1180px){
@@ -3006,7 +3007,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .lp .cdsc{white-space:normal}
  .tri .chartbox{height:540px}
  /* THE NARROW CENTRE OF THREE COLUMNS: the figures under the name, the Mark beside two rows of the four others */
- .dh.pf .hrow{gap:12px 14px}
+ .dh.pf .hrow{gap:12px 14px;--hg:14px}
  .kst{display:grid;grid-template-columns:repeat(3,max-content);gap:8px 28px;flex-basis:100%;align-items:end}
  .kst>div:first-child{grid-row:span 2;align-self:center}.kst .kmd{grid-column:2/4}
 }
@@ -3107,7 +3108,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .v6 .dpos .btabs{position:sticky;top:0;z-index:2;margin-top:0;background:var(--oi-bg)}
  .tri .v6 .dpos .bpanel{padding-top:0}.tri .v6 .dpos .btabs button{padding:11px 0 9px}
  /* THE HEADER ON ONE LINE (Hyperliquid's, Rialto's): the asset, its Mark, its four facts */
- .tri .dh.pf{padding:10px 0}.tri .dh.pf .hrow{flex-wrap:nowrap;gap:12px 18px}.tri .dh.pf .hrow .logo{width:32px;height:32px}
+ .tri .dh.pf{padding:10px 0}.tri .dh.pf .hrow{flex-wrap:nowrap;gap:12px 18px;--hg:18px}.tri .dh.pf .hrow .logo{width:32px;height:32px}
  .tri .dh.pf .name{font-size:var(--oi-fs-lg)}
  .tri .dh.pf .kst{display:flex;flex-wrap:wrap;flex:1;min-width:0;flex-basis:auto;gap:4px 16px;align-items:flex-end}
  .tri .dh.pf .kst em{font-size:var(--oi-fs-xs)}
@@ -3180,7 +3181,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .dh.kopen .kfold svg{transform:rotate(180deg)}
 @media (max-width:899px),(min-width:900px) and (max-height:759px){
  .kfold{display:inline-flex;align-items:center;justify-content:center}
- .tri .dh.pf .hrow{flex-wrap:nowrap;align-items:center;gap:10px}
+ .tri .dh.pf .hrow{flex-wrap:nowrap;align-items:center;gap:10px;--hg:10px}
  .tri .dh.pf .kst{display:flex;flex:1;justify-content:flex-end;min-width:0;gap:4px 16px;grid-template-columns:none}
  .tri .dh.pf .kst>div:not(:first-child){display:none}.tri .dh.pf .kst>div:first-child em{display:none}
  .tri .dh.pf .kst>div:first-child{grid-row:auto}
@@ -3192,8 +3193,13 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .dh.pf .name .nmt .tk{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
  .tri .dh.pf .kst{margin-left:20px;flex:1 0 auto}
  .tri .dh.pf.kopen .kst{margin-left:0}
- .tri .dh.pf.kopen .hrow{flex-wrap:wrap}.tri .dh.pf.kopen .kst{flex-basis:100%;flex-wrap:wrap;justify-content:flex-start}
- .tri .dh.pf.kopen .kst>div:not(:first-child){display:block}
+ /* UNFOLDED, THE ASSET'S LINE KEPT AS IT WAS, ITS FOUR FIGURES ON THE LINE UNDER IT, each label over its value
+    (Vincent, 2026-12-09: « si je déplie le haut […] c'est trop moche »: label and value were run together, the chevron
+    alone on a third line) */
+ .tri .dh.pf.kopen .hrow{flex-wrap:wrap;row-gap:12px}.tri .dh.pf.kopen .kst{display:contents}
+ .tri .dh.pf.kopen .kst>div:first-child{margin-left:auto}
+ .tri .dh.pf.kopen .hrow::after{content:"";order:2;flex-basis:100%;height:0}
+ .tri .dh.pf.kopen .kst>div:not(:first-child){display:flex;order:3;margin-right:14px}
 }
 /* ON A PHONE THE HEADER STAYS AT THE TOP (the mock-up `pdata`): out of the chart's box, so that it holds over the whole page */
 @media (max-width:899px){
