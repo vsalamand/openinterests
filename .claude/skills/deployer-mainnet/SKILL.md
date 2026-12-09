@@ -1,12 +1,13 @@
 ---
 name: deployer-mainnet
 disable-model-invocation: true
-description: "Installer ou remplacer un commit de main sur la machine Mainnet d'OpenInterests dont la preuve complète est verte : sa fiche déposée, deploy/mainnet-swap.sh (fermer le commerce, remplacer, porter le commit du GO, rouvrir, contrôler) ou deploy/mainnet-env.sh apply, contrôles. Le geste de l'agent depuis le 2026-11-28 ; invocable à la main par Vincent."
+description: "Installer ou remplacer un commit de main sur la machine Mainnet d'OpenInterests prouvé selon le risque (preuve complète verte, ou fiche locale de scripts/deliver.py) : sa fiche déposée, deploy/mainnet-swap.sh (fermer le commerce, remplacer, porter le commit du GO, rouvrir, contrôler) ou deploy/mainnet-env.sh apply, contrôles. Le geste de l'agent depuis le 2026-11-28 ; invocable à la main par Vincent."
 ---
 
 # Déployer sur Mainnet
 
-Installer sur Mainnet un commit de `main` dont la preuve complète est verte est le geste de l'agent (Vincent,
+Installer sur Mainnet un commit de `main` prouvé selon le risque (preuve complète verte, ou fiche locale de
+`scripts/deliver.py` si tout le diff depuis le commit servi est listé sans capital) est le geste de l'agent (Vincent,
 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») ; le résumé du jour le dit.
 Les commandes SSH vers la machine Mainnet ne demandent plus de clic : les règles du mode automatique
 (`.claude/auto-mode.json`) laissent passer lectures et installation d'un commit de `main` ; `scripts/mainnet_guard.py`

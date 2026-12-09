@@ -29,8 +29,7 @@ Une entrée manquante arrête le checkpoint. On ne la déduit pas.
 - modifier le code ou le plan ;
 - improviser un scénario qui n'est pas déclaré ;
 - charger une clé **avant** le GO ;
-- poursuivre sur `UNKNOWN` — `UNKNOWN` n'est jamais `FLAT` ;
-- présenter le testnet comme MVP 0.
+- poursuivre sur `UNKNOWN` — `UNKNOWN` n'est jamais `FLAT`.
 
 ## Sortie
 

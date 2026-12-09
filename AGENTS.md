@@ -23,7 +23,9 @@ yet: rebase it on `main`, or merge `main` into it.
   files concerned run by its plan, each said with why). It runs the tests concerned on four processes at most, at low
   priority, and, green, stamps the tree under `~/.cache/openinterests/local-green/`: only a stamped tree is pushed.
 - No GitHub Actions job tests a push or a pull request (`backup.yml` runs daily, `envsync.yml` on a push of
-  `deploy/.envsync`; the rest waits for a dispatch). A red test is made deterministic and fixed, not run again.
+  `deploy/.envsync`, the full proof `browser-nightly.yml` every Monday on `main` and on a Mainnet candidate's merge
+  commit when `scripts/deliver.py` dispatches it; the rest waits for a dispatch). A red test is made deterministic and
+  fixed, not run again.
 - A real Testnet trial is for effects observable at the exchange: combine the gestures on one position and check the
   clean-up once, at the end (`.claude/skills/deployer-testnet/SKILL.md`).
 

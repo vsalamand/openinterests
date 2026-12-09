@@ -11,7 +11,7 @@ annoncées (« jamais », « toujours », « refusé »).
 
 Pour chaque garantie, cherche une situation réaliste qui l'invalide : un échec à mi-chemin, une opération partielle, un
 état qui change pendant l'action, un repli, une erreur humaine ordinaire. Un agent qui contournerait délibérément ses
-garde-fous côté client est une limite déjà écrite (CLAUDE.md) : ne le relève pas.
+garde-fous côté client est une limite déjà écrite (`AGENTS.md`, « Budget and limits ») : ne le relève pas.
 
 Pour chaque constat : la garantie visée, le fichier et la ligne, le scénario concret pas à pas, la conséquence.
 Ignore le style. Aucun correctif proposé. S'il n'y a rien de réaliste, dis « aucun constat ».
