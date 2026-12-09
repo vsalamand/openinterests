@@ -102,6 +102,7 @@ def test_the_browser_tests_of_the_concerned_files_run_after_the_others(monkeypat
     monkeypatch.setattr(lt, "tree", lambda root=lt.ROOT: None)
     monkeypatch.setattr(lt, "preflight", lambda: {})            # the environment read before any test, doubled
     monkeypatch.setattr(lt, "graph_of", lambda: None)
+    monkeypatch.setattr(lt, "behind", lambda base: "")             # the branch contains its base, read without git
     monkeypatch.setattr(lt.subprocess, "run", lambda cmd, **k: ran.append(cmd) or subprocess.CompletedProcess(cmd, 0))
     assert lt.main([]) == 0
     marks = {c[len(c) - 1 - c[::-1].index("-m") + 1]: [f for f in c if f.startswith("tests/")] for c in ran}
