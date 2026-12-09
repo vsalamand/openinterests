@@ -114,8 +114,12 @@ def _connect(p, rdns="io.oi.fake"):
 
 
 def _signed_in(p, address):
+    #: THE PAGE LOADED AGAIN AFTER THE SIGN-IN, NOT THE ONE IT LEAVES (full proof of ff478203, run 48302246062): the
+    #: verify masks the page (`oi-closed`) and replaces it; a chip read on the page being left let the next « Sign out »
+    #: start a navigation that the pending reload aborted (ERR_ABORTED) — the new page is the one unmasked
     p.wait_for_function("a => { const c = document.querySelector('.top .achip'); return c && !c.hasAttribute('data-oi-connect')"
-                        " && c.textContent.indexOf(a) >= 0; }", arg=address[:6], timeout=10000)
+                        " && c.textContent.indexOf(a) >= 0"
+                        " && !document.documentElement.classList.contains('oi-closed'); }", arg=address[:6], timeout=10000)
     assert _me(p) == address.lower()
 
 
