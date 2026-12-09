@@ -294,8 +294,12 @@ def test_on_a_laptop_the_trade_the_journal_opened_is_in_view(tmp_path, sdk_types
     p = browser.new_page(viewport={"width": 1280, "height": 800})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url() + f"?closed={at}")
-    box = p.locator(".ptab .td.sel").first.bounding_box()
-    assert 0 <= box["y"] <= 800 - box["height"]
+    #: THE ROW SHOWN, the right column's on a computer (framing 90, C26, second review of 7f424033): in view inside its
+    #: column's scroll and in the window
+    row = p.locator('.bpanel[data-panel="History"] .crow[aria-current]')
+    row.wait_for(state="visible")
+    box, col = row.bounding_box(), p.locator(".dright").bounding_box()
+    assert max(0, col["y"]) <= box["y"] <= min(800, col["y"] + col["height"]) - box["height"]
     srv.server.shutdown()
 
 

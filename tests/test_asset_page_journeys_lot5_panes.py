@@ -100,9 +100,11 @@ def test_a_tile_opens_its_pane_at_the_chart_s_unit_which_follows_a_change_of_uni
     price = p.evaluate(f"{C}.panes()[0].getHeight()")
     p.click('.mdin .mdc[data-t="pos"]')
     _drawn(p, "oi")
-    #: THE PANE ADDS ITS HEIGHT UNDER THE PRICE, WHICH KEEPS ITS OWN (v9b, v8c C8: 104 px alone; the page grows)
+    #: ON A COMPUTER'S TERMINAL THE FRAME KEEPS ITS HEIGHT (framing 90, C26, mock-ups `asset-nvda-*-after.png`, in place
+    #: of v9b's « the page grows »): the pane takes its room from the price, never an empty band nor a longer page
     p.wait_for_function(f"() => {C}.panes().length === 2 && {C}.panes()[1].getHeight() >= 80", timeout=5_000)
-    assert abs(p.evaluate(f"{C}.panes()[0].getHeight()") - price) <= 2, (price, p.evaluate(f"{C}.panes()[0].getHeight()"))
+    both = p.evaluate(f"{C}.panes().map(x => x.getHeight())")
+    assert abs(sum(both) - price) <= 2 and both[0] < price, (price, both)
     first = p.evaluate(f"{C}.oiSeries.data()[0].time")
     assert p.oi_asked[-1] == ("4h", first * 1000)
     assert p.get_attribute('.mdin .mdc[data-t="pos"]', "aria-pressed") == "true"
