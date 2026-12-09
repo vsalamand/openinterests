@@ -698,6 +698,22 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .pm .prm{display:block;margin:8px 2px 0 auto;padding:0;background:none;border:0;color:var(--oi-sub);cursor:pointer;
  font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
+/* IN THE ASSET PAGE'S RIGHT COLUMN, TWO LINES A ROW (framing 90, C26, mock-ups `asset-*-after.png`; `account_bar.compact`,
+   `asset_page.crow`): each a link to its asset, the table and the phone's cards not shown there */
+.pcmp{display:none}
+@media (min-width:900px){
+ .tri .v6 .dpos .ptab,.tri .v6 .dpos .ptabm,.tri .v6 .dpos .apos{display:none}
+ .tri .v6 .dpos .pcmp{display:block;padding:0 0 12px}
+ .crow{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px solid var(--oi-line);color:var(--oi-text);
+  text-decoration:none;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums}
+ .crow:hover,.crow[aria-current]{background:var(--oi-raise)}
+ .crow .c1,.crow .c2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0}
+ .crow .c1>span,.crow .c2>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .crow .c1>b,.crow .c2>span:last-child{flex:none;white-space:nowrap;font-weight:500}
+ .crow .c2{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+ .crow b.pos{color:var(--oi-up)}.crow b.neg{color:var(--oi-down)}.crow b.mute{color:var(--oi-sub)}
+ .crow [data-r]:not(:empty)::before{content:" · "}.crow .dex{margin-left:4px}
+}
 /* ITS COLUMNS ONE GRID FOR EVERY LINE AND THE HEADER (subgrid), NONE NARROWER THAN ITS CONTENT (the built screens of lots 3
    and 4: « 1.91 AVAX$10.500 », the Target's button under « Reduce »); « asset · side » on one line, the titles on one
    line — the mockup's line (`mockup-1280-positions.png`): its leverage and its prices' pencil left to the position's

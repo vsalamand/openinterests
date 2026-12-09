@@ -217,7 +217,43 @@ def tab(fig: dict) -> str:
                   f'<span class="td" data-l="Stop">{_stop(p)}</span>'
                   f'<span class="td" data-l="Target">{_target(p)}</span>'
                   f'<span class="td lga">{_acts(p)}</span></div>')
-    return f'<div class="apos"><div class="aph">{head}</div>{cells}</div>'
+    return f'<div class="apos"><div class="aph">{head}</div>{cells}</div>' + compact(fig)
+
+
+def _risk(p: dict) -> "D | None":
+    """The position's risk to its stop in dollars, its R's unit; None without a stop."""
+    if p.get("stop") is None or p.get("entry") is None:
+        return None
+    r = abs(D(str(p["entry"])) - D(str(p["stop"]))) * abs(D(str(p["size"])))
+    return r if r > 0 else None
+
+
+def compact(fig: dict) -> str:
+    """THE ACCOUNT'S POSITIONS IN THE RIGHT COLUMN (framing 90, C26, mock-ups `asset-*-after.png`): two lines each, a link
+    to its asset — the asset, its side and size, its P&L and R (its ROE without a stop) right; its entry → the price, its
+    liquidation price right —, following the price as the table's (`_live`); the gestures on its asset's page."""
+    from .asset_page import compact as box, crow
+    net, rows = fig.get("net", "test"), ""
+    for p in fig.get("positions") or []:
+        k = _risk(p)
+        live = _live(p, net) + (f' data-risk="{ui.h(k)}"' if k is not None else "") + f' data-coin="{ui.h(p["coin"])}"'
+        if p["pnl"] is None:
+            figure, tone = "—", ""
+        else:
+            tail = (f'<span data-r>{ui.h(_r_text(p["pnl"] / k))}</span>' if k is not None else
+                    f' · <span data-pct>{ui.h(ui.signed_pct(p["roe"] * 100))}</span>'
+                    if p["roe"] is not None else "")
+            figure, tone = f'<span data-pnl>{_usd(p["pnl"], sign=True)}</span>{tail}', _tone(p["pnl"])
+        rows += crow(ui.asset_href(p["coin"]),
+                     f'{ui.name(p["coin"])} · {"Long" if p["long"] else "Short"} {ui.h(_qty(abs(D(str(p["size"])))))}',
+                     figure, f'{_px(p["entry"])} → <span data-px>{_px(p["mark"])}</span>', f'Liq. {_px(p["liq"])}',
+                     tone=tone, attrs=live)
+    return box(rows)
+
+
+def _r_text(x: D) -> str:
+    """« +0.9R », « −0.3R », as the live script writes it (`ui.LIVE_JS`, `held`)."""
+    return ("+" if x > 0 else "−" if x < 0 else "") + f"{abs(x):.1f}R"
 
 
 def _line(coin: str, long: bool, net: str, live: str, figure: str, mark: str) -> str:

@@ -491,12 +491,14 @@ function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phon
   //: the price's own height, read with no pane under it (the frame's, kept while panes are open)
   if (!el.oiH0 || !n || ph) { el.style.height = ""; el.style.minHeight = ""; if (page) page.classList.remove("oipg"); el.oiH0 = el.clientHeight || 0; }
   //: PANES OPEN, THE CANDLES KEEP THE HEIGHT THEY HAD BEFORE THE TABS LEFT FOR THE RIGHT COLUMN (framing 90, C26 and
-  //: the second review's finding B): the height the tabs' row took (`clamp(190px,30vh,250px)`) is not given to the
-  //: candles, so the panes stay in the first screen; with no pane the chart takes it all
+  //: the second review's finding B): the height the tabs' row took (`clamp(190px,30vh,250px)`) is not the candles';
+  //: the frame keeps its whole height, never an empty band under it, and that height is the panes' (review of bd317f9c,
+  //: I2) — each its own at least; with no pane the chart takes it all
   var term = !ph && window.matchMedia && window.matchMedia("(min-width:900px) and (min-height:760px)").matches,
       base = term && n ? Math.max(280, el.oiH0 - Math.min(250, Math.max(190, window.innerHeight * .3))) : el.oiH0;
-  var add = n * oiP5H(n), price = base - 29;
-  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? (base + add + Math.max(0, add - price)) + "px" : "";
+  var add = n * oiP5H(n), price = base - 29, tall = base + add + Math.max(0, add - price);
+  c.oiP5Hx = term && n ? Math.max(oiP5H(n), Math.floor((Math.max(el.oiH0, tall) - tall + add) / n)) : 0;
+  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? Math.max(term ? el.oiH0 : 0, tall) + "px" : "";
   if (page) page.classList.toggle("oipg", !ph && n > 0);
   //: AND AGAIN AT EACH SIZE THE CHART TAKES (the library spreads a new height over every pane): the panes keep theirs
   if (!c.oiPRO && window.ResizeObserver) { c.oiPRO = new ResizeObserver(function () { requestAnimationFrame(function () { oiP5Hp(c); }); });
@@ -505,7 +507,7 @@ function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phon
 function oiP5Hp(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), ps;
   if ((window.oiCharts || []).indexOf(c) < 0) { if (c.oiPRO) c.oiPRO.disconnect(); return; }
   try { ps = c.panes(); } catch (e) { return; }
-  var hp = ph ? 100 : oiP5H(n) - 1;
+  var hp = ph ? 100 : (c.oiP5Hx || oiP5H(n)) - 1;
   //: THE LIBRARY SHARES THE HEIGHT BY STRETCH FACTORS: the price the rest, each pane its own
   var all = ps.reduce(function (a, x) { return a + x.getHeight(); }, 0), i;
   if (ps.length > 1 && ps.some(function (x, j) { return j && Math.abs(x.getHeight() - hp) > 1; })) {
