@@ -68,7 +68,9 @@ BUDGET = {
     #: RAISED BY FRAMING 90, C26, THE ROWS' GESTURES (Vincent, 2026-12-09): 633,201 (+829) — `oi.js` 130,176 (a row of the
     #: right column read as a line, its menu's levels and style, +444), `lwc.js` 360,906 (a failed chart's frame removed
     #: before the next, +385); no request added (9)
-    "bytes": 633_201,
+    #: RAISED BY MAIN a8b1d4ff (#1677, « Sign out » never reloads the page it leaves): 633,417 (+216) — `oi.js`, the
+    #: session channel's own word ignored; no request added (9)
+    "bytes": 633_417,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
