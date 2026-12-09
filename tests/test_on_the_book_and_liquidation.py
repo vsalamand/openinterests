@@ -114,3 +114,21 @@ def test_portfolio_s_pill_says_a_state_never_on_the_book(state, word):
     html = trades.orders_section([_order(state)])
     m = re.search(r'<span class="pill tag opill">([^<]*)</span>', html)
     assert (m.group(1) if m else None) == word, html
+
+
+# -- the position card follows its own network's price ------------------------------------------------------------
+
+@pytest.mark.parametrize("net,tag", [("testnet", "test"), ("mainnet", "main")])
+def test_the_position_card_s_live_pnl_follows_the_circuit_s_network(monkeypatch, net, tag):
+    """Vincent, 2026-12-09, on a Mainnet xyz:MSTR long at its entry: the card said +$541.75 · +26.7R · +1136.4% while
+    the Positions tab said $0.00 — the card was tagged Testnet, so the browser priced it at Testnet's xyz:MSTR (150.175
+    against Mainnet's 70.29). The card's live P&L reads the circuit's own network, as the trade page's card does."""
+    monkeypatch.setenv("OI_NETWORK", net)
+    head = re.search(r'<div class="tb prep sumr"[^>]*>', _card(10, "8.5")).group(0)
+    assert f'data-net="{tag}"' in head and 'data-kind="held"' in head
+    #: the desktop Position tab under the chart, the same figures live
+    state = {"coin": "AVAX", "held": {"rows": [["P&L", "+$1.00", "", "", ""]],
+                                      "held": {"entry": "10", "size": "1", "value": "11", "liq": "8.5", "risk": "1"},
+                                      "block": {"leverage": 10, "stop": "9", "target": "12", "mark": "11"}}}
+    held = re.findall(r'data-net="(\w+)"[^>]*data-kind="held"', asset_page.position_tab(state))
+    assert held and set(held) == {tag}
