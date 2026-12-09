@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "05c96171659fe6479c29befef6f562dd58cbe8beae918373396d1fd1fdc59b49",
-  "asset-empty": "05c96171659fe6479c29befef6f562dd58cbe8beae918373396d1fd1fdc59b49",
-  "asset-history": "c9426e885bb74bd6c5d0916af643897a94502e5106dab1a689f52ca00fdaaacb",
-  "asset-order-on-the-book": "e97c14b853b925f18afe76abeeaddf344bfd3105f2476124fd86ab0c531f9cd4",
-  "asset-position": "6a34699f84333a8df849fc4cfd5bb1120f2c8f9c193bf6635567a63944019828",
-  "asset-prepared": "05c96171659fe6479c29befef6f562dd58cbe8beae918373396d1fd1fdc59b49",
-  "asset-signal-ready": "e9676b5ed4856b13aeb2680fcd11110a8653171847594de5f348da06b063db74",
-  "asset-signal-watching": "a0515004a922abd9dcd1fbd062abc6787f5149359a9d9a8ee66e36b044366666"
+  "asset-confirm": "c8ac108cf8e7616b7ac7cacaaefff0bb6b73d95aa966bcdb107644ce1d443c81",
+  "asset-empty": "c8ac108cf8e7616b7ac7cacaaefff0bb6b73d95aa966bcdb107644ce1d443c81",
+  "asset-history": "fcee3514dd12e3b1b1d6b4533d68957af79bfb8a7ac0170419236dd166548906",
+  "asset-order-on-the-book": "4f7dd8a68c3bc70348e7830d3f2400fb1544624dfa0ffb9256654f3599a96707",
+  "asset-position": "7c19fcc0d57f9338c6119d153046305bc1d7e8481542b752c9bd3f48ef1e524e",
+  "asset-prepared": "c8ac108cf8e7616b7ac7cacaaefff0bb6b73d95aa966bcdb107644ce1d443c81",
+  "asset-signal-ready": "f3dedde1a1b876d6dbf5b7704f653dff55df723d50ca2bc8ba3123044a4adbc2",
+  "asset-signal-watching": "da8a96ef8bfdcbc74ab63a90ac793b74c0ecc420af35f221240703183e716836"
  },
  "validated": {
   "by": "Vincent",
@@ -979,8 +979,8 @@
    "asset-signal-ready",
    "asset-signal-watching"
   ],
-  "from": "framing and mock-ups of openinterests-reviews 90-home-watchlist (lot 2: the star left of the logo, the watchlist kept in the account; the name cut before the price on a phone, reviews of 7c1d3e70)",
-  "head": "94acc71c",
+  "from": "framing and mock-ups of openinterests-reviews 90-home-watchlist (lot 2: the star left of the logo, the watchlist kept in the account; on a phone « -USD » yields first, the ticker whole, reviews of 7c1d3e70 and bfdb43a3)",
+  "head": "2b9861de",
   "status": "validated by Vincent, 2026-12-09"
  }
 }
