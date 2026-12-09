@@ -73,7 +73,13 @@ BUDGET = {
     #: RAISED BY FRAMING 90, LOT 2, THE WATCHLIST'S STAR (Vincent, 2026-12-09): 635,847 (+2,430) — the page 135,444 (the
     #: star left of the logo, its style and its tap written to the account's list; on a phone « -USD » yielding first,
     #: then the ticker cut); no request added (9: the list is read with the account's view the page already makes)
-    "bytes": 635_847,
+    #: RAISED BY FRAMING 90, LOT 4, THE NEW HOME (#1683, full proof 48357072833): 635,859 (+12) — `oi.js`, the Home's
+    #: watchlist key dropped at session end with the others; no request added (9)
+    #: RAISED BY THE LONG / SHORT TOOL AS TRADINGVIEW'S (Vincent, 2026-12-09: « copier exactement les comportements de
+    #: TradingView »): 638,338 (+2,479) — `lwc.js`, the tool anchored in time, its coloured labels and its Open PnL
+    #: following the price, the zoom kept across a change of unit, a kept unit drawn at once then read again; the page,
+    #: the dex's badge after « -USD », the star's spacing and the unfolded header; no request added (9)
+    "bytes": 638_338,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the

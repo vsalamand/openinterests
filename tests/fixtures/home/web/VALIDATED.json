@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "1621cffc743153f3a09dd14f93048e061e0ca30df0afba4c7cc2aaf9a7773a2f",
-  "home-one": "ea371eb783e5efb972dce695ce4f109cd1c6c987174956009587285d81aa7baf",
-  "home-out": "f6e842b84edd304faa23f5b24a26c5a80b18caa026d3bbd47cd5566e365ba57c",
-  "home-several": "5603d2bfcabc82fb9df9b644b3b7a8efb92e65412e99ca0d54ef3f0272882036",
-  "home-stale": "d8e51e5c6d3c1bc0ab2683a32e860545272cf8f8ac1441ed489b69e3b72da209",
-  "home-watching": "abd254493bc2b5487b2d0c373cf9538d650525d8dfd9736479d779d55d2c9769"
+  "home-none": "6eec338eddf0e9ce2ff95a999701201435ba4579d9a2aea6862771b7d8bc41f5",
+  "home-one": "ab3ec10853d739ef37eeb628f9a4fc87c6356bf1f979c451d3e0d841f360e864",
+  "home-out": "c323804e953e71f5b6c896a46991b3aedfcf96d8431c9e965f7b8cfca4c009dc",
+  "home-several": "0c02fdc781102d1e3b9163cd3dbc3f17e824e8952356813b57457462ecd0fc26",
+  "home-stale": "c323804e953e71f5b6c896a46991b3aedfcf96d8431c9e965f7b8cfca4c009dc",
+  "home-watching": "6dea4e1223d6ba221c1ea8cea452c8f133d1497420e731a85bbd6f5568f64adc"
  },
  "validated": {
   "by": "Vincent",
@@ -77,5 +77,37 @@
   "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
   "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
+ },
+ "90-lot4-home": {
+  "at": "2026-12-09",
+  "by": "Vincent",
+  "words": "« OK, c'est tout bon pour moi. »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "framing 90, mock-ups v9; review fixes of 40fbaabd",
+  "head": "4dfd01bd",
+  "status": "validated by Vincent, 2026-12-09"
+ },
+ "90-lot5-home": {
+  "at": "2026-12-09",
+  "by": "Vincent",
+  "words": "« Quelque chose comme ça, mais il faudrait essayer de trouver quand même une solution pour récupérer les données d'août à novembre, puisque là, ça fait quand même bizarre. Sinon, OK, c'est bon. Ami, on pourra se pencher dessus plus tard. »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "framing 90 lot 5, the Home's open interest history, https://claude.ai/artifact/TnJNpAd7vr7CLAjUuMhUiP",
+  "head": "ac22a29808c3703982ba710d6441c0d193e83ee9",
+  "status": "validated by Vincent, 2026-12-09"
  }
 }

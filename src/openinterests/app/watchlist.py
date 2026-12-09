@@ -51,6 +51,42 @@ def load(root) -> dict:
     return {"coins": coins, "v": v}
 
 
+def period(root) -> str:
+    """THE WATCHLIST'S PERIOD AS KEPT (`set_tf`), 24h until chosen or when it no longer reads."""
+    from openinterests.account import profile
+    try:
+        return _tf(profile._doc(root) or {})
+    except (ValueError, TypeError, AttributeError, OSError):
+        return DEFAULT_TF
+
+
+#: THE WATCHLIST'S OWN PERIOD (framing 90, lot 4; Vincent, 2026-12-09: « je pense qu'il en faut un pour chacun. Pour
+#: Watchlist et un pour Market »): one of Markets' four, kept with the list — 24h until chosen
+TIMEFRAMES = ("1h", "4h", "24h", "7d")
+DEFAULT_TF = "24h"
+
+
+def _tf(doc) -> str:
+    w = doc.get(KEY) if isinstance(doc, dict) else None
+    tf = w.get("tf") if isinstance(w, dict) else None
+    return tf if tf in TIMEFRAMES else DEFAULT_TF
+
+
+def set_tf(root, tf: str) -> dict:
+    """THE WATCHLIST'S PERIOD CHOSEN (the Home's menu): written beside the list under the profile's lock, the list and its
+    version untouched — a period is no change of the list, a star built on it is never refused for it; a profile that is
+    not read, refused (`profile.Unread`), nothing written."""
+    from openinterests.account import profile
+    if tf not in TIMEFRAMES:
+        raise ValueError("a period: " + ", ".join(TIMEFRAMES))
+    with profile.locked(root):
+        whole = profile.to_write(root)
+        kept = whole.get(KEY) if isinstance(whole.get(KEY), dict) else {"coins": []}
+        if kept.get("tf") != tf:
+            profile._atomic(profile.profile_path(root), {**whole, KEY: {**kept, "tf": tf}})
+    return {**load(root), "tf": period(root)}
+
+
 def star(root, coin: str, on: bool, *, base, at_ms: int) -> dict:
     """`coin` starred (`on`) or not, the rest of the list as kept: refused (`Stale`) when built on a version (`base`) that
     is not the one kept; a star already as asked changes nothing; a profile that is not read, refused (`profile.Unread`), nothing
@@ -74,5 +110,8 @@ def star(root, coin: str, on: bool, *, base, at_ms: int) -> dict:
             raise ValueError(f"{MAX} assets at most")
         #: A VERSION ALWAYS NEWER than the one kept, two saves in the same millisecond included
         v = max(int(at_ms), int(kept or 0) + 1)
-        profile._atomic(profile.profile_path(root), {**whole, KEY: {"coins": coins, "set_at_ms": v}})
+        #: ITS PERIOD KEPT (the Home's menu, `set_tf`): a star never resets it
+        tf = _tf(whole)
+        profile._atomic(profile.profile_path(root), {**whole, KEY: {"coins": coins, "set_at_ms": v,
+                                                                     **({"tf": tf} if tf != DEFAULT_TF else {})}})
     return {"coins": coins, "v": v}

@@ -261,12 +261,96 @@ def test_the_bar_s_long_and_short_tools_draw_it_with_tradingview_s_small_labels(
     assert p.get_attribute('.tvb .ptb[data-tool="long"]', "aria-pressed") == "true"
     _set(p, "10.2", "10.1", "10.6")
     qty, mid = p.evaluate(f"{TOOL}.q.qty"), p.locator('#oichart .oiptl[data-l="m"]')
-    assert mid.inner_text() == (f"Open P&L: 0, Qty: {qty}\nRisk/Reward Ratio: 4.00" if width >= 600
+    #: TRADINGVIEW'S WORDS AND ITS OPEN PNL (Vincent, 2026-12-09: « recopie le même style, le même design »): the last
+    #: price against the Entry for the Qty
+    pnl = p.evaluate(f"(function(){{var d=document.getElementById('oichart').oiChart.oiSeries.data();"
+                     f"return ((d[d.length-1].close-10.2)*{qty}).toFixed(2);}})()")
+    assert mid.inner_text() == (f"Open PnL: {pnl}, Qty: {qty}\nRisk/reward ratio: 4.00" if width >= 600
                                 else f"Qty {qty} · RR 4.00")
     assert mid.bounding_box()["height"] <= (40 if width >= 600 else 22)
+    if width >= 600:
+        #: AND IT FOLLOWS THE PRICE (review of 6f83443b): under the Entry, red and negative
+        p.evaluate("['test', 'main'].forEach(n => document.dispatchEvent(new CustomEvent('oi-mid',"
+                   " {detail: {net: n, mids: {AVAX: '10.0'}}})))")
+        assert mid.inner_text().startswith(f"Open PnL: {(10.0 - 10.2) * float(qty):.2f},"), mid.inner_text()
+        assert p.evaluate("getComputedStyle(document.querySelector('#oichart .oiptl[data-l=\"m\"]')).backgroundColor") \
+            == "rgb(242, 54, 69)"
+    bg ="(function(k){return getComputedStyle(document.querySelector('#oichart .oiptl[data-l=\"'+k+'\"]')).backgroundColor;})"
+    assert (p.evaluate(bg + "('t')"), p.evaluate(bg + "('s')")) == ("rgb(8, 153, 129)", "rgb(242, 54, 69)")
+    #: THE ENTRY LINE NEVER UNDER THE MIDDLE LABEL (Vincent, 2026-12-09: « je ne vois même pas le prix d'entrée parce
+    #: qu'il est recouvert par la box »): on its Target's side — above the line on a long, under it on a short
+    clear = ("(function(){var c=document.getElementById('oichart').oiChart,G=c.oiTG,"
+             "m=document.querySelector('#oichart .oiptl[data-l=\"m\"]'),t=parseFloat(m.style.top);"
+             "return (" + TOOL + ".dir==='long')?G.ye-(t+m.offsetHeight):t-G.ye;})()")
+    assert p.evaluate(clear) > 0
     p.click('.tvb .ptb[data-tool="short"]')
     p.wait_for_function(f"{TOOL} && {TOOL}.dir === 'short'", timeout=10000)
+    p.wait_for_function(f"!isNaN({clear})", timeout=10000)
+    assert p.evaluate(clear) > 0
     assert [p.get_attribute(f'.tvb .ptb[data-tool="{k}"]', "aria-pressed") for k in ("long", "short")] == ["false", "true"]
+
+
+@signed_scene
+def test_the_tool_dragged_by_its_body_moves_left_in_time_its_prices_kept(stack, browser):
+    """Vincent, 2026-12-09: « je peux même pas le bouger depuis le côté gauche. J'ai à aller à droite : c'est très pénible
+    à utiliser » — the tool stayed fixed after the last candle. As TradingView's, its body dragged moves it in time
+    too: 150 px to the left, it follows, on the past candles; a straight horizontal drag keeps its three prices."""
+    p = _blank(stack, browser, 1280)
+    _tool(p, "long")
+    _set(p, "10.2", "10.1", "10.6")
+    geo = "(function(){var G=document.getElementById('oichart').oiChart.oiTG;return [G.x0,G.x1];})()"
+    x0, x1 = p.evaluate(geo)
+    r = p.locator("#oichart").bounding_box()
+    y = r["y"] + p.evaluate("document.getElementById('oichart').oiChart.oiTG.ye") - 12
+    start = r["x"] + (x0 + x1) / 2
+    p.mouse.move(start, y)
+    p.mouse.down()
+    p.mouse.move(start - 150, y, steps=6)
+    p.mouse.up()
+    p.wait_for_timeout(300)
+    nx0, nx1 = p.evaluate(geo)
+    assert x0 - nx0 > 120 and abs((nx1 - nx0) - (x1 - x0)) < 2, (x0, x1, nx0, nx1)
+    _shot(p, "tool-moved-left-1280.png")
+    assert (p.evaluate(f"{TOOL}.entry"), p.evaluate(f"{TOOL}.stop"), p.evaluate(f"{TOOL}.target")) == (10.2, 10.1, 10.6)
+
+
+@signed_scene
+def test_a_change_of_timeframe_keeps_the_chart_s_zoom_and_the_tool_at_its_time(stack, browser):
+    """Vincent, 2026-12-09, his two recordings: « à chaque fois que je passe d'une time frame à une autre, ça saute
+    complètement […] tous les boxes passent par-dessus ». As TradingView: the new unit drawn at the same zoom, its last
+    candle where the last one was; the tool at the same time, never re-placed by bars, the chart's frame never moved
+    for it."""
+    import re
+    import time
+    from tests.test_asset_page_load_budget import UNIT_MS, _candles as _hl
+    p = _blank(stack, browser, 1280)
+    now = int(time.time() * 1000)
+
+    def outside(r):
+        try:
+            req = json.loads(r.request.post_data or "").get("req")
+        except (ValueError, AttributeError):
+            req = None
+        if isinstance(req, dict) and req.get("interval") in UNIT_MS:
+            step = UNIT_MS[req["interval"]]
+            return r.fulfill(json=_hl(now // step * step + step, step))
+        return r.fulfill(status=404, body="")
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), outside)
+    _tool(p, "long")
+    C = "document.getElementById('oichart').oiChart"
+    view = (f"(function(){{var c={C},d=c.oiSeries.data(),ts=c.timeScale();return [ts.options().barSpacing,"
+            f"ts.logicalToCoordinate(d.length-1),c.oiTG?c.oiTG.x0:null,c.oiTfS];}})()")
+    bs, last, _x0, _tf = p.evaluate(view)
+    t0 = p.evaluate(f"{TOOL}.t0")
+    p.click('#oitf [data-tf="1h"]')
+    p.wait_for_function(f"(function(){{var c={C};return c&&c.oiTfS===3600&&c.oiTG&&c.oiSeries.data().length>20;}})()",
+                        timeout=10000)
+    p.wait_for_timeout(400)
+    bs1, last1, x0, _ = p.evaluate(view)
+    assert abs(bs1 - bs) < .01 and abs(last1 - last) <= 2, (bs, bs1, last, last1)
+    at = p.evaluate(f"(function(){{var c={C},d=c.oiSeries.data();for(var i=0;i<d.length;i++)"
+                    f"if(d[i].time==={t0})return c.timeScale().logicalToCoordinate(i);return null;}})()")
+    assert at is not None and abs(x0 - at) <= 1, (x0, at)
 
 
 @signed_scene
@@ -309,7 +393,7 @@ def test_a_size_the_ticket_refuses_is_said_on_the_tool_and_prepare_is_not_offere
     #: NEVER ON THE CHART (framing 88, C2, Vincent 2026-12-08: « beaucoup trop gros. Je ne vois même pas la ligne
     #: d'entrée »): TradingView's two small lines, no Qty; the refusal is the ticket's, said after Prepare
     assert why not in p.inner_text("#oichart .oipt")
-    assert p.inner_text('#oichart .oiptl[data-l="m"]') == "Open P&L: 0\nRisk/Reward Ratio: 400.00"
+    assert p.inner_text('#oichart .oiptl[data-l="m"]') == "Risk/reward ratio: 400.00"
     p.wait_for_timeout(300)
     assert not _offered(p)
     before = _draft(stack)
