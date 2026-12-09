@@ -713,6 +713,10 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
  .crow .c2{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
  .crow b.pos{color:var(--oi-up)}.crow b.neg{color:var(--oi-down)}.crow b.mute{color:var(--oi-sub)}
  .crow [data-r]:not(:empty)::before{content:" · "}.crow .dex{margin-left:4px}
+ /* A POSITION'S ROW, ITS GESTURES BEHIND ITS « ⋯ » AT ITS RIGHT (framing 74, lot 3, kept by C26): the two lines its link */
+ .crow.cpl{flex-direction:row;align-items:center;gap:8px}
+ .crow.cpl>.crl{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;color:inherit;text-decoration:none}
+ .crow.cpl .lgm>summary{width:28px;min-width:28px;min-height:28px}
 }
 /* ITS COLUMNS ONE GRID FOR EVERY LINE AND THE HEADER (subgrid), NONE NARROWER THAN ITS CONTENT (the built screens of lots 3
    and 4: « 1.91 AVAX$10.500 », the Target's button under « Reduce »); « asset · side » on one line, the titles on one
@@ -1290,7 +1294,7 @@ window.oiPfDraw=function(){if(LASTA!==undefined)pfTab(LASTA);if(UNREAD)grey(true
 function grey(on){[].forEach.call(document.querySelectorAll(SURF),function(e){
   if(on)e.setAttribute("inert","");else e.removeAttribute("inert");});}
 //: A LINE'S GESTURE STILL OFFERED: its market's line drawn, readable, its button there and not greyed
-function offered(coin,g){return [].some.call(document.querySelectorAll(".apr[data-coin],.apc[data-coin]"),function(L){
+function offered(coin,g){return [].some.call(document.querySelectorAll(".apr[data-coin],.apc[data-coin],.cpl[data-coin]"),function(L){
   return L.dataset.coin===coin&&!L.closest(".oi-view,[inert]")&&(!g||!!L.querySelector('[data-lg="'+g+'"]:not([disabled])'));});}
 //: A LINE'S PRICE WINDOW NEVER CLOSED BY A READ (Vincent, 2026-12-06: « focus et brouillon stables même si lecture
 //: compte échoue »; the audit of 071404ba: `view.catch → oiAccountUnread → grey → lines → close` destroyed the window
@@ -1325,8 +1329,8 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
     lines();return;}
   if(!a||typeof a.bar!=="string")return;
   //: A LINE'S MENU OPEN, OPEN AGAIN ON ITS LINE DRAWN AGAIN (CI run 46265812140: drawn again under the press, it closed)
-  var MK=function(L){var w=L.closest(".cpop")?"c":L.closest(".bpanel")?"b":L.closest(".posx")?"p":"o";return w+L.dataset.coin;},
-    OPEN=[].map.call(document.querySelectorAll("details.lgm[open]"),function(m){var L=m.closest(".apr[data-coin],.apc[data-coin]");
+  var MK=function(L){var w=L.closest(".cpop")?"c":L.closest(".pcmp")?"k":L.closest(".bpanel")?"b":L.closest(".posx")?"p":"o";return w+L.dataset.coin;},
+    OPEN=[].map.call(document.querySelectorAll("details.lgm[open]"),function(m){var L=m.closest(".apr[data-coin],.apc[data-coin],.cpl[data-coin]");
       return L?MK(L):"";});
   if(s){s.innerHTML=a.bar;s.hidden=false;}
   document.documentElement.classList.add("oi-acc");
@@ -1340,7 +1344,7 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
   var pn=document.querySelector('.bpanel[data-panel="Positions"]');if(pn)pn.innerHTML=a.tab;pfTab(a);
   var b=document.querySelector('.btabs [data-tab="Positions"]');if(b){var c=b.querySelector(".tc");
     if(a.n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}
-  if(OPEN.length)[].forEach.call(document.querySelectorAll(".apr[data-coin],.apc[data-coin]"),function(L){
+  if(OPEN.length)[].forEach.call(document.querySelectorAll(".apr[data-coin],.apc[data-coin],.cpl[data-coin]"),function(L){
     var m=L.querySelector("details.lgm");if(m&&OPEN.indexOf(MK(L))>=0)m.open=true;});
   UNREAD=false;grey(false);lines();};
 //: THE LIST OPENED: read at once — greyed meanwhile if its last read failed —, then every LIST_MS while it stays open
@@ -1647,12 +1651,15 @@ document.addEventListener("click",function(e){var g=e.target.closest&&e.target.c
 //: the same position and the same price (criterion 7) —, today's window (`price_window.SCRIPT`) or review opened over
 //: the line, which never moves; its preview on the chart only for the asset shown (`oiAssetWindow`). Never on a line
 //: greyed (its read failed, `oiAccountUnread`), nor while a gesture runs (`busy`)
-function lineOf(b){return b.closest(".apr[data-coin],.apc[data-coin]");}
+function lineOf(b){return b.closest(".apr[data-coin],.apc[data-coin],.cpl[data-coin]");}
+//: A MARKET'S LINES ON A SURFACE, THE ONE SHOWN FIRST: an asset's tab draws its table and the right column's rows
+//: (framing 90, C26), one hidden by the width
+function lineVis(xs){return xs.filter(function(x){return x.offsetParent;}).concat(xs.filter(function(x){return !x.offsetParent;}));}
 //: ITS BUTTON AS SHOWN NOW (the block's `shown`): its list drawn again while its window was open, the like of the one
 //: pressed, on the same surface
 function lineShown(b,coin,lg,list){if(b.isConnected)return b;
-  var L=[].filter.call(document.querySelectorAll(list?'.cpop[data-of="oipos"] .apc[data-coin]':'.apos .apr[data-coin]'),
-    function(x){return x.dataset.coin===coin;})[0];return L&&L.querySelector('[data-lg="'+lg+'"]')||b;}
+  var L=lineVis([].filter.call(document.querySelectorAll(list?'.cpop[data-of="oipos"] .apc[data-coin]':'.apos .apr[data-coin],.pcmp .cpl[data-coin]'),
+    function(x){return x.dataset.coin===coin;}))[0];return L&&L.querySelector('[data-lg="'+lg+'"]')||b;}
 function lineEl(tag,cls,text){var x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;}
 function lineRow(k,v,cls){var r=lineEl("div","hr");r.append(lineEl("span","",k),lineEl("b",cls||"",v));return r;}
 //: ITS REVIEW, TODAY'S SHEET (`review`), OVER THE LINE — NEVER CLOSING ITS LIST (the top bar's sheet closes at a tap
@@ -1699,8 +1706,8 @@ function lineReduce(b,L){var v="0.5",S=lineSheet("Reduce",L,"reduce"),size=Strin
 //: price now, its RR on the position's own prices, what each level gives it —; CONFIRM AS THE BLOCK'S (above): the field
 //: as typed, the window closed at once, the line's price carrying the wait
 //: A MARKET'S LINE AS DRAWN NOW, ON THE SURFACE ITS BUTTON WAS PRESSED ON
-function lineNow(coin,list){return [].filter.call(document.querySelectorAll(list?'.cpop[data-of="oipos"] .apc[data-coin]':
-  '.apos .apr[data-coin],.posx .apr[data-coin],.posx .apc[data-coin]'),function(x){return x.dataset.coin===coin;})[0]||null;}
+function lineNow(coin,list){return lineVis([].filter.call(document.querySelectorAll(list?'.cpop[data-of="oipos"] .apc[data-coin]':
+  '.apos .apr[data-coin],.pcmp .cpl[data-coin],.posx .apr[data-coin],.posx .apc[data-coin]'),function(x){return x.dataset.coin===coin;}))[0]||null;}
 function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPriceWindow,coin0=L.dataset.coin,list0=b.oiList;
   function now(){var n=lineNow(coin0,list0);return n&&n.querySelector('[data-lg="'+lg+'"]');}
   //: ITS TITLE NAMES THE ASSET (product design review, 2026-11-29: from the bar's list, which position is touched?)

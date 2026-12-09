@@ -1443,6 +1443,10 @@ function oiTimeframes(el, bar, p) {
   function draw(q) { if (window.oiPlanP) q = Object.assign({}, q, window.oiPlanP);
     if (chart) { window.oiCharts = (window.oiCharts || []).filter(function (x) { return x !== chart; });
       if (chart.oiFontsOff) chart.oiFontsOff(); chart.remove(); }
+    //: A CHART WHOSE DRAWING FAILED LEAVES NO FRAME UNDER THE NEXT (a read answering no usable candle threw in the
+    //: drawing, its element kept: the next chart drawn under it, off the screen once the chart takes the centre's
+    //: height, framing 90, C26)
+    [].slice.call(el.children).forEach(function (n) { if (n.classList.contains("tv-lightweight-charts")) n.remove(); });
     chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: OI_SURFACE}); chart.oiTfS = q.tf_s || 14400;
     if (p.indicators) oiCt(chart);
     //: SAID ONCE DRAWN (independent review, 2026-11-07): what the page marks on it is marked again, however late

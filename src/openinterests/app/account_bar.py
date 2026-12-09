@@ -141,17 +141,35 @@ def _target(p: dict) -> str:
     return _icon("target", "Set Target", "setstp") if _may(p)["set_target"] else "—"
 
 
-def _acts(p: dict) -> str:
+def _acts(p: dict, levels: bool = False) -> str:
     """« REDUCE » AND « CLOSE », each today's (its part and its review, then Confirm), greyed while the limit still
-    fills (`AFTER_ENTRY`, the position's block's own rule)."""
+    fills (`AFTER_ENTRY`, the position's block's own rule). `levels`: its stop's and its Target's gestures first, as
+    the table's cells offer them (`_stop`, `_target`) — the right column's row, which has no cells (framing 90, C26)."""
     off = "" if _may(p)["reduce"] else " disabled"
+    word = "Manage position" if levels else "Reduce or close"
     #: BEHIND ONE BUTTON, ITS MENU (Vincent, 2026-11-29: « éventuellement un bouton avec un menu déroulant »; the product
     #: design review: a position never closed in one click by a « × » like the windows')
-    return ('<details class="lgm"><summary class="lgk" title="Reduce or close">'
+    return (f'<details class="lgm"><summary class="lgk" title="{word}">'
             f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{ICON["exit"]}"></path></svg>'
-            '<span class="lgs">Reduce or close</span></summary><div class="lgmn">'
+            f'<span class="lgs">{word}</span></summary><div class="lgmn">{_levels(p) if levels else ""}'
             f'<button type="button" class="lgb" data-lg="reduce"{off}>Reduce</button>'
             '<button type="button" class="lgb lgc" data-lg="close">Close</button></div></details>')
+
+
+def _levels(p: dict) -> str:
+    """ITS STOP'S AND ITS TARGET'S GESTURES AS MENU ITEMS, BY THE SAME RULES AS THE TABLE'S CELLS (`_stop`, `_target`):
+    « Set stop » without one, « Move stop » where the relay permits it; « Move Target » on one, « Set Target » where
+    permitted — each its window, its « Remove » there (`data-rm`)."""
+    may, out = _may(p), ""
+    if p["stop"] is None:
+        out += '<button type="button" class="lgb setstp" data-lg="stop">Set stop</button>'
+    elif may["move_stop"]:
+        out += f'<button type="button" class="lgb" data-lg="move_stop" data-v="{ui.h(p["stop"])}">Move stop</button>'
+    if p["target"] is not None:
+        out += f'<button type="button" class="lgb" data-lg="move_target" data-v="{ui.h(p["target"])}">Move Target</button>'
+    elif may["set_target"]:
+        out += '<button type="button" class="lgb setstp" data-lg="target">Set Target</button>'
+    return out
 
 
 def _close_review(p: dict) -> list:
@@ -234,8 +252,9 @@ def _risk(p: dict) -> "D | None":
 def compact(fig: dict) -> str:
     """THE ACCOUNT'S POSITIONS IN THE RIGHT COLUMN (framing 90, C26, mock-ups `asset-*-after.png`): two lines each, a link
     to its asset — the asset, its side and size, its P&L and R (its ROE without a stop) right; its entry → the price, its
-    liquidation price right —, following the price as the table's (`_live`); the gestures on its asset's page."""
-    from .asset_page import compact as box, crow
+    liquidation price right —, following the price as the table's (`_live`); ITS GESTURES IN PLACE BEHIND ITS « ⋯ » (framing
+    74, lot 3, « gérer en place », kept by C26, which moves the tabs and never removes them): the line's own (`_acts`)."""
+    from .asset_page import compact as box
     net, rows = fig.get("net", "test"), ""
     for p in fig.get("positions") or []:
         k = _risk(p)
@@ -247,10 +266,12 @@ def compact(fig: dict) -> str:
                     f' · <span data-pct>{ui.h(ui.signed_pct(p["roe"] * 100))}</span>'
                     if p["roe"] is not None else "")
             figure, tone = f'<span data-pnl>{_usd(p["pnl"], sign=True)}</span>{tail}', _tone(p["pnl"])
-        rows += crow(ui.asset_href(p["coin"]),
-                     f'{ui.name(p["coin"])} · {"Long" if p["long"] else "Short"} {ui.h(_qty(abs(D(str(p["size"])))))}',
-                     figure, f'{_px(p["entry"])} → <span data-px>{_px(p["mark"])}</span>', f'Liq. {_px(p["liq"])}',
-                     tone=tone, attrs=live)
+        #: THE ROW A LINE (`ui.SIGNED_JS`, `lineOf`: `.cpl[data-coin]`), ITS TWO LINES THE LINK TO ITS ASSET
+        rows += (f'<div class="crow cpl"{live}><a class="crl" href="{ui.h(ui.asset_href(p["coin"]))}">'
+                 f'<span class="c1"><span>{ui.name(p["coin"])} · {"Long" if p["long"] else "Short"} '
+                 f'{ui.h(_qty(abs(D(str(p["size"])))))}</span><b class="{tone}">{figure}</b></span>'
+                 f'<span class="c2"><span>{_px(p["entry"])} → <span data-px>{_px(p["mark"])}</span></span>'
+                 f'<span>Liq. {_px(p["liq"])}</span></span></a>{_acts(p, levels=True)}</div>')
     return box(rows)
 
 

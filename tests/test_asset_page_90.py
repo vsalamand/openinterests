@@ -116,13 +116,28 @@ def _positions():
 def test_the_right_column_s_positions_are_two_line_rows_each_a_link_to_its_asset():
     from openinterests.app import account_bar, ui
     html = account_bar.compact({"positions": _positions(), "net": "test"})
-    rows = re.findall(r'<a class="crow" href="([^"]+)"[^>]*>(.*?)</a>', html)
+    rows = re.findall(r'<a class="crl" href="([^"]+)"[^>]*>(.*?)</a>', html)
     assert [h for h, _ in rows] == [ui.asset_href(c) for c in ("BTC", "ETH", "xyz:NVDA")]
     btc = re.sub(r"<[^>]+>", "", rows[0][1])
     assert "BTC · Long 0.12" in btc and "+$231.70" in btc and "+1.0R" in btc
     assert "$46,210 → $48,141" in btc and "Liq. $41,020" in btc
     #: no stop, no R: its ROE; and every row follows the price as the table does
     assert "+5.0%" in re.sub(r"<[^>]+>", "", rows[2][1]) and html.count('data-kind="held"') == 3
+
+
+def test_a_row_keeps_its_gestures_behind_its_menu_as_the_table_s_line():
+    """Framing 74, lot 3 (« gérer en place ») kept by C26, which moves the tabs and never removes them: each row's « ⋯ »
+    holds its stop's and its Target's gestures by the table's rules, then Reduce and Close."""
+    from openinterests.app import account_bar
+    may = {"BTC": {"move_stop": True}, "ETH": {"move_stop": False}, "xyz:NVDA": {"reduce": False, "set_target": False}}
+    ps = [dict(p, may=may[p["coin"]], target=p["entry"] * 2 if p["coin"] == "ETH" else None) for p in _positions()]
+    html = account_bar.compact({"positions": ps, "net": "test"})
+    rows = re.findall(r'<div class="crow cpl"(.*?)</details></div>', html)
+    menus = [re.findall(r'data-lg="(\w+)"((?: disabled)?)', r) for r in rows]
+    assert menus == [[("move_stop", ""), ("target", ""), ("reduce", ""), ("close", "")],
+                     [("move_target", ""), ("reduce", ""), ("close", "")],
+                     [("stop", ""), ("reduce", " disabled"), ("close", "")]]
+    assert all('<details class="lgm"><summary class="lgk" title="Manage position">' in r for r in rows)
     #: the whole tab: the table for nobody's narrow screen kept, the rows beside it
     tab = account_bar.tab({"positions": _positions(), "net": "test"})
     assert '<div class="apos">' in tab and '<div class="pcmp">' in tab
@@ -137,7 +152,7 @@ def test_a_row_s_r_is_counted_in_the_risk_the_ticket_counts_never_its_current_st
     moved = [dict(p, risk=D("231.70") if p["coin"] == "BTC" else None, stop=D("46300") if p["coin"] == "BTC"
                   else p["stop"]) for p in _positions()]
     html = account_bar.compact({"positions": moved, "net": "test"})
-    btc, eth = (re.sub(r"<[^>]+>", "", r) for r in re.findall(r'<a class="crow"[^>]*>(.*?)</a>', html)[:2])
+    btc, eth = (re.sub(r"<[^>]+>", "", r) for r in re.findall(r'<a class="crl"[^>]*>(.*?)</a>', html)[:2])
     assert "+1.0R" in btc and 'data-risk="231.70"' in html
     assert "R" not in eth.split("Liq.")[0].replace("Short", "") and "+5.0%" in eth
 
@@ -154,7 +169,7 @@ def test_the_account_s_read_carries_each_position_s_recorded_risk_its_stop_moved
 
 
 def account_bar_row(html: str, coin: str) -> str:
-    return next(r for r in re.findall(r'<a class="crow"[^>]*>.*?</a>', html) if f'data-coin="{coin}"' in r)
+    return next(r for r in re.findall(r'<div class="crow cpl"[^>]*>', html) if f'data-coin="{coin}"' in r)
 
 
 def test_history_and_orders_rows_name_the_asset_its_side_and_its_facts():

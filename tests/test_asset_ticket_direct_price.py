@@ -543,10 +543,20 @@ def test_a_drag_on_the_price_axis_scales_the_chart_one_in_the_pane_takes_the_sto
         p.close()
 
 
+def row_gesture(p, coin: str, lg: str) -> None:
+    """A POSITION'S GESTURE FROM ITS ROW AS SHOWN: on a computer the right column's row, behind its « ⋯ » (framing 90,
+    C26, framing 74's « gérer en place » kept); on a phone its card's button."""
+    if p.evaluate("innerWidth") >= 900:
+        p.locator(f'.bpanel[data-panel=Positions] .cpl[data-coin="{coin}"] .lgm summary').click()
+        p.locator(f'.bpanel[data-panel=Positions] .cpl[data-coin="{coin}"] [data-lg={lg}]').click()
+    else:
+        p.locator(f'.bpanel[data-panel=Positions] .apr[data-coin="{coin}"] [data-lg={lg}]').first.click()
+
+
 def test_each_row_s_menu_whole_its_close_pressed_on_its_own_row(browser):
     p, _ = _open(browser, 1280, 800)
     for i, coin in ((0, "ENA"), (1, "xyz:CL")):
-        p.locator('.bpanel[data-panel=Positions] .lgm summary').nth(i).click()
+        p.locator('.bpanel[data-panel=Positions] .pcmp .lgm summary').nth(i).click()
         p.wait_for_timeout(200)
         got = p.evaluate("""() => {const out={};for (const g of ['reduce','close']) {const m=document.querySelector('.lgm[open] [data-lg='+g+']'),
           r=m.getBoundingClientRect();out[g]=r.bottom<=innerHeight&&r.top>=0&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===m;}
@@ -601,9 +611,10 @@ def test_the_editor_sits_in_the_ticket_under_its_row_and_stays_there_through_a_r
     its draft, its focus and its selection."""
     p, data = _open(browser, width, height)
     v0 = p.evaluate(VIEW)
-    SCROLLS = "[window.scrollY, (document.querySelector('.dside') || {}).scrollTop || 0]"
+    #: THE RIGHT COLUMN ONE SCROLL, THE TICKET AND THE TABS UNDER IT (framing 90, C26): it is what scrolls in itself
+    SCROLLS = "[window.scrollY, (document.querySelector('.dright') || {}).scrollTop || 0]"
     if width >= 900:                                    # a trade column taller than its window: it scrolls in itself
-        p.evaluate("document.querySelector('.dside').style.maxHeight = '300px'")
+        p.evaluate("document.querySelector('.dright').style.maxHeight = '300px'")
     p.locator('#oiprep [data-menu=target]').scroll_into_view_if_needed()
     s0 = p.evaluate(SCROLLS)
     p.locator('#oiprep [data-menu=target]').click()
@@ -655,14 +666,14 @@ def test_a_position_s_stop_from_its_positions_row_opens_the_ticket_s_editor_anot
     if width < 900:
         p.locator('.btabs [data-tab="Positions"]').first.click()
         p.wait_for_timeout(200)
-    p.locator('.bpanel[data-panel=Positions] [data-coin="ENA"] [data-lg=move_stop]').first.click()
+    row_gesture(p, "ENA", "move_stop")
     p.wait_for_timeout(400)
     got = p.evaluate(INL)
     assert got and got["inl"] and got["ticket"] and got["row"] == "stop", got
     p.locator(".pm .pno").click()
     p.wait_for_timeout(200)
     if width >= 900:
-        p.locator('.bpanel[data-panel=Positions] [data-coin="xyz:CL"] [data-lg=move_stop]').first.click()
+        row_gesture(p, "xyz:CL", "move_stop")
         p.wait_for_timeout(400)
         got = p.evaluate(INL)
         assert got and not got["inl"] and not got["ticket"] and got["head"], got
