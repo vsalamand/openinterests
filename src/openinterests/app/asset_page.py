@@ -3005,7 +3005,9 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .v6 .dchart .chartcard{flex:1;display:flex;flex-direction:column;min-height:0}
  .tri .v6 .dchart .chartbox{flex:1;min-height:0;height:auto}
  .tri .v6 .dside{position:static;align-self:stretch;min-height:0;overflow:auto;padding:14px 16px;border-left:1px solid var(--oi-line)}
- .tri .v6 .dside{max-height:72vh}
+ /* the ticket whole, as the mock-ups: the tabs take what it leaves, their bar always in view (67 px of top bar, 45 of
+    tabs' bar) */
+ .tri .v6 .dside{max-height:calc(100vh - 112px)}
  .tri .v6 .dpos{min-height:0;overflow:auto;border-top:1px solid var(--oi-line);border-left:1px solid var(--oi-line);padding:0 16px}
  .tri .v6 .dpos .btabs{position:sticky;top:0;z-index:2;margin-top:0;background:var(--oi-bg)}
  .tri .v6 .dpos .bpanel{padding-top:0}.tri .v6 .dpos .btabs button{padding:11px 0 9px}
