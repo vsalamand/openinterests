@@ -264,9 +264,40 @@ def test_the_bar_s_long_and_short_tools_draw_it_with_tradingview_s_small_labels(
     assert mid.inner_text() == (f"Open P&L: 0, Qty: {qty}\nRisk/Reward Ratio: 4.00" if width >= 600
                                 else f"Qty {qty} · RR 4.00")
     assert mid.bounding_box()["height"] <= (40 if width >= 600 else 22)
+    #: THE ENTRY LINE NEVER UNDER THE MIDDLE LABEL (Vincent, 2026-12-09: « je ne vois même pas le prix d'entrée parce
+    #: qu'il est recouvert par la box »): the label's top under the line, on a long and on a short
+    clear = ("(function(){var c=document.getElementById('oichart').oiChart,G=c.oiTG,"
+             "m=document.querySelector('#oichart .oiptl[data-l=\"m\"]');return parseFloat(m.style.top)-G.ye;})()")
+    assert p.evaluate(clear) > 0
     p.click('.tvb .ptb[data-tool="short"]')
     p.wait_for_function(f"{TOOL} && {TOOL}.dir === 'short'", timeout=10000)
+    p.wait_for_function(f"!isNaN({clear})", timeout=10000)
+    assert p.evaluate(clear) > 0
     assert [p.get_attribute(f'.tvb .ptb[data-tool="{k}"]', "aria-pressed") for k in ("long", "short")] == ["false", "true"]
+
+
+@signed_scene
+def test_the_tool_dragged_by_its_body_moves_left_in_time_its_prices_kept(stack, browser):
+    """Vincent, 2026-12-09: « je peux même pas le bouger depuis le côté gauche. J'ai à aller à droite : c'est très pénible
+    à utiliser » — the tool stayed fixed after the last candle. As TradingView's, its body dragged moves it in time
+    too: 150 px to the left, it follows, on the past candles; a straight horizontal drag keeps its three prices."""
+    p = _blank(stack, browser, 1280)
+    _tool(p, "long")
+    _set(p, "10.2", "10.1", "10.6")
+    geo = "(function(){var G=document.getElementById('oichart').oiChart.oiTG;return [G.x0,G.x1];})()"
+    x0, x1 = p.evaluate(geo)
+    r = p.locator("#oichart").bounding_box()
+    y = r["y"] + p.evaluate("document.getElementById('oichart').oiChart.oiTG.ye") - 12
+    start = r["x"] + (x0 + x1) / 2
+    p.mouse.move(start, y)
+    p.mouse.down()
+    p.mouse.move(start - 150, y, steps=6)
+    p.mouse.up()
+    p.wait_for_timeout(300)
+    nx0, nx1 = p.evaluate(geo)
+    assert x0 - nx0 > 120 and abs((nx1 - nx0) - (x1 - x0)) < 2, (x0, x1, nx0, nx1)
+    _shot(p, "tool-moved-left-1280.png")
+    assert (p.evaluate(f"{TOOL}.entry"), p.evaluate(f"{TOOL}.stop"), p.evaluate(f"{TOOL}.target")) == (10.2, 10.1, 10.6)
 
 
 @signed_scene

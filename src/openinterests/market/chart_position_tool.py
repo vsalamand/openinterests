@@ -46,7 +46,7 @@ function oiToolStart(dir) {
   a = Math.max(a * 1.5, vr * .12);
   if (room > 0) a = Math.min(a, room * .75 / 2);
   oiToolOff();
-  OI_T = {dir: dir, e: oiTR(e), s: oiTR(e - sg * a), t: oiTR(e + sg * 2 * a), sel: true, lock: false, w: 0, q: null};
+  OI_T = {dir: dir, e: oiTR(e), s: oiTR(e - sg * a), t: oiTR(e + sg * 2 * a), sel: true, lock: false, w: 0, x: 0, q: null};
   (window.oiCharts || []).forEach(oiToolOn); oiTBar(); oiToolSize(); }
 function oiToolOff() { OI_T = null; OI_TD = null; (window.oiCharts || []).forEach(function (c) { oiTDrop(c); }); oiTBar(); }
 //: THE BAR'S TWO TOOLS (framing 88, C1) PRESSED WHILE THEIRS IS DRAWN
@@ -92,13 +92,17 @@ function oiToolOn(c) {
   if (!el.oiTOn) { el.oiTOn = 1; oiTEvents(el); }
   oiToolDim(c); oiTText(); }
 function oiTGeo(c, W) {
-  var s = c.oiSeries, ts = c.timeScale(), n = s.data().length, bs = ts.options().barSpacing, xl = ts.logicalToCoordinate(n - 1);
+  //: ITS LEFT EDGE `x` BARS FROM THE LAST CANDLE (Vincent, 2026-12-09: « je peux même pas le bouger depuis le côté
+  //: gauche »): 0 when drawn, moved in time by its body's drag, as TradingView's
+  var s = c.oiSeries, ts = c.timeScale(), n = s.data().length, bs = ts.options().barSpacing,
+      xl = ts.logicalToCoordinate(n - 1 + (OI_T.x || 0));
   if (xl === null) return null;
   //: NARROW BY DEFAULT (Vincent, 2026-12-08: « moins large par défaut à l'ouverture »): a fifth of the pane, a third
   //: on a phone, its labels free to run past its edges as TradingView's do; its width handle sets it in bars after
   var ph = W < 600, wd = OI_T.w ? Math.min(Math.max(OI_T.w * bs, 40), W * (ph ? .6 : .5)) : W * (ph ? .33 : .2),
-      x0 = xl + bs / 2 + 2, ro = Math.ceil(wd / bs) + 2;
-  if (ro !== c.oiTRo && !OI_TD) { c.oiTRo = ro; requestAnimationFrame(function () { try { ts.applyOptions({rightOffset: ro}); } catch (e) {} }); }
+      x0 = xl + bs / 2 + 2, ro = Math.max(2, Math.ceil(wd / bs) + 2 + (OI_T.x || 0));
+  //: MOVED BACK IN TIME, THE CHART'S RIGHT ROOM NEVER TAKEN BACK (the view would jump under the hand at the release)
+  if ((OI_T.x ? ro > c.oiTRo : ro !== c.oiTRo) && !OI_TD) { c.oiTRo = ro; requestAnimationFrame(function () { try { ts.applyOptions({rightOffset: ro}); } catch (e) {} }); }
   return {x0: x0, x1: Math.min(W - 4, x0 + wd), ye: s.priceToCoordinate(OI_T.e), ys: s.priceToCoordinate(OI_T.s),
           yt: s.priceToCoordinate(OI_T.t), bs: bs, W: W}; }
 function oiTDraw(c, g, W) {
@@ -115,7 +119,9 @@ function oiTPlace(c, G) {
   //: EACH LABEL IN THE PANE (the audit's rule for the chart's names: never over the bar above it nor under the axis)
   function lab(q, y, above) { var w = q.offsetWidth, h = q.offsetHeight, t = above ? y - 6 - h : y;
     at(q, Math.max(2, Math.min(G.W - w - 2, cx - w / 2)), Math.max(2, Math.min((Hh || 1e4) - h - 2, t))); }
-  var L = b.querySelectorAll(".oiptl"), m = L[1], mt = G.ye - m.offsetHeight / 2, mb = mt + m.offsetHeight + 2;
+  //: THE MIDDLE LABEL UNDER THE ENTRY LINE, NEVER ON IT (Vincent, 2026-12-09, on xyz:MSTR: « je ne vois même pas le prix
+  //: d'entrée parce qu'il est recouvert par la box »): its top 3 px under the line, the line and its price left in view
+  var L = b.querySelectorAll(".oiptl"), m = L[1], mt = G.ye + 3, mb = mt + m.offsetHeight + 2;
   lab(m, mt, false);
   //: A SHORT BOX: its two edge labels pushed clear of the middle one, above and under it
   lab(L[0], up ? Math.min(G.yt, mt - 2) : Math.max(G.yt + 6, mb), up);
@@ -182,14 +188,18 @@ function oiTEvents(el) {
     e.preventDefault(); e.stopPropagation(); oiTSel(true);
     if (OI_T.lock) return;
     var y0 = c.oiSeries.coordinateToPrice(e.clientY - c.chartElement().getBoundingClientRect().top);
-    OI_TD = {k: h ? h.dataset.k : "all", id: e.pointerId, c: c, p0: y0, v: {e: OI_T.e, s: OI_T.s, t: OI_T.t}, w: OI_T.w};
+    OI_TD = {k: h ? h.dataset.k : "all", id: e.pointerId, c: c, p0: y0, v: {e: OI_T.e, s: OI_T.s, t: OI_T.t}, w: OI_T.w,
+             cx: e.clientX, x: OI_T.x || 0};
     try { el.setPointerCapture(e.pointerId); } catch (x) {} }, true);
   el.addEventListener("pointermove", function (e) { var D = OI_TD; if (!D || e.pointerId !== D.id) return;
     e.preventDefault(); e.stopPropagation();
     var c = D.c, r = c.chartElement().getBoundingClientRect(), px = c.oiSeries.coordinateToPrice(e.clientY - r.top);
     if (D.k === "w") { var G = c.oiTG; if (G) OI_T.w = Math.max(4, Math.round((e.clientX - r.left - G.x0) / G.bs)); }
     else if (px !== null && px > 0) {
-      if (D.k === "all") { var dp = px - D.p0; ["e", "s", "t"].forEach(function (k) { OI_T[k] = oiTR(D.v[k] + dp); }); }
+      if (D.k === "all") { var dp = px - D.p0; ["e", "s", "t"].forEach(function (k) { OI_T[k] = oiTR(D.v[k] + dp); });
+        //: AND IN TIME, a whole bar at a time, never before the first candle
+        var gb = c.oiTG && c.oiTG.bs, nb = c.oiSeries.data().length;
+        if (gb) OI_T.x = Math.min(0, Math.max(1 - nb, D.x + Math.round((e.clientX - D.cx) / gb))); }
       else OI_T[D.k] = oiTR(px); }
     oiTText(); }, true);
   function up(e) { var D = OI_TD;
