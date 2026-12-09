@@ -364,6 +364,12 @@ def test_a_change_of_timeframe_keeps_the_chart_s_zoom_and_the_tool_at_its_time(s
     p.evaluate(f"(function(){{var c={C};c.removeSeries(c.oiProbe);c.removePane(1);}})()")
     p.wait_for_timeout(300)
     assert (p.evaluate(axis), round(p.evaluate(view)[1], 1)) == (wide, round(at, 1)), (wide, at, p.evaluate(axis))
+    #: AND THE NEXT UNIT'S CHART KEEPS IT (independent review of fb376559: the units' marks alike here, the carry unproven)
+    p.click('#oitf [data-tf="4h"]')
+    p.wait_for_function(f"(function(){{var c={C};return c&&c.oiTfS===14400&&c.oiSeries.data().length>20;}})()",
+                        timeout=10000)
+    p.wait_for_timeout(400)
+    assert p.evaluate(axis) == wide, (wide, p.evaluate(axis))
 
 
 @signed_scene
