@@ -930,6 +930,31 @@ def _git(*args: str) -> str:
     return subprocess.run([*GIT, "-C", str(ROOT), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
+def behind(base: str) -> str:
+    """WHY A BRANCH THAT DOES NOT CONTAIN ITS BASE IS NEVER TESTED (Vincent, 2026-12-09: « c'est un truc de base […]
+    pour que tu l'inclues dans les process »): the merge guard refuses a reviewed head that does not contain its base,
+    so tests and reviews of such a branch are all played again after the merge of main. A remote's branch (the default
+    `origin/main`) is fetched first: a stale copy would hide a `main` that moved. '' when HEAD contains `base`."""
+    git = (*GIT, "-C", str(ROOT))
+    remote, _, branch = base.partition("/")
+    if branch and remote in _git("remote").split():
+        try:
+            subprocess.run([*git, "fetch", "-q", remote, branch], check=True, capture_output=True, timeout=120)
+        except (OSError, subprocess.SubprocessError) as error:
+            detail = getattr(error, "stderr", None) or str(error)
+            return f"could not fetch {base} to see whether the branch contains it: {os.fsdecode(detail).strip()}"
+    code = subprocess.run([*git, "merge-base", "--is-ancestor", f"{base}^{{commit}}", "HEAD"],
+                          capture_output=True).returncode
+    if code == 0:
+        return ""
+    if code != 1:
+        return f"could not read whether the branch contains {base}"
+    late = _git("rev-list", "--count", f"HEAD..{base}^{{commit}}")
+    return (f"the branch does not contain {base} ({_git('rev-parse', '--short=8', f'{base}^{{commit}}')}, "
+            f"{late} commit(s) missing): the merge guard would refuse its receipt and its review. Run "
+            f"`git merge {base}` in the branch first, then this control again")
+
+
 def unknown(p: str, graph) -> str:
     """Why a changed path makes a receipt unusable, or '' when the graph ties it to the tests it can change."""
     if EVERY.match(p):
@@ -1197,6 +1222,11 @@ def control(a, clock: dict) -> int:
     except (OSError, subprocess.CalledProcessError) as error:
         detail = getattr(error, "stderr", None) or str(error)
         print(f"local tests: could not read changes against {a.base!r}: {os.fsdecode(detail).strip()}", file=sys.stderr)
+        return 2
+    #: ON MAIN BEFORE ANY TEST: a branch that does not contain its base is refused in seconds, nothing run
+    late = behind(a.base)
+    if late:
+        print(f"local tests: refused, nothing run: {late}", file=sys.stderr)
         return 2
     #: THE ENVIRONMENT FIRST, in seconds: never 18 minutes of tests to learn a browser is missing, never a skip stamped
     started = time.time()
