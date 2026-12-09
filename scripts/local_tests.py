@@ -957,6 +957,11 @@ def behind(base: str) -> str:
                     f"`git merge {b}` in the branch first, then this control again")
         if code != 0:
             return f"could not read changes against {b!r}: not a commit this clone has"
+    #: A RECEIPT WHOSE BASE IS NOT MAIN AS IT IS NOW is refused at the merge too (the merge guard): an older
+    #: `--base <sha>` is refused here (Opus review of #1681, second pass)
+    if len(required) > 1 and _git("rev-parse", f"{base}^{{commit}}") != _git("rev-parse", "origin/main^{commit}"):
+        return (f"--base {base} is not origin/main ({_git('rev-parse', '--short=8', 'origin/main^{commit}')}): the "
+                "merge guard requires the receipt's base to be main as it is now. Run without --base")
     return ""
 
 

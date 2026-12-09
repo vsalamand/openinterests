@@ -1150,6 +1150,13 @@ def test_the_remote_main_is_fetched_before_it_is_compared(repo, tmp_path, capsys
     assert repo.main() == 2
     err = capsys.readouterr().err
     assert "the branch does not contain origin/main" in err and repo.runs == [] and repo.stamped() == []
+    #: main merged, the old `--base <sha>` kept: its receipt would be refused at the merge, so refused here
+    repo.git("-c", "user.name=T", "-c", "user.email=t@example.com", "merge", "-q", "--no-edit", "origin/main")
+    assert repo.main() == 2
+    err = capsys.readouterr().err
+    assert f"--base {repo.base} is not origin/main" in err and repo.runs == [] and repo.stamped() == []
+    repo.base = "origin/main"
+    assert repo.main() == 0 and "is not origin/main" not in capsys.readouterr().err
 
 
 def test_a_refused_control_is_measured_too(repo, capsys):
