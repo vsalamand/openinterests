@@ -61,24 +61,29 @@ récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
 ## 2 · Position actuelle (2026-12-09)
 
-**La nouvelle Home et la watchlist sont servies sur Mainnet, chantier 90 livré pour ses lots 1 à 4**
+**La nouvelle Home et la watchlist sont servies sur Mainnet, chantier 90 livré (lots 1 à 5)**
 (`openinterests-reviews/90-home-watchlist/CADRAGE.md`, cadrage et maquettes v9 validés par Vincent le 2026-12-09 :
 « OK, c'est tout bon pour moi. ») : la Home montre l'open interest de Hyperliquid en dollars (Total, Crypto, TradFi,
 BTC, en cartes et en graphique, l'infobulle au survol), puis la watchlist du compte, puis Markets par thème, chaque
 colonne en carte de ses trois premières lignes ; l'étoile de la page d'actif ajoute un marché à la watchlist ; sur la page d'actif, les tuiles qu'un marché ne
 peut pas avoir sont retirées (C24 à C26) et, sur ordinateur, Positions, Orders et History passent sous le ticket.
-**`daa691e0` servi depuis le 2026-12-09 à 17:31 UTC** (preuve complète 48360020217 verte), trading ouvert sous son GO ;
-les tâches arrêtées par la bascule (markets-facts, momentum-capture, paper) réussissent au passage suivant, chacune
-analysée dans le registre. Après lui, `42d103df` (#1685, niveaux clés des marchés de builders et outil Long / Short, livré par une autre
-session) est fusionné, sa preuve complète en cours le 2026-12-09 au soir. **Ce qu'a coûté la journée** : 3 mises en service Mainnet (`29a9594f`, `83ac0b03`, `daa691e0`), 3 preuves
+Les lots 1 à 4 servis par `daa691e0` (2026-12-09 17:31 UTC), puis `42d103df` (#1685, niveaux clés des marchés de
+builders et outil Long / Short, livré par une autre session, 18:59 UTC), puis **`5f5365e9`, servi depuis le 2026-12-09 à
+20:18 UTC** (lot 5, preuve complète 48394042257 verte), trading ouvert sous son GO ; les tâches arrêtées par les
+bascules réussissent au passage suivant, chacune analysée dans le registre. **Ce qu'a coûté la journée** : 5 mises en
+service Mainnet (`29a9594f`, `83ac0b03`, `daa691e0`, `42d103df`, `5f5365e9`), 3 preuves
 complètes rouges, toutes venues des tests (portée des services, budget de poids de 12 octets, un test de captures sans
 navigateur), aucune du produit.
 
-**Lot 5, l'historique d'open interest avant le 2026-12-01, gratuit** (Vincent, 2026-12-09 : « pas de nouveau compte,
-ni AWS […] Il faut une solution gratuite ») : cadrage court `90-home-watchlist/LOT5.md`. Source retenue : le jeu public
-d'Ironflow sur Hugging Face (par heure et par marché depuis mai 2023, sans clé, licence CC BY-NC 4.0, même définition
-que notre capture, 1 % d'écart avec CloudFront), jusqu'au 2026-07-31 ; trou d'août à novembre 2026, comblé un mois à la
-fois à chaque publication (novembre vers mars 2027). En construction.
+**Lot 5 servi : l'open interest de la Home depuis le 20 mai 2023, gratuit** (Vincent, 2026-12-09 : « pas de nouveau
+compte, ni AWS […] Il faut une solution gratuite », puis sur l'écran : « Sinon, OK, c'est bon. ») : `5f5365e9` servi
+depuis le 2026-12-09 à 20:18 UTC (#1687, preuve complète 48394042257 verte du premier coup). Source : le jeu public
+d'Ironflow sur Hugging Face (par heure et par marché, sans clé, licence CC BY-NC 4.0, même définition que notre capture,
+−0,14 % sur BTC contre CloudFront), jusqu'au 2026-07-31 ; une ligne toutes les quatre heures dans
+`src/openinterests/market/home_oi_history.csv`, écrite par `scripts/home_oi_history.py`. Trous dits dans le ⓘ : aucune
+donnée du 2026-08-01 au 2026-11-30 (30D et 90D grisées), Total et TradFi vides du 2025-10-13 au 2026-04-29 (la source
+n'a pas les marchés HIP-3). Vincent veut une source pour août à novembre, à chercher plus tard ; sinon le script se
+relance à chaque mois publié par Ironflow (environ 90 jours après sa fin), une PR par mois.
 
 **La bêta fermée est ouverte sur Mainnet** depuis le 2026-11-25, sous le GO d'ouverture général de Vincent (aucune liste
 de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne seule sur sa machine, **Dedibox VPS
@@ -132,7 +137,7 @@ d'alerte de 30 $ par mois** (Vincent : alertes seulement, jamais d'arrêt) ; auc
 - Change Lead Time : jusqu'au merge, médiane 12 min, 90e percentile 3,4 h sur 55 PR [49 min · 11,8 h] ; jusqu'au dépôt
   Testnet : inconnu (aucune des 55 n'y est) ; mise en service Mainnet de `daa691e0` : le 2026-12-09 à 17:31 UTC, le jour
   de la validation des maquettes ;
-- Deployment Frequency : 55 merges sur `main` [65], 0 mise à jour du dépôt Testnet [14], 6 mises en service Mainnet
+- Deployment Frequency : 55 merges sur `main` [65], 0 mise à jour du dépôt Testnet [14], 8 mises en service Mainnet
   les 2026-12-08 et 2026-12-09 ;
 - Change Fail Rate : 2 % par les titres (1 sur 55) [2 %] ; **16 % en comptant les PR qui réparent une preuve complète
   rouge après la fusion** (9 sur 55, dont deux ont eu à leur tour une preuve rouge : #1657, #1661, #1663, #1665, #1667, #1668, #1671, #1681, #1684), que le
@@ -161,7 +166,7 @@ où chaque phase commence.
 | # | Sujet | Qui décide | État |
 |---|---|---|---|
 | 0 | **Construire la direction C** (§1). D'abord : O56 à O58 ; le moteur Break/Bounce sur les fondations gardées (mesure théorique, coûts, registre) ; la passe à chaque clôture de 4 heures ; Market Intelligence câblée (lot 1). En parallèle : les maquettes de la Home sur quatre journées réelles du prototype (normale, riche, sans Ready, peu de Watching), avec les hypothèses visibles en même temps, puis Markets et l'Admin (registre des hypothèses). Puis l'implémentation des écrans validés, Testnet, Mainnet. **Estimation** : la sortie publique deux à trois semaines après la reprise. **Chemin critique** : le moteur Break/Bounce et la validation des maquettes de la Home | maquettes et retrait des surfaces : Vincent ; le reste autonome | Moteur et maquettes |
-| 0a | **Home et watchlist (chantier 90)** : lots 1 à 4 livrés, `daa691e0` servi le 2026-12-09. Reste : le lot 5, l'historique gratuit d'open interest (`90-home-watchlist/LOT5.md`) ; limites dites : le badge du dex masqué à côté d'un chiffre large dans les cartes Markets, la tablette à 768 px en mise en page de téléphone | lots 1 à 4 : faits ; lot 5 : la source tranchée (sa contrainte : gratuit, aucun compte), l'écran qui change (périodes, ⓘ, courbe interrompue) à valider par Vincent | Lot 5 en construction |
+| 0a | **Home et watchlist (chantier 90)** : lots 1 à 5 livrés, `5f5365e9` servi le 2026-12-09. Reste : une source pour l'open interest d'août à novembre 2026 (Vincent : « on pourra se pencher dessus plus tard »), puis chaque mois publié par Ironflow ; limites dites : le badge du dex masqué à côté d'un chiffre large dans les cartes Markets, la tablette à 768 px en mise en page de téléphone | autonome ; la source d'août à novembre, gratuite et sans compte | Livré ; un reste |
 | 0b | **Page d'actif (chantier 88)** : livrée, `943ee165` servi le 2026-12-08. Reste : la tuile Liquidations (attend une source gratuite) ; nettoyer le code mort de l'ancienne liste de la barre (`lineNow`, `oiList`, `.apc`) | autonome | Livré ; deux restes |
 | 0c | **Badges combinés sans contradiction** (Vincent, 2026-12-08 : « le genre de combinaison badge qu'il faudrait arriver à reporter sur toutes les combinaisons d'indicateurs ») : la règle de C19 (un mot ne contredit aucune tuile) portée à chaque badge combiné, et aux mots « Short covering » encore employés par les idées (`condition_words`) | cadrage puis maquettes : Vincent | À cadrer |
 | 1 | **Livrer vite sans perdre la preuve** (Vincent, 2026-11-30 ; discovery `openinterests-reviews/79`, aucune machine louée) : la preuve complète répartie sur 11 machines GitHub (#1586 : 9 à 14 min au lieu de 23, 64 à 68 min facturées au lieu de 60, chaque test requis vérifié joué) ; une chaîne de livraison (`scripts/deliver.py`) ; la bascule Mainnet sans retrait du site (#1589, dossier 80) ; la veille quotidienne des dérives (tâche planifiée, 7 h Paris). Reste : le premier résultat d'une PR (9 à 18 min, complet 27 à 40) | le parallélisme des tests de PR (Vincent, au vu des mesures) | Lot 1 livré |
