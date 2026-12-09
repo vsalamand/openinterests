@@ -16,9 +16,17 @@ without a family counts in Total only.
 THE HOUR STILL OPEN: the fold's open hour (`series/oi/open.json`), its closes so far summed at each capture into
 `<root>/series/home/now.json`.
 
-SERVED (`window`): a period's points, read from these files only, the open hour always last."""
+BEFORE THE CAPTURE (lot 5, framing `90-home-watchlist/LOT5.md`): `HISTORY`, a versioned file of the same rows every
+four hours from 20 May 2023, summed from Ironflow's public dataset (CC BY-NC 4.0) by `scripts/home_oi_history.py`, the
+same definition (contracts x mark), the same families. Its rows before the capture's first hour only; a month Ironflow
+has not published has no row; a family it cannot sum is empty, served `None` (Total and TradFi from HIP-3's start,
+2025-10-13, until Ironflow's first HIP-3 row, 2026-04-29: `partial`).
+
+SERVED (`window`): a period's points, read from these files only, the open hour always last; a gap longer than a day
+(and than four steps) a break, never a line drawn across it."""
 from __future__ import annotations
 
+import bisect
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,6 +42,8 @@ FAMILIES = ("Total", "Crypto", "TradFi", "BTC")
 #: THE HOME'S PERIODS AND THE STEP OF THEIR POINTS (after the period's first hour, each step's last value)
 WINDOWS = {"24H": (DAY, H), "7D": (7 * DAY, H), "30D": (30 * DAY, H), "90D": (90 * DAY, 4 * H),
            "180D": (180 * DAY, 4 * H), "1Y": (365 * DAY, DAY), "All": (None, None)}
+#: THE HISTORY BEFORE THE CAPTURE (`scripts/home_oi_history.py`), read at each call (a test points it elsewhere)
+HISTORY = Path(__file__).with_name("home_oi_history.csv")
 #: AT MOST THIS MANY HOURS SUMMED IN ONE RUN (a first run sums the fold's history a week at a time)
 KEEP_HOURS = 24 * 7
 #: A MARKET'S LAST ROWS READ FROM ITS FILE'S END, this many bytes first (rows are appended in time order)
@@ -193,10 +203,56 @@ def _rows(root) -> list:
     return out
 
 
+_HISTORY_READ: dict = {}
+
+
+def _history(path: Path) -> list:
+    """`[(hour, values)]` of the history file, in time order, a family left empty `None` (a header or a line not
+    understood left out); read again only when the file changes."""
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        return []
+    got = _HISTORY_READ.get(path)
+    if got and got[0] == stamp:
+        return got[1]
+    out: list = []
+    with open(path) as f:
+        for line in f:
+            head, *fields = line.rstrip("\n").split(",")
+            try:
+                t, values = int(head), [int(x) if x else None for x in fields]
+            except ValueError:
+                continue
+            if len(values) == len(FAMILIES) and (not out or t > out[-1][0]):
+                out.append((t, values))
+    _HISTORY_READ[path] = (stamp, out)
+    return out
+
+
+def _broken(t: list, values: list, step: int) -> tuple:
+    """The points with the gap's steps empty (`None`, one each step) wherever two points are further apart than a day
+    and than four steps: the chart keeps the gap's width and its line stops there, never drawn across it."""
+    gap = max(4 * step, DAY)
+    times, out = [], []
+    for k, x in enumerate(t):
+        if times and x - times[-1] > gap:
+            for empty in range(times[-1] + step, x, step):
+                times.append(empty)
+                out.append(None)
+        times.append(x)
+        out.append(values[k])
+    return times, out
+
+
 def window(root, w: "str | None") -> dict:
     """`{"w", "step", "first", "t": [...], "usd": {family: [...]}}` of a period (`WINDOWS`; the default All): from the
-    period's start, its first hour then each step's last value, the open hour's sums last. `first`: the first hour
-    kept, whatever the period (a period longer than the history starts there). {} with nothing kept."""
+    period's start, its first hour then each step's last value, the open hour's sums last; a break (`None` in every
+    line) across a gap (`_broken`). `first`: the first hour kept, whatever the period (a period longer than the history
+    starts there). With the history file's rows before the capture's first hour, `history`: `[its last hour, the
+    capture's first]`, and `partial`: `[first, last]` hour of its rows without a Total, when it has some. `offered`:
+    the periods whose start the data reach (`offered`). `same`: with a Total equal to Crypto from the first row, the
+    first hour it differs. {} with nothing captured."""
     w = w if w in WINDOWS else "All"
     root = Path(root)
     rows = _rows(root)
@@ -205,6 +261,11 @@ def window(root, w: "str | None") -> dict:
         rows.append((int(live["t_ms"]), [int(live[f]) for f in FAMILIES]))
     if not rows:
         return {}
+    before = _history(Path(HISTORY))
+    before = before[:bisect.bisect_left(before, rows[0][0], key=lambda r: r[0])]
+    joined = [before[-1][0], rows[0][0]] if before else None
+    unread = [t for t, values in before if values[0] is None]
+    rows = before + rows
     span, step = WINDOWS[w]
     end = rows[-1][0]
     start = end - span if span else rows[0][0]
@@ -224,5 +285,31 @@ def window(root, w: "str | None") -> dict:
         else:
             picked.append(i)
             last_bucket = b
-    return {"w": w, "step": step, "first": rows[0][0], "t": [rows[i][0] for i in picked],
-            "usd": {f: [rows[i][1][k] for i in picked] for k, f in enumerate(FAMILIES)}}
+    t, at = _broken([rows[i][0] for i in picked], picked, step)
+    out = {"w": w, "step": step, "first": rows[0][0], "t": t,
+           "usd": {f: [None if i is None else rows[i][1][k] for i in at] for k, f in enumerate(FAMILIES)},
+           "offered": offered([r[0] for r in rows])}
+    if joined:
+        out["history"] = joined
+    if unread:
+        out["partial"] = [unread[0], unread[-1]]
+    same = next((k for k, (_t, v) in enumerate(rows) if v[0] is None or v[0] != v[1]), len(rows))
+    if 0 < same < len(rows):
+        out["same"] = rows[same][0]
+    return out
+
+
+def offered(times: list) -> dict:
+    """{period: offered}: a period whose start the data reach, a row within its first tenth (at least one step), All
+    always: never a period drawn from a few days stretched over its width (a gap at its start greys it)."""
+    if not times:
+        return {p: p == "All" for p in WINDOWS}
+    end, out = times[-1], {}
+    for p, (span, step) in WINDOWS.items():
+        if span is None:
+            out[p] = True
+            continue
+        start = end - span
+        i = bisect.bisect_left(times, start)
+        out[p] = i < len(times) and times[i] <= start + max(step, span // 10)
+    return out

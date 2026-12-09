@@ -11,8 +11,9 @@ rapides et puis repérer les assets intéressants. » Three blocks, in his order
   Charts chart of the four lines in dollars, its axis in billions, each line's last value written as its card (`usd_b`,
   the same arithmetic as the chart's formatter: card and chart say the same figure at any width); the hover's tooltip
   (date and hour, the Total, then each line's share and dollars); the ⓘ its source and limits; the period in a menu,
-  All by default, a period longer than the history greyed (« History since 1 Dec »), the choice kept in the browser.
-  Read from the files the capture keeps (`market/home_oi.py`), the All period carried by the page.
+  All by default, a period longer than the history greyed (« History since … »), the choice kept in the browser.
+  Read from the files the capture keeps (`market/home_oi.py`), Ironflow's history before it (lot 5), the line broken
+  across the months without data, the All period carried by the page.
 - WATCHLIST (`watch_block`, the account's part): the assets starred, in their order, with Markets' figures on the
   watchlist's own period (kept with the list in the account): price, change, open interest $, OI % (contracts), funding
   %/h, Vol Perps and Vol Spot each with its change against the previous period in green or red under it (« — » without a
@@ -123,10 +124,10 @@ def _when(ms: int) -> str:
 # -- open interest -----------------------------------------------------------------------------------------------------
 
 def enabled(win: dict) -> dict:
-    """{period: shown} — a period longer than the history kept greyed (« 30D le 2026-12-31 » once it covers it)."""
-    t = (win or {}).get("t") or []
-    kept = (t[-1] - win["first"]) if t else 0
-    return {p: p == "All" or (bool(t) and home_oi.WINDOWS[p][0] <= kept) for p in PERIODS}
+    """{period: shown}: a period whose start the data do not reach greyed (`home_oi.offered`: longer than the history,
+    or starting in a gap), All always."""
+    got = (win or {}).get("offered") or {}
+    return {p: p == "All" or bool(got.get(p)) for p in PERIODS}
 
 
 def _item(k: str, *, on: bool, shown: bool = True) -> str:
@@ -143,10 +144,12 @@ def _menu(menu: str, chosen: str, items: str, *, cls: str = "") -> str:
 
 
 def period_menu(win: dict) -> str:
-    """THE PERIOD'S MENU, Markets' drop-down: All chosen; a period the history does not cover greyed, and said once."""
+    """THE PERIOD'S MENU, Markets' drop-down: All chosen; a period the data do not reach greyed, and why said once (the
+    days without data before the capture, else the history's first day)."""
     on = enabled(win)
-    note = (f'<div class="hnote">History since {_when(win["first"])}</div>'
-            if win and win.get("first") and not all(on.values()) else "")
+    gap = _gap(win)
+    why = f"No data {_span(*gap)}" if gap else f"History since {_when(win['first'])}" if win and win.get("first") else ""
+    note = f'<div class="hnote">{h(why)}</div>' if why and not all(on.values()) else ""
     return _menu("oi", DEFAULT_PERIOD, "".join(_item(p, on=p == DEFAULT_PERIOD, shown=on[p]) for p in PERIODS) + note)
 
 
@@ -164,10 +167,37 @@ def oi_cards(win: dict) -> str:
     return out
 
 
+def _day(ms: int, year: bool = True) -> str:
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%-d %b %Y" if year else "%-d %b")
+
+
+def _span(start: int, end: int) -> str:
+    """« 1 Aug to 30 Nov 2026 », « 13 Oct 2025 to 29 Apr 2026 »: the first day's year only when it differs."""
+    return f"{_day(start, year=_day(start)[-4:] != _day(end)[-4:])} to {_day(end)}"
+
+
+def _gap(win: dict) -> "tuple | None":
+    """`(first, last)` day without data between the history and the capture (lot 5); None without one."""
+    if not (win and win.get("history")):
+        return None
+    last, capture = win["history"]
+    start, end = last // home_oi.DAY * home_oi.DAY + home_oi.DAY, capture - 1
+    return (start, end) if start <= end else None
+
+
 def info_pop(win: dict) -> str:
-    """THE ⓘ: the source and the limits, the history's first day last."""
-    since = ([f"History since {_when(win['first'])} {datetime.fromtimestamp(win['first'] / 1000, timezone.utc).year}."]
-             if win and win.get("first") else [])
+    """THE ⓘ: the source and the limits, the history's first day last; with the history before the capture (lot 5),
+    its source, the days without data, the days without HIP-3 and the days its Total is Crypto alone."""
+    since = [f"History since {_day(win['first'])}."] if win and win.get("first") else []
+    if win and win.get("history"):
+        since.append(f"Until {_day(win['history'][0])}: Ironflow (CC BY-NC 4.0), every 4 hours.")
+    if win and win.get("same"):
+        since.append(f"Before {_day(win['same'])}: Total = Crypto.")
+    if win and win.get("partial"):
+        since.append(f"No Total or TradFi {_span(*win['partial'])}: missing from the source.")
+    gap = _gap(win)
+    if gap:
+        since.append(f"No data {_span(*gap)}.")
     text = "".join(f"<b>{h(t)}</b>" if t else f"<p>{h(p)}</p>" for t, p in INFO) + "".join(f"<p>{h(x)}</p>" for x in since)
     return (f'<button type="button" class="hinfo" aria-label="About open interest" aria-expanded="false">{ui.ICON_INFO}'
             f'</button><div class="hpop" role="note" hidden>{text}</div>')
@@ -364,31 +394,45 @@ function P(v,t){return t?(v/t*100).toFixed(1)+"%":"—";}
 function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
 function kept(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
-//: THE CHART: four lines in dollars, one scale in billions, each line's last value written as its card (`usd_b`)
-var C=null,S={},TIP=null,DATA=null,WIN="All";
+//: THE CHART: four lines in dollars, one scale in billions, each line's last value written as its card (`usd_b`); a
+//: gap's steps (`home_oi._broken`, null) points without a value, keeping its width; the library drawing a line across
+//: them, the segment from the last value before a gap transparent: the line stops there, never drawn across it; the
+//: period whole at a phone's width (`minBarSpacing`: All since May 2023 is about 1 300 points); the present readable:
+//: each line's last value a point, the time scale's right offset clear of the price tags
+var C=null,S={},PT={},TIP=null,DATA=null,WIN="All";
+//: THE AXIS'S MARKS, IN UTC: a year, a month, a day with its month (« Sep 11 », never a lone « 11 »), an hour
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function TICK(s,k){var d=new Date(s*1000),m=MON[d.getUTCMonth()];return k===0?""+d.getUTCFullYear():k===1?m:k===2?m+" "+d.getUTCDate()
+  :("0"+d.getUTCHours()).slice(-2)+":"+("0"+d.getUTCMinutes()).slice(-2);}
 function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.LightweightCharts;
   C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9A9A96",fontSize:11,attributionLogo:false},
     grid:{vertLines:{color:"#17171A"},horzLines:{color:"#17171A"}},rightPriceScale:{borderVisible:false,scaleMargins:{top:.12,bottom:.08}},
-    timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
+    timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false,minBarSpacing:.1,tickMarkFormatter:TICK},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
   LINES.forEach(function(k){S[k]=C.addSeries(L.LineSeries,{color:COL[k],lineWidth:k==="Total"?2:1.5,priceLineVisible:false,
-    lastValueVisible:true,priceFormat:{type:"custom",formatter:B,minMove:1e7}});});
+    lastValueVisible:true,priceFormat:{type:"custom",formatter:B,minMove:1e7}});
+    try{PT[k]=L.createSeriesMarkers(S[k],[]);}catch(e){}});
   TIP=document.createElement("div");TIP.className="htip";CH.appendChild(TIP);
   C.subscribeCrosshairMove(function(e){if(!e.time||!e.point){TIP.hidden=true;return;}
     tip(e.time,e.point.x,e.point.y,function(k){var d=e.seriesData.get(S[k]);return d?d.value:null;});});
   return C;}
 //: THE TOOLTIP, AS COINGLASS'S: the date and hour, the Total, then each line's share of it and its dollars; in the chart
-function tip(t,px,py,val){var tot=val("Total");if(tot==null){TIP.hidden=true;return;}
+function tip(t,px,py,val){var tot=val("Total");if(tot==null&&val("BTC")==null){TIP.hidden=true;return;}
   var d=new Date(t*1000).toISOString(),w=CH.clientWidth,tw=Math.min(250,w-16);
-  TIP.innerHTML='<div class="htt"><span>'+d.slice(0,10)+" "+d.slice(11,16)+"</span><b>"+B(tot)+"</b></div>"
+  TIP.innerHTML='<div class="htt"><span>'+d.slice(0,10)+" "+d.slice(11,16)+"</span><b>"+(tot==null?"":B(tot))+"</b></div>"
     +["Crypto","TradFi","BTC"].map(function(k){var v=val(k);return '<div class="htr"><i style="background:'+COL[k]+'"></i><span>'+k
       +"</span><em>"+(v==null?"—":P(v,tot))+"</em><b>"+(v==null?"—":B(v))+"</b></div>";}).join("");
   TIP.hidden=false;TIP.style.width=tw+"px";
   var x=px+18+tw>w-70?px-18-tw:px+18;TIP.style.left=Math.max(8,Math.min(x,w-tw-8))+"px";
   TIP.style.top=Math.max(8,Math.min(py-40,CH.clientHeight-TIP.offsetHeight-8))+"px";}
-function draw(doc){DATA=doc;if(!chart())return;var t=(doc&&doc.t)||[];
-  LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){return {time:Math.floor(x/1000),value:u[i]};})
-    .filter(function(p){return p.value!=null;}));});
-  C.timeScale().fitContent();cards(doc);}
+//: A NEW PERIOD, A NEW CHART: the library keeps the former period's bar spacing when its data are replaced (All's 1 300
+//: points, then 1Y's 370 drawn at the same spacing); the same period read again keeps its chart
+function draw(doc){if(C&&(DATA&&DATA.w)!==(doc&&doc.w)){C.remove();C=null;S={};PT={};if(TIP)TIP.remove();}
+  DATA=doc;if(!chart())return;var t=(doc&&doc.t)||[];
+  LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){var s=Math.floor(x/1000);
+    return u[i]==null?{time:s}:u[i+1]===null?{time:s,value:u[i],color:"transparent"}:{time:s,value:u[i]};}));
+    var j=u.length-1;while(j>=0&&u[j]==null)j--;
+    if(PT[k])PT[k].setMarkers(j<0?[]:[{time:Math.floor(t[j]/1000),position:"atPriceMiddle",price:u[j],color:COL[k],shape:"circle",size:1}]);});
+  C.timeScale().applyOptions({rightOffset:Math.max(3,Math.round(t.length*.04))});C.timeScale().fitContent();cards(doc);}
 //: THE CARDS WRITTEN FROM THE SERIES DRAWN (code review of 40fbaabd): a period read after the page carries a newer open
 //: hour — the cards say its last point, with the chart's own formatter, never the render's
 function cards(doc){var u=(doc&&doc.usd)||{},tot=(u.Total||[]).slice(-1)[0];if(tot==null)return;

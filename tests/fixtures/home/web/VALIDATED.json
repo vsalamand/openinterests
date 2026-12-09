@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "b4c0b44d26e188af8709bd6e5b9ba46afd5ff3f402b6b6ab4dedb9485b32af70",
-  "home-one": "305bff0603dda134a52d8d063744d1f17cdb4ce344b3247bc4a2138462edb9cb",
-  "home-out": "1d69e84fc62a5e48e3a06a76f444b1025d74d2e8d2c6946d3f9d359b0a6fb238",
-  "home-several": "e29e3ac97065aa7fcd0f227489beaec84bea301c691db533b34f9cc40c18541a",
-  "home-stale": "1d69e84fc62a5e48e3a06a76f444b1025d74d2e8d2c6946d3f9d359b0a6fb238",
-  "home-watching": "04396ed1f9954396a9c39108ac816489ea1420a867d1e1cd63643da5d201edc2"
+  "home-none": "6eec338eddf0e9ce2ff95a999701201435ba4579d9a2aea6862771b7d8bc41f5",
+  "home-one": "ab3ec10853d739ef37eeb628f9a4fc87c6356bf1f979c451d3e0d841f360e864",
+  "home-out": "c323804e953e71f5b6c896a46991b3aedfcf96d8431c9e965f7b8cfca4c009dc",
+  "home-several": "0c02fdc781102d1e3b9163cd3dbc3f17e824e8952356813b57457462ecd0fc26",
+  "home-stale": "c323804e953e71f5b6c896a46991b3aedfcf96d8431c9e965f7b8cfca4c009dc",
+  "home-watching": "6dea4e1223d6ba221c1ea8cea452c8f133d1497420e731a85bbd6f5568f64adc"
  },
  "validated": {
   "by": "Vincent",
@@ -92,6 +92,22 @@
   ],
   "from": "framing 90, mock-ups v9; review fixes of 40fbaabd",
   "head": "4dfd01bd",
+  "status": "validated by Vincent, 2026-12-09"
+ },
+ "90-lot5-home": {
+  "at": "2026-12-09",
+  "by": "Vincent",
+  "words": "« Quelque chose comme ça, mais il faudrait essayer de trouver quand même une solution pour récupérer les données d'août à novembre, puisque là, ça fait quand même bizarre. Sinon, OK, c'est bon. Ami, on pourra se pencher dessus plus tard. »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "framing 90 lot 5, the Home's open interest history, https://claude.ai/artifact/TnJNpAd7vr7CLAjUuMhUiP",
+  "head": "ac22a29808c3703982ba710d6441c0d193e83ee9",
   "status": "validated by Vincent, 2026-12-09"
  }
 }
