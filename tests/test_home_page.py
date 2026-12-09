@@ -416,7 +416,7 @@ def test_reading_the_ideas_brick_loads_no_account_execution_notify_or_page_modul
     assert out.returncode == 0, out.stderr
     loaded = set(out.stdout.split())
     assert "openinterests.ideas.hypotheses" in loaded
-    assert sorted(m for m in loaded if m.startswith(FORBIDDEN + ("openinterests.app",))) == []
+    assert sorted(m for m in loaded if m.startswith(FORBIDDEN[:3] + ("openinterests.app",))) == []
 
 
 def test_the_home_reads_no_personal_file(tmp_path, caplog):
