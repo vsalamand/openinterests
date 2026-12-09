@@ -254,8 +254,8 @@ def _routes() -> dict:
     from openinterests.account.request import MARKET, OWN, TRADER
     #: AN ASSET'S PAGE IS THE MARKET'S, FOR ANYONE (plan A3, lot 3): its account's part the view's (`ASSET_VIEW_PATH`)
     get = {**dict.fromkeys((ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET, ASSET_VIEW_PATH: OWN,
-           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PART_PATH, WATCHLIST_PATH, HOME_PART_PATH), OWN),
-           HOME_MARKETS_PATH: MARKET,
+           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PART_PATH, WATCHLIST_PATH), OWN),
+           HOME_PART_PATH: OWN, HOME_MARKETS_PATH: MARKET,
            #: AN ASSET'S MARKETS COLUMN, A VISITOR'S TOO (Vincent, 2026-11-20: « il n'y a pas de markets dans la colonne
            #: de gauche de l'actif » — nobody's page asked it and was refused, 401): at the product's setting for nobody
            PANE_PATH: MARKET, SERIES_PATH: MARKET, HOME_OI_PATH: MARKET,
