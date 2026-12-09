@@ -74,3 +74,18 @@ def test_a_pane_the_market_has_not_is_not_offered():
     assert chart_indicators.has_pane({"panes": {"spot": "BTCUSDT", "perp": "BTCUSDT"}}, "cvds")
     #: AND THE BROWSER NEVER DRAWS IT, WHATEVER WAS KEPT ON (`oi.ind3`)
     assert "&& oiP5Has(c, k)" in chart_indicators.IND_JS, "the panes wanted are filtered by what the market has"
+
+
+# -- C26: Positions, Orders and History under the ticket on a computer --------------------------------------------
+
+def test_on_a_computer_the_tabs_sit_under_the_ticket_and_the_chart_takes_the_centre_s_height():
+    from openinterests.app import asset_page
+    css = asset_page.CSS
+    assert '"pos side"' not in css, "no row of tabs under the chart any more"
+    assert css.count('grid-template-areas:"chart side" "chart pos"') == 2, "on every computer screen, short or tall"
+    #: the phone's order untouched: Market data, Positions, Orders and History under the ticket, as before
+    phone = css.split("@media (max-width:899px)", 1)[1].split("@media", 1)[0]
+    assert "chart pos" not in phone
+    #: panes open, the candles keep the height they had above the tabs' former row
+    assert "clamp(190px,30vh,250px)" not in css.split(".tri.oipg .v6 .dgrid", 1)[1].split("}", 1)[0]
+    assert "Math.min(250, Math.max(190, window.innerHeight * .3))" in chart_indicators.IND_JS

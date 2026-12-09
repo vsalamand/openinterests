@@ -2995,22 +2995,20 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .page.tri{flex:1;min-height:0}
  .page.tri>div[data-net]{height:100%;min-height:0}
  .tri .v6{height:100%;padding:0}
- .tri .v6 .dgrid{height:100%;grid-template-columns:minmax(0,1fr) 312px;grid-template-rows:minmax(0,1fr) clamp(190px,30vh,250px);
-  grid-template-areas:"chart side" "pos side";column-gap:0}
+ /* THE TABS UNDER THE TICKET (framing 90, C26, Vincent 2026-12-09: « on les déplace sous le bloc de trade dans la colonne
+    de droite […] pour gagner de la place au milieu »): the chart takes the whole height of the centre; the right
+    column the ticket, then Positions, Orders and History, which scroll in themselves */
+ .tri .v6 .dgrid{height:100%;grid-template-columns:minmax(0,1fr) 312px;grid-template-rows:auto minmax(0,1fr);
+  grid-template-areas:"chart side" "chart pos";column-gap:0}
  .tri .v6 .dgrid>*{align-self:stretch}
  .tri .v6 .dchart{display:flex;flex-direction:column;min-height:0;padding:0 16px}
  .tri .v6 .dchart .chartcard{flex:1;display:flex;flex-direction:column;min-height:0}
  .tri .v6 .dchart .chartbox{flex:1;min-height:0;height:auto}
  .tri .v6 .dside{position:static;align-self:stretch;min-height:0;overflow:auto;padding:14px 16px;border-left:1px solid var(--oi-line)}
- .tri .v6 .dpos{min-height:0;overflow:auto;border-top:1px solid var(--oi-line);padding:0 16px}
+ .tri .v6 .dside{max-height:72vh}
+ .tri .v6 .dpos{min-height:0;overflow:auto;border-top:1px solid var(--oi-line);border-left:1px solid var(--oi-line);padding:0 16px}
  .tri .v6 .dpos .btabs{position:sticky;top:0;z-index:2;margin-top:0;background:var(--oi-bg)}
  .tri .v6 .dpos .bpanel{padding-top:0}.tri .v6 .dpos .btabs button{padding:11px 0 9px}
- /* THE TABS UNDER THE TICKET (framing 90, C26, Vincent 2026-12-09: « on les déplace sous le bloc de trade dans la colonne
-    de droite […] pour gagner de la place au milieu »): the chart takes the whole height of the centre; the right
-    column the ticket, then Positions, Orders and History, which scroll in themselves */
- .tri .v6 .dgrid{grid-template-rows:auto minmax(0,1fr);grid-template-areas:"chart side" "chart pos"}
- .tri .v6 .dside{max-height:72vh}
- .tri .v6 .dpos{border-left:1px solid var(--oi-line)}
  /* THE HEADER ON ONE LINE (Hyperliquid's, Rialto's): the asset, its Mark, its four facts */
  .tri .dh.pf{padding:10px 0}.tri .dh.pf .hrow{flex-wrap:nowrap;gap:12px 18px}.tri .dh.pf .hrow .logo{width:32px;height:32px}
  .tri .dh.pf .name{font-size:var(--oi-fs-lg)}
