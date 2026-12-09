@@ -163,7 +163,8 @@ def run(root, *, capture: dict) -> int:
     """At each capture, after the fold: the hours closed summed, the open hour's sums written. Returns the hours
     summed."""
     cats = capture.get("categories") or {}
-    kept = keep(root, categories=cats)
+    #: CATEGORIES UNREAD ({}, `capture.categories`): no hour summed, its families would stay wrong forever
+    kept = keep(root, categories=cats) if cats else 0
     now(root, t_ms=capture["t_ms"], categories=cats)
     return kept
 

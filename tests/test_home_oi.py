@@ -88,6 +88,16 @@ def test_a_first_run_sums_the_fold_s_whole_history_a_week_at_a_time(tmp_path):
     assert got["usd"]["BTC"][0] == 2 and got["usd"]["TradFi"][0] == 3 and got["usd"]["Total"][215] == 216 * 2 + 3
 
 
+def test_a_capture_whose_categories_are_unread_sums_no_hour(tmp_path):
+    t = ms("2026-12-07T10:00:00")
+    put(tmp_path, t + MIN, BTC=(1, 10), xyz_NVDA=(1, 5))
+    folded(tmp_path, t + H + MIN)
+    assert home_oi.run(tmp_path, capture={"t_ms": t + H + MIN, "categories": {}}) == 0
+    assert not (tmp_path / "series" / "home" / "2026.csv").exists()
+    assert home_oi.run(tmp_path, capture={"t_ms": t + H + 2 * MIN, "categories": CATS}) == 1
+    assert (tmp_path / "series" / "home" / "2026.csv").read_text() == f"{t},15,10,5,10\n"
+
+
 def test_a_market_s_closes_are_read_from_its_file_s_end_however_long_it_is(tmp_path):
     path = tmp_path / "x.csv"
     path.write_text("".join(f"{k * H},1,1,1,{k}\n" for k in range(20_000)) + "999")    # a last line being written
@@ -132,7 +142,11 @@ def test_the_capture_sums_the_home_s_hours_after_its_fold(tmp_path):
     for k in range(3):
         put(tmp_path, NOON_MS - (3 - k) * H + MIN, BTC=(10 + k, 2))
     clock, sleep, _slept = _fake_time()
-    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=first_market_only(), clock=clock, sleep=sleep) == 0
+    hl = first_market_only()
+
+    def post(body):
+        return [["BTC", "crypto"]] if body["type"] == "perpCategories" else hl(body)
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=clock, sleep=sleep) == 0
     rows = (tmp_path / "series" / "home" / f"{home_oi._year(NOON_MS)}.csv").read_text().splitlines()
     assert [r.split(",")[:2] for r in rows[-3:]] == [[str(NOON_MS - (3 - k) * H), str((10 + k) * 2)] for k in range(3)]
     assert json.loads((tmp_path / "series" / "home" / "now.json").read_text())["t_ms"] >= NOON_MS
