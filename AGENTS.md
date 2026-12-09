@@ -22,6 +22,8 @@ yet: rebase it on `main`, or merge `main` into it.
 - Before pushing, one command, and no other path to a push: `python3 scripts/local_tests.py` (the browser tests of the
   files concerned run by its plan, each said with why). It runs the tests concerned on four processes at most, at low
   priority, and, green, stamps the tree under `~/.cache/openinterests/local-green/`: only a stamped tree is pushed.
+  It first fetches `origin/main` and refuses, in seconds, a branch that does not contain it: `git merge origin/main`
+  first, since the merge guard would refuse that branch's receipt and review.
 - No GitHub Actions job tests a push or a pull request (`backup.yml` runs daily, `envsync.yml` on a push of
   `deploy/.envsync`, the full proof `browser-nightly.yml` every Monday on `main` and on a Mainnet candidate's merge
   commit when `scripts/deliver.py` dispatches it; the rest waits for a dispatch). A red test is made deterministic and

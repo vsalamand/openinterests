@@ -350,6 +350,7 @@ def test_the_command_runs_every_reference_and_names_the_pages(tmp_path, monkeypa
     monkeypatch.setattr(L, "FIXTURES", root)
     monkeypatch.setattr(L, "references", lambda: ["tests/test_x_references.py"])
     monkeypatch.setattr(L, "preflight", lambda: {})
+    monkeypatch.setattr(L, "behind", lambda base: "")
 
     def fake(cmd, cwd, env):
         assert env["OI_UX_GOLDENS"] == "write" and "tests/test_x_references.py" in cmd
@@ -444,6 +445,7 @@ def test_the_plan_is_said_before_it_runs(monkeypatch, capsys):
     monkeypatch.setattr(L, "concerned", lambda paths, graph=None: ["tests/test_entry_choice_page.py",
                                                                     "tests/test_local_tests.py"])
     monkeypatch.setattr(L, "preflight", lambda: {})
+    monkeypatch.setattr(L, "behind", lambda base: "")
     monkeypatch.setattr(L, "graph_of", lambda: None)
     monkeypatch.setattr(L, "reuse", lambda *a, **k: ([], "no receipt"))
     ids = [f"tests/test_entry_choice_page.py::test_{i}" for i in range(7)]
@@ -1111,6 +1113,50 @@ def test_over_the_target_the_control_says_why(repo, monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "OVER the" in err and "complete: no receipt" in err and "2 file(s) run, 1 of 3 browser test(s)" in err
     assert "preflight" in err and "selection" in err and "tests" in err and "browser" in err
+
+
+def test_a_branch_that_does_not_contain_its_base_is_refused_before_any_test(repo, capsys):
+    """Lot 2 of framing 90 (#1679, 2026-12-09): tested and reviewed on a branch without main, refused at the merge,
+    everything played again. Refused here in seconds, nothing run, nothing stamped; merged with main, it runs."""
+    repo.commit("b changes", {"src/openinterests/b.py": "B = 2\n"})
+    repo.git("checkout", "-q", "main")
+    moved = repo.commit("main moves", {"docs/NOTE.md": "moved\n"})
+    repo.git("checkout", "-q", "feature")
+    repo.base = moved
+    assert repo.main() == 2
+    err = capsys.readouterr().err
+    assert "refused, nothing run: the branch does not contain" in err and "1 commit(s) missing" in err
+    assert f"git merge {moved}" in err and repo.runs == [] and repo.stamped() == []
+    repo.git("-c", "user.name=T", "-c", "user.email=t@example.com", "merge", "-q", "--no-edit", "main")
+    assert repo.main() == 0 and repo.runs
+
+
+def test_the_remote_main_is_fetched_before_it_is_compared(repo, tmp_path, capsys):
+    """The default base is `origin/main`: a stale local copy would let a branch behind main through. It is fetched."""
+    upstream = tmp_path / "upstream"
+    subprocess.check_call(["git", "clone", "-q", "--bare", str(repo.root), str(upstream)])
+    repo.git("remote", "add", "origin", str(upstream))
+    repo.git("fetch", "-q", "origin")
+    work = tmp_path / "work"
+    subprocess.check_call(["git", "clone", "-q", "-b", "main", str(upstream), str(work)])
+    (work / "docs" / "NOTE.md").write_text("moved upstream\n")
+    for args in (["add", "-A"], ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                                 "commit", "-qm", "upstream moves"], ["push", "-q", "origin", "main"]):
+        subprocess.check_call(["git", "-C", str(work), *args])
+    assert L.behind("origin/main").startswith("the branch does not contain origin/main")
+    assert repo.git("rev-parse", "origin/main") == subprocess.check_output(
+        ["git", "-C", str(work), "rev-parse", "HEAD"], text=True).strip()
+    #: `--base <sha>` of the branch's start, as a PR's base taken before main moved: origin/main still required
+    assert repo.main() == 2
+    err = capsys.readouterr().err
+    assert "the branch does not contain origin/main" in err and repo.runs == [] and repo.stamped() == []
+    #: main merged, the old `--base <sha>` kept: its receipt would be refused at the merge, so refused here
+    repo.git("-c", "user.name=T", "-c", "user.email=t@example.com", "merge", "-q", "--no-edit", "origin/main")
+    assert repo.main() == 2
+    err = capsys.readouterr().err
+    assert f"--base {repo.base} is not origin/main" in err and repo.runs == [] and repo.stamped() == []
+    repo.base = "origin/main"
+    assert repo.main() == 0 and "is not origin/main" not in capsys.readouterr().err
 
 
 def test_a_refused_control_is_measured_too(repo, capsys):

@@ -930,6 +930,41 @@ def _git(*args: str) -> str:
     return subprocess.run([*GIT, "-C", str(ROOT), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
+def behind(base: str) -> str:
+    """WHY A BRANCH THAT DOES NOT CONTAIN ITS BASE IS NEVER TESTED (Vincent, 2026-12-09: « c'est un truc de base […]
+    pour que tu l'inclues dans les process »): the merge guard refuses a reviewed head that does not contain its base,
+    so tests and reviews of such a branch are all played again after the merge of main. `origin/main` is fetched and
+    required whatever `--base` names (a `--base <sha>` taken when the branch started would let an old base through,
+    Opus review of #1682); `base` is required too. A failed fetch (offline, another worktree fetching) is said and the
+    local copy compared. '' when HEAD contains them."""
+    git = (*GIT, "-C", str(ROOT))
+    required = [base]
+    if "origin" in _git("remote").split():
+        try:
+            subprocess.run([*git, "fetch", "-q", "origin", "main"], check=True, capture_output=True, timeout=120)
+        except (OSError, subprocess.SubprocessError) as error:
+            detail = getattr(error, "stderr", None) or str(error)
+            print(f"local tests: could not fetch origin/main, its local copy compared: {os.fsdecode(detail).strip()}",
+                  file=sys.stderr)
+        required.insert(0, "origin/main")
+    for b in dict.fromkeys(required):
+        code = subprocess.run([*git, "merge-base", "--is-ancestor", f"{b}^{{commit}}", "HEAD"],
+                              capture_output=True).returncode
+        if code == 1:
+            late = _git("rev-list", "--count", f"HEAD..{b}^{{commit}}")
+            return (f"the branch does not contain {b} ({_git('rev-parse', '--short=8', f'{b}^{{commit}}')}, "
+                    f"{late} commit(s) missing): the merge guard would refuse its receipt and its review. Run "
+                    f"`git merge {b}` in the branch first, then this control again")
+        if code != 0:
+            return f"could not read changes against {b!r}: not a commit this clone has"
+    #: A RECEIPT WHOSE BASE IS NOT MAIN AS IT IS NOW is refused at the merge too (the merge guard): an older
+    #: `--base <sha>` is refused here (Opus review of #1682, second pass)
+    if len(required) > 1 and _git("rev-parse", f"{base}^{{commit}}") != _git("rev-parse", "origin/main^{commit}"):
+        return (f"--base {base} is not origin/main ({_git('rev-parse', '--short=8', 'origin/main^{commit}')}): the "
+                "merge guard requires the receipt's base to be main as it is now. Run without --base")
+    return ""
+
+
 def unknown(p: str, graph) -> str:
     """Why a changed path makes a receipt unusable, or '' when the graph ties it to the tests it can change."""
     if EVERY.match(p):
@@ -1192,6 +1227,12 @@ def control(a, clock: dict) -> int:
               "code, not the tree stamped; unset it (`src:.` is fine)", file=sys.stderr)
         return 2
     pins = a.repin or a.references
+    #: ON MAIN BEFORE ANY TEST: a branch that does not contain main is refused in seconds, nothing run; read before
+    #: the selection, so both read the same fetched `origin/main`
+    late = behind(a.base)
+    if late:
+        print(f"local tests: refused, nothing run: {late}", file=sys.stderr)
+        return 2
     try:
         paths = [] if pins else changed(a.base)
     except (OSError, subprocess.CalledProcessError) as error:
