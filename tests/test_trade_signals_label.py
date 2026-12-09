@@ -25,11 +25,11 @@ def _shown(html: str) -> str:
 
 
 @pytest.mark.parametrize("state", S.STATES)
-def test_the_home_says_trade_signals_never_trade_ideas(state):
+def test_the_home_never_says_trade_ideas(state):
+    """The Home of framing 90 (lot 4) no longer shows Trade Signals (Vincent, 2026-12-09: « Oui, tout retirer »); the
+    retired word never comes back."""
     html = S.page(state)
-    assert "Trade Ideas" not in html and "Trade ideas" not in html
-    assert "Trade Signals" in _shown(html)
-    assert re.search(r'<h2 id="h7ti">Trade Signals</h2>', html)
+    assert "Trade Ideas" not in html and "Trade ideas" not in html and "Trade ideas" not in _shown(html)
 
 
 def test_no_common_retail_page_says_trade_ideas():

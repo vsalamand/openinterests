@@ -388,21 +388,16 @@ def test_markets_hourly_pass_writes_the_outlook_and_never_fails_for_it(tmp_path,
     assert it.load(tmp_path)["markets_read"] == 7
 
 
-def test_the_home_reads_the_file_the_brick_writes(tmp_path):
-    """ONE FILE, TWO SIDES (coordinator, 2026-12-01): the brick writes it, the Home's own reader reads it — the name and
-    the shape can never diverge. Active once the Home (`app/home_page.py`, branch `feat/home-h1`) is on main."""
-    home_page = pytest.importorskip("openinterests.app.home_page")
+def test_the_reader_reads_the_file_the_brick_writes(tmp_path):
+    """ONE FILE, TWO SIDES (coordinator, 2026-12-01): the brick writes it, its reader (`pages.outlook_doc`) reads it — the
+    name and the shape can never diverge. The Home of framing 90 no longer shows the Outlook (Vincent, 2026-12-09: « Oui,
+    tout retirer »): the brick and its reader kept for whoever shows it next (`docs/BRIQUES.md`)."""
     from openinterests.app import pages
     for coin, m in universe().items():
         daily_cache._save(tmp_path, coin, from_day=MON // DAY, to_day=AT // DAY, full_day=AT // DAY, rows=m["daily"])
     doc = it.write(tmp_path, now_ms=AT, latest=capture(universe(), AT - 60_000))
     read = pages.outlook_doc(tmp_path)
-    assert read is not None and read["at_ms"] == AT
-    html = home_page.outlook_section(read, now_ms=AT + H)
-    for c in doc["cells"]:
-        assert c["word"] in html, c
-    assert "Not read" not in html
-    assert "—" in home_page.outlook_section(read, now_ms=AT + it.STALE_MS + 1)
+    assert read is not None and read["at_ms"] == AT and read["cells"] == doc["cells"]
 
 
 def test_the_pass_computes_the_outlook_before_its_markets(tmp_path, monkeypatch):

@@ -46,6 +46,8 @@ DESK = {
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.MARKET, (GET, W.SERIES_PATH): R.MARKET,
     #: THE HOME'S OPEN INTEREST, THE MARKET'S, FOR ANYONE (framing 90, lot 3)
     (GET, W.HOME_OI_PATH): R.MARKET,
+    #: THE HOME'S ACCOUNT PART, THE ACCOUNT'S OWN; A VISITOR'S MARKETS AT ANOTHER PERIOD, ANYONE'S (framing 90, lot 4)
+    (GET, W.HOME_PART_PATH): R.OWN, (GET, W.HOME_MARKETS_PATH): R.MARKET,
     (GET, W.PART_PATH): R.OWN, (GET, W.WATCHLIST_PATH): R.OWN,
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
     #: SIGNED TRADING (trading plan, lot L1): the agent the account's own; a prepared action the signer's (no cookie)
@@ -333,6 +335,37 @@ def test_a_star_is_written_to_its_own_account_s_watchlist_only_never_a_visitor_s
     status, text = _call(s.port, GET, W.WATCHLIST_PATH, cookie=s.cookies["B"])
     assert status == 200 and json.loads(text)["coins"] == ["COINA"]
     assert _call(s.port, GET, W.WATCHLIST_PATH)[0] == 401
+
+
+def test_the_home_part_is_its_own_account_s_and_a_visitor_reads_the_product_s_markets(desk_scene):
+    """Framing 90, lot 4: B's Home part says B's watchlist and B's Markets period, never A's; no session, refused; a
+    visitor's Markets at another period, the product's setting."""
+    from openinterests.app import columns, watchlist
+    from openinterests.market import capture
+    s = desk_scene
+    capture.append(s.tn.sc.root, {"t_ms": s.tn.sc.t * 1000 - 60_000,
+                                  "ctx": {"COINA": ["1000", "3.45", "3.45", "0.00001", "100000"]}})
+    with af.account(A):
+        watchlist.star(s.tn.sc.root, "BTC", True, base=None, at_ms=1)
+        watchlist.set_tf(s.tn.sc.root, "7d")
+    with af.account(B):
+        watchlist.star(s.tn.sc.root, "COINA", True, base=None, at_ms=1)
+        columns.save_scope(s.tn.sc.root, {"tf": "4h", "types": [], "where": [columns.FLOOR]}, at_ms=2)
+    assert _call(s.port, GET, W.HOME_PART_PATH)[0] == 401
+    status, text = _call(s.port, GET, W.HOME_PART_PATH, cookie=s.cookies["B"])
+    got = json.loads(text)
+    assert status == 200 and got["watch"]["tf"] == "24h" and got["watch"]["n"] == 1
+    assert 'data-coin="COINA"' in got["watch"]["html"] and 'data-coin="BTC"' not in got["watch"]["html"]
+    assert got["markets"]["tf"] == "4h"
+    status, text = _call(s.port, GET, W.HOME_MARKETS_PATH + "?tf=1h")
+    assert status == 200 and json.loads(text)["tf"] == "1h"
+    star = {"tf": "1h"}
+    assert _call(s.port, POST, W.WATCHLIST_PATH, body=star)[0] == 401
+    assert _call(s.port, POST, W.WATCHLIST_PATH, cookie=s.cookies["B"], body=star)[0] == 200
+    with af.account(B):
+        assert watchlist.period(s.tn.sc.root) == "1h" and watchlist.load(s.tn.sc.root)["coins"] == ["COINA"]
+    with af.account(A):
+        assert watchlist.period(s.tn.sc.root) == "7d"
 
 
 def test_single_mode_serves_the_configured_account_as_today(desk_scene, monkeypatch):

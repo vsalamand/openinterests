@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "1621cffc743153f3a09dd14f93048e061e0ca30df0afba4c7cc2aaf9a7773a2f",
-  "home-one": "ea371eb783e5efb972dce695ce4f109cd1c6c987174956009587285d81aa7baf",
-  "home-out": "f6e842b84edd304faa23f5b24a26c5a80b18caa026d3bbd47cd5566e365ba57c",
-  "home-several": "5603d2bfcabc82fb9df9b644b3b7a8efb92e65412e99ca0d54ef3f0272882036",
-  "home-stale": "d8e51e5c6d3c1bc0ab2683a32e860545272cf8f8ac1441ed489b69e3b72da209",
-  "home-watching": "abd254493bc2b5487b2d0c373cf9538d650525d8dfd9736479d779d55d2c9769"
+  "home-none": "b4c0b44d26e188af8709bd6e5b9ba46afd5ff3f402b6b6ab4dedb9485b32af70",
+  "home-one": "305bff0603dda134a52d8d063744d1f17cdb4ce344b3247bc4a2138462edb9cb",
+  "home-out": "1d69e84fc62a5e48e3a06a76f444b1025d74d2e8d2c6946d3f9d359b0a6fb238",
+  "home-several": "e29e3ac97065aa7fcd0f227489beaec84bea301c691db533b34f9cc40c18541a",
+  "home-stale": "1d69e84fc62a5e48e3a06a76f444b1025d74d2e8d2c6946d3f9d359b0a6fb238",
+  "home-watching": "04396ed1f9954396a9c39108ac816489ea1420a867d1e1cd63643da5d201edc2"
  },
  "validated": {
   "by": "Vincent",
@@ -77,5 +77,21 @@
   "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
   "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
+ },
+ "90-lot4-home": {
+  "at": "2026-12-09",
+  "by": "Vincent",
+  "words": "« OK, c'est tout bon pour moi. »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "framing 90, mock-ups v9; review fixes of 40fbaabd",
+  "head": "4dfd01bd",
+  "status": "validated by Vincent, 2026-12-09"
  }
 }

@@ -145,6 +145,9 @@ SERIES_PATH = "/api/asset/series"
 #: THE HOME'S OPEN INTEREST, TOTAL, CRYPTO, TRADFI AND BTC IN DOLLARS PER HOUR (framing 90, lot 3): read from the files the
 #: capture keeps (`home_oi`), for anyone
 HOME_OI_PATH = "/api/home/oi"
+#: THE HOME'S ACCOUNT PART (framing 90, lot 4): its watchlist on its own period and its Markets cards at its setting —
+#: an account's own; A VISITOR'S MARKETS CARDS AT ANOTHER PERIOD, the product's setting — anyone's
+HOME_PART_PATH, HOME_MARKETS_PATH = "/api/home/part", "/api/home/markets"
 #: THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1): the ticket's own at the tool's three prices, nothing
 #: written
 TOOL_PATH = "/api/asset/tool"
@@ -252,6 +255,7 @@ def _routes() -> dict:
     #: AN ASSET'S PAGE IS THE MARKET'S, FOR ANYONE (plan A3, lot 3): its account's part the view's (`ASSET_VIEW_PATH`)
     get = {**dict.fromkeys((ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET, ASSET_VIEW_PATH: OWN,
            **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PART_PATH, WATCHLIST_PATH), OWN),
+           HOME_PART_PATH: OWN, HOME_MARKETS_PATH: MARKET,
            #: AN ASSET'S MARKETS COLUMN, A VISITOR'S TOO (Vincent, 2026-11-20: « il n'y a pas de markets dans la colonne
            #: de gauche de l'actif » — nobody's page asked it and was refused, 401): at the product's setting for nobody
            PANE_PATH: MARKET, SERIES_PATH: MARKET, HOME_OI_PATH: MARKET,
@@ -2623,6 +2627,32 @@ class Desk:
         from openinterests.market import home_oi
         return home_oi.window(Path(self.service._momentum), w)
 
+    def _home_table(self) -> tuple:
+        """`(table, categories read, capture late, figures read)`: Markets' facts as the asset pages keep them
+        (`_left_table`, one computation a minute for every page), never read from the network. A capture late gives no
+        figure (`columns.facts`): UNKNOWN, never « None right now »."""
+        from openinterests.app import columns
+        now_ms = int(self.clock() * 1000)
+        cap, _bases, _extra, (table, _per) = self._left_table(Path(self.service._momentum), now_ms, per=False)
+        late = columns.is_stale(cap, now_ms) or not cap
+        return table, columns.categories_read(cap), late, not late
+
+    def home_part(self) -> dict:
+        """THE HOME'S ACCOUNT PART (`HOME_PART_PATH`; framing 90, lot 4): the account's watchlist on its own period, its
+        Markets cards ranked at its setting (`columns.load`: its themes, scope and filters — Markets' own), and the scope
+        its menu writes back; from its own files and the minute's table."""
+        from openinterests.app import columns, home_page, watchlist
+        root = Path(self.service._momentum)
+        table, cats, late, read = self._home_table()
+        watch = dict(watchlist.load(root), tf=watchlist.period(root))
+        return home_page.part(table, columns.load(root), watch, cats=cats, late=late, read=read)
+
+    def home_markets(self, tf=None) -> dict:
+        """A VISITOR'S MARKETS CARDS AT ANOTHER PERIOD (`HOME_MARKETS_PATH`): the product's setting, the market's own."""
+        from openinterests.app import home_page
+        table, cats, _late, read = self._home_table()
+        return home_page.visitor_markets(table, tf, cats=cats, read=read)
+
     def _now_px(self, coin) -> "tuple | None":
         """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
         page's prices are the order network's; on Mainnet the page keeps its own (Vincent, 2026-11-15: « issu du bon
@@ -3177,6 +3207,15 @@ class Desk:
         written to its own `profile.json` and nowhere else; refused when built on an older version (409, the list kept
         returned), or for a market the desk does not list (400)."""
         from openinterests.app import columns, watchlist
+        root = Path(self.service._momentum)
+        if set(body or {}) == {"tf"}:
+            #: THE WATCHLIST'S OWN PERIOD (framing 90, lot 4: the Home's menu), kept with the list, the list untouched
+            try:
+                return 200, {"ok": True, **watchlist.set_tf(root, body["tf"])}
+            except ValueError as exc:
+                return 400, {"ok": False, "say": str(exc)}
+            except OSError:
+                return _not_saved()
         coin, on = (body or {}).get("coin"), (body or {}).get("on")
         if not isinstance(coin, str) or not isinstance(on, bool) or (on and not self.listed(coin)):
             return 400, {"ok": False, "say": "Unknown market"}
@@ -5014,6 +5053,14 @@ def _handler(desk: Desk):
                     return self._send(200, desk.home_oi((parse_qs(url.query).get("w") or [None])[0]))
                 except Exception:                                   # noqa: BLE001 — the chart stays empty
                     log.exception("web home open interest %s", url.query)
+                    return self._send(500, {})
+            if url.path in (HOME_PART_PATH, HOME_MARKETS_PATH):
+                try:
+                    if url.path == HOME_PART_PATH:
+                        return self._send(200, desk.home_part())
+                    return self._send(200, desk.home_markets((parse_qs(url.query).get("tf") or [None])[0]))
+                except Exception:                                   # noqa: BLE001 — the page keeps the product's setting
+                    log.exception("web home part %s", url.path)
                     return self._send(500, {})
             if url.path == SERIES_PATH:
                 q = parse_qs(url.query)

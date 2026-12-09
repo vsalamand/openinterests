@@ -1,338 +1,578 @@
-"""THE HOME (lot H1): the Market Outlook and the Trade Signals, as Vincent validated them — framing
-`openinterests-reviews/81-trading-intelligence/DECISIONS-2026-11-30.md` (« Vivante n'est pas exécutable », the D7 brief,
-« D7 — GO WITH CONDITIONS »: O62, O63, O64, O59, R8; « Trade Signals » for « Trade Ideas »; « Market Outlook, GO »:
-O75 to O77), the mockups `77-trade-like-a-machine/v2/build/D7/` (the Trade Signals) and `…/O2/` (format G, revision 21,
-without its sentence: the Home's composition and the Outlook), the Retail language of `SPEC-HYPOTHESES.md` §7.
+"""THE HOME (framing `openinterests-reviews/90-home-watchlist/CADRAGE.md`, §4 point 4 and §5 lot 4; mock-ups v9 validated
+by Vincent on 2026-12-09: « OK, c'est tout bon pour moi. »). It replaces the Home of lot H1 (Vincent, 2026-12-09: « Tu peux
+jeter tout ce qu'on a et remplacer »; Market Outlook and Trade Signals: « Oui, tout retirer »): their bricks and their data
+stay (`market/interpretation.py`, `ideas/home_ideas.py`, `docs/BRIQUES.md`), only the Home stops calling them.
 
-A COMMON PAGE (plan A3, lot 2): rendered once for everybody by the minute's common pass (`pages.common_pages`), nothing
-of an account in it — its chip put in place by the account's part. One column, in Vincent's order:
-- THE MARKET OUTLOOK (`outlook_section`, ONE FUNCTION over the interpretation brick's document, read by its own reader
-  `market.interpretation.load`, never a word recomputed here): « Overall » on its line, then the brick's cells in their
-  order, Crypto, Stocks (actions and US indices, one class: « C'est la même chose »), Commodities, FX, a small class
-  labelled by its fixed market (« FX · EUR »); each a target that opens Markets' entry point
-  (`markets_href`, Markets M2); the ⓘ the brick's own text (O76: its count, its instant, our liquid universe, not the global macro context). The document absent:
-  « Not read »; stale (`interpretation.shown`): « — » everywhere; either opens nothing;
-- THE TRADE SIGNALS: the Break / Bounce engine's selection (`ideas/home_ideas.read`) — the Ready first (in their zone
-  before out of it; on a phone, from three, a carousel with its « 1 / N », never scrolled by itself, the card viewed kept
-  through the page's refreshes — O63), the Watching beside them on a computer (below on a phone), five then « See all »;
-  a discreet status « Updated · next close »; O62 the Ready confirmed against those in their zone (« 4 Ready · 0 in
-  zone »). A Ready out of its zone is muted, says its distance to the zone and stays a link to its asset's page — only
-  « Copy trade » goes, never the idea (D6, O59); the Home decides no end. Prices not current: never « In zone » — « Not
-  checked since ». No pass read: « Signals unavailable »; a pass with nothing qualified: « No signals ».
+« L'objectif, c'est d'avoir une home et une navigation globale qui soient vraiment utiles pour prendre des décisions
+rapides et puis repérer les assets intéressants. » Three blocks, in his order:
 
-The design system unchanged (`docs/DESIGN-SYSTEM.md`): tokens, type scale, radii, spacing; the product's components (side
-pill, logo, ⓘ, « Data delayed », empty line); the one new pattern, the phone's carousel, Vincent's (D7)."""
+- OPEN INTEREST (`oi_block`), as Coinglass's « Major Coins Open Interest »: four cards — Total its level, Crypto, TradFi
+  and BTC their share of the Total before their level (« les pourcentages avant le montant en dollars ») —, a Lightweight
+  Charts chart of the four lines in dollars, its axis in billions, each line's last value written as its card (`usd_b`,
+  the same arithmetic as the chart's formatter: card and chart say the same figure at any width); the hover's tooltip
+  (date and hour, the Total, then each line's share and dollars); the ⓘ its source and limits; the period in a menu,
+  All by default, a period longer than the history greyed (« History since 1 Dec »), the choice kept in the browser.
+  Read from the files the capture keeps (`market/home_oi.py`), the All period carried by the page.
+- WATCHLIST (`watch_block`, the account's part): the assets starred, in their order, with Markets' figures on the
+  watchlist's own period (kept with the list in the account): price, change, open interest $, OI % (contracts), funding
+  %/h, Vol Perps and Vol Spot each with its change against the previous period in green or red under it (« — » without a
+  spot market), the mini-curve drawn by the browser as the asset page's tiles draw theirs. A phone: one bigger line,
+  logo, name, price, mini-curve, change. No block for a visitor or an empty list.
+- MARKETS (`markets_block`): each theme, its columns as cards, the first three rows of each column AS MARKETS RANKS THEM
+  FOR THE ACCOUNT (`columns.ranked` with its themes, its scope and its filters: one function, never a Home's filter), the
+  period menu Markets' own (`scope.tf`, read and written there); a card's title opens Markets on its theme and column with
+  the account's types; « None right now » for an empty column; funding in %/h, the asset page's figure.
+
+A COMMON PAGE (plan A3): the same bytes for everybody, rendered each minute (`pages.home`) at the product's setting; the
+account's part (`part`, `/api/home/part`) puts its watchlist and its Markets setting in place, blurred until then; a
+visitor's period menu reads the product's setting at another period (`/api/home/markets`). Nothing of the page moves
+when the part arrives: the watchlist's place is held by the browser's own count of it (`oi.home.w`, a convenience of the
+viewer, never a figure), the cards hold three rows.
+
+The design system unchanged (`docs/DESIGN-SYSTEM.md`): tokens, type scale, radii; the chart's four colours are the
+mock-ups' (the Total the text's own)."""
 from __future__ import annotations
 
+import json
+import re
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from urllib.parse import urlencode
 
+from openinterests.app import columns as cl
 from openinterests.app import ui
-from openinterests.app.columns import DELAYED
-from openinterests.ideas import home_ideas
-from .ui import h
+from openinterests.app.ui import h
+from openinterests.market import home_oi
 
 D = Decimal
-H, H4 = 3_600_000, 4 * 3_600_000
-#: FIVE WATCHING, THEN « SEE ALL » (Vincent, D6: « Cinq Watching sur la Home, puis See all »; the rules file's
-#: `home_watching`, read by the caller)
-WATCHING_SHOWN = 5
-#: « IN ZONE »'S ⓘ (D7, O59): the price it is read on, and who decides a send
-#: WHAT THE HOME KNOWS, NEVER A CHECK NOT WIRED YET (ergonomics review of dde90165: no order path calls
-#: `hypotheses.send_check` before the asset page's lot) — D7's « the server's check decides » returns with that lot
-IN_ZONE_I = "On the price of the minute"
-#: « RR »'S ⓘ (ergonomics review of faff0cc0): the one figure a trader would compute otherwise — from the zone's worst
-#: price, net of the taker fee each way (`hypotheses.net_rr`, O58)
-RR_I = "Net of fees, from the worst entry price"
-
-#: THE MARKET OUTLOOK IS THE INTERPRETATION BRICK'S (`market/interpretation.py`, framing `84-interpretation-marche/`;
-#: Vincent, « Market Outlook, GO »: a brick common to the product, never the Home's logic): its document
-#: (`interpretation.load`, `market-outlook.json`), its cells in their order — Overall, then Crypto, Stocks (with the US
-#: indices: « C'est la même chose »), Commodities, FX, a small class labelled by its fixed market —, its ⓘ text (O76: the
-#: count, the instant, « not the global macro context »), its stale state (`interpretation.shown`)
-CLASSES = ("Crypto", "Stocks", "Commodities", "FX")
-#: A WORD'S TONE BY ITS MEANING (O2, revision 21): weakness and a downtrend down, strength and an uptrend up, any other
-#: word no direction, « Not read » apart — never alike
-DOWN_WORDS, UP_WORDS = ("Downtrend", "Broad weakness", "Breakdown"), ("Uptrend", "Broad strength", "Breakout")
-
-
-def _when(ms: int, fmt: str) -> str:
-    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime(fmt)
+H = 3_600_000
+#: THE FOUR LINES, THEIR ORDER AND THEIR COLOURS (mock-ups v9): the Total in the text's colour
+LINES = ("Total", "Crypto", "TradFi", "BTC")
+COLOURS = {"Total": "#F2F2F0", "Crypto": "#8AB4FF", "TradFi": "#B794F6", "BTC": "#F7931A"}
+#: THE CHART'S PERIODS (`home_oi.WINDOWS`), All the default (Vincent, comment of 2026-12-09)
+PERIODS = tuple(home_oi.WINDOWS)
+DEFAULT_PERIOD = "All"
+#: THE ⓘ OF THE OPEN INTEREST (Vincent: « il faudra qu'elles soient affichées dans le petit i »): its source and limits
+INFO = (("Open interest on Hyperliquid", ""),
+        ("", "Hyperliquid's perp markets only, all of them, in dollars."),
+        ("", "TradFi: every non-crypto market (stocks, indices, commodities, FX, pre-IPO, rates)."),
+        ("", "%: share of the Total."))
+#: THE TABLES' PERIODS, Markets' own (`columns.TIMEFRAMES`)
+TIMEFRAMES = cl.TIMEFRAMES
+#: A CARD'S ROWS: the first three of its column (Vincent: « le top 3 de chacune des colonnes »)
+TOP = 3
+NONE = "None right now"
+CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>'
+TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>'
+DASH = '<span class="hdash">—</span>'
 
 
-def _pct(x) -> str:
-    return f"{D(str(x)):.1f} %"
+# -- figures -----------------------------------------------------------------------------------------------------------
+
+def _half_up(x: float, places: str) -> Decimal:
+    """`x` AS THE BROWSER'S `toFixed` WRITES IT (the chart's formatter): the double's exact value, a tie upward."""
+    return D(x).quantize(D(places), rounding=ROUND_HALF_UP)
 
 
-def _px(x) -> str:
-    return "—" if x is None else ui.price_text(x)
+def usd_b(x) -> str:
+    """« $8.84B »: dollars in billions, two decimals — the card's and the chart's figure (`JS`, `B`), one arithmetic."""
+    return f"${_half_up(float(x) / 1e9, '0.01')}B"
 
 
-def _side(x) -> str:
-    return ('<span class="pill side short">Short</span>' if x["side"] == "short"
-            else '<span class="pill side">Long</span>')
+def share(x, total) -> str:
+    """« 59.8% »: a line's share of the Total, one decimal (`JS`, the tooltip's)."""
+    return f"{_half_up(float(x) / float(total) * 100, '0.1')}%" if total else "—"
 
 
-def _logo(coin: str) -> str:
-    return ui.logo(coin)
+def money(x) -> str:
+    """« $2.21B », « $391.1M », « $950.0K »: the watchlist's dollars (mock-ups v9), billions with two decimals as the
+    open interest's cards."""
+    x = D(str(x))
+    for size, unit, places in ((D(10) ** 9, "B", "0.01"), (D(10) ** 6, "M", "0.1"), (D(10) ** 3, "K", "0.1")):
+        if abs(x) >= size:
+            return f"${(x / size).quantize(D(places), rounding=ROUND_HALF_UP)}{unit}"
+    return f"${x.quantize(D('0.01'), rounding=ROUND_HALF_UP)}"
 
 
-# -- the Market Outlook: ONE FUNCTION, fed by the interpretation brick's document alone ------------------------------
-
-def markets_href(word: "str | None", cls: "str | None" = None) -> str:
-    """WHERE A CELL LEADS (O2, « Où mène un clic »), Markets' entry point `?theme=&type=&col=` (`feat/markets-m2`): a
-    direction — Downtrend, Uptrend — opens Trend filtered on the class, on its column; any other word Overview filtered
-    on the class, on « Most traded »; Overall, the same on every class."""
-    direction = {"Downtrend": "downtrend", "Uptrend": "uptrend"}.get(word or "")
-    #: A CLASS IS ITS TYPES (`interpretation.CLASS_OF`): Stocks with the indices its word counts (« C'est la même chose »)
-    from openinterests.market.interpretation import CLASS_OF
-    types = [t for t, c in CLASS_OF.items() if c == cls] if cls else []
-    q = [("theme", "trend" if direction else "overview"), *(("type", t) for t in types),
-         ("col", direction or "most-traded")]
-    return "/markets/?" + urlencode(q)
+def funding_h(f: dict, source: "str | None" = None) -> "tuple[str, str] | None":
+    """`(text, tone)`: the rate per hour as the asset page's Funding tile writes it (« 0.0013%/h »), at the column's
+    venue (`source`, as `columns.row` reads it); None unread."""
+    x = cl.value(f, "funding", "%/h", source)
+    if x is None:
+        return None
+    return cl.value_text("funding", x, "%/h") + "/h", cl.tone("funding", cl.as_shown("funding", x, "%/h")).strip()
 
 
-def _tone(word: str) -> str:
-    if word in DOWN_WORDS:
-        return "w9dn"
-    if word in UP_WORDS:
-        return "w9up"
-    return "w9nr" if word == "Not read" else "w9nt"
+def _px(f: "dict | None", late: bool = False) -> str:
+    """A market's price as Markets writes it; « — » unread, or the capture late (its price no longer current)."""
+    return h(ui.price_text(f["mark"])) if f and f.get("mark") is not None and not late else "—"
 
 
-def _cell(cell: dict, *, stale: bool) -> str:
-    """ONE CELL, one target: its label (« FX · EUR »), a discreet chevron, its word — a link to Markets' entry point
-    (`markets_href`, served by Markets M2). Stale: « — »; not read: « Not read »; either opens nothing (ergonomics review
-    of ef08d7e3: no list of Markets unrelated to the word)."""
-    key, label, word = cell["cell"], cell.get("label") or cell["cell"], cell.get("word") or "Not read"
-    overall = key == "Overall"
-    tag, wcls = ("ov9", "ow9") if overall else ("gc9", "pw9")
-    head = (f'<span class="pn9">Overall</span>' if overall else f'<span class="pn9"><span>{h(label)}</span>'
-            + ("" if stale or word == "Not read" else '<i class="cv9" aria-hidden="true">›</i>') + "</span>")
-    data = "" if overall else f' data-u="{h(key)}"'
-    if stale or word == "Not read":
-        tone = "w9off" if stale else "w9nr"
-        return f'<div class="{tag}"{data}>{head}<b class="{wcls} {tone}">{h("—" if stale else word)}</b></div>'
-    chev = '<i class="cv9" aria-hidden="true">›</i>' if overall else ""
-    return (f'<a class="{tag}" href="{h(markets_href(word, None if overall else key))}"{data}>{head}'
-            f'<b class="{wcls} {_tone(word)}">{h(word)}</b>{chev}</a>')
+def _name(coin: str) -> str:
+    """The market's name (`ui.name`), its ticker in its own span: cut with an ellipsis where the row is short, its dex's
+    badge whole (UX review of 40fbaabd, a long name at 900 to 1 180 px)."""
+    t = ui.name(coin)
+    i = t.find("<span")
+    return f'<span class="tk">{t[:i]}</span>{t[i:]}' if i > 0 else f'<span class="tk">{t}</span>'
 
 
-def outlook_section(doc: "dict | None", *, now_ms: int) -> str:
-    """THE MARKET OUTLOOK (O2, format G, revision 21, without its sentence; « Market Outlook, GO »): `doc` the brick's
-    document (`interpretation.load`), None when it was not read — every cell « Not read », opening nothing."""
-    from openinterests.market import interpretation
-    if isinstance(doc, dict) and doc.get("cells"):
-        got = interpretation.shown(doc, now_ms)
-        cells, stale, tip = got["cells"], got["stale"], doc.get("info") or "Not read"
+def _when(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%-d %b")
+
+
+# -- open interest -----------------------------------------------------------------------------------------------------
+
+def enabled(win: dict) -> dict:
+    """{period: shown} — a period longer than the history kept greyed (« 30D le 2026-12-31 » once it covers it)."""
+    t = (win or {}).get("t") or []
+    kept = (t[-1] - win["first"]) if t else 0
+    return {p: p == "All" or (bool(t) and home_oi.WINDOWS[p][0] <= kept) for p in PERIODS}
+
+
+def _item(k: str, *, on: bool, shown: bool = True) -> str:
+    """A MENU'S CHOICE: checked when chosen, greyed when not offered."""
+    state = ' class="on" aria-checked="true"' if on else ""
+    return (f'<button type="button" role="menuitemradio" data-k="{h(k)}"{state}{"" if shown else " disabled"}>'
+            f'<span>{h(k)}</span>{TICK}</button>')
+
+
+def _menu(menu: str, chosen: str, items: str, *, cls: str = "") -> str:
+    return (f'<div class="hdd{cls}" data-menu="{menu}"><button type="button" class="dd" aria-haspopup="menu" '
+            f'aria-expanded="false"><span>{h(chosen)}</span>{CHEV}</button><div class="hmenu" role="menu" hidden>{items}</div>'
+            f'</div>')
+
+
+def period_menu(win: dict) -> str:
+    """THE PERIOD'S MENU, Markets' drop-down: All chosen; a period the history does not cover greyed, and said once."""
+    on = enabled(win)
+    note = (f'<div class="hnote">History since {_when(win["first"])}</div>'
+            if win and win.get("first") and not all(on.values()) else "")
+    return _menu("oi", DEFAULT_PERIOD, "".join(_item(p, on=p == DEFAULT_PERIOD, shown=on[p]) for p in PERIODS) + note)
+
+
+def oi_cards(win: dict) -> str:
+    """THE FOUR CARDS (Coinglass's): the Total its level; Crypto, TradFi, BTC their share of the Total, then their level —
+    the last value of each line, the chart's own last point."""
+    usd = (win or {}).get("usd") or {}
+    last = {k: usd[k][-1] for k in LINES if usd.get(k)}
+    total = last.get("Total")
+    out = ""
+    for k in LINES:
+        pct = "" if k == "Total" else f'<em>{share(last[k], total) if k in last and total else "—"}</em>'
+        out += (f'<div class="hchip" data-s="{k}"><i style="background:{COLOURS[k]}"></i><span>{k}</span>{pct}'
+                f'<b>{usd_b(last[k]) if k in last else "—"}</b></div>')
+    return out
+
+
+def info_pop(win: dict) -> str:
+    """THE ⓘ: the source and the limits, the history's first day last."""
+    since = ([f"History since {_when(win['first'])} {datetime.fromtimestamp(win['first'] / 1000, timezone.utc).year}."]
+             if win and win.get("first") else [])
+    text = "".join(f"<b>{h(t)}</b>" if t else f"<p>{h(p)}</p>" for t, p in INFO) + "".join(f"<p>{h(x)}</p>" for x in since)
+    return (f'<button type="button" class="hinfo" aria-label="About open interest" aria-expanded="false">{ui.ICON_INFO}'
+            f'</button><div class="hpop" role="note" hidden>{text}</div>')
+
+
+def oi_block(win: dict) -> str:
+    """THE OPEN INTEREST: its title and ⓘ, its period, its cards, its chart — the All period's points in the page."""
+    data = json.dumps(win or {}, separators=(",", ":")).replace("</", "<\\/")
+    return (f'<section class="hsec hoi" id="hoi"><div class="hhead"><h2>Open interest{info_pop(win)}</h2>'
+            f'{period_menu(win)}</div><div class="hchips" id="hoic">{oi_cards(win)}</div>'
+            f'<div class="hchart" id="hoichart"></div><script id="hoid" type="application/json">{data}</script></section>')
+
+
+# -- markets -----------------------------------------------------------------------------------------------------------
+
+def _slug(text: str) -> str:
+    """A column's name in Markets' address (`columns.SCRIPT`, `colOf`): its title's first words, one word."""
+    return re.sub(r"[^a-z0-9]+", "-", text.split(" · ")[0].lower()).strip("-")
+
+
+def markets_href(view: str, spec: dict, types) -> str:
+    """WHERE A CARD'S TITLE LEADS: Markets on its theme and column, with the account's types (Markets' entry point,
+    `?theme=&col=&type=`, read for the visit without saving anything) — its other filters and period its own."""
+    return "/markets/?" + urlencode([("theme", view), ("col", _slug(cl.title(spec))), *(("type", t) for t in types)])
+
+
+def card_rows(table: dict, spec: dict, *, scope: dict, cats: bool) -> tuple:
+    """`(first three, read)`: a column's first three AS MARKETS RANKS THEM (`columns.ranked`, the scope first then the
+    column); `read`, a market of the scope read at all — none read is UNKNOWN, never « None right now »."""
+    rows, unknown = cl.ranked(table, spec, scope=scope, cats_read=cats)
+    if rows:
+        return rows[:TOP], True
+    judged = sum(1 for f in table.values() if cl.admit(f, scope, cats_read=cats) != "failed")
+    return [], judged > len(unknown)
+
+
+def card_row(coin: str, f: dict, spec: dict) -> str:
+    """A ROW: logo, name, price, the column's figure — funding per hour at the column's venue, the asset page's unit
+    (one unit on the Home)."""
+    m, w = spec["metric"], spec.get("window")
+    if m == "funding":
+        got = funding_h(f, spec.get("source")) or ("—", "")
+        text, tone = got[0], got[1]
     else:
-        cells = [{"cell": c, "label": c, "word": "Not read"} for c in ("Overall",) + CLASSES]
-        stale, tip = False, "Not read"
-    ov = "".join(_cell(c, stale=stale) for c in cells if c["cell"] == "Overall")
-    grid = "".join(_cell(c, stale=stale) for c in cells if c["cell"] != "Overall")
-    return (f'<section class="ol9" aria-labelledby="h7ol"><div class="hd7 oh9"><h2 id="h7ol">Market Outlook</h2>'
-            f'{ui.info(tip)}</div>{ov}<div class="g9">{grid}</div></section>')
+        v = cl.value(f, m, w, spec.get("source"))
+        text, tone = cl.figure_text(m, v, w), cl.tone(m, cl.as_shown(m, v, w)).strip()
+    return (f'<a class="hcr" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}">{ui.logo(coin)}'
+            f'<span class="hcm"><b class="name">{_name(coin)}</b><em>{_px(f)}</em></span>'
+            f'<b class="hcv{" " + tone if tone else ""}">{h(text)}</b></a>')
 
 
-# -- the Trade Signals ------------------------------------------------------------------------------------------------
-
-def _zone_word(x, checked_ms) -> str:
-    """« In zone » (ⓘ: the price it is read on; the server's pre-send check decides, O59) · « Out of zone · 0.9 % » (the
-    distance to the zone) · « Not checked since 09:42 » when the price is not current — never « In zone »."""
-    z = x["zone"]
-    if z["state"] == home_ideas.IN:
-        return f'<span class="z7 in">In zone{ui.info(IN_ZONE_I)}</span>'
-    if z["state"] == home_ideas.OUT:
-        #: ITS SIDE BEHIND ITS ⓘ (coordinator, 2026-12-01: « par une précision derrière un ⓘ, sans règle nouvelle »)
-        above = (z["toward"] == "stop") == (x["side"] == "short")
-        return (f'<span class="z7 out">Out of zone · {_pct(z["gap"])}'
-                f'{ui.info("Price above the zone" if above else "Price below the zone")}</span>')
-    since = f" since {_when(checked_ms, '%H:%M')}" if checked_ms else ""
-    return f'<span class="z7 out">Not checked{since}</span>'
-
-
-def _plan_line(x) -> str:
-    p = x["plan"]
-    lo, hi = sorted((p["close"], p["worst"]))
-    rr = p.get("net_rr")
-    cells = (("Entry", f"{ui.price_text(lo)}–{ui.price_text(hi)}"), ("Stop", _px(p.get("stop"))),
-             ("Target", _px(p.get("target"))), ("RR", "—" if rr is None else f"{D(str(rr)):.1f}"))
-    label = {"RR": "RR" + ui.info(RR_I)}
-    return ('<div class="pl7">' + "".join(f"<span><em>{label.get(a, a)}</em><b>{h(b)}</b></span>" for a, b in cells)
-            + "</div>")
+def cards(table: dict, config: dict, *, cats: bool, read: bool = True) -> str:
+    """EVERY THEME'S CARDS AT A SETTING (`config`: Markets' own, `columns.load` or `default`): each theme its columns as
+    saved, a column of ideas set aside as Markets does (`board`). `read`: a capture to rank — else each card says « — »."""
+    types = ((config or {}).get("scope") or {}).get("types") or []
+    out = ""
+    for view, name in cl.VIEWS:
+        conf = dict(config, view=view)
+        scope = cl.scope_of(conf)
+        got = ""
+        for spec in cl.saved_columns(conf):
+            if cl.is_ideas(spec):
+                continue
+            shown = cl.effective(spec, scope)
+            rows, seen = card_rows(table, spec, scope=scope, cats=cats) if read else ([], False)
+            body = ("".join(card_row(c, f, shown) for c, f in rows) if rows
+                    else f'<div class="hnone">{NONE if seen else "—"}</div>')
+            got += (f'<div class="hcard" data-col="{h(_slug(cl.title(spec)))}"><a class="hct" '
+                    f'href="{h(markets_href(view, spec, types))}">{h(cl.title(spec))}<span>›</span></a>{body}</div>')
+        out += f'<div class="hth" data-view="{view}"><h3>{h(name)}</h3><div class="hcards">{got}</div></div>'
+    return out
 
 
-def ready_item(x, checked_ms) -> str:
-    """A Ready: name, side and scenario first; its price and zone on the right; its plan aligned. Out of its zone or
-    not checked: muted, still a link to its asset's page (D6: only « Copy trade » goes, never access to the idea)."""
-    live = x["zone"]["state"] == home_ideas.IN
-    return (f'<a class="rd7{"" if live else " mute"}" href="{h(ui.asset_href(x["coin"]))}" data-id="{h(x["identity"])}">'
-            f'{_logo(x["coin"])}<span class="nm7"><b>{h(ui.short(x["coin"]))}{_side(x)}</b>'
-            f'<em>{h(home_ideas.ready_words(x, ui.price_text))}</em></span>'
-            f'<span class="px7"><b>{_px(x["price"])}</b>{_zone_word(x, checked_ms)}</span>{_plan_line(x)}</a>')
+def tf_menu(menu: str, tf: str) -> str:
+    """A TABLE'S PERIOD (Markets' four): `menu` « mtf » (Markets' scope) or « wtf » (the watchlist's own)."""
+    return _menu(menu, tf, "".join(_item(t, on=t == tf) for t in TIMEFRAMES), cls=" htf")
 
 
-def watch_item(x, hidden: bool, current: bool = True) -> str:
-    """A Watching: name, side, scenario; its price and its distance to the trigger in % — muted on a price not
-    current, as the Ready's zone (ergonomics review of faff0cc0, finding 4)."""
-    away = "—" if x["pct"] is None else ("At level" if x.get("at_level") else f"{_pct(x['pct'])} away")
-    return (f'<a class="wt7{"" if current else " mute"}" href="{h(ui.asset_href(x["coin"]))}"'
-            f'{" hidden" if hidden else ""}>{_logo(x["coin"])}'
-            f'<span class="nm7"><b>{h(ui.short(x["coin"]))}{_side(x)}</b>'
-            f'<em>{h(home_ideas.watch_words(x, ui.price_text))}</em></span>'
-            f'<span class="px7"><b>{_px(x["price"])}</b><em>{away}</em></span></a>')
+def markets_block(table: dict, config: dict, *, cats: bool, late: bool, read: bool) -> str:
+    """MARKETS' TOP 3 (no line under a title, no scope line, no « Markets › »: Vincent, 2026-12-09), blurred until the
+    account's part puts its setting in place; « Data delayed » beside its period when the capture is late."""
+    tf = ((config or {}).get("scope") or {}).get("tf") or "24h"
+    wait = ' hwait" aria-busy="true" inert="'
+    return (f'<section class="hsec hmk" id="hmk"><div class="hhead"><h2>Markets</h2><span class="grow"></span>'
+            f'<span id="hmkd">{cl.DELAYED if late else ""}</span><div class="hmw{wait}">{tf_menu("mtf", tf)}</div></div>'
+            f'<div class="hmkc{wait}" id="hmkc">{cards(table, config, cats=cats, read=read)}</div></section>')
 
 
-def trade_ideas(got: dict, *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
-    """THE ONE SET « Trade Signals » (D7, O2): its status, the Ready (`.tr7`), the Watching (`.tw7`) — side by side on a
-    computer —; the empty line when there is none."""
-    ready, watching = got["ready"], got["watching"]
-    current = current and not got.get("late")
-    #: NO « UPDATED » TIME (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui mettent quand c'est
-    #: été updaté »): the next pass only
-    shown = got.get("shown", WATCHING_SHOWN)
-    #: NO PASS READ: no « next » promised by a pass that is not running (ergonomics review of faff0cc0, finding 2)
-    nxt = "" if got.get("unread") else f'Next {_when((now_ms // H4 + 1) * H4, "%H:%M")} UTC'
-    status = f'<span class="st7">{nxt}</span>' if nxt else ""
-    out = f'<div class="hd7"><h2 id="h7ti">Trade Signals</h2>{status}</div>'
-    if ready:
-        n = got["counts"]["ready"]
-        #: O62: CONFIRMED AGAINST EXECUTABLE — not counted on prices not current (the page's script removes it when the
-        #: prices age past `data-late`, `JS`)
-        said = f"{n} Ready" + (f'<span data-inzone> · {got["counts"]["executable"]} in zone</span>' if current else "")
-        car = len(ready) >= 3
-        out += (f'<div class="tr7"><div class="sb7"><span>{said}</span>'
-                + (f'<span class="grow"></span><em class="cnt7" id="cnt7" aria-live="polite">1 / {len(ready)}</em>'
-                   if car else "")
-                + f'</div><div class="rg7{" car" if car else ""}"{" data-car" if car else ""}>'
-                + "".join(ready_item(x, checked_ms) for x in ready) + "</div></div>")
-    elif watching and not got.get("unread"):
-        #: ZERO READY SAID AT ITS PLACE (O62; ergonomics review of ef08d7e3, IMPORTANT 2): never only an absence
-        out += '<div class="sb7 z9"><span>0 Ready</span></div>'
-    if watching:
-        out += ('<div class="tw7"><div class="sb7"><span>Watching</span></div><div class="ls7">'
-                + "".join(watch_item(x, i >= shown, current) for i, x in enumerate(watching))
-                + (f'<button type="button" class="all7" data-all>See all {len(watching)}<i>›</i></button>'
-                   if len(watching) > shown else "") + "</div></div>")
-    if not ready and not watching:
-        #: UNKNOWN IS NEVER « NOTHING »: no pass read says so; a pass read with nothing qualified, « No signals »
-        word = "Signals unavailable" if got.get("unread") else "No signals"
-        out += f'<div class="tw7"><div class="ls7"><div class="empty">{word}</div></div></div>'
-    return f'<section class="ti7" aria-labelledby="h7ti">{out}</section>'
+# -- the watchlist -----------------------------------------------------------------------------------------------------
+
+def _figure(f: "dict | None", metric: str, tf: str) -> tuple:
+    """`(text, tone)` of a watchlist's figure, Markets' own text (`columns.value_text`); unread, « — »."""
+    x = cl.value(f, metric, tf) if f else None
+    if x is None:
+        return None, ""
+    return cl.value_text(metric, x, tf), cl.tone(metric, cl.as_shown(metric, x, tf)).strip()
 
 
-# -- the page -------------------------------------------------------------------------------------------------------
-
-def late_at(got: dict, *, updated_ms, checked_ms) -> "int | None":
-    """THE INSTANT THE PAGE'S « In zone » STOPS BEING TRUE whether or not the server writes the page again (Markets' own
-    rule, `columns`' `late_at`; correctness review of 3dada4b0, finding 2): the capture's age past
-    `columns.CAPTURE_STALE_MS`, or the views' past `home_ideas.VIEWS_CURRENT_MS` — the earlier."""
-    from openinterests.app.columns import CAPTURE_STALE_MS
-    out = [t for t in ((checked_ms + CAPTURE_STALE_MS) if checked_ms else None,
-                       (int(updated_ms) + home_ideas.VIEWS_CURRENT_MS) if updated_ms else None) if t]
-    return min(out) if out else None
+def _cell(text, tone="", under=None) -> str:
+    if text is None:
+        return f'<span class="hwc">{DASH}</span>'
+    sub = "" if under is None else (f'<small class="{under[1]}">{h(under[0])}</small>' if under[0] else "")
+    return f'<span class="hwc{" " + tone if tone else ""}">{h(text)}{sub}</span>'
 
 
-def body(got: dict, outlook: "dict | None", *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
-    delayed = "" if current and not got.get("late") else f'<div class="dl7">{DELAYED}</div>'
-    ideas = trade_ideas(got, updated_ms=updated_ms, checked_ms=checked_ms, now_ms=now_ms, current=current)
-    late = late_at(got, updated_ms=updated_ms, checked_ms=checked_ms)
-    since = _when(checked_ms, "%H:%M") if checked_ms else ""
-    return (CSS + delayed + f'<div class="home7"{f" data-late={chr(34)}{late}{chr(34)}" if late else ""}'
-            f' data-since="{since}"><main>{outlook_section(outlook, now_ms=now_ms)}{ideas}</main></div>' + JS)
+def watch_row(coin: str, f: "dict | None", tf: str, *, late: bool = False) -> str:
+    """ONE STARRED ASSET (mock-ups v9): its figures on the watchlist's period; on a phone, logo, name, price, mini-curve
+    and change only (Vincent, 2026-12-09: « c'est trop petit, c'est trop chargé »). The capture late: its price « — »,
+    as Markets says it (`columns.facts` has already left its figures unread)."""
+    chg = _figure(f, "price_change", tf)
+    oi = (money(f["oi"]), "") if f and f.get("oi") is not None else (None, "")
+    fr = funding_h(f) if f else None
+    perps, spot = cl.value(f, "volume_usd", tf) if f else None, cl.value(f, "volume_spot", tf) if f else None
+    return (f'<a class="hwr" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}">{ui.logo(coin)}'
+            f'<span class="hwn"><b class="name">{_name(coin)}</b><em>{_px(f, late)}</em></span>'
+            + _cell(*chg) + _cell(*oi) + _cell(*_figure(f, "oi_change", tf))
+            + _cell(*(fr or (None, "")))
+            + (_cell(money(perps), "", _figure(f, "volume_change", tf)) if perps is not None else _cell(None))
+            + (_cell(money(spot), "", _figure(f, "spot_volume_change", tf)) if spot is not None else _cell(None))
+            + f'<span class="hwc hwsp"><svg class="hsp" data-coin="{h(coin)}" data-t="{chg[1]}" viewBox="0 0 96 28" '
+              f'preserveAspectRatio="none" aria-hidden="true"></svg></span>'
+            + f'<span class="hwm{" " + chg[1] if chg[1] else ""}">{h(chg[0]) if chg[0] else DASH}</span></a>')
 
 
-def page(got: dict, outlook: "dict | None", *, updated_ms, checked_ms, now_ms: int, current: bool) -> str:
-    """THE HOME, for everybody (`common`): `got`, `home_ideas.read`'s; `outlook`, the interpretation brick's document
-    (None, not read); `updated_ms`, the close the engine's views judged (None, none); `checked_ms`, the capture's instant
-    (None, none); `current`, whether that capture is current at `now_ms`."""
-    html = body(got, outlook, updated_ms=updated_ms, checked_ms=checked_ms, now_ms=now_ms, current=current)
+def watch_block(table: dict, coins: list, tf: str, *, late: bool = False) -> str:
+    """THE WATCHLIST: its count, its own period, its table — nothing for an empty list (Vincent: « oui ok »)."""
+    if not coins:
+        return ""
+    head = (f'<div class="hwh"><span>Asset</span><span>{h(tf)}</span><span>Open interest</span><span>OI % {h(tf)}</span>'
+            f'<span>Funding</span><span>Vol Perps {h(tf)}</span><span>Vol Spot {h(tf)}</span><span></span></div>')
+    rows = "".join(watch_row(c, table.get(c), tf, late=late) for c in coins)
+    return (f'<div class="hhead"><h2>Watchlist<span class="hcount">{len(coins)}</span></h2>{tf_menu("wtf", tf)}</div>'
+            f'<div class="hwt">{head}{rows}</div>')
+
+
+#: THE WATCHLIST'S PLACE HELD BEFORE THE PART (« nothing jumps »): the rows this browser last drew, blurred skeletons;
+#: none on a first visit or for a visitor — the count a convenience of the viewer, never a figure shown
+HOLD = ('<script>(function(){var n=0;try{n=+localStorage.getItem("oi.home.w")||0;}catch(e){}'
+        'var s=document.getElementById("hwl");if(!s||!(n>0))return;n=Math.min(n,100);var r="";'
+        'for(var i=0;i<n;i++)r+=\'<div class="hwr hsk"><span class="oi-sk"></span></div>\';'
+        's.innerHTML=\'<div class="hhead"><h2>Watchlist</h2></div><div class="hwt"><div class="hwh"></div>\'+r+"</div>";'
+        's.hidden=false;s.classList.add("hwait");})();</script>')
+
+
+# -- the account's part ------------------------------------------------------------------------------------------------
+
+def part(table: dict, config: dict, watch: dict, *, cats: bool, late: bool, read: bool = True) -> dict:
+    """THE HOME'S ACCOUNT PART (`/api/home/part`): its watchlist on its own period, its Markets cards at its setting, and
+    the scope Markets' menu writes back (`/api/markets/scope`, with its version)."""
+    coins = list((watch or {}).get("coins") or [])
+    wtf = (watch or {}).get("tf") or "24h"
+    scope = (config or {}).get("scope") or {}
+    return {"watch": {"tf": wtf, "n": len(coins), "html": watch_block(table, coins, wtf, late=late or not read)},
+            "markets": {"tf": scope.get("tf") or "24h", "scope": scope, "scope_v": (config or {}).get("scope_v"),
+                        "late": late, "html": cards(table, config, cats=cats, read=read)}}
+
+
+def visitor_markets(table: dict, tf: str, *, cats: bool, read: bool = True) -> dict:
+    """A VISITOR'S MARKETS AT ANOTHER PERIOD (`/api/home/markets`): the product's setting, nothing kept."""
+    tf = tf if tf in TIMEFRAMES else "24h"
+    conf = cl.default()
+    conf["scope"] = dict(conf["scope"], tf=tf)
+    return {"tf": tf, "html": cards(table, conf, cats=cats, read=read)}
+
+
+# -- the page ----------------------------------------------------------------------------------------------------------
+
+def body(win: dict, table: dict, *, config: dict, cats: bool, late: bool, read: bool) -> str:
+    return (CSS + '<div class="hm"><main class="hmain">' + oi_block(win)
+            + '<section class="hsec hwl" id="hwl" hidden></section>' + HOLD
+            + markets_block(table, config, cats=cats, late=late, read=read) + "</main></div>"
+            + f'<script src="lwc.js"></script><script>{JS}</script>')
+
+
+def page(win: dict, table: dict, *, config: "dict | None" = None, cats: bool = True, late: bool = False,
+         read: bool = True) -> str:
+    """THE HOME, for everybody (`common`): `win`, the open interest's All period (`home_oi.window`); `table`, Markets'
+    facts of the capture (`columns.facts`); `config`, the product's setting; `late`, the capture past its time; `read`,
+    a capture at all."""
+    html = body(win, table, config=config or cl.default(), cats=cats, late=late, read=read)
     return ui.shell("Home", "Home", html, wide=True, common=True)
 
 
-#: O63: THE CAROUSEL NEVER SCROLLS BY ITSELF; THE CARD VIEWED IS KEPT (`sessionStorage`, by the idea's identity) and
-#: shown again, without animation, after a reload or the page's own refresh in place (`oiInPlace`, `ui.LIVE_JS`'s
-#: `again`: the page draws its new version itself, « See all » kept); « See all » shows the Watching beyond five, in the
-#: same block. « IN ZONE » AGES IN THE BROWSER (correctness review of 3dada4b0): past the page's `data-late` (`late_at`),
-#: whether or not a new version comes, every « In zone » says « Not checked since » and the count of those in zone goes
-#: — the render stopped or the network lost, never a stale « In zone »
-JS = """<script>(function(){var K="oi.home.card",ALL=false;
-function car(){return document.querySelector("[data-car]");}
-function at(t){var f=t.firstElementChild;if(!f)return 0;var w=f.getBoundingClientRect().width+12;return Math.max(0,Math.min(t.children.length-1,Math.round(t.scrollLeft/w)));}
-function count(t){var c=document.getElementById("cnt7");if(c)c.textContent=(at(t)+1)+" / "+t.children.length;}
-function back(){var t=car();if(!t)return;var id=null;try{id=sessionStorage.getItem(K);}catch(e){}
-  var x=null;[].forEach.call(t.children,function(c){if(c.dataset.id===id)x=c;});
-  t.scrollLeft=x?x.offsetLeft-t.firstElementChild.offsetLeft:0;count(t);}
-function all(){ALL=true;[].forEach.call(document.querySelectorAll(".ls7 .wt7[hidden]"),function(r){r.hidden=false;});
-  var b=document.querySelector("[data-all]");if(b)b.remove();}
-document.addEventListener("scroll",function(e){var t=e.target;if(!t||!t.matches||!t.matches("[data-car]"))return;count(t);
-  var x=t.children[at(t)];try{if(x)sessionStorage.setItem(K,x.dataset.id);}catch(y){}},true);
-document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("[data-all]"))all();});
-function aged(){var r=document.querySelector(".home7");if(!r||!r.dataset.late||Date.now()<+r.dataset.late)return;
-  [].forEach.call(r.querySelectorAll(".z7.in"),function(z){z.className="z7 out";
-    z.textContent="Not checked"+(r.dataset.since?" since "+r.dataset.since:"");var c=z.closest(".rd7");if(c)c.classList.add("mute");});
-  var n=r.querySelector("[data-inzone]");if(n)n.remove();
-  [].forEach.call(r.querySelectorAll(".wt7"),function(w){w.classList.add("mute");});}
-window.oiInPlace=function(nw){var pg=document.querySelector(".page");if(!pg)return false;
-  pg.innerHTML=nw.innerHTML;if(ALL)all();back();aged();return true;};
-back();aged();setInterval(aged,30000);})();</script>"""
+#: THE PAGE'S SCRIPT: the chart, its tooltip and its period; the menus; the account's part (`/api/home/part`) and the
+#: minute's new version drawn in place (`oiInPlace`), the part read again; the watchlist's mini-curves, read by the
+#: browser from Hyperliquid at the asset page's units (`market_data.SCRIPT`'s `STEP`). An open menu holds the minute
+#: (`data-still`); a part older than the last asked is dropped
+JS = r"""(function(){
+var COL=@COLOURS@,LINES=["Total","Crypto","TradFi","BTC"],K="oi.home.oi",WK="oi.home.w";
+var R=document.getElementById("hoi"),CH=document.getElementById("hoichart"),MK=document.getElementById("hmk"),
+  WL=document.getElementById("hwl");
+function B(v){return "$"+(v/1e9).toFixed(2)+"B";}
+function P(v,t){return t?(v/t*100).toFixed(1)+"%":"—";}
+function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
+function kept(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
+//: THE CHART: four lines in dollars, one scale in billions, each line's last value written as its card (`usd_b`)
+var C=null,S={},TIP=null,DATA=null,WIN="All";
+function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.LightweightCharts;
+  C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9A9A96",fontSize:11,attributionLogo:false},
+    grid:{vertLines:{color:"#17171A"},horzLines:{color:"#17171A"}},rightPriceScale:{borderVisible:false,scaleMargins:{top:.12,bottom:.08}},
+    timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
+  LINES.forEach(function(k){S[k]=C.addSeries(L.LineSeries,{color:COL[k],lineWidth:k==="Total"?2:1.5,priceLineVisible:false,
+    lastValueVisible:true,priceFormat:{type:"custom",formatter:B,minMove:1e7}});});
+  TIP=document.createElement("div");TIP.className="htip";CH.appendChild(TIP);
+  C.subscribeCrosshairMove(function(e){if(!e.time||!e.point){TIP.hidden=true;return;}
+    tip(e.time,e.point.x,e.point.y,function(k){var d=e.seriesData.get(S[k]);return d?d.value:null;});});
+  return C;}
+//: THE TOOLTIP, AS COINGLASS'S: the date and hour, the Total, then each line's share of it and its dollars; in the chart
+function tip(t,px,py,val){var tot=val("Total");if(tot==null){TIP.hidden=true;return;}
+  var d=new Date(t*1000).toISOString(),w=CH.clientWidth,tw=Math.min(250,w-16);
+  TIP.innerHTML='<div class="htt"><span>'+d.slice(0,10)+" "+d.slice(11,16)+"</span><b>"+B(tot)+"</b></div>"
+    +["Crypto","TradFi","BTC"].map(function(k){var v=val(k);return '<div class="htr"><i style="background:'+COL[k]+'"></i><span>'+k
+      +"</span><em>"+(v==null?"—":P(v,tot))+"</em><b>"+(v==null?"—":B(v))+"</b></div>";}).join("");
+  TIP.hidden=false;TIP.style.width=tw+"px";
+  var x=px+18+tw>w-70?px-18-tw:px+18;TIP.style.left=Math.max(8,Math.min(x,w-tw-8))+"px";
+  TIP.style.top=Math.max(8,Math.min(py-40,CH.clientHeight-TIP.offsetHeight-8))+"px";}
+function draw(doc){DATA=doc;if(!chart())return;var t=(doc&&doc.t)||[];
+  LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){return {time:Math.floor(x/1000),value:u[i]};})
+    .filter(function(p){return p.value!=null;}));});
+  C.timeScale().fitContent();cards(doc);}
+//: THE CARDS WRITTEN FROM THE SERIES DRAWN (code review of 40fbaabd): a period read after the page carries a newer open
+//: hour — the cards say its last point, with the chart's own formatter, never the render's
+function cards(doc){var u=(doc&&doc.usd)||{},tot=(u.Total||[]).slice(-1)[0];if(tot==null)return;
+  [].forEach.call(document.querySelectorAll("#hoic .hchip"),function(c){var s=u[c.dataset.s]||[],v=s[s.length-1],b=c.querySelector("b"),
+    e=c.querySelector("em");if(v==null)return;if(b)b.textContent=B(v);if(e)e.textContent=P(v,tot);});}
+//: WHAT THE CHART'S LABELS SAY, read by the tests (the card's figure, `usd_b`): each line's last value through its formatter
+window.oiHomeChart={period:function(){return DATA&&DATA.w;},last:function(){var o={};LINES.forEach(function(k){var u=((DATA||{}).usd||{})[k]||[];
+  if(u.length)o[k]=S[k]?S[k].priceFormatter().format(u[u.length-1]):B(u[u.length-1]);});return o;},
+  hover:function(i){var t=DATA.t[i];C.setCrosshairPosition(DATA.usd.Total[i],Math.floor(t/1000),S.Total);
+    tip(Math.floor(t/1000),C.timeScale().timeToCoordinate(Math.floor(t/1000)),S.Total.priceToCoordinate(DATA.usd.Total[i]),
+      function(k){return DATA.usd[k][i];});}};
+function embedded(root){var e=(root||document).querySelector("#hoid");try{return JSON.parse(e.textContent)||{};}catch(x){return {};}}
+var SEQ=0;
+function period(w){var n=++SEQ;WIN=w;if(w==="All")return draw(embedded());
+  fetch("/api/home/oi?w="+encodeURIComponent(w),{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+    .then(function(j){if(n===SEQ)draw(j);}).catch(function(){});}
+function label(dd,k){var b=dd.querySelector(".dd span");if(b)b.textContent=k;
+  [].forEach.call(dd.querySelectorAll("[data-k]"),function(x){var on=x.dataset.k===k;x.classList.toggle("on",on);
+    if(on)x.setAttribute("aria-checked","true");else x.removeAttribute("aria-checked");});}
+function oiMenu(){return R&&R.querySelector('[data-menu="oi"]');}
+(function(){var w=kept(K),m=oiMenu(),b=w&&m&&m.querySelector('[data-k="'+w+'"]');
+  if(b&&!b.disabled){label(m,w);period(w);}else period("All");})();
+//: THE ⓘ: its source and limits, under the title, closed by a tap elsewhere
+function pop(open){var b=R&&R.querySelector(".hinfo"),p=R&&R.querySelector(".hpop");if(!b||!p)return;
+  p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");if(open)p.setAttribute("data-still","");else p.removeAttribute("data-still");}
+//: THE MENUS (Markets' drop-down): one open at a time, held through the minute; Escape or a tap elsewhere closes it
+function shut(){[].forEach.call(document.querySelectorAll(".hmenu:not([hidden])"),function(m){m.hidden=true;m.removeAttribute("data-still");
+  var b=m.previousElementSibling;if(b)b.setAttribute("aria-expanded","false");});}
+document.addEventListener("click",function(e){var t=e.target;if(!t.closest)return;
+  var i=t.closest(".hinfo");if(i){var p=R.querySelector(".hpop");shut();pop(p.hidden);return;}
+  if(!t.closest(".hpop"))pop(false);
+  var dd=t.closest(".hdd>.dd");if(dd){var m=dd.nextElementSibling,was=!m.hidden;shut();if(!was){m.hidden=false;m.setAttribute("data-still","");
+    dd.setAttribute("aria-expanded","true");}return;}
+  var it=t.closest(".hmenu [data-k]");if(it){if(it.disabled)return;var box=it.closest(".hdd");shut();choose(box,box.dataset.menu,it.dataset.k);return;}
+  if(!t.closest(".hmenu"))shut();});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){shut();pop(false);}});
+//: THE ACCOUNT'S PART: its watchlist and its Markets setting; a visitor's (401) the product's setting, no watchlist
+var ME=null,VIS=false,FIRST=true,PSEQ=0,VTF="24h";
+function wait(el,on){if(!el)return;el.classList.toggle("hwait",on);if(on){el.setAttribute("aria-busy","true");el.setAttribute("inert","");}
+  else{el.removeAttribute("aria-busy");el.removeAttribute("inert");}}
+function mkWait(on){[].forEach.call(MK.querySelectorAll(".hmkc,.hmw"),function(e){wait(e,on);});}
+function mkMenu(){return MK.querySelector('[data-menu="mtf"]');}
+function watch(w){if(!w||!w.n){WL.hidden=true;WL.innerHTML="";store(WK,null);wait(WL,false);return;}
+  WL.innerHTML=w.html;WL.hidden=false;wait(WL,false);store(WK,String(w.n));sparks(w.tf);}
+function own(j){ME=j;VIS=false;watch(j.watch);document.getElementById("hmkc").innerHTML=j.markets.html;
+  label(mkMenu(),j.markets.tf);late(j.markets.late);mkWait(false);FIRST=false;}
+function late(on){var d=document.getElementById("hmkd");if(d)d.innerHTML=on?'@DELAYED@':"";}
+function visitor(){ME=null;VIS=true;watch(null);mkWait(false);FIRST=false;}
+function failed(){if(!FIRST)return;if(!WL.querySelector(".hwr:not(.hsk)"))watch(null);mkWait(false);FIRST=false;}
+function part(){var n=++PSEQ,over=false,tm=setTimeout(function(){over=true;if(n===PSEQ)failed();},5000);
+  fetch("/api/home/part",{cache:"no-store"}).then(function(r){if(over||n!==PSEQ)return;clearTimeout(tm);
+    if(r.status===401||r.status===403)return visitor();if(!r.ok)throw r.status;
+    return r.json().then(function(j){if(n===PSEQ)own(j);});}).catch(function(){if(n===PSEQ&&!over){clearTimeout(tm);failed();}});}
+function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(b)})
+  .then(function(r){return r.json().catch(function(){return {};});});}
+function choose(box,menu,k){if(menu==="oi"){label(box,k);store(K,k==="All"?null:k);return period(k);}
+  if(menu==="wtf"){label(box,k);wait(WL,true);post("/api/watchlist",{tf:k}).then(part,part);return;}
+  if(menu==="mtf"){label(box,k);mkWait(true);
+    if(ME){var sc=ME.markets.scope||{};post("/api/markets/scope",{tf:k,types:sc.types||[],where:sc.where||[],v:ME.markets.scope_v})
+      .then(part,part);return;}
+    VTF=k;visitorMarkets(k);}}
+function visitorMarkets(k){var n=++PSEQ;fetch("/api/home/markets?tf="+encodeURIComponent(k),{cache:"no-store"})
+  .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){if(n!==PSEQ)return;
+    document.getElementById("hmkc").innerHTML=j.html;label(mkMenu(),j.tf);mkWait(false);})
+  .catch(function(){if(n===PSEQ){label(mkMenu(),"24h");VTF="24h";mkWait(false);}});}
+//: THE MINI-CURVES (the asset page's tiles' units): one read per asset and period, kept a minute; the curve drawn kept
+//: through the part's minute (`DRAWN`, UX review of 40fbaabd: never blank between two reads), replaced only by a read
+//: that succeeds; a first read that fails leaves its place empty, never a curve invented
+var STEP={"1h":["5m",12,300],"4h":["15m",16,900],"24h":["1h",24,3600],"7d":["4h",42,14400]},CS={},DRAWN={};
+function closes(c,tf){var s=STEP[tf]||STEP["24h"],k=c+"|"+tf,x=CS[k];if(x&&Date.now()-x.at<60000)return x.p;var now=Date.now();
+  var p=fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({type:"candleSnapshot",req:{coin:c,interval:s[0],startTime:now-(s[1]+1)*s[2]*1000,endTime:now}})})
+    .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(cs){if(!Array.isArray(cs)||cs.length<2)throw 0;
+      return cs.slice(-s[1]-1).map(function(k){return +k.c;});});
+  p.catch(function(){delete CS[k];});CS[k]={at:Date.now(),p:p};return p;}
+function sparks(tf){[].forEach.call(WL.querySelectorAll(".hsp[data-coin]"),function(e){var dk=e.dataset.coin+"|"+tf+"|"+e.dataset.t;
+  if(DRAWN[dk])e.innerHTML=DRAWN[dk];closes(e.dataset.coin,tf).then(function(xs){
+  var lo=Math.min.apply(null,xs),hi=Math.max.apply(null,xs),sp=(hi-lo)||1,W=96,Hh=28;
+  var pts=xs.map(function(v,i){return (i*W/(xs.length-1)).toFixed(1)+","+(Hh-2-(v-lo)/sp*(Hh-4)).toFixed(1);}).join(" ");
+  var t=e.dataset.t,col=t==="pos"?"var(--oi-up)":t==="neg"?"var(--oi-down)":"var(--oi-sub)";
+  e.innerHTML=DRAWN[dk]='<polyline points="'+pts+'" fill="none" stroke="'+col+'" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';},
+  function(){});});}
+//: THE MINUTE'S NEW VERSION, DRAWN IN PLACE: the cards and the All period's points; Markets' cards the product's for a
+//: visitor at its period, the account's part read again otherwise — the chart, the watchlist and the menus kept
+window.oiInPlace=function(nw){var c=nw.querySelector("#hoic"),d=nw.querySelector("#hoid"),m=nw.querySelector('[data-menu="oi"] .hmenu');
+  if(c)document.getElementById("hoic").innerHTML=c.innerHTML;
+  if(d){document.getElementById("hoid").textContent=d.textContent;if(WIN==="All")draw(embedded());else period(WIN);}
+  var mm=oiMenu();if(m&&mm){var was=mm.querySelector(".hmenu");m.hidden=was.hidden;if(!was.hidden)m.setAttribute("data-still","");
+    was.replaceWith(m);label(mm,WIN);}
+  if(VIS){var nd=nw.querySelector("#hmkd");if(nd)document.getElementById("hmkd").innerHTML=nd.innerHTML;
+    if(VTF==="24h"){var nc=nw.querySelector("#hmkc");if(nc)document.getElementById("hmkc").innerHTML=nc.innerHTML;}else visitorMarkets(VTF);}
+  else part();
+  return true;};
+part();
+//: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
+window.addEventListener("pageshow",function(e){if(e.persisted&&!VIS)part();});
+})();"""
+JS = JS.replace("@COLOURS@", json.dumps(COLOURS, separators=(",", ":"))).replace(
+    "@DELAYED@", cl.DELAYED.replace("'", "\\'"))
 
-#: D7 AND O2 (format G) ON THE DESIGN SYSTEM'S TOKENS ONLY: colours var(--oi-*), sizes var(--oi-fs-*), radii 12 / 16 /
-#: 999, spacing 4 – 24, rows 44 – 48; the one breakpoint, 900 px
+#: MOCK-UPS V9 ON THE DESIGN SYSTEM'S TOKENS: colours var(--oi-*), sizes var(--oi-fs-*), radii 12; the one breakpoint,
+#: 900 px. The content 1 024 px wide on a computer, as the mock-ups'
 CSS = """<style>
-.home7{display:block;max-width:1104px;margin:0 auto;padding:24px 16px 48px}
-.dl7{max-width:1104px;margin:0 auto;padding:0 16px}
-.hd7{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}.hd7 h2{margin:0;font-size:var(--oi-fs-lg);font-weight:600}
-.st7{color:var(--oi-dim);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums}
-/* the Market Outlook (O2, format G): Overall on its line, one cell per class, each a target */
-.ol9{margin:0 0 24px}.ol9 .oh9{align-items:center;gap:4px;margin-bottom:8px}
-.ov9{display:flex;align-items:center;gap:12px;min-height:44px;margin:0 -12px 4px;padding:0 12px;border-radius:12px;color:var(--oi-text);text-decoration:none}
-a.ov9:hover,a.ov9:active,a.gc9:hover,a.gc9:active{background:var(--oi-raise)}
-.ov9 .pn9{display:inline;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.ow9{font-size:var(--oi-fs-lg);font-weight:600}.ov9 .cv9{margin-left:auto}
-.g9{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--oi-panel);border-radius:16px;overflow:hidden}
-.gc9{display:flex;flex-direction:column;gap:4px;padding:12px;min-height:44px;color:var(--oi-text);text-decoration:none}
-.gc9+.gc9{border-left:1px solid var(--oi-line)}
-.pn9{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);line-height:20px}
-.cv9{font-style:normal;color:var(--oi-dim)}
-.pw9{font-size:var(--oi-fs-md);font-weight:600;line-height:20px;white-space:nowrap}
-.w9dn{color:var(--oi-down)}.w9up{color:var(--oi-up)}.w9nt{color:var(--oi-soft)}.w9nr{color:var(--oi-sub)}.w9off{color:var(--oi-dim)}
-/* the Trade Signals: the Ready beside the Watching on a computer */
-.ti7{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px;align-items:start}.ti7 .hd7{grid-column:1/3}
-.ti7:not(:has(.tr7)) .tw7,.ti7>.z9{grid-column:1/3}
-.sb7{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
-.sb7 em{font-style:normal;color:var(--oi-sub);font-variant-numeric:tabular-nums}
-.ls7{border-radius:16px;background:var(--oi-panel);overflow:hidden}
-.rd7,.wt7{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--oi-line);color:var(--oi-text);text-decoration:none}
-.wt7{min-height:48px;padding:8px 16px}.ls7>a:last-of-type{border-bottom:0}.wt7[hidden]{display:none}
-.rd7 .logo,.wt7 .logo{width:32px;height:32px}
-.nm7{display:flex;flex-direction:column;min-width:0}.nm7 b{display:flex;align-items:center;gap:8px;font-weight:600;font-size:var(--oi-fs-md)}
-.nm7 em{font-style:normal;color:var(--oi-soft);font-size:var(--oi-fs-sm);white-space:normal}
-.px7{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-variant-numeric:tabular-nums}.px7 b{font-weight:600;font-size:var(--oi-fs-md)}
-.px7 em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.z7{display:inline-flex;align-items:center;gap:2px;font-size:var(--oi-fs-sm)}.z7.in{color:var(--oi-text);font-weight:600}.z7.out{color:var(--oi-dim)}
-.wt7.mute .px7 b{color:var(--oi-soft);font-weight:500}.wt7.mute .px7 em{color:var(--oi-dim)}
-.pl7 em{display:inline-flex;align-items:center;gap:2px}
-.pl7{grid-column:2/4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;margin-top:4px}
-.pl7 span{display:flex;flex-direction:column;min-width:0}.pl7 span:first-child{grid-column:1/4}.pl7 em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
-.pl7 b{font-weight:500;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums;white-space:nowrap}
-.all7{display:flex;width:100%;justify-content:space-between;align-items:center;min-height:48px;padding:0 16px;border:0;border-top:1px solid var(--oi-line);background:none;color:var(--oi-soft);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer}
-.all7 i{font-style:normal;color:var(--oi-sub)}
-.rg7{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.rg7 .rd7{border-radius:16px;background:var(--oi-panel);border-bottom:0}
-.cnt7{display:none}
-.rd7.mute .nm7 b,.rd7.mute .px7 b,.rd7.mute .pl7 b{color:var(--oi-soft);font-weight:500}.rd7.mute .nm7 em,.rd7.mute .pl7 em{color:var(--oi-dim)}
-.rd7.mute .pill.side{opacity:.6}
+.hm{max-width:1104px;margin:0 auto;padding:16px}
+.hmain{display:block;padding:20px 24px 48px}
+.hsec{margin:0 0 36px}
+.hhead{display:flex;align-items:center;gap:12px;min-height:30px;margin:0 0 12px}
+.hhead h2{position:relative;display:flex;align-items:center;gap:4px;margin:0;font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text)}
+.hhead .hdd{margin-left:auto}.hhead .grow{flex:1}.hhead .grow~.hmw .hdd{margin-left:0}
+.hhead .ppill{margin:0}
+.hcount{margin-left:6px;padding:2px 6px;border-radius:5px;background:var(--oi-chip);color:var(--oi-soft);font-size:var(--oi-fs-xs);font-weight:500}
+.hinfo{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;background:none;color:var(--oi-dim);cursor:pointer}
+.hinfo svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.hpop{position:absolute;left:0;top:calc(100% + 8px);z-index:40;width:300px;max-width:calc(100vw - 48px);padding:12px 14px;border-radius:12px;background:var(--oi-raise);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:var(--oi-fs-sm);font-weight:400;line-height:18px;color:var(--oi-sub)}
+.hpop b{display:block;color:var(--oi-text);font-weight:600;margin-bottom:6px}.hpop p{margin:0 0 6px}.hpop p:last-child{margin:0}
+.hdd{position:relative}
+.hdd .dd{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:4px 8px 4px 11px;border:1px solid var(--oi-line2);border-radius:9px;background:var(--oi-raise);color:var(--oi-soft);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.hdd .chev{width:14px;height:14px;stroke:var(--oi-sub);fill:none;stroke-width:2}
+.hmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:180px;padding:6px;border-radius:12px;background:var(--oi-raise);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.htf .hmenu{width:120px}
+.hmenu button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;background:none;border:0;border-radius:8px;padding:8px 10px;color:var(--oi-soft);font:inherit;font-size:var(--oi-fs-md);text-align:left;cursor:pointer}
+.hmenu button.on{background:var(--oi-chip);color:var(--oi-text)}
+.hmenu button[disabled]{color:var(--oi-dim);opacity:.6;cursor:default}
+.hmenu .tick{width:16px;height:16px;stroke:var(--oi-text);fill:none;stroke-width:2;visibility:hidden}.hmenu .on .tick{visibility:visible}
+.hnote{padding:6px 10px 4px;border-top:1px solid var(--oi-line);margin-top:4px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+.hchips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 10px}
+.hchip{display:flex;align-items:baseline;gap:8px;min-width:0;padding:9px 12px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line);color:var(--oi-sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hchip i{flex:none;align-self:center;width:10px;height:3px;border-radius:2px}
+.hchip span{font-size:var(--oi-fs-sm)}
+.hchip em{margin-left:auto;font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.hchip b{font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text)}.hchip span+b{margin-left:auto}
+.hchart{position:relative;height:240px;border:1px solid var(--oi-line);border-radius:12px;overflow:hidden;background:var(--oi-panel)}
+.htip{position:absolute;z-index:30;padding:12px 14px;border-radius:12px;background:rgba(20,20,22,.96);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);pointer-events:none;font-variant-numeric:tabular-nums}
+.htt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}.htt span{color:var(--oi-text);font-size:var(--oi-fs-sm);font-weight:600}.htt b{color:var(--oi-text);font-size:var(--oi-fs-md)}
+.htr{display:grid;grid-template-columns:10px 1fr 46px auto;align-items:center;gap:8px;margin-top:5px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.htr i{width:10px;height:10px;border-radius:2px}.htr b{color:var(--oi-text);font-weight:600}.htr em{font-style:normal;color:var(--oi-sub);text-align:right;font-size:var(--oi-fs-xs)}
+.hwait{filter:blur(4px);pointer-events:none;user-select:none}
+.pos{color:var(--oi-up)}.neg{color:var(--oi-down)}.hdash{color:var(--oi-dim)}
+.hwt{border:1px solid var(--oi-line);border-radius:12px;overflow:hidden}
+.hwh,.hwr{display:grid;grid-template-columns:minmax(170px,1.6fr) .7fr 1fr .8fr 1fr 1fr 1fr 110px;align-items:center;gap:8px;padding:0 14px}
+.hwh{height:34px;border-bottom:1px solid var(--oi-line);color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+.hwh span:not(:first-child){text-align:right}
+.hwr{position:relative;min-height:56px;border-bottom:1px solid var(--oi-line);color:var(--oi-text);text-decoration:none}
+.hwr:last-child{border-bottom:0}.hwr:hover{background:var(--oi-raise)}
+.hwr .logo{position:absolute;left:14px;top:15px;width:26px;height:26px;border-radius:50%}
+.hwn{display:flex;flex-direction:column;min-width:0;padding-left:36px}
+.hwn .name{font-size:var(--oi-fs-md);font-weight:600;gap:6px}.hwn em{font-style:normal;font-size:var(--oi-fs-xs);color:var(--oi-sub);font-variant-numeric:tabular-nums}
+.hwc{text-align:right;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums}
+.hwc small{display:block;margin-top:1px;font-size:11px;line-height:14px}
+.hwsp{display:flex;justify-content:flex-end}.hsp{width:96px;height:28px}
+.hwm{display:none}
+.hwr.hsk{display:flex}.hwr.hsk .oi-sk{width:100%;height:20px}
+.hth{margin:0 0 22px}
+.hth h3{margin:0 0 8px;font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-soft)}
+.hcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.hcard{display:flex;flex-direction:column;min-width:0;padding:10px 12px 4px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line)}
+.hct{display:flex;justify-content:space-between;gap:8px;min-height:24px;color:var(--oi-text);font-size:var(--oi-fs-sm);font-weight:600;text-decoration:none}
+.hct span{color:var(--oi-dim)}
+.hcr{display:flex;align-items:center;gap:10px;min-height:53px;padding:8px 0;border-top:1px solid var(--oi-line);color:var(--oi-text);text-decoration:none}
+.hcr .logo{width:24px;height:24px;border-radius:50%}
+.hcm{display:flex;flex-direction:column;flex:1;min-width:0}.hcm .name{font-size:var(--oi-fs-sm);font-weight:600;gap:6px}
+.hcm em{font-style:normal;font-size:var(--oi-fs-xs);color:var(--oi-sub);font-variant-numeric:tabular-nums}
+.hcv{flex:none;padding-left:8px;font-size:var(--oi-fs-md);font-weight:600;font-variant-numeric:tabular-nums}
+.hcm .name,.hwn .name{min-width:0;flex-wrap:wrap;height:20px;overflow:hidden;white-space:nowrap}
+.hcm .tk,.hwn .tk{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.hcm em,.hwn em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hnone{display:flex;align-items:center;justify-content:center;min-height:159px;border-top:1px solid var(--oi-line);color:var(--oi-dim);font-size:var(--oi-fs-sm)}
 @media (max-width:899px){
- .home7{padding:16px}
- .ol9{margin:0 0 16px}
- .g9{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:none;border-radius:0;overflow:visible}
- .gc9{padding:8px 12px;gap:2px;background:var(--oi-panel);border-radius:12px}.gc9+.gc9{border-left:0}
- .gc9 .pn9{font-size:var(--oi-fs-xs);line-height:16px}.pw9{white-space:normal}
- .ti7{display:block}.tw7{margin-top:16px}.hd7+.tw7,.z9+.tw7{margin-top:0}
- .rg7.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.rg7.car::-webkit-scrollbar{display:none}
- .rg7.car .rd7{flex:0 0 84%;min-width:0;max-width:84%;scroll-snap-align:start}
- .cnt7{display:inline}.hd7 .st7{flex-basis:100%}
- .pl7{grid-column:1/4;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .hm{padding:16px}
+ .hmain{padding:12px 16px 24px}
+ .hchips{display:flex;overflow-x:auto;gap:8px;margin:0 -16px 10px;padding:0 16px;scrollbar-width:none}.hchips::-webkit-scrollbar{display:none}
+ .hchip{flex:0 0 auto;display:grid;grid-template-columns:auto auto auto;align-items:center;align-content:start;column-gap:6px;row-gap:2px;padding:10px 14px}
+ .hchip i{grid-column:1;grid-row:1}.hchip span{grid-column:2;grid-row:1}
+ .hchip em{grid-column:3;grid-row:1;margin:0 0 0 2px}
+ .hchip b{grid-column:1/4;grid-row:2;margin:0;font-size:var(--oi-fs-lg)}
+ .hchart{height:200px}
+ .hwh{display:none}
+ .hwr{grid-template-columns:1fr 84px 76px;min-height:64px}
+ .hwr .logo{top:17px;width:30px;height:30px}
+ .hwn{padding-left:42px}.hwn .name{font-size:var(--oi-fs-lg)}.hwn em{font-size:var(--oi-fs-sm);color:var(--oi-soft)}
+ .hwr .hwc{display:none}.hwr .hwc.hwsp{display:flex;grid-column:2;grid-row:1}.hwr .hsp{width:84px}
+ .hwm{display:flex;grid-column:3;grid-row:1;justify-content:flex-end;font-size:var(--oi-fs-md);font-weight:500;font-variant-numeric:tabular-nums}
+ .hcards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+ .hcards::-webkit-scrollbar{display:none}
+ .hcard{flex:0 0 78%;scroll-snap-align:start}
 }
 </style>"""
