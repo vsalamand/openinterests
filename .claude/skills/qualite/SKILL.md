@@ -68,7 +68,8 @@ routine pendant l'itération. Codex ne relit pas. (La même règle, pour tout ha
 
 ## 4. Sécurité (sessions, clés, permissions, données personnelles)
 
-Une revue explicite : skill `security-review`, ou l'agent `relecteur-adverse`.
+Une revue explicite : skill `security-review`, ou l'agent `relecteur-adverse`. Les alertes automatiques du plugin
+`security-guidance` ne la remplacent pas.
 
 ## 5. Ce qu'un utilisateur voit ou fait
 
