@@ -2649,7 +2649,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .dh.pf{border-bottom:1px solid var(--oi-line);padding:10px 0 14px;margin-bottom:0}.dh.pf .hrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 /* THE WATCHLIST'S STAR (framing 90, lot 2): outlined grey, filled once starred */
 .wstar{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:0 0 0 -5px;padding:0;border:0;background:none;cursor:pointer}
-.wstar svg{width:18px;height:18px;fill:none;stroke:#8B8B8B;stroke-width:1.6;stroke-linejoin:round}
+.wstar svg{width:18px;height:18px;fill:none;stroke:var(--oi-sub);stroke-width:1.6;stroke-linejoin:round}
 /* THE STAR 8 PX FROM THE LOGO, as the mock-ups (the row's own gap less the star's padding) */
 .dh.pf .hrow .wstar+.logo{margin-left:-7px}
 @media (min-width:900px){.tri .dh.pf .hrow .wstar+.logo{margin-left:-15px}}
