@@ -189,19 +189,24 @@ def assisted(root, *, post, clock=time.time, pacer=None):
     def run(body: dict) -> dict:
         coin, unit = str(body.get("coin") or ""), str(body.get("unit") or "")
         none = {"unit": unit, "entry": [], "stop": [], "target": []}
+        #: A BUILDER'S MARKET LISTED ON ITS OWN DEX (Vincent, 2026-12-09, xyz:MSTR on Mainnet: « Les kill levels ne
+        #: s'affichent quasiment jamais »): Hyperliquid's own `metaAndAssetCtxs` lists no `xyz:` market, so every
+        #: builder's market answered « not listed »; « xyz:MSTR » is asked of « xyz », each dex its own read and cache
+        dex = coin.split(":")[0] if ":" in coin else ""
+        mk = f"market:{dex}"
 
         #: ONE READ OF THE MARKET PER OPENING (2026-11-03): the contracts' steps and the mid together, kept a few
         #: seconds (2026-11-04)
         def market(within=MARKET_KEEP_S):
-            seen = cache.get("market")
+            seen = cache.get(mk)
             if seen is not None and clock() - seen[0] <= within:
                 return seen
             #: SPENT AS ITS CANDLES ARE (Codex adversarial review of 5f181104: read outside every share, 20 each
             #: time its few seconds passed — 200 in a minute of refreshes): Hyperliquid's weight, 20
             if pacer is not None:
                 pacer.spend(cd.BASE_WEIGHT)
-            seen = (clock(), post({"type": "metaAndAssetCtxs"}))
-            cache["market"] = seen
+            seen = (clock(), post({"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}))
+            cache[mk] = seen
             return seen
         def lists(seen):
             try:
@@ -213,10 +218,10 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             #: shared read budget spent on a name the market does not list)
             if not coin or len(coin) > 32 or not coin.isprintable() or " " in coin:
                 return {"key_levels": [], "unknown": "not listed"}
-            seen = cache.get("market")
+            seen = cache.get(mk)
             if seen is None or clock() - seen[0] > KEEP_S or lists(seen) is False:
                 try:
-                    seen = once("market", market)
+                    seen = once(mk, market)
                 except cd.Deferred as later:
                     return {"wait": later.seconds}
                 except Exception as exc:                    # noqa: BLE001 — not read: said, never guessed
@@ -232,17 +237,17 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             #: request asked again after a wait, 20 each time): a request deferred has read nothing it will read again;
             #: its mid read only once its candles are there. A coin a recent read does not list is asked to the market
             #: first — never a coin's candles read for « not listed »
-            seen = cache.get("market")
+            seen = cache.get(mk)
             #: ITS LISTING NOT KNOWN — no market read yet, or a recent one without it (Codex review of 54937043: a coin
             #: not listed read its three series, 82, before « not listed »): the market first, then its candles
             if seen is None or clock() - seen[0] > KEEP_S or lists(seen) is False:
                 try:
-                    once("market", market)
+                    once(mk, market)
                 except cd.Deferred as later:
                     return dict(none, wait=later.seconds)
                 except Exception:                           # noqa: BLE001 — said below, as any market not read
                     pass
-            seen = cache.get("market")
+            seen = cache.get(mk)
             #: THE CLOSE THE CANDLES ARE READ AT, TAKEN AFTER THE MARKET'S READ AND ITS WAIT (Codex adversarial review of
             #: 73e4d9bf: taken before, a wait across the hour computed the options on the previous close)
             now_ms = int(clock() * 1000)
@@ -254,10 +259,10 @@ def assisted(root, *, post, clock=time.time, pacer=None):
                     #: 502): the wait said, the series read kept — its page asks again then
                     return dict(none, wait=later.seconds)
         try:
-            seen = cache.get("market")
+            seen = cache.get(mk)
             if seen is None or clock() - seen[0] > MARKET_KEEP_S:
                 #: ONE READ FOR THE REQUESTS ASKING TOGETHER (Mainnet, 2026-11-25: six at 14:34:44, each its own 20)
-                seen = once("market", market)
+                seen = once(mk, market)
             meta, ctxs = seen[1]
             sizes = {a["name"]: int(a["szDecimals"]) for a in meta["universe"]}
             ctx = next((c for a, c in zip(meta["universe"], ctxs) if a["name"] == coin), {})
