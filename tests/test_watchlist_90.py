@@ -1,0 +1,83 @@
+"""THE WATCHLIST KEPT IN THE ACCOUNT (framing 90, lot 2; Vincent, 2026-12-09: « quand j'arrive sur une page asset, je vais
+pouvoir avoir un petit bouton étoile […] ce qui permet de la retrouver facilement, directement dans la page home »;
+mock-ups validated: « OK, pour moi, c'est bon, je valide les maquettes »).
+
+The star left of the asset's logo adds it to the account's list or takes it out; the list lives in the account's own
+`profile.json` with its version, refused when another page or device changed it since; a visitor's star asks to
+Connect, never writes; the Home reads the list (lot 4)."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from openinterests.app import columns, watchlist
+from tests.account_scene import mine
+
+
+def test_a_star_is_kept_in_the_account_s_profile_the_rest_of_it_kept(tmp_path):
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"risk": {"mode": "pct", "value": "1"}}))
+    got = watchlist.star(tmp_path, "BTC", True, base=None, at_ms=5)
+    got = watchlist.star(tmp_path, "xyz:NVDA", True, base=got["v"], at_ms=6)
+    assert got == {"coins": ["BTC", "xyz:NVDA"], "v": 6}
+    doc = json.loads((mine(tmp_path) / "profile.json").read_text())
+    assert doc["risk"] == {"mode": "pct", "value": "1"} and doc["watchlist"]["coins"] == ["BTC", "xyz:NVDA"]
+    got = watchlist.star(tmp_path, "BTC", False, base=6, at_ms=6)
+    assert got == {"coins": ["xyz:NVDA"], "v": 7} and watchlist.load(tmp_path) == got
+
+
+def test_a_markets_column_saved_keeps_the_watchlist_and_the_star_keeps_markets(tmp_path):
+    v = watchlist.star(tmp_path, "BTC", True, base=None, at_ms=5)["v"]
+    columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": [columns.DEFAULT[0]]}}}, at_ms=6)
+    assert watchlist.load(tmp_path) == {"coins": ["BTC"], "v": v}
+    watchlist.star(tmp_path, "ETH", True, base=v, at_ms=7)
+    assert len(columns.view_columns(columns.load(tmp_path))) == 1
+
+
+def test_a_star_built_on_an_older_list_is_refused_never_written(tmp_path):
+    seen = watchlist.star(tmp_path, "BTC", True, base=None, at_ms=10)["v"]
+    watchlist.star(tmp_path, "ETH", True, base=seen, at_ms=11)                 # the computer
+    with pytest.raises(columns.Stale):
+        watchlist.star(tmp_path, "SOL", True, base=seen, at_ms=12)             # the phone, on the list before
+    with pytest.raises(columns.Stale):
+        watchlist.star(tmp_path, "SOL", True, base=None, at_ms=13)             # nor naming no version over one kept
+    assert watchlist.load(tmp_path)["coins"] == ["BTC", "ETH"]
+
+
+def test_an_unreadable_list_is_set_aside_never_overwritten_silently(tmp_path):
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"watchlist": {"coins": "BTC"}}))
+    assert watchlist.load(tmp_path) == {"coins": [], "v": None}
+    watchlist.star(tmp_path, "ETH", True, base=None, at_ms=3)
+    doc = json.loads((mine(tmp_path) / "profile.json").read_text())
+    assert doc["watchlist_unreadable"] == {"coins": "BTC"} and doc["watchlist"]["coins"] == ["ETH"]
+
+
+def test_the_desk_keeps_a_star_and_refuses_an_older_one_or_a_market_it_does_not_list(tmp_path):
+    from openinterests.app.web_decide import Desk
+    desk = Desk.__new__(Desk)
+    desk.service = type("S", (), {"_momentum": tmp_path})()
+    desk.clock = lambda: 7
+    desk.listed = lambda c: c in ("BTC", "ETH")
+    code, out = desk.set_watchlist({"coin": "BTC", "on": True, "v": None})
+    assert code == 200 and out["ok"] and out["coins"] == ["BTC"]
+    v = out["v"]
+    assert desk.set_watchlist({"coin": "ETH", "on": True, "v": v})[0] == 200
+    code, out = desk.set_watchlist({"coin": "BTC", "on": False, "v": v})
+    assert code == 409 and out["stale"] and out["coins"] == ["BTC", "ETH"]
+    assert desk.set_watchlist({"coin": "NOPE", "on": True, "v": out["v"]})[0] == 400
+
+
+def test_the_watchlist_is_an_account_s_own_never_a_visitor_s():
+    from openinterests.account.request import OWN
+    from openinterests.app import web_decide
+    routes = web_decide._routes()
+    assert routes[("GET", web_decide.WATCHLIST_PATH)] == OWN and routes[("POST", web_decide.WATCHLIST_PATH)] == OWN
+
+
+def test_the_star_sits_left_of_the_logo_and_says_whether_the_asset_is_starred():
+    from openinterests.app import asset_page
+    html = asset_page.head("BTC", None)
+    star = html.index('class="wstar"')
+    assert star < html.index('class="logo') and 'data-coin="BTC"' in html and 'aria-pressed="false"' in html
+    assert 'aria-label="Add to watchlist"' in html
+    assert "/api/watchlist" in asset_page.SCRIPT and "oiWalletLoad" in asset_page.SCRIPT

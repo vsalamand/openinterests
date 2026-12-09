@@ -122,6 +122,14 @@ NOTIFICATIONS_PATH = "/api/profile/notifications"
 COLUMNS_PATH = "/api/markets/columns"
 #: MARKETS' GLOBAL FILTERS (lot L1): the scope, kept apart from the columns
 SCOPE_PATH = "/api/markets/scope"
+#: THE ACCOUNT'S WATCHLIST (framing 90, lot 2): read by the Home, written by an asset page's star
+WATCHLIST_PATH = "/api/watchlist"
+
+
+def _watchlist(root) -> dict:
+    """The account's watchlist as the star and the Home read it (`watchlist.load`)."""
+    from openinterests.app import watchlist
+    return watchlist.load(root)
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
 #: AN ASSET PAGE'S MARKET DATA SERIES, READ AFTER ITS CHART (framing 88, lot 2): the open interest over a period
@@ -237,7 +245,7 @@ def _routes() -> dict:
     from openinterests.account.request import MARKET, OWN, TRADER
     #: AN ASSET'S PAGE IS THE MARKET'S, FOR ANYONE (plan A3, lot 3): its account's part the view's (`ASSET_VIEW_PATH`)
     get = {**dict.fromkeys((ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET, ASSET_VIEW_PATH: OWN,
-           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PART_PATH), OWN),
+           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PART_PATH, WATCHLIST_PATH), OWN),
            #: AN ASSET'S MARKETS COLUMN, A VISITOR'S TOO (Vincent, 2026-11-20: « il n'y a pas de markets dans la colonne
            #: de gauche de l'actif » — nobody's page asked it and was refused, 401): at the product's setting for nobody
            PANE_PATH: MARKET, SERIES_PATH: MARKET, HOME_OI_PATH: MARKET,
@@ -248,7 +256,8 @@ def _routes() -> dict:
            #: SIGNED TRADING (trading plan, lot L1): the account's agent its own; a prepared action the signer's, whose
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
            AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
-    post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH),
+    post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH,
+                             WATCHLIST_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
@@ -3153,7 +3162,26 @@ class Desk:
                 #: ASKED WITH THE PAGE'S ADDRESS: its History marks the trade opened, and the page draws it
                 "kept": closed is not None or trade is not None,
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Positions": 1 if position else 0,
-                           "History": len(history)}}
+                           "History": len(history)},
+                #: THE ACCOUNT'S WATCHLIST, FOR THE STAR (framing 90, lot 2): read with the view, no request of its own
+                "watchlist": _watchlist(root)}
+
+    def set_watchlist(self, body) -> tuple:
+        """THE STAR OF AN ASSET'S PAGE (framing 90, lot 2): the asset added to the account's watchlist or taken out,
+        written to its own `profile.json` and nowhere else; refused when built on an older version (409, the list kept
+        returned), or for a market the desk does not list (400)."""
+        from openinterests.app import columns, watchlist
+        coin, on = (body or {}).get("coin"), (body or {}).get("on")
+        if not isinstance(coin, str) or not isinstance(on, bool) or (on and not self.listed(coin)):
+            return 400, {"ok": False, "say": "Unknown market"}
+        root = Path(self.service._momentum)
+        try:
+            doc = watchlist.star(root, coin, on, base=body.get("v"), at_ms=int(self.clock() * 1000))
+        except columns.Stale:
+            return 409, {"ok": False, "say": "Not saved", "stale": True, **watchlist.load(root)}
+        except (ValueError, TypeError) as exc:
+            return 400, {"ok": False, "say": str(exc)}
+        return 200, {"ok": True, **doc}
 
     def _signal_of(self, coin, now_ms: int, candles=None) -> tuple:
         """THE MARKET'S TRADE SIGNAL AS ITS PAGE SHOWS IT (`signal_card.read`: the engine's view, its registry; its closed
@@ -4948,6 +4976,9 @@ def _handler(desk: Desk):
             if url.path == COLUMNS_PATH:
                 from openinterests.app import columns
                 return self._send(200, {"ok": True, **columns.load(desk.service._momentum)})
+            #: THE ACCOUNT'S WATCHLIST, FOR THE HOME (framing 90, lots 2 and 4): its own, a visitor refused (401)
+            if url.path == WATCHLIST_PATH:
+                return self._send(200, {"ok": True, **_watchlist(Path(desk.service._momentum))})
             if url.path == asset_page_facts_path():
                 return self._send(200, desk.markets_facts())
             if url.path == PANE_PATH:
@@ -5093,6 +5124,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_columns(body))
             if url.path == SCOPE_PATH:
                 return self._send(*desk.set_scope(body))
+            if url.path == WATCHLIST_PATH:
+                return self._send(*desk.set_watchlist(body))
             if url.path == PLACE_ASSET_PATH:
                 return self._send(200, desk.place(body.get("coin"), body.get("quote")))
             if url.path == APPROVE_ASSET_PATH:

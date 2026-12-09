@@ -162,6 +162,8 @@ class Served:
                 if self.path == "/api/markets/columns":
                     code, out = desk.set_columns(body)
                     return self._send(code, out)
+                if self.path == "/api/watchlist":                   # the star (framing 90, lot 2)
+                    return self._send(*desk.set_watchlist(body))
                 if self.path == "/api/asset/prepare":
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
                 if self.path == "/api/asset/leave":

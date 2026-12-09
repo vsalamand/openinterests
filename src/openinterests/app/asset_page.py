@@ -105,8 +105,17 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>'
             if f is not None else "")
     #: ITS NAME FOR THE BROWSER TAB'S TITLE, which follows the price below it (framing 88, C20, `SCRIPT`'s `tabTitle`)
-    return (f'<div class="dh pf" data-tab="{h(tab_name(coin))}"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
+    return (f'<div class="dh pf" data-tab="{h(tab_name(coin))}"><div class="hrow">{star(coin)}{ui.logo(coin)}<div class="nm"><div class="name">'
             f'{ui.name(coin)}-USD{pill_}</div></div>{stats}{fold}</div></div>')
+
+
+def star(coin: str) -> str:
+    """THE STAR LEFT OF THE LOGO (framing 90, lot 2, mock-ups validated 2026-12-09): the asset in the account's watchlist
+    or not. The page is the market's, for anyone: drawn off, then set by the account's view (`SCRIPT`'s `starIn`); a
+    visitor's tap asks to Connect, never writes."""
+    return (f'<button type="button" class="wstar" data-coin="{h(coin)}" aria-pressed="false" '
+            'aria-label="Add to watchlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8'
+            '-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></button>')
 
 
 def tab_name(coin: str) -> str:
@@ -2527,7 +2536,30 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
   if(act)[].forEach.call(document.querySelectorAll(".btabs [data-tab]"),function(b){b.classList.toggle("on",b.dataset.tab===act);
     var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==act;});
   //: THE MARKET DATA COLUMN ON MARKETS' TIMEFRAME, the account's (`market_data.SCRIPT`)
-  if(j.tf&&window.oiMdPeriod)window.oiMdPeriod(j.tf);}
+  if(j.tf&&window.oiMdPeriod)window.oiMdPeriod(j.tf);
+  starIn(j.watchlist);}
+//: THE WATCHLIST'S STAR (framing 90, lot 2): set by the account's list; a tap stars or unstars at once and writes it on
+//: the version read — refused when another page or device changed the list since, then written again on the list kept
+//: (the tap is about this one asset); a visitor's tap opens Connect, nothing written
+var WL=null,WBUSY=false;
+function starIn(w){if(!w)return;WL=w;var b=document.querySelector(".wstar");if(!b)return;
+  var on=(w.coins||[]).indexOf(b.dataset.coin)>=0;b.setAttribute("aria-pressed",on?"true":"false");
+  b.setAttribute("aria-label",on?"Remove from watchlist":"Add to watchlist");}
+function starSave(b,on,again){WBUSY=true;
+  fetch("/api/watchlist",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:b.dataset.coin,on:on,v:WL?WL.v:null})}).then(function(r){
+    if(r.status===401){WBUSY=false;starIn({coins:[],v:null});return window.oiWalletLoad(function(){window.oiWallet.open();});}
+    return r.json().then(function(j){WBUSY=false;
+      if(j&&j.ok)return starIn(j);
+      if(j&&j.stale&&!again){starIn(j);if(((j.coins||[]).indexOf(b.dataset.coin)>=0)!==on){starIn(dict(j,b.dataset.coin,on));return starSave(b,on,true);}return;}
+      if(j&&j.stale)starIn(j);else if(WL)starIn(WL);toast(false,"Not saved","No answer. Try again.");});})
+  .catch(function(){WBUSY=false;if(WL)starIn(WL);toast(false,"Not saved","No answer. Try again.");});}
+function dict(w,c,on){var l=(w.coins||[]).filter(function(x){return x!==c;});if(on)l.push(c);return {coins:l,v:w.v};}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".wstar");if(!b)return;
+  if(NOBODY||document.documentElement.classList.contains("oi-visitor"))
+    return window.oiWalletLoad(function(){window.oiWallet.open();});
+  if(!WL||WBUSY)return;var on=b.getAttribute("aria-pressed")!=="true",kept=WL;
+  starIn(dict(WL,b.dataset.coin,on));WL=kept;starSave(b,on,false);});
 function filled(){FILLED=true;if(window.oiToolRefresh)oiToolRefresh();if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();toClosed();warm();originMarks();checkOpts();
   visit(false);done();setStop();noStop();}
 //: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
@@ -2615,6 +2647,11 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .page.tri{max-width:none}
 .lp{display:none}
 .dh.pf{border-bottom:1px solid var(--oi-line);padding:10px 0 14px;margin-bottom:0}.dh.pf .hrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+/* THE WATCHLIST'S STAR (framing 90, lot 2): outlined grey, filled once starred */
+.wstar{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:0 -6px 0 -6px;padding:0;border:0;background:none;cursor:pointer}
+.wstar svg{width:18px;height:18px;fill:none;stroke:#8B8B8B;stroke-width:1.6;stroke-linejoin:round}
+.dh.pf .hrow .wstar+.logo{margin-left:-4px}.tri .dh.pf .hrow .wstar+.logo{margin-left:-12px}
+.wstar:hover svg{stroke:var(--oi-text)}.wstar[aria-pressed="true"] svg{fill:var(--oi-text);stroke:var(--oi-text)}
 .kst em{white-space:nowrap}
 .sigl{color:var(--oi-sub);font-size:var(--oi-fs-md);padding:8px 0 0}
 .tri .tfbar button{min-width:0;min-height:34px;padding:0 10px;border:0;background:none;color:var(--oi-sub);text-transform:lowercase;font-weight:500}
