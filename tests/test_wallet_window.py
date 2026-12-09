@@ -114,12 +114,8 @@ def _connect(p, rdns="io.oi.fake"):
 
 
 def _signed_in(p, address):
-    #: THE PAGE LOADED AGAIN AFTER THE SIGN-IN, NOT THE ONE IT LEAVES (full proof of ff478203, run 48302246062): the
-    #: verify masks the page (`oi-closed`) and replaces it; a chip read on the page being left let the next « Sign out »
-    #: start a navigation that the pending reload aborted (ERR_ABORTED) — the new page is the one unmasked
     p.wait_for_function("a => { const c = document.querySelector('.top .achip'); return c && !c.hasAttribute('data-oi-connect')"
-                        " && c.textContent.indexOf(a) >= 0"
-                        " && !document.documentElement.classList.contains('oi-closed'); }", arg=address[:6], timeout=10000)
+                        " && c.textContent.indexOf(a) >= 0; }", arg=address[:6], timeout=10000)
     assert _me(p) == address.lower()
 
 
@@ -367,6 +363,33 @@ def test_another_chain_or_a_disconnect_in_the_wallet_closes_the_session(stack, b
     p = _signed_in_on_markets(browser, stack)
     p.evaluate("e => window.__fw.emit(e, e === 'chainChanged' ? '0x2105' : {code: 4900})", event)
     p.wait_for_selector("[data-oi-connect]", timeout=10000)
+    assert _me(p) is None
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.real_account
+def test_a_sign_out_from_markets_goes_to_the_home_never_reloads_markets(stack, browser):
+    #: « Sign out »: the Home, never the page again (`wallet.end`). Full proof of ff478203 (run 48302246062): the
+    #: « closed » the sign-out tells the other tabs reached this page's own channel too (`ui.py`), its part answered 401
+    #: and `nobody` reloaded /markets/, aborting the way to /home/ when it came first. The Home's answer held back here,
+    #: so that the reload, if any, always comes first
+    p = _signed_in_on_markets(browser, stack)
+    held, docs = [], []
+    p.route("**/home/", lambda r: held.append(r))
+    p.on("request", lambda r: docs.append(r.url) if r.resource_type == "document" else None)
+    p.click(".top .achip")
+    p.wait_for_selector(".cpop [data-oi-signout]")
+    p.click(".cpop [data-oi-signout]")
+    deadline = 50
+    while not held and deadline:
+        p.wait_for_timeout(100)
+        deadline -= 1
+    assert held, "the sign-out never left for the Home"
+    p.wait_for_timeout(2000)
+    assert [u for u in docs if u.endswith("/markets/")] == [], docs
+    held[0].continue_()
+    p.wait_for_url(stack.origin + "/home/", timeout=10000)
     assert _me(p) is None
 
 
