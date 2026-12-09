@@ -75,50 +75,27 @@ def _tf(doc) -> str:
 def set_tf(root, tf: str) -> dict:
     """THE WATCHLIST'S PERIOD CHOSEN (the Home's menu): written beside the list under the profile's lock, the list and its
     version untouched — a period is no change of the list, a star built on it is never refused for it; a profile that is
-    not read, refused (OSError), nothing written."""
+    not read, refused (`profile.Unread`), nothing written."""
     from openinterests.account import profile
     if tf not in TIMEFRAMES:
         raise ValueError("a period: " + ", ".join(TIMEFRAMES))
     with profile.locked(root):
-        whole = _whole(root)
+        whole = profile.to_write(root)
         kept = whole.get(KEY) if isinstance(whole.get(KEY), dict) else {"coins": []}
         if kept.get("tf") != tf:
             profile._atomic(profile.profile_path(root), {**whole, KEY: {**kept, "tf": tf}})
     return {**load(root), "tf": period(root)}
 
 
-def _whole(root) -> dict:
-    """THE PROFILE AS WRITTEN, TO WRITE OVER IT (adversarial review of 7c1d3e70, finding A): none is `{}`; one that exists
-    and is not read (a read that failed, a file that is not JSON) is refused (OSError), never written over — the star
-    alone written over the capital, the risk, the drawdown and Markets. Only the star's path: `profile.update` and
-    Markets' `_write_locked` still write over a file that does not read (their callers know no refusal, and a broken file
-    would then block the capital for good)."""
-    import json
-    from openinterests.account import profile
-    try:
-        text = profile.profile_path(root).read_text()
-    except FileNotFoundError:
-        return {}
-    except OSError as exc:
-        raise OSError("the Profile is not read") from exc
-    try:
-        doc = json.loads(text)
-    except ValueError as exc:
-        raise OSError("the Profile is not read") from exc
-    if not isinstance(doc, dict):
-        raise OSError("the Profile is not read")
-    return doc
-
-
 def star(root, coin: str, on: bool, *, base, at_ms: int) -> dict:
     """`coin` starred (`on`) or not, the rest of the list as kept: refused (`Stale`) when built on a version (`base`) that
-    is not the one kept; a star already as asked changes nothing; a profile that is not read, refused (OSError), nothing
+    is not the one kept; a star already as asked changes nothing; a profile that is not read, refused (`profile.Unread`), nothing
     written. The list as written."""
     from openinterests.account import profile
     if not isinstance(coin, str) or not coin or len(coin) > 40:
         raise ValueError("a market's name")
     with profile.locked(root):
-        whole = _whole(root)
+        whole = profile.to_write(root)
         try:
             coins, kept = _read(whole)
         except (ValueError, TypeError, AttributeError):

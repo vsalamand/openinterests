@@ -66,7 +66,7 @@ def write(root, doc: dict, *, at_ms: int) -> dict:
     from openinterests.account import profile
     n = dict(clean(doc), set_at_ms=int(at_ms))
     with profile.locked(root):                              # under `profile.json`'s one lock, every other key kept
-        was = profile._doc(root)
+        was = profile.to_write(root)                        # a profile not read refuses, nothing written
         kept = was.get("notifications") if isinstance(was.get("notifications"), dict) else {}
         profile._atomic(profile.profile_path(root),
                         {**was, "notifications": {**n, **({FORMER: kept[FORMER]} if FORMER in kept else {})}})

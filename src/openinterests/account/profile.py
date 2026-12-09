@@ -59,11 +59,63 @@ def locked(root):
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
-def update(root, change: dict) -> dict:
+class Unread(OSError):
+    """`profile.json` exists and is not read: never written over (the desk's « Not saved »)."""
+
+
+class Broken(Unread):
+    """`profile.json` read, its content not a JSON object (bytes that are not UTF-8, text that is not JSON, JSON that is
+    not an object): set aside by the capital typed only (`update`), refused by every other writer."""
+
+
+def to_write(root) -> dict:
+    """THE PROFILE AS WRITTEN, READ TO WRITE OVER IT, under the lock (framing 90, lot 2; second adversarial pass on
+    bfdb43a3, residual R1): none is `{}`; a read that failed refuses (`Unread`), a content that is not a JSON object too
+    (`Broken`) — never `{}`: a write over it would keep only the setting saved, the capital gone, read as « no capital »
+    and a cap lifted. Every writer of `profile.json` reads it here."""
+    try:
+        text = profile_path(root).read_text()
+    except FileNotFoundError:
+        return {}
+    except UnicodeDecodeError as exc:
+        raise Broken("the Profile is not read") from exc
+    except OSError as exc:
+        raise Unread("the Profile is not read") from exc
+    try:
+        doc = json.loads(text)
+    except ValueError as exc:
+        raise Broken("the Profile is not read") from exc
+    if not isinstance(doc, dict):
+        raise Broken("the Profile is not read")
+    return doc
+
+
+def _set_aside(root, at_ms) -> Path:
+    """A BROKEN PROFILE KEPT BESIDE IT, NEVER DELETED: `profile.json.unreadable-<ms>` (a name already taken, numbered)."""
+    import time
+    path = profile_path(root)
+    stamp = int(at_ms if at_ms is not None else time.time() * 1000)
+    aside, n = path.with_name(f"{path.name}.unreadable-{stamp}"), 1
+    while aside.exists():
+        aside, n = path.with_name(f"{path.name}.unreadable-{stamp}-{n}"), n + 1
+    os.rename(path, aside)
+    return aside
+
+
+def update(root, change: dict, *, at_ms=None) -> dict:
     """`profile.json` with `change` written over it, every other key kept, read and written under the lock; the
-    file as written."""
+    file as written. A read that failed refuses (`Unread`), nothing written. A content that is not a JSON object is set
+    aside (`_set_aside`) ONLY by the capital the user just typed (`allocated_usd` in `change`): the account never blocked
+    for good, and the capital written with it — never « no capital » in its place; any other setting refuses (`Broken`)."""
     with locked(root):
-        doc = {**_doc(root), **change}
+        try:
+            whole = to_write(root)
+        except Broken:
+            if "allocated_usd" not in change:
+                raise
+            _set_aside(root, at_ms)
+            whole = {}
+        doc = {**whole, **change}
         _atomic(profile_path(root), doc)
     return doc
 
@@ -104,7 +156,7 @@ def _doc(root) -> dict:
 def write_profile(root, amount, *, at_ms: int) -> dict:
     """The allocated capital; the max risk already set is kept."""
     value = _positive(amount, "the allocated capital is a positive amount in dollars")
-    return update(root, {"allocated_usd": format(value, "f"), "allocated_at": iso(at_ms)})
+    return update(root, {"allocated_usd": format(value, "f"), "allocated_at": iso(at_ms)}, at_ms=at_ms)
 
 
 #: THE MAX RISK PER TRADE (Vincent, 2026-10-12): a fixed amount in dollars, or a share of the allocated capital

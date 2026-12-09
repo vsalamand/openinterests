@@ -70,10 +70,10 @@ BUDGET = {
     #: before the next, +385); no request added (9)
     #: RAISED BY MAIN a8b1d4ff (#1677, « Sign out » never reloads the page it leaves): 633,417 (+216) — `oi.js`, the
     #: session channel's own word ignored; no request added (9)
-    #: RAISED BY FRAMING 90, LOT 2, THE WATCHLIST'S STAR (Vincent, 2026-12-09): 635,798 (+2,381) — the page 135,395 (the
-    #: star left of the logo, its style and its tap written to the account's list; the name cut before the price on a
-    #: phone); no request added (9: the list is read with the account's view the page already makes)
-    "bytes": 635_798,
+    #: RAISED BY FRAMING 90, LOT 2, THE WATCHLIST'S STAR (Vincent, 2026-12-09): 635,847 (+2,430) — the page 135,444 (the
+    #: star left of the logo, its style and its tap written to the account's list; on a phone « -USD » yielding first,
+    #: then the ticker cut); no request added (9: the list is read with the account's view the page already makes)
+    "bytes": 635_847,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
