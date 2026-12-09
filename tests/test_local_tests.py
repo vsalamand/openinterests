@@ -1146,6 +1146,10 @@ def test_the_remote_main_is_fetched_before_it_is_compared(repo, tmp_path, capsys
     assert L.behind("origin/main").startswith("the branch does not contain origin/main")
     assert repo.git("rev-parse", "origin/main") == subprocess.check_output(
         ["git", "-C", str(work), "rev-parse", "HEAD"], text=True).strip()
+    #: `--base <sha>` of the branch's start, as a PR's base taken before main moved: origin/main still required
+    assert repo.main() == 2
+    err = capsys.readouterr().err
+    assert "the branch does not contain origin/main" in err and repo.runs == [] and repo.stamped() == []
 
 
 def test_a_refused_control_is_measured_too(repo, capsys):
