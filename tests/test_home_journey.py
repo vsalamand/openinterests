@@ -11,11 +11,9 @@ from __future__ import annotations
 
 import functools
 import json
-import os
 import re
 import threading
 from http.server import ThreadingHTTPServer
-from pathlib import Path
 
 import pytest
 
@@ -243,46 +241,3 @@ def test_markets_period_chosen_on_the_home_is_markets_own_and_the_watchlist_keep
     _home(p, base)
     assert p.locator('#hmk [data-menu="mtf"] .dd').inner_text().strip() == "4h"
     assert p.locator('#hwl [data-menu="wtf"] .dd').inner_text().strip() == "7d"
-
-
-#: THE SCREENS OF THE SELF-REVIEW (skill `revue-produit-ux`, §0 bis): written only when asked (`OI_HOME_SHOTS`, a folder)
-@pytest.mark.skipif(not os.environ.get("OI_HOME_SHOTS"), reason="captures on demand")
-def test_home_captures(browser, home_site):
-    s, base, cookies = home_site
-    out = Path(os.environ["OI_HOME_SHOTS"])
-    out.mkdir(parents=True, exist_ok=True)
-    for width, height in ((1440, 900), (1280, 800), (400, 860)):
-        for who in ("B", None):
-            p = _page(browser, base, width, s.now_ms(), cookies[who], height)
-            _home(p, base)
-            p.wait_for_timeout(400)
-            tag = "" if who else "-visitor"
-            p.screenshot(path=str(out / f"home{tag}-{width}-first-screen.png"))
-            if who:
-                p.screenshot(path=str(out / f"home-{width}.png"), full_page=True)
-                p.click('#hoi [data-menu="oi"] .dd')
-                p.locator("#hoi").screenshot(path=str(out / f"home-period-menu-{width}.png"))
-                p.keyboard.press("Escape")
-                p.click("#hoi .hinfo")
-                p.locator("#hoi").screenshot(path=str(out / f"home-oi-info-{width}.png"))
-                p.keyboard.press("Escape")
-                p.evaluate("oiHomeChart.hover(120)")
-                p.locator("#hoi").screenshot(path=str(out / f"home-oi-hover-{width}.png"))
-                #: THE PERIOD MENUS OPEN, IN THE SCREEN THEY OPEN IN (a menu overflows its section)
-                for menu, sec in (("wtf", "hwl"), ("mtf", "hmk")):
-                    p.evaluate(f"document.getElementById('{sec}').scrollIntoView()")
-                    p.click(f'#{sec} [data-menu="{menu}"] .dd')
-                    p.screenshot(path=str(out / f"home-{menu}-menu-{width}.png"))
-                    p.keyboard.press("Escape")
-            p.close()
-    #: NO WATCHLIST AND A CAPTURE LATE: the account with an empty list, two hours after the capture
-    with af.account(B):
-        v = watchlist.load(s.root)["v"]
-        v = watchlist.star(s.root, "ETH", False, base=v, at_ms=s.now_ms() + 5)["v"]
-        watchlist.star(s.root, "xyz:NVDA", False, base=v, at_ms=s.now_ms() + 6)
-    for width, height in ((1440, 900), (400, 860)):
-        p = _page(browser, base, width, s.now_ms(), cookies["B"], height)
-        _home(p, base)
-        p.wait_for_timeout(400)
-        p.screenshot(path=str(out / f"home-empty-{width}-first-screen.png"))
-        p.close()
