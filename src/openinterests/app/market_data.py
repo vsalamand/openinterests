@@ -129,6 +129,25 @@ def _curve(kind: str) -> str:
     return f'<svg class="mds" data-s="{kind}" viewBox="0 0 90 28" width="90" height="28" aria-hidden="true"></svg>'
 
 
+#: THE TILES A MARKET MAY NOT HAVE, WITH THE METRICS THAT WOULD SAY IT HAS THEM (framing 90, C24)
+VENUED = {"svol": ("volume_spot",), "cvs": ("spot_cvd", "spot_cvd_pct"), "prs": ("cvd_perps", "cvd_perps_pct")}
+
+
+def absent(coin: str, f: dict, books: "str | None") -> set:
+    """THE TILES THIS ASSET'S MARKET DOES NOT HAVE (framing 90, C24, Vincent 2026-12-09: « quand un indicateur dans une
+    page asset est unavailable, tu le caches par défaut […] les vignettes »): decided once per asset, never per period,
+    so the column keeps the same tiles on 1h, 4h, 24h and 7d. Vol Spot and CVD Spot without a Binance spot pair, CVD
+    Perps without a Binance USDⓈ-M symbol (the pairs Markets' facts pass reads), OB ±5% without a venue's book — and in
+    each case only when no period has a figure: a value read is never hidden. Hyperliquid's own tiles (Vol Perps, OI,
+    Funding, Volatility, RSI) are always there; their « Not available » says a read that failed, never an absence."""
+    from openinterests.market import binance
+    has = {"svol": binance.facts_spot_symbol(coin), "cvs": binance.facts_spot_symbol(coin),
+           "prs": binance.facts_symbol(coin)}
+    out = {t for t, ms in VENUED.items()
+           if not has[t] and not any(columns.value(f, m, w) is not None for m in ms for w in PERIODS)}
+    return out | ({"book"} if not books else set())
+
+
 def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | None" = None,
            books: "str | None" = None, series: "str | None" = None, updated_ms: "int | None" = None) -> str:
     """THE COLUMN: its title, the period, the nine tiles. `pair`: Binance spot's pair (Vol Spot's and CVD Spot's
@@ -149,6 +168,7 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
         tiles = "".join(ui.skeleton("div", cls="mdsk") for _ in TILES)
         return f'<aside class="lp md" id="oimd"><div class="mdin" data-period="{period}">{head}{tiles}</div></aside>'
     cards = []
+    gone = absent(coin, f, books)
 
     def per(rule, figs) -> tuple:
         return ("".join(pill(rule(w), w) for w in PERIODS),
@@ -210,8 +230,9 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
              + (f' data-series="{h(series)}"' if series else ""))
     #: NO « UPDATED HH:MM » UNDER THE TILES (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui
     #: mettent quand c'est été updaté »)
+    shown = [c for c in cards if c.split('data-t="', 1)[1].split('"', 1)[0] not in gone]
     return (f'<aside class="lp md" id="oimd"><div class="mdin" data-period="{period}"{attrs}>{head}'
-            + "".join(cards) + "</div></aside>")
+            + "".join(shown) + "</div></aside>")
 
 
 #: THE COLUMN'S SCRIPT, PART OF THE PAGE'S (`asset_page.SCRIPT`): the period; then, ONCE THE CHART IS DRAWN, the book and

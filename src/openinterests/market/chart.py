@@ -59,11 +59,11 @@ def opened_on(tf_s: int, width: float) -> int:
     """HOW MANY CANDLES A PAGE'S CHART `width` PX WIDE OPENS ON AT MOST, ITS UNIT `tf_s` (the page's own rule,
     `oiDrawChart`): all of them while its candles stay in its unit's window's price range (`oiOpenedOn`, review 85)."""
     return max(FRAMES.get(tf_s, FRAMED), int(width // BAR_PX))
-#: THE LIVE PRICE LINE, ITS OWN COLOUR (Vincent, 2026-10-15: « indistinguable du stop »): the library colours it as
-#: the last candle — red as the stop, green as the Target —; the page's text white instead, long dashes (the plan's
-#: lines are dashed, the key levels dotted).
-PRICE_LINE_COLOUR = "#F2F2F0"
-PRICE_LINE_STYLE = 3                                    # LineStyle.LargeDashed
+#: THE LIVE PRICE LINE AS TRADINGVIEW DRAWS IT (Vincent, 2026-12-09, framing 90 C25: « exactement le même format que
+#: sur TradingView […] des petits points, et tu peux la faire de la même couleur que la candle en cours »): small dots,
+#: an empty colour so the library colours it as the last candle (it replaces the white long dashes of 2026-10-15).
+PRICE_LINE_COLOUR = ""
+PRICE_LINE_STYLE = 1                                    # LineStyle.Dotted
 VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.production.js"
 #: THE EMAS' COLOURS (Vincent, 2026-12-01, on review 85's page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200
 #: jaune »): the lines, their legend and the Indicators menu alike, each a hue the product already draws — TradingView's
