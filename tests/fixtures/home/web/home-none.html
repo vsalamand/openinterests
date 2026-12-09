@@ -91,7 +91,9 @@ function P(v,t){return t?(v/t*100).toFixed(1)+"%":"—";}
 function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
 function kept(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
-//: THE CHART: four lines in dollars, one scale in billions, each line's last value written as its card (`usd_b`)
+//: THE CHART: four lines in dollars, one scale in billions, each line's last value written as its card (`usd_b`); a
+//: gap's steps (`home_oi._broken`, null) points without a value, keeping its width; the library drawing a line across
+//: them, the segment from the last value before a gap transparent: the line stops there, never drawn across it
 var C=null,S={},TIP=null,DATA=null,WIN="All";
 function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.LightweightCharts;
   C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9A9A96",fontSize:11,attributionLogo:false},
@@ -104,17 +106,17 @@ function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.Ligh
     tip(e.time,e.point.x,e.point.y,function(k){var d=e.seriesData.get(S[k]);return d?d.value:null;});});
   return C;}
 //: THE TOOLTIP, AS COINGLASS'S: the date and hour, the Total, then each line's share of it and its dollars; in the chart
-function tip(t,px,py,val){var tot=val("Total");if(tot==null){TIP.hidden=true;return;}
+function tip(t,px,py,val){var tot=val("Total");if(tot==null&&val("BTC")==null){TIP.hidden=true;return;}
   var d=new Date(t*1000).toISOString(),w=CH.clientWidth,tw=Math.min(250,w-16);
-  TIP.innerHTML='<div class="htt"><span>'+d.slice(0,10)+" "+d.slice(11,16)+"</span><b>"+B(tot)+"</b></div>"
+  TIP.innerHTML='<div class="htt"><span>'+d.slice(0,10)+" "+d.slice(11,16)+"</span><b>"+(tot==null?"":B(tot))+"</b></div>"
     +["Crypto","TradFi","BTC"].map(function(k){var v=val(k);return '<div class="htr"><i style="background:'+COL[k]+'"></i><span>'+k
       +"</span><em>"+(v==null?"—":P(v,tot))+"</em><b>"+(v==null?"—":B(v))+"</b></div>";}).join("");
   TIP.hidden=false;TIP.style.width=tw+"px";
   var x=px+18+tw>w-70?px-18-tw:px+18;TIP.style.left=Math.max(8,Math.min(x,w-tw-8))+"px";
   TIP.style.top=Math.max(8,Math.min(py-40,CH.clientHeight-TIP.offsetHeight-8))+"px";}
 function draw(doc){DATA=doc;if(!chart())return;var t=(doc&&doc.t)||[];
-  LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){return {time:Math.floor(x/1000),value:u[i]};})
-    .filter(function(p){return p.value!=null;}));});
+  LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){var s=Math.floor(x/1000);
+    return u[i]==null?{time:s}:u[i+1]===null?{time:s,value:u[i],color:"transparent"}:{time:s,value:u[i]};}));});
   C.timeScale().fitContent();cards(doc);}
 //: THE CARDS WRITTEN FROM THE SERIES DRAWN (code review of 40fbaabd): a period read after the page carries a newer open
 //: hour — the cards say its last point, with the chart's own formatter, never the render's
