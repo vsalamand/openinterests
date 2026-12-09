@@ -59,11 +59,35 @@ def locked(root):
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
+class Unread(OSError):
+    """`profile.json` exists and is not read: never written over (the desk's « Not saved »)."""
+
+
+def to_write(root) -> dict:
+    """THE PROFILE AS WRITTEN, READ TO WRITE OVER IT, under the lock (framing 90, lot 2; second adversarial pass on
+    bfdb43a3, residual R1): none is `{}`; one that exists and is not read — a read that failed, bytes that are not UTF-8,
+    text that is not JSON, JSON that is not an object — refuses (`Unread`), never `{}`: a write over it would keep only
+    the setting saved, the capital gone. Every writer of `profile.json` reads it here."""
+    try:
+        text = profile_path(root).read_text()
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:                    # UnicodeDecodeError is a ValueError
+        raise Unread("the Profile is not read") from exc
+    try:
+        doc = json.loads(text)
+    except ValueError as exc:
+        raise Unread("the Profile is not read") from exc
+    if not isinstance(doc, dict):
+        raise Unread("the Profile is not read")
+    return doc
+
+
 def update(root, change: dict) -> dict:
     """`profile.json` with `change` written over it, every other key kept, read and written under the lock; the
-    file as written."""
+    file as written. A profile that is not read refuses (`Unread`), nothing written."""
     with locked(root):
-        doc = {**_doc(root), **change}
+        doc = {**to_write(root), **change}
         _atomic(profile_path(root), doc)
     return doc
 

@@ -819,10 +819,11 @@ def _write(root, change, *, version_key: str, base) -> dict:
 def _write_locked(root, change, *, version_key: str, base) -> dict:
     """One part of `profile.json`'s `markets` written, the rest kept: refused (`Stale`) when the version it was built
     on (`base`) is not the one kept — another page or device changed it since (independent review of v1); a kept block
-    that no longer reads is set aside (`markets_unreadable`), never overwritten silently."""
+    that no longer reads is set aside (`markets_unreadable`), never overwritten silently; a profile that is not read
+    refuses (`profile.Unread`), nothing written."""
     from pathlib import Path
     from openinterests.account import profile
-    whole = profile._doc(root) or {}
+    whole = profile.to_write(root)
     m = whole.get("markets") if isinstance(whole.get("markets"), dict) else None
     kept = (m or {}).get(version_key)
     if kept is not None and base != kept:
@@ -913,7 +914,7 @@ def save_view(root, view) -> dict:
     from pathlib import Path
     from openinterests.account import profile
     with profile.locked(root):
-        whole = profile._doc(root) or {}
+        whole = profile.to_write(root)                      # a profile not read refuses, nothing written
         m = whole.get("markets") if isinstance(whole.get("markets"), dict) else {}
         try:
             got = clean_views(m["views"]) if m.get("views") is not None else {"custom": {}}

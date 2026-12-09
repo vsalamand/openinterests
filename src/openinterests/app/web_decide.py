@@ -126,6 +126,12 @@ SCOPE_PATH = "/api/markets/scope"
 WATCHLIST_PATH = "/api/watchlist"
 
 
+def _not_saved() -> tuple:
+    """A SETTING NOT WRITTEN OVER A PROFILE THAT IS NOT READ (framing 90, lot 2; second adversarial pass on bfdb43a3,
+    R1): the capital, the risk, the drawdown, Notifications, Markets and the star alike — never the read's own words."""
+    return 503, {"ok": False, "say": "Not saved"}
+
+
 def _watchlist(root) -> dict:
     """The account's watchlist as the star and the Home read it (`watchlist.load`)."""
     from openinterests.app import watchlist
@@ -3182,8 +3188,7 @@ class Desk:
         except (ValueError, TypeError) as exc:
             return 400, {"ok": False, "say": str(exc)}
         except OSError:
-            #: A PROFILE NOT READ IS NEVER WRITTEN OVER (adversarial review of 7c1d3e70, finding A): the page's « Not saved »
-            return 503, {"ok": False, "say": "Not saved"}
+            return _not_saved()
         return 200, {"ok": True, **doc}
 
     def _signal_of(self, coin, now_ms: int, candles=None) -> tuple:
@@ -4502,6 +4507,8 @@ class Desk:
                                         at_ms=int(self.clock() * 1000))
         except ValueError:
             return 400, {"ok": False, "say": "Positive amount only"}
+        except OSError:
+            return _not_saved()
         return 200, {"ok": True, **doc}
 
     def set_risk(self, mode, value) -> tuple:
@@ -4513,6 +4520,8 @@ class Desk:
                                      at_ms=int(self.clock() * 1000))
         except ValueError:
             return 400, {"ok": False, "say": "$ amount, or % up to 100"}
+        except OSError:
+            return _not_saved()
         return 200, {"ok": True, **doc}
 
     def set_drawdown(self, value) -> tuple:
@@ -4524,6 +4533,8 @@ class Desk:
                                              at_ms=int(self.clock() * 1000))
         except ValueError:
             return 400, {"ok": False, "say": "% up to 100"}
+        except OSError:
+            return _not_saved()
         return 200, {"ok": True, **doc}
 
     def set_notifications(self, body) -> tuple:
@@ -4533,6 +4544,8 @@ class Desk:
         try:
             doc = recaps.write(self.service._momentum, body if isinstance(body, dict) else {},
                                at_ms=int(self.clock() * 1000))
+        except OSError:
+            return _not_saved()
         except (ValueError, TypeError) as exc:
             return 400, {"ok": False, "say": str(exc)}
         return 200, {"ok": True, **doc, "summary": recaps.summary(doc)}
@@ -4546,6 +4559,8 @@ class Desk:
                                at_ms=int(self.clock() * 1000))
         except columns.Stale:
             return 409, {"ok": False, "say": "Not saved", "stale": True, **columns.load(self.service._momentum)}
+        except OSError:
+            return _not_saved()
         except (ValueError, TypeError) as exc:
             return 400, {"ok": False, "say": str(exc)}
         return 200, {"ok": True, **doc}
@@ -4559,6 +4574,8 @@ class Desk:
                                      at_ms=int(self.clock() * 1000))
         except columns.Stale:
             return 409, {"ok": False, "say": "Not saved", "stale": True, **columns.load(self.service._momentum)}
+        except OSError:
+            return _not_saved()
         except (ValueError, TypeError) as exc:
             return 400, {"ok": False, "say": str(exc)}
         return 200, {"ok": True, **doc}
