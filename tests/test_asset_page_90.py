@@ -16,6 +16,9 @@ from __future__ import annotations
 import re
 
 from openinterests.market import chart
+from tests.test_orders_manage import s  # noqa: F401 — the fixture: the relay over Hyperliquid's double
+from tests.test_orders_relay import t  # noqa: F401 — the fixture
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
 # -- C25: the live price line as TradingView draws it -----------------------------------------------------------------
@@ -104,7 +107,9 @@ def _positions():
             ("xyz:NVDA", True, "40", "121.40", "122.01", "24.40", "98.10", None)):
         out.append({"coin": coin, "long": long, "size": D(size), "value": D(size) * D(mark), "entry": D(entry),
                     "mark": D(mark), "pnl": D(pnl), "roe": D("0.05"), "liq": D(liq), "lev": 10,
-                    "stop": D(stop) if stop else None, "target": None, "may": {}})
+                    "stop": D(stop) if stop else None, "target": None, "may": {},
+                    #: the risk recorded at its entry (`relay.account_read`); NVDA opened elsewhere, none
+                    "risk": abs(D(entry) - D(stop)) * D(size) if stop else None})
     return out
 
 
@@ -121,6 +126,35 @@ def test_the_right_column_s_positions_are_two_line_rows_each_a_link_to_its_asset
     #: the whole tab: the table for nobody's narrow screen kept, the rows beside it
     tab = account_bar.tab({"positions": _positions(), "net": "test"})
     assert '<div class="apos">' in tab and '<div class="pcmp">' in tab
+
+
+def test_a_row_s_r_is_counted_in_the_risk_the_ticket_counts_never_its_current_stop():
+    """Second review of 7f424033 (A): after « Move stop » the row said +21.5R while the ticket said +1.0R. The row's R
+    is the trade's initial risk as recorded (`relay.account_read`, the ticket's `_live_risk`); a position opened
+    elsewhere has none recorded: its ROE, as before."""
+    from decimal import Decimal as D
+    from openinterests.app import account_bar
+    moved = [dict(p, risk=D("231.70") if p["coin"] == "BTC" else None, stop=D("46300") if p["coin"] == "BTC"
+                  else p["stop"]) for p in _positions()]
+    html = account_bar.compact({"positions": moved, "net": "test"})
+    btc, eth = (re.sub(r"<[^>]+>", "", r) for r in re.findall(r'<a class="crow"[^>]*>(.*?)</a>', html)[:2])
+    assert "+1.0R" in btc and 'data-risk="231.70"' in html
+    assert "R" not in eth.split("Liq.")[0].replace("Short", "") and "+5.0%" in eth
+
+
+def test_the_account_s_read_carries_each_position_s_recorded_risk_its_stop_moved_or_not(s):  # noqa: F811
+    from tests.test_orders_manage import held, play
+    from tests.test_orders_relay import A
+    held(s)
+    risk = s._state(A).opened("AVAX")["risk"]
+    assert risk
+    assert play(s, "move_stop", price="10.2")[0] == 200
+    row = account_bar_row(s.account_read(A)["tab"], "AVAX")
+    assert f'data-risk="{risk}"' in row
+
+
+def account_bar_row(html: str, coin: str) -> str:
+    return next(r for r in re.findall(r'<a class="crow"[^>]*>.*?</a>', html) if f'data-coin="{coin}"' in r)
 
 
 def test_history_and_orders_rows_name_the_asset_its_side_and_its_facts():

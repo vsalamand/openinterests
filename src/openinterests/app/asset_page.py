@@ -1534,8 +1534,9 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
   ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
 //: OPENED ON A CLOSED TRADE, THE PAGE SHOWS IT (independent review of 989672ec: on a laptop it sat under the fold): its
-//: row in History brought into view — a phone already shows History first
-function toClosed(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
+//: row in History brought into view — a phone already shows History first; THE ONE SHOWN, the table's or the right
+//: column's (framing 90, C26, second review of 7f424033)
+function toClosed(){var q=new URLSearchParams(location.search),r=[].filter.call(document.querySelectorAll('.bpanel[data-panel="History"]:not([hidden]) .td.sel,.bpanel[data-panel="History"]:not([hidden]) .crow[aria-current]'),function(e){return e.offsetParent;})[0];
   if(r&&(q.get("closed")||q.get("trade"))&&!(window.matchMedia&&window.matchMedia("(max-width:899px)").matches))
     r.scrollIntoView({block:"center"});}
 //: THE PAGE FOR NOBODY WAITS FOR ITS ACCOUNT'S VIEW (plan A3, lot 3: `<html data-oi-view>`): both run once it is in
@@ -2993,6 +2994,9 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
    says so in one line */
 @media (min-width:900px){
  .tri .v6 .dpos .btabs{gap:18px}.tri .v6 .dpos .btabs button{font-size:var(--oi-fs-sm)}
+ /* THE COUNTS AS THE MOCK-UPS (second review of 7f424033): « Positions 3 · Orders 2 · History 4 » in the column's width,
+    never the trade card's margin (`market_page` `.tc`) */
+ .tri .v6 .dpos .btabs .tc{margin:0 0 0 6px}
  .tri .v6 .dpos .bpanel:empty::before{content:attr(data-empty);display:block;padding:14px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 }
 @media (min-width:900px){

@@ -221,11 +221,14 @@ def tab(fig: dict) -> str:
 
 
 def _risk(p: dict) -> "D | None":
-    """The position's risk to its stop in dollars, its R's unit; None without a stop."""
-    if p.get("stop") is None or p.get("entry") is None:
+    """The trade's risk as recorded here, its R's unit as the ticket's (`relay.account_read`, `asset_page._live_risk`),
+    never its current stop's (second review of 7f424033: +21.5R after « Move stop » beside the ticket's +1.0R); None
+    for a position opened elsewhere, which has none recorded."""
+    try:
+        r = D(str(p.get("risk"))) if p.get("risk") is not None else None
+    except ArithmeticError:
         return None
-    r = abs(D(str(p["entry"])) - D(str(p["stop"]))) * abs(D(str(p["size"])))
-    return r if r > 0 else None
+    return r if r is not None and r.is_finite() and r > 0 else None
 
 
 def compact(fig: dict) -> str:
