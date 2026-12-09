@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.market import candles as cd  # noqa: E402
 from openinterests.market import capture as cap  # noqa: E402
+from openinterests.market import home_oi  # noqa: E402
 from openinterests.market import kept_series as series  # noqa: E402
 from openinterests.market.hl_info import Unavailable, post_json  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
@@ -60,6 +61,11 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
         series.fold(root, now_ms=capture["t_ms"])
     except Exception as exc:                            # noqa: BLE001
         print(f"open interest not folded: {type(exc).__name__}: {exc}", file=sys.stderr)
+    #: THE HOME'S OPEN INTEREST, SUMMED FROM THE FOLD (framing 90, lot 3): never fails the capture written either
+    try:
+        home_oi.run(root, capture=capture)
+    except Exception as exc:                            # noqa: BLE001
+        print(f"home open interest not summed: {type(exc).__name__}: {exc}", file=sys.stderr)
     removed = cap.prune(root, now_ms=capture["t_ms"])
     print(f"capture {capture['t_ms']}: {len(capture['ctx'])} perpetuals, "
           f"{len(capture['invalid'])} unreadable, -> {path.name}; "

@@ -128,6 +128,9 @@ ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/
 PANE_PATH = "/api/asset/pane"
 #: AN ASSET'S PANES UNDER ITS CHART, PER CANDLE AT THE CHART'S UNIT (framing 88, lot 5): its open interest and its funding
 SERIES_PATH = "/api/asset/series"
+#: THE HOME'S OPEN INTEREST, TOTAL, CRYPTO, TRADFI AND BTC IN DOLLARS PER HOUR (framing 90, lot 3): read from the files the
+#: capture keeps (`home_oi`), for anyone
+HOME_OI_PATH = "/api/home/oi"
 #: THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1): the ticket's own at the tool's three prices, nothing
 #: written
 TOOL_PATH = "/api/asset/tool"
@@ -237,7 +240,7 @@ def _routes() -> dict:
            **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PART_PATH), OWN),
            #: AN ASSET'S MARKETS COLUMN, A VISITOR'S TOO (Vincent, 2026-11-20: « il n'y a pas de markets dans la colonne
            #: de gauche de l'actif » — nobody's page asked it and was refused, 401): at the product's setting for nobody
-           PANE_PATH: MARKET, SERIES_PATH: MARKET,
+           PANE_PATH: MARKET, SERIES_PATH: MARKET, HOME_OI_PATH: MARKET,
            #: THE PRICES KEPT WARM ARE THE MARKET'S, FOR ANYONE (plan A3, lot 3; review of the plan, blocker 2)
            asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET,
            #: PORTFOLIO, ITS JOURNAL, A TRADE PAGE'S ADDRESS: each account's own (Testnet switch, lot P2)
@@ -2598,6 +2601,13 @@ class Desk:
             log.warning("asset series: %s not marked wanted", coin, exc_info=True)
         return kept_series.candles(root, coin, unit, start_ms=start, now_ms=now_ms)
 
+    def home_oi(self, w=None) -> dict:
+        """THE HOME'S OPEN INTEREST OVER A PERIOD (`HOME_OI_PATH`; framing 90, lot 3): Total, Crypto, TradFi and BTC in
+        dollars, from the files the capture keeps (`home_oi.window`), nothing from the network; the market's, for
+        anyone."""
+        from openinterests.market import home_oi
+        return home_oi.window(Path(self.service._momentum), w)
+
     def _now_px(self, coin) -> "tuple | None":
         """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
         page's prices are the order network's; on Mainnet the page keeps its own (Vincent, 2026-11-15: « issu du bon
@@ -4948,6 +4958,12 @@ def _handler(desk: Desk):
                 except Exception:                                   # noqa: BLE001 — the curve stays empty
                     log.exception("web asset series %s", url.query)
                     return self._send(500, {"oi": []})
+            if url.path == HOME_OI_PATH:
+                try:
+                    return self._send(200, desk.home_oi((parse_qs(url.query).get("w") or [None])[0]))
+                except Exception:                                   # noqa: BLE001 — the chart stays empty
+                    log.exception("web home open interest %s", url.query)
+                    return self._send(500, {})
             if url.path == SERIES_PATH:
                 q = parse_qs(url.query)
                 try:
