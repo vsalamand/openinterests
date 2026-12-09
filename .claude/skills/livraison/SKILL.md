@@ -15,7 +15,7 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 - Le test d'abord : il échoue sans le changement, puis passe. Localement, seulement `python3 scripts/local_tests.py`
   (ciblé, quatre processus au plus ; les tests navigateur des fichiers concernés y tournent d'office : un test changé
   en entier, et un test par fichier tiré par hachage stable, dits avec le chemin qui les concerne), aucune CI ne les
-  joue avant la fusion, et la suite entière ne tourne qu'à la demande, sur le commit fusionné d'un candidat Mainnet. Aucune poussée sans lui : le hook
+  joue avant la fusion, et la suite entière ne tourne jamais sur ce Mac (quand elle tourne : `AGENTS.md`). Aucune poussée sans lui : le hook
   `scripts/push_guard.py` et le hook git `pre-push` (`AGENTS.md`) refusent un `git push` dont l'arbre n'a pas été vert
   sous `local_tests.py` (Vincent, 2026-11-29 : « de l'assurance et un système automatique »).
 - La preuve selon le risque :
@@ -91,8 +91,8 @@ incomplète. `gh pr merge` à la main et `--admin` restent des règles deny.
 - **Un seul enchaînement pour le candidat** (discovery 79) : `python3 scripts/deliver.py <PR> --proof <fichier>` fusionne (par
   `merge_when_green.sh`), puis prouve selon le risque (cadrage 89-livraison-continue) : si tout le diff depuis le
   commit servi est listé sans capital (`deploy/local-proof-paths.txt`), une fiche locale (le commit, son arbre, son reçu
-  local) ; sinon (un nouveau fichier compris), ou si le commit servi est inconnu, la preuve complète lancée aussitôt sur le commit de fusion, suivie tâche par tâche et annulée au premier rouge
-  (ses échecs imprimés). Jamais à
+  local) ; sinon (un nouveau fichier compris), ou si le commit servi est inconnu, la preuve complète lancée aussitôt sur le commit de fusion, suivie tâche par tâche jusqu'à sa fin, jamais annulée
+  (chaque partie rouge imprimée dès qu'elle l'est). Jamais à
   la main (`scripts/proof_dispatch_guard.py`) ; elle tourne aussi chaque lundi sur `main`, un rouge corrigé d'abord.
   Il écrit le paquet, puis imprime les gestes Mainnet exacts, lancés un à un et visibles (le garde les juge ; aucun enveloppeur).
   Chaque étape est horodatée dans `~/.cache/openinterests/deliveries/<sha>.json` ; `--served <sha>` date la mise en
