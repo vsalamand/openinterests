@@ -7,7 +7,8 @@ each now shows (lot 5: the capture from 2026-12-01 00:00 UTC as served, after Ir
 2026-07-31 20:00, `HISTORY_CUT`, so that a month Ironflow publishes later changes no reference; the gap between them):
 - « several »: the Home as served: nine days of capture, the capture current; 30D and 90D greyed (they start in the gap);
 - « one »: thirty hours of capture; 7D, 30D and 90D greyed (without the history: from 7D, `test_home_page`);
-- « watching »: four hundred days of capture, every period offered;
+- « watching »: four days of capture; 7D, 30D and 90D greyed (a year of capture alone, every period offered:
+  `test_home_page`);
 - « none »: nothing kept yet, no capture — the cards « — », Markets « Data delayed »;
 - « out »: nine days of history, no capture read — Markets « Data delayed », its cards « — »;
 - « stale »: nine days of history, the capture 2 h 18 min old — the same, the chart still drawn."""
@@ -28,7 +29,7 @@ H = 3_600_000
 DAY = 24 * H
 STATES = ("none", "watching", "one", "several", "out", "stale")
 #: HOURS OF HISTORY PER STATE (none: nothing kept)
-HISTORY = {"none": 0, "one": 30, "several": 9 * 24, "out": 9 * 24, "stale": 9 * 24, "watching": 400 * 24}
+HISTORY = {"none": 0, "one": 30, "several": 9 * 24, "out": 9 * 24, "stale": 9 * 24, "watching": 4 * 24}
 #: THE SCENES' CAPTURE STARTS AS THE SERVED PRODUCT'S: 2026-12-01 00:00 UTC
 CAPTURE_START = 1_796_083_200_000
 #: THE HISTORY THE SCENES READ, CUT AT A FIXED HOUR (2026-07-31 20:00 UTC, Ironflow's last on 2026-12-09)
@@ -112,11 +113,12 @@ def now_of(state: str) -> int:
     return cap["t_ms"] + ((2 * 60 + 18) * 60_000 if state == "stale" else 60_000)
 
 
-def page(state: str, *, with_history: bool = True) -> str:
+def page(state: str, *, with_history: bool = True, hours: "int | None" = None) -> str:
     """The Home of a scene, as the common pass renders it (`pages.home`), a minute after the capture — « stale »,
-    2 h 18 min after it; « none » and « out » without a capture."""
+    2 h 18 min after it; « none » and « out » without a capture. `hours`: another length of capture than the
+    state's (a test's own)."""
     from openinterests.app import pages
     cap, bases, facts = real()
     with tempfile.TemporaryDirectory() as d, history(with_history):
-        write_history(d, HISTORY[state])
+        write_history(d, HISTORY[state] if hours is None else hours)
         return pages.home(Path(d), None if state in ("none", "out") else cap, bases, facts, now_ms=now_of(state))
