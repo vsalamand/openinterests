@@ -64,13 +64,13 @@ récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 **La nouvelle Home et la watchlist sont servies sur Mainnet, chantier 90 livré pour ses lots 1 à 4**
 (`openinterests-reviews/90-home-watchlist/CADRAGE.md`, cadrage et maquettes v9 validés par Vincent le 2026-12-09 :
 « OK, c'est tout bon pour moi. ») : la Home montre l'open interest de Hyperliquid en dollars (Total, Crypto, TradFi,
-BTC, en cartes et en graphique, l'infobulle au survol), puis Markets en trois colonnes par thème, puis la watchlist du
-compte ; l'étoile de la page d'actif ajoute un marché à la watchlist ; sur la page d'actif, les tuiles qu'un marché ne
+BTC, en cartes et en graphique, l'infobulle au survol), puis la watchlist du compte, puis Markets par thème, chaque
+colonne en carte de ses trois premières lignes ; l'étoile de la page d'actif ajoute un marché à la watchlist ; sur la page d'actif, les tuiles qu'un marché ne
 peut pas avoir sont retirées (C24 à C26) et, sur ordinateur, Positions, Orders et History passent sous le ticket.
-**`daa691e0` servi depuis le 2026-12-09 à 17:30 UTC** (preuve complète 48360020217 verte), trading ouvert sous son GO ;
+**`daa691e0` servi depuis le 2026-12-09 à 17:31 UTC** (preuve complète 48360020217 verte), trading ouvert sous son GO ;
 les tâches arrêtées par la bascule (markets-facts, momentum-capture, paper) réussissent au passage suivant, chacune
-analysée dans le registre. Le chantier 88 (la page d'actif pour décider un trade) reste servi tel que livré le
-2026-12-08. **Ce qu'a coûté la journée** : 3 mises en service Mainnet (`29a9594f`, `83ac0b03`, `daa691e0`), 3 preuves
+analysée dans le registre. Après lui, `42d103df` (#1685, niveaux clés des marchés de builders et outil Long / Short, livré par une autre
+session) est fusionné, sa preuve complète en cours le 2026-12-09 au soir. **Ce qu'a coûté la journée** : 3 mises en service Mainnet (`29a9594f`, `83ac0b03`, `daa691e0`), 3 preuves
 complètes rouges, toutes venues des tests (portée des services, budget de poids de 12 octets, un test de captures sans
 navigateur), aucune du produit.
 
@@ -130,12 +130,12 @@ d'alerte de 30 $ par mois** (Vincent : alertes seulement, jamais d'arrêt) ; auc
 
 **DORA, semaine au 2026-12-09** (`scripts/dora_week.py --until 2026-12-09` ; la semaine d'avant entre crochets) :
 - Change Lead Time : jusqu'au merge, médiane 12 min, 90e percentile 3,4 h sur 55 PR [49 min · 11,8 h] ; jusqu'au dépôt
-  Testnet : inconnu (aucune des 55 n'y est) ; mise en service Mainnet de `daa691e0` : le 2026-12-09 à 17:30 UTC, le jour
+  Testnet : inconnu (aucune des 55 n'y est) ; mise en service Mainnet de `daa691e0` : le 2026-12-09 à 17:31 UTC, le jour
   de la validation des maquettes ;
 - Deployment Frequency : 55 merges sur `main` [65], 0 mise à jour du dépôt Testnet [14], 6 mises en service Mainnet
   les 2026-12-08 et 2026-12-09 ;
-- Change Fail Rate : 2 % par les titres (1 sur 55) [2 %] ; **16 % en comptant les PR qui ont rendu verte une preuve
-  complète rouge après la fusion** (9 sur 55 : #1657, #1661, #1663, #1665, #1667, #1668, #1671, #1681, #1684), que le
+- Change Fail Rate : 2 % par les titres (1 sur 55) [2 %] ; **16 % en comptant les PR qui réparent une preuve complète
+  rouge après la fusion** (9 sur 55, dont deux ont eu à leur tour une preuve rouge : #1657, #1661, #1663, #1665, #1667, #1668, #1671, #1681, #1684), que le
   script ne reconnaît pas ; aucun commit servi n'a été repris : la preuve complète les arrête avant service ;
 - Failed Deployment Recovery Time : aucun retour arrière ;
 - Deployment Rework Rate : 4 % (2 sur 55) [34 %] ; ne mesure plus les reprises (le script compte les passages de
@@ -147,8 +147,8 @@ plus (environ 65 min). Deux causes reviennent : la portée des services (`tests/
 le budget de poids de la page d'actif (#1668, #1684), deux tests que le plan local ne joue pas quand le fichier qui les
 fait bouger change. Le changement à faire : que `local_tests.py` les tire dès qu'un module servi ou un fichier de
 `web/` change. Chiffre qui le jugera : les PR de réparation par semaine (9 cette semaine), et les minutes par jour d'ici
-la fin du mois. Depuis le 2026-12-09, `local_tests.py` refuse aussi une branche qui ne contient pas `main` (#1682, en
-attente des mots de Vincent), cause des refus à la fusion.
+la fin du mois. Proposé le 2026-12-09, pas encore en vigueur : que `local_tests.py` refuse une branche qui ne contient pas `main`,
+cause des refus à la fusion (#1682, un garde-fou, attend les mots de Vincent).
 
 ## 3 · Pourquoi cette étape
 
@@ -161,7 +161,7 @@ où chaque phase commence.
 | # | Sujet | Qui décide | État |
 |---|---|---|---|
 | 0 | **Construire la direction C** (§1). D'abord : O56 à O58 ; le moteur Break/Bounce sur les fondations gardées (mesure théorique, coûts, registre) ; la passe à chaque clôture de 4 heures ; Market Intelligence câblée (lot 1). En parallèle : les maquettes de la Home sur quatre journées réelles du prototype (normale, riche, sans Ready, peu de Watching), avec les hypothèses visibles en même temps, puis Markets et l'Admin (registre des hypothèses). Puis l'implémentation des écrans validés, Testnet, Mainnet. **Estimation** : la sortie publique deux à trois semaines après la reprise. **Chemin critique** : le moteur Break/Bounce et la validation des maquettes de la Home | maquettes et retrait des surfaces : Vincent ; le reste autonome | Moteur et maquettes |
-| 0a | **Home et watchlist (chantier 90)** : lots 1 à 4 livrés, `daa691e0` servi le 2026-12-09. Reste : le lot 5, l'historique gratuit d'open interest (`90-home-watchlist/LOT5.md`) ; limites dites : le badge du dex masqué à côté d'un chiffre large dans les cartes Markets, la tablette à 768 px en mise en page de téléphone | autonome ; écrans couverts par ses mots du 2026-12-09 | Lot 5 en construction |
+| 0a | **Home et watchlist (chantier 90)** : lots 1 à 4 livrés, `daa691e0` servi le 2026-12-09. Reste : le lot 5, l'historique gratuit d'open interest (`90-home-watchlist/LOT5.md`) ; limites dites : le badge du dex masqué à côté d'un chiffre large dans les cartes Markets, la tablette à 768 px en mise en page de téléphone | lots 1 à 4 : faits ; lot 5 : la source tranchée (sa contrainte : gratuit, aucun compte), l'écran qui change (périodes, ⓘ, courbe interrompue) à valider par Vincent | Lot 5 en construction |
 | 0b | **Page d'actif (chantier 88)** : livrée, `943ee165` servi le 2026-12-08. Reste : la tuile Liquidations (attend une source gratuite) ; nettoyer le code mort de l'ancienne liste de la barre (`lineNow`, `oiList`, `.apc`) | autonome | Livré ; deux restes |
 | 0c | **Badges combinés sans contradiction** (Vincent, 2026-12-08 : « le genre de combinaison badge qu'il faudrait arriver à reporter sur toutes les combinaisons d'indicateurs ») : la règle de C19 (un mot ne contredit aucune tuile) portée à chaque badge combiné, et aux mots « Short covering » encore employés par les idées (`condition_words`) | cadrage puis maquettes : Vincent | À cadrer |
 | 1 | **Livrer vite sans perdre la preuve** (Vincent, 2026-11-30 ; discovery `openinterests-reviews/79`, aucune machine louée) : la preuve complète répartie sur 11 machines GitHub (#1586 : 9 à 14 min au lieu de 23, 64 à 68 min facturées au lieu de 60, chaque test requis vérifié joué) ; une chaîne de livraison (`scripts/deliver.py`) ; la bascule Mainnet sans retrait du site (#1589, dossier 80) ; la veille quotidienne des dérives (tâche planifiée, 7 h Paris). Reste : le premier résultat d'une PR (9 à 18 min, complet 27 à 40) | le parallélisme des tests de PR (Vincent, au vu des mesures) | Lot 1 livré |
@@ -174,7 +174,7 @@ où chaque phase commence.
 | 8 | **Correctifs du produit en un lot** (lot C) et **preuves en usage réel** (lot D) | autonome, une validation d'écrans | À faire |
 | 9 | **Mentions légales et MiCA** | Vincent | Ouvert |
 
-**Ouverts sur GitHub** : #1682 (`local_tests.py` refuse une branche en retard sur `main` : un garde-fou, ses mots sur la tête `621f243b`) ; #1685 (niveaux clés des marchés de builders) ; #1505 (budget de lectures, `tests` rouge).
+**Ouverts sur GitHub** : #1682 (`local_tests.py` refuse une branche en retard sur `main` : un garde-fou, ses mots sur la tête `621f243b`) ; #1505 (budget de lectures, `tests` rouge).
 
 ## 5 · Qui agit
 
