@@ -1441,6 +1441,14 @@ function oiTimeframes(el, bar, p) {
   //: its kept 4h candles, else Mainnet's read — at every timeframe, its watermark naming Hyperliquid (Mainnet)
   function mainnet() { p = Object.assign({}, p, {net: "main"}); info = MAIN; base = kept; }
   function draw(q) { if (window.oiPlanP) q = Object.assign({}, q, window.oiPlanP);
+    //: ANOTHER UNIT AT THE SAME ZOOM, ITS LAST CANDLE WHERE THE LAST ONE WAS (Vincent, 2026-12-09: « à chaque fois que je
+    //: passe d'une time frame à une autre, ça saute complètement », as TradingView): the candles in view and the room
+    //: after the last one kept from the chart replaced, when it was on its last candles
+    if (chart && !q.frame && !q.to) { try { var vr = chart.timeScale().getVisibleLogicalRange(), pn = chart.oiSeries.data().length,
+        n1 = (q.bars || []).length, rr = vr ? vr.to - (pn - 1) : -1;
+      //: NEVER BEFORE ITS FIRST CANDLE (review of 6f83443b: a young market's 1D squeezed to the right): too few, its own frame
+      var f0 = n1 - 1 + rr - (vr ? vr.to - vr.from : 0);
+      if (vr && rr >= 0 && n1 && f0 >= 0) q = Object.assign({}, q, {frame: {from: f0, to: n1 - 1 + rr}}); } catch (e) {} }
     if (chart) { window.oiCharts = (window.oiCharts || []).filter(function (x) { return x !== chart; });
       if (chart.oiFontsOff) chart.oiFontsOff(); chart.remove(); }
     //: A CHART WHOSE DRAWING FAILED LEAVES NO FRAME UNDER THE NEXT (a read answering no usable candle threw in the
@@ -1473,6 +1481,8 @@ function oiTimeframes(el, bar, p) {
     if (k && chart.oiLegend) chart.oiLegend();
     if (k) oiCtLast(chart);
     if (k && chart.oiIndN) oiIndData(chart);
+    //: THE LONG / SHORT TOOL'S OPEN PNL FOLLOWS THE PRICE, as TradingView's (review of 6f83443b)
+    if (k && window.oiToolText) window.oiToolText();
     //: THE NAMES PLACED AGAIN AS THE PRICE MOVES (independent review of lot 2, second pass: a name kept off the price's
     //: line at the opening, the live price climbing onto it later)
     if (k && chart.oiPlaceNames) requestAnimationFrame(chart.oiPlaceNames);
@@ -1532,7 +1542,7 @@ function oiTimeframes(el, bar, p) {
   function back(b) { b.classList.remove("on"); if (drawnTab) drawnTab.classList.add("on"); }
   //: EACH UNIT'S CANDLES READ ONCE (Vincent's test, 2026-11-06: « le chart met plusieurs secondes à se mettre à jour
   //: quand on change de timeframe »): a unit read is drawn again at once, the minute's read bringing it up to date —
-  //: `{tf: {info, at, bars}}`, its network's, five minutes at most
+  //: `{tf: {info, at, bars}}`, its network's
   var CS = {};
   function bars_of(cs) { return cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; }); }
   //: THE LATEST SENT IS KEPT (Codex's adversarial review of fad88452: an obsolete answer replaced the newer candles
@@ -1601,12 +1611,14 @@ function oiTimeframes(el, bar, p) {
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
       if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); complete(); return; }
+      //: KEPT CANDLES DRAWN AT ONCE, HOWEVER OLD (Vincent, 2026-12-09: « il faut quand même attendre 3, 4 secondes »):
+      //: past five minutes they were read again whole before being drawn; now drawn first, then read whole and drawn
+      //: again at the same zoom, the candle forming where the last kept one was — never merged into the old ones (review
+      //: of 6f83443b: a live tick during the minute's read left the candles between them out)
       var hit = !p.to && CS[tf];
-      if (hit && hit.info === info && Date.now() - hit.at < 300000) {
+      if (hit && hit.info === info) {
         drawnTab = b; draw(Object.assign({}, p, {tf: oiTfWord(b), tf_s: sec, bars: hit.bars, frame: null}));
-        if (!hit.all) whole(b, my);
-        else if (el.oiFresh) el.oiFresh();
-        return;
+        if (Date.now() - hit.at < 300000) { if (!hit.all) whole(b, my); else if (el.oiFresh) el.oiFresh(); return; }
       }
       //: THE UNIT DRAWN READS ALL ITS HISTORY (2026-11-25), within the chart's share of the minute — else 160 candles
       var all = !p.to && oiCandleSpend(oiCandleWeight(OI_CANDLES_ALL), OI_CANDLE_SHARE.all);

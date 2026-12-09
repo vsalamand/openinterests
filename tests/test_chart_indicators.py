@@ -166,6 +166,37 @@ def test_the_key_levels_request_answers_the_previous_utc_day_s_week_s_and_month_
     assert (got["PMH"], got["PML"]) == (max(x["h"] for x in month), min(x["l"] for x in month))
 
 
+def test_a_builder_s_market_is_listed_on_its_own_dex_its_key_levels_and_its_ticket_s_prices_read(tmp_path, sdk_types):
+    """Vincent, 2026-12-09, on xyz:MSTR on Mainnet: « Les kill levels ne s'affichent quasiment jamais ». Read: the
+    listing was asked of Hyperliquid's own dex only (`metaAndAssetCtxs` without `dex`), whose universe holds no
+    `xyz:` market — every builder's market answered « not listed », its Key levels and its ticket's proposed prices
+    alike. Its listing is asked of its own dex."""
+    s = scene(tmp_path)
+    now = s.now_ms()
+    asked = []
+
+    def info(body):
+        asked.append(dict(body))
+        if body["type"] == "metaAndAssetCtxs":
+            if body.get("dex") == "xyz":
+                return [{"universe": [{"name": "xyz:MSTR", "szDecimals": 3}]}, [{"midPx": "69.7"}]]
+            return LISTED
+        iv = body["req"]["interval"]
+        step = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}[iv]
+        return [{"t": now // step * step - (70 - i) * step, "T": now // step * step - (69 - i) * step - 1, "o": "69",
+                 "h": str(70 + i % 5), "l": str(68 - i % 3), "c": "69.5", "v": "1", "n": 1, "s": body["req"]["coin"],
+                 "i": iv} for i in range(70)]
+    ask = manual_assist.assisted(s.root, post=info, clock=lambda: now / 1000)
+    got = ask({"coin": "xyz:MSTR", "key_levels": 1})
+    assert {x["name"] for x in got["key_levels"]} == {"PDH", "PDL", "PWH", "PWL", "PMH", "PML"}, got
+    assert {"type": "metaAndAssetCtxs", "dex": "xyz"} in asked
+    prices = ask({"coin": "xyz:MSTR", "unit": "1h"})
+    assert "not listed" not in json.dumps(prices.get("unknown") or {}), prices
+    #: Hyperliquid's own markets still asked of its own dex, the two listings never mixed
+    assert {x["name"] for x in ask({"coin": "AVAX", "key_levels": 1})["key_levels"]} >= {"PDH", "PDL"}
+    assert ask({"coin": "xyz:AVAX", "key_levels": 1}) == {"key_levels": [], "unknown": "not listed"}
+
+
 def test_key_levels_of_a_coin_the_market_does_not_list_read_no_candle(tmp_path, sdk_types):
     s = scene(tmp_path)
     asked = []

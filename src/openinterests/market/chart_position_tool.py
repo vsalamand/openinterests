@@ -46,8 +46,22 @@ function oiToolStart(dir) {
   a = Math.max(a * 1.5, vr * .12);
   if (room > 0) a = Math.min(a, room * .75 / 2);
   oiToolOff();
-  OI_T = {dir: dir, e: oiTR(e), s: oiTR(e - sg * a), t: oiTR(e + sg * 2 * a), sel: true, lock: false, w: 0, q: null};
+  //: ANCHORED IN TIME, AS TRADINGVIEW'S (Vincent, 2026-12-09: « copier exactement les comportements de TradingView »):
+  //: from the last candle's opening `t0` to `t1`, a fifth of the pane (a third on a phone); the chart scrolled once, at
+  //: its drawing, when it would run past the pane — never again, never at a change of timeframe
+  var ts = c.timeScale(), bs = ts.options().barSpacing, tf = c.oiTfS || 14400, W = c.oiEl ? c.oiEl.clientWidth : 800,
+      nb = Math.max(4, Math.round(W * (W < 600 ? .33 : .2) / bs)), t0 = d[n - 1].time;
+  OI_T = {dir: dir, e: oiTR(e), s: oiTR(e - sg * a), t: oiTR(e + sg * 2 * a), sel: true, lock: false, t0: t0, t1: t0 + nb * tf,
+          q: null};
+  try { var xr = ts.logicalToCoordinate(n - 1 + nb); if (xr !== null && xr > W - 70) ts.scrollToPosition(nb + 4, false); } catch (x) {}
   (window.oiCharts || []).forEach(oiToolOn); oiTBar(); oiToolSize(); }
+//: A TIME'S X ON A CHART: between its candles, before the first, or past the last at its unit's pace
+function oiTX(c, t) { var d = c.oiSeries.data(), n = d.length; if (!n) return null; var tf = c.oiTfS || 14400, L;
+  if (t >= d[n - 1].time) L = n - 1 + (t - d[n - 1].time) / tf;
+  else if (t <= d[0].time) L = (t - d[0].time) / tf;
+  else { var lo = 0, hi = n - 1; while (hi - lo > 1) { var m = (lo + hi) >> 1; if (d[m].time <= t) lo = m; else hi = m; }
+    L = lo + (t - d[lo].time) / Math.max(1, d[hi].time - d[lo].time); }
+  return c.timeScale().logicalToCoordinate(L); }
 function oiToolOff() { OI_T = null; OI_TD = null; (window.oiCharts || []).forEach(function (c) { oiTDrop(c); }); oiTBar(); }
 //: THE BAR'S TWO TOOLS (framing 88, C1) PRESSED WHILE THEIRS IS DRAWN
 function oiTBar() { [].forEach.call(document.querySelectorAll(".ptb[data-tool]"), function (b) {
@@ -56,7 +70,6 @@ function oiTDrop(c) {
   if (c.oiTP) { try { c.oiSeries.detachPrimitive(c.oiTP); } catch (e) {} c.oiTP = null; }
   (c.oiTL || []).forEach(function (l) { try { c.oiSeries.removePriceLine(l); } catch (e) {} }); c.oiTL = null;
   var b = c.oiEl && c.oiEl.querySelector(".oipt"); if (b) b.remove();
-  if (c.oiTRo) { try { c.timeScale().applyOptions({rightOffset: 10}); } catch (e) {} c.oiTRo = 0; }
   oiToolDim(c, false); }
 function oiToolDim(c, on) {
   if (on === undefined) on = !!(OI_T && OI_T.sel);
@@ -72,7 +85,10 @@ function oiToolOn(c) {
   //: TRADINGVIEW'S COLOURS: its labels white on #585858, its handles white ringed in its blue
   function hd(k, nm, r) { return '<div class="oipth' + (r ? " r" : "") + '" data-k="' + k + '" role="slider" aria-label="' + nm
     + '" style="border-color:#2962FF;background:#F2F2F0"></div>'; }
-  function lb(k) { return '<div class="oiptl" data-l="' + k + '" style="background:#585858"></div>'; }
+  //: ITS LABELS TRADINGVIEW'S (Vincent, 2026-12-09: « recopie le même style, le même design »): the Target's green, the
+  //: Stop's red, the middle one green or red as its Open PnL, ringed in white
+  function lb(k) { return '<div class="oiptl" data-l="' + k + '" style="color:#FFFFFF;background:'
+    + (k === "s" ? "#F23645" : "#089981") + (k === "m" ? ";box-shadow:0 0 0 1px #FFFFFF" : "") + '"></div>'; }
   var ic = function (p) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + p + "</svg>"; };
   box.innerHTML = lb("t") + lb("m") + lb("s")
     + hd("t", "Move Target") + hd("s", "Move Stop") + hd("e", "Move Entry", 1) + hd("w", "Change width", 1)
@@ -92,14 +108,11 @@ function oiToolOn(c) {
   if (!el.oiTOn) { el.oiTOn = 1; oiTEvents(el); }
   oiToolDim(c); oiTText(); }
 function oiTGeo(c, W) {
-  var s = c.oiSeries, ts = c.timeScale(), n = s.data().length, bs = ts.options().barSpacing, xl = ts.logicalToCoordinate(n - 1);
-  if (xl === null) return null;
-  //: NARROW BY DEFAULT (Vincent, 2026-12-08: « moins large par défaut à l'ouverture »): a fifth of the pane, a third
-  //: on a phone, its labels free to run past its edges as TradingView's do; its width handle sets it in bars after
-  var ph = W < 600, wd = OI_T.w ? Math.min(Math.max(OI_T.w * bs, 40), W * (ph ? .6 : .5)) : W * (ph ? .33 : .2),
-      x0 = xl + bs / 2 + 2, ro = Math.ceil(wd / bs) + 2;
-  if (ro !== c.oiTRo && !OI_TD) { c.oiTRo = ro; requestAnimationFrame(function () { try { ts.applyOptions({rightOffset: ro}); } catch (e) {} }); }
-  return {x0: x0, x1: Math.min(W - 4, x0 + wd), ye: s.priceToCoordinate(OI_T.e), ys: s.priceToCoordinate(OI_T.s),
+  //: FROM `t0` TO `t1` ON EVERY TIMEFRAME (Vincent, 2026-12-09: « à chaque fois que je passe d'une time frame à une
+  //: autre, ça saute complètement »): the chart's frame never moved for it; past the pane's edge it is cut, as TradingView's
+  var s = c.oiSeries, bs = c.timeScale().options().barSpacing, x0 = oiTX(c, OI_T.t0), x1 = oiTX(c, OI_T.t1);
+  if (x0 === null || x1 === null) return null;
+  return {x0: x0, x1: Math.max(x0 + 4, x1), ye: s.priceToCoordinate(OI_T.e), ys: s.priceToCoordinate(OI_T.s),
           yt: s.priceToCoordinate(OI_T.t), bs: bs, W: W}; }
 function oiTDraw(c, g, W) {
   if (!OI_T) return; var G = c.oiTG = oiTGeo(c, W); if (!G || G.ye === null || G.ys === null || G.yt === null) return;
@@ -115,7 +128,9 @@ function oiTPlace(c, G) {
   //: EACH LABEL IN THE PANE (the audit's rule for the chart's names: never over the bar above it nor under the axis)
   function lab(q, y, above) { var w = q.offsetWidth, h = q.offsetHeight, t = above ? y - 6 - h : y;
     at(q, Math.max(2, Math.min(G.W - w - 2, cx - w / 2)), Math.max(2, Math.min((Hh || 1e4) - h - 2, t))); }
-  var L = b.querySelectorAll(".oiptl"), m = L[1], mt = G.ye - m.offsetHeight / 2, mb = mt + m.offsetHeight + 2;
+  //: THE MIDDLE LABEL BESIDE THE ENTRY LINE, NEVER ON IT (Vincent, 2026-12-09, on xyz:MSTR: « je ne vois même pas le prix
+  //: d'entrée parce qu'il est recouvert par la box »): on its Target's side, 3 px from the line, as TradingView's
+  var L = b.querySelectorAll(".oiptl"), m = L[1], mt = up ? G.ye - 3 - m.offsetHeight : G.ye + 3, mb = mt + m.offsetHeight + 2;
   lab(m, mt, false);
   //: A SHORT BOX: its two edge labels pushed clear of the middle one, above and under it
   lab(L[0], up ? Math.min(G.yt, mt - 2) : Math.max(G.yt + 6, mb), up);
@@ -148,9 +163,14 @@ function oiTText() {
     var ph = c.oiEl.clientWidth < 600, L = b.querySelectorAll(".oiptl");
     L[0].textContent = ph ? cmp(dT) : leg("Target", dT); L[2].textContent = ph ? cmp(dS) : leg("Stop", dS);
     L[1].innerHTML = "";
+    //: TRADINGVIEW'S WORDS AND ITS OPEN PNL (Vincent, 2026-12-09): the last price against the Entry, for the Qty the
+    //: ticket gives — none without it; the label's colour its sign
+    var d = c.oiSeries.data(), px = d.length ? oiTK(d[d.length - 1])[2] : null,
+        pnl = qty && px !== null ? (px - T.e) * qty * (T.dir === "short" ? -1 : 1) : null;
+    L[1].style.background = pnl !== null && pnl < 0 ? "#F23645" : "#089981";
     if (ph) L[1].appendChild(document.createTextNode((qty ? "Qty " + q.qty + " · " : "") + "RR " + rr));
-    else { L[1].appendChild(document.createTextNode("Open P&L: 0" + (qty ? ", Qty: " + q.qty : "")));
-      L[1].appendChild(document.createElement("br")); L[1].appendChild(document.createTextNode("Risk/Reward Ratio: " + rr)); }
+    else { L[1].appendChild(document.createTextNode(pnl !== null ? "Open PnL: " + pnl.toFixed(2) + ", Qty: " + q.qty : "Risk/reward ratio: " + rr));
+      if (pnl !== null) { L[1].appendChild(document.createElement("br")); L[1].appendChild(document.createTextNode("Risk/reward ratio: " + rr)); } }
     [].forEach.call(b.querySelectorAll(".oipts input"), function (i) { if (document.activeElement !== i) i.value = String(T[i.dataset.ts]); });
     (c.oiTL || []).forEach(function (l, i) { l.applyOptions({price: T["tse"[i]]}); });
     if (c.oiTP && c.oiTP.a) c.oiTP.a.requestUpdate(); }); }
@@ -182,14 +202,18 @@ function oiTEvents(el) {
     e.preventDefault(); e.stopPropagation(); oiTSel(true);
     if (OI_T.lock) return;
     var y0 = c.oiSeries.coordinateToPrice(e.clientY - c.chartElement().getBoundingClientRect().top);
-    OI_TD = {k: h ? h.dataset.k : "all", id: e.pointerId, c: c, p0: y0, v: {e: OI_T.e, s: OI_T.s, t: OI_T.t}, w: OI_T.w};
+    OI_TD = {k: h ? h.dataset.k : "all", id: e.pointerId, c: c, p0: y0, v: {e: OI_T.e, s: OI_T.s, t: OI_T.t},
+             cx: e.clientX, t0: OI_T.t0, t1: OI_T.t1};
     try { el.setPointerCapture(e.pointerId); } catch (x) {} }, true);
   el.addEventListener("pointermove", function (e) { var D = OI_TD; if (!D || e.pointerId !== D.id) return;
     e.preventDefault(); e.stopPropagation();
     var c = D.c, r = c.chartElement().getBoundingClientRect(), px = c.oiSeries.coordinateToPrice(e.clientY - r.top);
-    if (D.k === "w") { var G = c.oiTG; if (G) OI_T.w = Math.max(4, Math.round((e.clientX - r.left - G.x0) / G.bs)); }
+    //: ITS WIDTH AND ITS PLACE IN WHOLE BARS OF THE CHART SHOWN, KEPT AS TIMES (TradingView's)
+    var gb = c.oiTG && c.oiTG.bs, tf = c.oiTfS || 14400, bars = gb ? Math.round((e.clientX - D.cx) / gb) : 0;
+    if (D.k === "w") OI_T.t1 = Math.max(OI_T.t0 + 2 * tf, D.t1 + bars * tf);
     else if (px !== null && px > 0) {
-      if (D.k === "all") { var dp = px - D.p0; ["e", "s", "t"].forEach(function (k) { OI_T[k] = oiTR(D.v[k] + dp); }); }
+      if (D.k === "all") { var dp = px - D.p0; ["e", "s", "t"].forEach(function (k) { OI_T[k] = oiTR(D.v[k] + dp); });
+        OI_T.t0 = D.t0 + bars * tf; OI_T.t1 = D.t1 + bars * tf; }
       else OI_T[D.k] = oiTR(px); }
     oiTText(); }, true);
   function up(e) { var D = OI_TD;
@@ -214,8 +238,9 @@ document.addEventListener("keydown", function (e) { if (!OI_T || !OI_T.sel || (e
 document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-tool]"); if (!b) return;
   if (window.oiUI) window.oiUI.close(); oiToolStart(b.dataset.tool); });
 window.oiToolOn = oiToolOn; window.oiToolDim = oiToolDim; window.oiToolStart = oiToolStart; window.oiToolOff = oiToolOff;
+window.oiToolText = function () { if (OI_T) oiTText(); };
 window.oiToolRefresh = function () { (window.oiCharts || []).forEach(function (c) { if (c.oiTP && c.oiTP.a) c.oiTP.a.requestUpdate(); }); };
-window.oiToolState = function () { return OI_T && {dir: OI_T.dir, entry: OI_T.e, stop: OI_T.s, target: OI_T.t, sel: OI_T.sel, lock: OI_T.lock, q: OI_T.q,
+window.oiToolState = function () { return OI_T && {dir: OI_T.dir, entry: OI_T.e, stop: OI_T.s, target: OI_T.t, sel: OI_T.sel, lock: OI_T.lock, q: OI_T.q, t0: OI_T.t0, t1: OI_T.t1,
   sized: !!OI_T.q && OI_T.q.f === oiTKey(OI_T)}; };
 """
 #: ITS COMMENTS STAY HERE, NEVER SENT (the page's load budget, `tests/test_asset_page_load_budget.py`)

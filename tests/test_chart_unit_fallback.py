@@ -120,3 +120,40 @@ def test_a_late_read_never_replaces_the_unit_chosen_since(tmp_path, sdk_types, b
     assert "1d:on" in state["tabs"] and "1h:on" not in state["tabs"], (state, reads.seen)
     assert state["drawn"] == 86400 and state["kept"] == "1d", (state, reads.seen)
     srv.server.shutdown()
+
+
+def test_a_unit_read_minutes_ago_is_drawn_at_once_its_new_candles_read_after(tmp_path, sdk_types, browser):
+    """Vincent, 2026-12-09: « quand je passe d'un time frame à un autre, est-ce que c'est possible que ce soit beaucoup
+    plus rapide ? Parce que là, il faut quand même attendre 3, 4 secondes ». A unit read more than five minutes ago was
+    read again whole (5,000 candles) before it was drawn: on a page left open, every switch waited for it. Its kept
+    candles are drawn at once, as TradingView does; the read of the candles since follows."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _page(browser)
+    reads = Reads(p, serve=True, still=True)
+    p.goto(srv.url())
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
+    p.click('#oitf [data-tf="1h"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 3600")
+    p.click('#oitf [data-tf="4h"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
+    #: THREE HOURS LATER, Hyperliquid's answers held
+    p.evaluate("(() => { const n = Date.now.bind(Date); Date.now = () => n() + 10800000; })()")
+    reads.hold += [(TESTNET, "1h")] * 2
+    p.click('#oitf [data-tf="1h"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 3600", timeout=1500)
+    reads.wait_held(p, (TESTNET, "1h"))
+    #: THEN READ WHOLE AND DRAWN AGAIN (review of 6f83443b): every hour up to the one forming, none missing, in view —
+    #: a live price coming while the read is held opens the hour forming, never leaving the hours before it out
+    p.evaluate("['test', 'main'].forEach(n => document.dispatchEvent(new CustomEvent('oi-mid',"
+               " {detail: {net: n, mids: {AVAX: '10.1'}}})))")
+    for key in [k for k in list(reads.held) for _ in reads.held[k]]:
+        reads.release(key)
+    p.wait_for_function("""() => { const c = document.getElementById('oichart').oiChart, d = c && c.oiSeries.data();
+      return d && d.length > 1 && d[d.length - 1].time === Math.floor(Date.now() / 3600000) * 3600
+        && d.slice(1).every((k, i) => k.time - d[i].time === 3600); }""", timeout=5000)
+    got = p.evaluate("""() => { const c = document.getElementById('oichart').oiChart, d = c.oiSeries.data();
+      return {gaps: d.slice(1).filter((k, i) => k.time - d[i].time !== 3600).length,
+              x: c.timeScale().logicalToCoordinate(d.length - 1), w: c.timeScale().width()}; }""")
+    assert got["gaps"] == 0 and 0 < got["x"] < got["w"], got
+    srv.server.shutdown()

@@ -50,3 +50,11 @@ def test_a_market_the_order_s_network_does_not_trade_is_never_read_there(tmp_pat
     s.desk.asset_view("io:SNDK")
     assert not [b for b in asked if b.get("dex") == "io" or b.get("coin") == "io:SNDK"], asked
     assert s.desk.asset("io:SNDK").get("not_traded") is True
+
+
+def test_a_builder_s_market_names_its_dex_after_its_quote():
+    """Vincent, 2026-12-09, on xyz:MSTR: « le petit XYZ aussi, il va après le USD. Il va pas entre MSTR et USD »."""
+    import re
+    from openinterests.app import asset_page
+    html = asset_page.head("xyz:MSTR", None)
+    assert re.search(r'<span class="tk">MSTR</span><span class="usd">-USD</span><span class="dex">xyz</span>', html), html
