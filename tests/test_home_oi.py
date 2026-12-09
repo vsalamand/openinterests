@@ -98,6 +98,23 @@ def test_a_capture_whose_categories_are_unread_sums_no_hour(tmp_path):
     assert (tmp_path / "series" / "home" / "2026.csv").read_text() == f"{t},15,10,5,10\n"
 
 
+def test_a_capture_whose_categories_are_unread_leaves_the_open_hour_s_sums_as_they_were(tmp_path):
+    """UNKNOWN IS NEVER FLAT: a capture without categories writes no `now.json`; the API never serves a TradFi 0 from
+    it, the last sums written stay its last point."""
+    t = ms("2026-12-07T10:00:00")
+    put(tmp_path, t + MIN, BTC=(1, 10), xyz_NVDA=(1, 5))
+    folded(tmp_path, t + 2 * MIN)
+    home_oi.run(tmp_path, capture={"t_ms": t + 2 * MIN, "categories": CATS})
+    path = tmp_path / "series" / "home" / "now.json"
+    before = path.read_text()
+    put(tmp_path, t + 7 * MIN, BTC=(1, 10), xyz_NVDA=(2, 5))
+    folded(tmp_path, t + 8 * MIN)
+    home_oi.run(tmp_path, capture={"t_ms": t + 8 * MIN, "categories": {}})
+    assert path.read_text() == before
+    got = home_oi.window(tmp_path, "24H")
+    assert got["t"] == [t + 2 * MIN] and got["usd"]["TradFi"] == [5] and got["usd"]["Total"] == [15]
+
+
 def test_a_market_s_closes_are_read_from_its_file_s_end_however_long_it_is(tmp_path):
     path = tmp_path / "x.csv"
     path.write_text("".join(f"{k * H},1,1,1,{k}\n" for k in range(20_000)) + "999")    # a last line being written
@@ -163,9 +180,10 @@ def test_the_desk_serves_the_home_s_open_interest_to_anyone(tmp_path, sdk_types)
     assert s.desk.home_oi("7D") == {}
     t = s.now_ms() - MIN
     ks.fold(root, now_ms=t)
-    home_oi.run(root, capture={"t_ms": t, "categories": {}})
+    home_oi.run(root, capture={"t_ms": t, "categories": {"AVAX": "crypto"}})
     got = s.desk.home_oi("7D")
-    assert got["w"] == "7D" and got["t"] == [t] and got["usd"]["Total"][0] > 0 and got["usd"]["TradFi"] == [0]
+    assert got["w"] == "7D" and got["t"] == [t] and got["usd"]["Total"][0] > 0
+    assert got["usd"]["Crypto"] == got["usd"]["Total"]
 
 
 @pytest.mark.parametrize("coin,cats,want", [("BTC", {}, ("Total", "Crypto", "BTC")), ("ETH", {}, ("Total", "Crypto")),
