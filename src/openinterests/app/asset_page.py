@@ -1122,7 +1122,10 @@ def side_summary(state: dict) -> str:
     lst = "".join(f'<button type="button" class="act" data-wz="{k}"{off}>{h(w)}<i>›</i></button>'
                   for k, w, off in (a + ("",) * (3 - len(a)) for a in acts))
     held = state.get("held") or {}
-    data = (f' data-net="test" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'
+    #: ITS LIVE P&L AT ITS OWN NETWORK'S PRICE (Vincent, 2026-12-09: a Mainnet xyz:MSTR long at its entry said +$541.75,
+    #: priced at Testnet's xyz:MSTR) — the circuit's network, as the trade page's card (`trade_view.position_card`)
+    from openinterests.app.market_page import net_tag
+    data = (f' data-net="{net_tag()}" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'
             f' data-entry="{h(held["held"]["entry"])}"'
             f' data-size="{h(held["held"]["size"])}" data-risk="{h(_live_risk(held))}"'
             + (f' data-lev="{h((held.get("block") or {})["leverage"])}"' if (held.get("block") or {}).get("leverage") else "")
@@ -1245,7 +1248,8 @@ def position_tab(state: dict) -> str:
     head = "".join(f'<span class="th">{k}</span>' for k, _v, _c in cols)
     cells = "".join(f'<span class="td {c}">{v}</span>' for _k, v, c in cols)
     #: ITS FIGURES FOLLOW THE PRICE, as the panel's (independent review of #1280): the position's live facts on the table
-    live = (f' data-net="test" data-coin="{h(state.get("coin") or "")}" data-kind="held" data-entry="{h(hd.get("entry"))}"'
+    from openinterests.app.market_page import net_tag
+    live = (f' data-net="{net_tag()}" data-coin="{h(state.get("coin") or "")}" data-kind="held" data-entry="{h(hd.get("entry"))}"'
             f' data-size="{h(hd.get("size"))}" data-risk="{h(_live_risk(state.get("held") or {}))}"'
             + (f' data-lev="{h(fx["leverage"])}"' if fx.get("leverage") else ""))
     coin = state.get("coin") or ""
