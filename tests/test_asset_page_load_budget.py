@@ -58,7 +58,10 @@ BUDGET = {
     #: its orders on Hyperliquid's dex and xyz in the round it already makes, `relay.account_read`)
     #: RAISED BY THE REVIEW OF 590B804D: 631,509 (+59) — a gesture's end not drawn in time blurs its surfaces again (the
     #: state before it never shown sharp); an account not read outside a gesture stays as it stood (C18); no request added
-    "bytes": 631_509,
+    #: RAISED BY FRAMING 90, C24 TO C26: 631,880 (+371) — `lwc.js` 360,363 (a pane the market has not, never drawn
+    #: whatever was kept on; the candles' height kept with panes open); the page the same (the right column's tabs are
+    #: style only); no request added (9), the chart drawn in 49 ms against 48 (median of ten loads, this scene)
+    "bytes": 631_880,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
