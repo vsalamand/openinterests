@@ -1,75 +1,204 @@
 <!doctype html><html lang="en" data-oi-part="wait"><head><meta charset="utf-8"><script>try{if(localStorage.getItem("oi.visitor")==="1")document.documentElement.classList.add("oi-visitor");}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>Open Interests</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230A0A0B%22/%3E%3Cg transform=%22translate%284 4%29%22 fill=%22none%22 stroke=%22%234ADE80%22 stroke-width=%222.8%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M18.55 7.41A8 8 0 1 0 18.55 16.59%22/%3E%3Cpath d=%22M12 12H22%22/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body><div class="wrap"><div class="top"><b class="ttl">Home</b><nav class="desk"><a class="on" href="home/">Home</a><a class="" href="markets/">Markets</a><a class="" href="portfolio/">Portfolio</a></nav><span class="grow"></span><span class="oiacc" data-oi-acc hidden></span><a class="sfind" href="search.html" data-palette aria-label="Search" aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg><span>Search</span><kbd>⌘K</kbd></a><span class="oi-sk achk" data-oi-chip aria-busy="true">0x6a6a…6a6a<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></span></div><template id="oipos" data-label="Positions and orders"></template><div class="page wide"><style>
-.home7{display:block;max-width:1104px;margin:0 auto;padding:24px 16px 48px}
-.dl7{max-width:1104px;margin:0 auto;padding:0 16px}
-.hd7{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}.hd7 h2{margin:0;font-size:var(--oi-fs-lg);font-weight:600}
-.st7{color:var(--oi-dim);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums}
-/* the Market Outlook (O2, format G): Overall on its line, one cell per class, each a target */
-.ol9{margin:0 0 24px}.ol9 .oh9{align-items:center;gap:4px;margin-bottom:8px}
-.ov9{display:flex;align-items:center;gap:12px;min-height:44px;margin:0 -12px 4px;padding:0 12px;border-radius:12px;color:var(--oi-text);text-decoration:none}
-a.ov9:hover,a.ov9:active,a.gc9:hover,a.gc9:active{background:var(--oi-raise)}
-.ov9 .pn9{display:inline;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.ow9{font-size:var(--oi-fs-lg);font-weight:600}.ov9 .cv9{margin-left:auto}
-.g9{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--oi-panel);border-radius:16px;overflow:hidden}
-.gc9{display:flex;flex-direction:column;gap:4px;padding:12px;min-height:44px;color:var(--oi-text);text-decoration:none}
-.gc9+.gc9{border-left:1px solid var(--oi-line)}
-.pn9{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);line-height:20px}
-.cv9{font-style:normal;color:var(--oi-dim)}
-.pw9{font-size:var(--oi-fs-md);font-weight:600;line-height:20px;white-space:nowrap}
-.w9dn{color:var(--oi-down)}.w9up{color:var(--oi-up)}.w9nt{color:var(--oi-soft)}.w9nr{color:var(--oi-sub)}.w9off{color:var(--oi-dim)}
-/* the Trade Signals: the Ready beside the Watching on a computer */
-.ti7{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px;align-items:start}.ti7 .hd7{grid-column:1/3}
-.ti7:not(:has(.tr7)) .tw7,.ti7>.z9{grid-column:1/3}
-.sb7{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
-.sb7 em{font-style:normal;color:var(--oi-sub);font-variant-numeric:tabular-nums}
-.ls7{border-radius:16px;background:var(--oi-panel);overflow:hidden}
-.rd7,.wt7{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--oi-line);color:var(--oi-text);text-decoration:none}
-.wt7{min-height:48px;padding:8px 16px}.ls7>a:last-of-type{border-bottom:0}.wt7[hidden]{display:none}
-.rd7 .logo,.wt7 .logo{width:32px;height:32px}
-.nm7{display:flex;flex-direction:column;min-width:0}.nm7 b{display:flex;align-items:center;gap:8px;font-weight:600;font-size:var(--oi-fs-md)}
-.nm7 em{font-style:normal;color:var(--oi-soft);font-size:var(--oi-fs-sm);white-space:normal}
-.px7{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-variant-numeric:tabular-nums}.px7 b{font-weight:600;font-size:var(--oi-fs-md)}
-.px7 em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.z7{display:inline-flex;align-items:center;gap:2px;font-size:var(--oi-fs-sm)}.z7.in{color:var(--oi-text);font-weight:600}.z7.out{color:var(--oi-dim)}
-.wt7.mute .px7 b{color:var(--oi-soft);font-weight:500}.wt7.mute .px7 em{color:var(--oi-dim)}
-.pl7 em{display:inline-flex;align-items:center;gap:2px}
-.pl7{grid-column:2/4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;margin-top:4px}
-.pl7 span{display:flex;flex-direction:column;min-width:0}.pl7 span:first-child{grid-column:1/4}.pl7 em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
-.pl7 b{font-weight:500;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums;white-space:nowrap}
-.all7{display:flex;width:100%;justify-content:space-between;align-items:center;min-height:48px;padding:0 16px;border:0;border-top:1px solid var(--oi-line);background:none;color:var(--oi-soft);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer}
-.all7 i{font-style:normal;color:var(--oi-sub)}
-.rg7{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.rg7 .rd7{border-radius:16px;background:var(--oi-panel);border-bottom:0}
-.cnt7{display:none}
-.rd7.mute .nm7 b,.rd7.mute .px7 b,.rd7.mute .pl7 b{color:var(--oi-soft);font-weight:500}.rd7.mute .nm7 em,.rd7.mute .pl7 em{color:var(--oi-dim)}
-.rd7.mute .pill.side{opacity:.6}
+.hm{max-width:1104px;margin:0 auto;padding:16px}
+.hmain{display:block;padding:20px 24px 48px}
+.hsec{margin:0 0 36px}
+.hhead{display:flex;align-items:center;gap:12px;min-height:30px;margin:0 0 12px}
+.hhead h2{position:relative;display:flex;align-items:center;gap:4px;margin:0;font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text)}
+.hhead .hdd{margin-left:auto}.hhead .grow{flex:1}.hhead .grow~.hmw .hdd{margin-left:0}
+.hhead .ppill{margin:0}
+.hcount{margin-left:6px;padding:2px 6px;border-radius:5px;background:var(--oi-chip);color:var(--oi-soft);font-size:var(--oi-fs-xs);font-weight:500}
+.hinfo{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;background:none;color:var(--oi-dim);cursor:pointer}
+.hinfo svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.hpop{position:absolute;left:0;top:calc(100% + 8px);z-index:40;width:300px;max-width:calc(100vw - 48px);padding:12px 14px;border-radius:12px;background:var(--oi-raise);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:var(--oi-fs-sm);font-weight:400;line-height:18px;color:var(--oi-sub)}
+.hpop b{display:block;color:var(--oi-text);font-weight:600;margin-bottom:6px}.hpop p{margin:0 0 6px}.hpop p:last-child{margin:0}
+.hdd{position:relative}
+.hdd .dd{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:4px 8px 4px 11px;border:1px solid var(--oi-line2);border-radius:9px;background:var(--oi-raise);color:var(--oi-soft);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.hdd .chev{width:14px;height:14px;stroke:var(--oi-sub);fill:none;stroke-width:2}
+.hmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:180px;padding:6px;border-radius:12px;background:var(--oi-raise);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.htf .hmenu{width:120px}
+.hmenu button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;background:none;border:0;border-radius:8px;padding:8px 10px;color:var(--oi-soft);font:inherit;font-size:var(--oi-fs-md);text-align:left;cursor:pointer}
+.hmenu button.on{background:var(--oi-chip);color:var(--oi-text)}
+.hmenu button[disabled]{color:var(--oi-dim);opacity:.6;cursor:default}
+.hmenu .tick{width:16px;height:16px;stroke:var(--oi-text);fill:none;stroke-width:2;visibility:hidden}.hmenu .on .tick{visibility:visible}
+.hnote{padding:6px 10px 4px;border-top:1px solid var(--oi-line);margin-top:4px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+.hchips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 10px}
+.hchip{display:flex;align-items:baseline;gap:8px;min-width:0;padding:9px 12px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line);color:var(--oi-sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hchip i{flex:none;align-self:center;width:10px;height:3px;border-radius:2px}
+.hchip span{font-size:var(--oi-fs-sm)}
+.hchip em{margin-left:auto;font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.hchip b{font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text)}.hchip span+b{margin-left:auto}
+.hchart{position:relative;height:240px;border:1px solid var(--oi-line);border-radius:12px;overflow:hidden;background:var(--oi-panel)}
+.htip{position:absolute;z-index:30;padding:12px 14px;border-radius:12px;background:rgba(20,20,22,.96);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);pointer-events:none;font-variant-numeric:tabular-nums}
+.htt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}.htt span{color:var(--oi-text);font-size:var(--oi-fs-sm);font-weight:600}.htt b{color:var(--oi-text);font-size:var(--oi-fs-md)}
+.htr{display:grid;grid-template-columns:10px 1fr 46px auto;align-items:center;gap:8px;margin-top:5px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.htr i{width:10px;height:10px;border-radius:2px}.htr b{color:var(--oi-text);font-weight:600}.htr em{font-style:normal;color:var(--oi-sub);text-align:right;font-size:var(--oi-fs-xs)}
+.hwait{filter:blur(4px);pointer-events:none;user-select:none}
+.pos{color:var(--oi-up)}.neg{color:var(--oi-down)}.hdash{color:var(--oi-dim)}
+.hwt{border:1px solid var(--oi-line);border-radius:12px;overflow:hidden}
+.hwh,.hwr{display:grid;grid-template-columns:minmax(170px,1.6fr) .7fr 1fr .8fr 1fr 1fr 1fr 110px;align-items:center;gap:8px;padding:0 14px}
+.hwh{height:34px;border-bottom:1px solid var(--oi-line);color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+.hwh span:not(:first-child){text-align:right}
+.hwr{position:relative;min-height:56px;border-bottom:1px solid var(--oi-line);color:var(--oi-text);text-decoration:none}
+.hwr:last-child{border-bottom:0}.hwr:hover{background:var(--oi-raise)}
+.hwr .logo{position:absolute;left:14px;top:15px;width:26px;height:26px;border-radius:50%}
+.hwn{display:flex;flex-direction:column;min-width:0;padding-left:36px}
+.hwn .name{font-size:var(--oi-fs-md);font-weight:600;gap:6px}.hwn em{font-style:normal;font-size:var(--oi-fs-xs);color:var(--oi-sub);font-variant-numeric:tabular-nums}
+.hwc{text-align:right;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums}
+.hwc small{display:block;margin-top:1px;font-size:11px;line-height:14px}
+.hwsp{display:flex;justify-content:flex-end}.hsp{width:96px;height:28px}
+.hwm{display:none}
+.hwr.hsk{display:flex}.hwr.hsk .oi-sk{width:100%;height:20px}
+.hth{margin:0 0 22px}
+.hth h3{margin:0 0 8px;font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-soft)}
+.hcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.hcard{display:flex;flex-direction:column;min-width:0;padding:10px 12px 4px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line)}
+.hct{display:flex;justify-content:space-between;gap:8px;min-height:24px;color:var(--oi-text);font-size:var(--oi-fs-sm);font-weight:600;text-decoration:none}
+.hct span{color:var(--oi-dim)}
+.hcr{display:flex;align-items:center;gap:10px;min-height:53px;padding:8px 0;border-top:1px solid var(--oi-line);color:var(--oi-text);text-decoration:none}
+.hcr .logo{width:24px;height:24px;border-radius:50%}
+.hcm{display:flex;flex-direction:column;flex:1;min-width:0}.hcm .name{font-size:var(--oi-fs-sm);font-weight:600;gap:6px}
+.hcm em{font-style:normal;font-size:var(--oi-fs-xs);color:var(--oi-sub);font-variant-numeric:tabular-nums}
+.hcv{flex:none;font-size:var(--oi-fs-md);font-weight:600;font-variant-numeric:tabular-nums}
+.hnone{display:flex;align-items:center;justify-content:center;min-height:159px;border-top:1px solid var(--oi-line);color:var(--oi-dim);font-size:var(--oi-fs-sm)}
 @media (max-width:899px){
- .home7{padding:16px}
- .ol9{margin:0 0 16px}
- .g9{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:none;border-radius:0;overflow:visible}
- .gc9{padding:8px 12px;gap:2px;background:var(--oi-panel);border-radius:12px}.gc9+.gc9{border-left:0}
- .gc9 .pn9{font-size:var(--oi-fs-xs);line-height:16px}.pw9{white-space:normal}
- .ti7{display:block}.tw7{margin-top:16px}.hd7+.tw7,.z9+.tw7{margin-top:0}
- .rg7.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.rg7.car::-webkit-scrollbar{display:none}
- .rg7.car .rd7{flex:0 0 84%;min-width:0;max-width:84%;scroll-snap-align:start}
- .cnt7{display:inline}.hd7 .st7{flex-basis:100%}
- .pl7{grid-column:1/4;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .hm{padding:16px}
+ .hmain{padding:12px 16px 24px}
+ .hchips{display:flex;overflow-x:auto;gap:8px;margin:0 -16px 10px;padding:0 16px;scrollbar-width:none}.hchips::-webkit-scrollbar{display:none}
+ .hchip{flex:0 0 auto;display:grid;grid-template-columns:auto auto auto;align-items:center;align-content:start;column-gap:6px;row-gap:2px;padding:10px 14px}
+ .hchip i{grid-column:1;grid-row:1}.hchip span{grid-column:2;grid-row:1}
+ .hchip em{grid-column:3;grid-row:1;margin:0 0 0 2px}
+ .hchip b{grid-column:1/4;grid-row:2;margin:0;font-size:var(--oi-fs-lg)}
+ .hchart{height:200px}
+ .hwh{display:none}
+ .hwr{grid-template-columns:1fr 84px 76px;min-height:64px}
+ .hwr .logo{top:17px;width:30px;height:30px}
+ .hwn{padding-left:42px}.hwn .name{font-size:var(--oi-fs-lg)}.hwn em{font-size:var(--oi-fs-sm);color:var(--oi-soft)}
+ .hwr .hwc{display:none}.hwr .hwc.hwsp{display:flex;grid-column:2;grid-row:1}.hwr .hsp{width:84px}
+ .hwm{display:flex;grid-column:3;grid-row:1;justify-content:flex-end;font-size:var(--oi-fs-md);font-weight:500;font-variant-numeric:tabular-nums}
+ .hcards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+ .hcards::-webkit-scrollbar{display:none}
+ .hcard{flex:0 0 78%;scroll-snap-align:start}
 }
-</style><div class="dl7"><div class="ppill"><i></i>Data delayed</div></div><div class="home7" data-late="1796057286464" data-since="16:33"><main><section class="ol9" aria-labelledby="h7ol"><div class="hd7 oh9"><h2 id="h7ol">Market Outlook</h2><button type="button" class="oii" aria-label="More" data-tip="Overall reads 72 of the 75 crypto, stock, commodity and FX markets listed on Hyperliquid with more than $5M of 24h volume, one per instrument, on their Daily close of 29 Nov. Computed 30 Nov 05:00 UTC. Our liquid universe, not the global macro context."><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></div><a class="ov9" href="/markets/?theme=overview&amp;col=most-traded"><span class="pn9">Overall</span><b class="ow9 w9dn">Broad weakness</b><i class="cv9" aria-hidden="true">›</i></a><div class="g9"><a class="gc9" href="/markets/?theme=trend&amp;type=Crypto&amp;col=downtrend" data-u="Crypto"><span class="pn9"><span>Crypto</span><i class="cv9" aria-hidden="true">›</i></span><b class="pw9 w9dn">Downtrend</b></a><a class="gc9" href="/markets/?theme=overview&amp;type=Stocks&amp;type=Indices&amp;col=most-traded" data-u="Stocks"><span class="pn9"><span>Stocks</span><i class="cv9" aria-hidden="true">›</i></span><b class="pw9 w9dn">Broad weakness</b></a><a class="gc9" href="/markets/?theme=trend&amp;type=Commodities&amp;col=downtrend" data-u="Commodities"><span class="pn9"><span>Commodities</span><i class="cv9" aria-hidden="true">›</i></span><b class="pw9 w9dn">Downtrend</b></a><a class="gc9" href="/markets/?theme=trend&amp;type=FX&amp;col=downtrend" data-u="FX"><span class="pn9"><span>FX · EUR</span><i class="cv9" aria-hidden="true">›</i></span><b class="pw9 w9dn">Downtrend</b></a></div></section><section class="ti7" aria-labelledby="h7ti"><div class="hd7"><h2 id="h7ti">Trade Signals</h2><span class="st7">Next 20:00 UTC</span></div><div class="tr7"><div class="sb7"><span>1 Ready</span></div><div class="rg7"><a class="rd7 mute" href="/asset/paxg/" data-id="PAXG:short:break:1795766400000"><img class="logo" src="https://app.hyperliquid.xyz/coins/PAXG.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="nm7"><b>PAXG<span class="pill side short">Short</span></b><em>Broke below $3,630.0</em></span><span class="px7"><b>$3,621.6</b><span class="z7 out">Not checked since 16:33</span></span><div class="pl7"><span><em>Entry</em><b>$3,600.0–$3,625.0</b></span><span><em>Stop</em><b>$3,660.0</b></span><span><em>Target</em><b>$3,520.0</b></span><span><em>RR<button type="button" class="oii" aria-label="More" data-tip="Net of fees, from the worst entry price"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></em><b>1.2</b></span></div></a></div></div><div class="tw7"><div class="sb7"><span>Watching</span></div><div class="ls7"><a class="wt7 mute" href="/asset/xrp/"><img class="logo" src="https://app.hyperliquid.xyz/coins/XRP.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="nm7"><b>XRP<span class="pill side short">Short</span></b><em>Rejection at $0.93000</em></span><span class="px7"><b>$0.92744</b><em>0.3 % away</em></span></a><a class="wt7 mute" href="/asset/hype/"><img class="logo" src="https://app.hyperliquid.xyz/coins/HYPE.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="nm7"><b>HYPE<span class="pill side">Long</span></b><em>Break above $66.100</em></span><span class="px7"><b>$64.798</b><em>2.0 % away</em></span></a><a class="wt7 mute" href="/asset/wlfi/"><img class="logo" src="https://app.hyperliquid.xyz/coins/WLFI.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="nm7"><b>WLFI<span class="pill side">Long</span></b><em>Bounce from $0.012500</em></span><span class="px7"><b>$0.012755</b><em>2.0 % away</em></span></a><a class="wt7 mute" href="/asset/tao/"><img class="logo" src="https://app.hyperliquid.xyz/coins/TAO.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="nm7"><b>TAO<span class="pill side short">Short</span></b><em>Rejection at $185.00</em></span><span class="px7"><b>$181.35</b><em>2.0 % away</em></span></a><a class="wt7 mute" href="/asset/lit/"><img class="logo" src="https://app.hyperliquid.xyz/coins/LIT.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="nm7"><b>LIT<span class="pill side short">Short</span></b><em>Break below $2.7000</em></span><span class="px7"><b>$2.8177</b><em>4.2 % away</em></span></a><a class="wt7 mute" href="/asset/ena/" hidden><img class="logo" src="https://app.hyperliquid.xyz/coins/ENA.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="nm7"><b>ENA<span class="pill side short">Short</span></b><em>Break below $0.098000</em></span><span class="px7"><b>$0.098952</b><em>1.0 % away</em></span></a><a class="wt7 mute" href="/asset/doge/" hidden><img class="logo" src="https://app.hyperliquid.xyz/coins/DOGE.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="nm7"><b>DOGE<span class="pill side">Long</span></b><em>Break above $0.060000</em></span><span class="px7"><b>$0.057695</b><em>4.0 % away</em></span></a><button type="button" class="all7" data-all>See all 7<i>›</i></button></div></div></section></main></div><script>(function(){var K="oi.home.card",ALL=false;
-function car(){return document.querySelector("[data-car]");}
-function at(t){var f=t.firstElementChild;if(!f)return 0;var w=f.getBoundingClientRect().width+12;return Math.max(0,Math.min(t.children.length-1,Math.round(t.scrollLeft/w)));}
-function count(t){var c=document.getElementById("cnt7");if(c)c.textContent=(at(t)+1)+" / "+t.children.length;}
-function back(){var t=car();if(!t)return;var id=null;try{id=sessionStorage.getItem(K);}catch(e){}
-  var x=null;[].forEach.call(t.children,function(c){if(c.dataset.id===id)x=c;});
-  t.scrollLeft=x?x.offsetLeft-t.firstElementChild.offsetLeft:0;count(t);}
-function all(){ALL=true;[].forEach.call(document.querySelectorAll(".ls7 .wt7[hidden]"),function(r){r.hidden=false;});
-  var b=document.querySelector("[data-all]");if(b)b.remove();}
-document.addEventListener("scroll",function(e){var t=e.target;if(!t||!t.matches||!t.matches("[data-car]"))return;count(t);
-  var x=t.children[at(t)];try{if(x)sessionStorage.setItem(K,x.dataset.id);}catch(y){}},true);
-document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("[data-all]"))all();});
-function aged(){var r=document.querySelector(".home7");if(!r||!r.dataset.late||Date.now()<+r.dataset.late)return;
-  [].forEach.call(r.querySelectorAll(".z7.in"),function(z){z.className="z7 out";
-    z.textContent="Not checked"+(r.dataset.since?" since "+r.dataset.since:"");var c=z.closest(".rd7");if(c)c.classList.add("mute");});
-  var n=r.querySelector("[data-inzone]");if(n)n.remove();
-  [].forEach.call(r.querySelectorAll(".wt7"),function(w){w.classList.add("mute");});}
-window.oiInPlace=function(nw){var pg=document.querySelector(".page");if(!pg)return false;
-  pg.innerHTML=nw.innerHTML;if(ALL)all();back();aged();return true;};
-back();aged();setInterval(aged,30000);})();</script></div></div><nav class="tabs"><a class="on" href="home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v8H4z"></path></svg>Home</a><a class="" href="markets/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Markets</a><a class="" href="portfolio/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path></svg>Portfolio</a></nav><script src="oi.js"></script></body></html>
+</style><div class="hm"><main class="hmain"><section class="hsec hoi" id="hoi"><div class="hhead"><h2>Open interest<button type="button" class="hinfo" aria-label="About open interest" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button><div class="hpop" role="note" hidden><b>Open interest on Hyperliquid</b><p>Hyperliquid&#x27;s perp markets only, all of them, in dollars.</p><p>TradFi: every non-crypto market (stocks, indices, commodities, FX, pre-IPO, rates).</p><p>%: share of the Total.</p><p>History since 21 Nov 2026.</p></div></h2><div class="hdd" data-menu="oi"><button type="button" class="dd" aria-haspopup="menu" aria-expanded="false"><span>All</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="hmenu" role="menu" hidden><button type="button" role="menuitemradio" data-k="24H"><span>24H</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><button type="button" role="menuitemradio" data-k="7D"><span>7D</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><button type="button" role="menuitemradio" data-k="30D" disabled><span>30D</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><button type="button" role="menuitemradio" data-k="90D" disabled><span>90D</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><button type="button" role="menuitemradio" data-k="180D" disabled><span>180D</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><button type="button" role="menuitemradio" data-k="1Y" disabled><span>1Y</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><button type="button" role="menuitemradio" data-k="All" class="on" aria-checked="true"><span>All</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><div class="hnote">History since 21 Nov</div></div></div></div><div class="hchips" id="hoic"><div class="hchip" data-s="Total"><i style="background:#F2F2F0"></i><span>Total</span><b>$8.57B</b></div><div class="hchip" data-s="Crypto"><i style="background:#8AB4FF"></i><span>Crypto</span><em>58.2%</em><b>$4.98B</b></div><div class="hchip" data-s="TradFi"><i style="background:#B794F6"></i><span>TradFi</span><em>41.8%</em><b>$3.58B</b></div><div class="hchip" data-s="BTC"><i style="background:#F7931A"></i><span>BTC</span><em>25.2%</em><b>$2.16B</b></div></div><div class="hchart" id="hoichart"></div><script id="hoid" type="application/json">{"w":"All","step":3600000,"first":1795276800000,"t":[1795276800000,1795280400000,1795284000000,1795287600000,1795291200000,1795294800000,1795298400000,1795302000000,1795305600000,1795309200000,1795312800000,1795316400000,1795320000000,1795323600000,1795327200000,1795330800000,1795334400000,1795338000000,1795341600000,1795345200000,1795348800000,1795352400000,1795356000000,1795359600000,1795363200000,1795366800000,1795370400000,1795374000000,1795377600000,1795381200000,1795384800000,1795388400000,1795392000000,1795395600000,1795399200000,1795402800000,1795406400000,1795410000000,1795413600000,1795417200000,1795420800000,1795424400000,1795428000000,1795431600000,1795435200000,1795438800000,1795442400000,1795446000000,1795449600000,1795453200000,1795456800000,1795460400000,1795464000000,1795467600000,1795471200000,1795474800000,1795478400000,1795482000000,1795485600000,1795489200000,1795492800000,1795496400000,1795500000000,1795503600000,1795507200000,1795510800000,1795514400000,1795518000000,1795521600000,1795525200000,1795528800000,1795532400000,1795536000000,1795539600000,1795543200000,1795546800000,1795550400000,1795554000000,1795557600000,1795561200000,1795564800000,1795568400000,1795572000000,1795575600000,1795579200000,1795582800000,1795586400000,1795590000000,1795593600000,1795597200000,1795600800000,1795604400000,1795608000000,1795611600000,1795615200000,1795618800000,1795622400000,1795626000000,1795629600000,1795633200000,1795636800000,1795640400000,1795644000000,1795647600000,1795651200000,1795654800000,1795658400000,1795662000000,1795665600000,1795669200000,1795672800000,1795676400000,1795680000000,1795683600000,1795687200000,1795690800000,1795694400000,1795698000000,1795701600000,1795705200000,1795708800000,1795712400000,1795716000000,1795719600000,1795723200000,1795726800000,1795730400000,1795734000000,1795737600000,1795741200000,1795744800000,1795748400000,1795752000000,1795755600000,1795759200000,1795762800000,1795766400000,1795770000000,1795773600000,1795777200000,1795780800000,1795784400000,1795788000000,1795791600000,1795795200000,1795798800000,1795802400000,1795806000000,1795809600000,1795813200000,1795816800000,1795820400000,1795824000000,1795827600000,1795831200000,1795834800000,1795838400000,1795842000000,1795845600000,1795849200000,1795852800000,1795856400000,1795860000000,1795863600000,1795867200000,1795870800000,1795874400000,1795878000000,1795881600000,1795885200000,1795888800000,1795892400000,1795896000000,1795899600000,1795903200000,1795906800000,1795910400000,1795914000000,1795917600000,1795921200000,1795924800000,1795928400000,1795932000000,1795935600000,1795939200000,1795942800000,1795946400000,1795950000000,1795953600000,1795957200000,1795960800000,1795964400000,1795968000000,1795971600000,1795975200000,1795978800000,1795982400000,1795986000000,1795989600000,1795993200000,1795996800000,1796000400000,1796004000000,1796007600000,1796011200000,1796014800000,1796018400000,1796022000000,1796025600000,1796029200000,1796032800000,1796036400000,1796040000000,1796043600000,1796047200000,1796050800000,1796056386464],"usd":{"Total":[8847000000,8921016601,8988328305,9043402107,9082831609,9105897817,9114632503,9113373185,9107893320,9104270295,9107702538,9121496443,9146412172,9180490504,9219393300,9257194509,9287474695,9304515487,9304371673,9285621326,9249654149,9200444080,9143848071,9086561021,9034920774,8993784892,8965687522,8950432473,8945197433,8945129091,8944317555,8936967885,8918549854,8886711126,8841783057,8786784200,8726920048,8668671360,8618640042,8582366709,8563339400,8562377446,8577504761,8604335811,8636902309,8668766623,8694214792,8709307202,8712591617,8705346179,8691307517,8675935032,8665348777,8665139184,8679270803,8709284751,8753949072,8809422885,8869904590,8928644418,8979133741,9016250714,9037149929,9041731335,9032601957,9014538287,8993550055,8975720201,8966037467,8967439288,8980243469,9002074700,9028299761,9052890585,9069554542,9072921579,9059567113,9028680067,8982251376,8924747442,8862328754,8801758466,8749203358,8709149550,8683633955,8671933653,8670770147,8674989621,8678591745,8675914707,8662755128,8637213611,8600107802,8554875338,8506984039,8462958467,8429203388,8410842615,8410788847,8429217293,8463540798,8508890967,8559015718,8607426355,8648580829,8678883314,8697314428,8705575282,8707719063,8709339325,8716466684,8734379936,8766553648,8813938816,8874711356,8944536080,9017297934,9086165338,9144788631,9188411492,9214689365,9224063362,9219620845,9206469272,9190740455,9178411028,9174159087,9180470083,9197158639,9221395443,9248234267,9271541062,9285152095,9284045426,9265307430,9228714111,9176818561,9114527716,9048246537,8984748156,8929979475,8888023658,8860411741,8845910570,8840825671,8839761769,8836698611,8826180988,8804400722,8769968479,8724231019,8671074187,8616247642,8566336446,8527570371,8504692123,8500094747,8513388531,8541477880,8579133842,8619955829,8657543760,8686662795,8704184275,8709628259,8705207193,8695363233,8685885936,8682775262,8691062208,8713807339,8751464419,8801728409,8859896975,8919679123,8974301321,9017706111,9045620990,9056299387,9050796547,9032729644,9007567282,8981581095,8960654921,8949173436,8949197271,8960078225,8978586192,8999524119,9016716391,9024186473,9017304309,8993689565,8953702081,8900427715,8839161527,8776483764,8719099795,8672659077,8640772037,8624406966,8621778289,8628746093,8639651758,8648433340,8649812365,8640330438,8619042097,8587734303,8550631200,8513638549,8483268035,8465441286,8464395896,8481896916,8516900447,8565732047],"Crypto":[5280000000,5346961848,5407243203,5455335378,5487856128,5504110358,5506153402,5498345927,5486484041,5476667209,5474115284,5482155359,5501567502,5530411529,5564367407,5597526199,5623484526,5636538969,5632758105,5610732589,5571863452,5520134671,5461411911,5402397429,5349435042,5307386888,5278790269,5263450720,5258546223,5259222322,5259566550,5253779970,5237326948,5207848349,5165667366,5113793050,5057420084,5003017151,4957172853,4925413322,4911210983,4915368477,4935892006,4968377373,5006836728,5044812057,5076568259,5098143899,5108064314,5107584690,5100418253,5092000632,5088427819,5095265988,5116455307,5153512480,5205181188,5267596318,5334932261,5400415536,5457514188,5501083510,5528255774,5538909228,5535629893,5523174025,5507531955,5494768130,5489853767,5495709806,5512638645,5538250704,5567899687,5595545680,5614885487,5620539798,5609076117,5579676826,5534327716,5477491452,5415326214,5354594280,5301462989,5260420454,5233507008,5220004566,5216640866,5218269703,5218899707,5212879349,5196016814,5166425515,5124937107,5075004387,5022111435,4972800113,4933493473,4909334532,4903256045,4915454063,4943362983,4982136598,5025545578,5067124457,5101354819,5124664789,5136059175,5137263428,5132355146,5126952278,5127109733,5138130420,5163512746,5204231201,5258484763,5321960794,5388566202,5451490703,5504405193,5542573101,5563668738,5568151145,5559124604,5541712430,5522061173,5506161037,5498702468,5502182010,5516424082,5538607832,5563794137,5585854663,5598629988,5597101062,5578355723,5542169999,5491095572,5430036538,5365393596,5303934212,5251598234,5212460412,5188042032,5177098895,5175924217,5179109199,5180618888,5174982257,5158374245,5129387624,5089350319,5042128455,4993451161,4949882228,4917629489,4901413118,4903603116,4923786291,4958843218,5003520841,5051394283,5096039071,5132195953,5156711926,5169082852,5171497217,5168373530,5165478102,5168788126,5183312386,5212089873,5255553483,5311378090,5374842127,5439636280,5498969679,5546768571,5578745252,5593139099,5590992507,5575911038,5553352969,5529580926,5510471088,5500401846,5501428948,5512900722,5531585017,5552284172,5568823396,5575228413,5566872854,5541381479,5499120620,5443184000,5378875889,5312787054,5251634667,5201081218,5164751361,5143628758,5135944289,5137575530,5142882323,5145822091,5141136567,5125388336,5097653611,5059741654,5015899453,4972056081,4934746922,4909917605,4901829949,4912273364,4940228366,4982044894],"TradFi":[3560000000,3567054753,3574085102,3581066729,3587975481,3594787459,3601479101,3608027258,3614409279,3620603086,3626587254,3632341084,3637844670,3643078975,3648025893,3652668310,3656990169,3660976518,3664613568,3667888737,3670790697,3673309409,3675436160,3677163592,3678485732,3679398004,3679897253,3679981753,3679651210,3678906769,3677751005,3676187915,3674222906,3671862777,3669115691,3665991150,3662499964,3658654209,3654467189,3649953387,3645128417,3640008969,3634612755,3628958438,3623065581,3616954566,3610646533,3604163303,3597527303,3590761489,3583889264,3576934400,3569920958,3562873196,3555815496,3548772271,3541767884,3534826567,3527972329,3521228882,3514619553,3508167204,3501894155,3495822107,3489972064,3484364262,3479018100,3473952071,3469183700,3464729482,3460604824,3456823996,3453400074,3450344905,3447669055,3445381781,3443490996,3442003241,3440923660,3440255990,3440002540,3440164186,3440740369,3441729096,3443126947,3444929087,3447129281,3449719918,3452692038,3456035358,3459738314,3463788096,3468170695,3472870951,3477872604,3483158354,3488709915,3494508083,3500532802,3506763230,3513177815,3519754369,3526470140,3533301898,3540226010,3547218525,3554255253,3561311854,3568363917,3575387047,3582356951,3589249516,3596040902,3602707615,3609226593,3615575286,3621731732,3627674635,3633383438,3638838391,3644020627,3648912217,3653496241,3657756842,3661679282,3665249991,3668456619,3671288073,3673734557,3675787611,3677440130,3678686399,3679522107,3679944364,3679951707,3679544112,3678722989,3677491178,3675852941,3673813944,3671381241,3668563246,3665369709,3661811675,3657901454,3653652570,3649079723,3644198731,3639026477,3633580855,3627880700,3621945732,3615796481,3609454218,3602940882,3596279005,3589491631,3582602240,3575634662,3568613001,3561561546,3554504689,3547466842,3540472349,3533545407,3526709976,3519989703,3513407834,3506987136,3500749822,3494717466,3488910936,3483350319,3478054848,3473042843,3468331642,3463937540,3459875738,3456160288,3452804040,3449818606,3447214313,3445000169,3443183833,3441771590,3440768323,3440177503,3440001175,3440239947,3440892995,3441958060,3443431455,3445308086,3447581461,3450243715,3453285638,3456696710,3460465128,3464577859,3469020676,3473778208,3478834000,3484170563,3489769435,3495611249,3501675798,3507942102,3514388486,3520992649,3527731747,3534582468,3541521113,3548523681,3555565947,3562623552,3569672081,3576687153],"BTC":[2210000000,2224237172,2238184285,2251557185,2264083421,2275507789,2285597536,2294147098,2300982291,2305963858,2308990307,2309999980,2308972304,2305928219,2300929742,2294078710,2285514702,2275412197,2263977018,2251442139,2238062939,2224112000,2209873551,2195637677,2181694414,2168327834,2155810262,2144396722,2134319750,2125784648,2118965305,2114000656,2110991847,2110000179,2111045856,2114107572,2119122951,2125989811,2134568252,2144683499,2156129471,2168672973,2182058450,2196013193,2210252897,2224487448,2238426840,2251787078,2264295967,2275698659,2285762841,2294283470,2301086952,2306034675,2309025838,2309999500,2308935824,2305856482,2300824209,2293941531,2285348672,2275220699,2263763953,2251211848,2237820115,2223861588,2209620654,2195387447,2181451950,2168098075,2155597888,2144206062,2134154687,2125648545,2118860936,2113930146,2110956633,2110000979,2111082652,2114179616,2119228775,2126127259,2134734522,2144875206,2156342708,2168903395,2182301364,2196263650,2210505793,2224737632,2238669213,2252016703,2264508167,2275889109,2285927662,2294419303,2301191030,2306104878,2309060735,2309998381,2308898711,2305784131,2300718095,2293803815,2285182160,2275028784,2263550544,2250981294,2237577112,2223611088,2209367759,2195137311,2181209668,2167868584,2155385863,2144015823,2133990109,2125512982,2118757149,2113860250,2110922053,2110002418,2111120082,2114252273,2119335179,2126265243,2134901275,2145067329,2156556288,2169134081,2182544455,2196514194,2210758686,2224987720,2238911403,2252246060,2264720017,2276079138,2286091996,2294554596,2301294525,2306174466,2309094999,2309996622,2308860966,2305711168,2300611400,2293665563,2285015168,2274836452,2263336793,2250750477,2237333932,2223360500,2209114869,2194887270,2180967570,2167639362,2155174187,2143826005,2133826018,2125377959,2118653946,2113790970,2110888106,2110004496,2111158143,2114325542,2119442163,2126403762,2135068507,2145259868,2156770210,2169365028,2182787722,2196764824,2211011574,2225237714,2239153408,2252475146,2264931518,2276268744,2286255845,2294689348,2301397436,2306243439,2309128629,2309994223,2308822588,2305637592,2300504126,2293526776,2284847695,2274643706,2263122700,2250519400,2237090578,2223109827,2208861984,2194637325,2180725658,2167410411,2154962862,2143636611,2133662413,2125243478,2118551327,2113722304,2110854793,2110007215,2111196837,2114399424,2119549727,2126542816,2135236219,2145452821,2156984472]}}</script></section><section class="hsec hwl" id="hwl" hidden></section><script>(function(){var n=0;try{n=+localStorage.getItem("oi.home.w")||0;}catch(e){}var s=document.getElementById("hwl");if(!s||!(n>0))return;n=Math.min(n,100);var r="";for(var i=0;i<n;i++)r+='<div class="hwr hsk"><span class="oi-sk"></span></div>';s.innerHTML='<div class="hhead"><h2>Watchlist</h2></div><div class="hwt"><div class="hwh"></div>'+r+"</div>";s.hidden=false;s.classList.add("hwait");})();</script><section class="hsec hmk" id="hmk"><div class="hhead"><h2>Markets</h2><span class="grow"></span><span id="hmkd"><div class="ppill"><i></i>Data delayed</div></span><div class="hmw hwait" aria-busy="true" inert=""><div class="hdd htf" data-menu="mtf"><button type="button" class="dd" aria-haspopup="menu" aria-expanded="false"><span>24h</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="hmenu" role="menu" hidden><button type="button" role="menuitemradio" data-k="1h"><span>1h</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><button type="button" role="menuitemradio" data-k="4h"><span>4h</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><button type="button" role="menuitemradio" data-k="24h" class="on" aria-checked="true"><span>24h</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button><button type="button" role="menuitemradio" data-k="7d"><span>7d</span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button></div></div></div></div><div class="hmkc hwait" aria-busy="true" inert="" id="hmkc"><div class="hth" data-view="overview"><h3>Overview</h3><div class="hcards"><div class="hcard" data-col="gainers"><a class="hct" href="/markets/?theme=overview&amp;col=gainers">Gainers<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="losers"><a class="hct" href="/markets/?theme=overview&amp;col=losers">Losers<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="most-traded"><a class="hct" href="/markets/?theme=overview&amp;col=most-traded">Most traded<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="heavy-volume"><a class="hct" href="/markets/?theme=overview&amp;col=heavy-volume">Heavy volume<span>›</span></a><div class="hnone">—</div></div></div></div><div class="hth" data-view="trend"><h3>Trend</h3><div class="hcards"><div class="hcard" data-col="uptrend"><a class="hct" href="/markets/?theme=trend&amp;col=uptrend">Uptrend · 1D<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="downtrend"><a class="hct" href="/markets/?theme=trend&amp;col=downtrend">Downtrend · 1D<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="overbought"><a class="hct" href="/markets/?theme=trend&amp;col=overbought">Overbought · 4H<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="oversold"><a class="hct" href="/markets/?theme=trend&amp;col=oversold">Oversold · 4H<span>›</span></a><div class="hnone">—</div></div></div></div><div class="hth" data-view="positioning"><h3>Positioning</h3><div class="hcards"><div class="hcard" data-col="oi-rising-as-price-rises"><a class="hct" href="/markets/?theme=positioning&amp;col=oi-rising-as-price-rises">OI rising as price rises<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="oi-rising-as-price-falls"><a class="hct" href="/markets/?theme=positioning&amp;col=oi-rising-as-price-falls">OI rising as price falls<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="longs-pay"><a class="hct" href="/markets/?theme=positioning&amp;col=longs-pay">Longs pay<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="shorts-pay"><a class="hct" href="/markets/?theme=positioning&amp;col=shorts-pay">Shorts pay<span>›</span></a><div class="hnone">—</div></div></div></div><div class="hth" data-view="flows"><h3>Flows</h3><div class="hcards"><div class="hcard" data-col="spot-buying"><a class="hct" href="/markets/?theme=flows&amp;col=spot-buying">Spot buying<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="spot-selling"><a class="hct" href="/markets/?theme=flows&amp;col=spot-selling">Spot selling<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="perps-buying"><a class="hct" href="/markets/?theme=flows&amp;col=perps-buying">Perps buying<span>›</span></a><div class="hnone">—</div></div><div class="hcard" data-col="perps-selling"><a class="hct" href="/markets/?theme=flows&amp;col=perps-selling">Perps selling<span>›</span></a><div class="hnone">—</div></div></div></div></div></section></main></div><script src="lwc.js"></script><script>(function(){
+var COL={"Total":"#F2F2F0","Crypto":"#8AB4FF","TradFi":"#B794F6","BTC":"#F7931A"},LINES=["Total","Crypto","TradFi","BTC"],K="oi.home.oi",WK="oi.home.w";
+var R=document.getElementById("hoi"),CH=document.getElementById("hoichart"),MK=document.getElementById("hmk"),
+  WL=document.getElementById("hwl");
+function B(v){return "$"+(v/1e9).toFixed(2)+"B";}
+function P(v,t){return t?(v/t*100).toFixed(1)+"%":"—";}
+function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
+function kept(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
+//: THE CHART: four lines in dollars, one scale in billions, each line's last value written as its card (`usd_b`)
+var C=null,S={},TIP=null,DATA=null,WIN="All";
+function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.LightweightCharts;
+  C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9A9A96",fontSize:11,attributionLogo:false},
+    grid:{vertLines:{color:"#17171A"},horzLines:{color:"#17171A"}},rightPriceScale:{borderVisible:false,scaleMargins:{top:.12,bottom:.08}},
+    timeScale:{borderVisible:false,timeVisible:true},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
+  LINES.forEach(function(k){S[k]=C.addSeries(L.LineSeries,{color:COL[k],lineWidth:k==="Total"?2:1.5,priceLineVisible:false,
+    lastValueVisible:true,priceFormat:{type:"custom",formatter:B,minMove:1e7}});});
+  TIP=document.createElement("div");TIP.className="htip";CH.appendChild(TIP);
+  C.subscribeCrosshairMove(function(e){if(!e.time||!e.point){TIP.hidden=true;return;}
+    tip(e.time,e.point.x,e.point.y,function(k){var d=e.seriesData.get(S[k]);return d?d.value:null;});});
+  return C;}
+//: THE TOOLTIP, AS COINGLASS'S: the date and hour, the Total, then each line's share of it and its dollars; in the chart
+function tip(t,px,py,val){var tot=val("Total");if(tot==null){TIP.hidden=true;return;}
+  var d=new Date(t*1000).toISOString(),w=CH.clientWidth,tw=Math.min(250,w-16);
+  TIP.innerHTML='<div class="htt"><span>'+d.slice(0,10)+" "+d.slice(11,16)+"</span><b>"+B(tot)+"</b></div>"
+    +["Crypto","TradFi","BTC"].map(function(k){var v=val(k);return '<div class="htr"><i style="background:'+COL[k]+'"></i><span>'+k
+      +"</span><em>"+(v==null?"—":P(v,tot))+"</em><b>"+(v==null?"—":B(v))+"</b></div>";}).join("");
+  TIP.hidden=false;TIP.style.width=tw+"px";
+  var x=px+18+tw>w-70?px-18-tw:px+18;TIP.style.left=Math.max(8,Math.min(x,w-tw-8))+"px";
+  TIP.style.top=Math.max(8,Math.min(py-40,CH.clientHeight-TIP.offsetHeight-8))+"px";}
+function draw(doc){DATA=doc;if(!chart())return;var t=(doc&&doc.t)||[];
+  LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){return {time:Math.floor(x/1000),value:u[i]};})
+    .filter(function(p){return p.value!=null;}));});
+  C.timeScale().fitContent();}
+//: WHAT THE CHART'S LABELS SAY, read by the tests (the card's figure, `usd_b`): each line's last value through its formatter
+window.oiHomeChart={period:function(){return DATA&&DATA.w;},last:function(){var o={};LINES.forEach(function(k){var u=((DATA||{}).usd||{})[k]||[];
+  if(u.length)o[k]=S[k]?S[k].priceFormatter().format(u[u.length-1]):B(u[u.length-1]);});return o;},
+  hover:function(i){var t=DATA.t[i];C.setCrosshairPosition(DATA.usd.Total[i],Math.floor(t/1000),S.Total);
+    tip(Math.floor(t/1000),C.timeScale().timeToCoordinate(Math.floor(t/1000)),S.Total.priceToCoordinate(DATA.usd.Total[i]),
+      function(k){return DATA.usd[k][i];});}};
+function embedded(root){var e=(root||document).querySelector("#hoid");try{return JSON.parse(e.textContent)||{};}catch(x){return {};}}
+var SEQ=0;
+function period(w){var n=++SEQ;WIN=w;if(w==="All")return draw(embedded());
+  fetch("/api/home/oi?w="+encodeURIComponent(w),{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+    .then(function(j){if(n===SEQ)draw(j);}).catch(function(){});}
+function label(dd,k){var b=dd.querySelector(".dd span");if(b)b.textContent=k;
+  [].forEach.call(dd.querySelectorAll("[data-k]"),function(x){var on=x.dataset.k===k;x.classList.toggle("on",on);
+    if(on)x.setAttribute("aria-checked","true");else x.removeAttribute("aria-checked");});}
+function oiMenu(){return R&&R.querySelector('[data-menu="oi"]');}
+(function(){var w=kept(K),m=oiMenu(),b=w&&m&&m.querySelector('[data-k="'+w+'"]');
+  if(b&&!b.disabled){label(m,w);period(w);}else period("All");})();
+//: THE ⓘ: its source and limits, under the title, closed by a tap elsewhere
+function pop(open){var b=R&&R.querySelector(".hinfo"),p=R&&R.querySelector(".hpop");if(!b||!p)return;
+  p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");if(open)p.setAttribute("data-still","");else p.removeAttribute("data-still");}
+//: THE MENUS (Markets' drop-down): one open at a time, held through the minute; Escape or a tap elsewhere closes it
+function shut(){[].forEach.call(document.querySelectorAll(".hmenu:not([hidden])"),function(m){m.hidden=true;m.removeAttribute("data-still");
+  var b=m.previousElementSibling;if(b)b.setAttribute("aria-expanded","false");});}
+document.addEventListener("click",function(e){var t=e.target;if(!t.closest)return;
+  var i=t.closest(".hinfo");if(i){var p=R.querySelector(".hpop");shut();pop(p.hidden);return;}
+  if(!t.closest(".hpop"))pop(false);
+  var dd=t.closest(".hdd>.dd");if(dd){var m=dd.nextElementSibling,was=!m.hidden;shut();if(!was){m.hidden=false;m.setAttribute("data-still","");
+    dd.setAttribute("aria-expanded","true");}return;}
+  var it=t.closest(".hmenu [data-k]");if(it){if(it.disabled)return;var box=it.closest(".hdd");shut();choose(box,box.dataset.menu,it.dataset.k);return;}
+  if(!t.closest(".hmenu"))shut();});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){shut();pop(false);}});
+//: THE ACCOUNT'S PART: its watchlist and its Markets setting; a visitor's (401) the product's setting, no watchlist
+var ME=null,VIS=false,FIRST=true,PSEQ=0,VTF="24h";
+function wait(el,on){if(!el)return;el.classList.toggle("hwait",on);if(on){el.setAttribute("aria-busy","true");el.setAttribute("inert","");}
+  else{el.removeAttribute("aria-busy");el.removeAttribute("inert");}}
+function mkWait(on){[].forEach.call(MK.querySelectorAll(".hmkc,.hmw"),function(e){wait(e,on);});}
+function mkMenu(){return MK.querySelector('[data-menu="mtf"]');}
+function watch(w){if(!w||!w.n){WL.hidden=true;WL.innerHTML="";store(WK,null);wait(WL,false);return;}
+  WL.innerHTML=w.html;WL.hidden=false;wait(WL,false);store(WK,String(w.n));sparks(w.tf);}
+function own(j){ME=j;VIS=false;watch(j.watch);document.getElementById("hmkc").innerHTML=j.markets.html;
+  label(mkMenu(),j.markets.tf);late(j.markets.late);mkWait(false);FIRST=false;}
+function late(on){var d=document.getElementById("hmkd");if(d)d.innerHTML=on?'<div class="ppill"><i></i>Data delayed</div>':"";}
+function visitor(){ME=null;VIS=true;watch(null);mkWait(false);FIRST=false;}
+function failed(){if(!FIRST)return;if(!WL.querySelector(".hwr:not(.hsk)"))watch(null);mkWait(false);FIRST=false;}
+function part(){var n=++PSEQ,over=false,tm=setTimeout(function(){over=true;if(n===PSEQ)failed();},5000);
+  fetch("/api/home/part",{cache:"no-store"}).then(function(r){if(over||n!==PSEQ)return;clearTimeout(tm);
+    if(r.status===401||r.status===403)return visitor();if(!r.ok)throw r.status;
+    return r.json().then(function(j){if(n===PSEQ)own(j);});}).catch(function(){if(n===PSEQ&&!over){clearTimeout(tm);failed();}});}
+function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(b)})
+  .then(function(r){return r.json().catch(function(){return {};});});}
+function choose(box,menu,k){if(menu==="oi"){label(box,k);store(K,k==="All"?null:k);return period(k);}
+  if(menu==="wtf"){label(box,k);wait(WL,true);post("/api/watchlist",{tf:k}).then(part,part);return;}
+  if(menu==="mtf"){label(box,k);mkWait(true);
+    if(ME){var sc=ME.markets.scope||{};post("/api/markets/scope",{tf:k,types:sc.types||[],where:sc.where||[],v:ME.markets.scope_v})
+      .then(part,part);return;}
+    VTF=k;visitorMarkets(k);}}
+function visitorMarkets(k){var n=++PSEQ;fetch("/api/home/markets?tf="+encodeURIComponent(k),{cache:"no-store"})
+  .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){if(n!==PSEQ)return;
+    document.getElementById("hmkc").innerHTML=j.html;label(mkMenu(),j.tf);mkWait(false);})
+  .catch(function(){if(n===PSEQ){label(mkMenu(),"24h");VTF="24h";mkWait(false);}});}
+//: THE MINI-CURVES (the asset page's tiles' units): one read per asset and period, kept a minute; a read that fails
+//: leaves its place empty, never a curve invented
+var STEP={"1h":["5m",12,300],"4h":["15m",16,900],"24h":["1h",24,3600],"7d":["4h",42,14400]},CS={};
+function closes(c,tf){var s=STEP[tf]||STEP["24h"],k=c+"|"+tf,x=CS[k];if(x&&Date.now()-x.at<60000)return x.p;var now=Date.now();
+  var p=fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({type:"candleSnapshot",req:{coin:c,interval:s[0],startTime:now-(s[1]+1)*s[2]*1000,endTime:now}})})
+    .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(cs){if(!Array.isArray(cs)||cs.length<2)throw 0;
+      return cs.slice(-s[1]-1).map(function(k){return +k.c;});});
+  p.catch(function(){delete CS[k];});CS[k]={at:Date.now(),p:p};return p;}
+function sparks(tf){[].forEach.call(WL.querySelectorAll(".hsp[data-coin]"),function(e){closes(e.dataset.coin,tf).then(function(xs){
+  var lo=Math.min.apply(null,xs),hi=Math.max.apply(null,xs),sp=(hi-lo)||1,W=96,Hh=28;
+  var pts=xs.map(function(v,i){return (i*W/(xs.length-1)).toFixed(1)+","+(Hh-2-(v-lo)/sp*(Hh-4)).toFixed(1);}).join(" ");
+  var t=e.dataset.t,col=t==="pos"?"var(--oi-up)":t==="neg"?"var(--oi-down)":"var(--oi-sub)";
+  e.innerHTML='<polyline points="'+pts+'" fill="none" stroke="'+col+'" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';},function(){});});}
+//: THE MINUTE'S NEW VERSION, DRAWN IN PLACE: the cards and the All period's points; Markets' cards the product's for a
+//: visitor at its period, the account's part read again otherwise — the chart, the watchlist and the menus kept
+window.oiInPlace=function(nw){var c=nw.querySelector("#hoic"),d=nw.querySelector("#hoid"),m=nw.querySelector('[data-menu="oi"] .hmenu');
+  if(c)document.getElementById("hoic").innerHTML=c.innerHTML;
+  if(d){document.getElementById("hoid").textContent=d.textContent;if(WIN==="All")draw(embedded());else period(WIN);}
+  var mm=oiMenu();if(m&&mm){var was=mm.querySelector(".hmenu");m.hidden=was.hidden;if(!was.hidden)m.setAttribute("data-still","");
+    was.replaceWith(m);label(mm,WIN);}
+  if(VIS){var nd=nw.querySelector("#hmkd");if(nd)document.getElementById("hmkd").innerHTML=nd.innerHTML;
+    if(VTF==="24h"){var nc=nw.querySelector("#hmkc");if(nc)document.getElementById("hmkc").innerHTML=nc.innerHTML;}else visitorMarkets(VTF);}
+  else part();
+  return true;};
+part();
+//: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
+window.addEventListener("pageshow",function(e){if(e.persisted&&!VIS)part();});
+})();</script></div></div><nav class="tabs"><a class="on" href="home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v8H4z"></path></svg>Home</a><a class="" href="markets/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Markets</a><a class="" href="portfolio/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path></svg>Portfolio</a></nav><script src="oi.js"></script></body></html>
