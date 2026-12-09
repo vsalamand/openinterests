@@ -104,9 +104,23 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
     fold = ('<button type="button" class="kfold" aria-expanded="false" aria-label="Market figures">'
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>'
             if f is not None else "")
-    #: ITS NAME FOR THE BROWSER TAB'S TITLE, which follows the price below it (framing 88, C20, `SCRIPT`'s `tabTitle`)
-    return (f'<div class="dh pf" data-tab="{h(tab_name(coin))}"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
-            f'{ui.name(coin)}-USD{pill_}</div></div>{stats}{fold}</div></div>')
+    #: ITS NAME FOR THE BROWSER TAB'S TITLE, which follows the price below it (framing 88, C20, `SCRIPT`'s `tabTitle`).
+    #: THE NAME IN ITS OWN SPAN, IT YIELDS BEFORE THE PRICE DOES (framing 90, lot 2, UX reviews of 7c1d3e70 and bfdb43a3:
+    #: the star's width took the room between the side's pill and the price on a phone): « -USD » first, then the ticker
+    #: cut; its dex's badge always whole
+    dex = f'<span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
+    return (f'<div class="dh pf" data-tab="{h(tab_name(coin))}"><div class="hrow">{star(coin)}{ui.logo(coin)}<div class="nm"><div class="name">'
+            f'<span class="nmt"><span class="tk">{h(ui.short(coin))}</span>{dex}<span class="usd">-USD</span></span>{pill_}'
+            f'</div></div>{stats}{fold}</div></div>')
+
+
+def star(coin: str) -> str:
+    """THE STAR LEFT OF THE LOGO (framing 90, lot 2, mock-ups validated 2026-12-09): the asset in the account's watchlist
+    or not. The page is the market's, for anyone: drawn off, then set by the account's view (`SCRIPT`'s `starIn`); a
+    visitor's tap asks to Connect, never writes."""
+    return (f'<button type="button" class="wstar" data-coin="{h(coin)}" aria-pressed="false" '
+            'aria-label="Add to watchlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8'
+            '-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></button>')
 
 
 def tab_name(coin: str) -> str:
@@ -2531,7 +2545,31 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
   if(act)[].forEach.call(document.querySelectorAll(".btabs [data-tab]"),function(b){b.classList.toggle("on",b.dataset.tab===act);
     var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==act;});
   //: THE MARKET DATA COLUMN ON MARKETS' TIMEFRAME, the account's (`market_data.SCRIPT`)
-  if(j.tf&&window.oiMdPeriod)window.oiMdPeriod(j.tf);}
+  if(j.tf&&window.oiMdPeriod)window.oiMdPeriod(j.tf);
+  starIn(j.watchlist);}
+//: THE WATCHLIST'S STAR (framing 90, lot 2): set by the account's list; a tap stars or unstars at once and writes it on
+//: the version read — refused when another page or device changed the list since, then written again on the list kept
+//: (the tap is about this one asset); a visitor's tap opens Connect, nothing written
+var WL=null,WBUSY=false;
+function starIn(w){if(!w)return;WL=w;var b=document.querySelector(".wstar");if(!b)return;
+  var on=(w.coins||[]).indexOf(b.dataset.coin)>=0;b.setAttribute("aria-pressed",on?"true":"false");
+  b.setAttribute("aria-label",on?"Remove from watchlist":"Add to watchlist");}
+function starSave(b,on,again){WBUSY=true;
+  fetch("/api/watchlist",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:b.dataset.coin,on:on,v:WL?WL.v:null})}).then(function(r){
+    if(r.status===401){WBUSY=false;starIn({coins:[],v:null});return window.oiWalletLoad(function(){window.oiWallet.open();});}
+    return r.json().then(function(j){WBUSY=false;
+      if(j&&j.ok)return starIn(j);
+      if(j&&j.stale&&!again){starIn(j);if(((j.coins||[]).indexOf(b.dataset.coin)>=0)!==on){starIn(dict(j,b.dataset.coin,on));WL=j;return starSave(b,on,true);}return;}
+      if(j&&j.stale)starIn(j);else if(WL)starIn(WL);
+      toast(false,"Not saved",r.status===400&&j&&j.say?j.say:"No answer. Try again.");});})
+  .catch(function(){WBUSY=false;if(WL)starIn(WL);toast(false,"Not saved","No answer. Try again.");});}
+function dict(w,c,on){var l=(w.coins||[]).filter(function(x){return x!==c;});if(on)l.push(c);return {coins:l,v:w.v};}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".wstar");if(!b)return;
+  if(NOBODY||document.documentElement.classList.contains("oi-visitor"))
+    return window.oiWalletLoad(function(){window.oiWallet.open();});
+  if(!WL||WBUSY)return;var on=b.getAttribute("aria-pressed")!=="true",kept=WL;
+  starIn(dict(WL,b.dataset.coin,on));WL=kept;starSave(b,on,false);});
 function filled(){FILLED=true;if(window.oiToolRefresh)oiToolRefresh();if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();toClosed();warm();originMarks();checkOpts();
   visit(false);done();setStop();noStop();}
 //: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
@@ -2619,6 +2657,13 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .page.tri{max-width:none}
 .lp{display:none}
 .dh.pf{border-bottom:1px solid var(--oi-line);padding:10px 0 14px;margin-bottom:0}.dh.pf .hrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+/* THE WATCHLIST'S STAR (framing 90, lot 2): outlined grey, filled once starred */
+.wstar{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:0 0 0 -5px;padding:0;border:0;background:none;cursor:pointer}
+.wstar svg{width:18px;height:18px;fill:none;stroke:var(--oi-sub);stroke-width:1.6;stroke-linejoin:round}
+/* THE STAR 8 PX FROM THE LOGO, as the mock-ups (the row's own gap less the star's padding) */
+.dh.pf .hrow .wstar+.logo{margin-left:-7px}
+@media (min-width:900px){.tri .dh.pf .hrow .wstar+.logo{margin-left:-15px}}
+.wstar:hover svg{stroke:var(--oi-text)}.wstar[aria-pressed="true"] svg{fill:var(--oi-text);stroke:var(--oi-text)}
 .kst em{white-space:nowrap}
 .sigl{color:var(--oi-sub);font-size:var(--oi-fs-md);padding:8px 0 0}
 .tri .tfbar button{min-width:0;min-height:34px;padding:0 10px;border:0;background:none;color:var(--oi-sub);text-transform:lowercase;font-weight:500}
@@ -2639,6 +2684,8 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 @media(max-width:899px){.ohlc .ohl{display:none}}
 @media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}
 .dh.pf .name{font-size:var(--oi-fs-xl);font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.dh.pf .name .nmt{display:flex;align-items:center;min-width:0}.dh.pf .name .nmt>*{flex:none}.dh.pf .name .nmt .dex{margin:0 8px}
+@media (max-width:899px){.dh.pf .name .nmt .usd{display:none}}
 .kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
 .kst em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.kst b{font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text);white-space:nowrap}
 .kst b.big{font-size:var(--oi-fs-xl)}.kst .chg{font-size:var(--oi-fs-sm);padding:2px 6px;border-radius:6px;background:rgba(74,222,128,.14);color:var(--oi-up);margin-left:6px}
@@ -3138,6 +3185,13 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .dh.pf .kst>div:not(:first-child){display:none}.tri .dh.pf .kst>div:first-child em{display:none}
  .tri .dh.pf .kst>div:first-child{grid-row:auto}
  .tri .dh.pf .nm{flex:none}.tri .dh.pf .kst>div:first-child b.big{white-space:nowrap}
+ /* THE NAME YIELDS BEFORE THE PRICE (framing 90, lot 2): « -USD » hidden on a phone (above), then only a ticker that
+    still does not fit cut with an ellipsis; its dex's badge and the side's pill whole, the price 30 px from it at least,
+    as before the star */
+ .tri .dh.pf .nm{flex:0 1 auto;min-width:0}.tri .dh.pf .name{min-width:0}.tri .dh.pf .name .pill{flex:none}
+ .tri .dh.pf .name .nmt .tk{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .tri .dh.pf .kst{margin-left:20px;flex:1 0 auto}
+ .tri .dh.pf.kopen .kst{margin-left:0}
  .tri .dh.pf.kopen .hrow{flex-wrap:wrap}.tri .dh.pf.kopen .kst{flex-basis:100%;flex-wrap:wrap;justify-content:flex-start}
  .tri .dh.pf.kopen .kst>div:not(:first-child){display:block}
 }
