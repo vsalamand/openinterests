@@ -42,7 +42,7 @@ dans le résumé du jour (`scripts/daily_digest.py`, imprimé à chaque démarra
 
 | L'agent seul | À Vincent |
 |---|---|
-| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/`, déploiements Testnet, fusions ; l'installation sur Mainnet d'un commit de `main` prouvé selon le risque (preuve complète verte, ou fiche locale si tout le diff depuis le commit servi est listé sans capital dans `deploy/local-proof-paths.txt`), bascule comprise : fermer le commerce, remplacer, porter le commit du fichier GO sur la version servie (portée, fenêtre et origine inchangées), rouvrir, contrôler (`deploy/mainnet-swap.sh` ; Vincent, 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») | décider d'ouvrir ou de fermer le commerce ; la portée, la fenêtre et l'origine du GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les scripts qui décident des effets de la bascule (`deploy/mainnet-swap.sh`, `deploy/mainnet-env.sh`) ; les garde-fous eux-mêmes (`.claude/settings.json`, `.claude/auto-mode.json`, ses hooks, `pr_says.py`, le script de fusion, `tests/test_harness_rules.py`) |
+| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/`, déploiements Testnet, fusions ; l'installation sur Mainnet d'un commit de `main` prouvé selon le risque (preuve complète verte, ou fiche locale si tout le diff depuis le commit servi est listé sans capital dans `deploy/local-proof-paths.txt`), bascule comprise : fermer le commerce, remplacer, porter le commit du fichier GO sur la version servie (portée, fenêtre et origine inchangées), rouvrir, contrôler (`deploy/mainnet-swap.sh` ; Vincent, 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») | décider d'ouvrir ou de fermer le commerce ; la portée, la fenêtre et l'origine du GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes et les scripts qui décident des effets de la bascule (la liste : ce que `scripts/pr_says.py --strict` retient) |
 
 Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital, des
@@ -59,7 +59,8 @@ sur la machine de fusion. Le GO, le contrat de capital et les contrôles de serv
 
 Vincent ne valide aucune commande : seul un geste destructeur réellement exécuté sur Mainnet lui demande un clic (`scripts/mainnet_guard.py`, test `test_cited_mainnet_commands_never_ask_run_ones_do`). Les fichiers s'écrivent par les outils d'édition, jamais par un heredoc.
 Une demande à Vincent se présente une fois, avec la liste du skill `qualite` (§7) ; ses mots seuls valident, un
-relecteur jamais. Changer cette ligne de partage ou ajouter un outil ou un plugin : présenté une fois (2026-11-26).
+relecteur jamais. Changer cette ligne de partage ou ajouter un plugin Claude Code ou un serveur MCP : présenté une fois (2026-11-26 ;
+restreint le 2026-12-09).
 
 Le contrat de capital, `docs/CONTRAT-CAPITAL.md`, et son empreinte en vigueur — toute modification est une révision
 hashée que Vincent décide ; `tests/test_harness_rules.py` la compare au fichier :
@@ -107,8 +108,7 @@ visible (`~/Claude/openinterests`), worktrees cachés sous `.claude/worktrees/`,
 - Python de ce Mac : 3.9 par défaut ; la suite se lance en 3.12 (`~/.cache/openinterests/venv312`). Ne pas « corriger »
   pour 3.9 une syntaxe écrite pour le Python des machines.
 - Campagnes de mutations : jamais sur le Mac ; machine éphémère (`docs/DEVBOX.md`), seulement quand Vincent la demande.
-- GitHub Actions : `browser-nightly.yml` à la demande sur le SHA fusionné d’une livraison Mainnet et sauvegarde
-  quotidienne. Un job qui échoue en quelques secondes sans journal donne sa cause dans l’annotation.
+- GitHub Actions : ce qui tourne et quand, `AGENTS.md`. Un job qui échoue en quelques secondes sans journal donne sa cause dans l’annotation.
 - Frais Hyperliquid (2026-08-31) : taker 0,045 %, maker 0,015 %, funding horaire. Bougies : `v` en unités de base ;
   `v × close` n'estime le volume en dollars qu'à −3,5 % à +6,7 % près.
 - Node : celui de nvm, dans le `PATH` de tout shell par `~/.zshenv` (Codex et les serveurs MCP en dépendent).

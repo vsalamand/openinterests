@@ -1465,8 +1465,10 @@ setInterval(function(){if(!first&&document.visibilityState==="visible"&&!documen
   ask();if(K&&K.session)window.oiNoStop();}},60000);
 //: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
 window.addEventListener("pageshow",function(e){if(e.persisted)ask();});
-//: A SESSION OPENED OR CLOSED IN ANOTHER TAB (plan A5 §5): the part read again — another account's, or none, reloads
-if(window.BroadcastChannel){try{new BroadcastChannel("oi.session").onmessage=function(){ask();};}catch(x){}}})();
+//: A SESSION OPENED OR CLOSED IN ANOTHER TAB (plan A5 §5): the part read again — another account's, or none, reloads.
+//: NEVER THIS PAGE'S OWN WORD (`wallet.py`, `oiLeaving`; full proof of ff478203): the channel hears the page's own
+//: « closed » too, and its reload aborted « Sign out »'s way to the Home
+if(window.BroadcastChannel){try{new BroadcastChannel("oi.session").onmessage=function(){if(!window.oiLeaving)ask();};}catch(x){}}})();
 //: THE WALLET'S MODULE, LOADED ON DEMAND (plan A5 §5, `wallet.py`): at a visitor's « Connect », on a page of a session;
 //: « Connect » and « Sign out » pressed. NOT LOADED, `ko` CALLED (Codex adversarial review of 01481c05: a signed gesture's
 //: press kept its block busy for good): the press given back, the next one loads it again
