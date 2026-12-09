@@ -1203,29 +1203,23 @@ def common_pages(root, *, rendered_ms: int) -> dict:
 
 
 def home(root, cap, bases, extra, *, now_ms: int) -> str:
-    """THE HOME (lot H1, `app/home_page.py`), nobody's, from what the common pass holds — the capture, its bases, the
-    facts pass's document — and the Break / Bounce engine's views of its last close (`ideas/home_ideas`): Markets'
-    facts AT THE CAPTURE'S INSTANT, so that a late capture's figures are said with their hour, never as current (D7:
-    « Not checked since »). Its ideas unread: none, the page rendered all the same."""
+    """THE HOME (framing 90, lot 4, `app/home_page.py`), nobody's, from what the common pass holds: the open interest's
+    All period (`home_oi.window`, the capture's files) and Markets' facts at the minute, as Markets' own page ranks them
+    (`ui.pages`, `columns.board`) — the product's setting; the account's part put in place by the page. A capture late
+    or absent gives no figure: its cards « — », « Data delayed » beside Markets' period. Market Outlook and Trade
+    Signals no longer on it (Vincent, 2026-12-09: « Oui, tout retirer »): their bricks still run, nothing here reads
+    them."""
     from openinterests.app import columns, home_page
-    from openinterests.ideas import home_ideas, system_rules
-    t = (cap or {}).get("t_ms")
-    rows = columns.facts(cap, bases, extra, now_ms=t) if cap else {}
-    current = bool(t) and not columns.is_stale(cap, now_ms)
-    doc = home_ideas.views_doc(root)
-    outlook = outlook_doc(root)
-    #: NO PASS READ (absent, torn, malformed): UNKNOWN — « Signals unavailable », never « No signals »
-    none = {"ready": [], "watching": [], "counts": {"ready": 0, "executable": 0}, "unread": True}
+    from openinterests.market import home_oi
+    late = columns.is_stale(cap, now_ms) or not cap
+    table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
     try:
-        closed = int(doc["close_ms"]) if doc.get("close_ms") is not None else None
-        got = home_ideas.read(doc["views"], {c: f.get("mark") for c, f in rows.items()},
-                              system_rules.latest(home_ideas.SYSTEM), current=current, now_ms=now_ms, closed_ms=closed)
-        got["unread"] = bool(doc.get("unread"))
-        return home_page.page(got, outlook, updated_ms=closed, checked_ms=t, now_ms=now_ms, current=current)
-    except Exception:                                   # noqa: BLE001 — unread: no idea, never a page left unrendered
+        win = home_oi.window(root, "All")
+    except Exception:                                   # noqa: BLE001 — unread: an empty chart, never a page unrendered
         import logging
-        logging.getLogger(__name__).exception("home ideas not read")
-        return home_page.page(none, outlook, updated_ms=None, checked_ms=t, now_ms=now_ms, current=current)
+        logging.getLogger(__name__).exception("home open interest not read")
+        win = {}
+    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=not late)
 
 
 def outlook_doc(root) -> "dict | None":

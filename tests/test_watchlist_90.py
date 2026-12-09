@@ -117,6 +117,33 @@ def test_the_desk_keeps_a_star_and_refuses_an_older_one_or_a_market_it_does_not_
     assert desk.set_watchlist({"coin": "NOPE", "on": True, "v": out["v"]})[0] == 400
 
 
+def test_the_watchlist_s_period_is_kept_with_the_list_and_a_star_never_resets_it(tmp_path):
+    """Framing 90, lot 4 (Vincent: « il en faut un pour chacun. Pour Watchlist et un pour Market »): its own period,
+    24h until chosen; choosing it is no change of the list (the version stays, a star built on it is never refused)."""
+    assert watchlist.period(tmp_path) == "24h"
+    v = watchlist.star(tmp_path, "BTC", True, base=None, at_ms=5)["v"]
+    assert watchlist.set_tf(tmp_path, "4h") == {"coins": ["BTC"], "v": v, "tf": "4h"}
+    got = watchlist.star(tmp_path, "ETH", True, base=v, at_ms=6)
+    assert got["coins"] == ["BTC", "ETH"] and watchlist.period(tmp_path) == "4h"
+    with pytest.raises(ValueError):
+        watchlist.set_tf(tmp_path, "2h")
+    assert watchlist.period(tmp_path) == "4h"
+    #: A PERIOD CHOSEN BEFORE ANY STAR: the list empty, never set aside
+    other = tmp_path / "other"
+    assert watchlist.set_tf(other, "7d") == {"coins": [], "v": None, "tf": "7d"}
+    assert watchlist.star(other, "BTC", True, base=None, at_ms=9)["coins"] == ["BTC"] and watchlist.period(other) == "7d"
+
+
+def test_the_desk_keeps_the_watchlist_s_period(tmp_path):
+    from openinterests.app.web_decide import Desk
+    desk = Desk.__new__(Desk)
+    desk.service = type("S", (), {"_momentum": tmp_path})()
+    desk.clock = lambda: 7
+    desk.listed = lambda c: True
+    assert desk.set_watchlist({"tf": "1h"}) == (200, {"ok": True, "coins": [], "v": None, "tf": "1h"})
+    assert desk.set_watchlist({"tf": "5m"})[0] == 400 and watchlist.period(tmp_path) == "1h"
+
+
 def test_the_watchlist_is_an_account_s_own_never_a_visitor_s():
     from openinterests.account.request import OWN
     from openinterests.app import web_decide
