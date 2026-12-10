@@ -96,6 +96,52 @@ def test_an_hour_the_history_cannot_price_hip3_keeps_a_total_of_every_market_it_
     assert hist.line(after, got[after]) == f"{after},150,150,,110"
 
 
+def _history_script():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        "home_oi_history", Path(__file__).resolve().parents[1] / "scripts" / "home_oi_history.py")
+    hist = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hist)
+    return hist
+
+
+def test_a_fill_moves_the_open_interest_by_the_size_its_account_holds_after_minus_before():
+    """Lot 5, August to November 2026 rebuilt from Hydromancer's fills: each side of a trade is a fill; the market's
+    open interest, longs and shorts summed, moves by |start + signed size| - |start|: an opening adds its size, a
+    closing takes it away, a flip through zero counts the new side only."""
+    from decimal import Decimal as D
+    hist = _history_script()
+    #: A TRADE OPENING BOTH SIDES: +2 each, the open interest 4 (two sides)
+    assert hist.oi_change(D(0), D(2)) + hist.oi_change(D(0), D(-2)) == 4
+    #: CLOSING: a long of 3 sells 3, a short of 5 buys 3
+    assert hist.oi_change(D(3), D(-3)) == -3 and hist.oi_change(D(-5), D(3)) == -3
+    #: A FLIP THROUGH ZERO: a long of 1 sells 4 (short 3), a short of 2 buys 2.5 (long 0.5)
+    assert hist.oi_change(D(1), D(-4)) == 2 and hist.oi_change(D(-2), D("2.5")) == D("-1.5")
+    #: A POSITION HANDED OVER (one closes, the other opens): unchanged
+    assert hist.oi_change(D(4), D(-1)) + hist.oi_change(D(0), D(1)) == 0
+    #: THE SAME RULE IN THE QUERY: a sell negative, a side neither buy nor sell NULL (refused)
+    assert hist.oi_change(hist.Sql("start_position"), hist.SIGNED) == (
+        "(abs((start_position + CASE WHEN side = 'buy' THEN size WHEN side = 'sell' THEN -size END)) - "
+        "abs(start_position))")
+
+
+def test_an_hour_is_rebuilt_from_the_latest_snapshot_before_it_and_before_the_first_backward():
+    hist = _history_script()
+    day = 24 * H
+    b1, b2 = 7 * MIN, day + 9 * MIN                 # two snapshots' blocks, a few minutes after midnight
+    snaps = {b1: {"BTC": 10}, b2: {"BTC": 30, "ETH": 4}}
+    #: THE FILLS PER BUCKET, a snapshot's four hours cut at its block
+    moved = {0: {"BTC": 1}, b1: {"BTC": 2}, 4 * H: {"BTC": 5, "ETH": 1}, day: {"BTC": 100}, b2: {"ETH": -1},
+             day + 4 * H: {"BTC": 7}}
+    got = hist.rebuild(snaps, moved, [0, 4 * H, 8 * H, day, day + 4 * H, day + 8 * H])
+    assert got[0] == {"BTC": 9}                     # before the first block: backward, its fills taken back
+    assert got[4 * H] == {"BTC": 12} and got[8 * H] == {"BTC": 17, "ETH": 1}
+    assert got[day] == {"BTC": 17, "ETH": 1}       # forward from the first, never the second's block
+    assert got[day + 4 * H] == {"BTC": 30, "ETH": 3} and got[day + 8 * H] == {"BTC": 37, "ETH": 3}
+    assert hist.rebuild({b1: {"BTC": 10}}, moved, [b2])[b2]["BTC"] == 117
+
+
 def test_each_hour_holds_the_sum_of_the_asset_pages_closes_per_family(tmp_path):
     t = ms("2026-12-07T10:00:00")
     #: TWO CAPTURES IN 10:00 (its close the last), ONE IN 11:00; `zz:NEW`, a market with no family, counts in Total
