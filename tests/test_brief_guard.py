@@ -279,12 +279,20 @@ BLOCKED = ("Cause : what has been read so far is below; the cause of the failure
 
 @pytest.mark.parametrize("launch", [
     {"subagent_type": "general-purpose", "model": "fable", "prompt": BLOCKED},
-    {"subagent_type": "relecteur-adverse", "prompt": SMALL + "\nBlocked: four review passes, a new hole each time."},
+    {"subagent_type": "Explore", "model": "fable", "prompt": SMALL + "\nBlocked: two fixes, a new hole each time."},
 ])
 def test_fable_on_a_declared_block_goes_whatever_its_subject(launch):
     assert G.refused(launch) is None
     #: the word alone, in passing, declares nothing
     assert G.refused(dict(launch, prompt=SMALL + " The proof is blocked, see the log.")) is not None
+
+
+#: NEVER A REVIEW: Fable's reviews are not counted by `review_budget.py`, a third review declared « Blocked » would
+#: escape its two passes (Opus review of abe0e329)
+@pytest.mark.parametrize("kind,model", [("relecteur-adverse", ""), ("relecteur", "fable"), ("relecteur-routine", "fable")])
+def test_a_review_on_fable_is_never_opened_by_a_block(kind, model):
+    assert G.refused({"subagent_type": kind, "model": model,
+                      "prompt": SMALL + "\nBlocked: four review passes, a new hole each time."}) is not None
 
 
 def test_an_agent_not_on_fable_is_not_judged_on_its_subject():
