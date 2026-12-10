@@ -95,7 +95,8 @@ function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&am
 //: gap's steps (`home_oi._broken`, null) points without a value, keeping its width; the library drawing a line across
 //: them, the segment from the last value before a gap transparent: the line stops there, never drawn across it; the
 //: period whole at a phone's width (`minBarSpacing`: All since May 2023 is about 1 300 points); the present readable:
-//: each line's last value a point, the time scale's right offset clear of the price tags
+//: each line's last value a point, the time scale's right offset clear of the price tags; Total drawn first and wider,
+//: a white band under Crypto wherever they are equal (before HIP-3, and while Ironflow has no HIP-3 row)
 var C=null,S={},PT={},TIP=null,DATA=null,WIN="All";
 //: THE AXIS'S MARKS, IN UTC: a year, a month, a day with its month (« Sep 11 », never a lone « 11 »), an hour
 var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -105,7 +106,7 @@ function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.Ligh
   C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9A9A96",fontSize:11,attributionLogo:false},
     grid:{vertLines:{color:"#17171A"},horzLines:{color:"#17171A"}},rightPriceScale:{borderVisible:false,scaleMargins:{top:.12,bottom:.08}},
     timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false,minBarSpacing:.1,tickMarkFormatter:TICK},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
-  LINES.forEach(function(k){S[k]=C.addSeries(L.LineSeries,{color:COL[k],lineWidth:k==="Total"?2:1.5,priceLineVisible:false,
+  LINES.forEach(function(k){S[k]=C.addSeries(L.LineSeries,{color:COL[k],lineWidth:k==="Total"?3:1.5,priceLineVisible:false,
     lastValueVisible:true,priceFormat:{type:"custom",formatter:B,minMove:1e7}});
     try{PT[k]=L.createSeriesMarkers(S[k],[]);}catch(e){}});
   TIP=document.createElement("div");TIP.className="htip";CH.appendChild(TIP);

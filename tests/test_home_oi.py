@@ -56,16 +56,16 @@ def test_the_history_before_the_capture_and_the_capture_make_one_series_and_a_ga
     first, last = ms("2026-06-10T00:00:00"), ms("2026-07-31T20:00:00")
     history = tmp_path / "history.csv"
     hours = list(range(first, last + 1, 4 * H)) + [start, start + 4 * H]        # two hours the capture holds
-    #: THE FIRST DAY WITHOUT ITS HIP-3 MARKETS: Total and TradFi empty, served None (unknown, never 0)
+    #: THE FIRST DAY WITHOUT ITS HIP-3 MARKETS: TradFi empty, served None (unknown, never 0); Total, the markets known
     history.write_text("hour,Total,Crypto,TradFi,BTC\n" + "".join(
-        f"{t},,9,,7\n" if t < first + DAY else f"{t},9,9,0,7\n" for t in hours))
+        f"{t},9,9,,7\n" if t < first + DAY else f"{t},9,9,0,7\n" for t in hours))
     monkeypatch.setattr(home_oi, "HISTORY", history)
     got = home_oi.window(tmp_path, "All")
     t, btc = got["t"], got["usd"]["BTC"]
     assert t == sorted(set(t)) and got["first"] == first and got["step"] == 4 * H
     assert got["history"] == [last, start] and got["partial"] == [first, first + DAY - 4 * H]
-    assert got["usd"]["Total"][:7] == [None] * 6 + [9] and got["usd"]["TradFi"][6] == 0 and btc[0] == 7
-    kept = [x for x, v in zip(t, btc) if v is not None]
+    assert got["usd"]["TradFi"][:7] == [None] * 6 + [0] and got["usd"]["Total"][:7] == [9] * 7 and btc[0] == 7
+    kept =[x for x, v in zip(t, btc) if v is not None]
     assert [x for x in kept if x < start] == list(range(first, last + 1, 4 * H))
     assert [v for x, v in zip(t, btc) if x >= start and v is not None][:2] == [4, 8]    # the capture's, not the file's
     hole = [k for k, x in enumerate(t) if last < x < start + 3 * H]
@@ -75,6 +75,25 @@ def test_the_history_before_the_capture_and_the_capture_make_one_series_and_a_ga
     #: in the gap (never two days of capture stretched over them); 1Y before the history
     on = home_page.enabled(got)
     assert [p for p, x in on.items() if x] == ["24H", "180D", "All"]
+
+
+def test_an_hour_the_history_cannot_price_hip3_keeps_a_total_of_every_market_it_knows():
+    """Lot 5, Vincent's words of 2026-12-09 (« tu fais le total du reste »): from HIP-3's start until Ironflow's first
+    HIP-3 row, Total is the sum of the markets Ironflow has, the first dex; TradFi unknown, None (never 0)."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        "home_oi_history", Path(__file__).resolve().parents[1] / "scripts" / "home_oi_history.py")
+    hist = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hist)
+    before, after = hist.HIP3_FROM - 4 * H, hist.HIP3_FROM + 4 * H
+    found = [(before, "BTC", 1, 100.0), (before, "ETH", 1, 50.0), (after, "BTC", 1, 110.0), (after, "ETH", 1, 40.0),
+             (after + 4 * H, "BTC", 1, 120.0), (after + 4 * H, "xyz:NVDA", 2, 30.0)]
+    got, unpriced = hist.sums(found, CATS, prices=None)
+    assert got[before] == {"Total": 150.0, "Crypto": 150.0, "TradFi": 0.0, "BTC": 100.0}
+    assert got[after] == {"Total": 150.0, "Crypto": 150.0, "TradFi": None, "BTC": 110.0}
+    assert got[after + 4 * H] == {"Total": 150.0, "Crypto": 120.0, "TradFi": 30.0, "BTC": 120.0} and not unpriced
+    assert hist.line(after, got[after]) == f"{after},150,150,,110"
 
 
 def test_each_hour_holds_the_sum_of_the_asset_pages_closes_per_family(tmp_path):
