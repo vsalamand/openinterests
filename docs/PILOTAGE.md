@@ -59,31 +59,44 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-12-09)
+## 2 · Position actuelle (2026-12-10)
 
-**La nouvelle Home et la watchlist sont servies sur Mainnet, chantier 90 livré (lots 1 à 5)**
+**La nouvelle Home et la watchlist sont servies sur Mainnet, chantier 90 livré et clos (lots 1 à 5)**
 (`openinterests-reviews/90-home-watchlist/CADRAGE.md`, cadrage et maquettes v9 validés par Vincent le 2026-12-09 :
 « OK, c'est tout bon pour moi. ») : la Home montre l'open interest de Hyperliquid en dollars (Total, Crypto, TradFi,
 BTC, en cartes et en graphique, l'infobulle au survol), puis la watchlist du compte, puis Markets par thème, chaque
 colonne en carte de ses trois premières lignes ; l'étoile de la page d'actif ajoute un marché à la watchlist ; sur la page d'actif, les tuiles qu'un marché ne
 peut pas avoir sont retirées (C24 à C26) et, sur ordinateur, Positions, Orders et History passent sous le ticket.
 Les lots 1 à 4 servis par `daa691e0` (2026-12-09 17:31 UTC), puis `42d103df` (#1685, niveaux clés des marchés de
-builders et outil Long / Short, livré par une autre session, 18:59 UTC), puis **`5f5365e9`, servi depuis le 2026-12-09 à
-20:18 UTC** (lot 5, preuve complète 48394042257 verte), trading ouvert sous son GO ; les tâches arrêtées par les
-bascules réussissent au passage suivant, chacune analysée dans le registre. **Ce qu'a coûté la journée** : 5 mises en
-service Mainnet (`29a9594f`, `83ac0b03`, `daa691e0`, `42d103df`, `5f5365e9`), 3 preuves
+builders et outil Long / Short, livré par une autre session, 18:59 UTC), puis `5f5365e9` (lot 5, 2026-12-09 20:18
+UTC), puis `5c186771` (le Total sans trou, #1691, avec le correctif de test #1693 d'une autre session, 2026-12-10 08:28
+UTC, preuve complète 48502776058), puis **`467ca3f0`, servi depuis le 2026-12-10 à 10:55 UTC** (août à mi-novembre,
+#1694, preuve complète 48527614650 verte du premier coup), trading ouvert sous son GO ; les tâches arrêtées par les
+bascules réussissent au passage suivant, chacune analysée dans le registre. **Ce qu'a coûté le 2026-12-09** : 5 mises en
+service Mainnet (`29a9594f`, `83ac0b03`, `daa691e0`, `42d103df`, `5f5365e9`), 5 preuves
 complètes rouges, toutes venues des tests (portée des services, budget de poids de 12 octets, un test de captures sans
-navigateur), aucune du produit.
+navigateur, puis le soir le budget de poids de la page d'actif de #1689, 48419345860, réparé par #1690, et un test de
+l'outil du graphique sous Linux, 48421668580, réparé le lendemain par #1693), aucune du produit. Le 2026-12-10 : une
+preuve rouge (48500791226, le même test de la page d'actif de #1689 sous Linux, corrigé par #1693), aucune du produit.
 
 **Lot 5 servi : l'open interest de la Home depuis le 20 mai 2023, gratuit** (Vincent, 2026-12-09 : « pas de nouveau
 compte, ni AWS […] Il faut une solution gratuite », puis sur l'écran : « Sinon, OK, c'est bon. ») : `5f5365e9` servi
-depuis le 2026-12-09 à 20:18 UTC (#1687, preuve complète 48394042257 verte du premier coup). Source : le jeu public
+le 2026-12-09 à 20:18 UTC (#1687, preuve complète 48394042257 verte du premier coup). Source : le jeu public
 d'Ironflow sur Hugging Face (par heure et par marché, sans clé, licence CC BY-NC 4.0, même définition que notre capture,
 −0,14 % sur BTC contre CloudFront), jusqu'au 2026-07-31 ; une ligne toutes les quatre heures dans
-`src/openinterests/market/home_oi_history.csv`, écrite par `scripts/home_oi_history.py`. Trous dits dans le ⓘ : aucune
-donnée du 2026-08-01 au 2026-11-30 (30D et 90D grisées), Total et TradFi vides du 2025-10-13 au 2026-04-29 (la source
-n'a pas les marchés HIP-3). Vincent veut une source pour août à novembre, à chercher plus tard ; sinon le script se
-relance à chaque mois publié par Ironflow (environ 90 jours après sa fin), une PR par mois.
+`src/openinterests/market/home_oi_history.csv`, écrite par `scripts/home_oi_history.py`.
+
+**Le 2026-12-10, deux compléments servis.** Le Total sans trou (Vincent : « tu fais le total du reste », puis « go
+total pour terminer ce chantier ») : du 2025-10-13 au 2026-04-29, où la source n'a pas les marchés HIP-3, le Total est
+la somme des marchés connus et TradFi reste vide, jamais 0 ; le Total est tracé plus large sous Crypto (#1691). Août à
+mi-novembre (Vincent : « ok, livre-le jusqu'à Mainnet », sans 15 Go gardés sur le Mac ni les VPS) : 654 lignes du
+2026-08-01 au 2026-11-17, recalculées depuis le jeu public de Hydromancer sur Hugging Face (CC BY 4.0, révision
+`6b40203b` épinglée) : l'état des positions à cinq dates, avancé par les exécutions, lues par plages sans fichier brut
+gardé (9 Mo de sommes en cache). Raccord au 1er août : −0,7 % sur le Total ; recalcul exact d'un état au suivant sur les
+marchés ouverts, sauf xyz:KIOXIA en septembre (3,1 M$, moins de 0,1 % de TradFi, cause non lue) (#1694). Trou restant,
+dit dans le ⓘ : du 2026-11-18 au 2026-11-30, aucune source gratuite sans compte ; le novembre d'Ironflow (vers mars
+2027) le comblera, les lignes de sources du ⓘ mises à jour dans la même PR. Le lien « Hydromancer » du ⓘ a l'air d'un
+texte : le changer modifierait les références validées de la Home.
 
 **La bêta fermée est ouverte sur Mainnet** depuis le 2026-11-25, sous le GO d'ouverture général de Vincent (aucune liste
 de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne seule sur sa machine, **Dedibox VPS
@@ -129,31 +142,33 @@ l'accord de Vincent seulement pour ce qui ne se défait pas ; #1554, les relecte
 
 **Contraintes actives.** Contrat de capital R8 ; mutations ciblées du défaut exigées, campagne complète seulement sur
 demande de Vincent ; déploiement autonome Testnet seul, Mainnet par l'agent dès la preuve complète d'un commit de `main`, sous le GO en vigueur (Vincent, 2026-11-29) ;
-**GitHub Actions, décembre au 2026-12-09 18 h UTC** : 5 346 min facturées (environ 14 $ au-delà des 3 000 incluses),
-270 par jour sur les cinq derniers jours, environ 11 565 projetées (environ 51 $) : **au-dessus du budget, et du plafond
+**GitHub Actions, décembre au 2026-12-10 11 h UTC** : 5 853 min facturées (environ 17 $ au-delà des 3 000 incluses),
+412 par jour sur les cinq derniers jours, environ 14 917 projetées (environ 72 $) : **au-dessus du budget, et du plafond
 d'alerte de 30 $ par mois** (Vincent : alertes seulement, jamais d'arrêt) ; aucun achat sans Vincent.
 
-**DORA, semaine au 2026-12-09** (`scripts/dora_week.py --until 2026-12-09` ; la semaine d'avant entre crochets) :
-- Change Lead Time : jusqu'au merge, médiane 12 min, 90e percentile 3,4 h sur 55 PR [49 min · 11,8 h] ; jusqu'au dépôt
-  Testnet : inconnu (aucune des 55 n'y est) ; mise en service Mainnet de `daa691e0` : le 2026-12-09 à 17:31 UTC, le jour
-  de la validation des maquettes ;
-- Deployment Frequency : 55 merges sur `main` [65], 0 mise à jour du dépôt Testnet [14], 8 mises en service Mainnet
-  les 2026-12-08 et 2026-12-09 ;
-- Change Fail Rate : 2 % par les titres (1 sur 55) [2 %] ; **16 % en comptant les PR qui réparent une preuve complète
-  rouge après la fusion** (9 sur 55, dont deux ont eu à leur tour une preuve rouge : #1657, #1661, #1663, #1665, #1667, #1668, #1671, #1681, #1684), que le
-  script ne reconnaît pas ; aucun commit servi n'a été repris : la preuve complète les arrête avant service ;
+**DORA, semaine au 2026-12-10, clôture du chantier 90** (`scripts/dora_week.py --until 2026-12-10` ; la semaine
+d'avant entre crochets) :
+- Change Lead Time : jusqu'au merge, médiane 12 min, 90e percentile 3,3 h sur 63 PR [52 min · 13,2 h] ; jusqu'au dépôt
+  Testnet : inconnu (aucune des 63 n'y est) ; mise en service Mainnet : #1694 servie environ 14 min après sa fusion (preuve
+  complète comprise), #1691 environ 26 min après la sienne (sa première preuve rouge d'un autre changement, corrigé par
+  #1693) ;
+- Deployment Frequency : 63 merges sur `main` [63], 0 mise à jour du dépôt Testnet [14], 10 mises en service Mainnet
+  du 2026-12-08 au 2026-12-10 ;
+- Change Fail Rate : 2 % par les titres (1 sur 63) [2 %] ; en comptant les PR qui réparent une preuve complète rouge
+  après la fusion, 11 sur 63 (17 %) : les neuf comptées le 2026-12-09 (fusionnées les 8 et 9) plus #1690 et #1693, toutes venues des tests ; aucun
+  commit servi n'a été repris : la preuve complète les arrête avant service ;
 - Failed Deployment Recovery Time : aucun retour arrière ;
-- Deployment Rework Rate : 4 % (2 sur 55) [34 %] ; ne mesure plus les reprises (le script compte les passages de
+- Deployment Rework Rate : 0 % (0 sur 63) [35 %] ; ne mesure plus les reprises (le script compte les passages de
   `tests.yml`, qui ne tourne plus sur une PR).
 
 **Ce que ces chiffres changent.** Le délai est bon (médiane 12 min) ; le coût est dans les preuves complètes rouges
-après fusion, toutes venues des tests, jamais du produit : neuf PR de réparation en une semaine, chacune une preuve de
+après fusion, toutes venues des tests, jamais du produit : onze PR de réparation en une semaine, chacune une preuve de
 plus (environ 65 min). Deux causes reviennent : la portée des services (`tests/service_modules.json`, #1665, #1681) et
-le budget de poids de la page d'actif (#1668, #1684), deux tests que le plan local ne joue pas quand le fichier qui les
+le budget de poids de la page d'actif (#1668, #1684, #1690), deux tests que le plan local ne joue pas quand le fichier qui les
 fait bouger change. Le changement à faire : que `local_tests.py` les tire dès qu'un module servi ou un fichier de
-`web/` change. Chiffre qui le jugera : les PR de réparation par semaine (9 cette semaine), et les minutes par jour d'ici
-la fin du mois. Proposé le 2026-12-09, pas encore en vigueur : que `local_tests.py` refuse une branche qui ne contient pas `main`,
-cause des refus à la fusion (#1682, un garde-fou, attend les mots de Vincent).
+`web/` change. Chiffre qui le jugera : les PR de réparation par semaine (11 cette semaine), et les minutes par jour d'ici
+la fin du mois. En vigueur depuis le 2026-12-09 : `local_tests.py` refuse, en quelques secondes, une branche qui ne
+contient pas `main` (#1682).
 
 ## 3 · Pourquoi cette étape
 
@@ -166,7 +181,7 @@ où chaque phase commence.
 | # | Sujet | Qui décide | État |
 |---|---|---|---|
 | 0 | **Construire la direction C** (§1). D'abord : O56 à O58 ; le moteur Break/Bounce sur les fondations gardées (mesure théorique, coûts, registre) ; la passe à chaque clôture de 4 heures ; Market Intelligence câblée (lot 1). En parallèle : les maquettes de la Home sur quatre journées réelles du prototype (normale, riche, sans Ready, peu de Watching), avec les hypothèses visibles en même temps, puis Markets et l'Admin (registre des hypothèses). Puis l'implémentation des écrans validés, Testnet, Mainnet. **Estimation** : la sortie publique deux à trois semaines après la reprise. **Chemin critique** : le moteur Break/Bounce et la validation des maquettes de la Home | maquettes et retrait des surfaces : Vincent ; le reste autonome | Moteur et maquettes |
-| 0a | **Home et watchlist (chantier 90)** : lots 1 à 5 livrés, `5f5365e9` servi le 2026-12-09. Reste : une source pour l'open interest d'août à novembre 2026 (Vincent : « on pourra se pencher dessus plus tard »), puis chaque mois publié par Ironflow ; limites dites : le badge du dex masqué à côté d'un chiffre large dans les cartes Markets, la tablette à 768 px en mise en page de téléphone | autonome ; la source d'août à novembre, gratuite et sans compte | Livré ; un reste |
+| 0a | **Home et watchlist (chantier 90)** : clos, `467ca3f0` servi le 2026-12-10 (lots 1 à 5, le Total sans trou, août à mi-novembre). Reste : du 18 au 30 novembre 2026, à combler par le novembre d'Ironflow (vers mars 2027), les lignes de sources du ⓘ mises à jour avec ; limites dites : le badge du dex masqué à côté d'un chiffre large dans les cartes Markets, la tablette à 768 px en mise en page de téléphone, le lien « Hydromancer » du ⓘ stylé comme du texte | autonome | Clos ; un reste daté |
 | 0b | **Page d'actif (chantier 88)** : livrée, `943ee165` servi le 2026-12-08. Reste : la tuile Liquidations (attend une source gratuite) ; nettoyer le code mort de l'ancienne liste de la barre (`lineNow`, `oiList`, `.apc`) | autonome | Livré ; deux restes |
 | 0c | **Badges combinés sans contradiction** (Vincent, 2026-12-08 : « le genre de combinaison badge qu'il faudrait arriver à reporter sur toutes les combinaisons d'indicateurs ») : la règle de C19 (un mot ne contredit aucune tuile) portée à chaque badge combiné, et aux mots « Short covering » encore employés par les idées (`condition_words`) | cadrage puis maquettes : Vincent | À cadrer |
 | 1 | **Livrer vite sans perdre la preuve** (Vincent, 2026-11-30 ; discovery `openinterests-reviews/79`, aucune machine louée) : la preuve complète répartie sur 11 machines GitHub (#1586 : 9 à 14 min au lieu de 23, 64 à 68 min facturées au lieu de 60, chaque test requis vérifié joué) ; une chaîne de livraison (`scripts/deliver.py`) ; la bascule Mainnet sans retrait du site (#1589, dossier 80) ; la veille quotidienne des dérives (tâche planifiée, 7 h Paris). Reste : le premier résultat d'une PR (9 à 18 min, complet 27 à 40) | le parallélisme des tests de PR (Vincent, au vu des mesures) | Lot 1 livré |
@@ -179,7 +194,7 @@ où chaque phase commence.
 | 8 | **Correctifs du produit en un lot** (lot C) et **preuves en usage réel** (lot D) | autonome, une validation d'écrans | À faire |
 | 9 | **Mentions légales et MiCA** | Vincent | Ouvert |
 
-**Ouverts sur GitHub** : #1682 (`local_tests.py` refuse une branche en retard sur `main` : un garde-fou, ses mots sur la tête `621f243b`) ; #1505 (budget de lectures, `tests` rouge).
+**Ouverts sur GitHub** : #1505 (budget de lectures, `tests` rouge).
 
 ## 5 · Qui agit
 
