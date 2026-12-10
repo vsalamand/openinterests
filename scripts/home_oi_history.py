@@ -26,8 +26,10 @@ hydromancer.xyz; no key; pinned at `HYDRO_REV`, the copy being re-edited and its
 every dex at five blocks (`SNAPSHOTS`), and every fill of every dex, both sides. A market's open interest is the sum of
 its positions' sizes, longs and shorts (Ironflow's and Hyperliquid's); a fill moves it by `oi_change`. Each hour is
 rebuilt from the latest snapshot before it, its fills since the snapshot's block added (`rebuild`); the hours before the
-first block, from it backward. Every market priced as Ironflow's HIP-3 markets (`Prices`). Only the columns needed are
-read from each day's file (duckdb, ranged reads), and their sums per market and four hours kept under `--hydro-cache`.
+first block, from it backward. Every market priced as Ironflow's HIP-3 markets (`Prices`). Nothing raw is downloaded
+or kept (Vincent, 2026-12-10: no 15 GB on the Mac): duckdb reads each file's needed columns by ranged reads, in memory,
+and only their sums are kept under `--hydro-cache`, a few MB: each snapshot's per market, each day's per market and
+four hours.
 `--check` writes nothing and prints the proofs: each snapshot rebuilt from the one before it, and 2026-07-31's hours
 rebuilt backward from the first snapshot against Ironflow's rows.
 
@@ -321,30 +323,31 @@ def moves(first: str, last: str, cache: Path) -> dict:
     return out
 
 
-def snapshot_file(day: str, cache: Path) -> Path:
-    path = cache / HYDRO_REV / "snapshots" / f"positions_{day}.parquet"
+def _snapshot(day: str, cache: Path) -> list:
+    """`[(coin, contracts, notional)]` of a snapshot, its positions summed per market (longs and shorts), read once
+    from its file's columns then kept."""
+    path = cache / HYDRO_REV / "snapshots" / f"{day}.csv"
     if not path.exists():
+        url = f"{HYDRO}/resolve/{HYDRO_REV}/snapshots/positions_{day}.parquet"
+        got = _duck(f"SELECT market, CAST(sum(abs(CAST(size AS DECIMAL(20, 10)))) AS VARCHAR), "
+                    f"CAST(sum(abs(notional)) AS VARCHAR) FROM read_parquet('{url}') GROUP BY market ORDER BY market")
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".part")
-        tmp.write_bytes(_get(f"{HYDRO}/resolve/{HYDRO_REV}/snapshots/positions_{day}.parquet", timeout=300))
+        with open(tmp, "w", newline="") as f:
+            csv.writer(f).writerows(got)
         tmp.rename(path)
-    return path
+    with open(path, newline="") as f:
+        return [(m, Decimal(n), float(usd)) for m, n, usd in csv.reader(f)]
 
 
 def snapshot(day: str, cache: Path) -> dict:
     """`{coin: contracts}` of a snapshot: its positions' sizes summed, longs and shorts."""
-    path = snapshot_file(day, cache)
-    got = _duck(f"SELECT market, CAST(sum(abs(CAST(size AS DECIMAL(20, 10)))) AS VARCHAR) "
-                f"FROM read_parquet('{path}') GROUP BY market")
-    return {m: Decimal(s) for m, s in got}
+    return {m: n for m, n, _usd in _snapshot(day, cache)}
 
 
 def marks(day: str, cache: Path) -> dict:
     """`{coin: price}` at a snapshot: its positions' notional over their size (`--check` only)."""
-    path = snapshot_file(day, cache)
-    got = _duck(f"SELECT market, sum(abs(notional)) / sum(abs(size)) FROM read_parquet('{path}') "
-                f"WHERE size <> 0 GROUP BY market")
-    return {m: float(p) for m, p in got}
+    return {m: usd / float(n) for m, n, usd in _snapshot(day, cache) if n}
 
 
 def rebuild(snaps: dict, moved: dict, hours: list) -> dict:
