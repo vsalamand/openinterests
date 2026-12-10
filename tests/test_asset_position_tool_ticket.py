@@ -340,6 +340,10 @@ def test_a_change_of_timeframe_keeps_the_chart_s_zoom_and_the_tool_at_its_time(s
     C = "document.getElementById('oichart').oiChart"
     view = (f"(function(){{var c={C},d=c.oiSeries.data(),ts=c.timeScale();return [ts.options().barSpacing,"
             f"ts.logicalToCoordinate(d.length-1),c.oiTG?c.oiTG.x0:null,c.oiTfS];}})()")
+    #: THE TOOL'S ONE SCROLL APPLIED BEFORE THE FRAME IS READ (full proof 48421668580, 4 bars off on Linux): near the
+    #: right edge the tool scrolls the chart (`oiToolStart`), which the library applies at its next frame; Linux's
+    #: narrower labels cross that edge, the Mac's do not
+    p.evaluate("new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); })")
     bs, last, _x0, _tf = p.evaluate(view)
     t0 = p.evaluate(f"{TOOL}.t0")
     p.click('#oitf [data-tf="1h"]')
