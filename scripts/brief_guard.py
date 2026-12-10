@@ -110,15 +110,24 @@ def caused(prompt: str) -> bool:
 #: never guessed from words: a list of words let « sans capital » or « in order to » pass and refused a review of a
 #: guardrail script it did not name (Opus review of b44f9a3e). The hook reads that it is declared, not that it is true.
 #: Otherwise: the `relecteur` (Opus), briefed as an adversary.
+#: AND WHEN THE WORK IS BLOCKED, WHATEVER ITS SUBJECT (Vincent, 2026-12-10, a red full proof the session could not
+#: explain overnight: « c'est overkill quand c'est juste pour faire un truc que tu peux faire, mais si tu n'y arrives
+#: pas, on n'est plus dans l'overkill. On est juste dans le blocage »): a brief that DECLARES the block, « Blocage : » or
+#: « Blocked: », with what was tried, goes too — declared, not checked, like the column. An investigation only, never a
+#: reviewer: a review on Fable is not counted by `review_budget.py`, and a third review declared « Blocked » would
+#: escape its two passes (Opus review of abe0e329).
 FABLE_AGENTS = {"relecteur-adverse"}
+REVIEW_AGENTS = {"relecteur-adverse", "relecteur", "relecteur-routine"}
 COLUMN = re.compile(r"(?:^|[.;!?]\s+)[ \t>*_#-]*(?:colonne de vincent|vincent'?s column)\s*:\s*\S.{3,}",
                     re.I | re.M)
+BLOCK = re.compile(r"(?:^|[.;!?]\s+)[ \t>*_#-]*(?:blocage|blocked)\s*:\s*\S.{3,}", re.I | re.M)
 SAID_FABLE = ("Lancement refusé (Vincent, 2026-12-08 : « pour un petit sujet comme ça, y a pas besoin d'utiliser Fable, "
               "non ? C'est un peu overkill ») : Fable est réservé à la colonne de Vincent (capital, ordres, signature, "
               "clés, Mainnet, isolation des comptes, garde-fous). Si le sujet en est, le dire dans le brief : "
-              "« Colonne de Vincent : <ce qui est revu> ». Sinon, l'agent `relecteur` (Opus), consigné en adversaire. "
-              "/ Launch refused: Fable is for Vincent's column only; declare it (« Vincent's column: <what> ») or use "
-              "the `relecteur` agent (Opus) briefed as an adversary.")
+              "« Colonne de Vincent : <ce qui est revu> ». Un travail bloqué, quel que soit son sujet, une enquête (jamais "
+              "une revue) : « Blocage : <ce qui a été essayé> ». Sinon, l'agent `relecteur` (Opus), consigné en adversaire. "
+              "/ Launch refused: Fable is for Vincent's column only; declare it (« Vincent's column: <what> »), or, for an "
+              "investigation, never a review, a block (« Blocked: <what was tried> »), or use the `relecteur` agent (Opus) briefed as an adversary.")
 
 
 def refused_fable(tool_input: dict) -> "str | None":
@@ -127,7 +136,10 @@ def refused_fable(tool_input: dict) -> "str | None":
     on_fable = model == "fable" or (kind in FABLE_AGENTS and model in ("", "inherit"))
     if not on_fable:
         return None
-    return None if COLUMN.search(str(tool_input.get("prompt") or "")) else SAID_FABLE
+    prompt = str(tool_input.get("prompt") or "")
+    if COLUMN.search(prompt) or (kind not in REVIEW_AGENTS and BLOCK.search(prompt)):
+        return None
+    return SAID_FABLE
 
 
 def refused(tool_input: dict, asks=ASKS) -> "str | None":

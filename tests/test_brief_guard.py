@@ -270,6 +270,31 @@ def test_fable_on_a_declared_column_subject_goes(prompt):
     assert G.refused({"subagent_type": "relecteur", "model": "fable", "prompt": prompt}) is None
 
 
+#: A BLOCK DECLARED GOES TOO, WHATEVER THE SUBJECT (Vincent, 2026-12-10: « si tu n'y arrives pas, on n'est plus dans
+#: l'overkill. On est juste dans le blocage »): the brief the guard refused that night, with its block declared
+BLOCKED = ("Cause : what has been read so far is below; the cause of the failure itself is NOT established.\n"
+           "Blocage : a red full proof (run 48421668580), the session unable to reproduce it overnight in 15 local "
+           "runs.\nFind the deterministic cause of the intermittent chart test failure.")
+
+
+@pytest.mark.parametrize("launch", [
+    {"subagent_type": "general-purpose", "model": "fable", "prompt": BLOCKED},
+    {"subagent_type": "Explore", "model": "fable", "prompt": SMALL + "\nBlocked: two fixes, a new hole each time."},
+])
+def test_fable_on_a_declared_block_goes_whatever_its_subject(launch):
+    assert G.refused(launch) is None
+    #: the word alone, in passing, declares nothing
+    assert G.refused(dict(launch, prompt=SMALL + " The proof is blocked, see the log.")) is not None
+
+
+#: NEVER A REVIEW: Fable's reviews are not counted by `review_budget.py`, a third review declared « Blocked » would
+#: escape its two passes (Opus review of abe0e329)
+@pytest.mark.parametrize("kind,model", [("relecteur-adverse", ""), ("relecteur", "fable"), ("relecteur-routine", "fable")])
+def test_a_review_on_fable_is_never_opened_by_a_block(kind, model):
+    assert G.refused({"subagent_type": kind, "model": model,
+                      "prompt": SMALL + "\nBlocked: four review passes, a new hole each time."}) is not None
+
+
 def test_an_agent_not_on_fable_is_not_judged_on_its_subject():
     assert G.refused({"subagent_type": "relecteur", "prompt": SMALL}) is None
     assert G.refused({"subagent_type": "relecteur", "model": "opus", "prompt": SMALL}) is None
