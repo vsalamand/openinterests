@@ -351,6 +351,25 @@ def test_a_change_of_timeframe_keeps_the_chart_s_zoom_and_the_tool_at_its_time(s
     at = p.evaluate(f"(function(){{var c={C},d=c.oiSeries.data();for(var i=0;i<d.length;i++)"
                     f"if(d[i].time==={t0})return c.timeScale().logicalToCoordinate(i);return null;}})()")
     assert at is not None and abs(x0 - at) <= 1, (x0, at)
+    #: NOR AS A PANE'S MARKS CHANGE (Vincent, 2026-12-09, his third recording, 6 s without a gesture: « cet écran qui
+    #: saute là, de gauche à droite »): the library sizes the price scale on the marks in view, by steps of 2 px, every
+    #: pane under the chart sharing it; a CVD counted from the first candle in view changed its marks as the frame moved
+    #: one candle, the scale narrowed, the frame moved again, each time the CVD was read. Here a pane whose marks are
+    #: wide, then gone: as TradingView, the scale keeps the width it took, the candles never pushed sideways
+    axis = f"{C}.priceScale('right').width()"
+    p.evaluate(f"(function(){{var c={C};c.oiProbe=c.addSeries(LightweightCharts.LineSeries,{{}},1);"
+               f"var d=c.oiSeries.data();c.oiProbe.setData(d.map(function(k,i){{return {{time:k.time,value:1e6+i}};}}));}})()")
+    p.wait_for_timeout(300)
+    wide, at = p.evaluate(axis), p.evaluate(view)[1]
+    p.evaluate(f"(function(){{var c={C};c.removeSeries(c.oiProbe);c.removePane(1);}})()")
+    p.wait_for_timeout(300)
+    assert (p.evaluate(axis), round(p.evaluate(view)[1], 1)) == (wide, round(at, 1)), (wide, at, p.evaluate(axis))
+    #: AND THE NEXT UNIT'S CHART KEEPS IT (independent review of fb376559: the units' marks alike here, the carry unproven)
+    p.click('#oitf [data-tf="4h"]')
+    p.wait_for_function(f"(function(){{var c={C};return c&&c.oiTfS===14400&&c.oiSeries.data().length>20;}})()",
+                        timeout=10000)
+    p.wait_for_timeout(400)
+    assert p.evaluate(axis) == wide, (wide, p.evaluate(axis))
 
 
 @signed_scene
