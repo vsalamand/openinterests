@@ -73,10 +73,11 @@ UTC), puis `5c186771` (le Total sans trou, #1691, avec le correctif de test #169
 UTC, preuve complète 48502776058), puis **`467ca3f0`, servi depuis le 2026-12-10 à 10:55 UTC** (août à mi-novembre,
 #1694, preuve complète 48527614650 verte du premier coup), trading ouvert sous son GO ; les tâches arrêtées par les
 bascules réussissent au passage suivant, chacune analysée dans le registre. **Ce qu'a coûté le 2026-12-09** : 5 mises en
-service Mainnet (`29a9594f`, `83ac0b03`, `daa691e0`, `42d103df`, `5f5365e9`), 3 preuves
+service Mainnet (`29a9594f`, `83ac0b03`, `daa691e0`, `42d103df`, `5f5365e9`), 5 preuves
 complètes rouges, toutes venues des tests (portée des services, budget de poids de 12 octets, un test de captures sans
-navigateur), aucune du produit. Le 2026-12-10 : une preuve rouge (48500791226, un test de la page d'actif de #1689
-sous Linux, corrigé par #1693), aucune du produit.
+navigateur, puis le soir le budget de poids de la page d'actif de #1689, 48419345860, réparé par #1690, et un test de
+l'outil du graphique sous Linux, 48421668580, réparé le lendemain par #1693), aucune du produit. Le 2026-12-10 : une
+preuve rouge (48500791226, le même test de la page d'actif de #1689 sous Linux, corrigé par #1693), aucune du produit.
 
 **Lot 5 servi : l'open interest de la Home depuis le 20 mai 2023, gratuit** (Vincent, 2026-12-09 : « pas de nouveau
 compte, ni AWS […] Il faut une solution gratuite », puis sur l'écran : « Sinon, OK, c'est bon. ») : `5f5365e9` servi
@@ -193,7 +194,7 @@ où chaque phase commence.
 | 8 | **Correctifs du produit en un lot** (lot C) et **preuves en usage réel** (lot D) | autonome, une validation d'écrans | À faire |
 | 9 | **Mentions légales et MiCA** | Vincent | Ouvert |
 
-**Ouverts sur GitHub** : #1682 (`local_tests.py` refuse une branche en retard sur `main` : un garde-fou, ses mots sur la tête `621f243b`) ; #1505 (budget de lectures, `tests` rouge).
+**Ouverts sur GitHub** : #1505 (budget de lectures, `tests` rouge).
 
 ## 5 · Qui agit
 
