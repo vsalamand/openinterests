@@ -17,10 +17,11 @@ THE HOUR STILL OPEN: the fold's open hour (`series/oi/open.json`), its closes so
 `<root>/series/home/now.json`.
 
 BEFORE THE CAPTURE (lot 5, framing `90-home-watchlist/LOT5.md`): `HISTORY`, a versioned file of the same rows every
-four hours from 20 May 2023, summed from Ironflow's public dataset (CC BY-NC 4.0) by `scripts/home_oi_history.py`, the
-same definition (contracts x mark), the same families. Its rows before the capture's first hour only; a month Ironflow
-has not published has no row; a family it cannot sum is empty, served `None` (TradFi from HIP-3's start, 2025-10-13,
-until Ironflow's first HIP-3 row, 2026-04-29: `partial`; Total there the markets it has, Vincent's words of 2026-12-09).
+four hours from 20 May 2023, summed by `scripts/home_oi_history.py` from Ironflow's public dataset (CC BY-NC 4.0) and,
+over `HYDROMANCER`'s hours, rebuilt from Hydromancer's (CC BY 4.0: positions snapshots and every fill), the same
+definition (contracts x mark), the same families. Its rows before the capture's first hour only; hours neither has
+have no row; a family it cannot sum is empty, served `None` (TradFi from HIP-3's start, 2025-10-13, until Ironflow's
+first HIP-3 row, 2026-04-29: `partial`; Total there the markets it has, Vincent's words of 2026-12-09).
 
 SERVED (`window`): a period's points, read from these files only, the open hour always last; a gap longer than a day
 (and than four steps) a break, never a line drawn across it."""
@@ -44,6 +45,8 @@ WINDOWS = {"24H": (DAY, H), "7D": (7 * DAY, H), "30D": (30 * DAY, H), "90D": (90
            "180D": (180 * DAY, 4 * H), "1Y": (365 * DAY, DAY), "All": (None, None)}
 #: THE HISTORY BEFORE THE CAPTURE (`scripts/home_oi_history.py`), read at each call (a test points it elsewhere)
 HISTORY = Path(__file__).with_name("home_oi_history.csv")
+#: THE HISTORY'S HOURS FROM HYDROMANCER (2026-08-01 00:00 to 2026-11-17 20:00 UTC), Ironflow's before them
+HYDROMANCER = (1_785_542_400_000, 1_794_945_600_000)
 #: AT MOST THIS MANY HOURS SUMMED IN ONE RUN (a first run sums the fold's history a week at a time)
 KEEP_HOURS = 24 * 7
 #: A MARKET'S LAST ROWS READ FROM ITS FILE'S END, this many bytes first (rows are appended in time order)

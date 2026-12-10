@@ -12,8 +12,8 @@ rapides et puis repérer les assets intéressants. » Three blocks, in his order
   the same arithmetic as the chart's formatter: card and chart say the same figure at any width); the hover's tooltip
   (date and hour, the Total, then each line's share and dollars); the ⓘ its source and limits; the period in a menu,
   All by default, a period longer than the history greyed (« History since … »), the choice kept in the browser.
-  Read from the files the capture keeps (`market/home_oi.py`), Ironflow's history before it (lot 5), the line broken
-  across the months without data, the All period carried by the page.
+  Read from the files the capture keeps (`market/home_oi.py`), Ironflow's and Hydromancer's history before it (lot 5),
+  the line broken across the days without data, the All period carried by the page.
 - WATCHLIST (`watch_block`, the account's part): the assets starred, in their order, with Markets' figures on the
   watchlist's own period (kept with the list in the account): price, change, open interest $, OI % (contracts), funding
   %/h, Vol Perps and Vol Spot each with its change against the previous period in green or red under it (« — » without a
@@ -172,8 +172,12 @@ def _day(ms: int, year: bool = True) -> str:
 
 
 def _span(start: int, end: int) -> str:
-    """« 1 Aug to 30 Nov 2026 », « 13 Oct 2025 to 29 Apr 2026 »: the first day's year only when it differs."""
-    return f"{_day(start, year=_day(start)[-4:] != _day(end)[-4:])} to {_day(end)}"
+    """« 1 Aug to 30 Nov 2026 », « 13 Oct 2025 to 29 Apr 2026 », « 18 to 30 Nov 2026 »: the first day's year only when
+    it differs, its month only when it differs."""
+    first, last = _day(start), _day(end)
+    if first.split(" ", 1)[1] == last.split(" ", 1)[1]:
+        return f"{first.split(' ', 1)[0]} to {last}"
+    return f"{_day(start, year=first[-4:] != last[-4:])} to {last}"
 
 
 def _gap(win: dict) -> "tuple | None":
@@ -187,18 +191,25 @@ def _gap(win: dict) -> "tuple | None":
 
 def info_pop(win: dict) -> str:
     """THE ⓘ: the source and the limits, the history's first day last; with the history before the capture (lot 5),
-    its source, the days without data, the days without HIP-3 and the days its Total is Crypto alone."""
-    since = [f"History since {_day(win['first'])}."] if win and win.get("first") else []
+    its sources (Hydromancer's credited with a link to it, its licence's term), the days without data, the days without
+    HIP-3 and the days its Total is Crypto alone."""
+    def para(x: str) -> str:
+        return f"<p>{h(x)}</p>"
+    since = [para(f"History since {_day(win['first'])}.")] if win and win.get("first") else []
     if win and win.get("history"):
-        since.append(f"Until {_day(win['history'][0])}: Ironflow (CC BY-NC 4.0), every 4 hours.")
+        last, (hydro, hydro_end) = win["history"][0], home_oi.HYDROMANCER
+        since.append(para(f"Until {_day(min(last, hydro - home_oi.DAY))}: Ironflow (CC BY-NC 4.0), every 4 hours."))
+        if last >= hydro:
+            since.append(f'<p>{h(_span(hydro, min(last, hydro_end)))}: <a href="https://hydromancer.xyz" target="_blank" '
+                         f'rel="noopener noreferrer">Hydromancer</a> (CC BY 4.0), every 4 hours.</p>')
     if win and win.get("same"):
-        since.append(f"Before {_day(win['same'])}: Total = Crypto.")
+        since.append(para(f"Before {_day(win['same'])}: Total = Crypto."))
     if win and win.get("partial"):
-        since.append(f"No TradFi {_span(*win['partial'])}: missing from the source, Total without it.")
+        since.append(para(f"No TradFi {_span(*win['partial'])}: missing from the source, Total without it."))
     gap = _gap(win)
     if gap:
-        since.append(f"No data {_span(*gap)}.")
-    text = "".join(f"<b>{h(t)}</b>" if t else f"<p>{h(p)}</p>" for t, p in INFO) + "".join(f"<p>{h(x)}</p>" for x in since)
+        since.append(para(f"No data {_span(*gap)}."))
+    text = "".join(f"<b>{h(t)}</b>" if t else f"<p>{h(p)}</p>" for t, p in INFO) + "".join(since)
     return (f'<button type="button" class="hinfo" aria-label="About open interest" aria-expanded="false">{ui.ICON_INFO}'
             f'</button><div class="hpop" role="note" hidden>{text}</div>')
 

@@ -111,6 +111,19 @@ def test_the_i_says_the_source_and_the_limits_never_on_the_page_itself():
     assert "perp markets only" not in _text(html.replace(pop, ""))
 
 
+def test_the_i_credits_hydromancer_with_a_link_over_the_hours_it_gives():
+    """Lot 5, August to 17 November 2026 from Hydromancer (CC BY 4.0: credit and a link); the history ending there, the
+    days without data are those until the capture."""
+    from datetime import datetime, timezone
+    from openinterests.market import home_oi
+    capture = int(datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    win = {"first": 1_684_555_200_000, "history": [home_oi.HYDROMANCER[1], capture]}
+    pop = home_page.info_pop(win)
+    assert pop.endswith("<p>History since 20 May 2023.</p><p>Until 31 Jul 2026: Ironflow (CC BY-NC 4.0), every 4 hours.</p>"
+                        '<p>1 Aug to 17 Nov 2026: <a href="https://hydromancer.xyz" target="_blank" rel="noopener '
+                        'noreferrer">Hydromancer</a> (CC BY 4.0), every 4 hours.</p><p>No data 18 to 30 Nov 2026.</p></div>'), pop
+
+
 def test_nothing_kept_yet_the_cards_say_a_dash_and_the_chart_is_empty():
     html = S.page("none")
     assert re.findall(r'data-s="\w+">.*?<b>(.*?)</b>', html) == ["—"] * 4
