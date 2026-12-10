@@ -60,6 +60,9 @@ routine pendant l'itération. Codex ne relit pas. (La même règle, pour tout ha
   « Colonne de Vincent : <ce qui est revu> », sinon le hook refuse (`scripts/brief_guard.py`). Une revue adverse
   demandée hors de cette colonne : l'agent `relecteur` (Opus), consigné en adversaire (Vincent, 2026-12-08 :
   « C'est un peu overkill »).
+  Un travail bloqué, quel que soit son sujet, va à Fable sans attendre : un agent à contexte neuf d'abord, puis Fable
+  s'il ne trouve pas, son brief disant « Blocage : <ce qui a été essayé> » (Vincent, 2026-12-10 : « si tu n'y arrives
+  pas, on n'est plus dans l'overkill. On est juste dans le blocage »).
   Deux passes au plus ; un constat qui revient au même endroit renvoie au cadrage avant toute correction.
 - Skill `verification-contradictoire` avant de présenter.
 - Ce qu'exécute Testnet : les mutations ciblées du défaut tuées — `scripts/mutate_execution.py --check` vérifie
