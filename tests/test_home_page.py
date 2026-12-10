@@ -106,8 +106,8 @@ def test_the_i_says_the_source_and_the_limits_never_on_the_page_itself():
     #: THE HISTORY BEFORE THE CAPTURE (lot 5, the scenes' history cut at 2026-07-31 20:00): its first day, its source,
     #: the days its Total is Crypto alone, the days without HIP-3, the days without data before the capture
     assert pop.endswith("<p>History since 20 May 2023.</p><p>Until 31 Jul 2026: Ironflow (CC BY-NC 4.0), every 4 hours.</p>"
-                        "<p>Before 13 Oct 2025: Total = Crypto.</p><p>No Total or TradFi 13 Oct 2025 to 29 Apr 2026: missing "
-                        "from the source.</p><p>No data 1 Aug to 30 Nov 2026.</p>"), pop
+                        "<p>Before 13 Oct 2025: Total = Crypto.</p><p>No TradFi 13 Oct 2025 to 29 Apr 2026: missing from the "
+                        "source, Total without it.</p><p>No data 1 Aug to 30 Nov 2026.</p>"), pop
     assert "perp markets only" not in _text(html.replace(pop, ""))
 
 

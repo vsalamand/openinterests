@@ -16,8 +16,9 @@ Run on the Mac, never on a machine: pyarrow is not a dependency of the project. 
 - Families: the Home's own rule (`home_oi.families`) on Hyperliquid's categories of today (`capture.categories`): a
   first-dex market no longer listed counts in Crypto, a HIP-3 market without a family in Total only.
 - HIP-3 UNREAD: Ironflow has no HIP-3 row before 2026-04-29 20:00, while HIP-3 markets trade since 2025-10-13
-  (`HIP3_FROM`). An hour after `HIP3_FROM` without any HIP-3 row leaves Total and TradFi empty (unknown, never 0 and
-  never the first dex alone); Crypto and BTC kept (HIP-3's crypto markets under 1 % of Crypto on 2026-04-29).
+  (`HIP3_FROM`). An hour after `HIP3_FROM` without any HIP-3 row leaves TradFi empty (unknown, never 0); Total is the
+  sum of every market Ironflow knows that hour, the first dex (Vincent, 2026-12-09: « tu fais le total du reste »);
+  Crypto and BTC kept (HIP-3's crypto markets under 1 % of Crypto on 2026-04-29).
 - Rerunnable: only the hours after the file's last row are written; a month Ironflow publishes later only appends rows.
   A month with no file gives no row: the Home's line breaks there (a gap stays a gap).
 
@@ -48,7 +49,7 @@ HEADER = "hour," + ",".join(home_oi.FAMILIES)
 #: HIP-3'S FIRST MARKET ON HYPERLIQUID: `xyz:XYZ100`'s first daily candle, 2025-10-13 00:00 UTC (read 2026-12-09)
 HIP3_FROM = int(datetime(2025, 10, 13, tzinfo=timezone.utc).timestamp() * 1000)
 #: THE FAMILIES UNKNOWN IN AN HOUR WITHOUT HIP-3 DATA AFTER `HIP3_FROM`
-UNREAD = ("Total", "TradFi")
+UNREAD = ("TradFi",)
 
 
 def _get(url: str, timeout: float = 60) -> bytes:
