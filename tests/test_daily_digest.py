@@ -21,8 +21,8 @@ PRS = [{"number": 1547, "headRefName": "integration/ci-budget", "mergedAt": "202
        {"number": 1549, "headRefName": "fix/y", "mergedAt": "2026-11-27T08:00:00Z", "body": "**Result.** Today's."}]
 
 
-def _run(name, branch, at, *minutes):
-    return {"name": name, "head_branch": branch, "created_at": at,
+def _run(name, branch, at, *minutes, event="workflow_dispatch", done=True):
+    return {"name": name, "head_branch": branch, "created_at": at, "event": event, "done": done,
             "jobs": [{"min": m, "started_at": at} for m in minutes]}
 
 
@@ -90,8 +90,8 @@ def test_a_red_weekly_full_proof_is_said_at_the_session_s_start(monkeypatch):
 
 def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypatch):
     """Framing 91, lot 3: run 47008432729 (2026-12-03) was said red at every session's start after twenty green full
-    proofs on main had played every test again. A full proof that passed after it, whatever started it, supersedes it;
-    a later red one does not."""
+    proofs on main had played every test again. A full proof that passed after it on its commit or a descendant,
+    whatever started it, supersedes it; a later red one does not."""
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
     red = {"databaseId": 47008432729, "status": "completed", "conclusion": "failure", "headSha": "07" * 20,
            "createdAt": "2026-12-03T01:04:10Z", "event": "schedule"}
@@ -100,8 +100,41 @@ def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypa
 
     def answering(runs):
         return lambda cmd, **kw: Got(json.dumps(runs if "browser-nightly.yml" in cmd else PRS))
+    monkeypatch.setattr(D, "descends", lambda proven, red_sha: True)
     assert "Weekly full proof" not in D.said(dt.date(2026, 12, 11), answering([later, red]))
     assert "run 47008432729" in D.said(dt.date(2026, 12, 11), answering([dict(later, conclusion="failure"), red]))
+
+
+def test_a_red_weekly_proof_stays_said_until_its_commit_or_a_descendant_is_proven(monkeypatch):
+    """Review of c0242f11: `deliver.py --sha` proves any commit of main, an older one included. A green proof silences
+    the red only when the commit it proved (its title's) holds the red's commit."""
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    red = {"databaseId": 501, "status": "completed", "conclusion": "failure", "headSha": "07" * 20,
+           "createdAt": "2026-12-07T03:00:00Z", "event": "schedule", "displayTitle": "browser-nightly"}
+    older = {"databaseId": 502, "status": "completed", "conclusion": "success", "headSha": "99" * 20,
+             "createdAt": "2026-12-08T10:00:00Z", "event": "workflow_dispatch",
+             "displayTitle": "browser-nightly " + "05" * 20}
+    asked = []
+    monkeypatch.setattr(D, "descends", lambda proven, red_sha: asked.append((proven, red_sha)) or proven == "08" * 20)
+    run = lambda runs: lambda cmd, **kw: Got(json.dumps(runs if "browser-nightly.yml" in cmd else PRS))  # noqa: E731
+    assert "run 501" in D.said(dt.date(2026, 12, 11), run([older, red]))
+    assert asked == [("05" * 20, "07" * 20)]
+    newer = dict(older, displayTitle="browser-nightly " + "08" * 20)
+    assert "Weekly full proof" not in D.said(dt.date(2026, 12, 11), run([newer, red]))
+
+
+def test_a_pr_counts_its_dispatched_proof_never_the_weekly_run_on_the_same_commit():
+    """Review of c0242f11: the Monday run on main carries main's head too; it counts in the day, never for a PR."""
+    runs = dict(RUNS, **{"5": _run(f"browser-nightly {MERGE}", "main", "2026-11-26T23:30:00Z", 60, event="schedule")})
+    out = D.digest(PRS, runs, [DAY])
+    assert "#1548 — (no Result line) — 71 min billed (its full proof)" in out
+    assert "Actions on 2026-11-26: 146 min billed — browser-nightly 2 runs 131 min" in out
+
+
+def test_runs_the_counter_has_not_read_yet_are_said_never_counted_as_nothing():
+    """Review of c0242f11: the session's short read (12 s) keeps a run it could not read with no job; it is said."""
+    runs = dict(RUNS, **{"6": _run("browser-nightly " + "ef" * 20, "main", "2026-11-26T23:50:00Z", done=False)})
+    assert "Actions on 2026-11-26: 86 min billed, 1 run not read yet — browser-nightly" in D.digest(PRS, runs, [DAY])
 
 
 def test_github_unread_is_said_never_an_empty_day(monkeypatch, capsys):

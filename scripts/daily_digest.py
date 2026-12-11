@@ -52,8 +52,11 @@ def minutes(pr: dict, runs: dict) -> tuple:
     `scripts/deliver.py` dispatched on its merge commit (a run on main named `browser-nightly <sha>`)."""
     branch, merge = pr.get("headRefName") or "", (pr.get("mergeCommit") or {}).get("oid") or ""
     own = actions_minutes.pr_minutes(branch, runs) if branch else 0
-    proof = sum(j["min"] for r in runs.values() if merge and str(r.get("name", "")).startswith("browser-nightly")
-                and str(r.get("name", "")).endswith(merge) for j in r.get("jobs") or ())
+    #: ONLY deliver.py's DISPATCH (review of c0242f11): the Monday run on main carries main's head too, and counts in the
+    #: day's total alone
+    proof = sum(j["min"] for r in runs.values() if merge and r.get("event") == "workflow_dispatch"
+                and str(r.get("name", "")).startswith("browser-nightly") and str(r.get("name", "")).endswith(merge)
+                for j in r.get("jobs") or ())
     return own + proof, proof
 
 
@@ -66,10 +69,14 @@ def spent(runs: dict, day: dt.date) -> str:
         if jobs:
             n, m = by.get(str(r.get("name") or "?").split(" ")[0], (0, 0))
             by[str(r.get("name") or "?").split(" ")[0]] = (n + 1, m + sum(j["min"] for j in jobs))
+    #: A RUN THE COUNTER HAS NOT READ WHOLE (review of c0242f11: the session's short read keeps one it could not read
+    #: with no job, `done` false): said, never counted as nothing
+    unread = sum(1 for r in runs.values() if not r.get("done") and str(r.get("created_at") or "")[:10] == str(day))
+    late = f", {unread} run{'s' if unread > 1 else ''} not read yet" if unread else ""
     if not by:
-        return "nothing billed"
+        return "nothing billed" + late
     parts = sorted(by.items(), key=lambda kv: (-kv[1][1], kv[0]))
-    return (f"{sum(m for _n, m in by.values())} min billed — "
+    return (f"{sum(m for _n, m in by.values())} min billed{late} — "
             + ", ".join(f"{w} {n} run{'s' if n > 1 else ''} {m} min" for w, (n, m) in parts))
 
 
@@ -88,14 +95,35 @@ def digest(prs: list, runs: dict, days: list) -> str:
     return "\n".join(out)
 
 
+SHA = re.compile(r"\b([0-9a-f]{40})$")
+
+
+def proven(run: dict) -> str:
+    """The commit a full proof proved: the one its title names (`browser-nightly <sha>`, deliver.py's), else its head."""
+    m = SHA.search(str(run.get("displayTitle") or ""))
+    return m.group(1) if m else str(run.get("headSha") or "")
+
+
+def descends(commit: str, red: str) -> bool:
+    """`commit` is `red` or a descendant of it, and on origin/main; unknown (an object missing here), False: the red
+    stays said."""
+    root = str(Path(__file__).resolve().parents[1])
+    ok = lambda a, b: subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", a, b],  # noqa: E731
+                                     capture_output=True, timeout=5).returncode == 0
+    return bool(SHA.fullmatch(commit) and SHA.fullmatch(red)) and ok(red, commit) and ok(commit, "origin/main")
+
+
 def weekly(run=None, timeout: float = 5) -> str:
     """THE WEEKLY NET, SAID WHEN RED (framing 89-livraison-continue, Vincent 2026-12-08: « un rouge se corrige en
     priorité et se dit dans le résumé du jour »): the last scheduled run of `browser-nightly.yml` on main, one line when
     it ended other than a success; nothing when green or still running; unread, said so. A FULL PROOF THAT PASSED AFTER
-    IT, whatever started it, played every test again: the red is no longer said (framing 91, lot 3: run 47008432729 of
-    2026-12-03 was said at every session's start after twenty green full proofs on main)."""
+    IT ON ITS COMMIT OR A DESCENDANT OF IT (`descends`; the commit its title names, else its head), whatever started it,
+    played every test again: the red is no longer said (framing 91, lot 3: run 47008432729 of 2026-12-03 was said at
+    every session's start after twenty green full proofs on main; review of c0242f11: `deliver.py --sha` proves older
+    commits of main too)."""
     got = (run or subprocess.run)(["gh", "run", "list", "--workflow", "browser-nightly.yml", "--branch", "main",
-                                   "--limit", "40", "--json", "databaseId,status,conclusion,headSha,createdAt,event"],
+                                   "--limit", "40", "--json",
+                                   "databaseId,status,conclusion,headSha,createdAt,event,displayTitle"],
                                   capture_output=True, text=True, timeout=timeout)
     if got.returncode != 0:
         return f"Weekly full proof: not read ({(got.stderr or 'gh failed').strip()[:120]})."
@@ -104,7 +132,8 @@ def weekly(run=None, timeout: float = 5) -> str:
     if not runs or runs[0].get("status") != "completed" or runs[0].get("conclusion") == "success":
         return ""
     r = runs[0]
-    if any(x.get("conclusion") == "success" and (x.get("createdAt") or "") > (r.get("createdAt") or "") for x in every):
+    if any(x.get("conclusion") == "success" and (x.get("createdAt") or "") > (r.get("createdAt") or "")
+           and descends(proven(x), str(r.get("headSha") or "")) for x in every):
         return ""
     return (f"Weekly full proof RED, fix it first: run {r.get('databaseId')} on {str(r.get('headSha'))[:8]} "
             f"({r.get('createdAt', '')[:10]}, {r.get('conclusion')}): `gh run view {r.get('databaseId')} --log-failed`.")
