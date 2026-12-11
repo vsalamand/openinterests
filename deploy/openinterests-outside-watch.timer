@@ -1,0 +1,12 @@
+[Unit]
+# Every 5 minutes at one minute thirty past the grid (:01:30, :06:30, …): off the capture (:02), the spot collector
+# (:03:30), the heartbeat (:04) and the 4h closes. Two failed passes, ten minutes, make an alert.
+Description=OpenInterests - Mainnet seen from outside, every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:01/5:30 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

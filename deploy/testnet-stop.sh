@@ -12,7 +12,7 @@
 #
 # WHAT STOPS: every Testnet unit `deploy/` describes — services, timers, path units —, timers and paths first, so that
 # nothing starts a run once its service is stopped. WHAT STAYS: the machine's heartbeat, the alert template, the admin
-# (on the tunnel only, never public), and every `openinterests-mainnet-*` unit, never named here. Its data, settings and
+# (on the tunnel only, never public), the watch of Mainnet from outside (`openinterests-outside-watch`), and every `openinterests-mainnet-*` unit, never named here. Its data, settings and
 # code are kept: `restore` puts back exactly what was active and enabled.
 set -euo pipefail
 
@@ -40,6 +40,7 @@ units() {
       name=$(basename "$f")
       case "$name" in
         openinterests-mainnet-*|openinterests-heartbeat.*|openinterests-alert@*|openinterests-admin.*) continue ;;
+        openinterests-outside-watch.*) continue ;;    # it watches Mainnet from this machine, not Testnet
       esac
       echo "$name"
     done
