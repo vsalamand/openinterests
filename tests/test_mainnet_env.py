@@ -95,7 +95,8 @@ def test_ports_plus_1000_the_signer_waits_for_trading_and_the_facts_pass_moves_t
     assert "--port 9791" in signer and "ConditionPathExists=/etc/openinterests-mainnet/trading.env" in signer
     assert "EnvironmentFile=-/etc/openinterests-mainnet/trading.env" in signer
     assert "OnCalendar=*-*-* *:50:00 UTC" in r["openinterests-mainnet-markets-facts.timer"]
-    assert "ExecStartPost" not in r["openinterests-mainnet-strategies-scan.service"]
+    #: NO BUILDER « SCAN NOW » ON MAINNET (framing 91, lot 4): the Builder is out of the interface
+    assert not [n for n in r if "strategies-scan" in n]
     for u in ("approval", "strategy-editor", "dashboard", "signer"):
         assert "EnvironmentFile=/etc/openinterests-mainnet/mainnet.env" in r[f"openinterests-mainnet-{u}.service"]
 
@@ -262,8 +263,9 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
                                                   "ReadWritePaths="))], lines
     assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
-    #: THIRTEEN SINCE THE BREAK / BOUNCE ENGINE'S PASS AND ITS ADMIN (2026-12-01)
-    assert len(failing) == 13 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    #: THIRTEEN SINCE THE BREAK / BOUNCE ENGINE'S PASS AND ITS ADMIN (2026-12-01), TWELVE SINCE THE BUILDER'S SCAN LEFT
+    #: (framing 91, lot 4)
+    assert len(failing) == 12and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -879,7 +881,7 @@ def test_prepare_builds_the_frozen_release_and_changes_nothing_that_runs(box):
     done = box.run("prepare", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
     rel = box.path / "srv" / "releases" / SHA
-    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 23
+    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 21
     assert f"ok       settings: session, no trader; app {APP}, signer {SIGNER}; network mainnet, no trading" in done.stdout
     assert "ok       trading: off" in done.stdout and "ok       memory: 400 MiB" in done.stdout
     assert box.changes() == [] and box.mainnet_units() == []
@@ -942,10 +944,10 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert box.run("prepare", SHA).returncode == 0
     done = box.run("apply", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert len(box.mainnet_units()) == 23
+    assert len(box.mainnet_units()) == 21
     calls = box.changes()
     assert [c for c in calls if c.startswith("useradd --system --user-group")]
-    for u in ("approval.service", "dashboard.service", "paper.timer", "markets-facts.timer", "strategies-scan.path"):
+    for u in ("approval.service", "dashboard.service", "paper.timer", "markets-facts.timer", "spot-trades.timer"):
         assert f"systemctl enable --now openinterests-mainnet-{u}" in calls
     assert "systemctl enable openinterests-mainnet-signer.service" in calls
     assert not [c for c in calls if "--now openinterests-mainnet-signer" in c or "start openinterests-mainnet-signer" in c]
@@ -1074,7 +1076,7 @@ def test_rollback_stops_the_jobs_their_triggers_started_before_removing_anything
     (box.path / "state" / "openinterests-mainnet-markets-facts.service").write_text("active")
     stuck = box.run("rollback", FAKE_STUCK="openinterests-mainnet-markets-facts.service")
     assert stuck.returncode == 1 and "markets-facts.service did not stop" in stuck.stderr
-    assert len(box.mainnet_units()) == 23 and (box.path / "srv" / "current").exists()
+    assert len(box.mainnet_units()) == 21 and (box.path / "srv" / "current").exists()
     done = box.run("rollback")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "systemctl stop openinterests-mainnet-markets-facts.service" in box.calls()
@@ -1672,7 +1674,7 @@ def test_replace_without_a_proof_record_is_refused_and_the_served_release_stays(
     done = box.run("replace", SHA2)
     assert done.returncode == 1 and "no proof" in done.stderr and f"{SHA[:8]}" in done.stderr, done.stdout + done.stderr
     assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))], box.changes()
-    assert _units_state(box) == before and len(box.mainnet_units()) == 23
+    assert _units_state(box) == before and len(box.mainnet_units()) == 21
     assert box.run("check").returncode == 0
 
 
@@ -1699,7 +1701,7 @@ def test_replace_with_its_record_serves_the_new_release(box):
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"replaced: {SHA[:8]} → {SHA2[:8]}" in done.stdout
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
-    assert len(box.mainnet_units()) == 23 and box.run("check").returncode == 0
+    assert len(box.mainnet_units()) == 21 and box.run("check").returncode == 0
     calls = box.changes()
     #: IN PLACE (dossier 80): stopped, then started on the new release — never disabled nor its site removed
     assert calls.index("systemctl stop openinterests-mainnet-approval.service") \
@@ -1722,7 +1724,7 @@ def test_replace_whose_new_release_fails_once_applied_serves_the_old_one_again(b
     done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
     assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
-    assert len(box.mainnet_units()) == 23 and box.run("check").returncode == 0
+    assert len(box.mainnet_units()) == 21 and box.run("check").returncode == 0
 
 
 def test_replace_says_mainnet_is_no_longer_served_when_the_old_release_does_not_come_back(box):
@@ -2005,6 +2007,28 @@ def test_check_refuses_a_unit_that_is_not_the_served_release_s(box):
     assert done.returncode == 1 and "openinterests-mainnet-approval.service" in done.stdout, done.stdout
 
 
+def test_the_next_switch_disables_stops_and_removes_the_builder_scan_a_former_release_installed(box):
+    """Framing 91, lot 4: the Builder's « Scan now » leaves Mainnet's units. A release served before it installed
+    `openinterests-mainnet-strategies-scan.path` and `.service`, the path active: the switch to a release that does
+    not carry them disables and stops each, clears its failed state and removes its file; nothing starts them again."""
+    _served_a(box)
+    units, state = box.path / "systemd", box.path / "state"
+    for u in ("strategies-scan.path", "strategies-scan.service"):
+        #: A'S OWN, AS A RELEASE BEFORE THIS CHANGE RENDERED AND INSTALLED THEM
+        for d in (units, Path(_rel(box, SHA)) / ".mainnet-units"):
+            (d / f"openinterests-mainnet-{u}").write_text("[Unit]\n# a former release's\n")
+    (state / "openinterests-mainnet-strategies-scan.path").write_text("active")
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    calls = box.calls()
+    for u in ("strategies-scan.path", "strategies-scan.service"):
+        assert f"systemctl disable --now openinterests-mainnet-{u}" in calls, u
+        assert not (units / f"openinterests-mainnet-{u}").exists(), u
+        assert not [c for c in calls if c.startswith(("systemctl enable", "systemctl start")) and "strategies-scan" in c]
+    assert len(box.mainnet_units()) == 21 and box.run("check").returncode == 0
+
+
 def test_an_interrupted_switch_is_never_marked_served_and_the_next_replace_takes_it_back_to_the_kept_release(box):
     """Dossier 80, constat 3: before.txt says `switching=<sha>` before any gesture of the switch, and loses it only once
     the check passed. A switch interrupted (killed, the machine rebooted) is never read served by `check`; the next
@@ -2040,7 +2064,7 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 48
+GESTURES = 46                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4)
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):
@@ -2319,7 +2343,7 @@ def test_inspect_reads_the_served_environment_and_writes_nothing(box):
     assert re.search(rf"^applied: {SHA}; no switch pending$", out, re.M), out
     assert ("permanent: openinterests-mainnet-approval.service active, openinterests-mainnet-strategy-editor.service "
             "active, openinterests-mainnet-dashboard.service active") in out
-    assert "units: 23 identical, byte for byte, to the served release's" in out
+    assert "units: 21 identical, byte for byte, to the served release's" in out
     assert not re.search(r"^  (MISSING|DIFFERENT|FOREIGN) ", out, re.M), out
     assert "caddy: lb_try_duration on 1 line, lb_try_interval on 1 line (mainnet.caddy, not printed)" in out
     assert (f"job: {JOB} inactive · last run 42.5 s · result success · started Mon 2026-11-30 19:50:00 UTC"
@@ -2360,7 +2384,7 @@ def test_inspect_names_every_defect_and_never_prints_the_switch_the_go_or_a_secr
         assert secret not in out, secret
     assert re.search(rf"^applied: {SHA}; a switch to {SHA2} pending$", out, re.M), out
     #: THE COUNT FIRST, THEN EACH DEFECT UNDER IT
-    assert ("units: 21 identical, byte for byte, to the served release's\n"
+    assert ("units: 19 identical, byte for byte, to the served release's\n"
             "  DIFFERENT  openinterests-mainnet-approval.service\n"
             "  MISSING    openinterests-mainnet-heartbeat.timer\n"
             "  FOREIGN    openinterests-mainnet-newjob.timer\n") in out, out
@@ -2429,7 +2453,7 @@ def test_inspect_reads_every_line_from_the_release_current_named_once(box):
     assert done.returncode == 0, done.stdout + done.stderr
     assert _current(box) == str(b)                                   # the switch did happen, mid-reading
     out = done.stdout
-    assert f"served: {SHA} " in out and "units: 23 identical, byte for byte, to the served release's" in out, out
+    assert f"served: {SHA} " in out and "units: 21 identical, byte for byte, to the served release's" in out, out
     assert "DIFFERENT" not in out and SHA2 not in out, out
     assert f"incidents: check exit 0 by {SHA[:8]}'s incidents.py" in out, out
 

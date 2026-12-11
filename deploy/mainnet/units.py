@@ -48,8 +48,6 @@ RENDERED = {
     "openinterests-momentum-capture.timer": "",
     "openinterests-spot-trades.service": "the spot trades collector",
     "openinterests-spot-trades.timer": "",
-    "openinterests-strategies-scan.service": "the Builder's « Scan now »",
-    "openinterests-strategies-scan.path": "",
     #: MAINNET'S OWN FAILURE ALERT (the new host, 2026-11-25: its nine services named Testnet's template, whose bot and
     #: venv are not on a Mainnet-only machine — a failure alerted nobody): Mainnet's bot settings (approval.env, read by
     #: systemd as root, never printed), the release's Python, OI_NETWORK=mainnet so it sends (`momentum_unit_alert`)
@@ -84,6 +82,11 @@ LEFT_OUT = {
     "openinterests-recommendations-notify.timer": "Telegram notifications: per account, after Mainnet",
     "openinterests-strategies-engine.service": "the strategies' engine, in pause in the journey (2026-11-03)",
     "openinterests-strategies-engine.timer": "the strategies' engine, in pause in the journey",
+    #: THE BUILDER'S « SCAN NOW », WITH NO USER ON MAINNET (framing 91, lot 4, 2026-12-11): the Builder left the interface
+    #: on 2026-11-30 (its pages answer 301 to the Home), so nothing served writes a scan request; the switch to a release
+    #: without them disables, stops and removes both (deploy/mainnet-env.sh, `install_release`)
+    "openinterests-strategies-scan.service": "the Builder's « Scan now »: the Builder is out of the interface",
+    "openinterests-strategies-scan.path": "the Builder's « Scan now »: the Builder is out of the interface",
 }
 #: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
 #: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed
