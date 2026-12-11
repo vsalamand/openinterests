@@ -20,7 +20,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
-/* Layout: a loud headline beside one working object, the desk: the watchlist on the left, the trade ticket of the market chosen on the right. */
+/* Layout: a loud headline beside one working object, the desk: the watchlist's three markets above, the trade ticket of the market chosen below. */
 :root{
   color-scheme:dark;
   --bg:#0A0A0B; --panel:#111113; --raise:#141416; --chip:#232327;
@@ -63,16 +63,15 @@ h1 span{display:block;white-space:nowrap}
 
 /* the desk */
 .desk{min-width:0}
-.frame{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border:1px solid var(--line2);border-radius:20px;background:var(--panel);overflow:hidden;box-shadow:0 60px 120px -50px #000,0 0 0 6px #ffffff05}
-.watch{position:relative;border-right:1px solid var(--line);padding:14px 0 10px;min-width:0}
+.frame{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--line2);border-radius:20px;background:var(--panel);overflow:hidden;box-shadow:0 60px 120px -50px #000,0 0 0 6px #ffffff05}
+.watch{position:relative;border-bottom:1px solid var(--line);padding:12px 0 14px;min-width:0}
 .cap{display:flex;justify-content:space-between;align-items:center;padding:0 16px 10px;font-size:12px;color:var(--sub)}
-.rows{position:relative;list-style:none;margin:0;padding:0}
-.rows li{height:46px}
-.rows button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;width:100%;height:100%;padding:0 16px;border:0;background:none;text-align:left;font-size:14px}
-.rows button{cursor:pointer;position:relative}
+.rows{display:flex;gap:8px;list-style:none;margin:0;padding:0 16px}
+.rows li{flex:1 1 0;min-width:0}
+.rows button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;width:100%;height:44px;padding:0 12px;border:1px solid var(--line2);border-radius:999px;background:none;text-align:left;font-size:14px;cursor:pointer}
 .rows button:hover{background:var(--raise)}
-.rows button[aria-pressed="true"]{background:var(--raise)}
-.rows button[aria-pressed="true"]::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--c)}
+.rows button[aria-pressed="true"]{background:var(--raise);border-color:var(--c)}
+.rows .tk small{display:none}
 .tk{font-weight:600;display:flex;align-items:center;gap:8px;min-width:0}
 .g{width:8px;height:8px;flex:none;background:var(--sub)}
 .g.c{transform:rotate(45deg);border-radius:1px;background:#F0A93B}
@@ -169,16 +168,14 @@ footer span+span{display:flex;gap:24px}
   .lede{font-size:16px;margin:12px 0 24px}
   .cta{gap:12px}
   .cta .go{width:100%}
-  /* the watchlist becomes a strip of three markets; the ticket stays whole */
-  .frame{grid-template-columns:minmax(0,1fr);border-radius:16px}
-  .watch{border-right:0;border-bottom:1px solid var(--line);padding:12px 0}
+  /* the three markets as chips, without their price; the ticket stays whole */
+  .frame{border-radius:16px}
+  .watch{padding:12px 0}
   .cap{padding:0 14px 10px}
-  .rows{display:flex;gap:8px;padding:0 14px;overflow-x:auto;scrollbar-width:none}
-  .rows li{height:auto;flex:none}
-  .rows button{display:flex;gap:8px;height:40px;padding:0 12px;border:1px solid var(--line2);border-radius:999px}
-  .rows button[aria-pressed="true"]{border-color:var(--c)}
-  .rows button[aria-pressed="true"]::before{display:none}
-  .rows .px,.rows .tk small{display:none}
+  .rows{padding:0 14px;overflow-x:auto;scrollbar-width:none}
+  .rows li{flex:none}
+  .rows button{display:flex;gap:8px;height:40px}
+  .rows .px{display:none}
   .plan{padding:16px 14px}
   .wall{padding-block:28px}
   .wall{-webkit-mask-image:none;mask-image:none}
