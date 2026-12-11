@@ -71,3 +71,6 @@ data/executor_*.jsonl
 
 # Local captures and run logs at the root (tmp/ held six by mistake until 2026-12-06), never committed
 /tmp/
+
+# BMad planning output (core.output_folder in _bmad/config.toml); framings belong in openinterests-reviews
+/_bmad-output/
