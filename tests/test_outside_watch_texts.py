@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -21,11 +22,23 @@ GOLDEN = ROOT / "tests" / "fixtures" / "outside_watch" / "ux"
 sys.path.insert(0, str(ROOT / "scripts" / "machine"))
 import outside_watch as W  # noqa: E402
 
+KEPT = 1796868360.0                                  # 2026-12-10 02:06 UTC, the last archive the stamp says
+
+
+def _backup_late() -> str:
+    """The cause as `backup_problem` words it (never a sentence written here): 2026-12-11 without its archive."""
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / W.BACKUP_STAMP).write_text(f"{KEPT}\n")
+        problem = W.backup_problem(Path(d), KEPT + 2 * W.DAY_S, KEPT)
+    assert problem
+    return W.message("backups", problem)
+
+
 STATES = {
     "site-down": lambda: W.message("app.openinterests.trade", "unreachable: [Errno -2] Name or service not known"),
     "site-back": lambda: W.message("app.openinterests.trade", None),
-    "backup-late": lambda: W.message("backups", "no archive kept since 2026-12-10 02:06 UTC"),
-    "backup-kept-again": lambda: W.message("backups", None, ("2026-12-10",)),
+    "backup-late": _backup_late,
+    "backup-kept-again": lambda: W.message("backups", None, ("2026-12-11",)),
 }
 
 
