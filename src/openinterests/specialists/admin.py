@@ -94,8 +94,6 @@ class Admin:
         self.agents, self.paper = Path(agents_dir), paper_dir
         self.market, self.clock = market, clock
         self.token = form_token(self.agents)
-        #: THE ASSISTANT TAB (mandate MVP 2 T3 §3.8), set by the launcher.
-        self.assistant = None
         #: MOMENTUM BREAKOUT (its mandate §3, §7): the reference capital and
         #: the declared executions, in its directory when it exists here.
         if momentum_root is _FROM_ENVIRONMENT:
@@ -114,7 +112,7 @@ class Admin:
                 f'<meta name="viewport" content="width=device-width,initial-scale=1">'
                 f'<title>{h(titre)} · Specialists admin</title><style>{CSS}</style></head>'
                 f'<body><main><p class="muted"><a href="/">Specialists admin</a> · '
-                f'<a href="/assistant">Assistant</a> · <a href="/momentum">Momentum Breakout'
+                f'<a href="/momentum">Momentum Breakout'
                 f'</a> · internal</p><h1>{h(titre)}</h1>'
                 f'{bandeau}{corps}</main></body></html>')
 
@@ -457,8 +455,6 @@ class Admin:
     # -- dispatch ----------------------------------------------------------------
 
     def get(self, path, query) -> tuple:
-        if self.assistant and (path == "/assistant" or path.startswith("/assistant/")):
-            return self.assistant.get(path, query)
         if path == "/":
             return 200, self.home()
         if path == "/momentum" or path.startswith("/momentum/"):
@@ -475,8 +471,6 @@ class Admin:
             return 403, self.page("Refused", '<p><a href="/">Reload the admin</a> and send '
                                   'again.</p>', erreur="This form was not sent by this admin.")
         maintenant = int(self.clock())
-        if self.assistant and path.startswith("/assistant/"):
-            return self.assistant.post(path, {**query, **form}, maintenant)
         if path.startswith("/momentum/"):
             return self.momentum.post(path, form, int(self.clock() * 1000))
         parts = path.strip("/").split("/")
