@@ -233,7 +233,7 @@ def read_go(path=None, *, commit: str, origin: str, now_s: float, owner: "int | 
     elif accounts is not None:
         raise NotAuthorized("an opening GO names no accounts: the trial's is a GO of its own")
     bound = go.get("max_order_usd")
-    if bound is not None or scope == "trial":
+    if bound is not None:                           # optional in both scopes (Vincent, 2026-12-11: no bound needed)
         try:
             bound = Decimal(str(bound))
         except (InvalidOperation, ValueError):

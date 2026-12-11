@@ -140,7 +140,7 @@ def test_a_trial_go_names_its_accounts_and_its_bound(tmp_path):
     ({"commit": "b" * 40}, "commit"), ({"origin": "https://other.example"}, "origin"),
     ({"network": "testnet"}, "network"), ({"scope": "everyone"}, "scope"),
     ({"accounts": None}, "accounts"), ({"accounts": []}, "accounts"), ({"accounts": ["0x12"]}, "accounts"),
-    ({"max_order_usd": None}, "max_order_usd"), ({"max_order_usd": "0"}, "max_order_usd"),
+    ({"max_order_usd": "0"}, "max_order_usd"),
     ({"max_order_usd": "lots"}, "max_order_usd"),
     ({"scope": "opening", "accounts": [VINCENT]}, "accounts"),
     ({"not_after": "2027-01-15T08:30:00Z"}, "window"), ({"not_before": "2027-01-15T10:00:00Z"}, "window"),
@@ -149,6 +149,15 @@ def test_a_trial_go_names_its_accounts_and_its_bound(tmp_path):
 def test_a_go_that_does_not_name_exactly_this_is_refused(tmp_path, over, why):
     with pytest.raises(G.NotAuthorized, match=why):
         G.read_go(_go(tmp_path, **over), commit=COMMIT, origin=ORIGIN, now_s=_inside(), owner=ME)
+
+
+def test_a_trial_go_may_name_no_bound(tmp_path):
+    """Vincent, 2026-12-11: « j'ai pas besoin de limite, de borne de valeur [...] Tout ce que je veux, c'est juste qu'il y
+    ait un gatekeeping sur l'enable trading » — a trial names its accounts; its bound per order is optional, as an
+    opening's: none written, no bound applied."""
+    go = G.read_go(_go(tmp_path, accounts=[VINCENT, "0x" + "2e" * 20], max_order_usd=None), commit=COMMIT,
+                   origin=ORIGIN, now_s=_inside(), owner=ME)
+    assert go["scope"] == "trial" and go["accounts"] == {VINCENT, "0x" + "2e" * 20} and go["max_order_usd"] is None
 
 
 def test_an_opening_go_names_no_account(tmp_path):
