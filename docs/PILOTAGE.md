@@ -115,7 +115,7 @@ registre (son récit : `git log -p docs/PILOTAGE.md`).
 | 2026-12-11 | La direction C en attente | « Pour l'instant, mets en standby. » | §1 |
 | 2026-12-11 | Reprise en main : fluide, rien en trop, des décisions suivies ; puis redécider ensemble | « que tu sortes ce qui ne sert à rien » | cadrage `91-reprise-en-main`, §4 |
 | 2026-12-11 | Aucun travail réglementaire tant qu'il est le seul utilisateur ; le site reste une vitrine navigable ; l'entrée en position peut être gardée | « je ne vais pas faire de travail de validation de réglementation pour l'instant » | §1 |
-| 2026-12-11 | « Enable trading » gardé par un GO d'essai pour ses deux comptes, sans borne ni date ; il remplace le GO d'ouverture du 2026-11-25 | « oui, écris le GO d'essai pour mes deux comptes » | `/etc/openinterests-mainnet/go.json`, `docs/machine/MAINNET-GO.md` |
+| 2026-12-11 | « Enable trading » gardé par un GO d'essai pour ses deux comptes, sans borne par ordre, la fenêtre inchangée jusqu'au 2027-11-25 ; il remplace le GO d'ouverture du 2026-11-25 | « oui, écris le GO d'essai pour mes deux comptes » | `/etc/openinterests-mainnet/go.json`, `docs/machine/MAINNET-GO.md` |
 
 ## 7 · DORA
 
