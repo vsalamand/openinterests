@@ -54,6 +54,22 @@ def test_a_trial_enables_the_account_it_names_and_bounds_its_entries(t):
     assert status == 409 and out["say"] == "Above $1 an order" and t.hl_.sent == []
 
 
+@pytest.mark.parametrize("go", [_trial(B), _none()], ids=["a trial for another account", "no GO in force"])
+def test_disable_trading_ends_even_when_the_go_no_longer_lets_the_account_enter(t, go):
+    """Adversarial review of #1706 (2026-12-11): « Disable trading » ends on the approve path, which `_not_open` refused
+    by its path alone — an account enabled under the opening, then left out of a trial (or any account once no GO is in
+    force), could not disable: its agent stayed approved. The approval of a « Disable trading » is never refused; the
+    approval of an « Enable trading » still is."""
+    from tests.test_orders_relay import disable
+    t.desk = Desk()
+    enable(t)                                                # enabled under the opening
+    t._go = go
+    out, (status, got, _) = disable(t)
+    assert (status, got) == (200, {"agent": None})
+    assert t.hl_.sent[-1]["action"]["agentAddress"] == out["typed"]["message"]["agentAddress"]
+    assert call(t, RL.APPROVAL_PATH, {})[0] == 403          # enabling again stays refused
+
+
 def test_an_entry_of_an_account_the_trial_does_not_name_is_refused(t):
     t.desk = Desk()
     enable(t)                                                # enabled before (on Testnet, say)

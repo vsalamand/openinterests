@@ -140,7 +140,8 @@ def test_a_trial_go_names_its_accounts_and_its_bound(tmp_path):
     ({"commit": "b" * 40}, "commit"), ({"origin": "https://other.example"}, "origin"),
     ({"network": "testnet"}, "network"), ({"scope": "everyone"}, "scope"),
     ({"accounts": None}, "accounts"), ({"accounts": []}, "accounts"), ({"accounts": ["0x12"]}, "accounts"),
-    ({"max_order_usd": "0"}, "max_order_usd"),
+    ({"max_order_usd": "0"}, "max_order_usd"), ({"max_order": "50"}, "unknown fields"),
+    ({"max_order_usd ": "50"}, "unknown fields"),
     ({"max_order_usd": "lots"}, "max_order_usd"),
     ({"scope": "opening", "accounts": [VINCENT]}, "accounts"),
     ({"not_after": "2027-01-15T08:30:00Z"}, "window"), ({"not_before": "2027-01-15T10:00:00Z"}, "window"),
@@ -158,6 +159,19 @@ def test_a_trial_go_may_name_no_bound(tmp_path):
     go = G.read_go(_go(tmp_path, accounts=[VINCENT, "0x" + "2e" * 20], max_order_usd=None), commit=COMMIT,
                    origin=ORIGIN, now_s=_inside(), owner=ME)
     assert go["scope"] == "trial" and go["accounts"] == {VINCENT, "0x" + "2e" * 20} and go["max_order_usd"] is None
+
+
+def test_a_null_bound_is_refused_never_read_as_none(tmp_path):
+    """Adversarial review of #1706: with the bound optional, `"max_order_usd": null` would have read as no bound."""
+    path = _go(tmp_path)
+    body = json.loads(path.read_text())
+    body["max_order_usd"] = None
+    _unlocked(path.parent)
+    _unlocked(path)
+    path.write_text(json.dumps(body))
+    _locked(path, path.parent)
+    with pytest.raises(G.NotAuthorized, match="null"):
+        G.read_go(path, commit=COMMIT, origin=ORIGIN, now_s=_inside(), owner=ME)
 
 
 def test_an_opening_go_names_no_account(tmp_path):

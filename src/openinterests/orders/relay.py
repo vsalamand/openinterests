@@ -1035,6 +1035,14 @@ class Trading:
                       body.get("gesture") or (clock and clock.kind) or "", got[0], got[1].get("say"))
         return got, account
 
+    def _disabling(self, body) -> bool:
+        """THE APPROVAL KEPT UNDER THIS ID ENDS A « DISABLE TRADING » (made by DISABLE_PATH, `off`), read without taking
+        it (adversarial review of #1706: its approve was refused by its path alone, the agent left approved)."""
+        ident = (body or {}).get("id")
+        with self._lock:
+            kept = self._approvals.get(ident) if isinstance(ident, str) else None
+        return bool(kept and kept.get("off"))
+
     def _not_open(self, path: str, body: dict, account: str) -> "str | None":
         """ON MAINNET, WHAT ENABLES TRADING OR ENTERS ASKS THE GO IN FORCE NOW (Vincent, 2026-11-22: « mon essai privé,
         limité au compte et aux bornes de mon futur GO […] Le mot de passe ne doit pas être la seule restriction ») —
@@ -1042,7 +1050,7 @@ class Trading:
         holding a position always closes it."""
         if self._go is None:
             return None
-        entering = path in (APPROVAL_PATH, APPROVE_PATH, REGISTER_PATH) or (
+        entering = path in (APPROVAL_PATH, REGISTER_PATH) or (path == APPROVE_PATH and not self._disabling(body)) or (
             path == PREPARE_PATH and (body or {}).get("gesture") in ("enter", "modify"))
         if not entering:
             return None
