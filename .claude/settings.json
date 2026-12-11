@@ -162,6 +162,8 @@
     ]
   },
   "enabledPlugins": {
-    "superpowers@claude-plugins-official": false
+    "superpowers@claude-plugins-official": false,
+    "bmad-core-tools@bmad": true,
+    "bmad-method@bmad": true
   }
 }
