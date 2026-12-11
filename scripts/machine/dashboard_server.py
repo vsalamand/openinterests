@@ -75,8 +75,8 @@ FRAMING = (("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none
            ("Permissions-Policy", "accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), "
                                   "hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()"))
 #: THE SCRIPTS' POLICY, ENFORCED ON EVERY PAGE (framing 91, lot 6; reported only until then): our files, our inline
-#: scripts by their hash, our reads, our images — the list `app.policy` writes (this server importing nothing of ours),
-#: compared with the code by tests/test_pages_policy.py. The pages that sign carry the desk's own (`app.policy.strict`,
+#: scripts by their hash, our reads, our images — the list `app.page_scripts` writes (this server importing nothing of
+#: ours), compared with the code by tests/test_pages_policy.py. The pages that sign carry the desk's own (`app.policy.strict`,
 #: with the signer's frame): sent as the desk says it, this one then left out
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "page_scripts.json"), encoding="utf-8") as _f:
     SCRIPTS = json.load(_f)

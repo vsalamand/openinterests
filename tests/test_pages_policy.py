@@ -22,9 +22,9 @@ PAGES = sorted((FIXTURES / "manual" / "web").glob("asset-*.html"))
 SIGNER = "http://localhost:8785"
 #: THE PINNED PAGES NO PUBLIC HOST SERVES: the hypotheses' admin (its own server on 127.0.0.1:8788, its own policy,
 #: `scripts/machine/hypotheses_admin.py`) and the Watchlist's section (every page under `/watchlist/` answers 301 to the
-#: Home, `dashboard_server.GONE_SECTIONS`: Library, Ideas, the Builder, a public profile)
+#: Home, `dashboard_server.GONE_SECTIONS`: Library, Ideas, the Builder, a strategy's page, a public profile)
 NOT_SERVED = ("admin-hypotheses/", "strategies_ideas/web/", "ideas/web/library-list", "ideas/web/playbook-builder",
-              "ideas/web/playbook-new")
+              "ideas/web/playbook-new", "ideas/web/playbook-fiche")
 SERVED_PAGES = sorted(p for p in FIXTURES.rglob("*.html")
                       if not any(p.relative_to(FIXTURES).as_posix().startswith(x) for x in NOT_SERVED))
 #: THE HEADERS OF EVERY RESPONSE (framing 91, lot 6, its observable: `curl -sI https://app.openinterests.trade/`)
@@ -87,8 +87,9 @@ def test_a_script_an_injection_adds_never_runs(body):
 
 def test_the_dashboard_s_list_is_the_code_s():
     """The list the dashboard reads (it imports nothing of ours) is the one the code makes — after a change of an
-    inline script: `PYTHONPATH=src python3 -m openinterests.app.policy --write`."""
-    assert policy.SERVED.read_text() == policy.served_text()
+    inline script: `PYTHONPATH=src python3 -m openinterests.app.page_scripts --write`."""
+    from openinterests.app import page_scripts
+    assert policy.SERVED.read_text(encoding="utf-8") == page_scripts.served_text()
 
 
 @pytest.mark.parametrize("path", SERVED_PAGES, ids=lambda p: p.relative_to(FIXTURES).as_posix())
