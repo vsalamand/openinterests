@@ -1,5 +1,6 @@
 """THE FIVE DORA LINES OF A WEEK (skill `dora`), from the sources it names and no other: the merged PRs
-and their commits (`gh pr list`), their `tests.yml` runs (`gh run list`), the merges on main. A figure that cannot be
+and their commits (`gh pr list`), the full proofs of the Mainnet candidates (`gh run list`), the merges on main. A
+figure that cannot be
 computed is printed « unknown », never zero.
 
     python scripts/dora_week.py [--until 2026-11-10] [--days 7]
@@ -8,8 +9,8 @@ Merge and service apart (Vincent, 2026-11-13): the lead time runs to the merge o
 (through `OI_VPS`) dates each update of the repository — the fast-forward of `scripts/deploy_testnet.sh` — and each
 reset back; it is said as what it is, « VPS repository updated », NEVER as a service: the fast-forward comes before the
 restarts and the checks, and no proof of a successful deployment is kept (Vincent's objection to #1299). Service stays
-« unknown ». A PR is a fix of an earlier one only when its title says so (fix/correct/revert); rework is any second CI run
-— re-pins and flaky reruns included. Each line gives the week before in brackets."""
+« unknown ». A PR is a fix of an earlier one only when its title says so (fix/correct/revert); rework is a Mainnet
+candidate's full proof that did not end green (framing 91, lot 3). Each line gives the week before in brackets."""
 from __future__ import annotations
 
 import argparse
@@ -105,10 +106,14 @@ def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
                 served.append((at - min(firsts)).total_seconds() / 3600)
         if re.search(r"\b(fix|fixes|correct|revert)", p["title"], re.I):
             fixes.append(p)
-        runs = gh("run", "list", "--workflow", "tests.yml", "--branch", p["headRefName"], "--limit", "30",
-                  "--json", "conclusion,status")
-        if len([r for r in runs if r.get("conclusion") != "cancelled"]) > 1:
-            reworked += 1
+    #: REWORK, FROM WHAT RUNS NOW (framing 91, lot 3): no workflow tests a PR since 2026-12-06, so a second `tests.yml`
+    #: run said 0 %. A Mainnet candidate's full proof (`scripts/deliver.py` dispatches it on the commit its title names)
+    #: that ends other than green is a new commit and a new proof: red or cancelled, against all completed in the week
+    proofs = [r for r in gh("run", "list", "--workflow", "browser-nightly.yml", "--branch", "main", "--limit", "200",
+                            "--json", "conclusion,status,createdAt,displayTitle,event")
+              if r.get("status") == "completed" and r.get("event") == "workflow_dispatch"
+              and re.search(r"\b[0-9a-f]{40}$", r.get("displayTitle") or "") and since <= _t(r["createdAt"]) < until]
+    reworked = sum(r.get("conclusion") != "success" for r in proofs)
     n = len(prs)
     since = until - timedelta(days=days)
     if deploys is None:
@@ -128,8 +133,10 @@ def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
             f"Change Fail Rate: {f'{len(fixes) / n:.0%} ({len(fixes)} of {n} PRs fix an earlier one' if n else 'unknown ('}"
             f"{', ' if n else ''}by PR titles: a fix not titled so is missed)",
             f"Failed Deployment Recovery Time: {recovery}",
-            f"Deployment Rework Rate: {f'{reworked / n:.0%} ({reworked} of {n} PRs ran tests more than once' if n else 'unknown ('}"
-            f"{'; ' if n else ''}a CI rerun counts: re-pins of validated screens and flaky reruns included)"]
+            "Deployment Rework Rate: " + (
+                f"{reworked / len(proofs):.0%} ({reworked} of {len(proofs)} full proofs of a Mainnet candidate red, "
+                "each a new commit and a new proof; a cancelled proof counts red)" if proofs else
+                "unknown (no full proof of a Mainnet candidate in these days)")]
 
 
 def main(argv=None) -> int:
