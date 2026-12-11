@@ -38,8 +38,8 @@ l'interface le 2026-11-30).
 
 ## 2 · Position actuelle (2026-12-11)
 
-- **Mainnet** sert `b198baa4` depuis le 2026-12-11 à 14:07 UTC (reprise en main, lots 1 à 5), preuve complète verte
-  (run 48795593427). « Enable trading » et toute entrée sont gardés par le GO d'essai du 2026-12-11 : ses deux comptes
+- **Mainnet** sert `5ed5aaf3` depuis le 2026-12-11 à 15:16 UTC (reprise en main, lots 1 à 6), preuve complète verte
+  (run 48809095283) ; la politique de scripts y est appliquée (aucune violation sur sept pages, à 400 et 1 280 px). « Enable trading » et toute entrée sont gardés par le GO d'essai du 2026-12-11 : ses deux comptes
   seulement (`0x8e99…cdd9`, `0x2e50…a7`), sans borne par ordre, fenêtre jusqu'au 2027-11-25 ; un autre compte lit
   « Trading is not open for this account. » ; « Disable trading » et les sorties ne demandent jamais le GO.
   Machine : Dedibox `vps-mainnet`, `104.223.114.59`, installée par l'agent à chaque commit prouvé
@@ -70,7 +70,7 @@ fonction.
 | 3 | **Livraison fluide** : la fiche locale pour tout chemin sans capital, les tests d'inventaire joués en local, les indicateurs justes | ses mots sur la tête (garde-fous) | Servi (#1707, ses mots « ok, continue ») ; les ordres refusés dans le résumé du jour restent à faire (il faut un accès en lecture au journal de Mainnet depuis le Mac) |
 | 4 | **Ce qui ne sert à rien** : le scan du Builder retiré de Mainnet (l'API `strategy-editor` reste : elle sert les aides Stop et Target du ticket et les niveaux du graphique), l'assistant des spécialistes et les données figées de la recherche close retirés (tag `code-before-cleanup-2026-12-11`) | ses mots sur la tête (`units.py`) | Servi (#1703, #1707) |
 | 5 | **Mainnet surveillé** : une sonde extérieure du site et des sauvegardes, depuis Testnet | autonome ; ses mots sur les textes | Servi (#1702, #1708) ; Testnet la fait tourner |
-| 6 | **Sécurité web** : la politique de scripts appliquée partout, les en-têtes manquants | autonome, revue adverse | En cours |
+| 6 | **Sécurité web** : la politique de scripts appliquée partout, les en-têtes manquants | autonome, revue adverse | Servi (#1710) |
 
 Puis : décider ensemble la suite du produit (Vincent, 2026-12-11 : « Ensuite, on redécidera ensemble »).
 
