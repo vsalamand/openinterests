@@ -100,8 +100,10 @@ BEFORE="$BACKUP/before.txt"
 PERMANENT=(approval strategy-editor dashboard)
 #: THE BREAK / BOUNCE ENGINE, READING ONLY (Trade Signals on Mainnet, Vincent, 2026-12-01): its hourly pass by its timer,
 #: its Admin on the loopback (9792, in LOCAL_PORTS) — no settings file, no key, no order (deploy/mainnet/units.py)
+#: NO BUILDER « SCAN NOW » (framing 91, lot 4): the Builder is out of the interface; a release that still carries the
+#: scan's units has them installed, never started, and the next one's `install_release` disables and removes them
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
-         momentum-capture.timer spot-trades.timer strategies-scan.path heartbeat.timer ssh-keys.timer
+         momentum-capture.timer spot-trades.timer heartbeat.timer ssh-keys.timer
          hypotheses.timer hypotheses-admin.service)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
@@ -748,6 +750,16 @@ install_release() {
     permanent "$(unit "$u")" && continue
     if carried "$u" "$REL"; then "$SYSTEMCTL" enable --quiet --now "$(unit "$u")"; fi
   done
+  #: A TRIGGER IT CARRIES THAT `STARTED` DOES NOT NAME (a release older than this script: the Builder's scan path) IS
+  #: INSTALLED, NEVER STARTED — disabled too (adversarial review of bcdd23cb: a forward switch that ends before this
+  #: function only stops it; its enablement left, the way back to that release would have it start at the next boot)
+  local wanted=" ${STARTED[*]} "
+  for f in "$REL/.mainnet-units"/*.timer "$REL/.mainnet-units"/*.path; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f")
+    case "$wanted" in *" ${name#openinterests-mainnet-} "*) continue ;; esac
+    "$SYSTEMCTL" disable --quiet --now "$name"
+  done
   #: ENABLED, NOT STARTED: its condition is the trading switch, absent
   "$SYSTEMCTL" enable --quiet "$(unit signer).service"
 }
@@ -1185,10 +1197,17 @@ case "$VERB" in
   rollback)
     applied || refuse "no $BEFORE: Mainnet was not applied by this script"
     for u in "${STARTED[@]}" signer.service; do "$SYSTEMCTL" disable --quiet --now "$(unit "$u")" || true; done
+    rendered="$SRV/releases/$(sed -n 's/^sha=//p' "$BEFORE")/.mainnet-units"
+    #: EVERY TRIGGER THE RELEASE REMOVED CARRIES, WHATEVER `STARTED` SAYS (adversarial review of bcdd23cb: a release
+    #: older than this script carries the Builder's scan path, enabled and active, which `STARTED` no longer names —
+    #: left running, the check below refused every rollback after the permanent services were stopped)
+    for f in "$rendered"/*.timer "$rendered"/*.path; do
+      [ -f "$f" ] || continue
+      "$SYSTEMCTL" disable --quiet --now "$(basename "$f")" || true
+    done
     #: THE RUNS THE TRIGGERS ALREADY STARTED (a render, a scan, a facts pass of up to 54 min): stopping a timer or a path
     #: does not stop them (Codex review of 40bbec66) — each rendered service stopped, then every unit read stopped,
     #: before anything is removed
-    rendered="$SRV/releases/$(sed -n 's/^sha=//p' "$BEFORE")/.mainnet-units"
     #: A TEMPLATE (the alert's) IS NO UNIT TO STOP: its instances, if any run, are oneshots that end by themselves
     for f in "$rendered"/*.service; do
       case "$f" in *@.service) continue ;; esac
@@ -1198,6 +1217,9 @@ case "$VERB" in
       "$SYSTEMCTL" reset-failed "$(basename "$f")" 2>/dev/null || true
     done
     for f in "$rendered"/*.service "$rendered"/*.timer "$rendered"/*.path; do
+      #: A KIND THE RELEASE CARRIES NONE OF (no .path since the Builder's scan left, framing 91): its pattern left
+      #: unexpanded is no unit — `systemctl is-active '*.path'` would read every path unit of the machine
+      [ -f "$f" ] || continue
       case "$f" in *@.service) continue ;; esac
       [ "$("$SYSTEMCTL" is-active "$(basename "$f")" || true)" != active ] \
         || refuse "$(basename "$f") did not stop — nothing removed; stop it, then rollback again"

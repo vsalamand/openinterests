@@ -50,6 +50,9 @@ that is the tree checked out is controlled here, on the fast path, and goes once
 A CHANGED PINNED REFERENCE (`tests/fixtures/**`) plays every reference test and the harness that guards them, as CI
 does (an audit, 2026-12-06: a branch touching only references selected 0 test and was stamped).
 
+THE INVENTORY TESTS PLAY IN EVERY CONTROL that changes more than documents, their browser tests whole (`EVERY_CONTROL`,
+framing 91, lot 3): they read the whole tree, so no import ties a change to them, and the full proof found them red.
+
 THE STAMP SAYS WHAT IT PROVES (audit of 2026-12-06: a commit naming Vincent's words in `VALIDATED.json` replayed the
 branch's whole selection, 18 min 49 s on #1634): a JSON receipt — the tree, the base, the files green on it (`files`,
 those run with their journeys `whole`), `journeys`, the bytes of what decides the selection (`selector`) and the
@@ -347,6 +350,18 @@ def _module_files(dotted: str, root: Path) -> list:
 #: test files here, not even in a comment: the CI selection reads this file's text, and a test named in it was tied to
 #: every test importing this script (a change of the PR guard's own test went from no render test to 261 files)
 AS_DATA = "NAMES_FILES_AS_DATA"
+#: AN INVENTORY TEST SAYS SO ITSELF (`PLAYED_BY_EVERY_CONTROL = True` at its top; framing 91, lot 3): it reads the whole
+#: tree (the services' reach, the page's weight, the stylesheet, the mutations' anchors), so no change is tied to it by
+#: an import, and the full proof found it red at its first try (7 of the 12 red proofs since 2026-12-06; 24 and 7 of the
+#: 159 receipts of those days had run the weight and the services' tests). Seconds each: every control that changes
+#: anything but documents plays it, its browser tests whole. Named by this mark, never listed here (`AS_DATA`'s reason)
+EVERY_CONTROL = "PLAYED_BY_EVERY_CONTROL"
+
+
+def inventory(tests_dir: "Path | None" = None) -> list:
+    """The test files marked `PLAYED_BY_EVERY_CONTROL = True` (`EVERY_CONTROL`)."""
+    tests_dir = tests_dir or ROOT / "tests"
+    return sorted(f"tests/{f.name}" for f in tests_dir.glob("test_*.py") if EVERY_CONTROL in _names_of(f)[2])
 
 
 def aimed_at(path: str, tests_dir: "Path | None" = None) -> list:
@@ -839,7 +854,9 @@ def pytest_run(cmd: list, env: dict) -> int:
         for sig in (signal.SIGTERM, signal.SIGKILL):        # pytest and every process it started (uv, browsers)
             try:
                 os.killpg(proc.pid, sig)
-            except ProcessLookupError:
+            #: THE GROUP IS ENDING: gone, or on macOS under load, members already exiting (PermissionError; a red local
+            #: gate, 2026-12-11). Any other error is raised
+            except (ProcessLookupError, PermissionError):
                 pass
             try:
                 proc.wait(timeout=10)
@@ -1284,6 +1301,11 @@ def control(a, clock: dict) -> int:
             #: WHAT AIMS AT IT, SAID (adversarial review of M2, detection 3): a link that proves nothing is seen
             print(f"local tests: aimed at {p}: {', '.join(aimed)}")
         files = sorted(set(files) | {t for aimed in targets.values() for t in aimed})
+    #: THE INVENTORY TESTS, BY EVERY CONTROL THAT CHANGES MORE THAN DOCUMENTS (`EVERY_CONTROL`): a deleted path is judged
+    #: by what it was, never `exempt` for being gone (review of 3c2146b3: a module a service reaches, removed)
+    inventoried = [] if pins or all(classify(p, True) == "exempt" for p in classes) else inventory()
+    if inventoried:
+        files = sorted(set(files) | set(inventoried))
     print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}"
           + (f"; syntax checked: {len(checked)} file(s)" if checked else ""))
     before = None if pins else tree()
@@ -1319,7 +1341,8 @@ def control(a, clock: dict) -> int:
         clock["mode"] = mode
     todo = [f for f in files if f not in reused]
     #: THE BROWSER TESTS THAT RUN, AND WHY (lot C, its first pass kept short): the plan, said before any test runs
-    plan, unread = ({}, "") if pins else plan_of(todo, branch_test_changes(todo, paths, a.base), before or "")
+    plan, unread = ({}, "") if pins else plan_of(todo, {**branch_test_changes(todo, paths, a.base), **dict.fromkeys(
+        f for f in inventoried if f in todo)}, before or "")
     if unread:
         print(f"local tests: browser tests: {unread} — every browser test runs in the {len(todo)} file(s) to run")
     elif plan:
@@ -1335,7 +1358,8 @@ def control(a, clock: dict) -> int:
                     + (f"{sampled} of {p['of'] - p['changed']} by a stable hash" if sampled else ""))
             w = why.get(f) or []
             said += "; " + ("changed" if w == ["changed"] else "concerned by " + ", ".join(w[:SAID]) + (
-                f" (+{len(w) - SAID} more)" if len(w) > SAID else "") if w else "concerned")
+                f" (+{len(w) - SAID} more)" if len(w) > SAID else "") if w else
+                "an inventory test, played by every control" if f in inventoried else "concerned")
             print(f"  {f} — {said}")
     clock["seconds"]["selection"] = time.time() - started
     if a.dry:

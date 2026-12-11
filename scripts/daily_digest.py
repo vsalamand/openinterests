@@ -8,7 +8,9 @@ GitHub Actions minutes each one billed.
 
 No scheduler: `scripts/session_rules.py` prints it at each session's start (yesterday and today so far). It reads
 `gh pr list` only; the minutes come from the counter's cache (`scripts/actions_minutes.py`), never a new reading, so a
-session start stays short — a PR not yet counted says « minutes not counted yet », never zero. Python 3.9: the Mac's
+session start stays short. What runs now is said (framing 91, lot 3): no workflow tests a PR, so a PR says the minutes of
+its branch's runs and of the full proof dispatched on its merge commit, when it has any; each day says every minute
+billed that day, by workflow — the full proofs of the deliveries above all. Python 3.9: the Mac's
 own `python3` runs it."""
 from __future__ import annotations
 
@@ -30,7 +32,8 @@ WIDTH = 160
 def merged(since: dt.date, run=None, timeout: float = 10) -> list:
     """The PRs merged on or after `since` (UTC), oldest first. Raises when gh cannot say: never an empty day."""
     got = (run or subprocess.run)(["gh", "pr", "list", "--state", "merged", "--search", f"merged:>={since.isoformat()}", "--limit", "100",
-               "--json", "number,title,body,headRefName,mergedAt"], capture_output=True, text=True, timeout=timeout)
+               "--json", "number,title,body,headRefName,mergedAt,mergeCommit"], capture_output=True, text=True,
+                                timeout=timeout)
     if got.returncode != 0:
         raise RuntimeError((got.stderr or "gh failed").strip()[:200])
     return sorted(json.loads(got.stdout or "[]"), key=lambda p: p.get("mergedAt") or "")
@@ -44,45 +47,94 @@ def result(body: str) -> str:
     return said if len(said) <= WIDTH else said[:WIDTH - 1].rstrip() + "…"
 
 
-def minutes(branch: str, runs: dict) -> "int | None":
-    """Billed minutes of the branch's runs in the counter's cache; None when the cache has none of them yet."""
-    if not any(r.get("head_branch") == branch for r in runs.values()):
-        return None
-    return actions_minutes.pr_minutes(branch, runs)
+def minutes(pr: dict, runs: dict) -> tuple:
+    """`(billed minutes, of which the full proof)` of a PR in the counter's cache: its branch's runs, and the full proof
+    `scripts/deliver.py` dispatched on its merge commit (a run on main named `browser-nightly <sha>`)."""
+    branch, merge = pr.get("headRefName") or "", (pr.get("mergeCommit") or {}).get("oid") or ""
+    own = actions_minutes.pr_minutes(branch, runs) if branch else 0
+    #: ONLY deliver.py's DISPATCH (review of c0242f11): the Monday run on main carries main's head too, and counts in the
+    #: day's total alone
+    proof = sum(j["min"] for r in runs.values() if merge and r.get("event") == "workflow_dispatch"
+                and str(r.get("name", "")).startswith("browser-nightly") and str(r.get("name", "")).endswith(merge)
+                for j in r.get("jobs") or ())
+    return own + proof, proof
+
+
+def spent(runs: dict, day: dt.date) -> str:
+    """Every minute billed on `day` (each job on the day it started, as `actions_minutes.per_day`), by workflow, the
+    costliest first."""
+    by = {}
+    for r in runs.values():
+        jobs = [j for j in r.get("jobs") or () if (j.get("started_at") or r.get("created_at") or "")[:10] == str(day)]
+        if jobs:
+            n, m = by.get(str(r.get("name") or "?").split(" ")[0], (0, 0))
+            by[str(r.get("name") or "?").split(" ")[0]] = (n + 1, m + sum(j["min"] for j in jobs))
+    #: A RUN THE COUNTER HAS NOT READ WHOLE (review of c0242f11: the session's short read keeps one it could not read
+    #: with no job, `done` false): said, never counted as nothing
+    unread = sum(1 for r in runs.values() if not r.get("done") and str(r.get("created_at") or "")[:10] == str(day))
+    late = f", {unread} run{'s' if unread > 1 else ''} not read yet" if unread else ""
+    if not by:
+        return "nothing billed" + late
+    parts = sorted(by.items(), key=lambda kv: (-kv[1][1], kv[0]))
+    return (f"{sum(m for _n, m in by.values())} min billed{late} — "
+            + ", ".join(f"{w} {n} run{'s' if n > 1 else ''} {m} min" for w, (n, m) in parts))
 
 
 def digest(prs: list, runs: dict, days: list) -> str:
-    """The lines of each day of `days`, its PRs and their minutes, then the total."""
+    """The lines of each day of `days`, its PRs and their minutes, then every minute the day billed."""
     out = []
     for day in days:
         of_day = [p for p in prs if (p.get("mergedAt") or "")[:10] == day.isoformat()]
         out.append(f"Merged on {day.isoformat()} (UTC): {len(of_day) or 'nothing'}")
-        total, unknown = 0, 0
         for p in of_day:
-            m = minutes(p.get("headRefName") or "", runs)
-            total += m or 0
-            unknown += m is None
-            billed = "minutes not counted yet" if m is None else f"{m} min billed"
-            out.append(f"  #{p['number']} — {result(p.get('body'))} — {billed}")
-        if of_day:
-            out.append(f"  Actions: {total} min billed by these PRs" + (f", {unknown} not counted yet" if unknown else ""))
+            m, proof = minutes(p, runs)
+            billed = f" — {m} min billed" + (" (its full proof)" if proof == m else
+                                             f" ({proof} its full proof)" if proof else "") if m else ""
+            out.append(f"  #{p['number']} — {result(p.get('body'))}{billed}")
+        out.append(f"  Actions on {day.isoformat()}: {spent(runs, day)}")
     return "\n".join(out)
+
+
+SHA = re.compile(r"\b([0-9a-f]{40})$")
+
+
+def proven(run: dict) -> str:
+    """The commit a full proof proved: the one its title names (`browser-nightly <sha>`, deliver.py's), else its head."""
+    m = SHA.search(str(run.get("displayTitle") or ""))
+    return m.group(1) if m else str(run.get("headSha") or "")
+
+
+def descends(commit: str, red: str) -> bool:
+    """`commit` is `red` or a descendant of it, and on origin/main; unknown (an object missing here), False: the red
+    stays said."""
+    root = str(Path(__file__).resolve().parents[1])
+    ok = lambda a, b: subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", a, b],  # noqa: E731
+                                     capture_output=True, timeout=5).returncode == 0
+    return bool(SHA.fullmatch(commit) and SHA.fullmatch(red)) and ok(red, commit) and ok(commit, "origin/main")
 
 
 def weekly(run=None, timeout: float = 5) -> str:
     """THE WEEKLY NET, SAID WHEN RED (framing 89-livraison-continue, Vincent 2026-12-08: « un rouge se corrige en
     priorité et se dit dans le résumé du jour »): the last scheduled run of `browser-nightly.yml` on main, one line when
-    it ended other than a success; nothing when green or still running; unread, said so."""
-    got = (run or subprocess.run)(["gh", "run", "list", "--workflow", "browser-nightly.yml", "--event", "schedule",
-                                   "--branch", "main", "--limit", "1", "--json",
-                                   "databaseId,status,conclusion,headSha,createdAt"],
+    it ended other than a success; nothing when green or still running; unread, said so. A FULL PROOF THAT PASSED AFTER
+    IT ON ITS COMMIT OR A DESCENDANT OF IT (`descends`; the commit its title names, else its head), whatever started it,
+    played every test again: the red is no longer said (framing 91, lot 3: run 47008432729 of 2026-12-03 was said at
+    every session's start after twenty green full proofs on main; review of c0242f11: `deliver.py --sha` proves older
+    commits of main too)."""
+    got = (run or subprocess.run)(["gh", "run", "list", "--workflow", "browser-nightly.yml", "--branch", "main",
+                                   "--limit", "40", "--json",
+                                   "databaseId,status,conclusion,headSha,createdAt,event,displayTitle"],
                                   capture_output=True, text=True, timeout=timeout)
     if got.returncode != 0:
         return f"Weekly full proof: not read ({(got.stderr or 'gh failed').strip()[:120]})."
-    runs = json.loads(got.stdout or "[]")
+    every = sorted(json.loads(got.stdout or "[]"), key=lambda r: r.get("createdAt") or "", reverse=True)
+    runs = [r for r in every if r.get("event", "schedule") == "schedule"]
     if not runs or runs[0].get("status") != "completed" or runs[0].get("conclusion") == "success":
         return ""
     r = runs[0]
+    if any(x.get("conclusion") == "success" and (x.get("createdAt") or "") > (r.get("createdAt") or "")
+           and descends(proven(x), str(r.get("headSha") or "")) for x in every):
+        return ""
     return (f"Weekly full proof RED, fix it first: run {r.get('databaseId')} on {str(r.get('headSha'))[:8]} "
             f"({r.get('createdAt', '')[:10]}, {r.get('conclusion')}): `gh run view {r.get('databaseId')} --log-failed`.")
 
