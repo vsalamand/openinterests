@@ -86,7 +86,8 @@ d'approbation, `orders/relay.py` découplé des écrans), à cadrer après mesur
 **Vincent** : les décisions du §4 ; les gestes de son wallet ; les validations d'écrans, sur une page publiée, jamais
 dans GitHub. **Claude, builder (Opus)** construit, fusionne (un lot, une fusion) et déploie dans les bornes de
 `CLAUDE.md` (« Ce qui revient à Vincent »), sans revenir pour un choix ordinaire. La revue indépendante avant fusion
-se fait avec Claude Opus ; Sonnet est permis pour les relectures intermédiaires de routine ; Codex ne relit pas.
+se fait avec Claude Opus. Sonnet est permis pour les relectures intermédiaires de routine pendant l'itération. Codex ne
+relit pas.
 **Fable**, avec parcimonie : la revue adverse de ce qui touche la colonne de Vincent et les blocages (skill `qualite`,
 §3). **ChatGPT** : revue en lecture seule, à la demande de Vincent, depuis `openinterests-reviews`. Claude ne change
 pas son propre modèle (`/model` est une commande de Vincent). Le retour d'un relecteur, même transmis par Vincent,
