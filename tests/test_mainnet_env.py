@@ -388,28 +388,27 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "opens soon" not in home + beta and '<p class="status"><b>Public beta</b></p>' in home
     assert "<small>Explore" not in home                     # « ne jamais utiliser ce genre de petite phrase »
     assert "<i>Example</i>" not in home and "Example desk" not in home and "illustrative" not in home
-    #: THE DESK SAYS WHAT THE APP SAYS (GPT's review of cc2cc57c): the starting strategies at their unit, the reason as
-    #: the idea card gives it (the reading's measures, then the trigger), no relative time a static page would falsify
-    #: the strategy's name not under the market: redundant with the Why (Vincent, 2026-11-25: « c'est redondant avec le
-    #: why »); the starting strategies named in How it works only, never one that does not exist as written
-    assert 'id="p-strat"' not in home and "Short build-up · Breakdown" in home and "Spot bid · Breakout · Daily" not in home
-    assert "Price −4.2% · OI +6.8% · 24h" in home and " ago" not in home
-    #: THE READING SAID BEFORE ITS MEASURES (Vincent, 2026-11-25: « je veux voir l'interprétation, suivi des metrics
-    #: éventuellement. Les metrics seuls n'expliquent pas un setup »)
-    #: then its measures, no trigger line: « New shorts are building » — « c'est court et ça va à l'essentiel »
-    assert '<span class="rd" id="p-read">New shorts are building.</span>' in home and 'id="p-trig"' not in home
-    assert home.count("Heavy volume behind the breakout.") == 2
-    assert "sized to your risk" in home and "One click fills your ticket" in home and "tap" not in home
+    #: ONLY WHAT THE APP SERVES (framing 91-reprise-en-main, lot 2; Vincent, 2026-12-11: « S'il faut supprimer des
+    #: choses dans la landing, par exemple, tu peux le faire »): trade ideas are on standby and Library, Follow and the
+    #: Builder are gone from the app, so neither page promises a strategy, a signal, a scan or an order filled for you;
+    #: the desk is the trade ticket (a watchlist, then Entry, Stop and Target sized to the risk, « Review order »), no
+    #: reason a machine found, no relative time a static page would falsify
+    for gone in ("library", "follow", "builder", "strateg", "signal", "scans", "trade idea", "pre-fill", "one click",
+                 "it watches", 'class="why"', 'id="p-read"', "≥ $", "≤ $"):
+        assert gone not in (home + beta).lower(), gone
+    assert '<div class="cap"><span>Watchlist</span></div>' in home and " ago" not in home
+    assert "sized to your risk" in home and "tap" not in home
     #: THE FIRST SCREEN VINCENT CHOSE (2026-11-25: « ok applique cette version sur la page »): the promise in the title,
     #: the review and the confirmation the trader's; the title said alike in the tab, the description and the share card
-    #: THE COPY OF 2026-12-01 (Vincent: « Le titre Setups ready to trade -> Trade like a machine ; Description: Open
-    #: Interests scans all markets for trade signals and pre-fills orders in one click. »), the line under the title
-    #: his of 2026-11-27
+    #: THE TITLE OF 2026-12-01 (Vincent: « Le titre Setups ready to trade -> Trade like a machine »), the line under the
+    #: title his of 2026-11-27; his description of that day promised scans and signals, on standby since 2026-12-11
     assert "<h1><span>Trade like</span> <span>a machine.</span></h1>" in home and "Every market." not in home
     assert "Setups ready" not in home
     assert "Across crypto, stocks and commodities on Hyperliquid." in home
-    #: the lede, the description and og:description in his words
-    assert home.count("Open Interests scans all markets for trade signals and pre-fills orders in one click.") == 3
+    #: the lede, the description and og:description alike: what the ticket does
+    assert home.count("Plan every trade the same way: entry, stop and target, sized to your risk.") == 3
+    #: the Trade journal's net is after fees, funding not counted in it (`app/history_figures.py`): never promised
+    assert "<h3>Every result, net of fees.</h3>" in home and "fees and funding, and its R" not in home
     assert "<title>Open Interests: Trade like a machine</title>" in home and 'content="Trade like a machine."' in home
     #: NO EM DASH, ANYWHERE IN THE LANDING (Vincent, 2026-12-01: « enleve le -- dans tous les messages, ca fait trop
     #: IA », then « le tiret cadratin (—) c'est ça qui doit dégager de partout et ne jamais apparaitre »): no file of
@@ -427,16 +426,18 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     #: the wall's names as Markets writes them; the wallets said as verified
     assert "/asset/" not in home
     #: THE PRODUCT AND MARKETING REVIEWS OF 2026-11-25 (two fresh-context agents, for Vincent: « maximiser la note »):
-    #: the demo invites visitors to explore current ideas on the Home; the closing band keeps the title's promise
-    assert '<a class="act s" id="p-act" href="https://app.openinterests.trade/home/">Explore trade ideas</a>' in home
+    #: the closing band keeps the title's promise; the desk's action is the ticket's own, shown and not a link: « Open
+    #: app » is the one call to action (framing 91, product and marketing reviews of PR #1700); the desk is the three
+    #: markets it opens, never a row that does nothing
+    assert '<span class="act s" id="p-act">Review order</span>' in home and 'class="q"' not in home
+    assert home.count('href="https://app.openinterests.trade/home/">Open app</a>') == 4
     assert "Try it in the app" not in home
-    assert "<h3>It watches.<br>You get the setup.</h3>" in home
     assert "No setup, no noise" not in home and "with this page closed" not in home
     #: neither « swing » nor Telegram in the texts (Vincent, 2026-11-25: « pas de swing, pas de telegram dans les messages »)
     assert "swing" not in (home + beta).lower() and "telegram" not in (home + beta).lower()
     #: nothing about browsing without a wallet (Vincent, 2026-11-25: « je ne veux rien qui parle de browse sans wallet »)
     assert "without a wallet" not in home + beta and "without one" not in home + beta
-    assert "<h2>Find your next setup.</h2>" in home and "Open Interests is in beta, with real funds." in beta
+    assert "<h2>Plan your next trade.</h2>" in home and "Open Interests is in beta, with real funds." in beta
     assert " OIL " not in home and "BRENTOIL" in home
     assert "Rabby" not in beta and "Phantom" not in beta
 
