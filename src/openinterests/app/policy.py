@@ -50,18 +50,29 @@ def _static() -> frozenset:
     return frozenset(_served()["hashes"])
 
 
+#: WHAT A SHAPE'S DATA MAY BE: any JSON document (a seed, a chart's data), or a JSON string that is a path of our own
+#: site — one « / », then never a second nor a backslash, printable ASCII only: never a scheme, never `//host`, never
+#: `/\host` nor a tab a browser drops (adversarial review of c57d13c4, finding 1: a redirect to another site matched)
+JSON, PATH = "json", "path"
+_PATH = re.compile(r"/(?![/\\])[!-\[\]-~]*")
+
+
+def _data_ours(kind: str, middle: bytes) -> bool:
+    try:
+        got = json.loads(middle)
+    except ValueError:
+        return False
+    return kind == JSON or kind == PATH and isinstance(got, str) and _PATH.fullmatch(got) is not None
+
+
 def ours(body: str) -> bool:
     """A script carrying the render's data: exactly our words around it — the head known by its SHA-256 and length, the
-    tail by itself —, the data between them a JSON document."""
+    tail by itself —, the data between them its shape's kind (`JSON`, `PATH`)."""
     raw = body.encode()
     for s in _served()["shapes"]:
         n, tail = s["head_length"], s["tail"].encode()
         if len(raw) > n + len(tail) and raw.endswith(tail) and hashlib.sha256(raw[:n]).hexdigest() == s["head_sha256"]:
-            try:
-                json.loads(raw[n:len(raw) - len(tail)])
-            except ValueError:
-                return False
-            return True
+            return _data_ours(s["data"], raw[n:len(raw) - len(tail)])
     return False
 
 

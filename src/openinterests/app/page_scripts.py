@@ -38,23 +38,24 @@ def bodies() -> list:
 
 
 def shapes() -> tuple:
-    """THE SCRIPTS THAT CARRY THE RENDER'S DATA: `(head, tail)`, our exact words before and after, the data between them
-    a JSON document — the seed of the asset's page (`ui.seed_script`), the chart's call (`chart.web_script`, its library
-    a file or inlined), a former address's redirect (`ui.redirect`)."""
+    """THE SCRIPTS THAT CARRY THE RENDER'S DATA: `(head, tail, data)`, our exact words before and after, the data between
+    them a JSON document (`policy.JSON`) — the seed of the asset's page (`ui.seed_script`), the chart's call
+    (`chart.web_script`, its library a file or inlined) — or our own site's path (`policy.PATH`), a former address's
+    redirect (`ui.redirect`): never another site's (adversarial review of c57d13c4, finding 1)."""
     from openinterests.app import ui
     from openinterests.market import chart
     inlined = (chart.VENDOR.read_text(encoding="utf-8") + chart.DRAW_JS + chart.CVD_JS + chart.SWITCH_JS
                + chart._ind_js() + _CHART[0])
-    return (("window.oiNow=", ";" + ui.SEED_GUARD), _CHART, (inlined, _CHART[1]),
-            ("location.replace(", " + location.hash)"))
+    return (("window.oiNow=", ";" + ui.SEED_GUARD, policy.JSON), (*_CHART, policy.JSON),
+            (inlined, _CHART[1], policy.JSON), ("location.replace(", " + location.hash)", policy.PATH))
 
 
 def served() -> dict:
     """The list: the hashes; each shape by its head's SHA-256 and length in bytes (a head is up to the chart library
-    itself) and its tail; the reads and the images."""
+    itself), its tail and its data's kind; the reads and the images."""
     return {"connect": policy.CONNECT, "img": policy.IMG, "hashes": sorted({policy._sha(b) for b in bodies()}),
             "shapes": [{"head_sha256": hashlib.sha256(head.encode()).hexdigest(), "head_length": len(head.encode()),
-                        "tail": tail} for head, tail in shapes()]}
+                        "tail": tail, "data": data} for head, tail, data in shapes()]}
 
 
 def served_text() -> str:

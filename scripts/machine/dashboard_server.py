@@ -85,17 +85,23 @@ _INLINE = re.compile(rb"<script[^>]*>(.*?)</script>", re.S | re.I)
 _POLICIES: dict = {}
 
 
+#: A PATH OF OUR OWN SITE (`app.policy._PATH`): one « / », then never a second nor a backslash, printable ASCII only
+_PATH = re.compile(r"/(?![/\\])[!-\[\]-~]*")
+
+
 def _ours(body: bytes) -> bool:
     """A script carrying the render's data (`app.policy.ours`, read again here): exactly our words around it — the
-    head known by its SHA-256 and length, the tail by itself —, the data between them a JSON document."""
+    head known by its SHA-256 and length, the tail by itself —, the data between them its shape's kind: any JSON
+    document, or a JSON string that is a path of our own site (a redirect: never another site's)."""
     for s in SCRIPTS["shapes"]:
         n, tail = s["head_length"], s["tail"].encode()
         if len(body) > n + len(tail) and body.endswith(tail) and hashlib.sha256(body[:n]).hexdigest() == s["head_sha256"]:
             try:
-                json.loads(body[n:len(body) - len(tail)])
+                got = json.loads(body[n:len(body) - len(tail)])
             except ValueError:
                 return False
-            return True
+            return s["data"] == "json" or (s["data"] == "path" and isinstance(got, str)
+                                           and _PATH.fullmatch(got) is not None)
     return False
 
 

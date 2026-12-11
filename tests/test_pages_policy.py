@@ -74,6 +74,13 @@ INJECTED = (
     "window.oiNow={}" + ";alert(1)//".ljust(len(ui.SEED_GUARD) + 1),          # its data JSON, its words around not ours
     'location.replace("/home/");alert(1);("" + location.hash)',
     "location.replace(alert(1) + location.hash)",
+    #: A REDIRECT TO ANOTHER SITE (adversarial review of c57d13c4, finding 1): its address a JSON string, never ours
+    'location.replace("https://evil.example/asset/btc/" + location.hash)',
+    'location.replace("//evil.example/asset/btc/" + location.hash)',
+    'location.replace("/\\\\evil.example/asset/btc/" + location.hash)',
+    'location.replace("/\\t/evil.example/" + location.hash)',
+    'location.replace("javascript:alert(1)" + location.hash)',
+    'location.replace(["/home/"] + location.hash)',
 )
 
 
@@ -105,12 +112,19 @@ def test_every_inline_script_of_every_served_page_runs_under_the_dashboard_s_pol
     assert "unsafe-inline" not in sent and "unsafe-eval" not in sent
 
 
-def test_a_former_address_s_redirect_runs_its_script(tmp_path):
-    """`ui.redirect`: its « #limit » carried by its script, allowed as data — never another address's code."""
-    page = ui.redirect("/asset/btc/?trade=3")
+@pytest.mark.parametrize("href", ["/asset/btc/?trade=3", "/markets/", "/home/", "/trade/12/orders/7"])
+def test_a_former_address_s_redirect_runs_its_script(href):
+    """`ui.redirect`: its « #limit » carried by its script, allowed as data — a path of our own site only."""
+    page = ui.redirect(href)
     (body,) = _inline(page)
     assert policy.ours(body) and _server_module()._ours(body.encode())
     assert policy._sha(body) in _hashes(_server_module().page_policy(page.encode()))
+
+
+def test_both_readers_judge_a_path_alike():
+    """The dashboard reads the policy's path rule again (it imports nothing of ours): the same rule, the same kinds."""
+    assert _server_module()._PATH.pattern == policy._PATH.pattern
+    assert {s["data"] for s in policy._served()["shapes"]} == {policy.JSON, policy.PATH}
 
 
 def _get(port, path, headers=None):
