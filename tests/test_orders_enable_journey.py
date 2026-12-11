@@ -647,8 +647,8 @@ def test_modify_order_by_the_stop_s_window_of_the_order_on_the_book(stack, brows
 
 #: EVERY REFUSAL OF A CONTENT POLICY, IN EVERY FRAME, KEPT FOR THE TEST — but this harness's own: Playwright evaluates its
 #: waits' predicates by `eval` in the page (`UtilityScript.evaluate`, no source file), refused as it should be
-#: A REFUSAL ONLY: Markets, where « Disable trading » ends, keeps the policy in report only (`policy.py`) — what it reports
-#: there is no refusal
+#: A REFUSAL ONLY: every page's policy is enforced since framing 91, lot 6 (`policy.py`) — a report, were one sent, is
+#: no refusal
 WATCH_CSP = ("window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){"
              "if(e.blockedURI==='eval'&&!e.sourceFile)return;if(e.disposition==='report')return;"
              "window.__csp.push(e.violatedDirective+' '+e.blockedURI+' '+e.sourceFile+':'+e.lineNumber);});")
