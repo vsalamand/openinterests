@@ -406,7 +406,9 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "Setups ready" not in home
     assert "Across crypto, stocks and commodities on Hyperliquid." in home
     #: the lede, the description and og:description alike: what the ticket does
-    assert home.count("Plan each trade with its entry, stop and target, sized to your risk.") == 3
+    assert home.count("Plan every trade the same way: entry, stop and target, sized to your risk.") == 3
+    #: the Trade journal's net is after fees, funding not counted in it (`app/history_figures.py`): never promised
+    assert "<h3>Every result, net of fees.</h3>" in home and "fees and funding, and its R" not in home
     assert "<title>Open Interests: Trade like a machine</title>" in home and 'content="Trade like a machine."' in home
     #: NO EM DASH, ANYWHERE IN THE LANDING (Vincent, 2026-12-01: « enleve le -- dans tous les messages, ca fait trop
     #: IA », then « le tiret cadratin (—) c'est ça qui doit dégager de partout et ne jamais apparaitre »): no file of
@@ -424,15 +426,18 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     #: the wall's names as Markets writes them; the wallets said as verified
     assert "/asset/" not in home
     #: THE PRODUCT AND MARKETING REVIEWS OF 2026-11-25 (two fresh-context agents, for Vincent: « maximiser la note »):
-    #: the closing band keeps the title's promise; the desk's action is the ticket's own (framing 91: ideas on standby)
-    assert '<a class="act s" id="p-act" href="https://app.openinterests.trade/home/">Review order</a>' in home
+    #: the closing band keeps the title's promise; the desk's action is the ticket's own, shown and not a link: « Open
+    #: app » is the one call to action (framing 91, product and marketing reviews of PR #1700); the desk is the three
+    #: markets it opens, never a row that does nothing
+    assert '<span class="act s" id="p-act">Review order</span>' in home and 'class="q"' not in home
+    assert home.count('href="https://app.openinterests.trade/home/">Open app</a>') == 4
     assert "Try it in the app" not in home
     assert "No setup, no noise" not in home and "with this page closed" not in home
     #: neither « swing » nor Telegram in the texts (Vincent, 2026-11-25: « pas de swing, pas de telegram dans les messages »)
     assert "swing" not in (home + beta).lower() and "telegram" not in (home + beta).lower()
     #: nothing about browsing without a wallet (Vincent, 2026-11-25: « je ne veux rien qui parle de browse sans wallet »)
     assert "without a wallet" not in home + beta and "without one" not in home + beta
-    assert "<h2>Find your next setup.</h2>" in home and "Open Interests is in beta, with real funds." in beta
+    assert "<h2>Plan your next trade.</h2>" in home and "Open Interests is in beta, with real funds." in beta
     assert " OIL " not in home and "BRENTOIL" in home
     assert "Rabby" not in beta and "Phantom" not in beta
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open Interests: Trade like a machine</title>
-<meta name="description" content="Plan each trade with its entry, stop and target, sized to your risk.">
+<meta name="description" content="Plan every trade the same way: entry, stop and target, sized to your risk.">
 <link rel="canonical" href="https://openinterests.trade/">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Open Interests">
 <meta property="og:url" content="https://openinterests.trade/">
 <meta property="og:title" content="Trade like a machine.">
-<meta property="og:description" content="Plan each trade with its entry, stop and target, sized to your risk.">
+<meta property="og:description" content="Plan every trade the same way: entry, stop and target, sized to your risk.">
 <meta property="og:image" content="https://openinterests.trade/assets/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -66,11 +66,9 @@ h1 span{display:block;white-space:nowrap}
 .frame{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border:1px solid var(--line2);border-radius:20px;background:var(--panel);overflow:hidden;box-shadow:0 60px 120px -50px #000,0 0 0 6px #ffffff05}
 .watch{position:relative;border-right:1px solid var(--line);padding:14px 0 10px;min-width:0}
 .cap{display:flex;justify-content:space-between;align-items:center;padding:0 16px 10px;font-size:12px;color:var(--sub)}
-.cap i{font-style:normal;display:inline-flex;align-items:center;gap:6px}
-.cap i{padding:2px 8px;border:1px solid var(--line2);border-radius:999px}
 .rows{position:relative;list-style:none;margin:0;padding:0}
 .rows li{height:46px}
-.rows .m,.rows button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;width:100%;height:100%;padding:0 16px;border:0;background:none;text-align:left;font-size:14px}
+.rows button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;width:100%;height:100%;padding:0 16px;border:0;background:none;text-align:left;font-size:14px}
 .rows button{cursor:pointer;position:relative}
 .rows button:hover{background:var(--raise)}
 .rows button[aria-pressed="true"]{background:var(--raise)}
@@ -80,10 +78,8 @@ h1 span{display:block;white-space:nowrap}
 .g.c{transform:rotate(45deg);border-radius:1px;background:#F0A93B}
 .g.s{clip-path:polygon(50% 0,100% 100%,0 100%);background:#58A6FF}
 .g.k{border-radius:50%;background:#E6C65A}
-.g.x{border-radius:2px;background:#B49CFF}
 .tk small{font-weight:400;font-size:12px;color:var(--sub);white-space:nowrap}
 .px{color:var(--sub);font-size:13px}
-.m .tk{color:var(--soft);font-weight:500}
 
 .plan{padding:18px 18px 18px;min-width:0;display:flex;flex-direction:column}
 .plan header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -104,7 +100,6 @@ h1 span{display:block;white-space:nowrap}
 .sized span{white-space:nowrap}
 .sized b{color:var(--text);font-weight:500}
 .act{margin-top:14px;height:46px;border-radius:10px;display:grid;place-items:center;font-weight:600;font-size:16px;text-decoration:none}
-.act:hover{filter:brightness(1.08)}
 .act.l{background:var(--up);color:var(--on-up)} .act.s{background:var(--down);color:var(--on-down)}
 
 /* asset wall */
@@ -180,7 +175,6 @@ footer span+span{display:flex;gap:24px}
   .cap{padding:0 14px 10px}
   .rows{display:flex;gap:8px;padding:0 14px;overflow-x:auto;scrollbar-width:none}
   .rows li{height:auto;flex:none}
-  .rows li.q{display:none}
   .rows button{display:flex;gap:8px;height:40px;padding:0 12px;border:1px solid var(--line2);border-radius:999px}
   .rows button[aria-pressed="true"]{border-color:var(--c)}
   .rows button[aria-pressed="true"]::before{display:none}
@@ -223,7 +217,7 @@ footer span+span{display:flex;gap:24px}
       <p class="status"><b>Public beta</b></p>
       <h1><span>Trade like</span> <span>a machine.</span></h1>
       <p class="classes">Across crypto, stocks and commodities on Hyperliquid.</p>
-      <p class="lede">Plan each trade with its entry, stop and target, sized to your risk.</p>
+      <p class="lede">Plan every trade the same way: entry, stop and target, sized to your risk.</p>
       <div class="cta">
         <a class="go" href="https://app.openinterests.trade/home/">Open app</a>
       </div>
@@ -235,13 +229,8 @@ footer span+span{display:flex;gap:24px}
           <div class="cap"><span>Watchlist</span></div>
           <ul class="rows" aria-label="Watchlist. Choose BTC, NVDA or GOLD to see its trade plan.">
             <li><button type="button" id="hit-btc" aria-pressed="true" style="--c:var(--down)"><span class="tk"><i class="g c"></i>BTC <small>Crypto</small></span><span class="px">$58,861</span></button></li>
-            <li class="q"><div class="m"><span class="tk"><i class="g c"></i>ETH <small>Crypto</small></span><span class="px">$1,626.0</span></div></li>
             <li><button type="button" id="hit-nvda" aria-pressed="false" style="--c:var(--up)"><span class="tk"><i class="g s"></i>NVDA <small>Stocks</small></span><span class="px">$129.80</span></button></li>
-            <li class="q"><div class="m"><span class="tk"><i class="g s"></i>AAPL <small>Stocks</small></span><span class="px">$344.70</span></div></li>
             <li><button type="button" id="hit-gold" aria-pressed="false" style="--c:var(--up)"><span class="tk"><i class="g k"></i>GOLD <small>Commodities</small></span><span class="px">$4,130.0</span></button></li>
-            <li class="q"><div class="m"><span class="tk"><i class="g x"></i>SP500 <small>Indices</small></span><span class="px">$6,959.2</span></div></li>
-            <li class="q"><div class="m"><span class="tk"><i class="g c"></i>SOL <small>Crypto</small></span><span class="px">$67.192</span></div></li>
-            <li class="q"><div class="m"><span class="tk"><i class="g c"></i>HYPE <small>Crypto</small></span><span class="px">$58.019</span></div></li>
           </ul>
         </div>
         <div class="plan" aria-live="polite">
@@ -256,7 +245,7 @@ footer span+span{display:flex;gap:24px}
             </div>
           </div>
           <div class="sized"><span>Risk <b>$50.00</b></span><span>Size <b id="p-size">0.01519 BTC · $894</b></span></div>
-          <a class="act s" id="p-act" href="https://app.openinterests.trade/home/">Review order</a>
+          <span class="act s" id="p-act">Review order</span>
         </div>
       </div>
     </div>
@@ -287,7 +276,7 @@ footer span+span{display:flex;gap:24px}
       </div>
       <div class="beat">
         <h3>Plan the trade.</h3>
-        <p>Each market has its TradingView chart and key levels beside the ticket: Long or Short, Market or Limit, Entry, Stop and Target, sized from your capital and risk.</p>
+        <p>Each market has its chart, with key levels, beside the ticket: Long or Short, Market or Limit, Entry, Stop and Target, sized from your capital and risk.</p>
         <div class="mini" aria-hidden="true">
           <div>Entry<b>$58,861</b></div>
           <div>Stop<b>$62,151</b></div>
@@ -295,8 +284,8 @@ footer span+span{display:flex;gap:24px}
         </div>
       </div>
       <div class="beat">
-        <h3>Every result keeps its story.</h3>
-        <p>The journal keeps each closed trade with its net result after fees and funding, and its R. Wins and losses alike.</p>
+        <h3>Every result, net of fees.</h3>
+        <p>The Trade journal keeps each closed trade with its net result after fees, and its R. Wins and losses alike.</p>
         <div class="mini" aria-hidden="true">
           <div>BTC short<b class="neg">−$50.65 · −1.0 R</b></div>
           <div>Entry → Exit<b>$58,861 → $62,151</b></div>
@@ -310,7 +299,6 @@ footer span+span{display:flex;gap:24px}
   <div class="wrap">
     <div>
       <h2 class="t">You make every call.</h2>
-      <p class="intro">Your funds never leave Hyperliquid.</p>
       <ul>
         <li><span><b>No order without you.</b> Each one is reviewed and confirmed by you.</span></li>
         <li><span><b>A key that cannot withdraw.</b> It trades on your account, cannot move funds out, and you revoke it on Hyperliquid whenever you want.</span></li>
@@ -328,7 +316,7 @@ footer span+span{display:flex;gap:24px}
 
 <section class="end">
   <div class="wrap">
-    <h2>Find your next setup.</h2>
+    <h2>Plan your next trade.</h2>
     <a class="go" href="https://app.openinterests.trade/home/">Open app</a>
   </div>
 </section>
