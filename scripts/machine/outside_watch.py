@@ -14,11 +14,13 @@ its own: it sends through Testnet's existing bot (`approval.env`), to the chat i
 WHAT IT CHECKS
 - Each site (`SITES`): a GET answered 200 after redirects, its page holding its marker, a certificate that verifies
   and expires in more than `CERT_DAYS` days (Caddy renews 30 days ahead: under 10, renewal is failing).
-- The backups (`BACKUP_STAMP`): the time backup.yml last kept the Testnet archive, written on this machine by its
-  last step. A UTC day with no archive kept is said from 02:00 UTC the next day (26 hours after that day began):
-  alert when now >= the start of the last kept archive's day + `BACKUP_DEADLINE_H`. A failed Mainnet archive is said
-  at once by backup.yml's own signal (`/fail` to its check); this catches the run that never came. No stamp yet: the
-  watch's first pass on this machine stands in for it.
+- The backup run (`BACKUP_STAMP`): the time backup.yml's Testnet leg last kept its archive, written on this machine by
+  that leg's last step. What it measures is the run itself (GitHub started it, its Testnet leg went through), not
+  Mainnet's archive alone: a Mainnet leg that fails in a run is said at once by backup.yml's own signal (`/fail` to its
+  check); this catches the run that never came. A UTC day with no run is said from 02:00 UTC the next day (26 hours
+  after that day began): when now >= the start of the last kept day + `BACKUP_DEADLINE_H`. A run that comes back
+  before that deadline, the next day, still says the day it skipped, at once (the last day seen is kept in the state:
+  a new stamp more than one day after it names the days between). No stamp yet: the watch's first pass stands in.
 
 WHEN IT SPEAKS: a check failing `FAILS_BEFORE_ALERT` passes in a row (ten minutes for a site) is said once; its
 recovery is said once. In between, nothing. State: `$OI_ALERT_STATE/outside-watch.json`. A message that cannot leave
@@ -29,6 +31,7 @@ sent or the state cannot be written; 2 refused (a key in the environment).
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import socket
@@ -78,6 +81,8 @@ def site_problem(url: str, marker: str, now: float, *, get=fetch, expires=cert_e
     """None when the site answers as a visitor expects it; else what is wrong, in a few words."""
     try:
         status, page = get(url)
+    except http.client.HTTPException as exc:              # BadStatusLine, IncompleteRead, LineTooLong: not OSErrors
+        return f"bad HTTP answer: {exc.__class__.__name__}"
     except (OSError, ValueError) as exc:                  # DNS, refused, timeout, TLS (URLError wraps them)
         reason = getattr(exc, "reason", None) or exc
         if isinstance(reason, ssl.SSLError) or isinstance(exc, ssl.SSLError):
@@ -100,17 +105,36 @@ def day_start(t: float) -> float:
     return t // DAY_S * DAY_S
 
 
-def backup_problem(state_dir: Path, now: float, since: float) -> "str | None":
-    """None while every UTC day before the deadline has an archive kept; else the day missing."""
+def day(t: float) -> str:
+    return datetime.fromtimestamp(day_start(t), timezone.utc).strftime("%Y-%m-%d")
+
+
+def stamped(state_dir: Path) -> "float | None":
+    """The time backup.yml's Testnet leg last kept its archive, as it wrote it here; None when unread."""
     try:
-        kept = float((state_dir / BACKUP_STAMP).read_text().strip())
-        said = "last archives kept " + datetime.fromtimestamp(kept, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        return float((state_dir / BACKUP_STAMP).read_text().strip())
     except (OSError, ValueError):
+        return None
+
+
+def backup_problem(state_dir: Path, now: float, since: float) -> "str | None":
+    """None while every UTC day before the deadline had its backup run; else the first day without one."""
+    kept = stamped(state_dir)
+    if kept is None:
         kept, said = since, "no archive recorded on this machine yet"
+    else:
+        said = "last archive kept " + datetime.fromtimestamp(kept, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     if now < day_start(kept) + BACKUP_DEADLINE_H * 3600:
         return None
-    missing = datetime.fromtimestamp(day_start(kept) + DAY_S, timezone.utc).strftime("%Y-%m-%d")
-    return f"no backup kept for {missing}; {said}"
+    return f"no archive kept for {day(day_start(kept) + DAY_S)}; {said}"
+
+
+def skipped(before: "str | None", kept: "float | None") -> list:
+    """The UTC days strictly between the last day seen and the day of the stamp now read: the days without a run."""
+    if not before or kept is None:
+        return []
+    first = datetime.strptime(before, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() + DAY_S
+    return [day(t) for t in range(int(first), int(day_start(kept)), DAY_S)]
 
 
 def checks(state_dir: Path, now: float, since: float, *, get=fetch, expires=cert_expires) -> dict:
@@ -120,12 +144,14 @@ def checks(state_dir: Path, now: float, since: float, *, get=fetch, expires=cert
     return out
 
 
-def message(name: str, problem: "str | None") -> str:
+def message(name: str, problem: "str | None", gap=()) -> str:
+    """`problem`: what is wrong (an alert); None: the recovery, naming the days `gap` skipped. The backup's words say
+    the run, both machines' legs: its stamp is written by the Testnet leg once its archive is kept."""
     from openinterests.simulation.telegram_text import _b, esc
     if name == "backups":
         if problem:
-            return "⚠️ " + _b("Mainnet backup late") + "\n" + esc(problem + ". Seen from the Testnet machine.")
-        return "✅ " + _b("Mainnet backup kept again")
+            return "⚠️ " + _b("Backup late") + esc(f": {problem}. Seen from the Testnet machine.")
+        return "✅ " + _b("Backup kept again") + (esc(f": no archive was kept for {', '.join(gap)}.") if gap else "")
     if problem:
         return ("⚠️ " + _b(esc(f"{name} down")) + "\n"
                 + esc(f"{problem}, {FAILS_BEFORE_ALERT} checks in a row. Seen from the Testnet machine."))
@@ -156,22 +182,39 @@ def main(argv=None, environ=None, *, clock=time.time, get=fetch, expires=cert_ex
     since = float(state.get("since") or now)
     seen = state.get("checks") or {}
     found = checks(state_dir, now, since, get=get, expires=expires)
+    kept = stamped(state_dir)
     failed_send = False
     for name, problem in found.items():
         c = dict(seen.get(name) or {"fails": 0, "alerted": False})
         c["fails"] = c["fails"] + 1 if problem else 0
-        due = (problem and c["fails"] >= FAILS_BEFORE_ALERT and not c["alerted"]) or (not problem and c["alerted"])
-        print(f"{name}: {problem or 'ok'}" + (" (said now)" if due else ""), flush=True)
-        if due and not dry:
+        text, after = None, {}
+        if problem and c["fails"] >= FAILS_BEFORE_ALERT and not c["alerted"]:
+            text, after = message(name, problem), {"alerted": True}
+        elif name == "backups" and not problem:
+            #: THE DAYS A RUN SKIPPED, read when the next stamp comes: named at the recovery when the deadline already
+            #: spoke, said at once when the run came back before it (review of 59a158d4)
+            gap = skipped(c.get("day"), kept)
+            if c["alerted"]:
+                text, after = message(name, None, gap), {"alerted": False}
+            elif gap:
+                back = datetime.fromtimestamp(kept, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                text = message(name, f"no archive kept for {', '.join(gap)}; the run came back on {back}")
+            if kept is not None:
+                after["day"] = day(kept)
+        elif not problem and c["alerted"]:
+            text, after = message(name, None), {"alerted": False}
+        print(f"{name}: {problem or 'ok'}" + (" (said now)" if text else ""), flush=True)
+        if text and not dry:
             try:
                 missing = [n for n in ("OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT") if not environ.get(n)]
                 if missing:
                     raise KeyError(f"missing {missing}")
-                send(environ, message(name, problem))
-                c["alerted"] = bool(problem)
+                send(environ, text)
             except Exception as exc:                    # noqa: BLE001: any failure to leave is the same fact
                 print(f"{name}: alert NOT sent ({type(exc).__name__}: {exc})", file=sys.stderr, flush=True)
                 failed_send = True
+                after = {}                              # nothing recorded: the next pass says it again
+        c.update(after)
         seen[name] = c
     if dry:
         return 0

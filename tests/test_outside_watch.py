@@ -115,7 +115,7 @@ def test_a_utc_day_without_a_backup_is_said_at_two_the_next_morning(tmp_path):
     kept(tmp_path, at("2026-12-01 21:00"))
     assert W.backup_problem(tmp_path, at("2026-12-03 01:55"), 0) is None
     got = W.backup_problem(tmp_path, at("2026-12-03 02:00"), 0)
-    assert got == "no backup kept for 2026-12-02; last archives kept 2026-12-01 21:00 UTC"
+    assert got == "no archive kept for 2026-12-02; last archive kept 2026-12-01 21:00 UTC"
 
 
 def test_the_measured_schedule_says_the_one_missing_day_and_nothing_else(tmp_path):
@@ -136,8 +136,66 @@ def test_the_measured_schedule_says_the_one_missing_day_and_nothing_else(tmp_pat
         run(tmp_path, t, web, sent)
         t += 300
     assert len(sent.texts) == 2, sent.texts
-    assert "Mainnet backup late" in sent.texts[0] and "no backup kept for 2026-12-02" in sent.texts[0]
-    assert "Mainnet backup kept again" in sent.texts[1]
+    assert plain(sent.texts[0]).startswith("Backup late: no archive kept for 2026-12-02")
+    assert plain(sent.texts[1]) == "Backup kept again: no archive was kept for 2026-12-02."
+
+
+def test_a_run_the_next_day_before_two_still_says_the_missing_day(tmp_path):
+    """Review of 59a158d4: the last archive 2026-12-01 21:04, none on the 2nd, the next run on the 3rd at 01:30, before
+    the 02:00 deadline: the 2nd is said at once, in one message, and nothing more after."""
+    web, sent = Web(), Sent()
+    kept(tmp_path, at("2026-12-01 21:04"))
+    t = at("2026-12-01 21:05")
+    while t < at("2026-12-03 01:30"):
+        run(tmp_path, t, web, sent)
+        t += 300
+    assert sent.texts == []
+    kept(tmp_path, at("2026-12-03 01:30"))
+    while t < at("2026-12-04 12:00"):
+        run(tmp_path, t, web, sent)
+        t += 300
+    assert len(sent.texts) == 1, sent.texts
+    assert "Backup late: no archive kept for 2026-12-02" in plain(sent.texts[0])
+
+
+def test_days_missed_after_an_alert_are_named_at_the_recovery(tmp_path):
+    """Said at 02:00 on the 3rd for the 2nd; the run comes back on the 4th: the recovery names the 2nd and the 3rd."""
+    web, sent = Web(), Sent()
+    kept(tmp_path, at("2026-12-01 21:04"))
+    t = at("2026-12-01 21:05")
+    while t < at("2026-12-04 10:00"):
+        run(tmp_path, t, web, sent)
+        t += 300
+    assert len(sent.texts) == 1 and "no archive kept for 2026-12-02" in plain(sent.texts[0])
+    kept(tmp_path, at("2026-12-04 10:00"))
+    run(tmp_path, t, web, sent)
+    assert len(sent.texts) == 2 and "Backup kept again" in plain(sent.texts[1])
+    assert "2026-12-02, 2026-12-03" in plain(sent.texts[1])
+
+
+def test_a_garbled_http_answer_is_a_site_problem_not_a_dead_pass(tmp_path):
+    """Review of 59a158d4: `http.client.HTTPException` (BadStatusLine, IncompleteRead, LineTooLong) is no OSError — it
+    killed the pass before its state was written, and nothing was ever said."""
+    import http.client
+    web, sent, now = Web(), Sent(), at("2026-12-11 12:00")
+    kept(tmp_path, now)
+    web.answers["app.openinterests.trade"] = http.client.BadStatusLine("garbage")
+    assert run(tmp_path, now, web, sent) == 0
+    assert run(tmp_path, now + 300, web, sent) == 0
+    assert len(sent.texts) == 1 and "app.openinterests.trade down" in sent.texts[0]
+    assert "bad HTTP answer" in sent.texts[0]
+
+
+def test_the_backup_message_says_the_run_not_mainnet_s_archive_alone():
+    """Review of 59a158d4: the stamp is written by the Testnet leg after its upload; it measures the backup run (both
+    machines' legs), never Mainnet's archive alone, which its own `/fail` says."""
+    got = plain(W.message("backups", "no archive kept for 2026-12-02; last archive kept 2026-12-01 21:04 UTC"))
+    assert got.startswith("Backup late: no archive kept for 2026-12-02") and "Mainnet backup" not in got
+
+
+def plain(text: str) -> str:
+    import html
+    return html.unescape(re.sub(r"<[^>]+>", "", text)).replace("⚠️ ", "").replace("✅ ", "")
 
 
 def test_without_a_stamp_the_watch_s_first_pass_stands_in(tmp_path):
