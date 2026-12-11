@@ -3,9 +3,9 @@
 [@AGENTS.md](AGENTS.md) : les règles de livraison communes à tout harness (Claude Code, Codex, Cursor, shell humain),
 leurs commandes et leurs limites ; importé ici, ce fichier n'ajoute que ce qui est propre à Claude Code.
 
-Trade like a machine : un produit de trading systématique sur Hyperliquid. Des systèmes de trading déterministes
-proposent des idées structurées, à côté du trading manuel ; l'utilisateur décide toujours, avec son capital et son
-risque. Ce n'est pas une machine à trouver de l'edge ; aucune performance n'est promise (cap : `docs/PILOTAGE.md` §1).
+Trade like a machine : un produit de trading sur Hyperliquid, lire les marchés, préparer, dimensionner et suivre un
+trade ; les idées des systèmes déterministes sont en attente (Vincent, 2026-12-11) ; l'utilisateur décide toujours,
+avec son capital et son risque. Ce n'est pas une machine à trouver de l'edge ; aucune performance n'est promise (cap : `docs/PILOTAGE.md` §1).
 Un lecteur : Vincent. Répondre en français ; code, commits et docs techniques en anglais. Mainnet et Testnet tournent
 chacun sur sa machine ; ce dépôt est tout le système.
 
