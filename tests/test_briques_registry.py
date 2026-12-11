@@ -60,8 +60,11 @@ def test_the_legacy_tag_is_verified_in_this_clone():
 
 def test_every_registered_brick_is_on_main_or_served_at_the_tag():
     tag = _legacy_tag()
+    #: OR AT A CLEANUP TAG THE REGISTRY NAMES (2026-12-11: a brick born after the legacy tag, retired since, is served
+    #: by its cleanup tag alone)
+    cleanups = sorted(set(re.findall(r"tag `(code-before-cleanup-\d{4}-\d{2}-\d{2})`", REG.read_text())))
     missing = [p for p in _paths()
-               if not (ROOT / p).exists() and not _served_at_tag(tag, p)]
+               if not (ROOT / p).exists() and not any(_served_at_tag(t, p) for t in (tag, *cleanups))]
     assert not missing, (
         f"briques enregistrees ABSENTES de main ET du tag {tag}: {missing} — "
         "une suppression exige que git serve encore le chemin au tag nommé "
