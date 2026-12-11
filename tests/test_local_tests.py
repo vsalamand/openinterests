@@ -711,6 +711,20 @@ def test_an_inventory_test_plays_whole_in_every_control_that_changes_more_than_d
     assert "tests/test_tree.py — all 2; an inventory test, played by every control" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("gone", ["scripts/machine/tool.py", "src/openinterests/b.py"])
+def test_a_branch_that_only_deletes_code_plays_the_inventory_tests_a_deleted_note_none(repo, gone):
+    """Review of 3c2146b3: a deleted path is `exempt` for the change's own tests, yet removing a module a service reaches
+    is what the services' reach test reads. A deletion of code plays the inventory; a deleted note does not."""
+    tree = "PLAYED_BY_EVERY_CONTROL = True\n\n\ndef test_reach():\n    pass\n"
+    repo.base = repo.commit("an inventory test and a tool", {"tests/test_tree.py": tree,
+                                                              "scripts/machine/tool.py": "X = 1\n"})
+    repo.commit("a note deleted", {"docs/NOTE.md": None})
+    assert repo.main() == 0 and "tests/test_tree.py" not in repo.ran()
+    repo.commit("code deleted", {gone: None})
+    repo.main()
+    assert "tests/test_tree.py" in repo.ran()
+
+
 def test_the_inventory_tests_the_full_proof_found_red_are_marked():
     """The four the red proofs named (runs 48001908763, 48086996113, 48345360376, 48357072833, 48419345860,
     48053423402, 48056365136), by their names without `tests/test_` (a path written here would tie this file to them)."""

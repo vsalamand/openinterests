@@ -26,7 +26,8 @@ _bmad/
 orca.yaml
 # The scripts of the delivery and of its measures, run on the Mac or the devbox, named one by one: no unit, timer or
 # script of a machine runs them (each read against deploy/ and scripts/machine/ on 2026-12-11; framing 91, lot 3).
-# Never scripts/ whole: scripts/machine/ and scripts/signer/ are the machines' own, and backup_key.py holds a key
+# Never scripts/ whole: scripts/machine/ and scripts/signer/ are the machines' own, and backup_key.py holds a key; nor a
+# script the shell of deploy/ names outside a comment (deploy_testnet.sh, full_suite_green.py: mainnet-env.sh cites them)
 scripts/actions_minutes.py
 scripts/auto_mode.py
 scripts/brief_guard.py
@@ -36,9 +37,7 @@ scripts/ci_select.py
 scripts/codex_review.py
 scripts/daily_digest.py
 scripts/deliver.py
-scripts/deploy_testnet.sh
 scripts/dora_week.py
-scripts/full_suite_green.py
 scripts/home_oi_history.py
 scripts/install_hooks.sh
 scripts/journey_check.py

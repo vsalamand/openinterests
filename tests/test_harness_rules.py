@@ -501,11 +501,18 @@ def test_a_script_listed_without_capital_runs_on_no_machine_and_the_delivery_s_o
     machine = [p for p in (ROOT / "deploy").rglob("*") if p.is_file() and (p.suffix in (".service", ".timer", ".path")
                                                                            or p.name == "units.py")]
     machine += sorted((ROOT / "scripts" / "machine").rglob("*.py"))
+    #: AND THE SHELL OF deploy/ (review of 3c2146b3): it runs scripts from the installed release (`mainnet-env.sh`,
+    #: `install-paper.sh`, `switch-to-session.sh`); its comments only cite
+    shells = {p: "\n".join(x for x in p.read_text(encoding="utf-8").splitlines() if not x.lstrip().startswith("#"))
+              for p in sorted((ROOT / "deploy").rglob("*.sh"))}
+    assert len(shells) > 5
     for e in scripts:
         stem = Path(e).stem
         for p in machine:
             text = p.read_text(encoding="utf-8")
             assert e not in text and not re.search(rf"^\s*(import|from) {stem}\b", text, re.M), (e, str(p))
+        for p, code in shells.items():
+            assert Path(e).name not in code, (e, str(p))
     for path in ("scripts/deliver.py", "scripts/local_tests.py", "scripts/merge_guard.py", ".claude/settings.json",
                  "_bmad/config.toml"):
         assert any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries), path

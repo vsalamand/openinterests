@@ -1299,8 +1299,9 @@ def control(a, clock: dict) -> int:
             #: WHAT AIMS AT IT, SAID (adversarial review of M2, detection 3): a link that proves nothing is seen
             print(f"local tests: aimed at {p}: {', '.join(aimed)}")
         files = sorted(set(files) | {t for aimed in targets.values() for t in aimed})
-    #: THE INVENTORY TESTS, BY EVERY CONTROL THAT CHANGES MORE THAN DOCUMENTS (`EVERY_CONTROL`)
-    inventoried = [] if pins or all(c == "exempt" for c in classes.values()) else inventory()
+    #: THE INVENTORY TESTS, BY EVERY CONTROL THAT CHANGES MORE THAN DOCUMENTS (`EVERY_CONTROL`): a deleted path is judged
+    #: by what it was, never `exempt` for being gone (review of 3c2146b3: a module a service reaches, removed)
+    inventoried = [] if pins or all(classify(p, True) == "exempt" for p in classes) else inventory()
     if inventoried:
         files = sorted(set(files) | set(inventoried))
     print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}"
