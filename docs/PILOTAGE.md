@@ -64,7 +64,7 @@ fonction.
 | 1 | **Cap et décisions** : ce fichier réécrit, le registre du §6 | autonome | Ce changement |
 | 2 | **Landing** : retirer ce qui n'existe plus (Library, Follow, Builder, « scans all markets ») | autonome (Vincent : « tu peux le faire ») | En cours |
 | 3 | **Livraison fluide** : la fiche locale pour tout chemin sans capital, les tests d'inventaire joués en local, les indicateurs justes, les ordres refusés dans le résumé du jour | ses mots sur la tête (garde-fous) | En cours |
-| 4 | **Ce qui ne sert à rien** : les services du Builder retirés de Mainnet, le code mort, les données figées | ses mots sur la tête (`units.py`) ; ses mots pour toute référence validée | En cours |
+| 4 | **Ce qui ne sert à rien** : les services sans usage retirés de Mainnet (le scan du Builder ; l'API `strategy-editor` reste, elle sert les aides Stop et Target du ticket et les niveaux du graphique), le code mort, les données figées | ses mots sur la tête (`units.py`) ; ses mots pour toute référence validée | En cours |
 | 5 | **Mainnet surveillé** : une sonde extérieure du site, la sauvegarde manquante alertée sous 26 h | autonome | En cours |
 | 6 | **Sécurité web** : la politique de scripts appliquée partout, les en-têtes manquants | autonome, revue adverse | À faire |
 
@@ -113,6 +113,32 @@ registre (son récit : `git log -p docs/PILOTAGE.md`).
 | 2026-12-11 | La direction C en attente | « Pour l'instant, mets en standby. » | §1 |
 | 2026-12-11 | Reprise en main : fluide, rien en trop, des décisions suivies ; puis redécider ensemble | « que tu sortes ce qui ne sert à rien » | cadrage `91-reprise-en-main`, §4 |
 | 2026-12-11 | Aucun travail réglementaire tant qu'il est le seul utilisateur ; le site reste une vitrine navigable ; l'entrée en position peut être gardée | « je ne vais pas faire de travail de validation de réglementation pour l'instant » | §1 |
+
+## 7 · DORA
+
+Le standard permanent de performance technique (Vincent, 2026-09-21), écrit ici par le skill `dora`.
+
+**DORA, semaine au 2026-12-10, clôture du chantier 90** (`scripts/dora_week.py --until 2026-12-10` ; la semaine
+d'avant entre crochets) :
+- Change Lead Time : jusqu'au merge, médiane 12 min, 90e percentile 3,3 h sur 63 PR [52 min · 13,2 h] ; jusqu'au dépôt
+  Testnet : inconnu (aucune des 63 n'y est) ; mise en service Mainnet : #1694 servie environ 14 min après sa fusion (preuve
+  complète comprise), #1691 environ 26 min après la sienne (sa première preuve rouge d'un autre changement, corrigé par
+  #1693) ;
+- Deployment Frequency : 63 merges sur `main` [63], 0 mise à jour du dépôt Testnet [14], 10 mises en service Mainnet
+  du 2026-12-08 au 2026-12-10 ;
+- Change Fail Rate : 2 % par les titres (1 sur 63) [2 %] ; en comptant les PR qui réparent une preuve complète rouge
+  après la fusion, 11 sur 63 (17 %) : les neuf comptées le 2026-12-09 (fusionnées les 8 et 9) plus #1690 et #1693, toutes venues des tests ; aucun
+  commit servi n'a été repris : la preuve complète les arrête avant service ;
+- Failed Deployment Recovery Time : aucun retour arrière ;
+- Deployment Rework Rate : 0 % (0 sur 63) [35 %] ; ne mesure plus les reprises (le script compte les passages de
+  `tests.yml`, qui ne tourne plus sur une PR).
+
+**Ce que ces chiffres changent.** Le délai est bon (médiane 12 min) ; le coût est dans les preuves complètes rouges
+après fusion, toutes venues des tests, jamais du produit : onze PR de réparation en une semaine, chacune une preuve de
+plus (environ 65 min). Deux causes reviennent : la portée des services (`tests/service_modules.json`, #1665, #1681) et
+le budget de poids de la page d'actif (#1668, #1684, #1690), deux tests que le plan local ne joue pas quand le fichier qui les
+fait bouger change. Le changement à faire (lot 3 du §4) : que `local_tests.py` les joue. Chiffre qui le jugera : les PR
+de réparation par semaine (11 cette semaine), et les minutes par jour d'ici la fin du mois.
 
 ---
 *Sources : carte de `docs/` `docs/README.md` · mandat en cours `docs/machine/BETA-MAINNET-MANDATE.md` · activation
