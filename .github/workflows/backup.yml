@@ -148,6 +148,27 @@ jobs:
               gh release delete-asset "$RELEASE" "$old" --yes
             done
           gh release view "$RELEASE" --json assets --jq '.assets[] | "\(.name) \(.size)"'
+      # A DAY WITH NO ARCHIVE KEPT IS SAID WITHIN 26 HOURS (framing 91-reprise-en-main, lot 5): GitHub starts this
+      # schedule 8 to 15 hours late and once skipped a day (2026-12-01 21:00 to 2026-12-03 02:13 UTC: no archive for
+      # 2026-12-02), and the check above waits 30 hours. The time the Testnet archive was kept is written on the Testnet
+      # machine, where `openinterests-outside-watch` reads it every five minutes and says a UTC day with no archive at
+      # 02:00 UTC the next day (scripts/machine/outside_watch.py). Seconds of this job, no run of its own. Mainnet's
+      # archive failing is said at once by the report's `/fail`. Never a reason to fail the archives kept: a stamp that
+      # is not written is said by the watch itself, as a late backup.
+      - name: Say on the Testnet machine that its archive was kept (read by its outside watch)
+        if: matrix.machine == 'testnet'
+        continue-on-error: true
+        env:
+          VPS_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          KEY=$(mktemp "${RUNNER_TEMP}/oi-backup-key.XXXXXX")
+          trap 'rm -f "$KEY"' EXIT
+          chmod 600 "$KEY"
+          printf '%s\n' "$VPS_KEY" > "$KEY"
+          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -i "$KEY" \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            'install -d -m 700 /var/lib/openinterests/alerts && date -u +%s > /var/lib/openinterests/alerts/backup-kept.tmp && mv /var/lib/openinterests/alerts/backup-kept.tmp /var/lib/openinterests/alerts/backup-kept'
 
   # ONE SIGNAL OUTSIDE ACTIONS FOR THE NIGHT'S ARCHIVES (CADRAGE-r3 §2.3): after both machines, success only when every
   # archive was kept — one machine's success never hides the other's failure; nothing at all when Actions does not run

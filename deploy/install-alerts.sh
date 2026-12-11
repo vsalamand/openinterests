@@ -12,6 +12,9 @@
 #   so that they carry OnFailure= — never a unit that is not installed yet;
 # - installs the heartbeat units and enables the heartbeat timer, which stays
 #   silent until Vincent writes /etc/openinterests/heartbeat.env;
+# - installs the watch of Mainnet from outside and enables its timer (its two
+#   sites and its backups, said in Telegram through this machine's bot:
+#   scripts/machine/outside_watch.py; framing 91-reprise-en-main, lot 5);
 # - reloads systemd. It stops, starts or re-runs no service: a running process
 #   (the Testnet trader's included) keeps running; the new OnFailure= applies
 #   from the reload.
@@ -32,10 +35,12 @@ for unit in "$OI_HOME"/deploy/openinterests-*.service; do
     echo "refreshed $name"
   fi
 done
-for unit in openinterests-heartbeat.service openinterests-heartbeat.timer; do
+for unit in openinterests-heartbeat.service openinterests-heartbeat.timer \
+            openinterests-outside-watch.service openinterests-outside-watch.timer; do
   install -m 644 "$OI_HOME/deploy/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
 systemctl enable --now openinterests-heartbeat.timer
+systemctl enable --now openinterests-outside-watch.timer
 systemctl show -p OnFailure openinterests-approval.service openinterests-momentum-trader.service --no-pager
 [ -f /etc/openinterests/heartbeat.env ] || echo "install-alerts: heartbeat disabled until /etc/openinterests/heartbeat.env exists"
