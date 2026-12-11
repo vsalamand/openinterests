@@ -51,11 +51,34 @@ def test_a_repository_updated_is_never_called_served(monkeypatch):
     from datetime import timedelta
     advanced = dw.parse_reflog("HEAD@{2026-11-12T10:00:00+00:00} 3333333333333333333333333333333333333333 "
                                "merge 3333: Fast-forward")                      # its restart failed: nothing says so
-    monkeypatch.setattr(dw, "gh", lambda *a: [] if a[:2] == ("pr", "list") else {"commits": []})
+    monkeypatch.setattr(dw, "gh", lambda *a: [] if a[:2] in (("pr", "list"), ("run", "list")) else {"commits": []})
     lines = dw.week(datetime(2026, 11, 13, tzinfo=timezone.utc), 7, advanced)
     text = " ".join(lines)
     import re
     assert re.search(r"service on Testnet:? (median|\d)", text) is None and "served" not in text
     assert "to service on Testnet: unknown" in text and "1 updates of the VPS repository" in text
-    #: the limits of the title- and rerun-based figures said with them
-    assert "by PR titles" in text and "a CI rerun counts" in text
+    #: the limits of the title- and proof-based figures said with them
+    assert "by PR titles" in text and "Deployment Rework Rate: unknown (no full proof" in text
+
+
+def test_rework_is_the_mainnet_candidates_whose_full_proof_was_red(monkeypatch):
+    """Framing 91, lot 3: the Rework Rate counted a second `tests.yml` run per PR; no workflow tests a PR since
+    2026-12-06, so it said 0 % while 12 of the 32 full proofs of those days were red, each a new commit and a new proof.
+    What runs now is counted: the full proofs `scripts/deliver.py` dispatched on a candidate in the week (named after
+    its commit), red or cancelled against all; the weekly one on main and `tests.yml` are not read."""
+    def proof(at, conclusion, title="browser-nightly " + "ab" * 20, event="workflow_dispatch"):
+        return {"createdAt": at, "conclusion": conclusion, "status": "completed", "displayTitle": title, "event": event}
+    runs = [proof("2026-12-09T12:00:00Z", "failure"), proof("2026-12-09T13:00:00Z", "success"),
+            proof("2026-12-10T08:00:00Z", "cancelled"), proof("2026-12-10T09:00:00Z", "success"),
+            proof("2026-12-08T03:00:00Z", "failure", event="schedule"),
+            proof("2026-12-07T19:30:00Z", "startup_failure", title="browser-nightly"),
+            proof("2026-12-01T10:00:00Z", "failure")]                       # before the week
+
+    def gh(*a):
+        if a[:2] == ("run", "list"):
+            assert "browser-nightly.yml" in a and "tests.yml" not in a
+            return runs
+        return [] if a[:2] == ("pr", "list") else {"commits": []}
+    monkeypatch.setattr(dw, "gh", gh)
+    (line,) = [x for x in dw.week(datetime(2026, 12, 11, tzinfo=timezone.utc), 7, None) if "Rework" in x]
+    assert line.startswith("Deployment Rework Rate: 50% (2 of 4 full proofs of a Mainnet candidate red")

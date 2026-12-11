@@ -12,12 +12,25 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import daily_digest as D  # noqa: E402
 
 DAY = dt.date(2026, 11, 26)
+MERGE = "cd" * 20
 PRS = [{"number": 1547, "headRefName": "integration/ci-budget", "mergedAt": "2026-11-26T21:04:00Z",
         "body": "**Result.** The CI runs once per head that counts.\n\n**Risk.** No capital."},
-       {"number": 1548, "headRefName": "fix/x", "mergedAt": "2026-11-26T22:00:00Z", "body": "no labels here"},
+       {"number": 1548, "headRefName": "fix/x", "mergedAt": "2026-11-26T22:00:00Z", "body": "no labels here",
+        "mergeCommit": {"oid": MERGE}},
+       {"number": 1550, "headRefName": "docs/z", "mergedAt": "2026-11-26T23:00:00Z", "body": "**Result.** A note."},
        {"number": 1549, "headRefName": "fix/y", "mergedAt": "2026-11-27T08:00:00Z", "body": "**Result.** Today's."}]
-RUNS = {"1": {"head_branch": "integration/ci-budget", "jobs": [{"min": 7}, {"min": 5}]},
-        "2": {"head_branch": "fix/y", "jobs": [{"min": 2}]}}
+
+
+def _run(name, branch, at, *minutes):
+    return {"name": name, "head_branch": branch, "created_at": at,
+            "jobs": [{"min": m, "started_at": at} for m in minutes]}
+
+
+RUNS = {"1": _run("tests", "integration/ci-budget", "2026-11-26T10:00:00Z", 7, 5),
+        "2": _run("tests", "fix/y", "2026-11-27T07:00:00Z", 2),
+        #: THE FULL PROOF deliver.py DISPATCHES ON A MERGE COMMIT: on main, named after the commit it proves
+        "3": _run(f"browser-nightly {MERGE}", "main", "2026-11-26T22:05:00Z", 40, 31),
+        "4": _run("backup", "main", "2026-11-26T04:00:00Z", 3)}
 
 
 class Got:
@@ -26,15 +39,20 @@ class Got:
 
 
 def test_each_merge_of_the_day_says_why_and_what_it_billed():
+    """Framing 91, lot 3: no workflow runs on a PR any more, so « minutes not counted yet » followed every PR while each
+    delivery's full proof billed some 70 minutes on main. A PR says its branch's runs and the full proof of its merge
+    commit; the day says every minute it billed, by workflow, from the counter's cache."""
     out = D.digest(PRS, RUNS, [DAY])
-    assert "Merged on 2026-11-26 (UTC): 2" in out
+    assert "Merged on 2026-11-26 (UTC): 3" in out and "#1549" not in out
     assert "#1547 — The CI runs once per head that counts. — 12 min billed" in out
-    assert "#1548 — (no Result line) — minutes not counted yet" in out
-    assert "Actions: 12 min billed by these PRs, 1 not counted yet" in out and "#1549" not in out
+    assert "#1548 — (no Result line) — 71 min billed (its full proof)" in out
+    assert "#1550 — A note.\n" in out + "\n" and "not counted" not in out
+    assert ("  Actions on 2026-11-26: 86 min billed — browser-nightly 1 run 71 min, tests 1 run 12 min, "
+            "backup 1 run 3 min") in out
 
 
 def test_a_day_without_merges_says_nothing_merged():
-    assert D.digest([], {}, [DAY]) == "Merged on 2026-11-26 (UTC): nothing"
+    assert D.digest([], {}, [DAY]) == "Merged on 2026-11-26 (UTC): nothing\n  Actions on 2026-11-26: nothing billed"
 
 
 def test_a_long_result_is_cut_and_marked():
@@ -60,14 +78,30 @@ def test_a_red_weekly_full_proof_is_said_at_the_session_s_start(monkeypatch):
 
     def answering(weekly):
         def run(cmd, **kw):
-            return Got(json.dumps(weekly if "schedule" in cmd else PRS))
+            return Got(json.dumps(weekly if "browser-nightly.yml" in cmd else PRS))
         return run
     red = [{"databaseId": 501, "status": "completed", "conclusion": "failure", "headSha": "ab" * 20,
-            "createdAt": "2026-12-07T03:00:00Z"}]
+            "createdAt": "2026-12-07T03:00:00Z", "event": "schedule"}]
     out = D.said(dt.date(2026, 11, 27), answering(red))
     assert "Weekly full proof RED" in out and "run 501 on abababab" in out and "gh run view 501 --log-failed" in out
     for calm in ([dict(red[0], conclusion="success")], [dict(red[0], status="in_progress", conclusion="")], []):
         assert "Weekly full proof" not in D.said(dt.date(2026, 11, 27), answering(calm))
+
+
+def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypatch):
+    """Framing 91, lot 3: run 47008432729 (2026-12-03) was said red at every session's start after twenty green full
+    proofs on main had played every test again. A full proof that passed after it, whatever started it, supersedes it;
+    a later red one does not."""
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    red = {"databaseId": 47008432729, "status": "completed", "conclusion": "failure", "headSha": "07" * 20,
+           "createdAt": "2026-12-03T01:04:10Z", "event": "schedule"}
+    later = {"databaseId": 48527614650, "status": "completed", "conclusion": "success", "headSha": "46" * 20,
+             "createdAt": "2026-12-10T10:41:00Z", "event": "workflow_dispatch"}
+
+    def answering(runs):
+        return lambda cmd, **kw: Got(json.dumps(runs if "browser-nightly.yml" in cmd else PRS))
+    assert "Weekly full proof" not in D.said(dt.date(2026, 12, 11), answering([later, red]))
+    assert "run 47008432729" in D.said(dt.date(2026, 12, 11), answering([dict(later, conclusion="failure"), red]))
 
 
 def test_github_unread_is_said_never_an_empty_day(monkeypatch, capsys):
