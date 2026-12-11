@@ -1,0 +1,27 @@
+{
+ "rule": "Every Telegram text of the outside watch (scripts/machine/outside_watch.py::message) Vincent validated, by its sha256. A visible change changes a hash: it waits for his validation.",
+ "states": {
+  "backup-kept-again": "4db86149888208ef869b6a093f094250733a53deff01f2188558f243a692f906",
+  "backup-late": "d9331c30bd4fa8d2bdef653f3fe2d5c4cdf0bbb138a6a3fb71c45b0de635a17b",
+  "site-back": "dc7005dd5adf8515caee3c9482df1f5b56e1969c69dbc25b822815fbd0896801",
+  "site-down": "c8b3a7f6da2687779c70b9039b39065027893e4c83684af6215ea885cad779c6"
+ },
+ "validated": {
+  "by": "Vincent",
+  "at": "2026-12-11",
+  "words": "« ok, continue »",
+  "from": "the four texts of the outside watch presented in the conversation of 2026-12-11 (site down, site back, backup late, backup kept again; the first two received in Telegram from the provoked outage trial on vps-fr), framing 91-reprise-en-main, lot 5"
+ },
+ "outside-watch-texts": {
+  "at": "2026-12-11",
+  "by": "Vincent",
+  "words": "« ok, continue »",
+  "pages": [
+   "backup-kept-again",
+   "backup-late"
+  ],
+  "from": "the four texts of the outside watch presented on 2026-12-11 (framing 91, lot 5); backup-late now worded by backup_problem itself after review",
+  "head": "573f48f4ec9349fe93c1c23a728d4d519ded74a9",
+  "status": "validated by Vincent, 2026-12-11"
+ }
+}

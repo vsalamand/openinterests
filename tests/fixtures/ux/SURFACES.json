@@ -65,6 +65,19 @@
   "scripts/machine/momentum_unit_alert.py::main": {
    "debt": "a unit's failure alert — no pinned text yet"
   },
+  "scripts/machine/outside_watch.py::send_telegram": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/outside_watch/ux/VALIDATED.json",
+     "states": [
+      "site-down",
+      "site-back",
+      "backup-late",
+      "backup-kept-again"
+     ]
+    }
+   ]
+  },
   "src/openinterests/execution/l4/emission.py::_void": {
    "debt": "a card that could not be recorded is marked void — no pinned text"
   },
