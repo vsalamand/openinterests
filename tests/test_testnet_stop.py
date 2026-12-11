@@ -81,7 +81,7 @@ def test_stop_stops_every_testnet_unit_timers_first_and_keeps_heartbeat_admin_an
     after = json.loads(units_f.read_text())
     for name, st in after.items():
         kept = name.startswith(("openinterests-mainnet-", "openinterests-heartbeat.", "openinterests-alert@",
-                                "openinterests-admin."))
+                                "openinterests-admin.", "openinterests-outside-watch."))
         if kept:
             assert st == before[name], name
         else:
@@ -127,6 +127,8 @@ def test_plan_reads_only_and_a_second_stop_is_refused(tmp_path):
     done = _run(env, "plan")
     assert done.returncode == 0 and "openinterests-approval.service" in done.stdout
     assert "openinterests-heartbeat" not in done.stdout and "openinterests-admin" not in done.stdout
+    #: the watch of Mainnet from outside outlives Testnet's stop: it watches Mainnet, not Testnet
+    assert "openinterests-outside-watch" not in done.stdout
     assert json.loads(units_f.read_text()) == before
     assert not log.exists() or "systemctl stop" not in log.read_text()
     assert _run(env, "stop").returncode == 0

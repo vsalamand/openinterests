@@ -85,7 +85,8 @@ def test_the_alert_installer_restarts_nothing_and_starts_no_trader():
                      if not l.lstrip().startswith("#"))
     assert "systemctl daemon-reload" in text
     assert "restart" not in text and "systemctl start" not in text
-    assert re.findall(r"systemctl enable[^\n]*", text) == ["systemctl enable --now openinterests-heartbeat.timer"]
+    assert re.findall(r"systemctl enable[^\n]*", text) == ["systemctl enable --now openinterests-heartbeat.timer",
+                                                            "systemctl enable --now openinterests-outside-watch.timer"]
     #: only a unit already present in /etc/systemd/system is refreshed: nothing new gets installed by the way
     assert '[ -f "/etc/systemd/system/$name" ]' in text
 
