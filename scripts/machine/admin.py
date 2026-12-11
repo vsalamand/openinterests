@@ -5,10 +5,9 @@
 
 Environment (names only): `OI_AGENTS_DIR` (the agent store) and
 `OI_PAPER_DIR` (where a demonstration request is dropped). It refuses to
-start next to anything that names a key, with ONE exception: the
-assistant's API key (mandate MVP 2 T3 §3.9, §12), read by the SDK and
-never handed to the sandbox. The admin sends no message and reads no
-approval registry.
+start next to anything that names a key, with ONE exception: the former
+assistant's API key, tolerated and never read (`ASSISTANT_KEY`). The admin
+sends no message and reads no approval registry.
 """
 from __future__ import annotations
 
@@ -21,12 +20,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from openinterests.market.hl_info import Market  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 from openinterests.specialists.admin import Admin, serve  # noqa: E402
-from openinterests.specialists.assistant_page import AssistantPages  # noqa: E402
 
 PORT = 8788
-#: THE ONE KEY THE ADMIN MAY HOLD: the assistant's, provisioned by Vincent in
-#: `/etc/openinterests/admin.env`. Any other name that looks like a key
-#: still stops the admin.
+#: THE FORMER ASSISTANT'S KEY, TOLERATED, NEVER READ: the assistant left the admin with the specialists' catalogue
+#: (framing 91, lot 4; abandoned 2026-09-29), but `/etc/openinterests/admin.env` may still hold its key — Vincent's to
+#: remove (keys are his). Tolerated so that the admin still starts meanwhile; any other name that looks like a key
+#: still stops it.
 ASSISTANT_KEY = "ANTHROPIC_API_KEY"
 
 
@@ -42,7 +41,6 @@ def main(environ=None) -> int:
         return 2
     admin = Admin(agents_dir=environ["OI_AGENTS_DIR"], paper_dir=environ["OI_PAPER_DIR"],
                   market=Market())
-    admin.assistant = AssistantPages(admin, market_for=lambda coin: Market(coin=coin))
     print(f"specialists admin: http://127.0.0.1:{PORT}", file=sys.stderr)
     serve(admin, PORT)
     return 0

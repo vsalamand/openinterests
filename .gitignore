@@ -44,6 +44,9 @@ uv.lock
 # The served dashboard page — a runtime output like every journal.
 public/
 data/hlflow_5m_*.jsonl
+# The closed research's archive (scripts/archive_hl.py), out of the repository since 2026-12-11 (tag
+# code-before-cleanup-2026-12-11): rewritten on demand, never tracked again
+data/hl/
 data/hlwal_*.jsonl
 data/hlpos_*
 data/hlflushed_*
