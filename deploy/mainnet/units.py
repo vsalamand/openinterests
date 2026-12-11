@@ -84,6 +84,9 @@ LEFT_OUT = {
     "openinterests-recommendations-notify.timer": "Telegram notifications: per account, after Mainnet",
     "openinterests-strategies-engine.service": "the strategies' engine, in pause in the journey (2026-11-03)",
     "openinterests-strategies-engine.timer": "the strategies' engine, in pause in the journey",
+    "openinterests-outside-watch.service": "Mainnet seen from outside: it runs on the Testnet machine, never on the "
+                                           "machine it watches (framing 91-reprise-en-main, lot 5)",
+    "openinterests-outside-watch.timer": "Mainnet seen from outside, every five minutes, from the Testnet machine",
 }
 #: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
 #: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed
