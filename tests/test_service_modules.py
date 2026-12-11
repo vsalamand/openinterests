@@ -17,6 +17,8 @@ from pathlib import Path
 from openinterests.execution import campaign
 
 PIN = Path(__file__).with_name("service_modules.json")
+#: AN INVENTORY TEST: it reads every unit and every module, so every local control plays it (framing 91, lot 3)
+PLAYED_BY_EVERY_CONTROL = True
 
 
 def _reach(base: Path, roots: list) -> list:

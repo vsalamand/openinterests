@@ -47,6 +47,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from openinterests.execution import execution as X  # noqa: E402
 from tests.crash_harness import crash_after, every_crash_point  # noqa: E402
 
+#: AN INVENTORY TEST: its mutations' anchors are read in the text of the execution's files, so every local control plays
+#: it (framing 91, lot 3)
+PLAYED_BY_EVERY_CONTROL = True
 CAND = "M1-C1-V2"
 BOUNDARY = 1788336000
 

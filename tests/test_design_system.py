@@ -23,6 +23,8 @@ HEX_DEBT = {
 #: the one font size written in pixels, outside the scale
 PIXEL_FONT_DEBT = {"11px": 1}
 SCALE = {"xs", "sm", "md", "lg", "xl", "xxl"}
+#: AN INVENTORY TEST: it reads the whole served stylesheet, so every local control plays it (framing 91, lot 3)
+PLAYED_BY_EVERY_CONTROL = True
 
 
 def _css() -> str:

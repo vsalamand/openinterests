@@ -98,6 +98,7 @@ def test_the_browser_tests_of_the_concerned_files_run_after_the_others(monkeypat
     monkeypatch.setattr(lt, "concerned", lambda paths, graph=None: ["tests/test_a_journey.py", "tests/test_b.py",
                                                                      "tests/test_c_journey.py"])
     monkeypatch.setattr(lt, "branch_test_changes", lambda files, paths, base: {"tests/test_a_journey.py": None})
+    monkeypatch.setattr(lt, "inventory", lambda tests_dir=None: [])     # no inventory test in this doubled selection
     monkeypatch.setattr(lt, "pytest_collect", lambda cmd, env: (0, "\n".join(ids) + "\n"))
     monkeypatch.setattr(lt, "tree", lambda root=lt.ROOT: None)
     monkeypatch.setattr(lt, "preflight", lambda: {})            # the environment read before any test, doubled

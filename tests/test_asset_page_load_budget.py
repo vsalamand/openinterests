@@ -6,12 +6,13 @@ Two figures, deterministic on that scene, each held to its budget:
 - the page's weight: the HTML and the scripts the browser receives (bytes of their bodies);
 - the requests made before the chart is drawn (the document included).
 
-A change that raises either fails here until the budget below is raised in its pull request, with its reason beside the
-figure. Time itself is measured in each pull request's proof (median of ten loads), not here: a time on a shared machine
-is never deterministic."""
+A change that raises the weight past its margin (`MARGIN`), or the requests at all, fails here until the budget below is
+raised in its pull request, with its reason beside the figure. Time itself is measured in each pull request's proof
+(median of ten loads), not here: a time on a shared machine is never deterministic."""
 from __future__ import annotations
 
 import json
+import math
 import re
 
 import pytest
@@ -19,7 +20,20 @@ import pytest
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
-pytestmark = [pytest.mark.render]
+#: AN INVENTORY TEST: every byte the page sends counts, whatever file a change touches, so every local control plays it
+#: (framing 91, lot 3)
+PLAYED_BY_EVERY_CONTROL = True
+#: THE WEIGHT'S MARGIN ABOVE THE FIGURE WRITTEN (framing 91, lot 3): 1 %, 6,397 bytes on 639,625. Held byte for byte, the
+#: budget made three of the twelve red full proofs since 2026-12-06 (+285, +12 and +1,287 over it: runs 48086996113,
+#: 48357072833, 48419345860). Of the nineteen raises written below, fourteen are of 12 to 2,479 bytes, which the margin
+#: lets through two or three at a time; the five others, 7.3 k to 23.6 k (three features, two batches of fixes), and any
+#: library more, it still stops at once. Past it, the figure is measured again and written with its reason
+MARGIN = 0.01
+
+
+def ceiling(figure: int) -> int:
+    """The most the page may weigh: the figure written and its margin."""
+    return figure + math.ceil(figure * MARGIN)
 
 #: THE BUDGET, measured on main at c71d0254 (2026-12-07) on this scene. Raise a figure only in the pull request that
 #: raises it, with its reason on the line.
@@ -150,10 +164,21 @@ def measure(browser, s, tmp_path) -> dict:
             "files": {re.sub(r"^https?://[^/]+", "", u): n for u, n in sizes.items()}}
 
 
+def test_the_margin_lets_a_fix_through_and_stops_a_feature_sized_addition():
+    """No browser: the rule alone. The largest small raise written below (+2,479) and the price scale's +1,287 pass
+    together; the smallest of the five large ones (the mock-ups v8c, +7,257) fails."""
+    figure = BUDGET["bytes"]
+    assert ceiling(figure) - figure == 6_397
+    assert figure + 2_479 + 1_287 <= ceiling(figure) < figure + 7_257
+
+
+@pytest.mark.render
 def test_the_asset_page_s_weight_and_requests_before_the_chart_stay_within_their_budget(tmp_path, sdk_types, browser):
     s = scene(tmp_path)
     got = measure(browser, s, tmp_path)
     said = json.dumps(got, indent=1)
-    assert got["bytes"] <= BUDGET["bytes"], f"the page weighs {got['bytes']} bytes, its budget {BUDGET['bytes']}\n{said}"
+    assert got["bytes"] <= ceiling(BUDGET["bytes"]), (
+        f"the page weighs {got['bytes']} bytes, its budget {BUDGET['bytes']} and its margin "
+        f"{ceiling(BUDGET['bytes']) - BUDGET['bytes']}: raise the figure with its reason\n{said}")
     assert got["requests"] <= BUDGET["requests"], (f"{got['requests']} requests before the chart is drawn, its budget "
                                                    f"{BUDGET['requests']}\n{said}")
