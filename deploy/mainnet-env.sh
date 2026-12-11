@@ -750,6 +750,16 @@ install_release() {
     permanent "$(unit "$u")" && continue
     if carried "$u" "$REL"; then "$SYSTEMCTL" enable --quiet --now "$(unit "$u")"; fi
   done
+  #: A TRIGGER IT CARRIES THAT `STARTED` DOES NOT NAME (a release older than this script: the Builder's scan path) IS
+  #: INSTALLED, NEVER STARTED — disabled too (adversarial review of bcdd23cb: a forward switch that ends before this
+  #: function only stops it; its enablement left, the way back to that release would have it start at the next boot)
+  local wanted=" ${STARTED[*]} "
+  for f in "$REL/.mainnet-units"/*.timer "$REL/.mainnet-units"/*.path; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f")
+    case "$wanted" in *" ${name#openinterests-mainnet-} "*) continue ;; esac
+    "$SYSTEMCTL" disable --quiet --now "$name"
+  done
   #: ENABLED, NOT STARTED: its condition is the trading switch, absent
   "$SYSTEMCTL" enable --quiet "$(unit signer).service"
 }
@@ -1187,10 +1197,17 @@ case "$VERB" in
   rollback)
     applied || refuse "no $BEFORE: Mainnet was not applied by this script"
     for u in "${STARTED[@]}" signer.service; do "$SYSTEMCTL" disable --quiet --now "$(unit "$u")" || true; done
+    rendered="$SRV/releases/$(sed -n 's/^sha=//p' "$BEFORE")/.mainnet-units"
+    #: EVERY TRIGGER THE RELEASE REMOVED CARRIES, WHATEVER `STARTED` SAYS (adversarial review of bcdd23cb: a release
+    #: older than this script carries the Builder's scan path, enabled and active, which `STARTED` no longer names —
+    #: left running, the check below refused every rollback after the permanent services were stopped)
+    for f in "$rendered"/*.timer "$rendered"/*.path; do
+      [ -f "$f" ] || continue
+      "$SYSTEMCTL" disable --quiet --now "$(basename "$f")" || true
+    done
     #: THE RUNS THE TRIGGERS ALREADY STARTED (a render, a scan, a facts pass of up to 54 min): stopping a timer or a path
     #: does not stop them (Codex review of 40bbec66) — each rendered service stopped, then every unit read stopped,
     #: before anything is removed
-    rendered="$SRV/releases/$(sed -n 's/^sha=//p' "$BEFORE")/.mainnet-units"
     #: A TEMPLATE (the alert's) IS NO UNIT TO STOP: its instances, if any run, are oneshots that end by themselves
     for f in "$rendered"/*.service; do
       case "$f" in *@.service) continue ;; esac

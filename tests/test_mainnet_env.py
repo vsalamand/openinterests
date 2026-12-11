@@ -2029,6 +2029,51 @@ def test_the_next_switch_disables_stops_and_removes_the_builder_scan_a_former_re
     assert len(box.mainnet_units()) == 21 and box.run("check").returncode == 0
 
 
+def _served_a_with_the_builder_scan(box):
+    """Release A served, as Mainnet is before framing 91's lot 4: A renders the Builder's scan units, installed, the
+    path active (enabled by A's own `STARTED`)."""
+    _served_a(box)
+    for u in ("strategies-scan.path", "strategies-scan.service"):
+        for d in (box.path / "systemd", Path(_rel(box, SHA)) / ".mainnet-units"):
+            (d / f"openinterests-mainnet-{u}").write_text("[Unit]\n# a former release's\n")
+    (box.path / "state" / "openinterests-mainnet-strategies-scan.path").write_text("active")
+    assert box.run("check").returncode == 0
+    box.log.unlink()
+
+
+def test_rollback_disables_and_stops_every_trigger_of_a_release_older_than_the_script(box):
+    """Adversarial review of bcdd23cb, 1: `rollback` of a release that carries the scan path `STARTED` no longer names
+    — Mainnet before the switch, or after a swap that ended with the clone already forward — disables and stops it
+    with every trigger the release carries, then removes everything; never « did not stop » on every try."""
+    _served_a_with_the_builder_scan(box)
+    done = box.run("rollback")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "systemctl disable --now openinterests-mainnet-strategies-scan.path" in box.calls()
+    assert box.mainnet_units() == []
+
+
+def test_a_way_back_to_a_release_older_than_the_script_leaves_its_scan_path_disabled(box):
+    """Adversarial review of bcdd23cb, 2: a forward switch that ends before installing B (a permanent service that does
+    not stop) only stopped A's scan path; the way back to A installs it, never started — and disabled, so that no
+    boot starts it again."""
+    _served_a_with_the_builder_scan(box)
+    _record(box.path / "metc", SHA2)
+    box.run("prepare", SHA2)                                         # B built (its ports, A's, refuse the rest)
+    box.log.unlink()
+    stuck = box.run("switch", SHA2, FAKE_STUCK="openinterests-mainnet-approval.service")
+    assert stuck.returncode not in (0, 1), stuck.stdout + stuck.stderr
+    calls = box.calls()
+    assert "systemctl stop openinterests-mainnet-strategies-scan.path" in calls
+    assert not [c for c in calls if c.startswith("rename") and str(Path(_rel(box, SHA2))) in c]   # B never installed
+    box.log.unlink()
+    back = box.run("switch", SHA, "back")
+    assert back.returncode == 0, back.stdout + back.stderr
+    calls = box.calls()
+    assert "systemctl disable --now openinterests-mainnet-strategies-scan.path" in calls
+    assert not [c for c in calls if c.startswith(("systemctl enable", "systemctl start")) and "strategies-scan" in c]
+    assert (box.path / "systemd" / "openinterests-mainnet-strategies-scan.path").exists()      # A's, installed
+
+
 def test_an_interrupted_switch_is_never_marked_served_and_the_next_replace_takes_it_back_to_the_kept_release(box):
     """Dossier 80, constat 3: before.txt says `switching=<sha>` before any gesture of the switch, and loses it only once
     the check passed. A switch interrupted (killed, the machine rebooted) is never read served by `check`; the next
