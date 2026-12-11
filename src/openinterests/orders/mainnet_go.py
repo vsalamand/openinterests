@@ -37,6 +37,8 @@ GO_PATH = Path("/etc/openinterests-mainnet/go.json")
 GO_ENV = "OI_MAINNET_GO"
 MANIFEST = ".release.json"
 SCOPES = ("trial", "opening")
+#: EVERY FIELD A GO MAY NAME (docs/machine/MAINNET-GO.md); any other refuses it
+KEYS = frozenset({"scope", "network", "commit", "origin", "not_before", "not_after", "accounts", "max_order_usd"})
 TREES = ("src", "scripts", ".venv")
 #: THE VENV'S INTERPRETER: a link to the system's Python, the only link a release may hold
 _INTERPRETER = re.compile(r"\.venv/bin/python[0-9.]*")
@@ -212,6 +214,13 @@ def read_go(path=None, *, commit: str, origin: str, now_s: float, owner: "int | 
         raise NotAuthorized("the GO unreadable") from None
     if not isinstance(go, dict):
         raise NotAuthorized("the GO unreadable")
+    #: A KEY MISSPELT IS NEVER A BOUND DROPPED IN SILENCE (adversarial review of #1706: with the bound optional, a
+    #: `"max_order": "50"` or a `null` bound would have let every entry through without a word)
+    unknown = sorted(set(go) - KEYS)
+    if unknown:
+        raise NotAuthorized(f"the GO names unknown fields: {unknown}")
+    if "max_order_usd" in go and go["max_order_usd"] is None:
+        raise NotAuthorized("the GO's max_order_usd is null: name a bound or leave the field out")
     if go.get("network") != "mainnet":
         raise NotAuthorized(f"the GO's network is {go.get('network')!r}, not mainnet")
     if go.get("commit") != commit:
@@ -233,7 +242,7 @@ def read_go(path=None, *, commit: str, origin: str, now_s: float, owner: "int | 
     elif accounts is not None:
         raise NotAuthorized("an opening GO names no accounts: the trial's is a GO of its own")
     bound = go.get("max_order_usd")
-    if bound is not None or scope == "trial":
+    if bound is not None:                           # optional in both scopes (Vincent, 2026-12-11: no bound needed)
         try:
             bound = Decimal(str(bound))
         except (InvalidOperation, ValueError):
