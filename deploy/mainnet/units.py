@@ -87,6 +87,9 @@ LEFT_OUT = {
     #: without them disables, stops and removes both (deploy/mainnet-env.sh, `install_release`)
     "openinterests-strategies-scan.service": "the Builder's « Scan now »: the Builder is out of the interface",
     "openinterests-strategies-scan.path": "the Builder's « Scan now »: the Builder is out of the interface",
+    "openinterests-outside-watch.service": "Mainnet seen from outside: it runs on the Testnet machine, never on the "
+                                           "machine it watches (framing 91-reprise-en-main, lot 5)",
+    "openinterests-outside-watch.timer": "Mainnet seen from outside, every five minutes, from the Testnet machine",
 }
 #: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
 #: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed
