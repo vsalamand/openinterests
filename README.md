@@ -82,6 +82,9 @@ plus le produit.
 - Le **code abandonné retiré de `main` le 2026-11-09** (moteur d'expérience,
   harnais de Machine, ancienne détection Momentum) se lit au tag
   `code-before-cleanup-2026-11-09`.
+- L'**assistant des spécialistes et l'archive `data/hl/` de la recherche
+  close, retirés de `main` le 2026-12-11**, se lisent au tag
+  `code-before-cleanup-2026-12-11`.
 - Les **documents retirés de `main` le 2026-11-08** se lisent au tag
   `docs-before-cleanup-2026-11-08` :
   `git show docs-before-cleanup-2026-11-08:docs/<chemin>`.
