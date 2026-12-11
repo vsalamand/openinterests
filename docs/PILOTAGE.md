@@ -27,8 +27,8 @@ compris ; aucune construction ni maquette tant que la reprise n'est pas cadrée 
 
 **Un seul utilisateur, une vitrine** (Vincent, 2026-12-11) : Vincent est le seul utilisateur et ne diffuse pas le
 produit ; le site reste accessible et navigable par tous, comme vitrine ; aucun travail réglementaire tant que le
-produit n'est pas diffusé ; l'entrée en position peut être réservée à son compte par le GO d'essai existant
-(`docs/machine/MAINNET-GO.md`, portée `trial`).
+produit n'est pas diffusé ; « Enable trading » et l'entrée en position sont réservés à ses deux comptes par le GO
+d'essai du 2026-12-11 (`docs/machine/MAINNET-GO.md`, portée `trial`, sans borne par ordre).
 
 Hyperliquid est la première venue d'exécution et la première source de données, pas une limite permanente ; toute
 intégration est un arbitrage de Vincent (2026-09-28). Les graphiques du produit sont ceux de TradingView. Ce que le
@@ -38,11 +38,15 @@ l'interface le 2026-11-30).
 
 ## 2 · Position actuelle (2026-12-11)
 
-- **Mainnet** sert `467ca3f0` depuis le 2026-12-10 à 10:55 UTC (chantier 90 : la Home et la watchlist, l'open
-  interest depuis le 20 mai 2023), trading ouvert sous le GO d'ouverture du 2026-11-25 (fenêtre jusqu'au 2027-11-25).
+- **Mainnet** sert `b198baa4` depuis le 2026-12-11 à 14:07 UTC (reprise en main, lots 1 à 5), preuve complète verte
+  (run 48795593427). « Enable trading » et toute entrée sont gardés par le GO d'essai du 2026-12-11 : ses deux comptes
+  seulement (`0x8e99…cdd9`, `0x2e50…a7`), sans borne par ordre, fenêtre jusqu'au 2027-11-25 ; un autre compte lit
+  « Trading is not open for this account. » ; « Disable trading » et les sorties ne demandent jamais le GO.
   Machine : Dedibox `vps-mainnet`, `104.223.114.59`, installée par l'agent à chaque commit prouvé
   (`deploy/mainnet-swap.sh`). Page d'accueil `openinterests.trade`, application `app.`.
-- **Testnet** : `vps-fr`, `64.31.63.249`. Le parcours du produit servi date du 2026-12-01.
+- **Testnet** : `vps-fr`, `64.31.63.249`, sert `818a5c49` (2026-12-11) ; il surveille Mainnet de l'extérieur toutes
+  les cinq minutes (les deux sites, les sauvegardes), alerte Telegram après deux contrôles ratés, prouvée par une
+  coupure provoquée.
 - **Sauvegarde et signal** : archive chiffrée chaque nuit (14 jours dans `state-backup-mainnet`), signal toutes les
   cinq minutes vers healthchecks.io ; alerte SSH si les clés acceptées changent.
 - **Reste daté du chantier 90** : l'open interest du 18 au 30 novembre 2026, à combler par le novembre d'Ironflow (vers
@@ -61,17 +65,16 @@ fonction.
 
 | # | Lot | Qui décide | État |
 |---|---|---|---|
-| 1 | **Cap et décisions** : ce fichier réécrit, le registre du §6 | autonome | Ce changement |
-| 2 | **Landing** : retirer ce qui n'existe plus (Library, Follow, Builder, « scans all markets ») | autonome (Vincent : « tu peux le faire ») | En cours |
-| 3 | **Livraison fluide** : la fiche locale pour tout chemin sans capital, les tests d'inventaire joués en local, les indicateurs justes, les ordres refusés dans le résumé du jour | ses mots sur la tête (garde-fous) | En cours |
-| 4 | **Ce qui ne sert à rien** : les services sans usage retirés de Mainnet (le scan du Builder ; l'API `strategy-editor` reste, elle sert les aides Stop et Target du ticket et les niveaux du graphique), le code mort, les données figées | ses mots sur la tête (`units.py`) ; ses mots pour toute référence validée | En cours |
-| 5 | **Mainnet surveillé** : une sonde extérieure du site, la sauvegarde manquante alertée sous 26 h | autonome | En cours |
-| 6 | **Sécurité web** : la politique de scripts appliquée partout, les en-têtes manquants | autonome, revue adverse | À faire |
+| 1 | **Cap et décisions** : ce fichier réécrit, le registre du §6 | autonome | Servi (#1698) |
+| 2 | **Landing** : retirer ce qui n'existe plus (Library, Follow, Builder, « scans all markets ») | autonome (Vincent : « tu peux le faire ») | Servi (#1700) |
+| 3 | **Livraison fluide** : la fiche locale pour tout chemin sans capital, les tests d'inventaire joués en local, les indicateurs justes | ses mots sur la tête (garde-fous) | Servi (#1707, ses mots « ok, continue ») ; les ordres refusés dans le résumé du jour restent à faire (il faut un accès en lecture au journal de Mainnet depuis le Mac) |
+| 4 | **Ce qui ne sert à rien** : le scan du Builder retiré de Mainnet (l'API `strategy-editor` reste : elle sert les aides Stop et Target du ticket et les niveaux du graphique), l'assistant des spécialistes et les données figées de la recherche close retirés (tag `code-before-cleanup-2026-12-11`) | ses mots sur la tête (`units.py`) | Servi (#1703, #1707) |
+| 5 | **Mainnet surveillé** : une sonde extérieure du site et des sauvegardes, depuis Testnet | autonome ; ses mots sur les textes | Servi (#1702, #1708) ; Testnet la fait tourner |
+| 6 | **Sécurité web** : la politique de scripts appliquée partout, les en-têtes manquants | autonome, revue adverse | En cours |
 
 Puis : décider ensemble la suite du produit (Vincent, 2026-12-11 : « Ensuite, on redécidera ensemble »).
 
 **Décisions qui attendent Vincent** :
-- le GO d'essai limité à son compte (portée, fenêtre, borne par ordre), s'il veut réserver l'entrée en position ;
 - la règle de marge entre le stop et la liquidation (#1435) ;
 - les tâches de clés : une seconde clé de secours sur Testnet, l'ancienne clé partagée retirée de Mainnet ; le fichier
   PEM de l'App de fusion retiré de `~/Documents` ;
@@ -100,7 +103,6 @@ registre (son récit : `git log -p docs/PILOTAGE.md`).
 
 | Date | Décision | Ses mots | Où elle s'applique |
 |---|---|---|---|
-| 2026-11-25 | La bêta ouverte sur Mainnet, GO d'ouverture sans liste de comptes, jusqu'au 2027-11-25 | GO signé | `docs/machine/MAINNET-GO.md` |
 | 2026-11-27 | Son accord seulement pour ce qui ne se défait pas | | `CLAUDE.md`, « Ce qui revient à Vincent » |
 | 2026-11-28 | Installer sur Mainnet un commit prouvé est le geste de l'agent, bascule comprise | « Nous avions revu les process pour que je ne sois pas sollicité à chaque go » | `.claude/rules/mainnet.md` |
 | 2026-11-30 | Trade like a machine ; un produit, pas un protocole expérimental | | §1 |
@@ -113,6 +115,7 @@ registre (son récit : `git log -p docs/PILOTAGE.md`).
 | 2026-12-11 | La direction C en attente | « Pour l'instant, mets en standby. » | §1 |
 | 2026-12-11 | Reprise en main : fluide, rien en trop, des décisions suivies ; puis redécider ensemble | « que tu sortes ce qui ne sert à rien » | cadrage `91-reprise-en-main`, §4 |
 | 2026-12-11 | Aucun travail réglementaire tant qu'il est le seul utilisateur ; le site reste une vitrine navigable ; l'entrée en position peut être gardée | « je ne vais pas faire de travail de validation de réglementation pour l'instant » | §1 |
+| 2026-12-11 | « Enable trading » gardé par un GO d'essai pour ses deux comptes, sans borne ni date ; il remplace le GO d'ouverture du 2026-11-25 | « oui, écris le GO d'essai pour mes deux comptes » | `/etc/openinterests-mainnet/go.json`, `docs/machine/MAINNET-GO.md` |
 
 ## 7 · DORA
 
