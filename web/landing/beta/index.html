@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#0A0A0B">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
-/* Layout: a loud two-line headline beside one working object, the desk: markets being watched on the left, the plan of the setup it found on the right. */
+/* Layout: a loud two-line headline beside one working object, the desk: the watchlist on the left, the trade ticket of the market chosen on the right. */
 :root{
   color-scheme:dark;
   --bg:#0A0A0B; --panel:#111113; --raise:#141416; --chip:#232327;
@@ -177,7 +177,7 @@ footer span+span{display:flex;gap:24px}
   .cta{gap:12px}
   .cta .go{width:100%}
   .cta small{width:100%;text-align:center}
-  /* the watched markets become a strip of the three setups found; the plan stays whole */
+  /* the watchlist becomes a strip of three markets; the ticket stays whole */
   .frame{grid-template-columns:minmax(0,1fr);border-radius:16px}
   .watch{border-right:0;border-bottom:1px solid var(--line);padding:12px 0}
   .cap{padding:0 14px 10px}
@@ -231,15 +231,13 @@ footer span+span{display:flex;gap:24px}
       <dt>Funds</dt><dd><b>Real.</b> Orders trade your own Hyperliquid account. Leveraged perps can lose everything the account holds.</dd>
       <dt>Perpetuals</dt><dd>Every market is a perpetual contract. You trade price exposure, with leverage and funding. You do not own the coin, the stock or the commodity. There is no spot trading.</dd>
       <dt>Stops</dt><dd>A triggered stop exits at market. In a fast or thin market it can fill beyond its price, or in part, and the loss can exceed the risk shown on the plan.</dd>
-      <dt>Risk shown</dt><dd>The risk on a plan is the loss at the stop price, before fees, funding and slippage. Your profile's capital and drawdown limit can size a trade smaller than the risk you set.</dd>
-      <dt>Strategies</dt><dd>A strategy proposes a plan. It is not advice and it never trades. The starting strategies have not been evaluated, and nothing presents them as profitable.</dd>
+      <dt>Risk shown</dt><dd>The risk on a plan is the loss at the stop price, before fees, funding and slippage. Your trading capital and max drawdown, set on Risk, can size a trade smaller than the risk you set.</dd>
     </dl>
     <h2>What the beta does not do</h2>
     <dl class="terms">
       <dt>While you are away</dt><dd>Orders already on Hyperliquid can still fill. Open Interests places nothing new without your confirmation.</dd>
       <dt>Availability</dt><dd>One server, no uptime commitment. If the app is down, your orders, stops and targets remain on Hyperliquid, where you can manage them.</dd>
       <dt>Moving funds</dt><dd>Deposits and withdrawals are done on Hyperliquid. Open Interests never moves funds.</dd>
-      <dt>Private strategies</dt><dd>A strategy you save is public: others can read and follow it. There is no private mode yet.</dd>
     </dl>
     <h2>Your account and your key</h2>
     <dl class="terms">

@@ -32,8 +32,8 @@ Machine est un ancien produit : l'app réutilise son noyau d'exécution et sa ch
 La recherche d'edge est close (2026-09-24), le catalogue de spécialistes abandonné (2026-09-29). Le registre du
 patrimoine technique, `docs/BRIQUES.md` (protégé par `tests/test_briques_registry.py`), se consulte avant toute
 reconstruction, tout achat ou toute suppression : le code retiré se lit par `git show <tag>:<chemin>` aux tags
-`code-before-cleanup-2026-11-09`, `docs-before-cleanup-2026-11-08`, `legacy-v4-2026-09-21`. L'ancienne page de process
-(retirée le 2026-11-27) se lit par `git show 2efad1c5:docs/LIVRAISON.md`.
+`code-before-cleanup-2026-12-11`, `code-before-cleanup-2026-11-09`, `docs-before-cleanup-2026-11-08`,
+`legacy-v4-2026-09-21`. L'ancienne page de process (retirée le 2026-11-27) : `git show 2efad1c5:docs/LIVRAISON.md`.
 
 ## Ce qui revient à Vincent
 
