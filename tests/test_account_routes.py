@@ -1728,8 +1728,10 @@ def test_framing_headers_on_a_static_page_a_relayed_answer_and_an_error_in_every
             status, _, r = _call(port, GET, path, full=True)
             assert status == code, (mode, path, status)
             assert r.getheader("X-Frame-Options") == "SAMEORIGIN"
-            assert "frame-ancestors 'self'" in r.getheader("Content-Security-Policy")
-            assert "script-src 'self'" in r.getheader("Content-Security-Policy-Report-Only")
+            policies = r.headers.get_all("Content-Security-Policy")
+            assert any("frame-ancestors 'self'" in p for p in policies)
+            assert any(p.startswith("script-src 'self' 'unsafe-hashes'") for p in policies)
+            assert r.getheader("Content-Security-Policy-Report-Only") is None
         #: the sign-in's POST through the dashboard: its Origin relayed, a foreign one refused
         monkeypatch.setenv(R.MODE_ENV, R.SESSION)
         assert _call(port, POST, AR.CHALLENGE_PATH, body={"address": A, "chainId": 1})[0] == 200

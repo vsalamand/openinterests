@@ -1,9 +1,11 @@
-"""THE STRICT CONTENT POLICY OF THE PAGES THAT SIGN (trading plan, lot L6; mandate §5; risk A1): every inline script
-the asset's page runs is allowed — its own, the Markets column's read apart, the two that carry data —, never one an
-injection adds; the dashboard sends the desk's policy on those pages, the report-only one on every other."""
+"""THE PAGES' ENFORCED SCRIPT POLICY (trading plan, lot L6; mandate §5; risk A1; on every page since framing 91, lot 6):
+every inline script a page runs is allowed — its own, the Markets column's read apart, those that carry data —, never
+one an injection adds; the dashboard sends the desk's policy on the pages that sign, its own — from the same list — on
+every other, enforced, with `nosniff`, a referrer policy and the device's features the app never uses denied."""
 from __future__ import annotations
 
 import functools
+import gzip
 import http.client
 import re
 from http.server import BaseHTTPRequestHandler
@@ -15,24 +17,43 @@ from openinterests.app import columns, idea_list, markets_filters, policy
 from openinterests.app import ui
 from tests.test_profile_saved_shows_at_once import _serve, _server_module
 
-PAGES = sorted((Path(__file__).parent / "fixtures" / "manual" / "web").glob("asset-*.html"))
+FIXTURES = Path(__file__).parent / "fixtures"
+PAGES = sorted((FIXTURES / "manual" / "web").glob("asset-*.html"))
 SIGNER = "http://localhost:8785"
+#: THE PINNED PAGES NO PUBLIC HOST SERVES: the hypotheses' admin (its own server on 127.0.0.1:8788, its own policy,
+#: `scripts/machine/hypotheses_admin.py`) and the Watchlist's section (every page under `/watchlist/` answers 301 to the
+#: Home, `dashboard_server.GONE_SECTIONS`: Library, Ideas, the Builder, a strategy's page, a public profile)
+NOT_SERVED = ("admin-hypotheses/", "strategies_ideas/web/", "ideas/web/library-list", "ideas/web/playbook-builder",
+              "ideas/web/playbook-new", "ideas/web/playbook-fiche")
+SERVED_PAGES = sorted(p for p in FIXTURES.rglob("*.html")
+                      if not any(p.relative_to(FIXTURES).as_posix().startswith(x) for x in NOT_SERVED))
+#: THE HEADERS OF EVERY RESPONSE (framing 91, lot 6, its observable: `curl -sI https://app.openinterests.trade/`)
+EVERY = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin"}
+
+
+def _inline(page: str) -> list:
+    return [b for a, b in re.findall(r"<script([^>]*)>(.*?)</script>", page, re.S | re.I)
+            if "src=" not in a and "application/json" not in a]
+
+
+def _hashes(text: str) -> set:
+    return set(re.findall(r"'sha256-[^']+'", text))
 
 
 def _allowed(page: str) -> set:
-    got = policy.strict(page, SIGNER)
-    return set(re.findall(r"'sha256-[^']+'", got.split(";")[0]))
+    return _hashes(policy.strict(page, SIGNER).split(";")[0])
 
 
 @pytest.mark.parametrize("path", PAGES, ids=lambda p: p.stem)
 def test_every_inline_script_of_the_asset_s_page_runs(path):
     page = path.read_text()
-    inline = [b for a, b in re.findall(r"<script([^>]*)>(.*?)</script>", page, re.S) if "src=" not in a]
+    inline = _inline(page)
     assert len(inline) >= 4 and all(policy._sha(b) in _allowed(page) for b in inline)
     assert policy._sha("this.style.visibility='hidden'") in _allowed(page)        # the logo's handler, on every row
-    head, connect, frames = policy.strict(page, SIGNER).split("; ")
+    head, connect, img, frames = policy.strict(page, SIGNER).split("; ")
     assert head.startswith("script-src 'self' 'unsafe-hashes' 'sha256-") and "unsafe-inline" not in head
     assert "https://api.hyperliquid.xyz" in connect and "https://api.hyperliquid-testnet.xyz" in connect
+    assert img == "img-src 'self' data: https://app.hyperliquid.xyz"
     assert frames == f"frame-src 'self' {SIGNER}"
 
 
@@ -43,7 +64,7 @@ def test_the_markets_column_read_apart_runs_its_own_scripts():
         assert policy._sha(body) in allowed
 
 
-@pytest.mark.parametrize("body", (
+INJECTED = (
     "alert(1)",
     'window.oiNow={"a":1};alert(1);' + ui.SEED_GUARD,
     "window.oiNow=alert(1);" + ui.SEED_GUARD,
@@ -51,29 +72,79 @@ def test_the_markets_column_read_apart_runs_its_own_scripts():
     'oiTimeframes(document.getElementById("oichart"),document.getElementById("oitf"),alert(1));',
     "window.oiNow={};" + ui.SEED_GUARD + "alert(1)",
     "window.oiNow={}" + ";alert(1)//".ljust(len(ui.SEED_GUARD) + 1),          # its data JSON, its words around not ours
-))
+    'location.replace("/home/");alert(1);("" + location.hash)',
+    "location.replace(alert(1) + location.hash)",
+    #: A REDIRECT TO ANOTHER SITE (adversarial review of c57d13c4, finding 1): its address a JSON string, never ours
+    'location.replace("https://evil.example/asset/btc/" + location.hash)',
+    'location.replace("//evil.example/asset/btc/" + location.hash)',
+    'location.replace("/\\\\evil.example/asset/btc/" + location.hash)',
+    'location.replace("/\\t/evil.example/" + location.hash)',
+    'location.replace("javascript:alert(1)" + location.hash)',
+    'location.replace(["/home/"] + location.hash)',
+)
+
+
+@pytest.mark.parametrize("body", INJECTED)
 def test_a_script_an_injection_adds_never_runs(body):
     page = PAGES[0].read_text().replace("<body>", f"<body><script>{body}</script>", 1)
     assert policy._sha(body) not in _allowed(page) and not policy.ours(body)
+    srv = _server_module()
+    assert not srv._ours(body.encode()) and policy._sha(body) not in _hashes(srv.page_policy(page.encode()))
 
 
-def _get(port, path):
+def test_the_dashboard_s_list_is_the_code_s():
+    """The list the dashboard reads (it imports nothing of ours) is the one the code makes — after a change of an
+    inline script: `PYTHONPATH=src python3 -m openinterests.app.page_scripts --write`."""
+    from openinterests.app import page_scripts
+    assert policy.SERVED.read_text(encoding="utf-8") == page_scripts.served_text()
+
+
+@pytest.mark.parametrize("path", SERVED_PAGES, ids=lambda p: p.relative_to(FIXTURES).as_posix())
+def test_every_inline_script_of_every_served_page_runs_under_the_dashboard_s_policy(path):
+    """Every pinned page a public host serves: each inline script allowed by the policy the dashboard sends with it —
+    the same, hash for hash, as the code's (`policy.scripts`)."""
+    page = path.read_text()
+    srv = _server_module()
+    sent = srv.page_policy(page.encode())
+    assert sent == policy.scripts(page)
+    missing = [b[:60] for b in _inline(page) if policy._sha(b) not in _hashes(sent)]
+    assert missing == []
+    assert "unsafe-inline" not in sent and "unsafe-eval" not in sent
+
+
+@pytest.mark.parametrize("href", ["/asset/btc/?trade=3", "/markets/", "/home/", "/trade/12/orders/7"])
+def test_a_former_address_s_redirect_runs_its_script(href):
+    """`ui.redirect`: its « #limit » carried by its script, allowed as data — a path of our own site only."""
+    page = ui.redirect(href)
+    (body,) = _inline(page)
+    assert policy.ours(body) and _server_module()._ours(body.encode())
+    assert policy._sha(body) in _hashes(_server_module().page_policy(page.encode()))
+
+
+def test_both_readers_judge_a_path_alike():
+    """The dashboard reads the policy's path rule again (it imports nothing of ours): the same rule, the same kinds."""
+    assert _server_module()._PATH.pattern == policy._PATH.pattern
+    assert {s["data"] for s in policy._served()["shapes"]} == {policy.JSON, policy.PATH}
+
+
+def _get(port, path, headers=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-    c.request("GET", path)
+    c.request("GET", path, headers=headers or {})
     r = c.getresponse()
-    r.read()
+    r.body = r.read()
     return r
 
 
-def test_the_dashboard_sends_the_desk_s_policy_and_reports_only_elsewhere(tmp_path):
+def test_the_dashboard_enforces_a_policy_on_every_response_the_desk_s_on_the_pages_that_sign(tmp_path):
     srv = _server_module()
+    redirect = ui.redirect("/asset/btc/?trade=3").encode()
 
     class Desk(BaseHTTPRequestHandler):
         def log_message(self, *a):
             return
 
         def do_GET(self):
-            data = b"<!doctype html>live"
+            data = b"<!doctype html>live" + (redirect if "risk" in self.path else b"")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             if "settings" in self.path:
@@ -82,16 +153,30 @@ def test_the_dashboard_sends_the_desk_s_policy_and_reports_only_elsewhere(tmp_pa
             self.end_headers()
             self.wfile.write(data)
     (tmp_path / "markets").mkdir()
-    (tmp_path / "markets" / "index.html").write_text("markets")
+    markets = (FIXTURES / "momentum" / "web" / "screener-0601.html").read_text()
+    (tmp_path / "markets" / "index.html").write_text(markets)
+    (tmp_path / "oi.css").write_text("body{}")
     desk = _serve(Desk)
     site = _serve(functools.partial(type("H", (srv.Handler,), {"api_port": desk.server_port}), directory=str(tmp_path)))
     try:
-        signs, other, plain = (_get(site.server_port, p) for p in ("/portfolio/settings/", "/portfolio/risk/", "/markets/"))
+        port = site.server_port
+        signs, other, plain, zipped, css, gone = (
+            _get(port, "/portfolio/settings/"), _get(port, "/portfolio/risk/"), _get(port, "/markets/"),
+            _get(port, "/markets/", {"Accept-Encoding": "gzip"}), _get(port, "/oi.css"), _get(port, "/nothing.html"))
         assert sorted(signs.headers.get_all("Content-Security-Policy")) == sorted([srv.FRAMING[0][1], "script-src 'self'"])
-        assert signs.getheader("Content-Security-Policy-Report-Only") is None
-        for r in (other, plain):
-            assert r.getheader("Content-Security-Policy-Report-Only").startswith("script-src 'self';")
-            assert r.headers.get_all("Content-Security-Policy") == [srv.FRAMING[0][1]]
+        for r in (signs, other, plain, zipped, css, gone):
+            assert r.getheader("Content-Security-Policy-Report-Only") is None
+            for k, v in EVERY.items():
+                assert r.getheader(k) == v
+            assert "camera=()" in r.getheader("Permissions-Policy") and "payment=()" in r.getheader("Permissions-Policy")
+        for r, page in ((other, b"<!doctype html>live" + redirect), (plain, markets.encode()),
+                        (zipped, markets.encode())):
+            got = r.headers.get_all("Content-Security-Policy")
+            assert got == [srv.FRAMING[0][1], policy.scripts(page.decode())]
+        assert gzip.decompress(zipped.body) == markets.encode()
+        assert policy._sha(_inline(redirect.decode())[0]) in _hashes(other.headers.get_all("Content-Security-Policy")[1])
+        for r in (css, gone):
+            assert r.headers.get_all("Content-Security-Policy")[1] == policy.scripts("")
     finally:
         site.shutdown()
         desk.shutdown()
@@ -102,7 +187,7 @@ def test_an_asset_s_page_rendered_now_runs_every_inline_script_the_visitor_s_one
     strict policy, left the Portfolio tab flashing there. Rendered now, never only the pinned references."""
     from tests.test_asset_page import scene
     page = scene(tmp_path).desk.asset_page("avax")
-    inline = [b for a, b in re.findall(r"<script([^>]*)>(.*?)</script>", page, re.S) if "src=" not in a]
+    inline = _inline(page)
     assert ui.VISITOR_BODY in inline
     assert all(policy._sha(b) in _allowed(page) for b in inline), [b[:60] for b in inline
                                                                     if policy._sha(b) not in _allowed(page)]

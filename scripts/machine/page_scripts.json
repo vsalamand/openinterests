@@ -1,0 +1,65 @@
+{
+ "connect": "'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://api.hyperliquid-testnet.xyz wss://api.hyperliquid-testnet.xyz https://data-api.binance.vision https://api.exchange.coinbase.com https://fapi.binance.com",
+ "img": "'self' data: https://app.hyperliquid.xyz",
+ "hashes": [
+  "'sha256-/HjckYekpuMwBfkNMllBqJaU9SlHXtFkgyyG/ZEDe3o='",
+  "'sha256-2Rt01A5orm/9bifdXkqF0d8uvT8ERbS2LLgJYLp+lQI='",
+  "'sha256-2WuSo6RX16kBXx57s8RZYGRuqimWPBa189Sn+hJJAzo='",
+  "'sha256-2v15HA+jcUVSuZj1qG3oTd5Ic+VBbl+6+8wh+TEIxBI='",
+  "'sha256-2wlnmDcdr4FEBBnvoiEOGSxTSTlT3IXM2OoIRLMOB+M='",
+  "'sha256-4l2g6H1l8xrMewe2NJCgyCgIJ96gviaOKEclvF+3/oU='",
+  "'sha256-5UuGFKTANK4P0taNCjW69SLSYKPoNu/ueCew7S+Oetc='",
+  "'sha256-5WIj6e+vVo+6oQzWDECDeY3j3P3KSChUDBYlYY4uA4c='",
+  "'sha256-8b4KYsAribU+u9+fE0yBHJlXrkJVTkQFFH/QPdyFFvk='",
+  "'sha256-C7VvPfNwbJ3PXgTHLSF98iLL5ul1HbcOYC5WBfsTnN8='",
+  "'sha256-EIAtG0ns8WhBPTqvWO4apZax0QZJ8B8Vh0aDNgZB4lk='",
+  "'sha256-EUpEAl04hR2MuPoDypTTidZAfhOpeto3RKuw0dPJ5/o='",
+  "'sha256-GcMOanVQN6cjqCKBApjRcX/S6Qhd6Nezg3TtaNfsZIs='",
+  "'sha256-HlW3E32yJSa6s1lyhgkK3c50Xfl3ED/ybVcGNFp2nLI='",
+  "'sha256-KSiyt13wdOYRJrtwJFUCiYHsTNXOqPZx4J0UkXgcrDk='",
+  "'sha256-OdEmx04mscnp1EhioxNSynpUAvUlxbd1VJYTA57qcOw='",
+  "'sha256-Qjlmjn/6XIVxbM8ezhmSZq6aa2Tj11+KlJu5yNVYiLg='",
+  "'sha256-RNvN84NIehFvGh09+2V5UkXnI8ANCfS4OgLWpdFizsU='",
+  "'sha256-SHYgFRC6Z3qlnxuZnYFJNvzVJptJwkafdfL/VkzXltg='",
+  "'sha256-TPV4DhU0oIJXRSiLcgG2Kqx9iNNj3SWfnTla7gFjGmU='",
+  "'sha256-TssLu51zhV3A5O0z7KlfVKuxsxKyihhSoYQhDfm3LPM='",
+  "'sha256-Y+FH3iwvNhJ7t/NvvSU7wH4rF8qRYvOYk+U7JVjhrbU='",
+  "'sha256-ZnkWxF44UpeJWdNe537QMngv9ATG5SwdYu6BKF/CO14='",
+  "'sha256-bRXpND7b4QVyVQ0o9dsCli+jHgrT/KWVbCiP7o6la+Q='",
+  "'sha256-dY4bPFOh1pBFS1WIisEbixY5P8AYSuBaBtjT0XSZUKA='",
+  "'sha256-dr/NmGHIR3LSkQfjvN1kAdZso26XlYnZLJfTK0IAHIU='",
+  "'sha256-dyRC7bm8M881sR45o5RQvX9lEEobBjKZZoxJ7M+CyaM='",
+  "'sha256-eFYM/QP6l7ajVUBhBm9PbWZ9ZDFBowpEe1wc/LYX9ag='",
+  "'sha256-j0XXeLAxaAgYOEy+BaAU7Wa2lm+rjhULviBUE0sx2Pk='",
+  "'sha256-k5bXi3RmrfpAZp4rxI+MnTf0MtQw3jPsWrb4gRVEG4E='",
+  "'sha256-rngRXO3iMTaUqovGc560SP0OqluvnJQvA91zH1PVPlE='",
+  "'sha256-xiNkz8YsT11SC8KG16K2EFaHQ8Jvcb+dz9XCVz/CbFI='",
+  "'sha256-y/EwIPrtBsbkFGK3DNchetgBkh4lIjR+CCTcYUrtYqE='"
+ ],
+ "shapes": [
+  {
+   "head_sha256": "91af3280712946e5081dbb6f4f78e0a274f011025074fdc25137d6f3dfd5a20d",
+   "head_length": 13,
+   "tail": ";(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType(\"navigation\")[0],end=(n&&n.responseStart>0?n.responseStart:performance.now())+30000-(N.now-N.at);setInterval(function(){if(performance.now()<end)return;[].forEach.call(document.querySelectorAll(\"[data-px][data-seed]\"),function(e){if(+e.getAttribute(\"data-at\")<=N.at){e.removeAttribute(\"data-seed\");e.removeAttribute(\"data-at\");e.classList.add(\"abs\");e.textContent=\"\\u2014\";}});},1000);})(window.oiNow);",
+   "data": "json"
+  },
+  {
+   "head_sha256": "bb0b33adaa7a2d1a6c2b53772c496293f85b01eadf001e559f246c308c34a0a9",
+   "head_length": 80,
+   "tail": ");",
+   "data": "json"
+  },
+  {
+   "head_sha256": "7448b099c804604a478e72d0d54f30d4ee592794cb2c4fd64002d267add07cbb",
+   "head_length": 364752,
+   "tail": ");",
+   "data": "json"
+  },
+  {
+   "head_sha256": "968973ec0fe0ed4c5395e394e6d8fb3960b636a0f03f5e9975341cb1d630f291",
+   "head_length": 17,
+   "tail": " + location.hash)",
+   "data": "path"
+  }
+ ]
+}

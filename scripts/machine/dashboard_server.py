@@ -14,8 +14,10 @@ decides.
 from __future__ import annotations
 
 import argparse
+import base64
 import email.utils
 import gzip
+import hashlib
 import ipaddress
 import os
 import re
@@ -63,15 +65,75 @@ PAGES_PATH = "/api/account/pages"
 PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|lwc\.js|markets/index\.html|search\.html|search\.json|watchlist/index\.html"
                     r"|watchlist/library/index\.html|home/index\.html")
 #: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
-#: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported here:
-#: ENFORCED ON THE PAGES THAT SIGN (trading plan, lot L6) — the asset's page and Settings, by the desk that renders them
-#: (`app.policy`), their report-only one then left out
+#: is a frame of our own origin —, no plug-in, no other base nor form target; no type guessed by the browser, our
+#: address given to another site as its origin only, and none of the device's features the app never uses (framing 91,
+#: lot 6: the wallets are the browser's own, injected — no camera, no payment, no USB)
 FRAMING = (("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"),
            ("X-Frame-Options", "SAMEORIGIN"),
-           ("Content-Security-Policy-Report-Only",
-            "script-src 'self'; connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz "
-            "https://api.hyperliquid-testnet.xyz wss://api.hyperliquid-testnet.xyz https://data-api.binance.vision "
-            "https://api.exchange.coinbase.com; img-src 'self' data: https://app.hyperliquid.xyz"))
+           ("X-Content-Type-Options", "nosniff"),
+           ("Referrer-Policy", "strict-origin-when-cross-origin"),
+           ("Permissions-Policy", "accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), "
+                                  "hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()"))
+#: THE SCRIPTS' POLICY, ENFORCED ON EVERY PAGE (framing 91, lot 6; reported only until then): our files, our inline
+#: scripts by their hash, our reads, our images — the list `app.page_scripts` writes (this server importing nothing of
+#: ours), compared with the code by tests/test_pages_policy.py. The pages that sign carry the desk's own (`app.policy.strict`,
+#: with the signer's frame): sent as the desk says it, this one then left out
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "page_scripts.json"), encoding="utf-8") as _f:
+    SCRIPTS = json.load(_f)
+_INLINE = re.compile(rb"<script[^>]*>(.*?)</script>", re.S | re.I)
+#: A FILE'S POLICY, COMPUTED ONCE PER VERSION: `{path: ((mtime_ns, size), policy)}`, the last few
+_POLICIES: dict = {}
+
+
+#: A PATH OF OUR OWN SITE (`app.policy._PATH`): one « / », then never a second nor a backslash, printable ASCII only
+_PATH = re.compile(r"/(?![/\\])[!-\[\]-~]*")
+
+
+def _ours(body: bytes) -> bool:
+    """A script carrying the render's data (`app.policy.ours`, read again here): exactly our words around it — the
+    head known by its SHA-256 and length, the tail by itself —, the data between them its shape's kind: any JSON
+    document, or a JSON string that is a path of our own site (a redirect: never another site's)."""
+    for s in SCRIPTS["shapes"]:
+        n, tail = s["head_length"], s["tail"].encode()
+        if len(body) > n + len(tail) and body.endswith(tail) and hashlib.sha256(body[:n]).hexdigest() == s["head_sha256"]:
+            try:
+                got = json.loads(body[n:len(body) - len(tail)])
+            except ValueError:
+                return False
+            return s["data"] == "json" or (s["data"] == "path" and isinstance(got, str)
+                                           and _PATH.fullmatch(got) is not None)
+    return False
+
+
+def _sha(body: bytes) -> str:
+    return "'sha256-" + base64.b64encode(hashlib.sha256(body).digest()).decode() + "'"
+
+
+def page_policy(page: "bytes | None") -> str:
+    """A page's scripts policy (`app.policy.scripts`): the listed hashes, and those of its data scripts that are ours."""
+    hashes = set(SCRIPTS["hashes"])
+    hashes |= {_sha(body) for body in _INLINE.findall(page or b"") if _ours(body)}
+    return (f"script-src 'self' 'unsafe-hashes' {' '.join(sorted(hashes))}; connect-src {SCRIPTS['connect']}; "
+            f"img-src {SCRIPTS['img']}")
+
+
+def _file_policy(path: str) -> "str | None":
+    """The policy of a page of the site, by its file; None for anything but an HTML file."""
+    if not path.endswith(".html"):
+        return None
+    try:
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size)
+        got = _POLICIES.get(path)
+        if got is None or got[0] != key:
+            with open(path, "rb") as f:
+                got = (key, page_policy(f.read()))
+            if len(_POLICIES) > 256:
+                _POLICIES.clear()
+            _POLICIES[path] = got
+        return got[1]
+    except OSError:
+        return None
 
 
 def _mode() -> str:
@@ -301,6 +363,8 @@ class Handler(SimpleHTTPRequestHandler):
             status, headers = 502, [("Content-Type", "application/json"), ("Cache-Control", "no-store")]
         kind = dict(headers).get("Content-Type") or ""
         already = dict(headers).get("Content-Encoding")
+        if not dict(headers).get("Content-Security-Policy"):            # the desk's own, on a page that signs
+            self._page(data, kind, already)
         if not already and self._gzip_accepted() and len(data) > COMPRESS_ABOVE and ("json" in kind or "text/" in kind
                                                                                       or "javascript" in kind):
             data = gzip.compress(data, 5)
@@ -340,6 +404,7 @@ class Handler(SimpleHTTPRequestHandler):
         #: this path a JSON 404 — never shown raw): anything but HTML, the minute's file
         if r.status not in served or not (r.getheader("Content-Type") or "").startswith("text/html"):
             return False
+        self._page(data)
         if self._gzip_accepted() and len(data) > COMPRESS_ABOVE:
             data, extra = gzip.compress(data, 5), [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]
         else:
@@ -403,6 +468,7 @@ class Handler(SimpleHTTPRequestHandler):
                     data = f.read()
             except OSError:
                 data = b'<!doctype html><html data-oi-arrive><base href="/"><title>401</title><script src="oi.js"></script>'
+        self._page(data)
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -461,6 +527,7 @@ class Handler(SimpleHTTPRequestHandler):
         st = os.stat(path)
         if st.st_size <= COMPRESS_ABOVE:
             return False
+        self._policy = _file_policy(path)
         since = self.headers.get("If-Modified-Since")
         if since:
             try:
@@ -503,10 +570,30 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store" if self._no_store else "no-cache")
         enforced = getattr(self, "_enforced", False)
         for k, v in FRAMING:
-            if not (enforced and k == "Content-Security-Policy-Report-Only"):
-                self.send_header(k, v)
+            self.send_header(k, v)
+        if not enforced:
+            self.send_header("Content-Security-Policy", getattr(self, "_policy", None) or page_policy(None))
         self._cache_said = self._enforced = False
+        self._policy = None
         super().end_headers()
+
+    def _page(self, data: bytes, kind: str = "text/html", encoding: "str | None" = None) -> None:
+        """THE PAGE ABOUT TO BE SENT: its scripts policy, from its own bytes (an HTML answer only)."""
+        if "text/html" in (kind or ""):
+            if encoding == "gzip":
+                try:
+                    data = gzip.decompress(data)
+                except (OSError, EOFError):
+                    data = b""
+            self._policy = page_policy(data)
+
+    def send_head(self):
+        """A FILE OF THE SITE: its policy computed from it (`_file_policy`), then sent as the base class sends it."""
+        path = self.translate_path(self.path)
+        if os.path.isdir(path):
+            path = os.path.join(path, "index.html")
+        self._policy = _file_policy(path)
+        return super().send_head()
 
     def do_GET(self):
         if self.path.startswith("/api/"):

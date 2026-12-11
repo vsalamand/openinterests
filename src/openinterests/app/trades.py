@@ -791,6 +791,11 @@ CHIPS_JS = ('<script>(function(){var c=document.querySelectorAll(".chips .ch");c
             #: A ROW IS A FLEX BOX, which `hidden` does not hide: its own style
             'document.querySelectorAll("[data-strategy]").forEach(function(v){v.style.display=k!=="all"&&v.dataset.strategy!==k?"none":"";});'
             '});});})();</script>')
+#: TAKEN · NOT TAKEN, one constant: listed by the pages' policy (`policy._static`)
+VIEWS_JS = ('<script>(function(){var b=document.querySelectorAll(".jseg .sg");b.forEach(function(x){'
+            'x.addEventListener("click",function(){b.forEach(function(y){y.classList.toggle("sgon",y===x);});'
+            'document.querySelectorAll("[data-view]").forEach(function(v){v.hidden=v.dataset.view!==x.dataset.v;});});});})();'
+            '</script>')
 
 
 def _chips(names) -> str:
@@ -866,10 +871,7 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
                                                      [x for x in not_taken if ui.strategy_name(x[1]) == n]) for n in names}
         t_card = "".join(f'<div data-chip="{h(k)}"{"" if k == "all" else " hidden"}>{v[0]}</div>' for k, v in both.items())
         n_card = "".join(f'<div data-chip="{h(k)}"{"" if k == "all" else " hidden"}>{v[1]}</div>' for k, v in both.items())
-    js = ('<script>(function(){var b=document.querySelectorAll(".jseg .sg");b.forEach(function(x){'
-          'x.addEventListener("click",function(){b.forEach(function(y){y.classList.toggle("sgon",y===x);});'
-          'document.querySelectorAll("[data-view]").forEach(function(v){v.hidden=v.dataset.view!==x.dataset.v;});});});})();'
-          '</script>')
+    js = VIEWS_JS
     #: PORTFOLIO › HISTORY (Portfolio mandate, lot A): the views' bar names it, no title
     return ('<div class="jseg"><button class="sg sgon" type="button" data-v="taken">Taken'
             '</button><button class="sg" type="button" data-v="not">Not taken</button></div>' + _chips(names)

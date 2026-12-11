@@ -702,11 +702,10 @@ _WATCHING_JS = (('''    } else if (s.panel === "rejected") {''',
     } else if (s.panel === "rejected") {'''),)
 
 
-def decision_panel(f) -> str:
-    """The panel's place on the page; its state is read live from the desk."""
-    chooser = f.get("entry_options") is not None
-    js = decide_js(_where(), prepared=bool(f.get("wait") or f.get("limit_order") or chooser))
-    if (f.get("wait") or {}).get("watch_only"):
+def panel_js(where: str, *, prepared: bool, watch_only: bool, chooser: bool) -> str:
+    """The decision panel's script for one page's case: every case's, listed by the pages' policy (`policy._static`)."""
+    js = decide_js(where, prepared=prepared)
+    if watch_only:
         for at, add in _WATCHING_JS:
             assert js.count(at) == 1, at                    # the script moved: the insertion would silently miss it
             js = js.replace(at, add)
@@ -714,6 +713,14 @@ def decision_panel(f) -> str:
         for at, add in _CHOOSER_JS:
             assert js.count(at) == 1, at                    # the script moved: the insertion would silently miss it
             js = js.replace(at, at + add)
+    return js
+
+
+def decision_panel(f) -> str:
+    """The panel's place on the page; its state is read live from the desk."""
+    chooser = f.get("entry_options") is not None
+    js = panel_js(_where(), prepared=bool(f.get("wait") or f.get("limit_order") or chooser),
+                  watch_only=bool((f.get("wait") or {}).get("watch_only")), chooser=chooser)
     return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
             #: THE PANEL WAITS AS A SKELETON (2026-10-14), no sentence: the desk's answer draws it
             f'<div class="oi-sk blk btn" aria-busy="true"></div></div>'

@@ -2289,12 +2289,15 @@ def search_body(fiches, *, capture, now_ms: "int | None" = None) -> str:
                     f'<div class="name">{name(coin)}</div><div class="sub">{h(volume_text(values[4]))}</div>'
                     f'</div><div class="end"><div class="px" data-px>{h(price_text(values[1]))}</div></div>'
                     f'</{tag}>')
-    js = ('<script>(function(){var i=document.getElementById("q");i.focus();i.addEventListener("input",'
-          'function(){var q=i.value.trim().toLowerCase();document.querySelectorAll("[data-name]").forEach('
-          'function(r){r.hidden=q&&r.dataset.name.indexOf(q)!==0;});});})();</script>')
     return (f'<div class="sbar"><label class="sfield">{ICON_SEARCH}<input id="q" type="search" '
             f'autocomplete="off" placeholder="Search a market"></label>'
-            f'<a class="scancel" href="{MARKETS}">Cancel</a></div>' + "".join(rows) + js)
+            f'<a class="scancel" href="{MARKETS}">Cancel</a></div>' + "".join(rows) + SEARCH_JS)
+
+
+#: SEARCH'S FILTER, one constant: listed by the pages' policy (`policy._static`)
+SEARCH_JS = ('<script>(function(){var i=document.getElementById("q");i.focus();i.addEventListener("input",'
+             'function(){var q=i.value.trim().toLowerCase();document.querySelectorAll("[data-name]").forEach('
+             'function(r){r.hidden=q&&r.dataset.name.indexOf(q)!==0;});});})();</script>')
 
 
 #: ONE STYLE AND ONE SCRIPT FOR EVERY PAGE, served by the site: each page stays a
