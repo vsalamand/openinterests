@@ -25,7 +25,9 @@ after Vincent's own words; since 2026-11-29 the GO's `commit` field alone follow
 order », « Modify order » of a resting limit — at the press, again when the signer fetches the step, again at its
 relay): the GO read again, and the step's own value held to the GO's bound. Removed, past its window or not naming the account: refused, said (« Trading is not
 open. », « Trading is not open for this account. »). Exits, reads and « Disable trading » are never refused by it — a
-position is always closed. The trial's bound applies to every entry's value (« Above $N an order »).
+position is always closed. A bound, when the GO names one, applies to every entry's value (« Above $N an order »);
+in either scope it is optional (Vincent, 2026-12-11: « j'ai pas besoin de limite, de borne de valeur [...] Tout ce
+que je veux, c'est juste qu'il y ait un gatekeeping sur l'enable trading »).
 
 ## The GO file
 
@@ -33,7 +35,8 @@ position is always closed. The trial's bound applies to every entry's value (« 
 neither the file nor its folder is writable by it, and refuses one that is not root's. Nothing in this repository
 writes it but `deploy/mainnet-swap.sh`, which rewrites its `commit` field alone (below; `tests/test_mainnet_go.py`).
 
-**Vincent's private trial** (`scope: trial`):
+**Vincent's private trial** (`scope: trial`; the accounts allowed to enable trading and enter; a bound per order
+optional):
 
 ```json
 {"scope": "trial", "network": "mainnet", "commit": "<the qualified commit, 40 hex>",
