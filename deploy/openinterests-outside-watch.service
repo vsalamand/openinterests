@@ -1,0 +1,19 @@
+[Unit]
+# MAINNET SEEN FROM OUTSIDE (framing 91-reprise-en-main, lot 5): on the Testnet machine, off Mainnet's, every five
+# minutes, Mainnet's two sites as a visitor reaches them (status, page, certificate) and the last day a backup was
+# kept; a check failing twice in a row is said once in Telegram, its recovery once
+# (scripts/machine/outside_watch.py). No key, no account of its own: Testnet's bot token and chat only.
+Description=OpenInterests - Mainnet seen from outside (sites, backups)
+OnFailure=openinterests-alert@%n.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+EnvironmentFile=/etc/openinterests/approval.env
+Environment=OI_ALERT_STATE=/var/lib/openinterests/alerts
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/outside_watch.py
+TimeoutStartSec=90
+MemoryMax=100M
+Nice=10
