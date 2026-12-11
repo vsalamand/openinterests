@@ -854,7 +854,9 @@ def pytest_run(cmd: list, env: dict) -> int:
         for sig in (signal.SIGTERM, signal.SIGKILL):        # pytest and every process it started (uv, browsers)
             try:
                 os.killpg(proc.pid, sig)
-            except ProcessLookupError:
+            #: THE GROUP IS ENDING: gone, or on macOS under load, members already exiting (PermissionError; a red local
+            #: gate, 2026-12-11). Any other error is raised
+            except (ProcessLookupError, PermissionError):
                 pass
             try:
                 proc.wait(timeout=10)

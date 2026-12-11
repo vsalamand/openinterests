@@ -1225,6 +1225,34 @@ def test_a_run_past_its_deadline_is_stopped_with_its_processes(monkeypatch, tmp_
     assert not marker.exists()                                          # its child stopped with it
 
 
+@pytest.mark.parametrize("error", [ProcessLookupError, PermissionError])
+def test_a_run_past_its_deadline_is_stopped_when_its_group_is_already_ending(monkeypatch, error):
+    """A red local gate, 2026-12-11 (read by the lot 4 agent): on macOS under load, `os.killpg` on a group whose members
+    are already exiting raises PermissionError; the run is still reported stopped. Any other error is never hidden."""
+    class Proc:
+        pid, waits = 4242, 0
+
+        def wait(self, timeout=None):
+            Proc.waits += 1
+            if Proc.waits == 1:
+                raise subprocess.TimeoutExpired("pytest", timeout)
+            return -15
+    monkeypatch.setattr(L, "DEADLINE", time.time())
+    monkeypatch.setattr(L.subprocess, "Popen", lambda *a, **k: Proc())
+    killed = []
+
+    def killpg(pid, sig):
+        killed.append(sig)
+        raise error(1, "the group is ending")
+    monkeypatch.setattr(L.os, "killpg", killpg)
+    assert L.pytest_run(["pytest"], {}) == L.TIMED_OUT
+    assert killed == [L.signal.SIGTERM, L.signal.SIGKILL]
+    Proc.waits = 0
+    monkeypatch.setattr(L.os, "killpg", lambda pid, sig: (_ for _ in ()).throw(OSError(5, "another error")))
+    with pytest.raises(OSError, match="another error"):
+        L.pytest_run(["pytest"], {})
+
+
 def test_the_hook_refuses_a_control_past_its_limit_and_says_why(repo, monkeypatch, capsys):
     """In git's hook the control has `HOOK_LIMIT`: past it, the push is refused with the reason and the command that
     proves the tree outside the push, whose receipt then makes the push instant."""
