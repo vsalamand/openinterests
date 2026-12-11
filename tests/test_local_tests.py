@@ -693,6 +693,31 @@ def test_a_commit_changing_only_a_test_plays_it_whole_and_nothing_else(repo):
     assert "tests/test_a.py" in repo.receipt()["whole"]
 
 
+def test_an_inventory_test_plays_whole_in_every_control_that_changes_more_than_documents(repo, capsys):
+    """Framing 91, lot 3: the services' reach and the page's weight read the whole tree, no import ties a change to
+    them, and the full proof found them red at its first try (7 of its 12 reds since 2026-12-06). Marked, they play in
+    every control that changes more than documents, their browser tests whole, never sampled; a note plays none."""
+    tree = "import pytest\nPLAYED_BY_EVERY_CONTROL = True\n" + "".join(
+        f"\n\n@pytest.mark.render\ndef test_whole_{i}():\n    pass\n" for i in range(2))
+    repo.base = repo.commit("an inventory test", {"tests/test_tree.py": tree})
+    repo.commit("a note", {"docs/NOTE.md": "changed\n"})
+    assert repo.main() == 0 and "tests/test_tree.py" not in repo.ran()
+    repo.commit("a script", {"scripts/tool.py": "X = 1\n"})
+    capsys.readouterr()
+    assert repo.main() == 0
+    assert repo.ran() == {"tests/test_tree.py"}
+    assert [files for files, browser in repo.runs if browser] == [
+        ["tests/test_tree.py::test_whole_0", "tests/test_tree.py::test_whole_1"]]
+    assert "tests/test_tree.py — all 2; an inventory test, played by every control" in capsys.readouterr().out
+
+
+def test_the_inventory_tests_the_full_proof_found_red_are_marked():
+    """The four the red proofs named (runs 48001908763, 48086996113, 48345360376, 48357072833, 48419345860,
+    48053423402, 48056365136), by their names without `tests/test_` (a path written here would tie this file to them)."""
+    assert {f[len("tests/test_"):-len(".py")] for f in L.inventory()} >= {
+        "service_modules", "asset_page_load_budget", "design_system", "execution_core"}
+
+
 PAGE = [f"tests/test_b_page.py::test_the_page_{i}" for i in range(3)]
 
 

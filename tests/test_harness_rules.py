@@ -488,6 +488,29 @@ def test_each_path_listed_without_capital_exists_and_imports_no_capital():
     assert not hits, hits
 
 
+def test_a_script_listed_without_capital_runs_on_no_machine_and_the_delivery_s_own_are_listed():
+    """Framing 91, lot 3: 0 of the 46 deliveries since 2026-11-30 could take the local record; the delivery's and the
+    agents' own tooling (the delivery chain, its guards, `.claude/`, `_bmad/`) went to the full proof each time it changed.
+    Listed, a script is one no unit, timer or script of a machine runs or imports, never of scripts/machine/ nor
+    scripts/signer/, never the backups' key."""
+    import fnmatch
+    entries = _local_list()
+    scripts = [e for e in entries if e.startswith("scripts/")]
+    assert not [e for e in scripts if e.startswith(("scripts/machine/", "scripts/signer/")) or "*" in e
+                or e.endswith("/") or e == "scripts/backup_key.py"], scripts
+    machine = [p for p in (ROOT / "deploy").rglob("*") if p.is_file() and (p.suffix in (".service", ".timer", ".path")
+                                                                           or p.name == "units.py")]
+    machine += sorted((ROOT / "scripts" / "machine").rglob("*.py"))
+    for e in scripts:
+        stem = Path(e).stem
+        for p in machine:
+            text = p.read_text(encoding="utf-8")
+            assert e not in text and not re.search(rf"^\s*(import|from) {stem}\b", text, re.M), (e, str(p))
+    for path in ("scripts/deliver.py", "scripts/local_tests.py", "scripts/merge_guard.py", ".claude/settings.json",
+                 "_bmad/config.toml"):
+        assert any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries), path
+
+
 def _imports(path) -> set:
     """The modules a Python file imports directly, `openinterests.x.y` named whether by `import openinterests.x.y`, by
     `from openinterests.x import y` or by `from openinterests.x.y import z`; a relative import (`from . import y`,

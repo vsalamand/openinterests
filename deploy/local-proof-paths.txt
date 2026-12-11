@@ -17,9 +17,48 @@ docs/history/
 tests/
 # The public presentation (static pages)
 web/landing/
-# The agents' procedures and rules
-.claude/skills/
-.claude/rules/
+# The agents' procedures, rules and settings, read by Claude Code sessions, never by a service (framing 91, lot 3)
+.claude/
+_bmad/
+# The clone's own tooling on the Mac: git's hooks, the workspace's set-up, what git ignores (framing 91, lot 3)
+.githooks/
+.gitignore
+orca.yaml
+# The scripts of the delivery and of its measures, run on the Mac or the devbox, named one by one: no unit, timer or
+# script of a machine runs them (each read against deploy/ and scripts/machine/ on 2026-12-11; framing 91, lot 3).
+# Never scripts/ whole: scripts/machine/ and scripts/signer/ are the machines' own, and backup_key.py holds a key
+scripts/actions_minutes.py
+scripts/auto_mode.py
+scripts/brief_guard.py
+scripts/capture_screens.py
+scripts/ci_delivery_lane.py
+scripts/ci_select.py
+scripts/codex_review.py
+scripts/daily_digest.py
+scripts/deliver.py
+scripts/deploy_testnet.sh
+scripts/dora_week.py
+scripts/full_suite_green.py
+scripts/home_oi_history.py
+scripts/install_hooks.sh
+scripts/journey_check.py
+scripts/local_tests.py
+scripts/local_tests_guard.py
+scripts/mainnet_guard.py
+scripts/merge_guard.py
+scripts/merge_when_green.sh
+scripts/mutate_execution.py
+scripts/name_validation.py
+scripts/phase_hint.py
+scripts/pr_says.py
+scripts/presentation_check.py
+scripts/proof_coverage.py
+scripts/proof_dispatch_guard.py
+scripts/push_guard.py
+scripts/review_budget.py
+scripts/session_rules.py
+scripts/swap_probe.py
+scripts/test_impact_guard.py
 # Rendering files, named one by one after reading their imports (none imports the capital directly)
 src/openinterests/market/chart_indicators.py
 src/openinterests/market/chart_position_tool.py
