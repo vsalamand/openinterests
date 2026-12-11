@@ -5,6 +5,11 @@ description = "Configurable market-read engine"
 requires-python = ">=3.9"
 dependencies = ["anthropic>=0.40", "pydantic>=2"]
 
+[dependency-groups]
+# WHAT THE TESTS IMPORT BEYOND THE CODE, in every `uv run` of the suite (uv installs the `dev` group by default):
+# PGPy, for the Mainnet backup key's tests (tests/test_backup_key.py, scripts/backup_key.py) — never on the machines
+dev = ["pgpy>=0.6"]
+
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
