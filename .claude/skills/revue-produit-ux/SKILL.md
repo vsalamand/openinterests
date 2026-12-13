@@ -231,7 +231,7 @@ toutes tes maquettes, tu lui poses des questions, tu lui demandes des feedbacks 
 avoir la meilleure version à me proposer. Ensuite, tu me poses des questions. » ; 2026-12-13 : « avant de me montrer,
 faut que tu fasses tester par les traders. Ça doit être une règle. »
 
-Après la revue indépendante (§8), des agents neufs jouent un trader (Hyperliquid, TradingView, Coinglass, terminaux à la
+Après l'auto-revue et avant la revue indépendante (§8), qui juge ainsi la version présentée, des agents neufs jouent un trader (Hyperliquid, TradingView, Coinglass, terminaux à la
 Bloomberg au quotidien) et ne voient que les captures, jamais le cadrage ni nos intentions : à quoi sert l'écran, ce que
 veut dire chaque chiffre et depuis quand, où cliquer et ce qu'on en attend, une tâche réelle. Corriger, puis refaire
 tester, jusqu'à ce qu'aucun blocage sérieux ne reste ; présenter alors une seule version recommandée, leurs retours dits
