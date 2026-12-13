@@ -56,7 +56,7 @@ sans PR) avec `CADRAGE.md` : besoin, existant, sources, approche retenue, lots d
 
 ## 7. Présenter une fois
 
-Une seule présentation : en tête, l'approche retenue et ce que Vincent doit décider (rien d'autre). Les neuf points de
+Une seule présentation : en tête, l'approche retenue et ce que Vincent doit décider (rien d'autre). Les dix points de
 la liste (skill `qualite`, §7) ; une page publiée quand il y a une décision ou des écrans (encadré `oi-checklist`). Puis avancer sur tout ce
 qui ne lui est pas réservé, sans attendre.
 

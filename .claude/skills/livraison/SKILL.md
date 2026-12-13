@@ -59,7 +59,7 @@ l'a. Pour les garde-fous et le capital (`pr_says.py --strict` : contrat, chemin 
 exacte : `merge_when_green.sh <n> --proof <fichier> --ratified "<ses mots>" --ratified-head <sha vu>`. Pour les
 références validées, ses mots se recueillent une fois par chantier, sur le cadrage et les maquettes, jamais sur une
 tête (cadrage 89-livraison-continue, 2026-12-08 : « je ne veux pas avoir à ratifier chaque PR ») :
-- la demande présente le cadrage et les maquettes, un dossier d'`openinterests-reviews` (`<NN>-…`), avec les neuf
+- la demande présente le cadrage et les maquettes, un dossier d'`openinterests-reviews` (`<NN>-…`), avec les dix
   points (skill `qualite`, §7) ; une validation d'écrans se demande sur une page publiée ; un chantier qui touche le
   capital, les clés, le GO ou une dépense le dit dans son cadrage ;
 - ses mots seuls valident (« ok », « go », « je valide » sur le cadrage présenté) ; un relecteur ne valide jamais ;

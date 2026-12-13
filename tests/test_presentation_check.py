@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import presentation_check as pc  # noqa: E402
 
-KEYS = ["besoin", "sources", "recommandation", "ecrans", "servi", "preuves", "revue", "mots", "limites"]
+KEYS = ["besoin", "sources", "recommandation", "ecrans", "servi", "preuves", "revue", "testeurs", "mots",
+        "limites"]
 
 
 def _box(keys, text="un fait"):
@@ -30,7 +31,7 @@ def _hook(tmp_path, html, **extra):
                           input=json.dumps(ev), capture_output=True, text=True)
 
 
-def test_the_list_lives_once_in_the_quality_skill_with_its_nine_keys():
+def test_the_list_lives_once_in_the_quality_skill_with_its_ten_keys():
     got = pc.checklist(ROOT)
     assert [k for k, _ in got] == KEYS and all(len(t) > 40 for _, t in got)
     homes = [p for p in [ROOT / "CLAUDE.md", *(ROOT / ".claude").rglob("*.md")]
