@@ -54,6 +54,7 @@ scripts/presentation_check.py
 scripts/proof_coverage.py
 scripts/proof_dispatch_guard.py
 scripts/push_guard.py
+scripts/push_reviews.py
 scripts/review_budget.py
 scripts/session_rules.py
 scripts/swap_probe.py

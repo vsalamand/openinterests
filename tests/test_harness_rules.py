@@ -174,7 +174,126 @@ def test_deleting_a_repository_is_denied():
 
 
 def test_no_allow_rule_was_added_and_the_mode_is_unchanged():
-    assert len(PERMS["allow"]) == 15 and "defaultMode" not in PERMS
+    """One allow rule added since, the reviews' push (Vincent, 2026-12-13), and only that one."""
+    assert len(PERMS["allow"]) == 16 and "defaultMode" not in PERMS
+    assert PERMS["allow"][-1] == PUSH_REVIEWS
+
+
+# --------------------------------------------------------------------------- the reviews' main, and only it
+
+#: THE ONE PUSH TO A main THAT RUNS WITHOUT A CLICK (Vincent, 2026-12-13: « Je ne veux pas que tu me demandes de faire
+#: des gestes à la main »): openinterests-reviews is pushed on main without PR (CLAUDE.md, « Se situer »), and the deny
+#: rule `Bash(git push origin main*)`, written for the product's main, refused it. The trusted clone's copy, no argument
+PUSH_REVIEWS = "Bash(python3 /Users/vsalamand/Claude/openinterests/scripts/push_reviews.py)"
+
+
+def test_the_reviews_push_is_allowed_and_the_product_main_stays_denied():
+    assert PUSH_REVIEWS in PERMS["allow"]
+    assert {"Bash(git push origin main*)", "Bash(git push --force origin main*)"} <= set(PERMS["deny"])
+    command = PUSH_REVIEWS[len("Bash("):-1]
+    assert not any(_matches(r, command) for r in PERMS["deny"] + PERMS.get("ask", []) if r.startswith("Bash("))
+    for other in ("git push origin main", "git push --force origin main", "cd ~/.cache/openinterests/reviews-repo",
+                  f"{command} --force", f"{command} origin main", "python3 scripts/push_reviews.py"):
+        assert not _matches(PUSH_REVIEWS, other), other
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert pr_says.strict(["scripts/push_reviews.py"], ROOT) == ["scripts/push_reviews.py"]
+
+
+def test_the_allow_rule_names_only_that_script_with_no_wildcard():
+    pushing = [r for r in PERMS["allow"] if "push" in r and not r.startswith("Bash(git push -u origin claude/")
+               and not r.startswith("Bash(git push --force-with-lease -u origin claude/")]
+    assert pushing == [PUSH_REVIEWS] and "*" not in PUSH_REVIEWS
+    assert PUSH_REVIEWS.endswith("/scripts/push_reviews.py)") and (ROOT / "scripts" / "push_reviews.py").exists()
+
+
+def _git(where, *args):
+    import subprocess
+    return subprocess.run(["git", "-C", str(where), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _clones(tmp_path):
+    """A bare origin with one commit, and a clone of it on main."""
+    bare, work = tmp_path / "origin.git", tmp_path / "work"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
+    _git(tmp_path, "clone", "-q", str(bare), str(work))
+    for k, v in (("user.name", "t"), ("user.email", "t@t"), ("commit.gpgsign", "false")):
+        _git(work, "config", k, v)
+    _git(work, "checkout", "-q", "-B", "main")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "one")
+    _git(work, "push", "-q", "origin", "main")
+    return bare, work
+
+
+def _push_reviews():
+    import importlib
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    return importlib.import_module("push_reviews")
+
+
+@pytest.mark.parametrize("url", ["https://github.com/vsalamand/openinterests.git", "git@github.com:vsalamand/openinterests",
+                                 "https://github.com/vsalamand/openinterests-reviews.git.evil",
+                                 "https://github.com/other/openinterests-reviews.git"])
+def test_the_reviews_push_refuses_another_repository(tmp_path, url):
+    pr = _push_reviews()
+    _, work = _clones(tmp_path)
+    _git(work, "remote", "set-url", "origin", url)
+    with pytest.raises(pr.Refused, match="not the reviews' repository"):
+        pr.push(work, say=lambda s: None)
+
+
+def test_the_reviews_push_refuses_a_push_url_or_a_rewrite_elsewhere_and_another_folder(tmp_path):
+    pr = _push_reviews()
+    _, work = _clones(tmp_path)
+    good = "https://github.com/vsalamand/openinterests-reviews.git"
+    _git(work, "remote", "set-url", "origin", good)
+    _git(work, "remote", "set-url", "--push", "origin", "https://github.com/vsalamand/openinterests.git")
+    with pytest.raises(pr.Refused, match="not the reviews' repository"):
+        pr.push(work, say=lambda s: None)
+    _git(work, "config", "--unset", "remote.origin.pushurl")
+    _git(work, "config", "url.https://github.com/vsalamand/openinterests.git.pushInsteadOf", good)
+    with pytest.raises(pr.Refused, match="not the reviews' repository"):
+        pr.push(work, say=lambda s: None)
+    (work / "sub").mkdir()
+    with pytest.raises(pr.Refused, match="not the top"):
+        pr.push(work / "sub", say=lambda s: None)
+    assert pr.REPO == Path.home() / ".cache" / "openinterests" / "reviews-repo" and pr.main(["origin", "main"]) == 2
+
+
+def test_the_reviews_push_refuses_a_non_fast_forward_and_another_branch(tmp_path):
+    import re as re_
+    pr = _push_reviews()
+    bare, work = _clones(tmp_path)
+    origin = re_.compile(re_.escape(str(bare)))
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(bare), str(other))
+    for k, v in (("user.name", "t"), ("user.email", "t@t"), ("commit.gpgsign", "false")):
+        _git(other, "config", k, v)
+    _git(other, "commit", "-q", "--allow-empty", "-m", "theirs")
+    _git(other, "push", "-q", "origin", "main")
+    theirs = _git(bare, "rev-parse", "main")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "mine")
+    with pytest.raises(pr.Refused, match="not a fast-forward"):
+        pr.push(work, origin=origin, say=lambda s: None)
+    assert _git(bare, "rev-parse", "main") == theirs
+    _git(work, "checkout", "-q", "-b", "side")
+    with pytest.raises(pr.Refused, match="not main"):
+        pr.push(work, origin=origin, say=lambda s: None)
+    assert _git(bare, "rev-parse", "main") == theirs
+
+
+def test_the_reviews_push_fast_forwards_main_and_says_what(tmp_path):
+    import re as re_
+    pr = _push_reviews()
+    bare, work = _clones(tmp_path)
+    origin = re_.compile(re_.escape(str(bare)))
+    _git(work, "commit", "-q", "--allow-empty", "-m", "framing 93")
+    said = pr.push(work, origin=origin, say=lambda s: None)
+    assert _git(bare, "rev-parse", "main") == _git(work, "rev-parse", "HEAD")
+    assert "1 commit(s)" in said and "framing 93" in said
+    assert pr.push(work, origin=origin, say=lambda s: None).startswith("nothing to push")
 
 
 # --------------------------------------------------------------------------- Vincent's right column, each enforced

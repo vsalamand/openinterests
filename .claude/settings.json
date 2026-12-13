@@ -15,7 +15,8 @@
       "Bash(git push -u origin claude/*)",
       "Bash(python3 scripts/dev/*)",
       "Bash(python3 analysis/*)",
-      "Bash(python3 -m pytest*)"
+      "Bash(python3 -m pytest*)",
+      "Bash(python3 /Users/vsalamand/Claude/openinterests/scripts/push_reviews.py)"
     ],
     "ask": [
       "Bash(*oi-dev.sh up*)",

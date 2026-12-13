@@ -41,7 +41,7 @@ recherche n'est nécessaire, le dire en une ligne et pourquoi. Étude large : `a
 ## 5. Écrire le cadrage
 
 Un dossier `~/.cache/openinterests/reviews-repo/<NN>-<chantier>/` (dépôt `openinterests-reviews`, poussé sur `main`,
-sans PR) avec `CADRAGE.md` : besoin, existant, sources, approche retenue, lots dans l'ordre, critères observables
+sans PR, par `python3 /Users/vsalamand/Claude/openinterests/scripts/push_reviews.py`, avance rapide seule) avec `CADRAGE.md` : besoin, existant, sources, approche retenue, lots dans l'ordre, critères observables
 (chacun une mesure ou un test), ce qui est réservé à Vincent, limites. Un mandat qui doit faire foi va ensuite dans
 `docs/machine/` par une PR. Tout parcours d'écrans : maquettes avant construction, validées sur une page publiée.
 
