@@ -14,7 +14,7 @@ chacun sur sa machine ; ce dépôt est tout le système.
 - `docs/PILOTAGE.md` : l'état courant, les prochaines décisions, qui agit. Lu d'abord ; il se réécrit, ne s'empile pas ;
   son format en cinq points ouvre chaque conversation et chaque décision importante.
 - `README.md` : l'app et le code en 30 secondes ; `docs/README.md` : la carte de `docs/`. Cadrages, maquettes et revues :
-  le dépôt `openinterests-reviews` (poussé sur `main`, sans PR), une décision par échange.
+  le dépôt `openinterests-reviews` (poussé sur `main`, sans PR, par `scripts/push_reviews.py`), une décision par échange.
 
 ## Ce qui fait foi
 

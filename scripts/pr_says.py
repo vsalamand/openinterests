@@ -97,6 +97,8 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "tests/test_harness_rules.py", "scripts/session_rules.py", "scripts/presentation_check.py",
                   "scripts/local_tests_guard.py", "scripts/phase_hint.py", "scripts/brief_guard.py",
                   "scripts/push_guard.py",
+                  #: the one push to a main an allow rule lets run without a click, the reviews' (Vincent, 2026-12-13)
+                  "scripts/push_reviews.py",
                   #: no full proof dispatched by hand (framing 89-livraison-continue, Vincent 2026-12-08)
                   "scripts/proof_dispatch_guard.py",
                   #: two reviews of a kind per PR without capital (Vincent, 2026-12-07)
