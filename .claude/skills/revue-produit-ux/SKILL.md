@@ -183,7 +183,7 @@ ordinaire. S'il est matériel, il va dans les arbitrages.
 ## 6. Noter et conclure en une passe
 
 La page présentée porte l'encadré « Ce que j'ai vérifié » du skill `qualite`, §7 « Avant de présenter à Vincent — la
-liste » (neuf lignes `data-check`) ; le hook de publication refuse la page sans lui.
+liste » (dix lignes `data-check`) ; le hook de publication refuse la page sans lui.
 
 Joindre l'auto-revue au dossier de revue (`REVIEW.md` dans `openinterests-reviews`), puis la citer dans la PR qui livre
 les écrans :
@@ -223,6 +223,19 @@ les écrans :
   changement matériel de parcours ou de contrat, règle économique, budget, autorisation indispensable. Le reste se
   tranche selon CLAUDE.md, « Décider et avancer » : comparer, choisir soi-même, annoncer en une ligne,
   avancer — jamais un menu d'options à trancher.
+
+## 7 bis. Faire tester par des traders simulés avant de présenter
+
+Vincent, 2026-12-12 : « utiliser un personnage, un bot de test qui se fait passer pour un utilisateur. Tu lui soumets
+toutes tes maquettes, tu lui poses des questions, tu lui demandes des feedbacks et tu mettes à jour en fonction, jusqu'à
+avoir la meilleure version à me proposer. Ensuite, tu me poses des questions. » ; 2026-12-13 : « avant de me montrer,
+faut que tu fasses tester par les traders. Ça doit être une règle. »
+
+Après la revue indépendante (§8), des agents neufs jouent un trader (Hyperliquid, TradingView, Coinglass, terminaux à la
+Bloomberg au quotidien) et ne voient que les captures, jamais le cadrage ni nos intentions : à quoi sert l'écran, ce que
+veut dire chaque chiffre et depuis quand, où cliquer et ce qu'on en attend, une tâche réelle. Corriger, puis refaire
+tester, jusqu'à ce qu'aucun blocage sérieux ne reste ; présenter alors une seule version recommandée, leurs retours dits
+simulés (ligne `testeurs` de la liste, skill `qualite`, §7), et seulement les questions qu'ils ne savent pas trancher.
 
 ## 8. Revue indépendante avant présentation
 

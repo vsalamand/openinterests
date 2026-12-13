@@ -101,7 +101,7 @@ ses métadonnées, tout texte marketing. Avant sa validation :
 
 ## 7. Avant de présenter à Vincent — la liste
 
-Toute demande de décision, de validation ou de ratification — page publiée, chat, PR — dit ces neuf points. Une page
+Toute demande de décision, de validation ou de ratification — page publiée, chat, PR — dit ces dix points. Une page
 publiée les porte dans un encadré « Ce que j'ai vérifié » (`id="oi-checklist"`, une ligne `data-check="<clé>"` par
 point) ; le hook de publication (`scripts/presentation_check.py`) refuse une page qui demande une décision sans lui.
 Cette liste n'a que cet endroit.
@@ -114,6 +114,7 @@ Cette liste n'a que cet endroit.
 - `servi` — le produit servi relu en lecture seule après déploiement, ou ce qui reste à relire et quand.
 - `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve », §1).
 - `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats ; pour des écrans ou des maquettes, la skill `revue-produit-ux` (auto-revue §0 bis, puis revue indépendante en product designer contre des produits de référence) et sa note sur 5, nommées sur cette ligne — le hook refuse sinon ; pour une page publique, la revue produit et la revue marketing, avec leurs notes (§6).
+- `testeurs` — pour des écrans, des maquettes ou une page qu'un utilisateur voit : les utilisateurs simulés (agents neufs dans la peau d'un trader qui utilise Hyperliquid, TradingView, Coinglass, des terminaux à la Bloomberg) qui les ont essayés sans explication AVANT la présentation, leurs tâches, ce qui les a bloqués et ce qui a changé, dits simulés, jamais preuve d'utilisateurs réels (skill `revue-produit-ux`, §7 bis ; Vincent, 2026-12-13 : « avant de me montrer, faut que tu fasses tester par les traders. Ça doit être une règle. ») ; sinon pourquoi aucun n'était nécessaire.
 - `mots` — seuls ses mots nomment une validation ; le retour d'un relecteur, même transmis par lui, n'est pas sa décision.
 - `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
 <!-- /checklist -->
