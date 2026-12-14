@@ -164,22 +164,24 @@ def test_a_named_column_says_its_name_and_its_metric_under_it():
     page = board(config=theme([SQUEEZE]))
     assert '<span class="ctn">Squeeze watch</span>' in page
     assert '<div class="chd2"><span class="cmeta">Volume %</span>' in page
-    assert '<button type="button" class="cbtn" data-act="edit" aria-label="Edit column"' in page
+    assert '<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions"' in page
     assert '<span class="fn">1 market</span>' in page.split('<script id="oidata"')[0]
 
 
-def test_the_header_s_icon_edits_the_column_the_same_pencil_on_every_column():
-    """FRAMING 93, LOT 2C (Vincent, 2026-12-14: « le menu de la colonne […] il est tout pété »): the header's icon says
-    « edit the column », never a filter — a pencil, no funnel —, the same neutral pencil whatever the column holds
-    (ergonomics review of fb9353ca: a lit pencil read as a state it is not)."""
+def test_the_header_s_funnel_opens_the_column_s_conditions_the_same_on_every_column():
+    """FRAMING 93, LOT 2C (Vincent, 2026-12-14: « le menu de la colonne […] il est tout pété »): the header's funnel
+    opens the column's editor on its conditions (« Column conditions »), never a filter menu of its own; the same neutral
+    funnel whatever the column holds (ergonomics review of fb9353ca: a lit icon read as a state it is not; simulated
+    traders, two of three: a pencil read as « rename the column »)."""
+    want = f'<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions">{columns.FUNNEL}</button>'
     plain = columns.column({}, dict(columns.DEFAULT[1]), states={}, hrefs={})
-    assert '<button type="button" class="cbtn" data-act="edit" aria-label="Edit column">' in plain
-    assert 'data-act="filter"' not in plain and columns.FUNNEL not in plain and columns.EDIT in plain
+    assert want in plain and 'data-act="filter"' not in plain
     for cond in ({"where": [{"metric": "price_change", "op": "above", "v": ["0"], "window": "24h"}]}, {"trend": "up"},
                  {"type": "Crypto"}, {"level": "day", "atr": "0.25"}):
         held = columns.column({}, dict(columns.DEFAULT[1], **cond), states={}, hrefs={})
-        assert '<button type="button" class="cbtn" data-act="edit" aria-label="Edit column">' in held, cond
-    assert '<button type="button" class="cbtn" data-act="edit"' in columns.SCRIPT and "cbtn on" not in columns.SCRIPT
+        assert want in held, cond
+    assert ('<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions">\'+FUN+' in columns.SCRIPT
+            and columns.FUNNEL in columns.SCRIPT and "cbtn on" not in columns.SCRIPT)
 
 
 def test_a_reading_given_a_level_keeps_it_and_its_conditions_and_is_no_longer_the_reading():

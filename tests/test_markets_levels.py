@@ -118,7 +118,7 @@ def test_quarter_and_year_name_their_period():
 def test_the_column_says_its_measure_and_period_its_editor_its_order():
     html = columns.column({"A": market("101", "100", "80")}, DAY, states={}, hrefs={}, scope={"tf": "4h"})
     assert '<div class="cdsc">Open interest % · 4h</div>' in html
-    assert 'class="cbtn" data-act="edit" aria-label="Edit column"' in html and 'aria-label="Largest move first"' in html
+    assert 'class="cbtn" data-act="edit" aria-label="Column conditions"' in html and 'aria-label="Largest move first"' in html
 
 
 def test_the_asset_type_chip_says_all_markets():

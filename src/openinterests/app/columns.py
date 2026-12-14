@@ -1192,8 +1192,6 @@ def under(f: dict, spec: dict, oi_total=None) -> tuple:
 
 CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
 FUNNEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"></path></svg>'
-#: A COLUMN'S EDITOR, THE APP'S PENCIL (`account_bar.PEN`; framing 93, lot 2c: « edit the column », never a filter)
-EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg>'
 DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>'
 UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>'
 
@@ -1382,7 +1380,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
            cats_read: bool = True, of: int = 0, at: "int | None" = None, cover: "dict | None" = None,
            late: bool = False, visit: "tuple | None" = None) -> str:
     """ONE COLUMN (`at`: its place among the `of` drawn, its index by default): its header — its title and its editor,
-    Funding's unit, its editor (the same pencil on every column), its order —, its line (`describe`), then its first `TOP` rows
+    Funding's unit, its conditions (the same funnel on every column, never lit), its order —, its line (`describe`), then its first `TOP` rows
     and its foot (`foot`). On a phone the title is its chip's (`chips`): the line holds its description, and the column's
     name once the list scrolls under it (M2, `.stuck`). A user's named column keeps its title's line whole, its drop-down
     under it."""
@@ -1410,8 +1408,10 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'<span class="ctn">{h(title(spec))}</span>{CHEV}</button>{phone_line}'
             + ("" if named else dd)
             + '<span class="grow"></span>'
-            '<button type="button" class="cbtn" data-act="edit" aria-label="Edit column">'
-            f'{EDIT}</button>'
+            #: ITS CONDITIONS, THE FUNNEL, NEVER LIT (framing 93, lot 2c: a pencil read as « rename the column » by two
+            #: traders of three): the column's editor opened on its conditions
+            '<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions">'
+            f'{FUNNEL}</button>'
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{ORDER_WORDS[order]}">'
             f'{DOWN if order in ("highest", "largest") else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named and dd else "")
             #: ITS METRIC SAID UNDER IT (Portfolio mandate rev. 3 §1.7); A COMBINED COLUMN'S RULE in its place (§1.5); A
@@ -1693,7 +1693,7 @@ CSS = """
 #: configuration on the server (`/api/markets/columns`); refused, the menu stays open and says why
 SCRIPT = r"""(function(){
 var E=document.getElementById("oidata");if(!E)return;var D=JSON.parse(E.textContent),C=null,F=D.facts,M=D.metrics;
-var B=document.querySelector(".board"),T=document.getElementById("oitabs"),CHEV='@CHEV@',PEN='@EDIT@',DN='@DOWN@',UPA='@UP@',INFO='@INFO@';
+var B=document.querySelector(".board"),T=document.getElementById("oitabs"),CHEV='@CHEV@',FUN='@FUN@',DN='@DOWN@',UPA='@UP@',INFO='@INFO@';
 //: THE VIEWS (metrics mandate §1.5): the setting as kept (`columns.load`) read into the page's — « My columns » (none
 //: when nothing is kept), the active view, the proposed views changed, their versions — and the active view's columns
 //: drawn; the tab a phone shows remembered per view on the device, once chosen (D3, 2026-11-13: « conserve-le »)
@@ -1869,7 +1869,7 @@ function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.column
    +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"
    +'<span class="cdp"><b class="mct">'+esc(title(s))+'</b><i class="mcs"> · </i>'+esc(f1)+'<span class="cdr">'+esc(rest)+"</span>"+ii+"</span>"
    +(named?"":dd)+'<span class="grow"></span>'
-   +'<button type="button" class="cbtn" data-act="edit" aria-label="Edit column">'+PEN+"</button>"
+   +'<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+esc(D.ordw[o])+'">'
    +(o==="highest"||o==="largest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +'<div class="cdsc'+(cap==null&&rule(e)?" rule":"")+'">'+esc(line)+ii+"</div>";
@@ -2156,7 +2156,7 @@ function typeRow(t){return '<div class="cond"><div class="cl1">'+condSelect("__t
    +selectOf("ct",D.types.slice(1).map(function(x){return [x,x];}),t)+"</div></div>";}
 //: THE COLUMN'S EDITOR (framing 93, lot 2c: « le menu de la colonne […] il est tout pété »): its title the column's; a
 //: body that scrolls — its ranking, its readings, its conditions, its name —, Cancel and Save always in sight at its foot.
-//: `at` « cond »: opened by the header's pencil, on its conditions
+//: `at` « cond »: opened by the header's funnel, on its conditions
 function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i])),where=s.where||[];
   //: A FILTER ON ITS OWN MEASURE (the former header's funnel), ONE OF ITS CONDITIONS: shown, changed and kept among them
   if(s.filter&&where.length<D.max[1]){where.unshift({metric:s.metric,window:s.window,op:s.filter.op,v:s.filter.v.slice()});delete s.filter;}
@@ -2239,7 +2239,7 @@ B.addEventListener("click",function(e){var fi=e.target.closest("[data-fam]");if(
   var i=+b.closest("[data-col]").dataset.col;if(C.columns[i]&&!real(C.columns[i]))i=first();
   if(a==="order"){var n=copy(),c=n.columns[i];c.order=D.flip[c.order||"highest"];n.phone=i;return save(n,null);}
   if(a==="window")return windowMenu(b,i);
-  //: THE HEADER'S PENCIL, THE SAME EDITOR ON ITS CONDITIONS (framing 93, lot 2c: never a filter of its own)
+  //: THE HEADER'S FUNNEL, THE SAME EDITOR ON ITS CONDITIONS (framing 93, lot 2c: never a filter menu of its own)
   if(a==="edit")return menu(b,i,null,"cond");
   if(a==="menu")return menu(b,i,null);});
 //: THE THEMES' TABS (M2): one gesture to another theme; « Reset view » gives the theme back as the product proposes it
@@ -2251,7 +2251,7 @@ var K=document.getElementById("oichips");if(K)K.addEventListener("click",functio
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(FP)fclose();else close();}});
 document.addEventListener("click",function(e){if(FP&&!FP.contains(e.target)){fclose();return;}
   if(P&&!P.contains(e.target)&&!e.target.closest("[data-act]")&&!e.target.closest("[data-ct]"))close();});
-})();""".replace("@CHEV@", CHEV.replace("'", "\\'")).replace("@EDIT@", EDIT).replace("@DOWN@", DOWN).replace("@UP@", UP)
+})();""".replace("@CHEV@", CHEV.replace("'", "\\'")).replace("@FUN@", FUNNEL).replace("@DOWN@", DOWN).replace("@UP@", UP)
 SCRIPT = SCRIPT.replace("@INFO@", ui.ICON_INFO).replace(
     "@LP@", json.dumps({m: LEVEL_PERIOD[l] for m, l in LEVEL.items() if l in LEVEL_PERIOD}, separators=(",", ":")))
 
