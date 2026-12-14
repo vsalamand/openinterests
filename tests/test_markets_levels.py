@@ -73,6 +73,33 @@ def test_the_row_says_the_level_its_distance_and_the_move_under_it():
     assert '<span class="pmv neg">−1.2%</span>' in html
 
 
+def test_a_period_the_pass_could_not_read_leaves_its_group_unknown():
+    """Review of 5e3cd4fc: this quarter's high near, last quarter's far, this year's not read (its last candle late, a
+    split inside it) — the group unknown, never « far » on the levels read; a period before the market's listing has
+    no level and the others judge."""
+    f = market("150", "100", "80", quarter=("152", "60"))
+    words = columns.period_words(T)
+    assert columns.near_level(f, "qy", words, ("year",)) is None
+    assert columns.near_level(f, "qy", words, ())["l"] == "Q4 High"
+    assert columns.near_level(f, "day", words, ("year",))["l"] == "High"
+
+
+def test_levels_read_only_on_the_day_the_pass_counted_them():
+    """Review of 5e3cd4fc: at 00:10 UTC the capture is a new day, the pass of 23:20 counted « previous day » from the
+    one before — not read until the pass of 00:20, never the wrong day's high."""
+    from tests import home_scene as S
+    cap, bases, extra = S.real()
+    near = lambda doc: sum(1 for f in columns.facts(cap, bases=bases, extra=doc, now_ms=cap["t_ms"] + 60_000).values()
+                           if (f.get("lvl") or {}).get("day"))
+    assert near(extra) > 10
+    import copy
+    late = copy.deepcopy(extra)
+    for got in late["markets"].values():
+        if "period_of" in got:
+            got["period_of"] = {"": str(int(got["period_of"][""]) - 86_400_000)}
+    assert near(late) == 0
+
+
 def test_quarter_and_year_name_their_period():
     f = market("150", "100", "80", quarter=("152", "60"))
     got = columns.near_level(f, "qy", columns.period_words(T))
@@ -93,6 +120,9 @@ def test_the_asset_type_chip_says_all_markets():
 def test_a_level_share_kept_and_a_wrong_one_refused():
     got = columns.clean_columns({"columns": [dict(DAY, atr="0.4")]})["columns"][0]
     assert got["level"] == "day" and got["atr"] == "0.4" and got["order"] == "largest"
+    #: A COMMA TYPED ON A FRENCH PHONE (review of 5e3cd4fc): one share for the server and the script, never 3 ATRs
+    assert columns.clean_columns({"columns": [dict(DAY, atr="0,3")]})["columns"][0]["atr"] == "0.3"
+    assert 'la=ca?ca.value.trim().replace(",","."):""' in columns.SCRIPT
     try:
         columns.clean_columns({"columns": [dict(DAY, atr="-1")]})
     except ValueError:

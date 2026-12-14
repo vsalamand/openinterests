@@ -306,9 +306,15 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
                     for src, ms in (got.get("src") or {}).items()}
         #: THE TREND ON EACH UNIT, THE DATA TAB'S (`readings.trend`): « up », « down », « none », None when not read
         f["trend"] = {u: _readings.trend(f, u) for u in ("1D", "4h")}
-        #: EACH LEVEL GROUP'S NEAREST HIGH OR LOW (framing 93): its distance in Daily ATRs and its words
-        words = period_words((capture or {}).get("t_ms"))
-        f["lvl"] = {g: near_level(f, g, words) for g in LEVEL_GROUPS}
+        #: EACH LEVEL GROUP'S NEAREST HIGH OR LOW (framing 93): its distance in Daily ATRs and its words; only from
+        #: periods counted on the capture's UTC day (review of 5e3cd4fc: between midnight and the pass at :20, last
+        #: hour's « previous day » was the day before), a level the pass could not read leaving its group unknown
+        t_cap = (capture or {}).get("t_ms")
+        words = period_words(t_cap)
+        if not t_cap or (got.get("period_of") or {}).get("") != str(int(t_cap) - int(t_cap) % 86_400_000):
+            f["period_high"], f["period_low"] = {}, {}
+        unread = tuple(got.get("period_unread") or ())
+        f["lvl"] = {g: near_level(f, g, words, unread) for g in LEVEL_GROUPS}
     del prev
     return out
 
@@ -326,11 +332,14 @@ def period_words(t_ms) -> dict:
     return out
 
 
-def near_level(f: dict, group: str, words: dict) -> "dict | None":
+def near_level(f: dict, group: str, words: dict, unread=()) -> "dict | None":
     """THE NEAREST OF A GROUP'S HIGHS AND LOWS TO THE PRICE: `{"x": distance in Daily ATRs, "n": « 1.8% under », "l":
-    « High »}`; None when the price, the Daily ATR or every level of the group is not read — never a level guessed."""
+    « High »}`; None when the price, the Daily ATR or every level of the group is not read, or when one of its periods
+    is in `unread` (the facts pass's: a split inside it, its last candle not served yet) — the nearest of the others
+    could be the farther (review of 5e3cd4fc), never a market said far on part of its levels. A period the market was
+    not listed in has no level: the others judge."""
     mark, atr = f.get("mark"), (f.get("atr") or {}).get(LEVEL_UNIT)
-    if mark is None or not atr or atr <= 0:
+    if mark is None or not atr or atr <= 0 or any(p in unread for p in LEVEL_GROUPS[group]):
         return None
     best = None
     for p in LEVEL_GROUPS[group]:
@@ -645,7 +654,7 @@ def clean_columns(doc) -> dict:
             share = number(c.get("atr") or LEVEL_ATR[c["level"]])
             if share is None or share <= 0:
                 raise ValueError("a level's share of the ATR is a positive number")
-            col["level"], col["atr"] = c["level"], str(c.get("atr") or LEVEL_ATR[c["level"]]).strip()
+            col["level"], col["atr"] = c["level"], str(c.get("atr") or LEVEL_ATR[c["level"]]).strip().replace(",", ".")
         src = c.get("source")
         if src and src != METRICS[m]["source"]:
             if src not in METRICS[m]["sources"]:
@@ -2148,7 +2157,7 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
   var p=open(btn,'<div class="ph3">Column</div><div class="pmenu"></div>'+foot()+'<div class="prm"></div>');
   function read(){var ty=null,tr=null,lv=null,la=null;where=[];Array.prototype.forEach.call(p.querySelectorAll(".cond"),function(r){var cm=r.querySelector(".cm").value;
     if(cm==="__type"){var ct=r.querySelector(".ct");ty=ct?ct.value:D.types[1];return;}
-    if(cm==="__level"){var cl=r.querySelector(".clv"),ca=r.querySelector(".lat");lv=cl?cl.value:"day";la=ca?ca.value.trim():"";return;}
+    if(cm==="__level"){var cl=r.querySelector(".clv"),ca=r.querySelector(".lat");lv=cl?cl.value:"day";la=ca?ca.value.trim().replace(",","."):"";return;}
     if(cm==="__trend"){var cr=r.querySelector(".ctr");tr=cr?cr.value:"up";return;}
     var v=Array.prototype.map.call(r.querySelectorAll(".pv"),function(x){return x.value;}),co=r.querySelector(".co");
     where.push({metric:cm,op:co?co.value:"at_least",v:v});});

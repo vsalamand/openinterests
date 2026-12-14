@@ -74,6 +74,8 @@ def test_a_split_inside_a_period_leaves_that_period_unread_never_a_mixed_level()
     for p in ("month", "quarter", "quarter_prev", "year", "year_prev"):
         assert p not in got.get("period_high", {}) and p not in got.get("period_low", {})
         assert "split" in why[f"period_high|{p}"]
+    #: SAID UNREAD TO THE PAGE (review of 5e3cd4fc), its group then unknown, never judged on the others
+    assert got["period_unread"] == dict.fromkeys(("month", "quarter", "quarter_prev", "year", "year_prev"), "split")
 
 
 def test_a_market_listed_inside_a_period_reads_the_days_it_has():
@@ -81,12 +83,16 @@ def test_a_market_listed_inside_a_period_reads_the_days_it_has():
     got, why = mf.period_levels_of(reading("NEW", series(listed, ms(2026, 12, 15), lambda t: (12, 10)), NOW))
     assert D(got["period_high"]["year"]) == D(12) and D(got["period_low"]["week"]) == D(10)
     assert "year_prev" not in got["period_high"] and why["period_high|year_prev"] == "no daily candle in the period"
+    #: NOT LISTED IS NO LEVEL, NOT AN UNKNOWN ONE: the others judge
+    assert "period_unread" not in got
 
 
 def test_the_facts_pass_writes_them():
     daily = series(ms(2025, 1, 1), ms(2026, 12, 15), lambda t: MARKS.get(t, (110, 105)))
     out, _ = mf.facts_of(reading("BTC", daily, NOW))
     assert D(out["period_high"]["day"]) == D(130) and D(out["period_low"]["year_prev"]) == D(40)
+    #: THE UTC DAY THE PERIODS ARE COUNTED FROM, for a page to read them only that day
+    assert out["period_of"] == {"": str(NOW - NOW % 86_400_000)}
 
 
 def test_a_period_whose_last_day_is_not_served_yet_is_not_read():
@@ -96,4 +102,5 @@ def test_a_period_whose_last_day_is_not_served_yet_is_not_read():
     got, why = mf.period_levels_of(reading("BTC", daily, now))
     assert "week" not in got.get("period_high", {}) and "not served" in why["period_high|week"]
     assert "day" not in got.get("period_high", {})
+    assert got["period_unread"]["week"] == "late"
     assert D(got["period_high"]["month"]) == D(110)        # November, whole

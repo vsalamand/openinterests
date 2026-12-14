@@ -200,18 +200,24 @@ def period_levels_of(r: ev.Reading, *, cut: bool = False) -> tuple:
             continue
         if cut and first is not None and a < first:
             why.update(dict.fromkeys(keys, "price series broken by a split inside the period"))
+            out.setdefault("period_unread", {})[p] = "split"
             continue
         span = [k for k in day if a <= k["t"] < b]
         if span and b > day[-1]["t"] + DAY:
             #: ITS LAST DAY NOT SERVED YET (review of e524ae93: Sunday's candle late on Monday's first pass made last
             #: week's high Saturday's) — read at a later pass, never a period short of its end
             why.update(dict.fromkeys(keys, "the period's last daily candle is not served yet"))
+            out.setdefault("period_unread", {})[p] = "late"
             continue
         if not span:
             why.update(dict.fromkeys(keys, "no daily candle in the period"))
             continue
         out.setdefault("period_high", {})[p] = str(max(D(str(k["h"])) for k in span))
         out.setdefault("period_low", {})[p] = str(min(D(str(k["l"])) for k in span))
+    #: THE DAY THESE PERIODS ARE COUNTED FROM (review of 5e3cd4fc): a page reads them only on that UTC day, never
+    #: yesterday's « previous day » in the twenty minutes after midnight before this pass runs again. A period without a
+    #: candle (the market listed after it) is no level at all; one in `period_unread` is a level not known
+    out["period_of"] = {"": str(bounds["day"][1])}
     return out, why
 
 

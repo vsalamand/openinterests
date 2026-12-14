@@ -45,8 +45,9 @@ LEVELS = HERE / "fixtures" / "market_reading" / "period-levels-2026-11-30.json"
 def real():
     """`(capture, bases, facts document)` of the real capture, its markets' period levels added."""
     doc = json.loads(gzip.decompress(REAL.read_bytes()))
+    day = doc["capture"]["t_ms"] - doc["capture"]["t_ms"] % 86_400_000
     for coin, got in json.loads(LEVELS.read_text()).items():
-        doc["facts"]["markets"].setdefault(coin, {}).update(got)
+        doc["facts"]["markets"].setdefault(coin, {}).update(got, period_of={"": str(day)})
     #: XYZ:SNDK'S DAILY ATR, READ ACROSS ITS 8-FOR-1 SPLIT OF 2026-11-20 by the pass of the capture, which predates the cut
     #: (framing 84): 82 % of its price; the pass since reads its series from after the split, 10 days short of an ATR 14
     for coin in ("xyz:SNDK", "io:SNDK"):
