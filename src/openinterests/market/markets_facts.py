@@ -153,6 +153,68 @@ def levels_of(r: ev.Reading) -> tuple:
     return out, why
 
 
+#: THE LEVELS THEME'S PERIODS (framing 93-markets-levels, lot 2a; Vincent, 2026-12-14: « previous day high and low,
+#: previous week high and low, previous months high and low […] previous quarter high and low, previous year high and
+#: low, current year, current quarter »): UTC days, weeks from Monday; the running quarter and year through yesterday
+PERIODS = ("day", "week", "month", "quarter", "quarter_prev", "year", "year_prev")
+
+
+def _period_bounds(now_ms: int) -> dict:
+    """{period: (first day's ms, the ms after its last day)} for the UTC day of `now_ms`."""
+    import datetime as dt
+    utc = dt.timezone.utc
+    t = dt.datetime.fromtimestamp(now_ms / 1000, utc)
+    today = dt.datetime(t.year, t.month, t.day, tzinfo=utc)
+
+    def back(d, months):
+        m = d.year * 12 + d.month - 1 - months
+        return dt.datetime(m // 12, m % 12 + 1, 1, tzinfo=utc)
+
+    week = today - dt.timedelta(days=today.weekday())
+    month = dt.datetime(today.year, today.month, 1, tzinfo=utc)
+    quarter = dt.datetime(today.year, 3 * ((today.month - 1) // 3) + 1, 1, tzinfo=utc)
+    year = dt.datetime(today.year, 1, 1, tzinfo=utc)
+    spans = {"day": (today - dt.timedelta(days=1), today), "week": (week - dt.timedelta(days=7), week),
+             "month": (back(month, 1), month), "quarter": (quarter, today), "quarter_prev": (back(quarter, 3), quarter),
+             "year": (year, today), "year_prev": (back(year, 12), year)}
+    return {k: (int(a.timestamp() * 1000), int(b.timestamp() * 1000)) for k, (a, b) in spans.items()}
+
+
+def period_levels_of(r: ev.Reading, *, cut: bool = False) -> tuple:
+    """`({"period_high"|"period_low": {period: price}}, {key: why})`: each `PERIODS`' high and low on the market's closed
+    daily candles. `cut`: the series was read from after a split (`unbroken`), so a period starting before its first
+    candle is not read — never a level mixing two scales (xyz:SNDK's 8-for-1 of 2026-11-20 put its « 2026 Low » 33 %
+    away from a price « within half an ATR », the mock-ups' review of 2026-12-14). A market listed inside a period reads
+    the days it has."""
+    out, why = {}, {}
+    end = r.closed_at_ms
+    bounds = _period_bounds(end)
+    every = r.daily if isinstance(r.daily, list) else []
+    first = every[0]["t"] if every else None
+    #: ONLY THE DAYS SINCE LAST YEAR'S FIRST: the series holds up to 1,500 days, every market every hour
+    day = [k for k in every if bounds["year_prev"][0] <= k["t"] and k["t"] + DAY <= end]
+    for p, (a, b) in bounds.items():
+        keys = (f"period_high|{p}", f"period_low|{p}")
+        if isinstance(r.daily, str):
+            why.update(dict.fromkeys(keys, r.daily))
+            continue
+        if cut and first is not None and a < first:
+            why.update(dict.fromkeys(keys, "price series broken by a split inside the period"))
+            continue
+        span = [k for k in day if a <= k["t"] < b]
+        if span and b > day[-1]["t"] + DAY:
+            #: ITS LAST DAY NOT SERVED YET (review of e524ae93: Sunday's candle late on Monday's first pass made last
+            #: week's high Saturday's) — read at a later pass, never a period short of its end
+            why.update(dict.fromkeys(keys, "the period's last daily candle is not served yet"))
+            continue
+        if not span:
+            why.update(dict.fromkeys(keys, "no daily candle in the period"))
+            continue
+        out.setdefault("period_high", {})[p] = str(max(D(str(k["h"])) for k in span))
+        out.setdefault("period_low", {})[p] = str(min(D(str(k["l"])) for k in span))
+    return out, why
+
+
 #: A PRICE SERIES BROKEN BY A SPLIT (framing 84, fourth review W2): its rule, `GAP`, `JUMP` and `broken`, is
 #: `market/series_break.py`'s since the Break / Bounce engine reads it too (2026-12-01) — re-exported here, unchanged
 from openinterests.market.series_break import GAP, JUMP, _away, broken, since_break  # noqa: E402,F401
@@ -186,6 +248,10 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
     (`coinbase_hours`), a reason when its store was not read, None when it is not collected."""
     r, why = unbroken(r)
     out = {}
+    #: THE LEVELS THEME'S HIGHS AND LOWS (framing 93-markets-levels, lot 2a), after the split's cut said in `why`
+    more, unread = period_levels_of(r, cut="series|1D" in why)
+    out.update(more)
+    why.update(unread)
 
     def put(m, w, x):
         out.setdefault(m, {})[w] = str(x)
