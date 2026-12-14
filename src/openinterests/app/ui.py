@@ -2311,11 +2311,11 @@ STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
 SEARCH_FILE = "search.json"
 #: THE MARKET BANNER ON EVERY PAGE (framing 93-markets-levels, lot 4; Vincent, 2026-12-14: « je veux bien que tu remettes le
 #: bandeau […] pour qu'il soit affiché partout, y compris sur la Home »; « il faut qu'il soit défilant »): written with
-#: Markets each minute, read by every page's script. ITS FIRST STEP, HYPERLIQUID'S MARKETS (« sur les sources du bandeau,
+#: Markets each minute in the minute's market file every page may read (`search.json`, its key `tape`: no address of its
+#: own), read by every page's script. ITS FIRST STEP, HYPERLIQUID'S MARKETS (« sur les sources du bandeau,
 #: oui, on peut faire en deux fois »): the references traded there, under the product's names — « S&P 500, Nasdaq. Gold
 #: aussi » and the dollar's two —, then « le top 10 par open interest »; VIX, DXY, US10Y, BTC.D, USDT.D, TOTAL and OTHERS
 #: wait for their source
-TAPE_FILE = "tape.json"
 TAPE_REFS = ("xyz:EUR", "xyz:JPY", "xyz:SP500", "xyz:XYZ100", "xyz:GOLD")
 TAPE_TOP = 10
 #: A RATE IS NOT DOLLARS (« JPY $159.61 », yen per dollar): the FX markets' price without « $ », never followed live
@@ -2337,9 +2337,9 @@ TAPE_CSS = """
 .tape .it em.pos{color:var(--oi-up)}.tape .it em.neg{color:var(--oi-down)}.tape a.it:hover b{text-decoration:underline}
 .tape .it.per u{text-decoration:none;color:var(--oi-dim)}
 .tape .gsep{flex:none;width:1px;height:14px;margin:0 -10px;background:var(--oi-line2)}
-.tape.more .tl{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
-.tape.back .tl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px);mask-image:linear-gradient(90deg,transparent,#000 40px)}
-.tape.back.more .tl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
+.tape.more .tl{-webkit-mask-image:linear-gradient(90deg,black calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,black calc(100% - 40px),transparent)}
+.tape.back .tl{-webkit-mask-image:linear-gradient(90deg,transparent,black 40px);mask-image:linear-gradient(90deg,transparent,black 40px)}
+.tape.back.more .tl{-webkit-mask-image:linear-gradient(90deg,transparent,black 40px,black calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,black 40px,black calc(100% - 40px),transparent)}
 .tape .tl{cursor:grab}.tape .tl.drag{cursor:grabbing;user-select:none}
 @media (max-width:899px){.tape .tl{padding:0 16px}.tape .set,.tape .trk{gap:18px}.tape .tpx{display:none}}
 """
@@ -2351,7 +2351,7 @@ TAPE_JS = r"""(function(){var T=document.getElementById("oitape");if(!T||!window
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function item(r,hid){return '<a class="it" href="'+esc(r.h)+'"'+(hid?' tabindex="-1"':"")+(r.fx?"":' data-net="main" data-coin="'+esc(r.c)+'"')+"><b>"+esc(r.n)+"</b>"
   +(r.x?'<span class="dex">'+esc(r.x)+"</span>":"")+'<span class="tpx"'+(r.fx?"":" data-px")+">"+esc(r.p)+'</span><em class="'+esc(r.t)+'">'+esc(r.d)+"</em></a>";}
-fetch("tape.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
+fetch("search.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){j=j.tape||{};
   var gs=(j.groups||[]).filter(function(g){return g.length;});if(!gs.length)return;
   function line(hid){return '<span class="it per"><u>24h</u></span>'+gs.map(function(g){return g.map(function(r){return item(r,hid);}).join("");})
     .join('<i class="gsep" aria-hidden="true"></i>');}
@@ -2475,6 +2475,6 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
     #: A PERSONAL ADDRESS ASKED WITHOUT A SESSION, ITS PAGE (`connect_page`): the dashboard sends it with its 401
     return {**assets(), MARKETS_FILE: home, **({CONNECT_FILE: connect_page()} if common else {}),
             "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms), common=common),
-            SEARCH_FILE: json.dumps(search_rows(capture, bases=bases, extra=extra, now_ms=now_ms),
-                                    separators=(",", ":")),
-            TAPE_FILE: json.dumps(tape_rows(capture, bases=bases, extra=extra, now_ms=now_ms), separators=(",", ":"))}
+            SEARCH_FILE: json.dumps({**search_rows(capture, bases=bases, extra=extra, now_ms=now_ms),
+                                     "tape": tape_rows(capture, bases=bases, extra=extra, now_ms=now_ms)},
+                                    separators=(",", ":"))}

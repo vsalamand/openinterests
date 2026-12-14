@@ -104,8 +104,10 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: « Cancel » of a new price at a signed press (Vincent, 2026-11-19): the account's preparation saved — never a price;
     #: (the asset's left pane, read again each minute, retired with it by framing 88, lot 2);
     #: and the price window's proposed levels (framing 74, lot 3: the window taken out of the asset's page into every
-    #: page's script, `price_window.SCRIPT`) — the strategy editor's, never a price sent
-    assert "allMids" in script and script.count("fetch(") == 12 and "fetch(location.href" in script
+    #: page's script, `price_window.SCRIPT`) — the strategy editor's, never a price sent; and the market banner
+    #: (framing 93, lot 4): the minute's market file (`search.json`, its key `tape`), its first prices then followed
+    #: live from Hyperliquid (`oiLive`) — a list of markets, never a price kept
+    assert "allMids" in script and script.count("fetch(") == 13 and "fetch(location.href" in script
     assert 'fetch("/api/strategies/assisted",{method:"POST"' in script
     assert 'fetch("/api/asset/prepare",{method:"POST"' in script
     assert ('window.oiOwnRead("/api/orders/nostop"+(fresh?"?fresh=1":""),{cache:"no-store"})' in script
