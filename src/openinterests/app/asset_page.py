@@ -3035,6 +3035,12 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
    grows and scrolls, the terminal's fixed frame left while a pane is open (`.oipg`, `chart_indicators.oiP5Size`) */
 .mdc[role=button]{cursor:pointer}.mdc.sel,.mdc.sel.hot{background:var(--oi-raise);border-color:var(--oi-sub)}
 .mdc .p5na{display:none}.mdc.p5no .p5na{display:inline}.mdc.p5no .mdw,.mdc.p5no .mdp,.mdc.p5no .mds{display:none}
+/* THE DATES RIGHT UNDER THE PRICE WHILE A PANE IS OPEN (framing 92's open defect; Vincent, 2026-12-14: « je ne vois plus
+   les dates qu'il faudrait coller sous le chart de prix »): the chart's one time axis, its crosshair's date with it, drawn
+   between the price and the first pane. The library keeps its rows in order, the price first and the axis last, and
+   inserts every pane before the axis; only the order they are drawn in changes (`.oiax`, `chart_indicators.oiP5Size`) */
+.oiax table{display:flex;flex-direction:column}.oiax table>tr{order:2}
+.oiax table>tr:first-child{order:0}.oiax table>tr:last-child{order:1}
 .ohlc.p5lg{left:12px;max-width:calc(100% - 84px);font-family:'IBM Plex Sans',system-ui,sans-serif}
 .ohlc.p5lg .ilg{flex-wrap:wrap;row-gap:0;margin-top:0}.ohlc .ilg em.na{color:var(--oi-sub)}
 /* ON A PHONE A PANE'S LEGEND HOLDS ON ONE LINE OVER ITS CURVE'S TOP (v9b-390): the width of the pane, its remove kept, show and
