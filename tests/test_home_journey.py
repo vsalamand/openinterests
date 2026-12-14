@@ -170,6 +170,23 @@ def test_the_account_s_watchlist_and_markets_are_markets_own(browser, home_site)
     assert "xyz:NVDA" not in json.dumps(home)                  # Crypto only, as B's Markets
 
 
+@pytest.mark.parametrize("width", (1280, 400))
+def test_the_market_banner_is_drawn_twice_and_scrolls_by_itself(browser, home_site, width):
+    """Framing 93, lot 4 (Vincent, 2026-12-14: « il faut qu'il soit défilant »): the minute's markets in one line, drawn
+    twice so it loops, the copy hidden from assistive technology; a computer says the price, a phone the change only."""
+    s, base, _cookies = home_site
+    p = _page(browser, base, width, s.now_ms())
+    _home(p, base)
+    p.wait_for_function("document.querySelectorAll('#oitape .set').length === 2")
+    sets = p.locator("#oitape .set")
+    assert sets.nth(1).get_attribute("aria-hidden") == "true"
+    names = p.evaluate("[...document.querySelectorAll('#oitape .set:first-child a.it b')].map(b => b.textContent)")
+    assert names[:2] == ["SP500", "BTC"] and len(names) == len(set(names)), names         # the references first
+    assert p.locator("#oitape .set:first-child .tpx").first.is_visible() == (width == 1280)
+    start = p.evaluate("document.querySelector('#oitape .tl').scrollLeft")
+    p.wait_for_function(f"document.querySelector('#oitape .tl').scrollLeft > {start} + 8")
+
+
 def test_a_visitor_sees_no_watchlist_and_the_product_s_setting(browser, home_site):
     s, base, _cookies = home_site
     p = _page(browser, base, 400, s.now_ms())
