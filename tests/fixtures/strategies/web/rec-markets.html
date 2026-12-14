@@ -469,12 +469,14 @@ function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i
   if(s.filter&&where.length<D.max[1]){where.unshift({metric:s.metric,window:s.window,op:s.filter.op,v:s.filter.v.slice()});delete s.filter;}
   var p=open(btn,'<div class="ph3">'+esc(draft?"Column":title(s))+'</div><div class="pbody"><div class="pmenu"></div><div class="prm"></div></div>'
     +'<div class="pact">'+foot()+"</div>","cmenu");
-  function read(){var ty=null,tr=null,lv=null,la=null;where=[];Array.prototype.forEach.call(p.querySelectorAll(".cond"),function(r){var cm=r.querySelector(".cm").value;
+  //: A CONDITION KEEPS ITS PERIOD (review of 817a2ece: a Funding filter in %/h, made a condition, was judged in %/yr at
+  //: its next save): the row's former condition on the same measure gives it
+  function read(){var ty=null,tr=null,lv=null,la=null,old=where,k=0;where=[];Array.prototype.forEach.call(p.querySelectorAll(".cond"),function(r){var cm=r.querySelector(".cm").value;
     if(cm==="__type"){var ct=r.querySelector(".ct");ty=ct?ct.value:D.types[1];return;}
-    if(cm==="__level"){var cl=r.querySelector(".clv"),ca=r.querySelector(".lat");lv=cl?cl.value:"day";la=ca?ca.value.trim().replace(",","."):"";return;}
+    if(cm==="__level"){var cl=r.querySelector(".clv"),ca=r.querySelector(".lat");lv=cl?cl.value:"day";la=ca?ca.value.trim().replace(",",".").replace(/\s*%$/,""):"";return;}
     if(cm==="__trend"){var cr=r.querySelector(".ctr");tr=cr?cr.value:"up";return;}
     var v=Array.prototype.map.call(r.querySelectorAll(".pv"),function(x){return x.value;}),co=r.querySelector(".co");
-    where.push({metric:cm,op:co?co.value:"at_least",v:v});});
+    var o=old[k++],c={metric:cm,op:co?co.value:"at_least",v:v};if(o&&o.metric===cm&&o.window)c.window=o.window;where.push(c);});
     if(ty)s.type=ty;else if(s.metric==="oi")s.type="All";else delete s.type;
     if(tr)s.trend=tr;else delete s.trend;
     delete s.atr;if(lv){s.level=lv;s.pct=num(la)>0?la:D.lpct;}else{delete s.level;delete s.pct;}
@@ -512,7 +514,12 @@ function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i
     //: A READING CHOSEN KEEPS WHAT A MEASURE CHOSEN KEEPS (framing 93, lot 2c, ergonomics review of fb9353ca): the level and
     //: its share, the column's conditions after the reading's, the column's own name. A reading carries no level nor other
     //: condition (`columns._same_reading`): with them the column ranks as the reading and is no longer it
-    var rc=t.closest("[data-r]");if(rc){read();var kl=s.level,kp=s.pct,kn=s.reading?null:s.name,kw=where;
+    //: A READING CHOSEN FROM ANOTHER REPLACES IT (review of 817a2ece: « OI rising as price rises » to « … falls » kept
+    //: « price above 0 » with « below 0 », an empty column): only the conditions added to the former reading are kept
+    var rc=t.closest("[data-r]");if(rc){read();var kl=s.level,kp=s.pct,kn=s.reading?null:s.name,
+      was=s.reading&&D.readings[s.reading]?D.readings[s.reading].where||[]:[],
+      kw=where.filter(function(c){return !was.some(function(o){return o.metric===c.metric&&o.op===c.op
+        &&JSON.stringify(o.v)===JSON.stringify(c.v);});});
       s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=(s.where||[]).slice();var n0=where.length;
       kw.forEach(function(c){if(where.length<D.max[1]&&!where.some(function(o){return o.metric===c.metric&&o.op===c.op
         &&JSON.stringify(o.v)===JSON.stringify(c.v);}))where.push(c);});
