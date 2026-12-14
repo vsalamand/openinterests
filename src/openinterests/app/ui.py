@@ -2358,6 +2358,8 @@ document.addEventListener("click",function(e){var t=e.target.closest&&e.target.c
 #: technology) so that it loops without a jump; IT SCROLLS BY ITSELF, 32 px a second, held under the mouse and the
 #: finger, 2.5 s more after a hand moved it, still under reduced motion; a sideways gesture or a drag moves it, a vertical
 #: wheel scrolls the page; a price followed live (`[data-px]`), an FX rate never
+#: ONE LINE FROM PAGE TO PAGE (Vincent, 2026-12-14: « c'est possible de la voir en continu d'une page à l'autre »): its
+#: place kept in the tab as a page is left, the next page going on from there plus the way run while it loaded
 TAPE_JS = r"""(function(){var T=document.getElementById("oitape");if(!T||!window.fetch)return;
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function item(r,hid){return '<a class="it" href="'+esc(r.h)+'"'+(hid?' tabindex="-1"':"")+(r.fx?"":' data-net="main" data-coin="'+esc(r.c)+'"')+"><b>"+esc(r.n)+"</b>"
@@ -2389,8 +2391,13 @@ function run(b){var DRAG=false;
  b.addEventListener("touchend",function(){hold=false;wait();},{passive:true});
  b.addEventListener("wheel",wait,{passive:true});
  b.addEventListener("scroll",function(){if(Math.abs(b.scrollLeft-Math.round(pos))>1)pos=b.scrollLeft;});
- function step(t){var w=one.offsetWidth+parseFloat(getComputedStyle(one.parentNode).columnGap||0);
-  if(last&&!hold&&!DRAG&&t>until&&b.scrollWidth>b.clientWidth){pos+=32*Math.min(t-last,100)/1000;if(pos>=w)pos-=w;b.scrollLeft=Math.round(pos);}
+ var KEEP="oiTape",SPEED=32;
+ function wide(){return one.offsetWidth+parseFloat(getComputedStyle(one.parentNode).columnGap||0);}
+ try{var k=JSON.parse(sessionStorage.getItem(KEEP)||"null"),w0=wide();
+  if(k&&w0>0&&Date.now()-k.t<600000){pos=(k.p+SPEED*Math.max(0,Date.now()-k.t)/1000)%w0;b.scrollLeft=Math.round(pos);}}catch(e){}
+ addEventListener("pagehide",function(){try{sessionStorage.setItem(KEEP,JSON.stringify({p:pos,t:Date.now()}));}catch(e){}});
+ function step(t){var w=wide();
+  if(last&&!hold&&!DRAG&&t>until&&b.scrollWidth>b.clientWidth){pos+=SPEED*Math.min(t-last,100)/1000;if(pos>=w)pos-=w;b.scrollLeft=Math.round(pos);}
   last=t;requestAnimationFrame(step);}
  if(!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches))requestAnimationFrame(step);}
 })();
