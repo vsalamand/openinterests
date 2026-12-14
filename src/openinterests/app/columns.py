@@ -1198,12 +1198,6 @@ DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6
 UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>'
 
 
-def conditioned(spec: dict) -> bool:
-    """DOES THE COLUMN HOLD A CONDITION OF ITS OWN (its editor's icon lit, framing 93, lot 2c): a filter on its measure,
-    a condition, its trend, its level, an asset type — Open interest $'s « All » none."""
-    return bool(spec.get("filter") or spec.get("where") or spec.get("trend") or spec.get("level")
-                or spec.get("type") not in (None, "All"))
-
 
 def tag(words: str) -> str:
     """A MARKET'S STATE AS A TAG beside its name (« Long », « Short », « On the book »); a short's in red, an order's
@@ -1388,7 +1382,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
            cats_read: bool = True, of: int = 0, at: "int | None" = None, cover: "dict | None" = None,
            late: bool = False, visit: "tuple | None" = None) -> str:
     """ONE COLUMN (`at`: its place among the `of` drawn, its index by default): its header — its title and its editor,
-    Funding's unit, its editor (lit when it holds a condition), its order —, its line (`describe`), then its first `TOP` rows
+    Funding's unit, its editor (the same pencil on every column), its order —, its line (`describe`), then its first `TOP` rows
     and its foot (`foot`). On a phone the title is its chip's (`chips`): the line holds its description, and the column's
     name once the list scrolls under it (M2, `.stuck`). A user's named column keeps its title's line whole, its drop-down
     under it."""
@@ -1416,7 +1410,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'<span class="ctn">{h(title(spec))}</span>{CHEV}</button>{phone_line}'
             + ("" if named else dd)
             + '<span class="grow"></span>'
-            f'<button type="button" class="cbtn{" on" if conditioned(spec) else ""}" data-act="edit" aria-label="Edit column">'
+            '<button type="button" class="cbtn" data-act="edit" aria-label="Edit column">'
             f'{EDIT}</button>'
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{ORDER_WORDS[order]}">'
             f'{DOWN if order in ("highest", "largest") else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named and dd else "")
@@ -1738,8 +1732,6 @@ function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v
 adopt(D.config);
 var LP=@LP@;
 function title(s){return s.name||M[s.metric].name;}
-//: A CONDITION OF ITS OWN, ITS EDITOR LIT (`columns.conditioned`, framing 93, lot 2c)
-function conditioned(s){return !!(s.filter||(s.where||[]).length||s.trend||s.level||(s.type&&s.type!=="All"));}
 //: ON A PHONE, « 1/3 »: the column's place among those drawn
 function nth(i){return "";}
 function lg(c){return '<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
@@ -1877,7 +1869,7 @@ function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.column
    +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"
    +'<span class="cdp"><b class="mct">'+esc(title(s))+'</b><i class="mcs"> · </i>'+esc(f1)+'<span class="cdr">'+esc(rest)+"</span>"+ii+"</span>"
    +(named?"":dd)+'<span class="grow"></span>'
-   +'<button type="button" class="cbtn'+(conditioned(s)?" on":"")+'" data-act="edit" aria-label="Edit column">'+PEN+"</button>"
+   +'<button type="button" class="cbtn" data-act="edit" aria-label="Edit column">'+PEN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+esc(D.ordw[o])+'">'
    +(o==="highest"||o==="largest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +'<div class="cdsc'+(cap==null&&rule(e)?" rule":"")+'">'+esc(line)+ii+"</div>";
@@ -2183,7 +2175,7 @@ function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i
   //: WHAT RANKS IT NOW, FIRST (framing 93, lot 2c): its measure and its period (« Open interest % · 24h »), a reading's name
   function now(){if(s.reading)return s.reading;var w=s.metric==="funding"?(s.window||"%/yr"):effective(s).window;
     return M[s.metric].name+(w?" · "+w:"");}
-  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div><div class="pnow"><span>'+esc(now())+"</span></div>"
+  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl prk"><span>Ranked by</span><b class="pnow">'+esc(now())+"</b></div>"
      +famChips(s.reading?null:s.metric)
      //: A SOURCE ONLY WHERE IT IS A CHOICE (ergonomics review of 2026-12-01: every element serves a decision; Vincent: « cache
      //: les toujours derrière des i »): the venues a metric can be read on, two or more, never a disabled one; none for a
@@ -2195,7 +2187,7 @@ function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i
      //: readings by their name — the ideas no longer offered (Strategies mandate §6)
      +'<div class="psec prd"><div class="pfam"><span>Readings</span></div>'
      +chips(Object.keys(D.readings).map(function(k){return [k,k];}),s.reading||null,"data-r")+"</div>"
-     +'<div class="psec pcw"><div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(s.trend?[trendRow(s.trend)]:[])
+     +'<div class="psec pcw"><div class="pl">Conditions</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(s.trend?[trendRow(s.trend)]:[])
        .concat(s.level?[levelRow(s)]:[])
        .concat(where.map(condRow)).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")+"</div>"
@@ -2210,7 +2202,14 @@ function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i
     if(t.closest(".pview"))return resetView(p.querySelector(".psay"));
     var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source)delete s.source;
       else s.source=sb.dataset.src;paint();return;}
-    var rc=t.closest("[data-r]");if(rc){read();s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=s.where||[];paint();return;}
+    //: A READING CHOSEN KEEPS WHAT A MEASURE CHOSEN KEEPS (framing 93, lot 2c, ergonomics review of fb9353ca): the level and
+    //: its share, the column's conditions after the reading's, the column's own name. A reading carries no level nor other
+    //: condition (`columns._same_reading`): with them the column ranks as the reading and is no longer it
+    var rc=t.closest("[data-r]");if(rc){read();var kl=s.level,ka=s.atr,kn=s.reading?null:s.name,kw=where;
+      s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=(s.where||[]).slice();var n0=where.length;
+      kw.forEach(function(c){if(where.length<D.max[1]&&!where.some(function(o){return o.metric===c.metric&&o.op===c.op
+        &&JSON.stringify(o.v)===JSON.stringify(c.v);}))where.push(c);});
+      if(kl){s.level=kl;s.atr=ka;}if(kn&&(kl||where.length>n0))s.name=kn;paint();return;}
     var m=t.closest("[data-m]");if(m){read();if(s.reading||s.metric!==m.dataset.m){if(s.reading)delete s.name;
       //: A LEVEL KEPT ACROSS A CHANGE OF MEASURE (framing 93): the condition is the column's, the measure ranks it
       var kl=s.level,ka=s.atr;s={metric:m.dataset.m,order:kl?"largest":"highest",name:s.name};if(!s.name)delete s.name;
@@ -2230,7 +2229,7 @@ function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i
     if(!(s.name||"").trim())delete s.name;
     if(s.reading){var want=D.readings[s.reading],cs=function(xs){return JSON.stringify((xs||[]).map(function(c){return [c.metric,c.op,c.v];}));};
       //: THE ORDER IS NOT PART OF IT (`columns._same_reading`); changed otherwise, its name gives way to its rule
-      if(s.metric!==want.metric||s.filter||s.trend||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where)){var was=s.reading;delete s.reading;
+      if(s.metric!==want.metric||s.filter||s.trend||s.level||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where)){var was=s.reading;delete s.reading;
         if(s.name===was){var ru=rule(effective(s));if(ru&&ru.length<=D.max[2])s.name=ru;else delete s.name;}}}
     n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
 B.addEventListener("click",function(e){var fi=e.target.closest("[data-fam]");if(fi){e.stopPropagation();return fiche(fi,fi.dataset.fam);}
@@ -2270,8 +2269,9 @@ POP_CSS = """
 .cmenu .pact{flex:none;padding:0 14px 14px}.cmenu .pfoot{margin-top:0}
 .cpop.cmenu.sheet{overflow:hidden;padding:0}.cmenu.sheet .ph3{margin:0 16px;padding-top:16px}
 .cmenu.sheet .pbody{padding:0 16px 12px}.cmenu.sheet .pact{padding:0 16px calc(16px + env(safe-area-inset-bottom))}
-.pnow{display:flex}.pnow span{display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border-radius:10px;
- border:1px solid var(--oi-up);color:var(--oi-up);background:rgba(74,222,128,.08);font-weight:500}
+.cpop .pl.prk{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prk .pnow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--oi-text);font-weight:500;
+ font-size:var(--oi-fs-md)}
 .cmenu .psec{margin-top:16px;border-top:1px solid var(--oi-chip)}.cmenu .psec>.pl:first-child{margin-top:14px}
 .cmenu .psec>.pfam:first-child{margin-top:14px}
 .cond .clw input.lat{flex:none;width:72px}.cond .clw span{color:var(--oi-sub)}

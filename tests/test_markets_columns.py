@@ -164,23 +164,42 @@ def test_a_named_column_says_its_name_and_its_metric_under_it():
     page = board(config=theme([SQUEEZE]))
     assert '<span class="ctn">Squeeze watch</span>' in page
     assert '<div class="chd2"><span class="cmeta">Volume %</span>' in page
-    assert '<button type="button" class="cbtn on" data-act="edit" aria-label="Edit column"' in page
+    assert '<button type="button" class="cbtn" data-act="edit" aria-label="Edit column"' in page
     assert '<span class="fn">1 market</span>' in page.split('<script id="oidata"')[0]
 
 
-def test_the_header_s_icon_edits_the_column_lit_when_it_has_a_condition():
+def test_the_header_s_icon_edits_the_column_the_same_pencil_on_every_column():
     """FRAMING 93, LOT 2C (Vincent, 2026-12-14: « le menu de la colonne […] il est tout pété »): the header's icon says
-    « edit the column », never a filter — a pencil, no funnel —, lit when the column holds a condition of its own (its
-    level, its trend, its asset type, a condition), unlit otherwise."""
+    « edit the column », never a filter — a pencil, no funnel —, the same neutral pencil whatever the column holds
+    (ergonomics review of fb9353ca: a lit pencil read as a state it is not)."""
     plain = columns.column({}, dict(columns.DEFAULT[1]), states={}, hrefs={})
     assert '<button type="button" class="cbtn" data-act="edit" aria-label="Edit column">' in plain
     assert 'data-act="filter"' not in plain and columns.FUNNEL not in plain and columns.EDIT in plain
     for cond in ({"where": [{"metric": "price_change", "op": "above", "v": ["0"], "window": "24h"}]}, {"trend": "up"},
                  {"type": "Crypto"}, {"level": "day", "atr": "0.25"}):
-        lit = columns.column({}, dict(columns.DEFAULT[1], **cond), states={}, hrefs={})
-        assert 'class="cbtn on" data-act="edit"' in lit, cond
-    #: OPEN INTEREST $'S « ALL » IS NO CONDITION
-    assert 'class="cbtn" data-act="edit"' in columns.column({}, dict(columns.DEFAULT[0]), states={}, hrefs={})
+        held = columns.column({}, dict(columns.DEFAULT[1], **cond), states={}, hrefs={})
+        assert '<button type="button" class="cbtn" data-act="edit" aria-label="Edit column">' in held, cond
+    assert '<button type="button" class="cbtn" data-act="edit"' in columns.SCRIPT and "cbtn on" not in columns.SCRIPT
+
+
+def test_a_reading_given_a_level_keeps_it_and_its_conditions_and_is_no_longer_the_reading():
+    """FRAMING 93, LOT 2C (ergonomics review of fb9353ca: choosing « Heavy volume » on Previous day dropped its level,
+    its share and « Open interest $ at least $20M », while a measure kept them): the menu keeps them across a reading as
+    across a measure; kept, a reading carries no level nor other condition (`_same_reading`) — the column ranks as the
+    reading, its level, share and conditions kept, its name the user's own, a reading's or a theme's giving way to its rule."""
+    reading = columns.clean_columns({"columns": [columns._rc("Heavy volume")]})["columns"][0]
+    oi = {"metric": "oi", "op": "at_least", "v": ["20M"]}
+    for name, kept in (("Previous day", None), ("Heavy volume", None), ("Near the day, heavy", "Near the day, heavy")):
+        col = columns.clean_columns({"columns": [dict(reading, level="day", atr="0.25", name=name,
+                                                      where=reading["where"] + [oi])]})["columns"][0]
+        assert "reading" not in col and col["metric"] == "volume_x" and (col["level"], col["atr"]) == ("day", "0.25")
+        assert col["where"] == reading["where"] + [oi] and col.get("name") == kept, name
+    #: THE MENU'S RULE, THE SAME FOR A READING AND A MEASURE: the level and its share kept, the column's conditions after
+    #: the reading's, the column's own name; a level makes the column no longer the reading on Save
+    menu = columns.SCRIPT.split("function menu(", 1)[1].split("\nB.addEventListener", 1)[0]
+    pick = menu.split('var rc=t.closest("[data-r]")', 1)[1].split("paint();return;}", 1)[0]
+    assert "if(kl){s.level=kl;s.atr=ka;}" in pick and "kw.forEach(" in pick and "s.name=kn" in pick
+    assert "||s.trend||s.level||" in menu
 
 
 def test_the_column_menu_says_its_ranking_first_the_readings_apart_save_at_its_foot():
@@ -188,7 +207,8 @@ def test_the_column_menu_says_its_ranking_first_the_readings_apart_save_at_its_f
     draws — its ranking first, the measures, the Readings after them, its conditions, its name —; a body that scrolls,
     Cancel and Save outside it; the pencil opens it on its conditions; no filter menu of its own left."""
     menu = columns.SCRIPT.split("function menu(", 1)[1].split("\nB.addEventListener", 1)[0]
-    marks = [">Ranked by<", '<div class="pnow">', "famChips(", "<span>Readings</span>", ">Combined with<", ">Column name<"]
+    #: THE RANKING ON ITS LABEL'S LINE, PLAIN TEXT (ergonomics review of fb9353ca: one green pill, the measure's in the list)
+    marks = [">Ranked by<", '<b class="pnow">', "famChips(", "<span>Readings</span>", ">Conditions<", ">Column name<"]
     at = [menu.find(m) for m in marks]
     assert -1 not in at and at == sorted(at), dict(zip(marks, at))
     assert '<div class="pbody">' in menu and '<div class="pact">\'+foot()' in menu and '"cmenu"' in menu
