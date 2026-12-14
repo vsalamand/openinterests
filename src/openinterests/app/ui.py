@@ -251,7 +251,7 @@ body.detail{padding-bottom:0}
 body.detail .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--oi-bg);padding-bottom:8px}
 body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:31;margin-top:-48px}
 /* THE MARKET BANNER BETWEEN THE BAR AND THE PAGE (framing 93, lot 4): the back button climbs over it into the bar, as before */
-body.detail .tape~.page>.backbtn,body.detail .tape~.page :not(.brow)>.backbtn{margin-top:-81px}
+@media(max-width:899px){body.detail .tape~.page>.backbtn,body.detail .tape~.page :not(.brow)>.backbtn{margin-top:-81px;margin-bottom:33px}}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
 .sub .by{color:var(--oi-sub)}.sub .vol:not(:empty)+.by::before{content:" · "}
