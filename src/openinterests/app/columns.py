@@ -1192,8 +1192,17 @@ def under(f: dict, spec: dict, oi_total=None) -> tuple:
 
 CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
 FUNNEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"></path></svg>'
+#: A COLUMN'S EDITOR, THE APP'S PENCIL (`account_bar.PEN`; framing 93, lot 2c: « edit the column », never a filter)
+EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg>'
 DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>'
 UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>'
+
+
+def conditioned(spec: dict) -> bool:
+    """DOES THE COLUMN HOLD A CONDITION OF ITS OWN (its editor's icon lit, framing 93, lot 2c): a filter on its measure,
+    a condition, its trend, its level, an asset type — Open interest $'s « All » none."""
+    return bool(spec.get("filter") or spec.get("where") or spec.get("trend") or spec.get("level")
+                or spec.get("type") not in (None, "All"))
 
 
 def tag(words: str) -> str:
@@ -1379,7 +1388,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
            cats_read: bool = True, of: int = 0, at: "int | None" = None, cover: "dict | None" = None,
            late: bool = False, visit: "tuple | None" = None) -> str:
     """ONE COLUMN (`at`: its place among the `of` drawn, its index by default): its header — its title and its editor,
-    Funding's unit, its filter (outlined when it filters), its order —, its line (`describe`), then its first `TOP` rows
+    Funding's unit, its editor (lit when it holds a condition), its order —, its line (`describe`), then its first `TOP` rows
     and its foot (`foot`). On a phone the title is its chip's (`chips`): the line holds its description, and the column's
     name once the list scrolls under it (M2, `.stuck`). A user's named column keeps its title's line whole, its drop-down
     under it."""
@@ -1407,8 +1416,8 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'<span class="ctn">{h(title(spec))}</span>{CHEV}</button>{phone_line}'
             + ("" if named else dd)
             + '<span class="grow"></span>'
-            f'<button type="button" class="cbtn{" on" if spec.get("filter") or spec.get("level") else ""}" data-act="filter" aria-label="Filter">'
-            f'{FUNNEL}</button>'
+            f'<button type="button" class="cbtn{" on" if conditioned(spec) else ""}" data-act="edit" aria-label="Edit column">'
+            f'{EDIT}</button>'
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{ORDER_WORDS[order]}">'
             f'{DOWN if order in ("highest", "largest") else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named and dd else "")
             #: ITS METRIC SAID UNDER IT (Portfolio mandate rev. 3 §1.7); A COMBINED COLUMN'S RULE in its place (§1.5); A
@@ -1690,7 +1699,7 @@ CSS = """
 #: configuration on the server (`/api/markets/columns`); refused, the menu stays open and says why
 SCRIPT = r"""(function(){
 var E=document.getElementById("oidata");if(!E)return;var D=JSON.parse(E.textContent),C=null,F=D.facts,M=D.metrics;
-var B=document.querySelector(".board"),T=document.getElementById("oitabs"),CHEV='@CHEV@',FUN='@FUN@',DN='@DOWN@',UPA='@UP@',INFO='@INFO@';
+var B=document.querySelector(".board"),T=document.getElementById("oitabs"),CHEV='@CHEV@',PEN='@EDIT@',DN='@DOWN@',UPA='@UP@',INFO='@INFO@';
 //: THE VIEWS (metrics mandate §1.5): the setting as kept (`columns.load`) read into the page's — « My columns » (none
 //: when nothing is kept), the active view, the proposed views changed, their versions — and the active view's columns
 //: drawn; the tab a phone shows remembered per view on the device, once chosen (D3, 2026-11-13: « conserve-le »)
@@ -1729,6 +1738,8 @@ function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v
 adopt(D.config);
 var LP=@LP@;
 function title(s){return s.name||M[s.metric].name;}
+//: A CONDITION OF ITS OWN, ITS EDITOR LIT (`columns.conditioned`, framing 93, lot 2c)
+function conditioned(s){return !!(s.filter||(s.where||[]).length||s.trend||s.level||(s.type&&s.type!=="All"));}
 //: ON A PHONE, « 1/3 »: the column's place among those drawn
 function nth(i){return "";}
 function lg(c){return '<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
@@ -1866,7 +1877,7 @@ function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.column
    +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"
    +'<span class="cdp"><b class="mct">'+esc(title(s))+'</b><i class="mcs"> · </i>'+esc(f1)+'<span class="cdr">'+esc(rest)+"</span>"+ii+"</span>"
    +(named?"":dd)+'<span class="grow"></span>'
-   +'<button type="button" class="cbtn'+(s.filter||s.level?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
+   +'<button type="button" class="cbtn'+(conditioned(s)?" on":"")+'" data-act="edit" aria-label="Edit column">'+PEN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+esc(D.ordw[o])+'">'
    +(o==="highest"||o==="largest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +'<div class="cdsc'+(cap==null&&rule(e)?" rule":"")+'">'+esc(line)+ii+"</div>";
@@ -2094,7 +2105,7 @@ function ctoast(line){var t=document.createElement("div");t.className="oitoast n
   t.innerHTML="<i></i><div><b>Not saved</b><span>"+esc(line==="Not saved"?"No answer. Try again.":line)+"</span></div>";
   document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
 function copy(){return JSON.parse(JSON.stringify(C));}
-function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
+function open(anchor,html,cls){close();P=document.createElement("div");P.className="cpop"+(cls?" "+cls:"");P.setAttribute("role","dialog");P.innerHTML=html;
   P.addEventListener("click",function(e){e.stopPropagation();});
   if(window.innerWidth<900){S=document.createElement("div");S.className="cscrim";S.onclick=close;document.body.appendChild(S);
     P.classList.add("sheet");document.body.appendChild(P);return P;}
@@ -2103,6 +2114,13 @@ function open(anchor,html){close();P=document.createElement("div");P.className="
 //: A MENU FILLED AFTER IT OPENED KEPT INSIDE THE WINDOW (real screens of lot L3: the last column's, cut on its right)
 function fit(){if(!P||P.classList.contains("sheet"))return;var w=P.offsetWidth,l=parseFloat(P.style.left)||0;
   if(l+w>window.scrollX+innerWidth-8)P.style.left=Math.max(8,window.scrollX+innerWidth-w-8)+"px";}
+//: THE COLUMN'S MENU HELD INSIDE THE WINDOW (framing 93, lot 2c: 1,456 px tall, Save 750 px under an 800 px window): its
+//: body scrolls, Cancel and Save fixed at its foot; under its control while it fits there, else raised as far as needed
+function hold(anchor){if(!P||P.classList.contains("sheet"))return;var g=12,r=anchor.getBoundingClientRect(),top=r.bottom+6;
+  P.style.maxHeight="";var want=Math.min(P.offsetHeight,innerHeight-2*g);
+  if(top+want>innerHeight-g){var room=innerHeight-g-top;if(room>=Math.min(want,440))want=room;
+    else{want=Math.min(want,Math.max(440,room));top=Math.max(g,innerHeight-g-want);}}
+  P.style.maxHeight=want+"px";P.style.top=(window.scrollY+top)+"px";}
 function foot(){return '<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
   +'<button type="button" class="pgo">Save</button></div>';}
 function chips(list,on,attr){return '<div class="pchips">'+list.map(function(x){return '<button type="button" '+attr+'="'+esc(x[0])
@@ -2118,17 +2136,6 @@ function windowMenu(btn,i){var s=C.columns[i],list=M[s.metric].windows,on=s.wind
    +esc(w)+"</button>";}).join("")+'</div><div class="psay" aria-live="polite"></div>');
   p.onclick=function(e){var b=e.target.closest("[data-w]");if(!b)return;var n=copy();
     n.columns[i].window=b.dataset.w;n.phone=i;save(n,p.querySelector(".psay"));};}
-function filterMenu(btn,i){var s=C.columns[i],f=s.filter||{op:"at_least",v:[]},op=f.op;
-  //: the filter's title says the period it reads — the timeframe's, Funding's unit (the header no longer does)
-  var w=s.metric==="funding"?(s.window||"%/yr"):effective(s).window;
-  var p=open(btn,'<div class="ph3">'+esc(M[s.metric].name)+(w?" · "+esc(w):"")+"</div>"
-   +'<div class="pop">'+chips(OPS,op,"data-op")+values(op,f.v)+"</div>"+foot());
-  function paint(){p.querySelector(".pop").innerHTML=chips(OPS,op,"data-op")+values(op,
-    Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value;}));}
-  p.onclick=function(e){var o=e.target.closest("[data-op]");if(o){op=o.dataset.op;paint();return;}
-    if(e.target.closest(".pno"))return close();if(!e.target.closest(".pgo"))return;
-    var v=Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value.trim();}),n=copy();
-    if(!v[0])delete n.columns[i].filter;else n.columns[i].filter={op:op,v:v};n.phone=i;save(n,p.querySelector(".psay"));};}
 //: A CONDITION FOLLOWS THE TIMEFRAME (D1): no window of its own; « Asset type » one of them (formerly Open interest $'s
 //: header), any column
 function metricsList(){return [["__type","Asset type"]].concat(Object.keys(M).map(function(k){return [k,M[k].name];}));}
@@ -2155,8 +2162,14 @@ function levelRow(s){return '<div class="cond"><div class="cl1">'+condSelect("__
 function typeRow(t){return '<div class="cond"><div class="cl1">'+condSelect("__type")
    +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'
    +selectOf("ct",D.types.slice(1).map(function(x){return [x,x];}),t)+"</div></div>";}
-function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i])),where=s.where||[];
-  var p=open(btn,'<div class="ph3">Column</div><div class="pmenu"></div>'+foot()+'<div class="prm"></div>');
+//: THE COLUMN'S EDITOR (framing 93, lot 2c: « le menu de la colonne […] il est tout pété »): its title the column's; a
+//: body that scrolls — its ranking, its readings, its conditions, its name —, Cancel and Save always in sight at its foot.
+//: `at` « cond »: opened by the header's pencil, on its conditions
+function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i])),where=s.where||[];
+  //: A FILTER ON ITS OWN MEASURE (the former header's funnel), ONE OF ITS CONDITIONS: shown, changed and kept among them
+  if(s.filter&&where.length<D.max[1]){where.unshift({metric:s.metric,window:s.window,op:s.filter.op,v:s.filter.v.slice()});delete s.filter;}
+  var p=open(btn,'<div class="ph3">'+esc(draft?"Column":title(s))+'</div><div class="pbody"><div class="pmenu"></div><div class="prm"></div></div>'
+    +'<div class="pact">'+foot()+"</div>","cmenu");
   function read(){var ty=null,tr=null,lv=null,la=null;where=[];Array.prototype.forEach.call(p.querySelectorAll(".cond"),function(r){var cm=r.querySelector(".cm").value;
     if(cm==="__type"){var ct=r.querySelector(".ct");ty=ct?ct.value:D.types[1];return;}
     if(cm==="__level"){var cl=r.querySelector(".clv"),ca=r.querySelector(".lat");lv=cl?cl.value:"day";la=ca?ca.value.trim().replace(",","."):"";return;}
@@ -2167,25 +2180,30 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(tr)s.trend=tr;else delete s.trend;
     if(lv){s.level=lv;s.atr=num(la)>0?la:D.latr[lv];}else{delete s.level;delete s.atr;}
     var nm=p.querySelector(".pname");if(nm)s.name=nm.value;}
-  //: THE READINGS, FIRST IN THE MENU (Trade Ideas mandate §4.1): the standard readings by their name — the ideas no
-  //: longer offered (Strategies mandate §6)
-  function fams(){return '<div class="pfam"><span>Readings</span></div>'+chips(Object.keys(D.readings).map(function(k){return [k,k];}),s.reading||null,"data-r")
-    +famChips(s.reading?null:s.metric);}
-  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div>'+fams()
-     +'<div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(s.trend?[trendRow(s.trend)]:[])
-       .concat(s.level?[levelRow(s)]:[])
-       .concat(where.map(condRow)).join('<div class="pand">AND</div>')
-     +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
-     +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(title(s))+'">'
+  //: WHAT RANKS IT NOW, FIRST (framing 93, lot 2c): its measure and its period (« Open interest % · 24h »), a reading's name
+  function now(){if(s.reading)return s.reading;var w=s.metric==="funding"?(s.window||"%/yr"):effective(s).window;
+    return M[s.metric].name+(w?" · "+w:"");}
+  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div><div class="pnow"><span>'+esc(now())+"</span></div>"
+     +famChips(s.reading?null:s.metric)
      //: A SOURCE ONLY WHERE IT IS A CHOICE (ergonomics review of 2026-12-01: every element serves a decision; Vincent: « cache
      //: les toujours derrière des i »): the venues a metric can be read on, two or more, never a disabled one; none for a
      //: metric of one venue nor for a CVD Spot, which sums its venues
      +(M[s.metric].sources.length>1&&!SPOT2[s.metric]?'<div class="pl">Source</div><div class="pseg">'+M[s.metric].sources.map(function(x){
        var on=x===(s.source||M[s.metric].source);
-       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'">'+x+"</button>";}).join("")+"</div>":"");
+       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'">'+x+"</button>";}).join("")+"</div>":"")
+     //: THE READINGS APART, AFTER THE MEASURES THEY ARE NOT (framing 93, lot 2c; Trade Ideas mandate §4.1): the standard
+     //: readings by their name — the ideas no longer offered (Strategies mandate §6)
+     +'<div class="psec prd"><div class="pfam"><span>Readings</span></div>'
+     +chips(Object.keys(D.readings).map(function(k){return [k,k];}),s.reading||null,"data-r")+"</div>"
+     +'<div class="psec pcw"><div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(s.trend?[trendRow(s.trend)]:[])
+       .concat(s.level?[levelRow(s)]:[])
+       .concat(where.map(condRow)).join('<div class="pand">AND</div>')
+     +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")+"</div>"
+     +'<div class="psec"><div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(title(s))+'"></div>';
     p.querySelector(".prm").innerHTML=(!draft&&(C.custom||{})[C.view]?'<button type="button" class="pview">Reset view</button>':"")
      +(!draft&&C.columns.filter(real).length>1&&D.only==null?'<button type="button" class="pdel">Remove this column</button>':"");fit();}
-  paint();
+  paint();hold(btn);
+  if(at==="cond"){var bd=p.querySelector(".pbody"),cw=p.querySelector(".pcw");if(bd&&cw)bd.scrollTop=cw.offsetTop-bd.offsetTop+1;}
   p.onchange=function(e){if(e.target.closest(".cm,.co,.ct,.ctr,.clv")){read();paint();}};
   p.onclick=function(e){var t=e.target,n;
     var fi=t.closest("[data-fam]");if(fi)return fiche(fi,fi.dataset.fam);
@@ -2198,7 +2216,8 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
       var kl=s.level,ka=s.atr;s={metric:m.dataset.m,order:kl?"largest":"highest",name:s.name};if(!s.name)delete s.name;
       if(kl){s.level=kl;s.atr=ka;}
       var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];}paint();return;}
-    if(t.closest(".padd")){read();where.push({metric:"funding",window:"%/yr",op:"below",v:[""]});paint();return;}
+    //: A NEW CONDITION ON ITS OWN MEASURE FIRST (what the header's funnel offered), any other a choice away
+    if(t.closest(".padd")){read();where.push({metric:s.metric,window:s.window,op:"at_least",v:[""]});paint();return;}
     //: × on « Asset type » removes the type; on a condition, that condition (the type's row not counted)
     var x=t.closest(".cx");if(x){read();if(x.closest(".cond").querySelector(".ct")){if(s.metric==="oi")s.type="All";else delete s.type;}
       else if(x.closest(".cond").querySelector(".ctr"))delete s.trend;
@@ -2220,7 +2239,9 @@ B.addEventListener("click",function(e){var fi=e.target.closest("[data-fam]");if(
   //: A GESTURE ON THE PANE'S STAND-IN ACTS ON THE COLUMN IT STANDS FOR
   var i=+b.closest("[data-col]").dataset.col;if(C.columns[i]&&!real(C.columns[i]))i=first();
   if(a==="order"){var n=copy(),c=n.columns[i];c.order=D.flip[c.order||"highest"];n.phone=i;return save(n,null);}
-  if(a==="window")return windowMenu(b,i);if(a==="filter")return filterMenu(b,i);
+  if(a==="window")return windowMenu(b,i);
+  //: THE HEADER'S PENCIL, THE SAME EDITOR ON ITS CONDITIONS (framing 93, lot 2c: never a filter of its own)
+  if(a==="edit")return menu(b,i,null,"cond");
   if(a==="menu")return menu(b,i,null);});
 //: THE THEMES' TABS (M2): one gesture to another theme; « Reset view » gives the theme back as the product proposes it
 var TH=document.getElementById("oithemes");if(TH)TH.addEventListener("click",function(e){if(e.target.closest("[data-reset]"))return resetView(null);
@@ -2231,7 +2252,7 @@ var K=document.getElementById("oichips");if(K)K.addEventListener("click",functio
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(FP)fclose();else close();}});
 document.addEventListener("click",function(e){if(FP&&!FP.contains(e.target)){fclose();return;}
   if(P&&!P.contains(e.target)&&!e.target.closest("[data-act]")&&!e.target.closest("[data-ct]"))close();});
-})();""".replace("@CHEV@", CHEV.replace("'", "\\'")).replace("@FUN@", FUNNEL).replace("@DOWN@", DOWN).replace("@UP@", UP)
+})();""".replace("@CHEV@", CHEV.replace("'", "\\'")).replace("@EDIT@", EDIT).replace("@DOWN@", DOWN).replace("@UP@", UP)
 SCRIPT = SCRIPT.replace("@INFO@", ui.ICON_INFO).replace(
     "@LP@", json.dumps({m: LEVEL_PERIOD[l] for m, l in LEVEL.items() if l in LEVEL_PERIOD}, separators=(",", ":")))
 
@@ -2243,6 +2264,18 @@ POP_CSS = """
 .cpop.sheet{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:86vh;overflow:auto;
  border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 .cscrim{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.5)}
+.cpop.cmenu{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.cmenu .ph3{flex:none;margin:0 14px;padding-top:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmenu .pbody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 14px 12px}
+.cmenu .pact{flex:none;padding:0 14px 14px}.cmenu .pfoot{margin-top:0}
+.cpop.cmenu.sheet{overflow:hidden;padding:0}.cmenu.sheet .ph3{margin:0 16px;padding-top:16px}
+.cmenu.sheet .pbody{padding:0 16px 12px}.cmenu.sheet .pact{padding:0 16px calc(16px + env(safe-area-inset-bottom))}
+.pnow{display:flex}.pnow span{display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border-radius:10px;
+ border:1px solid var(--oi-up);color:var(--oi-up);background:rgba(74,222,128,.08);font-weight:500}
+.cmenu .psec{margin-top:16px;border-top:1px solid var(--oi-chip)}.cmenu .psec>.pl:first-child{margin-top:14px}
+.cmenu .psec>.pfam:first-child{margin-top:14px}
+.cond .clw input.lat{flex:none;width:72px}.cond .clw span{color:var(--oi-sub)}
+.cmenu .prm{margin-top:12px}.cmenu .prm button{padding:0}
 .cpop .ph3{font-size:var(--oi-fs-lg);font-weight:600;padding-bottom:10px;border-bottom:1px solid var(--oi-chip);margin-bottom:6px}
 .cpop .pl{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:12px 0 8px}
 .pchips{display:flex;flex-wrap:wrap;gap:8px}

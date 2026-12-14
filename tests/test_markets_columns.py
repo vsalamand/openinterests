@@ -164,8 +164,38 @@ def test_a_named_column_says_its_name_and_its_metric_under_it():
     page = board(config=theme([SQUEEZE]))
     assert '<span class="ctn">Squeeze watch</span>' in page
     assert '<div class="chd2"><span class="cmeta">Volume %</span>' in page
-    assert '<button type="button" class="cbtn on" data-act="filter"' in page
+    assert '<button type="button" class="cbtn on" data-act="edit" aria-label="Edit column"' in page
     assert '<span class="fn">1 market</span>' in page.split('<script id="oidata"')[0]
+
+
+def test_the_header_s_icon_edits_the_column_lit_when_it_has_a_condition():
+    """FRAMING 93, LOT 2C (Vincent, 2026-12-14: « le menu de la colonne […] il est tout pété »): the header's icon says
+    « edit the column », never a filter — a pencil, no funnel —, lit when the column holds a condition of its own (its
+    level, its trend, its asset type, a condition), unlit otherwise."""
+    plain = columns.column({}, dict(columns.DEFAULT[1]), states={}, hrefs={})
+    assert '<button type="button" class="cbtn" data-act="edit" aria-label="Edit column">' in plain
+    assert 'data-act="filter"' not in plain and columns.FUNNEL not in plain and columns.EDIT in plain
+    for cond in ({"where": [{"metric": "price_change", "op": "above", "v": ["0"], "window": "24h"}]}, {"trend": "up"},
+                 {"type": "Crypto"}, {"level": "day", "atr": "0.25"}):
+        lit = columns.column({}, dict(columns.DEFAULT[1], **cond), states={}, hrefs={})
+        assert 'class="cbtn on" data-act="edit"' in lit, cond
+    #: OPEN INTEREST $'S « ALL » IS NO CONDITION
+    assert 'class="cbtn" data-act="edit"' in columns.column({}, dict(columns.DEFAULT[0]), states={}, hrefs={})
+
+
+def test_the_column_menu_says_its_ranking_first_the_readings_apart_save_at_its_foot():
+    """FRAMING 93, LOT 2C (measured 2026-12-14: 1,456 px tall, Save 750 px under an 800 px window): the editor the script
+    draws — its ranking first, the measures, the Readings after them, its conditions, its name —; a body that scrolls,
+    Cancel and Save outside it; the pencil opens it on its conditions; no filter menu of its own left."""
+    menu = columns.SCRIPT.split("function menu(", 1)[1].split("\nB.addEventListener", 1)[0]
+    marks = [">Ranked by<", '<div class="pnow">', "famChips(", "<span>Readings</span>", ">Combined with<", ">Column name<"]
+    at = [menu.find(m) for m in marks]
+    assert -1 not in at and at == sorted(at), dict(zip(marks, at))
+    assert '<div class="pbody">' in menu and '<div class="pact">\'+foot()' in menu and '"cmenu"' in menu
+    assert 'if(a==="edit")return menu(b,i,null,"cond")' in columns.SCRIPT
+    assert "filterMenu" not in columns.SCRIPT and 'data-act="filter"' not in columns.SCRIPT
+    assert re.search(r"\.cmenu \.pbody\{[^}]*overflow-y:auto", columns.POP_CSS)
+    assert re.search(r"\.cmenu \.pact\{flex:none", columns.POP_CSS)
 
 
 def test_fifty_rows_at_most_the_count_beside():
