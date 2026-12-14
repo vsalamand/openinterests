@@ -242,8 +242,8 @@
   "profile-notifications-close": "e8ecb84973c55ae40409c4722618b8f01edf29116a0aef47563cf13a56c7350d",
   "profile-notifications-times": "5b2099004bd76fb851d096cd3c1637b9aa1c65577e250284f4722c95845acf4f",
   "scan-0600": "67628062af71ea498dc16166450ee087e75a62199da821d084ad86d7ef9792a8",
-  "screener-0601": "9fd8d3a9951aff083e3f577387a7f56b80ea85c0ebe18ee24a512992d6e61d36",
-  "screener": "43e3470a48ddb98fb0d06dbd6665f97bc282d34162186f7e389192fcae071682",
+  "screener-0601": "d36bd0439372904965bb35005254545ff6612f58c167e262c6353bdad7f90f59",
+  "screener": "09beaf51afd2ad2287a9f53665a261e6ad51bc178f2dc596a04c3fb598018c6e",
   "search": "9591d197c8f77a65e02d16ec3b30241793e656824f198da6f1ec52d5fa6a8404",
   "trade-closed": "b6670667c8c7b971182fece75b2922119edcda0ff1f1b7ce97a0fae024f3e39c"
  },
@@ -1164,6 +1164,18 @@
   ],
   "from": "framing 93-markets-levels, lot 5: usage counted per account (bmad/design-direction-home-swing)",
   "head": "cfc7df3bbef9d5f71c9f81188f29ee5386087827",
+  "status": "validated by Vincent, 2026-12-14"
+ },
+ "levels-1pct-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« ok pour la colonne »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "framing 93 (openinterests-reviews/93-markets-levels/validation-2c-5/DECISION-2C.md): the repaired column menu and every Levels column within 1 % of its level, the row in percent; Markets (screener, screener-0601, rec-markets) and the Home's Levels cards (home-one, home-several, home-watching)",
+  "head": "abd46ea66a4ff487cbf2d853ddcc93690f575203",
   "status": "validated by Vincent, 2026-12-14"
  }
 }
