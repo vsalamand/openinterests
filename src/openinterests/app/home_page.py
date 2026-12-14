@@ -241,8 +241,8 @@ def card_row(coin: str, f: dict, spec: dict) -> str:
         lv = (f.get("lvl") or {}).get(spec["level"]) or {}
         v = cl.value(f, m, w, spec.get("source"))
         tone = cl.tone(m, cl.as_shown(m, v, w)).strip()
-        return (f'<a class="hcr" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}">{ui.logo(coin)}'
-                f'<span class="hcm"><b class="name">{_name(coin)}</b><em>{_px(f)}</em></span>'
+        return (f'<a class="hcr" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}" data-lv="{h(spec["level"])}">'
+                f'{ui.logo(coin)}<span class="hcm"><b class="name">{_name(coin)}</b><em>{_px(f)}</em></span>'
                 f'<span class="hlvl"><b class="hcv"><span class="nw">{h(lv.get("n", ""))}</span> '
                 f'<span class="sd">{h(lv.get("l", ""))}</span></b>'
                 f'<em class="lvo{" " + tone if tone else ""}">{h(cl.METRICS[m]["short"])} {h(cl.figure_text(m, v, w))}</em>'

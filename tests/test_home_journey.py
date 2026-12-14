@@ -211,6 +211,17 @@ def test_a_card_title_opens_markets_on_its_theme_with_the_account_s_types(browse
     assert p.locator(".rd.ph").get_attribute("data-col") == "1"
     with af.account(B):
         assert columns.load(s.root) == before
+    #: USAGE COUNTED (framing 93, lot 5): the theme opened from the Home's card, then one opened on Markets' tabs — B's
+    from openinterests.app import usage
+    p.click('#oithemes [data-view="trend"]')
+    want = {"theme|movers|home": 1, "theme|trend|markets": 1}
+    for _ in range(50):
+        with af.account(B):
+            got = {k: n for d in usage.load(s.root).values() for k, n in d.items()}
+        if got == want:
+            break
+        p.wait_for_timeout(100)
+    assert got == want
 
 
 def test_markets_period_chosen_on_the_home_is_markets_own_and_the_watchlist_keeps_its_own(browser, home_site):

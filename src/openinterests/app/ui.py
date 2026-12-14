@@ -2343,6 +2343,17 @@ TAPE_CSS = """
 .tape .tl{cursor:grab}.tape .tl.drag{cursor:grabbing;user-select:none}
 @media (max-width:899px){.tape .tl{padding:0 16px}.tape .set,.tape .trk{gap:18px}.tape .tpx{display:none}}
 """
+#: USAGE COUNTED (framing 93-markets-levels, lot 5; `app/usage.py`): a theme opened on Markets' tabs or from a Home
+#: card's title, a Levels row opened to its asset; sent as the page leaves (`keepalive`), never waited for, never retried;
+#: a visitor's refused by the route (401), nothing counted
+USAGE_JS = r"""(function(){function use(what,v,where){try{fetch("/api/usage",{method:"POST",keepalive:true,
+  headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({what:what,v:v,where:where})}).catch(function(){});}catch(x){}}
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("a[data-lv][href],#oithemes [data-view],.hth .hct");if(!t)return;
+  var where=t.closest("#hmk,.hth")?"home":"markets";
+  if(t.hasAttribute("data-lv"))return use("level",t.getAttribute("data-lv"),where);
+  if(t.classList.contains("hct")){var th=t.closest(".hth");return th&&use("theme",th.getAttribute("data-view"),"home");}
+  if(!t.classList.contains("on"))use("theme",t.getAttribute("data-view"),"markets");},true);})();
+"""
 #: THE BANNER'S SCRIPT: the minute's file read once, the line drawn twice (the second copy hidden from assistive
 #: technology) so that it loops without a jump; IT SCROLLS BY ITSELF, 32 px a second, held under the mouse and the
 #: finger, 2.5 s more after a hand moved it, still under reduced motion; a sideways gesture or a drag moves it, a vertical
@@ -2453,7 +2464,7 @@ def assets() -> dict:
     from openinterests.app import idea_card, idea_list, price_window, signal_card, wallet
     return {STYLE_FILE: CSS + TAPE_CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS + idea_list.CSS + signal_card.CSS,
-            SCRIPT_FILE: price_window.SCRIPT + TAPE_JS + LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS + LOGO_JS,
+            SCRIPT_FILE: price_window.SCRIPT + TAPE_JS + USAGE_JS + LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS + LOGO_JS,
             wallet.FILE: wallet.script()}
 
 

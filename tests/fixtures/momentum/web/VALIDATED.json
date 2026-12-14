@@ -242,8 +242,8 @@
   "profile-notifications-close": "e8ecb84973c55ae40409c4722618b8f01edf29116a0aef47563cf13a56c7350d",
   "profile-notifications-times": "5b2099004bd76fb851d096cd3c1637b9aa1c65577e250284f4722c95845acf4f",
   "scan-0600": "67628062af71ea498dc16166450ee087e75a62199da821d084ad86d7ef9792a8",
-  "screener-0601": "df731de5ba6c4ba033b7dd9c2aff4744d6d9caeecca6d1371141657e64366dbe",
-  "screener": "494dbae7e688008bf0625d49f7b819a9d724303d610ec104a08446244c133c0f",
+  "screener-0601": "9fd8d3a9951aff083e3f577387a7f56b80ea85c0ebe18ee24a512992d6e61d36",
+  "screener": "43e3470a48ddb98fb0d06dbd6665f97bc282d34162186f7e389192fcae071682",
   "search": "9591d197c8f77a65e02d16ec3b30241793e656824f198da6f1ec52d5fa6a8404",
   "trade-closed": "b6670667c8c7b971182fece75b2922119edcda0ff1f1b7ce97a0fae024f3e39c"
  },
@@ -1152,6 +1152,18 @@
   ],
   "from": "framing 93-markets-levels, lot 4: the market banner on every page (bmad/design-direction-home-swing)",
   "head": "9f566199de4887f66ea7374b139a4fda53306afe",
+  "status": "validated by Vincent, 2026-12-14"
+ },
+ "usage-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« Go, c'est bon, tu peux lancer le dev »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "framing 93-markets-levels, lot 5: usage counted per account (bmad/design-direction-home-swing)",
+  "head": "cfc7df3bbef9d5f71c9f81188f29ee5386087827",
   "status": "validated by Vincent, 2026-12-14"
  }
 }

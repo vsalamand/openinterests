@@ -148,6 +148,8 @@ HOME_OI_PATH = "/api/home/oi"
 #: THE HOME'S ACCOUNT PART (framing 90, lot 4): its watchlist on its own period and its Markets cards at its setting —
 #: an account's own; A VISITOR'S MARKETS CARDS AT ANOTHER PERIOD, the product's setting — anyone's
 HOME_PART_PATH, HOME_MARKETS_PATH = "/api/home/part", "/api/home/markets"
+#: USAGE COUNTED PER ACCOUNT (framing 93-markets-levels, lot 5; `app/usage.py`): the account's own, a visitor refused
+USAGE_PATH = "/api/usage"
 #: THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1): the ticket's own at the tool's three prices, nothing
 #: written
 TOOL_PATH = "/api/asset/tool"
@@ -267,7 +269,7 @@ def _routes() -> dict:
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
            AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH,
-                             WATCHLIST_PATH),
+                             WATCHLIST_PATH, USAGE_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
@@ -3202,6 +3204,19 @@ class Desk:
                 #: THE ACCOUNT'S WATCHLIST, FOR THE STAR (framing 90, lot 2): read with the view, no request of its own
                 "watchlist": _watchlist(root)}
 
+    def count_usage(self, body) -> tuple:
+        """ONE USE COUNTED (framing 93-markets-levels, lot 5): a theme opened or a Levels row opened, in the account's
+        own `usage.json` (`usage.count`); an event not named refused (400), nothing written."""
+        from openinterests.app import usage
+        b = body if isinstance(body, dict) else {}
+        try:
+            return 200, {"ok": True, "day": usage.count(Path(self.service._momentum), b.get("what"), b.get("v"),
+                                                         b.get("where"), at_ms=int(self.clock() * 1000))}
+        except ValueError as exc:
+            return 400, {"ok": False, "say": str(exc)}
+        except OSError:
+            return _not_saved()
+
     def set_watchlist(self, body) -> tuple:
         """THE STAR OF AN ASSET'S PAGE (framing 90, lot 2): the asset added to the account's watchlist or taken out,
         written to its own `profile.json` and nowhere else; refused when built on an older version (409, the list kept
@@ -5193,6 +5208,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_scope(body))
             if url.path == WATCHLIST_PATH:
                 return self._send(*desk.set_watchlist(body))
+            if url.path == USAGE_PATH:
+                return self._send(*desk.count_usage(body))
             if url.path == PLACE_ASSET_PATH:
                 return self._send(200, desk.place(body.get("coin"), body.get("quote")))
             if url.path == APPROVE_ASSET_PATH:

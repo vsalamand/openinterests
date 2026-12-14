@@ -117,7 +117,7 @@ function lrow(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),st=D.states[c]
     lv=(f.lv||{})[s.level]||{},pk=key("price_change",s.window),pt=f.t[pk],tn=function(x){return !x?"":x>0?" pos":" neg";};
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp"><span data-px>'+esc(f.px)+"</span>"
     +(pt!=null?' <span class="pmv'+tn(sv(f,pk))+'">'+esc(pt)+"</span>":"")+"</div>":'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
-  return "<"+t+' class="row cr lvr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
+  return "<"+t+' class="row cr lvr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'" data-lv="'+esc(s.level)+'">'
    +lg(c)+'<div class="mid"><div class="name">'+f.name+tagOf(st)+"</div>"+px+'</div><div class="end"><div class="px cv lvd"><span class="nw">'
    +esc(lv.n||"")+'</span> <span class="sd">'+esc(lv.l||"")+'</span></div><div class="sub lvo'+tn(sv(f,k))+'">'+esc(M[s.metric].short)+" "
    +esc(f.t[k]==null?"":f.t[k])+"</div></div></"+t+">";}
