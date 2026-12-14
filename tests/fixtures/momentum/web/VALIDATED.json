@@ -242,8 +242,8 @@
   "profile-notifications-close": "ff43973b27531242c095e0e18ba64119fa315c12cd8b64ce3388b661758c4544",
   "profile-notifications-times": "7b5e878c5a79d5e8710ebc5c2ec4927ccab14659457fe765c3fa7af679fa95a7",
   "scan-0600": "67628062af71ea498dc16166450ee087e75a62199da821d084ad86d7ef9792a8",
-  "screener-0601": "4e3295715dc712c272ad462b58307a0c1af09b35d733e328632ee6436398c11c",
-  "screener": "2cc5a4347044d363546fafc9d630a88f8e4ad7a0f4187c0f6de565655d761603",
+  "screener-0601": "16a4cdcbc724a22b9791ea428501f6f552051ffd05e090f683c4268eb61e4431",
+  "screener": "5240fa7a3b06352afc0d0b07b1e8804ae40f9062ac2c6ac863d7fc785de67ea3",
   "search": "090c9f4141d59b17dafa86f0712cf1882e4abf2a2520920c06e0ad7f6e1c4b68",
   "trade-closed": "b43ecad7aa065ccfe9670073481bcbf42ed3c9eda7063911114d43c93326c111"
  },
@@ -1114,5 +1114,17 @@
   "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
   "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
+ },
+ "levels-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« Go, c'est bon, tu peux lancer le dev »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "framing 93-markets-levels, lots 2b and 3; mock-ups v24 of bmad/design-direction-home-swing",
+  "head": "8afb04773764c0d685376e0258f9e1e29d7eb8e3",
+  "status": "validated by Vincent, 2026-12-14"
  }
 }
