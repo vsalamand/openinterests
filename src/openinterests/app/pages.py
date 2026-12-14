@@ -1175,7 +1175,7 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
 #: THE COMMON PAGES (plan A3, lot 2): rendered once for everybody, no account's value in them — Markets, Search, the
 #: style, the script, the palette's markets (`common_pages`), Ideas and Library (`strategies.playbook.common_files`).
 #: The one list: the dashboard serves these to anyone (`scripts/machine/dashboard_server.py`, `PUBLIC`, compared)
-COMMON_FILES = ("oi.css", "oi.js", "oi-wallet.js", "lwc.js", ui.MARKETS_FILE, "search.html", "search.json", ui.TAPE_FILE,
+COMMON_FILES = ("oi.css", "oi.js", "oi-wallet.js", "lwc.js", ui.MARKETS_FILE, "search.html", "search.json",
                 "watchlist/index.html", "watchlist/library/index.html", ui.HOME_FILE)
 #: MARKETS' FORMER FILES (until 2026-11-18, Markets at `/markets/` since): its addresses redirect (`dashboard_server`),
 #: its files are written no more and are removed (`paper.write_site(owned=)`)

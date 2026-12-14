@@ -46,5 +46,7 @@ def test_every_page_holds_its_place_and_markets_writes_its_file():
     assert 'id="oitape"' in S.page("several")
     cap, bases, facts = S.real()
     files = ui.pages([], capture=cap, now_ms=cap["t_ms"] + 60_000, bases=bases, extra=facts)
-    assert json.loads(files[ui.TAPE_FILE])["groups"][0][0]["c"] == "xyz:EUR"
-    assert "tape.json" in files[ui.SCRIPT_FILE] and ".tape .tl" in files[ui.STYLE_FILE]
+    #: IN THE MINUTE'S MARKET FILE EVERY PAGE MAY READ (search.json), no address of its own
+    assert json.loads(files[ui.SEARCH_FILE])["tape"]["groups"][0][0]["c"] == "xyz:EUR"
+    assert "tape.json" not in files and "tape.json" not in files[ui.SCRIPT_FILE]
+    assert ".tape .tl" in files[ui.STYLE_FILE]
