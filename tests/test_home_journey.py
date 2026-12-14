@@ -103,8 +103,8 @@ def _page(browser, base, width, now, cookie=None, height=900):
 
 def _home(p, base):
     p.goto(base + "/home/")
-    p.wait_for_function("() => !document.querySelector('#hmkc.hwait') && window.oiHomeChart"
-                        " && Object.keys(oiHomeChart.last()).length === 4")
+    p.wait_for_function("() => !document.querySelector('#hmkc.hwait')"
+                        " && document.querySelectorAll('#hoic .hchip b').length === 4")
 
 
 def _cards(p) -> dict:
@@ -114,50 +114,17 @@ def _cards(p) -> dict:
 
 
 @pytest.mark.parametrize("width", (1280, 400))
-def test_the_cards_and_the_chart_s_last_values_say_the_same_figure(browser, home_site, width):
+def test_the_four_tiles_say_the_open_interest_without_a_chart(browser, home_site, width):
+    """Framing 93, lot 3 (Vincent, 2026-12-14: « je suis d'accord pour enlever le chart, mais j'aimerais bien garder
+    pour l'instant au moins les vignettes »): the four tiles in dollars, no chart and no period menu."""
     s, base, _cookies = home_site
     p = _page(browser, base, width, s.now_ms())
     _home(p, base)
     cards = p.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#hoic .hchip')].map(c =>
         [c.dataset.s, c.querySelector('b').textContent]))""")
-    assert cards == p.evaluate("oiHomeChart.last()")
+    assert list(cards) == ["Total", "Crypto", "TradFi", "BTC"]
     assert all(re.fullmatch(r"\$\d+\.\d\dB", x) for x in cards.values()), cards
-    #: THE TOOLTIP, AS COINGLASS'S: the date and hour, the Total, each line's share then its dollars — inside the chart
-    p.evaluate("oiHomeChart.hover(40)")
-    tip = p.locator(".htip")
-    assert re.match(r"\d{4}-\d\d-\d\d \d\d:00 \$\d+\.\d\dB Crypto \d+\.\d% \$\d+\.\d\dB TradFi", " ".join(tip.inner_text().split()))
-    box, chart_box = tip.bounding_box(), p.locator("#hoichart").bounding_box()
-    assert chart_box["x"] <= box["x"] and box["x"] + box["width"] <= chart_box["x"] + chart_box["width"] + 1
-
-
-def test_the_chart_s_period_is_kept_in_the_browser_and_the_history_before_the_capture_offers_1y(browser, home_site):
-    s, base, _cookies = home_site
-    p = _page(browser, base, 1280, s.now_ms())
-    _home(p, base)
-    assert p.evaluate("oiHomeChart.period()") == "All"
-    p.click('#hoi [data-menu="oi"] .dd')
-    #: THE HISTORY BEFORE THE CAPTURE (lot 5, Ironflow's since May 2023): nine days of capture, 1Y offered; 30D, which
-    #: starts in the gap between them, greyed and the gap said
-    assert p.locator('#hoi [data-k="1Y"]').is_enabled() and p.locator('#hoi [data-k="30D"]').is_disabled()
-    assert p.locator("#hoi .hnote").inner_text().startswith("No data 1 Aug to")
-    #: A CAPTURE BETWEEN THE RENDER AND THE PERIOD'S READ (code review of 40fbaabd): the open hour moved
-    from openinterests.market import home_oi
-    now_doc = json.loads((s.root / home_oi.NOW).read_text())
-    (s.root / home_oi.NOW).write_text(json.dumps({**now_doc, "Total": 9_876_000_000, "Crypto": 5_432_000_000,
-                                                  "TradFi": 4_437_000_000, "BTC": 2_345_000_000}))
-    p.click('#hoi [data-k="7D"]')
-    p.wait_for_function("oiHomeChart.period() === '7D'")
-    assert p.evaluate("localStorage.getItem('oi.home.oi')") == "7D"
-    #: THE CARDS WRITTEN FROM THE SERIES DRAWN: the chart's last values, the new open hour's
-    chips = ("Object.fromEntries([...document.querySelectorAll('#hoic .hchip')].map(c => [c.dataset.s,"
-             " c.querySelector('b').textContent]))")
-    assert p.evaluate("oiHomeChart.last()") == p.evaluate(chips) == {
-        "Total": "$9.88B", "Crypto": "$5.43B", "TradFi": "$4.44B", "BTC": "$2.35B"}
-    assert p.locator('#hoic [data-s="Crypto"] em').inner_text() == "55.0%"
-    p.reload()
-    _home(p, base)
-    p.wait_for_function("oiHomeChart.period() === '7D'")
-    assert p.locator('#hoi [data-menu="oi"] .dd').inner_text().strip() == "7D"
+    assert p.locator("#hoichart, #hoi [data-menu='oi']").count() == 0
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -190,7 +157,7 @@ def test_the_account_s_watchlist_and_markets_are_markets_own(browser, home_site)
     assert nvda.nth(5).inner_text().strip() == "—"
     p.wait_for_function("document.querySelectorAll('#hwl .hsp polyline').length === 2")
     home = _cards(p)
-    assert len(home) == 4 and sum(len(c) for cs in home.values() for c in cs) >= 10, home
+    assert list(home) == [v for v, _ in columns.VIEWS] and sum(len(c) for cs in home.values() for c in cs) >= 10, home
     #: EACH CARD'S FIRST THREE ARE MARKETS' FIRST THREE, THEME BY THEME, FOR THE SAME ACCOUNT (its Crypto filter)
     m = _page(browser, base, 1280, s.now_ms(), cookies["B"])
     m.goto(base + "/markets/")
@@ -217,8 +184,8 @@ def test_a_card_title_opens_markets_on_its_theme_with_the_account_s_types(browse
         before = columns.load(s.root)
     p = _page(browser, base, 400, s.now_ms(), cookies["B"])
     _home(p, base)
-    p.locator('#hmkc .hth[data-view="overview"] .hcard[data-col="losers"] .hct').click()
-    p.wait_for_selector('#oithemes [data-view="overview"].on')
+    p.locator('#hmkc .hth[data-view="movers"] .hcard[data-col="losers"] .hct').click()
+    p.wait_for_selector('#oithemes [data-view="movers"].on')
     p.wait_for_function("document.documentElement.dataset.oiPart !== 'wait'")
     assert p.evaluate("oiColumns.config().scope.types") == ["Crypto"]
     assert p.locator(".rd.ph").get_attribute("data-col") == "1"

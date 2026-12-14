@@ -36,9 +36,22 @@ CAPTURE_START = 1_796_083_200_000
 HISTORY_CUT = 1_785_528_000_000
 
 
+#: EACH MARKET'S PERIOD HIGHS AND LOWS AT THE CAPTURE (framing 93-markets-levels): `markets_facts.period_levels_of` on
+#: Hyperliquid's daily candles of the 70 markets the mock-ups read (bmad/design-direction-home-swing/mockups/data/levels),
+#: the split cut as the facts pass cuts it — the capture predates the pass that writes them
+LEVELS = HERE / "fixtures" / "market_reading" / "period-levels-2026-11-30.json"
+
+
 def real():
-    """`(capture, bases, facts document)` of the real capture."""
+    """`(capture, bases, facts document)` of the real capture, its markets' period levels added."""
     doc = json.loads(gzip.decompress(REAL.read_bytes()))
+    day = doc["capture"]["t_ms"] - doc["capture"]["t_ms"] % 86_400_000
+    for coin, got in json.loads(LEVELS.read_text()).items():
+        doc["facts"]["markets"].setdefault(coin, {}).update(got, period_of={"": str(day)})
+    #: XYZ:SNDK'S DAILY ATR, READ ACROSS ITS 8-FOR-1 SPLIT OF 2026-11-20 by the pass of the capture, which predates the cut
+    #: (framing 84): 82 % of its price; the pass since reads its series from after the split, 10 days short of an ATR 14
+    for coin in ("xyz:SNDK", "io:SNDK"):
+        ((doc["facts"]["markets"].get(coin) or {}).get("atr") or {}).pop("1D", None)
     return doc["capture"], doc["bases"], doc["facts"]
 
 

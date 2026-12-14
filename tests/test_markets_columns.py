@@ -47,10 +47,10 @@ def text(html: str) -> str:
 
 
 #: A PROFILE THAT KEPT THE FORMER DEFAULT SET AND NO FILTER: its « My columns » (metrics mandate §1.5) — a profile that
-#: kept nothing opens on Overview with the initial filter (`tests/test_markets_views.py`)
-#: « MY COLUMNS » RETIRED (M2, Vincent 2026-11-30): THE SAME SET KEPT AS THE USER'S OWN OVERVIEW — a theme he changed, the
-#: columns' mechanics unchanged
-def theme(cols, scope=None, view="overview") -> dict:
+#: kept nothing opens on Levels with the initial filter (`tests/test_markets_views.py`)
+#: « MY COLUMNS » RETIRED (M2, Vincent 2026-11-30): THE SAME SET KEPT AS THE USER'S OWN MOVERS (formerly Overview) — a
+#: theme he changed, the columns' mechanics unchanged
+def theme(cols, scope=None, view="movers") -> dict:
     """A profile whose theme `view` the user changed to `cols`, with its bar (none active by default)."""
     return {"view": view, "custom": {view: {"columns": [dict(c) for c in cols]}},
             "scope": scope or {"tf": "24h", "types": [], "where": []}}
@@ -221,7 +221,7 @@ def test_anything_else_is_refused(bad):
 
 def test_kept_in_the_profile_and_read_back_the_default_without(tmp_path):
     assert columns.load(tmp_path) == columns.default()
-    columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": [SQUEEZE]}}}, at_ms=5)
+    columns.save(tmp_path, {"view": "movers", "custom": {"movers": {"columns": [SQUEEZE]}}}, at_ms=5)
     doc = json.loads((mine(tmp_path) / "profile.json").read_text())
     assert doc["markets"]["views_set_at_ms"] == 5
     assert columns.view_columns(columns.load(tmp_path))[0]["name"] == "Squeeze watch"

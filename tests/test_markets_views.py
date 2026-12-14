@@ -57,8 +57,8 @@ def view(name, config=None, scope=NO_FILTER):
 
 
 def mine(cols, scope=NO_FILTER) -> dict:
-    """A PROFILE'S OVERVIEW CHANGED BY THE USER (M2: « My columns » retired) to `cols`."""
-    return dict(columns.default(), view="overview", custom={"overview": {"columns": [dict(c) for c in cols]}}, scope=scope)
+    """A PROFILE'S MOVERS (formerly Overview) CHANGED BY THE USER (M2: « My columns » retired) to `cols`."""
+    return dict(columns.default(), view="movers", custom={"movers": {"columns": [dict(c) for c in cols]}}, scope=scope)
 
 
 def write(tmp, markets):
@@ -77,16 +77,17 @@ VINCENT = {"columns": [{"metric": "oi", "order": "highest", "type": "All"},
 
 # -- My columns retired (M2), the themes kept ----------------------------------------------------------------------
 
-def test_a_profile_that_kept_my_columns_opens_on_overview_its_filter_kept_the_floor_added(tmp_path):
+def test_a_profile_that_kept_my_columns_opens_on_levels_its_filter_kept_the_floor_added(tmp_path):
     """VINCENT'S PROFILE AS SERVED ON 2026-11-11: « My columns » retired (M2, Vincent 2026-11-30: « pas besoin de garder
-    les colonnes enregsitrées ») — it opens on Overview; its filter kept, the floor added once (kept before it)."""
+    les colonnes enregsitrées ») — it opens on the first theme, Levels (framing 93-markets-levels); its filter kept, the
+    floor added once (kept before it)."""
     write(tmp_path, VINCENT)
     got = columns.load(tmp_path)
-    assert got["view"] == "overview" and columns.view_columns(got) == list(columns.PROPOSED["overview"])
+    assert got["view"] == "levels" and columns.view_columns(got) == list(columns.PROPOSED["levels"])
     assert got["scope"]["where"] == [columns.FLOOR] + VINCENT["scope"]["where"]
     assert got["scope_v"] == VINCENT["scope_set_at_ms"]
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=got)
-    assert 'class="on" data-view="overview"' in page
+    assert 'class="on" data-view="levels"' in page
     assert page.split('<div class="board">')[1].split("<script")[0].count('<section class="rd') == 4
 
 
@@ -94,15 +95,15 @@ def test_changing_or_resetting_a_theme_never_touches_the_rest_of_the_profile(tmp
     write(tmp_path, VINCENT)
     before = json.loads((account_scene.mine(tmp_path) / "profile.json").read_text())["markets"]
     kept = {k: before[k] for k in ("columns", "phone", "set_at_ms", "scope", "scope_set_at_ms")}
-    #: SWITCH TO OVERVIEW, CHANGE ITS FIRST COLUMN'S ORDER, THEN RESET IT
-    got = columns.save(tmp_path, {"view": "overview", "custom": {}}, at_ms=10)
-    assert got["view"] == "overview" and got["views_v"] == 10
-    cols = [dict(c) for c in columns.PROPOSED["overview"]]
+    #: SWITCH TO MOVERS, CHANGE ITS FIRST COLUMN'S ORDER, THEN RESET IT
+    got = columns.save(tmp_path, {"view": "movers", "custom": {}}, at_ms=10)
+    assert got["view"] == "movers" and got["views_v"] == 10
+    cols = [dict(c) for c in columns.PROPOSED["movers"]]
     cols[0]["order"] = "lowest"
-    got = columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": cols}}, "views_v": 10}, at_ms=11)
+    got = columns.save(tmp_path, {"view": "movers", "custom": {"movers": {"columns": cols}}, "views_v": 10}, at_ms=11)
     assert columns.view_columns(got)[0]["order"] == "lowest"
-    got = columns.save(tmp_path, {"view": "overview", "custom": {}, "views_v": got["views_v"]}, at_ms=12)
-    assert columns.view_columns(got) == list(columns.PROPOSED["overview"])
+    got = columns.save(tmp_path, {"view": "movers", "custom": {}, "views_v": got["views_v"]}, at_ms=12)
+    assert columns.view_columns(got) == list(columns.PROPOSED["movers"])
     after = json.loads((account_scene.mine(tmp_path) / "profile.json").read_text())
     assert {k: after["markets"][k] for k in kept} == kept and after["risk"] == {"x": 1}
 
@@ -146,7 +147,7 @@ def test_a_profile_that_never_kept_a_filter_opens_on_24h_and_the_floor(tmp_path)
     the one filter active at the opening — replacing « Aucun filtre actif par défaut » (2026-11-21)."""
     got = columns.load(tmp_path)
     assert got["scope"] == columns.INITIAL_SCOPE == dict(NO_FILTER, where=[columns.FLOOR]) and "scope_v" not in got
-    assert got["view"] == "overview" and got["mine"] is False
+    assert got["view"] == "levels" and got["mine"] is False
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=got)
     #: THE FLOOR'S CHIP ON, NO « CLEAR » — it would give the same bar back
     bar = page.split('id="oifilters"')[1].split("</div></div>")[0]
@@ -231,7 +232,7 @@ def test_a_combined_column_says_its_rule_and_its_second_measure():
 @pytest.mark.parametrize("tf", ["1h", "4h", "24h", "7d"])
 def test_volume_x_ranks_and_filters_markets_at_each_period(tf):
     scope = {"tf": tf, "types": [], "where": [{"metric": "volume_x", "op": "at_least", "v": ["2"]}]}
-    first = view("overview", config={"custom": mine([{"metric": "volume_x", "order": "highest", "window": "24h"}])["custom"]},
+    first = view("movers", config={"custom": mine([{"metric": "volume_x", "order": "highest", "window": "24h"}])["custom"]},
                  scope=scope)[0]
     assert first == ["TINY", "AERO", "xyz:NVDA"]
     assert columns.value_text("volume_x", D("7.54")) == "7.5×" and columns.value_text("volume_x", D("434.2")) == "434×"
@@ -257,10 +258,10 @@ def test_the_view_chosen_is_navigation_never_refused_nor_overwriting_a_changed_v
     a page shows is its own; the last one chosen is kept for the next opening, last chosen wins, never a version
     conflict, never touching the proposed views changed."""
     write(tmp_path, VINCENT)
-    cols = [dict(c) for c in columns.PROPOSED["overview"]]
+    cols = [dict(c) for c in columns.PROPOSED["movers"]]
     cols[0]["order"] = "lowest"
-    kept = columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": cols}}}, at_ms=40)
-    #: another device, which never saw version 40, chooses Flows: kept, the change to Overview untouched
+    kept = columns.save(tmp_path, {"view": "movers", "custom": {"movers": {"columns": cols}}}, at_ms=40)
+    #: another device, which never saw version 40, chooses Flows: kept, the change to Movers untouched
     got = columns.save(tmp_path, {"view": "flows"}, at_ms=41)
     assert got["view"] == "flows" and got["custom"] == kept["custom"] and got["views_v"] == kept["views_v"]
     with pytest.raises(ValueError):

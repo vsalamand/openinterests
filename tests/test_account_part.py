@@ -39,9 +39,9 @@ def _own_files(root, who, *, states, columns, follows, idea, now_ms):
     mine = af.account_root(root, who)
     (mine / "strategies").mkdir(parents=True, exist_ok=True)
     (mine / af.MARKET_STATES).write_text(json.dumps({"words": states, "hrefs": {c: "trade/7/" for c in states}}))
-    #: « MY COLUMNS » RETIRED (M2): the account's own Overview
-    (mine / "profile.json").write_text(json.dumps({"markets": {"views": {"view": "overview", "custom": {
-        "overview": {"columns": columns}}}, "views_set_at_ms": 5}}))
+    #: « MY COLUMNS » RETIRED (M2): the account's own Movers (formerly Overview)
+    (mine / "profile.json").write_text(json.dumps({"markets": {"views": {"view": "movers", "custom": {
+        "movers": {"columns": columns}}}, "views_set_at_ms": 5}}))
     (mine / "strategies" / "following.json").write_text(json.dumps({"following": follows, "at": NOW}))
     (mine / "recommendations" / "manual").mkdir(parents=True, exist_ok=True)
     m = dict(manual.build(coin="COINA", direction="long", entry={"kind": "limit", "price": "3"}, stop="2",
@@ -68,7 +68,7 @@ def test_b_s_session_gets_b_s_part_and_nothing_of_a(scene):
     assert status == 200 and cache == "no-store"
     assert part["account"] == B.lower() and profile.short_address(B) in part["chip"]
     assert part["markets"]["states"] == {"COINB": "Short"} and part["markets"]["hrefs"] == {"COINB": "trade/7/"}
-    assert [c["metric"] for c in part["markets"]["config"]["custom"]["overview"]["columns"]] == ["funding"]
+    assert [c["metric"] for c in part["markets"]["config"]["custom"]["movers"]["columns"]] == ["funding"]
     assert part["ideas"] == {"taken": ["idea-b"]}
     assert part["strategies"] == {"followed": [scene.second], "mine": []}       # the store is the trader's (A6)
     text = json.dumps(part)
@@ -150,7 +150,7 @@ def test_single_mode_the_trader_s_part_is_what_the_minute_s_render_writes_today(
     kept = json.loads((af.account_root(root, A) / af.MARKET_STATES).read_text())
     assert part["markets"]["hrefs"] == kept["hrefs"] == {"COINA": "trade/3/"}
     assert part["markets"]["states"] == kept["words"] == {"COINA": "Long"}
-    assert part["markets"]["config"]["custom"]["overview"]["columns"][0]["metric"] == "oi"
+    assert part["markets"]["config"]["custom"]["movers"]["columns"][0]["metric"] == "oi"
     #: EACH LIST KEEPS THOSE IT SHOWS: Library's rows their marks, Ideas the published ones followed
     rows = re.findall(r'data-sid="([^"]+)" data-followed="(\d)" data-mine="(\d)"', lib)
     followed, mine = set(part["strategies"]["followed"]), set(part["strategies"]["mine"])

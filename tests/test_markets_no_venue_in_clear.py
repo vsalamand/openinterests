@@ -22,7 +22,7 @@ def test_no_combined_rule_names_a_venue():
 
 
 def test_no_column_s_foot_names_a_venue_server_and_script():
-    for view in ("overview", "flows"):
+    for view in ("movers", "flows"):
         page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view=view, scope=NO_FILTER))
         feet = [re.sub(r"<[^>]+>", " ", f) for f in re.findall(r'<div class="rfoot">(.*?)</div>', page)]
         assert feet and not [f for f in feet if VENUES.search(f)], feet

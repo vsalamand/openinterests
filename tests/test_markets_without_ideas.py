@@ -52,7 +52,9 @@ def _sections(page: str) -> list:
 
 def test_no_view_the_product_proposes_holds_a_column_of_ideas_nor_offers_one(tmp_path):
     got = columns.load(tmp_path)
-    assert [columns.title(c) for c in columns.view_columns(got)] == ["Gainers", "Losers", "Most traded", "Heavy volume"]
+    #: THE OPENING THEME, LEVELS (framing 93-markets-levels)
+    assert [columns.title(c) for c in columns.view_columns(got)] == ["Previous day", "Previous week", "Previous month",
+                                                                     "Quarter · Year"]
     assert not any(columns.is_ideas(c) for v in columns.PROPOSED.values() for c in v)
     page = _board(dict(got, scope=NO_FILTER))
     assert 'class="rd ideas' not in page and columns.TRADE_IDEAS not in page.split('<script id="oidata"')[0]
@@ -60,7 +62,7 @@ def test_no_view_the_product_proposes_holds_a_column_of_ideas_nor_offers_one(tmp
     assert '"__all"' not in columns.SCRIPT and "<span>Ideas</span>" not in columns.SCRIPT
 
 
-@pytest.mark.parametrize("where", ["overview", "flows"])
+@pytest.mark.parametrize("where", ["movers", "flows"])
 @pytest.mark.parametrize("at", [0, 1, 3], ids=["first", "middle", "last"])
 def test_a_kept_column_of_ideas_is_set_aside_the_others_in_their_place(tmp_path, at, where):
     saved = _keep(tmp_path, at, where)
@@ -82,7 +84,7 @@ def test_a_kept_column_of_ideas_is_set_aside_the_others_in_their_place(tmp_path,
 
 @pytest.mark.parametrize("at", [0, 1, 3], ids=["first", "middle", "last"])
 def test_a_kept_from_link_opens_the_column_it_named_and_the_ideas_place_a_valid_one(tmp_path, at):
-    saved = _keep(tmp_path, at, "overview")
+    saved = _keep(tmp_path, at, "movers")
     shown = columns.view_columns(columns.load(tmp_path))
     assert len(shown) == len(saved) and not any(columns.is_ideas(c) for c in shown)
     first = next(s for s in saved if not columns.is_ideas(s))
@@ -91,14 +93,14 @@ def test_a_kept_from_link_opens_the_column_it_named_and_the_ideas_place_a_valid_
 
 
 def test_a_view_of_ideas_alone_opens_no_column(tmp_path):
-    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": {"views": {"view": "overview", "custom": {
-        "overview": {"columns": [IDEA]}}}, "views_set_at_ms": 5}}))
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": {"views": {"view": "movers", "custom": {
+        "movers": {"columns": [IDEA]}}}, "views_set_at_ms": 5}}))
     cfg = columns.load(tmp_path)
     assert columns.view_columns(cfg) == [] and _sections(_board(dict(cfg, scope=NO_FILTER))) == []
 
 
 def test_a_phone_lands_on_the_first_column_with_rows_never_on_the_one_set_aside(tmp_path):
-    _keep(tmp_path, 0, "overview", phone=0)
+    _keep(tmp_path, 0, "movers", phone=0)
     page = _board(columns.load(tmp_path))
     #: THE FULLEST OF THE COLUMNS DRAWN (M2's landing), never the one set aside
     assert '<section class="rd ph" data-col="0"' not in page and 'data-col="0"' not in page.split('id="oichips"')[1]

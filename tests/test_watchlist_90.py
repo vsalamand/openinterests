@@ -28,7 +28,7 @@ def test_a_star_is_kept_in_the_account_s_profile_the_rest_of_it_kept(tmp_path):
 
 def test_a_markets_column_saved_keeps_the_watchlist_and_the_star_keeps_markets(tmp_path):
     v = watchlist.star(tmp_path, "BTC", True, base=None, at_ms=5)["v"]
-    columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": [columns.DEFAULT[0]]}}}, at_ms=6)
+    columns.save(tmp_path, {"view": "movers", "custom": {"movers": {"columns": [columns.DEFAULT[0]]}}}, at_ms=6)
     assert watchlist.load(tmp_path) == {"coins": ["BTC"], "v": v}
     watchlist.star(tmp_path, "ETH", True, base=v, at_ms=7)
     assert len(columns.view_columns(columns.load(tmp_path))) == 1

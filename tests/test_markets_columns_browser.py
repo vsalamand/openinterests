@@ -32,10 +32,10 @@ class Scene:
         self.root.mkdir()
         self.site.mkdir()
         #: A PROFILE THAT KEPT THE FORMER DEFAULT SET AND AN EMPTY BAR: its « My columns » (metrics mandate §1.5) — one
-        #: that kept nothing opens on Overview (`tests/test_markets_views_browser.py`)
+        #: that kept nothing opens on Levels (`tests/test_markets_views_browser.py`)
         if kept:
-            #: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Overview
-            columns.save_views(self.root, {"view": "overview", "custom": {"overview": {"columns": [
+            #: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Movers (formerly Overview)
+            columns.save_views(self.root, {"view": "movers", "custom": {"movers": {"columns": [
                 dict(c) for c in columns.DEFAULT]}}}, at_ms=1)
             #: AN EMPTY BAR KEPT SINCE THE FLOOR (M2): the user's, never given the floor again
             columns.save_scope(self.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)

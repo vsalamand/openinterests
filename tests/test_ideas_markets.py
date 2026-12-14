@@ -38,15 +38,16 @@ def _rows(html):
     return re.findall(r'data-coin="([^"]+)" data-idea="[^"]+">.*?<div class="px cv (pos|neg)">(Long|Short)</div>', html)
 
 
-def test_the_themes_open_on_overview_the_readings_among_them(tmp_path):
-    #: OVERVIEW OPENS A PROFILE THAT KEPT NOTHING (Vincent, 2026-11-21); M2'S FOUR THEMES (validated on 2026-12-01)
+def test_the_themes_open_on_levels_the_readings_among_them(tmp_path):
+    #: LEVELS OPENS A PROFILE THAT KEPT NOTHING (framing 93-markets-levels, Vincent 2026-12-14: « Markets Levels puis
+    #: Movers »); M2'S THEMES (validated on 2026-12-01), Overview renamed Movers
     got = columns.load(tmp_path)
-    assert got["view"] == "overview"
+    assert got["view"] == "levels"
     #: DATA'S ANSWERS, the same synthesis (lot 2, fourth review): « Heavy volume », the two « OI rising »
-    assert [c.get("reading") for c in columns.view_columns(got)][3] == "Heavy volume"
+    assert [c.get("reading") for c in columns.view_columns(dict(got, view="movers"))][3] == "Heavy volume"
     assert [c.get("reading") for c in columns.view_columns(dict(got, view="positioning"))][:2] == [
         "OI rising as price rises", "OI rising as price falls"]
-    assert [v for v, _ in columns.VIEWS] == ["overview", "trend", "positioning", "flows"]
+    assert [v for v, _ in columns.VIEWS] == ["levels", "movers", "trend", "positioning", "flows"]
 
 
 def test_a_kept_profile_opens_byte_for_byte_as_before(tmp_path):

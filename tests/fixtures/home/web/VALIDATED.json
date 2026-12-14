@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "44cd21726274f419c2d5ad971692442adefbf2740777dd4ac5395a8ae46d8f52",
-  "home-one": "9ec6aa21c45cacee397c3d4ecb400da4b5a63585dddcdebfe568e375750fbecf",
-  "home-out": "59fd25b22d72cb549dda807c24755c46708699076dc7a04e0e88eddca6cc62a0",
-  "home-several": "9709e66acc4ef63501ca1aabb9e04da153e1ad28c63b0d72fe2338696b4dcfcf",
-  "home-stale": "59fd25b22d72cb549dda807c24755c46708699076dc7a04e0e88eddca6cc62a0",
-  "home-watching": "ee4e1d043a7e66398de026e24bd40c7163723b979a7ee194cfe2107c77448528"
+  "home-none": "30321dc443783e733862cf5f40eb7108c5137fb856a246d718900967c7bb39c1",
+  "home-one": "9132bea6a8f939b3d897b23d36599f5602f01c26d599d466e0e12e205fa34e93",
+  "home-out": "a270bdf2135190219d20605effaba13679e4f7a32bb63b1d57d945058750fb39",
+  "home-several": "3b79b3e2e3b20b5177ca3fb31838eaf6392f71d6eeaf9db84d4b05c56ef0afbb",
+  "home-stale": "a270bdf2135190219d20605effaba13679e4f7a32bb63b1d57d945058750fb39",
+  "home-watching": "1cbbda4afa682beb8b1bf07131692e4420485b70d897821a208a44e954d131fe"
  },
  "validated": {
   "by": "Vincent",
@@ -125,5 +125,21 @@
   "from": "framing 90 lot 5, the Total summed from every market known (go total, 2026-12-10)",
   "head": "ca8c4abe1e0cf39394c8e920ad95486df8a5bd88",
   "status": "validated by Vincent, 2026-12-10"
+ },
+ "levels-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« Go, c'est bon, tu peux lancer le dev »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "framing 93-markets-levels, lots 2b and 3; mock-ups v24 of bmad/design-direction-home-swing",
+  "head": "8afb04773764c0d685376e0258f9e1e29d7eb8e3",
+  "status": "validated by Vincent, 2026-12-14"
  }
 }

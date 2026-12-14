@@ -21,8 +21,8 @@ from tests.test_strategies_ideas_page import NOW, REAL, SHORT, real_day
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.part_unwaited]
 SITE = "http://oi.test/"
 ADDR = "0x" + "a1" * 20
-#: THE ACCOUNT'S SETTING: Positioning, changed to its own columns — 24h change, then open interest —, no filter, Overview
-#: never (M2: « My columns » retired, a theme the user changed in its place)
+#: THE ACCOUNT'S SETTING: Positioning, changed to its own columns — 24h change, then open interest —, no filter, the
+#: opening theme (Levels) never (M2: « My columns » retired, a theme the user changed in its place)
 MINE = dict(columns.default(), view="positioning", v=7, scope_v=7, views_v=7,
             #: FOUR COLUMNS, AS EVERY THEME: the phone's chips the same two rows as the product's
             custom={"positioning": {"columns": [{"metric": "price_change", "order": "highest", "window": "24h"},
@@ -156,7 +156,7 @@ def test_a_session_ended_after_its_part_leaves_nothing_of_the_account(tmp_path, 
     assert p.query_selector(".top [data-oi-connect]")                       # the visitor's « Connect » in its place
     _filled(p)
     assert not p.query_selector(".board .row .pill") and "Portfolio" not in p.inner_text("nav.desk")
-    assert p.get_attribute("#oithemes .on", "data-view") == "overview"
+    assert p.get_attribute("#oithemes .on", "data-view") == "levels"
 
 
 #: AN OWNER'S STRATEGY NEVER SAVED, ITS ROW AS THE EDITOR GIVES IT TO ITS OWNER (`library.own_rows`)

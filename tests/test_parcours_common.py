@@ -248,9 +248,9 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     s.tn.cycle(dt=2)
     assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
     #: MARKETS — once filled, the market's row says its position and opens its asset's page, where the trade is
-    #: followed (arbitrages G and L), in every column — of a view that ranks every market (Overview; Explore opens a
+    #: followed (arbitrages G and L), in every column — of a view that ranks every market (Movers; Explore opens a
     #: profile that kept nothing, its columns its ideas and its readings, Trade Ideas mandate §4.1)
-    columns.save_view(s.tn.sc.root, "overview")
+    columns.save_view(s.tn.sc.root, "movers")
     common, home = s.site()["markets/index.html"], s.markets()
     rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
     assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}
@@ -589,8 +589,8 @@ def test_production_draws_through_the_pictures_unit_within_a_bound():
 
 def _kept_columns(root):
     """A PROFILE THAT KEPT THE FORMER DEFAULT SET AND NO FILTER (metrics mandate §1.5: one that kept nothing opens on
-    Overview with the initial filter): the rows this scene looks for, in « My columns »."""
+    Levels with the initial filter): the rows this scene looks for, in « My columns »."""
     from openinterests.app import columns as _cl
-    #: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Overview, an empty bar kept since the floor
-    _cl.save(root, {"view": "overview", "custom": {"overview": {"columns": [dict(c) for c in _cl.DEFAULT]}}}, at_ms=1)
+    #: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Movers, an empty bar kept since the floor
+    _cl.save(root, {"view": "movers", "custom": {"movers": {"columns": [dict(c) for c in _cl.DEFAULT]}}}, at_ms=1)
     _cl.save_scope(root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
