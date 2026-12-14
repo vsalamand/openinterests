@@ -87,3 +87,13 @@ def test_the_facts_pass_writes_them():
     daily = series(ms(2025, 1, 1), ms(2026, 12, 15), lambda t: MARKS.get(t, (110, 105)))
     out, _ = mf.facts_of(reading("BTC", daily, NOW))
     assert D(out["period_high"]["day"]) == D(130) and D(out["period_low"]["year_prev"]) == D(40)
+
+
+def test_a_period_whose_last_day_is_not_served_yet_is_not_read():
+    #: Monday 2026-12-21 00:10 UTC, Sunday's candle not served yet: last week is not Monday to Saturday
+    now = ms(2026, 12, 21) + 600_000
+    daily = series(ms(2025, 1, 1), ms(2026, 12, 19), lambda t: (150, 90) if t == ms(2026, 12, 19) else (110, 105))
+    got, why = mf.period_levels_of(reading("BTC", daily, now))
+    assert "week" not in got.get("period_high", {}) and "not served" in why["period_high|week"]
+    assert "day" not in got.get("period_high", {})
+    assert D(got["period_high"]["month"]) == D(110)        # November, whole

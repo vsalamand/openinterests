@@ -202,6 +202,11 @@ def period_levels_of(r: ev.Reading, *, cut: bool = False) -> tuple:
             why.update(dict.fromkeys(keys, "price series broken by a split inside the period"))
             continue
         span = [k for k in day if a <= k["t"] < b]
+        if span and b > day[-1]["t"] + DAY:
+            #: ITS LAST DAY NOT SERVED YET (review of e524ae93: Sunday's candle late on Monday's first pass made last
+            #: week's high Saturday's) — read at a later pass, never a period short of its end
+            why.update(dict.fromkeys(keys, "the period's last daily candle is not served yet"))
+            continue
         if not span:
             why.update(dict.fromkeys(keys, "no daily candle in the period"))
             continue
