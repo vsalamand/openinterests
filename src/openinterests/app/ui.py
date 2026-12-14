@@ -250,6 +250,10 @@ body.detail{padding-bottom:0}
    the way back, the button stays put (held, it would lie over the chart) */
 body.detail .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--oi-bg);padding-bottom:8px}
 body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:31;margin-top:-48px}
+/* THE MARKET BANNER BETWEEN THE BAR AND THE PAGE (framing 93, lot 4), 32 px: the back button drawn over it into the bar, as
+   before — lifted by a translation, its stuck place lowered as much, the page's flow untouched (review of 953b933c: a
+   margin collapsed with the next block's own) */
+@media(max-width:899px){body.detail .tape~.page>.backbtn,body.detail .tape~.page :not(.brow)>.backbtn{top:calc(env(safe-area-inset-top,0px) + 42px);transform:translateY(-32px)}}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
 .sub .by{color:var(--oi-sub)}.sub .vol:not(:empty)+.by::before{content:" · "}
@@ -2307,11 +2311,11 @@ STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
 SEARCH_FILE = "search.json"
 #: THE MARKET BANNER ON EVERY PAGE (framing 93-markets-levels, lot 4; Vincent, 2026-12-14: « je veux bien que tu remettes le
 #: bandeau […] pour qu'il soit affiché partout, y compris sur la Home »; « il faut qu'il soit défilant »): written with
-#: Markets each minute, read by every page's script. ITS FIRST STEP, HYPERLIQUID'S MARKETS (« sur les sources du bandeau,
+#: Markets each minute in the minute's market file every page may read (`search.json`, its key `tape`: no address of its
+#: own), read by every page's script. ITS FIRST STEP, HYPERLIQUID'S MARKETS (« sur les sources du bandeau,
 #: oui, on peut faire en deux fois »): the references traded there, under the product's names — « S&P 500, Nasdaq. Gold
 #: aussi » and the dollar's two —, then « le top 10 par open interest »; VIX, DXY, US10Y, BTC.D, USDT.D, TOTAL and OTHERS
 #: wait for their source
-TAPE_FILE = "tape.json"
 TAPE_REFS = ("xyz:EUR", "xyz:JPY", "xyz:SP500", "xyz:XYZ100", "xyz:GOLD")
 TAPE_TOP = 10
 #: A RATE IS NOT DOLLARS (« JPY $159.61 », yen per dollar): the FX markets' price without « $ », never followed live
@@ -2333,10 +2337,10 @@ TAPE_CSS = """
 .tape .it em.pos{color:var(--oi-up)}.tape .it em.neg{color:var(--oi-down)}.tape a.it:hover b{text-decoration:underline}
 .tape .it.per u{text-decoration:none;color:var(--oi-dim)}
 .tape .gsep{flex:none;width:1px;height:14px;margin:0 -10px;background:var(--oi-line2)}
-.tape.more .tl{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
-.tape.back .tl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px);mask-image:linear-gradient(90deg,transparent,#000 40px)}
-.tape.back.more .tl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
-.tape .tl.drag{cursor:grabbing;user-select:none}
+.tape.more .tl{-webkit-mask-image:linear-gradient(90deg,black calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,black calc(100% - 40px),transparent)}
+.tape.back .tl{-webkit-mask-image:linear-gradient(90deg,transparent,black 40px);mask-image:linear-gradient(90deg,transparent,black 40px)}
+.tape.back.more .tl{-webkit-mask-image:linear-gradient(90deg,transparent,black 40px,black calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,black 40px,black calc(100% - 40px),transparent)}
+.tape .tl{cursor:grab}.tape .tl.drag{cursor:grabbing;user-select:none}
 @media (max-width:899px){.tape .tl{padding:0 16px}.tape .set,.tape .trk{gap:18px}.tape .tpx{display:none}}
 """
 #: USAGE COUNTED (framing 93-markets-levels, lot 5; `app/usage.py`): a theme opened on Markets' tabs or from a Home
@@ -2356,12 +2360,16 @@ document.addEventListener("click",function(e){var t=e.target.closest&&e.target.c
 #: wheel scrolls the page; a price followed live (`[data-px]`), an FX rate never
 TAPE_JS = r"""(function(){var T=document.getElementById("oitape");if(!T||!window.fetch)return;
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
-function item(r){return '<a class="it" href="'+esc(r.h)+'"'+(r.fx?"":' data-net="main" data-coin="'+esc(r.c)+'"')+"><b>"+esc(r.n)+"</b>"
+function item(r,hid){return '<a class="it" href="'+esc(r.h)+'"'+(hid?' tabindex="-1"':"")+(r.fx?"":' data-net="main" data-coin="'+esc(r.c)+'"')+"><b>"+esc(r.n)+"</b>"
   +(r.x?'<span class="dex">'+esc(r.x)+"</span>":"")+'<span class="tpx"'+(r.fx?"":" data-px")+">"+esc(r.p)+'</span><em class="'+esc(r.t)+'">'+esc(r.d)+"</em></a>";}
-fetch("tape.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
+fetch("search.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){j=j.tape||{};
   var gs=(j.groups||[]).filter(function(g){return g.length;});if(!gs.length)return;
-  var one='<span class="it per"><u>24h</u></span>'+gs.map(function(g){return g.map(item).join("");}).join('<i class="gsep" aria-hidden="true"></i>');
-  T.querySelector(".trk").innerHTML='<div class="set">'+one+'</div><div class="set" aria-hidden="true">'+one+"</div>";
+  function line(hid){return '<span class="it per"><u>24h</u></span>'+gs.map(function(g){return g.map(function(r){return item(r,hid);}).join("");})
+    .join('<i class="gsep" aria-hidden="true"></i>');}
+  var trk=T.querySelector(".trk"),tl=T.querySelector(".tl"),copy='<div class="set" aria-hidden="true">'+line(true)+"</div>";
+  trk.innerHTML='<div class="set">'+line(false)+"</div>"+copy;
+  //: A LINE SHORTER THAN THE SCREEN (a wide screen, a few markets): copies enough that the loop never stalls nor jumps
+  var w=trk.firstChild.offsetWidth+28,n=2;while(w>28&&n<8&&(n-1)*w<tl.clientWidth+w){trk.insertAdjacentHTML("beforeend",copy);n++;}
   if(window.oiLive)window.oiLive();run(T.querySelector(".tl"));}).catch(function(){});
 function run(b){var DRAG=false;
  function edge(){var m=b.scrollWidth-b.clientWidth;T.classList.toggle("more",b.scrollLeft<m-1);T.classList.toggle("back",b.scrollLeft>1);}
@@ -2370,7 +2378,7 @@ function run(b){var DRAG=false;
  b.addEventListener("dragstart",function(ev){ev.preventDefault();});
  var x0=null,s0=0;b.addEventListener("pointerdown",function(ev){if(ev.pointerType==="mouse"){x0=ev.clientX;s0=b.scrollLeft;DRAG=false;}});
  addEventListener("pointermove",function(ev){if(x0===null)return;var dx=ev.clientX-x0;if(Math.abs(dx)>4){DRAG=true;b.classList.add("drag");b.scrollLeft=s0-dx;}});
- addEventListener("pointerup",function(){x0=null;b.classList.remove("drag");});
+ addEventListener("pointerup",function(){x0=null;b.classList.remove("drag");setTimeout(function(){DRAG=false;},0);});
  b.addEventListener("click",function(ev){if(DRAG){ev.preventDefault();DRAG=false;}},true);
  edge();addEventListener("resize",edge);
  var one=b.querySelector(".set"),pos=0,last=0,hold=false,until=0;
@@ -2394,6 +2402,9 @@ def tape_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None) -
     one venue per underlying, a reference's underlying not twice; each its name, its dex, its price, its 24h change as
     Markets shows it (`columns.facts`); a market not read left out, never « 0 »."""
     from openinterests.app import columns
+    #: A CAPTURE TOO OLD SHOWS NO BANNER (review of 2c3a3314): its prices never shown as current, the place kept empty
+    if not capture or columns.is_stale(capture, now_ms):
+        return {"t_ms": (capture or {}).get("t_ms"), "groups": [[], []]}
     facts = columns.facts(capture, bases=bases, extra=extra, now_ms=now_ms)
 
     def row(coin):
@@ -2475,6 +2486,6 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
     #: A PERSONAL ADDRESS ASKED WITHOUT A SESSION, ITS PAGE (`connect_page`): the dashboard sends it with its 401
     return {**assets(), MARKETS_FILE: home, **({CONNECT_FILE: connect_page()} if common else {}),
             "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms), common=common),
-            SEARCH_FILE: json.dumps(search_rows(capture, bases=bases, extra=extra, now_ms=now_ms),
-                                    separators=(",", ":")),
-            TAPE_FILE: json.dumps(tape_rows(capture, bases=bases, extra=extra, now_ms=now_ms), separators=(",", ":"))}
+            SEARCH_FILE: json.dumps({**search_rows(capture, bases=bases, extra=extra, now_ms=now_ms),
+                                     "tape": tape_rows(capture, bases=bases, extra=extra, now_ms=now_ms)},
+                                    separators=(",", ":"))}

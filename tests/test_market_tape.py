@@ -33,11 +33,20 @@ def test_a_rate_is_no_dollar_and_the_change_says_its_sign_and_tone():
     assert top[0]["h"] == ui.asset_href("BTC")
 
 
+def test_a_capture_too_old_shows_no_banner_never_old_prices_as_current():
+    """Review of 2c3a3314: a stale capture's prices are not shown as current — no market, the place kept."""
+    cap, bases, facts = S.real()
+    got = ui.tape_rows(cap, bases=bases, extra=facts, now_ms=cap["t_ms"] + 3 * 3_600_000)
+    assert got["groups"] == [[], []]
+
+
 def test_every_page_holds_its_place_and_markets_writes_its_file():
     page = ui.shell("Portfolio", "Portfolio", "<p>x</p>", network="mainnet")
     assert page.index('<div class="top">') < page.index('id="oitape"') < page.index('<div class="page')
     assert 'id="oitape"' in S.page("several")
     cap, bases, facts = S.real()
     files = ui.pages([], capture=cap, now_ms=cap["t_ms"] + 60_000, bases=bases, extra=facts)
-    assert json.loads(files[ui.TAPE_FILE])["groups"][0][0]["c"] == "xyz:EUR"
-    assert "tape.json" in files[ui.SCRIPT_FILE] and ".tape .tl" in files[ui.STYLE_FILE]
+    #: IN THE MINUTE'S MARKET FILE EVERY PAGE MAY READ (search.json), no address of its own
+    assert json.loads(files[ui.SEARCH_FILE])["tape"]["groups"][0][0]["c"] == "xyz:EUR"
+    assert "tape.json" not in files and "tape.json" not in files[ui.SCRIPT_FILE]
+    assert ".tape .tl" in files[ui.STYLE_FILE]

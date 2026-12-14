@@ -1,10 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "b46a7d4401c138d5772760d6257b095aebbfe6983520f6aabeb6e9b57eaceb56",
-  "strategies-ideas": "7c34f5346bb4f5cd176d94e491fc67828106d57a7872b1a94189490368bb2a99",
-  "strategies-library": "ddbbf7411a504783a0f2e16fa83f1c17bae6cc22a2591bead827de3b0ecd1d5c",
-  "watchlist-profile": "fa74f7b3a2b9584d3e7fc246a6065b9000cdcf982f75ff1f253ed4bd371a7d4b"
+  "strategies-ideas-empty": "f7a17db0a1e7b3bc1c558fcfd663cb58a3ff81ba7443211e400cba9e2312d320",
+  "strategies-ideas": "5dbc8b221018c0d189c4a46232987572d88ecbcc52c3a5e6991e193ff34a7756",
+  "strategies-library": "d4aeed852b8ad2b85a94c84659be2195a7a6e550d63c98f30248b63b18d51fb8",
+  "watchlist-profile": "39200557b396d4fe984b049fcf4253d6483adcd8f705aaf171ad9ef97619e24d"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -278,5 +278,19 @@
   "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
   "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
+ },
+ "banner-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« Go, c'est bon, tu peux lancer le dev »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "framing 93-markets-levels, lot 4: the market banner on every page (bmad/design-direction-home-swing)",
+  "head": "9f566199de4887f66ea7374b139a4fda53306afe",
+  "status": "validated by Vincent, 2026-12-14"
  }
 }

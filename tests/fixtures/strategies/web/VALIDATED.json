@@ -1,12 +1,12 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "208a3f63d554b7815d67aa4206c7bce45ca2fd4f0e976c703de3982c421fda8b",
-  "rec-trade-page-conditions-roles": "de338aa65706152e51298542a18a05e5600b55def0d1ab04da7ed06942b566f4",
-  "rec-trade-page-conditions": "82a6d449d1c1f13d40f70d2995e6561c161898f438c3c5b224a057ab9adcfc94",
-  "rec-trade-page-thesis-exit": "209d385a754cc74c9a183f21a66ce38218e833c2c174262bd08e07d90885e7d8",
-  "rec-trade-page-time-exit": "87b69f80906c3772dd151850aa7361e620c498403ddd65361072446fcef0474b",
-  "rec-trade-page": "977ebb7d9c57f795ffc16d456801bee6877c94a4c78dbac8960ae9c853942e9d"
+  "rec-markets": "057e29d7a3c8166381b02ac0811bd72e963c5cc0fcba24c080f468ed2b34e7fa",
+  "rec-trade-page-conditions-roles": "79d310aa19e0abbc70221f88db7eb22b1e0f49e2b3073c245352c9c2cccdb9b3",
+  "rec-trade-page-conditions": "e2e90a2b7aa331a1fad536981056f3a43d101d8f9202c90ba04e147c312466c9",
+  "rec-trade-page-thesis-exit": "12099e2fd94ec6945f4e38cef417c1bdabf2ac54529e5a979446e5c630a404e8",
+  "rec-trade-page-time-exit": "24273c12b76118aa2bc784f148bcb77c19e120fa077ec16930a7a3f4c40d7350",
+  "rec-trade-page": "772a4647e885cbf432e9cb49982317414e078d193fbbc553d64404fd63408b8f"
  },
  "validated": {
   "by": "Vincent",
@@ -743,8 +743,24 @@
   "pages": [
    "rec-markets"
   ],
-  "from": "framing 93-markets-levels, lots 2b and 3; mock-ups v24 of bmad/design-direction-home-swing",
-  "head": "8afb04773764c0d685376e0258f9e1e29d7eb8e3",
+  "from": "framing 93-markets-levels, lots 2b and 3; mock-ups v24 of bmad/design-direction-home-swing; review of 5e3cd4fc",
+  "head": "27ed8f853b02610ddcd87cbd0160688082a4d141",
+  "status": "validated by Vincent, 2026-12-14"
+ },
+ "banner-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« Go, c'est bon, tu peux lancer le dev »",
+  "pages": [
+   "rec-markets",
+   "rec-trade-page",
+   "rec-trade-page-conditions",
+   "rec-trade-page-conditions-roles",
+   "rec-trade-page-thesis-exit",
+   "rec-trade-page-time-exit"
+  ],
+  "from": "framing 93-markets-levels, lot 4: the market banner on every page (bmad/design-direction-home-swing)",
+  "head": "9f566199de4887f66ea7374b139a4fda53306afe",
   "status": "validated by Vincent, 2026-12-14"
  }
 }

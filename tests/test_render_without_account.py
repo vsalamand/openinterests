@@ -50,5 +50,11 @@ def test_with_a_capture_written_its_markets_have_rows_opening_their_asset_pages(
     coins = sorted(capture["ctx"])
     html = files["markets/index.html"]
     html = html.decode() if isinstance(html, bytes) else html
-    #: ITS ROWS, EACH OPENING ITS ASSET'S PAGE (served by the desk at its request, `web_decide`, not a render's file)
-    assert coins and all(f"/asset/{c.lower()}/" in html for c in coins), coins
+    assert 'id="oitape"' in html and "Levels" in html
+    #: ITS ROWS, EACH OPENING ITS ASSET'S PAGE (served by the desk at its request, `web_decide`, not a render's file): the
+    #: minute's market file every page reads (Search, the banner); Markets opens on Levels (framing 93), whose columns
+    #: wait for the facts pass's levels, none on a fresh root
+    import json
+    rows = json.loads(files["search.json"])["rows"]
+    assert coins and sorted(r["c"] for r in rows) == coins
+    assert all(r["h"].endswith(f"asset/{r['c'].lower()}/") for r in rows), rows

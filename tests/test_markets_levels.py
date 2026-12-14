@@ -100,6 +100,15 @@ def test_levels_read_only_on_the_day_the_pass_counted_them():
     assert near(late) == 0
 
 
+def test_a_level_the_quarter_and_the_year_share_is_named_by_the_year():
+    """Product review of 7c42d97a: xyz:EUR's Q4 low is its 2026 low — « 2026 Low », as the mock-ups said."""
+    f = market("1.0880", "2", "1", quarter=("2", "1.0888"))
+    f["period_low"].update(year=D("1.0888"), year_prev=D("0.9"), quarter_prev=D("0.95"))
+    f["period_high"].update(year=D("2"), year_prev=D("2"), quarter_prev=D("2"))
+    f["atr"] = {"1D": D("0.01")}
+    assert columns.near_level(f, "qy", columns.period_words(T))["l"] == "2026 Low"
+
+
 def test_quarter_and_year_name_their_period():
     f = market("150", "100", "80", quarter=("152", "60"))
     got = columns.near_level(f, "qy", columns.period_words(T))

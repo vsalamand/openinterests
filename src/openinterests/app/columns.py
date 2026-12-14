@@ -342,7 +342,9 @@ def near_level(f: dict, group: str, words: dict, unread=()) -> "dict | None":
     if mark is None or not atr or atr <= 0 or any(p in unread for p in LEVEL_GROUPS[group]):
         return None
     best = None
-    for p in LEVEL_GROUPS[group]:
+    #: THE LONGER PERIOD NAMES A LEVEL THEY SHARE (product review of 7c42d97a: this year's low made this quarter read
+    #: « Q4 Low », the mock-ups « 2026 Low »): the group read from its longest, a tie kept by the first
+    for p in reversed(LEVEL_GROUPS[group]):
         for side, key in (("High", "period_high"), ("Low", "period_low")):
             edge = (f.get(key) or {}).get(p)
             if edge is not None and edge > 0 and (best is None or abs(mark - edge) < best[0]):

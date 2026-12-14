@@ -177,9 +177,12 @@ def test_the_market_banner_is_drawn_twice_and_scrolls_by_itself(browser, home_si
     s, base, _cookies = home_site
     p = _page(browser, base, width, s.now_ms())
     _home(p, base)
-    p.wait_for_function("document.querySelectorAll('#oitape .set').length === 2")
+    p.wait_for_function("document.querySelectorAll('#oitape .set').length >= 2")
     sets = p.locator("#oitape .set")
     assert sets.nth(1).get_attribute("aria-hidden") == "true"
+    #: THE COPIES OUT OF THE KEYBOARD'S WAY (review of 2c3a3314), the line's own links reachable
+    assert p.locator('#oitape .set[aria-hidden="true"] a:not([tabindex="-1"])').count() == 0
+    assert p.locator('#oitape .set:first-child a[tabindex="-1"]').count() == 0
     names = p.evaluate("[...document.querySelectorAll('#oitape .set:first-child a.it b')].map(b => b.textContent)")
     assert names[:2] == ["SP500", "BTC"] and len(names) == len(set(names)), names         # the references first
     assert p.locator("#oitape .set:first-child .tpx").first.is_visible() == (width == 1280)

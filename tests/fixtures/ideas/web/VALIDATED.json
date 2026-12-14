@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "ddbbf7411a504783a0f2e16fa83f1c17bae6cc22a2591bead827de3b0ecd1d5c",
-  "playbook-builder": "2593a5d7e59faa196fce0a53937da1dde4df35ba8a7ab40d358e4ad65208ff9f",
-  "playbook-fiche": "91ad24adcf22cc02b9e08061aadf48e5075e70d72dfa246e9153be3ac292a131",
-  "playbook-new": "5ce8f33d93614a8fce33485e0a0603fdc019c33349e1daa9ba58f6f6d607b948",
+  "library-list": "d4aeed852b8ad2b85a94c84659be2195a7a6e550d63c98f30248b63b18d51fb8",
+  "playbook-builder": "0998e622e6e19955fa9d71d9a9c937219d1d798830d1c43021bd8ebcf54832b1",
+  "playbook-fiche": "e89ee52f151ec987061b9e22113d24dea0c53ce5355ddb6d8328775890320fe0",
+  "playbook-new": "925cd617da6405c2a5820d219475ee67a960473b5ff44a51471d6d52bbe110ff",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -373,5 +373,19 @@
   "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
   "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
+ },
+ "banner-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« Go, c'est bon, tu peux lancer le dev »",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "framing 93-markets-levels, lot 4: the market banner on every page (bmad/design-direction-home-swing)",
+  "head": "9f566199de4887f66ea7374b139a4fda53306afe",
+  "status": "validated by Vincent, 2026-12-14"
  }
 }
