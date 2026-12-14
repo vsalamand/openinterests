@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "b31263edeef35d960f54863dbae06228ac0cf9faf854def68bf5a5e7f82c6ad5",
-  "journeys-wait-page-b": "e56edf600ad6882b4f9a58e0d2f737fbd4e39bb206b7c43f7be8ce93179e76ec",
-  "journeys-wait-page-c": "919af158bd04a48654f3c7448c1e78b65801fbea85cf21400cbf5a24496e9b9c"
+  "journeys-positions-orders": "a3140c0b4c45e778823c11259eb1271b4a59489fa2309d574a51d7fda3737c12",
+  "journeys-wait-page-b": "f9be044d9a4bbf92e2d01816d91e6910d834d133b36f9eee14d0a9b9e3cc9008",
+  "journeys-wait-page-c": "1319dc835fee240818d459c2ba83b7435aa98c79bbf7d720e3bb1489f080e6d1"
  },
  "validated": {
   "by": "Vincent",
@@ -327,5 +327,18 @@
   "from": "maquette c21-panneau-v3, openinterests-reviews 88-page-actif-decision",
   "head": "590b804d7e449d1bcbb68a2638e4f23203a40df6",
   "status": "validated by Vincent, 2026-12-08"
+ },
+ "banner-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« Go, c'est bon, tu peux lancer le dev »",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "framing 93-markets-levels, lot 4: the market banner on every page (bmad/design-direction-home-swing)",
+  "head": "9f566199de4887f66ea7374b139a4fda53306afe",
+  "status": "validated by Vincent, 2026-12-14"
  }
 }

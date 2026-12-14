@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "c8ac108cf8e7616b7ac7cacaaefff0bb6b73d95aa966bcdb107644ce1d443c81",
-  "asset-empty": "c8ac108cf8e7616b7ac7cacaaefff0bb6b73d95aa966bcdb107644ce1d443c81",
-  "asset-history": "fcee3514dd12e3b1b1d6b4533d68957af79bfb8a7ac0170419236dd166548906",
-  "asset-order-on-the-book": "4f7dd8a68c3bc70348e7830d3f2400fb1544624dfa0ffb9256654f3599a96707",
-  "asset-position": "7c19fcc0d57f9338c6119d153046305bc1d7e8481542b752c9bd3f48ef1e524e",
-  "asset-prepared": "c8ac108cf8e7616b7ac7cacaaefff0bb6b73d95aa966bcdb107644ce1d443c81",
-  "asset-signal-ready": "f3dedde1a1b876d6dbf5b7704f653dff55df723d50ca2bc8ba3123044a4adbc2",
-  "asset-signal-watching": "da8a96ef8bfdcbc74ab63a90ac793b74c0ecc420af35f221240703183e716836"
+  "asset-confirm": "0364dc5fd08748caa0f826dfa3de66fe93c9dad2ef85e64d371dd685fb28c72a",
+  "asset-empty": "0364dc5fd08748caa0f826dfa3de66fe93c9dad2ef85e64d371dd685fb28c72a",
+  "asset-history": "03e5a1e8a2835cd0b84174687c80e644f088d47c73ce93559a44fde767a25d89",
+  "asset-order-on-the-book": "a827074b8d9cb989833457f296730dbbd3bd62db510afe03df503083e951964e",
+  "asset-position": "bd2c7d4350260d04891543db3573e45b7a81a002af69af0802676e1fe3f43a3c",
+  "asset-prepared": "0364dc5fd08748caa0f826dfa3de66fe93c9dad2ef85e64d371dd685fb28c72a",
+  "asset-signal-ready": "e57ec57bb3067e378e67ab5b783e0fba943443d50dcd2495260630823f2f329a",
+  "asset-signal-watching": "663689798c78538b037af7879ddc0123454f3052511b83e80b83d01f72d5ab1a"
  },
  "validated": {
   "by": "Vincent",
@@ -982,5 +982,23 @@
   "from": "framing and mock-ups of openinterests-reviews 90-home-watchlist (lot 2: the star left of the logo, the watchlist kept in the account; on a phone « -USD » yields first, the ticker whole, reviews of 7c1d3e70 and bfdb43a3)",
   "head": "2b9861de",
   "status": "validated by Vincent, 2026-12-09"
+ },
+ "banner-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« Go, c'est bon, tu peux lancer le dev »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing 93-markets-levels, lot 4: the market banner on every page (bmad/design-direction-home-swing)",
+  "head": "9f566199de4887f66ea7374b139a4fda53306afe",
+  "status": "validated by Vincent, 2026-12-14"
  }
 }
