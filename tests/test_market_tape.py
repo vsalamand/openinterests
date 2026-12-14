@@ -33,6 +33,13 @@ def test_a_rate_is_no_dollar_and_the_change_says_its_sign_and_tone():
     assert top[0]["h"] == ui.asset_href("BTC")
 
 
+def test_a_capture_too_old_shows_no_banner_never_old_prices_as_current():
+    """Review of 2c3a3314: a stale capture's prices are not shown as current — no market, the place kept."""
+    cap, bases, facts = S.real()
+    got = ui.tape_rows(cap, bases=bases, extra=facts, now_ms=cap["t_ms"] + 3 * 3_600_000)
+    assert got["groups"] == [[], []]
+
+
 def test_every_page_holds_its_place_and_markets_writes_its_file():
     page = ui.shell("Portfolio", "Portfolio", "<p>x</p>", network="mainnet")
     assert page.index('<div class="top">') < page.index('id="oitape"') < page.index('<div class="page')

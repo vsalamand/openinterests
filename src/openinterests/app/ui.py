@@ -250,6 +250,8 @@ body.detail{padding-bottom:0}
    the way back, the button stays put (held, it would lie over the chart) */
 body.detail .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--oi-bg);padding-bottom:8px}
 body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:31;margin-top:-48px}
+/* THE MARKET BANNER BETWEEN THE BAR AND THE PAGE (framing 93, lot 4): the back button climbs over it into the bar, as before */
+body.detail .tape~.page>.backbtn,body.detail .tape~.page :not(.brow)>.backbtn{margin-top:-81px}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
 .sub .by{color:var(--oi-sub)}.sub .vol:not(:empty)+.by::before{content:" · "}
@@ -2336,7 +2338,7 @@ TAPE_CSS = """
 .tape.more .tl{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
 .tape.back .tl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px);mask-image:linear-gradient(90deg,transparent,#000 40px)}
 .tape.back.more .tl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
-.tape .tl.drag{cursor:grabbing;user-select:none}
+.tape .tl{cursor:grab}.tape .tl.drag{cursor:grabbing;user-select:none}
 @media (max-width:899px){.tape .tl{padding:0 16px}.tape .set,.tape .trk{gap:18px}.tape .tpx{display:none}}
 """
 #: THE BANNER'S SCRIPT: the minute's file read once, the line drawn twice (the second copy hidden from assistive
@@ -2345,12 +2347,16 @@ TAPE_CSS = """
 #: wheel scrolls the page; a price followed live (`[data-px]`), an FX rate never
 TAPE_JS = r"""(function(){var T=document.getElementById("oitape");if(!T||!window.fetch)return;
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
-function item(r){return '<a class="it" href="'+esc(r.h)+'"'+(r.fx?"":' data-net="main" data-coin="'+esc(r.c)+'"')+"><b>"+esc(r.n)+"</b>"
+function item(r,hid){return '<a class="it" href="'+esc(r.h)+'"'+(hid?' tabindex="-1"':"")+(r.fx?"":' data-net="main" data-coin="'+esc(r.c)+'"')+"><b>"+esc(r.n)+"</b>"
   +(r.x?'<span class="dex">'+esc(r.x)+"</span>":"")+'<span class="tpx"'+(r.fx?"":" data-px")+">"+esc(r.p)+'</span><em class="'+esc(r.t)+'">'+esc(r.d)+"</em></a>";}
 fetch("tape.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
   var gs=(j.groups||[]).filter(function(g){return g.length;});if(!gs.length)return;
-  var one='<span class="it per"><u>24h</u></span>'+gs.map(function(g){return g.map(item).join("");}).join('<i class="gsep" aria-hidden="true"></i>');
-  T.querySelector(".trk").innerHTML='<div class="set">'+one+'</div><div class="set" aria-hidden="true">'+one+"</div>";
+  function line(hid){return '<span class="it per"><u>24h</u></span>'+gs.map(function(g){return g.map(function(r){return item(r,hid);}).join("");})
+    .join('<i class="gsep" aria-hidden="true"></i>');}
+  var trk=T.querySelector(".trk"),tl=T.querySelector(".tl"),copy='<div class="set" aria-hidden="true">'+line(true)+"</div>";
+  trk.innerHTML='<div class="set">'+line(false)+"</div>"+copy;
+  //: A LINE SHORTER THAN THE SCREEN (a wide screen, a few markets): copies enough that the loop never stalls nor jumps
+  var w=trk.firstChild.offsetWidth+28,n=2;while(w>28&&n<8&&(n-1)*w<tl.clientWidth+w){trk.insertAdjacentHTML("beforeend",copy);n++;}
   if(window.oiLive)window.oiLive();run(T.querySelector(".tl"));}).catch(function(){});
 function run(b){var DRAG=false;
  function edge(){var m=b.scrollWidth-b.clientWidth;T.classList.toggle("more",b.scrollLeft<m-1);T.classList.toggle("back",b.scrollLeft>1);}
@@ -2359,7 +2365,7 @@ function run(b){var DRAG=false;
  b.addEventListener("dragstart",function(ev){ev.preventDefault();});
  var x0=null,s0=0;b.addEventListener("pointerdown",function(ev){if(ev.pointerType==="mouse"){x0=ev.clientX;s0=b.scrollLeft;DRAG=false;}});
  addEventListener("pointermove",function(ev){if(x0===null)return;var dx=ev.clientX-x0;if(Math.abs(dx)>4){DRAG=true;b.classList.add("drag");b.scrollLeft=s0-dx;}});
- addEventListener("pointerup",function(){x0=null;b.classList.remove("drag");});
+ addEventListener("pointerup",function(){x0=null;b.classList.remove("drag");setTimeout(function(){DRAG=false;},0);});
  b.addEventListener("click",function(ev){if(DRAG){ev.preventDefault();DRAG=false;}},true);
  edge();addEventListener("resize",edge);
  var one=b.querySelector(".set"),pos=0,last=0,hold=false,until=0;
@@ -2383,6 +2389,9 @@ def tape_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None) -
     one venue per underlying, a reference's underlying not twice; each its name, its dex, its price, its 24h change as
     Markets shows it (`columns.facts`); a market not read left out, never « 0 »."""
     from openinterests.app import columns
+    #: A CAPTURE TOO OLD SHOWS NO BANNER (review of 2c3a3314): its prices never shown as current, the place kept empty
+    if not capture or columns.is_stale(capture, now_ms):
+        return {"t_ms": (capture or {}).get("t_ms"), "groups": [[], []]}
     facts = columns.facts(capture, bases=bases, extra=extra, now_ms=now_ms)
 
     def row(coin):
