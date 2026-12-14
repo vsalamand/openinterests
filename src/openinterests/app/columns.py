@@ -75,14 +75,15 @@ RETIRED_VIEWS = ("explore", "pxoi", "mine")
 THEME_COLUMNS = 4
 #: A LEVEL COLUMN'S CONDITION (framing 93-markets-levels; Vincent, 2026-12-14: « previous day high and low, previous week
 #: high and low, previous months high and low […] previous quarter high and low, previous year high and low, current year,
-#: current quarter »; « l'ATR plutôt qu'une bande de 3 % »): the price within a share of the Daily ATR 14 of the nearest of
-#: its period's highs and lows (`markets_facts.period_levels_of`) — a quarter for yesterday's, half for the others,
-#: measured on the mock-ups' scene, 20 / 17 / 5 / 14 of the 41 markets from $20M of open interest
+#: current quarter »): the price within a percent of the nearest of its period's highs and lows
+#: (`markets_facts.period_levels_of`). ONE PERCENT, EVERY PERIOD (Vincent, 2026-12-14, validation-2c-5/DECISION-2C.md:
+#: « a mon avis on passe à 1% pluitot que 3,3% », then « oui »): half a Daily ATR kept xyz:NVDA at « 3.3% over Low », its
+#: ATR 7.4 % of its price; measured on Mainnet's 45 markets from $20M, 22 / 11 / 2 / 6 kept. A column may set its own,
+#: from `LEVEL_PCT_MIN` to `LEVEL_PCT_MAX`
 LEVEL_GROUPS = {"day": ("day",), "week": ("week",), "month": ("month",),
                 "qy": ("quarter", "quarter_prev", "year", "year_prev")}
 LEVEL_NAMES = {"day": "Previous day", "week": "Previous week", "month": "Previous month", "qy": "Quarter · Year"}
-LEVEL_ATR = {"day": "0.25", "week": "0.5", "month": "0.5", "qy": "0.5"}
-LEVEL_UNIT = "1D"
+LEVEL_PCT, LEVEL_PCT_MIN, LEVEL_PCT_MAX = "1", D("0.1"), D("10")
 #: A LEVEL COLUMN RANKS BY THE SIZE OF ITS MOVE, WHATEVER ITS SIGN (Vincent, 2026-12-14: the traders' « classement »):
 #: « largest » first, or « smallest »
 ORDERS = ("highest", "lowest", "largest", "smallest")
@@ -133,9 +134,9 @@ def _cond(metric: str, op: str, v, window: "str | None" = None) -> dict:
 _HOT = str((Decimal(_readings.FUNDING_HOT_RATE) * 100).quantize(Decimal("0.0001")))
 _PROPOSED = {
     #: LEVELS — WHERE IS PRICE AT A LEVEL, AND IS LEVERAGE MOVING THERE? Each period's column, the markets from $20M of
-    #: open interest within their share of the Daily ATR, the largest open interest move first (framing 93)
+    #: open interest within 1 % of its period's nearest high or low, the largest open interest move first (framing 93)
     "levels": tuple(_named(LEVEL_NAMES[g], "oi_change", "largest", _cond("oi", "at_least", "20M"), window="24h", level=g,
-                           atr=LEVEL_ATR[g]) for g in LEVEL_GROUPS),
+                           pct=LEVEL_PCT) for g in LEVEL_GROUPS),
     #: MOVERS (formerly Overview) — WHAT MOVED, AND WHERE IS THE ACTIVITY? Gainers and Losers, each its sign; the dollars
     #: traded; the product's « Heavy volume » answer (Rel. volume from 2×), its volume under it
     "movers": (_named("Gainers", "price_change", "highest", _cond("price_change", "above", 0)),
@@ -306,7 +307,7 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
                     for src, ms in (got.get("src") or {}).items()}
         #: THE TREND ON EACH UNIT, THE DATA TAB'S (`readings.trend`): « up », « down », « none », None when not read
         f["trend"] = {u: _readings.trend(f, u) for u in ("1D", "4h")}
-        #: EACH LEVEL GROUP'S NEAREST HIGH OR LOW (framing 93): its distance in Daily ATRs and its words; only from
+        #: EACH LEVEL GROUP'S NEAREST HIGH OR LOW (framing 93): its distance in percent and its words; only from
         #: periods counted on the capture's UTC day (review of 5e3cd4fc: between midnight and the pass at :20, last
         #: hour's « previous day » was the day before), a level the pass could not read leaving its group unknown
         t_cap = (capture or {}).get("t_ms")
@@ -333,13 +334,13 @@ def period_words(t_ms) -> dict:
 
 
 def near_level(f: dict, group: str, words: dict, unread=()) -> "dict | None":
-    """THE NEAREST OF A GROUP'S HIGHS AND LOWS TO THE PRICE: `{"x": distance in Daily ATRs, "n": « 1.8% under », "l":
-    « High »}`; None when the price, the Daily ATR or every level of the group is not read, or when one of its periods
-    is in `unread` (the facts pass's: a split inside it, its last candle not served yet) — the nearest of the others
-    could be the farther (review of 5e3cd4fc), never a market said far on part of its levels. A period the market was
-    not listed in has no level: the others judge."""
-    mark, atr = f.get("mark"), (f.get("atr") or {}).get(LEVEL_UNIT)
-    if mark is None or not atr or atr <= 0 or any(p in unread for p in LEVEL_GROUPS[group]):
+    """THE NEAREST OF A GROUP'S HIGHS AND LOWS TO THE PRICE: `{"x": distance in percent of the level, as shown, "n":
+    « 1.8% under », "l": « High »}`; None when the price or every level of the group is not read, or when one of its
+    periods is in `unread` (the facts pass's: a split inside it, its last candle not served yet) — the nearest of the
+    others could be the farther (review of 5e3cd4fc), never a market said far on part of its levels. A period the market
+    was not listed in has no level: the others judge. No ATR needed (Vincent, 2026-12-14: « on passe à 1% »)."""
+    mark = f.get("mark")
+    if mark is None or any(p in unread for p in LEVEL_GROUPS[group]):
         return None
     best = None
     #: THE LONGER PERIOD NAMES A LEVEL THEY SHARE (product review of 7c42d97a: this year's low made this quarter read
@@ -351,9 +352,10 @@ def near_level(f: dict, group: str, words: dict, unread=()) -> "dict | None":
                 best = (abs(mark - edge), (words.get(p) or "") + side, edge)
     if best is None:
         return None
-    gap, label, edge = best
+    _, label, edge = best
+    #: THE THRESHOLD JUDGES THE DISTANCE AS SHOWN (`as_shown`'s rule): « 1.0% over » is within 1 %
     dist = abs((mark - edge) / edge * 100).quantize(D("0.1"))
-    return {"x": gap / atr, "n": f"{dist}% {'over' if mark >= edge else 'under'}", "l": label}
+    return {"x": dist, "n": f"{dist}% {'over' if mark >= edge else 'under'}", "l": label}
 
 
 def late_at(capture) -> "int | None":
@@ -461,7 +463,7 @@ def status(f: dict, spec: dict, *, shown: bool = True) -> str:
     if spec.get("level"):
         #: NEAR ONE OF ITS PERIOD'S HIGHS AND LOWS (framing 93): not read is unknown
         got = (f.get("lvl") or {}).get(spec["level"])
-        held.append(None if got is None else got["x"] <= number(spec.get("atr") or LEVEL_ATR[spec["level"]]))
+        held.append(None if got is None else got["x"] <= number(spec.get("pct") or LEVEL_PCT))
     for metric, window, op, v in conditions_of(spec):
         #: AS SHOWN for Markets (`as_shown`); a strategy's own judge (`readings.judge`) reads the value itself
         x = as_shown(metric, value(f, metric, window), window) if shown else value(f, metric, window)
@@ -651,12 +653,15 @@ def clean_columns(doc) -> dict:
         #: A TREND COLUMN'S CONDITION (M2's Trend: « Uptrend · 1D »), any metric
         if c.get("trend") in TRENDS:
             col["trend"] = c["trend"]
-        #: A LEVEL COLUMN'S CONDITION (framing 93): its group and its share of the Daily ATR, a positive number
+        #: A LEVEL COLUMN'S CONDITION (framing 93): its group and its percent of the level, from 0.1 to 10, the comma a
+        #: point; A COLUMN SAVED WITH THE FORMER SHARE OF THE DAILY ATR (`atr`) is read at 1 %, the share dropped, never
+        #: refused (Vincent, 2026-12-14: « on passe à 1% »)
         if c.get("level") in LEVEL_GROUPS:
-            share = number(c.get("atr") or LEVEL_ATR[c["level"]])
-            if share is None or share <= 0:
-                raise ValueError("a level's share of the ATR is a positive number")
-            col["level"], col["atr"] = c["level"], str(c.get("atr") or LEVEL_ATR[c["level"]]).strip().replace(",", ".")
+            said = str(c.get("pct") or LEVEL_PCT).strip().replace(",", ".")
+            share = number(said)
+            if share is None or not LEVEL_PCT_MIN <= share <= LEVEL_PCT_MAX:
+                raise ValueError(f"a level's distance is {LEVEL_PCT_MIN}% to {LEVEL_PCT_MAX}%")
+            col["level"], col["pct"] = c["level"], said
         src = c.get("source")
         if src and src != METRICS[m]["source"]:
             if src not in METRICS[m]["sources"]:
@@ -1144,8 +1149,8 @@ def rule_text(spec: dict) -> "str | None":
 
 
 def level_rule(spec: dict) -> str:
-    """« Previous day within 0.25× ATR 1D »: a level column's condition in clear (framing 93)."""
-    return f'{LEVEL_NAMES[spec["level"]]} within {spec.get("atr") or LEVEL_ATR[spec["level"]]}× ATR {LEVEL_UNIT}'
+    """« Previous day within 1% »: a level column's condition in clear (framing 93)."""
+    return f'{LEVEL_NAMES[spec["level"]]} within {spec.get("pct") or LEVEL_PCT}%'
 
 
 def second(f: dict, spec: dict) -> "str | None":
@@ -1752,7 +1757,7 @@ function status(f,s){var held=conds(s).map(function(c){var x=sv(f,key(c[0],c[1])
   //: THE DAILY'S TREND (`columns.status`): not read is unknown, never « no trend »
   if(s.trend){var tr=(f.tr||{})[D.tunit];held.push(tr==null?null:tr===s.trend);}
   //: NEAR ONE OF ITS PERIOD'S HIGHS AND LOWS (`columns.status`, framing 93): not read is unknown
-  if(s.level){var lv=(f.lv||{})[s.level];held.push(lv==null?null:lv.x<=num(s.atr||D.latr[s.level]));}
+  if(s.level){var lv=(f.lv||{})[s.level];held.push(lv==null?null:lv.x<=num(s.pct||D.lpct));}
   if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
 //: THE SCOPE FIRST (global filters, lot L1): the universe every column ranks, as `columns.admit` judges it
 //: a criterion on the scope's timeframe; Funding's unit its own
@@ -1839,7 +1844,7 @@ function ctext(c){var m=c.metric,said=c.op==="between"?amount(m,c.v[0])+"–"+am
   if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")+" "+said;return M[m].name+(w?" "+w:"")+" "+said;}
 function lname(g){for(var i=0;i<D.lgroups.length;i++)if(D.lgroups[i][0]===g)return D.lgroups[i][1];return g;}
 function rule(s){if(s.reading)return D.rfacts[s.reading];var p=((s.type||"All")!=="All"?[s.type]:[]).concat(s.trend?[D.tw[D.tunit][s.trend]]:[])
-  .concat(s.level?[lname(s.level)+" within "+(s.atr||D.latr[s.level])+"× ATR "+D.lunit]:[])
+  .concat(s.level?[lname(s.level)+" within "+(s.pct||D.lpct)+"%"]:[])
   .concat((s.where||[]).map(ctext));if(!p.length)return null;
   return p.join(" · ");}
 function second(f,s){var w=s.where||[];for(var i=0;i<w.length;i++){var c=w[i];if(c.metric!==s.metric){var t=f.t[key(c.metric,c.window)];
@@ -2146,11 +2151,11 @@ function condRow(c){return '<div class="cond"><div class="cl1">'+condSelect(c.me
 function trendRow(t){return '<div class="cond"><div class="cl1">'+condSelect("__trend")
    +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'
    +selectOf("ctr",[["up","Uptrend"],["down","Downtrend"]],t)+"</div></div>";}
-//: A LEVEL COLUMN'S CONDITION (framing 93, `columns.status`): its period, then « Within 0.25 × ATR 1D »
+//: A LEVEL COLUMN'S CONDITION (framing 93, `columns.status`): its period, then « Within 1 % » (Vincent, 2026-12-14)
 function levelRow(s){return '<div class="cond"><div class="cl1">'+condSelect("__level")
    +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'+selectOf("clv",D.lgroups,s.level)
-   +'</div><div class="cl2 clw"><span>Within</span><input class="pv lat" inputmode="decimal" value="'+esc(s.atr||D.latr[s.level])
-   +'"><span>× ATR '+esc(D.lunit)+"</span></div></div>";}
+   +'</div><div class="cl2 clw"><span>Within</span><input class="pv lat" inputmode="decimal" value="'+esc(s.pct||D.lpct)
+   +'"><span>%</span></div></div>';}
 function typeRow(t){return '<div class="cond"><div class="cl1">'+condSelect("__type")
    +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'
    +selectOf("ct",D.types.slice(1).map(function(x){return [x,x];}),t)+"</div></div>";}
@@ -2170,7 +2175,7 @@ function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i
     where.push({metric:cm,op:co?co.value:"at_least",v:v});});
     if(ty)s.type=ty;else if(s.metric==="oi")s.type="All";else delete s.type;
     if(tr)s.trend=tr;else delete s.trend;
-    if(lv){s.level=lv;s.atr=num(la)>0?la:D.latr[lv];}else{delete s.level;delete s.atr;}
+    delete s.atr;if(lv){s.level=lv;s.pct=num(la)>0?la:D.lpct;}else{delete s.level;delete s.pct;}
     var nm=p.querySelector(".pname");if(nm)s.name=nm.value;}
   //: WHAT RANKS IT NOW, FIRST (framing 93, lot 2c): its measure and its period (« Open interest % · 24h »), a reading's name
   function now(){if(s.reading)return s.reading;var w=s.metric==="funding"?(s.window||"%/yr"):effective(s).window;
@@ -2205,22 +2210,22 @@ function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i
     //: A READING CHOSEN KEEPS WHAT A MEASURE CHOSEN KEEPS (framing 93, lot 2c, ergonomics review of fb9353ca): the level and
     //: its share, the column's conditions after the reading's, the column's own name. A reading carries no level nor other
     //: condition (`columns._same_reading`): with them the column ranks as the reading and is no longer it
-    var rc=t.closest("[data-r]");if(rc){read();var kl=s.level,ka=s.atr,kn=s.reading?null:s.name,kw=where;
+    var rc=t.closest("[data-r]");if(rc){read();var kl=s.level,kp=s.pct,kn=s.reading?null:s.name,kw=where;
       s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=(s.where||[]).slice();var n0=where.length;
       kw.forEach(function(c){if(where.length<D.max[1]&&!where.some(function(o){return o.metric===c.metric&&o.op===c.op
         &&JSON.stringify(o.v)===JSON.stringify(c.v);}))where.push(c);});
-      if(kl){s.level=kl;s.atr=ka;}if(kn&&(kl||where.length>n0))s.name=kn;paint();return;}
+      if(kl){s.level=kl;s.pct=kp;}if(kn&&(kl||where.length>n0))s.name=kn;paint();return;}
     var m=t.closest("[data-m]");if(m){read();if(s.reading||s.metric!==m.dataset.m){if(s.reading)delete s.name;
       //: A LEVEL KEPT ACROSS A CHANGE OF MEASURE (framing 93): the condition is the column's, the measure ranks it
-      var kl=s.level,ka=s.atr;s={metric:m.dataset.m,order:kl?"largest":"highest",name:s.name};if(!s.name)delete s.name;
-      if(kl){s.level=kl;s.atr=ka;}
+      var kl=s.level,kp=s.pct;s={metric:m.dataset.m,order:kl?"largest":"highest",name:s.name};if(!s.name)delete s.name;
+      if(kl){s.level=kl;s.pct=kp;}
       var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];}paint();return;}
     //: A NEW CONDITION ON ITS OWN MEASURE FIRST (what the header's funnel offered), any other a choice away
     if(t.closest(".padd")){read();where.push({metric:s.metric,window:s.window,op:"at_least",v:[""]});paint();return;}
     //: × on « Asset type » removes the type; on a condition, that condition (the type's row not counted)
     var x=t.closest(".cx");if(x){read();if(x.closest(".cond").querySelector(".ct")){if(s.metric==="oi")s.type="All";else delete s.type;}
       else if(x.closest(".cond").querySelector(".ctr"))delete s.trend;
-      else if(x.closest(".cond").querySelector(".clv")){delete s.level;delete s.atr;}
+      else if(x.closest(".cond").querySelector(".clv")){delete s.level;delete s.pct;}
       else where.splice(Array.prototype.indexOf.call(p.querySelectorAll(".cond:not(:has(.ct)):not(:has(.ctr)):not(:has(.clv)) .cx"),x),1);paint();return;}
     if(t.closest(".pno"))return close();
     if(t.closest(".pdel")){n=copy();n.columns.splice(i,1);n.phone=Math.min(n.phone,n.columns.length-1);return save(n,p.querySelector(".psay"));}
@@ -2345,7 +2350,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                                                   for u, x in TREND_WORDS.items()},
                       "pair": PAIR, "flows": list(FLOWS), "venue": VENUE_OF, "lw": LEVEL_WORD,
                       #: THE LEVELS THEME (framing 93): its groups' names, their shares by default, the orders' words
-                      "lgroups": [[g, n] for g, n in LEVEL_NAMES.items()], "latr": LEVEL_ATR, "lunit": LEVEL_UNIT,
+                      "lgroups": [[g, n] for g, n in LEVEL_NAMES.items()], "lpct": LEVEL_PCT,
                       "ordw": ORDER_WORDS, "flip": FLIP, "first": FIRST_VIEW, "renamed": RENAMED_VIEWS,
                       "qof": {m: _readings.QUESTION_OF.get(m) for m in FLOWS},
                       "sfloor": float(_readings.spot_floor()), "pressure": _readings.PRESSURE, "floor": FLOOR,

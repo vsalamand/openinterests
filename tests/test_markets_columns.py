@@ -177,7 +177,7 @@ def test_the_header_s_funnel_opens_the_column_s_conditions_the_same_on_every_col
     plain = columns.column({}, dict(columns.DEFAULT[1]), states={}, hrefs={})
     assert want in plain and 'data-act="filter"' not in plain
     for cond in ({"where": [{"metric": "price_change", "op": "above", "v": ["0"], "window": "24h"}]}, {"trend": "up"},
-                 {"type": "Crypto"}, {"level": "day", "atr": "0.25"}):
+                 {"type": "Crypto"}, {"level": "day", "pct": "1"}):
         held = columns.column({}, dict(columns.DEFAULT[1], **cond), states={}, hrefs={})
         assert want in held, cond
     assert ('<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions">\'+FUN+' in columns.SCRIPT
@@ -192,15 +192,15 @@ def test_a_reading_given_a_level_keeps_it_and_its_conditions_and_is_no_longer_th
     reading = columns.clean_columns({"columns": [columns._rc("Heavy volume")]})["columns"][0]
     oi = {"metric": "oi", "op": "at_least", "v": ["20M"]}
     for name, kept in (("Previous day", None), ("Heavy volume", None), ("Near the day, heavy", "Near the day, heavy")):
-        col = columns.clean_columns({"columns": [dict(reading, level="day", atr="0.25", name=name,
+        col = columns.clean_columns({"columns": [dict(reading, level="day", pct="0.5", name=name,
                                                       where=reading["where"] + [oi])]})["columns"][0]
-        assert "reading" not in col and col["metric"] == "volume_x" and (col["level"], col["atr"]) == ("day", "0.25")
+        assert "reading" not in col and col["metric"] == "volume_x" and (col["level"], col["pct"]) == ("day", "0.5")
         assert col["where"] == reading["where"] + [oi] and col.get("name") == kept, name
     #: THE MENU'S RULE, THE SAME FOR A READING AND A MEASURE: the level and its share kept, the column's conditions after
     #: the reading's, the column's own name; a level makes the column no longer the reading on Save
     menu = columns.SCRIPT.split("function menu(", 1)[1].split("\nB.addEventListener", 1)[0]
     pick = menu.split('var rc=t.closest("[data-r]")', 1)[1].split("paint();return;}", 1)[0]
-    assert "if(kl){s.level=kl;s.atr=ka;}" in pick and "kw.forEach(" in pick and "s.name=kn" in pick
+    assert "if(kl){s.level=kl;s.pct=kp;}" in pick and "kw.forEach(" in pick and "s.name=kn" in pick
     assert "||s.trend||s.level||" in menu
 
 
