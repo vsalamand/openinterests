@@ -3211,7 +3211,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 /* AT 1 280 × 680 THE CHART TAKES THE FRAME'S HEIGHT (« donner plus de hauteur, plus de place au chart »): 488 px, the
    tabs under it reached by scrolling, the column scrolling alone */
 @media (min-width:1180px) and (max-height:759px){
- .tri .chartbox{height:max(280px,calc(100vh - 225px))}
+ .tri .chartbox{height:max(280px,calc(100vh - 192px))}
  .tri .dh.pf{padding:6px 0}
 }
 """ + market_data.CSS
