@@ -160,6 +160,29 @@ def test_on_a_phone_one_pane_at_a_time_the_last_opened_replacing_it_the_header_i
     srv.server.shutdown()
 
 
+#: THE CHART'S ROWS, TOP TO BOTTOM AS DRAWN: the price pane, the time axis, the RSI's pane — each [top, bottom]
+ROWS = """() => {var c=document.getElementById('oichart').oiChart, t=document.querySelector('#oichart table'),
+    r=function(e){var b=e.getBoundingClientRect();return [Math.round(b.top), Math.round(b.bottom)]};
+    return [r(c.panes()[0].getHTMLElement()), r(t.lastElementChild), r(c.panes()[1].getHTMLElement())]}"""
+
+
+def test_with_a_pane_open_the_dates_sit_right_under_the_price(tmp_path, sdk_types, browser):
+    """Framing 92's open defect, asked again by Vincent on 2026-12-14 (« quand je suis tout en haut de la page […] je ne
+    vois plus les dates qu'il faudrait coller sous le chart de prix »): with an RSI pane open, the chart's one time axis
+    is drawn right under the price pane, above the pane, at 1,280 px and on a phone; nothing under the last pane."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    for width, height in ((1280, 900), (400, 844)):
+        p, errors = _open(browser, srv, s.now_ms(), width, height, init="localStorage.setItem('oi.ind3','{\"rsi\":1}');")
+        p.wait_for_function(f"() => {C}.panes().length === 2 && {C}.panes()[1].getHeight() >= 80", timeout=5_000)
+        p.wait_for_timeout(300)
+        price, axis, rsi = p.evaluate(ROWS)
+        assert axis[1] - axis[0] >= 20 and price[1] <= axis[0] + 1 and axis[1] <= rsi[0] + 1, (width, price, axis, rsi)
+        assert not errors, errors
+        p.close()
+    srv.server.shutdown()
+
+
 def _checked(p) -> list:
     """What the Indicators menu checks, as it opens."""
     p.click(".indb")

@@ -500,6 +500,8 @@ function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phon
   c.oiP5Hx = term && n ? Math.max(oiP5H(n), Math.floor((Math.max(el.oiH0, tall) - tall + add) / n)) : 0;
   el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? Math.max(term ? el.oiH0 : 0, tall) + "px" : "";
   if (page) page.classList.toggle("oipg", !ph && n > 0);
+  //: THE DATES UNDER THE PRICE, ABOVE THE FIRST PANE, while one is open (Vincent, 2026-12-14; the asset page's `.oiax`)
+  el.classList.toggle("oiax", n > 0);
   //: AND AGAIN AT EACH SIZE THE CHART TAKES (the library spreads a new height over every pane): the panes keep theirs
   if (!c.oiPRO && window.ResizeObserver) { c.oiPRO = new ResizeObserver(function () { requestAnimationFrame(function () { oiP5Hp(c); }); });
     c.oiPRO.observe(el); }
