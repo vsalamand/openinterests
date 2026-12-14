@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "c5bd2a5baeff547cc8e709bb9ea3cee19b60ac04d4ff04e0cf5923751dfa0f3a",
+  "rec-markets": "4163af1e0adc74696c4a9a5fe9feeed392d42b347a13c385fe74f0bff3bec492",
   "rec-trade-page-conditions-roles": "79d310aa19e0abbc70221f88db7eb22b1e0f49e2b3073c245352c9c2cccdb9b3",
   "rec-trade-page-conditions": "e2e90a2b7aa331a1fad536981056f3a43d101d8f9202c90ba04e147c312466c9",
   "rec-trade-page-thesis-exit": "12099e2fd94ec6945f4e38cef417c1bdabf2ac54529e5a979446e5c630a404e8",
@@ -772,6 +772,17 @@
   ],
   "from": "framing 93-markets-levels, lot 5: usage counted per account (bmad/design-direction-home-swing)",
   "head": "cfc7df3bbef9d5f71c9f81188f29ee5386087827",
+  "status": "validated by Vincent, 2026-12-14"
+ },
+ "levels-1pct-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« ok pour la colonne »",
+  "pages": [
+   "rec-markets"
+  ],
+  "from": "framing 93 (openinterests-reviews/93-markets-levels/validation-2c-5/DECISION-2C.md): the repaired column menu and every Levels column within 1 % of its level, the row in percent; the review's fixes of 817a2ece in the menu's script",
+  "head": "8951fcc9b4888214e67df61d6fc33fb6fb15f2f8",
   "status": "validated by Vincent, 2026-12-14"
  }
 }

@@ -1,6 +1,7 @@
 """MARKETS' LEVELS THEME (framing 93-markets-levels, lot 2b; mock-ups v24 of bmad/design-direction-home-swing, Vincent
-2026-12-14: « Go, c'est bon, tu peux lancer le dev »): a market within its share of the Daily ATR of one of its period's
-highs and lows, from $20M of open interest, the largest open interest move first, whatever its sign."""
+2026-12-14: « Go, c'est bon, tu peux lancer le dev »): a market within 1 % of one of its period's highs and lows (Vincent,
+2026-12-14, validation-2c-5/DECISION-2C.md: « on passe à 1% », « oui »), from $20M of open interest, the largest open
+interest move first, whatever its sign."""
 from __future__ import annotations
 
 from decimal import Decimal as D
@@ -11,11 +12,13 @@ from openinterests.app import columns, markets_filters
 T = 1_765_713_600_000 + 365 * 86_400_000 - 86_400_000 + 12 * 3_600_000
 
 
-def market(mark, high, low, *, atr="10", oi="50000000", move="5", quarter=None):
-    f = {"mark": D(mark), "oi": D(oi), "atr": {"1D": D(atr)}, "oi_change": {"24h": D(move)},
+def market(mark, high, low, *, atr="10", oi="50000000", move="5", quarter=None, week=None):
+    f = {"mark": D(mark), "oi": D(oi), "atr": {"1D": D(atr)} if atr else {}, "oi_change": {"24h": D(move)},
          "price_change": {"24h": D("-1.2")}, "volume_usd": {"24h": D("10000000")},
-         "period_high": {"day": D(high), **({"quarter": D(quarter[0])} if quarter else {})},
-         "period_low": {"day": D(low), **({"quarter": D(quarter[1])} if quarter else {})}, "type": "Crypto"}
+         "period_high": {"day": D(high), **({"quarter": D(quarter[0])} if quarter else {}),
+                         **({"week": D(week[0])} if week else {})},
+         "period_low": {"day": D(low), **({"quarter": D(quarter[1])} if quarter else {}),
+                        **({"week": D(week[1])} if week else {})}, "type": "Crypto"}
     words = columns.period_words(T)
     f["lvl"] = {g: columns.near_level(f, g, words) for g in columns.LEVEL_GROUPS}
     return f
@@ -29,7 +32,10 @@ def test_markets_opens_on_levels_its_four_periods_then_movers():
     assert columns.default()["view"] == "levels"
     assert [c["name"] for c in columns.PROPOSED["levels"]] == ["Previous day", "Previous week", "Previous month",
                                                                "Quarter · Year"]
-    assert [c["atr"] for c in columns.PROPOSED["levels"]] == ["0.25", "0.5", "0.5", "0.5"]
+    #: EVERY COLUMN WITHIN 1 % (Vincent, 2026-12-14: « on passe à 1% »), the day's included; no share of the ATR left
+    assert [c["pct"] for c in columns.PROPOSED["levels"]] == ["1"] * 4
+    assert not any("atr" in c for c in columns.PROPOSED["levels"])
+    assert [columns.rule_text(c) for c in columns.PROPOSED["levels"]][0].startswith("Previous day within 1%")
 
 
 def test_a_profile_that_kept_overview_opens_movers_with_its_columns():
@@ -38,22 +44,37 @@ def test_a_profile_that_kept_overview_opens_movers_with_its_columns():
     assert got["view"] == "movers" and got["custom"]["movers"]["columns"][0]["name"] == "Mine"
 
 
-def test_within_a_quarter_atr_of_yesterday_in_a_third_out():
-    near = market("102", "100", "80")     # 2 from the high, ATR 10: 0.2 ATR
-    far = market("103", "100", "80")      # 0.3 ATR
+def test_within_one_percent_of_the_week_s_low_in_beyond_out_whatever_its_atr():
+    """Vincent's question on Mainnet (2026-12-14): xyz:NVDA first in Previous week at « 3.3% over Low », within half its
+    ATR 1D (7.4 % of its price) — « on passe à 1% »: 0.9 % from the week's low is in, 1.1 % is not, whatever the ATR."""
+    week = columns.PROPOSED["levels"][1]
+    near = market("100.9", "200", "50", atr="0.01", week=("120", "100"))     # 0.9 % over the low, a tiny ATR
+    far = market("101.1", "200", "50", atr="50", week=("120", "100"))        # 1.1 %, a huge ATR
+    nvda = market("126.11", "200", "50", atr="9.40", week=("140", "122.04"))  # 3.3 % over, ½ ATR 1D would keep it
+    assert columns.near_level(near, "week", {})["n"] == "0.9% over"
+    assert columns.status(near, week) == "in"
+    assert columns.status(far, week) == "failed" and columns.status(nvda, week) == "failed"
+    assert columns.near_level(nvda, "week", {})["n"] == "3.3% over"
+
+
+def test_within_one_percent_of_yesterday_s_high_in_two_out():
+    near = market("101", "100", "80")     # 1.0 % over the high
+    far = market("102", "100", "80")      # 2.0 %
     assert columns.status(near, DAY) == "in"
     assert columns.status(far, DAY) == "failed"
 
 
 def test_under_20m_of_open_interest_never_in():
-    assert columns.status(market("102", "100", "80", oi="19000000"), DAY) == "failed"
+    assert columns.status(market("101", "100", "80", oi="19000000"), DAY) == "failed"
 
 
-def test_an_unread_level_or_atr_is_unknown_never_far():
-    f = market("102", "100", "80")
+def test_an_unread_level_is_unknown_never_far_an_unread_atr_never_matters():
+    f = market("101", "100", "80")
     f["lvl"]["day"] = None
     assert columns.status(f, DAY) == "unknown"
-    assert columns.near_level({"mark": D(1), "atr": {}}, "day", {}) is None
+    assert columns.near_level({"mark": D(1)}, "day", {}) is None
+    #: THE PERCENT NEEDS ONLY THE PRICE AND THE LEVEL: a market whose ATR is not read is judged as any
+    assert columns.status(market("100.5", "100", "80", atr=None), DAY) == "in"
 
 
 def test_the_largest_move_first_whatever_its_sign():
@@ -115,10 +136,10 @@ def test_quarter_and_year_name_their_period():
     assert got["l"] == "Q4 High" and got["n"] == "1.3% under"
 
 
-def test_the_column_says_its_measure_and_period_its_filter_lit_its_order():
+def test_the_column_says_its_measure_and_period_its_editor_its_order():
     html = columns.column({"A": market("101", "100", "80")}, DAY, states={}, hrefs={}, scope={"tf": "4h"})
     assert '<div class="cdsc">Open interest % · 4h</div>' in html
-    assert 'class="cbtn on" data-act="filter"' in html and 'aria-label="Largest move first"' in html
+    assert 'class="cbtn" data-act="edit" aria-label="Column conditions"' in html and 'aria-label="Largest move first"' in html
 
 
 def test_the_asset_type_chip_says_all_markets():
@@ -126,17 +147,26 @@ def test_the_asset_type_chip_says_all_markets():
     assert 'return !t.length?"All markets"' in markets_filters.SCRIPT
 
 
-def test_a_level_share_kept_and_a_wrong_one_refused():
-    got = columns.clean_columns({"columns": [dict(DAY, atr="0.4")]})["columns"][0]
-    assert got["level"] == "day" and got["atr"] == "0.4" and got["order"] == "largest"
-    #: A COMMA TYPED ON A FRENCH PHONE (review of 5e3cd4fc): one share for the server and the script, never 3 ATRs
-    assert columns.clean_columns({"columns": [dict(DAY, atr="0,3")]})["columns"][0]["atr"] == "0.3"
-    assert 'la=ca?ca.value.trim().replace(",","."):""' in columns.SCRIPT
-    try:
-        columns.clean_columns({"columns": [dict(DAY, atr="-1")]})
-    except ValueError:
-        return
-    raise AssertionError("a negative share was kept")
+def test_a_level_percent_kept_from_a_tenth_to_ten_a_former_atr_share_read_as_one_percent():
+    clean = lambda **k: columns.clean_columns({"columns": [dict({x: y for x, y in DAY.items() if x != "pct"}, **k)]})[
+        "columns"][0]
+    got = clean(pct="0.5")
+    assert got["level"] == "day" and got["pct"] == "0.5" and got["order"] == "largest"
+    assert clean(pct="0.1")["pct"] == "0.1" and clean(pct="10")["pct"] == "10" and clean()["pct"] == "1"
+    #: A COMMA TYPED ON A FRENCH PHONE (review of 5e3cd4fc): one value for the server and the script
+    assert clean(pct="0,3")["pct"] == "0.3"
+    #: A « % » TYPED IS NOT KEPT (review of 817a2ece: « within 1.5%% », and « 1% » no longer the theme's own column)
+    assert clean(pct="1.5%")["pct"] == "1.5" and clean(pct="1 %")["pct"] == "1"
+    assert 'la=ca?ca.value.trim().replace(",",".").replace(/\\s*%$/,""):""' in columns.SCRIPT
+    #: A COLUMN SAVED WITH THE FORMER SHARE OF THE ATR: read as 1 %, the share dropped, never refused
+    old = clean(atr="0.25")
+    assert old["pct"] == "1" and "atr" not in old
+    for wrong in ("-1", "0", "0.05", "11", "abc"):
+        try:
+            clean(pct=wrong)
+        except ValueError:
+            continue
+        raise AssertionError(f"a percent {wrong!r} was kept")
 
 
 def test_the_home_keeps_the_four_tiles_without_the_chart():
@@ -147,8 +177,9 @@ def test_the_home_keeps_the_four_tiles_without_the_chart():
 
 def test_the_home_snapshot_opens_on_levels_its_card_says_the_level_and_the_move():
     from openinterests.app import home_page
-    table = {"BTC": market("98.2", "100", "80", move="-20.4")}
+    #: THE HOME'S CARD BY THE COLUMN'S OWN RULE, WITHIN 1 %: 0.8 % under the high in, 1.8 % out
+    table = {"BTC": market("99.2", "100", "80", move="-20.4"), "ETH": market("98.2", "100", "80", move="-30")}
     html = home_page.cards(table, columns.default(), cats=True)
     assert html.index('data-view="levels"') < html.index('data-view="movers"') < html.index('data-view="trend"')
-    assert '<span class="nw">1.8% under</span> <span class="sd">High</span>' in html
+    assert '<span class="nw">0.8% under</span> <span class="sd">High</span>' in html and "1.8% under" not in html
     assert '<em class="lvo neg">OI −20.4%</em>' in html

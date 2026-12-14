@@ -188,6 +188,13 @@ def test_the_market_banner_is_drawn_twice_and_scrolls_by_itself(browser, home_si
     assert p.locator("#oitape .set:first-child .tpx").first.is_visible() == (width == 1280)
     start = p.evaluate("document.querySelector('#oitape .tl').scrollLeft")
     p.wait_for_function(f"document.querySelector('#oitape .tl').scrollLeft > {start} + 8")
+    #: ONE LINE FROM PAGE TO PAGE (Vincent, 2026-12-14: « c'est possible de la voir en continu d'une page à l'autre,
+    #: puisque là, elle se reset à chaque fois que je change de page »): the next page goes on from where this one left
+    p.wait_for_function("document.querySelector('#oitape .tl').scrollLeft > 40")
+    left = p.evaluate("document.querySelector('#oitape .tl').scrollLeft")
+    p.reload()
+    p.wait_for_function("document.querySelectorAll('#oitape .set').length >= 2")
+    assert p.evaluate("document.querySelector('#oitape .tl').scrollLeft") >= left - 2
 
 
 def test_a_visitor_sees_no_watchlist_and_the_product_s_setting(browser, home_site):

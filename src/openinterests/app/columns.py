@@ -75,14 +75,15 @@ RETIRED_VIEWS = ("explore", "pxoi", "mine")
 THEME_COLUMNS = 4
 #: A LEVEL COLUMN'S CONDITION (framing 93-markets-levels; Vincent, 2026-12-14: « previous day high and low, previous week
 #: high and low, previous months high and low […] previous quarter high and low, previous year high and low, current year,
-#: current quarter »; « l'ATR plutôt qu'une bande de 3 % »): the price within a share of the Daily ATR 14 of the nearest of
-#: its period's highs and lows (`markets_facts.period_levels_of`) — a quarter for yesterday's, half for the others,
-#: measured on the mock-ups' scene, 20 / 17 / 5 / 14 of the 41 markets from $20M of open interest
+#: current quarter »): the price within a percent of the nearest of its period's highs and lows
+#: (`markets_facts.period_levels_of`). ONE PERCENT, EVERY PERIOD (Vincent, 2026-12-14, validation-2c-5/DECISION-2C.md:
+#: « a mon avis on passe à 1% pluitot que 3,3% », then « oui »): half a Daily ATR kept xyz:NVDA at « 3.3% over Low », its
+#: ATR 7.4 % of its price; measured on Mainnet's 45 markets from $20M, 22 / 11 / 2 / 6 kept. A column may set its own,
+#: from `LEVEL_PCT_MIN` to `LEVEL_PCT_MAX`
 LEVEL_GROUPS = {"day": ("day",), "week": ("week",), "month": ("month",),
                 "qy": ("quarter", "quarter_prev", "year", "year_prev")}
 LEVEL_NAMES = {"day": "Previous day", "week": "Previous week", "month": "Previous month", "qy": "Quarter · Year"}
-LEVEL_ATR = {"day": "0.25", "week": "0.5", "month": "0.5", "qy": "0.5"}
-LEVEL_UNIT = "1D"
+LEVEL_PCT, LEVEL_PCT_MIN, LEVEL_PCT_MAX = "1", D("0.1"), D("10")
 #: A LEVEL COLUMN RANKS BY THE SIZE OF ITS MOVE, WHATEVER ITS SIGN (Vincent, 2026-12-14: the traders' « classement »):
 #: « largest » first, or « smallest »
 ORDERS = ("highest", "lowest", "largest", "smallest")
@@ -133,9 +134,9 @@ def _cond(metric: str, op: str, v, window: "str | None" = None) -> dict:
 _HOT = str((Decimal(_readings.FUNDING_HOT_RATE) * 100).quantize(Decimal("0.0001")))
 _PROPOSED = {
     #: LEVELS — WHERE IS PRICE AT A LEVEL, AND IS LEVERAGE MOVING THERE? Each period's column, the markets from $20M of
-    #: open interest within their share of the Daily ATR, the largest open interest move first (framing 93)
+    #: open interest within 1 % of its period's nearest high or low, the largest open interest move first (framing 93)
     "levels": tuple(_named(LEVEL_NAMES[g], "oi_change", "largest", _cond("oi", "at_least", "20M"), window="24h", level=g,
-                           atr=LEVEL_ATR[g]) for g in LEVEL_GROUPS),
+                           pct=LEVEL_PCT) for g in LEVEL_GROUPS),
     #: MOVERS (formerly Overview) — WHAT MOVED, AND WHERE IS THE ACTIVITY? Gainers and Losers, each its sign; the dollars
     #: traded; the product's « Heavy volume » answer (Rel. volume from 2×), its volume under it
     "movers": (_named("Gainers", "price_change", "highest", _cond("price_change", "above", 0)),
@@ -306,7 +307,7 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
                     for src, ms in (got.get("src") or {}).items()}
         #: THE TREND ON EACH UNIT, THE DATA TAB'S (`readings.trend`): « up », « down », « none », None when not read
         f["trend"] = {u: _readings.trend(f, u) for u in ("1D", "4h")}
-        #: EACH LEVEL GROUP'S NEAREST HIGH OR LOW (framing 93): its distance in Daily ATRs and its words; only from
+        #: EACH LEVEL GROUP'S NEAREST HIGH OR LOW (framing 93): its distance in percent and its words; only from
         #: periods counted on the capture's UTC day (review of 5e3cd4fc: between midnight and the pass at :20, last
         #: hour's « previous day » was the day before), a level the pass could not read leaving its group unknown
         t_cap = (capture or {}).get("t_ms")
@@ -333,13 +334,13 @@ def period_words(t_ms) -> dict:
 
 
 def near_level(f: dict, group: str, words: dict, unread=()) -> "dict | None":
-    """THE NEAREST OF A GROUP'S HIGHS AND LOWS TO THE PRICE: `{"x": distance in Daily ATRs, "n": « 1.8% under », "l":
-    « High »}`; None when the price, the Daily ATR or every level of the group is not read, or when one of its periods
-    is in `unread` (the facts pass's: a split inside it, its last candle not served yet) — the nearest of the others
-    could be the farther (review of 5e3cd4fc), never a market said far on part of its levels. A period the market was
-    not listed in has no level: the others judge."""
-    mark, atr = f.get("mark"), (f.get("atr") or {}).get(LEVEL_UNIT)
-    if mark is None or not atr or atr <= 0 or any(p in unread for p in LEVEL_GROUPS[group]):
+    """THE NEAREST OF A GROUP'S HIGHS AND LOWS TO THE PRICE: `{"x": distance in percent of the level, as shown, "n":
+    « 1.8% under », "l": « High »}`; None when the price or every level of the group is not read, or when one of its
+    periods is in `unread` (the facts pass's: a split inside it, its last candle not served yet) — the nearest of the
+    others could be the farther (review of 5e3cd4fc), never a market said far on part of its levels. A period the market
+    was not listed in has no level: the others judge. No ATR needed (Vincent, 2026-12-14: « on passe à 1% »)."""
+    mark = f.get("mark")
+    if mark is None or any(p in unread for p in LEVEL_GROUPS[group]):
         return None
     best = None
     #: THE LONGER PERIOD NAMES A LEVEL THEY SHARE (product review of 7c42d97a: this year's low made this quarter read
@@ -351,9 +352,10 @@ def near_level(f: dict, group: str, words: dict, unread=()) -> "dict | None":
                 best = (abs(mark - edge), (words.get(p) or "") + side, edge)
     if best is None:
         return None
-    gap, label, edge = best
+    _, label, edge = best
+    #: THE THRESHOLD JUDGES THE DISTANCE AS SHOWN (`as_shown`'s rule): « 1.0% over » is within 1 %
     dist = abs((mark - edge) / edge * 100).quantize(D("0.1"))
-    return {"x": gap / atr, "n": f"{dist}% {'over' if mark >= edge else 'under'}", "l": label}
+    return {"x": dist, "n": f"{dist}% {'over' if mark >= edge else 'under'}", "l": label}
 
 
 def late_at(capture) -> "int | None":
@@ -461,7 +463,7 @@ def status(f: dict, spec: dict, *, shown: bool = True) -> str:
     if spec.get("level"):
         #: NEAR ONE OF ITS PERIOD'S HIGHS AND LOWS (framing 93): not read is unknown
         got = (f.get("lvl") or {}).get(spec["level"])
-        held.append(None if got is None else got["x"] <= number(spec.get("atr") or LEVEL_ATR[spec["level"]]))
+        held.append(None if got is None else got["x"] <= number(spec.get("pct") or LEVEL_PCT))
     for metric, window, op, v in conditions_of(spec):
         #: AS SHOWN for Markets (`as_shown`); a strategy's own judge (`readings.judge`) reads the value itself
         x = as_shown(metric, value(f, metric, window), window) if shown else value(f, metric, window)
@@ -651,12 +653,15 @@ def clean_columns(doc) -> dict:
         #: A TREND COLUMN'S CONDITION (M2's Trend: « Uptrend · 1D »), any metric
         if c.get("trend") in TRENDS:
             col["trend"] = c["trend"]
-        #: A LEVEL COLUMN'S CONDITION (framing 93): its group and its share of the Daily ATR, a positive number
+        #: A LEVEL COLUMN'S CONDITION (framing 93): its group and its percent of the level, from 0.1 to 10, the comma a
+        #: point; A COLUMN SAVED WITH THE FORMER SHARE OF THE DAILY ATR (`atr`) is read at 1 %, the share dropped, never
+        #: refused (Vincent, 2026-12-14: « on passe à 1% »)
         if c.get("level") in LEVEL_GROUPS:
-            share = number(c.get("atr") or LEVEL_ATR[c["level"]])
-            if share is None or share <= 0:
-                raise ValueError("a level's share of the ATR is a positive number")
-            col["level"], col["atr"] = c["level"], str(c.get("atr") or LEVEL_ATR[c["level"]]).strip().replace(",", ".")
+            said = str(c.get("pct") or LEVEL_PCT).strip().replace(",", ".").rstrip("%").strip()
+            share = number(said)
+            if share is None or not LEVEL_PCT_MIN <= share <= LEVEL_PCT_MAX:
+                raise ValueError(f"a level's distance is {LEVEL_PCT_MIN}% to {LEVEL_PCT_MAX}%")
+            col["level"], col["pct"] = c["level"], said
         src = c.get("source")
         if src and src != METRICS[m]["source"]:
             if src not in METRICS[m]["sources"]:
@@ -1144,8 +1149,8 @@ def rule_text(spec: dict) -> "str | None":
 
 
 def level_rule(spec: dict) -> str:
-    """« Previous day within 0.25× ATR 1D »: a level column's condition in clear (framing 93)."""
-    return f'{LEVEL_NAMES[spec["level"]]} within {spec.get("atr") or LEVEL_ATR[spec["level"]]}× ATR {LEVEL_UNIT}'
+    """« Previous day within 1% »: a level column's condition in clear (framing 93)."""
+    return f'{LEVEL_NAMES[spec["level"]]} within {spec.get("pct") or LEVEL_PCT}%'
 
 
 def second(f: dict, spec: dict) -> "str | None":
@@ -1194,6 +1199,7 @@ CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l
 FUNNEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"></path></svg>'
 DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>'
 UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>'
+
 
 
 def tag(words: str) -> str:
@@ -1379,7 +1385,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
            cats_read: bool = True, of: int = 0, at: "int | None" = None, cover: "dict | None" = None,
            late: bool = False, visit: "tuple | None" = None) -> str:
     """ONE COLUMN (`at`: its place among the `of` drawn, its index by default): its header — its title and its editor,
-    Funding's unit, its filter (outlined when it filters), its order —, its line (`describe`), then its first `TOP` rows
+    Funding's unit, its conditions (the same funnel on every column, never lit), its order —, its line (`describe`), then its first `TOP` rows
     and its foot (`foot`). On a phone the title is its chip's (`chips`): the line holds its description, and the column's
     name once the list scrolls under it (M2, `.stuck`). A user's named column keeps its title's line whole, its drop-down
     under it."""
@@ -1407,7 +1413,9 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'<span class="ctn">{h(title(spec))}</span>{CHEV}</button>{phone_line}'
             + ("" if named else dd)
             + '<span class="grow"></span>'
-            f'<button type="button" class="cbtn{" on" if spec.get("filter") or spec.get("level") else ""}" data-act="filter" aria-label="Filter">'
+            #: ITS CONDITIONS, THE FUNNEL, NEVER LIT (framing 93, lot 2c: a pencil read as « rename the column » by two
+            #: traders of three): the column's editor opened on its conditions
+            '<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions">'
             f'{FUNNEL}</button>'
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{ORDER_WORDS[order]}">'
             f'{DOWN if order in ("highest", "largest") else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named and dd else "")
@@ -1749,7 +1757,7 @@ function status(f,s){var held=conds(s).map(function(c){var x=sv(f,key(c[0],c[1])
   //: THE DAILY'S TREND (`columns.status`): not read is unknown, never « no trend »
   if(s.trend){var tr=(f.tr||{})[D.tunit];held.push(tr==null?null:tr===s.trend);}
   //: NEAR ONE OF ITS PERIOD'S HIGHS AND LOWS (`columns.status`, framing 93): not read is unknown
-  if(s.level){var lv=(f.lv||{})[s.level];held.push(lv==null?null:lv.x<=num(s.atr||D.latr[s.level]));}
+  if(s.level){var lv=(f.lv||{})[s.level];held.push(lv==null?null:lv.x<=num(s.pct||D.lpct));}
   if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
 //: THE SCOPE FIRST (global filters, lot L1): the universe every column ranks, as `columns.admit` judges it
 //: a criterion on the scope's timeframe; Funding's unit its own
@@ -1836,7 +1844,7 @@ function ctext(c){var m=c.metric,said=c.op==="between"?amount(m,c.v[0])+"–"+am
   if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")+" "+said;return M[m].name+(w?" "+w:"")+" "+said;}
 function lname(g){for(var i=0;i<D.lgroups.length;i++)if(D.lgroups[i][0]===g)return D.lgroups[i][1];return g;}
 function rule(s){if(s.reading)return D.rfacts[s.reading];var p=((s.type||"All")!=="All"?[s.type]:[]).concat(s.trend?[D.tw[D.tunit][s.trend]]:[])
-  .concat(s.level?[lname(s.level)+" within "+(s.atr||D.latr[s.level])+"× ATR "+D.lunit]:[])
+  .concat(s.level?[lname(s.level)+" within "+(s.pct||D.lpct)+"%"]:[])
   .concat((s.where||[]).map(ctext));if(!p.length)return null;
   return p.join(" · ");}
 function second(f,s){var w=s.where||[];for(var i=0;i<w.length;i++){var c=w[i];if(c.metric!==s.metric){var t=f.t[key(c.metric,c.window)];
@@ -1866,7 +1874,7 @@ function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.column
    +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"
    +'<span class="cdp"><b class="mct">'+esc(title(s))+'</b><i class="mcs"> · </i>'+esc(f1)+'<span class="cdr">'+esc(rest)+"</span>"+ii+"</span>"
    +(named?"":dd)+'<span class="grow"></span>'
-   +'<button type="button" class="cbtn'+(s.filter||s.level?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
+   +'<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+esc(D.ordw[o])+'">'
    +(o==="highest"||o==="largest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +'<div class="cdsc'+(cap==null&&rule(e)?" rule":"")+'">'+esc(line)+ii+"</div>";
@@ -2094,7 +2102,7 @@ function ctoast(line){var t=document.createElement("div");t.className="oitoast n
   t.innerHTML="<i></i><div><b>Not saved</b><span>"+esc(line==="Not saved"?"No answer. Try again.":line)+"</span></div>";
   document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
 function copy(){return JSON.parse(JSON.stringify(C));}
-function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
+function open(anchor,html,cls){close();P=document.createElement("div");P.className="cpop"+(cls?" "+cls:"");P.setAttribute("role","dialog");P.innerHTML=html;
   P.addEventListener("click",function(e){e.stopPropagation();});
   if(window.innerWidth<900){S=document.createElement("div");S.className="cscrim";S.onclick=close;document.body.appendChild(S);
     P.classList.add("sheet");document.body.appendChild(P);return P;}
@@ -2103,6 +2111,13 @@ function open(anchor,html){close();P=document.createElement("div");P.className="
 //: A MENU FILLED AFTER IT OPENED KEPT INSIDE THE WINDOW (real screens of lot L3: the last column's, cut on its right)
 function fit(){if(!P||P.classList.contains("sheet"))return;var w=P.offsetWidth,l=parseFloat(P.style.left)||0;
   if(l+w>window.scrollX+innerWidth-8)P.style.left=Math.max(8,window.scrollX+innerWidth-w-8)+"px";}
+//: THE COLUMN'S MENU HELD INSIDE THE WINDOW (framing 93, lot 2c: 1,456 px tall, Save 750 px under an 800 px window): its
+//: body scrolls, Cancel and Save fixed at its foot; under its control while it fits there, else raised as far as needed
+function hold(anchor){if(!P||P.classList.contains("sheet"))return;var g=12,r=anchor.getBoundingClientRect(),top=r.bottom+6;
+  P.style.maxHeight="";var want=Math.min(P.offsetHeight,innerHeight-2*g);
+  if(top+want>innerHeight-g){var room=innerHeight-g-top;if(room>=Math.min(want,440))want=room;
+    else{want=Math.min(want,Math.max(440,room));top=Math.max(g,innerHeight-g-want);}}
+  P.style.maxHeight=want+"px";P.style.top=(window.scrollY+top)+"px";}
 function foot(){return '<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
   +'<button type="button" class="pgo">Save</button></div>';}
 function chips(list,on,attr){return '<div class="pchips">'+list.map(function(x){return '<button type="button" '+attr+'="'+esc(x[0])
@@ -2118,17 +2133,6 @@ function windowMenu(btn,i){var s=C.columns[i],list=M[s.metric].windows,on=s.wind
    +esc(w)+"</button>";}).join("")+'</div><div class="psay" aria-live="polite"></div>');
   p.onclick=function(e){var b=e.target.closest("[data-w]");if(!b)return;var n=copy();
     n.columns[i].window=b.dataset.w;n.phone=i;save(n,p.querySelector(".psay"));};}
-function filterMenu(btn,i){var s=C.columns[i],f=s.filter||{op:"at_least",v:[]},op=f.op;
-  //: the filter's title says the period it reads — the timeframe's, Funding's unit (the header no longer does)
-  var w=s.metric==="funding"?(s.window||"%/yr"):effective(s).window;
-  var p=open(btn,'<div class="ph3">'+esc(M[s.metric].name)+(w?" · "+esc(w):"")+"</div>"
-   +'<div class="pop">'+chips(OPS,op,"data-op")+values(op,f.v)+"</div>"+foot());
-  function paint(){p.querySelector(".pop").innerHTML=chips(OPS,op,"data-op")+values(op,
-    Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value;}));}
-  p.onclick=function(e){var o=e.target.closest("[data-op]");if(o){op=o.dataset.op;paint();return;}
-    if(e.target.closest(".pno"))return close();if(!e.target.closest(".pgo"))return;
-    var v=Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value.trim();}),n=copy();
-    if(!v[0])delete n.columns[i].filter;else n.columns[i].filter={op:op,v:v};n.phone=i;save(n,p.querySelector(".psay"));};}
 //: A CONDITION FOLLOWS THE TIMEFRAME (D1): no window of its own; « Asset type » one of them (formerly Open interest $'s
 //: header), any column
 function metricsList(){return [["__type","Asset type"]].concat(Object.keys(M).map(function(k){return [k,M[k].name];}));}
@@ -2147,62 +2151,88 @@ function condRow(c){return '<div class="cond"><div class="cl1">'+condSelect(c.me
 function trendRow(t){return '<div class="cond"><div class="cl1">'+condSelect("__trend")
    +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'
    +selectOf("ctr",[["up","Uptrend"],["down","Downtrend"]],t)+"</div></div>";}
-//: A LEVEL COLUMN'S CONDITION (framing 93, `columns.status`): its period, then « Within 0.25 × ATR 1D »
+//: A LEVEL COLUMN'S CONDITION (framing 93, `columns.status`): its period, then « Within 1 % » (Vincent, 2026-12-14)
 function levelRow(s){return '<div class="cond"><div class="cl1">'+condSelect("__level")
    +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'+selectOf("clv",D.lgroups,s.level)
-   +'</div><div class="cl2 clw"><span>Within</span><input class="pv lat" inputmode="decimal" value="'+esc(s.atr||D.latr[s.level])
-   +'"><span>× ATR '+esc(D.lunit)+"</span></div></div>";}
+   +'</div><div class="cl2 clw"><span>Within</span><input class="pv lat" inputmode="decimal" value="'+esc(s.pct||D.lpct)
+   +'"><span>%</span></div></div>';}
 function typeRow(t){return '<div class="cond"><div class="cl1">'+condSelect("__type")
    +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'
    +selectOf("ct",D.types.slice(1).map(function(x){return [x,x];}),t)+"</div></div>";}
-function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i])),where=s.where||[];
-  var p=open(btn,'<div class="ph3">Column</div><div class="pmenu"></div>'+foot()+'<div class="prm"></div>');
-  function read(){var ty=null,tr=null,lv=null,la=null;where=[];Array.prototype.forEach.call(p.querySelectorAll(".cond"),function(r){var cm=r.querySelector(".cm").value;
+//: THE COLUMN'S EDITOR (framing 93, lot 2c: « le menu de la colonne […] il est tout pété »): its title the column's; a
+//: body that scrolls — its ranking, its readings, its conditions, its name —, Cancel and Save always in sight at its foot.
+//: `at` « cond »: opened by the header's funnel, on its conditions
+function menu(btn,i,draft,at){var s=JSON.parse(JSON.stringify(draft||C.columns[i])),where=s.where||[];
+  //: A FILTER ON ITS OWN MEASURE (the former header's funnel), ONE OF ITS CONDITIONS: shown, changed and kept among them
+  if(s.filter&&where.length<D.max[1]){where.unshift({metric:s.metric,window:s.window,op:s.filter.op,v:s.filter.v.slice()});delete s.filter;}
+  var p=open(btn,'<div class="ph3">'+esc(draft?"Column":title(s))+'</div><div class="pbody"><div class="pmenu"></div><div class="prm"></div></div>'
+    +'<div class="pact">'+foot()+"</div>","cmenu");
+  //: A CONDITION KEEPS ITS PERIOD (review of 817a2ece: a Funding filter in %/h, made a condition, was judged in %/yr at
+  //: its next save): the row's former condition on the same measure gives it
+  function read(){var ty=null,tr=null,lv=null,la=null,old=where,k=0;where=[];Array.prototype.forEach.call(p.querySelectorAll(".cond"),function(r){var cm=r.querySelector(".cm").value;
     if(cm==="__type"){var ct=r.querySelector(".ct");ty=ct?ct.value:D.types[1];return;}
-    if(cm==="__level"){var cl=r.querySelector(".clv"),ca=r.querySelector(".lat");lv=cl?cl.value:"day";la=ca?ca.value.trim().replace(",","."):"";return;}
+    if(cm==="__level"){var cl=r.querySelector(".clv"),ca=r.querySelector(".lat");lv=cl?cl.value:"day";la=ca?ca.value.trim().replace(",",".").replace(/\s*%$/,""):"";return;}
     if(cm==="__trend"){var cr=r.querySelector(".ctr");tr=cr?cr.value:"up";return;}
     var v=Array.prototype.map.call(r.querySelectorAll(".pv"),function(x){return x.value;}),co=r.querySelector(".co");
-    where.push({metric:cm,op:co?co.value:"at_least",v:v});});
+    var o=old[k++],c={metric:cm,op:co?co.value:"at_least",v:v};if(o&&o.metric===cm&&o.window)c.window=o.window;where.push(c);});
     if(ty)s.type=ty;else if(s.metric==="oi")s.type="All";else delete s.type;
     if(tr)s.trend=tr;else delete s.trend;
-    if(lv){s.level=lv;s.atr=num(la)>0?la:D.latr[lv];}else{delete s.level;delete s.atr;}
+    delete s.atr;if(lv){s.level=lv;s.pct=num(la)>0?la:D.lpct;}else{delete s.level;delete s.pct;}
     var nm=p.querySelector(".pname");if(nm)s.name=nm.value;}
-  //: THE READINGS, FIRST IN THE MENU (Trade Ideas mandate §4.1): the standard readings by their name — the ideas no
-  //: longer offered (Strategies mandate §6)
-  function fams(){return '<div class="pfam"><span>Readings</span></div>'+chips(Object.keys(D.readings).map(function(k){return [k,k];}),s.reading||null,"data-r")
-    +famChips(s.reading?null:s.metric);}
-  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div>'+fams()
-     +'<div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(s.trend?[trendRow(s.trend)]:[])
-       .concat(s.level?[levelRow(s)]:[])
-       .concat(where.map(condRow)).join('<div class="pand">AND</div>')
-     +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
-     +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(title(s))+'">'
+  //: WHAT RANKS IT NOW, FIRST (framing 93, lot 2c): its measure and its period (« Open interest % · 24h »), a reading's name
+  function now(){if(s.reading)return s.reading;var w=s.metric==="funding"?(s.window||"%/yr"):effective(s).window;
+    return M[s.metric].name+(w?" · "+w:"");}
+  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl prk"><span>Ranked by</span><b class="pnow">'+esc(now())+"</b></div>"
+     +famChips(s.reading?null:s.metric)
      //: A SOURCE ONLY WHERE IT IS A CHOICE (ergonomics review of 2026-12-01: every element serves a decision; Vincent: « cache
      //: les toujours derrière des i »): the venues a metric can be read on, two or more, never a disabled one; none for a
      //: metric of one venue nor for a CVD Spot, which sums its venues
      +(M[s.metric].sources.length>1&&!SPOT2[s.metric]?'<div class="pl">Source</div><div class="pseg">'+M[s.metric].sources.map(function(x){
        var on=x===(s.source||M[s.metric].source);
-       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'">'+x+"</button>";}).join("")+"</div>":"");
+       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'">'+x+"</button>";}).join("")+"</div>":"")
+     //: THE READINGS APART, AFTER THE MEASURES THEY ARE NOT (framing 93, lot 2c; Trade Ideas mandate §4.1): the standard
+     //: readings by their name — the ideas no longer offered (Strategies mandate §6)
+     +'<div class="psec prd"><div class="pfam"><span>Readings</span></div>'
+     +chips(Object.keys(D.readings).map(function(k){return [k,k];}),s.reading||null,"data-r")+"</div>"
+     +'<div class="psec pcw"><div class="pl">Conditions</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(s.trend?[trendRow(s.trend)]:[])
+       .concat(s.level?[levelRow(s)]:[])
+       .concat(where.map(condRow)).join('<div class="pand">AND</div>')
+     +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")+"</div>"
+     +'<div class="psec"><div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(title(s))+'"></div>';
     p.querySelector(".prm").innerHTML=(!draft&&(C.custom||{})[C.view]?'<button type="button" class="pview">Reset view</button>':"")
      +(!draft&&C.columns.filter(real).length>1&&D.only==null?'<button type="button" class="pdel">Remove this column</button>':"");fit();}
-  paint();
+  paint();hold(btn);
+  if(at==="cond"){var bd=p.querySelector(".pbody"),cw=p.querySelector(".pcw");if(bd&&cw)bd.scrollTop=cw.offsetTop-bd.offsetTop+1;}
   p.onchange=function(e){if(e.target.closest(".cm,.co,.ct,.ctr,.clv")){read();paint();}};
   p.onclick=function(e){var t=e.target,n;
     var fi=t.closest("[data-fam]");if(fi)return fiche(fi,fi.dataset.fam);
     if(t.closest(".pview"))return resetView(p.querySelector(".psay"));
     var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source)delete s.source;
       else s.source=sb.dataset.src;paint();return;}
-    var rc=t.closest("[data-r]");if(rc){read();s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=s.where||[];paint();return;}
+    //: A READING CHOSEN KEEPS WHAT A MEASURE CHOSEN KEEPS (framing 93, lot 2c, ergonomics review of fb9353ca): the level and
+    //: its share, the column's conditions after the reading's, the column's own name. A reading carries no level nor other
+    //: condition (`columns._same_reading`): with them the column ranks as the reading and is no longer it
+    //: A READING CHOSEN FROM ANOTHER REPLACES IT (review of 817a2ece: « OI rising as price rises » to « … falls » kept
+    //: « price above 0 » with « below 0 », an empty column): only the conditions added to the former reading are kept
+    var rc=t.closest("[data-r]");if(rc){read();var kl=s.level,kp=s.pct,kn=s.reading?null:s.name,
+      was=s.reading&&D.readings[s.reading]?D.readings[s.reading].where||[]:[],
+      kw=where.filter(function(c){return !was.some(function(o){return o.metric===c.metric&&o.op===c.op
+        &&JSON.stringify(o.v)===JSON.stringify(c.v);});});
+      s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=(s.where||[]).slice();var n0=where.length;
+      kw.forEach(function(c){if(where.length<D.max[1]&&!where.some(function(o){return o.metric===c.metric&&o.op===c.op
+        &&JSON.stringify(o.v)===JSON.stringify(c.v);}))where.push(c);});
+      if(kl){s.level=kl;s.pct=kp;}if(kn&&(kl||where.length>n0))s.name=kn;paint();return;}
     var m=t.closest("[data-m]");if(m){read();if(s.reading||s.metric!==m.dataset.m){if(s.reading)delete s.name;
       //: A LEVEL KEPT ACROSS A CHANGE OF MEASURE (framing 93): the condition is the column's, the measure ranks it
-      var kl=s.level,ka=s.atr;s={metric:m.dataset.m,order:kl?"largest":"highest",name:s.name};if(!s.name)delete s.name;
-      if(kl){s.level=kl;s.atr=ka;}
+      var kl=s.level,kp=s.pct;s={metric:m.dataset.m,order:kl?"largest":"highest",name:s.name};if(!s.name)delete s.name;
+      if(kl){s.level=kl;s.pct=kp;}
       var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];}paint();return;}
-    if(t.closest(".padd")){read();where.push({metric:"funding",window:"%/yr",op:"below",v:[""]});paint();return;}
+    //: A NEW CONDITION ON ITS OWN MEASURE FIRST (what the header's funnel offered), any other a choice away
+    if(t.closest(".padd")){read();where.push({metric:s.metric,window:s.window,op:"at_least",v:[""]});paint();return;}
     //: × on « Asset type » removes the type; on a condition, that condition (the type's row not counted)
     var x=t.closest(".cx");if(x){read();if(x.closest(".cond").querySelector(".ct")){if(s.metric==="oi")s.type="All";else delete s.type;}
       else if(x.closest(".cond").querySelector(".ctr"))delete s.trend;
-      else if(x.closest(".cond").querySelector(".clv")){delete s.level;delete s.atr;}
+      else if(x.closest(".cond").querySelector(".clv")){delete s.level;delete s.pct;}
       else where.splice(Array.prototype.indexOf.call(p.querySelectorAll(".cond:not(:has(.ct)):not(:has(.ctr)):not(:has(.clv)) .cx"),x),1);paint();return;}
     if(t.closest(".pno"))return close();
     if(t.closest(".pdel")){n=copy();n.columns.splice(i,1);n.phone=Math.min(n.phone,n.columns.length-1);return save(n,p.querySelector(".psay"));}
@@ -2211,7 +2241,7 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(!(s.name||"").trim())delete s.name;
     if(s.reading){var want=D.readings[s.reading],cs=function(xs){return JSON.stringify((xs||[]).map(function(c){return [c.metric,c.op,c.v];}));};
       //: THE ORDER IS NOT PART OF IT (`columns._same_reading`); changed otherwise, its name gives way to its rule
-      if(s.metric!==want.metric||s.filter||s.trend||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where)){var was=s.reading;delete s.reading;
+      if(s.metric!==want.metric||s.filter||s.trend||s.level||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where)){var was=s.reading;delete s.reading;
         if(s.name===was){var ru=rule(effective(s));if(ru&&ru.length<=D.max[2])s.name=ru;else delete s.name;}}}
     n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
 B.addEventListener("click",function(e){var fi=e.target.closest("[data-fam]");if(fi){e.stopPropagation();return fiche(fi,fi.dataset.fam);}
@@ -2220,7 +2250,9 @@ B.addEventListener("click",function(e){var fi=e.target.closest("[data-fam]");if(
   //: A GESTURE ON THE PANE'S STAND-IN ACTS ON THE COLUMN IT STANDS FOR
   var i=+b.closest("[data-col]").dataset.col;if(C.columns[i]&&!real(C.columns[i]))i=first();
   if(a==="order"){var n=copy(),c=n.columns[i];c.order=D.flip[c.order||"highest"];n.phone=i;return save(n,null);}
-  if(a==="window")return windowMenu(b,i);if(a==="filter")return filterMenu(b,i);
+  if(a==="window")return windowMenu(b,i);
+  //: THE HEADER'S FUNNEL, THE SAME EDITOR ON ITS CONDITIONS (framing 93, lot 2c: never a filter menu of its own)
+  if(a==="edit")return menu(b,i,null,"cond");
   if(a==="menu")return menu(b,i,null);});
 //: THE THEMES' TABS (M2): one gesture to another theme; « Reset view » gives the theme back as the product proposes it
 var TH=document.getElementById("oithemes");if(TH)TH.addEventListener("click",function(e){if(e.target.closest("[data-reset]"))return resetView(null);
@@ -2243,6 +2275,19 @@ POP_CSS = """
 .cpop.sheet{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:86vh;overflow:auto;
  border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 .cscrim{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.5)}
+.cpop.cmenu{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.cmenu .ph3{flex:none;margin:0 14px;padding-top:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmenu .pbody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 14px 12px}
+.cmenu .pact{flex:none;padding:0 14px 14px}.cmenu .pfoot{margin-top:0}
+.cpop.cmenu.sheet{overflow:hidden;padding:0}.cmenu.sheet .ph3{margin:0 16px;padding-top:16px}
+.cmenu.sheet .pbody{padding:0 16px 12px}.cmenu.sheet .pact{padding:0 16px calc(16px + env(safe-area-inset-bottom))}
+.cpop .pl.prk{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prk .pnow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--oi-text);font-weight:500;
+ font-size:var(--oi-fs-md)}
+.cmenu .psec{margin-top:16px;border-top:1px solid var(--oi-chip)}.cmenu .psec>.pl:first-child{margin-top:14px}
+.cmenu .psec>.pfam:first-child{margin-top:14px}
+.cond .clw input.lat{flex:none;width:72px}.cond .clw span{color:var(--oi-sub)}
+.cmenu .prm{margin-top:12px}.cmenu .prm button{padding:0}
 .cpop .ph3{font-size:var(--oi-fs-lg);font-weight:600;padding-bottom:10px;border-bottom:1px solid var(--oi-chip);margin-bottom:6px}
 .cpop .pl{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:12px 0 8px}
 .pchips{display:flex;flex-wrap:wrap;gap:8px}
@@ -2312,7 +2357,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                                                   for u, x in TREND_WORDS.items()},
                       "pair": PAIR, "flows": list(FLOWS), "venue": VENUE_OF, "lw": LEVEL_WORD,
                       #: THE LEVELS THEME (framing 93): its groups' names, their shares by default, the orders' words
-                      "lgroups": [[g, n] for g, n in LEVEL_NAMES.items()], "latr": LEVEL_ATR, "lunit": LEVEL_UNIT,
+                      "lgroups": [[g, n] for g, n in LEVEL_NAMES.items()], "lpct": LEVEL_PCT,
                       "ordw": ORDER_WORDS, "flip": FLIP, "first": FIRST_VIEW, "renamed": RENAMED_VIEWS,
                       "qof": {m: _readings.QUESTION_OF.get(m) for m in FLOWS},
                       "sfloor": float(_readings.spot_floor()), "pressure": _readings.PRESSURE, "floor": FLOOR,

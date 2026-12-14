@@ -180,3 +180,26 @@ def test_an_open_menu_is_never_closed_by_the_minute(tmp_path, browser):
     p.clock.run_for(62_000)
     p.wait_for_timeout(800)
     assert p.evaluate("window.oiSamePage") == 1 and p.locator(".cpop").count() == 1
+
+
+def test_a_reading_chosen_from_another_reading_is_that_reading_alone(tmp_path, browser):
+    """Review of 817a2ece: on a column that is a reading (« OI rising as price rises », Positioning's own), choosing
+    another reading carried the first one's conditions into it (« price above 0 » and « price below 0 »): an empty column
+    for good. A reading chosen replaces the reading; only the conditions the user added to it are kept."""
+    scene = Scene(tmp_path)
+    url = scene.serve()
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(url)
+    p.click('[data-col="1"] [data-act="menu"]')
+    p.wait_for_selector(".cpop")
+    p.click('.cpop [data-r="OI rising as price rises"]')
+    p.click('.cpop [data-r="OI rising as price falls"]')
+    p.click(".cpop .pgo")
+    _settled(p)
+    kept = columns.load(scene.root)["custom"]["movers"]["columns"][1]
+    want = columns.clean_columns({"columns": [dict(columns._readings.answer_column("OI rising as price falls"),
+                                                   name="OI rising as price falls",
+                                                   reading="OI rising as price falls")]})["columns"][0]
+    assert kept.get("reading") == "OI rising as price falls", kept
+    assert kept.get("where") == want.get("where"), kept

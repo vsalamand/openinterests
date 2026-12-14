@@ -2,11 +2,11 @@
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
   "home-none": "64739cfd0553d13ea858d86f8c244f9d85e4519299eb14f1f218e2f7b2d1cf9b",
-  "home-one": "aa38e42547c4062945f721c62442122debee1d80c5bb5280a950798477dc30cd",
+  "home-one": "0391cba46b70e2fd500346f86a14d5e69a022e4187ee6d4f8b6217e6b15abbda",
   "home-out": "e80432449755892e9550fe79f73a3db86f1d10e4ac9b4aba70f1d5c970c1e09d",
-  "home-several": "a6412ace2e983156ff900014eff902f05c3707ff23c12dbe3ee35d08d035258b",
+  "home-several": "0acdbbe5bc17f74363589c50afefc8a6782dfad5104e2c5be851ed1d075bf618",
   "home-stale": "e80432449755892e9550fe79f73a3db86f1d10e4ac9b4aba70f1d5c970c1e09d",
-  "home-watching": "2735de25388b879778fce4005edea49f18a913fe568993ffdba1ffb8684b1fd7"
+  "home-watching": "dfde6de3ef6aa85ddb43950f18c8c731f7a4eecabf5b4814257401ddf5cacada"
  },
  "validated": {
   "by": "Vincent",
@@ -169,6 +169,19 @@
   ],
   "from": "framing 93-markets-levels, lot 5: usage counted per account (bmad/design-direction-home-swing)",
   "head": "cfc7df3bbef9d5f71c9f81188f29ee5386087827",
+  "status": "validated by Vincent, 2026-12-14"
+ },
+ "levels-1pct-93": {
+  "at": "2026-12-14",
+  "by": "Vincent",
+  "words": "« ok pour la colonne »",
+  "pages": [
+   "home-one",
+   "home-several",
+   "home-watching"
+  ],
+  "from": "framing 93 (openinterests-reviews/93-markets-levels/validation-2c-5/DECISION-2C.md): the repaired column menu and every Levels column within 1 % of its level, the row in percent; Markets (screener, screener-0601, rec-markets) and the Home's Levels cards (home-one, home-several, home-watching)",
+  "head": "abd46ea66a4ff487cbf2d853ddcc93690f575203",
   "status": "validated by Vincent, 2026-12-14"
  }
 }
