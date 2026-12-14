@@ -89,7 +89,7 @@ def _ctx():
 from openinterests.app import columns  # noqa: E402
 
 #: OVERVIEW, THE VIEW THESE REFERENCES WERE VALIDATED ON — Explore, a new profile's (Trade Ideas mandate §4.1), has its own
-OVER = dict(columns.default(), view="overview")
+OVER = dict(columns.default(), view="movers")
 
 
 def _part(fiches) -> dict:
