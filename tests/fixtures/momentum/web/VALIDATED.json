@@ -242,8 +242,8 @@
   "profile-notifications-close": "ff43973b27531242c095e0e18ba64119fa315c12cd8b64ce3388b661758c4544",
   "profile-notifications-times": "7b5e878c5a79d5e8710ebc5c2ec4927ccab14659457fe765c3fa7af679fa95a7",
   "scan-0600": "67628062af71ea498dc16166450ee087e75a62199da821d084ad86d7ef9792a8",
-  "screener-0601": "16a4cdcbc724a22b9791ea428501f6f552051ffd05e090f683c4268eb61e4431",
-  "screener": "5240fa7a3b06352afc0d0b07b1e8804ae40f9062ac2c6ac863d7fc785de67ea3",
+  "screener-0601": "8772a4bdb004a25ab0f4f44740167992b2796db351c0a0a1cb19a6c40110a912",
+  "screener": "dfd5ee31f3f9f535fb011df7c3b34b30a4f4f47fe8ebaabee0620f732dba9440",
   "search": "090c9f4141d59b17dafa86f0712cf1882e4abf2a2520920c06e0ad7f6e1c4b68",
   "trade-closed": "b43ecad7aa065ccfe9670073481bcbf42ed3c9eda7063911114d43c93326c111"
  },
@@ -1123,8 +1123,8 @@
    "screener",
    "screener-0601"
   ],
-  "from": "framing 93-markets-levels, lots 2b and 3; mock-ups v24 of bmad/design-direction-home-swing",
-  "head": "8afb04773764c0d685376e0258f9e1e29d7eb8e3",
+  "from": "framing 93-markets-levels, lots 2b and 3; mock-ups v24 of bmad/design-direction-home-swing; review of 5e3cd4fc",
+  "head": "27ed8f853b02610ddcd87cbd0160688082a4d141",
   "status": "validated by Vincent, 2026-12-14"
  }
 }
