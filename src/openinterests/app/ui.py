@@ -1406,7 +1406,7 @@ if(FX&&R0)window.fetch=function(u,o){var r=FX.apply(this,arguments);
 function markets(p){if(!R0||!p.markets)return;
   //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
   //: landing column, as the server drew them for the account, over whatever the page held (nothing changed here: `own`)
-  if(!took){var C=O.config();if(!O.visiting()){C.view=p.markets.config.view||"overview";C.phone=null;}
+  if(!took){var C=O.config();if(!O.visiting()){C.view=p.markets.config.view||"levels";C.phone=null;}
     delete C.v;delete C.scope_v;delete C.views_v;
     took=true;}
   R(nd(p));}

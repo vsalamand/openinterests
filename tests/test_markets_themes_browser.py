@@ -107,6 +107,9 @@ def _many(n=80):
 def test_back_from_an_asset_the_rows_and_the_scroll_are_kept(tmp_path, browser):
     cap, facts = _many()
     scene = Scene(tmp_path, cap=cap, facts=facts)
+    #: MOVERS (formerly Overview, framing 93-markets-levels): its Gainers, the eighty rows
+    columns.save_view(scene.root, "movers")
+    scene.render()
     p = _open(browser, scene.serve(), width=390)
     p.click('#oichips [data-ct="0"]')
     #: THE NEXT FIFTY LOADED AT THE LIST'S END, THEN THE PLACE

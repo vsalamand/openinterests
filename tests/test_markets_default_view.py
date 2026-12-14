@@ -1,8 +1,9 @@
 """MARKETS OPENS ON A REFERENCE VIEW, PREFERENCES KEPT (Vincent, 2026-11-21, overall review point 2: « Oui, Explore à un
 geste et préférences conservées. »; point 3: « Crypto comme filtre initial uniquement ; HIP-3 reste inclus. »).
 
-A profile that kept nothing — a visitor included — opens on Overview: Price %, Volume Perps $, Open interest %, Funding,
-as Hyperliquid, Coinglass and CoinGecko list markets; Explore stays in the views' menu. A profile that kept columns, a
+A profile that kept nothing — a visitor included — opens on Levels (framing 93-markets-levels, Vincent 2026-12-14:
+« Markets Levels puis Movers »); Movers, formerly Overview: Price %, Volume Perps $, Open interest %, Funding, as
+Hyperliquid, Coinglass and CoinGecko list markets; Explore stays in the views' menu. A profile that kept columns, a
 view or a proposed view changed opens on what it kept, never moved. Each column's big figure says what it measures where
 a % could be read as the price; « Volume × » is « Rel. volume ». The initial filter's type is Crypto — HIP-3 markets of
 that type in it, every market in « All »."""
@@ -40,54 +41,58 @@ def figure(page, i, coin):
 
 # -- decision 2: the view that opens ---------------------------------------------------------------------------------
 
-#: M2 (validated by Vincent on 2026-12-01: « ok pour Markets »): Overview's Gainers, Losers, Most traded, Heavy volume
+#: M2 (validated by Vincent on 2026-12-01: « ok pour Markets »): Movers' (formerly Overview's) Gainers, Losers, Most
+#: traded, Heavy volume
 REFERENCE = [("price_change", "highest", "24h"), ("price_change", "lowest", "24h"), ("volume_usd", "highest", "24h"),
              ("volume_x", "highest", "24h")]
 
 
-def test_a_profile_that_kept_nothing_opens_on_overview_the_reference_columns(tmp_path):
+def test_a_profile_that_kept_nothing_opens_on_levels_movers_the_reference_columns(tmp_path):
     for got in (columns.default(), columns.load(tmp_path)):
-        assert got["view"] == "overview" and got["mine"] is False
-        assert shape(columns.view_columns(got)) == REFERENCE
+        assert got["view"] == "levels" and got["mine"] is False
+        assert shape(columns.view_columns(dict(got, view="movers"))) == REFERENCE
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
-    assert 'class="on" data-view="overview"' in page
+    assert 'class="on" data-view="levels"' in page
+    titles = re.findall(r'<span class="ctn">([^<]*)</span>', page.split('<script id="oidata"')[0])
+    assert titles == ["Previous day", "Previous week", "Previous month", "Quarter · Year"]
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="movers", scope=NO_FILTER))
     titles = re.findall(r'<span class="ctn">([^<]*)</span>', page.split('<script id="oidata"')[0])
     assert titles == ["Gainers", "Losers", "Most traded", "Heavy volume"]
     #: EACH RANKED AS THE REFERENCE LISTS: the biggest volume first
-    assert [c for c, _ in columns.ranked(columns.facts(CAP, BASES, FACTS), columns.PROPOSED["overview"][2],
+    assert [c for c, _ in columns.ranked(columns.facts(CAP, BASES, FACTS), columns.PROPOSED["movers"][2],
                                          scope=NO_FILTER)[0]][:2] == ["BTC", "SOL"]
 
 
 def test_a_profile_that_kept_its_preferences_opens_on_them_never_moved(tmp_path):
     #: « MY COLUMNS » KEPT, RETIRED SINCE (M2, Vincent 2026-11-30: « pas besoin de garder les colonnes enregsitrées »):
-    #: the profile opens on Overview, its filter kept
+    #: the profile opens on Levels, the first theme, its filter kept
     write(tmp_path, VINCENT)
     got = columns.load(tmp_path)
-    assert got["view"] == "overview" and columns.view_columns(got) == list(columns.PROPOSED["overview"])
+    assert got["view"] == "levels" and columns.view_columns(got) == list(columns.PROPOSED["levels"])
     assert got["scope"]["where"][-1] == VINCENT["scope"]["where"][0]
     #: A THEME CHOSEN AND KEPT: it opens
     columns.save_view(tmp_path, "flows")
     assert columns.load(tmp_path)["view"] == "flows"
-    #: A RETIRED VIEW CHOSEN BEFORE: Overview
+    #: A RETIRED VIEW CHOSEN BEFORE: Levels, the first theme
     p2 = tmp_path / "p2"
     p2.mkdir()
     write(p2, {"views": {"view": "explore", "custom": {}}, "views_set_at_ms": 3})
-    assert columns.load(p2)["view"] == "overview"
-    #: A THEME CHANGED: its columns as changed, never the product's
+    assert columns.load(p2)["view"] == "levels"
+    #: A THEME CHANGED: its columns as changed, never the product's — kept under Overview, it opens Movers (framing 93)
     mine = [{"metric": "volume_x", "order": "highest", "window": "24h"}, {"metric": "rsi", "order": "lowest", "window": "1D"}]
     write(p2, {"views": {"view": "overview", "custom": {"overview": {"columns": mine}}}, "views_set_at_ms": 5})
     got = columns.load(p2)
-    assert got["view"] == "overview" and columns.view_columns(got) == mine
+    assert got["view"] == "movers" and columns.view_columns(got) == mine
     #: A FILTER KEPT SINCE THE FLOOR, NO VIEW: the filter untouched, the opening theme
     write(p2, {"scope": NO_FILTER, "scope_set_at_ms": 6, "scope_floor": True})
     got = columns.load(p2)
-    assert got["scope"] == NO_FILTER and got["view"] == "overview"
+    assert got["scope"] == NO_FILTER and got["view"] == "levels"
 
 
 # -- decision 2, replaced on 2026-12-01: the big figure alone, its column's title says what it is ---------------------
 
 def test_each_big_figure_is_the_figure_alone_its_title_says_what_it_measures():
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="movers", scope=NO_FILTER))
     #: PRICE % THE ONE BARE %, the price's
     assert figure(page, 0, "AERO") == "+5.0%"
     #: OPEN INTEREST %, FUNDING: the figure alone (Vincent, 2026-12-01: « On veut juste le chiffre »), the unit in the header
@@ -109,7 +114,7 @@ def test_each_big_figure_is_the_figure_alone_its_title_says_what_it_measures():
 
 def test_volume_x_is_named_rel_volume_its_figure_a_multiple():
     assert metrics.REGISTRY["volume_x"]["name"] == "Rel. volume" and columns.METRICS["volume_x"]["name"] == "Rel. volume"
-    cfg = {"view": "overview", "custom": {"overview": {"columns": [{"metric": "volume_x", "order": "highest", "window": "24h"}]}},
+    cfg = {"view": "movers", "custom": {"movers": {"columns": [{"metric": "volume_x", "order": "highest", "window": "24h"}]}},
            "scope": NO_FILTER}
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg)
     assert '<span class="ctn">Rel. volume</span>' in page and figure(page, 0, "AERO") == "7.5×"
@@ -124,17 +129,17 @@ def test_the_initial_filter_is_all_every_market_in_it(tmp_path):
     got = columns.load(tmp_path)
     assert got["scope"]["types"] == [] and "scope_v" not in got
     table = columns.facts(HIP3, BASES, FACTS)
-    spec = columns.PROPOSED["overview"][2]
+    spec = columns.PROPOSED["movers"][2]
     listed = [c for c, _ in columns.ranked(table, spec, scope=got["scope"])[0]]
     #: STOCKS, INDICES AND CRYPTO, HIP-3 INCLUDED
     assert "xyz:NVDA" in listed and "BTC" in listed and "para:TOTAL2" in listed
 
 
 def test_categories_unread_the_opening_never_empties_the_board():
-    """A capture that failed to read Hyperliquid's categories: « All » keeps every market — the visitor's opening has its
-    rows, never « Data delayed »."""
+    """A capture that failed to read Hyperliquid's categories: « All » keeps every market — the visitor's board has its
+    rows, never « Data delayed » (Movers: this capture holds no level facts for Levels, the opening theme)."""
     unread = dict(HIP3, categories={})
-    page = columns.board(unread, bases=BASES, extra=FACTS, config=columns.default())
+    page = columns.board(unread, bases=BASES, extra=FACTS, config=dict(columns.default(), view="movers"))
     head = page.split('<script id="oidata"')[0]
     assert 'data-coin="BTC"' in head and 'data-coin="xyz:NVDA"' in head and "Data delayed" not in head
 

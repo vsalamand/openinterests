@@ -21,8 +21,8 @@ CRYPTO_BIG = {"tf": "24h", "types": ["Crypto"],
 #: THE BAR LEFT EMPTY, AND « MY COLUMNS » KEPT WITH THE FORMER DEFAULT SET (metrics mandate §1.5, 2da1addd): a profile
 #: that kept nothing opens on Explore with the initial filter instead
 EMPTY = {"tf": "24h", "types": [], "where": []}
-#: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Overview
-MINE = dict(columns.default(), view="overview", custom={"overview": {"columns": [dict(c) for c in columns.DEFAULT]}},
+#: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Movers (formerly Overview)
+MINE = dict(columns.default(), view="movers", custom={"movers": {"columns": [dict(c) for c in columns.DEFAULT]}},
             scope=EMPTY)
 
 
@@ -129,12 +129,12 @@ def test_a_scope_is_cleaned_and_anything_else_refused():
 
 
 def test_the_scope_and_the_themes_are_kept_apart_neither_erases_the_other(tmp_path):
-    columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": [columns.DEFAULT[0]]}}}, at_ms=5)
+    columns.save(tmp_path, {"view": "movers", "custom": {"movers": {"columns": [columns.DEFAULT[0]]}}}, at_ms=5)
     columns.save_scope(tmp_path, CRYPTO_BIG, at_ms=6)
     got = columns.load(tmp_path)
     assert got["scope"]["types"] == ["Crypto"] and len(columns.view_columns(got)) == 1
     #: saving the themes keeps the scope; saving the scope keeps the themes
-    columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": list(columns.DEFAULT)}},
+    columns.save(tmp_path, {"view": "movers", "custom": {"movers": {"columns": list(columns.DEFAULT)}},
                             "views_v": got["views_v"]}, at_ms=7)
     assert columns.load(tmp_path)["scope"]["types"] == ["Crypto"]
     columns.save_scope(tmp_path, {"tf": "4h", "types": [], "where": [], "v": columns.load(tmp_path)["scope_v"]}, at_ms=8)
@@ -151,11 +151,11 @@ def test_an_older_version_is_refused_never_written(tmp_path):
         columns.save_scope(tmp_path, {"tf": "1h", "types": ["Stocks"], "where": [], "v": seen}, at_ms=12)   # the phone
     assert columns.load(tmp_path)["scope"]["tf"] == "4h"
     #: the themes the same way: kept at 13, a page that saw nothing — or an older version — is refused
-    one = {"view": "overview", "custom": {"overview": {"columns": [columns.DEFAULT[0]]}}}
+    one = {"view": "movers", "custom": {"movers": {"columns": [columns.DEFAULT[0]]}}}
     columns.save(tmp_path, one, at_ms=13)
     for old in (None, 1):
         with pytest.raises(columns.Stale):
-            columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": list(columns.DEFAULT)}},
+            columns.save(tmp_path, {"view": "movers", "custom": {"movers": {"columns": list(columns.DEFAULT)}},
                                     "views_v": old}, at_ms=14)
     assert len(columns.view_columns(columns.load(tmp_path))) == 1
 

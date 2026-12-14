@@ -162,7 +162,7 @@ def oi_cards(win: dict) -> str:
     out = ""
     for k in LINES:
         pct = "" if k == "Total" else f'<em>{share(last[k], total) if k in last and total else "—"}</em>'
-        out += (f'<div class="hchip" data-s="{k}"><i style="background:{COLOURS[k]}"></i><span>{k}</span>{pct}'
+        out += (f'<div class="hchip" data-s="{k}"><span>{k}</span>{pct}'
                 f'<b>{usd_b(last[k]) if k in last else "—"}</b></div>')
     return out
 
@@ -190,36 +190,22 @@ def _gap(win: dict) -> "tuple | None":
 
 
 def info_pop(win: dict) -> str:
-    """THE ⓘ: the source and the limits, the history's first day last; with the history before the capture (lot 5),
-    its sources (Hydromancer's credited with a link to it, its licence's term), the days without data, the days without
-    HIP-3 and the days its Total is Crypto alone."""
-    def para(x: str) -> str:
-        return f"<p>{h(x)}</p>"
-    since = [para(f"History since {_day(win['first'])}.")] if win and win.get("first") else []
-    if win and win.get("history"):
-        last, (hydro, hydro_end) = win["history"][0], home_oi.HYDROMANCER
-        since.append(para(f"Until {_day(min(last, hydro - home_oi.DAY))}: Ironflow (CC BY-NC 4.0), every 4 hours."))
-        if last >= hydro:
-            since.append(f'<p>{h(_span(hydro, min(last, hydro_end)))}: <a href="https://hydromancer.xyz" target="_blank" '
-                         f'rel="noopener noreferrer">Hydromancer</a> (CC BY 4.0), every 4 hours.</p>')
-    if win and win.get("same"):
-        since.append(para(f"Before {_day(win['same'])}: Total = Crypto."))
-    if win and win.get("partial"):
-        since.append(para(f"No TradFi {_span(*win['partial'])}: missing from the source, Total without it."))
-    gap = _gap(win)
-    if gap:
-        since.append(para(f"No data {_span(*gap)}."))
-    text = "".join(f"<b>{h(t)}</b>" if t else f"<p>{h(p)}</p>" for t, p in INFO) + "".join(since)
+    """THE ⓘ: the source and the limits of the four tiles, the last hour's."""
+    del win
+    #: THE CHART GONE (decision of 2026-12-14: « d'accord pour enlever le chart, mais […] garder […] les vignettes »), the
+    #: lines on its history go with it: the tiles say the last hour
     return (f'<button type="button" class="hinfo" aria-label="About open interest" aria-expanded="false">{ui.ICON_INFO}'
-            f'</button><div class="hpop" role="note" hidden>{text}</div>')
+            f'</button><div class="hpop" role="note" hidden>'
+            + "".join(f"<b>{h(t)}</b>" if t else f"<p>{h(p)}</p>" for t, p in INFO) + "</div>")
+
 
 
 def oi_block(win: dict) -> str:
-    """THE OPEN INTEREST: its title and ⓘ, its period, its cards, its chart — the All period's points in the page."""
-    data = json.dumps(win or {}, separators=(",", ":")).replace("</", "<\\/")
-    return (f'<section class="hsec hoi" id="hoi"><div class="hhead"><h2>Open interest{info_pop(win)}</h2>'
-            f'{period_menu(win)}</div><div class="hchips" id="hoic">{oi_cards(win)}</div>'
-            f'<div class="hchart" id="hoichart"></div><script id="hoid" type="application/json">{data}</script></section>')
+    """THE OPEN INTEREST: its title and ⓘ, its four tiles — THE CHART REMOVED, its period menu and its points with it
+    (framing 93-markets-levels, lot 3; Vincent, 2026-12-14: « je suis d'accord pour enlever le chart, mais j'aimerais bien
+    garder pour l'instant au moins les vignettes »)."""
+    return (f'<section class="hsec hoi" id="hoi"><div class="hhead"><h2>Open interest{info_pop(win)}</h2></div>'
+            f'<div class="hchips" id="hoic">{oi_cards(win)}</div></section>')
 
 
 # -- markets -----------------------------------------------------------------------------------------------------------
@@ -249,6 +235,18 @@ def card_row(coin: str, f: dict, spec: dict) -> str:
     """A ROW: logo, name, price, the column's figure — funding per hour at the column's venue, the asset page's unit
     (one unit on the Home)."""
     m, w = spec["metric"], spec.get("window")
+    if spec.get("level") in cl.LEVEL_GROUPS:
+        #: A LEVELS CARD (framing 93, mock-ups v24): the nearest level, « 1.8% under High », and the column's figure under
+        #: it, « OI −20.4% » — no price move, no room for it at a card's width
+        lv = (f.get("lvl") or {}).get(spec["level"]) or {}
+        v = cl.value(f, m, w, spec.get("source"))
+        tone = cl.tone(m, cl.as_shown(m, v, w)).strip()
+        return (f'<a class="hcr" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}">{ui.logo(coin)}'
+                f'<span class="hcm"><b class="name">{_name(coin)}</b><em>{_px(f)}</em></span>'
+                f'<span class="hlvl"><b class="hcv"><span class="nw">{h(lv.get("n", ""))}</span> '
+                f'<span class="sd">{h(lv.get("l", ""))}</span></b>'
+                f'<em class="lvo{" " + tone if tone else ""}">{h(cl.METRICS[m]["short"])} {h(cl.figure_text(m, v, w))}</em>'
+                f'</span></a>')
     if m == "funding":
         got = funding_h(f, spec.get("source")) or ("—", "")
         text, tone = got[0], got[1]
@@ -330,7 +328,13 @@ def watch_row(coin: str, f: "dict | None", tf: str, *, late: bool = False) -> st
             + (_cell(money(spot), "", _figure(f, "spot_volume_change", tf)) if spot is not None else _cell(None))
             + f'<span class="hwc hwsp"><svg class="hsp" data-coin="{h(coin)}" data-t="{chg[1]}" viewBox="0 0 96 28" '
               f'preserveAspectRatio="none" aria-hidden="true"></svg></span>'
-            + f'<span class="hwm{" " + chg[1] if chg[1] else ""}">{h(chg[0]) if chg[0] else DASH}</span></a>')
+            + f'<span class="hwm{" " + chg[1] if chg[1] else ""}">{h(chg[0]) if chg[0] else DASH}</span>'
+            #: ON A PHONE, THE OPEN INTEREST'S CHANGE AND THE FUNDING WHERE THE MINI-CURVE STOOD (Vincent, 2026-12-14:
+            #: « mettre l'open interest et le funding dans la watchlist au téléphone »); the computer's columns unchanged
+            + (lambda oc, fr_: f'<span class="hwx"><b class="{oc[1]}">OI {h(oc[0]) if oc[0] else "—"}</b>'
+               f'<small class="{fr_[1]}"><u>Funding</u> {h(fr_[0]) if fr_[0] else "—"}</small></span>')(
+                _figure(f, "oi_change", tf), fr or (None, ""))
+            + '</a>')
 
 
 def watch_block(table: dict, coins: list, tf: str, *, late: bool = False) -> str:
@@ -380,7 +384,7 @@ def body(win: dict, table: dict, *, config: dict, cats: bool, late: bool, read: 
     return (CSS + '<div class="hm"><main class="hmain">' + oi_block(win)
             + '<section class="hsec hwl" id="hwl" hidden></section>' + HOLD
             + markets_block(table, config, cats=cats, late=late, read=read) + "</main></div>"
-            + f'<script src="lwc.js"></script><script>{JS}</script>')
+            + f'<script>{JS}</script>')
 
 
 def page(win: dict, table: dict, *, config: "dict | None" = None, cats: bool = True, late: bool = False,
@@ -439,7 +443,7 @@ function tip(t,px,py,val){var tot=val("Total");if(tot==null&&val("BTC")==null){T
 //: A NEW PERIOD, A NEW CHART: the library keeps the former period's bar spacing when its data are replaced (All's 1 300
 //: points, then 1Y's 370 drawn at the same spacing); the same period read again keeps its chart
 function draw(doc){if(C&&(DATA&&DATA.w)!==(doc&&doc.w)){C.remove();C=null;S={};PT={};if(TIP)TIP.remove();}
-  DATA=doc;if(!chart())return;var t=(doc&&doc.t)||[];
+  DATA=doc;if(!chart())return cards(doc);var t=(doc&&doc.t)||[];
   LINES.forEach(function(k){var u=((doc&&doc.usd)||{})[k]||[];S[k].setData(t.map(function(x,i){var s=Math.floor(x/1000);
     return u[i]==null?{time:s}:u[i+1]===null?{time:s,value:u[i],color:"transparent"}:{time:s,value:u[i]};}));
     var j=u.length-1;while(j>=0&&u[j]==null)j--;
@@ -576,7 +580,8 @@ CSS = """<style>
 .hchip span{font-size:var(--oi-fs-sm)}
 .hchip em{margin-left:auto;font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
 .hchip b{font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text)}.hchip span+b{margin-left:auto}
-.hchart{position:relative;height:240px;border:1px solid var(--oi-line);border-radius:12px;overflow:hidden;background:var(--oi-panel)}
+#hoi .hchips{margin-bottom:0}
+.hwx{display:none}
 .htip{position:absolute;z-index:30;padding:12px 14px;border-radius:12px;background:rgba(20,20,22,.96);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);pointer-events:none;font-variant-numeric:tabular-nums}
 .htt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}.htt span{color:var(--oi-text);font-size:var(--oi-fs-sm);font-weight:600}.htt b{color:var(--oi-text);font-size:var(--oi-fs-md)}
 .htr{display:grid;grid-template-columns:10px 1fr 46px auto;align-items:center;gap:8px;margin-top:5px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
@@ -611,21 +616,29 @@ CSS = """<style>
 .hcm .name,.hwn .name{min-width:0;flex-wrap:wrap;height:20px;overflow:hidden;white-space:nowrap}
 .hcm .tk,.hwn .tk{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .hcm em,.hwn em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* A LEVELS CARD (framing 93, mock-ups v24): the level line and the figure under it, the price never cut */
+.hcr .hlvl{display:flex;flex-direction:column;align-items:flex-end;flex:none;text-align:right}
+.hcr .hlvl .hcv{padding-left:0;font-size:12.5px;font-weight:600;white-space:nowrap}.hcr .hlvl .nw{color:var(--oi-sub);font-weight:500}
+.hcr .hlvl em{font-style:normal;font-size:var(--oi-fs-xs);color:var(--oi-sub);font-variant-numeric:tabular-nums}
+.hcr .hlvl em.pos{color:var(--oi-up)}.hcr .hlvl em.neg{color:var(--oi-down)}
+.hth[data-view=levels] .hcr{gap:8px}.hth[data-view=levels] .hcm{min-width:54px}.hth[data-view=levels] .hcm em{overflow:visible;text-overflow:clip}
 .hnone{display:flex;align-items:center;justify-content:center;min-height:159px;border-top:1px solid var(--oi-line);color:var(--oi-dim);font-size:var(--oi-fs-sm)}
 @media (max-width:899px){
  .hm{padding:16px}
  .hmain{padding:12px 16px 24px}
  .hchips{display:flex;overflow-x:auto;gap:8px;margin:0 -16px 10px;padding:0 16px;scrollbar-width:none}.hchips::-webkit-scrollbar{display:none}
- .hchip{flex:0 0 auto;display:grid;grid-template-columns:auto auto auto;align-items:center;align-content:start;column-gap:6px;row-gap:2px;padding:10px 14px}
- .hchip i{grid-column:1;grid-row:1}.hchip span{grid-column:2;grid-row:1}
- .hchip em{grid-column:3;grid-row:1;margin:0 0 0 2px}
- .hchip b{grid-column:1/4;grid-row:2;margin:0;font-size:var(--oi-fs-lg)}
- .hchart{height:200px}
+ .hchip{flex:0 0 auto;display:grid;grid-template-columns:auto auto;align-items:center;align-content:start;column-gap:6px;row-gap:2px;padding:10px 14px}
+ .hchip span{grid-column:1;grid-row:1}
+ .hchip em{grid-column:2;grid-row:1;margin:0 0 0 2px}
+ .hchip b{grid-column:1/3;grid-row:2;margin:0;font-size:var(--oi-fs-lg)}
  .hwh{display:none}
- .hwr{grid-template-columns:1fr 84px 76px;min-height:64px}
+ .hwr{grid-template-columns:1fr 124px 64px;min-height:64px}
  .hwr .logo{top:17px;width:30px;height:30px}
  .hwn{padding-left:42px}.hwn .name{font-size:var(--oi-fs-lg)}.hwn em{font-size:var(--oi-fs-sm);color:var(--oi-soft)}
- .hwr .hwc{display:none}.hwr .hwc.hwsp{display:flex;grid-column:2;grid-row:1}.hwr .hsp{width:84px}
+ .hwr .hwc{display:none}
+ .hwx{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;grid-column:2;grid-row:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+ .hwx b{font-size:var(--oi-fs-sm);font-weight:500}.hwx small{font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+ .hwx u{text-decoration:none;color:var(--oi-dim)}.hwx .pos{color:var(--oi-up)}.hwx .neg{color:var(--oi-down)}
  .hwm{display:flex;grid-column:3;grid-row:1;justify-content:flex-end;font-size:var(--oi-fs-md);font-weight:500;font-variant-numeric:tabular-nums}
  .hcards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 -16px;padding:0 16px;scrollbar-width:none}
  .hcards::-webkit-scrollbar{display:none}

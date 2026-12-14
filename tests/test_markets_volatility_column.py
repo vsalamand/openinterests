@@ -20,7 +20,7 @@ COL = {"metric": "volatility", "order": "highest", "window": "1D"}
 
 
 def board(scope=None):
-    cfg = dict(columns.default(), custom={"overview": {"columns": [COL]}},
+    cfg = dict(columns.default(), view="movers", custom={"movers": {"columns": [COL]}},
                scope=scope or {"tf": "24h", "types": [], "where": []})
     return columns.board(CAP, bases=BASES, extra=EXTRA, config=cfg).split('<script id="oidata"')[0]
 

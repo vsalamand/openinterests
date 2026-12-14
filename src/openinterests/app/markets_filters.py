@@ -82,7 +82,8 @@ def chip_text(c: dict, tf: str = "24h") -> str:
 
 
 def type_word(types: list) -> str:
-    return "All" if not types else ", ".join(types) if len(types) <= 2 else f"{types[0]} +{len(types) - 1}"
+    #: « ALL MARKETS » (Vincent, 2026-12-14: « La puce « all », […] tu peux changer le texte pour que ce soit plus explicite »)
+    return "All markets" if not types else ", ".join(types) if len(types) <= 2 else f"{types[0]} +{len(types) - 1}"
 
 
 def bar(scope: dict, fixed: bool = False) -> str:
@@ -192,7 +193,7 @@ function grouped(list,attr){var at={};list.forEach(function(m){at[m]=1;});return
   var ms=f.metrics.filter(function(m){return at[m];});if(!ms.length)return "";return (f.name?'<div class="pgrp">'+esc(f.name)+"</div>":"")
   +ms.map(function(m){return '<button type="button" '+attr+'="'+m+'">'+esc(M[m].name)+"</button>";}).join("");}).join("");}
 function chip(c){var v=c.v;return label(c)+" "+(c.op==="between"?amount(c.metric,v[0])+"–"+amount(c.metric,v[1]):SYM[c.op]+amount(c.metric,v[0]));}
-function tword(t){return !t.length?"All":t.length<=2?t.join(", "):t[0]+" +"+(t.length-1);}
+function tword(t){return !t.length?"All markets":t.length<=2?t.join(", "):t[0]+" +"+(t.length-1);}
 function S(){var c=O.config();return c.scope||{tf:"24h",types:[],where:[]};}
 function draw(){var sc=S(),ty=sc.types||[],wh=sc.where||[],tf=sc.tf||"24h",by={},n=(ty.length?1:0)+wh.length;
   wh.forEach(function(c){by[c.metric]=c;});

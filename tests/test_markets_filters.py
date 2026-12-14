@@ -29,9 +29,10 @@ PRICE = {"metric": "price_change", "order": "highest", "window": "24h"}
 #: A PROFILE THAT KEPT THE FORMER DEFAULT SET AND AN EMPTY BAR, its « My columns » (metrics mandate §1.5, 2da1addd):
 #: one that kept nothing opens on Explore with the initial filter (Volume ≥ $1M), which none of this scene's markets
 #: passes — what these tests check is the columns and the late capture, not the new profile's view
-#: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Overview, an empty bar kept since the floor
+#: « MY COLUMNS » RETIRED (M2): the same set kept as the user's own Movers (formerly Overview), an empty bar kept since
+#: the floor
 def own(cols, scope=None) -> dict:
-    return dict(columns.default(), view="overview", custom={"overview": {"columns": [dict(c) for c in cols]}},
+    return dict(columns.default(), view="movers", custom={"movers": {"columns": [dict(c) for c in cols]}},
                 scope=scope or {"tf": "24h", "types": [], "where": []})
 
 

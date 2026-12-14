@@ -31,7 +31,7 @@ def test_the_scene_serves_the_pages_the_desk_and_its_events_labelled(tmp_path, s
     js = JourneyScene(tmp_path)
     #: A VIEW THAT RANKS EVERY MARKET (Explore opens a profile that kept nothing, Trade Ideas mandate §4.1)
     from openinterests.app import columns
-    columns.save_view(js.sc.root, "overview")
+    columns.save_view(js.sc.root, "movers")
     port, api = _free(), _free()
     server = serve(js, port, api)
     try:

@@ -2,8 +2,8 @@
 2026-12-01: « ok pour Markets », with its recommendations — the chips as the phone's column selector, ADX the big figure
 of Trend; `81-trading-intelligence/DECISIONS-2026-11-30.md`).
 
-Overview, Trend, Positioning and Flows, four columns each, a question each; My columns, Explore and Price × open
-interest retired — a profile that kept them opens normally, its other views kept; the floor « Volume 24h from $5M »
+Overview (renamed Movers by framing 93-markets-levels, which puts Levels first), Trend, Positioning and Flows, four
+columns each, a question each; My columns, Explore and Price × open interest retired — a profile that kept them opens normally, its other views kept; the floor « Volume 24h from $5M »
 active for all and always measured on 24 hours; Trend's columns on their own units (ADX 1D, RSI 4H) and its trend
 condition; each cell its figure alone, a value not read said « not read »; the phone's landing on a column that fills
 its first screen; Flows' coverage said once for the theme."""
@@ -78,7 +78,7 @@ def table():
     return columns.facts(CAP, BASES, FACTS)
 
 
-def config(view="overview", **k):
+def config(view="movers", **k):
     return dict(columns.default(), view=view, **k)
 
 
@@ -107,11 +107,13 @@ def write(tmp, markets):
 
 # -- the four themes -------------------------------------------------------------------------------------------------
 
-def test_four_themes_each_four_columns_as_the_mockup_names_them():
-    assert columns.VIEWS == (("overview", "Overview"), ("trend", "Trend"), ("positioning", "Positioning"),
-                             ("flows", "Flows"))
+def test_five_themes_each_four_columns_as_the_mockup_names_them():
+    #: LEVELS FIRST, OVERVIEW RENAMED MOVERS (framing 93-markets-levels, Vincent 2026-12-14: « Markets Levels puis Movers »)
+    assert columns.VIEWS == (("levels", "Levels"), ("movers", "Movers"), ("trend", "Trend"),
+                             ("positioning", "Positioning"), ("flows", "Flows"))
     titles = {v: [columns.title(c) for c in columns.PROPOSED[v]] for v in columns.VIEW_IDS}
-    assert titles == {"overview": ["Gainers", "Losers", "Most traded", "Heavy volume"],
+    assert titles == {"levels": ["Previous day", "Previous week", "Previous month", "Quarter · Year"],
+                      "movers": ["Gainers", "Losers", "Most traded", "Heavy volume"],
                       "trend": ["Uptrend · 1D", "Downtrend · 1D", "Overbought · 4H", "Oversold · 4H"],
                       "positioning": ["OI rising as price rises", "OI rising as price falls", "Longs pay", "Shorts pay"],
                       "flows": ["Spot buying", "Spot selling", "Perps buying", "Perps selling"]}
@@ -121,22 +123,22 @@ def test_four_themes_each_four_columns_as_the_mockup_names_them():
     assert [columns.caption(c) for c in columns.PROPOSED["positioning"]] == [
         "OI % · up 2% and more · price up", "OI % · up 2% and more · price down", "Funding · 0.0038%/h and above",
         "Funding · −0.0038%/h and below"]
-    assert [columns.caption(c) for c in columns.PROPOSED["overview"]] == [
+    assert [columns.caption(c) for c in columns.PROPOSED["movers"]] == [
         "Price %", "Price %", "Volume Perps $", "Rel. volume · 2× and above"]
     assert [columns.caption(c) for c in columns.PROPOSED["flows"]] == [
         "Spot CVD % · 2% and above", "Spot CVD % · −2% and below", "Perps CVD % · 2% and above",
         "Perps CVD % · −2% and below"]
     #: A COLUMN WHOSE RULE THE USER CHANGED IS HIS: its rule, never the product's caption; sorted otherwise, its caption
-    assert columns.caption(dict(columns.PROPOSED["overview"][0], order="lowest")) == "Price %"
-    changed = dict(columns.PROPOSED["overview"][0], where=[{"metric": "price_change", "op": "above", "v": ["1"]}])
+    assert columns.caption(dict(columns.PROPOSED["movers"][0], order="lowest")) == "Price %"
+    changed = dict(columns.PROPOSED["movers"][0], where=[{"metric": "price_change", "op": "above", "v": ["1"]}])
     assert columns.caption(changed) is None
 
 
 def test_each_theme_ranks_by_its_rule_inside_the_floor():
     #: TINY is under the floor ($2M): in no column, whatever its figures
-    assert coins(config("overview"), 0) == ["AERO", "BTC"] and coins(config("overview"), 1) == ["xyz:NVDA", "ETH", "SOL"]
-    assert coins(config("overview"), 2) == ["BTC", "ETH", "xyz:NVDA", "SOL", "AERO"]
-    assert coins(config("overview"), 3) == ["AERO", "BTC"]
+    assert coins(config("movers"), 0) == ["AERO", "BTC"] and coins(config("movers"), 1) == ["xyz:NVDA", "ETH", "SOL"]
+    assert coins(config("movers"), 2) == ["BTC", "ETH", "xyz:NVDA", "SOL", "AERO"]
+    assert coins(config("movers"), 3) == ["AERO", "BTC"]
     #: TREND: the Daily's trend, strongest ADX first; RSI on 4H whatever the bar's timeframe
     assert coins(config("trend"), 0) == ["BTC"] and coins(config("trend"), 1) == ["ETH", "xyz:NVDA"]
     assert coins(config("trend"), 2) == ["BTC"] and coins(config("trend"), 3) == ["SOL"]
@@ -193,20 +195,21 @@ def test_a_profile_whose_bar_was_kept_before_the_floor_gets_it_once_and_its_remo
 
 def test_a_profile_that_kept_retired_views_opens_normally_its_other_views_kept(tmp_path):
     mine = [{"metric": "oi", "order": "highest", "type": "All"}]
-    edited = [dict(c) for c in columns.PROPOSED["overview"]]
+    edited = [dict(c) for c in columns.PROPOSED["movers"]]
     edited[3] = {"metric": "oi", "order": "highest", "type": "All"}
+    #: OVERVIEW KEPT BY THE PROFILE, READ AS MOVERS (framing 93); the retired view opens the first theme, Levels
     write(tmp_path, {"columns": mine, "phone": 0, "set_at_ms": 3,
                      "views": {"view": "explore", "custom": {"explore": {"columns": mine},
                                                             "pxoi": {"columns": mine},
                                                             "overview": {"columns": edited}}},
                      "views_set_at_ms": 4})
     got = columns.load(tmp_path)
-    assert got["view"] == "overview" and set(got["custom"]) == {"overview"}
-    assert columns.view_columns(got) == edited
+    assert got["view"] == "levels" and set(got["custom"]) == {"movers"}
+    assert columns.view_columns(dict(got, view="movers")) == edited
     #: « MY COLUMNS » IS NO LONGER A VIEW
     write(tmp_path, {"columns": mine, "phone": 0, "set_at_ms": 3})
     got = columns.load(tmp_path)
-    assert got["view"] == "overview" and columns.view_columns(got) == list(columns.PROPOSED["overview"])
+    assert got["view"] == "levels" and columns.view_columns(got) == list(columns.PROPOSED["levels"])
     #: A SAVE OVER IT KEEPS WHAT IS KEPT (no block set aside as unreadable)
     write(tmp_path, {"views": {"view": "pxoi", "custom": {"pxoi": {"columns": mine}}}, "views_set_at_ms": 4})
     columns.save_view(tmp_path, "trend")
@@ -215,7 +218,7 @@ def test_a_profile_that_kept_retired_views_opens_normally_its_other_views_kept(t
 
 
 def test_the_retired_views_are_no_longer_offered():
-    page = board(config("overview"))
+    page = board(config("movers"))
     for gone in ("Explore", "Price × open interest", "My columns", 'data-g="view"', "+ Column"):
         assert gone not in page
 
@@ -235,7 +238,7 @@ def test_the_themes_are_tabs_a_changed_one_says_edited_and_offers_reset_view():
 
 def test_trend_has_no_timeframe_chip_the_others_have():
     assert 'data-g="tf"' not in board(config("trend")).split('id="oifilters"')[1].split('<div class="board')[0]
-    assert 'data-g="tf"' in board(config("overview"))
+    assert 'data-g="tf"' in board(config("movers"))
 
 
 # -- the cells -----------------------------------------------------------------------------------------------------
@@ -255,7 +258,7 @@ def test_each_cell_its_figure_alone_the_line_under_it_as_the_mockup():
     page = board(config("positioning"))
     assert under(page, 0, "BTC") == "Price +2.0%"
     assert under(page, 2, "ETH") == "OI $1.2B"
-    page = board(config("overview"))
+    page = board(config("movers"))
     assert under(page, 3, "AERO") == "$40.0M"
 
 
@@ -324,11 +327,11 @@ def test_a_column_where_nothing_is_read_counts_no_zero_in_its_chip():
         f["price_change"] = {}
     page = columns.board(CAP, bases=BASES, extra=dict(FACTS, markets={c: dict(v, price_change={}) for c, v in
                                                                       FACTS["markets"].items()}),
-                         config=config("overview"), now_ms=T).split('<script id="oidata"')[0]
+                         config=config("movers"), now_ms=T).split('<script id="oidata"')[0]
     chips = re.search(r'<div class="csw"[^>]*>(.*?)</div>', page, re.S).group(1)
     assert re.findall(r"<b>([^<]*)</b>", chips)[:2] == ["", ""]
     #: TREND, READ: Oversold · 4H with none would say « 0 »
-    assert columns.nothing_read(t, columns.PROPOSED["overview"][0], columns.default()["scope"]) is True
+    assert columns.nothing_read(t, columns.PROPOSED["movers"][0], columns.default()["scope"]) is True
 
 
 # -- the reviews of 417617ff (code and product, 2026-12-01) ----------------------------------------------------------
@@ -364,7 +367,7 @@ def test_a_theme_column_whose_rule_changed_gives_its_name_to_its_rule():
     assert got.get("name") != "Uptrend · 1D" and columns.title(got) == "Downtrend 1D"
     flipped = columns.clean_columns({"columns": [dict(up, order="lowest")]})["columns"][0]
     assert flipped["name"] == "Uptrend · 1D" and columns.caption(flipped) == "ADX 14 · weakest first"
-    heavy = columns.clean_columns({"columns": [dict(columns.PROPOSED["overview"][3], order="lowest")]})["columns"][0]
+    heavy = columns.clean_columns({"columns": [dict(columns.PROPOSED["movers"][3], order="lowest")]})["columns"][0]
     assert columns.caption(heavy) == "Rel. volume · 2× and above"
 
 

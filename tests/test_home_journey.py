@@ -217,8 +217,8 @@ def test_a_card_title_opens_markets_on_its_theme_with_the_account_s_types(browse
         before = columns.load(s.root)
     p = _page(browser, base, 400, s.now_ms(), cookies["B"])
     _home(p, base)
-    p.locator('#hmkc .hth[data-view="overview"] .hcard[data-col="losers"] .hct').click()
-    p.wait_for_selector('#oithemes [data-view="overview"].on')
+    p.locator('#hmkc .hth[data-view="movers"] .hcard[data-col="losers"] .hct').click()
+    p.wait_for_selector('#oithemes [data-view="movers"].on')
     p.wait_for_function("document.documentElement.dataset.oiPart !== 'wait'")
     assert p.evaluate("oiColumns.config().scope.types") == ["Crypto"]
     assert p.locator(".rd.ph").get_attribute("data-col") == "1"

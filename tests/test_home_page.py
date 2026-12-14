@@ -66,36 +66,9 @@ def test_the_cards_say_the_total_then_each_share_before_its_level_the_chart_s_la
         pct = D(usd[k]) / D(usd["Total"]) * 100
         assert re.search(r"<em>([\d.]+)%</em><b>\$([\d.]+)B</b>", card).groups() == (
             str(pct.quantize(D("0.1"))), str((D(usd[k]) / D(10) ** 9).quantize(D("0.01")))), k
-    #: THE ALL PERIOD'S POINTS IN THE PAGE, THE OPEN HOUR LAST — the chart's
-    data = json.loads(re.search(r'<script id="hoid" type="application/json">(.*?)</script>', html).group(1))
-    assert data == win and data["w"] == "All"
-
-
-def test_a_period_the_data_do_not_reach_is_greyed_and_said_once():
-    def menu(state, with_history=True, hours=None):
-        html = S.page(state, with_history=with_history, hours=hours)
-        box = re.search(r'<div class="hdd" data-menu="oi">.*?</div></div>', html).group(0)
-        return (re.findall(r'data-k="(\w+)"( disabled)?', box), _text(re.search(r'<div class="hnote">.*?</div>', box).group(0))
-                if "hnote" in box else None, re.search(r'class="dd"[^>]*><span>(\w+)</span>', box).group(1))
-    #: WITH THE HISTORY BEFORE THE CAPTURE (lot 5): a period starting in the gap between them greyed, never the capture's
-    #: few days stretched over its width; the gap said
-    items, note, chosen = menu("several")
-    assert chosen == "All" and [k for k, off in items if not off] == ["24H", "7D", "180D", "1Y", "All"]
-    assert note == "No data 1 Aug to 30 Nov 2026"
-    items, note, _ = menu("one")
-    assert [k for k, off in items if not off] == ["24H", "180D", "1Y", "All"] and note == "No data 1 Aug to 30 Nov 2026"
-    items, note, _ = menu("watching")
-    assert [k for k, off in items if not off] == ["24H", "180D", "1Y", "All"] and note == "No data 1 Aug to 30 Nov 2026"
-    #: THE CAPTURE ALONE (no history file): a period longer than it greyed
-    items, note, chosen = menu("one", with_history=False)
-    assert chosen == "All" and [k for k, off in items if not off] == ["24H", "All"]
-    assert re.fullmatch(r"History since \d{1,2} [A-Z][a-z]{2}", note)
-    items, note, _ = menu("several", with_history=False)
-    assert [k for k, off in items if not off] == ["24H", "7D", "All"] and note
-    items, note, _ = menu("watching", with_history=False, hours=400 * 24)                  # four hundred days of capture
-    assert [k for k, off in items] == list(home_page.PERIODS) and not any(off for _, off in items) and note is None
-    items, note, _ = menu("none")
-    assert [k for k, off in items if not off] == ["All"] and note is None
+    #: THE CHART REMOVED, ITS POINTS AND ITS PERIOD WITH IT (framing 93, lot 3: « d'accord pour enlever le chart »)
+    assert '<script id="hoid"' not in html and 'class="hchart"' not in html and '<div class="hdd" data-menu="oi"' not in html
+    assert 'src="lwc.js"' not in html
 
 
 def test_the_i_says_the_source_and_the_limits_never_on_the_page_itself():
@@ -103,38 +76,21 @@ def test_the_i_says_the_source_and_the_limits_never_on_the_page_itself():
     pop = re.search(r'<div class="hpop" role="note" hidden>(.*?)</div>', html).group(1)
     assert _text(pop).startswith("Open interest on Hyperliquid Hyperliquid's perp markets only, all of them, in dollars.")
     assert "TradFi: every non-crypto market" in pop and "%: share of the Total." in pop
-    #: THE HISTORY BEFORE THE CAPTURE (lot 5, the scenes' history cut at 2026-07-31 20:00): its first day, its source,
-    #: the days its Total is Crypto alone, the days without HIP-3, the days without data before the capture
-    assert pop.endswith("<p>History since 20 May 2023.</p><p>Until 31 Jul 2026: Ironflow (CC BY-NC 4.0), every 4 hours.</p>"
-                        "<p>Before 13 Oct 2025: Total = Crypto.</p><p>No TradFi 13 Oct 2025 to 29 Apr 2026: missing from the "
-                        "source, Total without it.</p><p>No data 1 Aug to 30 Nov 2026.</p>"), pop
+    #: THE CHART'S HISTORY GONE WITH IT (framing 93, lot 3): the tiles say the last hour, no history's line
+    assert "History since" not in pop and "Ironflow" not in pop and "Hydromancer" not in pop
     assert "perp markets only" not in _text(html.replace(pop, ""))
 
 
-def test_the_i_credits_hydromancer_with_a_link_over_the_hours_it_gives():
-    """Lot 5, August to 17 November 2026 from Hydromancer (CC BY 4.0: credit and a link); the history ending there, the
-    days without data are those until the capture."""
-    from datetime import datetime, timezone
-    from openinterests.market import home_oi
-    capture = int(datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp() * 1000)
-    win = {"first": 1_684_555_200_000, "history": [home_oi.HYDROMANCER[1], capture]}
-    pop = home_page.info_pop(win)
-    assert pop.endswith("<p>History since 20 May 2023.</p><p>Until 31 Jul 2026: Ironflow (CC BY-NC 4.0), every 4 hours.</p>"
-                        '<p>1 Aug to 17 Nov 2026: <a href="https://hydromancer.xyz" target="_blank" rel="noopener '
-                        'noreferrer">Hydromancer</a> (CC BY 4.0), every 4 hours.</p><p>No data 18 to 30 Nov 2026.</p></div>'), pop
-
-
-def test_nothing_kept_yet_the_cards_say_a_dash_and_the_chart_is_empty():
+def test_nothing_kept_yet_the_cards_say_a_dash():
     html = S.page("none")
     assert re.findall(r'data-s="\w+">.*?<b>(.*?)</b>', html) == ["—"] * 4
-    assert '<script id="hoid" type="application/json">{}</script>' in html
 
 
 # -- Markets' first three -----------------------------------------------------------------------------------------------
 
-#: AN ACCOUNT'S SETTING: Crypto only at 4h, a theme of its own (Overview: Funding in %/8h and the 1h volume's rise)
+#: AN ACCOUNT'S SETTING: Crypto only at 4h, a theme of its own (Movers: Funding in %/8h and the 1h volume's rise)
 ACCOUNT = dict(columns.default(), view="positioning", scope={"tf": "4h", "types": ["Crypto"], "where": [columns.FLOOR]},
-               custom={"overview": {"columns": [
+               custom={"movers": {"columns": [
                    {"metric": "funding", "order": "highest", "window": "%/8h", "name": "Funding"},
                    {"metric": "volume_change", "order": "highest", "window": "1h"},
                    {"metric": "price_change", "order": "lowest", "window": "24h", "name": "Losers",
@@ -179,8 +135,8 @@ def test_the_account_s_types_and_period_rank_its_cards():
     crypto = home_page.cards(table, ACCOUNT, cats=True)
     every = home_page.cards(table, columns.default(), cats=True)
     assert "xyz:" in every and "xyz:" not in crypto
-    #: OVERVIEW AS THE ACCOUNT CHANGED IT: its three columns, Funding per hour on the Home, whatever its Markets unit
-    ov = _theme(crypto, "overview")
+    #: MOVERS AS THE ACCOUNT CHANGED IT: its three columns, Funding per hour on the Home, whatever its Markets unit
+    ov = _theme(crypto, "movers")
     assert re.findall(r'class="hct" href="[^"]*">([^<]+)<', ov)[0] == "Funding"
     assert len(re.findall(r'<div class="hcard"', ov)) == 3
     assert all(x.endswith("%/h") for x in re.findall(r'<b class="hcv[^"]*">([^<]+)</b>', ov.split('<div class="hcard"')[1]))
@@ -486,13 +442,13 @@ def test_reading_the_ideas_brick_loads_no_account_execution_notify_or_page_modul
 
 def test_the_home_reads_no_personal_file(tmp_path, caplog):
     """Nobody's page (plan A3): rendered by the common pass, it asks no account's file — the capture and the open
-    interest's files only; nothing kept yet, an empty chart, never a page unrendered."""
+    interest's files only; nothing kept yet, its tiles « — », never a page unrendered."""
     import logging
     from openinterests.app import pages
     caplog.set_level(logging.ERROR)
     cap, bases, facts = S.real()
     html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
-    assert '<script id="hoid" type="application/json">{}</script>' in html and 'class="hcr"' in html
+    assert 'id="hoic"' in html and 'class="hcr"' in html
     assert not [r for r in caplog.records if "no account named" in r.getMessage() or "home" in r.getMessage()]
 
 
