@@ -58,7 +58,7 @@ DESK = {
     (POST, W.ASSET_VIEW_PATH): R.OWN, (POST, RL.NOSTOP_PATH): R.OWN,
     **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH, AR.RESUME_PATH)},
     **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.NOTIFICATIONS_PATH,
-                                  W.COLUMNS_PATH, W.SCOPE_PATH, W.WATCHLIST_PATH)},
+                                  W.COLUMNS_PATH, W.SCOPE_PATH, W.WATCHLIST_PATH, W.USAGE_PATH)},
     **{(POST, p): R.TRADER for p in (W.PLACE_ASSET_PATH, W.APPROVE_ASSET_PATH, W.CANCEL_ASSET_PATH,
                                      W.MODIFY_PREVIEW_PATH, W.MODIFY_ORDER_PATH, W.MODIFY_STATUS_PATH,
                                      W.MOVE_STATUS_PATH)},
@@ -335,6 +335,24 @@ def test_a_star_is_written_to_its_own_account_s_watchlist_only_never_a_visitor_s
     status, text = _call(s.port, GET, W.WATCHLIST_PATH, cookie=s.cookies["B"])
     assert status == 200 and json.loads(text)["coins"] == ["COINA"]
     assert _call(s.port, GET, W.WATCHLIST_PATH)[0] == 401
+
+
+def test_usage_is_counted_in_its_own_account_s_file_never_a_visitor_s(desk_scene):
+    """Framing 93-markets-levels, lot 5: B's theme opened counted in B's usage, A's file untouched; no session, refused
+    and nothing written; an event not named, refused."""
+    from openinterests.app import usage
+    s = desk_scene
+    with af.account(A):
+        usage.count(s.tn.sc.root, "theme", "levels", "markets", at_ms=1)
+    a_before = (af.account_root(s.tn.sc.root, A) / usage.FILE).read_text()
+    use = {"what": "theme", "v": "movers", "where": "markets"}
+    assert _call(s.port, POST, W.USAGE_PATH, body=use)[0] == 401
+    assert _call(s.port, POST, W.USAGE_PATH, cookie=s.cookies["B"], body=use)[0] == 200
+    assert _call(s.port, POST, W.USAGE_PATH, cookie=s.cookies["B"], body=dict(use, v="nope"))[0] == 400
+    with af.account(B):
+        days = usage.load(s.tn.sc.root)
+    assert [d for d in days.values()] == [{"theme|movers|markets": 1}]
+    assert (af.account_root(s.tn.sc.root, A) / usage.FILE).read_text() == a_before
 
 
 def test_the_home_part_is_its_own_account_s_and_a_visitor_reads_the_product_s_markets(desk_scene):

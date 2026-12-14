@@ -1,0 +1,57 @@
+"""USAGE COUNTED PER ACCOUNT (framing 93-markets-levels, lot 5; Vincent, 2026-12-14: « Tu peux les suivre pour compter
+l'usage réel dans le produit »): the themes opened and the Levels rows opened, per account and per UTC day."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from openinterests.account import files as af
+from openinterests.app import columns, home_page, ui, usage
+
+A, B = "0x" + "a" * 40, "0x" + "b" * 40
+DAY = 1_765_713_600_000          # 2025-12-14 12:00 UTC
+
+
+def test_each_use_counted_on_its_day_in_its_own_account_s_file(tmp_path):
+    with af.account(A):
+        usage.count(tmp_path, "theme", "levels", "markets", at_ms=DAY)
+        usage.count(tmp_path, "theme", "levels", "markets", at_ms=DAY + 60_000)
+        got = usage.count(tmp_path, "level", "day", "home", at_ms=DAY + 86_400_000)
+        assert got == {"level|day|home": 1}
+        assert usage.load(tmp_path) == {"2025-12-14": {"theme|levels|markets": 2}, "2025-12-15": {"level|day|home": 1}}
+    with af.account(B):
+        assert usage.load(tmp_path) == {}
+
+
+@pytest.mark.parametrize("event", [("theme", "nope", "markets"), ("level", "levels", "home"), ("click", "x", "home"),
+                                   ("theme", "levels", "asset"), (None, None, None)])
+def test_an_event_not_named_is_refused_and_nothing_written(tmp_path, event):
+    with af.account(A):
+        with pytest.raises(ValueError):
+            usage.count(tmp_path, *event, at_ms=DAY)
+        assert not (af.mine(tmp_path) / usage.FILE).exists()
+
+
+def test_a_file_that_no_longer_reads_is_set_aside_never_overwritten(tmp_path):
+    with af.account(A):
+        path = af.mine(tmp_path) / usage.FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{not json")
+        usage.count(tmp_path, "theme", "movers", "markets", at_ms=DAY)
+        aside = list(path.parent.glob(usage.FILE + ".unread-*"))
+        assert [p.read_text() for p in aside] == ["{not json"]
+        assert json.loads(path.read_text()) == {"days": {"2025-12-14": {"theme|movers|markets": 1}}}
+
+
+def test_every_theme_and_level_group_is_an_event():
+    assert usage.events() == {"theme": tuple(v for v, _ in columns.VIEWS), "level": tuple(columns.LEVEL_GROUPS)}
+
+
+def test_a_levels_row_names_its_group_and_every_page_sends_the_use():
+    from tests.test_markets_levels import market
+    f = market("101", "100", "80")
+    spec = columns.PROPOSED["levels"][0]
+    assert 'data-lv="day"' in columns.level_row("BTC", dict(f), spec=spec, href="/a/")
+    assert 'data-lv="day"' in home_page.card_row("BTC", dict(f), spec)
+    assert '"/api/usage"' in ui.assets()[ui.SCRIPT_FILE] and 'data-lv="\'+esc(s.level)+\'"' in columns.SCRIPT
