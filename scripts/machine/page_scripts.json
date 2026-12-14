@@ -2,10 +2,10 @@
  "connect": "'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://api.hyperliquid-testnet.xyz wss://api.hyperliquid-testnet.xyz https://data-api.binance.vision https://api.exchange.coinbase.com https://fapi.binance.com",
  "img": "'self' data: https://app.hyperliquid.xyz",
  "hashes": [
+  "'sha256-/F9gQ5Y0qnQ0rNq1APvcWdcBuDnIPSX7zO+HFLYCTbs='",
   "'sha256-2Rt01A5orm/9bifdXkqF0d8uvT8ERbS2LLgJYLp+lQI='",
   "'sha256-2v15HA+jcUVSuZj1qG3oTd5Ic+VBbl+6+8wh+TEIxBI='",
   "'sha256-2wlnmDcdr4FEBBnvoiEOGSxTSTlT3IXM2OoIRLMOB+M='",
-  "'sha256-309r42f9DOMYid/eJVF5XFBOYTt1iWoyE1mTdJM3jOU='",
   "'sha256-4l2g6H1l8xrMewe2NJCgyCgIJ96gviaOKEclvF+3/oU='",
   "'sha256-5UuGFKTANK4P0taNCjW69SLSYKPoNu/ueCew7S+Oetc='",
   "'sha256-5WIj6e+vVo+6oQzWDECDeY3j3P3KSChUDBYlYY4uA4c='",
@@ -13,7 +13,6 @@
   "'sha256-C7VvPfNwbJ3PXgTHLSF98iLL5ul1HbcOYC5WBfsTnN8='",
   "'sha256-EIAtG0ns8WhBPTqvWO4apZax0QZJ8B8Vh0aDNgZB4lk='",
   "'sha256-EUpEAl04hR2MuPoDypTTidZAfhOpeto3RKuw0dPJ5/o='",
-  "'sha256-FLELTTVrbhaSZ4kANiyUvC4d+u69FagBuPrdAVZhOMQ='",
   "'sha256-GcMOanVQN6cjqCKBApjRcX/S6Qhd6Nezg3TtaNfsZIs='",
   "'sha256-I+aeZgJd7lzRV0aT21fGhPptKn0XxvwbGTsMuHX6Ihs='",
   "'sha256-KSiyt13wdOYRJrtwJFUCiYHsTNXOqPZx4J0UkXgcrDk='",
@@ -34,7 +33,8 @@
   "'sha256-rngRXO3iMTaUqovGc560SP0OqluvnJQvA91zH1PVPlE='",
   "'sha256-tU6TOt4UmQxNUknu9Ee8viKqIpe9+DnQ8AwUiJoYIKY='",
   "'sha256-xiNkz8YsT11SC8KG16K2EFaHQ8Jvcb+dz9XCVz/CbFI='",
-  "'sha256-y/EwIPrtBsbkFGK3DNchetgBkh4lIjR+CCTcYUrtYqE='"
+  "'sha256-y/EwIPrtBsbkFGK3DNchetgBkh4lIjR+CCTcYUrtYqE='",
+  "'sha256-yfU4wjYpNT4JXNWM/1T03TRjcqRwEfggSJjnwW8ehZw='"
  ],
  "shapes": [
   {

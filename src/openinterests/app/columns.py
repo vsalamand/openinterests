@@ -1248,8 +1248,8 @@ def level_row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | N
           else '<div class="sub cp oi-sk" data-px aria-busy="true"></div>')
     tag_ = "a" if href else "div"
     return (f'<{tag_} class="row cr lvr{" here" if here else ""}"{f" href={chr(34)}{h(href)}{chr(34)}" if href else ""}'
-            f' data-net="{h(net)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid"><div class="name">{ui.name(coin)}'
-            f'{tag(state)}</div>{px}</div>'
+            f' data-net="{h(net)}" data-coin="{h(coin)}" data-lv="{h(spec["level"])}">{ui.logo(coin)}<div class="mid">'
+            f'<div class="name">{ui.name(coin)}{tag(state)}</div>{px}</div>'
             f'<div class="end"><div class="px cv lvd"><span class="nw">{h(lv.get("n", ""))}</span> '
             f'<span class="sd">{h(lv.get("l", ""))}</span></div>'
             f'<div class="sub lvo{tone(m, as_shown(m, v, w))}">{h(METRICS[m]["short"])} {h(figure_text(m, v, w))}</div>'
@@ -1815,7 +1815,7 @@ function lrow(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),st=D.states[c]
     lv=(f.lv||{})[s.level]||{},pk=key("price_change",s.window),pt=f.t[pk],tn=function(x){return !x?"":x>0?" pos":" neg";};
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp"><span data-px>'+esc(f.px)+"</span>"
     +(pt!=null?' <span class="pmv'+tn(sv(f,pk))+'">'+esc(pt)+"</span>":"")+"</div>":'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
-  return "<"+t+' class="row cr lvr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
+  return "<"+t+' class="row cr lvr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'" data-lv="'+esc(s.level)+'">'
    +lg(c)+'<div class="mid"><div class="name">'+f.name+tagOf(st)+"</div>"+px+'</div><div class="end"><div class="px cv lvd"><span class="nw">'
    +esc(lv.n||"")+'</span> <span class="sd">'+esc(lv.l||"")+'</span></div><div class="sub lvo'+tn(sv(f,k))+'">'+esc(M[s.metric].short)+" "
    +esc(f.t[k]==null?"":f.t[k])+"</div></div></"+t+">";}
