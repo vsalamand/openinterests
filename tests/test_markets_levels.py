@@ -155,7 +155,9 @@ def test_a_level_percent_kept_from_a_tenth_to_ten_a_former_atr_share_read_as_one
     assert clean(pct="0.1")["pct"] == "0.1" and clean(pct="10")["pct"] == "10" and clean()["pct"] == "1"
     #: A COMMA TYPED ON A FRENCH PHONE (review of 5e3cd4fc): one value for the server and the script
     assert clean(pct="0,3")["pct"] == "0.3"
-    assert 'la=ca?ca.value.trim().replace(",","."):""' in columns.SCRIPT
+    #: A « % » TYPED IS NOT KEPT (review of 817a2ece: « within 1.5%% », and « 1% » no longer the theme's own column)
+    assert clean(pct="1.5%")["pct"] == "1.5" and clean(pct="1 %")["pct"] == "1"
+    assert 'la=ca?ca.value.trim().replace(",",".").replace(/\\s*%$/,""):""' in columns.SCRIPT
     #: A COLUMN SAVED WITH THE FORMER SHARE OF THE ATR: read as 1 %, the share dropped, never refused
     old = clean(atr="0.25")
     assert old["pct"] == "1" and "atr" not in old
