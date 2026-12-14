@@ -44,6 +44,18 @@ def test_a_file_that_no_longer_reads_is_set_aside_never_overwritten(tmp_path):
         assert json.loads(path.read_text()) == {"days": {"2025-12-14": {"theme|movers|markets": 1}}}
 
 
+def test_a_read_that_fails_for_another_cause_keeps_the_file(tmp_path, monkeypatch):
+    """Adverse review of 5efcd6ef: a read failing (too many files open) never sets a sound file aside."""
+    with af.account(A):
+        usage.count(tmp_path, "theme", "movers", "markets", at_ms=DAY)
+        path = af.mine(tmp_path) / usage.FILE
+        kept = path.read_text()
+        monkeypatch.setattr(usage, "_read", lambda p: (_ for _ in ()).throw(OSError(24, "Too many open files")))
+        with pytest.raises(OSError):
+            usage.count(tmp_path, "theme", "movers", "markets", at_ms=DAY)
+        assert path.read_text() == kept and not list(path.parent.glob(usage.FILE + ".unread-*"))
+
+
 def test_every_theme_and_level_group_is_an_event():
     assert usage.events() == {"theme": tuple(v for v, _ in columns.VIEWS), "level": tuple(columns.LEVEL_GROUPS)}
 
@@ -54,4 +66,6 @@ def test_a_levels_row_names_its_group_and_every_page_sends_the_use():
     spec = columns.PROPOSED["levels"][0]
     assert 'data-lv="day"' in columns.level_row("BTC", dict(f), spec=spec, href="/a/")
     assert 'data-lv="day"' in home_page.card_row("BTC", dict(f), spec)
+    #: ONLY A ROW THAT OPENS ITS ASSET (adverse review of 5efcd6ef: the asset's own row, a div, is no opening)
+    assert 'closest("a[data-lv][href],' in ui.assets()[ui.SCRIPT_FILE]
     assert '"/api/usage"' in ui.assets()[ui.SCRIPT_FILE] and 'data-lv="\'+esc(s.level)+\'"' in columns.SCRIPT

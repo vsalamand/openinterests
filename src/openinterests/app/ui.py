@@ -2344,7 +2344,7 @@ TAPE_CSS = """
 #: a visitor's refused by the route (401), nothing counted
 USAGE_JS = r"""(function(){function use(what,v,where){try{fetch("/api/usage",{method:"POST",keepalive:true,
   headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({what:what,v:v,where:where})}).catch(function(){});}catch(x){}}
-document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-lv],#oithemes [data-view],.hth .hct");if(!t)return;
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("a[data-lv][href],#oithemes [data-view],.hth .hct");if(!t)return;
   var where=t.closest("#hmk,.hth")?"home":"markets";
   if(t.hasAttribute("data-lv"))return use("level",t.getAttribute("data-lv"),where);
   if(t.classList.contains("hct")){var th=t.closest(".hth");return th&&use("theme",th.getAttribute("data-view"),"home");}

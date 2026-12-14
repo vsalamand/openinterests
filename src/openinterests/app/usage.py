@@ -89,8 +89,9 @@ def count(root, what, v, where, *, at_ms: int) -> dict:
             days = _read(path)
         except FileNotFoundError:
             days = {}
-        except (OSError, ValueError):
-            #: A FILE THAT NO LONGER READS IS SET ASIDE, never overwritten
+        except ValueError:
+            #: A FILE THAT NO LONGER READS IS SET ASIDE, never overwritten; a read that fails for another cause (too many
+            #: files open, a permission) raises, the file kept as it is (adverse review of 5efcd6ef)
             os.replace(path, path.with_name(f"{FILE}.unread-{int(at_ms)}"))
             days = {}
         today = days.setdefault(day, {})
