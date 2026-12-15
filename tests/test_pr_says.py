@@ -114,3 +114,11 @@ def test_the_root_of_the_validated_folders_can_be_named(tmp_path, capsys):
     f.write_text("tests/fixtures/shots/a.html\n")
     assert P.main(["--reserved", str(f), "--root", str(tmp_path)]) == 1
     assert capsys.readouterr().out.split() == ["tests/fixtures/shots/a.html"]
+
+
+def test_what_changes_what_pytest_collects_is_held(tmp_path):
+    """Security review of the circuit (2026-12-15): a conftest.py anywhere, and pytest's configuration files."""
+    held = ["tests/conftest.py", "conftest.py", "tests/sub/conftest.py", "src/x/ConfTest.py", "pytest.ini", "tox.ini",
+            "setup.cfg", "pyproject.toml", "tests/quarantine.txt", "scripts/deliver.py"]
+    assert P.reserved(held + ["tests/test_conftest_helpers.py", "docs/conftest.md"]) == held
+    assert P.strict(held) == held

@@ -251,6 +251,9 @@ def test_a_file_added_under_src_is_proven_first(tmp_path, monkeypatch):
     ({"fast (1)": ["FAILED tests/test_deliver.py::test_x: assert 1"]}, True),
     #: a red that recorded no failure at all
     ({}, True),
+    #: FAILING CLOSED (security review, 2026-12-15): a FAILED line whose file is not read, and a list cut
+    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x", "FAILED test_y: assert 1"]}, True),
+    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x", "... and 3 more"]}, True),
 ])
 def test_a_red_product_test_after_the_fast_lane_puts_the_served_release_back(tmp_path, monkeypatch, failures, back):
     """L1: the full proof red on a product test (or on tests it cannot name) → `mainnet-swap.sh <previous served sha>`;
@@ -511,3 +514,18 @@ def test_the_delivery_tests_test_no_capital_script():
         script = "scripts/" + t[len("tests/test_"):]
         assert not any(fnmatch.fnmatchcase(p, e + "*" if e.endswith("/") else e) for p in (t, script) for e in entries), t
     assert "tests/test_deliver.py" not in deliver.DELIVERY_TESTS
+
+
+def test_the_failures_are_kept_whole_and_a_cut_list_rolls_back():
+    """Security review of the circuit (2026-12-15): every failing file kept (the rollback reads them all); a list marked
+    truncated, or cut for a print, never leaves the new release served."""
+    deliver = _load("deliver.py")
+    log = "".join(f"FAILED tests/test_pr_says.py::test_{i} - assert 1\n" for i in range(30))
+    log += "FAILED tests/test_web.py::test_last - assert 1\n"
+    got = deliver.failures(log)
+    assert len(got) == 31 and got[-1].startswith("FAILED tests/test_web.py")
+    assert deliver.product_red({"proof_failures": {"fast (1)": got}})
+    only = deliver.failures(log.rsplit("FAILED tests/test_web.py", 1)[0])
+    assert not deliver.product_red({"proof_failures": {"fast (1)": only}})
+    assert deliver.product_red({"proof_failures": {"fast (1)": deliver.failures(log, limit=20)}})
+    assert deliver.product_red({"proof_failures": {"fast (1)": only}, "proof_truncated": ["fast (1)"]})

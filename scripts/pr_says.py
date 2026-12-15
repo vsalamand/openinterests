@@ -64,7 +64,11 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "deploy/capital-paths.txt",
                   #: the chain that runs the Mainnet gestures itself, and what takes a test out of every run (security
                   #: review of the circuit, 2026-12-15)
-                  "scripts/deliver.py", "tests/quarantine.txt", "tests/conftest.py"})
+                  "scripts/deliver.py", "tests/quarantine.txt", "tests/conftest.py",
+                  #: what changes what pytest collects
+                  "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"})
+#: ANY conftest.py, wherever it stands: it changes what pytest collects and runs (security review, 2026-12-15)
+GATE_NAMES = ("conftest.py",)
 #: THE GUARDRAILS AS FOLDERS: every hook git would run from the repository (the relay an older installation left in a
 #: clone's hooks folder runs `.githooks/pre-push` when a branch brings one back)
 GATE_DIRS = (".githooks/",)
@@ -91,6 +95,7 @@ def reserved(changed: list, root=Path(__file__).resolve().parents[1]) -> list:
     #: folder's own name (a symbolic link, a submodule: `.githooks`, no slash) too (adversarial review, F4)
     exact = {g.lower() for g in GATE | {CONTRACT, UX_GUARD}} | {d.rstrip("/") for d in GATE_DIRS}
     return [p for p in changed if p.lower() in exact or p.lower().startswith(GATE_DIRS + folders) or SECRET.search(p)
+            or p.rsplit("/", 1)[-1].lower() in GATE_NAMES
             or p.rsplit("/", 1)[-1].lower() == "validated.json" or not p.isascii()]
 
 

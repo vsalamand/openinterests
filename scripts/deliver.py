@@ -210,6 +210,8 @@ def pr_times(pr: int) -> dict:
             "merge_commit": (info.get("mergeCommit") or {}).get("oid")}
 
 
+#: HOW MANY FAILURES OF A JOB ARE PRINTED (all are kept in the delivery log)
+PRINTED = 20
 #: HOW OFTEN THE PROOF'S JOBS ARE READ (seconds), and how many readings in a row may fail before the chain stops
 POLL, UNREAD = 30, 5
 #: A JOB THAT ANSWERED RED: the proof is lost; the job is said at once, the run followed to its end
@@ -218,9 +220,11 @@ RED = {"failure", "timed_out", "startup_failure"}
 STAMP = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 
 
-def failures(text: str, limit: int = 20) -> list:
+def failures(text: str, limit: "int | None" = None) -> list:
     """The failing tests a job's log names: pytest's short summary (`FAILED`/`ERROR` lines, `-rfE`), else each failure's
-    section (its name, its `tests/…:line`, its first `E` line); then the workflow's own errors and pytest's count."""
+    section (its name, its `tests/…:line`, its first `E` line); then the workflow's own errors and pytest's count. The
+    whole list (security review of the circuit, 2026-12-15: the rollback reads every failing file); `limit` cuts it,
+    for a print only, its cut said by a line « ... and N more »."""
     lines = [STAMP.sub("", x) for x in text.splitlines()]
     out = []
     for x in lines:
@@ -240,7 +244,8 @@ def failures(text: str, limit: int = 20) -> list:
                 sections[-1][2] = (sections[-1][2] + " " + x[1:].strip()).strip()[:200]
         out = [f"FAILED {name}" + (f" ({where})" if where else "") + (f": {e}" if e else "")
                for name, where, e in sections]
-    out = out[:limit] + ([f"... and {len(out) - limit} more"] if len(out) > limit else [])
+    if limit is not None and len(out) > limit:
+        out = out[:limit] + [f"... and {len(out) - limit} more"]
     out += [x.split("::error::", 1)[-1] if "::error::" in x else x[len("##[error]"):]
             for x in lines if x.startswith(("##[error]", "::error::"))][:5]
     out += [x for x in lines if re.match(r"\d+ (failed|error)", x) and " in " in x][-1:]
@@ -274,7 +279,8 @@ def watch(run_id: int, log: dict, save) -> None:
                 text = ""
             said[j["name"]] = failures(text) or [f"its log unread: `gh run view {run_id} --log-failed`"]
             print(f"deliver: {j['name']} red (the run goes on to say every red part)", flush=True)
-            for x in said[j["name"]]:
+            shown = said[j["name"]]
+            for x in shown[:PRINTED] + ([f"... and {len(shown) - PRINTED} more"] if len(shown) > PRINTED else []):
                 print(f"  {x}", flush=True)
         if view.get("status") == "completed" and said:
             log.update({"proof": "red", "proof_finished": now(), "proof_failures": said, "proof_jobs": {
@@ -340,13 +346,22 @@ DELIVERY_TESTS = frozenset(f"tests/test_{stem}.py" for stem in (
 
 
 def product_red(log: dict) -> bool:
-    """A RED THAT PUTS THE SERVED RELEASE BACK, judged job by job: a red job that names no failing test file (in doubt,
-    the release served before), or that names one outside `DELIVERY_TESTS`; and a red that recorded no failure at all."""
+    """A RED THAT PUTS THE SERVED RELEASE BACK, FAILING CLOSED, judged job by job: a red job that names no failing test
+    file (in doubt, the release served before), one outside `DELIVERY_TESTS`, a `FAILED`/`ERROR` line whose file is not
+    read, or a list cut (« ... and N more », or a job marked `proof_truncated`); and a red that recorded no failure."""
     jobs = log.get("proof_failures") or {}
-    if not jobs:
+    if not jobs or log.get("proof_truncated"):
         return True
     for lines in jobs.values():
-        named = [m.group(1) for x in lines for m in [FAILED_FILE.search(x)] if m]
+        named = []
+        for x in lines:
+            if x.startswith("... and "):
+                return True
+            m = FAILED_FILE.search(x)
+            if x.startswith(("FAILED", "ERROR")) and not m:
+                return True
+            if m:
+                named.append(m.group(1))
         if not named or any(p not in DELIVERY_TESTS for p in named):
             return True
     return False
