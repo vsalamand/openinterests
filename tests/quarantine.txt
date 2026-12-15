@@ -1,7 +1,9 @@
 # Tests in quarantine (the lighter delivery circuit, Vincent 2026-12-15): a red test that passes when its file is run
 # again is taken out of every run (the full proof, scripts/local_tests.py, any pytest) by tests/conftest.py, the delivery
-# goes on, and the day's digest names it at each session until it is fixed and its line removed. One pytest node id per
-# line, as `pytest -q` prints it; `OI_QUARANTINE=play` plays them all.
+# goes on, and the day's digest names it at each session until it is fixed and its line removed.
+# One line each: the day it entered, then the pytest node id as `pytest -q` prints it. After 14 days it is played again
+# (the digest says so); a line without a date is played. Never a test of tests/test_harness_rules.py, nor one that
+# imports or names a capital module or a guardrail script: every run stops instead. `OI_QUARANTINE=play` plays them all.
 #
 # Postmortem of the delivery circuit (2026-12-15), action 4: red in several December full proofs, green when re-run.
-tests/test_drag_order_lines.py::test_released_the_order_s_window_opens_on_the_price_dragged_nothing_sent[stop-400]
+2026-12-15 tests/test_drag_order_lines.py::test_released_the_order_s_window_opens_on_the_price_dragged_nothing_sent[stop-400]

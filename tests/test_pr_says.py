@@ -125,9 +125,11 @@ def test_what_changes_what_pytest_collects_is_held():
     held = ["tests/conftest.py", "conftest.py", "tests/sub/conftest.py", "src/x/ConfTest.py", "pytest.ini", "tox.ini",
             "setup.cfg", "pyproject.toml", "sub/pytest.ini", ".pytest.ini", "a/.pytest.ini", "sub/tox.ini",
             "sub/setup.cfg", "sub/pyproject.toml", "pytest.toml", ".pytest.toml", "sub/pytest.toml", "a/.pytest.toml",
-            "tests/quarantine.txt", "scripts/deliver.py", "tests/proof_plugin.py", "scripts/proof_coverage.py",
+            "scripts/capital_imports.py", "scripts/deliver.py", "tests/proof_plugin.py", "scripts/proof_coverage.py",
             ".github/workflows/browser-nightly.yml", ".github/workflows/new.yml"]
-    assert P.reserved(held + ["tests/test_conftest_helpers.py", "docs/conftest.md", "docs/pyproject.toml.md"]) == held
+    #: the list of the tests in quarantine is not held (review 1 of the circuit: it expires, and holds no capital test)
+    assert P.reserved(held + ["tests/test_conftest_helpers.py", "docs/conftest.md", "docs/pyproject.toml.md",
+                              "tests/quarantine.txt"]) == held
     assert P.strict(held) == held
     root = Path(__file__).resolve().parents[1]
     named = set()

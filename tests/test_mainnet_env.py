@@ -713,7 +713,10 @@ case "$*" in
              cd "$FAKE_TREE" && tar -c -f "$out" . ;;
   *rev-parse*) [ -n "$FAKE_TREE_OF" ] && echo "$FAKE_TREE_OF" ;;
   *merge-base*) exit "${FAKE_NOT_DESCENDANT:-0}" ;;
-  *" show "*) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/capital-paths.txt" ;;
+  *" show "*:deploy/capital-paths.txt) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/capital-paths.txt" ;;
+  *" show "*:scripts/capital_imports.py) [ -z "$FAKE_NO_RULE" ] && cat "$FAKE_TREE/scripts/capital_imports.py" ;;
+  *" show "*) for a in "$@"; do last="$a"; done; cat "$FAKE_TREE/${last#*:}" ;;
+  *"--diff-filter=d"*) printf '%b' "${FAKE_DIFF:-}" | grep '^src/' || true ;;
   *"--diff-filter=A"*) printf '%b' "${FAKE_ADDED:-}" ;;
   *" diff "*) printf '%b' "${FAKE_DIFF:-}" ;;
 esac
@@ -1764,7 +1767,7 @@ def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares
     _served_a(box)
     _local_record(box.path / "metc", SHA2)
     done = box.run("replace", SHA2, FAKE_TREE_OF=TREE2,
-                   FAKE_DIFF="src/openinterests/app/home_page.py\\nsrc/openinterests/app/web.py\\n"
+                   FAKE_DIFF="src/openinterests/app/home_page.py\\n"
                              "scripts/daily_digest.py\\ndocs/PILOTAGE.md\\ntests/test_x.py\\n")
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"ok       proof: local record of {SHA2[:8]}, tree {TREE2[:12]}" in done.stdout
@@ -1786,6 +1789,12 @@ def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares
      "adds files under src/ (src/openinterests/new/x.py"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/app/web_decide.py\\nsrc/openinterests/new/x.py\\n"},
      "(src/openinterests/app/web_decide.py"),
+    #: REVIEW 1 OF THE CIRCUIT (2026-12-15): a file of src/ that imports the capital (web.py imports execution/), read
+    #: by the served commit's scripts/capital_imports.py; that rule absent, the full proof
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/app/home_page.py\\nsrc/openinterests/app/web.py\\n"},
+     "changes files that import the capital (src/openinterests/app/web.py imports src/openinterests/execution/"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_RULE": "1"}, "has no scripts/capital_imports.py"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/app/gone_away.py\\n"}, "imports of the capital are unread"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_LIST": "1"}, "lists no capital path"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NOT_DESCENDANT": "1"}, "does not descend from the served"),
 ])

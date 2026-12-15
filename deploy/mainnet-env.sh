@@ -457,8 +457,9 @@ inside_list() {  # inside_list <list> <changed paths>: each changed path a line 
 #: A LOCAL RECORD (framing 89-livraison-continue; the fast lane of the lighter circuit, Vincent 2026-12-15):
 #: `scripts/deliver.py` writes it for a merge commit of main whose tree carries the local receipt. It holds only if this
 #: clone reads the same tree for the commit, if the commit descends from the commit served here (before.txt's sha=), AND
-#: if no path of the diff between them is a capital path, as the SERVED commit lists them, nor a file added under src/;
-#: otherwise the full proof is
+#: if no path of the diff between them is a capital path, as the SERVED commit lists them, nor a file added under src/,
+#: nor a file of src/ that imports a capital module (the served commit's scripts/capital_imports.py); otherwise the full
+#: proof is
 #: required. The full proof of a commit installed this way runs after; a red product test puts the served one back.
 local_holds() {  # local_holds <sha> <tree>
   local sha=$1 tree=$2 got served list changed added hit
@@ -497,6 +498,22 @@ local_holds() {  # local_holds <sha> <tree>
   hit=$(inside_list "$list" "$changed")
   if [ -n "$hit" ]; then
     PROOF_WHY="a local record, but the diff from the served ${served:0:8} changes capital paths listed in $CAPITAL_LIST ($(echo "$hit" | head -5 | tr '\n' ' ')): a full proof (browser-nightly.yml) is required"
+    return 1
+  fi
+  #: A FILE OF src/ THAT IMPORTS A CAPITAL MODULE (review 1 of the circuit, 2026-12-15), read by the SERVED commit's
+  #: scripts/capital_imports.py, the rule `scripts/deliver.py` applies: never the candidate's own
+  local rule callers rc
+  if ! rule=$("$GIT" -C "$OI_HOME" show "$served:scripts/capital_imports.py" 2>/dev/null) || [ -z "$rule" ]; then
+    PROOF_WHY="a local record, but the served release ${served:0:8} has no scripts/capital_imports.py to read the imports of the capital: a full proof (browser-nightly.yml) is required"
+    return 1
+  fi
+  callers=$(GIT="$GIT" "$PYTHON3" -B - "$OI_HOME" "$served" "$sha" <<< "$rule" 2>&1) && rc=0 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 1 ]; then
+      PROOF_WHY="a local record, but the diff from the served ${served:0:8} changes files that import the capital ($(echo "$callers" | head -3 | tr '\n' ' ')): a full proof (browser-nightly.yml) is required"
+    else
+      PROOF_WHY="a local record, but the imports of the capital are unread ($(echo "$callers" | tail -1)): a full proof (browser-nightly.yml) is required"
+    fi
     return 1
   fi
   PROOF_WHY="local record of ${sha:0:8}, tree ${tree:0:12}; no path changed since the served ${served:0:8} is a capital path"

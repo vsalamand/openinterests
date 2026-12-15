@@ -3,11 +3,12 @@
 # deny-list, in place of the former list of the paths without capital (4 of 269 files of src/ took its fast path).
 #
 # Two lanes, chosen by the files, never by the agent's judgement:
-# - the FAST lane: no path of the diff from the commit Mainnet serves matches a line here, and no file is ADDED under
-#   src/ (a new module is read by nothing listed yet). Its local record is installed at once; the full proof
+# - the FAST lane: no path of the diff from the commit Mainnet serves matches a line here, no file is ADDED under
+#   src/ (a new module is read by nothing listed yet) and no changed file of src/ imports a module listed here. Its local record is installed at once; the full proof
 #   (browser-nightly.yml) runs after, and a red product test puts the served release back (scripts/deliver.py);
-# - the CAPITAL lane: any path matches, or a file is added under src/. The full proof is green before anything is
-#   installed, as before.
+# - the CAPITAL lane: any path matches, a file is added under src/, a changed file of src/ imports a module listed
+#   here (scripts/capital_imports.py, review 1 of the circuit), or the last fast delivery was rolled back and no full
+#   proof has been green since. The full proof is green before anything is installed, as before.
 #
 # Read by deploy/mainnet-env.sh (`local_holds`) and scripts/deliver.py, both from the SERVED commit's copy of this file,
 # never the candidate's: a change of this list is judged by the list in force, and it is itself listed. The first
@@ -39,8 +40,9 @@ scripts/backup_key.py
 *.env
 *.pem
 *.key
-# The chain that runs the Mainnet gestures
+# The chain that runs the Mainnet gestures, and the rule that reads the imports of the capital
 scripts/deliver.py
+scripts/capital_imports.py
 # What changes what pytest collects, in any folder, and the full proof's own definition and verifier
 *conftest.py
 .github/workflows/

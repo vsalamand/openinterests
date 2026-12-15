@@ -158,50 +158,98 @@ def _sdk_contract_outside_its_search(config, items) -> None:
                     f"`{SDK_CONTRACT_SEARCH}`): " + ", ".join(outside[:10]), returncode=pytest.ExitCode.USAGE_ERROR)
 
 
-#: THE TESTS IN QUARANTINE (the lighter delivery circuit, Vincent 2026-12-15): one node id per line
+#: THE TESTS IN QUARANTINE (the lighter delivery circuit, Vincent 2026-12-15): one line each, `<YYYY-MM-DD> <node id>`,
+#: the day it entered; out of every run for 14 days, then played again (review 1 of the circuit: a quarantine that never
+#: ends is a test removed). A line without a date is played.
 QUARANTINE = Path(__file__).resolve().parent / "quarantine.txt"
+QUARANTINE_DAYS = 14
 
 
-def quarantined(path: Path = QUARANTINE) -> list:
+def quarantine_lines(path: Path = QUARANTINE, today=None) -> tuple:
+    """`(held, expired)`: the node ids out of the runs today, and those whose 14 days are over or that carry no date."""
+    import datetime as dt
+    import re
+    today = today or dt.datetime.now(dt.timezone.utc).date()
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
-        return []
-    return [x.strip() for x in lines if x.strip() and not x.lstrip().startswith("#")]
+        return [], []
+    held, expired = [], []
+    for x in lines:
+        x = x.strip()
+        if not x or x.startswith("#"):
+            continue
+        m = re.match(r"(\d{4}-\d\d-\d\d)\s+(\S+)$", x)
+        try:
+            day = dt.date.fromisoformat(m.group(1)) if m else None
+        except ValueError:
+            day = None
+        if day is not None and 0 <= (today - day).days <= QUARANTINE_DAYS:
+            held.append(m.group(2))
+        else:
+            expired.append(m.group(2) if m else x)
+    return held, expired
 
 
-#: NEVER IN QUARANTINE (security review of the circuit, 2026-12-15): the harness rules, and a file the capital list names
+def quarantined(path: Path = QUARANTINE, today=None) -> list:
+    return quarantine_lines(path, today)[0]
+
+
+#: NEVER IN QUARANTINE (review 1 of the circuit, 2026-12-15: the former rule matched a test's path against the capital
+#: list's src/ lines, and never fired): the harness rules, and a test file that imports a capital module or a guardrail
+#: script, or names one in a string (`_load("deliver.py")`), read from its syntax tree
 NEVER_QUARANTINED = {"tests/test_harness_rules.py"}
-CAPITAL_LIST = Path(__file__).resolve().parents[1] / "deploy" / "capital-paths.txt"
+ROOT_DIR = Path(__file__).resolve().parents[1]
+CAPITAL_LIST = ROOT_DIR / "deploy" / "capital-paths.txt"
 
 
-def never_quarantined(held, capital: Path = CAPITAL_LIST) -> set:
-    """The node ids of `held` whose file may never leave a run: the harness rules, or a path a line of the capital list
-    matches (the rule of deploy/mainnet-env.sh: a folder ends in `/`, `*` crosses `/`). The list unread: every one."""
-    import fnmatch
+def _script(name: str):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f"_quarantine_{name}", ROOT_DIR / "scripts" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def never_quarantined(held, capital: Path = CAPITAL_LIST, root: Path = ROOT_DIR) -> set:
+    """The node ids of `held` whose file may never leave a run. The list or the rule unread: every one."""
     try:
-        entries = [x.strip() for x in capital.read_text(encoding="utf-8").splitlines()
-                   if x.strip() and not x.strip().startswith("#")]
-    except OSError:
+        #: THE NAMES IN PIECES: written whole, the CI selection would tie each script to every test (ci_select's needles)
+        rule = _script("capital_" + "imports")
+        listed = rule.entries(capital.read_text(encoding="utf-8"))
+        gate = set(_script("pr_" + "says").GATE)
+    except Exception:                                   # noqa: BLE001 — fails closed
         return set(held)
-    out = set()
+    if not listed:
+        return set(held)
+    out, seen = set(), {}
     for node in held:
         path = node.split("::", 1)[0]
-        if path in NEVER_QUARANTINED or any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e)
-                                            for e in entries):
+        if path not in seen:
+            try:
+                source = (root / path).read_text(encoding="utf-8")
+            except OSError:
+                seen[path] = False                      # no such file: nothing of it runs, nothing to hold
+            else:
+                named = {f for f in rule.named_files(source) if f in gate or rule.in_capital(f, listed)}
+                seen[path] = (path in NEVER_QUARANTINED or bool(named)
+                              or bool(rule.capital_of(source, path, listed, also=frozenset(gate))))
+        if seen[path]:
             out.add(node)
     return out
 
 
 def _out_of_quarantine(config, items) -> None:
     """A FLAKY TEST NEVER STOPS A DELIVERY: the node ids of tests/quarantine.txt are deselected from every run, the full
-    proof's collection and its parts alike, so its verification counts the same tests; `OI_QUARANTINE=play` keeps them."""
+    proof's collection and its parts alike, so its verification counts the same tests, for 14 days from the date of
+    its line; `OI_QUARANTINE=play` keeps them."""
     import os
     held = set(quarantined())
     never = never_quarantined(held)
     if never:
-        pytest.exit("tests/quarantine.txt holds tests that are never quarantined (a capital path of "
-                    "deploy/capital-paths.txt, or tests/test_harness_rules.py): " + ", ".join(sorted(never)),
+        pytest.exit("tests/quarantine.txt holds tests that are never quarantined (tests/test_harness_rules.py, or a "
+                    "test that imports or names a capital module of deploy/capital-paths.txt or a guardrail script): "
+                    + ", ".join(sorted(never)),
                     returncode=pytest.ExitCode.USAGE_ERROR)
     if not held or os.environ.get("OI_QUARANTINE") == "play":
         return

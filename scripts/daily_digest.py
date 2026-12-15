@@ -144,11 +144,14 @@ def weekly(run=None, timeout: float = 5) -> str:
 
 
 def said(today: "dt.date | None" = None, run=None) -> str:
-    """At a session's start: yesterday and today so far, then the weekly full proof when it is red."""
+    """At a session's start: a delivery left pending first, then yesterday and today so far, the weekly full proof when
+    it is red, the tests in quarantine."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
     days = [today - dt.timedelta(days=1), today]
     runs = actions_minutes._load(actions_minutes.CACHE)["runs"]
-    out = "The day's digest (what merged without asking, and why):\n" + digest(merged(days[0], run, timeout=5), runs, days)
+    waiting = pending()
+    out = ((waiting + "\n") if waiting else "") + "The day's digest (what merged without asking, and why):\n" + digest(
+        merged(days[0], run, timeout=5), runs, days)
     try:
         red = weekly(run)
     except Exception as exc:                                # noqa: BLE001: said, never taken for a green
@@ -161,14 +164,60 @@ def said(today: "dt.date | None" = None, run=None) -> str:
 QUARANTINE = Path(__file__).resolve().parents[1] / "tests" / "quarantine.txt"
 
 
-def quarantine(path: Path = QUARANTINE) -> str:
+QUARANTINE_DAYS = 14
+
+
+def quarantine(path: Path = QUARANTINE, today=None) -> str:
+    """The tests out of every run (`<YYYY-MM-DD> <node id>`, 14 days, tests/conftest.py's rule), and those whose 14
+    days are over, played again until their line is removed."""
+    today = today or dt.datetime.now(dt.timezone.utc).date()
     try:
-        held = [x.strip() for x in path.read_text(encoding="utf-8").splitlines()
-                if x.strip() and not x.lstrip().startswith("#")]
+        lines = [x.strip() for x in path.read_text(encoding="utf-8").splitlines()
+                 if x.strip() and not x.lstrip().startswith("#")]
     except OSError:
         return ""
-    return (f"Tests in quarantine, out of every run until fixed ({len(held)}, tests/quarantine.txt): "
-            + "; ".join(held[:5]) + (" …" if len(held) > 5 else "")) if held else ""
+    held, over = [], []
+    for x in lines:
+        m = re.match(r"(\d{4}-\d\d-\d\d)\s+(\S+)$", x)
+        try:
+            day = dt.date.fromisoformat(m.group(1)) if m else None
+        except ValueError:
+            day = None
+        (held if day is not None and 0 <= (today - day).days <= QUARANTINE_DAYS else over).append(m.group(2) if m else x)
+    out = []
+    if held:
+        out.append(f"Tests in quarantine, out of every run until fixed ({len(held)}, tests/quarantine.txt): "
+                   + "; ".join(held[:5]) + (" …" if len(held) > 5 else ""))
+    if over:
+        out.append(f"Quarantine over ({QUARANTINE_DAYS} days, or no date), played again: fix them or remove their line "
+                   f"({len(over)}): " + "; ".join(over[:5]) + (" …" if len(over) > 5 else ""))
+    return "\n".join(out)
+
+
+#: THE DELIVERY LEFT PENDING BY scripts/deliver.py (review 1 of the circuit, 2026-12-15)
+PENDING = Path.home() / ".cache" / "openinterests" / "deliveries" / "PENDING.json"
+
+
+def pending(path: "Path | None" = None) -> str:
+    """A line when a delivery is pending; LOUD when its rollback failed (a release red on its full proof still served)."""
+    path = path or PENDING
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        return ""
+    except OSError as exc:
+        return f"A delivery may be pending ({path} unread: {exc}): `python3 scripts/deliver.py --resume`."
+    try:
+        got = json.loads(text)
+        got = got if isinstance(got, dict) else {}
+    except ValueError:
+        got = {}
+    sha, prev, state = str(got.get("sha", "?"))[:8], str(got.get("previous", "?"))[:8], got.get("state", "unread")
+    if state == "rollback_failed":
+        return (f"ROLLBACK FAILED: {sha} is still served on Mainnet after a red full proof; {prev} was to be put back "
+                f"({got.get('why', '')}). `python3 scripts/deliver.py --resume` tries again; no delivery meanwhile.")
+    return (f"A delivery is pending: {sha} ({got.get('lane', '?')} lane, {state}, since {got.get('since', '?')}); "
+            "`python3 scripts/deliver.py --resume` continues it; no other delivery meanwhile.")
 
 
 def main(argv=None) -> int:

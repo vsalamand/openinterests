@@ -29,7 +29,8 @@ paths:
   sur un commit de `main` et fusions passent sans clic.
 - `deploy/mainnet-env.sh` refuse un commit sans la fiche de sa preuve (`proof_holds`) : la complète
   (`scripts/full_suite_green.py <sha> --record`), ou la locale de `scripts/deliver.py` quand tout le diff depuis la
-  version servie, qui doit en descendre, ne touche aucun chemin du capital (`deploy/capital-paths.txt`) ; il laisse servie la version en place quand une
+  version servie, qui doit en descendre, ne touche aucun chemin du capital (`deploy/capital-paths.txt`) ni aucun fichier de
+  `src/` qui importe un module du capital (`scripts/capital_imports.py` du commit servi) ; il laisse servie la version en place quand une
   lecture échoue.
 - La bascule est de l'agent, la décision de commerce de Vincent : `deploy/mainnet-swap.sh` ne part que si le GO en
   vigueur nomme la version servie et que l'interrupteur (`trading.env`) est là ; il ferme le commerce, remplace, réécrit

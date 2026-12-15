@@ -591,7 +591,7 @@ def test_each_capital_line_names_something_tracked_and_the_capital_is_covered():
                  "pyproject.toml", "uv.lock", "deploy/requirements.txt", "deploy/probe-requirements.txt",
                  "docs/strategies/configs/1-long-breakout-after-consolidation.json", "scripts/deliver.py",
                  "tests/conftest.py", "conftest.py", "tests/sub/conftest.py",
-                 ".github/workflows/browser-nightly.yml", "scripts/proof_coverage.py"):
+                 ".github/workflows/browser-nightly.yml", "scripts/proof_coverage.py", "scripts/capital_imports.py"):
         assert _in_capital(path, entries), path
     for path in ("scripts/local_tests.py", "scripts/merge_guard.py", ".claude/settings.json",
                  "src/openinterests/app/home_page.py", "src/openinterests/market/chart_indicators.py",
@@ -637,30 +637,60 @@ def test_the_reverse_import_reader_sees_each_form():
 
 
 def test_a_capital_test_or_the_harness_rules_is_never_quarantined(tmp_path, monkeypatch):
-    """Security review of the circuit (2026-12-15): tests/quarantine.txt takes a test out of every run; a test of the
-    harness rules or a file the capital list names may never leave one — the session fails instead."""
+    """Security review and review 1 of the circuit (2026-12-15): tests/quarantine.txt takes a test out of every run; the
+    harness rules, a test that imports a capital module or a guardrail script, or names one in a string, may never
+    leave one — every run stops instead. Review 1: the former rule matched the test's path against the list's src/
+    lines and never fired; the files are read here, with the real list."""
     import pytest
     from tests import conftest
-    capital = tmp_path / "capital-paths.txt"
-    capital.write_text("# capital\nsrc/openinterests/orders/\ntests/test_capital_*\n")
-    held = {"tests/test_harness_rules.py::test_x", "tests/test_capital_orders.py::test_y[a]", "tests/test_web.py::test_z"}
-    assert conftest.never_quarantined(held, capital) == {"tests/test_harness_rules.py::test_x",
-                                                         "tests/test_capital_orders.py::test_y[a]"}
-    assert conftest.never_quarantined(held, tmp_path / "absent") == held
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_capital_orders.py").write_text("from openinterests.orders import sizing\n")
+    (tests / "test_account_view.py").write_text("import openinterests.account.keys as k\n")
+    (tests / "test_relative.py").write_text("from openinterests.app import wallet\n")
+    (tests / "test_gate.py").write_text("import sys\nimport mainnet_guard\n")
+    (tests / "test_loaded.py").write_text("def _load(f): ...\nD = _load(\"deliver.py\")\n")
+    (tests / "test_env.py").write_text("SCRIPT = 'deploy/mainnet-env.sh'\n")
+    (tests / "test_web.py").write_text("from openinterests.market import chart\nfrom tests.test_x import helper\n")
+    held = {f"tests/{n}.py::test_a" for n in ("test_capital_orders", "test_account_view", "test_relative", "test_gate",
+                                              "test_loaded", "test_env", "test_web")} | {
+        "tests/test_harness_rules.py::test_x", "tests/test_gone.py::test_y"}
+    (tests / "test_harness_rules.py").write_text("")
+    never = conftest.never_quarantined(held, root=tmp_path)
+    assert never == held - {"tests/test_web.py::test_a", "tests/test_gone.py::test_y"}
+    #: THE LIST UNREAD: EVERY ONE
+    assert conftest.never_quarantined(held, tmp_path / "absent", root=tmp_path) == held
     #: THE LIST IN FORCE PASSES IT
-    assert conftest.quarantined() and conftest.never_quarantined(set(conftest.quarantined())) == set()
+    assert conftest.never_quarantined(set(conftest.quarantine_lines()[0] + conftest.quarantine_lines()[1])) == set()
     monkeypatch.setattr(conftest, "quarantined", lambda: ["tests/test_harness_rules.py::test_x"])
     with pytest.raises(pytest.exit.Exception, match="never quarantined"):
         conftest._out_of_quarantine(None, [])
+
+
+def test_a_quarantine_line_expires_after_14_days_and_one_without_a_date_is_played(tmp_path):
+    """Review 1 of the circuit (2026-12-15): a quarantine that never ends is a test removed."""
+    import datetime as dt
+    from tests import conftest
+    lines = tmp_path / "quarantine.txt"
+    lines.write_text("# why\n2026-12-15 tests/test_a.py::test_b[x]\n2026-11-30 tests/test_c.py::test_d\n"
+                     "tests/test_e.py::test_f\n2026-13-40 tests/test_g.py::test_h\n")
+    held, over = conftest.quarantine_lines(lines, dt.date(2026, 12, 29))
+    assert held == ["tests/test_a.py::test_b[x]"]
+    assert over == ["tests/test_c.py::test_d", "tests/test_e.py::test_f", "tests/test_g.py::test_h"]
+    assert conftest.quarantined(lines, dt.date(2026, 12, 30)) == []
+
+
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
-    assert {"tests/quarantine.txt", "tests/conftest.py", "scripts/deliver.py"} <= pr_says.GATE
+    assert {"tests/conftest.py", "scripts/deliver.py", "scripts/capital_imports.py"} <= pr_says.GATE
+    assert "tests/quarantine.txt" not in pr_says.GATE
 
 
 def test_deliver_chooses_the_lane_by_the_capital_paths_and_runs_mainnet_under_the_guard():
     deliver = (ROOT / "scripts" / "deliver.py").read_text(encoding="utf-8")
-    assert "hits, why = needs_full(served, sha)" in deliver and "if hits == []:" in deliver
+    assert "hits, why = needs_full(served, sha)" in deliver and 'lane = "fast" if hits == [] else "capital"' in deliver
+    assert 'capital_imports.callers(str(ROOT), served, sha)' in deliver and "if not hold(sha, served, lane):" in deliver
     assert 'CAPITAL_LIST = "deploy/capital-paths.txt"' in deliver and "record_local(sha, served, log, save)" in deliver
     assert "rollback(served, sha, log, save)" in deliver and "said = mainnet_guard.reason(command)" in deliver
     assert '"merge-base", "--is-ancestor", sha,' in deliver and 'receipt["files"]' in deliver

@@ -62,9 +62,10 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   #: what Mainnet installs before its full proof: any diff that touches none of these paths (lighter
                   #: circuit, 2026-12-15)
                   "deploy/capital-paths.txt",
-                  #: the chain that runs the Mainnet gestures itself, and what takes a test out of every run (security
-                  #: review of the circuit, 2026-12-15)
-                  "scripts/deliver.py", "tests/quarantine.txt", "tests/conftest.py",
+                  #: the chain that runs the Mainnet gestures itself, the rule of its lanes, and the code that takes a
+                  #: test out of every run (security review and review 1 of the circuit, 2026-12-15; the list of the
+                  #: tests in quarantine, tests/quarantine.txt, is not held: it expires, and never holds a capital test)
+                  "scripts/deliver.py", "scripts/capital_imports.py", "tests/conftest.py",
                   #: the plugin every part of the full proof loads (`-p tests.proof_plugin`): it writes its outcomes
                   "tests/proof_plugin.py",
                   #: and the verifier of the full proof (its workflows are a folder, below)

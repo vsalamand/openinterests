@@ -8,9 +8,11 @@ circuit Vincent ratified on 2026-12-15: « Oui, OK, je vais y aller. Tu peux tou
     python3 scripts/deliver.py --sha <sha>                              a commit of main already merged
     [--served-commit <sha>]                                             the commit Mainnet serves, when no log says it
     python3 scripts/deliver.py --served <sha>                           mark a delivery served by hand
+    python3 scripts/deliver.py --resume                                 continue the delivery left pending
 
 1. merge — the proof file COMPOSED HERE (head and base read from GitHub and origin/main, the local receipt of the head's
-   tree read with `local_tests.receipt_of`, the review's receipt given by `--review`), then
+   tree read with `local_tests.receipt_of`, the review's receipt given by `--review`, which names the head and the base
+   it read: refused when they are not these), then
    `scripts/merge_when_green.sh <pr> --proof <file>` (main's copy and the reviewed pair);
 2. the lane, CHOSEN BY THE FILES, never by judgement: the diff from the commit Mainnet serves (the newest delivery log
    marked `served`, or `--served-commit`) against the capital paths (deploy/capital-paths.txt, as the SERVED commit lists
@@ -19,8 +21,14 @@ circuit Vincent ratified on 2026-12-15: « Oui, OK, je vais y aller. Tu peux tou
      written, made against a base the commit contains and having run a test file unless the diff is documents only);
      installed at once; then the full proof (`browser-nightly.yml`), followed job by job; red on a product test, the
      served release is put back (`mainnet-swap.sh <previous served sha>`) and the chain says which tests;
-   - CAPITAL (a capital path, or the served commit, its list or the diff unknown): the full proof first, green, then the
-     installation — as before.
+   - CAPITAL (a capital path, a file added under src/, a changed file of src/ that imports a capital module —
+     `scripts/capital_imports.py` —, the last fast delivery rolled back with no full proof green since, or the served
+     commit, its list or the diff unknown): the full proof first, green, then the installation — as before.
+   ONE DELIVERY AT A TIME, DURABLE (review 1 of the circuit, 2026-12-15): ~/.cache/openinterests/deliveries/PENDING.json
+   (sha, previous, lane, state) is written before anything is installed and removed only once the release is proven,
+   kept, or rolled back. While it exists a new delivery is refused and `--resume` continues: the proof dispatched or
+   watched again, then kept or rolled back; a release whose swap was never read DONE is rolled back. A rollback that
+   fails leaves it `rollback_failed`, said at each session start and in the day's digest.
    A commit not on origin/main is refused before anything (`--sha`).
 3. the Mainnet gestures, RUN HERE ONE BY ONE, each judged first by `scripts/mainnet_guard.py` in this process (its
    `reason`, the classifier of the Bash hook): a command it would ask Vincent for stops the chain, never run — so the
@@ -56,10 +64,71 @@ CAPITAL_LIST = "deploy/capital-paths.txt"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 #: HOW OFTEN THE SWAP'S LOG IS READ (seconds), and for how long at most
 SWAP_POLL, SWAP_LIMIT = 15, 20 * 60
+#: THE DELIVERY UNDER WAY, AND THE LAST FAST DELIVERY ROLLED BACK (files of LOGS, never delivery logs)
+PENDING_NAME, ROLLED_BACK_NAME = "PENDING.json", "ROLLED_BACK.json"
+#: THE REVIEW'S RECEIPT NAMES THE HEAD AND THE BASE IT READ
+REVIEWED = {k: re.compile(rf"\b{k}\b[\s:=]+([0-9a-f]{{8,40}})\b", re.I) for k in ("head", "base")}
 
 
 class Held(RuntimeError):
     """A Mainnet command the guard would ask Vincent for: never run here."""
+
+
+class Unread(Exception):
+    """The proof's run not read (never appeared, or unread too many times in a row): no verdict, the delivery stays
+    pending and `--resume` reads it again — never taken for a red, never for a green."""
+
+
+def pending_path() -> Path:
+    return LOGS / PENDING_NAME
+
+
+def pending():
+    """The delivery left pending, or None. An unreadable file is pending too (its text kept)."""
+    try:
+        text = pending_path().read_text()
+    except FileNotFoundError:
+        return None
+    try:
+        got = json.loads(text)
+        return got if isinstance(got, dict) else {"unread": text[:200]}
+    except ValueError:
+        return {"unread": text[:200]}
+
+
+def hold(sha: str, previous, lane: str) -> bool:
+    """PENDING.json created, never overwritten (O_EXCL: two deliveries started together, one alone holds it)."""
+    import os
+    LOGS.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(pending_path(), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        return False
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps({"sha": sha, "previous": previous, "lane": lane, "state": "installing", "since": now()},
+                           indent=2, sort_keys=True) + "\n")
+    return True
+
+
+def set_pending(**fields) -> None:
+    got = pending() or {}
+    got.update(fields)
+    pending_path().write_text(json.dumps(got, indent=2, sort_keys=True) + "\n")
+
+
+def release_pending() -> None:
+    pending_path().unlink(missing_ok=True)
+
+
+def rolled_back():
+    """The last fast delivery rolled back, while no full proof has been green since; None otherwise."""
+    try:
+        got = json.loads((LOGS / ROLLED_BACK_NAME).read_text())
+    except FileNotFoundError:
+        return None
+    except ValueError:
+        return {"sha": "?", "at": "?"}
+    return got if isinstance(got, dict) else {"sha": "?", "at": "?"}
 
 
 def git(*args) -> str:
@@ -72,6 +141,8 @@ def served_commit(given=None):
         return given
     best = None
     for p in LOGS.glob("*.json"):
+        if p.name in (PENDING_NAME, ROLLED_BACK_NAME):
+            continue
         try:
             log = json.loads(p.read_text())
         except (OSError, ValueError):
@@ -95,6 +166,10 @@ def needs_full(served, sha) -> tuple:
     full proof first then, never a guess."""
     if not served:
         return None, "no commit read served on Mainnet (no delivery log marked `served`, no --served-commit)"
+    back = rolled_back()
+    if back:
+        return None, (f"the fast delivery of {str(back.get('sha'))[:8]} was rolled back ({back.get('at')}): the capital "
+                      "lane until a full proof is green")
     if subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", served, sha],
                       capture_output=True).returncode:
         return None, f"{sha[:8]} does not descend from the served {served[:8]}"
@@ -119,6 +194,15 @@ def needs_full(served, sha) -> tuple:
     if hits:
         return hits, (f"the diff from the served {served[:8]} changes capital paths ({CAPITAL_LIST}, or added under src/): "
                       f"{', '.join(hits[:5])}")
+    #: A FILE OF src/ THAT IMPORTS THE CAPITAL (review 1 of the circuit, 2026-12-15): the rule deploy/mainnet-env.sh runs
+    capital_imports = _script("capital_imports")
+    try:
+        callers = capital_imports.callers(str(ROOT), served, sha)
+    except (subprocess.CalledProcessError, ValueError, OSError) as exc:
+        return None, f"the imports of the capital in {served[:8]}..{sha[:8]} are unread ({exc})"
+    if callers:
+        return callers, (f"the diff from the served {served[:8]} changes files that import the capital: "
+                         f"{'; '.join(callers[:3])}")
     return [], f"the diff from the served {served[:8]} changes no capital path ({len(changed)} path(s))"
 
 
@@ -131,10 +215,16 @@ def documents_only(changed) -> bool:
                                for p in paths)
 
 
+def _script(name: str):
+    import importlib
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    return importlib.import_module(name)
+
+
 def _local_tests():
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import local_tests
-    return local_tests
+    return _script("local_tests")
 
 
 def record_local(sha: str, served: str, log: dict, save) -> None:
@@ -189,6 +279,15 @@ def compose_proof(pr: int, review: str, reviewer: str) -> Path:
     if receipt is None:
         raise RuntimeError(f"no local receipt of the head's tree {tree[:12]} ({why}): check out {head[:12]} with "
                            "origin/main merged, run `python3 scripts/local_tests.py`")
+    #: THE REVIEW BOUND TO WHAT IT READ (review 1 of the circuit, 2026-12-15): its receipt names the head and the base
+    for name, sha in (("head", head), ("base", base)):
+        m = REVIEWED[name].search(review)
+        if not m:
+            raise RuntimeError(f"the review's receipt names no {name} (`{name} <sha>`, 8 hex at least): say which "
+                               f"{name} the reviewer read")
+        if not sha.startswith(m.group(1).lower()):
+            raise RuntimeError(f"the review read the {name} {m.group(1)}, the {name} is now {sha[:12]}: review the "
+                               "delta, then give its receipt")
     pair = {"head": head, "base": base}
     proof = {"repository": REPO, "pr": pr, **pair, "builder": "builder session",
              "local": {**pair, "verdict": "pass", "commands": ["python3 scripts/local_tests.py"],
@@ -266,7 +365,8 @@ def watch(run_id: int, log: dict, save) -> None:
         except (RuntimeError, ValueError) as exc:
             unread += 1
             if unread >= UNREAD:
-                raise RuntimeError(f"run {run_id} unread {UNREAD} times in a row ({exc}): read it, never relaunch it")
+                raise Unread(f"run {run_id} unread {UNREAD} times in a row ({exc}): "
+                             "`python3 scripts/deliver.py --resume` reads it again, never relaunch it")
             continue
         jobs = view.get("jobs") or []
         red = [j for j in jobs if j.get("conclusion") in RED]
@@ -307,20 +407,22 @@ def watch(run_id: int, log: dict, save) -> None:
 
 
 def prove(sha: str, log: dict, save) -> None:
-    log["proof_dispatched"] = now()
-    save()
-    gh("workflow", "run", "browser-nightly.yml", "--repo", REPO, "--ref", "main", "-f", f"sha={sha}")
-    run_id = None
-    for _ in range(60):
-        time.sleep(5)
-        runs = json.loads(gh("run", "list", "--repo", REPO, "--workflow", "browser-nightly.yml", "--limit", "10",
-                             "--json", "databaseId,displayTitle,createdAt"))
-        mine = [r for r in runs if r["displayTitle"].endswith(sha) and r["createdAt"] >= log["proof_dispatched"]]
-        if mine:
-            run_id = mine[0]["databaseId"]
-            break
+    """The full proof dispatched, or, resumed, the run already dispatched read again; followed to its end, recorded.
+    Green: the rolled-back mark is cleared (the capital lane it imposed has its proof)."""
+    run_id = log.get("proof_run")
+    if run_id is None and log.get("proof_dispatched"):
+        run_id = find_run(sha, log["proof_dispatched"])
     if run_id is None:
-        raise RuntimeError("the proof's run never appeared")
+        log["proof_dispatched"] = now()
+        save()
+        gh("workflow", "run", "browser-nightly.yml", "--repo", REPO, "--ref", "main", "-f", f"sha={sha}")
+        for _ in range(60):
+            time.sleep(5)
+            run_id = find_run(sha, log["proof_dispatched"])
+            if run_id is not None:
+                break
+    if run_id is None:
+        raise Unread("the proof's run never appeared: `python3 scripts/deliver.py --resume` looks for it again")
     log["proof_run"] = run_id
     save()
     print(f"deliver: run {run_id} followed job by job to its end, each red part said at once")
@@ -336,6 +438,17 @@ def prove(sha: str, log: dict, save) -> None:
         raise RuntimeError(f"not proven: run {run_id} — read its failures (`gh run view {run_id} --log-failed`)")
     log["proof"], log["recorded"] = "green", now()
     save()
+    (LOGS / ROLLED_BACK_NAME).unlink(missing_ok=True)
+
+
+def find_run(sha: str, since: str):
+    try:
+        runs = json.loads(gh("run", "list", "--repo", REPO, "--workflow", "browser-nightly.yml", "--limit", "10",
+                             "--json", "databaseId,displayTitle,createdAt"))
+    except (RuntimeError, ValueError):
+        return None
+    mine = [r for r in runs if str(r.get("displayTitle", "")).endswith(sha) and str(r.get("createdAt", "")) >= since]
+    return mine[0]["databaseId"] if mine else None
 
 
 #: A FAILING TEST AS PYTEST'S SHORT SUMMARY NAMES IT, AND NOTHING ELSE: anchored, its file before `::`
@@ -454,6 +567,9 @@ def mainnet(command: str, timeout: int = 300) -> str:
     return got.stdout
 
 
+SWAP_DONE, SWAP_STOP = re.compile(r"(^|\s)DONE:", re.M), re.compile(r"(^|\s)STOP:", re.M)
+
+
 def swap(sha: str) -> None:
     """THE SWAP, DETACHED ON THE MACHINE (a dropped session never stops it half-way), its log read until DONE or STOP."""
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S")
@@ -461,13 +577,18 @@ def swap(sha: str) -> None:
     reading, ended = swap_reading(stamp), time.time() + SWAP_LIMIT
     while time.time() < ended:
         time.sleep(SWAP_POLL)
+        #: ITS STDOUT ALONE (review 1 of the circuit, 2026-12-15: a failed reading's error carries the command, whose
+        #: text names DONE: — it was read DONE). An ssh failure is read again at the next poll; Held and a timeout stop
         try:
             said = mainnet(reading)
-        except RuntimeError as exc:                     # grep finds no line yet, or the unit is gone: read the text
-            said = str(exc)
-        if "DONE" in said:
+        except Held:
+            raise
+        except RuntimeError as exc:
+            print(f"deliver: the swap's log unread ({str(exc)[-200:]}), read again in {SWAP_POLL} s", flush=True)
+            continue
+        if SWAP_DONE.search(said):
             return
-        if "STOP" in said or not re.search(r"\b(active|activating)\b", said):
+        if SWAP_STOP.search(said) or not re.search(r"\b(active|activating)\b", said):
             raise RuntimeError(f"the swap to {sha[:8]} ended without DONE: read /root/oi-swap-{stamp}.log ({said.strip()})")
     raise RuntimeError(f"the swap to {sha[:8]} is not DONE after {SWAP_LIMIT // 60} min: read /root/oi-swap-{stamp}.log")
 
@@ -484,16 +605,28 @@ def install(sha: str, packed: Path, log: dict, save) -> None:
     log["install_started"] = now()
     save()
     swap(sha)
-    print(mainnet(INSPECT).strip()[-1500:])
+    #: SERVED AT DONE (review 1 of the circuit, 2026-12-15): the mark never waits for a reading that may fail
     log["installed"] = now()
     mark_served(sha, log, save)
-    print(f"deliver: {sha[:8]} served on Mainnet (swap DONE, inspect read)")
+    set_pending(state="proving" if pending() and pending().get("lane") == "fast" else "installed")
+    try:
+        print(mainnet(INSPECT).strip()[-1500:])
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        print(f"deliver: inspect unread after the swap ({str(exc)[-300:]}): read it by hand; the chain goes on")
+    print(f"deliver: {sha[:8]} served on Mainnet (swap DONE)")
 
 
 def rollback(previous: str, sha: str, log: dict, save) -> None:
     """THE SERVED RELEASE PUT BACK after a red product test of the fast lane: the release served before, kept on the
-    machine and marked « served here », swapped in; this delivery's log loses its mark, the previous one gets it again."""
-    swap(previous)
+    machine and marked « served here », swapped in; this delivery's log loses its mark, the previous one gets it again.
+    Failed: PENDING.json says `rollback_failed` (each session start and the day's digest say it) and the chain stops.
+    Done: the next delivery takes the capital lane until a full proof is green (ROLLED_BACK.json)."""
+    set_pending(state="rolling_back")
+    try:
+        swap(previous)
+    except BaseException as exc:
+        set_pending(state="rollback_failed", why=str(exc)[-300:], at=now())
+        raise
     log.pop("served", None)
     log["rolled_back"] = now()
     save()
@@ -504,7 +637,15 @@ def rollback(previous: str, sha: str, log: dict, save) -> None:
         old = {"commit": previous}
     old["served"] = now()
     prev.write_text(json.dumps(old, indent=2, sort_keys=True) + "\n")
-    print(f"deliver: {previous[:8]} served again; {sha[:8]} rolled back")
+    (LOGS / ROLLED_BACK_NAME).write_text(json.dumps({"sha": sha, "previous": previous, "at": now()}) + "\n")
+    release_pending()
+    print(f"deliver: {previous[:8]} served again; {sha[:8]} rolled back; the next delivery takes the capital lane")
+
+
+def _still_pending() -> str:
+    held = pending()
+    return ("" if held is None else f"\ndeliver: still pending ({held.get('state')}): "
+            "`python3 scripts/deliver.py --resume` continues; nothing else is delivered meanwhile")
 
 
 def _option(argv: list, name: str):
@@ -517,9 +658,86 @@ def _option(argv: list, name: str):
     return value
 
 
+def after_install(sha: str, served: str, log: dict, save) -> int:
+    """THE FAST LANE AFTER ITS INSTALLATION: the full proof (dispatched, or read again), then the release kept or the
+    one served before put back. PENDING.json released when one of them is done; kept on anything else (`--resume`)."""
+    print("deliver: the full proof (browser-nightly.yml) runs now, after the installation")
+    try:
+        prove(sha, log, save)
+    except Unread:
+        raise
+    except RuntimeError as exc:
+        if keep_release(log):
+            release_pending()
+            print(f"deliver: {exc}\ndeliver: red on the delivery's own tests only: {sha[:8]} stays served; "
+                  "fix them in a new commit")
+            return 1
+        print(f"deliver: {exc}\ndeliver: red on a product test: the release served before, {served[:8]}, is put back")
+        rollback(served, sha, log, save)
+        return 1
+    release_pending()
+    print(f"deliver: {sha[:8]} proven after its installation; it stays served")
+    return 0
+
+
+def resume() -> int:
+    """THE DELIVERY LEFT PENDING CONTINUED (review 1 of the circuit, 2026-12-15): a rollback that failed is tried again;
+    a capital delivery has nothing to undo; a fast one never swapped is let go, one whose swap was never read DONE is
+    rolled back, one served has its proof read (or dispatched), then is kept or rolled back."""
+    held = pending()
+    if held is None:
+        print("deliver: no delivery pending")
+        return 0
+    sha, previous, lane, state = held.get("sha"), held.get("previous"), held.get("lane"), held.get("state")
+    if not (SHA.match(str(sha)) and SHA.match(str(previous or "")) or lane == "capital" and SHA.match(str(sha))):
+        print(f"deliver: {pending_path()} unread ({held}): read Mainnet (`mainnet-env.sh inspect`), then remove it by hand")
+        return 2
+    path = LOGS / f"{sha}.json"
+    try:
+        log = json.loads(path.read_text())
+    except (OSError, ValueError):
+        log = {"commit": sha}
+    log.pop("commit", None)
+
+    def save():
+        path.write_text(json.dumps({"commit": sha, **log}, indent=2, sort_keys=True) + "\n")
+    print(f"deliver: resuming {sha[:8]} ({lane} lane, {state}), served before: {str(previous)[:8]}")
+    if state in ("rollback_failed", "rolling_back"):
+        rollback(previous, sha, log, save)
+        return 1
+    if lane == "capital":
+        release_pending()
+        print(f"deliver: a capital delivery has nothing to undo; {'served' if log.get('served') else 'not read served'}"
+              f" — read Mainnet (`mainnet-env.sh inspect`) and deliver again if it is not served")
+        return 0
+    if not log.get("install_started"):
+        release_pending()
+        print(f"deliver: {sha[:8]} was never swapped: nothing to undo; deliver it again")
+        return 0
+    if not log.get("served"):
+        print(f"deliver: the swap to {sha[:8]} was never read DONE: the release served before is put back")
+        rollback(previous, sha, log, save)
+        return 1
+    return after_install(sha, previous, log, save)
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     LOGS.mkdir(parents=True, exist_ok=True)
+    if argv == ["--resume"]:
+        try:
+            return resume()
+        except Held as exc:
+            print(f"deliver: stopped, nothing more run — {exc}")
+            return 1
+        except (Unread, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            print(f"deliver: stopped — {exc}\ndeliver: still pending: `python3 scripts/deliver.py --resume` again")
+            return 1
+    held = pending()
+    if held is not None and argv[:1] != ["--served"]:
+        print(f"deliver: a delivery is pending ({pending_path()}: {json.dumps(held, sort_keys=True)}): nothing else is "
+              "delivered before `python3 scripts/deliver.py --resume` ends it")
+        return 2
     given = _option(argv, "--served-commit")
     if given is not None and not SHA.match(given):
         print("deliver: --served-commit takes a full commit SHA")
@@ -576,36 +794,37 @@ def main(argv=None) -> int:
         hits, why = needs_full(served, sha)
         log["served_from"], log["capital_paths"] = served, hits
         print(f"deliver: {why}")
-        if hits == []:
-            #: THE FAST LANE: installed on its local record, the full proof after, the served release put back on red
-            log["path"] = "fast"
+        lane = "fast" if hits == [] else "capital"
+        if lane == "fast":
             record_local(sha, served, log, save)
+        #: ONE DELIVERY AT A TIME (review 1 of the circuit, 2026-12-15), held until it is proven, kept or rolled back
+        if not hold(sha, served, lane):
+            print(f"deliver: a delivery is pending ({pending_path()}): `python3 scripts/deliver.py --resume` first")
+            return 2
+        log["path"] = lane
+        save()
+        if lane == "fast":
+            #: THE FAST LANE: installed on its local record, the full proof after, the served release put back on red
             install(sha, bundle(sha), log, save)
-            print("deliver: the full proof (browser-nightly.yml) runs now, after the installation")
-            try:
-                prove(sha, log, save)
-            except RuntimeError as exc:
-                if keep_release(log):
-                    print(f"deliver: {exc}\ndeliver: red on the delivery's own tests only: {sha[:8]} stays served; "
-                          "fix them in a new commit")
-                    return 1
-                print(f"deliver: {exc}\ndeliver: red on a product test: the release served before, {served[:8]}, is "
-                      "put back")
-                rollback(served, sha, log, save)
+            if after_install(sha, served, log, save):
                 return 1
         else:
             #: THE CAPITAL LANE: the full proof green before anything is installed
-            log["path"] = "capital"
             print("deliver: the full proof (browser-nightly.yml) is required before Mainnet: dispatched now")
-            prove(sha, log, save)
+            try:
+                prove(sha, log, save)
+            except BaseException:
+                release_pending()                       # nothing installed: nothing to undo
+                raise
             install(sha, bundle(sha), log, save)
+            release_pending()
     except Held as exc:
         log["held"] = str(exc)
         save()
-        print(f"deliver: stopped, nothing more run — {exc}")
+        print(f"deliver: stopped, nothing more run — {exc}" + _still_pending())
         return 1
-    except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-        print(f"deliver: stopped — {exc}")
+    except (Unread, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        print(f"deliver: stopped — {exc}" + _still_pending())
         return 1
     print(f"deliver: {sha[:8]} delivered; timings in {path}")
     return 0

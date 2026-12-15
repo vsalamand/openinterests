@@ -67,7 +67,8 @@ DELIVERY = ("Delivery in force (lighter circuit, 2026-12-15): a PR says Result, 
             "--review \"<receipt>\"` composes the proof, merges by `merge_when_green.sh`, then takes one of two lanes "
             "by the files: no capital path changed since the commit Mainnet serves (deploy/capital-paths.txt), the "
             "local record is installed at once and the full proof runs after, a red product test putting the served "
-            "release back; a capital path, the full proof green first. Validated screens need his words on their "
+            "release back; a capital path, a file of src/ added or importing the capital, or the delivery after a "
+            "rollback, the full proof green first; one delivery at a time (a pending one: `deliver.py --resume`). Validated screens need his words on their "
             "framing (`--framing`), the guardrails and the capital his words on the head (`--ratified-head`). A flaky "
             "test goes to tests/quarantine.txt; a control in, a control out (CLAUDE.md).")
 
@@ -126,6 +127,13 @@ def main(argv=None) -> int:
         print(daily_digest.said())
     except Exception as exc:                            # noqa: BLE001
         print(f"The day's digest not read ({exc}); `python3 scripts/daily_digest.py` reads it.")
+        #: A DELIVERY LEFT PENDING IS SAID EVEN WHEN GITHUB IS NOT READ (review 1 of the circuit, 2026-12-15)
+        try:
+            waiting = daily_digest.pending()
+        except Exception:                               # noqa: BLE001
+            waiting = "A delivery may be pending (~/.cache/openinterests/deliveries/PENDING.json unread)."
+        if waiting:
+            print(waiting)
     return 0
 
 

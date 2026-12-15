@@ -30,7 +30,9 @@ Une entrée manquante arrête. On ne la déduit pas.
 
 Les étapes 1 à 4 s'enchaînent seules : `python3 scripts/deliver.py <PR> --review "<reçu>"` (ou `--sha <sha>`) joue
 lui-même les gestes Mainnet, un à un, chacun jugé d'abord par `scripts/mainnet_guard.py` ; ce qui suit dit ce qu'il fait
-et se rejoue à la main si la chaîne s'arrête.
+et se rejoue à la main si la chaîne s'arrête. Arrêtée après l'installation, elle laisse
+`~/.cache/openinterests/deliveries/PENDING.json` : `python3 scripts/deliver.py --resume` la poursuit, rien d'autre
+n'est livré entre-temps.
 
 
 1. La preuve de ce commit, selon le risque (circuit allégé, 2026-12-15), choisie par `deliver.py` sur le diff depuis
