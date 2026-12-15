@@ -135,6 +135,10 @@ def weekly(run=None, timeout: float = 5) -> str:
     if any(x.get("conclusion") == "success" and (x.get("createdAt") or "") > (r.get("createdAt") or "")
            and descends(proven(x), str(r.get("headSha") or "")) for x in every):
         return ""
+    #: A DUPLICATE REFUSED (run 49356153760, 2026-12-14): a relaunch whose inputs did not change refuses itself and ends
+    #: in failure; a green full proof of that exact commit, before it as well, already answers for it
+    if any(x.get("conclusion") == "success" and x is not r and proven(x) == proven(r) for x in every):
+        return ""
     return (f"Weekly full proof RED, fix it first: run {r.get('databaseId')} on {str(r.get('headSha'))[:8]} "
             f"({r.get('createdAt', '')[:10]}, {r.get('conclusion')}): `gh run view {r.get('databaseId')} --log-failed`.")
 
