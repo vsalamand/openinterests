@@ -652,8 +652,9 @@ function oiP5Show() { if (!oiP5Phone()) return; var card = document.querySelecto
   [document.querySelector(".wrap > .top"), document.querySelector(".dh.pf")].forEach(function (x) {
     if (x && getComputedStyle(x).position !== "static") off += x.getBoundingClientRect().height; });
   window.scrollTo(0, Math.max(0, window.scrollY + card.getBoundingClientRect().top - off)); }
+//: THE KEY LEVELS' OWN ROUTE, A VISITOR'S TOO (Vincent, 2026-12-15: signed out, the chart drew none, each read a 401)
 function oiAssisted3(b) {
-  return fetch("/api/strategies/assisted", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
+  return fetch("/api/strategies/key-levels", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
     body: JSON.stringify(b)}).then(function (r) { if (!r.ok) throw r.status; return r.json(); })
     .then(function (j) { return j && typeof j.wait === "number" ? new Promise(function (ok) {
       setTimeout(ok, 1000 * Math.min(60, Math.max(1, j.wait))); }).then(function () { return oiAssisted3(b); }) : j; }); }

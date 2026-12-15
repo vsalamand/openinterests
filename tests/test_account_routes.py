@@ -79,6 +79,8 @@ EDITOR = {
     #: A MANUAL TRADE'S PROPOSED PRICES, ANY SIGNED-IN ACCOUNT'S (scene S-A rehearsal, 2026-11-19: a beta account's Stop and
     #: Target windows said « Not read », the route the trader's alone — UX-B1's inventory: the price windows « same »)
     **{(POST, "/api/strategies/" + p): R.OWN for p in ("ideas-preview", "counts", "assisted")},
+    #: THE CHART'S KEY LEVELS ANYONE'S (Vincent, 2026-12-15: signed out, his asset page drew none of them)
+    (POST, "/api/strategies/key-levels"): R.MARKET,
     **{(POST, "/api/strategies/<id>/" + v): R.OWN for v in (
         "follow", "unfollow", "simple", "observe", "unobserve", "archive", "restore", "delete")},
     **{(POST, "/api/strategies/<id>/" + v): R.TRADER for v in (
@@ -483,13 +485,15 @@ def editor_scene(tmp_path, monkeypatch):
     (tmp_path / af.OPERATOR).write_text(json.dumps({"address": A}))       # and the operator's (plan A6, lot 1)
     _a_s_own_files(tmp_path)
     cookies = _sessions(tmp_path, monkeypatch)
+    assisted = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(tmp_path, clock=lambda: 1791400000.0),
                                                               preview=lambda b: {"ok": True},
                                                               levels=lambda b: {"ok": True},
-                                                              assisted=lambda b: {"ok": True},
+                                                              assisted=lambda b: assisted.append(b) or {"ok": True},
                                                               ideas_preview=lambda b: {"ok": True}))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield types.SimpleNamespace(port=server.server_address[1], cookies=cookies, base=tmp_path, ident=momentum.ID)
+    yield types.SimpleNamespace(port=server.server_address[1], cookies=cookies, base=tmp_path, ident=momentum.ID,
+                                assisted=assisted)
     server.shutdown()
 
 
@@ -505,6 +509,18 @@ def test_each_editor_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(edi
     assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B))) == before
     assert (_call(s.port, method, url, body=body)[0] == 401) is (EDITOR[route] != R.MARKET)
     assert _call(s.port, method, url, cookie=s.cookies["A"], body=body)[0] not in (401, 403)
+
+
+def test_a_visitor_reads_the_chart_s_key_levels_and_nothing_else_of_the_proposed_prices(editor_scene):
+    """Vincent, 2026-12-15 (signed out on Mainnet since the day before, his asset page drew the candles and none of the
+    key levels, each minute's read answered 401): the key levels are market data, a visitor's too — its market alone
+    asked, never a unit's proposed prices nor the profiler, which stay a signed-in account's."""
+    s = editor_scene
+    asked = {"coin": "xyz:DRAM", "unit": "4h", "profile": True, "entry": "1"}
+    assert _call(s.port, POST, "/api/strategies/key-levels", body=asked) == (200, '{"ok": true}')
+    assert s.assisted == [{"coin": "xyz:DRAM", "key_levels": 1}]
+    assert _call(s.port, POST, "/api/strategies/assisted", body=asked)[0] == 401
+    assert s.assisted == [{"coin": "xyz:DRAM", "key_levels": 1}]
 
 
 def test_b_follows_for_itself_and_sees_no_owner_s_act(editor_scene):

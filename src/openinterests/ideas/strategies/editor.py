@@ -674,7 +674,7 @@ ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|ed
 GET_VERBS = ("draft", "preview", "scan", "observed")
 POST_VERBS = ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename", "scan",
               "observe", "unobserve", "simple", "follow", "unfollow", "delete")
-POST_PATHS = ("new", "preview", "ideas-preview", "levels", "assisted", "counts")
+POST_PATHS = ("new", "preview", "ideas-preview", "levels", "assisted", "counts", "key-levels")
 
 
 #: THE OPENING (plan A6, lot 9): what any signed-in account does with simple strategies — follow and unfollow anyone's
@@ -685,6 +685,10 @@ POST_PATHS = ("new", "preview", "ideas-preview", "levels", "assisted", "counts")
 #: account's Stop and Target windows said « Not read »; UX-B1's inventory: the price windows « same »)
 OPEN_VERBS = ("follow", "unfollow", "simple", "observe", "unobserve", "archive", "restore", "delete")
 OPEN_PATHS = ("ideas-preview", "counts", "assisted")
+#: THE CHART'S KEY LEVELS ANYONE'S, A VISITOR TOO (Vincent, 2026-12-15, « oui » to « rendre les key levels visibles sans
+#: connexion »: signed out since the day before, his asset page drew the candles and none of the levels, each minute's
+#: read answered 401): market data, as the candles; the market named alone reaches `manual_assist`
+MARKET_PATHS = ("key-levels",)
 
 
 def _routes() -> dict:
@@ -695,7 +699,8 @@ def _routes() -> dict:
     from openinterests.account.request import MARKET, OWN, TRADER
     get = {"/api/strategies/page": MARKET, "/api/strategies": OWN, "/api/strategies/<id>": TRADER,
            **{f"/api/strategies/<id>/{v}": TRADER for v in GET_VERBS}}
-    post = {**{f"/api/strategies/{p}": OWN if p in OPEN_PATHS else TRADER for p in POST_PATHS},
+    post = {**{f"/api/strategies/{p}": MARKET if p in MARKET_PATHS else OWN if p in OPEN_PATHS else TRADER
+               for p in POST_PATHS},
             **{f"/api/strategies/<id>/{v}": OWN if v in OPEN_VERBS else TRADER for v in POST_VERBS}}
     return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
 
@@ -857,6 +862,9 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
                     if "profile" in body and not limits.from_machine(self.client_address[0], self.headers):
                         body = {k: v for k, v in body.items() if k != "profile"}
                     return self._send(200, assisted(body))
+                #: THE CHART'S KEY LEVELS (`MARKET_PATHS`): its market alone asked, nothing else of the body read
+                if path == "/api/strategies/key-levels" and assisted is not None:
+                    return self._send(200, assisted({"coin": body.get("coin"), "key_levels": 1}))
                 #: THE PICKER'S « MARKETS NOW » (lot 4): read only, nothing written
                 if path == "/api/strategies/counts":
                     return self._send(200, editor.counts(body))
