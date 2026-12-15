@@ -71,6 +71,44 @@ def test_the_session_hears_yesterday_and_today(monkeypatch):
     assert "merged:>=2026-11-26" in calls[0]
 
 
+def test_the_tests_in_quarantine_are_said_until_fixed(monkeypatch, tmp_path):
+    """The lighter circuit (Vincent, 2026-12-15): a flaky test leaves every run, and the digest names it each session."""
+    held = tmp_path / "quarantine.txt"
+    held.write_text("# why\n2026-12-15 tests/test_a.py::test_b[stop-400]\n\n2026-11-01 tests/test_c.py::test_d\n")
+    assert D.quarantine(held, dt.date(2026, 12, 20)) == (
+        "Tests in quarantine, out of every run until fixed (1, tests/quarantine.txt): tests/test_a.py::test_b[stop-400]\n"
+        "Quarantine over (14 days, or no date), played again: fix them or remove their line (1): tests/test_c.py::test_d")
+    from tests import conftest
+    assert conftest.quarantine_lines(held, dt.date(2026, 12, 20)) == (["tests/test_a.py::test_b[stop-400]"],
+                                                                      ["tests/test_c.py::test_d"])
+    held.write_text("# none\n")
+    assert D.quarantine(held) == "" and D.quarantine(tmp_path / "absent") == ""
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    monkeypatch.setattr(D, "weekly", lambda run: "")
+    out = D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)))
+    assert "test_drag_order_lines.py" in out.splitlines()[-1]
+
+
+def test_a_pending_delivery_and_a_failed_rollback_are_said_first(monkeypatch, tmp_path):
+    """Review 1 of the circuit (2026-12-15): a fast-lane release left unproven, or red and not rolled back, is said at
+    each session start, before the digest."""
+    import json as j
+    f = tmp_path / "PENDING.json"
+    assert D.pending(f) == ""
+    f.write_text(j.dumps({"sha": "a" * 40, "previous": "b" * 40, "lane": "fast", "state": "proving",
+                          "since": "2026-12-15T10:00:00Z"}))
+    assert D.pending(f).startswith("A delivery is pending: aaaaaaaa (fast lane, proving") and "--resume" in D.pending(f)
+    f.write_text(j.dumps({"sha": "a" * 40, "previous": "b" * 40, "state": "rollback_failed", "why": "ssh down"}))
+    assert D.pending(f).startswith("ROLLBACK FAILED: aaaaaaaa is still served") and "bbbbbbbb" in D.pending(f)
+    f.write_text("{")
+    assert "pending" in D.pending(f)
+    monkeypatch.setattr(D, "PENDING", f)
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    monkeypatch.setattr(D, "weekly", lambda run: "")
+    out = D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)))
+    assert out.splitlines()[0].startswith("A delivery is pending")
+
+
 def test_a_red_weekly_full_proof_is_said_at_the_session_s_start(monkeypatch):
     """Framing 89-livraison-continue (Vincent, 2026-12-08): the weekly net on main blocks nothing; a red is said in the
     day's summary; a green or a running one says nothing."""

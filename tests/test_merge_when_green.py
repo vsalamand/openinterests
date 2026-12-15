@@ -116,6 +116,21 @@ def test_check_only_has_no_mutation(attempt):
     assert attempt.invoke(options=("--check-only",)) == (0, [])
 
 
+def test_a_change_of_the_code_merges_on_result_risk_and_proof_alone(attempt, monkeypatch):
+    """L4 of the lighter circuit (Vincent, 2026-12-15): a fix of a page's code, its description the three labels only,
+    in words no rule polices (« not proven », no reading verb); one of them missing, refused."""
+    path = "src/openinterests/app/web.py"
+    monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
+    (attempt.stamps / TREE).write_text(json.dumps(receipt(files=["tests/test_web.py"])))
+    data = proposal(path)
+    data["head"]["ref"] = "fix/key-levels"
+    data["body"] = ("**Result.** Key levels for a visitor, not proven on Mainnet yet.\n\n**Risk.** A read route, "
+                    "no capital.\n\n**Proof.** tests/test_web.py green on this head.")
+    assert attempt.invoke(fake_github(data), options=("--check-only",)) == (0, [])
+    data["body"] = data["body"].split("\n\n**Proof.**")[0]
+    assert attempt.invoke(fake_github(data), options=("--check-only",)) == (1, [])
+
+
 @pytest.mark.parametrize("option", ["--root", "--repo-dir", "--guard-sha"])
 def test_public_options_cannot_override_the_bootstrap(attempt, option, capsys):
     with pytest.raises(SystemExit) as error:
@@ -127,7 +142,7 @@ def test_public_options_cannot_override_the_bootstrap(attempt, option, capsys):
 
 @pytest.mark.parametrize("drift", ["head", "base", "main", "guard", "target", "draft", "stop", "checkpoint", "closed",
                                   "legacy", "human_bypass", "wrong_app", "always_bypass", "baseline_bypass",
-                                  "target_fence", "target_bypass", "body", "paths", "commits"])
+                                  "target_fence", "target_bypass", "body", "paths"])
 def test_refusals_precede_any_merge(attempt, drift):
     answers = fake_github()
     pull = answers[f"pulls/{PR}"]
@@ -165,8 +180,6 @@ def test_refusals_precede_any_merge(attempt, drift):
         pull["body"] = "A description without proof."
     if drift == "paths":
         pull["changed_files"] = 2
-    if drift == "commits":
-        pull["commits"] = 2
     assert attempt.invoke(answers, sha=guard_sha) == (1, [])
 
 
@@ -284,7 +297,7 @@ def test_his_words_count_only_as_a_whole_quotation_of_the_framing(attempt, monke
     assert (got[0] == 0) is merged, got
 
 
-@pytest.mark.parametrize("path", ["scripts/merge_guard.py", "docs/CONTRAT-CAPITAL.md", "deploy/local-proof-paths.txt",
+@pytest.mark.parametrize("path", ["scripts/merge_guard.py", "docs/CONTRAT-CAPITAL.md", "deploy/capital-paths.txt",
                                   ".claude/settings.json"])
 def test_the_guardrails_and_the_capital_need_his_words_on_the_head_never_a_framing(attempt, monkeypatch, reviews,
                                                                                    path):
@@ -326,8 +339,9 @@ def test_no_merge_without_a_green_receipt_of_the_head_tree_on_the_reviewed_base(
     assert attempt.invoke(options=("--check-only",)) == (1, [])
 
 
-#: A FILE OF THE MAINNET LIST, never a literal here: this file would aim at it (`local_tests.aimed_at` reads strings)
-DELIVER = guard.local_tests.RISKY[-1]
+#: A FILE OF THE MAINNET LIST, never a literal here: this file would aim at it (`local_tests.aimed_at` reads strings);
+#: not the delivery chain, a guardrail since the security review of the circuit (2026-12-15) that his words hold
+DELIVER = guard.local_tests.RISKY[-2]
 
 
 @pytest.mark.parametrize("path,present,said,goes", [

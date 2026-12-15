@@ -1,6 +1,6 @@
 """NO WHOLE SUITE ON THIS MAC (Vincent, 2026-11-21: « conserve les tests locaux ciblés, à un processus en priorité basse,
-et les parcours complets en CI »): the Bash hook refuses a whole suite, several processes by hand (the four at once,
-Vincent 2026-12-06, are the script's own: lot C) or every journey, and lets targeted tests, and anything else, go."""
+et les parcours complets en CI »): the Bash hook refuses a whole suite or every journey, and lets targeted tests, on any
+number of processes and wherever their output goes (the lighter circuit, 2026-12-15), and anything else, go."""
 from __future__ import annotations
 
 import io
@@ -18,10 +18,6 @@ import local_tests_guard as G  # noqa: E402
     "~/Library/Python/3.9/bin/uv run --python 3.12 --with pytest python -m pytest tests -q -m 'not render' -n 6",
     "python -m pytest tests/ -q",
     "cd x && OI_UX_GOLDENS=write uv run python -m pytest tests -q",
-    "python -m pytest tests/test_a.py tests/test_b.py -n 2",
-    "python -m pytest tests/test_a.py -n auto",
-    "python -m pytest tests/test_a.py -n logical",
-    "python -m pytest tests/test_a.py -n4",                     # the four at once are the script's own (lot C)
     "uv run python -m pytest tests -q -rs --color=no -n 2 -m journey",
     "python -m pytest -m journey",
     "python -m pytest -q",                                      # testpaths: the whole suite (Codex on d8784c95)
@@ -29,7 +25,7 @@ import local_tests_guard as G  # noqa: E402
     "uv run pytest tests -n 6",                                 # a launcher before pytest (Codex on fad64cce)
     "nice -n 19 uv run pytest tests -q",
 ])
-def test_a_whole_suite_several_processes_or_every_journey_is_refused(command):
+def test_a_whole_suite_or_every_journey_is_refused(command):
     assert G.refused(command) and "scripts/local_tests.py" in G.refused(command)
 
 
@@ -45,6 +41,10 @@ def test_a_whole_suite_several_processes_or_every_journey_is_refused(command):
     "rg -n 'pytest tests' docs",
     "python -m pytest tests/test_a.py -n 1",
     "python -m pytest tests/test_a.py --numprocesses=0",
+    #: THE LIGHTER CIRCUIT (2026-12-15): named files on several processes go
+    "python -m pytest tests/test_a.py tests/test_b.py -n 2",
+    "python -m pytest tests/test_a.py -n auto",
+    "python -m pytest tests/test_a.py --numprocesses=4",
 ])
 def test_targeted_tests_and_anything_else_go(command):
     assert G.refused(command) is None
@@ -66,17 +66,10 @@ def test_the_project_runs_it_before_every_bash_command():
 @pytest.mark.parametrize("command", [
     "PYTHONPATH=src:. nice -n 19 python -m pytest tests/test_a.py -q | tail -20",
     "python3 scripts/local_tests.py 2>&1 | tail -5",
-    "cd x && python -m pytest tests/test_a.py -q 2>&1 | head -40"])
-def test_a_test_run_cut_by_tail_or_head_is_refused(command):
-    """Cause: 2026-11-29, a run piped to `tail` kept 2 of 55 failures' names, the rest found by a CI round. The output
-    goes to a file, its failures read there (Vincent: « Il faut juste suivre les process »)."""
-    assert "file" in (G.refused(command) or "")
-
-
-@pytest.mark.parametrize("command", [
     "python -m pytest tests/test_a.py -q > /tmp/log 2>&1; grep -E 'passed|failed' /tmp/log | tail -5",
     "gh pr checks 1568 | head -5", "git log --oneline | head"])
-def test_a_test_run_to_a_file_and_other_pipes_go(command):
+def test_a_targeted_run_goes_wherever_its_output_goes(command):
+    """The lighter circuit (2026-12-15): the refusal of a run piped into `tail` or `head` is gone."""
     assert G.refused(command) is None
 
 
@@ -107,23 +100,6 @@ def test_what_runs_no_test_or_keeps_its_output_whole_goes(command):
 
 
 @pytest.mark.parametrize("command", [
-    "python3 /Users/x/openinterests/scripts/local_tests.py | tail -3",
-    "nice -n 19 uv run --with pytest python -m pytest tests/test_a.py -q 2>&1 | tail -20",
-    "python -m pytest tests/test_a.py -q |& head",
-    "cd x && grep -c a f; python3 scripts/local_tests.py --journeys 2>&1 | tail -5",
-    "PYTHONPATH=src:. ~/.cache/openinterests/venv312/bin/python -m pytest tests/test_hypotheses.py -x -q 2>&1 | tail -30",
-    #: OPUS REVIEW OF #1640, C1: refused on main, let through by the n10 fixes — a heredoc a shell reads is commands, an
-    #: option of uv's the list does not know is never the program
-    "bash <<'EOF'\npython -m pytest tests/test_a.py | tail -5\nEOF",
-    "uv run --python-preference only-managed python -m pytest tests/test_a.py | tail",
-    #: ADVERSARIAL REVIEW OF #1640, F6: refused on main, let through at cfb45e22 — a parenthesis stuck to the program
-    "(python3 scripts/local_tests.py 2>&1) | tail -20",
-])
-def test_a_real_test_run_cut_is_still_refused(command):
-    assert "file" in (G.refused(command) or "")
-
-
-@pytest.mark.parametrize("command", [
     "uv run --with pytest pytest tests -n 4",
     "timeout 600 python -m pytest tests",
     "env OI_X=1 nice -n 19 uv run --python 3.12 --with pytest python -m pytest -q",
@@ -147,9 +123,6 @@ def test_a_real_test_run_cut_is_still_refused(command):
     "python3 -c \"import importlib; importlib.import_module('pytest').main(['tests'])\"",
     "python3 -c \"import subprocess; subprocess.run(['pytest', 'tests'])\"",
     "(python -m pytest tests)",
-    #: m5, before this PR too: the option's one-token form
-    "python -m pytest tests/test_a.py --numprocesses=4",
-    "python -m pytest tests/test_a.py --numprocesses=auto",
     #: ADVERSARIAL REVIEW OF #1640 on 96b45ce7, R-B: refused on main, let through — `$(…)`'s parentheses dropped made
     #: its command the program
     "FOO=$(date) pytest tests",

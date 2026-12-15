@@ -1,0 +1,49 @@
+# THE CAPITAL PATHS (lighter delivery circuit, ratified by Vincent on 2026-12-15: « Oui, OK, je vais y aller. Tu peux
+# tout mettre en place maintenant. »; postmortem in openinterests-reviews/bmad/postmortem-circuit-livraison). A short
+# deny-list, in place of the former list of the paths without capital (4 of 269 files of src/ took its fast path).
+#
+# Two lanes, chosen by the files, never by the agent's judgement:
+# - the FAST lane: no path of the diff from the commit Mainnet serves matches a line here, and no file is ADDED under
+#   src/ (a new module is read by nothing listed yet). Its local record is installed at once; the full proof
+#   (browser-nightly.yml) runs after, and a red product test puts the served release back (scripts/deliver.py);
+# - the CAPITAL lane: any path matches, a file is added under src/, or the last fast delivery was rolled back and no
+#   full proof has been green since. The full proof is green before anything is installed, as before.
+# Only the paths listed: a file that imports a module listed here is not capital by that alone, the risk Vincent
+# accepted on 2026-12-15 (« Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. »).
+#
+# Read by deploy/mainnet-env.sh (`local_holds`) and scripts/deliver.py, both from the SERVED commit's copy of this file,
+# never the candidate's: a change of this list is judged by the list in force, and it is itself listed. The first
+# delivery after the rename still runs the full proof: the served commit has no such file.
+# One pattern a line, `#` opens a comment. A line ending in `/` is a folder (everything under it); a line with `*` is a
+# shell pattern (`*` crosses `/`); any other line is one file. tests/test_harness_rules.py holds that each line names
+# what exists and that the capital rule's paths (.claude/rules/capital.md, scripts/review_budget.py) are all here.
+#
+# The orders, the execution, the accounts (each user's agent key, sessions, risk), the capital contract
+src/openinterests/orders/
+src/openinterests/execution/
+src/openinterests/account/
+docs/CONTRAT-CAPITAL.md
+# The signature: the wallet's sign-in and its library, the decision's web handler, the signer
+src/openinterests/app/wallet.py
+src/openinterests/app/vendor/
+src/openinterests/app/web_decide.py
+scripts/signer/
+# What the machines' services run and read: every unit, environment and installer, the machines' scripts, the
+# dependencies, the strategies' configurations (security review of the circuit, 2026-12-15)
+deploy/
+scripts/machine/
+pyproject.toml
+*.lock
+*requirements*.txt
+docs/strategies/configs/
+# The keys and secrets
+scripts/backup_key.py
+*.env
+*.pem
+*.key
+# The chain that runs the Mainnet gestures
+scripts/deliver.py
+# What changes what pytest collects, in any folder, and the full proof's own definition and verifier
+*conftest.py
+.github/workflows/
+scripts/proof_coverage.py

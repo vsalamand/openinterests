@@ -38,6 +38,8 @@ STUBS = {
 FAKE_ENV = r'''set -u
 case "$1" in
   check) exit 0 ;;
+  rolled-back) echo "env rolled-back $2" >> "$FAKE/systemctl.log"
+               [ -e "$FAKE/mark-fails" ] && exit 1; exit 0 ;;
   site) echo "env site $2" >> "$FAKE/systemctl.log"          # in the order of the systemctl calls: put, Caddy reloaded
         if grep -qx -- "$2" "$FAKE/site-refused" 2>/dev/null; then echo "mainnet: REFUSED — the site of $2" >&2; exit 1; fi
         exit 0 ;;
@@ -93,9 +95,9 @@ def box(tmp_path):
     b = Box()
     b.fake, b.etc, b.srv, b.env, b.tmp = fake, etc, srv, env, tmp_path
 
-    def run(how="ok", sha=NEW):
+    def run(how="ok", sha=NEW, *more):
         (fake / "replace").write_text(how)
-        return subprocess.run(["bash", str(SWAP), sha], env=env, capture_output=True, text=True, timeout=60)
+        return subprocess.run(["bash", str(SWAP), sha, *more], env=env, capture_output=True, text=True, timeout=60)
     b.run = run
     b.go = lambda: json.loads((etc / "go.json").read_text())
     b.served = lambda: os.path.basename(os.readlink(srv / "current"))
@@ -250,3 +252,25 @@ def test_a_site_of_the_release_still_served_that_is_not_put_back_is_said_and_tra
     got = box.run("refused")
     assert got.returncode == 5 and (box.etc / "trading.env").exists() and box.go()["commit"] == OLD
     assert f"the site of {OLD[:8]} was not put back" in got.stdout, got.stdout
+
+
+def test_a_rollback_marks_the_machine_before_anything_is_done(box):
+    """Review 1 of the lighter circuit (2026-12-15): the release undone is written on the machine first; no local record
+    holds there until a full proof is green on the release served (deploy/mainnet-env.sh `local_holds`)."""
+    got = box.run("ok", NEW, "--rollback")
+    assert got.returncode == 0, got.stdout + got.stderr
+    log = _read(box.fake / "systemctl.log").splitlines()
+    assert log[0] == f"env rolled-back {OLD}" and box.served() == NEW
+    #: THE MARK NOT WRITTEN: NOTHING DONE
+    (box.srv / "current").unlink()
+    (box.srv / "current").symlink_to(box.srv / "releases" / OLD)
+    (box.fake / "systemctl.log").unlink()
+    (box.fake / "mark-fails").touch()
+    got = box.run("ok", NEW, "--rollback")
+    assert got.returncode == 1 and "nothing done" in got.stdout and not box.stopped() and box.served() == OLD
+    #: ANY OTHER OPTION: NOTHING DONE
+    assert box.run("ok", NEW, "--force").returncode == 1
+
+
+def test_a_plain_swap_writes_no_mark(box):
+    assert box.run("ok").returncode == 0 and "rolled-back" not in _read(box.fake / "systemctl.log")

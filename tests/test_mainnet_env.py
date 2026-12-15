@@ -713,7 +713,8 @@ case "$*" in
              cd "$FAKE_TREE" && tar -c -f "$out" . ;;
   *rev-parse*) [ -n "$FAKE_TREE_OF" ] && echo "$FAKE_TREE_OF" ;;
   *merge-base*) exit "${FAKE_NOT_DESCENDANT:-0}" ;;
-  *" show "*) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/local-proof-paths.txt" ;;
+  *" show "*) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/capital-paths.txt" ;;
+  *"--diff-filter=A"*) printf '%b' "${FAKE_ADDED:-}" ;;
   *" diff "*) printf '%b' "${FAKE_DIFF:-}" ;;
 esac
 '''
@@ -1747,8 +1748,8 @@ def test_replace_needs_a_release_served_and_another_commit(box):
     assert box.run("replace", "main").returncode == 1
 
 
-# -- a local record, for a diff without capital (framing 89-livraison-continue, Vincent 2026-12-08: « je ne veux pas
-# qu'on fasse des preuves complètes à chaque fois ») ---------------------------------------------------------------------
+# -- a local record, for a diff that touches no capital path (the fast lane of the lighter circuit, Vincent 2026-12-15:
+# « Tu peux tout mettre en place maintenant. ») -------------------------------------------------------------------------
 
 TREE2 = "e" * 40
 
@@ -1763,7 +1764,8 @@ def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares
     _served_a(box)
     _local_record(box.path / "metc", SHA2)
     done = box.run("replace", SHA2, FAKE_TREE_OF=TREE2,
-                   FAKE_DIFF="src/openinterests/app/home_page.py\\ndocs/PILOTAGE.md\\nREADME.md\\ntests/test_x.py\\n")
+                   FAKE_DIFF="src/openinterests/app/home_page.py\\nsrc/openinterests/app/web.py\\n"
+                             "scripts/daily_digest.py\\ndocs/PILOTAGE.md\\ntests/test_x.py\\n")
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"ok       proof: local record of {SHA2[:8]}, tree {TREE2[:12]}" in done.stdout
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
@@ -1772,13 +1774,19 @@ def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares
 @pytest.mark.parametrize("more, why", [
     ({"FAKE_TREE_OF": "f" * 40, "FAKE_DIFF": "docs/x.md\\n"}, "a full proof (browser-nightly.yml) is required"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\nsrc/openinterests/orders/place.py\\n"},
-     "not listed without capital in deploy/local-proof-paths.txt (src/openinterests/orders/place.py"),
+     "changes capital paths listed in deploy/capital-paths.txt (src/openinterests/orders/place.py"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "deploy/mainnet-env.sh\\n"}, "(deploy/mainnet-env.sh"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "deploy/capital-paths.txt\\n"}, "(deploy/capital-paths.txt"),
+    #: THE SECURITY REVIEW OF THE CIRCUIT (2026-12-15): what the machines' services run and read, and a new module
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "scripts/machine/x.py\\n"}, "(scripts/machine/x.py"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "pyproject.toml\\n"}, "(pyproject.toml"),
-    #: A NEW FILE, never listed: the full proof (the reviews of 0951b4c4: a new folder escaped a list of the capital)
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "deploy/openinterests-paper.service\\n"}, "(deploy/openinterests-paper"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/strategies/configs/1.json\\n"}, "(docs/strategies/configs/1.json"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/new/x.py\\n", "FAKE_ADDED": "src/openinterests/new/x.py\\n"},
+     "adds files under src/ (src/openinterests/new/x.py"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/app/web_decide.py\\nsrc/openinterests/new/x.py\\n"},
-     "(src/openinterests/app/web_decide.py src/openinterests/new/x.py"),
-    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_LIST": "1"}, "lists no path without capital"),
+     "(src/openinterests/app/web_decide.py"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_LIST": "1"}, "lists no capital path"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NOT_DESCENDANT": "1"}, "does not descend from the served"),
 ])
 def test_replace_refuses_a_local_record_whose_tree_differs_or_whose_diff_touches_the_capital(box, more, why):
@@ -1789,6 +1797,30 @@ def test_replace_refuses_a_local_record_whose_tree_differs_or_whose_diff_touches
     assert done.returncode == 1 and "no proof" in done.stderr and why in done.stderr, done.stdout + done.stderr
     assert "full proof" in done.stderr
     assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))] and _units_state(box) == before
+
+
+def test_after_a_rollback_no_local_record_holds_until_a_full_proof_is_green_on_the_release_served(box):
+    """Review 1 of the lighter circuit (2026-12-15): the rollback's swap (`mainnet-swap.sh <sha> --rollback`) writes
+    `rolled-back <the release undone>` first; `local_holds` refuses while the mark exists; `check` removes it only when
+    the release served has its full proof recorded — never on a local record."""
+    _served_a(box)
+    done = box.run("rolled-back", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    mark = box.path / "backups" / "rolled-back"
+    assert mark.read_text().startswith(f"sha={SHA2}\nat=")
+    _local_record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_TREE_OF=TREE2, FAKE_DIFF="docs/x.md\n")
+    assert done.returncode == 1 and "a fast delivery was rolled back here" in done.stderr, done.stdout + done.stderr
+    #: CHECK ON A RELEASE SERVED WITHOUT ITS FULL PROOF (A's record removed): THE MARK STAYS
+    assert box.run("check").returncode == 0 and mark.exists()
+    #: A FULL PROOF RECORDED WITH THE QUARANTINE APPLIED (review 2 of the circuit): THE MARK STAYS
+    _record(box.path / "metc", SHA)
+    assert box.run("check").returncode == 0 and mark.exists()
+    #: A FULL PROOF THAT PLAYED EVERY TEST, FOR THE RELEASE SERVED: THE NEXT CHECK REMOVES IT
+    rec = box.path / "metc" / "proofs" / f"{SHA}.json"
+    rec.write_text(json.dumps({**json.loads(rec.read_text()), "quarantine": "played"}))
+    assert box.run("check").returncode == 0 and not mark.exists()
+    assert box.run("rolled-back", "abc").returncode == 1
 
 
 def test_a_local_record_without_a_release_served_is_refused(box):

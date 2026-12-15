@@ -1,7 +1,0 @@
-#!/bin/sh
-# Installed by `sh scripts/install_hooks.sh`. Whatever drives git, a push is decided by the one command of the
-# delivery loop: `scripts/local_tests.py --pre-push` lets a stamped tree go, controls the tree checked out on the
-# spot, refuses any other. It receives what git gives this hook: the remote's name and URL, the refs on stdin.
-top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
-[ -f "$top/scripts/local_tests.py" ] || exit 0
-exec python3 "$top/scripts/local_tests.py" --pre-push "$@"

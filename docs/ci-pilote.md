@@ -46,8 +46,12 @@ Chief lance `scripts/merge_when_green.sh <PR> --proof <json> --check-only` depui
 relire l’état. Avec le jeton d’installation et sans `--check-only`, le garde relit les règles et la paire sous
 verrou, puis envoie la tête comme condition GitHub. Si l’un des deux SHA change, le builder actualise sa branche
 et rejoue la preuve. La revue approuve ensuite la nouvelle paire. Les changements de production suivent
-`python3 scripts/deliver.py <PR> --proof <json>` (pour un SHA déjà fusionné : `python3 scripts/deliver.py --sha
-<sha-fusionné>`).
+`python3 scripts/deliver.py <PR> --review "<reçu de la revue>"`, qui compose ce fichier (la tête lue sur GitHub, la
+base sur `origin/main`, le reçu local de l’arbre de la tête, le reçu de la revue, qui nomme `head <sha>` et
+`base <sha>` lus et est refusé s’ils ne sont plus ceux-là) avant de fusionner ; `--proof <json>`
+reste possible (pour un SHA déjà fusionné : `python3 scripts/deliver.py --sha <sha-fusionné>`). La description de la
+PR dit « **Result.** », « **Risk.** », « **Proof.** », en mots libres ; rien d’autre n’est exigé (circuit allégé,
+Vincent 2026-12-15).
 
 Une PR qui touche une référence validée par Vincent se fusionne avec `--ratified "<ses mots>" --framing <NN-dossier>` : ses mots
 dans la conversation valident le cadrage et les maquettes d’un dossier d’`openinterests-reviews`, que la ligne
@@ -57,16 +61,30 @@ dans la conversation valident le cadrage et les maquettes d’un dossier d’`op
 contenu comparé exactement, espaces intérieurs tolérés) : un « ok » nu pris dans « book » ne vaut rien. Cela vaut pour les références validées seulement : les
 garde-fous et le capital (`pr_says.py --strict`) gardent `--ratified "<ses mots>" --ratified-head <la tête vue>`.
 
-La preuve Mainnet suit le risque (même cadrage). `deliver.py` lit le commit servi (la dernière fiche de
-`~/.cache/openinterests/deliveries/` marquée `served`, ou `--served-commit`) et le diff jusqu’au commit de fusion,
-contre `deploy/local-proof-paths.txt` (les chemins sans capital) tel que le commit servi l’a. Si chaque chemin du diff
-y est listé et que le commit descend du commit servi, il écrit une fiche locale (`"workflow": "local"`, le commit, son
+La preuve Mainnet suit le risque, en deux voies (circuit allégé, Vincent 2026-12-15). `deliver.py` lit le commit
+servi (la dernière fiche de `~/.cache/openinterests/deliveries/` marquée `served`, ou `--served-commit`) et le diff
+jusqu’au commit de fusion, contre `deploy/capital-paths.txt` (les chemins du capital) tel que le commit servi l’a. Si
+aucun chemin du diff n’y est listé et que le commit descend du commit servi (voie rapide), il écrit une fiche locale (`"workflow": "local"`, le commit, son
 arbre, le reçu local de cet arbre, lu sans écrire, fait sur une base que le commit contient et qui a joué au moins un
 test), que `deploy/mainnet-env.sh` (`local_holds`) accepte si le clone de la machine lit le même arbre, si le commit
-descend de la version servie et si leur diff est listé de même. Sinon (un nouveau fichier compris), ou si le commit
-servi ou la liste sont inconnus, il déclenche
-`browser-nightly.yml` sur le commit de fusion, le suit tâche par tâche et écrit la fiche `scripts/full_suite_green.py
-<sha> --record`. Au premier rouge (Vincent, 2026-12-08 : « On laisse pas courir 70 minutes si, tout de suite, on se rend
+descend de la version servie, si leur diff ne touche aucun chemin du capital et si aucun retour arrière n’est marqué
+sur la machine (`mainnet-env.sh rolled-back`, écrit par `mainnet-swap.sh <sha> --rollback`, retiré par `check` quand la
+version servie a sa preuve complète), installe le commit, puis déclenche la
+preuve complète ; rouge sur un test du produit (ou sans test nommé), il remet la version servie avant
+(`mainnet-swap.sh <sha servi>`) ; rouge sur les seuls tests de l’outillage de livraison, la version reste servie.
+Une livraison à la fois (revue 1 du circuit, 2026-12-15) : `~/.cache/openinterests/deliveries/PENDING.json` est écrit
+avant l’installation et retiré seulement quand la version est prouvée, gardée ou remise ; tant qu’il existe, une autre
+livraison est refusée et `deliver.py --resume` reprend (la preuve relue ou déclenchée, puis garde ou retour arrière ;
+une bascule jamais lue DONE : ce que la machine sert décide, jamais une supposition ; seul un run conclu autrement qu’en succès est un rouge ; la preuve de la voie capital, et celle qui efface la marque d’un retour arrière, jouent aussi les tests en quarantaine, `quarantine=play`) ; un retour arrière raté reste `rollback_failed`, dit au démarrage et au
+résumé du jour. Après un retour arrière, la livraison suivante prend la voie capital jusqu’à une preuve complète verte.
+Sinon (voie capital : un chemin listé, un fichier ajouté sous `src/`, ou le commit servi, sa liste ou le diff
+inconnus ; un fichier qui importe seulement le capital n’en est pas, risque accepté par Vincent le 2026-12-15 :
+« Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. »), il déclenche
+`browser-nightly.yml` sur le commit de fusion, le suit tâche par tâche, écrit la fiche `scripts/full_suite_green.py
+<sha> --record`, puis installe. Chaque geste Mainnet, `deliver.py` le joue lui-même, jugé d’abord par
+`scripts/mainnet_guard.py` : une commande que le garde demanderait à Vincent arrête la chaîne sans être jouée. Un test
+instable va dans `tests/quarantine.txt`, daté, hors de toute suite pendant 14 jours, dit au résumé du jour ; jamais
+un test qui importe directement ou nomme un module listé du capital ou un script garde-fou. Au premier rouge (Vincent, 2026-12-08 : « On laisse pas courir 70 minutes si, tout de suite, on se rend
 compte que ça va pas »), il imprime les tests en échec et leur ligne `E` lus dans le journal de la tâche, annule le run
 et note dans `~/.cache/openinterests/deliveries/<sha>.json` les tâches vertes, rouges et non finies. Le correctif est un
 nouveau commit de `main`, dont la preuve rejoue en entier (une preuve verte dure 9 à 10 minutes).
@@ -85,7 +103,7 @@ côté du garde est tenue par `tests/test_merge_when_green.py` à la fermeture d
 
 Le garde exige en plus, sur la machine de fusion, le reçu que `scripts/local_tests.py` a écrit pour l’arbre exact de la
 tête (`~/.cache/openinterests/local-green/<tree(head)>`), lu par le lecteur de `main` et fait contre la base revue.
-Sans lui, aucune fusion, quel que soit l’outil qui a poussé (`git push --no-verify`, un clone sans hook). Une base
+Sans lui, aucune fusion, quel que soit l’outil qui a poussé (aucun hook ne contrôle la poussée). Une base
 qui a bougé se rejoue par `git fetch origin` puis `python3 scripts/local_tests.py` : le même arbre ne rejoue que ce
 que la nouvelle base exige. Une seule règle, `local_tests.classify`, dit ce que chaque chemin changé exige, lue à
 la poussée comme à la fusion :

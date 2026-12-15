@@ -158,13 +158,143 @@ def _sdk_contract_outside_its_search(config, items) -> None:
                     f"`{SDK_CONTRACT_SEARCH}`): " + ", ".join(outside[:10]), returncode=pytest.ExitCode.USAGE_ERROR)
 
 
+#: THE TESTS IN QUARANTINE (the lighter delivery circuit, Vincent 2026-12-15): one line each, `<YYYY-MM-DD> <node id>`,
+#: the day it entered; out of every run for 14 days, then played again (review 1 of the circuit: a quarantine that never
+#: ends is a test removed). A line without a date is played.
+QUARANTINE = Path(__file__).resolve().parent / "quarantine.txt"
+QUARANTINE_DAYS = 14
+
+
+def quarantine_lines(path: Path = QUARANTINE, today=None) -> tuple:
+    """`(held, expired)`: the node ids out of the runs today, and those whose 14 days are over or that carry no date."""
+    import datetime as dt
+    import re
+    today = today or dt.datetime.now(dt.timezone.utc).date()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return [], []
+    held, expired = [], []
+    for x in lines:
+        x = x.strip()
+        if not x or x.startswith("#"):
+            continue
+        m = re.match(r"(\d{4}-\d\d-\d\d)\s+(\S+)$", x)
+        try:
+            day = dt.date.fromisoformat(m.group(1)) if m else None
+        except ValueError:
+            day = None
+        if day is not None and 0 <= (today - day).days <= QUARANTINE_DAYS:
+            held.append(m.group(2))
+        else:
+            expired.append(m.group(2) if m else x)
+    return held, expired
+
+
+def quarantined(path: Path = QUARANTINE, today=None) -> list:
+    return quarantine_lines(path, today)[0]
+
+
+#: NEVER IN QUARANTINE (review 1 of the circuit, 2026-12-15: the former rule matched a test's path against the capital
+#: list's src/ lines, and never fired): the harness rules, and a test file that DIRECTLY imports a module the capital
+#: list names or a guardrail script, or names one in a string (`_load("deliver.py")`), read from its syntax tree.
+#: Direct imports only (Vincent, 2026-12-15, on the scope of the fast lane: « Non, je préfère que ça couvre plus de
+#: choses, l'avoir rapide. J'accepte le risque. »)
+NEVER_QUARANTINED = {"tests/test_harness_rules.py"}
+ROOT_DIR = Path(__file__).resolve().parents[1]
+CAPITAL_LIST = ROOT_DIR / "deploy" / "capital-paths.txt"
+
+
+def _in_list(path: str, listed: list) -> bool:
+    """The rule of `inside_list` in deploy/mainnet-env.sh: a line ending in `/` a folder, `*` crossing `/`."""
+    import fnmatch
+    return any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in listed)
+
+
+def _imported_files(source: str, path: str) -> set:
+    """The repository files a test imports directly (`openinterests.x.y` under src/, a bare module under scripts/), or
+    names in a string ending in `.py` or `.sh`. Raises SyntaxError."""
+    import ast
+    names, out = set(), set()
+    for node in ast.walk(ast.parse(source, filename=path)):
+        if isinstance(node, ast.Import):
+            names |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            names |= {node.module} | {f"{node.module}.{a.name}" for a in node.names if a.name != "*"}
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith((".py", ".sh")) \
+                and "\n" not in node.value and len(node.value) < 200:
+            out |= {node.value, f"scripts/{node.value}"}
+    for m in names:
+        rel = m.replace(".", "/")
+        out |= ({f"src/{rel}.py", f"src/{rel}/__init__.py"} if m.split(".")[0] == "openinterests"
+                else {f"{rel}.py", f"scripts/{rel}.py"})
+    return out
+
+
+def never_quarantined(held, capital: Path = CAPITAL_LIST, root: Path = ROOT_DIR) -> set:
+    """The node ids of `held` whose file may never leave a run. The list or the guardrails unread: every one; a test
+    file that does not parse: held too."""
+    import importlib.util
+    try:
+        listed = [x.strip() for x in capital.read_text(encoding="utf-8").splitlines()
+                  if x.strip() and not x.strip().startswith("#")]
+        #: THE NAME IN PIECES: written whole, the CI selection would tie the script to every test (ci_select's needles)
+        spec = importlib.util.spec_from_file_location("_quarantine_gate", ROOT_DIR / "scripts" / ("pr_" + "says.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        gate = set(mod.GATE)
+    except Exception:                                   # noqa: BLE001 — fails closed
+        return set(held)
+    if not listed:
+        return set(held)
+    out, seen = set(), {}
+    for node in held:
+        path = node.split("::", 1)[0]
+        if path not in seen:
+            try:
+                source = (root / path).read_text(encoding="utf-8")
+            except OSError:
+                seen[path] = False                      # no such file: nothing of it runs, nothing to hold
+            else:
+                try:
+                    files = _imported_files(source, path)
+                except (SyntaxError, ValueError):
+                    files = None
+                seen[path] = (path in NEVER_QUARANTINED or files is None
+                              or any(f in gate or _in_list(f, listed) for f in files))
+        if seen[path]:
+            out.add(node)
+    return out
+
+
+def _out_of_quarantine(config, items) -> None:
+    """A FLAKY TEST NEVER STOPS A DELIVERY: the node ids of tests/quarantine.txt are deselected from every run, the full
+    proof's collection and its parts alike, so its verification counts the same tests, for 14 days from the date of
+    its line; `OI_QUARANTINE=play` keeps them."""
+    import os
+    held = set(quarantined())
+    never = never_quarantined(held)
+    if never:
+        pytest.exit("tests/quarantine.txt holds tests that are never quarantined (tests/test_harness_rules.py, or a "
+                    "test that imports or names a capital module of deploy/capital-paths.txt or a guardrail script): "
+                    + ", ".join(sorted(never)),
+                    returncode=pytest.ExitCode.USAGE_ERROR)
+    if not held or os.environ.get("OI_QUARANTINE") == "play":
+        return
+    out = [i for i in items if i.nodeid in held]
+    if out:
+        config.hook.pytest_deselected(items=out)
+        items[:] = [i for i in items if i.nodeid not in held]
+
+
 def pytest_collection_modifyitems(config, items):
     """EVERY BROWSER TEST NAMED (`browser`), FOR THE NIGHTLY LANE (Vincent, 2026-11-15: « la voie nocturne des 428 tests
     navigateur […] Aucun échec ne doit être masqué par une exclusion large »): a test whose own body or one of whose
     fixtures drives Playwright — the shared `browser` fixture, a page fixture, a Chromium it launches itself. Read from the
     code, never from a list; a unit test beside them in the same module is not one. AND NO SDK CONTRACT OUTSIDE ITS
-    STEP'S SEARCH (`_sdk_contract_outside_its_search`)."""
+    STEP'S SEARCH (`_sdk_contract_outside_its_search`). AND NO TEST IN QUARANTINE (`_out_of_quarantine`)."""
     _sdk_contract_outside_its_search(config, items)
+    _out_of_quarantine(config, items)
     cache: dict = {}
     modules: dict = {}
     for item in items:

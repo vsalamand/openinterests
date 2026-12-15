@@ -353,6 +353,20 @@ def test_claude_md_is_short_and_says_facts_without_emphasis():
     assert not shouted, f"capital emphasis in CLAUDE.md: {shouted}"
 
 
+def test_claude_md_holds_the_anti_ratchet_rule_and_the_two_lanes():
+    """Postmortem of the delivery circuit, ratified by Vincent on 2026-12-15 (« Oui, OK, je vais y aller. Tu peux tout
+    mettre en place maintenant. »): the controls only ever grew; a control enters only when another leaves, by his words,
+    one that stopped no product defect in 30 days leaves at the weekly review, and the 20 minutes are read weekly."""
+    flat = re.sub(r"\s+", " ", CLAUDE)
+    assert ("Règle anti-cliquet : un contrôle n'entre que si un autre sort, par les mots de Vincent ; un contrôle qui "
+            "n'a arrêté aucun défaut du produit en 30 jours est retiré à la revue hebdomadaire.") in flat
+    assert "Voie rapide, aucun chemin de `deploy/capital-paths.txt` changé depuis le commit servi" in flat
+    assert "Voie capital" in flat and "preuve complète verte avant l'installation" in flat
+    assert "20 min de la demande au produit servi" in flat and "`tests/quarantine.txt`" in flat
+    agents = re.sub(r"\s+", " ", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
+    assert "A control enters only when another leaves, by Vincent's words" in agents
+
+
 def test_claude_md_carries_the_capital_contract_fingerprint_of_the_file_itself():
     """The fingerprint moved here from docs/LIVRAISON.md: a modification of the contract is a hashed revision Vincent
     decides — the file and its fingerprint change together, or this fails."""
@@ -434,46 +448,25 @@ def test_the_phase_skills_carry_the_procedures_that_left_livraison():
 
 # --------------------------------------------------------------------------- the cause before the fix, the framing first
 
-def test_a_builder_s_brief_is_judged_before_every_agent_launch():
-    """Vincent, 2026-11-28 (« Il faut aussi automatiser ces réflexes dans le process. Contrôle, hook ») — twice a builder
-    agent was launched to build or fix with neither a framing nor an established cause: the `Agent` hook refuses it."""
-    for tool in ("Agent", "SendMessage"):          # a launch, and a message redirecting an agent already running
-        hooks = [h for e in SETTINGS["hooks"]["PreToolUse"] if tool in e.get("matcher", "").split("|")
-                 for h in e["hooks"]]
-        assert any(h["command"] == 'python3 "$CLAUDE_PROJECT_DIR/scripts/brief_guard.py" hook' for h in hooks), tool
-    import sys
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import brief_guard
-    import pr_says
-    assert brief_guard.refused({"prompt": "Fix the collector.", "subagent_type": "general-purpose"})
-    assert "scripts/brief_guard.py" in pr_says.GATE
-
-
-def test_nothing_is_pushed_that_did_not_pass_its_tests_on_this_mac():
-    """Vincent, 2026-11-29 (« Moi je veux de l'assurance et un système automatique. Je n'ai aucune confiance en toi et ta
-    mémoire ») — five CI rounds on #1568 found what a local run would have shown: a `git push` needs the stamp
-    `scripts/local_tests.py` leaves on the tree it passed."""
-    hooks = [h for e in SETTINGS["hooks"]["PreToolUse"] if "Bash" in e.get("matcher", "").split("|") for h in e["hooks"]]
-    assert any(h["command"] == 'python3 "$CLAUDE_PROJECT_DIR/scripts/push_guard.py" hook' for h in hooks)
+def test_what_writes_and_reads_the_receipts_is_held_and_no_push_is_guarded():
+    """The lighter circuit (Vincent, 2026-12-15): the push guard and git's pre-push hook are gone, the merge stays the
+    barrier (it requires the receipt of the head's tree). What writes the receipts and decides their selection stays
+    Vincent's to merge; a hook folder brought back by a branch is held, since an older installation's relay may run it."""
+    hooks = [h["command"] for e in SETTINGS["hooks"].values() for g in e for h in g["hooks"]]
+    assert not [h for h in hooks if any(x in h for x in ("push_guard", "brief_guard", "phase_hint"))], hooks
+    assert "UserPromptSubmit" not in SETTINGS["hooks"]
+    for gone in ("scripts/push_guard.py", "scripts/brief_guard.py", "scripts/phase_hint.py", "scripts/install_hooks.sh",
+                 "orca.yaml", ".githooks"):
+        assert not (ROOT / gone).exists(), gone
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
-    assert "scripts/push_guard.py" in pr_says.GATE
-    #: THE GUARD TRUSTS WHAT WRITES ITS STAMPS (audit of 2026-12-06): relaxing the stamp relaxes the guard
-    assert "scripts/local_tests.py" in pr_says.GATE
-    #: AND WHAT DECIDES ITS SELECTION AND REUSE (Opus review of #1635, finding 4; Vincent, 2026-12-06): `local_tests.py`
-    #: takes its graph, `tests_of` and import closure from `ci_select.py`, so relaxing it relaxes the stamp
-    assert "scripts/ci_select.py" in pr_says.GATE
-    #: GIT'S OWN HOOK, WHATEVER DRIVES GIT (adversarial review of the plan of 2026-12-06, lot B): the versioned hooks, the
-    #: script that points git at them, and what installs it at a workspace's creation — any file of `.githooks/`
-    assert pr_says.reserved([".githooks/pre-push", ".githooks/pre-commit", "scripts/install_hooks.sh", "orca.yaml"],
-                            root=ROOT) == [".githooks/pre-push", ".githooks/pre-commit", "scripts/install_hooks.sh",
-                                           "orca.yaml"]
+    assert {"scripts/local_tests.py", "scripts/ci_select.py"} <= pr_says.GATE
+    assert pr_says.reserved([".githooks/pre-push", ".githooks", ".GitHooks/pre-push"], root=ROOT) == [
+        ".githooks/pre-push", ".githooks", ".GitHooks/pre-push"]
     assert not pr_says.reserved([".githooksx/a", "docs/.githooks.md"], root=ROOT)
-    #: A DISK THAT IGNORES CASE (macOS): `.GitHooks/pre-push` is the hook `core.hooksPath=.githooks` runs (Opus review of
-    #: #1640, m4), and `Scripts/Merge_Guard.py` the guard
-    assert pr_says.reserved([".GitHooks/pre-push", "Scripts/Merge_Guard.py", "ORCA.yaml"], root=ROOT) == [
-        ".GitHooks/pre-push", "Scripts/Merge_Guard.py", "ORCA.yaml"]
+    #: A DISK THAT IGNORES CASE (macOS): `Scripts/Merge_Guard.py` is the guard (Opus review of #1640, m4)
+    assert pr_says.reserved(["Scripts/Merge_Guard.py"], root=ROOT) == ["Scripts/Merge_Guard.py"]
     #: EVERY RESERVED PATH, NOT ONLY GATE (security review of #1640): the contract, the UX guard, a VALIDATED.json and
     #: a validated folder, whatever their case
     cased = ["docs/contrat-capital.md", "Tests/Test_UX_Coverage.py", "tests/fixtures/new/validated.json",
@@ -484,12 +477,6 @@ def test_nothing_is_pushed_that_did_not_pass_its_tests_on_this_mac():
     odd = ["docs/CONTRAT-CAPİTAL.md", "scripts/merge_guardK.py", "tests/fixtures/ux/café.png", "docs/note-é.md"]
     assert pr_says.reserved(odd, root=ROOT) == odd
     assert not pr_says.reserved(["docs/note.md", "src/app/x.py"], root=ROOT)
-    #: `.githooks` ITSELF (adversarial review of #1640, F4): a symbolic link or a submodule is named without its slash,
-    #: and `core.hooksPath=.githooks` follows it
-    assert pr_says.reserved([".githooks", ".GitHooks"], root=ROOT) == [".githooks", ".GitHooks"]
-    #: THE RELAY (#1637), and every file of the folder as it stands
-    shipped = [p.relative_to(ROOT).as_posix() for p in (ROOT / ".githooks").iterdir()]
-    assert ".githooks/relay" in shipped and pr_says.reserved(shipped, root=ROOT) == shipped
 
 
 def test_no_merge_without_the_receipt_of_the_head_s_tree_on_the_reviewed_base():
@@ -508,15 +495,16 @@ def test_no_merge_without_the_receipt_of_the_head_s_tree_on_the_reviewed_base():
     assert "scripts/local_tests.py" in (ROOT / "scripts" / "merge_when_green.sh").read_text()
 
 
-def test_a_fix_says_its_cause_and_a_new_source_its_framing_at_merge():
+def test_a_pr_says_result_risk_and_proof_whatever_its_words():
+    """L4 of the lighter circuit (Vincent, 2026-12-15): three labels, whatever the paths and their vocabulary; the merge
+    guard hands pr_says no lineage nor files, so no other label can come back through them."""
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
-    assert "Cause" in pr_says.needed(["scripts/x.py"], lineage=["fix/x"])
-    added = [{"filename": "src/openinterests/market/new_source.py", "status": "added", "patch": ""}]
-    assert "Framing" in pr_says.needed(["src/openinterests/market/new_source.py"], files=added)
+    for changed in (["scripts/x.py"], ["src/openinterests/app/ui.py"], ["web/landing/index.html"]):
+        assert pr_says.needed(changed) == ("Result", "Risk", "Proof")
     merge = (ROOT / "scripts" / "merge_guard.py").read_text(encoding="utf-8")
-    assert '"--lineage", str(lineage), "--files-json", str(files_json)' in merge
+    assert "--lineage" not in merge and "--files-json" not in merge
 
 
 # --------------------------------------------------------------- continuous delivery (framing 89-livraison-continue)
@@ -537,104 +525,78 @@ def test_his_words_on_a_framing_release_only_validated_references_never_the_guar
     assert merge_guard.FRAMING.fullmatch("89-livraison-continue") and not merge_guard.FRAMING.fullmatch("../89-x")
     held = [".claude/settings.json", ".claude/auto-mode.json", "scripts/pr_says.py", "scripts/merge_guard.py",
             "scripts/merge_when_green.sh", "tests/test_harness_rules.py", "docs/CONTRAT-CAPITAL.md",
-            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "deploy/local-proof-paths.txt",
+            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "deploy/capital-paths.txt",
             "scripts/proof_dispatch_guard.py", "scripts/mainnet_guard.py", "deploy/oi.key"]
     assert pr_says.strict(held, ROOT) == held
     assert pr_says.strict(["tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py"], ROOT) == []
     body = "**Framing.** openinterests-reviews/89-livraison-continue, validated."
-    assert pr_says.missing(body, ["scripts/x.py"], framing="89-livraison-continue") == ["Result", "Risk", "Proof",
-                                                                                         "Review"]
+    assert pr_says.missing(body, ["scripts/x.py"], framing="89-livraison-continue") == ["Result", "Risk", "Proof"]
     assert "Framing" in pr_says.missing(body, ["scripts/x.py"], framing="90-another")
 
 
-def test_mainnet_accepts_a_local_record_only_when_every_path_changed_is_listed_without_capital():
+def test_mainnet_accepts_a_local_record_only_when_no_capital_path_changed():
     """deploy/mainnet-env.sh: a record `"workflow": "local"` holds only when the clone reads its tree, the commit
-    descends from the served one, and every path of their diff is listed without capital, as the SERVED commit has the
-    list; any other path, a new one included, needs the full proof (the reviews of 0951b4c4)."""
+    descends from the served one, the SERVED commit lists the capital paths, and no path of their diff is one of them
+    (the lighter circuit, Vincent 2026-12-15: a short deny-list in place of the list of the paths without capital)."""
     env = (ROOT / "deploy" / "mainnet-env.sh").read_text(encoding="utf-8")
     assert 'r.get("workflow") == "local"' in env and 'local_holds "$sha"' in env
-    assert 'rev-parse --verify -q "$sha^{tree}"' in env and 'show "$served:$LOCAL_LIST"' in env
+    assert 'rev-parse --verify -q "$sha^{tree}"' in env and 'show "$served:$CAPITAL_LIST"' in env
     assert 'merge-base --is-ancestor "$served" "$sha"' in env
-    assert 'hit=$(outside_list "$list" "$changed")' in env and 'LOCAL_LIST="deploy/local-proof-paths.txt"' in env
+    assert 'hit=$(inside_list "$list" "$changed")' in env and 'CAPITAL_LIST="deploy/capital-paths.txt"' in env
+    assert "local-proof-paths" not in env
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
-    assert "deploy/local-proof-paths.txt" in pr_says.GATE
+    assert "deploy/capital-paths.txt" in pr_says.GATE and "deploy/local-proof-paths.txt" not in pr_says.GATE
 
 
-def _local_list() -> list:
-    text = (ROOT / "deploy" / "local-proof-paths.txt").read_text(encoding="utf-8")
+def _capital_list() -> list:
+    text = (ROOT / "deploy" / "capital-paths.txt").read_text(encoding="utf-8")
     return [x.strip() for x in text.split("\n") if x.strip() and not x.strip().startswith("#")]
 
 
-#: WHAT A FILE LISTED WITHOUT CAPITAL NEVER IMPORTS DIRECTLY: the orders, the execution, the account, the wallet, the
-#: decision's web handler, the trades, a signer or a relay
-CAPITAL_IMPORT = re.compile(r"^openinterests\.(orders|execution|account)(\.|$)|^openinterests\.app\.(wallet|web_decide|"
-                            r"trades)(\.|$)|signer|relay|sign_")
-
-
-def test_each_path_listed_without_capital_exists_and_imports_no_capital():
-    import ast
+def _in_capital(path: str, entries: list) -> bool:
     import fnmatch
+    return any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries)
+
+
+def test_each_capital_line_names_something_tracked_and_the_capital_is_covered():
+    """The capital list is short and exact: each line names a tracked path (a pattern of secrets, `*.pem`, may name
+    none); it covers the capital rule's paths (`.claude/rules/capital.md`), the review budget's (`review_budget.CAPITAL`),
+    the signer, the keys, what installs Mainnet, and itself; the delivery's own tooling and the product's screens are not
+    capital (the fast lane)."""
     import subprocess
+    import sys
     tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True,
                              check=True).stdout.split("\n")
-    entries = _local_list()
+    entries = _capital_list()
+    assert len(entries) <= 25, len(entries)
     for e in entries:
-        pat = e + "*" if e.endswith("/") else e
-        assert any(fnmatch.fnmatchcase(p, pat) for p in tracked), f"{e} names nothing tracked"
-    #: WHAT NEVER GOES ON A LOCAL RECEIPT: the capital, what installs Mainnet, the dependencies, the scripts
+        assert e.startswith("*.") or any(_in_capital(p, [e]) for p in tracked), f"{e} names nothing tracked"
+    rule = (ROOT / ".claude" / "rules" / "capital.md").read_text(encoding="utf-8").split("---")[1]
+    globs = re.findall(r'^\s*- "([^"]+)"', rule, re.M)
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import review_budget
+    assert len(globs) == 4 and len(review_budget.CAPITAL) == 4
+    for g in globs + list(review_budget.CAPITAL):
+        sample = g.replace("**", "x/y.py").replace("*", "x.py")
+        assert _in_capital(sample, entries), g
     for path in ("src/openinterests/orders/x.py", "src/openinterests/execution/x.py", "src/openinterests/account/x.py",
-                 "src/openinterests/app/wallet.py", "src/openinterests/app/web_decide.py", "src/openinterests/app/trades.py",
-                 "src/openinterests/new/x.py", "deploy/mainnet-env.sh", "deploy/local-proof-paths.txt", "pyproject.toml",
-                 "uv.lock", "scripts/machine/approval.py", "scripts/signer/signer.src.js", ".github/workflows/x.yml",
-                 "docs/strategies/configs/1-long-breakout-after-consolidation.json", "docs/machine/DRIVER.json",
-                 "src/openinterests/market/readings.py"):
-        assert not any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries), path
-    listed = {e[len("src/"):-len(".py")].replace("/", "."): e for e in entries
-              if e.endswith(".py") and e.startswith("src/")}
-    for e in (e for e in entries if e.endswith(".py")):
-        names = _imports(ROOT / e)
-        assert not [n for n in names if CAPITAL_IMPORT.search(n)], (e, [n for n in names if CAPITAL_IMPORT.search(n)])
-    #: NOR IS A PYTHON FILE LISTED IMPORTED (directly) BY THE IDEAS, THE ORDERS, THE EXECUTION, THE ACCOUNT, THE
-    #: NOTIFICATIONS OR scripts/machine/ (the second adverse review of a4446d29: readings.py fed the strategies'
-    #: conditions, so a change of it changed what the capital acts on)
-    users = [p for d in ("src/openinterests/ideas", "src/openinterests/orders", "src/openinterests/execution",
-                         "src/openinterests/account", "src/openinterests/notify", "scripts/machine")
-             for p in sorted((ROOT / d).rglob("*.py"))]
-    assert len(users) > 20
-    hits = [(str(p.relative_to(ROOT)), listed[n]) for p in users for n in _imports(p) if n in listed]
-    assert not hits, hits
-
-
-def test_a_script_listed_without_capital_runs_on_no_machine_and_the_delivery_s_own_are_listed():
-    """Framing 91, lot 3: 0 of the 46 deliveries since 2026-11-30 could take the local record; the delivery's and the
-    agents' own tooling (the delivery chain, its guards, `.claude/`, `_bmad/`) went to the full proof each time it changed.
-    Listed, a script is one no unit, timer or script of a machine runs or imports, never of scripts/machine/ nor
-    scripts/signer/, never the backups' key."""
-    import fnmatch
-    entries = _local_list()
-    scripts = [e for e in entries if e.startswith("scripts/")]
-    assert not [e for e in scripts if e.startswith(("scripts/machine/", "scripts/signer/")) or "*" in e
-                or e.endswith("/") or e == "scripts/backup_key.py"], scripts
-    machine = [p for p in (ROOT / "deploy").rglob("*") if p.is_file() and (p.suffix in (".service", ".timer", ".path")
-                                                                           or p.name == "units.py")]
-    machine += sorted((ROOT / "scripts" / "machine").rglob("*.py"))
-    #: AND THE SHELL OF deploy/ (review of 3c2146b3): it runs scripts from the installed release (`mainnet-env.sh`,
-    #: `install-paper.sh`, `switch-to-session.sh`); its comments only cite
-    shells = {p: "\n".join(x for x in p.read_text(encoding="utf-8").splitlines() if not x.lstrip().startswith("#"))
-              for p in sorted((ROOT / "deploy").rglob("*.sh"))}
-    assert len(shells) > 5
-    for e in scripts:
-        stem = Path(e).stem
-        for p in machine:
-            text = p.read_text(encoding="utf-8")
-            assert e not in text and not re.search(rf"^\s*(import|from) {stem}\b", text, re.M), (e, str(p))
-        for p, code in shells.items():
-            assert Path(e).name not in code, (e, str(p))
-    for path in ("scripts/deliver.py", "scripts/local_tests.py", "scripts/merge_guard.py", ".claude/settings.json",
-                 "_bmad/config.toml"):
-        assert any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries), path
+                 "docs/CONTRAT-CAPITAL.md", "src/openinterests/app/wallet.py", "src/openinterests/app/web_decide.py",
+                 "src/openinterests/app/vendor/" + "a.js", "scripts/signer/signer.src.js", "scripts/machine/signer_server.py",
+                 "scripts/backup_key.py", "deploy/mainnet-env.sh", "deploy/mainnet-swap.sh", "deploy/mainnet/units.py",
+                 "deploy/capital-paths.txt", "deploy/.envsync", "deploy/session/session.env", "deploy/oi.key",
+                 #: what the machines' services run and read (security review of the circuit, 2026-12-15)
+                 "deploy/openinterests-paper.service", "deploy/install-paper.sh", "scripts/machine/x.py",
+                 "pyproject.toml", "uv.lock", "deploy/requirements.txt", "deploy/probe-requirements.txt",
+                 "docs/strategies/configs/1-long-breakout-after-consolidation.json", "scripts/deliver.py",
+                 "tests/conftest.py", "conftest.py", "tests/sub/conftest.py",
+                 ".github/workflows/browser-nightly.yml", "scripts/proof_coverage.py"):
+        assert _in_capital(path, entries), path
+    for path in ("scripts/local_tests.py", "scripts/merge_guard.py", ".claude/settings.json",
+                 "src/openinterests/app/home_page.py", "src/openinterests/market/chart_indicators.py",
+                 "docs/PILOTAGE.md", "tests/test_x.py"):
+        assert not _in_capital(path, entries), path
 
 
 def _imports(path) -> set:
@@ -674,11 +636,64 @@ def test_the_reverse_import_reader_sees_each_form():
             "openinterests.app.market_data"} <= got
 
 
-def test_deliver_chooses_the_proof_by_the_paths_without_capital():
+def test_a_capital_test_or_the_harness_rules_is_never_quarantined(tmp_path, monkeypatch):
+    """Security review and review 1 of the circuit (2026-12-15): tests/quarantine.txt takes a test out of every run; the
+    harness rules, a test that imports a capital module or a guardrail script, or names one in a string, may never
+    leave one — every run stops instead. Review 1: the former rule matched the test's path against the list's src/
+    lines and never fired; the files are read here, with the real list."""
+    import pytest
+    from tests import conftest
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_capital_orders.py").write_text("from openinterests.orders import sizing\n")
+    (tests / "test_account_view.py").write_text("import openinterests.account.keys as k\n")
+    (tests / "test_relative.py").write_text("from openinterests.app import wallet\n")
+    (tests / "test_gate.py").write_text("import sys\nimport mainnet_guard\n")
+    (tests / "test_loaded.py").write_text("def _load(f): ...\nD = _load(\"deliver.py\")\n")
+    (tests / "test_env.py").write_text("SCRIPT = 'deploy/mainnet-env.sh'\n")
+    (tests / "test_web.py").write_text("from openinterests.market import chart\nfrom tests.test_x import helper\n")
+    held = {f"tests/{n}.py::test_a" for n in ("test_capital_orders", "test_account_view", "test_relative", "test_gate",
+                                              "test_loaded", "test_env", "test_web", "test_broken")} | {
+        "tests/test_harness_rules.py::test_x", "tests/test_gone.py::test_y"}
+    (tests / "test_harness_rules.py").write_text("")
+    (tests / "test_broken.py").write_text("def (:\n")              # unread: held
+    never = conftest.never_quarantined(held, root=tmp_path)
+    assert never == held - {"tests/test_web.py::test_a", "tests/test_gone.py::test_y"}
+    #: THE LIST UNREAD: EVERY ONE
+    assert conftest.never_quarantined(held, tmp_path / "absent", root=tmp_path) == held
+    #: THE LIST IN FORCE PASSES IT
+    assert conftest.never_quarantined(set(conftest.quarantine_lines()[0] + conftest.quarantine_lines()[1])) == set()
+    monkeypatch.setattr(conftest, "quarantined", lambda: ["tests/test_harness_rules.py::test_x"])
+    with pytest.raises(pytest.exit.Exception, match="never quarantined"):
+        conftest._out_of_quarantine(None, [])
+
+
+def test_a_quarantine_line_expires_after_14_days_and_one_without_a_date_is_played(tmp_path):
+    """Review 1 of the circuit (2026-12-15): a quarantine that never ends is a test removed."""
+    import datetime as dt
+    from tests import conftest
+    lines = tmp_path / "quarantine.txt"
+    lines.write_text("# why\n2026-12-15 tests/test_a.py::test_b[x]\n2026-11-30 tests/test_c.py::test_d\n"
+                     "tests/test_e.py::test_f\n2026-13-40 tests/test_g.py::test_h\n")
+    held, over = conftest.quarantine_lines(lines, dt.date(2026, 12, 29))
+    assert held == ["tests/test_a.py::test_b[x]"]
+    assert over == ["tests/test_c.py::test_d", "tests/test_e.py::test_f", "tests/test_g.py::test_h"]
+    assert conftest.quarantined(lines, dt.date(2026, 12, 30)) == []
+
+
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert {"tests/conftest.py", "scripts/deliver.py"} <= pr_says.GATE
+    assert "tests/quarantine.txt" not in pr_says.GATE
+
+
+def test_deliver_chooses_the_lane_by_the_capital_paths_and_runs_mainnet_under_the_guard():
     deliver = (ROOT / "scripts" / "deliver.py").read_text(encoding="utf-8")
-    assert "outside, why = needs_full(served, sha)" in deliver
-    assert "if outside == []:" in deliver and "record_local(sha, served, log, save)" in deliver
-    assert 'LOCAL_LIST = "deploy/local-proof-paths.txt"' in deliver
+    assert "hits, why = needs_full(served, sha)" in deliver and 'lane = "fast" if hits == [] else "capital"' in deliver
+    assert "if not hold(sha, served, lane):" in deliver and "swap(previous, rollback=True)" in deliver
+    assert 'CAPITAL_LIST = "deploy/capital-paths.txt"' in deliver and "record_local(sha, served, log, save)" in deliver
+    assert "rollback(served, sha, log, save)" in deliver and "said = mainnet_guard.reason(command)" in deliver
     assert '"merge-base", "--is-ancestor", sha,' in deliver and 'receipt["files"]' in deliver
 
 

@@ -27,10 +27,19 @@ on:
         description: "The exact commit of main to prove (40 hex characters); empty: main's head"
         required: false
         type: string
+      quarantine:
+        description: "`play`: every test, tests/quarantine.txt ignored (the capital lane's proof, scripts/deliver.py)"
+        required: false
+        type: string
   #: THE WEEKLY NET (framing 89-livraison-continue, Vincent 2026-12-08): main's head proven whole every Monday at
   #: 03:00 UTC, blocking no delivery; a red is fixed first and said by the day's summary (scripts/daily_digest.py)
   schedule:
     - cron: "0 3 * * 1"
+
+#: THE QUARANTINE PLAYED WHEN ASKED (review 2 of the lighter circuit, 2026-12-15): tests/conftest.py reads it in every
+#: job — the plan's collection and each part alike, so `verify` counts the same tests
+env:
+  OI_QUARANTINE: ${{ inputs.quarantine == 'play' && 'play' || '' }}
 
 permissions:
   contents: read

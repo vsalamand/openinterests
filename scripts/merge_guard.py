@@ -264,17 +264,10 @@ def check_description(pr, data, paths, args, head, root):
         files = [file for page in api(f"pulls/{pr}/files?per_page=100", "--paginate", "--slurp") for file in page]
         api_paths = {path for file in files for path in (file["filename"], file.get("previous_filename")) if path}
         require(len(files) == data["changed_files"] and set(paths) == api_paths, "PR file list is incomplete or changed")
-        commits = [commit for page in api(f"pulls/{pr}/commits?per_page=100", "--paginate", "--slurp")
-                   for commit in page]
-        require(commits and commits[-1]["sha"] == head and len(commits) == data["commits"],
-                "PR commit list is incomplete or changed")
-        body, lineage, files_json = (evidence / label for label in ("body", "lineage", "files"))
+        #: RESULT, RISK, PROOF, WHATEVER THEIR WORDS (lighter circuit, Vincent 2026-12-15)
+        body = evidence / "body"
         body.write_text(data["body"] or "")
-        lineage.write_text("\n".join([data["head"]["ref"]] +
-                                     [commit["commit"]["message"].split("\n")[0] for commit in commits]))
-        files_json.write_text("\n".join(json.dumps(dict(file, patch=file.get("patch") or "")) for file in files))
-        subprocess.run(["python3", str(root / "scripts/pr_says.py"), str(body), str(paths_file),
-                        "--lineage", str(lineage), "--files-json", str(files_json), *framing], check=True)
+        subprocess.run(["python3", str(root / "scripts/pr_says.py"), str(body), str(paths_file), *framing], check=True)
 
 
 def check_batch(pr, branch, paths, alone):

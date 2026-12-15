@@ -9,7 +9,8 @@ the skill `qualite`, « Avant de présenter à Vincent — la liste », its one 
 
 As a hook: a page that asks Vincent a decision, a validation or a ratification is refused (exit 2, the reason and the list
 on stderr, which Claude reads) unless it carries its box `id="oi-checklist"` with one line `data-check="<key>"` per key of
-the list, each holding text. Any other page passes. The hook never blocks on its own failure: unreadable input, a
+the list, each holding text: `besoin`, `preuves`, `limites` since the lighter circuit (Vincent, 2026-12-15), which
+dropped the check of the « revue » line on a page of screens. Any other page passes. The hook never blocks on its own failure: unreadable input, a
 missing file or list, it lets the publication go (exit 0). Python 3.9: the Mac's own `python3` runs it."""
 from __future__ import annotations
 
@@ -85,17 +86,6 @@ def missing(html: str, keys) -> list:
     return [k for k in keys if not box.lines.get(k, "").strip()]
 
 
-#: A PAGE OF SCREENS (an image) ASKING A VALIDATION NAMES ITS PRODUCT DESIGN REVIEW on its « revue » line (Vincent,
-#: 2026-11-29: « Je veux une review de product design sur ces écrans. Ça devrait être dans le process automatique
-#: aussi »): the independent review of the skill `revue-produit-ux`, §8, its score said
-#: Vincent, 2026-11-30 (« ok pour le garde fou »): seven mockup lots went out on fidelity reviews alone — a line naming
-#: « revue produit » or a reviewer passed. The line names the skill itself and its score out of five.
-DESIGN = re.compile(r"revue-produit-ux", re.I)
-SCORE = re.compile(r"\b\d(?:[.,]\d)?\s*(?:/|sur|out of)\s*5\b", re.I)
-#: SCREENS: an image, or a link to another local page (a hub linking each lot's page of screens, 2026-11-30)
-SCREENS = re.compile(r"<img\b|<a\b[^>]*\bhref=[\"'](?![a-z][a-z0-9+.-]*:|//|#)[^\"']*\.html?\b", re.I)
-
-
 def judge(html: str, root=ROOT) -> "str | None":
     """None when the page may go out; else why not, with the list."""
     if not ASKS.search(_text(html)):
@@ -103,14 +93,6 @@ def judge(html: str, root=ROOT) -> "str | None":
     keys = [k for k, _ in checklist(root)]
     lack = missing(html, keys)
     if not lack:
-        box = _Box()
-        box.feed(html)
-        line = box.lines.get("revue", "")
-        if SCREENS.search(html) and not (DESIGN.search(line) and SCORE.search(line)):
-            return ("Publication refused: this page asks Vincent to validate screens (an image, or a link to a page of "
-                    "screens), and its « revue » line does not name the skill `revue-produit-ux` with its score out of "
-                    "five — the builder's self-review (§0 bis first) then the independent product design review (§8), "
-                    "run on these screens before presenting them, and what became of its findings.")
         return None
     return ("Publication refused: this page asks Vincent to decide, and its box « Ce que j'ai vérifié » "
             f'(id="oi-checklist", one data-check per key) lacks: {", ".join(lack)}.\n'

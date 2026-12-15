@@ -5,17 +5,15 @@ ou sur le VPS de production »). Claude Code's PreToolUse hook on `Bash` (event 
 
     python3 scripts/local_tests_guard.py hook
 
-A command that runs pytest on the whole `tests` directory, or on several processes (`-n 2`, `-n auto`: the four at
-once are the script's own, lot C), or every journey (`-m journey` without a file), is refused — exit 2, the reason on
-stderr, which Claude reads — with the way to run what the change concerns: `scripts/local_tests.py`. pytest on named
-files, one process, goes. Anything unread lets the
-command go (exit 0): this guard never blocks what it does not understand. A test run piped into `tail` or `head` is
-refused too: its output goes to a file, its failures read there. A command is read as a shell reads it (adversarial
-review of the plan of 2026-12-06, n10: `grep -E "a|pytest" f | head` was refused): quotes kept, the text of a heredoc
-read as data left out (a shell's heredoc stays commands), the program run found after its launchers and their values
-(`uv run --with pytest python x.py` runs python; after an option it does not know, the search goes on), the
-script run by name only when it is run (`grep … local_tests.py | head` goes), a run of no test (`--help`, `--dry`,
-`--collect-only`) never refused. Python 3.9: the Mac's own `python3` runs it."""
+A command that runs pytest on the whole `tests` directory, or with no target (`testpaths`: the whole suite, every
+journey with `-m journey`), is refused — exit 2, the reason on stderr, which Claude reads — with the way to run what the
+change concerns: `scripts/local_tests.py`. pytest on named files goes, whatever its processes and wherever its output
+goes (the lighter circuit, Vincent 2026-12-15, dropped the refusals of `-n` and of a run piped into `tail` or `head`).
+A receipt under `local-green` written by any other program than `scripts/local_tests.py` is refused too (`receipts`).
+Anything unread lets the command go (exit 0): this guard never blocks what it does not understand. A command is read as
+a shell reads it (adversarial review of the plan of 2026-12-06, n10): quotes kept, the text of a heredoc read as data
+left out (a shell's heredoc stays commands), the program run found after its launchers and their values (`uv run --with
+pytest python x.py` runs python), a run of no test (`--help`, `--dry`, `--collect-only`) never refused. Python 3.9: the Mac's own `python3` runs it."""
 from __future__ import annotations
 
 import json
@@ -25,7 +23,7 @@ import sys
 
 SAID = ("Not on this Mac (Vincent, 2026-11-21): local tests are targeted, low priority, on the script's processes "
         "alone (four at most, 2026-12-06); the whole suite runs in the proof. Run `python3 scripts/local_tests.py` "
-        "(the tests the change concerns, their browser tests by its plan; `--repin` to rewrite the pinned references), or name the test files, without `-n`.")
+        "(the tests the change concerns, their browser tests by its plan; `--repin` to rewrite the pinned references), or name the test files.")
 
 
 #: WHAT RUNS ANOTHER COMMAND, and its options that take a value (Codex on fad64cce: `uv run pytest`, `nice -n 19 uv run
@@ -116,28 +114,6 @@ def _invoked(tokens: list) -> "int | None":
             if j < len(tokens) and tokens[j] == "-mpytest":
                 return j + 1
     return None
-
-
-def _runs_local_tests(tokens: list) -> bool:
-    """This command runs `scripts/local_tests.py` itself — never `grep … local_tests.py` — and runs tests with it."""
-    i = _program(tokens)
-    if i is None:
-        return False
-    if _launched(tokens, i):
-        at = next((k for k in range(i, len(tokens)) if tokens[k].endswith("local_tests.py")), None)
-        return at is not None and not NO_TEST & set(tokens[at + 1:])
-    if tokens[i].rsplit("/", 1)[-1].startswith("python"):
-        i = _python_options(tokens, i + 1)
-    return i < len(tokens) and tokens[i].endswith("local_tests.py") and not NO_TEST & set(tokens[i + 1:])
-
-
-CUT = ("A test run's output is never cut by `tail` or `head` (2026-11-29: a run piped to `tail` kept 2 of 55 failures' "
-       "names): write it to a file (`> <log> 2>&1`), then read its failures there.")
-
-
-def _runs_tests(tokens: list) -> bool:
-    at = _invoked(tokens)
-    return (at is not None and not NO_TEST & set(tokens[at:])) or _runs_local_tests(tokens)
 
 
 def _reads_data(line: str) -> bool:
@@ -263,19 +239,6 @@ def _split(tokens: list) -> list:
             stage.append(t)
     pipelines.append(stages + [stage])
     return [[s for s in p if s] for p in pipelines if any(p)]
-
-
-def cut(command: str) -> "str | None":
-    """Why this command cuts a test run's output, or None: pytest or `local_tests.py` piped into `tail` or `head`."""
-    for stages in _pipelines(command):
-        for k, stage in enumerate(stages[:-1]):
-            if not _runs_tests(stage):
-                continue
-            for later in stages[k + 1:]:
-                at = _program(later)
-                if at is not None and later[at].rsplit("/", 1)[-1] in ("tail", "head"):
-                    return CUT
-    return None
 
 
 RECEIPTS = ("The receipts under ~/.cache/openinterests/local-green are written by `python3 scripts/local_tests.py` "
@@ -404,11 +367,9 @@ def receipts(command: str) -> "str | None":
 
 
 def refused(command: str) -> "str | None":
-    """Why this shell command is refused here, or None."""
+    """Why this shell command is refused here, or None: a receipt written by hand, or pytest on the whole suite."""
     if receipts(command):
         return RECEIPTS
-    if cut(command):
-        return CUT
     for tokens in (stage for stages in _pipelines(command) for stage in stages):
         at = _invoked(tokens)
         if at is None:
@@ -417,12 +378,6 @@ def refused(command: str) -> "str | None":
         if NO_TEST & set(args):
             continue                                        # collected or helped, never run
         if any(t.rstrip("/") in ("tests", "./tests") for t in args):
-            return SAID
-        #: ONE PROCESS BY HAND: the four at once are the script's own (lot C, #1639; Vincent, 2026-12-06: « Oui, mais au
-        #: plus 4 »). `-n N`, `-nN`, `--numprocesses[=]N` over 1, or a count the machine decides (`auto`), refused
-        counts = [args[k + 1] for k, t in enumerate(args) if t in ("-n", "--numprocesses") and k + 1 < len(args)]
-        counts += [m.group(1) for t in args for m in [re.fullmatch(r"(?:-n|--numprocesses=)(.+)", t)] if m]
-        if any(not (c.isdigit() and int(c) <= 1) for c in counts):
             return SAID
         targets = [t for t in args if not t.startswith("-") and ("/" in t or t.endswith(".py") or "::" in t)]
         if not targets:

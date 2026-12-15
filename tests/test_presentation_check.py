@@ -15,8 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import presentation_check as pc  # noqa: E402
 
-KEYS = ["besoin", "sources", "recommandation", "ecrans", "servi", "preuves", "revue", "testeurs", "mots",
-        "limites"]
+KEYS = ["besoin", "preuves", "limites"]
 
 
 def _box(keys, text="un fait"):
@@ -31,7 +30,7 @@ def _hook(tmp_path, html, **extra):
                           input=json.dumps(ev), capture_output=True, text=True)
 
 
-def test_the_list_lives_once_in_the_quality_skill_with_its_ten_keys():
+def test_the_list_lives_once_in_the_quality_skill_with_its_three_keys():
     got = pc.checklist(ROOT)
     assert [k for k, _ in got] == KEYS and all(len(t) > 40 for _, t in got)
     homes = [p for p in [ROOT / "CLAUDE.md", *(ROOT / ".claude").rglob("*.md")]
@@ -41,10 +40,10 @@ def test_the_list_lives_once_in_the_quality_skill_with_its_ten_keys():
 
 def test_a_decision_page_without_its_box_is_refused_and_given_the_list(tmp_path):
     r = _hook(tmp_path, "<h2>Ce qui attend ta décision</h2><p>Je recommande…</p>")
-    assert r.returncode == 2 and "sources" in r.stderr and "Rechercher avant de proposer" in r.stderr
+    assert r.returncode == 2 and "besoin" in r.stderr and "Ce que vaut une preuve" in r.stderr
 
 
-@pytest.mark.parametrize("missing", ["sources", "revue"])
+@pytest.mark.parametrize("missing", ["preuves", "limites"])
 def test_a_box_missing_a_line_or_leaving_it_empty_is_refused(tmp_path, missing):
     keys = [k for k in KEYS if k != missing]
     assert _hook(tmp_path, "<p>À ratifier</p>" + _box(keys)).returncode == 2
@@ -92,38 +91,10 @@ def test_the_lines_count_only_inside_the_box(tmp_path):
     assert _hook(tmp_path, nested).returncode == 0
 
 
-def test_a_page_of_screens_names_its_product_design_review_or_is_refused(tmp_path):
-    """Vincent, 2026-11-29: « Je veux une review de product design sur ces écrans. Ça devrait être dans le process
-    automatique aussi »."""
-    shots = '<p>Tu valides ces écrans ?</p><img src="a.png" alt="">'
-    r = _hook(tmp_path, shots + _box(KEYS))
-    assert r.returncode == 2 and "product design review" in r.stderr
-    named = _box(KEYS).replace('data-check="revue">un fait',
-                               'data-check="revue">revue-produit-ux, auto-revue puis revue indépendante : 4/5')
-    assert _hook(tmp_path, shots + named).returncode == 0
-    assert _hook(tmp_path, "<p>Ce qui attend ta décision</p>" + _box(KEYS)).returncode == 0      # no screens
+def test_a_page_of_screens_passes_on_its_three_lines(tmp_path):
+    """The lighter circuit (Vincent, 2026-12-15): three keys, and no check of a « revue » line on a page of screens."""
+    shots = '<p>Tu valides ces écrans ?</p><img src="a.png" alt=""><a href="O2/validation.html">lot</a>'
+    assert _hook(tmp_path, shots + _box(KEYS)).returncode == 0
+    assert _hook(tmp_path, shots).returncode == 2
 
 
-@pytest.mark.parametrize("revue", ["revue produit indépendante : 4/5", "relecteur à contexte neuf (Opus), deux passes",
-                                   "revue-produit-ux faite", "revue-produit-ux : note 4"])
-def test_the_review_line_names_the_skill_revue_produit_ux_and_its_score_out_of_five(tmp_path, revue):
-    """Vincent, 2026-11-30 (« ok pour le garde fou »): seven mockup lots went out on fidelity reviews alone, the skill
-    `revue-produit-ux` never run — a line naming « revue produit » or a reviewer passed. A page of screens names the
-    skill and its score out of five, or is refused."""
-    shots = '<p>Tu valides ces écrans ?</p><img src="a.png" alt="">'
-    line = _box(KEYS).replace('data-check="revue">un fait', f'data-check="revue">{revue}')
-    r = _hook(tmp_path, shots + line)
-    assert r.returncode == 2 and "revue-produit-ux" in r.stderr
-    for ok in ("revue-produit-ux : 4/5", "revue-produit-ux, note 3,5 sur 5"):
-        good = _box(KEYS).replace('data-check="revue">un fait', f'data-check="revue">{ok}')
-        assert _hook(tmp_path, shots + good).returncode == 0
-
-
-def test_a_hub_page_linking_to_its_screens_pages_is_a_page_of_screens(tmp_path):
-    """2026-11-30: the hub of three mockup lots showed no image itself, only links to each lot's page of screens — the
-    product design check never ran. A link to a local page counts as screens; a link to the web does not."""
-    hub = '<p>Tu valides ces trois surfaces ?</p><a href="O2/validation.html">Market Outlook</a>'
-    r = _hook(tmp_path, hub + _box(KEYS))
-    assert r.returncode == 2 and "revue-produit-ux" in r.stderr
-    web = '<p>Ce qui attend ta décision</p><a href="https://github.com/x/y/pull/1">PR</a>'
-    assert _hook(tmp_path, web + _box(KEYS)).returncode == 0

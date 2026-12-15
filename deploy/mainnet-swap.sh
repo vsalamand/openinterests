@@ -21,8 +21,12 @@
 # refused; each unit is checked on its own; a replace that ends otherwise than ok or refused leaves trading closed; one
 # swap at a time; NEW already served is refused before anything is done.
 set -uo pipefail
-NEW="${1:?usage: mainnet-swap.sh <40-hex sha>}"
+NEW="${1:?usage: mainnet-swap.sh <40-hex sha> [--rollback]}"
 [[ "$NEW" =~ ^[0-9a-f]{40}$ ]] || { echo "STOP: a full 40-hex sha — nothing done"; exit 1; }
+#: --rollback (review 1 of the lighter circuit, 2026-12-15): the release served is undone after a red full proof; its
+#: mark is written on the machine before anything is done, and no local record holds until a full proof is green there
+ROLLBACK="${2:-}"
+case "$ROLLBACK" in ""|--rollback) ;; *) echo "STOP: \`mainnet-swap.sh <sha> [--rollback]\` — nothing done"; exit 1 ;; esac
 METC="${OI_SWAP_ETC:-/etc/openinterests-mainnet}"; SRV="${OI_SWAP_SRV:-/srv/openinterests-mainnet}"
 CLONE="${OI_SWAP_CLONE:-/root/openinterests}"; LOCK="${OI_SWAP_LOCK:-/run/oi-mainnet-swap.lock}"
 ME="${OI_SWAP_ME:-http://127.0.0.1:9787/api/account/me}"; PAUSE="${OI_SWAP_PAUSE:-3}"
@@ -37,6 +41,10 @@ cd "$CLONE" || { echo "STOP: no clone — nothing done"; exit 1; }
 OLD=$(basename "$(readlink "$SRV/current")")
 echo "$(date -u +%T) served before: ${OLD:0:8}; new: ${NEW:0:8}; stamp $TS"
 [ "$NEW" != "$OLD" ] || { echo "STOP: ${NEW:0:8} is already served — nothing done"; exit 1; }
+if [ -n "$ROLLBACK" ]; then
+  bash deploy/mainnet-env.sh rolled-back "$OLD" \
+    || { echo "STOP: the mark of the rollback of ${OLD:0:8} was not written — nothing done"; exit 1; }
+fi
 
 answers() {  # answers <seconds>: EACH permanent unit active and the app answering
   local i u ok

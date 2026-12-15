@@ -1,3 +1,0 @@
-scripts:
-  # Run by Orca when it creates a workspace: git then refuses a push of a tree local_tests.py has not stamped.
-  setup: sh scripts/install_hooks.sh
