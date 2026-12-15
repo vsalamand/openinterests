@@ -4,12 +4,14 @@ mon Mac avant chaque poussée : conserve les tests locaux ciblés, à un process
 complets en CI » ; « Ne reporte pas la consommation sur des suites complètes systématiques sur mon Mac ou sur le VPS »).
 
     python3 scripts/local_tests.py [--base origin/main] [--since <commit>] [--repin | --references] [--dry]
-    python3 scripts/local_tests.py --pre-push            git's pre-push hook, the refs git pushes on stdin
 
 The tests a change concerns: the test files it changes, those that import a source module it changes
 (`openinterests.a.b.c`, or `from openinterests.a.b import c`), and those importing it through the helpers of
 `tests/` that are no test module, at any depth (`scripts/ci_select.py`'s import graph, read by Python 3.12: the Mac's
-`python3` runs this script again under it).
+`python3` runs this script again under it); and THE DEDICATED TEST OF EVERY MODULE OF `src/` REACHING IT AT ANY DEPTH,
+whatever its package (`ci_select.Graph.upstream_tests`, lighter circuit of 2026-12-15: `chart_indicators.py` reached
+`page_scripts.py` through two packages, and `tests/test_pages_policy.py`, its one test, went red after the merge). Bounded:
+only a module that exactly one test file imports brings its test, so the whole suite never rides along.
 
 THE BROWSER TESTS A CHANGE CONCERNS RUN WITHOUT ASKING (adverse review of 2026-12-06, M3: the journeys ran nowhere
 before the merge, a broken screen was found at the Mainnet proof), AND THE FIRST PASS STAYS SHORT (Vincent, 2026-12-06:
@@ -28,8 +30,8 @@ every page that changes — the step before `scripts/name_validation.py`. `--ref
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
 (skill `qualite`, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). Four processes at most
 (`PROCESSES`; Vincent, 2026-12-06: « Oui, mais au plus 4 » — one until then, his rule of 2026-11-21), every one under
-`nice -n 19`, a re-pin on one; the complete Mainnet proof runs on demand. Green on the whole selection, the tree run is stamped under `STAMPS`: the push guard
-(`scripts/push_guard.py`) lets only a stamped tree be pushed.
+`nice -n 19`, a re-pin on one; the complete Mainnet proof runs on demand. Green on the whole selection, the tree run is stamped under `STAMPS`: the merge guard
+merges only a head whose tree is stamped.
 
 THE FAST PATH IS THE ONLY PATH (Vincent, 2026-12-06: « Je veux surtout que cela soit appliqué automatiquement. Il ne
 doit pas être possible de garder les process de livraison lents et longs »). Proofs whose inputs are identical are reused
@@ -43,9 +45,6 @@ to run. A variable is an input only when the repository's code reads it (`VARIAB
 EVERY CONTROL IS MEASURED: its duration against the target of one iteration (`TARGET`, 5 minutes), said on stderr
 whatever its outcome, with, over the target, why (the whole selection and its reason, the files run, the preflight, the
 selection, the tests, the browser tests); the receipt records `started`, `ended`, `seconds`, `mode`, `ran`.
-
-`--pre-push`, git's own hook (whatever drives git: Claude Code, Codex, a terminal): a tree pushed that is stamped goes; one
-that is the tree checked out is controlled here, on the fast path, and goes once stamped; any other is refused.
 
 A CHANGED PINNED REFERENCE (`tests/fixtures/**`) plays every reference test and the harness that guards them, as CI
 does (an audit, 2026-12-06: a branch touching only references selected 0 test and was stamped).
@@ -68,7 +67,7 @@ rest of what `base...HEAD` requires. ANY UNKNOWN PLAYS THE WHOLE SELECTION, its 
 (empty) format, another selector or environment, a changed path no test is tied to, a rule of every test touched
 (`conftest.py`, `pyproject.toml`, `uv.lock`, `.github/`), a helper of `tests/` or a non-Python source changed, a Python
 file removed. THE MERGE GUARD READS IT (main's, beside `merge_when_green.sh`): no merge without the receipt of the head's tree made
-against the reviewed base — the one barrier `git push --no-verify` or a clone without the hook does not skip. The base
+against the reviewed base — the one barrier of every harness. The base
 is an input: the same tree controlled against a base that moved records the new base, running only what it newly
 requires. The complete Mainnet proof on the exact merged SHA does not read it.
 
@@ -81,17 +80,16 @@ A stamp folder this run cannot write (Codex's `workspace-write` sandbox) is said
 exits 1, not stamped. A test that skips for its own environment counts green, as before this receipt: one without
 `flock` (`tests/test_mainnet_swap.py`, absent on this Mac), without `pgpy` (`tests/test_backup_key.py`, not in `WITH`),
 without `OI_JOURNEY_SCENE_PORT`; CI lists them (`-rs`). A branch changing only `scripts/` or `deploy/` with no test tied
-to it is stamped with 0 test (exit 0: only `src/` and `tests/` refuse an empty selection). The push guard, the hook and
-the merge guard read the receipt (`receipt_of`): an empty or foreign file under a tree's name proves nothing. Refused
+to it is stamped with 0 test (exit 0: only `src/` and `tests/` refuse an empty selection). The merge guard and
+the delivery chain read the receipt (`receipt_of`): an empty or foreign file under a tree's name proves nothing. Refused
 too: a `PYTHONPATH` entry outside the repository (the tests would import another clone's code, not the tree stamped).
 
-WHERE IT RUNS: this Mac, the merge machine (`UV` is its uv; the stamps the push guard reads are its own). Elsewhere the
+WHERE IT RUNS: this Mac, the merge machine (`UV` is its uv; the stamps the merge guard reads are its own). Elsewhere the
 preflight refuses: no uv there.
 
 Exit: pytest's; 0 when nothing is concerned and nothing under `src/` or `tests/` changed, 1 when something there did and
 no test is tied to it (never stamped); 2 when git or the preflight fails, or a refused option; 0 for a control refused
-because nothing changed (its receipt proves it); with `--references`, 1 when a pinned page differs; with `--pre-push`,
-1 when a tree pushed is refused."""
+because nothing changed (its receipt proves it); with `--references`, 1 when a pinned page differs."""
 from __future__ import annotations
 
 import argparse
@@ -102,7 +100,6 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -112,7 +109,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UV = Path.home() / "Library/Python/3.9/bin/uv"
-#: THE TREES THAT PASSED, read by the push guard (`scripts/push_guard.py`)
+#: THE TREES THAT PASSED, read by the merge guard and the delivery chain
 STAMPS = Path.home() / ".cache" / "openinterests" / "local-green"
 #: THE TESTS THAT READ THE PINNED REFERENCES (`tests/fixtures/**`): what a re-pin rewrites
 REFERENCES = ("tests/test_asset_page_references.py", "tests/test_momentum_web_contract.py", "tests/test_parcours_common.py",
@@ -639,6 +636,8 @@ def concerned(paths: list, tests_dir: "Path | None" = None, graph=None) -> list:
     if not tests_dir:
         graph = graph or graph_of(root)
         picked = graphed(modules, graph=graph) | computed(modules, graph) | called_through(modules, graph)
+        #: AND THE DEDICATED TEST OF EACH MODULE OF `src/` REACHING A CHANGED ONE, AT ANY DEPTH (bounded)
+        picked |= {t for m in modules for t in graph.upstream_tests(m)}
     tests_dir = tests_dir or ROOT / "tests"
     picked |= {p for p in paths if re.fullmatch(r"tests/test_[^/]+\.py", p) and (ROOT / p).exists()}
     if any(p.startswith("tests/fixtures/") for p in paths):
@@ -836,33 +835,8 @@ def command(files: list, *, browser: "bool | None", extra: list, processes: int 
             *(["-n", str(workers)] if workers > 1 else []), "-m", marks, *extra]
 
 
-#: THE CONTROL GIT'S HOOK RUNS IS BOUNDED (coordinator, 2026-12-06; Opus review of #1637, finding 6: a screens branch's
-#: selection took 18 min 49 s inside a synchronous `git push`): past `HOOK_LIMIT`, the run is stopped and the push refused
-#: with the reason. Outside the hook, no limit (`DEADLINE` None)
-HOOK_LIMIT = TARGET
-DEADLINE: "float | None" = None
-TIMED_OUT = 124
-
-
 def pytest_run(cmd: list, env: dict) -> int:
-    if DEADLINE is None:
-        return subprocess.run(cmd, cwd=ROOT, env=env).returncode
-    proc = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True)
-    try:
-        return proc.wait(timeout=max(0.0, DEADLINE - time.time()))
-    except subprocess.TimeoutExpired:
-        for sig in (signal.SIGTERM, signal.SIGKILL):        # pytest and every process it started (uv, browsers)
-            try:
-                os.killpg(proc.pid, sig)
-            #: THE GROUP IS ENDING: gone, or on macOS under load, members already exiting (PermissionError; a red local
-            #: gate, 2026-12-11). Any other error is raised
-            except (ProcessLookupError, PermissionError):
-                pass
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                pass
-        return TIMED_OUT
+    return subprocess.run(cmd, cwd=ROOT, env=env).returncode
 
 
 #: A COMMIT'S OWN OBJECTS, NEVER A REPLACEMENT (adversarial review of #1640, F1): a `git replace` in the clone's common
@@ -874,7 +848,7 @@ GIT = ("env", "GIT_GRAFT_FILE=/dev/null", "git", "-c", "advice.graftFileDeprecat
 
 def tree(root: "Path | None" = None) -> "str | None":
     """The git tree of the working tree as it stands — tracked changes and new files, ignored ones left out: the tree a
-    commit of everything here would carry, the name of its stamp (`scripts/push_guard.py`)."""
+    commit of everything here would carry, the name of its stamp, which the merge guard reads."""
     root = root or ROOT
     with tempfile.TemporaryDirectory() as d:
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(d) / "index")}
@@ -886,7 +860,7 @@ def tree(root: "Path | None" = None) -> "str | None":
 
 
 def stamp(name: "str | None", stamps: "Path | None" = None, receipt: "dict | None" = None) -> None:
-    """The tree that passed, named for the push guard, holding its receipt (what it proves)."""
+    """The tree that passed, named for the merge guard, holding its receipt (what it proves)."""
     stamps = stamps or STAMPS
     if name:
         stamps.mkdir(parents=True, exist_ok=True)
@@ -1108,23 +1082,11 @@ def reuse(since: str, required: list, current: str, env: dict, graph,
     return kept, ""
 
 
-#: WHAT GIT EXPORTS TO ITS HOOKS (githooks(5)): left in place, every git the control runs — the tests' own repositories
-#: under `git -C` among them — writes into the repository pushed (a real push, 2026-12-06: a branch moved, `core.bare`
-#: set on the clone). The floor; git's own list is added (`hook_vars`)
+#: WHAT GIT EXPORTS TO ITS HOOKS (githooks(5)): a test fixture clears them before running git in its own repositories
 HOOK_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
              "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH", "GIT_NAMESPACE", "GIT_CONFIG",
              "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",
              "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE")
-
-
-def hook_vars() -> list:
-    """GIT'S OWN LIST OF THE VARIABLES THAT POINT IT AT A REPOSITORY (`git rev-parse --local-env-vars`; Opus review of
-    #1635: a list by hand misses what a newer git adds), `HOOK_VARS`, and the pairs `GIT_CONFIG_COUNT` numbers."""
-    got = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True,
-                         env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
-    listed = got.stdout.split() if got.returncode == 0 else []
-    numbered = [k for k in os.environ if re.fullmatch(r"GIT_CONFIG_(KEY|VALUE)_\d+", k)]
-    return sorted(set(HOOK_VARS) | set(listed) | set(numbered))
 
 
 def foreign_pythonpath(root: "Path | None" = None) -> list:
@@ -1151,8 +1113,6 @@ def parser() -> argparse.ArgumentParser:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--repin", action="store_true")
     mode.add_argument("--references", action="store_true")
-    mode.add_argument("--pre-push", action="store_true",
-                      help="git's pre-push hook: the refs on stdin; a pushed tree without a stamp is controlled here")
     ap.add_argument("--since", help="one more commit whose receipt may be reused (HEAD's line is always searched)")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("extra", nargs="*")
@@ -1183,46 +1143,10 @@ def main(argv=None) -> int:
         print(duration(clock), file=sys.stderr)
 
 
-def pre_push(a, lines: list, clock: dict) -> int:
-    """GIT'S PRE-PUSH HOOK, WHATEVER THE HARNESS: each tree pushed is stamped, or controlled here when it is the tree
-    checked out (the fast path, reusing what its receipts prove), or the push is refused (exit 1). Git's own variables
-    are dropped first (`HOOK_VARS`): the script finds its repository by its own path."""
-    for k in hook_vars():
-        os.environ.pop(k, None)
-    pushed = [f[1] for f in (line.split() for line in lines)
-              if len(f) == 4 and re.fullmatch(r"[0-9a-f]{40,64}", f[1]) and f[1].strip("0")]
-    for sha in dict.fromkeys(pushed):
-        name = _git("rev-parse", f"{sha}^{{tree}}")
-        #: THE RECEIPT IS READ, NEVER ONLY ITS EXISTENCE (review of #1635, finding 6): an old empty stamp proves nothing
-        if receipt_of(name)[0] is not None:
-            clock["mode"] = f"tree {name[:8]} already stamped"
-            continue
-        if sha != _git("rev-parse", "HEAD") or tree() != name:
-            print(f"push refused: {sha[:8]} is not the tree checked out here, and its tests have not passed on this "
-                  f"machine — check it out with nothing else in the working tree, then push again", file=sys.stderr)
-            return 1
-        global DEADLINE
-        DEADLINE = clock["start"] + HOOK_LIMIT
-        try:
-            code = control(parser().parse_args(["--base", a.base]), clock)
-        finally:
-            DEADLINE = None
-        if code == TIMED_OUT:
-            print(f"push refused: the control of tree {name[:8]} passed {HOOK_LIMIT // 60} min in git's hook and was "
-                  "stopped — run `python3 scripts/local_tests.py` before pushing: its receipt makes the push instant",
-                  file=sys.stderr)
-            return 1
-        if code or receipt_of(name)[0] is None:
-            print(f"push refused: tree {name[:8]} is not stamped (exit {code})", file=sys.stderr)
-            return code or 1
-    return 0
-
-
 def control(a, clock: dict) -> int:
     #: THE SLOW PATH IS REFUSED, NOT ADVISED AGAINST (Vincent, 2026-12-06: « Il ne doit pas être possible de garder les
     #: process de livraison lents et longs »): the script alone decides to play the whole selection, and says why
-    #: GIT GIVES ITS PRE-PUSH HOOK THE REMOTE'S NAME AND URL (githooks(5)): those two only
-    if a.extra and not (a.pre_push and len(a.extra) <= 2):
+    if a.extra:
         print(f"local tests: refused, extra arguments {' '.join(a.extra)!r}: the selection is the script's. Name a test "
               "file to pytest for feedback; only the script's own selection is stamped", file=sys.stderr)
         return 2
@@ -1235,9 +1159,7 @@ def control(a, clock: dict) -> int:
         print(f"local tests: refused, {', '.join(forcing)} set: it would change the run without the receipt knowing; "
               "unset it", file=sys.stderr)
         return 2
-    if a.pre_push:
-        return pre_push(a, sys.stdin.read().splitlines(), clock)
-    #: WHERE TESTS RUN, never before the hook's own work: a stamped tree runs none (Opus review of #1640, m3)
+    #: WHERE TESTS RUN (Opus review of #1640, m3)
     foreign = foreign_pythonpath()
     if foreign:
         print(f"local tests: refused, PYTHONPATH names {', '.join(foreign)}, outside {ROOT}: the tests would import that "
@@ -1403,7 +1325,7 @@ def control(a, clock: dict) -> int:
             codes.append(run(browser, dict(os.environ), browser=True))
             clock["seconds"]["browser"] = time.time() - started
         code = NONE if codes and all(c == NONE for c in codes) else next((c for c in codes if c not in (0, NONE)), 0)
-        #: GREEN ON A WHOLE RUN, AND ON THE TREE IT STARTED FROM: the push guard's stamp, saying what it proves
+        #: GREEN ON A WHOLE RUN, AND ON THE TREE IT STARTED FROM: the merge guard's stamp, saying what it proves
         if code == 0 and before and tree() == before:
             #: WHAT THIS VERY TREE PROVED, under this selector and environment, stays proven (a moved base)
             proven = set(files) | (set(same["files"]) if same else set())
@@ -1431,8 +1353,8 @@ def control(a, clock: dict) -> int:
             except OSError as error:
                 print(f"local tests: green, NOT stamped: {error}", file=sys.stderr)
                 return 1
-            print(f"stamped: tree {before[:8]} passed — it may be pushed")
-        elif code and code != TIMED_OUT and before and (STAMPS / before).exists():
+            print(f"stamped: tree {before[:8]} passed — it may be merged")
+        elif code and before and (STAMPS / before).exists():
             #: A RED RUN IS THE LAST WORD ON ITS TREE (adversarial review of #1640, F2): green without journeys, then red
             #: with them, under a new pytest or by a flaky test — no receipt says green for these bytes any more
             (STAMPS / before).unlink(missing_ok=True)

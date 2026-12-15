@@ -1,7 +1,7 @@
 """NO RERUN, NO RELAUNCH WHOSE INPUTS DID NOT CHANGE, REFUSED BY THE TOOLING (Vincent, 2026-12-06: « Il ne doit pas être
 possible de garder les process de livraison lents et longs » — refus de `gh run rerun` et des relances sans changement
 des entrées). The refusal lives in the workflow itself, whatever harness dispatches it: the Claude Code hook
-(`scripts/push_guard.py`) sees only Claude's own commands. Each job of the Mainnet proof (`browser-nightly.yml`) opens
+(`scripts/proof_dispatch_guard.py`) sees only Claude's own commands. Each job of the Mainnet proof (`browser-nightly.yml`) opens
 on the same step: an attempt after the first is refused, and so is a run of a SHA a completed run on main already
 answered under the same definition — a success, or a failure where a lane's tests ran and failed (the failure is
 theirs), cancelled after such a failure included (by hand; `scripts/deliver.py` no longer cancels it). A run

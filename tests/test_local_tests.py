@@ -133,6 +133,17 @@ def test_a_module_a_function_imports_in_its_body_concerns_the_tests_calling_that
     assert "tests/test_design_system.py" in L.concerned(["src/openinterests/app/asset_page.py"])
 
 
+def test_a_source_module_concerns_the_dedicated_test_of_each_module_reaching_it_at_any_depth():
+    """#1722 (2026-12-15): `market/chart_indicators.py` changed, its local receipt green, the full proof red on
+    `tests/test_pages_policy.py` — which imports `app/page_scripts.py`, which imports `app/market_page.py`, which imports
+    `chart_indicators.py`: another package, two levels up. Bounded: only a module one test file alone imports brings it."""
+    got = set(L.concerned(["src/openinterests/market/chart_indicators.py"]))
+    assert "tests/test_pages_policy.py" in got and len(got) <= 20, len(got)
+    import ci_select
+    g = ci_select.Graph()
+    assert g.upstream_tests("docs/PILOTAGE.md") == set() and g.upstream_tests("tests/test_x.py") == set()
+
+
 def test_a_test_of_the_delivery_rules_stays_concerned_by_the_files_it_reads():
     """Opus final review of #1640, m-b, NOT applied (Opus review of 645f368e, 2): a test of the delivery rules names
     paths as data, but also reads files by their path — `tests/test_pr_says.py` reads `.claude/settings.json` (every
@@ -388,14 +399,16 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 80), (DELIVER, 6)])
+                                       ("src/openinterests/app/asset_page.py", 90), (DELIVER, 7)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
     `tests/` alone keep it near the direct rule — the rest plays in the PR. `deliver.py`: 6 since framing 89 (the hook
     refusing a hand dispatch names it as the path that runs the full proof). `asset_page.py`: 80 since the review of
     50169177 (34 files, + 15 naming it by a computed path, + 25 calling `ui.assets()` or another function importing it
-    in its body: `tests/test_design_system.py` among them)."""
+    in its body: `tests/test_design_system.py` among them); 90 and 7 since the lighter circuit (2026-12-15): the dedicated
+    test of each module of `src/` reaching it (`ci_select.Graph.upstream_tests`, six for `asset_page.py`), and the
+    session's delivery line naming `deliver.py` (`tests/test_session_rules.py`)."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 
@@ -892,15 +905,6 @@ def test_any_unknown_plays_the_whole_selection_and_says_why(repo, capsys, case):
     assert "local tests: complete: " in out and why in out
 
 
-def test_the_push_guard_reads_the_new_stamp_as_it_read_the_old(repo):
-    """(f) The push guard is unchanged: it reads that the stamp of the tree pushed exists."""
-    import push_guard
-    _first_green(repo)
-    assert push_guard.refused("git push origin feature", str(repo.root), stamps=repo.stamps) is None
-    repo.commit("doc", {"docs/NOTE.md": "note 2\n"})
-    assert push_guard.refused("git push origin feature", str(repo.root), stamps=repo.stamps)
-
-
 def test_a_stamp_folder_the_run_cannot_write_is_said_first_and_a_green_run_exits_1(repo, capsys):
     """Read on 2026-12-06: Codex's `workspace-write` sandbox refuses `~/.cache/openinterests/local-green`
     (« Operation not permitted »); the run crashed after its tests. Said before the tests; green, exit 1, no stamp."""
@@ -1203,165 +1207,6 @@ def test_a_refused_control_is_measured_too(repo, capsys):
     assert "local tests: control took" in capsys.readouterr().err
 
 
-# -- git's pre-push hook: the fast path, whatever drives git --------------------------------------------------------------
-
-def _push(repo, monkeypatch, *shas) -> int:
-    """As git calls the hook (githooks(5)): the remote's name and URL as arguments, the refs on stdin."""
-    lines = "".join(f"refs/heads/feature {s} refs/heads/feature {'0' * 40}\n" for s in shas)
-    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(lines))
-    repo.runs = []
-    return L.main(["--pre-push", "--base", repo.base, "origin", "https://github.com/o/r.git"])
-
-
-def test_a_run_past_its_deadline_is_stopped_with_its_processes(monkeypatch, tmp_path):
-    """Coordinator, 2026-12-06 (Opus review of #1637, finding 6: a screens branch's selection took 18 min 49 s in a
-    synchronous `git push`): past its deadline the run is stopped, the processes it started with it."""
-    marker = tmp_path / "child"
-    monkeypatch.setattr(L, "DEADLINE", time.time() + 1)
-    started = time.time()
-    code = L.pytest_run(["sh", "-c", f"(sleep 3; touch {marker}) & sleep 30"], dict(os.environ))
-    assert code == L.TIMED_OUT and time.time() - started < 10
-    time.sleep(3)
-    assert not marker.exists()                                          # its child stopped with it
-
-
-@pytest.mark.parametrize("error", [ProcessLookupError, PermissionError])
-def test_a_run_past_its_deadline_is_stopped_when_its_group_is_already_ending(monkeypatch, error):
-    """A red local gate, 2026-12-11 (read by the lot 4 agent): on macOS under load, `os.killpg` on a group whose members
-    are already exiting raises PermissionError; the run is still reported stopped. Any other error is never hidden."""
-    class Proc:
-        pid, waits = 4242, 0
-
-        def wait(self, timeout=None):
-            Proc.waits += 1
-            if Proc.waits == 1:
-                raise subprocess.TimeoutExpired("pytest", timeout)
-            return -15
-    monkeypatch.setattr(L, "DEADLINE", time.time())
-    monkeypatch.setattr(L.subprocess, "Popen", lambda *a, **k: Proc())
-    killed = []
-
-    def killpg(pid, sig):
-        killed.append(sig)
-        raise error(1, "the group is ending")
-    monkeypatch.setattr(L.os, "killpg", killpg)
-    assert L.pytest_run(["pytest"], {}) == L.TIMED_OUT
-    assert killed == [L.signal.SIGTERM, L.signal.SIGKILL]
-    Proc.waits = 0
-    monkeypatch.setattr(L.os, "killpg", lambda pid, sig: (_ for _ in ()).throw(OSError(5, "another error")))
-    with pytest.raises(OSError, match="another error"):
-        L.pytest_run(["pytest"], {})
-
-
-def test_the_hook_refuses_a_control_past_its_limit_and_says_why(repo, monkeypatch, capsys):
-    """In git's hook the control has `HOOK_LIMIT`: past it, the push is refused with the reason and the command that
-    proves the tree outside the push, whose receipt then makes the push instant."""
-    seen = []
-    monkeypatch.setattr(L, "pytest_run", lambda cmd, env: seen.append(L.DEADLINE) or L.TIMED_OUT)
-    head = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
-    capsys.readouterr()
-    assert _push(repo, monkeypatch, head) != 0 and not repo.stamped()
-    err = capsys.readouterr().err
-    assert f"{L.HOOK_LIMIT // 60} min" in err and "python3 scripts/local_tests.py" in err
-    assert seen and seen[0] is not None and seen[0] <= time.time() + L.HOOK_LIMIT
-    assert L.DEADLINE is None                                           # outside the hook, no limit
-
-
-def test_the_hook_takes_git_s_two_arguments_and_nothing_more(repo, monkeypatch, capsys):
-    """A real `git push` through the hook, 2026-12-06: git passes the remote's name and URL, refused as extra
-    arguments. The hook takes those two; a third is still refused."""
-    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(""))
-    assert L.main(["--pre-push", "origin", "https://github.com/o/r.git"]) == 0
-    assert L.main(["--pre-push", "origin", "https://github.com/o/r.git", "tests/test_a.py"]) == 2
-
-
-def test_the_hook_lets_a_stamped_tree_go_without_running_anything(repo, monkeypatch, capsys):
-    _first_green(repo)
-    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 0 and repo.runs == []
-    assert "already stamped" in capsys.readouterr().err
-
-
-def test_the_hook_controls_the_tree_checked_out_on_the_fast_path_then_lets_it_go(repo, monkeypatch):
-    _first_green(repo)
-    repo.commit("name his words", {"tests/fixtures/web/VALIDATED.json": '{"ok": 1}\n'})
-    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 0
-    assert repo.ran() == {"tests/test_page_references.py", "tests/test_harness_rules.py"}
-    assert (repo.stamps / repo.git("rev-parse", "HEAD^{tree}")).exists()
-
-
-def test_the_hook_refuses_a_red_control(repo, monkeypatch, capsys):
-    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
-    repo.code = 1
-    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 1
-    assert "push refused" in capsys.readouterr().err
-
-
-def test_the_hook_refuses_an_unstamped_tree_that_is_not_checked_out(repo, monkeypatch, capsys):
-    other = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
-    repo.commit("more", {"src/openinterests/a.py": "A = 3\n"})
-    assert _push(repo, monkeypatch, other) == 1 and repo.runs == []
-    assert "is not the tree checked out here" in capsys.readouterr().err
-
-
-def test_the_hook_refuses_a_working_tree_that_is_not_the_tree_pushed(repo, monkeypatch, capsys):
-    head = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
-    (repo.root / "src/openinterests/a.py").write_text("A = 9\n")              # uncommitted: the tests would see it
-    assert _push(repo, monkeypatch, head) == 1 and repo.runs == []
-    assert "is not the tree checked out here" in capsys.readouterr().err
-
-
-def test_the_hook_never_hands_git_s_repository_to_what_it_runs(repo, monkeypatch, tmp_path):
-    """A real `git push` through the hook, 2026-12-06: git exports `GIT_DIR` to its hooks; the tests the control ran
-    create repositories of their own with `git -C`, and theirs followed `GIT_DIR` into the repository pushed — a branch
-    moved, `core.bare` set on the clone. The hook drops git's variables before anything runs."""
-    decoy = tmp_path / "decoy"
-    decoy.mkdir()
-    subprocess.run(["git", "init", "-q", str(decoy)], check=True,
-                   env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
-    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
-    head = repo.git("rev-parse", "HEAD")
-    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
-    monkeypatch.setenv("GIT_INDEX_FILE", str(decoy / ".git" / "index"))
-    assert _push(repo, monkeypatch, head) == 0
-    assert repo.envs and not any(k in e for e in repo.envs for k in L.HOOK_VARS)
-    assert "GIT_DIR" not in os.environ and not (decoy / ".git" / "index").exists()
-
-
-def test_the_hook_lets_a_deletion_go(repo, monkeypatch):
-    assert _push(repo, monkeypatch, "0" * 40) == 0 and repo.runs == []
-
-
-def test_the_hook_reads_the_receipt_never_only_that_a_stamp_exists(repo, monkeypatch, capsys):
-    """Review of #1635, finding 6: an old empty stamp, or any file under the tree's name, let the tree go. A stamp that
-    proves nothing is no stamp: a tree not checked out is refused, the one checked out is controlled."""
-    other = repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
-    (repo.stamps).mkdir(exist_ok=True)
-    (repo.stamps / repo.git("rev-parse", f"{other}^{{tree}}")).write_text("")
-    repo.commit("more", {"src/openinterests/a.py": "A = 3\n"})
-    assert _push(repo, monkeypatch, other) == 1 and repo.runs == []
-    assert "is not the tree checked out here" in capsys.readouterr().err
-    head = repo.git("rev-parse", "HEAD")
-    (repo.stamps / repo.git("rev-parse", "HEAD^{tree}")).write_text("{}")
-    assert _push(repo, monkeypatch, head) == 0 and repo.ran() == {"tests/test_a.py", "tests/test_page_references.py"}
-    assert repo.receipt()["version"] == 1
-
-
-def test_git_s_own_list_of_its_repository_variables_is_dropped(repo, monkeypatch):
-    """Opus review of #1635: `HOOK_VARS` was written by hand; `git rev-parse --local-env-vars` adds `GIT_CONFIG`,
-    `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`… — `GIT_CONFIG` exported would send the tests' `git config` to that
-    file. The hook drops git's own list, and the variables `GIT_CONFIG_COUNT` numbers."""
-    listed = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True,
-                            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}).stdout.split()
-    assert listed and set(listed) <= set(L.hook_vars()) and set(L.HOOK_VARS) <= set(L.hook_vars())
-    repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
-    head = repo.git("rev-parse", "HEAD")
-    for k, v in {"GIT_CONFIG": "/nonexistent/config", "GIT_CONFIG_PARAMETERS": "'core.bare'='true'",
-                 "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.bare", "GIT_CONFIG_VALUE_0": "true"}.items():
-        monkeypatch.setenv(k, v)
-    assert _push(repo, monkeypatch, head) == 0
-    assert repo.envs and not any(k.startswith("GIT_CONFIG") for e in repo.envs for k in e)
-
-
 def test_a_moved_base_on_the_same_tree_is_a_changed_input_proven_without_running_again(repo, capsys):
     """The merge guard requires the receipt's base to be the reviewed base. The same tree controlled against a base
     that moved (origin/main fetched since) is no control « whose inputs did not change »: it records the new base,
@@ -1390,16 +1235,6 @@ def test_a_pythonpath_outside_the_repository_is_refused_nothing_run(repo, monkey
     repo.commit("a changes", {"src/openinterests/a.py": "A = 2\n"})
     assert repo.main() == 2 and repo.runs == []
     assert "PYTHONPATH" in capsys.readouterr().err and not repo.stamped()
-
-
-def test_a_stamped_tree_is_pushed_whatever_pythonpath_says(repo, monkeypatch):
-    """Opus review of #1640, m3: the refusal came before the hook's own work, so a tree already stamped, which runs no
-    test, was refused at push while the Claude Code guard let it go. It applies where tests run."""
-    _first_green(repo)
-    monkeypatch.setenv("PYTHONPATH", "/elsewhere/src")
-    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 0 and repo.runs == []
-    repo.commit("more", {"src/openinterests/a.py": "A = 3\n"})
-    assert _push(repo, monkeypatch, repo.git("rev-parse", "HEAD")) == 2 and repo.runs == []
 
 
 def test_a_pythonpath_inside_the_repository_goes(repo, monkeypatch):

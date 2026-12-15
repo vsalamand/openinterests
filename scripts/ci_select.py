@@ -163,6 +163,23 @@ class Graph:
                         todo.append(a)
         return seen
 
+    def upstream_tests(self, path: str) -> set:
+        """THE DEDICATED TEST OF EVERY MODULE OF `src/` REACHING `path` AT ANY DEPTH, in any package (the lighter circuit,
+        Vincent 2026-12-15; postmortem of the delivery circuit: `chart_indicators.py` reached `page_scripts.py` through
+        `market_page.py`, and its test, `tests/test_pages_policy.py`, was first seen red in the full proof, #1722).
+        Bounded: a reached module brings its test only when exactly one test file imports it — the climb over every
+        importer's tests selects about 500 files for a module of the chart (measured on 3c305949), this one adds six."""
+        if not (path.startswith("src/") and path.endswith(".py")):
+            return set()
+        out = set()
+        for mod in self._upward({path}, lambda a: a.startswith("src/")):
+            if mod == path or not mod.startswith("src/"):
+                continue
+            tests = {a for a in self.importers.get(mod, ()) if TEST_FILE.match(a) and (self.root / a).exists()}
+            if len(tests) == 1:
+                out |= tests
+        return out
+
     def tests_of(self, path: str) -> set:
         """The test files the rule ties to one changed path (CADRAGE-r3 §2.2, rules 1–3)."""
         first = {path} | self.importers.get(path, set()) | self.named(path)
