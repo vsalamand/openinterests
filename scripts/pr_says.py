@@ -65,10 +65,10 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   #: the chain that runs the Mainnet gestures itself, and what takes a test out of every run (security
                   #: review of the circuit, 2026-12-15)
                   "scripts/deliver.py", "tests/quarantine.txt", "tests/conftest.py",
-                  #: what changes what pytest collects
-                  "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"})
-#: ANY conftest.py, wherever it stands: it changes what pytest collects and runs (security review, 2026-12-15)
-GATE_NAMES = ("conftest.py",)
+                  #: the plugin every part of the full proof loads (`-p tests.proof_plugin`): it writes its outcomes
+                  "tests/proof_plugin.py"})
+#: WHAT CHANGES WHAT PYTEST COLLECTS AND RUNS, by its name in any folder (security review of the circuit, 2026-12-15)
+GATE_NAMES = ("conftest.py", "pytest.ini", ".pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml")
 #: THE GUARDRAILS AS FOLDERS: every hook git would run from the repository (the relay an older installation left in a
 #: clone's hooks folder runs `.githooks/pre-push` when a branch brings one back)
 GATE_DIRS = (".githooks/",)

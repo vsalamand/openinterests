@@ -116,9 +116,27 @@ def test_the_root_of_the_validated_folders_can_be_named(tmp_path, capsys):
     assert capsys.readouterr().out.split() == ["tests/fixtures/shots/a.html"]
 
 
-def test_what_changes_what_pytest_collects_is_held(tmp_path):
-    """Security review of the circuit (2026-12-15): a conftest.py anywhere, and pytest's configuration files."""
+def test_what_changes_what_pytest_collects_is_held():
+    """Security review of the circuit (2026-12-15): a conftest.py and pytest's configuration files in any folder, the
+    proof's plugin, and every plugin a workflow loads (`-p`) or a module declares (`pytest_plugins`)."""
+    import re
+    from pathlib import Path
     held = ["tests/conftest.py", "conftest.py", "tests/sub/conftest.py", "src/x/ConfTest.py", "pytest.ini", "tox.ini",
-            "setup.cfg", "pyproject.toml", "tests/quarantine.txt", "scripts/deliver.py"]
-    assert P.reserved(held + ["tests/test_conftest_helpers.py", "docs/conftest.md"]) == held
+            "setup.cfg", "pyproject.toml", "sub/pytest.ini", ".pytest.ini", "a/.pytest.ini", "sub/tox.ini",
+            "sub/setup.cfg", "sub/pyproject.toml", "tests/quarantine.txt", "scripts/deliver.py", "tests/proof_plugin.py"]
+    assert P.reserved(held + ["tests/test_conftest_helpers.py", "docs/conftest.md", "docs/pyproject.toml.md"]) == held
     assert P.strict(held) == held
+    root = Path(__file__).resolve().parents[1]
+    named = set()
+    for flow in (root / ".github" / "workflows").glob("*.yml"):
+        for line in flow.read_text(encoding="utf-8").splitlines():
+            if "pytest" in line:
+                after = line[line.index("pytest"):]
+                named |= set(re.findall(r"(?<!\S)-p\s+(?!no:)([\w.]+)", after))
+    for f in list((root / "tests").rglob("*.py")) + list((root / "src").rglob("*.py")):
+        for m in re.finditer(r"^pytest_plugins\s*=\s*(.+)$", f.read_text(encoding="utf-8", errors="replace"), re.M):
+            named |= set(re.findall(r"[\"']([\w.]+)[\"']", m.group(1)))
+    assert "tests.proof_plugin" in named
+    for module in named:
+        path = module.replace(".", "/") + ".py"
+        assert P.reserved([path]) == [path], module

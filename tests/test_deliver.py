@@ -237,36 +237,80 @@ def test_a_file_added_under_src_is_proven_first(tmp_path, monkeypatch):
                           text=True).stdout == ""
 
 
-@pytest.mark.parametrize("failures, back", [
-    ({"fast (1)": ["FAILED tests/test_pages_policy.py::test_the_dashboard_s_list_is_the_code_s: assert x"]}, True),
-    ({"browser (2)": ["FAILED test_x (tests/test_asset_page.py:218): AssertionError"]}, True),
-    ({"verify": ["Process completed with exit code 1."]}, True),
-    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x: assert 1", "FAILED tests/test_harness_rules.py::test_y"]},
-     False),
-    #: JOB BY JOB (security review of the circuit, 2026-12-15): one job naming only delivery tests, another naming none
-    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x: assert 1"], "browser (1)": ["its log unread"]}, True),
-    #: a delivery test beside a product one in the same job
-    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x", "FAILED tests/test_web.py::test_y"]}, True),
-    #: the test of a capital script is never a delivery test: deliver.py runs the Mainnet gestures
-    ({"fast (1)": ["FAILED tests/test_deliver.py::test_x: assert 1"]}, True),
-    #: a red that recorded no failure at all
+RUNNER = "##[error]Process completed with exit code 1."
+DELIVERY_RED = "FAILED tests/test_pr_says.py::test_x - assert 1"
+
+
+def _red(jobs, raw, conclusion="failure"):
+    """A red proof's record as `watch` writes it: the run's conclusion, each job's, the red jobs' lines verbatim."""
+    return {"proof_conclusion": conclusion, "proof_conclusions": jobs, "proof_raw": raw}
+
+
+#: THE ONE CASE THAT KEEPS THE NEW RELEASE: only delivery-tooling tests failed, every line read
+KEEP = _red({"plan": "success", "fast (1)": "failure", "browser (1)": "success"},
+            {"fast (1)": {"failed": [DELIVERY_RED, "FAILED tests/test_harness_rules.py::test_y[a-b] - x"],
+                          "errors": [RUNNER]}})
+
+
+@pytest.mark.parametrize("record, back", [
+    (KEEP, False),
+    #: A PRODUCT TEST, A CAPITAL SCRIPT'S TEST, ONE BESIDE A DELIVERY TEST
+    (_red({"fast (1)": "failure"}, {"fast (1)": {"failed": ["FAILED tests/test_pages_policy.py::test_a - x"],
+                                                 "errors": [RUNNER]}}), True),
+    (_red({"fast (1)": "failure"}, {"fast (1)": {"failed": ["FAILED tests/test_deliver.py::test_a - x"],
+                                                 "errors": [RUNNER]}}), True),
+    (_red({"fast (1)": "failure"}, {"fast (1)": {"failed": [DELIVERY_RED, "FAILED tests/test_web.py::test_y"],
+                                                 "errors": [RUNNER]}}), True),
+    #: SECURITY REVIEW OF THE CIRCUIT (2026-12-15): an unfinished job, a cancelled one, a skipped one
+    (_red({"fast (1)": "failure", "browser (1)": "in_progress"}, KEEP["proof_raw"]), True),
+    (_red({"fast (1)": "failure", "browser (1)": "cancelled"}, KEEP["proof_raw"]), True),
+    (_red({"fast (1)": "failure", "verify": "skipped"}, KEEP["proof_raw"]), True),
+    #: a FAILED line the strict reading does not parse, an `::error::` annotation, another runner error
+    (_red({"fast (1)": "failure"}, {"fast (1)": {"failed": [DELIVERY_RED, "FAILED test_y (tests/test_pr_says.py:3)"],
+                                                 "errors": [RUNNER]}}), True),
+    (_red({"fast (1)": "failure"}, {"fast (1)": {"failed": [DELIVERY_RED],
+                                                 "errors": [RUNNER, "::error::a test was SKIPPED"]}}), True),
+    (_red({"fast (1)": "failure"}, {"fast (1)": {"failed": [DELIVERY_RED], "errors": ["##[error]exit code 2."]}}),
+     True),
+    #: a red job whose log was not read, a red job without a FAILED line, no conclusion, nothing recorded
+    (_red({"fast (1)": "failure", "verify": "failure"}, KEEP["proof_raw"]), True),
+    (_red({"verify": "failure"}, {"verify": {"failed": [], "errors": [RUNNER]}}), True),
+    (_red(KEEP["proof_conclusions"], KEEP["proof_raw"], conclusion=None), True),
     ({}, True),
-    #: FAILING CLOSED (security review, 2026-12-15): a FAILED line whose file is not read, and a list cut
-    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x", "FAILED test_y: assert 1"]}, True),
-    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x", "... and 3 more"]}, True),
 ])
-def test_a_red_product_test_after_the_fast_lane_puts_the_served_release_back(tmp_path, monkeypatch, failures, back):
-    """L1: the full proof red on a product test (or on tests it cannot name) → `mainnet-swap.sh <previous served sha>`;
-    red on the delivery's own tests only, the new release stays served."""
+def test_a_red_full_proof_after_the_fast_lane_puts_the_served_release_back_unless_only_the_tooling_failed(
+        tmp_path, monkeypatch, record, back):
+    """L1: the full proof red → `mainnet-swap.sh <previous served sha>`, unless every red line names a test of the
+    delivery's own tooling (`keep_release`, an allowlist: anything unread rolls back)."""
     deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
     stamp(docs)
 
     def red(sha, log, save):
-        log["proof_failures"] = failures
+        log.update(record)
         raise RuntimeError("not proven: run 1 red")
     monkeypatch.setattr(deliver, "prove", red)
     assert deliver.main(["--sha", docs, "--served-commit", served]) == 1
     assert deliver.steps == [("install", docs)] + ([("rollback", served)] if back else [])
+
+
+def test_watch_records_what_the_rollback_reads(monkeypatch):
+    """The run's conclusion, each job's (a cancelled one included), and each red job's lines whole, never cut."""
+    import pytest
+    deliver = _load("deliver.py")
+    lines = "".join(f"2026-12-15T10:00:00.1Z FAILED tests/test_pr_says.py::test_{i} - x\n" for i in range(30))
+    lines += "2026-12-15T10:00:01.1Z ##[error]Process completed with exit code 1.\n"
+    ended = {"status": "completed", "conclusion": "failure", "jobs": [
+        _job("plan"), _job("fast (1)", conclusion="failure", ident=12), _job("browser (1)", conclusion="cancelled")]}
+    _fake_gh(monkeypatch, deliver, [ended], logs={"12": lines})
+    log = {}
+    with pytest.raises(RuntimeError):
+        deliver.watch(1, log, lambda: None)
+    assert log["proof_conclusion"] == "failure"
+    assert log["proof_conclusions"] == {"plan": "success", "fast (1)": "failure", "browser (1)": "cancelled"}
+    assert len(log["proof_raw"]["fast (1)"]["failed"]) == 30 and log["proof_raw"]["fast (1)"]["errors"] == [RUNNER]
+    assert not deliver.keep_release(log)                    # the cancelled job
+    log["proof_conclusions"]["browser (1)"] = "success"
+    assert deliver.keep_release(log)
 
 
 def test_the_rollback_swaps_the_previous_release_and_moves_the_served_mark(tmp_path, monkeypatch):
@@ -514,18 +558,3 @@ def test_the_delivery_tests_test_no_capital_script():
         script = "scripts/" + t[len("tests/test_"):]
         assert not any(fnmatch.fnmatchcase(p, e + "*" if e.endswith("/") else e) for p in (t, script) for e in entries), t
     assert "tests/test_deliver.py" not in deliver.DELIVERY_TESTS
-
-
-def test_the_failures_are_kept_whole_and_a_cut_list_rolls_back():
-    """Security review of the circuit (2026-12-15): every failing file kept (the rollback reads them all); a list marked
-    truncated, or cut for a print, never leaves the new release served."""
-    deliver = _load("deliver.py")
-    log = "".join(f"FAILED tests/test_pr_says.py::test_{i} - assert 1\n" for i in range(30))
-    log += "FAILED tests/test_web.py::test_last - assert 1\n"
-    got = deliver.failures(log)
-    assert len(got) == 31 and got[-1].startswith("FAILED tests/test_web.py")
-    assert deliver.product_red({"proof_failures": {"fast (1)": got}})
-    only = deliver.failures(log.rsplit("FAILED tests/test_web.py", 1)[0])
-    assert not deliver.product_red({"proof_failures": {"fast (1)": only}})
-    assert deliver.product_red({"proof_failures": {"fast (1)": deliver.failures(log, limit=20)}})
-    assert deliver.product_red({"proof_failures": {"fast (1)": only}, "proof_truncated": ["fast (1)"]})

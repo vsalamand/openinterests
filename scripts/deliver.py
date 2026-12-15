@@ -257,7 +257,7 @@ def watch(run_id: int, log: dict, save) -> None:
     starts at once, and the run never cancelled, so one proof says every red part (Vincent, 2026-12-08: delivery speed
     first). Red at its end: the jobs green, red and unfinished kept in the delivery log, and the chain stopped
     (RuntimeError)."""
-    unread, said = 0, {}
+    unread, said, raw = 0, {}, {}
     while True:
         time.sleep(POLL)
         try:
@@ -278,10 +278,16 @@ def watch(run_id: int, log: dict, save) -> None:
             except RuntimeError:
                 text = ""
             said[j["name"]] = failures(text) or [f"its log unread: `gh run view {run_id} --log-failed`"]
+            raw[j["name"]] = verbatim(text)
             print(f"deliver: {j['name']} red (the run goes on to say every red part)", flush=True)
             shown = said[j["name"]]
             for x in shown[:PRINTED] + ([f"... and {len(shown) - PRINTED} more"] if len(shown) > PRINTED else []):
                 print(f"  {x}", flush=True)
+        if view.get("status") == "completed":
+            #: WHAT THE ROLLBACK READS (`keep_release`): the run's conclusion, each job's, the red jobs' lines verbatim
+            log.update({"proof_conclusion": view.get("conclusion"), "proof_raw": raw, "proof_conclusions": {
+                j.get("name"): (j.get("conclusion") if j.get("status") == "completed" else j.get("status"))
+                for j in jobs}})
         if view.get("status") == "completed" and said:
             log.update({"proof": "red", "proof_finished": now(), "proof_failures": said, "proof_jobs": {
                 "green": sorted(j["name"] for j in jobs if j.get("conclusion") == "success"),
@@ -332,12 +338,22 @@ def prove(sha: str, log: dict, save) -> None:
     save()
 
 
-#: A FAILING TEST NAMED BY A JOB: its file
-FAILED_FILE = re.compile(r"(?:^(?:FAILED|ERROR) |\()(tests/[^\s:()]+\.py)")
+#: A FAILING TEST AS PYTEST'S SHORT SUMMARY NAMES IT, AND NOTHING ELSE: anchored, its file before `::`
+STRICT_FAILED = re.compile(r"^(FAILED|ERROR) (tests/[^\s:]+)::")
+#: THE ONE ERROR LINE OF THE RUNNER A RED PYTEST STEP LEAVES
+RUNNER_RED = "##[error]Process completed with exit code 1."
+
+
+def verbatim(text: str) -> dict:
+    """A red job's log as the rollback reads it: every `FAILED`/`ERROR` line and every error annotation, whole and in
+    order, the time stamp alone removed. Never cut."""
+    lines = [STAMP.sub("", x) for x in text.splitlines()]
+    return {"failed": [x for x in lines if x.startswith(("FAILED", "ERROR"))],
+            "errors": [x for x in lines if x.startswith(("##[error]", "::error::"))]}
 
 
 #: THE TESTS OF THE DELIVERY'S OWN TOOLING, a fixed list (security review of the circuit, 2026-12-15): tooling that runs
-#: on the Mac and never on Mainnet, none of it a capital path (tests/test_harness_rules.py holds it). A red made of these
+#: on the Mac and never on Mainnet, none of it a capital path (tests/test_deliver.py holds it). A red made of these
 #: alone leaves the new release served; any other red puts the release served before back
 #: (their stems only: a test file's name written whole here would tie it to every test importing this script)
 DELIVERY_TESTS = frozenset(f"tests/test_{stem}.py" for stem in (
@@ -345,26 +361,34 @@ DELIVERY_TESTS = frozenset(f"tests/test_{stem}.py" for stem in (
     "daily_digest", "presentation_check", "proof_dispatch_guard", "review_budget", "auto_mode", "ci_relaunch"))
 
 
-def product_red(log: dict) -> bool:
-    """A RED THAT PUTS THE SERVED RELEASE BACK, FAILING CLOSED, judged job by job: a red job that names no failing test
-    file (in doubt, the release served before), one outside `DELIVERY_TESTS`, a `FAILED`/`ERROR` line whose file is not
-    read, or a list cut (« ... and N more », or a job marked `proof_truncated`); and a red that recorded no failure."""
-    jobs = log.get("proof_failures") or {}
-    if not jobs or log.get("proof_truncated"):
+def keep_release(log: dict) -> bool:
+    """THE NEW RELEASE STAYS SERVED AFTER A RED FULL PROOF ONLY WHEN EVERYTHING SAYS THE RED IS THE DELIVERY TOOLING'S
+    (security review of the circuit, 2026-12-15, third finding on this decision: an allowlist, never a list of the cases
+    that roll back): the run concluded `failure`; each job concluded `success` or `failure`, none unfinished, cancelled
+    or skipped; each failed job's log read, its lines whole, at least one `FAILED`/`ERROR` line, every one of them
+    parsed by `STRICT_FAILED` and naming a file of `DELIVERY_TESTS`, and no error annotation but the runner's own.
+    Anything else — a line unparsed, an `::error::`, a job or a datum missing — puts the release served before back."""
+    try:
+        if log.get("proof_conclusion") != "failure":
+            return False
+        jobs, raw = log["proof_conclusions"], log["proof_raw"]
+        if not jobs or any(c not in ("success", "failure") for c in jobs.values()):
+            return False
+        failed = [name for name, c in jobs.items() if c == "failure"]
+        if not failed:
+            return False
+        for name in failed:
+            got = raw[name]
+            lines, errors = got["failed"], got["errors"]
+            if not lines or any(e != RUNNER_RED for e in errors):
+                return False
+            for x in lines:
+                m = STRICT_FAILED.match(x)
+                if not m or m.group(2) not in DELIVERY_TESTS:
+                    return False
         return True
-    for lines in jobs.values():
-        named = []
-        for x in lines:
-            if x.startswith("... and "):
-                return True
-            m = FAILED_FILE.search(x)
-            if x.startswith(("FAILED", "ERROR")) and not m:
-                return True
-            if m:
-                named.append(m.group(1))
-        if not named or any(p not in DELIVERY_TESTS for p in named):
-            return True
-    return False
+    except (KeyError, TypeError, AttributeError):
+        return False
 
 
 def bundle(sha: str) -> Path:  # named oi-<sha>.bundle: uploaded into /root/ under that name
@@ -561,7 +585,7 @@ def main(argv=None) -> int:
             try:
                 prove(sha, log, save)
             except RuntimeError as exc:
-                if not product_red(log):
+                if keep_release(log):
                     print(f"deliver: {exc}\ndeliver: red on the delivery's own tests only: {sha[:8]} stays served; "
                           "fix them in a new commit")
                     return 1
