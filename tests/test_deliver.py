@@ -48,6 +48,28 @@ def test_a_commit_outside_main_is_never_installed(monkeypatch):
     assert guard.reason(deliver.swap_command("f" * 40, "x"))
 
 
+@pytest.mark.parametrize("readings, done", [
+    (["active\n", "active\n", "inactive\n12:01:02 DONE: abcdef01 served, trading open under its GO\n"], True),
+    (["active\n", "inactive\n12:01:02 STOP: the reopen did not complete\n"], False),
+    (["active\n", "inactive\n"], False),                     # exit 5: no DONE line, the unit gone
+])
+def test_the_swap_is_read_until_done_or_stop(monkeypatch, readings, done):
+    """The swap's log read until a `DONE:` line; a `STOP:` line (prefixed by the time on its later lines) or the unit
+    ended without one stops the chain."""
+    import pytest
+    deliver = _load("deliver.py")
+    left = list(readings)
+    ran = []
+    monkeypatch.setattr(deliver, "mainnet", lambda c: (ran.append(c), "" if "systemd-run" in c else left.pop(0))[1])
+    monkeypatch.setattr(deliver.time, "sleep", lambda s: None)
+    if done:
+        deliver.swap("a" * 40)
+    else:
+        with pytest.raises(RuntimeError, match="without DONE"):
+            deliver.swap("a" * 40)
+    assert "mainnet-swap.sh " + "a" * 40 in ran[0] and not left
+
+
 def test_a_command_the_guard_would_ask_for_stops_the_chain_never_run(monkeypatch):
     """The lighter circuit (2026-12-15): `deliver.py` runs the Mainnet gestures itself, each judged first by
     `mainnet_guard.reason` in its own process — the escape #1573 closed (a wrapper hiding ssh) stays closed."""

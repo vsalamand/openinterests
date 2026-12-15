@@ -375,7 +375,8 @@ def swap_command(sha: str, stamp: str) -> str:
 
 
 def swap_reading(stamp: str) -> str:
-    return (f"ssh -F {SSH} mnew \"systemctl is-active oi-swap-{stamp}; grep -E '^DONE|^STOP' "
+    #: NOT ANCHORED: the swap's later lines open on the time (`12:00:00 STOP: …`)
+    return (f"ssh -F {SSH} mnew \"systemctl is-active oi-swap-{stamp}; grep -E 'DONE:|STOP:' "
             f"/root/oi-swap-{stamp}.log | tail -n 1\"")
 
 
