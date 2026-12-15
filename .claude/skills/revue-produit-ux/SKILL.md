@@ -183,7 +183,7 @@ ordinaire. S'il est matériel, il va dans les arbitrages.
 ## 6. Noter et conclure en une passe
 
 La page présentée porte l'encadré « Ce que j'ai vérifié » du skill `qualite`, §7 « Avant de présenter à Vincent — la
-liste » (dix lignes `data-check`) ; le hook de publication refuse la page sans lui.
+liste » (trois lignes `data-check`) ; le hook de publication refuse la page sans lui.
 
 Joindre l'auto-revue au dossier de revue (`REVIEW.md` dans `openinterests-reviews`), puis la citer dans la PR qui livre
 les écrans :
@@ -235,7 +235,7 @@ Après l'auto-revue et avant la revue indépendante (§8), qui juge ainsi la ver
 Bloomberg au quotidien) et ne voient que les captures, jamais le cadrage ni nos intentions : à quoi sert l'écran, ce que
 veut dire chaque chiffre et depuis quand, où cliquer et ce qu'on en attend, une tâche réelle. Corriger, puis refaire
 tester, jusqu'à ce qu'aucun blocage sérieux ne reste ; présenter alors une seule version recommandée, leurs retours dits
-simulés (ligne `testeurs` de la liste, skill `qualite`, §7), et seulement les questions qu'ils ne savent pas trancher.
+simulés (dits sur la ligne `preuves` de la liste, skill `qualite`, §7), et seulement les questions qu'ils ne savent pas trancher.
 
 ## 8. Revue indépendante avant présentation
 

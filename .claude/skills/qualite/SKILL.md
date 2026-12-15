@@ -22,10 +22,8 @@ protection coûte moins que le sinistre qu'elle évite.
   tant qu'elle ne l'est pas, elle se dit « cause non prouvée » et aucun contournement ne se construit. Le
   2026-11-27, un refus de Binance pris pour définitif sans relecture a fait construire deux contournements et
   proposer un collecteur ; relu le lendemain, Binance répondait.
-- Appliqué sans dépendre de ce texte (Vincent, 2026-11-28) : le brief d'un agent qui construit ou corrige cite son
-  cadrage ou dit « Cause : <ce qui a été lu> », un message qui réoriente un agent lancé aussi, sinon le hook le
-  refuse (`scripts/brief_guard.py`, sur `Agent` et `SendMessage`) ; au merge,
-  une PR de correctif porte « **Cause.** », une nouvelle source, un collecteur ou un service « **Framing.** » (`pr_says.py`).
+- Le brief d'un agent qui construit ou corrige cite son cadrage ou dit ce qui a été lu ; la PR dit la cause dans
+  ses trois lignes (Result, Risk, Proof), en mots libres (circuit allégé, 2026-12-15).
 - Un défaut corrigé devient un test de sa famille (chiffres divergents entre surfaces, navigation qui saute, lien sans
   destination, aperçu inutilisable), pas de son seul cas ; la règle violée est nommée. Seulement pour le capital ou
   un parcours essentiel : un cas rare de mise en page n'a jamais de test navigateur (Vincent, 2026-12-07 :
@@ -57,7 +55,7 @@ routine pendant l'itération. Codex ne relit pas. (La même règle, pour tout ha
 
 - Revue adverse ciblée sur les garanties annoncées, seulement ici : l'agent `relecteur-adverse`
   (`.claude/agents/relecteur-adverse.md`, Fable), le diff et les garanties écrits dans un fichier ; son brief dit
-  « Colonne de Vincent : <ce qui est revu> », sinon le hook refuse (`scripts/brief_guard.py`). Une revue adverse
+  « Colonne de Vincent : <ce qui est revu> ». Une revue adverse
   demandée hors de cette colonne : l'agent `relecteur` (Opus), consigné en adversaire (Vincent, 2026-12-08 :
   « C'est un peu overkill »).
   Un travail bloqué, quel que soit son sujet : un agent à contexte neuf dès le deuxième essai sans cause, puis Fable
@@ -101,23 +99,19 @@ ses métadonnées, tout texte marketing. Avant sa validation :
 
 ## 7. Avant de présenter à Vincent — la liste
 
-Toute demande de décision, de validation ou de ratification — page publiée, chat, PR — dit ces dix points. Une page
+Toute demande de décision, de validation ou de ratification — page publiée, chat, PR — dit ces trois points. Une page
 publiée les porte dans un encadré « Ce que j'ai vérifié » (`id="oi-checklist"`, une ligne `data-check="<clé>"` par
 point) ; le hook de publication (`scripts/presentation_check.py`) refuse une page qui demande une décision sans lui.
 Cette liste n'a que cet endroit.
 
 <!-- checklist -->
 - `besoin` — le besoin de l'utilisateur dans ses mots et ce que l'écran lui demande, l'écart en une ligne (skill `revue-produit-ux`, §0 bis).
-- `sources` — pour chaque option soumise : les produits de référence et sources primaires consultés, avec leurs liens, ce qu'ils établissent et ce qui reste une inférence ; sinon pourquoi aucune recherche n'était nécessaire (« Rechercher avant de proposer », skill `cadrage`, §3).
-- `recommandation` — une recommandation par décision, jamais des options nues ; ce qui n'est pas réservé à Vincent est tranché, pas demandé.
-- `ecrans` — les écrans regardés à 400 et 1 280 px, menus ouverts, contre leur référence validée ; avant toute question de validation, `python3 scripts/local_tests.py --references` a joué toutes les références épinglées et chaque page qu'il liste comme différente figure dans la demande.
-- `servi` — le produit servi relu en lecture seule après déploiement, ou ce qui reste à relire et quand.
-- `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve », §1).
-- `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats ; pour des écrans ou des maquettes, la skill `revue-produit-ux` (auto-revue §0 bis, puis revue indépendante en product designer contre des produits de référence) et sa note sur 5, nommées sur cette ligne — le hook refuse sinon ; pour une page publique, la revue produit et la revue marketing, avec leurs notes (§6).
-- `testeurs` — pour des écrans, des maquettes ou une page qu'un utilisateur voit : les utilisateurs simulés (agents neufs dans la peau d'un trader qui utilise Hyperliquid, TradingView, Coinglass, des terminaux à la Bloomberg) qui les ont essayés sans explication AVANT la présentation, leurs tâches, ce qui les a bloqués et ce qui a changé, dits simulés, jamais preuve d'utilisateurs réels (skill `revue-produit-ux`, §7 bis ; Vincent, 2026-12-13 : « avant de me montrer, faut que tu fasses tester par les traders. Ça doit être une règle. ») ; pour une page sans écran ni maquette seulement, pourquoi aucun n'était nécessaire.
-- `mots` — seuls ses mots nomment une validation ; le retour d'un relecteur, même transmis par lui, n'est pas sa décision.
+- `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve », §1) ; pour des écrans, la revue et les testeurs simulés qui les ont essayés (skill `revue-produit-ux`), dits en une ligne.
 - `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
 <!-- /checklist -->
+
+Le reste (sources, recommandation, écrans, produit servi, revue, testeurs, mots) se fait selon le besoin, sans ligne
+imposée dans l'encadré (circuit allégé, Vincent 2026-12-15).
 
 ## 8. Après un déploiement
 

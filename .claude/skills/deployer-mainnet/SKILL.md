@@ -28,18 +28,20 @@ Une entrée manquante arrête. On ne la déduit pas.
 
 ## Étapes
 
-Les étapes 1 à 3 s'enchaînent seules : `python3 scripts/deliver.py <PR>` (ou `--sha <sha>`) ; il imprime ensuite
-les gestes des étapes 3 et 4, lancés un à un.
+Les étapes 1 à 4 s'enchaînent seules : `python3 scripts/deliver.py <PR> --review "<reçu>"` (ou `--sha <sha>`) joue
+lui-même les gestes Mainnet, un à un, chacun jugé d'abord par `scripts/mainnet_guard.py` ; ce qui suit dit ce qu'il fait
+et se rejoue à la main si la chaîne s'arrête.
 
 
-1. La preuve de ce commit, selon le risque (cadrage 89-livraison-continue, 2026-12-08), choisie par `deliver.py` sur
-   le diff depuis le commit servi : tout listé sans capital (`deploy/local-proof-paths.txt`), la fiche locale (commit,
-   arbre, reçu local) ; sinon la preuve complète, que `deliver.py` lance et attend, jamais à la main
+1. La preuve de ce commit, selon le risque (circuit allégé, 2026-12-15), choisie par `deliver.py` sur le diff depuis
+   le commit servi : aucun chemin de `deploy/capital-paths.txt`, la fiche locale (commit, arbre, reçu local), la
+   preuve complète jouée après l'installation, la version servie avant remise sur un test du produit rouge ; un chemin
+   du capital, la preuve complète d'abord, que `deliver.py` lance et attend, jamais à la main
    (`scripts/proof_dispatch_guard.py`). `tests.yml` lancé à la main ne prouve pas un commit. Une preuve rouge : sa
    cause lue d'abord (skill `qualite`).
 2. Sa fiche, déposée sur la machine sous `/etc/openinterests-mainnet/proofs/<sha>.json` ; `deploy/mainnet-env.sh`
    l'exige (`proof_holds` : la complète toute verte, ou la locale si le clone lit le même arbre, si le commit descend
-   de la version servie et si tout leur diff est listé sans capital).
+   de la version servie et si aucun chemin de leur diff n'est un chemin du capital).
 3. Le commit sur la machine : un paquet git déposé sous `/root/` (`scp … mnew:/root/`), `git -C /root/openinterests fetch -q
    /root/<nom>.bundle …`, puis `git -C /root/openinterests merge --ff-only <sha>` — sans clic (`scripts/mainnet_guard.py`).
 4. Machine déjà servie, commerce ouvert : `bash /root/openinterests/deploy/mainnet-swap.sh <sha>` — la copie du clone,

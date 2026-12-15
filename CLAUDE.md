@@ -42,7 +42,7 @@ dans le résumé du jour (`scripts/daily_digest.py`, imprimé à chaque démarra
 
 | L'agent seul | À Vincent |
 |---|---|
-| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/`, déploiements Testnet, fusions ; l'installation sur Mainnet d'un commit de `main` prouvé selon le risque (preuve complète verte, ou fiche locale si tout le diff depuis le commit servi est listé sans capital dans `deploy/local-proof-paths.txt`), bascule comprise : fermer le commerce, remplacer, porter le commit du fichier GO sur la version servie (portée, fenêtre et origine inchangées), rouvrir, contrôler (`deploy/mainnet-swap.sh` ; Vincent, 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») | décider d'ouvrir ou de fermer le commerce ; la portée, la fenêtre et l'origine du GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes et les scripts qui décident des effets de la bascule (la liste : ce que `scripts/pr_says.py --strict` retient) |
+| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/`, déploiements Testnet, fusions ; l'installation sur Mainnet d'un commit de `main` prouvé selon le risque (fiche locale si aucun chemin de `deploy/capital-paths.txt` n'a changé depuis le commit servi, preuve complète verte sinon), bascule comprise : fermer le commerce, remplacer, porter le commit du fichier GO sur la version servie (portée, fenêtre et origine inchangées), rouvrir, contrôler (`deploy/mainnet-swap.sh` ; Vincent, 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») | décider d'ouvrir ou de fermer le commerce ; la portée, la fenêtre et l'origine du GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes et les scripts qui décident des effets de la bascule (la liste : ce que `scripts/pr_says.py --strict` retient) |
 
 Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital, des
@@ -51,7 +51,7 @@ Ce qui l'applique, sans dépendre de ce texte :
 - règles `ask` : la machine éphémère payante, le budget GitHub ; `scripts/mainnet_guard.py` : seulement une action
   destructrice sur Mainnet — données effacées, service arrêté ou relancé, GO, interrupteur ou clé écrits, secret lu, commit hors `main` (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de ») — et, fermé par défaut (2026-12-01), du code inline que le garde ne sait pas lire, un programme inconnu sur les dossiers de Mainnet ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
 - `scripts/merge_when_green.sh <n> --proof <fichier>`, seul chemin d'une fusion, tel que `main` l'a, retient une PR qui touche la colonne de
-  droite ; pour les écrans validés, `--ratified "<ses mots>" --framing <NN-dossier>` la libère, ses mots dans la conversation écrits dans ce dossier d'`openinterests-reviews` (cadrage et maquettes), cité par la ligne « Framing. » de la PR, pour toutes les PR du chantier, sans tête (cadrage 89, 2026-12-08) ; pour les garde-fous et le capital, `--ratified "<ses mots>" --ratified-head <la tête vue>` ; Mainnet accepte une fiche locale (commit, arbre, reçu local) si tout le diff depuis le commit servi est listé dans `deploy/local-proof-paths.txt`, sinon la preuve complète, lancée par `scripts/deliver.py` seul (`scripts/proof_dispatch_guard.py`) et chaque lundi sur `main` ;
+  droite ; pour les écrans validés, `--ratified "<ses mots>" --framing <NN-dossier>` la libère, ses mots dans la conversation écrits dans ce dossier d'`openinterests-reviews` (cadrage et maquettes), cité par la ligne « Framing. » de la PR, pour toutes les PR du chantier, sans tête (cadrage 89, 2026-12-08) ; pour les garde-fous et le capital, `--ratified "<ses mots>" --ratified-head <la tête vue>` ; Mainnet accepte une fiche locale (commit, arbre, reçu local) si aucun chemin du capital (`deploy/capital-paths.txt`) n'a changé depuis le commit servi, sinon la preuve complète verte ; celle-ci part par `scripts/deliver.py` seul (`scripts/proof_dispatch_guard.py`) et chaque lundi sur `main` ; `deliver.py` joue chaque commande Mainnet sous le jugement de `scripts/mainnet_guard.py` ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
 
 GitHub réserve les fusions dans `main` à l’App dédiée. Chief contrôle seul son jeton et le garde sérialise ses appels
@@ -95,13 +95,13 @@ sha256 4b064e45f8f36590cda5fbab848468dd5bab91c5c308ca4997550e4187d504f5
 
 ## Livrer
 
-Branche, tests locaux verts (`push_guard.py`), PR (résultat, risque, preuve), revue indépendante de la tête et de la base, `merge_when_green.sh`,
-déploiement, produit servi relu : skill `livraison`. Les contrôles : skill `qualite`. Un hook nomme la phase de chaque
-message de Vincent ; le hook de démarrage (`scripts/session_rules.py`) dit les règles en vigueur, le dernier parcours du
-produit servi, la dépense GitHub Actions et le résumé du jour. Les PR prêtes qui touchent les mêmes fichiers font une
-PR d’intégration. Testnet se déploie en
-autonomie (skill `deployer-testnet`), sans compte, clé ni capital. GitHub porte tout travail durable ; un seul clone
-visible (`~/Claude/openinterests`), worktrees cachés sous `.claude/worktrees/`, retirés après la fusion relue.
+Branche, `scripts/local_tests.py` vert, PR qui dit Result, Risk, Proof (mots libres), revue indépendante de la tête et de la base, puis `scripts/deliver.py <n> --review "<reçu>"` : preuve de fusion composée, `merge_when_green.sh`, puis une des deux voies, choisie par les fichiers (skill `livraison`).
+- Voie rapide, aucun chemin de `deploy/capital-paths.txt` changé depuis le commit servi : fiche locale, installation, preuve complète ensuite ; un test du produit rouge remet la version servie avant (`mainnet-swap.sh <sha servi>`).
+- Voie capital (ordres, exécution, compte, signature, clés, `deploy/mainnet*`) : preuve complète verte avant l'installation, revue adverse.
+- Cible : 20 min de la demande au produit servi sur la voie rapide, mesurée par `~/.cache/openinterests/deliveries/*.json`, lue chaque semaine avec DORA. Un test instable va dans `tests/quarantine.txt`, hors de toute suite, dit au résumé du jour jusqu'à sa correction.
+- Règle anti-cliquet : un contrôle n'entre que si un autre sort, par les mots de Vincent ; un contrôle qui n'a arrêté aucun défaut du produit en 30 jours est retiré à la revue hebdomadaire.
+
+Les contrôles : skill `qualite`. Le hook de démarrage (`scripts/session_rules.py`) dit les règles en vigueur, la livraison, le dernier parcours du produit servi et le résumé du jour. Testnet se déploie en autonomie (skill `deployer-testnet`), sans compte, clé ni capital. GitHub porte tout travail durable ; un seul clone visible (`~/Claude/openinterests`), worktrees cachés sous `.claude/worktrees/`, retirés après la fusion relue.
 
 ## Environnement
 

@@ -56,7 +56,7 @@ sans PR, par `python3 /Users/vsalamand/Claude/openinterests/scripts/push_reviews
 
 ## 7. Présenter une fois
 
-Une seule présentation : en tête, l'approche retenue et ce que Vincent doit décider (rien d'autre). Les dix points de
+Une seule présentation : en tête, l'approche retenue et ce que Vincent doit décider (rien d'autre). Les trois points de
 la liste (skill `qualite`, §7) ; une page publiée quand il y a une décision ou des écrans (encadré `oi-checklist`). Puis avancer sur tout ce
 qui ne lui est pas réservé, sans attendre.
 

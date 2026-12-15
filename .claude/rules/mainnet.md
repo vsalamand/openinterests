@@ -11,8 +11,9 @@ paths:
 # Mainnet
 
 - Installer sur Mainnet un commit de `main` prouvé selon le risque (preuve complète verte ; ou fiche locale de
-  `scripts/deliver.py` quand tout le diff depuis le commit servi est listé dans `deploy/local-proof-paths.txt`, cadrage
-  89-livraison-continue) est le geste de l'agent (Vincent,
+  `scripts/deliver.py` quand aucun chemin de `deploy/capital-paths.txt` n'a changé depuis le commit servi, la preuve
+  complète jouée après et la version servie remise sur un test du produit rouge : circuit allégé, 2026-12-15) est le
+  geste de l'agent, que `deliver.py` joue sous le jugement de `scripts/mainnet_guard.py` (Vincent,
   2026-11-28 : « Avance en autonomie jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne sois
   pas sollicité à chaque go ») : sa fiche déposée, puis `deploy/mainnet-swap.sh <sha>` lancé détaché sur la machine
   (skill `deployer-mainnet`). Les règles du mode automatique (`.claude/auto-mode.json`) laissent passer ses lectures et cette installation
@@ -28,7 +29,7 @@ paths:
   sur un commit de `main` et fusions passent sans clic.
 - `deploy/mainnet-env.sh` refuse un commit sans la fiche de sa preuve (`proof_holds`) : la complète
   (`scripts/full_suite_green.py <sha> --record`), ou la locale de `scripts/deliver.py` quand tout le diff depuis la
-  version servie, qui doit en descendre, est listé sans capital (`deploy/local-proof-paths.txt`) ; il laisse servie la version en place quand une
+  version servie, qui doit en descendre, ne touche aucun chemin du capital (`deploy/capital-paths.txt`) ; il laisse servie la version en place quand une
   lecture échoue.
 - La bascule est de l'agent, la décision de commerce de Vincent : `deploy/mainnet-swap.sh` ne part que si le GO en
   vigueur nomme la version servie et que l'interrupteur (`trading.env`) est là ; il ferme le commerce, remplace, réécrit
