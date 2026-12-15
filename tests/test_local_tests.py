@@ -399,7 +399,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 90), (DELIVER, 7)])
+                                       ("src/openinterests/app/asset_page.py", 90), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
@@ -408,7 +408,8 @@ def test_the_local_selection_stays_targeted(path, most):
     50169177 (34 files, + 15 naming it by a computed path, + 25 calling `ui.assets()` or another function importing it
     in its body: `tests/test_design_system.py` among them); 90 and 7 since the lighter circuit (2026-12-15): the dedicated
     test of each module of `src/` reaching it (`ci_select.Graph.upstream_tests`, six for `asset_page.py`), and the
-    session's delivery line naming `deliver.py` (`tests/test_session_rules.py`)."""
+    session's delivery line naming `deliver.py` (`tests/test_session_rules.py`); 8 since it is a guardrail
+    (`tests/test_pr_says.py` names it)."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 
