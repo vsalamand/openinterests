@@ -714,6 +714,7 @@ case "$*" in
   *rev-parse*) [ -n "$FAKE_TREE_OF" ] && echo "$FAKE_TREE_OF" ;;
   *merge-base*) exit "${FAKE_NOT_DESCENDANT:-0}" ;;
   *" show "*) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/capital-paths.txt" ;;
+  *"--diff-filter=A"*) printf '%b' "${FAKE_ADDED:-}" ;;
   *" diff "*) printf '%b' "${FAKE_DIFF:-}" ;;
 esac
 '''
@@ -1764,7 +1765,7 @@ def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares
     _local_record(box.path / "metc", SHA2)
     done = box.run("replace", SHA2, FAKE_TREE_OF=TREE2,
                    FAKE_DIFF="src/openinterests/app/home_page.py\\nsrc/openinterests/app/web.py\\n"
-                             "src/openinterests/new/x.py\\npyproject.toml\\ndocs/PILOTAGE.md\\ntests/test_x.py\\n")
+                             "scripts/daily_digest.py\\ndocs/PILOTAGE.md\\ntests/test_x.py\\n")
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"ok       proof: local record of {SHA2[:8]}, tree {TREE2[:12]}" in done.stdout
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
@@ -1776,6 +1777,13 @@ def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares
      "changes capital paths listed in deploy/capital-paths.txt (src/openinterests/orders/place.py"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "deploy/mainnet-env.sh\\n"}, "(deploy/mainnet-env.sh"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "deploy/capital-paths.txt\\n"}, "(deploy/capital-paths.txt"),
+    #: THE SECURITY REVIEW OF THE CIRCUIT (2026-12-15): what the machines' services run and read, and a new module
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "scripts/machine/x.py\\n"}, "(scripts/machine/x.py"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "pyproject.toml\\n"}, "(pyproject.toml"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "deploy/openinterests-paper.service\\n"}, "(deploy/openinterests-paper"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/strategies/configs/1.json\\n"}, "(docs/strategies/configs/1.json"),
+    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/new/x.py\\n", "FAKE_ADDED": "src/openinterests/new/x.py\\n"},
+     "adds files under src/ (src/openinterests/new/x.py"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/app/web_decide.py\\nsrc/openinterests/new/x.py\\n"},
      "(src/openinterests/app/web_decide.py"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_LIST": "1"}, "lists no capital path"),

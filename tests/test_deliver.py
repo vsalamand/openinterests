@@ -219,20 +219,38 @@ def test_a_red_full_proof_stops_the_capital_lane_before_anything_is_installed(tm
     assert deliver.main(["--sha", orders, "--served-commit", served]) == 1 and deliver.steps == []
 
 
-def test_a_new_file_outside_the_capital_takes_the_fast_lane(tmp_path, monkeypatch):
-    """The deny-list: a path not listed as capital, a new one included, is the fast lane."""
+def test_a_file_added_under_src_is_proven_first(tmp_path, monkeypatch):
+    """Security review of the circuit (2026-12-15): a new module is read by nothing the capital list names yet — a file
+    ADDED under src/ takes the capital lane; the same file changed later, the fast one."""
+    import subprocess
     deliver, (served, docs, orders, new), proved, stamp = _chain(tmp_path, monkeypatch)
     stamp(new, base=orders)
     assert deliver.main(["--sha", new, "--served-commit", orders]) == 0
-    assert deliver.steps == [("install", new), ("prove", new)]
+    assert deliver.steps == [("prove", new), ("install", new)]
+    hits, why = deliver.needs_full(orders, new)
+    assert hits == ["src/openinterests/newdir/x.py"] and "added under src/" in why
+    changed = _beside(deliver, new, "src/openinterests/newdir/x.py")
+    assert deliver.needs_full(new, changed)[0] == []
+    machine = _beside(deliver, changed, "scripts/machine/x.py")
+    assert deliver.needs_full(changed, machine)[0] == ["scripts/machine/x.py"]
+    assert subprocess.run(["git", "-C", str(deliver.ROOT), "status", "--short"], capture_output=True,
+                          text=True).stdout == ""
 
 
 @pytest.mark.parametrize("failures, back", [
     ({"fast (1)": ["FAILED tests/test_pages_policy.py::test_the_dashboard_s_list_is_the_code_s: assert x"]}, True),
     ({"browser (2)": ["FAILED test_x (tests/test_asset_page.py:218): AssertionError"]}, True),
     ({"verify": ["Process completed with exit code 1."]}, True),
-    ({"fast (1)": ["FAILED tests/test_deliver.py::test_x: assert 1", "FAILED tests/test_harness_rules.py::test_y"]},
+    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x: assert 1", "FAILED tests/test_harness_rules.py::test_y"]},
      False),
+    #: JOB BY JOB (security review of the circuit, 2026-12-15): one job naming only delivery tests, another naming none
+    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x: assert 1"], "browser (1)": ["its log unread"]}, True),
+    #: a delivery test beside a product one in the same job
+    ({"fast (1)": ["FAILED tests/test_pr_says.py::test_x", "FAILED tests/test_web.py::test_y"]}, True),
+    #: the test of a capital script is never a delivery test: deliver.py runs the Mainnet gestures
+    ({"fast (1)": ["FAILED tests/test_deliver.py::test_x: assert 1"]}, True),
+    #: a red that recorded no failure at all
+    ({}, True),
 ])
 def test_a_red_product_test_after_the_fast_lane_puts_the_served_release_back(tmp_path, monkeypatch, failures, back):
     """L1: the full proof red on a product test (or on tests it cannot name) → `mainnet-swap.sh <previous served sha>`;
@@ -480,3 +498,16 @@ def test_the_proof_file_is_composed_from_the_receipt_and_the_review_and_the_guar
 def test_a_pr_without_the_review_s_receipt_or_a_proof_is_refused(capsys):
     deliver = _load("deliver.py")
     assert deliver.main(["1722"]) == 2 and "--review" in capsys.readouterr().out
+
+
+def test_the_delivery_tests_test_no_capital_script():
+    """A red made of these alone leaves a release served: none is the test of a script the capital list names."""
+    import fnmatch
+    deliver = _load("deliver.py")
+    entries = [x.strip() for x in (ROOT / "deploy" / "capital-paths.txt").read_text().splitlines()
+               if x.strip() and not x.startswith("#")]
+    for t in deliver.DELIVERY_TESTS:
+        assert (ROOT / t).exists(), t
+        script = "scripts/" + t[len("tests/test_"):]
+        assert not any(fnmatch.fnmatchcase(p, e + "*" if e.endswith("/") else e) for p in (t, script) for e in entries), t
+    assert "tests/test_deliver.py" not in deliver.DELIVERY_TESTS

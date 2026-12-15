@@ -97,7 +97,7 @@ sha256 4b064e45f8f36590cda5fbab848468dd5bab91c5c308ca4997550e4187d504f5
 
 Branche, `scripts/local_tests.py` vert, PR qui dit Result, Risk, Proof (mots libres), revue indépendante de la tête et de la base, puis `scripts/deliver.py <n> --review "<reçu>"` : preuve de fusion composée, `merge_when_green.sh`, puis une des deux voies, choisie par les fichiers (skill `livraison`).
 - Voie rapide, aucun chemin de `deploy/capital-paths.txt` changé depuis le commit servi : fiche locale, installation, preuve complète ensuite ; un test du produit rouge remet la version servie avant (`mainnet-swap.sh <sha servi>`).
-- Voie capital (ordres, exécution, compte, signature, clés, `deploy/mainnet*`) : preuve complète verte avant l'installation, revue adverse.
+- Voie capital (ordres, exécution, compte, signature, clés, `deploy/`, `scripts/machine/`, dépendances, configurations des stratégies, `deliver.py`, tout fichier ajouté sous `src/`) : preuve complète verte avant l'installation, revue adverse.
 - Cible : 20 min de la demande au produit servi sur la voie rapide, mesurée par `~/.cache/openinterests/deliveries/*.json`, lue chaque semaine avec DORA. Un test instable va dans `tests/quarantine.txt`, hors de toute suite, dit au résumé du jour jusqu'à sa correction.
 - Règle anti-cliquet : un contrôle n'entre que si un autre sort, par les mots de Vincent ; un contrôle qui n'a arrêté aucun défaut du produit en 30 jours est retiré à la revue hebdomadaire.
 

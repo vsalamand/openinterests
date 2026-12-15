@@ -69,7 +69,7 @@ test), que `deploy/mainnet-env.sh` (`local_holds`) accepte si le clone de la mac
 descend de la version servie et si leur diff ne touche aucun chemin du capital, installe le commit, puis déclenche la
 preuve complète ; rouge sur un test du produit (ou sans test nommé), il remet la version servie avant
 (`mainnet-swap.sh <sha servi>`) ; rouge sur les seuls tests de l’outillage de livraison, la version reste servie.
-Sinon (voie capital : un chemin du capital, ou le commit servi, sa liste ou le diff inconnus), il déclenche
+Sinon (voie capital : un chemin du capital, un fichier ajouté sous `src/`, ou le commit servi, sa liste ou le diff inconnus), il déclenche
 `browser-nightly.yml` sur le commit de fusion, le suit tâche par tâche, écrit la fiche `scripts/full_suite_green.py
 <sha> --record`, puis installe. Chaque geste Mainnet, `deliver.py` le joue lui-même, jugé d’abord par
 `scripts/mainnet_guard.py` : une commande que le garde demanderait à Vincent arrête la chaîne sans être jouée. Un test

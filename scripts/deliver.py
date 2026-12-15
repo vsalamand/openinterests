@@ -109,9 +109,15 @@ def needs_full(served, sha) -> tuple:
         changed = git("-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", served, sha).splitlines()
     except subprocess.CalledProcessError:
         return None, f"the diff {served[:8]}..{sha[:8]} is unread"
-    hits = [p for p in changed if p and in_capital(p, entries)]
+    try:
+        added = git("-c", "core.quotepath=off", "diff", "--no-renames", "--diff-filter=A", "--name-only", served, sha,
+                    "--", "src/").splitlines()
+    except subprocess.CalledProcessError:
+        return None, f"the files added in {served[:8]}..{sha[:8]} are unread"
+    #: A FILE ADDED UNDER src/ IS CAPITAL TOO: a new module no line lists yet (security review of the circuit, 2026-12-15)
+    hits = [p for p in changed if p and (in_capital(p, entries) or p in added)]
     if hits:
-        return hits, (f"the diff from the served {served[:8]} changes capital paths ({CAPITAL_LIST}): "
+        return hits, (f"the diff from the served {served[:8]} changes capital paths ({CAPITAL_LIST}, or added under src/): "
                       f"{', '.join(hits[:5])}")
     return [], f"the diff from the served {served[:8]} changes no capital path ({len(changed)} path(s))"
 
@@ -324,19 +330,26 @@ def prove(sha: str, log: dict, save) -> None:
 FAILED_FILE = re.compile(r"(?:^(?:FAILED|ERROR) |\()(tests/[^\s:()]+\.py)")
 
 
-def delivery_test(path: str) -> bool:
-    """A test of the delivery's own tooling, which runs on the Mac and never on Mainnet: the harness rules, or the test of
-    a script at the top of `scripts/` (`tests/test_deliver.py` for `scripts/deliver.py`)."""
-    m = re.fullmatch(r"tests/test_(\w+)\.py", path)
-    return path == "tests/test_harness_rules.py" or bool(m and (Path(__file__).resolve().parent / f"{m.group(1)}.py").exists())
+#: THE TESTS OF THE DELIVERY'S OWN TOOLING, a fixed list (security review of the circuit, 2026-12-15): tooling that runs
+#: on the Mac and never on Mainnet, none of it a capital path (tests/test_harness_rules.py holds it). A red made of these
+#: alone leaves the new release served; any other red puts the release served before back
+#: (their stems only: a test file's name written whole here would tie it to every test importing this script)
+DELIVERY_TESTS = frozenset(f"tests/test_{stem}.py" for stem in (
+    "harness_rules", "pr_says", "merge_when_green", "local_tests", "local_tests_guard", "session_rules",
+    "daily_digest", "presentation_check", "proof_dispatch_guard", "review_budget", "auto_mode", "ci_relaunch"))
 
 
 def product_red(log: dict) -> bool:
-    """A RED THAT PUTS THE SERVED RELEASE BACK: a failing test of the product, or a red whose tests are not named (in
-    doubt, the release served before). Only a red made of the delivery's own tests leaves the new release served."""
-    named = [m.group(1) for lines in (log.get("proof_failures") or {}).values() for x in lines
-             for m in [FAILED_FILE.search(x)] if m]
-    return not named or not all(delivery_test(p) for p in named)
+    """A RED THAT PUTS THE SERVED RELEASE BACK, judged job by job: a red job that names no failing test file (in doubt,
+    the release served before), or that names one outside `DELIVERY_TESTS`; and a red that recorded no failure at all."""
+    jobs = log.get("proof_failures") or {}
+    if not jobs:
+        return True
+    for lines in jobs.values():
+        named = [m.group(1) for x in lines for m in [FAILED_FILE.search(x)] if m]
+        if not named or any(p not in DELIVERY_TESTS for p in named):
+            return True
+    return False
 
 
 def bundle(sha: str) -> Path:  # named oi-<sha>.bundle: uploaded into /root/ under that name

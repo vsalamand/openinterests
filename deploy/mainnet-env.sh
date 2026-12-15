@@ -457,10 +457,11 @@ inside_list() {  # inside_list <list> <changed paths>: each changed path a line 
 #: A LOCAL RECORD (framing 89-livraison-continue; the fast lane of the lighter circuit, Vincent 2026-12-15):
 #: `scripts/deliver.py` writes it for a merge commit of main whose tree carries the local receipt. It holds only if this
 #: clone reads the same tree for the commit, if the commit descends from the commit served here (before.txt's sha=), AND
-#: if no path of the diff between them is a capital path, as the SERVED commit lists them; otherwise the full proof is
+#: if no path of the diff between them is a capital path, as the SERVED commit lists them, nor a file added under src/;
+#: otherwise the full proof is
 #: required. The full proof of a commit installed this way runs after; a red product test puts the served one back.
 local_holds() {  # local_holds <sha> <tree>
-  local sha=$1 tree=$2 got served list changed hit
+  local sha=$1 tree=$2 got served list changed added hit
   got=$("$GIT" -C "$OI_HOME" rev-parse --verify -q "$sha^{tree}" 2>/dev/null || true)
   if [ "$got" != "$tree" ]; then
     PROOF_WHY="its local record names the tree ${tree:0:12}, $OI_HOME reads ${got:-nothing} for it: a full proof (browser-nightly.yml) is required"
@@ -482,6 +483,15 @@ local_holds() {  # local_holds <sha> <tree>
   fi
   if ! changed=$("$GIT" -c core.quotepath=off -C "$OI_HOME" diff --no-renames --name-only "$served" "$sha" 2>/dev/null); then
     PROOF_WHY="a local record, but the diff from ${served:0:8} is unread: a full proof (browser-nightly.yml) is required"
+    return 1
+  fi
+  #: A FILE ADDED UNDER src/: a new module no line lists yet (security review of the circuit, 2026-12-15)
+  if ! added=$("$GIT" -c core.quotepath=off -C "$OI_HOME" diff --no-renames --diff-filter=A --name-only "$served" "$sha" -- src/ 2>/dev/null); then
+    PROOF_WHY="a local record, but the files added since ${served:0:8} are unread: a full proof (browser-nightly.yml) is required"
+    return 1
+  fi
+  if [ -n "$added" ]; then
+    PROOF_WHY="a local record, but the diff from the served ${served:0:8} adds files under src/ ($(echo "$added" | head -5 | tr '\n' ' ')): a full proof (browser-nightly.yml) is required"
     return 1
   fi
   hit=$(inside_list "$list" "$changed")

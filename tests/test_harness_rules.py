@@ -585,11 +585,15 @@ def test_each_capital_line_names_something_tracked_and_the_capital_is_covered():
                  "docs/CONTRAT-CAPITAL.md", "src/openinterests/app/wallet.py", "src/openinterests/app/web_decide.py",
                  "src/openinterests/app/vendor/x.js", "scripts/signer/signer.src.js", "scripts/machine/signer_server.py",
                  "scripts/backup_key.py", "deploy/mainnet-env.sh", "deploy/mainnet-swap.sh", "deploy/mainnet/units.py",
-                 "deploy/capital-paths.txt", "deploy/.envsync", "deploy/session/session.env", "deploy/oi.key"):
+                 "deploy/capital-paths.txt", "deploy/.envsync", "deploy/session/session.env", "deploy/oi.key",
+                 #: what the machines' services run and read (security review of the circuit, 2026-12-15)
+                 "deploy/openinterests-paper.service", "deploy/install-paper.sh", "scripts/machine/x.py",
+                 "pyproject.toml", "uv.lock", "deploy/requirements.txt", "deploy/probe-requirements.txt",
+                 "docs/strategies/configs/1-long-breakout-after-consolidation.json", "scripts/deliver.py"):
         assert _in_capital(path, entries), path
-    for path in ("scripts/deliver.py", "scripts/local_tests.py", "scripts/merge_guard.py", ".claude/settings.json",
+    for path in ("scripts/local_tests.py", "scripts/merge_guard.py", ".claude/settings.json",
                  "src/openinterests/app/home_page.py", "src/openinterests/market/chart_indicators.py",
-                 "src/openinterests/new/x.py", "docs/PILOTAGE.md", "tests/test_x.py", "pyproject.toml"):
+                 "docs/PILOTAGE.md", "tests/test_x.py"):
         assert not _in_capital(path, entries), path
 
 
@@ -628,6 +632,28 @@ def test_the_reverse_import_reader_sees_each_form():
         got = _imports(f)
     assert {"openinterests.market.chart_indicators", "openinterests.market.readings", "openinterests.app.home_page",
             "openinterests.app.market_data"} <= got
+
+
+def test_a_capital_test_or_the_harness_rules_is_never_quarantined(tmp_path, monkeypatch):
+    """Security review of the circuit (2026-12-15): tests/quarantine.txt takes a test out of every run; a test of the
+    harness rules or a file the capital list names may never leave one — the session fails instead."""
+    import pytest
+    from tests import conftest
+    capital = tmp_path / "capital-paths.txt"
+    capital.write_text("# capital\nsrc/openinterests/orders/\ntests/test_capital_*\n")
+    held = {"tests/test_harness_rules.py::test_x", "tests/test_capital_orders.py::test_y[a]", "tests/test_web.py::test_z"}
+    assert conftest.never_quarantined(held, capital) == {"tests/test_harness_rules.py::test_x",
+                                                         "tests/test_capital_orders.py::test_y[a]"}
+    assert conftest.never_quarantined(held, tmp_path / "absent") == held
+    #: THE LIST IN FORCE PASSES IT
+    assert conftest.quarantined() and conftest.never_quarantined(set(conftest.quarantined())) == set()
+    monkeypatch.setattr(conftest, "quarantined", lambda: ["tests/test_harness_rules.py::test_x"])
+    with pytest.raises(pytest.exit.Exception, match="never quarantined"):
+        conftest._out_of_quarantine(None, [])
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert {"tests/quarantine.txt", "tests/conftest.py", "scripts/deliver.py"} <= pr_says.GATE
 
 
 def test_deliver_chooses_the_lane_by_the_capital_paths_and_runs_mainnet_under_the_guard():

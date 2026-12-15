@@ -339,8 +339,9 @@ def test_no_merge_without_a_green_receipt_of_the_head_tree_on_the_reviewed_base(
     assert attempt.invoke(options=("--check-only",)) == (1, [])
 
 
-#: A FILE OF THE MAINNET LIST, never a literal here: this file would aim at it (`local_tests.aimed_at` reads strings)
-DELIVER = guard.local_tests.RISKY[-1]
+#: A FILE OF THE MAINNET LIST, never a literal here: this file would aim at it (`local_tests.aimed_at` reads strings);
+#: not the delivery chain, a guardrail since the security review of the circuit (2026-12-15) that his words hold
+DELIVER = guard.local_tests.RISKY[-2]
 
 
 @pytest.mark.parametrize("path,present,said,goes", [

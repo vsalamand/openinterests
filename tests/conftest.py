@@ -170,11 +170,39 @@ def quarantined(path: Path = QUARANTINE) -> list:
     return [x.strip() for x in lines if x.strip() and not x.lstrip().startswith("#")]
 
 
+#: NEVER IN QUARANTINE (security review of the circuit, 2026-12-15): the harness rules, and a file the capital list names
+NEVER_QUARANTINED = {"tests/test_harness_rules.py"}
+CAPITAL_LIST = Path(__file__).resolve().parents[1] / "deploy" / "capital-paths.txt"
+
+
+def never_quarantined(held, capital: Path = CAPITAL_LIST) -> set:
+    """The node ids of `held` whose file may never leave a run: the harness rules, or a path a line of the capital list
+    matches (the rule of deploy/mainnet-env.sh: a folder ends in `/`, `*` crosses `/`). The list unread: every one."""
+    import fnmatch
+    try:
+        entries = [x.strip() for x in capital.read_text(encoding="utf-8").splitlines()
+                   if x.strip() and not x.strip().startswith("#")]
+    except OSError:
+        return set(held)
+    out = set()
+    for node in held:
+        path = node.split("::", 1)[0]
+        if path in NEVER_QUARANTINED or any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e)
+                                            for e in entries):
+            out.add(node)
+    return out
+
+
 def _out_of_quarantine(config, items) -> None:
     """A FLAKY TEST NEVER STOPS A DELIVERY: the node ids of tests/quarantine.txt are deselected from every run, the full
     proof's collection and its parts alike, so its verification counts the same tests; `OI_QUARANTINE=play` keeps them."""
     import os
     held = set(quarantined())
+    never = never_quarantined(held)
+    if never:
+        pytest.exit("tests/quarantine.txt holds tests that are never quarantined (a capital path of "
+                    "deploy/capital-paths.txt, or tests/test_harness_rules.py): " + ", ".join(sorted(never)),
+                    returncode=pytest.ExitCode.USAGE_ERROR)
     if not held or os.environ.get("OI_QUARANTINE") == "play":
         return
     out = [i for i in items if i.nodeid in held]

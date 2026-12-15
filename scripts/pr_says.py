@@ -61,7 +61,10 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh",
                   #: what Mainnet installs before its full proof: any diff that touches none of these paths (lighter
                   #: circuit, 2026-12-15)
-                  "deploy/capital-paths.txt"})
+                  "deploy/capital-paths.txt",
+                  #: the chain that runs the Mainnet gestures itself, and what takes a test out of every run (security
+                  #: review of the circuit, 2026-12-15)
+                  "scripts/deliver.py", "tests/quarantine.txt", "tests/conftest.py"})
 #: THE GUARDRAILS AS FOLDERS: every hook git would run from the repository (the relay an older installation left in a
 #: clone's hooks folder runs `.githooks/pre-push` when a branch brings one back)
 GATE_DIRS = (".githooks/",)

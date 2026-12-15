@@ -52,7 +52,8 @@ eux-mêmes (`.claude/settings.json`, `.claude/auto-mode.json`, les scripts de se
 `tests/test_harness_rules.py`) — est retenue par le script, qui lit la liste de `pr_says.py` telle que `origin/main`
 l'a. Pour les garde-fous et le capital (`pr_says.py --strict` : contrat, chemin de secret, `settings.json`,
 `auto-mode.json`, scripts des hooks, `pr_says.py`, `merge_guard.py`, `merge_when_green.sh`, `tests/test_harness_rules.py`,
-`deploy/mainnet-swap.sh`, `deploy/mainnet-env.sh`, `deploy/capital-paths.txt`), ses mots portent sur la tête
+`deploy/mainnet-swap.sh`, `deploy/mainnet-env.sh`, `deploy/capital-paths.txt`, `scripts/deliver.py`, `tests/quarantine.txt`,
+`tests/conftest.py`), ses mots portent sur la tête
 exacte : `merge_when_green.sh <n> --proof <fichier> --ratified "<ses mots>" --ratified-head <sha vu>`. Pour les
 références validées, ses mots se recueillent une fois par chantier, sur le cadrage et les maquettes, jamais sur une
 tête (cadrage 89-livraison-continue, 2026-12-08 : « je ne veux pas avoir à ratifier chaque PR ») :
@@ -90,7 +91,7 @@ incomplète. `gh pr merge` à la main et `--admin` restent des règles deny.
   par `merge_when_green.sh`, puis prend une des deux voies, choisie par les fichiers. Voie rapide, aucun chemin de
   `deploy/capital-paths.txt` changé depuis le commit servi : la fiche locale (le commit, son arbre, son reçu local),
   l'installation, puis la preuve complète ; rouge sur un test du produit (ou sans test nommé), la version servie avant
-  est remise (`mainnet-swap.sh <sha servi>`). Voie capital (un chemin du capital, ou le commit servi, sa liste ou le
+  est remise (`mainnet-swap.sh <sha servi>`). Voie capital (un chemin du capital, un fichier ajouté sous `src/`, ou le commit servi, sa liste ou le
   diff inconnus) : la preuve complète d'abord, suivie tâche par tâche jusqu'à sa fin, jamais annulée, puis
   l'installation. Jamais à la main (`scripts/proof_dispatch_guard.py`) ; elle tourne aussi chaque lundi sur `main`.
   `deliver.py` joue lui-même chaque geste Mainnet, un à un et visible, chacun jugé d'abord par

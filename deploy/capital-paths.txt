@@ -3,10 +3,11 @@
 # deny-list, in place of the former list of the paths without capital (4 of 269 files of src/ took its fast path).
 #
 # Two lanes, chosen by the files, never by the agent's judgement:
-# - the FAST lane: no path of the diff from the commit Mainnet serves matches a line here. Its local record is installed
-#   at once; the full proof (browser-nightly.yml) runs after, and a red product test puts the served release back
-#   (scripts/deliver.py);
-# - the CAPITAL lane: any path matches. The full proof is green before anything is installed, as before.
+# - the FAST lane: no path of the diff from the commit Mainnet serves matches a line here, and no file is ADDED under
+#   src/ (a new module is read by nothing listed yet). Its local record is installed at once; the full proof
+#   (browser-nightly.yml) runs after, and a red product test puts the served release back (scripts/deliver.py);
+# - the CAPITAL lane: any path matches, or a file is added under src/. The full proof is green before anything is
+#   installed, as before.
 #
 # Read by deploy/mainnet-env.sh (`local_holds`) and scripts/deliver.py, both from the SERVED commit's copy of this file,
 # never the candidate's: a change of this list is judged by the list in force, and it is itself listed. The first
@@ -20,21 +21,23 @@ src/openinterests/orders/
 src/openinterests/execution/
 src/openinterests/account/
 docs/CONTRAT-CAPITAL.md
-# The signature: the wallet's sign-in and its library, the decision's web handler, the signer and its service
+# The signature: the wallet's sign-in and its library, the decision's web handler, the signer
 src/openinterests/app/wallet.py
 src/openinterests/app/vendor/
 src/openinterests/app/web_decide.py
 scripts/signer/
-scripts/machine/signer_server.py
-deploy/openinterests-signer.service
+# What the machines' services run and read: every unit, environment and installer, the machines' scripts, the
+# dependencies, the strategies' configurations (security review of the circuit, 2026-12-15)
+deploy/
+scripts/machine/
+pyproject.toml
+*.lock
+*requirements*.txt
+docs/strategies/configs/
 # The keys and secrets
 scripts/backup_key.py
-scripts/machine/ssh_keys.py
-scripts/machine/momentum_testnet_key.sh
-deploy/.envsync
 *.env
 *.pem
 *.key
-# Mainnet: its units, its environment, the swap, and this list
-deploy/mainnet*
-deploy/capital-paths.txt
+# The chain that runs the Mainnet gestures
+scripts/deliver.py

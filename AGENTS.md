@@ -37,7 +37,7 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
 
   Two lanes, chosen by the files: no path of `deploy/capital-paths.txt` changed since the commit Mainnet serves, the
   merge commit is installed on its local record and its full proof runs after (a red product test puts the served
-  release back); a capital path, the full proof is green before the installation. Target: 20 minutes from the request
+  release back); a capital path or a file added under `src/`, the full proof is green before the installation. Target: 20 minutes from the request
   to the product served on the fast lane, read weekly (`~/.cache/openinterests/deliveries/*.json`, skill `dora`).
 
   A pull request touching references Vincent validated needs his words on the framing and mock-ups of its work,
