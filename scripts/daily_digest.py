@@ -153,7 +153,22 @@ def said(today: "dt.date | None" = None, run=None) -> str:
         red = weekly(run)
     except Exception as exc:                                # noqa: BLE001: said, never taken for a green
         red = f"Weekly full proof: not read ({exc})."
-    return out + ("\n" + red if red else "")
+    held = quarantine()
+    return out + ("\n" + red if red else "") + ("\n" + held if held else "")
+
+
+#: THE TESTS IN QUARANTINE (the lighter delivery circuit, Vincent 2026-12-15): out of every run, said until fixed
+QUARANTINE = Path(__file__).resolve().parents[1] / "tests" / "quarantine.txt"
+
+
+def quarantine(path: Path = QUARANTINE) -> str:
+    try:
+        held = [x.strip() for x in path.read_text(encoding="utf-8").splitlines()
+                if x.strip() and not x.lstrip().startswith("#")]
+    except OSError:
+        return ""
+    return (f"Tests in quarantine, out of every run until fixed ({len(held)}, tests/quarantine.txt): "
+            + "; ".join(held[:5]) + (" …" if len(held) > 5 else "")) if held else ""
 
 
 def main(argv=None) -> int:

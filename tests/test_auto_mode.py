@@ -79,7 +79,7 @@ def test_the_session_hook_says_stale_rules_and_never_installs(tmp_path, monkeypa
     settings.write_text("{}")
     monkeypatch.setattr(auto_mode, "USER_SETTINGS", settings)
     monkeypatch.setattr(auto_mode, "main_rules", lambda *a, **k: MAIN)
-    for name in ("report", "walked", "ratified_open"):
+    for name in ("report", "walked"):
         monkeypatch.setattr(session_rules, name, lambda *a, **k: "")
     monkeypatch.setitem(sys.modules, "actions_minutes", None)
     monkeypatch.setitem(sys.modules, "daily_digest", None)

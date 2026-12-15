@@ -71,6 +71,23 @@ def test_the_session_hears_yesterday_and_today(monkeypatch):
     assert "merged:>=2026-11-26" in calls[0]
 
 
+def test_the_tests_in_quarantine_are_said_until_fixed(monkeypatch, tmp_path):
+    """The lighter circuit (Vincent, 2026-12-15): a flaky test leaves every run, and the digest names it each session."""
+    held = tmp_path / "quarantine.txt"
+    held.write_text("# why\ntests/test_a.py::test_b[stop-400]\n\n")
+    assert D.quarantine(held) == "Tests in quarantine, out of every run until fixed (1, tests/quarantine.txt): " \
+                                 "tests/test_a.py::test_b[stop-400]"
+    held.write_text("# none\n")
+    assert D.quarantine(held) == "" and D.quarantine(tmp_path / "absent") == ""
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    monkeypatch.setattr(D, "weekly", lambda run: "")
+    out = D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)))
+    assert out.splitlines()[-1].startswith("Tests in quarantine") and "test_drag_order_lines.py" in out
+    from tests import conftest
+    assert conftest.quarantined() and set(conftest.quarantined()) == set(
+        D.quarantine().split(": ", 1)[1].split("; "))
+
+
 def test_a_red_weekly_full_proof_is_said_at_the_session_s_start(monkeypatch):
     """Framing 89-livraison-continue (Vincent, 2026-12-08): the weekly net on main blocks nothing; a red is said in the
     day's summary; a green or a running one says nothing."""

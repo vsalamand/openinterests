@@ -158,13 +158,39 @@ def _sdk_contract_outside_its_search(config, items) -> None:
                     f"`{SDK_CONTRACT_SEARCH}`): " + ", ".join(outside[:10]), returncode=pytest.ExitCode.USAGE_ERROR)
 
 
+#: THE TESTS IN QUARANTINE (the lighter delivery circuit, Vincent 2026-12-15): one node id per line
+QUARANTINE = Path(__file__).resolve().parent / "quarantine.txt"
+
+
+def quarantined(path: Path = QUARANTINE) -> list:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    return [x.strip() for x in lines if x.strip() and not x.lstrip().startswith("#")]
+
+
+def _out_of_quarantine(config, items) -> None:
+    """A FLAKY TEST NEVER STOPS A DELIVERY: the node ids of tests/quarantine.txt are deselected from every run, the full
+    proof's collection and its parts alike, so its verification counts the same tests; `OI_QUARANTINE=play` keeps them."""
+    import os
+    held = set(quarantined())
+    if not held or os.environ.get("OI_QUARANTINE") == "play":
+        return
+    out = [i for i in items if i.nodeid in held]
+    if out:
+        config.hook.pytest_deselected(items=out)
+        items[:] = [i for i in items if i.nodeid not in held]
+
+
 def pytest_collection_modifyitems(config, items):
     """EVERY BROWSER TEST NAMED (`browser`), FOR THE NIGHTLY LANE (Vincent, 2026-11-15: « la voie nocturne des 428 tests
     navigateur […] Aucun échec ne doit être masqué par une exclusion large »): a test whose own body or one of whose
     fixtures drives Playwright — the shared `browser` fixture, a page fixture, a Chromium it launches itself. Read from the
     code, never from a list; a unit test beside them in the same module is not one. AND NO SDK CONTRACT OUTSIDE ITS
-    STEP'S SEARCH (`_sdk_contract_outside_its_search`)."""
+    STEP'S SEARCH (`_sdk_contract_outside_its_search`). AND NO TEST IN QUARANTINE (`_out_of_quarantine`)."""
     _sdk_contract_outside_its_search(config, items)
+    _out_of_quarantine(config, items)
     cache: dict = {}
     modules: dict = {}
     for item in items:
