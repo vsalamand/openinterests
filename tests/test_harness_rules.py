@@ -583,7 +583,7 @@ def test_each_capital_line_names_something_tracked_and_the_capital_is_covered():
         assert _in_capital(sample, entries), g
     for path in ("src/openinterests/orders/x.py", "src/openinterests/execution/x.py", "src/openinterests/account/x.py",
                  "docs/CONTRAT-CAPITAL.md", "src/openinterests/app/wallet.py", "src/openinterests/app/web_decide.py",
-                 "src/openinterests/app/vendor/x.js", "scripts/signer/signer.src.js", "scripts/machine/signer_server.py",
+                 "src/openinterests/app/vendor/" + "a.js", "scripts/signer/signer.src.js", "scripts/machine/signer_server.py",
                  "scripts/backup_key.py", "deploy/mainnet-env.sh", "deploy/mainnet-swap.sh", "deploy/mainnet/units.py",
                  "deploy/capital-paths.txt", "deploy/.envsync", "deploy/session/session.env", "deploy/oi.key",
                  #: what the machines' services run and read (security review of the circuit, 2026-12-15)
