@@ -1813,8 +1813,12 @@ def test_after_a_rollback_no_local_record_holds_until_a_full_proof_is_green_on_t
     assert done.returncode == 1 and "a fast delivery was rolled back here" in done.stderr, done.stdout + done.stderr
     #: CHECK ON A RELEASE SERVED WITHOUT ITS FULL PROOF (A's record removed): THE MARK STAYS
     assert box.run("check").returncode == 0 and mark.exists()
-    #: A FULL PROOF RECORDED FOR THE RELEASE SERVED: THE NEXT CHECK REMOVES IT
+    #: A FULL PROOF RECORDED WITH THE QUARANTINE APPLIED (review 2 of the circuit): THE MARK STAYS
     _record(box.path / "metc", SHA)
+    assert box.run("check").returncode == 0 and mark.exists()
+    #: A FULL PROOF THAT PLAYED EVERY TEST, FOR THE RELEASE SERVED: THE NEXT CHECK REMOVES IT
+    rec = box.path / "metc" / "proofs" / f"{SHA}.json"
+    rec.write_text(json.dumps({**json.loads(rec.read_text()), "quarantine": "played"}))
     assert box.run("check").returncode == 0 and not mark.exists()
     assert box.run("rolled-back", "abc").returncode == 1
 

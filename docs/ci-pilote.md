@@ -75,7 +75,7 @@ preuve complète ; rouge sur un test du produit (ou sans test nommé), il remet 
 Une livraison à la fois (revue 1 du circuit, 2026-12-15) : `~/.cache/openinterests/deliveries/PENDING.json` est écrit
 avant l’installation et retiré seulement quand la version est prouvée, gardée ou remise ; tant qu’il existe, une autre
 livraison est refusée et `deliver.py --resume` reprend (la preuve relue ou déclenchée, puis garde ou retour arrière ;
-une bascule jamais lue DONE est remise) ; un retour arrière raté reste `rollback_failed`, dit au démarrage et au
+une bascule jamais lue DONE : ce que la machine sert décide, jamais une supposition ; seul un run conclu autrement qu’en succès est un rouge ; la preuve de la voie capital, et celle qui efface la marque d’un retour arrière, jouent aussi les tests en quarantaine, `quarantine=play`) ; un retour arrière raté reste `rollback_failed`, dit au démarrage et au
 résumé du jour. Après un retour arrière, la livraison suivante prend la voie capital jusqu’à une preuve complète verte.
 Sinon (voie capital : un chemin listé, un fichier ajouté sous `src/`, ou le commit servi, sa liste ou le diff
 inconnus ; un fichier qui importe seulement le capital n’en est pas, risque accepté par Vincent le 2026-12-15 :

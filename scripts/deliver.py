@@ -28,7 +28,9 @@ circuit Vincent ratified on 2026-12-15: « Oui, OK, je vais y aller. Tu peux tou
    ONE DELIVERY AT A TIME, DURABLE (review 1 of the circuit, 2026-12-15): ~/.cache/openinterests/deliveries/PENDING.json
    (sha, previous, lane, state) is written before anything is installed and removed only once the release is proven,
    kept, or rolled back. While it exists a new delivery is refused and `--resume` continues: the proof dispatched or
-   watched again, then kept or rolled back; a release whose swap was never read DONE is rolled back. A rollback that
+   watched again, then kept or rolled back; a release whose swap was never read DONE is read on the machine, never
+   guessed; only a concluded run that is not a success is a red. The capital lane's proof plays the quarantine too
+   (`quarantine=play`). A rollback that
    fails leaves it `rollback_failed`, said at each session start and in the day's digest.
    A commit not on origin/main is refused before anything (`--sha`).
 3. the Mainnet gestures, RUN HERE ONE BY ONE, each judged first by `scripts/mainnet_guard.py` in this process (its
@@ -398,16 +400,28 @@ def watch(run_id: int, log: dict, save) -> None:
             raise RuntimeError(f"not proven: run {run_id} ended {view.get('conclusion')} with no job red: read it")
 
 
-def prove(sha: str, log: dict, save) -> None:
+def dispatch_args(sha: str, play: bool) -> list:
+    """`gh workflow run …` for the full proof of `sha`; `play`: every test, the quarantine ignored (`quarantine=play`,
+    the workflow's OI_QUARANTINE) — the capital lane's proof, and the one that clears a rollback's marks."""
+    return ["workflow", "run", "browser-nightly.yml", "--repo", REPO, "--ref", "main", "-f", f"sha={sha}"] + (
+        ["-f", "quarantine=play"] if play else [])
+
+
+def prove(sha: str, log: dict, save, play: bool = False) -> None:
     """The full proof dispatched, or, resumed, the run already dispatched read again; followed to its end, recorded.
-    Green: the rolled-back mark is cleared (the capital lane it imposed has its proof)."""
+    Only a concluded run says red (RuntimeError, from `watch`); a dispatch that fails, a run never found or unread, a
+    record refused after a success: `Unread`, the delivery stays pending (review 2 of the circuit, 2026-12-15)."""
     run_id = log.get("proof_run")
     if run_id is None and log.get("proof_dispatched"):
         run_id = find_run(sha, log["proof_dispatched"])
     if run_id is None:
-        log["proof_dispatched"] = now()
+        log["proof_dispatched"], log["proof_played"] = now(), play
         save()
-        gh("workflow", "run", "browser-nightly.yml", "--repo", REPO, "--ref", "main", "-f", f"sha={sha}")
+        try:
+            gh(*dispatch_args(sha, play))
+        except RuntimeError as exc:
+            raise Unread(f"the full proof was not dispatched ({exc}): `python3 scripts/deliver.py --resume` "
+                         "dispatches it again") from exc
         for _ in range(60):
             time.sleep(5)
             run_id = find_run(sha, log["proof_dispatched"])
@@ -425,12 +439,18 @@ def prove(sha: str, log: dict, save) -> None:
                          capture_output=True, text=True)
     print(got.stdout.strip())
     if got.returncode:
-        log["proof"] = "red"
+        log["proof"] = "unrecorded"
         save()
-        raise RuntimeError(f"not proven: run {run_id} — read its failures (`gh run view {run_id} --log-failed`)")
+        raise Unread(f"run {run_id} concluded success but its record was refused (above): read it; "
+                     "`python3 scripts/deliver.py --resume` reads it again")
+    if log.get("proof_played"):
+        #: THE RECORD SAYS EVERY TEST WAS PLAYED: the one that clears the machine's mark of a rollback (`check`)
+        record = PROOFS / f"{sha}.json"
+        got_record = json.loads(record.read_text())
+        got_record["quarantine"] = "played"
+        record.write_text(json.dumps(got_record, indent=2, sort_keys=True) + "\n")
     log["proof"], log["recorded"] = "green", now()
     save()
-    (LOGS / ROLLED_BACK_NAME).unlink(missing_ok=True)
 
 
 def find_run(sha: str, since: str):
@@ -541,6 +561,19 @@ def swap_reading(stamp: str) -> str:
 
 
 INSPECT = f'ssh -F {SSH} mnew "bash /root/openinterests/deploy/mainnet-env.sh inspect"'
+#: WHAT THE MACHINE SERVES, READ (`current`'s release): never guessed from what this side last read
+SERVED_READ = f'ssh -F {SSH} mnew "readlink /srv/openinterests-mainnet/current"'
+
+
+def served_on_machine():
+    """The release `current` names on Mainnet, or None when unread. A command the guard holds stops (Held)."""
+    try:
+        got = mainnet(SERVED_READ).strip().rstrip("/").rsplit("/", 1)[-1]
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        if isinstance(exc, Held):
+            raise
+        return None
+    return got if SHA.match(got) else None
 
 
 def mainnet(command: str, timeout: int = 300) -> str:
@@ -620,8 +653,18 @@ def rollback(previous: str, sha: str, log: dict, save) -> None:
     try:
         swap(previous, rollback=True)
     except BaseException as exc:
-        set_pending(state="rollback_failed", why=str(exc)[-300:], at=now())
-        raise
+        #: A ROLLBACK ALREADY DONE (a resumed one, review 2 of the circuit): the swap stops on « already served » while
+        #: the machine serves the release put back — done, not failed
+        on = None
+        if "already served" in str(exc):
+            try:
+                on = served_on_machine()
+            except Held:
+                on = None
+        if on != previous:
+            set_pending(state="rollback_failed", why=str(exc)[-300:], at=now())
+            raise
+        print(f"deliver: {previous[:8]} is already served on Mainnet: the rollback was done")
     log.pop("served", None)
     log["rolled_back"] = now()
     save()
@@ -662,6 +705,8 @@ def after_install(sha: str, served: str, log: dict, save) -> int:
     except Unread:
         raise
     except RuntimeError as exc:
+        if log.get("proof_conclusion") in (None, "success"):
+            raise Unread(f"no concluded red ({exc}): `python3 scripts/deliver.py --resume` reads the proof again") from exc
         if keep_release(log):
             release_pending()
             print(f"deliver: {exc}\ndeliver: red on the delivery's own tests only: {sha[:8]} stays served; "
@@ -677,8 +722,9 @@ def after_install(sha: str, served: str, log: dict, save) -> int:
 
 def resume() -> int:
     """THE DELIVERY LEFT PENDING CONTINUED (review 1 of the circuit, 2026-12-15): a rollback that failed is tried again;
-    a capital delivery has nothing to undo; a fast one never swapped is let go, one whose swap was never read DONE is
-    rolled back, one served has its proof read (or dispatched), then is kept or rolled back."""
+    a capital delivery has nothing to undo; a fast one never swapped is let go; one whose swap was never read DONE is
+    read on the machine — the release before served, it is let go; itself served, it goes on to its proof; anything else
+    stops, still pending —; one served has its proof read (or dispatched), then is kept or rolled back."""
     held = pending()
     if held is None:
         print("deliver: no delivery pending")
@@ -710,9 +756,21 @@ def resume() -> int:
         print(f"deliver: {sha[:8]} was never swapped: nothing to undo; deliver it again")
         return 0
     if not log.get("served"):
-        print(f"deliver: the swap to {sha[:8]} was never read DONE: the release served before is put back")
-        rollback(previous, sha, log, save)
-        return 1
+        #: THE SWAP NEVER READ DONE: what the machine serves decides, never a guess (review 2 of the circuit, 2026-12-15)
+        on = served_on_machine()
+        if on == previous:
+            log["install_refused"] = now()
+            save()
+            release_pending()
+            print(f"deliver: Mainnet serves {previous[:8]}: {sha[:8]} was never installed; nothing to undo")
+            return 1
+        if on != sha:
+            print(f"deliver: Mainnet serves {on[:8] if on else 'a release not read'}, neither {sha[:8]} nor "
+                  f"{previous[:8]}: read it (`mainnet-env.sh inspect`); still pending")
+            return 1
+        mark_served(sha, log, save)
+        set_pending(state="proving")
+        print(f"deliver: Mainnet serves {sha[:8]}: its proof now")
     return after_install(sha, previous, log, save)
 
 
@@ -807,11 +865,13 @@ def main(argv=None) -> int:
             #: THE CAPITAL LANE: the full proof green before anything is installed
             print("deliver: the full proof (browser-nightly.yml) is required before Mainnet: dispatched now")
             try:
-                prove(sha, log, save)
+                prove(sha, log, save, play=True)        # every test, the quarantine ignored (review 2 of the circuit)
             except BaseException:
                 release_pending()                       # nothing installed: nothing to undo
                 raise
             install(sha, bundle(sha), log, save)
+            #: THE CAPITAL LANE A ROLLBACK IMPOSED, ENDED: its full proof green, every test played, and installed
+            (LOGS / ROLLED_BACK_NAME).unlink(missing_ok=True)
             release_pending()
     except Held as exc:
         log["held"] = str(exc)

@@ -514,7 +514,8 @@ local_holds() {  # local_holds <sha> <tree>
 #: written before an installation and kept after a failure, proves nothing): the release `current` names, which is the
 #: one applied, read served without a defect
 #: THE MARK OF A ROLLBACK REMOVED once the release served has its FULL proof recorded (browser-nightly.yml, every job a
-#: success) — never on a local record nor on the mark « served here »
+#: success, every test played: `"quarantine": "played"`, review 2 of the circuit) — never on a local record nor on the
+#: mark « served here »
 clear_rolled_back() {
   local sha
   [ -e "$ROLLED_BACK" ] || return 0
@@ -524,7 +525,8 @@ clear_rolled_back() {
 r = json.load(open(sys.argv[1]))
 jobs = r.get("jobs")
 sys.exit(0 if r.get("commit") == sys.argv[2] and r.get("workflow") == "browser-nightly.yml" and isinstance(jobs, dict)
-         and jobs and all(v == "success" for v in jobs.values()) else 1)' "$PROOFS/$sha.json" "$sha" 2>/dev/null; then
+         and jobs and all(v == "success" for v in jobs.values()) and r.get("quarantine") == "played" else 1)' \
+         "$PROOFS/$sha.json" "$sha" 2>/dev/null; then
     rm -f "$ROLLED_BACK"
     say "${sha:0:8} has its full proof: the mark of the rollback removed, local records hold again"
   else

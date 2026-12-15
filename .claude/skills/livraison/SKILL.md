@@ -94,7 +94,7 @@ incomplète. `gh pr merge` à la main et `--admin` restent des règles deny.
   l'installation, puis la preuve complète ; rouge sur un test du produit (ou sans test nommé), la version servie avant
   est remise (`mainnet-swap.sh <sha servi>`). Une livraison à la fois (revue 1 du circuit) : `PENDING.json` sous
   `~/.cache/openinterests/deliveries/` la tient jusqu'à sa preuve, sa garde ou son retour arrière ; toute autre est
-  refusée et `deliver.py --resume` la poursuit (une bascule jamais lue DONE est remise) ; un retour arrière raté reste
+  refusée et `deliver.py --resume` la poursuit (une bascule jamais lue DONE : la machine est lue, jamais devinée ; un échec de déclenchement ou de lecture de la preuve n'est pas un rouge ; la preuve de la voie capital joue la quarantaine) ; un retour arrière raté reste
   `rollback_failed`, dit à chaque démarrage, et la machine garde la marque du retour arrière (`mainnet-swap.sh <sha>
   --rollback`) jusqu'à une preuve complète verte. Voie capital (un chemin listé, un fichier ajouté sous `src/`, la
   livraison qui suit un retour arrière, ou le commit servi, sa liste ou le diff inconnus ; un fichier qui importe
