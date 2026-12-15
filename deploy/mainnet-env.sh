@@ -28,7 +28,7 @@
 # record — /etc/openinterests-mainnet/proofs/<sha>.json, written by `python3 scripts/full_suite_green.py <sha> --record`
 # from a green run of the whole proof on that exact commit, put here by the operator — or the commit's mark « served
 # here », written only by `check` on the environment read served without a defect; or, for a commit whose diff from the
-# release served changes only paths without capital (deploy/local-proof-paths.txt, as the served commit has it), a LOCAL
+# release served changes no capital path (deploy/capital-paths.txt, as the served commit has it), a LOCAL
 # record (`"workflow": "local"`, its commit and tree, written by scripts/deliver.py) whose tree this clone reads for the
 # commit (framing 89-livraison-continue, Vincent 2026-12-08; `local_holds`). Going back to a release really
 # served is never blocked. The machine reads no GitHub (no token here): this refuses the omission, not a forgery by
@@ -437,30 +437,28 @@ print("record of %s, run %s, %s green" % (sys.argv[2][:8], r.get("run"), ", ".jo
   case "$PROOF_WHY" in "LOCAL "*) local_holds "$sha" "${PROOF_WHY#LOCAL }" ;; esac
 }
 
-#: THE PATHS WITHOUT CAPITAL, AS THE SERVED COMMIT LISTS THEM (deploy/local-proof-paths.txt; framing 89 and its reviews
-#: of 0951b4c4: the sense inverted, any path not listed, a new one included, needs the full proof): never the candidate's
-LOCAL_LIST="deploy/local-proof-paths.txt"
-outside_list() {  # outside_list <list> <changed paths>: each changed path no line of the list matches, one per line
-  local path entry pat seen
+#: THE CAPITAL PATHS, AS THE SERVED COMMIT LISTS THEM (deploy/capital-paths.txt; lighter delivery circuit, Vincent
+#: 2026-12-15: a short deny-list in place of the former list of the paths without capital): never the candidate's
+CAPITAL_LIST="deploy/capital-paths.txt"
+inside_list() {  # inside_list <list> <changed paths>: each changed path a line of the list matches, one per line
+  local path entry pat
   while IFS= read -r path; do
     [ -n "$path" ] || continue
-    seen=""
     while IFS= read -r entry; do
       case "$entry" in ""|"#"*) continue ;; esac
       pat=$entry
       case "$entry" in */) pat="$entry*" ;; esac
       # shellcheck disable=SC2254  # the line is a pattern
-      case "$path" in $pat) seen=1; break ;; esac
+      case "$path" in $pat) echo "$path"; break ;; esac
     done <<< "$1"
-    [ -n "$seen" ] || echo "$path"
   done <<< "$2"
 }
 
-#: A LOCAL RECORD (framing 89-livraison-continue, Vincent 2026-12-08: « je ne veux pas qu'on fasse des preuves
-#: complètes à chaque fois »): `scripts/deliver.py` writes it for a merge commit of main whose tree carries the local
-#: receipt. It holds only if this clone reads the same tree for the commit, if the commit descends from the commit served
-#: here (before.txt's sha=), AND if every path of the diff between them is a path without capital, as the SERVED commit
-#: lists them; otherwise the full proof is required
+#: A LOCAL RECORD (framing 89-livraison-continue; the fast lane of the lighter circuit, Vincent 2026-12-15):
+#: `scripts/deliver.py` writes it for a merge commit of main whose tree carries the local receipt. It holds only if this
+#: clone reads the same tree for the commit, if the commit descends from the commit served here (before.txt's sha=), AND
+#: if no path of the diff between them is a capital path, as the SERVED commit lists them; otherwise the full proof is
+#: required. The full proof of a commit installed this way runs after; a red product test puts the served one back.
 local_holds() {  # local_holds <sha> <tree>
   local sha=$1 tree=$2 got served list changed hit
   got=$("$GIT" -C "$OI_HOME" rev-parse --verify -q "$sha^{tree}" 2>/dev/null || true)
@@ -477,20 +475,21 @@ local_holds() {  # local_holds <sha> <tree>
     PROOF_WHY="a local record, but ${sha:0:8} does not descend from the served ${served:0:8}: a full proof (browser-nightly.yml) is required"
     return 1
   fi
-  if ! list=$("$GIT" -C "$OI_HOME" show "$served:$LOCAL_LIST" 2>/dev/null) || [ -z "$list" ]; then
-    PROOF_WHY="a local record, but the served release ${served:0:8} lists no path without capital ($LOCAL_LIST): a full proof (browser-nightly.yml) is required"
+  if ! list=$("$GIT" -C "$OI_HOME" show "$served:$CAPITAL_LIST" 2>/dev/null) \
+      || ! grep -qv -e '^[[:space:]]*$' -e '^#' <<< "$list"; then
+    PROOF_WHY="a local record, but the served release ${served:0:8} lists no capital path ($CAPITAL_LIST): a full proof (browser-nightly.yml) is required"
     return 1
   fi
   if ! changed=$("$GIT" -c core.quotepath=off -C "$OI_HOME" diff --no-renames --name-only "$served" "$sha" 2>/dev/null); then
     PROOF_WHY="a local record, but the diff from ${served:0:8} is unread: a full proof (browser-nightly.yml) is required"
     return 1
   fi
-  hit=$(outside_list "$list" "$changed")
+  hit=$(inside_list "$list" "$changed")
   if [ -n "$hit" ]; then
-    PROOF_WHY="a local record, but the diff from the served ${served:0:8} changes paths not listed without capital in $LOCAL_LIST ($(echo "$hit" | head -5 | tr '\n' ' ')): a full proof (browser-nightly.yml) is required"
+    PROOF_WHY="a local record, but the diff from the served ${served:0:8} changes capital paths listed in $CAPITAL_LIST ($(echo "$hit" | head -5 | tr '\n' ' ')): a full proof (browser-nightly.yml) is required"
     return 1
   fi
-  PROOF_WHY="local record of ${sha:0:8}, tree ${tree:0:12}; every path changed since the served ${served:0:8} is without capital"
+  PROOF_WHY="local record of ${sha:0:8}, tree ${tree:0:12}; no path changed since the served ${served:0:8} is a capital path"
 }
 
 #: THE MARK « SERVED HERE », WRITTEN BY `check` ALONE (Codex framing review r3-2: the history of attempts, before.txt*,

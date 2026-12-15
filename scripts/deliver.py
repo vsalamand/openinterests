@@ -1,37 +1,40 @@
 #!/usr/bin/env python3
-"""ONE DELIVERY CHAIN FOR A CANDIDATE, TIMED (discovery 79, 2026-11-30; Vincent: « une preuve complète déclenchée au
-bon moment et un seul enchaînement de livraison pour le candidat »).
+"""ONE DELIVERY CHAIN FOR A CANDIDATE, TIMED, FROM THE MERGE TO THE PRODUCT SERVED (discovery 79, 2026-11-30; the lighter
+circuit Vincent ratified on 2026-12-15: « Oui, OK, je vais y aller. Tu peux tout mettre en place maintenant. »).
 
-    python3 scripts/deliver.py <pr> --proof <file> [merge options…]   merge, prove, record, then the Mainnet gestures
-    python3 scripts/deliver.py --sha <sha>                              prove and record a commit of main already merged
+    python3 scripts/deliver.py <pr> --review "<receipt>" [--reviewer <who>] [merge options…]   compose the proof, merge,
+                                                                                               then the lane below
+    python3 scripts/deliver.py <pr> --proof <file> [merge options…]     the same with a proof file written by hand
+    python3 scripts/deliver.py --sha <sha>                              a commit of main already merged
     [--served-commit <sha>]                                             the commit Mainnet serves, when no log says it
+    python3 scripts/deliver.py --served <sha>                           mark a delivery served by hand
 
-1. merge — `scripts/merge_when_green.sh <pr> --proof <file>` (main's copy and the reviewed pair);
-2. prove, BY THE RISK (framing 89-livraison-continue, Vincent 2026-12-08: « je ne veux pas qu'on fasse des preuves
-   complètes à chaque fois »): the diff from the commit Mainnet serves (the newest delivery log marked `served`, or
-   `--served-commit`) against the paths without capital (deploy/local-proof-paths.txt, as the SERVED commit lists them,
-   the list `deploy/mainnet-env.sh` reads):
-   - every path listed, the commit descending from the served one: a LOCAL record, the merge commit, its tree, the
-     local receipt of that tree read (never written) under ~/.cache/openinterests/local-green/, made against a base the
-     commit contains and having run at least one test file; without it the chain stops and says how to make it;
-   - any path not listed (a new file included), or the served commit or its list unknown: `browser-nightly.yml`
-     dispatched on the merge commit at once, never by hand later, and FOLLOWED JOB BY JOB (Vincent, 2026-12-08: « On
-     laisse pas courir 70 minutes si, tout de suite, on se rend compte que ça va pas »; run 48053423402, three parts red
-     in their first five minutes): each job red is printed at once with its failing tests and their `E` lines, so
-     the fix starts before the run ends; the run, about 11 minutes, is never cancelled, so one proof says every red
-     part (Vincent, later the same day: delivery speed first; 9193d13e's cancelled parts hid failures one more proof
-     found); the delivery log keeps the jobs green, red and unfinished (`watch`);
+1. merge — the proof file COMPOSED HERE (head and base read from GitHub and origin/main, the local receipt of the head's
+   tree read with `local_tests.receipt_of`, the review's receipt given by `--review`), then
+   `scripts/merge_when_green.sh <pr> --proof <file>` (main's copy and the reviewed pair);
+2. the lane, CHOSEN BY THE FILES, never by judgement: the diff from the commit Mainnet serves (the newest delivery log
+   marked `served`, or `--served-commit`) against the capital paths (deploy/capital-paths.txt, as the SERVED commit lists
+   them, the list `deploy/mainnet-env.sh` reads):
+   - FAST (no capital path): the local record (the merge commit, its tree, the local receipt of that tree read, never
+     written, made against a base the commit contains and having run a test file unless the diff is documents only);
+     installed at once; then the full proof (`browser-nightly.yml`), followed job by job; red on a product test, the
+     served release is put back (`mainnet-swap.sh <previous served sha>`) and the chain says which tests;
+   - CAPITAL (a capital path, or the served commit, its list or the diff unknown): the full proof first, green, then the
+     installation — as before.
    A commit not on origin/main is refused before anything (`--sha`).
-3. record: the local record, or `scripts/full_suite_green.py <sha> --record`; a git bundle from the last commit served;
-4. the Mainnet gestures, PRINTED EXACT, never run here: each one run as its own visible command, judged by
-   `scripts/mainnet_guard.py` (a wrapper hiding ssh is the escape #1573 closed — changing that is Vincent's).
+3. the Mainnet gestures, RUN HERE ONE BY ONE, each judged first by `scripts/mainnet_guard.py` in this process (its
+   `reason`, the classifier of the Bash hook): a command it would ask Vincent for stops the chain, never run — so the
+   escape #1573 closed (a wrapper hiding ssh from the guard) stays closed. The record and the bundle deposited, the
+   clone fast-forwarded, the swap run detached and its log read to DONE or STOP, `mainnet-env.sh inspect` read.
 
-Every phase is timed in ~/.cache/openinterests/deliveries/<sha>.json: the PR's first commit, its opening, its first CI
-result, the merge, the proof's dispatch and end, the record — the measure of the delivery's lead time, before and after.
-A phase that fails stops the chain and says which; nothing is retried here (a red is read, never re-run)."""
+Every phase is timed in ~/.cache/openinterests/deliveries/<sha>.json: the PR's first commit, its opening, the merge, the
+proof's dispatch and end, the record, the installation, the product served — the measure of the delivery's lead time
+(target: 20 min from the request to the product served on the fast lane, read in DORA weekly). A phase that fails stops
+the chain and says which; nothing is retried here (a red is read, never re-run)."""
 from __future__ import annotations
 
 import datetime as dt
+import fnmatch
 import json
 import re
 import subprocess
@@ -42,13 +45,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path.home() / ".cache" / "openinterests"
 PROOFS, LOGS = CACHE / "proofs", CACHE / "deliveries"
+#: THE PROOF FILES OF THE MERGES, COMPOSED HERE
+MERGE_PROOFS = CACHE / "merge-proofs"
 #: THE LOCAL RECEIPTS, READ ONLY: `scripts/local_tests.py` alone writes there
 STAMPS = CACHE / "local-green"
 REPO = "vsalamand/openinterests"
 SSH = "~/.cache/openinterests/mainnet-gestes/acces/ssh_config"
-#: THE PATHS WITHOUT CAPITAL, read from the served commit (the same file and rule as deploy/mainnet-env.sh, `local_holds`)
-LOCAL_LIST = "deploy/local-proof-paths.txt"
+#: THE CAPITAL PATHS, read from the served commit (the same file and rule as deploy/mainnet-env.sh, `local_holds`)
+CAPITAL_LIST = "deploy/capital-paths.txt"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
+#: HOW OFTEN THE SWAP'S LOG IS READ (seconds), and for how long at most
+SWAP_POLL, SWAP_LIMIT = 15, 20 * 60
+
+
+class Held(RuntimeError):
+    """A Mainnet command the guard would ask Vincent for: never run here."""
 
 
 def git(*args) -> str:
@@ -56,7 +67,7 @@ def git(*args) -> str:
 
 
 def served_commit(given=None):
-    """The commit Mainnet serves: `given`, else the newest delivery log marked `served` (`deliver.py --served`)."""
+    """The commit Mainnet serves: `given`, else the newest delivery log marked `served`."""
     if given:
         return given
     best = None
@@ -72,36 +83,37 @@ def served_commit(given=None):
     return best[1] if best else None
 
 
-def without_capital(path: str, entries: list) -> bool:
-    """The rule of `outside_list` in deploy/mainnet-env.sh: a line ending in `/` is a folder, `*` a pattern crossing
-    `/` (fnmatch's, as a shell's `case`), any other line one file."""
-    import fnmatch
+def in_capital(path: str, entries: list) -> bool:
+    """The rule of `inside_list` in deploy/mainnet-env.sh: a line ending in `/` is a folder, `*` a pattern crossing `/`
+    (fnmatch's, as a shell's `case`), any other line one file."""
     return any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in entries)
 
 
 def needs_full(served, sha) -> tuple:
-    """`(paths, why)`: the paths of the diff `served`..`sha` the served commit does not list without capital: `[]` none
-    (the local record holds); `None` when it cannot be told (no served commit, `sha` not descending from it, no list, a
-    diff unread): the full proof then, never a guess."""
+    """`(paths, why)`: the paths of the diff `served`..`sha` the served commit lists as capital: `[]` none (the fast
+    lane); `None` when it cannot be told (no served commit, `sha` not descending from it, no list, a diff unread): the
+    full proof first then, never a guess."""
     if not served:
         return None, "no commit read served on Mainnet (no delivery log marked `served`, no --served-commit)"
     if subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", served, sha],
                       capture_output=True).returncode:
         return None, f"{sha[:8]} does not descend from the served {served[:8]}"
     try:
-        listed = git("show", f"{served}:{LOCAL_LIST}")
+        listed = git("show", f"{served}:{CAPITAL_LIST}")
     except subprocess.CalledProcessError:
-        return None, f"the served commit {served[:8]} lists no path without capital ({LOCAL_LIST})"
+        return None, f"the served commit {served[:8]} lists no capital path ({CAPITAL_LIST})"
+    entries = [e.strip() for e in listed.splitlines() if e.strip() and not e.strip().startswith("#")]
+    if not entries:
+        return None, f"the served commit {served[:8]} lists no capital path ({CAPITAL_LIST})"
     try:
         changed = git("-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", served, sha).splitlines()
     except subprocess.CalledProcessError:
         return None, f"the diff {served[:8]}..{sha[:8]} is unread"
-    entries = [e.strip() for e in listed.splitlines() if e.strip() and not e.strip().startswith("#")]
-    outside = [p for p in changed if p and not without_capital(p, entries)]
-    if outside:
-        return outside, (f"the diff from the served {served[:8]} changes paths not listed without capital "
-                         f"({LOCAL_LIST}): {', '.join(outside[:5])}")
-    return [], f"the diff from the served {served[:8]} changes only paths without capital ({len(changed)} path(s))"
+    hits = [p for p in changed if p and in_capital(p, entries)]
+    if hits:
+        return hits, (f"the diff from the served {served[:8]} changes capital paths ({CAPITAL_LIST}): "
+                      f"{', '.join(hits[:5])}")
+    return [], f"the diff from the served {served[:8]} changes no capital path ({len(changed)} path(s))"
 
 
 def documents_only(changed) -> bool:
@@ -113,11 +125,16 @@ def documents_only(changed) -> bool:
                                for p in paths)
 
 
-def record_local(sha: str, served: str, log: dict, save) -> None:
-    """THE LOCAL RECORD Mainnet accepts for a diff without capital (`local_holds`): the commit, its tree, and the local
-    receipt of that tree, read here, never written (`scripts/local_tests.py` alone writes them)."""
+def _local_tests():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import local_tests
+    return local_tests
+
+
+def record_local(sha: str, served: str, log: dict, save) -> None:
+    """THE LOCAL RECORD Mainnet accepts for a diff without a capital path (`local_holds`): the commit, its tree, and the
+    local receipt of that tree, read here, never written (`scripts/local_tests.py` alone writes them)."""
+    local_tests = _local_tests()
     tree = git("rev-parse", "--verify", f"{sha}^{{tree}}").strip()
     #: THE READER THE MERGE GUARD USES (`local_tests.receipt_of`), and what it holds: a receipt made against a base this
     #: commit contains, that ran at least one test file unless the diff is documents only (the reviews of 0951b4c4)
@@ -152,17 +169,38 @@ def gh(*args) -> str:
     return got.stdout
 
 
+def compose_proof(pr: int, review: str, reviewer: str) -> Path:
+    """THE PROOF FILE OF A MERGE, COMPOSED (lighter circuit, 2026-12-15: it was written by hand at each merge): the PR's
+    head as GitHub has it, origin/main for its base, the local receipt of the head's tree read with the merge guard's
+    own reader, and the independent review's receipt as given. The merge guard judges it as before."""
+    head = gh("pr", "view", str(pr), "--repo", REPO, "--json", "headRefOid", "--jq", ".headRefOid").strip()
+    if not SHA.match(head):
+        raise RuntimeError(f"the head of PR #{pr} is not read ({head!r})")
+    subprocess.run(["git", "-C", str(ROOT), "fetch", "-q", "origin", "main", head], check=True)
+    base = git("rev-parse", "origin/main").strip()
+    tree = git("rev-parse", "--verify", f"{head}^{{tree}}").strip()
+    receipt, why = _local_tests().receipt_of(tree, STAMPS)
+    if receipt is None:
+        raise RuntimeError(f"no local receipt of the head's tree {tree[:12]} ({why}): check out {head[:12]} with "
+                           "origin/main merged, run `python3 scripts/local_tests.py`")
+    pair = {"head": head, "base": base}
+    proof = {"repository": REPO, "pr": pr, **pair, "builder": "builder session",
+             "local": {**pair, "verdict": "pass", "commands": ["python3 scripts/local_tests.py"],
+                       "receipt": f"local-green/{tree}: {len(receipt['files'])} test file(s) green on base "
+                                  f"{str(receipt.get('base'))[:12]}, ended {receipt.get('ended')}"},
+             "review": {**pair, "verdict": "approve", "reviewer": reviewer, "receipt": review}}
+    MERGE_PROOFS.mkdir(parents=True, exist_ok=True)
+    out = MERGE_PROOFS / f"{pr}-{head[:12]}.json"
+    out.write_text(json.dumps(proof, indent=2) + "\n")
+    print(f"deliver: proof of PR #{pr} composed: {out}")
+    return out
+
+
 def pr_times(pr: int) -> dict:
-    """The PR's first commit, its opening, its head branch and the end of its first `tests.yml` run."""
+    """The PR's first commit, its opening, its head branch and its merge commit."""
     info = json.loads(gh("pr", "view", str(pr), "--repo", REPO, "--json", "commits,createdAt,headRefName,mergeCommit"))
     first = min((c.get("authoredDate") or c.get("committedDate") for c in info["commits"]), default=None)
-    runs = json.loads(gh("run", "list", "--repo", REPO, "--workflow", "tests.yml", "--branch", info["headRefName"],
-                         "--limit", "50", "--json", "status,conclusion,createdAt,updatedAt"))
-    done = sorted((r for r in runs if r["status"] == "completed" and r["conclusion"] in ("success", "failure")),
-                  key=lambda r: r["createdAt"])
     return {"first_commit": first, "pr_opened": info["createdAt"], "branch": info["headRefName"],
-            "first_ci_result": done[0]["updatedAt"] if done else None,
-            "first_ci_conclusion": done[0]["conclusion"] if done else None, "ci_runs": len(done),
             "merge_commit": (info.get("mergeCommit") or {}).get("oid")}
 
 
@@ -206,8 +244,8 @@ def failures(text: str, limit: int = 20) -> list:
 def watch(run_id: int, log: dict, save) -> None:
     """THE RUN FOLLOWED JOB BY JOB TO ITS END: each job printed with its failures as soon as it is red, so the fix
     starts at once, and the run never cancelled, so one proof says every red part (Vincent, 2026-12-08: delivery speed
-    first; cancelled at its first red, 9193d13e hid browser (2) to (4), found by one more proof). Red at its end: the
-    jobs green, red and unfinished kept in the delivery log, and the chain stopped (RuntimeError)."""
+    first). Red at its end: the jobs green, red and unfinished kept in the delivery log, and the chain stopped
+    (RuntimeError)."""
     unread, said = 0, {}
     while True:
         time.sleep(POLL)
@@ -282,10 +320,28 @@ def prove(sha: str, log: dict, save) -> None:
     save()
 
 
+#: A FAILING TEST NAMED BY A JOB: its file
+FAILED_FILE = re.compile(r"(?:^(?:FAILED|ERROR) |\()(tests/[^\s:()]+\.py)")
+
+
+def delivery_test(path: str) -> bool:
+    """A test of the delivery's own tooling, which runs on the Mac and never on Mainnet: the harness rules, or the test of
+    a script at the top of `scripts/` (`tests/test_deliver.py` for `scripts/deliver.py`)."""
+    m = re.fullmatch(r"tests/test_(\w+)\.py", path)
+    return path == "tests/test_harness_rules.py" or bool(m and (Path(__file__).resolve().parent / f"{m.group(1)}.py").exists())
+
+
+def product_red(log: dict) -> bool:
+    """A RED THAT PUTS THE SERVED RELEASE BACK: a failing test of the product, or a red whose tests are not named (in
+    doubt, the release served before). Only a red made of the delivery's own tests leaves the new release served."""
+    named = [m.group(1) for lines in (log.get("proof_failures") or {}).values() for x in lines
+             for m in [FAILED_FILE.search(x)] if m]
+    return not named or not all(delivery_test(p) for p in named)
+
+
 def bundle(sha: str) -> Path:  # named oi-<sha>.bundle: uploaded into /root/ under that name
-    """A bundle from the newest commit READ SERVED here (`--served`, its delivery log) that `sha` contains — the machine
-    has it —, else from 200 commits back. Never a commit only proven (install of ff84a4a1, 2026-11-30: c70f1689, proven
-    and never installed, was the base; the machine lacked it)."""
+    """A bundle from the newest commit READ SERVED here (its delivery log) that `sha` contains — the machine has it —,
+    else from 200 commits back. Never a commit only proven (install of ff84a4a1, 2026-11-30)."""
     def served(p):
         try:
             return bool(json.loads(p.read_text()).get("served"))
@@ -302,35 +358,119 @@ def bundle(sha: str) -> Path:  # named oi-<sha>.bundle: uploaded into /root/ und
     return out
 
 
-def gestures(sha: str, packed: Path) -> str:
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S")
-    return "\n".join([
-        f"C={SSH}",
-        f"scp -q -F $C {PROOFS}/{sha}.json mnew:/etc/openinterests-mainnet/proofs/{sha}.json && "
-        f"scp -q -F $C {packed} mnew:/root/",
-        f'ssh -F $C mnew "git -C /root/openinterests fetch -q /root/oi-{sha}.bundle '
+def gestures(sha: str, packed: Path) -> list:
+    """The deposit of the record and the bundle, and the clone's fast-forward: each a command of its own."""
+    return [
+        f"scp -q -F {SSH} {PROOFS}/{sha}.json mnew:/etc/openinterests-mainnet/proofs/{sha}.json",
+        f"scp -q -F {SSH} {packed} mnew:/root/",
+        f'ssh -F {SSH} mnew "git -C /root/openinterests fetch -q /root/oi-{sha}.bundle '
         f'refs/heads/oi-deliver:refs/deploy/oi-deliver && git -C /root/openinterests merge --ff-only -q {sha} && '
-        f'git -C /root/openinterests rev-parse --short=8 HEAD"',
-        f'ssh -F $C mnew "systemd-run --unit=oi-swap-{stamp} --property=StandardOutput=file:/root/oi-swap-{stamp}.log '
-        f'--property=StandardError=file:/root/oi-swap-{stamp}.log bash /root/openinterests/deploy/mainnet-swap.sh {sha}"',
-        f"# then: its log read to DONE or STOP (/root/oi-swap-{stamp}.log; the swap checks the GO itself — the secrets "
-        f"of /etc/openinterests-mainnet are never read from here); Mainnet's state and its incidents, in its own register "
-        f"(a bare incident check reads Testnet's): "
-        f'ssh -F $C mnew "bash /root/openinterests/deploy/mainnet-env.sh inspect"'
-        f"; the served pages read — `python3 scripts/deliver.py --served {sha}` times the end"])
+        f'git -C /root/openinterests rev-parse --short=8 HEAD"']
+
+
+def swap_command(sha: str, stamp: str) -> str:
+    return (f'ssh -F {SSH} mnew "systemd-run --unit=oi-swap-{stamp} '
+            f'--property=StandardOutput=file:/root/oi-swap-{stamp}.log '
+            f'--property=StandardError=file:/root/oi-swap-{stamp}.log bash /root/openinterests/deploy/mainnet-swap.sh {sha}"')
+
+
+def swap_reading(stamp: str) -> str:
+    return (f"ssh -F {SSH} mnew \"systemctl is-active oi-swap-{stamp}; grep -E '^DONE|^STOP' "
+            f"/root/oi-swap-{stamp}.log | tail -n 1\"")
+
+
+INSPECT = f'ssh -F {SSH} mnew "bash /root/openinterests/deploy/mainnet-env.sh inspect"'
+
+
+def mainnet(command: str, timeout: int = 300) -> str:
+    """ONE MAINNET COMMAND, JUDGED FIRST BY THE GUARD IN THIS PROCESS (`mainnet_guard.reason`, the Bash hook's own
+    classifier): a command it would ask Vincent for is never run (`Held`); any other runs, visibly, and a failure stops
+    the chain."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import mainnet_guard
+    try:
+        said = mainnet_guard.reason(command)
+    except Exception as exc:                            # noqa: BLE001 — fails closed, as the hook does
+        said = f"the Mainnet guard could not judge this command ({type(exc).__name__})"
+    if said:
+        raise Held(f"the Mainnet guard asks Vincent for `{command}`: {said} — not run")
+    print(f"deliver: $ {command}", flush=True)
+    got = subprocess.run(["bash", "-c", command], capture_output=True, text=True, timeout=timeout)
+    if got.returncode:
+        raise RuntimeError(f"`{command}` failed ({got.returncode}): {(got.stderr or got.stdout).strip()[-400:]}")
+    return got.stdout
+
+
+def swap(sha: str) -> None:
+    """THE SWAP, DETACHED ON THE MACHINE (a dropped session never stops it half-way), its log read until DONE or STOP."""
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S")
+    mainnet(swap_command(sha, stamp))
+    reading, ended = swap_reading(stamp), time.time() + SWAP_LIMIT
+    while time.time() < ended:
+        time.sleep(SWAP_POLL)
+        try:
+            said = mainnet(reading)
+        except RuntimeError as exc:                     # grep finds no line yet, or the unit is gone: read the text
+            said = str(exc)
+        if "DONE" in said:
+            return
+        if "STOP" in said or not re.search(r"\b(active|activating)\b", said):
+            raise RuntimeError(f"the swap to {sha[:8]} ended without DONE: read /root/oi-swap-{stamp}.log ({said.strip()})")
+    raise RuntimeError(f"the swap to {sha[:8]} is not DONE after {SWAP_LIMIT // 60} min: read /root/oi-swap-{stamp}.log")
+
+
+def mark_served(sha: str, log: dict, save) -> None:
+    log["served"] = now()
+    save()
+
+
+def install(sha: str, packed: Path, log: dict, save) -> None:
+    """The record and the bundle deposited, the clone fast-forwarded, the swap read to DONE, Mainnet inspected."""
+    for command in gestures(sha, packed):
+        mainnet(command)
+    log["install_started"] = now()
+    save()
+    swap(sha)
+    print(mainnet(INSPECT).strip()[-1500:])
+    log["installed"] = now()
+    mark_served(sha, log, save)
+    print(f"deliver: {sha[:8]} served on Mainnet (swap DONE, inspect read)")
+
+
+def rollback(previous: str, sha: str, log: dict, save) -> None:
+    """THE SERVED RELEASE PUT BACK after a red product test of the fast lane: the release served before, kept on the
+    machine and marked « served here », swapped in; this delivery's log loses its mark, the previous one gets it again."""
+    swap(previous)
+    log.pop("served", None)
+    log["rolled_back"] = now()
+    save()
+    prev = LOGS / f"{previous}.json"
+    try:
+        old = json.loads(prev.read_text())
+    except (OSError, ValueError):
+        old = {"commit": previous}
+    old["served"] = now()
+    prev.write_text(json.dumps(old, indent=2, sort_keys=True) + "\n")
+    print(f"deliver: {previous[:8]} served again; {sha[:8]} rolled back")
+
+
+def _option(argv: list, name: str):
+    """The value of `name` in `argv`, removed from it; None when absent."""
+    if name not in argv:
+        return None
+    i = argv.index(name)
+    value = argv[i + 1] if i + 1 < len(argv) else ""
+    del argv[i:i + 2]
+    return value
 
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     LOGS.mkdir(parents=True, exist_ok=True)
-    given = None
-    if "--served-commit" in argv:
-        i = argv.index("--served-commit")
-        given = argv[i + 1] if i + 1 < len(argv) else ""
-        del argv[i:i + 2]
-        if not SHA.match(given):
-            print("deliver: --served-commit takes a full commit SHA")
-            return 2
+    given = _option(argv, "--served-commit")
+    if given is not None and not SHA.match(given):
+        print("deliver: --served-commit takes a full commit SHA")
+        return 2
     if argv[:1] == ["--served"] and len(argv) == 2:
         f = LOGS / f"{argv[1]}.json"
         log = json.loads(f.read_text())
@@ -348,6 +488,17 @@ def main(argv=None) -> int:
             return 2
     elif argv and argv[0].isdigit():
         pr, log = int(argv[0]), {"started": now(), "pr": int(argv[0])}
+        review, reviewer = _option(argv, "--review"), _option(argv, "--reviewer")
+        if "--proof" not in argv:
+            if not (review or "").strip():
+                print("deliver: the review's receipt is required (`--review \"<reviewer, head, outcome>\"`), or `--proof`")
+                return 2
+            try:
+                argv += ["--proof", str(compose_proof(pr, review.strip(), (reviewer or "").strip()
+                                                      or "relecteur (Opus, fresh context)"))]
+            except (RuntimeError, subprocess.CalledProcessError) as exc:
+                print(f"deliver: the proof is not composed — {exc}")
+                return 1
         merged = subprocess.run(["bash", str(ROOT / "scripts" / "merge_when_green.sh"), *argv])
         if merged.returncode:
             print(f"deliver: PR #{pr} not merged — the chain stops (merge_when_green.sh said why)")
@@ -369,22 +520,41 @@ def main(argv=None) -> int:
     try:
         subprocess.run(["git", "-C", str(ROOT), "fetch", "-q", "origin", "main"], check=True)
         served = served_commit(given)
-        outside, why = needs_full(served, sha)
-        log["served_from"], log["outside_local_list"] = served, outside
+        hits, why = needs_full(served, sha)
+        log["served_from"], log["capital_paths"] = served, hits
         print(f"deliver: {why}")
-        if outside == []:
-            log["path"] = "local"
+        if hits == []:
+            #: THE FAST LANE: installed on its local record, the full proof after, the served release put back on red
+            log["path"] = "fast"
             record_local(sha, served, log, save)
+            install(sha, bundle(sha), log, save)
+            print("deliver: the full proof (browser-nightly.yml) runs now, after the installation")
+            try:
+                prove(sha, log, save)
+            except RuntimeError as exc:
+                if not product_red(log):
+                    print(f"deliver: {exc}\ndeliver: red on the delivery's own tests only: {sha[:8]} stays served; "
+                          "fix them in a new commit")
+                    return 1
+                print(f"deliver: {exc}\ndeliver: red on a product test: the release served before, {served[:8]}, is "
+                      "put back")
+                rollback(served, sha, log, save)
+                return 1
         else:
-            log["path"] = "full"
-            print("deliver: the full proof (browser-nightly.yml) is required: dispatched now")
+            #: THE CAPITAL LANE: the full proof green before anything is installed
+            log["path"] = "capital"
+            print("deliver: the full proof (browser-nightly.yml) is required before Mainnet: dispatched now")
             prove(sha, log, save)
-        packed = bundle(sha)
-    except (RuntimeError, subprocess.CalledProcessError) as exc:
+            install(sha, bundle(sha), log, save)
+    except Held as exc:
+        log["held"] = str(exc)
+        save()
+        print(f"deliver: stopped, nothing more run — {exc}")
+        return 1
+    except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         print(f"deliver: stopped — {exc}")
         return 1
-    print(f"deliver: {sha[:8]} proven and recorded; timings in {path}\nThe Mainnet gestures, each run visibly:\n")
-    print(gestures(sha, packed))
+    print(f"deliver: {sha[:8]} delivered; timings in {path}")
     return 0
 
 
