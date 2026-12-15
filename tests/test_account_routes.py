@@ -520,9 +520,6 @@ def test_a_visitor_reads_the_chart_s_key_levels_and_nothing_else_of_the_proposed
     assert _call(s.port, POST, "/api/strategies/key-levels", body=asked) == (200, '{"ok": true}')
     assert s.assisted == [{"coin": "xyz:DRAM", "key_levels": 1}]
     assert _call(s.port, POST, "/api/strategies/assisted", body=asked)[0] == 401
-    #: A DEX THE PRODUCT DOES NOT READ, nothing asked of the market (security review of daaf6d09)
-    status, text = _call(s.port, POST, "/api/strategies/key-levels", body={"coin": "nodex:BTC"})
-    assert (status, json.loads(text)) == (200, {"key_levels": [], "unknown": "not listed"})
     assert s.assisted == [{"coin": "xyz:DRAM", "key_levels": 1}]
 
 

@@ -177,7 +177,11 @@ def test_a_builder_s_market_is_listed_on_its_own_dex_its_key_levels_and_its_tick
 
     def info(body):
         asked.append(dict(body))
+        if body["type"] == "perpDexs":
+            return [None, {"name": "xyz"}, {"name": "km"}]
         if body["type"] == "metaAndAssetCtxs":
+            if str(body.get("dex")).startswith("nodex"):
+                raise AssertionError(f"{body['dex']}'s market read")
             if body.get("dex") == "xyz":
                 return [{"universe": [{"name": "xyz:MSTR", "szDecimals": 3}]}, [{"midPx": "69.7"}]]
             return LISTED
@@ -195,6 +199,11 @@ def test_a_builder_s_market_is_listed_on_its_own_dex_its_key_levels_and_its_tick
     #: Hyperliquid's own markets still asked of its own dex, the two listings never mixed
     assert {x["name"] for x in ask({"coin": "AVAX", "key_levels": 1})["key_levels"]} >= {"PDH", "PDL"}
     assert ask({"coin": "xyz:AVAX", "key_levels": 1}) == {"key_levels": [], "unknown": "not listed"}
+    #: A DEX HYPERLIQUID DOES NOT LIST, its market never read, nor kept (security review of daaf6d09: the route open to
+    #: visitors); the dexes read once for both
+    assert ask({"coin": "nodex:BTC", "key_levels": 1}) == {"key_levels": [], "unknown": "not listed"}
+    assert ask({"coin": "nodex2:BTC", "key_levels": 1}) == {"key_levels": [], "unknown": "not listed"}
+    assert [x for x in asked if x["type"] == "perpDexs"] == [{"type": "perpDexs"}]
 
 
 def test_key_levels_of_a_coin_the_market_does_not_list_read_no_candle(tmp_path, sdk_types):

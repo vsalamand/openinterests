@@ -864,13 +864,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
                     return self._send(200, assisted(body))
                 #: THE CHART'S KEY LEVELS (`MARKET_PATHS`): its market alone asked, nothing else of the body read
                 if path == "/api/strategies/key-levels" and assisted is not None:
-                    #: ON THE PRODUCT'S DEXES ONLY (security review of daaf6d09: a visitor naming any dex had each read
-                    #: of the market and kept it): another answered as unlisted, nothing read
-                    from openinterests.app.trades import DEXES
-                    coin = str(body.get("coin") or "")
-                    if (coin.split(":")[0] if ":" in coin else "") not in DEXES:
-                        return self._send(200, {"key_levels": [], "unknown": "not listed"})
-                    return self._send(200, assisted({"coin": coin, "key_levels": 1}))
+                    return self._send(200, assisted({"coin": body.get("coin"), "key_levels": 1}))
                 #: THE PICKER'S « MARKETS NOW » (lot 4): read only, nothing written
                 if path == "/api/strategies/counts":
                     return self._send(200, editor.counts(body))

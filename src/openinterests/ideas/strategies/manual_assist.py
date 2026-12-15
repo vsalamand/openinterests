@@ -208,6 +208,17 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             seen = (clock(), post({"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}))
             cache[mk] = seen
             return seen
+        def dexes():
+            """The builders' dexes Hyperliquid lists, kept `KEEP_S`."""
+            seen = cache.get("dexes")
+            if seen is not None and clock() - seen[0] <= KEEP_S:
+                return seen[1]
+            if pacer is not None:
+                pacer.spend(cd.BASE_WEIGHT)
+            named = frozenset(d["name"] for d in post({"type": "perpDexs"}) or ()
+                              if isinstance(d, dict) and isinstance(d.get("name"), str))
+            cache["dexes"] = (clock(), named)
+            return named
         def lists(seen):
             try:
                 return any(a.get("name") == coin for a in seen[1][0]["universe"])
@@ -218,6 +229,17 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             #: shared read budget spent on a name the market does not list)
             if not coin or len(coin) > 32 or not coin.isprintable() or " " in coin:
                 return {"key_levels": [], "unknown": "not listed"}
+            #: A DEX HYPERLIQUID LISTS (`perpDexs`, read once an hour), before its market is read (security review of
+            #: daaf6d09: the route open to visitors, any name made a dex had its market read and kept)
+            if dex:
+                try:
+                    named = once("dexes", dexes)
+                except cd.Deferred as later:
+                    return {"wait": later.seconds}
+                except Exception as exc:                    # noqa: BLE001 — not read: said, never guessed
+                    return {"key_levels": [], "unknown": f"market not read ({type(exc).__name__})"}
+                if dex not in named:
+                    return {"key_levels": [], "unknown": "not listed"}
             seen = cache.get(mk)
             if seen is None or clock() - seen[0] > KEEP_S or lists(seen) is False:
                 try:
