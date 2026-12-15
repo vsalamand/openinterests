@@ -149,7 +149,7 @@ def proposed_prices(root, port: int) -> int:
             self._send(502, {"say": "The strategy editor is not running."})
 
         def do_POST(self):
-            if self.path.split("?")[0] != "/api/strategies/assisted":
+            if self.path.split("?")[0] not in ("/api/strategies/assisted", "/api/strategies/key-levels"):
                 return self.do_GET()
             return super().do_POST()
     server = ThreadingHTTPServer(("127.0.0.1", port), Assisted)
