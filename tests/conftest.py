@@ -200,7 +200,7 @@ def quarantined(path: Path = QUARANTINE, today=None) -> list:
 #: list names or a guardrail script, or names one in a string (`_load("deliver.py")`), read from its syntax tree.
 #: Direct imports only (Vincent, 2026-12-15, on the scope of the fast lane: « Non, je préfère que ça couvre plus de
 #: choses, l'avoir rapide. J'accepte le risque. »)
-NEVER_QUARANTINED = {"tests/test_harness_rules.py"}
+NEVER_QUARANTINED = {"test_harness_rules.py"}       # by file name: a path here reads as a file the mutation tree must carry
 ROOT_DIR = Path(__file__).resolve().parents[1]
 CAPITAL_LIST = ROOT_DIR / "deploy" / "capital-paths.txt"
 
@@ -260,7 +260,7 @@ def never_quarantined(held, capital: Path = CAPITAL_LIST, root: Path = ROOT_DIR)
                     files = _imported_files(source, path)
                 except (SyntaxError, ValueError):
                     files = None
-                seen[path] = (path in NEVER_QUARANTINED or files is None
+                seen[path] = (Path(path).name in NEVER_QUARANTINED or files is None
                               or any(f in gate or _in_list(f, listed) for f in files))
         if seen[path]:
             out.add(node)
