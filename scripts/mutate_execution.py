@@ -446,7 +446,9 @@ CARRIED = list(dict.fromkeys(CARRIED + ["tests/conftest.py"] + _files_under("src
                              # campaign stopped on the replay, 2026-11-24)
                              + _files_under("docs/strategies/configs")
                              + ["docs/machine/DRIVER.json", "scripts/capture_screens.py", "scripts/deploy_testnet.sh",
-                                "scripts/markets_ws_replay.py"]))
+                                "scripts/markets_ws_replay.py",
+                                # tests/conftest.py names it among the tests never quarantined (#1723)
+                                "tests/test_harness_rules.py"]))
 
 E = f"{MODULE}/execution.py"
 T = f"{MODULE}/hl_transport.py"
