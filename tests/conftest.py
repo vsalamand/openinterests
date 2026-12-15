@@ -196,28 +196,53 @@ def quarantined(path: Path = QUARANTINE, today=None) -> list:
 
 
 #: NEVER IN QUARANTINE (review 1 of the circuit, 2026-12-15: the former rule matched a test's path against the capital
-#: list's src/ lines, and never fired): the harness rules, and a test file that imports a capital module or a guardrail
-#: script, or names one in a string (`_load("deliver.py")`), read from its syntax tree
+#: list's src/ lines, and never fired): the harness rules, and a test file that DIRECTLY imports a module the capital
+#: list names or a guardrail script, or names one in a string (`_load("deliver.py")`), read from its syntax tree.
+#: Direct imports only (Vincent, 2026-12-15, on the scope of the fast lane: « Non, je préfère que ça couvre plus de
+#: choses, l'avoir rapide. J'accepte le risque. »)
 NEVER_QUARANTINED = {"tests/test_harness_rules.py"}
 ROOT_DIR = Path(__file__).resolve().parents[1]
 CAPITAL_LIST = ROOT_DIR / "deploy" / "capital-paths.txt"
 
 
-def _script(name: str):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(f"_quarantine_{name}", ROOT_DIR / "scripts" / f"{name}.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+def _in_list(path: str, listed: list) -> bool:
+    """The rule of `inside_list` in deploy/mainnet-env.sh: a line ending in `/` a folder, `*` crossing `/`."""
+    import fnmatch
+    return any(fnmatch.fnmatchcase(path, e + "*" if e.endswith("/") else e) for e in listed)
+
+
+def _imported_files(source: str, path: str) -> set:
+    """The repository files a test imports directly (`openinterests.x.y` under src/, a bare module under scripts/), or
+    names in a string ending in `.py` or `.sh`. Raises SyntaxError."""
+    import ast
+    names, out = set(), set()
+    for node in ast.walk(ast.parse(source, filename=path)):
+        if isinstance(node, ast.Import):
+            names |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            names |= {node.module} | {f"{node.module}.{a.name}" for a in node.names if a.name != "*"}
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith((".py", ".sh")) \
+                and "\n" not in node.value and len(node.value) < 200:
+            out |= {node.value, f"scripts/{node.value}"}
+    for m in names:
+        rel = m.replace(".", "/")
+        out |= ({f"src/{rel}.py", f"src/{rel}/__init__.py"} if m.split(".")[0] == "openinterests"
+                else {f"{rel}.py", f"scripts/{rel}.py"})
+    return out
 
 
 def never_quarantined(held, capital: Path = CAPITAL_LIST, root: Path = ROOT_DIR) -> set:
-    """The node ids of `held` whose file may never leave a run. The list or the rule unread: every one."""
+    """The node ids of `held` whose file may never leave a run. The list or the guardrails unread: every one; a test
+    file that does not parse: held too."""
+    import importlib.util
     try:
-        #: THE NAMES IN PIECES: written whole, the CI selection would tie each script to every test (ci_select's needles)
-        rule = _script("capital_" + "imports")
-        listed = rule.entries(capital.read_text(encoding="utf-8"))
-        gate = set(_script("pr_" + "says").GATE)
+        listed = [x.strip() for x in capital.read_text(encoding="utf-8").splitlines()
+                  if x.strip() and not x.strip().startswith("#")]
+        #: THE NAME IN PIECES: written whole, the CI selection would tie the script to every test (ci_select's needles)
+        spec = importlib.util.spec_from_file_location("_quarantine_gate", ROOT_DIR / "scripts" / ("pr_" + "says.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        gate = set(mod.GATE)
     except Exception:                                   # noqa: BLE001 — fails closed
         return set(held)
     if not listed:
@@ -231,9 +256,12 @@ def never_quarantined(held, capital: Path = CAPITAL_LIST, root: Path = ROOT_DIR)
             except OSError:
                 seen[path] = False                      # no such file: nothing of it runs, nothing to hold
             else:
-                named = {f for f in rule.named_files(source) if f in gate or rule.in_capital(f, listed)}
-                seen[path] = (path in NEVER_QUARANTINED or bool(named)
-                              or bool(rule.capital_of(source, path, listed, also=frozenset(gate))))
+                try:
+                    files = _imported_files(source, path)
+                except (SyntaxError, ValueError):
+                    files = None
+                seen[path] = (path in NEVER_QUARANTINED or files is None
+                              or any(f in gate or _in_list(f, listed) for f in files))
         if seen[path]:
             out.add(node)
     return out

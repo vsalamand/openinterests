@@ -21,7 +21,8 @@ def _load(file):
 def _all_gestures(deliver, sha):
     stamp = "20261215T120000"
     return deliver.gestures(sha, Path.home() / ".cache" / "openinterests" / f"oi-{sha}.bundle") + [
-        deliver.swap_command(sha, stamp), deliver.swap_reading(stamp), deliver.INSPECT]
+        deliver.swap_command(sha, stamp), deliver.swap_command(sha, stamp, rollback=True), deliver.swap_reading(stamp),
+        deliver.INSPECT]
 
 
 def test_every_mainnet_gesture_deliver_runs_passes_the_guard_without_a_click(monkeypatch, tmp_path):
@@ -29,7 +30,7 @@ def test_every_mainnet_gesture_deliver_runs_passes_the_guard_without_a_click(mon
     sha = "3131a32c344beb3533700d0f80df910d428ee832"
     monkeypatch.setattr(guard, "on_main", lambda s: s == sha)
     commands = _all_gestures(deliver, sha)
-    assert len(commands) == 6
+    assert len(commands) == 7 and commands[4].endswith(f"mainnet-swap.sh {sha} --rollback\"")
     for c in commands:
         assert guard.reason(c) is None, c
 
@@ -327,13 +328,13 @@ def test_the_rollback_swaps_the_previous_release_and_moves_the_served_mark(tmp_p
     deliver = _load("deliver.py")
     monkeypatch.setattr(deliver, "LOGS", tmp_path)
     swapped = []
-    monkeypatch.setattr(deliver, "swap", swapped.append)
+    monkeypatch.setattr(deliver, "swap", lambda sha, rollback=False: swapped.append((sha, rollback)))
     prev, bad = "1" * 40, "2" * 40
     (tmp_path / f"{prev}.json").write_text(json.dumps({"commit": prev, "served": "2026-12-14T00:00:00Z"}))
     log = {"served": "2026-12-15T10:00:00Z"}
     (tmp_path / f"{bad}.json").write_text(json.dumps({"commit": bad, **log}))
     deliver.rollback(prev, bad, log, lambda: (tmp_path / f"{bad}.json").write_text(json.dumps({"commit": bad, **log})))
-    assert swapped == [prev] and "served" not in log and log["rolled_back"]
+    assert swapped == [(prev, True)] and "served" not in log and log["rolled_back"]
     assert deliver.served_commit() == prev
 
 
@@ -673,7 +674,7 @@ def test_a_failed_rollback_stays_pending_and_is_tried_again(tmp_path, monkeypatc
     prev, bad = "1" * 40, "2" * 40
     assert deliver.hold(bad, prev, "fast")
 
-    def down(sha):
+    def down(sha, rollback=False):
         raise RuntimeError("the swap to 11111111 ended without DONE")
     monkeypatch.setattr(deliver, "swap", down)
     log = {"served": "2026-12-15T10:00:00Z"}
@@ -687,7 +688,7 @@ def test_a_failed_rollback_stays_pending_and_is_tried_again(tmp_path, monkeypatc
     import daily_digest
     assert daily_digest.pending(tmp_path / "PENDING.json").startswith("ROLLBACK FAILED: 22222222")
     swapped = []
-    monkeypatch.setattr(deliver, "swap", swapped.append)
+    monkeypatch.setattr(deliver, "swap", lambda sha, rollback=False: swapped.append(sha))
     (tmp_path / f"{bad}.json").write_text(json.dumps({"commit": bad, **log}))
     assert deliver.main(["--resume"]) == 1 and swapped == [prev] and deliver.pending() is None
     assert deliver.served_commit() == prev
@@ -699,7 +700,7 @@ def test_after_a_rollback_the_next_delivery_takes_the_capital_lane_until_a_full_
     deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
     stamp(docs)
     monkeypatch.setattr(deliver, "rollback", deliver.real_rollback)
-    monkeypatch.setattr(deliver, "swap", lambda sha: deliver.steps.append(("swap", sha)))
+    monkeypatch.setattr(deliver, "swap", lambda sha, rollback=False: deliver.steps.append(("swap", sha, rollback)))
 
     def red(sha, log, save):
         log.update(_red({"fast (1)": "failure"}, {"fast (1)": {"failed": ["FAILED tests/test_web.py::test_a"],
@@ -707,7 +708,7 @@ def test_after_a_rollback_the_next_delivery_takes_the_capital_lane_until_a_full_
         raise RuntimeError("not proven: run 1 red")
     monkeypatch.setattr(deliver, "prove", red)
     assert deliver.main(["--sha", docs, "--served-commit", served]) == 1
-    assert deliver.steps == [("install", docs), ("swap", served)] and deliver.pending() is None
+    assert deliver.steps == [("install", docs), ("swap", served, True)] and deliver.pending() is None
     assert deliver.served_commit() == served
     after = _beside(deliver, docs, "README.md", "# again")
     stamp(after)
@@ -731,16 +732,13 @@ def test_a_green_proof_clears_the_rolled_back_mark(tmp_path, monkeypatch):
     assert deliver.rolled_back() is None
 
 
-def test_a_file_of_src_that_imports_the_capital_takes_the_capital_lane(tmp_path, monkeypatch):
-    """Finding 8: 56 files of src/ import orders/, execution/ or account/; their own path is listed nowhere."""
+def test_only_the_listed_paths_take_the_capital_lane_a_file_that_imports_the_capital_is_fast(tmp_path, monkeypatch):
+    """Vincent, 2026-12-15, on review 1's finding 8 (56 files of src/ import orders/, execution/ or account/): « Non, je
+    préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. » The capital lane is the paths
+    deploy/capital-paths.txt lists, a file added under src/, and the delivery after a rollback: nothing read from the
+    imports."""
     deliver, (served, docs, orders, new), proved, stamp = _chain(tmp_path, monkeypatch)
     caller = _beside(deliver, new, "src/openinterests/newdir/x.py", "from openinterests.orders import place\n")
-    hits, why = deliver.needs_full(new, caller)
-    assert len(hits) == 1 and hits[0].startswith("src/openinterests/newdir/x.py imports ") and "orders/place.py" in hits[0]
-    assert "import the capital" in why
-    relative = _beside(deliver, caller, "src/openinterests/newdir/x.py", "from ..account import keys\n")
-    assert "src/openinterests/account/keys.py" in deliver.needs_full(caller, relative)[0][0]
-    plain = _beside(deliver, relative, "src/openinterests/newdir/x.py", "from openinterests.market import chart\n")
-    assert deliver.needs_full(relative, plain)[0] == []
-    broken = _beside(deliver, plain, "src/openinterests/newdir/x.py", "def (:\n")
-    assert deliver.needs_full(plain, broken)[0] == ["src/openinterests/newdir/x.py imports src/openinterests/newdir/x.py"]
+    assert deliver.needs_full(new, caller)[0] == []
+    listed = _beside(deliver, caller, "src/openinterests/orders/place.py", "# changed\n")
+    assert deliver.needs_full(caller, listed)[0] == ["src/openinterests/orders/place.py"]

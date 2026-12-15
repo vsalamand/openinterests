@@ -713,10 +713,7 @@ case "$*" in
              cd "$FAKE_TREE" && tar -c -f "$out" . ;;
   *rev-parse*) [ -n "$FAKE_TREE_OF" ] && echo "$FAKE_TREE_OF" ;;
   *merge-base*) exit "${FAKE_NOT_DESCENDANT:-0}" ;;
-  *" show "*:deploy/capital-paths.txt) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/capital-paths.txt" ;;
-  *" show "*:scripts/capital_imports.py) [ -z "$FAKE_NO_RULE" ] && cat "$FAKE_TREE/scripts/capital_imports.py" ;;
-  *" show "*) for a in "$@"; do last="$a"; done; cat "$FAKE_TREE/${last#*:}" ;;
-  *"--diff-filter=d"*) printf '%b' "${FAKE_DIFF:-}" | grep '^src/' || true ;;
+  *" show "*) [ -z "$FAKE_NO_LIST" ] && cat "$FAKE_TREE/deploy/capital-paths.txt" ;;
   *"--diff-filter=A"*) printf '%b' "${FAKE_ADDED:-}" ;;
   *" diff "*) printf '%b' "${FAKE_DIFF:-}" ;;
 esac
@@ -1767,7 +1764,7 @@ def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares
     _served_a(box)
     _local_record(box.path / "metc", SHA2)
     done = box.run("replace", SHA2, FAKE_TREE_OF=TREE2,
-                   FAKE_DIFF="src/openinterests/app/home_page.py\\n"
+                   FAKE_DIFF="src/openinterests/app/home_page.py\\nsrc/openinterests/app/web.py\\n"
                              "scripts/daily_digest.py\\ndocs/PILOTAGE.md\\ntests/test_x.py\\n")
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"ok       proof: local record of {SHA2[:8]}, tree {TREE2[:12]}" in done.stdout
@@ -1789,12 +1786,6 @@ def test_replace_accepts_a_local_record_whose_tree_matches_and_whose_diff_spares
      "adds files under src/ (src/openinterests/new/x.py"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/app/web_decide.py\\nsrc/openinterests/new/x.py\\n"},
      "(src/openinterests/app/web_decide.py"),
-    #: REVIEW 1 OF THE CIRCUIT (2026-12-15): a file of src/ that imports the capital (web.py imports execution/), read
-    #: by the served commit's scripts/capital_imports.py; that rule absent, the full proof
-    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/app/home_page.py\\nsrc/openinterests/app/web.py\\n"},
-     "changes files that import the capital (src/openinterests/app/web.py imports src/openinterests/execution/"),
-    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_RULE": "1"}, "has no scripts/capital_imports.py"),
-    ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "src/openinterests/app/gone_away.py\\n"}, "imports of the capital are unread"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NO_LIST": "1"}, "lists no capital path"),
     ({"FAKE_TREE_OF": TREE2, "FAKE_DIFF": "docs/x.md\\n", "FAKE_NOT_DESCENDANT": "1"}, "does not descend from the served"),
 ])
@@ -1806,6 +1797,26 @@ def test_replace_refuses_a_local_record_whose_tree_differs_or_whose_diff_touches
     assert done.returncode == 1 and "no proof" in done.stderr and why in done.stderr, done.stdout + done.stderr
     assert "full proof" in done.stderr
     assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))] and _units_state(box) == before
+
+
+def test_after_a_rollback_no_local_record_holds_until_a_full_proof_is_green_on_the_release_served(box):
+    """Review 1 of the lighter circuit (2026-12-15): the rollback's swap (`mainnet-swap.sh <sha> --rollback`) writes
+    `rolled-back <the release undone>` first; `local_holds` refuses while the mark exists; `check` removes it only when
+    the release served has its full proof recorded — never on a local record."""
+    _served_a(box)
+    done = box.run("rolled-back", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    mark = box.path / "backups" / "rolled-back"
+    assert mark.read_text().startswith(f"sha={SHA2}\nat=")
+    _local_record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_TREE_OF=TREE2, FAKE_DIFF="docs/x.md\n")
+    assert done.returncode == 1 and "a fast delivery was rolled back here" in done.stderr, done.stdout + done.stderr
+    #: CHECK ON A RELEASE SERVED WITHOUT ITS FULL PROOF (A's record removed): THE MARK STAYS
+    assert box.run("check").returncode == 0 and mark.exists()
+    #: A FULL PROOF RECORDED FOR THE RELEASE SERVED: THE NEXT CHECK REMOVES IT
+    _record(box.path / "metc", SHA)
+    assert box.run("check").returncode == 0 and not mark.exists()
+    assert box.run("rolled-back", "abc").returncode == 1
 
 
 def test_a_local_record_without_a_release_served_is_refused(box):

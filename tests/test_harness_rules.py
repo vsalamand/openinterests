@@ -591,7 +591,7 @@ def test_each_capital_line_names_something_tracked_and_the_capital_is_covered():
                  "pyproject.toml", "uv.lock", "deploy/requirements.txt", "deploy/probe-requirements.txt",
                  "docs/strategies/configs/1-long-breakout-after-consolidation.json", "scripts/deliver.py",
                  "tests/conftest.py", "conftest.py", "tests/sub/conftest.py",
-                 ".github/workflows/browser-nightly.yml", "scripts/proof_coverage.py", "scripts/capital_imports.py"):
+                 ".github/workflows/browser-nightly.yml", "scripts/proof_coverage.py"):
         assert _in_capital(path, entries), path
     for path in ("scripts/local_tests.py", "scripts/merge_guard.py", ".claude/settings.json",
                  "src/openinterests/app/home_page.py", "src/openinterests/market/chart_indicators.py",
@@ -653,9 +653,10 @@ def test_a_capital_test_or_the_harness_rules_is_never_quarantined(tmp_path, monk
     (tests / "test_env.py").write_text("SCRIPT = 'deploy/mainnet-env.sh'\n")
     (tests / "test_web.py").write_text("from openinterests.market import chart\nfrom tests.test_x import helper\n")
     held = {f"tests/{n}.py::test_a" for n in ("test_capital_orders", "test_account_view", "test_relative", "test_gate",
-                                              "test_loaded", "test_env", "test_web")} | {
+                                              "test_loaded", "test_env", "test_web", "test_broken")} | {
         "tests/test_harness_rules.py::test_x", "tests/test_gone.py::test_y"}
     (tests / "test_harness_rules.py").write_text("")
+    (tests / "test_broken.py").write_text("def (:\n")              # unread: held
     never = conftest.never_quarantined(held, root=tmp_path)
     assert never == held - {"tests/test_web.py::test_a", "tests/test_gone.py::test_y"}
     #: THE LIST UNREAD: EVERY ONE
@@ -683,14 +684,14 @@ def test_a_quarantine_line_expires_after_14_days_and_one_without_a_date_is_playe
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
-    assert {"tests/conftest.py", "scripts/deliver.py", "scripts/capital_imports.py"} <= pr_says.GATE
+    assert {"tests/conftest.py", "scripts/deliver.py"} <= pr_says.GATE
     assert "tests/quarantine.txt" not in pr_says.GATE
 
 
 def test_deliver_chooses_the_lane_by_the_capital_paths_and_runs_mainnet_under_the_guard():
     deliver = (ROOT / "scripts" / "deliver.py").read_text(encoding="utf-8")
     assert "hits, why = needs_full(served, sha)" in deliver and 'lane = "fast" if hits == [] else "capital"' in deliver
-    assert 'capital_imports.callers(str(ROOT), served, sha)' in deliver and "if not hold(sha, served, lane):" in deliver
+    assert "if not hold(sha, served, lane):" in deliver and "swap(previous, rollback=True)" in deliver
     assert 'CAPITAL_LIST = "deploy/capital-paths.txt"' in deliver and "record_local(sha, served, log, save)" in deliver
     assert "rollback(served, sha, log, save)" in deliver and "said = mainnet_guard.reason(command)" in deliver
     assert '"merge-base", "--is-ancestor", sha,' in deliver and 'receipt["files"]' in deliver

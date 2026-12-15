@@ -123,6 +123,10 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]
 #: THE PROOFS' RECORDS (the operator's, root's) AND THE MARKS « SERVED HERE » (written by `check` only)
 PROOFS="$METC/proofs"
 SERVED="$BACKUP/served"
+#: A FAST DELIVERY ROLLED BACK HERE (review 1 of the lighter circuit, 2026-12-15): written by `rolled-back` before the
+#: rollback's swap (`deploy/mainnet-swap.sh <sha> --rollback`); while it exists no local record holds (`local_holds`);
+#: `check` removes it once the release served has a full proof recorded
+ROLLED_BACK="$BACKUP/rolled-back"
 #: THE SSH KEYS ACCEPTED HERE, PINNED (scripts/machine/ssh_keys.py)
 SSH_PIN="$METC/ssh-keys.pin"
 
@@ -458,11 +462,14 @@ inside_list() {  # inside_list <list> <changed paths>: each changed path a line 
 #: `scripts/deliver.py` writes it for a merge commit of main whose tree carries the local receipt. It holds only if this
 #: clone reads the same tree for the commit, if the commit descends from the commit served here (before.txt's sha=), AND
 #: if no path of the diff between them is a capital path, as the SERVED commit lists them, nor a file added under src/,
-#: nor a file of src/ that imports a capital module (the served commit's scripts/capital_imports.py); otherwise the full
-#: proof is
+#: and if no fast delivery was rolled back here since the last full proof (`rolled-back`); otherwise the full proof is
 #: required. The full proof of a commit installed this way runs after; a red product test puts the served one back.
 local_holds() {  # local_holds <sha> <tree>
   local sha=$1 tree=$2 got served list changed added hit
+  if [ -e "$ROLLED_BACK" ]; then
+    PROOF_WHY="a local record, but a fast delivery was rolled back here ($(tr '\n' ' ' < "$ROLLED_BACK" 2>/dev/null)): a full proof (browser-nightly.yml) is required until one is green on the release served"
+    return 1
+  fi
   got=$("$GIT" -C "$OI_HOME" rev-parse --verify -q "$sha^{tree}" 2>/dev/null || true)
   if [ "$got" != "$tree" ]; then
     PROOF_WHY="its local record names the tree ${tree:0:12}, $OI_HOME reads ${got:-nothing} for it: a full proof (browser-nightly.yml) is required"
@@ -500,28 +507,31 @@ local_holds() {  # local_holds <sha> <tree>
     PROOF_WHY="a local record, but the diff from the served ${served:0:8} changes capital paths listed in $CAPITAL_LIST ($(echo "$hit" | head -5 | tr '\n' ' ')): a full proof (browser-nightly.yml) is required"
     return 1
   fi
-  #: A FILE OF src/ THAT IMPORTS A CAPITAL MODULE (review 1 of the circuit, 2026-12-15), read by the SERVED commit's
-  #: scripts/capital_imports.py, the rule `scripts/deliver.py` applies: never the candidate's own
-  local rule callers rc
-  if ! rule=$("$GIT" -C "$OI_HOME" show "$served:scripts/capital_imports.py" 2>/dev/null) || [ -z "$rule" ]; then
-    PROOF_WHY="a local record, but the served release ${served:0:8} has no scripts/capital_imports.py to read the imports of the capital: a full proof (browser-nightly.yml) is required"
-    return 1
-  fi
-  callers=$(GIT="$GIT" "$PYTHON3" -B - "$OI_HOME" "$served" "$sha" <<< "$rule" 2>&1) && rc=0 || rc=$?
-  if [ "$rc" -ne 0 ]; then
-    if [ "$rc" -eq 1 ]; then
-      PROOF_WHY="a local record, but the diff from the served ${served:0:8} changes files that import the capital ($(echo "$callers" | head -3 | tr '\n' ' ')): a full proof (browser-nightly.yml) is required"
-    else
-      PROOF_WHY="a local record, but the imports of the capital are unread ($(echo "$callers" | tail -1)): a full proof (browser-nightly.yml) is required"
-    fi
-    return 1
-  fi
   PROOF_WHY="local record of ${sha:0:8}, tree ${tree:0:12}; no path changed since the served ${served:0:8} is a capital path"
 }
 
 #: THE MARK « SERVED HERE », WRITTEN BY `check` ALONE (Codex framing review r3-2: the history of attempts, before.txt*,
 #: written before an installation and kept after a failure, proves nothing): the release `current` names, which is the
 #: one applied, read served without a defect
+#: THE MARK OF A ROLLBACK REMOVED once the release served has its FULL proof recorded (browser-nightly.yml, every job a
+#: success) — never on a local record nor on the mark « served here »
+clear_rolled_back() {
+  local sha
+  [ -e "$ROLLED_BACK" ] || return 0
+  sha=$(basename "$(readlink "$SRV/current" 2>/dev/null || true)")
+  if [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && [ -f "$PROOFS/$sha.json" ] && [ ! -L "$PROOFS/$sha.json" ] \
+      && "$PYTHON3" -c 'import json, sys
+r = json.load(open(sys.argv[1]))
+jobs = r.get("jobs")
+sys.exit(0 if r.get("commit") == sys.argv[2] and r.get("workflow") == "browser-nightly.yml" and isinstance(jobs, dict)
+         and jobs and all(v == "success" for v in jobs.values()) else 1)' "$PROOFS/$sha.json" "$sha" 2>/dev/null; then
+    rm -f "$ROLLED_BACK"
+    say "${sha:0:8} has its full proof: the mark of the rollback removed, local records hold again"
+  else
+    say "a fast delivery was rolled back ($ROLLED_BACK): local records refused until a full proof is green on the release served"
+  fi
+}
+
 mark_served() {
   local cur sha
   cur=$(readlink "$SRV/current" 2>/dev/null || true)
@@ -955,7 +965,7 @@ inspect_env() {
 }
 
 VERB="${1:-}"
-case "$VERB" in prepare|apply|check|replace|switch|landing|site|rollback|keys) deploy_lock ;; esac
+case "$VERB" in prepare|apply|check|replace|switch|landing|site|rollback|rolled-back|keys) deploy_lock ;; esac
 case "$VERB" in
   prepare)
     release_of "${2:-}"
@@ -1017,7 +1027,20 @@ case "$VERB" in
       check_env || true
       refuse "a switch to $(switching_to) was interrupted (switching= in $BEFORE): not served as checked — \`replace\` takes it back to the release kept"
     fi
-    if applied; then check_env; mark_served; else say "not applied"; fi
+    if applied; then
+      check_env
+      mark_served
+      clear_rolled_back
+    else say "not applied"; fi
+    ;;
+  rolled-back)
+    #: THE MARK OF A ROLLBACK, written by `deploy/mainnet-swap.sh <sha> --rollback` before anything is done: the release
+    #: undone, and when — never removed here but by `check` (a full proof green on the release served)
+    [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || refuse "\`rolled-back <40-hex sha of the release undone>\`"
+    install -d -m 700 "$BACKUP"
+    [ ! -L "$ROLLED_BACK" ] || refuse "$ROLLED_BACK is a link"
+    printf 'sha=%s\nat=%s\n' "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$ROLLED_BACK" || refuse "$ROLLED_BACK not written"
+    say "rolled back from ${2:0:8}: no local record holds until a full proof is green on the release served"
     ;;
   replace)
     #: A MACHINE ALREADY SERVED, A TO B (CADRAGE-r3 §2.1): EVERYTHING READ BEFORE ANYTHING IS TOUCHED — each refusal

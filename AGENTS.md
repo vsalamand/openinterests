@@ -15,8 +15,8 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
   first fetches `origin/main` and refuses, in seconds, a branch that does not contain it: `git merge origin/main`
   first, since the merge guard would refuse that branch's receipt and review.
 - A flaky test (red, then green when its file runs again) goes to `tests/quarantine.txt`, dated: out of every run
-  for 14 days, the delivery goes on, and the day's digest names it. Never a test that imports or names the capital or
-  a guardrail script, nor the harness rules: every run stops instead.
+  for 14 days, the delivery goes on, and the day's digest names it. Never a test that directly imports or names a listed
+  capital module or a guardrail script, nor the harness rules: every run stops instead.
 - No GitHub Actions job tests a push or a pull request (`backup.yml` runs daily, `envsync.yml` on a push of
   `deploy/.envsync`, the full proof `browser-nightly.yml` every Monday on `main` and on each merge commit
   `scripts/deliver.py` delivers; the rest waits for a dispatch). A red test is made deterministic and
@@ -38,8 +38,9 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
 
   Two lanes, chosen by the files: no path of `deploy/capital-paths.txt` changed since the commit Mainnet serves, the
   merge commit is installed on its local record and its full proof runs after (a red product test puts the served
-  release back); a capital path, a file added under `src/` or one that imports a capital module, or the delivery after
-  a rollback, the full proof is green before the installation. One delivery at a time:
+  release back); a listed capital path, a file added under `src/`, or the delivery after a rollback, the full proof is
+  green before the installation. Only the listed paths: a file that merely imports the capital takes the fast lane, the
+  risk Vincent accepted on 2026-12-15 (« Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. »). One delivery at a time:
   `~/.cache/openinterests/deliveries/PENDING.json` holds it until it is proven, kept or rolled back, and
   `scripts/deliver.py --resume` continues it; a failed rollback is said at each session start. Target: 20 minutes from the request
   to the product served on the fast lane, read weekly (`~/.cache/openinterests/deliveries/*.json`, skill `dora`).

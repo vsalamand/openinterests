@@ -67,8 +67,9 @@ jusqu’au commit de fusion, contre `deploy/capital-paths.txt` (les chemins du c
 aucun chemin du diff n’y est listé et que le commit descend du commit servi (voie rapide), il écrit une fiche locale (`"workflow": "local"`, le commit, son
 arbre, le reçu local de cet arbre, lu sans écrire, fait sur une base que le commit contient et qui a joué au moins un
 test), que `deploy/mainnet-env.sh` (`local_holds`) accepte si le clone de la machine lit le même arbre, si le commit
-descend de la version servie et si leur diff ne touche aucun chemin du capital ni aucun fichier de `src/` qui importe
-un module du capital (`scripts/capital_imports.py` du commit servi), installe le commit, puis déclenche la
+descend de la version servie, si leur diff ne touche aucun chemin du capital et si aucun retour arrière n’est marqué
+sur la machine (`mainnet-env.sh rolled-back`, écrit par `mainnet-swap.sh <sha> --rollback`, retiré par `check` quand la
+version servie a sa preuve complète), installe le commit, puis déclenche la
 preuve complète ; rouge sur un test du produit (ou sans test nommé), il remet la version servie avant
 (`mainnet-swap.sh <sha servi>`) ; rouge sur les seuls tests de l’outillage de livraison, la version reste servie.
 Une livraison à la fois (revue 1 du circuit, 2026-12-15) : `~/.cache/openinterests/deliveries/PENDING.json` est écrit
@@ -76,13 +77,14 @@ avant l’installation et retiré seulement quand la version est prouvée, gard�
 livraison est refusée et `deliver.py --resume` reprend (la preuve relue ou déclenchée, puis garde ou retour arrière ;
 une bascule jamais lue DONE est remise) ; un retour arrière raté reste `rollback_failed`, dit au démarrage et au
 résumé du jour. Après un retour arrière, la livraison suivante prend la voie capital jusqu’à une preuve complète verte.
-Sinon (voie capital : un chemin du capital, un fichier ajouté sous `src/` ou qui importe un module du capital, ou le
-commit servi, sa liste ou le diff inconnus), il déclenche
+Sinon (voie capital : un chemin listé, un fichier ajouté sous `src/`, ou le commit servi, sa liste ou le diff
+inconnus ; un fichier qui importe seulement le capital n’en est pas, risque accepté par Vincent le 2026-12-15 :
+« Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. »), il déclenche
 `browser-nightly.yml` sur le commit de fusion, le suit tâche par tâche, écrit la fiche `scripts/full_suite_green.py
 <sha> --record`, puis installe. Chaque geste Mainnet, `deliver.py` le joue lui-même, jugé d’abord par
 `scripts/mainnet_guard.py` : une commande que le garde demanderait à Vincent arrête la chaîne sans être jouée. Un test
 instable va dans `tests/quarantine.txt`, daté, hors de toute suite pendant 14 jours, dit au résumé du jour ; jamais
-un test qui importe ou nomme le capital ou un script garde-fou. Au premier rouge (Vincent, 2026-12-08 : « On laisse pas courir 70 minutes si, tout de suite, on se rend
+un test qui importe directement ou nomme un module listé du capital ou un script garde-fou. Au premier rouge (Vincent, 2026-12-08 : « On laisse pas courir 70 minutes si, tout de suite, on se rend
 compte que ça va pas »), il imprime les tests en échec et leur ligne `E` lus dans le journal de la tâche, annule le run
 et note dans `~/.cache/openinterests/deliveries/<sha>.json` les tâches vertes, rouges et non finies. Le correctif est un
 nouveau commit de `main`, dont la preuve rejoue en entier (une preuve verte dure 9 à 10 minutes).

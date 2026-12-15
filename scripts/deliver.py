@@ -21,9 +21,10 @@ circuit Vincent ratified on 2026-12-15: « Oui, OK, je vais y aller. Tu peux tou
      written, made against a base the commit contains and having run a test file unless the diff is documents only);
      installed at once; then the full proof (`browser-nightly.yml`), followed job by job; red on a product test, the
      served release is put back (`mainnet-swap.sh <previous served sha>`) and the chain says which tests;
-   - CAPITAL (a capital path, a file added under src/, a changed file of src/ that imports a capital module —
-     `scripts/capital_imports.py` —, the last fast delivery rolled back with no full proof green since, or the served
-     commit, its list or the diff unknown): the full proof first, green, then the installation — as before.
+   - CAPITAL (a path the list names, a file added under src/, the last fast delivery rolled back with no full proof
+     green since, or the served commit, its list or the diff unknown): the full proof first, green, then the
+     installation — as before. A file that only imports the capital is not listed: it takes the fast lane, the risk
+     Vincent accepted on 2026-12-15 (« Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. »).
    ONE DELIVERY AT A TIME, DURABLE (review 1 of the circuit, 2026-12-15): ~/.cache/openinterests/deliveries/PENDING.json
    (sha, previous, lane, state) is written before anything is installed and removed only once the release is proven,
    kept, or rolled back. While it exists a new delivery is refused and `--resume` continues: the proof dispatched or
@@ -194,15 +195,6 @@ def needs_full(served, sha) -> tuple:
     if hits:
         return hits, (f"the diff from the served {served[:8]} changes capital paths ({CAPITAL_LIST}, or added under src/): "
                       f"{', '.join(hits[:5])}")
-    #: A FILE OF src/ THAT IMPORTS THE CAPITAL (review 1 of the circuit, 2026-12-15): the rule deploy/mainnet-env.sh runs
-    capital_imports = _script("capital_imports")
-    try:
-        callers = capital_imports.callers(str(ROOT), served, sha)
-    except (subprocess.CalledProcessError, ValueError, OSError) as exc:
-        return None, f"the imports of the capital in {served[:8]}..{sha[:8]} are unread ({exc})"
-    if callers:
-        return callers, (f"the diff from the served {served[:8]} changes files that import the capital: "
-                         f"{'; '.join(callers[:3])}")
     return [], f"the diff from the served {served[:8]} changes no capital path ({len(changed)} path(s))"
 
 
@@ -533,10 +525,13 @@ def gestures(sha: str, packed: Path) -> list:
         f'git -C /root/openinterests rev-parse --short=8 HEAD"']
 
 
-def swap_command(sha: str, stamp: str) -> str:
+def swap_command(sha: str, stamp: str, rollback: bool = False) -> str:
+    """`--rollback`: the swap writes the mark of the rollback on the machine first (`mainnet-env.sh rolled-back`), and no
+    local record holds there until a full proof is green on the release served."""
     return (f'ssh -F {SSH} mnew "systemd-run --unit=oi-swap-{stamp} '
             f'--property=StandardOutput=file:/root/oi-swap-{stamp}.log '
-            f'--property=StandardError=file:/root/oi-swap-{stamp}.log bash /root/openinterests/deploy/mainnet-swap.sh {sha}"')
+            f'--property=StandardError=file:/root/oi-swap-{stamp}.log bash /root/openinterests/deploy/mainnet-swap.sh {sha}'
+            f'{" --rollback" if rollback else ""}"')
 
 
 def swap_reading(stamp: str) -> str:
@@ -570,10 +565,10 @@ def mainnet(command: str, timeout: int = 300) -> str:
 SWAP_DONE, SWAP_STOP = re.compile(r"(^|\s)DONE:", re.M), re.compile(r"(^|\s)STOP:", re.M)
 
 
-def swap(sha: str) -> None:
+def swap(sha: str, rollback: bool = False) -> None:
     """THE SWAP, DETACHED ON THE MACHINE (a dropped session never stops it half-way), its log read until DONE or STOP."""
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S")
-    mainnet(swap_command(sha, stamp))
+    mainnet(swap_command(sha, stamp, rollback))
     reading, ended = swap_reading(stamp), time.time() + SWAP_LIMIT
     while time.time() < ended:
         time.sleep(SWAP_POLL)
@@ -623,7 +618,7 @@ def rollback(previous: str, sha: str, log: dict, save) -> None:
     Done: the next delivery takes the capital lane until a full proof is green (ROLLED_BACK.json)."""
     set_pending(state="rolling_back")
     try:
-        swap(previous)
+        swap(previous, rollback=True)
     except BaseException as exc:
         set_pending(state="rollback_failed", why=str(exc)[-300:], at=now())
         raise

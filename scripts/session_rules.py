@@ -67,7 +67,7 @@ DELIVERY = ("Delivery in force (lighter circuit, 2026-12-15): a PR says Result, 
             "--review \"<receipt>\"` composes the proof, merges by `merge_when_green.sh`, then takes one of two lanes "
             "by the files: no capital path changed since the commit Mainnet serves (deploy/capital-paths.txt), the "
             "local record is installed at once and the full proof runs after, a red product test putting the served "
-            "release back; a capital path, a file of src/ added or importing the capital, or the delivery after a "
+            "release back; a listed capital path, a file added under src/, or the delivery after a "
             "rollback, the full proof green first; one delivery at a time (a pending one: `deliver.py --resume`). Validated screens need his words on their "
             "framing (`--framing`), the guardrails and the capital his words on the head (`--ratified-head`). A flaky "
             "test goes to tests/quarantine.txt; a control in, a control out (CLAUDE.md).")

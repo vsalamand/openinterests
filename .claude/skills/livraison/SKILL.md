@@ -18,7 +18,7 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
   joue avant la fusion, et la suite entière ne tourne jamais sur ce Mac (quand elle tourne : `AGENTS.md`). La fusion
   exige le reçu vert de l'arbre exact de la tête ; aucun hook ne contrôle la poussée (circuit allégé, 2026-12-15). Un
   test instable (rouge, puis vert quand son fichier rejoue) va dans `tests/quarantine.txt`, daté (`AAAA-MM-JJ <id>`),
-  pour 14 jours ; jamais un test qui importe ou nomme le capital ou un script garde-fou.
+  pour 14 jours ; jamais un test qui importe directement ou nomme un module listé du capital ou un script garde-fou.
 - La preuve selon le risque :
 
 | niveau | exemples | preuve avant merge | avant usage réel |
@@ -54,7 +54,7 @@ eux-mêmes (`.claude/settings.json`, `.claude/auto-mode.json`, les scripts de se
 l'a. Pour les garde-fous et le capital (`pr_says.py --strict` : contrat, chemin de secret, `settings.json`,
 `auto-mode.json`, scripts des hooks, `pr_says.py`, `merge_guard.py`, `merge_when_green.sh`, `tests/test_harness_rules.py`,
 `deploy/mainnet-swap.sh`, `deploy/mainnet-env.sh`, `deploy/capital-paths.txt`, `scripts/deliver.py`,
-`scripts/capital_imports.py`, `tests/conftest.py`), ses mots portent sur la tête
+`tests/conftest.py`), ses mots portent sur la tête
 exacte : `merge_when_green.sh <n> --proof <fichier> --ratified "<ses mots>" --ratified-head <sha vu>`. Pour les
 références validées, ses mots se recueillent une fois par chantier, sur le cadrage et les maquettes, jamais sur une
 tête (cadrage 89-livraison-continue, 2026-12-08 : « je ne veux pas avoir à ratifier chaque PR ») :
@@ -95,9 +95,10 @@ incomplète. `gh pr merge` à la main et `--admin` restent des règles deny.
   est remise (`mainnet-swap.sh <sha servi>`). Une livraison à la fois (revue 1 du circuit) : `PENDING.json` sous
   `~/.cache/openinterests/deliveries/` la tient jusqu'à sa preuve, sa garde ou son retour arrière ; toute autre est
   refusée et `deliver.py --resume` la poursuit (une bascule jamais lue DONE est remise) ; un retour arrière raté reste
-  `rollback_failed`, dit à chaque démarrage. Voie capital (un chemin du capital, un fichier ajouté sous `src/` ou qui
-  importe un module du capital, la livraison qui suit un retour arrière, ou le commit servi, sa liste ou le
-  diff inconnus) : la preuve complète d'abord, suivie tâche par tâche jusqu'à sa fin, jamais annulée, puis
+  `rollback_failed`, dit à chaque démarrage, et la machine garde la marque du retour arrière (`mainnet-swap.sh <sha>
+  --rollback`) jusqu'à une preuve complète verte. Voie capital (un chemin listé, un fichier ajouté sous `src/`, la
+  livraison qui suit un retour arrière, ou le commit servi, sa liste ou le diff inconnus ; un fichier qui importe
+  seulement le capital n'en est pas : risque accepté par Vincent le 2026-12-15, « Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. ») : la preuve complète d'abord, suivie tâche par tâche jusqu'à sa fin, jamais annulée, puis
   l'installation. Jamais à la main (`scripts/proof_dispatch_guard.py`) ; elle tourne aussi chaque lundi sur `main`.
   `deliver.py` joue lui-même chaque geste Mainnet, un à un et visible, chacun jugé d'abord par
   `scripts/mainnet_guard.py` dans son propre processus : une commande que le garde demanderait à Vincent n'est jamais
