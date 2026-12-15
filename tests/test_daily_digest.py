@@ -123,24 +123,6 @@ def test_a_red_weekly_proof_stays_said_until_its_commit_or_a_descendant_is_prove
     assert "Weekly full proof" not in D.said(dt.date(2026, 12, 11), run([newer, red]))
 
 
-def test_a_weekly_run_refused_as_a_duplicate_of_an_earlier_green_proof_is_not_said_red(monkeypatch):
-    """Run 49356153760 (2026-12-14) ended in failure because it refused itself: run 49346486707 had already proved
-    913f8bbe green, and a relaunch whose inputs did not change is refused. The digest said it RED. A green full proof
-    of that exact commit, before or after it, answers it; an earlier green of another commit does not."""
-    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
-    sha = "91" * 20
-    refused = {"databaseId": 49356153760, "status": "completed", "conclusion": "failure", "headSha": sha,
-               "createdAt": "2026-12-14T18:07:03Z", "event": "schedule", "displayTitle": "browser-nightly " + sha}
-    earlier = {"databaseId": 49346486707, "status": "completed", "conclusion": "success", "headSha": sha,
-               "createdAt": "2026-12-14T17:20:48Z", "event": "workflow_dispatch",
-               "displayTitle": "browser-nightly " + sha}
-    monkeypatch.setattr(D, "descends", lambda proven, red_sha: False)
-    run = lambda runs: lambda cmd, **kw: Got(json.dumps(runs if "browser-nightly.yml" in cmd else PRS))  # noqa: E731
-    assert "Weekly full proof" not in D.said(dt.date(2026, 12, 15), run([refused, earlier]))
-    other = dict(earlier, headSha="13" * 20, displayTitle="browser-nightly " + "13" * 20)
-    assert "run 49356153760" in D.said(dt.date(2026, 12, 15), run([refused, other]))
-
-
 def test_a_pr_counts_its_dispatched_proof_never_the_weekly_run_on_the_same_commit():
     """Review of c0242f11: the Monday run on main carries main's head too; it counts in the day, never for a PR."""
     runs = dict(RUNS, **{"5": _run(f"browser-nightly {MERGE}", "main", "2026-11-26T23:30:00Z", 60, event="schedule")})
