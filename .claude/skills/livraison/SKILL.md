@@ -69,7 +69,7 @@ tête (cadrage 89-livraison-continue, 2026-12-08 : « je ne veux pas avoir à ra
   fusion et la livraison Mainnet suivent sans nouvelle demande. Le classifieur de mode automatique applique les mots
   de Vincent écrits dans la conversation.
 
-Tout le reste — code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` — ne lui est pas
+Tout le reste — code, tests, CLAUDE.md, skills, règles, documents, scripts de `deploy/` — ne lui est pas
 demandé.
 
 ## 5. Fusionner

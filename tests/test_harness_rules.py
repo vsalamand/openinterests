@@ -590,7 +590,8 @@ def test_each_capital_line_names_something_tracked_and_the_capital_is_covered():
                  "deploy/openinterests-paper.service", "deploy/install-paper.sh", "scripts/machine/x.py",
                  "pyproject.toml", "uv.lock", "deploy/requirements.txt", "deploy/probe-requirements.txt",
                  "docs/strategies/configs/1-long-breakout-after-consolidation.json", "scripts/deliver.py",
-                 "tests/conftest.py", "conftest.py", "tests/sub/conftest.py"):
+                 "tests/conftest.py", "conftest.py", "tests/sub/conftest.py",
+                 ".github/workflows/browser-nightly.yml", "scripts/proof_coverage.py"):
         assert _in_capital(path, entries), path
     for path in ("scripts/local_tests.py", "scripts/merge_guard.py", ".claude/settings.json",
                  "src/openinterests/app/home_page.py", "src/openinterests/market/chart_indicators.py",

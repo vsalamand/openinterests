@@ -71,7 +71,8 @@ def test_what_does_not_undo_itself_is_held_for_vincent_and_nothing_else():
     """Vincent's « Ok » of 2026-11-27 (reviews/73 §4): his column only — the capital contract, the references he
     validated (every folder a VALIDATED.json pins, a new one included, the UX registry and its guard), a path naming a
     secret, and what decides the Mainnet swap's effects (Vincent, 2026-11-29). Code, tests, workflows, CLAUDE.md, skills,
-    documents and the rest of `deploy/` merge on their proof."""
+    documents and the rest of `deploy/` merge on their proof; the workflows are held since the security review of the
+    lighter circuit (2026-12-15): the full proof's own definition is among them."""
     his = ["docs/CONTRAT-CAPITAL.md", "tests/fixtures/manual/web/asset.html", "tests/fixtures/momentum/ux/VALIDATED.json",
            "tests/fixtures/new_surface/web/VALIDATED.json", "tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py",
            ".env", "deploy/mainnet.env", "deploy/client_secret.json", "keys/agent.pem", "deploy/tls.key",
@@ -80,7 +81,7 @@ def test_what_does_not_undo_itself_is_held_for_vincent_and_nothing_else():
            "scripts/full_suite_green.py", "deploy/capital-paths.txt",
            "scripts/merge_guard.py", "scripts/actions_minutes.py", "scripts/daily_digest.py",
            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"]
-    left = ["src/openinterests/orders/relay.py", "tests/test_relay.py", ".github/workflows/tests.yml", "CLAUDE.md",
+    left = ["src/openinterests/orders/relay.py", "tests/test_relay.py", "CLAUDE.md",
             ".claude/skills/livraison/SKILL.md", "docs/PILOTAGE.md", "deploy/update.sh", "scripts/dora_week.py",
             "deploy/.envsync", "tests/fixtures/momentum/btc_plan.json", ".claude/skills/checkpoint/SKILL.md"]
     assert P.reserved(his + left) == his
@@ -123,7 +124,9 @@ def test_what_changes_what_pytest_collects_is_held():
     from pathlib import Path
     held = ["tests/conftest.py", "conftest.py", "tests/sub/conftest.py", "src/x/ConfTest.py", "pytest.ini", "tox.ini",
             "setup.cfg", "pyproject.toml", "sub/pytest.ini", ".pytest.ini", "a/.pytest.ini", "sub/tox.ini",
-            "sub/setup.cfg", "sub/pyproject.toml", "tests/quarantine.txt", "scripts/deliver.py", "tests/proof_plugin.py"]
+            "sub/setup.cfg", "sub/pyproject.toml", "pytest.toml", ".pytest.toml", "sub/pytest.toml", "a/.pytest.toml",
+            "tests/quarantine.txt", "scripts/deliver.py", "tests/proof_plugin.py", "scripts/proof_coverage.py",
+            ".github/workflows/browser-nightly.yml", ".github/workflows/new.yml"]
     assert P.reserved(held + ["tests/test_conftest_helpers.py", "docs/conftest.md", "docs/pyproject.toml.md"]) == held
     assert P.strict(held) == held
     root = Path(__file__).resolve().parents[1]

@@ -66,12 +66,16 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   #: review of the circuit, 2026-12-15)
                   "scripts/deliver.py", "tests/quarantine.txt", "tests/conftest.py",
                   #: the plugin every part of the full proof loads (`-p tests.proof_plugin`): it writes its outcomes
-                  "tests/proof_plugin.py"})
+                  "tests/proof_plugin.py",
+                  #: and the verifier of the full proof (its workflows are a folder, below)
+                  "scripts/proof_coverage.py"})
 #: WHAT CHANGES WHAT PYTEST COLLECTS AND RUNS, by its name in any folder (security review of the circuit, 2026-12-15)
-GATE_NAMES = ("conftest.py", "pytest.ini", ".pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml")
+GATE_NAMES = ("conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg",
+              "pyproject.toml")
 #: THE GUARDRAILS AS FOLDERS: every hook git would run from the repository (the relay an older installation left in a
-#: clone's hooks folder runs `.githooks/pre-push` when a branch brings one back)
-GATE_DIRS = (".githooks/",)
+#: clone's hooks folder runs `.githooks/pre-push` when a branch brings one back), and the workflows, the full proof's
+#: own definition among them (security review of the circuit, 2026-12-15)
+GATE_DIRS = (".githooks/", ".github/workflows/")
 SECRET = re.compile(r"\.env($|\.)|secret|credential|\.pem$|\.key$", re.I)
 
 #: A FRAMING CITED: its file, or its folder in the reviews repository (or that repository's clone, skill `cadrage` §5)

@@ -41,5 +41,7 @@ scripts/backup_key.py
 *.key
 # The chain that runs the Mainnet gestures
 scripts/deliver.py
-# What changes what pytest collects, in any folder
+# What changes what pytest collects, in any folder, and the full proof's own definition and verifier
 *conftest.py
+.github/workflows/
+scripts/proof_coverage.py
