@@ -562,6 +562,20 @@ def test_a_journal_changed_after_a_complete_pass_makes_it_due_again(tmp_path):
     assert got["latest"]["stops"][I.STOP_KNOWN] == 1
 
 
+def test_a_pass_made_by_an_older_logic_makes_it_due_again(tmp_path):
+    """Mainnet, 2026-12-16: 095ace15 served, account 0x2e50's record of version 1 (R −114.53) stayed as it was, no new
+    fill nor journal change to make a pass due: a pass of another version is due at the next view."""
+    hl = Hyperliquid()
+    hl.fills[A], hl.orders[A] = long_trade(T, oid=5), []
+    journal_of(tmp_path, A, {})
+    got = run(tmp_path, hl)
+    with af.account(A):
+        assert not I.due(tmp_path, NET, NOW + 1)
+        got["last"]["results"]["version"] = I.VERSION - 1
+        I.AH._keep(I.AH.folder(tmp_path, NET) / I.FILE, got)
+        assert I.due(tmp_path, NET, NOW + 2)
+
+
 def test_the_order_history_kept_is_the_union_of_its_answers_an_older_trade_keeps_its_stop(tmp_path):
     """Hyperliquid serves the 2 000 most recent orders: a later answer without an older trade's orders never takes its
     stop away (the union kept, each row once)."""

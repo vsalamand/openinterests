@@ -303,7 +303,8 @@ def journal_sha(root, net: str) -> "str | None":
 
 def due(root, net: str, now_ms: int) -> bool:
     """A PASS IS DUE (the pages' share kept): no record yet; the last pass not complete, a minute after it (a failed read
-    is read again at the next view past its minute, never at every view); the account's `journal.json` changed since
+    is read again at the next view past its minute, never at every view); the last pass made by an older logic
+    (`VERSION`); the account's `journal.json` changed since
     the last pass (a trade reconciled after it); or the fills kept — read on by Portfolio and by the pass — holding a
     fill newer than the last pass's."""
     rec = record(root, net)
@@ -312,6 +313,8 @@ def due(root, net: str, now_ms: int) -> bool:
         return True
     if last.get("status") != COMPLETE:
         return now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS
+    if (last.get("results") or {}).get("version") != VERSION:
+        return True                                     # made by an older logic: its baseline replaced (`run`)
     if journal_sha(root, net) != last.get("journal_sha"):
         return True
     rows = AH.kept_fills(root, net)
