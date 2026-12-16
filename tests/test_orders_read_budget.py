@@ -447,3 +447,30 @@ def test_an_entry_s_parallel_reads_share_its_room_and_never_pass_the_line(tmp_pa
                 pool.submit(contextvars.copy_context().run, read, w)
     spent = sum(s[1] for s in json.loads((b.folder / "window.json").read_text()))
     assert spent <= B.MINUTE - B.RESERVE and len(refused) == 2    # 450 + 24 + 5 × 60 = 774; a sixth would pass 800
+
+
+def test_a_read_s_most_is_bounded_by_its_own_span_never_above_its_kind_s():
+    """THE MOST AN ANSWER MAY ADD, BOUNDED BY THE REQUEST'S SPAN (history insights S2, the plan's Design Notes): one
+    candle per bar and one funding row per hour inside [startTime, endTime] — a 1 000-bar 4h chunk holds 17, a 24 h
+    `fundingHistory` window 2; a body without a usable span keeps its kind's (84, 100); never above it."""
+    step, hour = cd.INTERVAL_MS["4h"], 3_600_000
+
+    def candles(n, **req):
+        return {"type": "candleSnapshot", "req": dict({"coin": "BTC", "interval": "4h", "startTime": 0,
+                                                       "endTime": n * step}, **req)}
+    assert B.most(candles(1000)) == 17 and B.most(candles(58)) == 1 and B.most(candles(59)) == 1
+    assert B.most(candles(60)) == 2
+    #: THE BAR HOLDING AN UNALIGNED START SERVED TOO: 1h from H + 54 min over 59 h 12 min, 61 bars
+    assert B.most(candles(0, interval="1h", startTime=hour + 54 * 60_000, endTime=61 * hour + 6 * 60_000)) == 2
+    assert B.most({"type": "fundingHistory", "coin": "BTC", "startTime": 0, "endTime": 24 * hour}) == 2
+    assert B.most({"type": "fundingHistory", "coin": "BTC", "startTime": 0, "endTime": 19 * hour}) == 1
+    #: NO USABLE SPAN: the kind's most
+    assert B.most(candles(1000, endTime=None)) == B.most({"type": "candleSnapshot"}) == 84
+    assert B.most(candles(1000, interval="2w")) == B.most(candles(1000, startTime=10 ** 15)) == 84
+    assert B.most({"type": "fundingHistory", "coin": "BTC", "startTime": 0}) == 100
+    #: NEVER ABOVE IT, ANY OTHER KIND UNCHANGED
+    assert B.most(candles(10 ** 6)) == 84 and B.most(candles(1000, interval="1m")) == 84   # 240 000 one-minute bars
+    assert B.most({"type": "fundingHistory", "coin": "BTC", "startTime": 0, "endTime": 10 ** 4 * hour}) == 100
+    assert B.most({"type": "userFunding", "user": "0x", "startTime": 0, "endTime": hour}) == 25
+    assert B.most({"type": "userFillsByTime", "user": "0x", "startTime": 0, "endTime": hour}) == 100
+    assert B.most({"type": "l2Book", "coin": "BTC"}) == 0

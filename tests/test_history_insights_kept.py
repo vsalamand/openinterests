@@ -94,3 +94,76 @@ def test_the_dollars_of_the_reads_are_the_trades_and_each_named_gap(kept):
     fills_only = sum((D(x["closedPnl"]) - D(x["fee"]) for x in fills), D(0))
     assert abs(fills_only - sum((t["net"] for t in trades), D(0)) - named["cut"] - named["open"] - named["spot"]) \
         < D("0.01")
+
+
+# -- S2: the profiles read at each trade's date, on his kept market data -----------------------------------------------
+#: `candles-<account>.json`: his markets' closed Daily and 4h candles, the hourly candles inside his losing trades and
+#: each entry hour's funding rate, read once from Hyperliquid's public `info` by `account.context.read` itself (public
+#: market data, 2026-12-16), with Hyperliquid's own asset types of his markets (`perpCategories`, what the pass reads
+#: from the capture)
+
+@pytest.fixture(scope="module")
+def tagged(kept):
+    from openinterests.account import context as C
+    doc = _kept("candles")
+    got = {"store": {k: doc[k] for k in ("candles", "hours", "funding")}, "missing": {}}
+    return {"doc": doc, "got": got,
+            "values": C.tag(kept["trades"], got, now_ms=doc["now_ms"], categories=doc["categories"])}
+
+
+def test_every_kept_trade_is_tagged_from_data_before_its_first_fill_only(kept, tagged):
+    """HR-REQ-30: each trade's values, given only the candles closed before its first fill and its entry hour's funding,
+    are the values the whole store gives — nothing after a first fill moves a value; every dimension read where its
+    data reaches (the size from his sixth trade on)."""
+    from openinterests.account import context as C
+    doc, trades = tagged["doc"], kept["trades"]
+    for t in trades:
+        at = t["opened_ms"]
+        cut = {"candles": {}, "hours": {}, "funding": {}}
+        for coin, ivs in doc["candles"].items():
+            for iv, k in ivs.items():
+                step = C.STEP[iv]
+                closed_by = at if iv == "1d" else at // C.H * C.H
+                cut["candles"].setdefault(coin, {})[iv] = dict(k, rows=[r for r in k["rows"] if r[0] + step <= closed_by],
+                                                               to_ms=at)
+        hour = str(at // C.H * C.H)
+        cut["funding"][t["coin"]] = {hour: doc["funding"][t["coin"]][hour]}
+        alone = C.tag(trades, {"store": cut, "missing": {}}, now_ms=doc["now_ms"], categories=doc["categories"])
+        assert alone[C.key(t)]["values"] == tagged["values"][C.key(t)]["values"], C.key(t)
+    read = {d: sum(1 for v in tagged["values"].values() if v["values"][d] is not None) for d in tagged["values"][
+        C.key(trades[0])]["values"]}
+    assert read["size"] == len(trades) - 5 and all(n == len(trades) for d, n in read.items() if d != "size"), read
+
+
+def test_the_kept_account_s_lists_follow_the_rules_and_count_the_groupings_tried(kept, tagged):
+    """HR-REQ-38 to HR-REQ-53, HR-REQ-57, HR-REQ-82 to HR-REQ-86 on his 30 trades: every name built from the table's short
+    names; from 2 trades, never more than half of the account, alone or as a pair's term; costs below zero, pays above;
+    no two kept profiles nested, near duplicates or sibling pairs; ranked by sample then dollars; the marks of an
+    account of 10 trades or more; the groupings tried every profile of one or two values holding a trade."""
+    import itertools
+    from openinterests.account import context as C, profiles as P
+    trades = kept["trades"]
+    rows = [{"key": C.key(t), "values": tagged["values"][C.key(t)]["values"], "net": t["net_usd"],
+             "closed_ms": t["closed_ms"], "r": t["r"] if t["stop_status"] == I.STOP_KNOWN else None} for t in trades]
+    rep = P.report(rows)
+    n = len(trades)
+    assert n >= 10 and rep["costs"] and rep["pays"]
+    tried = set()
+    for r in rows:
+        vals = sorted((d, v) for d, v in r["values"].items() if v is not None)
+        tried |= {(v,) for v in vals} | set(itertools.combinations(vals, 2))
+    assert rep["tried"] == len(tried)
+    big = {(d, v) for d, v in {x for k in tried for x in k}
+           if sum(1 for r in rows if r["values"].get(d) == v) * 2 > n}
+    for sign, lst in ((-1, rep["costs"]), (1, rep["pays"])):
+        assert [p["dollars"] * sign > 0 for p in lst] == [True] * len(lst)
+        assert [(p["n"] < 10, -abs(p["dollars"])) for p in lst] == sorted((p["n"] < 10, -abs(p["dollars"])) for p in lst)
+        for p in lst:
+            assert p["name"] == P.name(p["values"]) and all(w for w in p["name"].split(" · "))
+            assert 2 <= p["n"] <= n // 2 and not ({tuple(v) for v in p["key"]} & big and len(p["key"]) == 2)
+            assert p["mark"] is None if p["n"] < 10 else p["mark"] in ("steady", "mixed") or "from one trade" in p["mark"]
+            assert (p["r"] is not None) == rep["r_shown"]
+        for p, q in itertools.combinations(lst, 2):
+            a, b = {tuple(v) for v in p["key"]}, {tuple(v) for v in q["key"]}
+            assert not (a <= b or b <= a) and not (len(a) == len(b) == 2 and a & b)
+            assert len(set(p["trades"]) & set(q["trades"])) * 2 <= max(p["n"], q["n"])
