@@ -392,10 +392,14 @@ def with_closed_hours(doc: dict, root) -> dict:
     for coin, t in times.items():
         try:
             if coin in rows and int(t) > int(at.get(coin) if at.get(coin) is not None else -1):
-                row = dict(rows[coin])
-                #: THE OTHER SOURCES' READS, which only the facts pass makes, kept
-                if "src" not in row and "src" in (markets.get(coin) or {}):
-                    row["src"] = markets[coin]["src"]
+                #: SPOTTING'S VALUES OVER THE PASS'S, NEVER A HOLE (adversarial review): a value or a window its run
+                #: did not read (a venue timed out) keeps the pass's, the other sources' reads (`src`) included
+                row = dict(markets.get(coin) or {})
+                for k, v in (rows[coin] or {}).items():
+                    if isinstance(v, dict) and isinstance(row.get(k), dict):
+                        row[k] = dict(row[k], **{w: x for w, x in v.items() if x is not None})
+                    elif v is not None and v != {}:
+                        row[k] = v
                 markets[coin], at[coin], newer = row, int(t), True
         except (TypeError, ValueError):
             continue

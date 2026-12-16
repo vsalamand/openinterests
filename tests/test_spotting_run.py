@@ -220,7 +220,8 @@ def test_a_run_that_fails_still_writes_its_line_and_two_runs_never_overlap(tmp_p
     x2, tg, _ = _inputs(tmp_path)
     with store.run_lock(tmp_path) as mine:
         assert mine
-        assert sr.run(tmp_path, x2, net="mainnet", base=BASE)["notes"] == ["another run in progress"]
+        held = sr.run(tmp_path, x2, net="mainnet", base=BASE)
+        assert held["notes"] == ["another run in progress"] and held["duration_s"] == 0.0
     assert tg.calls == []
 
 

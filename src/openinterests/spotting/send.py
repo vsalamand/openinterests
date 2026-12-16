@@ -22,6 +22,8 @@ TIMEOUT_S = 20
 TOKEN_ENV, CHAT_ENV = "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT"
 SENDING, SENT, DROPPED, REFUSED = "sending", "sent", "dropped", "refused"
 LATE, TELEGRAM, UNCERTAIN = "late", "telegram", "uncertain"
+#: THE LAST CALL LEAVES WITH THIS MUCH OF THE WINDOW LEFT: a name resolved, a connection and its TLS opened
+LAST_CALL_MS = 15_000
 
 
 class Refused(Exception):
@@ -117,9 +119,12 @@ def _attempt(token, chat, message, *, deadline_ms, now, call, sleep) -> tuple:
     """`(fate, reason, msg_id)` of one message: sent; refused with its code; dropped (telegram, uncertain, late)."""
     html, retried = True, False
     while True:
+        #: NEVER PAST THE WINDOW (adversarial review): a call, a plain-text resend included, leaves only with the time
+        #: a connection takes still left; its own wait bounded by what is left
+        if deadline_ms - now() < LAST_CALL_MS:
+            return DROPPED, LATE, None
         try:
-            #: NEVER PAST THE WINDOW: the call's own wait bounded by the 15 minutes left
-            left = max(1.0, min(TIMEOUT_S, (deadline_ms - now()) / 1000))
+            left = min(TIMEOUT_S, (deadline_ms - now()) / 1000)
             got = call(token, payload(chat, message, html=html), timeout=left)
             return SENT, None, got.get("message_id")
         except Uncertain:

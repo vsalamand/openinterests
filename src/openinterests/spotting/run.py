@@ -97,7 +97,8 @@ def run(root, x: Inputs, *, net: str, base: str) -> dict:
             "late_sends": [], "dropped": [], "refused": []}
     with store.run_lock(root) as mine:
         if not mine:
-            line["notes"] = ["another run in progress"]
+            #: ANOTHER RUN HOLDS THE CLOSE: this one stops at once, never a failure that alerts
+            line.update(notes=["another run in progress"], duration_s=0.0)
             return line
         try:
             _run(root, x, line, net=net, base=base)

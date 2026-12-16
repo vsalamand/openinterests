@@ -164,3 +164,25 @@ def test_the_call_keeps_the_http_code_and_retry_after():
     with pytest.raises(sd.Refused) as got:
         sd.call(TOKEN, {}, opener=opener(_http_error(400, {"description": "Bad Request: can't parse entities"})))
     assert got.value.parse_error
+
+
+def test_no_call_leaves_without_the_time_a_connection_takes_a_plain_resend_included(tmp_path):
+    """Adversarial review: at :14:50 nothing leaves; a parse error answered at :14:50 is never resent past the window."""
+    clock = {"now": CLOSE + 14 * 60_000 + 50_000}
+    calls = []
+
+    def tg(token, payload, *, timeout=None):
+        calls.append(timeout)
+        raise AssertionError("no call this late")
+    got = sd._attempt(TOKEN, CHAT, {"text": "x", "buttons": []}, deadline_ms=CLOSE + 15 * 60_000,
+                      now=lambda: clock["now"], call=tg, sleep=lambda s: None)
+    assert got == (sd.DROPPED, sd.LATE, None) and calls == []
+
+    def parse_then_late(token, payload, *, timeout=None):
+        calls.append(timeout)
+        clock["now"] = CLOSE + 14 * 60_000 + 50_000
+        raise sd.Refused(400, "Bad Request: can't parse entities", None)
+    clock["now"] = CLOSE + 14 * 60_000
+    got = sd._attempt(TOKEN, CHAT, {"text": "x", "buttons": []}, deadline_ms=CLOSE + 15 * 60_000,
+                      now=lambda: clock["now"], call=parse_then_late, sleep=lambda s: None)
+    assert got == (sd.DROPPED, sd.LATE, None) and calls == [20]

@@ -124,3 +124,17 @@ def test_spotting_reads_the_hour_through_markets_own_functions_their_signatures_
     assert facts is got
     assert row == columns.facts(cap, columns.bases(tmp_path, cap), {"markets": {COIN: got}, "at": {COIN: NOW}},
                                 now_ms=NOW)[COIN]
+
+
+def test_a_value_spotting_did_not_read_keeps_the_pass_s_never_a_hole(tmp_path):
+    """Adversarial review: a Binance read timed out during spotting's run leaves the pass's values, not empty tiles."""
+    cap = _capture()
+    (tmp_path / "markets-facts.json").write_text(json.dumps(
+        {"t_ms": NOW - H, "markets": {COIN: _got(spot_cvd={"1h": "50000", "24h": "70000"}, src={"bybit": {"oi": {"": "5"}}})},
+         "at": {COIN: NOW - 40 * 60_000}}))
+    partial = {k: v for k, v in _got().items() if k not in ("spot_cvd_volume", "spot_cvd_source")}
+    partial["spot_cvd"] = {"1h": None}
+    sf.keep(tmp_path, {COIN: (partial, NOW - 60_000)}, now_ms=NOW)
+    doc = web_decide._facts_doc(tmp_path)["markets"][COIN]
+    assert doc["spot_cvd"] == {"1h": "50000", "24h": "70000"} and doc["spot_cvd_volume"] == {"1h": "2000000"}
+    assert doc["volume_x"] == {"1h": "3.2", "24h": "1.1"} and doc["src"] == {"bybit": {"oi": {"": "5"}}}
