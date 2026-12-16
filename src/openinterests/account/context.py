@@ -388,11 +388,29 @@ def _state_names(t, market: _Market, sessions, at: int) -> dict:
     return out
 
 
+def prior_levels(daily: list, *, at_ms: int) -> dict:
+    """{PDH, PDL, PWH, PWL: Decimal}: the high and low of the UTC day and of the ISO week before the ones holding `at_ms`,
+    from closed Daily candles; a period the candles do not cover from its start left out. The chart's key levels'
+    (`ideas.strategies.levels.key_levels`) Daily and Weekly, computed here: no account module imports the strategies'
+    package (`tests/test_strategies_guard.py`); `tests/test_history_profiles.py` holds the two equal."""
+    closed = [k for k in daily if k["t"] + DAY <= at_ms]
+    day = at_ms // DAY * DAY
+    week = day - datetime.fromtimestamp(day / 1000, timezone.utc).weekday() * DAY
+    out = {}
+    for start, prev_start, high, low in ((day, day - DAY, "PDH", "PDL"), (week, week - 7 * DAY, "PWH", "PWL")):
+        prev = [k for k in closed if prev_start <= k["t"] < start]
+        if not prev or prev[0]["t"] > prev_start:
+            continue
+        hi = max(prev, key=lambda k: (k["h"], -k["t"]))["h"]
+        lo = min(prev, key=lambda k: (k["l"], k["t"]))["l"]
+        out[high], out[low] = D(str(hi)), D(str(lo))
+    return out
+
+
 def _prior(t, market: _Market, at: int) -> tuple:
     """DIM-10: the first fill's price within 1 % of PDH or PWH (« Near prior high ») or PDL or PWL (« Near prior low »),
     the nearer when both; else « Away from levels » — the four levels covered by the Daily candles, else not read."""
-    from openinterests.ideas.strategies import levels
-    got = {x["name"]: D(x["price"]) for x in levels.key_levels(market.before("1d", at), [], at_ms=at)}
+    got = prior_levels(market.before("1d", at), at_ms=at)
     if not all(n in got for n in ("PDH", "PDL", "PWH", "PWL")):
         return None, "the prior day and week not covered by the Daily candles"
     px = D(str(t["fills"][0]["px"]))
