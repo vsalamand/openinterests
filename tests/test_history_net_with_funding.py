@@ -79,12 +79,18 @@ def test_the_r_the_three_screens_show_divides_the_net_after_funding():
     assert row["r"] == r_text(a["net"] / risk)
 
 
-def test_the_asset_s_history_reads_the_funding_portfolio_keeps_and_none_without_it(tmp_path, monkeypatch):
+def test_the_asset_s_history_reads_the_funding_portfolio_keeps_and_without_it_lists_the_trade_net_unknown(
+        tmp_path, monkeypatch):
     from openinterests.account import history as account_history
     monkeypatch.setattr(account_history, "kept_fills", lambda root, net: DOC["fills"])
     monkeypatch.setattr(account_history, "folder", lambda root, net: tmp_path)
     _before, after, _b, a = _paid()
-    assert asset_page.closed_of(tmp_path, a["coin"], "testnet")[0] == []          # funding not kept: no trip
+    #: FUNDING NOT KEPT YET: the trade in History all the same (rule 7), its net and R « — », never the net without it
+    trips = asset_page.closed_of(tmp_path, a["coin"], "testnet")[0]
+    assert len(trips) == len([t for t in after if t["coin"] == a["coin"]]) and all(t["net"] is None for t in trips)
+    numbers = [(a["coin"], a["closed_ms"], 7, None, "12.5")]
+    [row] = [r for r in asset_page.history_rows(trips, numbers, a["coin"]) if r["key"] == a["closed_ms"]]
+    assert (row["net"], row["r"], row["tone"]) == ("—", "—", "")
     (tmp_path / "portfolio").mkdir()
     (tmp_path / "portfolio" / tr.FUNDING_FILE).write_text(json.dumps({"rows": DOC["funding"], "next_ms": 0,
                                                                          "read_at_ms": 1}))

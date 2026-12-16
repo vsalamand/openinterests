@@ -1280,14 +1280,14 @@ def history_rows(trips, numbers, coin: str) -> list:
         if t["coin"] != coin:
             continue
         m, o, r = pf._matched(t, numbers), pf.origin_of(t, numbers), pf.r_of(t, numbers)
-        net = D(str(t["net"])).quantize(D("0.01"))
+        net = D(str(t["net"])).quantize(D("0.01")) if t["net"] is not None else D(0)
         out.append({"at_ms": int(t["closed_ms"]), "key": int(t["closed_ms"]), "number": m[2] if m is not None else None,
                     "coin": coin,
                     "day": paris_day(int(t["closed_ms"])).rsplit(" ", 1)[0],
                     "side": t["side"] + (f" · {o}" if o else ""), "size": f"{pf._qty(t['size'])} {ui.short(coin)}",
                     "entry": price_text(t["entry"]) if t["entry"] is not None else "—",
                     "exit": price_text(t["exit"]) if t["exit"] is not None else "—",
-                    "net": pf._usd(t["net"], sign=True), "tone": "pos" if net > 0 else "neg" if net < 0 else "",
+                    "net": pf._usd(t["net"], sign=True) if t["net"] is not None else "—", "tone": "pos" if net > 0 else "neg" if net < 0 else "",
                     "r": r_text(r) if r is not None else "—",
                     "held": _held(max(0, int(t["closed_ms"]) - int(t.get("opened_ms") or t["closed_ms"])) // 60_000)})
     return sorted(out, key=lambda x: -x["at_ms"])
@@ -1303,10 +1303,13 @@ def closed_of(root, coin: str, net: str) -> tuple:
     from openinterests.app import portfolio_page as pf
     from openinterests.app import trades as tr
     rows = account_history.kept_fills(root, net)
-    #: EACH TRADE'S NET AFTER FEES AND FUNDING (history report S4): the funding Portfolio's minute keeps, never read
-    #: here; not kept yet, no trip — never a net without its funding
+    #: EACH TRADE'S NET AFTER FEES AND FUNDING (history report S4): the funding Portfolio keeps (`account_history.funding`,
+    #: its « portfolio » folder), never read here; not kept yet, the trade listed all the same (rule 7), its net and R
+    #: « — » — never a net without its funding
     funding = tr.kept_funding(account_history.folder(root, net) / "portfolio")
-    trips = [t for t in history_figures.netted(rows or (), funding) or () if t["coin"] == coin]
+    trips = (history_figures.netted(rows or (), funding) if funding is not None
+             else [dict(t, net=None) for t in history_figures.round_trips(rows or ())])
+    trips = [t for t in trips if t["coin"] == coin]
     #: THE TRADER'S RECORDS FOR THE HISTORY OWNER'S ACCOUNT ALONE, AND THE ACCOUNT'S SIGNED TRADES (Testnet switch, lot
     #: P2): its Journal's numbers, never another account's
     who = account_files.asking(root)

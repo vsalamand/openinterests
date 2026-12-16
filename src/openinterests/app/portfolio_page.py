@@ -319,6 +319,8 @@ def r_of(t, numbers) -> "D | None":
     record identifies, or whose risk is not recorded, has none — never an R invented."""
     m = _matched(t, numbers)
     risk = D(str(m[4])) if m is not None and len(m) > 4 and m[4] is not None else None
+    if t.get("net") is None:
+        return None                                     # its funding not read: no net, no R (history report S4)
     return D(str(t["net"])) / risk if risk is not None and risk > 0 else None
 
 
