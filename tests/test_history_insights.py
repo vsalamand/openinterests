@@ -337,7 +337,7 @@ def test_the_last_30_in_dollars_and_in_r_each_with_its_count_fewer_recorded_the_
     hl.fills[A] = fills[:8]
     first = run(tmp_path, hl)
     assert first["baseline"]["last_30"]["trades"] == 4 and first["baseline"]["date"] == "2026-11-11"
-    assert first["baseline"]["version"] == I.VERSION == 2 and first["baseline"]["all"]["funding_shared"] == 0
+    assert first["baseline"]["version"] == I.VERSION == 3 and first["baseline"]["all"]["funding_shared"] == 0
     assert first["baseline"]["stops"][I.STOP_KNOWN] == 4 and first["last"]["status"] == I.COMPLETE
     hl.fills[A] = fills
     again = run(tmp_path, hl, now_ms=NOW + 2 * 60_000)
@@ -348,7 +348,7 @@ def test_the_last_30_in_dollars_and_in_r_each_with_its_count_fewer_recorded_the_
     with af.account(A):
         I.AH._keep(I.AH.folder(tmp_path, NET) / I.FILE, dict(again, baseline=stale))
     fresh = run(tmp_path, hl, now_ms=NOW + 4 * 60_000)
-    assert fresh["baseline"]["version"] == 2 and fresh["baseline"]["last_30"]["trades"] == 30
+    assert fresh["baseline"]["version"] == 3 and fresh["baseline"]["last_30"]["trades"] == 30
     assert fresh["superseded"] == [stale]
     assert run(tmp_path, hl, now_ms=NOW + 6 * 60_000)["superseded"] == [stale]
 

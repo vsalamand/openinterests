@@ -75,17 +75,32 @@ def journal_stops(trade, records, orders=None) -> "list | None":
 
 def orders_by_oid(rows) -> dict:
     """Hyperliquid's order history, one row per status an order went through, as one entry per order: `{oid: {order,
-    placed (its placement: the earliest of its rows'), status and at (its last status and its instant)}}`."""
+    placed (its placement: the earliest of its rows'), status and at (its last status and its instant)}}`. ITS ORDER IS
+    A ROW THAT CARRIES ITS TRIGGER PRICE (history report S4; Winston, reviews 3b120539): a triggered stop's « filled »
+    row says `triggerPx` 0.0 — kept first, it gave 0x2e50's BTC and ZEC of 2026-12-03 a stop at 0 and an R near 0
+    (−3.03 R over 28 trades where the stops' prices give −5.19 R), Mainnet right only by its rows' order."""
     out = {}
     for row in rows or ():
         o = row["order"]
         got = out.setdefault(o["oid"], {"order": o, "placed": int(o["timestamp"]), "status": row["status"],
                                         "at": int(row["statusTimestamp"])})
+        if trigger_px(o) is not None and trigger_px(got["order"]) is None:
+            got["order"] = o
         got["placed"] = min(got["placed"], int(o["timestamp"]))
         at = int(row["statusTimestamp"])
         if (at, row["status"] != "open") > (got["at"], got["status"] != "open"):
             got["status"], got["at"] = row["status"], at
     return out
+
+
+def trigger_px(order) -> "D | None":
+    """An order's trigger price, or None: absent, or 0 — Hyperliquid's word for none (a limit order's rows, a triggered
+    stop's « filled » row), never a price."""
+    px = order.get("triggerPx")
+    if px is None:
+        return None
+    px = D(str(px))
+    return px if px > 0 else None
 
 
 def oldest(orders: dict) -> "int | None":
@@ -109,8 +124,10 @@ def order_stops(trade, orders, oldest_ms) -> "list | None":
             continue
         if o["placed"] >= trade["closed_ms"]:
             continue
+        if trigger_px(od) is None:
+            continue                                    # no price read: never a stop at 0
         if o["placed"] >= trade["opened_ms"] or o["status"] == "open" or o["at"] >= trade["opened_ms"]:
-            out.append((o["placed"], D(str(od["triggerPx"]))))
+            out.append((o["placed"], trigger_px(od)))
     return out
 
 
@@ -332,8 +349,9 @@ def _kept(res: dict) -> dict:
 
 
 #: THE RESULTS' LOGIC, WRITTEN IN EACH SET: a baseline says which rules made it; a baseline of an older version is
-#: replaced by the next complete pass and kept, dated, in `superseded` (2: a break-even stop no longer the entry's stop)
-VERSION = 2
+#: replaced by the next complete pass and kept, dated, in `superseded` (2: a break-even stop no longer the entry's stop;
+#: 3: a stop's trigger price never 0, a day's funding row counted, the funding read on from its newest day — S4)
+VERSION = 3
 
 
 def _results(trades, r_read: bool, at_ms: int, complete_from_ms) -> dict:
