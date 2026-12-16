@@ -1,0 +1,151 @@
+"""SPOTTING'S FILES (technical design, « Data schema and migrations »), under the service root, no database:
+
+- `<root>/spotting/events-<YYYY-MM>.jsonl`: each event written once, at detection, read by its id (AD-7); no address;
+- `<root>/spotting/markets.json`: each watched market's state (spent levels, funding's last sign, cooldown, last close
+  done), replaced atomically; a market no longer watched dropped at the next run;
+- `<root>/spotting/runs-<YYYY-MM-DD>.jsonl`: one line per run, its duration, weight, served share, markets unread, late
+  sends and drops, which the day's digest reads (AD-19);
+- `<account>/spotting/log-<YYYY-MM>.jsonl`: every fate of an event for that account, appended under a lock (AD-8)."""
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+DIR = "spotting"
+
+
+def _month(t_ms: int) -> str:
+    return datetime.fromtimestamp(t_ms / 1000, timezone.utc).strftime("%Y-%m")
+
+
+def _day(t_ms: int) -> str:
+    return datetime.fromtimestamp(t_ms / 1000, timezone.utc).strftime("%Y-%m-%d")
+
+
+def _months(t_ms: int) -> list:
+    """The month of `t_ms` and the one before: an event or a fate looked up near a month's turn."""
+    first = datetime.fromtimestamp(t_ms / 1000, timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return [_month(int(first.timestamp() * 1000) - 1), first.strftime("%Y-%m")]
+
+
+def append(path: Path, line: dict) -> None:
+    """One JSON line appended under an exclusive lock: two writers never interleave a line."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            f.write(json.dumps(line, sort_keys=True, default=str) + "\n")
+            f.flush()
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def _lines(path: Path) -> list:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out = []
+    for raw in text.splitlines():
+        try:
+            out.append(json.loads(raw))
+        except ValueError:
+            continue
+    return out
+
+
+# -- events, market level ----------------------------------------------------------------------------------------------
+
+def events_path(root, close_ms: int) -> Path:
+    return Path(root) / DIR / f"events-{_month(close_ms)}.jsonl"
+
+
+def write_events(root, events: list) -> list:
+    """Each event written once (SP-REQ-60): one already in the store is left as it is. The events written."""
+    out = []
+    by_file: dict = {}
+    for e in events:
+        by_file.setdefault(events_path(root, e["close_ms"]), []).append(e)
+    for path, got in by_file.items():
+        known = {x.get("id") for x in _lines(path)}
+        for e in got:
+            if e["id"] not in known:
+                append(path, e)
+                known.add(e["id"])
+                out.append(e)
+    return out
+
+
+def events_at(root, close_ms: int) -> list:
+    """The events of one close, as written."""
+    return [e for e in _lines(events_path(root, close_ms)) if e.get("close_ms") == close_ms]
+
+
+def event(root, event_id: str, near_ms: int) -> "dict | None":
+    """The event `event_id`, read from the month of `near_ms` and the one before."""
+    for m in reversed(_months(near_ms)):
+        for e in _lines(Path(root) / DIR / f"events-{m}.jsonl"):
+            if e.get("id") == event_id:
+                return e
+    return None
+
+
+# -- markets' state ----------------------------------------------------------------------------------------------------
+
+def _replace(path: Path, doc) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(doc, sort_keys=True, default=str), encoding="utf-8")
+    tmp.replace(path)
+
+
+def markets(root) -> dict:
+    try:
+        doc = json.loads((Path(root) / DIR / "markets.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def save_markets(root, doc: dict) -> None:
+    _replace(Path(root) / DIR / "markets.json", doc)
+
+
+def replace(root, name: str, doc) -> None:
+    _replace(Path(root) / DIR / name, doc)
+
+
+# -- runs --------------------------------------------------------------------------------------------------------------
+
+def runs_path(root, t_ms: int) -> Path:
+    return Path(root) / DIR / f"runs-{_day(t_ms)}.jsonl"
+
+
+def note_run(root, line: dict) -> None:
+    append(runs_path(root, line["t_ms"]), line)
+
+
+def runs(root, day: str) -> list:
+    return _lines(Path(root) / DIR / f"runs-{day}.jsonl")
+
+
+# -- an account's log --------------------------------------------------------------------------------------------------
+
+def log_path(account_dir, t_ms: int) -> Path:
+    return Path(account_dir) / DIR / f"log-{_month(t_ms)}.jsonl"
+
+
+def log(account_dir, line: dict) -> None:
+    """Contract `account_log_line`: `{t_ms, event_id, fate, reason, coin, kind, agrees, msg_id}`."""
+    append(log_path(account_dir, line["t_ms"]), line)
+
+
+def fates(account_dir, event_id: str, near_ms: int) -> list:
+    """The fates already logged for `event_id` in this account, oldest first."""
+    out = []
+    for m in _months(near_ms):
+        out += [x for x in _lines(Path(account_dir) / DIR / f"log-{m}.jsonl") if x.get("event_id") == event_id]
+    return out

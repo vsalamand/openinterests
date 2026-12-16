@@ -14,7 +14,7 @@ _SPEC.loader.exec_module(script)
 
 
 def _collect(polled, failed):
-    def collect(root, *, now_ms):
+    def collect(root, *, now_ms, hourly=frozenset()):
         return {"polled": polled, "written": 4, "requests": polled, "failed": [f"P{i} (HTTPError 429)"
                                                                                for i in range(failed)]}
     return collect
@@ -43,6 +43,6 @@ def test_some_markets_failing_exit_0_every_market_failing_exits_1(tmp_path, caps
 
 
 def test_a_store_that_cannot_be_written_is_a_global_failure(tmp_path):
-    def broken(root, *, now_ms):
+    def broken(root, *, now_ms, hourly=frozenset()):
         raise PermissionError("read-only")
     assert script.main({"OI_SPOT_DIR": str(tmp_path)}, collect=broken) == 1

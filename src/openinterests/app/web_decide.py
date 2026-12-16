@@ -463,10 +463,13 @@ class _Muted:
 
 
 def _facts_doc(root) -> dict:
+    """THE FACTS PASS'S DOCUMENT, WITH SPOTTING'S NEWER CLOSED-HOUR ROWS (epic-spotting-notifications, AD-15)."""
+    from openinterests.app import columns
     try:
-        return json.loads((Path(root) / "markets-facts.json").read_text())
+        doc = json.loads((Path(root) / "markets-facts.json").read_text())
     except (OSError, ValueError, TypeError):
-        return {}
+        doc = {}
+    return columns.with_closed_hours(doc if isinstance(doc, dict) else {}, root)
 
 
 #: THE TAKER'S FEE A CLOSE ESTIMATES ON EACH LEG, A CLOSE'S ESTIMATES AND ITS SIGNED REVIEW: `balances`' (framing 74,
@@ -2710,11 +2713,14 @@ class Desk:
         #: bases, the facts file
         with _lap("facts_file"):
             extra = _facts_doc(root)
-        try:
-            st_facts = (root / "markets-facts.json").stat()
-            facts_key = (st_facts.st_mtime_ns, st_facts.st_size)
-        except OSError:
-            facts_key = None
+        facts_key = []
+        for p in (root / "markets-facts.json", root.joinpath(*columns.CLOSED_HOURS)):
+            try:
+                st_facts = p.stat()
+                facts_key.append((st_facts.st_mtime_ns, st_facts.st_size))
+            except OSError:
+                facts_key.append(None)
+        facts_key = tuple(facts_key)
         #: AND THE MINUTE (D4, independent review of L3): a capture late, a facts pass older than its two hours, judged
         #: against now — never a pane kept as current past it
         #: THE CAPTURE'S KEY FROM THE SNAPSHOT THIS TABLE IS COMPUTED FROM — never read again after (Codex, 796a0372)

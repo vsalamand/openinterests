@@ -61,6 +61,12 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
         series.fold(root, now_ms=capture["t_ms"])
     except Exception as exc:                            # noqa: BLE001
         print(f"open interest not folded: {type(exc).__name__}: {exc}", file=sys.stderr)
+    #: THE RATE IN FORCE BEFORE THE HOUR, FOR SPOTTING'S FUNDING FLIP (epic-spotting-notifications, AD-6): never fails
+    #: the capture written either
+    try:
+        series.keep_in_force(root, capture)
+    except Exception as exc:                            # noqa: BLE001
+        print(f"funding in force not kept: {type(exc).__name__}: {exc}", file=sys.stderr)
     #: THE HOME'S OPEN INTEREST, SUMMED FROM THE FOLD (framing 90, lot 3): never fails the capture written either
     try:
         home_oi.run(root, capture=capture)

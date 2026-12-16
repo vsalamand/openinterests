@@ -264,8 +264,8 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
     #: THIRTEEN SINCE THE BREAK / BOUNCE ENGINE'S PASS AND ITS ADMIN (2026-12-01), TWELVE SINCE THE BUILDER'S SCAN LEFT
-    #: (framing 91, lot 4)
-    assert len(failing) == 12 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1)
+    assert len(failing) == 13 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():

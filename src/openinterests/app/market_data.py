@@ -148,6 +148,36 @@ def absent(coin: str, f: dict, books: "str | None") -> set:
     return out | ({"book"} if not books else set())
 
 
+#: THE TILES AN ALERT MAY NAME, IN THE TILES' ORDER (epic-spotting-notifications, copy/COPY.md `tg.readings`): Vol Spot
+#: and OB ±5% are none of the PRD's readings
+ALERT_TILES = ("act", "cvs", "prs", "pos", "fund", "vol", "rsi")
+#: AN ALERT SAYS NO SIDE (round 2 of its copy): the asset page's divergence badge, in an alert, is « RSI divergence »
+ALERT_DIVERGENCE = "RSI divergence"
+
+
+def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
+    """THE READINGS AN ALERT CARRIES (SP-REQ-64, SP-REQ-65): the words of the tiles this column shows at `period`, by
+    the same rules, only those the page shows as not usual (`hot`), in the tiles' order; a reading not read is left
+    out. `funding` False: the Funding tile left out (a funding flip's own event)."""
+    rules = {"act": lambda: readings.perps_activity(f, period), "cvs": lambda: readings.spot_pressure(f, period),
+             "prs": lambda: readings.perps_pressure(f, period), "pos": lambda: readings.oi_quadrant(f, period),
+             "fund": lambda: readings.funding(f), "vol": lambda: readings.volatility(f)}
+    out = []
+    for tile in ALERT_TILES:
+        if tile == "fund" and not funding:
+            continue
+        if tile == "rsi":
+            u = RSI_UNIT[period]
+            zone, div = readings.rsi(f, u, divergence=False), readings.rsi(f, u)
+            if div["tone"] == readings.HOT and div["words"] != zone["words"]:
+                out.append(ALERT_DIVERGENCE)
+            continue
+        r = rules[tile]()
+        if r["tone"] == readings.HOT:
+            out.append(r["words"])
+    return out
+
+
 def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | None" = None,
            books: "str | None" = None, series: "str | None" = None, updated_ms: "int | None" = None) -> str:
     """THE COLUMN: its title, the period, the nine tiles. `pair`: Binance spot's pair (Vol Spot's and CVD Spot's

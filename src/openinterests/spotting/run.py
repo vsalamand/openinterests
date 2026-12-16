@@ -1,0 +1,192 @@
+"""ONE HOURLY RUN OF SPOTTING (technical design AD-1, AD-4, AD-9, AD-19), its reads and sends passed in so that a test
+runs it whole: the operator's watchlist read (the union of watched markets until S4 opens spotting to every account),
+each market's closes since its last run detected, the event coins' closed-hour readings computed, each event written
+once, then each account's own watchlist's lines sent to the chat its resolver gives — on Mainnet only: Testnet detects
+and logs, with no Telegram call. Every run leaves one line in the runs log."""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from openinterests.spotting import detect as dt
+from openinterests.spotting import facts as sf
+from openinterests.spotting import send as sd
+from openinterests.spotting import store
+
+H = dt.H
+#: A MARKET'S CLOSES CAUGHT UP AT MOST (a service down a day): older ones are never detected again
+CATCH_UP = 24
+#: THE COINBASE COLLECTOR'S RUN AFTER THE CLOSE IS WAITED FOR UNTIL :08 AT MOST (AD-4)
+COINBASE_WAIT_MS = 8 * 60_000
+#: A SEND PAST :12 IS SAID IN THE DAY'S DIGEST (AD-19)
+LATE_SEND_MS = 12 * 60_000
+#: THE FUNDING READ FOR A CLOSE: its 24 hours and the catch-up's
+FUNDING_SPAN_MS = (dt.FUNDING_HOURS + CATCH_UP + 1) * H
+
+
+class Unread(Exception):
+    """A market's candles not read at this run."""
+
+
+@dataclass
+class Inputs:
+    """What a run reads and calls, each a function: the real ones in `scripts/machine/spotting.py`, doubles in tests."""
+    watchlist: object               # (address) -> [coins], the account's own watchlist
+    operator: object                # () -> address | None
+    accounts: object                # () -> [address]
+    candles: object                 # (coin) -> closed 1h candles, or raises Unread
+    daily: object                   # (coin) -> closed Daily candles ([] unread)
+    funding: object                 # (coin, first_ms, last_ms) -> {paid: {h: rate}, in_force: {h: rate}}
+    row: object                     # (coin) -> (facts, row) of the closed hour, as the asset page builds it
+    coinbase: object = lambda coin: False          # does the coin have a Coinbase product?
+    coinbase_done: object = lambda close_ms: True  # has the collector's run after this close ended?
+    want: object = lambda coin: None               # keep the coin's paid funding to the hour (`kept_series.want`)
+    watched: object = lambda coins: None           # tell the Coinbase collector the watched coins
+    measures: object = lambda: {}                  # {weight, tails, served}
+    now: object = lambda: int(time.time() * 1000)
+    sleep: object = time.sleep
+    send: object = None                            # (account_dir, chat, close_ms, lines) -> log lines; None: no send
+    chat: object = lambda address: None            # the chat resolver (`send.chat_of`)
+    account_dir: object = None                     # (address) -> its folder
+    floor: object = None                           # the spot floor ($1M)
+    notes: list = field(default_factory=list)
+
+
+def _closes(state: dict, close_ms: int) -> list:
+    last = state.get("last_close_ms")
+    if last is None:
+        return [close_ms]
+    first = max(int(last) + H, close_ms - (CATCH_UP - 1) * H)
+    return list(range(first, close_ms + 1, H))
+
+
+def _enrich(root, events: list, x: Inputs, *, now_ms: int) -> dict:
+    """The closed hour's spot share, readings and open interest on each event; the rows kept for the asset page. A
+    reading or spot unread: left out, spot not agreeing (epic PRD, « Cases »)."""
+    from decimal import Decimal
+    floor = x.floor if x.floor is not None else Decimal(1_000_000)
+    rows, kept = {}, {}
+    for e in events:
+        coin = e["coin"]
+        if coin not in rows:
+            try:
+                rows[coin] = x.row(coin)
+                kept[coin] = (rows[coin][0], now_ms)
+            except Exception as exc:                    # noqa: BLE001 — a reading unread is left out, never a stop
+                x.notes.append(f"{coin} readings unread: {type(exc).__name__}: {exc}")
+                rows[coin] = None
+        got = rows[coin]
+        spot = sf.spot(got[0], e["kind"]) if got else None
+        e["spot"] = None if spot is None else dict(spot, agrees=dt.agrees(e, spot, floor))
+        e["readings"] = [{"words": w, "tone": "hot"} for w in (sf.readings(got[1], e["kind"]) if got else [])]
+        oi = (got[1] or {}).get("oi") if got else None
+        e["oi_usd"] = None if oi is None else str(oi)
+    if kept:
+        sf.keep(root, kept, now_ms=now_ms)
+    return rows
+
+
+def run(root, x: Inputs, *, net: str, base: str) -> dict:
+    """ONE RUN. Its line in the runs log, returned too."""
+    t0 = x.now()
+    close_ms = t0 // H * H
+    line = {"t_ms": t0, "close_ms": close_ms, "net": net, "coins": [], "unread": [], "events": 0, "sent": 0,
+            "late_sends": [], "dropped": [], "refused": []}
+    operator = x.operator()
+    coins = sorted(set(x.watchlist(operator))) if operator else []
+    line["coins"] = coins
+    x.watched(coins)
+    for coin in coins:
+        x.want(coin)
+    states = store.markets(root)
+    states = {c: s for c, s in states.items() if c in coins}
+    found, now_events = [], []
+    for coin in coins:
+        st = dict(states.get(coin) or {})
+        todo = _closes(st, close_ms)
+        if not todo:
+            #: THIS CLOSE ALREADY DETECTED (a rerun): nothing read again
+            states[coin] = st
+            continue
+        try:
+            candles = x.candles(coin)
+        except Unread as exc:
+            line["unread"].append(coin)
+            x.notes.append(f"{coin} candles unread: {exc}")
+            continue
+        daily = x.daily(coin)
+        funding = x.funding(coin, todo[0] - FUNDING_SPAN_MS, close_ms)
+        for c in todo:
+            if not any(int(k["t"]) == c - H for k in candles):
+                continue
+            events, st = dt.detect(st, coin, candles, daily, funding, c)
+            for e in events:
+                e.update(spot=None, readings=[], oi_usd=None)
+            found += events
+            if c == close_ms:
+                now_events += events
+        st["last_close_ms"] = close_ms
+        states[coin] = st
+    #: THE COINBASE COLLECTOR'S RUN AFTER THE CLOSE, FOR AN EVENT COIN IT COLLECTS, UNTIL :08 AT MOST
+    if any(x.coinbase(e["coin"]) for e in now_events):
+        while not x.coinbase_done(close_ms) and x.now() < close_ms + COINBASE_WAIT_MS:
+            x.sleep(5)
+    _enrich(root, now_events, x, now_ms=x.now())
+    store.write_events(root, found)
+    store.save_markets(root, states)
+    line["events"] = len(found)
+    if x.send is not None:
+        #: THIS CLOSE'S EVENTS AS WRITTEN, a rerun's too (its detection finds nothing new): the fates already logged
+        #: keep each one from leaving twice
+        known = {e["id"] for e in found}
+        _send(root, x, found + [e for e in store.events_at(root, close_ms) if e["id"] not in known], close_ms, base,
+              line)
+    else:
+        line["sending"] = "off: this network detects and logs only"
+    line.update(x.measures() or {})
+    line["duration_s"] = round((x.now() - t0) / 1000, 1)
+    line["notes"] = x.notes[:20]
+    store.note_run(root, line)
+    return line
+
+
+def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) -> None:
+    """Each account its own watchlist's lines, by close, to the chat its resolver gives; an account without one is
+    sent nothing (S1: the operator alone has one)."""
+    by_close: dict = {}
+    for e in found:
+        by_close.setdefault(e["close_ms"], []).append(e)
+    for address in x.accounts():
+        chat = x.chat(address)
+        if chat is None:
+            continue
+        mine = set(x.watchlist(address))
+        folder = x.account_dir(address)
+        for c in sorted(by_close):
+            lines = [{"event": e, "readings": [r["words"] for r in e.get("readings") or []],
+                      "agrees": bool((e.get("spot") or {}).get("agrees"))}
+                     for e in by_close[c] if e["coin"] in mine]
+            if not lines:
+                continue
+            for log in x.send(folder, chat, c, sd.ordered(lines)):
+                if log["fate"] == sd.SENT:
+                    line["sent"] += 1
+                    if log["t_ms"] - c > LATE_SEND_MS:
+                        line["late_sends"].append({"coin": log["coin"], "kind": log["kind"], "t_ms": log["t_ms"]})
+                elif log["fate"] == sd.DROPPED:
+                    line["dropped"].append({"coin": log["coin"], "kind": log["kind"], "reason": log["reason"]})
+                elif log["fate"] == sd.REFUSED:
+                    line["refused"].append({"coin": log["coin"], "kind": log["kind"], "reason": log["reason"]})
+
+
+def replay(root, coin: str, *, candles: list, daily: list, funding: dict, first_ms: int, last_ms: int) -> list:
+    """THE REPLAY COMMAND (AD-2): the events the detection finds over the closes from `first_ms` to `last_ms`, from a
+    fresh state warmed on the day before; never scored against later prices."""
+    st: dict = {}
+    for c in range(first_ms - dt.DAY, first_ms, H):
+        _, st = dt.detect(st, coin, candles, daily, funding, c)
+    out = []
+    for c in range(first_ms, last_ms + 1, H):
+        events, st = dt.detect(st, coin, candles, daily, funding, c)
+        out += events
+    return out

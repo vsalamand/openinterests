@@ -1,0 +1,24 @@
+[Unit]
+# SPOTTING, ONE HOURLY RUN (epic-spotting-notifications, S1, « Events reach Vincent »): the three universal events on the
+# operator's watchlist at the 1h close just past, written once, their closed-hour readings computed with the asset
+# page's functions; on Mainnet one message per close to the operator's chat (its bot's settings, approval.env), on
+# Testnet detected and logged with no Telegram call. Hyperliquid read as the background reader « spotting », within the
+# background readers' one ceiling. Places no order, writes no draft.
+Description=OpenInterests - spotting, universal events after each 1h close
+OnFailure=openinterests-alert@%n.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# THE CIRCUIT'S NETWORK, declared once per deployment, without a default (Mainnet readiness plan, M1).
+Environment=OI_NETWORK=testnet
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+Environment=OI_SPOT_DIR=/var/lib/openinterests/spot
+EnvironmentFile=/etc/openinterests/approval.env
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/spotting.py
+# AN ALERT PAST ITS CLOSE'S 15 MINUTES IS DROPPED: the run ends by :15 whatever happens
+TimeoutStartSec=630
+Nice=5
+MemoryMax=300M

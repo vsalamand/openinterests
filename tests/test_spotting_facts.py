@@ -1,0 +1,90 @@
+"""THE CLOSED HOUR'S READINGS (epic-spotting-notifications, S1; technical design AD-3, AD-15): spotting's merged row is
+the asset page's for one coin at one instant, the alert's readings are the page's not-usual pills in the tiles' order,
+and the page shows spotting's row when it is the newer."""
+from __future__ import annotations
+
+import json
+import re
+from decimal import Decimal as D
+
+from openinterests.app import columns, market_data, web_decide
+from openinterests.spotting import facts as sf
+
+H = 3_600_000
+NOW = 1_765_897_500_000  # 2026-12-16 15:05 UTC
+COIN = "ZZZ"
+
+
+def _capture(t=NOW - 3 * 60_000):
+    return {"t_ms": t, "ctx": {COIN: ["2000000", "10.5", "10.5", "0.0000125", "50000000"]}, "prev_day": {},
+            "categories": {}}
+
+
+def _got(**over):
+    g = {"volume_x": {"1h": "3.2", "24h": "1.1"}, "volume_change": {"1h": "220"}, "price_change": {"1h": "1.5"},
+         "spot_cvd": {"1h": "60000"}, "spot_cvd_volume": {"1h": "2000000"}, "spot_cvd_pct": {"1h": "3"},
+         "spot_cvd_source": {"1h": "Binance spot + Coinbase"}, "cvd_perps": {"1h": "-90000"},
+         "cvd_perps_pct": {"1h": "-4"}, "cvd_perps_volume": {"1h": "3000000"},
+         "volatility": {"1D": "4.1"}, "volatility_x": {"90d": "1.0"}, "rsi": {"1h": "55"}, "rsi_div": {"1h": "0"}}
+    g.update(over)
+    return g
+
+
+def _page_row(root, cap, now):
+    """The asset page's own path (`_left_table_kept`): the facts document as the page reads it, its bases, its row."""
+    return columns.facts(cap, columns.bases(root, cap), web_decide._facts_doc(root), now_ms=now)[COIN]
+
+
+def test_spotting_s_row_is_the_asset_page_s_row_at_one_instant(tmp_path):
+    cap, got = _capture(), _got()
+    spotting = columns.facts(cap, columns.bases(tmp_path, cap), {"markets": {COIN: got}, "at": {COIN: NOW}},
+                             now_ms=NOW)[COIN]
+    sf.keep(tmp_path, {COIN: (got, NOW)}, now_ms=NOW)
+    assert _page_row(tmp_path, cap, NOW) == spotting
+
+
+def test_the_page_shows_the_newer_of_spotting_s_row_and_markets_row(tmp_path):
+    cap = _capture()
+    (tmp_path / "markets-facts.json").write_text(json.dumps(
+        {"t_ms": NOW - H, "markets": {COIN: _got(volume_x={"1h": "0.9"})}, "at": {COIN: NOW - 40 * 60_000}}))
+    assert _page_row(tmp_path, cap, NOW)["volume_x"]["1h"] == D("0.9")
+    sf.keep(tmp_path, {COIN: (_got(), NOW - 60_000)}, now_ms=NOW)
+    assert _page_row(tmp_path, cap, NOW)["volume_x"]["1h"] == D("3.2")
+    #: MARKETS' PASS VALUING THE COIN LATER: its row again
+    (tmp_path / "markets-facts.json").write_text(json.dumps(
+        {"t_ms": NOW, "markets": {COIN: _got(volume_x={"1h": "1.0"})}, "at": {COIN: NOW}}))
+    assert _page_row(tmp_path, cap, NOW)["volume_x"]["1h"] == D("1.0")
+
+
+def _hot_pills(html: str, period: str) -> list:
+    """The words of the column's pills shown hot at `period`, in the page's order."""
+    return [w for p, w in re.findall(r'<span class="mdp[^"]*\bhot\b[^"]*"(?: data-p="([^"]+)")?[^>]*>([^<]*)</span>', html)
+            if p in ("", period)]
+
+
+def test_the_alert_s_readings_are_the_page_s_not_usual_pills_in_the_tiles_order(tmp_path):
+    cap = _capture()
+    row = columns.facts(cap, {}, {"markets": {COIN: _got(rsi_div={"1h": "1"})}, "at": {COIN: NOW}}, now_ms=NOW)[COIN]
+    words = sf.readings(row, "reclaim")
+    page = [w.replace("Bullish divergence", market_data.ALERT_DIVERGENCE)
+            for w in _hot_pills(market_data.column(COIN, row, period="1h"), "1h")]
+    assert words and words == [w for w in page if w in words]
+    assert words[0] == "Heavy volume" and words[-1] == "RSI divergence"
+    #: Vol Spot and OB ±5% are no alert reading; every hot pill of the other tiles is in the line
+    assert set(page) - set(words) <= {"Heavy spot volume", "Thin spot volume"}
+
+
+def test_a_funding_flip_never_repeats_the_funding_reading():
+    row = {"funding": D("0.0002"), "rsi": {}, "volatility_x": {}}
+    assert any(w.startswith("Longs pay") for w in market_data.alert_readings(row, "24h"))
+    assert not any(w.startswith("Longs pay") for w in sf.readings(row, "funding_flip"))
+
+
+def test_a_reading_unread_is_left_out():
+    assert market_data.alert_readings({}, "1h") == []
+
+
+def test_the_event_window_s_spot_flow():
+    s = sf.spot(_got(), "reclaim")
+    assert s["volume_usd"] == "2000000" and D(s["share"]) == 3 and s["venues"] == "Binance spot + Coinbase"
+    assert sf.spot(_got(), "funding_flip") is None

@@ -370,6 +370,32 @@ def is_stale(capture, now_ms: "int | None") -> bool:
     return bool(now_ms is not None and t and now_ms - int(t) > CAPTURE_STALE_MS)
 
 
+#: THE CLOSED HOUR'S ROWS SPOTTING WRITES (epic-spotting-notifications, technical design AD-15): `{markets, at}` as the
+#: facts pass's own document, for the markets with an event only
+CLOSED_HOURS = ("spotting", "facts.json")
+
+
+def with_closed_hours(doc: dict, root) -> dict:
+    """THE FACTS DOCUMENT WITH SPOTTING'S NEWER ROWS (AD-15): for a market whose closed-hour row spotting wrote after
+    the facts pass valued it, that row — so that the asset page shows the hour an alert read, not the hour before.
+    `doc` unchanged when spotting wrote nothing."""
+    from pathlib import Path
+    try:
+        closed = json.loads(Path(root).joinpath(*CLOSED_HOURS).read_text())
+    except (OSError, ValueError):
+        return doc
+    rows, times = (closed or {}).get("markets") or {}, (closed or {}).get("at") or {}
+    markets, at = dict(doc.get("markets") or {}), dict(doc.get("at") or {})
+    newer = False
+    for coin, t in times.items():
+        try:
+            if coin in rows and int(t) > int(at.get(coin) if at.get(coin) is not None else -1):
+                markets[coin], at[coin], newer = rows[coin], int(t), True
+        except (TypeError, ValueError):
+            continue
+    return dict(doc, markets=markets, at=at) if newer else doc
+
+
 def _facts_of(extra, capture, coin: str, now_ms: "int | None" = None) -> dict:
     """THE HOURLY FACTS PASS (`strategies.markets_facts`): the values of `coin`, when THEIR time — the market's own
     (`at`), else the document's — is fresh against now (D4), else against the capture; otherwise not read at all."""
