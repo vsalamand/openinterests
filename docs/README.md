@@ -24,6 +24,7 @@ instruction en cours.
 | [`machine/MOMENTUM-WEB-DECIDE.md`](machine/MOMENTUM-WEB-DECIDE.md), [`machine/MOMENTUM-TELEGRAM-UX.md`](machine/MOMENTUM-TELEGRAM-UX.md) | Décider sur le web ; le contrat des textes Telegram |
 | [`machine/SPOT-STORE.md`](machine/SPOT-STORE.md), [`machine/VPS-UPGRADE-2026-11.md`](machine/VPS-UPGRADE-2026-11.md) | Exploitation : le magasin spot et sa sauvegarde ; le changement de VPS préparé, reporté |
 | [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md) | **Le design system** : règles d'interface de Vincent, jetons, composants et états ; toute maquette et tout écran s'y vérifient. `tests/test_design_system.py` le protège |
+| [`EXPERIENCE.md`](EXPERIENCE.md) | **La référence d'expérience** : les principes, l'écran de référence de chaque tâche et les dix contrôles mesurables qu'une maquette passe avant que Vincent la voie (audit UX du 2026-12-16) ; le design system reste l'autorité des jetons et composants |
 | [`BRIQUES.md`](BRIQUES.md) | **Le registre du patrimoine technique** : à lire avant toute reconstruction, tout achat, toute suppression. `tests/test_briques_registry.py` le protège |
 | [`DEVBOX.md`](DEVBOX.md), [`CI-LIMITS.md`](CI-LIMITS.md) | Outils : la machine de développement éphémère des campagnes de mutations ; ce que la CI ne prouve jamais |
 
