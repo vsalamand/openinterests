@@ -181,29 +181,28 @@ def test_on_vincent_s_kept_history_a_fresh_read_gives_each_trade_the_funding_its
     assert shared                                                     # the limit exercised: 0x2e50 shares days
 
 
-def test_the_history_s_r_is_the_same_from_a_kept_hourly_read_and_a_fresh_day_read():
-    """The R measure (Vincent, 2026-12-16: « maximiser le R »; story 1.2's replay read −5.19 R against the served −5.18 R):
-    two positions of one market the same day, read hour by hour by the cache that kept them then, or as Hyperliquid's one
-    row of that day by a fresh read — the same funding for each trade, so the same R."""
-    fills = [{"coin": "ZEC", "time": DAY0 + 2 * HOUR + 600_000, "side": "B", "sz": "1", "startPosition": "0", "px": "100",
-              "closedPnl": "0", "fee": "0", "dir": "Open Long", "tid": 1},
-             {"coin": "ZEC", "time": DAY0 + 5 * HOUR + 600_000, "side": "A", "sz": "1", "startPosition": "1", "px": "101",
-              "closedPnl": "1", "fee": "0", "dir": "Close Long", "tid": 2},
-             {"coin": "ZEC", "time": DAY0 + 9 * HOUR + 600_000, "side": "B", "sz": "3", "startPosition": "0", "px": "100",
-              "closedPnl": "0", "fee": "0", "dir": "Open Long", "tid": 3},
-             {"coin": "ZEC", "time": DAY0 + 11 * HOUR + 600_000, "side": "A", "sz": "3", "startPosition": "3", "px": "99",
-              "closedPnl": "-3", "fee": "0", "dir": "Close Long", "tid": 4},
-             {"coin": "ZEC", "time": DAY0 + 30 * HOUR, "side": "B", "sz": "1", "startPosition": "0", "px": "100",
-              "closedPnl": "0", "fee": "0", "dir": "Open Long", "tid": 5}]
-    #: the hours paid: 03, 04, 05 for the first (1 held), 10, 11 for the second (3 held), each its own rate
-    hourly = [_row(DAY0 + h * HOUR + 48, "ZEC", u) for h, u in ((3, "-0.01"), (4, "-0.05"), (5, "-0.02"),
-                                                               (10, "-0.30"), (11, "-0.06"))]
-    hourly.append(_row(DAY0 + 31 * HOUR + 48, "ZEC", "-0.04"))          # the next day's, still open: never compacted away
-    day = [_day(DAY0, "ZEC", "-0.44", 5), hourly[-1]]
-    kept_cache = [(t["closed_ms"], t["funding"]) for t in hf.rebuild(fills, hourly)]
-    fresh = [(t["closed_ms"], t["funding"]) for t in hf.rebuild(fills, day)]
-    assert kept_cache == fresh
-    assert sum(f for _c, f in fresh) == D("-0.44")
+def test_a_cache_read_on_after_a_week_keeps_each_day_once_and_its_late_hours(tmp_path):
+    """Deferred work of S1 (independent and adversarial reviews of S4): the kept funding read on from its newest row's
+    UTC day — a row of that day served late is read, and a day Hyperliquid has since compacted comes back as its one row
+    at 00:00, which replaces the hours kept of it: never the day's later hours lost, never the day counted twice."""
+    served = {"now": [_row(DAY0 + h * HOUR + 48, "ZEC", "-0.01") for h in range(3, 17)]}
+    calls = []
+
+    def read(address, start_ms):
+        calls.append(start_ms)
+        return [x for x in served["now"] if int(x["time"]) >= start_ms]
+    tmp = tmp_path
+    got = tr.funding(tmp, "0xabc", until_ms=DAY0 + 17 * HOUR, now_ms=DAY0 + 17 * HOUR, read=read)
+    assert len(got) == 14 and json.loads((tmp / tr.FUNDING_FILE).read_text())["next_ms"] == DAY0
+    #: ten days on: the day is one row of its 21 hours, and the next days hourly
+    served["now"] = ([_day(DAY0, "ZEC", "-0.21", 21)]
+                     + [_row(DAY0 + h * HOUR + 48, "ZEC", "-0.01") for h in range(240, 243)])
+    again = tr.funding(tmp, "0xabc", until_ms=DAY0 + 243 * HOUR, now_ms=DAY0 + 243 * HOUR, read=read)
+    assert calls == [0, DAY0]
+    zec_day0 = [x for x in again if DAY0 <= int(x["time"]) < DAY0 + 24 * HOUR]
+    assert zec_day0 == [_day(DAY0, "ZEC", "-0.21", 21)] and len(again) == 4
+    from openinterests.execution import testnet
+    assert testnet.funding_between(again, "ZEC", DAY0 + 2 * HOUR, DAY0 + 23 * HOUR + 30 * 60_000) == D("-0.21")
 
 
 def _row(t, coin, usdc="-0.01"):
@@ -224,7 +223,8 @@ def test_a_funding_page_that_ends_inside_an_hour_loses_no_market_s_row(tmp_path)
     got = tr.funding(tmp_path, "0xabc", until_ms=hour, now_ms=hour + 1000, read=read)
     at_hour = sorted(x["delta"]["coin"] for x in got if x["time"] == hour)
     assert at_hour == ["AVAX", "BTC", "ETH", "SOL"] and len(got) == 502 and calls == [0, hour]
-    #: read on later (a read older than the trade's end): the last hour read again, nothing counted twice
+    #: read on later (a read older than the trade's end): from the newest row's UTC day, nothing counted twice
+    day = hour // 86_400_000 * 86_400_000
+    assert json.loads((tmp_path / tr.FUNDING_FILE).read_text())["next_ms"] == day
     again = tr.funding(tmp_path, "0xabc", until_ms=hour + 5000, now_ms=hour + 9000, read=read)
-    assert len(again) == 502 and calls == [0, hour, hour]
-    assert json.loads((tmp_path / tr.FUNDING_FILE).read_text())["next_ms"] == hour
+    assert len(again) == 502 and calls == [0, hour, day]

@@ -192,7 +192,8 @@ def rebuild(fills, funding=None) -> list:
         for g in trades:
             g["funding"], g["funding_shared"] = None, False
         return trades
-    hourly, daily = _by_day(funding)
+    hourly = [e for e in funding if (e.get("delta") or {}).get("nSamples") is None]
+    daily = [e for e in funding if (e.get("delta") or {}).get("nSamples") is not None]
     window = _funding_window(hourly)
     shares = _day_shares(fills, trades, daily)
     for g in trades:
@@ -203,34 +204,6 @@ def rebuild(fills, funding=None) -> list:
 
 
 HOUR_MS, DAY_HOURS = 3_600_000, 24
-DAY_MS = DAY_HOURS * HOUR_MS
-
-
-def _by_day(funding) -> tuple:
-    """`(hourly rows, day rows)`, THE SAME WHENEVER THE ROWS WERE READ (history report S4; Vincent, 2026-12-16: the R
-    measure first — story 1.2's replay read −5.19 R against the served −5.18 R): a cache that kept a day's rows hour by
-    hour and a fresh read Hyperliquid serves as that day's one row must give each trade the same funding. Every UTC
-    day before the day of the newest row is one row a market, its hourly rows summed (`nSamples` their count) — what
-    Hyperliquid serves for a day older than about a week, its rows' sum (0x2e50's MEME and xyz:CL, 2026-12-02 to 12-07,
-    to the cent of what the Journal kept hour by hour); the newest day stays hourly, its hours still to come."""
-    rows = [e for e in funding if (e.get("delta") or {}).get("type", "funding") == "funding"]
-    if not rows:
-        return [], []
-    today = max(int(e["time"]) for e in rows) // DAY_MS * DAY_MS
-    hourly, daily, sums = [], [], {}
-    for e in rows:
-        d, t = e["delta"], int(e["time"])
-        if d.get("nSamples") is not None:
-            daily.append(e)
-        elif t >= today:
-            hourly.append(e)
-        else:
-            key = (t // DAY_MS * DAY_MS, d.get("coin"))
-            usdc, n = sums.get(key, (D(0), 0))
-            sums[key] = (usdc + D(str(d["usdc"])), n + 1)
-    daily += [{"time": day, "delta": {"type": "funding", "coin": coin, "usdc": str(usdc), "nSamples": n}}
-              for (day, coin), (usdc, n) in sorted(sums.items(), key=lambda kv: (kv[0][0], str(kv[0][1])))]
-    return hourly, daily
 
 
 def _day_shares(fills, trades, daily) -> dict:

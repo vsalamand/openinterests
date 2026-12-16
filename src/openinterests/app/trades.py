@@ -85,6 +85,20 @@ def _read_funding(address, start_ms, *, timeout=8) -> list:
         return json.loads(r.read())
 
 
+DAY_MS = 86_400_000
+
+
+def _superseded(rows, new) -> list:
+    """`rows` without the hourly rows a new day's row covers: one row a market and UTC day (`nSamples` set) is the sum
+    of that day's hours — kept beside them, the day would count twice."""
+    days = {(int(x["time"]) // DAY_MS, (x.get("delta") or {}).get("coin")) for x in new
+            if (x.get("delta") or {}).get("nSamples") is not None}
+    if not days:
+        return rows
+    return [x for x in rows if (x.get("delta") or {}).get("nSamples") is not None
+            or (int(x["time"]) // DAY_MS, (x.get("delta") or {}).get("coin")) not in days]
+
+
 def _funding_key(x) -> tuple:
     """A funding row's identity: its instant, its market, its amount — one row per market and hour."""
     d = x.get("delta") or {}
@@ -124,11 +138,15 @@ def funding(folder, address, *, until_ms: int, now_ms: int, read=None) -> "list 
         while True:
             got = (read or _read_funding)(address, start)
             new = [x for x in got if _funding_key(x) not in seen]
-            rows += new
+            rows = _superseded(rows, new) + new
             seen.update(_funding_key(x) for x in new)
             if len(got) < FUNDING_PAGE:
-                if got:
-                    start = max(int(x["time"]) for x in got)
+                #: THE NEXT READ STARTS AT THE NEWEST ROW'S UTC DAY (history report S4, deferred work of S1): a row of
+                #: that day served late is read then, and a day Hyperliquid has since served as one row (stamped at its
+                #: 00:00, about a week on) comes back as that row, which replaces the hours kept of it — from the newest
+                #: row's own time, that row was never served again and the day's later hours lost
+                if rows:
+                    start = max(int(x["time"]) for x in rows) // DAY_MS * DAY_MS
                 break
             #: A PAGE ENDS INSIDE AN HOUR (deferred work of history report S1, settled in S4): the next starts AT its last
             #: row's time, the rows already kept dropped — at that time + 1 ms, the hour's other markets were lost; a full

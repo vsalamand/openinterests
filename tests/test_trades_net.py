@@ -54,7 +54,8 @@ def test_a_trade_closed_after_the_last_read_reads_on_from_where_it_stopped(tmp_p
         return [row(IN_MS, "-0.01")] if start_ms == 0 else [row(OUT_MS, "-0.02")]
     trades.funding(tmp_path, "0xabc", until_ms=IN_MS, now_ms=IN_MS + 1000, read=read)
     got = trades.funding(tmp_path, "0xabc", until_ms=OUT_MS, now_ms=OUT_MS + 1000, read=read)
-    assert calls == [0, IN_MS] and [x["delta"]["usdc"] for x in got] == ["-0.01", "-0.02"]
+    #: read on from its newest row's UTC day (history report S4)
+    assert calls == [0, IN_MS // 86_400_000 * 86_400_000] and [x["delta"]["usdc"] for x in got] == ["-0.01", "-0.02"]
 
 
 def test_a_closed_trade_s_net_is_its_fills_less_fees_and_the_funding_inside_it(tmp_path):
