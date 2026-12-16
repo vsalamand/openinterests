@@ -63,8 +63,21 @@ class Hyperliquid:
         self.fills, self.funding, self.orders, self.asked, self.down = {}, {}, {}, [], set()
         #: `{type: n}`: that request's n-th answer and the next ones lost — a read stopped mid-pages
         self.lost_from = {}
+        #: S2'S MARKET READS (`account.context`), kept apart from the account's (`asked`): `{(coin, interval): candles}`,
+        #: `{coin: [fundingHistory rows]}` — none by default; `log` every body, account's and market's, in order
+        self.candles, self.rates, self.market, self.log = {}, {}, [], []
 
     def __call__(self, body):
+        self.log.append(body)
+        if body["type"] in ("candleSnapshot", "fundingHistory"):
+            self.market.append(body)
+            if body["type"] in self.down:
+                raise OSError(f"{body['type']} down")
+            if body["type"] == "candleSnapshot":
+                r = body["req"]
+                return [k for k in self.candles.get((r["coin"], r["interval"]), [])
+                        if r["startTime"] <= k["t"] <= r["endTime"]]
+            return [x for x in self.rates.get(body["coin"], []) if body["startTime"] <= x["time"] <= body["endTime"]]
         self.asked.append(body)
         if body["type"] in self.down:
             raise OSError(f"{body['type']} down")
@@ -379,7 +392,11 @@ def test_ten_thousand_fills_give_trades_and_dollars_within_a_minute_no_candle_re
     assert got["last"]["status"] == I.COMPLETE and got["last"]["trades"] == 5000
     assert got["last"]["reads"]["fills"]["rows"] == 10_000
     assert 0 <= got["last"]["ms"]["trades_and_dollars"] < 60_000 and got["last"]["ms"]["total"] < 60_000
-    assert not [b for b in hl.asked if b["type"].startswith("candle")]
+    #: S2: THE MARKET'S READS ONLY AFTER THE TRADES, THEIR DOLLARS AND THEIR STOPS — and S1's record written before them
+    kinds = [b["type"] for b in hl.log]
+    first_market = min(i for i, k in enumerate(kinds) if k in ("candleSnapshot", "fundingHistory"))
+    assert all(k in ("candleSnapshot", "fundingHistory") for k in kinds[first_market:])
+    assert got["last"]["context"]["status"] == "complete" and got["profiles"]["trades"] == 5000
 
 
 # -- HR-REQ-76: under load, the pages' share only -----------------------------------------------------------------
