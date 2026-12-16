@@ -215,7 +215,8 @@ def most(body: dict) -> int:
     start, end = req.get("startTime"), req.get("endTime")
     if not step or type(start) is not int or type(end) is not int or end < start:
         return cap
-    return min(cap, math.ceil(((end - start) // step + 1) / per))
+    #: THE BAR HOLDING `startTime` SERVED TOO (`market/daily_cache.py`): from an unaligned start, one bar more
+    return min(cap, math.ceil((end // step - start // step + 1) / per))
 
 
 def extra(body: dict, answer) -> int:

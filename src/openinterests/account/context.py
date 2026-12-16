@@ -82,7 +82,8 @@ def _busy(exc) -> bool:
 
 
 class _Reader:
-    """The pass's reads through `read`: a refusal of the budget waited out while the pass's `patience` lasts (READS
+    """The pass's reads through `read`: a refusal of our own budget (`Yielded`, `Busy`; never Hyperliquid's 429,
+    `RateLimited`) waited out while the pass's `patience` lasts (READS
     WAIT, the PRD's seams: the seconds it names, at least `WAIT_FLOOR_S`, never past the patience), the same body sent
     again; past it, the refusal stops every read after it (`stopped`, its reason); the last failure kept to say why a
     read failed."""
@@ -107,7 +108,10 @@ class _Reader:
             except Exception as exc:                    # noqa: BLE001 — said, then raised as it was
                 self.error = exc
                 if _busy(exc):
-                    left = self.until - self.clock() if self.until is not None else 0
+                    #: HYPERLIQUID'S OWN 429 (`RateLimited`) NEVER WAITED FOR: a resend would answer 429 again and hold
+                    #: every account's entries and pages back (`budget.hot`) — the pass stops, the next view continues
+                    hl_429 = any(c.__name__ == "RateLimited" for c in type(exc).__mro__)
+                    left = self.until - self.clock() if self.until is not None and not hl_429 else 0
                     if left > 0:
                         self.sleep(min(left, max(WAIT_FLOOR_S, getattr(exc, "seconds", 0) or 0)))
                         continue

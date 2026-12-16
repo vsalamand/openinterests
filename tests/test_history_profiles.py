@@ -330,6 +330,34 @@ def test_a_pending_pass_after_a_complete_one_keeps_the_profiles_formed(tmp_path)
     assert got["profiles"] == first["profiles"]                     # same at_ms, same trades: the last ones formed
 
 
+@pytest.mark.parametrize("refusal, sends", (("RateLimited", 1), ("Yielded", 2)))
+def test_hyperliquid_s_429_is_never_waited_for_our_budget_s_refusal_is(tmp_path, refusal, sends):
+    """READS WAIT (the plan's Design Notes) for our own budget only: Hyperliquid's 429 (`RateLimited`) on a context read
+    — one send, no sleep, the context pending, the next view's pass continuing; a `Yielded` waited out, sent again."""
+    from openinterests.orders import budget as B
+    hl = Hyperliquid()
+    market(hl, "BTC")
+    sent, slept, now = [], [], [0.0]
+
+    def read(body):
+        sent.append(body)
+        if len(sent) == 1:
+            raise getattr(B, refusal)(10)
+        return hl(body)
+
+    def sleep(s):
+        slept.append(s)
+        now[0] += s
+    with af.account(A):
+        got = C.read(tmp_path, NET, judged(long_trade(T0, oid=1)), now_ms=NOW, read=read, patience=1800, sleep=sleep,
+                     clock=lambda: now[0])
+    assert sent[0] == sent[sends - 1] and (len(sent) == 1) == (refusal == "RateLimited")
+    if refusal == "RateLimited":
+        assert slept == [] and C.status(got)[0] == C.PENDING and "RateLimited" in got["stopped"]
+    else:
+        assert slept == [10] and got["stopped"] is None
+
+
 def test_a_refused_hourly_read_holds_the_1_percent_read_only_never_the_profiles(tmp_path):
     hl = Hyperliquid()
     market(hl, "BTC")

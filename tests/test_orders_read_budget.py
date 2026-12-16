@@ -458,7 +458,10 @@ def test_a_read_s_most_is_bounded_by_its_own_span_never_above_its_kind_s():
     def candles(n, **req):
         return {"type": "candleSnapshot", "req": dict({"coin": "BTC", "interval": "4h", "startTime": 0,
                                                        "endTime": n * step}, **req)}
-    assert B.most(candles(1000)) == 17 and B.most(candles(59)) == 1 and B.most(candles(60)) == 2
+    assert B.most(candles(1000)) == 17 and B.most(candles(58)) == 1 and B.most(candles(59)) == 1
+    assert B.most(candles(60)) == 2
+    #: THE BAR HOLDING AN UNALIGNED START SERVED TOO: 1h from H + 54 min over 59 h 12 min, 61 bars
+    assert B.most(candles(0, interval="1h", startTime=hour + 54 * 60_000, endTime=61 * hour + 6 * 60_000)) == 2
     assert B.most({"type": "fundingHistory", "coin": "BTC", "startTime": 0, "endTime": 24 * hour}) == 2
     assert B.most({"type": "fundingHistory", "coin": "BTC", "startTime": 0, "endTime": 19 * hour}) == 1
     #: NO USABLE SPAN: the kind's most
