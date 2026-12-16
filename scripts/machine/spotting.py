@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -181,8 +182,16 @@ def main(environ=None, argv=None, *, clock=time.time, sleep=time.sleep, call=Non
             return 2
         return replay(root, net, argv[1], coin)
     from openinterests.spotting import run as sr, send as sd
-    x, base = _inputs(root, environ, net, clock=clock, sleep=sleep, call=call or sd.call)
-    line = sr.run(root, x, net=net, base=base)
+    #: SYSTEMD'S STOP AT :15 (TimeoutStartSec) AS AN EXIT: the run's line is written in its `finally`
+    import signal
+    main_thread = threading.current_thread() is threading.main_thread()
+    before = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143)) if main_thread else None
+    try:
+        x, base = _inputs(root, environ, net, clock=clock, sleep=sleep, call=call or sd.call)
+        line = sr.run(root, x, net=net, base=base)
+    finally:
+        if main_thread:
+            signal.signal(signal.SIGTERM, before)
     print(f"spotting {line['close_ms']}: {len(line['coins'])} markets, {line['events']} events, {line['sent']} sent, "
           f"{len(line['dropped'])} dropped, {len(line['refused'])} refused, {len(line['unread'])} unread; "
           f"weight {line.get('weight')}, {line['duration_s']} s", flush=True)

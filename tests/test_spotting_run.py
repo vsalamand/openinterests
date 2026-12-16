@@ -183,8 +183,11 @@ def test_a_close_whose_candle_is_not_served_yet_is_judged_at_the_next_run(tmp_pa
     x, tg, _ = _inputs(tmp_path, candles=lambda coin: _bars()[:-1])
     line = sr.run(tmp_path, x, net="mainnet", base=BASE)
     assert line["unread"] == ["SOL"] and tg.calls == [] and store.markets(tmp_path)["SOL"]["last_close_ms"] == CLOSE - H
-    x2, tg2, _ = _inputs(tmp_path, at=CLOSE + 7 * MIN)
-    assert sr.run(tmp_path, x2, net="mainnet", base=BASE)["sent"] == 1 and len(tg2.calls) == 1
+    #: THE NEXT HOUR'S RUN JUDGES IT, PAST ITS WINDOW: logged dropped late, never lost unjudged
+    later = lambda coin: _bars() + [{"t": CLOSE, "o": D(100), "h": D(101), "l": D(99), "c": D(100), "v": D(1)}]  # noqa: E731
+    x2, tg2, _ = _inputs(tmp_path, at=CLOSE + H + 5 * MIN, candles=later)
+    line2 = sr.run(tmp_path, x2, net="mainnet", base=BASE)
+    assert line2["dropped"] == [{"coin": "SOL", "kind": "reclaim", "reason": "late"}] and tg2.calls == []
 
 
 def test_a_daily_unread_judges_nothing(tmp_path):
@@ -255,3 +258,54 @@ def test_the_coinbase_collector_s_files_are_its_own():
     script = _script()
     assert Path("/s") / script.STATUS == ct.status_path("/s")
     assert Path("/s") / script.WATCHED == ct.status_path("/s").parent / ct.WATCHED
+
+
+def test_a_market_new_to_spotting_never_announces_a_level_broken_days_ago(tmp_path):
+    """Independent review: SOL above yesterday's high for hours when first watched: its warm closes spend the level."""
+    def above(coin):
+        return [{"t": t, "o": D(112), "h": D(113), "l": D(111), "c": D(112), "v": D(1)}
+                for t in range(MONDAY - 30 * H, CLOSE, H)]
+    x, tg, _ = _inputs(tmp_path, candles=above)
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert line["events"] == 0 and tg.calls == [] and store.markets(tmp_path)["SOL"]["last_close_ms"] == CLOSE
+    assert any("funding" in n for n in line["notes"])
+
+
+def test_an_event_a_failed_run_wrote_gets_its_fate_at_the_next_run(tmp_path):
+    """Independent review: written, then the run failed before sending: the next hour logs it dropped late."""
+    x, tg, _ = _inputs(tmp_path, accounts=lambda: (_ for _ in ()).throw(RuntimeError("accounts unread")))
+    try:
+        sr.run(tmp_path, x, net="mainnet", base=BASE)
+    except RuntimeError:
+        pass
+    [e] = store.events_at(tmp_path, CLOSE)
+    later = lambda coin: _bars() + [{"t": CLOSE, "o": D(100), "h": D(101), "l": D(99), "c": D(100), "v": D(1)}]  # noqa: E731
+    x2, tg2, _ = _inputs(tmp_path, at=CLOSE + H + 5 * MIN, candles=later)
+    assert sr.run(tmp_path, x2, net="mainnet", base=BASE)["dropped"] == [
+        {"coin": "SOL", "kind": "reclaim", "reason": "late"}]
+    assert [f["fate"] for f in store.fates(tmp_path / "mainnet" / "accounts" / OP, e["id"], CLOSE)] == ["dropped"]
+
+
+def test_systemd_s_stop_is_an_exit_that_writes_the_run_s_line(tmp_path):
+    """Independent review: TimeoutStartSec's SIGTERM at :15 runs the `finally`; the handler is put back after."""
+    import os
+    import signal
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "testnet", "OI_SPOT_DIR": str(tmp_path / "spot")}
+    before = signal.getsignal(signal.SIGTERM)
+
+    def stopped(*a, **k):
+        os.kill(os.getpid(), signal.SIGTERM)
+    script = _script()
+    real = script._inputs
+
+    def inputs(*a, **k):
+        x, base = real(*a, **k)
+        x.watched = stopped
+        return x, base
+    script._inputs = inputs
+    try:
+        script.main(env, [], clock=lambda: CLOSE / 1000 + 300)
+    except SystemExit as exc:
+        assert exc.code == 143
+    [line] = store.runs(tmp_path, "2026-12-14")
+    assert line["failed"].startswith("SystemExit") and signal.getsignal(signal.SIGTERM) == before

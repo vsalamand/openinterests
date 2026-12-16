@@ -24,6 +24,8 @@ LATE_SEND_MS = 12 * 60_000
 FUNDING_SPAN_MS = (dt.FUNDING_HOURS + CATCH_UP + 1) * H
 #: A MARKET'S STATE KEPT AFTER IT LEAVES THE WATCHLIST: the longest period a level is spent in (a month)
 KEPT_MS = 40 * dt.DAY
+#: THE CLOSES A MARKET NEW TO SPOTTING IS WARMED ON, SILENTLY: two days, so that a level held beyond since is spent
+WARM_CLOSES = 48
 
 
 class Unread(Exception):
@@ -144,7 +146,15 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
             line["unread"].append(coin)
             x.notes.append(f"{coin} daily candles unread")
             continue
-        funding = x.funding(coin, todo[0] - FUNDING_SPAN_MS, close_ms)
+        warm = [] if st else list(range(close_ms - WARM_CLOSES * H, close_ms, H))
+        funding = x.funding(coin, (warm or todo)[0] - FUNDING_SPAN_MS, close_ms)
+        #: A MARKET NEW TO SPOTTING (independent review): its closes before this one judged silently first, so that a
+        #: level broken days ago is spent, never announced as new; the funding's sign set the same way
+        for c in warm:
+            if any(int(k["t"]) == c - H for k in candles):
+                _, st = dt.detect(st, coin, candles, daily, funding, c)
+        if dt.funding_mean(funding, close_ms)[0] is None:
+            x.notes.append(f"{coin} funding of the last 24 hours not kept: no flip judged")
         for c in todo:
             if not any(int(k["t"]) == c - H for k in candles):
                 #: THE CLOSE'S CANDLE NOT SERVED YET: judged at the next run, never marked done unjudged
@@ -170,9 +180,10 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
     if x.send is not None:
         #: THIS CLOSE'S EVENTS AS WRITTEN, a rerun's too (its detection finds nothing new): the fates already logged
         #: keep each one from leaving twice
+        #: THE PREVIOUS CLOSE'S TOO: an event written by a run that failed before sending gets its fate (dropped late)
         known = {e["id"] for e in found}
-        _send(root, x, found + [e for e in store.events_at(root, close_ms) if e["id"] not in known], close_ms, base,
-              line)
+        stored = store.events_at(root, close_ms - H) + store.events_at(root, close_ms)
+        _send(root, x, found + [e for e in stored if e["id"] not in known], close_ms, base, line)
     elif net == "mainnet":
         #: MAINNET SENDS: its bot's settings or its address missing is said, and the run fails so that it alerts
         line["sending"] = "not configured"
