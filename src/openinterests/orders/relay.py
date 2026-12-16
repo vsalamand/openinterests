@@ -1548,7 +1548,7 @@ class Trading:
             from openinterests.account import files as account_files, insights
             try:
                 with B.low(False), B.background(), account_files.account(account):
-                    if insights.due(root, self.net):
+                    if insights.due(root, self.net, self._ms()):
                         insights.run(root, self.net, account, now_ms=self._ms(), read=self._info)
             except Exception as exc:                        # noqa: BLE001 — the record as kept; the next view again
                 _log.info("orders %s: history insights not computed (%s: %s)", account[:10], type(exc).__name__, exc)

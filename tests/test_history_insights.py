@@ -32,6 +32,13 @@ def long_trade(t, *, entry="100", exit="120", sz="1", oid, coin="BTC", fee="0.01
             fill(t + hold, "A", sz, sz, exit, oid=oid + 1, pnl=pnl, coin=coin, fee=fee, tid=oid + 1)]
 
 
+def short_trade(t, *, entry="100", exit="90", sz="1", oid, coin="BTC", fee="0.01", hold=H):
+    """A short of `sz` sold at `t` (its order and fill `oid`), bought back `hold` later (order and fill `oid + 1`)."""
+    pnl = str((D(entry) - D(exit)) * D(sz))
+    return [fill(t, "A", sz, "0", entry, oid=oid, coin=coin, fee=fee, tid=oid),
+            fill(t + hold, "B", sz, "-" + sz, exit, oid=oid + 1, pnl=pnl, coin=coin, fee=fee, tid=oid + 1)]
+
+
 def funding_row(coin, usdc, t, n=None):
     delta = {"type": "funding", "coin": coin, "usdc": usdc, "szi": "1.0", "fundingRate": "0.0000125"}
     return {"time": t, "hash": "0x" + "0" * 64, "delta": dict(delta, nSamples=n) if n is not None else delta}
@@ -145,6 +152,8 @@ def test_the_net_counts_fees_and_the_funding_inside_the_trade_a_net_of_zero_is_n
     assert first["funding"] == D("-0.5") and first["net_usd"] == D("20") - D("0.02") - D("0.5") and first["won"]
     assert later["net_usd"] == D("0") and not later["won"]
     assert I.result([first, later])["won"] == 1
+    #: THE FUNDING NOT READ: no net, never the one without it
+    assert all(t["net_usd"] is None and t["won"] is None for t in I.trades_of(fills, None))
 
 
 def test_a_day_s_row_of_funding_is_the_trade_s_when_it_alone_held_the_market_that_day_else_shared_by_size():
@@ -157,6 +166,19 @@ def test_a_day_s_row_of_funding_is_the_trade_s_when_it_alone_held_the_market_tha
     two = long_trade(day + 3 * H + 1, oid=1, sz="1") + long_trade(day + 10 * H + 1, oid=3, sz="3")
     second, first = I.trades_of(two, [funding_row("BTC", "-4", day, n=2)])
     assert (first["funding"], second["funding"]) == (D("-1"), D("-3")) and first["funding_shared"]
+
+
+def test_each_day_s_row_is_the_sum_of_the_trades_shares_and_the_share_no_trade_held():
+    """Σ of the trades' shares of a day's row + the share of the hours no closed trade held (here a position opened at
+    20:00, still open: 4 hours of 2) = the row's `usdc` — none lost, none counted twice."""
+    day = T - T % (24 * H)
+    fills = long_trade(day + 3 * H + 1, oid=1, sz="1") + long_trade(day + 10 * H + 1, oid=3, sz="3") \
+        + [fill(day + 20 * H - 1, "B", "2", "0", "100", oid=5, tid=5)]
+    row = funding_row("BTC", "-12", day, n=6)
+    trades = I.trades_of(fills, [row])
+    held_by_none = D("-12") * D(8) / D(12)                                  # 8 of the day's 12 size-hours
+    assert sum((t["funding"] for t in trades), D(0)) + held_by_none == D(row["delta"]["usdc"])
+    assert all(t["funding_shared"] for t in trades) and I.result(trades)["funding_shared"] == 2
 
 
 # -- HR-REQ-10 to HR-REQ-13: the stop sources --------------------------------------------------------------------
@@ -197,6 +219,37 @@ def test_a_previous_trade_s_stop_and_one_cancelled_before_the_first_fill_never_c
     later, first = judged(fills, orders=orders)
     assert (first["stop_status"], first["entry_stop"]) == (I.STOP_KNOWN, D("80"))
     assert later["stop_status"] == I.WITHOUT_STOP
+
+
+def test_another_market_s_stop_on_the_same_side_never_counts():
+    """BTC and ETH longs at once, ETH's loss-side stop placed first: BTC's entry stop and R are its own stop's."""
+    fills = long_trade(T, oid=5) + long_trade(T + 10, oid=50, coin="ETH")
+    orders = order(1, T - H, otype="Limit", side="B", status="filled", at=T - H) + entry_order(5, T) \
+        + entry_order(50, T + 10, coin="ETH") + order(60, T + 20, px="90", coin="ETH", status="canceled", at=T + H) \
+        + order(7, T + 30, px="95", status="canceled", at=T + H)
+    by_coin = {t["coin"]: t for t in judged(fills, orders=orders)}
+    assert (by_coin["BTC"]["entry_stop"], by_coin["BTC"]["stop_ms"], by_coin["BTC"]["r"]) == (D("95"), T + 30, D("4.00"))
+    assert by_coin["ETH"]["entry_stop"] == D("90")
+
+
+def test_a_short_s_entry_stop_is_its_earliest_stop_above_its_entry_on_the_buy_side():
+    """A short closes by buying: its stops are buy-side trigger orders, on the loss side above its average entry; an
+    earlier one below it (on the gain side) is no entry stop."""
+    fills = short_trade(T, oid=5)
+    orders = order(1, T - H, otype="Limit", side="B", status="filled", at=T - H) + entry_order(5, T, side="A") \
+        + order(6, T + 5, side="B", px="95", status="canceled", at=T + 10) \
+        + order(7, T + 10, side="B", px="105", status="canceled", at=T + H) \
+        + order(8, T + 8, side="A", px="110", status="canceled", at=T + H)       # a sell-side trigger: not its stop
+    [t] = judged(fills, orders=orders)
+    #: (10 − 0.02) ÷ (1 × |100 − 105|)
+    assert (t["side"], t["stop_status"], t["entry_stop"], t["stop_ms"], t["r"]) == \
+        ("Short", I.STOP_KNOWN, D("105"), T + 10, D("2.00"))
+
+
+def test_an_order_s_placement_is_the_earliest_of_its_rows():
+    early, late = order(7, T, px="95", status="canceled", at=T + H)
+    late = dict(late, order=dict(late["order"], timestamp=T + 500))
+    assert I.orders_by_oid([late, early])[7]["placed"] == T
 
 
 # -- HR-REQ-14, HR-REQ-15, HR-REQ-18: apart from R -----------------------------------------------------------------
@@ -255,14 +308,22 @@ def test_the_last_30_in_dollars_and_in_r_each_with_its_count_fewer_recorded_the_
                                                                    at=t + H))
     trades = judged(fills, orders=orders)
     got = I.last_30(trades)
-    #: the 30 newest: 15 won 9.98, 15 lost 5.02; R over the 30 newest with a stop — trades 5 to 34
+    #: the 30 newest: 15 won 9.98, 15 lost 5.02; R over the 30 newest with a stop — trades 5 to 34; each set's closes
     assert (got["trades"], got["dollars"]) == (30, 15 * D("9.98") - 15 * D("5.02"))
     assert (got["r_trades"], got["r"]) == (30, 15 * D("1.00") + 15 * D("-0.50"))
+    closes = [T + i * 3 * H + H for i in range(40)]
+    assert (got["from_ms"], got["to_ms"], got["r_from_ms"], got["r_to_ms"]) == (closes[10], closes[39], closes[5],
+                                                                                closes[34])
+    assert got["funding_shared"] == 0
     assert I.last_30(trades[-4:])["trades"] == 4 and I.last_30(trades[-4:])["r_trades"] == 4
     hl = Hyperliquid()
-    hl.fills[A], hl.orders[A] = fills[:8], orders
+    hl.orders[A] = orders
+    empty = run(tmp_path, hl, now_ms=NOW - 2 * 60_000)                      # a complete pass of no trade: no baseline
+    assert empty["last"]["status"] == I.COMPLETE and "baseline" not in empty and empty["latest"]["all"]["trades"] == 0
+    hl.fills[A] = fills[:8]
     first = run(tmp_path, hl)
     assert first["baseline"]["last_30"]["trades"] == 4 and first["baseline"]["date"] == "2026-11-11"
+    assert first["baseline"]["version"] == I.VERSION == 1 and first["baseline"]["all"]["funding_shared"] == 0
     assert first["baseline"]["stops"][I.STOP_KNOWN] == 4 and first["last"]["status"] == I.COMPLETE
     hl.fills[A] = fills
     again = run(tmp_path, hl, now_ms=NOW + 2 * 60_000)
@@ -364,7 +425,7 @@ def test_funding_read_within_five_minutes_of_the_newest_close_the_pass_is_not_co
     assert got["last"]["status"] == I.PARTIAL and got["last"]["reads"]["funding"]["settled"] is False
     assert "baseline" not in got and got["last"]["results"]["all"]["dollars"] == "19.98"
     with af.account(A):
-        assert I.due(tmp_path, NET)
+        assert I.due(tmp_path, NET, soon + 60_000)
     hl.funding[A] = [funding_row("BTC", "-0.5", T + H)]                     # served since
     got = run(tmp_path, hl, now_ms=soon + I.SETTLE_MS)
     assert got["last"]["status"] == I.COMPLETE and got["baseline"]["all"]["dollars"] == "19.48"
@@ -411,7 +472,8 @@ def test_a_funding_read_failing_mid_pages_no_figure_no_baseline_and_the_next_vie
     assert got["last"]["status"] == I.NOT_READ and "results" not in got["last"] and "baseline" not in got
     assert got["last"]["reads"]["funding"] == {"ok": False, "reason": "OSError: userFunding page 2 lost"}
     with af.account(A):
-        assert I.due(tmp_path, NET)
+        #: NOT AT EVERY VIEW: a minute after the failed pass
+        assert not I.due(tmp_path, NET, NOW + 59_999) and I.due(tmp_path, NET, NOW + 60_000)
     hl.lost_from = {}
     again = run(tmp_path, hl, now_ms=NOW + 61_000)
     assert again["last"]["status"] == I.COMPLETE and again["baseline"]["all"]["trades"] == 1
@@ -423,11 +485,11 @@ def test_a_complete_record_is_computed_again_only_on_a_newer_fill_its_order_hist
     hl.fills[A], hl.orders[A] = long_trade(T, oid=5), []
     run(tmp_path, hl)
     with af.account(A):
-        assert not I.due(tmp_path, NET)
+        assert not I.due(tmp_path, NET, NOW + 1)
         kept = AH._load(AH.folder(tmp_path, NET) / AH.FILLS_FILE, {})
         kept["rows"].append(long_trade(T + 5 * H, oid=9)[0])
         AH._keep(AH.folder(tmp_path, NET) / AH.FILLS_FILE, kept)
-        assert I.due(tmp_path, NET)
+        assert I.due(tmp_path, NET, NOW + 1)
     run(tmp_path, hl, now_ms=NOW + 30_000)
     assert [b["type"] for b in hl.asked].count("historicalOrders") == 1
 
@@ -444,3 +506,58 @@ def test_the_journal_is_read_as_orders_journal_reads_it_an_unreadable_one_never_
     hl.fills[A], hl.orders[A] = long_trade(T, oid=5), []
     got = run(tmp_path, hl)
     assert got["last"]["status"] == I.PARTIAL and not got["last"]["reads"]["journal"]["ok"] and "baseline" not in got
+
+
+def test_a_fills_read_failing_mid_pages_no_figure_no_baseline_and_the_next_view_reads_again(tmp_path):
+    """HR-REQ-81, the fills' side: past `userFills`' 2 000 rows, `userFillsByTime` page by page — its second page lost."""
+    hl = Hyperliquid()
+    hl.fills[A] = [x for i in range(1250) for x in long_trade(T + i * 60_000, oid=2 * i + 1, hold=30_000)]
+    hl.orders[A], hl.lost_from["userFillsByTime"] = [], 2
+    got = run(tmp_path, hl)
+    assert got["last"]["status"] == I.NOT_READ and "results" not in got["last"] and "baseline" not in got
+    assert got["last"]["reads"]["fills"] == {"ok": False, "reason": "OSError: userFillsByTime page 2 lost"}
+    with af.account(A):
+        assert AH.kept_fills(tmp_path, NET) is None                          # nothing kept as if it were the history
+        assert not I.due(tmp_path, NET, NOW + 1) and I.due(tmp_path, NET, NOW + 60_000)
+    hl.lost_from = {}
+    again = run(tmp_path, hl, now_ms=NOW + 60_000)
+    assert again["last"]["status"] == I.COMPLETE and again["baseline"]["all"]["trades"] == 1250
+
+
+def test_a_journal_changed_after_a_complete_pass_makes_it_due_again(tmp_path):
+    """A trade the Journal reconciles after the pass: its record is a stop source the pass must read again."""
+    hl = Hyperliquid()
+    hl.fills[A], hl.orders[A] = long_trade(T, oid=5), []
+    journal_of(tmp_path, A, {})
+    run(tmp_path, hl)
+    with af.account(A):
+        assert not I.due(tmp_path, NET, NOW + 1)
+        journal_of(tmp_path, A, {})                                          # written again, the same: not due
+        assert not I.due(tmp_path, NET, NOW + 2)
+        journal_of(tmp_path, A, {"k": record("BTC", T - 5000, T + H, "90")})
+        assert I.due(tmp_path, NET, NOW + 3)
+    got = run(tmp_path, hl, now_ms=NOW + 4)
+    assert got["latest"]["stops"][I.STOP_KNOWN] == 1
+
+
+def test_the_order_history_kept_is_the_union_of_its_answers_an_older_trade_keeps_its_stop(tmp_path):
+    """Hyperliquid serves the 2 000 most recent orders: a later answer without an older trade's orders never takes its
+    stop away (the union kept, each row once)."""
+    hl = Hyperliquid()
+    hl.fills[A] = long_trade(T, oid=5)
+    hl.orders[A] = order(1, T - H, otype="Limit", side="B", status="filled", at=T - H) + entry_order(5, T) \
+        + order(7, T + 10, px="95", status="canceled", at=T + H)
+    first = run(tmp_path, hl)
+    assert first["latest"]["stops"][I.STOP_KNOWN] == 1
+    at = NOW + 10_000
+    hl.fills[A] += long_trade(at, oid=9, hold=20_000)
+    hl.orders[A] = entry_order(9, at)                                       # the older orders out of the window
+    got = run(tmp_path, hl, now_ms=at + 20_000 + I.SETTLE_MS)
+    assert [b["type"] for b in hl.asked].count("historicalOrders") == 2
+    assert got["last"]["status"] == I.COMPLETE
+    assert (got["latest"]["stops"][I.STOP_KNOWN], got["latest"]["stops"][I.WITHOUT_STOP]) == (1, 1)
+    with af.account(A):
+        kept = AH._load(AH.folder(tmp_path, NET) / I.ORDERS_FILE, {})
+    #: orders 1, 5, 7 and 9, each opened then closed: 8 rows, each once
+    assert len(kept["rows"]) == len({I._order_key(r) for r in kept["rows"]}) == 8
+

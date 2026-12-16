@@ -53,10 +53,11 @@ SETTLE_MS = 300_000
 
 def journal_stops(trade, records, orders=None) -> "list | None":
     """THE PRODUCT'S OWN RECORD (HR-REQ-11): the journal's trade on the same market whose last exit fill is this trade's
-    last fill — its stop, placed at its press (`at`), or, when the order history (`orders_by_oid`) holds its stop's
-    cloid (`stop_cloid`), at that order's first placement: a stop set or set again after the entry is never dated at
-    the press (independent review, 2026-12-16). A record without a stop covers nothing: « Stop removed » clears it
-    (`relay`), so its absence never says the trade had none."""
+    last fill — its stop, placed at its press (`at`), or, when the order history (`orders_by_oid`) holds an order of its
+    stop's cloid (`stop_cloid`) at the record's stop price, at that order's first placement: a stop set or set again
+    after the entry is never dated at the press (independent review, 2026-12-16). « Stop set » on a record that has a
+    stop names the new order's cloid but keeps the record's price (`relay`): an order of another price never dates it.
+    A record without a stop covers nothing: « Stop removed » clears it, so its absence never says the trade had none."""
     for rec in (records or {}).values():
         if rec.get("coin") != trade["coin"] or rec.get("exit_ms") is None or int(rec["exit_ms"]) != trade["closed_ms"]:
             continue
@@ -64,20 +65,22 @@ def journal_stops(trade, records, orders=None) -> "list | None":
             continue
         if rec.get("stop") is None:
             return None
-        cloid = rec.get("stop_cloid")
-        placed = [o["placed"] for o in (orders or {}).values() if cloid and o["order"].get("cloid") == cloid]
-        return [(min(placed) if placed else int(rec["at"]), D(str(rec["stop"])))]
+        cloid, stop = rec.get("stop_cloid"), D(str(rec["stop"]))
+        placed = [o["placed"] for o in (orders or {}).values() if cloid and o["order"].get("cloid") == cloid
+                  and o["order"].get("triggerPx") is not None and D(str(o["order"]["triggerPx"])) == stop]
+        return [(min(placed) if placed else int(rec["at"]), stop)]
     return None
 
 
 def orders_by_oid(rows) -> dict:
     """Hyperliquid's order history, one row per status an order went through, as one entry per order: `{oid: {order,
-    placed (its placement), status and at (its last status and its instant)}}`."""
+    placed (its placement: the earliest of its rows'), status and at (its last status and its instant)}}`."""
     out = {}
     for row in rows or ():
         o = row["order"]
         got = out.setdefault(o["oid"], {"order": o, "placed": int(o["timestamp"]), "status": row["status"],
                                         "at": int(row["statusTimestamp"])})
+        got["placed"] = min(got["placed"], int(o["timestamp"]))
         at = int(row["statusTimestamp"])
         if (at, row["status"] != "open") > (got["at"], got["status"] != "open"):
             got["status"], got["at"] = row["status"], at
@@ -147,11 +150,12 @@ def judge(trade, sources: list) -> None:
 # -- the figures --------------------------------------------------------------------------------------------------
 
 def trades_of(fills, funding) -> list:
-    """The account's closed trades, newest first, each with `net_usd` (after fees and funding) and `won`."""
+    """The account's closed trades, newest first, each with `net_usd` (after fees and funding) and `won` — both None
+    when the funding is not read (None), never the net without it."""
     out = hf.rebuild(fills, funding)
     for t in out:
-        t["net_usd"] = t["net"] + t["funding"]
-        t["won"] = t["net_usd"] > 0
+        t["net_usd"] = None if t["funding"] is None else t["net"] + t["funding"]
+        t["won"] = None if t["net_usd"] is None else t["net_usd"] > 0
     return out
 
 
@@ -171,10 +175,11 @@ def stops(trades, records, orders) -> bool:
 
 def result(trades, r_read: bool = True) -> dict:
     """A SET'S RESULTS (HR-REQ-20, HR-REQ-21): its dollars over all its trades, its wins, and its R result — Σ R of its
-    *stop known* trades — with their number; R None when not read."""
+    *stop known* trades — with their number; R None when not read; `funding_shared` the trades whose funding is a share
+    of a day's row (`history_figures.rebuild`), estimated."""
     known = [t for t in trades if t.get("stop_status") == STOP_KNOWN and t.get("r") is not None]
     return {"dollars": sum((t["net_usd"] for t in trades), D(0)), "trades": len(trades),
-            "won": sum(1 for t in trades if t["won"]),
+            "won": sum(1 for t in trades if t["won"]), "funding_shared": sum(1 for t in trades if t.get("funding_shared")),
             "r": sum((t["r"] for t in known), D(0)) if r_read else None, "r_trades": len(known) if r_read else 0}
 
 
@@ -185,12 +190,17 @@ def listing_key(res: dict) -> D:
 
 def last_30(trades, r_read: bool = True) -> dict:
     """OKR-1 (HR-REQ-22 to HR-REQ-24): the dollars of the account's last 30 trades, the R of its last 30 with *stop
-    known* — each with its number, fewer when the account holds fewer."""
+    known* — each with its number, fewer when the account holds fewer, and the closes it spans (`from_ms`, `to_ms`; the
+    R set's `r_from_ms`, `r_to_ms`): the two sets cover different periods."""
     newest = sorted(trades, key=lambda t: -t["closed_ms"])
     known = [t for t in newest if t.get("stop_status") == STOP_KNOWN and t.get("r") is not None][:LAST]
     recent = newest[:LAST]
+    known = known if r_read else []
     return {"dollars": sum((t["net_usd"] for t in recent), D(0)), "trades": len(recent),
-            "r": sum((t["r"] for t in known), D(0)) if r_read else None, "r_trades": len(known) if r_read else 0}
+            "funding_shared": sum(1 for t in recent if t.get("funding_shared")),
+            "from_ms": recent[-1]["closed_ms"] if recent else None, "to_ms": recent[0]["closed_ms"] if recent else None,
+            "r": sum((t["r"] for t in known), D(0)) if r_read else None, "r_trades": len(known),
+            "r_from_ms": known[-1]["closed_ms"] if known else None, "r_to_ms": known[0]["closed_ms"] if known else None}
 
 
 def counts(trades) -> dict:
@@ -216,29 +226,38 @@ class _Said:
         return f"{type(self.error).__name__}: {self.error}" if self.error is not None else "unread"
 
 
+def _order_key(row) -> tuple:
+    return (row["order"]["oid"], row["status"], int(row["statusTimestamp"]))
+
+
 def historical_orders(root, net: str, address, *, now_ms: int, read, after_ms=None) -> tuple:
-    """`(rows | None, reason | None)`: Hyperliquid's `historicalOrders`, kept in the account's folder and read again only
-    when the answer kept was read before `after_ms` (the account's newest fill: a stop placed before it may be missing),
-    at most once a minute, a failed read included; the last read failed, or the answer kept older than `after_ms` and
-    the minute not over: None, never an older answer taken for the account's latest orders."""
+    """`(rows | None, reason | None)`: Hyperliquid's `historicalOrders` — its 2 000 most recent orders —, KEPT AS THE UNION
+    OF ITS ANSWERS in the account's folder (each row once by order, status and instant: an older trade's orders never
+    leave it as new ones push them out of Hyperliquid's window), read again only when the last answer was read before
+    `after_ms` (the account's newest fill: a stop placed before it may be missing), at most once a minute, a failed read
+    included; the last read failed, or the last answer older than `after_ms` and the minute not over: None, never an
+    older answer taken for the account's latest orders."""
     path = AH.folder(root, net) / ORDERS_FILE
     kept = AH._load(path, {"rows": None, "tried_ms": -AH.EVERY_MS, "reason": "unread"})
-    stale = kept["rows"] is None or (after_ms is not None and int(kept.get("read_at_ms") or 0) < int(after_ms))
+    stale = kept["rows"] is None or kept.get("reason") is not None \
+        or (after_ms is not None and int(kept.get("read_at_ms") or 0) < int(after_ms))
     if not stale:
         return kept["rows"], None
     if now_ms - kept["tried_ms"] < AH.EVERY_MS:
-        return None, kept["reason"] or "read before the account's last fill: read again within a minute"
+        return None, kept.get("reason") or "read before the account's last fill: read again within a minute"
     said = _Said(read)
     kept["tried_ms"] = now_ms
     try:
         got = said({"type": "historicalOrders", "user": address})
         if not isinstance(got, list):
             raise ValueError("historicalOrders: not a list")
-        kept.update(rows=got, reason=None, read_at_ms=now_ms)
+        union = {_order_key(r): r for r in (kept["rows"] or []) + got}
+        kept.update(rows=sorted(union.values(), key=lambda r: (int(r["order"]["timestamp"]), _order_key(r))),
+                    reason=None, read_at_ms=now_ms)
     except Exception as exc:                            # noqa: BLE001 — unread: R « not read », never « not known »
-        kept.update(rows=None, reason=f"{type(exc).__name__}: {exc}")
+        kept.update(reason=f"{type(exc).__name__}: {exc}")
     AH._keep(path, kept)
-    return kept["rows"], kept["reason"]
+    return (kept["rows"], None) if kept["reason"] is None else (None, kept["reason"])
 
 
 def funding_read_ms(root, net: str) -> int:
@@ -263,17 +282,34 @@ def record(root, net: str) -> "dict | None":
     return got or None
 
 
-def due(root, net: str) -> bool:
-    """A PASS IS DUE (the pages' share kept): no record yet, the last pass not complete, or the fills kept — read on by
-    Portfolio and by the pass — holding a fill newer than the last pass's."""
+def journal_sha(root, net: str) -> "str | None":
+    """The account's `journal.json` as bytes, hashed — None when it has none. Its content, never its mtime: the
+    Journal's pass writes it at every view of the account (`orders.journal.reconcile`), changed or not."""
+    import hashlib
+    try:
+        return hashlib.sha256((AH.folder(root, net) / JOURNAL_FILE).read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return None
+
+
+def due(root, net: str, now_ms: int) -> bool:
+    """A PASS IS DUE (the pages' share kept): no record yet; the last pass not complete, a minute after it (a failed read
+    is read again at the next view past its minute, never at every view); the account's `journal.json` changed since
+    the last pass (a trade reconciled after it); or the fills kept — read on by Portfolio and by the pass — holding a
+    fill newer than the last pass's."""
     rec = record(root, net)
-    if not rec or (rec.get("last") or {}).get("status") != COMPLETE:
+    last = (rec or {}).get("last") or {}
+    if not last:
+        return True
+    if last.get("status") != COMPLETE:
+        return now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS
+    if journal_sha(root, net) != last.get("journal_sha"):
         return True
     rows = AH.kept_fills(root, net)
     if rows is None:
         return True
     newest = max((int(x["time"]) for x in rows), default=None)
-    return newest is not None and (rec["last"].get("last_fill_ms") is None or newest > rec["last"]["last_fill_ms"])
+    return newest is not None and (last.get("last_fill_ms") is None or newest > last["last_fill_ms"])
 
 
 def _kept(res: dict) -> dict:
@@ -283,8 +319,12 @@ def _kept(res: dict) -> dict:
     return out
 
 
+#: THE RESULTS' LOGIC, WRITTEN IN EACH SET: a baseline says which rules made it
+VERSION = 1
+
+
 def _results(trades, r_read: bool, at_ms: int, complete_from_ms) -> dict:
-    return {"at_ms": at_ms, "date": datetime.fromtimestamp(at_ms / 1000, timezone.utc).strftime("%Y-%m-%d"),
+    return {"version": VERSION, "at_ms": at_ms, "date": datetime.fromtimestamp(at_ms / 1000, timezone.utc).strftime("%Y-%m-%d"),
             "all": _kept(result(trades, r_read)), "last_30": _kept(last_30(trades, r_read)), "stops": counts(trades),
             "complete_from_ms": complete_from_ms}
 
@@ -327,6 +367,7 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter) 
     dollars = result(trades, r_read=False)
     last["ms"] = {"trades_and_dollars": round((clock() - start) * 1000)}
     try:
+        last["journal_sha"] = journal_sha(root, net)
         records = journal_records(root, net, address)
         outcome("journal", True, trades=len(records))
     except Exception as exc:                            # noqa: BLE001 — unread: R « not read »
@@ -350,6 +391,7 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter) 
     rec["last"] = last
     if complete:
         rec["latest"] = shown
-        rec.setdefault("baseline", shown)               # OKR-1's: the first complete pass's, never rewritten
+        if trades:
+            rec.setdefault("baseline", shown)           # OKR-1's: the first complete pass holding a trade, never rewritten
     AH._keep(path, rec)
     return rec

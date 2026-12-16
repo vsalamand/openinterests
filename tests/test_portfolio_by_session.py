@@ -67,6 +67,7 @@ class Trading:
 
     def __init__(self, exchange, *, enabled=False, paused=""):
         self.net, self._info, self._enabled, self._paused = "testnet", exchange.info, enabled, paused
+        self.insights = []
 
     def enabled(self, account):
         return self._enabled
@@ -77,7 +78,8 @@ class Trading:
         return self._paused
 
     def insights_soon(self, account, root=None):
-        """The history insights' pass a view starts in the background (`test_history_insights`): not run here."""
+        """The history insights' pass a view starts in the background (`test_history_insights`): recorded, not run."""
+        self.insights.append((account, root))
 
 
 @pytest.fixture
@@ -225,3 +227,12 @@ def test_a_session_s_free_to_trade_is_the_one_its_mode_states(root, mode, spot, 
     USDC — its Portfolio said « $0.00 free to trade » on D1 and D2 —; its free margin is its one USDC balance's."""
     status, text = _page(root, "portfolio", B, Trading(Exchange(mode=mode, spot=spot, withdrawable=withdrawable)))
     assert status == 200 and free in text and "$0.00 free" not in text
+
+
+@pytest.mark.parametrize("which", ("portfolio", "journal"))
+def test_each_account_view_starts_the_history_insights_pass_once_with_its_own_root(root, which):
+    """Epic history report, S1: the account's view starts its history pass (`Trading.insights_soon`), its account's and
+    on the view's root — where its page will read the record."""
+    trading = Trading(Exchange())
+    status, _text = _page(root, which, A, trading)
+    assert status == 200 and trading.insights == [(A, root)]
