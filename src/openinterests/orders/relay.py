@@ -137,6 +137,10 @@ META_MS = 3_600_000
 #: HYPERLIQUID'S 429 (its minute for this address full; the architecture review of 2026-11-20, G8): the entries and the
 #: pages held back this long (`budget.hot`), an exit's send tried again within its own life — never an outcome unknown
 HOT_S = 10.0
+#: THE HISTORY INSIGHTS' CONTEXT READS (S2) WAIT THIS LONG FOR THE WARM SHARE (the PRD's seams: « Reads wait; account
+#: tiles show first »): one read at a time, on the pass's own thread, its account's pass held meanwhile; past it, pending
+#: and continued by the next view's pass
+INSIGHTS_PATIENCE_S = 30 * 60
 #: A PAGE'S READS OF ITS ACCOUNT, DRAWN AGAIN FOR ITS TICKET AFTER A CHANGE (`Trading.given`): as old as its view's own
 #: refresh at most — a display; the press reads Hyperliquid itself
 GIVEN_MS = 60_000
@@ -1549,8 +1553,10 @@ class Trading:
             try:
                 with B.low(False), B.background(), account_files.account(account):
                     if insights.due(root, self.net, self._ms()):
-                        #: S2'S MARKET READS WARM (`B.warming`): stopped VIEW_ROOM short of the pages' share
-                        insights.run(root, self.net, account, now_ms=self._ms(), read=self._info, warm=B.warming)
+                        #: S2'S MARKET READS WARM (`B.warming`): stopped VIEW_ROOM short of the pages' share — and
+                        #: waited for there (READS WAIT, `INSIGHTS_PATIENCE_S`), this job's own daemon thread (`later`)
+                        insights.run(root, self.net, account, now_ms=self._ms(), read=self._info, warm=B.warming,
+                                     patience=INSIGHTS_PATIENCE_S, sleep=self.sleep, wait_clock=self.clock)
             except Exception as exc:                        # noqa: BLE001 — the record as kept; the next view again
                 _log.info("orders %s: history insights not computed (%s: %s)", account[:10], type(exc).__name__, exc)
             finally:

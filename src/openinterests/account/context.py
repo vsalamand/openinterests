@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import bisect
 import contextlib
+import time
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
@@ -50,6 +51,8 @@ BEFORE = 320
 CHUNK = 1000
 #: AN ENTRY HOUR'S FUNDING READ WITH THE NEXT HOURS: one request a trade at most, fewer when trades are near
 FUNDING_HOURS = 24
+#: A REFUSAL THAT NAMES NO WAIT, WAITED THIS LONG BEFORE THE SAME READ IS SENT AGAIN (`read`'s patience)
+WAIT_FLOOR_S = 1.0
 #: AN HOUR'S FUNDING ROW TAKEN AS NEVER SERVED ONLY THIS LONG AFTER IT BEGAN (`insights.SETTLE_MS`, the Journal's)
 SETTLE_MS = 300_000
 #: HYPERLIQUID'S BASE INTEREST, AN HOUR (DIM-11): a long pays above it
@@ -79,28 +82,37 @@ def _busy(exc) -> bool:
 
 
 class _Reader:
-    """The pass's reads through `read`: the first refusal of the budget stops every read after it (`stopped`, its
-    reason); the last failure kept to say why a read failed."""
+    """The pass's reads through `read`: a refusal of the budget waited out while the pass's `patience` lasts (READS
+    WAIT, the PRD's seams: the seconds it names, at least `WAIT_FLOOR_S`, never past the patience), the same body sent
+    again; past it, the refusal stops every read after it (`stopped`, its reason); the last failure kept to say why a
+    read failed."""
 
-    def __init__(self, read, warm=None):
+    def __init__(self, read, warm=None, *, patience: float = 0.0, sleep=None, clock=None):
         self.read, self.stopped, self.error, self.count = read, None, None, 0
         self.warm = warm or contextlib.nullcontext
+        self.sleep, self.clock = sleep or time.sleep, clock or time.monotonic
+        self.until = self.clock() + patience if patience > 0 else None
 
     def __call__(self, body):
         if self.stopped is not None:
             raise _Stopped(self.stopped)
         self.count += 1
-        self.error = None
-        try:
-            #: A WARM READ (`budget.warming`, given by the relay): stopped VIEW_ROOM short of the pages' share, so that a
-            #: signed view keeps its room while an account's context catches up
-            with self.warm():
-                return self.read(body)
-        except Exception as exc:                        # noqa: BLE001 — said, then raised as it was
-            self.error = exc
-            if _busy(exc):
-                self.stopped = f"{type(exc).__name__}: {exc}"
-            raise
+        while True:
+            self.error = None
+            try:
+                #: A WARM READ (`budget.warming`, given by the relay): stopped VIEW_ROOM short of the pages' share, so
+                #: that a signed view keeps its room while an account's context catches up
+                with self.warm():
+                    return self.read(body)
+            except Exception as exc:                    # noqa: BLE001 — said, then raised as it was
+                self.error = exc
+                if _busy(exc):
+                    left = self.until - self.clock() if self.until is not None else 0
+                    if left > 0:
+                        self.sleep(min(left, max(WAIT_FLOOR_S, getattr(exc, "seconds", 0) or 0)))
+                        continue
+                    self.stopped = f"{type(exc).__name__}: {exc}"
+                raise
 
     def why(self, exc) -> str:
         """The reason a read failed: the reader's own failure, else what the caller raised (an answer refused)."""
@@ -159,14 +171,17 @@ def losing(trade) -> bool:
 
 # -- the reads ----------------------------------------------------------------------------------------------------
 
-def read(root, net: str, trades: list, *, now_ms: int, read, warm=None) -> dict:
+def read(root, net: str, trades: list, *, now_ms: int, read, warm=None, patience: float = 0.0, sleep=None,
+         clock=None) -> dict:
     """WHAT THE TRADES NEED, READ AND KEPT: `{store, missing: {what: (PENDING | "failed", reason)}, reads, stopped}`, `what`
     `("candles", coin, interval)`, `("funding", coin, hour_ms)` or `("hours", trade key)`; the store written whenever a
-    read added to it. `warm`: the context each read is made within (the relay's `budget.warming`)."""
+    read added to it. `warm`: the context each read is made within (the relay's `budget.warming`). `patience`: the
+    seconds the pass waits out the budget's refusals, one read at a time (`sleep`, `clock`: time's by default); 0, the
+    first refusal stops it (pending, the next pass continues)."""
     from openinterests.ideas import hypotheses_pass
     from openinterests.market import candles as cd
     store = load(root, net)
-    reader = _Reader(read, warm)
+    reader = _Reader(read, warm, patience=patience, sleep=sleep, clock=clock)
     missing, changed = {}, [False]
 
     def stop(what, exc) -> None:

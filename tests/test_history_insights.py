@@ -441,6 +441,7 @@ def test_under_load_the_pass_reads_nothing_the_reserve_untouched_and_the_next_vi
     tr = RL.Trading(tmp_path, net=NET, signer="http://localhost:8785", hl=type("HL", (), {"info": staticmethod(hl)})(),
                     clock=clock)
     tr.later = lambda job: job()
+    tr.sleep = lambda s: setattr(clock, "t", clock.t + s)          # S2's reads waiting for the warm share (next test)
     cd.SharedPacer(tmp_path / "reads", "pages", clock=clock).take(B.PAGES, 1 << 62, shared=False)
     tr.insights_soon(A)
     with af.account(A):
@@ -474,20 +475,22 @@ def test_under_load_the_pass_reads_nothing_the_reserve_untouched_and_the_next_vi
     view()
     assert [b["type"] for b in hl.asked[asked:]] == ["userFillsByTime", "userFunding"]   # the view's own reads only
     assert [b["type"] for b in hl.asked].count("historicalOrders") == 4
-    #: THE RELAY'S PASS: S2'S MARKET READS WARM, S1'S ACCOUNT READS NOT (S2's admission: the next test)
+    #: THE RELAY'S PASS: S2'S MARKET READS WARM, S1'S ACCOUNT READS NOT (S2's admission and wait: the next test)
     assert not hl.wrong_share, hl.wrong_share
 
 
-def test_the_context_s_reads_held_by_their_span_are_admitted_warm_on_an_empty_minute_yield_above_it_a_view_still_read(
+def test_the_context_s_reads_wait_for_the_warm_share_complete_within_the_patience_a_view_read_meanwhile_then_continued(
         tmp_path):
-    """HR-REQ-117, the plan's warm share (Design Notes): through the relay's reads and its budget, as its pass makes them
-    (`insights_soon`: `budget.background`, the context's reads within `budget.warming`), a context read held at its base
-    weight plus the most its own span may add (`budget.most`: a 1 000-bar chunk 20 + 17, a 24 h funding window 20 + 2)
-    is admitted under the warm share (PAGES - VIEW_ROOM = 40) on an empty minute, the context complete a minute after
-    another; the pages' share filled above it by other page reads, it yields (pending, nothing read) while a signed
-    view's read, VIEW_ROOM kept for it, is still admitted."""
+    """HR-REQ-117, the plan's Design Notes (the warm share; « Reads wait »): through the relay's pass (`insights_soon`)
+    and its budget, the account's reads — the view's and S1's — fill the warm share (PAGES - VIEW_ROOM = 40) just
+    before the context reads: its first read refused, the job waits the seconds the refusal names and sends it again,
+    admitted the next minute, held at its base weight plus the most its own span may add (`budget.most`: a 1 000-bar
+    chunk 20 + 17, a 24 h funding window 20 + 2); the context complete within the patience, every market read warm, a
+    signed view's read admitted during the wait (VIEW_ROOM kept). A patience shorter than the reads need: pending, what
+    it read kept, the next pass continuing from there."""
+    import contextvars
+
     from openinterests.account import context as C
-    from openinterests.market import candles as cd
     from openinterests.orders import relay as RL
     from tests.test_history_profiles import NOW as AT, T0, market, rate
 
@@ -498,41 +501,68 @@ def test_the_context_s_reads_held_by_their_span_are_admitted_warm_on_an_empty_mi
             return self.t
 
     hl = Hyperliquid()
-    market(hl, "BTC", days=600)
     #: A TRADE 230 DAYS BACK: its 4h bars from 320 before it to now, 1 700, read by chunks of 1 000
     at = T0 - 200 * 86_400_000
-    hl.rates["BTC"] = [rate("BTC", at // H * H, "0.0000125")]
-    clock = Clock()
+    for coin in ("BTC", "ETH"):
+        market(hl, coin, days=600)
+        hl.rates[coin] = [rate(coin, at // H * H, "0.0000125")]
+    hl.fills[A], hl.orders[A] = long_trade(at, oid=5), entry_order(5, at)
+    clock, slept, viewed = Clock(), [], []
     tr = RL.Trading(tmp_path, net=NET, signer="http://localhost:8785", hl=type("HL", (), {"info": staticmethod(hl)})(),
                     clock=clock)
+    tr.later = lambda job: job()
 
-    def context(trades):
-        """One pass's context, a minute after the last: the pages' window empty."""
+    def sleep(s):
+        """The pass's wait; a signed view's read meanwhile, in its own request."""
+        def view_read():
+            with B.background(), af.account(A):
+                return tr._info({"type": "userFunding", "user": A, "startTime": 0})
+        viewed.append(contextvars.Context().run(view_read))
+        slept.append((s, len(hl.market)))
+        clock.t += s
+    tr.sleep = sleep
+
+    def view():
+        """The account's view: its own reads of the fills and the funding (`portfolio_page.reads`), then the pass —
+        its funding read in the pages' share, its fills not (the order history's 120 fits beside one small read)."""
         clock.t += 61
-        with B.low(False), B.background(), af.account(A):
-            return C.read(tmp_path, NET, trades, now_ms=tr._ms(), read=tr._info, warm=B.warming)
-    trades = I.trades_of(long_trade(at, oid=5), [])
-    got, passes = context(trades), [len(hl.market)]
-    while C.status(got)[0] != C.COMPLETE and len(passes) < 20:
-        got = context(trades)
-        passes.append(len(hl.market) - sum(passes))
-    assert C.status(got)[0] == C.COMPLETE and min(passes) >= 1, (C.status(got), passes)
-    assert not hl.wrong_share, hl.wrong_share
+        with B.background(), af.account(A):
+            AH.account_fills(tmp_path, NET, A, now_ms=tr._ms(), read=hl)
+            AH.funding(tmp_path, NET, A, now_ms=tr._ms(), read=tr._info)
+        start = clock.t
+        tr.insights_soon(A)
+        with af.account(A):
+            return I.record(tmp_path, NET), start
+    got, start = view()
+    assert got["last"]["status"] == I.COMPLETE and got["last"]["context"]["status"] == C.COMPLETE, got["last"]
+    assert "profiles" in got and not hl.wrong_share, hl.wrong_share
+    #: THE FIRST CONTEXT READ REFUSED, WAITED FOR, ADMITTED THE NEXT MINUTE; THE WHOLE WITHIN THE PATIENCE
+    assert slept[0][1] == 0 and sum(s for s, _n in slept) < RL.INSIGHTS_PATIENCE_S and clock.t - start < 10 * 60
+    assert len(hl.market) == 4 and viewed and all(v == [] for v in viewed)         # each view's read admitted
     chunks = [b for b in hl.market if b["type"] == "candleSnapshot"]
     funding = [b for b in hl.market if b["type"] == "fundingHistory"]
     assert max((b["req"]["endTime"] - b["req"]["startTime"]) // C.STEP[b["req"]["interval"]] for b in chunks) >= 999
     assert max(B.most(b) for b in chunks) == 17 and [B.most(b) for b in funding] == [2]
-    #: THE PAGES' SHARE ABOVE THE WARM SHARE (other pages' reads): a new trade's context read yields, pending
+    #: A PATIENCE SHORTER THAN THE READS NEED: a new market's context pending, what it read kept, the profiles as were
+    profiles = got["profiles"]
+    hl.fills[A] += long_trade(at + 3 * H, oid=9, coin="ETH")
+    hl.orders[A] += entry_order(9, at + 3 * H, coin="ETH")
     read = len(hl.market)
-    clock.t += 61
-    cd.SharedPacer(tmp_path / "reads", "pages", clock=clock).take(B.PAGES - B.VIEW_ROOM + 1, 1 << 62, shared=False)
-    with B.low(False), B.background(), af.account(A):
-        got = C.read(tmp_path, NET, trades + I.trades_of(long_trade(tr._ms() - 2 * H, oid=9), []), now_ms=tr._ms(),
-                     read=tr._info, warm=B.warming)
-    assert C.status(got)[0] == C.PENDING and "Yielded" in got["stopped"] and len(hl.market) == read
-    #: A SIGNED VIEW'S READ, OUTSIDE THE WARM SHARE: still admitted (VIEW_ROOM kept)
-    with B.background(), af.account(A):
-        assert tr._info({"type": "userFunding", "user": A, "startTime": 0}) == []
+    patience, RL.INSIGHTS_PATIENCE_S = RL.INSIGHTS_PATIENCE_S, 90
+    try:
+        got, _ = view()
+    finally:
+        RL.INSIGHTS_PATIENCE_S = patience
+    assert got["last"]["status"] == I.COMPLETE and got["last"]["context"]["status"] == C.PENDING, got["last"]["context"]
+    assert "Yielded" in got["last"]["context"]["stopped"] and got["profiles"] == profiles
+    first = [json.dumps(b, sort_keys=True) for b in hl.market[read:]]
+    assert 1 <= len(first) < 4
+    #: THE NEXT PASS CONTINUES: nothing read twice, the context complete
+    read = len(hl.market)
+    got, _ = view()
+    assert got["last"]["context"]["status"] == C.COMPLETE and got["profiles"] != profiles, got["last"]["context"]
+    assert len(first) + len(hl.market) - read == 4
+    assert not set(first) & {json.dumps(b, sort_keys=True) for b in hl.market[read:]} and not hl.wrong_share
 
 
 def test_funding_read_within_five_minutes_of_the_newest_close_the_pass_is_not_complete_until_it_settles(tmp_path):
