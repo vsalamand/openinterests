@@ -210,6 +210,20 @@ def test_a_break_even_stop_then_a_loss_side_one_the_later_is_the_entry_stop():
     assert t["entry_stop"] == D("97")
 
 
+def test_a_stop_within_the_round_trip_s_taker_fees_of_the_entry_is_break_even_never_the_entry_stop():
+    """Mainnet, 2026-12-16: a BTC long at 52,510.93, a stop at 52,510 set ten seconds in: risk 0.04 $, R −109. Within
+    0.09 % of the entry (two taker fees) a stop is at break even: the trade is without a stop, its dollars only."""
+    for make, side, close, px, status in ((long_trade, "B", "A", "99.92", I.WITHOUT_STOP),
+                                          (long_trade, "B", "A", "99.9", I.STOP_KNOWN),
+                                          (short_trade, "A", "B", "100.08", I.WITHOUT_STOP),
+                                          (short_trade, "A", "B", "100.1", I.STOP_KNOWN)):
+        fills = make(T, oid=5)
+        orders = order(1, T - 10 * H, otype="Limit", side=side, status="filled", at=T - 10 * H) \
+            + entry_order(5, T, side=side) + order(7, T + 10_000, px=px, side=close, status="canceled", at=T + H)
+        [t] = judged(fills, orders=orders)
+        assert (t["stop_status"], t["r"] is None) == (status, status != I.STOP_KNOWN), (side, px)
+
+
 def test_a_previous_trade_s_stop_and_one_cancelled_before_the_first_fill_never_count():
     fills = long_trade(T - 5 * H, oid=1) + long_trade(T, oid=5)
     orders = order(0, T - 20 * H, otype="Limit", side="B", status="filled", at=T - 20 * H) \
@@ -323,12 +337,20 @@ def test_the_last_30_in_dollars_and_in_r_each_with_its_count_fewer_recorded_the_
     hl.fills[A] = fills[:8]
     first = run(tmp_path, hl)
     assert first["baseline"]["last_30"]["trades"] == 4 and first["baseline"]["date"] == "2026-11-11"
-    assert first["baseline"]["version"] == I.VERSION == 1 and first["baseline"]["all"]["funding_shared"] == 0
+    assert first["baseline"]["version"] == I.VERSION == 2 and first["baseline"]["all"]["funding_shared"] == 0
     assert first["baseline"]["stops"][I.STOP_KNOWN] == 4 and first["last"]["status"] == I.COMPLETE
     hl.fills[A] = fills
     again = run(tmp_path, hl, now_ms=NOW + 2 * 60_000)
     assert again["baseline"] == first["baseline"] and again["latest"]["last_30"]["trades"] == 30
     assert again["latest"]["last_30"]["r_trades"] == 30 and again["latest"]["last_30"]["r"] == "7.50"
+    #: a baseline an older logic made (Mainnet's first, R −114.53 by a break-even stop) is replaced, kept as superseded
+    stale = dict(first["baseline"], version=1, date="2026-12-16")
+    with af.account(A):
+        I.AH._keep(I.AH.folder(tmp_path, NET) / I.FILE, dict(again, baseline=stale))
+    fresh = run(tmp_path, hl, now_ms=NOW + 4 * 60_000)
+    assert fresh["baseline"]["version"] == 2 and fresh["baseline"]["last_30"]["trades"] == 30
+    assert fresh["superseded"] == [stale]
+    assert run(tmp_path, hl, now_ms=NOW + 6 * 60_000)["superseded"] == [stale]
 
 
 # -- HR-REQ-29: signs differ ------------------------------------------------------------------------------------------

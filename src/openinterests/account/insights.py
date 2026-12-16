@@ -31,6 +31,7 @@ from decimal import Decimal as D
 
 from openinterests.account import history as AH
 from openinterests.app import history_figures as hf
+from openinterests.app.balances import TAKER
 
 FILE = "history-insights.json"
 #: THE PRODUCT'S RECORDS (`orders.journal.FILE`, `journal.trades`), read here as a file: nothing of the signed trading
@@ -127,9 +128,17 @@ def entry_at(trade, ms: int) -> D:
     return val / qty if qty else D(str(trade["fills"][0]["px"]))
 
 
+#: A STOP THIS CLOSE TO THE AVERAGE ENTRY IS AT BREAK EVEN, NEVER THE ENTRY'S STOP (PRD: a break-even stop is not a
+#: risk): the round trip's taker fees, 0.09 % of the entry — Mainnet, 2026-12-16: BTC long at 52,510.93, a stop at 52,510
+#: set ten seconds in, risk 0.04 $, R −109
+BREAK_EVEN = 2 * TAKER
+
+
 def loss_side(trade, placed_ms: int, price: D) -> bool:
+    """The stop `price`, placed at `placed_ms`, on the loss side of the average entry then, further than break even."""
     avg = entry_at(trade, placed_ms)
-    return price < avg if trade["side"] == "Long" else price > avg
+    gap = avg - price if trade["side"] == "Long" else price - avg
+    return gap > avg * BREAK_EVEN
 
 
 def judge(trade, sources: list) -> None:
@@ -319,8 +328,9 @@ def _kept(res: dict) -> dict:
     return out
 
 
-#: THE RESULTS' LOGIC, WRITTEN IN EACH SET: a baseline says which rules made it
-VERSION = 1
+#: THE RESULTS' LOGIC, WRITTEN IN EACH SET: a baseline says which rules made it; a baseline of an older version is
+#: replaced by the next complete pass and kept, dated, in `superseded` (2: a break-even stop no longer the entry's stop)
+VERSION = 2
 
 
 def _results(trades, r_read: bool, at_ms: int, complete_from_ms) -> dict:
@@ -392,6 +402,9 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter) 
     if complete:
         rec["latest"] = shown
         if trades:
+            old = rec.get("baseline")
+            if old is not None and old.get("version") != VERSION:
+                rec.setdefault("superseded", []).append(rec.pop("baseline"))
             rec.setdefault("baseline", shown)           # OKR-1's: the first complete pass holding a trade, never rewritten
     AH._keep(path, rec)
     return rec
