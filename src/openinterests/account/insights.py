@@ -54,7 +54,7 @@ STATUSES = (STOP_KNOWN, WITHOUT_STOP, NOT_KNOWN)
 COMPLETE, PARTIAL = "complete", "partial"
 CENTS, HUNDREDTHS = D("0.01"), D("0.01")
 #: A TRADE'S FUNDING SAID ONLY ONCE READ THIS LONG AFTER ITS LAST FILL (`orders.journal.SETTLE_MS`)
-SETTLE_MS = 300_000
+SETTLE_MS = context.SETTLE_MS
 
 
 # -- the stop sources: None = does not cover the trade; [] = covers, no stop; else [(placed_ms, price), ...] ----------
@@ -352,13 +352,14 @@ def _results(trades, r_read: bool, at_ms: int, complete_from_ms) -> dict:
             "complete_from_ms": complete_from_ms}
 
 
-def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter) -> dict:
+def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, warm=None) -> dict:
     """ONE PASS FOR THE ACCOUNT NAMED (`account_files.account(address)` around it): its reads through `read`, its record
     written — returned. Its reads: the fills and the funding (`account_history`, once a minute each — the account's view
     has read both just before, `pages.account_page`, so a pass seldom reads them), and `historicalOrders` only when the
     answer kept predates the newest fill: in the pages' share (150 a minute) that read holds 120 until answered
     (`budget.MOST`) and fits beside one small read, never beside two. Trades and dollars computed before the stop
-    sources are judged (HR-REQ-74)."""
+    sources are judged (HR-REQ-74). `warm`: the context S2's market reads alone are made within (the relay's
+    `budget.warming`), never S1's account reads."""
     start = clock()
     path = AH.folder(root, net) / FILE
     rec = AH._load(path, {})
@@ -423,7 +424,8 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter) 
     AH._keep(path, rec)
     #: THEN THE CONTEXT AND THE PROFILES (S2), after the stops, under the same reader: S1's figures untouched
     try:
-        last["context"], profiled = profile(root, net, trades, r_read, now_ms=now_ms, read=read, clock=clock)
+        last["context"], profiled = profile(root, net, trades, r_read, now_ms=now_ms, read=read, clock=clock,
+                                            warm=warm)
         if profiled is not None:
             rec["profiles"] = profiled
     except Exception as exc:                            # noqa: BLE001 — S1's record kept; the next due pass again
@@ -439,7 +441,7 @@ def _money(x: D) -> str:
     return str(x.quantize(CENTS))
 
 
-def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=time.perf_counter) -> tuple:
+def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=time.perf_counter, warm=None) -> tuple:
     """THE CONTEXT OF EACH TRADE AND THE ACCOUNT'S PROFILES (S2: `account.context`, `account.profiles`): `(the pass's
     context — status, reasons, reads, coverage, timings —, the profiles as recorded, or None while a value they rest
     on is pending — the candles or the funding; the 1 % read's hours never hold them back —: the last ones formed stay)`. The profiles: What costs and What pays, the groupings tried, each trade's values and
@@ -451,7 +453,7 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
         categories = (capture.latest(root, now_ms=now_ms) or {}).get("categories") or {}
     except Exception:                                   # noqa: BLE001 — a first-DEX market is Crypto; others not read
         categories = {}
-    got = context.read(root, net, trades, now_ms=now_ms, read=read)
+    got = context.read(root, net, trades, now_ms=now_ms, read=read, warm=warm)
     read_ms = round((clock() - start) * 1000)
     if not categories:
         #: NO TYPE READ FOR A DEPLOYED MARKET (the capture absent, unreadable or without categories): its Daily and 4h

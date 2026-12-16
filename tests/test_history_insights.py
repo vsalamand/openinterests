@@ -68,9 +68,13 @@ class Hyperliquid:
         self.candles, self.rates, self.market, self.log = {}, {}, [], []
         #: CALLED ONCE, AT THE FIRST MARKET READ: what is on disk then
         self.at_first_market = None
+        #: THE BODIES READ IN THE WRONG SHARE: a market read not warm (`budget.warming`), an account read warm
+        self.wrong_share = []
 
     def __call__(self, body):
         self.log.append(body)
+        if (body["type"] in ("candleSnapshot", "fundingHistory")) != B._WARM.get():
+            self.wrong_share.append(body["type"])
         if body["type"] in ("candleSnapshot", "fundingHistory"):
             if not self.market and self.at_first_market is not None:
                 self.at_first_market()
@@ -113,8 +117,11 @@ def record(coin, at, exit_ms, stop, long=True):
 
 
 def run(root, hl, account=A, now_ms=NOW):
+    """A pass as the relay makes it (`insights_soon`: S2's market reads warm); the double's reads each in its share."""
     with af.account(account):
-        return I.run(root, NET, account, now_ms=now_ms, read=hl)
+        got = I.run(root, NET, account, now_ms=now_ms, read=hl, warm=B.warming)
+    assert not getattr(hl, "wrong_share", []), f"read in the wrong share: {hl.wrong_share}"
+    return got
 
 
 def judged(fills, *, records=None, orders=None, funding=()):
@@ -467,6 +474,10 @@ def test_under_load_the_pass_reads_nothing_the_reserve_untouched_and_the_next_vi
     view()
     assert [b["type"] for b in hl.asked[asked:]] == ["userFillsByTime", "userFunding"]   # the view's own reads only
     assert [b["type"] for b in hl.asked].count("historicalOrders") == 4
+    #: THE RELAY'S PASS: S2'S MARKET READS WARM, S1'S ACCOUNT READS NOT — here, the warm share VIEW_ROOM short of the
+    #: pages' and the order history holding it, the market reads refused there: S2 waits, S1 complete
+    assert not hl.wrong_share, hl.wrong_share
+    assert got["last"]["context"]["status"] == "pending" and "Yielded" in got["last"]["context"]["stopped"]
 
 
 def test_funding_read_within_five_minutes_of_the_newest_close_the_pass_is_not_complete_until_it_settles(tmp_path):

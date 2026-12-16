@@ -243,6 +243,66 @@ def test_the_budget_refusing_a_read_leaves_values_pending_never_not_read_and_the
         == {("ETH", "1d"), ("ETH", "4h")}
 
 
+def test_a_long_span_is_read_by_chunks_of_1000_bars_a_refusal_keeps_the_chunks_read(tmp_path):
+    """2 500 4h bars before NOW: three requests, none over 1 000 bars (each under the warm reads' share); a refusal
+    after the first keeps it, and the next pass reads on from its end."""
+    now = (T0 // H4 - C.BEFORE) * H4 + 2500 * H4
+    hl = Hyperliquid()
+    f = lambda i: 100 + 0.3 * i + 3 * math.sin(i / 5)                    # noqa: E731
+    d0, h0 = T0 // DAY * DAY - 400 * DAY, T0 // H4 * H4 - 400 * 6 * H4
+    hl.candles[("BTC", "1d")] = series("BTC", "1d", d0, (now - d0) // DAY, f)
+    hl.candles[("BTC", "4h")] = series("BTC", "4h", h0, (now - h0) // H4, lambda i: f(i / 6))
+    #: A TRADE AT T0 AND ONE NEAR NOW: the whole span needed
+    hl.fills[A], hl.orders[A] = long_trade(T0, oid=1) + long_trade(now - 10 * H, oid=3), []
+
+    def four(bodies):
+        return [b["req"] for b in bodies if b["type"] == "candleSnapshot" and b["req"]["interval"] == "4h"]
+    #: A REFUSAL AFTER THE FIRST 4h CHUNK
+    got = run(tmp_path, _yielding(hl, lambda b: b["type"] == "candleSnapshot" and len(four(hl.market)) >= 1
+                                  and b["req"]["interval"] == "4h"), now_ms=now)
+    assert got["last"]["context"]["status"] == C.PENDING
+    with af.account(A):
+        kept = C.load(tmp_path, NET)["candles"]["BTC"]["4h"]
+    [first] = four(hl.market)
+    assert kept["to_ms"] == first["endTime"] == first["startTime"] + C.CHUNK * H4 and len(kept["rows"]) == C.CHUNK
+    asked = len(hl.market)
+    got = run(tmp_path, hl, now_ms=now + 60_000)
+    assert got["last"]["context"]["status"] == C.COMPLETE and got["profiles"]["per_trade"]
+    more = four(hl.market[asked:])
+    assert more[0]["startTime"] == kept["to_ms"] and len(more) == 2
+    assert all(r["endTime"] - r["startTime"] <= C.CHUNK * H4 for r in four(hl.market))
+    #: THE SAME SPAN IN ONE PASS: three requests
+    hl.market = []
+    run(tmp_path / "again", hl, now_ms=now)
+    assert len(four(hl.market)) == 3 and all(r["endTime"] - r["startTime"] <= C.CHUNK * H4 for r in four(hl.market))
+
+
+def test_an_entry_hour_too_young_for_its_funding_row_is_read_again_never_kept_as_none(tmp_path):
+    """A pass two minutes into the entry hour, its row not served yet: the funding pending, the context not complete;
+    the next due pass reads the row. An hour past SETTLE_MS without a row: « none » for good."""
+    hl = Hyperliquid()
+    market(hl, "BTC")
+    at = NOW // H * H + 60_000
+    hl.fills[A], hl.orders[A] = long_trade(at, oid=1, hold=30_000), []
+    got = run(tmp_path, hl, now_ms=at + 2 * 60_000)
+    ctx = got["last"]["context"]
+    assert ctx["status"] == C.PENDING and ctx["coverage"]["funding"]["pending"] == 1
+    with af.account(A):
+        assert str(at // H * H) not in C.load(tmp_path, NET)["funding"].get("BTC", {})
+        assert I.due(tmp_path, NET, at + 3 * 60_000)
+    hl.rates["BTC"] = [rate("BTC", at // H * H, "0.00002")]
+    got = run(tmp_path, hl, now_ms=at + 3 * 60_000)
+    assert got["last"]["context"]["status"] == C.COMPLETE
+    assert [v["values"]["funding"] for v in got["profiles"]["per_trade"].values()] == ["Paying funding"]
+    #: SETTLED WITHOUT A ROW: none for good
+    old = Hyperliquid()
+    market(old, "BTC")
+    old.fills[A], old.orders[A] = long_trade(at, oid=1, hold=30_000), []
+    got = run(tmp_path / "old", old, now_ms=at + C.SETTLE_MS + H)
+    v = next(iter(got["profiles"]["per_trade"].values()))
+    assert got["last"]["context"]["status"] == C.COMPLETE and v["not_read"]["funding"] == "no funding rate for the entry hour"
+
+
 def _yielding(hl, refuse):
     """The pages' share: `refuse(body)` true, `Yielded` — the double otherwise."""
     from openinterests.orders import budget as B

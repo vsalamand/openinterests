@@ -3,12 +3,13 @@ module owns it: the market data each trade needs, read and kept in the account's
 dimension values (`profiles.DIMENSIONS`) from data that existed before its first fill, and its 1 % read.
 
 - THE STORE, `history-context.json` in the account's folder (`account_history.folder`, kept atomically): per market its
-  closed Daily and 4h candles (`candles.read`: one `candleSnapshot` each, from `BEFORE` bars before its oldest trade's
-  first fill to now, never past the `SERVED` bars Hyperliquid serves), the hourly candles inside each losing trade
-  (HR-REQ-68: one request a trade) and the market's funding rate of each trade's entry hour (`fundingHistory`, as
+  closed Daily and 4h candles (`candles.read`, from `BEFORE` bars before its oldest trade's first fill to now, never
+  past the `SERVED` bars Hyperliquid serves), the hourly candles inside each losing trade (HR-REQ-68) — each by
+  `candleSnapshot` requests of at most `CHUNK` bars, each chunk kept as read — and the market's funding rate of each trade's entry hour (`fundingHistory`, as
   `hypotheses_pass.funding_rows` reads it: one request a trade at most, its next `FUNDING_HOURS` hours with it). Closed
   data, kept for ever: a later pass reads only what a new trade needs.
-- THE READS go through the caller's `read` — the relay's budgeted `_info`, in the pages' share
+- THE READS go through the caller's `read` — the relay's budgeted `_info` —, each within the caller's `warm` — the
+  relay's `budget.warming`: stopped VIEW_ROOM short of the pages' share, a signed view's room never taken
   (`relay.Trading.insights_soon`); a refusal of the budget (`budget.Busy`, `Yielded`) stops every read after it, what
   was read kept: the values it leaves are PENDING, never « not read » (HR-REQ-32), finished at the next due pass. A read
   that fails otherwise: the values it would have given « not read » with its reason, read again at the next due pass.
@@ -29,6 +30,7 @@ at that hour's start, and the trades closed before it. Nothing of S1's trades is
 from __future__ import annotations
 
 import bisect
+import contextlib
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
@@ -43,8 +45,13 @@ SERVED = 5000
 #: THE BARS READ BEFORE A TRADE'S FIRST FILL: the product's trend reads its last 300 closed candles (`indicators.WINDOW`)
 #: and its EMA 50 over them; a trade whose bars before it Hyperliquid no longer serves is « not read » on them
 BEFORE = 320
+#: A CANDLE REQUEST OF AT MOST THIS MANY BARS: its weight 20 + 17 = 37 (`candles.weight`), under the warm reads' share
+#: (`budget.warming`: PAGES − VIEW_ROOM = 40) — a heavier one would never be admitted there
+CHUNK = 1000
 #: AN ENTRY HOUR'S FUNDING READ WITH THE NEXT HOURS: one request a trade at most, fewer when trades are near
 FUNDING_HOURS = 24
+#: AN HOUR'S FUNDING ROW TAKEN AS NEVER SERVED ONLY THIS LONG AFTER IT BEGAN (`insights.SETTLE_MS`, the Journal's)
+SETTLE_MS = 300_000
 #: HYPERLIQUID'S BASE INTEREST, AN HOUR (DIM-11): a long pays above it
 BASE_RATE = D("0.0000125")
 #: WITHIN 1 % OF A PRIOR HIGH OR LOW (DIM-10); 1 % THEIR WAY (HR-REQ-66)
@@ -75,8 +82,9 @@ class _Reader:
     """The pass's reads through `read`: the first refusal of the budget stops every read after it (`stopped`, its
     reason); the last failure kept to say why a read failed."""
 
-    def __init__(self, read):
+    def __init__(self, read, warm=None):
         self.read, self.stopped, self.error, self.count = read, None, None, 0
+        self.warm = warm or contextlib.nullcontext
 
     def __call__(self, body):
         if self.stopped is not None:
@@ -84,7 +92,10 @@ class _Reader:
         self.count += 1
         self.error = None
         try:
-            return self.read(body)
+            #: A WARM READ (`budget.warming`, given by the relay): stopped VIEW_ROOM short of the pages' share, so that a
+            #: signed view keeps its room while an account's context catches up
+            with self.warm():
+                return self.read(body)
         except Exception as exc:                        # noqa: BLE001 — said, then raised as it was
             self.error = exc
             if _busy(exc):
@@ -113,7 +124,8 @@ def _candles(rows) -> list:
 
 def load(root, net: str) -> dict:
     got = AH._load(AH.folder(root, net) / FILE, {})
-    return {"candles": got.get("candles") or {}, "hours": got.get("hours") or {}, "funding": got.get("funding") or {}}
+    return {"candles": got.get("candles") or {}, "hours": got.get("hours") or {}, "funding": got.get("funding") or {},
+            "hours_on": got.get("hours_on") or {}}
 
 
 def _earliest(interval: str, now_ms: int) -> int:
@@ -147,14 +159,14 @@ def losing(trade) -> bool:
 
 # -- the reads ----------------------------------------------------------------------------------------------------
 
-def read(root, net: str, trades: list, *, now_ms: int, read) -> dict:
+def read(root, net: str, trades: list, *, now_ms: int, read, warm=None) -> dict:
     """WHAT THE TRADES NEED, READ AND KEPT: `{store, missing: {what: (PENDING | "failed", reason)}, reads, stopped}`, `what`
     `("candles", coin, interval)`, `("funding", coin, hour_ms)` or `("hours", trade key)`; the store written whenever a
-    read added to it."""
+    read added to it. `warm`: the context each read is made within (the relay's `budget.warming`)."""
     from openinterests.ideas import hypotheses_pass
     from openinterests.market import candles as cd
     store = load(root, net)
-    reader = _Reader(read)
+    reader = _Reader(read, warm)
     missing, changed = {}, [False]
 
     def stop(what, exc) -> None:
@@ -183,21 +195,26 @@ def read(root, net: str, trades: list, *, now_ms: int, read) -> dict:
                 continue
             step = STEP[interval]
             need = min(_need(interval, _first(t)) for t in todo)
-            on = kept and need >= kept["from_ms"] and kept["to_ms"] // step * step - step >= earliest
-            if on:                                      # read on from the last bar kept
-                start, rows, since = kept["to_ms"] // step * step - step, _candles(kept["rows"]), kept["from_ms"]
+            on = kept and need >= kept["from_ms"] and kept["to_ms"] // step * step >= earliest
+            if on:                                      # read on from the bar not closed or not read at `to_ms`
+                start, rows, since = kept["to_ms"] // step * step, _candles(kept["rows"]), kept["from_ms"]
             else:
                 start, rows, since = need, [], need
-            try:
-                got = cd.read(coin, interval, start, now_ms, post=reader, pacer=None)
-            except Exception as exc:                    # noqa: BLE001 — « not read », or pending, with its reason
-                stop(what, exc)
-                continue
             merged = {k["t"]: k for k in rows}
-            merged.update({k["t"]: k for k in got})
-            mine[interval] = {"rows": _rows(sorted(merged.values(), key=lambda k: k["t"])),
-                              "from_ms": since, "to_ms": now_ms}
-            changed[0] = True
+            #: BY CHUNKS OF AT MOST `CHUNK` BARS, each kept as read (its end the store's `to_ms`): a refusal mid-way
+            #: keeps the chunks read, and the next pass reads on from the last one's end
+            while start < now_ms:
+                end = min(start + CHUNK * step, now_ms)
+                try:
+                    got = cd.read(coin, interval, start, end, post=reader, pacer=None)
+                except Exception as exc:                # noqa: BLE001 — « not read », or pending, with its reason
+                    stop(what, exc)
+                    break
+                merged.update({k["t"]: k for k in got})
+                mine[interval] = {"rows": _rows(sorted(merged.values(), key=lambda k: k["t"])),
+                                  "from_ms": since, "to_ms": end}
+                changed[0] = True
+                start = end
     # each trade's entry hour's funding rate
     for coin in coins:
         kept = store["funding"].setdefault(coin, {})
@@ -222,7 +239,13 @@ def read(root, net: str, trades: list, *, now_ms: int, read) -> dict:
                 continue
             done = [x for x in hours if x <= end]
             for x in done:
-                kept[str(x)] = None if rates.get(x) is None else str(rates[x])
+                if rates.get(x) is not None:
+                    kept[str(x)] = str(rates[x])
+                elif x < now_ms - SETTLE_MS:
+                    kept[str(x)] = None                 # settled, no row: none for good
+                else:
+                    #: AN HOUR TOO YOUNG FOR ITS ROW TO BE SURE: unkept, pending — the next due pass reads it again
+                    missing[("funding", coin, x)] = (PENDING, "the entry hour's funding not served yet")
             hours = [x for x in hours if x > end]
             changed[0] = True
     # the hourly candles inside each losing trade
@@ -235,13 +258,23 @@ def read(root, net: str, trades: list, *, now_ms: int, read) -> dict:
         if reader.stopped is not None:
             missing[what] = (PENDING, reader.stopped)
             continue
-        try:
-            got = cd.read(t["coin"], "1h", -(-_first(t) // H) * H, t["closed_ms"] + 1, post=reader, pacer=None)
-        except Exception as exc:                        # noqa: BLE001 — « not read », or pending, with its reason
-            stop(what, exc)
-            continue
-        store["hours"][k] = _rows(got)
-        changed[0] = True
+        #: BY CHUNKS TOO: the chunks read kept in `hours_on` until the trade's last hour is read
+        part = store["hours_on"].get(k) or {"rows": [], "to_ms": -(-_first(t) // H) * H}
+        start, last = part["to_ms"], t["closed_ms"] + 1
+        while start < last:
+            end = min(start + CHUNK * H, last)
+            try:
+                got = cd.read(t["coin"], "1h", start, end, post=reader, pacer=None)
+            except Exception as exc:                    # noqa: BLE001 — « not read », or pending, with its reason
+                stop(what, exc)
+                break
+            part = {"rows": part["rows"] + _rows(got), "to_ms": end}
+            store["hours_on"][k] = part
+            changed[0] = True
+            start = end
+        if start >= last:
+            store["hours"][k] = store["hours_on"].pop(k, part)["rows"]
+            changed[0] = True
     if changed[0]:
         AH._keep(AH.folder(root, net) / FILE, store)
     return {"store": store, "missing": missing, "reads": reader.count, "stopped": reader.stopped}
