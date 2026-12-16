@@ -8,15 +8,16 @@ only says which screen to copy for each job and what a mock-up must pass. On any
 
 ## 1. Principles
 
-Vincent's words, 2026-12-16:
+Vincent's principles, 2026-12-16, in bold; the line after each is the audit's reading of it, not his words. How a
+given screen applies them is decided in that screen's own framing and mock-ups, which he validates.
 
-- **Simple and visual.** A figure with its curve, bar or badge rather than a sentence; one focal point per screen.
-- **Standard components.** What Hyperliquid, Coinbase, Robinhood or Fomo already taught the user; never a new pattern.
+- **Simple and visual.** A figure with its curve, bar or badge rather than a sentence.
+- **Standard components.** Patterns the user already knows from the reference apps (section 2); no invented pattern.
 - **Understood in five seconds.** What the page is for and the next click are obvious from a glance.
-- **Little text.** The meaning goes in the column header, the value in the cell; no code repeated row after row.
-- **Never a printed-document look.** No wall of identical lists or tables; one list at a time, chosen by a chip or tab.
-- **Nothing hidden that the user should see.** Every page shows without a wallet, empty or at 0, with Connect inside.
-- **Complicated options behind menus.** Rare settings sit behind a gear or an account menu, not in the navigation.
+- **Little text.** Short labels and values; the meaning said once, not repeated row after row.
+- **Never a printed-document look.** No wall of identical lists or tables.
+- **Nothing hidden that the user should see.** It shows where the user already looks; the detail sits behind it.
+- **Complicated options behind menus.** Rare settings sit behind a menu, not in the navigation.
 - **Automatic by default.** The sensible value is already there; the user changes it only when needed.
 
 ## 2. Reference screen per job
@@ -28,11 +29,11 @@ the design system. Captures: `openinterests-reviews/bmad/ux-audit-2026-12-16/ben
 |---|---|---|
 | Market list (Markets, Home) | Coinbase Advanced Markets: three figure cards, then one sorted table, filter chips, meaning in the column header. Themes (Levels, Movers, Trend, Positioning, Flows) as TradingView chips choosing one list; Home as Fomo / pump.fun: one list of five to eight rows | https://www.coinbase.com/advanced-trade/spot/BTC-USD, https://www.tradingview.com/markets/cryptocurrencies/prices-all/, https://apps.apple.com/us/app/fomo-never-miss-out/id6741115427, https://apps.apple.com/us/app/pump-fun-speculate-on-trends/id6717572591 |
 | Asset page | Computer: Hyperliquid Trade (chart, book, ticket on the right, tabs below) and Hyperdash ticker (six-figure strip, cards with bar and bias badge). Phone: Robinhood / Fomo / pump.fun (price, chart, ranges, then one sticky "Trade" button opening a sheet) | https://app.hyperliquid.xyz/trade/BTC, https://hyperdash.info/ticker/BTC, https://apps.apple.com/us/app/robinhood-trading-investing/id938003185 |
-| Order ticket | Simple: Robinhood web buy box (five lines, no empty one, amount is the only input) and Fomo / Nansen (amount large, 25 % · 50 % · 75 % · Max chips). Perps: Hyperliquid ticket (margin, leverage, Market/Limit, Long/Short, size with slider, TP/SL, one button) | https://robinhood.com/us/en/crypto/BTC/, https://app.hyperliquid.xyz/trade/BTC |
+| Order ticket | Simple: Robinhood web buy box (five lines, no empty one, amount is the only input) and Fomo / Nansen (amount large, 25 % · 50 % · 75 % · Max chips). Perps: Hyperliquid ticket (margin, leverage, Market/Limit, Long/Short, size with slider, TP/SL, one button) | https://robinhood.com/us/en/crypto/BTC/, https://apps.apple.com/us/app/fomo-never-miss-out/id6741115427, https://apps.apple.com/us/app/nansen-ai/id6748681486, https://app.hyperliquid.xyz/trade/BTC |
 | Positions and portfolio | Hyperliquid Portfolio: visible without a wallet, figures at 0, tabs Balances, Positions, Open Orders, Trade History; Rabby Perps: one card per position | https://app.hyperliquid.xyz/portfolio, https://apps.apple.com/us/app/rabby-wallet-crypto-evm/id6474381673 |
 | Journal | Fomo and Nansen profiles, Hyperliquid Portfolio: a PNL curve (7D / 30D / All) and three figures on the account page, then the trade list; not a page of its own | https://apps.apple.com/us/app/fomo-never-miss-out/id6741115427, https://apps.apple.com/us/app/nansen-ai/id6748681486, https://app.hyperliquid.xyz/portfolio |
 | Alerts | Nansen Alerts feed (one line per event); created from the asset, as TradingView "Create alert" and the pump.fun "Alert" button under the chart | https://apps.apple.com/us/app/nansen-ai/id6748681486, https://apps.apple.com/us/app/tradingview-track-all-markets/id1205990992, https://apps.apple.com/us/app/pump-fun-speculate-on-trends/id6717572591 |
-| Wallet connection and signing | Connect: Hyperliquid's box (already followed, design system §5), Phantom, Rabby. Before signing: Rabby / Nansen withdrawal, facts one line each (amount, fee, network), no sentence | https://app.hyperliquid.xyz/trade/BTC, https://apps.apple.com/us/app/phantom-trading-wallet/id1598432977, https://apps.apple.com/us/app/rabby-wallet-crypto-evm/id6474381673 |
+| Wallet connection and signing | Connect: Hyperliquid's box (already followed, design system §5), Phantom, Rabby. Before signing: Rabby / Nansen withdrawal, facts one line each (amount, fee, network), no sentence | https://app.hyperliquid.xyz/trade/BTC, https://apps.apple.com/us/app/phantom-trading-wallet/id1598432977, https://apps.apple.com/us/app/rabby-wallet-crypto-evm/id6474381673, https://apps.apple.com/us/app/nansen-ai/id6748681486 |
 | Settings and risk | Hyperliquid: settings behind the gear icon of the top bar, not a navigation page | https://app.hyperliquid.xyz/trade/BTC |
 
 ## 3. Ten checks before Vincent sees a mock-up
@@ -52,9 +53,10 @@ presentation; Vincent's judgement is the last word.
 | 7 | One visual per trend card | every card showing a change has its sparkline, bar or meaning badge | reviewer, on the capture |
 | 8 | No hidden page | every navigation page shows without a wallet (empty or at 0); every page within 2 clicks of Home | reviewer: capture without a wallet, clicks counted |
 | 9 | Shortest path | Home to order sent: 4 gestures at most, scrolling included, on computer and phone | reviewer: the path played on the mock-up |
-| 10 | Exact figure or nothing | no "≈", "≤", "not read", "Not available", nor a lone dash in a row before input | script output (`texts` of `measures.json`) searched for these strings |
+| 10 | Exact figure or nothing | no "≈", "≤", "not read", "Not available", nor a lone dash in a row before input | the mock-up's visible text searched for these strings (browser find, or `document.body.innerText`), lone dashes read on the capture; not the script's `texts`, which drops any text without a letter |
 
-Order: 1, 2, 3 and 10 by the script (one minute), 4 by a fresh agent, 5 to 9 by the independent reviewer.
+Order: 1, 2 and 3 by the script and 10 by the text search (one minute together), 4 by a fresh agent, 5 to 9 by the
+independent reviewer.
 
 The word-count script lives in the reviews repository, not here:
 `openinterests-reviews/bmad/ux-audit-2026-12-16/mesurer_mots.py` (`urls OUT name=<url or file://mock-up>` captures at
