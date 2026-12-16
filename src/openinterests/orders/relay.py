@@ -1535,8 +1535,8 @@ class Trading:
         (`budget.background`) in the pages' share — refused there (`Yielded`), nothing read, recorded « not read » with
         its reason, read again at the next view —, never the exits' reserve; every read and write the account's own
         (`account_files.account`). Run only when due (`insights.due`: no record, the last pass not complete, or a fill
-        kept newer than its last), its fills and funding read at most once a minute each, `historicalOrders` once a
-        minute and kept: the pages' share is not drained by a view's every visit. `root`: the view's, where its page
+        kept newer than its last), its fills and funding read at most once a minute each, `historicalOrders` only after a
+        new fill and at most once a minute: the pages' share is not drained by a view's every visit. `root`: the view's, where its page
         reads the record (this relay's by default)."""
         account, root = str(account).lower(), self.root if root is None else root
         with self._lock:

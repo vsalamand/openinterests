@@ -312,7 +312,10 @@ def test_under_load_the_pass_reads_nothing_the_reserve_untouched_and_the_next_vi
             return self.t
 
     hl = Hyperliquid()
-    hl.fills[A], hl.orders[A] = long_trade(T, oid=5), []
+    #: AN ORDER HISTORY NEAR HYPERLIQUID'S 2 000 ROWS (an answer of weight 20 + 95)
+    filler = [r for i in range(950) for r in order(10_000 + i, T - 50 * H + i, otype="Limit", side="B",
+                                                    status="filled", at=T - 50 * H + i, coin="ETH")]
+    hl.fills[A], hl.orders[A] = long_trade(T, oid=5), filler + entry_order(5, T)
     clock = Clock()
     tr = RL.Trading(tmp_path, net=NET, signer="http://localhost:8785", hl=type("HL", (), {"info": staticmethod(hl)})(),
                     clock=clock)
@@ -325,22 +328,76 @@ def test_under_load_the_pass_reads_nothing_the_reserve_untouched_and_the_next_vi
     path = tmp_path / "reads" / "window.json"
     window = sum(x[1] for x in json.loads(path.read_text())) if path.exists() else 0
     assert window <= B.MINUTE - B.RESERVE
-    clock.t += 61
-    tr.insights_soon(A)
-    with af.account(A):
-        got = I.record(tmp_path, NET)
-    assert got["last"]["status"] == I.COMPLETE and got["baseline"]["all"]["trades"] == 1
-    #: A NEW TRADE, A MINUTE LATER: the fills and funding read on from the last kept, the order history beside them —
-    #: within the pages' share, at every pass, not only the first
-    for i in range(3):
-        hl.fills[A] += long_trade(T + (3 + 2 * i) * H, oid=10 * i + 9)
-        clock.t += 61
+
+    def view():
+        """The account's view six minutes on: its own reads of the fills and the funding (`portfolio_page.reads`), then
+        the pass."""
+        clock.t += 361
         with af.account(A):
-            AH.account_fills(tmp_path, NET, A, now_ms=tr._ms(), read=hl)       # Portfolio's minute, its fills kept
+            AH.account_fills(tmp_path, NET, A, now_ms=tr._ms(), read=hl)
+            AH.funding(tmp_path, NET, A, now_ms=tr._ms(), read=hl)
         tr.insights_soon(A)
         with af.account(A):
-            got = I.record(tmp_path, NET)
+            return I.record(tmp_path, NET)
+    got = view()
+    assert got["last"]["status"] == I.COMPLETE and got["baseline"]["all"]["trades"] == 1, got["last"]["reads"]
+    #: A NEW TRADE AT EACH VIEW: the order history read again beside the view's own reads — within the pages' share at
+    #: every pass, not only the first; none read when no fill is new
+    for i in range(3):
+        at = tr._ms() + 10_000                                                  # after the last view's reads
+        hl.fills[A] += long_trade(at, oid=10 * i + 9, hold=20_000)
+        hl.orders[A] += entry_order(10 * i + 9, at)
+        got = view()
         assert got["last"]["status"] == I.COMPLETE and got["latest"]["all"]["trades"] == 2 + i, got["last"]["reads"]
+    asked = len(hl.asked)
+    view()
+    assert [b["type"] for b in hl.asked[asked:]] == ["userFillsByTime", "userFunding"]   # the view's own reads only
+    assert [b["type"] for b in hl.asked].count("historicalOrders") == 4
+
+
+def test_funding_read_within_five_minutes_of_the_newest_close_the_pass_is_not_complete_until_it_settles(tmp_path):
+    """A row of the trade's last hour may not be served at once (the Journal's `SETTLE_MS`): no baseline from it."""
+    hl = Hyperliquid()
+    hl.fills[A], hl.orders[A] = long_trade(T, oid=5), []
+    soon = T + H + 60_000
+    got = run(tmp_path, hl, now_ms=soon)
+    assert got["last"]["status"] == I.PARTIAL and got["last"]["reads"]["funding"]["settled"] is False
+    assert "baseline" not in got and got["last"]["results"]["all"]["dollars"] == "19.98"
+    with af.account(A):
+        assert I.due(tmp_path, NET)
+    hl.funding[A] = [funding_row("BTC", "-0.5", T + H)]                     # served since
+    got = run(tmp_path, hl, now_ms=soon + I.SETTLE_MS)
+    assert got["last"]["status"] == I.COMPLETE and got["baseline"]["all"]["dollars"] == "19.48"
+
+
+def test_an_order_history_read_before_the_newest_fill_is_read_again_never_used_for_it(tmp_path):
+    hl = Hyperliquid()
+    hl.fills[A], hl.orders[A] = long_trade(T, oid=5), entry_order(1, T - H) + entry_order(5, T)
+    run(tmp_path, hl)
+    at = NOW + 10_000                                                           # a trade after that read
+    hl.fills[A] += long_trade(at, oid=9, hold=20_000)
+    hl.orders[A] += entry_order(9, at) + order(12, at + 1, px="90", status="triggered", at=at + 20_000)
+    #: within the minute: the answer kept predates the new fill — not used, R not read
+    with af.account(A):
+        rows, why = I.historical_orders(tmp_path, NET, A, now_ms=NOW + 40_000, read=hl, after_ms=at + 20_000)
+    assert rows is None and "last fill" in why
+    got = run(tmp_path, hl, now_ms=at + 20_000 + I.SETTLE_MS)
+    assert got["last"]["status"] == I.COMPLETE and got["latest"]["stops"][I.STOP_KNOWN] == 1
+
+
+def test_the_product_record_s_stop_is_dated_by_its_order_and_a_record_without_a_stop_covers_nothing():
+    """« Stop removed » clears the record's stop; « Stop set » after it names a new one: the record never dates a stop
+    set after the entry at its press (independent review, 2026-12-16)."""
+    fills = long_trade(T, oid=5)
+    first = order(7, T + 1000, px="95", status="canceled", at=T + 2000)
+    later = [dict(r, order=dict(r["order"], cloid="0xs2")) for r in order(8, T + 3000, px="80", status="canceled",
+                                                                          at=T + H)]
+    orders = order(1, T - H, otype="Limit", side="B", status="filled", at=T - H) + entry_order(5, T) + first + later
+    rec = dict(record("BTC", T - 5000, T + H, "80"), stop_cloid="0xs2")
+    [t] = judged(fills, records={"k": rec}, orders=orders)
+    assert (t["entry_stop"], t["stop_ms"]) == (D("95"), T + 1000)
+    [t] = judged(fills, records={"k": dict(rec, stop=None)}, orders=[])
+    assert t["stop_status"] == I.NOT_KNOWN
 
 
 # -- HR-REQ-26, HR-REQ-81: a read stops early -------------------------------------------------------------------------
@@ -373,3 +430,17 @@ def test_a_complete_record_is_computed_again_only_on_a_newer_fill_its_order_hist
         assert I.due(tmp_path, NET)
     run(tmp_path, hl, now_ms=NOW + 30_000)
     assert [b["type"] for b in hl.asked].count("historicalOrders") == 1
+
+
+def test_the_journal_is_read_as_orders_journal_reads_it_an_unreadable_one_never_taken_for_none(tmp_path):
+    """The product record source reads `journal.json` without importing the signed trading (`orders.journal.trades`'s
+    file and answer); unreadable, the pass says it and gives no R."""
+    from openinterests.orders import journal as J
+    assert I.JOURNAL_FILE == J.FILE and I.journal_records(tmp_path, NET, A) == {} == J.trades(tmp_path, A, NET)
+    journal_of(tmp_path, A, {"k": record("BTC", T - 5000, T + H, "90")})
+    assert I.journal_records(tmp_path, NET, A) == J.trades(tmp_path, A, NET)
+    (af.account_root(tmp_path, A, NET) / "journal.json").write_text("{")
+    hl = Hyperliquid()
+    hl.fills[A], hl.orders[A] = long_trade(T, oid=5), []
+    got = run(tmp_path, hl)
+    assert got["last"]["status"] == I.PARTIAL and not got["last"]["reads"]["journal"]["ok"] and "baseline" not in got

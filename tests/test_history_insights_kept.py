@@ -60,10 +60,26 @@ def test_each_product_trade_has_the_journal_s_r_to_a_hundredth_and_they_sum_to_m
     assert total == D("-3.57")
 
 
+def test_each_product_trade_s_funding_is_the_journal_s_unless_a_day_s_row_was_shared(kept):
+    """The funding each trade is given, against the journal's (`funding_usd`, read hourly when the trade ended): to the
+    cent, but where Hyperliquid has since compacted a day the market was held by several positions into one row
+    (`funding_shared`: split by the size held, each hour's payment no longer served)."""
+    off = []
+    for r in kept["journal"].values():
+        if r.get("status") != "reconciled":
+            continue
+        [t] = [t for t in kept["trades"] if t["coin"] == r["coin"] and t["closed_ms"] == int(r["exit_ms"])]
+        if abs(t["funding"] - D(r["funding_usd"])) >= D("0.005"):
+            off.append((r["coin"], r["exit_ms"], r["funding_usd"], str(t["funding"]), t["funding_shared"]))
+    assert all(shared for *_x, shared in off), f"funding not the journal's, no shared day to explain it: {off}"
+    assert len(off) <= 1, off                           # ZEC of 2026-12-02/03: five ZEC positions on 2026-12-03
+
+
 def test_the_dollars_of_the_reads_are_the_trades_and_each_named_gap(kept):
     """HR-REQ-28, over the whole of the reads (the period 2026-11-25 to 2026-12-11 within): Σ closedPnl − Σ fee + Σ
     funding — Hyperliquid's own Trades, Fees and Funding — equal the trades' nets plus the positions cut at the start,
-    those still open, spot, and the funding outside every trade, to the cent."""
+    those still open, spot, and the funding outside every trade, to the cent. The funding's part holds by construction
+    (outside = all − the trades'); what each trade is given is checked against the journal above."""
     fills, rows, trades = kept["fills"], kept["funding"], kept["trades"]
     read = sum((D(x["closedPnl"]) - D(x["fee"]) for x in fills), D(0)) \
         + sum((D(e["delta"]["usdc"]) for e in rows if e["delta"].get("type", "funding") == "funding"), D(0))

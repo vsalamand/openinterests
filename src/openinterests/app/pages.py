@@ -1003,8 +1003,6 @@ def account_page(root, which: str, *, address, now_ms: int, trading=None, trade:
         except Exception:                               # noqa: BLE001 — its trades as kept: to reconcile, never a figure
             import logging
             logging.getLogger(__name__).exception("journal not reconciled for %s", address[:10])
-        #: THE HISTORY INSIGHTS AT EACH CONNECTION AND VIEW (epic history report, S1): their pass started, never waited for
-        trading.insights_soon(address, root)
     numbers = pf.signed_numbers(pf.signed_trades(root, address, net))
     if address == pf.history_owner(root):
         numbers = pf.kept_numbers(root) + numbers
@@ -1018,7 +1016,11 @@ def account_page(root, which: str, *, address, now_ms: int, trading=None, trade:
         #: THE MINUTE'S RENDERER, NOTHING OF THE TRADER'S FILES (no root): this account's book and records given
         files = trades.pages([], root=None, capture=None, marks={}, account=None, address=address, positions=held,
                              journal=[], orders=orders, held_book=book, numbers_of=numbers, read_ms=now_ms)
-        return 200, files[pf.file_of("Portfolio" if which == "portfolio" else "Trade journal")]
+    if trading is not None:
+        #: THE HISTORY INSIGHTS AT EACH CONNECTION AND VIEW (epic history report, S1): their pass started after the view's
+        #: own reads of the fills and the funding — the pass reads them again only past their minute —, never waited for
+        trading.insights_soon(address, root)
+    return 200, files[pf.file_of("Portfolio" if which == "portfolio" else "Trade journal")]
 
 
 def _markets_facts(root) -> dict:

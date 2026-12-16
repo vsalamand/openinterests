@@ -20,8 +20,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from openinterests.app.market_page import _q as cents
-
 D = Decimal
 #: THE CHIPS AND THE PERIODS THEY ARE (§1.4)
 CHIPS = {"24h": "day", "7d": "week", "30d": "month", "All": "allTime"}
@@ -133,6 +131,7 @@ def shown(figures: dict) -> dict:
     the line adds up exactly; Open P&L change stays within two cents of its exact value (each rounding moves half a
     cent at most: 0.005 + 0.0149 + 0.005 + 0.0049 shows Open P&L change −0.01 for 0.0098). An unknown part stays
     None; Open P&L change with it."""
+    from openinterests.app.market_page import _q as cents  # a renderer: never loaded with the order path's insights
     out = {k: None if figures[k] is None else cents(figures[k]) for k in ("result", "trades", "fees", "funding")}
     known = None not in out.values() and figures["open_change"] is not None
     out["open_change"] = out["result"] - (out["trades"] - out["fees"] + out["funding"]) if known else None
