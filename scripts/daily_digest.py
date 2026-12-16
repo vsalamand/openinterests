@@ -143,9 +143,63 @@ def weekly(run=None, timeout: float = 5) -> str:
             f"({r.get('createdAt', '')[:10]}, {r.get('conclusion')}): `gh run view {r.get('databaseId')} --log-failed`.")
 
 
-def said(today: "dt.date | None" = None, run=None) -> str:
+#: SPOTTING'S RUNS ON MAINNET (epic-spotting-notifications, technical design AD-19), read over SSH with the deliveries'
+#: access, a few seconds at most: the sends past :12 and the events dropped or refused, said here
+SSH_CONFIG = Path.home() / ".cache" / "openinterests" / "mainnet-gestes" / "acces" / "ssh_config"
+SPOTTING_RUNS = "/var/lib/openinterests-mainnet/momentum-breakout/spotting/runs-{day}.jsonl"
+
+
+def _hhmm(ms) -> str:
+    return dt.datetime.fromtimestamp(int(ms) / 1000, dt.timezone.utc).strftime("%H:%M")
+
+
+def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime | None" = None) -> str:
+    """Spotting on Mainnet over `days`: the hours it did not run, the runs that failed or read a market not, each
+    message sent after :12 and each event dropped or refused, with its reason; « » when it ran clean; « not read »
+    when the machine did not answer."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if ssh is None and not config.exists():
+        return ""
+    paths = " ".join(SPOTTING_RUNS.format(day=d.isoformat()) for d in days)
+    try:
+        got = (ssh or subprocess.run)(["ssh", "-F", str(config), "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "mnew",
+                                       f"cat {paths} 2>/dev/null; true"], capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"Spotting on Mainnet: not read ({type(exc).__name__})."
+    runs = []
+    for raw in (got.stdout or "").splitlines():
+        try:
+            runs.append(json.loads(raw))
+        except ValueError:
+            continue
+    if got.returncode != 0 and not runs:
+        return f"Spotting on Mainnet: not read (ssh {got.returncode})."
+    late = [f"{x.get('coin')} {x.get('kind')} {_hhmm(r['close_ms'])} sent {_hhmm(x['t_ms'])}"
+            for r in runs for x in r.get("late_sends") or []]
+    out = [f"{x.get('coin')} {x.get('kind')} {_hhmm(r['close_ms'])} {fate} ({x.get('reason')})"
+           for r in runs for fate in ("dropped", "refused") for x in r.get(fate) or []]
+    #: THE HOURS WITHOUT A RUN (its timer off, the machine down): one run per hour closed since the first day began
+    start = dt.datetime.combine(min(days), dt.time(), dt.timezone.utc)
+    hours = max(0, int((min(now, start + dt.timedelta(days=len(days))) - start).total_seconds() // 3600))
+    ran = {int(r["close_ms"]) for r in runs if r.get("close_ms") is not None}
+    if len(ran) < hours - 1:
+        out.insert(0, f"ran {len(ran)} of {hours} hours")
+    failed = [f"{_hhmm(r['close_ms'])} failed ({r['failed']})" for r in runs if r.get("failed")]
+    if any(r.get("sending") == "not configured" for r in runs):
+        failed.insert(0, "sending not configured")
+    unread = sorted({c for r in runs for c in r.get("unread") or []})
+    out += failed + ([f"unread: {', '.join(unread)}"] if unread else [])
+    if not late and not out:
+        return ""
+    sent = sum(int(r.get("sent") or 0) for r in runs)
+    return (f"Spotting on Mainnet ({len(runs)} runs, {sent} sent): "
+            + "; ".join(([f"sent after :12: {', '.join(late)}"] if late else []) + out) + ".")
+
+
+def said(today: "dt.date | None" = None, run=None, ssh=None) -> str:
     """At a session's start: a delivery left pending first, then yesterday and today so far, the weekly full proof when
-    it is red, the tests in quarantine."""
+    it is red, the tests in quarantine, spotting's late sends and drops on Mainnet (read only by a real session, `run`
+    not given, or when `ssh` is given)."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
     days = [today - dt.timedelta(days=1), today]
     runs = actions_minutes._load(actions_minutes.CACHE)["runs"]
@@ -157,7 +211,8 @@ def said(today: "dt.date | None" = None, run=None) -> str:
     except Exception as exc:                                # noqa: BLE001: said, never taken for a green
         red = f"Weekly full proof: not read ({exc})."
     held = quarantine()
-    return out + ("\n" + red if red else "") + ("\n" + held if held else "")
+    spot = spotting(days, ssh) if run is None or ssh is not None else ""
+    return out + ("\n" + red if red else "") + ("\n" + held if held else "") + ("\n" + spot if spot else "")
 
 
 #: THE TESTS IN QUARANTINE (the lighter delivery circuit, Vincent 2026-12-15): out of every run, said until fixed

@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy"
 MAINNET = DEPLOY / "mainnet"
 SHA = "a" * 40
+#: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1)
+UNITS = 23
 APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
 #: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
 HOME = "https://openinterests.trade"
@@ -139,6 +141,22 @@ def test_the_engine_s_pass_and_its_admin_run_on_mainnet_from_the_release_into_th
         assert set(re.findall(r"^Environment=.*\bOI_MOMENTUM_DIR=(\S+)", r[name], re.M)) == {MAINNET_ROOT}, name
     for name in (ENGINE["pass"], ENGINE["admin"]):
         assert "Environment=OI_NETWORK=mainnet" in r[name].splitlines(), name
+
+
+def test_spotting_runs_on_mainnet_with_mainnet_s_bot_root_and_network():
+    """epic-spotting-notifications, S1: its hourly run by its timer, Mainnet's bot settings (approval.env, read by
+    systemd), Mainnet's root and network; its failure alerts through Mainnet's own alert."""
+    r = _rendered()
+    unit, timer = r["openinterests-mainnet-spotting.service"], r["openinterests-mainnet-spotting.timer"]
+    lines = unit.splitlines()
+    code = "/srv/openinterests-mainnet/current"
+    for line in ("EnvironmentFile=/etc/openinterests-mainnet/approval.env", "Environment=OI_NETWORK=mainnet",
+                 f"ExecStart={code}/.venv/bin/python {code}/scripts/machine/spotting.py",
+                 "OnFailure=openinterests-mainnet-alert@%n.service"):
+        assert line in lines, line
+    assert set(re.findall(r"^Environment=.*\bOI_MOMENTUM_DIR=(\S+)", unit, re.M)) == {MAINNET_ROOT}
+    assert "OnCalendar=*-*-* *:04:30 UTC" in timer and "Unit=openinterests-mainnet-spotting.service" in timer
+    assert "spotting.timer" in _started() and "spotting.service" not in _started()
 
 
 def test_the_engine_s_admin_listens_on_mainnet_s_own_loopback_port():
@@ -264,8 +282,8 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
     #: THIRTEEN SINCE THE BREAK / BOUNCE ENGINE'S PASS AND ITS ADMIN (2026-12-01), TWELVE SINCE THE BUILDER'S SCAN LEFT
-    #: (framing 91, lot 4)
-    assert len(failing) == 12 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1)
+    assert len(failing) == 13 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -883,7 +901,7 @@ def test_prepare_builds_the_frozen_release_and_changes_nothing_that_runs(box):
     done = box.run("prepare", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
     rel = box.path / "srv" / "releases" / SHA
-    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 21
+    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == UNITS
     assert f"ok       settings: session, no trader; app {APP}, signer {SIGNER}; network mainnet, no trading" in done.stdout
     assert "ok       trading: off" in done.stdout and "ok       memory: 400 MiB" in done.stdout
     assert box.changes() == [] and box.mainnet_units() == []
@@ -946,7 +964,7 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert box.run("prepare", SHA).returncode == 0
     done = box.run("apply", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert len(box.mainnet_units()) == 21
+    assert len(box.mainnet_units()) == UNITS
     calls = box.changes()
     assert [c for c in calls if c.startswith("useradd --system --user-group")]
     for u in ("approval.service", "dashboard.service", "paper.timer", "markets-facts.timer", "spot-trades.timer"):
@@ -1078,7 +1096,7 @@ def test_rollback_stops_the_jobs_their_triggers_started_before_removing_anything
     (box.path / "state" / "openinterests-mainnet-markets-facts.service").write_text("active")
     stuck = box.run("rollback", FAKE_STUCK="openinterests-mainnet-markets-facts.service")
     assert stuck.returncode == 1 and "markets-facts.service did not stop" in stuck.stderr
-    assert len(box.mainnet_units()) == 21 and (box.path / "srv" / "current").exists()
+    assert len(box.mainnet_units()) == UNITS and (box.path / "srv" / "current").exists()
     done = box.run("rollback")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "systemctl stop openinterests-mainnet-markets-facts.service" in box.calls()
@@ -1676,7 +1694,7 @@ def test_replace_without_a_proof_record_is_refused_and_the_served_release_stays(
     done = box.run("replace", SHA2)
     assert done.returncode == 1 and "no proof" in done.stderr and f"{SHA[:8]}" in done.stderr, done.stdout + done.stderr
     assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))], box.changes()
-    assert _units_state(box) == before and len(box.mainnet_units()) == 21
+    assert _units_state(box) == before and len(box.mainnet_units()) == UNITS
     assert box.run("check").returncode == 0
 
 
@@ -1703,7 +1721,7 @@ def test_replace_with_its_record_serves_the_new_release(box):
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"replaced: {SHA[:8]} → {SHA2[:8]}" in done.stdout
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
-    assert len(box.mainnet_units()) == 21 and box.run("check").returncode == 0
+    assert len(box.mainnet_units()) == UNITS and box.run("check").returncode == 0
     calls = box.changes()
     #: IN PLACE (dossier 80): stopped, then started on the new release — never disabled nor its site removed
     assert calls.index("systemctl stop openinterests-mainnet-approval.service") \
@@ -1726,7 +1744,7 @@ def test_replace_whose_new_release_fails_once_applied_serves_the_old_one_again(b
     done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
     assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
-    assert len(box.mainnet_units()) == 21 and box.run("check").returncode == 0
+    assert len(box.mainnet_units()) == UNITS and box.run("check").returncode == 0
 
 
 def test_replace_says_mainnet_is_no_longer_served_when_the_old_release_does_not_come_back(box):
@@ -2059,7 +2077,7 @@ def test_the_next_switch_disables_stops_and_removes_the_builder_scan_a_former_re
         assert f"systemctl disable --now openinterests-mainnet-{u}" in calls, u
         assert not (units / f"openinterests-mainnet-{u}").exists(), u
         assert not [c for c in calls if c.startswith(("systemctl enable", "systemctl start")) and "strategies-scan" in c]
-    assert len(box.mainnet_units()) == 21 and box.run("check").returncode == 0
+    assert len(box.mainnet_units()) == UNITS and box.run("check").returncode == 0
 
 
 def _served_a_with_the_builder_scan(box):
@@ -2142,7 +2160,8 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 46                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4)
+GESTURES = 48                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+#: spotting's service and timer installed (epic-spotting-notifications, S1)
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):
@@ -2421,7 +2440,7 @@ def test_inspect_reads_the_served_environment_and_writes_nothing(box):
     assert re.search(rf"^applied: {SHA}; no switch pending$", out, re.M), out
     assert ("permanent: openinterests-mainnet-approval.service active, openinterests-mainnet-strategy-editor.service "
             "active, openinterests-mainnet-dashboard.service active") in out
-    assert "units: 21 identical, byte for byte, to the served release's" in out
+    assert f"units: {UNITS} identical, byte for byte, to the served release's" in out
     assert not re.search(r"^  (MISSING|DIFFERENT|FOREIGN) ", out, re.M), out
     assert "caddy: lb_try_duration on 1 line, lb_try_interval on 1 line (mainnet.caddy, not printed)" in out
     assert (f"job: {JOB} inactive · last run 42.5 s · result success · started Mon 2026-11-30 19:50:00 UTC"
@@ -2462,7 +2481,7 @@ def test_inspect_names_every_defect_and_never_prints_the_switch_the_go_or_a_secr
         assert secret not in out, secret
     assert re.search(rf"^applied: {SHA}; a switch to {SHA2} pending$", out, re.M), out
     #: THE COUNT FIRST, THEN EACH DEFECT UNDER IT
-    assert ("units: 19 identical, byte for byte, to the served release's\n"
+    assert (f"units: {UNITS - 2} identical, byte for byte, to the served release's\n"
             "  DIFFERENT  openinterests-mainnet-approval.service\n"
             "  MISSING    openinterests-mainnet-heartbeat.timer\n"
             "  FOREIGN    openinterests-mainnet-newjob.timer\n") in out, out
@@ -2531,7 +2550,7 @@ def test_inspect_reads_every_line_from_the_release_current_named_once(box):
     assert done.returncode == 0, done.stdout + done.stderr
     assert _current(box) == str(b)                                   # the switch did happen, mid-reading
     out = done.stdout
-    assert f"served: {SHA} " in out and "units: 21 identical, byte for byte, to the served release's" in out, out
+    assert f"served: {SHA} " in out and f"units: {UNITS} identical, byte for byte, to the served release's" in out, out
     assert "DIFFERENT" not in out and SHA2 not in out, out
     assert f"incidents: check exit 0 by {SHA[:8]}'s incidents.py" in out, out
 
