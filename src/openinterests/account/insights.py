@@ -36,7 +36,7 @@ import time
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
-from openinterests.account import history as AH
+from openinterests.account import context, history as AH
 from openinterests.app import history_figures as hf
 from openinterests.app.balances import TAKER
 
@@ -322,7 +322,8 @@ def due(root, net: str, now_ms: int) -> bool:
         return now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS
     if (last.get("results") or {}).get("version") != VERSION:
         return True                                     # made by an older logic: its baseline replaced (`run`)
-    if (last.get("context") or {}).get("status") != "complete" and now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS:
+    if (last.get("context") or {}).get("status") != context.COMPLETE \
+            and now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS:
         return True                                     # S2: a context read pending or failed, finished a minute on
     if journal_sha(root, net) != last.get("journal_sha"):
         return True
@@ -429,7 +430,7 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter) 
         import logging
         logging.getLogger(__name__).exception("history profiles not computed")
         last["context"] = {"status": PARTIAL, "reasons": [f"{type(exc).__name__}: {exc}"]}
-    last["ms"]["total"] = round((clock() - start) * 1000)
+    #: S1'S `ms.total` STAYS S1'S: S2's time is its own (`last.context.ms`)
     AH._keep(path, rec)
     return rec
 
@@ -440,10 +441,10 @@ def _money(x: D) -> str:
 
 def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=time.perf_counter) -> tuple:
     """THE CONTEXT OF EACH TRADE AND THE ACCOUNT'S PROFILES (S2: `account.context`, `account.profiles`): `(the pass's
-    context — status, reasons, reads, coverage, timings —, the profiles as recorded, or None while a value is pending:
-    the last ones formed stay)`. The profiles: What costs and What pays, the groupings tried, each trade's values and
+    context — status, reasons, reads, coverage, timings —, the profiles as recorded, or None while a value they rest
+    on is pending — the candles or the funding; the 1 % read's hours never hold them back —: the last ones formed stay)`. The profiles: What costs and What pays, the groupings tried, each trade's values and
     names, each dimension's coverage, the 1 % read; R only while more than half of the trades have *stop known*."""
-    from openinterests.account import context, profiles as P
+    from openinterests.account import profiles as P
     start = clock()
     try:
         from openinterests.market import capture
@@ -452,6 +453,11 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
         categories = {}
     got = context.read(root, net, trades, now_ms=now_ms, read=read)
     read_ms = round((clock() - start) * 1000)
+    if not categories:
+        #: NO TYPE READ FOR A DEPLOYED MARKET (the capture absent, unreadable or without categories): its Daily and 4h
+        #: « not read » with that reason, the context partial — read again at the next due pass, never final
+        for coin in {t["coin"] for t in trades if ":" in t["coin"]}:
+            got["missing"][("categories", coin)] = ("failed", context.CATEGORIES_NOT_READ)
     tagged = context.tag(trades, got, now_ms=now_ms, categories=categories)
     status, reasons = context.status(got)
     coverage = {d: {"read": 0, "not_read": 0, "pending": 0} for d in P.IDS}
@@ -460,7 +466,7 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
             coverage[d]["read" if v is not None else "pending" if d in t["pending"] else "not_read"] += 1
     said = {"status": status, "reasons": reasons, "reads": got["reads"], "stopped": got["stopped"],
             "coverage": coverage}
-    if status == context.PENDING:
+    if context.holds_profiles(got):
         said["ms"] = {"reads": read_ms, "total": round((clock() - start) * 1000)}
         return said, None
     rows = [{"key": context.key(t), "values": tagged[context.key(t)]["values"], "net": t["net_usd"],

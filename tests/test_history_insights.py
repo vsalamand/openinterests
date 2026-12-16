@@ -66,10 +66,14 @@ class Hyperliquid:
         #: S2'S MARKET READS (`account.context`), kept apart from the account's (`asked`): `{(coin, interval): candles}`,
         #: `{coin: [fundingHistory rows]}` — none by default; `log` every body, account's and market's, in order
         self.candles, self.rates, self.market, self.log = {}, {}, [], []
+        #: CALLED ONCE, AT THE FIRST MARKET READ: what is on disk then
+        self.at_first_market = None
 
     def __call__(self, body):
         self.log.append(body)
         if body["type"] in ("candleSnapshot", "fundingHistory"):
+            if not self.market and self.at_first_market is not None:
+                self.at_first_market()
             self.market.append(body)
             if body["type"] in self.down:
                 raise OSError(f"{body['type']} down")
@@ -377,15 +381,23 @@ def test_a_set_whose_dollars_and_r_differ_in_sign_is_listed_by_its_dollars():
     assert got["dollars"] > 0 > got["r"] and I.listing_key(got) == got["dollars"]
 
 
-# -- HR-REQ-74, HR-REQ-75: 10 000 fills within a minute, no candle read ---------------------------------------------
+# -- HR-REQ-74, HR-REQ-75, HR-REQ-117: 10 000 fills within a minute, S1's reads and record before any market read -----
 
-def test_ten_thousand_fills_give_trades_and_dollars_within_a_minute_no_candle_read_the_time_recorded(tmp_path):
+def test_ten_thousand_fills_give_trades_and_dollars_within_a_minute_s1_s_reads_and_record_before_any_market_read(
+        tmp_path):
     hl = Hyperliquid()
     coins = [f"C{i}" for i in range(10)]
     hl.fills[A] = [x for i in range(5000) for x in long_trade(T + i * 60_000, oid=2 * i + 1, coin=coins[i % 10],
                                                                hold=30_000)]
     hl.funding[A] = [funding_row(c, "-0.01", T + h * H) for h in range(100) for c in coins]
     hl.orders[A] = []
+    on_disk = []
+
+    def s1_kept():
+        """S1's record as the tiles read it, at the first market read (HR-REQ-117)."""
+        with af.account(A):
+            on_disk.append(I.record(tmp_path, NET))
+    hl.at_first_market = s1_kept
     start = time.perf_counter()
     got = run(tmp_path, hl)
     assert time.perf_counter() - start < 60
@@ -396,6 +408,8 @@ def test_ten_thousand_fills_give_trades_and_dollars_within_a_minute_no_candle_re
     kinds = [b["type"] for b in hl.log]
     first_market = min(i for i, k in enumerate(kinds) if k in ("candleSnapshot", "fundingHistory"))
     assert all(k in ("candleSnapshot", "fundingHistory") for k in kinds[first_market:])
+    [kept] = on_disk
+    assert kept["last"]["status"] == I.COMPLETE and kept["latest"]["all"]["trades"] == 5000
     assert got["last"]["context"]["status"] == "complete" and got["profiles"]["trades"] == 5000
 
 

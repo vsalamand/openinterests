@@ -21,7 +21,7 @@ dimension values (`profiles.DIMENSIONS`) from data that existed before its first
   `levels.key_levels`' PDH or PWH, PDL or PWL, the nearer when both; funding, a long paying when its entry hour's rate is
   above Hyperliquid's base rate (0.00125 % an hour), a short when it is below zero. A dimension whose data does not
   reach the trade, or whose read failed, is « not read » with its reason (HR-REQ-32), never guessed.
-- THE 1 % READ (HR-REQ-66 to HR-REQ-68): a losing trade whose price had gone 1 % its way — the hourly high 1 % above its
+- THE 1 % READ (HR-REQ-67, HR-REQ-68): a losing trade whose price had gone 1 % its way — the hourly high 1 % above its
   average entry for a long, the hourly low 1 % below for a short —, on hourly candles opened at or after its first fill
   and closed by its last; a losing trade with no such candle left out, the losing trades covered counted.
 No look-ahead (HR-REQ-30): every candle read for a trade closed before its first fill, the entry hour's funding stamped
@@ -56,6 +56,8 @@ LARGE, SMALL = D("1.5"), D("0.5")
 #: budget refused a read (values pending)
 COMPLETE, PARTIAL, PENDING = "complete", "partial", "pending"
 NOT_READ = P.NOT_READ
+#: A DEPLOYED MARKET'S TYPE UNREAD (no capture, or one without categories): its Daily and 4h not read, read again
+CATEGORIES_NOT_READ = "market categories not read"
 
 
 def key(trade) -> str:
@@ -395,8 +397,9 @@ def tag(trades: list, got: dict, *, now_ms: int, categories: "dict | None" = Non
             return PENDING if state == PENDING else reason
         daily_ok, four_ok = covers(market.kept["1d"], "1d", at), covers(market.kept["4h"], "4h", at)
         if sessions[coin] is None:
+            unread = missing.get(("categories", coin))
             for dim in ("daily", "h4"):
-                put(dim, None, "the market's type is not one the Outlook reads")
+                put(dim, None, unread[1] if unread else "the market's type is not one the Outlook reads")
         else:
             states = _state_names(t, market, sessions[coin], at) if daily_ok or four_ok else {}
             put("daily", *(states["daily"] if daily_ok else (None, absent("1d"))))
@@ -420,9 +423,10 @@ def tag(trades: list, got: dict, *, now_ms: int, categories: "dict | None" = Non
 
 
 def one_percent(trades: list, got: dict, *, now_ms: int) -> dict:
-    """THE 1 % READ (HR-REQ-66 to HR-REQ-69): `{losing, covered, gone, dollars, trades, pending}` — the losing trades, those
-    the hourly candles inside them cover, those whose price had gone 1 % their way, their net together and their
-    keys; `pending` the losing trades whose hourly read waits on the budget."""
+    """THE 1 % READ (HR-REQ-67, HR-REQ-68): `{losing, covered, gone, dollars, trades, pending}` — the losing trades, those
+    covered by at least one hourly candle opened at or after the first fill and closed by the last, those whose price
+    had gone 1 % their way on such a candle, their net together and their keys; `pending` the losing trades whose
+    hourly read waits on the budget."""
     store, missing = got["store"], got["missing"]
     lost = [t for t in trades if losing(t)]
     covered, gone, pending = 0, [], 0
@@ -443,6 +447,12 @@ def one_percent(trades: list, got: dict, *, now_ms: int) -> dict:
     return {"losing": len(lost), "covered": covered, "gone": len(gone),
             "dollars": sum((t["net_usd"] for t in gone), D(0)),
             "trades": [key(t) for t in sorted(gone, key=lambda t: t["closed_ms"])], "pending": pending}
+
+
+def holds_profiles(got: dict) -> bool:
+    """A VALUE THE PROFILES REST ON PENDING — a market's candles or an entry hour's funding —: no profile formed from a
+    part. The hours of the 1 % read never hold them back (their pending counted in `one_percent`)."""
+    return any(s == PENDING and what[0] in ("candles", "funding") for what, (s, _r) in got["missing"].items())
 
 
 def status(got: dict) -> tuple:

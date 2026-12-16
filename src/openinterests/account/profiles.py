@@ -159,7 +159,8 @@ def _profile(key: tuple, ids: list, trades: list) -> dict:
     nets = [t["net"] for t in ts]
     absum = sum((abs(x) for x in nets), D(0))
     top = max(nets, key=abs)
-    share = int((abs(top) / absum * 100).to_integral_value()) if absum and abs(top) * 2 > absum else None
+    #: OVER HALF, NEVER WRITTEN « 50 % »: 50.01 % rounds to 50 and would read as not over half — 51 at the least
+    share = max(51, int((abs(top) / absum * 100).to_integral_value())) if absum and abs(top) * 2 > absum else None
     known = [t for t in ts if t.get("r") is not None]
     return {"key": key, "ids": frozenset(ids), "n": len(ts), "won": sum(1 for x in nets if x > 0),
             "dollars": sum(nets, D(0)), "share": share, "r": sum((t["r"] for t in known), D(0)), "r_trades": len(known),

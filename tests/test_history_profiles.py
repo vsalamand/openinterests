@@ -156,17 +156,21 @@ def test_a_trade_before_the_candles_reach_is_not_read_on_them_and_out_of_their_p
     assert not [p for p in listed if old in p["trades"] and "h4" in p["values"]]       # …never on the 4h
 
 
-def test_a_failed_candle_read_is_not_read_with_its_reason_then_read_at_the_next_due_pass(tmp_path):
+@pytest.mark.parametrize("down, dim", [("candleSnapshot", "daily"), ("fundingHistory", "funding")])
+def test_a_failed_read_is_not_read_with_its_reason_then_read_at_the_next_due_pass(tmp_path, down, dim):
     hl = Hyperliquid()
     market(hl, "BTC")
-    hl.fills[A] = long_trade(T0, oid=1, exit="90") + long_trade(T0 + DAY, oid=3)
+    hl.fills[A] = long_trade(T0, oid=1, exit="90", hold=3 * H) + long_trade(T0 + DAY, oid=3)
     hl.orders[A] = []
-    hl.down = {"candleSnapshot"}
+    #: TWO HOURS INSIDE THE LOSING TRADE, never 1 % its way; each entry hour's funding rate
+    hl.candles[("BTC", "1h")] = series("BTC", "1h", -(-T0 // H) * H, 2, lambda i: 100)
+    hl.rates["BTC"] = [rate("BTC", at // H * H, "0.00002") for at in (T0, T0 + DAY)]
+    hl.down = {down}
     got = run(tmp_path, hl, now_ms=NOW)
     ctx = got["last"]["context"]
-    assert ctx["status"] == C.PARTIAL and any("candleSnapshot down" in r for r in ctx["reasons"])
+    assert ctx["status"] == C.PARTIAL and any(f"{down} down" in r for r in ctx["reasons"])
     per = got["profiles"]["per_trade"]
-    assert all(v["values"]["daily"] is None and "candleSnapshot down" in v["not_read"]["daily"] for v in per.values())
+    assert all(v["values"][dim] is None and f"{down} down" in v["not_read"][dim] for v in per.values())
     #: S1'S RESULTS UNCHANGED BY IT; A MINUTE ON, THE PASS IS DUE AND READS THEM
     assert got["last"]["status"] == I.COMPLETE and got["baseline"]["all"]["trades"] == 2
     with af.account(A):
@@ -174,9 +178,36 @@ def test_a_failed_candle_read_is_not_read_with_its_reason_then_read_at_the_next_
     hl.down = set()
     got = run(tmp_path, hl, now_ms=NOW + 60_000)
     assert got["last"]["context"]["status"] == C.COMPLETE
-    assert all(v["values"]["daily"] is not None for v in got["profiles"]["per_trade"].values())
+    assert all(v["values"][dim] is not None for v in got["profiles"]["per_trade"].values())
+    if dim == "funding":
+        assert {v["values"]["funding"] for v in got["profiles"]["per_trade"].values()} <= {"Paying funding",
+                                                                                         "No funding paid"}
+    else:
+        assert got["profiles"]["one_percent"]["covered"] == 1 and got["profiles"]["one_percent"]["losing"] == 1
     with af.account(A):
         assert not I.due(tmp_path, NET, NOW + 10 * 60_000)
+
+
+def test_a_deployed_market_s_type_from_the_capture_without_it_its_daily_and_4h_not_read_and_read_again(tmp_path):
+    """A HIP-3 market (`xyz:TSLA`): its type from the capture's categories, its Daily and 4h read; no capture, both
+    « not read » with the reason, the context partial — due again, never final."""
+    from openinterests.market import capture
+    hl = Hyperliquid()
+    market(hl, "xyz:TSLA")
+    hl.fills[A] = long_trade(T0, oid=1, coin="xyz:TSLA", exit="90") + long_trade(T0 + DAY, oid=3, coin="xyz:TSLA")
+    hl.orders[A] = []
+    got = run(tmp_path, hl, now_ms=NOW)
+    ctx = got["last"]["context"]
+    assert ctx["status"] == C.PARTIAL and C.CATEGORIES_NOT_READ in ctx["reasons"]
+    per = got["profiles"]["per_trade"].values()
+    assert all(v["values"][d] is None and v["not_read"][d] == C.CATEGORIES_NOT_READ for v in per for d in ("daily", "h4"))
+    with af.account(A):
+        assert I.due(tmp_path, NET, NOW + 60_000)
+    capture.append(tmp_path, {"t_ms": NOW, "categories": {"xyz:TSLA": "stocks"}})
+    got = run(tmp_path, hl, now_ms=NOW + 60_000)
+    assert got["last"]["context"]["status"] == C.COMPLETE
+    assert all(v["values"]["daily"] is not None and v["values"]["h4"] is not None
+               for v in got["profiles"]["per_trade"].values())
 
 
 def test_the_budget_refusing_a_read_leaves_values_pending_never_not_read_and_the_next_pass_finishes(tmp_path):
@@ -210,6 +241,47 @@ def test_the_budget_refusing_a_read_leaves_values_pending_never_not_read_and_the
     assert got["last"]["context"]["status"] == C.COMPLETE and got["profiles"]["trades"] == 2
     assert {(b["req"]["coin"], b["req"]["interval"]) for b in hl.market[asked:] if b["type"] == "candleSnapshot"} \
         == {("ETH", "1d"), ("ETH", "4h")}
+
+
+def _yielding(hl, refuse):
+    """The pages' share: `refuse(body)` true, `Yielded` — the double otherwise."""
+    from openinterests.orders import budget as B
+
+    def budgeted(body):
+        if refuse(body):
+            raise B.Yielded(20)
+        return hl(body)
+    return budgeted
+
+
+def test_a_pending_pass_after_a_complete_one_keeps_the_profiles_formed(tmp_path):
+    hl = Hyperliquid()
+    market(hl, "BTC")
+    market(hl, "ETH")
+    hl.fills[A] = long_trade(T0, oid=1, exit="90") + long_trade(T0 + DAY, oid=3)
+    hl.orders[A] = []
+    first = run(tmp_path, hl, now_ms=NOW)
+    assert first["last"]["context"]["status"] == C.COMPLETE and first["profiles"]["trades"] == 2
+    #: A NEW TRADE ON ANOTHER MARKET; ITS MARKET READS REFUSED
+    hl.fills[A] += long_trade(NOW + 60_000, oid=5, coin="ETH", hold=60_000)
+    got = run(tmp_path, _yielding(hl, lambda b: b["type"] in ("candleSnapshot", "fundingHistory")),
+              now_ms=NOW + 10 * 60_000)
+    assert got["last"]["context"]["status"] == C.PENDING and got["latest"]["all"]["trades"] == 3
+    assert got["profiles"] == first["profiles"]                     # same at_ms, same trades: the last ones formed
+
+
+def test_a_refused_hourly_read_holds_the_1_percent_read_only_never_the_profiles(tmp_path):
+    hl = Hyperliquid()
+    market(hl, "BTC")
+    hl.fills[A] = long_trade(T0, oid=1, exit="90", hold=3 * H) + long_trade(T0 + DAY, oid=3)
+    hl.orders[A] = []
+    hl.rates["BTC"] = [rate("BTC", at // H * H, "0.00002") for at in (T0, T0 + DAY)]
+    got = run(tmp_path, _yielding(hl, lambda b: b["type"] == "candleSnapshot" and b["req"]["interval"] == "1h"),
+              now_ms=NOW)
+    assert got["last"]["context"]["status"] == C.PENDING
+    assert got["profiles"]["trades"] == 2 and got["profiles"]["one_percent"]["pending"] == 1
+    with af.account(A):
+        assert I.due(tmp_path, NET, NOW + 60_000)
 
 
 # -- HR-REQ-34, HR-REQ-35, HR-REQ-36: the states, long and short ----------------------------------------------------
@@ -402,6 +474,13 @@ def test_marks_one_trade_s_share_steady_mixed_and_none_on_a_profile_under_ten_in
     assert got["AAA"]["mark"] == "53 % from one trade"
     assert got["BBB"]["mark"] == "steady" and got["CCC"]["mark"] == "mixed"
     assert got["DDD"]["mark"] is None
+
+
+def test_a_trade_carrying_just_over_half_is_never_written_fifty_percent():
+    """HR-REQ-47: 50.01 % of the absolute nets is over half: « 51 % from one trade », never « 50 % »."""
+    rows = [row("a0", {"market": "AAA"}, -5001, 0)] + [row(f"a{i}", {"market": "AAA"}, -555, i) for i in range(1, 9)] \
+        + [row("a9", {"market": "AAA"}, -559, 9)] + [row(f"b{i}", {"market": "BBB"}, 1, 20 + i) for i in range(10)]
+    assert by_name(P.report(rows))["AAA"]["mark"] == "51 % from one trade"
 
 
 # -- HR-REQ-48, HR-REQ-49, HR-REQ-50: lists and ranking ---------------------------------------------------------------
