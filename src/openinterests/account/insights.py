@@ -332,8 +332,9 @@ def _kept(res: dict) -> dict:
 
 
 #: THE RESULTS' LOGIC, WRITTEN IN EACH SET: a baseline says which rules made it; a baseline of an older version is
-#: replaced by the next complete pass and kept, dated, in `superseded` (2: a break-even stop no longer the entry's stop)
-VERSION = 2
+#: replaced by the next complete pass and kept, dated, in `superseded` (2: a break-even stop no longer the entry's stop;
+#: 3: each complete day's funding one row a market, the same from a cache and a fresh read — history report S4)
+VERSION = 3
 
 
 def _results(trades, r_read: bool, at_ms: int, complete_from_ms) -> dict:

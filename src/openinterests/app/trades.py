@@ -91,11 +91,13 @@ def _funding_key(x) -> tuple:
     return int(x["time"]), d.get("coin"), str(d.get("usdc"))
 
 
-def kept_funding(folder) -> "list | None":
-    """THE FUNDING ROWS KEPT in `folder` (`funding`'s file), never fetched here: what a page rendered on demand reads —
-    the asset's History (history report S4). Nothing kept yet: None, never « none »."""
+def kept_funding(folder) -> "tuple | None":
+    """THE FUNDING ROWS KEPT in `folder` (`funding`'s file) AND THE INSTANT THEY WERE LAST READ, `(rows, read_at_ms)`,
+    never fetched here: what a page rendered on demand reads — the asset's History (history report S4). Nothing kept
+    yet: None, never « none »."""
     try:
-        return json.loads((Path(folder) / FUNDING_FILE).read_text())["rows"]
+        got = json.loads((Path(folder) / FUNDING_FILE).read_text())
+        return got["rows"], int(got["read_at_ms"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
 

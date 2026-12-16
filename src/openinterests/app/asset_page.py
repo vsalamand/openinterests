@@ -1305,11 +1305,13 @@ def closed_of(root, coin: str, net: str) -> tuple:
     rows = account_history.kept_fills(root, net)
     #: EACH TRADE'S NET AFTER FEES AND FUNDING (history report S4): the funding Portfolio keeps (`account_history.funding`,
     #: its « portfolio » folder), never read here; not kept yet, the trade listed all the same (rule 7), its net and R
-    #: « — » — never a net without its funding
-    funding = tr.kept_funding(account_history.folder(root, net) / "portfolio")
+    #: « — » — never a net without its funding; so too a trade closed after the funding's last read (independent review:
+    #: the fills kept can be newer, a funding read failed or the fills alone collected)
+    kept = tr.kept_funding(account_history.folder(root, net) / "portfolio")
+    funding, read_ms = kept if kept is not None else (None, -1)
     trips = (history_figures.netted(rows or (), funding) if funding is not None
              else [dict(t, net=None) for t in history_figures.round_trips(rows or ())])
-    trips = [t for t in trips if t["coin"] == coin]
+    trips = [t if int(t["closed_ms"]) <= read_ms else dict(t, net=None) for t in trips if t["coin"] == coin]
     #: THE TRADER'S RECORDS FOR THE HISTORY OWNER'S ACCOUNT ALONE, AND THE ACCOUNT'S SIGNED TRADES (Testnet switch, lot
     #: P2): its Journal's numbers, never another account's
     who = account_files.asking(root)
