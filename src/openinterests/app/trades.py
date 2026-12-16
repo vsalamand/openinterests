@@ -85,6 +85,21 @@ def _read_funding(address, start_ms, *, timeout=8) -> list:
         return json.loads(r.read())
 
 
+def _funding_key(x) -> tuple:
+    """A funding row's identity: its instant, its market, its amount — one row per market and hour."""
+    d = x.get("delta") or {}
+    return int(x["time"]), d.get("coin"), str(d.get("usdc"))
+
+
+def kept_funding(folder) -> "list | None":
+    """THE FUNDING ROWS KEPT in `folder` (`funding`'s file), never fetched here: what a page rendered on demand reads —
+    the asset's History (history report S4). Nothing kept yet: None, never « none »."""
+    try:
+        return json.loads((Path(folder) / FUNDING_FILE).read_text())["rows"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def funding(folder, address, *, until_ms: int, now_ms: int, read=None) -> "list | None":
     """THE FUNDING THE ACCOUNT REALLY PAID OR RECEIVED (swing product mandate, lot 4): Hyperliquid's `userFunding`
     rows, kept in `web-funding.json` in the account's `folder` and read on, page by page, from where the last read
@@ -102,14 +117,22 @@ def funding(folder, address, *, until_ms: int, now_ms: int, read=None) -> "list 
     if not address:
         return None
     rows, start = list(kept["rows"]), kept["next_ms"]
+    seen = {_funding_key(x) for x in rows}
     try:
         while True:
             got = (read or _read_funding)(address, start)
-            rows += got
-            if got:
-                start = max(int(x["time"]) for x in got) + 1
+            new = [x for x in got if _funding_key(x) not in seen]
+            rows += new
+            seen.update(_funding_key(x) for x in new)
             if len(got) < FUNDING_PAGE:
+                if got:
+                    start = max(int(x["time"]) for x in got)
                 break
+            #: A PAGE ENDS INSIDE AN HOUR (deferred work of history report S1, settled in S4): the next starts AT its last
+            #: row's time, the rows already kept dropped — at that time + 1 ms, the hour's other markets were lost; a full
+            #: page with nothing new moves on by 1 ms, never the same page twice
+            last = max(int(x["time"]) for x in got)
+            start = last if new and last > start else last + 1
     except Exception:                                   # noqa: BLE001
         return None
     kept = {"rows": rows, "next_ms": start, "read_at_ms": now_ms}

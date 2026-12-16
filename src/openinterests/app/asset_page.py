@@ -1301,8 +1301,12 @@ def closed_of(root, coin: str, net: str) -> tuple:
     from openinterests.account import files as account_files, history as account_history
     from openinterests.app import history_figures
     from openinterests.app import portfolio_page as pf
+    from openinterests.app import trades as tr
     rows = account_history.kept_fills(root, net)
-    trips = [t for t in history_figures.round_trips(rows or ()) if t["coin"] == coin]
+    #: EACH TRADE'S NET AFTER FEES AND FUNDING (history report S4): the funding Portfolio's minute keeps, never read
+    #: here; not kept yet, no trip — never a net without its funding
+    funding = tr.kept_funding(account_history.folder(root, net) / "portfolio")
+    trips = [t for t in history_figures.netted(rows or (), funding) or () if t["coin"] == coin]
     #: THE TRADER'S RECORDS FOR THE HISTORY OWNER'S ACCOUNT ALONE, AND THE ACCOUNT'S SIGNED TRADES (Testnet switch, lot
     #: P2): its Journal's numbers, never another account's
     who = account_files.asking(root)
@@ -1331,7 +1335,10 @@ def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
         return ""
     rows = sorted(rows, key=lambda r: (r["key"] != chosen, -r["at_ms"]))
     cols = ("Closed", "Side", "Size", "Entry", "Exit", "Net", "R", "Held")
-    head = "".join(f'<span class="th">{c}</span>' for c in cols)
+    from .portfolio_page import NET_INFO
+    #: « NET » AFTER FEES AND FUNDING, SAID BEHIND ITS ⓘ (history report S4, HR-REQ-106)
+    head = "".join(f'<span class="th rinfo">{c}{NET_INFO}</span>' if c == "Net" else f'<span class="th">{c}</span>'
+                   for c in cols)
     cells = ""
     phone = rows_ = ""
     for k, r in enumerate(rows):

@@ -164,6 +164,17 @@ def round_trips(fills) -> list:
     return [{k: g[k] for k in KEYS} for g in rebuild(fills)]
 
 
+def netted(fills, funding) -> "list | None":
+    """THE HISTORY SCREENS' TRADES (history report S4, HR-REQ-05, HR-REQ-105, HR-REQ-108; Vincent, 2026-12-16,
+    recommendation 4): `round_trips`' trades, `net` after fees AND FUNDING — Σ closedPnl − Σ fee + the funding `rebuild`
+    counts in it, hourly rows in [first fill, last fill] and its share of a day's row —, the one net the Trade journal,
+    Trade history and the asset page's History show and their R divides. Funding not read: None, the trades unread —
+    never a net without its funding under « After fees and funding »."""
+    if funding is None:
+        return None
+    return [{**{k: g[k] for k in KEYS}, "net": g["net"] + g["funding"]} for g in rebuild(fills, funding)]
+
+
 def rebuild(fills, funding=None) -> list:
     """THE ONE RECONSTRUCTION (D2), EACH TRADE WITH ITS DETAIL (history report, S1): `round_trips`' trades, newest first,
     each with `in_qty` (its filled entry quantity: the opening parts of its fills), `fills` (its own fills, in the order
