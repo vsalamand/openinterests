@@ -135,6 +135,11 @@ def test_a_value_spotting_did_not_read_keeps_the_pass_s_never_a_hole(tmp_path):
     partial = {k: v for k, v in _got().items() if k not in ("spot_cvd_volume", "spot_cvd_source")}
     partial["spot_cvd"] = {"1h": None}
     sf.keep(tmp_path, {COIN: (partial, NOW - 60_000)}, now_ms=NOW)
-    doc = web_decide._facts_doc(tmp_path)["markets"][COIN]
-    assert doc["spot_cvd"] == {"1h": "50000", "24h": "70000"} and doc["spot_cvd_volume"] == {"1h": "2000000"}
-    assert doc["volume_x"] == {"1h": "3.2", "24h": "1.1"} and doc["src"] == {"bybit": {"oi": {"": "5"}}}
+    doc = web_decide._facts_doc(tmp_path)
+    #: THE PASS'S ROW WHOLE, DATED AS IT IS: never a hole, never an older value dated as the hour's
+    assert doc["markets"][COIN]["spot_cvd"] == {"1h": "50000", "24h": "70000"} and doc["at"][COIN] == NOW - 40 * 60_000
+    assert doc["markets"][COIN]["volume_x"] == {"1h": "3.2", "24h": "1.1"}
+    #: SPOTTING'S WHOLE ROW: shown, the other sources' reads kept
+    sf.keep(tmp_path, {COIN: (_got(spot_cvd={"1h": "60000", "24h": "1"}), NOW - 60_000)}, now_ms=NOW)
+    doc = web_decide._facts_doc(tmp_path)
+    assert doc["at"][COIN] == NOW - 60_000 and doc["markets"][COIN]["src"] == {"bybit": {"oi": {"": "5"}}}

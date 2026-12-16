@@ -375,6 +375,19 @@ def is_stale(capture, now_ms: "int | None") -> bool:
 CLOSED_HOURS = ("spotting", "facts.json")
 
 
+def _read(row: dict) -> set:
+    """The values a facts row holds: `metric` or `metric|window`, the other sources' (`src`) aside."""
+    out = set()
+    for k, v in row.items():
+        if k == "src" or v is None:
+            continue
+        if isinstance(v, dict):
+            out |= {f"{k}|{w}" for w, x in v.items() if x is not None}
+        else:
+            out.add(k)
+    return out
+
+
 def with_closed_hours(doc: dict, root) -> dict:
     """THE FACTS DOCUMENT WITH SPOTTING'S NEWER ROWS (AD-15): for a market whose closed-hour row spotting wrote after
     the facts pass valued it, that row — so that the asset page shows the hour an alert read, not the hour before.
@@ -392,14 +405,16 @@ def with_closed_hours(doc: dict, root) -> dict:
     for coin, t in times.items():
         try:
             if coin in rows and int(t) > int(at.get(coin) if at.get(coin) is not None else -1):
-                #: SPOTTING'S VALUES OVER THE PASS'S, NEVER A HOLE (adversarial review): a value or a window its run
-                #: did not read (a venue timed out) keeps the pass's, the other sources' reads (`src`) included
-                row = dict(markets.get(coin) or {})
-                for k, v in (rows[coin] or {}).items():
-                    if isinstance(v, dict) and isinstance(row.get(k), dict):
-                        row[k] = dict(row[k], **{w: x for w, x in v.items() if x is not None})
-                    elif v is not None and v != {}:
-                        row[k] = v
+                #: SPOTTING'S ROW WHOLE OR NOT AT ALL (adversarial review, then its correction's): a row missing a
+                #: value the pass's has (a venue timed out during spotting's run) leaves the pass's row, dated as it
+                #: is — never a hole, never an older value dated as the hour's
+                old = markets.get(coin) or {}
+                if _read(old) - _read(rows[coin] or {}):
+                    continue
+                row = dict(rows[coin])
+                #: THE OTHER SOURCES' READS, which only the facts pass makes, kept
+                if "src" not in row and "src" in old:
+                    row["src"] = old["src"]
                 markets[coin], at[coin], newer = row, int(t), True
         except (TypeError, ValueError):
             continue

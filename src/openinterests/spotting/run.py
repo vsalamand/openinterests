@@ -180,9 +180,10 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
     if x.send is not None:
         #: THIS CLOSE'S EVENTS AS WRITTEN, a rerun's too (its detection finds nothing new): the fates already logged
         #: keep each one from leaving twice
-        #: THE PREVIOUS CLOSE'S TOO: an event written by a run that failed before sending gets its fate (dropped late)
+        #: THE CATCH-UP'S CLOSES TOO: an event written by a run that failed before sending (one run or several) gets
+        #: its fate, dropped late, at the next run that sends
         known = {e["id"] for e in found}
-        stored = store.events_at(root, close_ms - H) + store.events_at(root, close_ms)
+        stored = [e for c in range(close_ms - (CATCH_UP - 1) * H, close_ms + 1, H) for e in store.events_at(root, c)]
         _send(root, x, found + [e for e in stored if e["id"] not in known], close_ms, base, line)
     elif net == "mainnet":
         #: MAINNET SENDS: its bot's settings or its address missing is said, and the run fails so that it alerts
