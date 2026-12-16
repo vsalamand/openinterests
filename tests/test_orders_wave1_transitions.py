@@ -405,6 +405,8 @@ def test_rule4_a_fill_kept_without_a_valid_stop_is_recorded_without_a_stop(s):
     assert not resting(s, "sl")
     from openinterests.account import files as af
     from openinterests.app import pages
+    started = []
+    s.insights_soon = lambda account, root=None: started.append((account, root))   # its history pass not run here
     with af.serving(A):                                     # its Portfolio and its Journal drawn with it, no stop
         assert all(pages.account_page(s.root, which, address=A, now_ms=s._ms(), trading=s)[0] == 200
                    for which in ("portfolio", "journal"))

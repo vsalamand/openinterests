@@ -20,8 +20,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from openinterests.app.market_page import _q as cents
-
 D = Decimal
 #: THE CHIPS AND THE PERIODS THEY ARE (§1.4)
 CHIPS = {"24h": "day", "7d": "week", "30d": "month", "All": "allTime"}
@@ -133,6 +131,9 @@ def shown(figures: dict) -> dict:
     the line adds up exactly; Open P&L change stays within two cents of its exact value (each rounding moves half a
     cent at most: 0.005 + 0.0149 + 0.005 + 0.0049 shows Open P&L change −0.01 for 0.0098). An unknown part stays
     None; Open P&L change with it."""
+    #: IMPORTED HERE, NOT AT THE MODULE'S IMPORT: this module no longer loads the renderer when it is imported
+    #: (`tests/test_go_digest_order_path.py`)
+    from openinterests.app.market_page import _q as cents
     out = {k: None if figures[k] is None else cents(figures[k]) for k in ("result", "trades", "fees", "funding")}
     known = None not in out.values() and figures["open_change"] is not None
     out["open_change"] = out["result"] - (out["trades"] - out["fees"] + out["funding"]) if known else None
@@ -144,6 +145,14 @@ def _signed(x) -> Decimal:
     return D(x["sz"]) if x["side"] == "B" else -D(x["sz"])
 
 
+#: WHAT `round_trips` GIVES OF EACH TRADE, AND NOTHING MORE (D2: the Journal and History render these)
+KEYS = ("coin", "side", "entry", "exit", "size", "opened_ms", "closed_ms", "net", "fees")
+
+
+def _perps(x) -> bool:
+    return "Long" in x.get("dir", "") or "Short" in x.get("dir", "")
+
+
 def round_trips(fills) -> list:
     """THE TRADE JOURNAL'S TRADES (Portfolio mandate rev. 3 §1.4): the account's perps fills, market by market, from the
     position at zero to its return to zero — one closed trade each, newest first: `{coin, side, entry, exit, size,
@@ -151,24 +160,145 @@ def round_trips(fills) -> list:
     `size` the most it held, `net` Σ closedPnl − Σ fee of its fills. A flip (« Long > Short ») closes one and opens the
     next, its fee shared by size. A market whose first fill kept starts from a position (its opening older than the
     fills kept) has no trade until that position returns to zero: never a trade half-counted. Spot fills (no Long or
-    Short in their direction) are not trades of the journal."""
-    out, open_ = [], {}
-    perps = [x for x in fills or () if "Long" in x.get("dir", "") or "Short" in x.get("dir", "")]
+    Short in their direction) are not trades of the journal. `rebuild`'s trades, these keys only."""
+    return [{k: g[k] for k in KEYS} for g in rebuild(fills)]
+
+
+def rebuild(fills, funding=None) -> list:
+    """THE ONE RECONSTRUCTION (D2), EACH TRADE WITH ITS DETAIL (history report, S1): `round_trips`' trades, newest first,
+    each with `in_qty` (its filled entry quantity: the opening parts of its fills), `fills` (its own fills, in the order
+    the position went through them; a flip's fill in both trades it ends and opens) and `funding`, the funding paid (−)
+    or received (+) from its first fill to its last — None when `funding` is not read, never zero:
+    - an hourly row of Hyperliquid's `userFunding`: counted when stamped in [first fill, last fill], both included —
+      `testnet.funding_between`'s window, the Journal's;
+    - A DAY'S ROW (`nSamples`: Hyperliquid compacts the rows older than about a week into one row per market and UTC
+      day, stamped at its 00:00, its samples the day's hours from 00:00 to 23:00 — read on Mainnet 2026-12-16: MEME's
+      8 hours of 2026-12-02 in one row of −2.599435): the trade's share is the part of that day's hours it held, each
+      weighed by the size held then (`_day_shares`) — the whole row when it alone held the market that day; shared
+      with another position, `funding_shared` True (each hour's payment unknown: the size held is the weight)."""
+    trades, open_, cut = _walk(fills)
+    if funding is None:
+        for g in trades:
+            g["funding"], g["funding_shared"] = None, False
+        return trades
+    hourly = [e for e in funding if (e.get("delta") or {}).get("nSamples") is None]
+    daily = [e for e in funding if (e.get("delta") or {}).get("nSamples") is not None]
+    window = _funding_window(hourly)
+    shares = _day_shares(fills, trades, daily)
+    for g in trades:
+        part, shared = shares.get(id(g), (D(0), False))
+        g["funding"] = window(g["coin"], g["opened_ms"], g["closed_ms"]) + part
+        g["funding_shared"] = shared
+    return trades
+
+
+HOUR_MS, DAY_HOURS = 3_600_000, 24
+
+
+def _day_shares(fills, trades, daily) -> dict:
+    """`{id(trade): (its part of the days' rows, shared)}`: each day's row of a market split over the closed trades that
+    held it at that day's hours, by the size held at each hour (the position after the last fill at or before it)."""
+    import bisect
+    if not daily:
+        return {}
+    timeline = {}
+    for x in _chained([x for x in fills or () if _perps(x)]):
+        times, ends, first = timeline.setdefault(x["coin"], ([], [], D(x["startPosition"])))
+        times.append(int(x["time"]))
+        ends.append(D(x["startPosition"]) + _signed(x))
+    held_by = {}
+    for g in trades:
+        held_by.setdefault(g["coin"], []).append(g)
+    for rows in held_by.values():
+        rows.sort(key=lambda g: g["opened_ms"])
+    out = {}
+    for e in daily:
+        d = e["delta"]
+        if d.get("type", "funding") != "funding" or d.get("coin") not in timeline:
+            continue
+        times, ends, first = timeline[d["coin"]]
+        mine = held_by.get(d["coin"], [])
+        opens = [g["opened_ms"] for g in mine]
+        weights, total = {}, D(0)
+        for k in range(DAY_HOURS):
+            h = int(e["time"]) + k * HOUR_MS
+            i = bisect.bisect_right(times, h) - 1
+            size = abs(ends[i] if i >= 0 else first)
+            if not size:
+                continue
+            total += size
+            j = bisect.bisect_right(opens, h) - 1
+            holder = mine[j] if j >= 0 and mine[j]["closed_ms"] >= h else None
+            weights[id(holder) if holder is not None else None] = weights.get(
+                id(holder) if holder is not None else None, D(0)) + size
+        if not total:
+            continue                                    # no position the fills show: outside every trade
+        shared = len(weights) > 1
+        for who, w in weights.items():
+            if who is not None:
+                part, was = out.get(who, (D(0), False))
+                out[who] = (part + D(str(d["usdc"])) * w / total, was or shared)
+    return out
+
+
+def left_out(fills) -> dict:
+    """WHAT THE TRADES DO NOT HOLD OF THE FILLS' DOLLARS (HR-REQ-28), each Σ closedPnl − Σ fee: `cut` (positions older than
+    the fills kept, until they return to zero), `open` (positions still open), by market, and `spot` (spot fills) — so
+    that Σ closedPnl − Σ fee of every fill = Σ the trades' `net` + these, exactly."""
+    _trades, open_, cut = _walk(fills)
+    spot = sum((D(x.get("closedPnl") or 0) - D(x["fee"]) for x in fills or () if not _perps(x)), D(0))
+    return {"cut": cut, "open": {c: g["net"] for c, g in open_.items()}, "spot": spot}
+
+
+def _funding_window(funding):
+    """`(coin, from_ms, to_ms) → Σ delta.usdc` of the funding rows in [from_ms, to_ms] — `testnet.funding_between`'s rows
+    and bounds, by prefix sums: 10 000 fills' trades against years of hourly rows in well under a second."""
+    import bisect
+    by_coin = {}
+    for e in funding:
+        d = e.get("delta") or {}
+        if d.get("type", "funding") == "funding" and d.get("coin") is not None:
+            by_coin.setdefault(d["coin"], []).append((int(e["time"]), D(str(d["usdc"]))))
+    sums = {}
+    for coin, rows in by_coin.items():
+        rows.sort(key=lambda r: r[0])
+        acc, total = [D(0)], D(0)
+        for _t, v in rows:
+            total += v
+            acc.append(total)
+        sums[coin] = ([t for t, _v in rows], acc)
+
+    def between(coin, start_ms, end_ms) -> Decimal:
+        if coin not in sums:
+            return D(0)
+        times, acc = sums[coin]
+        return acc[bisect.bisect_right(times, int(end_ms))] - acc[bisect.bisect_left(times, int(start_ms))]
+    return between
+
+
+def _walk(fills) -> tuple:
+    """`(closed trades newest first, {coin: the trade still open}, {coin: Σ closedPnl − fee of the positions cut})`."""
+    out, open_, cut = [], {}, {}
+    perps = [x for x in fills or () if _perps(x)]
     for x in _chained(perps):
         coin, start, delta = x["coin"], D(x["startPosition"]), _signed(x)
         px, fee, pnl, t = D(x["px"]), D(x["fee"]), D(x.get("closedPnl") or 0), int(x["time"])
         end = start + delta
         cur = open_.get(coin)
         if cur is None and start != 0:
+            mine = fee
             if end == 0 or (start > 0) != (end > 0):
                 open_.pop(coin, None)                   # the older position ends: nothing of it counted
                 if end != 0:                            # a flip opens a trade wholly seen
                     part = abs(end) / abs(delta)
-                    open_[coin] = _new(coin, end, px, t, fee * part)
+                    open_[coin] = _new(coin, end, px, t, fee * part, x)
+                    mine = fee - fee * part
+            cut[coin] = cut.get(coin, D(0)) + pnl - mine
             continue
         if cur is None:
-            open_[coin] = _new(coin, end, px, t, fee)
+            open_[coin] = _new(coin, end, px, t, fee, x)
             continue
+        cur["fills"].append(x)
         closing = min(abs(delta), abs(start)) if (start > 0) != (delta > 0) else D(0)
         opening = abs(delta) - closing
         flip = end != 0 and (start > 0) != (end > 0)
@@ -188,8 +318,8 @@ def round_trips(fills) -> list:
             del open_[coin]
             if end != 0:                                # a flip: the rest opens the next trade
                 part = abs(end) / abs(delta)
-                open_[coin] = _new(coin, end, px, t, fee * part)
-    return sorted(out, key=lambda g: -g["closed_ms"])
+                open_[coin] = _new(coin, end, px, t, fee * part, x)
+    return sorted(out, key=lambda g: -g["closed_ms"]), open_, cut
 
 
 def _chained(fills) -> list:
@@ -224,12 +354,13 @@ def _chained(fills) -> list:
     return sorted(out, key=lambda r: int(r["time"]))
 
 
-def _new(coin, end, px, t, fee) -> dict:
+def _new(coin, end, px, t, fee, x) -> dict:
     return {"coin": coin, "side": "Long" if end > 0 else "Short", "in_qty": abs(end), "in_val": abs(end) * px,
-            "out_qty": D(0), "out_val": D(0), "size": abs(end), "opened_ms": t, "fees": fee, "net": -fee}
+            "out_qty": D(0), "out_val": D(0), "size": abs(end), "opened_ms": t, "fees": fee, "net": -fee, "fills": [x]}
 
 
 def _closed(g: dict, t: int) -> dict:
     return {"coin": g["coin"], "side": g["side"], "entry": g["in_val"] / g["in_qty"],
             "exit": g["out_val"] / g["out_qty"] if g["out_qty"] else None, "size": g["size"],
-            "opened_ms": g["opened_ms"], "closed_ms": t, "net": g["net"], "fees": g["fees"]}
+            "opened_ms": g["opened_ms"], "closed_ms": t, "net": g["net"], "fees": g["fees"], "in_qty": g["in_qty"],
+            "fills": g["fills"]}
