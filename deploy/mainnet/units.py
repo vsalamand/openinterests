@@ -66,15 +66,13 @@ RENDERED = {
     "openinterests-hypotheses.timer": "three minutes after each hourly close",
     "openinterests-hypotheses-admin.service": "the hypotheses admin (A1), the operators' read-only pages, on the "
                                               "loopback at Mainnet's port (hypotheses_admin.PORTS), through SSH only",
-    #: SPOTTING (epic-spotting-notifications, S1, Vincent 2026-12-16: « ok »): the universal events on the operator's
-    #: watchlist, one message per close to the operator's chat through Mainnet's own bot (approval.env, read by systemd);
-    #: Hyperliquid's public reads within the background's one ceiling; no key, no order, no draft
-    "openinterests-spotting.service": "spotting: the universal events on the operator's watchlist, to the operator's "
-                                      "chat, after each 1h close",
-    "openinterests-spotting.timer": "four and a half minutes after each 1h close",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
+    #: SPOTTING (epic-spotting-notifications, S1): rendered and started on Mainnet by its own change, which touches the
+    #: guardrails' start list (`deploy/mainnet-env.sh`) and waits for Vincent's words on its head
+    "openinterests-spotting.service": "spotting: rendered with its start on Mainnet, a change of its own",
+    "openinterests-spotting.timer": "spotting's timer, with its service",
     "openinterests-momentum-trader.service": "no trader on Mainnet: no automatism (capital contract, R7 in preparation)",
     "openinterests-momentum-follow.service": "the trader's feed",
     "openinterests-momentum-watch.service": "the trader's watch",
