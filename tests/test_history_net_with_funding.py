@@ -208,7 +208,8 @@ def test_a_cache_read_on_after_a_week_keeps_each_day_once_and_its_late_hours(tmp
 def test_a_triggered_stop_s_row_at_0_never_sets_a_trade_s_stop():
     """The R measure (Winston, reviews 3b120539): on 0x2e50's kept order history, a triggered stop's « filled » row comes
     first and says `triggerPx` 0.0 — BTC and ZEC of 2026-12-03 took a stop at 0, « stop known » with an R near 0. Its
-    order is the row that carries its price; an order with no price read is never a stop."""
+    order is the row that carries its price; a stop whose price no row says leaves the trade's stop not known (reviews
+    of S4: never « without a stop »)."""
     from openinterests.account import insights as I
     order = {"oid": 7, "coin": "ZEC", "side": "A", "orderType": "Stop Market", "timestamp": 1000, "cloid": None}
     rows = [{"order": dict(order, triggerPx="0.0"), "status": "filled", "statusTimestamp": 5000},
@@ -222,10 +223,10 @@ def test_a_triggered_stop_s_row_at_0_never_sets_a_trade_s_stop():
                               {"order": older, "status": "canceled", "statusTimestamp": 20}] + rows)
     trade = {"coin": "ZEC", "side": "Long", "opened_ms": 2000, "closed_ms": 5000, "fills": [{"oid": 6}]}
     assert I.order_stops(trade, orders, I.oldest(orders)) == [(1000, D("900"))]
-    #: a stop whose price no row carries: no stop read, never one at 0
+    #: a stop whose price no row carries: the stop not known, never one at 0, never none
     only_zero = I.orders_by_oid([{"order": entry, "status": "filled", "statusTimestamp": 2000},
                                  {"order": older, "status": "canceled", "statusTimestamp": 20}, rows[0]])
-    assert I.order_stops(trade, only_zero, I.oldest(only_zero)) == []
+    assert I.order_stops(trade, only_zero, I.oldest(only_zero)) is None
 
 
 def _row(t, coin, usdc="-0.01"):

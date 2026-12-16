@@ -124,9 +124,9 @@ def order_stops(trade, orders, oldest_ms) -> "list | None":
             continue
         if o["placed"] >= trade["closed_ms"]:
             continue
-        if trigger_px(od) is None:
-            continue                                    # no price read: never a stop at 0
         if o["placed"] >= trade["opened_ms"] or o["status"] == "open" or o["at"] >= trade["opened_ms"]:
+            if trigger_px(od) is None:
+                return None                             # a stop whose price no row says: not known, never 0, never none
             out.append((o["placed"], trigger_px(od)))
     return out
 
