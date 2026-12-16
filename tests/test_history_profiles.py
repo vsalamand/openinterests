@@ -108,6 +108,22 @@ def test_values_come_from_the_previous_closed_day_the_entry_hour_s_funding_and_t
     assert one(trades, as_store(moved), t)["values"]["prior"] == "Near prior high"
 
 
+def test_the_prior_levels_are_the_chart_s_key_levels_daily_and_weekly_at_any_instant():
+    """The account's PDH, PDL, PWH, PWL (computed in `account/`, which never imports the strategies' package) equal the
+    chart's `levels.key_levels` at every hour across weeks, ties, the history's start and a listing mid-week included."""
+    from openinterests.ideas.strategies import levels
+    start = 1_700_006_400_000 // C.DAY * C.DAY + 3 * C.DAY                    # a Thursday: the first week not covered
+    daily = [{"t": start + i * C.DAY, "o": 100.0, "c": 100.0, "h": 100.0 + (i * 7) % 5, "l": 90.0 - (i * 3) % 4}
+             for i in range(40)]
+    checked = 0
+    for at in range(start, start + 42 * C.DAY, 3 * C.H + 1_234):
+        theirs = {x["name"]: D(x["price"]) for x in levels.key_levels(daily, [], at_ms=at)
+                  if x["name"] in ("PDH", "PDL", "PWH", "PWL")}
+        assert C.prior_levels(daily, at_ms=at) == theirs, at
+        checked += len(theirs) == 4
+    assert checked > 100
+
+
 def test_size_against_the_median_before_added_while_losing_and_funding_against_the_base_rate():
     """DIM-6, DIM-7, DIM-11: the largest notional held against the median of the trades closed before (over 1.5×
     large, under half small); an opening fill below a long's average entry so far; a long paying above the base rate
