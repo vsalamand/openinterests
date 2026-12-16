@@ -167,10 +167,10 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
         if tile == "fund" and not funding:
             continue
         if tile == "rsi":
-            u = RSI_UNIT[period]
-            zone, div = readings.rsi(f, u, divergence=False), readings.rsi(f, u)
-            if div["tone"] == readings.HOT and div["words"] != zone["words"]:
-                out.append(ALERT_DIVERGENCE)
+            #: THE PILL THE PAGE SHOWS: a divergence said « RSI divergence » (COPY round 2), else its zone when hot
+            r, zone = readings.rsi(f, RSI_UNIT[period]), readings.rsi(f, RSI_UNIT[period], divergence=False)
+            if r["tone"] == readings.HOT:
+                out.append(ALERT_DIVERGENCE if r["words"] != zone["words"] else r["words"])
             continue
         r = rules[tile]()
         if r["tone"] == readings.HOT:

@@ -46,3 +46,19 @@ def test_a_store_that_cannot_be_written_is_a_global_failure(tmp_path):
     def broken(root, *, now_ms, hourly=frozenset()):
         raise PermissionError("read-only")
     assert script.main({"OI_SPOT_DIR": str(tmp_path)}, collect=broken) == 1
+
+
+def test_the_products_spotting_watches_are_passed_to_the_collector(tmp_path):
+    """epic-spotting-notifications, AD-4: the watched products made due after each 1h close."""
+    import json
+    import time
+    (tmp_path / "coinbase" / "trades").mkdir(parents=True)
+    (tmp_path / "coinbase" / "trades" / "watched.json").write_text(
+        json.dumps({"products": ["SOL-USD"], "t_ms": int(time.time() * 1000)}))
+    seen = []
+
+    def collect(root, *, now_ms, hourly=frozenset()):
+        seen.append(hourly)
+        return {"polled": 1, "written": 1, "requests": 1, "failed": []}
+    assert script.main({"OI_SPOT_DIR": str(tmp_path)}, collect=collect) == 0
+    assert seen == [frozenset({"SOL-USD"})]

@@ -22,6 +22,8 @@ COINBASE_WAIT_MS = 8 * 60_000
 LATE_SEND_MS = 12 * 60_000
 #: THE FUNDING READ FOR A CLOSE: its 24 hours and the catch-up's
 FUNDING_SPAN_MS = (dt.FUNDING_HOURS + CATCH_UP + 1) * H
+#: A MARKET'S STATE KEPT AFTER IT LEAVES THE WATCHLIST: the longest period a level is spent in (a month)
+KEPT_MS = 40 * dt.DAY
 
 
 class Unread(Exception):
@@ -87,19 +89,41 @@ def _enrich(root, events: list, x: Inputs, *, now_ms: int) -> dict:
 
 
 def run(root, x: Inputs, *, net: str, base: str) -> dict:
-    """ONE RUN. Its line in the runs log, returned too."""
+    """ONE RUN, never two at once (a run by hand during the timer's would read the fates before the other logs its
+    « sending »). Its line in the runs log, written whatever stops it, returned too."""
     t0 = x.now()
     close_ms = t0 // H * H
     line = {"t_ms": t0, "close_ms": close_ms, "net": net, "coins": [], "unread": [], "events": 0, "sent": 0,
             "late_sends": [], "dropped": [], "refused": []}
+    with store.run_lock(root) as mine:
+        if not mine:
+            line["notes"] = ["another run in progress"]
+            return line
+        try:
+            _run(root, x, line, net=net, base=base)
+        except BaseException as exc:
+            line["failed"] = f"{type(exc).__name__}: {exc}"[:300]
+            raise
+        finally:
+            line.update(x.measures() or {})
+            line["duration_s"] = round((x.now() - t0) / 1000, 1)
+            line["notes"] = x.notes[:20]
+            store.note_run(root, line)
+    return line
+
+
+def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
+    close_ms = line["close_ms"]
     operator = x.operator()
     coins = sorted(set(x.watchlist(operator))) if operator else []
     line["coins"] = coins
     x.watched(coins)
     for coin in coins:
         x.want(coin)
-    states = store.markets(root)
-    states = {c: s for c, s in states.items() if c in coins}
+    #: A MARKET LEFT OUT OF THE WATCHLIST KEEPS ITS STATE FOR THE LONGEST PERIOD (a watchlist read empty by accident
+    #: never forgets the levels spent nor the funding's sign): dropped 40 days after its last close
+    states = {c: s for c, s in store.markets(root).items()
+              if c in coins or int(s.get("last_close_ms") or 0) > close_ms - KEPT_MS}
     found, now_events = [], []
     for coin in coins:
         st = dict(states.get(coin) or {})
@@ -115,17 +139,24 @@ def run(root, x: Inputs, *, net: str, base: str) -> dict:
             x.notes.append(f"{coin} candles unread: {exc}")
             continue
         daily = x.daily(coin)
+        if not daily:
+            line["unread"].append(coin)
+            x.notes.append(f"{coin} daily candles unread")
+            continue
         funding = x.funding(coin, todo[0] - FUNDING_SPAN_MS, close_ms)
         for c in todo:
             if not any(int(k["t"]) == c - H for k in candles):
-                continue
+                #: THE CLOSE'S CANDLE NOT SERVED YET: judged at the next run, never marked done unjudged
+                line["unread"].append(coin)
+                x.notes.append(f"{coin} candle of {c} not read")
+                break
             events, st = dt.detect(st, coin, candles, daily, funding, c)
             for e in events:
                 e.update(spot=None, readings=[], oi_usd=None)
             found += events
             if c == close_ms:
                 now_events += events
-        st["last_close_ms"] = close_ms
+            st["last_close_ms"] = c
         states[coin] = st
     #: THE COINBASE COLLECTOR'S RUN AFTER THE CLOSE, FOR AN EVENT COIN IT COLLECTS, UNTIL :08 AT MOST
     if any(x.coinbase(e["coin"]) for e in now_events):
@@ -141,13 +172,11 @@ def run(root, x: Inputs, *, net: str, base: str) -> dict:
         known = {e["id"] for e in found}
         _send(root, x, found + [e for e in store.events_at(root, close_ms) if e["id"] not in known], close_ms, base,
               line)
+    elif net == "mainnet":
+        #: MAINNET SENDS: its bot's settings or its address missing is said, and the run fails so that it alerts
+        line["sending"] = "not configured"
     else:
         line["sending"] = "off: this network detects and logs only"
-    line.update(x.measures() or {})
-    line["duration_s"] = round((x.now() - t0) / 1000, 1)
-    line["notes"] = x.notes[:20]
-    store.note_run(root, line)
-    return line
 
 
 def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) -> None:
@@ -159,6 +188,8 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
     for address in x.accounts():
         chat = x.chat(address)
         if chat is None:
+            if address == x.operator():
+                x.notes.append("the operator's chat not read: nothing sent")
             continue
         mine = set(x.watchlist(address))
         folder = x.account_dir(address)

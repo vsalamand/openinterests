@@ -74,6 +74,14 @@ def test_the_alert_s_readings_are_the_page_s_not_usual_pills_in_the_tiles_order(
     assert set(page) - set(words) <= {"Heavy spot volume", "Thin spot volume"}
 
 
+def test_an_rsi_zone_the_page_shows_hot_is_in_the_alert_a_divergence_said_once():
+    """Blind and edge reviews: « Overbought » is a pill the page shows hot; a divergence stays « RSI divergence »."""
+    assert market_data.alert_readings({"rsi": {"1h": D("75")}}, "1h") == ["Overbought"]
+    assert market_data.alert_readings({"rsi": {"1h": D("25")}}, "1h") == ["Oversold"]
+    assert market_data.alert_readings({"rsi": {"1h": D("75")}, "rsi_div": {"1h": "-1"}}, "1h") == ["RSI divergence"]
+    assert market_data.alert_readings({"rsi": {"1h": D("55")}}, "1h") == []
+
+
 def test_a_funding_flip_never_repeats_the_funding_reading():
     row = {"funding": D("0.0002"), "rsi": {}, "volatility_x": {}}
     assert any(w.startswith("Longs pay") for w in market_data.alert_readings(row, "24h"))
@@ -88,3 +96,31 @@ def test_the_event_window_s_spot_flow():
     s = sf.spot(_got(), "reclaim")
     assert s["volume_usd"] == "2000000" and D(s["share"]) == 3 and s["venues"] == "Binance spot + Coinbase"
     assert sf.spot(_got(), "funding_flip") is None
+
+
+def test_spotting_reads_the_hour_through_markets_own_functions_their_signatures_held(tmp_path, monkeypatch):
+    """Verification and intent reviews: `merged` calls Markets' reading, its spot daily, its row and its facts, under
+    spotting's writer, never renewing a kept series; each call bound to the real function's signature."""
+    import inspect
+    from openinterests.market import markets_facts as mf
+    calls, got = {}, _got()
+
+    def stub(name, out):
+        real = getattr(mf, name)
+
+        def f(*a, **k):
+            inspect.signature(real).bind(*a, **k)
+            calls[name] = k
+            return out
+        monkeypatch.setattr(mf, name, f)
+    stub("reading", ({"r": 1}, {"perps": 1}))
+    stub("spot_daily_kept", {})
+    stub("markets_reading", {"m": 1})
+    stub("facts_of", (got, None))
+    cap = _capture()
+    facts, row = sf.merged(tmp_path, COIN, now_ms=NOW, capture=cap, read=lambda *a, **k: [],
+                           daily_read=lambda *a, **k: [], coinbase_rows=lambda c: {})
+    assert calls["reading"]["writer"] == "spotting" and calls["reading"]["renew"] is False
+    assert facts is got
+    assert row == columns.facts(cap, columns.bases(tmp_path, cap), {"markets": {COIN: got}, "at": {COIN: NOW}},
+                                now_ms=NOW)[COIN]

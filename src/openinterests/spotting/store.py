@@ -2,7 +2,7 @@
 
 - `<root>/spotting/events-<YYYY-MM>.jsonl`: each event written once, at detection, read by its id (AD-7); no address;
 - `<root>/spotting/markets.json`: each watched market's state (spent levels, funding's last sign, cooldown, last close
-  done), replaced atomically; a market no longer watched dropped at the next run;
+  done), replaced atomically; a market no longer watched kept 40 days after its last close;
 - `<root>/spotting/runs-<YYYY-MM-DD>.jsonl`: one line per run, its duration, weight, served share, markets unread, late
   sends and drops, which the day's digest reads (AD-19);
 - `<account>/spotting/log-<YYYY-MM>.jsonl`: every fate of an event for that account, appended under a lock (AD-8)."""
@@ -11,7 +11,8 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-from datetime import datetime, timezone
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 DIR = "spotting"
@@ -26,9 +27,28 @@ def _day(t_ms: int) -> str:
 
 
 def _months(t_ms: int) -> list:
-    """The month of `t_ms` and the one before: an event or a fate looked up near a month's turn."""
+    """The month of `t_ms`, the one before and the one after: an event or a fate looked up near a month's turn (a
+    month's last close caught up, its fate logged in the next)."""
     first = datetime.fromtimestamp(t_ms / 1000, timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    return [_month(int(first.timestamp() * 1000) - 1), first.strftime("%Y-%m")]
+    after = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return [_month(int(first.timestamp() * 1000) - 1), first.strftime("%Y-%m"), after.strftime("%Y-%m")]
+
+
+@contextmanager
+def run_lock(root):
+    """One run at a time: yields False when another holds it."""
+    path = Path(root) / DIR / "run.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
 
 
 def append(path: Path, line: dict) -> None:

@@ -28,6 +28,9 @@ from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E4
 H, DAY = 3_600_000, 86_400_000
 #: THE SERVED PRODUCT'S ADDRESS OF EACH NETWORK, the links' (Vincent, 2026-12-16: « ok »); `OI_PUBLIC_ORIGIN` first
 ORIGINS = {"mainnet": "https://app.openinterests.trade", "testnet": "https://testnet.openinterests.trade"}
+#: THE COINBASE COLLECTOR'S FILES, named here rather than imported: the collector stays out of the GO's footprint
+#: (`tests/test_spot_deploy_unit.py`); `tests/test_spotting_run.py` checks they are its own
+STATUS, WATCHED = "coinbase/trades/status.json", "coinbase/trades/watched.json"
 #: THE DAILY CANDLES THE KEY LEVELS NEED: the month before the current one, from its first day
 DAILY_DAYS = 70
 
@@ -38,7 +41,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
     from openinterests.market import candle_tails, capture as cap, daily_cache, kept_series as series
     from openinterests.market import candles as cd, markets_facts as mf, readings
     from openinterests.market.kept_candles import composing, kept
-    from openinterests.market.spot import coinbase_trades, live
+    from openinterests.market.spot import live
     from openinterests.spotting import facts as sf, run as sr, send as sd
 
     now = lambda: int(clock() * 1000)                                       # noqa: E731
@@ -74,9 +77,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
             return []
 
     def funding(coin, first, last):
-        paid = series._rows(root, series.FUNDING_DIR, coin, first, last)
-        force = series._rows(root, series.IN_FORCE_DIR, coin, first, last)
-        return {"paid": {h: v[0] for h, v in paid.items()}, "in_force": {h: v[0] for h, v in force.items()}}
+        return series.funding_hours(root, coin, first, last)
 
     def row(coin):
         t = now()
@@ -90,7 +91,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         if not spot_dir:
             return
         products = sorted(p for p in (product(c) for c in coins) if p)
-        path = coinbase_trades.status_path(spot_dir).parent / coinbase_trades.WATCHED
+        path = Path(spot_dir) / WATCHED
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps({"products": products, "t_ms": now()}))
@@ -98,7 +99,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
 
     def coinbase_done(close_ms):
         try:
-            status = json.loads(coinbase_trades.status_path(spot_dir).read_text())
+            status = json.loads((Path(spot_dir) / STATUS).read_text())
             return int(status.get("updated_ms") or 0) >= close_ms
         except (OSError, ValueError, TypeError):
             return True
@@ -134,15 +135,19 @@ def replay(root, net: str, day: str, coin=None) -> int:
     first = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000) + H
     last = first + DAY - H
     operator = account_files.operator(root, net)
-    with account_files.acting(root, operator):
-        coins = [coin] if coin else list(wl.load(root).get("coins") or [])
+    if not coin and not operator:
+        print("refused: no operator account, name a market with --coin", file=sys.stderr)
+        return 2
+    if coin:
+        coins = [coin]
+    else:
+        with account_files.acting(root, operator):
+            coins = list(wl.load(root).get("coins") or [])
     folder = account_files.account_root(root, operator, net) if operator else None
     for c in coins:
         kept = daily_cache._load(root, c)
         daily = [k for k in (kept or {}).get("rows") or [] if k["t"] < first - H]
-        paid = series._rows(root, series.FUNDING_DIR, c, first - 2 * DAY, last)
-        force = series._rows(root, series.IN_FORCE_DIR, c, first - 2 * DAY, last)
-        funding = {"paid": {h: v[0] for h, v in paid.items()}, "in_force": {h: v[0] for h, v in force.items()}}
+        funding = series.funding_hours(root, c, first - 2 * DAY, last)
         for e in sr.replay(root, c, candles=stored(root, c, "1h"), daily=daily, funding=funding,
                            first_ms=first, last_ms=last):
             fates = [x["fate"] + (f" ({x['reason']})" if x.get("reason") else "")
@@ -167,7 +172,13 @@ def main(environ=None, argv=None, *, clock=time.time, sleep=time.sleep, call=Non
         return 2
     root = environ["OI_MOMENTUM_DIR"]
     if argv[:1] == ["--replay"]:
-        coin = argv[argv.index("--coin") + 1] if "--coin" in argv else None
+        from datetime import datetime
+        try:
+            datetime.strptime(argv[1], "%Y-%m-%d")
+            coin = argv[argv.index("--coin") + 1] if "--coin" in argv else None
+        except (IndexError, ValueError):
+            print("usage: spotting.py --replay YYYY-MM-DD [--coin COIN]", file=sys.stderr)
+            return 2
         return replay(root, net, argv[1], coin)
     from openinterests.spotting import run as sr, send as sd
     x, base = _inputs(root, environ, net, clock=clock, sleep=sleep, call=call or sd.call)
@@ -177,6 +188,9 @@ def main(environ=None, argv=None, *, clock=time.time, sleep=time.sleep, call=Non
           f"weight {line.get('weight')}, {line['duration_s']} s", flush=True)
     for note in line.get("notes") or []:
         print(note, file=sys.stderr)
+    if line.get("sending") == "not configured":
+        print(f"Mainnet sends nothing: {sd.TOKEN_ENV} or the public origin missing", file=sys.stderr)
+        return 1
     return 0
 
 

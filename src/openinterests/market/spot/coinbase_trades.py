@@ -205,10 +205,14 @@ def _market_status(root, product: str, before: dict, got: "dict | None", now_ms:
 WATCHED = "watched.json"
 
 
-def watched(root) -> frozenset:
-    """The products of the markets spotting watches, made due at the first run after each 1h close."""
+def watched(root, *, now_ms: "int | None" = None) -> frozenset:
+    """The products of the markets spotting watches, made due at the first run after each 1h close; none once its
+    last run is two hours old (spotting stopped)."""
+    now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     try:
         doc = json.loads((status_path(root).parent / WATCHED).read_text(encoding="utf-8"))
+        if now_ms - int(doc.get("t_ms") or 0) > 2 * H:
+            return frozenset()
         return frozenset(str(p) for p in doc.get("products") or ())
     except (OSError, ValueError, AttributeError, TypeError):
         return frozenset()

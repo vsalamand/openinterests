@@ -347,6 +347,13 @@ def want(root, coin: str, *, now_ms: int) -> None:
     _save(path, doc)
 
 
+def funding_hours(root, coin: str, first_ms: int, last_ms: int) -> dict:
+    """SPOTTING'S FUNDING (AD-6): `{paid: {hour: rate}, in_force: {hour: rate}}` over [first_ms, last_ms]."""
+    paid = _rows(root, FUNDING_DIR, coin, first_ms, last_ms)
+    force = _rows(root, IN_FORCE_DIR, coin, first_ms, last_ms)
+    return {"paid": {h: v[0] for h, v in paid.items()}, "in_force": {h: v[0] for h, v in force.items()}}
+
+
 def keep_in_force(root, capture: dict) -> int:
     """THE CAPTURE'S FUNDING RATES, AS THE RATE IN FORCE FOR THE NEXT HOUR (AD-6), when the capture is one of the last
     before the hour, for each wanted market (`want`); a later capture of the same hour replaces it. The markets written."""

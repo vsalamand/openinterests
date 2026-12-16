@@ -187,6 +187,12 @@ def test_the_pass_yields_to_the_engine_reading(tmp_path):
     assert mf.engine_reading(tmp_path, now_s=now)
     assert not mf.engine_reading(tmp_path, now_s=now + 61)
     assert not mf.engine_reading(tmp_path / "none", now_s=now)
+    #: SPOTTING'S RUN TOO (epic-spotting-notifications, AD-4): Markets' pass never reads beside it
+    (ledger / f"reads-{day}.jsonl").write_text(json.dumps({"t": now - 30, "w": 21, "who": "spotting"}) + "\n")
+    assert mf.engine_reading(tmp_path, now_s=now)
+    (ledger / f"reads-{day}.jsonl").write_text(
+        json.dumps({"t": now - 30, "w": 21, "who": "strategies"}) + "\n"
+        + json.dumps({"t": now - 5, "w": 21, "who": "markets-facts"}) + "\n")
     waits, busy = [], iter([True, True, False])
     read = mf.yielding(lambda *a, **k: "read", busy=lambda: next(busy), sleep=waits.append, stop=lambda: False)
     assert read("A", "1h", 0, 1) == "read" and len(waits) == 2

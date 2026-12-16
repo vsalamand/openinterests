@@ -3468,7 +3468,6 @@
    "market/readings.py",
    "market/series_break.py",
    "market/spot/__init__.py",
-   "market/spot/coinbase_trades.py",
    "market/spot/flow.py",
    "market/spot/lists.py",
    "market/spot/live.py",

@@ -235,7 +235,8 @@ def test_the_line_and_the_background_said_by_the_readers_are_the_budget_s():
     """The background's readers import nothing of the signed trading: the line they keep is the budget's."""
     assert cd.ENTRIES_LINE == LINE and B.PAGES == cd.PAGES_SHARE and B.PASS == cd.PASS_SHARE
     assert B.BACKGROUND_SHARE is cd.BACKGROUND_SHARE
-    assert {"markets-facts", "capture", "strategy-editor", "follow", "strategies"} <= cd.BACKGROUND
+    #: SPOTTING'S RUN within the same ceiling (epic-spotting-notifications, AD-4)
+    assert {"markets-facts", "capture", "strategy-editor", "follow", "strategies", "spotting"} <= cd.BACKGROUND
     assert "pages" not in cd.BACKGROUND and "orders" not in cd.BACKGROUND
 
 

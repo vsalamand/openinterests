@@ -40,7 +40,7 @@ class Telegram:
     def __init__(self):
         self.calls = []
 
-    def __call__(self, token, payload):
+    def __call__(self, token, payload, *, timeout=None):
         assert token == TOKEN and payload["chat_id"] == CHAT, payload
         self.calls.append(payload)
         return {"message_id": len(self.calls)}
@@ -99,10 +99,13 @@ def test_testnet_detects_and_logs_with_no_telegram_call(tmp_path):
 
 def test_a_close_missed_is_dropped_late_and_the_current_one_sent(tmp_path):
     store.save_markets(tmp_path, {"SOL": {"last_close_ms": CLOSE - 3 * H, "spent": []}})
-    #: the sweep two closes ago, the run of that close missed
-    x, tg, _ = _inputs(tmp_path, candles=lambda coin: _bars(sweep_at=CLOSE - H))
+    #: SOL's sweep a close ago, the run of that close missed; ETH's at the current close
+    x, tg, _ = _inputs(tmp_path, watch={OP: ["SOL", "ETH"]},
+                       candles=lambda coin: _bars(sweep_at=CLOSE - H if coin == "SOL" else CLOSE))
     line = sr.run(tmp_path, x, net="mainnet", base=BASE)
-    assert tg.calls == [] and line["dropped"] == [{"coin": "SOL", "kind": "reclaim", "reason": "late"}]
+    assert line["dropped"] == [{"coin": "SOL", "kind": "reclaim", "reason": "late"}] and line["sent"] == 1
+    [msg] = tg.calls
+    assert "<b>ETH</b> swept" in msg["text"] and "SOL" not in msg["text"]
 
 
 def test_a_market_unread_gives_no_event_and_is_logged(tmp_path):
@@ -113,11 +116,16 @@ def test_a_market_unread_gives_no_event_and_is_logged(tmp_path):
     assert line["unread"] == ["SOL"] and line["events"] == 0 and tg.calls == []
 
 
-def test_a_market_removed_from_the_watchlist_is_no_longer_watched(tmp_path):
-    store.save_markets(tmp_path, {"SOL": {"last_close_ms": CLOSE - H}, "ETH": {"last_close_ms": CLOSE - H}})
+def test_a_market_removed_from_the_watchlist_keeps_its_state_40_days_never_detected(tmp_path):
+    """A watchlist read empty by accident never forgets the levels spent nor the funding's sign (edge review)."""
+    store.save_markets(tmp_path, {"SOL": {"last_close_ms": CLOSE - H},
+                                  "ETH": {"last_close_ms": CLOSE - H, "spent": {"PDH@1": 1}},
+                                  "XRP": {"last_close_ms": CLOSE - 41 * 24 * H}})
     x, _, _ = _inputs(tmp_path)
-    sr.run(tmp_path, x, net="mainnet", base=BASE)
-    assert set(store.markets(tmp_path)) == {"SOL"}
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    kept = store.markets(tmp_path)
+    assert set(kept) == {"SOL", "ETH"} and kept["ETH"] == {"last_close_ms": CLOSE - H, "spent": {"PDH@1": 1}}
+    assert line["coins"] == ["SOL"]
 
 
 def test_the_coinbase_run_is_waited_for_until_08_at_most(tmp_path):
@@ -167,3 +175,82 @@ def test_the_entry_point_runs_on_testnet_without_sending(tmp_path):
     assert _script().main(env, [], clock=lambda: CLOSE / 1000 + 300, call=no_call) == 0
     [line] = store.runs(tmp_path, "2026-12-14")
     assert line["coins"] == [] and "off" in line["sending"] and line["weight"] == 0
+
+
+def test_a_close_whose_candle_is_not_served_yet_is_judged_at_the_next_run(tmp_path):
+    """Blind review: the close's candle absent at :04:30 never marks the close done unjudged."""
+    store.save_markets(tmp_path, {"SOL": {"last_close_ms": CLOSE - H}})
+    x, tg, _ = _inputs(tmp_path, candles=lambda coin: _bars()[:-1])
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert line["unread"] == ["SOL"] and tg.calls == [] and store.markets(tmp_path)["SOL"]["last_close_ms"] == CLOSE - H
+    x2, tg2, _ = _inputs(tmp_path, at=CLOSE + 7 * MIN)
+    assert sr.run(tmp_path, x2, net="mainnet", base=BASE)["sent"] == 1 and len(tg2.calls) == 1
+
+
+def test_a_daily_unread_judges_nothing(tmp_path):
+    x, tg, _ = _inputs(tmp_path, daily=lambda coin: [])
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert line["unread"] == ["SOL"] and line["events"] == 0 and "SOL" not in store.markets(tmp_path)
+
+
+def test_a_send_after_12_and_a_refusal_are_in_the_run_s_line(tmp_path):
+    x, tg, _ = _inputs(tmp_path, at=CLOSE + 13 * MIN)
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    [late] = line["late_sends"]
+    assert (late["coin"], late["kind"], late["t_ms"]) == ("SOL", "reclaim", CLOSE + 13 * MIN)
+
+    def blocked(token, payload, *, timeout=None):
+        raise sd.Refused(403, "Forbidden: bot was blocked by the user", None)
+    (tmp_path / "b").mkdir()
+    x2, _, _ = _inputs(tmp_path / "b", tg=blocked)
+    assert sr.run(tmp_path / "b", x2, net="mainnet", base=BASE)["refused"] == [
+        {"coin": "SOL", "kind": "reclaim", "reason": "403"}]
+
+
+def test_a_run_that_fails_still_writes_its_line_and_two_runs_never_overlap(tmp_path):
+    def broken(coin):
+        raise RuntimeError("boom")
+    x, _, _ = _inputs(tmp_path, candles=broken)
+    try:
+        sr.run(tmp_path, x, net="mainnet", base=BASE)
+    except RuntimeError:
+        pass
+    [line] = store.runs(tmp_path, "2026-12-14")
+    assert line["failed"] == "RuntimeError: boom"
+    x2, tg, _ = _inputs(tmp_path)
+    with store.run_lock(tmp_path) as mine:
+        assert mine
+        assert sr.run(tmp_path, x2, net="mainnet", base=BASE)["notes"] == ["another run in progress"]
+    assert tg.calls == []
+
+
+def test_the_entry_point_on_mainnet_sends_to_the_product_s_address_and_fails_unconfigured(tmp_path):
+    """Verification review: Mainnet's send wiring; its bot's settings missing is a failed run (its unit alerts),
+    never a silent « detects only »."""
+    script = _script()
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "mainnet", "OI_SPOT_DIR": str(tmp_path / "spot")}
+    assert script.main(env, [], clock=lambda: CLOSE / 1000 + 300, call=Telegram()) == 1
+    [line] = store.runs(tmp_path, "2026-12-14")
+    assert line["sending"] == "not configured"
+    x, base = script._inputs(tmp_path, dict(env, **{sd.TOKEN_ENV: TOKEN}), "mainnet", clock=lambda: CLOSE / 1000,
+                             sleep=lambda s: None, call=Telegram())
+    assert base == "https://app.openinterests.trade" and x.send is not None
+    x, _ = script._inputs(tmp_path, dict(env, OI_NETWORK="testnet", **{sd.TOKEN_ENV: TOKEN}), "testnet",
+                          clock=lambda: CLOSE / 1000, sleep=lambda s: None, call=Telegram())
+    assert x.send is None
+
+
+def test_the_replay_command_refuses_a_bad_day(tmp_path, capsys):
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "mainnet"}
+    main = _script().main
+    assert main(env, ["--replay"]) == 2 and main(env, ["--replay", "17-12"]) == 2
+    assert main(env, ["--replay", "2026-12-14", "--coin"]) == 2
+    assert main(env, ["--replay", "2026-12-14"]) == 2 and "no operator" in capsys.readouterr().err
+
+
+def test_the_coinbase_collector_s_files_are_its_own():
+    from pathlib import Path
+    from openinterests.market.spot import coinbase_trades as ct
+    script = _script()
+    assert Path("/s") / script.STATUS == ct.status_path("/s")
+    assert Path("/s") / script.WATCHED == ct.status_path("/s").parent / ct.WATCHED

@@ -385,12 +385,18 @@ def with_closed_hours(doc: dict, root) -> dict:
     except (OSError, ValueError):
         return doc
     rows, times = (closed or {}).get("markets") or {}, (closed or {}).get("at") or {}
-    markets, at = dict(doc.get("markets") or {}), dict(doc.get("at") or {})
+    markets = dict(doc.get("markets") or {})
+    #: A DOCUMENT DATED AS A WHOLE (no `at`): each market keeps the document's time
+    at = dict(doc["at"]) if "at" in doc else {c: doc.get("t_ms") for c in markets}
     newer = False
     for coin, t in times.items():
         try:
             if coin in rows and int(t) > int(at.get(coin) if at.get(coin) is not None else -1):
-                markets[coin], at[coin], newer = rows[coin], int(t), True
+                row = dict(rows[coin])
+                #: THE OTHER SOURCES' READS, which only the facts pass makes, kept
+                if "src" not in row and "src" in (markets.get(coin) or {}):
+                    row["src"] = markets[coin]["src"]
+                markets[coin], at[coin], newer = row, int(t), True
         except (TypeError, ValueError):
             continue
     return dict(doc, markets=markets, at=at) if newer else doc

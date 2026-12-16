@@ -153,9 +153,11 @@ def _hhmm(ms) -> str:
     return dt.datetime.fromtimestamp(int(ms) / 1000, dt.timezone.utc).strftime("%H:%M")
 
 
-def spotting(days: list, ssh=None, config: Path = SSH_CONFIG) -> str:
-    """Spotting on Mainnet over `days`: each message sent after :12 and each event dropped or refused, with its reason;
-    « » when it ran clean or nothing is there to read; « not read » when the machine did not answer."""
+def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime | None" = None) -> str:
+    """Spotting on Mainnet over `days`: the hours it did not run, the runs that failed or read a market not, each
+    message sent after :12 and each event dropped or refused, with its reason; « » when it ran clean; « not read »
+    when the machine did not answer."""
+    now = now or dt.datetime.now(dt.timezone.utc)
     if ssh is None and not config.exists():
         return ""
     paths = " ".join(SPOTTING_RUNS.format(day=d.isoformat()) for d in days)
@@ -176,6 +178,17 @@ def spotting(days: list, ssh=None, config: Path = SSH_CONFIG) -> str:
             for r in runs for x in r.get("late_sends") or []]
     out = [f"{x.get('coin')} {x.get('kind')} {_hhmm(r['close_ms'])} {fate} ({x.get('reason')})"
            for r in runs for fate in ("dropped", "refused") for x in r.get(fate) or []]
+    #: THE HOURS WITHOUT A RUN (its timer off, the machine down): one run per hour closed since the first day began
+    start = dt.datetime.combine(min(days), dt.time(), dt.timezone.utc)
+    hours = max(0, int((min(now, start + dt.timedelta(days=len(days))) - start).total_seconds() // 3600))
+    ran = {int(r["close_ms"]) for r in runs if r.get("close_ms") is not None}
+    if len(ran) < hours - 1:
+        out.insert(0, f"ran {len(ran)} of {hours} hours")
+    failed = [f"{_hhmm(r['close_ms'])} failed ({r['failed']})" for r in runs if r.get("failed")]
+    if any(r.get("sending") == "not configured" for r in runs):
+        failed.insert(0, "sending not configured")
+    unread = sorted({c for r in runs for c in r.get("unread") or []})
+    out += failed + ([f"unread: {', '.join(unread)}"] if unread else [])
     if not late and not out:
         return ""
     sent = sum(int(r.get("sent") or 0) for r in runs)

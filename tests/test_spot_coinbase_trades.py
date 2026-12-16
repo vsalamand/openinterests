@@ -221,8 +221,10 @@ def test_a_product_spotting_watches_is_due_at_the_first_run_after_each_1h_close(
                hourly=frozenset({"HBAR-USD"}))
     assert venue.asked[asked:] == []
     (tmp_path / "coinbase" / "trades").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "coinbase" / "trades" / ct.WATCHED).write_text('{"products": ["HBAR-USD"]}')
-    assert ct.watched(tmp_path) == frozenset({"HBAR-USD"})
+    (tmp_path / "coinbase" / "trades" / ct.WATCHED).write_text(f'{{"products": ["HBAR-USD"], "t_ms": {T0}}}')
+    assert ct.watched(tmp_path, now_ms=T0 + H) == frozenset({"HBAR-USD"})
+    #: SPOTTING STOPPED: its list no longer makes anything due
+    assert ct.watched(tmp_path, now_ms=T0 + 3 * H) == frozenset()
 
 
 def test_the_list_is_versioned_costed_and_drawn_from_the_first_market():

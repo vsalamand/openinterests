@@ -24,7 +24,7 @@ class Telegram:
     def __init__(self, *answers):
         self.answers, self.calls = list(answers), []
 
-    def __call__(self, token, payload):
+    def __call__(self, token, payload, *, timeout=None):
         assert token == TOKEN and payload["chat_id"] == CHAT, payload
         assert payload["link_preview_options"] == {"is_disabled": True}
         self.calls.append(payload)

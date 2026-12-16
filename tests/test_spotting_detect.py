@@ -135,6 +135,14 @@ def test_event_life_ends_at_the_close_that_undoes_it_or_after_24_hours():
     #: ANOTHER LEFT 25 HOURS: ended at 24
     assert dt.alive(e, [], [], MONDAY + H + DAY - 1)
     assert not dt.alive(e, [], [], MONDAY + H + 25 * H)
+    #: BROKEN AND HELD ENDS AT THE FIRST LATER CLOSE BACK INSIDE THE LEVEL
+    held = {"kind": dt.BREAK_HOLD, "close_ms": MONDAY + H, "levels": [{"name": "PDH", "price": "110"}]}
+    assert dt.alive(held, [(MONDAY + 2 * H, D("111"))], [], MONDAY + 2 * H)
+    assert not dt.alive(held, [(MONDAY + 2 * H, D("109"))], [], MONDAY + 2 * H)
+    #: A FLIP ENDS AT THE FIRST LATER MEAN OF THE OTHER SIGN, NEVER AT ONE OF ITS OWN
+    flip = {"kind": dt.FUNDING_FLIP, "close_ms": MONDAY + H, "mean_rate": "-0.00002"}
+    assert dt.alive(flip, [], [(MONDAY + 2 * H, D("-0.00003"))], MONDAY + 2 * H)
+    assert not dt.alive(flip, [], [(MONDAY + 2 * H, D("0.00002"))], MONDAY + 2 * H)
 
 
 def test_spot_agrees_only_at_two_percent_in_the_move_with_a_million_of_volume():

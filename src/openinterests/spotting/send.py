@@ -6,6 +6,7 @@ error, timeouts included, and keeps neither the HTTP code nor `retry_after`: her
 as plain text, a 429 waits once, and a call whose answer never came is never resent."""
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
@@ -87,8 +88,10 @@ def call(token: str, payload: dict, *, timeout: float = TIMEOUT_S, opener=urllib
             body = {}
         raise Refused(exc.code, str(body.get("description") or ""),
                       (body.get("parameters") or {}).get("retry_after")) from None
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
         raise Uncertain(type(exc).__name__) from None
+    if not isinstance(body, dict):
+        raise Uncertain("body")
     if not body.get("ok"):
         raise Refused(int(body.get("error_code") or 0), str(body.get("description") or ""),
                       (body.get("parameters") or {}).get("retry_after"))
@@ -115,7 +118,9 @@ def _attempt(token, chat, message, *, deadline_ms, now, call, sleep) -> tuple:
     html, retried = True, False
     while True:
         try:
-            got = call(token, payload(chat, message, html=html))
+            #: NEVER PAST THE WINDOW: the call's own wait bounded by the 15 minutes left
+            left = max(1.0, min(TIMEOUT_S, (deadline_ms - now()) / 1000))
+            got = call(token, payload(chat, message, html=html), timeout=left)
             return SENT, None, got.get("message_id")
         except Uncertain:
             return DROPPED, UNCERTAIN, None
