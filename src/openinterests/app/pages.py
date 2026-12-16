@@ -1003,6 +1003,8 @@ def account_page(root, which: str, *, address, now_ms: int, trading=None, trade:
         except Exception:                               # noqa: BLE001 — its trades as kept: to reconcile, never a figure
             import logging
             logging.getLogger(__name__).exception("journal not reconciled for %s", address[:10])
+        #: THE HISTORY INSIGHTS AT EACH CONNECTION AND VIEW (epic history report, S1): their pass started, never waited for
+        trading.insights_soon(address, root)
     numbers = pf.signed_numbers(pf.signed_trades(root, address, net))
     if address == pf.history_owner(root):
         numbers = pf.kept_numbers(root) + numbers

@@ -76,6 +76,9 @@ class Trading:
             raise self._paused
         return self._paused
 
+    def insights_soon(self, account, root=None):
+        """The history insights' pass a view starts in the background (`test_history_insights`): not run here."""
+
 
 @pytest.fixture
 def root(tmp_path):

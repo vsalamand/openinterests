@@ -618,6 +618,8 @@ class Trading:
         self._boot = secrets.token_hex(8)
         #: THE ACCOUNTS WHOSE JOURNAL IS BEING RECONCILED (`reconcile_soon`): one pass at a time each
         self._reconciling = set()
+        #: THE ACCOUNTS WHOSE HISTORY INSIGHTS ARE BEING COMPUTED (`insights_soon`): one pass at a time each
+        self._insighting = set()
         #: WHAT EACH ACCOUNT'S LAST ENTRY LEARNT ITS JOURNEY COSTS (`_press_room`)
         self._held_seen = {}
         #: THE ACCOUNTS WHOSE PRESS IS UNDER WAY (`_step`): one at a time each
@@ -1526,6 +1528,38 @@ class Trading:
         except Exception:                                   # noqa: BLE001 — never a relay's nor a view's failure
             with self._lock:
                 self._reconciling.discard(account)
+
+    def insights_soon(self, account: str, root=None) -> None:
+        """THE HISTORY INSIGHTS' PASS (epic history report, S1: `account.insights.run`), STARTED NOW IN THE BACKGROUND by
+        the account's view, never waited for; one pass at a time an account. As `reconcile_soon`: A PAGE'S READS
+        (`budget.background`) in the pages' share — refused there (`Yielded`), nothing read, recorded « not read » with
+        its reason, read again at the next view —, never the exits' reserve; every read and write the account's own
+        (`account_files.account`). Run only when due (`insights.due`: no record, the last pass not complete, or a fill
+        kept newer than its last), its fills and funding read at most once a minute each, `historicalOrders` once a
+        minute and kept: the pages' share is not drained by a view's every visit. `root`: the view's, where its page
+        reads the record (this relay's by default)."""
+        account, root = str(account).lower(), self.root if root is None else root
+        with self._lock:
+            if account in self._insighting:
+                return
+            self._insighting.add(account)
+
+        def job():
+            from openinterests.account import files as account_files, insights
+            try:
+                with B.low(False), B.background(), account_files.account(account):
+                    if insights.due(root, self.net):
+                        insights.run(root, self.net, account, now_ms=self._ms(), read=self._info)
+            except Exception as exc:                        # noqa: BLE001 — the record as kept; the next view again
+                _log.info("orders %s: history insights not computed (%s: %s)", account[:10], type(exc).__name__, exc)
+            finally:
+                with self._lock:
+                    self._insighting.discard(account)
+        try:
+            self.later(job)
+        except Exception:                                   # noqa: BLE001 — never a view's failure
+            with self._lock:
+                self._insighting.discard(account)
 
     def reconcile_unfinished(self, account: str, coin: str) -> None:
         """A SIGNED VIEW FINDING `coin` FLAT — no position, no limit resting —: its History reconciled when the account's
