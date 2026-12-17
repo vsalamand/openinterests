@@ -181,6 +181,10 @@ def tested(html: str) -> list:
             scored[-1][1] = m.group(1)
         else:
             out.append(f"{TESTERS}: a score without its name ({m.group(0)})")
+    #: WITH THE MENTION, THE LINE IS THE THREE READERS AND NOTHING ELSE: three names, each a plain name (third
+    #: adversarial review of #1751: « … ; Home 5/5, blocages communs aux trois : aucun » scoped the mention to one screen)
+    if shared_none and (len(scored) != 3 or any(re.search(r"[:;]", n) or len(n) > 40 for n, _ in scored)):
+        shared_none = False
     traders = critics = 0
     for name, score in scored:
         if float(score.replace(",", ".")) < 5 and not shared_none:

@@ -150,7 +150,7 @@ def test_a_reader_below_5_passes_only_when_the_three_share_no_blocking_point(tmp
     r = _hook(tmp_path, _screens(common.replace("aucun", "le mot « wall »")))
     assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr
     r = _hook(tmp_path, _screens(common.replace("Marc 4/5, ", "")))
-    assert r.returncode == 2 and "two trader personas (found 1)" in r.stderr
+    assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr
     r = _hook(tmp_path, _screens(common.replace("critique de design 5/5 ; ", "")))
     assert r.returncode == 2 and "a design critic" in r.stderr
     #: ADVERSARIAL REVIEW OF #1751: A BLOCKING POINT STILL NAMED, A SCOPED MENTION, A MENTION COUNTED AS A READER
@@ -163,9 +163,12 @@ def test_a_reader_below_5_passes_only_when_the_three_share_no_blocking_point(tmp
     for before in ("nouveaux ", "sur la Home, ", "hors le mot wall, ", "page d'actif : le stop illisible ; sur la Home, "):
         r = _hook(tmp_path, _screens(common.replace("blocages communs", before + "blocages communs")))
         assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr, before
+    for scoped in ("; page d'actif : le stop illisible pour les trois ; Home 5/5, ", "; Home 5/5, "):
+        r = _hook(tmp_path, _screens(common.replace(" ; ", " " + scoped, 1).replace(" ; blocages", ", blocages")))
+        assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr, scoped
     one_trader = common.replace("Marc 4/5, ", "")
     r = _hook(tmp_path, _screens(one_trader))
-    assert r.returncode == 2 and "found 1" in r.stderr
+    assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr
 
 
 def test_a_decision_without_screens_needs_no_testers(tmp_path):
