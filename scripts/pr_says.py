@@ -17,8 +17,8 @@ WHAT DOES NOT UNDO ITSELF IS VINCENT'S (his « Ok » of 2026-11-27 on reviews/73
 his column — the capital contract, the references he validated (every folder a VALIDATED.json pins, the UX registry,
 `tests/test_ux_coverage.py`), any path naming a secret — and the core of the guardrails (`GATE`): the permissions and
 hooks of `.claude/settings.json`, this file, the merge script and what it trusts, what runs without a click,
-`tests/test_harness_rules.py` and the capital list (`deploy/capital-paths.txt`). The other guardrails (`RELEASED`, Vincent
-2026-12-17) merge on their proof like code. The merge script runs THIS FILE AS
+`tests/test_harness_rules.py`, the capital list (`deploy/capital-paths.txt`), what decides the Mainnet swap's effects and
+the presentation check. The other guardrails (`RELEASED`, Vincent 2026-12-17) merge on their proof like code. The merge script runs THIS FILE AS
 ON origin/main, never the checkout being merged. Exit 0 when there is none, 1 with them, one per line: the merge script
 holds such a PR until his words. `--strict` names those his words ratify on a head, never by a framing."""
 from __future__ import annotations
@@ -62,15 +62,18 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   #: the plugin every part of the full proof loads (`-p tests.proof_plugin`): it writes its outcomes
                   "tests/proof_plugin.py",
                   #: and the verifier of the full proof (its workflows are a folder, below)
-                  "scripts/proof_coverage.py"})
+                  "scripts/proof_coverage.py",
+                  #: what decides the effects of the swap on Mainnet and checks the proof record there (`proof_holds`,
+                  #: `local_holds`): the capital lane's own enforcement (Vincent's objection of 2026-11-29: « c'est le
+                  #: script appelé qui décide de ses effets sur Mainnet »; security review of #1750)
+                  "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh",
+                  #: the check of a page asking him to validate screens: his one validation point (Vincent, 2026-12-17)
+                  "scripts/presentation_check.py"})
 #: THE GUARDRAILS RELEASED ON 2026-12-17 (same words): held until then, they merge on their proof like code. Each one
-#: shapes the agent's own work (the session's message, the day's digest and the Actions budget it reads, the review
-#: budget, the browser-test guard, the presentation check) or the swap's steps; a swap script stays on the capital
-#: lane (`deploy/` is in `deploy/capital-paths.txt`: its full proof green first, an adversarial review), and what the
-#: swap may never do without him is refused by the core (`scripts/mainnet_guard.py`, the auto mode's soft deny)
-RELEASED = frozenset({"scripts/session_rules.py", "scripts/presentation_check.py", "scripts/review_budget.py",
-                      "scripts/test_impact_guard.py", "scripts/actions_minutes.py", "scripts/daily_digest.py",
-                      "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"})
+#: shapes the agent's own work, never a gesture on Mainnet, a receipt, a proof or what he validates: the session's
+#: message, the day's digest and the Actions budget it reads, the review budget, the browser-test guard
+RELEASED = frozenset({"scripts/session_rules.py", "scripts/review_budget.py", "scripts/test_impact_guard.py",
+                      "scripts/actions_minutes.py", "scripts/daily_digest.py"})
 #: WHAT CHANGES WHAT PYTEST COLLECTS AND RUNS, by its name in any folder (security review of the circuit, 2026-12-15)
 GATE_NAMES = ("conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg",
               "pyproject.toml")
