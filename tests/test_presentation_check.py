@@ -99,11 +99,129 @@ def test_the_lines_count_only_inside_the_box(tmp_path):
     assert _hook(tmp_path, nested).returncode == 0
 
 
-def test_a_page_of_screens_passes_on_its_three_lines(tmp_path):
-    """The lighter circuit (Vincent, 2026-12-15): three keys, and no check of a « revue » line on a page of screens."""
+#: THE TESTERS' LINE OF A PAGE OF SCREENS, EACH AT 5/5 (Vincent, 2026-12-17)
+TESTED = ('<ul data-check="testeurs"><li>Karim, trader swing : 5/5</li><li>Léa, scalpeuse 5/5</li>'
+          "<li>critique de design (frontend-design) 5/5</li></ul>")
+
+
+def _screens(testers=TESTED, keys=KEYS):
+    return '<p>Tu valides ces maquettes ?</p><img src="a.png" alt="">' + _box(keys).replace(
+        "</div>", testers + "</div>")
+
+
+def test_a_page_of_screens_passes_on_its_three_lines_and_its_testers(tmp_path):
+    """The lighter circuit (Vincent, 2026-12-15): three keys, and no check of a « revue » line on a page of screens;
+    the testers' line since 2026-12-17."""
     shots = '<p>Tu valides ces écrans ?</p><img src="a.png" alt=""><a href="O2/validation.html">lot</a>'
-    assert _hook(tmp_path, shots + _box(KEYS)).returncode == 0
+    assert _hook(tmp_path, shots + _box(KEYS).replace("</div>", TESTED + "</div>")).returncode == 0
     assert _hook(tmp_path, shots).returncode == 2
+
+
+def test_a_page_of_screens_without_its_testers_at_5_is_refused(tmp_path):
+    """Vincent, 2026-12-17: « est-ce que les trader persona ont fait des reviews pour noter 5 sur 5 ? Ça doit être
+    automatique, ça aussi » — two trader personas and a design critic, each named with 5/5."""
+    r = _hook(tmp_path, _screens(testers=""))
+    assert r.returncode == 2 and "testeurs (two trader personas and a design critic" in r.stderr
+    r = _hook(tmp_path, _screens(TESTED.replace("Léa, scalpeuse 5/5", "Léa, scalpeuse 4/5")))
+    assert r.returncode == 2 and "Léa, scalpeuse at 4/5, below 5/5" in r.stderr
+    r = _hook(tmp_path, _screens(TESTED.replace("<li>Léa, scalpeuse 5/5</li>", "")))
+    assert r.returncode == 2 and "two trader personas at 5/5 (found 1)" in r.stderr
+    r = _hook(tmp_path, _screens(TESTED.replace("critique de design (frontend-design) 5/5", "")))
+    assert r.returncode == 2 and "a design critic at 5/5" in r.stderr
+    r = _hook(tmp_path, _screens(TESTED.replace("Karim, trader swing : 5/5", "5/5")))
+    assert r.returncode == 2 and "a score without its name" in r.stderr
+    #: AN ITERATION WRITTEN DOWN COUNTS BY ITS LAST SCORE (review of #1749)
+    assert _hook(tmp_path, _screens(TESTED.replace("trader swing : 5/5", "trader swing : 3/5 → 5/5"))).returncode == 0
+    r = _hook(tmp_path, _screens(TESTED.replace("trader swing : 5/5", "trader swing : 5/5 → 4/5")))
+    assert r.returncode == 2 and "Karim, trader swing at 4/5" in r.stderr
+    assert _hook(tmp_path, _screens(TESTED.replace("5/5", "4.5/5", 1))).returncode == 2
+    written = '<p data-check="testeurs">Karim 5/5, Léa 5/5, critique design 5,0/5</p>'
+    assert _hook(tmp_path, _screens(written)).returncode == 0
+
+
+def test_a_decision_without_screens_needs_no_testers(tmp_path):
+    assert _hook(tmp_path, "<p>Tu valides ce circuit ?</p>" + _box(KEYS)).returncode == 0
+
+
+def _lines(r):
+    return [ln for ln in r.stderr.splitlines() if ln.startswith("- ")]
+
+
+def test_the_mechanical_feedback_is_found_with_its_file_and_line(tmp_path):
+    """Vincent, 2026-12-17: « à chaque fois, c'est les mêmes retours que je fais […] changer les règles pour que ce soit
+    automatique »: « · » separators, em dashes, emoji, « unchanged » on the page and in its captures' alt text."""
+    page = _screens() + "\n<p>Entry 3.2 · Stop 3.1</p>\n<p>Ticket unchanged</p>\n<img alt=\"Home 🔥\" src=\"b.png\">"
+    r = _hook(tmp_path, page)
+    assert r.returncode == 2 and "Vincent's recurring feedback" in r.stderr
+    found = _lines(r)
+    assert any(ln.startswith("- page.html:2: « · » as a separator") for ln in found), found
+    assert any(ln.startswith("- page.html:3: « unchanged »") for ln in found), found
+    assert any(ln.startswith("- page.html:4: emoji") for ln in found), found
+    assert _hook(tmp_path, _screens() + "<p>Stop &mdash; 3.1</p>").returncode == 2
+
+
+def test_the_sibling_mock_ups_are_read_too(tmp_path):
+    """The mock-ups published with the page (its `files`) and those it links, each named with its line."""
+    (tmp_path / "v1.html").write_text("<html>\n<body>\n<p>Gain — 2R</p>\n</body></html>")
+    r = _hook(tmp_path, _screens() + '<a href="v1.html">v1</a>')
+    assert r.returncode == 2 and "- v1.html:3: em dash" in r.stderr
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "m.html").write_text("<p>won</p>\n<p>⭐ top</p>")
+    r = _hook(tmp_path, _screens(), files={"m.html": str(tmp_path / "sub" / "m.html")})
+    assert r.returncode == 2 and "- m.html:2: emoji" in r.stderr
+    clean = tmp_path / "sub" / "ok.html"
+    clean.write_text("<p>Entry 3.2</p>")
+    assert _hook(tmp_path, _screens(), files={"ok.html": {"from": str(clean)}}).returncode == 0
+
+
+def test_what_the_user_never_reads_is_not_linted(tmp_path):
+    """Styles, scripts and comments are no text; the product's ⚠ is a symbol, no emoji; emoji stay where Vincent kept
+    them (Telegram, the spotting Home's event, 2026-12-16), marked `data-emoji-kept`."""
+    hidden = ("<style>.a{color:red} /* · */</style><script>// —</script><!-- unchanged -->"
+              "<p>⚠ Stop</p><div data-emoji-kept><p>🟢 Long BTC</p></div>")
+    assert _hook(tmp_path, _screens() + hidden).returncode == 0
+    assert _hook(tmp_path, _screens() + "<p>⚠️ Stop</p>").returncode == 2
+
+
+def test_a_separator_drawn_by_a_style_is_seen(tmp_path):
+    """Review of #1749: the served `.na::before{content:"· "}` shows a « · » no text holds."""
+    r = _hook(tmp_path, _screens() + '\n<style>\n.na::before{content:"· "}</style><span class="na">Funding</span>')
+    assert r.returncode == 2 and "- page.html:3: « · » as a separator" in r.stderr
+
+
+def test_an_unclosed_tag_never_keeps_the_emoji_exemption_open(tmp_path):
+    """Review of #1749: an unclosed <p> inside the kept element left every later emoji exempt."""
+    page = _screens() + "<div data-emoji-kept><p>🟢 Long BTC<p>🔴 Short ETH</div><p>🔥 Hot</p>"
+    r = _hook(tmp_path, page)
+    assert r.returncode == 2 and "🔥" in r.stderr and "🟢" not in r.stderr
+
+
+def test_a_page_of_screens_said_by_its_words_or_a_markdown_image(tmp_path):
+    """Review of #1749: « Tu valides ces écrans ? » with a linked mock-up escaped every new check."""
+    (tmp_path / "v1.html").write_text("<p>Gain — 2R</p>")
+    r = _hook(tmp_path, "<p>Tu valides ces écrans ?</p>" + _box(KEYS) + '<a href="v1.html">v1</a>')
+    assert r.returncode == 2 and "testeurs (two trader" in r.stderr and "- v1.html:1: em dash" in r.stderr
+    r = _hook(tmp_path, "Tu valides ce lot ?\n\n![home](home.png)\n" + _box(KEYS))
+    assert r.returncode == 2 and "testeurs (two trader" in r.stderr
+    commented = "<p>Tu valides ce circuit ?</p><!-- <img src=a.png> -->" + _box(KEYS)
+    assert _hook(tmp_path, commented).returncode == 0
+
+
+def test_a_mock_up_that_cannot_be_read_leaves_the_page_s_checks_on(tmp_path):
+    """Review of #1749: an error reading a sibling let the page go out unchecked."""
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    (locked / "m.html").write_text("<p>x</p>")
+    locked.chmod(0)
+    try:
+        r = _hook(tmp_path, "<p>Tu valides ces maquettes ?</p>", files={"m.html": str(locked / "m.html")})
+    finally:
+        locked.chmod(0o755)
+    assert r.returncode == 2 and "besoin" in r.stderr
+
+
+def test_a_page_asking_nothing_is_never_linted(tmp_path):
+    assert _hook(tmp_path, "<h1>Tableau</h1><img src=a.png alt='x'><p>Entry · Stop — unchanged 🔥</p>").returncode == 0
 
 
 
@@ -111,7 +229,7 @@ def test_a_page_of_screens_passes_on_its_three_lines(tmp_path):
 def test_a_decision_rests_on_two_outside_references_by_their_links(tmp_path):
     """Vincent, 2026-12-17: « vérifier les standards, comparer avec les apps les meilleures du marché […] inscrit, ancré
     et automatique » — a `preuves` line without two references outside the product, on two sites, is refused."""
-    ask = "<p>Tu valides ces écrans ?</p>"
+    ask = "<p>Tu valides ces libellés ?</p>"
     bare = _box(KEYS).replace(CITED, "")
     r = _hook(tmp_path, ask + bare)
     assert r.returncode == 2 and "reference sources" in r.stderr
