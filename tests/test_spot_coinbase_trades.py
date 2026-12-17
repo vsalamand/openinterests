@@ -205,6 +205,28 @@ def test_each_product_is_polled_at_its_interval(tmp_path):
     assert {u.split("/")[4] for u in venue.asked[asked:]} == {"BTC-USD"}
 
 
+def test_a_product_spotting_watches_is_due_at_the_first_run_after_each_1h_close(tmp_path):
+    """epic-spotting-notifications, AD-4: the event's hour read from Coinbase by :08, whatever its interval."""
+    venue = Venue()
+    venue.at(T0 - 10 * MIN)
+    products = {"HBAR-USD": 60, "BTC-USD": 60}
+    ct.collect(tmp_path, now_ms=T0 - 10 * MIN, get=venue, sleep=lambda s: None, products=products)
+    asked = len(venue.asked)
+    ct.collect(tmp_path, now_ms=T0 + 3 * MIN, get=venue, sleep=lambda s: None, products=products,
+               hourly=frozenset({"HBAR-USD"}))
+    assert {u.split("/")[4] for u in venue.asked[asked:]} == {"HBAR-USD"}
+    asked = len(venue.asked)
+    #: ONCE AN HOUR: the next run of the same hour leaves it to its interval
+    ct.collect(tmp_path, now_ms=T0 + 8 * MIN, get=venue, sleep=lambda s: None, products=products,
+               hourly=frozenset({"HBAR-USD"}))
+    assert venue.asked[asked:] == []
+    (tmp_path / "coinbase" / "trades").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "coinbase" / "trades" / ct.WATCHED).write_text(f'{{"products": ["HBAR-USD"], "t_ms": {T0}}}')
+    assert ct.watched(tmp_path, now_ms=T0 + H) == frozenset({"HBAR-USD"})
+    #: SPOTTING STOPPED: its list no longer makes anything due
+    assert ct.watched(tmp_path, now_ms=T0 + 3 * H) == frozenset()
+
+
 def test_the_list_is_versioned_costed_and_drawn_from_the_first_market():
     assert (ct.LIST["schema"], ct.LIST["version"]) == ("openinterests-coinbase-trades/1", 2)
     #: V2 ADDS, NEVER DROPS (framing 83 §6 step 1 bis): WLFI and SKY over the rule on 2026-11-30, v1's 64 kept

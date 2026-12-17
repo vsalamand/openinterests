@@ -35,7 +35,9 @@ def main(environ=None, *, clock=time.time, collect=coinbase_trades.collect) -> i
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     try:
-        got = collect(environ["OI_SPOT_DIR"], now_ms=int(clock() * 1000))
+        #: SPOTTING'S MARKETS DUE AT THE FIRST RUN AFTER EACH 1H CLOSE (epic-spotting-notifications, AD-4)
+        got = collect(environ["OI_SPOT_DIR"], now_ms=int(clock() * 1000),
+                      hourly=coinbase_trades.watched(environ["OI_SPOT_DIR"]))
     except OSError as exc:
         print(f"coinbase trades: the store cannot be written ({type(exc).__name__})", file=sys.stderr)
         return 1

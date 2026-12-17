@@ -109,7 +109,9 @@ def test_a_data_file_of_src_is_selected_as_the_module_that_reads_it(data, reader
 #: THE DATA FILES OF `src/` THE PACKAGE RULE TIED TO MOST OF THEIR PACKAGE'S TESTS (m-a: 148 and 141 on 7742495f). The
 #: signer's `index.html` (52) is tied by its name between quotes, which many tracked files bear: never narrowed here, a
 #: test reaching `LANDING / "index.html"` names it no other way
-DATA_FILES = [("src/openinterests/orders/plan.schema.json", 60), ("src/openinterests/market/binance_usdm.json", 40)]
+#: 63 WITH SPOTTING'S THREE (epic-spotting-notifications, S1): its texts and readings are the asset page's, which reaches
+#: the orders' package
+DATA_FILES = [("src/openinterests/orders/plan.schema.json", 64), ("src/openinterests/market/binance_usdm.json", 40)]
 
 
 @pytest.mark.parametrize("path,most", DATA_FILES)
