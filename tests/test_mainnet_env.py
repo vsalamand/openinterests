@@ -993,6 +993,9 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
         (box.path / "metc" / "paper.env").stat().st_mode) == 0o600
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
     assert not (box.path / "metc" / "trading.env").exists()
+    #: THE OPERATOR'S ACCOUNT, TESTNET'S (Vincent, 2026-12-17), WRITTEN ONCE: whose watchlist spotting follows
+    operator = data / "momentum-breakout" / "operator.json"
+    assert json.loads(operator.read_text()) == json.loads((ROOT / "deploy" / "session" / "operator.json").read_text())
     #: THE SETTINGS FOLDER TRAVERSABLE BY THE SERVICE, NOT LISTABLE (Mainnet's opening, 2026-11-25: at 0700 its user
     #: could not even stat go.json — a PermissionError the relay does not read as « not open »)
     assert stat.S_IMODE((box.path / "metc").stat().st_mode) == 0o711

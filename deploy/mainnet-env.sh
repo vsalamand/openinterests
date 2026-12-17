@@ -753,6 +753,17 @@ install_release() {
     ( umask 077; printf 'OI_PAPER_DIR=%s\nOI_PAPER_ACCOUNT=%s\nOI_AGENTS_DIR=%s\n' "$DATA/paper" "$address" \
         "$DATA/agents" > "$METC/paper.env" )
   fi
+  #: THE OPERATOR'S ACCOUNT, WRITTEN ONCE (Vincent, 2026-12-17: the operator on Mainnet is « celui de Testnet »): the
+  #: account deploy/session/operator.json names, as switch-to-session.sh writes Testnet's — whose watchlist spotting
+  #: follows and whose Telegram it serves. A public address, never a key; one already there is kept
+  if [ ! -e "$DATA/momentum-breakout/operator.json" ]; then
+    address=$("$PYTHON3" -c 'import json, sys; print(json.load(open(sys.argv[1]))["address"])' \
+              "$REL/deploy/session/operator.json")
+    [[ "$address" =~ ^0x[0-9a-fA-F]{40}$ ]] || refuse "the operator's address is unread; nothing written"
+    install -m 644 "$REL/deploy/session/operator.json" "$DATA/momentum-breakout/operator.json"
+    "$CHOWN" -h "$MUSER:$MUSER" "$DATA/momentum-breakout/operator.json"
+    say "operator.json written ($address)"
+  fi
   #: ITS UNITS: one installed that it does not carry (the SSH keys' check, going back to a release older than it)
   #: disabled and removed; its own installed; TESTNET'S KEPT OUT OF ITS REACH
   for f in "$UNITS_DIR"/openinterests-mainnet-* "$UNITS_DIR"/openinterests-mainnet.slice; do
