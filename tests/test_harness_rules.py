@@ -718,26 +718,35 @@ def test_the_full_proof_runs_daily_and_is_never_dispatched_by_hand():
     assert "scripts/proof_dispatch_guard.py" in pr_says.GATE
 
 
-def test_the_guardrails_a_framing_releases_run_nothing_on_mainnet_the_guard_has_not_judged():
-    """Adversarial review of #1750 (N1): the guardrails his words on a framing release (`BY_FRAMING`) run without a click
-    at each session, where no hook judges them; each function of theirs that runs an `ssh` command judges it first with
-    the Mainnet guard (`_guard`), held in the core. And the spotting read, as it is written, passes the real guard."""
+def test_the_guardrails_a_framing_releases_reach_mainnet_only_through_the_core_and_allow_nothing():
+    """Adversarial and security reviews of #1750: the guardrails his words on a framing release (`BY_FRAMING`) run
+    without a click at each session, where no hook judges them. They name neither the machine nor an ssh command: their
+    Mainnet reads go through `scripts/mainnet_reads.py` (core), which judges each one with the Mainnet guard and reads
+    only exact files of two folders; and none of them allows a tool call or writes a test receipt. A limit, said: a
+    check of their text, not a sandbox: code written to hide what it runs is for the review to stop."""
     import ast
-    import shlex
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import daily_digest
+    import mainnet_reads
     import mainnet_guard
     import pr_says
+    assert "scripts/mainnet_reads.py" in pr_says.GATE and pr_says.strict(["scripts/mainnet_reads.py"], ROOT)
+    receipts = "local" + "-green"
     for name in sorted(pr_says.BY_FRAMING):
         source = (ROOT / name).read_text(encoding="utf-8")
-        for node in ast.walk(ast.parse(source)):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                body = ast.get_source_segment(source, node) or ""
-                runs = "subprocess" in body or "run)(" in body or "os.system" in body or "Popen" in body
-                if runs and ("ssh" in body or "mnew" in body):
-                    assert "_guard" in body, f"{name}:{node.lineno} {node.name} runs ssh without the Mainnet guard"
-    #: THE REAL COMMAND, AS spotting() BUILDS IT, PASSES THE REAL GUARD (N3): a guard that asked would silence the line
-    argv = ["ssh", "-F", str(daily_digest.SSH_CONFIG), "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "mnew",
-            "cat " + daily_digest.SPOTTING_RUNS.format(day="2026-12-17") + " 2>/dev/null; true"]
-    assert mainnet_guard.reason(" ".join(shlex.quote(a) for a in argv)) is None
+        words = [n.value for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        assert not [w for w in words if w in ("ssh", "mnew") or "mnew" in w or w.lstrip().startswith("ssh -")
+                    or "vps-mainnet" in w or "104.223.114.59" in w], name
+        assert receipts not in source and '"allow"' not in source and "'allow'" not in source, name
+    #: THE CORE'S READS: exact files of two folders, the guard first, a stand-in judge only with a stand-in runner
+    for bad in (["/etc/openinterests-mainnet/go.json"], ["/var/lib/openinterests-mainnet/momentum-breakout/spotting/*"],
+                ["/var/lib/openinterests-mainnet/momentum-breakout/spotting/../x"], []):
+        with pytest.raises(mainnet_reads.Refused):
+            mainnet_reads.argv(bad)
+    with pytest.raises(mainnet_reads.Refused):
+        mainnet_reads.cat([daily_digest.SPOTTING_RUNS.format(day="2026-12-17")], judged=lambda line: None)
+    #: THE TWO REAL READS, AS THE DIGEST BUILDS THEM, PASS THE REAL GUARD (a guard that asked would silence their lines)
+    for line in (mainnet_reads.command([daily_digest.SPOTTING_RUNS.format(day="2026-12-17")], quiet=True),
+                 daily_digest.month_end_command()):
+        assert mainnet_guard.reason(line) is None, line

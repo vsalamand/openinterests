@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import actions_minutes  # noqa: E402
+import mainnet_reads  # noqa: E402
 
 #: THE RESULT LINE AS `pr_says.py` READS IT: its words up to a blank line or the next label
 RESULT = re.compile(r"\*\*Result\.?\*\*\.?(.*?)(?=\n\s*\n|\n\s*\*\*[A-Z]|\Z)", re.S)
@@ -154,7 +155,7 @@ def daily(run=None, timeout: float = 5, logs: "Path | None" = None) -> str:
 
 #: SPOTTING'S RUNS ON MAINNET (epic-spotting-notifications, technical design AD-19), read over SSH with the deliveries'
 #: access, a few seconds at most: the sends past :12 and the events dropped or refused, said here
-SSH_CONFIG = Path.home() / ".cache" / "openinterests" / "mainnet-gestes" / "acces" / "ssh_config"
+SSH_CONFIG = mainnet_reads.SSH_CONFIG
 SPOTTING_RUNS = "/var/lib/openinterests-mainnet/momentum-breakout/spotting/runs-{day}.jsonl"
 
 
@@ -169,18 +170,13 @@ def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime 
     now = now or dt.datetime.now(dt.timezone.utc)
     if ssh is None and not config.exists():
         return ""
-    paths = " ".join(SPOTTING_RUNS.format(day=d.isoformat()) for d in days)
-    argv = ["ssh", "-F", str(config), "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "mnew",
-            f"cat {paths} 2>/dev/null; true"]
-    #: JUDGED BY THE MAINNET GUARD FIRST, as the month ends' read (adversarial review of #1750: a session hook is no
-    #: tool call, so no hook judges what it runs on Mainnet)
-    if ssh is None or judge is not None:
-        import shlex
-        why = (judge or _guard)(" ".join(shlex.quote(a) for a in argv))
-        if why:
-            return f"Spotting on Mainnet: not read (the Mainnet guard asks: {why})."
+    paths = [SPOTTING_RUNS.format(day=d.isoformat()) for d in days]
+    #: THROUGH THE CORE'S MAINNET READS: judged by the Mainnet guard, then run (adversarial review of #1750: a session
+    #: hook is no tool call, so no hook judges what it runs on Mainnet)
     try:
-        got = (ssh or subprocess.run)(argv, capture_output=True, text=True, timeout=8)
+        got = mainnet_reads.cat(paths, quiet=True, connect=4, timeout=8, config=config, run=ssh, judged=judge)
+    except mainnet_reads.Refused as exc:
+        return f"Spotting on Mainnet: not read ({exc})."
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"Spotting on Mainnet: not read ({type(exc).__name__})."
     runs = []
@@ -235,32 +231,27 @@ MONTH_ENDS_EVERY_S, MONTH_ENDS_TIMEOUT_S = 24 * 3600, 6
 SAID_BUDGET_S = 20
 
 
+def month_end_paths() -> list:
+    return [MONTH_ENDS.format(address=a) for a in OPERATOR_ACCOUNTS]
+
+
 def month_end_command(config: Path = SSH_CONFIG) -> str:
-    paths = " ".join(MONTH_ENDS.format(address=a) for a in OPERATOR_ACCOUNTS)
-    return f"ssh -F {config} -o BatchMode=yes -o ConnectTimeout=3 mnew cat {paths}"
+    return mainnet_reads.command(month_end_paths(), connect=3, config=config)
 
 
 def _guard(command: str) -> "str | None":
-    """The Mainnet guard's reason to ask Vincent, or None: run only when it passes (`deliver.py`'s `mainnet()`); a guard
-    that cannot judge asks, as the hook does."""
-    try:
-        import mainnet_guard
-        return mainnet_guard.reason(command)
-    except Exception as exc:                                # noqa: BLE001 — fails closed
-        return f"the Mainnet guard could not judge this command ({type(exc).__name__})"
+    """The Mainnet guard's reason to ask Vincent, or None (the core's `mainnet_reads.judge`)."""
+    return mainnet_reads.judge(command)
 
 
 def read_month_ends(run=None, judge=None, config: Path = SSH_CONFIG, timeout: float = MONTH_ENDS_TIMEOUT_S) -> dict:
     """`{"records": {address: the record | None when absent}}`, or `{"reason": why not read}`: one `cat` of both exact
     paths, run only when the guard passes it, 6 seconds in all. A path `cat` could not read is named on its stderr; the
     records it printed are the others', in order."""
-    import shlex
-    command = month_end_command(config)
-    why = (judge or _guard)(command)
-    if why:
-        return {"reason": f"the Mainnet guard asks: {why}"}
     try:
-        got = (run or subprocess.run)(shlex.split(command), capture_output=True, text=True, timeout=timeout)
+        got = mainnet_reads.cat(month_end_paths(), connect=3, timeout=timeout, config=config, run=run, judged=judge)
+    except mainnet_reads.Refused as exc:
+        return {"reason": str(exc)}
     except subprocess.TimeoutExpired:
         return {"reason": f"no answer within {timeout:g} s"}
     except OSError as exc:

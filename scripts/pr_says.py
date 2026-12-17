@@ -70,12 +70,14 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   #: script appelé qui décide de ses effets sur Mainnet »; security review of #1750)
                   "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh",
                   #: the check of a page asking him to validate screens: his one validation point (Vincent, 2026-12-17)
-                  "scripts/presentation_check.py"})
+                  "scripts/presentation_check.py",
+                  #: the only way the guardrails a framing releases reach Mainnet: judged by the guard, then run
+                  "scripts/mainnet_reads.py"})
 #: THE GUARDRAILS HIS WORDS ON A FRAMING RELEASE, NO HEAD NAMED (same words of 2026-12-17): they run without a click
 #: (a session hook, the session's start), so they stay held, but they shape the agent's own work, never what judges a
 #: merge, a receipt, a proof, the swap, the auto mode or what he validates: the session's message, the day's digest and
-#: the Actions budget it reads, the review budget, the browser-test guard. Their Mainnet reads go through the Mainnet
-#: guard (`daily_digest._guard`), held in GATE (adversarial review of #1750)
+#: the Actions budget it reads, the review budget, the browser-test guard. They reach Mainnet only through
+#: `scripts/mainnet_reads.py` (core), never write a test receipt nor allow a tool call (`tests/test_harness_rules.py`)
 BY_FRAMING = frozenset({"scripts/session_rules.py", "scripts/review_budget.py", "scripts/test_impact_guard.py",
                         "scripts/actions_minutes.py", "scripts/daily_digest.py"})
 GATE = GATE | BY_FRAMING
