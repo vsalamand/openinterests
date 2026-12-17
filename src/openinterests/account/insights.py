@@ -29,6 +29,10 @@ funding, its stop status and its R, both last-30 results (OKR-1), recorded per a
   by it; a pass whose context is not complete is due again a minute on.
 - S3, for the screens (`app.your_trades`): each trade of the last pass as the record keeps it (`trades`, beside S1's
   figures), and the user's names of the profiles by their definition (`history-names.json`, `rename`).
+- The value measure (epic value measure, S1: `account.month_ends`): at the end of each complete pass, every month end
+  from the pass's own trades and the profiles' rows, by `window`, the last-30 selection (`last.month_ends` its timings);
+  a month end passed and not yet evaluated makes a pass due. Each *stop known* trade whose funding is a share of a
+  shared day row carries its R bound (`bound`).
 Every read and write is the account's own: the caller names it (`account_files.account`) and gives the reader — the
 relay's budgeted `_info`, in the pages' background share (`relay.Trading.insights_soon`)."""
 from __future__ import annotations
@@ -205,7 +209,21 @@ def stops(trades, records, orders) -> bool:
     first = oldest(by_oid)
     for t in trades:
         judge(t, [journal_stops(t, records, by_oid), order_stops(t, by_oid, first)])
+        bound(t)
     return True
+
+
+def bound(trade) -> None:
+    """THE R BOUND OF AN ESTIMATED FUNDING (value measure, AD-29: VM-REQ-44): a *stop known* trade whose funding is a
+    share of a day row shared with another position — the absolute amount of those rows (`funding_shared_usd`) over its
+    risk, as its R divides, to 0.0001 R rounded up: what its R can be off by at most; else None."""
+    trade["funding_r_bound"] = None
+    if not trade.get("funding_shared") or trade.get("stop_status") != STOP_KNOWN or trade.get("r") is None:
+        return
+    risk = trade["in_qty"] * abs(trade["entry"] - trade["entry_stop"])
+    if risk > 0:
+        from decimal import ROUND_CEILING
+        trade["funding_r_bound"] = (D(trade.get("funding_shared_usd") or 0) / risk).quantize(D("0.0001"), ROUND_CEILING)
 
 
 def result(trades, r_read: bool = True) -> dict:
@@ -223,13 +241,19 @@ def listing_key(res: dict) -> D:
     return res["dollars"]
 
 
+def window(trades, size: int = LAST) -> tuple:
+    """THE ONE SELECTION OF A WINDOW (value measure, C1: VM-REQ-48), newest first: `(recent, known)` — the newest `size`
+    trades by close, and the newest `size` with *stop known* and an R. `last_30` sums it with 30; the month ends call it
+    on the trades closed before a month end, with 30 for their windows and 100 for the held sample."""
+    newest = sorted(trades, key=lambda t: -t["closed_ms"])
+    return newest[:size], [t for t in newest if t.get("stop_status") == STOP_KNOWN and t.get("r") is not None][:size]
+
+
 def last_30(trades, r_read: bool = True) -> dict:
     """OKR-1 (HR-REQ-22 to HR-REQ-24): the dollars of the account's last 30 trades, the R of its last 30 with *stop
     known* — each with its number, fewer when the account holds fewer, and the closes it spans (`from_ms`, `to_ms`; the
     R set's `r_from_ms`, `r_to_ms`): the two sets cover different periods."""
-    newest = sorted(trades, key=lambda t: -t["closed_ms"])
-    known = [t for t in newest if t.get("stop_status") == STOP_KNOWN and t.get("r") is not None][:LAST]
-    recent = newest[:LAST]
+    recent, known = window(trades, LAST)
     known = known if r_read else []
     return {"dollars": sum((t["net_usd"] for t in recent), D(0)), "trades": len(recent),
             "funding_shared": sum(1 for t in recent if t.get("funding_shared")),
@@ -420,7 +444,11 @@ def due(root, net: str, now_ms: int) -> bool:
     if rows is None:
         return True
     newest = max((int(x["time"]) for x in rows), default=None)
-    return newest is not None and (last.get("last_fill_ms") is None or newest > last["last_fill_ms"])
+    if newest is not None and (last.get("last_fill_ms") is None or newest > last["last_fill_ms"]):
+        return True
+    #: A MONTH END PASSED AND NOT YET EVALUATED (value measure, C3: VM-REQ-47), a minute after the last pass at least
+    from openinterests.account import month_ends
+    return month_ends.due(root, net, now_ms, rec)
 
 
 def _kept(res: dict) -> dict:
@@ -518,15 +546,28 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
     #: S1'S RECORD WRITTEN FIRST (HR-REQ-117): the account's tiles never wait on the context's reads
     AH._keep(path, rec)
     #: THEN THE CONTEXT AND THE PROFILES (S2), after the stops, under the same reader: S1's figures untouched
+    rows = None
     try:
-        last["context"], profiled = profile(root, net, trades, r_read, now_ms=now_ms, read=read, clock=clock,
-                                            warm=warm, patience=patience, sleep=sleep, wait_clock=wait_clock)
+        last["context"], profiled, rows = profile(root, net, trades, r_read, now_ms=now_ms, read=read, clock=clock,
+                                                  warm=warm, patience=patience, sleep=sleep, wait_clock=wait_clock)
         if profiled is not None:
             rec["profiles"] = profiled
     except Exception as exc:                            # noqa: BLE001 — S1's record kept; the next due pass again
         import logging
         logging.getLogger(__name__).exception("history profiles not computed")
         last["context"] = {"status": PARTIAL, "reasons": [f"{type(exc).__name__}: {exc}"]}
+    #: THE MONTH ENDS (value measure, C2: VM-REQ-05, VM-REQ-10), from a complete pass only, from its own trades and
+    #: the profiles' rows (None while the context holds them back: the flags pending); no request
+    if complete:
+        from openinterests.account import month_ends
+        try:
+            last["month_ends"] = month_ends.update(root, net, trades, rows=rows,
+                                                   complete_from_ms=fills.get("complete_from_ms"), now_ms=now_ms,
+                                                   clock=clock)
+        except Exception as exc:                        # noqa: BLE001 — the history insights kept; said, due a minute on
+            import logging
+            logging.getLogger(__name__).exception("month ends not computed")
+            last["month_ends"] = {"error": f"{type(exc).__name__}: {exc}"}
     #: S1'S `ms.total` STAYS S1'S: S2's time is its own (`last.context.ms`)
     AH._keep(path, rec)
     return rec
@@ -540,7 +581,9 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
             patience: float = 0.0, sleep=None, wait_clock=None) -> tuple:
     """THE CONTEXT OF EACH TRADE AND THE ACCOUNT'S PROFILES (S2: `account.context`, `account.profiles`): `(the pass's
     context — status, reasons, reads, coverage, timings —, the profiles as recorded, or None while a value they rest
-    on is pending — the candles or the funding; the 1 % read's hours never hold them back —: the last ones formed stay)`. The profiles: What costs and What pays, the groupings tried, each trade's values and
+    on is pending — the candles or the funding; the 1 % read's hours never hold them back —: the last ones formed stay,
+    the per-trade rows `profiles.report` was given, or None with them: the month ends' flags, `account.month_ends`)`.
+    The profiles: What costs and What pays, the groupings tried, each trade's values and
     names, each dimension's coverage, the 1 % read; R only while more than half of the trades have *stop known*."""
     from openinterests.account import profiles as P
     start = clock()
@@ -567,7 +610,7 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
             "coverage": coverage}
     if context.holds_profiles(got):
         said["ms"] = {"reads": read_ms, "total": round((clock() - start) * 1000)}
-        return said, None
+        return said, None, None
     rows = [{"key": context.key(t), "values": tagged[context.key(t)]["values"], "net": t["net_usd"],
              "closed_ms": t["closed_ms"], "r": t.get("r") if t.get("stop_status") == STOP_KNOWN else None}
             for t in sorted(trades, key=lambda t: t["closed_ms"])]
@@ -583,4 +626,4 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
         "listed": {"costs": len(rep["costs"]), "pays": len(rep["pays"])},
         "known_at_order": dict(P.KNOWN_AT_ORDER), "coverage": coverage,
         "per_trade": {k: dict(v, names=P.names(v["values"]), two=P.two(v["values"])) for k, v in tagged.items()},
-        "one_percent": dict(gone, dollars=_money(gone["dollars"])), "ms": said["ms"]}
+        "one_percent": dict(gone, dollars=_money(gone["dollars"])), "ms": said["ms"]}, rows

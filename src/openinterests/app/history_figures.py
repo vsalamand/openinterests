@@ -186,20 +186,22 @@ def rebuild(fills, funding=None) -> list:
       day, stamped at its 00:00, its samples the day's hours from 00:00 to 23:00 — read on Mainnet 2026-12-16: MEME's
       8 hours of 2026-12-02 in one row of −2.599435): the trade's share is the part of that day's hours it held, each
       weighed by the size held then (`_day_shares`) — the whole row when it alone held the market that day; shared
-      with another position, `funding_shared` True (each hour's payment unknown: the size held is the weight)."""
+      with another position, `funding_shared` True (each hour's payment unknown: the size held is the weight), and
+      `funding_shared_usd` the absolute amount of the shared day rows it took part in — what its share can be off by at
+      most (value measure, AD-29: the R bound); 0 when none is shared."""
     trades, open_, cut = _walk(fills)
     if funding is None:
         for g in trades:
-            g["funding"], g["funding_shared"] = None, False
+            g["funding"], g["funding_shared"], g["funding_shared_usd"] = None, False, D(0)
         return trades
     hourly = [e for e in funding if (e.get("delta") or {}).get("nSamples") is None]
     daily = [e for e in funding if (e.get("delta") or {}).get("nSamples") is not None]
     window = _funding_window(hourly)
     shares = _day_shares(fills, trades, daily)
     for g in trades:
-        part, shared = shares.get(id(g), (D(0), False))
+        part, shared, amount = shares.get(id(g), (D(0), False, D(0)))
         g["funding"] = window(g["coin"], g["opened_ms"], g["closed_ms"]) + part
-        g["funding_shared"] = shared
+        g["funding_shared"], g["funding_shared_usd"] = shared, amount
     return trades
 
 
@@ -207,8 +209,9 @@ HOUR_MS, DAY_HOURS = 3_600_000, 24
 
 
 def _day_shares(fills, trades, daily) -> dict:
-    """`{id(trade): (its part of the days' rows, shared)}`: each day's row of a market split over the closed trades that
-    held it at that day's hours, by the size held at each hour (the position after the last fill at or before it)."""
+    """`{id(trade): (its part of the days' rows, shared, the absolute amount of the shared rows it took part in)}`: each
+    day's row of a market split over the closed trades that held it at that day's hours, by the size held at each hour
+    (the position after the last fill at or before it)."""
     import bisect
     if not daily:
         return {}
@@ -247,8 +250,9 @@ def _day_shares(fills, trades, daily) -> dict:
         shared = len(weights) > 1
         for who, w in weights.items():
             if who is not None:
-                part, was = out.get(who, (D(0), False))
-                out[who] = (part + D(str(d["usdc"])) * w / total, was or shared)
+                part, was, amount = out.get(who, (D(0), False, D(0)))
+                out[who] = (part + D(str(d["usdc"])) * w / total, was or shared,
+                            amount + (abs(D(str(d["usdc"]))) if shared else D(0)))
     return out
 
 
