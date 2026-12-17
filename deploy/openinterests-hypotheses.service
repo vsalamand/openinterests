@@ -24,6 +24,8 @@ ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machi
 # pass killed at 53 minutes restarts at :58 after RestartSec — never in the hour's first minutes, before the venue has
 # closed its candles
 TimeoutStartSec=3180
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 Restart=on-failure
 RestartSec=120
 RestartMode=direct

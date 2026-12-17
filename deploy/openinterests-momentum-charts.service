@@ -20,6 +20,8 @@ Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 Environment=PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_charts.py
 TimeoutStartSec=300
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 # THE LIST AFTER ITS CARDS' PICTURES (Vincent, 2026-10-16): the notifier holds a new list until this run has ended
 # (recommendations_telegram.PICTURES_WAIT_S = the timeout above), then is started at once, whatever the run's outcome —
 # drawn, failed or stopped at its timeout; the leading « - »: starting it never fails this unit

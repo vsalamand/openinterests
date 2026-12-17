@@ -40,6 +40,52 @@ ATTEMPTS = 3
 _ERROR = re.compile(r"(Error|Exception|Refused|refused|Failed|failed)\b")
 #: A UNIT IS SAID AT MOST ONCE PER HOUR (a timer every minute would otherwise say it sixty times)
 QUIET_S = 3600
+#: A JOB'S ONE FAILURE IS RECORDED, SAID WHEN IT FAILS AGAIN WITHIN TWO HOURS (Vincent, 2026-12-17: « n'envoie plus les
+#: messages inutiles sur mon bot »; seven days of Mainnet's bot: a paper run and a spot trades' pass that failed once and
+#: passed at their next run, four messages). A oneshot job without a retry of its own: a broken one fails again at its
+#: next run (each minute to each hour), then it is said. A failure that comes back on other days (the midnight paper run
+#: of 2026-11-08, twice more by 2026-11-15) is said at its third within RECUR_S. A service, or a job out of its own
+#: retries, is said at once.
+AGAIN_S = 2 * 3600
+RECUR_S, RECUR_N = 7 * 86_400, 2
+#: THE REGISTER'S TAIL ONLY: it only grows (457 KB on Mainnet on 2026-12-17, each row its journal's tail), the alert's
+#: unit is held to 100M
+TAIL_BYTES = 1 << 20
+
+
+#: A CHECK WHOSE ONE FAILURE IS THE FINDING, SAID AT ONCE (adversarial review, 2026-12-17): the SSH keys compared to
+#: their pin — keys changed then put back within five minutes fail one run only
+AT_ONCE = ("openinterests-mainnet-ssh-keys.service",)
+
+
+def said_at_its_second_failure(unit: str, info: dict) -> bool:
+    """A oneshot job that systemd does not retry: its first failure waits for a second."""
+    return unit not in AT_ONCE and info.get("Type") == "oneshot" and (info.get("Restart") or "no") == "no"
+
+
+def failed_before(state, unit: str, now: float) -> bool:
+    """True when the register holds an earlier failure of this unit within AGAIN_S, or RECUR_N earlier ones within
+    RECUR_S. Unread, whatever the reason: True — said, as before."""
+    try:
+        with (Path(state) / "incidents.jsonl").open("rb") as f:
+            f.seek(0, 2)
+            size = f.seek(max(0, f.tell() - TAIL_BYTES))
+            rows = f.read().decode("utf-8", "replace").splitlines()[1 if size else 0:]
+    except Exception:                                   # noqa: BLE001 — a register unread never silences an alert
+        return True
+    at, days = int(now * 1000), 0
+    for line in rows:
+        try:
+            row = json.loads(line)
+            ago = at - int(row.get("at_ms") or 0)
+        except (ValueError, TypeError, AttributeError):
+            continue
+        if row.get("unit") != unit or ago <= 0:
+            continue
+        if ago <= AGAIN_S * 1000:
+            return True
+        days += ago <= RECUR_S * 1000
+    return days >= RECUR_N
 
 
 def said_lately(state, unit: str, now: float) -> bool:
@@ -87,7 +133,7 @@ def deployment_network(environ) -> "str | None":
 
 def systemd_show(unit: str) -> dict:
     out = subprocess.run(["systemctl", "show", unit, "--timestamp=unix", "-p", "Result",
-                          "-p", "ExecMainStartTimestamp", "-p", "Description"],
+                          "-p", "ExecMainStartTimestamp", "-p", "Description", "-p", "Type", "-p", "Restart"],
                          capture_output=True, text=True, timeout=20).stdout
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
@@ -196,6 +242,9 @@ def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail, cl
     missing = [n for n in ("OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT") if not environ.get(n)]
     if missing:
         print(f"alert not sent: missing {missing}", file=sys.stderr)
+        return 0
+    if said_at_its_second_failure(unit, info) and not failed_before(state, unit, now):
+        print(f"{unit}: its first failure within {AGAIN_S // 3600} h, recorded; said if it fails again", flush=True)
         return 0
     if said_lately(environ.get("OI_ALERT_STATE"), unit, now):
         print(f"{unit} already said within the hour: nothing sent", flush=True)
