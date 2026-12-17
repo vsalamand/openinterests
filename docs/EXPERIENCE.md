@@ -55,8 +55,10 @@ missed threshold is fixed, or justified in one line in the presentation; Vincent
 | 9 | Exact figure or nothing | no "≈", "≤", "not read", "Not available", nor a lone dash in a row before input | the mock-up's visible text searched for these strings (browser find, or `document.body.innerText`), lone dashes read on the capture; not the script's `texts`, which drops any text without a letter |
 
 Order: 1, 2 and 3 by the script and 9 by the text search (one minute together), 4 to 8 by the independent reviewer.
-The five-second test at 4/5, check 4 until 2026-12-17, left for section 4 row 1 (two traders and a design critic at
-5/5), its stricter successor: one control in, one out (Vincent, 2026-12-17: « Livre de bout en bout sans me demander »).
+The five-second test at 4/5, check 4 until 2026-12-17, left for section 4 row 1: one control in, one out (Vincent,
+2026-12-17: « Livre de bout en bout sans me demander. Je ne valide que les maquettes, et seulement quand les testeurs
+et le critique de design sont tous à 5/5. »). Its beginner reader stays among the two traders (Karim); its five-second
+limit is no longer measured on its own.
 
 The word-count script lives in the reviews repository, not here:
 `openinterests-reviews/bmad/ux-audit-2026-12-16/mesurer_mots.py` (`urls OUT name=<url or file://mock-up>` captures at
