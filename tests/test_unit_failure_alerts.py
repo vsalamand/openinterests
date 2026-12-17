@@ -320,11 +320,49 @@ def test_a_job_that_fails_once_is_recorded_and_said_only_when_it_fails_again(tmp
     assert double.envoyes == {} and len(_incidents(tmp_path)) == 1
     assert _job(m, tmp_path, double, t0 + 60) == 0                           # the next minute's run fails too
     assert len(double.envoyes) == 1 and len(_incidents(tmp_path)) == 2
-    #: once more, a day later: a first failure again
-    assert _job(m, tmp_path, double, t0 + 86_400) == 0
+    #: once more, eight days later: a first failure again
+    assert _job(m, tmp_path, double, t0 + 8 * 86_400) == 0
     assert len(double.envoyes) == 1 and len(_incidents(tmp_path)) == 3
     #: another job's failure never counts for this one
-    assert _job(m, tmp_path, double, t0 + 86_460, unit="openinterests-mainnet-spot-trades.service") == 0
+    assert _job(m, tmp_path, double, t0 + 8 * 86_400 + 60, unit="openinterests-mainnet-spot-trades.service") == 0
+    assert len(double.envoyes) == 1
+
+
+def test_a_job_failing_once_a_day_is_said_at_its_third_failure_in_a_week(tmp_path):
+    """Relecteur, 2026-12-17: a failure at the same run each day (the midnight paper run of 2026-11-08, twice more by
+    2026-11-15) is never twice within two hours: it is said at its third within seven days."""
+    m, double = _load("momentum_unit_alert.py"), TelegramDouble(jeton=JETON, chat=CHAT)
+    t0 = 1_800_000_000
+    for day in range(2):
+        assert _job(m, tmp_path, double, t0 + 86_400 * day) == 0
+    assert double.envoyes == {}
+    assert _job(m, tmp_path, double, t0 + 86_400 * 2) == 0
+    assert len(double.envoyes) == 1
+
+
+def test_only_the_register_s_tail_is_read_and_an_unreadable_row_is_skipped(tmp_path):
+    m = _load("momentum_unit_alert.py")
+    state, t0 = tmp_path / "alerts", 1_800_000_000
+    state.mkdir()
+    old = '{"unit": "%s", "at_ms": %d, "journal": ["%s"]}\n' % (JOB, (t0 - 60) * 1000, "x" * (m.TAIL_BYTES + 10))
+    (state / "incidents.jsonl").write_text(old + "\xff not json\n")
+    assert m.failed_before(state, JOB, t0) is False                           # past the tail: not read
+    with (state / "incidents.jsonl").open("a") as f:
+        f.write('{"unit": "%s", "at_ms": %d}\n' % (JOB, (t0 - 60) * 1000))
+    assert m.failed_before(state, JOB, t0) is True
+    assert m.failed_before(tmp_path / "missing", JOB, t0) is True             # unread: said
+    #: a row that is no object, a stamp that is no number: skipped, never a crash before the send
+    (state / "incidents.jsonl").write_text('[1, 2]\n{"unit": "%s", "at_ms": "x"}\n' % JOB)
+    assert m.failed_before(state, JOB, t0) is False
+
+
+def test_the_ssh_keys_check_is_said_at_its_first_failure(tmp_path):
+    """Adversarial review, 2026-12-17: keys changed then put back within five minutes fail one run only; for this
+    check the one failure is the finding (docs/PILOTAGE.md: an SSH alert when the accepted keys change)."""
+    m, double = _load("momentum_unit_alert.py"), TelegramDouble(jeton=JETON, chat=CHAT)
+    show = {"Result": "exit-code", "Description": "OpenInterests Mainnet - the SSH keys it accepts", "Type": "oneshot",
+            "Restart": "no"}
+    assert _job(m, tmp_path, double, 1_800_000_000, show=show, unit="openinterests-mainnet-ssh-keys.service") == 0
     assert len(double.envoyes) == 1
 
 

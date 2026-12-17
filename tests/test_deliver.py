@@ -197,6 +197,8 @@ def _chain(tmp_path, monkeypatch):
     #: EACH RUN LISTED RED ANSWERED RED (its tests failed) unless `deliver.silent` names it
     deliver.silent = set()
     monkeypatch.setattr(deliver, "answered_red", lambda run_id: run_id not in deliver.silent)
+    #: MAINNET READ OPEN AND ITS SERVICES UP, unless a test says otherwise (incident of 2026-12-17)
+    monkeypatch.setattr(deliver, "machine_left", lambda: "")
 
     def stamp(sha, base=None, files=("tests/t.py",)):
         tree = subprocess.run(["git", "-C", str(repo), "rev-parse", f"{sha}^{{tree}}"], capture_output=True,
@@ -755,6 +757,57 @@ def test_resume_reads_the_machine_and_never_guesses_a_rollback(tmp_path, monkeyp
     got = json.loads(log_file.read_text())
     assert ("install_refused" in got) == (machine == "previous") and bool(got.get("served")) == due
     assert (got.get("proof_due") == "daily") == due
+
+
+@pytest.mark.parametrize("lane", ["fast", "capital"])
+def test_resume_never_says_nothing_to_undo_while_the_swap_left_mainnet_closed(tmp_path, monkeypatch, capsys, lane):
+    """Incident of 2026-12-17, 13:17 UTC: the swap to e68c8ef2 left the three services at their start limit and trading
+    closed; `--resume` said « e68c8ef2 was never installed; nothing to undo » and let the delivery go. It reads the
+    machine: trading closed or a service down is said loudly, the delivery stays pending (no other one meanwhile), the
+    session start says it, and `--resume` lets it go only once Mainnet is read open and up."""
+    import json
+    deliver, (served, docs, _, new), proved, stamp = _chain(tmp_path, monkeypatch)
+    (tmp_path / "deliveries" / f"{docs}.json").write_text(json.dumps({"commit": docs, "install_started": "t"}))
+    monkeypatch.setattr(deliver, "served_on_machine", lambda: served)
+    left = "trading closed (no trading.env); openinterests-mainnet-approval.service failed"
+    monkeypatch.setattr(deliver, "machine_left", lambda: left)
+    assert deliver.hold(docs, served, lane)
+    assert deliver.main(["--resume"]) == 1
+    out = capsys.readouterr().out
+    assert "MAINNET LEFT CLOSED" in out and left in out and "nothing to undo" not in out
+    held = deliver.pending()
+    assert held["state"] == "left_closed" and held["why"] == left
+    assert deliver.main(["--sha", new, "--served-commit", served]) == 2               # no other delivery meanwhile
+    digest = _load("daily_digest.py")
+    said = digest.pending(tmp_path / "deliveries" / "PENDING.json")
+    assert said.startswith("MAINNET LEFT CLOSED") and left in said
+    #: PUT BACK OPEN AND UP: the next `--resume` reads it and lets the delivery go
+    monkeypatch.setattr(deliver, "machine_left", lambda: "")
+    capsys.readouterr()
+    deliver.main(["--resume"])
+    assert deliver.pending() is None and deliver.steps == [] and proved == []
+
+
+def test_the_machine_is_read_open_and_up_from_one_read_only_command(monkeypatch):
+    deliver = _load("deliver.py")
+    seen = []
+
+    def read(c):
+        seen.append(c)
+        return answers.pop(0)
+    monkeypatch.setattr(deliver, "mainnet", read)
+    answers = ["open\nactive\nactive\nactive\nactive\n",
+               "closed\nfailed\nactive\nactive\ninactive\n"]
+    assert deliver.machine_left() == ""
+    got = deliver.machine_left()
+    assert got.startswith("trading closed") and "openinterests-mainnet-approval.service failed" in got
+    assert "openinterests-mainnet-signer.service inactive" in got
+    assert _load("mainnet_guard.py").reason(seen[0]) is None                           # a read: never a click
+
+    def down(c):
+        raise RuntimeError("ssh: connect timed out")
+    monkeypatch.setattr(deliver, "mainnet", down)
+    assert deliver.machine_left().startswith("Mainnet unread")                          # unread is never « all is well »
 
 
 def test_a_rollback_whose_swap_says_already_served_is_done_when_the_machine_serves_the_release_put_back(

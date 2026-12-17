@@ -793,9 +793,14 @@ install_release() {
   put_file "$REL/deploy/mainnet/mainnet.caddy" "$CADDY_ETC/oi/mainnet.caddy"
   "$SYSTEMCTL" reload caddy
   install_landing "$REL/web/landing" "$SHA"
+  #: THE SAME FOR EVERY UNIT IT STARTS (adversarial review, 2026-12-17: the hypotheses admin, 5 starts in 600 s, would be
+  #: the next to refuse a burst of switches and their ways back)
   for u in "${STARTED[@]}"; do
     permanent "$(unit "$u")" && continue
-    if carried "$u" "$REL"; then "$SYSTEMCTL" enable --quiet --now "$(unit "$u")"; fi
+    if carried "$u" "$REL"; then
+      "$SYSTEMCTL" reset-failed "$(unit "$u")" 2>/dev/null || true
+      "$SYSTEMCTL" enable --quiet --now "$(unit "$u")"
+    fi
   done
   #: A TRIGGER IT CARRIES THAT `STARTED` DOES NOT NAME (a release older than this script: the Builder's scan path) IS
   #: INSTALLED, NEVER STARTED — disabled too (adversarial review of bcdd23cb: a forward switch that ends before this

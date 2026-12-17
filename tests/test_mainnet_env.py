@@ -2083,6 +2083,11 @@ def test_a_switch_sets_each_permanent_service_s_start_count_back_before_starting
         for at in starts:
             stop = max(i for i, c in enumerate(calls[:at]) if c == f"systemctl stop {unit}")
             assert f"systemctl reset-failed {unit}" in calls[stop + 1:at], (u, calls[stop:at + 1])
+    #: EVERY UNIT A SWITCH STARTS (adversarial review: the hypotheses admin, 5 in 600 s, would refuse next)
+    enables = [(i, c.split()[-1]) for i, c in enumerate(calls) if c.startswith("systemctl enable --now ")]
+    assert any(u.endswith("hypotheses-admin.service") for _, u in enables), enables
+    for at, unit in enables:
+        assert calls[at - 1] == f"systemctl reset-failed {unit}", calls[at - 2:at + 1]
 
 
 @pytest.mark.parametrize("busy", ["activating", "deactivating", "active"])
@@ -2246,8 +2251,8 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 51                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
-#: spotting's service and timer installed (epic-spotting-notifications, S1), then 51 with each permanent service's start
+GESTURES = 60                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+#: spotting's service and timer installed (epic-spotting-notifications, S1), then 60 with each unit's start
 #: count set back before its start (incident of 2026-12-17, 13:17 UTC)
 
 

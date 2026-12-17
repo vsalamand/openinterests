@@ -474,6 +474,10 @@ def pending(path: "Path | None" = None) -> str:
     except ValueError:
         got = {}
     sha, prev, state = str(got.get("sha", "?"))[:8], str(got.get("previous", "?"))[:8], got.get("state", "unread")
+    if state == "left_closed":
+        return (f"MAINNET LEFT CLOSED after the swap to {sha} ({prev} before): {got.get('why', '')}. Read it "
+                "(`mainnet-env.sh inspect`), put it back with Vincent; `python3 scripts/deliver.py --resume` reads it "
+                "again; no delivery meanwhile.")
     if state == "rollback_failed":
         return (f"ROLLBACK FAILED: {sha} is still served on Mainnet after a red full proof; {prev} was to be put back "
                 f"({got.get('why', '')}). `python3 scripts/deliver.py --resume` tries again; no delivery meanwhile.")

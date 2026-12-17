@@ -586,6 +586,43 @@ def served_on_machine():
     return got if SHA.match(got) else None
 
 
+#: MAINNET OPEN AND UP, READ IN ONE COMMAND (incident of 2026-12-17, 13:17 UTC: the swap left the three services at
+#: their start limit and trading closed, and `--resume` said « never installed; nothing to undo »): the switch's
+#: presence (never its content) and each service's state
+LEFT_UNITS = ("approval", "strategy-editor", "dashboard", "signer")
+OPEN_READ = (f'ssh -F {SSH} mnew "test -e /etc/openinterests-mainnet/trading.env && echo open || echo closed; '
+             f'systemctl is-active {" ".join(f"openinterests-mainnet-{u}.service" for u in LEFT_UNITS)} || true"')
+
+
+def machine_left() -> str:
+    """'' when Mainnet is read open with each service active; else what is wrong, in words. Unread is never '' (Held
+    stops)."""
+    try:
+        lines = mainnet(OPEN_READ).split()
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        if isinstance(exc, Held):
+            raise
+        return f"Mainnet unread ({exc})"
+    if len(lines) != 1 + len(LEFT_UNITS):
+        return f"Mainnet read, its answer not understood ({' '.join(lines)[:200]})"
+    wrong = [] if lines[0] == "open" else ["trading closed (no trading.env)"]
+    wrong += [f"openinterests-mainnet-{u}.service {st}" for u, st in zip(LEFT_UNITS, lines[1:]) if st != "active"]
+    return "; ".join(wrong)
+
+
+def left_closed(sha: str, previous: str) -> bool:
+    """MAINNET LEFT CLOSED OR A SERVICE DOWN AFTER A SWAP: said loudly, the delivery kept pending (the session start
+    says it, no other delivery meanwhile) until `--resume` reads Mainnet open and up. True when so."""
+    left = machine_left()
+    if not left:
+        return False
+    set_pending(state="left_closed", why=left)
+    print(f"deliver: MAINNET LEFT CLOSED after the swap to {sha[:8]} ({str(previous)[:8]} before): {left}. Read it "
+          "(`mainnet-env.sh inspect`); putting the services and the switch back is a gesture the guard asks Vincent "
+          "for. `python3 scripts/deliver.py --resume` reads it again; no delivery meanwhile")
+    return True
+
+
 def mainnet(command: str, timeout: int = 300) -> str:
     """ONE MAINNET COMMAND, JUDGED FIRST BY THE GUARD IN THIS PROCESS (`mainnet_guard.reason`, the Bash hook's own
     classifier): a command it would ask Vincent for is never run (`Held`); any other runs, visibly, and a failure stops
@@ -986,6 +1023,8 @@ def resume() -> int:
         rollback(previous, sha, log, save)
         return 1
     if lane == "capital":
+        if left_closed(sha, previous):
+            return 1
         release_pending()
         print(f"deliver: a capital delivery has nothing to undo; {'served' if log.get('served') else 'not read served'}"
               f" — read Mainnet (`mainnet-env.sh inspect`) and deliver again if it is not served")
@@ -1000,6 +1039,8 @@ def resume() -> int:
         if on == previous:
             log["install_refused"] = now()
             save()
+            if left_closed(sha, previous):
+                return 1
             release_pending()
             print(f"deliver: Mainnet serves {previous[:8]}: {sha[:8]} was never installed; nothing to undo")
             return 1
