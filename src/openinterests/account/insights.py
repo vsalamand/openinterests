@@ -20,6 +20,13 @@ funding, its stop status and its R, both last-30 results (OKR-1), recorded per a
   failed, and its timings), `latest` (the last complete pass's results) and `baseline` (the first complete pass's,
   dated, never rewritten: OKR-1's). A failed fills or funding read: no figure at all, never an empty history; a failed
   order history or journal read: dollars, R « not read », no baseline (HR-REQ-26).
+- S2, after the stops and once S1's record is written (the account's tiles never wait on it): each trade's context at
+  its first fill (`account.context`: the candles and funding it needs, read under the same reader and kept in the
+  account's folder) and the account's profiles (`account.profiles`), recorded under `profiles` — What costs, What
+  pays, the groupings tried, each trade's values and names, each dimension's coverage, the 1 % read —; the pass's
+  context (`last.context`: complete, partial — a read failed, its values « not read » — or pending — the budget
+  refused a read: no profiles formed from a part, the last ones stay) and its timings. S1's figures are never changed
+  by it; a pass whose context is not complete is due again a minute on.
 Every read and write is the account's own: the caller names it (`account_files.account`) and gives the reader — the
 relay's budgeted `_info`, in the pages' background share (`relay.Trading.insights_soon`)."""
 from __future__ import annotations
@@ -29,7 +36,7 @@ import time
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
-from openinterests.account import history as AH
+from openinterests.account import context, history as AH
 from openinterests.app import history_figures as hf
 from openinterests.app.balances import TAKER
 
@@ -47,7 +54,7 @@ STATUSES = (STOP_KNOWN, WITHOUT_STOP, NOT_KNOWN)
 COMPLETE, PARTIAL = "complete", "partial"
 CENTS, HUNDREDTHS = D("0.01"), D("0.01")
 #: A TRADE'S FUNDING SAID ONLY ONCE READ THIS LONG AFTER ITS LAST FILL (`orders.journal.SETTLE_MS`)
-SETTLE_MS = 300_000
+SETTLE_MS = context.SETTLE_MS
 
 
 # -- the stop sources: None = does not cover the trade; [] = covers, no stop; else [(placed_ms, price), ...] ----------
@@ -321,7 +328,7 @@ def journal_sha(root, net: str) -> "str | None":
 def due(root, net: str, now_ms: int) -> bool:
     """A PASS IS DUE (the pages' share kept): no record yet; the last pass not complete, a minute after it (a failed read
     is read again at the next view past its minute, never at every view); the last pass made by an older logic
-    (`VERSION`); the account's `journal.json` changed since
+    (`VERSION`); its context (S2) not complete, a minute after it; the account's `journal.json` changed since
     the last pass (a trade reconciled after it); or the fills kept — read on by Portfolio and by the pass — holding a
     fill newer than the last pass's."""
     rec = record(root, net)
@@ -332,6 +339,9 @@ def due(root, net: str, now_ms: int) -> bool:
         return now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS
     if (last.get("results") or {}).get("version") != VERSION:
         return True                                     # made by an older logic: its baseline replaced (`run`)
+    if (last.get("context") or {}).get("status") != context.COMPLETE \
+            and now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS:
+        return True                                     # S2: a context read pending or failed, finished a minute on
     if journal_sha(root, net) != last.get("journal_sha"):
         return True
     rows = AH.kept_fills(root, net)
@@ -360,13 +370,16 @@ def _results(trades, r_read: bool, at_ms: int, complete_from_ms) -> dict:
             "complete_from_ms": complete_from_ms}
 
 
-def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter) -> dict:
+def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, warm=None, patience: float = 0.0,
+        sleep=None, wait_clock=None) -> dict:
     """ONE PASS FOR THE ACCOUNT NAMED (`account_files.account(address)` around it): its reads through `read`, its record
     written — returned. Its reads: the fills and the funding (`account_history`, once a minute each — the account's view
     has read both just before, `pages.account_page`, so a pass seldom reads them), and `historicalOrders` only when the
     answer kept predates the newest fill: in the pages' share (150 a minute) that read holds 120 until answered
     (`budget.MOST`) and fits beside one small read, never beside two. Trades and dollars computed before the stop
-    sources are judged (HR-REQ-74)."""
+    sources are judged (HR-REQ-74). `warm`: the context S2's market reads alone are made within (the relay's
+    `budget.warming`), never S1's account reads. `patience`, `sleep`, `wait_clock`: how long S2's reads wait out the
+    budget's refusals (`context.read`; none by default), S1's record written before."""
     start = clock()
     path = AH.folder(root, net) / FILE
     rec = AH._load(path, {})
@@ -427,5 +440,72 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter) 
             if old is not None and old.get("version") != VERSION:
                 rec.setdefault("superseded", []).append(rec.pop("baseline"))
             rec.setdefault("baseline", shown)           # OKR-1's: the first complete pass holding a trade, never rewritten
+    #: S1'S RECORD WRITTEN FIRST (HR-REQ-117): the account's tiles never wait on the context's reads
+    AH._keep(path, rec)
+    #: THEN THE CONTEXT AND THE PROFILES (S2), after the stops, under the same reader: S1's figures untouched
+    try:
+        last["context"], profiled = profile(root, net, trades, r_read, now_ms=now_ms, read=read, clock=clock,
+                                            warm=warm, patience=patience, sleep=sleep, wait_clock=wait_clock)
+        if profiled is not None:
+            rec["profiles"] = profiled
+    except Exception as exc:                            # noqa: BLE001 — S1's record kept; the next due pass again
+        import logging
+        logging.getLogger(__name__).exception("history profiles not computed")
+        last["context"] = {"status": PARTIAL, "reasons": [f"{type(exc).__name__}: {exc}"]}
+    #: S1'S `ms.total` STAYS S1'S: S2's time is its own (`last.context.ms`)
     AH._keep(path, rec)
     return rec
+
+
+def _money(x: D) -> str:
+    return str(x.quantize(CENTS))
+
+
+def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=time.perf_counter, warm=None,
+            patience: float = 0.0, sleep=None, wait_clock=None) -> tuple:
+    """THE CONTEXT OF EACH TRADE AND THE ACCOUNT'S PROFILES (S2: `account.context`, `account.profiles`): `(the pass's
+    context — status, reasons, reads, coverage, timings —, the profiles as recorded, or None while a value they rest
+    on is pending — the candles or the funding; the 1 % read's hours never hold them back —: the last ones formed stay)`. The profiles: What costs and What pays, the groupings tried, each trade's values and
+    names, each dimension's coverage, the 1 % read; R only while more than half of the trades have *stop known*."""
+    from openinterests.account import profiles as P
+    start = clock()
+    try:
+        from openinterests.market import capture
+        categories = (capture.latest(root, now_ms=now_ms) or {}).get("categories") or {}
+    except Exception:                                   # noqa: BLE001 — a first-DEX market is Crypto; others not read
+        categories = {}
+    got = context.read(root, net, trades, now_ms=now_ms, read=read, warm=warm, patience=patience, sleep=sleep,
+                       clock=wait_clock)
+    read_ms = round((clock() - start) * 1000)
+    if not categories:
+        #: NO TYPE READ FOR A DEPLOYED MARKET (the capture absent, unreadable or without categories): its Daily and 4h
+        #: « not read » with that reason, the context partial — read again at the next due pass, never final
+        for coin in {t["coin"] for t in trades if ":" in t["coin"]}:
+            got["missing"][("categories", coin)] = ("failed", context.CATEGORIES_NOT_READ)
+    tagged = context.tag(trades, got, now_ms=now_ms, categories=categories)
+    status, reasons = context.status(got)
+    coverage = {d: {"read": 0, "not_read": 0, "pending": 0} for d in P.IDS}
+    for t in tagged.values():
+        for d, v in t["values"].items():
+            coverage[d]["read" if v is not None else "pending" if d in t["pending"] else "not_read"] += 1
+    said = {"status": status, "reasons": reasons, "reads": got["reads"], "stopped": got["stopped"],
+            "coverage": coverage}
+    if context.holds_profiles(got):
+        said["ms"] = {"reads": read_ms, "total": round((clock() - start) * 1000)}
+        return said, None
+    rows = [{"key": context.key(t), "values": tagged[context.key(t)]["values"], "net": t["net_usd"],
+             "closed_ms": t["closed_ms"], "r": t.get("r") if t.get("stop_status") == STOP_KNOWN else None}
+            for t in sorted(trades, key=lambda t: t["closed_ms"])]
+    rep = P.report(rows, r_read=r_read)
+    gone = context.one_percent(trades, got, now_ms=now_ms)
+
+    def kept(p):
+        return dict(p, dollars=_money(p["dollars"]), r=None if p["r"] is None else str(p["r"].quantize(HUNDREDTHS)))
+    said["ms"] = {"reads": read_ms, "total": round((clock() - start) * 1000)}
+    return said, {
+        "at_ms": now_ms, "trades": len(trades), "status": status, "tried": rep["tried"], "r_shown": rep["r_shown"],
+        "costs": [kept(p) for p in rep["costs"]], "pays": [kept(p) for p in rep["pays"]],
+        "listed": {"costs": len(rep["costs"]), "pays": len(rep["pays"])},
+        "known_at_order": dict(P.KNOWN_AT_ORDER), "coverage": coverage,
+        "per_trade": {k: dict(v, names=P.names(v["values"]), two=P.two(v["values"])) for k, v in tagged.items()},
+        "one_percent": dict(gone, dollars=_money(gone["dollars"])), "ms": said["ms"]}
