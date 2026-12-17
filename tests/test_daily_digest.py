@@ -195,6 +195,22 @@ def test_a_daily_run_that_skipped_an_answered_red_head_keeps_the_red_said(monkey
     assert "Daily full proof" not in D.said(dt.date(2026, 12, 18), run([skipped, green]))
 
 
+def test_a_red_that_answered_nothing_is_no_longer_said_once_deliver_read_the_head_proven(tmp_path):
+    """Correctness review of #1737, B: the daily run of a head failed before its tests (it answered nothing), the
+    next day's proved it, and `deliver.py` marked the releases it contains `proven_by` that commit: the red is no
+    longer said; a release proven by another commit leaves it said."""
+    sha, other = "42" * 20, "43" * 20
+    red = {"databaseId": 700, "status": "completed", "conclusion": "failure", "headSha": sha,
+           "createdAt": "2026-12-17T03:00:00Z", "event": "schedule", "displayTitle": "browser-nightly " + sha}
+    run = lambda cmd, **kw: Got(json.dumps([red]))  # noqa: E731
+    (tmp_path / f"{'a' * 40}.json").write_text(json.dumps({"proof": "green", "proven_by": {"commit": other}}))
+    assert "Daily full proof RED" in D.daily(run, logs=tmp_path)
+    (tmp_path / f"{'b' * 40}.json").write_text(json.dumps({"proof": "green", "proven_by": {"commit": sha, "run": 9}}))
+    import unittest.mock as m
+    with m.patch.object(D, "descends", lambda c, r: c == r):
+        assert D.daily(run, logs=tmp_path) == ""
+
+
 def test_the_fast_releases_awaiting_the_daily_proof_and_a_rollback_are_said_first(monkeypatch, tmp_path):
     """The daily proof (2026-12-17): each session start says the fast releases served awaiting it, from the delivery
     logs alone, and a rollback still marked (the next delivery takes the capital lane)."""

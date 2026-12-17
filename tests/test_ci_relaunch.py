@@ -200,6 +200,20 @@ def test_the_token_may_read_the_runs_it_judges():
     assert permissions == {"contents": "read", "actions": "read"}
 
 
+def test_a_lane_s_tests_that_hang_end_red_before_their_job_is_cancelled():
+    """Reviews of #1737 (R1, constat A): a job cut by its own timeout is cancelled, and a cancelled test step answers
+    nothing (the daily gate replays the head, `deliver.py` rolls nothing back). Each lane's test step stops at its own
+    limit, at least 5 minutes before its job's, so a hang ends that step red: an answer."""
+    prefixes = ("Every browser test", "The whole fast suite", "Every heavy test", "Verify the SDK form contract")
+    seen = 0
+    for name, job in flow(NIGHTLY)["jobs"].items():
+        for s in job["steps"]:
+            if str(s.get("name", "")).startswith(prefixes):
+                seen += 1
+                assert int(s["timeout-minutes"]) <= int(job["timeout-minutes"]) - 5, name
+    assert seen == 4
+
+
 def test_each_lane_s_test_step_is_one_the_refusal_reads():
     """C2: the refusal reads a lane's test step by its name's opening; renamed, it would never see a lane answer."""
     script = first_steps(NIGHTLY)["plan"]["run"]

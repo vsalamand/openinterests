@@ -279,6 +279,9 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           uv run --with playwright python -m playwright install --with-deps chromium
       - name: Every browser test, part ${{ matrix.shard }} of 4
+        #: A HANG ENDS THIS STEP RED at its own limit, before the job's (a job cut by its timeout is cancelled, and a
+        #: cancelled step answers nothing: reviews of #1737); green, it takes 3 to 7 minutes (runs of 2026-12-16/17)
+        timeout-minutes: 30
         run: |
           set -o pipefail
           mkdir -p proof
@@ -333,6 +336,9 @@ jobs:
         run: |
           pip install uv
       - name: The whole fast suite, part ${{ matrix.shard }} of 3
+        #: A HANG ENDS THIS STEP RED at its own limit, before the job's (a job cut by its timeout is cancelled, and a
+        #: cancelled step answers nothing: reviews of #1737); green, it takes 3 to 7 minutes (runs of 2026-12-16/17)
+        timeout-minutes: 35
         run: |
           set -o pipefail
           mkdir -p proof
@@ -383,6 +389,9 @@ jobs:
         run: |
           pip install uv
       - name: Every heavy test, part ${{ matrix.shard }} of 2
+        #: A HANG ENDS THIS STEP RED at its own limit, before the job's (a job cut by its timeout is cancelled, and a
+        #: cancelled step answers nothing: reviews of #1737); green, it takes 3 to 7 minutes (runs of 2026-12-16/17)
+        timeout-minutes: 30
         run: |
           set -o pipefail
           mkdir -p proof
@@ -432,6 +441,9 @@ jobs:
       - name: Install uv
         run: pip install uv
       - name: Verify the SDK form contract in its exact environment
+        #: A HANG ENDS THIS STEP RED at its own limit, before the job's (a job cut by its timeout is cancelled, and a
+        #: cancelled step answers nothing: reviews of #1737); green, it takes under a minute (runs of 2026-12-16/17)
+        timeout-minutes: 10
         run: |
           set -o pipefail
           # THE SDK FORM CONTRACT, FOUND BY ITS MARKER (CI budget, CADRAGE-r3 §2.1) — the same step here and in the other

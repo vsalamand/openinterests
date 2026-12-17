@@ -113,7 +113,7 @@ def descends(commit: str, red: str) -> bool:
     return bool(SHA.fullmatch(commit) and SHA.fullmatch(red)) and ok(red, commit) and ok(commit, "origin/main")
 
 
-def daily(run=None, timeout: float = 5) -> str:
+def daily(run=None, timeout: float = 5, logs: "Path | None" = None) -> str:
     """THE DAILY FULL PROOF OF MAIN'S HEAD, SAID WHEN RED (Vincent, 2026-12-17, « oui si c'est la reco »; it replaces
     the weekly net of framing 89, « un rouge se corrige en priorité et se dit dans le résumé du jour »): the last
     scheduled run of `browser-nightly.yml` on main, judged by THE FIRST ANSWER FOR ITS COMMIT (its oldest concluded
@@ -141,6 +141,10 @@ def daily(run=None, timeout: float = 5) -> str:
         return ""
     if any(x.get("conclusion") == "success" and (x.get("createdAt") or "") > (r.get("createdAt") or "")
            and descends(sha, proven(r)) for sha, x in first.items()):
+        return ""
+    #: A FULL PROOF `deliver.py` READ GREEN on that commit or a descendant (its delivery logs' `proven_by`; correctness
+    #: review of #1737, B: a run that failed before its tests answered nothing, the next day's proved the head)
+    if any(descends(c, proven(r)) for c in proven_commits(logs)):
         return ""
     return (f"Daily full proof RED, fix it first: run {r.get('databaseId')} on {proven(r)[:8]} "
             f"({r.get('createdAt', '')[:10]}, {r.get('conclusion')}): `gh run view {r.get('databaseId')} --log-failed`; "
@@ -223,6 +227,21 @@ def pending(path: "Path | None" = None) -> str:
                 f"({got.get('why', '')}). `python3 scripts/deliver.py --resume` tries again; no delivery meanwhile.")
     return (f"A delivery is pending: {sha} ({got.get('lane', '?')} lane, {state}, since {got.get('since', '?')}); "
             "`python3 scripts/deliver.py --resume` continues it; no other delivery meanwhile.")
+
+
+def proven_commits(logs: "Path | None" = None) -> set:
+    """The commits whose full proof `scripts/deliver.py` read green (`proven_by` in its delivery logs)."""
+    logs = logs or PENDING.parent
+    got = set()
+    for p in sorted(logs.glob("*.json")) if logs.is_dir() else ():
+        try:
+            log = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        by = log.get("proven_by") if isinstance(log, dict) else None
+        if isinstance(by, dict) and SHA.fullmatch(str(by.get("commit") or "")):
+            got.add(by["commit"])
+    return got
 
 
 def unproven(logs: "Path | None" = None) -> str:
