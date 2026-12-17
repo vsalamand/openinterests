@@ -166,6 +166,13 @@ def test_a_reader_below_5_passes_only_when_the_three_share_no_blocking_point(tmp
     for scoped in ("; page d'actif : le stop illisible pour les trois ; Home 5/5, ", "; Home 5/5, "):
         r = _hook(tmp_path, _screens(common.replace(" ; ", " " + scoped, 1).replace(" ; blocages", ", blocages")))
         assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr, scoped
+    for written in ("Sur la Home, Karim 3/5, Marc 4/5, critique de design 5/5 ; blocages communs aux trois : aucun",
+                    "Karim 3/5 (Home), Marc 4/5, critique de design 5/5 ; blocages communs aux trois : aucun",
+                    "page d'actif, stop illisible, Home, Karim 3/5, Marc 4/5, critique de design 5/5 ; "
+                    "blocages communs aux trois : aucun",
+                    "Sur la Home Karim 3/5, Marc 4/5, critique de design 5/5 ; blocages communs aux trois : aucun"):
+        r = _hook(tmp_path, _screens(f'<p data-check="testeurs">{written}</p>'))
+        assert r.returncode == 2 and "below 5/5" in r.stderr, written
     one_trader = common.replace("Marc 4/5, ", "")
     r = _hook(tmp_path, _screens(one_trader))
     assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr
