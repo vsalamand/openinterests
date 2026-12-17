@@ -144,6 +144,13 @@ def test_the_chat_is_the_operator_s_for_the_operator_s_account_only(tmp_path):
     assert sd.chat_of(tmp_path, op.lower(), env, "mainnet") == CHAT
     assert sd.chat_of(tmp_path, other, env, "mainnet") is None
     assert sd.chat_of(tmp_path, op, {}, "mainnet") is None
+    #: SPOTTING'S OWN SETTING NAMES THE ACCOUNT IT FOLLOWS (Mainnet has no operator.json), OVER THE APP'S OPERATOR;
+    #: ONE THAT NAMES NO ADDRESS NAMES NONE, NEVER THE APP'S IN ITS PLACE
+    own = {**env, sd.OPERATOR_ENV: other}
+    assert sd.operator(tmp_path, own, "mainnet") == other
+    assert sd.chat_of(tmp_path, other, own, "mainnet") == CHAT and sd.chat_of(tmp_path, op, own, "mainnet") is None
+    assert sd.operator(tmp_path, {sd.OPERATOR_ENV: "vincent"}, "mainnet") is None
+    assert sd.operator(tmp_path / "none", {sd.OPERATOR_ENV: other.upper().replace("0X", "0x")}, "mainnet") == other
 
 
 def _http_error(code, body):

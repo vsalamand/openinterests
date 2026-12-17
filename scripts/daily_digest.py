@@ -152,9 +152,74 @@ def daily(run=None, timeout: float = 5, logs: "Path | None" = None) -> str:
             "contains back.")
 
 
-def said(today: "dt.date | None" = None, run=None) -> str:
+#: SPOTTING'S RUNS ON MAINNET (epic-spotting-notifications, technical design AD-19), read over SSH with the deliveries'
+#: access, a few seconds at most: the sends past :12 and the events dropped or refused, said here
+SSH_CONFIG = Path.home() / ".cache" / "openinterests" / "mainnet-gestes" / "acces" / "ssh_config"
+SPOTTING_RUNS = "/var/lib/openinterests-mainnet/momentum-breakout/spotting/runs-{day}.jsonl"
+
+
+def _hhmm(ms) -> str:
+    return dt.datetime.fromtimestamp(int(ms) / 1000, dt.timezone.utc).strftime("%H:%M")
+
+
+def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime | None" = None) -> str:
+    """Spotting on Mainnet over `days`: the hours it did not run, the runs that failed or read a market not, each
+    message sent after :12 and each event dropped or refused, with its reason; « » when it ran clean; « not read »
+    when the machine did not answer."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if ssh is None and not config.exists():
+        return ""
+    paths = " ".join(SPOTTING_RUNS.format(day=d.isoformat()) for d in days)
+    try:
+        got = (ssh or subprocess.run)(["ssh", "-F", str(config), "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "mnew",
+                                       f"cat {paths} 2>/dev/null; true"], capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"Spotting on Mainnet: not read ({type(exc).__name__})."
+    runs = []
+    for raw in (got.stdout or "").splitlines():
+        try:
+            runs.append(json.loads(raw))
+        except ValueError:
+            continue
+    if got.returncode != 0 and not runs:
+        return f"Spotting on Mainnet: not read (ssh {got.returncode})."
+    runs = [r for r in runs if isinstance(r, dict) and r.get("close_ms") is not None]
+    if not runs:
+        #: NO LINE READ (no file yet, the day of its installation; its timer never started; a path or rights wrong):
+        #: said as such, never counted as hours without a run
+        return "Spotting on Mainnet: no run line read."
+    late = [f"{x.get('coin')} {x.get('kind')} {_hhmm(r['close_ms'])} sent {_hhmm(x.get('t_ms') or 0)}"
+            for r in runs for x in r.get("late_sends") or [] if isinstance(x, dict)]
+    out = [f"{x.get('coin')} {x.get('kind')} {_hhmm(r['close_ms'])} {fate} ({x.get('reason')})"
+           for r in runs for fate in ("dropped", "refused") for x in r.get(fate) or [] if isinstance(x, dict)]
+    #: THE HOURS WITHOUT A RUN (its timer off, the machine down): one run per hour closed since its first line read,
+    #: so that the day of its installation is not read as hours missed
+    ran = {int(r["close_ms"]) for r in runs}
+    start = dt.datetime.combine(min(days), dt.time(), dt.timezone.utc)
+    end = min(now, start + dt.timedelta(days=len(days)))
+    first = max(start.timestamp() * 1000, min(ran))
+    hours = max(0, int((end.timestamp() * 1000 - first) // 3_600_000))
+    if len(ran) < hours - 1:
+        out.insert(0, f"ran {len(ran)} of {hours} hours")
+    #: NO MARKET WATCHED (no operator named on the machine, a watchlist read empty): every run clean, nothing sent
+    if not any(r.get("coins") for r in runs):
+        out.insert(0, "no market watched (no operator, or an empty watchlist)")
+    failed = [f"{_hhmm(r['close_ms'])} failed ({r['failed']})" for r in runs if r.get("failed")]
+    if any(r.get("sending") == "not configured" for r in runs):
+        failed.insert(0, "sending not configured")
+    unread = sorted({str(c) for r in runs for c in r.get("unread") or []})
+    out += failed + ([f"unread: {', '.join(unread)}"] if unread else [])
+    if not late and not out:
+        return ""
+    sent = sum(int(r.get("sent") or 0) for r in runs)
+    return (f"Spotting on Mainnet ({len(runs)} runs, {sent} sent): "
+            + "; ".join(([f"sent after :12: {', '.join(late)}"] if late else []) + out) + ".")
+
+
+def said(today: "dt.date | None" = None, run=None, ssh=None) -> str:
     """At a session's start: a delivery left pending first, the fast releases awaiting the daily full proof, a rollback
-    still marked, then yesterday and today so far, the daily full proof when it is red, the tests in quarantine."""
+    still marked, then yesterday and today so far, the daily full proof when it is red, the tests in quarantine,
+    spotting's late sends and drops on Mainnet (read only by a real session, `run` not given, or when `ssh` is given)."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
     days = [today - dt.timedelta(days=1), today]
     runs = actions_minutes._load(actions_minutes.CACHE)["runs"]
@@ -166,7 +231,11 @@ def said(today: "dt.date | None" = None, run=None) -> str:
     except Exception as exc:                                # noqa: BLE001: said, never taken for a green
         red = f"Daily full proof: not read ({exc})."
     held = quarantine()
-    return out + ("\n" + red if red else "") + ("\n" + held if held else "")
+    try:
+        spot = spotting(days, ssh) if run is None or ssh is not None else ""
+    except Exception as exc:                                # noqa: BLE001: a line it cannot read never hides the digest
+        spot = f"Spotting on Mainnet: not read ({type(exc).__name__})."
+    return out + ("\n" + red if red else "") + ("\n" + held if held else "") + ("\n" + spot if spot else "")
 
 
 #: THE TESTS IN QUARANTINE (the lighter delivery circuit, Vincent 2026-12-15): out of every run, said until fixed

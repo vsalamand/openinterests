@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +21,12 @@ API = "https://api.telegram.org"
 WINDOW_MS = 15 * 60_000
 TIMEOUT_S = 20
 TOKEN_ENV, CHAT_ENV = "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT"
+#: SPOTTING'S OPERATOR, ITS OWN SETTING (adversarial review of its Mainnet rendering, 2026-12-17): Mainnet names no
+#: operator for the app (no `operator.json`: writing one would install the starting strategies under it and give it the
+#: operator's pages); its spotting unit names the account it follows here, Testnet's operator (Vincent, 2026-12-17:
+#: « Celui de Testnet »). Absent, the app's operator, as on Testnet
+OPERATOR_ENV = "OI_SPOTTING_OPERATOR"
+_ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
 SENDING, SENT, DROPPED, REFUSED = "sending", "sent", "dropped", "refused"
 LATE, TELEGRAM, UNCERTAIN = "late", "telegram", "uncertain"
 #: THE LAST CALL LEAVES WITH THIS MUCH OF THE WINDOW LEFT: a name resolved, a connection and its TLS opened
@@ -60,15 +67,25 @@ def ordered(lines: list, stats: "dict | None" = None) -> list:
     return sorted(by_name, key=lambda x: sort_key(x, stats), reverse=True)
 
 
-def chat_of(root, address: str, environ, net: "str | None" = None) -> "int | None":
-    """THE ONLY WAY TO A CHAT ID (AD-10). In S1: the operator's chat for the operator's account, None for every other."""
+def operator(root, environ, net: "str | None" = None) -> "str | None":
+    """The account spotting follows, lower-cased: its own setting when given (an address, or None when it names none),
+    else the app's operator (`account_files.operator`), None when that cannot be read."""
+    raw = (environ or {}).get(OPERATOR_ENV)
+    if raw is not None:
+        return raw.strip().lower() if _ADDRESS.fullmatch(raw.strip()) else None
     from openinterests.account import files as account_files
     try:
-        operator = account_files.operator(root, net)
+        found = account_files.operator(root, net)
     except ValueError:
         return None
+    return found.lower() if found else None
+
+
+def chat_of(root, address: str, environ, net: "str | None" = None) -> "int | None":
+    """THE ONLY WAY TO A CHAT ID (AD-10). In S1: the operator's chat for the operator's account, None for every other."""
+    operator_ = operator(root, environ, net)
     raw = (environ or {}).get(CHAT_ENV)
-    if not operator or not raw or (address or "").lower() != operator.lower():
+    if not operator_ or not raw or (address or "").lower() != operator_:
         return None
     try:
         return int(raw)

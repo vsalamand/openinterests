@@ -102,9 +102,10 @@ PERMANENT=(approval strategy-editor dashboard)
 #: its Admin on the loopback (9792, in LOCAL_PORTS) — no settings file, no key, no order (deploy/mainnet/units.py)
 #: NO BUILDER « SCAN NOW » (framing 91, lot 4): the Builder is out of the interface; a release that still carries the
 #: scan's units has them installed, never started, and the next one's `install_release` disables and removes them
+#: SPOTTING (epic-spotting-notifications, S1): its hourly run by its timer, to the operator's chat only
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
          momentum-capture.timer spot-trades.timer heartbeat.timer ssh-keys.timer
-         hypotheses.timer hypotheses-admin.service)
+         hypotheses.timer hypotheses-admin.service spotting.timer)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
@@ -137,12 +138,13 @@ refuse() { echo "mainnet: REFUSED — $*" >&2; exit 1; }
 applied() { [ -f "$BEFORE" ]; }
 unit() { echo "openinterests-mainnet-$1"; }
 #: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
-#: `prepare`). Only the SSH keys' check and the Break / Bounce engine's units may be absent — a release older than them
-#: (041e683f; e16b722c) is applied, checked and replaced without them, `replace`'s way back never blocked; every other
+#: `prepare`). Only the SSH keys' check, the Break / Bounce engine's units and spotting's may be absent — a release
+#: older than them (041e683f; e16b722c; 534cb6b5, whose check refused the swap that brought spotting, 2026-12-17) is
+#: applied, checked and replaced without them, `replace`'s way back never blocked; every other
 #: unit, and any unit when the folder is unread, is required, never skipped (relecteur, second pass)
 carried() {
   local rel="${2:-$SRV/current}"
-  case "$1" in ssh-keys.*|hypotheses.*|hypotheses-admin.*) ;; *) return 0 ;; esac
+  case "$1" in ssh-keys.*|hypotheses.*|hypotheses-admin.*|spotting.*) ;; *) return 0 ;; esac
   [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]
 }
 PRE_REFUSED=0
