@@ -15,6 +15,7 @@ import pytest
 
 from openinterests.account import files as af, history as AH, insights as I
 from openinterests.app import portfolio_page as pf, ui, your_trades as Y
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam, the asset page's scene
 from tests.test_your_trades import A, NOW, karim, many, record
 
 pytestmark = pytest.mark.render
@@ -250,3 +251,44 @@ def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared
         assert _visible_rows(p, width) == 14
         s.close()
     assert [x["name"] for x in s.posted][-2:] == ["Scalps", ""]
+
+
+def test_the_asset_tile_first_of_market_data_opening_the_journal_on_the_market_none_on_another(tmp_path, sdk_types):
+    """« YOUR <COIN> TRADES » ON THE SERVED ASSET PAGE (HR-REQ-95): the common page served, the account's view drawing
+    the tile first of Market data, opening the journal on the market; none on a market without a closed trade."""
+    from openinterests.execution import network
+    from tests.test_asset_page import Served, scene
+    from tests.test_your_trades import ms, trade
+    pw_ = pytest.importorskip("playwright.sync_api")
+    s = scene(tmp_path)
+    ts = [trade("AVAX" if i % 3 else "ETH", "Long", ms(2026, 12, 1 + i), "-30.00" if i % 2 else "45.50")
+          for i in range(14)]                           # none on BTC, the scene's other market
+    rec = record(ts)
+    with ui.account(s.desk._account()):
+        AH._keep(AH.folder(Path(s.desk.service._momentum), network.current()) / I.FILE, rec)
+    srv = Served(s, tmp_path)
+    n = sum(1 for t in ts if t["coin"] == "AVAX")
+    won = sum(1 for t in ts if t["coin"] == "AVAX" and D(t["net"]) > 0)
+    with pw_.sync_playwright() as pw:
+        b = pw.chromium.launch()
+        for width in WIDTHS:
+            p = b.new_page(viewport={"width": width, "height": 900})
+            p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+            p.goto(srv.url("avax"))
+            tile = p.locator('.mdin .mdc[data-t="mine"]')
+            tile.wait_for(state="attached", timeout=15000)
+            assert p.evaluate("""() => {var t=document.querySelector('.mdin .mdc[data-t="mine"]');
+                return t.nextElementSibling.classList.contains('mdseg') && !t.previousElementSibling.classList.contains('mdc')}""")
+            assert tile.locator(".mdn").inner_text() == "Your AVAX trades"
+            assert tile.locator(".mdl").inner_text() == f"{n} trades · {won} won"
+            assert tile.get_attribute("href") == "portfolio/journal/?f=c-avax"
+            if width < 900:                             # a phone: Market data the first tab
+                p.click('.btabs [data-tab="Market data"]')
+            tile.wait_for(state="visible", timeout=5000)
+            p.screenshot(path=str(shots(tmp_path) / f"asset-your-trades-{width}.png"), full_page=False)
+            p.goto(srv.url("btc"))
+            p.wait_for_timeout(1500)
+            assert p.locator('.mdin .mdc[data-t="mine"]').count() == 0
+            p.close()
+        b.close()
+    srv.server.shutdown()
