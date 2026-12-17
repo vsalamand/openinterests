@@ -92,6 +92,11 @@ function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(
   //: THE TITLE'S WORD WITH THE BLOCK IT SAYS (scene S-A rehearsal, 2026-11-19: « Pending » left beside the name after
   //: « Cancel order », « Long » after « Close position »): each view drawn draws it — none when it says none
   if(j.pill!==undefined)pill(j.pill);
+  //: « YOUR <COIN> TRADES » FIRST OF MARKET DATA (history report S3, HR-REQ-95): the account's view draws it, none
+  //: without a closed trade on the market
+  if(j.mine!==undefined){var mo=document.querySelector('.mdin .mdc[data-t="mine"]');
+    if(mo&&j.mine)mo.outerHTML=j.mine;else if(mo)mo.remove();
+    else if(j.mine){var sg=document.querySelector(".mdin .mdseg");if(sg)sg.insertAdjacentHTML("beforebegin",j.mine);}}
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
