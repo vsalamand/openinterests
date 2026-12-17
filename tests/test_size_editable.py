@@ -233,7 +233,12 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
     assert 'class="why"' not in p.inner_html("#oiprep")
     _type(p, "255")
     p.press("#oiszi", "Enter")
+    #: THE TICKET DRAWN AGAIN ON 255 KEPT, ITS RISK SHEET WITH IT — never the one drawn after 600 refused, without a
+    #: size (full proof of 9a39d679, run 50024887006: « Place order » was already its text, Risk opened before the
+    #: redraw, the Profile's 16.42 read): the sheet is drawn with the ticket, its amount waited for, then asserted open
     p.wait_for_function("() => /Place order/.test(document.querySelector('#oiprep .go').textContent)")
+    p.wait_for_function("() => { var t = document.getElementById('oirisk'), i = t && t.content.getElementById('oirk');"
+                        " return !!i && i.value === '51'; }", timeout=10000)
     #: RISK OPENED AFTER A SIZE TYPED: its amount the size's risk, exact; Confirm unchanged keeps the size
     _open(p, "oirisk")
     assert p.input_value("#oirk") == "51" and p.inner_text(".cpop .rkd b") == "255 AVAX · $2,601"
