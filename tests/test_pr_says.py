@@ -77,13 +77,15 @@ def test_what_does_not_undo_itself_is_held_for_vincent_and_nothing_else():
            "tests/fixtures/new_surface/web/VALIDATED.json", "tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py",
            ".env", "deploy/mainnet.env", "deploy/client_secret.json", "keys/agent.pem", "deploy/tls.key",
            ".claude/settings.json", "scripts/pr_says.py", "scripts/merge_when_green.sh", "tests/test_harness_rules.py",
-           "scripts/session_rules.py", "scripts/presentation_check.py", "scripts/local_tests_guard.py",
-           "scripts/full_suite_green.py", "deploy/capital-paths.txt",
-           "scripts/merge_guard.py", "scripts/actions_minutes.py", "scripts/daily_digest.py",
-           "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"]
+           "scripts/local_tests_guard.py", "scripts/full_suite_green.py", "deploy/capital-paths.txt",
+           "scripts/merge_guard.py", "scripts/mainnet_guard.py", ".claude/auto-mode.json", "scripts/deliver.py"]
     left = ["src/openinterests/orders/relay.py", "tests/test_relay.py", "CLAUDE.md",
             ".claude/skills/livraison/SKILL.md", "docs/PILOTAGE.md", "deploy/update.sh", "scripts/dora_week.py",
-            "deploy/.envsync", "tests/fixtures/momentum/btc_plan.json", ".claude/skills/checkpoint/SKILL.md"]
+            "deploy/.envsync", "tests/fixtures/momentum/btc_plan.json", ".claude/skills/checkpoint/SKILL.md",
+            #: released on 2026-12-17 (« arrêter ce cinéma »): they merge on their proof like code
+            "scripts/session_rules.py", "scripts/presentation_check.py", "scripts/actions_minutes.py",
+            "scripts/daily_digest.py", "scripts/review_budget.py", "scripts/test_impact_guard.py",
+            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"]
     assert P.reserved(his + left) == his
 
 
@@ -97,14 +99,21 @@ def test_the_reserved_exit_says_the_paths(tmp_path, capsys):
 
 def test_the_guardrails_cover_every_script_the_harness_runs():
     """Security review of this lot: a PR relaxing a hook would merge on the hook it relaxed. Each script a hook of
-    `.claude/settings.json` runs is in the gate, held for Vincent."""
+    `.claude/settings.json` runs is in the gate, held for Vincent, or released by his words of 2026-12-17 (« arrêter ce
+    cinéma ») when it shapes the agent's own work: the session's message, the presentation check, the review budget,
+    the browser-test guard. What refuses a gesture on Mainnet, a hand-written receipt or a proof dispatched by hand stays
+    in the gate."""
     import json
     import re
     from pathlib import Path
     settings = json.loads((Path(__file__).resolve().parents[1] / ".claude" / "settings.json").read_text())
     run = {m for e in settings["hooks"].values() for g in e for h in g["hooks"]
            for m in re.findall(r"(scripts/[\w/]+\.py)", h["command"])}
-    assert run and run <= P.GATE, run - P.GATE
+    assert run and run <= P.GATE | P.RELEASED, run - P.GATE - P.RELEASED
+    assert {"scripts/mainnet_guard.py", "scripts/local_tests_guard.py", "scripts/proof_dispatch_guard.py"} <= P.GATE
+    assert run & P.RELEASED == {"scripts/session_rules.py", "scripts/presentation_check.py",
+                                "scripts/review_budget.py", "scripts/test_impact_guard.py"}
+    assert not P.GATE & P.RELEASED
 
 
 def test_the_root_of_the_validated_folders_can_be_named(tmp_path, capsys):

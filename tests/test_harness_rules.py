@@ -118,13 +118,18 @@ def test_spending_asks_vincent():
 
 
 @pytest.mark.parametrize("path", ["deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"])
-def test_what_decides_the_swap_s_effects_is_vincent_s_to_merge(path):
-    """Vincent's objection of 2026-11-29: the guard lets the clone's swap run without a click, so a change to what it
-    does merges only on his words."""
+def test_what_decides_the_swap_s_effects_merges_on_the_capital_lane(path):
+    """Vincent's objection of 2026-11-29 held the swap's scripts for his words; on 2026-12-17 (« je veux qu'on trouve un
+    moyen pour arrêter ce cinéma afin que tu puisses livrer de bout en bout sans validation, jusqu'à la livraison complète
+    du cadrage validé ») they merge on their proof: the capital lane (`deploy/` is a capital path: the full proof green
+    before the installation), and what the swap may never do without him stays refused by the core."""
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
-    assert pr_says.reserved([path], ROOT) == [path]
+    assert pr_says.reserved([path], ROOT) == [] and path in pr_says.RELEASED
+    capital = (ROOT / "deploy" / "capital-paths.txt").read_text(encoding="utf-8").split("\n")
+    assert "deploy/" in capital or path in capital
+    assert {"scripts/mainnet_guard.py", ".claude/auto-mode.json", "deploy/capital-paths.txt"} <= pr_says.GATE
 
 
 def test_installing_the_auto_mode_rules_asks_vincent():
@@ -526,7 +531,7 @@ def test_his_words_on_a_framing_release_only_validated_references_never_the_guar
     assert merge_guard.FRAMING.fullmatch("89-livraison-continue") and not merge_guard.FRAMING.fullmatch("../89-x")
     held = [".claude/settings.json", ".claude/auto-mode.json", "scripts/pr_says.py", "scripts/merge_guard.py",
             "scripts/merge_when_green.sh", "tests/test_harness_rules.py", "docs/CONTRAT-CAPITAL.md",
-            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "deploy/capital-paths.txt",
+            "deploy/capital-paths.txt", "scripts/deliver.py", "scripts/local_tests.py",
             "scripts/proof_dispatch_guard.py", "scripts/mainnet_guard.py", "deploy/oi.key"]
     assert pr_says.strict(held, ROOT) == held
     assert pr_says.strict(["tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py"], ROOT) == []
