@@ -52,9 +52,12 @@ def test_a_decision_page_without_its_box_is_refused_and_given_the_list(tmp_path)
 def test_a_box_missing_a_line_or_leaving_it_empty_is_refused(tmp_path, missing):
     keys = [k for k in KEYS if k != missing]
     assert _hook(tmp_path, "<p>À ratifier</p>" + _box(keys)).returncode == 2
-    empty = _box(KEYS).replace(CITED, "").replace(f'data-check="{missing}">un fait', f'data-check="{missing}"> ')
+    #: THE OTHER LINES FULL, THEIR SOURCES KEPT (review of #1736: the sources removed everywhere made any line fail)
+    full = {k: "un fait" + (CITED if k == "preuves" else "") for k in KEYS}
+    empty = '<div id="oi-checklist">' + "".join(
+        f'<p data-check="{k}">{" " if k == missing else full[k]}</p>' for k in KEYS) + "</div>"
     r = _hook(tmp_path, "<p>À ratifier</p>" + empty)
-    assert r.returncode == 2 and missing in r.stderr
+    assert r.returncode == 2 and "lacks: " + missing + "." in r.stderr
 
 
 def test_a_full_box_passes_and_a_page_asking_nothing_passes(tmp_path):
@@ -121,3 +124,20 @@ def test_a_decision_rests_on_two_outside_references_by_their_links(tmp_path):
     assert _hook(tmp_path, ask + written).returncode == 0
     elsewhere = ask + bare + CITED
     assert _hook(tmp_path, elsewhere).returncode == 2
+
+
+def test_the_product_s_own_sites_and_one_site_twice_are_no_two_references(tmp_path):
+    """Review of #1736: app. and testnet. of the product counted as two sites; « tradingview.com. » and
+    help.tradervue.com counted apart from their site."""
+    ask = '<p>Tu valides ?</p><div id="oi-checklist"><p data-check="besoin">un fait</p>'
+    end = '<p data-check="limites">un fait</p></div>'
+
+    def page(preuves):
+        return ask + f'<p data-check="preuves">un fait {preuves}</p>' + end
+    own = "https://app.openinterests.trade/x https://testnet.openinterests.trade/y"
+    assert _hook(tmp_path, page(own)).returncode == 2
+    twice = '<a href="https://www.tradingview.com">https://www.tradingview.com</a>. https://help.tradingview.com/z'
+    assert _hook(tmp_path, page(twice)).returncode == 2
+    sub = "https://www.tradervue.com/x, https://help.tradervue.com/y"
+    assert _hook(tmp_path, page(sub)).returncode == 2
+    assert _hook(tmp_path, page("https://help.tradervue.com/y, https://www.tradingview.com/x.")).returncode == 0

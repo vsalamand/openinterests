@@ -87,15 +87,24 @@ class _Box(HTMLParser):
 #: faut faire pour que ce soit inscrit, ancré et automatique ? », then « oui »): the `preuves` line names at least two
 #: references outside this product, each by its link, on two distinct sites
 SOURCES = 2
-OWN = {"claude.ai", "github.com", "localhost", "127.0.0.1"}
-URL = re.compile(r"https?://([^/\s\"'<>)]+)", re.I)
+#: THE PRODUCT'S OWN SITES AND ITS TOOLS, NEVER A REFERENCE (review of #1736: app., testnet. of openinterests.trade
+#: counted as two outside sites)
+OWN = {"openinterests.trade", "claude.ai", "anthropic.com", "github.com", "githubusercontent.com", "localhost",
+       "127.0.0.1"}
+URL = re.compile(r"https?://([^/\s\"'<>)?#]+)", re.I)
+
+
+def _site(host: str) -> str:
+    """A host's site: its last two labels, the port and a trailing punctuation dropped (review of #1736:
+    « tradingview.com. » and help.tradervue.com counted apart from tradingview.com and www.tradervue.com)."""
+    host = host.lower().split(":")[0].rstrip(".,;:!")
+    return ".".join(host.split(".")[-2:])
 
 
 def sources(text: str, hrefs=()) -> set:
     """The distinct outside sites a line cites, by its links and the addresses written in it."""
-    hosts = {m.group(1).lower().split(":")[0] for m in URL.finditer(" ".join([text, *hrefs]))}
-    hosts = {h[4:] if h.startswith("www.") else h for h in hosts}
-    return {h for h in hosts if h not in OWN and not h.endswith(".claude.ai")}
+    sites = {_site(m.group(1)) for m in URL.finditer(" ".join([text, *hrefs]))}
+    return {s for s in sites if s and s not in OWN}
 
 
 def missing(html: str, keys) -> list:
