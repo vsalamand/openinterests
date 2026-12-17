@@ -562,8 +562,10 @@ def test_the_proof_file_is_composed_from_the_receipt_and_the_review_and_the_guar
         deliver.compose_proof(1722, receipt, "relecteur (Opus)")
 
 
-def test_a_pr_without_the_review_s_receipt_or_a_proof_is_refused(capsys):
+def test_a_pr_without_the_review_s_receipt_or_a_proof_is_refused(capsys, tmp_path, monkeypatch):
     deliver = _load("deliver.py")
+    #: NEVER THE MAC'S OWN DELIVERIES (local run of 2026-12-17: red while another session's delivery was pending)
+    monkeypatch.setattr(deliver, "LOGS", tmp_path / "deliveries")
     assert deliver.main(["1722"]) == 2 and "--review" in capsys.readouterr().out
 
 
