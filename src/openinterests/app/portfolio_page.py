@@ -45,7 +45,10 @@ def frame(name: str, body: str, numbers=(), *, book=None) -> str:
         latest = max((x for x in ((book or {}).get("now_ms"), (_s("SPOT") or {}).get("at_ms")) if x is not None), default=None)
         #: WHERE THE MONEY IS (framing 61): a desktop's card beside the positions; a phone's one folded row UNDER them
         #: (Vincent, 2026-11-13: « je préférerais voir les positions »), its platforms in a sheet
-        return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{_s("HEAD")}{body}{balances_row(rows)}</div>'
+        #: « YOUR TRADES » AFTER POSITIONS, ON A PHONE AFTER BALANCES (history report S3, HR-REQ-109): after the phone's
+        #: Balances row, which a desktop hides
+        return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{_s("HEAD")}{body}{balances_row(rows)}'
+                f'{_s("YOURS")}</div>'
                 f'{side_cards(numbers, rows, when, latest)}</div>'
                 + ui.sheet("oistats", "", _s("STATS")) + ui.sheet("oibals", "Balances", balances_list(rows, when, latest)))
     #: THE ACCOUNT'S PAGES ON THE PAGE'S WIDTH (framing 61, N2): Risk and Settings under the tabs, on the grid's edge
@@ -205,7 +208,10 @@ def head_of(root, address, *, now_ms: int, read=None) -> str:
 #: None unread or stale) — none outside a render. CARRIED BY THE RENDER, NEVER BY THE PROCESS (beta Mainnet mandate
 #: rev. 3, §4.1; plan A2, lot L1): a context variable, each thread's own; module globals let one request's render read
 #: another's account.
-_EMPTY = {"HEAD": "", "STATS": "", "SPOT": None, "TRADES": None, "FUNDING": None, "NOW_MS": None, "VALUE": None}
+#: AND THE HISTORY REPORT'S (S3, `your_trades`): Portfolio's « Your trades » block and the Trade journal's filters, none
+#: without the account's record
+_EMPTY = {"HEAD": "", "STATS": "", "SPOT": None, "TRADES": None, "FUNDING": None, "NOW_MS": None, "VALUE": None,
+          "YOURS": "", "FILTERS": ""}
 _SCOPE: ContextVar = ContextVar("oi_portfolio_scope", default=_EMPTY)
 
 
@@ -233,12 +239,37 @@ def given(**values):
         _SCOPE.reset(token)
 
 
+def yours(root, address, *, now_ms: int, due: bool = False, net=None) -> tuple:
+    """`(Portfolio's « Your trades », the journal's filters)` FROM THE ACCOUNT'S HISTORY RECORD (history report S3,
+    `account.insights.record`, `names`): ("", "") for no account named, or no record while no pass is to come (`due`
+    False: the trader's minute render, which starts none) — never a block loading for ever; a record unreadable, none."""
+    from openinterests.account import files as account_files
+    if not address or not account_files.named():
+        return "", ""
+    try:
+        from openinterests.account import insights
+        from openinterests.app import your_trades
+        from openinterests.execution import network
+        net = net or network.current()
+        rec = insights.record(root, net)
+        if rec is None and not due:
+            return "", ""
+        names = insights.names(root, net)
+        return your_trades.block(rec, names, now_ms=now_ms), your_trades.filters_html(rec, names, now_ms=now_ms)
+    except Exception:                                   # noqa: BLE001 — Portfolio served without it, never broken by it
+        import logging
+        logging.getLogger(__name__).exception("history insights not drawn for %s", str(address)[:10])
+        return "", ""
+
+
 @contextmanager
-def scope(root, address, *, now_ms: int, read=None, state=TRADER_STATE):
+def scope(root, address, *, now_ms: int, read=None, state=TRADER_STATE, history: bool = False, net=None):
     """Portfolio, rendered within, carries the head, the Stats and the trades of `root`'s account, read once; none
-    after — in this thread, and in the jobs it starts, only."""
+    after — in this thread, and in the jobs it starts, only. `history`: the account's history pass started by this
+    view on `net` (`pages.account_page`), « Your trades » loading until its record is written."""
     values = dict(_SCOPE.get())
     if root:
+        values["YOURS"], values["FILTERS"] = yours(root, address, now_ms=now_ms, due=history, net=net)
         r = reads(root, address, now_ms=now_ms, read=read, state=state)
         known = _known(r["portfolio"], now_ms)
         from openinterests.app import history_figures
@@ -380,7 +411,9 @@ def journal_body(trades, numbers=()) -> str:
     bar = ('<div class="jbar"><div class="chips" role="group" aria-label="Trades"><button type="button" class="ch on" '
            'data-jf="">All</button><button type="button" class="ch" data-jf="s">Strategies</button></div>'
            '<span class="grow"></span><span class="sec">Newest first</span></div>')
-    return f'<div class="jbook">{bar}{rows}{journal_table(trades, numbers)}{none}</div>' + JOURNAL_FILTER_JS
+    #: THE HISTORY REPORT'S FILTERS (S3, `your_trades.filters_html`): `?f=<id>` keeps a profile's, a month's, a market's
+    #: trades — none without the account's record
+    return f'<div class="jbook">{bar}{rows}{journal_table(trades, numbers)}{none}</div>' + JOURNAL_FILTER_JS + _s("FILTERS")
 
 
 #: THE ⓘ OF A TRADE'S NET (HR-REQ-106; the validated mock-ups, round 12): the Trade journal's « Net », Trade history's

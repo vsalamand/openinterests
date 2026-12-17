@@ -27,6 +27,8 @@ funding, its stop status and its R, both last-30 results (OKR-1), recorded per a
   context (`last.context`: complete, partial — a read failed, its values « not read » — or pending — the budget
   refused a read: no profiles formed from a part, the last ones stay) and its timings. S1's figures are never changed
   by it; a pass whose context is not complete is due again a minute on.
+- S3, for the screens (`app.your_trades`): each trade of the last pass as the record keeps it (`trades`, beside S1's
+  figures), and the user's names of the profiles by their definition (`history-names.json`, `rename`).
 Every read and write is the account's own: the caller names it (`account_files.account`) and gives the reader — the
 relay's budgeted `_info`, in the pages' background share (`relay.Trading.insights_soon`)."""
 from __future__ import annotations
@@ -315,6 +317,73 @@ def record(root, net: str) -> "dict | None":
     return got or None
 
 
+def kept_trades(trades) -> list:
+    """THE TRADES AS THE RECORD KEEPS THEM (S3), oldest first: `{k: context.key, coin, side, closed_ms, net: dollars to
+    the cent, stop: its status, r: to 0.01 for a *stop known* trade, else None}`."""
+    return [{"k": context.key(t), "coin": t["coin"], "side": t["side"], "closed_ms": int(t["closed_ms"]),
+             "net": str(t["net_usd"].quantize(CENTS)), "stop": t.get("stop_status"),
+             "r": str(t["r"].quantize(HUNDREDTHS)) if t.get("stop_status") == STOP_KNOWN and t.get("r") is not None
+             else None}
+            for t in sorted(trades, key=lambda t: t["closed_ms"])]
+
+
+# -- the user's names of the profiles (S3: HR-REQ-59 to HR-REQ-62) -------------------------------------------------
+#: THE ACCOUNT'S NAMES, BY A PROFILE'S DEFINITION — never by its rank or its figures: a name stays while the definition
+#: exists, whatever a pass recomputes (HR-REQ-61) — and how many renames were made (the PRD's instrumentation)
+NAMES_FILE = "history-names.json"
+NAME_MAX = 40
+
+
+def definition(profile: dict) -> str:
+    """A LISTED PROFILE'S DEFINITION KEY: its `(dimension, value)` pairs in the table's order, as JSON."""
+    return json.dumps([list(v) for v in profile["key"]], ensure_ascii=False, separators=(",", ":"))
+
+
+def names(root, net: str) -> dict:
+    """`{definition: the user's name}`, the account's; none yet or unreadable, {}."""
+    got = AH._load(AH.folder(root, net) / NAMES_FILE, {})
+    kept = got.get("names") if isinstance(got, dict) else None
+    return {k: v for k, v in (kept or {}).items() if isinstance(k, str) and isinstance(v, str) and v}
+
+
+def _control(ch: str) -> bool:
+    import unicodedata
+    return unicodedata.category(ch) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp")
+
+
+def rename(root, net: str, key, name) -> dict:
+    """THE USER NAMES A LISTED PROFILE (HR-REQ-59) — or clears its name, `name` empty (HR-REQ-62): `key` a definition
+    listed now under What costs or What pays (`definition`), `name` stripped, at most `NAME_MAX` characters, no control
+    character; else ValueError, nothing written. Returns `{key, name: the name kept or None, renames}`."""
+    rec = record(root, net) or {}
+    listed = {definition(p) for p in ((rec.get("profiles") or {}).get("costs") or [])
+              + ((rec.get("profiles") or {}).get("pays") or [])}
+    if not isinstance(key, str) or key not in listed:
+        raise ValueError("Unknown profile")
+    if not isinstance(name, str):
+        raise ValueError("Not a name")
+    name = name.strip()
+    if len(name) > NAME_MAX:
+        raise ValueError(f"At most {NAME_MAX} characters")
+    if any(_control(c) for c in name):
+        raise ValueError("Not a name")
+    path = AH.folder(root, net) / NAMES_FILE
+    kept = AH._load(path, {})
+    kept = kept if isinstance(kept, dict) else {}
+    got = dict(kept.get("names") or {})
+    if name:
+        got[key] = name
+    else:
+        got.pop(key, None)
+    kept.update(names=got, renames=int(kept.get("renames") or 0) + 1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(kept, ensure_ascii=False, separators=(",", ":")))
+    import os
+    os.replace(tmp, path)                               # written whole, or raised: never « saved » unwritten
+    return {"key": key, "name": name or None, "renames": kept["renames"]}
+
+
 def journal_sha(root, net: str) -> "str | None":
     """The account's `journal.json` as bytes, hashed — None when it has none. Its content, never its mtime: the
     Journal's pass writes it at every view of the account (`orders.journal.reconcile`), changed or not."""
@@ -328,7 +397,8 @@ def journal_sha(root, net: str) -> "str | None":
 def due(root, net: str, now_ms: int) -> bool:
     """A PASS IS DUE (the pages' share kept): no record yet; the last pass not complete, a minute after it (a failed read
     is read again at the next view past its minute, never at every view); the last pass made by an older logic
-    (`VERSION`); its context (S2) not complete, a minute after it; the account's `journal.json` changed since
+    (`VERSION`); a record without its trades kept (S3: `kept_trades`; no baseline superseded); its context (S2) not
+    complete, a minute after it; the account's `journal.json` changed since
     the last pass (a trade reconciled after it); or the fills kept — read on by Portfolio and by the pass — holding a
     fill newer than the last pass's."""
     rec = record(root, net)
@@ -339,6 +409,9 @@ def due(root, net: str, now_ms: int) -> bool:
         return now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS
     if (last.get("results") or {}).get("version") != VERSION:
         return True                                     # made by an older logic: its baseline replaced (`run`)
+    if "trades" not in rec:
+        return True                                     # S3: a record made before its trades were kept, brought up
+
     if (last.get("context") or {}).get("status") != context.COMPLETE \
             and now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS:
         return True                                     # S2: a context read pending or failed, finished a minute on
@@ -433,6 +506,9 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
     shown = _results(trades, r_read, now_ms, fills.get("complete_from_ms"))
     last["results"] = shown
     rec["last"] = last
+    #: EACH TRADE AS THE SCREENS READ IT (S3: Portfolio's « Your trades », the asset tile, the journal's filters), the
+    #: last pass's, written with S1's figures: the tiles never wait on the profiles and never recompute a trade (HR-REQ-117)
+    rec["trades"] = kept_trades(trades)
     if complete:
         rec["latest"] = shown
         if trades:

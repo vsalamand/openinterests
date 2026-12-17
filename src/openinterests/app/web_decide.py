@@ -150,6 +150,8 @@ HOME_OI_PATH = "/api/home/oi"
 HOME_PART_PATH, HOME_MARKETS_PATH = "/api/home/part", "/api/home/markets"
 #: USAGE COUNTED PER ACCOUNT (framing 93-markets-levels, lot 5; `app/usage.py`): the account's own, a visitor refused
 USAGE_PATH = "/api/usage"
+#: A PROFILE NAMED BY THE USER (history report S3, HR-REQ-59): the account's own names file, a visitor refused
+HISTORY_NAME_PATH = "/api/history/name"
 #: THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1): the ticket's own at the tool's three prices, nothing
 #: written
 TOOL_PATH = "/api/asset/tool"
@@ -269,7 +271,7 @@ def _routes() -> dict:
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
            AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH,
-                             WATCHLIST_PATH, USAGE_PATH),
+                             WATCHLIST_PATH, USAGE_PATH, HISTORY_NAME_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
@@ -3202,7 +3204,40 @@ class Desk:
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Positions": 1 if position else 0,
                            "History": len(history)},
                 #: THE ACCOUNT'S WATCHLIST, FOR THE STAR (framing 90, lot 2): read with the view, no request of its own
-                "watchlist": _watchlist(root)}
+                "watchlist": _watchlist(root),
+                #: ITS TRADES ON THIS MARKET, FIRST OF MARKET DATA (history report S3, HR-REQ-95)
+                "mine": self.history_tile(coin)}
+
+    def set_history_name(self, body) -> tuple:
+        """A PROFILE NAMED FROM ITS FILTERED TRADE JOURNAL (history report S3, HR-REQ-59 to HR-REQ-62): `{key: its
+        definition, name}` written to the account's own names file (`insights.rename`), an empty name clearing it; a key
+        not listed, a name over 40 characters or with a control character refused (400), nothing written."""
+        from openinterests.account import insights
+        from openinterests.execution import network
+        b = body if isinstance(body, dict) else {}
+        if not account_files.named():
+            return 401, {"ok": False, "say": "Not signed in."}
+        try:
+            return 200, {"ok": True, **insights.rename(Path(self.service._momentum), network.current(), b.get("key"),
+                                                       b.get("name"))}
+        except ValueError as exc:
+            return 400, {"ok": False, "say": str(exc)}
+        except OSError:
+            return _not_saved()
+
+    def history_tile(self, coin) -> str:
+        """« YOUR <COIN> TRADES » FOR THE ASSET'S VIEW (history report S3, HR-REQ-95): the account's history record's
+        trades on this market (`your_trades.asset_tile`), none for nobody, none unread."""
+        if not account_files.named():
+            return ""
+        try:
+            from openinterests.account import insights
+            from openinterests.app import your_trades
+            from openinterests.execution import network
+            return your_trades.asset_tile(insights.record(Path(self.service._momentum), network.current()), coin)
+        except Exception:                               # noqa: BLE001 — the view served without it
+            log.exception("history tile not drawn for %s", coin)
+            return ""
 
     def count_usage(self, body) -> tuple:
         """ONE USE COUNTED (framing 93-markets-levels, lot 5): a theme opened or a Levels row opened, in the account's
@@ -5210,6 +5245,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_watchlist(body))
             if url.path == USAGE_PATH:
                 return self._send(*desk.count_usage(body))
+            if url.path == HISTORY_NAME_PATH:
+                return self._send(*desk.set_history_name(body))
             if url.path == PLACE_ASSET_PATH:
                 return self._send(200, desk.place(body.get("coin"), body.get("quote")))
             if url.path == APPROVE_ASSET_PATH:
