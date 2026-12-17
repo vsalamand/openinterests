@@ -110,8 +110,11 @@ Cette liste n'a que cet endroit.
 - `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
 <!-- /checklist -->
 
-Le reste (sources, recommandation, écrans, produit servi, revue, testeurs, mots) se fait selon le besoin, sans ligne
-imposée dans l'encadré (circuit allégé, Vincent 2026-12-15).
+Le reste (sources, recommandation, écrans, produit servi, revue, mots) se fait selon le besoin, sans ligne
+imposée dans l'encadré (circuit allégé, Vincent 2026-12-15). Une page d'écrans (maquettes ou captures) porte en plus
+la ligne `data-check="testeurs"` : deux traders simulés et un critique de design neuf, chacun nommé avec 5/5 ; le hook
+refuse aussi ses « · » séparateurs, tirets cadratins, emoji et « unchanged », dans la page et les maquettes publiées
+ou liées avec elle (Vincent, 2026-12-17 : « Ça doit être automatique, ça aussi » ; `docs/EXPERIENCE.md`, §4).
 
 ## 8. Après un déploiement
 
