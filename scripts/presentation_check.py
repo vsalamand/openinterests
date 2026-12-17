@@ -11,7 +11,13 @@ As a hook: a page that asks Vincent a decision, a validation or a ratification i
 on stderr, which Claude reads) unless it carries its box `id="oi-checklist"` with one line `data-check="<key>"` per key of
 the list, each holding text: `besoin`, `preuves`, `limites` since the lighter circuit (Vincent, 2026-12-15), which
 dropped the check of the « revue » line on a page of screens. Any other page passes. The hook never blocks on its own failure: unreadable input, a
-missing file or list, it lets the publication go (exit 0). Python 3.9: the Mac's own `python3` runs it."""
+missing file or list, it lets the publication go (exit 0). Python 3.9: the Mac's own `python3` runs it.
+
+A page of screens (it asks a decision and shows mock-ups or captures) also needs its line `testeurs`, two trader
+personas and a design critic each named at 5/5, and neither it nor the .html mock-ups published (`files`) or linked
+with it carry Vincent's recurring feedback a tool can read: « · » separators, em dashes, emoji, « unchanged »
+(Vincent, 2026-12-17: « à chaque fois, c'est les mêmes retours que je fais. Je suis obligé de le répéter […] changer
+les règles pour que ce soit automatique »; docs/EXPERIENCE.md, « Vincent's recurring feedback »)."""
 from __future__ import annotations
 
 import json
@@ -66,6 +72,8 @@ class _Box(HTMLParser):
         self.depth += 1
         if self.key is not None and tag == "a" and a.get("href"):
             self.links.setdefault(self.key, []).append(a["href"])
+        if self.key is not None:
+            self.lines[self.key] += " "                     # an item of the line ends where the next one starts
         if self.key is None and a.get("data-check"):
             self.key, self.key_depth = a["data-check"], self.depth
             self.lines.setdefault(self.key, "")
@@ -122,17 +130,149 @@ def missing(html: str, keys) -> list:
     return out
 
 
-def judge(html: str, root=ROOT) -> "str | None":
-    """None when the page may go out; else why not, with the list."""
+#: A PAGE OF SCREENS: it asks a decision and shows mock-ups or captures, by an image, a frame or its words
+SHOWS = re.compile(r"<(img|iframe)\b", re.I)
+SCREENS = re.compile(r"(maquette|mock-?up|capture)", re.I)
+
+
+def shows_screens(html: str) -> bool:
+    return bool(SHOWS.search(html) or SCREENS.search(_text(html)))
+
+
+#: THE TESTERS OF A PAGE OF SCREENS, EACH AT 5/5 (Vincent, 2026-12-14, redit 2026-12-16: « il faut itérer jusqu'à avoir
+#: 5 sur 5 »; 2026-12-17: « est-ce que les trader persona ont fait des reviews pour noter 5 sur 5 ? Ça doit être
+#: automatique, ça aussi »): the line `testeurs` names at least two trader personas and a design critic, each by its
+#: score; every score is a name's, and none is below 5/5
+TESTERS, TRADERS = "testeurs", 2
+SCORE = re.compile(r"(\d+(?:[.,]\d+)?)\s*/\s*5(?!\d)")
+CRITIC = re.compile(r"(critique|critic|design)", re.I)
+
+
+def tested(html: str) -> list:
+    """What the page's `testeurs` line lacks; [] when two trader personas and a design critic are each named at 5/5. The
+    name of a score is the text between it and the score before it."""
+    box = _Box()
+    box.feed(html)
+    line = box.lines.get(TESTERS, "")
+    if not SCORE.search(line):
+        return [f"{TESTERS} (two trader personas and a design critic, each named with 5/5)"]
+    out, traders, critics, start = [], 0, 0, 0
+    for m in SCORE.finditer(line):
+        name = re.sub(r"\s+", " ", line[start:m.start()]).strip(" ,;:-–()[]\u00b7")
+        start = m.end()
+        if not re.search(r"[^\W\d_]", name):
+            out.append(f"{TESTERS}: a score without its name ({m.group(0)})")
+        elif float(m.group(1).replace(",", ".")) < 5:
+            out.append(f"{TESTERS}: {name} at {m.group(1)}/5, below 5/5")
+        elif CRITIC.search(name):
+            critics += 1
+        else:
+            traders += 1
+    if traders < TRADERS:
+        out.append(f"{TESTERS}: two trader personas at 5/5 (found {traders})")
+    if not critics:
+        out.append(f"{TESTERS}: a design critic at 5/5")
+    return out
+
+
+#: VINCENT'S RECURRING FEEDBACK THAT A TOOL CAN READ (docs/EXPERIENCE.md, « Vincent's recurring feedback »): on a page
+#: of screens and the mock-ups published or linked with it, their text and their images' alt text
+EMOJI = re.compile(                                     # Unicode's Emoji_Presentation, and any symbol asked as emoji
+    "[\U0001F000-\U0001FAFF\u231A\u231B\u23E9-\u23EC\u23F0\u23F3\u25FD\u25FE\u2614\u2615\u2648-\u2653\u267F\u2693"
+    "\u26A1\u26AA\u26AB\u26BD\u26BE\u26C4\u26C5\u26CE\u26D4\u26EA\u26F2\u26F3\u26F5\u26FA\u26FD\u2705\u270A\u270B"
+    "\u2728\u274C\u274E\u2753-\u2755\u2757\u2795-\u2797\u27B0\u27BF\u2B1B\u2B1C\u2B50\u2B55]|.\uFE0F")
+FEEDBACK = (("« · » as a separator", re.compile("\u00b7")), ("em dash", re.compile("\u2014")), ("emoji", EMOJI),
+            ("« unchanged »", re.compile(r"\bunchanged\b", re.I)))
+
+
+class _Lint(HTMLParser):
+    """`[(line, text)]` a reader sees: the text out of styles, scripts and comments, and the images' alt text. Emoji
+    inside an element `data-emoji-kept` stay, only where Vincent kept them: a Telegram message, the spotting Home's
+    event (2026-12-16: « Laisse les emojis »)."""
+    HIDDEN = {"script", "style", "template"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.seen, self.hidden, self.kept = [], 0, 0
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if a.get("alt"):
+            self.seen.append((self.getpos()[0], a["alt"], self.kept > 0))
+        if tag in _Box.VOID:
+            return
+        self.hidden += tag in self.HIDDEN or bool(self.hidden)
+        self.kept += "data-emoji-kept" in a or bool(self.kept)
+
+    def handle_endtag(self, tag):
+        if tag in _Box.VOID:
+            return
+        self.hidden, self.kept = max(0, self.hidden - 1), max(0, self.kept - 1)
+
+    def handle_data(self, data):
+        if self.hidden:
+            return
+        first = self.getpos()[0]
+        for i, text in enumerate(data.split("\n")):
+            self.seen.append((first + i, text, self.kept > 0))
+
+
+def lint(name: str, text: str) -> list:
+    """`- <file>:<line>: <item> « <text> »` for each of Vincent's recurring remarks found in a page or a mock-up."""
+    seen = _Lint()
+    seen.feed(text)
+    seen.close()
+    out = []
+    for line, said_, kept in seen.seen:
+        for item, rx in FEEDBACK:
+            if rx.search(said_) and not (kept and item == "emoji"):
+                out.append(f"- {name}:{line}: {item} « {said_.strip()[:80]} »")
+    return out
+
+
+def judge(html: str, root=ROOT, name="page.html", siblings=()) -> "str | None":
+    """None when the page may go out; else why not, with the list. A page of screens also needs its testers at 5/5,
+    and neither it nor its mock-ups (`siblings`, `[(name, text)]`) carry Vincent's recurring feedback."""
     if not ASKS.search(_text(html)):
         return None
     keys = [k for k, _ in checklist(root)]
-    lack = missing(html, keys)
-    if not lack:
-        return None
-    return ("Publication refused: this page asks Vincent to decide, and its box « Ce que j'ai vérifié » "
-            f'(id="oi-checklist", one data-check per key) lacks: {", ".join(lack)}.\n'
-            "The skill `qualite`, « Avant de présenter à Vincent — la liste »:\n" + said(root))
+    lack, found = missing(html, keys), []
+    if shows_screens(html):
+        lack += tested(html)
+        found = lint(name, html) + [x for n, t in siblings for x in lint(n, t)]
+    why = []
+    if lack:
+        why.append("Publication refused: this page asks Vincent to decide, and its box « Ce que j'ai vérifié » "
+                   f'(id="oi-checklist", one data-check per key) lacks: {", ".join(lack)}.\n'
+                   "The skill `qualite`, « Avant de présenter à Vincent — la liste »:\n" + said(root))
+    if found:
+        why.append("Publication refused: these screens carry Vincent's recurring feedback (docs/EXPERIENCE.md, "
+                   "« Vincent's recurring feedback »):\n" + "\n".join(found))
+    return "\n".join(why) or None
+
+
+def siblings(inp: dict, page: Path, html: str) -> list:
+    """`[(name, text)]`: the .html files published with the page (its `files`) and those it links beside it."""
+    root = Path(inp["root"]) if inp.get("root") else None
+    if root is not None and not root.is_absolute():
+        root = Path.cwd() / root
+    files, srcs = inp.get("files") or {}, []
+    for v in (files.values() if isinstance(files, dict) else files):
+        if isinstance(v, dict):                             # {from} or {path}; another artifact's file is not here
+            v = None if "artifact" in v else v.get("from") or v.get("path")
+        if isinstance(v, str) and v:
+            srcs.append([Path(v)] if Path(v).is_absolute() else
+                        [b / v for b in (root, Path.cwd(), page.parent) if b is not None])
+    for m in re.finditer(r"""(?:href|src)\s*=\s*["']([^"'#?:]+\.html?)["'#?]""", html, re.I):
+        if not m.group(1).startswith("/"):
+            srcs.append([page.parent / m.group(1)])
+    out, done = [], {page.resolve()}
+    for cands in srcs:
+        p = next((c for c in cands if c.is_file()), None)
+        if p is not None and p.suffix.lower() in (".html", ".htm") and p.resolve() not in done:
+            done.add(p.resolve())
+            out.append((p.name, p.read_text(encoding="utf-8", errors="replace")))
+    return out
 
 
 def hook(stdin) -> int:
@@ -145,7 +285,7 @@ def hook(stdin) -> int:
         html = Path(path).read_text(encoding="utf-8")
         for e in inp.get("edits") or []:
             html = html.replace(e.get("old_str", ""), e.get("new_str", ""), 1)
-        why = judge(html)
+        why = judge(html, name=Path(path).name, siblings=siblings(inp, Path(path), html))
     except Exception:                                       # noqa: BLE001 — the hook never blocks on its own failure
         return 0
     if why:

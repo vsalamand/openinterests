@@ -38,9 +38,9 @@ the design system. Captures: `openinterests-reviews/bmad/ux-audit-2026-12-16/ben
 
 ## 3. Ten checks before Vincent sees a mock-up
 
-A mock-up passes them before it is shown. They are the criteria of the mock-up loop made measurable, not a delivery
-control: no test, CI job or merge guard runs them. A missed threshold is fixed, or justified in one line in the
-presentation; Vincent's judgement is the last word.
+A mock-up passes them before it is shown, after section 4 (Vincent's recurring feedback), read first. They are the
+criteria of the mock-up loop made measurable, not a delivery control: no test, CI job or merge guard runs them. A
+missed threshold is fixed, or justified in one line in the presentation; Vincent's judgement is the last word.
 
 | # | Check | Threshold | How it is run |
 |---|---|---|---|
@@ -66,3 +66,33 @@ Playwright, as in `~/.cache/openinterests/venv312`.
 Where the numbers come from (first screen, 1280 px, foreign windows removed): Coinbase Advanced Markets about 83 words,
 Hyperliquid Portfolio about 97, Hyperliquid Trade about 123; served on 2026-12-16, Home 129 and Markets 174, both 2/5 at
 the five-second test.
+
+## 4. Vincent's recurring feedback
+
+Vincent, 2026-12-17: « à chaque fois, c'est les mêmes retours que je fais. Je suis obligé de le répéter. Est-ce que tu
+peux t'améliorer ou apprendre de ça et changer les règles pour que ce soit automatique », then « est-ce que les trader
+persona ont fait des reviews pour noter 5 sur 5 ? Ça doit être automatique, ça aussi ».
+
+Every agent that designs, mocks up or reviews a screen reads this list before the first mock-up, and the mock-ups pass
+it before he sees them. Rows marked **hook** are refused by the publication hook (`scripts/presentation_check.py`) on
+a page asking him to validate screens, each finding named with its file and line; the others are judged by the design
+critic and the testers, side by side with the reference captures.
+
+| # | Check | His words, date | Run by |
+|---|---|---|---|
+| 1 | Two trader personas and a fresh design critic give 5/5 before he sees anything; the page's box carries `data-check="testeurs"` with each name and its 5/5 | « il faut itérer jusqu'à avoir 5 sur 5 » (2026-12-16); « Ça doit être automatique, ça aussi » (2026-12-17) | **hook** |
+| 2 | Each visible label and behaviour checked against two reference apps, linked in the « preuves » line | « J'ai déjà mis dans les règles de vérifier les standards […] j'ai l'impression que tu le fais jamais » (2026-12-17) | **hook** (two links); critic (the labels, « won » among them, 2026-12-17) |
+| 3 | No « · » used as a separator between values or labels | his remark on the pre-order review mock-ups (2026-12-17) | **hook** |
+| 4 | No em dash anywhere | « le tiret cadratin (—) c'est ça qui doit dégager de partout et ne jamais apparaitre » (2026-12-01) | **hook** |
+| 5 | No emoji in a page; only where he kept them (a Telegram message, the spotting Home's event), marked `data-emoji-kept` | « non pas les emojis c'est nul dans l'UI » (2026-12-16) | **hook** |
+| 6 | No line saying nothing changed (« Ticket unchanged ») | his remark on the pre-order review mock-ups (2026-12-17) | **hook** (« unchanged ») |
+| 7 | Copied from real captures of the reference apps (density, type, colour), not an invented layout | « ça fait très LLM. Est-ce que t'as regardé un peu les standards, les autres apps » (2026-12-17) | critic |
+| 8 | No grey secondary text: only what reads in white stays | « virer tout ce qui est écrit en gris […] garder que ce qui est écrit en blanc » (2026-12-17) | critic |
+| 9 | Little information: a fact shown only when it changes the decision | « ça fait quand même très beaucoup d'infos » (2026-12-17); « Pas trop de texte, trop complexe, pas d'effet PDF » (2026-12-16) | critic, section 3 checks 1 to 3 |
+| 10 | Each market fact says its consequence for the order (against the direction, target hard to reach, invalidation badly placed), never a raw figure alone | « un truc que t'as mal vu qui joue contre le sens du trade […] ta target, elle va être difficile à prendre » (2026-12-17) | testers |
+| 11 | No explanatory sentence in the interface; a risk note goes behind an ⓘ | « je ne veux jamais de petites phrases comme ça. C'est vraiment universel » (2026-11-30) | critic |
+| 12 | Exact figure or nothing: no « ≈ », « ≤ » | « faut arrêter les « inférieurs ou égaux » ou « à peu près égaux » » (2026-11-30) | section 3 check 10 |
+| 13 | Calm colours, colour only where it carries a decision | « éviter d'avoir un sapin de Noël avec toutes les couleurs du monde » (2026-12-14) | critic |
+| 14 | Nothing he should see on a hidden page | « c'est une page cachée dans laquelle je n'irai jamais » (2026-12-16) | section 3 check 8 |
+
+A new remark he repeats joins this table with his words and date, and, when a tool can read it, the hook.
