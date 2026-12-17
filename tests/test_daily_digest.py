@@ -201,10 +201,10 @@ def test_github_unread_is_said_never_an_empty_day(monkeypatch, capsys):
 def test_spotting_s_late_sends_and_drops_on_mainnet_are_said(tmp_path):
     """epic-spotting-notifications, AD-19: the runs read over SSH; a clean day says nothing, an unread machine says so."""
     close = 1_765_897_200_000  # 2026-12-16 15:00 UTC
-    runs = [{"close_ms": close, "sent": 3, "late_sends": [{"coin": "SOL", "kind": "reclaim", "t_ms": close + 13 * 60_000}],
+    runs = [{"close_ms": close, "coins": ["SOL"], "sent": 3, "late_sends": [{"coin": "SOL", "kind": "reclaim", "t_ms": close + 13 * 60_000}],
              "dropped": [{"coin": "ETH", "kind": "break_hold", "reason": "late"}],
              "refused": [{"coin": "BTC", "kind": "funding_flip", "reason": "403"}]},
-            {"close_ms": close + 3_600_000, "sent": 1, "late_sends": [], "dropped": [], "refused": []}]
+            {"close_ms": close + 3_600_000, "coins": ["SOL"], "sent": 1, "late_sends": [], "dropped": [], "refused": []}]
     asked = []
 
     def ssh(cmd, **kw):
@@ -225,4 +225,15 @@ def test_spotting_s_late_sends_and_drops_on_mainnet_are_said(tmp_path):
     assert D.spotting(days, lambda cmd, **kw: Got(json.dumps(bad)), config=tmp_path, now=late_day) == (
         "Spotting on Mainnet (1 runs, 1 sent): ran 1 of 10 hours; 02:00 failed (Unread: x); unread: SOL.")
     assert D.spotting(days, lambda cmd, **kw: Got("", 255), config=tmp_path) == "Spotting on Mainnet: not read (ssh 255)."
+    #: NO LINE READ (the day of its installation, a path wrong) IS SAID AS SUCH, NEVER AS HOURS MISSED; NO MARKET
+    #: WATCHED (no operator on the machine) IS SAID; A LINE OF ANOTHER SHAPE NEVER FAILS IT (adversarial review, 12-17)
+    assert D.spotting(days, lambda cmd, **kw: Got(""), config=tmp_path, now=late_day) == (
+        "Spotting on Mainnet: no run line read.")
+    empty = dict(runs[1], coins=[])
+    assert D.spotting(days, lambda cmd, **kw: Got(json.dumps(empty)), config=tmp_path,
+                      now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc)) == (
+        "Spotting on Mainnet (1 runs, 1 sent): no market watched (no operator, or an empty watchlist).")
+    odd = "\n".join([json.dumps(runs[1]), "7", json.dumps({"late_sends": [{"coin": "X"}], "dropped": ["y"]})])
+    assert D.spotting(days, lambda cmd, **kw: Got(odd), config=tmp_path,
+                      now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc)) == ""
     assert D.spotting(days, config=tmp_path / "absent") == ""

@@ -199,6 +199,12 @@ WantedBy=timers.target
 ENGINE = ("hypotheses", "hypotheses-admin")
 ENGINE_WRITES = f"{DATA}/momentum-breakout"
 ENGINE_HIDDEN = (ETC, f"{DATA}/approval", f"{DATA}/agents", f"{DATA}/paper")
+#: SPOTTING, AS NARROW (adversarial review of its Mainnet rendering, 2026-12-17): it writes the engine's folder (its
+#: events, its run lines, the closed hours) and the spot folder (the markets it wants the Coinbase collector to read),
+#: nothing else; Mainnet's settings and the accounts' registers out of its reach. Its bot's settings reach it by
+#: systemd's `EnvironmentFile=`, read before the sandbox applies.
+SPOTTING = "spotting"
+SPOTTING_WRITES = f"{ENGINE_WRITES} {DATA}/spot"
 
 
 def _sandbox(unit: str) -> list:
@@ -210,6 +216,8 @@ def _sandbox(unit: str) -> list:
     writable, hidden = DATA, TESTNET_PATHS
     if s in ENGINE:
         writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
+    elif s == SPOTTING:
+        writable, hidden = SPOTTING_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
     lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),
              "PrivateTmp=yes", "NoNewPrivileges=yes",

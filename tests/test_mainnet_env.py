@@ -74,8 +74,9 @@ def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_
                                                       "openinterests-mainnet-heartbeat.service",
                                                       "openinterests-mainnet-ssh-keys.service",
                                                       "openinterests-mainnet-hypotheses.service",
-                                                      "openinterests-mainnet-hypotheses-admin.service"):
-            continue                                    # the alert, the heartbeat, the keys, the engine: own sandboxes
+                                                      "openinterests-mainnet-hypotheses-admin.service",
+                                                      "openinterests-mainnet-spotting.service"):
+            continue                    # the alert, the heartbeat, the keys, the engine, spotting: own sandboxes
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -157,6 +158,14 @@ def test_spotting_runs_on_mainnet_with_mainnet_s_bot_root_and_network():
     assert set(re.findall(r"^Environment=.*\bOI_MOMENTUM_DIR=(\S+)", unit, re.M)) == {MAINNET_ROOT}
     assert "OnCalendar=*-*-* *:04:30 UTC" in timer and "Unit=openinterests-mainnet-spotting.service" in timer
     assert "spotting.timer" in _started() and "spotting.service" not in _started()
+    #: AS NARROW AS THE ENGINE'S (adversarial review, 2026-12-17): it writes the engine's folder and the spot folder
+    #: only, Mainnet's settings and the accounts' registers out of its reach; a stop by systemd is no failure
+    assert f"ReadWritePaths={MAINNET_ROOT} /var/lib/openinterests-mainnet/spot" in lines
+    hidden = next(x for x in lines if x.startswith("InaccessiblePaths=")).split("=", 1)[1].split()
+    for path in ("/etc/openinterests-mainnet", "/var/lib/openinterests-mainnet/approval",
+                 "/var/lib/openinterests-mainnet/agents", "/var/lib/openinterests-mainnet/paper"):
+        assert f"-{path}" in hidden, path
+    assert "SuccessExitStatus=143" in lines
 
 
 def test_the_engine_s_admin_listens_on_mainnet_s_own_loopback_port():

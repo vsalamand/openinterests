@@ -174,20 +174,31 @@ def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime 
             continue
     if got.returncode != 0 and not runs:
         return f"Spotting on Mainnet: not read (ssh {got.returncode})."
-    late = [f"{x.get('coin')} {x.get('kind')} {_hhmm(r['close_ms'])} sent {_hhmm(x['t_ms'])}"
-            for r in runs for x in r.get("late_sends") or []]
+    runs = [r for r in runs if isinstance(r, dict) and r.get("close_ms") is not None]
+    if not runs:
+        #: NO LINE READ (no file yet, the day of its installation; its timer never started; a path or rights wrong):
+        #: said as such, never counted as hours without a run
+        return "Spotting on Mainnet: no run line read."
+    late = [f"{x.get('coin')} {x.get('kind')} {_hhmm(r['close_ms'])} sent {_hhmm(x.get('t_ms') or 0)}"
+            for r in runs for x in r.get("late_sends") or [] if isinstance(x, dict)]
     out = [f"{x.get('coin')} {x.get('kind')} {_hhmm(r['close_ms'])} {fate} ({x.get('reason')})"
-           for r in runs for fate in ("dropped", "refused") for x in r.get(fate) or []]
-    #: THE HOURS WITHOUT A RUN (its timer off, the machine down): one run per hour closed since the first day began
+           for r in runs for fate in ("dropped", "refused") for x in r.get(fate) or [] if isinstance(x, dict)]
+    #: THE HOURS WITHOUT A RUN (its timer off, the machine down): one run per hour closed since its first line read,
+    #: so that the day of its installation is not read as hours missed
+    ran = {int(r["close_ms"]) for r in runs}
     start = dt.datetime.combine(min(days), dt.time(), dt.timezone.utc)
-    hours = max(0, int((min(now, start + dt.timedelta(days=len(days))) - start).total_seconds() // 3600))
-    ran = {int(r["close_ms"]) for r in runs if r.get("close_ms") is not None}
+    end = min(now, start + dt.timedelta(days=len(days)))
+    first = max(start.timestamp() * 1000, min(ran))
+    hours = max(0, int((end.timestamp() * 1000 - first) // 3_600_000))
     if len(ran) < hours - 1:
         out.insert(0, f"ran {len(ran)} of {hours} hours")
+    #: NO MARKET WATCHED (no operator named on the machine, a watchlist read empty): every run clean, nothing sent
+    if not any(r.get("coins") for r in runs):
+        out.insert(0, "no market watched (no operator, or an empty watchlist)")
     failed = [f"{_hhmm(r['close_ms'])} failed ({r['failed']})" for r in runs if r.get("failed")]
     if any(r.get("sending") == "not configured" for r in runs):
         failed.insert(0, "sending not configured")
-    unread = sorted({c for r in runs for c in r.get("unread") or []})
+    unread = sorted({str(c) for r in runs for c in r.get("unread") or []})
     out += failed + ([f"unread: {', '.join(unread)}"] if unread else [])
     if not late and not out:
         return ""
@@ -211,7 +222,10 @@ def said(today: "dt.date | None" = None, run=None, ssh=None) -> str:
     except Exception as exc:                                # noqa: BLE001: said, never taken for a green
         red = f"Weekly full proof: not read ({exc})."
     held = quarantine()
-    spot = spotting(days, ssh) if run is None or ssh is not None else ""
+    try:
+        spot = spotting(days, ssh) if run is None or ssh is not None else ""
+    except Exception as exc:                                # noqa: BLE001: a line it cannot read never hides the digest
+        spot = f"Spotting on Mainnet: not read ({type(exc).__name__})."
     return out + ("\n" + red if red else "") + ("\n" + held if held else "") + ("\n" + spot if spot else "")
 
 
