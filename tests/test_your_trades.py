@@ -328,6 +328,19 @@ def test_the_asset_tile_first_of_market_data_its_trades_on_the_market_opening_th
     assert Y.asset_tile(rec, "SOL") == ""
     f = Y.filters(rec, now_ms=NOW)["c-avax"]
     assert f["chip"] == "AVAX · 3" and f["hrefs"] == [f"/asset/avax/?closed={t['closed_ms']}" for t in ts[:3]]
+    #: THE ACCOUNT'S VIEW CARRIES IT (`Desk.history_tile`), the account's own record; nobody named, none
+    desk = SimpleNamespace(service=SimpleNamespace(_momentum=tmp_path))
+    with af.account(A):
+        AH._keep(AH.folder(tmp_path, NET) / I.FILE, rec)
+        import openinterests.execution.network as network
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(network, "current", lambda: NET)
+            assert web_decide.Desk.history_tile(desk, "AVAX") == got
+            assert web_decide.Desk.history_tile(desk, "SOL") == ""
+            #: ANOTHER ACCOUNT NAMED, A'S RECORD ON THE DISK: never A's tile (adversarial review of 76b82639, finding 1)
+            with af.account("0x" + "d4" * 20):
+                assert web_decide.Desk.history_tile(desk, "AVAX") == ""
+    assert web_decide.Desk.history_tile(desk, "AVAX") == ""                    # nobody named: no tile
 
 
 def test_market_data_s_tile_as_a_link_its_output_unchanged_otherwise():

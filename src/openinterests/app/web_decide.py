@@ -3210,7 +3210,9 @@ class Desk:
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Positions": 1 if position else 0,
                            "History": len(history)},
                 #: THE ACCOUNT'S WATCHLIST, FOR THE STAR (framing 90, lot 2): read with the view, no request of its own
-                "watchlist": _watchlist(root)}
+                "watchlist": _watchlist(root),
+                #: ITS TRADES ON THIS MARKET, FIRST OF MARKET DATA (history report S3, HR-REQ-95)
+                "mine": self.history_tile(coin)}
 
     def set_history_name(self, body) -> tuple:
         """A PROFILE NAMED FROM ITS FILTERED TRADE JOURNAL (history report S3, HR-REQ-59 to HR-REQ-62): `{key: its
@@ -3228,6 +3230,21 @@ class Desk:
             return 400, {"ok": False, "say": str(exc)}
         except OSError:
             return _not_saved()
+
+    def history_tile(self, coin) -> str:
+        """« YOUR <COIN> TRADES » FOR THE ASSET'S VIEW (history report S3, HR-REQ-95): the account's history record's
+        trades on this market (`your_trades.asset_tile`), none for nobody, none unread. The view only: the page itself
+        is the common one, kept and served to every session (`_common_asset_page`), never an account's figure in it."""
+        if not account_files.named():
+            return ""
+        try:
+            from openinterests.account import insights
+            from openinterests.app import your_trades
+            from openinterests.execution import network
+            return your_trades.asset_tile(insights.record(Path(self.service._momentum), network.current()), coin)
+        except Exception:                               # noqa: BLE001 — the view served without it
+            log.exception("history tile not drawn for %s", coin)
+            return ""
 
     def count_usage(self, body) -> tuple:
         """ONE USE COUNTED (framing 93-markets-levels, lot 5): a theme opened or a Levels row opened, in the account's
