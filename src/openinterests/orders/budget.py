@@ -42,6 +42,7 @@ import time
 from pathlib import Path
 
 from openinterests.market.candles import BACKGROUND_SHARE, ENTRIES_LINE, PAGES_SHARE, PASS_SHARE  # noqa: F401 — said here
+from openinterests.market.candles import INTERVAL_MS
 
 #: HYPERLIQUID'S MINUTE FOR ONE ADDRESS, and its documented weights (« Rate limits and user limits », read 2026-11-20):
 #: these 2, `userRole` 60, every other info request 20; these add one per 20 items returned, candles one per 60; an
@@ -197,8 +198,25 @@ def weight(body: dict) -> int:
 
 
 def most(body: dict) -> int:
-    """The most an answer to `body` may add (MOST, PER_20): what an entry's read holds until it is answered (`charge`)."""
-    return MOST.get(body.get("type"), 100 if body.get("type") in PER_20 else 0)
+    """The most an answer to `body` may add (MOST, PER_20): what an entry's or a page's read holds until it is answered
+    (`charge`). BOUNDED BY THE REQUEST'S OWN SPAN (history insights S2: a 1 000-bar chunk held at 84, a 24 h funding window
+    at 100, never admitted under the warm share): Hyperliquid answers one candle per bar and one funding row per hour
+    inside [startTime, endTime] — a `candleSnapshot` at most ⌈(bars + 1) / 60⌉, a `fundingHistory` ⌈(hours + 1) / 20⌉;
+    a body without a usable span keeps the cap, and the bound only ever lowers it."""
+    kind = body.get("type")
+    cap = MOST.get(kind, 100 if kind in PER_20 else 0)
+    if kind == "candleSnapshot":
+        req = body.get("req") if isinstance(body.get("req"), dict) else {}
+        step, per = INTERVAL_MS.get(str(req.get("interval"))), 60
+    elif kind == "fundingHistory":
+        req, step, per = body, 3_600_000, 20
+    else:
+        return cap
+    start, end = req.get("startTime"), req.get("endTime")
+    if not step or type(start) is not int or type(end) is not int or end < start:
+        return cap
+    #: THE BAR HOLDING `startTime` SERVED TOO (`market/daily_cache.py`): from an unaligned start, one bar more
+    return min(cap, math.ceil((end // step - start // step + 1) / per))
 
 
 def extra(body: dict, answer) -> int:
@@ -319,8 +337,7 @@ class Budget:
         #: A PAGE'S TOO, IN THE PAGES' SHARE (Codex adversarial review of b4b69db3: a page's fills, their rows counted
         #: outside it, passed it and the entries' line)
         page = not urgent and _LOW.get() is None and _BACK.get()
-        held = [MOST.get(b.get("type"), 100 if b.get("type") in PER_20 else 0)
-                if not urgent and (_LOW.get() is not None or page) else 0 for b in bodies]
+        held = [most(b) if not urgent and (_LOW.get() is not None or page) else 0 for b in bodies]
         at = self.spend(sum(weight(b) for b in bodies) + sum(held), urgent=urgent)
         return [(h, at, "pages" if page else self.who) if h else None for h in held]
 
