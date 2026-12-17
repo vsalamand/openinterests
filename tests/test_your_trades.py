@@ -337,6 +337,9 @@ def test_the_asset_tile_first_of_market_data_its_trades_on_the_market_opening_th
             mp.setattr(network, "current", lambda: NET)
             assert web_decide.Desk.history_tile(desk, "AVAX") == got
             assert web_decide.Desk.history_tile(desk, "SOL") == ""
+            #: ANOTHER ACCOUNT NAMED, A'S RECORD ON THE DISK: never A's tile (adversarial review of 76b82639, finding 1)
+            with af.account("0x" + "d4" * 20):
+                assert web_decide.Desk.history_tile(desk, "AVAX") == ""
     assert web_decide.Desk.history_tile(desk, "AVAX") == ""                    # nobody named: no tile
 
 

@@ -179,7 +179,9 @@ def _sessions(tmp_path, monkeypatch):
 
 
 def _marks_of_a() -> tuple:
-    return (A.lower(), A, profile.short_address(A), "a-only-strategy", "a-only-word", "a-only-name", "7,654.32")
+    #: « Your COINA trades »: the tile A's history record draws on COINA's asset view, its sum never A's marker figure
+    return (A.lower(), A, profile.short_address(A), "a-only-strategy", "a-only-word", "a-only-name", "7,654.32",
+            "Your COINA trades")
 
 
 def _a_s_history() -> dict:
