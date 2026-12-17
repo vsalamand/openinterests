@@ -152,6 +152,9 @@ HOME_PART_PATH, HOME_MARKETS_PATH = "/api/home/part", "/api/home/markets"
 USAGE_PATH = "/api/usage"
 #: A PROFILE NAMED BY THE USER (history report S3, HR-REQ-59): the account's own names file, a visitor refused
 HISTORY_NAME_PATH = "/api/history/name"
+#: THE GREEN DOT ON « PORTFOLIO » (history report S5, HR-REQ-100 to HR-REQ-104): read by every page with the bars (GET),
+#: cleared by the Portfolio tab and « Last month » (POST) — the account's own, a visitor refused
+HISTORY_DOT_PATH = "/api/history/dot"
 #: THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1): the ticket's own at the tool's three prices, nothing
 #: written
 TOOL_PATH = "/api/asset/tool"
@@ -259,7 +262,7 @@ def _routes() -> dict:
     #: AN ASSET'S PAGE IS THE MARKET'S, FOR ANYONE (plan A3, lot 3): its account's part the view's (`ASSET_VIEW_PATH`)
     get = {**dict.fromkeys((ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET, ASSET_VIEW_PATH: OWN,
            **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PART_PATH, WATCHLIST_PATH), OWN),
-           HOME_PART_PATH: OWN, HOME_MARKETS_PATH: MARKET,
+           HOME_PART_PATH: OWN, HOME_MARKETS_PATH: MARKET, HISTORY_DOT_PATH: OWN,
            #: AN ASSET'S MARKETS COLUMN, A VISITOR'S TOO (Vincent, 2026-11-20: « il n'y a pas de markets dans la colonne
            #: de gauche de l'actif » — nobody's page asked it and was refused, 401): at the product's setting for nobody
            PANE_PATH: MARKET, SERIES_PATH: MARKET, HOME_OI_PATH: MARKET,
@@ -271,7 +274,7 @@ def _routes() -> dict:
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
            AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH,
-                             WATCHLIST_PATH, USAGE_PATH, HISTORY_NAME_PATH),
+                             WATCHLIST_PATH, USAGE_PATH, HISTORY_NAME_PATH, HISTORY_DOT_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
@@ -3231,6 +3234,31 @@ class Desk:
         except OSError:
             return _not_saved()
 
+    def history_dot(self, body=None) -> tuple:
+        """THE GREEN DOT ON « PORTFOLIO » AND BESIDE « LAST MONTH » (history report S5, HR-REQ-100 to HR-REQ-104,
+        HR-REQ-112): `{portfolio, month}` decided from the account's history record at this read (`usage.dot`), each
+        dot raised and cleared counted in its usage. GET (`body` None) reads; POST `{seen: "portfolio" | "month"}`
+        clears that dot — anything else refused (400), nothing written; no account named, 401; not written, 503."""
+        from openinterests.account import insights
+        from openinterests.app import usage
+        from openinterests.execution import network
+        if not account_files.named():
+            return 401, {"ok": False, "say": "Not signed in."}
+        seen = None
+        if body is not None:
+            seen = body.get("seen") if isinstance(body, dict) else None
+            if not isinstance(seen, str) or seen not in usage.SEEN:
+                return 400, {"ok": False, "say": "unknown event"}
+        root = Path(self.service._momentum)
+        try:
+            return 200, {"ok": True, **usage.dot(root, insights.record(root, network.current()),
+                                                 now_ms=int(self.clock() * 1000), seen=seen)}
+        except OSError:
+            return _not_saved()
+        except Exception:                               # noqa: BLE001 — a record that does not read: no dot, said
+            log.exception("history dot not read")
+            return 200, {"ok": True, "portfolio": False, "month": False}
+
     def history_tile(self, coin) -> str:
         """« YOUR <COIN> TRADES » FOR THE ASSET'S VIEW (history report S3, HR-REQ-95): the account's history record's
         trades on this market (`your_trades.asset_tile`), none for nobody, none unread. The view only: the page itself
@@ -5092,6 +5120,9 @@ def _handler(desk: Desk):
             if url.path == COLUMNS_PATH:
                 from openinterests.app import columns
                 return self._send(200, {"ok": True, **columns.load(desk.service._momentum)})
+            #: THE GREEN DOT ON « PORTFOLIO » (history report S5): the account's own, a visitor refused (401)
+            if url.path == HISTORY_DOT_PATH:
+                return self._send(*desk.history_dot())
             #: THE ACCOUNT'S WATCHLIST, FOR THE HOME (framing 90, lots 2 and 4): its own, a visitor refused (401)
             if url.path == WATCHLIST_PATH:
                 return self._send(200, {"ok": True, **_watchlist(Path(desk.service._momentum))})
@@ -5254,6 +5285,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.count_usage(body))
             if url.path == HISTORY_NAME_PATH:
                 return self._send(*desk.set_history_name(body))
+            if url.path == HISTORY_DOT_PATH:
+                return self._send(*desk.history_dot(body if isinstance(body, dict) else {}))
             if url.path == PLACE_ASSET_PATH:
                 return self._send(200, desk.place(body.get("coin"), body.get("quote")))
             if url.path == APPROVE_ASSET_PATH:

@@ -107,8 +107,11 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: page's script, `price_window.SCRIPT`) — the strategy editor's, never a price sent; and the market banner
     #: (framing 93, lot 4): the minute's market file (`search.json`, its key `tape`), its first prices then followed
     #: live from Hyperliquid (`oiLive`) — a list of markets, never a price kept; and usage counted (framing 93, lot 5):
-    #: a theme or a Levels row opened, sent to the account's own file — nothing read back, never a price
-    assert "allMids" in script and script.count("fetch(") == 14 and "fetch(location.href" in script
+    #: a theme or a Levels row opened, sent to the account's own file — nothing read back, never a price; and the green
+    #: dot on « Portfolio » (history report S5, `ui.DOT_JS`): the account's own dot read, and its clears sent — never a
+    #: price
+    assert "allMids" in script and script.count("fetch(") == 16 and "fetch(location.href" in script
+    assert ui.DOT_JS in script
     assert 'fetch("/api/strategies/assisted",{method:"POST"' in script
     assert 'fetch("/api/asset/prepare",{method:"POST"' in script
     assert ('window.oiOwnRead("/api/orders/nostop"+(fresh?"?fresh=1":""),{cache:"no-store"})' in script

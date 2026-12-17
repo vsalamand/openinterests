@@ -61,6 +61,8 @@ DESK = {
                                   W.COLUMNS_PATH, W.SCOPE_PATH, W.WATCHLIST_PATH, W.USAGE_PATH)},
     #: A PROFILE NAMED BY THE USER, THE ACCOUNT'S OWN NAMES FILE (history report S3, HR-REQ-59)
     (POST, W.HISTORY_NAME_PATH): R.OWN,
+    #: THE GREEN DOT ON « PORTFOLIO », THE ACCOUNT'S OWN STATE AND COUNTS (history report S5, HR-REQ-100 to HR-REQ-104)
+    (GET, W.HISTORY_DOT_PATH): R.OWN, (POST, W.HISTORY_DOT_PATH): R.OWN,
     **{(POST, p): R.TRADER for p in (W.PLACE_ASSET_PATH, W.APPROVE_ASSET_PATH, W.CANCEL_ASSET_PATH,
                                      W.MODIFY_PREVIEW_PATH, W.MODIFY_ORDER_PATH, W.MODIFY_STATUS_PATH,
                                      W.MOVE_STATUS_PATH)},
@@ -187,10 +189,12 @@ def _marks_of_a() -> tuple:
 def _a_s_history() -> dict:
     """A's history record (history report S3): COINA's trades, one of them A's marker figure, its profiles listed."""
     from tests.test_your_trades import ms, record, trade
-    return record([trade("COINA", "Long", ms(2026, 12, 1), "-7654.32"),
-                   trade("COINA", "Long", ms(2026, 12, 2), "-20.00", hold="Held 1–4h"),
-                   trade("COINA", "Short", ms(2026, 12, 3), "30.00", hold="Held 1–4h"),
-                   trade("COINA", "Short", ms(2026, 12, 4), "40.00")])
+    rec = record([trade("COINA", "Long", ms(2026, 12, 1), "-7654.32"),
+                  trade("COINA", "Long", ms(2026, 12, 2), "-20.00", hold="Held 1–4h"),
+                  trade("COINA", "Short", ms(2026, 12, 3), "30.00", hold="Held 1–4h"),
+                  trade("COINA", "Short", ms(2026, 12, 4), "40.00")])
+    #: ITS FIRST COMPLETE READ (history report S5): A's dot raised — and its state written — on A's read alone
+    return dict(rec, baseline={"at_ms": ms(2026, 12, 5)})
 
 
 def _a_s_profile_key() -> str:
@@ -258,6 +262,8 @@ def _desk_body(s, path):
         return _signed(s.port, s.tn.sc.service.web.signin, B)
     if path == W.HISTORY_NAME_PATH:                     # a profile listed in A's record: a misplaced write changes A's
         return {"key": _a_s_profile_key(), "name": "b-name"}
+    if path == W.HISTORY_DOT_PATH:                      # A's record read for B would raise and write A's dot
+        return {"seen": "portfolio"}
     return {"plan": s.pid, "coin": "COINA", "amount": "777", "mode": "usd", "value": "5", "key": "stop",
             "request": "r", "quote": "q", "changes": {}, "columns": [], "base": "COINA",
             #: B's session was signed on 421614 (`_sessions`): its resume names that chain
