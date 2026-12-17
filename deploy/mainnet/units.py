@@ -73,6 +73,11 @@ RENDERED = {
     "openinterests-spotting.service": "spotting: the universal events on the operator's watchlist, to the operator's "
                                       "chat, after each 1h close",
     "openinterests-spotting.timer": "four and a half minutes after each 1h close",
+    #: SPOTTING'S DAY COUNTERS (epic-spotting-notifications, S3, « Quiet at the limits »): the followed account's day
+    #: loss and trades, read when a limit is set, and the quiet notice once a day — the same reads, folder and bot
+    "openinterests-spotting-counters.service": "spotting's day counters: the followed account's day loss and trades "
+                                               "when a limit is set, the quiet notice once a day",
+    "openinterests-spotting-counters.timer": "every five minutes",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
@@ -207,6 +212,8 @@ ENGINE_HIDDEN = (ETC, f"{DATA}/approval", f"{DATA}/agents", f"{DATA}/paper")
 #: nothing else; Mainnet's settings and the accounts' registers out of its reach. Its bot's settings reach it by
 #: systemd's `EnvironmentFile=`, read before the sandbox applies.
 SPOTTING = "spotting"
+#: ITS DAY COUNTERS (S3), AS NARROW: the accounts' folders under the engine's (their counters, their log), nothing else
+SPOTTING_UNITS = (SPOTTING, "spotting-counters")
 SPOTTING_WRITES = f"{ENGINE_WRITES} {DATA}/spot"
 #: THE ACCOUNT IT FOLLOWS, ITS OWN SETTING (Vincent, 2026-12-17: Mainnet's operator for spotting is « celui de
 #: Testnet »): the address deploy/session/operator.json names, given to spotting alone — never an `operator.json` on
@@ -230,7 +237,7 @@ def _sandbox(unit: str) -> list:
     writable, hidden = DATA, TESTNET_PATHS
     if s in ENGINE:
         writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
-    elif s == SPOTTING:
+    elif s in SPOTTING_UNITS:
         writable, hidden = SPOTTING_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
     lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),
@@ -239,7 +246,7 @@ def _sandbox(unit: str) -> list:
              f"OI_ALERT_STATE={DATA}/alerts OI_SPOT_DIR={DATA}/spot"]
     if s in SESSION_UNITS:
         lines += [f"EnvironmentFile={SETTINGS}", f"EnvironmentFile=-{TRADING}"]
-    if s == SPOTTING:
+    if s in SPOTTING_UNITS:
         lines.append(f"Environment=OI_SPOTTING_OPERATOR={_spotting_operator()}")
     if s in PERMANENT:
         lines.append("OOMScoreAdjust=-200")

@@ -110,8 +110,8 @@ def test_a_data_file_of_src_is_selected_as_the_module_that_reads_it(data, reader
 #: signer's `index.html` (52) is tied by its name between quotes, which many tracked files bear: never narrowed here, a
 #: test reaching `LANDING / "index.html"` names it no other way
 #: 63 WITH SPOTTING'S THREE (epic-spotting-notifications, S1): its texts and readings are the asset page's, which reaches
-#: the orders' package
-DATA_FILES = [("src/openinterests/orders/plan.schema.json", 64), ("src/openinterests/market/binance_usdm.json", 40)]
+#: the orders' package; 65 WITH ITS DAY COUNTERS' SCREENS (S3: Risk's limits, the banner)
+DATA_FILES = [("src/openinterests/orders/plan.schema.json", 65), ("src/openinterests/market/binance_usdm.json", 40)]
 
 
 @pytest.mark.parametrize("path,most", DATA_FILES)
@@ -401,7 +401,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 90), (DELIVER, 8)])
+                                       ("src/openinterests/app/asset_page.py", 92), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
@@ -411,7 +411,8 @@ def test_the_local_selection_stays_targeted(path, most):
     in its body: `tests/test_design_system.py` among them); 90 and 7 since the lighter circuit (2026-12-15): the dedicated
     test of each module of `src/` reaching it (`ci_select.Graph.upstream_tests`, six for `asset_page.py`), and the
     session's delivery line naming `deliver.py` (`tests/test_session_rules.py`); 8 since it is a guardrail
-    (`tests/test_pr_says.py` names it)."""
+    (`tests/test_pr_says.py` names it). `asset_page.py`: 92 with spotting's day counters (S3), whose screens' and quiet
+    tests reach it through Risk and the asset page's banner."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 

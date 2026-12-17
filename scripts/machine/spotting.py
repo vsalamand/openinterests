@@ -112,9 +112,19 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
     send = None
     base = environ.get("OI_PUBLIC_ORIGIN") or ORIGINS.get(net, "")
     token = environ.get(sd.TOKEN_ENV)
+    counters = None
     if net == "mainnet" and token and base:
-        def send(folder, chat, close_ms, lines):
-            return sd.deliver(folder, chat, close_ms, lines, token=token, base=base, now=now, call=call, sleep=sleep)
+        def send(folder, chat, close_ms, lines, gate=None):
+            return sd.deliver(folder, chat, close_ms, lines, token=token, base=base, now=now, call=call, sleep=sleep,
+                              gate=gate)
+        #: S3: THE DAY COUNTERS READ BEFORE A CLOSE'S MESSAGE, AS « spotting-counters » (AD-9, AD-12)
+        from openinterests.spotting import counters as ct
+        info, mark_00, _measures = ct.hyperliquid(root, net, clock=clock, sleep=sleep)
+
+        def counters(address, folder):
+            return ct.read(folder, address, now_ms=now(), info=info, mark_00=mark_00)
+    from openinterests.spotting import limits as lm
+    lm.note_followed(root, sd.operator(root, environ, net))
     return sr.Inputs(
         watchlist=watchlist, operator=lambda: sd.operator(root, environ, net),
         accounts=lambda: [p.name for p in account_files.accounts_with_data(root, net)],
@@ -122,7 +132,8 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         coinbase=lambda coin: bool(spot_dir and product(coin)), coinbase_done=coinbase_done,
         want=lambda coin: series.want(root, coin, now_ms=now()), watched=watched, measures=measures,
         now=now, sleep=sleep, send=send, chat=lambda address: sd.chat_of(root, address, environ, net),
-        account_dir=lambda address: account_files.account_root(root, address, net), floor=readings.spot_floor()), base
+        account_dir=lambda address: account_files.account_root(root, address, net), floor=readings.spot_floor(),
+        counters=counters), base
 
 
 def replay(root, net: str, day: str, coin=None) -> int:

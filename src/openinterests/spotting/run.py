@@ -8,8 +8,10 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
+from openinterests.spotting import counters as ct
 from openinterests.spotting import detect as dt
 from openinterests.spotting import facts as sf
+from openinterests.spotting import quiet as qt
 from openinterests.spotting import send as sd
 from openinterests.spotting import store
 
@@ -53,6 +55,9 @@ class Inputs:
     chat: object = lambda address: None            # the chat resolver (`send.chat_of`)
     account_dir: object = None                     # (address) -> its folder
     floor: object = None                           # the spot floor ($1M)
+    #: S3: ONE FRESH READ OF AN ACCOUNT'S DAY COUNTERS, `(address, folder) -> line`, before its message of a close when
+    #: a limit applies (AD-9, SP-REQ-61); None: no read (Testnet sends nothing)
+    counters: object = None
     notes: list = field(default_factory=list)
 
 
@@ -212,7 +217,18 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
                      for e in by_close[c] if e["coin"] in mine]
             if not lines:
                 continue
-            for log in x.send(folder, chat, c, sd.ordered(lines)):
+            #: QUIET AT THE LIMITS (S3, AD-9): with a limit, the counters read once before the close's message, then
+            #: each message judged on the day's reads — quiet or held, never sent
+            gate = None
+            if folder is not None and qt.watched(folder, x.now()):
+                #: A READ ONLY FOR A CLOSE WITH A LINE STILL TO SEND (review of S3, finding 4): the closes of the last
+                #: 24 hours already decided ask nothing of Hyperliquid
+                due = any(not store.fates(folder, y["event"]["id"], c) for y in lines)
+                if x.counters is not None and due:
+                    with ct.reading(folder):
+                        x.counters(address, folder)
+                gate = (lambda f=folder: qt.gate(f, x.now()))
+            for log in x.send(folder, chat, c, sd.ordered(lines), gate=gate):
                 if log["fate"] == sd.SENT:
                     line["sent"] += 1
                     if log["t_ms"] - c > LATE_SEND_MS:
@@ -221,6 +237,8 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
                     line["dropped"].append({"coin": log["coin"], "kind": log["kind"], "reason": log["reason"]})
                 elif log["fate"] == sd.REFUSED:
                     line["refused"].append({"coin": log["coin"], "kind": log["kind"], "reason": log["reason"]})
+                elif log["fate"] == qt.QUIETED:
+                    line["quieted"] = line.get("quieted", 0) + 1
 
 
 def replay(root, coin: str, *, candles: list, daily: list, funding: dict, first_ms: int, last_ms: int) -> list:
