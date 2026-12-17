@@ -286,8 +286,12 @@ def test_the_asset_tile_first_of_market_data_opening_the_journal_on_the_market_n
                 p.click('.btabs [data-tab="Market data"]')
             tile.wait_for(state="visible", timeout=5000)
             p.screenshot(path=str(shots(tmp_path) / f"asset-your-trades-{width}.png"), full_page=False)
-            p.goto(srv.url("btc"))
-            p.wait_for_timeout(1500)
+            #: BTC: the view answered and drawn, saying none (review of 76b82639: never a count read before the view)
+            with p.expect_response(lambda r: "/api/asset/view" in r.url and r.status == 200
+                                   and "mine" in (r.json() or {}), timeout=15000) as got:
+                p.goto(srv.url("btc"))
+            assert got.value.json()["mine"] == ""
+            p.wait_for_timeout(300)
             assert p.locator('.mdin .mdc[data-t="mine"]').count() == 0
             p.close()
         b.close()
