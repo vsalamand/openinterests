@@ -160,6 +160,9 @@ def test_a_reader_below_5_passes_only_when_the_three_share_no_blocking_point(tmp
         assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr, said
     scoped = common.replace("blocages communs aux trois : aucun", "blocages communs aux trois sur la Home : aucun")
     assert _hook(tmp_path, _screens(scoped)).returncode == 2
+    for before in ("nouveaux ", "sur la Home, ", "hors le mot wall, ", "page d'actif : le stop illisible ; sur la Home, "):
+        r = _hook(tmp_path, _screens(common.replace("blocages communs", before + "blocages communs")))
+        assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr, before
     one_trader = common.replace("Marc 4/5, ", "")
     r = _hook(tmp_path, _screens(one_trader))
     assert r.returncode == 2 and "found 1" in r.stderr

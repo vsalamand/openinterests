@@ -149,9 +149,10 @@ def shows_screens(html: str) -> bool:
 #: (Vincent, 2026-12-17, « oui j'accepte »: the 5/5 measured on the blocking points the three readers share, a wish of
 #: one reader going to the product manager)
 TESTERS, TRADERS = "testeurs", 2
-#: THE EXACT MENTION, ENDING THE LINE AND ALONE OF ITS KIND (adversarial review of #1751: « aucun nouveau, reste le mot
-#: wall », « sur la Home : aucun ; sur la page d'actif : … », « aucun, soit 5/5 » released nothing then)
-NONE_SHARED = re.compile(r"[;,]?\s*blocages communs aux trois\s*:\s*aucun\s*\.?\s*$", re.I)
+#: THE EXACT MENTION, RIGHT AFTER THE LAST SCORE AND ENDING THE LINE, ALONE OF ITS KIND (adversarial reviews of
+#: #1751: « aucun nouveau, reste le mot wall », « sur la Home : aucun ; sur la page d'actif : … », « aucun, soit
+#: 5/5 », « nouveaux blocages communs aux trois : aucun » released nothing then)
+NONE_SHARED = re.compile(r"(?<=/5)\s*[;,]\s*blocages communs aux trois\s*:\s*aucun\s*\.?\s*$", re.I)
 SCORE = re.compile(r"(\d+(?:[.,]\d+)?)\s*/\s*5(?!\d)")
 CRITIC = re.compile(r"(critique|critic|design)", re.I)
 
