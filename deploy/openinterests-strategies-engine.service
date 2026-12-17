@@ -33,6 +33,8 @@ ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-noti
 # had lost their chart): the pictures' own unit, bounded in memory, one picture at a time
 ExecStartPost=/bin/systemctl start --no-block openinterests-momentum-charts.service
 TimeoutStartSec=900
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 Restart=on-failure
 RestartSec=120
 RestartMode=direct

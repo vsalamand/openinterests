@@ -19,4 +19,6 @@ ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machi
 # while a signed asset page is open, measured 295 s on the wall clock (local run), 254 s simulated with an entry at the
 # head of the queue mid-run; 65 s at rest. Past the timer's 5 minutes the next run is skipped, never doubled (oneshot)
 TimeoutStartSec=360
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 MemoryMax=150M

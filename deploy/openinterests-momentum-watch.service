@@ -18,4 +18,6 @@ Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 EnvironmentFile=/etc/openinterests/approval.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_trader_watch.py
 TimeoutStartSec=50
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 MemoryMax=100M

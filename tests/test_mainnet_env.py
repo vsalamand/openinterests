@@ -165,7 +165,7 @@ def test_spotting_runs_on_mainnet_with_mainnet_s_bot_root_and_network():
     for path in ("/etc/openinterests-mainnet", "/var/lib/openinterests-mainnet/approval",
                  "/var/lib/openinterests-mainnet/agents", "/var/lib/openinterests-mainnet/paper"):
         assert f"-{path}" in hidden, path
-    assert "SuccessExitStatus=143" in lines
+    assert "SuccessExitStatus=143 SIGTERM" in lines
     #: THE ACCOUNT IT FOLLOWS, TESTNET'S OPERATOR (Vincent, 2026-12-17), GIVEN TO SPOTTING ALONE: no other unit names it
     address = json.loads((ROOT / "deploy" / "session" / "operator.json").read_text())["address"].lower()
     assert f"Environment=OI_SPOTTING_OPERATOR={address}" in lines
@@ -2066,6 +2066,25 @@ def test_a_switch_stops_renames_reloads_starts_then_checks_to_the_new_release_an
     _served_as_checked(box, SHA)
 
 
+def test_a_switch_sets_each_permanent_service_s_start_count_back_before_starting_it_forward_and_back(box):
+    """Incident of 2026-12-17, 13:17 UTC: the swap's restarts and the switch's starts counted against the approval
+    service's start limit (3 in 600 s), and the way back to the release kept was refused for the count. Each start a
+    switch makes is its own gesture: `reset-failed` before it (systemctl(1): « use this command to make it startable
+    again »), forward and on the way back."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
+    assert done.returncode == 1, done.stdout + done.stderr
+    calls = box.calls()
+    for u in PERM:
+        unit = f"openinterests-mainnet-{u}.service"
+        starts = [i for i, c in enumerate(calls) if c == f"systemctl enable --now {unit}"]
+        assert len(starts) == 2, (u, calls)                                    # forward, then back
+        for at in starts:
+            stop = max(i for i, c in enumerate(calls[:at]) if c == f"systemctl stop {unit}")
+            assert f"systemctl reset-failed {unit}" in calls[stop + 1:at], (u, calls[stop:at + 1])
+
+
 @pytest.mark.parametrize("busy", ["activating", "deactivating", "active"])
 def test_a_job_of_the_served_release_still_running_is_stopped_before_any_gesture_of_the_new_one(box, busy):
     """Dossier 80, constat 4, and the machine read on 2026-11-30 (a facts pass from :50 to :43 the next hour, a capture
@@ -2227,8 +2246,9 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 48                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
-#: spotting's service and timer installed (epic-spotting-notifications, S1)
+GESTURES = 51                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+#: spotting's service and timer installed (epic-spotting-notifications, S1), then 51 with each permanent service's start
+#: count set back before its start (incident of 2026-12-17, 13:17 UTC)
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):

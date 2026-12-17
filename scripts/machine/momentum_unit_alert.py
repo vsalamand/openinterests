@@ -40,6 +40,33 @@ ATTEMPTS = 3
 _ERROR = re.compile(r"(Error|Exception|Refused|refused|Failed|failed)\b")
 #: A UNIT IS SAID AT MOST ONCE PER HOUR (a timer every minute would otherwise say it sixty times)
 QUIET_S = 3600
+#: A JOB'S ONE FAILURE IS RECORDED, SAID WHEN IT FAILS AGAIN WITHIN TWO HOURS (Vincent, 2026-12-17: « n'envoie plus les
+#: messages inutiles sur mon bot »; seven days of Mainnet's bot: a paper run and a spot trades' pass that failed once and
+#: passed at their next run, four messages). A oneshot job without a retry of its own: a broken one fails again at its
+#: next run (each minute to each hour), then it is said. A service, or a job out of its own retries, is said at once.
+AGAIN_S = 2 * 3600
+
+
+def said_at_its_second_failure(info: dict) -> bool:
+    """A oneshot job that systemd does not retry: its first failure waits for a second."""
+    return info.get("Type") == "oneshot" and (info.get("Restart") or "no") == "no"
+
+
+def failed_before(state, unit: str, now: float) -> bool:
+    """True when the register holds an earlier failure of this unit within AGAIN_S. Unread: True — said, as before."""
+    try:
+        rows = (Path(state) / "incidents.jsonl").read_text().splitlines()
+    except OSError:
+        return True
+    at = int(now * 1000)
+    for line in rows:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if row.get("unit") == unit and 0 < at - int(row.get("at_ms") or 0) <= AGAIN_S * 1000:
+            return True
+    return False
 
 
 def said_lately(state, unit: str, now: float) -> bool:
@@ -87,7 +114,7 @@ def deployment_network(environ) -> "str | None":
 
 def systemd_show(unit: str) -> dict:
     out = subprocess.run(["systemctl", "show", unit, "--timestamp=unix", "-p", "Result",
-                          "-p", "ExecMainStartTimestamp", "-p", "Description"],
+                          "-p", "ExecMainStartTimestamp", "-p", "Description", "-p", "Type", "-p", "Restart"],
                          capture_output=True, text=True, timeout=20).stdout
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
@@ -196,6 +223,9 @@ def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail, cl
     missing = [n for n in ("OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT") if not environ.get(n)]
     if missing:
         print(f"alert not sent: missing {missing}", file=sys.stderr)
+        return 0
+    if said_at_its_second_failure(info) and not failed_before(state, unit, now):
+        print(f"{unit}: its first failure within {AGAIN_S // 3600} h, recorded; said if it fails again", flush=True)
         return 0
     if said_lately(environ.get("OI_ALERT_STATE"), unit, now):
         print(f"{unit} already said within the hour: nothing sent", flush=True)

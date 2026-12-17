@@ -21,13 +21,27 @@ OLD, NEW = "a" * 40, "b" * 40
 UNITS = ("openinterests-mainnet-approval.service", "openinterests-mainnet-strategy-editor.service",
          "openinterests-mainnet-dashboard.service", "openinterests-mainnet-signer.service")
 
+#: THE UNITS' START LIMITS AS DEPLOYED (deploy/openinterests-*.service: StartLimitIntervalSec=600): the approval
+#: service's burst is 3, the others' 5. systemd counts every start, a manual one or a restart included, and refuses
+#: the one past the burst (`start-limit-hit`, the unit then failed); `reset-failed` sets the count back to zero
+#: (https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#StartLimitIntervalSec=interval)
+PERMANENT = UNITS[:3]
+
 STUBS = {
-    # each call logged; a unit named in $FAKE/inactive is not active — and, as systemd's own, `is-active a b c` exits 0
-    # when AT LEAST ONE of them is active (man systemctl, is-active)
+    # each call logged; a unit named in $FAKE/inactive or $FAKE/limited is not active — and, as systemd's own,
+    # `is-active a b c` exits 0 when AT LEAST ONE of them is active (man systemctl, is-active); every start and restart
+    # counted per unit in $FAKE/starts.<unit>, refused past its burst (no interval: the swaps of a test run in seconds)
     "systemctl": 'echo "$*" >> "$FAKE/systemctl.log"\n'
                  'if [ "$1" = start ] && [ -e "$FAKE/signer-fails" ]; then exit 1; fi\n'
+                 'if [ "$1" = reset-failed ]; then shift; for u in "$@"; do rm -f "$FAKE/starts.$u"; done; exit 0; fi\n'
+                 'if [ "$1" = start ] || [ "$1" = restart ]; then shift; rc=0\n'
+                 '  for u in "$@"; do n=$(( $(cat "$FAKE/starts.$u" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAKE/starts.$u"\n'
+                 '    burst=5; [ "$u" = openinterests-mainnet-approval.service ] && burst=3\n'
+                 '    if [ "$n" -gt "$burst" ]; then echo "$u" >> "$FAKE/limited"; rc=1\n'
+                 '    else grep -vx -- "$u" "$FAKE/limited" > "$FAKE/limited.next" 2>/dev/null; mv -f "$FAKE/limited.next" "$FAKE/limited"; fi\n'
+                 '  done; exit "$rc"; fi\n'
                  'if [ "$1" = is-active ]; then shift; [ "$1" = --quiet ] && shift\n'
-                 '  for u in "$@"; do grep -qx -- "$u" "$FAKE/inactive" 2>/dev/null || exit 0; done; exit 3; fi\n'
+                 '  for u in "$@"; do grep -qx -- "$u" "$FAKE/inactive" "$FAKE/limited" 2>/dev/null || exit 0; done; exit 3; fi\n'
                  'exit 0',
     "curl": "exit 0", "chown": "exit 0", "sleep": "exit 0",
     "install": 'args=(); while [ $# -gt 0 ]; do case "$1" in -o|-g|-m) shift 2;; *) args+=("$1"); shift;; esac; done\n'
@@ -47,7 +61,11 @@ case "$1" in
     [ -e "$METC/trading.env" ] && echo open >> "$FAKE/replace.log" || echo closed >> "$FAKE/replace.log"
     how=$(cat "$FAKE/replace")
     case "$how" in
-      ok) ln -sfn "$SRV/releases/$2" "$SRV/current"; exit 0 ;;
+      # the switch stops the three permanent services and starts them on the new release (`enable --now`): one start
+      # each, counted against their start limit as on the machine
+      ok) systemctl start openinterests-mainnet-approval.service openinterests-mainnet-strategy-editor.service \
+            openinterests-mainnet-dashboard.service || exit 3
+          ln -sfn "$SRV/releases/$2" "$SRV/current"; exit 0 ;;
       refused) exit 1 ;;
       gone) rm -f "$SRV/current"; exit 3 ;;
       killed) exit 143 ;;
@@ -274,3 +292,30 @@ def test_a_rollback_marks_the_machine_before_anything_is_done(box):
 
 def test_a_plain_swap_writes_no_mark(box):
     assert box.run("ok").returncode == 0 and "rolled-back" not in _read(box.fake / "systemctl.log")
+
+
+# -- incident of 2026-12-17, 13:17 UTC: the ninth swap of the day, minutes after the previous one, found the approval
+# service at its start limit (burst 3 in 600 s: three starts per swap, close, switch and reopen); the close's restart
+# was refused, the reopen on the release served too, trading stayed closed and the site down until the window passed -----
+
+def test_swaps_in_a_row_never_hit_the_units_start_limit(box):
+    """Every start the swap makes is its own gesture: it sets each unit's start count back to zero
+    (`systemctl reset-failed`) before starting it, so that deliveries minutes apart never meet the limit meant for a
+    unit that crashes in a loop."""
+    for n, sha in enumerate((NEW, OLD, NEW, OLD, NEW, OLD)):
+        got = box.run("ok", sha)
+        assert got.returncode == 0, (n, got.stdout + got.stderr)
+        assert box.served() == sha and box.go()["commit"] == sha and (box.etc / "trading.env").exists()
+    assert not _read(box.fake / "limited").strip()
+
+
+def test_the_reopen_on_the_release_served_is_not_refused_by_the_start_limit(box):
+    """The way back of 13:17: the close's restarts already counted, the reopen on the release still served starts the
+    units again — a start the swap makes, never refused for the count."""
+    for u in PERMANENT:
+        (box.fake / f"starts.{u}").write_text("5\n")                   # at the limit before the swap begins
+    got = box.run("refused")
+    assert got.returncode == 5 and box.served() == OLD and (box.etc / "trading.env").exists(), got.stdout + got.stderr
+    calls = _order(box)
+    first_start = min(i for i, c in enumerate(calls) if c.split()[0] in ("start", "restart"))
+    assert calls.index("reset-failed " + " ".join((*PERMANENT, UNITS[3]))) < first_start, calls

@@ -21,6 +21,8 @@ ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machi
 # THE DAY'S CHANGE (incident of 2026-11-08, twice by 2026-11-15; ratified by Vincent 2026-11-15): the midnight run waits on
 # the day's reads on the 1-vCPU VPS — a second minute of margin; a run still going is never started again by the timer
 TimeoutStartSec=110
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 MemoryMax=200M
 # THE MINUTE'S RENDER YIELDS THE PROCESSOR TO THE PAGES (Vincent, 2026-11-15: « Je ratifie cette modification de
 # priorité, sans changement de priorité du négociant »): on the 1-vCPU VPS an asset page served during the render took

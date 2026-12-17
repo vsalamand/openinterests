@@ -265,3 +265,77 @@ def test_every_restarting_service_reaches_the_failed_state_when_it_loops():
                 < _seconds(keys["StartLimitIntervalSec"])):
             loose.append(p.name)
     assert loose == [], f"services that can restart forever without failing: {loose}"
+
+
+# -- Vincent, 2026-12-17: « n'envoie plus les messages inutiles sur mon bot ». Mainnet's bot, seven days read on the
+# machine (incident register): 34 messages, 27 of them a job the swap stopped (`Result: signal`), 4 a job that failed
+# once and passed at its next run, 3 the start limit of 13:17 (a real outage, its cause removed by the swap) ----------
+
+def _oneshots():
+    """{name: (unit lines, service lines)} of every oneshot job that says its failure: deploy/'s, and Mainnet's own."""
+    spec = importlib.util.spec_from_file_location("mainnet_units", DEPLOY / "mainnet" / "units.py")
+    units = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(units)
+    texts = {p.name: p.read_text() for p in _production_services()}
+    texts.update({n: t for n, t in units.units(DEPLOY).items() if n.endswith(".service")})
+    out = {}
+    for n, t in texts.items():
+        unit, service = _section(t, "Unit"), _section(t, "Service")
+        if "Type=oneshot" in service and any(l.startswith("OnFailure=") for l in unit):
+            out[n] = (unit, service)
+    return out
+
+
+def test_a_job_stopped_by_systemd_ends_clean_and_alerts_no_one():
+    """A swap (and a Testnet installation) stops the jobs in flight: `systemctl stop` sends SIGTERM, and for a oneshot
+    service systemd counts SIGTERM as a failure unless the unit says otherwise — « except for Type=oneshot, the signals
+    SIGHUP, SIGINT, SIGTERM, and SIGPIPE » are clean
+    (https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#SuccessExitStatus=). A job's own
+    timeout stays a failure: systemd records `timeout` before it sends the signal."""
+    jobs = _oneshots()
+    assert len(jobs) >= 14, sorted(jobs)
+    loud = [n for n, (_, service) in jobs.items()
+            if not any(l.startswith("SuccessExitStatus=") and "SIGTERM" in l.split("=", 1)[1].split()
+                       for l in service)]
+    assert loud == [], f"jobs whose stop by a swap would alert: {loud}"
+
+
+SHOW_JOB = {"Result": "timeout", "Description": "OpenInterests Mainnet - MVP 1 paper pilot (one run)",
+            "Type": "oneshot", "Restart": "no"}
+JOB = "openinterests-mainnet-paper.service"
+
+
+def _job(m, tmp_path, double, now, show=SHOW_JOB, unit=JOB):
+    return m.main([unit], env(tmp_path), show=lambda u: show, journal=lambda u: JOURNAL, clock=lambda: now,
+                  transport=double, network_of=lambda e: "mainnet")
+
+
+def test_a_job_that_fails_once_is_recorded_and_said_only_when_it_fails_again(tmp_path):
+    """The paper run timed out once at 09:07 and 21:06 on 2026-12-15, the spot trades' collector once on each of two
+    days: the next run passed, and each was a message. A job's one failure is recorded for its analysis; it is said
+    when the same job fails again within two hours — a job that stays broken is still said, at its next run."""
+    m, double = _load("momentum_unit_alert.py"), TelegramDouble(jeton=JETON, chat=CHAT)
+    t0 = 1_800_000_000
+    assert _job(m, tmp_path, double, t0) == 0
+    assert double.envoyes == {} and len(_incidents(tmp_path)) == 1
+    assert _job(m, tmp_path, double, t0 + 60) == 0                           # the next minute's run fails too
+    assert len(double.envoyes) == 1 and len(_incidents(tmp_path)) == 2
+    #: once more, a day later: a first failure again
+    assert _job(m, tmp_path, double, t0 + 86_400) == 0
+    assert len(double.envoyes) == 1 and len(_incidents(tmp_path)) == 3
+    #: another job's failure never counts for this one
+    assert _job(m, tmp_path, double, t0 + 86_460, unit="openinterests-mainnet-spot-trades.service") == 0
+    assert len(double.envoyes) == 1
+
+
+@pytest.mark.parametrize("show", [
+    {"Result": "start-limit-hit", "Description": "OpenInterests Mainnet - Telegram approval receiver",
+     "Type": "simple", "Restart": "on-failure"},
+    {"Result": "exit-code", "Description": "OpenInterests Mainnet - Break / Bounce", "Type": "oneshot",
+     "Restart": "on-failure"},
+    {"Result": "exit-code", "Description": "a unit whose type systemd did not say"},
+], ids=["a permanent service", "a job that already retried by itself", "a type unread"])
+def test_a_service_down_or_a_job_out_of_its_own_retries_is_said_at_its_first_failure(tmp_path, show):
+    m, double = _load("momentum_unit_alert.py"), TelegramDouble(jeton=JETON, chat=CHAT)
+    assert _job(m, tmp_path, double, 1_800_000_000, show=show) == 0
+    assert len(double.envoyes) == 1
