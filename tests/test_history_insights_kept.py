@@ -219,3 +219,51 @@ def test_the_kept_account_s_block_and_each_filter_open_on_journal_rows_that_exis
     for ident, f in filters.items():
         assert f["hrefs"] and set(f["hrefs"]) <= rows, ident
         assert f["chip"].endswith(f" · {len(f['hrefs'])}"), ident
+
+
+# -- The value measure (epic value measure, S1): his month ends, on a controlled clock ------------------------------
+
+@pytest.fixture(scope="module")
+def month_ends(kept, tagged, tmp_path_factory):
+    """His month ends to 1 January 2027 from his kept trades and their profiles' rows, as a complete pass computes
+    them (`month_ends.update`), in an account folder of a fresh root."""
+    from openinterests.account import context as C, files as af, month_ends as M
+    rows = [{"key": C.key(t), "values": tagged["values"][C.key(t)]["values"], "net": t["net_usd"],
+             "closed_ms": t["closed_ms"], "r": t["r"] if t["stop_status"] == I.STOP_KNOWN else None}
+            for t in sorted(kept["trades"], key=lambda t: t["closed_ms"])]
+    root = tmp_path_factory.mktemp("month-ends")
+    now = int(datetime(2027, 1, 1, 0, 5, tzinfo=timezone.utc).timestamp() * 1000)
+    with af.account(ACCOUNT):
+        said = M.update(root, "mainnet", kept["trades"], rows=rows, complete_from_ms=None, now_ms=now)
+        return {"said": said, "months": M.load(root, "mainnet")["months"]}
+
+
+def test_each_of_his_month_ends_is_last_30_on_the_trades_closed_before_it(kept, month_ends):
+    """VM-REQ-48, VM-REQ-02, VM-REQ-03 (AD-23): each month end's R and dollar sums are the history insights' own
+    `last_30` on the trades closed before it."""
+    assert list(month_ends["months"]) == ["2026-09", "2026-10", "2026-11", "2026-12"]
+    for month, entry in month_ends["months"].items():
+        want = I._kept(I.last_30([t for t in kept["trades"] if t["closed_ms"] < entry["end_ms"]]))
+        res = entry["current"]
+        assert (res["dollars"]["dollars"], res["dollars"]["trades"], res["r"]["r"], res["r"]["trades"]) == (
+            want["dollars"], want["trades"], want["r"], want["r_trades"]), month
+    dec = month_ends["months"]["2026-12"]["current"]
+    assert (dec["dollars"]["dollars"], dec["r"]["r"], dec["r"]["trades"]) == ("-17.87", "-5.19", 28)
+    assert dec["flags_status"] == "complete"
+
+
+def test_his_month_end_of_1_december_holds_5_trades_4_with_an_r_no_error_no_band(month_ends):
+    """VM-REQ-04, VM-REQ-11, VM-REQ-14: fewer than 30, all of them with their number; under 10 R trades, no standard
+    error, no SQN, no band."""
+    res = month_ends["months"]["2026-11"]["current"]
+    assert (res["dollars"]["trades"], res["r"]["trades"], res["r"]["r"]) == (5, 4, "0.25")
+    assert (res["se"], res["sqn"], res["band"], res["shows_r"]) == (None, None, None, False)
+
+
+def test_his_five_zec_trades_sharing_a_day_row_are_counted_with_their_r_bound(month_ends):
+    """VM-REQ-44 (AD-29): the 5 ZEC trades of 2026-12-03 whose funding is a share of a day row, counted in the 1 January
+    2027 month end's windows with their summed R bound, at most 0.01 R."""
+    res = month_ends["months"]["2026-12"]["current"]
+    assert res["r"]["funding_shared"] == 5 and res["dollars"]["funding_shared"] == 5
+    assert D(0) < D(res["r"]["funding_r_bound"]) <= D("0.01")
+    print(f"\nhis month ends: {month_ends['said']}")
