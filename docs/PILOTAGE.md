@@ -13,6 +13,11 @@ Aucune performance, aucun rendement, aucun avantage statistique n'est promis : *
 trouver de l'edge.** L'utilisateur décide toujours ; aucun ordre ne part de la seule initiative de l'app, et
 l'exécution reste bornée par `docs/CONTRAT-CAPITAL.md`.
 
+**Objectif interne, jamais une promesse : le PnL en R des 30 derniers trades** (OKR-1, l'objectif chiffré n° 1 ; Vincent,
+2026-12-16) : passable 0 R, bon +5 R, excellent +10 R, sur les 30 derniers trades au stop connu. Points de départ lus
+sur Mainnet le 2026-12-17 (enregistrement de l'historique de chaque compte, `baseline`) : premier compte, −5,18 R sur
+28 trades au stop connu ; second compte, −15,08 R sur 30. Mesure, pas protocole : un mauvais chiffre est un résultat.
+
 **Le parcours servi** : un bandeau de marchés sur chaque page ; la Home (l'open interest de Hyperliquid en dollars, la
 watchlist du compte, un aperçu de chaque thème de Markets) ; Markets, qui s'ouvre sur Levels (les grands marchés à 1 %
 au plus du plus haut ou du plus bas de la veille, de la semaine, du mois, du trimestre ou de l'année), puis Movers,
