@@ -149,10 +149,12 @@ def shows_screens(html: str) -> bool:
 #: (Vincent, 2026-12-17, « oui j'accepte »: the 5/5 measured on the blocking points the three readers share, a wish of
 #: one reader going to the product manager)
 TESTERS, TRADERS = "testeurs", 2
-#: THE EXACT MENTION, RIGHT AFTER THE LAST SCORE AND ENDING THE LINE, ALONE OF ITS KIND (adversarial reviews of
-#: #1751: « aucun nouveau, reste le mot wall », « sur la Home : aucun ; sur la page d'actif : … », « aucun, soit
-#: 5/5 », « nouveaux blocages communs aux trois : aucun » released nothing then)
-NONE_SHARED = re.compile(r"(?<=/5)\s*[;,]\s*blocages communs aux trois\s*:\s*aucun\s*\.?\s*$", re.I)
+#: WITH THE MENTION, THE WHOLE LINE IS ONE EXACT SHAPE: « Name n/5, Name n/5, Name n/5 ; blocages communs aux trois :
+#: aucun », each name one to three words, nothing else (four adversarial reviews of #1751 found a scope or a blocking
+#: point written after, before or inside the mention, or before a name: a shape leaves no room for one)
+_READER = r"[^\W\d_]+(?:[ '-][^\W\d_]+){0,2}\s+\d(?:[.,]\d+)?\s*/\s*5"
+NONE_SHARED = re.compile(rf"^\s*{_READER}\s*,\s*{_READER}\s*,\s*{_READER}\s*;\s*blocages communs aux trois\s*:\s*aucun"
+                         r"\s*\.?\s*$", re.I)
 SCORE = re.compile(r"(\d+(?:[.,]\d+)?)\s*/\s*5(?!\d)")
 CRITIC = re.compile(r"(critique|critic|design)", re.I)
 
@@ -165,10 +167,9 @@ def tested(html: str) -> list:
     box.feed(html)
     line = box.lines.get(TESTERS, "")
     #: THE MENTION IS READ, THEN TAKEN OFF THE LINE: it is never a reader's name
-    mention = NONE_SHARED.search(line)
-    shared_none = bool(mention) and len(re.findall(r"blocage", line, re.I)) == 1
-    if mention:
-        line = line[:mention.start()]
+    shared_none = bool(NONE_SHARED.match(line))
+    if shared_none:
+        line = line[:line.lower().rindex(";")]
     if not SCORE.search(line):
         return [f"{TESTERS} (two trader personas and a design critic, each named with 5/5)"]
     out, scored, start = [], [], 0
@@ -181,10 +182,6 @@ def tested(html: str) -> list:
             scored[-1][1] = m.group(1)
         else:
             out.append(f"{TESTERS}: a score without its name ({m.group(0)})")
-    #: WITH THE MENTION, THE LINE IS THE THREE READERS AND NOTHING ELSE: three names, each a plain name (third
-    #: adversarial review of #1751: « … ; Home 5/5, blocages communs aux trois : aucun » scoped the mention to one screen)
-    if shared_none and (len(scored) != 3 or any(re.search(r"[:;]", n) or len(n) > 40 for n, _ in scored)):
-        shared_none = False
     traders = critics = 0
     for name, score in scored:
         if float(score.replace(",", ".")) < 5 and not shared_none:
