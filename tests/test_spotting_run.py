@@ -55,9 +55,9 @@ def _inputs(tmp_path, *, at=CLOSE + 5 * MIN, net="mainnet", watch=None, tg=None,
     def sleep(s):
         clock["now"] += int(s * 1000)
 
-    def send(folder, chat, close_ms, lines):
+    def send(folder, chat, close_ms, lines, gate=None):
         return sd.deliver(folder, chat, close_ms, lines, token=TOKEN, base=BASE, now=lambda: clock["now"], call=tg,
-                          sleep=sleep)
+                          sleep=sleep, gate=gate)
     x = sr.Inputs(
         watchlist=lambda a: watch.get(a, []), operator=lambda: OP, accounts=lambda: [OP, OTHER],
         candles=candles or (lambda coin: _bars()), daily=lambda coin: _daily(),

@@ -293,6 +293,31 @@ def test_spotting_s_late_sends_and_drops_on_mainnet_are_said(tmp_path):
     assert D.spotting(days, config=tmp_path / "absent") == ""
 
 
+def test_spotting_s_day_counters_unread_and_the_quiet_notice_are_said(tmp_path):
+    """S3 (« Quiet at the limits »): in the same read, the counters job's reads that failed, the quiet notice's outcome,
+    the events quieted; a clean counters day adds nothing."""
+    close = dt.datetime(2026, 12, 16, 1, 0, tzinfo=dt.timezone.utc).timestamp() * 1000
+    hour = {"close_ms": int(close), "coins": ["SOL"], "sent": 0, "late_sends": [], "dropped": [], "refused": [],
+            "quieted": 2}
+    t = int(close) + 20 * 60_000
+    lines = [hour, {"t_ms": t, "net": "mainnet", "ok": True, "reached": "day_loss", "notice": "notice"},
+             {"t_ms": t + 300_000, "net": "mainnet", "ok": False, "why": "dex xyz unread"},
+             {"t_ms": t + 600_000, "net": "mainnet", "ok": True}, {"t_ms": t, "net": "mainnet", "skipped": "no limit"}]
+    asked = []
+
+    def ssh(cmd, **kw):
+        asked.append(cmd)
+        return Got("\n".join(json.dumps(r) for r in lines))
+    out = D.spotting([dt.date(2026, 12, 16)], ssh, config=tmp_path,
+                     now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc))
+    assert out == ("Spotting on Mainnet (1 runs, 0 sent): 2 quieted at a limit; counters unread 1 of 3 reads "
+                   "(dex xyz unread); quiet notice 01:20 notice.")
+    assert "counters-runs-2026-12-16.jsonl" in asked[0][-1]
+    clean = [hour | {"quieted": 0}, {"t_ms": t, "net": "mainnet", "ok": True}]
+    assert D.spotting([dt.date(2026, 12, 16)], lambda cmd, **kw: Got("\n".join(json.dumps(r) for r in clean)),
+                      config=tmp_path, now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc)) == ""
+
+
 # -- The monthly review (epic value measure, S1: VM-REQ-42, VM-REQ-43, technical design AD-28) -----------------------
 
 A2E, A8E = D.OPERATOR_ACCOUNTS

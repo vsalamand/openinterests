@@ -295,17 +295,31 @@ def risk_cards(*, alloc, dd, risk, account, free=None, example=None) -> str:
     return out
 
 
-def risk_page(*, alloc, dd, risk, account, free=None, example=None) -> str:
+def risk_page(*, alloc, dd, risk, account, free=None, example=None, limits: "dict | None" = None) -> str:
     """Portfolio › Risk (framing 61, N2): a desktop's three cards and the size of a trade, a phone's lines; while a
-    setting is missing, « Set my risk » opens the first missing question."""
-    from . import portfolio_page
+    setting is missing, « Set my risk » opens the first missing question. THE TWO DAY LIMITS (`limits`, the account
+    spotting follows; epic-spotting-notifications, S3): a desktop's two cards before the size of a trade, a phone's two
+    cards after its settings; the quiet or held banner under the navigation bar."""
+    from . import limits_view, portfolio_page
     figures = dict(alloc=alloc, dd=dd, risk=risk, account=account, free=free, example=example)
-    body = f'<div class="rkd">{risk_cards(**figures)}</div><div class="rkp">{risk_rows(**figures)}</div>'
+    cards, rows = risk_cards(**figures), risk_rows(**figures)
+    extra = ""
+    if limits is not None:
+        v, cap = limits["view"], limits.get("latest")
+        i = cards.find('<section class="pcard rksz">')
+        cards = cards[:i] + limits_view.desk(v, cap) + cards[i:] if i >= 0 else cards + limits_view.desk(v, cap)
+        k = rows.find('<div class="psets pcard">', 1)
+        rows = rows[:k] + limits_view.phone(v, cap) + rows[k:] if k > 0 else rows + limits_view.phone(v, cap)
+        extra = limits_view.RISK_CSS + limits_view.JS
+    body = f'<div class="rkd">{cards}</div><div class="rkp">{rows}</div>'
     missing = next((q for q, x in ((1, alloc), (2, dd), (3, risk)) if x is None), None)
     if missing:
         body += (f'<div class="psets rkset"><a class="btn go" href="{SET.lstrip("/")}/?q={missing}&amp;'
                  f'from=/portfolio/risk/">Set my risk</a></div>')
-    return ui.shell("Risk", "Portfolio", CSS + RISK_CSS + portfolio_page.frame("Risk", body))
+    html = ui.shell("Risk", "Portfolio", CSS + RISK_CSS + extra + portfolio_page.frame("Risk", body))
+    if limits is not None:
+        html = limits_view.with_banner(html, limits_view.banner(limits["view"], notifications=limits.get("notif", False)))
+    return html
 
 
 #: RISK AND SETTINGS' CARDS: a phone's lines in cards, a desktop's grid on the page's width
@@ -433,7 +447,13 @@ def now(root, which: str, *, address, now_ms: int, session: "dict | None" = None
     with ui.account(address, profile.risk_steps(root)):
         if which == "set":
             return set_page(**figures)
-        return risk_page(**figures, free=free_margin(root, now_ms=now_ms), example=size_example(root, now_ms=now_ms))
+        #: THE TWO DAY LIMITS, THE ACCOUNT SPOTTING FOLLOWS' ONLY (S3): the one whose counters are read
+        from . import limits_view
+        v = limits_view.view_of(root, address, now_ms)
+        limits = None if v is None else {"view": v, "latest": figures["alloc"],
+                                         "notif": telegram_s(root, address)}
+        return risk_page(**figures, free=free_margin(root, now_ms=now_ms), example=size_example(root, now_ms=now_ms),
+                         limits=limits)
 
 
 def free_margin(root, *, now_ms: int) -> "D | None":

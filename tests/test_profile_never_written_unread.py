@@ -33,6 +33,8 @@ WRITERS = {
     "scope": lambda r: columns.save_scope(r, {"tf": "24h", "types": [], "where": []}, at_ms=5),
     "notifications": lambda r: recaps.write(r, dict(recaps.DEFAULT), at_ms=5),
     "watchlist": lambda r: watchlist.star(r, "BTC", True, base=None, at_ms=5),
+    #: THE TWO DAY LIMITS (epic-spotting-notifications, S3)
+    "limits": lambda r: profile.write_limit(r, "trades", "5", at_ms=5),
 }
 
 
@@ -110,6 +112,7 @@ GESTURES = {
     "view": lambda d: d.set_columns({"view": "flows"}),
     "scope": lambda d: d.set_scope({"tf": "24h", "types": [], "where": []}),
     "watchlist": lambda d: d.set_watchlist({"coin": "BTC", "on": True, "v": None}),
+    "limits": lambda d: d.set_limit("trades", "5"),
 }
 
 

@@ -177,6 +177,9 @@ DATA_WRITERS = {
     #: spotting (epic-spotting-notifications, S1) keeps the same series under its own writer role, and the closed
     #: hour's row the asset page shows (spotting/facts.json, AD-15)
     "openinterests-spotting.service": "markets-facts/candles/, the Daily cache and spotting/facts.json — the asset page's",
+    #: its day counters (S3, « Quiet at the limits »): the accounts' counters and spotting/followed.json, which Risk and
+    #: the asset page's view read for the limits' cards and the quiet or held banner
+    "openinterests-spotting-counters.service": "spotting/ counters and followed.json — Risk's and the banner's",
 }
 
 

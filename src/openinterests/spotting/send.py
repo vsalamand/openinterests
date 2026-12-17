@@ -163,10 +163,12 @@ def _attempt(token, chat, message, *, deadline_ms, now, call, sleep) -> tuple:
 
 
 def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, base: str, now, call=call,
-            sleep=time.sleep) -> list:
+            sleep=time.sleep, gate=None) -> list:
     """ONE CLOSE'S LINES TO ONE ACCOUNT'S CHAT. The lines with any fate already logged for this account are never sent
-    again (at most once); past the close's 15 minutes each line is dropped late; else each message is logged
-    « sending » for its events before the call and its outcome after. The log lines written."""
+    again (at most once); past the close's 15 minutes each line is dropped late; a message the account's limits stop
+    (`gate() -> (fate, reason)`: quiet, or the counters unread; S3, AD-9) has its events logged with that fate and is
+    never sent, nor later (SP-REQ-44); else each message is logged « sending » for its events before the call and its
+    outcome after. The log lines written."""
     pending = [x for x in lines if not store.fates(account_dir, x["event"]["id"], close_ms)]
     deadline = close_ms + WINDOW_MS
     out = []
@@ -184,6 +186,11 @@ def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, b
         if now() >= deadline:
             for x in group:
                 log(_line(now(), x["event"], DROPPED, reason=LATE, agrees=x.get("agrees")))
+            continue
+        stopped = gate() if gate is not None else None
+        if stopped is not None:
+            for x in group:
+                log(_line(now(), x["event"], stopped[0], reason=stopped[1], agrees=x.get("agrees")))
             continue
         for x in group:
             log(_line(now(), x["event"], SENDING, agrees=x.get("agrees")))

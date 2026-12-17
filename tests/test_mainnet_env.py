@@ -20,8 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy"
 MAINNET = DEPLOY / "mainnet"
 SHA = "a" * 40
-#: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1)
-UNITS = 23
+#: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1), 25 WITH ITS DAY
+#: COUNTERS' (S3)
+UNITS = 25
 APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
 #: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
 HOME = "https://openinterests.trade"
@@ -75,7 +76,8 @@ def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_
                                                       "openinterests-mainnet-ssh-keys.service",
                                                       "openinterests-mainnet-hypotheses.service",
                                                       "openinterests-mainnet-hypotheses-admin.service",
-                                                      "openinterests-mainnet-spotting.service"):
+                                                      "openinterests-mainnet-spotting.service",
+                                                      "openinterests-mainnet-spotting-counters.service"):
             continue                    # the alert, the heartbeat, the keys, the engine, spotting: own sandboxes
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
@@ -169,7 +171,30 @@ def test_spotting_runs_on_mainnet_with_mainnet_s_bot_root_and_network():
     #: THE ACCOUNT IT FOLLOWS, TESTNET'S OPERATOR (Vincent, 2026-12-17), GIVEN TO SPOTTING ALONE: no other unit names it
     address = json.loads((ROOT / "deploy" / "session" / "operator.json").read_text())["address"].lower()
     assert f"Environment=OI_SPOTTING_OPERATOR={address}" in lines
-    assert [n for n, t in r.items() if "OI_SPOTTING_OPERATOR" in t] == ["openinterests-mainnet-spotting.service"]
+    assert sorted(n for n, t in r.items() if "OI_SPOTTING_OPERATOR" in t) == [
+        "openinterests-mainnet-spotting-counters.service", "openinterests-mainnet-spotting.service"]
+
+
+def test_spotting_s_day_counters_run_on_mainnet_as_narrow_as_spotting():
+    """S3 (« Quiet at the limits »): every five minutes by its timer, started with the release; the same bot, root,
+    network, account followed and sandbox as spotting's hourly run; its failure alerts."""
+    r = _rendered()
+    unit, timer = r["openinterests-mainnet-spotting-counters.service"], r["openinterests-mainnet-spotting-counters.timer"]
+    lines = unit.splitlines()
+    code = "/srv/openinterests-mainnet/current"
+    for line in ("EnvironmentFile=/etc/openinterests-mainnet/approval.env", "Environment=OI_NETWORK=mainnet",
+                 f"ExecStart={code}/.venv/bin/python {code}/scripts/machine/spotting_counters.py",
+                 "OnFailure=openinterests-mainnet-alert@%n.service", "SuccessExitStatus=143",
+                 f"ReadWritePaths={MAINNET_ROOT} /var/lib/openinterests-mainnet/spot"):
+        assert line in lines, line
+    assert set(re.findall(r"^Environment=.*\bOI_MOMENTUM_DIR=(\S+)", unit, re.M)) == {MAINNET_ROOT}
+    hidden = next(x for x in lines if x.startswith("InaccessiblePaths=")).split("=", 1)[1].split()
+    for path in ("/etc/openinterests-mainnet", "/var/lib/openinterests-mainnet/approval",
+                 "/var/lib/openinterests-mainnet/agents", "/var/lib/openinterests-mainnet/paper"):
+        assert f"-{path}" in hidden, path
+    assert "OnCalendar=*-*-* *:01/5:15 UTC" in timer
+    assert "Unit=openinterests-mainnet-spotting-counters.service" in timer
+    assert "spotting-counters.timer" in _started() and "spotting-counters.service" not in _started()
 
 
 def test_the_engine_s_admin_listens_on_mainnet_s_own_loopback_port():
@@ -349,8 +374,9 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
     #: THIRTEEN SINCE THE BREAK / BOUNCE ENGINE'S PASS AND ITS ADMIN (2026-12-01), TWELVE SINCE THE BUILDER'S SCAN LEFT
-    #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1)
-    assert len(failing) == 13 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1), FOURTEEN WITH ITS DAY
+    #: COUNTERS (S3)
+    assert len(failing) == 14 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -2227,8 +2253,8 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 48                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
-#: spotting's service and timer installed (epic-spotting-notifications, S1)
+GESTURES = 50                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+#: spotting's service and timer installed (epic-spotting-notifications, S1), 50 with its day counters' (S3)
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):
