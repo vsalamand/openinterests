@@ -18,8 +18,9 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
   for 14 days, the delivery goes on, and the day's digest names it. Never a test that directly imports or names a listed
   capital module or a guardrail script, nor the harness rules: every run stops instead.
 - No GitHub Actions job tests a push or a pull request (`backup.yml` runs daily, `envsync.yml` on a push of
-  `deploy/.envsync`, the full proof `browser-nightly.yml` every Monday on `main` and on each merge commit
-  `scripts/deliver.py` delivers; the rest waits for a dispatch). A red test is made deterministic and
+  `deploy/.envsync`, the full proof `browser-nightly.yml` daily at 03:00 UTC on `main`'s head, unless that head is
+  already answered, and on each merge commit `scripts/deliver.py` delivers on the capital lane; the rest waits for a
+  dispatch). A red test is made deterministic and
   fixed, not run again.
 - A real Testnet trial is for effects observable at the exchange: combine the gestures on one position and check the
   clean-up once, at the end (`.claude/skills/deployer-testnet/SKILL.md`).
@@ -37,11 +38,14 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
       python3 scripts/deliver.py <PR> --review "<reviewer, head <sha>, base <sha>, outcome>" [--ratified "<his words>" --framing <NN-folder> | --ratified "<his words>" --ratified-head <sha>]
 
   Two lanes, chosen by the files: no path of `deploy/capital-paths.txt` changed since the commit Mainnet serves, the
-  merge commit is installed on its local record and its full proof runs after (a red product test puts the served
-  release back); a listed capital path, a file added under `src/`, or the delivery after a rollback, the full proof is
+  merge commit is installed on its local record and no proof is dispatched for it; the daily full proof of `main`'s
+  head (03:00 UTC) covers every fast release served since the last proven one (Vincent, 2026-12-17: « oui si c'est la
+  reco »): green, they are proven; red on a product test, `scripts/deliver.py --resume` puts the last proven release
+  back and nothing is delivered before (the accepted limit: a fast-lane defect may stay served until the day's proof).
+  A listed capital path, a file added under `src/`, or the delivery after a rollback, the full proof is
   green before the installation. Only the listed paths: a file that merely imports the capital takes the fast lane, the
   risk Vincent accepted on 2026-12-15 (« Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. »). One delivery at a time:
-  `~/.cache/openinterests/deliveries/PENDING.json` holds it until it is proven, kept or rolled back, and
+  `~/.cache/openinterests/deliveries/PENDING.json` holds it while it installs (or rolls back), and
   `scripts/deliver.py --resume` continues it; a failed rollback is said at each session start. Target: 20 minutes from the request
   to the product served on the fast lane, read weekly (`~/.cache/openinterests/deliveries/*.json`, skill `dora`).
 

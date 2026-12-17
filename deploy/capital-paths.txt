@@ -4,8 +4,9 @@
 #
 # Two lanes, chosen by the files, never by the agent's judgement:
 # - the FAST lane: no path of the diff from the commit Mainnet serves matches a line here, and no file is ADDED under
-#   src/ (a new module is read by nothing listed yet). Its local record is installed at once; the full proof
-#   (browser-nightly.yml) runs after, and a red product test puts the served release back (scripts/deliver.py);
+#   src/ (a new module is read by nothing listed yet). Its local record is installed at once; the daily full proof of
+#   main's head (browser-nightly.yml, 03:00 UTC; Vincent, 2026-12-17) covers every fast release served since the last
+#   proven one, and a red product test puts the last proven release back (scripts/deliver.py --resume);
 # - the CAPITAL lane: any path matches, a file is added under src/, or the last fast delivery was rolled back and no
 #   full proof has been green since. The full proof is green before anything is installed, as before.
 # Only the paths listed: a file that imports a module listed here is not capital by that alone, the risk Vincent

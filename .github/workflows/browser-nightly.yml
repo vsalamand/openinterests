@@ -4,7 +4,8 @@
 # every required test played. Dispatch manually for a commit of main since this layout (its parts load
 # tests/proof_plugin.py; an older commit already served keeps its mark « served here » on the machine) —
 # `gh workflow run browser-nightly.yml --ref main -f sha=<sha>` (the definition is always main's, the code proved the
-# SHA's; `scripts/deliver.py` dispatches it on the merge commit). The title, each job's checkout and each job's first
+# SHA's; `scripts/deliver.py` dispatches it on a capital delivery's merge commit, the schedule below on main's head
+# once a day for the fast lane). The title, each job's checkout and each job's first
 # check read ONE expression; `scripts/full_suite_green.py <sha>` reads a run titled with that SHA, every job green (each
 # part of a lane by its own name), and writes the record Mainnet's machine requires (deploy/mainnet-env.sh `proof_holds`).
 #
@@ -31,10 +32,13 @@ on:
         description: "`play`: every test, tests/quarantine.txt ignored (the capital lane's proof, scripts/deliver.py)"
         required: false
         type: string
-  #: THE WEEKLY NET (framing 89-livraison-continue, Vincent 2026-12-08): main's head proven whole every Monday at
-  #: 03:00 UTC, blocking no delivery; a red is fixed first and said by the day's summary (scripts/daily_digest.py)
+  #: THE DAILY PROOF OF THE FAST LANE (Vincent, 2026-12-17: « oui si c'est la reco »; it replaces the weekly net of
+  #: framing 89 and the proof each fast delivery dispatched): main's head proven whole every day at 03:00 UTC, the
+  #: proof of every fast release served since the last proven one (`scripts/deliver.py --resume` reads it: green, they
+  #: are proven; red on a product test, the last proven release is put back). A head already answered is not proven
+  #: again (`due`); a red is fixed first and said by the day's summary (scripts/daily_digest.py)
   schedule:
-    - cron: "0 3 * * 1"
+    - cron: "0 3 * * *"
 
 #: THE QUARANTINE PLAYED WHEN ASKED (review 2 of the lighter circuit, 2026-12-15): tests/conftest.py reads it in every
 #: job — the plan's collection and each part alike, so `verify` counts the same tests
@@ -47,7 +51,40 @@ permissions:
   actions: read
 
 jobs:
+  #: ONE DAILY RUN PER HEAD (Vincent, 2026-12-17): a scheduled run whose head already has an answer (a full proof
+  #: concluded green or red, or one still going) proves nothing again, every other job skipped (a run whose jobs were
+  #: skipped is never a proof: scripts/full_suite_green.py requires each job a success). A dispatch always proves.
+  #: GitHub unread: proven (the cost of a run, never a day without proof)
+  due:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      prove: ${{ steps.due.outputs.prove }}
+    steps:
+      - id: due
+        name: The head not answered yet
+        env:
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ inputs.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          if [ "$EVENT" != schedule ]; then echo "prove=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          ANSWERED=$(gh run list --repo "$REPO" --workflow browser-nightly.yml --branch main --limit 200 \
+            --json databaseId,displayTitle,status,conclusion \
+            --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID and .displayTitle == \"browser-nightly $SHA\" and (.status != \"completed\" or .conclusion == \"success\" or .conclusion == \"failure\"))] | length") \
+            || ANSWERED=0
+          if [ "${ANSWERED:-0}" -gt 0 ] 2>/dev/null; then
+            echo "::notice::$SHA already answered by a full proof ($ANSWERED run(s)): nothing proven again"
+            echo "prove=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "prove=true" >> "$GITHUB_OUTPUT"
+          fi
+
   plan:
+    needs: due
+    if: ${{ needs.due.outputs.prove == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -166,6 +203,8 @@ jobs:
           if-no-files-found: error
 
   browser:
+    needs: due
+    if: ${{ needs.due.outputs.prove == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -219,6 +258,8 @@ jobs:
           if-no-files-found: error
 
   fast:
+    needs: due
+    if: ${{ needs.due.outputs.prove == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -267,6 +308,8 @@ jobs:
           if-no-files-found: error
 
   heavy:
+    needs: due
+    if: ${{ needs.due.outputs.prove == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -319,6 +362,8 @@ jobs:
           if-no-files-found: error
 
   sdk:
+    needs: due
+    if: ${{ needs.due.outputs.prove == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -387,8 +432,8 @@ jobs:
           if-no-files-found: error
 
   verify:
-    needs: [plan, browser, fast, heavy, sdk]
-    if: ${{ !cancelled() }}
+    needs: [due, plan, browser, fast, heavy, sdk]
+    if: ${{ !cancelled() && needs.due.outputs.prove == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

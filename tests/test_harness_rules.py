@@ -362,6 +362,7 @@ def test_claude_md_holds_the_anti_ratchet_rule_and_the_two_lanes():
             "n'a arrêté aucun défaut du produit en 30 jours est retiré à la revue hebdomadaire.") in flat
     assert "Voie rapide, aucun chemin de `deploy/capital-paths.txt` changé depuis le commit servi" in flat
     assert "Voie capital" in flat and "preuve complète verte avant l'installation" in flat
+    assert "la preuve complète quotidienne de la tête de `main` (03:00 UTC) couvre toutes les livraisons rapides" in flat
     assert "20 min de la demande au produit servi" in flat and "`tests/quarantine.txt`" in flat
     agents = re.sub(r"\s+", " ", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
     assert "A control enters only when another leaves, by Vincent's words" in agents
@@ -693,13 +694,17 @@ def test_deliver_chooses_the_lane_by_the_capital_paths_and_runs_mainnet_under_th
     assert "hits, why = needs_full(served, sha)" in deliver and 'lane = "fast" if hits == [] else "capital"' in deliver
     assert "if not hold(sha, served, lane):" in deliver and "swap(previous, rollback=True)" in deliver
     assert 'CAPITAL_LIST = "deploy/capital-paths.txt"' in deliver and "record_local(sha, served, log, save)" in deliver
-    assert "rollback(served, sha, log, save)" in deliver and "said = mainnet_guard.reason(command)" in deliver
+    assert "rollback(target, served, log, save)" in deliver and "said = mainnet_guard.reason(command)" in deliver
     assert '"merge-base", "--is-ancestor", sha,' in deliver and 'receipt["files"]' in deliver
+    #: THE DAILY PROOF (Vincent, 2026-12-17): the fast lane marks its proof due, `--resume` and each delivery read it
+    assert 'log["proof_due"] = "daily"' in deliver and "state, said = settle(act=True)" in deliver
+    assert "state, said = settle(act=False)" in deliver and "target = last_proven(served)" in deliver
 
 
-def test_the_full_proof_runs_weekly_and_is_never_dispatched_by_hand():
+def test_the_full_proof_runs_daily_and_is_never_dispatched_by_hand():
     flow = (ROOT / ".github" / "workflows" / "browser-nightly.yml").read_text(encoding="utf-8")
-    assert '  schedule:\n    - cron: "0 3 * * 1"' in flow
+    assert '  schedule:\n    - cron: "0 3 * * *"' in flow
+    assert "needs.due.outputs.prove == 'true'" in flow
     hooks = [h for e in SETTINGS["hooks"]["PreToolUse"] if "Bash" in e.get("matcher", "").split("|") for h in e["hooks"]]
     assert any(h["command"] == 'python3 "$CLAUDE_PROJECT_DIR/scripts/proof_dispatch_guard.py" hook' for h in hooks)
     import sys

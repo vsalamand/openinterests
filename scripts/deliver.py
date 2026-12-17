@@ -8,7 +8,8 @@ circuit Vincent ratified on 2026-12-15: « Oui, OK, je vais y aller. Tu peux tou
     python3 scripts/deliver.py --sha <sha>                              a commit of main already merged
     [--served-commit <sha>]                                             the commit Mainnet serves, when no log says it
     python3 scripts/deliver.py --served <sha>                           mark a delivery served by hand
-    python3 scripts/deliver.py --resume                                 continue the delivery left pending
+    python3 scripts/deliver.py --resume                                 continue the delivery left pending; none: read
+                                                                       the daily full proof for the fast releases
 
 1. merge — the proof file COMPOSED HERE (head and base read from GitHub and origin/main, the local receipt of the head's
    tree read with `local_tests.receipt_of`, the review's receipt given by `--review`, which names the head and the base
@@ -19,18 +20,23 @@ circuit Vincent ratified on 2026-12-15: « Oui, OK, je vais y aller. Tu peux tou
    them, the list `deploy/mainnet-env.sh` reads):
    - FAST (no capital path): the local record (the merge commit, its tree, the local receipt of that tree read, never
      written, made against a base the commit contains and having run a test file unless the diff is documents only);
-     installed at once; then the full proof (`browser-nightly.yml`), followed job by job; red on a product test, the
-     served release is put back (`mainnet-swap.sh <previous served sha>`) and the chain says which tests;
+     installed at once, then marked « proof due » (`proof_due`): no proof dispatched per delivery (Vincent, 2026-12-17,
+     « oui si c'est la reco »: the Actions minutes at 2 to 3 times the budget). The DAILY full proof of main's head
+     (`browser-nightly.yml`'s schedule, 03:00 UTC) covers every fast release served since the last proven one; read by
+     `--resume` and before each delivery (`settle`): a green full proof of a commit containing them proves them; a
+     concluded red one (the first answer for its commit), on a product test, puts the last proven release back
+     (`mainnet-swap.sh <sha> --rollback`, `rollback`, as before) and the chain says which tests;
    - CAPITAL (a path the list names, a file added under src/, the last fast delivery rolled back with no full proof
      green since, or the served commit, its list or the diff unknown): the full proof first, green, then the
      installation — as before. A file that only imports the capital is not listed: it takes the fast lane, the risk
      Vincent accepted on 2026-12-15 (« Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. »).
    ONE DELIVERY AT A TIME, DURABLE (review 1 of the circuit, 2026-12-15): ~/.cache/openinterests/deliveries/PENDING.json
-   (sha, previous, lane, state) is written before anything is installed and removed only once the release is proven,
-   kept, or rolled back. While it exists a new delivery is refused and `--resume` continues: the proof dispatched or
-   watched again, then kept or rolled back; a release whose swap was never read DONE is read on the machine, never
-   guessed; only a concluded run that is not a success is a red. The capital lane's proof plays the quarantine too
-   (`quarantine=play`). A rollback that
+   (sha, previous, lane, state) is written before anything is installed and removed once the fast release is served
+   (its proof then due at the daily run), the capital one installed, or a release rolled back. While it exists a new
+   delivery is refused and `--resume` continues: a release whose swap was never read DONE is read on the machine, never
+   guessed; only a concluded run that is not a success is a red. A new delivery is refused too while a red full proof
+   covers a fast release still served (`--resume` puts the last proven release back first). The capital lane's proof
+   plays the quarantine too (`quarantine=play`). A rollback that
    fails leaves it `rollback_failed`, said at each session start and in the day's digest.
    A commit not on origin/main is refused before anything (`--sha`).
 3. the Mainnet gestures, RUN HERE ONE BY ONE, each judged first by `scripts/mainnet_guard.py` in this process (its
@@ -351,8 +357,12 @@ def watch(run_id: int, log: dict, save) -> None:
     first). Red at its end: the jobs green, red and unfinished kept in the delivery log, and the chain stopped
     (RuntimeError)."""
     unread, said, raw = 0, {}, {}
+    #: READ AT ONCE, THEN EVERY POLL: a run already concluded (the daily one, read by `settle`) is read without a wait
+    first = True
     while True:
-        time.sleep(POLL)
+        if not first:
+            time.sleep(POLL)
+        first = False
         try:
             view = json.loads(gh("run", "view", str(run_id), "--repo", REPO, "--json", "status,conclusion,jobs"))
             unread = 0
@@ -636,7 +646,7 @@ def install(sha: str, packed: Path, log: dict, save) -> None:
     #: SERVED AT DONE (review 1 of the circuit, 2026-12-15): the mark never waits for a reading that may fail
     log["installed"] = now()
     mark_served(sha, log, save)
-    set_pending(state="proving" if pending() and pending().get("lane") == "fast" else "installed")
+    set_pending(state="installed")
     try:
         print(mainnet(INSPECT).strip()[-1500:])
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
@@ -645,10 +655,11 @@ def install(sha: str, packed: Path, log: dict, save) -> None:
 
 
 def rollback(previous: str, sha: str, log: dict, save) -> None:
-    """THE SERVED RELEASE PUT BACK after a red product test of the fast lane: the release served before, kept on the
-    machine and marked « served here », swapped in; this delivery's log loses its mark, the previous one gets it again.
-    Failed: PENDING.json says `rollback_failed` (each session start and the day's digest say it) and the chain stops.
-    Done: the next delivery takes the capital lane until a full proof is green (ROLLED_BACK.json)."""
+    """THE SERVED RELEASE PUT BACK after a red product test of the fast lane: `previous`, the last release whose full
+    proof is green, kept on the machine and marked « served here », swapped in; this delivery's log loses its mark, and
+    so does every fast release awaiting its proof served after `previous` (the daily proof, 2026-12-17); the previous
+    one gets it again. Failed: PENDING.json says `rollback_failed` (each session start and the day's digest say it) and
+    the chain stops. Done: the next delivery takes the capital lane until a full proof is green (ROLLED_BACK.json)."""
     set_pending(state="rolling_back")
     try:
         swap(previous, rollback=True)
@@ -666,8 +677,16 @@ def rollback(previous: str, sha: str, log: dict, save) -> None:
             raise
         print(f"deliver: {previous[:8]} is already served on Mainnet: the rollback was done")
     log.pop("served", None)
+    log.pop("proof_due", None)
     log["rolled_back"] = now()
     save()
+    #: EVERY OTHER FAST RELEASE AWAITING ITS PROOF, SERVED AFTER THE ONE PUT BACK: undone with it
+    for other, got in unproven():
+        if other != sha and not ancestor(other, previous):
+            got.pop("served", None)
+            got.pop("proof_due", None)
+            got["rolled_back"] = now()
+            write_log(other, got)
     prev = LOGS / f"{previous}.json"
     try:
         old = json.loads(prev.read_text())
@@ -697,38 +716,217 @@ def _option(argv: list, name: str):
 
 
 def after_install(sha: str, served: str, log: dict, save) -> int:
-    """THE FAST LANE AFTER ITS INSTALLATION: the full proof (dispatched, or read again), then the release kept or the
-    one served before put back. PENDING.json released when one of them is done; kept on anything else (`--resume`)."""
-    print("deliver: the full proof (browser-nightly.yml) runs now, after the installation")
+    """THE FAST LANE AFTER ITS INSTALLATION (Vincent, 2026-12-17, « oui si c'est la reco »): no full proof dispatched;
+    the release is marked « proof due » and PENDING.json released, so the next delivery is not held all day. The daily
+    full proof of main's head proves it, or puts the last proven release back (`settle`)."""
+    log["proof_due"] = "daily"
+    save()
+    release_pending()
+    print(f"deliver: {sha[:8]} served; its full proof is due at the daily run on main's head (browser-nightly.yml, "
+          "03:00 UTC), which covers every fast delivery since the last proven one: "
+          "`python3 scripts/deliver.py --resume` reads it")
+    return 0
+
+
+# -- the daily full proof of the fast lane (Vincent, 2026-12-17) -------------------------------------------------------
+
+def delivery_logs():
+    """`[(sha, log)]`: every delivery log of LOGS (PENDING.json and ROLLED_BACK.json are not delivery logs)."""
+    out = []
+    for p in LOGS.glob("*.json"):
+        if p.name in (PENDING_NAME, ROLLED_BACK_NAME) or not SHA.match(p.stem):
+            continue
+        try:
+            log = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(log, dict):
+            out.append((p.stem, log))
+    return out
+
+
+def write_log(sha: str, log: dict) -> None:
+    log.pop("commit", None)
+    (LOGS / f"{sha}.json").write_text(json.dumps({"commit": sha, **log}, indent=2, sort_keys=True) + "\n")
+
+
+def ancestor(a: str, b: str) -> bool:
+    """`a` is `b` or an ancestor of it; unknown (an object missing here), False."""
+    return subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", a, b],
+                          capture_output=True).returncode == 0
+
+
+def depth(sha: str) -> int:
+    """How many commits `sha` holds: a descendant always holds more than its ancestors. Unread, 0."""
     try:
-        prove(sha, log, save)
+        return int(git("rev-list", "--count", sha).strip())
+    except (subprocess.CalledProcessError, ValueError):
+        return 0
+
+
+def unproven() -> list:
+    """THE FAST RELEASES SERVED AWAITING THE DAILY FULL PROOF, `[(sha, log)]`, the oldest first."""
+    got = [(sha, log) for sha, log in delivery_logs() if log.get("proof_due") and not log.get("rolled_back")]
+    return sorted(got, key=lambda x: depth(x[0]))
+
+
+def last_proven(served: str):
+    """THE RELEASE A RED DAILY PROOF PUTS BACK: the newest release once installed (or read served), its full proof green
+    or kept on a red of the delivery's own tooling, never rolled back, that `served` contains. None: none read."""
+    best = None
+    for sha, log in delivery_logs():
+        if sha == served or log.get("rolled_back") or log.get("proof_due"):
+            continue
+        if not (log.get("proof") == "green" or log.get("kept")) or not (log.get("installed") or log.get("served")):
+            continue
+        if ancestor(sha, served) and (best is None or depth(sha) > best[0]):
+            best = (depth(sha), sha)
+    return best[1] if best else None
+
+
+def proof_runs() -> list:
+    """The full proofs on main (`browser-nightly.yml`), whatever started them. Unread: `Unread`, never an absence."""
+    try:
+        got = json.loads(gh("run", "list", "--repo", REPO, "--workflow", "browser-nightly.yml", "--branch", "main",
+                            "--limit", "100", "--json",
+                            "databaseId,status,conclusion,displayTitle,headBranch,createdAt,event"))
+    except (RuntimeError, ValueError) as exc:
+        raise Unread(f"the full proofs on main unread ({exc}): `python3 scripts/deliver.py --resume` reads them "
+                     "again") from exc
+    if not isinstance(got, list):
+        raise Unread("the full proofs on main unread (not a list)")
+    return got
+
+
+def _title_sha(run: dict) -> str:
+    words = str(run.get("displayTitle") or "").split()
+    return words[-1] if words and SHA.match(words[-1]) else ""
+
+
+def _mark_proven(waiting: list, commit: str, by: dict) -> list:
+    """Each release of `waiting` that `commit` contains marked proven; the others returned."""
+    left = []
+    for sha, log in waiting:
+        if ancestor(sha, commit):
+            log.pop("proof_due", None)
+            log.update({"proof": "green", "proven_by": by, "recorded": now()})
+            write_log(sha, log)
+            print(f"deliver: {sha[:8]} proven by the full proof of {commit[:8]} ({by.get('run', 'a delivery log')})")
+        else:
+            left.append((sha, log))
+    return left
+
+
+def settle(act: bool) -> tuple:
+    """THE FAST RELEASES AWAITING THEIR PROOF, READ AGAINST THE FULL PROOFS (the daily run of main's head above all):
+    `(state, said)`, state among `none` (nothing awaits), `proven` (every one proven), `waiting` (no verdict yet), `red`.
+
+    1. A green full proof of a commit that contains a release proves it: a delivery log marked green (the capital lane's,
+       a release proven already), then the runs on GitHub, each judged by `full_suite_green.proof` (every job a success:
+       a scheduled run that skipped its jobs, its head already answered, is never one).
+    2. Else the first answer for a commit (its oldest concluded run, a success or a failure) that contains one of them,
+       red: read job by job (`watch`); red on the delivery's own tooling only (`keep_release`), they are kept; else, with
+       `act`, the last proven release is put back (`rollback`, PENDING.json held while it runs) and the next delivery
+       takes the capital lane; without `act`, only said. Only a concluded run that is not a success is a red."""
+    waiting = unproven()
+    if not waiting:
+        return "none", ""
+    greens = [(sha, log) for sha, log in delivery_logs() if log.get("proof") == "green" and not log.get("proof_due")
+              and not log.get("rolled_back")]
+    for sha, _log in sorted(greens, key=lambda x: depth(x[0]), reverse=True):
+        if depth(sha) < depth(waiting[0][0]):
+            break                                       # older than every release awaiting: contains none of them
+        waiting = _mark_proven(waiting, sha, {"commit": sha})
+        if not waiting:
+            return "proven", "deliver: every fast release served is proven"
+    runs = [r for r in proof_runs() if r.get("headBranch") == "main" and _title_sha(r)]
+    fsg = _script("full_suite_green")
+    covering = sorted({_title_sha(r) for r in runs if r.get("status") == "completed"
+                       and r.get("conclusion") == "success" and any(ancestor(u, _title_sha(r)) for u, _ in waiting)},
+                      key=depth, reverse=True)
+    for commit in covering:
+        try:
+            ok, why, record = fsg.proof(commit, runs=lambda: runs)
+        except (RuntimeError, OSError, ValueError) as exc:
+            raise Unread(f"the full proof of {commit[:8]} unread ({exc})") from exc
+        if ok:
+            waiting = _mark_proven(waiting, commit, {"commit": commit, "run": record.get("run")})
+            break
+    if not waiting:
+        return "proven", "deliver: every fast release served is proven"
+    first = {}
+    for r in sorted(runs, key=lambda r: r.get("databaseId") or 0):
+        if r.get("status") == "completed" and r.get("conclusion") in ("success", "failure"):
+            first.setdefault(_title_sha(r), r)
+    reds = sorted((r for c, r in first.items() if r.get("conclusion") == "failure"
+                   and any(ancestor(u, c) for u, _ in waiting)), key=lambda r: r.get("databaseId") or 0)
+    shas = ", ".join(u[:8] for u, _ in waiting)
+    if not reds:
+        going = [r for r in runs if r.get("status") != "completed" and any(ancestor(u, _title_sha(r)) for u, _ in waiting)]
+        return "waiting", (f"deliver: {len(waiting)} fast release(s) served await the daily full proof ({shas})"
+                           + (f"; run {going[0].get('databaseId')} on {_title_sha(going[0])[:8]} still going" if going
+                              else ""))
+    red = reds[0]
+    commit, run_id = _title_sha(red), red.get("databaseId")
+    seen = {}
+    try:
+        watch(run_id, seen, lambda: None)
     except Unread:
         raise
     except RuntimeError as exc:
-        if log.get("proof_conclusion") in (None, "success"):
-            raise Unread(f"no concluded red ({exc}): `python3 scripts/deliver.py --resume` reads the proof again") from exc
-        if keep_release(log):
-            release_pending()
-            print(f"deliver: {exc}\ndeliver: red on the delivery's own tests only: {sha[:8]} stays served; "
-                  "fix them in a new commit")
-            return 1
-        print(f"deliver: {exc}\ndeliver: red on a product test: the release served before, {served[:8]}, is put back")
-        rollback(served, sha, log, save)
-        return 1
-    release_pending()
-    print(f"deliver: {sha[:8]} proven after its installation; it stays served")
-    return 0
+        print(f"deliver: {exc}")
+    if seen.get("proof_conclusion") != "failure":
+        raise Unread(f"run {run_id} on {commit[:8]} listed red, read {seen.get('proof_conclusion')}: no verdict; "
+                     "`python3 scripts/deliver.py --resume` reads it again")
+    covered = [(u, log) for u, log in waiting if ancestor(u, commit)]
+    if keep_release(seen):
+        for u, log in covered:
+            log.pop("proof_due", None)
+            log.update({"proof": "red", "kept": now(), "proof_run": run_id})
+            write_log(u, log)
+        print(f"deliver: run {run_id} on {commit[:8]} red on the delivery's own tests only: "
+              f"{', '.join(u[:8] for u, _ in covered)} stay served; fix them in a new commit")
+        return settle(act)
+    said = (f"deliver: the full proof of {commit[:8]} is RED (run {run_id}) on a product test, and it contains "
+            f"{len(covered)} fast release(s) served unproven ({', '.join(u[:8] for u, _ in covered)})")
+    if not act:
+        return "red", said + ": `python3 scripts/deliver.py --resume` puts the last proven release back"
+    served = served_commit()
+    if served not in {u for u, _ in waiting}:
+        raise RuntimeError(f"{said}, but Mainnet is read serving {str(served)[:8]}, not one of them: read it "
+                           "(`mainnet-env.sh inspect`)")
+    target = last_proven(served)
+    if target is None:
+        raise RuntimeError(f"{said}, but no release with a green full proof is read before {served[:8]} in "
+                           f"{LOGS}: read Mainnet (`mainnet-env.sh inspect`)")
+    if not hold(served, target, "fast"):
+        raise RuntimeError(f"{said}; a delivery is pending ({pending_path()}): `python3 scripts/deliver.py --resume`")
+    log = dict(waiting)[served]
+    log.pop("proof_due", None)
+    log.update({k: v for k, v in seen.items() if k.startswith("proof_")})
+    log.update({"proof": "red", "proof_run": run_id, "proof_red_commit": commit})
+
+    def save():
+        write_log(served, log)
+    save()
+    print(f"{said}: the last proven release, {target[:8]}, is put back")
+    rollback(target, served, log, save)
+    return "red", f"{said}: {target[:8]} put back; the next delivery takes the capital lane"
 
 
 def resume() -> int:
     """THE DELIVERY LEFT PENDING CONTINUED (review 1 of the circuit, 2026-12-15): a rollback that failed is tried again;
     a capital delivery has nothing to undo; a fast one never swapped is let go; one whose swap was never read DONE is
-    read on the machine — the release before served, it is let go; itself served, it goes on to its proof; anything else
-    stops, still pending —; one served has its proof read (or dispatched), then is kept or rolled back."""
+    read on the machine — the release before served, it is let go; itself served, its proof due; anything else
+    stops, still pending —; one served has its proof marked due at the daily run, and is released. NO DELIVERY PENDING
+    (the daily proof, 2026-12-17): the fast releases awaiting their proof are read against the full proofs (`settle`),
+    proven, kept, or the last proven release put back."""
     held = pending()
     if held is None:
-        print("deliver: no delivery pending")
-        return 0
+        #: NO DELIVERY UNDER WAY: THE FAST RELEASES AWAITING THEIR PROOF READ AGAINST THE DAILY RUN (2026-12-17)
+        state, said = settle(act=True)
+        print(said or "deliver: no delivery pending, no fast release awaiting its full proof")
+        return 1 if state == "red" else 0
     sha, previous, lane, state = held.get("sha"), held.get("previous"), held.get("lane"), held.get("state")
     if not (SHA.match(str(sha)) and SHA.match(str(previous or "")) or lane == "capital" and SHA.match(str(sha))):
         print(f"deliver: {pending_path()} unread ({held}): read Mainnet (`mainnet-env.sh inspect`), then remove it by hand")
@@ -791,6 +989,19 @@ def main(argv=None) -> int:
         print(f"deliver: a delivery is pending ({pending_path()}: {json.dumps(held, sort_keys=True)}): nothing else is "
               "delivered before `python3 scripts/deliver.py --resume` ends it")
         return 2
+    if argv and (argv[0] == "--sha" or argv[0].isdigit()):
+        #: NOTHING DELIVERED ON A RED FULL PROOF THAT CONTAINS A FAST RELEASE STILL SERVED (the daily proof, 2026-12-17):
+        #: `--resume` puts the last proven release back first; greens read here prove what they cover
+        try:
+            state, said = settle(act=False)
+        except (Unread, RuntimeError, subprocess.CalledProcessError) as exc:
+            print(f"deliver: the fast releases awaiting their full proof are not read ({exc}): nothing delivered")
+            return 2
+        if said:
+            print(said)
+        if state == "red":
+            print("deliver: nothing delivered before `python3 scripts/deliver.py --resume` ends it")
+            return 2
     given = _option(argv, "--served-commit")
     if given is not None and not SHA.match(given):
         print("deliver: --served-commit takes a full commit SHA")
@@ -857,7 +1068,7 @@ def main(argv=None) -> int:
         log["path"] = lane
         save()
         if lane == "fast":
-            #: THE FAST LANE: installed on its local record, the full proof after, the served release put back on red
+            #: THE FAST LANE: installed on its local record, its full proof due at the daily run (`settle`)
             install(sha, bundle(sha), log, save)
             if after_install(sha, served, log, save):
                 return 1

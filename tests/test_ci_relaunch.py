@@ -47,15 +47,53 @@ def flow(path: Path) -> dict:
     return yaml.safe_load(path.read_text())
 
 
+#: THE DAILY RUN'S GATE (2026-12-17): it plays no test and decides whether the others run; a scheduled run on a head
+#: already answered must end without a red, so it never opens on the refusal
+GATE = "due"
+
+
 def first_steps(path: Path) -> dict:
-    return {name: job["steps"][0] for name, job in flow(path)["jobs"].items()}
+    return {name: job["steps"][0] for name, job in flow(path)["jobs"].items() if name != GATE}
 
 
 def test_every_job_of_the_proof_opens_on_the_refusal():
     steps = first_steps(NIGHTLY)
-    assert set(steps) == set(flow(NIGHTLY)["jobs"]) and len(steps) >= 6
+    assert set(steps) == set(flow(NIGHTLY)["jobs"]) - {GATE} and len(steps) >= 6
+    #: AND EVERY JOB THAT PLAYS OR JUDGES A TEST RUNS ONLY WHEN THE GATE SAYS SO
+    for name, job in flow(NIGHTLY)["jobs"].items():
+        if name != GATE:
+            assert GATE in ([job["needs"]] if isinstance(job["needs"], str) else job["needs"]), name
+            assert "needs.due.outputs.prove == 'true'" in job["if"], name
     assert all(s.get("name") == STEP for s in steps.values()), {k: s.get("name") for k, s in steps.items()}
     assert len({json.dumps(s, sort_keys=True) for s in steps.values()}) == 1      # one step, every job
+
+
+@pytest.mark.parametrize("event, answered, prove", [
+    ("workflow_dispatch", "3", "true"),            # a dispatch always proves
+    ("schedule", "0", "true"),                     # the head not answered yet: proven
+    ("schedule", "2", "false"),                    # answered (green, red or going): nothing proven again
+    ("schedule", None, "true"),                    # GitHub unread: proven, never a day without proof
+])
+def test_the_daily_run_proves_a_head_only_once(tmp_path, event, answered, prove):
+    """The daily proof of main's head (Vincent, 2026-12-17): its gate reads the runs titled with the head; an answer
+    (a concluded success or failure, or a run going) skips every other job."""
+    step = flow(NIGHTLY)["jobs"][GATE]["steps"][0]
+    assert step["id"] == "due" and step["env"]["SHA"] == "${{ inputs.sha || github.sha }}"
+    jq = step["run"]
+    assert '.displayTitle == \\"browser-nightly $SHA\\"' in jq and "$GITHUB_RUN_ID" in jq
+    assert '.status != \\"completed\\" or .conclusion == \\"success\\" or .conclusion == \\"failure\\"' in jq
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "gh").write_text("#!/bin/sh\n" + (f"echo {answered}\n" if answered is not None else "exit 1\n"))
+    (bin_ / "gh").chmod(0o755)
+    script, out = tmp_path / "due.sh", tmp_path / "out"
+    script.write_text(step["run"])
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    got = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=dict(
+        env, PATH=f"{bin_}:{env['PATH']}", EVENT=event, SHA=SHA, GITHUB_RUN_ID="9", GITHUB_OUTPUT=str(out),
+        REPO="o/r", GH_TOKEN="x"))
+    assert got.returncode == 0, got.stderr
+    assert out.read_text() == f"prove={prove}\n"
 
 
 @pytest.mark.parametrize("path", [FLOWS / "qa.yml", FLOWS / "tests.yml"])
@@ -124,7 +162,7 @@ def test_each_lane_s_test_step_is_one_the_refusal_reads():
     """C2: the refusal reads a lane's test step by its name's opening; renamed, it would never see a lane answer."""
     script = first_steps(NIGHTLY)["plan"]["run"]
     for name, job in flow(NIGHTLY)["jobs"].items():
-        if name in ("plan", "verify"):
+        if name in (GATE, "plan", "verify"):
             continue
         assert any(any(s.get("name", "").startswith(p) and p in script for p in (
             "Every browser test", "The whole fast suite", "Every heavy test", "Verify the SDK form contract"))

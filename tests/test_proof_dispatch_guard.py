@@ -1,6 +1,6 @@
 """NO FULL PROOF DISPATCHED BY HAND (`scripts/proof_dispatch_guard.py`; framing 89-livraison-continue, Vincent
 2026-12-08: « Elles doivent etre appliquées automatiquement. Par un hook si nécessaire »): the Bash hook refuses a
-dispatch of browser-nightly.yml typed by hand; `scripts/deliver.py` and the weekly schedule run it."""
+dispatch of browser-nightly.yml typed by hand; `scripts/deliver.py` and the daily schedule run it."""
 from __future__ import annotations
 
 import io
@@ -65,7 +65,7 @@ def _hook(command):
 def test_a_full_proof_dispatched_by_hand_is_refused_with_the_path_that_runs_it(command, capsys):
     assert _hook(command) == 2
     said = capsys.readouterr().err
-    assert "scripts/deliver.py" in said and "capital" in said and "Monday at 03:00 UTC" in said
+    assert "scripts/deliver.py" in said and "capital" in said and "every day at 03:00 UTC" in said
 
 
 @pytest.mark.parametrize("command", LET_GO)

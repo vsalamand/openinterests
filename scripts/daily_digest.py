@@ -113,49 +113,53 @@ def descends(commit: str, red: str) -> bool:
     return bool(SHA.fullmatch(commit) and SHA.fullmatch(red)) and ok(red, commit) and ok(commit, "origin/main")
 
 
-def weekly(run=None, timeout: float = 5) -> str:
-    """THE WEEKLY NET, SAID WHEN RED (framing 89-livraison-continue, Vincent 2026-12-08: « un rouge se corrige en
-    priorité et se dit dans le résumé du jour »): the last scheduled run of `browser-nightly.yml` on main, one line when
-    it ended other than a success; nothing when green or still running; unread, said so. A FULL PROOF THAT PASSED AFTER
-    IT ON ITS COMMIT OR A DESCENDANT OF IT (`descends`; the commit its title names, else its head), whatever started it,
-    played every test again: the red is no longer said (framing 91, lot 3: run 47008432729 of 2026-12-03 was said at
-    every session's start after twenty green full proofs on main; review of c0242f11: `deliver.py --sha` proves older
-    commits of main too)."""
+def daily(run=None, timeout: float = 5) -> str:
+    """THE DAILY FULL PROOF OF MAIN'S HEAD, SAID WHEN RED (Vincent, 2026-12-17, « oui si c'est la reco »; it replaces
+    the weekly net of framing 89, « un rouge se corrige en priorité et se dit dans le résumé du jour »): the last
+    scheduled run of `browser-nightly.yml` on main, judged by THE FIRST ANSWER FOR ITS COMMIT (its oldest concluded
+    run, a success or a failure, whatever started it: a scheduled run whose head was already answered skips its jobs
+    and ends in success, and a relaunch refuses itself and ends in failure (run 49356153760, 2026-12-14): neither is
+    an answer); one line when it is red; nothing when green or still running; unread, said so. A FULL PROOF THAT PASSED
+    AFTER IT ON ITS COMMIT OR A DESCENDANT OF IT (`descends`; the first answer for that commit), whatever started it,
+    played every test again: the red is no longer said (framing 91, lot 3)."""
     got = (run or subprocess.run)(["gh", "run", "list", "--workflow", "browser-nightly.yml", "--branch", "main",
                                    "--limit", "40", "--json",
                                    "databaseId,status,conclusion,headSha,createdAt,event,displayTitle"],
                                   capture_output=True, text=True, timeout=timeout)
     if got.returncode != 0:
-        return f"Weekly full proof: not read ({(got.stderr or 'gh failed').strip()[:120]})."
+        return f"Daily full proof: not read ({(got.stderr or 'gh failed').strip()[:120]})."
     every = sorted(json.loads(got.stdout or "[]"), key=lambda r: r.get("createdAt") or "", reverse=True)
     runs = [r for r in every if r.get("event", "schedule") == "schedule"]
-    if not runs or runs[0].get("status") != "completed" or runs[0].get("conclusion") == "success":
+    if not runs or runs[0].get("status") != "completed":
         return ""
-    r = runs[0]
+    first = {}
+    for x in reversed(every):
+        if x.get("status") == "completed" and x.get("conclusion") in ("success", "failure"):
+            first.setdefault(proven(x), x)
+    r = first.get(proven(runs[0]), runs[0])
+    if r.get("conclusion") == "success":
+        return ""
     if any(x.get("conclusion") == "success" and (x.get("createdAt") or "") > (r.get("createdAt") or "")
-           and descends(proven(x), str(r.get("headSha") or "")) for x in every):
+           and descends(sha, proven(r)) for sha, x in first.items()):
         return ""
-    #: A DUPLICATE REFUSED (run 49356153760, 2026-12-14): a relaunch whose inputs did not change refuses itself and ends
-    #: in failure; a green full proof of that exact commit, before it as well, already answers for it
-    if any(x.get("conclusion") == "success" and x is not r and proven(x) == proven(r) for x in every):
-        return ""
-    return (f"Weekly full proof RED, fix it first: run {r.get('databaseId')} on {str(r.get('headSha'))[:8]} "
-            f"({r.get('createdAt', '')[:10]}, {r.get('conclusion')}): `gh run view {r.get('databaseId')} --log-failed`.")
+    return (f"Daily full proof RED, fix it first: run {r.get('databaseId')} on {proven(r)[:8]} "
+            f"({r.get('createdAt', '')[:10]}, {r.get('conclusion')}): `gh run view {r.get('databaseId')} --log-failed`; "
+            "a fast release it contains is put back by `python3 scripts/deliver.py --resume`.")
 
 
 def said(today: "dt.date | None" = None, run=None) -> str:
-    """At a session's start: a delivery left pending first, then yesterday and today so far, the weekly full proof when
-    it is red, the tests in quarantine."""
+    """At a session's start: a delivery left pending first, the fast releases awaiting the daily full proof, a rollback
+    still marked, then yesterday and today so far, the daily full proof when it is red, the tests in quarantine."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
     days = [today - dt.timedelta(days=1), today]
     runs = actions_minutes._load(actions_minutes.CACHE)["runs"]
-    waiting = pending()
+    waiting = "\n".join(x for x in (pending(), unproven(), rolled_back()) if x)
     out = ((waiting + "\n") if waiting else "") + "The day's digest (what merged without asking, and why):\n" + digest(
         merged(days[0], run, timeout=5), runs, days)
     try:
-        red = weekly(run)
+        red = daily(run)
     except Exception as exc:                                # noqa: BLE001: said, never taken for a green
-        red = f"Weekly full proof: not read ({exc})."
+        red = f"Daily full proof: not read ({exc})."
     held = quarantine()
     return out + ("\n" + red if red else "") + ("\n" + held if held else "")
 
@@ -218,6 +222,43 @@ def pending(path: "Path | None" = None) -> str:
                 f"({got.get('why', '')}). `python3 scripts/deliver.py --resume` tries again; no delivery meanwhile.")
     return (f"A delivery is pending: {sha} ({got.get('lane', '?')} lane, {state}, since {got.get('since', '?')}); "
             "`python3 scripts/deliver.py --resume` continues it; no other delivery meanwhile.")
+
+
+def unproven(logs: "Path | None" = None) -> str:
+    """THE FAST RELEASES SERVED AWAITING THE DAILY FULL PROOF (Vincent, 2026-12-17): their delivery logs marked
+    `proof_due` by `scripts/deliver.py`, never rolled back; one line, from the logs alone (no GitHub reading)."""
+    logs = logs or PENDING.parent
+    due = []
+    for p in sorted(logs.glob("*.json")) if logs.is_dir() else ():
+        if not re.fullmatch(r"[0-9a-f]{40}", p.stem):
+            continue
+        try:
+            log = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(log, dict) and log.get("proof_due") and not log.get("rolled_back"):
+            due.append((str(log.get("installed") or log.get("served") or "?"), p.stem))
+    if not due:
+        return ""
+    due.sort()
+    return (f"Fast releases served awaiting the daily full proof ({len(due)}, the first installed {due[0][0]}): "
+            + ", ".join(s[:8] for _t, s in due[:6]) + (" …" if len(due) > 6 else "")
+            + ". `python3 scripts/deliver.py --resume` reads the daily run once it has ended: green proves them, red "
+              "puts the last proven release back.")
+
+
+def rolled_back(logs: "Path | None" = None) -> str:
+    """A FAST DELIVERY ROLLED BACK, while no full proof has been green since (ROLLED_BACK.json, `scripts/deliver.py`)."""
+    f = (logs or PENDING.parent) / "ROLLED_BACK.json"
+    try:
+        got = json.loads(f.read_text())
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError):
+        got = {}
+    got = got if isinstance(got, dict) else {}
+    return (f"A fast delivery was rolled back ({str(got.get('sha', '?'))[:8]}, {got.get('at', '?')}; "
+            f"{str(got.get('previous', '?'))[:8]} put back): the next delivery takes the capital lane.")
 
 
 def main(argv=None) -> int:

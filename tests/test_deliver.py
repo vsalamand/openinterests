@@ -180,7 +180,8 @@ def _chain(tmp_path, monkeypatch):
     monkeypatch.setattr(deliver, "bundle", lambda sha: tmp_path / f"oi-{sha}.bundle")
     def install(sha, packed, log, save):
         steps.append(("install", sha))
-        log["install_started"] = log["installed"] = log["served"] = "2026-12-15T10:00:00Z"
+        #: EACH INSTALLATION LATER THAN THE ONE BEFORE: the newest served is the one Mainnet serves
+        log["install_started"] = log["installed"] = log["served"] = f"2026-12-15T10:{len(steps):02d}:00Z"
         save()
     monkeypatch.setattr(deliver, "install", install)
     deliver.real_rollback = deliver.rollback
@@ -190,6 +191,9 @@ def _chain(tmp_path, monkeypatch):
         deliver.release_pending()
     monkeypatch.setattr(deliver, "rollback", rollback)
     deliver.steps = steps
+    #: THE FULL PROOFS ON MAIN, AS GITHUB LISTS THEM: none by default (the daily proof, 2026-12-17)
+    deliver.runs = []
+    monkeypatch.setattr(deliver, "proof_runs", lambda: list(deliver.runs))
 
     def stamp(sha, base=None, files=("tests/t.py",)):
         tree = subprocess.run(["git", "-C", str(repo), "rev-parse", f"{sha}^{{tree}}"], capture_output=True,
@@ -201,16 +205,24 @@ def _chain(tmp_path, monkeypatch):
     return deliver, shas, proved, stamp
 
 
-def test_a_diff_without_capital_is_installed_on_its_local_record_then_proven(tmp_path, monkeypatch):
-    """L1 of the lighter circuit: installed without a prior full proof, the full proof after."""
+def test_a_diff_without_capital_is_installed_on_its_local_record_its_proof_due_at_the_daily_run(tmp_path, monkeypatch):
+    """L1 of the lighter circuit, and the daily proof (Vincent, 2026-12-17, « oui si c'est la reco »): installed without
+    a prior full proof, no proof dispatched after it; marked « proof due », PENDING.json released at once, so the next
+    fast delivery goes on the same day."""
     import json
     deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
     tree = stamp(docs)
     assert deliver.main(["--sha", docs, "--served-commit", served]) == 0
-    assert deliver.steps == [("install", docs), ("prove", docs)]
+    assert deliver.steps == [("install", docs)] and proved == [] and deliver.pending() is None
     record = json.loads((tmp_path / "proofs" / f"{docs}.json").read_text())
     assert (record["commit"], record["workflow"], record["tree"]) == (docs, "local", tree)
-    assert json.loads((tmp_path / "deliveries" / f"{docs}.json").read_text())["path"] == "fast"
+    log = json.loads((tmp_path / "deliveries" / f"{docs}.json").read_text())
+    assert log["path"] == "fast" and log["proof_due"] == "daily" and [u for u, _ in deliver.unproven()] == [docs]
+    #: THE NEXT FAST DELIVERY, THE SAME DAY: not held
+    after = _beside(deliver, docs, "README.md", "# again")
+    stamp(after)
+    assert deliver.main(["--sha", after]) == 0 and deliver.steps[-1] == ("install", after) and proved == []
+    assert [u for u, _ in deliver.unproven()] == [docs, after]
 
 
 def test_a_diff_touching_the_capital_is_proven_before_it_is_installed(tmp_path, monkeypatch):
@@ -291,20 +303,77 @@ KEEP = _red({"plan": "success", "fast (1)": "failure", "browser (1)": "success"}
     (_red(KEEP["proof_conclusions"], KEEP["proof_raw"], conclusion=None), "pending"),
     ({}, "pending"),
 ])
-def test_a_red_full_proof_after_the_fast_lane_puts_the_served_release_back_unless_only_the_tooling_failed(
+def test_a_red_daily_proof_puts_the_last_proven_release_back_unless_only_the_tooling_failed(
         tmp_path, monkeypatch, record, back):
-    """L1: the full proof red → `mainnet-swap.sh <previous served sha>`, unless every red line names a test of the
-    delivery's own tooling (`keep_release`, an allowlist: anything unread rolls back)."""
+    """L1 with the daily proof (2026-12-17): the daily full proof of a commit containing a fast release served, red →
+    `mainnet-swap.sh <last proven sha> --rollback`, unless every red line names a test of the delivery's own tooling
+    (`keep_release`, an allowlist: anything unread rolls back); no concluded red, no verdict: nothing rolled back."""
+    import json
     deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    _proven_served(tmp_path, served)
     stamp(docs)
+    assert deliver.main(["--sha", docs]) == 0 and deliver.steps == [("install", docs)]
+    deliver.runs = [_listed(9, docs, "failure")]
 
-    def red(sha, log, save):
+    def red(run_id, log, save):
         log.update(record)
-        raise RuntimeError("not proven: run 1 red")
-    monkeypatch.setattr(deliver, "prove", red)
-    assert deliver.main(["--sha", docs, "--served-commit", served]) == 1
+        if record.get("proof_conclusion") == "failure":
+            raise RuntimeError(f"not proven: run {run_id} red")
+    monkeypatch.setattr(deliver, "watch", red)
+    assert deliver.main(["--resume"]) == (0 if back is False else 1)
     assert deliver.steps == [("install", docs)] + ([("rollback", served)] if back is True else [])
-    assert (deliver.pending() is not None) == (back == "pending")
+    assert deliver.pending() is None
+    got = json.loads((tmp_path / "deliveries" / f"{docs}.json").read_text())
+    assert ("proof_due" in got) == (back == "pending") and bool(got.get("kept")) == (back is False)
+
+
+def _proven_served(tmp_path, sha, served="2026-12-14T00:00:00Z"):
+    """The release Mainnet serves, proven whole (its delivery log, as the capital lane leaves it)."""
+    import json
+    (tmp_path / "deliveries" / f"{sha}.json").write_text(json.dumps(
+        {"commit": sha, "path": "capital", "proof": "green", "installed": served, "served": served}))
+
+
+def _listed(ident, sha, conclusion, status="completed", event="schedule"):
+    """A full proof on main as `gh run list` gives it."""
+    return {"databaseId": ident, "status": status, "conclusion": conclusion if status == "completed" else "",
+            "displayTitle": f"browser-nightly {sha}", "headBranch": "main", "createdAt": f"2026-12-17T03:{ident:02d}:00Z",
+            "event": event}
+
+
+def test_a_green_daily_proof_proves_every_fast_release_its_commit_contains(tmp_path, monkeypatch):
+    """The daily proof of main's head (2026-12-17): green, it proves every fast release served since the last proven one
+    that its commit contains; one served after it waits for the next day. A run whose jobs were skipped (its head
+    already answered) is never a green; a green capital delivery's log proves what it contains."""
+    import json
+    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    _proven_served(tmp_path, served)
+    stamp(docs)
+    assert deliver.main(["--sha", docs]) == 0
+    second = _beside(deliver, docs, "README.md", "# second")
+    stamp(second)
+    assert deliver.main(["--sha", second]) == 0
+    third = _beside(deliver, second, "README.md", "# third")
+    stamp(third)
+    assert deliver.main(["--sha", third]) == 0
+    fsg = deliver._script("full_suite_green")
+    jobs = {"skipped": {n: ("success" if n == "due" else "skipped") for n in fsg.needed()}, "green": {
+        n: "success" for n in fsg.needed()}}
+    monkeypatch.setattr(fsg, "jobs", lambda run_id: jobs["skipped" if run_id == 8 else "green"])
+    #: A SKIPPED RUN ON THE HEAD: NO PROOF
+    deliver.runs = [_listed(8, third, "success")]
+    assert deliver.main(["--resume"]) == 0 and len(deliver.unproven()) == 3
+    deliver.runs = [_listed(8, third, "success"), _listed(9, second, "success")]
+    assert deliver.main(["--resume"]) == 0
+    assert [u for u, _ in deliver.unproven()] == [third]
+    for u in (docs, second):
+        got = json.loads((tmp_path / "deliveries" / f"{u}.json").read_text())
+        assert got["proof"] == "green" and got["proven_by"] == {"commit": second, "run": 9} and "proof_due" not in got
+    #: A CAPITAL DELIVERY'S GREEN LOG CONTAINING THE LAST ONE PROVES IT
+    capital = _beside(deliver, third, "deploy/x.sh")
+    (tmp_path / "deliveries" / f"{capital}.json").write_text(json.dumps({"commit": capital, "proof": "green"}))
+    assert deliver.settle(act=False)[0] == "proven" and deliver.unproven() == []
+    assert deliver.steps == [("install", docs), ("install", second), ("install", third)]
 
 
 def test_watch_records_what_the_rollback_reads(monkeypatch):
@@ -390,7 +459,7 @@ def test_a_delivery_of_documents_only_is_recorded_on_a_receipt_that_ran_no_test_
     deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
     stamp(docs, files=())
     assert deliver.main(["--sha", docs, "--served-commit", served]) == 0
-    assert deliver.steps == [("install", docs), ("prove", docs)]
+    assert deliver.steps == [("install", docs)]
     assert json.loads((tmp_path / "proofs" / f"{docs}.json").read_text())["receipt"]["files"] == 0
     assert deliver.documents_only(["docs/PILOTAGE.md", "README.md", "docs/history/x.jsonl"])
     assert not deliver.documents_only(["docs/strategies/configs/1-long.json"])
@@ -432,7 +501,7 @@ def test_the_served_commit_is_the_newest_delivery_marked_served(tmp_path, monkey
     (logs / "unserved.json").write_text(json.dumps({"commit": "2" * 40}))
     assert deliver.served_commit() == served
     stamp(docs)
-    assert deliver.main(["--sha", docs]) == 0 and deliver.steps == [("install", docs), ("prove", docs)]
+    assert deliver.main(["--sha", docs]) == 0 and deliver.steps == [("install", docs)]
 
 
 def test_without_the_local_receipt_of_the_tree_the_chain_stops_and_says_how(tmp_path, monkeypatch, capsys):
@@ -625,20 +694,21 @@ def test_the_release_is_marked_served_at_done_and_an_unread_inspect_never_stops_
     assert deliver.hold("a" * 40, "b" * 40, "fast")
     log = {}
     deliver.install("a" * 40, tmp_path / "x.bundle", log, lambda: None)
-    assert log["served"] and deliver.pending()["state"] == "proving"
+    assert log["served"] and deliver.pending()["state"] == "installed"
 
 
-def test_a_chain_ended_after_the_swap_is_pending_refuses_any_other_delivery_and_resumes_to_its_proof(
+def test_a_chain_ended_after_the_swap_is_pending_refuses_any_other_delivery_and_resumes_to_its_proof_due(
         tmp_path, monkeypatch, capsys):
-    """Findings 2 and 4: the process ends between the swap and the proof's end (here a reading that does not parse);
-    PENDING.json stays, a new delivery is refused, `--resume` proves it and releases it."""
+    """Findings 2 and 4: the process ends between the swap and the end of the delivery (here a reading that does not
+    parse); PENDING.json stays, a new delivery is refused, `--resume` marks its proof due and releases it."""
     import json
     deliver, (served, docs, _, new), proved, stamp = _chain(tmp_path, monkeypatch)
     stamp(docs)
+    real_after = deliver.after_install
 
-    def dies(sha, log, save):
+    def dies(sha, served, log, save):
         raise ValueError("Expecting value: line 1 column 1")
-    monkeypatch.setattr(deliver, "prove", dies)
+    monkeypatch.setattr(deliver, "after_install", dies)
     with pytest.raises(ValueError):
         deliver.main(["--sha", docs, "--served-commit", served])
     held = json.loads((tmp_path / "deliveries" / "PENDING.json").read_text())
@@ -650,22 +720,23 @@ def test_a_chain_ended_after_the_swap_is_pending_refuses_any_other_delivery_and_
     assert deliver.main(["1722", "--review", "head x"]) == 2
     #: TWO DELIVERIES STARTED TOGETHER: ONE ALONE HOLDS IT
     assert not deliver.hold(new, served, "fast")
-    #: RESUMED: THE PROOF, THEN RELEASED
-    monkeypatch.setattr(deliver, "prove", lambda sha, log, save: deliver.steps.append(("prove", sha)))
+    #: RESUMED: ITS PROOF DUE AT THE DAILY RUN, THEN RELEASED; NOTHING DISPATCHED
+    monkeypatch.setattr(deliver, "after_install", real_after)
     assert deliver.main(["--resume"]) == 0
-    assert deliver.steps[-1] == ("prove", docs) and deliver.pending() is None
+    assert deliver.steps == [("install", docs)] and proved == [] and deliver.pending() is None
+    assert json.loads((tmp_path / "deliveries" / f"{docs}.json").read_text())["proof_due"] == "daily"
 
 
-@pytest.mark.parametrize("logged, machine, step, left", [
-    ({}, None, None, False),                                          # never swapped: nothing to undo
-    ({"install_started": "t", "served": "t"}, None, "prove", False),  # served: its proof
+@pytest.mark.parametrize("logged, machine, due, left", [
+    ({}, None, False, False),                                         # never swapped: nothing to undo
+    ({"install_started": "t", "served": "t"}, None, True, False),     # served: its proof due at the daily run
     #: REVIEW 2 OF THE CIRCUIT (2026-12-15): a swap never read DONE — the machine read, never a rollback
-    ({"install_started": "t"}, "previous", None, False),              # the release before served: never installed
-    ({"install_started": "t"}, "sha", "prove", False),                # itself served: marked, then its proof
-    ({"install_started": "t"}, "other", None, True),                  # anything else: stop, still pending
-    ({"install_started": "t"}, "unread", None, True),
+    ({"install_started": "t"}, "previous", False, False),             # the release before served: never installed
+    ({"install_started": "t"}, "sha", True, False),                   # itself served: marked, its proof due
+    ({"install_started": "t"}, "other", False, True),                 # anything else: stop, still pending
+    ({"install_started": "t"}, "unread", False, True),
 ])
-def test_resume_reads_the_machine_and_never_guesses_a_rollback(tmp_path, monkeypatch, logged, machine, step, left):
+def test_resume_reads_the_machine_and_never_guesses_a_rollback(tmp_path, monkeypatch, logged, machine, due, left):
     import json
     deliver, (served, docs, _, new), proved, stamp = _chain(tmp_path, monkeypatch)
     log_file = tmp_path / "deliveries" / f"{docs}.json"
@@ -674,10 +745,11 @@ def test_resume_reads_the_machine_and_never_guesses_a_rollback(tmp_path, monkeyp
     monkeypatch.setattr(deliver, "served_on_machine", lambda: on)
     assert deliver.hold(docs, served, "fast")
     deliver.main(["--resume"])
-    assert [s for s, _ in deliver.steps] == ([step] if step else []) and (deliver.pending() is not None) == left
+    assert deliver.steps == [] and proved == [] and (deliver.pending() is not None) == left
     assert not (tmp_path / "deliveries" / deliver.ROLLED_BACK_NAME).exists()
     got = json.loads(log_file.read_text())
-    assert ("install_refused" in got) == (machine == "previous") and bool(got.get("served")) == (step == "prove")
+    assert ("install_refused" in got) == (machine == "previous") and bool(got.get("served")) == due
+    assert (got.get("proof_due") == "daily") == due
 
 
 def test_a_rollback_whose_swap_says_already_served_is_done_when_the_machine_serves_the_release_put_back(
@@ -720,23 +792,40 @@ def test_a_dispatch_that_fails_or_a_record_refused_is_no_red_and_rolls_nothing_b
     monkeypatch.setattr(deliver.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 1, "stdout": ""})())
     with pytest.raises(deliver.Unread, match="record was refused"):
         deliver.prove("a" * 40, {"proof_run": 7}, lambda: None)
-    #: IN THE FAST LANE: STILL PENDING, NO ROLLBACK
-    rolled = []
-    monkeypatch.setattr(deliver, "rollback", lambda *a: rolled.append(a))
-    assert deliver.hold("a" * 40, "b" * 40, "fast")
-    with pytest.raises(deliver.Unread):
-        deliver.after_install("a" * 40, "b" * 40, {"proof_run": 7}, lambda: None)
-    assert rolled == [] and deliver.pending() is not None
 
 
-def test_the_capital_lane_s_proof_plays_every_test_and_the_fast_lane_s_keeps_the_quarantine(tmp_path, monkeypatch):
+def test_the_daily_proof_unread_or_read_without_a_red_rolls_nothing_back_and_holds_the_next_delivery(
+        tmp_path, monkeypatch, capsys):
+    """The daily proof (2026-12-17): the runs on main unread, or a run listed red whose reading says otherwise, are no
+    verdict: nothing rolled back, the release still awaiting its proof; a new delivery is refused while unread."""
+    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    _proven_served(tmp_path, served)
+    stamp(docs)
+    assert deliver.main(["--sha", docs]) == 0
+
+    def unread():
+        raise deliver.Unread("the full proofs on main unread (HTTP 502)")
+    monkeypatch.setattr(deliver, "proof_runs", unread)
+    assert deliver.main(["--resume"]) == 1 and "unread" in capsys.readouterr().out
+    after = _beside(deliver, docs, "README.md", "# again")
+    stamp(after)
+    assert deliver.main(["--sha", after]) == 2 and "nothing delivered" in capsys.readouterr().out
+    monkeypatch.setattr(deliver, "proof_runs", lambda: [_listed(9, docs, "failure")])
+    monkeypatch.setattr(deliver, "watch", lambda run_id, log, save: log.update(proof_conclusion="success"))
+    assert deliver.main(["--resume"]) == 1
+    assert deliver.steps == [("install", docs)] and [u for u, _ in deliver.unproven()] == [docs]
+    assert deliver.pending() is None and deliver.rolled_back() is None
+
+
+def test_the_capital_lane_s_proof_plays_every_test_and_the_fast_lane_dispatches_none(tmp_path, monkeypatch):
     """Review 2 of the circuit (2026-12-15): the proof before a capital installation, and the one that clears a
-    rollback's marks, ignore the quarantine (`quarantine=play`, the workflow's OI_QUARANTINE)."""
+    rollback's marks, ignore the quarantine (`quarantine=play`, the workflow's OI_QUARANTINE). The fast lane dispatches
+    no proof (the daily one, 2026-12-17, keeps the quarantine: a scheduled run has no `quarantine` input)."""
     import json
     deliver, (served, docs, orders, _), proved, stamp = _chain(tmp_path, monkeypatch)
     stamp(docs)
     assert deliver.main(["--sha", orders, "--served-commit", served]) == 0 and deliver.played == [True]
-    assert deliver.main(["--sha", docs, "--served-commit", served]) == 0 and deliver.played == [True, False]
+    assert deliver.main(["--sha", docs, "--served-commit", served]) == 0 and deliver.played == [True]
     assert deliver.dispatch_args("a" * 40, True)[-2:] == ["-f", "quarantine=play"]
     assert "quarantine=play" not in deliver.dispatch_args("a" * 40, False)
     flow = (ROOT / ".github" / "workflows" / "browser-nightly.yml").read_text()
@@ -785,19 +874,34 @@ def test_after_a_rollback_the_next_delivery_takes_the_capital_lane_until_a_full_
     """Finding 5: the commit rolled back was installed again by the next fast delivery, which contained it."""
     import json
     deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    _proven_served(tmp_path, served)
     stamp(docs)
     monkeypatch.setattr(deliver, "rollback", deliver.real_rollback)
     monkeypatch.setattr(deliver, "swap", lambda sha, rollback=False: deliver.steps.append(("swap", sha, rollback)))
+    assert deliver.main(["--sha", docs]) == 0
+    second = _beside(deliver, docs, "README.md", "# second")
+    stamp(second)
+    assert deliver.main(["--sha", second]) == 0
+    #: THE DAILY PROOF OF THE HEAD, RED ON A PRODUCT TEST: A NEW DELIVERY REFUSED, `--resume` PUTS THE LAST PROVEN BACK
+    deliver.runs = [_listed(9, second, "failure")]
 
-    def red(sha, log, save, play=False):
+    def red(run_id, log, save):
         log.update(_red({"fast (1)": "failure"}, {"fast (1)": {"failed": ["FAILED tests/test_web.py::test_a"],
                                                                "errors": [RUNNER]}}))
-        raise RuntimeError("not proven: run 1 red")
-    monkeypatch.setattr(deliver, "prove", red)
-    assert deliver.main(["--sha", docs, "--served-commit", served]) == 1
-    assert deliver.steps == [("install", docs), ("swap", served, True)] and deliver.pending() is None
-    assert deliver.served_commit() == served
-    after = _beside(deliver, docs, "README.md", "# again")
+        raise RuntimeError(f"not proven: run {run_id} red")
+    monkeypatch.setattr(deliver, "watch", red)
+    third = _beside(deliver, second, "README.md", "# third")
+    stamp(third)
+    assert deliver.main(["--sha", third]) == 2 and deliver.steps[-1] == ("install", second)
+    assert deliver.main(["--resume"]) == 1
+    assert deliver.steps[-1] == ("swap", served, True) and deliver.pending() is None
+    assert deliver.served_commit() == served and deliver.unproven() == []
+    for u in (docs, second):
+        got = json.loads((tmp_path / "deliveries" / f"{u}.json").read_text())
+        assert got["rolled_back"] and "served" not in got and "proof_due" not in got
+    assert deliver.rolled_back()["sha"] == second
+    deliver.runs = []
+    after = _beside(deliver, second, "README.md", "# again")
     stamp(after)
     hits, why = deliver.needs_full(served, after)
     assert hits is None and "was rolled back" in why
