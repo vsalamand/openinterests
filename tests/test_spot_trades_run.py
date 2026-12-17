@@ -14,7 +14,7 @@ _SPEC.loader.exec_module(script)
 
 
 def _collect(polled, failed):
-    def collect(root, *, now_ms):
+    def collect(root, *, now_ms, hourly=frozenset()):
         return {"polled": polled, "written": 4, "requests": polled, "failed": [f"P{i} (HTTPError 429)"
                                                                                for i in range(failed)]}
     return collect
@@ -43,6 +43,22 @@ def test_some_markets_failing_exit_0_every_market_failing_exits_1(tmp_path, caps
 
 
 def test_a_store_that_cannot_be_written_is_a_global_failure(tmp_path):
-    def broken(root, *, now_ms):
+    def broken(root, *, now_ms, hourly=frozenset()):
         raise PermissionError("read-only")
     assert script.main({"OI_SPOT_DIR": str(tmp_path)}, collect=broken) == 1
+
+
+def test_the_products_spotting_watches_are_passed_to_the_collector(tmp_path):
+    """epic-spotting-notifications, AD-4: the watched products made due after each 1h close."""
+    import json
+    import time
+    (tmp_path / "coinbase" / "trades").mkdir(parents=True)
+    (tmp_path / "coinbase" / "trades" / "watched.json").write_text(
+        json.dumps({"products": ["SOL-USD"], "t_ms": int(time.time() * 1000)}))
+    seen = []
+
+    def collect(root, *, now_ms, hourly=frozenset()):
+        seen.append(hourly)
+        return {"polled": 1, "written": 1, "requests": 1, "failed": []}
+    assert script.main({"OI_SPOT_DIR": str(tmp_path)}, collect=collect) == 0
+    assert seen == [frozenset({"SOL-USD"})]

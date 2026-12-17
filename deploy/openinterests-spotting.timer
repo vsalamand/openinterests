@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenInterests - spotting, after each 1h close (UTC)
+
+[Timer]
+# :04:30: after the captures of :02 (the open interest and the rate in force) and the Coinbase collector's start at
+# :03:30, before the :07 capture makes the background readers yield; an alert leaves within 15 minutes of its close
+OnCalendar=*-*-* *:04:30 UTC
+Unit=openinterests-spotting.service
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

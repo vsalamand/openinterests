@@ -1,0 +1,176 @@
+"""THE SEND LOOP (technical design AD-9, AD-10, AD-18): one way to a chat, each message at most once and within 15
+minutes of its close, every fate in the account's log before and after the Telegram call.
+
+Spotting sends through its own call rather than `notify.telegram.send_message`, which resends as plain text on any
+error, timeouts included, and keeps neither the HTTP code nor `retry_after`: here only Telegram's parse error is resent
+as plain text, a 429 waits once, and a call whose answer never came is never resent."""
+from __future__ import annotations
+
+import http.client
+import json
+import time
+import urllib.error
+import urllib.request
+from decimal import Decimal
+
+from openinterests.spotting import store
+from openinterests.spotting import texts as tx
+
+API = "https://api.telegram.org"
+WINDOW_MS = 15 * 60_000
+TIMEOUT_S = 20
+TOKEN_ENV, CHAT_ENV = "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT"
+SENDING, SENT, DROPPED, REFUSED = "sending", "sent", "dropped", "refused"
+LATE, TELEGRAM, UNCERTAIN = "late", "telegram", "uncertain"
+#: THE LAST CALL LEAVES WITH THIS MUCH OF THE WINDOW LEFT: a name resolved, a connection and its TLS opened
+LAST_CALL_MS = 15_000
+
+
+class Refused(Exception):
+    """Telegram answered with an error: its HTTP code, its description, its `retry_after` on a 429."""
+
+    def __init__(self, code: int, description: str = "", retry_after: "float | None" = None):
+        super().__init__(f"telegram {code}: {description}")
+        self.code, self.description, self.retry_after = code, description, retry_after
+
+    @property
+    def parse_error(self) -> bool:
+        return self.code == 400 and "parse" in self.description.lower()
+
+
+class Uncertain(Exception):
+    """No answer came after the request left (a timeout, the network): the message may have arrived."""
+
+
+def sort_key(line: dict, stats: "dict | None" = None) -> tuple:
+    """Contract `sort_key`, each key highest first: traded alerts of the same kind and agreement, net dollars on the
+    coin, opened alerts on the coin (S5's, empty in S1), spot agreeing, open interest in dollars."""
+    stats = stats or {}
+    e = line["event"]
+    return ((stats.get("traded") or {}).get((e["kind"], bool(line.get("agrees"))), 0),
+            Decimal(str((stats.get("net_usd") or {}).get(e["coin"], 0))),
+            (stats.get("opened") or {}).get(e["coin"], 0),
+            1 if line.get("agrees") else 0,
+            Decimal(str(e.get("oi_usd") or 0)))
+
+
+def ordered(lines: list, stats: "dict | None" = None) -> list:
+    """The lines in sort order; a full tie by coin, then id, so that one close always reads the same."""
+    by_name = sorted(lines, key=lambda x: (x["event"]["coin"], x["event"]["id"]))
+    return sorted(by_name, key=lambda x: sort_key(x, stats), reverse=True)
+
+
+def chat_of(root, address: str, environ, net: "str | None" = None) -> "int | None":
+    """THE ONLY WAY TO A CHAT ID (AD-10). In S1: the operator's chat for the operator's account, None for every other."""
+    from openinterests.account import files as account_files
+    try:
+        operator = account_files.operator(root, net)
+    except ValueError:
+        return None
+    raw = (environ or {}).get(CHAT_ENV)
+    if not operator or not raw or (address or "").lower() != operator.lower():
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
+
+
+def call(token: str, payload: dict, *, timeout: float = TIMEOUT_S, opener=urllib.request.urlopen) -> dict:
+    """`sendMessage`: Telegram's `result`; `Refused` with its code, `Uncertain` when no answer came."""
+    req = urllib.request.Request(f"{API}/bot{token}/sendMessage", data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with opener(req, timeout=timeout) as r:
+            body = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            body = json.loads(exc.read().decode("utf-8"))
+        except (OSError, ValueError):
+            body = {}
+        raise Refused(exc.code, str(body.get("description") or ""),
+                      (body.get("parameters") or {}).get("retry_after")) from None
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
+        raise Uncertain(type(exc).__name__) from None
+    if not isinstance(body, dict):
+        raise Uncertain("body")
+    if not body.get("ok"):
+        raise Refused(int(body.get("error_code") or 0), str(body.get("description") or ""),
+                      (body.get("parameters") or {}).get("retry_after"))
+    return body.get("result") or {}
+
+
+def payload(chat: int, message: dict, *, html: bool = True) -> dict:
+    out = {"chat_id": chat, "text": message["text"] if html else tx.plain(message["text"]),
+           "link_preview_options": {"is_disabled": True}}
+    if html:
+        out["parse_mode"] = "HTML"
+    if message["buttons"]:
+        out["reply_markup"] = {"inline_keyboard": [[{"text": t, "url": u} for t, u in message["buttons"]]]}
+    return out
+
+
+def _line(t_ms, event, fate, *, reason=None, agrees=None, msg_id=None) -> dict:
+    return {"t_ms": t_ms, "event_id": event["id"], "fate": fate, "reason": reason, "coin": event["coin"],
+            "kind": event["kind"], "agrees": agrees, "msg_id": msg_id}
+
+
+def _attempt(token, chat, message, *, deadline_ms, now, call, sleep) -> tuple:
+    """`(fate, reason, msg_id)` of one message: sent; refused with its code; dropped (telegram, uncertain, late)."""
+    html, retried = True, False
+    while True:
+        #: NEVER PAST THE WINDOW (adversarial review): a call, a plain-text resend included, leaves only with the time
+        #: a connection takes still left; its own wait bounded by what is left
+        if deadline_ms - now() < LAST_CALL_MS:
+            return DROPPED, LATE, None
+        try:
+            left = min(TIMEOUT_S, (deadline_ms - now()) / 1000)
+            got = call(token, payload(chat, message, html=html), timeout=left)
+            return SENT, None, got.get("message_id")
+        except Uncertain:
+            return DROPPED, UNCERTAIN, None
+        except Refused as exc:
+            if exc.parse_error and html:
+                html = False
+                continue
+            if exc.code == 429:
+                wait = float(exc.retry_after or 1)
+                if retried or now() + wait * 1000 >= deadline_ms:
+                    return DROPPED, TELEGRAM, None
+                retried = True
+                sleep(wait)
+                continue
+            if exc.code >= 500:
+                return DROPPED, UNCERTAIN, None
+            return REFUSED, str(exc.code), None
+
+
+def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, base: str, now, call=call,
+            sleep=time.sleep) -> list:
+    """ONE CLOSE'S LINES TO ONE ACCOUNT'S CHAT. The lines with any fate already logged for this account are never sent
+    again (at most once); past the close's 15 minutes each line is dropped late; else each message is logged
+    « sending » for its events before the call and its outcome after. The log lines written."""
+    pending = [x for x in lines if not store.fates(account_dir, x["event"]["id"], close_ms)]
+    deadline = close_ms + WINDOW_MS
+    out = []
+
+    def log(line):
+        store.log(account_dir, line)
+        out.append(line)
+    if now() >= deadline:
+        for x in pending:
+            log(_line(now(), x["event"], DROPPED, reason=LATE, agrees=x.get("agrees")))
+        return out
+    by_id = {x["event"]["id"]: x for x in pending}
+    for message in tx.messages(close_ms, pending, base):
+        group = [by_id[i] for i in message["events"]]
+        if now() >= deadline:
+            for x in group:
+                log(_line(now(), x["event"], DROPPED, reason=LATE, agrees=x.get("agrees")))
+            continue
+        for x in group:
+            log(_line(now(), x["event"], SENDING, agrees=x.get("agrees")))
+        fate, reason, msg_id = _attempt(token, chat, message, deadline_ms=deadline, now=now, call=call, sleep=sleep)
+        for x in group:
+            log(_line(now(), x["event"], fate, reason=reason, agrees=x.get("agrees"), msg_id=msg_id))
+    return out

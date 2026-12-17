@@ -700,6 +700,8 @@ ENTRIES_LINE = 800
 #: THE BREAK / BOUNCE ENGINE'S PASS (`scripts/machine/hypotheses_pass.py`) is one of them: within the same ceiling
 #: THE FUNDING KEPT PER HOUR (`kept_series.fill`, framing 88 lot 5): a few reads after each capture, admitted or not made
 BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies", "hypotheses", "series"))
+#: SPOTTING'S HOURLY RUN (epic-spotting-notifications, AD-4): one 1h tail per watched market, within the same ceiling
+BACKGROUND = BACKGROUND | {"spotting"}
 #: A TICKET'S PROPOSED PRICES, WHAT THE BACKGROUND LENDS THEM (`ProposedPacer`; Mainnet, 2026-11-25 14:33–14:35Z: a cold
 #: opening reads 102, the pages' share leaves them 86 at most and 44 after a signed page's first view — every request
 #: deferred, the sheet empty): their reads past the pages' share, written under this name within the background's ONE

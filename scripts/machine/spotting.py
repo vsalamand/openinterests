@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""SPOTTING, ONE HOURLY RUN — epic-spotting-notifications, S1 (« Events reach Vincent »).
+
+    OI_NETWORK=mainnet OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout OI_SPOT_DIR=/var/lib/openinterests/spot \\
+        OI_PUBLIC_ORIGIN=https://app.openinterests.trade OI_TG_TOKEN_AGENT=… OI_TG_CHAT_AGENT=… \\
+        python scripts/machine/spotting.py
+    python scripts/machine/spotting.py --replay 2026-12-17 [--coin SOL]
+
+Run at :04:30 UTC by `openinterests-spotting.timer`. Detects the three universal events on the operator's watchlist at
+the 1h close just past (and the closes a stopped service missed, logged dropped late), reading Hyperliquid as the
+background reader « spotting » within the background readers' one ceiling; computes the event markets' closed-hour
+readings with the asset page's functions; on Mainnet, sends one message per close to the operator's chat. On Testnet it
+detects and logs, with no Telegram call. `--replay DAY` lists the events the detection finds over that served day's
+kept candles and funding, beside each one's fate in the operator's log — never scored against later prices.
+Exit 0 on a run, 1 when it failed, 2 when refused."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
+
+H, DAY = 3_600_000, 86_400_000
+#: THE SERVED PRODUCT'S ADDRESS OF EACH NETWORK, the links' (Vincent, 2026-12-16: « ok »); `OI_PUBLIC_ORIGIN` first
+ORIGINS = {"mainnet": "https://app.openinterests.trade", "testnet": "https://testnet.openinterests.trade"}
+#: THE COINBASE COLLECTOR'S FILES, named here rather than imported: the collector stays out of the GO's footprint
+#: (`tests/test_spot_deploy_unit.py`); `tests/test_spotting_run.py` checks they are its own
+STATUS, WATCHED = "coinbase/trades/status.json", "coinbase/trades/watched.json"
+#: THE DAILY CANDLES THE KEY LEVELS NEED: the month before the current one, from its first day
+DAILY_DAYS = 70
+
+
+def _inputs(root, environ, net: str, *, clock, sleep, call):
+    from openinterests.account import files as account_files
+    from openinterests.app import watchlist as wl
+    from openinterests.market import candle_tails, capture as cap, daily_cache, kept_series as series
+    from openinterests.market import candles as cd, markets_facts as mf, readings
+    from openinterests.market.kept_candles import composing, kept
+    from openinterests.market.spot import live
+    from openinterests.spotting import facts as sf, run as sr, send as sd
+
+    now = lambda: int(clock() * 1000)                                       # noqa: E731
+    pacer = cd.pacer_for(root, "spotting", clock=clock, sleep=sleep)
+    count = {"tails": 0}
+
+    def rest(coin, iv, start, end, **_k):
+        return cd.read(coin, iv, start, end, pacer=pacer)
+    shadow = candle_tails.shadowed(root, rest)
+
+    def tails(coin, iv, start, end, **k):
+        if iv == "1h":
+            count["tails"] += 1
+        return shadow(coin, iv, start, end, **k)
+    read = composing(root, tails, writer="spotting")
+    daily_read = daily_cache.reader(root, read)
+    spot_dir = environ.get("OI_SPOT_DIR")
+
+    def watchlist(address):
+        with account_files.acting(root, address):
+            return list(wl.load(root).get("coins") or [])
+
+    def candles(coin):
+        try:
+            return kept(root, coin, "1h", now_ms=now(), read=read, renew=False, writer="spotting")
+        except cd.Unavailable as exc:
+            raise sr.Unread(str(exc)) from None
+
+    def daily(coin):
+        try:
+            return daily_read(coin, "1d", now() - DAILY_DAYS * DAY, now(), renew=False)
+        except cd.Unavailable:
+            return []
+
+    def funding(coin, first, last):
+        return series.funding_hours(root, coin, first, last)
+
+    def row(coin):
+        t = now()
+        return sf.merged(root, coin, now_ms=t, capture=cap.latest(root, now_ms=t), read=read, daily_read=daily_read,
+                         coinbase_rows=lambda c: mf.coinbase_hours(c, spot_dir))
+
+    def product(coin):
+        return (live.COLLECTED.get(coin) or {}).get("product")
+
+    def watched(coins):
+        if not spot_dir:
+            return
+        products = sorted(p for p in (product(c) for c in coins) if p)
+        path = Path(spot_dir) / WATCHED
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"products": products, "t_ms": now()}))
+        os.replace(tmp, path)
+
+    def coinbase_done(close_ms):
+        try:
+            status = json.loads((Path(spot_dir) / STATUS).read_text())
+            return int(status.get("updated_ms") or 0) >= close_ms
+        except (OSError, ValueError, TypeError):
+            return True
+
+    def measures():
+        served = sum(shadow.served.values()) if hasattr(shadow, "served") else 0
+        return {"weight": pacer.total, "tails": count["tails"], "served": served,
+                "served_share": round(served / count["tails"], 3) if count["tails"] else None}
+    send = None
+    base = environ.get("OI_PUBLIC_ORIGIN") or ORIGINS.get(net, "")
+    token = environ.get(sd.TOKEN_ENV)
+    if net == "mainnet" and token and base:
+        def send(folder, chat, close_ms, lines):
+            return sd.deliver(folder, chat, close_ms, lines, token=token, base=base, now=now, call=call, sleep=sleep)
+    return sr.Inputs(
+        watchlist=watchlist, operator=lambda: account_files.operator(root, net),
+        accounts=lambda: [p.name for p in account_files.accounts_with_data(root, net)],
+        candles=candles, daily=daily, funding=funding, row=row,
+        coinbase=lambda coin: bool(spot_dir and product(coin)), coinbase_done=coinbase_done,
+        want=lambda coin: series.want(root, coin, now_ms=now()), watched=watched, measures=measures,
+        now=now, sleep=sleep, send=send, chat=lambda address: sd.chat_of(root, address, environ, net),
+        account_dir=lambda address: account_files.account_root(root, address, net), floor=readings.spot_floor()), base
+
+
+def replay(root, net: str, day: str, coin=None) -> int:
+    """THE REPLAY COMMAND (AD-2): the events of one served day from what this machine kept, beside their fates."""
+    from datetime import datetime, timezone
+    from openinterests.account import files as account_files
+    from openinterests.app import watchlist as wl
+    from openinterests.market import daily_cache, kept_series as series
+    from openinterests.market.kept_candles import stored
+    from openinterests.spotting import run as sr, store
+    first = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000) + H
+    last = first + DAY - H
+    operator = account_files.operator(root, net)
+    if not coin and not operator:
+        print("refused: no operator account, name a market with --coin", file=sys.stderr)
+        return 2
+    if coin:
+        coins = [coin]
+    else:
+        with account_files.acting(root, operator):
+            coins = list(wl.load(root).get("coins") or [])
+    folder = account_files.account_root(root, operator, net) if operator else None
+    for c in coins:
+        kept = daily_cache._load(root, c)
+        daily = [k for k in (kept or {}).get("rows") or [] if k["t"] < first - H]
+        funding = series.funding_hours(root, c, first - 2 * DAY, last)
+        for e in sr.replay(root, c, candles=stored(root, c, "1h"), daily=daily, funding=funding,
+                           first_ms=first, last_ms=last):
+            fates = [x["fate"] + (f" ({x['reason']})" if x.get("reason") else "")
+                     for x in (store.fates(folder, e["id"], e["close_ms"]) if folder else [])]
+            print(json.dumps({"close": datetime.fromtimestamp(e["close_ms"] / 1000, timezone.utc).strftime("%H:%M"),
+                              "coin": c, "kind": e["kind"], "levels": [x["name"] for x in e["levels"]],
+                              "id": e["id"], "fates": fates}))
+    return 0
+
+
+def main(environ=None, argv=None, *, clock=time.time, sleep=time.sleep, call=None) -> int:
+    environ = os.environ if environ is None else environ
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        refuse_keys(dict(environ))
+        if not environ.get("OI_MOMENTUM_DIR"):
+            raise PilotRefusal("missing ['OI_MOMENTUM_DIR']")
+        from openinterests.execution import network
+        net = network.current(environ)
+    except Exception as exc:                            # noqa: BLE001 — refused: a key, a root or a network missing
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    root = environ["OI_MOMENTUM_DIR"]
+    if argv[:1] == ["--replay"]:
+        from datetime import datetime
+        try:
+            datetime.strptime(argv[1], "%Y-%m-%d")
+            coin = argv[argv.index("--coin") + 1] if "--coin" in argv else None
+        except (IndexError, ValueError):
+            print("usage: spotting.py --replay YYYY-MM-DD [--coin COIN]", file=sys.stderr)
+            return 2
+        return replay(root, net, argv[1], coin)
+    from openinterests.spotting import run as sr, send as sd
+    #: SYSTEMD'S STOP AT :15 (TimeoutStartSec) AS AN EXIT: the run's line is written in its `finally`
+    import signal
+    main_thread = threading.current_thread() is threading.main_thread()
+    before = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143)) if main_thread else None
+    try:
+        x, base = _inputs(root, environ, net, clock=clock, sleep=sleep, call=call or sd.call)
+        line = sr.run(root, x, net=net, base=base)
+    finally:
+        if main_thread:
+            signal.signal(signal.SIGTERM, before)
+    print(f"spotting {line['close_ms']}: {len(line['coins'])} markets, {line['events']} events, {line['sent']} sent, "
+          f"{len(line['dropped'])} dropped, {len(line['refused'])} refused, {len(line['unread'])} unread; "
+          f"weight {line.get('weight')}, {line['duration_s']} s", flush=True)
+    for note in line.get("notes") or []:
+        print(note, file=sys.stderr)
+    if line.get("sending") == "not configured":
+        print(f"Mainnet sends nothing: {sd.TOKEN_ENV} or the public origin missing", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

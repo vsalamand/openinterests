@@ -549,9 +549,10 @@ def renewal_due(root, coin: str, *, now_ms: int) -> bool:
 
 
 def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows,
-            perps_rows=None, renew: bool = True) -> tuple:
+            perps_rows=None, renew: bool = True, writer: str = "markets") -> tuple:
     """`(Reading, perps)`: one market's candles — Hyperliquid's 1h, 4h, 12h kept (`kept`), its Daily from the engine's
-    cache —, Binance's spot rows and USDⓈ-M rows; a read that fails is its reason, never a guess."""
+    cache —, Binance's spot rows and USDⓈ-M rows; a read that fails is its reason, never a guess. `writer`: the reader
+    keeping the series (« spotting » for the closed hour's alert, epic-spotting-notifications AD-3)."""
     H4 = 4 * H
 
     def get(fn, *a, **k):
@@ -561,7 +562,8 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
             return str(exc)
     #: THE READS UNCHANGED (lot L3): the 12h kept, its cost the one the pass's deadline was measured on — its values
     #: retired from Markets, not its read; removing it is its own change, measured
-    c1, c4, c12 = (get(kept, root, coin, iv, now_ms=now_ms, read=read, renew=renew) for iv in ("1h", "4h", "12h"))
+    c1, c4, c12 = (get(kept, root, coin, iv, now_ms=now_ms, read=read, renew=renew, writer=writer)
+                  for iv in ("1h", "4h", "12h"))
     #: A DAILY RENEWAL BEYOND THE PASS'S BUDGET waits for a later pass, its week-old series serving its tail
     #: THE LONGER HISTORY AT ITS RENEWAL; otherwise as much of it as the series kept holds — a hit, nothing more read
     from . import daily_cache
@@ -735,7 +737,8 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
 #: THE ENGINES MARKETS' PASS YIELDS TO (`engine_reading`): the strategies' engine, and the Break / Bounce engine's pass
 #: (`scripts/machine/hypotheses_pass.py`; Testnet, 2026-12-01: sharing the background's ceiling with Markets' pass, its
 #: 4h close was killed at 15 minutes, warm cache included)
-ENGINES = ("strategies", "hypotheses")
+#: SPOTTING'S HOURLY RUN TOO (epic-spotting-notifications, AD-4): its alerts leave within 15 minutes of the close
+ENGINES = ("strategies", "hypotheses", "spotting")
 
 
 def engine_reading(root, *, now_s: float, who=ENGINES, within_s: float = 60) -> bool:
