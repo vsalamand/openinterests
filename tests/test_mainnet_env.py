@@ -184,7 +184,7 @@ def test_spotting_s_day_counters_run_on_mainnet_as_narrow_as_spotting():
     code = "/srv/openinterests-mainnet/current"
     for line in ("EnvironmentFile=/etc/openinterests-mainnet/approval.env", "Environment=OI_NETWORK=mainnet",
                  f"ExecStart={code}/.venv/bin/python {code}/scripts/machine/spotting_counters.py",
-                 "OnFailure=openinterests-mainnet-alert@%n.service", "SuccessExitStatus=143",
+                 "OnFailure=openinterests-mainnet-alert@%n.service", "SuccessExitStatus=143 SIGTERM",
                  f"ReadWritePaths={MAINNET_ROOT} /var/lib/openinterests-mainnet/spot"):
         assert line in lines, line
     assert set(re.findall(r"^Environment=.*\bOI_MOMENTUM_DIR=(\S+)", unit, re.M)) == {MAINNET_ROOT}
