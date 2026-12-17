@@ -53,6 +53,7 @@ class _Box(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.depth, self.lines, self.key, self.key_depth = 0, {}, None, 0
+        self.links = {}
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -63,6 +64,8 @@ class _Box(HTMLParser):
         if tag in self.VOID:
             return
         self.depth += 1
+        if self.key is not None and tag == "a" and a.get("href"):
+            self.links.setdefault(self.key, []).append(a["href"])
         if self.key is None and a.get("data-check"):
             self.key, self.key_depth = a["data-check"], self.depth
             self.lines.setdefault(self.key, "")
@@ -79,11 +82,32 @@ class _Box(HTMLParser):
             self.lines[self.key] += data
 
 
+#: THE STANDARDS A DECISION RESTS ON, SOURCED (Vincent, 2026-12-17: « J'ai déjà mis dans les règles de vérifier les
+#: standards, comparer avec les apps les meilleures du marché, et j'ai l'impression que tu le fais jamais […] Comment il
+#: faut faire pour que ce soit inscrit, ancré et automatique ? », then « oui »): the `preuves` line names at least two
+#: references outside this product, each by its link, on two distinct sites
+SOURCES = 2
+OWN = {"claude.ai", "github.com", "localhost", "127.0.0.1"}
+URL = re.compile(r"https?://([^/\s\"'<>)]+)", re.I)
+
+
+def sources(text: str, hrefs=()) -> set:
+    """The distinct outside sites a line cites, by its links and the addresses written in it."""
+    hosts = {m.group(1).lower().split(":")[0] for m in URL.finditer(" ".join([text, *hrefs]))}
+    hosts = {h[4:] if h.startswith("www.") else h for h in hosts}
+    return {h for h in hosts if h not in OWN and not h.endswith(".claude.ai")}
+
+
 def missing(html: str, keys) -> list:
-    """The keys whose line is absent or empty in the page's box; every key when there is no box."""
+    """The keys whose line is absent or empty in the page's box; every key when there is no box; `preuves` too when it
+    cites fewer than two outside references by their links."""
     box = _Box()
     box.feed(html)
-    return [k for k in keys if not box.lines.get(k, "").strip()]
+    out = [k for k in keys if not box.lines.get(k, "").strip()]
+    cited = sources(box.lines.get("preuves", ""), box.links.get("preuves", ()))
+    if "preuves" in keys and "preuves" not in out and len(cited) < SOURCES:
+        out.append("preuves (at least two reference sources, each by its link, on two distinct sites)")
+    return out
 
 
 def judge(html: str, root=ROOT) -> "str | None":
