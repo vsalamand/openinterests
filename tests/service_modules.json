@@ -3408,6 +3408,7 @@
    "app/watchlist.py",
    "app/web.py",
    "app/web_decide.py",
+   "app/your_trades.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
