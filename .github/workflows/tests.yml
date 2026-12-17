@@ -355,6 +355,9 @@ jobs:
       - name: Install uv and Chromium
         run: |
           pip install uv
+          # The runner image's Microsoft apt source answered 403 « no longer signed » on 2026-12-17 (run 50027333336):
+          # the browsers' system packages come from Ubuntu's archive alone, that third-party source dropped first
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           uv run --with playwright python -m playwright install --with-deps chromium
       - name: The journeys in a browser, part ${{ matrix.shard }}
         env:
