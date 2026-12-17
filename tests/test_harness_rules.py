@@ -513,7 +513,7 @@ def test_a_pr_says_result_risk_and_proof_whatever_its_words():
 # Vincent, 2026-12-08: « je ne veux pas que ces regles soient seulement dans ta mémoire. Elles doivent etre appliquées
 # automatiquement. Par un hook si nécessaire »: each mechanism of the framing, held here so that none disappears.
 
-def test_his_words_on_a_framing_release_only_validated_references_never_the_guardrails_nor_the_capital():
+def test_his_words_on_a_framing_release_validated_references_and_the_agent_s_guardrails_never_the_core():
     """The merge guard: his words written in the folder of openinterests-reviews they validate, cited by the PR's
     **Framing.**, release a reference he validated without a head; the guardrails and the capital (`pr_says --strict`)
     still need his words on the head (the reviews of 0951b4c4)."""
@@ -716,3 +716,28 @@ def test_the_full_proof_runs_daily_and_is_never_dispatched_by_hand():
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
     assert "scripts/proof_dispatch_guard.py" in pr_says.GATE
+
+
+def test_the_guardrails_a_framing_releases_run_nothing_on_mainnet_the_guard_has_not_judged():
+    """Adversarial review of #1750 (N1): the guardrails his words on a framing release (`BY_FRAMING`) run without a click
+    at each session, where no hook judges them; each function of theirs that runs an `ssh` command judges it first with
+    the Mainnet guard (`_guard`), held in the core. And the spotting read, as it is written, passes the real guard."""
+    import ast
+    import shlex
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import daily_digest
+    import mainnet_guard
+    import pr_says
+    for name in sorted(pr_says.BY_FRAMING):
+        source = (ROOT / name).read_text(encoding="utf-8")
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                body = ast.get_source_segment(source, node) or ""
+                runs = "subprocess" in body or "run)(" in body or "os.system" in body or "Popen" in body
+                if runs and ("ssh" in body or "mnew" in body):
+                    assert "_guard" in body, f"{name}:{node.lineno} {node.name} runs ssh without the Mainnet guard"
+    #: THE REAL COMMAND, AS spotting() BUILDS IT, PASSES THE REAL GUARD (N3): a guard that asked would silence the line
+    argv = ["ssh", "-F", str(daily_digest.SSH_CONFIG), "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "mnew",
+            "cat " + daily_digest.SPOTTING_RUNS.format(day="2026-12-17") + " 2>/dev/null; true"]
+    assert mainnet_guard.reason(" ".join(shlex.quote(a) for a in argv)) is None

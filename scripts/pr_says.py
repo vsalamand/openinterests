@@ -16,7 +16,8 @@ the description of the head it merges.
 WHAT DOES NOT UNDO ITSELF IS VINCENT'S (his « Ok » of 2026-11-27 on reviews/73 §4): the paths of the change that belong to
 his column — the capital contract, the references he validated (every folder a VALIDATED.json pins, the UX registry,
 `tests/test_ux_coverage.py`), any path naming a secret — and the core of the guardrails (`GATE`): the permissions and
-hooks of `.claude/settings.json`, this file, the merge script and what it trusts, what runs without a click,
+hooks of `.claude/settings.json`, this file, the merge script and what it trusts, what runs without a click (but
+`BY_FRAMING`),
 `tests/test_harness_rules.py`, the capital list (`deploy/capital-paths.txt`), what decides the Mainnet swap's effects and
 the presentation check. The guardrails of the agent's own work (`BY_FRAMING`, Vincent 2026-12-17) are released by his
 words on the framing of their work, as the references he validated. The merge script runs THIS FILE AS
