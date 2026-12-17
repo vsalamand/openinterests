@@ -162,7 +162,7 @@ def _hhmm(ms) -> str:
     return dt.datetime.fromtimestamp(int(ms) / 1000, dt.timezone.utc).strftime("%H:%M")
 
 
-def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime | None" = None) -> str:
+def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime | None" = None, judge=None) -> str:
     """Spotting on Mainnet over `days`: the hours it did not run, the runs that failed or read a market not, each
     message sent after :12 and each event dropped or refused, with its reason; « » when it ran clean; « not read »
     when the machine did not answer."""
@@ -170,9 +170,17 @@ def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime 
     if ssh is None and not config.exists():
         return ""
     paths = " ".join(SPOTTING_RUNS.format(day=d.isoformat()) for d in days)
+    argv = ["ssh", "-F", str(config), "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "mnew",
+            f"cat {paths} 2>/dev/null; true"]
+    #: JUDGED BY THE MAINNET GUARD FIRST, as the month ends' read (adversarial review of #1750: a session hook is no
+    #: tool call, so no hook judges what it runs on Mainnet)
+    if ssh is None or judge is not None:
+        import shlex
+        why = (judge or _guard)(" ".join(shlex.quote(a) for a in argv))
+        if why:
+            return f"Spotting on Mainnet: not read (the Mainnet guard asks: {why})."
     try:
-        got = (ssh or subprocess.run)(["ssh", "-F", str(config), "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "mnew",
-                                       f"cat {paths} 2>/dev/null; true"], capture_output=True, text=True, timeout=8)
+        got = (ssh or subprocess.run)(argv, capture_output=True, text=True, timeout=8)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"Spotting on Mainnet: not read ({type(exc).__name__})."
     runs = []

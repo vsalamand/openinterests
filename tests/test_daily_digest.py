@@ -458,3 +458,15 @@ def test_a_month_end_evaluated_without_a_result_and_a_new_logic_with_equal_figur
     machine.records[A2E] = relogic
     out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(days=1))
     assert "0x2e50" not in out
+
+
+def test_spotting_s_mainnet_read_is_judged_by_the_mainnet_guard_first(tmp_path):
+    """Adversarial review of #1750: a session hook is no tool call, so the Mainnet guard judges the spotting read itself,
+    as the month ends' read; a read it would ask Vincent for is never run."""
+    import datetime as dt
+    ran, seen = [], []
+    config = tmp_path / "ssh_config"
+    config.write_text("")
+    said = D.spotting([dt.date(2026, 12, 17)], ssh=lambda *a, **k: ran.append(a), config=config,
+                      judge=lambda command: seen.append(command) or "a secret read")
+    assert ran == [] and "mnew" in seen[0] and "the Mainnet guard asks: a secret read" in said

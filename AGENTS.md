@@ -51,9 +51,10 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
 
   A pull request touching references Vincent validated needs his words on the framing and mock-ups of its work,
   written in that folder of `openinterests-reviews` and cited by the PR's **Framing.** line: they hold for every PR of
-  that work, with no head named (framing 89-livraison-continue, 2026-12-08). The core of the guardrails and the capital
-  (`scripts/pr_says.py --strict`) keep his words on the exact head (`--ratified-head`); the other guardrails merge on
-  their proof like code (`RELEASED`, Vincent 2026-12-17).
+  that work, with no head named (framing 89-livraison-continue, 2026-12-08). The guardrails that shape the agent's own work
+  (`BY_FRAMING` of `scripts/pr_says.py`: the session message, the day's digest, the review and minutes budgets, the
+  browser-test guard) are released the same way (Vincent, 2026-12-17). The other guardrails and the capital
+  (`scripts/pr_says.py --strict`) keep his words on the exact head (`--ratified-head`).
 
   The proof file (head, base, test and review receipts), what the pull request says and the re-approval
   by `git patch-id` when the base moves: `docs/ci-pilote.md`. No `gh pr merge` by hand, no `--admin`, no push to `main`.
@@ -61,7 +62,7 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
 ## What belongs to Vincent
 
 The list is in `CLAUDE.md`, « Ce qui revient à Vincent »: the capital contract, validated screens, keys and secrets,
-spending, deletion of data, opening or closing trading, the core of the guardrails. A pull request that touches it is held by the
+spending, deletion of data, opening or closing trading, the guardrails. A pull request that touches it is held by the
 merge script until his words. Everything else is done without asking, then said.
 
 A destructive gesture on Mainnet (data deleted, a service stopped or restarted, the GO file, the trading switch or a

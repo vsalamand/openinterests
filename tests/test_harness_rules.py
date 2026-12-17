@@ -532,6 +532,9 @@ def test_his_words_on_a_framing_release_only_validated_references_never_the_guar
             "scripts/proof_dispatch_guard.py", "scripts/mainnet_guard.py", "deploy/oi.key"]
     assert pr_says.strict(held, ROOT) == held
     assert pr_says.strict(["tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py"], ROOT) == []
+    #: the guardrails of the agent's own work, released by a framing too (Vincent, 2026-12-17: « arrêter ce cinéma »)
+    agent = ["scripts/daily_digest.py", "scripts/session_rules.py", "scripts/review_budget.py"]
+    assert pr_says.reserved(agent, ROOT) == agent and pr_says.strict(agent, ROOT) == []
     body = "**Framing.** openinterests-reviews/89-livraison-continue, validated."
     assert pr_says.missing(body, ["scripts/x.py"], framing="89-livraison-continue") == ["Result", "Risk", "Proof"]
     assert "Framing" in pr_says.missing(body, ["scripts/x.py"], framing="90-another")
