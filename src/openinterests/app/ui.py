@@ -379,6 +379,10 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .oii{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin:-6px -2px;padding:0;
  border:0;background:none;color:var(--oi-sub);cursor:pointer;vertical-align:middle}
 .oii svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+/* A ⓘ BESIDE A COLUMN'S HEADING (history report S4: « Net », « P&L », after fees and funding), as the validated
+   mock-ups place it */
+.rinfo{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px}
+.rinfo .oii{width:20px;height:20px;min-height:0}
 /* A ⓘ BESIDE A DECISION'S BUTTON (framing 61: « Insufficient margin » and its platform) keeps the ⓘ's own size: the
    row's buttons grow, never it */
 .decide .row2 .oii,.bact .decide .row2 .oii{flex:none;align-self:center;width:28px;height:28px;min-height:0;margin:0;padding:0;

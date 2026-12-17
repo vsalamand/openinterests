@@ -556,6 +556,9 @@ def kept_closed(s, *, risk="250", net_usd=None, r_net=None) -> int:
              {"coin": "AVAX", "time": at, "side": "A", "sz": "250", "startPosition": "250", "px": "11.99",
               "closedPnl": "447.5", "fee": "1.35", "dir": "Close Long", "tid": 2, "oid": 2}]
     (folder / account_history.FILLS_FILE).write_text(json.dumps({"rows": fills, "read_at_ms": at}))
+    #: AND ITS FUNDING, NONE PAID, AS PORTFOLIO KEEPS IT (history report S4: the net after fees and funding)
+    (folder / "portfolio").mkdir(exist_ok=True)
+    (folder / "portfolio" / trades.FUNDING_FILE).write_text(json.dumps({"rows": [], "next_ms": at, "read_at_ms": at}))
     n = {"coin": "AVAX", "exit_ms": str(at), "number": "1", **({"risk_usd": risk} if risk else {}),
          **({"net_usd": net_usd} if net_usd else {}), **({"r_net": r_net} if r_net else {})}
     (s.root / trades.NETS_FILE).write_text(json.dumps({line["intention_id"]: n}))
