@@ -291,6 +291,6 @@ def test_an_auto_deleveraging_fill_is_a_perp_fill():
     """Finding 5: its direction says neither Long nor Short; its coin is a perp's."""
     adl = fill("BTC", "A", "0.05", "99000", DAY + H, "0.1", d="Auto-Deleveraging")
     assert ct.is_perp(adl) and not ct.is_perp(fill("@107", "B", "1", "1", DAY)) and not ct.is_perp(
-        fill("PURR/USDC", "B", "1", "1", DAY))
+        fill("PURR/USDC", "B", "1", "1", DAY)) and not ct.is_perp(fill("#90", "B", "10", "0.4", DAY, d="Buy"))
     got = ct.day_pnl([adl], {"BTC": (D("0.05"), D("99000"))}, {"BTC": D("100000")}, [], day_ms=DAY + 2 * H)
     assert got["pnl"] == D("-100")

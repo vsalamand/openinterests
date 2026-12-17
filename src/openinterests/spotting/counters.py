@@ -50,9 +50,10 @@ def _d(x) -> D:
 def is_perp(fill: dict) -> bool:
     """A PERP FILL, BY ITS COIN (Hyperliquid's naming): a spot pair is « @<index> » or « BASE/QUOTE », any other coin a
     perp — an auto-deleveraging or a settlement fill counted too, whatever its direction says (adversarial review of
-    S3, finding 5)."""
+    S3, finding 5); an outcome market's « #<n> » is no perp either, its size held by no perp dex's positions (delta
+    review of S3, finding 1)."""
     coin = str(fill.get("coin") or "")
-    return bool(coin) and not coin.startswith("@") and "/" not in coin
+    return bool(coin) and not coin.startswith(("@", "#")) and "/" not in coin
 
 
 def dex_of(coin: str) -> str:
