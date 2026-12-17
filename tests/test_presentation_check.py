@@ -153,6 +153,16 @@ def test_a_reader_below_5_passes_only_when_the_three_share_no_blocking_point(tmp
     assert r.returncode == 2 and "two trader personas (found 1)" in r.stderr
     r = _hook(tmp_path, _screens(common.replace("critique de design 5/5 ; ", "")))
     assert r.returncode == 2 and "a design critic" in r.stderr
+    #: ADVERSARIAL REVIEW OF #1751: A BLOCKING POINT STILL NAMED, A SCOPED MENTION, A MENTION COUNTED AS A READER
+    for said in ("aucun nouveau, reste le mot wall", "aucun sauf le mot wall",
+                 "aucun, soit 5/5 sur les blocages", "aucun ; sur la page d'actif, blocages communs : le stop"):
+        r = _hook(tmp_path, _screens(common.replace("aucun", said)))
+        assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr, said
+    scoped = common.replace("blocages communs aux trois : aucun", "blocages communs aux trois sur la Home : aucun")
+    assert _hook(tmp_path, _screens(scoped)).returncode == 2
+    one_trader = common.replace("Marc 4/5, ", "")
+    r = _hook(tmp_path, _screens(one_trader))
+    assert r.returncode == 2 and "found 1" in r.stderr
 
 
 def test_a_decision_without_screens_needs_no_testers(tmp_path):
