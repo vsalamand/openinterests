@@ -67,7 +67,8 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh",
                   #: the check of a page asking him to validate screens: his one validation point (Vincent, 2026-12-17)
                   "scripts/presentation_check.py",
-                  #: the only way the guardrails a framing releases reach Mainnet: judged by the guard, then run
+                  #: the only way the guardrails of the agent's own work (`BY_FRAMING`) reach Mainnet: judged by the
+                  #: guard, then run
                   "scripts/mainnet_reads.py"})
 #: THE GUARDRAILS OF THE AGENT'S OWN WORK, IN THE LIST LIKE THE OTHERS, MERGED ON THEIR REVIEW AND RECEIPT (2026-12-17):
 #: they run without a click (a session hook, the session's start) and shape the agent's own work, never what judges a

@@ -237,9 +237,9 @@ def check_description(pr, data, paths, args, head, root):
                                    str(paths_file), "--root", str(root)], capture_output=True, text=True)
             require(hard.returncode in (0, 1), "reserved paths could not be judged")
             if hard.returncode:
-                #: THE CAPITAL CONTRACT AND A SECRET: HIS WORDS ON THIS HEAD (`pr_says.strict`; the guardrails merge on
-                #: their review and receipt since 2026-12-17; the reviews of 0951b4c4 on framing 89: a framing's words
-                #: never release these)
+                #: THE CAPITAL CONTRACT, A SECRET, A NAME OUTSIDE ASCII: HIS WORDS ON THIS HEAD (`pr_says.strict`;
+                #: the guardrails merge on their review and receipt since 2026-12-17; the reviews of 0951b4c4 on
+                #: framing 89: a framing's words never release these)
                 require(args.ratified and args.ratified_head == head,
                         f"Vincent's ratification on this head is required (`--ratified \"<his words>\" "
                         f"--ratified-head {head}`) for:\n{hard.stdout}")
@@ -315,7 +315,7 @@ def main(argv, *, root, repo_dir, guard_sha):
     parser.add_argument("--ratified")
     #: THE FOLDER OF openinterests-reviews HIS WORDS VALIDATE (framing 89-livraison-continue)
     parser.add_argument("--framing")
-    #: THE HEAD HIS WORDS RATIFY, for the guardrails and the capital (`pr_says.py --strict`)
+    #: THE HEAD HIS WORDS RATIFY, for the capital contract, a secret or a name outside ASCII (`pr_says.py --strict`)
     parser.add_argument("--ratified-head")
     parser.add_argument("--check-only", action="store_true", help="verify without writing to GitHub")
     args = parser.parse_args(argv)

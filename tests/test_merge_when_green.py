@@ -338,7 +338,7 @@ def test_no_merge_without_a_green_receipt_of_the_head_tree_on_the_reviewed_base(
 
 
 #: A FILE OF THE MAINNET LIST, never a literal here: this file would aim at it (`local_tests.aimed_at` reads strings);
-#: not the delivery chain, a guardrail since the security review of the circuit (2026-12-15) that his words hold
+#: not the delivery chain, a guardrail since the security review of the circuit (2026-12-15)
 DELIVER = guard.local_tests.RISKY[-2]
 
 

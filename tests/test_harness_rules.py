@@ -683,8 +683,8 @@ def test_the_full_proof_runs_daily_and_is_never_dispatched_by_hand():
     assert "scripts/proof_dispatch_guard.py" in pr_says.GATE
 
 
-def test_the_guardrails_a_framing_releases_reach_mainnet_only_through_the_core_and_allow_nothing():
-    """Adversarial and security reviews of #1750: the guardrails his words on a framing release (`BY_FRAMING`) run
+def test_the_guardrails_of_the_agent_s_work_reach_mainnet_only_through_the_core_and_allow_nothing():
+    """Adversarial and security reviews of #1750: the guardrails of the agent's own work (`BY_FRAMING`) run
     without a click at each session, where no hook judges them. They name neither the machine nor an ssh command: their
     Mainnet reads go through `scripts/mainnet_reads.py` (core), which judges each one with the Mainnet guard and reads
     only exact files of two folders; and none of them allows a tool call or writes a test receipt. A limit, said: a

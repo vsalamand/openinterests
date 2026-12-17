@@ -251,7 +251,7 @@ compte de test. L’Orca intégré affiche la page de connexion et le bureau est
 ## Bascule coordonnée par Chief
 
 1. **Avant toute modification de `main` ou de ses protections.** Faire relire les deux commits par une session indépendante
-   (le relecteur que nomme [`AGENTS.md`](../AGENTS.md)) et obtenir les mots de Vincent sur la tête qui change les garde-fous. Choisir l’App existante seulement si elle
+   (le relecteur que nomme [`AGENTS.md`](../AGENTS.md)). Choisir l’App existante seulement si elle
    vérifie la séparation des accès. À défaut, provisionner l’App dédiée. Sur le dépôt de test, configurer
    `Integration` / `pull_request` avec cet ID et prouver les points suivants avec un fichier de workflow inerte
    et un diff de test : bouton de fusion standard et éventuel bouton admin indisponibles pour le compte
