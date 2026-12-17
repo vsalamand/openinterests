@@ -237,8 +237,9 @@ def check_description(pr, data, paths, args, head, root):
                                    str(paths_file), "--root", str(root)], capture_output=True, text=True)
             require(hard.returncode in (0, 1), "reserved paths could not be judged")
             if hard.returncode:
-                #: THE GUARDRAILS AND THE CAPITAL: HIS WORDS ON THIS HEAD (the reviews of 0951b4c4 on framing 89: a
-                #: framing's words must never relax the gate that judges them)
+                #: THE CAPITAL CONTRACT AND A SECRET: HIS WORDS ON THIS HEAD (`pr_says.strict`; the guardrails merge on
+                #: their review and receipt since 2026-12-17; the reviews of 0951b4c4 on framing 89: a framing's words
+                #: never release these)
                 require(args.ratified and args.ratified_head == head,
                         f"Vincent's ratification on this head is required (`--ratified \"<his words>\" "
                         f"--ratified-head {head}`) for:\n{hard.stdout}")

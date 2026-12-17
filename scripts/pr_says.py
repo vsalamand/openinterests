@@ -69,8 +69,8 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "scripts/presentation_check.py",
                   #: the only way the guardrails a framing releases reach Mainnet: judged by the guard, then run
                   "scripts/mainnet_reads.py"})
-#: THE GUARDRAILS HIS WORDS ON A FRAMING RELEASE, NO HEAD NAMED (same words of 2026-12-17): they run without a click
-#: (a session hook, the session's start), so they stay held, but they shape the agent's own work, never what judges a
+#: THE GUARDRAILS OF THE AGENT'S OWN WORK, IN THE LIST LIKE THE OTHERS, MERGED ON THEIR REVIEW AND RECEIPT (2026-12-17):
+#: they run without a click (a session hook, the session's start) and shape the agent's own work, never what judges a
 #: merge, a receipt, a proof, the swap, the auto mode or what he validates: the session's message, the day's digest and
 #: the Actions budget it reads, the review budget, the browser-test guard. They reach Mainnet only through
 #: `scripts/mainnet_reads.py` (core), never write a test receipt nor allow a tool call (`tests/test_harness_rules.py`)

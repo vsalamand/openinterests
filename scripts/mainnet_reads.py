@@ -1,7 +1,7 @@
 """THE MAINNET READS A SESSION MAKES, JUDGED THEN RUN, AND NOTHING ELSE (adversarial and security reviews of #1750).
 
-The guardrails his words on a framing release (`pr_says.BY_FRAMING`: the session's message, the day's digest…) run at
-each session's start, where no hook judges what they run. They reach Mainnet only through this module, held in the core
+The guardrails of the agent's own work (`pr_says.BY_FRAMING`: the session's message, the day's digest…) run at each
+session's start, where no hook judges what they run. They reach Mainnet only through this module, held in the core
 (`pr_says.GATE`): one `cat` of exact files under the folders below, judged by the Mainnet guard first
 (`mainnet_guard.reason`, the Bash hook's own classifier), refused otherwise. `tests/test_harness_rules.py` holds that
 no `BY_FRAMING` file names the machine or builds an ssh command itself.
