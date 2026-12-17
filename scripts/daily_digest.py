@@ -397,7 +397,7 @@ def said(today: "dt.date | None" = None, run=None, ssh=None) -> str:
     today = today or dt.datetime.now(dt.timezone.utc).date()
     days = [today - dt.timedelta(days=1), today]
     runs = actions_minutes._load(actions_minutes.CACHE)["runs"]
-    waiting = "\n".join(x for x in (pending(), unproven(), rolled_back()) if x)
+    waiting = "\n".join(x for x in (left_closed(), pending(), unproven(), rolled_back()) if x)
     out = ((waiting + "\n") if waiting else "") + "The day's digest (what merged without asking, and why):\n" + digest(
         merged(days[0], run, timeout=5), runs, days)
     try:
@@ -474,10 +474,6 @@ def pending(path: "Path | None" = None) -> str:
     except ValueError:
         got = {}
     sha, prev, state = str(got.get("sha", "?"))[:8], str(got.get("previous", "?"))[:8], got.get("state", "unread")
-    if state == "left_closed":
-        return (f"MAINNET LEFT CLOSED after the swap to {sha} ({prev} before): {got.get('why', '')}. Read it "
-                "(`mainnet-env.sh inspect`), put it back with Vincent; `python3 scripts/deliver.py --resume` reads it "
-                "again; no delivery meanwhile.")
     if state == "rollback_failed":
         return (f"ROLLBACK FAILED: {sha} is still served on Mainnet after a red full proof; {prev} was to be put back "
                 f"({got.get('why', '')}). `python3 scripts/deliver.py --resume` tries again; no delivery meanwhile.")
@@ -521,6 +517,22 @@ def unproven(logs: "Path | None" = None) -> str:
             + ", ".join(s[:8] for _t, s in due[:6]) + (" …" if len(due) > 6 else "")
             + ". `python3 scripts/deliver.py --resume` reads the daily run once it has ended: green proves them, red "
               "puts the last proven release back.")
+
+
+def left_closed(logs: "Path | None" = None) -> str:
+    """MAINNET READ CLOSED OR A SERVICE DOWN AFTER A SWAP (LEFT_CLOSED.json, `scripts/deliver.py --resume`; incident of
+    2026-12-17, 13:17 UTC): LOUD until a `--resume` reads it open and up."""
+    f = (logs or PENDING.parent) / "LEFT_CLOSED.json"
+    try:
+        got = json.loads(f.read_text())
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError):
+        got = {}
+    got = got if isinstance(got, dict) else {}
+    return (f"MAINNET LEFT CLOSED OR A SERVICE DOWN, read {got.get('at', '?')} at the delivery of "
+            f"{str(got.get('sha', '?'))[:8]}: {got.get('why', 'unread')}. Read it (`mainnet-env.sh inspect`); unless "
+            "Vincent closed trading himself, say it to him. `python3 scripts/deliver.py --resume` reads it again.")
 
 
 def rolled_back(logs: "Path | None" = None) -> str:
