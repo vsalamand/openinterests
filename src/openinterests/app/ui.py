@@ -2476,9 +2476,9 @@ def assets() -> dict:
     from openinterests.app import columns, markets_filters
     from openinterests.app import market_page as market
     from openinterests.app import asset_page
-    from openinterests.app import idea_card, idea_list, price_window, signal_card, wallet
+    from openinterests.app import idea_card, idea_list, price_window, signal_card, wallet, your_trades
     return {STYLE_FILE: CSS + TAPE_CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
-            + idea_card.CSS + idea_list.CSS + signal_card.CSS,
+            + idea_card.CSS + idea_list.CSS + signal_card.CSS + your_trades.CSS,
             SCRIPT_FILE: price_window.SCRIPT + TAPE_JS + USAGE_JS + LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS + LOGO_JS,
             wallet.FILE: wallet.script()}
 

@@ -113,10 +113,14 @@ def _inputs(f: dict, w: str) -> str:
     return " · ".join(parts + ([f"Funding {fr}/h"] if fr else []) + vols + [w])
 
 
-def _card(tile: str, name: str, pills: str, figs: str, curve: str = "", foot: str = "", cls: str = "") -> str:
-    return (f'<div class="mdc{(" " + cls) if cls else ""}" data-t="{tile}"><div class="mdr"><span class="mdn">{name}</span>'
+def _card(tile: str, name: str, pills: str, figs: str, curve: str = "", foot: str = "", cls: str = "",
+          href: "str | None" = None) -> str:
+    """A TILE (framing 88): its name and its pill, its figure and its curve, its foot. `href`: the tile as a link — the
+    history report's tiles (`your_trades`), the same component."""
+    tag, link = ("a", f' href="{h(href)}"') if href else ("div", "")
+    return (f'<{tag} class="mdc{(" " + cls) if cls else ""}"{link} data-t="{tile}"><div class="mdr"><span class="mdn">{name}</span>'
             f'{pills}</div><div class="mdb"><div class="mdf">{figs}</div>{curve}</div>'
-            + (f'<div class="mdl">{foot}</div>' if foot else "") + "</div>")
+            + (f'<div class="mdl">{foot}</div>' if foot else "") + f"</{tag}>")
 
 
 def _named(name: str) -> str:
