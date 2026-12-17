@@ -278,17 +278,38 @@ def test_the_same_pass_twice_changes_nothing(tmp_path):
 
 # -- VM-REQ-09, VM-REQ-49: the history cut ---------------------------------------------------------------------------
 
-def test_the_history_cut_a_short_window_keeps_its_last_result_or_has_none(tmp_path):
-    early = [trade(ms(2026, 10, 1) + i * DAY, "1", "0.5") for i in range(20)]
-    late = [trade(DEC1 + i * H, "2", "1") for i in range(40)]
-    update(tmp_path, early, now_ms=ms(2026, 11, 1) + H)
-    kept = current(tmp_path, "2026-10")
-    #: later, the history cut: October's trades no longer read, November's month end never recorded
-    update(tmp_path, late[:10] + late[10:], now_ms=FEB1 + H, cut=DEC1)
+def test_the_history_cut_a_short_window_keeps_its_last_result_or_has_none(tmp_path, monkeypatch):
+    """VM-REQ-09, VM-REQ-49 (correctness review of 13d7f1da: the month end walked, its window short of 30): December's
+    10 trades, then January's 40. Whole, December's month end is recorded; cut at 10,000 fills under another logic,
+    its window of 10 is not computable — its last result kept, not superseded —, January's of 30 recomputed. A root
+    whose December was never recorded has none."""
+    dec = [trade(DEC1 + DAY + i * H, "2", "1") for i in range(10)]
+    jan = [trade(JAN1 + DAY + i * H, "-1", "-0.5") for i in range(40)]
+    update(tmp_path, dec, now_ms=JAN1 + H)
+    kept = current(tmp_path, "2026-12")
+    monkeypatch.setattr(I, "VERSION", I.VERSION + 1)
+    said = update(tmp_path, dec + jan, now_ms=FEB1 + H, cut=DEC1)
     got = months(tmp_path)
-    assert got["2026-10"]["current"] == kept and got["2026-10"]["superseded"] == []
-    assert "2026-11" not in got or "current" not in got["2026-11"]
-    assert got["2026-12"]["current"]["dollars"]["trades"] == 30 and got["2026-12"]["current"]["held"] is None
+    assert said["not_computable"] == 1 and said["evaluated"] == 1
+    assert got["2026-12"]["current"] == kept and got["2026-12"]["superseded"] == []
+    assert got["2027-01"]["current"]["dollars"]["trades"] == 30 and got["2027-01"]["current"]["held"] is None
+    fresh = tmp_path / "never"
+    update(fresh, dec + jan, now_ms=FEB1 + H, cut=DEC1)
+    got = months(fresh)
+    assert "current" not in got["2026-12"] and got["2026-12"]["superseded"] == []
+    assert got["2027-01"]["current"]["r"]["trades"] == 30
+
+
+def test_the_logic_is_the_code_s_in_memory_never_read_again_at_a_pass(tmp_path, monkeypatch):
+    """Correctness review of 13d7f1da: Mainnet's `current` link switches to the new release before the old process
+    restarts; the digests are read at import, so a pass of the old code never stamps the new files'."""
+    before = M.logic()
+
+    def unread(_path):
+        raise AssertionError("a source file read at a pass")
+    monkeypatch.setattr(M, "_digest", unread)
+    update(tmp_path, [trade(DEC1 + i * H, "1", "0.5") for i in range(12)], now_ms=JAN1 + H)
+    assert M.logic() == before == current(tmp_path, "2026-12")["logic"]
 
 
 def test_a_record_that_cannot_be_read_is_never_taken_for_an_empty_one_nor_overwritten(tmp_path):

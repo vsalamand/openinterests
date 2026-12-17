@@ -42,7 +42,7 @@ import time
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
-from openinterests.account import context, history as AH
+from openinterests.account import context, history as AH, month_ends
 from openinterests.app import history_figures as hf
 from openinterests.app.balances import TAKER
 
@@ -447,7 +447,6 @@ def due(root, net: str, now_ms: int) -> bool:
     if newest is not None and (last.get("last_fill_ms") is None or newest > last["last_fill_ms"]):
         return True
     #: A MONTH END PASSED AND NOT YET EVALUATED (value measure, C3: VM-REQ-47), a minute after the last pass at least
-    from openinterests.account import month_ends
     return month_ends.due(root, net, now_ms, rec)
 
 
@@ -559,7 +558,6 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
     #: THE MONTH ENDS (value measure, C2: VM-REQ-05, VM-REQ-10), from a complete pass only, from its own trades and
     #: the profiles' rows (None while the context holds them back: the flags pending); no request
     if complete:
-        from openinterests.account import month_ends
         try:
             last["month_ends"] = month_ends.update(root, net, trades, rows=rows,
                                                    complete_from_ms=fills.get("complete_from_ms"), now_ms=now_ms,

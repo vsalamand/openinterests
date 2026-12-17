@@ -35,7 +35,7 @@ from datetime import datetime, timezone
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.account import history as AH
+from openinterests.account import history as AH, profiles
 
 FILE = "month-ends.json"
 #: THE WINDOWS (OKR-1), THE HELD SAMPLE AND ITS FLOOR, THE UNCERTAINTY'S AND THE FLAGS' FLOORS
@@ -96,9 +96,16 @@ def _digest(path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
 
 
+#: THE DIGESTS OF THE CODE IN MEMORY, read once at import (correctness review of 13d7f1da): Mainnet's units run from the
+#: `current` link, switched to the new release before the old process restarts — read at each pass, a pass of the old
+#: code in that window would stamp the new files' digests, and its flags be reused under the new logic. `insights`
+#: imports this module, and `profiles` through `context`, at its own import: the three are the process's.
+_CODE = {"profiles": _digest(profiles.__file__), "month_ends": _digest(__file__)}
+
+
 def logic() -> dict:
-    from openinterests.account import insights, profiles
-    return {"insights": insights.VERSION, "profiles": _digest(profiles.__file__), "month_ends": _digest(__file__)}
+    from openinterests.account import insights
+    return {"insights": insights.VERSION, **_CODE}
 
 
 # -- the figures ----------------------------------------------------------------------------------------------------
@@ -194,7 +201,6 @@ def flags(rows: list, previous_end: int) -> list:
     """THE PROFILES TURNED LOSING (VM-REQ-20 to VM-REQ-22, VM-REQ-51): `profiles.report` on `rows` (the trades closed
     before the month end), each What costs row — after de-duplication, before any cut — of 10 trades or more whose
     trades closed before `previous_end` sum above zero, with its sample (INV-5)."""
-    from openinterests.account import profiles
     rep = profiles.report(rows, r_read=True)
     by = {r["key"]: r for r in rows}
     out = []
