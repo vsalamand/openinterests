@@ -138,12 +138,13 @@ refuse() { echo "mainnet: REFUSED — $*" >&2; exit 1; }
 applied() { [ -f "$BEFORE" ]; }
 unit() { echo "openinterests-mainnet-$1"; }
 #: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
-#: `prepare`). Only the SSH keys' check and the Break / Bounce engine's units may be absent — a release older than them
-#: (041e683f; e16b722c) is applied, checked and replaced without them, `replace`'s way back never blocked; every other
+#: `prepare`). Only the SSH keys' check, the Break / Bounce engine's units and spotting's may be absent — a release
+#: older than them (041e683f; e16b722c; 534cb6b5, whose check refused the swap that brought spotting, 2026-12-17) is
+#: applied, checked and replaced without them, `replace`'s way back never blocked; every other
 #: unit, and any unit when the folder is unread, is required, never skipped (relecteur, second pass)
 carried() {
   local rel="${2:-$SRV/current}"
-  case "$1" in ssh-keys.*|hypotheses.*|hypotheses-admin.*) ;; *) return 0 ;; esac
+  case "$1" in ssh-keys.*|hypotheses.*|hypotheses-admin.*|spotting.*) ;; *) return 0 ;; esac
   [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]
 }
 PRE_REFUSED=0
