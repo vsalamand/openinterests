@@ -174,6 +174,9 @@ DATA_WRITERS = {
     "openinterests-markets-facts.service": "markets-facts.json — the hourly facts pass the approval service shows",
     #: the Break / Bounce pass (#1603) keeps the same candle series as Markets' pass, under its own writer role
     "openinterests-hypotheses.service": "markets-facts/candles/ and the Daily cache — the kept series the asset page reads",
+    #: spotting (epic-spotting-notifications, S1) keeps the same series under its own writer role, and the closed
+    #: hour's row the asset page shows (spotting/facts.json, AD-15)
+    "openinterests-spotting.service": "markets-facts/candles/, the Daily cache and spotting/facts.json — the asset page's",
 }
 
 

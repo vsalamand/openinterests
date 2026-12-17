@@ -1,0 +1,111 @@
+"""THE ALERT'S TEXTS AGAINST THE COPYWRITER'S (ux-epic-spotting-notifications, copy/COPY.md, section 1, compact form
+validated by Vincent on 2026-12-16): one event, a 13-event hour, a 52-event hour split between events; no direction
+word in any of them (AD-20)."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from openinterests.spotting import detect as dt
+from openinterests.spotting import texts as tx
+
+CLOSE = int(datetime(2026, 12, 16, 15, 0, tzinfo=timezone.utc).timestamp() * 1000)
+BASE = "https://app.openinterests.trade"
+
+
+def _level(coin, kind, names, price, close, **kw):
+    e = {"id": dt.event_id(coin, kind, names, CLOSE), "coin": coin, "kind": kind,
+         "levels": [{"name": n, "price": price} for n in names], "close_ms": CLOSE, "close": close,
+         "mean_rate": None, "move": "up"}
+    e.update(kw)
+    return e
+
+
+def _flip(coin, mean):
+    return {"id": dt.event_id(coin, dt.FUNDING_FLIP, [], CLOSE), "coin": coin, "kind": dt.FUNDING_FLIP, "levels": [],
+            "close_ms": CLOSE, "close": "10", "mean_rate": mean, "move": None}
+
+
+def test_one_event_is_the_copy_s_sp_uj_1_message():
+    line = {"event": _level("SOL", dt.RECLAIM, ["PDL"], "181.98", "183.10"),
+            "readings": ["Heavy volume", "Spot buying", "Perps selling", "Short covering"]}
+    [m] = tx.messages(CLOSE, [line], BASE)
+    assert m["text"] == ("<b>1h close · 15:00 UTC</b>\n\n"
+                         "🧹 <b>SOL</b> swept PDL $181.98\n"
+                         "Close $183.10 · Heavy volume\n"
+                         "Spot buying · Perps selling\n"
+                         "Short covering")
+    assert m["buttons"] == [("Open SOL", f"{BASE}/asset/SOL?spot={line['event']['id']}")]
+    assert m["events"] == [line["event"]["id"]]
+
+
+def test_every_reading_usual_leaves_the_figure_alone_and_two_levels_are_named_in_one_line():
+    line = {"event": _level("BTC", dt.RECLAIM, ["PDL", "PWL"], "92100", "92480"), "readings": []}
+    [m] = tx.messages(CLOSE, [line], BASE)
+    assert m["text"].endswith("🧹 <b>BTC</b> swept PDL · PWL $92,100\nClose $92,480")
+
+
+def test_a_funding_flip_states_its_sign_and_its_24_hour_mean():
+    [m] = tx.messages(CLOSE, [{"event": _flip("AVAX", "-0.000012"), "readings": ["Heavy volume"]}], BASE)
+    assert "🔄 <b>AVAX</b> funding flipped negative\n24h mean −0.0012%/h · Heavy volume" in m["text"]
+
+
+def _hour(n):
+    kinds = [dt.BREAK_HOLD, dt.BREAK_HOLD, dt.RECLAIM] + [dt.RECLAIM] * (n - 3)
+    out = []
+    for i, kind in enumerate(kinds):
+        coin = ["ETH", "HYPE", "BTC"][i] if i < 3 else f"C{i:02d}"
+        e = _flip(coin, "-0.000012") if i == 4 else _level(coin, kind, ["PDL"], "3180.40", "3152.60")
+        out.append({"event": e, "readings": ["Heavy volume"] if i % 2 else []})
+    return out
+
+
+def test_thirteen_events_show_three_blocks_fold_ten_with_their_links_and_give_three_buttons():
+    lines = _hour(13)
+    [m] = tx.messages(CLOSE, lines, BASE)
+    head, rest = m["text"].split("\n\n", 1)
+    assert head == "<b>1h close · 15:00 UTC · 🧹10 💥2 🔄1</b>"
+    shown, folded = rest.split("<blockquote expandable>")
+    assert shown.count("<a href") == 0 and shown.startswith("💥 <b>ETH</b> broke and held PDL $3,180.4")
+    assert folded.endswith("</blockquote>") and folded.count("<a href") == 10
+    assert '🧹 <a href="https://app.openinterests.trade/asset/C03?spot=' in folded
+    assert [b[0] for b in m["buttons"]] == ["Open ETH", "Open HYPE", "Open BTC"]
+    assert m["events"] == [x["event"]["id"] for x in lines]
+
+
+def test_four_events_show_every_block_unfolded():
+    [m] = tx.messages(CLOSE, _hour(4), BASE)
+    assert "<blockquote" not in m["text"] and len(m["buttons"]) == 3
+    #: the fourth market, without a button, keeps its coin's link
+    assert m["text"].count("<a href") == 1
+
+
+def test_fifty_two_events_split_between_events_the_first_message_counting_the_whole_close():
+    lines = _hour(52)
+    ms = tx.messages(CLOSE, lines, BASE)
+    assert len(ms) == 2
+    first, second = ms
+    n = sum(1 for x in lines if x["event"]["kind"] == dt.RECLAIM)
+    assert first["text"].startswith(f"<b>1h close · 15:00 UTC · 🧹{n} 💥2 🔄1</b>\n\n")
+    assert second["text"].startswith("<b>1h close · 15:00 UTC · continued</b>\n\n<blockquote expandable>")
+    assert second["text"].endswith("</blockquote>") and second["buttons"] == []
+    assert len(first["buttons"]) == 3
+    #: NOTHING DROPPED, IN SORT ORDER, NEVER INSIDE A BLOCK
+    assert first["events"] + second["events"] == [x["event"]["id"] for x in lines]
+    for m in ms:
+        assert len(m["text"]) <= 4096
+        assert m["text"].count("<blockquote") == m["text"].count("</blockquote>") == 1
+
+
+def test_no_rendered_message_holds_a_direction_word():
+    lines = _hour(52) + [{"event": _level("SOL", dt.RECLAIM, ["PDL"], "1", "1"),
+                          "readings": ["Spot buying", "Perps selling", "New longs", "Long liquidation",
+                                       "Shorts pay · 12.0% APR", "RSI divergence", "Volatility expanding"]}]
+    for m in tx.messages(CLOSE, lines, BASE):
+        assert tx.direction_words(m["text"]) == []
+        assert "≈" not in m["text"] and "≤" not in m["text"] and "—" not in m["text"]
+    assert tx.direction_words("Bullish divergence") == ["bullish"]
+
+
+def test_the_link_carries_the_market_and_the_event_id_only():
+    assert tx.asset_url(BASE + "/", "xyz:TSLA", "ab12") == f"{BASE}/asset/xyz%3ATSLA?spot=ab12"
+    assert tx.plain('<b>1h</b> <a href="x">S&amp;P</a>') == "1h S&P"

@@ -59,6 +59,11 @@ OI_DIR, OI15_DIR, FUNDING_DIR = DIR / "oi", DIR / "oi15", DIR / "funding"
 FOLDED, OPEN = OI_DIR / "folded.json", OI_DIR / "open.json"
 FUNDING_STATE = FUNDING_DIR / "state.json"
 WANTED = DIR / "wanted.json"
+#: THE RATE IN FORCE AT THE LAST CAPTURES BEFORE EACH HOUR (epic-spotting-notifications, AD-6): the newest hour's paid
+#: rate is rarely kept when spotting runs, so its rate in force stands in for it; for the markets a page or spotting
+#: wants only, the captures of the last 10 minutes before the hour, 48 hours kept
+IN_FORCE_DIR = DIR / "funding-in-force"
+IN_FORCE_BEFORE_MS, IN_FORCE_KEPT_MS = 10 * 60_000, 48 * 3_600_000
 #: AT MOST THIS MANY CLOSED HOURS FOLDED IN ONE RUN (a first run catches up the captures' eight days in eight runs)
 FOLD_HOURS = 24
 #: THE QUARTERS KEPT AS LONG AS THE CAPTURES (today and the seven days before, `capture.RETENTION_DAYS`)
@@ -340,6 +345,37 @@ def want(root, coin: str, *, now_ms: int) -> None:
         return
     doc[coin] = now_ms
     _save(path, doc)
+
+
+def funding_hours(root, coin: str, first_ms: int, last_ms: int) -> dict:
+    """SPOTTING'S FUNDING (AD-6): `{paid: {hour: rate}, in_force: {hour: rate}}` over [first_ms, last_ms]."""
+    paid = _rows(root, FUNDING_DIR, coin, first_ms, last_ms)
+    force = _rows(root, IN_FORCE_DIR, coin, first_ms, last_ms)
+    return {"paid": {h: v[0] for h, v in paid.items()}, "in_force": {h: v[0] for h, v in force.items()}}
+
+
+def keep_in_force(root, capture: dict) -> int:
+    """THE CAPTURE'S FUNDING RATES, AS THE RATE IN FORCE FOR THE NEXT HOUR (AD-6), when the capture is one of the last
+    before the hour, for each wanted market (`want`); a later capture of the same hour replaces it. The markets written."""
+    t = int(capture["t_ms"])
+    hour = (t // H + 1) * H
+    if hour - t > IN_FORCE_BEFORE_MS:
+        return 0
+    wanted = {c for c, at in _load(Path(root) / WANTED, {}).items() if isinstance(at, int) and t - at < WANTED_MS}
+    n = 0
+    for coin in sorted(wanted):
+        v = (capture.get("ctx") or {}).get(coin)
+        if not v or v[cap.FUNDING] in (None, ""):
+            continue
+        rows = _rows(root, IN_FORCE_DIR, coin, hour - IN_FORCE_KEPT_MS, hour)
+        rows[hour] = [v[cap.FUNDING]]
+        path = _file(root, IN_FORCE_DIR, coin, _year(hour))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        tmp.write_text("".join(f"{h},{x[0]}\n" for h, x in sorted(rows.items()) if _year(h) == _year(hour)))
+        os.replace(tmp, path)
+        n += 1
+    return n
 
 
 def spender(pacer, clock=time.time, started: "float | None" = None):
