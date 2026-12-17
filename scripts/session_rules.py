@@ -71,8 +71,8 @@ DELIVERY = ("Delivery in force (lighter circuit, 2026-12-15): a PR says Result, 
             "red product test putting the last proven release back; a listed capital path, a file added under src/, or "
             "the delivery after a rollback, the full proof green first; one delivery at a time while it installs (a "
             "pending one: `deliver.py --resume`). Validated screens need his words on their "
-            "framing (`--framing`), so do the guardrails of the agent's own work (`BY_FRAMING`), the other guardrails and the "
-            "capital his words on the head (`--ratified-head`). A flaky "
+            "framing (`--framing`); the capital contract and a secret his words on the head (`--ratified-head`); the "
+            "guardrails merge like any change (2026-12-17). A flaky "
             "test goes to tests/quarantine.txt; a control in, a control out (CLAUDE.md).")
 
 

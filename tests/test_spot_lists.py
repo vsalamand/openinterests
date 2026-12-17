@@ -56,4 +56,6 @@ def test_no_module_of_the_order_path_reads_the_spot_collectors_or_store():
     """Collected and stored apart: no module of the order path, of the engine or of the pages reads the
     collectors — the trade page reads the lists, its live values and the store's reader only (`PAGE_READS`); the
     collector enters the GO's digest only through its own unit (`tests/test_spot_deploy_unit.py`)."""
-    assert not [name for name in campaign.order_path_closure() if "spot" in name and name not in PAGE_READS]
+    #: `spotting/` is the alerts and day limits package (#1748: the profile reads its limits), never a spot collector
+    assert not [name for name in campaign.order_path_closure()
+                if "spot" in name and not name.startswith("spotting/") and name not in PAGE_READS]

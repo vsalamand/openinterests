@@ -106,12 +106,12 @@ def reserved(changed: list, root=Path(__file__).resolve().parents[1]) -> list:
     """The changed paths that are Vincent's to decide. A VALIDATED.json anywhere counts, even in a folder this checkout
     does not have yet (a new folder of references)."""
     folders = tuple(d.lower() for d in validated(root))
-    #: A DISK THAT IGNORES CASE (macOS): every reserved path is compared without case (Opus review of #1640, m4), and a
-    #: name outside ASCII, which the disk may fold to another, is held, never modelled (its security review); a reserved
-    #: folder's own name (a symbolic link, a submodule: `.githooks`, no slash) too (adversarial review, F4)
-    exact = {g.lower() for g in GATE | {CONTRACT, UX_GUARD}} | {d.rstrip("/") for d in GATE_DIRS}
-    return [p for p in changed if p.lower() in exact or p.lower().startswith(GATE_DIRS + folders) or SECRET.search(p)
-            or p.rsplit("/", 1)[-1].lower() in GATE_NAMES
+    #: NO GUARDRAIL ASKS HIS WORDS ANY MORE (Vincent, 2026-12-17: « supprime-moi toutes les règles qui demandent mon accord. J'en ai marre. Je veux juste valider les maquettes »): the guardrails (`GATE`) merge on the review and the
+    #: receipt like any change; what stays his is the mock-ups he validates (the references), the capital contract and
+    #: a path naming a secret. A disk that ignores case (macOS): every reserved path is compared without case, and a
+    #: name outside ASCII, which the disk may fold to another, is held, never modelled
+    exact = {g.lower() for g in {CONTRACT, UX_GUARD}}
+    return [p for p in changed if p.lower() in exact or p.lower().startswith(folders) or SECRET.search(p)
             or p.rsplit("/", 1)[-1].lower() == "validated.json" or not p.isascii()]
 
 

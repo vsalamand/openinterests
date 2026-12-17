@@ -297,11 +297,9 @@ def test_his_words_count_only_as_a_whole_quotation_of_the_framing(attempt, monke
     assert (got[0] == 0) is merged, got
 
 
-@pytest.mark.parametrize("path", ["scripts/merge_guard.py", "docs/CONTRAT-CAPITAL.md", "deploy/capital-paths.txt",
-                                  ".claude/settings.json"])
-def test_the_guardrails_and_the_capital_need_his_words_on_the_head_never_a_framing(attempt, monkeypatch, reviews,
-                                                                                   path):
-    """The reviews of 0951b4c4: a framing's words must never relax the gate that judges them nor the capital."""
+@pytest.mark.parametrize("path", ["docs/CONTRAT-CAPITAL.md", "deploy/oi.key"])
+def test_the_capital_and_secrets_need_his_words_on_the_head_never_a_framing(attempt, monkeypatch, reviews, path):
+    """The reviews of 0951b4c4: a framing's words never release the capital contract nor a path naming a secret."""
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
     (attempt.stamps / TREE).write_text(json.dumps(receipt(syntax=[path])))
     data = proposal(path)
