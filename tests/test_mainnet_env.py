@@ -235,22 +235,58 @@ def test_the_engine_s_units_on_mainnet_read_no_key_no_secret_write_only_mainnet_
     #: AND BOTH REFUSE TO RUN NEXT TO A KEY (tests/test_hypotheses_pass.py, tests/test_admin_hypotheses.py)
 
 
+SPOTTING_UNITS = [f"openinterests-mainnet-{u}" for u in ("spotting.service", "spotting.timer")]
+
+
+def _served_without_spotting(box) -> dict:
+    """Release A served as 534cb6b5 was: rendering no spotting unit, none installed; its units' bytes returned."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    kept = {}
+    for n in SPOTTING_UNITS:
+        kept[n] = (box.path / "srv" / "current" / ".mainnet-units" / n).read_bytes()
+        (box.path / "srv" / "current" / ".mainnet-units" / n).unlink()
+        (box.path / "systemd" / n).unlink()
+        (box.path / "state" / n).write_text("inactive")
+    return kept
+
+
 def test_a_served_release_older_than_spotting_still_reads_as_served(box):
     """Mainnet served 534cb6b5, which renders no spotting unit: the swap to d5039054 was refused at its first step,
     « the served release does not read as served », its check requiring spotting.timer active (2026-12-17). The release
     that brings spotting must be able to replace one without it."""
-    names = [f"openinterests-mainnet-{u}" for u in ("spotting.service", "spotting.timer")]
-    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
-    for n in names:
-        (box.path / "srv" / "current" / ".mainnet-units" / n).unlink()
-        (box.path / "systemd" / n).unlink()
-        (box.path / "state" / n).write_text("inactive")
+    kept = _served_without_spotting(box)
     done = box.run("check")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "spotting.timer not carried by the served release" in done.stdout
-    #: CARRIED, IT IS REQUIRED
-    (box.path / "srv" / "current" / ".mainnet-units" / names[1]).write_text("")
-    assert box.run("check").returncode == 1
+    #: CARRIED AND INSTALLED AS RENDERED, ITS TIMER IS REQUIRED ACTIVE: stopped or failed, a defect
+    for n, b in kept.items():
+        (box.path / "srv" / "current" / ".mainnet-units" / n).write_bytes(b)
+        (box.path / "systemd" / n).write_bytes(b)
+    for st in ("inactive", "failed"):
+        (box.path / "state" / SPOTTING_UNITS[1]).write_text(st)
+        assert box.run("check").returncode == 1, st
+    (box.path / "state" / SPOTTING_UNITS[1]).write_text("active")
+    assert box.run("check").returncode == 0
+
+
+def test_replace_brings_spotting_to_a_release_without_it_and_its_way_back_takes_it_away(box):
+    """The swap that was refused, played whole: A without spotting served, `replace` B installs and starts its timer,
+    read served; replacing B by A again disables and removes both units, A read served again without them."""
+    _served_without_spotting(box)
+    assert box.run("check").returncode == 0
+    box.log.unlink()
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"systemctl enable --now {SPOTTING_UNITS[1]}" in box.calls()
+    assert set(SPOTTING_UNITS) <= set(box.mainnet_units())
+    box.log.unlink()
+    _record(box.path / "metc", SHA)
+    back = box.run("replace", SHA)
+    assert back.returncode == 0, back.stdout + back.stderr
+    assert [c for c in box.calls() if c.startswith("systemctl disable") and SPOTTING_UNITS[1] in c], box.calls()
+    assert not set(SPOTTING_UNITS) & set(box.mainnet_units())
+    assert box.run("check").returncode == 0
 
 
 def test_apply_starts_the_engine_s_pass_by_its_timer_and_its_admin_and_check_reads_the_admin_exposed(box):
