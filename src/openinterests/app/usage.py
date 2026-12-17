@@ -157,13 +157,17 @@ def dot(root, rec, *, now_ms: int, seen=None) -> dict:
     with _locked(root):
         state = _dot_state(root, now_ms)
         before = dict(state)
+        #: ONLY A DOT UP BEFORE THIS READ IS CLEARED (independent review of d4bc7153): one raised by this very read was
+        #: never drawn — its clear would count a visit the dot did not bring
+        was = {"portfolio": on and bool(state.get("portfolio")),
+               "month": on and bool(state.get("recap_new")) and state.get("recap") == month}
         counted = [f"dot|{c}|raised" for c in Y.raises(rec, state, now_ms)]
         shown = {"portfolio": on and bool(state.get("portfolio")),
                  "month": on and bool(state.get("recap_new")) and state.get("recap") == month}
-        if seen == "portfolio" and shown["portfolio"]:
-            counted.append(f"dot|{state['portfolio']}|cleared")
+        if seen == "portfolio" and shown["portfolio"] and was["portfolio"]:
+            counted.append(f"dot|{before['portfolio']}|cleared")       # the cause of the dot drawn
             state["portfolio"], shown["portfolio"] = None, False
-        if seen == "month" and shown["month"]:
+        if seen == "month" and shown["month"] and was["month"]:
             state["recap_new"] = shown["month"] = False
         if state != before:
             #: THE STATE AND ITS COUNTS TOGETHER: the state written aside first, put in place only once its counts are

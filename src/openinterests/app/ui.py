@@ -2369,9 +2369,11 @@ document.addEventListener("click",function(e){var t=e.target.closest&&e.target.c
 #: `nudged`, `idot`): the design system's `.odot`, spoken « New », appended in « Portfolio » of the top bar and the
 #: bottom bar, and beside « Last month » on Portfolio, as the server decides (`/api/history/dot`, `usage.dot`) — never
 #: from the browser's storage. Asked at load, each minute and when the page shows again, only where a Portfolio tab is
-#: and the browser is no visitor; on Portfolio itself (`/portfolio/`) the ask says it was seen (POST), so a dot raised
-#: while it is open is seen there; a press on « Last month » says it at once, its dot gone. Drawn again after the
-#: minute's swap in place (`LIVE_JS`, `oiNewDraw`)
+#: and the browser is no visitor; Portfolio itself (`/portfolio/`) OPENED says it was seen (POST), its first ask shown
+#: alone — a dot raised while it stays open is drawn, and seen at its next opening (independent review of d4bc7153: the
+#: history pass starts on Portfolio, so a clear at each minute counted the first read's dot seen before it was drawn); a
+#: press on « Last month » says it at once, its dot gone. Drawn again after the minute's swap in place (`LIVE_JS`,
+#: `oiNewDraw`)
 DOT_JS = r"""(function(){var H=document.documentElement,S=null,U="/api/history/dot",
   NEW='<i class="odot" data-oi-new aria-label="New"></i>',PF=location.pathname==="/portfolio/";
 function links(){return document.querySelectorAll('nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]');}
@@ -2381,7 +2383,7 @@ function draw(){if(!S)return;[].forEach.call(links(),function(a){mark(a,S.portfo
 function post(seen,keep){return fetch(U,{method:"POST",cache:"no-store",keepalive:!!keep,
   headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({seen:seen})});}
 function ask(){if(!links().length||H.classList.contains("oi-visitor")||document.hidden||!window.fetch)return;
-  (PF?post("portfolio"):fetch(U,{cache:"no-store"})).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  var o=PF;(o?post("portfolio"):fetch(U,{cache:"no-store"})).then(function(r){if(!r.ok)throw r.status;if(o)PF=false;return r.json();})
   .then(function(j){S={portfolio:!!(j&&j.portfolio),month:!!(j&&j.month)};draw();}).catch(function(){});}
 window.oiNewDraw=draw;
 document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest('#iyou .mdc[data-t="month"]');

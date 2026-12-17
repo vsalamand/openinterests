@@ -3255,6 +3255,9 @@ class Desk:
                                                  now_ms=int(self.clock() * 1000), seen=seen)}
         except OSError:
             return _not_saved()
+        except Exception:                               # noqa: BLE001 — a record that does not read: no dot, said
+            log.exception("history dot not read")
+            return 200, {"ok": True, "portfolio": False, "month": False}
 
     def history_tile(self, coin) -> str:
         """« YOUR <COIN> TRADES » FOR THE ASSET'S VIEW (history report S3, HR-REQ-95): the account's history record's

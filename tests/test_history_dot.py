@@ -1,7 +1,9 @@
 """THE GREEN DOT ON « PORTFOLIO », MEASURED (epic history report, S5: HR-REQ-100 to HR-REQ-104, HR-REQ-107,
 HR-REQ-112; Vincent, 2026-12-16: « ok je valide les cinq recommandations », the third). One test per row of the
 story's I/O matrix, on `usage.dot` and the route (`web_decide.Desk.history_dot`), on synthetic records built as the
-pass builds them (`tests/test_your_trades.record`); the browser's side in `test_history_dot_browser`."""
+pass builds them (`tests/test_your_trades.record`); the page's script by its text. No browser test in the repository:
+`scripts/test_impact_guard.py` refuses one for this surface (Vincent, 2026-12-07); its journeys were played in a
+browser at delivery, said in the pull request."""
 from __future__ import annotations
 
 import json
@@ -72,11 +74,31 @@ def test_kept_on_every_read_cleared_by_the_portfolio_tab_the_clear_counted_with_
         assert counts(tmp_path) == {"dot|first|raised": 1, "dot|first|cleared": 1}
 
 
+def test_a_dot_raised_by_the_very_read_that_says_portfolio_seen_is_shown_not_cleared(tmp_path):
+    """Independent review of d4bc7153: the history pass starts on Portfolio; its first dot is drawn, never counted seen
+    before it was, and cleared at the next opening."""
+    rec = read(karim())
+    with af.account(A):
+        assert usage.dot(tmp_path, rec, now_ms=DEC, seen="portfolio") == {"portfolio": True, "month": False}
+        assert counts(tmp_path) == {"dot|first|raised": 1}
+        assert usage.dot(tmp_path, rec, now_ms=DEC + 60_000, seen="portfolio") == {"portfolio": False, "month": False}
+        assert counts(tmp_path) == {"dot|first|raised": 1, "dot|first|cleared": 1}
+
+
+def test_a_recap_already_new_at_the_first_read_is_one_dot_counted_once_as_the_first_read_s(tmp_path):
+    rec = read(many(14))                                # first read 16 Dec, first view in January
+    with af.account(A):
+        assert usage.dot(tmp_path, rec, now_ms=NOW) == {"portfolio": True, "month": True}
+        assert usage.dot(tmp_path, rec, now_ms=NOW + 60_000, seen="portfolio") == {"portfolio": False, "month": True}
+        assert counts(tmp_path) == {"dot|first|raised": 1, "dot|first|cleared": 1}
+
+
 # -- HR-REQ-101, HR-REQ-103, HR-REQ-112: the month ends ------------------------------------------------------------------
 
 def test_a_month_ended_after_the_first_read_raises_both_dots_once_last_month_clears_its_own(tmp_path):
     rec = read(many(14))                                # 14 trades, 5 of them in December 2026
     with af.account(A):
+        assert usage.dot(tmp_path, rec, now_ms=DEC) == {"portfolio": True, "month": False}
         assert usage.dot(tmp_path, rec, now_ms=DEC, seen="portfolio") == {"portfolio": False, "month": False}
         assert usage.dot(tmp_path, rec, now_ms=NOW) == {"portfolio": True, "month": True}
         assert usage.dot(tmp_path, rec, now_ms=NOW + 60_000) == {"portfolio": True, "month": True}
@@ -92,7 +114,9 @@ def test_a_month_ended_after_the_first_read_raises_both_dots_once_last_month_cle
 def test_last_month_opened_while_the_portfolio_dot_is_up_clears_only_its_own(tmp_path):
     rec = read(many(14))
     with af.account(A):
+        usage.dot(tmp_path, rec, now_ms=DEC)
         usage.dot(tmp_path, rec, now_ms=DEC, seen="portfolio")
+        assert usage.dot(tmp_path, rec, now_ms=NOW) == {"portfolio": True, "month": True}
         assert usage.dot(tmp_path, rec, now_ms=NOW, seen="month") == {"portfolio": True, "month": False}
         assert counts(tmp_path) == {"dot|first|raised": 1, "dot|first|cleared": 1, "dot|month|raised": 1}
 
@@ -152,7 +176,8 @@ def test_each_account_its_own_state_and_counts_per_utc_day(tmp_path):
         usage.dot(tmp_path, rec, now_ms=DEC)
         usage.dot(tmp_path, rec, now_ms=NOW, seen="portfolio")
         assert usage.load(tmp_path) == {"2026-12-20": {"dot|first|raised": 1},
-                                        "2027-01-05": {"dot|month|raised": 1, "dot|month|cleared": 1}}
+                                        #: THE CLEAR CARRIES THE CAUSE OF THE DOT DRAWN: the first read's, up since
+                                        "2027-01-05": {"dot|month|raised": 1, "dot|first|cleared": 1}}
     with af.account("0x" + "d4" * 20):
         assert usage.load(tmp_path) == {} and not (af.mine(tmp_path) / usage.DOT_FILE).exists()
 

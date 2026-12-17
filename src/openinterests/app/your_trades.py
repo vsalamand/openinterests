@@ -168,8 +168,12 @@ def raises(rec, state: dict, now_ms: int) -> list:
     ym = month_of(now_ms)
     if len(ts) >= FROM and any(_in_month(t, ym) for t in ts) and month_end_ms(ym) > state["first_ms"] \
             and state.get("recap") != month_id(ym):
-        state.update(portfolio="month", recap=month_id(ym), recap_new=True)
-        out.append("month")
+        #: A RECAP NEW AT THE FIRST READ ITSELF (a month ended between the first read and the first view after it): one
+        #: dot on « Portfolio », the first read's, counted once; the dot beside « Last month » all the same
+        state.update(recap=month_id(ym), recap_new=True)
+        if not out:
+            state.update(portfolio="month")
+            out.append("month")
     return out
 
 
