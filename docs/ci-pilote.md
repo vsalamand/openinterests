@@ -58,9 +58,9 @@ dans la conversation valident le cadrage et les maquettes d’un dossier d’`op
 « **Framing.** » de la PR cite (`scripts/pr_says.py --framing`) ; ils valent pour toutes les PR du chantier, sans tête
 (cadrage 89-livraison-continue, 2026-12-08), à condition que ces mots soient écrits dans un `.md` du dossier
 (`~/.cache/openinterests/reviews-repo/<dossier>/`) en citation entière entre guillemets français (« <ses mots> »,
-contenu comparé exactement, espaces intérieurs tolérés) : un « ok » nu pris dans « book » ne vaut rien. Cela vaut pour les références validées et pour les
-garde-fous du travail de l'agent (`BY_FRAMING` de `pr_says.py`, Vincent 2026-12-17) ; les autres garde-fous et le capital
-(`pr_says.py --strict`) gardent `--ratified "<ses mots>" --ratified-head <la tête vue>`.
+contenu comparé exactement, espaces intérieurs tolérés) : un « ok » nu pris dans « book » ne vaut rien. Cela vaut pour les références validées ; le contrat
+de capital et un chemin de secret (`pr_says.py --strict`) gardent `--ratified "<ses mots>" --ratified-head <la tête vue>` ;
+les garde-fous fusionnent sur leur revue et leur reçu, sans ses mots (Vincent, 2026-12-17).
 
 La preuve Mainnet suit le risque, en deux voies (circuit allégé, Vincent 2026-12-15). `deliver.py` lit le commit
 servi (la dernière fiche de `~/.cache/openinterests/deliveries/` marquée `served`, ou `--served-commit`) et le diff
