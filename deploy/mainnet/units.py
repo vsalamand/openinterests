@@ -18,6 +18,7 @@ The signer's page starts only once it exists. Pure: the standard library, no net
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -66,13 +67,15 @@ RENDERED = {
     "openinterests-hypotheses.timer": "three minutes after each hourly close",
     "openinterests-hypotheses-admin.service": "the hypotheses admin (A1), the operators' read-only pages, on the "
                                               "loopback at Mainnet's port (hypotheses_admin.PORTS), through SSH only",
+    #: SPOTTING (epic-spotting-notifications, S1, Vincent 2026-12-16: « ok »): the universal events on the operator's
+    #: watchlist, one message per close to the operator's chat through Mainnet's own bot (approval.env, read by systemd);
+    #: Hyperliquid's public reads within the background's one ceiling; no key, no order, no draft
+    "openinterests-spotting.service": "spotting: the universal events on the operator's watchlist, to the operator's "
+                                      "chat, after each 1h close",
+    "openinterests-spotting.timer": "four and a half minutes after each 1h close",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
-    #: SPOTTING (epic-spotting-notifications, S1): rendered and started on Mainnet by its own change, which touches the
-    #: guardrails' start list (`deploy/mainnet-env.sh`) and waits for Vincent's words on its head
-    "openinterests-spotting.service": "spotting: rendered with its start on Mainnet, a change of its own",
-    "openinterests-spotting.timer": "spotting's timer, with its service",
     "openinterests-momentum-trader.service": "no trader on Mainnet: no automatism (capital contract, R7 in preparation)",
     "openinterests-momentum-follow.service": "the trader's feed",
     "openinterests-momentum-watch.service": "the trader's watch",
@@ -197,6 +200,23 @@ WantedBy=timers.target
 ENGINE = ("hypotheses", "hypotheses-admin")
 ENGINE_WRITES = f"{DATA}/momentum-breakout"
 ENGINE_HIDDEN = (ETC, f"{DATA}/approval", f"{DATA}/agents", f"{DATA}/paper")
+#: SPOTTING, AS NARROW (adversarial review of its Mainnet rendering, 2026-12-17): it writes the engine's folder (its
+#: events, its run lines, the closed hours) and the spot folder (the markets it wants the Coinbase collector to read),
+#: nothing else; Mainnet's settings and the accounts' registers out of its reach. Its bot's settings reach it by
+#: systemd's `EnvironmentFile=`, read before the sandbox applies.
+SPOTTING = "spotting"
+SPOTTING_WRITES = f"{ENGINE_WRITES} {DATA}/spot"
+#: THE ACCOUNT IT FOLLOWS, ITS OWN SETTING (Vincent, 2026-12-17: Mainnet's operator for spotting is « celui de
+#: Testnet »): the address deploy/session/operator.json names, given to spotting alone — never an `operator.json` on
+#: Mainnet, which would install the starting strategies under it and give it the operator's pages
+OPERATOR_FILE = Path(__file__).resolve().parents[1] / "session" / "operator.json"
+
+
+def _spotting_operator() -> str:
+    address = str(json.loads(OPERATOR_FILE.read_text())["address"])
+    if not re.fullmatch(r"0x[0-9a-fA-F]{40}", address):
+        raise ValueError(f"{OPERATOR_FILE} names no address")
+    return address.lower()
 
 
 def _sandbox(unit: str) -> list:
@@ -208,6 +228,8 @@ def _sandbox(unit: str) -> list:
     writable, hidden = DATA, TESTNET_PATHS
     if s in ENGINE:
         writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
+    elif s == SPOTTING:
+        writable, hidden = SPOTTING_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
     lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),
              "PrivateTmp=yes", "NoNewPrivileges=yes",
@@ -215,6 +237,8 @@ def _sandbox(unit: str) -> list:
              f"OI_ALERT_STATE={DATA}/alerts OI_SPOT_DIR={DATA}/spot"]
     if s in SESSION_UNITS:
         lines += [f"EnvironmentFile={SETTINGS}", f"EnvironmentFile=-{TRADING}"]
+    if s == SPOTTING:
+        lines.append(f"Environment=OI_SPOTTING_OPERATOR={_spotting_operator()}")
     if s in PERMANENT:
         lines.append("OOMScoreAdjust=-200")
     return lines

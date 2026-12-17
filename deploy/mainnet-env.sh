@@ -102,9 +102,10 @@ PERMANENT=(approval strategy-editor dashboard)
 #: its Admin on the loopback (9792, in LOCAL_PORTS) — no settings file, no key, no order (deploy/mainnet/units.py)
 #: NO BUILDER « SCAN NOW » (framing 91, lot 4): the Builder is out of the interface; a release that still carries the
 #: scan's units has them installed, never started, and the next one's `install_release` disables and removes them
+#: SPOTTING (epic-spotting-notifications, S1): its hourly run by its timer, to the operator's chat only
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
          momentum-capture.timer spot-trades.timer heartbeat.timer ssh-keys.timer
-         hypotheses.timer hypotheses-admin.service)
+         hypotheses.timer hypotheses-admin.service spotting.timer)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
