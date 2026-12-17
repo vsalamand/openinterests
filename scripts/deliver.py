@@ -803,6 +803,39 @@ def _title_sha(run: dict) -> str:
     return words[-1] if words and SHA.match(words[-1]) else ""
 
 
+#: A LANE'S TESTS, by its step's name, as the proof's refusal and its daily gate read them (browser-nightly.yml)
+LANE_TESTS = ("Every browser test", "The whole fast suite", "Every heavy test", "Verify the SDK form contract")
+
+
+def answered_red(run_id) -> bool:
+    """THE RUN ANSWERED RED, read as the proof's refusal and its daily gate read it (reviews of #1737): a lane's tests
+    failed, or `verify` refused after every lane's tests ran green. A run lost, cancelled or refused before its tests (a
+    runner lost, a relaunch refused, the spending limit) answered nothing: the next daily run proves its head again.
+    Unread: `Unread`, never an absence."""
+    try:
+        jobs = json.loads(gh("run", "view", str(run_id), "--repo", REPO, "--json", "jobs")).get("jobs") or []
+        steps = [(j.get("name"), s) for j in jobs for s in j.get("steps") or []]
+        lanes = {j.get("name") for j in jobs} - {"due", "plan", "verify"}
+    except (RuntimeError, ValueError, AttributeError, TypeError) as exc:
+        raise Unread(f"run {run_id} unread ({exc}): `python3 scripts/deliver.py --resume` reads it again") from exc
+
+    def step(s, opening, conclusion):
+        return str(s.get("name") or "").startswith(opening) and s.get("conclusion") == conclusion
+    played = bool(lanes) and all(any(n == lane and step(s, LANE_TESTS, "success") for n, s in steps) for lane in lanes)
+    return any(step(s, LANE_TESTS, "failure") for _, s in steps) or (
+        played and any(step(s, "Every required test played", "failure") for _, s in steps))
+
+
+def fetch_main() -> None:
+    """Main fetched before any ancestry is read (adversarial review of #1737): a run's commit missing here would read
+    as containing nothing. Unfetched: `Unread`."""
+    try:
+        subprocess.run(["git", "-C", str(ROOT), "fetch", "-q", "origin", "main"], check=True, capture_output=True,
+                       timeout=180)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        raise Unread(f"main unfetched ({exc}): `python3 scripts/deliver.py --resume` reads it again") from exc
+
+
 def _mark_proven(waiting: list, commit: str, by: dict) -> list:
     """Each release of `waiting` that `commit` contains marked proven; the others returned."""
     left = []
@@ -824,13 +857,17 @@ def settle(act: bool) -> tuple:
     1. A green full proof of a commit that contains a release proves it: a delivery log marked green (the capital lane's,
        a release proven already), then the runs on GitHub, each judged by `full_suite_green.proof` (every job a success:
        a scheduled run that skipped its jobs, its head already answered, is never one).
-    2. Else the first answer for a commit (its oldest concluded run, a success or a failure) that contains one of them,
-       red: read job by job (`watch`); red on the delivery's own tooling only (`keep_release`), they are kept; else, with
-       `act`, the last proven release is put back (`rollback`, PENDING.json held while it runs) and the next delivery
-       takes the capital lane; without `act`, only said. Only a concluded run that is not a success is a red."""
+    2. Else the first answer for a commit that contains one of them, red (`answered_red`: a lane's tests failed, or
+       `verify` refused after every lane played; a run ended `failure` or `cancelled`): read job by job (`watch`); red on
+       the delivery's own tooling only (`keep_release`), they are kept; else, with `act`, the last proven release is put
+       back (`rollback`, PENDING.json held while it runs) and the next delivery takes the capital lane; without `act`,
+       only said. A run lost, cancelled or refused before its tests answered nothing, as the daily gate reads it: the
+       next daily run proves the head again. Any red full proof of a commit containing a release unproven counts, a
+       capital delivery's included: the release served goes back to the last proven one, never kept on a guess."""
     waiting = unproven()
     if not waiting:
         return "none", ""
+    fetch_main()
     greens = [(sha, log) for sha, log in delivery_logs() if log.get("proof") == "green" and not log.get("proof_due")
               and not log.get("rolled_back")]
     for sha, _log in sorted(greens, key=lambda x: depth(x[0]), reverse=True):
@@ -854,12 +891,16 @@ def settle(act: bool) -> tuple:
             break
     if not waiting:
         return "proven", "deliver: every fast release served is proven"
-    first = {}
+    #: THE FIRST RED ANSWER OF EACH COMMIT CONTAINING ONE OF THEM: a run that answered nothing is passed over
+    reds, answered = [], set()
     for r in sorted(runs, key=lambda r: r.get("databaseId") or 0):
-        if r.get("status") == "completed" and r.get("conclusion") in ("success", "failure"):
-            first.setdefault(_title_sha(r), r)
-    reds = sorted((r for c, r in first.items() if r.get("conclusion") == "failure"
-                   and any(ancestor(u, c) for u, _ in waiting)), key=lambda r: r.get("databaseId") or 0)
+        c = _title_sha(r)
+        if (c in answered or r.get("status") != "completed" or r.get("conclusion") not in ("failure", "cancelled")
+                or not any(ancestor(u, c) for u, _ in waiting)):
+            continue
+        if answered_red(r.get("databaseId")):
+            answered.add(c)
+            reds.append(r)
     shas = ", ".join(u[:8] for u, _ in waiting)
     if not reds:
         going = [r for r in runs if r.get("status") != "completed" and any(ancestor(u, _title_sha(r)) for u, _ in waiting)]
@@ -875,7 +916,7 @@ def settle(act: bool) -> tuple:
         raise
     except RuntimeError as exc:
         print(f"deliver: {exc}")
-    if seen.get("proof_conclusion") != "failure":
+    if seen.get("proof_conclusion") not in ("failure", "cancelled"):
         raise Unread(f"run {run_id} on {commit[:8]} listed red, read {seen.get('proof_conclusion')}: no verdict; "
                      "`python3 scripts/deliver.py --resume` reads it again")
     covered = [(u, log) for u, log in waiting if ancestor(u, commit)]

@@ -51,10 +51,12 @@ permissions:
   actions: read
 
 jobs:
-  #: ONE DAILY RUN PER HEAD (Vincent, 2026-12-17): a scheduled run whose head already has an answer (a full proof
-  #: concluded green or red, or one still going) proves nothing again, every other job skipped (a run whose jobs were
-  #: skipped is never a proof: scripts/full_suite_green.py requires each job a success). A dispatch always proves.
-  #: GitHub unread: proven (the cost of a run, never a day without proof)
+  #: ONE DAILY RUN PER HEAD (Vincent, 2026-12-17): a scheduled run whose head already has an answer proves nothing
+  #: again, every other job skipped (a run whose jobs were skipped is never a proof: scripts/full_suite_green.py
+  #: requires each job a success). An answer is the refusal's own (the step below): a run still going, a success whose
+  #: `verify` passed, a lane's tests failed, or `verify`'s refusal after every lane's tests ran green; a run cancelled
+  #: or lost before its tests, or a scheduled run that skipped, answers nothing. A dispatch always proves. GitHub
+  #: unread: proven (the cost of a run, never a day without proof)
   due:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -71,16 +73,43 @@ jobs:
         run: |
           set -uo pipefail
           if [ "$EVENT" != schedule ]; then echo "prove=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          ANSWERED=$(gh run list --repo "$REPO" --workflow browser-nightly.yml --branch main --limit 200 \
-            --json databaseId,displayTitle,status,conclusion \
-            --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID and .displayTitle == \"browser-nightly $SHA\" and (.status != \"completed\" or .conclusion == \"success\" or .conclusion == \"failure\"))] | length") \
-            || ANSWERED=0
-          if [ "${ANSWERED:-0}" -gt 0 ] 2>/dev/null; then
-            echo "::notice::$SHA already answered by a full proof ($ANSWERED run(s)): nothing proven again"
-            echo "prove=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "prove=true" >> "$GITHUB_OUTPUT"
-          fi
+          SAID=$(python3 - <<'PY'
+          import json, os, subprocess
+
+          def gh(*args):
+              return json.loads(subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout)
+
+          repo, sha, me = os.environ["REPO"], os.environ["SHA"], int(os.environ["GITHUB_RUN_ID"])
+          tests = ("Every browser test", "The whole fast suite", "Every heavy test", "Verify the SDK form contract")
+          for r in gh("run", "list", "--repo", repo, "--workflow", "browser-nightly.yml", "--limit", "200",
+                      "--json", "databaseId,displayTitle,headBranch,status,conclusion"):
+              if r["databaseId"] == me or r["displayTitle"] != f"browser-nightly {sha}" or r["headBranch"] != "main":
+                  continue
+              if r["status"] != "completed":
+                  print(f"answered {r['databaseId']} (still going)")
+                  break
+              if r["conclusion"] not in ("success", "failure", "cancelled"):
+                  continue
+              jobs = gh("run", "view", str(r["databaseId"]), "--repo", repo, "--json", "jobs")["jobs"]
+              steps = [(j["name"], s) for j in jobs for s in j.get("steps") or []]
+              lanes = {j["name"] for j in jobs} - {"due", "plan", "verify"}
+              played = lanes and all(any(n == lane and s["name"].startswith(tests) and s["conclusion"] == "success"
+                                         for n, s in steps) for lane in lanes)
+              green = r["conclusion"] == "success" and any(j["name"] == "verify" and j.get("conclusion") == "success"
+                                                           for j in jobs)
+              if green or any(s["name"].startswith(tests) and s["conclusion"] == "failure" for _, s in steps) or (
+                      played and any(s["name"].startswith("Every required test played") and s["conclusion"] == "failure"
+                                     for _, s in steps)):
+                  print(f"answered {r['databaseId']} ({r['conclusion']})")
+                  break
+          else:
+              print("not answered")
+          PY
+          ) || SAID="unread"
+          case "$SAID" in
+            answered*) echo "::notice::$SHA already $SAID: nothing proven again"; echo "prove=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "$SHA: $SAID, proven"; echo "prove=true" >> "$GITHUB_OUTPUT" ;;
+          esac
 
   plan:
     needs: due
@@ -91,7 +120,7 @@ jobs:
       #: NO RERUN, NO RELAUNCH WHOSE INPUTS DID NOT CHANGE (Vincent, 2026-12-06: « Il ne doit pas être possible de garder
       #: les process de livraison lents et longs »), refused here whatever dispatches the proof, first in every job,
       #: before any checkout: an attempt after the first; a SHA a completed run on main already answered under this
-      #: definition — a success, a failure where a lane's tests ran and failed, or `verify`'s refusal after every lane's
+      #: definition — a success whose `verify` passed, a failure where a lane's tests ran and failed, or `verify`'s refusal after every lane's
       #: tests ran green (read it, fix it in a new commit) — or an earlier run of it still going. A run cancelled AFTER a
       #: lane's tests failed answered as a failure does (by hand; `scripts/deliver.py` lets the proof run to its end,
       #: review of 50169177). A run cancelled before, or whose lanes never ran their tests (the spending limit, a runner
@@ -135,14 +164,19 @@ jobs:
                   continue
               if definition(r["headSha"]) != now:
                   continue
-              jobs = [] if running or r["conclusion"] == "success" else gh(
+              jobs = [] if running else gh(
                   "run", "view", str(r["databaseId"]), "--repo", repo, "--json", "jobs")["jobs"]
               steps = [(j["name"], s) for j in jobs for s in j.get("steps") or []]
-              lanes = {j["name"] for j in jobs} - {"plan", "verify"}
+              #: `due`, THE DAILY RUN'S GATE (2026-12-17), plays no test: never a lane
+              lanes = {j["name"] for j in jobs} - {"due", "plan", "verify"}
               #: VERIFY'S REFUSAL ANSWERED when every lane's tests ran green (a test played nowhere, an empty part)
               played = lanes and all(any(n == lane and s["name"].startswith(tests) and s["conclusion"] == "success"
                                          for n, s in steps) for lane in lanes)
-              if running or r["conclusion"] == "success" or any(
+              #: A SUCCESS ANSWERED when its `verify` passed: a scheduled run that skipped its jobs (its head already
+              #: answered, 2026-12-17) also ends in success and answers nothing
+              green = r["conclusion"] == "success" and any(j["name"] == "verify" and j.get("conclusion") == "success"
+                                                           for j in jobs)
+              if running or green or any(
                       s["name"].startswith(tests) and s["conclusion"] == "failure" for _, s in steps) or (
                       played and any(s["name"].startswith("Every required test played") and s["conclusion"] == "failure"
                                      for _, s in steps)):

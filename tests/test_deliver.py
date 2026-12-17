@@ -194,6 +194,9 @@ def _chain(tmp_path, monkeypatch):
     #: THE FULL PROOFS ON MAIN, AS GITHUB LISTS THEM: none by default (the daily proof, 2026-12-17)
     deliver.runs = []
     monkeypatch.setattr(deliver, "proof_runs", lambda: list(deliver.runs))
+    #: EACH RUN LISTED RED ANSWERED RED (its tests failed) unless `deliver.silent` names it
+    deliver.silent = set()
+    monkeypatch.setattr(deliver, "answered_red", lambda run_id: run_id not in deliver.silent)
 
     def stamp(sha, base=None, files=("tests/t.py",)):
         tree = subprocess.run(["git", "-C", str(repo), "rev-parse", f"{sha}^{{tree}}"], capture_output=True,
@@ -817,6 +820,60 @@ def test_the_daily_proof_unread_or_read_without_a_red_rolls_nothing_back_and_hol
     assert deliver.main(["--resume"]) == 1
     assert deliver.steps == [("install", docs)] and [u for u, _ in deliver.unproven()] == [docs]
     assert deliver.pending() is None and deliver.rolled_back() is None
+
+
+def test_a_run_that_answered_nothing_is_passed_over_and_a_cancelled_red_is_a_red(tmp_path, monkeypatch, capsys):
+    """Reviews of #1737: a run failed or cancelled before its tests (a runner lost, a relaunch refused while the first
+    run goes on) answered nothing, as the daily gate reads it: no rollback, the release waits for the next daily run;
+    the commit's first answer that is red decides, even after one that answered nothing; a run cancelled after a lane's
+    tests failed is a red."""
+    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    _proven_served(tmp_path, served)
+    stamp(docs)
+    assert deliver.main(["--sha", docs]) == 0
+    deliver.runs, deliver.silent = [_listed(9, docs, "failure"), _listed(10, docs, "cancelled")], {9, 10}
+    assert deliver.main(["--resume"]) == 0 and "await the daily full proof" in capsys.readouterr().out
+    assert deliver.steps == [("install", docs)] and [u for u, _ in deliver.unproven()] == [docs]
+    deliver.silent = {9}
+    read = []
+
+    def red(run_id, log, save):
+        read.append(run_id)
+        log.update(_red({"fast (1)": "failure"}, {"fast (1)": {"failed": ["FAILED tests/test_web.py::test_a - x"],
+                                                               "errors": [RUNNER]}}, conclusion="cancelled"))
+        raise RuntimeError(f"not proven: run {run_id} red")
+    monkeypatch.setattr(deliver, "watch", red)
+    assert deliver.main(["--resume"]) == 1 and read == [10]
+    assert deliver.steps == [("install", docs), ("rollback", served)]
+
+
+@pytest.mark.parametrize("jobs, red", [
+    #: a lane's tests failed; `verify` refused after every lane played; a run cancelled after a lane's tests failed
+    ([{"name": "fast (1)", "steps": [{"name": "The whole fast suite, part 1 of 3", "conclusion": "failure"}]}], True),
+    ([{"name": "due", "steps": [{"name": "The head not answered yet", "conclusion": "success"}]},
+      {"name": "fast (1)", "steps": [{"name": "The whole fast suite, part 1 of 3", "conclusion": "success"}]},
+      {"name": "verify", "steps": [{"name": "Every required test played, in its part", "conclusion": "failure"}]}],
+     True),
+    #: a relaunch refused in its first step; `plan` red; `verify` red while a lane never ran its tests; nothing
+    ([{"name": "plan", "steps": [{"name": "No rerun, no relaunch whose inputs did not change",
+                                  "conclusion": "failure"}]}], False),
+    ([{"name": "due", "steps": []}, {"name": "plan", "steps": [{"name": "Plan", "conclusion": "failure"}]}], False),
+    ([{"name": "fast (1)", "steps": [{"name": "Install", "conclusion": "failure"}]},
+      {"name": "verify", "steps": [{"name": "Every required test played, in its part", "conclusion": "failure"}]}],
+     False),
+    ([], False),
+])
+def test_a_run_answered_red_only_when_its_tests_did(monkeypatch, jobs, red):
+    import json
+    deliver = _load("deliver.py")
+    monkeypatch.setattr(deliver, "gh", lambda *a: json.dumps({"jobs": jobs}))
+    assert deliver.answered_red(7) is red
+
+    def down(*a):
+        raise RuntimeError("HTTP 502")
+    monkeypatch.setattr(deliver, "gh", down)
+    with pytest.raises(deliver.Unread):
+        deliver.answered_red(7)
 
 
 def test_the_capital_lane_s_proof_plays_every_test_and_the_fast_lane_dispatches_none(tmp_path, monkeypatch):

@@ -144,7 +144,8 @@ def daily(run=None, timeout: float = 5) -> str:
         return ""
     return (f"Daily full proof RED, fix it first: run {r.get('databaseId')} on {proven(r)[:8]} "
             f"({r.get('createdAt', '')[:10]}, {r.get('conclusion')}): `gh run view {r.get('databaseId')} --log-failed`; "
-            "a fast release it contains is put back by `python3 scripts/deliver.py --resume`.")
+            "`python3 scripts/deliver.py --resume` judges it job by job and, its tests red, puts a fast release it "
+            "contains back.")
 
 
 def said(today: "dt.date | None" = None, run=None) -> str:

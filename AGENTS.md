@@ -41,7 +41,7 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
   merge commit is installed on its local record and no proof is dispatched for it; the daily full proof of `main`'s
   head (03:00 UTC) covers every fast release served since the last proven one (Vincent, 2026-12-17: « oui si c'est la
   reco »): green, they are proven; red on a product test, `scripts/deliver.py --resume` puts the last proven release
-  back and nothing is delivered before (the accepted limit: a fast-lane defect may stay served until the day's proof).
+  back and nothing is delivered before (the accepted limit: a fast-lane defect may stay served until the day's proof is read by `deliver.py --resume` or the next delivery; a run lost or cancelled before its tests answers nothing, the next day's replays the head).
   A listed capital path, a file added under `src/`, or the delivery after a rollback, the full proof is
   green before the installation. Only the listed paths: a file that merely imports the capital takes the fast lane, the
   risk Vincent accepted on 2026-12-15 (« Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. »). One delivery at a time:
