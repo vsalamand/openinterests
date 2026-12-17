@@ -106,7 +106,7 @@ Cette liste n'a que cet endroit.
 
 <!-- checklist -->
 - `besoin` — le besoin de l'utilisateur dans ses mots et ce que l'écran lui demande, l'écart en une ligne (skill `revue-produit-ux`, §0 bis).
-- `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve », §1) ; pour des écrans, la revue et les testeurs simulés qui les ont essayés (skill `revue-produit-ux`), dits en une ligne.
+- `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve », §1) ; pour des écrans, la revue et les testeurs simulés qui les ont essayés (skill `revue-produit-ux`), dits en une ligne ; et les standards comparés, au moins deux références hors du produit (desk de trading, applications de référence), chacune par son lien, sur deux sites distincts, qui couvrent chaque libellé et comportement visibles, repris d'un écran validé compris (Vincent, 2026-12-17).
 - `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
 <!-- /checklist -->
 
