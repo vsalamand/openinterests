@@ -235,6 +235,24 @@ def test_the_engine_s_units_on_mainnet_read_no_key_no_secret_write_only_mainnet_
     #: AND BOTH REFUSE TO RUN NEXT TO A KEY (tests/test_hypotheses_pass.py, tests/test_admin_hypotheses.py)
 
 
+def test_a_served_release_older_than_spotting_still_reads_as_served(box):
+    """Mainnet served 534cb6b5, which renders no spotting unit: the swap to d5039054 was refused at its first step,
+    « the served release does not read as served », its check requiring spotting.timer active (2026-12-17). The release
+    that brings spotting must be able to replace one without it."""
+    names = [f"openinterests-mainnet-{u}" for u in ("spotting.service", "spotting.timer")]
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    for n in names:
+        (box.path / "srv" / "current" / ".mainnet-units" / n).unlink()
+        (box.path / "systemd" / n).unlink()
+        (box.path / "state" / n).write_text("inactive")
+    done = box.run("check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "spotting.timer not carried by the served release" in done.stdout
+    #: CARRIED, IT IS REQUIRED
+    (box.path / "srv" / "current" / ".mainnet-units" / names[1]).write_text("")
+    assert box.run("check").returncode == 1
+
+
 def test_apply_starts_the_engine_s_pass_by_its_timer_and_its_admin_and_check_reads_the_admin_exposed(box):
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     calls = box.changes()
