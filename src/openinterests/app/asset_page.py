@@ -1280,14 +1280,14 @@ def history_rows(trips, numbers, coin: str) -> list:
         if t["coin"] != coin:
             continue
         m, o, r = pf._matched(t, numbers), pf.origin_of(t, numbers), pf.r_of(t, numbers)
-        net = D(str(t["net"])).quantize(D("0.01"))
+        net = D(str(t["net"])).quantize(D("0.01")) if t["net"] is not None else D(0)
         out.append({"at_ms": int(t["closed_ms"]), "key": int(t["closed_ms"]), "number": m[2] if m is not None else None,
                     "coin": coin,
                     "day": paris_day(int(t["closed_ms"])).rsplit(" ", 1)[0],
                     "side": t["side"] + (f" · {o}" if o else ""), "size": f"{pf._qty(t['size'])} {ui.short(coin)}",
                     "entry": price_text(t["entry"]) if t["entry"] is not None else "—",
                     "exit": price_text(t["exit"]) if t["exit"] is not None else "—",
-                    "net": pf._usd(t["net"], sign=True), "tone": "pos" if net > 0 else "neg" if net < 0 else "",
+                    "net": pf._usd(t["net"], sign=True) if t["net"] is not None else "—", "tone": "pos" if net > 0 else "neg" if net < 0 else "",
                     "r": r_text(r) if r is not None else "—",
                     "held": _held(max(0, int(t["closed_ms"]) - int(t.get("opened_ms") or t["closed_ms"])) // 60_000)})
     return sorted(out, key=lambda x: -x["at_ms"])
@@ -1301,8 +1301,17 @@ def closed_of(root, coin: str, net: str) -> tuple:
     from openinterests.account import files as account_files, history as account_history
     from openinterests.app import history_figures
     from openinterests.app import portfolio_page as pf
+    from openinterests.app import trades as tr
     rows = account_history.kept_fills(root, net)
-    trips = [t for t in history_figures.round_trips(rows or ()) if t["coin"] == coin]
+    #: EACH TRADE'S NET AFTER FEES AND FUNDING (history report S4): the funding Portfolio keeps (`account_history.funding`,
+    #: its « portfolio » folder), never read here; not kept yet, the trade listed all the same (rule 7), its net and R
+    #: « — » — never a net without its funding; so too a trade closed after the funding's last read (independent review:
+    #: the fills kept can be newer, a funding read failed or the fills alone collected)
+    kept = tr.kept_funding(account_history.folder(root, net) / "portfolio")
+    funding, read_ms = kept if kept is not None else (None, -1)
+    trips = (history_figures.netted(rows or (), funding) if funding is not None
+             else [dict(t, net=None) for t in history_figures.round_trips(rows or ())])
+    trips = [t if int(t["closed_ms"]) <= read_ms else dict(t, net=None) for t in trips if t["coin"] == coin]
     #: THE TRADER'S RECORDS FOR THE HISTORY OWNER'S ACCOUNT ALONE, AND THE ACCOUNT'S SIGNED TRADES (Testnet switch, lot
     #: P2): its Journal's numbers, never another account's
     who = account_files.asking(root)
@@ -1331,7 +1340,10 @@ def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
         return ""
     rows = sorted(rows, key=lambda r: (r["key"] != chosen, -r["at_ms"]))
     cols = ("Closed", "Side", "Size", "Entry", "Exit", "Net", "R", "Held")
-    head = "".join(f'<span class="th">{c}</span>' for c in cols)
+    from .portfolio_page import NET_INFO
+    #: « NET » AFTER FEES AND FUNDING, SAID BEHIND ITS ⓘ (history report S4, HR-REQ-106)
+    head = "".join(f'<span class="th rinfo">{c}{NET_INFO}</span>' if c == "Net" else f'<span class="th">{c}</span>'
+                   for c in cols)
     cells = ""
     phone = rows_ = ""
     for k, r in enumerate(rows):

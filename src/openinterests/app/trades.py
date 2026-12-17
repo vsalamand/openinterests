@@ -85,6 +85,37 @@ def _read_funding(address, start_ms, *, timeout=8) -> list:
         return json.loads(r.read())
 
 
+DAY_MS = 86_400_000
+
+
+def _superseded(rows, new) -> list:
+    """`rows` without the hourly rows a new day's row covers: one row a market and UTC day (`nSamples` set) is the sum
+    of that day's hours — kept beside them, the day would count twice."""
+    days = {(int(x["time"]) // DAY_MS, (x.get("delta") or {}).get("coin")) for x in new
+            if (x.get("delta") or {}).get("nSamples") is not None}
+    if not days:
+        return rows
+    return [x for x in rows if (x.get("delta") or {}).get("nSamples") is not None
+            or (int(x["time"]) // DAY_MS, (x.get("delta") or {}).get("coin")) not in days]
+
+
+def _funding_key(x) -> tuple:
+    """A funding row's identity: its instant, its market, its amount — one row per market and hour."""
+    d = x.get("delta") or {}
+    return int(x["time"]), d.get("coin"), str(d.get("usdc"))
+
+
+def kept_funding(folder) -> "tuple | None":
+    """THE FUNDING ROWS KEPT in `folder` (`funding`'s file) AND THE INSTANT THEY WERE LAST READ, `(rows, read_at_ms)`,
+    never fetched here: what a page rendered on demand reads — the asset's History (history report S4). Nothing kept
+    yet: None, never « none »."""
+    try:
+        got = json.loads((Path(folder) / FUNDING_FILE).read_text())
+        return got["rows"], int(got["read_at_ms"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def funding(folder, address, *, until_ms: int, now_ms: int, read=None) -> "list | None":
     """THE FUNDING THE ACCOUNT REALLY PAID OR RECEIVED (swing product mandate, lot 4): Hyperliquid's `userFunding`
     rows, kept in `web-funding.json` in the account's `folder` and read on, page by page, from where the last read
@@ -102,14 +133,26 @@ def funding(folder, address, *, until_ms: int, now_ms: int, read=None) -> "list 
     if not address:
         return None
     rows, start = list(kept["rows"]), kept["next_ms"]
+    seen = {_funding_key(x) for x in rows}
     try:
         while True:
             got = (read or _read_funding)(address, start)
-            rows += got
-            if got:
-                start = max(int(x["time"]) for x in got) + 1
+            new = [x for x in got if _funding_key(x) not in seen]
+            rows = _superseded(rows, new) + new
+            seen.update(_funding_key(x) for x in new)
             if len(got) < FUNDING_PAGE:
+                #: THE NEXT READ STARTS AT THE NEWEST ROW'S UTC DAY (history report S4, deferred work of S1): a row of
+                #: that day served late is read then, and a day Hyperliquid has since served as one row (stamped at its
+                #: 00:00, about a week on) comes back as that row, which replaces the hours kept of it — from the newest
+                #: row's own time, that row was never served again and the day's later hours lost
+                if rows:
+                    start = max(int(x["time"]) for x in rows) // DAY_MS * DAY_MS
                 break
+            #: A PAGE ENDS INSIDE AN HOUR (deferred work of history report S1, settled in S4): the next starts AT its last
+            #: row's time, the rows already kept dropped — at that time + 1 ms, the hour's other markets were lost; a full
+            #: page with nothing new moves on by 1 ms, never the same page twice
+            last = max(int(x["time"]) for x in got)
+            start = last if new and last > start else last + 1
     except Exception:                                   # noqa: BLE001
         return None
     kept = {"rows": rows, "next_ms": start, "read_at_ms": now_ms}

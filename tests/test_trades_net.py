@@ -28,15 +28,16 @@ def row(t, usdc, coin="AAVE"):
 def test_the_funding_is_read_page_by_page_once_and_kept(tmp_path):
     calls = []
     full = [row(1000 + i, "-0.001") for i in range(500)]
-    pages = {0: full, 1500: [row(IN_MS + 3_600_000, "-0.02")]}
+    #: the next page starts AT the last row's time, that row served again and kept once (history report S4)
+    pages = {0: full, 1499: [full[-1], row(IN_MS + 3_600_000, "-0.02")]}
 
     def read(address, start_ms):
         calls.append(start_ms)
         return pages.get(start_ms, [])
     got = trades.funding(tmp_path, "0xabc", until_ms=OUT_MS, now_ms=OUT_MS + 1000, read=read)
-    assert len(got) == 501 and calls == [0, 1500]
+    assert len(got) == 501 and calls == [0, 1499]
     assert trades.funding(tmp_path, "0xabc", until_ms=OUT_MS, now_ms=OUT_MS + 9000, read=read) == got
-    assert calls == [0, 1500]
+    assert calls == [0, 1499]
 
 
 def test_an_unreadable_funding_is_unknown_never_zero(tmp_path):
@@ -53,7 +54,8 @@ def test_a_trade_closed_after_the_last_read_reads_on_from_where_it_stopped(tmp_p
         return [row(IN_MS, "-0.01")] if start_ms == 0 else [row(OUT_MS, "-0.02")]
     trades.funding(tmp_path, "0xabc", until_ms=IN_MS, now_ms=IN_MS + 1000, read=read)
     got = trades.funding(tmp_path, "0xabc", until_ms=OUT_MS, now_ms=OUT_MS + 1000, read=read)
-    assert calls == [0, IN_MS + 1] and [x["delta"]["usdc"] for x in got] == ["-0.01", "-0.02"]
+    #: read on from its newest row's UTC day (history report S4)
+    assert calls == [0, IN_MS // 86_400_000 * 86_400_000] and [x["delta"]["usdc"] for x in got] == ["-0.01", "-0.02"]
 
 
 def test_a_closed_trade_s_net_is_its_fills_less_fees_and_the_funding_inside_it(tmp_path):

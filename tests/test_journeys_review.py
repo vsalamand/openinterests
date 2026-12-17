@@ -379,15 +379,19 @@ def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_pa
     folder = account_history.folder(s.root, network.current())
     folder.mkdir(parents=True, exist_ok=True)
     (folder / account_history.FILLS_FILE).write_text(json.dumps({"rows": fills, "read_at_ms": t}))
+    #: AND ITS FUNDING AS PORTFOLIO KEEPS IT: $0.20 paid in the trade's hour (history report S4: one net after funding)
+    funding = [{"time": t - 5_400_000, "delta": {"type": "funding", "coin": "xyz:GOLD", "usdc": "-0.20"}}]
+    (folder / "portfolio").mkdir(exist_ok=True)
+    (folder / "portfolio" / trades.FUNDING_FILE).write_text(json.dumps({"rows": funding, "next_ms": t, "read_at_ms": t}))
     (s.root / trades.NETS_FILE).write_text(json.dumps({"x": {"coin": "xyz:GOLD", "exit_ms": str(t - 3_600_000),
                                                              "number": "4", "risk_usd": "10"}}))
-    [trip] = hf.round_trips(fills)
+    [trip] = hf.netted(fills, funding)
     row = portfolio_page.journal_rows([trip], [("xyz:GOLD", t - 3_600_000, 4, None, D("10"))])
     href = re.search(r'href="([^"]+)"', row).group(1)
-    assert href == f"/asset/xyz-gold/?closed={t - 3_600_000}" and "+$14.13" in row
+    assert href == f"/asset/xyz-gold/?closed={t - 3_600_000}" and "+$13.93" in row
     page = s.desk.asset_page("xyz-gold", None, None, None, str(t - 3_600_000))
     hist = page.split('data-panel="History"')[1].split("</div></div>")[0]
-    assert '<span class="td sel s0">' in hist and "+$14.13" in hist and "+1.4R" in hist and "0.5 GOLD" in hist
+    assert '<span class="td sel s0">' in hist and "+$13.93" in hist and "+1.4R" in hist and "0.5 GOLD" in hist
 
 @pytest.mark.render
 @pytest.mark.journey

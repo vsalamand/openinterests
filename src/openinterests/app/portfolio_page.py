@@ -246,7 +246,8 @@ def scope(root, address, *, now_ms: int, read=None, state=TRADER_STATE):
             HEAD=head(r["portfolio"], r["state"], now_ms=now_ms),
             STATS=stats(r["portfolio"] if known else None, r["fills"], r["funding"]),
             VALUE=_points(r["portfolio"]["periods"]["week"]["accountValueHistory"])[-1][1] if known else None,
-            TRADES=None if r["fills"] is None else history_figures.round_trips(r["fills"]["rows"]),
+            #: EACH TRADE'S NET AFTER FEES AND FUNDING (history report S4): the funding unread, the trades unread
+            TRADES=None if r["fills"] is None else history_figures.netted(r["fills"]["rows"], r["funding"]),
             FUNDING=r["funding"], NOW_MS=now_ms,
             #: SPOT, read with the head: a read older than the head's staleness is not now's
             SPOT=r["spot"] if r["spot"] and now_ms - int(r["spot"].get("at_ms") or 0) <= STALE_MS else None)
@@ -318,6 +319,8 @@ def r_of(t, numbers) -> "D | None":
     record identifies, or whose risk is not recorded, has none — never an R invented."""
     m = _matched(t, numbers)
     risk = D(str(m[4])) if m is not None and len(m) > 4 and m[4] is not None else None
+    if t.get("net") is None:
+        return None                                     # its funding not read: no net, no R (history report S4)
     return D(str(t["net"])) / risk if risk is not None and risk > 0 else None
 
 
@@ -380,6 +383,12 @@ def journal_body(trades, numbers=()) -> str:
     return f'<div class="jbook">{bar}{rows}{journal_table(trades, numbers)}{none}</div>' + JOURNAL_FILTER_JS
 
 
+#: THE ⓘ OF A TRADE'S NET (HR-REQ-106; the validated mock-ups, round 12): the Trade journal's « Net », Trade history's
+#: « P&L », the asset page's History's « Net »
+NET_TIP = "After fees and funding"
+NET_INFO = ui.info(NET_TIP)
+
+
 def _r_text(x) -> str:
     """« +1.32R », « −0.98R », to the hundredth."""
     q = D(str(x)).quantize(D("0.01"))
@@ -391,7 +400,7 @@ def journal_table(trades, numbers=()) -> str:
     Exit · Fees · Net · R, newest first; All · Strategies — a trade without a strategy has an empty cell, no word for it
     (Vincent: « manuel, c'est un peu chelou »); R empty without its recorded risk (`r_of`)."""
     head = ('<div class="jh"><span>Closed</span><span>Asset</span><span>Strategy</span><span>Size</span>'
-            '<span>Entry → Exit</span><span>Fees</span><span>Net</span><span>R</span></div>')
+            f'<span>Entry → Exit</span><span>Fees</span><span class="rinfo">Net{NET_INFO}</span><span>R</span></div>')
     out = ""
     for t in trades:
         net = D(str(t["net"])).quantize(D("0.01"))
@@ -522,7 +531,7 @@ def trade_table(trades, numbers, now_ms) -> str:
                 f'{len(xs) - won - lost} flat · {lost} lost</span><span class="grow"></span><span class="sec">Fees '
                 f'{ui.h(_usd(fees))}</span><b class="{tone}">{ui.h(_usd(net, sign=True))}</b></div>')
     head = ('<div class="jh"><span>Closed</span><span>Asset</span><span>Size</span><span>Entry → Exit</span>'
-            '<span>Fees</span><span>P&amp;L</span></div>')
+            f'<span>Fees</span><span class="rinfo">P&amp;L{NET_INFO}</span></div>')
     out = ""
     for ms, t in rows:
         net = D(str(t["net"])).quantize(D("0.01"))

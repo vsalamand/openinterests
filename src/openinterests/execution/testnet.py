@@ -228,12 +228,32 @@ def result(fills: list, *, stop, short: bool = False) -> dict:
 
 # -- the net R: fills, fees and the funding really paid (swing product mandate, lot 4) --------
 
+HOUR_MS, DAY_HOURS = 3_600_000, 24
+
+
 def funding_between(events: list, coin: str, start_ms: int, end_ms: int) -> D:
     """The funding the account received (+) or paid (−) on `coin` from `start_ms` to `end_ms`, both included:
-    Hyperliquid's `userFunding` rows, `delta.usdc` signed as the account's cash moved."""
-    return sum((D(str(e["delta"]["usdc"])) for e in events
-                if (e.get("delta") or {}).get("type", "funding") == "funding" and e["delta"].get("coin") == coin
-                and start_ms <= int(e["time"]) <= end_ms), D(0))
+    Hyperliquid's `userFunding` rows, `delta.usdc` signed as the account's cash moved.
+    - an hourly row: counted when stamped in [start_ms, end_ms];
+    - A DAY'S ROW (`nSamples` set: Hyperliquid serves the rows older than about a week as one row per market and UTC
+      day, stamped at its 00:00, its samples the hours a position was held — history report S4, deferred work of S1: a
+      trade reconciled from such rows counted none of them, MEME of 2026-12-02 −$0.35 for the −$2.95 it paid): the part
+      of its samples whose hour falls in [start_ms, end_ms] — the whole row when the window holds as many hours as it
+      has samples (one position that day), never more."""
+    out = D(0)
+    for e in events:
+        d = e.get("delta") or {}
+        if d.get("type", "funding") != "funding" or d.get("coin") != coin:
+            continue
+        t, n = int(e["time"]), d.get("nSamples")
+        if n is None:
+            if start_ms <= t <= end_ms:
+                out += D(str(d["usdc"]))
+            continue
+        inside = sum(1 for k in range(DAY_HOURS) if start_ms <= t + k * HOUR_MS <= end_ms)
+        if inside and int(n) > 0:
+            out += D(str(d["usdc"])) * min(D(inside) / D(int(n)), D(1))
+    return out
 
 
 def net_result(fills: list, funding: "list | None", *, coin: str, stop, short: bool = False) -> dict:

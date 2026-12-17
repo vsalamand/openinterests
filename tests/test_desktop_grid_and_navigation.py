@@ -180,7 +180,8 @@ def test_a_desktop_s_trade_journal_is_a_table_like_trade_history():
     numbers = [("SOL", NOW - 1000, 9, "Expansion after compression", D("1.6"))]
     html = pf.journal_body([t, u], numbers)
     table = re.search(r'<div class="jt jj">(.*)', html).group(1)
-    assert re.findall(r"<span>([^<]+)</span>", re.search(r'<div class="jh">(.*?)</div>', table).group(1)) == [
+    #: « Net » with its ⓘ, after fees and funding (history report S4)
+    assert re.findall(r"<span[^>]*>([^<]+)", re.search(r'<div class="jh">(.*?)</div>', table).group(1)) == [
         "Closed", "Asset", "Strategy", "Size", "Entry → Exit", "Fees", "Net", "R"]
     rows = re.findall(r'<a class="jr"( data-origin)? href="([^"]+)">(.*?)</a>', table)
     assert [r[0] for r in rows] == ["", " data-origin"]
