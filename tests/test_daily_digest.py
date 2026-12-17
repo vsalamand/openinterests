@@ -291,3 +291,111 @@ def test_spotting_s_late_sends_and_drops_on_mainnet_are_said(tmp_path):
     assert D.spotting(days, lambda cmd, **kw: Got(odd), config=tmp_path,
                       now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc)) == ""
     assert D.spotting(days, config=tmp_path / "absent") == ""
+
+
+# -- The monthly review (epic value measure, S1: VM-REQ-42, VM-REQ-43, technical design AD-28) -----------------------
+
+A2E, A8E = D.OPERATOR_ACCOUNTS
+#: THE ACCESS KIT'S SSH CONFIGURATION, the only one the Mainnet guard lets run (never read here: the runner is a double)
+KIT = D.SSH_CONFIG
+
+
+def _record(r="-5.19", se="6.10", r_trades=28, dollars="-17.87", trades=30, month="2026-12", superseded=()):
+    res = {"r": {"r": r, "trades": r_trades}, "se": se, "dollars": {"dollars": dollars, "trades": trades},
+           "logic": {"insights": 3}}
+    return {"through_ms": 0, "months": {month: {"end_ms": 0, "current": res, "superseded": list(superseded)}}}
+
+
+class Mainnet:
+    """The machine's double: `cat` of the records it holds, in the order asked; a path it does not hold on stderr."""
+
+    def __init__(self, records):
+        self.records, self.asked = records, []
+
+    def __call__(self, cmd, **kw):
+        self.asked.append((cmd, kw))
+        out, err = [], []
+        for address in D.OPERATOR_ACCOUNTS:
+            path = D.MONTH_ENDS.format(address=address)
+            assert path in cmd
+            if address in self.records:
+                out.append(json.dumps(self.records[address]))
+            else:
+                err.append(f"cat: {path}: No such file or directory")
+        return type("Got", (), {"stdout": "\n".join(out), "stderr": "\n".join(err),
+                                "returncode": 1 if err else 0})()
+
+
+JAN1 = dt.datetime(2027, 1, 1, 8, 0, tzinfo=dt.timezone.utc)
+
+
+def test_the_first_session_after_a_month_end_says_each_account_s_r_its_error_and_sample(tmp_path):
+    machine = Mainnet({A2E: _record()})
+    cache = tmp_path / "read.json"
+    out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1)
+    assert out == ("Month ends on Mainnet (OKR-1, for docs/PILOTAGE.md §1, aucune performance promise):\n"
+                   "  0x2e50…6ba7 2026-12: -5.19 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 trades\n"
+                   "  0x8e99…cdd9 2026-12: not recorded yet (no view of the account since the month end)")
+    #: ONE `cat` OF THE TWO EXACT PATHS, judged by the real guard, 6 seconds in all
+    [(cmd, kw)] = machine.asked
+    assert cmd[-3:] == ["cat", D.MONTH_ENDS.format(address=A2E), D.MONTH_ENDS.format(address=A8E)]
+    assert "mnew" in cmd and kw["timeout"] == 6 and "*" not in " ".join(cmd)
+    #: the next session within the day: no read, the month already said, only the missing account again
+    again = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(hours=3))
+    assert len(machine.asked) == 1 and "0x2e50" not in again and "0x8e99…cdd9 2026-12: not recorded yet" in again
+    #: a day later: read again; the second account viewed, said once; then nothing
+    machine.records[A8E] = _record(r="1.20", se=None, r_trades=7, dollars="12.50", trades=9)
+    later = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(days=1))
+    assert len(machine.asked) == 2 and later.endswith(
+        "  0x8e99…cdd9 2026-12: 1.20 R over 7 trades with a stop known, $12.50 over 9 trades")
+    assert "0x2e50" not in later
+    assert D.month_end_lines(run=machine, cache=cache, config=KIT,
+                             now=JAN1 + dt.timedelta(days=1, hours=1)) == ""
+
+
+def test_a_month_end_read_again_that_differs_is_said_as_a_restatement_with_its_cause(tmp_path):
+    machine = Mainnet({A2E: _record(), A8E: _record(r="0.50", se="2.00", r_trades=12)})
+    cache = tmp_path / "read.json"
+    D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1)
+    machine.records[A2E] = _record(r="-5.10", superseded=[{"cause": "data"}])
+    out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(days=1))
+    assert out.splitlines()[1:] == [
+        "  0x2e50…6ba7 2026-12 restated (data): -5.10 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 "
+        "trades; was -5.19 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 trades"]
+
+
+def test_a_read_the_guard_asks_for_fails_or_times_out_says_why_and_no_figure(tmp_path):
+    import subprocess
+    machine = Mainnet({A2E: _record(), A8E: _record()})
+    out = D.month_end_lines(run=machine, judge=lambda cmd: "a destructive gesture", cache=tmp_path / "a.json",
+                            config=KIT, now=JAN1)
+    assert machine.asked == [] and out.endswith("  not read (the Mainnet guard asks: a destructive gesture)")
+
+    def slow(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+    assert D.month_end_lines(run=slow, cache=tmp_path / "b.json", config=KIT, now=JAN1).endswith(
+        "  not read (no answer within 6 s)")
+    down = lambda cmd, **kw: type("Got", (), {"stdout": "", "stderr": "Connection refused", "returncode": 255})()
+    out = D.month_end_lines(run=down, cache=tmp_path / "d.json", config=KIT, now=JAN1)
+    assert out.endswith("  not read (ssh 255: Connection refused)") and "R" not in out.split("\n", 1)[1]
+    #: the guard itself, on that command: it passes (no glob, no secret, nothing written); with an ssh configuration
+    #: other than the kit's it asks, and nothing runs
+    assert D._guard(D.month_end_command(KIT)) is None
+    other = tmp_path / "ssh_config"
+    assert D._guard(D.month_end_command(other))
+    assert D.month_end_lines(run=machine, cache=tmp_path / "e.json", config=other, now=JAN1).endswith(
+        "can run a program)") and machine.asked == []
+
+
+def test_no_spotting_monthly_report_no_spotting_line_and_no_read_without_the_access_kit(tmp_path, monkeypatch):
+    """VM-REQ-43: spotting's monthly report does not exist yet (spotting story 7.5): no line in its place. A Mac without
+    the access kit, or a session given a fake runner for GitHub only, reads nothing on Mainnet."""
+    machine = Mainnet({A2E: _record(), A8E: _record()})
+    out = D.month_end_lines(run=machine, cache=tmp_path / "a.json", config=KIT, now=JAN1)
+    assert "potting" not in out
+    assert D.month_end_lines(cache=tmp_path / "b.json", config=tmp_path / "absent", now=JAN1) == ""
+    called = []
+    monkeypatch.setattr(D, "read_month_ends", lambda *a, **k: called.append(a) or {"reason": "x"})
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)))
+    assert called == []

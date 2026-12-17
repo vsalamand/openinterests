@@ -216,10 +216,153 @@ def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime 
             + "; ".join(([f"sent after :12: {', '.join(late)}"] if late else []) + out) + ".")
 
 
+#: THE MONTHLY REVIEW (epic value measure, S1: VM-REQ-42, technical design AD-28): Vincent's two accounts, lower-cased
+#: (on-chain addresses), their month ends read on Mainnet by one `cat` of their exact records, judged first by the
+#: Mainnet guard, at most once a day, 6 seconds in all; the answer kept on the Mac
+OPERATOR_ACCOUNTS = ("0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7", "0x8e99e278560c02656dea0ae0e0f06e8c3aa3cdd9")
+MONTH_ENDS = "/var/lib/openinterests-mainnet/momentum-breakout/mainnet/accounts/{address}/month-ends.json"
+MONTH_ENDS_CACHE = Path.home() / ".cache" / "openinterests" / "month-ends" / "read.json"
+MONTH_ENDS_EVERY_S, MONTH_ENDS_TIMEOUT_S = 24 * 3600, 6
+
+
+def month_end_command(config: Path = SSH_CONFIG) -> str:
+    paths = " ".join(MONTH_ENDS.format(address=a) for a in OPERATOR_ACCOUNTS)
+    return f"ssh -F {config} -o BatchMode=yes -o ConnectTimeout=3 mnew cat {paths}"
+
+
+def _guard(command: str) -> "str | None":
+    """The Mainnet guard's reason to ask Vincent, or None: run only when it passes (`deliver.py`'s `mainnet()`); a guard
+    that cannot judge asks, as the hook does."""
+    try:
+        import mainnet_guard
+        return mainnet_guard.reason(command)
+    except Exception as exc:                                # noqa: BLE001 — fails closed
+        return f"the Mainnet guard could not judge this command ({type(exc).__name__})"
+
+
+def read_month_ends(run=None, judge=None, config: Path = SSH_CONFIG) -> dict:
+    """`{"records": {address: the record | None when absent}}`, or `{"reason": why not read}`: one `cat` of both exact
+    paths, run only when the guard passes it, 6 seconds in all. A path `cat` could not read is named on its stderr; the
+    records it printed are the others', in order."""
+    import shlex
+    command = month_end_command(config)
+    why = (judge or _guard)(command)
+    if why:
+        return {"reason": f"the Mainnet guard asks: {why}"}
+    try:
+        got = (run or subprocess.run)(shlex.split(command), capture_output=True, text=True,
+                                      timeout=MONTH_ENDS_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return {"reason": f"no answer within {MONTH_ENDS_TIMEOUT_S} s"}
+    except OSError as exc:
+        return {"reason": f"{type(exc).__name__}: {exc}"}
+    missing = {a for a in OPERATOR_ACCOUNTS if MONTH_ENDS.format(address=a) in (got.stderr or "")
+               and "No such file" in (got.stderr or "")}
+    if got.returncode not in (0, 1) or (got.returncode == 1 and not missing):
+        return {"reason": f"ssh {got.returncode}: {(got.stderr or '').strip()[:120]}"}
+    docs, text, at = [], got.stdout or "", 0
+    decoder = json.JSONDecoder()
+    try:
+        while text[at:].strip():
+            at += len(text[at:]) - len(text[at:].lstrip())
+            doc, at = decoder.raw_decode(text, at)
+            docs.append(doc)
+    except ValueError as exc:
+        return {"reason": f"a record unreadable ({exc})"}
+    present = [a for a in OPERATOR_ACCOUNTS if a not in missing]
+    if len(docs) != len(present):
+        return {"reason": f"{len(docs)} records read for {len(present)} accounts"}
+    return {"records": {a: (dict(zip(present, docs)).get(a)) for a in OPERATOR_ACCOUNTS}}
+
+
+def _short(address: str) -> str:
+    return f"{address[:6]}…{address[-4:]}"
+
+
+def _month_key(today: dt.date) -> str:
+    """The month the latest month end closed, `YYYY-MM`."""
+    return (today.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
+
+
+def _figures(res: dict) -> dict:
+    r, d = res.get("r") or {}, res.get("dollars") or {}
+    return {"r": r.get("r"), "se": res.get("se"), "r_trades": r.get("trades"), "dollars": d.get("dollars"),
+            "trades": d.get("trades"), "logic": res.get("logic")}
+
+
+def _said_figures(f: dict) -> str:
+    error = f" ± {f['se']}" if f.get("se") is not None else ""
+    dollars = str(f.get("dollars") or "?")
+    dollars = f"-${dollars[1:]}" if dollars.startswith("-") else f"${dollars}"
+    return (f"{f.get('r')} R{error} over {f.get('r_trades')} trades with a stop known, "
+            f"{dollars} over {f.get('trades')} trades")
+
+
+def month_end_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "Path | None" = None,
+                    config: Path = SSH_CONFIG, now: "dt.datetime | None" = None) -> str:
+    """THE MONTH ENDS OF VINCENT'S ACCOUNTS FOR docs/PILOTAGE.md §1 (VM-REQ-42, AD-28): at the first session after a
+    month end, each account's R with its « ± » and its sample, dollars beside; again when a later read differs from what
+    was said (a restatement: the new figure, the former, the cause); a record without the month: no view since; a read
+    that failed or that the guard asks for: its reason, no figure. Nothing otherwise."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    today = today or now.date()
+    cache = cache or MONTH_ENDS_CACHE
+    try:
+        kept = json.loads(cache.read_text())
+        kept = kept if isinstance(kept, dict) else {}
+    except (OSError, ValueError):
+        kept = {}
+    month = _month_key(today)
+    #: A RECORD MADE BEFORE THIS MONTH END, OR NO READ WITHIN A DAY: read again (once a day at most)
+    if now.timestamp() - float(kept.get("tried_at") or 0) >= MONTH_ENDS_EVERY_S or kept.get("month") != month:
+        if ssh_unavailable(run, config):
+            return ""
+        got = read_month_ends(run, judge, config)
+        kept.update(tried_at=now.timestamp(), month=month, reason=got.get("reason"))
+        if "records" in got:
+            kept["records"] = got["records"]
+    out = []
+    if kept.get("reason"):
+        out.append(f"  not read ({kept['reason']})")
+    else:
+        said = kept.setdefault("said", {})
+        for address in OPERATOR_ACCOUNTS:
+            rec = (kept.get("records") or {}).get(address) or {}
+            entry = (rec.get("months") or {}).get(month) or {}
+            res = entry.get("current")
+            if not res:
+                out.append(f"  {_short(address)} {month}: not recorded yet (no view of the account since the month end)")
+                continue
+            new, last = _figures(res), said.get(address) or {}
+            if last.get("month") != month:
+                out.append(f"  {_short(address)} {month}: {_said_figures(new)}")
+            elif last.get("figures") != new:
+                cause = ((entry.get("superseded") or [{}])[-1]).get("cause") or "unknown"
+                out.append(f"  {_short(address)} {month} restated ({cause}): {_said_figures(new)}; "
+                           f"was {_said_figures(last['figures'])}")
+            else:
+                continue
+            said[address] = {"month": month, "figures": new}
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(kept))
+    except OSError:
+        pass
+    if not out:
+        return ""
+    return "\n".join(["Month ends on Mainnet (OKR-1, for docs/PILOTAGE.md §1, aucune performance promise):"] + out)
+
+
+def ssh_unavailable(run, config: Path) -> bool:
+    """No access kit on this Mac (a fresh clone, CI), and no runner given: nothing read, nothing said."""
+    return run is None and not config.exists()
+
+
 def said(today: "dt.date | None" = None, run=None, ssh=None) -> str:
     """At a session's start: a delivery left pending first, the fast releases awaiting the daily full proof, a rollback
     still marked, then yesterday and today so far, the daily full proof when it is red, the tests in quarantine,
-    spotting's late sends and drops on Mainnet (read only by a real session, `run` not given, or when `ssh` is given)."""
+    spotting's late sends and drops on Mainnet and the month ends of Vincent's accounts (`month_end_lines`; both read
+    only by a real session, `run` not given, or when `ssh` is given)."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
     days = [today - dt.timedelta(days=1), today]
     runs = actions_minutes._load(actions_minutes.CACHE)["runs"]
@@ -235,7 +378,12 @@ def said(today: "dt.date | None" = None, run=None, ssh=None) -> str:
         spot = spotting(days, ssh) if run is None or ssh is not None else ""
     except Exception as exc:                                # noqa: BLE001: a line it cannot read never hides the digest
         spot = f"Spotting on Mainnet: not read ({type(exc).__name__})."
-    return out + ("\n" + red if red else "") + ("\n" + held if held else "") + ("\n" + spot if spot else "")
+    try:
+        months = month_end_lines(today, ssh) if run is None or ssh is not None else ""
+    except Exception as exc:                                # noqa: BLE001: a line it cannot read never hides the digest
+        months = f"Month ends on Mainnet: not read ({type(exc).__name__})."
+    return out + ("\n" + red if red else "") + ("\n" + held if held else "") + ("\n" + spot if spot else "") + (
+        "\n" + months if months else "")
 
 
 #: THE TESTS IN QUARANTINE (the lighter delivery circuit, Vincent 2026-12-15): out of every run, said until fixed
