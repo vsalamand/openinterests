@@ -241,15 +241,16 @@ def test_the_dot_route_is_an_account_s_own_get_and_post():
 # -- the drawing ------------------------------------------------------------------------------------------------------
 
 def test_the_page_script_draws_the_design_system_s_dot_spoken_new_and_the_risk_dots_keep_their_own_logic():
-    js = ui.assets()[ui.SCRIPT_FILE]
-    assert ui.DOT_JS in js
+    #: THE MODULE'S PARTS, NEVER THE ASSETS' BUNDLE (it imports the asset's page: `tests/test_local_tests.py` keeps that
+    #: selection targeted); the bundle holds the script, `tests/test_momentum_ui.py` counting its reads
+    js = ui.LIVE_JS
     assert '<i class="odot" data-oi-new aria-label="New"></i>' in ui.DOT_JS
     assert '"/api/history/dot"' in ui.DOT_JS and "localStorage" not in ui.DOT_JS
     #: THE RISK PROFILE'S `steps()` NEVER TAKES A « NEW » DOT; THE MINUTE'S SWAP DRAWS THEM AGAIN
     steps = re.search(r"function steps\(\)\{.*?\n", js).group(0)
     assert '".odot:not([data-oi-new])"' in steps and 'querySelectorAll(".odot")' not in steps
     assert "pg.innerHTML=served;steps();tabs();if(window.oiPfDraw)window.oiPfDraw();if(window.oiNewDraw)" in js
-    css = ui.assets()[ui.STYLE_FILE]
+    css = ui.CSS
     for rule in ('nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]{position:relative}',
                  'nav.desk a[href="portfolio/"] .odot{top:8px;right:-10px}',
                  'nav.tabs a[href="portfolio/"] .odot{top:10px;right:calc(50% - 16px)}',
