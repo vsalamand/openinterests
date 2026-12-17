@@ -167,3 +167,55 @@ def test_the_kept_account_s_lists_follow_the_rules_and_count_the_groupings_tried
             a, b = {tuple(v) for v in p["key"]}, {tuple(v) for v in q["key"]}
             assert not (a <= b or b <= a) and not (len(a) == len(b) == 2 and a & b)
             assert len(set(p["trades"]) & set(q["trades"])) * 2 <= max(p["n"], q["n"])
+
+
+# -- S3: his record drawn as « Your trades » and the Trade journal's filters, without a browser (the browser lane of the
+# full proof refuses a skip, and its CI has no reviews clone) ----------------------------------------------------------
+
+def vincent_record() -> dict:
+    """HIS RECORD AS THE PASS WRITES IT, FROM HIS KEPT READS: S1's trades and results, S2's profiles and 1 % read from
+    the kept candles (`account.context.tag`, `one_percent`, `profiles.report`)."""
+    from openinterests.account import context as C, profiles as P
+    fills, funding, orders = (_kept(n)["rows"] for n in ("fills", "funding", "historical-orders"))
+    trades = I.trades_of(fills, funding)
+    r_read = I.stops(trades, _kept("journal")["trades"], orders)
+    doc = _kept("candles")
+    got = {"store": {k: doc[k] for k in ("candles", "hours", "funding")}, "missing": {}}
+    tagged = C.tag(trades, got, now_ms=doc["now_ms"], categories=doc["categories"])
+    rows = [{"key": C.key(t), "values": tagged[C.key(t)]["values"], "net": t["net_usd"], "closed_ms": t["closed_ms"],
+             "r": t["r"] if t.get("stop_status") == I.STOP_KNOWN else None}
+            for t in sorted(trades, key=lambda t: t["closed_ms"])]
+    rep = P.report(rows, r_read=r_read)
+    gone = C.one_percent(trades, got, now_ms=doc["now_ms"])
+
+    def k(p):
+        return dict(p, dollars=str(p["dollars"].quantize(D("0.01"))), r=None if p["r"] is None else str(p["r"]))
+    rec = {"last": {"status": I.COMPLETE, "results": I._results(trades, r_read, doc["now_ms"], None)},
+           "trades": I.kept_trades(trades),
+           "profiles": {"tried": rep["tried"], "r_shown": rep["r_shown"], "costs": [k(p) for p in rep["costs"]],
+                        "pays": [k(p) for p in rep["pays"]],
+                        "per_trade": {key: dict(v, names=P.names(v["values"]), two=P.two(v["values"]))
+                                      for key, v in tagged.items()},
+                        "one_percent": dict(gone, dollars=str(gone["dollars"]))}}
+    return json.loads(json.dumps(rec, default=str))
+
+
+def test_the_kept_account_s_block_and_each_filter_open_on_journal_rows_that_exist(kept):
+    import re
+
+    from openinterests.app import portfolio_page as pf, your_trades as Y
+    rec = vincent_record()
+    now = max(t["closed_ms"] for t in rec["trades"]) + 2 * 3_600_000
+    got = Y.block(rec, now_ms=now)
+    account = [t for t in re.findall(r'<a class="mdc itile" href="[^"]*" data-t="([^"]+)">', got) if t in ("month", "all")]
+    assert account[-1] == "all"                     # « All trades » last of the account's tiles
+    assert got.index(">What costs") < got.index(">What pays")
+    assert not re.search(r"≈|≤|not read|Not available", got)
+    #: EVERY FILTER OPENS ON ROWS THE JOURNAL HOLDS: the journal's rows are `netted` over the same kept reads
+    rows = {pf.trade_href(t) for t in hf.netted(kept["fills"], kept["funding"])}
+    filters = Y.filters(rec, now_ms=now)
+    listed = rec["profiles"]["costs"] + rec["profiles"]["pays"]
+    assert listed and all(Y.profile_id(p) in filters for p in listed)
+    for ident, f in filters.items():
+        assert f["hrefs"] and set(f["hrefs"]) <= rows, ident
+        assert f["chip"].endswith(f" · {len(f['hrefs'])}"), ident
