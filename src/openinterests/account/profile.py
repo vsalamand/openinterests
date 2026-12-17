@@ -154,9 +154,65 @@ def _doc(root) -> dict:
 
 
 def write_profile(root, amount, *, at_ms: int) -> dict:
-    """The allocated capital; the max risk already set is kept."""
+    """The allocated capital; the max risk already set is kept. EACH CAPITAL TYPED IS APPENDED, DATED
+    (`allocated_history`; epic-spotting-notifications, AD-13): the day loss's capital is the one at 00:00, a raise
+    applying from the next 00:00 (`spotting.limits.capital_of_day`) — never rewritten."""
+    from openinterests.spotting.limits import capital_entries
     value = _positive(amount, "the allocated capital is a positive amount in dollars")
-    return update(root, {"allocated_usd": format(value, "f"), "allocated_at": iso(at_ms)}, at_ms=at_ms)
+    with locked(root):
+        try:
+            whole = to_write(root)
+        except Broken:
+            _set_aside(root, at_ms)
+            whole = {}
+        doc = {**whole, "allocated_usd": format(value, "f"), "allocated_at": iso(at_ms),
+               "allocated_history": capital_entries(whole) + [{"at_ms": int(at_ms), "usd": format(value, "f")}]}
+        _atomic(profile_path(root), doc)
+    return doc
+
+
+#: THE TWO DAY LIMITS (epic-spotting-notifications, S3, SP-REQ-37): the daily loss limit in % of the trading capital,
+#: and trades per day; each change appended with its time to `spotting.limits`, never rewriting an earlier one (AD-13)
+LIMITS = ("day_loss", "trades")
+#: A DAILY LOSS LIMIT IS A SHARE OF THE TRADING CAPITAL: none without it (AD-12)
+NO_CAPITAL = "Trading capital not set"
+
+
+def write_limit(root, which: str, value, *, at_ms: int) -> dict:
+    """ONE LIMIT SET OR TURNED OFF (`value` None) FROM PORTFOLIO › RISK: the two limits as they stand after it appended,
+    dated, to `spotting.limits` (SP-REQ-46). A daily loss limit: within (0, 100] % of the trading capital, refused while
+    the capital is unset; trades per day: a whole number from 1 to 1,000. ValueError with the refusal, nothing written."""
+    from openinterests.spotting import limits as lm
+    if which not in LIMITS:
+        raise ValueError("unknown limit")
+    key = "day_loss_pct" if which == "day_loss" else "trades_per_day"
+    if value in (None, ""):
+        new = None
+    elif which == "day_loss":
+        v = _positive(value, "the daily loss limit is a positive percentage")
+        if v > 100:
+            raise ValueError("the daily loss limit is at most 100% of the trading capital")
+        new = format(v.normalize(), "f")
+    else:
+        v = _positive(value, "trades per day is a whole number")
+        if v != v.to_integral_value() or v > 1000:
+            raise ValueError("trades per day is a whole number up to 1,000")
+        new = int(v)
+    with locked(root):
+        whole = to_write(root)
+        if which == "day_loss" and new is not None and lm._money(whole.get("allocated_usd")) is None:
+            raise ValueError(NO_CAPITAL)
+        spot = dict(whole.get("spotting") or {}) if isinstance(whole.get("spotting"), dict) else {}
+        hist = lm.history(whole)
+        last = lm.latest(hist)
+        entry = {"at_ms": int(at_ms),
+                 "day_loss_pct": None if last["day_loss_pct"] is None else format(last["day_loss_pct"], "f"),
+                 "trades_per_day": last["trades_per_day"]}
+        entry[key] = new
+        spot["limits"] = hist + [entry]
+        doc = {**whole, "spotting": spot}
+        _atomic(profile_path(root), doc)
+    return doc
 
 
 #: THE MAX RISK PER TRADE (Vincent, 2026-10-12): a fixed amount in dollars, or a share of the allocated capital

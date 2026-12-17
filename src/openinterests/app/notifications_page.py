@@ -123,5 +123,9 @@ def for_session(root) -> "str | None":
     who = account_files.asking(root)
     if not who or not profile_page.telegram_s(root, who):
         return None
+    import time
+    from . import limits_view
     with ui.account(who, lambda: profile.risk_steps(root)):
-        return page(prefs=recaps.read(root), immediate=False)
+        #: QUIET OR HELD (epic-spotting-notifications, S3): the alert banner under the navigation bar
+        return limits_view.with_banner(page(prefs=recaps.read(root), immediate=False),
+                                       limits_view.for_page(root, who, int(time.time() * 1000), notifications=True))

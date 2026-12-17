@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenInterests - spotting's day counters, every 5 minutes (UTC)
+
+[Timer]
+# :01:15, :06:15 …: off the minute's renders and the hourly :02 and :07 captures; a read at most 5 minutes old, the last
+# successful one serving 15 minutes before alerts are held (SP-REQ-48, SP-REQ-66)
+OnCalendar=*-*-* *:01/5:15 UTC
+Unit=openinterests-spotting-counters.service
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

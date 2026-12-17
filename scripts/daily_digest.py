@@ -157,6 +157,25 @@ def daily(run=None, timeout: float = 5, logs: "Path | None" = None) -> str:
 #: access, a few seconds at most: the sends past :12 and the events dropped or refused, said here
 SSH_CONFIG = mainnet_reads.SSH_CONFIG
 SPOTTING_RUNS = "/var/lib/openinterests-mainnet/momentum-breakout/spotting/runs-{day}.jsonl"
+#: ITS DAY COUNTERS' RUNS (S3, « Quiet at the limits »), in the same read: the reads that failed and the quiet notice
+COUNTERS_RUNS = "/var/lib/openinterests-mainnet/momentum-breakout/spotting/counters-runs-{day}.jsonl"
+
+
+def _counters(lines: list) -> list:
+    """The counters job's words: its runs that failed or read nothing, the quiet notice not accepted, the days quiet."""
+    out = []
+    reads = [r for r in lines if "ok" in r]
+    bad = [r for r in reads if not r.get("ok")]
+    if bad:
+        out.append(f"counters unread {len(bad)} of {len(reads)} reads ({bad[-1].get('why')})")
+    failed = [r for r in lines if r.get("failed")]
+    if failed:
+        out.append(f"counters failed {len(failed)} times ({failed[-1]['failed']})")
+    for r in lines:
+        n = str(r.get("notice") or "")
+        if n:
+            out.append(f"quiet notice {_hhmm(r['t_ms'])} {n}")
+    return out
 
 
 def _hhmm(ms) -> str:
@@ -170,7 +189,7 @@ def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime 
     now = now or dt.datetime.now(dt.timezone.utc)
     if ssh is None and not config.exists():
         return ""
-    paths = [SPOTTING_RUNS.format(day=d.isoformat()) for d in days]
+    paths = [p.format(day=d.isoformat()) for d in days for p in (SPOTTING_RUNS, COUNTERS_RUNS)]
     #: THROUGH THE CORE'S MAINNET READS: judged by the Mainnet guard, then run (adversarial review of #1750: a session
     #: hook is no tool call, so no hook judges what it runs on Mainnet)
     try:
@@ -187,6 +206,8 @@ def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime 
             continue
     if got.returncode != 0 and not runs:
         return f"Spotting on Mainnet: not read (ssh {got.returncode})."
+    counters = _counters([r for r in runs if isinstance(r, dict) and r.get("close_ms") is None
+                          and isinstance(r.get("t_ms"), int)])
     runs = [r for r in runs if isinstance(r, dict) and r.get("close_ms") is not None]
     if not runs:
         #: NO LINE READ (no file yet, the day of its installation; its timer never started; a path or rights wrong):
@@ -213,6 +234,8 @@ def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime 
         failed.insert(0, "sending not configured")
     unread = sorted({str(c) for r in runs for c in r.get("unread") or []})
     out += failed + ([f"unread: {', '.join(unread)}"] if unread else [])
+    quieted = sum(int(r.get("quieted") or 0) for r in runs)
+    out += ([f"{quieted} quieted at a limit"] if quieted else []) + counters
     if not late and not out:
         return ""
     sent = sum(int(r.get("sent") or 0) for r in runs)

@@ -702,6 +702,9 @@ ENTRIES_LINE = 800
 BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies", "hypotheses", "series"))
 #: SPOTTING'S HOURLY RUN (epic-spotting-notifications, AD-4): one 1h tail per watched market, within the same ceiling
 BACKGROUND = BACKGROUND | {"spotting"}
+#: SPOTTING'S DAY COUNTERS (epic-spotting-notifications, S3, AD-12): the followed account's positions every 5 minutes,
+#: its fills when they moved, its funding hourly — about 2 weight a minute at rest, within the same ceiling
+BACKGROUND = BACKGROUND | {"spotting-counters"}
 #: A TICKET'S PROPOSED PRICES, WHAT THE BACKGROUND LENDS THEM (`ProposedPacer`; Mainnet, 2026-11-25 14:33–14:35Z: a cold
 #: opening reads 102, the pages' share leaves them 86 at most and 44 after a signed page's first view — every request
 #: deferred, the sheet empty): their reads past the pages' share, written under this name within the background's ONE

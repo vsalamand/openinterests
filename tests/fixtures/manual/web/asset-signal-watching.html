@@ -1006,7 +1006,11 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
     var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==act;});
   //: THE MARKET DATA COLUMN ON MARKETS' TIMEFRAME, the account's (`market_data.SCRIPT`)
   if(j.tf&&window.oiMdPeriod)window.oiMdPeriod(j.tf);
-  starIn(j.watchlist);}
+  starIn(j.watchlist);spotBan(j.spotting);}
+//: ALERTS QUIET OR HELD (epic-spotting-notifications, S3, SP-REQ-62): the account's banner under the navigation bar, as
+//: its view says it — the page for nobody carries none
+function spotBan(html){if(html===undefined)return;[].forEach.call(document.querySelectorAll(".oiban,style[data-oiban]"),function(e){e.remove();});
+  if(!html)return;var at=document.getElementById("oipos");if(at)at.before(frag(html));}
 //: THE WATCHLIST'S STAR (framing 90, lot 2): set by the account's list; a tap stars or unstars at once and writes it on
 //: the version read — refused when another page or device changed the list since, then written again on the list kept
 //: (the tap is about this one asset); a visitor's tap opens Connect, nothing written

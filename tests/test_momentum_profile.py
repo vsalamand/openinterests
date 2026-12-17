@@ -36,7 +36,9 @@ def text(html):
 def test_the_allocated_capital_is_stored_apart_from_the_reference_capital(tmp_path):
     record.write_capital(tmp_path, "500", at_ms=NOW)
     doc = profile.write_profile(tmp_path, "400", at_ms=NOW)
-    assert doc == {"allocated_usd": "400", "allocated_at": "2026-10-12T14:30:00.000Z"}
+    #: EACH CAPITAL TYPED KEPT, DATED (epic-spotting-notifications, S3: the day loss's capital is the one at 00:00)
+    assert doc == {"allocated_usd": "400", "allocated_at": "2026-10-12T14:30:00.000Z",
+                   "allocated_history": [{"at_ms": NOW, "usd": "400"}]}
     assert json.loads((mine(tmp_path) / "profile.json").read_text()) == doc
     assert record.read_capital(tmp_path)["reference_usd"] == "500"          # untouched
     assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "testnet"]

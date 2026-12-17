@@ -117,6 +117,8 @@ CLOSE_CONFIRM_S = 60
 ALLOCATED_PATH, RISK_PATH = "/api/profile/allocated", "/api/profile/risk"
 #: THE TOLERATED DRAWDOWN (Portfolio mandate rev. 3 §1.5), Set my risk's second question
 DRAWDOWN_PATH = "/api/profile/drawdown"
+#: THE TWO DAY LIMITS (epic-spotting-notifications, S3): the daily loss limit and trades per day, each change appended
+LIMITS_PATH = "/api/profile/limits"
 NOTIFICATIONS_PATH = "/api/profile/notifications"
 #: MARKETS' COLUMNS, kept on the server (manual trade process mandate, revision 6, §0quinquies.5)
 COLUMNS_PATH = "/api/markets/columns"
@@ -273,8 +275,8 @@ def _routes() -> dict:
            #: SIGNED TRADING (trading plan, lot L1): the account's agent its own; a prepared action the signer's, whose
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
            AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
-    post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH,
-                             WATCHLIST_PATH, USAGE_PATH, HISTORY_NAME_PATH, HISTORY_DOT_PATH),
+    post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, LIMITS_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH,
+                             SCOPE_PATH, WATCHLIST_PATH, USAGE_PATH, HISTORY_NAME_PATH, HISTORY_DOT_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
@@ -3215,7 +3217,15 @@ class Desk:
                 #: THE ACCOUNT'S WATCHLIST, FOR THE STAR (framing 90, lot 2): read with the view, no request of its own
                 "watchlist": _watchlist(root),
                 #: ITS TRADES ON THIS MARKET, FIRST OF MARKET DATA (history report S3, HR-REQ-95)
-                "mine": self.history_tile(coin)}
+                "mine": self.history_tile(coin),
+                #: ALERTS QUIET OR HELD (epic-spotting-notifications, S3, SP-REQ-62): the banner, "" when none — the
+                #: account spotting follows only, its counters' files read, nothing asked of Hyperliquid
+                "spotting": self._spotting_banner(root, now_ms)}
+
+    def _spotting_banner(self, root, now_ms) -> str:
+        from . import limits_view, profile_page
+        who = account_files.named()
+        return limits_view.for_page(root, who, now_ms, notifications=profile_page.telegram_s(root, who))
 
     def set_history_name(self, body) -> tuple:
         """A PROFILE NAMED FROM ITS FILTERED TRADE JOURNAL (history report S3, HR-REQ-59 to HR-REQ-62): `{key: its
@@ -4661,6 +4671,21 @@ class Desk:
             return _not_saved()
         return 200, {"ok": True, **doc}
 
+    def set_limit(self, which, value) -> tuple:
+        """PORTFOLIO › RISK, A DAY LIMIT (epic-spotting-notifications, S3): the daily loss limit (% of the trading
+        capital) or trades per day, set or turned off (`value` empty), appended dated to `profile.json`; a lower one
+        applies at once, a higher one from 00:00 UTC (`spotting.limits`). Nothing else reads it but spotting."""
+        from openinterests.account import profile
+        try:
+            doc = profile.write_limit(self.service._momentum, str(which or ""), value, at_ms=int(self.clock() * 1000))
+        except ValueError as exc:
+            if str(exc) == profile.NO_CAPITAL:
+                return 400, {"ok": False, "say": profile.NO_CAPITAL}
+            return 400, {"ok": False, "say": "% up to 100" if which == "day_loss" else "Whole number"}
+        except OSError:
+            return _not_saved()
+        return 200, {"ok": True, **{k: v for k, v in doc.items() if k == "spotting"}}
+
     def set_notifications(self, body) -> tuple:
         """PROFILE › NOTIFICATIONS (Notifications framing, rev 2.1): when the opportunity recaps leave — written to
         `profile.json` and nowhere else; no order, card or alert reads it, no strategy's activation either."""
@@ -5273,6 +5298,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_risk(body.get("mode"), body.get("value")))
             if url.path == DRAWDOWN_PATH:
                 return self._send(*desk.set_drawdown(body.get("value")))
+            if url.path == LIMITS_PATH:
+                return self._send(*desk.set_limit(body.get("which"), body.get("value")))
             if url.path == NOTIFICATIONS_PATH:
                 return self._send(*desk.set_notifications(body))
             if url.path == COLUMNS_PATH:

@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "3f09b40ab65cbf2dcde3a04c68ed0b7042c7c4403709bc3f1c7c916033db6a4d",
-  "asset-empty": "3f09b40ab65cbf2dcde3a04c68ed0b7042c7c4403709bc3f1c7c916033db6a4d",
-  "asset-history": "b746126be3811552b772be2444d6eee542cacb1fd6404384ada88a776cb6b0f2",
-  "asset-order-on-the-book": "c9914c644b80c01f0529a0ecd756a71f3dcc559518d9c351158e8207df3ee800",
-  "asset-position": "888cb07f9c297ef503409d27534db2c1376ade15927476c55b5d4d9f9ce7f81d",
-  "asset-prepared": "3f09b40ab65cbf2dcde3a04c68ed0b7042c7c4403709bc3f1c7c916033db6a4d",
-  "asset-signal-ready": "f19a652bf09847c773fa4bbcb0808938e9a61239672c965af265283300461a3d",
-  "asset-signal-watching": "c27dd5ced8271c0df0cb9e08d21b6993cbeee60bbaf415cb08b5a2557665a342"
+  "asset-confirm": "9d711ffd694023b5a4e3c7328ea4c3125238dbf22c625dcdac68b9d2a1edb193",
+  "asset-empty": "9d711ffd694023b5a4e3c7328ea4c3125238dbf22c625dcdac68b9d2a1edb193",
+  "asset-history": "488fda4034f1fbf6c8fa3bdacb2eb9d1d003ecc4fd7004dced40426d84d38f17",
+  "asset-order-on-the-book": "d0be85d793f6607bf914dd2dbfd021345b1a064ca73425139fd2c0562fb36b62",
+  "asset-position": "791215090150876b95ea8615a92e8c8b58651580235718ba1fc352ea70c9d1b5",
+  "asset-prepared": "9d711ffd694023b5a4e3c7328ea4c3125238dbf22c625dcdac68b9d2a1edb193",
+  "asset-signal-ready": "25fece716d2663a06af8a9505bd1d55722f3c09ba65d47f2067b1f066be3625a",
+  "asset-signal-watching": "7c8205146d8bd291cea103ac5188bf30bce4af0177ad1a0fd18b6a10c3625b78"
  },
  "validated": {
   "by": "Vincent",
@@ -1017,6 +1017,24 @@
   ],
   "from": "history report S3 (HR-REQ-95): « Your <coin> trades » drawn by the account's view first of Market data; the 8 asset page references' script and the view's empty `mine` only, nothing visible on the common page (Vincent's « oui », 2026-12-17, to re-pin them)",
   "head": "c6d12009ed5852b827c044a8295feb6fc7c10ebe",
+  "status": "validated by Vincent, 2026-12-17"
+ },
+ "spotting-s3-asset-banner": {
+  "at": "2026-12-17",
+  "by": "Vincent",
+  "words": "« Oui je valide pour la 7.2 »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "PR #1748, story 7.2 (framing 95-spotting-notifications, SP-REQ-62): the quiet and held banners on the asset page drawn by the account's view; the 8 asset page references' script and the view's empty `spotting` only, nothing visible on the common page",
+  "head": "1b21854ff9e902f6ee004b75ae2b1a9bda748a79",
   "status": "validated by Vincent, 2026-12-17"
  }
 }
