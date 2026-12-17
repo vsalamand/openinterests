@@ -139,6 +139,22 @@ def test_a_page_of_screens_without_its_testers_at_5_is_refused(tmp_path):
     assert _hook(tmp_path, _screens(written)).returncode == 0
 
 
+def test_a_reader_below_5_passes_only_when_the_three_share_no_blocking_point(tmp_path):
+    """Vincent, 2026-12-17 (« oui j'accepte »): the 5/5 is measured on the blocking points the three readers share; a
+    wish of one reader goes to the product manager. A score below 5 passes only when the line says the three share none,
+    and the two traders and the critic are still each named with a score."""
+    common = '<p data-check="testeurs">Karim 3/5, Marc 4/5, critique de design 5/5 ; blocages communs aux trois : aucun</p>'
+    assert _hook(tmp_path, _screens(common)).returncode == 0
+    r = _hook(tmp_path, _screens(common.replace(" ; blocages communs aux trois : aucun", "")))
+    assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr
+    r = _hook(tmp_path, _screens(common.replace("aucun", "le mot « wall »")))
+    assert r.returncode == 2 and "Karim at 3/5, below 5/5" in r.stderr
+    r = _hook(tmp_path, _screens(common.replace("Marc 4/5, ", "")))
+    assert r.returncode == 2 and "two trader personas (found 1)" in r.stderr
+    r = _hook(tmp_path, _screens(common.replace("critique de design 5/5 ; ", "")))
+    assert r.returncode == 2 and "a design critic" in r.stderr
+
+
 def test_a_decision_without_screens_needs_no_testers(tmp_path):
     assert _hook(tmp_path, "<p>Tu valides ce circuit ?</p>" + _box(KEYS)).returncode == 0
 

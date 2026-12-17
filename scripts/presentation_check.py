@@ -14,7 +14,8 @@ dropped the check of the « revue » line on a page of screens. Any other page p
 missing file or list, it lets the publication go (exit 0). Python 3.9: the Mac's own `python3` runs it.
 
 A page of screens (it asks a decision and shows mock-ups or captures) also needs its line `testeurs`, two trader
-personas and a design critic each named at 5/5, and neither it nor the .html mock-ups published (`files`) or linked
+personas and a design critic each named at 5/5 (or each named with its score when the line says the three share no
+blocking point), and neither it nor the .html mock-ups published (`files`) or linked
 with it carry Vincent's recurring feedback a tool can read: « · » separators, em dashes, emoji, « unchanged »
 (Vincent, 2026-12-17: « à chaque fois, c'est les mêmes retours que je fais. Je suis obligé de le répéter […] changer
 les règles pour que ce soit automatique »; docs/EXPERIENCE.md, « Vincent's recurring feedback »)."""
@@ -144,8 +145,11 @@ def shows_screens(html: str) -> bool:
 #: THE TESTERS OF A PAGE OF SCREENS, EACH AT 5/5 (Vincent, 2026-12-14, redit 2026-12-16: « il faut itérer jusqu'à avoir
 #: 5 sur 5 »; 2026-12-17: « est-ce que les trader persona ont fait des reviews pour noter 5 sur 5 ? Ça doit être
 #: automatique, ça aussi »): the line `testeurs` names at least two trader personas and a design critic, each by its
-#: score; every score is a name's, and none is below 5/5
+#: score; every score is a name's, and none is below 5/5, unless the line says the three share no blocking point
+#: (Vincent, 2026-12-17, « oui j'accepte »: the 5/5 measured on the blocking points the three readers share, a wish of
+#: one reader going to the product manager)
 TESTERS, TRADERS = "testeurs", 2
+NONE_SHARED = re.compile(r"blocages?\s+communs?[^:;.]*:\s*aucun\b", re.I)
 SCORE = re.compile(r"(\d+(?:[.,]\d+)?)\s*/\s*5(?!\d)")
 CRITIC = re.compile(r"(critique|critic|design)", re.I)
 
@@ -170,17 +174,18 @@ def tested(html: str) -> list:
         else:
             out.append(f"{TESTERS}: a score without its name ({m.group(0)})")
     traders = critics = 0
+    shared_none = bool(NONE_SHARED.search(line))
     for name, score in scored:
-        if float(score.replace(",", ".")) < 5:
+        if float(score.replace(",", ".")) < 5 and not shared_none:
             out.append(f"{TESTERS}: {name} at {score}/5, below 5/5")
         elif CRITIC.search(name):
             critics += 1
         else:
             traders += 1
     if traders < TRADERS:
-        out.append(f"{TESTERS}: two trader personas at 5/5 (found {traders})")
+        out.append(f"{TESTERS}: two trader personas" + ("" if shared_none else " at 5/5") + f" (found {traders})")
     if not critics:
-        out.append(f"{TESTERS}: a design critic at 5/5")
+        out.append(f"{TESTERS}: a design critic" + ("" if shared_none else " at 5/5"))
     return out
 
 
