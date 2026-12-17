@@ -10,7 +10,14 @@ Kept in the account's own folder (`files.mine`), `usage.json`: `{"days": {"2026-
   nothing.
 - One writer at a time (`flock` beside the file); a file that no longer reads is set aside (`usage.json.unread-<ms>`),
   never overwritten silently.
-- Only the events named here; anything else refused (ValueError), never written."""
+- Only the events named here; anything else refused (ValueError), never written.
+
+THE GREEN DOT ON « PORTFOLIO » (epic history report, S5: HR-REQ-100 to HR-REQ-104, HR-REQ-112; Vincent, 2026-12-16:
+« ok je valide les cinq recommandations », the third), decided here by the server at each page's read (`dot`): its
+state, `history-dot.json` beside `usage.json` — `{"first_ms", "portfolio": "first" | "month" | null, "recap":
+"m-YYYY-MM" | null, "recap_new"}` —, and its counts in `usage.json` under `dot|first|raised`, `dot|month|raised`,
+`dot|first|cleared`, `dot|month|cleared` (a clear carries the cause of the dot it cleared), written under the same
+lock. Only the server raises and clears them: `key` and `/api/usage` refuse them."""
 from __future__ import annotations
 
 import datetime as dt
@@ -78,26 +85,98 @@ def load(root) -> dict:
         return {}
 
 
+def _bump(root, keys, *, at_ms: int) -> dict:
+    """THE KEYS COUNTED ONCE EACH on `at_ms`'s UTC day, the lock held by the caller; the day's counts returned."""
+    day = dt.datetime.fromtimestamp(int(at_ms) / 1000, dt.timezone.utc).strftime("%Y-%m-%d")
+    path = _path(root)
+    try:
+        days = _read(path)
+    except FileNotFoundError:
+        days = {}
+    except ValueError:
+        #: A FILE THAT NO LONGER READS IS SET ASIDE, never overwritten; a read that fails for another cause (too many
+        #: files open, a permission) raises, the file kept as it is (adverse review of 5efcd6ef)
+        os.replace(path, path.with_name(f"{FILE}.unread-{int(at_ms)}"))
+        days = {}
+    today = days.setdefault(day, {})
+    for k in keys:
+        today[k] = today.get(k, 0) + 1
+    days = {d: days[d] for d in sorted(days)[-KEEP_DAYS:]}
+    tmp = path.with_name(FILE + ".tmp")
+    tmp.write_text(json.dumps({"days": days}, separators=(",", ":")) + "\n")
+    os.replace(tmp, path)
+    return dict(days[day])
+
+
 def count(root, what, v, where, *, at_ms: int) -> dict:
     """ONE EVENT COUNTED on its UTC day in the account's file; the day's counts returned. ValueError for an event not
     named; OSError when it cannot be written."""
     k = key(what, v, where)
-    day = dt.datetime.fromtimestamp(int(at_ms) / 1000, dt.timezone.utc).strftime("%Y-%m-%d")
-    path = _path(root)
     with _locked(root):
-        try:
-            days = _read(path)
-        except FileNotFoundError:
-            days = {}
-        except ValueError:
-            #: A FILE THAT NO LONGER READS IS SET ASIDE, never overwritten; a read that fails for another cause (too many
-            #: files open, a permission) raises, the file kept as it is (adverse review of 5efcd6ef)
-            os.replace(path, path.with_name(f"{FILE}.unread-{int(at_ms)}"))
-            days = {}
-        today = days.setdefault(day, {})
-        today[k] = today.get(k, 0) + 1
-        days = {d: days[d] for d in sorted(days)[-KEEP_DAYS:]}
-        tmp = path.with_name(FILE + ".tmp")
-        tmp.write_text(json.dumps({"days": days}, separators=(",", ":")) + "\n")
-        os.replace(tmp, path)
-    return dict(days[day])
+        return _bump(root, (k,), at_ms=at_ms)
+
+
+# -- the green dot on « Portfolio » (history report, S5) -------------------------------------------------------------
+DOT_FILE = "history-dot.json"
+#: WHAT A PAGE SAYS IT SAW: the Portfolio tab opened (HR-REQ-102), « Last month » opened (HR-REQ-112)
+SEEN = ("portfolio", "month")
+
+
+def _dot_state(root, at_ms: int) -> dict:
+    """THE ACCOUNT'S DOT STATE as kept, the lock held; none yet, `{}`. A file that no longer reads is set aside
+    (`history-dot.json.unread-<ms>`), never overwritten; a read failing for another cause raises (OSError)."""
+    path = _path(root).with_name(DOT_FILE)
+    try:
+        got = json.loads(path.read_text())
+        if not isinstance(got, dict) or not isinstance(got.get("first_ms"), int) \
+                or got.get("portfolio") not in (None, "first", "month") \
+                or not isinstance(got.get("recap"), (str, type(None))) or not isinstance(got.get("recap_new"), bool):
+            raise ValueError("not a dot state")
+        return got
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        os.replace(path, path.with_name(f"{DOT_FILE}.unread-{int(at_ms)}"))
+        return {}
+
+
+def dot(root, rec, *, now_ms: int, seen=None) -> dict:
+    """THE DOTS SHOWN NOW for the account named, from its history record (`insights.record`): `{"portfolio": bool,
+    "month": bool}`. First the dots the record raises (`your_trades.raises`: the first complete read holding a trade,
+    each new monthly recap), each counted with its cause; then what the page says it saw — `portfolio` clears the dot
+    on « Portfolio » and counts the clear with the cause of the dot it cleared, `month` the dot beside « Last month »
+    —, only a dot shown being cleared. Shown only while the record holds trades (HR-REQ-78, HR-REQ-80); `month` only
+    while its recap is the last full month's. The state written only when it changes. ValueError for a `seen` not
+    named; OSError when it cannot be written."""
+    from openinterests.app import your_trades as Y
+    if seen is not None and seen not in SEEN:
+        raise ValueError("unknown event")
+    ts = Y.trades(rec)
+    on = isinstance(ts, list) and bool(ts)
+    month = Y.month_id(Y.month_of(now_ms))
+    with _locked(root):
+        state = _dot_state(root, now_ms)
+        before = dict(state)
+        #: ONLY A DOT UP BEFORE THIS READ IS CLEARED (independent review of d4bc7153): one raised by this very read was
+        #: never drawn — its clear would count a visit the dot did not bring
+        was = {"portfolio": on and bool(state.get("portfolio")),
+               "month": on and bool(state.get("recap_new")) and state.get("recap") == month}
+        counted = [f"dot|{c}|raised" for c in Y.raises(rec, state, now_ms)]
+        shown = {"portfolio": on and bool(state.get("portfolio")),
+                 "month": on and bool(state.get("recap_new")) and state.get("recap") == month}
+        if seen == "portfolio" and shown["portfolio"] and was["portfolio"]:
+            counted.append(f"dot|{before['portfolio']}|cleared")       # the cause of the dot drawn
+            state["portfolio"], shown["portfolio"] = None, False
+        if seen == "month" and shown["month"] and was["month"]:
+            state["recap_new"] = shown["month"] = False
+        if state != before:
+            #: THE STATE AND ITS COUNTS TOGETHER: the state written aside first, put in place only once its counts are
+            #: — a count that fails leaves the state as it was, the dot raised and counted at the next read
+            path = _path(root).with_name(DOT_FILE)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(DOT_FILE + ".tmp")
+            tmp.write_text(json.dumps(state, separators=(",", ":")) + "\n")
+            if counted:
+                _bump(root, counted, at_ms=now_ms)
+            os.replace(tmp, path)
+    return shown

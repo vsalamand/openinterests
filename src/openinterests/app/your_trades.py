@@ -137,6 +137,46 @@ def month_id(ym) -> str:
     return f"m-{ym[0]:04d}-{ym[1]:02d}"
 
 
+def month_end_ms(ym) -> int:
+    """THE MONTH'S END: the first instant of the next UTC month."""
+    y, m = (ym[0], ym[1] + 1) if ym[1] < 12 else (ym[0] + 1, 1)
+    return int(datetime(y, m, 1, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def first_read_ms(rec) -> "int | None":
+    """THE ACCOUNT'S FIRST COMPLETE HISTORY READ HOLDING A TRADE, the record's own: its baseline's time, or the oldest
+    baseline it superseded (`insights.run`); none, None."""
+    sets = [(rec or {}).get("baseline"), *((rec or {}).get("superseded") or [])]
+    got = [int(x["at_ms"]) for x in sets if isinstance(x, dict) and isinstance(x.get("at_ms"), int)]
+    return min(got) if got else None
+
+
+def raises(rec, state: dict, now_ms: int) -> list:
+    """THE DOTS ON « PORTFOLIO » THE RECORD RAISES NOW (HR-REQ-100, HR-REQ-101), `state` (`usage.dot`'s) updated: their
+    causes, « first » and « month ». Nothing while the record holds no trade, is not read (HR-REQ-78, HR-REQ-80) or has
+    no complete read. « first » once, after the first complete read holding a trade; « month » when a monthly recap
+    becomes new — the block's own « Last month » (an account of 10 trades or more, a trade in the last full month) —,
+    that month ended after the first read, never twice for one month."""
+    ts = trades(rec)
+    first = first_read_ms(rec)
+    if not isinstance(ts, list) or not ts or first is None:
+        return []
+    out = []
+    if not isinstance(state.get("first_ms"), int):
+        state.update(first_ms=first, portfolio="first", recap=None, recap_new=False)
+        out.append("first")
+    ym = month_of(now_ms)
+    if len(ts) >= FROM and any(_in_month(t, ym) for t in ts) and month_end_ms(ym) > state["first_ms"] \
+            and state.get("recap") != month_id(ym):
+        #: A RECAP NEW AT THE FIRST READ ITSELF (a month ended between the first read and the first view after it): one
+        #: dot on « Portfolio », the first read's, counted once; the dot beside « Last month » all the same
+        state.update(recap=month_id(ym), recap_new=True)
+        if not out:
+            state.update(portfolio="month")
+            out.append("month")
+    return out
+
+
 def coin_id(coin: str) -> str:
     return "c-" + ui.slug(coin)
 
