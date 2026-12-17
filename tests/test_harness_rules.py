@@ -120,11 +120,12 @@ def test_spending_asks_vincent():
 @pytest.mark.parametrize("path", ["deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"])
 def test_what_decides_the_swap_s_effects_is_vincent_s_to_merge(path):
     """Vincent's objection of 2026-11-29: the guard lets the clone's swap run without a click, so a change to what it
-    does merges only on his words."""
+    does merges only on his words; kept in the core on 2026-12-17 (security review of #1750): `mainnet-env.sh` checks
+    the proof record on the machine, the capital lane's own enforcement."""
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
-    assert pr_says.reserved([path], ROOT) == [path]
+    assert pr_says.reserved([path], ROOT) == [path] and path in pr_says.GATE
 
 
 def test_installing_the_auto_mode_rules_asks_vincent():
@@ -512,7 +513,7 @@ def test_a_pr_says_result_risk_and_proof_whatever_its_words():
 # Vincent, 2026-12-08: « je ne veux pas que ces regles soient seulement dans ta mémoire. Elles doivent etre appliquées
 # automatiquement. Par un hook si nécessaire »: each mechanism of the framing, held here so that none disappears.
 
-def test_his_words_on_a_framing_release_only_validated_references_never_the_guardrails_nor_the_capital():
+def test_his_words_on_a_framing_release_validated_references_and_the_agent_s_guardrails_never_the_core():
     """The merge guard: his words written in the folder of openinterests-reviews they validate, cited by the PR's
     **Framing.**, release a reference he validated without a head; the guardrails and the capital (`pr_says --strict`)
     still need his words on the head (the reviews of 0951b4c4)."""
@@ -526,10 +527,14 @@ def test_his_words_on_a_framing_release_only_validated_references_never_the_guar
     assert merge_guard.FRAMING.fullmatch("89-livraison-continue") and not merge_guard.FRAMING.fullmatch("../89-x")
     held = [".claude/settings.json", ".claude/auto-mode.json", "scripts/pr_says.py", "scripts/merge_guard.py",
             "scripts/merge_when_green.sh", "tests/test_harness_rules.py", "docs/CONTRAT-CAPITAL.md",
-            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "deploy/capital-paths.txt",
+            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "deploy/capital-paths.txt", "scripts/deliver.py",
+            "scripts/local_tests.py", "scripts/presentation_check.py",
             "scripts/proof_dispatch_guard.py", "scripts/mainnet_guard.py", "deploy/oi.key"]
     assert pr_says.strict(held, ROOT) == held
     assert pr_says.strict(["tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py"], ROOT) == []
+    #: the guardrails of the agent's own work, released by a framing too (Vincent, 2026-12-17: « arrêter ce cinéma »)
+    agent = ["scripts/daily_digest.py", "scripts/session_rules.py", "scripts/review_budget.py"]
+    assert pr_says.reserved(agent, ROOT) == agent and pr_says.strict(agent, ROOT) == []
     body = "**Framing.** openinterests-reviews/89-livraison-continue, validated."
     assert pr_says.missing(body, ["scripts/x.py"], framing="89-livraison-continue") == ["Result", "Risk", "Proof"]
     assert "Framing" in pr_says.missing(body, ["scripts/x.py"], framing="90-another")
@@ -711,3 +716,37 @@ def test_the_full_proof_runs_daily_and_is_never_dispatched_by_hand():
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
     assert "scripts/proof_dispatch_guard.py" in pr_says.GATE
+
+
+def test_the_guardrails_a_framing_releases_reach_mainnet_only_through_the_core_and_allow_nothing():
+    """Adversarial and security reviews of #1750: the guardrails his words on a framing release (`BY_FRAMING`) run
+    without a click at each session, where no hook judges them. They name neither the machine nor an ssh command: their
+    Mainnet reads go through `scripts/mainnet_reads.py` (core), which judges each one with the Mainnet guard and reads
+    only exact files of two folders; and none of them allows a tool call or writes a test receipt. A limit, said: a
+    check of their text, not a sandbox: code written to hide what it runs is for the review to stop."""
+    import ast
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import daily_digest
+    import mainnet_reads
+    import mainnet_guard
+    import pr_says
+    assert "scripts/mainnet_reads.py" in pr_says.GATE and pr_says.strict(["scripts/mainnet_reads.py"], ROOT)
+    receipts = "local" + "-green"
+    for name in sorted(pr_says.BY_FRAMING):
+        source = (ROOT / name).read_text(encoding="utf-8")
+        words = [n.value for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        assert not [w for w in words if w in ("ssh", "mnew") or "mnew" in w or w.lstrip().startswith("ssh -")
+                    or "vps-mainnet" in w or "104.223.114.59" in w], name
+        assert receipts not in source and '"allow"' not in source and "'allow'" not in source, name
+    #: THE CORE'S READS: exact files of two folders, the guard first, a stand-in judge only with a stand-in runner
+    for bad in (["/etc/openinterests-mainnet/go.json"], ["/var/lib/openinterests-mainnet/momentum-breakout/spotting/*"],
+                ["/var/lib/openinterests-mainnet/momentum-breakout/spotting/../x"], []):
+        with pytest.raises(mainnet_reads.Refused):
+            mainnet_reads.argv(bad)
+    with pytest.raises(mainnet_reads.Refused):
+        mainnet_reads.cat([daily_digest.SPOTTING_RUNS.format(day="2026-12-17")], judged=lambda line: None)
+    #: THE TWO REAL READS, AS THE DIGEST BUILDS THEM, PASS THE REAL GUARD (a guard that asked would silence their lines)
+    for line in (mainnet_reads.command([daily_digest.SPOTTING_RUNS.format(day="2026-12-17")], quiet=True),
+                 daily_digest.month_end_command()):
+        assert mainnet_guard.reason(line) is None, line

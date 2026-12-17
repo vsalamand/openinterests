@@ -267,28 +267,28 @@ def test_spotting_s_late_sends_and_drops_on_mainnet_are_said(tmp_path):
     days = [dt.date(2026, 12, 16)]
     now = dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc)
     runs[0]["close_ms"], runs[1]["close_ms"] = close - 15 * 3_600_000 + 3_600_000, close - 15 * 3_600_000 + 2 * 3_600_000
-    out = D.spotting(days, ssh, config=tmp_path / "absent", now=now)
+    out = D.spotting(days, ssh, config=D.SSH_CONFIG, now=now)
     assert out == ("Spotting on Mainnet (2 runs, 4 sent): sent after :12: SOL reclaim 01:00 sent 15:13; "
                    "ETH break_hold 01:00 dropped (late); BTC funding_flip 01:00 refused (403).")
     assert asked[0][-1].startswith("cat ") and "runs-2026-12-16.jsonl" in asked[0][-1]
-    assert D.spotting(days, lambda cmd, **kw: Got(json.dumps(runs[1])), config=tmp_path,
+    assert D.spotting(days, lambda cmd, **kw: Got(json.dumps(runs[1])), config=D.SSH_CONFIG,
                       now=dt.datetime(2026, 12, 16, 1, 30, tzinfo=dt.timezone.utc)) == ""
     #: THE HOURS WITHOUT A RUN, A FAILED RUN, A MARKET UNREAD
     late_day = dt.datetime(2026, 12, 16, 10, 30, tzinfo=dt.timezone.utc)
     bad = dict(runs[1], failed="Unread: x", unread=["SOL"])
-    assert D.spotting(days, lambda cmd, **kw: Got(json.dumps(bad)), config=tmp_path, now=late_day) == (
+    assert D.spotting(days, lambda cmd, **kw: Got(json.dumps(bad)), config=D.SSH_CONFIG, now=late_day) == (
         "Spotting on Mainnet (1 runs, 1 sent): ran 1 of 10 hours; 02:00 failed (Unread: x); unread: SOL.")
-    assert D.spotting(days, lambda cmd, **kw: Got("", 255), config=tmp_path) == "Spotting on Mainnet: not read (ssh 255)."
+    assert D.spotting(days, lambda cmd, **kw: Got("", 255), config=D.SSH_CONFIG) == "Spotting on Mainnet: not read (ssh 255)."
     #: NO LINE READ (the day of its installation, a path wrong) IS SAID AS SUCH, NEVER AS HOURS MISSED; NO MARKET
     #: WATCHED (no operator on the machine) IS SAID; A LINE OF ANOTHER SHAPE NEVER FAILS IT (adversarial review, 12-17)
-    assert D.spotting(days, lambda cmd, **kw: Got(""), config=tmp_path, now=late_day) == (
+    assert D.spotting(days, lambda cmd, **kw: Got(""), config=D.SSH_CONFIG, now=late_day) == (
         "Spotting on Mainnet: no run line read.")
     empty = dict(runs[1], coins=[])
-    assert D.spotting(days, lambda cmd, **kw: Got(json.dumps(empty)), config=tmp_path,
+    assert D.spotting(days, lambda cmd, **kw: Got(json.dumps(empty)), config=D.SSH_CONFIG,
                       now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc)) == (
         "Spotting on Mainnet (1 runs, 1 sent): no market watched (no operator, or an empty watchlist).")
     odd = "\n".join([json.dumps(runs[1]), "7", json.dumps({"late_sends": [{"coin": "X"}], "dropped": ["y"]})])
-    assert D.spotting(days, lambda cmd, **kw: Got(odd), config=tmp_path,
+    assert D.spotting(days, lambda cmd, **kw: Got(odd), config=D.SSH_CONFIG,
                       now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc)) == ""
     assert D.spotting(days, config=tmp_path / "absent") == ""
 
@@ -308,14 +308,14 @@ def test_spotting_s_day_counters_unread_and_the_quiet_notice_are_said(tmp_path):
     def ssh(cmd, **kw):
         asked.append(cmd)
         return Got("\n".join(json.dumps(r) for r in lines))
-    out = D.spotting([dt.date(2026, 12, 16)], ssh, config=tmp_path,
+    out = D.spotting([dt.date(2026, 12, 16)], ssh, config=D.SSH_CONFIG,
                      now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc))
     assert out == ("Spotting on Mainnet (1 runs, 0 sent): 2 quieted at a limit; counters unread 1 of 3 reads "
                    "(dex xyz unread); quiet notice 01:20 notice.")
     assert "counters-runs-2026-12-16.jsonl" in asked[0][-1]
     clean = [hour | {"quieted": 0}, {"t_ms": t, "net": "mainnet", "ok": True}]
     assert D.spotting([dt.date(2026, 12, 16)], lambda cmd, **kw: Got("\n".join(json.dumps(r) for r in clean)),
-                      config=tmp_path, now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc)) == ""
+                      config=D.SSH_CONFIG, now=dt.datetime(2026, 12, 16, 2, 30, tzinfo=dt.timezone.utc)) == ""
 
 
 # -- The monthly review (epic value measure, S1: VM-REQ-42, VM-REQ-43, technical design AD-28) -----------------------
@@ -483,3 +483,15 @@ def test_a_month_end_evaluated_without_a_result_and_a_new_logic_with_equal_figur
     machine.records[A2E] = relogic
     out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(days=1))
     assert "0x2e50" not in out
+
+
+def test_spotting_s_mainnet_read_is_judged_by_the_mainnet_guard_first(tmp_path):
+    """Adversarial review of #1750: a session hook is no tool call, so the Mainnet guard judges the spotting read itself,
+    as the month ends' read; a read it would ask Vincent for is never run."""
+    import datetime as dt
+    ran, seen = [], []
+    config = tmp_path / "ssh_config"
+    config.write_text("")
+    said = D.spotting([dt.date(2026, 12, 17)], ssh=lambda *a, **k: ran.append(a), config=config,
+                      judge=lambda command: seen.append(command) or "a secret read")
+    assert ran == [] and "mnew" in seen[0] and "the Mainnet guard asks: a secret read" in said
