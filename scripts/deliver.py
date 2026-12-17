@@ -586,6 +586,51 @@ def served_on_machine():
     return got if SHA.match(got) else None
 
 
+#: MAINNET OPEN AND UP, READ IN ONE COMMAND (incident of 2026-12-17, 13:17 UTC: the swap left the three services at
+#: their start limit and trading closed, and `--resume` said « never installed; nothing to undo »): the switch's
+#: presence (never its content) and each service's state
+LEFT_UNITS = ("approval", "strategy-editor", "dashboard", "signer")
+OPEN_READ = (f'ssh -F {SSH} mnew "test -e /etc/openinterests-mainnet/trading.env && echo open || echo closed; '
+             f'systemctl is-active {" ".join(f"openinterests-mainnet-{u}.service" for u in LEFT_UNITS)} || true"')
+
+
+def machine_left() -> str:
+    """'' when Mainnet is read open with each service active; else what is wrong, in words. Unread is never '' (Held
+    stops)."""
+    try:
+        lines = mainnet(OPEN_READ).split()
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        if isinstance(exc, Held):
+            raise
+        return f"Mainnet unread ({exc})"
+    if len(lines) != 1 + len(LEFT_UNITS):
+        return f"Mainnet read, its answer not understood ({' '.join(lines)[:200]})"
+    wrong = [] if lines[0] == "open" else ["trading closed (no trading.env)"]
+    wrong += [f"openinterests-mainnet-{u}.service {st}" for u, st in zip(LEFT_UNITS, lines[1:]) if st != "active"]
+    return "; ".join(wrong)
+
+
+LEFT_CLOSED_NAME = "LEFT_CLOSED.json"
+
+
+def left_closed(sha: str, previous: str) -> bool:
+    """MAINNET READ CLOSED OR A SERVICE DOWN AFTER A SWAP: said loudly and written to LEFT_CLOSED.json, which the session
+    start says until a `--resume` reads Mainnet open and up (then removed). The delivery itself is never held for it:
+    trading closed by Vincent's own decision must not stop every merge (review of the delta, 2026-12-17). True when so."""
+    left = machine_left()
+    marker = LOGS / LEFT_CLOSED_NAME
+    if not left:
+        marker.unlink(missing_ok=True)
+        return False
+    marker.write_text(json.dumps({"sha": sha, "previous": previous, "why": left, "at": now()}, indent=2,
+                                 sort_keys=True) + "\n")
+    print(f"deliver: MAINNET LEFT CLOSED OR A SERVICE DOWN, read at the delivery of {sha[:8]} ({str(previous)[:8]} "
+          f"before): {left}. Read it (`mainnet-env.sh inspect`). Unless Vincent closed trading himself, say it to him: "
+          "restarting the services or putting the switch back is his click. `python3 scripts/deliver.py --resume` "
+          "reads it again")
+    return True
+
+
 def mainnet(command: str, timeout: int = 300) -> str:
     """ONE MAINNET COMMAND, JUDGED FIRST BY THE GUARD IN THIS PROCESS (`mainnet_guard.reason`, the Bash hook's own
     classifier): a command it would ask Vincent for is never run (`Held`); any other runs, visibly, and a failure stops
@@ -676,6 +721,8 @@ def rollback(previous: str, sha: str, log: dict, save) -> None:
             set_pending(state="rollback_failed", why=str(exc)[-300:], at=now())
             raise
         print(f"deliver: {previous[:8]} is already served on Mainnet: the rollback was done")
+        #: SERVED, BUT ITS REOPEN MAY HAVE FAILED (adversarial review of the delta, 2026-12-17): Mainnet read, said
+        left_closed(previous, sha)
     log.pop("served", None)
     log.pop("proof_due", None)
     log["rolled_back"] = now()
@@ -962,6 +1009,13 @@ def resume() -> int:
     stops, still pending —; one served has its proof marked due at the daily run, and is released. NO DELIVERY PENDING
     (the daily proof, 2026-12-17): the fast releases awaiting their proof are read against the full proofs (`settle`),
     proven, kept, or the last proven release put back."""
+    #: MAINNET READ CLOSED OR A SERVICE DOWN EARLIER: read again first, said again or let go (2026-12-17)
+    try:
+        was = json.loads((LOGS / LEFT_CLOSED_NAME).read_text())
+    except (OSError, ValueError):
+        was = None
+    if isinstance(was, dict):
+        left_closed(str(was.get("sha")), str(was.get("previous")))
     held = pending()
     if held is None:
         #: NO DELIVERY UNDER WAY: THE FAST RELEASES AWAITING THEIR PROOF READ AGAINST THE DAILY RUN (2026-12-17)
@@ -986,10 +1040,12 @@ def resume() -> int:
         rollback(previous, sha, log, save)
         return 1
     if lane == "capital":
+        left = left_closed(sha, previous)
         release_pending()
-        print(f"deliver: a capital delivery has nothing to undo; {'served' if log.get('served') else 'not read served'}"
-              f" — read Mainnet (`mainnet-env.sh inspect`) and deliver again if it is not served")
-        return 0
+        print(f"deliver: a capital delivery, {'served' if log.get('served') else 'not read served'}: "
+              + ("Mainnet left closed or a service down (above)" if left else "no rollback on this lane")
+              + " — read Mainnet (`mainnet-env.sh inspect`) and deliver again if it is not served")
+        return 1 if left else 0
     if not log.get("install_started"):
         release_pending()
         print(f"deliver: {sha[:8]} was never swapped: nothing to undo; deliver it again")
@@ -1000,8 +1056,10 @@ def resume() -> int:
         if on == previous:
             log["install_refused"] = now()
             save()
+            left = left_closed(sha, previous)
             release_pending()
-            print(f"deliver: Mainnet serves {previous[:8]}: {sha[:8]} was never installed; nothing to undo")
+            print(f"deliver: Mainnet serves {previous[:8]}: {sha[:8]} was never installed; "
+                  + ("Mainnet left closed or a service down (above)" if left else "nothing to undo"))
             return 1
         if on != sha:
             print(f"deliver: Mainnet serves {on[:8] if on else 'a release not read'}, neither {sha[:8]} nor "
@@ -1010,6 +1068,10 @@ def resume() -> int:
         mark_served(sha, log, save)
         set_pending(state="proving")
         print(f"deliver: Mainnet serves {sha[:8]}: its proof now")
+        #: SERVED, BUT THE SWAP MAY HAVE STOPPED BEFORE OR DURING ITS REOPEN (review of the delta, 2026-12-17)
+        if left_closed(sha, previous):
+            after_install(sha, previous, log, save)
+            return 1
     return after_install(sha, previous, log, save)
 
 

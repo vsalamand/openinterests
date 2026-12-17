@@ -176,6 +176,8 @@ RestrictAddressFamilies=AF_UNIX
 InaccessiblePaths={" ".join(f"-{p}" for p in (*TESTNET_PATHS, DATA))}
 Environment=PYTHONDONTWRITEBYTECODE=1
 TimeoutStartSec=30
+# STOPPED BY A SWAP (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 MemoryMax=60M
 Nice=10
 """

@@ -46,6 +46,16 @@ if [ -n "$ROLLBACK" ]; then
     || { echo "STOP: the mark of the rollback of ${OLD:0:8} was not written — nothing done"; exit 1; }
 fi
 
+#: 11 (incident of 2026-12-17, 13:17 UTC). EACH START THE SWAP MAKES IS ITS OWN GESTURE, NEVER REFUSED FOR THE COUNT:
+#: systemd counts every start of a unit, a manual restart included, against its StartLimitBurst= (the approval
+#: service's is 3 in 600 s) and refuses the one past it, the unit then failed (`start-limit-hit`); a swap starts the
+#: permanent services three times (close, switch, reopen), so two deliveries minutes apart left trading closed and the
+#: site down. `reset-failed` sets the count back to zero — « use this command to make it startable again »
+#: (https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#reset-failed%20%5BPATTERN%E2%80%A6%5D) —
+#: before each of the swap's own starts; the limit still stops a unit that crashes in a loop on its own, and a release
+#: whose service does not stay up is still caught by `answers` and the switch's steady check
+fresh() { systemctl reset-failed "${PERM[@]}" "$SIGNER" 2>/dev/null || true; }
+
 answers() {  # answers <seconds>: EACH permanent unit active and the app answering
   local i u ok
   for ((i = 0; i < $1; i += PAUSE)); do
@@ -93,9 +103,9 @@ PY
   chown root:root "$METC/go.json.next" && chmod 0644 "$METC/go.json.next" && mv "$METC/go.json.next" "$METC/go.json" || return 4
   # 1 (third pass). FROM THE SWITCH PUT BACK ON, A STEP THAT FAILS CLOSES AGAIN: never left neither closed nor open
   if ! { install -o root -g root -m 0600 "$METC/trading.$TS.env" "$METC/trading.env" \
-         && cmp -s "$METC/trading.env" "$METC/trading.$TS.env" && systemctl restart "${PERM[@]}" \
+         && cmp -s "$METC/trading.env" "$METC/trading.$TS.env" && fresh && systemctl restart "${PERM[@]}" \
          && systemctl start "$SIGNER" && answers 120 && systemctl is-active --quiet "$SIGNER"; }; then
-    rm -f "$METC/trading.env"; systemctl stop "$SIGNER"; systemctl restart "${PERM[@]}"
+    rm -f "$METC/trading.env"; systemctl stop "$SIGNER"; fresh; systemctl restart "${PERM[@]}"
     echo "$(date -u +%T) a step of the reopen failed — trading closed again"
     return 4
   fi
@@ -105,6 +115,7 @@ PY
 echo "$(date -u +%T) == close trading"
 rm -f "$METC/trading.env"
 systemctl stop "$SIGNER"
+fresh
 systemctl restart "${PERM[@]}"
 if ! answers 120; then
   echo "$(date -u +%T) the units do not answer after closing — reopening on ${OLD:0:8}"

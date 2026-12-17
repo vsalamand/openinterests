@@ -14,4 +14,6 @@ Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/markets_facts.py
 # THE PASS STARTS NO MARKET AFTER 54 MINUTES (scripts/machine/markets_facts.py, DEADLINE_S): this limit leaves it five
 TimeoutStartSec=3540
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 MemoryMax=300M

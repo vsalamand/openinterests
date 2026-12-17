@@ -21,7 +21,8 @@ ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machi
 # AN ALERT PAST ITS CLOSE'S 15 MINUTES IS DROPPED: the run ends by :15 whatever happens
 TimeoutStartSec=630
 # A RUN STOPPED BY SYSTEMD (a swap's step that stops the passes in flight) WRITES ITS LINE AND EXITS 143: a stop, never a
-# failure that would alert and leave the unit failed until its next run
-SuccessExitStatus=143
+# failure that would alert and leave the unit failed until its next run; SIGTERM, a stop before its handler is set
+# (2026-12-17, every job of deploy/: tests/test_unit_failure_alerts.py)
+SuccessExitStatus=143 SIGTERM
 Nice=5
 MemoryMax=300M

@@ -19,5 +19,7 @@ ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-noti
 # THE CARDS' PICTURES (Vincent, 2026-10-15), as after the engine's pass
 ExecStartPost=/bin/systemctl start --no-block openinterests-momentum-charts.service
 TimeoutStartSec=1500
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 Nice=10
 MemoryMax=300M
