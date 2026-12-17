@@ -3204,9 +3204,7 @@ class Desk:
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Positions": 1 if position else 0,
                            "History": len(history)},
                 #: THE ACCOUNT'S WATCHLIST, FOR THE STAR (framing 90, lot 2): read with the view, no request of its own
-                "watchlist": _watchlist(root),
-                #: ITS TRADES ON THIS MARKET, FIRST OF MARKET DATA (history report S3, HR-REQ-95)
-                "mine": self.history_tile(coin)}
+                "watchlist": _watchlist(root)}
 
     def set_history_name(self, body) -> tuple:
         """A PROFILE NAMED FROM ITS FILTERED TRADE JOURNAL (history report S3, HR-REQ-59 to HR-REQ-62): `{key: its

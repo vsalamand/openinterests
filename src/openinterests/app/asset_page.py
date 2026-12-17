@@ -1516,8 +1516,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: the asset, its period Markets' timeframe — an idea's unit when opened from one
     left = market_data.column(coin, f, period=period or (cfg.get("scope") or {}).get("tf") or "24h", pair=cvd_pair,
                               books=books, series=series_url, updated_ms=(capture or {}).get("t_ms"))
-    #: « YOUR <COIN> TRADES » FIRST OF MARKET DATA FROM THE FIRST BYTES (history report S3, HR-REQ-95), where `apply()`
-    #: keeps it: Market data never moves down once the view answers
+    #: « YOUR <COIN> TRADES » FIRST OF MARKET DATA FROM THE FIRST BYTES (history report S3, HR-REQ-95): drawn by the
+    #: account's page render only — a trade closed meanwhile shows at the next load; the view, its script and the
+    #: validated references unchanged, Market data never moving down once the view answers
     if mine:
         left = left.replace('<div class="mdseg"', mine + '<div class="mdseg"', 1)
     #: NO DATE AND TREND LINE OVER THE UNITS (Vincent, 2026-12-06: « retirer ligne date/tendance au-dessus des
@@ -1654,11 +1655,6 @@ function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(
   //: THE TITLE'S WORD WITH THE BLOCK IT SAYS (scene S-A rehearsal, 2026-11-19: « Pending » left beside the name after
   //: « Cancel order », « Long » after « Close position »): each view drawn draws it — none when it says none
   if(j.pill!==undefined)pill(j.pill);
-  //: « YOUR <COIN> TRADES » FIRST OF MARKET DATA (history report S3, HR-REQ-95): the account's view draws it, none
-  //: without a closed trade on the market
-  if(j.mine!==undefined){var mo=document.querySelector('.mdin .mdc[data-t="mine"]');
-    if(mo&&j.mine)mo.outerHTML=j.mine;else if(mo)mo.remove();
-    else if(j.mine){var sg=document.querySelector(".mdin .mdseg");if(sg)sg.insertAdjacentHTML("beforebegin",j.mine);}}
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
