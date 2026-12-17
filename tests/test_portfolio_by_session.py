@@ -229,6 +229,22 @@ def test_a_session_s_free_to_trade_is_the_one_its_mode_states(root, mode, spot, 
     assert status == 200 and free in text and "$0.00 free" not in text
 
 
+def test_the_session_s_portfolio_and_journal_draw_its_own_history_record_a_fresh_account_s_loading(root):
+    """History report S3: the served path (`account_page` → `portfolio_page.scope`) draws « Your trades » and the
+    journal's filters from B's own record; an account with no record yet, its pass started by the view, loading."""
+    from openinterests.account import history as AH, insights as I
+    from tests.test_your_trades import karim, record
+    with af.account(B):
+        AH._keep(AH.folder(root, "testnet") / I.FILE, record(karim()))
+    status, text = _page(root, "portfolio", B, Trading(Exchange()))
+    assert status == 200 and 'id="iyou"' in text and "All trades" in text and "oi-sk" not in text.split('id="iyou"')[1]
+    status, text = _page(root, "journal", B, Trading(Exchange()))
+    assert status == 200 and 'id="oiyf"' in text
+    fresh = "0x" + "c9" * 20
+    status, text = _page(root, "portfolio", fresh, Trading(Exchange()))
+    assert status == 200 and 'id="iyou"' in text and "oi-sk" in text.split('id="iyou"')[1] and "All trades" in text
+
+
 @pytest.mark.parametrize("which", ("portfolio", "journal"))
 def test_each_account_view_starts_the_history_insights_pass_once_with_its_own_root(root, which):
     """Epic history report, S1: the account's view starts its history pass (`Trading.insights_soon`), its account's and

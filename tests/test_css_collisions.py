@@ -17,7 +17,7 @@ import re
 #: THE COMMON SHEET, in its order (`ui.assets`): every page loads it
 BUNDLE = (("app.ui", "CSS"), ("app.market_page", "CSS"), ("app.columns", "CSS"),
           ("app.columns", "POP_CSS"), ("app.markets_filters", "CSS"),
-          ("app.asset_page", "CSS"))
+          ("app.asset_page", "CSS"), ("app.your_trades", "CSS"))
 #: A PAGE MODULE'S OWN SHEET, added to the common one on its pages
 #: (`web.CSS` is the former plan page's, served by the paper dashboard's own shell: never with the common sheet)
 PAGE_SHEETS = (("app.profile_page", "CSS"), ("app.trade_view", "CSS"),

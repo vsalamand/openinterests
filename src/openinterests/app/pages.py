@@ -1007,7 +1007,8 @@ def account_page(root, which: str, *, address, now_ms: int, trading=None, trade:
     if address == pf.history_owner(root):
         numbers = pf.kept_numbers(root) + numbers
     with ui.account(address, lambda: profile.risk_steps(root)), \
-            pf.scope(root, address, now_ms=now_ms, read=read, state=pf.entries_state(trading, address)):
+            pf.scope(root, address, now_ms=now_ms, read=read, state=pf.entries_state(trading, address),
+                     history=trading is not None, net=net):
         #: ON EACH BUILDER'S DEX THE ACCOUNT TRADES HERE TOO (lot H3): its positions and orders there read, never loading
         from openinterests.orders import state
         book = trades.book(root, address, dexes=state.State(root, address, net).dexes(), now_ms=now_ms,
