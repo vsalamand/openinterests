@@ -77,6 +77,18 @@ def effective(history, day_ms: int, until_ms: "int | None" = None) -> dict:
     return out
 
 
+def first_set(history, now_ms: int) -> int:
+    """WHEN THE LIMITS NOW IN FORCE BEGAN TO HOLD: the time of the last change, up to `now_ms`, that set a limit while
+    none was in force; 0 when none did."""
+    out = 0
+    for e in _entries(history):
+        if e["at_ms"] > now_ms:
+            break
+        if not effective(history, e["at_ms"], e["at_ms"] - 1) and effective(history, e["at_ms"], e["at_ms"]):
+            out = e["at_ms"]
+    return out
+
+
 def latest(history) -> dict:
     """The limits as last set: what applies from the next 00:00 (`{key: value or None}`)."""
     entries = _entries(history)
@@ -93,17 +105,20 @@ def waiting(history, now_ms: int) -> dict:
 
 def capital_entries(doc: dict) -> list:
     """The trading capital's dated history, the capital typed before it read as one entry at its date."""
-    got = [e for e in doc.get("allocated_history") or [] if isinstance(e, dict) and isinstance(e.get("at_ms"), int)]
-    if got:
-        return sorted(got, key=lambda e: e["at_ms"])
+    got = sorted((e for e in doc.get("allocated_history") or []
+                  if isinstance(e, dict) and isinstance(e.get("at_ms"), int)), key=lambda e: e["at_ms"])
     usd, at = doc.get("allocated_usd"), doc.get("allocated_at") or doc.get("set_at")
     if usd is None:
-        return []
+        return got
     try:
         at_ms = int(datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp() * 1000) if at else 0
     except ValueError:
         at_ms = 0
-    return [{"at_ms": at_ms, "usd": str(usd)}]
+    #: THE CAPITAL IN FORCE IS `allocated_usd`: one typed by a writer that kept no history (a release before this one,
+    #: served again by a rollback; adversarial review of S3, finding 1) is its last entry, at its own date
+    if got and _money(got[-1].get("usd")) == _money(usd) and got[-1]["at_ms"] >= at_ms:
+        return got
+    return got + [{"at_ms": max([at_ms] + [e["at_ms"] for e in got]), "usd": str(usd)}]
 
 
 def capital_of_day(entries: list, day_ms: int, until_ms: "int | None" = None) -> "D | None":
@@ -133,7 +148,8 @@ def _money(raw) -> "D | None":
 def profile_doc(account_dir) -> dict:
     """The account's `profile.json` read from its folder (an unreadable one is empty: no limit, never a default)."""
     try:
-        doc = json.loads((Path(account_dir) / "profile.json").read_text())
+        from openinterests.account.profile import PROFILE
+        doc = json.loads((Path(account_dir) / PROFILE).read_text())
     except (OSError, ValueError):
         return {}
     return doc if isinstance(doc, dict) else {}

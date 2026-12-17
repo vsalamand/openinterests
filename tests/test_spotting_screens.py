@@ -96,6 +96,16 @@ def test_another_account_sees_no_limits_nor_banner(tmp_path, monkeypatch):
     assert "No alerts until 00:00 UTC" in lv.for_page(tmp_path, ADDR, DAY + 12 * H)
 
 
+def test_the_edit_sheet_s_script_runs_under_the_pages_policy():
+    """Its inline script is one of ours (`page_scripts`): Risk's served policy lets it run, by its hash."""
+    from openinterests.app import policy
+    [body] = policy._SCRIPT.findall(lv.JS)
+    with af.account(ADDR):
+        page = pp.risk_page(**FIG, limits={"view": {"state": "active", "limits": {}, "capital": None, "waiting": {},
+                                                    "reached": None, "last": None, "since": None, "history": []}})
+    assert policy._sha(body) in policy.scripts(page)
+
+
 def test_the_asset_page_draws_the_view_s_banner_and_the_home_has_none():
     from pathlib import Path
 

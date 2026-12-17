@@ -72,8 +72,10 @@ def notice(account_dir, chat: int, *, now_ms: int, token: str, call=sd.call, sle
         return None
     if done:
         last = done[-1]
-        #: REFUSED (a code, or a 429 the retry could not fit), SENT AGAIN; UNCERTAIN OR CUT DURING ITS CALL, NEVER
-        if not (last["fate"] == sd.REFUSED or (last["fate"] == sd.DROPPED and last.get("reason") == sd.TELEGRAM)):
+        #: REFUSED (a code, a 429 the retry could not fit, or its call never left: late after a 429's wait —
+        #: adversarial review of S3, finding 4), SENT AGAIN; UNCERTAIN OR CUT DURING ITS CALL, NEVER
+        if not (last["fate"] == sd.REFUSED
+                or (last["fate"] == sd.DROPPED and last.get("reason") in (sd.TELEGRAM, sd.LATE))):
             return None
     clock = now or (lambda: int(time.time() * 1000))
     reason = reached["reached"]

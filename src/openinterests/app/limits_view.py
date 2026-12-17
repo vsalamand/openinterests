@@ -136,7 +136,7 @@ def phone(v: dict, latest_capital=None) -> str:
     out = ""
     for key, label, tip, big, bar, line, reached, rows in figures(v, latest_capital):
         body = (f'<div class="pset rk"><span>{ui.h(label)}{ui.info(tip)}</span>'
-                f'<button type="button" class="rkedp"{_edit_data(key, v)}><b>{ui.h(big)}</b><i>›</i></button></div>')
+                f'<a href="{RISK}" role="button"{_edit_data(key, v)}><b>{ui.h(big)}</b><i>›</i></a></div>')
         if line:
             body += f'<div class="pset dlt">{_bar(bar)}{_line(line, reached)}</div>'
         body += "".join(f'<div class="pset"><span>{ui.h(k)}</span><b>{ui.h(x)}</b></div>' for k, x in rows)
@@ -209,8 +209,6 @@ RISK_CSS = """<style>
 .dlln{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:var(--oi-fs-md);color:var(--oi-text)}
 .rkdl .dlln{padding:0 0 4px}.dlln .amb{white-space:nowrap}
 button.rked{background:none;font:inherit;cursor:pointer}
-.rkdlp .rkedp{display:flex;align-items:center;gap:6px;border:0;background:none;padding:0;color:var(--oi-text);font:inherit;cursor:pointer}
-.rkdlp .rkedp i{font-style:normal;color:var(--oi-sub)}
 .psheet .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}
 .psheet .pbox{position:fixed;z-index:51;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;max-width:calc(100vw - 32px);
  padding:18px;border-radius:16px;background:var(--oi-raise);border:1px solid var(--oi-line2)}
@@ -244,7 +242,9 @@ function open(b){close();var k=b.dataset.limit,t=T[k];if(!t)return;
     .catch(function(){say.textContent="Not saved";});}
   M.addEventListener("click",function(e){if(e.target.closest(".pno"))return send(null);
     if(e.target.classList.contains("scrim"))return close();
-    if(e.target.closest(".pgo")){var v=i.value.replace(/[%\s,]/g,"");if(v)send(v);}});
+    //: THE NUMBER AS TYPED, READ BY THE SITE'S ONE RULE (`typed.PLAIN_JS`): « 1,5 » is 1.5, never 15
+    if(e.target.closest(".pgo")){var r=i.value.replace(/[%\s]/g,""),p=(window.oiPlain||String)(r),v=p===null?r:p;
+      if(v)send(v);}});
   i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();if(e.key==="Escape")close();});}
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-limit]");if(b){e.preventDefault();open(b);}});
 })();</script>"""

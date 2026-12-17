@@ -221,7 +221,10 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
             #: each message judged on the day's reads — quiet or held, never sent
             gate = None
             if folder is not None and qt.watched(folder, x.now()):
-                if x.counters is not None:
+                #: A READ ONLY FOR A CLOSE WITH A LINE STILL TO SEND (review of S3, finding 4): the closes of the last
+                #: 24 hours already decided ask nothing of Hyperliquid
+                due = any(not store.fates(folder, y["event"]["id"], c) for y in lines)
+                if x.counters is not None and due:
                     with ct.reading(folder):
                         x.counters(address, folder)
                 gate = (lambda f=folder: qt.gate(f, x.now()))

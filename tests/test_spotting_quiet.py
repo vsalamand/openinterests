@@ -100,6 +100,18 @@ def test_a_refused_notice_is_sent_at_the_next_run_an_uncertain_one_never(tmp_pat
     tg2 = Telegram(sd.Uncertain("timeout"))
     assert _notice(folder2, tg2, at)["reason"] == sd.UNCERTAIN
     assert _notice(folder2, tg2, at + 5 * MIN) is None and len(tg2.calls) == 1
+    #: A 429 WHOSE WAIT LEAVES NO ROOM: its call never left, the notice is sent at the next run (adversarial review,
+    #: finding 4)
+    third = tmp_path / "third"
+    third.mkdir()
+    folder3 = _account(third)
+    _read(folder3, Info(**LOSING), at)
+    clock = {"t": at}
+    tg3 = Telegram(sd.Refused(429, "Too Many Requests", retry_after=50))
+    got = qt.notice(folder3, CHAT, now_ms=at, token=TOKEN, call=tg3,
+                    sleep=lambda s: clock.update(t=clock["t"] + int(s * 1000)), now=lambda: clock["t"])
+    assert (got["fate"], got["reason"]) == (sd.DROPPED, sd.LATE)
+    assert _notice(folder3, tg3, at + 5 * MIN)["fate"] == qt.NOTICE and len(tg3.calls) == 2
 
 
 def test_counters_unread_for_15_minutes_hold_the_alerts_without_a_word(tmp_path):
@@ -179,6 +191,10 @@ def test_the_hourly_run_reads_the_counters_before_its_message_and_is_quieted(tmp
     [e] = store.events_at(tmp_path, tr.CLOSE)
     assert [(x_["fate"], x_["reason"]) for x_ in store.fates(folder, e["id"], tr.CLOSE)] == [
         (qt.QUIETED, "quiet_trades")]
+    #: A RERUN: THE CLOSE DECIDED, NO READ ASKED (review of S3, finding 4)
+    x2, tg2, _ = tr._inputs(tmp_path, at=tr.CLOSE + 7 * MIN, counters=counters)
+    tr.sr.run(tmp_path, x2, net="mainnet", base=tr.BASE)
+    assert reads == [tr.OP] and tg2.calls == []
 
 
 def test_the_hourly_run_without_a_limit_reads_no_counters(tmp_path):

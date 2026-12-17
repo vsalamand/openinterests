@@ -41,7 +41,8 @@ def funding(coin, usdc, t):
 #: fees and its funding; a spot buy; an `xyz` position opened today
 FILLS = [fill("AVAX", "B", "10", "40", DAY + 2 * H, fee="0.2"),
          fill("xyz:XYZ100", "B", "1", "25000", DAY + 3 * H, fee="0"),
-         fill("AVAX", "A", "10", "28.2", DAY + 5 * H, "10", fee="0.15", builder="0.05"),
+         #: ITS FEE THE TOTAL, ITS BUILDER FEE INCLUDED (Hyperliquid's info docs): 0.20, never 0.25
+         fill("AVAX", "A", "10", "28.2", DAY + 5 * H, "10", fee="0.2", builder="0.05"),
          fill("@107", "B", "100", "1.5", DAY + 6 * H, fee="0.1")]
 POSITIONS = {"BTC": (D("0.1"), D("99050")), "xyz:XYZ100": (D("1"), D("25010"))}
 FUNDING = [funding("AVAX", "-1.6", DAY + 4 * H), funding("BTC", "0", DAY + 4 * H),
@@ -91,10 +92,12 @@ class Info:
             "": {"assetPositions": [{"position": {"coin": "BTC", "szi": "0.1", "positionValue": "9905"}}],
                  "marginSummary": {"accountValue": "9969.50"}, "withdrawable": "8789.50"},
             "xyz": {"assetPositions": [], "marginSummary": {"accountValue": "0"}}}
-        self.fills, self.funding, self.broken = list(fills), list(funding), set(broken)
+        self.fills, self.funding, self.broken, self.listed = list(fills), list(funding), set(broken), set()
 
     def __call__(self, body, weight):
         self.calls.append((body["type"], body.get("dex"), weight))
+        if body["type"] == "perpDexs":
+            return [None] + [{"name": d} for d in sorted(set(self.dexes) | self.broken | self.listed) if d]
         if body["type"] == "clearinghouseState":
             if body["dex"] in self.broken:
                 raise OSError("dex unreachable")
@@ -220,3 +223,74 @@ def test_each_change_is_appended_dated_and_a_daily_loss_limit_refused_without_ca
         profile.write_limit(tmp_path, "trades", "2.5", at_ms=DAY + 5 * H)
     with af.account(ADDR), pytest.raises(ValueError):
         profile.write_limit(tmp_path, "day_loss", "101", at_ms=DAY + 5 * H)
+
+
+# -- the adversarial review of S3 -----------------------------------------------------------------------------------
+
+def test_a_capital_typed_by_a_release_without_history_is_the_one_in_force():
+    """Finding 1: S2 wrote 10,000 in its history, S1 (served again by a rollback) wrote 2,000 alone; 2,000 holds,
+    lowered at once."""
+    doc = {"allocated_usd": "2000", "allocated_at": "2026-12-17T10:00:00Z",
+           "allocated_history": [{"at_ms": DAY - 30 * H, "usd": "10000"}]}
+    assert lm.capital_of_day(lm.capital_entries(doc), DAY + 11 * H, DAY + 11 * H) == D("2000")
+    same = dict(doc, allocated_usd="10000", allocated_at="2026-12-15T18:00:00Z")
+    assert lm.capital_entries(same) == [{"at_ms": DAY - 30 * H, "usd": "10000"}]
+
+
+def test_a_position_on_a_dex_no_fill_names_is_read_never_flat(tmp_path):
+    """Finding 2: held since yesterday on a dex today's fills never name; every listed dex is read."""
+    folder = _account(tmp_path)
+    info = Info()
+    info.dexes["km"] = {"assetPositions": [{"position": {"coin": "km:US500", "szi": "1", "positionValue": "5900"}}],
+                        "marginSummary": {"accountValue": "5900"}}
+    line = ct.read(folder, ADDR, now_ms=DAY + H, info=info,
+                   mark_00=lambda c, s: {"BTC": D("100000"), "km:US500": D("6000")}[c])
+    assert line["ok"] and line["day_pnl_usd"] == "-195.00"                  # BTC −95, US500 −100
+    info.broken.add("km")
+    assert ct.read(folder, ADDR, now_ms=DAY + H + 5 * MIN, info=info, mark_00=lambda c, s: D(1))["ok"] is False
+
+
+def test_changing_a_limit_already_set_never_lifts_a_hold(tmp_path):
+    """Finding 3: reads failing for an hour, held; the limit lowered: still held, since when it was."""
+    folder = _account(tmp_path)
+    ct.read(folder, ADDR, now_ms=DAY + 13 * H, info=Info(dexes={"": {"assetPositions": [],
+            "marginSummary": {"accountValue": "10000"}}}), mark_00=lambda c, s: None)
+    doc = json.loads((folder / "profile.json").read_text())
+    doc["spotting"]["limits"].append({"at_ms": DAY + 14 * H + 55 * MIN, "day_loss_pct": "1", "trades_per_day": 3})
+    (folder / "profile.json").write_text(json.dumps(doc))
+    v = ct.view(folder, DAY + 15 * H + 4 * MIN)
+    assert v["state"] == ct.HELD and v["since"] == DAY + 13 * H + 15 * MIN
+    #: A FIRST LIMIT, WHERE NONE WAS: waits for the job's first read
+    fresh = _account(tmp_path / "b", limits=({"at_ms": DAY + 14 * H, "day_loss_pct": "2", "trades_per_day": None},))
+    assert ct.state(fresh, DAY + 14 * H + 10 * MIN) == ct.ACTIVE
+    assert ct.state(fresh, DAY + 14 * H + 16 * MIN) == ct.HELD
+
+
+def test_a_fill_landing_during_the_read_fails_it_never_a_phantom_loss(tmp_path):
+    """Review of S3, finding 1: flat at 00:00, 1 BTC bought between the positions' read and the fills'; never sized
+    from 00:00 at the 23:00 close — the read fails, the next one counts it."""
+    folder = _account(tmp_path)
+    flat = {"assetPositions": [], "marginSummary": {"accountValue": "10000"}}
+    long1 = {"assetPositions": [{"position": {"coin": "BTC", "szi": "1", "positionValue": "99700"}}],
+             "marginSummary": {"accountValue": "10000"}}
+    info = Info(dexes={"": flat})
+    real = info.__call__
+
+    def racing(body, weight):
+        if body["type"] == "userFillsByTime":
+            info.dexes[""] = long1
+            info.fills.append(fill("BTC", "B", "1", "99700", DAY + 2 * H))
+        return real(body, weight)
+    line = ct.read(folder, ADDR, now_ms=DAY + 2 * H, info=racing, mark_00=lambda c, s: D("100000"))
+    assert line["ok"] is False and "moved" in line["why"] and line["reached"] is None
+    again = ct.read(folder, ADDR, now_ms=DAY + 2 * H + 5 * MIN, info=info, mark_00=lambda c, s: D("100000"))
+    assert again["ok"] and again["day_pnl_usd"] == "0.00" and again["trades"] == 1
+
+
+def test_an_auto_deleveraging_fill_is_a_perp_fill():
+    """Finding 5: its direction says neither Long nor Short; its coin is a perp's."""
+    adl = fill("BTC", "A", "0.05", "99000", DAY + H, "0.1", d="Auto-Deleveraging")
+    assert ct.is_perp(adl) and not ct.is_perp(fill("@107", "B", "1", "1", DAY)) and not ct.is_perp(
+        fill("PURR/USDC", "B", "1", "1", DAY))
+    got = ct.day_pnl([adl], {"BTC": (D("0.05"), D("99000"))}, {"BTC": D("100000")}, [], day_ms=DAY + 2 * H)
+    assert got["pnl"] == D("-100")

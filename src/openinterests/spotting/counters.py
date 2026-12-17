@@ -48,9 +48,11 @@ def _d(x) -> D:
 
 
 def is_perp(fill: dict) -> bool:
-    """A perp fill, as the Trade journal tells them (`history_figures._perps`): its direction says Long or Short."""
-    from openinterests.app.history_figures import _perps
-    return _perps(fill)
+    """A PERP FILL, BY ITS COIN (Hyperliquid's naming): a spot pair is « @<index> » or « BASE/QUOTE », any other coin a
+    perp — an auto-deleveraging or a settlement fill counted too, whatever its direction says (adversarial review of
+    S3, finding 5)."""
+    coin = str(fill.get("coin") or "")
+    return bool(coin) and not coin.startswith("@") and "/" not in coin
 
 
 def dex_of(coin: str) -> str:
@@ -120,7 +122,9 @@ def day_pnl(fills, positions: dict, marks_00: dict, funding, *, day_ms: int) -> 
         if pos != 0 and size_now != 0:
             opened += pos * (_d(mark_now) - basis)
         for f in rows:
-            fees += _d(f.get("fee") or 0) + _d(f.get("builderFee") or 0)
+            #: `fee` IS THE TOTAL, ITS `builderFee` INCLUDED (Hyperliquid's info docs; review of S3, finding 2), as the
+            #: Trade journal counts it
+            fees += _d(f.get("fee") or 0)
     paid = sum((_d((x.get("delta") or {}).get("usdc") or 0) for x in funding or []
                 if int(x.get("time") or 0) >= start), D(0))
     pnl = total - fees + paid
@@ -200,10 +204,11 @@ def view(account_dir, now_ms: int) -> dict:
         return dict(out, state=QUIET)
     if not in_force:
         return dict(out, state=ACTIVE)
-    #: THE 15 MINUTES COUNT FROM THE LAST SUCCESSFUL READ — YESTERDAY'S LAST ONE AT THE DAY'S TURN — OR FROM THE LAST
-    #: CHANGE OF THE LIMITS, WHICHEVER IS LATER: a limit just set waits for the job's first read
+    #: THE 15 MINUTES COUNT FROM THE LAST SUCCESSFUL READ — YESTERDAY'S LAST ONE AT THE DAY'S TURN — OR FROM THE MOMENT
+    #: A LIMIT WAS SET WHERE NONE WAS, WHICHEVER IS LATER: a first limit waits for the job's first read; changing a limit
+    #: already set never lifts a hold (adversarial review of S3, finding 3)
     before = [x for x in lines(account_dir, lm.day_of(lm.day_start(now_ms) - 1)) if x.get("ok")]
-    ref = max([x["t_ms"] for x in ok + before[-1:]] + [e.get("at_ms") or 0 for e in hist[-1:]] + [0])
+    ref = max([x["t_ms"] for x in ok + before[-1:]] + [lm.first_set(hist, now_ms), 0])
     if now_ms - ref >= SERVES_MS:
         return dict(out, state=HELD, since=ref + SERVES_MS)
     return dict(out, state=ACTIVE)
@@ -261,11 +266,18 @@ def read(account_dir, address: str, *, now_ms: int, info, mark_00, kept: "dict |
     kept = _kept(account_dir) if kept is None else kept
     if kept.get("day") != day:
         kept = {"day": day, "dexes": sorted(set(kept.get("dexes") or [])), "fills": [], "funding": [],
-                "funding_ms": None, "sig": None}
+                "funding_ms": None, "sig": None, "listed": None}
     line = {"t_ms": int(now_ms), "ok": False, "day": day,
             "limits_effective": {k: (format(v, "f") if isinstance(v, D) else v) for k, v in in_force.items()}}
     try:
-        dexes = sorted(set(DEXES) | set(kept.get("dexes") or []))
+        #: EVERY PERP DEX THE NETWORK LISTS (`perpDexs`, read once a day; adversarial review of S3, finding 2): a
+        #: position held since yesterday on a dex today's fills never name is read, never taken for flat
+        if not kept.get("listed"):
+            got_dexes = info({"type": "perpDexs"}, PAGE_WEIGHT)
+            if not isinstance(got_dexes, list):
+                raise Unread("dexes unread")
+            kept["listed"] = sorted({str(d["name"]) for d in got_dexes if isinstance(d, dict) and d.get("name")})
+        dexes = sorted(set(DEXES) | set(kept.get("dexes") or []) | set(kept["listed"]))
         positions, values, free = {}, {}, None
 
         def dex(d):
@@ -283,12 +295,15 @@ def read(account_dir, address: str, *, now_ms: int, info, mark_00, kept: "dict |
             dex(d)
         sig = json.dumps([sorted((c, str(s)) for c, (s, _m) in positions.items()), sorted(values.items())])
         fills = list(kept.get("fills") or [])
-        if sig != kept.get("sig") or not kept.get("fills_read"):
+        reread = sig != kept.get("sig") or not kept.get("fills_read")
+        if reread:
             seen = {str(f.get("tid")) for f in fills}
             since = max([int(f["time"]) for f in fills] + [start])
             while True:
+                #: TO THE INSTANT OF THE ASK, NOT OF THE READ'S START (review of S3, finding 1): the positions read
+                #: again after, and compared
                 page = info({"type": "userFillsByTime", "user": address, "startTime": since,
-                             "endTime": int(now_ms)}, PAGE_WEIGHT)
+                             "endTime": int(now_ms) + HOUR_MS}, PAGE_WEIGHT)
                 if not isinstance(page, list):
                     raise Unread("fills unread")
                 new = [f for f in page if str(f.get("tid")) not in seen and int(f["time"]) >= start]
@@ -300,8 +315,19 @@ def read(account_dir, address: str, *, now_ms: int, info, mark_00, kept: "dict |
             kept["fills_read"] = True
         #: A DEX FIRST NAMED BY TODAY'S FILLS: its positions read in this very read, never taken for flat
         found = {dex_of(f["coin"]) for f in fills if is_perp(f)} - set(dexes)
-        for d in sorted(found):
-            dex(d)
+        if reread:
+            #: A FILL BETWEEN THE POSITIONS' READ AND THE FILLS' (review of S3, finding 1): the positions read again
+            #: once the fills are; a size that moved meanwhile fails the read — never a position without its fill
+            first = {c: s for c, (s, _m) in positions.items()}
+            positions.clear()
+            for d in sorted(set(dexes) | found):
+                dex(d)
+            sig = json.dumps([sorted((c, str(s)) for c, (s, _m) in positions.items()), sorted(values.items())])
+            if {c: s for c, (s, _m) in positions.items() if dex_of(c) not in found} != first:
+                raise Unread("a position moved during the read")
+        else:
+            for d in sorted(found):
+                dex(d)
         funding = list(kept.get("funding") or [])
         if kept.get("funding_ms") is None or now_ms - int(kept["funding_ms"]) >= HOUR_MS:
             got = info({"type": "userFunding", "user": address, "startTime": start, "endTime": int(now_ms)},
