@@ -18,8 +18,13 @@ import presentation_check as pc  # noqa: E402
 KEYS = ["besoin", "preuves", "limites"]
 
 
+#: TWO REFERENCES OUTSIDE THE PRODUCT, BY THEIR LINKS (Vincent, 2026-12-17)
+CITED = ' <a href="https://www.tradervue.com/help">Tradervue</a>, <a href="https://edgewonk.com/features">Edgewonk</a>'
+
+
 def _box(keys, text="un fait"):
-    return '<div id="oi-checklist">' + "".join(f'<p data-check="{k}">{text}</p>' for k in keys) + "</div>"
+    return '<div id="oi-checklist">' + "".join(
+        f'<p data-check="{k}">{text}{CITED if k == "preuves" and text.strip() else ""}</p>' for k in keys) + "</div>"
 
 
 def _hook(tmp_path, html, **extra):
@@ -47,9 +52,12 @@ def test_a_decision_page_without_its_box_is_refused_and_given_the_list(tmp_path)
 def test_a_box_missing_a_line_or_leaving_it_empty_is_refused(tmp_path, missing):
     keys = [k for k in KEYS if k != missing]
     assert _hook(tmp_path, "<p>À ratifier</p>" + _box(keys)).returncode == 2
-    empty = _box(KEYS).replace(f'data-check="{missing}">un fait', f'data-check="{missing}"> ')
+    #: THE OTHER LINES FULL, THEIR SOURCES KEPT (review of #1736: the sources removed everywhere made any line fail)
+    full = {k: "un fait" + (CITED if k == "preuves" else "") for k in KEYS}
+    empty = '<div id="oi-checklist">' + "".join(
+        f'<p data-check="{k}">{" " if k == missing else full[k]}</p>' for k in KEYS) + "</div>"
     r = _hook(tmp_path, "<p>À ratifier</p>" + empty)
-    assert r.returncode == 2 and missing in r.stderr
+    assert r.returncode == 2 and "lacks: " + missing + "." in r.stderr
 
 
 def test_a_full_box_passes_and_a_page_asking_nothing_passes(tmp_path):
@@ -85,7 +93,7 @@ def test_any_explicit_request_to_decide_needs_its_box(tmp_path, ask):
 
 def test_the_lines_count_only_inside_the_box(tmp_path):
     """Codex's review: an empty box, its lines elsewhere on the page, passed."""
-    lines = "".join(f'<p data-check="{k}">un fait</p>' for k in KEYS)
+    lines = "".join(f'<p data-check="{k}">un fait{CITED if k == "preuves" else ""}</p>' for k in KEYS)
     assert _hook(tmp_path, '<p>À ratifier</p><div id="oi-checklist"></div>' + lines).returncode == 2
     nested = '<p>À ratifier</p><section id="oi-checklist"><div>' + lines + "</div></section>"
     assert _hook(tmp_path, nested).returncode == 0
@@ -98,3 +106,40 @@ def test_a_page_of_screens_passes_on_its_three_lines(tmp_path):
     assert _hook(tmp_path, shots).returncode == 2
 
 
+
+
+def test_a_decision_rests_on_two_outside_references_by_their_links(tmp_path):
+    """Vincent, 2026-12-17: « vérifier les standards, comparer avec les apps les meilleures du marché […] inscrit, ancré
+    et automatique » — a `preuves` line without two references outside the product, on two sites, is refused."""
+    ask = "<p>Tu valides ces écrans ?</p>"
+    bare = _box(KEYS).replace(CITED, "")
+    r = _hook(tmp_path, ask + bare)
+    assert r.returncode == 2 and "reference sources" in r.stderr
+    one_site = _box(KEYS).replace("https://edgewonk.com/features", "https://www.tradervue.com/features")
+    assert _hook(tmp_path, ask + one_site).returncode == 2
+    own = _box(KEYS).replace("https://edgewonk.com/features", "https://claude.ai/artifact/x")
+    assert _hook(tmp_path, ask + own).returncode == 2
+    written = bare.replace('data-check="preuves">un fait',
+                           'data-check="preuves">un fait https://tradezella.com/x https://www.tradingview.com/y')
+    assert _hook(tmp_path, ask + written).returncode == 0
+    elsewhere = ask + bare + CITED
+    assert _hook(tmp_path, elsewhere).returncode == 2
+
+
+def test_the_product_s_own_sites_and_one_site_twice_are_no_two_references(tmp_path):
+    """Review of #1736: app. and testnet. of the product counted as two sites; « tradingview.com. » and
+    help.tradervue.com counted apart from their site."""
+    ask = '<p>Tu valides ?</p><div id="oi-checklist"><p data-check="besoin">un fait</p>'
+    end = '<p data-check="limites">un fait</p></div>'
+
+    def page(preuves):
+        return ask + f'<p data-check="preuves">un fait {preuves}</p>' + end
+    own = "https://app.openinterests.trade/x https://testnet.openinterests.trade/y"
+    assert _hook(tmp_path, page(own)).returncode == 2
+    twice = '<a href="https://www.tradingview.com">https://www.tradingview.com</a>. https://help.tradingview.com/z'
+    assert _hook(tmp_path, page(twice)).returncode == 2
+    sub = "https://www.tradervue.com/x, https://help.tradervue.com/y"
+    assert _hook(tmp_path, page(sub)).returncode == 2
+    local = "http://127.0.0.1:8000/asset/BTC http://10.0.0.5/x http://[::1]:8000/ http://mnew/ https://www.tradingview.com/x"
+    assert _hook(tmp_path, page(local)).returncode == 2
+    assert _hook(tmp_path, page("https://help.tradervue.com/y, https://www.tradingview.com/x.")).returncode == 0
