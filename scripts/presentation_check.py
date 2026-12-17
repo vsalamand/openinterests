@@ -98,6 +98,9 @@ def _site(host: str) -> str:
     """A host's site: its last two labels, the port and a trailing punctuation dropped (review of #1736:
     « tradingview.com. » and help.tradervue.com counted apart from tradingview.com and www.tradervue.com)."""
     host = host.lower().split(":")[0].rstrip(".,;:!")
+    #: AN ADDRESS, A MACHINE'S NAME OR AN IPv6 IS NEVER A REFERENCE (review of #1736: 127.0.0.1 counted as « 0.1 »)
+    if "." not in host or "[" in host or re.fullmatch(r"[\d.]+", host):
+        return ""
     return ".".join(host.split(".")[-2:])
 
 

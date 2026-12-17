@@ -140,4 +140,6 @@ def test_the_product_s_own_sites_and_one_site_twice_are_no_two_references(tmp_pa
     assert _hook(tmp_path, page(twice)).returncode == 2
     sub = "https://www.tradervue.com/x, https://help.tradervue.com/y"
     assert _hook(tmp_path, page(sub)).returncode == 2
+    local = "http://127.0.0.1:8000/asset/BTC http://10.0.0.5/x http://[::1]:8000/ http://mnew/ https://www.tradingview.com/x"
+    assert _hook(tmp_path, page(local)).returncode == 2
     assert _hook(tmp_path, page("https://help.tradervue.com/y, https://www.tradingview.com/x.")).returncode == 0
