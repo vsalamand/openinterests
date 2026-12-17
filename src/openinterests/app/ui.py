@@ -406,6 +406,12 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .acopy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
 .anet{display:inline-flex;align-items:center}.cpop .arisk{color:var(--oi-text)}.cpop .arisk b{color:var(--oi-sub);font-weight:400}
 .odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:var(--oi-up)}
+/* THE HISTORY'S « NEW » DOT (history report S5; the mock-ups' report.css, round 10): on « Portfolio » in the top bar and
+   the phone's bottom bar, beside « Last month » — placed absolutely in the link, nothing moves (HR-REQ-107) */
+nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]{position:relative}
+nav.desk a[href="portfolio/"] .odot{top:8px;right:-10px}
+nav.tabs a[href="portfolio/"] .odot{top:10px;right:calc(50% - 16px)}
+.mdn.idot{display:inline-flex;align-items:center;gap:6px}.mdn.idot .odot{position:static}
 /* PORTFOLIO'S HEAD (Portfolio mandate rev. 3 §1.2, the v9 mockups): the value and ⋯, the change of the period, the pill,
    the risk profile's card, the periods, the curve; a period shows only what is of it (`data-per`), here or in a sheet */
 .phead{padding:12px 16px 4px}
@@ -1120,8 +1126,9 @@ function tabs(k){document.querySelectorAll("[data-tabs]").forEach(function(t){va
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-tabs] [data-t]");if(!b)return;
   try{sessionStorage.setItem("oi."+b.parentNode.dataset.tabs,b.dataset.t);}catch(x){}tabs(b.dataset.t);});
 tabs();
-function steps(){var c=document.querySelector(".prisk"),ds=[].slice.call(document.querySelectorAll(".odot"));
-  [].forEach.call(document.querySelectorAll("template"),function(t){ds=ds.concat([].slice.call(t.content.querySelectorAll(".odot")));});
+//: THE RISK PROFILE'S DOTS ONLY: the history's « New » dots (`DOT_JS`, `[data-oi-new]`) keep their own logic
+function steps(){var c=document.querySelector(".prisk"),R=".odot:not([data-oi-new])",ds=[].slice.call(document.querySelectorAll(R));
+  [].forEach.call(document.querySelectorAll("template"),function(t){ds=ds.concat([].slice.call(t.content.querySelectorAll(R)));});
   if(!c&&!ds.length)return;
   fetch("/api/profile/steps",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
     var n=j&&j.steps;if(typeof n!=="number")return;
@@ -1146,7 +1153,7 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.k
       if(rh&&mh)mh.outerHTML=rh.outerHTML;try{window.oiColumns.refresh(JSON.parse(od.textContent));}catch(e){}
       ["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});tick();return;}
     if(nw.innerHTML.indexOf("<script")>=0){location.reload();return;}
-    served=nw.innerHTML;pg.innerHTML=served;steps();tabs();if(window.oiPfDraw)window.oiPfDraw();
+    served=nw.innerHTML;pg.innerHTML=served;steps();tabs();if(window.oiPfDraw)window.oiPfDraw();if(window.oiNewDraw)window.oiNewDraw();
     ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});tick();fund();
   }).catch(function(){}).then(function(){setTimeout(again,60000);});}
 //: AN ASSET'S PAGE NEVER RELOADS EITHER (independent review of 1616b18b): it reads its own view in place each minute
@@ -2358,6 +2365,30 @@ document.addEventListener("click",function(e){var t=e.target.closest&&e.target.c
   if(t.classList.contains("hct")){var th=t.closest(".hth");return th&&use("theme",th.getAttribute("data-view"),"home");}
   if(!t.classList.contains("on"))use("theme",t.getAttribute("data-view"),"markets");},true);})();
 """
+#: THE GREEN DOT ON « PORTFOLIO » (history report S5, HR-REQ-100 to HR-REQ-104, HR-REQ-112; the validated mock-ups'
+#: `nudged`, `idot`): the design system's `.odot`, spoken « New », appended in « Portfolio » of the top bar and the
+#: bottom bar, and beside « Last month » on Portfolio, as the server decides (`/api/history/dot`, `usage.dot`) — never
+#: from the browser's storage. Asked at load, each minute and when the page shows again, only where a Portfolio tab is
+#: and the browser is no visitor; on Portfolio itself (`/portfolio/`) the ask says it was seen (POST), so a dot raised
+#: while it is open is seen there; a press on « Last month » says it at once, its dot gone. Drawn again after the
+#: minute's swap in place (`LIVE_JS`, `oiNewDraw`)
+DOT_JS = r"""(function(){var H=document.documentElement,S=null,U="/api/history/dot",
+  NEW='<i class="odot" data-oi-new aria-label="New"></i>',PF=location.pathname==="/portfolio/";
+function links(){return document.querySelectorAll('nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]');}
+function mark(el,on){var d=el.querySelector("[data-oi-new]");if(on&&!d)el.insertAdjacentHTML("beforeend",NEW);else if(!on&&d)d.remove();}
+function draw(){if(!S)return;[].forEach.call(links(),function(a){mark(a,S.portfolio);});
+  var m=document.querySelector('#iyou .mdc[data-t="month"] .mdn');if(m){m.classList.toggle("idot",S.month);mark(m,S.month);}}
+function post(seen,keep){return fetch(U,{method:"POST",cache:"no-store",keepalive:!!keep,
+  headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({seen:seen})});}
+function ask(){if(!links().length||H.classList.contains("oi-visitor")||document.hidden||!window.fetch)return;
+  (PF?post("portfolio"):fetch(U,{cache:"no-store"})).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  .then(function(j){S={portfolio:!!(j&&j.portfolio),month:!!(j&&j.month)};draw();}).catch(function(){});}
+window.oiNewDraw=draw;
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest('#iyou .mdc[data-t="month"]');
+  if(!t||!S||!S.month)return;S.month=false;draw();try{post("month",true).catch(function(){});}catch(x){}},true);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)ask();});
+ask();setInterval(ask,60000);})();
+"""
 #: THE BANNER'S SCRIPT: the minute's file read once, the line drawn twice (the second copy hidden from assistive
 #: technology) so that it loops without a jump; IT SCROLLS BY ITSELF, 32 px a second, held under the mouse and the
 #: finger, 2.5 s more after a hand moved it, still under reduced motion; a sideways gesture or a drag moves it, a vertical
@@ -2479,7 +2510,7 @@ def assets() -> dict:
     from openinterests.app import idea_card, idea_list, price_window, signal_card, wallet, your_trades
     return {STYLE_FILE: CSS + TAPE_CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS + idea_list.CSS + signal_card.CSS + your_trades.CSS,
-            SCRIPT_FILE: price_window.SCRIPT + TAPE_JS + USAGE_JS + LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS + LOGO_JS,
+            SCRIPT_FILE: price_window.SCRIPT + TAPE_JS + USAGE_JS + DOT_JS + LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS + LOGO_JS,
             wallet.FILE: wallet.script()}
 
 
