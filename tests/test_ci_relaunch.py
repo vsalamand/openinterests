@@ -47,13 +47,23 @@ def flow(path: Path) -> dict:
     return yaml.safe_load(path.read_text())
 
 
+#: THE DAILY RUN'S GATE (2026-12-17): it plays no test and decides whether the others run; a scheduled run on a head
+#: already answered must end without a red, so it never opens on the refusal
+GATE = "due"
+
+
 def first_steps(path: Path) -> dict:
-    return {name: job["steps"][0] for name, job in flow(path)["jobs"].items()}
+    return {name: job["steps"][0] for name, job in flow(path)["jobs"].items() if name != GATE}
 
 
 def test_every_job_of_the_proof_opens_on_the_refusal():
     steps = first_steps(NIGHTLY)
-    assert set(steps) == set(flow(NIGHTLY)["jobs"]) and len(steps) >= 6
+    assert set(steps) == set(flow(NIGHTLY)["jobs"]) - {GATE} and len(steps) >= 6
+    #: AND EVERY JOB THAT PLAYS OR JUDGES A TEST RUNS ONLY WHEN THE GATE SAYS SO
+    for name, job in flow(NIGHTLY)["jobs"].items():
+        if name != GATE:
+            assert GATE in ([job["needs"]] if isinstance(job["needs"], str) else job["needs"]), name
+            assert "needs.due.outputs.prove == 'true'" in job["if"], name
     assert all(s.get("name") == STEP for s in steps.values()), {k: s.get("name") for k, s in steps.items()}
     assert len({json.dumps(s, sort_keys=True) for s in steps.values()}) == 1      # one step, every job
 
@@ -113,6 +123,76 @@ TESTS_RED = [{"name": "plan", "conclusion": "success", "steps": []},
              lane("fast (1)", "The whole fast suite, part 1 of 2", "failure")]
 
 
+def _skipped():
+    """A scheduled run whose head was already answered: its gate green, every other job skipped."""
+    return [{"name": "due", "conclusion": "success", "steps": [{"name": "The head not answered yet",
+                                                                "conclusion": "success"}]},
+            {"name": "plan", "conclusion": "skipped", "steps": []}, {"name": "verify", "conclusion": "skipped",
+                                                                      "steps": []}]
+
+
+def _green():
+    return [{"name": "due", "conclusion": "success", "steps": []}, {"name": "plan", "conclusion": "success", "steps": []},
+            lane("fast (1)", "The whole fast suite, part 1 of 3", "success"),
+            {"name": "verify", "conclusion": "success",
+             "steps": [{"name": "Every required test played, in its part", "conclusion": "success"}]}]
+
+
+def _verify_refused():
+    return [{"name": "due", "conclusion": "success", "steps": []}, {"name": "plan", "conclusion": "success", "steps": []},
+            lane("fast (1)", "The whole fast suite, part 1 of 3", "success"),
+            lane("sdk", "Verify the SDK form contract in its exact environment", "success"),
+            {"name": "verify", "conclusion": "failure",
+             "steps": [{"name": "Every required test played, in its part", "conclusion": "failure"}]}]
+
+
+@pytest.mark.parametrize("event, runs, jobs, prove", [
+    ("workflow_dispatch", [earlier(conclusion="success")], {"800": _green()}, "true"),     # a dispatch always proves
+    ("schedule", [], {}, "true"),                                                         # not answered yet
+    ("schedule", [earlier(ME, status="in_progress", conclusion=None)], {}, "true"),       # itself
+    ("schedule", [earlier(title=f"browser-nightly {'e' * 40}")], {"800": _green()}, "true"),   # another head
+    ("schedule", [earlier(status="in_progress", conclusion=None)], {}, "false"),          # one still going
+    ("schedule", [earlier(conclusion="success")], {"800": _green()}, "false"),            # green
+    ("schedule", [earlier(conclusion="failure")], {"800": TESTS_RED}, "false"),           # red on its tests
+    ("schedule", [earlier(conclusion="failure")], {"800": _verify_refused()}, "false"),   # verify's refusal
+    #: REVIEWS OF #1737: A SKIPPED RUN, A RUN LOST OR CANCELLED BEFORE ITS TESTS ANSWERED NOTHING
+    ("schedule", [earlier(conclusion="success")], {"800": _skipped()}, "true"),
+    ("schedule", [earlier(conclusion="failure")], {"800": [{"name": "plan", "conclusion": "failure", "steps": []}]},
+     "true"),
+    ("schedule", [earlier(conclusion="cancelled")], {"800": [lane("fast (1)", "Install", "cancelled")]}, "true"),
+    ("schedule", [earlier(conclusion="failure")], {}, "true"),                            # GitHub unread: proven
+])
+def test_the_daily_run_proves_a_head_only_once(tmp_path, event, runs, jobs, prove):
+    """The daily proof of main's head (Vincent, 2026-12-17): its gate reads the runs titled with the head as the refusal
+    does; an answer (a run going, a success whose `verify` passed, a lane's tests failed, `verify`'s refusal after
+    every lane played) skips every other job; nothing else does."""
+    step = flow(NIGHTLY)["jobs"][GATE]["steps"][0]
+    assert step["id"] == "due" and step["env"]["SHA"] == "${{ inputs.sha || github.sha }}"
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "gh").write_text(FAKE_GH.replace("/usr/bin/env python3", sys.executable, 1))
+    (bin_ / "gh").chmod(0o755)
+    answers, out, script = tmp_path / "gh.json", tmp_path / "out", tmp_path / "due.sh"
+    answers.write_text(json.dumps({"runs": runs, "jobs": jobs, "definitions": {}}))
+    script.write_text(step["run"])
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    got = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=dict(
+        env, PATH=f"{bin_}:{env['PATH']}", EVENT=event, SHA=SHA, GITHUB_RUN_ID=str(ME), GITHUB_OUTPUT=str(out),
+        REPO="o/r", GH_TOKEN="x", FAKE_GH=str(answers), FAKE_CALLS=str(tmp_path / "calls")), timeout=30)
+    assert got.returncode == 0, got.stderr
+    assert out.read_text() == f"prove={prove}\n", got.stdout + got.stderr
+
+
+def test_the_refusal_reads_a_run_with_the_daily_gate_as_before(tmp_path):
+    """Correctness review of #1737: every run carries the `due` job; read as a lane, it hid `verify`'s refusal after every
+    lane's tests ran green (adversarial review F8), and a relaunch went. A skipped scheduled run, ended in success,
+    answers nothing: a dispatch of its head goes."""
+    got, _ = run_step(tmp_path, runs=[earlier(conclusion="failure")], jobs={"800": _verify_refused()})
+    assert got.returncode == 1 and "run 800" in got.stdout
+    assert run_step(tmp_path, runs=[earlier(conclusion="success")], jobs={"800": _skipped()})[0].returncode == 0
+    assert run_step(tmp_path, runs=[earlier(conclusion="success")], jobs={"800": _green()})[0].returncode == 1
+
+
 def test_the_token_may_read_the_runs_it_judges():
     """Opus review of #1640, B1: on this private repository, a token without `actions: read` gets 403 from `gh run
     list` — every job of the proof would fail, no Mainnet installation possible. The permission, and only that."""
@@ -120,11 +200,25 @@ def test_the_token_may_read_the_runs_it_judges():
     assert permissions == {"contents": "read", "actions": "read"}
 
 
+def test_a_lane_s_tests_that_hang_end_red_before_their_job_is_cancelled():
+    """Reviews of #1737 (R1, constat A): a job cut by its own timeout is cancelled, and a cancelled test step answers
+    nothing (the daily gate replays the head, `deliver.py` rolls nothing back). Each lane's test step stops at its own
+    limit, at least 5 minutes before its job's, so a hang ends that step red: an answer."""
+    prefixes = ("Every browser test", "The whole fast suite", "Every heavy test", "Verify the SDK form contract")
+    seen = 0
+    for name, job in flow(NIGHTLY)["jobs"].items():
+        for s in job["steps"]:
+            if str(s.get("name", "")).startswith(prefixes):
+                seen += 1
+                assert int(s["timeout-minutes"]) <= int(job["timeout-minutes"]) - 5, name
+    assert seen == 4
+
+
 def test_each_lane_s_test_step_is_one_the_refusal_reads():
     """C2: the refusal reads a lane's test step by its name's opening; renamed, it would never see a lane answer."""
     script = first_steps(NIGHTLY)["plan"]["run"]
     for name, job in flow(NIGHTLY)["jobs"].items():
-        if name in ("plan", "verify"):
+        if name in (GATE, "plan", "verify"):
             continue
         assert any(any(s.get("name", "").startswith(p) and p in script for p in (
             "Every browser test", "The whole fast suite", "Every heavy test", "Verify the SDK form contract"))
@@ -144,7 +238,8 @@ def test_a_first_run_of_a_sha_goes(tmp_path):
 
 @pytest.mark.parametrize("conclusion", ["success", "failure"])
 def test_a_sha_already_answered_under_the_same_definition_is_refused(tmp_path, conclusion):
-    got, _ = run_step(tmp_path, runs=[earlier(conclusion=conclusion)], jobs={"800": TESTS_RED})
+    got, _ = run_step(tmp_path, runs=[earlier(conclusion=conclusion)],
+                      jobs={"800": _green() if conclusion == "success" else TESTS_RED})
     assert got.returncode == 1 and "run 800" in got.stdout and "::error::" in got.stdout
 
 

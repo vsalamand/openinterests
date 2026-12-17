@@ -84,7 +84,7 @@ def test_the_tests_in_quarantine_are_said_until_fixed(monkeypatch, tmp_path):
     held.write_text("# none\n")
     assert D.quarantine(held) == "" and D.quarantine(tmp_path / "absent") == ""
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
-    monkeypatch.setattr(D, "weekly", lambda run: "")
+    monkeypatch.setattr(D, "daily", lambda run: "")
     out = D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)))
     assert "test_drag_order_lines.py" in out.splitlines()[-1]
 
@@ -104,7 +104,7 @@ def test_a_pending_delivery_and_a_failed_rollback_are_said_first(monkeypatch, tm
     assert "pending" in D.pending(f)
     monkeypatch.setattr(D, "PENDING", f)
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
-    monkeypatch.setattr(D, "weekly", lambda run: "")
+    monkeypatch.setattr(D, "daily", lambda run: "")
     out = D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)))
     assert out.splitlines()[0].startswith("A delivery is pending")
 
@@ -121,9 +121,9 @@ def test_a_red_weekly_full_proof_is_said_at_the_session_s_start(monkeypatch):
     red = [{"databaseId": 501, "status": "completed", "conclusion": "failure", "headSha": "ab" * 20,
             "createdAt": "2026-12-07T03:00:00Z", "event": "schedule"}]
     out = D.said(dt.date(2026, 11, 27), answering(red))
-    assert "Weekly full proof RED" in out and "run 501 on abababab" in out and "gh run view 501 --log-failed" in out
+    assert "Daily full proof RED" in out and "run 501 on abababab" in out and "gh run view 501 --log-failed" in out
     for calm in ([dict(red[0], conclusion="success")], [dict(red[0], status="in_progress", conclusion="")], []):
-        assert "Weekly full proof" not in D.said(dt.date(2026, 11, 27), answering(calm))
+        assert "Daily full proof" not in D.said(dt.date(2026, 11, 27), answering(calm))
 
 
 def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypatch):
@@ -139,7 +139,7 @@ def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypa
     def answering(runs):
         return lambda cmd, **kw: Got(json.dumps(runs if "browser-nightly.yml" in cmd else PRS))
     monkeypatch.setattr(D, "descends", lambda proven, red_sha: True)
-    assert "Weekly full proof" not in D.said(dt.date(2026, 12, 11), answering([later, red]))
+    assert "Daily full proof" not in D.said(dt.date(2026, 12, 11), answering([later, red]))
     assert "run 47008432729" in D.said(dt.date(2026, 12, 11), answering([dict(later, conclusion="failure"), red]))
 
 
@@ -158,7 +158,7 @@ def test_a_red_weekly_proof_stays_said_until_its_commit_or_a_descendant_is_prove
     assert "run 501" in D.said(dt.date(2026, 12, 11), run([older, red]))
     assert asked == [("05" * 20, "07" * 20)]
     newer = dict(older, displayTitle="browser-nightly " + "08" * 20)
-    assert "Weekly full proof" not in D.said(dt.date(2026, 12, 11), run([newer, red]))
+    assert "Daily full proof" not in D.said(dt.date(2026, 12, 11), run([newer, red]))
 
 
 def test_a_weekly_run_refused_as_a_duplicate_of_an_earlier_green_proof_is_not_said_red(monkeypatch):
@@ -174,9 +174,63 @@ def test_a_weekly_run_refused_as_a_duplicate_of_an_earlier_green_proof_is_not_sa
                "displayTitle": "browser-nightly " + sha}
     monkeypatch.setattr(D, "descends", lambda proven, red_sha: False)
     run = lambda runs: lambda cmd, **kw: Got(json.dumps(runs if "browser-nightly.yml" in cmd else PRS))  # noqa: E731
-    assert "Weekly full proof" not in D.said(dt.date(2026, 12, 15), run([refused, earlier]))
+    assert "Daily full proof" not in D.said(dt.date(2026, 12, 15), run([refused, earlier]))
     other = dict(earlier, headSha="13" * 20, displayTitle="browser-nightly " + "13" * 20)
     assert "run 49356153760" in D.said(dt.date(2026, 12, 15), run([refused, other]))
+
+
+def test_a_daily_run_that_skipped_an_answered_red_head_keeps_the_red_said(monkeypatch):
+    """The daily proof (2026-12-17): a scheduled run whose head already has an answer skips its jobs and ends in
+    success; the first answer for that commit decides, never the skip."""
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    sha = "42" * 20
+    red = {"databaseId": 700, "status": "completed", "conclusion": "failure", "headSha": sha,
+           "createdAt": "2026-12-17T03:00:00Z", "event": "schedule", "displayTitle": "browser-nightly " + sha}
+    skipped = dict(red, databaseId=701, conclusion="success", createdAt="2026-12-18T03:00:00Z")
+    monkeypatch.setattr(D, "descends", lambda proven, red_sha: proven == red_sha)
+    run = lambda runs: lambda cmd, **kw: Got(json.dumps(runs if "browser-nightly.yml" in cmd else PRS))  # noqa: E731
+    out = D.said(dt.date(2026, 12, 18), run([skipped, red]))
+    assert "Daily full proof RED" in out and "run 700 on 42424242" in out and "deliver.py --resume" in out
+    green = dict(red, conclusion="success")
+    assert "Daily full proof" not in D.said(dt.date(2026, 12, 18), run([skipped, green]))
+
+
+def test_a_red_that_answered_nothing_is_no_longer_said_once_deliver_read_the_head_proven(tmp_path):
+    """Correctness review of #1737, B: the daily run of a head failed before its tests (it answered nothing), the
+    next day's proved it, and `deliver.py` marked the releases it contains `proven_by` that commit: the red is no
+    longer said; a release proven by another commit leaves it said."""
+    sha, other = "42" * 20, "43" * 20
+    red = {"databaseId": 700, "status": "completed", "conclusion": "failure", "headSha": sha,
+           "createdAt": "2026-12-17T03:00:00Z", "event": "schedule", "displayTitle": "browser-nightly " + sha}
+    run = lambda cmd, **kw: Got(json.dumps([red]))  # noqa: E731
+    (tmp_path / f"{'a' * 40}.json").write_text(json.dumps({"proof": "green", "proven_by": {"commit": other}}))
+    assert "Daily full proof RED" in D.daily(run, logs=tmp_path)
+    (tmp_path / f"{'b' * 40}.json").write_text(json.dumps({"proof": "green", "proven_by": {"commit": sha, "run": 9}}))
+    import unittest.mock as m
+    with m.patch.object(D, "descends", lambda c, r: c == r):
+        assert D.daily(run, logs=tmp_path) == ""
+
+
+def test_the_fast_releases_awaiting_the_daily_proof_and_a_rollback_are_said_first(monkeypatch, tmp_path):
+    """The daily proof (2026-12-17): each session start says the fast releases served awaiting it, from the delivery
+    logs alone, and a rollback still marked (the next delivery takes the capital lane)."""
+    import json as j
+    a, b, c = "a" * 40, "b" * 40, "c" * 40
+    (tmp_path / f"{a}.json").write_text(j.dumps({"commit": a, "proof_due": "daily", "installed": "2026-12-17T09:00:00Z"}))
+    (tmp_path / f"{b}.json").write_text(j.dumps({"commit": b, "proof_due": "daily", "installed": "2026-12-17T11:00:00Z"}))
+    (tmp_path / f"{c}.json").write_text(j.dumps({"commit": c, "proof": "green", "installed": "2026-12-16T09:00:00Z"}))
+    said = D.unproven(tmp_path)
+    assert said.startswith("Fast releases served awaiting the daily full proof (2, the first installed 2026-12-17T09")
+    assert "aaaaaaaa, bbbbbbbb" in said and "deliver.py --resume" in said
+    assert D.rolled_back(tmp_path) == ""
+    (tmp_path / "ROLLED_BACK.json").write_text(j.dumps({"sha": b, "previous": c, "at": "2026-12-18T03:40:00Z"}))
+    assert "bbbbbbbb" in D.rolled_back(tmp_path) and "capital lane" in D.rolled_back(tmp_path)
+    monkeypatch.setattr(D, "PENDING", tmp_path / "PENDING.json")
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    monkeypatch.setattr(D, "daily", lambda run: "")
+    out = D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS))).splitlines()
+    assert out[0].startswith("Fast releases served awaiting") and out[1].startswith("A fast delivery was rolled back")
+    assert D.unproven(tmp_path / "absent") == ""
 
 
 def test_a_pr_counts_its_dispatched_proof_never_the_weekly_run_on_the_same_commit():

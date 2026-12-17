@@ -37,7 +37,8 @@ n'est livré entre-temps.
 
 1. La preuve de ce commit, selon le risque (circuit allégé, 2026-12-15), choisie par `deliver.py` sur le diff depuis
    le commit servi : aucun chemin de `deploy/capital-paths.txt`, la fiche locale (commit, arbre, reçu local), la
-   preuve complète jouée après l'installation, la version servie avant remise sur un test du produit rouge ; un chemin
+   preuve complète quotidienne de la tête de `main` après l'installation, la dernière version prouvée remise sur un
+   test du produit rouge (`deliver.py --resume`) ; un chemin
    du capital, la preuve complète d'abord, que `deliver.py` lance et attend, jamais à la main
    (`scripts/proof_dispatch_guard.py`). `tests.yml` lancé à la main ne prouve pas un commit. Une preuve rouge : sa
    cause lue d'abord (skill `qualite`).

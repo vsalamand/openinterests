@@ -72,7 +72,8 @@ def test_an_unknown_inventory_is_refused(tmp_path):
 
 def test_the_parts_are_read_from_the_workflow(tmp_path):
     flow = tmp_path / "w.yml"
-    flow.write_text("jobs:\n  plan: {}\n  browser:\n    strategy:\n      matrix:\n        shard: [1, 2, 3]\n"
+    #: `due`, THE DAILY RUN'S GATE (2026-12-17), PLAYS NO TEST: never a part
+    flow.write_text("jobs:\n  due: {}\n  plan: {}\n  browser:\n    strategy:\n      matrix:\n        shard: [1, 2, 3]\n"
                     "  sdk: {}\n  verify: {}\n")
     assert PC.parts_of(flow) == [("browser-1", "browser"), ("browser-2", "browser"), ("browser-3", "browser"),
                                  ("sdk", "sdk")]
