@@ -116,7 +116,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         def send(folder, chat, close_ms, lines):
             return sd.deliver(folder, chat, close_ms, lines, token=token, base=base, now=now, call=call, sleep=sleep)
     return sr.Inputs(
-        watchlist=watchlist, operator=lambda: account_files.operator(root, net),
+        watchlist=watchlist, operator=lambda: sd.operator(root, environ, net),
         accounts=lambda: [p.name for p in account_files.accounts_with_data(root, net)],
         candles=candles, daily=daily, funding=funding, row=row,
         coinbase=lambda coin: bool(spot_dir and product(coin)), coinbase_done=coinbase_done,
@@ -132,10 +132,10 @@ def replay(root, net: str, day: str, coin=None) -> int:
     from openinterests.app import watchlist as wl
     from openinterests.market import daily_cache, kept_series as series
     from openinterests.market.kept_candles import stored
-    from openinterests.spotting import run as sr, store
+    from openinterests.spotting import run as sr, send as sd, store
     first = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000) + H
     last = first + DAY - H
-    operator = account_files.operator(root, net)
+    operator = sd.operator(root, os.environ, net)
     if not coin and not operator:
         print("refused: no operator account, name a market with --coin", file=sys.stderr)
         return 2
