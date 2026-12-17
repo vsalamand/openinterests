@@ -136,6 +136,13 @@ def main(argv=None) -> int:
             waiting = "A delivery may be pending (~/.cache/openinterests/deliveries/PENDING.json unread)."
         if waiting:
             print(waiting)
+        #: MAINNET LEFT CLOSED AFTER A SWAP (incident of 2026-12-17), read from the delivery logs alone
+        try:
+            closed = daily_digest.left_closed()
+        except Exception:                               # noqa: BLE001
+            closed = "Mainnet may have been left closed (~/.cache/openinterests/deliveries/LEFT_CLOSED.json unread)."
+        if closed:
+            print(closed)
         #: AND THE FAST RELEASES SERVED AWAITING THE DAILY FULL PROOF (2026-12-17), read from the delivery logs alone
         try:
             due = daily_digest.unproven()

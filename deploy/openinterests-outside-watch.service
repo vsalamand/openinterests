@@ -15,5 +15,7 @@ EnvironmentFile=/etc/openinterests/approval.env
 Environment=OI_ALERT_STATE=/var/lib/openinterests/alerts
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/outside_watch.py
 TimeoutStartSec=90
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
 MemoryMax=100M
 Nice=10

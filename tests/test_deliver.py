@@ -15,6 +15,9 @@ def _load(file):
     spec = importlib.util.spec_from_file_location(Path(file).stem, ROOT / "scripts" / file)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    if file == "deliver.py":
+        #: NO TEST READS MAINNET: open and up unless a test says otherwise (its own read is tested on `mainnet` stubbed)
+        mod.real_machine_left, mod.machine_left = mod.machine_left, lambda: ""
     return mod
 
 
@@ -197,6 +200,8 @@ def _chain(tmp_path, monkeypatch):
     #: EACH RUN LISTED RED ANSWERED RED (its tests failed) unless `deliver.silent` names it
     deliver.silent = set()
     monkeypatch.setattr(deliver, "answered_red", lambda run_id: run_id not in deliver.silent)
+    #: MAINNET READ OPEN AND ITS SERVICES UP, unless a test says otherwise (incident of 2026-12-17)
+    monkeypatch.setattr(deliver, "machine_left", lambda: "")
 
     def stamp(sha, base=None, files=("tests/t.py",)):
         tree = subprocess.run(["git", "-C", str(repo), "rev-parse", f"{sha}^{{tree}}"], capture_output=True,
@@ -755,6 +760,78 @@ def test_resume_reads_the_machine_and_never_guesses_a_rollback(tmp_path, monkeyp
     got = json.loads(log_file.read_text())
     assert ("install_refused" in got) == (machine == "previous") and bool(got.get("served")) == due
     assert (got.get("proof_due") == "daily") == due
+
+
+@pytest.mark.parametrize("lane, on", [("fast", "previous"), ("fast", "sha"), ("capital", "previous")])
+def test_resume_never_says_nothing_to_undo_while_the_swap_left_mainnet_closed(tmp_path, monkeypatch, capsys, lane, on):
+    """Incident of 2026-12-17, 13:17 UTC: the swap to e68c8ef2 left the three services at their start limit and trading
+    closed; `--resume` said « e68c8ef2 was never installed; nothing to undo ». It reads the machine, whichever release
+    is served: trading closed or a service down is said loudly and written for the session start, until a `--resume`
+    reads Mainnet open and up. The delivery itself is let go as before: trading closed by Vincent's own decision never
+    stops every merge (review of the delta)."""
+    import json
+    deliver, (served, docs, _, new), proved, stamp = _chain(tmp_path, monkeypatch)
+    (tmp_path / "deliveries" / f"{docs}.json").write_text(json.dumps({"commit": docs, "install_started": "t"}))
+    monkeypatch.setattr(deliver, "served_on_machine", lambda: {"previous": served, "sha": docs}[on])
+    left = "trading closed (no trading.env); openinterests-mainnet-approval.service failed"
+    monkeypatch.setattr(deliver, "machine_left", lambda: left)
+    assert deliver.hold(docs, served, lane)
+    assert deliver.main(["--resume"]) == 1
+    out = capsys.readouterr().out
+    assert "MAINNET LEFT CLOSED" in out and left in out and "nothing to undo" not in out
+    assert deliver.pending() is None                                                   # merges never held for it
+    digest = _load("daily_digest.py")
+    said = digest.left_closed(tmp_path / "deliveries")
+    assert said.startswith("MAINNET LEFT CLOSED") and left in said and docs[:8] in said
+    #: STILL CLOSED: the next `--resume`, no delivery pending, says it again
+    capsys.readouterr()
+    deliver.main(["--resume"])
+    assert "MAINNET LEFT CLOSED" in capsys.readouterr().out
+    #: PUT BACK OPEN AND UP: the next `--resume` reads it, and the session start says nothing more
+    monkeypatch.setattr(deliver, "machine_left", lambda: "")
+    deliver.main(["--resume"])
+    assert digest.left_closed(tmp_path / "deliveries") == "" and deliver.steps == [] and proved == []
+
+
+def test_a_rollback_found_already_done_still_reads_whether_mainnet_was_left_closed(tmp_path, monkeypatch, capsys):
+    """Adversarial review of the delta: the rollback's swap put the previous release back, its reopen failed; the
+    resumed rollback stops on « already served » and was read done, Mainnet closed, in silence."""
+    deliver = _load("deliver.py")
+    monkeypatch.setattr(deliver, "LOGS", tmp_path)
+    prev, bad = "1" * 40, "2" * 40
+
+    def stop(sha, rollback=False):
+        raise RuntimeError("the swap to 11111111 ended without DONE: read … (STOP: 11111111 is already served — "
+                           "nothing done)")
+    monkeypatch.setattr(deliver, "swap", stop)
+    monkeypatch.setattr(deliver, "served_on_machine", lambda: prev)
+    monkeypatch.setattr(deliver, "machine_left", lambda: "trading closed (no trading.env)")
+    assert deliver.hold(bad, prev, "fast")
+    deliver.rollback(prev, bad, {"served": "t"}, lambda: None)
+    assert "MAINNET LEFT CLOSED" in capsys.readouterr().out
+    assert "trading closed" in _load("daily_digest.py").left_closed(tmp_path)
+
+
+def test_the_machine_is_read_open_and_up_from_one_read_only_command(monkeypatch):
+    deliver = _load("deliver.py")
+    seen = []
+
+    def read(c):
+        seen.append(c)
+        return answers.pop(0)
+    monkeypatch.setattr(deliver, "mainnet", read)
+    answers = ["open\nactive\nactive\nactive\nactive\n",
+               "closed\nfailed\nactive\nactive\ninactive\n"]
+    assert deliver.real_machine_left() == ""
+    got = deliver.real_machine_left()
+    assert got.startswith("trading closed") and "openinterests-mainnet-approval.service failed" in got
+    assert "openinterests-mainnet-signer.service inactive" in got
+    assert _load("mainnet_guard.py").reason(seen[0]) is None                           # a read: never a click
+
+    def down(c):
+        raise RuntimeError("ssh: connect timed out")
+    monkeypatch.setattr(deliver, "mainnet", down)
+    assert deliver.real_machine_left().startswith("Mainnet unread")                          # unread is never « all is well »
 
 
 def test_a_rollback_whose_swap_says_already_served_is_done_when_the_machine_serves_the_release_put_back(

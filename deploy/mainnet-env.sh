@@ -782,13 +782,25 @@ install_release() {
   for u in "${TESTNET_LONG[@]}"; do
     if [ "$("$SYSTEMCTL" is-active "$u.service" || true)" = active ]; then "$SYSTEMCTL" restart "$u.service"; fi
   done
-  for u in "${PERMANENT[@]}"; do "$SYSTEMCTL" enable --quiet --now "$(unit "$u").service"; done
+  #: EACH START HERE IS THE SWITCH'S OWN GESTURE (incident of 2026-12-17, 13:17 UTC: the way back to the release kept
+  #: refused by the approval service's start limit, 3 in 600 s, the swap's restarts counted): its count set back to zero
+  #: first (systemctl(1), reset-failed: « use this command to make it startable again ») — `wait_steady` still reads a
+  #: service that falls and restarts
+  for u in "${PERMANENT[@]}"; do
+    "$SYSTEMCTL" reset-failed "$(unit "$u").service" 2>/dev/null || true
+    "$SYSTEMCTL" enable --quiet --now "$(unit "$u").service"
+  done
   put_file "$REL/deploy/mainnet/mainnet.caddy" "$CADDY_ETC/oi/mainnet.caddy"
   "$SYSTEMCTL" reload caddy
   install_landing "$REL/web/landing" "$SHA"
+  #: THE SAME FOR EVERY UNIT IT STARTS (adversarial review, 2026-12-17: the hypotheses admin, 5 starts in 600 s, would be
+  #: the next to refuse a burst of switches and their ways back)
   for u in "${STARTED[@]}"; do
     permanent "$(unit "$u")" && continue
-    if carried "$u" "$REL"; then "$SYSTEMCTL" enable --quiet --now "$(unit "$u")"; fi
+    if carried "$u" "$REL"; then
+      "$SYSTEMCTL" reset-failed "$(unit "$u")" 2>/dev/null || true
+      "$SYSTEMCTL" enable --quiet --now "$(unit "$u")"
+    fi
   done
   #: A TRIGGER IT CARRIES THAT `STARTED` DOES NOT NAME (a release older than this script: the Builder's scan path) IS
   #: INSTALLED, NEVER STARTED — disabled too (adversarial review of bcdd23cb: a forward switch that ends before this
