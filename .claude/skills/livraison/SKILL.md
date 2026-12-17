@@ -51,8 +51,10 @@ Une PR qui touche sa colonne — le contrat de capital, une référence validée
 `VALIDATED.json`, `tests/fixtures/ux/`, `tests/test_ux_coverage.py`), un chemin qui nomme un secret, les garde-fous
 eux-mêmes (`.claude/settings.json`, `.claude/auto-mode.json`, les scripts de ses hooks, `pr_says.py`, `merge_when_green.sh`,
 `tests/test_harness_rules.py`) — est retenue par le script, qui lit la liste de `pr_says.py` telle que `origin/main`
-l'a. Pour les garde-fous et le capital (`pr_says.py --strict` : contrat, chemin de secret, `settings.json`,
-`auto-mode.json`, scripts des hooks, `pr_says.py`, `merge_guard.py`, `merge_when_green.sh`, `tests/test_harness_rules.py`,
+l'a. Les garde-fous du travail de l'agent (`BY_FRAMING` : `session_rules.py`, `daily_digest.py`, `actions_minutes.py`,
+`review_budget.py`, `test_impact_guard.py`) se libèrent par ses mots sur le cadrage du chantier, comme une référence
+validée (Vincent, 2026-12-17). Pour les autres garde-fous et le capital (`pr_says.py --strict` : contrat, chemin de secret, `settings.json`,
+`auto-mode.json`, scripts des autres hooks, `pr_says.py`, `merge_guard.py`, `merge_when_green.sh`, `tests/test_harness_rules.py`,
 `deploy/mainnet-swap.sh`, `deploy/mainnet-env.sh`, `deploy/capital-paths.txt`, `scripts/deliver.py`,
 `tests/conftest.py`), ses mots portent sur la tête
 exacte : `merge_when_green.sh <n> --proof <fichier> --ratified "<ses mots>" --ratified-head <sha vu>`. Pour les
