@@ -312,6 +312,30 @@ def test_the_guardrails_and_the_capital_need_his_words_on_the_head_never_a_frami
     assert attempt.invoke(fake_github(data), options=("--ratified", WORDS, "--ratified-head", HEAD))[0] == 0
 
 
+def test_his_words_on_an_earlier_head_of_the_pr_hold_until_delivered_never_one_of_main(attempt, monkeypatch, reviews):
+    """Vincent, 2026-12-17: « j'ai dit OUI déjà mille fois […] pour que tu gères de bout en bout »: his words on an
+    earlier head of the same PR hold once main is merged in or a review is answered; a commit of main never."""
+    path = "scripts/merge_guard.py"
+    monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
+    (attempt.stamps / TREE).write_text(json.dumps(receipt(syntax=[path])))
+    earlier, of_main = "d" * 40, "e" * 40
+    chain = {(earlier, HEAD), (of_main, HEAD), (of_main, BASE)}
+    monkeypatch.setattr(guard.subprocess, "run", _ancestry(guard.subprocess.run, chain))
+    data = proposal(path)
+    assert attempt.invoke(fake_github(data), options=("--ratified", WORDS, "--ratified-head", earlier))[0] == 0
+    assert attempt.invoke(fake_github(data), options=("--ratified", WORDS, "--ratified-head", of_main)) == (1, [])
+    assert attempt.invoke(fake_github(data), options=("--ratified", WORDS, "--ratified-head", "f" * 40)) == (1, [])
+
+
+def _ancestry(run, chain):
+    """`git merge-base --is-ancestor a b` answered from `chain`; every other command as before."""
+    def fake(cmd, *a, **kw):
+        if list(cmd[:2]) == ["git", "-C"] and cmd[3:5] == ["merge-base", "--is-ancestor"]:
+            return type("Done", (), {"returncode": 0 if (cmd[5], cmd[6]) in chain else 1})()
+        return run(cmd, *a, **kw)
+    return fake
+
+
 # -- no merge without a green receipt of the head's exact tree on the reviewed base (adversarial review of the plan of
 # 2026-12-06, M2: the merge is the one barrier every harness meets; the local proof was text) -------------------------
 

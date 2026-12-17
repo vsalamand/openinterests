@@ -110,10 +110,10 @@ def test_the_guardrails_cover_every_script_the_harness_runs():
     run = {m for e in settings["hooks"].values() for g in e for h in g["hooks"]
            for m in re.findall(r"(scripts/[\w/]+\.py)", h["command"])}
     assert run and run <= P.GATE, run - P.GATE
-    core = ["scripts/mainnet_guard.py", "scripts/local_tests_guard.py", "scripts/proof_dispatch_guard.py",
-            "scripts/presentation_check.py"]
+    core = ["scripts/mainnet_guard.py", "scripts/local_tests_guard.py", "scripts/proof_dispatch_guard.py"]
     assert P.strict(core) == core
-    assert run & P.BY_FRAMING == {"scripts/session_rules.py", "scripts/review_budget.py", "scripts/test_impact_guard.py"}
+    assert run & P.BY_FRAMING == {"scripts/session_rules.py", "scripts/review_budget.py", "scripts/test_impact_guard.py",
+                                  "scripts/presentation_check.py"}
     assert P.strict(sorted(P.BY_FRAMING)) == []
 
 

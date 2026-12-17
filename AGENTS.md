@@ -54,7 +54,7 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
   that work, with no head named (framing 89-livraison-continue, 2026-12-08). The guardrails that shape the agent's own work
   (`BY_FRAMING` of `scripts/pr_says.py`: the session message, the day's digest, the review and minutes budgets, the
   browser-test guard) are released the same way (Vincent, 2026-12-17). The other guardrails and the capital
-  (`scripts/pr_says.py --strict`) keep his words on the exact head (`--ratified-head`).
+  (`scripts/pr_says.py --strict`) keep his words on a head of the PR (`--ratified-head`): they hold for the request until it is delivered, main merged in and reviewed fixes included (Vincent, 2026-12-17).
 
   The proof file (head, base, test and review receipts), what the pull request says and the re-approval
   by `git patch-id` when the base moves: `docs/ci-pilote.md`. No `gh pr merge` by hand, no `--admin`, no push to `main`.

@@ -60,7 +60,7 @@ dans la conversation valident le cadrage et les maquettes d’un dossier d’`op
 (`~/.cache/openinterests/reviews-repo/<dossier>/`) en citation entière entre guillemets français (« <ses mots> »,
 contenu comparé exactement, espaces intérieurs tolérés) : un « ok » nu pris dans « book » ne vaut rien. Cela vaut pour les références validées et pour les
 garde-fous du travail de l'agent (`BY_FRAMING` de `pr_says.py`, Vincent 2026-12-17) ; les autres garde-fous et le capital
-(`pr_says.py --strict`) gardent `--ratified "<ses mots>" --ratified-head <la tête vue>`.
+(`pr_says.py --strict`) gardent `--ratified "<ses mots>" --ratified-head <la tête vue>` ; une tête antérieure de la même PR suffit (2026-12-17).
 
 La preuve Mainnet suit le risque, en deux voies (circuit allégé, Vincent 2026-12-15). `deliver.py` lit le commit
 servi (la dernière fiche de `~/.cache/openinterests/deliveries/` marquée `served`, ou `--served-commit`) et le diff

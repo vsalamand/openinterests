@@ -72,7 +72,7 @@ DELIVERY = ("Delivery in force (lighter circuit, 2026-12-15): a PR says Result, 
             "the delivery after a rollback, the full proof green first; one delivery at a time while it installs (a "
             "pending one: `deliver.py --resume`). Validated screens need his words on their "
             "framing (`--framing`), so do the guardrails of the agent's own work (`BY_FRAMING`), the other guardrails and the "
-            "capital his words on the head (`--ratified-head`). A flaky "
+            "capital his words on a head of the PR, holding until it is delivered (`--ratified-head`). A flaky "
             "test goes to tests/quarantine.txt; a control in, a control out (CLAUDE.md).")
 
 

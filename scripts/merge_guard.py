@@ -223,7 +223,22 @@ def tested(repo_dir, head, base, paths=()):
     return receipt
 
 
-def check_description(pr, data, paths, args, head, root):
+#: HIS WORDS HOLD FOR THE REQUEST UNTIL IT IS DELIVERED (Vincent, 2026-12-17: « putin mais j'ai dit OUI déjà mille fois.
+#: Il faut que je le dise en chinois pour que tu gères de bout en bout ? »): the head he ratified is this head, or an
+#: earlier commit of this same pull request (an ancestor of the head, never of the base), the later commits being main
+#: merged in and the reviewed fixes, which the review receipt of the head covers
+def holds(ratified_head, head, base, root) -> bool:
+    if not ratified_head:
+        return False
+    if ratified_head == head:
+        return True
+    def ancestor(a, b):
+        return subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", a, b],
+                              capture_output=True).returncode == 0
+    return ancestor(ratified_head, head) and not ancestor(ratified_head, base)
+
+
+def check_description(pr, data, paths, args, head, root, base=None):
     with tempfile.TemporaryDirectory(prefix="oi-pr-") as directory:
         evidence = Path(directory)
         paths_file = evidence / "paths"
@@ -239,10 +254,11 @@ def check_description(pr, data, paths, args, head, root):
             if hard.returncode:
                 #: THE GUARDRAILS AND THE CAPITAL: HIS WORDS ON THIS HEAD (the reviews of 0951b4c4 on framing 89: a
                 #: framing's words must never relax the gate that judges them)
-                require(args.ratified and args.ratified_head == head,
-                        f"Vincent's ratification on this head is required (`--ratified \"<his words>\" "
+                require(args.ratified and holds(args.ratified_head, head, base, root),
+                        f"Vincent's ratification on this head or an earlier one of this PR is required (`--ratified \"<his words>\" "
                         f"--ratified-head {head}`) for:\n{hard.stdout}")
-                print(f"PR #{pr}: ratified by Vincent on the head {head[:12]}: {args.ratified}\n{allowed.stdout}",
+                print(f"PR #{pr}: ratified by Vincent on the head {args.ratified_head[:12]}: {args.ratified}\n"
+                      f"{allowed.stdout}",
                       flush=True)
             else:
                 #: THE REFERENCES HE VALIDATED: HIS WORDS ON A FRAMING, NOT ON A HEAD (framing 89-livraison-continue,
@@ -323,8 +339,8 @@ def main(argv, *, root, repo_dir, guard_sha):
         require(guard_sha == base, "main's guard and the reviewed base differ")
         require(args.alone is None or args.alone.strip(), "an emergency override requires a reason")
         require(args.ratified is None or args.ratified.strip(), "Vincent's words cannot be empty")
-        require(args.ratified_head is None or (args.ratified and args.ratified_head == head),
-                "Vincent's words must name the reviewed head")
+        require(args.ratified_head is None or (args.ratified and holds(args.ratified_head, head, base, root)),
+                "Vincent's words must name the reviewed head or an earlier one of this PR")
         require(args.framing is None or FRAMING.fullmatch(args.framing),
                 "--framing names a folder of openinterests-reviews, `NN-name` (89-livraison-continue)")
         app_id = int(os.environ["OI_MERGE_APP_ID"])
@@ -342,7 +358,7 @@ def main(argv, *, root, repo_dir, guard_sha):
             receipt = tested(repo_dir, head, base, paths)
             print(f"PR #{args.pr}: receipt of tree {receipt['tree'][:12]} on base {base[:12]}: "
                   f"{len(receipt['files'])} test file(s) green ({receipt.get('ended', 'end not recorded')})", flush=True)
-            check_description(args.pr, data, paths, args, head, root)
+            check_description(args.pr, data, paths, args, head, root, base)
             check_batch(args.pr, data["head"]["ref"], paths, args.alone)
             policy(app_id)
             require(pull(args.pr, head, base)["body"] == data["body"], "PR description changed")

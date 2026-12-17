@@ -523,17 +523,18 @@ def test_his_words_on_a_framing_release_validated_references_and_the_agent_s_gua
     import pr_says
     merge = (ROOT / "scripts" / "merge_guard.py").read_text(encoding="utf-8")
     assert "require(args.ratified and args.framing," in merge and "require(framed(args.framing, args.ratified)," in merge
-    assert "require(args.ratified and args.ratified_head == head," in merge and '"--strict"' in merge
+    assert "require(args.ratified and holds(args.ratified_head, head, base, root)," in merge and '"--strict"' in merge
     assert merge_guard.FRAMING.fullmatch("89-livraison-continue") and not merge_guard.FRAMING.fullmatch("../89-x")
     held = [".claude/settings.json", ".claude/auto-mode.json", "scripts/pr_says.py", "scripts/merge_guard.py",
             "scripts/merge_when_green.sh", "tests/test_harness_rules.py", "docs/CONTRAT-CAPITAL.md",
             "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "deploy/capital-paths.txt", "scripts/deliver.py",
-            "scripts/local_tests.py", "scripts/presentation_check.py",
+            "scripts/local_tests.py",
             "scripts/proof_dispatch_guard.py", "scripts/mainnet_guard.py", "deploy/oi.key"]
     assert pr_says.strict(held, ROOT) == held
     assert pr_says.strict(["tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py"], ROOT) == []
     #: the guardrails of the agent's own work, released by a framing too (Vincent, 2026-12-17: « arrêter ce cinéma »)
-    agent = ["scripts/daily_digest.py", "scripts/session_rules.py", "scripts/review_budget.py"]
+    agent = ["scripts/daily_digest.py", "scripts/session_rules.py", "scripts/review_budget.py",
+             "scripts/presentation_check.py"]
     assert pr_says.reserved(agent, ROOT) == agent and pr_says.strict(agent, ROOT) == []
     body = "**Framing.** openinterests-reviews/89-livraison-continue, validated."
     assert pr_says.missing(body, ["scripts/x.py"], framing="89-livraison-continue") == ["Result", "Risk", "Proof"]
