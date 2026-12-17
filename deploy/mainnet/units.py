@@ -18,6 +18,7 @@ The signer's page starts only once it exists. Pure: the standard library, no net
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -205,6 +206,17 @@ ENGINE_HIDDEN = (ETC, f"{DATA}/approval", f"{DATA}/agents", f"{DATA}/paper")
 #: systemd's `EnvironmentFile=`, read before the sandbox applies.
 SPOTTING = "spotting"
 SPOTTING_WRITES = f"{ENGINE_WRITES} {DATA}/spot"
+#: THE ACCOUNT IT FOLLOWS, ITS OWN SETTING (Vincent, 2026-12-17: Mainnet's operator for spotting is « celui de
+#: Testnet »): the address deploy/session/operator.json names, given to spotting alone — never an `operator.json` on
+#: Mainnet, which would install the starting strategies under it and give it the operator's pages
+OPERATOR_FILE = Path(__file__).resolve().parents[1] / "session" / "operator.json"
+
+
+def _spotting_operator() -> str:
+    address = str(json.loads(OPERATOR_FILE.read_text())["address"])
+    if not re.fullmatch(r"0x[0-9a-fA-F]{40}", address):
+        raise ValueError(f"{OPERATOR_FILE} names no address")
+    return address.lower()
 
 
 def _sandbox(unit: str) -> list:
@@ -225,6 +237,8 @@ def _sandbox(unit: str) -> list:
              f"OI_ALERT_STATE={DATA}/alerts OI_SPOT_DIR={DATA}/spot"]
     if s in SESSION_UNITS:
         lines += [f"EnvironmentFile={SETTINGS}", f"EnvironmentFile=-{TRADING}"]
+    if s == SPOTTING:
+        lines.append(f"Environment=OI_SPOTTING_OPERATOR={_spotting_operator()}")
     if s in PERMANENT:
         lines.append("OOMScoreAdjust=-200")
     return lines
