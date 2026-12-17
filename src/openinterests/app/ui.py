@@ -2368,13 +2368,15 @@ document.addEventListener("click",function(e){var t=e.target.closest&&e.target.c
 #: THE GREEN DOT ON « PORTFOLIO » (history report S5, HR-REQ-100 to HR-REQ-104, HR-REQ-112; the validated mock-ups'
 #: `nudged`, `idot`): the design system's `.odot`, spoken « New », appended in « Portfolio » of the top bar and the
 #: bottom bar, and beside « Last month » on Portfolio, as the server decides (`/api/history/dot`, `usage.dot`) — never
-#: from the browser's storage. Asked at load, each minute and when the page shows again, only where a Portfolio tab is
+#: from the browser's storage. Asked a second after the page has loaded — never among the reads before an asset's chart
+#: (`tests/test_asset_page_load_budget.py`, #1745's full proof) —, then each minute and when the page shows again, only
+#: where a Portfolio tab is
 #: and the browser is no visitor; Portfolio itself (`/portfolio/`) OPENED says it was seen (POST), its first ask shown
 #: alone — a dot raised while it stays open is drawn, and seen at its next opening (independent review of d4bc7153: the
 #: history pass starts on Portfolio, so a clear at each minute counted the first read's dot seen before it was drawn); a
 #: press on « Last month » says it at once, its dot gone. Drawn again after the minute's swap in place (`LIVE_JS`,
 #: `oiNewDraw`)
-DOT_JS = r"""(function(){var H=document.documentElement,S=null,U="/api/history/dot",
+DOT_JS = r"""(function(){var H=document.documentElement,S=null,U="/api/history/dot",AFTER=1000,
   NEW='<i class="odot" data-oi-new aria-label="New"></i>',PF=location.pathname==="/portfolio/";
 function links(){return document.querySelectorAll('nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]');}
 function mark(el,on){var d=el.querySelector("[data-oi-new]");if(on&&!d)el.insertAdjacentHTML("beforeend",NEW);else if(!on&&d)d.remove();}
@@ -2389,7 +2391,8 @@ window.oiNewDraw=draw;
 document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest('#iyou .mdc[data-t="month"]');
   if(!t||!S||!S.month)return;S.month=false;draw();try{post("month",true).catch(function(){});}catch(x){}},true);
 document.addEventListener("visibilitychange",function(){if(!document.hidden)ask();});
-ask();setInterval(ask,60000);})();
+function first(){setTimeout(function(){ask();setInterval(ask,60000);},AFTER);}
+if(document.readyState==="complete")first();else window.addEventListener("load",first,{once:true});})();
 """
 #: THE BANNER'S SCRIPT: the minute's file read once, the line drawn twice (the second copy hidden from assistive
 #: technology) so that it loops without a jump; IT SCROLLS BY ITSELF, 32 px a second, held under the mouse and the
