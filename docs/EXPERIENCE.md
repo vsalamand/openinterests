@@ -36,7 +36,7 @@ the design system. Captures: `openinterests-reviews/bmad/ux-audit-2026-12-16/ben
 | Wallet connection and signing | Connect: Hyperliquid's box (already followed, design system §5), Phantom, Rabby. Before signing: Rabby / Nansen withdrawal, facts one line each (amount, fee, network), no sentence | https://app.hyperliquid.xyz/trade/BTC, https://apps.apple.com/us/app/phantom-trading-wallet/id1598432977, https://apps.apple.com/us/app/rabby-wallet-crypto-evm/id6474381673, https://apps.apple.com/us/app/nansen-ai/id6748681486 |
 | Settings and risk | Hyperliquid: settings behind the gear icon of the top bar, not a navigation page | https://app.hyperliquid.xyz/trade/BTC |
 
-## 3. Ten checks before Vincent sees a mock-up
+## 3. Nine checks before Vincent sees a mock-up
 
 A mock-up passes them before it is shown, after section 4 (Vincent's recurring feedback), read first. They are the
 criteria of the mock-up loop made measurable, not a delivery control: no test, CI job or merge guard runs them. A
@@ -47,16 +47,16 @@ missed threshold is fixed, or justified in one line in the presentation; Vincent
 | 1 | Word budget, first screen (1280 × 900 px, figures excluded, navigation bar included) | Home 90 · list or screener 130 · asset page 150 · account page 100 · dialog or sheet 25 · phone (400 px) 60 | word-count script, field `fold_words` (cookie and announcement windows closed) |
 | 2 | A sentence fits on one line | 0 text of five words or more on two lines; no label cut by "…" | script, field `wrapped`; cuts seen on the capture |
 | 3 | No word repeated in the rows | apart from the asset name, no word more than 3 times in a list's rows | script, `freq` mode on its `measures.json` |
-| 4 | Five-second test | page purpose right; next click is the dominant action; at most 2 words not understood; score 4/5 or more | a fresh agent, capture only, persona "trades a little, knows Robinhood", the five questions of `test-cinq-secondes.md` |
-| 5 | Side by side with its job's reference (section 2), same width | visible blocks or lists at most the reference's + 1; each gap named and argued in one line | a board of both captures, read by the independent reviewer |
-| 6 | One focal point | one element in `xl` / `xxl` size, or one chart, dominates the first screen | reviewer, on the capture |
-| 7 | One visual per trend card | every card showing a change has its sparkline, bar or meaning badge | reviewer, on the capture |
-| 8 | No hidden page | every navigation page shows without a wallet (empty or at 0); every page within 2 clicks of Home | reviewer: capture without a wallet, clicks counted |
-| 9 | Shortest path | Home to order sent: 4 gestures at most, scrolling included, on computer and phone | reviewer: the path played on the mock-up |
-| 10 | Exact figure or nothing | no "≈", "≤", "not read", "Not available", nor a lone dash in a row before input | the mock-up's visible text searched for these strings (browser find, or `document.body.innerText`), lone dashes read on the capture; not the script's `texts`, which drops any text without a letter |
+| 4 | Side by side with its job's reference (section 2), same width | visible blocks or lists at most the reference's + 1; each gap named and argued in one line | a board of both captures, read by the independent reviewer |
+| 5 | One focal point | one element in `xl` / `xxl` size, or one chart, dominates the first screen | reviewer, on the capture |
+| 6 | One visual per trend card | every card showing a change has its sparkline, bar or meaning badge | reviewer, on the capture |
+| 7 | No hidden page | every navigation page shows without a wallet (empty or at 0); every page within 2 clicks of Home | reviewer: capture without a wallet, clicks counted |
+| 8 | Shortest path | Home to order sent: 4 gestures at most, scrolling included, on computer and phone | reviewer: the path played on the mock-up |
+| 9 | Exact figure or nothing | no "≈", "≤", "not read", "Not available", nor a lone dash in a row before input | the mock-up's visible text searched for these strings (browser find, or `document.body.innerText`), lone dashes read on the capture; not the script's `texts`, which drops any text without a letter |
 
-Order: 1, 2 and 3 by the script and 10 by the text search (one minute together), 4 by a fresh agent, 5 to 9 by the
-independent reviewer.
+Order: 1, 2 and 3 by the script and 9 by the text search (one minute together), 4 to 8 by the independent reviewer.
+The five-second test at 4/5, check 4 until 2026-12-17, left for section 4 row 1 (two traders and a design critic at
+5/5), its stricter successor: one control in, one out (Vincent, 2026-12-17: « Livre de bout en bout sans me demander »).
 
 The word-count script lives in the reviews repository, not here:
 `openinterests-reviews/bmad/ux-audit-2026-12-16/mesurer_mots.py` (`urls OUT name=<url or file://mock-up>` captures at
@@ -91,8 +91,8 @@ critic and the testers, side by side with the reference captures.
 | 9 | Little information: a fact shown only when it changes the decision | « ça fait quand même très beaucoup d'infos » (2026-12-17); « Pas trop de texte, trop complexe, pas d'effet PDF » (2026-12-16) | critic, section 3 checks 1 to 3 |
 | 10 | Each market fact says its consequence for the order (against the direction, target hard to reach, invalidation badly placed), never a raw figure alone | « un truc que t'as mal vu qui joue contre le sens du trade […] ta target, elle va être difficile à prendre » (2026-12-17) | testers |
 | 11 | No explanatory sentence in the interface; a risk note goes behind an ⓘ | « je ne veux jamais de petites phrases comme ça. C'est vraiment universel » (2026-11-30) | critic |
-| 12 | Exact figure or nothing: no « ≈ », « ≤ » | « faut arrêter les « inférieurs ou égaux » ou « à peu près égaux » » (2026-11-30) | section 3 check 10 |
+| 12 | Exact figure or nothing: no « ≈ », « ≤ » | « faut arrêter les « inférieurs ou égaux » ou « à peu près égaux » » (2026-11-30) | section 3 check 9 |
 | 13 | Calm colours, colour only where it carries a decision | « éviter d'avoir un sapin de Noël avec toutes les couleurs du monde » (2026-12-14) | critic |
-| 14 | Nothing he should see on a hidden page | « c'est une page cachée dans laquelle je n'irai jamais » (2026-12-16) | section 3 check 8 |
+| 14 | Nothing he should see on a hidden page | « c'est une page cachée dans laquelle je n'irai jamais » (2026-12-16) | section 3 check 7 |
 
 A new remark he repeats joins this table with his words and date, and, when a tool can read it, the hook.
