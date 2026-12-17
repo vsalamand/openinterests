@@ -385,7 +385,8 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
             raise AssertionError(f"no positions button on {page} (at {p.url}): {top[:1500]}") from e
         assert " ".join(p.inner_text(".top .posb").split()).startswith("1 position " if width >= 900 else "1 ")
         assert not p.is_visible(".top .ttl")
-        assert p.inner_text(".top .avl i") == "Available" and "oiban" not in p.content()
+        #: NO BANNER SHOWN: the asset page carries the script that swaps the spotting banners (#1748), never one
+        assert p.inner_text(".top .avl i") == "Available" and p.locator(".oiban").count() == 0
         assert "stop" not in p.inner_text(".top .oiacc").lower()               # count and P&L only (2026-11-27)
         p.click(".top .posb")
         #: THE BUTTON'S LIST A LINK TO THE ASSET, NO GESTURE IN IT (framing 88, C21): « Set stop » on the asset's page
