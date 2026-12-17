@@ -23,12 +23,13 @@ PLAYED = {"passed", "xfailed"}
 
 
 def parts_of(workflow: Path) -> list:
-    """`[(part, lane)]` — every job of the workflow but `plan` and `verify`, one part per shard."""
+    """`[(part, lane)]` — every job of the workflow but `due` (the daily run's gate, which plays no test), `plan` and
+    `verify`, one part per shard."""
     import yaml
     jobs = (yaml.safe_load(workflow.read_text(encoding="utf-8")) or {}).get("jobs") or {}
     out = []
     for key, job in jobs.items():
-        if key in ("plan", "verify"):
+        if key in ("due", "plan", "verify"):
             continue
         shards = (((job or {}).get("strategy") or {}).get("matrix") or {}).get("shard")
         out += [(f"{key}-{s}", key) for s in shards] if shards else [(key, key)]

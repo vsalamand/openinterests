@@ -20,7 +20,7 @@ paths:
 - Le ruleset réserve les fusions par PR à l’App dédiée. Chief détient son jeton sur une seule machine et utilise
   le garde sous verrou commun. Le [mode opératoire](../../docs/ci-pilote.md) décrit les preuves et la bascule.
 - La preuve complète (`browser-nightly.yml`) ne part que par `scripts/deliver.py`, avant l'installation quand le diff
-  depuis le commit servi change un chemin du capital (`deploy/capital-paths.txt`), après sinon, et chaque lundi sur
-  `main` ; jamais à la main (`scripts/proof_dispatch_guard.py`). Le compteur observe
+  depuis le commit servi change un chemin du capital (`deploy/capital-paths.txt`), et chaque jour à 03:00 UTC sur la
+  tête de `main`, la preuve de toutes les livraisons rapides servies depuis la dernière prouvée ; jamais à la main (`scripts/proof_dispatch_guard.py`). Le compteur observe
   les minutes Actions. Le budget est de 3 000 minutes facturées par mois (`AGENTS.md`) :
   `python3 scripts/actions_minutes.py budget` avant tout dispatch.

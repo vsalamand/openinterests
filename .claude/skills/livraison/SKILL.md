@@ -91,15 +91,18 @@ incomplète. `gh pr merge` à la main et `--admin` restent des règles deny.
   la revue, qui nomme head <sha> et base <sha> lus>"` (refusé s'ils ne sont plus la tête et `origin/main`) compose la preuve de fusion (tête, base, reçu local de l'arbre de la tête, reçu de la revue), fusionne
   par `merge_when_green.sh`, puis prend une des deux voies, choisie par les fichiers. Voie rapide, aucun chemin de
   `deploy/capital-paths.txt` changé depuis le commit servi : la fiche locale (le commit, son arbre, son reçu local),
-  l'installation, puis la preuve complète ; rouge sur un test du produit (ou sans test nommé), la version servie avant
-  est remise (`mainnet-swap.sh <sha servi>`). Une livraison à la fois (revue 1 du circuit) : `PENDING.json` sous
-  `~/.cache/openinterests/deliveries/` la tient jusqu'à sa preuve, sa garde ou son retour arrière ; toute autre est
+  l'installation, sans preuve par livraison (Vincent, 2026-12-17 : « oui si c'est la reco ») ; la preuve complète
+  quotidienne de la tête de `main` (03:00 UTC) couvre toutes les livraisons rapides servies depuis la dernière prouvée :
+  `deliver.py --resume` la lit, verte elles sont prouvées, rouge sur un test du produit (ou sans test nommé) la
+  dernière version prouvée est remise (`mainnet-swap.sh <sha> --rollback`) et aucune livraison ne part avant. Une
+  livraison à la fois (revue 1 du circuit) : `PENDING.json` sous `~/.cache/openinterests/deliveries/` la tient pendant
+  son installation ou un retour arrière ; toute autre est
   refusée et `deliver.py --resume` la poursuit (une bascule jamais lue DONE : la machine est lue, jamais devinée ; un échec de déclenchement ou de lecture de la preuve n'est pas un rouge ; la preuve de la voie capital joue la quarantaine) ; un retour arrière raté reste
   `rollback_failed`, dit à chaque démarrage, et la machine garde la marque du retour arrière (`mainnet-swap.sh <sha>
   --rollback`) jusqu'à une preuve complète verte. Voie capital (un chemin listé, un fichier ajouté sous `src/`, la
   livraison qui suit un retour arrière, ou le commit servi, sa liste ou le diff inconnus ; un fichier qui importe
   seulement le capital n'en est pas : risque accepté par Vincent le 2026-12-15, « Non, je préfère que ça couvre plus de choses, l'avoir rapide. J'accepte le risque. ») : la preuve complète d'abord, suivie tâche par tâche jusqu'à sa fin, jamais annulée, puis
-  l'installation. Jamais à la main (`scripts/proof_dispatch_guard.py`) ; elle tourne aussi chaque lundi sur `main`.
+  l'installation. Jamais à la main (`scripts/proof_dispatch_guard.py`) ; elle tourne aussi chaque jour sur la tête de `main`.
   `deliver.py` joue lui-même chaque geste Mainnet, un à un et visible, chacun jugé d'abord par
   `scripts/mainnet_guard.py` dans son propre processus : une commande que le garde demanderait à Vincent n'est jamais
   jouée, la chaîne s'arrête (aucun enveloppeur).

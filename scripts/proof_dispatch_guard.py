@@ -8,7 +8,8 @@ appliquées automatiquement. Par un hook si nécessaire »). Claude Code's PreTo
 A command that dispatches `browser-nightly.yml` (`gh workflow run browser-nightly…`, or `gh api …/dispatches` naming
 it) is refused (exit 2, the reason on stderr, which Claude reads), with the two paths that run it: `scripts/deliver.py`
 dispatches it alone (before the installation when the diff from the commit Mainnet serves changes a capital path,
-deploy/capital-paths.txt; after it otherwise), and the weekly proof runs alone on main every Monday at 03:00 UTC. `deliver.py` calls `gh` as its own child process, which no
+deploy/capital-paths.txt), and the daily proof runs alone on main's head every day at 03:00 UTC (the fast lane's, Vincent
+2026-12-17). `deliver.py` calls `gh` as its own child process, which no
 Bash hook sees: it is never refused here. A text that cites the command (a heredoc's data, a commit message, a quoted
 argument) runs nothing and goes. Read as a shell would (the reviews of 0951b4c4): continuations (`\\` at a line's end)
 joined, a shell's `-c` argument and `eval` read again, a heredoc fed to a shell read as commands; a line the analysis
@@ -23,8 +24,9 @@ import sys
 
 SAID = ("Refused: the full proof (browser-nightly.yml) is never dispatched by hand (framing 89-livraison-continue, "
         "Vincent 2026-12-08). `python3 scripts/deliver.py <pr> --review \"<receipt>\"` (or `--sha <sha>`) dispatches it "
-        "alone: before the installation when the diff from the commit Mainnet serves changes a capital path "
-        "(deploy/capital-paths.txt), after it otherwise; the weekly proof runs alone on main every Monday at 03:00 UTC.")
+        "alone, before the installation when the diff from the commit Mainnet serves changes a capital path "
+        "(deploy/capital-paths.txt); the daily proof runs alone on main's head every day at 03:00 UTC and covers "
+        "every fast delivery (`deliver.py --resume` reads it).")
 
 #: WHAT RUNS ANOTHER COMMAND BEFORE THE PROGRAM, and their options that take a value
 LAUNCHERS = {"nice": {"-n"}, "env": {"-u", "-C"}, "time": set(), "nohup": set(), "exec": set(), "command": set(),

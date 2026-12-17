@@ -175,7 +175,7 @@ def test_every_job_of_the_proof_checks_out_the_whole_history():
     checked out shallow, without main's ref nor the tags — the PR's `tests` job has always taken the whole history."""
     f, _ = _flow(NIGHTLY)
     assert {"fast", "browser", "heavy", "sdk", "plan", "verify"} <= set(f["jobs"])
-    for name in f["jobs"]:
+    for name in set(f["jobs"]) - {"due"}:                   # the daily run's gate checks nothing out
         co = next(s for s in f["jobs"][name]["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
         assert (co.get("with") or {}).get("fetch-depth") == 0, name
 
@@ -186,7 +186,10 @@ def test_the_proof_runs_and_names_one_exact_commit():
     flow, on = _flow(NIGHTLY)
     assert on["workflow_dispatch"]["inputs"]["sha"]["type"] == "string"
     assert flow["run-name"] == f"browser-nightly {PROVED}"
-    for name, job in flow["jobs"].items():
+    #: THE DAILY RUN'S GATE (2026-12-17) READS THE SAME EXPRESSION, never interpolated into its shell
+    assert flow["jobs"]["due"]["steps"][0]["env"]["SHA"] == PROVED and "inputs.sha" not in flow["jobs"]["due"][
+        "steps"][0]["run"]
+    for name, job in ((n, j) for n, j in flow["jobs"].items() if n != "due"):
         #: FIRST, BEFORE ANY CHECKOUT: no rerun, no relaunch whose inputs did not change (tests/test_ci_relaunch.py)
         refusal, checkout, check = job["steps"][0], job["steps"][1], job["steps"][2]
         assert refusal["name"] == "No rerun, no relaunch whose inputs did not change" and refusal["env"]["SHA"] == PROVED
@@ -280,7 +283,7 @@ def test_the_record_names_the_commit_its_run_and_its_jobs(tmp_path, monkeypatch,
 
 def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
-    #: AND THE WEEKLY NET ON MAIN (framing 89-livraison-continue, Vincent 2026-12-08)
+    #: AND THE DAILY PROOF OF MAIN'S HEAD (Vincent, 2026-12-17; the weekly net of framing 89 before it)
     assert set(on) == {"workflow_dispatch", "schedule"}
     fast = f["jobs"]["fast"]
     assert "python -m pytest tests" in _run(fast, "The whole fast suite, part ${{ matrix.shard }} of 3")
@@ -288,7 +291,8 @@ def test_the_night_is_the_whole_proof_of_a_commit():
     assert {"fast", "browser", "heavy", "sdk"} <= set(f["jobs"])
     #: THE VERIFIER IS A JOB OF THE PROOF: every part's outcomes held against every test collected, its refusal a red
     verify = f["jobs"]["verify"]
-    assert set(verify["needs"]) == set(f["jobs"]) - {"verify"} and verify["if"] == "${{ !cancelled() }}"
+    assert set(verify["needs"]) == set(f["jobs"]) - {"verify"}
+    assert verify["if"] == "${{ !cancelled() && needs.due.outputs.prove == 'true' }}"
     #: JUDGED BY THE DEFINITION THAT RAN (review of abba9d7b): main's verifier and parts, at `github.workflow_sha`,
     #: never the proved commit's own copy
     judge = _run(verify, "Every required test played, in its part")

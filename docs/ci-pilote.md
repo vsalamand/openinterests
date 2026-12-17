@@ -69,13 +69,23 @@ arbre, le reçu local de cet arbre, lu sans écrire, fait sur une base que le co
 test), que `deploy/mainnet-env.sh` (`local_holds`) accepte si le clone de la machine lit le même arbre, si le commit
 descend de la version servie, si leur diff ne touche aucun chemin du capital et si aucun retour arrière n’est marqué
 sur la machine (`mainnet-env.sh rolled-back`, écrit par `mainnet-swap.sh <sha> --rollback`, retiré par `check` quand la
-version servie a sa preuve complète), installe le commit, puis déclenche la
-preuve complète ; rouge sur un test du produit (ou sans test nommé), il remet la version servie avant
-(`mainnet-swap.sh <sha servi>`) ; rouge sur les seuls tests de l’outillage de livraison, la version reste servie.
+version servie a sa preuve complète), installe le commit et le marque « preuve due » (`proof_due`), sans déclencher
+de preuve (Vincent, 2026-12-17 : « oui si c'est la reco » ; les minutes Actions de décembre à deux ou trois fois le
+budget, une preuve d’environ 51 minutes par livraison). La preuve complète quotidienne de la tête de `main`
+(`browser-nightly.yml`, 03:00 UTC) couvre toutes les livraisons rapides servies depuis la dernière prouvée, comme une
+file de fusion regroupe la suite lourde sur un groupe de changements (documentation de la file de fusion de GitHub ;
+Software Engineering at Google, chapitre 23). `deliver.py --resume`, et chaque livraison avant de commencer, la lisent
+(`settle`) : une preuve complète verte d’un commit qui les contient les prouve (celle du jour, ou celle d’une livraison
+de la voie capital) ; la première réponse rouge d’un commit qui en contient une, sur un test du produit (ou sans test
+nommé), remet la dernière version prouvée (`mainnet-swap.sh <sha> --rollback`, le même chemin qu’avant) et aucune
+livraison ne part avant ; rouge sur les seuls tests de l’outillage de livraison, elles restent servies. Un run planifié
+dont la tête a déjà une réponse (verte, rouge ou en cours) ne rejoue rien (job `due`) et n’est jamais une preuve.
+Limite acceptée : un défaut de la voie rapide peut rester servi jusqu’à la preuve du jour, au lieu d’environ une heure.
+Règle anti-cliquet : aucun contrôle n’entre, un déclenchement par livraison sort.
 Une livraison à la fois (revue 1 du circuit, 2026-12-15) : `~/.cache/openinterests/deliveries/PENDING.json` est écrit
-avant l’installation et retiré seulement quand la version est prouvée, gardée ou remise ; tant qu’il existe, une autre
-livraison est refusée et `deliver.py --resume` reprend (la preuve relue ou déclenchée, puis garde ou retour arrière ;
-une bascule jamais lue DONE : ce que la machine sert décide, jamais une supposition ; seul un run conclu autrement qu’en succès est un rouge ; la preuve de la voie capital, et celle qui efface la marque d’un retour arrière, jouent aussi les tests en quarantaine, `quarantine=play`) ; un retour arrière raté reste `rollback_failed`, dit au démarrage et au
+avant l’installation et retiré quand la version rapide est servie, la version capital installée ou une version remise ;
+tant qu’il existe, une autre livraison est refusée et `deliver.py --resume` reprend (une bascule jamais lue DONE : ce
+que la machine sert décide, jamais une supposition ; seul un run conclu autrement qu’en succès est un rouge ; la preuve de la voie capital, et celle qui efface la marque d’un retour arrière, jouent aussi les tests en quarantaine, `quarantine=play`) ; un retour arrière raté reste `rollback_failed`, dit au démarrage et au
 résumé du jour. Après un retour arrière, la livraison suivante prend la voie capital jusqu’à une preuve complète verte.
 Sinon (voie capital : un chemin listé, un fichier ajouté sous `src/`, ou le commit servi, sa liste ou le diff
 inconnus ; un fichier qui importe seulement le capital n’en est pas, risque accepté par Vincent le 2026-12-15 :
@@ -88,8 +98,9 @@ un test qui importe directement ou nomme un module listé du capital ou un scrip
 compte que ça va pas »), il imprime les tests en échec et leur ligne `E` lus dans le journal de la tâche, annule le run
 et note dans `~/.cache/openinterests/deliveries/<sha>.json` les tâches vertes, rouges et non finies. Le correctif est un
 nouveau commit de `main`, dont la preuve rejoue en entier (une preuve verte dure 9 à 10 minutes).
-Personne ne la lance à la main (`scripts/proof_dispatch_guard.py`, hook Bash). Une preuve complète tourne aussi chaque
-lundi à 03:00 UTC sur `main`, sans rien bloquer ; un rouge se corrige d’abord et `scripts/daily_digest.py` le dit.
+Personne ne la lance à la main (`scripts/proof_dispatch_guard.py`, hook Bash). La preuve quotidienne tourne chaque
+jour à 03:00 UTC sur la tête de `main` (elle remplace celle du lundi) ; un rouge se corrige d’abord et
+`scripts/daily_digest.py` le dit, avec les livraisons rapides qui attendent leur preuve.
 
 Le wrapper du clone de confiance doit être octet pour octet celui de `main` (fusion de #1642, 2026-12-07 : un wrapper
 ancien extrayait le garde de `main` sans un module qu’il importe, `ModuleNotFoundError`). À chaque passage, un clone

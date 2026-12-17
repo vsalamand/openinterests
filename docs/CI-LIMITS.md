@@ -27,7 +27,8 @@ carte des dépendances historiques, décision de rendu) se lit par
 
 Une PR ordinaire a une preuve locale ciblée et une revue indépendante liées aux SHA de tête et de base.
 `tests.yml` reste un diagnostic manuel. `browser-nightly.yml` s’exécute à la demande sur le SHA fusionné d’une
-livraison Mainnet et produit la fiche vérifiée par `scripts/full_suite_green.py`. La sauvegarde tourne à sa
+livraison Mainnet de la voie capital, et chaque jour à 03:00 UTC sur la tête de `main` pour les livraisons de la voie
+rapide ; il produit la fiche vérifiée par `scripts/full_suite_green.py`. La sauvegarde tourne à sa
 cadence quotidienne. Voir le [mode opératoire](ci-pilote.md).
 
 **Le contrat de forme du SDK** : seize tests nommés, jamais découverts par
