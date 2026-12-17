@@ -19,6 +19,6 @@ EnvironmentFile=/etc/openinterests/approval.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/spotting_counters.py
 # ONE RUN WITHIN ITS 5 MINUTES: the next one never piles on it
 TimeoutStartSec=240
-SuccessExitStatus=143
+SuccessExitStatus=143 SIGTERM
 Nice=5
 MemoryMax=200M
