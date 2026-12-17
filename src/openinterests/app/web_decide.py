@@ -2532,7 +2532,7 @@ class Desk:
                                hrefs=hrefs, state=state, candles=candles,
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
-                               ideas=ideas, idea=idea, **fate, mine=self.history_tile(coin),
+                               ideas=ideas, idea=idea, **fate,
                                from_ideas=from_ideas, followed=idea_list.followed(root),
                                order_mark=order_mark, now_px=now_px, prev_day=self._now_prev_day(coin),
                                #: THE MARKET DATA COLUMN'S OPEN INTEREST SERIES, READ AFTER THE CHART (framing 88, lot 2)
@@ -3222,20 +3222,6 @@ class Desk:
             return 400, {"ok": False, "say": str(exc)}
         except OSError:
             return _not_saved()
-
-    def history_tile(self, coin) -> str:
-        """« YOUR <COIN> TRADES » FOR THE ASSET'S VIEW (history report S3, HR-REQ-95): the account's history record's
-        trades on this market (`your_trades.asset_tile`), none for nobody, none unread."""
-        if not account_files.named():
-            return ""
-        try:
-            from openinterests.account import insights
-            from openinterests.app import your_trades
-            from openinterests.execution import network
-            return your_trades.asset_tile(insights.record(Path(self.service._momentum), network.current()), coin)
-        except Exception:                               # noqa: BLE001 — the view served without it
-            log.exception("history tile not drawn for %s", coin)
-            return ""
 
     def count_usage(self, body) -> tuple:
         """ONE USE COUNTED (framing 93-markets-levels, lot 5): a theme opened or a Levels row opened, in the account's

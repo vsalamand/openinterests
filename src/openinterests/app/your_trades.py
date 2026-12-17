@@ -164,13 +164,15 @@ def stats(ts) -> tuple:
     return len(ts), sum(1 for t in ts if t["won"]), sum((t["net"] for t in ts), D(0))
 
 
-def _all(rec, ts) -> tuple:
-    """ALL TRADES, the pass's own result (`last.results.all`, the exact nets summed and rounded once) — its trades'
-    sums when it has none."""
+def _all(rec, ts, on: bool) -> tuple:
+    """ALL TRADES, the pass's own result (`last.results.all`, the exact nets and R summed and rounded once): `(n, won,
+    net, its R line)` — its trades' sums when it has none."""
     got = (((rec or {}).get("last") or {}).get("results") or {}).get("all") or {}
     if got.get("trades") == len(ts) and got.get("dollars") is not None:
-        return len(ts), int(got.get("won") or 0), D(str(got["dollars"]))
-    return stats(ts)
+        r, known = got.get("r"), int(got.get("r_trades") or 0)
+        line = f"{_r_text(D(str(r)))} · {_n(known)}" if on and known and r not in (None, I.NOT_READ) else ""
+        return len(ts), int(got.get("won") or 0), D(str(got["dollars"])), line
+    return (*stats(ts), r_line(ts, on))
 
 
 def trade_row(t, two=()) -> str:
@@ -270,8 +272,8 @@ def block(rec, names=None, *, now_ms: int) -> str:
         name = datetime(ym[0], ym[1], 1).strftime("%b")
         tiles.append(tile("month", "Last month", net, month, href=_href(month_id(ym)),
                           foot=f"{name} · {evidence(n, won)}", r=r_line(month, on)))
-    n, won, net = _all(rec, ts)
-    tiles.append(tile("all", "All trades", net, ts, href=JOURNAL, foot=evidence(n, won), r=r_line(ts, on)))
+    n, won, net, r = _all(rec, ts, on)
+    tiles.append(tile("all", "All trades", net, ts, href=JOURNAL, foot=evidence(n, won), r=r))
     out = f'<section class="iyou ipf" id="iyou">{HEAD}<div class="igrid i2">{"".join(tiles)}</div></section>'
     prof = _profiles(rec)
     lists = ""

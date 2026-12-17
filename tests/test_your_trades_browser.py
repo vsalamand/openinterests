@@ -1,5 +1,5 @@
 """YOUR TRADES IN THE BROWSER (epic history report, S3): Portfolio's block after Positions (after Balances on a phone),
-« Show all », the Trade journal filtered from a row, the month and the asset tile, Rename then Clear — at 1280 and 400
+« Show all », the Trade journal filtered from a row and the month, Rename then Clear — at 1280 and 400
 px, on synthetic records (`tests/test_your_trades`) and on Vincent's kept Mainnet data (skipped without the reviews
 clone). Each state is captured beside the validated mock-ups' names (`ux-epic-history-report/shots/`), in
 `$OI_YOUR_TRADES_SHOTS` when set, else the test's own folder."""

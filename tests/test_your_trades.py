@@ -47,7 +47,9 @@ def record(ts, *, profiles=True, gone=(), covered=0, status=I.COMPLETE, complete
             for t in ts]
     rec = {"last": {"status": status, "results": {"all": {
         "dollars": str(sum((t["net"] for t in ts), D(0))), "trades": len(ts), "won": sum(1 for t in ts if t["net"] > 0),
-        "r": "0.00", "r_trades": 0}, "complete_from_ms": complete_from_ms}},
+        "r": str(sum((t["r"] for t in ts if t["stop"] == I.STOP_KNOWN and t["r"] is not None), D(0))),
+        "r_trades": sum(1 for t in ts if t["stop"] == I.STOP_KNOWN and t["r"] is not None)},
+        "complete_from_ms": complete_from_ms}},
         "trades": [{"k": t["k"], "coin": t["coin"], "side": t["side"], "closed_ms": t["closed_ms"], "net": str(t["net"]),
                     "stop": t["stop"], "r": None if t["r"] is None else str(t["r"])} for t in ts]}
     if profiles:
@@ -201,6 +203,14 @@ def test_all_trades_shows_the_recorded_total_never_the_sum_of_the_rounded_nets()
     assert texts(tiles(Y.block(rec, now_ms=NOW))["all"])[1] == "−$132.01"
 
 
+def test_all_trades_r_is_the_recorded_r_never_the_sum_of_the_rounded_r():
+    ts = [trade("AVAX", "Long", ms(2026, 12, 1 + i), "10.00", stop=I.STOP_KNOWN, r="0.34") for i in range(3)]
+    rec = record(ts)
+    rec["last"]["results"]["all"].update(r="1.00", r_trades=3)        # 3 × 0.335 summed exactly, rounded once
+    got = tiles(Y.block(rec, now_ms=NOW))["all"]
+    assert "+1.00R · 3 trades" in texts(got) and "1.02" not in got
+
+
 # -- HR-REQ-55, HR-REQ-116: list lengths -----------------------------------------------------------------------------------
 
 def _profiles(n, sign):
@@ -318,33 +328,6 @@ def test_the_asset_tile_first_of_market_data_its_trades_on_the_market_opening_th
     assert Y.asset_tile(rec, "SOL") == ""
     f = Y.filters(rec, now_ms=NOW)["c-avax"]
     assert f["chip"] == "AVAX · 3" and f["hrefs"] == [f"/asset/avax/?closed={t['closed_ms']}" for t in ts[:3]]
-    desk = SimpleNamespace(service=SimpleNamespace(_momentum=tmp_path))
-    with af.account(A):
-        AH._keep(AH.folder(tmp_path, NET) / I.FILE, rec)
-        import openinterests.execution.network as network
-        with pytest.MonkeyPatch.context() as mp:
-            mp.setattr(network, "current", lambda: NET)
-            assert web_decide.Desk.history_tile(desk, "AVAX") == got
-            assert web_decide.Desk.history_tile(desk, "SOL") == ""
-    assert web_decide.Desk.history_tile(desk, "AVAX") == ""                    # nobody named: no tile
-
-
-def test_the_account_s_asset_page_draws_its_tile_first_of_market_data_from_its_first_bytes(tmp_path, sdk_types):
-    """Market data never moves down once the view answers: the account's render places the tile where `apply()` keeps
-    it, before the period; without a record, the page as before."""
-    from openinterests.execution import network
-    from tests.test_asset_page import scene
-    s = scene(tmp_path)
-    bare = s.desk.asset_page("avax")
-    assert 'data-t="mine">' not in bare
-    with ui.account(s.desk._account()):
-        AH._keep(AH.folder(s.desk.service._momentum, network.current()) / I.FILE,
-                 record([trade("AVAX", "Long", ms(2026, 12, 1), "-900.00")]))
-    page = s.desk.asset_page("avax")
-    tile = Y.asset_tile(record([trade("AVAX", "Long", ms(2026, 12, 1), "-900.00")]), "AVAX")
-    assert tile and tile + '<div class="mdseg"' in page
-    assert re.sub(r'<a class="mdc itile"[^>]*data-t="mine">.*?</a>', "", page, count=1, flags=re.S).count("mdseg") \
-        == bare.count("mdseg")
 
 
 def test_market_data_s_tile_as_a_link_its_output_unchanged_otherwise():
