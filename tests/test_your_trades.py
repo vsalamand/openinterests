@@ -15,6 +15,7 @@ import pytest
 
 from openinterests.account import files as af, history as AH, insights as I, profiles as P
 from openinterests.app import portfolio_page as pf, ui, web_decide, your_trades as Y
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam, the asset page's scene
 
 A = "0x" + "c3" * 20
 NET = "testnet"
@@ -194,6 +195,12 @@ def test_from_ten_trades_last_month_the_last_full_utc_month_opening_the_journal_
     assert "Last month" not in Y.block(record(ts), now_ms=ms(2027, 3, 5))      # February 2027 holds no trade
 
 
+def test_all_trades_shows_the_recorded_total_never_the_sum_of_the_rounded_nets():
+    rec = record(karim())
+    rec["last"]["results"]["all"]["dollars"] = "-132.01"             # S1's figure, a cent from the rows' sum
+    assert texts(tiles(Y.block(rec, now_ms=NOW))["all"])[1] == "−$132.01"
+
+
 # -- HR-REQ-55, HR-REQ-116: list lengths -----------------------------------------------------------------------------------
 
 def _profiles(n, sign):
@@ -262,6 +269,8 @@ def test_no_stop_its_dollars_and_number_left_out_from_ten_trades_under_ten_the_t
     apart = got[got.index('<section class="rsec iapart"'):]
     assert texts(apart)[:4] == ["Stops", "No stop", "−$250.00", "2 trades"]
     assert 'href="portfolio/journal/?f=nostop"' in apart
+    #: HR-REQ-63: Stops and exits after the lists and the trades, before the period line
+    assert got.index(">Trades<") < got.index('class="rsec iapart"') < got.index('class="iread"')
     big = many(12)
     for t in big[:3]:
         t["stop"] = I.WITHOUT_STOP
@@ -318,6 +327,24 @@ def test_the_asset_tile_first_of_market_data_its_trades_on_the_market_opening_th
             assert web_decide.Desk.history_tile(desk, "AVAX") == got
             assert web_decide.Desk.history_tile(desk, "SOL") == ""
     assert web_decide.Desk.history_tile(desk, "AVAX") == ""                    # nobody named: no tile
+
+
+def test_the_account_s_asset_page_draws_its_tile_first_of_market_data_from_its_first_bytes(tmp_path, sdk_types):
+    """Market data never moves down once the view answers: the account's render places the tile where `apply()` keeps
+    it, before the period; without a record, the page as before."""
+    from openinterests.execution import network
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    bare = s.desk.asset_page("avax")
+    assert 'data-t="mine">' not in bare
+    with ui.account(s.desk._account()):
+        AH._keep(AH.folder(s.desk.service._momentum, network.current()) / I.FILE,
+                 record([trade("AVAX", "Long", ms(2026, 12, 1), "-900.00")]))
+    page = s.desk.asset_page("avax")
+    tile = Y.asset_tile(record([trade("AVAX", "Long", ms(2026, 12, 1), "-900.00")]), "AVAX")
+    assert tile and tile + '<div class="mdseg"' in page
+    assert re.sub(r'<a class="mdc itile"[^>]*data-t="mine">.*?</a>', "", page, count=1, flags=re.S).count("mdseg") \
+        == bare.count("mdseg")
 
 
 def test_market_data_s_tile_as_a_link_its_output_unchanged_otherwise():
@@ -395,9 +422,17 @@ def test_rename_shown_with_the_computed_name_first_on_its_foot_kept_after_a_new_
         assert I.names(tmp_path, NET) == {key: "Scalps"}
         kept = json.loads((AH.folder(tmp_path, NET) / I.NAMES_FILE).read_text())
         assert kept["renames"] == 1
+        #: THE SAME NAME AGAIN: nothing written, the count unchanged
+        before = (AH.folder(tmp_path, NET) / I.NAMES_FILE).stat().st_mtime_ns
+        assert web_decide.Desk.set_history_name(desk, {"key": key, "name": "Scalps "})[1]["renames"] == 1
+        assert (AH.folder(tmp_path, NET) / I.NAMES_FILE).stat().st_mtime_ns == before
         assert web_decide.Desk.set_history_name(desk, {"key": key, "name": ""})[1]["name"] is None
         assert I.names(tmp_path, NET) == {} and '<span class="rn">Under 1h</span>' in Y.block(
             again, I.names(tmp_path, NET), now_ms=NOW)
+        assert json.loads((AH.folder(tmp_path, NET) / I.NAMES_FILE).read_text())["renames"] == 2
+        #: AN UNNAMED PROFILE CLEARED: nothing written, the count unchanged
+        assert web_decide.Desk.set_history_name(desk, {"key": key, "name": " "})[1] == {
+            "ok": True, "key": key, "name": None, "renames": 2}
         assert json.loads((AH.folder(tmp_path, NET) / I.NAMES_FILE).read_text())["renames"] == 2
     assert web_decide.Desk.set_history_name(desk, {"key": key, "name": "x"})[0] == 401
 

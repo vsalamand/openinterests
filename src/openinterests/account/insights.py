@@ -371,16 +371,16 @@ def rename(root, net: str, key, name) -> dict:
     kept = AH._load(path, {})
     kept = kept if isinstance(kept, dict) else {}
     got = dict(kept.get("names") or {})
+    if got.get(key) == (name or None):                  # the same name again, or none cleared: nothing written
+        return {"key": key, "name": name or None, "renames": int(kept.get("renames") or 0)}
     if name:
         got[key] = name
     else:
         got.pop(key, None)
     kept.update(names=got, renames=int(kept.get("renames") or 0) + 1)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(kept, ensure_ascii=False, separators=(",", ":")))
-    import os
-    os.replace(tmp, path)                               # written whole, or raised: never « saved » unwritten
+    AH._keep(path, kept)
+    if AH._load(path, None) != kept:                    # `_keep` swallows its OSError: never « saved » unwritten
+        raise OSError(f"{NAMES_FILE} not written")
     return {"key": key, "name": name or None, "renames": kept["renames"]}
 
 
@@ -411,7 +411,6 @@ def due(root, net: str, now_ms: int) -> bool:
         return True                                     # made by an older logic: its baseline replaced (`run`)
     if "trades" not in rec:
         return True                                     # S3: a record made before its trades were kept, brought up
-
     if (last.get("context") or {}).get("status") != context.COMPLETE \
             and now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS:
         return True                                     # S2: a context read pending or failed, finished a minute on

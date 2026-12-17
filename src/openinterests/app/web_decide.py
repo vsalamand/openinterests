@@ -2532,7 +2532,7 @@ class Desk:
                                hrefs=hrefs, state=state, candles=candles,
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
-                               ideas=ideas, idea=idea, **fate,
+                               ideas=ideas, idea=idea, **fate, mine=self.history_tile(coin),
                                from_ideas=from_ideas, followed=idea_list.followed(root),
                                order_mark=order_mark, now_px=now_px, prev_day=self._now_prev_day(coin),
                                #: THE MARKET DATA COLUMN'S OPEN INTEREST SERIES, READ AFTER THE CHART (framing 88, lot 2)

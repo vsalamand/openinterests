@@ -1451,7 +1451,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
          order_mark=None, now_px=None, prev_day=None, series_url: "str | None" = None, common: bool = False,
-         on_trade: bool = False, signal: "dict | None" = None, context: str = "", panes_url: "str | None" = None) -> str:
+         on_trade: bool = False, signal: "dict | None" = None, context: str = "", panes_url: "str | None" = None,
+         mine: str = "") -> str:
     """THE ASSET'S PAGE: the Market data column on the left (framing 88, lot 2; `market_data`), the centre — header,
     chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the capture, the
     bases and the facts hold. `asked`: what became of the idea the address names when it is not live. `series_url`:
@@ -1515,6 +1516,10 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: the asset, its period Markets' timeframe — an idea's unit when opened from one
     left = market_data.column(coin, f, period=period or (cfg.get("scope") or {}).get("tf") or "24h", pair=cvd_pair,
                               books=books, series=series_url, updated_ms=(capture or {}).get("t_ms"))
+    #: « YOUR <COIN> TRADES » FIRST OF MARKET DATA FROM THE FIRST BYTES (history report S3, HR-REQ-95), where `apply()`
+    #: keeps it: Market data never moves down once the view answers
+    if mine:
+        left = left.replace('<div class="mdseg"', mine + '<div class="mdseg"', 1)
     #: NO DATE AND TREND LINE OVER THE UNITS (Vincent, 2026-12-06: « retirer ligne date/tendance au-dessus des
     #: timeframes »): the signal's `context` is no longer written on this page — its facts stay on its card and on Home
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under

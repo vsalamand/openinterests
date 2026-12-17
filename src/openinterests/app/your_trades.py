@@ -372,10 +372,10 @@ function rename(){var M=el("div","psheet");M.setAttribute("role","dialog");M.set
    +'<button type="button" class="pgo">Save</button></div></div>';
   var i=M.querySelector(".pin");i.value=f.mine||"";i.placeholder=f.computed;document.body.appendChild(M);i.focus();
   M.addEventListener("click",function(e){if(e.target.closest(".pno")||e.target.classList.contains("scrim"))return M.remove();
-    if(!e.target.closest(".pgo"))return;
+    var go=e.target.closest(".pgo");if(!go||go.disabled)return;go.disabled=true;
     fetch("/api/history/name",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
       body:JSON.stringify({key:f.key,name:i.value})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw j;
-      location.reload();});}).catch(function(j){M.querySelector(".psay").textContent=(j&&j.say)||"Not saved";});});
+      location.reload();});}).catch(function(j){go.disabled=false;M.querySelector(".psay").textContent=(j&&j.say)||"Not saved";});});
   i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();if(e.key==="Escape")M.remove();});}
 })();</script>"""
 

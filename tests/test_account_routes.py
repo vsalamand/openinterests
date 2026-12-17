@@ -179,15 +179,37 @@ def _sessions(tmp_path, monkeypatch):
 
 
 def _marks_of_a() -> tuple:
-    return (A.lower(), A, profile.short_address(A), "a-only-strategy", "a-only-word")
+    return (A.lower(), A, profile.short_address(A), "a-only-strategy", "a-only-word", "a-only-name", "7,654.32")
+
+
+def _a_s_history() -> dict:
+    """A's history record (history report S3): COINA's trades, one of them A's marker figure, its profiles listed."""
+    from tests.test_your_trades import ms, record, trade
+    return record([trade("COINA", "Long", ms(2026, 12, 1), "-7654.32"),
+                   trade("COINA", "Long", ms(2026, 12, 2), "-20.00", hold="Held 1–4h"),
+                   trade("COINA", "Short", ms(2026, 12, 3), "30.00", hold="Held 1–4h"),
+                   trade("COINA", "Short", ms(2026, 12, 4), "40.00")])
+
+
+def _a_s_profile_key() -> str:
+    """A listed profile of A's record, by its definition: the key B's name POST names."""
+    from openinterests.account import insights as I
+    return I.definition((_a_s_history()["profiles"]["costs"] + _a_s_history()["profiles"]["pays"])[0])
 
 
 def _a_s_own_files(root):
-    """A's own files beside the trader's: its follows and what Markets says of its markets — markers B must never get."""
+    """A's own files beside the trader's: its follows, what Markets says of its markets, its history record and its
+    profile's name — markers B must never get."""
+    from openinterests.account import history as AH, insights as I
+    from openinterests.execution import network
     mine = af.account_root(root, A)
     (mine / "strategies").mkdir(parents=True, exist_ok=True)
     (mine / "strategies" / "following.json").write_text(json.dumps({"following": ["a-only-strategy"], "at": "x"}))
     (mine / af.MARKET_STATES).write_text(json.dumps({"words": {"COINA": "a-only-word"}, "hrefs": {}}))
+    with af.account(A):
+        folder = AH.folder(root, network.current())
+        AH._keep(folder / I.FILE, _a_s_history())
+        AH._keep(folder / I.NAMES_FILE, {"names": {_a_s_profile_key(): "a-only-name"}, "renames": 1})
 
 
 def _tree(base: Path, *, but=()) -> dict:
@@ -232,6 +254,8 @@ def _desk_path(method, path, pid):
 def _desk_body(s, path):
     if path == AR.VERIFY_PATH:                              # a challenge for B, signed by B, fresh at each call
         return _signed(s.port, s.tn.sc.service.web.signin, B)
+    if path == W.HISTORY_NAME_PATH:                     # a profile listed in A's record: a misplaced write changes A's
+        return {"key": _a_s_profile_key(), "name": "b-name"}
     return {"plan": s.pid, "coin": "COINA", "amount": "777", "mode": "usd", "value": "5", "key": "stop",
             "request": "r", "quote": "q", "changes": {}, "columns": [], "base": "COINA",
             #: B's session was signed on 421614 (`_sessions`): its resume names that chain

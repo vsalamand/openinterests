@@ -113,7 +113,7 @@ def _keep(root, rec):
 def test_the_block_after_positions_on_a_computer_after_balances_on_a_phone_its_lists_and_show_all(pw, tmp_path):
     rec = record(many(14))
     costs = rec["profiles"]["costs"]
-    assert len(costs) <= 5 or True
+    assert costs
     for width in WIDTHS:
         s = Site(pw, width, {"portfolio/": portfolio(rec)})
         p = s.go("portfolio/")
@@ -127,6 +127,9 @@ def test_the_block_after_positions_on_a_computer_after_balances_on_a_phone_its_l
         assert [t.locator(".mdn").inner_text() for t in tiles.all()] == ["Last month", "All trades"]
         heads = [h.inner_text() for h in p.locator(".irep .rh h5").all()]
         assert heads[:2] == ["What costs", "What pays"] and ">Trades<" not in p.content()
+        first = p.locator(".irep .rsec.ilist").first
+        assert first.locator(".irow:visible").count() == min(5, len(costs))
+        assert first.locator("summary.rall").count() == (1 if len(costs) > 5 else 0)
         assert p.locator(".iread").inner_text().endswith("· 2 markets")
         p.screenshot(path=str(shots(tmp_path) / f"portfolio-many-{width}.png"), full_page=True)
         s.close()
@@ -280,8 +283,11 @@ def test_the_asset_tile_first_of_market_data_opening_the_journal_on_the_market_n
             assert tile.locator(".mdn").inner_text() == "Your AVAX trades"
             assert tile.locator(".mdl").inner_text() == f"{n} trades · {sum(1 for t in ts if t['coin'] == 'AVAX' and D(t['net']) > 0)} won"
             assert tile.get_attribute("href") == "portfolio/journal/?f=c-avax"
-            if tile.is_visible():
-                p.screenshot(path=str(shots(tmp_path) / f"asset-your-trades-{width}.png"), full_page=False)
+            if width < 900:                             # a phone: Market data the first tab
+                p.click('.btabs [data-tab="Market data"]')
+            tile.wait_for(state="visible", timeout=5000)
+            assert tile.is_visible()
+            p.screenshot(path=str(shots(tmp_path) / f"asset-your-trades-{width}.png"), full_page=False)
             p.goto(srv.url("btc"))
             p.wait_for_timeout(1500)
             assert p.locator('.mdin .mdc[data-t="mine"]').count() == 0
