@@ -399,3 +399,62 @@ def test_no_spotting_monthly_report_no_spotting_line_and_no_read_without_the_acc
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
     D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)))
     assert called == []
+
+
+def test_the_read_fits_what_the_session_start_has_left_and_its_attempt_is_kept_before_it(tmp_path, monkeypatch):
+    """Adversarial review of c130c57b: the hook's 30 s are shared (fetch 8, GitHub 5 + 5, spotting 8): the month ends
+    are read within what is left, or at the next start; the attempt is kept before the read, so a start killed during
+    it, or a record of an unexpected shape, never makes every start read Mainnet again."""
+    machine = Mainnet({A2E: _record(), A8E: _record()})
+    out = D.month_end_lines(run=machine, cache=tmp_path / "a.json", config=KIT, now=JAN1, timeout=0.5)
+    assert machine.asked == [] and out == ("Month ends on Mainnet: not read at this session start (its time spent "
+                                           "before them); read at the next one.")
+    assert D.month_end_lines(run=machine, cache=tmp_path / "a.json", config=KIT, now=JAN1, timeout=4)
+    assert machine.asked[0][1]["timeout"] == 4
+
+    def killed(cmd, **kw):
+        raise KeyboardInterrupt
+    cache = tmp_path / "b.json"
+    try:
+        D.month_end_lines(run=killed, cache=cache, config=KIT, now=JAN1)
+    except KeyboardInterrupt:
+        pass
+    again = Mainnet({A2E: _record()})
+    out = D.month_end_lines(run=again, cache=cache, config=KIT, now=JAN1 + dt.timedelta(hours=1))
+    assert again.asked == [] and out.endswith("  not read (the read did not end)")
+    odd = Mainnet({A2E: {"months": {"2026-12": {"current": {"r": "-5.19", "dollars": "x"}}}}, A8E: _record()})
+    out = D.month_end_lines(run=odd, cache=tmp_path / "c.json", config=KIT, now=JAN1)
+    assert "0x2e50…6ba7 2026-12: not read (a record of an unexpected shape)" in out and "0x8e99…cdd9 2026-12: -5.19" in out
+    assert D.month_end_lines(run=odd, cache=tmp_path / "c.json", config=KIT, now=JAN1 + dt.timedelta(hours=2)) \
+        .count("unexpected shape") == 1 and len(odd.asked) == 1
+    #: said() hands the read what is left of its 20 s
+    seen = {}
+    monkeypatch.setattr(D, "month_end_lines", lambda today, ssh, timeout: seen.setdefault("t", timeout) and "")
+    monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    monkeypatch.setattr(D, "spotting", lambda *a, **k: "")
+    D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)), ssh=machine)
+    assert 0 < seen["t"] <= D.MONTH_ENDS_TIMEOUT_S
+
+
+def test_a_record_present_but_unreadable_fails_the_read_never_said_not_recorded(tmp_path):
+    def answer(stderr, code=1):
+        return lambda cmd, **kw: type("Got", (), {"stdout": "", "stderr": stderr, "returncode": code})()
+    p2, p8 = (D.MONTH_ENDS.format(address=a) for a in (A2E, A8E))
+    out = D.month_end_lines(run=answer(f"cat: {p2}: No such file or directory\ncat: {p8}: Permission denied"),
+                            cache=tmp_path / "a.json", config=KIT, now=JAN1)
+    assert "not recorded" not in out and "not read (" in out
+
+
+def test_a_month_end_evaluated_without_a_result_and_a_new_logic_with_equal_figures(tmp_path):
+    """Correctness review of c130c57b: a record evaluated past the month end without its result (no trade before it,
+    or a window not computable) is never said « no view »; a new logic restating no figure says nothing."""
+    jan1_ms = int(dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc).timestamp() * 1000)
+    machine = Mainnet({A2E: _record(), A8E: {"through_ms": jan1_ms, "months": {}}})
+    cache = tmp_path / "a.json"
+    out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1)
+    assert out.endswith("  0x8e99…cdd9 2026-12: no result (no trade closed before it, or its window not computable)")
+    relogic = _record(superseded=[{"cause": "logic"}])
+    relogic["months"]["2026-12"]["current"]["logic"] = {"insights": 4}
+    machine.records[A2E] = relogic
+    out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(days=1))
+    assert "0x2e50" not in out
