@@ -128,8 +128,12 @@ def test_a_page_of_screens_without_its_testers_at_5_is_refused(tmp_path):
     assert r.returncode == 2 and "two trader personas at 5/5 (found 1)" in r.stderr
     r = _hook(tmp_path, _screens(TESTED.replace("critique de design (frontend-design) 5/5", "")))
     assert r.returncode == 2 and "a design critic at 5/5" in r.stderr
-    r = _hook(tmp_path, _screens(TESTED.replace("Léa, scalpeuse 5/5", "5/5")))
+    r = _hook(tmp_path, _screens(TESTED.replace("Karim, trader swing : 5/5", "5/5")))
     assert r.returncode == 2 and "a score without its name" in r.stderr
+    #: AN ITERATION WRITTEN DOWN COUNTS BY ITS LAST SCORE (review of #1749)
+    assert _hook(tmp_path, _screens(TESTED.replace("trader swing : 5/5", "trader swing : 3/5 → 5/5"))).returncode == 0
+    r = _hook(tmp_path, _screens(TESTED.replace("trader swing : 5/5", "trader swing : 5/5 → 4/5")))
+    assert r.returncode == 2 and "Karim, trader swing at 4/5" in r.stderr
     assert _hook(tmp_path, _screens(TESTED.replace("5/5", "4.5/5", 1))).returncode == 2
     written = '<p data-check="testeurs">Karim 5/5, Léa 5/5, critique design 5,0/5</p>'
     assert _hook(tmp_path, _screens(written)).returncode == 0
@@ -173,10 +177,47 @@ def test_the_sibling_mock_ups_are_read_too(tmp_path):
 def test_what_the_user_never_reads_is_not_linted(tmp_path):
     """Styles, scripts and comments are no text; the product's ⚠ is a symbol, no emoji; emoji stay where Vincent kept
     them (Telegram, the spotting Home's event, 2026-12-16), marked `data-emoji-kept`."""
-    hidden = ("<style>.a::after{content:'·'}</style><script>// —</script><!-- unchanged -->"
+    hidden = ("<style>.a{color:red} /* · */</style><script>// —</script><!-- unchanged -->"
               "<p>⚠ Stop</p><div data-emoji-kept><p>🟢 Long BTC</p></div>")
     assert _hook(tmp_path, _screens() + hidden).returncode == 0
     assert _hook(tmp_path, _screens() + "<p>⚠️ Stop</p>").returncode == 2
+
+
+def test_a_separator_drawn_by_a_style_is_seen(tmp_path):
+    """Review of #1749: the served `.na::before{content:"· "}` shows a « · » no text holds."""
+    r = _hook(tmp_path, _screens() + '\n<style>\n.na::before{content:"· "}</style><span class="na">Funding</span>')
+    assert r.returncode == 2 and "- page.html:3: « · » as a separator" in r.stderr
+
+
+def test_an_unclosed_tag_never_keeps_the_emoji_exemption_open(tmp_path):
+    """Review of #1749: an unclosed <p> inside the kept element left every later emoji exempt."""
+    page = _screens() + "<div data-emoji-kept><p>🟢 Long BTC<p>🔴 Short ETH</div><p>🔥 Hot</p>"
+    r = _hook(tmp_path, page)
+    assert r.returncode == 2 and "🔥" in r.stderr and "🟢" not in r.stderr
+
+
+def test_a_page_of_screens_said_by_its_words_or_a_markdown_image(tmp_path):
+    """Review of #1749: « Tu valides ces écrans ? » with a linked mock-up escaped every new check."""
+    (tmp_path / "v1.html").write_text("<p>Gain — 2R</p>")
+    r = _hook(tmp_path, "<p>Tu valides ces écrans ?</p>" + _box(KEYS) + '<a href="v1.html">v1</a>')
+    assert r.returncode == 2 and "testeurs (two trader" in r.stderr and "- v1.html:1: em dash" in r.stderr
+    r = _hook(tmp_path, "Tu valides ce lot ?\n\n![home](home.png)\n" + _box(KEYS))
+    assert r.returncode == 2 and "testeurs (two trader" in r.stderr
+    commented = "<p>Tu valides ce circuit ?</p><!-- <img src=a.png> -->" + _box(KEYS)
+    assert _hook(tmp_path, commented).returncode == 0
+
+
+def test_a_mock_up_that_cannot_be_read_leaves_the_page_s_checks_on(tmp_path):
+    """Review of #1749: an error reading a sibling let the page go out unchecked."""
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    (locked / "m.html").write_text("<p>x</p>")
+    locked.chmod(0)
+    try:
+        r = _hook(tmp_path, "<p>Tu valides ces maquettes ?</p>", files={"m.html": str(locked / "m.html")})
+    finally:
+        locked.chmod(0o755)
+    assert r.returncode == 2 and "besoin" in r.stderr
 
 
 def test_a_page_asking_nothing_is_never_linted(tmp_path):
@@ -188,7 +229,7 @@ def test_a_page_asking_nothing_is_never_linted(tmp_path):
 def test_a_decision_rests_on_two_outside_references_by_their_links(tmp_path):
     """Vincent, 2026-12-17: « vérifier les standards, comparer avec les apps les meilleures du marché […] inscrit, ancré
     et automatique » — a `preuves` line without two references outside the product, on two sites, is refused."""
-    ask = "<p>Tu valides ces écrans ?</p>"
+    ask = "<p>Tu valides ces libellés ?</p>"
     bare = _box(KEYS).replace(CITED, "")
     r = _hook(tmp_path, ask + bare)
     assert r.returncode == 2 and "reference sources" in r.stderr

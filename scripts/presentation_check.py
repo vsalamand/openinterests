@@ -130,13 +130,15 @@ def missing(html: str, keys) -> list:
     return out
 
 
-#: A PAGE OF SCREENS: it asks a decision and shows mock-ups or captures, by an image, a frame or its words
-SHOWS = re.compile(r"<(img|iframe)\b", re.I)
-SCREENS = re.compile(r"(maquette|mock-?up|capture)", re.I)
+#: A PAGE OF SCREENS: it asks a decision and shows mock-ups or captures, by an image, a frame or its words (review of
+#: #1749: « Tu valides ces écrans ? » escaped)
+SHOWS = re.compile(r"<(img|iframe)\b|!\[[^\]]*\]\(", re.I)
+SCREENS = re.compile(r"(maquette|mock-?up|capture|écran|screen)", re.I)
 
 
 def shows_screens(html: str) -> bool:
-    return bool(SHOWS.search(html) or SCREENS.search(_text(html)))
+    seen = re.sub(r"(?is)<(script|style)\b.*?</\1\s*>|<!--.*?-->", " ", html)
+    return bool(SHOWS.search(seen) or SCREENS.search(_text(seen)))
 
 
 #: THE TESTERS OF A PAGE OF SCREENS, EACH AT 5/5 (Vincent, 2026-12-14, redit 2026-12-16: « il faut itérer jusqu'à avoir
@@ -150,20 +152,27 @@ CRITIC = re.compile(r"(critique|critic|design)", re.I)
 
 def tested(html: str) -> list:
     """What the page's `testeurs` line lacks; [] when two trader personas and a design critic are each named at 5/5. The
-    name of a score is the text between it and the score before it."""
+    name of a score is the text between it and the score before it; a score with no word before it continues the name
+    before, its last score the one that counts (review of #1749: « Karim 3/5 → 5/5 » is an iteration that ended at 5)."""
     box = _Box()
     box.feed(html)
     line = box.lines.get(TESTERS, "")
     if not SCORE.search(line):
         return [f"{TESTERS} (two trader personas and a design critic, each named with 5/5)"]
-    out, traders, critics, start = [], 0, 0, 0
+    out, scored, start = [], [], 0
     for m in SCORE.finditer(line):
-        name = re.sub(r"\s+", " ", line[start:m.start()]).strip(" ,;:-–()[]\u00b7")
+        name = re.sub(r"\s+", " ", line[start:m.start()]).strip(" ,;:-–→>()[]\u00b7")
         start = m.end()
-        if not re.search(r"[^\W\d_]", name):
+        if re.search(r"[^\W\d_]", name):
+            scored.append([name, m.group(1)])
+        elif scored:
+            scored[-1][1] = m.group(1)
+        else:
             out.append(f"{TESTERS}: a score without its name ({m.group(0)})")
-        elif float(m.group(1).replace(",", ".")) < 5:
-            out.append(f"{TESTERS}: {name} at {m.group(1)}/5, below 5/5")
+    traders = critics = 0
+    for name, score in scored:
+        if float(score.replace(",", ".")) < 5:
+            out.append(f"{TESTERS}: {name} at {score}/5, below 5/5")
         elif CRITIC.search(name):
             critics += 1
         else:
@@ -186,35 +195,49 @@ FEEDBACK = (("« · » as a separator", re.compile("\u00b7")), ("em dash", re.co
 
 
 class _Lint(HTMLParser):
-    """`[(line, text)]` a reader sees: the text out of styles, scripts and comments, and the images' alt text. Emoji
-    inside an element `data-emoji-kept` stay, only where Vincent kept them: a Telegram message, the spotting Home's
-    event (2026-12-16: « Laisse les emojis »)."""
-    HIDDEN = {"script", "style", "template"}
+    """`[(line, text)]` a reader sees: the text out of scripts and comments, a style's `content:` strings (review of
+    #1749: the served `.na::before{content:"· "}`), and the images' alt text. Emoji inside an element
+    `data-emoji-kept` stay, only where Vincent kept them: a Telegram message, the spotting Home's event (2026-12-16:
+    « Laisse les emojis »)."""
+    CONTENT = re.compile(r"""content\s*:\s*(["'])(.*?)\1""", re.S)
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.seen, self.hidden, self.kept = [], 0, 0
+        #: the raw element (script, style: html.parser reads no tag inside); the kept element, counted by its own tag
+        #: name so that an unclosed <p> or <li> inside never leaves the exemption open (review of #1749)
+        self.seen, self.raw, self.kept, self.kept_n = [], None, None, 0
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if a.get("alt"):
-            self.seen.append((self.getpos()[0], a["alt"], self.kept > 0))
-        if tag in _Box.VOID:
+            self.seen.append((self.getpos()[0], a["alt"], self.kept is not None))
+        if tag in ("script", "style"):
+            self.raw = tag
+        elif tag in _Box.VOID:
             return
-        self.hidden += tag in self.HIDDEN or bool(self.hidden)
-        self.kept += "data-emoji-kept" in a or bool(self.kept)
+        elif self.kept is None and "data-emoji-kept" in a:
+            self.kept, self.kept_n = tag, 1
+        elif tag == self.kept:
+            self.kept_n += 1
 
     def handle_endtag(self, tag):
-        if tag in _Box.VOID:
-            return
-        self.hidden, self.kept = max(0, self.hidden - 1), max(0, self.kept - 1)
+        if tag == self.raw:
+            self.raw = None
+        elif tag == self.kept:
+            self.kept_n -= 1
+            if not self.kept_n:
+                self.kept = None
 
     def handle_data(self, data):
-        if self.hidden:
-            return
         first = self.getpos()[0]
+        if self.raw == "script":
+            return
+        if self.raw == "style":
+            for m in self.CONTENT.finditer(data):
+                self.seen.append((first + data.count("\n", 0, m.start()), m.group(2), False))
+            return
         for i, text in enumerate(data.split("\n")):
-            self.seen.append((first + i, text, self.kept > 0))
+            self.seen.append((first + i, text, self.kept is not None))
 
 
 def lint(name: str, text: str) -> list:
@@ -268,10 +291,13 @@ def siblings(inp: dict, page: Path, html: str) -> list:
             srcs.append([page.parent / m.group(1)])
     out, done = [], {page.resolve()}
     for cands in srcs:
-        p = next((c for c in cands if c.is_file()), None)
-        if p is not None and p.suffix.lower() in (".html", ".htm") and p.resolve() not in done:
-            done.add(p.resolve())
-            out.append((p.name, p.read_text(encoding="utf-8", errors="replace")))
+        try:                        # a file that cannot be read is left out, never the page's own checks (review of #1749)
+            p = next((c for c in cands if c.is_file()), None)
+            if p is not None and p.suffix.lower() in (".html", ".htm") and p.resolve() not in done:
+                done.add(p.resolve())
+                out.append((p.name, p.read_text(encoding="utf-8", errors="replace")))
+        except (OSError, ValueError):
+            continue
     return out
 
 
@@ -285,7 +311,11 @@ def hook(stdin) -> int:
         html = Path(path).read_text(encoding="utf-8")
         for e in inp.get("edits") or []:
             html = html.replace(e.get("old_str", ""), e.get("new_str", ""), 1)
-        why = judge(html, name=Path(path).name, siblings=siblings(inp, Path(path), html))
+        try:
+            near = siblings(inp, Path(path), html)
+        except Exception:                                   # noqa: BLE001 — the page's own checks still run
+            near = []
+        why = judge(html, name=Path(path).name, siblings=near)
     except Exception:                                       # noqa: BLE001 — the hook never blocks on its own failure
         return 0
     if why:
