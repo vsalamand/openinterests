@@ -1,7 +1,7 @@
 """YOUR TRADES IN THE BROWSER (epic history report, S3): Portfolio's block after Positions (after Balances on a phone),
 « Show all », the Trade journal filtered from a row and the month, Rename then Clear — at 1280 and 400
-px, on synthetic records (`tests/test_your_trades`) and on Vincent's kept Mainnet data (skipped without the reviews
-clone). Each state is captured beside the validated mock-ups' names (`ux-epic-history-report/shots/`), in
+px, on synthetic records (`tests/test_your_trades`); Vincent's kept Mainnet data is drawn without a browser in
+`tests/test_history_insights_kept.py` (the browser lane refuses a skip, and the CI has no reviews clone). Each state is captured beside the validated mock-ups' names (`ux-epic-history-report/shots/`), in
 `$OI_YOUR_TRADES_SHOTS` when set, else the test's own folder."""
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ import pytest
 
 from openinterests.account import files as af, history as AH, insights as I
 from openinterests.app import portfolio_page as pf, ui, your_trades as Y
-from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam, the asset page's scene
 from tests.test_your_trades import A, NOW, karim, many, record
 
 pytestmark = pytest.mark.render
@@ -251,64 +250,3 @@ def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared
         assert _visible_rows(p, width) == 14
         s.close()
     assert [x["name"] for x in s.posted][-2:] == ["Scalps", ""]
-
-
-# -- the asset page --------------------------------------------------------------------------------------------------
-
-# -- Vincent's kept data ---------------------------------------------------------------------------------------------
-
-REVIEWS = Path.home() / ".cache" / "openinterests" / "reviews-repo"
-KEPT = REVIEWS / "bmad" / "initiative-trading-agent" / "tickets" / "epic-history-report" / "kept"
-VINCENT = "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7"
-
-
-def vincent_record() -> dict:
-    """HIS RECORD AS THE PASS WRITES IT, FROM HIS KEPT READS: S1's trades and results, S2's profiles and 1 % read from
-    the kept candles (`account.context.tag`, `one_percent`, `profiles.report`)."""
-    from openinterests.account import context as C, profiles as P
-
-    def kept(name):
-        return json.loads((KEPT / f"{name}-{VINCENT}.json").read_text())
-    fills, funding, orders = (kept(n)["rows"] for n in ("fills", "funding", "historical-orders"))
-    trades = I.trades_of(fills, funding)
-    r_read = I.stops(trades, kept("journal")["trades"], orders)
-    doc = kept("candles")
-    got = {"store": {k: doc[k] for k in ("candles", "hours", "funding")}, "missing": {}}
-    tagged = C.tag(trades, got, now_ms=doc["now_ms"], categories=doc["categories"])
-    rows = [{"key": C.key(t), "values": tagged[C.key(t)]["values"], "net": t["net_usd"], "closed_ms": t["closed_ms"],
-             "r": t["r"] if t.get("stop_status") == I.STOP_KNOWN else None} for t in sorted(trades, key=lambda t: t["closed_ms"])]
-    rep = P.report(rows, r_read=r_read)
-    gone = C.one_percent(trades, got, now_ms=doc["now_ms"])
-
-    def k(p):
-        return dict(p, dollars=str(p["dollars"].quantize(D("0.01"))), r=None if p["r"] is None else str(p["r"]))
-    rec = {"last": {"status": I.COMPLETE, "results": I._results(trades, r_read, doc["now_ms"], None)},
-           "trades": I.kept_trades(trades),
-           "profiles": {"tried": rep["tried"], "r_shown": rep["r_shown"], "costs": [k(p) for p in rep["costs"]],
-                        "pays": [k(p) for p in rep["pays"]],
-                        "per_trade": {key: dict(v, names=P.names(v["values"]), two=P.two(v["values"]))
-                                      for key, v in tagged.items()},
-                        "one_percent": dict(gone, dollars=str(gone["dollars"]))}}
-    return json.loads(json.dumps(rec, default=str))
-
-
-@pytest.mark.skipif(not KEPT.is_dir(), reason=f"the private reviews clone is absent ({KEPT})")
-def test_vincent_s_kept_account_its_block_and_its_journal_as_the_mock_ups_draw_them(pw, tmp_path):
-    rec = vincent_record()
-    now = max(t["closed_ms"] for t in rec["trades"]) + 2 * 3_600_000
-    for width in WIDTHS:
-        s = Site(pw, width, {"portfolio/": portfolio(rec, now_ms=now), "portfolio/journal/": journal(rec, now_ms=now)},
-                 root=tmp_path, rec=rec)
-        p = s.go("portfolio/")
-        assert p.locator("#iyou .mdc.itile .mdn").last.inner_text() == "All trades"
-        heads = [h.inner_text() for h in p.locator(".irep .rh h5").all()]
-        assert heads[:2] == ["What costs", "What pays"]
-        text = p.locator("#iyou").inner_text() + p.locator(".irep").inner_text()
-        assert not re.search(r"≈|≤|not read|Not available", text)
-        p.screenshot(path=str(shots(tmp_path) / f"portfolio-vincent-{width}.png"), full_page=True)
-        first = p.locator(".irep .rsec.ilist .irow").first
-        first.click()
-        p.wait_for_selector(".rfilter .fchip")
-        n = int(p.locator(".rfilter .fchip").inner_text().rsplit(" · ", 1)[1])
-        assert _visible_rows(p, width) == n
-        s.close()
