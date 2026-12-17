@@ -9,6 +9,8 @@ import statistics
 from datetime import datetime, timezone
 from decimal import ROUND_CEILING, Decimal as D
 
+import pytest
+
 from openinterests.account import files as af, insights as I, month_ends as M
 from tests.test_history_insights import (A, B2, NET, NOW, T, H, Hyperliquid, entry_order, funding_row, judged,
                                          long_trade, order, run)
@@ -287,6 +289,36 @@ def test_the_history_cut_a_short_window_keeps_its_last_result_or_has_none(tmp_pa
     assert got["2026-10"]["current"] == kept and got["2026-10"]["superseded"] == []
     assert "2026-11" not in got or "current" not in got["2026-11"]
     assert got["2026-12"]["current"]["dollars"]["trades"] == 30 and got["2026-12"]["current"]["held"] is None
+
+
+def test_a_record_that_cannot_be_read_is_never_taken_for_an_empty_one_nor_overwritten(tmp_path):
+    """AD-22, adversarial review of 13d7f1da: a record unreadable (truncated, not a record) raises, the file untouched —
+    a pass that took it for empty would write over every former result and every month end no longer computable."""
+    trades = [trade(ms(2026, 11, 5) + i * DAY, "1", "0.5") for i in range(10)]
+    with af.account(A):
+        p = M.path(tmp_path, NET)
+    p.parent.mkdir(parents=True)
+    for text in ('{"months": {"2026-10": {"current": {}', '[1, 2]', '{"months": [1]}'):
+        p.write_text(text)
+        with pytest.raises(M.Unreadable):
+            update(tmp_path, trades)
+        assert p.read_text() == text
+
+
+def test_month_ends_not_recorded_by_a_pass_are_said_and_due_again_a_minute_on(tmp_path):
+    hl = Hyperliquid()
+    hl.fills[A], hl.orders[A] = _account_fills()
+    first_end = M.next_end(T)
+    with af.account(A):
+        p = M.path(tmp_path, NET)
+    p.parent.mkdir(parents=True)
+    p.write_text("{truncated")
+    got = run(tmp_path, hl, now_ms=first_end + DAY)
+    assert got["last"]["status"] == I.COMPLETE and "Unreadable" in got["last"]["month_ends"]["error"]
+    assert p.read_text() == "{truncated" and got["latest"]["last_30"]["trades"] == 6
+    with af.account(A):
+        assert not I.due(tmp_path, NET, first_end + DAY + 30_000)
+        assert I.due(tmp_path, NET, first_end + DAY + 60_000)
 
 
 # -- VM-REQ-10, VM-REQ-47, VM-REQ-45, VM-REQ-46: inside the pass ------------------------------------------------------

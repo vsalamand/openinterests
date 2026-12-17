@@ -225,6 +225,29 @@ def load(root, net: str) -> dict:
     return got if isinstance(got, dict) else {}
 
 
+class Unreadable(OSError):
+    """The record exists but cannot be read as one: never taken for an empty record, never overwritten (AD-22)."""
+
+
+def _kept(root, net: str) -> dict:
+    """THE RECORD TO UPDATE: none yet, {}; present but unreadable, not a record, or its months not a mapping, raised —
+    a pass that took it for empty would write over every former and every month end no longer computable."""
+    p = path(root, net)
+    try:
+        text = p.read_text()
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise Unreadable(f"{FILE} unreadable: {type(exc).__name__}: {exc}") from exc
+    try:
+        got = json.loads(text)
+    except ValueError as exc:
+        raise Unreadable(f"{FILE} not JSON: {exc}") from exc
+    if not isinstance(got, dict) or not isinstance(got.get("months", {}), dict):
+        raise Unreadable(f"{FILE} not a month-end record")
+    return got
+
+
 def update(root, net: str, trades: list, *, rows: "list | None", complete_from_ms, now_ms: int,
            clock=time.perf_counter) -> dict:
     """ONE COMPLETE PASS'S MONTH ENDS (C2), from its `trades` (net, stop status, R, closes, funding shared and R bound)
@@ -232,8 +255,8 @@ def update(root, net: str, trades: list, *, rows: "list | None", complete_from_m
     current logic, the former kept, the record written. Returns what `last.month_ends` keeps: the month ends evaluated,
     superseded, flags computed, and the timings (`ms`: sums, flags, total)."""
     start = clock()
-    rec = load(root, net)
-    months = rec.get("months") if isinstance(rec.get("months"), dict) else {}
+    rec = _kept(root, net)
+    months = rec.get("months") or {}
     lg = logic()
     cut = complete_from_ms is not None
     first = min((int(t["closed_ms"]) for t in trades), default=None)
@@ -286,6 +309,8 @@ def update(root, net: str, trades: list, *, rows: "list | None", complete_from_m
             old.update(flags=res["flags"], flags_status=COMPLETE, inputs=res["inputs"])
     rec.update(through_ms=month_start(now_ms), logic=lg, months=dict(sorted(months.items())))
     AH._keep(path(root, net), rec)
+    if AH._load(path(root, net), None) != json.loads(json.dumps(rec)):
+        raise OSError(f"{FILE} not written")           # `_keep` swallows its OSError: never said written unwritten
     said["ms"] = {"sums": round(sums_s * 1000), "flags": round(flags_s * 1000),
                   "total": round((clock() - start) * 1000)}
     return said
@@ -296,8 +321,11 @@ def due(root, net: str, now_ms: int, insights_record: "dict | None") -> bool:
     `trades`), a month end after it has passed, and the record's `through_ms` is older than the latest one — a minute
     after the last pass at least, so that a pass that could not write it is not run at every view."""
     rec = insights_record or {}
-    if now_ms - int(((rec.get("last") or {}).get("at_ms")) or 0) < AH.EVERY_MS:
+    last = rec.get("last") or {}
+    if now_ms - int(last.get("at_ms") or 0) < AH.EVERY_MS:
         return False
+    if (last.get("month_ends") or {}).get("error"):
+        return True                                     # the last pass could not record them: again, a minute on
     closes = [int(t["closed_ms"]) for t in rec.get("trades") or () if t.get("closed_ms") is not None]
     if not closes or next_end(min(closes)) > now_ms:
         return False
