@@ -3352,11 +3352,13 @@
   "modules": [
    "account/__init__.py",
    "account/agent.py",
+   "account/context.py",
    "account/files.py",
    "account/history.py",
    "account/insights.py",
    "account/limits.py",
    "account/profile.py",
+   "account/profiles.py",
    "account/request.py",
    "account/risk.py",
    "account/routes.py",
