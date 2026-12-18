@@ -101,6 +101,19 @@ def test_the_nine_watched_markets_maps_at_a_close_fit_the_background_budget(tmp_
     #: EVERY READ WRITTEN IN THE SHARED LEDGER AS « preorder », a background reader
     assert {x["who"] for x in ledger} == {wk.WHO} and sum(x["w"] for x in ledger) == 189
     assert wk.WHO in cd.BACKGROUND
+    #: NO COIN MARKED WANTED BY THE WORKER: no reads of the funding's filler added, no writer of `series/wanted.json`
+    #: beside the pages' and spotting's (adversarial review of 38cf7abe)
+    assert not (tmp_path / "series" / "wanted.json").exists()
+
+
+@pytest.mark.parametrize("coin", ["BTC", "xyz:META", "xyz:GOLD", "xyz:EUR", "xyz:SP500", "xyz:NEW", "flx:TSLA"])
+def test_the_markets_sessions_are_the_historys_rule(tmp_path, coin):
+    from openinterests.account import context
+    categories = {"xyz:META": "stocks", "xyz:GOLD": "commodities", "xyz:EUR": "fx", "xyz:SP500": "indices",
+                  "flx:TSLA": "preipo"}
+    reads = wk.Reads(tmp_path)
+    reads._categories = (NOW // H, categories)
+    assert reads.sessions(coin, NOW) == context.sessions_of(coin, categories)
 
 
 def test_a_restart_serves_the_cache_without_reading(tmp_path, mainnet):
@@ -198,6 +211,25 @@ def test_else_its_own_detect_warmed_once_from_the_months_start_then_one_close_at
     assert json.loads(json.dumps(second, default=str)) == json.loads(json.dumps(want, default=str))
     doc = json.loads((tmp_path / "preorder" / "spent" / "ETH.json").read_text())
     assert doc["last_close_ms"] == CLOSE and doc["state"] == json.loads(json.dumps(st, default=str))
+
+
+def test_a_close_whose_candle_is_not_served_yet_is_judged_later_never_marked_done(tmp_path):
+    """Review of 38cf7abe: spotting's run's rule, « never marked done unjudged »."""
+    hours = walk(721, H, CLOSE, seed=5)
+    daily = walk(800, DAY, CLOSE // DAY * DAY, seed=6)
+    wk.own_events(tmp_path, "ETH", CLOSE, hours[:-1], daily)
+    path = tmp_path / "preorder" / "spent" / "ETH.json"
+    assert json.loads(path.read_text())["last_close_ms"] == CLOSE - H
+    calls = []
+    real = detect.detect
+
+    def counted(state, coin, cs, d, f, c):
+        calls.append(c)
+        return real(state, coin, cs, d, f, c)
+    import unittest.mock
+    with unittest.mock.patch.object(detect, "detect", counted):
+        wk.own_events(tmp_path, "ETH", CLOSE, hours, daily)
+    assert calls == [CLOSE] and json.loads(path.read_text())["last_close_ms"] == CLOSE
 
 
 def test_spottings_events_of_one_market_are_read_across_months(tmp_path):

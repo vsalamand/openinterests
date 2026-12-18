@@ -9,8 +9,9 @@ and never builds: it asks `map`, which answers from memory or the cache and queu
   background's one ceiling, deferred and never refused: the 1h series kept by Markets' pass brought to the close
   (`kept_candles.kept`, a tail when it stops before it), the 4h and Daily tails composed from those hours
   (`kept_candles.composing`, `daily_cache`), as spotting's run reads them; the funding kept per hour
-  (`kept_series.funding_hours`, the coin wanted so that its rate in force is kept); the market's type from the newest
-  capture. Nothing else: no account, no key, no order.
+  (`kept_series.funding_hours`, read only); the market's type from the newest capture. Nothing else: no account, no
+  key, no order. Like every background reader, a read takes the shared minute's file lock (`SharedPacer`) for the time
+  of one read and write of its window, never during a wait.
 - THE LEVELS' SPENT STATE (AD-65): spotting's events when spotting judged that close for the coin; otherwise the
   worker's own run of `detect` in `<root>/preorder/spent/<coin>.json`, warmed once over the kept hours since the month's
   start, then advanced one close at a time.
@@ -97,22 +98,25 @@ class Reads:
         except cd.Unavailable as exc:
             return f"Daily candles not read: {exc}"
 
-    def funding(self, coin: str, close_ms: int, now_ms: int) -> dict:
+    def funding(self, coin: str, close_ms: int) -> dict:
+        """The funding kept per hour around the close. Read only: the coin is wanted by those who show it (its asset
+        page's series, spotting's watched markets), never by the worker, which would add `fill`'s reads and a writer of
+        `series/wanted.json` (adversarial review of 38cf7abe)."""
         from openinterests.market import kept_series
-        #: WANTED, so that the captures keep its rate in force for the next hours (`kept_series.keep_in_force`)
-        kept_series.want(self.root, coin, now_ms=now_ms)
         return kept_series.funding_hours(self.root, coin, close_ms - FUNDING_SPAN_MS, close_ms)
 
     def sessions(self, coin: str, now_ms: int) -> "bool | None":
-        """Whether the market's class counts sessions, as the history reads it (`account.context.sessions_of`), from
-        the newest capture's types."""
-        from openinterests.account import context
-        from openinterests.market import capture
+        """Whether the market's class counts sessions, the Outlook's rule (`interpretation.CLASS_OF`, `SESSIONS`) on
+        Hyperliquid's type (`capture.category_of`) from the newest capture, as the history reads it
+        (`account.context.sessions_of`, held equal by a test; not imported: the account's modules stay out of this
+        process's reach); a type not read, None."""
+        from openinterests.market import capture, interpretation
         hour = now_ms // H
         if self._categories[0] != hour:
             #: ONE CAPTURE DECODED PER HOUR for every map of that hour
             self._categories = (hour, (capture.latest(self.root, now_ms=now_ms) or {}).get("categories") or {})
-        return context.sessions_of(coin, self._categories[1])
+        cls = interpretation.CLASS_OF.get(capture.category_of(coin, self._categories[1]))
+        return None if cls is None else cls in interpretation.SESSIONS
 
     def spotting_events(self, coin: str, close_ms: int) -> "list | None":
         """Spotting's events of the coin since the month before's start, when spotting judged `close_ms` for it; else
@@ -148,7 +152,10 @@ def own_events(root, coin: str, close_ms: int, hours, daily) -> "list | str":
         return [e for e in doc.get("events") or () if int(e["close_ms"]) <= close_ms]
     state, events = doc.get("state") or {}, list(doc.get("events") or ())
     days = daily[-DETECT_DAILY_DAYS:]
-    for c in range(last + H, close_ms + 1, H):
+    #: A CLOSE WHOSE CANDLE IS NOT SERVED YET IS JUDGED LATER, never marked done unjudged (spotting's run's rule; review
+    #: of 38cf7abe): the state goes as far as the newest hour kept; an hour missing inside the series is the venue's hole
+    done = min(close_ms, int(hours[-1]["t"]) + H)
+    for c in range(last + H, done + 1, H):
         i = index.get(c - H)
         if i is None:
             continue
@@ -156,7 +163,8 @@ def own_events(root, coin: str, close_ms: int, hours, daily) -> "list | str":
         events += got
     floor = close_ms - detect.SPENT_KEPT_MS
     events = [e for e in events if int(e["close_ms"]) >= floor]
-    _replace(path, {"coin": coin, "last_close_ms": close_ms, "state": state, "events": events})
+    if done > last:
+        _replace(path, {"coin": coin, "last_close_ms": done, "state": state, "events": events})
     return events
 
 
@@ -252,7 +260,7 @@ class Worker:
         if events is None:
             events = own_events(self.root, coin, close_ms, hours, daily)
         return {"1h": hours, "4h": four, "1d": daily, "events": events,
-                "funding": self.reads.funding(coin, close_ms, now_ms),
+                "funding": self.reads.funding(coin, close_ms),
                 "btc": None if coin == "BTC" else self._btc_series(close_ms, now_ms),
                 "sessions": self.reads.sessions(coin, now_ms)}
 

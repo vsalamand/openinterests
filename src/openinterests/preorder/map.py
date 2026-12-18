@@ -27,6 +27,7 @@ from openinterests.account import profiles
 from openinterests.ideas import indicators
 from openinterests.ideas.strategies import evaluate, levels as key_levels, sweep
 from openinterests.market import interpretation, market_reading, markets_facts, readings
+from openinterests.market.series_break import since_break
 from openinterests.preorder import rules
 from openinterests.spotting import detect
 
@@ -153,8 +154,10 @@ def levels(daily: list, hours: list, events, close_ms: int) -> list:
         name, price = x["name"], D(str(x["price"]))
         start = key_levels.period_start(detect.PERIOD_OF[name], close_ms - H)
         high = name in detect.HIGHS
-        swept = None if not hours else any((k["h"] > price) if high else (k["l"] < price)
-                                           for k in hours if int(k["t"]) >= start)
+        #: UNKNOWN, NEVER FALSE, when the hours read do not reach back to the period's start (review of 38cf7abe: the
+        #: month's first hours out of the kept 721 on its 31st day)
+        swept = None if not hours or int(hours[0]["t"]) > start else any(
+            (k["h"] > price) if high else (k["l"] < price) for k in hours if int(k["t"]) >= start)
         reclaimed = None
         if not isinstance(events, str) and events is not None:
             reclaimed = any(e.get("kind") == detect.RECLAIM and int(e["close_ms"]) - H >= start
@@ -220,10 +223,13 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
     - `events`: `detect`'s events of the market since the current month's start, or why not;
     - `btc`: BTC's `{4h, 1d}` (None for BTC itself);
     - `sessions`: whether the market's class counts sessions (`account.context.sessions_of`; None, its type not read).
-    Only what closed by `close_ms` is read: the same series give the same map at any later instant."""
-    hours = _closed(series.get("1h"), H, close_ms)
-    four = _closed(series.get("4h"), H4, close_ms)
-    daily = _closed(series.get("1d"), DAY, close_ms)
+    Only what closed by `close_ms` is read: the same series give the same map at any later instant. Each series is read
+    from the candle after its last break (a split, never adjusted: `series_break.since_break`), as Markets' facts pass
+    reads it (`markets_facts.unbroken`) before its averages and the Volatility figure; the states read the series as
+    the history does (`interpretation.market_state` cuts the Daily itself)."""
+    hours = since_break(coin, _closed(series.get("1h"), H, close_ms))[0]
+    four = since_break(coin, _closed(series.get("4h"), H4, close_ms))[0]
+    daily = since_break(coin, _closed(series.get("1d"), DAY, close_ms))[0]
     events = series.get("events")
     sessions = series.get("sessions", False)
     weeks = markets_facts.weeks(daily, close_ms)
@@ -240,6 +246,10 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
               LEVELS: ({"state": NOT_READ, "age_s": None, "why": events} if isinstance(events, str) else
                        {"state": NOT_READ, "age_s": None, "why": "no events read"} if events is None else
                        {"state": READ, "age_s": 0, "why": None})}
+    if detect.levels_at(daily, close_ms - H) is None:
+        #: NO LEVEL IN FORCE IS « NOT READ », never an empty list read (review of 38cf7abe): the Daily candle of the day
+        #: before is not among those read
+        inputs[LEVELS] = {"state": NOT_READ, "age_s": None, "why": "the Daily candle of the day before not kept"}
     own = states(coin, series.get("1d"), series.get("4h"), close_ms, sessions)
     btc = series.get("btc")
     if coin == "BTC":

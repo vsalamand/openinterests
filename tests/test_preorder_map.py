@@ -190,6 +190,40 @@ def test_atr_on_each_unit_and_the_week_from_the_days():
     assert m["atr"]["4h"] is not None and m["atr"]["1w"] is not None
 
 
+def test_a_split_market_is_read_from_the_candle_after_its_break_as_markets_reads_it():
+    """Review of 38cf7abe: xyz:SNDK split by 8, its VWAP 30D and its ATR mixed two scales."""
+    from openinterests.market.series_break import since_break
+
+    def split(cs, at):
+        return [dict(k, **{f: k[f] * 8 for f in "ohlc"}) if i < at else k for i, k in enumerate(cs)]
+    s = series()
+    broken = series(**{"1h": split(s["1h"], 600), "1d": split(s["1d"], 780), "4h": split(s["4h"], 320)})
+    m = pm.build("xyz:SNDK", CLOSE, broken)
+    hours = since_break("xyz:SNDK", broken["1h"])[0]
+    assert len(hours) == 120
+    assert D(m["atr"]["1h"]) == indicators.atr_last(hours, 14)
+    assert D(m["atr"]["1d"]) == indicators.atr_last(since_break("xyz:SNDK", broken["1d"])[0], 14)
+    #: NO AVERAGE OVER TWO SCALES: the VWAP 30D and the SMA 200 need more than the series since the break
+    assert {a["name"] for a in m["averages"]} & {"VWAP 30D", "VWAP 7D", "SMA 200 · 1D"} == set()
+    assert m["atr1h_median_30d"] is None and m["volatility_x_90d"] is None
+    assert all(D(p["price"]) < 200 for p in m["pivots"]["1h"] + m["pivots"]["4h"])
+
+
+def test_no_daily_candle_of_the_day_before_makes_the_levels_not_read_never_an_empty_list_read():
+    """Review of 38cf7abe: `levels_at` None read as « no level in force »."""
+    s = series()
+    m = pm.build("SOL", CLOSE, series(**{"1d": [k for k in s["1d"] if k["t"] != CLOSE // DAY * DAY - DAY]}))
+    assert m["levels"] == [] and m["inputs"][pm.LEVELS]["state"] == "not_read"
+
+
+def test_a_level_whose_period_starts_before_the_hours_read_is_swept_unknown():
+    """Review of 38cf7abe: the month's first hours out of the kept 721."""
+    daily = _daily_for_levels()
+    hours = [_c(MONDAY + i * H, 100, 101, 99, 100) for i in range(10)]
+    got = {x["name"]: x["swept"] for x in pm.levels(daily, hours, [], CLOSE)}
+    assert got["PDL"] is False and got["PWL"] is False and got["PML"] is None
+
+
 # -- as of its close, and each series' state (AT-17) -------------------------------------------------------------------
 
 def test_the_map_reads_nothing_closed_after_its_close():
@@ -258,3 +292,24 @@ def test_nothing_of_the_preorder_package_reaches_an_order_a_key_or_a_signature()
         for n in _imports(path):
             assert not n.startswith(("openinterests.orders", "openinterests.execution", "openinterests.app.wallet",
                                      "openinterests.account.files", "openinterests.account.agent")), (path.name, n)
+
+
+def test_nor_does_anything_it_loads_on_the_way():
+    """THE WHOLE IMPORT CLOSURE of the map, the worker and every module the worker imports when it builds (adversarial
+    review of 38cf7abe: a direct-imports scan missed `account.context` → `account.history` → `execution.network`): no
+    module of the execution, the app or the account but the history's pure names (`profiles`); of the orders, only the
+    fee formula and the plan fiche's format, which Markets' facts pass imports for every market reader."""
+    import subprocess
+    import sys
+    code = ("import sys\n"
+            "import openinterests.preorder.map, openinterests.preorder.worker\n"
+            "from openinterests.market import candle_tails, capture, candles, daily_cache, interpretation, kept_candles, "
+            "kept_series\n"
+            "from openinterests.ideas.strategies import levels\n"
+            "from openinterests.spotting import detect, store\n"
+            "print('\\n'.join(sorted(sys.modules)))\n")
+    loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                            cwd=SRC.parents[2], env={"PYTHONPATH": str(SRC.parents[1])}).stdout.split()
+    reached = [m for m in loaded if m.startswith(("openinterests.orders.", "openinterests.execution",
+                                                  "openinterests.app", "openinterests.account."))]
+    assert reached == ["openinterests.account.profiles", "openinterests.orders.fees", "openinterests.orders.record"]
