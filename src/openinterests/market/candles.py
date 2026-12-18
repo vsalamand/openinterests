@@ -705,6 +705,10 @@ BACKGROUND = BACKGROUND | {"spotting"}
 #: SPOTTING'S DAY COUNTERS (epic-spotting-notifications, S3, AD-12): the followed account's positions every 5 minutes,
 #: its fills when they moved, its funding hourly — about 2 weight a minute at rest, within the same ceiling
 BACKGROUND = BACKGROUND | {"spotting-counters"}
+#: THE PRE-ORDER REVIEW'S MAP WORKER (epic-pre-order-review, AD-49): a 1h tail per market a ticket asks a map for at a
+#: close, when the kept series has not reached it — the 4h and Daily tails composed from those hours —, within the same
+#: ceiling, waited for in its own thread
+BACKGROUND = BACKGROUND | {"preorder"}
 #: A TICKET'S PROPOSED PRICES, WHAT THE BACKGROUND LENDS THEM (`ProposedPacer`; Mainnet, 2026-11-25 14:33–14:35Z: a cold
 #: opening reads 102, the pages' share leaves them 86 at most and 44 after a signed page's first view — every request
 #: deferred, the sheet empty): their reads past the pages' share, written under this name within the background's ONE

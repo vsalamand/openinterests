@@ -104,6 +104,23 @@ def events_at(root, close_ms: int) -> list:
     return [e for e in _lines(events_path(root, close_ms)) if e.get("close_ms") == close_ms]
 
 
+def events_of(root, coin: str, first_ms: int, last_ms: int) -> list:
+    """The events of one market whose close is in [first_ms, last_ms], as written, oldest first (read from each month the
+    span meets)."""
+    months, t = [], first_ms
+    while True:
+        if _month(t) not in months:
+            months.append(_month(t))
+        if t >= last_ms:
+            break
+        t = min(t + 28 * 86_400_000, last_ms)
+    out = []
+    for m in months:
+        out += [e for e in _lines(Path(root) / DIR / f"events-{m}.jsonl")
+                if e.get("coin") == coin and first_ms <= int(e.get("close_ms") or 0) <= last_ms]
+    return sorted(out, key=lambda e: int(e["close_ms"]))
+
+
 def event(root, event_id: str, near_ms: int) -> "dict | None":
     """The event `event_id`, read from the month of `near_ms` and the one before."""
     for m in reversed(_months(near_ms)):

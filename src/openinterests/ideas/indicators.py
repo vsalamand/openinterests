@@ -139,6 +139,19 @@ def atr_last(candles: list, n: int = 14) -> Decimal:
     return atr
 
 
+def atr_series(candles: list, n: int = 14) -> list:
+    """Wilder's ATR after each candle from the n-th true range on, in one pass: its last value is `atr_last` over the
+    same candles. A history of the ATR (its 30-day median) without computing `atr_last` once per candle."""
+    _need(candles, n + 1, f"ATR {n}")
+    tr = [true_range(prev, k) for prev, k in zip(candles, candles[1:])]
+    atr = sum(tr[:n], Decimal(0)) / n
+    out = [atr]
+    for r in tr[n:]:
+        atr = (atr * (n - 1) + r) / n
+        out.append(atr)
+    return out
+
+
 def atr_pct_last(candles: list, n: int = 14) -> "Decimal | None":
     """VOLATILITY 14 (Portfolio mandate §1.6, §1.8): ATR n over the last close × 100, on the last WINDOW candles;
     None under MIN_CANDLES or without a positive close — never 0, never a guess."""
