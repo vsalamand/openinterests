@@ -180,7 +180,7 @@ def test_four_trades_all_trades_the_lists_few_trades_then_the_trades_newest_firs
     assert "No 1D trend · Away from levels" in trades_part             # HR-REQ-114: 1D trend, then the prior level
     rows = texts(got[got.index("What costs"):got.index(">Trades<")])
     assert all(x.endswith("few trades") for x in rows if " won" in x)
-    assert "Last month" not in got
+    assert "month" not in tiles(got)
 
 
 # -- HR-REQ-88, HR-REQ-99: ten trades and the last full month -------------------------------------------------------------
@@ -190,11 +190,13 @@ def test_from_ten_trades_last_month_the_last_full_utc_month_opening_the_journal_
     got = Y.block(record(ts), now_ms=NOW)
     t = tiles(got)
     assert list(t) == ["month", "all"]
-    assert texts(t["month"]) == ["Last month", "−$14.50", "Dec · 3 trades · 1 won"]
+    #: SAID BY WHAT IT IS (pre-order review PRD, revision 4, slice 0): the trades closed in December, never « Last month »
+    #: beside the month end's last 30 trades
+    assert texts(t["month"]) == ["December", "−$14.50", "3 trades · 1 won"]
     assert 'href="portfolio/journal/?f=m-2026-12"' in got
     f = Y.filters(record(ts), now_ms=NOW)["m-2026-12"]
     assert (f["chip"], f["count"], f["won"], f["net"]) == ("Dec 2026 · 3", "3 trades", "1 won", "−$14.50")
-    assert "Last month" not in Y.block(record(ts), now_ms=ms(2027, 3, 5))      # February 2027 holds no trade
+    assert "month" not in tiles(Y.block(record(ts), now_ms=ms(2027, 3, 5)))      # February 2027 holds no trade
 
 
 def test_all_trades_shows_the_recorded_total_never_the_sum_of_the_rounded_nets():
@@ -441,17 +443,17 @@ def test_the_name_route_is_an_account_s_own_post():
 
 # -- HR-REQ-58, INV-2: fixed labels, short names, figures and the user's names only ----------------------------------------
 
-LABELS = {"Your trades", "Last month", "All trades", "What costs", "What pays", "Trades", "Stops and exits", "Stops",
+LABELS = {"Your trades", "All trades", "What costs", "What pays", "Trades", "Stops and exits", "Stops",
           "Exits", "No stop", "Had gone 1 % their way", "None", "Show all", "Long", "Short", "by dollars",
           "Price 1 % past the entry their way on an hourly candle, then closed at a loss", "few trades", "steady",
           "mixed"}
 FIGURE = re.compile(r"[+−]?\$[\d,]+\.\d\d|[+−]?\d+\.\d\dR|\d[\d,]* (trades?|won|markets?|listed|tried|losing trades?( read)?)"
                     r"|\d{1,2} [A-Z][a-z]{2}( \d{4})?( to \d{1,2} [A-Z][a-z]{2} \d{4})?|[A-Z][a-z]{2}( \d{4})?"
-                    r"|\d+ % from one trade|Your [A-Z0-9]+ trades|[A-Z0-9]+")
+                    r"|\d+ % from one trade|Your [A-Z0-9]+ trades|(January|February|March|April|May|June|July|August|September|October|November|December)|[A-Z0-9]+")
 
 
 def _allowed(text: str, mine=()) -> bool:
-    vocabulary = {v for vs in P.VOCABULARY.values() if vs for v in vs}
+    vocabulary = {v for vs in P.VOCABULARY.values() if vs for v in vs} | set(P.LABELS.values())
     return all(part in LABELS or part in vocabulary or part in mine or FIGURE.fullmatch(part)
                for part in text.split(" · "))
 
@@ -496,3 +498,91 @@ def test_the_pass_keeps_each_trade_beside_s1_s_figures_and_an_older_record_witho
         assert I.due(tmp_path, NET, T_NOW + 1)
     again = run(tmp_path, hl, account=A, now_ms=T_NOW + 2)
     assert again["trades"] == got["trades"] and again["baseline"] == got["baseline"] and "superseded" not in again
+
+
+# -- THE DAYS SPLIT (pre-order review PRD, revision 4, slice 0; Vincent, 2026-12-18: « Les trades qui durent moins
+# -- d'une heure sont des perdants. Les gagnants durent plusieurs jours. ») -------------------------------------------
+
+def test_holding_times_are_shown_without_held_their_definition_and_the_user_s_name_unchanged(tmp_path):
+    """Vincent, 2026-12-18: « Supprime le held »: « Held 4–24h » is shown « 4–24h »; the value kept, a profile's
+    definition and the name the user gave it are the same as before; a record named with the former label is formed
+    again (`profiles.stale`)."""
+    ts = many(12)
+    rec = record(ts)
+    day = next(p for p in rec["profiles"]["costs"] + rec["profiles"]["pays"] if p["name"] == "4–24h")
+    key = I.definition(day)
+    assert key == json.dumps([["hold", "Held 4–24h"]], ensure_ascii=False, separators=(",", ":"))
+    with af.account(A):
+        AH._keep(AH.folder(tmp_path, NET) / I.NAMES_FILE, {"names": {key: "Day trades"}, "renames": 1})
+        assert '<span class="rn">Day trades</span></div><div class="sub">4–24h · 6 trades' in Y.block(
+            rec, I.names(tmp_path, NET), now_ms=NOW)
+    assert P.two({"hold": "Held 4–24h", "hour": "Opened 08–13 UTC"}) == ["4–24h", "Opened 08–13 UTC"]
+    assert not P.stale(rec["profiles"])
+    day["name"] = "Held 4–24h"
+    assert P.stale(rec["profiles"])
+    day["name"] = "4–24h"
+    one = next(iter(rec["profiles"]["per_trade"].values()))
+    one["values"], one["two"] = {"hold": "Held 1–4h", "hour": "Opened 08–13 UTC"}, ["Held 1–4h", "Opened 08–13 UTC"]
+    assert P.stale(rec["profiles"])
+    one["two"] = ["1–4h", "Opened 08–13 UTC"]
+    assert not P.stale(rec["profiles"])
+
+
+def test_a_trade_held_a_day_or_more_is_held_1_to_3_days_or_over_3_days():
+    from openinterests.account import context
+    day = 24 * H
+
+    def held(ms_):
+        return context._hold({"opened_ms": 0, "closed_ms": ms_})
+    assert [held(day - 60_000), held(day), held(3 * day - 60_000), held(3 * day), held(9 * day)] == [
+        "Held 4–24h", "1–3 days", "1–3 days", "Over 3 days", "Over 3 days"]
+    assert "Held over 1d" not in P.VOCABULARY["hold"]
+
+
+def test_a_name_given_to_a_held_over_1d_profile_stays_on_its_archived_definition_its_successors_born_unnamed(tmp_path):
+    """The split changes the profile's definition (`insights.definition`): the user's name stays on the former, kept in
+    his file and never listed; « 1–3 days » and « Over 3 days » are born unnamed (ARCHITECTURE-COACH 1.2.2,
+    finding D: one name never designates two definitions in What costs)."""
+    old = json.dumps([["hold", "Held over 1d"]], ensure_ascii=False, separators=(",", ":"))
+    ts = [trade("ETH", "Long", ms(2026, 12, d), "80.00", hold=h)
+          for d, h in ((2, "1–3 days"), (4, "1–3 days"), (6, "Over 3 days"), (8, "Over 3 days"),
+                       (10, "Under 1h"), (12, "Under 1h"))]
+    rec = record(ts)
+    listed = {I.definition(p): p for p in rec["profiles"]["costs"] + rec["profiles"]["pays"]}
+    days = next(k for k, p in listed.items() if p["name"] == "1–3 days")
+    assert old not in listed and any(p["name"] == "Over 3 days" for p in listed.values())
+    with af.account(A):
+        AH._keep(AH.folder(tmp_path, NET) / I.NAMES_FILE, {"names": {old: "Swing"}, "renames": 1})
+        AH._keep(AH.folder(tmp_path, NET) / I.FILE, rec)
+        names = I.names(tmp_path, NET)
+        assert names == {old: "Swing"}
+        html = Y.block(rec, names, now_ms=NOW)
+        assert "Swing" not in html and '<span class="rn">1–3 days</span>' in html
+        assert "Swing" not in json.dumps(Y.filters(rec, names, now_ms=NOW), ensure_ascii=False)
+        with pytest.raises(ValueError):
+            I.rename(tmp_path, NET, old, "x")                  # archived: never listed, never renamed
+        I.rename(tmp_path, NET, days, "Days")
+        kept = json.loads((AH.folder(tmp_path, NET) / I.NAMES_FILE).read_text())
+        assert kept["names"] == {old: "Swing", days: "Days"}
+
+
+def test_profiles_formed_with_held_over_1d_are_formed_again_a_minute_on(tmp_path):
+    ts = many(12)
+    rec = record(ts)
+    assert not P.stale(rec["profiles"])
+    first = next(iter(rec["profiles"]["per_trade"]))
+    at = NOW - 10 * H
+    rec["last"].update(at_ms=at, results={"version": I.VERSION}, context={"status": "complete"}, journal_sha=None,
+                       last_fill_ms=at)
+    from openinterests.account import month_ends
+    with af.account(A), pytest.MonkeyPatch.context() as mp:
+        mp.setattr(month_ends, "due", lambda *a: False)        # the month ends evaluated: not this test's
+        folder = AH.folder(tmp_path, NET)
+        AH._keep(folder / AH.FILLS_FILE, {"rows": [{"time": at}], "read_at_ms": at})
+        AH._keep(folder / I.FILE, rec)
+        never = I.due(tmp_path, NET, NOW)
+        rec["profiles"]["per_trade"][first]["values"]["hold"] = "Held over 1d"
+        assert P.stale(rec["profiles"])
+        AH._keep(folder / I.FILE, rec)
+        assert I.due(tmp_path, NET, NOW) and not I.due(tmp_path, NET, at + 1_000)
+    assert not never

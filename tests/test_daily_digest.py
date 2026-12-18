@@ -126,11 +126,13 @@ def test_a_red_weekly_full_proof_is_said_at_the_session_s_start(monkeypatch):
         assert "Daily full proof" not in D.said(dt.date(2026, 11, 27), answering(calm))
 
 
-def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypatch):
+def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypatch, tmp_path):
     """Framing 91, lot 3: run 47008432729 (2026-12-03) was said red at every session's start after twenty green full
     proofs on main had played every test again. A full proof that passed after it on its commit or a descendant,
-    whatever started it, supersedes it; a later red one does not."""
+    whatever started it, supersedes it; a later red one does not. The delivery logs are the test's own: this Mac's
+    (`proven_by` of a real delivery) silenced the red (2026-12-18)."""
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    monkeypatch.setattr(D, "PENDING", tmp_path / "PENDING.json")
     red = {"databaseId": 47008432729, "status": "completed", "conclusion": "failure", "headSha": "07" * 20,
            "createdAt": "2026-12-03T01:04:10Z", "event": "schedule"}
     later = {"databaseId": 48527614650, "status": "completed", "conclusion": "success", "headSha": "46" * 20,
@@ -143,10 +145,11 @@ def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypa
     assert "run 47008432729" in D.said(dt.date(2026, 12, 11), answering([dict(later, conclusion="failure"), red]))
 
 
-def test_a_red_weekly_proof_stays_said_until_its_commit_or_a_descendant_is_proven(monkeypatch):
+def test_a_red_weekly_proof_stays_said_until_its_commit_or_a_descendant_is_proven(monkeypatch, tmp_path):
     """Review of c0242f11: `deliver.py --sha` proves any commit of main, an older one included. A green proof silences
-    the red only when the commit it proved (its title's) holds the red's commit."""
+    the red only when the commit it proved (its title's) holds the red's commit. The delivery logs are the test's own."""
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    monkeypatch.setattr(D, "PENDING", tmp_path / "PENDING.json")
     red = {"databaseId": 501, "status": "completed", "conclusion": "failure", "headSha": "07" * 20,
            "createdAt": "2026-12-07T03:00:00Z", "event": "schedule", "displayTitle": "browser-nightly"}
     older = {"databaseId": 502, "status": "completed", "conclusion": "success", "headSha": "99" * 20,
@@ -359,20 +362,20 @@ def test_the_first_session_after_a_month_end_says_each_account_s_r_its_error_and
     cache = tmp_path / "read.json"
     out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1)
     assert out == ("Month ends on Mainnet (OKR-1, for docs/PILOTAGE.md §1, aucune performance promise):\n"
-                   "  0x2e50…6ba7 2026-12: -5.19 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 trades\n"
-                   "  0x8e99…cdd9 2026-12: not recorded yet (no view of the account since the month end)")
+                   "  0x2e50…6ba7 last 30 trades at 1 Jan 2027: -5.19 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 trades\n"
+                   "  0x8e99…cdd9 last 30 trades at 1 Jan 2027: not recorded yet (no view of the account since the month end)")
     #: ONE `cat` OF THE TWO EXACT PATHS, judged by the real guard, 6 seconds in all
     [(cmd, kw)] = machine.asked
     assert cmd[-3:] == ["cat", D.MONTH_ENDS.format(address=A2E), D.MONTH_ENDS.format(address=A8E)]
     assert "mnew" in cmd and kw["timeout"] == 6 and "*" not in " ".join(cmd)
     #: the next session within the day: no read, the month already said, only the missing account again
     again = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(hours=3))
-    assert len(machine.asked) == 1 and "0x2e50" not in again and "0x8e99…cdd9 2026-12: not recorded yet" in again
+    assert len(machine.asked) == 1 and "0x2e50" not in again and "0x8e99…cdd9 last 30 trades at 1 Jan 2027: not recorded yet" in again
     #: a day later: read again; the second account viewed, said once; then nothing
     machine.records[A8E] = _record(r="1.20", se=None, r_trades=7, dollars="12.50", trades=9)
     later = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(days=1))
     assert len(machine.asked) == 2 and later.endswith(
-        "  0x8e99…cdd9 2026-12: 1.20 R over 7 trades with a stop known, $12.50 over 9 trades")
+        "  0x8e99…cdd9 last 30 trades at 1 Jan 2027: 1.20 R over 7 trades with a stop known, $12.50 over 9 trades")
     assert "0x2e50" not in later
     assert D.month_end_lines(run=machine, cache=cache, config=KIT,
                              now=JAN1 + dt.timedelta(days=1, hours=1)) == ""
@@ -385,7 +388,7 @@ def test_a_month_end_read_again_that_differs_is_said_as_a_restatement_with_its_c
     machine.records[A2E] = _record(r="-5.10", superseded=[{"cause": "data"}])
     out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(days=1))
     assert out.splitlines()[1:] == [
-        "  0x2e50…6ba7 2026-12 restated (data): -5.10 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 "
+        "  0x2e50…6ba7 last 30 trades at 1 Jan 2027 restated (data): -5.10 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 "
         "trades; was -5.19 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 trades"]
 
 
@@ -449,7 +452,7 @@ def test_the_read_fits_what_the_session_start_has_left_and_its_attempt_is_kept_b
     assert again.asked == [] and out.endswith("  not read (the read did not end)")
     odd = Mainnet({A2E: {"months": {"2026-12": {"current": {"r": "-5.19", "dollars": "x"}}}}, A8E: _record()})
     out = D.month_end_lines(run=odd, cache=tmp_path / "c.json", config=KIT, now=JAN1)
-    assert "0x2e50…6ba7 2026-12: not read (a record of an unexpected shape)" in out and "0x8e99…cdd9 2026-12: -5.19" in out
+    assert "0x2e50…6ba7 last 30 trades at 1 Jan 2027: not read (a record of an unexpected shape)" in out and "0x8e99…cdd9 last 30 trades at 1 Jan 2027: -5.19" in out
     assert D.month_end_lines(run=odd, cache=tmp_path / "c.json", config=KIT, now=JAN1 + dt.timedelta(hours=2)) \
         .count("unexpected shape") == 1 and len(odd.asked) == 1
     #: said() hands the read what is left of its 20 s
@@ -477,7 +480,7 @@ def test_a_month_end_evaluated_without_a_result_and_a_new_logic_with_equal_figur
     machine = Mainnet({A2E: _record(), A8E: {"through_ms": jan1_ms, "months": {}}})
     cache = tmp_path / "a.json"
     out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1)
-    assert out.endswith("  0x8e99…cdd9 2026-12: no result (no trade closed before it, or its window not computable)")
+    assert out.endswith("  0x8e99…cdd9 last 30 trades at 1 Jan 2027: no result (no trade closed before it, or its window not computable)")
     relogic = _record(superseded=[{"cause": "logic"}])
     relogic["months"]["2026-12"]["current"]["logic"] = {"insights": 4}
     machine.records[A2E] = relogic

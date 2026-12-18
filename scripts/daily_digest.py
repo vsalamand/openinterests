@@ -310,6 +310,13 @@ def _month_key(today: dt.date) -> str:
     return (today.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
 
 
+def _window_label(today: dt.date) -> str:
+    """WHAT A MONTH END IS, SAID (pre-order review PRD, revision 4, slice 0): the last 30 trades at the month's end,
+    « last 30 trades at 1 Dec 2026 » — never « 2026-11 », which Portfolio's « Closed in November » means otherwise."""
+    end = today.replace(day=1)
+    return f"last 30 trades at {end.day} {end.strftime('%b %Y')}"
+
+
 def _figures(res: dict) -> dict:
     r, d = res.get("r") or {}, res.get("dollars") or {}
     #: THE FIGURES SAID ONLY (correctness review of c130c57b): a new logic giving the same figures restates nothing
@@ -340,7 +347,7 @@ def month_end_lines(today: "dt.date | None" = None, run=None, judge=None, cache:
         kept = kept if isinstance(kept, dict) else {}
     except (OSError, ValueError):
         kept = {}
-    month = _month_key(today)
+    month, label = _month_key(today), _window_label(today)
     #: NO READ WITHIN A DAY, OR THE FIRST SESSION OF A NEW MONTH: read again — once a day at most, but for that first
     #: session, which says the month end the day it ends (VM-REQ-42)
     if now.timestamp() - float(kept.get("tried_at") or 0) >= MONTH_ENDS_EVERY_S or kept.get("month") != month:
@@ -370,22 +377,22 @@ def month_end_lines(today: "dt.date | None" = None, run=None, judge=None, cache:
                 new = _figures(res) if res else None
                 former = (entry.get("superseded") or [{}])[-1].get("cause") if res else None
             except (AttributeError, TypeError, IndexError):
-                out.append(f"  {_short(address)} {month}: not read (a record of an unexpected shape)")
+                out.append(f"  {_short(address)} {label}: not read (a record of an unexpected shape)")
                 continue
             if not res:
                 #: EVALUATED WITHOUT A RESULT (correctness review of c130c57b): its window not computable under a cut
                 #: history, or no trade closed before it — never said « no view »
                 ended = int(dt.datetime.combine(today.replace(day=1), dt.time(), dt.timezone.utc).timestamp() * 1000)
                 evaluated = isinstance(rec.get("through_ms"), int) and rec["through_ms"] >= ended
-                out.append(f"  {_short(address)} {month}: " + (
+                out.append(f"  {_short(address)} {label}: " + (
                     "no result (no trade closed before it, or its window not computable)" if evaluated
                     else "not recorded yet (no view of the account since the month end)"))
                 continue
             last = said.get(address) or {}
             if last.get("month") != month:
-                out.append(f"  {_short(address)} {month}: {_said_figures(new)}")
+                out.append(f"  {_short(address)} {label}: {_said_figures(new)}")
             elif last.get("figures") != new:
-                out.append(f"  {_short(address)} {month} restated ({former or 'unknown'}): {_said_figures(new)}; "
+                out.append(f"  {_short(address)} {label} restated ({former or 'unknown'}): {_said_figures(new)}; "
                            f"was {_said_figures(last['figures'])}")
             else:
                 continue

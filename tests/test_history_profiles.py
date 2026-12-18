@@ -495,7 +495,7 @@ def test_one_trade_lists_no_profile_and_returns_its_short_names(tmp_path):
     got = run(tmp_path, hl, now_ms=NOW)["profiles"]
     assert got["costs"] == [] and got["pays"] == [] and got["tried"] > 0
     [(k, t)] = got["per_trade"].items()
-    assert t["names"][:2] == ["Longs", "ETH"] and "Held 1–4h" in t["names"] and len(t["two"]) == 2
+    assert t["names"][:2] == ["Longs", "ETH"] and "1–4h" in t["names"] and len(t["two"]) == 2
     assert t["two"][0] == t["values"]["daily"]
 
 
@@ -644,9 +644,10 @@ def test_r_and_its_count_only_while_over_half_of_the_trades_have_a_stop_known_li
 def test_every_value_names_side_then_market_first_then_the_table_s_order_a_word_outside_fails():
     for dim, vocab in P.VOCABULARY.items():
         for v in vocab or ("xyz:TSLA",):
-            assert P.name({dim: v}) == (P.market_name(v) if vocab is None else v)
+            assert P.name({dim: v}) == (P.market_name(v) if vocab is None else P.label(dim, v))
     assert P.name({"prior": "Near prior low", "side": "Shorts"}) == "Shorts · Near prior low"
     assert P.name({"hold": "Under 1h", "market": "ETH"}) == "ETH · Under 1h"
+    assert P.name({"hold": "Held 4–24h", "side": "Shorts"}) == "Shorts · 4–24h"
     assert P.name({"market": "ETH", "side": "Longs"}) == "Longs · ETH"
     assert P.name({"funding": "Paying funding", "hour": "Opened 08–13 UTC"}) == "Opened 08–13 UTC · Paying funding"
     for bad in ({"side": "Long"}, {"hold": "Scalps"}, {"mood": "Calm"}, {"market": ""}):
