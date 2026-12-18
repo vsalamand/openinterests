@@ -21,8 +21,8 @@ DEPLOY = ROOT / "deploy"
 MAINNET = DEPLOY / "mainnet"
 SHA = "a" * 40
 #: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1), 25 WITH ITS DAY
-#: COUNTERS' (S3)
-UNITS = 25
+#: COUNTERS' (S3), 22 SINCE THE BREAK / BOUNCE ENGINE LEFT (Vincent, 2026-12-18)
+UNITS = 22
 APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
 #: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
 HOME = "https://openinterests.trade"
@@ -55,7 +55,7 @@ def test_every_testnet_unit_is_rendered_or_left_out_with_its_reason():
     assert all(U.LEFT_OUT[f] for f, rendered in got.items() if not rendered)
     for never in ("momentum-trader", "momentum-follow", "momentum-watch"):
         assert not any(rendered for f, rendered in got.items() if never in f)
-    #: THE SPECIALISTS' ADMIN NEVER (the hypotheses' Admin is rendered since 2026-12-01, its own test below)
+    #: THE SPECIALISTS' ADMIN NEVER, NOR THE HYPOTHESES' SINCE 2026-12-18 (its own test below)
     assert got["openinterests-admin.service"] is False
 
 
@@ -74,11 +74,9 @@ def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_
         if not name.endswith(".service") or name in ("openinterests-mainnet-alert@.service",
                                                       "openinterests-mainnet-heartbeat.service",
                                                       "openinterests-mainnet-ssh-keys.service",
-                                                      "openinterests-mainnet-hypotheses.service",
-                                                      "openinterests-mainnet-hypotheses-admin.service",
                                                       "openinterests-mainnet-spotting.service",
                                                       "openinterests-mainnet-spotting-counters.service"):
-            continue                    # the alert, the heartbeat, the keys, the engine, spotting: own sandboxes
+            continue                    # the alert, the heartbeat, the keys, spotting: own sandboxes
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -106,8 +104,8 @@ def test_ports_plus_1000_the_signer_waits_for_trading_and_the_facts_pass_moves_t
         assert "EnvironmentFile=/etc/openinterests-mainnet/mainnet.env" in r[f"openinterests-mainnet-{u}.service"]
 
 
-# -- the Break / Bounce engine on Mainnet, reading only (Trade Signals on Mainnet, Vincent, 2026-12-01: « ok. Je suis
-# -- pour passer les trade signals sur mainnet asap »; openinterests-reviews 81, DECISIONS-2026-11-30.md) --------------
+# -- the Break / Bounce engine, off on Mainnet (Vincent, 2026-12-18: « Ok go » to stopping it, « il calcule pour
+# -- personne »; the deterministic systems' ideas on standby since 2026-12-11) ------------------------------------------
 
 ENGINE = {"pass": "openinterests-mainnet-hypotheses.service", "timer": "openinterests-mainnet-hypotheses.timer",
           "admin": "openinterests-mainnet-hypotheses-admin.service"}
@@ -118,32 +116,25 @@ def _started():
     return (DEPLOY / "mainnet-env.sh").read_text().split("STARTED=(", 1)[1].split(")", 1)[0].split()
 
 
+def _retired():
+    return (DEPLOY / "mainnet-env.sh").read_text().split("RETIRED=(", 1)[1].split(")", 1)[0].split()
+
+
 def _local_ports():
     return re.search(r'^LOCAL_PORTS="([^"]+)"', (DEPLOY / "mainnet-env.sh").read_text(), re.M).group(1).split()
 
 
-def test_the_engine_s_pass_and_its_admin_run_on_mainnet_from_the_release_into_the_root_the_home_reads():
+def test_the_engine_is_left_out_of_mainnet_never_started_and_its_admin_s_port_no_longer_read():
+    """Its three units left out with their reason, none rendered, none started by `apply` or a switch; its Admin, the
+    one long service a release older than this script carries, disabled by name (`RETIRED`); its loopback port, 9792,
+    no longer among those `check` reads, since nothing listens there."""
     for f in ("openinterests-hypotheses.service", "openinterests-hypotheses.timer",
               "openinterests-hypotheses-admin.service"):
-        assert f in U.RENDERED and f not in U.LEFT_OUT, f
-    r = _rendered()
-    assert set(ENGINE.values()) <= set(r)
-    #: STARTED BY `apply` AND EACH SWITCH: the pass by its timer only, the Admin as a service
-    assert {"hypotheses.timer", "hypotheses-admin.service"} <= set(_started())
-    assert "hypotheses.service" not in _started()
-    timer = r[ENGINE["timer"]]
-    assert "OnCalendar=*-*-* *:03:00 UTC" in timer and f"Unit={ENGINE['pass']}" in timer
-    code = "/srv/openinterests-mainnet/current"
-    assert (f"ExecStart={code}/.venv/bin/python {code}/scripts/machine/hypotheses_pass.py"
-            in r[ENGINE["pass"]].splitlines())
-    assert (f"ExecStart={code}/.venv/bin/python {code}/scripts/machine/hypotheses_admin.py"
-            in r[ENGINE["admin"]].splitlines())
-    #: THE HOME'S FILE (`hypotheses/break-bounce-views.json`) UNDER THE ROOT THE MINUTE'S RENDER OF THE PAGES READS: the
-    #: pass writes, the Admin reads and the paper render reads the same OI_MOMENTUM_DIR, Mainnet's
-    for name in (ENGINE["pass"], ENGINE["admin"], "openinterests-mainnet-paper.service"):
-        assert set(re.findall(r"^Environment=.*\bOI_MOMENTUM_DIR=(\S+)", r[name], re.M)) == {MAINNET_ROOT}, name
-    for name in (ENGINE["pass"], ENGINE["admin"]):
-        assert "Environment=OI_NETWORK=mainnet" in r[name].splitlines(), name
+        assert f in U.LEFT_OUT and f not in U.RENDERED, f
+    assert not set(ENGINE.values()) & set(_rendered())
+    assert not [u for u in _started() if "hypotheses" in u]
+    assert _retired() == ["hypotheses-admin.service"]
+    assert "9792" not in _local_ports()
 
 
 def test_spotting_runs_on_mainnet_with_mainnet_s_bot_root_and_network():
@@ -195,69 +186,6 @@ def test_spotting_s_day_counters_run_on_mainnet_as_narrow_as_spotting():
     assert "OnCalendar=*-*-* *:01/5:15 UTC" in timer
     assert "Unit=openinterests-mainnet-spotting-counters.service" in timer
     assert "spotting-counters.timer" in _started() and "spotting-counters.service" not in _started()
-
-
-def test_the_engine_s_admin_listens_on_mainnet_s_own_loopback_port():
-    """ITS PORT, MAINNET'S (Testnet's plus 1000, `hypotheses_admin.PORTS`, chosen by the unit's network): among the
-    loopback ports `check` reads exposed; no Caddy site names it (tests/test_admin_hypotheses.py)."""
-    spec = importlib.util.spec_from_file_location("hypotheses_admin_m", ROOT / "scripts" / "machine" / "hypotheses_admin.py")
-    admin = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(admin)
-    net = re.search(r"^Environment=OI_NETWORK=(\S+)$", _rendered()[ENGINE["admin"]], re.M).group(1)
-    assert admin.address({"OI_NETWORK": net}) == ("127.0.0.1", 9792)
-    assert "9792" in _local_ports() and str(admin.PORTS["testnet"] + U.OFFSET) == "9792"
-
-
-def test_the_engine_s_units_on_mainnet_read_no_key_no_secret_write_only_mainnet_s_root_and_load_no_order_path():
-    r = _rendered()
-    for name in (ENGINE["pass"], ENGINE["admin"]):
-        lines = r[name].splitlines()
-        #: WHAT THE UNIT GIVES ITS PROCESS (the paths it hides, below, are not given)
-        code = [x for x in lines if not x.startswith(("#", "InaccessiblePaths="))]
-        #: NO SETTINGS FILE, NO CREDENTIAL: neither the trading switch, the bot's token, the account's file nor the GO
-        assert not [x for x in code if x.startswith(("EnvironmentFile=", "LoadCredential", "SetCredential",
-                                                      "ImportCredential"))], name
-        for secret in ("/etc/openinterests-mainnet", "trading.env", "approval.env", "paper.env", "go.json",
-                       "OI_TRADING"):
-            assert not [x for x in code if secret in x], (name, secret)
-        env = " ".join(x for x in code if x.startswith("Environment="))
-        assert not re.search(r"PRIVATE|SECRET|_KEY|MNEMONIC|SEED", env.upper()), (name, env)
-        #: WRITES NOTHING BUT ITS OWN FOLDER: its user, a read-only system, one writable folder, its own /tmp
-        service = r[name].split("[Service]\n", 1)[1].splitlines()
-        for line in ("User=oi-mainnet", "Group=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
-                     "ProtectHome=yes", "PrivateTmp=yes", "NoNewPrivileges=yes", f"ReadWritePaths={MAINNET_ROOT}"):
-            assert line in service, (name, line)
-        assert [x for x in service if x.startswith(("ReadWritePaths=", "StateDirectory=", "RuntimeDirectory=",
-                                                    "LogsDirectory=", "CacheDirectory="))] == [
-            f"ReadWritePaths={MAINNET_ROOT}"], name
-        #: AND OUT OF ITS REACH, BY THE SYSTEM (adversarial review, 2026-12-01: held by the code alone otherwise):
-        #: Testnet, Mainnet's settings (the GO, the switch, the bot's), the accounts' folders
-        hidden = [x for x in service if x.startswith("InaccessiblePaths=")]
-        assert len(hidden) == 1 and set(hidden[0].split("=", 1)[1].split()) == {
-            "-/var/lib/openinterests", "-/etc/openinterests", "-/root/openinterests", "-/run/openinterests-momentum",
-            "-/etc/openinterests-mainnet", "-/var/lib/openinterests-mainnet/approval",
-            "-/var/lib/openinterests-mainnet/agents", "-/var/lib/openinterests-mainnet/paper"}, name
-    #: THE ORDER PATH, READ FROM THE CODE ITSELF: every module that imports a signing library or Hyperliquid's SDK, or
-    #: names its `/exchange` door — none loaded by the two scripts the units run, and no library outside the standard one
-    src = ROOT / "src"
-    marks = re.compile(r"^\s*(?:from|import)\s+(?:eth_account|hyperliquid)\b|[\"']/exchange[\"']", re.M)
-    order_path = {".".join(p.relative_to(src).with_suffix("").parts) for p in src.rglob("*.py")
-                  if marks.search(p.read_text(encoding="utf-8", errors="ignore"))}
-    assert {"openinterests.orders.relay", "openinterests.execution.hl_transport", "openinterests.account.agent",
-            "openinterests.account.siwe"} <= order_path
-    probe = ("import importlib.util, sys\n"
-             "for i, f in enumerate(sys.argv[1:]):\n"
-             "    spec = importlib.util.spec_from_file_location('unit_script_%d' % i, f)\n"
-             "    spec.loader.exec_module(importlib.util.module_from_spec(spec))\n"
-             "print('\\n'.join(sorted(sys.modules)))\n")
-    for script in ("hypotheses_pass.py", "hypotheses_admin.py"):
-        loaded = set(subprocess.run(
-            [sys.executable, "-c", probe, str(ROOT / "scripts" / "machine" / script)], capture_output=True, text=True,
-            check=True, env={**os.environ, "PYTHONPATH": str(src)}).stdout.split())
-        assert not loaded & order_path, (script, sorted(loaded & order_path))
-        third = {m.split(".")[0] for m in loaded} - set(sys.stdlib_module_names) - {"openinterests", "unit_script_0"}
-        assert not {m for m in third if not m.startswith("_")}, (script, sorted(third))
-    #: AND BOTH REFUSE TO RUN NEXT TO A KEY (tests/test_hypotheses_pass.py, tests/test_admin_hypotheses.py)
 
 
 SPOTTING_UNITS = [f"openinterests-mainnet-{u}" for u in ("spotting.service", "spotting.timer")]
@@ -314,39 +242,117 @@ def test_replace_brings_spotting_to_a_release_without_it_and_its_way_back_takes_
     assert box.run("check").returncode == 0
 
 
-def test_apply_starts_the_engine_s_pass_by_its_timer_and_its_admin_and_check_reads_the_admin_exposed(box):
-    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
-    calls = box.changes()
-    for u in ("hypotheses.timer", "hypotheses-admin.service"):
-        assert f"systemctl enable --now openinterests-mainnet-{u}" in calls
-    assert not [c for c in calls if re.search(r"(start|--now) openinterests-mainnet-hypotheses\.service", c)]
-    assert box.run("check").returncode == 0
-    done = box.run("check", FAKE_BUSY="9792")
-    assert done.returncode == 1 and "EXPOSED 0.0.0.0:9792" in done.stdout, done.stdout
-
-
-def test_a_served_release_older_than_the_engine_still_reads_as_served_and_is_applied_back_without_it(box):
-    """Mainnet serves e16b722c, which renders no engine: `replace` reads it served first — the new check must not refuse
-    it, or the release that brings the engine could never replace it; and `replace`'s way back applies it again."""
-    names = [f"openinterests-mainnet-{u}" for u in ("hypotheses.service", "hypotheses.timer", "hypotheses-admin.service")]
-    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
-    for n in names:
-        (box.path / "srv" / "current" / ".mainnet-units" / n).unlink()
-        (box.path / "systemd" / n).unlink()
-        (box.path / "state" / n).write_text("inactive")
-    done = box.run("check")
+def test_a_served_release_without_the_engine_reads_as_served_and_is_applied_back_without_it(box):
+    """A release that renders no engine (e16b722c, before it; every release since 2026-12-18): read served, its check
+    requiring nothing of the engine, any other unit it carries still required; applied again, nothing of the engine
+    named."""
+    assert box.run("prepare", SHA).returncode == 0
+    done = box.run("apply", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "hypotheses.timer not carried by the served release" in done.stdout
-    assert "hypotheses-admin.service not carried by the served release" in done.stdout
+    assert not [c for c in box.calls() if "hypotheses" in c]
+    assert not set(ENGINE.values()) & set(os.listdir(box.path / "srv" / "current" / ".mainnet-units"))
+    assert box.run("check").returncode == 0
     #: ANY OTHER UNIT IT CARRIES STILL REQUIRED
     (box.path / "state" / "openinterests-mainnet-heartbeat.timer").write_text("inactive")
     assert box.run("check").returncode == 1
-    #: APPLIED AGAIN WITHOUT THEM: nothing of the engine enabled
+    (box.path / "state" / "openinterests-mainnet-heartbeat.timer").write_text("active")
     assert box.run("rollback").returncode == 0
     box.log.unlink()
     done = box.run("apply", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
     assert not [c for c in box.calls() if "hypotheses" in c]
+
+
+def _served_a_with_the_engine(box, state="active"):
+    """Release A served as Mainnet is before 2026-12-18: A renders the engine's three units, installed; its timer and
+    its Admin `state` (active as A's own `STARTED` left them, inactive as Vincent's hand stopped them)."""
+    _served_a(box)
+    for n in ENGINE.values():
+        for d in (box.path / "systemd", Path(_rel(box, SHA)) / ".mainnet-units"):
+            (d / n).write_text("[Unit]\n# a former release's\n")
+    for n in (ENGINE["timer"], ENGINE["admin"]):
+        (box.path / "state" / n).write_text(state)
+    (box.path / "state" / ENGINE["pass"]).write_text("inactive")
+
+
+def _engine_started(calls):
+    return [c for c in calls if c.startswith(("systemctl enable", "systemctl start", "systemctl restart"))
+            and "hypotheses" in c]
+
+
+@pytest.mark.parametrize("state", ["active", "inactive"])
+def test_a_served_release_that_still_carries_the_engine_reads_as_served_its_units_running_or_stopped(box, state):
+    """The release Mainnet serves on 2026-12-18 carries the engine, its units stopped by hand: the swap's first step,
+    `check` on it, never requires them — or the release that takes them away could never replace it."""
+    _served_a_with_the_engine(box, state)
+    done = box.run("check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not _engine_started(box.calls())
+
+
+def test_the_next_switch_disables_stops_and_removes_the_engine_a_former_release_installed(box):
+    """The switch to a release without the engine disables and stops each of its three units, clears its failed state
+    and removes its file; nothing starts them again, and the release reads as served."""
+    _served_a_with_the_engine(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    calls = box.calls()
+    for n in ENGINE.values():
+        assert f"systemctl disable --now {n}" in calls, n
+        assert f"systemctl reset-failed {n}" in calls, n
+        assert not (box.path / "systemd" / n).exists(), n
+    assert not _engine_started(calls), calls
+    assert len(box.mainnet_units()) == UNITS and box.run("check").returncode == 0
+
+
+def test_the_way_back_to_a_release_that_carries_the_engine_installs_it_never_started_its_timer_and_admin_disabled(box):
+    """Forward to B, then `replace` back to A: A's engine units installed as A rendered them (A reads as served),
+    never started — its timer disabled as every trigger `STARTED` does not name, its Admin by name (`RETIRED`), so
+    that no boot starts them; its pass started by its timer only."""
+    _served_a_with_the_engine(box)
+    _record(box.path / "metc", SHA2)
+    assert box.run("replace", SHA2).returncode == 0
+    box.log.unlink()
+    _record(box.path / "metc", SHA)
+    back = box.run("replace", SHA)
+    assert back.returncode == 0, back.stdout + back.stderr
+    calls = box.calls()
+    for n in (ENGINE["timer"], ENGINE["admin"]):
+        assert f"systemctl disable --now {n}" in calls, n
+    assert not _engine_started(calls), calls
+    for n in ENGINE.values():
+        assert (box.path / "systemd" / n).exists(), n                                      # A's, installed
+    assert box.run("check").returncode == 0
+
+
+def test_a_way_back_after_a_switch_that_stopped_before_installing_leaves_the_engine_disabled(box):
+    """A forward switch that ends before installing B (a permanent service that does not stop) stopped A's engine
+    timer and Admin as jobs; the way back to A installs them, never started, and disabled."""
+    _served_a_with_the_engine(box)
+    _record(box.path / "metc", SHA2)
+    box.run("prepare", SHA2)
+    box.log.unlink()
+    stuck = box.run("switch", SHA2, FAKE_STUCK="openinterests-mainnet-approval.service")
+    assert stuck.returncode not in (0, 1), stuck.stdout + stuck.stderr
+    calls = box.calls()
+    assert f"systemctl stop {ENGINE['timer']}" in calls and f"systemctl stop {ENGINE['admin']}" in calls
+    box.log.unlink()
+    back = box.run("switch", SHA, "back")
+    assert back.returncode == 0, back.stdout + back.stderr
+    calls = box.calls()
+    for n in (ENGINE["timer"], ENGINE["admin"]):
+        assert f"systemctl disable --now {n}" in calls, n
+    assert not _engine_started(calls), calls
+
+
+def test_rollback_of_a_release_that_carries_the_engine_stops_and_removes_it(box):
+    _served_a_with_the_engine(box)
+    done = box.run("rollback")
+    assert done.returncode == 0, done.stdout + done.stderr
+    calls = box.calls()
+    assert f"systemctl disable --now {ENGINE['timer']}" in calls and f"systemctl stop {ENGINE['admin']}" in calls
+    assert box.mainnet_units() == []
 
 
 def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release():
@@ -375,8 +381,8 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
     #: THIRTEEN SINCE THE BREAK / BOUNCE ENGINE'S PASS AND ITS ADMIN (2026-12-01), TWELVE SINCE THE BUILDER'S SCAN LEFT
     #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1), FOURTEEN WITH ITS DAY
-    #: COUNTERS (S3)
-    assert len(failing) == 14 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    #: COUNTERS (S3), TWELVE SINCE THE ENGINE'S PASS AND ADMIN LEFT (2026-12-18)
+    assert len(failing) == 12 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -2109,9 +2115,10 @@ def test_a_switch_sets_each_permanent_service_s_start_count_back_before_starting
         for at in starts:
             stop = max(i for i, c in enumerate(calls[:at]) if c == f"systemctl stop {unit}")
             assert f"systemctl reset-failed {unit}" in calls[stop + 1:at], (u, calls[stop:at + 1])
-    #: EVERY UNIT A SWITCH STARTS (adversarial review: the hypotheses admin, 5 in 600 s, would refuse next)
+    #: EVERY UNIT A SWITCH STARTS (adversarial review: the hypotheses admin, 5 in 600 s, would have refused next; its
+    #: triggers since the engine left Mainnet, 2026-12-18)
     enables = [(i, c.split()[-1]) for i, c in enumerate(calls) if c.startswith("systemctl enable --now ")]
-    assert any(u.endswith("hypotheses-admin.service") for _, u in enables), enables
+    assert any(u.endswith("spotting.timer") for _, u in enables), enables
     for at, unit in enables:
         assert calls[at - 1] == f"systemctl reset-failed {unit}", calls[at - 2:at + 1]
 
@@ -2277,9 +2284,10 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 63                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+GESTURES = 57                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
 #: spotting's service and timer installed (epic-spotting-notifications, S1), 50 with its day counters' (S3), then 63
-#: with each unit's start count set back before its start (incident of 2026-12-17, 13:17 UTC)
+#: with each unit's start count set back before its start (incident of 2026-12-17, 13:17 UTC), 57 once the engine's
+#: timer and Admin were no longer stopped and started (2026-12-18)
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):

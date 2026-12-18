@@ -344,16 +344,16 @@ def test_the_unit_reads_no_settings_file_and_only_the_tunnel_reaches_it():
         if f.is_file():
             text = f.read_text(errors="ignore")
             assert "8792" not in text and "9792" not in text, f
-    #: ON MAINNET (Trade Signals on Mainnet, 2026-12-01): rendered there, its port its own code's (`PORTS`), never one
-    #: the rendering rewrites; `mainnet-env.sh` checks it on the loopback (LOCAL_PORTS)
+    #: OFF MAINNET SINCE 2026-12-18 (Vincent: « Ok go » to stopping the engine there, « il calcule pour personne »):
+    #: left out of its units, its port no longer among those `mainnet-env.sh` reads on the loopback (LOCAL_PORTS)
     spec = importlib.util.spec_from_file_location("mainnet_units", ROOT / "deploy" / "mainnet" / "units.py")
     mainnet_units = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mainnet_units)
-    assert "openinterests-hypotheses-admin.service" in mainnet_units.RENDERED
-    assert "openinterests-hypotheses-admin.service" not in mainnet_units.LEFT_OUT
+    assert "openinterests-hypotheses-admin.service" in mainnet_units.LEFT_OUT
+    assert "openinterests-hypotheses-admin.service" not in mainnet_units.RENDERED
     assert 8792 not in mainnet_units.PORTS
-    assert "9792" in re.search(r'^LOCAL_PORTS="([^"]+)"', (ROOT / "deploy" / "mainnet-env.sh").read_text(),
-                               re.M).group(1).split()
+    assert "9792" not in re.search(r'^LOCAL_PORTS="([^"]+)"', (ROOT / "deploy" / "mainnet-env.sh").read_text(),
+                                   re.M).group(1).split()
     install = (ROOT / "deploy" / "install-hypotheses.sh").read_text()
     assert "openinterests-hypotheses-admin.service" in install
 
