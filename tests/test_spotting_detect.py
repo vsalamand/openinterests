@@ -145,12 +145,19 @@ def test_event_life_ends_at_the_close_that_undoes_it_or_after_24_hours():
     assert not dt.alive(flip, [], [(MONDAY + 2 * H, D("0.00002"))], MONDAY + 2 * H)
 
 
-def test_spot_agrees_only_at_two_percent_in_the_move_with_a_million_of_volume():
-    floor = D("1000000")
+def test_spot_agrees_on_the_tile_s_rule_its_share_as_shown_and_its_floor():
+    """Technical design AD-69: `readings.PRESSURE` on the share as the tile shows it, `readings.spot_floor()` on the
+    tile's volume (`floor_volume_usd`); never for a funding flip, which has no move, nor without spot."""
     up = {"move": "up", "kind": "reclaim"}
-    assert dt.agrees(up, {"volume_usd": "2000000", "delta_usd": "60000"}, floor)
-    assert not dt.agrees(up, {"volume_usd": "800000", "delta_usd": "24000"}, floor)
-    assert not dt.agrees(up, None, floor)
-    assert not dt.agrees({"move": None, "kind": "funding_flip"}, {"volume_usd": "9000000", "delta_usd": "900000"}, floor)
-    assert dt.agrees({"move": "down"}, {"volume_usd": "2000000", "delta_usd": "-40000"}, floor)
-    assert not dt.agrees({"move": "down"}, {"volume_usd": "2000000", "delta_usd": "40000"}, floor)
+    assert dt.agrees(up, {"volume_usd": "2000000", "delta_usd": "60000", "floor_volume_usd": "2000000"})
+    #: 1.96 % IS SHOWN 2.0 %: THE TILE SAYS « Spot buying », SPOTTING AGREES
+    assert dt.agrees(up, {"volume_usd": "2000000", "delta_usd": "39200", "floor_volume_usd": "2000000"})
+    assert not dt.agrees(up, {"volume_usd": "2000000", "delta_usd": "38000", "floor_volume_usd": "2000000"})
+    #: THE FLOOR ON THE TILE'S VOLUME, NOT ON THE VENUES SUMMED: under it, « too thin to read »
+    assert not dt.agrees(up, {"volume_usd": "2000000", "delta_usd": "60000", "floor_volume_usd": "800000"})
+    assert not dt.agrees(up, {"volume_usd": "2000000", "delta_usd": "60000", "floor_volume_usd": None})
+    assert not dt.agrees(up, None)
+    assert not dt.agrees({"move": None, "kind": "funding_flip"},
+                         {"volume_usd": "9000000", "delta_usd": "900000", "floor_volume_usd": "9000000"})
+    assert dt.agrees({"move": "down"}, {"volume_usd": "2000000", "delta_usd": "-40000", "floor_volume_usd": "2000000"})
+    assert not dt.agrees({"move": "down"}, {"volume_usd": "2000000", "delta_usd": "40000", "floor_volume_usd": "2000000"})

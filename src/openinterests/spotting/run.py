@@ -54,7 +54,6 @@ class Inputs:
     send: object = None                            # (account_dir, chat, close_ms, lines) -> log lines; None: no send
     chat: object = lambda address: None            # the chat resolver (`send.chat_of`)
     account_dir: object = None                     # (address) -> its folder
-    floor: object = None                           # the spot floor ($1M)
     #: S3: ONE FRESH READ OF AN ACCOUNT'S DAY COUNTERS, `(address, folder) -> line`, before its message of a close when
     #: a limit applies (AD-9, SP-REQ-61); None: no read (Testnet sends nothing)
     counters: object = None
@@ -71,9 +70,8 @@ def _closes(state: dict, close_ms: int) -> list:
 
 def _enrich(root, events: list, x: Inputs, *, now_ms: int) -> dict:
     """The closed hour's spot share, readings and open interest on each event; the rows kept for the asset page. A
-    reading or spot unread: left out, spot not agreeing (epic PRD, « Cases »)."""
-    from decimal import Decimal
-    floor = x.floor if x.floor is not None else Decimal(1_000_000)
+    reading or spot unread: left out, spot not agreeing (epic PRD, « Cases »). Spot agrees by the CVD Spot tile's rule
+    (`detect.agrees`)."""
     rows, kept = {}, {}
     for e in events:
         coin = e["coin"]
@@ -86,7 +84,7 @@ def _enrich(root, events: list, x: Inputs, *, now_ms: int) -> dict:
                 rows[coin] = None
         got = rows[coin]
         spot = sf.spot(got[0], e["kind"]) if got else None
-        e["spot"] = None if spot is None else dict(spot, agrees=dt.agrees(e, spot, floor))
+        e["spot"] = None if spot is None else dict(spot, agrees=dt.agrees(e, spot))
         e["readings"] = [{"words": w, "tone": "hot"} for w in (sf.readings(got[1], e["kind"]) if got else [])]
         oi = (got[1] or {}).get("oi") if got else None
         e["oi_usd"] = None if oi is None else str(oi)

@@ -7,7 +7,11 @@ import json
 import re
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.app import columns, market_data, web_decide
+from openinterests.market import readings
+from openinterests.spotting import detect as dt
 from openinterests.spotting import facts as sf
 
 H = 3_600_000
@@ -96,6 +100,34 @@ def test_the_event_window_s_spot_flow():
     s = sf.spot(_got(), "reclaim")
     assert s["volume_usd"] == "2000000" and D(s["share"]) == 3 and s["venues"] == "Binance spot + Coinbase"
     assert sf.spot(_got(), "funding_flip") is None
+
+
+def _flow(delta, summed, binance, source="Binance spot + Coinbase"):
+    out = {"spot_cvd": {"1h": delta}, "spot_cvd_volume": {"1h": summed}, "spot_cvd_source": {"1h": source},
+           "spot_cvd_pct": {"1h": str(D(delta) / D(summed) * 100)}}
+    if binance is not None:
+        out["volume_spot"] = {"1h": binance}
+    return out
+
+
+@pytest.mark.parametrize("facts, move, agrees", [
+    #: 1.96 % SHOWN 2.0 %: the tile says « Spot buying », spotting agrees (coherence audit, incoherence 8)
+    (_flow("49000", "2500000", "2000000"), "up", True),
+    #: THE VENUES SUMMED OVER $1M, BINANCE'S VOLUME UNDER IT: « Spot volume too thin to read », no agreement
+    (_flow("60000", "2000000", "800000"), "up", False),
+    #: A MARKET COINBASE ALONE READS: its floor on Coinbase's volume
+    (_flow("60000", "2000000", None, "Coinbase"), "up", True),
+    #: BINANCE'S VOLUME NOT READ ON A MARKET IT LISTS: « Not available », no agreement
+    (_flow("60000", "2000000", None), "up", False),
+    #: BINANCE'S VOLUME SHOWN $1.0M: the floor judged as shown
+    (_flow("-60000", "2000000", "999950"), "down", True),
+    (_flow("-60000", "2000000", "2000000"), "up", False),
+])
+def test_spotting_agrees_exactly_when_the_cvd_spot_tile_reads_the_move(facts, move, agrees):
+    """Technical design AD-69, AT-12: the alert's « spot agrees » and the CVD Spot tile beside it never disagree."""
+    tile = readings.spot_pressure(facts, "1h")["words"]
+    got = dt.agrees({"move": move, "kind": "reclaim"}, sf.spot(facts, "reclaim"))
+    assert got is agrees and got == (tile == ("Spot buying" if move == "up" else "Spot selling"))
 
 
 def test_spotting_reads_the_hour_through_markets_own_functions_their_signatures_held(tmp_path, monkeypatch):
