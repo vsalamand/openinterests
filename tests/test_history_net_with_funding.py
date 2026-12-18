@@ -312,12 +312,28 @@ def test_a_closed_trade_has_the_r_the_history_judged_on_the_journal_on_its_histo
 
 
 def test_a_trade_the_history_has_not_judged_yet_keeps_the_r_its_record_of_the_app_says():
-    """Closed since the history's last pass, or no pass yet: the tile does not count it; its row says the R the app
-    recorded until the pass judges it."""
-    trades = pf.judged([R_ETH, R_SOL], _record())
-    assert _journal_r(pf.journal_table(trades, R_NUMBERS), "ETH") == "−1.20R"
-    assert _journal_r(pf.journal_table(trades, R_NUMBERS), "SOL") == "—"
+    """Closed since the history's last pass (the record holds other trades), its stops not read by that pass (« not
+    read »: not judged), or no record: its row says the R the app recorded until a pass judges it."""
+    since = pf.judged([R_ETH, R_SOL], _record(("SOL", R_CLOSED + HOUR, "8.00", I.STOP_KNOWN, "0.80")))
+    assert _journal_r(pf.journal_table(since, R_NUMBERS), "ETH") == "−1.20R"
+    assert _journal_r(pf.journal_table(since, R_NUMBERS), "SOL") == "+0.80R"
+    unread = pf.judged([R_ETH, R_SOL], _record(("ETH", R_CLOSED, "-12.00", I.NOT_READ, None),
+                                               ("SOL", R_CLOSED + HOUR, "8.00", I.NOT_READ, None)))
+    assert _journal_r(pf.journal_table(unread, R_NUMBERS), "ETH") == "−1.20R"
+    assert _journal_r(pf.journal_table(unread, R_NUMBERS), "SOL") == "—"
     assert pf.judged([R_ETH], None) == [R_ETH]
+
+
+def test_portfolio_s_journal_is_served_with_the_record_s_judgment(monkeypatch):
+    """The Journal served (`scope`, then `journal_body(TRADES)`) reads the account's record: the wiring, not the
+    function alone."""
+    monkeypatch.setattr(pf, "reads", lambda *a, **k: {"portfolio": None, "fills": {"rows": []}, "funding": [],
+                                                      "spot": None, "state": None})
+    monkeypatch.setattr(pf, "record_of", lambda *a, **k: R_REC)
+    monkeypatch.setattr(hf, "netted", lambda fills, funding: [R_ETH, R_SOL, R_BTC])
+    with pf.scope("/nowhere", "0xabc", now_ms=R_CLOSED + 3 * HOUR):
+        html = pf.journal_body(pf.TRADES, R_NUMBERS)
+    assert _journal_r(html, "ETH") == "−1.50R" and _journal_r(html, "SOL") == "+0.80R"
 
 
 def test_a_closed_trade_s_r_on_the_journal_and_its_history_is_judge_s_on_the_same_fills(tmp_path, monkeypatch):

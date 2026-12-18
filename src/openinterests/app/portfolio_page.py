@@ -369,14 +369,16 @@ def trade_href(t, numbers=()) -> str:
 
 def judged(trades, rec) -> "list | None":
     """THE TRADES WITH THE R THE HISTORY JUDGED (pre-order review PRD, revision 4, slice 0; coherence audit point 2):
-    each trade the account's record holds (`insights.kept_trades`, read as « Your trades » reads it) carries its R
-    (`judged_r`, None when judged without one: stop not known, without a stop, not read) — the R its tile sums. A trade
-    the record does not hold yet, or no record: as given."""
+    each trade the account's record judged (`insights.kept_trades`, read as « Your trades » reads it) carries its R
+    (`judged_r`, None when judged without one: stop not known, without a stop) — the R its tile sums. A trade the
+    record does not hold yet, or whose stops its pass could not read (« not read »: not judged), or no record: as
+    given."""
+    from openinterests.account import insights
     from openinterests.app import your_trades
     kept = your_trades.trades(rec) if rec else None
     if trades is None or not isinstance(kept, list):
         return trades
-    by = {(t["coin"], int(t["closed_ms"])): t["r"] for t in kept}
+    by = {(t["coin"], int(t["closed_ms"])): t["r"] for t in kept if t.get("stop") in insights.STATUSES}
     return [dict(t, judged_r=by[k]) if (k := (t["coin"], int(t["closed_ms"]))) in by else t for t in trades]
 
 
