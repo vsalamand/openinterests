@@ -1,7 +1,8 @@
 """THRESHOLDS BY IMPORT (epic-pre-order-review, technical design 2.0.0, AD-63, AT-12; PRD 4.3 PO-REQ-105; coherence
 audit, point 2): where the review or spotting judges a notion a Market data tile judges, it imports the tile's named
 threshold from `market/readings.py` and never holds a copy. The scan reads `preorder/` and `spotting/` with `ast` and
-fails on a literal equal to a tile threshold, compared with or assigned to a name of that threshold's notion."""
+fails on a literal equal to a tile threshold, compared with, assigned to or passed beside a name of that threshold's
+notion. Python only: the catalogue's JSON is held to `CATALOGUE.md` by its own test (technical design AD-68)."""
 from __future__ import annotations
 
 import ast
@@ -21,7 +22,7 @@ def _d(x) -> Decimal:
 #: EACH TILE THRESHOLD, ITS VALUES (as the code holds it, and as a percentage where the tile says one), AND THE WORDS OF
 #: ITS NOTION in a name (`_`-separated parts of an identifier or of a key read)
 NOTIONS = {
-    "PRESSURE": ({_d(readings.PRESSURE)}, ("share", "pressure", "cvd")),
+    "PRESSURE": ({_d(readings.PRESSURE)}, ("share", "pressure", "cvd", "pct")),
     "SPOT_FLOOR": ({_d(readings.spot_floor())}, ("floor", "volume")),
     "FUNDING_HOT_RATE": ({_d(readings.FUNDING_HOT_RATE), _d(readings.FUNDING_HOT_RATE) * 100, Decimal("0.0038")},
                          ("funding", "rate", "hot")),
@@ -69,8 +70,9 @@ def _names(tree) -> set:
             out.add(n.attr.lower())
         elif isinstance(n, ast.arg):
             out.add(n.arg.lower())
-        elif isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str):
-            out.add(n.slice.value.lower())
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.isidentifier():
+            #: A KEY OR A METRIC NAMED AS TEXT: `f["volume_spot"]`, `cond("spot_cvd_pct", "at_least", …)`
+            out.add(n.value.lower())
     return out
 
 
@@ -81,7 +83,7 @@ def _of_notion(names: set, words) -> bool:
 def _judged(tree):
     """`(names, numbers, line)` of each comparison, assignment, keyword argument and default value."""
     for n in ast.walk(tree):
-        if isinstance(n, ast.Compare):
+        if isinstance(n, (ast.Compare, ast.Call)):
             yield _names(n), _numbers(n), n.lineno
         elif isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None:
             targets = n.targets if isinstance(n, ast.Assign) else [n.target]
@@ -110,6 +112,9 @@ def test_the_scan_finds_a_copied_threshold_and_spares_an_import():
     assert copies("def agrees(share):\n    return share >= 2\n") == [(2, "PRESSURE")]
     assert copies("floor = x.floor if x.floor is not None else Decimal(1_000_000)\n") == [(1, "SPOT_FLOOR")]
     assert copies("def hot(funding_rate=D('0.0000375')):\n    pass\n") == [(1, "FUNDING_HOT_RATE")]
+    #: A CONDITION BUILT BY POSITION, THE REPOSITORY'S IDIOM (`columns._cond`), and a name outside the notion's words
+    assert copies("rows.append(cond('spot_cvd_pct', 'at_least', 2))\n") == [(1, "PRESSURE")]
+    assert copies("ok = spot_pct >= 2\n") == [(1, "PRESSURE")]
     assert copies("ok = adx >= readings.TREND_ADX\n") == []
     #: A 2 OF ANOTHER NOTION IS NOT A COPY: two hours, two candles each side
     assert copies("age = 2 * H\nPIVOT_STRENGTH = 2\n") == []
