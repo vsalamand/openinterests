@@ -358,13 +358,13 @@ def test_market_data_s_tile_as_a_link_its_output_unchanged_otherwise():
 def test_a_profile_row_opens_the_journal_on_its_trades_its_chip_count_wins_and_net_a_trade_row_unfiltered():
     ts = many(12)
     rec = record(ts)
-    under = next(p for p in rec["profiles"]["costs"] + rec["profiles"]["pays"] if p["name"] == "Under 1h")
+    under = next(p for p in rec["profiles"]["costs"] + rec["profiles"]["pays"] if p["name"] == "Held under 1h")
     ident = Y.profile_id(under)
     got = Y.block(rec, now_ms=NOW)
     assert f'href="portfolio/journal/?f={ident}"' in got
     f = Y.filters(rec, now_ms=NOW)[ident]
-    assert (f["chip"], f["count"], f["won"], f["net"]) == ("Under 1h · 6", "6 trades", "0 won", "−$180.00")
-    assert f["key"] == I.definition(under) and f["computed"] == "Under 1h" and f["mine"] == ""
+    assert (f["chip"], f["count"], f["won"], f["net"]) == ("Held under 1h · 6", "6 trades", "0 won", "−$180.00")
+    assert f["key"] == I.definition(under) and f["computed"] == "Held under 1h" and f["mine"] == ""
     assert sorted(f["hrefs"]) == sorted(pf.trade_href(t) for t in ts if t["values"]["hold"] == "Under 1h")
     assert 'class="row hold jrow irow" href="portfolio/journal/"' in Y.block(record(karim()), now_ms=NOW)
 
@@ -396,7 +396,7 @@ def test_portfolio_s_block_after_the_balances_row_without_a_record_portfolio_unc
 def test_rename_shown_with_the_computed_name_first_on_its_foot_kept_after_a_new_pass_cleared_back(tmp_path):
     ts = many(12)
     rec = record(ts)
-    under = next(p for p in rec["profiles"]["costs"] if p["name"] == "Under 1h")
+    under = next(p for p in rec["profiles"]["costs"] if p["name"] == "Held under 1h")
     key = I.definition(under)
     desk = SimpleNamespace(service=SimpleNamespace(_momentum=tmp_path))
     import openinterests.execution.network as network
@@ -407,7 +407,7 @@ def test_rename_shown_with_the_computed_name_first_on_its_foot_kept_after_a_new_
             200, {"ok": True, "key": key, "name": "Scalps", "renames": 1})
         names = I.names(tmp_path, NET)
         row = Y.block(rec, names, now_ms=NOW)
-        assert '<span class="rn">Scalps</span></div><div class="sub">Under 1h · 6 trades · 0 won' in row
+        assert '<span class="rn">Scalps</span></div><div class="sub">Held under 1h · 6 trades · 0 won' in row
         assert Y.filters(rec, names, now_ms=NOW)[Y.profile_id(under)]["chip"] == "Scalps · 6"
         #: A NEW PASS, MORE TRADES: the definition still listed, its name kept (HR-REQ-61)
         again = record(ts + [trade("BTC", "Long", ms(2026, 12, 20), "-12.00", hold="Held 4–24h")])
@@ -425,7 +425,7 @@ def test_rename_shown_with_the_computed_name_first_on_its_foot_kept_after_a_new_
         assert web_decide.Desk.set_history_name(desk, {"key": key, "name": "Scalps "})[1]["renames"] == 1
         assert (AH.folder(tmp_path, NET) / I.NAMES_FILE).stat().st_mtime_ns == before
         assert web_decide.Desk.set_history_name(desk, {"key": key, "name": ""})[1]["name"] is None
-        assert I.names(tmp_path, NET) == {} and '<span class="rn">Under 1h</span>' in Y.block(
+        assert I.names(tmp_path, NET) == {} and '<span class="rn">Held under 1h</span>' in Y.block(
             again, I.names(tmp_path, NET), now_ms=NOW)
         assert json.loads((AH.folder(tmp_path, NET) / I.NAMES_FILE).read_text())["renames"] == 2
         #: AN UNNAMED PROFILE CLEARED: nothing written, the count unchanged
@@ -453,7 +453,7 @@ FIGURE = re.compile(r"[+−]?\$[\d,]+\.\d\d|[+−]?\d+\.\d\dR|\d[\d,]* (trades?|
 
 
 def _allowed(text: str, mine=()) -> bool:
-    vocabulary = {v for vs in P.VOCABULARY.values() if vs for v in vs}
+    vocabulary = {v for vs in P.VOCABULARY.values() if vs for v in vs} | set(P.LABELS.values())
     return all(part in LABELS or part in vocabulary or part in mine or FIGURE.fullmatch(part)
                for part in text.split(" · "))
 
@@ -502,6 +502,25 @@ def test_the_pass_keeps_each_trade_beside_s1_s_figures_and_an_older_record_witho
 
 # -- THE DAYS SPLIT (pre-order review PRD, revision 4, slice 0; Vincent, 2026-12-18: « Les trades qui durent moins
 # -- d'une heure sont des perdants. Les gagnants durent plusieurs jours. ») -------------------------------------------
+
+def test_under_1h_is_shown_held_under_1h_its_definition_and_the_user_s_name_unchanged(tmp_path):
+    """The four holding times start with « Held » on the screens; « Under 1h » stays the value kept, so a profile's
+    definition and the name the user gave it are the same as before; a record named with the former label is formed
+    again (`profiles.stale`)."""
+    ts = many(12)
+    rec = record(ts)
+    under = next(p for p in rec["profiles"]["costs"] if p["name"] == "Held under 1h")
+    key = I.definition(under)
+    assert key == json.dumps([["hold", "Under 1h"]], ensure_ascii=False, separators=(",", ":"))
+    with af.account(A):
+        AH._keep(AH.folder(tmp_path, NET) / I.NAMES_FILE, {"names": {key: "Scalps"}, "renames": 1})
+        assert '<span class="rn">Scalps</span></div><div class="sub">Held under 1h · 6 trades' in Y.block(
+            rec, I.names(tmp_path, NET), now_ms=NOW)
+    assert all(not x.startswith("Under 1h") for t in rec["profiles"]["per_trade"].values() for x in t["two"])
+    assert not P.stale(rec["profiles"])
+    under["name"] = "Under 1h"
+    assert P.stale(rec["profiles"])
+
 
 def test_a_trade_held_a_day_or_more_is_held_1_to_3_days_or_over_3_days():
     from openinterests.account import context

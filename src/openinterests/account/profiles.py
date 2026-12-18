@@ -62,13 +62,20 @@ VOCABULARY = {d[0]: d[3] for d in DIMENSIONS}
 
 def stale(profiles) -> bool:
     """PROFILES MADE WITH A SHORT NAME THE TABLE NO LONGER HAS (« Held over 1d », split in slice 0 of the pre-order
-    review PRD, revision 4): a trade's value outside its dimension's vocabulary — the next pass forms them again. A
+    review PRD, revision 4), or named with a former label: the next pass forms them again. A
     name the user gave such a profile stays on its former definition, archived (`history-names.json`, never listed):
     its successors are born unnamed (ARCHITECTURE-COACH 1.2.2, finding D: one name never two definitions)."""
     for t in ((profiles or {}).get("per_trade") or {}).values():
         for d, v in ((t or {}).get("values") or {}).items():
             if v is not None and VOCABULARY.get(d) is not None and v not in VOCABULARY[d]:
                 return True
+    #: AND A PROFILE NAMED WITH A FORMER LABEL (`LABELS`: « Under 1h » shown « Held under 1h »)
+    for p in ((profiles or {}).get("costs") or []) + ((profiles or {}).get("pays") or []):
+        try:
+            if name({d: v for d, v in p.get("key") or ()}) != p.get("name"):
+                return True
+        except (TypeError, ValueError):
+            return True
     return False
 
 
@@ -125,14 +132,24 @@ def check(dim: str, value: str) -> None:
         raise ValueError(f"{dim}: {value!r} is not a short name of the table")
 
 
+#: A SHORT NAME SHOWN OTHERWISE THAN IT IS KEPT (slice 0 of the pre-order review PRD, revision 4: the four holding
+#: times each start with « Held »): the value, a profile's definition and the user's names by it unchanged
+LABELS = {("hold", "Under 1h"): "Held under 1h"}
+
+
+def label(dim: str, value: str) -> str:
+    """A value as the screens show it (`LABELS`), else itself."""
+    return LABELS.get((dim, value), value)
+
+
 def name(values: dict) -> str:
     """A PROFILE'S NAME (HR-REQ-57): the short names of its values, side then market first, then the table's order,
-    joined by « · » — « Shorts · Near prior low », « Longs · ETH », « Under 1h »."""
+    joined by « · » — « Shorts · Near prior low », « Longs · ETH », « Held under 1h »."""
     out = []
     for dim in NAME_ORDER:
         if dim in values:
             check(dim, values[dim])
-            out.append(market_name(values[dim]) if dim == "market" else values[dim])
+            out.append(market_name(values[dim]) if dim == "market" else label(dim, values[dim]))
     if len(out) != len(values):
         raise ValueError(f"not dimensions of the table: {sorted(set(values) - set(IDS))}")
     return " · ".join(out)
@@ -146,7 +163,7 @@ def names(values: dict) -> list:
 
 def two(values: dict) -> list:
     """A trade's first two short names read in HR-REQ-114's order."""
-    return [values[d] for d in TWO_ORDER if values.get(d) is not None][:2]
+    return [label(d, values[d]) for d in TWO_ORDER if values.get(d) is not None][:2]
 
 
 def _order(item) -> tuple:

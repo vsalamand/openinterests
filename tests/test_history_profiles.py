@@ -456,7 +456,7 @@ def test_profiles_on_holding_time_and_added_while_losing_are_not_known_at_order_
     for key, _ids in P.groups(rows).items():
         values = dict(key)
         every[P.name(values)] = all(P.KNOWN_AT_ORDER[d] for d in values)
-    assert every["Under 1h"] is False and every["Added to losers"] is False and every["Longs · Under 1h"] is False
+    assert every["Held under 1h"] is False and every["Added to losers"] is False and every["Longs · Held under 1h"] is False
     assert every["Longs"] is True and every["Opened 00–08 UTC"] is True and every["Shorts · Opened 13–21 UTC"] is True
     rep = P.report(rows)
     assert all(p["known_at_order"] == all(P.KNOWN_AT_ORDER[d] for d in p["values"]) for p in rep["costs"] + rep["pays"])
@@ -644,9 +644,9 @@ def test_r_and_its_count_only_while_over_half_of_the_trades_have_a_stop_known_li
 def test_every_value_names_side_then_market_first_then_the_table_s_order_a_word_outside_fails():
     for dim, vocab in P.VOCABULARY.items():
         for v in vocab or ("xyz:TSLA",):
-            assert P.name({dim: v}) == (P.market_name(v) if vocab is None else v)
+            assert P.name({dim: v}) == (P.market_name(v) if vocab is None else P.label(dim, v))
     assert P.name({"prior": "Near prior low", "side": "Shorts"}) == "Shorts · Near prior low"
-    assert P.name({"hold": "Under 1h", "market": "ETH"}) == "ETH · Under 1h"
+    assert P.name({"hold": "Under 1h", "market": "ETH"}) == "ETH · Held under 1h"
     assert P.name({"market": "ETH", "side": "Longs"}) == "Longs · ETH"
     assert P.name({"funding": "Paying funding", "hour": "Opened 08–13 UTC"}) == "Opened 08–13 UTC · Paying funding"
     for bad in ({"side": "Long"}, {"hold": "Scalps"}, {"mood": "Calm"}, {"market": ""}):
