@@ -116,6 +116,15 @@ la ligne `data-check="testeurs"` : deux traders simulés et un critique de desig
 refuse aussi ses « · » séparateurs, tirets cadratins, emoji et « unchanged », dans la page et les maquettes publiées
 ou liées avec elle (Vincent, 2026-12-17 : « Ça doit être automatique, ça aussi » ; `docs/EXPERIENCE.md`, §4).
 
+Avant de montrer des maquettes, en plus des testeurs : une revue produit d'équipe, chacun à contexte neuf, qui se
+relisent et font le point (« est-ce que ça va dans la bonne direction ? ») : le product manager (John), la business
+analyst (Mary), un copywriter, les testeurs, l'architecte (Winston), le développeur (Amelia). On montre à 5/5 de chacun
+ou proche (les testeurs restent à 5/5 sur la page publiée, ou sans point bloquant commun, comme le hook l'exige) ; si
+les tours n'avancent plus, on montre aussi : le blocage se dit dans la conversation, la page publiée ne montrant alors
+que les écrans, sans demander de décision (le hook ne juge qu'une page qui en demande une). Les notes de l'équipe sont dans le README
+du dossier de maquettes et en une ligne de la présentation (Vincent, 2026-12-18 : « Une fois que t'as fait tout ça et
+qu'on arrive à du 5 sur 5 […] là, tu me montres. S'il y a des choses qui bloquent […] pareil, tu me montres »).
+
 ## 8. Après un déploiement
 
 Le produit servi est le résultat validé : SHA servi, parcours concernés relus en lecture seule (skill `livraison`, §6).
