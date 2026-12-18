@@ -82,7 +82,7 @@ critic and the testers, side by side with the reference captures.
 
 | # | Check | His words, date | Run by |
 |---|---|---|---|
-| 1 | Two trader personas and a fresh design critic give 5/5 before he sees anything; the page's box carries `data-check="testeurs"` with each name and its 5/5 | « il faut itérer jusqu'à avoir 5 sur 5 » (2026-12-16); « Ça doit être automatique, ça aussi » (2026-12-17) | **hook** |
+| 1 | Two trader personas and a fresh design critic give 5/5 before he sees anything, measured on the blocking points the three share (a wish of one reader goes to the product manager); the page's box carries `data-check="testeurs"` with each name and its score, and « blocages communs aux trois : aucun » when one is below 5 | « il faut itérer jusqu'à avoir 5 sur 5 » (2026-12-16); « Ça doit être automatique, ça aussi » (2026-12-17); « oui j'accepte » to the shared blocking points (2026-12-17) | **hook** |
 | 2 | Each visible label and behaviour checked against two reference apps, linked in the « preuves » line | « J'ai déjà mis dans les règles de vérifier les standards […] j'ai l'impression que tu le fais jamais » (2026-12-17) | **hook** (two links); critic (the labels, « won » among them, 2026-12-17) |
 | 3 | No « · » used as a separator between values or labels | his remark on the pre-order review mock-ups (2026-12-17) | **hook** |
 | 4 | No em dash anywhere | « le tiret cadratin (—) c'est ça qui doit dégager de partout et ne jamais apparaitre » (2026-12-01) | **hook** |

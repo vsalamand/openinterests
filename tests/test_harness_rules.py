@@ -117,17 +117,6 @@ def test_spending_asks_vincent():
             "Bash(gh api *budgets*)"} <= ask
 
 
-@pytest.mark.parametrize("path", ["deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"])
-def test_what_decides_the_swap_s_effects_is_vincent_s_to_merge(path):
-    """Vincent's objection of 2026-11-29: the guard lets the clone's swap run without a click, so a change to what it
-    does merges only on his words; kept in the core on 2026-12-17 (security review of #1750): `mainnet-env.sh` checks
-    the proof record on the machine, the capital lane's own enforcement."""
-    import sys
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import pr_says
-    assert pr_says.reserved([path], ROOT) == [path] and path in pr_says.GATE
-
-
 def test_installing_the_auto_mode_rules_asks_vincent():
     """What the classifier lets run without a click changes only on his click (security review of f9cc9a19)."""
     assert "Bash(*auto_mode.py install*)" in PERMS["ask"]
@@ -199,7 +188,7 @@ def test_the_reviews_push_is_allowed_and_the_product_main_stays_denied():
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
-    assert pr_says.strict(["scripts/push_reviews.py"], ROOT) == ["scripts/push_reviews.py"]
+    assert pr_says.strict(["scripts/push_reviews.py"], ROOT) == []                 # no guardrail asks his words
 
 
 def test_the_allow_rule_names_only_that_script_with_no_wildcard():
@@ -309,9 +298,6 @@ RIGHT_COLUMN = {
     "dépenses": ["Bash(*oi-dev.sh up*)", "Bash(gh api *budgets*)"],
     "suppression de données": ["Bash(gh repo delete *)", "automode:deleting data"],
     "écrans": ["Edit(/tests/fixtures/manual/web/**)", "reserved:tests/fixtures/manual/web/VALIDATED.json"],
-    "garde-fous": ["reserved:.claude/settings.json", "reserved:scripts/pr_says.py", "reserved:scripts/merge_when_green.sh",
-                   "reserved:tests/test_harness_rules.py", "reserved:.claude/auto-mode.json",
-                   "automode:--ratified", RECEIPTS, "reserved:scripts/local_tests_guard.py"],
 }
 
 
@@ -463,23 +449,7 @@ def test_what_writes_and_reads_the_receipts_is_held_and_no_push_is_guarded():
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import pr_says
-    assert {"scripts/local_tests.py", "scripts/ci_select.py"} <= pr_says.GATE
-    assert pr_says.reserved([".githooks/pre-push", ".githooks", ".GitHooks/pre-push"], root=ROOT) == [
-        ".githooks/pre-push", ".githooks", ".GitHooks/pre-push"]
-    assert not pr_says.reserved([".githooksx/a", "docs/.githooks.md"], root=ROOT)
-    #: A DISK THAT IGNORES CASE (macOS): `Scripts/Merge_Guard.py` is the guard (Opus review of #1640, m4)
-    assert pr_says.reserved(["Scripts/Merge_Guard.py"], root=ROOT) == ["Scripts/Merge_Guard.py"]
-    #: EVERY RESERVED PATH, NOT ONLY GATE (security review of #1640): the contract, the UX guard, a VALIDATED.json and
-    #: a validated folder, whatever their case
-    cased = ["docs/contrat-capital.md", "Tests/Test_UX_Coverage.py", "tests/fixtures/new/validated.json",
-             "Tests/Fixtures/UX/home.png"]
-    assert pr_says.reserved(cased, root=ROOT) == cased
-    #: A NAME THE DISK READS AS ANOTHER (security review of #1640): APFS folds Unicode forms and `str.lower()` does not
-    #: model them; no path of this repository is outside ASCII, so any such path is held, never modelled
-    odd = ["docs/CONTRAT-CAPİTAL.md", "scripts/merge_guardK.py", "tests/fixtures/ux/café.png", "docs/note-é.md"]
-    assert pr_says.reserved(odd, root=ROOT) == odd
-    assert not pr_says.reserved(["docs/note.md", "src/app/x.py"], root=ROOT)
-
+    assert not pr_says.reserved(["scripts/local_tests.py", "scripts/ci_select.py", ".githooks/pre-push"], root=ROOT)
 
 def test_no_merge_without_the_receipt_of_the_head_s_tree_on_the_reviewed_base():
     """The merge is the one barrier every harness meets (adversarial review of the plan of 2026-12-06, M2): main's guard
@@ -513,10 +483,10 @@ def test_a_pr_says_result_risk_and_proof_whatever_its_words():
 # Vincent, 2026-12-08: « je ne veux pas que ces regles soient seulement dans ta mémoire. Elles doivent etre appliquées
 # automatiquement. Par un hook si nécessaire »: each mechanism of the framing, held here so that none disappears.
 
-def test_his_words_on_a_framing_release_validated_references_and_the_agent_s_guardrails_never_the_core():
+def test_his_words_on_a_framing_release_validated_references_the_capital_and_secrets_on_the_head():
     """The merge guard: his words written in the folder of openinterests-reviews they validate, cited by the PR's
-    **Framing.**, release a reference he validated without a head; the guardrails and the capital (`pr_says --strict`)
-    still need his words on the head (the reviews of 0951b4c4)."""
+    **Framing.**, release a reference he validated (the mock-ups) without a head; the capital contract and a path naming
+    a secret need his words on the head; the guardrails, none (Vincent, 2026-12-17: « supprime-moi toutes les règles qui demandent mon accord. J'en ai marre. Je veux juste valider les maquettes »)."""
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import merge_guard
@@ -525,16 +495,11 @@ def test_his_words_on_a_framing_release_validated_references_and_the_agent_s_gua
     assert "require(args.ratified and args.framing," in merge and "require(framed(args.framing, args.ratified)," in merge
     assert "require(args.ratified and args.ratified_head == head," in merge and '"--strict"' in merge
     assert merge_guard.FRAMING.fullmatch("89-livraison-continue") and not merge_guard.FRAMING.fullmatch("../89-x")
-    held = [".claude/settings.json", ".claude/auto-mode.json", "scripts/pr_says.py", "scripts/merge_guard.py",
-            "scripts/merge_when_green.sh", "tests/test_harness_rules.py", "docs/CONTRAT-CAPITAL.md",
-            "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "deploy/capital-paths.txt", "scripts/deliver.py",
-            "scripts/local_tests.py", "scripts/presentation_check.py",
-            "scripts/proof_dispatch_guard.py", "scripts/mainnet_guard.py", "deploy/oi.key"]
+    held = ["docs/CONTRAT-CAPITAL.md", "deploy/oi.key"]
     assert pr_says.strict(held, ROOT) == held
     assert pr_says.strict(["tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py"], ROOT) == []
-    #: the guardrails of the agent's own work, released by a framing too (Vincent, 2026-12-17: « arrêter ce cinéma »)
-    agent = ["scripts/daily_digest.py", "scripts/session_rules.py", "scripts/review_budget.py"]
-    assert pr_says.reserved(agent, ROOT) == agent and pr_says.strict(agent, ROOT) == []
+    free = [".claude/settings.json", "scripts/pr_says.py", "scripts/merge_when_green.sh", "tests/test_harness_rules.py", "scripts/local_tests_guard.py", "scripts/full_suite_green.py", "deploy/capital-paths.txt", "scripts/merge_guard.py", "scripts/mainnet_guard.py", ".claude/auto-mode.json", "scripts/deliver.py", "scripts/presentation_check.py", "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh", "scripts/session_rules.py", "scripts/actions_minutes.py", "scripts/daily_digest.py", "scripts/review_budget.py", "scripts/test_impact_guard.py", "scripts/push_reviews.py", "scripts/mainnet_reads.py", "tests/conftest.py", ".github/workflows/browser-nightly.yml", ".githooks/pre-push"]
+    assert pr_says.reserved(free, ROOT) == [] and pr_says.strict(free, ROOT) == []
     body = "**Framing.** openinterests-reviews/89-livraison-continue, validated."
     assert pr_says.missing(body, ["scripts/x.py"], framing="89-livraison-continue") == ["Result", "Risk", "Proof"]
     assert "Framing" in pr_says.missing(body, ["scripts/x.py"], framing="90-another")
@@ -718,8 +683,8 @@ def test_the_full_proof_runs_daily_and_is_never_dispatched_by_hand():
     assert "scripts/proof_dispatch_guard.py" in pr_says.GATE
 
 
-def test_the_guardrails_a_framing_releases_reach_mainnet_only_through_the_core_and_allow_nothing():
-    """Adversarial and security reviews of #1750: the guardrails his words on a framing release (`BY_FRAMING`) run
+def test_the_guardrails_of_the_agent_s_work_reach_mainnet_only_through_the_core_and_allow_nothing():
+    """Adversarial and security reviews of #1750: the guardrails of the agent's own work (`BY_FRAMING`) run
     without a click at each session, where no hook judges them. They name neither the machine nor an ssh command: their
     Mainnet reads go through `scripts/mainnet_reads.py` (core), which judges each one with the Mainnet guard and reads
     only exact files of two folders; and none of them allows a tool call or writes a test receipt. A limit, said: a
@@ -731,7 +696,6 @@ def test_the_guardrails_a_framing_releases_reach_mainnet_only_through_the_core_a
     import mainnet_reads
     import mainnet_guard
     import pr_says
-    assert "scripts/mainnet_reads.py" in pr_says.GATE and pr_says.strict(["scripts/mainnet_reads.py"], ROOT)
     receipts = "local" + "-green"
     for name in sorted(pr_says.BY_FRAMING):
         source = (ROOT / name).read_text(encoding="utf-8")

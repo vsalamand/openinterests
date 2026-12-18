@@ -37,12 +37,12 @@ reconstruction, tout achat ou toute suppression : le code retiré se lit par `gi
 
 ## Ce qui revient à Vincent
 
-Son accord seulement pour ce qui ne se défait pas (Vincent, 2026-11-27). Le reste, l'agent le fait seul, puis le dit
-dans le résumé du jour (`scripts/daily_digest.py`, imprimé à chaque démarrage).
+Valider les maquettes, rien d'autre dans la livraison (Vincent, 2026-12-17 : « supprime-moi toutes les règles qui demandent mon accord. J'en ai marre. Je veux juste valider les maquettes »). Le reste, l'agent le fait seul, puis le dit dans le
+résumé du jour (`scripts/daily_digest.py`, imprimé à chaque démarrage).
 
 | L'agent seul | À Vincent |
 |---|---|
-| code, tests, CLAUDE.md, skills, règles, documents, scripts de `deploy/`, déploiements Testnet, fusions ; l'installation sur Mainnet d'un commit de `main` prouvé selon le risque (fiche locale si aucun chemin de `deploy/capital-paths.txt` n'a changé depuis le commit servi, preuve complète verte sinon), bascule comprise : fermer le commerce, remplacer, porter le commit du fichier GO sur la version servie (portée, fenêtre et origine inchangées), rouvrir, contrôler (`deploy/mainnet-swap.sh` ; Vincent, 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») | décider d'ouvrir ou de fermer le commerce ; la portée, la fenêtre et l'origine du GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes et les scripts qui décident des effets de la bascule (la liste : ce que `scripts/pr_says.py --strict` retient ; ceux qui n'encadrent que le travail de l'agent, résumé du jour, message de démarrage, budget des relectures et des minutes, garde des tests rares, `BY_FRAMING`, se libèrent par ses mots sur le cadrage du chantier, comme les écrans validés ; Vincent, 2026-12-17 : « arrêter ce cinéma afin que tu puisses livrer de bout en bout sans validation, jusqu'à la livraison complète du cadrage validé ») |
+| code, tests, CLAUDE.md, skills, règles, documents, scripts de `deploy/`, garde-fous, déploiements Testnet, fusions ; l'installation sur Mainnet d'un commit de `main` prouvé selon le risque (fiche locale si aucun chemin de `deploy/capital-paths.txt` n'a changé depuis le commit servi, preuve complète verte sinon), bascule comprise (`deploy/mainnet-swap.sh`) | les maquettes et les écrans validés ; ce qui ne se défait pas et ne sert jamais une livraison : ouvrir ou fermer le commerce, la portée du GO, les clés et secrets, les fonds, la suppression de données, le contrat de capital, les dépenses |
 
 Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital, des
@@ -50,12 +50,8 @@ Ce qui l'applique, sans dépendre de ce texte :
   aussi), la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
 - règles `ask` : la machine éphémère payante, le budget GitHub ; `scripts/mainnet_guard.py` : seulement une action
   destructrice sur Mainnet — données effacées, service arrêté ou relancé, GO, interrupteur ou clé écrits, secret lu, commit hors `main` (Vincent, 2026-11-30 : « je ne veux pas de garde, sauf si c'est une action destructrice de ») — et, fermé par défaut (2026-12-01), du code inline que le garde ne sait pas lire, un programme inconnu sur les dossiers de Mainnet ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
-- `scripts/merge_when_green.sh <n> --proof <fichier>`, seul chemin d'une fusion, tel que `main` l'a, retient une PR qui touche la colonne de
-  droite ; pour les écrans validés, `--ratified "<ses mots>" --framing <NN-dossier>` la libère, ses mots dans la conversation écrits dans ce dossier d'`openinterests-reviews` (cadrage et maquettes), cité par la ligne « Framing. » de la PR, pour toutes les PR du chantier, sans tête (cadrage 89, 2026-12-08), et de même pour les garde-fous du travail de l'agent (`BY_FRAMING`, 2026-12-17) ; pour les autres garde-fous et le capital, `--ratified "<ses mots>" --ratified-head <la tête vue>` ; Mainnet accepte une fiche locale (commit, arbre, reçu local) si aucun chemin du capital (`deploy/capital-paths.txt`) n'a changé depuis le commit servi, sinon la preuve complète verte ; celle-ci part par `scripts/deliver.py` seul (`scripts/proof_dispatch_guard.py`) et chaque jour à 03:00 UTC sur la tête de `main` ; `deliver.py` joue chaque commande Mainnet sous le jugement de `scripts/mainnet_guard.py` ;
+- `scripts/merge_when_green.sh <n> --proof <fichier>` (par `scripts/deliver.py`), seul chemin d'une fusion : revue et reçu de la tête ; ses mots seulement pour les écrans validés (`--ratified "<ses mots>" --framing <NN-dossier>`, cité par la ligne « Framing. » de la PR) et pour le contrat ou un secret (`--ratified-head`) ; Mainnet : fiche locale si aucun chemin de `deploy/capital-paths.txt` n'a changé depuis le commit servi, sinon preuve complète verte, chaque commande jugée par `scripts/mainnet_guard.py` ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
-
-GitHub réserve les fusions dans `main` à l’App dédiée. Chief contrôle seul son jeton et le garde sérialise ses appels
-sur la machine de fusion. Le GO, le contrat de capital et les contrôles de service s’appliquent aux opérations Mainnet.
 
 Vincent ne valide aucune commande : seul un geste destructeur réellement exécuté sur Mainnet lui demande un clic (`scripts/mainnet_guard.py`, test `test_cited_mainnet_commands_never_ask_run_ones_do`). Les fichiers s'écrivent par les outils d'édition, jamais par un heredoc.
 Une demande à Vincent se présente une fois, avec la liste du skill `qualite` (§7) ; ses mots seuls valident, un

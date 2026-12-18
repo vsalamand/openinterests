@@ -13,16 +13,12 @@ the description of the head it merges.
     python3 scripts/pr_says.py --reserved CHANGED_FILE [--root REPO]
     python3 scripts/pr_says.py --strict CHANGED_FILE [--root REPO]
 
-WHAT DOES NOT UNDO ITSELF IS VINCENT'S (his « Ok » of 2026-11-27 on reviews/73 §4): the paths of the change that belong to
-his column — the capital contract, the references he validated (every folder a VALIDATED.json pins, the UX registry,
-`tests/test_ux_coverage.py`), any path naming a secret — and the core of the guardrails (`GATE`): the permissions and
-hooks of `.claude/settings.json`, this file, the merge script and what it trusts, what runs without a click (but
-`BY_FRAMING`),
-`tests/test_harness_rules.py`, the capital list (`deploy/capital-paths.txt`), what decides the Mainnet swap's effects and
-the presentation check. The guardrails of the agent's own work (`BY_FRAMING`, Vincent 2026-12-17) are released by his
-words on the framing of their work, as the references he validated. The merge script runs THIS FILE AS
-ON origin/main, never the checkout being merged. Exit 0 when there is none, 1 with them, one per line: the merge script
-holds such a PR until his words. `--strict` names those his words ratify on a head, never by a framing."""
+WHAT IS VINCENT'S (Vincent, 2026-12-17: « supprime-moi toutes les règles qui demandent mon accord. J'en ai marre. Je
+veux juste valider les maquettes »): the references he validated (every folder a VALIDATED.json pins, the UX registry,
+`tests/test_ux_coverage.py`), released by his words on their framing; the capital contract and any path naming a
+secret, his words on the head (`--strict`). The guardrails (`GATE` below, kept as their list) merge on their review
+and receipt like any change. The merge script runs THIS FILE AS ON origin/main, never the checkout being merged. Exit 0
+when there is none, 1 with them, one per line."""
 from __future__ import annotations
 
 import re
@@ -36,7 +32,7 @@ SAID = 12
 #: HIS COLUMN, AS PATHS (CLAUDE.md, « Ce qui revient à Vincent »)
 CONTRACT = "docs/CONTRAT-CAPITAL.md"
 UX_GUARD = "tests/test_ux_coverage.py"
-#: THE GUARDRAILS, HIS WORDS ON THE HEAD FOR THEIR CORE, ON A FRAMING FOR `BY_FRAMING` BELOW (Vincent, 2026-12-17: « je veux qu'on trouve un moyen pour arrêter
+#: THE GUARDRAILS, AS A LIST, NO LONGER HELD FOR HIS WORDS (2026-12-17); BEFORE: HIS WORDS ON THE HEAD, OR ON A FRAMING FOR `BY_FRAMING` (Vincent, 2026-12-17: « je veux qu'on trouve un moyen pour arrêter
 #: ce cinéma afin que tu puisses livrer de bout en bout sans validation, jusqu'à la livraison complète du cadrage
 #: validé »): what judges a merge and what it trusts (its receipts, the full proof, the lane), what runs without a
 #: click (the auto mode rules, the Mainnet guard, the one push to a main), and the harness rules that hold them
@@ -71,10 +67,11 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh",
                   #: the check of a page asking him to validate screens: his one validation point (Vincent, 2026-12-17)
                   "scripts/presentation_check.py",
-                  #: the only way the guardrails a framing releases reach Mainnet: judged by the guard, then run
+                  #: the only way the guardrails of the agent's own work (`BY_FRAMING`) reach Mainnet: judged by the
+                  #: guard, then run
                   "scripts/mainnet_reads.py"})
-#: THE GUARDRAILS HIS WORDS ON A FRAMING RELEASE, NO HEAD NAMED (same words of 2026-12-17): they run without a click
-#: (a session hook, the session's start), so they stay held, but they shape the agent's own work, never what judges a
+#: THE GUARDRAILS OF THE AGENT'S OWN WORK, IN THE LIST LIKE THE OTHERS, MERGED ON THEIR REVIEW AND RECEIPT (2026-12-17):
+#: they run without a click (a session hook, the session's start) and shape the agent's own work, never what judges a
 #: merge, a receipt, a proof, the swap, the auto mode or what he validates: the session's message, the day's digest and
 #: the Actions budget it reads, the review budget, the browser-test guard. They reach Mainnet only through
 #: `scripts/mainnet_reads.py` (core), never write a test receipt nor allow a tool call (`tests/test_harness_rules.py`)
@@ -106,20 +103,18 @@ def reserved(changed: list, root=Path(__file__).resolve().parents[1]) -> list:
     """The changed paths that are Vincent's to decide. A VALIDATED.json anywhere counts, even in a folder this checkout
     does not have yet (a new folder of references)."""
     folders = tuple(d.lower() for d in validated(root))
-    #: A DISK THAT IGNORES CASE (macOS): every reserved path is compared without case (Opus review of #1640, m4), and a
-    #: name outside ASCII, which the disk may fold to another, is held, never modelled (its security review); a reserved
-    #: folder's own name (a symbolic link, a submodule: `.githooks`, no slash) too (adversarial review, F4)
-    exact = {g.lower() for g in GATE | {CONTRACT, UX_GUARD}} | {d.rstrip("/") for d in GATE_DIRS}
-    return [p for p in changed if p.lower() in exact or p.lower().startswith(GATE_DIRS + folders) or SECRET.search(p)
-            or p.rsplit("/", 1)[-1].lower() in GATE_NAMES
+    #: NO GUARDRAIL ASKS HIS WORDS ANY MORE (Vincent, 2026-12-17: « supprime-moi toutes les règles qui demandent mon accord. J'en ai marre. Je veux juste valider les maquettes »): the guardrails (`GATE`) merge on the review and the
+    #: receipt like any change; what stays his is the mock-ups he validates (the references), the capital contract and
+    #: a path naming a secret. A disk that ignores case (macOS): every reserved path is compared without case, and a
+    #: name outside ASCII, which the disk may fold to another, is held, never modelled
+    exact = {g.lower() for g in {CONTRACT, UX_GUARD}}
+    return [p for p in changed if p.lower() in exact or p.lower().startswith(folders) or SECRET.search(p)
             or p.rsplit("/", 1)[-1].lower() == "validated.json" or not p.isascii()]
 
 
 def strict(changed: list, root=Path(__file__).resolve().parents[1]) -> list:
-    """THE RESERVED PATHS HIS WORDS RATIFY ON A HEAD, NEVER BY A FRAMING (the reviews of 0951b4c4 on framing 89): the
-    core of the guardrails, the capital contract, a path naming a secret, a name outside ASCII. The references he
-    validated (a folder a VALIDATED.json pins, the UX registry, the UX guard) and the guardrails of the agent's own work
-    (`BY_FRAMING`, Vincent 2026-12-17) are released by his words on the framing of their work."""
+    """THE RESERVED PATHS HIS WORDS RATIFY ON A HEAD, NEVER BY A FRAMING: the capital contract, a path naming a secret,
+    a name outside ASCII. The references he validated are released by his words on the framing of their work."""
     folders = tuple(d.lower() for d in validated(root))
 
     def by_framing(p):

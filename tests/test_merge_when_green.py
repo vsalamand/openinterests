@@ -297,11 +297,9 @@ def test_his_words_count_only_as_a_whole_quotation_of_the_framing(attempt, monke
     assert (got[0] == 0) is merged, got
 
 
-@pytest.mark.parametrize("path", ["scripts/merge_guard.py", "docs/CONTRAT-CAPITAL.md", "deploy/capital-paths.txt",
-                                  ".claude/settings.json"])
-def test_the_guardrails_and_the_capital_need_his_words_on_the_head_never_a_framing(attempt, monkeypatch, reviews,
-                                                                                   path):
-    """The reviews of 0951b4c4: a framing's words must never relax the gate that judges them nor the capital."""
+@pytest.mark.parametrize("path", ["docs/CONTRAT-CAPITAL.md", "deploy/oi.key"])
+def test_the_capital_and_secrets_need_his_words_on_the_head_never_a_framing(attempt, monkeypatch, reviews, path):
+    """The reviews of 0951b4c4: a framing's words never release the capital contract nor a path naming a secret."""
     monkeypatch.setattr(guard, "changed_paths", lambda *_: [path])
     (attempt.stamps / TREE).write_text(json.dumps(receipt(syntax=[path])))
     data = proposal(path)
@@ -340,7 +338,7 @@ def test_no_merge_without_a_green_receipt_of_the_head_tree_on_the_reviewed_base(
 
 
 #: A FILE OF THE MAINNET LIST, never a literal here: this file would aim at it (`local_tests.aimed_at` reads strings);
-#: not the delivery chain, a guardrail since the security review of the circuit (2026-12-15) that his words hold
+#: not the delivery chain, a guardrail since the security review of the circuit (2026-12-15)
 DELIVER = guard.local_tests.RISKY[-2]
 
 
