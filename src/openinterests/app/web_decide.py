@@ -160,6 +160,15 @@ HISTORY_DOT_PATH = "/api/history/dot"
 #: THE LONG / SHORT POSITION TOOL'S SIZE (framing 88, lot 4, B1): the ticket's own at the tool's three prices, nothing
 #: written
 TOOL_PATH = "/api/asset/tool"
+#: THE PRE-ORDER REVIEW OF THE TICKET AS THE SERVER KEPT IT (epic-pre-order-review, S1.4; AD-33, AD-34, AD-43): the
+#: account's own, computed with no read and under no lock of the desk, recorded in the account's folder; « Place order »
+#: neither calls nor waits for it
+REVIEW_PATH = "/api/asset/review"
+#: A REVIEW'S REASONS (contract `review_request.why`): a change drawn, the same state still shown 3 s later, a pending
+#: review asked again
+REVIEW_WHY = ("change", "held", "ready")
+#: THE REVIEW'S OWN LEAF LOCK, the press's never (its worker's start, each account's lock of its record)
+_PREORDER_START = threading.Lock()
 #: ITS « PREPARE » REFUSED: a position or an order on the asset (A3, B5)
 OPEN_ON_ASSET = "A position or an order is open on this market"
 
@@ -244,7 +253,7 @@ PART_PATH = "/api/account/part"
 #: A PAGE'S ROUTES, THE SERVER'S READS OUTSIDE ANY GESTURE (Vincent's objection to #1445, O1): within the pages' share of
 #: the minute (`orders.budget.background`), never the entries' nor the exits'
 PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, SERIES_PATH, TOOL_PATH,
-               "/api/orders/nostop")
+               "/api/orders/nostop", REVIEW_PATH)
 #: A SIGNED ASSET PAGE OPEN (framing 67, « Recommandation » 2): a signed session's request on an asset's page, its view or
 #: its preparation says so (`budget.Budget.present`) — on Testnet the background then reads at its lower level, so that an
 #: entry's whole reservation fits beside it. A visitor's never
@@ -282,7 +291,7 @@ def _routes() -> dict:
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
                              *("/api/" + p for p in PRESSES)), TRADER), **dict.fromkeys(ACCOUNT_POSTS, MARKET),
             #: AN ASSET'S VIEW ASKED AGAIN WITH THE READS ITS BROWSER MADE OF ITS ACCOUNT (trading plan, lot L5)
-            **dict.fromkeys(ORDER_POSTS + (LEAVE_PATH, PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH), OWN)}
+            **dict.fromkeys(ORDER_POSTS + (LEAVE_PATH, PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH, REVIEW_PATH), OWN)}
     return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
 
 
@@ -290,7 +299,7 @@ ROUTES = _routes()
 #: AN ASSET'S VIEW AND ITS PREPARATION, THE ONE SWITCH (trading plan §2, lot L2): the trader's account keeps today's path,
 #: byte for byte; any other account its own, signed (`Desk._signed`) — only where signed trading is configured, else
 #: refused as before (403)
-SIGNED_ROUTES = (ASSET_VIEW_PATH, LEAVE_PATH, PREPARE_PATH, TOOL_PATH)
+SIGNED_ROUTES = (ASSET_VIEW_PATH, LEAVE_PATH, PREPARE_PATH, TOOL_PATH, REVIEW_PATH)
 
 
 def _sig(html: str, ident: str) -> str:
@@ -634,6 +643,9 @@ class Desk:
     trading = None
     #: THE SIGN-IN'S LIMITS PER CLIENT (`openinterests.account.limits`), built by `serve`; and the asset page's renders
     limits = renders = None
+    #: THE PRE-ORDER REVIEW'S MAP WORKER (epic-pre-order-review, AD-31, AD-49), one thread of this service, started at
+    #: the first review (`_preorder_worker`): no map is wanted before one
+    preorder = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -1240,7 +1252,15 @@ class Desk:
 
     def _preparation(self, coin, draft: "dict | None" = None) -> dict:
         """AN ASSET'S PREPARATION, ITS FIGURES AND WHY ITS PRESS WAITS (`asset`), the trader's and a beta account's.
-        `draft`: a preparation not saved, drawn as the ticket would draw it (the Long / Short Position tool, `tool_size`)."""
+        `draft`: a preparation not saved, drawn as the ticket would draw it (the Long / Short Position tool, `tool_size`).
+        THE SAVED PREPARATION AS DRAWN IS KEPT, the account's own, for its pre-order review (`review`): the ticket the
+        review is of is the server's, never the page's; nothing of the answer changes."""
+        out = self._drawn_preparation(coin, draft)
+        if draft is None and isinstance(coin, str) and isinstance(out, dict) and out.get("panel") == "prepare":
+            self._per_account("ticket")[coin] = {k: out.get(k) for k in ("rev", "draft", "figures", "now")}
+        return out
+
+    def _drawn_preparation(self, coin, draft: "dict | None" = None) -> dict:
         from openinterests.orders import manual
         root = Path(self.service._momentum)
         d = manual.draft(root, coin) if draft is None else draft
@@ -3089,6 +3109,129 @@ class Desk:
         from openinterests.orders import manual
         self._per_account("requoted").pop(coin, None)
         manual.drop_draft(Path(self.service._momentum), coin)
+
+    # -- the pre-order review (epic-pre-order-review, S1.4) -------------------------------------------------------------
+
+    def _preorder_worker(self):
+        """The map's worker, started once at the first review (AD-49): it builds a coin's map only when a review wants
+        it. Under its own lock, never `_caches`, which a press takes (adversarial review of 1de0a541)."""
+        with _PREORDER_START:
+            if self.preorder is None:
+                from openinterests.preorder import worker
+                self.preorder = worker.Worker(self.service._momentum).start()
+            return self.preorder
+
+    def review_order(self, coin: str, base) -> "tuple[str, dict | None]":
+        """THE ORDER A REVIEW IS OF: the account's ticket as its last drawing kept it (`_preparation`), at the revision
+        the page holds. `("pending", None)`: no ticket drawn yet at that revision; `("none", None)`: the ticket holds no
+        entry — a side, a price and a size (PO-REQ-55: nothing computed then); else `("order", {coin, side, type, entry,
+        stop, target, size, leverage, liquidation})`, the liquidation the ticket's « Liq. price » rule
+        (`margin.liquidation` at the leverage in force, AD-71) at the price the ticket's figures are at."""
+        from openinterests.execution import margin as mg
+        kept = self._per_account("ticket").get(coin)
+        if kept is None or str(kept.get("rev")) != str(base):
+            return "pending", None
+        d, fig = kept.get("draft") or {}, kept.get("figures") or {}
+        if d.get("direction") not in ("long", "short") or not fig.get("qty"):
+            return "none", None
+        short, q = d["direction"] == "short", fig.get("quote") or {}
+        try:
+            if q:
+                at = Decimal(str(q["limit_px"] if d.get("kind") == "limit" else q["book"]))
+            elif fig.get("at"):
+                at = Decimal(str(fig["at"]))
+            else:
+                return "none", None
+            lev, top = fig.get("lev"), fig.get("lev_max")
+            liq = mg.liquidation(at, int(lev), int(top), short=short) if lev and top else None
+        except (ArithmeticError, KeyError, TypeError, ValueError):
+            return "none", None
+        return "order", {"coin": coin, "side": d["direction"], "type": "limit" if d.get("kind") == "limit" else "market",
+                         "entry": format(at, "f"), "stop": d.get("stop") or None, "target": d.get("target") or None,
+                         "size": str(fig["qty"]), "size_typed": bool(d.get("size")), "leverage": lev,
+                         "risk_typed": d.get("risk") or None, "leverage_typed": d.get("lev") or None,
+                         "liquidation": None if liq is None else format(liq, "f")}
+
+    def _journaled(self, account) -> "dict | None":
+        """THE ENTRIES THE APP JOURNALED ON THE ACCOUNT (`orders.state.State.journaled`, its file): a signed account's;
+        the trader's path keeps its own, not read here — None, never « no entry »."""
+        if not self._signed():
+            return None
+        try:
+            #: THE RELAY'S OWN FILE (its root, its network): the one its entries are journaled in
+            entries, _live = self.trading._state(account).journaled()
+        except account_files.NoAccount:
+            raise
+        except (OSError, ValueError):
+            return None
+        return entries
+
+    def review(self, coin, body) -> "tuple[int, dict]":
+        """THE PRE-ORDER REVIEW OF THE TICKET (S1.4; AD-33, AD-43; contracts `review_request`, `review_answer`,
+        `trace_line`): computed from the map of the last close, the account's files and the ticket the server kept, with
+        no read of the network and under no lock of the desk; recorded in the account's folder — a drawn state when the
+        ticket, the facts fired or the rows change, a held one when the same state is still shown 3 s later, the
+        outcome of each session ended (AD-42). The account the request names; none named, `NoAccount` raised, never a
+        review of « nobody ». The rows are S1.5's to draw."""
+        import re
+        from openinterests.account import history
+        from openinterests.execution import network
+        from openinterests.preorder import account as paccount, catalogue as cm, record, review as rv
+        body = body if isinstance(body, dict) else {}
+        base, why, alert = body.get("base"), body.get("why") or "change", body.get("alert")
+        if (not isinstance(coin, str) or not coin or isinstance(base, bool) or not isinstance(base, int)
+                or why not in REVIEW_WHY):
+            return 400, {"say": "Refused."}
+        alert = alert if isinstance(alert, str) and re.fullmatch(r"[0-9a-f]{16}", alert) else None
+        kind, order = self.review_order(coin, base)
+        if kind == "pending":
+            return 200, {"base": base, "pending": True}
+        if order is None:
+            return 200, {"base": base, "hash": None, "html": ""}
+        root, net, account = Path(self.service._momentum), network.current(), self._account()
+        folder = history.folder(root, net)                      # NoAccount: no account named, raised
+        now_ms = int(self.clock() * 1000)
+        journal = self._journaled(account)
+        #: THE LAST ENTRY JOURNALED, the fills' freshness bound (AD-66); the journal not read: now — fills not read
+        #: since are « not read », never an entry missed
+        journaled_ms = now_ms if journal is None else max((int(e["at"]) for e in journal.values() if e.get("at")),
+                                                          default=None)
+        given = self.trading.given(account) if self._signed() else None
+        acc = paccount.inputs(root, net, coin, given, now_ms, journaled_ms=journaled_ms)
+        guard = self.__dict__.setdefault("_review_guards", {})
+        with _PREORDER_START:
+            lock = guard.setdefault((str(account or "")).lower(), threading.Lock())
+            tail = self.__dict__.setdefault("_review_tail", record.Tail())
+        t0 = time.monotonic()
+        with lock:
+            lines = tail.lines(folder, now_ms - record.LOOKBACK_MS, now_ms)
+            #: EACH SESSION ENDED, ITS OUTCOME, at the account's next review request (AD-42)
+            for o in record.outcomes(lines, journal, now_ms):
+                if o["outcome"] != record.OPEN:
+                    record.append(folder, {"kind": record.OUTCOME, "v": record.V, "t_ms": now_ms,
+                                           "coin": o["session"].rpartition("@")[0], **o})
+            got = rv.run(order, now_ms, maps=self._preorder_worker(), account=acc, catalogue=cm.load(),
+                         said=record.said_today(lines, coin, journal, now_ms))
+            if got["pending"]:
+                return 200, {"base": base, "pending": True}
+            last = record.last_drawn(lines, coin)
+            same = last is not None and last.get("hash") == got["hash"]
+            if why == "held" and same:
+                if not record.held_already(lines, coin, last):
+                    #: THE JOURNAL NOT READ: no session — whether the last one ended is unknown (review of 1de0a541)
+                    session = None if journal is None else record.open_session(lines, coin, journal, now_ms) or (
+                        f"{coin}@{last['t_ms']}" if record.flagged(last.get("shown")) else None)
+                    record.append(folder, {"kind": record.HELD, "v": record.V, "t_ms": now_ms, "coin": coin,
+                                           "session": session, "hash": got["hash"]})
+            elif not (same and last.get("fired") == record.fired_ids(got["facts"]) and last.get("alert_id") == alert):
+                record.append(folder, {
+                    "kind": record.DRAWN, "v": record.V, "t_ms": now_ms, "coin": coin, "net": net, "base": base,
+                    "why": why, "alert_id": alert, "catalogue": got["catalogue"], "horizon": got["horizon"],
+                    "ticket": got["ticket"], "map_close_ms": got["map_close_ms"], "inputs": got["inputs"],
+                    "facts": got["facts"], "shown": got["shown"], "dropped": got["dropped"], "said": got["said"],
+                    "worst_fill": got["worst_fill"], "session": record.open_session(lines, coin, journal, now_ms),
+                    "hash": got["hash"], "duration_ms": int((time.monotonic() - t0) * 1000)})
+        return 200, {"base": base, "hash": got["hash"], "html": got["html"]}
 
     def leave(self, coin, base=None) -> dict:
         """AN ASSET'S NEW VISIT (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset »): its
@@ -5271,7 +5414,7 @@ def _handler(desk: Desk):
             import contextlib
             #: A PLAN CHANGE IS A DISPLAY (2026-11-04: 0.36–0.76 s, Testnet read afresh under the press lock): it keeps the
             #: draft and shows the block — nothing sent; the press verifies the figures again (§0septies.2)
-            if urlparse(self.path).path in (PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH, *ACCOUNT_POSTS):
+            if urlparse(self.path).path in (PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH, REVIEW_PATH, *ACCOUNT_POSTS):
                 return self._post()
             scope = getattr(desk.service, "press_reads", None)
             with (scope() if scope else contextlib.nullcontext()):
@@ -5343,6 +5486,17 @@ def _handler(desk: Desk):
             if url.path == LEAVE_PATH:
                 with desk.lock():
                     return self._send(200, desk.leave(body.get("coin"), body.get("base")))
+            if url.path == REVIEW_PATH:
+                #: UNDER NO LOCK OF THE DESK (AD-43): a press during a review completes; a review that fails is said
+                #: apart, the ticket and « Place order » as they are
+                try:
+                    return self._send(*desk.review(body.get("coin"), body))
+                except account_files.NoAccount:
+                    log.error("web review %s: no account named", body.get("coin"))
+                    return self._send(403, {"say": "Not available for this account."})
+                except Exception as exc:                    # noqa: BLE001
+                    log.exception("web review %s", body.get("coin"))
+                    return self._send(500, {"say": f"Review unavailable ({type(exc).__name__})."})
             if url.path == PREPARE_PATH:
                 from openinterests.orders import budget
                 #: A TICKET'S READS ARE A PAGE'S (`_page`, O1): within their share — not read, the page keeps the ticket
