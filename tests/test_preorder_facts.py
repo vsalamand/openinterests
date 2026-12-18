@@ -677,40 +677,68 @@ def test_t2_swing_reads_the_week_s_structure_never_the_day_s_pivots():
 
 # -- the novelty step (PRD 4.4 « The selection », step 4; PO-REQ-111) -----------------------------------------------------
 
-def _said(*rows) -> list:
-    return [{"id": i, "side": s, "levels": list(lv)} for i, s, lv in rows]
+def _said(review: dict, side: str = "long") -> list:
+    """The flag rows of a sent order's settled review, as S1.4 keeps them."""
+    return [dict(r, side=side) for r in review["rows"] if r["colour"] in ("red", "amber")]
 
 
-def test_an_amber_already_said_today_on_this_market_side_and_level_is_dropped():
-    m = world(state={"4h": state(), "1d": state("Against 1D trend", "With 1D trend", adx="26")})
-    facts = evaluate(ticket(target=QUIET_TARGET), m, account(), (hz.SWING, hz.TARGET_FAR), CAT)
-    first = select(facts, CAT, side="long")
+def _rows(order, m, acc=None, horizon=None, said=None) -> dict:
+    h = horizon or hz.read(order.get("target"), order["entry"], m["atr"]["1d"], order.get("style"))
+    return select(evaluate(order, m, acc or account(), h, CAT), CAT, side=order["side"], said=said)
+
+
+DOWN_1D = world(state={"4h": state(), "1d": state("Against 1D trend", "With 1D trend", adx="26")})
+
+
+def test_an_amber_already_said_today_on_this_market_side_and_words_is_dropped():
+    first = _rows(ticket(target=QUIET_TARGET), DOWN_1D)
     assert [r["id"] for r in first["rows"]] == ["D7"] and first["rows"][0]["levels"] == []
-    again = select(facts, CAT, side="long", said=_said(("D7", "long", ())))
-    #: ALL DROPPED AS ALREADY SAID: no row, no tick
+    #: THE SAME ORDER SENT AGAIN: all dropped as already said, no row and no tick
+    again = _rows(ticket(target=QUIET_TARGET), DOWN_1D, said=_said(first))
     assert again == {"rows": [], "dropped": [{"id": "D7", "step": "already said"}]}
-    #: THE OTHER SIDE WAS SAID, NOT THIS ONE: shown
-    assert [r["id"] for r in select(facts, CAT, side="long", said=_said(("D7", "short", ())))["rows"]] == ["D7"]
+    #: SAID FOR THE OTHER SIDE, NOT THIS ONE: shown
+    assert [r["id"] for r in _rows(ticket(target=QUIET_TARGET), DOWN_1D, said=_said(first, "short"))["rows"]] == ["D7"]
+
+
+def test_the_other_horizon_s_row_of_the_same_fact_is_news():
+    """D7 intraday said « Strong 4h downtrend » in the morning; the swing order's « Strong daily downtrend » is not."""
+    both = world(state={"4h": state("Against 4h trend", "With 4h trend", adx="26"),
+                        "1d": state("Against 1D trend", "With 1D trend", adx="26")})
+    morning = _rows(ticket(target=ID_TARGET, style=hz.INTRADAY), both)
+    assert "D7" in [r["id"] for r in morning["rows"]]
+    later = _rows(ticket(target=QUIET_TARGET), both, said=_said(morning))
+    assert "D7" in [r["id"] for r in later["rows"]]
+
+
+def test_a_changed_figure_is_news_the_same_words_are_not():
+    """I1 said « 0.5× an hour's move »: a stop at 0.1× is news; the same stop again is already said."""
+    morning = _rows(ticket(stop="661", target=QUIET_TARGET), world())
+    assert morning["rows"][0]["right"] == "0.5× an hour's move"
+    assert _rows(ticket(stop="661", target=QUIET_TARGET), world(), said=_said(morning))["rows"] == []
+    tighter = _rows(ticket(stop="661.8", target=QUIET_TARGET), world(), said=_said(morning))
+    assert tighter["rows"][0]["right"] == "0.1× an hour's move"
 
 
 def test_a_level_already_said_drops_its_row_another_level_shows():
     o = ticket(stop="657.8", target=ID_TARGET)
-    facts = evaluate(o, world(levels=[level("PDL", "656.6")]), account(), (hz.INTRADAY, hz.TARGET_NEAR), CAT)
-    i2 = next(f for f in facts if f["id"] == "I2")
-    assert i2["colour"] == "amber" and i2["levels"] == ["PDL"]
-    got = select(facts, CAT, side="long", said=_said(("I2", "long", ("PDL",))))
+    pdl = world(levels=[level("PDL", "656.6")])
+    first = _rows(o, pdl)
+    assert first["rows"][0]["id"] == "I2" and first["rows"][0]["colour"] == "amber"
+    assert first["rows"][0]["levels"] == ["PDL"]
+    got = _rows(o, pdl, said=_said(first))
     assert {"id": "I2", "step": "already said"} in got["dropped"] and "I2" not in [r["id"] for r in got["rows"]]
-    got = select(facts, CAT, side="long", said=_said(("I2", "long", ("PWL",))))
-    assert got["rows"][0]["id"] == "I2"
+    #: THE SAME NAME AT ANOTHER PRICE (a new day's PDL) IS NEWS
+    moved = _rows(ticket(stop="657.6", target=ID_TARGET), world(levels=[level("PDL", "656.4")]), said=_said(first))
+    assert moved["rows"][0]["id"] == "I2"
 
 
 def test_reds_your_day_and_rules_always_show():
     o = ticket(stop="657", target=ID_TARGET, style=hz.INTRADAY)
     acc = account(entries_today=2, trades_opened_today=6, limits={"trades_per_day": 5})
-    facts = evaluate(o, world(levels=[level("PDL", "656.6")]), acc, (hz.INTRADAY, hz.TARGET_NEAR), CAT)
-    said = _said(("I2", "long", ("PDL",)), ("Y1", "long", ()), ("UR-4", "long", ()))
-    rows = [r["id"] for r in select(facts, CAT, side="long", said=said)["rows"]]
-    assert rows == ["I2", "Y1", "UR-4"]
+    m = world(levels=[level("PDL", "656.6")])
+    first = _rows(o, m, acc)
+    assert [r["id"] for r in first["rows"]] == ["I2", "Y1", "UR-4"] and first["rows"][0]["colour"] == "red"
+    assert [r["id"] for r in _rows(o, m, acc, said=_said(first))["rows"]] == ["I2", "Y1", "UR-4"]
 
 
 def test_the_review_s_thresholds_are_its_own_or_the_tiles():

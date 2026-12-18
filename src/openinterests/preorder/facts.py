@@ -355,7 +355,8 @@ def t2(ctx: Ctx) -> dict:
     levels, equal highs or lows on 1h, the 3-day high or low), swing the week's (its and the month's levels, equal highs
     or lows on 4h, the long averages; the day's pivots do not count); more than `T2_CLEAR_ATR_1H` before the target,
     silent in the second half of the path, and beyond D3's zone, one ATR of the horizon's « ahead » unit from the entry
-    (an obstacle there is D3's « High just above »)."""
+    (a pool there is D3's « High just above »; a long average there is said by neither, the table's rule: within one
+    ATR of the entry it is the price's surroundings, not the path's obstacle)."""
     fid, row = "T2", ctx.cat.row("T2", ctx.h)
     if ctx.target is None:
         return _na(ctx, fid, "no target")

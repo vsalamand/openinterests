@@ -220,8 +220,7 @@ def run(kept: Path, address: str) -> dict:
         #: THE FLAG ROWS ALREADY SHOWN TODAY ON THIS MARKET (PO-REQ-111), as S1.4's record will keep them
         today = said.setdefault((coin, e["at"] // DAY), [])
         sel = select(facts, cat, side=o["side"], said=today)
-        today += [{"id": r["id"], "side": o["side"], "levels": r.get("levels") or []}
-                  for r in sel["rows"] if r["colour"] in ("red", "amber")]
+        today += [dict(r, side=o["side"]) for r in sel["rows"] if r["colour"] in ("red", "amber")]
         reviews.append((facts, sel))
     report = tally(reviews, cat)
     report.update(address=address, catalogue=cat.version, first_ms=es[0]["at"], last_ms=es[-1]["at"],

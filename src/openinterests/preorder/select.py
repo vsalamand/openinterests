@@ -24,7 +24,7 @@ def _row(catalogue, fact: dict) -> dict:
 def _drawn(catalogue, fact: dict, side: str) -> dict:
     row = _row(catalogue, fact)
     left, right = catalogue.words(row, side, fact.get("figures"), left_kind=fact.get("left_kind"))
-    return {"id": fact["id"], "left": left, "right": right, "colour": fact["colour"],
+    return {"id": fact["id"], "left": left, "right": right, "colour": fact["colour"], "horizon": fact.get("horizon"),
             "levels": list(fact.get("levels") or ())}
 
 
@@ -34,17 +34,23 @@ def _status(catalogue, fid: str, figures: "dict | None" = None) -> dict:
 
 
 def said_key(row: dict) -> tuple:
-    """A row's identity for the novelty step: its fact, the order's side and the levels its proof names."""
-    return (row["id"], row["side"], tuple(row.get("levels") or ()))
+    """A ROW'S IDENTITY FOR THE NOVELTY STEP: its fact and horizon (D7 intraday's 4h trend is not D7 swing's daily one),
+    the order's side, the levels its proof names and its words as drawn. A changed figure (another stop, another
+    liquidation, another count of lows, another level's price under the same name) is news, never « already said »
+    (adversarial review of 71b1a348)."""
+    return (row["id"], row.get("horizon"), row["side"], tuple(row.get("levels") or ()), row.get("left"),
+            row.get("right"))
 
 
 def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side: str = "long",
            said: "list | None" = None) -> dict:
-    """`{rows: [{id, left, right, colour, levels}], dropped: [{id, step}]}`. `facts`: `facts.evaluate`'s, or None while
+    """`{rows: [{id, left, right, colour, horizon, levels}], dropped: [{id, step}]}`. `facts`: `facts.evaluate`'s, or None while
     nothing is computed for the order as typed (« Checking… » alone, step 9). `ranks`: each fact's effect kept (S3),
     lower is costlier; none, every effect zero. `side`: the order's (« long », « short »), whose words the rows take.
-    `said`: the flag rows already shown today (since 00:00 UTC, Y1's day) on this market, each `{id, side, levels}`
-    as a shown row's record gives them (the caller keeps them, S1.4); none, nothing said yet."""
+    `said`: the flag rows already SAID today (since 00:00 UTC, Y1's day) on this market: the rows of the settled
+    reviews of orders SENT, never what flickered on screen while an order was typed (S1.4 keeps them from the record
+    of each sent order); each `{id, horizon, side, levels, left, right}`, a drawn row with the order's side. None,
+    nothing said yet."""
     if facts is None:
         return {"rows": [_status(catalogue, cat_mod.CHECKING)], "dropped": []}
     ranks = ranks or {}
@@ -72,7 +78,8 @@ def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side
     seen = {said_key(s) for s in said or ()}
     novel = []
     for f in left:
-        if f["colour"] == "amber" and family(f) not in ALWAYS and said_key({**f, "side": side}) in seen:
+        if f["colour"] == "amber" and family(f) not in ALWAYS and said_key(dict(_drawn(catalogue, f, side),
+                                                                                side=side)) in seen:
             dropped.append({"id": f["id"], "step": ALREADY})
         else:
             novel.append(f)
