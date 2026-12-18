@@ -172,7 +172,7 @@ def attach(rows: list, trades: list, joined: dict, previous: "list | None", key)
     out = []
     for row in rows:
         t = by_key.get(row["k"])
-        mine = []
+        mine, opening = [], set()
         if t is not None:
             opening = {f.get("oid") for f in t.get("fills") or () if opens_or_grows(t, f)}
             mine = [it for it in known if it["oid"] in opening]
@@ -185,7 +185,9 @@ def attach(rows: list, trades: list, joined: dict, previous: "list | None", key)
             mine = mine + [it for it in old if it.get("cloid") not in seen]
         mine = sorted(mine, key=lambda it: it["at"])
         state = NOT_READ if unread else REVIEWED if mine else NOT_REVIEWED
-        out.append(dict(row, reviews=mine, review=state))
+        #: `entries`: the orders that opened or grew the trade, the app's or not (a change's effect enters only for a
+        #: trade of a single entry, AD-79); None when the trade's fills are not at hand
+        out.append(dict(row, reviews=mine, review=state, entries=len(opening) if t is not None else None))
     return out
 
 

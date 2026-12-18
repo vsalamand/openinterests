@@ -81,7 +81,7 @@ def test_an_add_joins_the_same_trade_one_item_per_reviewed_entry(tmp_path):
     lines = [drawn(T - 5_000, fired=("I1",)), drawn(T + H - 5_000, fired=("Y1",), horizon="intraday")]
     orders = with_cloid(entry_order(11, T - 900), "c1") + with_cloid(entry_order(13, T + H - 900), "c2")
     rows, _k, _s = joined(tmp_path, fills, [entry(T - 1_000, "c1"), entry(T + H - 1_000, "c2")], lines, orders)
-    assert [it["cloid"] for it in rows[0]["reviews"]] == ["c1", "c2"]
+    assert [it["cloid"] for it in rows[0]["reviews"]] == ["c1", "c2"] and rows[0]["entries"] == 2
     assert J.dimensions(rows[0]) == {"flags": ["I1", "Y1"], "planned": "swing", "alert": J.NO_ALERT}
 
 
