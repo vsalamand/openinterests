@@ -126,11 +126,13 @@ def test_a_red_weekly_full_proof_is_said_at_the_session_s_start(monkeypatch):
         assert "Daily full proof" not in D.said(dt.date(2026, 11, 27), answering(calm))
 
 
-def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypatch):
+def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypatch, tmp_path):
     """Framing 91, lot 3: run 47008432729 (2026-12-03) was said red at every session's start after twenty green full
     proofs on main had played every test again. A full proof that passed after it on its commit or a descendant,
-    whatever started it, supersedes it; a later red one does not."""
+    whatever started it, supersedes it; a later red one does not. The delivery logs are the test's own: this Mac's
+    (`proven_by` of a real delivery) silenced the red (2026-12-18)."""
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    monkeypatch.setattr(D, "PENDING", tmp_path / "PENDING.json")
     red = {"databaseId": 47008432729, "status": "completed", "conclusion": "failure", "headSha": "07" * 20,
            "createdAt": "2026-12-03T01:04:10Z", "event": "schedule"}
     later = {"databaseId": 48527614650, "status": "completed", "conclusion": "success", "headSha": "46" * 20,
@@ -143,10 +145,11 @@ def test_a_red_weekly_proof_a_later_full_proof_passed_is_no_longer_said(monkeypa
     assert "run 47008432729" in D.said(dt.date(2026, 12, 11), answering([dict(later, conclusion="failure"), red]))
 
 
-def test_a_red_weekly_proof_stays_said_until_its_commit_or_a_descendant_is_proven(monkeypatch):
+def test_a_red_weekly_proof_stays_said_until_its_commit_or_a_descendant_is_proven(monkeypatch, tmp_path):
     """Review of c0242f11: `deliver.py --sha` proves any commit of main, an older one included. A green proof silences
-    the red only when the commit it proved (its title's) holds the red's commit."""
+    the red only when the commit it proved (its title's) holds the red's commit. The delivery logs are the test's own."""
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
+    monkeypatch.setattr(D, "PENDING", tmp_path / "PENDING.json")
     red = {"databaseId": 501, "status": "completed", "conclusion": "failure", "headSha": "07" * 20,
            "createdAt": "2026-12-07T03:00:00Z", "event": "schedule", "displayTitle": "browser-nightly"}
     older = {"databaseId": 502, "status": "completed", "conclusion": "success", "headSha": "99" * 20,
