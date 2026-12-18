@@ -183,7 +183,7 @@ def _visible_rows(p, width) -> int:
 
 def test_a_row_and_the_month_open_the_journal_on_their_trades_an_unknown_filter_leaves_it_whole(pw, tmp_path):
     rec = record(many(14))
-    under = next(x for x in rec["profiles"]["costs"] if x["name"] == "Held under 1h")
+    under = next(x for x in rec["profiles"]["costs"] if x["name"] == "Under 1h")
     f = Y.filters(rec, now_ms=NOW)
     for width in WIDTHS:
         s = Site(pw, width, {"portfolio/": portfolio(rec), "portfolio/journal/": journal(rec)}, root=tmp_path, rec=rec)
@@ -191,7 +191,7 @@ def test_a_row_and_the_month_open_the_journal_on_their_trades_an_unknown_filter_
         p.locator(f'#iyou ~ .irep a[href="portfolio/journal/?f={Y.profile_id(under)}"]').click()
         p.wait_for_selector(".rfilter .fchip")
         assert p.url.endswith(f"portfolio/journal/?f={Y.profile_id(under)}")
-        assert p.locator(".rfilter .fchip").inner_text() == f"Held under 1h · {under['n']}"
+        assert p.locator(".rfilter .fchip").inner_text() == f"Under 1h · {under['n']}"
         assert _visible_rows(p, width) == under["n"]
         assert p.locator(".rsum .jtl").inner_text().split() == [*f[Y.profile_id(under)]["count"].split(),
                                                                *f[Y.profile_id(under)]["won"].split(),
@@ -211,7 +211,7 @@ def test_a_row_and_the_month_open_the_journal_on_their_trades_an_unknown_filter_
 def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared_then_clear_unfilters(pw, tmp_path):
     rec = record(many(14))
     _keep(tmp_path, rec)
-    under = next(x for x in rec["profiles"]["costs"] if x["name"] == "Held under 1h")
+    under = next(x for x in rec["profiles"]["costs"] if x["name"] == "Under 1h")
     ident = Y.profile_id(under)
     for width in WIDTHS:
         s = Site(pw, width, {"portfolio/": portfolio(rec), "portfolio/journal/": journal(rec)}, root=tmp_path, rec=rec)
@@ -219,7 +219,7 @@ def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared
         p.locator(".rfilter .rlink").click()
         sheet = p.locator(".psheet")
         assert sheet.locator("h3").inner_text() == "Rename"
-        assert sheet.locator(".pin").get_attribute("placeholder") == "Held under 1h"
+        assert sheet.locator(".pin").get_attribute("placeholder") == "Under 1h"
         p.screenshot(path=str(shots(tmp_path) / f"profile-rename-{width}.png"), full_page=False)
         sheet.locator(".pin").fill("x" * 40 + "\u0007")
         p.evaluate("document.querySelector('.psheet .pin').value = 'Sca\\u200blps'")     # a format character
@@ -231,10 +231,10 @@ def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared
             sheet.locator(".pgo").click()
         p.wait_for_selector(".rfilter .fchip")
         assert p.locator(".rfilter .fchip").inner_text() == f"Scalps · {under['n']}"
-        assert p.locator(".rcomp").inner_text() == "Held under 1h"
+        assert p.locator(".rcomp").inner_text() == "Under 1h"
         q = s.go("portfolio/")
         row = q.locator(f'a[href="portfolio/journal/?f={ident}"]')
-        assert row.locator(".rn").inner_text() == "Scalps" and row.locator(".sub").first.inner_text().startswith("Held under 1h · ")
+        assert row.locator(".rn").inner_text() == "Scalps" and row.locator(".sub").first.inner_text().startswith("Under 1h · ")
         if width == 1280:
             q.screenshot(path=str(shots(tmp_path) / "portfolio-renamed-1280.png"), full_page=True)
         p = s.go(f"portfolio/journal/?f={ident}")
@@ -244,7 +244,7 @@ def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared
         with p.expect_navigation():
             p.locator(".psheet .pgo").click()
         p.wait_for_selector(".rfilter .fchip")
-        assert p.locator(".rfilter .fchip").inner_text() == f"Held under 1h · {under['n']}" and p.locator(".rcomp").count() == 0
+        assert p.locator(".rfilter .fchip").inner_text() == f"Under 1h · {under['n']}" and p.locator(".rcomp").count() == 0
         p.locator(".rfilter a.sec").click()
         p.wait_for_load_state("load")
         assert p.url == SITE + "portfolio/journal/" and p.locator(".rfilter").count() == 0

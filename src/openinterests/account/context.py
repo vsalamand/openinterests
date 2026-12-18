@@ -306,7 +306,7 @@ def _hold(t) -> str:
     « Les trades qui durent moins d'une heure sont des perdants. Les gagnants durent plusieurs jours. »)."""
     minutes = (t["closed_ms"] - t["opened_ms"]) // 60_000
     return "Under 1h" if minutes < 60 else "Held 1–4h" if minutes < 240 else "Held 4–24h" if minutes < 1440 \
-        else "Held 1–3 days" if minutes < 3 * 1440 else "Held over 3 days"
+        else "1–3 days" if minutes < 3 * 1440 else "Over 3 days"
 
 
 def _hour(h: int) -> str:

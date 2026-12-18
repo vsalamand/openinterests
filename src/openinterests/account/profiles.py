@@ -46,7 +46,7 @@ def trend_names(scale: str) -> tuple:
 DIMENSIONS = (
     ("market", "Market", True, None),
     ("side", "Side", True, ("Longs", "Shorts")),
-    ("hold", "Holding time", False, ("Under 1h", "Held 1–4h", "Held 4–24h", "Held 1–3 days", "Held over 3 days")),
+    ("hold", "Holding time", False, ("Under 1h", "Held 1–4h", "Held 4–24h", "1–3 days", "Over 3 days")),
     ("hour", "Entry hour", True, ("Opened 00–08 UTC", "Opened 08–13 UTC", "Opened 13–21 UTC", "Opened 21–24 UTC")),
     ("weekend", "Weekend", True, ("Weekend", "Weekday")),
     ("size", "Size", True, ("Large size", "Small size", "Usual size")),
@@ -61,7 +61,7 @@ VOCABULARY = {d[0]: d[3] for d in DIMENSIONS}
 
 
 def stale(profiles) -> bool:
-    """PROFILES MADE WITH A SHORT NAME THE TABLE NO LONGER HAS (« Held over 1d », split in slice 0 of the pre-order
+    """PROFILES MADE WITH A SHORT NAME THE TABLE NO LONGER HAS (« Held over 1d », split into « 1–3 days » and « Over 3 days » in slice 0 of the pre-order
     review PRD, revision 4), or named with a former label: the next pass forms them again. A
     name the user gave such a profile stays on its former definition, archived (`history-names.json`, never listed):
     its successors are born unnamed (ARCHITECTURE-COACH 1.2.2, finding D: one name never two definitions)."""
@@ -69,7 +69,7 @@ def stale(profiles) -> bool:
         for d, v in ((t or {}).get("values") or {}).items():
             if v is not None and VOCABULARY.get(d) is not None and v not in VOCABULARY[d]:
                 return True
-    #: AND A PROFILE NAMED WITH A FORMER LABEL (`LABELS`: « Under 1h » shown « Held under 1h »)
+    #: AND A PROFILE NAMED WITH A FORMER LABEL (`LABELS`: « Held 1–4h » shown « 1–4h »)
     for p in ((profiles or {}).get("costs") or []) + ((profiles or {}).get("pays") or []):
         try:
             if name({d: v for d, v in p.get("key") or ()}) != p.get("name"):
@@ -132,9 +132,10 @@ def check(dim: str, value: str) -> None:
         raise ValueError(f"{dim}: {value!r} is not a short name of the table")
 
 
-#: A SHORT NAME SHOWN OTHERWISE THAN IT IS KEPT (slice 0 of the pre-order review PRD, revision 4: the four holding
-#: times each start with « Held »): the value, a profile's definition and the user's names by it unchanged
-LABELS = {("hold", "Under 1h"): "Held under 1h"}
+#: A SHORT NAME SHOWN OTHERWISE THAN IT IS KEPT (slice 0 of the pre-order review PRD, revision 4; Vincent, 2026-12-18:
+#: « Supprime le held. Under 1h, 1-3 days, Over 3 days. Il faut faire tjs au plus simple »): the value, a profile's
+#: definition and the user's names by it unchanged
+LABELS = {("hold", "Held 1–4h"): "1–4h", ("hold", "Held 4–24h"): "4–24h"}
 
 
 def label(dim: str, value: str) -> str:
@@ -144,7 +145,7 @@ def label(dim: str, value: str) -> str:
 
 def name(values: dict) -> str:
     """A PROFILE'S NAME (HR-REQ-57): the short names of its values, side then market first, then the table's order,
-    joined by « · » — « Shorts · Near prior low », « Longs · ETH », « Held under 1h »."""
+    joined by « · » — « Shorts · Near prior low », « Longs · ETH », « 1–4h »."""
     out = []
     for dim in NAME_ORDER:
         if dim in values:

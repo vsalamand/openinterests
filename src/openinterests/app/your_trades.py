@@ -134,8 +134,9 @@ def _in_month(t, ym) -> bool:
 
 
 def month_title(ym) -> str:
-    """« Closed in November »: the month tile's title, the trades closed in that UTC month."""
-    return f"Closed in {datetime(ym[0], ym[1], 1).strftime('%B')}"
+    """« November »: the month tile's title, the trades closed in that UTC month (Vincent, 2026-12-18: « December plutôt
+    que closed in December »)."""
+    return datetime(ym[0], ym[1], 1).strftime("%B")
 
 
 def month_id(ym) -> str:
