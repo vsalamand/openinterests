@@ -516,10 +516,16 @@ def test_holding_times_are_shown_without_held_their_definition_and_the_user_s_na
         AH._keep(AH.folder(tmp_path, NET) / I.NAMES_FILE, {"names": {key: "Day trades"}, "renames": 1})
         assert '<span class="rn">Day trades</span></div><div class="sub">4–24h · 6 trades' in Y.block(
             rec, I.names(tmp_path, NET), now_ms=NOW)
-    assert all("Held" not in x for t in rec["profiles"]["per_trade"].values() for x in t["two"])
+    assert P.two({"hold": "Held 4–24h", "hour": "Opened 08–13 UTC"}) == ["4–24h", "Opened 08–13 UTC"]
     assert not P.stale(rec["profiles"])
     day["name"] = "Held 4–24h"
     assert P.stale(rec["profiles"])
+    day["name"] = "4–24h"
+    one = next(iter(rec["profiles"]["per_trade"].values()))
+    one["values"], one["two"] = {"hold": "Held 1–4h", "hour": "Opened 08–13 UTC"}, ["Held 1–4h", "Opened 08–13 UTC"]
+    assert P.stale(rec["profiles"])
+    one["two"] = ["1–4h", "Opened 08–13 UTC"]
+    assert not P.stale(rec["profiles"])
 
 
 def test_a_trade_held_a_day_or_more_is_held_1_to_3_days_or_over_3_days():

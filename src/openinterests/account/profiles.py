@@ -69,6 +69,10 @@ def stale(profiles) -> bool:
         for d, v in ((t or {}).get("values") or {}).items():
             if v is not None and VOCABULARY.get(d) is not None and v not in VOCABULARY[d]:
                 return True
+        #: A TRADE'S TWO NAMES WRITTEN WITH A FORMER LABEL (review of b760e167: a trade whose `two` reached its holding
+        #: time kept « Held 1–4h » on its row)
+        if "two" in (t or {}) and t["two"] != two((t or {}).get("values") or {}):
+            return True
     #: AND A PROFILE NAMED WITH A FORMER LABEL (`LABELS`: « Held 1–4h » shown « 1–4h »)
     for p in ((profiles or {}).get("costs") or []) + ((profiles or {}).get("pays") or []):
         try:
