@@ -6,9 +6,11 @@ abandoned, or changed and not sent) — never an event, a strategy, a market or 
 its own stop and target.
 
 THE RULE (PRD « Measure », « Replay rule »):
-- a Market fills at the recorded entry at its instant; a Limit when a candle trades through its price within 24 hours,
-  else « not filled » (counted apart, R zero);
-- from the fill, the first of the stop or the target touched closes it; both in one candle, the stop counts first;
+- a Market fills at the recorded entry at its instant; a Limit when a candle trades through its price (beyond it, not
+  at it) within 24 hours, else « not filled » (counted apart, R zero);
+- from the fill, the first of the stop or the target touched closes it; both in one candle, the stop counts first; in
+  a Limit's fill candle, its stop only;
+- the candles not read from its instant (the first one more than 15 minutes after it): « candles not read », waiting;
 - without a target: closed at the close after the account's winners' median holding time over its last 30 closed
   trades (3 days under 10 winners); a target never touched: closed at the close after 7 days (intraday reading) or 21
   days (swing reading);
@@ -30,7 +32,7 @@ TARGET_CUT_MS = {"intraday": 7 * DAY, "swing": 21 * DAY}
 WINNERS_OF, WINNERS_FROM, NO_TARGET_DEFAULT_MS = 30, 10, 3 * DAY
 #: THE TAKER FEE ON EACH LEG (`orders.fees.BASE_TAKER`, as `preorder.facts.TAKER`)
 TAKER = D("0.00045")
-FILLED, NOT_FILLED, OPEN = "filled", "not filled", "open"
+FILLED, NOT_FILLED, OPEN, UNREAD = "filled", "not filled", "open", "candles not read"
 STOP, TARGET, TIME = "stop", "target", "time"
 #: THE ORIGINALS REPLAYED (spine AD-59): from his review sessions; the circuit breaker's refused orders and structure
 #: management's comparison will be built by their own epics, never from an event
@@ -89,13 +91,18 @@ def winners_hold_ms(trades) -> int:
 
 def _funding(order: Order, from_ms: int, to_ms: int, rates) -> "D | None":
     """The funding the order's side pays (−) or receives (+) on its notional at entry for every hour in [from, to):
-    `rates` `{hour_ms: rate}`; None not read, or an hour missing."""
+    `rates` `{time_ms: rate}` (a rate's time taken to its hour: Hyperliquid's carry a few milliseconds); no hour in
+    between, 0; None not read, or an hour missing."""
+    h = (from_ms // H + 1) * H
+    if h >= to_ms:
+        return D(0)
     if rates is None:
         return None
+    by_hour = {int(t) // H * H: r for t, r in rates.items()}
     sign = D(1) if order.side == "long" else D(-1)
-    total, h = D(0), (from_ms // H + 1) * H
+    total = D(0)
     while h < to_ms:
-        r = rates.get(h)
+        r = by_hour.get(h)
         if r is None:
             return None
         total -= sign * D(str(r)) * order.entry * order.size
@@ -113,6 +120,10 @@ def replay(order: Order, candles, *, hold_ms: int, rates=None, taker: D = TAKER)
     rows = sorted((k for k in candles or () if int(k["t"]) >= order.at_ms), key=lambda k: int(k["t"]))
     out = {"status": OPEN, "reason": None, "fill_ms": None, "exit_ms": None, "exit": None, "usd": None, "r": None,
            "funding": None}
+    #: THE CANDLES FROM ITS INSTANT, or none read: the first one opens within 15 minutes after it (the snapshot keeps
+    #: about 52 days) — never a later start taken for its instant
+    if not rows or int(rows[0]["t"]) > order.at_ms + M15:
+        return dict(out, status=UNREAD)
     i = 0
     if order.type == "market":
         fill_ms = order.at_ms
@@ -120,7 +131,8 @@ def replay(order: Order, candles, *, hold_ms: int, rates=None, taker: D = TAKER)
         fill_ms = None
         while i < len(rows) and int(rows[i]["t"]) < order.at_ms + LIMIT_WITHIN_MS:
             k = rows[i]
-            if (D(str(k["l"])) <= order.entry) if long else (D(str(k["h"])) >= order.entry):
+            #: TRADED THROUGH, not touched
+            if (D(str(k["l"])) < order.entry) if long else (D(str(k["h"])) > order.entry):
                 fill_ms = int(k["t"])
                 break
             i += 1
@@ -132,12 +144,15 @@ def replay(order: Order, candles, *, hold_ms: int, rates=None, taker: D = TAKER)
     cut = fill_ms + (TARGET_CUT_MS.get(order.horizon, TARGET_CUT_MS["swing"]) if order.target is not None
                      else int(hold_ms))
     exit_px, exit_ms, reason = None, None, None
-    for k in rows[i:]:
+    for n, k in enumerate(rows[i:]):
         t, low, high = int(k["t"]), D(str(k["l"])), D(str(k["h"]))
         if order.stop is not None and ((low <= order.stop) if long else (high >= order.stop)):
             exit_px, exit_ms, reason = order.stop, t + M15, STOP
             break
-        if order.target is not None and ((high >= order.target) if long else (low <= order.target)):
+        #: A LIMIT'S FILL CANDLE: its stop counts, its target never (the high may have come before the fill)
+        limit_fill = order.type == "limit" and n == 0
+        if order.target is not None and not limit_fill and (
+                (high >= order.target) if long else (low <= order.target)):
             exit_px, exit_ms, reason = order.target, t + M15, TARGET
             break
         if t + M15 >= cut:

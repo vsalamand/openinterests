@@ -7,7 +7,10 @@ replayed (`coach.replay`) and his real trades (the store's rows, `coach.join`).
   read) waits.
 - CHANGED THEN SENT: the whole trade's one net (`rebuild`'s, on its row) minus the original's replayed net, divided by
   the original's 1R — for a trade of a single entry only; a trade of several (an add before or after, or the change
-  itself an add) is counted apart, « changed then added », with no R. Two R of different 1R are never subtracted.
+  itself an add) is counted apart, « changed then added », with no R. Two R of different 1R are never subtracted. The
+  effect enters the net only (`changed_r` beside): R avoided and R missed are the abandoned tickets'.
+- A REPLAY WHOSE FUNDING WAS NOT READ (an hour held, its rate unread): counted apart, `funding_unread`, no R — the real
+  trade's net always carries its funding.
 - SENT AS THE ORIGINAL: its realised R (the row's) beside the facts shown.
 - An original without a stop: dollars only, said as such (`usd`, never in R).
 Every figure with its count (INV-5); « avoided » when the net is above zero, « cost » below. Pure."""
@@ -58,7 +61,7 @@ def effect_samples(measured, rows) -> list:
     out = []
     for s in measured or ():
         rp = s.get("replay") or {}
-        if rp.get("status") not in ("filled", "not filled"):
+        if rp.get("status") not in ("filled", "not filled") or rp.get("funding") is False:
             continue
         if s.get("outcome") == "changed":
             row = _row_of(rows, (s.get("entry") or {}).get("cloid"))
@@ -86,7 +89,8 @@ def _row_of(rows, cloid) -> "dict | None":
 
 def _blank() -> dict:
     return {"tickets": 0, "abandoned": 0, "changed": 0, "changed_then_added": 0, "sent": 0, "pending": 0,
-            "bad_avoided": 0, "r_avoided": D(0), "r_missed": D(0), "net_r": D(0), "r_count": 0,
+            "funding_unread": 0, "bad_avoided": 0, "r_avoided": D(0), "r_missed": D(0), "changed_r": D(0),
+            "net_r": D(0), "r_count": 0,
             "usd_no_stop": D(0), "no_stop": 0, "sent_r": D(0), "sent_r_count": 0}
 
 
@@ -96,6 +100,9 @@ def outcome_of(s: dict, rows) -> dict:
     out = s.get("outcome")
     rp = s.get("replay") or {}
     risk = s.get("one_r")
+    if out in ("abandoned", "changed") and rp.get("status") == "filled" and rp.get("funding") is False:
+        #: ITS FUNDING NOT READ: said, not counted (AD-79)
+        return {"kind": "funding_unread", "r": None, "usd": None}
     if out == "abandoned":
         if rp.get("status") not in ("filled", "not filled"):
             return {"kind": "pending", "r": None, "usd": None}
@@ -147,11 +154,9 @@ def table(sessions, rows) -> dict:
                     a["r_missed"] += r
                 a["net_r"] += -r
             else:
+                #: A CHANGE'S EFFECT: into the net only (PRD « Measure »: avoided and missed are the abandoned ones')
                 a["net_r"] += r
-                if r > 0:
-                    a["r_avoided"] += r
-                else:
-                    a["r_missed"] += -r
+                a["changed_r"] += r
     out = {}
     for k, a in acc.items():
         said = AVOIDED if a["net_r"] > 0 else COST if a["net_r"] < 0 else None

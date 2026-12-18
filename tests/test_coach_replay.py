@@ -76,6 +76,25 @@ def test_fees_on_both_legs_and_the_hourly_funding_on_the_notional_said_when_not_
     assert paid["usd"] == D(10) - D("0.01") and paid["funding"] is True
 
 
+def test_a_limit_touched_is_not_filled_its_fill_candle_never_reaches_its_target_candles_after_its_instant_unread():
+    o = order(type_="limit", entry="98", stop="95", target="99")
+    day = [k(i, D("98"), 101) for i in range(97)]                           # touches 98, never through it
+    assert R.replay(o, day, hold_ms=DAY)["status"] == R.NOT_FILLED
+    got = R.replay(o, [k(0, 97, 100), k(1, 98, 100)], hold_ms=DAY, taker=D(0))
+    assert (got["fill_ms"], got["reason"], got["exit_ms"]) == (T, R.TARGET, T + 2 * M15)    # not in the fill candle
+    late = [k(i, 99, 101) for i in range(2, 30)]                             # the first candle 30 minutes after
+    assert R.replay(order(), late, hold_ms=DAY)["status"] == R.UNREAD
+    assert R.replay(order(), [], hold_ms=DAY)["status"] == R.UNREAD
+
+
+def test_funding_by_the_rate_s_hour_its_milliseconds_dropped_none_held_zero_read():
+    o = order()
+    assert R._funding(o, T, T + M15, None) == D(0)                           # no hour crossed: nothing to read
+    hour = (T // H + 1) * H
+    assert R._funding(o, T, hour + 1, {hour + 7: "0.0001"}) == D("-0.01")
+    assert R._funding(o, T, hour + 1, None) is None
+
+
 def test_no_stop_no_r_dollars_only():
     got = R.replay(order(stop=None), [k(0, 90, 111)], hold_ms=DAY, taker=D(0))
     assert (got["reason"], got["usd"], got["r"]) == (R.TARGET, D(10), None)
@@ -91,9 +110,13 @@ def test_only_his_own_orders_never_an_event_a_sent_order_or_a_dict():
 
 # -- the measure -----------------------------------------------------------------------------------------------------
 
-def _measured(s, *, candles, rows=(), taker=D(0)):
+#: every hour's funding read, at zero
+RATES = {T // H * H + n * H + 3: "0" for n in range(24 * 30)}
+
+
+def _measured(s, *, candles, rows=(), taker=D(0), rates=RATES):
     o = R.from_session(s)
-    return dict(s, replay=R.replay(o, candles, hold_ms=DAY, taker=taker), one_r=R.one_r(o))
+    return dict(s, replay=R.replay(o, candles, hold_ms=DAY, taker=taker, rates=rates), one_r=R.one_r(o))
 
 
 def test_a_widened_stop_then_hit_costs_its_dollars_on_the_original_s_1r_never_two_r_subtracted():
@@ -104,7 +127,11 @@ def test_a_widened_stop_then_hit_costs_its_dollars_on_the_original_s_1r_never_tw
     rows = [{"net": "-20", "r": "-1.00", "entries": 1, "reviews": [{"cloid": "c1"}]}]
     got = M.table([s], rows)
     assert got["all"]["changed"] == 1 and got["all"]["net_r"] == "-0.43" and got["all"]["said"] == M.COST
-    assert got["I1"]["net_r"] == "-0.43" and got["I1"]["r_missed"] == "0.43"
+    assert got["I1"]["net_r"] == "-0.43" and got["I1"]["changed_r"] == "-0.43"
+    assert (got["I1"]["r_missed"], got["I1"]["r_avoided"]) == ("0.00", "0.00")     # the abandoned tickets' only
+    unread = _measured(session(outcome="changed", entry="100", stop="86.05", target="130", cloid="c1"),
+                       candles=[k(0, 99, 101), k(1, 99, 101), k(2, 99, 101), k(3, 99, 101), k(4, 79, 101)], rates=None)
+    assert M.table([unread], rows)["all"]["funding_unread"] == 1 and M.effect_samples([unread], rows) == []
 
 
 def test_a_change_in_a_trade_of_several_entries_is_changed_then_added_with_no_r():
