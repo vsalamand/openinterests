@@ -61,8 +61,22 @@ def test_at20_an_entry_equal_to_the_original_is_sent_with_its_cloid():
 
 
 def test_at20_a_different_stop_is_changed():
-    got = rc.outcomes(flagged_session(), journal(entry(T0 + 10 * MIN, stop="655")), T0 + 11 * MIN)
+    """The state at the press (the last drawn line before the entry) is the order sent."""
+    lines = flagged_session() + [drawn(T0 + 9 * MIN, [RED], ticket=dict(TICKET, stop="655"), session=KEY)]
+    got = rc.outcomes(lines, journal(entry(T0 + 10 * MIN, stop="655")), T0 + 11 * MIN)
     assert got[0]["outcome"] == rc.CHANGED and got[0]["entry"]["cloid"] == "0xc1"
+
+
+def test_at20_a_target_set_on_the_position_after_the_send_leaves_it_sent():
+    """The relay rewrites the journal's line at each later gesture (a target set, a stop removed, a limit modified):
+    the outcome reads the order at its press, never the position as managed since (reviews of 1de0a541)."""
+    got = rc.outcomes(flagged_session(), journal(entry(T0 + 10 * MIN, target="720", stop=None)), T0 + 30 * MIN)
+    assert got[0]["outcome"] == rc.SENT
+
+
+def test_at20_an_entry_on_the_other_side_is_changed():
+    got = rc.outcomes(flagged_session(), journal(entry(T0 + 10 * MIN, long=False)), T0 + 11 * MIN)
+    assert got[0]["outcome"] == rc.CHANGED
 
 
 def test_the_original_is_the_first_flagged_settled_state_not_a_later_change():
@@ -104,11 +118,12 @@ def test_the_outcome_carries_the_original_s_alert():
     assert rc.outcomes(lines, journal(), T0 + 2 * 60 * MIN)[0]["alert_id"] == "0123456789abcdef"
 
 
-def test_a_market_s_size_is_not_compared_its_journal_keeping_none():
+def test_a_market_s_price_is_its_mark_never_compared_its_size_is():
     market = dict(TICKET, type="market")
-    e = entry(T0 + MIN, gtc=None, limit=None, qty=None)
-    assert rc.same_order(market, e)
-    assert not rc.same_order(TICKET, e)                       # a limit's original, a Market sent: changed
+    assert rc.same_order(market, dict(market, entry="663.4"))
+    assert not rc.same_order(market, dict(market, size="2"))
+    assert not rc.same_order(TICKET, market)                  # a limit's original, a Market sent: changed
+    assert not rc.same_order(TICKET, dict(TICKET, entry="661"))
 
 
 def test_the_open_session_until_it_ends_then_none():
@@ -117,6 +132,16 @@ def test_the_open_session_until_it_ends_then_none():
     assert rc.open_session(lines, "BTC", journal(), T0 + 10 * MIN) is None
     assert rc.open_session(lines, "ETH", journal(entry(T0 + 5 * MIN)), T0 + 10 * MIN) is None
     assert rc.open_session(lines, "ETH", journal(), T0 + 2 * 60 * MIN) is None
+    #: THE JOURNAL NOT READ: whether an entry ended it is unknown — no session, never one that may be over
+    assert rc.open_session(lines, "ETH", None, T0 + 10 * MIN) is None
+
+
+def test_a_state_drawn_yesterday_is_not_said_today():
+    """An entry sent today with no review drawn today before it (pending, refused): yesterday's rows were not said
+    today (review of 1de0a541)."""
+    day = T0 // rc.DAY_MS * rc.DAY_MS
+    lines = [drawn(day - 60 * MIN, [AMBER])]
+    assert rc.said_today(lines, "ETH", journal(entry(day + MIN)), day + 10 * MIN) == []
 
 
 def test_said_today_is_the_press_state_s_flag_rows_of_today_s_entries_with_their_side():

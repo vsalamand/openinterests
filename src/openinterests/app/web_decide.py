@@ -167,6 +167,8 @@ REVIEW_PATH = "/api/asset/review"
 #: A REVIEW'S REASONS (contract `review_request.why`): a change drawn, the same state still shown 3 s later, a pending
 #: review asked again
 REVIEW_WHY = ("change", "held", "ready")
+#: THE REVIEW'S OWN LEAF LOCK, the press's never (its worker's start, each account's lock of its record)
+_PREORDER_START = threading.Lock()
 #: ITS « PREPARE » REFUSED: a position or an order on the asset (A3, B5)
 OPEN_ON_ASSET = "A position or an order is open on this market"
 
@@ -3112,8 +3114,8 @@ class Desk:
 
     def _preorder_worker(self):
         """The map's worker, started once at the first review (AD-49): it builds a coin's map only when a review wants
-        it."""
-        with self._caches:
+        it. Under its own lock, never `_caches`, which a press takes (adversarial review of 1de0a541)."""
+        with _PREORDER_START:
             if self.preorder is None:
                 from openinterests.preorder import worker
                 self.preorder = worker.Worker(self.service._momentum).start()
@@ -3195,7 +3197,7 @@ class Desk:
         given = self.trading.given(account) if self._signed() else None
         acc = paccount.inputs(root, net, coin, given, now_ms, journaled_ms=journaled_ms)
         guard = self.__dict__.setdefault("_review_guards", {})
-        with self._caches:
+        with _PREORDER_START:
             lock = guard.setdefault((str(account or "")).lower(), threading.Lock())
             tail = self.__dict__.setdefault("_review_tail", record.Tail())
         t0 = time.monotonic()
@@ -3214,7 +3216,8 @@ class Desk:
             same = last is not None and last.get("hash") == got["hash"]
             if why == "held" and same:
                 if not record.held_already(lines, coin, last):
-                    session = record.open_session(lines, coin, journal, now_ms) or (
+                    #: THE JOURNAL NOT READ: no session — whether the last one ended is unknown (review of 1de0a541)
+                    session = None if journal is None else record.open_session(lines, coin, journal, now_ms) or (
                         f"{coin}@{last['t_ms']}" if record.flagged(last.get("shown")) else None)
                     record.append(folder, {"kind": record.HELD, "v": record.V, "t_ms": now_ms, "coin": coin,
                                            "session": session, "hash": got["hash"]})

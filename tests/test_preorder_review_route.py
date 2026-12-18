@@ -265,6 +265,14 @@ def test_at14_the_kept_ticket_changes_nothing_of_the_preparation_s_answer(scene,
         assert s.desk._per_account("ticket")["COINA"]["draft"] == {"direction": "long"}
 
 
+def test_a_market_s_book_moving_a_tick_is_not_a_new_state():
+    """A Market's price is the book's of each drawing: the same state settles (adversarial review of 1de0a541)."""
+    market = {"side": "long", "type": "market", "entry": "662.1", "stop": "650", "target": None, "size": "1",
+              "leverage": "3"}
+    assert rv.hash_of(market, []) == rv.hash_of(dict(market, entry="662.3"), [])
+    assert rv.hash_of(dict(market, type="limit"), []) != rv.hash_of(dict(market, type="limit", entry="662.3"), [])
+
+
 # -- AT-16: no read on typing --------------------------------------------------------------------------------------------
 
 class Raising:

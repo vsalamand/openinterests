@@ -30,9 +30,12 @@ def ticket_of(order: dict) -> dict:
 
 
 def hash_of(ticket: dict, shown) -> str:
-    """THE STATE'S HASH (contract `trace_line.hash`): sha256 of the ticket's fields and the rows shown."""
+    """THE STATE'S HASH (contract `trace_line.hash`): sha256 of the ticket's fields and the rows shown. A Market's
+    price is the book's of each drawing, not a field typed: it leaves the hash, so a book that moves a tick is not a new
+    state (adversarial review of 1de0a541); the rows its figures fill still are."""
+    fields = dict(ticket, entry=None) if ticket.get("type") == "market" else ticket
     rows = [{k: r.get(k) for k in ("id", "left", "right", "colour")} for r in shown or ()]
-    return hashlib.sha256(json.dumps({"ticket": ticket, "shown": rows}, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps({"ticket": fields, "shown": rows}, sort_keys=True).encode()).hexdigest()
 
 
 def rows_html(shown) -> str:

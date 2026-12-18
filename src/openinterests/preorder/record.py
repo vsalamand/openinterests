@@ -155,21 +155,25 @@ def _entries(journaled, coin: str) -> list:
                   key=lambda e: int(e["at"]))
 
 
-def same_order(ticket: dict, entry: dict) -> bool:
-    """THE ENTRY SENT EQUALS THE ORIGINAL (PRD « Measure »): side, type, Limit price, stop, target and size. The
-    journal of a Market keeps no size (`relay.opened_record`): a Market's size is not compared (a limit, said)."""
-    if bool(entry.get("long")) != (ticket.get("side") == "long"):
+def same_order(original: dict, sent: dict) -> bool:
+    """THE ORDER SENT EQUALS THE ORIGINAL (PRD « Measure »): side, type, Limit price, stop, target and size — two
+    tickets as the record keeps them; a Market's price is its mark of the instant, never compared."""
+    if original.get("side") != sent.get("side") or original.get("type") != sent.get("type"):
         return False
-    limit = bool(entry.get("gtc"))
-    if limit != (ticket.get("type") == "limit"):
+    if original.get("type") == "limit" and _d(original.get("entry")) != _d(sent.get("entry")):
         return False
-    if limit and _d(entry.get("limit")) != _d(ticket.get("entry")):
-        return False
-    if _d(entry.get("stop")) != _d(ticket.get("stop")) or _d(entry.get("target")) != _d(ticket.get("target")):
-        return False
-    if entry.get("qty") is not None and _d(entry.get("qty")) != _d(ticket.get("size")):
-        return False
-    return True
+    return all(_d(original.get(k)) == _d(sent.get(k)) for k in ("stop", "target", "size"))
+
+
+def press_state(drawn: list, entry: dict) -> "dict | None":
+    """THE STATE AT THE PRESS OF A JOURNALED ENTRY (PO-REQ-59): the last drawn line on its market before its instant,
+    on its side — the ticket as sent. The journal's own line is not: the relay rewrites it after the send (a target
+    set, a stop removed, a limit modified: `state.put`'s `opened`; reviews of 1de0a541). Another side's: none."""
+    at, side = int(entry["at"]), "long" if entry.get("long") else "short"
+    press = next((x for x in reversed(drawn) if x["t_ms"] <= at), None)
+    if press is None or (press.get("ticket") or {}).get("side") != side:
+        return None
+    return press
 
 
 def sessions(lines) -> dict:
@@ -195,9 +199,11 @@ def sessions(lines) -> dict:
     return out
 
 
-def outcome_of(s: dict, journaled, now_ms: int) -> dict:
+def outcome_of(s: dict, journaled, now_ms: int, drawn: "list | None" = None) -> dict:
     """ONE SESSION'S OUTCOME: the first entry on its market after its original within 60 minutes of the settled state
-    before it, sent or changed; none, and 60 minutes past its last settled state, abandoned; else still open."""
+    before it, sent when the state at its press is the original order, else changed (its press state unknown: changed,
+    never « sent » unproved); none, and 60 minutes past its last settled state, abandoned; else still open. `drawn`:
+    the market's drawn lines, the press states."""
     settled = sorted(s["settled"])
     original = (s.get("original") or {}).get("ticket") or {}
     for e in _entries(journaled, s["coin"]):
@@ -206,8 +212,9 @@ def outcome_of(s: dict, journaled, now_ms: int) -> dict:
             continue
         before = [t for t in settled if t <= at]
         if before and at - before[-1] <= SESSION_MS:
-            return {"outcome": SENT if same_order(original, e) else CHANGED,
-                    "entry": {"cloid": e.get("cloid"), "at": at}}
+            press = press_state(drawn or [], e)
+            sent = press is not None and same_order(original, press.get("ticket") or {})
+            return {"outcome": SENT if sent else CHANGED, "entry": {"cloid": e.get("cloid"), "at": at}}
         break
     if int(now_ms) - settled[-1] > SESSION_MS:
         return {"outcome": ABANDONED, "entry": None}
@@ -224,22 +231,29 @@ def outcomes(lines, journaled, now_ms: int) -> list:
     for key, s in sessions(lines).items():
         if s["outcome"] is not None:
             continue
-        got = outcome_of(s, journaled, now_ms)
+        got = outcome_of(s, journaled, now_ms, _drawn(lines, s["coin"]))
         out.append({"session": key, "original_t_ms": s["original_t_ms"], **got,
                     "alert_id": (s.get("original") or {}).get("alert_id")})
     return out
 
 
 def open_session(lines, coin: str, journaled, now_ms: int) -> "str | None":
-    """The session under way on `coin`, if any: its last one, with no outcome and still open."""
+    """The session under way on `coin`, if any: its last one, with no outcome and still open. The journal not read
+    (None): none — whether an entry ended it is unknown, and a state is never joined to a session that may be over."""
+    if journaled is None:
+        return None
     for key, s in reversed(list(sessions(lines).items())):
         if s["coin"] != coin:
             continue
         if s["outcome"] is not None:
             return None
-        got = outcome_of(s, journaled or (), now_ms)
+        got = outcome_of(s, journaled, now_ms)
         return key if got["outcome"] == OPEN else None
     return None
+
+
+def _drawn(lines, coin: str) -> list:
+    return [x for x in lines if x["kind"] == DRAWN and x["coin"] == coin]
 
 
 def last_drawn(lines, coin: str) -> "dict | None":
@@ -254,20 +268,19 @@ def held_already(lines, coin: str, drawn: dict) -> bool:
 
 def said_today(lines, coin: str, journaled, now_ms: int) -> "list | None":
     """THE FLAG ROWS ALREADY SAID TODAY ON `coin` (`select`'s `said`, PO-REQ-111): the rows of the state at the press of
-    each entry the app journaled on that market since 00:00 UTC (PO-REQ-59: the last drawn line before the entry's
-    instant, the one the user read as he sent), each with its order's side. `journaled` None: None — the journal not
-    read is nothing said, every row shown."""
+    each entry the app journaled on that market since 00:00 UTC (`press_state`, PO-REQ-59: the one the user read as he
+    sent, on its side, drawn today — a state of yesterday was not said today), each with its order's side. `journaled` None: None —
+    the journal not read is nothing said, every row shown."""
     if journaled is None:
         return None
     day = int(now_ms) // DAY_MS * DAY_MS
-    drawn = [x for x in lines if x["kind"] == DRAWN and x["coin"] == coin]
+    drawn = _drawn(lines, coin)
     out = []
     for e in _entries(journaled, coin):
-        at = int(e["at"])
-        if at < day:
+        if int(e["at"]) < day:
             continue
-        press = next((x for x in reversed(drawn) if x["t_ms"] <= at), None)
-        if press is None:
+        press = press_state(drawn, e)
+        if press is None or press["t_ms"] < day:
             continue
         side = (press.get("ticket") or {}).get("side")
         for r in press.get("shown") or ():
