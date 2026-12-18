@@ -190,8 +190,8 @@ def _a_s_history() -> dict:
     """A's history record (history report S3): COINA's trades, one of them A's marker figure, its profiles listed."""
     from tests.test_your_trades import ms, record, trade
     rec = record([trade("COINA", "Long", ms(2026, 12, 1), "-7654.32"),
-                  trade("COINA", "Long", ms(2026, 12, 2), "-20.00", hold="Held 1–4h"),
-                  trade("COINA", "Short", ms(2026, 12, 3), "30.00", hold="Held 1–4h"),
+                  trade("COINA", "Long", ms(2026, 12, 2), "-20.00", hold="1–24h"),
+                  trade("COINA", "Short", ms(2026, 12, 3), "30.00", hold="1–24h"),
                   trade("COINA", "Short", ms(2026, 12, 4), "40.00")])
     #: ITS FIRST COMPLETE READ (history report S5): A's dot raised — and its state written — on A's read alone
     return dict(rec, baseline={"at_ms": ms(2026, 12, 5)})
