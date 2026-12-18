@@ -1,29 +1,34 @@
 """EACH REVIEWED ENTRY ON ITS TRADE'S ROW (epic-pre-order-review PO-REQ-87; coach spine AD-54, AD-58; technical design
 2.2.0, AD-76): at every history insights pass, day or night, each trade row of the store (`history-insights.json`)
-carries `reviews`, one item per reviewed entry that opened or grew it, adds included, and `review`, its state.
+carries `reviews`, one item per reviewed entry that opened or grew it, adds included, `review`, its state, and
+`entries`, how many orders opened or grew it.
 
 - THE ENTRIES: the app's journaled entries (`trading.json`'s « journal » and « opened », read as a file: nothing of the
   orders is imported), each `{coin, at, long, cloid}`.
 - AN ENTRY'S REVIEW is its state at the press (`preorder.record.press_state`, PO-REQ-59): the last drawn line on its
-  market and side before its instant, read from the account's review records (`preorder/reviews-<month>.jsonl`, the
-  months of the entries not joined yet only). Its item: `{cloid, oid, at, drawn_t_ms, catalogue, horizon, alert_id,
-  session, outcome, fired, colours, shown, ran}` — `ran` the facts that applied and were read without firing (the
-  effects' « could run and did not », AD-77). No press state: the entry was not reviewed (placed before the review
-  existed, or its review never drawn) — never « nothing flagged ».
-- THE TRADE: the entry's cloid gives its order's oid through the kept `historicalOrders` union (never the pass's fresh
-  read alone); the trade is the one any of whose fills carries that oid AND opens or grows it — a reversal's fill
-  belongs to two trades, the review to the one it opens, never the one it closes (spine 1.2.0, finding C).
+  market and side before its instant, AT MOST AN HOUR BEFORE IT (`record.SESSION_MS`: an older line is another ticket's,
+  never this entry's review), read from the review records of the entry's month and of the hour before it. Its item:
+  `{cloid, oids, at, drawn_t_ms, catalogue, horizon, alert_id, fired, colours, shown, ran}` — `colours` each fired
+  fact's band or colour (I2's band, never its displayed colour), `ran` the facts that applied and were read without
+  firing (the effects' « could run and did not », AD-77). No press state: not reviewed (placed before the review
+  existed, or its review never drawn) — never « nothing flagged ». The session's outcome is the records', read by the
+  night (`coach.measure`), never copied here.
+- THE TRADE: the entry's cloid gives its order's oids through the kept `historicalOrders` union — every oid that cloid
+  ever named (a Limit modified takes a new oid under the same cloid), brought up at every pass that reads the union;
+  the trade is the one any of whose fills carries one of them AND opens or grows it — a reversal's fill belongs to two
+  trades, the review to the one it opens, never the one it closes (spine 1.2.0, finding C).
 - « NOT READ »: the union unread, or a reviewed entry's cloid not in it yet — the trades that entry may belong to (its
-  market, its instant before their close, opened within a week after it: a Limit fills later) are « not read » and
-  keep the previous pass's items, never turned « not reviewed ».
-- WHAT IS KEPT: every entry looked at, `{cloid: {coin, at, long, item, looked_ms}}` (the record's `joined`), so an entry
-  leaving the journal's last 64 keeps its item, its oid once found is never asked again, and the months already read
-  are not read again. An entry looked at within 5 minutes of its send without a review is looked at again (its drawn
-  line may still be on its way).
+  market, its instant before their close, opened within a week after it: a Limit fills later) are « not read » and keep
+  the previous pass's items; the journaled entries unreadable — every trade no kept item joins is « not read »: never
+  turned « not reviewed » by a read that failed (UNKNOWN is never FLAT).
+- WHAT IS KEPT: every entry looked at for 400 days, `{cloid: {coin, at, long, item, looked_ms}}` (the record's
+  `joined`), so an entry leaving the journal's last 64 keeps its item and a month is not read again for it. An entry
+  looked at within 5 minutes of its send without a review is looked at again (its drawn line may still be on its way).
 Pure but for `read_entries` and `read_lines`."""
 from __future__ import annotations
 
 import json
+import time
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -36,6 +41,10 @@ FRESH_MS = 5 * 60_000
 FILL_WITHIN_MS = 7 * 86_400_000
 #: AN ENTRY'S ORDER IS IN THE UNION READ THIS LONG AFTER ITS SEND, OR IT PLACED NONE
 ABSENT_AFTER_MS = 10 * 60_000
+#: AN ENTRY LOOKED AT IS KEPT THIS LONG
+KEEP_MS = 400 * 86_400_000
+#: THE PRESS STATE IS AT MOST THIS OLD (`preorder.record.SESSION_MS`, the session's own bound)
+PRESS_WITHIN_MS = 60 * 60_000
 FLAGS = ("red", "amber")
 ALERT, NO_ALERT = "after an alert", "no alert"
 
@@ -66,8 +75,10 @@ def read_entries(path) -> "list | None":
     return sorted(out, key=lambda e: e["at"])
 
 
-def read_lines(folder, months) -> list:
-    """The account's review record lines of `months` (`YYYY-MM`), whole, in their order; a line unreadable skipped."""
+def read_lines(folder, months, coins=None) -> list:
+    """The account's drawn review lines of `months` (`YYYY-MM`), whole, in their order, only those of `coins` when named
+    (a line of another market is never parsed); a line unreadable skipped."""
+    marks = None if coins is None else [json.dumps({"coin": c})[1:-1].encode() for c in coins]
     out = []
     for m in sorted(months):
         path = Path(folder) / "preorder" / f"reviews-{m}.jsonl"
@@ -76,49 +87,52 @@ def read_lines(folder, months) -> list:
         except FileNotFoundError:
             continue
         for line in raw.splitlines():
+            if b'"drawn"' not in line or (marks is not None and not any(k in line for k in marks)):
+                continue
             try:
                 x = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(x, dict) and x.get("kind") in ("drawn", "outcome") and isinstance(x.get("t_ms"), int):
+            if isinstance(x, dict) and x.get("kind") == "drawn" and isinstance(x.get("t_ms"), int):
                 out.append(x)
     return sorted(out, key=lambda x: x["t_ms"])
 
 
 def month(t_ms: int) -> str:
-    import time
     return time.strftime("%Y-%m", time.gmtime(int(t_ms) // 1000))
 
 
 # -- an entry's review ---------------------------------------------------------------------------------------------------
 
+def _band(f: dict) -> "str | None":
+    return (f.get("values") or {}).get("band") or f.get("colour")
+
+
 def item_of(entry: dict, lines) -> "dict | None":
-    """THE ITEM OF `entry`'s REVIEW, from its state at the press; None when no review was drawn for it."""
+    """THE ITEM OF `entry`'s REVIEW, from its state at the press within the hour before it; None when no review was drawn
+    for it."""
     from openinterests.preorder import record
     drawn = [x for x in lines if x.get("kind") == "drawn" and x.get("coin") == entry["coin"]]
     press = record.press_state(drawn, entry)
-    if press is None:
+    if press is None or int(entry["at"]) - int(press["t_ms"]) > PRESS_WITHIN_MS:
         return None
-    outcome = next((x for x in lines if x.get("kind") == "outcome"
-                    and (x.get("entry") or {}).get("cloid") == entry["cloid"]), None)
     facts = [f for f in press.get("facts") or () if isinstance(f, dict) and f.get("id")]
-    return {"cloid": entry["cloid"], "oid": None, "at": int(entry["at"]), "drawn_t_ms": int(press["t_ms"]),
+    return {"cloid": entry["cloid"], "oids": [], "at": int(entry["at"]), "drawn_t_ms": int(press["t_ms"]),
             "catalogue": press.get("catalogue"), "horizon": (press.get("horizon") or {}).get("value"),
             "alert_id": press.get("alert_id"),
-            "session": (outcome or {}).get("session"), "outcome": (outcome or {}).get("outcome"),
             "fired": sorted({f["id"] for f in facts if f.get("fired")}),
-            "colours": {f["id"]: f.get("colour") for f in facts if f.get("fired")},
+            "colours": {f["id"]: _band(f) for f in facts if f.get("fired")},
             "shown": [r["id"] for r in press.get("shown") or () if isinstance(r, dict) and r.get("colour") in FLAGS],
             "ran": sorted({f["id"] for f in facts if f.get("applicable") and f.get("read") and not f.get("fired")})}
 
 
 def oids_by_cloid(rows) -> dict:
-    """`{cloid: oid}` of the kept `historicalOrders` union."""
-    out = {}
+    """`{cloid: {every oid it named}}` of the kept `historicalOrders` union (a modified order: a new oid, its cloid)."""
+    out: dict = {}
     for r in rows or ():
         o = (r or {}).get("order") or {}
         if o.get("cloid") and o.get("oid") is not None:
-            out[o["cloid"]] = o["oid"]
+            out.setdefault(o["cloid"], set()).add(o["oid"])
     return out
 
 
@@ -135,39 +149,43 @@ def opens_or_grows(trade: dict, fill: dict) -> bool:
 
 def join(entries, kept: dict, lines_of, oids: "dict | None", now_ms: int, orders_read_ms: "int | None" = None) -> dict:
     """THE ENTRIES LOOKED AT, `kept` brought up: each entry not looked at yet (or looked at too soon, `FRESH_MS`, with no
-    review) gets its item from `lines_of(months)`; each item without its oid takes it from `oids` (None: the union not
-    read). An item whose cloid the union still lacks when it was read `ABSENT_AFTER_MS` after the entry's send placed
-    no order (refused at the exchange): `absent`, joined to no trade and never « not read » again. Returns the new
-    `{cloid: {coin, at, long, item, looked_ms}}`."""
-    out = {k: dict(v, item=dict(v["item"]) if v.get("item") else None) for k, v in (kept or {}).items()}
+    review) gets its item from `lines_of(months, coins)`; each item takes every oid of its cloid from `oids` (None: the
+    union not read). An item whose cloid the union still lacks when it was read `ABSENT_AFTER_MS` after the entry's send
+    placed no order (refused at the exchange): `absent`, joined to no trade and never « not read » again. Entries older
+    than `KEEP_MS` leave. Returns the new `{cloid: {coin, at, long, item, looked_ms}}`."""
+    out = {k: dict(v, item=dict(v["item"]) if v.get("item") else None) for k, v in (kept or {}).items()
+           if int(v.get("at") or 0) >= int(now_ms) - KEEP_MS}
     new = [e for e in entries or () if e["cloid"] not in out or (
         out[e["cloid"]].get("item") is None and int(out[e["cloid"]].get("looked_ms") or 0) - e["at"] < FRESH_MS)]
     if new:
-        lines = lines_of({month(e["at"]) for e in new} | {month(now_ms)})
+        months = {month(e["at"]) for e in new} | {month(e["at"] - PRESS_WITHIN_MS) for e in new}
+        lines = lines_of(months, {e["coin"] for e in new})
         for e in new:
             out[e["cloid"]] = {"coin": e["coin"], "at": e["at"], "long": e["long"], "item": item_of(e, lines),
                                "looked_ms": int(now_ms)}
     if oids is not None:
         for v in out.values():
             it = v.get("item")
-            if it is None or it.get("oid") is not None or it.get("absent"):
+            if it is None:
                 continue
-            if it["cloid"] in oids:
-                it["oid"] = oids[it["cloid"]]
+            got = set(it.get("oids") or ()) | set(oids.get(it["cloid"]) or ())
+            it["oids"] = sorted(got)
+            if got:
+                it.pop("absent", None)
             elif orders_read_ms is not None and int(orders_read_ms) >= it["at"] + ABSENT_AFTER_MS:
                 it["absent"] = True
     return out
 
 
-def attach(rows: list, trades: list, joined: dict, previous: "list | None", key) -> list:
-    """EACH ROW OF THE STORE WITH ITS `reviews` AND `review` (`rows` the pass's `kept_trades`, `trades` the same trades
-    with their fills, `key` the row's key of a trade). A trade any reviewed entry's unknown oid may belong to: « not
-    read », the previous pass's items kept."""
+def attach(rows: list, trades: list, joined: dict, previous: "list | None", key, *, entries_read: bool = True) -> list:
+    """EACH ROW OF THE STORE WITH ITS `reviews`, `review` AND `entries` (`rows` the pass's `kept_trades`, `trades` the
+    same trades with their fills, `key` the row's key of a trade). A trade any reviewed entry's unknown oid may belong
+    to, or any trade no item joins while the entries were not read: « not read », the previous pass's items kept."""
     by_key = {key(t): t for t in trades}
     before = {r.get("k"): r for r in previous or () if isinstance(r, dict)}
     items = [v["item"] for v in joined.values() if v.get("item") is not None]
-    known = [it for it in items if it.get("oid") is not None]
-    unknown = [(v, v["item"]) for v in joined.values() if v.get("item") is not None and v["item"].get("oid") is None
+    known = [it for it in items if it.get("oids")]
+    unknown = [v for v in joined.values() if v.get("item") is not None and not v["item"].get("oids")
                and not v["item"].get("absent")]
     out = []
     for row in rows:
@@ -175,10 +193,11 @@ def attach(rows: list, trades: list, joined: dict, previous: "list | None", key)
         mine, opening = [], set()
         if t is not None:
             opening = {f.get("oid") for f in t.get("fills") or () if opens_or_grows(t, f)}
-            mine = [it for it in known if it["oid"] in opening]
+            mine = [it for it in known if opening & set(it["oids"])]
         unread = t is not None and any(
             v["coin"] == t["coin"] and v["at"] <= t["closed_ms"] and t["opened_ms"] <= v["at"] + FILL_WITHIN_MS
-            for v, _it in unknown)
+            for v in unknown)
+        unread = unread or (not entries_read and not mine)
         if unread:
             old = (before.get(row["k"]) or {}).get("reviews") or []
             seen = {it["cloid"] for it in mine}
@@ -188,6 +207,18 @@ def attach(rows: list, trades: list, joined: dict, previous: "list | None", key)
         #: `entries`: the orders that opened or grew the trade, the app's or not (a change's effect enters only for a
         #: trade of a single entry, AD-79); None when the trade's fills are not at hand
         out.append(dict(row, reviews=mine, review=state, entries=len(opening) if t is not None else None))
+    return out
+
+
+def carried(rows: list, previous: "list | None") -> list:
+    """THE ROWS AS THE PREVIOUS PASS JOINED THEM, before this pass's join (S1's record written first: its tiles never wait
+    on the records' reads): each row its previous items and state; a new row « not read » until joined."""
+    before = {r.get("k"): r for r in previous or () if isinstance(r, dict)}
+    out = []
+    for r in rows:
+        b = before.get(r["k"]) or {}
+        out.append(dict(r, reviews=b.get("reviews") or [], review=b.get("review") or NOT_READ,
+                        entries=b.get("entries")))
     return out
 
 
@@ -206,14 +237,14 @@ def dimensions(row: dict) -> "dict | None":
 def run(folder, trading_path, order_rows, trades: list, rows: list, previous_rows, kept: dict, now_ms: int,
         orders_read_ms: "int | None" = None) -> tuple:
     """ONE PASS'S JOIN: `(rows with their reviews, joined kept, what the pass says)`. `order_rows` the kept union, None
-    when not read, `orders_read_ms` its last read; the entries unreadable: every entry kept as it was, the rows joined
-    on what is kept."""
+    when not read, `orders_read_ms` its last read; the entries unreadable: every entry kept as it was, the trades no
+    kept item joins « not read »."""
     entries = read_entries(trading_path)
-    joined = join(entries or [], kept, lambda months: read_lines(folder, months),
+    joined = join(entries or [], kept, lambda months, coins: read_lines(folder, months, coins),
                   None if order_rows is None else oids_by_cloid(order_rows), now_ms,
                   None if order_rows is None else orders_read_ms)
     from openinterests.account import context
-    out = attach(rows, trades, joined, previous_rows, context.key)
+    out = attach(rows, trades, joined, previous_rows, context.key, entries_read=entries is not None)
     said = {"entries": None if entries is None else len(entries), "orders": order_rows is not None,
             "reviewed": sum(1 for r in out if r["review"] == REVIEWED),
             "not_read": sum(1 for r in out if r["review"] == NOT_READ)}

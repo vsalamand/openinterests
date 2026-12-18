@@ -68,11 +68,58 @@ def test_a_reviewed_entry_lands_on_the_trade_its_order_opened_with_its_press_sta
     rows, kept, said = joined(tmp_path, fills, [entry(T - 1_000, "c1")], lines, with_cloid(entry_order(11, T - 900), "c1"))
     assert [r["review"] for r in rows] == [J.REVIEWED]
     (it,) = rows[0]["reviews"]
-    assert (it["cloid"], it["oid"], it["drawn_t_ms"], it["fired"], it["shown"], it["ran"]) == (
-        "c1", 11, T - 5_000, ["D7", "I1"], ["I1", "D7"], ["I3"])
+    assert (it["cloid"], it["oids"], it["drawn_t_ms"], it["fired"], it["shown"], it["ran"]) == (
+        "c1", [11], T - 5_000, ["D7", "I1"], ["I1", "D7"], ["I3"])
     assert (it["horizon"], it["alert_id"], it["catalogue"]) == ("swing", "ab" * 8, "v0002")
     assert J.dimensions(rows[0]) == {"flags": ["D7", "I1"], "planned": "swing", "alert": J.ALERT}
-    assert said["reviewed"] == 1 and kept["c1"]["item"]["oid"] == 11
+    assert said["reviewed"] == 1 and kept["c1"]["item"]["oids"] == [11]
+
+
+def test_a_limit_modified_under_its_cloid_joins_the_trade_its_new_oid_filled(tmp_path):
+    """Hyperliquid gives a modified order a new oid under the same cloid (`batchModify`): every oid the cloid named is
+    kept, brought up at each pass that reads the union — never the first one frozen."""
+    fills = long_trade(T + 2 * H, oid=101)
+    first, kept, _s = joined(tmp_path, fills[:0], [entry(T - 1_000, "c1")], [drawn(T - 5_000)],
+                             with_cloid(entry_order(100, T - 900), "c1"))
+    assert kept["c1"]["item"]["oids"] == [100]
+    orders = with_cloid(entry_order(100, T - 900) + entry_order(101, T + H), "c1")
+    rows, kept, _s = joined(tmp_path, fills, [entry(T - 1_000, "c1")], [], orders, previous=first, kept=kept)
+    assert rows[0]["review"] == J.REVIEWED and kept["c1"]["item"]["oids"] == [100, 101]
+
+
+def test_a_press_state_more_than_an_hour_old_is_another_ticket_s_never_this_entry_s_review(tmp_path):
+    fills = long_trade(T, oid=11)
+    rows, kept, _s = joined(tmp_path, fills, [entry(T - 1_000, "c1")], [drawn(T - 3 * 86_400_000)],
+                            with_cloid(entry_order(11, T - 900), "c1"))
+    assert rows[0]["review"] == J.NOT_REVIEWED and kept["c1"]["item"] is None
+
+
+def test_a_review_drawn_the_minute_before_the_month_turned_is_read_with_the_entry_after_it(tmp_path):
+    from datetime import datetime, timezone
+    turn = int(datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    fills = long_trade(turn + 60_000, oid=11)
+    rows, _k, _s = joined(tmp_path, fills, [entry(turn + 30_000, "c1")], [drawn(turn - 120_000)],
+                          with_cloid(entry_order(11, turn + 31_000), "c1"), now_ms=turn + 2 * H)
+    assert rows[0]["review"] == J.REVIEWED and rows[0]["reviews"][0]["drawn_t_ms"] == turn - 120_000
+
+
+def test_the_journaled_entries_unreadable_every_trade_no_kept_item_joins_is_not_read_never_not_reviewed(tmp_path):
+    fills = long_trade(T, oid=11) + long_trade(T + 5 * H, oid=21)
+    first, kept, _s = joined(tmp_path, fills, [entry(T - 1_000, "c1")], [drawn(T - 5_000)],
+                             with_cloid(entry_order(11, T - 900), "c1"))
+    (tmp_path / "acct" / "trading.json").write_text("{")
+    trades, rows = trades_rows(fills)
+    got, _k, said = J.run(tmp_path / "acct", tmp_path / "acct" / "trading.json", [], trades, rows, first, kept, NOW)
+    assert [r["review"] for r in got] == [J.REVIEWED, J.NOT_READ] and said["entries"] is None
+
+
+def test_i2_s_band_is_kept_never_its_displayed_colour(tmp_path):
+    line = drawn(T - 5_000, fired=())
+    line["facts"].append({"id": "I2", "applicable": True, "read": True, "fired": True, "colour": "red",
+                          "values": {"band": "amber"}})
+    rows, _k, _s = joined(tmp_path, long_trade(T, oid=11), [entry(T - 1_000, "c1")], [line],
+                          with_cloid(entry_order(11, T - 900), "c1"))
+    assert rows[0]["reviews"][0]["colours"] == {"I2": "amber"}
 
 
 def test_an_add_joins_the_same_trade_one_item_per_reviewed_entry(tmp_path):
@@ -114,7 +161,7 @@ def test_the_union_unread_the_trades_a_reviewed_entry_may_be_are_not_read_and_ke
     tmp = tmp_path
     first, kept, _s = joined(tmp, fills, [entry(T - 1_000, "c1")], lines, with_cloid(entry_order(11, T - 900), "c1"))
     #: the item lost its oid (a pass before the union held it): the BTC trades from the entry's week « not read »
-    kept["c1"]["item"]["oid"] = None
+    kept["c1"]["item"]["oids"] = []
     rows, _k, said = joined(tmp, fills, [entry(T - 1_000, "c1")], [], None, previous=first, kept=kept)
     state = {(r["coin"], r["closed_ms"]): r for r in rows}
     btc = state[("BTC", T + H)]
