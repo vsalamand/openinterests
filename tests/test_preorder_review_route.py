@@ -88,7 +88,7 @@ def test_at9_at13_the_drawn_state_holds_every_fact_its_version_and_alert_and_rep
     assert line["kind"] == "drawn" and line["v"] == 1 and line["alert_id"] == ALERT and line["coin"] == "COINA"
     assert line["catalogue"] == "v0001" and line["horizon"] == {"value": "swing", "reason": "default"}
     assert line["ticket"] == {"side": "long", "type": "limit", "entry": "662", "stop": "650", "target": None,
-                              "size": "1", "leverage": "3"}
+                              "size": "1", "size_typed": False, "leverage": "3"}
     #: EVERY FACT OF THE VERSION, FIRED OR NOT (PO-REQ-09)
     assert [f["id"] for f in line["facts"]] == [i for i in cm.load().ids if i in fx.FACTS]
     assert "D7" in rc.fired_ids(line["facts"]) and line["worst_fill"]["usd"]
@@ -268,8 +268,11 @@ def test_at14_the_kept_ticket_changes_nothing_of_the_preparation_s_answer(scene,
 def test_a_market_s_book_moving_a_tick_is_not_a_new_state():
     """A Market's price is the book's of each drawing: the same state settles (adversarial review of 1de0a541)."""
     market = {"side": "long", "type": "market", "entry": "662.1", "stop": "650", "target": None, "size": "1",
-              "leverage": "3"}
-    assert rv.hash_of(market, []) == rv.hash_of(dict(market, entry="662.3"), [])
+              "size_typed": False, "leverage": "3"}
+    assert rv.hash_of(market, []) == rv.hash_of(dict(market, entry="662.3", size="0.98", leverage="4"), [])
+    typed = dict(market, size_typed=True)
+    assert rv.hash_of(typed, []) == rv.hash_of(dict(typed, entry="662.3"), [])
+    assert rv.hash_of(typed, []) != rv.hash_of(dict(typed, size="2"), [])
     assert rv.hash_of(dict(market, type="limit"), []) != rv.hash_of(dict(market, type="limit", entry="662.3"), [])
 
 

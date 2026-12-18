@@ -157,12 +157,16 @@ def _entries(journaled, coin: str) -> list:
 
 def same_order(original: dict, sent: dict) -> bool:
     """THE ORDER SENT EQUALS THE ORIGINAL (PRD « Measure »): side, type, Limit price, stop, target and size — two
-    tickets as the record keeps them; a Market's price is its mark of the instant, never compared."""
+    tickets as the record keeps them. What a Market's book moves is never compared: its price, its mark of the instant;
+    its size when the Profile's risk sized it on both (the same order at another price; reviews of d15c1a82)."""
     if original.get("side") != sent.get("side") or original.get("type") != sent.get("type"):
         return False
     if original.get("type") == "limit" and _d(original.get("entry")) != _d(sent.get("entry")):
         return False
-    return all(_d(original.get(k)) == _d(sent.get(k)) for k in ("stop", "target", "size"))
+    if bool(original.get("size_typed")) != bool(sent.get("size_typed")):
+        return False
+    sized = original.get("type") == "market" and not original.get("size_typed")
+    return all(_d(original.get(k)) == _d(sent.get(k)) for k in ("stop", "target") + (() if sized else ("size",)))
 
 
 def press_state(drawn: list, entry: dict) -> "dict | None":
@@ -201,9 +205,11 @@ def sessions(lines) -> dict:
 
 def outcome_of(s: dict, journaled, now_ms: int, drawn: "list | None" = None) -> dict:
     """ONE SESSION'S OUTCOME: the first entry on its market after its original within 60 minutes of the settled state
-    before it, sent when the state at its press is the original order, else changed (its press state unknown: changed,
-    never « sent » unproved); none, and 60 minutes past its last settled state, abandoned; else still open. `drawn`:
-    the market's drawn lines, the press states."""
+    before it, sent when the state at its press is the original order and the journal's type (`gtc`, written at the
+    send, never rewritten) is its type, else changed (no press state on its side: changed); none, and 60 minutes past
+    its last settled state, abandoned; else still open. `drawn`: the market's drawn lines, the press states. The limit,
+    accepted: a stop or a size changed and pressed before its own review was recorded (in flight, pending, failed) is
+    read at the last state recorded, the one before the change."""
     settled = sorted(s["settled"])
     original = (s.get("original") or {}).get("ticket") or {}
     for e in _entries(journaled, s["coin"]):
@@ -213,7 +219,9 @@ def outcome_of(s: dict, journaled, now_ms: int, drawn: "list | None" = None) -> 
         before = [t for t in settled if t <= at]
         if before and at - before[-1] <= SESSION_MS:
             press = press_state(drawn or [], e)
-            sent = press is not None and same_order(original, press.get("ticket") or {})
+            ticket = (press or {}).get("ticket") or {}
+            sent = (press is not None and same_order(original, ticket)
+                    and bool(e.get("gtc")) == (ticket.get("type") == "limit"))
             return {"outcome": SENT if sent else CHANGED, "entry": {"cloid": e.get("cloid"), "at": at}}
         break
     if int(now_ms) - settled[-1] > SESSION_MS:

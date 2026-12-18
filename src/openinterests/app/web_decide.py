@@ -3148,7 +3148,8 @@ class Desk:
             return "none", None
         return "order", {"coin": coin, "side": d["direction"], "type": "limit" if d.get("kind") == "limit" else "market",
                          "entry": format(at, "f"), "stop": d.get("stop") or None, "target": d.get("target") or None,
-                         "size": str(fig["qty"]), "leverage": lev, "liquidation": None if liq is None else format(liq, "f")}
+                         "size": str(fig["qty"]), "size_typed": bool(d.get("size")), "leverage": lev,
+                         "liquidation": None if liq is None else format(liq, "f")}
 
     def _journaled(self, account) -> "dict | None":
         """THE ENTRIES THE APP JOURNALED ON THE ACCOUNT (`orders.state.State.journaled`, its file): a signed account's;

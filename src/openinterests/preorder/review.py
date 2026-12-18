@@ -25,15 +25,23 @@ def _s(x) -> "str | None":
 
 
 def ticket_of(order: dict) -> dict:
-    """The ticket's fields as the record keeps them, each a string or None."""
-    return {k: _s(order.get(k)) for k in FIELDS}
+    """The ticket's fields as the record keeps them, each a string or None; `size_typed`, whether its size was typed
+    (else the Profile's risk sized it at the price)."""
+    return {**{k: _s(order.get(k)) for k in FIELDS}, "size_typed": bool(order.get("size_typed"))}
+
+
+def moving(ticket: dict) -> tuple:
+    """THE FIELDS A MARKET'S BOOK MOVES, not typed: its price, and its size and leverage when the risk sized it."""
+    if ticket.get("type") != "market":
+        return ()
+    return ("entry",) if ticket.get("size_typed") else ("entry", "size", "leverage")
 
 
 def hash_of(ticket: dict, shown) -> str:
     """THE STATE'S HASH (contract `trace_line.hash`): sha256 of the ticket's fields and the rows shown. A Market's
-    price is the book's of each drawing, not a field typed: it leaves the hash, so a book that moves a tick is not a new
-    state (adversarial review of 1de0a541); the rows its figures fill still are."""
-    fields = dict(ticket, entry=None) if ticket.get("type") == "market" else ticket
+    figures the book moves (`moving`) leave it, so a book that moves is not a new state (adversarial reviews of
+    1de0a541 and d15c1a82); the rows those figures fill still are."""
+    fields = {**ticket, **dict.fromkeys(moving(ticket))}
     rows = [{k: r.get(k) for k in ("id", "left", "right", "colour")} for r in shown or ()]
     return hashlib.sha256(json.dumps({"ticket": fields, "shown": rows}, sort_keys=True).encode()).hexdigest()
 

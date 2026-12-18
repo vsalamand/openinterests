@@ -118,12 +118,24 @@ def test_the_outcome_carries_the_original_s_alert():
     assert rc.outcomes(lines, journal(), T0 + 2 * 60 * MIN)[0]["alert_id"] == "0123456789abcdef"
 
 
-def test_a_market_s_price_is_its_mark_never_compared_its_size_is():
-    market = dict(TICKET, type="market")
-    assert rc.same_order(market, dict(market, entry="663.4"))
-    assert not rc.same_order(market, dict(market, size="2"))
+def test_a_market_s_price_is_its_mark_never_compared_its_risk_sized_size_neither():
+    """What the book moves is not a change: a Market's price, and its size when the Profile's risk sized it (reviews
+    of d15c1a82)."""
+    market = dict(TICKET, type="market", size_typed=False)
+    assert rc.same_order(market, dict(market, entry="663.4", size="1.48"))
+    typed = dict(market, size_typed=True)
+    assert rc.same_order(typed, dict(typed, entry="663.4"))
+    assert not rc.same_order(typed, dict(typed, size="2"))
+    assert not rc.same_order(market, typed)                   # a size typed instead of the risk's
     assert not rc.same_order(TICKET, market)                  # a limit's original, a Market sent: changed
     assert not rc.same_order(TICKET, dict(TICKET, entry="661"))
+
+
+def test_a_limit_sent_as_a_market_before_its_review_was_recorded_is_changed_by_the_journal_s_type():
+    """The journal's `gtc` is written at the send and never rewritten: a type changed before its review was recorded
+    still reads changed (review of d15c1a82)."""
+    got = rc.outcomes(flagged_session(), journal(entry(T0 + 10 * MIN, gtc=None)), T0 + 11 * MIN)
+    assert got[0]["outcome"] == rc.CHANGED
 
 
 def test_the_open_session_until_it_ends_then_none():
