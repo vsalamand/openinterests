@@ -19,7 +19,9 @@ def read(path=None) -> dict:
         doc = json.loads(Path(path or FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    name, accounts = (doc or {}).get("person"), (doc or {}).get("accounts")
+    if not isinstance(doc, dict):
+        return {}
+    name, accounts = doc.get("person"), doc.get("accounts")
     if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,32}", name) or not isinstance(accounts, list):
         return {}
     return {"person": name, "accounts": [str(a).lower() for a in accounts if isinstance(a, str)]}

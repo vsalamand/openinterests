@@ -23,6 +23,7 @@ import copy
 from decimal import Decimal as D
 
 from openinterests.coach import effects as fx
+from openinterests.preorder import catalogue as cm
 
 STOP_FAMILY = "Stop"
 RED_FIRES, RED_AT, AMBER_ABOVE = 30, D("-0.5"), D("-0.35")
@@ -149,17 +150,6 @@ def _carry(doc: dict, learned: dict) -> None:
             row["band_colours"] = dict(old["band_colours"])
 
 
-def _split(doc: dict) -> None:
-    """Each Stop row of several horizons split into one row per horizon, same words: a colour moves for one horizon."""
-    rows = []
-    for row in doc["rows"]:
-        if row.get("family") == STOP_FAMILY and len(row["horizons"]) > 1:
-            rows += [dict(copy.deepcopy(row), horizons=[h]) for h in row["horizons"]]
-        else:
-            rows.append(row)
-    doc["rows"] = rows
-
-
 def _colour_moves(doc: dict, effects: dict) -> list:
     changes = []
     for row in doc["rows"]:
@@ -191,7 +181,8 @@ def _proposals(doc: dict, effects: dict) -> list:
     out = []
     for u, e in sorted(effects.items()):
         row = rows.get(fx.unit(fx.base(u), fx.horizon_of(u)))
-        if row is None or e["n1"] < PROPOSE_FIRES:
+        #: AN EFFECT UNKNOWN (no trade where it ran without firing) is no proposal: never read as « does not cost »
+        if row is None or e["n1"] < PROPOSE_FIRES or not e["n0"] or e["diff"] is None:
             continue
         if row.get("trace_only") and e["kept"] < 0:
             out.append({"kind": "trace costs", "unit": u, "kept": _q(e["kept"]), "n1": e["n1"], "n0": e["n0"]})
@@ -209,7 +200,7 @@ def next_version(packaged: dict, current: "dict | None", effects: dict, *, now_m
     same_base = current is not None and current.get("base") == base
     learned = current if same_base else {}
     doc = copy.deepcopy(packaged)
-    _split(doc)
+    cm.split_stop(doc)
     _carry(doc, learned)
     changes = [] if same_base else [{"kind": "base", "before": (current or {}).get("base"), "after": base}]
     ranks = {u: _q(e["kept"]) for u, e in effects.items()}

@@ -185,6 +185,34 @@ def test_the_review_reads_the_person_s_version_its_threshold_its_band_colour_and
     assert [r["id"] for r in select([amber("I1"), amber("I3")], cm.load(), side="long")["rows"]] == ["I1"]
 
 
+def test_a_person_s_version_only_moves_weights_a_damaged_one_serves_the_packaged_never_a_failed_review(tmp_path):
+    import os
+    doc, _p = V.next_version(packaged(), None, {"I1@swing": effect("-0.6")}, now_ms=NOW)
+    for r in doc["rows"]:
+        r["left"] = {"long": "Anything", "short": "Anything"}                  # words never read from his file
+    doc["rows"] = [r for r in doc["rows"] if r["id"] != "D7"]                  # nor its rows
+    doc["thresholds"] = {"I1_ATR_1H@swing": "x", "I1_ATR_1H@intraday": "-1"}
+    stop_row(doc, "I2", "swing")["colour"] = "amber"                           # I2's red band never moved
+    V.write(tmp_path, doc)
+    cat = cm.load(person_dir=tmp_path)
+    assert cat.version == doc["version"] and cat.row("I1", "swing")["colour"] == "red"
+    assert cat.row("I1", "swing")["left"] == cm.load().row("I1", "swing")["left"] and cat.row("D7", "swing")
+    assert cat.row("I2", "swing")["colour"] == "red" and cat.doc["thresholds"] == {}
+    current = tmp_path / "catalogue" / "current.json"
+    for damaged in ("", "{", "[]", json.dumps({"version": 3}), json.dumps({"version": "v0002.0009", "base": "v0002",
+                                                                            "rows": 7, "ranks": "x"})):
+        current.write_text(damaged)
+        os.utime(current, ns=(len(damaged) + 10, len(damaged) + 10))
+        got = cm.load(person_dir=tmp_path)
+        assert got.version in ("v0002", "v0002.0009") and got.row("I1", "swing") is not None
+    assert cm.load("v0002.0042", person_dir=tmp_path).version == "v0002"         # a record's version gone: its base
+
+
+def test_an_effect_unknown_is_never_a_proposal():
+    _doc, proposals = V.next_version(packaged(), None, {"I1@swing": dict(effect("0"), n0=0, diff=None)}, now_ms=NOW)
+    assert proposals == []
+
+
 def test_a_person_file_names_one_person_s_accounts_else_each_account_its_own(tmp_path):
     from openinterests.coach import person
     f = tmp_path / "person.json"
@@ -192,6 +220,8 @@ def test_a_person_file_names_one_person_s_accounts_else_each_account_its_own(tmp
     assert person.of("0xaa", f) == "vincent" and person.of("0xcc", f) == "0xcc"
     assert person.accounts("vincent", f) == ["0xaa", "0xbb"] and person.accounts("0xcc", f) == ["0xcc"]
     f.write_text("{")
+    assert person.of("0xaa", f) == "0xaa"
+    f.write_text(json.dumps([{"person": "vincent", "accounts": ["0xaa"]}]))
     assert person.of("0xaa", f) == "0xaa"
     f.write_text(json.dumps({"person": "../x", "accounts": ["0xaa"]}))
     assert person.of("0xaa", f) == "0xaa"

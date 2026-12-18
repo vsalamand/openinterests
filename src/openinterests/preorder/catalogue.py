@@ -9,7 +9,7 @@ nothing. Pure but for reading the version's file."""
 from __future__ import annotations
 
 import json
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 
@@ -104,16 +104,77 @@ def _read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-@lru_cache(maxsize=32)
-def _own(path: str, mtime_ns: int) -> Catalogue:
-    """A person's version, read once per write of its file."""
-    return Catalogue(_read(Path(path)))
+STOP_FAMILY = "Stop"
 
 
-def _person(path: Path) -> "Catalogue | None":
+def split_stop(doc: dict) -> None:
+    """Each Stop row of several horizons split into one row per horizon, same words: a person's colour moves for one
+    horizon (S3, `coach.versions`)."""
+    rows = []
+    for row in doc["rows"]:
+        if row.get("family") == STOP_FAMILY and len(row["horizons"]) > 1:
+            rows += [dict(json.loads(json.dumps(row)), horizons=[h]) for h in row["horizons"]]
+        else:
+            rows.append(row)
+    doc["rows"] = rows
+
+
+def _number(x) -> "Decimal | None":
     try:
-        return _own(str(path), path.stat().st_mtime_ns)
+        d = Decimal(str(x))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    return d if d.is_finite() else None
+
+
+def _overlay(base: dict, own: dict) -> dict:
+    """A PERSON'S VERSION AS SERVED: the packaged version it was built on, its words, rows, families and rules as
+    packaged, with only what the night may move taken from the person's file (PO-INV-3, PO-REQ-92): the ranks, the
+    review's own thresholds (above zero), the Stop family's colours outside trace and I2 (amber or red), I2's amber band
+    (amber or red). Anything else in the file is never read."""
+    doc = json.loads(json.dumps(base))
+    split_stop(doc)
+    by = {(r.get("id"), tuple(r.get("horizons") or ())): r for r in own.get("rows") or () if isinstance(r, dict)}
+    for row in doc["rows"]:
+        old = by.get((row["id"], tuple(row["horizons"])))
+        if old is None or row.get("family") != STOP_FAMILY or row.get("trace_only") or row["colour"] not in SHOWN:
+            continue
+        if row["id"] != "I2" and old.get("colour") in SHOWN:
+            row["colour"] = old["colour"]
+        band = (old.get("band_colours") or {}).get("amber") if isinstance(old.get("band_colours"), dict) else None
+        if row["id"] == "I2" and band in SHOWN:
+            row["band_colours"] = {"amber": band}
+    ranks = own.get("ranks") if isinstance(own.get("ranks"), dict) else {}
+    thresholds = own.get("thresholds") if isinstance(own.get("thresholds"), dict) else {}
+    doc.update(version=str(own["version"]), base=base["version"],
+               ranks={k: str(v) for k, v in ((k, _number(x)) for k, x in ranks.items()) if v is not None},
+               thresholds={k: str(v) for k, v in ((k, _number(x)) for k, x in thresholds.items())
+                           if v is not None and v > 0})
+    return doc
+
+
+@lru_cache(maxsize=32)
+def _own(path: str, mtime_ns: int, base: "str | None") -> "Catalogue | None":
+    """A person's version, read once per write of its file, laid over the packaged version it names (`base`: the one
+    it must name, None any); None when it names another base."""
+    own = _read(Path(path))
+    if not isinstance(own, dict) or not isinstance(own.get("version"), str) or not isinstance(own.get("base"), str):
+        raise ValueError("not a person's version")
+    if base is not None and own["base"] != base:
+        return None
+    return Catalogue(_overlay(_packaged(own["base"]).doc, own))
+
+
+def _person(path: Path, base: "str | None") -> "Catalogue | None":
+    """The person's version at `path`, or None: none written, or one unreadable, partial or damaged — the packaged
+    version then, never a review that fails (said in the log)."""
+    try:
+        return _own(str(path), path.stat().st_mtime_ns, base)
     except FileNotFoundError:
+        return None
+    except Exception:                                   # noqa: BLE001 — a person's file never stops the review
+        import logging
+        logging.getLogger(__name__).exception("person's catalogue not read: %s", path)
         return None
 
 
@@ -123,13 +184,13 @@ def _packaged(version: str) -> Catalogue:
 
 
 def load(version: "str | None" = None, *, person_dir=None) -> Catalogue:
-    """THE CATALOGUE IN FORCE: `version` named, the packaged one of that name; else the person's `current.json` when the
-    night wrote one (S3, `<root>/coach/<person>/catalogue/`), else the packaged `PACKAGED` (AD-68)."""
+    """THE CATALOGUE IN FORCE: `version` named, that one (a person's `<base>.<NNNN>` from its folder, else its packaged
+    base); else the person's `current.json` when the night wrote one on the packaged version in force (S3,
+    `<root>/<network>/coach/<person>/catalogue/`), else the packaged `PACKAGED` (AD-68). A person's version only moves
+    weights: laid over its packaged version (`_overlay`)."""
     if version is not None:
-        own = None if person_dir is None else _person(Path(person_dir) / "catalogue" / f"{version}.json")
-        return own or _packaged(version)
-    current = None if person_dir is None else _person(Path(person_dir) / "catalogue" / "current.json")
+        own = None if person_dir is None else _person(Path(person_dir) / "catalogue" / f"{version}.json", None)
+        return own or _packaged(version.split(".")[0])
     #: A VERSION BUILT ON AN OLDER PACKAGED ONE is not served: the packaged version in force until the night builds on it
-    if current is not None and current.doc.get("base") == PACKAGED:
-        return current
-    return _packaged(PACKAGED)
+    current = None if person_dir is None else _person(Path(person_dir) / "catalogue" / "current.json", PACKAGED)
+    return current or _packaged(PACKAGED)
