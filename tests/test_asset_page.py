@@ -84,10 +84,11 @@ def _one_swap(text: str, was: str, now: str) -> str:
 
 
 class Served:
-    def __init__(self, s, tmp_path, assisted=None, drip: float = 0, seed_ms: "int | None" = None):
+    def __init__(self, s, tmp_path, assisted=None, drip: float = 0, seed_ms: "int | None" = None, review=None):
         """`drip`: seconds between an asset page's first bytes and the rest — a slow page's transfer. `seed_ms`: the
         life of a price the desk read (`ui.SEED_MS`, 30 s) shortened in the served page and its script — the same code,
-        a test waiting seconds, not half a minute, for a deadline (`tests/test_price_now_and_live.py`)."""
+        a test waiting seconds, not half a minute, for a deadline (`tests/test_price_now_and_live.py`). `review`: what
+        answers the pre-order review (`/api/asset/review`, `(status, answer)` of its body); none, not found."""
         site = tmp_path / "site"
         site.mkdir()
         for k, v in ui.assets().items():
@@ -168,6 +169,8 @@ class Served:
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
                 if self.path == "/api/asset/leave":
                     return self._send(200, desk.leave(body.get("coin"), body.get("base")))
+                if self.path == "/api/asset/review" and review is not None:
+                    return self._send(*review(body))
                 if self.path == "/api/asset/tool":                  # the Long / Short Position tool's size (lot 4)
                     return self._send(200, desk.tool_size(body.get("coin"), body))
                 if self.path == "/api/asset/place":

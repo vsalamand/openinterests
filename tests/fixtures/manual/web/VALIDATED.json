@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "9d711ffd694023b5a4e3c7328ea4c3125238dbf22c625dcdac68b9d2a1edb193",
-  "asset-empty": "9d711ffd694023b5a4e3c7328ea4c3125238dbf22c625dcdac68b9d2a1edb193",
-  "asset-history": "488fda4034f1fbf6c8fa3bdacb2eb9d1d003ecc4fd7004dced40426d84d38f17",
-  "asset-order-on-the-book": "d0be85d793f6607bf914dd2dbfd021345b1a064ca73425139fd2c0562fb36b62",
-  "asset-position": "791215090150876b95ea8615a92e8c8b58651580235718ba1fc352ea70c9d1b5",
-  "asset-prepared": "9d711ffd694023b5a4e3c7328ea4c3125238dbf22c625dcdac68b9d2a1edb193",
-  "asset-signal-ready": "25fece716d2663a06af8a9505bd1d55722f3c09ba65d47f2067b1f066be3625a",
-  "asset-signal-watching": "7c8205146d8bd291cea103ac5188bf30bce4af0177ad1a0fd18b6a10c3625b78"
+  "asset-confirm": "d179055fdddcb1996da00be2913b755392b183dbf14695b75939d1330f3da82a",
+  "asset-empty": "d179055fdddcb1996da00be2913b755392b183dbf14695b75939d1330f3da82a",
+  "asset-history": "da9ae5e1e506d798a925c21819f31c5bfe47d0138adbb8bba1a98f8dcae402df",
+  "asset-order-on-the-book": "7b493b3619f4778b3feabc1d477610d85c90f472eb30244fc58120772906846c",
+  "asset-position": "607bfcbe35540d594b15455e373852f5c3a7120a39ee782d5b6cacce83c6756f",
+  "asset-prepared": "d179055fdddcb1996da00be2913b755392b183dbf14695b75939d1330f3da82a",
+  "asset-signal-ready": "ca8b308d0d13d369d6969c140de1be10c609cd94b7b54bbd92a363f81c062c6d",
+  "asset-signal-watching": "e153fd9cd0cddc05c94147c7ca27b357abc3405a4ae46c637c470509270b2b28"
  },
  "validated": {
   "by": "Vincent",
@@ -1036,5 +1036,23 @@
   "from": "PR #1748, story 7.2 (framing 95-spotting-notifications, SP-REQ-62): the quiet and held banners on the asset page drawn by the account's view; the 8 asset page references' script and the view's empty `spotting` only, nothing visible on the common page",
   "head": "1b21854ff9e902f6ee004b75ae2b1a9bda748a79",
   "status": "validated by Vincent, 2026-12-17"
+ },
+ "preorder-s15-review-rows": {
+  "at": "2026-12-18",
+  "by": "Vincent",
+  "words": "« ok »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "PR #1766, S1.5 of the pre-order review: up to three rows under « Place order » (three rows, « 3-day low », « ✓ Nothing flagged »), shown at https://claude.ai/artifact/2YzcXsJynagqo3cycRpptn with the asset page's 8 references to repin; framing 97-pre-order-review",
+  "head": "1b8e188fbddda1a2ca5c193cbfb5fec6671238f1",
+  "status": "validated by Vincent, 2026-12-18"
  }
 }
