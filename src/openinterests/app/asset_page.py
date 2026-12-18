@@ -1271,8 +1271,8 @@ def _held(minutes: int) -> str:
 def history_rows(trips, numbers, coin: str) -> list:
     """HISTORY'S ROWS, THE JOURNAL'S TRADES (D2, Vincent, 2026-11-13: « une seule reconstruction des trades fermés depuis
     les exécutions Hyperliquid, utilisée par Journal et History »): `coin`'s closed round trips of the account's fills
-    (`history_figures.round_trips`), each with the Journal's prices, size, net and fees; its origin and its R from the
-    app's record it matches (`portfolio_page.origin_of`, `r_of`) — none, none."""
+    (`history_figures.round_trips`), each with the Journal's prices, size, net and fees; its origin from the app's
+    record it matches (`portfolio_page.origin_of`), none, none; its R the Journal's (`r_of`: the history's judgment)."""
     from . import portfolio_page as pf
     from openinterests.app.market_page import paris_day, price_text, r_text
     out = []
@@ -1312,6 +1312,10 @@ def closed_of(root, coin: str, net: str) -> tuple:
     trips = (history_figures.netted(rows or (), funding) if funding is not None
              else [dict(t, net=None) for t in history_figures.round_trips(rows or ())])
     trips = [t if int(t["closed_ms"]) <= read_ms else dict(t, net=None) for t in trips if t["coin"] == coin]
+    #: AND THE R THE HISTORY JUDGED, the account's record's (`portfolio_page.judged`): the R « Your <coin> trades » sums
+    #: above them (pre-order review PRD, revision 4, slice 0) — read from the same folder as its fills
+    from openinterests.account import insights
+    trips = pf.judged(trips, insights.record(root, net))
     #: THE TRADER'S RECORDS FOR THE HISTORY OWNER'S ACCOUNT ALONE, AND THE ACCOUNT'S SIGNED TRADES (Testnet switch, lot
     #: P2): its Journal's numbers, never another account's
     who = account_files.asking(root)
