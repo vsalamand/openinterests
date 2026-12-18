@@ -34,12 +34,13 @@ def _status(catalogue, fid: str, figures: "dict | None" = None) -> dict:
 
 
 def said_key(row: dict) -> tuple:
-    """A ROW'S IDENTITY FOR THE NOVELTY STEP: its fact and horizon (D7 intraday's 4h trend is not D7 swing's daily one),
-    the order's side, the levels its proof names and its words as drawn. A changed figure (another stop, another
-    liquidation, another count of lows, another level's price under the same name) is news, never « already said »
-    (adversarial review of 71b1a348)."""
-    return (row["id"], row.get("horizon"), row["side"], tuple(row.get("levels") or ()), row.get("left"),
-            row.get("right"))
+    """A ROW'S IDENTITY FOR THE NOVELTY STEP, PO-REQ-111's « same market, side and level »: its fact and horizon (D7
+    intraday's 4h trend is not D7 swing's daily one), the order's side and the levels its proof names (a pool's key: a
+    key level's price holds for the day, a pivot's key is its candle). Never its words: live figures drift between two
+    sends (I7's multiple each hour, T2's « % along » on a market entry), and a drifted figure is still already said
+    (review of db3bb20f). The limit, accepted: an amber said today with another figure, a moved stop's I1 among them,
+    is not said again; its red still is."""
+    return (row["id"], row.get("horizon"), row["side"], tuple(row.get("levels") or ()))
 
 
 def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side: str = "long",

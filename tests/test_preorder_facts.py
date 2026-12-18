@@ -701,7 +701,7 @@ def _rows(order, m, acc=None, horizon=None, said=None) -> dict:
 DOWN_1D = world(state={"4h": state(), "1d": state("Against 1D trend", "With 1D trend", adx="26")})
 
 
-def test_an_amber_already_said_today_on_this_market_side_and_words_is_dropped():
+def test_an_amber_already_said_today_on_this_market_side_and_level_is_dropped():
     first = _rows(ticket(target=QUIET_TARGET), DOWN_1D)
     assert [r["id"] for r in first["rows"]] == ["D7"] and first["rows"][0]["levels"] == []
     #: THE SAME ORDER SENT AGAIN: all dropped as already said, no row and no tick
@@ -721,13 +721,14 @@ def test_the_other_horizon_s_row_of_the_same_fact_is_news():
     assert "D7" in [r["id"] for r in later["rows"]]
 
 
-def test_a_changed_figure_is_news_the_same_words_are_not():
-    """I1 said « 0.5× an hour's move »: a stop at 0.1× is news; the same stop again is already said."""
+def test_a_drifted_figure_is_still_already_said():
+    """PO-REQ-111 keys on the market, side and level, never the words: I1 said « 0.5× an hour's move », the same fact at
+    0.1× is already said (a live figure drifts between two sends; review of db3bb20f)."""
     morning = _rows(ticket(stop="661", target=QUIET_TARGET), world())
     assert morning["rows"][0]["right"] == "0.5× an hour's move"
     assert _rows(ticket(stop="661", target=QUIET_TARGET), world(), said=_said(morning))["rows"] == []
     tighter = _rows(ticket(stop="661.8", target=QUIET_TARGET), world(), said=_said(morning))
-    assert tighter["rows"][0]["right"] == "0.1× an hour's move"
+    assert tighter["rows"] == [] and {"id": "I1", "step": "already said"} in tighter["dropped"]
 
 
 def test_a_level_already_said_drops_its_row_another_level_shows():
@@ -738,9 +739,10 @@ def test_a_level_already_said_drops_its_row_another_level_shows():
     assert first["rows"][0]["levels"] == ["PDL"]
     got = _rows(o, pdl, said=_said(first))
     assert {"id": "I2", "step": "already said"} in got["dropped"] and "I2" not in [r["id"] for r in got["rows"]]
-    #: THE SAME NAME AT ANOTHER PRICE (a new day's PDL) IS NEWS
-    moved = _rows(ticket(stop="657.6", target=ID_TARGET), world(levels=[level("PDL", "656.4")]), said=_said(first))
-    assert moved["rows"][0]["id"] == "I2"
+    #: ANOTHER LEVEL, THE 3-DAY LOW, IS NEWS
+    low = world(levels=[], pivots={"1h": [_pivot("low", "656.6", 20)], "4h": []})
+    other = _rows(o, low, said=_said(first))
+    assert other["rows"][0]["id"] == "I2" and other["rows"][0]["levels"] != ["PDL"]
 
 
 def test_reds_your_day_and_rules_always_show():
