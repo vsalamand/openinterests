@@ -988,12 +988,18 @@ def d6(ctx: Ctx) -> dict:
     p = ctx.map.get("premium")
     if p is None or ctx.unread(PREMIUM):
         return _fact(ctx, fid, row, unread=[PREMIUM])
-    now, top, bottom = D(str(p["now"])), D(str(p["p90"])), D(str(p["p10"]))
+    now, top, bottom = D(str(p["now"])), _d(p.get("p90")), _d(p.get("p10"))
     pct = now * 100
-    fired = (now >= top and pct >= rules.D6_MIN_PCT) if ctx.long else (now <= bottom and -pct >= rules.D6_MIN_PCT)
-    return _fact(ctx, fid, row, fired=fired, figures={"pct": str(abs(pct).quantize(D("0.01"), ROUND_HALF_UP))},
-                 values={"premium_pct": pct, "p90_pct": top * 100, "p10_pct": bottom * 100, "hours": p.get("hours")},
-                 unit="premium over the oracle, 7 days of hours")
+    paid = pct >= rules.D6_MIN_PCT if ctx.long else -pct >= rules.D6_MIN_PCT
+    tenth = top if ctx.long else bottom
+    values = {"premium_pct": pct, "p90_pct": None if top is None else top * 100,
+              "p10_pct": None if bottom is None else bottom * 100, "hours": p.get("hours")}
+    #: UNDER ITS FLOOR THE PREMIUM DECIDES D6 WITHOUT ITS 7 DAYS (AD-75, review of a9416a64)
+    got, unread = _all((paid, PREMIUM), (None if tenth is None else (now >= tenth if ctx.long else now <= tenth), PREMIUM))
+    if got is None:
+        return _fact(ctx, fid, row, unread=unread, values=values)
+    return _fact(ctx, fid, row, fired=got, figures={"pct": str(abs(pct).quantize(D("0.01"), ROUND_HALF_UP))},
+                 values=values, unit="premium over the oracle, 7 days of hours")
 
 
 def g2(ctx: Ctx) -> dict:

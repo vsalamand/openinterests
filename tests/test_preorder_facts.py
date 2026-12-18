@@ -943,6 +943,12 @@ def test_s2_d2_and_d6_need_their_inputs_d2_a_stop():
     #: UNDER 0.03 %, A TOP TENTH IS NO PREMIUM PAID UP (Mary, round 28)
     low = world(premium={"now": "0.0002", "p90": "0.0001", "p10": "-0.0001", "hours": 168})
     assert not run(ticket(), low)["D6"]["fired"]
+    #: FEWER THAN NINE IN TEN OF THE 7 DAYS (a new market): under the floor, decided read; over it, not read
+    young = {"now": "0.0001", "p90": None, "p10": None, "hours": 40}
+    d6 = run(ticket(), world(premium=young))["D6"]
+    assert d6["read"] and not d6["fired"] and d6["unread"] == []
+    d6 = run(ticket(), world(premium=dict(young, now="0.0012")))["D6"]
+    assert not d6["read"] and d6["unread"] == ["Premium"]
 
 
 def test_s2_figures_are_written_as_the_rows_write_them():

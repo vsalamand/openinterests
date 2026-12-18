@@ -329,12 +329,16 @@ def binance_oi(rows, close_ms: int, symbol: str) -> "dict | str":
 
 
 def funding_mean(funding, close_ms: int) -> "D | None":
-    """THE 24 H MEAN OF THE RATES PAID (AD-74): the mean of the `MEAN_HOURS` hourly rates paid after `close_ms` less a
-    day, up to it; None unless every one of them is kept."""
+    """THE 24 H MEAN OF THE RATES PAID (AD-74): the mean of the `MEAN_HOURS` hourly rates paid up to the newest one paid
+    by `close_ms` — the close's own, or the hour's before (the close's is paid, and kept, just after it: review of
+    a9416a64); None unless every one of them is kept, or when the newest is older."""
     if not isinstance(funding, dict):
         return None
-    paid = {int(h): D(str(x)) for h, x in (funding.get("paid") or {}).items()
-            if close_ms - MEAN_HOURS * H < int(h) <= close_ms}
+    every = {int(h): x for h, x in (funding.get("paid") or {}).items() if int(h) <= close_ms}
+    last = max(every, default=None)
+    if last is None or last < close_ms - H:
+        return None
+    paid = {h: D(str(x)) for h, x in every.items() if last - MEAN_HOURS * H < h}
     if len(paid) < MEAN_HOURS:
         return None
     return sum(paid.values(), D(0)) / len(paid)
@@ -343,17 +347,21 @@ def funding_mean(funding, close_ms: int) -> "D | None":
 def premium(given, close_ms: int) -> "tuple[dict | None, dict]":
     """THE PREMIUM OF THE PERP OVER ITS ORACLE (AD-74): `given`, `{now, t_ms, hours: [premium]}` — mark ÷ oracle − 1 at
     the capture nearest the close and at each of the 7 days' hours before it. Its top and bottom tenth (`statistics`'
-    inclusive deciles) over those hours; read with nine in ten of them and a fresh « now »."""
+    inclusive deciles) over those hours, with nine in ten of them; fewer, the tenths are None and `why` says it, the
+    fresh « now » kept, so that a premium under D6's floor still decides it (AD-75, review of a9416a64). Read with a
+    fresh « now »."""
     if not isinstance(given, dict) or given.get("now") is None:
         return None, {"state": NOT_READ, "age_s": None,
                       "why": given if isinstance(given, str) else "premium not given"}
     hours = [D(str(x)) for x in given.get("hours") or ()]
-    if len(hours) < PREMIUM_MIN_HOURS:
-        return None, {"state": NOT_READ, "age_s": None,
-                      "why": f"{len(hours)} hours of the 7 days captured, {PREMIUM_MIN_HOURS} needed"}
-    deciles = statistics.quantiles(sorted(hours), n=10, method="inclusive")
     state = _fresh(int(given["t_ms"]), int(given.get("bound_ms") or CAPTURE_BOUND_MS), close_ms, "")
-    return {"now": _s(D(str(given["now"]))), "p90": _s(deciles[-1]), "p10": _s(deciles[0]), "hours": len(hours)}, state
+    out = {"now": _s(D(str(given["now"]))), "p90": None, "p10": None, "hours": len(hours), "why": None}
+    if len(hours) < PREMIUM_MIN_HOURS:
+        out["why"] = f"{len(hours)} hours of the 7 days captured, {PREMIUM_MIN_HOURS} needed"
+        return out, state
+    deciles = statistics.quantiles(sorted(hours), n=10, method="inclusive")
+    out["p90"], out["p10"] = _s(deciles[-1]), _s(deciles[0])
+    return out, state
 
 
 def build(coin: str, close_ms: int, series: dict) -> dict:

@@ -331,6 +331,10 @@ def test_the_funding_s_24h_mean_needs_every_rate_paid_of_the_day():
     assert pm.funding_mean({"paid": paid}, CLOSE) == sum(paid.values()) / 24
     assert pm.funding_mean({"paid": dict(list(paid.items())[:23])}, CLOSE) is None
     assert pm.funding_mean({"paid": {**paid, CLOSE - 24 * H: D(1)}}, CLOSE) == sum(paid.values()) / 24
+    #: THE CLOSE'S OWN RATE IS PAID JUST AFTER IT (review of a9416a64): the 24 up to the newest paid an hour before count
+    late = {CLOSE - i * H: D("0.00001") for i in range(1, 25)}
+    assert pm.funding_mean({"paid": late}, CLOSE) == D("0.00001")
+    assert pm.funding_mean({"paid": {t: x for t, x in late.items() if t < CLOSE - H}}, CLOSE) is None
 
 
 def test_the_premium_s_tenths_are_over_the_7_days_hours_with_nine_in_ten_of_them():
@@ -339,8 +343,10 @@ def test_the_premium_s_tenths_are_over_the_7_days_hours_with_nine_in_ten_of_them
     deciles = statistics.quantiles([D(x) for x in PREMIUMS], n=10, method="inclusive")
     assert (got["p90"], got["p10"], got["hours"], got["now"]) == (str(deciles[-1]), str(deciles[0]), 168, "0.0012")
     assert state["state"] == "read"
-    few = pm.premium(dict(S2["premium"], hours=PREMIUMS[:150]), CLOSE)
-    assert few[0] is None and few[1]["state"] == "not_read" and "150 hours" in few[1]["why"]
+    #: FEWER THAN NINE IN TEN: no tenth, the fresh « now » kept for D6's floor (review of a9416a64)
+    few, state = pm.premium(dict(S2["premium"], hours=PREMIUMS[:150]), CLOSE)
+    assert (few["now"], few["p90"], few["p10"]) == ("0.0012", None, None) and "150 hours" in few["why"]
+    assert state["state"] == "read"
 
 
 def test_a_stock_perp_has_no_spot_flow_an_unknown_type_keeps_the_question():
