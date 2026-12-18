@@ -1,0 +1,221 @@
+"""BUILD THE REVIEW'S PACKAGED CATALOGUE (epic-pre-order-review, technical design 2.0.0, AD-62, AD-68): the rows of the
+validated `97-pre-order-review/CATALOGUE.md` (its « Catalogue » table, in `openinterests-reviews`) that a slice serves,
+written as `src/openinterests/preorder/catalogue/v<NNNN>.json`. Every word is the table's: a row's left and right words,
+long and short, are kept as the table writes them (`text`), and the figures of its example become named slots
+(`left`, `right`, `example`) so that the review fills them with computed figures; the builder fails when a slot does not
+give back the table's words exactly. `tests/test_preorder_catalogue.py` holds the JSON equal to the table.
+
+Usage: python3 scripts/catalogue_build.py [--catalogue <CATALOGUE.md>] [--check]"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REVIEWS = Path.home() / ".cache" / "openinterests" / "reviews-repo"
+SOURCE = Path("97-pre-order-review") / "CATALOGUE.md"
+OUT = ROOT / "src" / "openinterests" / "preorder" / "catalogue"
+VERSION = "v0001"
+
+#: THE FACTS OF S1 (PRD 4.3 « Slices », technical design §1), then the status rows (AD-62: a fact not served yet is absent
+#: from the version, never « not read »)
+S1 = ("I1", "I2", "I3", "I7", "G12", "T1", "T2", "T5", "NO-TARGET", "D7", "G10", "G5", "D3", "G6", "G11", "Y1", "G1",
+      "UR-1", "UR-2", "UR-3", "UR-4")
+STATUS = ("NOT-READ", "CHECKING", "NOTHING")
+#: THE FAMILIES' FIXED ORDER ON SCREEN (PRD « The selection », step 6; PO-REQ-08)
+FAMILIES = ("Stop", "Target", "Flow", "Positioning", "Volatility", "Trend", "Levels", "Liquidations", "Session",
+            "Your day", "Your habits", "Rules", "Profile")
+#: STEP 2: A COMBINED FACT AND THE SIMPLE FACTS IT IS BUILT OVER (PO-REQ-75); STEP 3: A FACT WHOSE PROOF A TILE OR A
+#: TICKET ROW ALREADY STATES (PO-REQ-72). Rules of the selection at this version, whether their facts are served or not.
+COMBINED = {"G4": ["D2"], "D1": ["D4", "D10"], "D8": ["D4"]}
+REPEATS = ["D2"]
+#: A LEVEL'S SHORT NAME ON A ROW (PO-REQ-14), as the table's examples write them (« Yesterday's high », « Weekly low »,
+#: « 6 lows »), each key level by its period and each pivot by its kind
+LEVELS = {"PDH": "Yesterday's high", "PDL": "Yesterday's low", "PWH": "Weekly high", "PWL": "Weekly low",
+          "PMH": "Monthly high", "PML": "Monthly low", "pivot_high": "Swing high", "pivot_low": "Swing low",
+          "equal_high": "{n} highs", "equal_low": "{n} lows"}
+
+_PX = r"\$[\d,]+(?:\.\d+)?"
+_USD = r"−?\$[\d,]+(?:\.\d+)?"
+_X = r"\d+(?:\.\d+)?"
+#: THE SLOTS OF EACH ROW'S WORDS: a pattern per id (and per side when the sides differ) whose named groups are the
+#: figures; the rest of the words stays as the table writes it
+RIGHT = {
+    "I1": rf"(?P<x>{_X})× an hour's move",
+    "I2": rf"(?P<level>.+) at (?P<price>{_PX})",
+    "I3": rf"(?P<level>.+) at (?P<price>{_PX})",
+    "T1": rf"(?P<price>{_PX}), (?P<along>\d+)% along",
+    "T2": rf"(?P<price>{_PX}), (?P<along>\d+)% along",
+    "T5": rf"(?P<x>{_X})× (?:what's left|a week's move)",
+    "I7": rf"(?:Stop )?(?P<x>{_X})× (?:a usual hour|a day)",
+    "G12": rf"(?P<x>{_X})× a usual hour",
+    "G5": rf"(?P<x>{_X})× (?:a 4h move|a day's move) (?:above|below)",
+    "D3": rf"(?P<level>.+) (?P<price>{_PX})",
+    "G6": rf"Held (?:under|over) (?P<price>{_PX})",
+    "G11": rf"At (?P<price>{_PX})",
+    "Y1": rf"(?P<usd>{_USD}) today if stopped",
+    "G1": rf"(?P<x>{_X})× a day's move",
+    "UR-1": rf"(?P<usd>{_USD}) on (?P<n>\d+) trades",
+    "UR-3": rf"(?P<usd>{_USD}) on (?P<n>\d+) adds",
+    "UR-4": r"(?P<count>\d+) of (?P<limit>\d+) today",
+    "NOT-READ": r"(?P<series>.+)",
+}
+LEFT = {"Y1": r"(?P<nth>\d+(?:st|nd|rd|th)) order today"}
+#: G1'S PROOF IN S1 IS ITS MARKET FIGURE (PO-REQ-83): the table's « S1: … » part of its right words
+G1_S1 = re.compile(r"S1: (?P<s1>[^;]+);")
+
+
+class CatalogueError(ValueError):
+    """The table does not give what this version needs, or a slot does not give its words back."""
+
+
+def _cells(line: str) -> list:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def table(text: str) -> list:
+    """The « Catalogue » table's rows, `{family, id, horizon, long_left, long_right, short_left, short_right, colour,
+    order}`, in the table's order (`order` from 1)."""
+    lines = text.splitlines()
+    try:
+        start = next(i for i, x in enumerate(lines) if x.strip() == "## Catalogue")
+    except StopIteration:
+        raise CatalogueError("no « ## Catalogue » section") from None
+    rows, head = [], None
+    for x in lines[start + 1:]:
+        if x.startswith("## "):
+            break
+        if not x.startswith("|"):
+            continue
+        cells = _cells(x)
+        if head is None:
+            head = cells
+            continue
+        if set("".join(cells)) <= set("-: "):
+            continue
+        if len(cells) != len(head):
+            raise CatalogueError(f"a row of {len(cells)} cells under a head of {len(head)}: {x[:60]}")
+        got = dict(zip(head, cells))
+        rows.append({"family": got["Family"], "id": got["Id"], "horizon": got["Horizon"],
+                     "long_left": got["Long left"], "long_right": got["Long right"],
+                     "short_left": got["Short left"], "short_right": got["Short right"],
+                     "colour": got["Colour"], "order": len(rows) + 1})
+    if not rows:
+        raise CatalogueError("the « Catalogue » table has no row")
+    return rows
+
+
+def slotted(words: str, pattern: "str | None") -> tuple:
+    """`(template, example)`: the words with each named group of `pattern` as `{name}`, and the figures it held."""
+    if pattern is None or words == "":
+        return words, {}
+    m = re.fullmatch(pattern, words)
+    if m is None:
+        raise CatalogueError(f"« {words} » does not read as {pattern}")
+    out, last = [], 0
+    spans = sorted((m.span(g), g) for g in m.groupdict() if m.group(g) is not None)
+    for (a, b), g in spans:
+        out.append(words[last:a].replace("{", "{{").replace("}", "}}"))
+        out.append("{" + g + "}")
+        last = b
+    out.append(words[last:].replace("{", "{{").replace("}", "}}"))
+    template = "".join(out)
+    example = {g: m.group(g) for g in m.groupdict() if m.group(g) is not None}
+    if template.format(**example) != words:
+        raise CatalogueError(f"« {words} » not given back by its slots")
+    return template, example
+
+
+def _horizons(cell: str) -> list:
+    if cell == "both":
+        return ["intraday", "swing"]
+    if cell in ("intraday", "swing"):
+        return [cell]
+    raise CatalogueError(f"not a horizon of the table: {cell!r}")
+
+
+def _right_words(r: dict, side: str) -> str:
+    words = r[f"{side}_right"]
+    if r["id"] == "G1":
+        m = G1_S1.search(words)
+        if m is None:
+            raise CatalogueError("G1's right words hold no « S1: … » part")
+        return m.group("s1").strip()
+    return words
+
+
+def build(text: str, *, source_commit: "str | None" = None) -> dict:
+    """THE PACKAGED VERSION from the table's text: the rows of S1's facts and the status rows, each with its words."""
+    found = table(text)
+    known = {r["id"] for r in found}
+    missing = [i for i in S1 + STATUS if i not in known]
+    if missing:
+        raise CatalogueError(f"ids of S1 missing from the table: {missing}")
+    rows = []
+    for r in found:
+        if r["id"] not in S1 + STATUS:
+            continue
+        if r["family"] not in FAMILIES + ("Checks",):
+            raise CatalogueError(f"{r['id']}: not a family of the PRD: {r['family']!r}")
+        if r["colour"] not in ("red", "amber", "white", "trace"):
+            raise CatalogueError(f"{r['id']}: not a colour of the PRD: {r['colour']!r}")
+        row = {"id": r["id"], "family": r["family"], "horizons": _horizons(r["horizon"]), "colour": r["colour"],
+               "trace_only": r["colour"] == "trace", "order": r["order"],
+               "left": {}, "right": {}, "example": {}, "text": {}}
+        if r["id"] == "I2":
+            #: I2'S TWO BANDS (the table's trigger): red within 0.25 ATR 1h of its pool, amber beyond
+            row["bands"] = ["red", "amber"]
+        for side in ("long", "short"):
+            left_words, right_words = r[f"{side}_left"], _right_words(r, side)
+            lt, lx = slotted(left_words, LEFT.get(r["id"]))
+            rt, rx = slotted(right_words, RIGHT.get(r["id"]))
+            row["left"][side], row["right"][side] = lt, rt
+            row["example"][side] = {**lx, **rx}
+            row["text"][side] = {"left": left_words, "right": right_words}
+        rows.append(row)
+    #: T2'S LEFT WORDS BY ITS OBSTACLE (the table's T2 trigger): « High/Low before target » for a level (T1's words),
+    #: « Busy prices » for a volume node (T2 intraday's), « Average » for an average (T2 swing's)
+    by = {(x["id"], h): x for x in rows for h in x["horizons"]}
+    for x in rows:
+        if x["id"] == "T2":
+            h = x["horizons"][0]
+            x["left_by"] = {"level": dict(by[("T1", h)]["left"]), "node": dict(by[("T2", "intraday")]["left"]),
+                            "average": dict(by[("T2", "swing")]["left"])}
+    return {"version": VERSION, "source": {"file": str(SOURCE), "commit": source_commit},
+            "families": list(FAMILIES), "combined": COMBINED, "repeats": REPEATS, "levels": LEVELS,
+            "max_chars": 40, "rows": rows}
+
+
+def _commit(path: Path) -> "str | None":
+    try:
+        return subprocess.run(["git", "-C", str(path.parent), "log", "-1", "--format=%H", "--", path.name],
+                              capture_output=True, text=True, check=True).stdout.strip() or None
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--catalogue", type=Path, default=REVIEWS / SOURCE)
+    p.add_argument("--check", action="store_true", help="fail when the packaged version differs from the table")
+    a = p.parse_args(argv)
+    doc = build(a.catalogue.read_text(encoding="utf-8"), source_commit=_commit(a.catalogue))
+    out = OUT / f"{VERSION}.json"
+    text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
+    if a.check:
+        kept = json.loads(out.read_text(encoding="utf-8"))
+        same = {k: v for k, v in kept.items() if k != "source"} == {k: v for k, v in doc.items() if k != "source"}
+        print("equal" if same else f"{out.name} differs from {a.catalogue}")
+        return 0 if same else 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(f"{out.relative_to(ROOT)}: {len(doc['rows'])} rows")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

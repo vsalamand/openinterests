@@ -1,0 +1,720 @@
+"""THE FACTS OF AN ORDER (epic-pre-order-review, technical design 2.0.0, S1.3; contract `fact`): one pure function per
+catalogue id, registered by id, each reading the order as typed against the market map of its last close (S1.2), the
+account's inputs (`preorder.account`) and the horizon read (`market.horizon`). A function returns whether the fact
+applies to this order (`applicable`), whether its inputs were read (`read`, the series not read in `unread`), whether it
+fired, its colour, the figures its row's slots show (`figures`, as written) and every value its trigger compared
+(`values`, for the record and the loop).
+
+Pure: no clock, no file, no network, no order path; it never refuses and never confirms (PO-INV-1, INV-8). Every
+threshold is `preorder.rules`' or a tile's imported there (AD-63); every window is the horizon's (`horizon.WINDOWS`);
+the levels are the map's, a level firing in one fact never fires in a later one (PO-REQ-15, AD-65). The words are the
+catalogue's, filled (`catalogue.words`)."""
+from __future__ import annotations
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from openinterests.account import profiles
+from openinterests.execution import margin
+from openinterests.market import horizon as hz
+from openinterests.market import readings
+from openinterests.market.chart import price_decimals
+from openinterests.preorder import rules
+from openinterests.spotting import detect
+
+D = Decimal
+H = 3_600_000
+LONG, SHORT = "long", "short"
+#: THE MAP'S SERIES BY THE NAME THE « NOT READ » ROW SAYS (`preorder.map`), and the account's (`preorder.account`)
+CANDLES, CANDLES_4H, DAILY, FUNDING, LEVELS, BTC = "Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC"
+FILLS, HISTORY, POSITIONS = "Fills", "History", "Positions"
+READ = "read"
+#: THE KEY LEVELS, by period (`detect.PERIOD_OF`); the candle series each ATR or pivot unit is read from
+KEY = tuple(detect.PERIOD_OF)
+SERIES_OF = {"1h": CANDLES, "4h": CANDLES_4H, "1d": DAILY, "1w": DAILY}
+#: THE HISTORY'S SCALE WORD FOR A TREND UNIT (`profiles.trend_names`)
+SCALE = {"4h": "4h", "1d": "1D"}
+#: THE ORDER'S WORST FILL (PO-REQ-17's rule, kept for the record by PO-REQ-58): a Market at its cap, a Limit at its price
+#: (`orders.manual.MARKET_CAP`'s 1 %), the stop at its price; the taker fee on both legs (`orders.fees.BASE_TAKER`)
+MARKET_CAP = D("0.01")
+TAKER = D("0.00045")
+
+
+def _d(x) -> "D | None":
+    return None if x is None or x == "" else D(str(x))
+
+
+def _s(x) -> "str | None":
+    return None if x is None else str(x)
+
+
+# -- the figures as the rows write them ---------------------------------------------------------------------------------
+
+def price_text(x) -> str:
+    """A price as Hyperliquid quotes it (`chart.price_decimals`): « $656.60 »."""
+    x = D(str(x))
+    q = D(1).scaleb(-price_decimals(x))
+    return f"${x.quantize(q, rounding=ROUND_HALF_UP):,}"
+
+
+def money_text(x, *, cents: bool = True) -> str:
+    """Dollars with the minus spelled: « −$13.95 », « −$84 »."""
+    q = D(str(x)).quantize(D("0.01") if cents else D("1"), ROUND_HALF_UP)
+    return ("−" if q < 0 else "") + f"${abs(q):,}"
+
+
+def ratio_text(x) -> str:
+    """A multiple at one decimal, a whole one without it: « 0.5 », « 1.4 », « 4 »."""
+    q = D(str(x)).quantize(D("0.1"), ROUND_HALF_UP)
+    return str(q.to_integral_value()) if q == q.to_integral_value() else str(q)
+
+
+def share_text(x) -> str:
+    """A share of the path in whole percent: « 40 »."""
+    return str((D(str(x)) * 100).quantize(D("1"), ROUND_HALF_UP))
+
+
+def ordinal(n: int) -> str:
+    """« 1st », « 2nd », « 3rd », « 4th », « 11th »."""
+    if 10 <= n % 100 <= 20:
+        return f"{n}th"
+    return f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+# -- the order's one R and its worst fill --------------------------------------------------------------------------------
+
+def one_r(order: dict) -> "D | None":
+    """THE ORDER'S 1R (PO-REQ-20, HR-REQ-16): size × |entry − stop|; None without a stop or a size."""
+    entry, stop, size = _d(order.get("entry")), _d(order.get("stop")), _d(order.get("size"))
+    if entry is None or stop is None or size is None:
+        return None
+    return size * abs(entry - stop)
+
+
+def worst_fill(order: dict) -> "dict | None":
+    """THE LOSS AT THE WORST FILL (PO-REQ-58): `{usd, r}` — the entry at its bound, the stop at its price, the taker fee
+    on both legs; None without a stop or a size."""
+    entry, stop, size = _d(order.get("entry")), _d(order.get("stop")), _d(order.get("size"))
+    if entry is None or stop is None or size is None:
+        return None
+    long = order["side"] == LONG
+    bound = entry * (1 + MARKET_CAP if long else 1 - MARKET_CAP) if order.get("type") == "market" else entry
+    taker = _d(order.get("taker")) or TAKER
+    usd = size * abs(bound - stop) + taker * size * (bound + stop)
+    r = one_r(order)
+    return {"usd": usd, "r": None if not r else usd / r}
+
+
+# -- the context ---------------------------------------------------------------------------------------------------------
+
+class Ctx:
+    """ONE ORDER'S READING: the order, the map, the account, the horizon, the catalogue, and the levels already taken by
+    an earlier fact (PO-REQ-15)."""
+
+    def __init__(self, order: dict, m: dict, account: "dict | None", horizon: tuple, cat):
+        self.order, self.map, self.account, self.cat = order, m, account, cat
+        self.h, self.reason = horizon
+        self.win = hz.WINDOWS[self.h]
+        self.side = order["side"]
+        if self.side not in (LONG, SHORT):
+            raise ValueError(f"not a side: {self.side!r}")
+        self.long = self.side == LONG
+        self.coin = order["coin"]
+        self.entry, self.stop, self.target = _d(order["entry"]), _d(order.get("stop")), _d(order.get("target"))
+        self.style = order.get("style") or hz.DEFAULT_STYLE
+        self.atr = {u: _d(v) for u, v in (m.get("atr") or {}).items()}
+        self.used: set = set()
+
+    def unread(self, *names) -> list:
+        """The series among `names` the map or the account did not read."""
+        inputs = dict(self.map.get("inputs") or {})
+        inputs.update(((self.account or {}).get("inputs") or {}))
+        out = []
+        for n in names:
+            st = inputs.get(n)
+            state = st.get("state") if isinstance(st, dict) else st
+            if state != READ and n not in out:
+                out.append(n)
+        return out
+
+    def stop_atr(self, unit: str) -> "D | None":
+        a = self.atr.get(unit)
+        return None if self.stop is None or not a else abs(self.entry - self.stop) / a
+
+
+def _fact(ctx: Ctx, fid: str, row: "dict | None", *, applicable: bool = True, unread=(), proof=(), fired: bool = False,
+          colour: "str | None" = None, figures: "dict | None" = None, values: "dict | None" = None, unit: str = "",
+          levels=(), left_kind: "str | None" = None) -> dict:
+    """One fact as the record keeps it. `unread`: the series it needs and did not read — it neither fires nor lets the
+    tick show; `proof`: the series only its proof needs (the history) — it fires without its proof (PO-REQ-29, 67), and
+    the « Not read » row names them alike."""
+    read = not unread
+    fired = bool(fired and applicable and read)
+    if fired and levels:
+        ctx.used.update(levels)
+    named = list(unread) + [p for p in proof if p not in unread]
+    return {"id": fid, "horizon": ctx.h, "applicable": applicable, "read": read or not applicable,
+            "fired": fired, "colour": (colour or (row or {}).get("colour")) if fired else None,
+            "figures": dict(figures or {}) if fired else {},
+            "values": {k: _s(v) if isinstance(v, D) else v for k, v in (values or {}).items()},
+            "unit": unit, "levels": list(levels) if fired else [], "unread": named if applicable else [],
+            "left_kind": left_kind if fired else None}
+
+
+def _na(ctx: Ctx, fid: str, why: str) -> dict:
+    return _fact(ctx, fid, None, applicable=False, values={"why": why})
+
+
+# -- the pools and the obstacles: the map's levels in force and its strict pivots (AD-64, AD-65) ------------------------
+
+def _spec(*parts) -> tuple:
+    """Pool names in order, once each."""
+    out = []
+    for p in parts:
+        for x in p:
+            if x not in out:
+                out.append(x)
+    return tuple(out)
+
+
+def day_pools() -> tuple:
+    return tuple(hz.WINDOWS[hz.INTRADAY]["pools"])
+
+
+def wide_pools() -> tuple:
+    """A swing's pools widened from the day's (I2 swing: « As intraday, the pools widened to … »)."""
+    return _spec(hz.WINDOWS[hz.INTRADAY]["pools"], hz.WINDOWS[hz.SWING]["pools"])
+
+
+def week_pools() -> tuple:
+    """A swing's own pools, the week's and the month's (I3 swing, D3 swing): the swing's less the day's."""
+    return tuple(p for p in hz.WINDOWS[hz.SWING]["pools"] if p not in hz.WINDOWS[hz.INTRADAY]["pools"])
+
+
+def series_of(spec) -> list:
+    """The series a pool spec reads: the levels and the 1h candles their sweep is judged on, each pivot unit's candles."""
+    out = []
+    for p in spec:
+        got = [LEVELS, CANDLES] if p in KEY else [SERIES_OF[p.split("_", 1)[1]]]
+        out += [g for g in got if g not in out]
+    return out
+
+
+def pools(ctx: Ctx, spec, high: bool) -> "tuple[list, list]":
+    """`(pools, unknown)`: the map's unswept, unreclaimed key levels of `spec` on the side `high`, its strict pivots
+    and equal highs or lows of the units `spec` names; `unknown`, the key levels whose sweep was not judged (UNKNOWN is
+    never FLAT). Each pool `{key, kind, name, price}`."""
+    out, unknown = [], []
+    for lv in ctx.map.get("levels") or ():
+        n = lv["name"]
+        if n not in spec or (n in detect.HIGHS) != high:
+            continue
+        if lv.get("swept") is None or lv.get("reclaimed") is None:
+            unknown.append({"key": n, "price": D(str(lv["price"]))})
+            continue
+        if lv["swept"] or lv["reclaimed"]:
+            continue
+        out.append({"key": n, "kind": "level", "name": ctx.cat.level_name(n), "price": D(str(lv["price"]))})
+    side = "high" if high else "low"
+    for unit in ("1h", "4h"):
+        singles, groups = f"pivots_{unit}" in spec, f"equal_{unit}" in spec
+        if not singles and not groups:
+            continue
+        ps = [p for p in (ctx.map.get("pivots") or {}).get(unit) or () if p["side"] == side]
+        at = {p["open_ms"]: p for p in ps}
+        #: EQUAL HIGHS OR LOWS, A GROUP BY THEIR LINKS (`equal_with`): one pool at the lower low (the higher high)
+        parent = {t: t for t in at}
+
+        def root(t):
+            while parent[t] != t:
+                t = parent[t]
+            return t
+        for p in ps:
+            if p.get("equal_with") in at:
+                parent[root(p["open_ms"])] = root(p["equal_with"])
+        members: dict = {}
+        for t in at:
+            members.setdefault(root(t), []).append(at[t])
+        for group in members.values():
+            if len(group) >= 2 and groups:
+                price = (max if high else min)(D(str(p["price"])) for p in group)
+                first = min(p["open_ms"] for p in group)
+                out.append({"key": f"equal_{unit}@{first}", "kind": "pivot",
+                            "name": ctx.cat.level_name(f"equal_{side}", len(group)), "price": price})
+            elif singles:
+                for p in group:
+                    out.append({"key": f"pivot_{unit}@{p['open_ms']}", "kind": "pivot",
+                                "name": ctx.cat.level_name(f"pivot_{side}"), "price": D(str(p["price"]))})
+    return [p for p in out if p["key"] not in ctx.used], [u for u in unknown if u["key"] not in ctx.used]
+
+
+def _beyond(ctx: Ctx, a, b) -> bool:
+    """`a` lies on the losing side of `b` for the order (under it for a long)."""
+    return a < b if ctx.long else a > b
+
+
+# -- Stop (I1, I2, I3) ---------------------------------------------------------------------------------------------------
+
+def i1(ctx: Ctx, fid="I1") -> dict:
+    row = ctx.cat.row(fid, ctx.h)
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    x = ctx.stop_atr("1h")
+    if x is None:
+        return _fact(ctx, fid, row, unread=[CANDLES])
+    return _fact(ctx, fid, row, fired=x < rules.I1_ATR_1H, figures={"x": ratio_text(x)},
+                 values={"stop_atr_1h": x, "stop_atr_4h": ctx.stop_atr("4h"), "stop_atr_1d": ctx.stop_atr("1d"),
+                         "atr_1h": ctx.atr.get("1h")}, unit="ATR 14 1h")
+
+
+def _stop_pool(ctx: Ctx, fid: str, spec, inside: bool) -> dict:
+    """I2 (`inside`: the stop in front of a pool, within `I2_ZONE_ATR_1H`) and I3 (the stop just past it, within
+    `I3_ATR_1H`): the pool nearest the stop, its distance in ATR 14 1h."""
+    row = ctx.cat.row(fid, ctx.h)
+    if row is None:
+        return _na(ctx, fid, f"no {ctx.h} row")
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    a = ctx.atr.get("1h")
+    unread = ctx.unread(*series_of(spec)) + ([] if a else [CANDLES])
+    if unread:
+        return _fact(ctx, fid, row, unread=sorted(set(unread), key=unread.index))
+    found, unknown = pools(ctx, spec, high=not ctx.long)
+
+    def dist(p):
+        return (ctx.stop - p if ctx.long else p - ctx.stop) / a     # > 0: the stop in front of the pool
+
+    def hit(p):
+        d = dist(p)
+        return 0 < d <= rules.I2_ZONE_ATR_1H if inside else -rules.I3_ATR_1H <= d < 0
+    near = sorted((p for p in found if hit(p["price"])), key=lambda p: abs(dist(p["price"])))
+    if not near:
+        if any(hit(u["price"]) for u in unknown):
+            return _fact(ctx, fid, row, unread=[CANDLES], values={"unknown": [u["key"] for u in unknown]})
+        return _fact(ctx, fid, row, values={"atr_1h": a, "pools": len(found)}, unit="ATR 14 1h")
+    p = near[0]
+    d = abs(dist(p["price"]))
+    colour = ("red" if d <= rules.I2_RED_ATR_1H else "amber") if inside else None
+    return _fact(ctx, fid, row, fired=True, colour=colour, figures={"level": p["name"], "price": price_text(p["price"])},
+                 values={"pool": p["price"], "pool_key": p["key"], "distance_atr_1h": d, "atr_1h": a},
+                 unit="ATR 14 1h", levels=[p["key"]])
+
+
+def i2(ctx: Ctx) -> dict:
+    return _stop_pool(ctx, "I2", day_pools() if ctx.h == hz.INTRADAY else wide_pools(), inside=True)
+
+
+def i3(ctx: Ctx) -> dict:
+    return _stop_pool(ctx, "I3", day_pools() if ctx.h == hz.INTRADAY else week_pools(), inside=False)
+
+
+# -- Target (T1, T2, T5, NO-TARGET) --------------------------------------------------------------------------------------
+
+def _path(ctx: Ctx, price) -> "D | None":
+    """The share of the way from the entry to the target at `price`; None when it is not between them."""
+    span = ctx.target - ctx.entry
+    share = (price - ctx.entry) / span
+    return share if 0 < share < 1 else None
+
+
+def t1(ctx: Ctx) -> dict:
+    """The first unswept key level of the horizon on the target's side in the first half of the path."""
+    fid, row = "T1", ctx.cat.row("T1", ctx.h)
+    if ctx.target is None:
+        return _na(ctx, fid, "no target")
+    spec = [p for p in (day_pools() if ctx.h == hz.INTRADAY else week_pools()) if p in KEY]
+    unread = ctx.unread(*series_of(spec))
+    if unread:
+        return _fact(ctx, fid, row, unread=unread)
+    found, unknown = pools(ctx, spec, high=ctx.long)
+    ahead = sorted(((s, p) for p in found if (s := _path(ctx, p["price"])) is not None and s <= rules.PATH_SHARE),
+                   key=lambda x: x[0])
+    if not ahead:
+        if any((s := _path(ctx, u["price"])) is not None and s <= rules.PATH_SHARE for u in unknown):
+            return _fact(ctx, fid, row, unread=[CANDLES])
+        return _fact(ctx, fid, row, values={"obstacles": len(found)})
+    s, p = ahead[0]
+    return _fact(ctx, fid, row, fired=True, figures={"price": price_text(p["price"]), "along": share_text(s)},
+                 values={"obstacle": p["price"], "obstacle_key": p["key"], "along": s}, unit="share of the path",
+                 levels=[p["key"]])
+
+
+def t2(ctx: Ctx) -> dict:
+    """Any other obstacle — a key level or a strict pivot of the pools, and on a swing Data's long averages — more than
+    `T2_CLEAR_ATR_1H` before the target, silent in the second half of the path."""
+    fid, row = "T2", ctx.cat.row("T2", ctx.h)
+    if ctx.target is None:
+        return _na(ctx, fid, "no target")
+    spec = day_pools() if ctx.h == hz.INTRADAY else wide_pools()
+    a = ctx.atr.get("1h")
+    unread = ctx.unread(*series_of(spec), *([DAILY] if ctx.h == hz.SWING else [])) + ([] if a else [CANDLES])
+    if unread:
+        return _fact(ctx, fid, row, unread=sorted(set(unread), key=unread.index))
+    found, _unknown = pools(ctx, spec, high=ctx.long)
+    obstacles = [dict(p, left="level") for p in found]
+    if ctx.h == hz.SWING:
+        for av in ctx.map.get("averages") or ():
+            if av["name"] in rules.T2_SWING_AVERAGES and f"avg:{av['name']}" not in ctx.used:
+                obstacles.append({"key": f"avg:{av['name']}", "kind": "average", "name": av["name"],
+                                  "price": D(str(av["price"])), "left": "average"})
+    near = []
+    for p in obstacles:
+        s = _path(ctx, p["price"])
+        if s is None or s > rules.PATH_SHARE or abs(ctx.target - p["price"]) <= rules.T2_CLEAR_ATR_1H * a:
+            continue
+        near.append((s, p))
+    if not near:
+        return _fact(ctx, fid, row, values={"obstacles": len(obstacles)})
+    s, p = min(near, key=lambda x: x[0])
+    return _fact(ctx, fid, row, fired=True, figures={"price": price_text(p["price"]), "along": share_text(s)},
+                 values={"obstacle": p["price"], "obstacle_key": p["key"], "along": s}, unit="share of the path",
+                 levels=[p["key"]], left_kind=p["left"])
+
+
+def t5(ctx: Ctx) -> dict:
+    """Intraday (recorded only): the target further than ATR 14 1D less today's range so far; swing: at one ATR 14 1W or
+    more."""
+    fid, row = "T5", ctx.cat.row("T5", ctx.h)
+    if ctx.target is None:
+        return _na(ctx, fid, "no target")
+    path = abs(ctx.target - ctx.entry)
+    if ctx.h == hz.INTRADAY:
+        a, day = ctx.atr.get("1d"), _d((ctx.map.get("day") or {}).get("range"))
+        unread = ctx.unread(DAILY, CANDLES) + ([] if a else [DAILY])
+        if unread:
+            return _fact(ctx, fid, row, unread=sorted(set(unread), key=unread.index))
+        room = a - day
+        x = path / room if room > 0 else None
+        return _fact(ctx, fid, row, fired=path > room, figures={} if x is None else {"x": ratio_text(x)},
+                     values={"path": path, "room": room, "atr_1d": a, "day_range": day}, unit="day's room left")
+    a = ctx.atr.get("1w")
+    if not a or ctx.unread(DAILY):
+        return _fact(ctx, fid, row, unread=[DAILY])
+    x = path / a
+    return _fact(ctx, fid, row, fired=x >= rules.T5_ATR_1W, figures={"x": ratio_text(x)},
+                 values={"path_atr_1w": x, "atr_1w": a}, unit="ATR 14 1W")
+
+
+def no_target(ctx: Ctx) -> dict:
+    fid = "NO-TARGET"
+    return _fact(ctx, fid, ctx.cat.row(fid, ctx.h), fired=ctx.target is None, colour="white",
+                 values={"style": ctx.style})
+
+
+# -- Volatility (I7, G12) ------------------------------------------------------------------------------------------------
+
+def i7(ctx: Ctx) -> dict:
+    fid, row = "I7", ctx.cat.row("I7", ctx.h)
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    if ctx.h == hz.INTRADAY:
+        a, usual = ctx.atr.get("1h"), _d(ctx.map.get("atr1h_median_30d"))
+        if not a or not usual or ctx.unread(CANDLES):
+            return _fact(ctx, fid, row, unread=[CANDLES])
+        x, stop = a / usual, ctx.stop_atr("1h")
+        return _fact(ctx, fid, row, fired=x >= rules.WIDE and stop < rules.I7_STOP_ATR_1H,
+                     figures={"x": ratio_text(x)},
+                     values={"atr_1h_x_usual": x, "atr_1h": a, "usual_hour": usual, "stop_atr_1h": stop},
+                     unit="ATR 14 1h against its 30-day median")
+    vx, a = _d(ctx.map.get("volatility_x_90d")), ctx.atr.get("1d")
+    if vx is None or not a or ctx.unread(DAILY):
+        return _fact(ctx, fid, row, unread=[DAILY])
+    shown, stop = readings._shown("volatility_x", vx), ctx.stop_atr("1d")
+    return _fact(ctx, fid, row, fired=shown >= rules.WIDE and stop < rules.I7_STOP_ATR_1D,
+                 figures={"x": ratio_text(stop)},
+                 values={"volatility_x_90d": vx, "shown": shown, "stop_atr_1d": stop, "atr_1d": a},
+                 unit="Volatility tile, 90 days")
+
+
+def g12(ctx: Ctx) -> dict:
+    """Swing only: the Volatility tile compressed, the stop at one hour's move or more but under a usual hour's."""
+    fid, row = "G12", ctx.cat.row("G12", ctx.h)
+    if row is None:
+        return _na(ctx, fid, f"no {ctx.h} row")
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    vx, a, usual = _d(ctx.map.get("volatility_x_90d")), ctx.atr.get("1h"), _d(ctx.map.get("atr1h_median_30d"))
+    unread = ([DAILY] if vx is None or ctx.unread(DAILY) else []) + \
+        ([CANDLES] if not a or not usual or ctx.unread(CANDLES) else [])
+    if unread:
+        return _fact(ctx, fid, row, unread=unread)
+    dist = abs(ctx.entry - ctx.stop)
+    shown = readings._shown("volatility_x", vx)
+    fired = shown <= rules.CALM and dist >= rules.G12_FROM_ATR_1H * a and dist < usual
+    return _fact(ctx, fid, row, fired=fired, figures={"x": ratio_text(dist / usual)},
+                 values={"volatility_x_90d": vx, "shown": shown, "stop_atr_1h": dist / a, "stop_usual_hours": dist / usual,
+                         "usual_hour": usual}, unit="a usual hour (ATR 14 1h, 30-day median)")
+
+
+# -- Trend (D7, G10, G5) -------------------------------------------------------------------------------------------------
+
+def _against_strong(ctx: Ctx, fid: str, state: "dict | None", series: str) -> dict:
+    row = ctx.cat.row(fid, ctx.h)
+    unit = ctx.win["trend_unit"]
+    st = (state or {}).get(unit) or {}
+    name, adx = st.get(ctx.side), _d(st.get("adx"))
+    if name is None or adx is None or ctx.unread(series):
+        return _fact(ctx, fid, row, unread=[series])
+    names = profiles.trend_names(SCALE[unit])
+    against = name in (names[2], names[4])
+    shown = readings._shown("adx", adx)
+    return _fact(ctx, fid, row, fired=against and shown >= rules.STRONG_ADX,
+                 values={"state": st.get("name"), "name": name, "adx": adx, "adx_shown": shown, "unit": unit},
+                 unit=f"trend {unit}")
+
+
+def d7(ctx: Ctx) -> dict:
+    return _against_strong(ctx, "D7", ctx.map.get("state"), SERIES_OF[ctx.win["trend_unit"]])
+
+
+def g10(ctx: Ctx) -> dict:
+    """BTC's state against the side, for a crypto market other than BTC (a market of Hyperliquid's main dex)."""
+    if ctx.coin == "BTC" or ":" in ctx.coin:
+        return _na(ctx, "G10", "BTC itself, or not a crypto market")
+    if ctx.map.get("btc_state") is None:
+        return _fact(ctx, "G10", ctx.cat.row("G10", ctx.h), unread=[BTC])
+    return _against_strong(ctx, "G10", ctx.map.get("btc_state"), BTC)
+
+
+def g5(ctx: Ctx) -> dict:
+    """The close beyond the EMA 20 by the tiles' stretch on the side of the order, in a market with no trend."""
+    fid, row = "G5", ctx.cat.row("G5", ctx.h)
+    unit = ctx.win["no_trend_unit"]
+    st = (ctx.map.get("state") or {}).get(unit) or {}
+    stretch, adx = _d(st.get("stretch_atr")), _d(st.get("adx"))
+    if stretch is None or adx is None or ctx.unread(SERIES_OF[unit]):
+        return _fact(ctx, fid, row, unread=[SERIES_OF[unit]])
+    signed = stretch if ctx.long else -stretch
+    shown = readings._shown("adx", adx)
+    return _fact(ctx, fid, row, fired=signed >= rules.STRETCH and shown < rules.NO_TREND_ADX,
+                 figures={"x": ratio_text(abs(stretch))},
+                 values={"stretch_atr": stretch, "adx": adx, "adx_shown": shown, "unit": unit}, unit=f"ATR 14 {unit}")
+
+
+# -- Levels (D3, G6) -----------------------------------------------------------------------------------------------------
+
+def d3(ctx: Ctx) -> dict:
+    """An untested high just above a long's entry (a low below a short's), within one ATR of the horizon's unit ahead."""
+    fid, row = "D3", ctx.cat.row("D3", ctx.h)
+    spec = day_pools() if ctx.h == hz.INTRADAY else week_pools()
+    unit = ctx.win["ahead"]
+    a = ctx.atr.get(unit)
+    unread = ctx.unread(*series_of(spec)) + ([] if a else [SERIES_OF[unit]])
+    if unread:
+        return _fact(ctx, fid, row, unread=sorted(set(unread), key=unread.index))
+    found, unknown = pools(ctx, spec, high=ctx.long)
+
+    def gap(p):
+        return (p - ctx.entry) if ctx.long else (ctx.entry - p)
+    near = sorted((p for p in found if 0 < gap(p["price"]) <= rules.D3_ATR * a), key=lambda p: gap(p["price"]))
+    if not near:
+        if any(0 < gap(u["price"]) <= rules.D3_ATR * a for u in unknown):
+            return _fact(ctx, fid, row, unread=[CANDLES])
+        return _fact(ctx, fid, row, values={"atr": a, "unit": unit})
+    p = near[0]
+    return _fact(ctx, fid, row, fired=True, figures={"level": p["name"], "price": price_text(p["price"])},
+                 values={"level": p["price"], "level_key": p["key"], "gap_atr": gap(p["price"]) / a, "unit": unit},
+                 unit=f"ATR 14 {unit}", levels=[p["key"]])
+
+
+def g6(ctx: Ctx) -> dict:
+    """A key low broken and held in the last hours with a long's entry under it, within one ATR of the horizon's unit
+    ahead, not reclaimed since (a key high and a short in mirror)."""
+    fid, row = "G6", ctx.cat.row("G6", ctx.h)
+    unit = ctx.win["ahead"]
+    a = ctx.atr.get(unit)
+    unread = ctx.unread(LEVELS) + ([] if a else [SERIES_OF[unit]])
+    if unread:
+        return _fact(ctx, fid, row, unread=unread)
+    close = int(ctx.map["close_ms"])
+    since = close - rules.G6_HOURS[ctx.h] * H
+    events = ctx.map.get("events") or ()
+    found = []
+    for e in events:
+        name = e["level"]
+        if e["kind"] != detect.BREAK_HOLD or not since < int(e["close_ms"]) <= close or name in ctx.used:
+            continue
+        if (name in detect.HIGHS) == ctx.long:
+            continue
+        price = D(str(e["price"]))
+        gap = (price - ctx.entry) if ctx.long else (ctx.entry - price)
+        if not 0 < gap <= rules.G6_ATR * a:
+            continue
+        if any(x["kind"] == detect.RECLAIM and x["level"] == name and int(x["close_ms"]) > int(e["close_ms"])
+               for x in events):
+            continue
+        found.append((int(e["close_ms"]), name, price, gap))
+    if not found:
+        return _fact(ctx, fid, row, values={"events": len(events)})
+    t, name, price, gap = max(found)
+    return _fact(ctx, fid, row, fired=True, figures={"price": price_text(price)},
+                 values={"level": price, "level_key": name, "broken_close_ms": t, "gap_atr": gap / a, "unit": unit},
+                 unit=f"ATR 14 {unit}", levels=[name])
+
+
+# -- Liquidations and rules on the order's own liquidation (G11, UR-2) ---------------------------------------------------
+
+def _liquidation(ctx: Ctx) -> "D | None":
+    lev, top = ctx.order.get("leverage"), ctx.order.get("max_leverage")
+    if lev in (None, "") or top in (None, ""):
+        return None
+    return margin.liquidation(ctx.entry, int(lev), int(top), short=not ctx.long)
+
+
+def g11(ctx: Ctx) -> dict:
+    fid, row = "G11", ctx.cat.row("G11", ctx.h)
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    liq = _liquidation(ctx)
+    if liq is None:
+        return _na(ctx, fid, "no leverage")
+    a = ctx.atr.get("1h")
+    if not a or ctx.unread(CANDLES):
+        return _fact(ctx, fid, row, unread=[CANDLES])
+    if not _beyond(ctx, liq, ctx.stop):
+        #: BEFORE THE STOP: THE TICKET'S SERVED REFUSAL stands as it is; no row (PO-REQ-25)
+        return _fact(ctx, fid, row, values={"liquidation": liq, "refused": True})
+    gap = abs(ctx.stop - liq)
+    return _fact(ctx, fid, row, fired=gap <= rules.G11_ATR_1H * a, figures={"price": price_text(liq)},
+                 values={"liquidation": liq, "gap_atr_1h": gap / a}, unit="ATR 14 1h")
+
+
+def ur2(ctx: Ctx) -> dict:
+    """Funding at the rate in force, paid by the order's side over the horizon's hours, moves the liquidation toward the
+    entry by that amount: past the stop, red (AD-71)."""
+    fid, row = "UR-2", ctx.cat.row("UR-2", ctx.h)
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    liq = _liquidation(ctx)
+    if liq is None:
+        return _na(ctx, fid, "no leverage")
+    rate = _d((ctx.map.get("funding_in_force") or {}).get("rate"))
+    if rate is None or ctx.unread(FUNDING):
+        return _fact(ctx, fid, row, unread=[FUNDING])
+    hours = int(ctx.win["funding_to_liq_h"])
+    if not _beyond(ctx, liq, ctx.stop):
+        return _fact(ctx, fid, row, values={"liquidation": liq, "refused": True})
+    pays = rate > 0 if ctx.long else rate < 0
+    paid = abs(rate) * hours * ctx.entry if pays else D(0)
+    moved = liq + paid if ctx.long else liq - paid
+    return _fact(ctx, fid, row, fired=not _beyond(ctx, moved, ctx.stop),
+                 values={"liquidation": liq, "rate": rate, "hours": hours, "paid_per_unit": paid, "moved": moved},
+                 unit="price")
+
+
+# -- Your day, your habits, the rules (Y1, G1, UR-1, UR-3, UR-4) ---------------------------------------------------------
+
+def y1(ctx: Ctx) -> dict:
+    fid, row = "Y1", ctx.cat.row("Y1", ctx.h)
+    acc = ctx.account
+    if acc is None or ctx.unread(FILLS) or acc.get("entries_today") is None:
+        return _fact(ctx, fid, row, unread=[FILLS])
+    before = int(acc["entries_today"])
+    figures, values, proof = {"nth": ordinal(before + 1)}, {"entries_today": before}, []
+    net = _d(acc.get("closed_today_net"))
+    worst = worst_fill(ctx.order)
+    if net is None:
+        proof = [HISTORY]
+    elif worst is not None:
+        day = net - worst["usd"]
+        figures["usd"] = money_text(day)
+        values.update(closed_today_net=net, worst_fill_usd=worst["usd"], day_if_stopped=day)
+    return _fact(ctx, fid, row, fired=before >= 1, figures=figures, values=values, unit="entries since 00:00 UTC",
+                 proof=proof)
+
+
+def g1(ctx: Ctx) -> dict:
+    """A target under one usual day's move on a Swing Profile: its market proof, the target in ATR 14 1D (PO-REQ-83)."""
+    fid, row = "G1", ctx.cat.row("G1", hz.SWING)
+    if ctx.target is None:
+        return _na(ctx, fid, "no target")
+    if ctx.style != hz.SWING:
+        return _na(ctx, fid, "the Profile reads intraday")
+    a = ctx.atr.get("1d")
+    if not a or ctx.reason not in (hz.TARGET_FAR, hz.TARGET_NEAR):
+        return _fact(ctx, fid, row, unread=[DAILY])
+    x = abs(ctx.target - ctx.entry) / a
+    return _fact(ctx, fid, row, fired=ctx.reason == hz.TARGET_NEAR, figures={"x": ratio_text(x)},
+                 values={"target_atr_1d": x, "atr_1d": a, "reason": ctx.reason}, unit="ATR 14 1D")
+
+
+def _record(ctx: Ctx) -> "dict | None":
+    acc = ctx.account or {}
+    return acc.get("record") if not ctx.unread(HISTORY) else None
+
+
+def ur1(ctx: Ctx) -> dict:
+    """No stop; its proof, the history's trades without a stop: their net and count (PO-REQ-28, 29)."""
+    fid, row = "UR-1", ctx.cat.row("UR-1", ctx.h)
+    if ctx.stop is not None:
+        return _fact(ctx, fid, row)
+    rec = _record(ctx)
+    if rec is None:
+        return _fact(ctx, fid, row, fired=True, proof=[HISTORY])
+    from openinterests.account.insights import WITHOUT_STOP
+    mine = [t for t in rec.get("trades") or () if t.get("stop") == WITHOUT_STOP]
+    if not mine:
+        return _fact(ctx, fid, row, fired=True, values={"trades": 0})
+    net = sum((D(str(t["net"])) for t in mine), D(0))
+    return _fact(ctx, fid, row, fired=True, figures={"usd": money_text(net, cents=False), "n": str(len(mine))},
+                 values={"trades": len(mine), "net": net})
+
+
+#: UR-3'S PROOF: the history's one-dimension profile « Added to losers » (`profiles.DIMENSIONS`)
+ADDED = [["added", profiles.VOCABULARY["added"][0]]]
+
+
+def ur3(ctx: Ctx) -> dict:
+    fid, row = "UR-3", ctx.cat.row("UR-3", ctx.h)
+    acc = ctx.account
+    if acc is None or ctx.unread(POSITIONS):
+        return _fact(ctx, fid, row, unread=[POSITIONS])
+    pos = acc.get("position")
+    if not pos or pos.get("side") != ctx.side or _d(pos.get("unrealized")) is None \
+            or _d(pos["unrealized"]) >= 0:
+        return _fact(ctx, fid, row, values={"position": None if not pos else pos.get("side")})
+    rec = _record(ctx)
+    values = {"unrealized": _d(pos["unrealized"])}
+    if rec is None:
+        return _fact(ctx, fid, row, fired=True, proof=[HISTORY], values=values)
+    listed = ((rec.get("profiles") or {}).get("costs") or []) + ((rec.get("profiles") or {}).get("pays") or [])
+    got = next((p for p in listed if p.get("key") == ADDED), None)
+    if got is None:
+        return _fact(ctx, fid, row, fired=True, values=values)
+    return _fact(ctx, fid, row, fired=True, figures={"usd": money_text(got["dollars"], cents=False),
+                                                     "n": str(got["n"])},
+                 values={**values, "profile_trades": got["n"], "profile_net": got["dollars"]})
+
+
+def ur4(ctx: Ctx) -> dict:
+    """The Profile's trades-per-day limit passed by this entry: Risk's count, from the ledger's one function."""
+    fid, row = "UR-4", ctx.cat.row("UR-4", ctx.h)
+    acc = ctx.account
+    if acc is None or ctx.unread(FILLS) or acc.get("trades_opened_today") is None:
+        return _fact(ctx, fid, row, unread=[FILLS])
+    limit = (acc.get("limits") or {}).get("trades_per_day")
+    if limit is None:
+        return _na(ctx, fid, "no trades-per-day limit set")
+    count = int(acc["trades_opened_today"]) + (1 if not acc.get("position") else 0)
+    return _fact(ctx, fid, row, fired=count > int(limit), figures={"count": str(count), "limit": str(limit)},
+                 values={"count": count, "limit": int(limit)}, unit="trades opened since 00:00 UTC")
+
+
+#: ONE FUNCTION PER CATALOGUE ID (contract `fact`); `evaluate` runs them in the catalogue's order, so a level firing in
+#: an earlier family is never fired again by a later one (PO-REQ-15)
+FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET": no_target, "I7": i7, "G12": g12,
+         "D7": d7, "G10": g10, "G5": g5, "D3": d3, "G6": g6, "G11": g11, "Y1": y1, "G1": g1, "UR-1": ur1,
+         "UR-2": ur2, "UR-3": ur3, "UR-4": ur4}
+
+
+def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catalogue) -> list:
+    """EVERY FACT OF THE CATALOGUE VERSION ON THIS ORDER (contract `fact`), fired or not, in the catalogue's order.
+    `order`: `{coin, side: long|short, type: market|limit, entry, stop?, target?, size?, leverage?, max_leverage?,
+    taker?, style?}`; `m`: the market map (S1.2); `account`: `preorder.account`'s inputs, or None (not read);
+    `horizon`: `market.horizon.read`'s `(value, reason)`."""
+    ctx = Ctx(order, m, account, horizon, catalogue)
+    out = []
+    for fid in catalogue.ids:
+        fn = FACTS.get(fid)
+        if fn is not None:
+            out.append(fn(ctx))
+    return out

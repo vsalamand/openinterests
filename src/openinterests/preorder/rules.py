@@ -1,15 +1,65 @@
-"""THE REVIEW'S OWN THRESHOLDS (technical design AD-63, contract `rules.own`): only what no Market data tile judges. Every
-tile notion is imported from `market/readings.py`, never copied here.
+"""THE REVIEW'S OWN THRESHOLDS (technical design AD-63, contract `rules.own`): only what no Market data tile judges, each
+named by the catalogue id that reads it (`97-pre-order-review/CATALOGUE.md`, its « Catalogue » table and §2). Every
+tile notion is imported from `market/readings.py`, never copied here: the strong trend's floor of the tiles
+(`TREND_ADX`), the stretch (`STRETCH_ATR`), the Volatility tile's expanding and compressed figures (`EXPANDING`,
+`COMPRESSED`) and Data's averages (`LEVELS`). Every window (the pools, the unit of « ahead », the trend's unit, the
+funding's hours) is the horizon's (`market/horizon.WINDOWS`), never held here.
 
-The map's (S1.2): the swing pivots and the equal highs and lows (AD-64), the rule of the validated mock-ups
-(`97-pre-order-review/scripts/world.py`)."""
+The loop (S3) moves only the values below, within bounds, never one imported (PO-REQ-93)."""
 from __future__ import annotations
 
 from decimal import Decimal
 
+from openinterests.market import readings
+
+# -- imported, never copied (AD-63, PO-REQ-105) -------------------------------------------------------------------------
+#: G5'S « NO TREND » AND ITS STRETCH: the tiles' own rule (ADX 14 under the trend's floor; close beyond the EMA 20 by
+#: two ATR 14)
+NO_TREND_ADX = readings.TREND_ADX
+STRETCH = Decimal(str(readings.STRETCH_ATR))
+#: I7 AND G12: the Volatility tile's figure, expanding and compressed (and I7 intraday's 1h ATR against its median)
+WIDE = Decimal(str(readings.EXPANDING))
+CALM = Decimal(str(readings.COMPRESSED))
+
+# -- the map's (S1.2): the swing pivots and the equal highs and lows (AD-64) --------------------------------------------
 #: A STRICT PIVOT: its high (low) strictly above (under) those of the two closed candles on each side
 PIVOT_STRENGTH = 2
 #: THE CLOSED CANDLES OF ITS UNIT A PIVOT IS LOOKED FOR IN (1h; 4h for swing pools)
 PIVOT_BACK = 72
 #: EQUAL HIGHS OR LOWS: two strict pivots of one kind within this many ATR 14 1h of each other
 EQUAL_ATR_1H = Decimal("0.1")
+
+# -- the facts' own (S1.3), by catalogue id ------------------------------------------------------------------------------
+#: I1: THE STOP CLOSER THAN THIS MANY ATR 14 1H to the entry, in both readings
+I1_ATR_1H = Decimal("1")
+#: I2: THE STOP BETWEEN A POOL AND THIS MANY ATR 14 1H in front of it; red within `I2_RED_ATR_1H`, amber beyond (the
+#: red band is fixed: the loop never moves it, PO-REQ-92)
+I2_ZONE_ATR_1H = Decimal("1")
+I2_RED_ATR_1H = Decimal("0.25")
+#: I3: THE STOP BETWEEN A POOL AND THIS MANY ATR 14 1H beyond it
+I3_ATR_1H = Decimal("0.5")
+#: I7 INTRADAY: the stop under this many ATR 14 1h now (Mary, round 28); SWING: under this many ATR 14 1D now
+I7_STOP_ATR_1H = Decimal("1.5")
+I7_STOP_ATR_1D = Decimal("1")
+#: G12: THE STOP AT `G12_FROM_ATR_1H` ATR 14 1H NOW OR MORE (the case I1 lets through) but under one usual hour
+G12_FROM_ATR_1H = Decimal("1")
+#: T1, T2: AN OBSTACLE COUNTS IN THE FIRST PART OF THE PATH, at most this share of it from the entry (T2 is silent in
+#: the second half, Mary, round 28)
+PATH_SHARE = Decimal("0.5")
+#: T2: AN OBSTACLE MORE THAN THIS MANY ATR 14 1H BEFORE THE TARGET
+T2_CLEAR_ATR_1H = Decimal("0.25")
+#: T2 SWING: the averages swing traders watch, by Data's names (`readings.LEVELS`)
+T2_SWING_AVERAGES = tuple(n for n in readings.LEVELS if n.startswith(("EMA 50 ", "SMA 200 ", "VWAP 7D", "VWAP 30D")))
+#: T5 SWING: THE TARGET AT THIS MANY ATR 14 1W OR MORE from the entry
+T5_ATR_1W = Decimal("1")
+#: D7, G10: A STRONG TREND, the history's trend name against the side with ADX 14 at this or more (Mary, round 28; the
+#: tiles' floor `TREND_ADX` says a trend, not a strong one)
+STRONG_ADX = Decimal("25")
+#: D3: AN UNTESTED HIGH (LOW) WITHIN THIS MANY ATR OF THE HORIZON'S « ahead » UNIT from the entry
+D3_ATR = Decimal("1")
+#: G6: A KEY LEVEL BROKEN AND HELD IN THE LAST HOURS (4 intraday, 24 swing), the entry within this many ATR of the
+#: horizon's « ahead » unit on its far side
+G6_HOURS = {"intraday": 4, "swing": 24}
+G6_ATR = Decimal("1")
+#: G11: THE ORDER'S LIQUIDATION WITHIN THIS MANY ATR 14 1H BEYOND THE STOP
+G11_ATR_1H = Decimal("0.5")
