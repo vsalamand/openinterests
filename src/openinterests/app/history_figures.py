@@ -206,6 +206,55 @@ def rebuild(fills, funding=None) -> list:
 
 
 HOUR_MS, DAY_HOURS = 3_600_000, 24
+DAY_MS = DAY_HOURS * HOUR_MS
+
+
+# -- the day's counts (coach spine AD-53; technical design of the pre-order review, AD-66) -----------------------------
+#: ONE COUNT, ONE DAY: « entries today » and « trades opened today », on the UTC day, the two functions Risk's card, the
+#: review's day line and its rules, and the circuit breaker count with
+
+
+def is_perp(fill: dict) -> bool:
+    """A PERP FILL, BY ITS COIN (Hyperliquid's naming): a spot pair is « @<index> » or « BASE/QUOTE », any other coin a
+    perp — an auto-deleveraging or a settlement fill counted too, whatever its direction says (adversarial review of
+    spotting's S3, finding 5); an outcome market's « #<n> » is no perp either, its size held by no perp dex's positions
+    (delta review of spotting's S3, finding 1)."""
+    coin = str(fill.get("coin") or "")
+    return bool(coin) and not coin.startswith(("@", "#")) and "/" not in coin
+
+
+def _today(fills, day_ms: int) -> list:
+    start = int(day_ms) // DAY_MS * DAY_MS
+    return [x for x in fills or () if is_perp(x) and start <= int(x["time"]) < start + DAY_MS]
+
+
+def _moves(x) -> "tuple[Decimal, Decimal]":
+    start = D(str(x.get("startPosition") or 0))
+    return start, start + _signed(x)
+
+
+def trades_opened_today(fills, day_ms: int) -> int:
+    """TRADES OPENED TODAY (spotting's SP-REQ-40, Risk's « Trades per day »): the perp fills of the UTC day of `day_ms`
+    that open a position from zero, or carry it through zero."""
+    n = 0
+    for x in _today(fills, day_ms):
+        start, end = _moves(x)
+        if (start == 0 and end != 0) or (start != 0 and end != 0 and (start > 0) != (end > 0)):
+            n += 1
+    return n
+
+
+def entries_today(fills, coin: str, day_ms: int) -> int:
+    """ENTRIES TODAY ON `coin`: the orders whose perp fills of the UTC day of `day_ms` open a position, grow it (adds
+    included) or carry it through zero — one per order (`oid`), however many fills it took."""
+    orders = set()
+    for x in _today(fills, day_ms):
+        if x["coin"] != coin:
+            continue
+        start, end = _moves(x)
+        if end != 0 and (start == 0 or (start > 0) != (end > 0) or abs(end) > abs(start)):
+            orders.add(x.get("oid", x.get("tid")))
+    return len(orders)
 
 
 def _day_shares(fills, trades, daily) -> dict:

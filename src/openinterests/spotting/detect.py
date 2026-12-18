@@ -16,6 +16,7 @@ import hashlib
 from decimal import Decimal
 
 from openinterests.ideas.strategies import levels as lv
+from openinterests.market import readings
 
 H = 3_600_000
 DAY = 24 * H
@@ -171,13 +172,16 @@ def alive(event: dict, closes_after: list, means_after: list, now_ms: int) -> bo
     return True
 
 
-def agrees(event: dict, spot: "dict | None", floor: Decimal) -> bool:
-    """DOES SPOT AGREE WITH THE EVENT'S MOVE (SP-REQ-08, SP-REQ-09)? Its CVD share 2 % or more in the move's direction
-    and its volume at the floor ($1M) or more; never for a funding flip, which has no move, nor without spot."""
-    if event.get("move") is None or not spot:
+def agrees(event: dict, spot: "dict | None") -> bool:
+    """DOES SPOT AGREE WITH THE EVENT'S MOVE (SP-REQ-08, SP-REQ-09)? By the CVD Spot tile's rule (technical design of
+    the pre-order review, AD-69; `readings.spot_pressure`): its share as the tile shows it at `readings.PRESSURE` or more
+    in the move's direction, and the tile's volume (`floor_volume_usd`: Binance spot's, Coinbase's on a market Coinbase
+    alone reads) as shown at `readings.spot_floor()` or more; never for a funding flip, which has no move, nor without
+    spot or its volume."""
+    if event.get("move") is None or not spot or spot.get("floor_volume_usd") is None:
         return False
     volume, delta = Decimal(str(spot["volume_usd"])), Decimal(str(spot["delta_usd"]))
-    if volume < floor or volume <= 0:
+    if volume <= 0 or readings._shown("volume_spot", spot["floor_volume_usd"]) < readings.spot_floor():
         return False
-    share = delta / volume * 100
-    return share >= 2 if event["move"] == UP else share <= -2
+    share = readings._shown("spot_cvd_pct", delta / volume * 100)
+    return share >= readings.PRESSURE if event["move"] == UP else share <= -readings.PRESSURE

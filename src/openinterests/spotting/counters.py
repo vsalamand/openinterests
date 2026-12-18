@@ -7,7 +7,8 @@ in `<account>/spotting/counters-<YYYY-MM-DD>.jsonl`, and the one reader of the q
   fees since 00:00 out, the funding since 00:00 in. Spot fills left out. Its two parts (`profile.day_loss.info`): open,
   the positions held now against their day's basis (the 00:00 mark, the average price of what was added since);
   realized, the rest — the two add up to the line to the cent.
-- A TRADE (SP-REQ-40): a perp fill that opens a position from zero, or carries it through zero.
+- A TRADE (SP-REQ-40): a perp fill that opens a position from zero, or carries it through zero — the ledger's
+  `history_figures.trades_opened_today`, its perp fill `history_figures.is_perp`.
 - A READ: every dex the account's fills name, besides the main dex and `xyz`; one dex unread, the read fails — never a
   flat position in its place (UNKNOWN is never FLAT). `reached` judged at the read against that read's limits, never
   recomputed (SP-REQ-43).
@@ -22,6 +23,8 @@ from contextlib import contextmanager
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+from openinterests.app import history_figures as hf
+from openinterests.app.history_figures import is_perp
 from openinterests.spotting import limits as lm
 
 D = Decimal
@@ -47,34 +50,12 @@ def _d(x) -> D:
     return D(str(x))
 
 
-def is_perp(fill: dict) -> bool:
-    """A PERP FILL, BY ITS COIN (Hyperliquid's naming): a spot pair is « @<index> » or « BASE/QUOTE », any other coin a
-    perp — an auto-deleveraging or a settlement fill counted too, whatever its direction says (adversarial review of
-    S3, finding 5); an outcome market's « #<n> » is no perp either, its size held by no perp dex's positions (delta
-    review of S3, finding 1)."""
-    coin = str(fill.get("coin") or "")
-    return bool(coin) and not coin.startswith(("@", "#")) and "/" not in coin
-
-
 def dex_of(coin: str) -> str:
     return coin.split(":", 1)[0] if ":" in coin else ""
 
 
 def signed(fill: dict) -> D:
     return _d(fill["sz"]) if fill["side"] == "B" else -_d(fill["sz"])
-
-
-def trades(fills) -> int:
-    """SP-REQ-40: each perp fill opening from zero, or carrying the position through zero."""
-    n = 0
-    for f in fills:
-        if not is_perp(f):
-            continue
-        start, q = _d(f.get("startPosition") or 0), signed(f)
-        end = start + q
-        if (start == 0 and q != 0) or (start != 0 and end != 0 and (start > 0) != (end > 0)):
-            n += 1
-    return n
 
 
 def _sign(x: D) -> int:
@@ -351,7 +332,8 @@ def read(account_dir, address: str, *, now_ms: int, info, mark_00, kept: "dict |
         kept["marks"] = marks
         got = day_pnl(fills, positions, marks, funding, day_ms=now_ms)
         pnl, realized, opened = parts(got)
-        count = trades(fills)
+        #: THE LEDGER'S « TRADES OPENED TODAY », THE ONE COUNT RISK'S CARD AND THE REVIEW READ (coach spine AD-53)
+        count = hf.trades_opened_today(fills, now_ms)
         pct = loss_pct(got["pnl"], capital)
         line.update(ok=True, day_pnl_usd=format(pnl, "f"), realized_usd=format(realized, "f"),
                     open_usd=format(opened, "f"), day_loss_pct=None if pct is None else format(pct, "f"),
