@@ -12,6 +12,7 @@ import pytest
 
 from openinterests.account import files as af
 from openinterests.account import profile
+from openinterests.app import history_figures as hf
 from openinterests.spotting import counters as ct
 from openinterests.spotting import limits as lm
 
@@ -56,7 +57,7 @@ def test_the_day_pnl_is_the_mark_to_market_identity_from_the_23_00_closes_to_the
     line, realized, opened = ct.parts(got)
     assert (line, realized, opened) == (D("-205.00"), D("-120.00"), D("-85.00"))
     #: THE SPOT BUY COUNTS NOTHING: neither a dollar nor a trade
-    assert ct.trades(FILLS) == 2
+    assert hf.trades_opened_today(FILLS, DAY + 11 * H) == 2
 
 
 def test_a_coin_held_at_00_00_without_its_23_00_close_fails_the_read_never_a_flat_mark():
@@ -69,7 +70,7 @@ def test_two_trades_the_open_from_zero_and_the_flip():
              fill("SOL", "B", "1", "101", DAY + 2 * H, "2"),       # adds
              fill("SOL", "A", "1", "102", DAY + 3 * H, "3"),       # reduces
              fill("SOL", "A", "5", "103", DAY + 4 * H, "2", d="Long > Short")]   # carries through zero: a trade
-    assert ct.trades(fills) == 2
+    assert hf.trades_opened_today(fills, DAY + 5 * H) == 2
 
 
 def test_the_card_line_and_its_info_add_up_to_the_cent_sp_uj_3():

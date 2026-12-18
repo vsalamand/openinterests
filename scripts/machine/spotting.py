@@ -40,7 +40,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
     from openinterests.account import files as account_files
     from openinterests.app import watchlist as wl
     from openinterests.market import candle_tails, capture as cap, daily_cache, kept_series as series
-    from openinterests.market import candles as cd, markets_facts as mf, readings
+    from openinterests.market import candles as cd, markets_facts as mf
     from openinterests.market.kept_candles import composing, kept
     from openinterests.market.spot import live
     from openinterests.spotting import facts as sf, run as sr, send as sd
@@ -132,8 +132,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         coinbase=lambda coin: bool(spot_dir and product(coin)), coinbase_done=coinbase_done,
         want=lambda coin: series.want(root, coin, now_ms=now()), watched=watched, measures=measures,
         now=now, sleep=sleep, send=send, chat=lambda address: sd.chat_of(root, address, environ, net),
-        account_dir=lambda address: account_files.account_root(root, address, net), floor=readings.spot_floor(),
-        counters=counters), base
+        account_dir=lambda address: account_files.account_root(root, address, net), counters=counters), base
 
 
 def replay(root, net: str, day: str, coin=None) -> int:

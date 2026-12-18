@@ -38,7 +38,9 @@ def merged(root, coin: str, *, now_ms: int, capture: dict, read, daily_read, spo
 
 
 def spot(facts: dict, kind: str) -> "dict | None":
-    """The event window's spot flow (`spot.flow`'s venue rule, as the facts pass computed it), or None unread."""
+    """The event window's spot flow (`spot.flow`'s venue rule, as the facts pass computed it), or None unread; with
+    `floor_volume_usd`, the volume the CVD Spot tile judges its floor on (`readings.spot_pressure`): Binance spot's,
+    Coinbase's on a market Coinbase alone reads, None unread."""
     w = window(kind)
     try:
         delta, volume = facts["spot_cvd"][w], facts["spot_cvd_volume"][w]
@@ -46,8 +48,12 @@ def spot(facts: dict, kind: str) -> "dict | None":
         return None
     volume = Decimal(str(volume))
     share = Decimal(str(delta)) / volume * 100 if volume else None
+    venues = (facts.get("spot_cvd_source") or {}).get(w)
+    floor_volume = (facts.get("volume_spot") or {}).get(w)
+    if floor_volume is None and venues == "Coinbase":
+        floor_volume = volume
     return {"delta_usd": str(delta), "volume_usd": str(volume), "share": None if share is None else str(share),
-            "venues": (facts.get("spot_cvd_source") or {}).get(w)}
+            "venues": venues, "floor_volume_usd": None if floor_volume is None else str(floor_volume)}
 
 
 def readings(row: dict, kind: str) -> list:
