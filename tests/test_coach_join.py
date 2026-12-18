@@ -85,13 +85,29 @@ def test_a_limit_modified_under_its_cloid_joins_the_trade_its_new_oid_filled(tmp
     orders = with_cloid(entry_order(100, T - 900) + entry_order(101, T + H), "c1")
     rows, kept, _s = joined(tmp_path, fills, [entry(T - 1_000, "c1")], [], orders, previous=first, kept=kept)
     assert rows[0]["review"] == J.REVIEWED and kept["c1"]["item"]["oids"] == [100, 101]
+    #: the union unread at the pass after its fill: « not read », never « not reviewed » — the old oid filled nothing
+    rows, _k, _s = joined(tmp_path, fills, [entry(T - 1_000, "c1")], [], None, previous=first,
+                          kept={"c1": dict(kept["c1"], item=dict(kept["c1"]["item"], oids=[100]))})
+    assert rows[0]["review"] == J.NOT_READ
 
 
-def test_a_press_state_more_than_an_hour_old_is_another_ticket_s_never_this_entry_s_review(tmp_path):
+def test_a_press_state_more_than_two_days_old_is_another_ticket_s_a_ticket_left_open_70_minutes_its_own(tmp_path):
     fills = long_trade(T, oid=11)
     rows, kept, _s = joined(tmp_path, fills, [entry(T - 1_000, "c1")], [drawn(T - 3 * 86_400_000)],
                             with_cloid(entry_order(11, T - 900), "c1"))
     assert rows[0]["review"] == J.NOT_REVIEWED and kept["c1"]["item"] is None
+    rows, _k, _s = joined(tmp_path / "b", fills, [entry(T - 1_000, "c1")], [drawn(T - 70 * 60_000)],
+                          with_cloid(entry_order(11, T - 900), "c1"))
+    assert rows[0]["review"] == J.REVIEWED
+
+
+def test_an_entry_looked_at_long_ago_keeps_its_review_on_its_row(tmp_path):
+    fills = long_trade(T, oid=11)
+    first, kept, _s = joined(tmp_path, fills, [entry(T - 1_000, "c1")], [drawn(T - 5_000)],
+                             with_cloid(entry_order(11, T - 900), "c1"))
+    rows, kept, _s = joined(tmp_path, fills, [], [], with_cloid(entry_order(11, T - 900), "c1"), previous=first,
+                            kept=kept, now_ms=T + 500 * 86_400_000)
+    assert rows[0]["review"] == J.REVIEWED and "c1" in kept
 
 
 def test_a_review_drawn_the_minute_before_the_month_turned_is_read_with_the_entry_after_it(tmp_path):

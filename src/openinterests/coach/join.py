@@ -6,8 +6,10 @@ carries `reviews`, one item per reviewed entry that opened or grew it, adds incl
 - THE ENTRIES: the app's journaled entries (`trading.json`'s « journal » and « opened », read as a file: nothing of the
   orders is imported), each `{coin, at, long, cloid}`.
 - AN ENTRY'S REVIEW is its state at the press (`preorder.record.press_state`, PO-REQ-59): the last drawn line on its
-  market and side before its instant, AT MOST AN HOUR BEFORE IT (`record.SESSION_MS`: an older line is another ticket's,
-  never this entry's review), read from the review records of the entry's month and of the hour before it. Its item:
+  market and side before its instant, AT MOST TWO DAYS BEFORE IT (`PRESS_WITHIN_MS`: the route draws again past its
+  look-back, so an older line is another ticket's), read from the review records of the months of those two days. The
+  limit, accepted: a ticket whose own review was never drawn (the route pending or failed, sent before its answer)
+  within two days of an earlier review drawn on its market and side is read at that one. Its item:
   `{cloid, oids, at, drawn_t_ms, catalogue, horizon, alert_id, fired, colours, shown, ran}` — `colours` each fired
   fact's band or colour (I2's band, never its displayed colour), `ran` the facts that applied and were read without
   firing (the effects' « could run and did not », AD-77). No press state: not reviewed (placed before the review
@@ -17,12 +19,13 @@ carries `reviews`, one item per reviewed entry that opened or grew it, adds incl
   ever named (a Limit modified takes a new oid under the same cloid), brought up at every pass that reads the union;
   the trade is the one any of whose fills carries one of them AND opens or grows it — a reversal's fill belongs to two
   trades, the review to the one it opens, never the one it closes (spine 1.2.0, finding C).
-- « NOT READ »: the union unread, or a reviewed entry's cloid not in it yet — the trades that entry may belong to (its
-  market, its instant before their close, opened within a week after it: a Limit fills later) are « not read » and keep
-  the previous pass's items; the journaled entries unreadable — every trade no kept item joins is « not read »: never
+- « NOT READ »: a reviewed entry whose cloid has no oid yet, or, the union unread this pass, whose oids no trade's
+  opening fill carries (a Limit modified since: its new oid unread) — the trades that entry may belong to (its market,
+  its instant before their close, opened within a week after it: a Limit fills later) are « not read » and keep the
+  previous pass's items; the journaled entries unreadable — every trade no kept item joins is « not read »: never
   turned « not reviewed » by a read that failed (UNKNOWN is never FLAT).
-- WHAT IS KEPT: every entry looked at for 400 days, `{cloid: {coin, at, long, item, looked_ms}}` (the record's
-  `joined`), so an entry leaving the journal's last 64 keeps its item and a month is not read again for it. An entry
+- WHAT IS KEPT: every entry looked at, `{cloid: {coin, at, long, item, looked_ms}}` (the record's `joined`, one item per
+  order he placed), so an entry leaving the journal's last 64 keeps its item and a month is not read again for it. An entry
   looked at within 5 minutes of its send without a review is looked at again (its drawn line may still be on its way).
 Pure but for `read_entries` and `read_lines`."""
 from __future__ import annotations
@@ -41,10 +44,10 @@ FRESH_MS = 5 * 60_000
 FILL_WITHIN_MS = 7 * 86_400_000
 #: AN ENTRY'S ORDER IS IN THE UNION READ THIS LONG AFTER ITS SEND, OR IT PLACED NONE
 ABSENT_AFTER_MS = 10 * 60_000
-#: AN ENTRY LOOKED AT IS KEPT THIS LONG
-KEEP_MS = 400 * 86_400_000
-#: THE PRESS STATE IS AT MOST THIS OLD (`preorder.record.SESSION_MS`, the session's own bound)
-PRESS_WITHIN_MS = 60 * 60_000
+#: THE PRESS STATE IS AT MOST THIS OLD: the route writes a drawn line whenever the market's last one is older than its
+#: look-back (`preorder.record.LOOKBACK_MS`, two days), so a review shown has one within it — an older line is another
+#: ticket's
+PRESS_WITHIN_MS = 2 * 86_400_000
 FLAGS = ("red", "amber")
 ALERT, NO_ALERT = "after an alert", "no alert"
 
@@ -151,10 +154,10 @@ def join(entries, kept: dict, lines_of, oids: "dict | None", now_ms: int, orders
     """THE ENTRIES LOOKED AT, `kept` brought up: each entry not looked at yet (or looked at too soon, `FRESH_MS`, with no
     review) gets its item from `lines_of(months, coins)`; each item takes every oid of its cloid from `oids` (None: the
     union not read). An item whose cloid the union still lacks when it was read `ABSENT_AFTER_MS` after the entry's send
-    placed no order (refused at the exchange): `absent`, joined to no trade and never « not read » again. Entries older
-    than `KEEP_MS` leave. Returns the new `{cloid: {coin, at, long, item, looked_ms}}`."""
-    out = {k: dict(v, item=dict(v["item"]) if v.get("item") else None) for k, v in (kept or {}).items()
-           if int(v.get("at") or 0) >= int(now_ms) - KEEP_MS}
+    placed no order (refused at the exchange): `absent`, joined to no trade and never « not read » again. Every entry
+    looked at is kept (one item per order he placed: the row of its trade keeps its review for good). Returns the new
+    `{cloid: {coin, at, long, item, looked_ms}}`."""
+    out = {k: dict(v, item=dict(v["item"]) if v.get("item") else None) for k, v in (kept or {}).items()}
     new = [e for e in entries or () if e["cloid"] not in out or (
         out[e["cloid"]].get("item") is None and int(out[e["cloid"]].get("looked_ms") or 0) - e["at"] < FRESH_MS)]
     if new:
@@ -177,16 +180,20 @@ def join(entries, kept: dict, lines_of, oids: "dict | None", now_ms: int, orders
     return out
 
 
-def attach(rows: list, trades: list, joined: dict, previous: "list | None", key, *, entries_read: bool = True) -> list:
+def attach(rows: list, trades: list, joined: dict, previous: "list | None", key, *, entries_read: bool = True,
+           orders_read: bool = True) -> list:
     """EACH ROW OF THE STORE WITH ITS `reviews`, `review` AND `entries` (`rows` the pass's `kept_trades`, `trades` the
-    same trades with their fills, `key` the row's key of a trade). A trade any reviewed entry's unknown oid may belong
-    to, or any trade no item joins while the entries were not read: « not read », the previous pass's items kept."""
+    same trades with their fills, `key` the row's key of a trade). A trade any reviewed entry of unknown oids may belong
+    to — no oid yet, or, the union not read this pass, oids no trade's opening fill carries (a Limit modified since:
+    its new oid not read) —, or any trade no item joins while the entries were not read: « not read », the previous
+    pass's items kept."""
     by_key = {key(t): t for t in trades}
     before = {r.get("k"): r for r in previous or () if isinstance(r, dict)}
     items = [v["item"] for v in joined.values() if v.get("item") is not None]
     known = [it for it in items if it.get("oids")]
-    unknown = [v for v in joined.values() if v.get("item") is not None and not v["item"].get("oids")
-               and not v["item"].get("absent")]
+    filled = {f.get("oid") for t in trades for f in t.get("fills") or () if opens_or_grows(t, f)}
+    unknown = [v for v in joined.values() if v.get("item") is not None and not v["item"].get("absent")
+               and (not v["item"].get("oids") or (not orders_read and not filled & set(v["item"]["oids"])))]
     out = []
     for row in rows:
         t = by_key.get(row["k"])
@@ -244,7 +251,8 @@ def run(folder, trading_path, order_rows, trades: list, rows: list, previous_row
                   None if order_rows is None else oids_by_cloid(order_rows), now_ms,
                   None if order_rows is None else orders_read_ms)
     from openinterests.account import context
-    out = attach(rows, trades, joined, previous_rows, context.key, entries_read=entries is not None)
+    out = attach(rows, trades, joined, previous_rows, context.key, entries_read=entries is not None,
+                 orders_read=order_rows is not None)
     said = {"entries": None if entries is None else len(entries), "orders": order_rows is not None,
             "reviewed": sum(1 for r in out if r["review"] == REVIEWED),
             "not_read": sum(1 for r in out if r["review"] == NOT_READ)}
