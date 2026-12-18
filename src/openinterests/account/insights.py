@@ -537,7 +537,10 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
     rec["last"] = last
     #: EACH TRADE AS THE SCREENS READ IT (S3: Portfolio's « Your trades », the asset tile, the journal's filters), the
     #: last pass's, written with S1's figures: the tiles never wait on the profiles and never recompute a trade (HR-REQ-117)
-    rec["trades"] = kept_trades(trades)
+    from openinterests.coach import join
+    previous = rec.get("trades")
+    #: EACH ROW WITH ITS PREVIOUS PASS'S REVIEWS until this pass joins them, after S1's record is written (below)
+    rec["trades"] = join.carried(kept_trades(trades), previous)
     if complete:
         rec["latest"] = shown
         if trades:
@@ -547,6 +550,17 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
             rec.setdefault("baseline", shown)           # OKR-1's: the first complete pass holding a trade, never rewritten
     #: S1'S RECORD WRITTEN FIRST (HR-REQ-117): the account's tiles never wait on the context's reads
     AH._keep(path, rec)
+    #: EACH REVIEWED ENTRY ON ITS TRADE (pre-order review S3, PO-REQ-87; coach spine AD-54, AD-58), at every pass, from
+    #: the account's files: a join that fails keeps the previous pass's items, every row « not read »; S1's figures
+    #: untouched
+    try:
+        rec["trades"], rec["joined"], last["reviews"] = _joined(root, net, address, trades, rec["trades"], previous,
+                                                                rec.get("joined") or {}, orders, now_ms)
+    except Exception as exc:                            # noqa: BLE001 — said; the rows keep their previous items
+        import logging
+        logging.getLogger(__name__).exception("reviews not joined")
+        rec["trades"] = [dict(r, review=join.NOT_READ) for r in rec["trades"]]
+        last["reviews"] = {"error": f"{type(exc).__name__}: {exc}"}
     #: THEN THE CONTEXT AND THE PROFILES (S2), after the stops, under the same reader: S1's figures untouched
     rows = None
     try:
@@ -572,6 +586,17 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
     #: S1'S `ms.total` STAYS S1'S: S2's time is its own (`last.context.ms`)
     AH._keep(path, rec)
     return rec
+
+
+def _joined(root, net: str, address, trades, rows, previous, kept: dict, orders, now_ms: int) -> tuple:
+    """`coach.join.run` on the account's own files: its review records, its journaled entries (`trading.json`, read as a
+    file), the kept order history (None when this pass could not read it: « not read », AD-58)."""
+    from openinterests.account import files as account_files
+    from openinterests.coach import join
+    folder = AH.folder(root, net)
+    read_ms = AH._load(folder / ORDERS_FILE, {}).get("read_at_ms") if orders is not None else None
+    return join.run(folder, account_files.account_root(root, address, net) / join.TRADING_FILE, orders, trades, rows,
+                    previous, kept, now_ms, orders_read_ms=read_ms)
 
 
 def _money(x: D) -> str:
