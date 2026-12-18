@@ -24,10 +24,15 @@ def _s(x) -> "str | None":
     return None if x is None else str(x)
 
 
+#: WHAT THE USER TYPED FOR THIS TRADE THAT SIZES IT: the risk chosen, the leverage chosen (the draft's `risk`, `lev`)
+TYPED = ("risk_typed", "leverage_typed")
+
+
 def ticket_of(order: dict) -> dict:
-    """The ticket's fields as the record keeps them, each a string or None; `size_typed`, whether its size was typed
-    (else the Profile's risk sized it at the price)."""
-    return {**{k: _s(order.get(k)) for k in FIELDS}, "size_typed": bool(order.get("size_typed"))}
+    """The ticket's fields as the record keeps them, each a string or None; `size_typed`, whether its size was typed;
+    `risk_typed` and `leverage_typed`, the risk and leverage chosen for this trade, None when the Profile's are in force
+    — so a Market's size or leverage changed by them is a change, never the book's (reviews of 2e912f64)."""
+    return {**{k: _s(order.get(k)) for k in FIELDS + TYPED}, "size_typed": bool(order.get("size_typed"))}
 
 
 def moving(ticket: dict) -> tuple:

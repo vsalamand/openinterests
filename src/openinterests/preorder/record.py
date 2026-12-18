@@ -166,7 +166,9 @@ def same_order(original: dict, sent: dict) -> bool:
     if bool(original.get("size_typed")) != bool(sent.get("size_typed")):
         return False
     sized = original.get("type") == "market" and not original.get("size_typed")
-    return all(_d(original.get(k)) == _d(sent.get(k)) for k in ("stop", "target") + (() if sized else ("size",)))
+    #: THE RISK AND THE LEVERAGE CHOSEN FOR THE TRADE are typed: a change of either is one (reviews of 2e912f64)
+    keys = ("stop", "target", "risk_typed", "leverage_typed") + (() if sized else ("size",))
+    return all(_d(original.get(k)) == _d(sent.get(k)) for k in keys)
 
 
 def press_state(drawn: list, entry: dict) -> "dict | None":

@@ -127,6 +127,9 @@ def test_a_market_s_price_is_its_mark_never_compared_its_risk_sized_size_neither
     assert rc.same_order(typed, dict(typed, entry="663.4"))
     assert not rc.same_order(typed, dict(typed, size="2"))
     assert not rc.same_order(market, typed)                   # a size typed instead of the risk's
+    #: THE RISK OR THE LEVERAGE CHOSEN FOR THE TRADE, the size the book did not move (reviews of 2e912f64)
+    assert not rc.same_order(market, dict(market, size="0.75", risk_typed="25"))
+    assert not rc.same_order(market, dict(market, leverage_typed="20"))
     assert not rc.same_order(TICKET, market)                  # a limit's original, a Market sent: changed
     assert not rc.same_order(TICKET, dict(TICKET, entry="661"))
 

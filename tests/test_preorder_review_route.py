@@ -88,7 +88,8 @@ def test_at9_at13_the_drawn_state_holds_every_fact_its_version_and_alert_and_rep
     assert line["kind"] == "drawn" and line["v"] == 1 and line["alert_id"] == ALERT and line["coin"] == "COINA"
     assert line["catalogue"] == "v0001" and line["horizon"] == {"value": "swing", "reason": "default"}
     assert line["ticket"] == {"side": "long", "type": "limit", "entry": "662", "stop": "650", "target": None,
-                              "size": "1", "size_typed": False, "leverage": "3"}
+                              "size": "1", "size_typed": False, "leverage": "3", "risk_typed": None,
+                              "leverage_typed": None}
     #: EVERY FACT OF THE VERSION, FIRED OR NOT (PO-REQ-09)
     assert [f["id"] for f in line["facts"]] == [i for i in cm.load().ids if i in fx.FACTS]
     assert "D7" in rc.fired_ids(line["facts"]) and line["worst_fill"]["usd"]
@@ -273,6 +274,9 @@ def test_a_market_s_book_moving_a_tick_is_not_a_new_state():
     typed = dict(market, size_typed=True)
     assert rv.hash_of(typed, []) == rv.hash_of(dict(typed, entry="662.3"), [])
     assert rv.hash_of(typed, []) != rv.hash_of(dict(typed, size="2"), [])
+    #: A RISK OR A LEVERAGE CHOSEN FOR THE TRADE is typed: a new state (reviews of 2e912f64)
+    assert rv.hash_of(market, []) != rv.hash_of(dict(market, risk_typed="25"), [])
+    assert rv.hash_of(market, []) != rv.hash_of(dict(market, leverage_typed="20"), [])
     assert rv.hash_of(dict(market, type="limit"), []) != rv.hash_of(dict(market, type="limit", entry="662.3"), [])
 
 
