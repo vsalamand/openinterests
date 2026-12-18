@@ -34,9 +34,10 @@ FAMILIES = ("Stop", "Target", "Flow", "Positioning", "Volatility", "Trend", "Lev
 COMBINED = {"G4": ["D2"], "D1": ["D4", "D10"], "D8": ["D4"]}
 REPEATS = ["D2"]
 #: A LEVEL'S SHORT NAME ON A ROW (PO-REQ-14), as the table's examples write them (« Yesterday's high », « Weekly low »,
-#: « 6 lows »), each key level by its period and each pivot by its kind
+#: « 6 lows »), each key level by its period and each pivot by its kind; a single 1h pivot counts only as the 72-hour
+#: extreme, « 3-day low » or « 3-day high », never « Swing low » (the table's « Pools and obstacles », 2026-12-18)
 LEVELS = {"PDH": "Yesterday's high", "PDL": "Yesterday's low", "PWH": "Weekly high", "PWL": "Weekly low",
-          "PMH": "Monthly high", "PML": "Monthly low", "pivot_high": "Swing high", "pivot_low": "Swing low",
+          "PMH": "Monthly high", "PML": "Monthly low", "pivot_high": "3-day high", "pivot_low": "3-day low",
           "equal_high": "{n} highs", "equal_low": "{n} lows"}
 
 _PX = r"\$[\d,]+(?:\.\d+)?"

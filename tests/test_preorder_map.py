@@ -105,6 +105,20 @@ def test_pivots_are_looked_for_in_the_last_72_closed_candles_only():
     assert {p["open_ms"] for p in pm.pivots(cs, D("1"))} <= {k["t"] for k in cs[-72:]}
 
 
+def test_the_72_hours_extremes_are_the_candles_even_in_the_window_s_first_ones():
+    """The « 3-day » high or low is read on the 72 candles the pivots are read in, never among the pivots: a high in
+    the window's first candle is no pivot and still the extreme (review of 71b1a348)."""
+    cs = walk(200, H, CLOSE, seed=9)
+    cs[-72] = dict(cs[-72], h=D("1000"))
+    cs[-73] = dict(cs[-73], h=D("2000"), l=D("0.5"))           # out of the window
+    got = pm.extremes(cs)
+    assert got == {"high": "1000", "low": str(min(k["l"] for k in cs[-72:]))}
+    assert all(p["price"] != "1000" for p in pm.pivots(cs, D("1")))
+    assert pm.extremes([]) is None
+    assert pm.build("ETH", CLOSE, series())["extremes_72h"] == pm.extremes(
+        [k for k in series()["1h"] if k["t"] + H <= CLOSE])
+
+
 # -- the key levels (AD-65) --------------------------------------------------------------------------------------------
 
 def _daily_for_levels():

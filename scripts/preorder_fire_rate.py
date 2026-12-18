@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 import sys
 import tempfile
 import time
@@ -138,9 +139,11 @@ def position_at(fills: list, coin: str, at_ms: int, mark) -> "list | None":
 # -- the tally, pure -----------------------------------------------------------------------------------------------------
 
 def tally(reviews: list, catalogue) -> dict:
-    """`reviews`: `[(facts, selection)]`. Per fact id: applicable, read, fired, shown; and the rows' shapes."""
+    """`reviews`: `[(facts, selection)]`. Per fact id: applicable, read, fired, shown; the rows' shapes, the flag rows
+    per entry (red or amber) and their median; « no new row » counts the tick, nothing shown (every flag already said)
+    and the status rows alone."""
     per = {i: Counter() for i in catalogue.ids if i in fx.FACTS}
-    shapes = Counter()
+    shapes, flags_per = Counter(), []
     for facts, sel in reviews:
         shown = {r["id"] for r in sel["rows"]}
         for f in facts:
@@ -150,10 +153,15 @@ def tally(reviews: list, catalogue) -> dict:
             c["fired"] += f["fired"]
             c["shown"] += f["id"] in shown and f["fired"]
         ids = [r["id"] for r in sel["rows"]]
-        shapes["tick" if ids == [cm.NOTHING] else "nothing shown" if not ids else
-               f"{sum(1 for i in ids if i not in (cm.NOT_READ, cm.NO_TARGET))} flag(s)"] += 1
+        flags = sum(1 for r in sel["rows"] if r["colour"] in ("red", "amber"))
+        flags_per.append(flags)
+        shapes["no new row: ✓ Nothing flagged" if ids == [cm.NOTHING] else
+               "no new row: nothing shown (already said)" if not ids else
+               "no new row: status rows alone" if not flags else f"{flags} flag(s)"] += 1
         shapes["with « Not read »"] += cm.NOT_READ in ids
-    return {"entries": len(reviews), "facts": {i: dict(c) for i, c in per.items()}, "rows": dict(shapes)}
+    no_new = sum(v for k, v in shapes.items() if k.startswith("no new row"))
+    return {"entries": len(reviews), "facts": {i: dict(c) for i, c in per.items()}, "rows": dict(shapes),
+            "no_new_row": no_new, "median_flags": statistics.median(flags_per) if flags_per else None}
 
 
 def table(report: dict) -> str:
@@ -166,6 +174,7 @@ def table(report: dict) -> str:
         lines.append(f"| {i} | {c.get('applicable', 0)} | {c.get('read', 0)} | {pct(c.get('fired', 0))} | "
                      f"{pct(c.get('shown', 0))} |")
     lines += ["", "| Rows | Entries |", "|---|---|"] + [f"| {k} | {v} |" for k, v in sorted(report["rows"].items())]
+    lines += ["", f"No new row: {report['no_new_row']} of {n}; median flag rows: {report['median_flags']}"]
     return "\n".join(lines)
 
 
@@ -185,7 +194,7 @@ def run(kept: Path, address: str) -> dict:
     series = {}
     for coin in sorted({e["order"]["coin"] for e in es} | {"BTC"}):
         series[coin] = {u: candles(coin, u, first - SPAN[u], last + STEP[u]) for u in ("1h", "4h", "1d")}
-    reviews, scratch = [], Path(tempfile.mkdtemp(prefix="fire-rate-"))
+    reviews, said, scratch = [], {}, Path(tempfile.mkdtemp(prefix="fire-rate-"))
     for e in es:
         o, close = dict(e["order"]), e["at"] // H * H
         coin = o["coin"]
@@ -208,7 +217,11 @@ def run(kept: Path, address: str) -> dict:
                           record={"trades": [], "profiles": {}}, limits={}, fills_read_ms=e["at"])
         h = hz.read(o.get("target"), o["entry"], (m.get("atr") or {}).get("1d"), None)
         facts = fx.evaluate(o, m, acc, h, cat)
-        reviews.append((facts, select(facts, cat, side=o["side"])))
+        #: THE FLAG ROWS ALREADY SHOWN TODAY ON THIS MARKET (PO-REQ-111), as S1.4's record will keep them
+        today = said.setdefault((coin, e["at"] // DAY), [])
+        sel = select(facts, cat, side=o["side"], said=today)
+        today += [dict(r, side=o["side"]) for r in sel["rows"] if r["colour"] in ("red", "amber")]
+        reviews.append((facts, sel))
     report = tally(reviews, cat)
     report.update(address=address, catalogue=cat.version, first_ms=es[0]["at"], last_ms=es[-1]["at"],
                   statuses=dict(Counter(e["status"] for e in es)))

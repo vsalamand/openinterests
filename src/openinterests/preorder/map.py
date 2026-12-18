@@ -32,8 +32,9 @@ from openinterests.preorder import rules
 from openinterests.spotting import detect
 
 H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
-#: THE MAP'S SHAPE, written in every map and its cache: a cache of another version is built again
-VERSION = 1
+#: THE MAP'S SHAPE, written in every map and its cache: a cache of another version is built again (2: the 72 hours'
+#: extremes, 2026-12-18)
+VERSION = 2
 #: THE SERIES A MAP READS, BY THE NAME THE « NOT READ » ROW SAYS
 CANDLES, CANDLES_4H, DAILY, FUNDING, LEVELS, BTC = "Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC"
 READ, NOT_READ = "read", "not_read"
@@ -187,6 +188,17 @@ def pivots(cs: list, atr_1h: "D | None") -> list:
     return sorted(out, key=lambda p: (p["open_ms"], p["side"]))
 
 
+def extremes(hours: list) -> "dict | None":
+    """THE HIGHEST HIGH AND LOWEST LOW OF THE LAST `rules.PIVOT_BACK` CLOSED 1H CANDLES, the window the 1h pivots are
+    read in: a single pivot is a pool only when it is that extreme, the « 3-day » high or low (catalogue « Pools and
+    obstacles »). Read on the candles, never among the pivots: the window's first candles can hold the extreme and are
+    never pivots (review of 71b1a348). None without a candle."""
+    cs = hours[-rules.PIVOT_BACK:]
+    if not cs:
+        return None
+    return {"high": _s(max(k["h"] for k in cs)), "low": _s(min(k["l"] for k in cs))}
+
+
 def recent_events(events, close_ms: int) -> list:
     """`detect`'s level events of the last 24 hours, one line per level named."""
     if isinstance(events, str) or not events:
@@ -269,6 +281,7 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         "day": {"open_ms": day_open, "range": _s(day_range)},
         "levels": levels(daily, hours, events, close_ms),
         "pivots": {"1h": pivots(hours, atr["1h"]), "4h": pivots(four, atr["1h"])},
+        "extremes_72h": extremes(hours),
         "averages": averages,
         "events": recent_events(events, close_ms),
         "state": own,

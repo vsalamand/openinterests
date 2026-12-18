@@ -41,6 +41,12 @@ def world(**over) -> dict:
          "funding_in_force": {"rate": "0.0000125", "hour_ms": CLOSE},
          "inputs": {n: dict(READ) for n in ("Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC")}}
     m.update(over)
+    if "extremes_72h" not in over:
+        #: THE 72 HOURS' CANDLES REACH NO FURTHER THAN THEIR 1H PIVOTS, unless a fixture says otherwise
+        ps = m["pivots"]["1h"]
+        highs = [D(p["price"]) for p in ps if p["side"] == "high"]
+        lows = [D(p["price"]) for p in ps if p["side"] == "low"]
+        m["extremes_72h"] = {"high": str(max(highs, default=E + 100)), "low": str(min(lows, default=E - 100))}
     return m
 
 
@@ -97,6 +103,8 @@ def mirror_world(m: dict) -> dict:
     m["pivots"] = {u: [dict(p, side="low" if p["side"] == "high" else "high", price=_px(p["price"])) for p in ps]
                    for u, ps in m["pivots"].items()}
     m["averages"] = [dict(a, price=_px(a["price"])) for a in m["averages"]]
+    if m.get("extremes_72h"):
+        m["extremes_72h"] = {"high": _px(m["extremes_72h"]["low"]), "low": _px(m["extremes_72h"]["high"])}
     m["events"] = [dict(e, level=SWAP[e["level"]], price=_px(e["price"])) for e in m["events"]]
     for key in ("state", "btc_state"):
         for st in (m.get(key) or {}).values():
@@ -139,7 +147,7 @@ FIXTURES = {
     ("T1", "intraday"): (ticket(target=ID_TARGET), world(levels=[level("PDH", "664")]), None),
     ("T1", "swing"): (ticket(target=SW_TARGET), world(levels=[level("PWH", "670")]), None),
     ("T2", "intraday"): (ticket(target=ID_TARGET),
-                         world(pivots={"1h": [{"side": "high", "price": "663", "open_ms": CLOSE - 10 * H,
+                         world(pivots={"1h": [{"side": "high", "price": "664.5", "open_ms": CLOSE - 10 * H,
                                                "equal_with": None}], "4h": []}), None),
     ("T2", "swing"): (ticket(target=SW_TARGET), world(averages=[{"name": "EMA 50 · 1D", "price": "671"}]), None),
     ("T5", "intraday"): (ticket(target=ID_TARGET), world(), None),
@@ -268,7 +276,7 @@ def test_at3_the_words_are_the_catalogue_s_filled_with_the_order_s_figures():
         "Average before target", "$671.00, 32% along")
     t2 = run(*fixture("T2", "intraday", "long")[:2])["T2"]
     assert CAT.words(CAT.row("T2", "intraday"), "long", t2["figures"], left_kind=t2["left_kind"]) == (
-        "High before target", "$663.00, 17% along")
+        "High before target", "$664.50, 42% along")
 
 
 def test_a_rule_without_a_past_fires_with_its_left_words_and_no_proof():
@@ -625,6 +633,125 @@ def test_i7_intraday_judges_the_multiple_as_shown():
     f = run(ticket(stop="660", target=ID_TARGET), m)["I7"]
     assert f["fired"] and f["figures"] == {"x": "1.5"}
     assert fx.ratio_text(D("1.65")) == "1.6" and fx.ratio_text(D("1.75")) == "1.8"
+
+
+# -- real pools and major obstacles (catalogue « Pools and obstacles »; Mary, FIRE-RATES.md, 2026-12-18) -----------------
+
+def _pivot(side, price, hours_ago, equal_with=None) -> dict:
+    return {"side": side, "price": str(price), "open_ms": CLOSE - hours_ago * H, "equal_with": equal_with}
+
+
+def test_a_single_1h_pivot_is_a_pool_only_as_the_3_day_extreme_named_so():
+    o = ticket(stop="657", target=ID_TARGET)
+    alone = run(o, world(pivots={"1h": [_pivot("low", "656.6", 20)], "4h": []}))["I2"]
+    assert alone["fired"] and alone["figures"] == {"level": "3-day low", "price": "$656.60"}
+    #: A LOWER LOW IN THE 72 HOURS: the higher one is no reservoir
+    lower = world(pivots={"1h": [_pivot("low", "656.6", 20), _pivot("low", "650", 50)], "4h": []})
+    assert not run(o, lower)["I2"]["fired"]
+    #: THE WINDOW'S LOW IN ITS FIRST CANDLES, NO PIVOT THERE: the pivot is not the 3-day low (review of 71b1a348)
+    edge = world(pivots={"1h": [_pivot("low", "656.6", 20)], "4h": []}, extremes_72h={"high": "700", "low": "640"})
+    assert not run(o, edge)["I2"]["fired"]
+    #: TWO EQUAL LOWS STAY A POOL, wherever the extreme lies
+    pair = world(pivots={"1h": [_pivot("low", "656.6", 20, CLOSE - 9 * H), _pivot("low", "656.7", 9, CLOSE - 20 * H),
+                                _pivot("low", "650", 50)], "4h": []})
+    assert run(o, pair)["I2"]["figures"] == {"level": "2 lows", "price": "$656.60"}
+
+
+def test_a_single_4h_pivot_is_never_a_pool_equal_4h_lows_are():
+    o = ticket(stop="642")
+    single = world(pivots={"1h": [], "4h": [_pivot("low", "641.3", 40)]})
+    assert not run(o, single)["I2"]["fired"]
+    pair = world(pivots={"1h": [], "4h": [_pivot("low", "641.3", 40, CLOSE - 16 * H),
+                                          _pivot("low", "641.4", 16, CLOSE - 40 * H)]})
+    f = run(o, pair)["I2"]
+    assert f["horizon"] == hz.SWING and f["fired"] and f["figures"] == {"level": "2 lows", "price": "$641.30"}
+
+
+def test_t2_skips_an_obstacle_in_d3_s_zone_which_d3_then_says():
+    got = run(ticket(target=ID_TARGET), world(pivots={"1h": [_pivot("high", "663", 10)], "4h": []}))
+    assert not got["T2"]["fired"] and got["D3"]["fired"] and got["D3"]["figures"]["level"] == "3-day high"
+
+
+def test_t2_swing_reads_the_week_s_structure_never_the_day_s_pivots():
+    o = ticket(target=SW_TARGET)
+    day = world(pivots={"1h": [_pivot("high", "675", 10)], "4h": []})
+    assert not run(o, day)["T2"]["fired"]
+    week = world(pivots={"1h": [], "4h": [_pivot("high", "675", 40, CLOSE - 16 * H),
+                                          _pivot("high", "675.2", 16, CLOSE - 40 * H)]})
+    f = run(o, week)["T2"]
+    assert f["fired"] and CAT.words(CAT.row("T2", "swing"), "long", f["figures"], left_kind=f["left_kind"]) == (
+        "High before target", "$675.20, 47% along")
+    #: AN AVERAGE IN D3'S ZONE (1 ATR 4h = 4 from the entry) IS NOT T2'S
+    near = world(averages=[{"name": "VWAP 7D", "price": "665"}])
+    assert not run(o, near)["T2"]["fired"]
+
+
+# -- the novelty step (PRD 4.4 « The selection », step 4; PO-REQ-111) -----------------------------------------------------
+
+def _said(review: dict, side: str = "long") -> list:
+    """The flag rows of a sent order's settled review, as S1.4 keeps them."""
+    return [dict(r, side=side) for r in review["rows"] if r["colour"] in ("red", "amber")]
+
+
+def _rows(order, m, acc=None, horizon=None, said=None) -> dict:
+    h = horizon or hz.read(order.get("target"), order["entry"], m["atr"]["1d"], order.get("style"))
+    return select(evaluate(order, m, acc or account(), h, CAT), CAT, side=order["side"], said=said)
+
+
+DOWN_1D = world(state={"4h": state(), "1d": state("Against 1D trend", "With 1D trend", adx="26")})
+
+
+def test_an_amber_already_said_today_on_this_market_side_and_level_is_dropped():
+    first = _rows(ticket(target=QUIET_TARGET), DOWN_1D)
+    assert [r["id"] for r in first["rows"]] == ["D7"] and first["rows"][0]["levels"] == []
+    #: THE SAME ORDER SENT AGAIN: all dropped as already said, no row and no tick
+    again = _rows(ticket(target=QUIET_TARGET), DOWN_1D, said=_said(first))
+    assert again == {"rows": [], "dropped": [{"id": "D7", "step": "already said"}]}
+    #: SAID FOR THE OTHER SIDE, NOT THIS ONE: shown
+    assert [r["id"] for r in _rows(ticket(target=QUIET_TARGET), DOWN_1D, said=_said(first, "short"))["rows"]] == ["D7"]
+
+
+def test_the_other_horizon_s_row_of_the_same_fact_is_news():
+    """D7 intraday said « Strong 4h downtrend » in the morning; the swing order's « Strong daily downtrend » is not."""
+    both = world(state={"4h": state("Against 4h trend", "With 4h trend", adx="26"),
+                        "1d": state("Against 1D trend", "With 1D trend", adx="26")})
+    morning = _rows(ticket(target=ID_TARGET, style=hz.INTRADAY), both)
+    assert "D7" in [r["id"] for r in morning["rows"]]
+    later = _rows(ticket(target=QUIET_TARGET), both, said=_said(morning))
+    assert "D7" in [r["id"] for r in later["rows"]]
+
+
+def test_a_drifted_figure_is_still_already_said():
+    """PO-REQ-111 keys on the market, side and level, never the words: I1 said « 0.5× an hour's move », the same fact at
+    0.1× is already said (a live figure drifts between two sends; review of db3bb20f)."""
+    morning = _rows(ticket(stop="661", target=QUIET_TARGET), world())
+    assert morning["rows"][0]["right"] == "0.5× an hour's move"
+    assert _rows(ticket(stop="661", target=QUIET_TARGET), world(), said=_said(morning))["rows"] == []
+    tighter = _rows(ticket(stop="661.8", target=QUIET_TARGET), world(), said=_said(morning))
+    assert tighter["rows"] == [] and {"id": "I1", "step": "already said"} in tighter["dropped"]
+
+
+def test_a_level_already_said_drops_its_row_another_level_shows():
+    o = ticket(stop="657.8", target=ID_TARGET)
+    pdl = world(levels=[level("PDL", "656.6")])
+    first = _rows(o, pdl)
+    assert first["rows"][0]["id"] == "I2" and first["rows"][0]["colour"] == "amber"
+    assert first["rows"][0]["levels"] == ["PDL"]
+    got = _rows(o, pdl, said=_said(first))
+    assert {"id": "I2", "step": "already said"} in got["dropped"] and "I2" not in [r["id"] for r in got["rows"]]
+    #: ANOTHER LEVEL, THE 3-DAY LOW, IS NEWS
+    low = world(levels=[], pivots={"1h": [_pivot("low", "656.6", 20)], "4h": []})
+    other = _rows(o, low, said=_said(first))
+    assert other["rows"][0]["id"] == "I2" and other["rows"][0]["levels"] != ["PDL"]
+
+
+def test_reds_your_day_and_rules_always_show():
+    o = ticket(stop="657", target=ID_TARGET, style=hz.INTRADAY)
+    acc = account(entries_today=2, trades_opened_today=6, limits={"trades_per_day": 5})
+    m = world(levels=[level("PDL", "656.6")])
+    first = _rows(o, m, acc)
+    assert [r["id"] for r in first["rows"]] == ["I2", "Y1", "UR-4"] and first["rows"][0]["colour"] == "red"
+    assert [r["id"] for r in _rows(o, m, acc, said=_said(first))["rows"]] == ["I2", "Y1", "UR-4"]
 
 
 def test_the_review_s_thresholds_are_its_own_or_the_tiles():
