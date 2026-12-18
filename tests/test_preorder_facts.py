@@ -544,8 +544,8 @@ def test_the_facts_and_the_selection_read_no_clock_file_nor_network_and_send_not
              "openinterests.market.candles", "openinterests.market.kept_candles", "openinterests.orders",
              "openinterests.execution", "openinterests.app.wallet", "openinterests.app.web_decide",
              "openinterests.account.files", "openinterests.account.agent")
-    for name, extra in (("facts.py", ("time", "os", "pathlib", "json")), ("select.py", ("time", "os", "pathlib", "json")),
-                        ("rules.py", ("time", "os", "pathlib", "json")), ("catalogue.py", ("time", "socket")),
+    pure = ("time", "datetime", "os", "io", "pathlib", "json")
+    for name, extra in (("facts.py", pure), ("select.py", pure), ("rules.py", pure), ("catalogue.py", ("time", "socket")),
                         ("account.py", ("time",))):
         text = (src / name).read_text(encoding="utf-8")
         names = set()
@@ -564,15 +564,21 @@ def test_the_facts_open_no_file_and_read_no_clock_when_they_run(monkeypatch):
     """At run time, every fact and the selection on a busy order: no file opened, no clock read (the network is sealed
     for every test, `conftest`)."""
     import builtins
+    import io
+    import pathlib
     import time
 
     def refused(*_a, **_k):
         raise AssertionError("a file or the clock read by the facts")
     o = priced(ticket(stop=None, target=ID_TARGET))
     acc = account(entries_today=2, closed_today_net=None, record={"trades": [{"stop": "without a stop", "net": "-5"}]})
-    for name in ("open",):
-        monkeypatch.setattr(builtins, name, refused)
-    monkeypatch.setattr(time, "time", refused)
+    monkeypatch.setattr(builtins, "open", refused)
+    monkeypatch.setattr(io, "open", refused)
+    for name in ("read_text", "read_bytes", "open", "exists", "is_file", "stat"):
+        monkeypatch.setattr(pathlib.Path, name, refused)
+    for name in ("time", "time_ns", "monotonic", "localtime", "gmtime"):
+        monkeypatch.setattr(time, name, refused)
+    #: `datetime.now` cannot be patched on the C type: the direct-import scan above bans `datetime` from the facts
     facts = fx.evaluate(o, world(levels=[level("PDH", "664")]), acc, (hz.INTRADAY, hz.TARGET_NEAR), CAT)
     select(facts, CAT, side="long")
 

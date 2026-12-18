@@ -127,12 +127,19 @@ def test_fills_the_page_gave_from_an_opening_do_not_make_stale_kept_fills_read()
     #: A READ FROM BEFORE THE KEPT ONE COVERS THE GAP: read now
     whole = {json.dumps({"type": "userFillsByTime", "user": "0xabc", "startTime": kept_read - 1}): at_noon}
     assert pa.merged_fills(FILLS[:2], kept_read, whole, NOW)[1] == NOW
+    #: A FULL PAGE FROM 0 (Hyperliquid's 2,000 cap) STOPS BEFORE NOW: not read
+    from openinterests.account.history import FILLS_CAP
+    page = [fill("B", "1", DAY - 30 * H + i, "0", oid=100 + i, px="600") for i in range(FILLS_CAP)]
+    capped = {json.dumps({"type": "userFillsByTime", "user": "0xabc", "startTime": 0}): page}
+    assert pa.merged_fills(FILLS[:2], kept_read, capped, NOW)[1] == kept_read
 
 
 def test_another_dex_s_positions_say_nothing_of_this_market():
     """The first dex's `clearinghouseState` given, the order on xyz:META: its position is « not read », never flat."""
     main = {json.dumps({"type": "clearinghouseState", "user": "0xabc"}): {"assetPositions": []}}
     assert pa.positions_given(main, "xyz:META") is None and pa.positions_given(main, "BTC") == []
+    #: AN ANSWER WITHOUT ITS POSITIONS: not seen
+    assert pa.positions_given({json.dumps({"type": "clearinghouseState", "user": "0xabc"}): {}}, "BTC") is None
     xyz = {json.dumps({"type": "clearinghouseState", "user": "0xabc", "dex": "xyz"}): {
         "assetPositions": [{"position": {"coin": "xyz:META", "szi": "-1", "entryPx": "661", "unrealizedPnl": "2"}}]}}
     assert pa.position_of(pa.positions_given({**main, **xyz}, "xyz:META"), "xyz:META")["side"] == "short"

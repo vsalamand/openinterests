@@ -106,6 +106,7 @@ def merged_fills(rows, read_ms, given, now_ms: int) -> "tuple[list | None, int |
     covers the gap since the kept read (its `startTime` at or before that read, or before 00:00 UTC when nothing is
     kept): the page asks from a position's opening (`web_decide`) or an order's send (`relay`), and fills older than
     that but newer than the kept read would be missing, read as none (adversarial review of 17e304b8)."""
+    from openinterests.account.history import FILLS_CAP
     day = int(now_ms) // DAY_MS * DAY_MS
     covers = int(read_ms) if read_ms is not None else day
     newer, fresh = [], False
@@ -113,7 +114,9 @@ def merged_fills(rows, read_ms, given, now_ms: int) -> "tuple[list | None, int |
         if not isinstance(answer, list):
             continue
         newer += answer
-        if int(body.get("startTime") or 0) <= covers and body.get("endTime") is None:
+        #: A FULL PAGE (Hyperliquid's cap) STOPS BEFORE NOW: it covers nothing up to the request (adversarial review of
+        #: 4a2a0991; the relay's own guard)
+        if int(body.get("startTime") or 0) <= covers and body.get("endTime") is None and len(answer) < FILLS_CAP:
             fresh = True
     if not newer:
         return rows, read_ms
@@ -126,9 +129,10 @@ def positions_given(given, coin: str) -> "list | None":
     """The positions of the market's dex the page gave (`clearinghouseState` of that `dex`); None when that dex's was
     not given: another dex's answer says nothing of this market (adversarial review of 17e304b8)."""
     dex = dex_of(coin)
+    #: AN ANSWER WITHOUT ITS POSITIONS IS NOT SEEN (`relay`'s rule), never flat
     states = [a for body, a in _given(given, "clearinghouseState")
-              if isinstance(a, dict) and (body.get("dex") or "") == dex]
-    return None if not states else [p for a in states for p in a.get("assetPositions") or ()]
+              if isinstance(a, dict) and isinstance(a.get("assetPositions"), list) and (body.get("dex") or "") == dex]
+    return None if not states else [p for a in states for p in a["assetPositions"]]
 
 
 def _kept_fills(folder) -> "tuple[list | None, int | None]":
