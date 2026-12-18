@@ -239,10 +239,30 @@ def given(**values):
         _SCOPE.reset(token)
 
 
-def yours(root, address, *, now_ms: int, due: bool = False, net=None) -> tuple:
+def record_of(root, address, net=None) -> "dict | None":
+    """THE ACCOUNT'S HISTORY RECORD (`account.insights.record`), read once a render: None for no account named, none
+    kept, or a record unreadable — said."""
+    from openinterests.account import files as account_files
+    if not address or not account_files.named():
+        return None
+    try:
+        from openinterests.account import insights
+        from openinterests.execution import network
+        return insights.record(root, net or network.current())
+    except Exception:                                   # noqa: BLE001 — Portfolio served without it, never broken by it
+        import logging
+        logging.getLogger(__name__).exception("history record not read for %s", str(address)[:10])
+        return None
+
+
+_UNREAD = object()
+
+
+def yours(root, address, *, now_ms: int, due: bool = False, net=None, rec=_UNREAD) -> tuple:
     """`(Portfolio's « Your trades », the journal's filters)` FROM THE ACCOUNT'S HISTORY RECORD (history report S3,
-    `account.insights.record`, `names`): ("", "") for no account named, or no record while no pass is to come (`due`
-    False: the trader's minute render, which starts none) — never a block loading for ever; a record unreadable, none."""
+    `account.insights.record`, `names`; `rec` when the render read it already): ("", "") for no account named, or no
+    record while no pass is to come (`due` False: the trader's minute render, which starts none) — never a block
+    loading for ever; a record unreadable, none."""
     from openinterests.account import files as account_files
     if not address or not account_files.named():
         return "", ""
@@ -251,7 +271,7 @@ def yours(root, address, *, now_ms: int, due: bool = False, net=None) -> tuple:
         from openinterests.app import your_trades
         from openinterests.execution import network
         net = net or network.current()
-        rec = insights.record(root, net)
+        rec = insights.record(root, net) if rec is _UNREAD else rec
         if rec is None and not due:
             return "", ""
         names = insights.names(root, net)
@@ -269,7 +289,8 @@ def scope(root, address, *, now_ms: int, read=None, state=TRADER_STATE, history:
     view on `net` (`pages.account_page`), « Your trades » loading until its record is written."""
     values = dict(_SCOPE.get())
     if root:
-        values["YOURS"], values["FILTERS"] = yours(root, address, now_ms=now_ms, due=history, net=net)
+        rec = record_of(root, address, net)
+        values["YOURS"], values["FILTERS"] = yours(root, address, now_ms=now_ms, due=history, net=net, rec=rec)
         r = reads(root, address, now_ms=now_ms, read=read, state=state)
         known = _known(r["portfolio"], now_ms)
         from openinterests.app import history_figures
@@ -278,7 +299,8 @@ def scope(root, address, *, now_ms: int, read=None, state=TRADER_STATE, history:
             STATS=stats(r["portfolio"] if known else None, r["fills"], r["funding"]),
             VALUE=_points(r["portfolio"]["periods"]["week"]["accountValueHistory"])[-1][1] if known else None,
             #: EACH TRADE'S NET AFTER FEES AND FUNDING (history report S4): the funding unread, the trades unread
-            TRADES=None if r["fills"] is None else history_figures.netted(r["fills"]["rows"], r["funding"]),
+            #: AND THE R THE HISTORY JUDGED, the one its tiles sum (`judged`, pre-order review PRD rev. 4, slice 0)
+            TRADES=None if r["fills"] is None else judged(history_figures.netted(r["fills"]["rows"], r["funding"]), rec),
             FUNDING=r["funding"], NOW_MS=now_ms,
             #: SPOT, read with the head: a read older than the head's staleness is not now's
             SPOT=r["spot"] if r["spot"] and now_ms - int(r["spot"].get("at_ms") or 0) <= STALE_MS else None)
@@ -345,13 +367,29 @@ def trade_href(t, numbers=()) -> str:
     return ui.asset_href(t["coin"]) + f"?closed={int(t['closed_ms'])}"
 
 
+def judged(trades, rec) -> "list | None":
+    """THE TRADES WITH THE R THE HISTORY JUDGED (pre-order review PRD, revision 4, slice 0; coherence audit point 2):
+    each trade the account's record holds (`insights.kept_trades`, read as « Your trades » reads it) carries its R
+    (`judged_r`, None when judged without one: stop not known, without a stop, not read) — the R its tile sums. A trade
+    the record does not hold yet, or no record: as given."""
+    from openinterests.app import your_trades
+    kept = your_trades.trades(rec) if rec else None
+    if trades is None or not isinstance(kept, list):
+        return trades
+    by = {(t["coin"], int(t["closed_ms"])): t["r"] for t in kept}
+    return [dict(t, judged_r=by[k]) if (k := (t["coin"], int(t["closed_ms"]))) in by else t for t in trades]
+
+
 def r_of(t, numbers) -> "D | None":
-    """ITS R (D2, Vincent, 2026-11-13): its net ÷ the initial risk its record keeps (`numbers`' fifth item); a trade no
-    record identifies, or whose risk is not recorded, has none — never an R invented."""
-    m = _matched(t, numbers)
-    risk = D(str(m[4])) if m is not None and len(m) > 4 and m[4] is not None else None
+    """ITS R: the R the history judged (`judged`, `insights.judge`), the one « Your <coin> trades » sums; a trade the
+    history has not judged yet, its net ÷ the initial risk the app's record keeps (`numbers`' fifth item, D2) until it
+    is; none recorded, none — never an R invented."""
     if t.get("net") is None:
         return None                                     # its funding not read: no net, no R (history report S4)
+    if "judged_r" in t:
+        return t["judged_r"]
+    m = _matched(t, numbers)
+    risk = D(str(m[4])) if m is not None and len(m) > 4 and m[4] is not None else None
     return D(str(t["net"])) / risk if risk is not None and risk > 0 else None
 
 

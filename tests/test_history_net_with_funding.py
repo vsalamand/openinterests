@@ -16,6 +16,9 @@ from openinterests.app import asset_page
 from openinterests.app import history_figures as hf
 from openinterests.app import portfolio_page as pf
 from openinterests.app import trades as tr
+from openinterests.account import insights as I
+from openinterests.app import your_trades as Y
+from openinterests.app.market_page import r_text
 
 DOC = json.loads((Path(__file__).parent / "fixtures" / "portfolio" / "testnet-2026-11-09.json").read_text())
 TIP = 'data-tip="After fees and funding"'
@@ -252,3 +255,93 @@ def test_a_funding_page_that_ends_inside_an_hour_loses_no_market_s_row(tmp_path)
     assert json.loads((tmp_path / tr.FUNDING_FILE).read_text())["next_ms"] == day
     again = tr.funding(tmp_path, "0xabc", until_ms=hour + 5000, now_ms=hour + 9000, read=read)
     assert len(again) == 502 and calls == [0, hour, day]
+
+
+# -- ONE R FOR ONE TRADE (pre-order review PRD, revision 4, slice 0; coherence audit of 2026-12-18, point 2) -----------
+#: The R a closed trade shows on the Trade journal and on its asset's History is the R the history judged
+#: (`insights.judge`, kept in the account's record), the one « Your <coin> trades » sums. Before, the Journal and History
+#: divided the net by the risk the app recorded at the press (planned quantity × |limit − stop|) and a trade made outside
+#: the app had an R in the tile and none in History.
+
+R_CLOSED = 1_796_169_600_000                                  # 2026-12-02 00:00 UTC
+
+
+def _trip(coin, closed_ms, net, side="Long"):
+    """A closed round trip as the Journal lists it (`history_figures.netted`)."""
+    return {"coin": coin, "side": side, "closed_ms": closed_ms, "opened_ms": closed_ms - 30 * HOUR, "net": D(net),
+            "fees": D("1.20"), "size": D("2"), "entry": D("100"), "exit": D("94")}
+
+
+def _record(*rows):
+    """The account's record as the history pass keeps its trades (`insights.kept_trades`)."""
+    return json.loads(json.dumps({"last": {"status": I.COMPLETE}, "trades": [
+        {"k": f"{c}@{ms - 30 * HOUR}-{ms}", "coin": c, "side": "Long", "closed_ms": ms, "net": net, "stop": stop, "r": r}
+        for c, ms, net, stop, r in rows]}))
+
+
+#: ETH: an app trade filled worse than its limit — its record's planned risk $10 (−1.2 R), the history judged −1.50 R
+#: on the filled quantity at the average entry; SOL: made outside the app — no record of the app, judged +0.80 R; BTC:
+#: an app trade the history judged « without a stop » (its stop at break even): no R, whatever its planned risk
+R_ETH, R_SOL, R_BTC = (_trip("ETH", R_CLOSED, "-12.00"), _trip("SOL", R_CLOSED + HOUR, "8.00"),
+                       _trip("BTC", R_CLOSED + 2 * HOUR, "-3.00"))
+R_NUMBERS = [("ETH", R_CLOSED, 4, None, D("10")), ("BTC", R_CLOSED + 2 * HOUR, 5, None, D("6"))]
+R_REC = _record(("ETH", R_CLOSED, "-12.00", I.STOP_KNOWN, "-1.50"),
+                ("SOL", R_CLOSED + HOUR, "8.00", I.STOP_KNOWN, "0.80"),
+                ("BTC", R_CLOSED + 2 * HOUR, "-3.00", I.WITHOUT_STOP, None))
+
+
+def _journal_r(html: str, coin: str) -> str:
+    """The R cell of `coin`'s row of the Journal's table."""
+    from openinterests.app import ui
+    row = next(r for r in re.findall(r'<a class="jr".*?</a>', html) if f'href="{ui.asset_href(coin)}?closed=' in r)
+    return re.findall(r'<span class="sec">([^<]*)</span></a>$', row)[0]
+
+
+def test_a_closed_trade_has_the_r_the_history_judged_on_the_journal_on_its_history_and_in_its_tile():
+    trades = pf.judged([R_ETH, R_SOL, R_BTC], R_REC)
+    html = pf.journal_table(trades, R_NUMBERS)
+    assert _journal_r(html, "ETH") == "−1.50R"                  # never −1.20R, the planned risk's
+    assert _journal_r(html, "SOL") == "+0.80R"                  # outside the app: its R all the same
+    assert _journal_r(html, "BTC") == "—"                       # judged without a stop: none
+    for coin, want in (("ETH", "-1.50"), ("SOL", "0.80")):
+        [row] = asset_page.history_rows(trades, R_NUMBERS, coin)
+        assert row["r"] == r_text(D(want))
+        assert pf._r_text(D(want)) in Y.asset_tile(R_REC, coin)
+    [row] = asset_page.history_rows(trades, R_NUMBERS, "BTC")
+    assert row["r"] == "—"
+
+
+def test_a_trade_the_history_has_not_judged_yet_keeps_the_r_its_record_of_the_app_says():
+    """Closed since the history's last pass, or no pass yet: the tile does not count it; its row says the R the app
+    recorded until the pass judges it."""
+    trades = pf.judged([R_ETH, R_SOL], _record())
+    assert _journal_r(pf.journal_table(trades, R_NUMBERS), "ETH") == "−1.20R"
+    assert _journal_r(pf.journal_table(trades, R_NUMBERS), "SOL") == "—"
+    assert pf.judged([R_ETH], None) == [R_ETH]
+
+
+def test_a_closed_trade_s_r_on_the_journal_and_its_history_is_judge_s_on_the_same_fills(tmp_path, monkeypatch):
+    """End to end: the history pass judges the trade (`insights.stops`, `judge`) and keeps it (`kept_trades`); the asset's
+    History, read from the account's folder (`closed_of`), and the Journal show that R — the app's planned risk ($10:
+    2 ETH limit at 99.50, stop 94.50; filled at 100) never."""
+    from openinterests.account import history as account_history
+    from openinterests.app import trades as tr
+    monkeypatch.setattr(account_history, "folder", lambda root, net: tmp_path)
+    fills = [{"coin": "ETH", "time": R_CLOSED - HOUR, "side": "B", "sz": "2", "startPosition": "0", "px": "100",
+              "closedPnl": "0", "fee": "0.5", "dir": "Open Long", "tid": 1, "oid": 1},
+             {"coin": "ETH", "time": R_CLOSED, "side": "A", "sz": "2", "startPosition": "2", "px": "94",
+              "closedPnl": "-12", "fee": "0.5", "dir": "Close Long", "tid": 2, "oid": 2}]
+    judged = I.trades_of(fills, [])
+    records = {"x": {"coin": "ETH", "exit_ms": R_CLOSED, "long": True, "stop": "94.50", "at": R_CLOSED - HOUR - 1}}
+    assert I.stops(judged, records, [])
+    [want] = [t["r"] for t in judged]
+    assert want == D("-1.18")                               # −13 ÷ (2 × |100 − 94.50|), never −13 ÷ 10
+    (tmp_path / account_history.FILLS_FILE).write_text(json.dumps({"rows": fills, "read_at_ms": R_CLOSED}))
+    (tmp_path / "portfolio").mkdir()
+    (tmp_path / "portfolio" / tr.FUNDING_FILE).write_text(json.dumps({"rows": [], "next_ms": R_CLOSED,
+                                                                        "read_at_ms": R_CLOSED}))
+    (tmp_path / I.FILE).write_text(json.dumps({"last": {"status": I.COMPLETE}, "trades": I.kept_trades(judged)}))
+    trips, _numbers = asset_page.closed_of(tmp_path, "ETH", "testnet")
+    [row] = asset_page.history_rows(trips, R_NUMBERS, "ETH")
+    assert row["r"] == r_text(want)
+    assert _journal_r(pf.journal_table(trips, R_NUMBERS), "ETH") == pf._r_text(want)
