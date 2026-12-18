@@ -25,8 +25,9 @@ READ = {"state": "read", "age_s": 0, "why": None}
 
 
 def state(long="No 4h trend", short="No 4h trend", adx="15", stretch="0.2", name="No trend") -> dict:
-    return {"name": name, "adx": adx, "long": long, "short": short, "close": None, "ema20": None, "atr": None,
-            "stretch_atr": stretch, "why": None}
+    """A state as the map keeps it: the close `stretch` ATR (of 2) from its EMA 20 at 100."""
+    return {"name": name, "adx": adx, "long": long, "short": short, "close": str(100 + D(stretch) * 2), "ema20": "100",
+            "atr": "2", "stretch_atr": stretch, "why": None}
 
 
 def world(**over) -> dict:
@@ -101,6 +102,7 @@ def mirror_world(m: dict) -> dict:
         for st in (m.get(key) or {}).values():
             st["long"], st["short"] = st["short"], st["long"]
             st["stretch_atr"] = str(-D(st["stretch_atr"]))
+            st["close"] = str(2 * D(st["ema20"]) - D(st["close"]))
     if m.get("funding_in_force"):
         m["funding_in_force"]["rate"] = str(-D(m["funding_in_force"]["rate"]))
     return m
@@ -531,8 +533,10 @@ def test_every_fact_of_the_version_is_computed_fired_or_not_and_holds_text_value
 
 
 def test_the_facts_and_the_selection_read_no_clock_file_nor_network_and_send_nothing():
-    """Isolation (S1.3): the facts, the selection and the rules are pure; the catalogue reads its own packaged file; the
-    account's inputs read kept files only. None reaches the venue, an order or a key."""
+    """Isolation (S1.3), by DIRECT imports: the facts, the selection and the rules name no reader of the venue, no file,
+    no clock, nothing of the orders, the execution or the account's keys module; the catalogue reads its own packaged
+    file; the account's inputs read kept files only, their account named once by `history.folder`. Modules loaded in
+    turn (`market.chart` for its price format) are called for pure formulas only: the next test proves it at run time."""
     import ast
     from pathlib import Path
     src = Path(fx.__file__).parent
@@ -554,6 +558,67 @@ def test_the_facts_and_the_selection_read_no_clock_file_nor_network_and_send_not
             assert not any(n == banned or n.startswith(banned + ".") for n in names), (name, banned)
         if name in ("facts.py", "select.py", "rules.py"):
             assert "open(" not in text, name
+
+
+def test_the_facts_open_no_file_and_read_no_clock_when_they_run(monkeypatch):
+    """At run time, every fact and the selection on a busy order: no file opened, no clock read (the network is sealed
+    for every test, `conftest`)."""
+    import builtins
+    import time
+
+    def refused(*_a, **_k):
+        raise AssertionError("a file or the clock read by the facts")
+    o = priced(ticket(stop=None, target=ID_TARGET))
+    acc = account(entries_today=2, closed_today_net=None, record={"trades": [{"stop": "without a stop", "net": "-5"}]})
+    for name in ("open",):
+        monkeypatch.setattr(builtins, name, refused)
+    monkeypatch.setattr(time, "time", refused)
+    facts = fx.evaluate(o, world(levels=[level("PDH", "664")]), acc, (hz.INTRADAY, hz.TARGET_NEAR), CAT)
+    select(facts, CAT, side="long")
+
+
+def test_the_named_constants_equal_their_sources():
+    from openinterests.account import insights
+    from openinterests.orders import fees, manual
+    assert fx.MARKET_CAP == D(str(manual.MARKET_CAP)) and fx.TAKER == D(str(fees.BASE_TAKER))
+    assert fx.WITHOUT_STOP == insights.WITHOUT_STOP
+
+
+def test_stale_1h_candles_take_i1_out_as_i2_and_i3():
+    """AT-17's case on the Stop family: the map's 1h series two closes old, its ATR still there."""
+    m = world(inputs={**world()["inputs"], "Candles": {"state": "not_read"}})
+    got = run(ticket(stop="661", target=ID_TARGET), m)
+    for fid in ("I1", "I2", "I3"):
+        assert not got[fid]["read"] and not got[fid]["fired"] and "Candles" in got[fid]["unread"], fid
+
+
+def test_ur4_with_the_positions_not_given_is_not_read_never_flat():
+    acc = account(trades_opened_today=5, limits={"trades_per_day": 5},
+                  inputs={"Fills": dict(READ), "History": dict(READ), "Positions": {"state": "not_read"}})
+    f = run(ticket(), world(), acc)["UR-4"]
+    assert not f["read"] and not f["fired"] and f["unread"] == ["Positions"]
+
+
+def test_a_silent_y1_names_no_series_not_read():
+    acc = account(entries_today=0, closed_today_net=None)
+    f = run(ticket(), world(), acc)["Y1"]
+    assert not f["fired"] and f["unread"] == []
+
+
+def test_g5_judges_the_stretch_unrounded_as_the_state_does():
+    """Close 104.9992, EMA 20 at 100, ATR 2.5: 1.99968 ATR, quantized 2.000 in the map; not stretched (review)."""
+    st = dict(state(), close="104.9992", ema20="100", atr="2.5", stretch_atr="2.000", adx="15")
+    m = world(state={"4h": state(), "1d": st})
+    assert not run(ticket(), m)["G5"]["fired"]
+    assert run(ticket(), world(state={"4h": state(), "1d": dict(st, close="105")}))["G5"]["fired"]
+
+
+def test_i7_intraday_judges_the_multiple_as_shown():
+    """2.92 against a usual 2.00: 1.46, shown 1.5 as the Volatility tile writes it: wide."""
+    m = world(atr={"1h": "2.92", "4h": "4", "1d": "8.6", "1w": "20"}, atr1h_median_30d="2")
+    f = run(ticket(stop="660", target=ID_TARGET), m)["I7"]
+    assert f["fired"] and f["figures"] == {"x": "1.5"}
+    assert fx.ratio_text(D("1.65")) == "1.6" and fx.ratio_text(D("1.75")) == "1.8"
 
 
 def test_the_review_s_thresholds_are_its_own_or_the_tiles():

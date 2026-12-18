@@ -11,7 +11,7 @@ the levels are the map's, a level firing in one fact never fires in a later one 
 catalogue's, filled (`catalogue.words`)."""
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 
 from openinterests.account import profiles
 from openinterests.market import horizon as hz
@@ -36,6 +36,9 @@ SCALE = {"4h": "4h", "1d": "1D"}
 #: (`orders.manual.MARKET_CAP`'s 1 %), the stop at its price; the taker fee on both legs (`orders.fees.BASE_TAKER`)
 MARKET_CAP = D("0.01")
 TAKER = D("0.00045")
+#: THE HISTORY'S WORD FOR A TRADE WITHOUT A STOP (`account.insights.WITHOUT_STOP`). These three are named here, not
+#: imported: the facts load nothing of the orders nor of the account's reading modules; a test holds each equal
+WITHOUT_STOP = "without a stop"
 
 
 def _d(x) -> "D | None":
@@ -62,8 +65,9 @@ def money_text(x, *, cents: bool = True) -> str:
 
 
 def ratio_text(x) -> str:
-    """A multiple at one decimal, a whole one without it: « 0.5 », « 1.4 », « 4 »."""
-    q = D(str(x)).quantize(D("0.1"), ROUND_HALF_UP)
+    """A multiple at one decimal, a whole one without it: « 0.5 », « 1.4 », « 4 »; rounded as the tiles round theirs
+    (`figures.as_shown`, half to even), so a row and a tile never write one multiple two ways."""
+    q = D(str(x)).quantize(D("0.1"), ROUND_HALF_EVEN)
     return str(q.to_integral_value()) if q == q.to_integral_value() else str(q)
 
 
@@ -258,7 +262,8 @@ def i1(ctx: Ctx, fid="I1") -> dict:
     if ctx.stop is None:
         return _na(ctx, fid, "no stop")
     x = ctx.stop_atr("1h")
-    if x is None:
+    if x is None or ctx.unread(CANDLES):
+        #: A STALE SERIES IS NOT READ (AT-17), its ATR still computed by the map notwithstanding
         return _fact(ctx, fid, row, unread=[CANDLES])
     return _fact(ctx, fid, row, fired=x < rules.I1_ATR_1H, figures={"x": ratio_text(x)},
                  values={"stop_atr_1h": x, "stop_atr_4h": ctx.stop_atr("4h"), "stop_atr_1d": ctx.stop_atr("1d"),
@@ -410,9 +415,12 @@ def i7(ctx: Ctx) -> dict:
         if not a or not usual or ctx.unread(CANDLES):
             return _fact(ctx, fid, row, unread=[CANDLES])
         x, stop = a / usual, ctx.stop_atr("1h")
-        return _fact(ctx, fid, row, fired=x >= rules.WIDE and stop < rules.I7_STOP_ATR_1H,
+        #: JUDGED AS THE VOLATILITY TILE JUDGES ITS MULTIPLE: on the figure shown (one decimal)
+        shown = readings._shown("volatility_x", x)
+        return _fact(ctx, fid, row, fired=shown >= rules.WIDE and stop < rules.I7_STOP_ATR_1H,
                      figures={"x": ratio_text(x)},
-                     values={"atr_1h_x_usual": x, "atr_1h": a, "usual_hour": usual, "stop_atr_1h": stop},
+                     values={"atr_1h_x_usual": x, "shown": shown, "atr_1h": a, "usual_hour": usual,
+                             "stop_atr_1h": stop},
                      unit="ATR 14 1h against its 30-day median")
     vx, a = _d(ctx.map.get("volatility_x_90d")), ctx.atr.get("1d")
     if vx is None or not a or ctx.unread(DAILY):
@@ -479,9 +487,12 @@ def g5(ctx: Ctx) -> dict:
     fid, row = "G5", ctx.cat.row("G5", ctx.h)
     unit = ctx.win["no_trend_unit"]
     st = (ctx.map.get("state") or {}).get(unit) or {}
-    stretch, adx = _d(st.get("stretch_atr")), _d(st.get("adx"))
-    if stretch is None or adx is None or ctx.unread(SERIES_OF[unit]):
+    close, e20, atr, adx = (_d(st.get(k)) for k in ("close", "ema20", "atr", "adx"))
+    if None in (close, e20, adx) or not atr or ctx.unread(SERIES_OF[unit]):
         return _fact(ctx, fid, row, unread=[SERIES_OF[unit]])
+    #: THE STRETCH AS THE STATE JUDGES IT (`interpretation.state`): the close's distance to its EMA 20 in ATR, unrounded
+    #: (the map's `stretch_atr` is quantized for the record only)
+    stretch = (close - e20) / atr
     signed = stretch if ctx.long else -stretch
     shown = readings._shown("adx", adx)
     return _fact(ctx, fid, row, fired=signed >= rules.STRETCH and shown < rules.NO_TREND_ADX,
@@ -521,7 +532,7 @@ def g6(ctx: Ctx) -> dict:
     fid, row = "G6", ctx.cat.row("G6", ctx.h)
     unit = ctx.win["ahead"]
     a = ctx.atr.get(unit)
-    unread = ctx.unread(LEVELS) + ([] if a else [SERIES_OF[unit]])
+    unread = ctx.unread(LEVELS, SERIES_OF[unit]) + ([] if a or ctx.unread(SERIES_OF[unit]) else [SERIES_OF[unit]])
     if unread:
         return _fact(ctx, fid, row, unread=unread)
     close = int(ctx.map["close_ms"])
@@ -611,7 +622,8 @@ def y1(ctx: Ctx) -> dict:
     net = _d(acc.get("closed_today_net"))
     worst = worst_fill(ctx.order)
     if net is None:
-        proof = [HISTORY]
+        #: ITS PROOF NAMED ONLY WHEN IT FIRES (as UR-1's and UR-3's): a silent Y1 withholds no tick
+        proof = [HISTORY] if before >= 1 else []
     elif worst is not None:
         day = net - worst["usd"]
         figures["usd"] = money_text(day)
@@ -628,7 +640,7 @@ def g1(ctx: Ctx) -> dict:
     if ctx.style != hz.SWING:
         return _na(ctx, fid, "the Profile reads intraday")
     a = ctx.atr.get("1d")
-    if not a or ctx.reason not in (hz.TARGET_FAR, hz.TARGET_NEAR):
+    if not a or ctx.unread(DAILY) or ctx.reason not in (hz.TARGET_FAR, hz.TARGET_NEAR):
         return _fact(ctx, fid, row, unread=[DAILY])
     x = abs(ctx.target - ctx.entry) / a
     return _fact(ctx, fid, row, fired=ctx.reason == hz.TARGET_NEAR, figures={"x": ratio_text(x)},
@@ -648,7 +660,6 @@ def ur1(ctx: Ctx) -> dict:
     rec = _record(ctx)
     if rec is None:
         return _fact(ctx, fid, row, fired=True, proof=[HISTORY])
-    from openinterests.account.insights import WITHOUT_STOP
     mine = [t for t in rec.get("trades") or () if t.get("stop") == WITHOUT_STOP]
     if not mine:
         return _fact(ctx, fid, row, fired=True, values={"trades": 0})
@@ -692,6 +703,9 @@ def ur4(ctx: Ctx) -> dict:
     limit = (acc.get("limits") or {}).get("trades_per_day")
     if limit is None:
         return _na(ctx, fid, "no trades-per-day limit set")
+    if ctx.unread(POSITIONS):
+        #: WHETHER THIS ENTRY OPENS FROM ZERO is unknown: never read as flat (review of 17e304b8)
+        return _fact(ctx, fid, row, unread=[POSITIONS])
     count = int(acc["trades_opened_today"]) + (1 if not acc.get("position") else 0)
     return _fact(ctx, fid, row, fired=count > int(limit), figures={"count": str(count), "limit": str(limit)},
                  values={"count": count, "limit": int(limit)}, unit="trades opened since 00:00 UTC")

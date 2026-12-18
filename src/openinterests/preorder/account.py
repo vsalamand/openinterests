@@ -44,18 +44,23 @@ def position_of(positions, coin: str) -> "dict | None":
     return None
 
 
-def closed_today_net(fills, funding, coin: str, now_ms: int) -> "D | None":
+def closed_today_net(fills, funding, coin: str, now_ms: int, funding_read_ms: "int | None" = None) -> "D | None":
     """THE NET OF TODAY'S TRADES ON `coin` closed since 00:00 UTC, after fees and funding (`history_figures.netted`);
-    None while the funding is not read — never a net without its funding."""
+    None while the funding is not read, or when one of them closed after the funding's last read (its last hours not
+    in it: `asset_page`'s guard) — never a net without its funding."""
     trades = hf.netted(fills or [], funding)
     if trades is None:
         return None
     start = int(now_ms) // DAY_MS * DAY_MS
-    return sum((D(str(t["net"])) for t in trades if t["coin"] == coin and int(t["closed_ms"]) >= start), D(0))
+    today = [t for t in trades if t["coin"] == coin and int(t["closed_ms"]) >= start]
+    if funding_read_ms is not None and any(int(t["closed_ms"]) > int(funding_read_ms) for t in today):
+        return None
+    return sum((D(str(t["net"])) for t in today), D(0))
 
 
 def assemble(coin: str, now_ms: int, *, fills, funding, positions, record, limits,
-             fills_read_ms: "int | None" = None, journaled_ms: "int | None" = None) -> dict:
+             fills_read_ms: "int | None" = None, journaled_ms: "int | None" = None,
+             funding_read_ms: "int | None" = None) -> dict:
     """THE INPUTS (contract `account_inputs`). `fills`: every kept fill (and those the page gave), or None not read;
     `funding`: the account's `userFunding` rows, or None; `positions`: `assetPositions` the page gave, or None not given;
     `record`: the history's record (`insights.record`), or None; `limits`: the Profile's limits in force
@@ -67,7 +72,7 @@ def assemble(coin: str, now_ms: int, *, fills, funding, positions, record, limit
         "fills_today": [x for x in fills or () if int(x["time"]) >= day],
         "entries_today": hf.entries_today(fills, coin, now_ms) if fresh else None,
         "trades_opened_today": hf.trades_opened_today(fills, now_ms) if fresh else None,
-        "closed_today_net": closed_today_net(fills, funding, coin, now_ms) if fresh else None,
+        "closed_today_net": closed_today_net(fills, funding, coin, now_ms, funding_read_ms) if fresh else None,
         "position": position_of(positions, coin),
         "record": record,
         "limits": dict(limits or {}),
@@ -78,7 +83,7 @@ def assemble(coin: str, now_ms: int, *, fills, funding, positions, record, limit
 # -- from the account's files and its page's reads ---------------------------------------------------------------------
 
 def _given(given: "dict | None", kind: str) -> list:
-    """The answers of `kind` the page gave (`Trading.given`: `{request JSON: answer}`)."""
+    """The `(request, answer)` pairs of `kind` the page gave (`Trading.given`: `{request JSON: answer}`)."""
     out = []
     for key, answer in (given or {}).items():
         try:
@@ -86,38 +91,69 @@ def _given(given: "dict | None", kind: str) -> list:
         except (TypeError, ValueError):
             continue
         if isinstance(body, dict) and body.get("type") == kind:
-            out.append(answer)
+            out.append((body, answer))
     return out
 
 
-def _kept_fills(root, net: str) -> "tuple[list | None, int | None]":
+def dex_of(coin: str) -> str:
+    """The perp dex a market trades on, as a `clearinghouseState` request names it: « xyz » for « xyz:META », « » for
+    the first dex."""
+    return coin.split(":", 1)[0] if ":" in coin else ""
+
+
+def merged_fills(rows, read_ms, given, now_ms: int) -> "tuple[list | None, int | None]":
+    """THE KEPT FILLS WITH THOSE THE PAGE GAVE, once each by `tid`. A given read makes the fills read « now » only when it
+    covers the gap since the kept read (its `startTime` at or before that read, or before 00:00 UTC when nothing is
+    kept): the page asks from a position's opening (`web_decide`) or an order's send (`relay`), and fills older than
+    that but newer than the kept read would be missing, read as none (adversarial review of 17e304b8)."""
+    day = int(now_ms) // DAY_MS * DAY_MS
+    covers = int(read_ms) if read_ms is not None else day
+    newer, fresh = [], False
+    for body, answer in _given(given, "userFillsByTime"):
+        if not isinstance(answer, list):
+            continue
+        newer += answer
+        if int(body.get("startTime") or 0) <= covers and body.get("endTime") is None:
+            fresh = True
+    if not newer:
+        return rows, read_ms
+    merged = {x.get("tid"): x for x in (rows or []) + newer}
+    rows = sorted(merged.values(), key=lambda x: int(x["time"]))
+    return rows, (max(int(read_ms or 0), int(now_ms)) if fresh else read_ms)
+
+
+def positions_given(given, coin: str) -> "list | None":
+    """The positions of the market's dex the page gave (`clearinghouseState` of that `dex`); None when that dex's was
+    not given: another dex's answer says nothing of this market (adversarial review of 17e304b8)."""
+    dex = dex_of(coin)
+    states = [a for body, a in _given(given, "clearinghouseState")
+              if isinstance(a, dict) and (body.get("dex") or "") == dex]
+    return None if not states else [p for a in states for p in a.get("assetPositions") or ()]
+
+
+def _kept_fills(folder) -> "tuple[list | None, int | None]":
     from openinterests.account import history
     try:
-        doc = json.loads((history.folder(root, net) / history.FILLS_FILE).read_text())
+        doc = json.loads((Path(folder) / history.FILLS_FILE).read_text())
     except (OSError, ValueError):
         return None, None
     return (doc.get("rows"), doc.get("read_at_ms")) if "rows" in doc else (None, None)
 
 
-def inputs(root, net: str, account, coin: str, given: "dict | None", now_ms: int, *,
+def inputs(root, net: str, coin: str, given: "dict | None", now_ms: int, *,
            journaled_ms: "int | None" = None) -> dict:
-    """THE INPUTS FROM THE FILES (AD-66): the kept fills with those the page gave (once each by `tid`), the kept funding,
-    the positions the page gave (`clearinghouseState`), the history's record and the Profile's limits of `account`, the
-    person's account folder the caller resolved (`files.mine`: never resolved here, the package reaches no account's
-    keys module). Reads files only."""
+    """THE INPUTS FROM THE FILES (AD-66): the kept fills with those the page gave, the kept funding, the positions the
+    page gave for the market's dex, the history's record and the Profile's limits, all of ONE account: the one the
+    request carries (`account.history.folder`, which names it by `files.mine`; resolved once, an account not named
+    raises, never read as « nothing »). Reads files only, never Hyperliquid."""
     from openinterests.account import history, insights
     from openinterests.app import trades
     from openinterests.spotting import limits as lm
-    rows, read_ms = _kept_fills(root, net)
-    newer = [x for answer in _given(given, "userFillsByTime") if isinstance(answer, list) for x in answer]
-    if newer:
-        merged = {x.get("tid"): x for x in (rows or []) + newer}
-        rows = sorted(merged.values(), key=lambda x: int(x["time"]))
-        read_ms = max(int(read_ms or 0), int(now_ms))
-    kept = trades.kept_funding(history.folder(root, net) / "portfolio")
-    states = [a for a in _given(given, "clearinghouseState") if isinstance(a, dict)]
-    positions = None if not states else [p for a in states for p in a.get("assetPositions") or ()]
-    in_force, _capital, _hist = lm.of_account(account, now_ms)
+    folder = history.folder(root, net)
+    rows, read_ms = merged_fills(*_kept_fills(folder), given, now_ms)
+    kept = trades.kept_funding(folder / "portfolio")
+    positions = positions_given(given, coin)
+    in_force, _capital, _hist = lm.of_account(folder, now_ms)
     return assemble(coin, now_ms, fills=rows, funding=None if kept is None else kept[0], positions=positions,
                     record=insights.record(root, net), limits=in_force, fills_read_ms=read_ms,
-                    journaled_ms=journaled_ms)
+                    journaled_ms=journaled_ms, funding_read_ms=None if kept is None else kept[1])

@@ -103,12 +103,45 @@ def test_inputs_reads_the_kept_files_and_the_page_s_reads(tmp_path, monkeypatch)
     monkeypatch.setattr(history, "folder", lambda root, net: folder)
     monkeypatch.setattr(insights, "record", lambda root, net: {"trades": []})
     given = {json.dumps({"type": "userFillsByTime", "user": "0xabc", "startTime": 0}): FILLS[3:],
-             json.dumps({"type": "clearinghouseState", "user": "0xabc"}): {
+             json.dumps({"type": "clearinghouseState", "user": "0xabc", "dex": "xyz"}): {
                  "assetPositions": [{"position": {"coin": "xyz:META", "szi": "1", "entryPx": "661",
                                                   "unrealizedPnl": "-0.4"}}]}}
-    acc = pa.inputs(tmp_path, "mainnet", folder, "xyz:META", given, NOW)
+    acc = pa.inputs(tmp_path, "mainnet", "xyz:META", given, NOW)
     assert acc["entries_today"] == 2 and acc["closed_today_net"] == D("1.35")
     assert acc["position"]["side"] == "long" and acc["inputs"]["Fills"] == {"state": "read"}
     #: NOTHING GIVEN BY THE PAGE: the kept fills alone, read two minutes ago; no position given, not read
-    acc = pa.inputs(tmp_path, "mainnet", folder, "xyz:META", {}, NOW)
+    acc = pa.inputs(tmp_path, "mainnet", "xyz:META", {}, NOW)
     assert acc["entries_today"] == 1 and acc["inputs"]["Positions"] == {"state": "not_read"}
+
+
+def test_fills_the_page_gave_from_an_opening_do_not_make_stale_kept_fills_read():
+    """Kept fills read at 08:00, trades closed before 11:30, the page's read from 12:00: the day's fills between 08:00
+    and 12:00 are unknown, « not read », never counted as none (adversarial review of 17e304b8)."""
+    kept_read = DAY + 8 * H
+    at_noon = [fill("B", "1", DAY + 12 * H, "0", oid=9, px="661")]
+    partial = {json.dumps({"type": "userFillsByTime", "user": "0xabc", "startTime": DAY + 12 * H}): at_noon}
+    rows, read_ms = pa.merged_fills(FILLS[:2], kept_read, partial, NOW)
+    assert read_ms == kept_read and len(rows) == 3
+    acc = inputs(fills=rows, fills_read_ms=read_ms, journaled_ms=DAY + 11 * H + 30 * 60_000)
+    assert acc["inputs"]["Fills"] == {"state": "not_read"} and acc["entries_today"] is None
+    #: A READ FROM BEFORE THE KEPT ONE COVERS THE GAP: read now
+    whole = {json.dumps({"type": "userFillsByTime", "user": "0xabc", "startTime": kept_read - 1}): at_noon}
+    assert pa.merged_fills(FILLS[:2], kept_read, whole, NOW)[1] == NOW
+
+
+def test_another_dex_s_positions_say_nothing_of_this_market():
+    """The first dex's `clearinghouseState` given, the order on xyz:META: its position is « not read », never flat."""
+    main = {json.dumps({"type": "clearinghouseState", "user": "0xabc"}): {"assetPositions": []}}
+    assert pa.positions_given(main, "xyz:META") is None and pa.positions_given(main, "BTC") == []
+    xyz = {json.dumps({"type": "clearinghouseState", "user": "0xabc", "dex": "xyz"}): {
+        "assetPositions": [{"position": {"coin": "xyz:META", "szi": "-1", "entryPx": "661", "unrealizedPnl": "2"}}]}}
+    assert pa.position_of(pa.positions_given({**main, **xyz}, "xyz:META"), "xyz:META")["side"] == "short"
+
+
+def test_a_trade_closed_after_the_funding_s_last_read_leaves_the_day_s_net_unread():
+    """Funding last read at 10:00, META's trade closed at 10:00 counts; one closed at 13:59 would miss hours of funding:
+    the day's net is not read (review of 17e304b8; `asset_page`'s guard)."""
+    assert inputs(funding_read_ms=DAY + 10 * H)["closed_today_net"] == D("1.35")
+    late = FILLS + [fill("A", "1", DAY + 14 * H - 60_000, "1", oid=6, px="663", pnl="2")]
+    acc = inputs(fills=late, funding_read_ms=DAY + 10 * H)
+    assert acc["closed_today_net"] is None and acc["entries_today"] == 2
