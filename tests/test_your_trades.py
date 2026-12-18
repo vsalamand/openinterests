@@ -75,7 +75,7 @@ def karim(n=4):
             trade("SOL", "Long", ms(2026, 12, 10), "-186.00", daily="With 1D trend", prior="Near prior high",
                   hour="Opened 00–08 UTC"),
             trade("BTC", "Long", ms(2026, 12, 11), "38.00", daily="With 1D trend", prior="Near prior low"),
-            trade("ETH", "Short", ms(2026, 12, 14), "80.00", hold="Held 1–4h")][:n]
+            trade("ETH", "Short", ms(2026, 12, 14), "80.00", hold="1–24h")][:n]
 
 
 def many(n=12, *, month=(2026, 12), stop=I.NOT_KNOWN, r=None, start=(2026, 10, 1)):
@@ -85,7 +85,7 @@ def many(n=12, *, month=(2026, 12), stop=I.NOT_KNOWN, r=None, start=(2026, 10, 1
         at = ms(*start) + i * 24 * H if i < 9 else ms(*month, 1 + i - 9)
         out.append(trade("AVAX" if i % 4 == 0 else "BTC", "Long" if i % 3 else "Short", at,
                          "-30.00" if i % 2 else "45.50", stop=stop, r=r if stop == I.STOP_KNOWN else None,
-                         hold="Under 1h" if i % 2 else "Held 4–24h", hour="Opened 13–21 UTC" if i % 3 else "Opened 08–13 UTC"))
+                         hold="Under 1h" if i % 2 else "1–24h", hour="Opened 13–21 UTC" if i % 3 else "Opened 08–13 UTC"))
     return out
 
 
@@ -410,7 +410,7 @@ def test_rename_shown_with_the_computed_name_first_on_its_foot_kept_after_a_new_
         assert '<span class="rn">Scalps</span></div><div class="sub">Under 1h · 6 trades · 0 won' in row
         assert Y.filters(rec, names, now_ms=NOW)[Y.profile_id(under)]["chip"] == "Scalps · 6"
         #: A NEW PASS, MORE TRADES: the definition still listed, its name kept (HR-REQ-61)
-        again = record(ts + [trade("BTC", "Long", ms(2026, 12, 20), "-12.00", hold="Held 4–24h")])
+        again = record(ts + [trade("BTC", "Long", ms(2026, 12, 20), "-12.00", hold="1–24h")])
         AH._keep(AH.folder(tmp_path, NET) / I.FILE, again)
         assert '<span class="rn">Scalps</span>' in Y.block(again, I.names(tmp_path, NET), now_ms=NOW)
         for bad in ({"key": "[[\"hold\",\"Held over 1d\"]]", "name": "x"}, {"key": key, "name": "x" * 41},
@@ -453,7 +453,7 @@ FIGURE = re.compile(r"[+−]?\$[\d,]+\.\d\d|[+−]?\d+\.\d\dR|\d[\d,]* (trades?|
 
 
 def _allowed(text: str, mine=()) -> bool:
-    vocabulary = {v for vs in P.VOCABULARY.values() if vs for v in vs} | set(P.LABELS.values())
+    vocabulary = {v for vs in P.VOCABULARY.values() if vs for v in vs}
     return all(part in LABELS or part in vocabulary or part in mine or FIGURE.fullmatch(part)
                for part in text.split(" · "))
 
@@ -503,29 +503,41 @@ def test_the_pass_keeps_each_trade_beside_s1_s_figures_and_an_older_record_witho
 # -- THE DAYS SPLIT (pre-order review PRD, revision 4, slice 0; Vincent, 2026-12-18: « Les trades qui durent moins
 # -- d'une heure sont des perdants. Les gagnants durent plusieurs jours. ») -------------------------------------------
 
-def test_holding_times_are_shown_without_held_their_definition_and_the_user_s_name_unchanged(tmp_path):
-    """Vincent, 2026-12-18: « Supprime le held »: « Held 4–24h » is shown « 4–24h »; the value kept, a profile's
-    definition and the name the user gave it are the same as before; a record named with the former label is formed
-    again (`profiles.stale`)."""
+def test_the_hours_are_one_class_1_to_24h_a_name_given_to_1_4h_or_4_24h_stays_on_its_archived_definition(tmp_path):
+    """Vincent, 2026-12-18: « il manque une catégorie pour Over 4H et under 24h... A mon avis mets à jour le 1-4h pour
+    faire 1-24h »: four holding times; « 1–4h » and « 4–24h » merged change their profiles' definitions
+    (`insights.definition`): the user's names stay on the former, kept in his file and never listed; « 1–24h » is born
+    unnamed (ARCHITECTURE-COACH 1.2.2, finding D: one name never designates two definitions)."""
+    from openinterests.account import context
+    assert P.VOCABULARY["hold"] == ("Under 1h", "1–24h", "1–3 days", "Over 3 days")
+    held = lambda minutes: context._hold({"opened_ms": 0, "closed_ms": minutes * 60_000})  # noqa: E731
+    assert [held(59), held(60), held(4 * 60), held(24 * 60 - 1), held(24 * 60)] == [
+        "Under 1h", "1–24h", "1–24h", "1–24h", "1–3 days"]
+    defn = lambda v: json.dumps([["hold", v]], ensure_ascii=False, separators=(",", ":"))  # noqa: E731
+    short, day = defn("Held 1–4h"), defn("Held 4–24h")
     ts = many(12)
     rec = record(ts)
-    day = next(p for p in rec["profiles"]["costs"] + rec["profiles"]["pays"] if p["name"] == "4–24h")
-    key = I.definition(day)
-    assert key == json.dumps([["hold", "Held 4–24h"]], ensure_ascii=False, separators=(",", ":"))
+    listed = {I.definition(p): p for p in rec["profiles"]["costs"] + rec["profiles"]["pays"]}
+    hours = next(k for k, p in listed.items() if p["name"] == "1–24h")
+    assert hours == defn("1–24h") and short not in listed and day not in listed
     with af.account(A):
-        AH._keep(AH.folder(tmp_path, NET) / I.NAMES_FILE, {"names": {key: "Day trades"}, "renames": 1})
-        assert '<span class="rn">Day trades</span></div><div class="sub">4–24h · 6 trades' in Y.block(
-            rec, I.names(tmp_path, NET), now_ms=NOW)
-    assert P.two({"hold": "Held 4–24h", "hour": "Opened 08–13 UTC"}) == ["4–24h", "Opened 08–13 UTC"]
+        AH._keep(AH.folder(tmp_path, NET) / I.NAMES_FILE, {"names": {short: "Scalps", day: "Day trades"}, "renames": 2})
+        AH._keep(AH.folder(tmp_path, NET) / I.FILE, rec)
+        names = I.names(tmp_path, NET)
+        assert names == {short: "Scalps", day: "Day trades"}
+        html = Y.block(rec, names, now_ms=NOW)
+        assert "Scalps" not in html and "Day trades" not in html and '<span class="rn">1–24h</span>' in html
+        assert "Day trades" not in json.dumps(Y.filters(rec, names, now_ms=NOW), ensure_ascii=False)
+        for old in (short, day):
+            with pytest.raises(ValueError):
+                I.rename(tmp_path, NET, old, "x")              # archived: never listed, never renamed
+        I.rename(tmp_path, NET, hours, "Intraday")
+        kept = json.loads((AH.folder(tmp_path, NET) / I.NAMES_FILE).read_text())
+        assert kept["names"] == {short: "Scalps", day: "Day trades", hours: "Intraday"}
     assert not P.stale(rec["profiles"])
-    day["name"] = "Held 4–24h"
-    assert P.stale(rec["profiles"])
-    day["name"] = "4–24h"
     one = next(iter(rec["profiles"]["per_trade"].values()))
-    one["values"], one["two"] = {"hold": "Held 1–4h", "hour": "Opened 08–13 UTC"}, ["Held 1–4h", "Opened 08–13 UTC"]
+    one["values"]["hold"] = "Held 4–24h"                       # a record formed before: formed again
     assert P.stale(rec["profiles"])
-    one["two"] = ["1–4h", "Opened 08–13 UTC"]
-    assert not P.stale(rec["profiles"])
 
 
 def test_a_trade_held_a_day_or_more_is_held_1_to_3_days_or_over_3_days():
@@ -535,7 +547,7 @@ def test_a_trade_held_a_day_or_more_is_held_1_to_3_days_or_over_3_days():
     def held(ms_):
         return context._hold({"opened_ms": 0, "closed_ms": ms_})
     assert [held(day - 60_000), held(day), held(3 * day - 60_000), held(3 * day), held(9 * day)] == [
-        "Held 4–24h", "1–3 days", "1–3 days", "Over 3 days", "Over 3 days"]
+        "1–24h", "1–3 days", "1–3 days", "Over 3 days", "Over 3 days"]
     assert "Held over 1d" not in P.VOCABULARY["hold"]
 
 
