@@ -1,7 +1,8 @@
 """THE REVIEW'S CATALOGUE BY ID AND VERSION (technical design 2.0.0, AD-62, AD-68; contract `catalogue`): the rows of the
 validated `CATALOGUE.md` a version serves, each with its family, horizons, colour, words long and short and its place in
-the table. S1 serves the packaged `v0001.json` (built by `scripts/catalogue_build.py`); from S3 the night writes the
-person's versions and `current.json`, read first when present.
+the table. S1 served the packaged `v0001.json`, S2 serves `v0002.json` (S1's rows unchanged and S2's flows and
+positioning; both built by `scripts/catalogue_build.py`, `v0001` kept so that a record naming it is read again); from S3
+the night writes the person's versions and `current.json`, read first when present.
 
 Every row's words are the table's (PO-REQ-51, PO-INV-4): `words` fills a row's slots with computed figures and adds
 nothing. Pure but for reading the version's file."""
@@ -12,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "catalogue"
-PACKAGED = "v0001"
+PACKAGED = "v0002"
 #: THE STATUS ROWS' IDS (contract `catalogue.status`)
 CHECKING, NOTHING, NOT_READ, NO_TARGET = "CHECKING", "NOTHING", "NOT-READ", "NO-TARGET"
 SHOWN = ("red", "amber")
@@ -88,7 +89,7 @@ def _packaged(version: str) -> Catalogue:
 
 def load(version: "str | None" = None, *, person_dir=None) -> Catalogue:
     """THE CATALOGUE IN FORCE: `version` named, the packaged one of that name; else the person's `current.json` when the
-    night wrote one (S3, `<root>/coach/<person>/catalogue/`), else the packaged `v0001` (AD-68)."""
+    night wrote one (S3, `<root>/coach/<person>/catalogue/`), else the packaged `PACKAGED` (AD-68)."""
     if version is not None:
         if person_dir is not None:
             own = Path(person_dir) / "catalogue" / f"{version}.json"

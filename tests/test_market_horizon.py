@@ -59,9 +59,11 @@ def test_each_horizon_s_windows_are_the_contract_s():
     """Contract `horizon.windows` (version 3): the same keys on both horizons, and the values that differ."""
     intraday, swing = horizon.WINDOWS[horizon.INTRADAY], horizon.WINDOWS[horizon.SWING]
     assert set(horizon.WINDOWS) == {horizon.INTRADAY, horizon.SWING}
-    assert set(intraday) == set(swing) == {"stop_room", "pools", "ahead", "flow", "oi", "flow_alone",
+    assert set(intraday) == set(swing) == {"stop_room", "pools", "ahead", "flow", "oi", "flow_alone", "move",
                                            "funding_to_liq_h", "trend_unit", "no_trend_unit", "volatility",
                                            "target_room", "profile", "events_h"}
+    #: THE MOVE'S WINDOW (design 2.1.0, S2): D9's price move and its volume, G2's move and its open interest
+    assert (intraday["move"], swing["move"]) == ("1h", "24h")
     assert intraday["stop_room"] == swing["stop_room"] == "1h"
     assert intraday["pools"] == ("PDH", "PDL", "pivots_1h", "equal_1h")
     assert swing["pools"] == ("PDH", "PDL", "PWH", "PWL", "PMH", "PML", "pivots_4h", "equal_4h")

@@ -239,6 +239,9 @@ def test_pressure_under_the_spot_floor_is_not_evaluated():
     assert rd.pressure(f(None), "24h") == rd.said(rd.NOT_AVAILABLE, rd.NA)
     assert rd.pressure(f("1000000"), "24h")["words"] == "Spot buying, perps selling"
     assert rd.spot_floor() == 1_000_000
+    #: READ WITHOUT THE PAGE'S MODULES, HELD EQUAL TO THEIR PARSER (pre-order review design 2.1.0, AD-72)
+    from openinterests.app import columns
+    assert str(rd.spot_floor()) == str(columns.number(rd.SPOT_FLOOR["v"][0])) == "1000000"
     assert rd.pressure(_f(cvd_perps_pct={"24h": D(-5)}), "24h", spot=D(9), spot_volume=D(5e5))["words"] == \
         "Spot volume too thin to read"
 

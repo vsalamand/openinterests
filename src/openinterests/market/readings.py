@@ -319,10 +319,20 @@ def positioning(f: dict, window: str) -> dict:
 THIN_SPOT = "Spot volume too thin to read"
 
 
+#: A TYPED AMOUNT'S SUFFIXES, as `app.columns.number` reads them (« 1M »)
+_SUFFIX = {"K": 3, "M": 6, "B": 9}
+
+
 def spot_floor():
-    """THE SPOT VOLUME UNDER WHICH A SPOT SHARE READS NOTHING, in dollars: `SPOT_FLOOR`'s (metrics mandate §0quater.5)."""
-    from openinterests.app.columns import number
-    return number(SPOT_FLOOR["v"][0])
+    """THE SPOT VOLUME UNDER WHICH A SPOT SHARE READS NOTHING, in dollars: `SPOT_FLOOR`'s (metrics mandate §0quater.5).
+    Read here, without the app's page modules, so that the pre-order review's map and worker judge the CVD tiles' rule
+    from the decisions service's machine reads alone (design 2.1.0, AD-72); held equal to `app.columns.number` of the
+    same text by a test."""
+    from decimal import Decimal
+    v = str(SPOT_FLOOR["v"][0]).strip()
+    x = Decimal(v[:-1]).scaleb(_SUFFIX[v[-1].upper()]) if v[-1:].upper() in _SUFFIX else Decimal(v)
+    #: WRITTEN AS THE PAGE'S PARSER WRITES IT (« 1000000 », never « 1E+6 »)
+    return x.quantize(Decimal(1)) if x == x.to_integral_value() else x
 
 
 def pressure(f: dict, window: str, *, spot=None, spot_volume=None) -> dict:

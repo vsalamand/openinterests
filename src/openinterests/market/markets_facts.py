@@ -800,6 +800,56 @@ def verdict(doc: dict, *, valued: int, seconds: float) -> tuple:
     return (1 if late else 0), line
 
 
+#: THE CLOSED HOUR'S ROWS SPOTTING WRITES (epic-spotting-notifications, technical design AD-15): `{markets, at}` as the
+#: facts pass's own document, for the markets with an event only
+CLOSED_HOURS = ("spotting", "facts.json")
+
+
+def _read(row: dict) -> set:
+    """The values a facts row holds: `metric` or `metric|window`, the other sources' (`src`) aside."""
+    out = set()
+    for k, v in row.items():
+        if k == "src" or v is None:
+            continue
+        if isinstance(v, dict):
+            out |= {f"{k}|{w}" for w, x in v.items() if x is not None}
+        else:
+            out.add(k)
+    return out
+
+
+def with_closed_hours(doc: dict, root) -> dict:
+    """THE FACTS DOCUMENT WITH SPOTTING'S NEWER ROWS (AD-15): for a market whose closed-hour row spotting wrote after
+    the facts pass valued it, that row — so that the asset page shows the hour an alert read, not the hour before.
+    `doc` unchanged when spotting wrote nothing."""
+    try:
+        closed = json.loads(Path(root).joinpath(*CLOSED_HOURS).read_text())
+    except (OSError, ValueError):
+        return doc
+    rows, times = (closed or {}).get("markets") or {}, (closed or {}).get("at") or {}
+    markets = dict(doc.get("markets") or {})
+    #: A DOCUMENT DATED AS A WHOLE (no `at`): each market keeps the document's time
+    at = dict(doc["at"]) if "at" in doc else {c: doc.get("t_ms") for c in markets}
+    newer = False
+    for coin, t in times.items():
+        try:
+            if coin in rows and int(t) > int(at.get(coin) if at.get(coin) is not None else -1):
+                #: SPOTTING'S ROW WHOLE OR NOT AT ALL (adversarial review, then its correction's): a row missing a
+                #: value the pass's has (a venue timed out during spotting's run) leaves the pass's row, dated as it
+                #: is — never a hole, never an older value dated as the hour's
+                old = markets.get(coin) or {}
+                if _read(old) - _read(rows[coin] or {}):
+                    continue
+                row = dict(rows[coin])
+                #: THE OTHER SOURCES' READS, which only the facts pass makes, kept
+                if "src" not in row and "src" in old:
+                    row["src"] = old["src"]
+                markets[coin], at[coin], newer = row, int(t), True
+        except (TypeError, ValueError):
+            continue
+    return dict(doc, markets=markets, at=at) if newer else doc
+
+
 def load(root) -> dict:
     """The last pass's facts; `{}` before any or unreadable — every value then not read."""
     try:

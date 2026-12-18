@@ -15,16 +15,16 @@ import pytest
 from openinterests.preorder import catalogue as cm
 from scripts import catalogue_build as cb
 
-PACKAGED = Path(cm.HERE) / "v0001.json"
 TABLE = cb.REVIEWS / cb.SOURCE
 CAT = cm.load()
 
 
-def test_ad68_the_packaged_version_is_the_table_s_s1_rows_when_the_clone_is_here():
+@pytest.mark.parametrize("version", sorted(cb.VERSIONS))
+def test_ad68_each_packaged_version_is_the_table_s_rows_of_its_slices_when_the_clone_is_here(version):
     if not TABLE.is_file():
         pytest.skip(f"the reviews clone is absent here ({TABLE}): the table is compared on the Mac that holds it")
-    built = cb.build(TABLE.read_text(encoding="utf-8"))
-    kept = json.loads(PACKAGED.read_text(encoding="utf-8"))
+    built = cb.build(TABLE.read_text(encoding="utf-8"), version=version)
+    kept = json.loads((Path(cm.HERE) / f"{version}.json").read_text(encoding="utf-8"))
     assert {k: v for k, v in kept.items() if k != "source"} == {k: v for k, v in built.items() if k != "source"}
     rows = {(r["id"], r["horizon"]): r for r in cb.table(TABLE.read_text(encoding="utf-8"))}
     for r in kept["rows"]:
@@ -46,9 +46,21 @@ def test_a_single_pivot_is_named_by_its_3_day_extreme_never_a_swing_low():
 
 
 def test_ad62_v0001_holds_s1_s_facts_and_the_status_rows_only():
-    assert CAT.version == "v0001" and CAT.ids == tuple(i for i in CAT.ids if i in cb.S1 + cb.STATUS)
-    assert set(CAT.ids) == set(cb.S1 + cb.STATUS)
-    assert CAT.families == cb.FAMILIES
+    v1 = cm.load("v0001")
+    assert v1.version == "v0001" and v1.ids == tuple(i for i in v1.ids if i in cb.S1 + cb.STATUS)
+    assert set(v1.ids) == set(cb.S1 + cb.STATUS)
+    assert v1.families == cb.FAMILIES
+
+
+def test_ad62_v0002_is_served_s1_s_rows_unchanged_and_s2_s_added_d11_left_to_s5():
+    """Design 2.1.0 §9: S2 adds its facts without touching a word, colour or place of S1's; D11 moves to S5 (Markets
+    keeps no per-candle taker volume)."""
+    v1, v2 = cm.load("v0001"), cm.load("v0002")
+    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0002"
+    assert set(v2.ids) == set(cb.S1 + cb.S2 + cb.STATUS) and "D11" not in v2.ids
+    first = {(r["id"], tuple(r["horizons"])): r for r in v1.rows}
+    assert [r for r in v2.rows if (r["id"], tuple(r["horizons"])) in first] == list(v1.rows)
+    assert (v2.combined, v2.repeats, v2.levels, v2.families) == (v1.combined, v1.repeats, v1.levels, v1.families)
 
 
 #: THE VALIDATED TABLE'S OWN ROWS PAST 40 CHARACTERS ON ITS EXAMPLE (counted 2026-12-18): kept word for word (« Il faut
@@ -78,8 +90,10 @@ def test_at15_no_word_says_the_trade_is_right_and_no_row_is_green():
         assert r["colour"] in ("red", "amber", "white", "trace")
         for side in ("long", "short"):
             words = f"{r['text'][side]['left']} {r['text'][side]['right']} {r['left'][side]} {r['right'][side]}"
-            #: « right behind » SAYS A PLACE (G11's « Liquidation right behind stop »), never that the trade is right
-            words = words.replace("right behind", "")
+            #: « right behind » SAYS A PLACE (G11's « Liquidation right behind stop »), never that the trade is right;
+            #: « you buy », « you sell » SAY THE ORDER'S OWN SIDE against the flow (D8's « This hour, you buy », validated
+            #: round 28), never tell him to buy
+            words = words.replace("right behind", "").replace("you buy", "").replace("you sell", "")
             for w in FORBIDDEN:
                 assert not re.search(rf"(?<![\w']){re.escape(w)}(?![\w'])", words.lower()), (r["id"], w, words)
     assert "green" not in json.dumps(CAT.doc).lower()
@@ -101,8 +115,8 @@ def test_the_builder_refuses_words_its_slots_do_not_give_back():
 
 
 def test_a_person_s_current_version_is_read_first_else_the_packaged_one(tmp_path):
-    assert cm.load(person_dir=tmp_path).version == "v0001"
-    (tmp_path / "catalogue").mkdir()
-    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0002")))
     assert cm.load(person_dir=tmp_path).version == "v0002"
+    (tmp_path / "catalogue").mkdir()
+    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0003")))
+    assert cm.load(person_dir=tmp_path).version == "v0003"
     assert cm.load("v0001", person_dir=tmp_path).version == "v0001"
