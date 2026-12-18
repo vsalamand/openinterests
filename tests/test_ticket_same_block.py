@@ -138,10 +138,14 @@ from tests.test_orders_enable_journey import GO, NO_SIZE_YET, PLACE, _head, _tra
 
 
 def _shape(p) -> list:
-    """THE BLOCK'S GEOMETRY: its height, then the top of its gauge and of its button from its own top (framing 88, C17)."""
+    """THE BLOCK'S GEOMETRY: its height, then the top of its gauge and of its button from its own top (framing 88, C17).
+    The pre-order review's rows (`#rv`, S1.5, validated by Vincent on 2026-12-18, framing 97) come under the button once a
+    ticket has an entry and a size: they are left out of the height, nothing above them moving."""
     return p.evaluate("""() => { const b = document.getElementById('oiprep').getBoundingClientRect();
         const y = s => Math.round(document.querySelector('#oiprep ' + s).getBoundingClientRect().top - b.top);
-        return [Math.round(b.height), y('.sgz'), y('.bact .go')]; }""")
+        const rv = document.getElementById('rv'); const c = rv && getComputedStyle(rv);
+        const r = rv ? rv.getBoundingClientRect().height + parseFloat(c.marginTop) + parseFloat(c.marginBottom) : 0;
+        return [Math.round(b.height - r), y('.sgz'), y('.bact .go')]; }""")
 
 
 def _lines(p) -> list:
