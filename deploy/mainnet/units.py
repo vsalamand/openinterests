@@ -58,15 +58,6 @@ RENDERED = {
     #: (`/etc/openinterests-mainnet/heartbeat.env`, Vincent's check); absent, it pings nothing (heartbeat.py)
     "openinterests-heartbeat.service": "the machine's external signal: says it when Mainnet's machine is off or cut off",
     "openinterests-heartbeat.timer": "every five minutes",
-    #: THE BREAK / BOUNCE ENGINE, READING ONLY (Trade Signals on Mainnet, Vincent, 2026-12-01: « ok. Je suis pour passer
-    #: les trade signals sur mainnet asap »; openinterests-reviews 81, DECISIONS-2026-11-30.md): Hyperliquid's public
-    #: reads within the background's one ceiling, its lines and views under Mainnet's root (the Home's file), no settings
-    #: file, no key (its scripts refuse one), no message, no order. Published: Crypto, Commodities, FX (O68)
-    "openinterests-hypotheses.service": "the Break / Bounce engine's pass: the 4h close judged, else the Ready ideas' "
-                                        "hourly ends — public reads, no key, no order",
-    "openinterests-hypotheses.timer": "three minutes after each hourly close",
-    "openinterests-hypotheses-admin.service": "the hypotheses admin (A1), the operators' read-only pages, on the "
-                                              "loopback at Mainnet's port (hypotheses_admin.PORTS), through SSH only",
     #: SPOTTING (epic-spotting-notifications, S1, Vincent 2026-12-16: « ok »): the universal events on the operator's
     #: watchlist, one message per close to the operator's chat through Mainnet's own bot (approval.env, read by systemd);
     #: Hyperliquid's public reads within the background's one ceiling; no key, no order, no draft
@@ -99,6 +90,14 @@ LEFT_OUT = {
     #: without them disables, stops and removes both (deploy/mainnet-env.sh, `install_release`)
     "openinterests-strategies-scan.service": "the Builder's « Scan now »: the Builder is out of the interface",
     "openinterests-strategies-scan.path": "the Builder's « Scan now »: the Builder is out of the interface",
+    #: THE BREAK / BOUNCE ENGINE, OFF ON MAINNET (Vincent, 2026-12-18: « Ok go » to stopping it, « il calcule pour
+    #: personne »): the deterministic systems' ideas are on standby since 2026-12-11 and nothing served reads its views;
+    #: its code stays a library (`ideas/`, `scripts/machine/hypotheses_*.py`), its data kept. The switch to a release
+    #: without them disables, stops and removes the three (deploy/mainnet-env.sh, `install_release`); the way back to
+    #: one that still carries them installs them, never started, disabled (`RETIRED`)
+    "openinterests-hypotheses.service": "the Break / Bounce engine's pass: the deterministic ideas are on standby",
+    "openinterests-hypotheses.timer": "the Break / Bounce engine's pass: the deterministic ideas are on standby",
+    "openinterests-hypotheses-admin.service": "the Break / Bounce engine's admin: no engine runs on Mainnet",
     "openinterests-outside-watch.service": "Mainnet seen from outside: it runs on the Testnet machine, never on the "
                                            "machine it watches (framing 91-reprise-en-main, lot 5)",
     "openinterests-outside-watch.timer": "Mainnet seen from outside, every five minutes, from the Testnet machine",
@@ -200,11 +199,10 @@ WantedBy=timers.target
 """
 
 
-#: THE BREAK / BOUNCE ENGINE'S UNITS, NARROWER (adversarial review of the Trade Signals on Mainnet, 2026-12-01: « no key,
-#: no secret, no write outside its folder » held by the code alone): the one folder they write — the pass's lines, views,
-#: kept candles and the shared read ledger —, and Mainnet's settings (the GO, the switch, the bot's) and the accounts'
-#: folders out of their reach, so that a future import reading one fails instead of reading it
-ENGINE = ("hypotheses", "hypotheses-admin")
+#: THE NARROW SANDBOX, FIRST THE BREAK / BOUNCE ENGINE'S (adversarial review of the Trade Signals on Mainnet,
+#: 2026-12-01: « no key, no secret, no write outside its folder » held by the code alone), spotting's since the engine
+#: left Mainnet (2026-12-18): the engine's folder it writes, and Mainnet's settings (the GO, the switch, the bot's) and
+#: the accounts' folders out of its reach, so that a future import reading one fails instead of reading it
 ENGINE_WRITES = f"{DATA}/momentum-breakout"
 ENGINE_HIDDEN = (ETC, f"{DATA}/approval", f"{DATA}/agents", f"{DATA}/paper")
 #: SPOTTING, AS NARROW (adversarial review of its Mainnet rendering, 2026-12-17): it writes the engine's folder (its
@@ -235,9 +233,7 @@ def _sandbox(unit: str) -> list:
         return _heartbeat_sandbox()
     s = short(unit)
     writable, hidden = DATA, TESTNET_PATHS
-    if s in ENGINE:
-        writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
-    elif s in SPOTTING_UNITS:
+    if s in SPOTTING_UNITS:
         writable, hidden = SPOTTING_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
     lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),
