@@ -133,6 +133,11 @@ def _in_month(t, ym) -> bool:
     return (d.year, d.month) == ym
 
 
+def month_title(ym) -> str:
+    """« Closed in November »: the month tile's title, the trades closed in that UTC month."""
+    return f"Closed in {datetime(ym[0], ym[1], 1).strftime('%B')}"
+
+
 def month_id(ym) -> str:
     return f"m-{ym[0]:04d}-{ym[1]:02d}"
 
@@ -309,9 +314,10 @@ def block(rec, names=None, *, now_ms: int) -> str:
     month = [t for t in ts if _in_month(t, ym)]
     if len(ts) >= FROM and month:
         n, won, net = stats(month)
-        name = datetime(ym[0], ym[1], 1).strftime("%b")
-        tiles.append(tile("month", "Last month", net, month, href=_href(month_id(ym)),
-                          foot=f"{name} · {evidence(n, won)}", r=r_line(month, on)))
+        #: SAID BY WHAT IT IS (pre-order review PRD, revision 4, slice 0): the trades closed in that UTC month, never
+        #: « Last month » beside the month end's « last 30 trades at 1 Dec »
+        tiles.append(tile("month", month_title(ym), net, month, href=_href(month_id(ym)), foot=evidence(n, won),
+                          r=r_line(month, on)))
     n, won, net, r = _all(rec, ts, on)
     tiles.append(tile("all", "All trades", net, ts, href=JOURNAL, foot=evidence(n, won), r=r))
     out = f'<section class="iyou ipf" id="iyou">{HEAD}<div class="igrid i2">{"".join(tiles)}</div></section>'

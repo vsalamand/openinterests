@@ -302,9 +302,11 @@ def read(root, net: str, trades: list, *, now_ms: int, read, warm=None, patience
 # -- the values ---------------------------------------------------------------------------------------------------
 
 def _hold(t) -> str:
+    """DIM-3, ITS HOLDING TIME: the days split in two (pre-order review PRD, revision 4, slice 0; Vincent, 2026-12-18:
+    « Les trades qui durent moins d'une heure sont des perdants. Les gagnants durent plusieurs jours. »)."""
     minutes = (t["closed_ms"] - t["opened_ms"]) // 60_000
     return "Under 1h" if minutes < 60 else "Held 1–4h" if minutes < 240 else "Held 4–24h" if minutes < 1440 \
-        else "Held over 1d"
+        else "Held 1–3 days" if minutes < 3 * 1440 else "Held over 3 days"
 
 
 def _hour(h: int) -> str:

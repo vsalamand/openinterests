@@ -124,7 +124,7 @@ def test_the_block_after_positions_on_a_computer_after_balances_on_a_phone_its_l
         else:
             assert _top(p, "#iyou") > _top(p, ".pbrow")
         tiles = p.locator("#iyou .mdc.itile")
-        assert [t.locator(".mdn").inner_text() for t in tiles.all()] == ["Last month", "All trades"]
+        assert [t.locator(".mdn").inner_text() for t in tiles.all()] == [Y.month_title((2026, 12)), "All trades"]
         heads = [h.inner_text() for h in p.locator(".irep .rh h5").all()]
         assert heads[:2] == ["What costs", "What pays"] and ">Trades<" not in p.content()
         first = p.locator(".irep .rsec.ilist").first
