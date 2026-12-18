@@ -62,11 +62,23 @@ def account(**over) -> dict:
     return a
 
 
+def priced(order: dict) -> dict:
+    """The ticket's « Liq. price », as its caller gives it (`margin.liquidation`, AD-71)."""
+    if order.get("leverage") is None or "liquidation" in order:
+        return order
+    liq = margin.liquidation(D(order["entry"]), order["leverage"], order["max_leverage"], short=order["side"] == "short")
+    return dict(order, liquidation=str(liq))
+
+
+def evaluate(order, m, acc, h, cat) -> list:
+    return fx.evaluate(priced(order), m, acc, h, cat)
+
+
 def run(order, m=None, acc=None) -> dict:
     """Every fact by id."""
     m = world() if m is None else m
     h = hz.read(order.get("target"), order["entry"], m["atr"]["1d"], order.get("style"))
-    return {f["id"]: f for f in fx.evaluate(order, m, account() if acc is None else acc, h, CAT)}
+    return {f["id"]: f for f in evaluate(order, m, account() if acc is None else acc, h, CAT)}
 
 
 # -- the mirror: a short's world is the long's turned over the entry ---------------------------------------------------
@@ -369,6 +381,12 @@ def test_at19_a_liquidation_before_the_stop_fires_neither_and_leaves_the_refusal
     assert got["UR-2"]["values"]["refused"] is True and got["G11"]["values"]["refused"] is True
 
 
+def test_without_the_ticket_s_liquidation_neither_applies():
+    o = dict(ticket(), liquidation=None)
+    got = run(o)
+    assert not got["G11"]["applicable"] and not got["UR-2"]["applicable"]
+
+
 def test_g11_within_half_an_hour_s_move_beyond_the_stop():
     o = ticket(leverage=20)
     liq = margin.liquidation(E, 20, 25)
@@ -394,7 +412,7 @@ def test_at1_three_rows_one_per_family_reds_on_top_in_the_families_order():
     m = world(levels=[level("PDL", "654.7"), level("PWH", "665")],
               state={"4h": state(), "1d": state("Against 1D trend", "With 1D trend", adx="26")})
     acc = account(entries_today=1, position={"side": "long", "size": D(1), "entry": D(670), "unrealized": D(-5)})
-    facts = fx.evaluate(ticket(stop="655"), m, acc, (hz.SWING, hz.DEFAULT), CAT)
+    facts = evaluate(ticket(stop="655"), m, acc, (hz.SWING, hz.DEFAULT), CAT)
     fired = {f["id"] for f in facts if f["fired"]}
     assert {"I2", "D7", "D3", "Y1", "UR-3"} <= fired
     got = select(facts, CAT, side="long")
@@ -411,7 +429,7 @@ def test_a_red_always_shows_even_after_the_families_order():
     o["stop"] = str(margin.liquidation(E, 20, 25) + D("1"))
     m = world(levels=[level("PWH", "665")], volatility_x_90d="1.6", funding_in_force={"rate": "0.0001", "hour_ms": CLOSE},
               state={"4h": state(), "1d": state("Against 1D trend", "With 1D trend", adx="26")})
-    got = select(fx.evaluate(o, m, account(), (hz.SWING, hz.DEFAULT), CAT), CAT, side="long")
+    got = select(evaluate(o, m, account(), (hz.SWING, hz.DEFAULT), CAT), CAT, side="long")
     assert got["rows"][0]["id"] == "UR-2" and got["rows"][0]["colour"] == "red"
     assert len(got["rows"]) == 3
 
@@ -419,7 +437,7 @@ def test_a_red_always_shows_even_after_the_families_order():
 def test_one_row_per_family_the_first_by_rank():
     """I1 and I2 fire (Stop): I2, red, takes the family's row; amber, the earlier row I1 does."""
     def stop_family(pool):
-        return select(fx.evaluate(ticket(stop="660.5", target=ID_TARGET), world(levels=[level("PDL", pool)]),
+        return select(evaluate(ticket(stop="660.5", target=ID_TARGET), world(levels=[level("PDL", pool)]),
                                   account(), (hz.INTRADAY, hz.TARGET_NEAR), CAT), CAT, side="long")
     got = stop_family("660.2")
     assert got["rows"][0]["id"] == "I2" and got["dropped"] == [{"id": "I1", "step": "family"}]
@@ -429,14 +447,14 @@ def test_one_row_per_family_the_first_by_rank():
 
 def test_nothing_flagged_only_with_a_target_every_series_read_and_no_flag():
     o = ticket(target=QUIET_TARGET)
-    got = select(fx.evaluate(o, world(), account(), hz.read(QUIET_TARGET, E, "8.6", None), CAT), CAT, side="long")
+    got = select(evaluate(o, world(), account(), hz.read(QUIET_TARGET, E, "8.6", None), CAT), CAT, side="long")
     assert got["rows"] == [{"id": "NOTHING", "left": "✓ Nothing flagged", "right": "", "colour": "white"}]
     #: NO TARGET: « No target | Path not checked », never the tick
-    got = select(fx.evaluate(ticket(), world(), account(), (hz.SWING, hz.DEFAULT), CAT), CAT, side="long")
+    got = select(evaluate(ticket(), world(), account(), (hz.SWING, hz.DEFAULT), CAT), CAT, side="long")
     assert got["rows"] == [{"id": "NO-TARGET", "left": "No target", "right": "Path not checked", "colour": "white"}]
     #: A SERIES NOT READ: « Not read | Candles », never the tick
     m = world(inputs={**world()["inputs"], "Candles": {"state": "not_read"}})
-    got = select(fx.evaluate(o, m, account(), hz.read(QUIET_TARGET, E, "8.6", None), CAT), CAT, side="long")
+    got = select(evaluate(o, m, account(), hz.read(QUIET_TARGET, E, "8.6", None), CAT), CAT, side="long")
     assert got["rows"][0]["id"] == "NOT-READ" and got["rows"][0]["left"] == "Not read"
     assert "Candles" in got["rows"][0]["right"]
 
@@ -445,7 +463,7 @@ def test_a_fact_not_applicable_is_never_named_nor_withholds_the_tick():
     """G10 on BTC, a stock perp's BTC: not applicable, the tick shows."""
     o = ticket(coin="BTC", target=QUIET_TARGET)
     m = world(coin="BTC", btc_state=None, inputs={k: v for k, v in world()["inputs"].items() if k != "BTC"})
-    facts = fx.evaluate(o, m, account(), hz.read(QUIET_TARGET, E, "8.6", None), CAT)
+    facts = evaluate(o, m, account(), hz.read(QUIET_TARGET, E, "8.6", None), CAT)
     assert not {f["id"]: f for f in facts}["G10"]["applicable"]
     assert select(facts, CAT, side="long")["rows"][0]["id"] == "NOTHING"
 
@@ -456,7 +474,7 @@ def test_checking_alone_while_nothing_is_computed():
 
 
 def test_a_trace_row_is_recorded_never_shown():
-    facts = fx.evaluate(ticket(target=ID_TARGET), world(), account(), (hz.INTRADAY, hz.TARGET_NEAR), CAT)
+    facts = evaluate(ticket(target=ID_TARGET), world(), account(), (hz.INTRADAY, hz.TARGET_NEAR), CAT)
     t5 = {f["id"]: f for f in facts}["T5"]
     assert t5["fired"] and t5["colour"] == "trace"
     assert "T5" not in [r["id"] for r in select(facts, CAT, side="long")["rows"]]
@@ -480,7 +498,7 @@ def test_combined_over_simple_and_a_repeat_dropped_with_their_steps():
     doc = dict(CAT.doc, rows=list(CAT.doc["rows"]) + [_synthetic("D2", "Positioning", 90),
                                                      _synthetic("G4", "Positioning", 89)])
     cat = cm.Catalogue(doc)
-    base = fx.evaluate(ticket(target=QUIET_TARGET), world(), account(), (hz.SWING, hz.TARGET_FAR), CAT)
+    base = evaluate(ticket(target=QUIET_TARGET), world(), account(), (hz.SWING, hz.TARGET_FAR), CAT)
     got = select(base + [_fired("D2")], cat, side="long")
     assert got == {"rows": [], "dropped": [{"id": "D2", "step": "repeat"}]}
     got = select(base + [_fired("D2"), _fired("G4")], cat, side="long")
@@ -494,7 +512,7 @@ def test_the_rank_takes_the_effect_before_the_catalogue_s_row():
                                                                                 adx="26")})
     acc = account(entries_today=1, position={"side": "long", "size": D(1), "entry": D(670), "unrealized": D(-5)},
                   trades_opened_today=6, limits={"trades_per_day": 5})
-    facts = fx.evaluate(ticket(stop="661"), m, acc, (hz.SWING, hz.DEFAULT), CAT)
+    facts = evaluate(ticket(stop="661"), m, acc, (hz.SWING, hz.DEFAULT), CAT)
     plain = [r["id"] for r in select(facts, CAT, side="long")["rows"]]
     assert plain == ["I1", "D7", "D3"]
     ranked = [r["id"] for r in select(facts, CAT, {"UR-4": -1}, side="long")["rows"]]
@@ -504,12 +522,38 @@ def test_the_rank_takes_the_effect_before_the_catalogue_s_row():
 # -- the record's values: Decimals as text, every fact computed ----------------------------------------------------------
 
 def test_every_fact_of_the_version_is_computed_fired_or_not_and_holds_text_values():
-    facts = fx.evaluate(ticket(stop="655", target=SW_TARGET), world(), account(), (hz.SWING, hz.TARGET_FAR), CAT)
+    facts = evaluate(ticket(stop="655", target=SW_TARGET), world(), account(), (hz.SWING, hz.TARGET_FAR), CAT)
     assert [f["id"] for f in facts] == [i for i in CAT.ids if i in fx.FACTS]
     import json
     json.dumps(facts)
     assert all(set(f) >= {"id", "applicable", "read", "fired", "colour", "figures", "values", "unit", "levels"}
                for f in facts)
+
+
+def test_the_facts_and_the_selection_read_no_clock_file_nor_network_and_send_nothing():
+    """Isolation (S1.3): the facts, the selection and the rules are pure; the catalogue reads its own packaged file; the
+    account's inputs read kept files only. None reaches the venue, an order or a key."""
+    import ast
+    from pathlib import Path
+    src = Path(fx.__file__).parent
+    reads = ("socket", "urllib", "requests", "http", "subprocess", "openinterests.market.hl_info",
+             "openinterests.market.candles", "openinterests.market.kept_candles", "openinterests.orders",
+             "openinterests.execution", "openinterests.app.wallet", "openinterests.app.web_decide",
+             "openinterests.account.files", "openinterests.account.agent")
+    for name, extra in (("facts.py", ("time", "os", "pathlib", "json")), ("select.py", ("time", "os", "pathlib", "json")),
+                        ("rules.py", ("time", "os", "pathlib", "json")), ("catalogue.py", ("time", "socket")),
+                        ("account.py", ("time",))):
+        text = (src / name).read_text(encoding="utf-8")
+        names = set()
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.Import):
+                names |= {a.name for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                names |= {node.module or ""} | {f"{node.module}.{a.name}" for a in node.names}
+        for banned in reads + extra:
+            assert not any(n == banned or n.startswith(banned + ".") for n in names), (name, banned)
+        if name in ("facts.py", "select.py", "rules.py"):
+            assert "open(" not in text, name
 
 
 def test_the_review_s_thresholds_are_its_own_or_the_tiles():

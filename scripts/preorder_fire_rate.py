@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from openinterests.execution import margin  # noqa: E402
 from openinterests.market import horizon as hz  # noqa: E402
 from openinterests.preorder import account as pa  # noqa: E402
 from openinterests.preorder import catalogue as cm  # noqa: E402
@@ -188,9 +189,10 @@ def run(kept: Path, address: str) -> dict:
     for e in es:
         o, close = dict(e["order"]), e["at"] // H * H
         coin = o["coin"]
-        o["max_leverage"] = tops.get(coin)
-        if o.get("leverage") is None or o["max_leverage"] is None:
-            o.pop("leverage", None)
+        lev, top = o.pop("leverage", None), tops.get(coin)
+        if lev is not None and top is not None:
+            #: THE TICKET'S « Liq. price », as the page's caller gives it (AD-71)
+            o["liquidation"] = str(margin.liquidation(D(o["entry"]), int(lev), int(top), short=o["side"] == "short"))
         s = series[coin]
         hours = [k for k in s["1h"] if k["t"] + H <= close]
         daily = [k for k in s["1d"] if k["t"] + DAY <= close]

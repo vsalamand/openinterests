@@ -99,10 +99,13 @@ def _kept_fills(root, net: str) -> "tuple[list | None, int | None]":
     return (doc.get("rows"), doc.get("read_at_ms")) if "rows" in doc else (None, None)
 
 
-def inputs(root, net: str, coin: str, given: "dict | None", now_ms: int, *, journaled_ms: "int | None" = None) -> dict:
+def inputs(root, net: str, account, coin: str, given: "dict | None", now_ms: int, *,
+           journaled_ms: "int | None" = None) -> dict:
     """THE INPUTS FROM THE FILES (AD-66): the kept fills with those the page gave (once each by `tid`), the kept funding,
-    the positions the page gave (`clearinghouseState`), the history's record and the Profile's limits. Reads files only."""
-    from openinterests.account import files, history, insights
+    the positions the page gave (`clearinghouseState`), the history's record and the Profile's limits of `account`, the
+    person's account folder the caller resolved (`files.mine`: never resolved here, the package reaches no account's
+    keys module). Reads files only."""
+    from openinterests.account import history, insights
     from openinterests.app import trades
     from openinterests.spotting import limits as lm
     rows, read_ms = _kept_fills(root, net)
@@ -114,7 +117,7 @@ def inputs(root, net: str, coin: str, given: "dict | None", now_ms: int, *, jour
     kept = trades.kept_funding(history.folder(root, net) / "portfolio")
     states = [a for a in _given(given, "clearinghouseState") if isinstance(a, dict)]
     positions = None if not states else [p for a in states for p in a.get("assetPositions") or ()]
-    in_force, _capital, _hist = lm.of_account(files.mine(root, net), now_ms)
+    in_force, _capital, _hist = lm.of_account(account, now_ms)
     return assemble(coin, now_ms, fills=rows, funding=None if kept is None else kept[0], positions=positions,
                     record=insights.record(root, net), limits=in_force, fills_read_ms=read_ms,
                     journaled_ms=journaled_ms)

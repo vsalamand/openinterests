@@ -94,22 +94,21 @@ def test_no_position_given_is_not_read_and_flat_is_none():
 def test_inputs_reads_the_kept_files_and_the_page_s_reads(tmp_path, monkeypatch):
     """The kept fills with those the page gave, once each; the positions from the page's `clearinghouseState`; no read
     of Hyperliquid."""
-    from openinterests.account import files, history, insights
+    from openinterests.account import history, insights
     from openinterests.app import trades
     folder = tmp_path / "acct"
     (folder / "portfolio").mkdir(parents=True)
     (folder / history.FILLS_FILE).write_text(json.dumps({"rows": FILLS[:4], "read_at_ms": NOW - 120_000}))
     (folder / "portfolio" / trades.FUNDING_FILE).write_text(json.dumps({"rows": FUNDING, "read_at_ms": NOW}))
     monkeypatch.setattr(history, "folder", lambda root, net: folder)
-    monkeypatch.setattr(files, "mine", lambda root, net=None: folder)
     monkeypatch.setattr(insights, "record", lambda root, net: {"trades": []})
     given = {json.dumps({"type": "userFillsByTime", "user": "0xabc", "startTime": 0}): FILLS[3:],
              json.dumps({"type": "clearinghouseState", "user": "0xabc"}): {
                  "assetPositions": [{"position": {"coin": "xyz:META", "szi": "1", "entryPx": "661",
                                                   "unrealizedPnl": "-0.4"}}]}}
-    acc = pa.inputs(tmp_path, "mainnet", "xyz:META", given, NOW)
+    acc = pa.inputs(tmp_path, "mainnet", folder, "xyz:META", given, NOW)
     assert acc["entries_today"] == 2 and acc["closed_today_net"] == D("1.35")
     assert acc["position"]["side"] == "long" and acc["inputs"]["Fills"] == {"state": "read"}
     #: NOTHING GIVEN BY THE PAGE: the kept fills alone, read two minutes ago; no position given, not read
-    acc = pa.inputs(tmp_path, "mainnet", "xyz:META", {}, NOW)
+    acc = pa.inputs(tmp_path, "mainnet", folder, "xyz:META", {}, NOW)
     assert acc["entries_today"] == 1 and acc["inputs"]["Positions"] == {"state": "not_read"}

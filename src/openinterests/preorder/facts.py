@@ -14,7 +14,6 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 
 from openinterests.account import profiles
-from openinterests.execution import margin
 from openinterests.market import horizon as hz
 from openinterests.market import readings
 from openinterests.market.chart import price_decimals
@@ -554,10 +553,9 @@ def g6(ctx: Ctx) -> dict:
 # -- Liquidations and rules on the order's own liquidation (G11, UR-2) ---------------------------------------------------
 
 def _liquidation(ctx: Ctx) -> "D | None":
-    lev, top = ctx.order.get("leverage"), ctx.order.get("max_leverage")
-    if lev in (None, "") or top in (None, ""):
-        return None
-    return margin.liquidation(ctx.entry, int(lev), int(top), short=not ctx.long)
+    """THE TICKET'S « Liq. price » (AD-71): `margin.liquidation(entry, leverage, max_leverage, short=…)`, computed by the
+    caller that holds the ticket and given as the order's `liquidation`; the package imports nothing of the execution."""
+    return _d(ctx.order.get("liquidation"))
 
 
 def g11(ctx: Ctx) -> dict:
@@ -566,7 +564,7 @@ def g11(ctx: Ctx) -> dict:
         return _na(ctx, fid, "no stop")
     liq = _liquidation(ctx)
     if liq is None:
-        return _na(ctx, fid, "no leverage")
+        return _na(ctx, fid, "no liquidation price")
     a = ctx.atr.get("1h")
     if not a or ctx.unread(CANDLES):
         return _fact(ctx, fid, row, unread=[CANDLES])
@@ -586,7 +584,7 @@ def ur2(ctx: Ctx) -> dict:
         return _na(ctx, fid, "no stop")
     liq = _liquidation(ctx)
     if liq is None:
-        return _na(ctx, fid, "no leverage")
+        return _na(ctx, fid, "no liquidation price")
     rate = _d((ctx.map.get("funding_in_force") or {}).get("rate"))
     if rate is None or ctx.unread(FUNDING):
         return _fact(ctx, fid, row, unread=[FUNDING])
@@ -708,8 +706,8 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
 
 def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catalogue) -> list:
     """EVERY FACT OF THE CATALOGUE VERSION ON THIS ORDER (contract `fact`), fired or not, in the catalogue's order.
-    `order`: `{coin, side: long|short, type: market|limit, entry, stop?, target?, size?, leverage?, max_leverage?,
-    taker?, style?}`; `m`: the market map (S1.2); `account`: `preorder.account`'s inputs, or None (not read);
+    `order`: `{coin, side: long|short, type: market|limit, entry, stop?, target?, size?, liquidation?, taker?,
+    style?}`, `liquidation` the ticket's « Liq. price » (`margin.liquidation`, by the caller); `m`: the market map (S1.2); `account`: `preorder.account`'s inputs, or None (not read);
     `horizon`: `market.horizon.read`'s `(value, reason)`."""
     ctx = Ctx(order, m, account, horizon, catalogue)
     out = []
