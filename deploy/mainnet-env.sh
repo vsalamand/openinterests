@@ -58,8 +58,7 @@
 # own — two pollers on one token take each other's updates) are Vincent's to put; read here by name and digest only.
 #
 # HOW IT IS REACHED: by its public name only (the wallet signs that origin). The SSH tunnel stays Testnet's and the
-# admin's (deploy/dashboard-tunnel.sh); 127.0.0.1:9787 answers on the machine, for checks. The hypotheses' Admin listens
-# on 127.0.0.1:9792 only, read by an operator's own tunnel (`ssh -L 9792:127.0.0.1:9792`); `check` fails if it is exposed.
+# admin's (deploy/dashboard-tunnel.sh); 127.0.0.1:9787 answers on the machine, for checks.
 set -euo pipefail
 #: NO PYTHON RUN BY THIS SCRIPT WRITES BYTECODE (Codex adversarial review of 1bb6f63e): the release is root's and the
 #: Mainnet GO's check refuses a cache in it — the settings' check, run as root after the build, wrote some
@@ -98,15 +97,19 @@ UP_S="${OI_MAINNET_UP_S:-120}"
 STEADY_S="${OI_MAINNET_STEADY_S:-10}"
 BEFORE="$BACKUP/before.txt"
 PERMANENT=(approval strategy-editor dashboard)
-#: THE BREAK / BOUNCE ENGINE, READING ONLY (Trade Signals on Mainnet, Vincent, 2026-12-01): its hourly pass by its timer,
-#: its Admin on the loopback (9792, in LOCAL_PORTS) — no settings file, no key, no order (deploy/mainnet/units.py)
 #: NO BUILDER « SCAN NOW » (framing 91, lot 4): the Builder is out of the interface; a release that still carries the
 #: scan's units has them installed, never started, and the next one's `install_release` disables and removes them
 #: SPOTTING (epic-spotting-notifications, S1): its hourly run by its timer, to the operator's chat only; its day counters
 #: (S3) every five minutes by theirs
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
          momentum-capture.timer spot-trades.timer heartbeat.timer ssh-keys.timer
-         hypotheses.timer hypotheses-admin.service spotting.timer spotting-counters.timer)
+         spotting.timer spotting-counters.timer)
+#: NO BREAK / BOUNCE ENGINE (Vincent, 2026-12-18: « Ok go » to stopping it on Mainnet, « il calcule pour personne »;
+#: the deterministic ideas on standby since 2026-12-11): a release that does not carry its units has them disabled,
+#: stopped and removed by `install_release`; one older than this script still carries them — installed, never started:
+#: its pass's timer disabled as every trigger `STARTED` does not name, its pass run by that timer only, and its Admin,
+#: a long service, disabled by name (RETIRED) so that no boot starts it again
+RETIRED=(hypotheses-admin.service)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
@@ -118,7 +121,7 @@ HOSTS=(openinterests.trade www.openinterests.trade app.openinterests.trade sign.
 #: of $LANDINGS named by its commit — root's, read by all, written by this script only
 LANDING="${OI_MAINNET_LANDING:-$SRV/landing}"
 LANDINGS="$SRV/landings"
-LOCAL_PORTS="9787 9789 9790 9791 9792"
+LOCAL_PORTS="9787 9789 9790 9791"
 
 #: THIS SCRIPT, FOR `replace`: it runs its own `switch` as a child
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
@@ -139,14 +142,14 @@ refuse() { echo "mainnet: REFUSED — $*" >&2; exit 1; }
 applied() { [ -f "$BEFORE" ]; }
 unit() { echo "openinterests-mainnet-$1"; }
 #: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
-#: `prepare`). Only the SSH keys' check, the Break / Bounce engine's units and spotting's (its day counters' included,
-#: S3) may be absent — a release older than them (041e683f; e16b722c; 534cb6b5, whose check refused the swap that
-#: brought spotting, 2026-12-17; spotting S3's for its counters, the rollback's way back to S1) is
+#: `prepare`). Only the SSH keys' check and spotting's units (its day counters' included, S3) may be absent — a
+#: release older than them (041e683f; 534cb6b5, whose check refused the swap that brought spotting, 2026-12-17;
+#: spotting S3's for its counters, the rollback's way back to S1) is
 #: applied, checked and replaced without them, `replace`'s way back never blocked; every other
 #: unit, and any unit when the folder is unread, is required, never skipped (relecteur, second pass)
 carried() {
   local rel="${2:-$SRV/current}"
-  case "$1" in ssh-keys.*|hypotheses.*|hypotheses-admin.*|spotting.*|spotting-counters.*) ;; *) return 0 ;; esac
+  case "$1" in ssh-keys.*|spotting.*|spotting-counters.*) ;; *) return 0 ;; esac
   [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]
 }
 PRE_REFUSED=0
@@ -813,6 +816,12 @@ install_release() {
     name=$(basename "$f")
     case "$wanted" in *" ${name#openinterests-mainnet-} "*) continue ;; esac
     "$SYSTEMCTL" disable --quiet --now "$name"
+  done
+  #: A LONG SERVICE RETIRED THAT IT STILL CARRIES (a release older than this script: the Break / Bounce engine's Admin)
+  #: IS INSTALLED, NEVER STARTED — disabled too, as the triggers above
+  for u in "${RETIRED[@]}"; do
+    [ -f "$REL/.mainnet-units/$(unit "$u")" ] || continue
+    "$SYSTEMCTL" disable --quiet --now "$(unit "$u")"
   done
   #: ENABLED, NOT STARTED: its condition is the trading switch, absent
   "$SYSTEMCTL" enable --quiet "$(unit signer).service"
