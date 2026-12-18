@@ -2,7 +2,7 @@
  "version": "v0001",
  "source": {
   "file": "97-pre-order-review/CATALOGUE.md",
-  "commit": "6dcad993c20d3e184a1b5b9ebe31bd01333baa78"
+  "commit": "88eba377445c0e201f25eb60cb9818bb8561e84d"
  },
  "families": [
   "Stop",
@@ -41,8 +41,8 @@
   "PWL": "Weekly low",
   "PMH": "Monthly high",
   "PML": "Monthly low",
-  "pivot_high": "Swing high",
-  "pivot_low": "Swing low",
+  "pivot_high": "3-day high",
+  "pivot_low": "3-day low",
   "equal_high": "{n} highs",
   "equal_low": "{n} lows"
  },

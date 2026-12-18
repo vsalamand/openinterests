@@ -30,6 +30,8 @@ READ = "read"
 #: THE KEY LEVELS, by period (`detect.PERIOD_OF`); the candle series each ATR or pivot unit is read from
 KEY = tuple(detect.PERIOD_OF)
 SERIES_OF = {"1h": CANDLES, "4h": CANDLES_4H, "1d": DAILY, "1w": DAILY}
+#: THE ONE UNIT WHOSE SINGLE PIVOT CAN BE A POOL, as the extreme of the map's 72 candles: the « 3-day » low or high
+THREE_DAY_UNIT = "1h"
 #: THE HISTORY'S SCALE WORD FOR A TREND UNIT (`profiles.trend_names`)
 SCALE = {"4h": "4h", "1d": "1D"}
 #: THE ORDER'S WORST FILL (PO-REQ-17's rule, kept for the record by PO-REQ-58): a Market at its cap, a Limit at its price
@@ -203,9 +205,12 @@ def series_of(spec) -> list:
 
 
 def pools(ctx: Ctx, spec, high: bool) -> "tuple[list, list]":
-    """`(pools, unknown)`: the map's unswept, unreclaimed key levels of `spec` on the side `high`, its strict pivots
-    and equal highs or lows of the units `spec` names; `unknown`, the key levels whose sweep was not judged (UNKNOWN is
-    never FLAT). Each pool `{key, kind, name, price}`."""
+    """`(pools, unknown)`: the REAL RESERVOIRS of `spec` on the side `high` (the table's « Pools and obstacles », Mary's
+    `FIRE-RATES.md`, 2026-12-18): the map's unswept, unreclaimed key levels, the equal highs or lows (two pivots or
+    more) of the units `spec` names, and a single 1h pivot only when it is the extreme of the map's 72 hours, « 3-day
+    low » or « 3-day high »; a single 4h pivot never (the week's and month's levels hold the swing's extremes).
+    `unknown`, the key levels whose sweep was not judged (UNKNOWN is never FLAT). Each pool `{key, kind, name,
+    price}`."""
     out, unknown = [], []
     for lv in ctx.map.get("levels") or ():
         n = lv["name"]
@@ -219,10 +224,13 @@ def pools(ctx: Ctx, spec, high: bool) -> "tuple[list, list]":
         out.append({"key": n, "kind": "level", "name": ctx.cat.level_name(n), "price": D(str(lv["price"]))})
     side = "high" if high else "low"
     for unit in ("1h", "4h"):
-        singles, groups = f"pivots_{unit}" in spec, f"equal_{unit}" in spec
+        singles = unit == THREE_DAY_UNIT and f"pivots_{unit}" in spec
+        groups = f"equal_{unit}" in spec
         if not singles and not groups:
             continue
         ps = [p for p in (ctx.map.get("pivots") or {}).get(unit) or () if p["side"] == side]
+        #: THE 72-HOUR EXTREME among the map's unswept pivots of the side (`preorder.map.pivots`, `PIVOT_BACK` candles)
+        extreme = (max if high else min)((D(str(p["price"])) for p in ps), default=None)
         at = {p["open_ms"]: p for p in ps}
         #: EQUAL HIGHS OR LOWS, A GROUP BY THEIR LINKS (`equal_with`): one pool at the lower low (the higher high)
         parent = {t: t for t in at}
@@ -243,10 +251,10 @@ def pools(ctx: Ctx, spec, high: bool) -> "tuple[list, list]":
                 first = min(p["open_ms"] for p in group)
                 out.append({"key": f"equal_{unit}@{first}", "kind": "pivot",
                             "name": ctx.cat.level_name(f"equal_{side}", len(group)), "price": price})
-            elif singles:
-                for p in group:
-                    out.append({"key": f"pivot_{unit}@{p['open_ms']}", "kind": "pivot",
-                                "name": ctx.cat.level_name(f"pivot_{side}"), "price": D(str(p["price"]))})
+            elif singles and len(group) == 1 and D(str(group[0]["price"])) == extreme:
+                p = group[0]
+                out.append({"key": f"pivot_{unit}@{p['open_ms']}", "kind": "pivot",
+                            "name": ctx.cat.level_name(f"pivot_{side}"), "price": D(str(p["price"]))})
     return [p for p in out if p["key"] not in ctx.used], [u for u in unknown if u["key"] not in ctx.used]
 
 
@@ -343,14 +351,19 @@ def t1(ctx: Ctx) -> dict:
 
 
 def t2(ctx: Ctx) -> dict:
-    """Any other obstacle — a key level or a strict pivot of the pools, and on a swing Data's long averages — more than
-    `T2_CLEAR_ATR_1H` before the target, silent in the second half of the path."""
+    """A MAJOR OBSTACLE of the horizon's own structure (the table's « Pools and obstacles »): intraday the day's (its key
+    levels, equal highs or lows on 1h, the 3-day high or low), swing the week's (its and the month's levels, equal highs
+    or lows on 4h, the long averages; the day's pivots do not count); more than `T2_CLEAR_ATR_1H` before the target,
+    silent in the second half of the path, and beyond D3's zone, one ATR of the horizon's « ahead » unit from the entry
+    (an obstacle there is D3's « High just above »)."""
     fid, row = "T2", ctx.cat.row("T2", ctx.h)
     if ctx.target is None:
         return _na(ctx, fid, "no target")
-    spec = day_pools() if ctx.h == hz.INTRADAY else wide_pools()
-    a = ctx.atr.get("1h")
-    unread = ctx.unread(*series_of(spec), *([DAILY] if ctx.h == hz.SWING else [])) + ([] if a else [CANDLES])
+    spec = day_pools() if ctx.h == hz.INTRADAY else week_pools()
+    unit = ctx.win["ahead"]
+    a, ahead = ctx.atr.get("1h"), ctx.atr.get(unit)
+    series = [*series_of(spec), *([DAILY] if ctx.h == hz.SWING else []), CANDLES, SERIES_OF[unit]]
+    unread = ctx.unread(*series) + ([] if a else [CANDLES]) + ([] if ahead else [SERIES_OF[unit]])
     if unread:
         return _fact(ctx, fid, row, unread=sorted(set(unread), key=unread.index))
     found, _unknown = pools(ctx, spec, high=ctx.long)
@@ -364,6 +377,8 @@ def t2(ctx: Ctx) -> dict:
     for p in obstacles:
         s = _path(ctx, p["price"])
         if s is None or s > rules.PATH_SHARE or abs(ctx.target - p["price"]) <= rules.T2_CLEAR_ATR_1H * a:
+            continue
+        if abs(p["price"] - ctx.entry) <= rules.D3_ATR * ahead:
             continue
         near.append((s, p))
     if not near:

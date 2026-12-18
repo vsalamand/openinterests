@@ -1,4 +1,4 @@
-"""THE SELECTION INTO THREE ROWS (epic-pre-order-review, PRD 4.3 « The selection », steps 1 to 8; technical design 2.0.0,
+"""THE SELECTION INTO THREE ROWS (epic-pre-order-review, PRD 4.4 « The selection », steps 1 to 9; technical design 2.0.0,
 S1.3; contract `selection`): from every fact computed for the order as typed, at most three rows under « Place order »,
 one per family, reds on top, then the families' fixed order, then the status rows in the free slots. Every fired fact
 not shown is returned with the step that dropped it (PO-REQ-58). Pure.
@@ -11,8 +11,10 @@ from __future__ import annotations
 from openinterests.preorder import catalogue as cat_mod
 
 SHOWN = ("red", "amber")
-COMBINED, REPEAT, FAMILY, THREE = "combined", "repeat", "family", "three"
+COMBINED, REPEAT, ALREADY, FAMILY, THREE = "combined", "repeat", "already said", "family", "three"
 ROWS = 3
+#: THE FAMILIES NEVER « ALREADY SAID »: their count is new each time (PO-REQ-111)
+ALWAYS = ("Your day", "Rules")
 
 
 def _row(catalogue, fact: dict) -> dict:
@@ -22,7 +24,8 @@ def _row(catalogue, fact: dict) -> dict:
 def _drawn(catalogue, fact: dict, side: str) -> dict:
     row = _row(catalogue, fact)
     left, right = catalogue.words(row, side, fact.get("figures"), left_kind=fact.get("left_kind"))
-    return {"id": fact["id"], "left": left, "right": right, "colour": fact["colour"]}
+    return {"id": fact["id"], "left": left, "right": right, "colour": fact["colour"],
+            "levels": list(fact.get("levels") or ())}
 
 
 def _status(catalogue, fid: str, figures: "dict | None" = None) -> dict:
@@ -30,10 +33,18 @@ def _status(catalogue, fid: str, figures: "dict | None" = None) -> dict:
     return {"id": fid, "left": left, "right": right, "colour": "white"}
 
 
-def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side: str = "long") -> dict:
-    """`{rows: [{id, left, right, colour}], dropped: [{id, step}]}`. `facts`: `facts.evaluate`'s, or None while nothing
-    is computed for the order as typed (« Checking… » alone, step 8). `ranks`: each fact's effect kept (S3), lower is
-    costlier; none, every effect zero. `side`: the order's (« long », « short »), whose words the rows take."""
+def said_key(row: dict) -> tuple:
+    """A row's identity for the novelty step: its fact, the order's side and the levels its proof names."""
+    return (row["id"], row["side"], tuple(row.get("levels") or ()))
+
+
+def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side: str = "long",
+           said: "list | None" = None) -> dict:
+    """`{rows: [{id, left, right, colour, levels}], dropped: [{id, step}]}`. `facts`: `facts.evaluate`'s, or None while
+    nothing is computed for the order as typed (« Checking… » alone, step 9). `ranks`: each fact's effect kept (S3),
+    lower is costlier; none, every effect zero. `side`: the order's (« long », « short »), whose words the rows take.
+    `said`: the flag rows already shown today (since 00:00 UTC, Y1's day) on this market, each `{id, side, levels}`
+    as a shown row's record gives them (the caller keeps them, S1.4); none, nothing said yet."""
     if facts is None:
         return {"rows": [_status(catalogue, cat_mod.CHECKING)], "dropped": []}
     ranks = ranks or {}
@@ -56,7 +67,17 @@ def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side
     #: STEP 3: a fact whose proof a tile or a ticket row of the page already states
     dropped += [{"id": f["id"], "step": REPEAT} for f in keep if f["id"] in catalogue.repeats]
     left = [f for f in keep if f["id"] not in catalogue.repeats]
-    #: STEP 4: one fact per family, its first by rank
+    #: STEP 4, NOVELTY (PO-REQ-111): an amber fact already shown today on this market, side and level is « already
+    #: said »; reds, Your day and Rules always show
+    seen = {said_key(s) for s in said or ()}
+    novel = []
+    for f in left:
+        if f["colour"] == "amber" and family(f) not in ALWAYS and said_key({**f, "side": side}) in seen:
+            dropped.append({"id": f["id"], "step": ALREADY})
+        else:
+            novel.append(f)
+    left = novel
+    #: STEP 5: one fact per family, its first by rank
     heads = {}
     for f in sorted(left, key=rank):
         fam = family(f)
@@ -64,15 +85,15 @@ def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side
             dropped.append({"id": f["id"], "step": FAMILY})
         else:
             heads[fam] = f
-    #: STEP 5: the first three families by rank
+    #: STEP 6: the first three families by rank
     chosen = sorted(heads.values(), key=rank)
     for f in chosen[ROWS:]:
         dropped.append({"id": f["id"], "step": THREE})
     chosen = chosen[:ROWS]
-    #: STEP 6: reds first, then the families' fixed order
+    #: STEP 7: reds first, then the families' fixed order
     chosen.sort(key=lambda f: (0 if f["colour"] == "red" else 1, catalogue.family_rank(family(f))))
     rows = [_drawn(catalogue, f, side) for f in chosen]
-    #: STEP 7: the free slots, « Not read | <series> » first, then « No target | Path not checked »
+    #: STEP 8: the free slots, « Not read | <series> » first, then « No target | Path not checked »
     unread = []
     for f in facts:
         if f["applicable"]:
@@ -82,9 +103,10 @@ def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side
         rows.append(_status(catalogue, cat_mod.NOT_READ, {"series": ", ".join(unread)}))
     if no_target and len(rows) < ROWS:
         row = next(f for f in facts if f["id"] == cat_mod.NO_TARGET)
-        rows.append(dict(_drawn(catalogue, row, side), colour="white"))
-    #: STEP 8: the tick, only when nothing fired at step 1, every applicable series is read and a target is set; facts
-    #: fired but all dropped as repeats show nothing at all
+        drawn = _drawn(catalogue, row, side)
+        rows.append({"id": drawn["id"], "left": drawn["left"], "right": drawn["right"], "colour": "white"})
+    #: STEP 9: the tick, only when nothing fired at step 1, every applicable series is read and a target is set; facts
+    #: fired but all dropped as repeats or as already said show no flag and no tick (a series not read still says so)
     if not flagged and not unread and not no_target:
         rows = [_status(catalogue, cat_mod.NOTHING)]
     return {"rows": rows, "dropped": dropped}

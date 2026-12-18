@@ -36,6 +36,15 @@ def test_ad68_the_packaged_version_is_the_table_s_s1_rows_when_the_clone_is_here
                 assert r["text"][side]["right"] in src[f"{side}_right"]
 
 
+def test_a_single_pivot_is_named_by_its_3_day_extreme_never_a_swing_low():
+    """The table's « Pools and obstacles » (2026-12-18): « 3-day low », « 3-day high », never « Swing low »."""
+    assert (CAT.level_name("pivot_low"), CAT.level_name("pivot_high")) == ("3-day low", "3-day high")
+    assert "Swing low" not in json.dumps(CAT.doc) and "Swing high" not in json.dumps(CAT.doc)
+    if TABLE.is_file():
+        text = TABLE.read_text(encoding="utf-8")
+        assert "« 3-day low » or « 3-day high »" in text
+
+
 def test_ad62_v0001_holds_s1_s_facts_and_the_status_rows_only():
     assert CAT.version == "v0001" and CAT.ids == tuple(i for i in CAT.ids if i in cb.S1 + cb.STATUS)
     assert set(CAT.ids) == set(cb.S1 + cb.STATUS)
