@@ -9,6 +9,7 @@ nothing. Pure but for reading the version's file."""
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
@@ -73,6 +74,27 @@ class Catalogue:
             right = ""
         return left, right
 
+    def threshold(self, rule: str, horizon: str, default):
+        """A review's own threshold the night moved for this person (`coach.versions.MOVABLE`, `<rule>@<horizon>`), else
+        `default` (`preorder.rules`')."""
+        got = (self.doc.get("thresholds") or {}).get(f"{rule}@{horizon}")
+        return default if got is None else Decimal(str(got))
+
+    def band_colour(self, fid: str, horizon: str, band: str) -> str:
+        """The colour a band of `fid` is shown in (I2's amber band may turn red, its red band never moves): the band's
+        own unless the night moved it."""
+        if band == "red":
+            return band
+        return ((self.row(fid, horizon) or {}).get("band_colours") or {}).get(band, band)
+
+    def rank(self, fid: str, horizon: str, band: "str | None" = None) -> Decimal:
+        """A fact's effect kept for this person (`coach.effects.unit`'s key), 0 when none: the selection's order after the
+        colour, lower is costlier (PO-REQ-12)."""
+        ranks = self.doc.get("ranks") or {}
+        unit = f"{fid}:{band}@{horizon}" if fid == "I2" and band in SHOWN else f"{fid}@{horizon}"
+        got = ranks.get(unit)
+        return Decimal(0) if got is None else Decimal(str(got))
+
     def status(self, fid: str, figures: "dict | None" = None) -> tuple:
         """A status row's words (both sides alike)."""
         return self.words(self.any_row(fid), "long", figures)
@@ -80,6 +102,19 @@ class Catalogue:
 
 def _read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=32)
+def _own(path: str, mtime_ns: int) -> Catalogue:
+    """A person's version, read once per write of its file."""
+    return Catalogue(_read(Path(path)))
+
+
+def _person(path: Path) -> "Catalogue | None":
+    try:
+        return _own(str(path), path.stat().st_mtime_ns)
+    except FileNotFoundError:
+        return None
 
 
 @lru_cache(maxsize=8)
@@ -91,13 +126,10 @@ def load(version: "str | None" = None, *, person_dir=None) -> Catalogue:
     """THE CATALOGUE IN FORCE: `version` named, the packaged one of that name; else the person's `current.json` when the
     night wrote one (S3, `<root>/coach/<person>/catalogue/`), else the packaged `PACKAGED` (AD-68)."""
     if version is not None:
-        if person_dir is not None:
-            own = Path(person_dir) / "catalogue" / f"{version}.json"
-            if own.is_file():
-                return Catalogue(_read(own))
-        return _packaged(version)
-    if person_dir is not None:
-        current = Path(person_dir) / "catalogue" / "current.json"
-        if current.is_file():
-            return Catalogue(_read(current))
+        own = None if person_dir is None else _person(Path(person_dir) / "catalogue" / f"{version}.json")
+        return own or _packaged(version)
+    current = None if person_dir is None else _person(Path(person_dir) / "catalogue" / "current.json")
+    #: A VERSION BUILT ON AN OLDER PACKAGED ONE is not served: the packaged version in force until the night builds on it
+    if current is not None and current.doc.get("base") == PACKAGED:
+        return current
     return _packaged(PACKAGED)

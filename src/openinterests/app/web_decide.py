@@ -3210,7 +3210,11 @@ class Desk:
                 if o["outcome"] != record.OPEN:
                     record.append(folder, {"kind": record.OUTCOME, "v": record.V, "t_ms": now_ms,
                                            "coin": o["session"].rpartition("@")[0], **o})
-            got = rv.run(order, now_ms, maps=self._preorder_worker(), account=acc, catalogue=cm.load(),
+            #: THE PERSON'S CATALOGUE (S3, AD-78): the version the night wrote for the account's person, its ranks,
+            #: colours and thresholds; none yet, the packaged one
+            from openinterests.coach import person
+            got = rv.run(order, now_ms, maps=self._preorder_worker(), account=acc,
+                         catalogue=cm.load(person_dir=person.folder(root, net, account)),
                          said=record.said_today(lines, coin, journal, now_ms))
             if got["pending"]:
                 return 200, {"base": base, "pending": True}

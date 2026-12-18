@@ -292,7 +292,9 @@ def i1(ctx: Ctx, fid="I1") -> dict:
     if x is None or ctx.unread(CANDLES):
         #: A STALE SERIES IS NOT READ (AT-17), its ATR still computed by the map notwithstanding
         return _fact(ctx, fid, row, unread=[CANDLES])
-    return _fact(ctx, fid, row, fired=x < rules.I1_ATR_1H, figures={"x": ratio_text(x)},
+    #: ITS THRESHOLD the person's version may have moved (S3, `coach.versions`), else the rule's
+    return _fact(ctx, fid, row, fired=x < ctx.cat.threshold("I1_ATR_1H", ctx.h, rules.I1_ATR_1H),
+                 figures={"x": ratio_text(x)},
                  values={"stop_atr_1h": x, "stop_atr_4h": ctx.stop_atr("4h"), "stop_atr_1d": ctx.stop_atr("1d"),
                          "atr_1h": ctx.atr.get("1h")}, unit="ATR 14 1h")
 
@@ -324,9 +326,12 @@ def _stop_pool(ctx: Ctx, fid: str, spec, inside: bool) -> dict:
         return _fact(ctx, fid, row, values={"atr_1h": a, "pools": len(found)}, unit="ATR 14 1h")
     p = near[0]
     d = abs(dist(p["price"]))
-    colour = ("red" if d <= rules.I2_RED_ATR_1H else "amber") if inside else None
+    #: I2 BY ITS BAND: red within 0.25 ATR, fixed; the amber band in the colour the person's version gives it (S3)
+    band = ("red" if d <= rules.I2_RED_ATR_1H else "amber") if inside else None
+    colour = ctx.cat.band_colour(fid, ctx.h, band) if band else None
     return _fact(ctx, fid, row, fired=True, colour=colour, figures={"level": p["name"], "price": price_text(p["price"])},
-                 values={"pool": p["price"], "pool_key": p["key"], "distance_atr_1h": d, "atr_1h": a},
+                 values={"pool": p["price"], "pool_key": p["key"], "distance_atr_1h": d, "atr_1h": a,
+                         **({"band": band} if band else {})},
                  unit="ATR 14 1h", levels=[p["key"]])
 
 

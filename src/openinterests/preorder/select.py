@@ -54,11 +54,12 @@ def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side
     nothing said yet."""
     if facts is None:
         return {"rows": [_status(catalogue, cat_mod.CHECKING)], "dropped": []}
-    ranks = ranks or {}
-
     def rank(f):
         row = _row(catalogue, f)
-        return (0 if f["colour"] == "red" else 1, ranks.get(f["id"], 0), row["order"])
+        #: THE EFFECT KEPT: `ranks` given (by id), else the person's version's, by its unit (S3, `coach.effects`)
+        effect = ranks.get(f["id"], 0) if ranks is not None else catalogue.rank(
+            f["id"], f.get("horizon"), (f.get("values") or {}).get("band"))
+        return (0 if f["colour"] == "red" else 1, effect, row["order"])
 
     def family(f):
         return _row(catalogue, f)["family"]
