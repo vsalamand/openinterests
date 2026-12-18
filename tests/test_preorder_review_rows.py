@@ -150,7 +150,7 @@ def test_checking_ready_held_and_an_answer_for_an_older_revision_dropped(tmp_pat
     first = rq.body(0)
     base = first["base"]
     assert first == {"coin": "AVAX", "base": base, "why": "change", "alert": ALERT} and isinstance(base, int)
-    #: PENDING: « Checking… »; ONE `ready` 3 s ON, never a second
+    #: PENDING: « Checking… »; a `ready` 3 s on, none after the rows it brought
     answered = 0
     for _ in range(100):
         if any(rq.body(i)["why"] == "ready" for i in range(len(rq.reqs))):
@@ -173,17 +173,29 @@ def test_checking_ready_held_and_an_answer_for_an_older_revision_dropped(tmp_pat
     #: THE SAME STATE STILL SHOWN 3 S LATER: `held`, once
     rq.wait(p, answered + 1, 6000)
     assert rq.body(answered) == {"coin": "AVAX", "base": base, "why": "held", "alert": ALERT}
-    #: WHILE IT IS IN FLIGHT THE TICKET CHANGES: « Checking… » at once, the late answer for the former revision dropped
-    p.click('[data-menu="stop"]')
-    p.fill(".pin", "656")
-    p.click(".pgo")
-    p.wait_for_selector('[data-menu="stop"][data-v="656"]')
+    rq.answer(answered, {"base": base, "hash": "a" * 64, "html": ROWS3})
+    answered += 1
+    p.wait_for_timeout(3500)
+    assert len(rq.reqs) == answered and not any(rq.body(i)["why"] == "ready" for i in range(ready + 1, answered))
+    #: THE TICKET CHANGES: « Checking… » at once; CHANGED AGAIN WHILE ITS REVIEW IS IN FLIGHT, that late answer for the
+    #: former revision dropped, the last revision asked next
+    def stop(v):
+        p.click('[data-menu="stop"]')
+        p.fill(".pin", v)
+        p.click(".pgo")
+        p.wait_for_selector(f'[data-menu="stop"][data-v="{v}"]')
+    stop("656")
     assert _texts(p) == ["Checking\u2026"]
-    rq.answer(answered, {"base": base, "hash": "b" * 64, "html": rows([("I3", "STALE", "former revision", "amber")])})
+    rq.wait(p, answered + 1)
+    mid = rq.body(answered)
+    assert mid["why"] == "change" and mid["base"] > base
+    stop("655")
+    rq.answer(answered, {"base": mid["base"], "hash": "b" * 64,
+                         "html": rows([("I3", "STALE", "former revision", "amber")])})
     answered += 1
     rq.wait(p, answered + 1)
     now = rq.body(answered)
-    assert now["why"] == "change" and now["base"] > base
+    assert now["why"] == "change" and now["base"] > mid["base"]
     assert _texts(p) == ["Checking\u2026"]
     #: THE CURRENT ANSWER DRAWN; A TICKET WITH NOTHING AGAINST IT: « ✓ Nothing flagged », its tick drawn
     rq.answer(answered, {"base": now["base"], "hash": "c" * 64, "html": NOTHING})
@@ -194,8 +206,9 @@ def test_checking_ready_held_and_an_answer_for_an_older_revision_dropped(tmp_pat
 
 @pytest.mark.render
 def test_nothing_at_all_when_every_flag_was_already_said_or_the_review_fails(tmp_path, monkeypatch, sdk_types, browser):
-    """PO-REQ-05, PO-REQ-111: the facts fired all already said, no row and no tick; a review not answered is said
-    nowhere, the ticket and « Place order » as they are."""
+    """PO-REQ-05, PO-REQ-111: the route's empty answer (its rows when the facts fired were all already said, S1.3's
+    selection) draws no row and no tick; a review not answered is said nowhere, the ticket and « Place order » as they
+    are."""
     answers = [(200, None), (500, {"say": "Review unavailable (KeyError)."})]
 
     def answer(body):

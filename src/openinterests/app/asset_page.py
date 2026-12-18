@@ -1671,7 +1671,7 @@ function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(
 //: size): ONE REQUEST IN FLIGHT, THE LAST STATE ASKED NEXT; an answer for an older revision dropped; « Checking… » until
 //: the current one; the same rows still shown 3 s later said settled (`held`); a pending review asked again once, 3 s
 //: on (`ready`). THE ALERT THE PAGE WAS OPENED FROM (`?spot=`, sixteen hex digits), read once, sent with each
-var RV={base:null,html:"",hash:null,fly:false,next:null,held:null,ready:null},RV_MS=3000,
+var RV={base:null,html:"",hash:null,said:null,fly:false,next:null,held:null,ready:null},RV_MS=3000,
   SPOT=(function(){var v=new URLSearchParams(location.search).get("spot");return v&&/^[0-9a-f]{16}$/.test(v)?v:null;})(),
   CHECKING='<div class="rv-row rv-white" data-id="CHECKING"><span class="rv-l">Checking\u2026</span><span class="rv-r"></span></div>',
   TICK='<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-4.9" fill="none" '
@@ -1689,24 +1689,33 @@ function rvShow(html){var b=document.getElementById("rv"),a=P.querySelector(".ba
   [].forEach.call(b.children,function(r){r.setAttribute("role","listitem");
     //: « ✓ NOTHING FLAGGED », ITS TICK DRAWN (round 27: « une petite sorte de checkbox ou un petit logo »)
     var l=r.dataset.id==="NOTHING"&&r.querySelector(".rv-l");if(l)l.innerHTML=TICK+esc(l.textContent.replace(/^\u2713\s*/,""));});}
-function review(){if(!rvEntry()){RV.base=null;RV.html="";RV.hash=null;rvShow("");return;}
+function review(){if(!rvEntry()){rvDrop();RV.html="";rvShow("");return;}
   rvShow(RV.base===+BASE?RV.html:CHECKING);rvAsk("change");}
-function rvAsk(why){if(RV.fly){if(why==="change"||!RV.next)RV.next=why;return;}
+//: NO STATE SHOWN ANY MORE: its `held` neither armed nor queued (review of 8907f0d7: a state shown again after a pending
+//: or failed answer is a new one, its 3 s counted again)
+function rvDrop(){RV.base=null;RV.hash=null;RV.said=null;clearTimeout(RV.held);RV.held=null;if(RV.next==="held")RV.next=null;}
+//: SENT, OR QUEUED BEHIND THE ONE IN FLIGHT (true); a `held` or a `ready` behind a change queued is dropped (false)
+function rvAsk(why){if(RV.fly){if(why==="change"||!RV.next){if(RV.next==="held")RV.said=null;RV.next=why;return true;}
+  return false;}
   RV.fly=true;var base=+BASE,body={coin:coin,base:base,why:why};if(SPOT)body.alert=SPOT;
   fetch("/api/asset/review",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify(body)}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
-  .then(function(j){try{rvGot(j,base);}catch(e){}RV.fly=false;var n=RV.next;RV.next=null;if(n&&rvEntry())rvAsk(n);});}
+  .then(function(j){try{rvGot(j,base);}catch(e){}RV.fly=false;var n=RV.next;RV.next=null;if(n&&rvEntry())rvAsk(n);});
+  return true;}
 function rvGot(j,asked){
   //: AN ANSWER FOR AN OLDER REVISION, OR A TICKET THAT NO LONGER HOLDS AN ENTRY: dropped
   if(asked!==+BASE||!rvEntry())return;
   //: NOT ANSWERED: nothing said, the ticket and « Place order » as they are
-  if(!j||j.base!==asked){RV.base=null;RV.html="";rvShow("");return;}
-  if(j.pending){RV.base=null;rvShow(CHECKING);if(RV.ready!==asked){RV.ready=asked;
+  if(!j||j.base!==asked){rvDrop();RV.html="";rvShow("");return;}
+  if(j.pending){rvDrop();rvShow(CHECKING);if(RV.ready!==asked){RV.ready=asked;
     setTimeout(function(){if(+BASE===asked&&rvEntry())rvAsk("ready");},RV_MS);}return;}
-  RV.base=asked;RV.html=j.html||"";rvShow(RV.html);
-  if(j.hash&&j.hash!==RV.hash){var h=j.hash;clearTimeout(RV.held);
-    RV.held=setTimeout(function(){if(RV.hash===h&&RV.base===+BASE&&rvEntry())rvAsk("held");},RV_MS);}
-  RV.hash=j.hash||null;}
+  var h=j.hash||null;
+  //: A NEW STATE: the former one's `held` never sent for it
+  if(h!==RV.hash){clearTimeout(RV.held);RV.held=null;RV.said=null;if(RV.next==="held")RV.next=null;}
+  RV.base=asked;RV.html=j.html||"";RV.hash=h;rvShow(RV.html);
+  //: STILL SHOWN 3 S LATER: `held`, once per state shown — armed again when the one due was dropped behind a change
+  if(h&&!RV.held&&RV.said!==h)RV.held=setTimeout(function(){RV.held=null;
+    if(RV.hash===h&&RV.base===+BASE&&rvEntry()&&rvAsk("held"))RV.said=h;},RV_MS);}
 //: THE IDEAS READ AGAIN (Strategies › Ideas mandate §5.2): redrawn only when what they say changed — the card gone to
 //: the trade, an idea come or gone —, never under a « Why » opened or a card folded once its plan is used; the block
 //: beside it untouched
