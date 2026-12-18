@@ -58,36 +58,20 @@ DIMENSIONS = (
 )
 IDS = tuple(d[0] for d in DIMENSIONS)
 VOCABULARY = {d[0]: d[3] for d in DIMENSIONS}
-#: A SHORT NAME SPLIT, ITS SUCCESSORS (slice 0 of the pre-order review PRD, revision 4: « Held over 1d » into the two
-#: day buckets): what the user's name of a profile defined by the former carries to (`insights.names`)
-SPLIT = {("hold", "Held over 1d"): (("hold", "Held 1–3 days"), ("hold", "Held over 3 days"))}
-
-
-def successors(key: str) -> list:
-    """The definitions (`insights.definition`) a former one became through `SPLIT`, in its pairs' order; none when it
-    holds no split value or is not a definition."""
-    import json
-    try:
-        pairs = [tuple(p) for p in json.loads(key)]
-    except (TypeError, ValueError):
-        return []
-    hit = [i for i, p in enumerate(pairs) if p in SPLIT]
-    if not hit:
-        return []
-    out = [pairs]
-    for i in hit:
-        out = [o[:i] + [s] + o[i + 1:] for o in out for s in SPLIT[pairs[i]]]
-    return [json.dumps([list(p) for p in o], ensure_ascii=False, separators=(",", ":")) for o in out]
 
 
 def stale(profiles) -> bool:
-    """PROFILES MADE WITH A SHORT NAME THE TABLE NO LONGER HAS (a split, `SPLIT`): a trade's value outside its
-    dimension's vocabulary — the next pass forms them again."""
+    """PROFILES MADE WITH A SHORT NAME THE TABLE NO LONGER HAS (« Held over 1d », split in slice 0 of the pre-order
+    review PRD, revision 4): a trade's value outside its dimension's vocabulary — the next pass forms them again. A
+    name the user gave such a profile stays on its former definition, archived (`history-names.json`, never listed):
+    its successors are born unnamed (ARCHITECTURE-COACH 1.2.2, finding D: one name never two definitions)."""
     for t in ((profiles or {}).get("per_trade") or {}).values():
         for d, v in ((t or {}).get("values") or {}).items():
             if v is not None and VOCABULARY.get(d) is not None and v not in VOCABULARY[d]:
                 return True
     return False
+
+
 KNOWN_AT_ORDER = {d[0]: d[2] for d in DIMENSIONS}
 #: THE TABLE'S ORDER, A VALUE'S RANK IN A KEY
 RANK = {d: i for i, d in enumerate(IDS)}

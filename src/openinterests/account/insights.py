@@ -363,26 +363,11 @@ def definition(profile: dict) -> str:
     return json.dumps([list(v) for v in profile["key"]], ensure_ascii=False, separators=(",", ":"))
 
 
-def _carried(kept: dict) -> dict:
-    """`{definition: name}` as kept, each name of a definition a split replaced (`profiles.SPLIT`: « Held over 1d »)
-    carried to its successors the user has not named — a former definition carried once only (`carried`), so that a
-    successor's name cleared stays cleared; the former kept in the file, never deleted."""
-    from openinterests.account import profiles as P
-    got = {k: v for k, v in (kept.get("names") or {}).items() if isinstance(k, str) and isinstance(v, str) and v}
-    done = set(kept.get("carried") or ())
-    for old, name in list(got.items()):
-        if old in done:
-            continue
-        for new in P.successors(old):
-            got.setdefault(new, name)
-    return got
-
-
 def names(root, net: str) -> dict:
-    """`{definition: the user's name}`, the account's, a split definition's name on its successors (`_carried`); none
-    yet or unreadable, {}."""
+    """`{definition: the user's name}`, the account's; none yet or unreadable, {}."""
     got = AH._load(AH.folder(root, net) / NAMES_FILE, {})
-    return _carried(got) if isinstance(got, dict) else {}
+    kept = got.get("names") if isinstance(got, dict) else None
+    return {k: v for k, v in (kept or {}).items() if isinstance(k, str) and isinstance(v, str) and v}
 
 
 def _control(ch: str) -> bool:
@@ -409,18 +394,14 @@ def rename(root, net: str, key, name) -> dict:
     path = AH.folder(root, net) / NAMES_FILE
     kept = AH._load(path, {})
     kept = kept if isinstance(kept, dict) else {}
-    #: THE NAMES AS SHOWN (`_carried`), A SPLIT DEFINITION'S NOW WRITTEN ON ITS SUCCESSORS: a successor renamed or
-    #: cleared from then on, never given its former's name again
-    got = _carried(kept)
+    got = dict(kept.get("names") or {})
     if got.get(key) == (name or None):                  # the same name again, or none cleared: nothing written
         return {"key": key, "name": name or None, "renames": int(kept.get("renames") or 0)}
-    from openinterests.account import profiles as P
-    carried = sorted(set(kept.get("carried") or ()) | {k for k in got if P.successors(k)})
     if name:
         got[key] = name
     else:
         got.pop(key, None)
-    kept.update(names=got, renames=int(kept.get("renames") or 0) + 1, **({"carried": carried} if carried else {}))
+    kept.update(names=got, renames=int(kept.get("renames") or 0) + 1)
     AH._keep(path, kept)
     if AH._load(path, None) != kept:                    # `_keep` swallows its OSError: never « saved » unwritten
         raise OSError(f"{NAMES_FILE} not written")

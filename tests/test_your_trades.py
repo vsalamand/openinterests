@@ -514,35 +514,31 @@ def test_a_trade_held_a_day_or_more_is_held_1_to_3_days_or_over_3_days():
     assert "Held over 1d" not in P.VOCABULARY["hold"]
 
 
-def test_a_name_given_to_a_held_over_1d_profile_stays_on_both_profiles_that_replace_it(tmp_path):
-    """The split changes the profile's definition (`insights.definition`): the user's name of the former is carried to
-    each successor he has not named, the former kept in his file; a successor renamed or cleared stays so."""
-    old = json.dumps([["side", "Longs"], ["hold", "Held over 1d"]], ensure_ascii=False, separators=(",", ":"))
-    one, three = (json.dumps([["side", "Longs"], ["hold", h]], ensure_ascii=False, separators=(",", ":"))
-                  for h in ("Held 1–3 days", "Held over 3 days"))
-    assert P.successors(old) == [one, three] and P.successors(one) == [] and P.successors("x") == []
+def test_a_name_given_to_a_held_over_1d_profile_stays_on_its_archived_definition_its_successors_born_unnamed(tmp_path):
+    """The split changes the profile's definition (`insights.definition`): the user's name stays on the former, kept in
+    his file and never listed; « Held 1–3 days » and « Held over 3 days » are born unnamed (ARCHITECTURE-COACH 1.2.2,
+    finding D: one name never designates two definitions in What costs)."""
+    old = json.dumps([["hold", "Held over 1d"]], ensure_ascii=False, separators=(",", ":"))
     ts = [trade("ETH", "Long", ms(2026, 12, d), "80.00", hold=h)
           for d, h in ((2, "Held 1–3 days"), (4, "Held 1–3 days"), (6, "Held over 3 days"), (8, "Held over 3 days"),
                        (10, "Under 1h"), (12, "Under 1h"))]
     rec = record(ts)
+    listed = {I.definition(p): p for p in rec["profiles"]["costs"] + rec["profiles"]["pays"]}
+    days = next(k for k, p in listed.items() if p["name"] == "Held 1–3 days")
+    assert old not in listed and any(p["name"] == "Held over 3 days" for p in listed.values())
     with af.account(A):
         AH._keep(AH.folder(tmp_path, NET) / I.NAMES_FILE, {"names": {old: "Swing"}, "renames": 1})
         AH._keep(AH.folder(tmp_path, NET) / I.FILE, rec)
-        assert I.names(tmp_path, NET) == {old: "Swing", one: "Swing", three: "Swing"}
-        #: HIS OWN NAME ON ONE SUCCESSOR WINS; CLEARING THE OTHER KEEPS IT CLEARED
-        listed = {I.definition(p) for p in rec["profiles"]["costs"] + rec["profiles"]["pays"]}
-        key = next(k for k in listed if json.loads(k) == [["hold", "Held over 3 days"]])
-        I.rename(tmp_path, NET, key, "Runners")
-        assert I.names(tmp_path, NET)[key] == "Runners"
+        names = I.names(tmp_path, NET)
+        assert names == {old: "Swing"}
+        html = Y.block(rec, names, now_ms=NOW)
+        assert "Swing" not in html and '<span class="rn">Held 1–3 days</span>' in html
+        assert "Swing" not in json.dumps(Y.filters(rec, names, now_ms=NOW), ensure_ascii=False)
+        with pytest.raises(ValueError):
+            I.rename(tmp_path, NET, old, "x")                  # archived: never listed, never renamed
+        I.rename(tmp_path, NET, days, "Days")
         kept = json.loads((AH.folder(tmp_path, NET) / I.NAMES_FILE).read_text())
-        assert kept["names"][old] == "Swing" and old in kept["carried"]
-    with af.account(A):
-        AH._keep(AH.folder(tmp_path, NET) / I.NAMES_FILE, {"names": {old: "Swing"}, "renames": 1})
-        two = next(k for k in listed if json.loads(k) == [["hold", "Held 1–3 days"]])
-        I.rename(tmp_path, NET, two, "Days")
-        I.rename(tmp_path, NET, two, "")
-        got = I.names(tmp_path, NET)
-        assert two not in got and got[one] == "Swing" and got[three] == "Swing" and got[old] == "Swing"
+        assert kept["names"] == {old: "Swing", days: "Days"}
 
 
 def test_profiles_formed_with_held_over_1d_are_formed_again_a_minute_on(tmp_path):
