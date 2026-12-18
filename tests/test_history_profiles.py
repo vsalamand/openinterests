@@ -448,7 +448,7 @@ def test_a_state_not_read_is_not_read():
 # -- HR-REQ-37: known at order time ---------------------------------------------------------------------------------
 
 def test_profiles_on_holding_time_and_added_while_losing_are_not_known_at_order_the_others_are():
-    rows = [row(f"k{i}", {"hold": "Under 1h" if i < 3 else "Held 1–4h", "added": "Added to losers" if i % 2 else
+    rows = [row(f"k{i}", {"hold": "Under 1h" if i < 3 else "1–24h", "added": "Added to losers" if i % 2 else
                           "No adds to losers", "side": "Longs" if i < 2 else "Shorts",
                           "hour": "Opened 00–08 UTC" if i in (0, 3) else "Opened 13–21 UTC"},
                 -10 * (i + 1) if i < 3 else 5, i) for i in range(6)]
@@ -495,7 +495,7 @@ def test_one_trade_lists_no_profile_and_returns_its_short_names(tmp_path):
     got = run(tmp_path, hl, now_ms=NOW)["profiles"]
     assert got["costs"] == [] and got["pays"] == [] and got["tried"] > 0
     [(k, t)] = got["per_trade"].items()
-    assert t["names"][:2] == ["Longs", "ETH"] and "1–4h" in t["names"] and len(t["two"]) == 2
+    assert t["names"][:2] == ["Longs", "ETH"] and "1–24h" in t["names"] and len(t["two"]) == 2
     assert t["two"][0] == t["values"]["daily"]
 
 
@@ -503,7 +503,7 @@ def test_a_profile_holding_every_trade_is_never_listed():
     """HR-REQ-40: two losing ETH longs differing only by their holding time — « ETH », « Longs » and every value they
     share hold the whole account: no list holds a profile, though each would be the largest."""
     rows = [row("a", {"market": "ETH", "side": "Longs", "hold": "Under 1h"}, -10, 1),
-            row("b", {"market": "ETH", "side": "Longs", "hold": "Held 1–4h"}, -20, 2)]
+            row("b", {"market": "ETH", "side": "Longs", "hold": "1–24h"}, -20, 2)]
     rep = P.report(rows)
     assert rep["costs"] == [] and rep["pays"] == [] and rep["tried"] == 4 + 5     # 4 values, 5 pairs of them
 
@@ -511,11 +511,11 @@ def test_a_profile_holding_every_trade_is_never_listed():
 # -- HR-REQ-42 to HR-REQ-44, HR-REQ-46: Karim's four trades (HR-UJ-2) ------------------------------------------------
 
 KARIM = [
-    ("ETH", "Longs", "Held 1–4h", "Opened 13–21 UTC", "Against 1D trend", "4h trend turning", "Away from levels",
+    ("ETH", "Longs", "1–24h", "Opened 13–21 UTC", "Against 1D trend", "4h trend turning", "Away from levels",
      "Paying funding", -64),
-    ("SOL", "Longs", "Held 4–24h", "Opened 08–13 UTC", "With 1D trend", "With 4h trend", "Near prior high",
+    ("SOL", "Longs", "1–24h", "Opened 08–13 UTC", "With 1D trend", "With 4h trend", "Near prior high",
      "No funding paid", -186),
-    ("BTC", "Longs", "Held 1–4h", "Opened 13–21 UTC", "With 1D trend", "4h trend turning", "Near prior low",
+    ("BTC", "Longs", "1–24h", "Opened 13–21 UTC", "With 1D trend", "4h trend turning", "Near prior low",
      "No funding paid", 38),
     ("ETH", "Shorts", "Under 1h", "Opened 08–13 UTC", "No 1D trend", "Against 4h trend", "Away from levels",
      "No funding paid", 80),
@@ -644,10 +644,10 @@ def test_r_and_its_count_only_while_over_half_of_the_trades_have_a_stop_known_li
 def test_every_value_names_side_then_market_first_then_the_table_s_order_a_word_outside_fails():
     for dim, vocab in P.VOCABULARY.items():
         for v in vocab or ("xyz:TSLA",):
-            assert P.name({dim: v}) == (P.market_name(v) if vocab is None else P.label(dim, v))
+            assert P.name({dim: v}) == (P.market_name(v) if vocab is None else v)
     assert P.name({"prior": "Near prior low", "side": "Shorts"}) == "Shorts · Near prior low"
     assert P.name({"hold": "Under 1h", "market": "ETH"}) == "ETH · Under 1h"
-    assert P.name({"hold": "Held 4–24h", "side": "Shorts"}) == "Shorts · 4–24h"
+    assert P.name({"hold": "1–24h", "side": "Shorts"}) == "Shorts · 1–24h"
     assert P.name({"market": "ETH", "side": "Longs"}) == "Longs · ETH"
     assert P.name({"funding": "Paying funding", "hour": "Opened 08–13 UTC"}) == "Opened 08–13 UTC · Paying funding"
     for bad in ({"side": "Long"}, {"hold": "Scalps"}, {"mood": "Calm"}, {"market": ""}):

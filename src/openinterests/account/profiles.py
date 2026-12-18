@@ -46,7 +46,7 @@ def trend_names(scale: str) -> tuple:
 DIMENSIONS = (
     ("market", "Market", True, None),
     ("side", "Side", True, ("Longs", "Shorts")),
-    ("hold", "Holding time", False, ("Under 1h", "Held 1–4h", "Held 4–24h", "1–3 days", "Over 3 days")),
+    ("hold", "Holding time", False, ("Under 1h", "1–24h", "1–3 days", "Over 3 days")),
     ("hour", "Entry hour", True, ("Opened 00–08 UTC", "Opened 08–13 UTC", "Opened 13–21 UTC", "Opened 21–24 UTC")),
     ("weekend", "Weekend", True, ("Weekend", "Weekday")),
     ("size", "Size", True, ("Large size", "Small size", "Usual size")),
@@ -61,10 +61,11 @@ VOCABULARY = {d[0]: d[3] for d in DIMENSIONS}
 
 
 def stale(profiles) -> bool:
-    """PROFILES MADE WITH A SHORT NAME THE TABLE NO LONGER HAS (« Held over 1d », split into « 1–3 days » and « Over 3 days » in slice 0 of the pre-order
-    review PRD, revision 4), or named with a former label: the next pass forms them again. A
-    name the user gave such a profile stays on its former definition, archived (`history-names.json`, never listed):
-    its successors are born unnamed (ARCHITECTURE-COACH 1.2.2, finding D: one name never two definitions)."""
+    """PROFILES MADE WITH A SHORT NAME THE TABLE NO LONGER HAS (« Held over 1d », split into « 1–3 days » and « Over 3
+    days », then « Held 1–4h » and « Held 4–24h », merged into « 1–24h », slice 0 of the pre-order review PRD, revision
+    4), or named with a former label: the next pass forms them again. A name the user gave such a profile stays on its
+    former definition, archived (`history-names.json`, never listed): its successors are born unnamed
+    (ARCHITECTURE-COACH 1.2.2, finding D: one name never two definitions)."""
     for t in ((profiles or {}).get("per_trade") or {}).values():
         for d, v in ((t or {}).get("values") or {}).items():
             if v is not None and VOCABULARY.get(d) is not None and v not in VOCABULARY[d]:
@@ -73,7 +74,7 @@ def stale(profiles) -> bool:
         #: time kept « Held 1–4h » on its row)
         if "two" in (t or {}) and t["two"] != two((t or {}).get("values") or {}):
             return True
-    #: AND A PROFILE NAMED WITH A FORMER LABEL (`LABELS`: « Held 1–4h » shown « 1–4h »)
+    #: AND A PROFILE NAMED WITH A FORMER LABEL (« 1–4h » shown for « Held 1–4h », 2026-12-18)
     for p in ((profiles or {}).get("costs") or []) + ((profiles or {}).get("pays") or []):
         try:
             if name({d: v for d, v in p.get("key") or ()}) != p.get("name"):
@@ -136,25 +137,14 @@ def check(dim: str, value: str) -> None:
         raise ValueError(f"{dim}: {value!r} is not a short name of the table")
 
 
-#: A SHORT NAME SHOWN OTHERWISE THAN IT IS KEPT (slice 0 of the pre-order review PRD, revision 4; Vincent, 2026-12-18:
-#: « Supprime le held. Under 1h, 1-3 days, Over 3 days. Il faut faire tjs au plus simple »): the value, a profile's
-#: definition and the user's names by it unchanged
-LABELS = {("hold", "Held 1–4h"): "1–4h", ("hold", "Held 4–24h"): "4–24h"}
-
-
-def label(dim: str, value: str) -> str:
-    """A value as the screens show it (`LABELS`), else itself."""
-    return LABELS.get((dim, value), value)
-
-
 def name(values: dict) -> str:
     """A PROFILE'S NAME (HR-REQ-57): the short names of its values, side then market first, then the table's order,
-    joined by « · » — « Shorts · Near prior low », « Longs · ETH », « 1–4h »."""
+    joined by « · » — « Shorts · Near prior low », « Longs · ETH », « 1–24h »."""
     out = []
     for dim in NAME_ORDER:
         if dim in values:
             check(dim, values[dim])
-            out.append(market_name(values[dim]) if dim == "market" else label(dim, values[dim]))
+            out.append(market_name(values[dim]) if dim == "market" else values[dim])
     if len(out) != len(values):
         raise ValueError(f"not dimensions of the table: {sorted(set(values) - set(IDS))}")
     return " · ".join(out)
@@ -168,7 +158,7 @@ def names(values: dict) -> list:
 
 def two(values: dict) -> list:
     """A trade's first two short names read in HR-REQ-114's order."""
-    return [label(d, values[d]) for d in TWO_ORDER if values.get(d) is not None][:2]
+    return [values[d] for d in TWO_ORDER if values.get(d) is not None][:2]
 
 
 def _order(item) -> tuple:
