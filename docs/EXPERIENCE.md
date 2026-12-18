@@ -96,5 +96,6 @@ critic and the testers, side by side with the reference captures.
 | 12 | Exact figure or nothing: no « ≈ », « ≤ » | « faut arrêter les « inférieurs ou égaux » ou « à peu près égaux » » (2026-11-30) | section 3 check 9 |
 | 13 | Calm colours, colour only where it carries a decision | « éviter d'avoir un sapin de Noël avec toutes les couleurs du monde » (2026-12-14) | critic |
 | 14 | Nothing he should see on a hidden page | « c'est une page cachée dans laquelle je n'irai jamais » (2026-12-16) | section 3 check 7 |
+| 15 | Copywriting at its simplest: a label is the thing itself, no word its place already says (« December », not « Closed in December »; « 1–3 days », not « Held 1–3 days ») | « December plutôt que closed in December. Supprime le held. […] Il faut faire tjs au plus simple. A noter dans le copywriting » (2026-12-18) | critic |
 
 A new remark he repeats joins this table with his words and date, and, when a tool can read it, the hook.

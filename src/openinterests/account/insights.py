@@ -435,6 +435,9 @@ def due(root, net: str, now_ms: int) -> bool:
         return True                                     # made by an older logic: its baseline replaced (`run`)
     if "trades" not in rec:
         return True                                     # S3: a record made before its trades were kept, brought up
+    from openinterests.account import profiles as P
+    if P.stale(rec.get("profiles")) and now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS:
+        return True                                     # S2: profiles of a short name split since, formed again
     if (last.get("context") or {}).get("status") != context.COMPLETE \
             and now_ms - int(last.get("at_ms") or 0) >= AH.EVERY_MS:
         return True                                     # S2: a context read pending or failed, finished a minute on
