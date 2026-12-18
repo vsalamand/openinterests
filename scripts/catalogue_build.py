@@ -5,7 +5,10 @@ long and short, are kept as the table writes them (`text`), and the figures of i
 (`left`, `right`, `example`) so that the review fills them with computed figures; the builder fails when a slot does not
 give back the table's words exactly. `tests/test_preorder_catalogue.py` holds the JSON equal to the table.
 
-Usage: python3 scripts/catalogue_build.py [--catalogue <CATALOGUE.md>] [--check]"""
+Each version is the rows of the slices it serves (`VERSIONS`): `v0001` S1's, `v0002` S1's and S2's (design 2.1.0, §9);
+a version once packaged is built again equal from the same table (the record names it).
+
+Usage: python3 scripts/catalogue_build.py [--catalogue <CATALOGUE.md>] [--version vNNNN] [--check]"""
 from __future__ import annotations
 
 import argparse
@@ -19,13 +22,19 @@ ROOT = Path(__file__).resolve().parents[1]
 REVIEWS = Path.home() / ".cache" / "openinterests" / "reviews-repo"
 SOURCE = Path("97-pre-order-review") / "CATALOGUE.md"
 OUT = ROOT / "src" / "openinterests" / "preorder" / "catalogue"
-VERSION = "v0001"
 
 #: THE FACTS OF S1 (PRD 4.3 « Slices », technical design §1), then the status rows (AD-62: a fact not served yet is absent
 #: from the version, never « not read »)
 S1 = ("I1", "I2", "I3", "I7", "G12", "T1", "T2", "T5", "NO-TARGET", "D7", "G10", "G5", "D3", "G6", "G11", "Y1", "G1",
       "UR-1", "UR-2", "UR-3", "UR-4")
+#: THE FACTS OF S2 (PRD 4.4 « Slices », design 2.1.0 §9): flows and positioning from the served series; D11 moves to S5
+#: (Markets keeps no per-candle taker volume)
+S2 = ("D1", "D4", "D8", "D9", "G3", "G4", "D2", "D6", "G2")
 STATUS = ("NOT-READ", "CHECKING", "NOTHING")
+#: EACH PACKAGED VERSION, THE FACTS IT SERVES
+VERSIONS = {"v0001": S1, "v0002": S1 + S2}
+#: THE VERSION THE REVIEW SERVES (`preorder.catalogue.PACKAGED`)
+VERSION = "v0002"
 #: THE FAMILIES' FIXED ORDER ON SCREEN (PRD « The selection », step 6; PO-REQ-08)
 FAMILIES = ("Stop", "Target", "Flow", "Positioning", "Volatility", "Trend", "Levels", "Liquidations", "Session",
             "Your day", "Your habits", "Rules", "Profile")
@@ -43,6 +52,7 @@ LEVELS = {"PDH": "Yesterday's high", "PDL": "Yesterday's low", "PWH": "Weekly hi
 _PX = r"\$[\d,]+(?:\.\d+)?"
 _USD = r"−?\$[\d,]+(?:\.\d+)?"
 _X = r"\d+(?:\.\d+)?"
+_SIGNED_USD = r"[+−]\$[\d,]+(?:\.\d+)?[KMB]?"
 #: THE SLOTS OF EACH ROW'S WORDS: a pattern per id (and per side when the sides differ) whose named groups are the
 #: figures; the rest of the words stays as the table writes it
 RIGHT = {
@@ -64,6 +74,14 @@ RIGHT = {
     "UR-3": rf"(?P<usd>{_USD}) on (?P<n>\d+) adds",
     "UR-4": r"(?P<count>\d+) of (?P<limit>\d+) today",
     "NOT-READ": r"(?P<series>.+)",
+    #: S2: the dollars added or removed to the open interest, the shares, the moves, the funding in R, the premium
+    "D1": rf"(?P<usd>{_SIGNED_USD}) in (?:4h|24h)",
+    "D4": r"Net (?P<share>[+−]\d+(?:\.\d+)?%) (?:this hour|in 24h)",
+    "D9": rf"(?:Down|Up) (?P<x>{_X})× (?:an hour's|a day's) move",
+    "G4": rf"(?P<usd>{_SIGNED_USD}) in (?:4h|24h), (?:longs|shorts) pay",
+    "D2": rf"(?P<r>{_X}) R (?:an hour|a day)",
+    "D6": rf"Perp (?P<pct>{_X})% (?:over|under) spot",
+    "G2": rf"(?P<usd>{_SIGNED_USD}) (?:this hour|in 24h)",
 }
 LEFT = {"Y1": r"(?P<nth>\d+(?:st|nd|rd|th)) order today"}
 #: G1'S PROOF IN S1 IS ITS MARKET FIGURE (PO-REQ-83): the table's « S1: … » part of its right words
@@ -149,16 +167,20 @@ def _right_words(r: dict, side: str) -> str:
     return words
 
 
-def build(text: str, *, source_commit: "str | None" = None) -> dict:
-    """THE PACKAGED VERSION from the table's text: the rows of S1's facts and the status rows, each with its words."""
+def build(text: str, *, source_commit: "str | None" = None, version: str = VERSION) -> dict:
+    """THE PACKAGED VERSION `version` from the table's text: the rows of its facts (`VERSIONS`) and the status rows, each
+    with its words."""
+    if version not in VERSIONS:
+        raise CatalogueError(f"not a packaged version: {version!r}")
+    served = VERSIONS[version] + STATUS
     found = table(text)
     known = {r["id"] for r in found}
-    missing = [i for i in S1 + STATUS if i not in known]
+    missing = [i for i in served if i not in known]
     if missing:
-        raise CatalogueError(f"ids of S1 missing from the table: {missing}")
+        raise CatalogueError(f"ids of {version} missing from the table: {missing}")
     rows = []
     for r in found:
-        if r["id"] not in S1 + STATUS:
+        if r["id"] not in served:
             continue
         if r["family"] not in FAMILIES + ("Checks",):
             raise CatalogueError(f"{r['id']}: not a family of the PRD: {r['family']!r}")
@@ -186,7 +208,7 @@ def build(text: str, *, source_commit: "str | None" = None) -> dict:
             h = x["horizons"][0]
             x["left_by"] = {"level": dict(by[("T1", h)]["left"]), "node": dict(by[("T2", "intraday")]["left"]),
                             "average": dict(by[("T2", "swing")]["left"])}
-    return {"version": VERSION, "source": {"file": str(SOURCE), "commit": source_commit},
+    return {"version": version, "source": {"file": str(SOURCE), "commit": source_commit},
             "families": list(FAMILIES), "combined": COMBINED, "repeats": REPEATS, "levels": LEVELS,
             "max_chars": 40, "rows": rows}
 
@@ -202,10 +224,11 @@ def _commit(path: Path) -> "str | None":
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--catalogue", type=Path, default=REVIEWS / SOURCE)
+    p.add_argument("--version", default=VERSION, choices=sorted(VERSIONS))
     p.add_argument("--check", action="store_true", help="fail when the packaged version differs from the table")
     a = p.parse_args(argv)
-    doc = build(a.catalogue.read_text(encoding="utf-8"), source_commit=_commit(a.catalogue))
-    out = OUT / f"{VERSION}.json"
+    doc = build(a.catalogue.read_text(encoding="utf-8"), source_commit=_commit(a.catalogue), version=a.version)
+    out = OUT / f"{a.version}.json"
     text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
     if a.check:
         kept = json.loads(out.read_text(encoding="utf-8"))

@@ -33,10 +33,26 @@ from openinterests.spotting import detect
 
 H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
 #: THE MAP'S SHAPE, written in every map and its cache: a cache of another version is built again (2: the 72 hours'
-#: extremes, 2026-12-18)
-VERSION = 2
+#: extremes, 2026-12-18; 3: S2's flows, open interest, funding mean and premium, design 2.1.0)
+VERSION = 3
 #: THE SERIES A MAP READS, BY THE NAME THE « NOT READ » ROW SAYS
 CANDLES, CANDLES_4H, DAILY, FUNDING, LEVELS, BTC = "Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC"
+#: S2'S (design 2.1.0, AD-72 to AD-74): the facts pass's flows of the coin, its open interest, its premium's 7 days
+FLOWS, OPEN_INTEREST, PREMIUM = "Flows", "Open interest", "Premium"
+#: THE TILES' WINDOWS A FLOW OR A MOVE IS READ ON (`horizon.WINDOWS`' `flow`, `oi`, `flow_alone`, `move`)
+FLOW_WINDOWS = ("1h", "4h", "24h")
+#: THE FACTS PASS'S FLOW VALUES THE FACTS READ (`markets_facts.facts_of`), each per window, as the tiles read them
+FLOW_METRICS = ("cvd_perps_pct", "cvd_perps_volume", "spot_cvd_pct", "volume_spot", "spot_cvd_volume",
+                "spot_cvd_source")
+#: THE FACTS PASS RUNS HOURLY: its row is read while its last closed hour is under twice that old (PO-REQ-32)
+FLOWS_BOUND_MS = H
+#: A CAPTURE EVERY 5 MINUTES (`columns.CAPTURE_MS`); Binance's open interest history is hourly
+CAPTURE_BOUND_MS = 5 * 60_000
+#: THE FUNDING MEAN'S HOURS: the 24 hourly rates paid before the close, every one of them (AD-74)
+MEAN_HOURS = 24
+#: THE PREMIUM'S HOURS: the 7 days before the close, read when at least nine in ten of them were captured (AD-74)
+PREMIUM_HOURS = 7 * 24
+PREMIUM_MIN_HOURS = PREMIUM_HOURS * 9 // 10
 READ, NOT_READ = "read", "not_read"
 #: THE CANDLE UNITS, their length, and the freshness bound of each (PRD « Sources », 1: the last closed candle)
 STEP = {"1h": H, "4h": H4, "1d": DAY}
@@ -228,13 +244,128 @@ def funding_in_force(funding, close_ms: int) -> "tuple[dict | None, dict]":
     return {"rate": _s(best[1]), "hour_ms": best[0]}, state
 
 
+def moves(hours: list, close_ms: int) -> dict:
+    """THE PRICE'S MOVE AND ITS VOLUME ON EACH OF THE TILES' WINDOWS (AD-72), on the map's own closed 1h candles with
+    Markets' functions: the change in percent (`closed_hours.price_change`), in dollars on the same two closes, and the
+    volume against its usual (`closed_hours.volume_x_kept`, three decimals, the value Markets shows). A window with an
+    hour missing is absent, never shorter."""
+    from openinterests.market import closed_hours
+    by = {int(k["t"]): k for k in hours}
+    out = {}
+    for w in FLOW_WINDOWS:
+        n = closed_hours.HOURS[w]
+        pct, _why = closed_hours.price_change(by, close_ms, n)
+        if pct is None:
+            continue
+        usd = by[close_ms - H]["c"] - by[close_ms - (n + 1) * H]["c"]
+        vx, _why = closed_hours.volume_x_kept(hours, close_ms, n)
+        out[w] = {"pct": _s(pct), "usd": _s(usd), "volume_x": _s(vx)}
+    return out
+
+
+def flow(given, close_ms: int, *, perps: bool, spot: bool) -> "tuple[dict | None, dict]":
+    """THE FACTS PASS'S FLOWS OF THE COIN (AD-72): `given`, `{row: {metric: {window: value}}, t_ms}` as the asset page
+    reads it, kept for `FLOW_METRICS` on `FLOW_WINDOWS`; read while its last closed hour is under twice its hourly bound
+    from the close (PO-REQ-32). `perps`: Binance lists a contract (its flow applies); `spot`: the spot facts apply
+    (`readings.has_pressure`)."""
+    if not isinstance(given, dict):
+        return None, {"state": NOT_READ, "age_s": None,
+                      "why": given if isinstance(given, str) else "the facts pass's row not given"}
+    row = given.get("row") or {}
+    t = given.get("t_ms")
+    if t is None or not row:
+        return None, {"state": NOT_READ, "age_s": None, "why": "no row of the facts pass for the coin"}
+    state = _fresh(int(t) // H * H, FLOWS_BOUND_MS, close_ms, "")
+    kept = {m: {w: _s(v) for w, v in (row.get(m) or {}).items() if w in FLOW_WINDOWS and v is not None}
+            for m in FLOW_METRICS}
+    return {"t_ms": int(t), "perps": bool(perps), "spot": bool(spot), "row": kept}, state
+
+
+def open_interest(given, close_ms: int) -> "tuple[dict | None, dict]":
+    """THE OPEN INTEREST'S CHANGE ON EACH WINDOW (AD-73): `given`, `{source, t_ms, bound_ms, now, mark, before: {window:
+    contracts}}` — the capture nearest the close and those a window before it, or Binance's history where the capture
+    does not hold the coin. The change in contracts as the OI tile computes it (`figures.change`); the dollars, the
+    contracts added or removed at the mark now. Read while its newest value is under twice its bound old."""
+    from openinterests.market import figures
+    if not isinstance(given, dict) or given.get("now") is None:
+        return None, {"state": NOT_READ, "age_s": None,
+                      "why": given if isinstance(given, str) else "open interest not given"}
+    now, mark = D(str(given["now"])), D(str(given["mark"])) if given.get("mark") is not None else None
+    change, usd = {}, {}
+    for w in FLOW_WINDOWS:
+        before = (given.get("before") or {}).get(w)
+        if before is None:
+            continue
+        before = D(str(before))
+        x = figures.change(now, before)
+        if x is None:
+            continue
+        change[w] = _s(x)
+        if mark is not None:
+            usd[w] = _s((now - before) * mark)
+    state = _fresh(int(given["t_ms"]), int(given.get("bound_ms") or CAPTURE_BOUND_MS), close_ms, "")
+    return {"source": given.get("source"), "t_ms": int(given["t_ms"]), "change": change, "usd": usd}, state
+
+
+def binance_oi(rows, close_ms: int, symbol: str) -> "dict | str":
+    """BINANCE'S OPEN INTEREST AS `open_interest` READS IT (source 8, AD-73), for the replay of past entries
+    (`scripts/preorder_fire_rate.py`), the capture keeping 7 days: `rows`, `openInterestHist`'s hourly `[{t, n
+    (contracts), usd}]`; the newest by the close, and those a window before it. The mark, its dollars over its
+    contracts. The worker never reads it: the capture holds every market served."""
+    if isinstance(rows, str):
+        return rows
+    by = {int(x["t"]): x for x in rows or () if int(x["t"]) <= close_ms}
+    if not by:
+        return f"Binance {symbol} open interest: no hour by the close"
+    t = max(by)
+    last = by[t]
+    n = D(str(last["n"]))
+    if n <= 0:
+        return f"Binance {symbol} open interest: none at {t}"
+    from openinterests.market.closed_hours import HOURS
+    before = {w: str(by[t - HOURS[w] * H]["n"]) for w in FLOW_WINDOWS if t - HOURS[w] * H in by}
+    return {"source": f"Binance {symbol}", "t_ms": t, "bound_ms": H, "now": str(n),
+            "mark": str(D(str(last["usd"])) / n), "before": before}
+
+
+def funding_mean(funding, close_ms: int) -> "D | None":
+    """THE 24 H MEAN OF THE RATES PAID (AD-74): the mean of the `MEAN_HOURS` hourly rates paid after `close_ms` less a
+    day, up to it; None unless every one of them is kept."""
+    if not isinstance(funding, dict):
+        return None
+    paid = {int(h): D(str(x)) for h, x in (funding.get("paid") or {}).items()
+            if close_ms - MEAN_HOURS * H < int(h) <= close_ms}
+    if len(paid) < MEAN_HOURS:
+        return None
+    return sum(paid.values(), D(0)) / len(paid)
+
+
+def premium(given, close_ms: int) -> "tuple[dict | None, dict]":
+    """THE PREMIUM OF THE PERP OVER ITS ORACLE (AD-74): `given`, `{now, t_ms, hours: [premium]}` — mark ÷ oracle − 1 at
+    the capture nearest the close and at each of the 7 days' hours before it. Its top and bottom tenth (`statistics`'
+    inclusive deciles) over those hours; read with nine in ten of them and a fresh « now »."""
+    if not isinstance(given, dict) or given.get("now") is None:
+        return None, {"state": NOT_READ, "age_s": None,
+                      "why": given if isinstance(given, str) else "premium not given"}
+    hours = [D(str(x)) for x in given.get("hours") or ()]
+    if len(hours) < PREMIUM_MIN_HOURS:
+        return None, {"state": NOT_READ, "age_s": None,
+                      "why": f"{len(hours)} hours of the 7 days captured, {PREMIUM_MIN_HOURS} needed"}
+    deciles = statistics.quantiles(sorted(hours), n=10, method="inclusive")
+    state = _fresh(int(given["t_ms"]), int(given.get("bound_ms") or CAPTURE_BOUND_MS), close_ms, "")
+    return {"now": _s(D(str(given["now"]))), "p90": _s(deciles[-1]), "p10": _s(deciles[0]), "hours": len(hours)}, state
+
+
 def build(coin: str, close_ms: int, series: dict) -> dict:
     """THE MAP OF `coin` AT THE 1H CLOSE `close_ms` (contract `market_map`), from `series`:
     - `1h`, `4h`, `1d`: candles `{t, o, h, l, c, v}` (Decimal), or why they were not read;
     - `funding`: `{paid: {hour_ms: rate}, in_force: {hour_ms: rate}}`, or why not;
     - `events`: `detect`'s events of the market since the current month's start, or why not;
     - `btc`: BTC's `{4h, 1d}` (None for BTC itself);
-    - `sessions`: whether the market's class counts sessions (`account.context.sessions_of`; None, its type not read).
+    - `sessions`: whether the market's class counts sessions (`account.context.sessions_of`; None, its type not read);
+    - S2 (design 2.1.0): `flow`, the facts pass's row of the coin (`flow`); `oi` (`open_interest`); `premium`
+      (`premium`); `perps_market`, whether Binance lists a contract for it (`binance.facts_symbol`); `spot_market`,
+      whether a spot venue reads it, and `type`, Hyperliquid's type of the market (`readings.has_pressure`'s two).
     Only what closed by `close_ms` is read: the same series give the same map at any later instant. Each series is read
     from the candle after its last break (a split, never adjusted: `series_break.since_break`), as Markets' facts pass
     reads it (`markets_facts.unbroken`) before its averages and the Volatility figure; the states read the series as
@@ -273,6 +404,11 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         btc_state = states("BTC", btc.get("1d"), btc.get("4h"), close_ms, False)
         b4, bd = candles_input(btc.get("4h"), "4h", close_ms), candles_input(btc.get("1d"), "1d", close_ms)
         inputs[BTC] = b4 if b4["state"] == NOT_READ else bd
+    spot = readings.has_pressure({"type": series.get("type")}, series.get("spot_market"))
+    flows, inputs[FLOWS] = flow(series.get("flow"), close_ms, perps=bool(series.get("perps_market")), spot=spot)
+    oi, inputs[OPEN_INTEREST] = open_interest(series.get("oi"), close_ms)
+    prem, inputs[PREMIUM] = premium(series.get("premium"), close_ms)
+    mean = funding_mean(series.get("funding"), close_ms)
     return {
         "v": VERSION, "coin": coin, "close_ms": close_ms, "built_ms": None,
         "atr": {u: _s(x) for u, x in atr.items()},
@@ -287,5 +423,12 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         "state": own,
         "btc_state": btc_state,
         "funding_in_force": rate,
+        "moves": moves(hours, close_ms),
+        "flow": flows,
+        "perps_market": bool(series.get("perps_market")),
+        "spot_market": spot,
+        "oi": oi,
+        "funding_mean_24h": _s(mean),
+        "premium": prem,
         "inputs": inputs,
     }

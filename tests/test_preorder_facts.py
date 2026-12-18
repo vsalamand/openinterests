@@ -30,6 +30,38 @@ def state(long="No 4h trend", short="No 4h trend", adx="15", stretch="0.2", name
             "atr": "2", "stretch_atr": stretch, "why": None}
 
 
+def flows(perps=None, spot=None) -> dict:
+    """The facts pass's flows of a quiet market (each CVD share 0.5 %, $5M of volume a window), with `perps` and `spot`
+    shares by window over it."""
+    ws = ("1h", "4h", "24h")
+    row = {"cvd_perps_pct": {w: "0.5" for w in ws}, "cvd_perps_volume": {w: "5000000" for w in ws},
+           "spot_cvd_pct": {w: "0.5" for w in ws}, "volume_spot": {w: "5000000" for w in ws},
+           "spot_cvd_volume": {w: "5000000" for w in ws}, "spot_cvd_source": {w: "Binance spot" for w in ws}}
+    row["cvd_perps_pct"].update(perps or {})
+    row["spot_cvd_pct"].update(spot or {})
+    return row
+
+
+def flowing(perps=None, spot=None) -> dict:
+    return {"t_ms": CLOSE, "perps": True, "spot": True, "row": flows(perps, spot)}
+
+
+def moving(**by) -> dict:
+    """The map's moves, quiet but on the windows given (`{"1h": (pct, usd, volume_x)}`)."""
+    out = {w: {"pct": "0.1", "usd": "0.66", "volume_x": "1.0"} for w in ("1h", "4h", "24h")}
+    out.update({w.replace("w", ""): {"pct": p, "usd": u, "volume_x": v} for w, (p, u, v) in by.items()})
+    return out
+
+
+def oi(**by) -> dict:
+    """The open interest, steady but on the windows given (`{"4h": (change %, dollars)}`)."""
+    out = {"source": "Hyperliquid", "t_ms": CLOSE, "change": {w: "0.5" for w in ("1h", "4h", "24h")},
+           "usd": {w: "100000" for w in ("1h", "4h", "24h")}}
+    for w, (c, u) in by.items():
+        out["change"][w.replace("w", "")], out["usd"][w.replace("w", "")] = c, u
+    return out
+
+
 def world(**over) -> dict:
     """A quiet market: nothing fires on an order with a wide stop and no level near."""
     m = {"v": 1, "coin": "ETH", "close_ms": CLOSE, "built_ms": CLOSE,
@@ -39,7 +71,16 @@ def world(**over) -> dict:
          "state": {"4h": state(), "1d": state("No 1D trend", "No 1D trend")},
          "btc_state": {"4h": state(), "1d": state("No 1D trend", "No 1D trend")},
          "funding_in_force": {"rate": "0.0000125", "hour_ms": CLOSE},
-         "inputs": {n: dict(READ) for n in ("Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC")}}
+         #: S2 (design 2.1.0): quiet flows — no clear CVD side, the OI steady, usual volume, a calm premium
+         "moves": {w: {"pct": "0.1", "usd": "0.66", "volume_x": "1.0"} for w in ("1h", "4h", "24h")},
+         "flow": {"t_ms": CLOSE, "perps": True, "spot": True, "row": flows()},
+         "perps_market": True, "spot_market": True,
+         "oi": {"source": "Hyperliquid", "t_ms": CLOSE, "change": {w: "0.5" for w in ("1h", "4h", "24h")},
+                "usd": {w: "100000" for w in ("1h", "4h", "24h")}},
+         "funding_mean_24h": "0.0000125",
+         "premium": {"now": "0.0001", "p90": "0.0004", "p10": "-0.0002", "hours": 168},
+         "inputs": {n: dict(READ) for n in ("Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC",
+                                            "Flows", "Open interest", "Premium")}}
     m.update(over)
     if "extremes_72h" not in over:
         #: THE 72 HOURS' CANDLES REACH NO FURTHER THAN THEIR 1H PIVOTS, unless a fixture says otherwise
@@ -113,6 +154,17 @@ def mirror_world(m: dict) -> dict:
             st["close"] = str(2 * D(st["ema20"]) - D(st["close"]))
     if m.get("funding_in_force"):
         m["funding_in_force"]["rate"] = str(-D(m["funding_in_force"]["rate"]))
+    #: S2: the moves and the CVD shares turn over, the funding's mean and the premium too; the open interest has no side
+    for mv in (m.get("moves") or {}).values():
+        mv["pct"], mv["usd"] = str(-D(mv["pct"])), str(-D(mv["usd"]))
+    for metric in ("cvd_perps_pct", "spot_cvd_pct"):
+        for w, x in ((m.get("flow") or {}).get("row") or {}).get(metric, {}).items():
+            m["flow"]["row"][metric][w] = str(-D(x))
+    if m.get("funding_mean_24h") is not None:
+        m["funding_mean_24h"] = str(-D(m["funding_mean_24h"]))
+    if m.get("premium"):
+        p = m["premium"]
+        p["now"], p["p90"], p["p10"] = str(-D(p["now"])), str(-D(p["p10"])), str(-D(p["p90"]))
     return m
 
 
@@ -124,7 +176,7 @@ def mirror_order(o: dict) -> dict:
     return o
 
 
-# -- one fixture per row of v0001: (order, world, account) on the long side ---------------------------------------------
+# -- one fixture per row of the packaged version (v0002, S1 and S2): (order, world, account) on the long side -----------
 
 ID_TARGET = "668"             # under one ATR 14 1D (8.6) from the entry: an intraday reading
 SW_TARGET = "690"             # 28, past one ATR 14 1D: a swing reading
@@ -198,12 +250,40 @@ FIXTURES = {
     ("UR-4", "intraday"): (ticket(target=ID_TARGET), world(),
                            account(trades_opened_today=5, limits={"trades_per_day": 5})),
     ("UR-4", "swing"): (ticket(), world(), account(trades_opened_today=5, limits={"trades_per_day": 5})),
+    # -- S2 (design 2.1.0): the catalogue's examples, figure for figure ------------------------------------------------
+    ("D1", "intraday"): (ticket(target=ID_TARGET), world(flow=flowing({"1h": "-3.1"}), oi=oi(w4h=("2.5", "1900000"))),
+                         None),
+    ("D1", "swing"): (ticket(), world(flow=flowing({"4h": "-2.4"}), oi=oi(w24h=("3.0", "4200000"))), None),
+    ("D4", "intraday"): (ticket(target=ID_TARGET), world(flow=flowing({"1h": "-3.1"})), None),
+    ("D4", "swing"): (ticket(), world(flow=flowing({"24h": "-2.4"})), None),
+    ("D8", "intraday"): (ticket(target=ID_TARGET), world(flow=flowing({"1h": "-2.5"}, {"1h": "-2.5"})), None),
+    ("D8", "swing"): (ticket(), world(flow=flowing({"4h": "-2.5"}, {"4h": "-2.5"})), None),
+    ("D9", "intraday"): (ticket(target=ID_TARGET), world(moves=moving(w1h=("-0.5", "-3.6", "2.3"))), None),
+    ("D9", "swing"): (ticket(), world(moves=moving(w24h=("-2.0", "-13.76", "2.1"))), None),
+    ("G3", "intraday"): (ticket(target=ID_TARGET), world(moves=moving(w1h=("0.5", "3.3", "1.0")),
+                                                         flow=flowing({"1h": "2.5"}, {"1h": "-2.5"})), None),
+    ("G3", "swing"): (ticket(), world(moves=moving(w4h=("1.2", "7.9", "1.0")),
+                                      flow=flowing({"4h": "2.5"}, {"4h": "-2.5"})), None),
+    ("G4", "intraday"): (ticket(target=ID_TARGET), world(oi=oi(w4h=("2.5", "4200000")),
+                                                         funding_in_force={"rate": "0.00005", "hour_ms": CLOSE}), None),
+    ("G4", "swing"): (ticket(), world(oi=oi(w24h=("4.0", "9800000")), funding_mean_24h="0.00005"), None),
+    ("D2", "intraday"): (ticket(stop="661", target=ID_TARGET),
+                         world(funding_in_force={"rate": "0.00012", "hour_ms": CLOSE}), None),
+    ("D2", "swing"): (ticket(stop="655"), world(funding_in_force={"rate": "0.000132", "hour_ms": CLOSE}), None),
+    ("D6", "intraday"): (ticket(target=ID_TARGET),
+                         world(premium={"now": "0.0012", "p90": "0.0010", "p10": "-0.0010", "hours": 168}), None),
+    ("D6", "swing"): (ticket(), world(premium={"now": "0.0012", "p90": "0.0010", "p10": "-0.0010", "hours": 168}), None),
+    ("G2", "intraday"): (ticket(target=ID_TARGET), world(moves=moving(w1h=("0.5", "3.3", "1.0")),
+                                                         oi=oi(w1h=("-2.5", "-2100000")), flow=flowing({"1h": "2.5"})),
+                         None),
+    ("G2", "swing"): (ticket(), world(moves=moving(w24h=("2.0", "13.0", "1.0")), oi=oi(w24h=("-3.0", "-6400000")),
+                                      flow=flowing({"24h": "2.5"})), None),
 }
 #: THE ORDER'S OWN FACTS, the stop's liquidation read per side (`margin.liquidation` is not symmetric)
 LIQ = {("G11", "intraday"): (ID_TARGET, "0.6", "0.0000125"), ("G11", "swing"): (None, "0.6", "0.0000125"),
        ("UR-2", "intraday"): (ID_TARGET, "1", "0.0001"), ("UR-2", "swing"): (None, "1", "0.00003")}
 #: THE FACTS READ FROM THE MARKET ON THE ORDER'S SIDE: silent when only the side flips (USE-CASES criterion 1)
-MARKET = ("I2", "I3", "T1", "T2", "D7", "G10", "G5", "D3", "G6")
+MARKET = ("I2", "I3", "T1", "T2", "D7", "G10", "G5", "D3", "G6", "D1", "D4", "D8", "D9", "G3", "G4", "D2", "D6", "G2")
 
 
 def fixture(fid: str, h: str, side: str):
@@ -225,7 +305,7 @@ def fixture(fid: str, h: str, side: str):
 ROWS = [(r["id"], h) for r in CAT.rows if r["family"] != "Checks" for h in r["horizons"]]
 
 
-def test_every_row_of_v0001_has_its_fixture():
+def test_every_row_of_the_packaged_version_has_its_fixture():
     assert sorted(ROWS) == sorted(set(FIXTURES) | set(LIQ))
     assert set(fx.FACTS) == {r["id"] for r in CAT.rows if r["family"] != "Checks"}
 
@@ -761,3 +841,111 @@ def test_the_review_s_thresholds_are_its_own_or_the_tiles():
     assert (rules.NO_TREND_ADX, rules.STRETCH, rules.WIDE, rules.CALM) == (
         readings.TREND_ADX, D(str(readings.STRETCH_ATR)), D(readings.EXPANDING), D(readings.COMPRESSED))
     assert rules.T2_SWING_AVERAGES == ("EMA 50 · 1D", "SMA 200 · 1D", "VWAP 7D", "VWAP 30D")
+    #: S2: the spot floor is the tile's; D2's day in R and D6's tenth and floor are the review's own (CATALOGUE.md §2)
+    assert rules.SPOT_FLOOR == readings.spot_floor()
+    assert (rules.D2_DAY_R, rules.D6_TENTH, rules.D6_MIN_PCT) == (D("0.1"), D("0.9"), D("0.03"))
+
+
+# -- S2: flows and positioning (design 2.1.0, AD-72 to AD-75) -------------------------------------------------------------
+
+S2_ROWS = [(fid, h) for fid, h in ROWS if fid in ("D1", "D4", "D8", "D9", "G3", "G4", "D2", "D6", "G2")]
+
+
+@pytest.mark.parametrize("fid,h", S2_ROWS)
+@pytest.mark.parametrize("side", ["long", "short"])
+def test_s2_each_row_says_the_catalogue_s_example_on_its_fixture(fid, h, side):
+    """The table's example figures are the fixture's, so each row's words come out word for word, long and short."""
+    o, m, acc = fixture(fid, h, side)
+    f = run(o, m, acc)[fid]
+    row = CAT.row(fid, h)
+    assert CAT.words(row, side, f["figures"]) == (row["text"][side]["left"], row["text"][side]["right"]), f
+
+
+def test_s2_the_catalogue_s_two_s2_selection_rules():
+    """PO-REQ-75 and PO-REQ-72: G4 shows over D2; D2 alone is a repeat of the ticket's Funding row, no row and no
+    tick; D4 is recorded only."""
+    o = ticket(target=QUIET_TARGET)
+    h = hz.read(QUIET_TARGET, E, "8.6", None)
+    #: 0.01 %/h PAID BY LONGS: 24 × 0.0001 × 662 ÷ 12 = 0.13 R a day at the stop
+    hot = world(funding_in_force={"rate": "0.0001", "hour_ms": CLOSE})
+    facts = {f["id"]: f for f in evaluate(o, hot, account(), h, CAT)}
+    assert facts["D2"]["fired"] and not facts["G4"]["fired"]
+    assert select(list(facts.values()), CAT, side="long") == {"rows": [], "dropped": [{"id": "D2", "step": "repeat"}]}
+    crowded = dict(hot, oi=oi(w24h=("4.0", "9800000")))
+    got = select(evaluate(o, crowded, account(), h, CAT), CAT, side="long")
+    assert [r["id"] for r in got["rows"]] == ["G4"] and {"id": "D2", "step": "combined"} in got["dropped"]
+    traced = evaluate(ticket(target=QUIET_TARGET), world(flow=flowing({"24h": "-2.4"})), account(), h, CAT)
+    assert {f["id"]: f for f in traced}["D4"]["fired"]
+    assert select(traced, CAT, side="long")["rows"][0]["id"] == "NOTHING"
+
+
+def test_s2_d8_shows_only_when_perps_sell_too():
+    """Mary, round 28 (UC5): spot selling alone is recorded in D8's values, not fired."""
+    alone = run(ticket(), world(flow=flowing(None, {"4h": "-2.5"})))["D8"]
+    assert not alone["fired"] and alone["read"] and alone["values"]["spot_side"] == -1
+
+
+def test_s2_a_condition_already_false_decides_a_fact_read_the_unknown_one_names_its_series():
+    """AD-75: the flows not read, D1 with the OI steady is decided, read; with the OI rising it hangs on the flows."""
+    unread = dict(world()["inputs"], Flows={"state": "not_read"})
+    steady = run(ticket(), world(inputs=unread))["D1"]
+    assert steady["read"] and not steady["fired"] and steady["unread"] == []
+    rising = run(ticket(), world(inputs=unread, oi=oi(w24h=("3.0", "4200000"))))["D1"]
+    assert not rising["read"] and rising["unread"] == ["Flows"]
+    got = select(evaluate(ticket(target=QUIET_TARGET), world(inputs=unread, oi=oi(w24h=("3.0", "4200000"))), account(),
+                          hz.read(QUIET_TARGET, E, "8.6", None), CAT), CAT, side="long")
+    assert got["rows"][0]["id"] == "NOT-READ" and "Flows" in got["rows"][0]["right"]
+
+
+def test_s2_a_stock_perp_s_spot_facts_and_an_unlisted_market_s_flows_are_not_applicable():
+    """PO-REQ-68: no spot market (a stock perp), D8 and G3 are not run and never named; no Binance contract, every
+    perps flow fact too; the tick shows."""
+    o, h = ticket(coin="xyz:MSTR", target=QUIET_TARGET), hz.read(QUIET_TARGET, E, "8.6", None)
+    stock = world(coin="xyz:MSTR", spot_market=False)
+    facts = {f["id"]: f for f in evaluate(o, stock, account(), h, CAT)}
+    assert not facts["D8"]["applicable"] and not facts["G3"]["applicable"] and facts["D1"]["applicable"]
+    unlisted = world(coin="xyz:MSTR", spot_market=False, perps_market=False, flow=None,
+                     inputs=dict(world()["inputs"], Flows={"state": "not_read"}))
+    facts = evaluate(o, unlisted, account(), h, CAT)
+    assert not any(f["applicable"] for f in facts if f["id"] in ("D1", "D4", "D8", "G3", "G2"))
+    assert select(facts, CAT, side="long")["rows"][0]["id"] == "NOTHING"
+
+
+def test_s2_a_flow_under_its_volume_floor_stays_silent_read():
+    """PO-REQ-38: each flow fact only above its volume floor, the tile's « Perps volume too thin to read »."""
+    thin = flowing({"1h": "-3.1"})
+    thin["row"]["cvd_perps_volume"]["1h"] = "900000"
+    f = run(ticket(target=ID_TARGET), world(flow=thin, oi=oi(w4h=("2.5", "1900000"))))["D1"]
+    assert f["read"] and not f["fired"] and f["values"]["perps_side"] == 0
+
+
+def test_s2_shares_and_moves_are_judged_as_the_tiles_show_them():
+    """AT-12's rule on S2: a perps share of −1.96 % is shown −2.0 % and the tile says « Perps selling »; an OI change of
+    1.96 % shown 2.0 % is « OI rising »."""
+    f = run(ticket(target=ID_TARGET), world(flow=flowing({"1h": "-1.96"}), oi=oi(w4h=("1.96", "1000000"))))["D1"]
+    assert f["fired"] and f["figures"] == {"usd": "+$1.0M"}
+    f = run(ticket(target=ID_TARGET), world(flow=flowing({"1h": "-1.94"}), oi=oi(w4h=("2.5", "1000000"))))["D1"]
+    assert not f["fired"]
+
+
+def test_s2_g4_fires_on_the_24h_mean_and_names_the_funding_when_neither_rate_is_read():
+    m = world(oi=oi(w24h=("4.0", "9800000")), funding_mean_24h="0.00005")
+    assert run(ticket(), m)["G4"]["fired"]
+    unread = dict(m, funding_mean_24h=None, inputs=dict(m["inputs"], Funding={"state": "not_read"}))
+    g4 = run(ticket(), unread)["G4"]
+    assert not g4["read"] and g4["unread"] == ["Funding"]
+
+
+def test_s2_d2_and_d6_need_their_inputs_d2_a_stop():
+    assert not run(ticket(stop=None))["D2"]["applicable"]
+    m = world(premium=None, inputs=dict(world()["inputs"], Premium={"state": "not_read"}))
+    assert run(ticket(), m)["D6"]["unread"] == ["Premium"]
+    #: UNDER 0.03 %, A TOP TENTH IS NO PREMIUM PAID UP (Mary, round 28)
+    low = world(premium={"now": "0.0002", "p90": "0.0001", "p10": "-0.0001", "hours": 168})
+    assert not run(ticket(), low)["D6"]["fired"]
+
+
+def test_s2_figures_are_written_as_the_rows_write_them():
+    assert [fx.usd_change_text(x) for x in ("1900000", "-2100000", "9849999", "-950", "1234567890")] == [
+        "+$1.9M", "−$2.1M", "+$9.8M", "−$950", "+$1.2B"]
+    assert fx.signed_pct_text(D("-3.1")) == "−3.1%" and fx.signed_pct_text(D("2.4")) == "+2.4%"

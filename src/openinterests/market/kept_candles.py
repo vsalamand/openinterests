@@ -157,18 +157,7 @@ def composing(root, read, *, writer: str = "markets"):
     return wrapped
 
 
-#: VOLUME ×, ONE DEFINITION (`closed_hours`): imported here for the kept series' readers
+#: VOLUME ×, ONE DEFINITION (`closed_hours`, pure, so that the pre-order review's map reads it without this module's
+#: files): imported here for the kept series' readers
 from openinterests.market.closed_hours import (USUAL_DAYS, USUAL_MIN, _hours, _median, _weekend,  # noqa: E402,F401
-                                               volume_x)
-
-
-def hour_usd(hours: list) -> dict:
-    """{opening: volume × close} of 1h candles — Volume ×'s dollars, as Markets measures them (§1.3)."""
-    return {int(k["t"]): k["v"] * k["c"] for k in hours}
-
-
-def volume_x_kept(hours: list, end: int, n: int) -> tuple:
-    """`(ratio, "")` or `(None, why)`: Volume × over the `n` closed hours before `end`, from 1h candles, kept at three
-    decimals — the value Markets shows and ranks on."""
-    x, why = volume_x(hour_usd(hours), end, n)
-    return (None, why) if x is None else (x.quantize(D("0.001")), "")
+                                               hour_usd, volume_x, volume_x_kept)

@@ -239,3 +239,65 @@ def test_spottings_events_of_one_market_are_read_across_months(tmp_path):
     store.write_events(tmp_path, evs)
     assert [e["close_ms"] for e in store.events_of(tmp_path, "ETH", nov30 - DAY, dec2)] == [nov30, dec2]
     assert store.events_of(tmp_path, "ETH", nov30 + 1, dec2 - 1) == []
+
+
+# -- S2: the facts pass's row, the open interest and the premium, from files only (design 2.1.0, AD-72 to AD-74) --------
+
+def _cap(root, t_ms, ctx, categories=None):
+    from openinterests.market import capture
+    capture.append(root, {"t_ms": t_ms, "ctx": ctx, **({"categories": categories} if categories else {})})
+
+
+def test_the_flows_are_the_asset_page_s_row_spotting_s_newer_one_first_read_again_only_on_change(tmp_path):
+    from openinterests.market import markets_facts
+    row = {"cvd_perps_pct": {"1h": "-3.1"}, "cvd_perps_volume": {"1h": "5000000"}}
+    (tmp_path / markets_facts.FILE).write_text(json.dumps({"markets": {"ETH": row}, "at": {"ETH": CLOSE - H}}))
+    reads = wk.Reads(tmp_path)
+    assert reads.flow("ETH") == {"row": row, "t_ms": CLOSE - H}
+    assert reads.flow("SOL") == "no row of the facts pass for the coin"
+    newer = dict(row, cvd_perps_pct={"1h": "-4"})
+    (tmp_path / "spotting").mkdir()
+    (tmp_path.joinpath(*markets_facts.CLOSED_HOURS)).write_text(
+        json.dumps({"markets": {"ETH": newer}, "at": {"ETH": CLOSE + 60_000}}))
+    assert reads.flow("ETH") == {"row": newer, "t_ms": CLOSE + 60_000}
+
+
+def test_the_open_interest_is_the_captures_at_the_close_and_a_window_before(tmp_path):
+    for back, oi in ((0, "1100"), (H, "1000"), (4 * H, "1100"), (DAY, "900")):
+        _cap(tmp_path, CLOSE - back + 30_000, {"ETH": [oi, "150", "149.9", "0.00001", "1e8"]})
+    #: A CAPTURE OUTSIDE ±10 MINUTES OF ITS INSTANT IS NONE
+    _cap(tmp_path, CLOSE - 2 * DAY, {"ETH": ["1", "1", "1", "0", "1"]})
+    reads = wk.Reads(tmp_path)
+    got = reads.oi("ETH", CLOSE)
+    assert got == {"source": "Hyperliquid", "t_ms": CLOSE + 30_000, "now": "1100", "mark": "150",
+                   "before": {"1h": "1000", "4h": "1100", "24h": "900"}}
+    assert reads.oi("SOL", CLOSE) == "no capture of the coin by the close"
+    m, state = pm.open_interest(got, CLOSE)
+    assert m["change"]["1h"] == "10.0" and m["usd"]["24h"] == "30000" and state["state"] == "read"
+
+
+def test_the_premium_s_7_days_are_one_capture_an_hour_decoded_once_for_every_coin(tmp_path, monkeypatch):
+    for i in range(pm.PREMIUM_HOURS + 1):
+        _cap(tmp_path, CLOSE - i * H, {"ETH": ["1", str(100 + i % 10), "100", "0", "1"], "SOL": None})
+    reads = wk.Reads(tmp_path)
+    decoded = []
+    real = wk.nearest_capture
+    monkeypatch.setattr(wk, "nearest_capture", lambda root, t: decoded.append(t) or real(root, t))
+    got = reads.premium("ETH", CLOSE)
+    assert got["now"] == "0" and got["t_ms"] == CLOSE and len(got["hours"]) == pm.PREMIUM_HOURS
+    assert max(map(float, got["hours"])) == 0.09
+    assert reads.premium("SOL", CLOSE) == "no capture of the coin at the close"
+    assert len(decoded) == pm.PREMIUM_HOURS + 1                     # the second coin decoded nothing again
+    reads.premium("ETH", CLOSE + H)
+    assert len(decoded) == pm.PREMIUM_HOURS + 2                     # the next close: one hour more
+    assert min(reads._premiums) == CLOSE + H - pm.PREMIUM_HOURS * H  # the hour past the 7 days dropped
+
+
+def test_the_listing_says_binance_s_contract_the_spot_venue_and_the_type(tmp_path):
+    from openinterests.market import capture
+    _cap(tmp_path, NOW - 60_000, {"BTC": ["1", "1", "1", "0", "1"]}, {"xyz:MSTR": "stocks"})
+    reads = wk.Reads(tmp_path)
+    assert reads.listing("BTC", NOW) == {"perps_market": True, "spot_market": True, "type": "Crypto"}
+    stock = reads.listing("xyz:MSTR", NOW)
+    assert stock == {"perps_market": True, "spot_market": False, "type": capture.CATEGORY["stocks"]}
+    assert stock["type"] != "Crypto"

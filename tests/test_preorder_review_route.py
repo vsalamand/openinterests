@@ -86,7 +86,7 @@ def test_at9_at13_the_drawn_state_holds_every_fact_its_version_and_alert_and_rep
     assert "Against" in got["html"] and 'class="rv-row rv-amber"' in got["html"]
     [line] = _lines(s.desk)
     assert line["kind"] == "drawn" and line["v"] == 1 and line["alert_id"] == ALERT and line["coin"] == "COINA"
-    assert line["catalogue"] == "v0001" and line["horizon"] == {"value": "swing", "reason": "default"}
+    assert line["catalogue"] == cm.PACKAGED == "v0002" and line["horizon"] == {"value": "swing", "reason": "default"}
     assert line["ticket"] == {"side": "long", "type": "limit", "entry": "662", "stop": "650", "target": None,
                               "size": "1", "size_typed": False, "leverage": "3", "risk_typed": None,
                               "leverage_typed": None}

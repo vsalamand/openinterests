@@ -20,6 +20,11 @@ STRETCH = Decimal(str(readings.STRETCH_ATR))
 #: I7 AND G12: the Volatility tile's figure, expanding and compressed (and I7 intraday's 1h ATR against its median)
 WIDE = Decimal(str(readings.EXPANDING))
 CALM = Decimal(str(readings.COMPRESSED))
+#: S2'S FLOWS AND POSITIONING (design 2.1.0, AD-72): judged by the tiles' own functions, called — `perps_pressure` and
+#: `spot_pressure` (their share `PRESSURE` and floor `SPOT_FLOOR`, as shown), `positioning` (`OI_MOVE`), `volume_word`
+#: (`HEAVY`), `funding` (`FUNDING_HOT_RATE`); the floor read once here, so that a fact never loads the page's modules
+#: while it runs
+SPOT_FLOOR = readings.spot_floor()
 
 # -- the map's (S1.2): the swing pivots and the equal highs and lows (AD-64) --------------------------------------------
 #: A STRICT PIVOT: its high (low) strictly above (under) those of the two closed candles on each side
@@ -63,3 +68,9 @@ G6_HOURS = {"intraday": 4, "swing": 24}
 G6_ATR = Decimal("1")
 #: G11: THE ORDER'S LIQUIDATION WITHIN THIS MANY ATR 14 1H BEYOND THE STOP
 G11_ATR_1H = Decimal("0.5")
+#: D2 SWING: THE FUNDING PAID BY THE ORDER'S SIDE OVER A DAY, at this many R or more at its stop (CATALOGUE.md §2)
+D2_DAY_R = Decimal("0.1")
+#: D6: THE PREMIUM OVER THE ORACLE IN THE TOP TENTH OF ITS 7 DAYS (the bottom tenth for a short), and at least this much
+#: in percent of the oracle (Mary, round 28)
+D6_TENTH = Decimal("0.9")
+D6_MIN_PCT = Decimal("0.03")

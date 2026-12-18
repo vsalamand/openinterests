@@ -19,7 +19,8 @@ DEFAULT_STYLE = SWING
 
 #: EACH HORIZON'S WINDOWS (contract `horizon.windows`, PRD « Units per horizon »), in the names the product reads them
 #: by: an ATR or a trend by the market map's unit (« 1h », « 4h », « 1d », « 1w »); a flow or open interest by the
-#: tiles' window (`readings.WINDOWS`); the pools by level name and pivot unit; the volatility and the target's room by
+#: tiles' window (`readings.WINDOWS`), the price move with its volume and its open interest by `move` (D9, G2; design
+#: 2.1.0, S2); the pools by level name and pivot unit; the volatility and the target's room by
 #: the market map's field; the funding to the liquidation and the events in hours.
 WINDOWS = {
     INTRADAY: {
@@ -29,6 +30,7 @@ WINDOWS = {
         "flow": "1h",
         "oi": "4h",
         "flow_alone": "1h",
+        "move": "1h",
         "funding_to_liq_h": 24,
         "trend_unit": "4h",
         "no_trend_unit": "4h",
@@ -44,6 +46,7 @@ WINDOWS = {
         "flow": "4h",
         "oi": "24h",
         "flow_alone": "24h",
+        "move": "24h",
         "funding_to_liq_h": 72,
         "trend_unit": "1d",
         "no_trend_unit": "1d",

@@ -257,10 +257,98 @@ def test_at17_the_1h_candles_two_closes_old_are_not_read_one_close_old_still_rea
 
 
 def test_every_series_has_its_state():
-    m = pm.build("SOL", CLOSE, series())
-    assert set(m["inputs"]) == {pm.CANDLES, pm.CANDLES_4H, pm.DAILY, pm.FUNDING, pm.LEVELS, pm.BTC}
-    assert all(x["state"] == "read" for x in m["inputs"].values())
+    m = pm.build("SOL", CLOSE, series(**S2))
+    assert set(m["inputs"]) == {pm.CANDLES, pm.CANDLES_4H, pm.DAILY, pm.FUNDING, pm.LEVELS, pm.BTC, pm.FLOWS,
+                                pm.OPEN_INTEREST, pm.PREMIUM}
+    assert all(x["state"] == "read" for x in m["inputs"].values()), m["inputs"]
     assert pm.build("SOL", CLOSE, series(events="Levels not judged"))["inputs"][pm.LEVELS]["state"] == "not_read"
+    #: S2'S SERIES NOT GIVEN ARE NOT READ, each with why
+    bare = pm.build("SOL", CLOSE, series())["inputs"]
+    assert all(bare[n]["state"] == "not_read" and bare[n]["why"] for n in (pm.FLOWS, pm.OPEN_INTEREST, pm.PREMIUM))
+
+
+# -- S2: flows and positioning (design 2.1.0, AD-72 to AD-75) -----------------------------------------------------------
+
+FLOW_ROW = {"cvd_perps_pct": {"1h": D("-3.1"), "4h": D("1"), "24h": D("0.2"), "7d": D("9")},
+            "cvd_perps_volume": {"1h": D("5000000")}, "spot_cvd_pct": {"1h": None},
+            "volume_spot": {"1h": D("2000000")}, "spot_cvd_volume": {}, "spot_cvd_source": {"1h": "Binance spot"},
+            "price_change": {"1h": D("1")}}
+PREMIUMS = [str(D(i) / 100000) for i in range(168)]                        # 0 to 0.00167, one an hour
+S2 = {"flow": {"row": FLOW_ROW, "t_ms": CLOSE + 2 * 60_000},
+      "oi": {"source": "Hyperliquid", "t_ms": CLOSE - 60_000, "now": "1100", "mark": "150",
+             "before": {"1h": "1000", "4h": "1100", "24h": "0"}},
+      "premium": {"now": "0.0012", "t_ms": CLOSE - 60_000, "hours": PREMIUMS},
+      "perps_market": True, "spot_market": True, "type": "Crypto"}
+
+
+def test_moves_are_markets_price_change_and_volume_x_on_the_maps_hours():
+    from openinterests.market import closed_hours
+    hours = series()["1h"]
+    got = pm.moves(hours, CLOSE)
+    by = {int(k["t"]): k for k in hours}
+    for w, n in (("1h", 1), ("4h", 4), ("24h", 24)):
+        pct = closed_hours.price_change(by, CLOSE, n)[0]
+        assert got[w]["pct"] == str(pct)
+        assert got[w]["usd"] == str(by[CLOSE - H]["c"] - by[CLOSE - (n + 1) * H]["c"])
+        assert got[w]["volume_x"] == str(closed_hours.volume_x_kept(hours, CLOSE, n)[0])
+    #: AN HOUR MISSING DROPS THE WINDOWS IT IS IN, never a shorter one
+    holed = [k for k in hours if int(k["t"]) != CLOSE - 3 * H]
+    assert set(pm.moves(holed, CLOSE)) == {"1h"}
+
+
+def test_the_flows_are_the_facts_pass_s_row_on_the_tiles_windows_stale_past_two_hours():
+    got, state = pm.flow(S2["flow"], CLOSE, perps=True, spot=True)
+    assert got["row"]["cvd_perps_pct"] == {"1h": "-3.1", "4h": "1", "24h": "0.2"} and "price_change" not in got["row"]
+    assert got["row"]["spot_cvd_pct"] == {} and state["state"] == "read"
+    assert pm.flow({"row": FLOW_ROW, "t_ms": CLOSE - H + 60_000}, CLOSE, perps=True, spot=True)[1]["state"] == "read"
+    assert pm.flow({"row": FLOW_ROW, "t_ms": CLOSE - 2 * H}, CLOSE, perps=True, spot=True)[1]["state"] == "not_read"
+    assert pm.flow("no row of the facts pass for the coin", CLOSE, perps=True, spot=True)[1]["why"] == \
+        "no row of the facts pass for the coin"
+
+
+def test_the_open_interest_changes_as_the_tile_computes_and_its_dollars_at_the_mark_now():
+    got, state = pm.open_interest(S2["oi"], CLOSE)
+    #: 1h: 1000 → 1100 is +10 %, $15,000 at 150; 4h unchanged; 24h's base of 0 is no change (`figures.change`)
+    assert got["change"] == {"1h": "10.0", "4h": "0"} and got["usd"] == {"1h": "15000", "4h": "0"}
+    assert state["state"] == "read" and got["source"] == "Hyperliquid"
+    #: THE CAPTURE'S BOUND IS ITS 5 MINUTES: 10 minutes old is not read
+    assert pm.open_interest(dict(S2["oi"], t_ms=CLOSE - 10 * 60_000), CLOSE)[1]["state"] == "not_read"
+
+
+def test_binance_s_history_is_read_the_same_way_its_hour_bound_and_mark_its_dollars_over_contracts():
+    rows = [{"t": CLOSE - H * i, "n": D(1000 - i), "usd": D(1000 - i) * 40} for i in range(30)]
+    given = pm.binance_oi(rows + [{"t": CLOSE + H, "n": D(1), "usd": D(1)}], CLOSE, "MSTRUSDT")
+    assert given["t_ms"] == CLOSE and given["now"] == "1000" and D(given["mark"]) == 40
+    assert given["before"] == {"1h": "999", "4h": "996", "24h": "976"} and given["bound_ms"] == H
+    got, state = pm.open_interest(given, CLOSE)
+    assert got["source"] == "Binance MSTRUSDT" and got["usd"]["4h"] == "160" and state["state"] == "read"
+    assert pm.open_interest(dict(given, t_ms=CLOSE - 2 * H), CLOSE)[1]["state"] == "not_read"
+    assert "no hour by the close" in pm.binance_oi([], CLOSE, "MSTRUSDT")
+
+
+def test_the_funding_s_24h_mean_needs_every_rate_paid_of_the_day():
+    paid = {CLOSE - i * H: D("0.00001") * (i % 3) for i in range(24)}
+    assert pm.funding_mean({"paid": paid}, CLOSE) == sum(paid.values()) / 24
+    assert pm.funding_mean({"paid": dict(list(paid.items())[:23])}, CLOSE) is None
+    assert pm.funding_mean({"paid": {**paid, CLOSE - 24 * H: D(1)}}, CLOSE) == sum(paid.values()) / 24
+
+
+def test_the_premium_s_tenths_are_over_the_7_days_hours_with_nine_in_ten_of_them():
+    import statistics
+    got, state = pm.premium(S2["premium"], CLOSE)
+    deciles = statistics.quantiles([D(x) for x in PREMIUMS], n=10, method="inclusive")
+    assert (got["p90"], got["p10"], got["hours"], got["now"]) == (str(deciles[-1]), str(deciles[0]), 168, "0.0012")
+    assert state["state"] == "read"
+    few = pm.premium(dict(S2["premium"], hours=PREMIUMS[:150]), CLOSE)
+    assert few[0] is None and few[1]["state"] == "not_read" and "150 hours" in few[1]["why"]
+
+
+def test_a_stock_perp_has_no_spot_flow_an_unknown_type_keeps_the_question():
+    """`readings.has_pressure`, the Market data column's rule: no spot venue or a type other than Crypto, no spot."""
+    assert pm.build("SOL", CLOSE, series(**S2))["spot_market"] is True
+    assert pm.build("xyz:MSTR", CLOSE, series(**dict(S2, type="Equity")))["spot_market"] is False
+    assert pm.build("SOL", CLOSE, series(**dict(S2, spot_market=False)))["spot_market"] is False
+    assert pm.build("SOL", CLOSE, series(**dict(S2, type=None)))["spot_market"] is True
 
 
 def test_the_funding_in_force_is_the_hours_rate_else_the_last_paid_and_stale_past_two_hours():

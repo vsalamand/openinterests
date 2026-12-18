@@ -42,8 +42,37 @@ RETRY_S = 60
 DAILY_DAYS = 800
 #: THE DAILY CANDLES `detect` JUDGES THE KEY LEVELS ON: spotting's run's (`scripts/machine/spotting.py`)
 DETECT_DAILY_DAYS = 70
-#: THE FUNDING HOURS READ FOR THE RATE IN FORCE
-FUNDING_SPAN_MS = 3 * H
+#: THE FUNDING HOURS READ: the rate in force, and the 24 rates paid of its mean (design 2.1.0, AD-74)
+FUNDING_SPAN_MS = 25 * H
+#: THE CAPTURES' WINDOWS BEFORE THE CLOSE the open interest's change is read against (`columns.WINDOW_MS`)
+OI_BEFORE_MS = {"1h": H, "4h": 4 * H, "24h": DAY}
+
+
+def nearest_capture(root, target_ms: int) -> "dict | None":
+    """THE ONE CAPTURE NEAREST `target_ms` within ±10 minutes (`capture.ADMITTED_MS`; the earlier at equal distance),
+    the times compared before any line is decoded — one decode."""
+    from openinterests.market import capture as cap
+    best = None
+    for day in sorted({cap._day(target_ms - cap.ADMITTED_MS), cap._day(target_ms + cap.ADMITTED_MS)}):
+        path = Path(root) / f"{cap.PREFIX}{day}{cap.SUFFIX}"
+        if not path.exists():
+            continue
+        for t, decode in cap._indexed(path):
+            key = (abs(t - target_ms), t)
+            if key[0] <= cap.ADMITTED_MS and (best is None or key < best[0]):
+                best = (key, decode)
+    return None if best is None else best[1]()
+
+
+def _premium_of(values) -> "str | None":
+    """Mark ÷ oracle − 1 of one captured context; None when either is not a positive number."""
+    from decimal import Decimal, InvalidOperation
+    from openinterests.market import capture as cap
+    try:
+        mark, oracle = Decimal(values[cap.MARK]), Decimal(values[cap.ORACLE])
+    except (TypeError, IndexError, InvalidOperation):
+        return None
+    return None if mark <= 0 or oracle <= 0 else str(mark / oracle - 1)
 
 
 def _safe(coin: str) -> str:
@@ -74,6 +103,11 @@ class Reads:
         from openinterests.market.kept_candles import composing
         self.root = Path(root)
         self._categories: tuple = (None, {})
+        #: S2'S READS, KEPT FOR EVERY COIN (design 2.1.0): the facts pass's document while its files do not change; the
+        #: captures of a close and those a window before it; each hour's premiums over the 7 days
+        self._facts: tuple = (None, {})
+        self._captures: tuple = (None, {})
+        self._premiums: dict = {}
         self.pacer = cd.pacer_for(root, WHO, clock=clock, sleep=sleep)
         kw = {} if post is None else {"post": post}
 
@@ -117,6 +151,86 @@ class Reads:
             self._categories = (hour, (capture.latest(self.root, now_ms=now_ms) or {}).get("categories") or {})
         cls = interpretation.CLASS_OF.get(capture.category_of(coin, self._categories[1]))
         return None if cls is None else cls in interpretation.SESSIONS
+
+    # -- S2: flows, open interest, premium, the market's listing (design 2.1.0, AD-72 to AD-75) ----------------------
+
+    def flow(self, coin: str) -> "dict | str":
+        """THE FACTS PASS'S ROW OF THE COIN AS THE ASSET PAGE READS IT (AD-72): `markets-facts.json` with spotting's newer
+        closed-hour rows (`markets_facts.with_closed_hours`), `{row, t_ms}`; read again only when one of the two files
+        changed. Files only."""
+        from openinterests.market import markets_facts
+        key = []
+        for p in (self.root / markets_facts.FILE, self.root.joinpath(*markets_facts.CLOSED_HOURS)):
+            try:
+                st = p.stat()
+                key.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                key.append(None)
+        if self._facts[0] != tuple(key):
+            self._facts = (tuple(key), markets_facts.with_closed_hours(markets_facts.load(self.root), self.root))
+        doc = self._facts[1]
+        row = (doc.get("markets") or {}).get(coin)
+        at = (doc.get("at") or {}).get(coin) if "at" in doc else doc.get("t_ms")
+        if not row or at is None:
+            return "no row of the facts pass for the coin"
+        return {"row": row, "t_ms": int(at)}
+
+    def _captures_of(self, close_ms: int) -> dict:
+        """The capture nearest the close and those a window before it, decoded once per close for every coin."""
+        if self._captures[0] != close_ms:
+            now = nearest_capture(self.root, close_ms)
+            got = {"now": now}
+            if now is not None:
+                got.update({w: nearest_capture(self.root, int(now["t_ms"]) - ms) for w, ms in OI_BEFORE_MS.items()})
+            self._captures = (close_ms, got)
+        return self._captures[1]
+
+    def oi(self, coin: str, close_ms: int) -> "dict | str":
+        """THE OPEN INTEREST (AD-73): the capture nearest the close and those 1h, 4h and 24h before it, in contracts,
+        with the mark now — the OI tile's own reads. The capture holds every dex's markets (`perpDexs`), the stock
+        perps included (design 2.1.0 §9, checked): no other venue read, none paced here; a coin it lacks, not read."""
+        from openinterests.market import capture as cap
+        caps = self._captures_of(close_ms)
+        now = caps.get("now")
+        values = None if now is None else (now.get("ctx") or {}).get(coin)
+        if values is None or values[cap.OI] is None:
+            return "no capture of the coin by the close"
+        before = {}
+        for w in OI_BEFORE_MS:
+            v = ((caps.get(w) or {}).get("ctx") or {}).get(coin)
+            if v is not None and v[cap.OI] is not None:
+                before[w] = v[cap.OI]
+        return {"source": "Hyperliquid", "t_ms": int(now["t_ms"]), "now": values[cap.OI], "mark": values[cap.MARK],
+                "before": before}
+
+    def premium(self, coin: str, close_ms: int) -> "dict | str":
+        """THE PREMIUM'S 7 DAYS (AD-74): mark ÷ oracle − 1 at the capture nearest each close of the 168 hours before
+        `close_ms`, and at the close; each hour decoded once for every coin, the hours older than the 7 days dropped."""
+        hours = [close_ms - i * H for i in range(1, pmap.PREMIUM_HOURS + 1)]
+        for h in [close_ms, *hours]:
+            if h not in self._premiums:
+                c = nearest_capture(self.root, h)
+                self._premiums[h] = None if c is None else {
+                    "t_ms": int(c["t_ms"]), "ctx": {k: _premium_of(v) for k, v in (c.get("ctx") or {}).items()}}
+        floor = close_ms - pmap.PREMIUM_HOURS * H
+        for h in [h for h in self._premiums if h < floor]:
+            del self._premiums[h]
+        now = self._premiums.get(close_ms)
+        if now is None or (now["ctx"].get(coin)) is None:
+            return "no capture of the coin at the close"
+        got = [x for x in ((self._premiums.get(h) or {}).get("ctx", {}).get(coin) for h in hours) if x is not None]
+        return {"now": now["ctx"][coin], "t_ms": now["t_ms"], "hours": got}
+
+    def listing(self, coin: str, now_ms: int) -> dict:
+        """`{perps_market, spot_market, type}`: Binance lists a perps contract for it (Markets' list,
+        `binance.facts_symbol`); a spot venue reads it (Binance spot's pair, or Coinbase's collected trades); its type
+        from the newest capture (`capture.category_of`), as the Market data column judges whether pressure applies."""
+        from openinterests.market import binance, capture
+        from openinterests.market.spot import live
+        self.sessions(coin, now_ms)
+        return {"perps_market": binance.facts_symbol(coin) is not None,
+                "spot_market": binance.facts_spot_symbol(coin) is not None or coin in live.COLLECTED,
+                "type": capture.category_of(coin, self._categories[1])}
 
     def spotting_events(self, coin: str, close_ms: int) -> "list | None":
         """Spotting's events of the coin since the month before's start, when spotting judged `close_ms` for it; else
@@ -262,7 +376,9 @@ class Worker:
         return {"1h": hours, "4h": four, "1d": daily, "events": events,
                 "funding": self.reads.funding(coin, close_ms),
                 "btc": None if coin == "BTC" else self._btc_series(close_ms, now_ms),
-                "sessions": self.reads.sessions(coin, now_ms)}
+                "sessions": self.reads.sessions(coin, now_ms),
+                "flow": self.reads.flow(coin), "oi": self.reads.oi(coin, close_ms),
+                "premium": self.reads.premium(coin, close_ms), **self.reads.listing(coin, now_ms)}
 
     def build(self, coin: str, close_ms: int) -> dict:
         """The coin's map at `close_ms`, built, held and written to the cache."""

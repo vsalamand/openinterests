@@ -25,6 +25,7 @@ H = 3_600_000
 LONG, SHORT = "long", "short"
 #: THE MAP'S SERIES BY THE NAME THE « NOT READ » ROW SAYS (`preorder.map`), and the account's (`preorder.account`)
 CANDLES, CANDLES_4H, DAILY, FUNDING, LEVELS, BTC = "Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC"
+FLOWS, OPEN_INTEREST, PREMIUM = "Flows", "Open interest", "Premium"
 FILLS, HISTORY, POSITIONS = "Fills", "History", "Positions"
 READ = "read"
 #: THE KEY LEVELS, by period (`detect.PERIOD_OF`); the candle series each ATR or pivot unit is read from
@@ -76,6 +77,24 @@ def ratio_text(x) -> str:
 def share_text(x) -> str:
     """A share of the path in whole percent: « 40 »."""
     return str((D(str(x)) * 100).quantize(D("1"), ROUND_HALF_UP))
+
+
+def usd_change_text(x) -> str:
+    """Dollars added or removed, signed, to a tenth of their thousand, million or billion: « +$1.9M », « −$2.1M »."""
+    x = D(str(x))
+    a = abs(x)
+    body = f"{a.quantize(D('1'), ROUND_HALF_UP)}"
+    for size, suffix in ((D(10) ** 9, "B"), (D(10) ** 6, "M"), (D(10) ** 3, "K")):
+        if a >= size:
+            body = f"{(a / size).quantize(D('0.1'), ROUND_HALF_UP)}{suffix}"
+            break
+    return ("+" if x > 0 else "−" if x < 0 else "") + "$" + body
+
+
+def signed_pct_text(x) -> str:
+    """A share already in percent as the tile shows it, its sign spelled: « −3.1% », « +3.1% »."""
+    x = D(str(x))
+    return ("+" if x > 0 else "−" if x < 0 else "") + f"{abs(x)}%"
 
 
 def ordinal(n: int) -> str:
@@ -727,11 +746,281 @@ def ur4(ctx: Ctx) -> dict:
                  values={"count": count, "limit": int(limit)}, unit="trades opened since 00:00 UTC")
 
 
+# -- Flow and Positioning (S2: D1, D4, D8, D9, G3, G4, D2, D6, G2; design 2.1.0, AD-72 to AD-75) ------------------------
+# Every judgement is a tile's, called: the CVD pills (`perps_pressure`, `spot_pressure`: the share as shown, its floor),
+# the OI pill (`positioning`: `OI_MOVE`), the volume pill (`volume_word`: `HEAVY`), the funding pill (`funding`: the hot
+# rate as shown). A condition already false decides a fact, read; « not read » only when the result hangs on a series
+# not read (AD-75).
+
+#: THE ATR A MOVE IS SAID IN: « an hour's move » on 1h, « a day's move » on 24h (`horizon.WINDOWS`' `move`)
+MOVE_ATR = {"1h": "1h", "24h": "1d"}
+
+
+def _all(*conds) -> "tuple[bool | None, list]":
+    """`(result, series not read)` of conditions that must all hold, each `(True | False | None, series)`: False as soon
+    as one is false, whatever is unknown; None, with the series, when none is false and one is unknown."""
+    if any(v is False for v, _n in conds):
+        return False, []
+    unknown = []
+    for v, n in conds:
+        if v is None and n not in unknown:
+            unknown.append(n)
+    return (None, unknown) if unknown else (True, [])
+
+
+def _any(*conds) -> "bool | None":
+    """One of conditions holds: True as soon as one does; None when none does and one is unknown."""
+    if any(v is True for v in conds):
+        return True
+    return None if any(v is None for v in conds) else False
+
+
+def _sign(pill: dict) -> "int | None":
+    """A CVD tile's pill as a side: +1 buying, −1 selling, 0 no clear side or a volume under its floor (« too thin to
+    read »: the fact stays silent, PO-REQ-38), None not read."""
+    if pill["words"] in (readings.THIN_PERPS, readings.THIN_SPOT):
+        return 0
+    if pill["tone"] == readings.NA:
+        return None
+    return 1 if pill["words"].endswith("buying") else -1 if pill["words"].endswith("selling") else 0
+
+
+def _row(ctx: Ctx) -> "dict | None":
+    """The facts pass's flows of the coin, None when not read."""
+    f = ctx.map.get("flow")
+    return None if f is None or ctx.unread(FLOWS) else f.get("row") or {}
+
+
+def perps_side(ctx: Ctx, w: str) -> "int | None":
+    row = _row(ctx)
+    return None if row is None else _sign(readings.perps_pressure(row, w))
+
+
+def spot_side(ctx: Ctx, w: str) -> "int | None":
+    row = _row(ctx)
+    return None if row is None else _sign(readings.spot_pressure(row, w))
+
+
+def _share(ctx: Ctx, metric: str, w: str) -> "D | None":
+    row = _row(ctx)
+    return None if row is None else readings._shown(metric, ((row.get(metric) or {}).get(w)))
+
+
+def move(ctx: Ctx, w: str) -> "dict | None":
+    """The map's own move on `w` (`preorder.map.moves`): `{pct, usd, volume_x}` in Decimals, None when not read."""
+    m = (ctx.map.get("moves") or {}).get(w)
+    if m is None or ctx.unread(CANDLES):
+        return None
+    return {k: _d(v) for k, v in m.items()}
+
+
+def price_way(ctx: Ctx, w: str) -> "int | None":
+    """+1 up, −1 down, 0 flat: the price's change on `w` as the tiles show it."""
+    m = move(ctx, w)
+    if m is None or m["pct"] is None:
+        return None
+    x = readings._shown("price_change", m["pct"])
+    return 1 if x > 0 else -1 if x < 0 else 0
+
+
+def heavy(ctx: Ctx, w: str) -> "bool | None":
+    """The Vol Perps tile's « Heavy volume » on `w`."""
+    m = move(ctx, w)
+    if m is None or m["volume_x"] is None:
+        return None
+    return readings.volume_word(readings._shown("volume_x", m["volume_x"]))["words"] == "Heavy volume"
+
+
+def oi_way(ctx: Ctx, w: str) -> "int | None":
+    """+1 « OI rising », −1 « OI falling », 0 « Positioning steady »: the OI tile's rule on `w`."""
+    oi = ctx.map.get("oi")
+    if oi is None or ctx.unread(OPEN_INTEREST) or (oi.get("change") or {}).get(w) is None:
+        return None
+    words = readings.positioning({"oi_change": {w: oi["change"][w]}}, w)["words"]
+    return 1 if words.startswith("OI rising") else -1 if words.startswith("OI falling") else 0
+
+
+def oi_usd(ctx: Ctx, w: str) -> "D | None":
+    return _d(((ctx.map.get("oi") or {}).get("usd") or {}).get(w))
+
+
+def pays_hot(ctx: Ctx, rate) -> "bool | None":
+    """The order's side pays `rate` (an hourly rate; positive, longs pay) and the Funding tile calls it hot."""
+    if rate is None:
+        return None
+    rate = D(str(rate))
+    pays = rate > 0 if ctx.long else rate < 0
+    return pays and readings.funding({"funding": rate})["tone"] == readings.HOT
+
+
+def _perps(ctx: Ctx) -> bool:
+    return bool(ctx.map.get("perps_market"))
+
+
+def d1(ctx: Ctx) -> dict:
+    """Perps CVD against the order on the flow's window and the OI rising on the OI's: new positions against it."""
+    fid, row = "D1", ctx.cat.row("D1", ctx.h)
+    if not _perps(ctx):
+        return _na(ctx, fid, "no Binance perps contract (until S7)")
+    w, wo = ctx.win["flow"], ctx.win["oi"]
+    ps, od = perps_side(ctx, w), oi_way(ctx, wo)
+    against = -1 if ctx.long else 1
+    got, unread = _all((None if ps is None else ps == against, FLOWS), (None if od is None else od == 1, OPEN_INTEREST))
+    usd = oi_usd(ctx, wo)
+    values = {"perps_side": ps, "cvd_perps_pct": _share(ctx, "cvd_perps_pct", w), "oi_way": od, "oi_usd": usd,
+              "flow_window": w, "oi_window": wo}
+    if got is None:
+        return _fact(ctx, fid, row, unread=unread, values=values)
+    return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
+                 unit=f"perps CVD share {w}, OI {wo}")
+
+
+def d4(ctx: Ctx) -> dict:
+    """Recorded only: perps CVD against the order on the flow-alone window (D1 over it, PO-REQ-75)."""
+    fid, row = "D4", ctx.cat.row("D4", ctx.h)
+    if not _perps(ctx):
+        return _na(ctx, fid, "no Binance perps contract (until S7)")
+    w = ctx.win["flow_alone"]
+    ps, share = perps_side(ctx, w), _share(ctx, "cvd_perps_pct", w)
+    values = {"perps_side": ps, "cvd_perps_pct": share, "window": w}
+    if ps is None:
+        return _fact(ctx, fid, row, unread=[FLOWS], values=values)
+    return _fact(ctx, fid, row, fired=ps == (-1 if ctx.long else 1),
+                 figures={} if share is None else {"share": signed_pct_text(share)}, values=values,
+                 unit=f"perps CVD share {w}")
+
+
+def d8(ctx: Ctx) -> dict:
+    """Spot and perps CVD both against the order (Mary, round 28: as UC5), crypto with a spot market."""
+    fid, row = "D8", ctx.cat.row("D8", ctx.h)
+    if not ctx.map.get("spot_market") or not _perps(ctx):
+        return _na(ctx, fid, "no spot market, or no Binance perps contract")
+    w = ctx.win["flow"]
+    ss, ps = spot_side(ctx, w), perps_side(ctx, w)
+    against = -1 if ctx.long else 1
+    got, unread = _all((None if ss is None else ss == against, FLOWS), (None if ps is None else ps == against, FLOWS))
+    values = {"spot_side": ss, "perps_side": ps, "spot_cvd_pct": _share(ctx, "spot_cvd_pct", w),
+              "cvd_perps_pct": _share(ctx, "cvd_perps_pct", w), "window": w}
+    if got is None:
+        return _fact(ctx, fid, row, unread=unread, values=values)
+    return _fact(ctx, fid, row, fired=got, values=values, unit=f"CVD shares {w}")
+
+
+def d9(ctx: Ctx) -> dict:
+    """The move's window against the order on heavy volume (the Vol Perps tile's), its size in ATR of its unit."""
+    fid, row = "D9", ctx.cat.row("D9", ctx.h)
+    w = ctx.win["move"]
+    way, big, m = price_way(ctx, w), heavy(ctx, w), move(ctx, w)
+    a = ctx.atr.get(MOVE_ATR[w])
+    got, unread = _all((None if way is None else way == (-1 if ctx.long else 1), CANDLES), (big, CANDLES))
+    values = {"price_way": way, "heavy": big, "pct": None if m is None else m["pct"],
+              "usd": None if m is None else m["usd"], "volume_x": None if m is None else m["volume_x"], "window": w}
+    if got is None:
+        return _fact(ctx, fid, row, unread=unread, values=values)
+    if got and not a:
+        return _fact(ctx, fid, row, unread=[SERIES_OF[MOVE_ATR[w]]], values=values)
+    x = abs(m["usd"]) / a if got else None
+    values["move_atr"] = x
+    return _fact(ctx, fid, row, fired=got, figures={} if x is None else {"x": ratio_text(x)}, values=values,
+                 unit=f"price {w} in ATR 14 {MOVE_ATR[w]}, Volume ×")
+
+
+def g3(ctx: Ctx) -> dict:
+    """A move in the order's direction on perps buying while spot sells (a long's; a short's mirrored)."""
+    fid, row = "G3", ctx.cat.row("G3", ctx.h)
+    if not ctx.map.get("spot_market") or not _perps(ctx):
+        return _na(ctx, fid, "no spot market, or no Binance perps contract")
+    w = ctx.win["flow"]
+    with_ = 1 if ctx.long else -1
+    way, ps, ss = price_way(ctx, w), perps_side(ctx, w), spot_side(ctx, w)
+    got, unread = _all((None if way is None else way == with_, CANDLES), (None if ps is None else ps == with_, FLOWS),
+                       (None if ss is None else ss == -with_, FLOWS))
+    values = {"price_way": way, "perps_side": ps, "spot_side": ss, "spot_cvd_pct": _share(ctx, "spot_cvd_pct", w),
+              "cvd_perps_pct": _share(ctx, "cvd_perps_pct", w), "window": w}
+    if got is None:
+        return _fact(ctx, fid, row, unread=unread, values=values)
+    return _fact(ctx, fid, row, fired=got, values=values, unit=f"price and CVD shares {w}")
+
+
+def g4(ctx: Ctx) -> dict:
+    """The order's side pays hot funding (now or its 24 h mean) while the OI rises: a crowd it joins."""
+    fid, row = "G4", ctx.cat.row("G4", ctx.h)
+    wo = ctx.win["oi"]
+    od = oi_way(ctx, wo)
+    now = None if ctx.unread(FUNDING) else (ctx.map.get("funding_in_force") or {}).get("rate")
+    mean = ctx.map.get("funding_mean_24h")
+    pays = _any(pays_hot(ctx, now), pays_hot(ctx, mean))
+    got, unread = _all((None if od is None else od == 1, OPEN_INTEREST), (pays, FUNDING))
+    usd = oi_usd(ctx, wo)
+    values = {"oi_way": od, "oi_usd": usd, "rate_now": _d(now), "rate_mean_24h": _d(mean), "oi_window": wo}
+    if got is None:
+        return _fact(ctx, fid, row, unread=unread, values=values)
+    return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
+                 unit=f"OI {wo}, funding per hour")
+
+
+def d2(ctx: Ctx) -> dict:
+    """Recorded only, the ticket's « Funding » row says it (PO-REQ-72): the funding the order's side pays, in R at its
+    stop — intraday at the hot rate, per hour; swing over a day, from `D2_DAY_R`. The rate now (S5 adds the predicted)."""
+    fid, row = "D2", ctx.cat.row("D2", ctx.h)
+    if ctx.stop is None or ctx.stop == ctx.entry:
+        return _na(ctx, fid, "no stop")
+    rate = None if ctx.unread(FUNDING) else _d((ctx.map.get("funding_in_force") or {}).get("rate"))
+    if rate is None:
+        return _fact(ctx, fid, row, unread=[FUNDING])
+    pays = rate > 0 if ctx.long else rate < 0
+    hour_r = abs(rate) * ctx.entry / abs(ctx.entry - ctx.stop)
+    values = {"rate": rate, "r_per_hour": hour_r, "pays": pays}
+    if ctx.h == hz.INTRADAY:
+        fired = bool(pays_hot(ctx, rate))
+        return _fact(ctx, fid, row, fired=fired, figures={"r": str(hour_r.quantize(D("0.01"), ROUND_HALF_UP))},
+                     values=values, unit="R per hour at the stop")
+    day_r = 24 * hour_r
+    values["r_per_day"] = day_r
+    return _fact(ctx, fid, row, fired=pays and day_r >= rules.D2_DAY_R,
+                 figures={"r": str(day_r.quantize(D("0.1"), ROUND_HALF_UP))}, values=values, unit="R per day at the stop")
+
+
+def d6(ctx: Ctx) -> dict:
+    """The perp's premium over its oracle in the top tenth of its 7 days, paid by the order's side (the bottom tenth for
+    a short), and at least `D6_MIN_PCT`."""
+    fid, row = "D6", ctx.cat.row("D6", ctx.h)
+    p = ctx.map.get("premium")
+    if p is None or ctx.unread(PREMIUM):
+        return _fact(ctx, fid, row, unread=[PREMIUM])
+    now, top, bottom = D(str(p["now"])), D(str(p["p90"])), D(str(p["p10"]))
+    pct = now * 100
+    fired = (now >= top and pct >= rules.D6_MIN_PCT) if ctx.long else (now <= bottom and -pct >= rules.D6_MIN_PCT)
+    return _fact(ctx, fid, row, fired=fired, figures={"pct": str(abs(pct).quantize(D("0.01"), ROUND_HALF_UP))},
+                 values={"premium_pct": pct, "p90_pct": top * 100, "p10_pct": bottom * 100, "hours": p.get("hours")},
+                 unit="premium over the oracle, 7 days of hours")
+
+
+def g2(ctx: Ctx) -> dict:
+    """The move in the order's direction made by the other side leaving: the OI falling, perps CVD with the move."""
+    fid, row = "G2", ctx.cat.row("G2", ctx.h)
+    if not _perps(ctx):
+        return _na(ctx, fid, "no Binance perps contract (until S7)")
+    w = ctx.win["move"]
+    with_ = 1 if ctx.long else -1
+    way, od, ps = price_way(ctx, w), oi_way(ctx, w), perps_side(ctx, w)
+    got, unread = _all((None if way is None else way == with_, CANDLES),
+                       (None if od is None else od == -1, OPEN_INTEREST), (None if ps is None else ps == with_, FLOWS))
+    usd = oi_usd(ctx, w)
+    values = {"price_way": way, "oi_way": od, "oi_usd": usd, "perps_side": ps,
+              "cvd_perps_pct": _share(ctx, "cvd_perps_pct", w), "window": w}
+    if got is None:
+        return _fact(ctx, fid, row, unread=unread, values=values)
+    return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
+                 unit=f"price, OI and perps CVD share {w}")
+
+
 #: ONE FUNCTION PER CATALOGUE ID (contract `fact`); `evaluate` runs them in the catalogue's order, so a level firing in
 #: an earlier family is never fired again by a later one (PO-REQ-15)
 FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET": no_target, "I7": i7, "G12": g12,
          "D7": d7, "G10": g10, "G5": g5, "D3": d3, "G6": g6, "G11": g11, "Y1": y1, "G1": g1, "UR-1": ur1,
-         "UR-2": ur2, "UR-3": ur3, "UR-4": ur4}
+         "UR-2": ur2, "UR-3": ur3, "UR-4": ur4,
+         "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2}
 
 
 def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catalogue) -> list:

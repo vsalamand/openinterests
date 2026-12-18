@@ -66,6 +66,18 @@ def volume_x(usd_at: dict, end: int, n: int) -> tuple:
     return now_sum / usual_sum, ""
 
 
+def hour_usd(hours: list) -> dict:
+    """{opening: volume × close} of 1h candles — Volume ×'s dollars, as Markets measures them (§1.3)."""
+    return {int(k["t"]): k["v"] * k["c"] for k in hours}
+
+
+def volume_x_kept(hours: list, end: int, n: int) -> tuple:
+    """`(ratio, "")` or `(None, why)`: Volume × over the `n` closed hours before `end`, from 1h candles, kept at three
+    decimals — the value Markets shows and ranks on (moved from `kept_candles`, which imports it back)."""
+    x, why = volume_x(hour_usd(hours), end, n)
+    return (None, why) if x is None else (x.quantize(D("0.001")), "")
+
+
 def volume_x_week(usd_at: dict, daily, end: int) -> tuple:
     """`(ratio, "")` or `(None, why)`: the last 168 closed hours over the median of the `WEEK_BLOCKS` closed 7-day
     blocks of Daily candles before them, without overlap (§1.3)."""

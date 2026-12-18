@@ -3,7 +3,8 @@
 
 Each entry the app journaled (`journal-<address>.json` of `epic-history-report/kept/`, in the private reviews clone) is
 replayed as the order it was, at the last hour closed before it was sent: the market map built from public candles and
-funding (Hyperliquid's `candleSnapshot`, `fundingHistory`, `meta`, cached under `~/.cache/openinterests/fire-rate/`),
+funding (Hyperliquid's `candleSnapshot`, `fundingHistory` with its premium, `meta`; from S2, Binance's USDⓈ-M and spot
+1h klines and `openInterestHist` — the capture keeping 7 days; all cached under `~/.cache/openinterests/fire-rate/`),
 the account's inputs from its kept fills before that instant, the horizon from its target, then every fact of the
 packaged catalogue and the selection into three rows. Per fact: the entries it applied to, fired on, and was shown on.
 No price after the entry is read for the facts, and no outcome, R or win is computed.
@@ -41,6 +42,8 @@ H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
 #: WHAT A MAP READS BEFORE ITS CLOSE (`preorder.map`, `preorder.worker`): 721 hours, 340 four-hour candles, 800 days
 SPAN = {"1h": 760 * H, "4h": 360 * H4, "1d": 820 * DAY}
 STEP = {"1h": H, "4h": H4, "1d": DAY}
+#: THE PREMIUM'S 7 DAYS (`preorder.map.PREMIUM_HOURS`)
+PREMIUM_HOURS = 168
 
 
 # -- the public reads, cached ------------------------------------------------------------------------------------------
@@ -81,12 +84,100 @@ def candles(coin: str, interval: str, start: int, end: int) -> list:
             for t, k in sorted(rows.items())]
 
 
+def _funding_week(coin: str, close_ms: int) -> list:
+    """Hyperliquid's `fundingHistory` over the 7 days and an hour to the close: each hour's rate paid and premium."""
+    return _cached(f"{coin.replace(':', '_')}-funding-7d-{close_ms}.json",
+                   lambda: _post({"type": "fundingHistory", "coin": coin,
+                                  "startTime": close_ms - (PREMIUM_HOURS + 1) * H, "endTime": close_ms}))
+
+
 def funding(coin: str, close_ms: int) -> dict:
-    """The rates paid in the three hours to the close, `{paid: {hour_ms: rate}}` (`preorder.map.funding_in_force`)."""
-    got = _cached(f"{coin.replace(':', '_')}-funding-{close_ms}.json",
-                  lambda: _post({"type": "fundingHistory", "coin": coin, "startTime": close_ms - 3 * H,
-                                 "endTime": close_ms}))
-    return {"paid": {int(x["time"]) // H * H: x["fundingRate"] for x in got or ()}}
+    """The rates paid in the 25 hours to the close, `{paid: {hour_ms: rate}}` (`preorder.map.funding_in_force` and
+    `funding_mean`, the worker's `FUNDING_SPAN_MS`)."""
+    return {"paid": {int(x["time"]) // H * H: x["fundingRate"] for x in _funding_week(coin, close_ms)
+                     if int(x["time"]) > close_ms - 25 * H}}
+
+
+def premium(coin: str, close_ms: int) -> "dict | str":
+    """THE PREMIUM'S PROXY (design 2.1.0 §9, limits): the capture keeps 7 days, so the replay reads `fundingHistory`'s
+    hourly `premium` — its average over the hour, not the mark over the oracle at one instant — at the newest hour paid
+    by the close (the close's own is paid just after it) and at each of the 168 hours before that one."""
+    by = {int(x["time"]) // H * H: x["premium"] for x in _funding_week(coin, close_ms)
+          if x.get("premium") is not None and int(x["time"]) <= close_ms}
+    if not by:
+        return "no premium paid by the close"
+    t = max(by)
+    return {"now": by[t], "t_ms": t, "bound_ms": H,
+            "hours": [by[t - i * H] for i in range(1, PREMIUM_HOURS + 1) if t - i * H in by]}
+
+
+def _get(url: str):
+    """A Binance read, cached under its URL's digest."""
+    import hashlib
+    return _cached(f"binance-{hashlib.sha256(url.encode()).hexdigest()[:24]}.json",
+                   lambda: json.load(urllib.request.urlopen(url, timeout=30)))
+
+
+def flows(coin: str, close_ms: int) -> "dict | str":
+    """THE FACTS PASS'S FLOWS AT THE CLOSE, recomputed as `markets_facts.facts_of` does on the tiles' three windows:
+    Binance USDⓈ-M's share Σ delta ÷ Σ volume (`usdm_rows`), Binance spot's by `spot.flow.window` and its volume. Not
+    Coinbase's collected trades, which this Mac does not keep (a limit)."""
+    from openinterests.market import binance, markets_facts as mf
+    from openinterests.market.closed_hours import HOURS, _hours
+    from openinterests.market.spot import flow
+    from openinterests.preorder import map as pmap
+    row = {m: {} for m in pmap.FLOW_METRICS}
+    start = close_ms - 25 * H
+    try:
+        p1 = mf.usdm_rows(coin, "1h", start, close_ms, get=_get)
+    except binance.Unavailable:
+        p1 = {}
+    pair = binance.facts_spot_symbol(coin)
+    try:
+        s1 = binance.spot_rows(coin, "1h", start, close_ms, get=_get, pair=pair) if pair else {}
+    except binance.Unavailable:
+        s1 = {}
+    for w in pmap.FLOW_WINDOWS:
+        ts = _hours(close_ms, HOURS[w])
+        if all(t in p1 for t in ts):
+            delta, vol = sum((p1[t][0] for t in ts), D(0)), sum((p1[t][1] for t in ts), D(0))
+            row["cvd_perps_volume"][w] = str(vol)
+            if vol:
+                row["cvd_perps_pct"][w] = str(delta / vol * 100)
+        if s1 and all(t in s1 for t in ts):
+            row["volume_spot"][w] = str(sum((s1[t][1] for t in ts), D(0)))
+            got = flow.window({flow.BINANCE: flow.binance_series(s1)}, ts)
+            if not isinstance(got, str):
+                row["spot_cvd_volume"][w], row["spot_cvd_source"][w] = str(got["volume"]), got["name"]
+                if got["volume"]:
+                    row["spot_cvd_pct"][w] = str(got["delta"] / got["volume"] * 100)
+    if not any(row.values()):
+        return "no Binance flow read"
+    return {"row": row, "t_ms": close_ms}
+
+
+def open_interest(coin: str, close_ms: int) -> "dict | str":
+    """BINANCE'S OPEN INTEREST HISTORY, the capture keeping 7 days (design 2.1.0 §9, limits): `openInterestHist`'s 30
+    days, read where Binance lists the market (`binance.facts_symbol`)."""
+    from openinterests.market import binance, markets_sources
+    from openinterests.preorder import map as pmap
+    sym = binance.facts_symbol(coin)
+    if sym is None:
+        return "no Binance contract"
+    try:
+        rows = markets_sources._oi_rows(sym, close_ms - 26 * H, close_ms, getter=_get)
+    except Exception as exc:                            # noqa: BLE001 — not read, said
+        return f"Binance {sym} open interest not read ({type(exc).__name__})"
+    return pmap.binance_oi(rows, close_ms, sym)
+
+
+def listing(coin: str, cats: dict) -> dict:
+    """As the worker's `Reads.listing`: Binance's contract, a spot venue, Hyperliquid's type."""
+    from openinterests.market import binance, capture
+    from openinterests.market.spot import live
+    return {"perps_market": binance.facts_symbol(coin) is not None,
+            "spot_market": binance.facts_spot_symbol(coin) is not None or coin in live.COLLECTED,
+            "type": capture.category_of(coin, cats)}
 
 
 def max_leverage() -> dict:
@@ -210,7 +301,10 @@ def run(kept: Path, address: str) -> dict:
             "1h": hours, "4h": s["4h"], "1d": s["1d"],
             "events": worker.own_events(scratch, coin, close, hours, daily),
             "funding": funding(coin, close), "sessions": None if cls is None else cls in interpretation.SESSIONS,
-            "btc": None if coin == "BTC" else {"4h": series["BTC"]["4h"], "1d": series["BTC"]["1d"]}})
+            "btc": None if coin == "BTC" else {"4h": series["BTC"]["4h"], "1d": series["BTC"]["1d"]},
+            #: S2 (design 2.1.0): the flows, the open interest and the premium as of the close, the market's listing
+            "flow": flows(coin, close), "oi": open_interest(coin, close), "premium": premium(coin, close),
+            **listing(coin, cats)})
         before = [x for x in fills if int(x["time"]) < e["at"]]
         acc = pa.assemble(coin, e["at"], fills=before, funding=[x for x in fund if int(x["time"]) < e["at"]],
                           positions=position_at(fills, coin, e["at"], o["entry"]),
