@@ -41,6 +41,12 @@ def world(**over) -> dict:
          "funding_in_force": {"rate": "0.0000125", "hour_ms": CLOSE},
          "inputs": {n: dict(READ) for n in ("Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC")}}
     m.update(over)
+    if "extremes_72h" not in over:
+        #: THE 72 HOURS' CANDLES REACH NO FURTHER THAN THEIR 1H PIVOTS, unless a fixture says otherwise
+        ps = m["pivots"]["1h"]
+        highs = [D(p["price"]) for p in ps if p["side"] == "high"]
+        lows = [D(p["price"]) for p in ps if p["side"] == "low"]
+        m["extremes_72h"] = {"high": str(max(highs, default=E + 100)), "low": str(min(lows, default=E - 100))}
     return m
 
 
@@ -97,6 +103,8 @@ def mirror_world(m: dict) -> dict:
     m["pivots"] = {u: [dict(p, side="low" if p["side"] == "high" else "high", price=_px(p["price"])) for p in ps]
                    for u, ps in m["pivots"].items()}
     m["averages"] = [dict(a, price=_px(a["price"])) for a in m["averages"]]
+    if m.get("extremes_72h"):
+        m["extremes_72h"] = {"high": _px(m["extremes_72h"]["low"]), "low": _px(m["extremes_72h"]["high"])}
     m["events"] = [dict(e, level=SWAP[e["level"]], price=_px(e["price"])) for e in m["events"]]
     for key in ("state", "btc_state"):
         for st in (m.get(key) or {}).values():
@@ -640,6 +648,9 @@ def test_a_single_1h_pivot_is_a_pool_only_as_the_3_day_extreme_named_so():
     #: A LOWER LOW IN THE 72 HOURS: the higher one is no reservoir
     lower = world(pivots={"1h": [_pivot("low", "656.6", 20), _pivot("low", "650", 50)], "4h": []})
     assert not run(o, lower)["I2"]["fired"]
+    #: THE WINDOW'S LOW IN ITS FIRST CANDLES, NO PIVOT THERE: the pivot is not the 3-day low (review of 71b1a348)
+    edge = world(pivots={"1h": [_pivot("low", "656.6", 20)], "4h": []}, extremes_72h={"high": "700", "low": "640"})
+    assert not run(o, edge)["I2"]["fired"]
     #: TWO EQUAL LOWS STAY A POOL, wherever the extreme lies
     pair = world(pivots={"1h": [_pivot("low", "656.6", 20, CLOSE - 9 * H), _pivot("low", "656.7", 9, CLOSE - 20 * H),
                                 _pivot("low", "650", 50)], "4h": []})

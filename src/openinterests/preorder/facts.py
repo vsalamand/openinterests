@@ -207,8 +207,8 @@ def series_of(spec) -> list:
 def pools(ctx: Ctx, spec, high: bool) -> "tuple[list, list]":
     """`(pools, unknown)`: the REAL RESERVOIRS of `spec` on the side `high` (the table's « Pools and obstacles », Mary's
     `FIRE-RATES.md`, 2026-12-18): the map's unswept, unreclaimed key levels, the equal highs or lows (two pivots or
-    more) of the units `spec` names, and a single 1h pivot only when it is the extreme of the map's 72 hours, « 3-day
-    low » or « 3-day high »; a single 4h pivot never (the week's and month's levels hold the swing's extremes).
+    more) of the units `spec` names, and a single 1h pivot only when it is the extreme of the 72 hours' candles (the
+    map's `extremes_72h`), « 3-day low » or « 3-day high »; a single 4h pivot never (the week's and month's levels hold the swing's extremes).
     `unknown`, the key levels whose sweep was not judged (UNKNOWN is never FLAT). Each pool `{key, kind, name,
     price}`."""
     out, unknown = [], []
@@ -229,8 +229,8 @@ def pools(ctx: Ctx, spec, high: bool) -> "tuple[list, list]":
         if not singles and not groups:
             continue
         ps = [p for p in (ctx.map.get("pivots") or {}).get(unit) or () if p["side"] == side]
-        #: THE 72-HOUR EXTREME among the map's unswept pivots of the side (`preorder.map.pivots`, `PIVOT_BACK` candles)
-        extreme = (max if high else min)((D(str(p["price"])) for p in ps), default=None)
+        #: THE 72-HOUR EXTREME of the 1h candles (`preorder.map.extremes`), never the extreme among the pivots
+        extreme = _d((ctx.map.get("extremes_72h") or {}).get(side))
         at = {p["open_ms"]: p for p in ps}
         #: EQUAL HIGHS OR LOWS, A GROUP BY THEIR LINKS (`equal_with`): one pool at the lower low (the higher high)
         parent = {t: t for t in at}
