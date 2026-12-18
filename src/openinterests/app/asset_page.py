@@ -1649,7 +1649,7 @@ function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
 //: THE TRADE THE ADDRESS OPENED, KEPT AFTER AN ACTION TOO (Vincent, 2026-11-13): an action's answer knows no address —
 //: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
 var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
-function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";review();}
   //: THE TITLE'S WORD WITH THE BLOCK IT SAYS (scene S-A rehearsal, 2026-11-19: « Pending » left beside the name after
   //: « Cancel order », « Long » after « Close position »): each view drawn draws it — none when it says none
   if(j.pill!==undefined)pill(j.pill);
@@ -1664,6 +1664,49 @@ function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(
     var b=document.querySelector('.btabs [data-tab="'+t+'"]');if(!b)return;var c=b.querySelector(".tc"),n=(j.counts||{})[t];
     if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});
   if(again)setTimeout(function(){view();},0);}
+//: THE PRE-ORDER REVIEW UNDER « PLACE ORDER » (epic-pre-order-review, S1.5; round 27's rows, Vincent 2026-12-18: « Donc
+//: en termes de design, ça me va »): the rows the desk drew for the ticket it kept at this revision
+//: (`/api/asset/review`), in `#rv` directly after the ticket's button, so nothing above them ever moves; no gesture, no
+//: block — the press neither calls nor waits for them. Asked after each ticket drawn that holds an entry (a side, a
+//: size): ONE REQUEST IN FLIGHT, THE LAST STATE ASKED NEXT; an answer for an older revision dropped; « Checking… » until
+//: the current one; the same rows still shown 3 s later said settled (`held`); a pending review asked again once, 3 s
+//: on (`ready`). THE ALERT THE PAGE WAS OPENED FROM (`?spot=`, sixteen hex digits), read once, sent with each
+var RV={base:null,html:"",hash:null,fly:false,next:null,held:null,ready:null},RV_MS=3000,
+  SPOT=(function(){var v=new URLSearchParams(location.search).get("spot");return v&&/^[0-9a-f]{16}$/.test(v)?v:null;})(),
+  CHECKING='<div class="rv-row rv-white" data-id="CHECKING"><span class="rv-l">Checking\u2026</span><span class="rv-r"></span></div>',
+  TICK='<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-4.9" fill="none" '
+   +'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+//: A TICKET THAT HOLDS AN ENTRY: a preparation's, its « Place order » (no visitor's, no market not traded, no block
+//: named on the button), a size quoted
+function rvEntry(){var z=document.getElementById("oiszi");return P.classList.contains("prep")&&!P.classList.contains("off")&&
+  !!P.querySelector('.bact .go[data-go="place"]')&&!!(z&&z.dataset.q);}
+//: ITS PLACE, AFTER THE BUTTON'S BLOCK, PUT BACK WHERE A TICKET DRAWN AGAIN TOOK IT
+function rvShow(html){var b=document.getElementById("rv"),a=P.querySelector(".bact");
+  if(!html||!a){if(b)b.remove();return;}
+  if(!b){b=document.createElement("div");b.id="rv";b.className="rv";b.setAttribute("role","list");}
+  if(b.previousElementSibling!==a||b.parentNode!==a.parentNode)a.insertAdjacentElement("afterend",b);
+  if(b.dataset.h===html)return;b.dataset.h=html;b.innerHTML=html;
+  [].forEach.call(b.children,function(r){r.setAttribute("role","listitem");
+    //: « ✓ NOTHING FLAGGED », ITS TICK DRAWN (round 27: « une petite sorte de checkbox ou un petit logo »)
+    var l=r.dataset.id==="NOTHING"&&r.querySelector(".rv-l");if(l)l.innerHTML=TICK+esc(l.textContent.replace(/^\u2713\s*/,""));});}
+function review(){if(!rvEntry()){RV.base=null;RV.html="";RV.hash=null;rvShow("");return;}
+  rvShow(RV.base===+BASE?RV.html:CHECKING);rvAsk("change");}
+function rvAsk(why){if(RV.fly){if(why==="change"||!RV.next)RV.next=why;return;}
+  RV.fly=true;var base=+BASE,body={coin:coin,base:base,why:why};if(SPOT)body.alert=SPOT;
+  fetch("/api/asset/review",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(body)}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
+  .then(function(j){try{rvGot(j,base);}catch(e){}RV.fly=false;var n=RV.next;RV.next=null;if(n&&rvEntry())rvAsk(n);});}
+function rvGot(j,asked){
+  //: AN ANSWER FOR AN OLDER REVISION, OR A TICKET THAT NO LONGER HOLDS AN ENTRY: dropped
+  if(asked!==+BASE||!rvEntry())return;
+  //: NOT ANSWERED: nothing said, the ticket and « Place order » as they are
+  if(!j||j.base!==asked){RV.base=null;RV.html="";rvShow("");return;}
+  if(j.pending){RV.base=null;rvShow(CHECKING);if(RV.ready!==asked){RV.ready=asked;
+    setTimeout(function(){if(+BASE===asked&&rvEntry())rvAsk("ready");},RV_MS);}return;}
+  RV.base=asked;RV.html=j.html||"";rvShow(RV.html);
+  if(j.hash&&j.hash!==RV.hash){var h=j.hash;clearTimeout(RV.held);
+    RV.held=setTimeout(function(){if(RV.hash===h&&RV.base===+BASE&&rvEntry())rvAsk("held");},RV_MS);}
+  RV.hash=j.hash||null;}
 //: THE IDEAS READ AGAIN (Strategies › Ideas mandate §5.2): redrawn only when what they say changed — the card gone to
 //: the trade, an idea come or gone —, never under a « Why » opened or a card folded once its plan is used; the block
 //: beside it untouched
@@ -2768,6 +2811,19 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .hr b.szf .szu2[aria-pressed="true"]{background:var(--oi-chip);color:var(--oi-text)}
 .tb.prep .hr b .set i{font-style:normal;color:var(--oi-dim);margin-left:6px}.tb .hr .dash{color:#5E5E5A;font-weight:500}
 .tb.prep .eb{cursor:pointer}
+/* THE PRE-ORDER REVIEW'S ROWS UNDER « PLACE ORDER » (epic-pre-order-review, S1.5; round 27, validated 2026-12-18): rows
+   of the ticket, its left edge and hairline; the consequence left in white, the proof right in the fact's colour (red
+   the stop's danger and UR-2's, amber the others, white a status); every word at 400, no unfold, no button; on a phone
+   40 px rows and the faintest line */
+.tb.prep .rv{margin:12px 0 0;font-variant-numeric:tabular-nums;color:var(--oi-text)}
+.tb.prep .rv-row{display:flex;align-items:center;gap:10px;min-height:34px;padding:6px 0;font-size:var(--oi-fs-sm);line-height:1.35}
+.tb.prep .rv-row+.rv-row{border-top:1px solid var(--oi-line)}
+.tb.prep .rv,.tb.prep .rv *{font-weight:400}
+.tb.prep .rv-l{flex:1;min-width:0}
+.tb.prep .rv-r{flex:none;max-width:60%;text-align:right;color:var(--oi-text)}
+.tb.prep .rv-red .rv-r{color:var(--oi-down)}.tb.prep .rv-amber .rv-r{color:var(--oi-amber)}
+.tb.prep .rv-row[data-id="NOTHING"] .rv-l{display:inline-flex;align-items:center;gap:6px}
+@media (max-width:899px){.tb.prep .rv-row{min-height:40px;padding:4px 0}.tb.prep .rv-row+.rv-row{border-top-color:var(--oi-raise)}}
 .tb.prep .hr b.rkrow{display:inline-flex;align-items:center;gap:10px}
 .tb .hr b.hwb{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px;min-width:0}
 .tb .hr b.hwb em.hat{font-style:normal;font-weight:500;font-variant-numeric:tabular-nums;color:var(--oi-up)}
