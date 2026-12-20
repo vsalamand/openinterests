@@ -7,12 +7,12 @@ PO-REQ-99 to PO-REQ-101; technical design 2.4.0, AD-85 to AD-87; contract `typic
   beyond the event candles' adverse extreme, or for a flip the nearest key level against the side; the target the
   first key level beyond the close on the side, none when there is none; no size (no market fact reads one). The key
   levels are those in force at the close, as the market map holds them (`detect.levels_at`).
-- ITS REVIEW (AD-86): every fact of the packaged catalogue on the market map of the event's close, read as swing
-  whatever the target's distance, the account's facts and G11 not applicable (`facts.evaluate(..., typical=True)`),
-  then the selection with no rank and nothing said: the rows it would show, shown to no one.
+- ITS REVIEW (AD-86): every fact of the catalogue given (the followed account's person's) on the market map of the
+  event's close, read as swing whatever the target's distance, the account's facts and G11 not applicable
+  (`facts.evaluate(..., typical=True)`), then the selection with nothing said: the rows it would show, shown to no one.
 
-Pure but for `map_of`, the map of a coin at a close that the caller builds (`scripts/machine/spotting.py`): no clock, no
-file, no network here, and no price after the close (PO-REQ-101): the map is pure as of the close."""
+Pure but for `map_of`, the map of a coin at a close that the caller builds (`scripts/machine/spotting.py`, AD-87: its
+candles as of the close, no capture after it): no clock, no file, no network here."""
 from __future__ import annotations
 
 from decimal import Decimal as D
@@ -51,8 +51,8 @@ def sides(event: dict) -> list:
 
 def orders(event: dict, levels: "list | None") -> list:
     """`[{side, order, skipped}]`, one per side (AD-85): `order` `{side, type: market, entry, stop, target}` as strings
-    (target None when no key level lies beyond the close), or None with `skipped` its reason. `levels`: the key levels in
-    force at the event's close, `[{name, price}]` (swept or not: the table says « key level »); None, not read."""
+    (target None when no key level lies beyond the close), or None with `skipped` its reason. `levels`: the key levels
+    in force at the event's close, `[{name, price}]` (swept or not: the table says « key level »); None, not read."""
     out = []
     close = event.get("close")
     if close is None:

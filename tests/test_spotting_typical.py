@@ -29,7 +29,7 @@ def flip(close="105") -> dict:
     return event(kind=dt.FUNDING_FLIP, move=None, close=close, extreme=None)
 
 
-# -- AT-22: the typical order, the button's table ------------------------------------------------------------------------
+# -- AT-22: the typical order, the button's table ----------------------------------------------------------------------
 
 def test_at22_a_low_swept_then_reclaimed_is_a_long_stopped_one_step_under_its_wick_aimed_at_the_next_level_up():
     [got] = tp.orders(event(), KEYS)
@@ -144,25 +144,46 @@ def test_a_map_not_built_is_said_on_each_side_of_its_events_and_the_others_are_r
 def test_the_machine_reviews_on_the_map_the_worker_s_reads_build_at_the_event_s_close(tmp_path, monkeypatch):
     from openinterests.preorder import worker
     from tests.test_spotting_run import _script
-    asked = []
+    from openinterests.coach import person
+    from openinterests.spotting import send as sd
+    asked, loaded = [], []
 
     def series_of(self, coin, close_ms):
-        asked.append((coin, close_ms))
+        asked.append((coin, close_ms, self.reads.who, self.reads.not_after))
         return series()
+    real_load = cm.load
     monkeypatch.setattr(worker.Worker, "series", series_of)
     monkeypatch.setattr(worker.Worker, "start", lambda self: (_ for _ in ()).throw(AssertionError("never started")))
-    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "testnet"}
+    monkeypatch.setattr(cm, "load", lambda *a, **k: loaded.append(k) or real_load(*a, **k))
+    op = "0x" + "ab" * 20
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "testnet", sd.OPERATOR_ENV: op}
     x, _base = _script()._inputs(tmp_path, env, "testnet", clock=lambda: MAP_CLOSE / 1000 + 300, sleep=lambda s: None,
                                  call=None)
+    assert "review_weight" not in x.measures()
     last = series()["1h"][-1]
     e = event(coin="SOL", close_ms=MAP_CLOSE, close=str(last["c"]), extreme=str(last["l"]))
     [line] = x.review([e])
-    assert asked == [("SOL", MAP_CLOSE)]
-    assert line == tp.review(e, pm.build("SOL", MAP_CLOSE, series()), cm.load(), MAP_CLOSE + 300_000)[0]
+    #: SPOTTING'S OWN ROLE, NO CAPTURE AFTER THE CLOSE, THE FOLLOWED ACCOUNT'S PERSON'S CATALOGUE (AD-86, AD-87)
+    assert asked == [("SOL", MAP_CLOSE, "spotting", True)]
+    assert loaded == [{"person_dir": person.folder(tmp_path, "testnet", op)}]
+    assert line == tp.review(e, pm.build("SOL", MAP_CLOSE, series()), real_load(), MAP_CLOSE + 300_000)[0]
+    assert x.measures()["review_weight"] == 0
     assert not (tmp_path / "preorder").exists()
 
 
-# -- AT-27: written once ------------------------------------------------------------------------------------------------
+def test_at24_the_open_interest_and_the_premium_never_read_a_capture_after_the_close(tmp_path):
+    from openinterests.market import capture
+    from openinterests.preorder import worker
+    for t, oi_now in ((MAP_CLOSE - 180_000, "1000"), (MAP_CLOSE + 120_000, "1300")):
+        capture.append(tmp_path, {"t_ms": t, "ctx": {"SOL": [oi_now, "150", "149.9", "0.00001", "1e8"]}})
+    #: THE DECISIONS SERVICE'S READ: THE NEAREST EITHER SIDE, the :02's; SPOTTING'S: THE :57'S
+    assert worker.Reads(tmp_path).oi("SOL", MAP_CLOSE)["now"] == "1300"
+    got = worker.Reads(tmp_path, who="spotting", not_after=True)
+    assert got.oi("SOL", MAP_CLOSE)["now"] == "1000" and got.oi("SOL", MAP_CLOSE)["t_ms"] == MAP_CLOSE - 180_000
+    assert got.premium("SOL", MAP_CLOSE)["t_ms"] == MAP_CLOSE - 180_000
+
+
+# -- AT-27: written once ----------------------------------------------------------------------------------------------
 
 def test_at27_one_line_per_event_and_side_a_rerun_writing_nothing_twice(tmp_path):
     lines = tp.review_events([_reclaim(), flip(close="662") | {"id": "f" * 16}], lambda c, t: world(levels=LEVELS),

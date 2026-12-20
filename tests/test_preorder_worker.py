@@ -282,7 +282,7 @@ def test_the_premium_s_7_days_are_one_capture_an_hour_decoded_once_for_every_coi
     reads = wk.Reads(tmp_path)
     decoded = []
     real = wk.nearest_capture
-    monkeypatch.setattr(wk, "nearest_capture", lambda root, t: decoded.append(t) or real(root, t))
+    monkeypatch.setattr(wk, "nearest_capture", lambda root, t, **k: decoded.append(t) or real(root, t, **k))
     got = reads.premium("ETH", CLOSE)
     assert got["now"] == "0" and got["t_ms"] == CLOSE and len(got["hours"]) == pm.PREMIUM_HOURS
     assert max(map(float, got["hours"])) == 0.09

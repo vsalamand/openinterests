@@ -48,9 +48,10 @@ FUNDING_SPAN_MS = 25 * H
 OI_BEFORE_MS = {"1h": H, "4h": 4 * H, "24h": DAY}
 
 
-def nearest_capture(root, target_ms: int) -> "dict | None":
+def nearest_capture(root, target_ms: int, *, not_after: bool = False) -> "dict | None":
     """THE ONE CAPTURE NEAREST `target_ms` within ±10 minutes (`capture.ADMITTED_MS`; the earlier at equal distance),
-    the times compared before any line is decoded — one decode."""
+    the times compared before any line is decoded — one decode. `not_after` (design 2.4.0, AD-87: a spotted event's
+    typical order reads no price after its close): only a capture at or before `target_ms`."""
     from openinterests.market import capture as cap
     best = None
     for day in sorted({cap._day(target_ms - cap.ADMITTED_MS), cap._day(target_ms + cap.ADMITTED_MS)}):
@@ -58,6 +59,8 @@ def nearest_capture(root, target_ms: int) -> "dict | None":
         if not path.exists():
             continue
         for t, decode in cap._indexed(path):
+            if not_after and t > target_ms:
+                continue
             key = (abs(t - target_ms), t)
             if key[0] <= cap.ADMITTED_MS and (best is None or key < best[0]):
                 best = (key, decode)
@@ -96,24 +99,28 @@ def _load(path: Path):
 
 class Reads:
     """THE WORKER'S READS (AD-49): files first, Hyperliquid only for what they lack, as « preorder » within the
-    background's ceiling. `post`: Hyperliquid's info endpoint (tests pass a double)."""
+    background's ceiling. `post`: Hyperliquid's info endpoint (tests pass a double). `who` and `not_after` (design
+    2.4.0, AD-87): spotting's run reads as « spotting », the kept files' writer role its own, and no capture after the
+    close."""
 
-    def __init__(self, root, *, clock=time.time, sleep=time.sleep, post=None):
+    def __init__(self, root, *, clock=time.time, sleep=time.sleep, post=None, who: str = WHO,
+                 not_after: bool = False):
         from openinterests.market import candle_tails, candles as cd, daily_cache
         from openinterests.market.kept_candles import composing
         self.root = Path(root)
+        self.who, self.not_after = who, not_after
         self._categories: tuple = (None, {})
         #: S2'S READS, KEPT FOR EVERY COIN (design 2.1.0): the facts pass's document while its files do not change; the
         #: captures of a close and those a window before it; each hour's premiums over the 7 days
         self._facts: tuple = (None, {})
         self._captures: tuple = (None, {})
         self._premiums: dict = {}
-        self.pacer = cd.pacer_for(root, WHO, clock=clock, sleep=sleep)
+        self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep)
         kw = {} if post is None else {"post": post}
 
         def rest(coin, interval, start, end, **_k):
             return cd.read(coin, interval, start, end, pacer=self.pacer, **kw)
-        self.read = composing(root, candle_tails.shadowed(root, rest), writer=WHO)
+        self.read = composing(root, candle_tails.shadowed(root, rest), writer=who)
         self.daily_read = daily_cache.reader(root, self.read)
 
     def candles(self, coin: str, interval: str, now_ms: int):
@@ -121,7 +128,7 @@ class Reads:
         from openinterests.market import candles as cd
         from openinterests.market.kept_candles import kept
         try:
-            return kept(self.root, coin, interval, now_ms=now_ms, read=self.read, renew=False, writer=WHO)
+            return kept(self.root, coin, interval, now_ms=now_ms, read=self.read, renew=False, writer=self.who)
         except cd.Unavailable as exc:
             return f"{interval} candles not read: {exc}"
 
@@ -178,10 +185,12 @@ class Reads:
     def _captures_of(self, close_ms: int) -> dict:
         """The capture nearest the close and those a window before it, decoded once per close for every coin."""
         if self._captures[0] != close_ms:
-            now = nearest_capture(self.root, close_ms)
+            na = self.not_after
+            now = nearest_capture(self.root, close_ms, not_after=na)
             got = {"now": now}
             if now is not None:
-                got.update({w: nearest_capture(self.root, int(now["t_ms"]) - ms) for w, ms in OI_BEFORE_MS.items()})
+                got.update({w: nearest_capture(self.root, int(now["t_ms"]) - ms, not_after=na)
+                            for w, ms in OI_BEFORE_MS.items()})
             self._captures = (close_ms, got)
         return self._captures[1]
 
@@ -209,7 +218,7 @@ class Reads:
         hours = [close_ms - i * H for i in range(1, pmap.PREMIUM_HOURS + 1)]
         for h in [close_ms, *hours]:
             if h not in self._premiums:
-                c = nearest_capture(self.root, h)
+                c = nearest_capture(self.root, h, not_after=self.not_after)
                 self._premiums[h] = None if c is None else {
                     "t_ms": int(c["t_ms"]), "ctx": {k: _premium_of(v) for k, v in (c.get("ctx") or {}).items()}}
         floor = close_ms - pmap.PREMIUM_HOURS * H
