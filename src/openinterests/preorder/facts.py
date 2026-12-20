@@ -29,6 +29,8 @@ LONG, SHORT = "long", "short"
 #: THE MAP'S SERIES BY THE NAME THE « NOT READ » ROW SAYS (`preorder.map`), and the account's (`preorder.account`)
 CANDLES, CANDLES_4H, DAILY, FUNDING, LEVELS, BTC = "Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC"
 FLOWS, OPEN_INTEREST, PREMIUM = "Flows", "Open interest", "Premium"
+#: S5'S D11 (design 2.5.0, AD-95): the facts pass's kept hours
+FLOW_HOURS = "Flow hours"
 FILLS, HISTORY, POSITIONS = "Fills", "History", "Positions"
 #: S5'S (design 2.5.0): the underlying's calendar (`market.sessions`), read at the order's instant; the book (S5.4)
 MARKET_HOURS = "Market hours"
@@ -966,6 +968,39 @@ def _perps(ctx: Ctx) -> bool:
     return bool(ctx.map.get("perps_market"))
 
 
+def d11(ctx: Ctx) -> dict:
+    """PRICE AT A NEW EXTREME WITHOUT THE FLOW BEHIND IT (CATALOGUE.md D11, design 2.5.0, AD-95): over the last 24 closed
+    candles of the horizon's unit (1h intraday, 4h swing), the window's highest high is in its last `D11_RECENT`
+    candles, above every earlier one; the perps CVD summed from the window's start to that candle stays below its own
+    highest over the earlier candles; the entry within one ATR 14 1h of that high. A short in mirror, on lows."""
+    fid, row = "D11", ctx.cat.row("D11", ctx.h)
+    if not _perps(ctx):
+        return _na(ctx, fid, "no Binance perps contract (until S7)")
+    unit = "1h" if ctx.h == hz.INTRADAY else "4h"
+    w = None if ctx.unread(FLOW_HOURS) else (ctx.map.get("flow_hours") or {}).get(unit)
+    if not isinstance(w, list):
+        return _fact(ctx, fid, row, unread=[FLOW_HOURS], values={"unit": unit, "why": w})
+    atr = _d((ctx.map.get("atr") or {}).get("1h"))
+    if atr is None or ctx.unread(CANDLES):
+        return _fact(ctx, fid, row, unread=[CANDLES])
+    sign = 1 if ctx.long else -1
+    #: THE LONG'S HIGHS; THE SHORT'S LOWS, NEGATED, SO THAT ONE RULE READS BOTH
+    ext = [sign * D(k["h"] if ctx.long else k["l"]) for k in w]
+    cvd, run = [], D(0)
+    for k in w:
+        run += sign * D(k["delta"])
+        cvd.append(run)
+    earlier = len(w) - rules.D11_RECENT
+    top = max(range(len(w)), key=lambda i: (ext[i], i))
+    new = top >= earlier and ext[top] > max(ext[:earlier])
+    fading = cvd[top] < max(cvd[:earlier])
+    price = sign * ext[top]
+    near = abs(ctx.entry - price) <= atr
+    values = {"unit": unit, "extreme": price, "extreme_t": w[top]["t"], "new_extreme": new, "cvd_at_extreme": sign * cvd[top],
+              "cvd_earlier_peak": sign * max(cvd[:earlier]), "atr_1h": atr, "entry_within_atr": near}
+    return _fact(ctx, fid, row, fired=bool(new and fading and near), values=values)
+
+
 def d1(ctx: Ctx) -> dict:
     """Perps CVD against the order on the flow's window and the OI rising on the OI's: new positions against it."""
     fid, row = "D1", ctx.cat.row("D1", ctx.h)
@@ -1390,11 +1425,11 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
          "D7": d7, "G10": g10, "G5": g5, "D3": d3, "G6": g6, "G11": g11, "Y1": y1, "G1": g1, "UR-1": ur1,
          "UR-2": ur2, "UR-3": ur3, "UR-4": ur4,
          "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2,
-         "PROFILE": profile_fact,
+         "PROFILE": profile_fact, "D11": d11,
          "G7": g7, "G9": g9, "I5": i5, "D5": d5, "T3": t3}
-#: BUILT AHEAD OF THEIR VERSION (design 2.5.0: S5.1 to S5.4 serve no row, their facts join with v0004, S5.5): no packaged
-#: version names them yet, so none runs (AD-62)
-AHEAD = ("G7", "G9", "I5", "D5", "T3")
+#: BUILT AHEAD OF THEIR VERSION (design 2.5.0: S5.1 to S5.4 serve no row, their facts join with v0004, S5.5; AD-100): no
+#: packaged version names them yet, so none runs (AD-62)
+AHEAD = ("G7", "G9", "D11", "I5", "D5", "T3")
 
 
 #: NOT APPLICABLE ON A SPOTTED EVENT'S TYPICAL ORDER (PRD 4.5 « The spotting link », PO-REQ-100; design 2.4.0, AD-86):
