@@ -35,8 +35,11 @@ def close_time(close_ms: int) -> str:
 
 
 def asset_url(base: str, coin: str, event_id: str) -> str:
-    """Contract `alert_link`: the market and the event id only, never a figure (AD-7)."""
-    return f"{base.rstrip('/')}/asset/{quote(coin, safe='')}?spot={quote(event_id, safe='')}"
+    """Contract `alert_link`: the market and the event id only, never a figure (AD-7). THE ASSET PAGE'S OWN ADDRESS
+    (`ui.asset_href`'s slug and its slash): `xyz:GOLD` quoted as `xyz%3AGOLD` was redirected to `xyz-3agold`, « Not
+    found » on Mainnet (Vincent, 2026-12-20)."""
+    from openinterests.app import ui
+    return f"{base.rstrip('/')}/asset/{ui.slug(coin)}/?spot={quote(event_id, safe='')}"
 
 
 def _price(x) -> str:
