@@ -244,6 +244,32 @@ def write_max_drawdown(root, pct, *, at_ms: int) -> dict:
     return update(root, {"max_drawdown_pct": format(v, "f"), "max_drawdown_at": iso(at_ms)})
 
 
+#: THE PROFILE'S STYLE (epic-pre-order-review S5, PO-REQ-82, mock-ups of framing 99-pre-order-review-s5): « swing » or
+#: « intraday » (`market.horizon.STYLES`), Swing until set; read by the review's horizon (`horizon.read`) and G1, which
+#: does not run on Intraday (PO-REQ-78, PO-REQ-83)
+STYLE, STYLE_AT = "style", "style_at"
+
+
+def style_of(doc) -> "str | None":
+    """The style a Profile document holds, or None (not set, or not one of `horizon.STYLES`: never another value)."""
+    from openinterests.market import horizon
+    got = doc.get(STYLE) if isinstance(doc, dict) else None
+    return got if got in horizon.STYLES else None
+
+
+def read_style(root) -> "str | None":
+    """THE STYLE AS SET on the account named now, or None (not set, or a file that does not read)."""
+    return style_of(_doc(root))
+
+
+def write_style(root, style, *, at_ms: int) -> dict:
+    """THE STYLE, set from Portfolio › Risk's « Style » sheet, dated alone. ValueError for anything but a style."""
+    from openinterests.market import horizon
+    if style not in horizon.STYLES:
+        raise ValueError("the style is swing or intraday")
+    return update(root, {STYLE: style, STYLE_AT: iso(at_ms)})
+
+
 #: TRADINGRIOT'S RULE OF THUMB (R6 §1.3): a maximum drawdown is about 2.5 times the annual volatility
 DRAWDOWN_TO_VOL = D("2.5")
 DAYS_A_YEAR = D(365)

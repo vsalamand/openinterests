@@ -233,8 +233,8 @@
   "plan-after-the-fill": "654141d7c5eeda8a6ecd72b957c2b2c237a845d89ba1da0ef4bfcefa5ae71d54",
   "plan-before-the-trade": "0add0f98e4114ce2173fc2847932c3235e4e126ac12e3827ba82b072a6668f2a",
   "plan-valid-again": "c668d34b8c2c6c925c1e95b414c195b5754f06859e504b7f7e42b2267b993203",
-  "portfolio-risk-set": "7e61325e0b6b5c7fcb599a3809254a3c0c981a2b472a48d4f0e26bfedcc5dafe",
-  "portfolio-risk": "680dc7b462ed19f53d8660342fc81acd40d2234697de6a3dcc5c103badbbdf99",
+  "portfolio-risk-set": "5547b97dcbc8a708c5cb335af514b2de51063e210a03a8db6ff33433e81d3f16",
+  "portfolio-risk": "63596628f161f61aabf88dd6f129334181353b560e3537a4049a194d3a2b0575",
   "portfolio-settings-session": "3c07dca924d3b0e3072209f71d48b856982f0102af5c108af33ea9838d4fcd11",
   "portfolio-settings": "0bdaa7ba24c72652bf8ccd5681ed8b7ab0cb2acf2ffa52805a900e43887e8e85",
   "position-sui": "f2de6d78658f30d2e12e72b572009ac1d6e2039b2c1c97d1ab34396875017468",
@@ -1177,5 +1177,17 @@
   "from": "framing 93 (openinterests-reviews/93-markets-levels/validation-2c-5/DECISION-2C.md): the repaired column menu and every Levels column within 1 % of its level, the row in percent; the review's fixes of 817a2ece in the menu's script",
   "head": "8951fcc9b4888214e67df61d6fc33fb6fb15f2f8",
   "status": "validated by Vincent, 2026-12-14"
+ },
+ "portfolio-risk": {
+  "at": "2026-12-20",
+  "by": "Vincent",
+  "words": "« Je valide 1 et 2. »",
+  "pages": [
+   "portfolio-risk",
+   "portfolio-risk-set"
+  ],
+  "from": "S5 mock-ups 99-pre-order-review-s5, Style card on Risk and « daily move », https://claude.ai/artifact/Xs8j3aigj6zLqsfWamQmbD",
+  "head": "2a5f2e846fb7f1c419512791bd350ca9b8f49ab6",
+  "status": "validated by Vincent, 2026-12-20"
  }
 }
