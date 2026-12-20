@@ -117,6 +117,11 @@ def test_the_builder_refuses_words_its_slots_do_not_give_back():
 def test_a_person_s_current_version_is_read_first_else_the_packaged_one(tmp_path):
     assert cm.load(person_dir=tmp_path).version == "v0002"
     (tmp_path / "catalogue").mkdir()
-    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0003")))
-    assert cm.load(person_dir=tmp_path).version == "v0003"
+    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0002.0001", base="v0002")))
+    assert cm.load(person_dir=tmp_path).version == "v0002.0001"
     assert cm.load("v0001", person_dir=tmp_path).version == "v0001"
+    #: A VERSION BUILT ON AN OLDER PACKAGED ONE is not served (S3, AD-78): the packaged one until the night builds again
+    import os
+    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0001.0004", base="v0001")))
+    os.utime(tmp_path / "catalogue" / "current.json", ns=(1, 1))
+    assert cm.load(person_dir=tmp_path).version == "v0002"
