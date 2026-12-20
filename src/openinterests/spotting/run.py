@@ -57,6 +57,9 @@ class Inputs:
     #: S3: ONE FRESH READ OF AN ACCOUNT'S DAY COUNTERS, `(address, folder) -> line`, before its message of a close when
     #: a limit applies (AD-9, SP-REQ-61); None: no read (Testnet sends nothing)
     counters: object = None
+    #: PRE-ORDER REVIEW S4 (design 2.4.0, AD-86): THE CLOSE'S EVENTS' TYPICAL ORDERS REVIEWED, `(events) -> [line]`
+    #: (`spotting.typical.review_events` on the map of the close), once the close's sends are done; None: no review
+    review: object = None
     notes: list = field(default_factory=list)
 
 
@@ -193,6 +196,21 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
         line["sending"] = "not configured"
     else:
         line["sending"] = "off: this network detects and logs only"
+    _review(root, x, now_events, line)
+
+
+def _review(root, x: Inputs, events: list, line: dict) -> None:
+    """THE TYPICAL ORDERS OF THE RUN'S OWN CLOSE, REVIEWED AFTER ITS SENDS (pre-order review S4, AD-86): an alert never
+    waits for them; the catch-up's earlier closes are not reviewed (their flows can no longer be read as of their
+    close, PO-REQ-101); a review that fails is a note, never a failed run. Shown to no one (PO-REQ-100)."""
+    if x.review is None or not events:
+        return
+    t0 = x.now()
+    try:
+        line["reviewed"] = len(store.write_typical(root, x.review(events)))
+    except Exception as exc:                            # noqa: BLE001 — the run, its events and its sends stand
+        x.notes.append(f"typical orders not reviewed: {type(exc).__name__}: {exc}"[:300])
+    line["review_s"] = round((x.now() - t0) / 1000, 1)
 
 
 def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) -> None:

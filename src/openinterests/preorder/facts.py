@@ -1095,15 +1095,25 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
          "PROFILE": profile_fact}
 
 
-def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catalogue) -> list:
+#: NOT APPLICABLE ON A SPOTTED EVENT'S TYPICAL ORDER (PRD 4.5 « The spotting link », PO-REQ-100; design 2.4.0, AD-86):
+#: the account's facts, since no account placed it, and G11 and UR-2, since it has no leverage
+TYPICAL_NA = ("Y1", "G1", "UR-1", "UR-2", "UR-3", "UR-4", "PROFILE", "G11")
+TYPICAL = "typical order"
+
+
+def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catalogue, *, typical: bool = False) -> list:
     """EVERY FACT OF THE CATALOGUE VERSION ON THIS ORDER (contract `fact`), fired or not, in the catalogue's order.
     `order`: `{coin, side: long|short, type: market|limit, entry, stop?, target?, size?, liquidation?, taker?,
     style?}`, `liquidation` the ticket's « Liq. price » (`margin.liquidation`, by the caller); `m`: the market map (S1.2); `account`: `preorder.account`'s inputs, or None (not read);
-    `horizon`: `market.horizon.read`'s `(value, reason)`."""
+    `horizon`: `market.horizon.read`'s `(value, reason)`. `typical`: a spotted event's typical order (S4), the market
+    facts only — each of `TYPICAL_NA` not applicable, never « not read » (no account given)."""
+    if typical and account is not None:
+        raise ValueError("a typical order is reviewed with no account")
     ctx = Ctx(order, m, account, horizon, catalogue)
     out = []
     for fid in catalogue.ids:
         fn = FACTS.get(fid)
-        if fn is not None:
-            out.append(fn(ctx))
+        if fn is None:
+            continue
+        out.append(_na(ctx, fid, TYPICAL) if typical and fid in TYPICAL_NA else fn(ctx))
     return out

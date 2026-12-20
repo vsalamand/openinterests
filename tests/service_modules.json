@@ -4497,7 +4497,8 @@
    "spotting/run.py",
    "spotting/send.py",
    "spotting/store.py",
-   "spotting/texts.py"
+   "spotting/texts.py",
+   "spotting/typical.py"
   ],
   "scripts": [
    "scripts/machine/spotting.py"

@@ -105,10 +105,16 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         except (OSError, ValueError, TypeError):
             return True
 
+    #: THE REVIEW'S OWN PACER (S4, AD-87), its spend said beside the run's
+    reviewing = {}
+
     def measures():
         served = sum(shadow.served.values()) if hasattr(shadow, "served") else 0
-        return {"weight": pacer.total, "tails": count["tails"], "served": served,
-                "served_share": round(served / count["tails"], 3) if count["tails"] else None}
+        got = {"weight": pacer.total, "tails": count["tails"], "served": served,
+               "served_share": round(served / count["tails"], 3) if count["tails"] else None}
+        if "pacer" in reviewing:
+            got["review_weight"] = reviewing["pacer"].total
+        return got
     send = None
     base = environ.get("OI_PUBLIC_ORIGIN") or ORIGINS.get(net, "")
     token = environ.get(sd.TOKEN_ENV)
@@ -123,6 +129,24 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
 
         def counters(address, folder):
             return ct.read(folder, address, now_ms=now(), info=info, mark_00=mark_00)
+    def review(events):
+        """PRE-ORDER REVIEW S4 (design 2.4.0, AD-86, AD-87): each event's typical order on the map of its close, built
+        here from the files the run and the facts pass keep, as the decisions service's worker reads them, but as
+        « spotting » (its reader and its kept files' writer role) and with no capture after the close; on the
+        catalogue of the followed account's person (the packaged one when the night wrote none). No map-cache, no
+        spent state written."""
+        from openinterests.coach import person
+        from openinterests.preorder import catalogue as cm, map as pmap, worker
+        from openinterests.spotting import typical
+        reads = worker.Reads(root, clock=clock, sleep=sleep, who="spotting", not_after=True)
+        reviewing["pacer"] = reads.pacer
+        w = worker.Worker(root, reads=reads, clock=clock, sleep=sleep)
+        address = sd.operator(root, environ, net)
+        catalogue = cm.load(person_dir=person.folder(root, net, address) if address else None)
+
+        def map_of(coin, close_ms):
+            return pmap.build(coin, close_ms, w.series(coin, close_ms))
+        return typical.review_events(events, map_of, catalogue, now())
     from openinterests.spotting import limits as lm
     lm.note_followed(root, sd.operator(root, environ, net))
     return sr.Inputs(
@@ -132,7 +156,8 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         coinbase=lambda coin: bool(spot_dir and product(coin)), coinbase_done=coinbase_done,
         want=lambda coin: series.want(root, coin, now_ms=now()), watched=watched, measures=measures,
         now=now, sleep=sleep, send=send, chat=lambda address: sd.chat_of(root, address, environ, net),
-        account_dir=lambda address: account_files.account_root(root, address, net), counters=counters), base
+        account_dir=lambda address: account_files.account_root(root, address, net), counters=counters,
+        review=review), base
 
 
 def replay(root, net: str, day: str, coin=None) -> int:
