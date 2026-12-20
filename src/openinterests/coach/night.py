@@ -135,16 +135,23 @@ def account_pass(root, net: str, address: str, *, now_ms: int, read, insights_ru
     #: THE JOURNAL KEEPS 64 ENTRIES (`orders.state.JOURNALED`), THE RECORD'S `joined` EVERY ONE ITS PASSES LOOKED AT
     #: (AD-76): their union, so a month's orders stay counted and a sent session never reads as abandoned once its
     #: entry has left the journal (reviews of b1193d08). The journal unread stays None: never « abandoned » on a guess.
+    #: An entry kept before its order's kind was (no `gtc`) is counted, never judged sent or changed on a guess.
+    judged = entries
     if entries is not None:
         seen = {e.get("cloid") for e in entries}
-        entries = entries + [{"coin": v["coin"], "at": int(v["at"]), "long": bool(v.get("long")), "cloid": c}
-                             for c, v in sorted((rec.get("joined") or {}).items())
-                             if isinstance(v, dict) and v.get("coin") and v.get("at") is not None and c not in seen]
+        kept = [dict({"coin": v["coin"], "at": int(v["at"]), "long": bool(v.get("long")), "cloid": c},
+                     **({"gtc": bool(v["gtc"])} if "gtc" in v else {}))
+                for c, v in sorted((rec.get("joined") or {}).items())
+                if isinstance(v, dict) and v.get("coin") and v.get("at") is not None and c not in seen]
+        entries = entries + kept
+        judged = judged + [e for e in kept if "gtc" in e]
     lines = outcomes.review_lines(folder, now_ms - outcomes.READ_MS, now_ms)
     written = 0
     #: EACH SESSION ENDED, ITS OUTCOME (AD-42, as the route writes it at the account's next request): the journal
     #: unread, none — never « abandoned » for want of a read
-    for o in record.outcomes(lines, entries, now_ms):
+    #: ONLY ON A COMPLETE PASS (delta review of c4333f3a): its record unread, its `joined` is too, and a sent session
+    #: whose entry left the journal would read as abandoned for good
+    for o in (record.outcomes(lines, judged, now_ms) if said["insights"] == "complete" else ()):
         if o["outcome"] != record.OPEN:
             record.append(folder, {"kind": record.OUTCOME, "v": record.V, "t_ms": int(now_ms),
                                    "coin": o["session"].rpartition("@")[0], **o})

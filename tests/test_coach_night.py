@@ -150,7 +150,15 @@ def test_an_entry_gone_from_the_journal_but_kept_by_the_record_is_sent_and_count
     def kept(root_, net, address, **kw):
         (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(json.dumps(
             {"last": {"status": "complete"}, "trades": [],
-             "joined": {"c1": {"coin": "BTC", "at": T + 60_000, "long": True, "item": None, "looked_ms": T}}}))
+             "joined": {"c1": {"coin": "BTC", "at": T + 60_000, "long": True, "gtc": gtc, "item": None,
+                               "looked_ms": T}}}))
+    #: A LIMIT SENT AS DRAWN, ITS ENTRY ONLY IN THE RECORD (delta review of c4333f3a): sent, its kind kept
+    gtc = True
+    limit = _drawn(T)
+    limit["ticket"]["type"] = "limit"
+    folder = root / NET / "accounts" / A / "preorder"
+    held = json.loads((folder / "reviews-2026-12.jsonl").read_text().splitlines()[1])
+    (folder / "reviews-2026-12.jsonl").write_text(json.dumps(limit) + "\n" + json.dumps(held) + "\n")
     got = night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", insights_run=kept,
                     readers_of=_readers, log=None)
     lines = outcomes.review_lines(root / NET / "accounts" / A, T - DAY, MONDAY)
