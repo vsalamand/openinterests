@@ -197,7 +197,11 @@ CANDIDATE_MOVES = ("promoted", "combined")
 
 
 def _candidate_moves(learned: dict, candidates) -> list:
-    old = {c["id"]: c.get("state") for c in ((learned.get("candidates") or {}).get("candidates") or ())}
+    #: NO CANDIDATES GIVEN (the night's mining skipped or failed): none moved, the version's kept as they were — never
+    #: « no longer tried » (review of 4d572ce1)
+    if candidates is None:
+        return []
+    old ={c["id"]: c.get("state") for c in ((learned.get("candidates") or {}).get("candidates") or ())}
     out = []
     for c in (candidates or {}).get("candidates") or ():
         before = old.get(c["id"])

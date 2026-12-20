@@ -72,6 +72,14 @@ def test_a_candidate_is_promoted_only_past_20_fires_its_test_passed_and_its_sign
 def test_a_promoted_pair_whose_trades_showed_the_fact_is_that_fact_s_combined_reading():
     [c] = CA.mine({"a": _account(24, 24)}, EFFECTS, now_ms=CLOSE)["candidates"]
     assert c["shared"] == 24 and c["state"] == CA.COMBINED
+    #: I2 BY ITS BAND, shown and fired alike (review of 4d572ce1)
+    acc = _account(24, 24)
+    for row in acc["rows"]:
+        it = row["reviews"][0]
+        it.update(fired=["I2"] if it["fired"] else [], ran=["I2"] if it["ran"] else [],
+                  shown=["I2"] if it["shown"] else [], colours={"I2": "amber"} if it["fired"] else {})
+    [c] = CA.mine({"a": acc}, {"I2:amber@swing": {"kept": D("-0.3"), "n1": 30, "n0": 30}}, now_ms=CLOSE)["candidates"]
+    assert (c["unit"], c["shared"], c["state"]) == ("I2:amber@swing", 24, CA.COMBINED)
 
 
 def test_a_candidate_s_state_changes_a_version_a_tried_one_never_does():
@@ -87,6 +95,12 @@ def test_a_candidate_s_state_changes_a_version_a_tried_one_never_does():
     tried = CA.mine({"a": _account(19, 24, shown=())}, EFFECTS, now_ms=CLOSE)
     back, _p = V.next_version(packaged, doc, {}, now_ms=CLOSE + DAY, candidates=tried)
     assert back["promoted"] == [] and back["changes"][0]["before"] == CA.PROMOTED
+    #: A TRIED OR PASSED ONE, ON A VERSION OF THE SAME BASE THAT NEVER PROMOTED IT: no version (review of 4d572ce1)
+    assert tried["candidates"][0]["state"] == CA.PASSED
+    assert V.next_version(packaged, back, {}, now_ms=CLOSE + 2 * DAY, candidates=tried)[0] is None
+    #: NO CANDIDATES GIVEN (the mining skipped): nothing moves, the promoted kept
+    kept, _p = V.next_version(packaged, doc, {}, now_ms=CLOSE + DAY, candidates=None)
+    assert kept is None
 
 
 # -- PROFILE at the order ------------------------------------------------------------------------------------------------
@@ -180,6 +194,18 @@ def test_the_product_record_s_target_dated_at_its_press():
     assert (t["target_status"], t["target"], t["target_ms"]) == (I.TARGET_KNOWN, D("118"), T - 5000)
 
 
+def test_a_target_moved_after_the_entry_is_dated_at_its_order_the_original_one_kept_earliest():
+    """REVIEW OF 4d572ce1: the record keeps the current target (« Move target » rewrites it); dated at its press, it
+    beat the original take-profit the history keeps, and a far target moved near put the trade in G1's set."""
+    fills = long_trade(T, oid=5, exit="105")
+    rec = dict(record("BTC", T - 5000, T + H, "92"), target="105")
+    orders = order(1, T - 10 * H, otype="Limit", side="B", status="filled", at=T - 10 * H) + entry_order(5, T) \
+        + order(7, T + 60_000, otype="Take Profit Market", px="130", status="canceled", at=T + 30 * 60_000) \
+        + order(8, T + 30 * 60_000, otype="Take Profit Market", px="105", status="filled", at=T + H)
+    [t] = _targets(fills, records={"k": rec}, orders=orders)
+    assert (t["target"], t["target_ms"]) == (D("130"), T + 60_000)
+
+
 def test_how_a_trade_ended_from_its_last_fill_s_order_never_from_the_price():
     fills = long_trade(T, oid=5)
     base = order(1, T - 10 * H, otype="Limit", side="B", status="filled", at=T - 10 * H) + entry_order(5, T)
@@ -232,9 +258,13 @@ def test_a_trade_of_30_october_with_a_take_profit_under_a_day_s_move_is_in_g1_s_
     rows, g1 = I.g1_set(rows, by, None)
     assert g1 == {"keys": [C.key(near[0])], "n": 1, "r": "0.50"}
     #: A REVIEWED OPENING ENTRY'S RECORDED REASON DECIDES; A PASS WITHOUT THE CONTEXT KEEPS THE PREVIOUS SET
-    rows[1]["reviews"] = [{"reason": hz.TARGET_NEAR}]
+    rows[1]["reviews"] = [{"reason": hz.TARGET_NEAR, "at": OCT_30}]
     _rows, g1 = I.g1_set(rows, by, None)
     assert g1["n"] == 2
+    #: AN ADD'S REVIEW, sent after the first fill, never decides for the trade (review of 4d572ce1)
+    _rows, g1 = I.g1_set([dict(r, reviews=[{"reason": hz.TARGET_NEAR, "at": OCT_30 + H}]) if i == 1 else r
+                          for i, r in enumerate(rows)], by, None)
+    assert g1["n"] == 1
     _rows, kept = I.g1_set([dict(r, reviews=[]) for r in rows], None, rows)
     assert kept["n"] == 1
 
