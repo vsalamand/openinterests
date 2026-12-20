@@ -166,8 +166,25 @@ def test_an_unanswered_question_is_never_sent_again_an_answered_one_is_with_its_
                                  message_id=101))
     later = MONDAY + 7 * DAY
     _week(tmp_path, later, [dict(T5I, kind="to trace"), G10])
+    #: THE NEW QUESTION REFUSED: the old one keeps « Change answer » (review of d78c39e0), due the next Monday
+    refused = Bot([(q.REFUSED, "telegram 403", None)])
+    assert _ask(tmp_path, refused, later)["refused"] == ["T5@intraday"] and refused.removed == []
+    later += 7 * DAY
+    _week(tmp_path, later, [dict(T5I, kind="to trace"), G10])
     assert _ask(tmp_path, bot, later)["sent"] == 1
     assert bot.removed == [101] and bot.sent[-1]["text"].endswith("<b>Hide on intraday orders?</b>")
+
+
+def test_a_unit_answered_since_monday_00_00_is_not_asked_again_that_morning(tmp_path):
+    """Adversarial review of d78c39e0: the night proposed it at 00:20, he answered at 07:30 on the old message."""
+    first = MONDAY - 7 * DAY
+    _week(tmp_path, first, [T5I])
+    bot = Bot()
+    _ask(tmp_path, bot, first)
+    dc.write(tmp_path, dc.answer(dc.read(tmp_path), "T5@intraday", kind="trace costs", answer="y",
+                                 at_ms=MONDAY - 3_600_000, message_id=101))
+    _week(tmp_path, MONDAY, [dict(T5I, kind="to trace")])
+    assert _ask(tmp_path, bot, MONDAY)["asked"] == 0 and bot.removed == []
 
 
 def test_a_question_dropped_or_refused_is_due_again_the_next_monday(tmp_path):
@@ -189,16 +206,40 @@ def test_an_unreadable_decisions_file_or_no_week_file_asks_nothing(tmp_path):
     assert _ask(tmp_path, bot, MONDAY)["asked"].startswith("decisions unreadable") and bot.sent == []
 
 
-def test_spotting_s_run_asks_first_and_a_failure_of_the_question_never_fails_it(tmp_path):
+def test_spotting_s_run_asks_after_its_alerts_until_10_past_and_a_failure_never_fails_it(tmp_path):
+    """Adversarial review of d78c39e0: the close's events, state and alerts first; the questions stop at :10."""
     from tests.test_spotting_run import CLOSE, MIN, _inputs
     from openinterests.spotting import run as sr
-    x, _tg, _c = _inputs(tmp_path, at=CLOSE + 5 * MIN)
-    x.question = lambda: {"asked": 1, "sent": 1, "dropped": [], "refused": []}
-    assert sr.run(tmp_path, x, net="mainnet", base=BASE)["question"]["sent"] == 1
+    x, tg, _c = _inputs(tmp_path, at=CLOSE + 5 * MIN)
+    seen = {}
+
+    def question(until_ms):
+        seen.update(alerts=len(tg.calls), until=until_ms)
+        return {"asked": 1, "sent": 1, "dropped": [], "refused": []}
+    x.question = question
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert line["question"]["sent"] == 1 and line["sent"] == seen["alerts"] == 1
+    assert seen["until"] == CLOSE + 10 * MIN
     x, _tg, _c = _inputs(tmp_path, at=CLOSE + 65 * MIN)
-    x.question = lambda: (_ for _ in ()).throw(KeyError("proposals"))
+    x.question = lambda until_ms: (_ for _ in ()).throw(KeyError("proposals"))
     line = sr.run(tmp_path, x, net="mainnet", base=BASE)
     assert "question" not in line and any(n.startswith("question failed: KeyError") for n in line["notes"])
+
+
+def test_the_questions_stop_at_their_deadline_one_a_second(tmp_path):
+    _week(tmp_path, MONDAY, [T5I, G10])
+    bot, clock, slept = Bot(), {"ms": MONDAY}, []
+
+    def sleep(s):
+        slept.append(s)
+        clock["ms"] += int(s * 1000)
+    got = _ask(tmp_path, bot, MONDAY, until_ms=MONDAY + 500, clock=lambda: clock["ms"], sleep=sleep)
+    assert got == {"asked": 1, "sent": 1, "dropped": [], "refused": [], "left": 1} and slept == [q.PAUSE_S]
+    got = _ask(tmp_path, bot, MONDAY + H_, until_ms=MONDAY + 2 * H_, clock=lambda: clock["ms"], sleep=sleep)
+    assert got["sent"] == 1 and [b["text"] for b in bot.sent] == [ASK_T5, ASK_G10]
+    _week(tmp_path / "b", MONDAY, [T5I, G10])
+    _ask(tmp_path / "b", Bot(), MONDAY, sleep=sleep)
+    assert slept == [q.PAUSE_S] * 2
 
 
 def _script():
@@ -226,6 +267,11 @@ def test_ask_now_sends_the_week_s_questions_on_testnet_and_testnet_s_hourly_run_
     script, tg = _script(), Telegram()
     assert script.main(env, ["--ask-now"], clock=lambda: MONDAY / 1000, call=tg) == 2 and tg.calls == []
     env.update({sd.TOKEN_ENV: "123:abc", sd.CHAT_ENV: "4242"})
+    #: UNDER THE RUN'S LOCK: refused while a run holds it
+    from openinterests.spotting import store
+    with store.run_lock(tmp_path) as mine:
+        assert mine and script.main(env, ["--ask-now"], clock=lambda: (MONDAY + DAY) / 1000, call=tg) == 2
+    assert tg.calls == []
     assert script.main(env, ["--ask-now"], clock=lambda: (MONDAY + DAY) / 1000, call=tg) == 0
     assert [(m, p["text"]) for m, p in tg.calls] == [("sendMessage", ASK_T5)]
     assert '"sent": 1' in capsys.readouterr().out

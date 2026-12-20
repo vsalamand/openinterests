@@ -159,12 +159,12 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         now=now, sleep=sleep, send=send, chat=lambda address: sd.chat_of(root, address, environ, net),
         account_dir=lambda address: account_files.account_root(root, address, net), counters=counters,
         review=review,
-        question=_question(root, environ, net, now=now, call=call) if send is not None else None), base
+        question=_question(root, environ, net, now=now, call=call, sleep=sleep) if send is not None else None), base
 
 
-def _question(root, environ, net: str, *, now, call, force: bool = False):
+def _question(root, environ, net: str, *, now, call, sleep=time.sleep, force: bool = False):
     """S5 (design 2.6.0, AD-108): the week's questions of `deploy/person.json`'s person, to the operator's chat, as a
-    `() -> said` for the run; None when the bot, the public origin, the person or the chat is missing."""
+    `(until_ms) -> said` for the run; None when the bot, the public origin, the person or the chat is missing."""
     from openinterests.coach import person, question as q
     from openinterests.preorder import catalogue as cm
     from openinterests.spotting import send as sd
@@ -181,9 +181,9 @@ def _question(root, environ, net: str, *, now, call, force: bool = False):
         fid, horizon = q.split(unit)
         return (cm.load(person_dir=folder).row(fid, horizon) or {}).get("colour")
 
-    def ask():
+    def ask(until_ms=None):
         return q.ask(folder, now_ms=now(), chat=chat, base=base, colour_of=colour_of, force=force,
-                     send=lambda body: sd.one(token, body, call=call),
+                     until_ms=until_ms, clock=now, sleep=sleep, send=lambda body: sd.one(token, body, call=call),
                      remove=lambda message_id: sd.markup(token, chat, message_id, None, call=call))
     return ask
 
@@ -248,12 +248,19 @@ def main(environ=None, argv=None, *, clock=time.time, sleep=time.sleep, call=Non
     if argv[:1] == ["--ask-now"]:
         #: THE TESTNET TRIAL'S DOOR (design 2.6.0, AD-108): the week's questions sent now, on any network whose bot is
         #: configured; no detection, no alert
-        ask = _question(root, environ, net, now=lambda: int(clock() * 1000), call=call or sd.call, force=True)
+        ask = _question(root, environ, net, now=lambda: int(clock() * 1000), call=call or sd.call, sleep=sleep,
+                        force=True)
         if ask is None:
             print(f"refused: {sd.TOKEN_ENV}, {sd.CHAT_ENV}, the public origin or deploy/person.json missing",
                   file=sys.stderr)
             return 2
-        print(f"question: {json.dumps(ask(), sort_keys=True)}", flush=True)
+        from openinterests.spotting import store
+        #: UNDER THE RUN'S LOCK (adversarial review of d78c39e0): never beside an hourly run or another `--ask-now`
+        with store.run_lock(root) as mine:
+            if not mine:
+                print("refused: a spotting run is in progress", file=sys.stderr)
+                return 2
+            print(f"question: {json.dumps(ask(), sort_keys=True)}", flush=True)
         return 0
     #: SYSTEMD'S STOP AT :15 (TimeoutStartSec) AS AN EXIT: the run's line is written in its `finally`
     import signal

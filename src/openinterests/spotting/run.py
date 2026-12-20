@@ -61,8 +61,8 @@ class Inputs:
     #: PRE-ORDER REVIEW S4 (design 2.4.0, AD-86): THE CLOSE'S EVENTS' TYPICAL ORDERS REVIEWED, `(events) -> [line]`
     #: (`spotting.typical.review_events` on the map of the close), once the close's sends are done; None: no review
     review: object = None
-    #: S5 (design 2.6.0, AD-108): THE WEEK'S QUESTIONS, `() -> said`, at the start of the run (Monday at or after
-    #: 08:04:30 UTC, `coach.question.ask`); None: none asked (Testnet sends nothing)
+    #: S5 (design 2.6.0, AD-108): THE WEEK'S QUESTIONS, `(until_ms) -> said`, after the close's alerts (Monday at or
+    #: after 08:04:30 UTC, `coach.question.ask`, none sent from `until_ms`); None: none asked (Testnet sends nothing)
     question: object = None
     notes: list = field(default_factory=list)
 
@@ -131,14 +131,6 @@ def run(root, x: Inputs, *, net: str, base: str) -> dict:
 
 def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
     close_ms = line["close_ms"]
-    if x.question is not None:
-        #: A FAILURE OF THE QUESTION NEVER FAILS THE RUN: a note in its line
-        try:
-            said = x.question()
-            if said and said.get("asked") != "not monday 08:04:30":
-                line["question"] = said
-        except Exception as exc:                        # noqa: BLE001
-            x.notes.append(f"question failed: {type(exc).__name__}: {exc}"[:300])
     operator = x.operator()
     coins = sorted(set(x.watchlist(operator))) if operator else []
     line["coins"] = coins
@@ -212,7 +204,26 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
         line["sending"] = "not configured"
     else:
         line["sending"] = "off: this network detects and logs only"
+    _question(x, line)
     _review(root, x, now_events, line)
+
+
+#: THE WEEK'S QUESTIONS STOP HERE, past the close (adversarial review of d78c39e0): the run's events, state and alerts are
+#: written before them, and its last calls leave well before systemd's stop at :15; the rest is asked at the next hour
+QUESTION_UNTIL_MS = 10 * 60_000
+
+
+def _question(x: Inputs, line: dict) -> None:
+    """THE WEEK'S QUESTIONS (S5, design 2.6.0, AD-108), AFTER THE CLOSE'S ALERTS: a failure is a note, never a failed
+    run."""
+    if x.question is None:
+        return
+    try:
+        said = x.question(line["close_ms"] + QUESTION_UNTIL_MS)
+        if said and said.get("asked") != "not monday 08:04:30":
+            line["question"] = said
+    except Exception as exc:                            # noqa: BLE001
+        x.notes.append(f"question failed: {type(exc).__name__}: {exc}"[:300])
 
 
 def _review(root, x: Inputs, events: list, line: dict) -> None:

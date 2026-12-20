@@ -246,21 +246,25 @@ def asked_units(person_dir) -> list:
     return sorted({x["unit"] for x in asked(person_dir) if x.get("fate") == SENT})
 
 
-def due(proposals, lines, decisions: dict, week: str) -> list:
-    """THE PROPOSALS TO SEND THIS WEEK (AD-108): askable; none with a line this week already; a unit whose last
-    question was sent and is unanswered (no decision names its message) never again; a question dropped or refused,
-    due again."""
+def due(proposals, lines, decisions: dict, week: str, week_start_ms: int = 0) -> list:
+    """THE PROPOSALS TO SEND THIS WEEK (AD-108), « Show in orange » ones first (the captures' order): askable; none
+    with a line this week already; a unit whose last question was sent and is unanswered (no decision names its
+    message) never again; one answered since this week's Monday 00:00 UTC not again (the night proposed it before his
+    answer: « May ask again after 30 more orders » holds, adversarial review of d78c39e0); a question dropped or
+    refused, due again."""
     lines = list(lines)
     out = []
     for p in proposals or ():
         if not askable(p) or any(x.get("unit") == p["unit"] and x.get("week") == week for x in lines):
             continue
+        d = (decisions.get("decisions") or {}).get(p["unit"]) or {}
         last = last_sent(lines, p["unit"])
-        if last is not None and (decisions.get("decisions") or {}).get(p["unit"], {}).get("message_id") \
-                != last["message_id"]:
+        if last is not None and d.get("message_id") != last["message_id"]:
+            continue
+        if d and int(d.get("at_ms") or 0) >= week_start_ms:
             continue
         out.append(p)
-    return out
+    return sorted(out, key=lambda p: (p["kind"] != "trace costs", p["unit"]))
 
 
 def is_time(now_ms: int) -> bool:
@@ -293,11 +297,18 @@ def message(p: dict, colour: str, chat: int, base: str) -> dict:
             "reply_markup": keyboard(p, colour, answered=False, base=base)}
 
 
-def ask(person_dir, *, now_ms: int, chat: int, base: str, colour_of, send, remove=None, force: bool = False) -> dict:
+#: ONE MESSAGE A SECOND AT MOST IN THE CHAT (Telegram's limit per chat): a burst never costs an alert a 429
+PAUSE_S = 1.0
+
+
+def ask(person_dir, *, now_ms: int, chat: int, base: str, colour_of, send, remove=None, force: bool = False,
+        until_ms: "int | None" = None, clock=None, sleep=None) -> dict:
     """THE WEEK'S QUESTIONS SENT (AD-108), from spotting's run: on Monday at or after 08:04:30 UTC (`force`: now, the
     Testnet trial's `--ask-now`), each proposal due, one message each, `send(payload) -> (fate, reason, message_id)`;
-    the register's line « sending » before the call, its fate after. A unit asked again: its old message's keyboard
-    removed first (`remove(message_id)`, at best). `{asked: n, sent, dropped, refused}` or `{asked: <why not>}`."""
+    the register's line « sending » before the call, its fate after. A unit asked again: once the new question is
+    sent, its old message's keyboard removed (`remove(message_id)`, at best; « Change answer » stays until the next
+    question). None sent once `clock()` reaches `until_ms` (the rest at the next run); `sleep(PAUSE_S)` between two.
+    `{asked: n, sent, dropped, refused[, left]}` or `{asked: <why not>}`."""
     if not force and not is_time(now_ms):
         return {"asked": "not monday 08:04:30"}
     try:
@@ -305,15 +316,17 @@ def ask(person_dir, *, now_ms: int, chat: int, base: str, colour_of, send, remov
     except dc.Unreadable as exc:
         return {"asked": f"decisions unreadable: {exc}"}
     week_name, lines = week_of(now_ms), asked(person_dir)
+    day = int(now_ms) - int(now_ms) % 86_400_000
+    monday = day - dt.datetime.fromtimestamp(day / 1000, dt.timezone.utc).weekday() * 86_400_000
     out = {"asked": 0, "sent": 0, "dropped": [], "refused": []}
-    for p in due(proposals_of(person_dir, now_ms), lines, decisions, week_name):
+    todo = due(proposals_of(person_dir, now_ms), lines, decisions, week_name, monday)
+    for i, p in enumerate(todo):
+        if i and sleep is not None:
+            sleep(PAUSE_S)
+        if until_ms is not None and clock is not None and clock() >= until_ms:
+            out["left"] = len(todo) - i
+            break
         colour = colour_of(p["unit"])
-        last = last_sent(lines, p["unit"])
-        if last is not None and remove is not None:
-            try:
-                remove(last["message_id"])
-            except Exception:                           # noqa: BLE001 — at best: the old message answers « No longer asked. »
-                pass
         said = {"week": week_name, "unit": p["unit"], "proposal": p, "colour": colour}
         note(person_dir, {**said, "t_ms": int(now_ms), "fate": SENDING})
         fate, reason, message_id = send(message(p, colour, chat, base))
@@ -321,6 +334,12 @@ def ask(person_dir, *, now_ms: int, chat: int, base: str, colour_of, send, remov
         out["asked"] += 1
         if fate == SENT:
             out["sent"] += 1
+            last = last_sent(lines, p["unit"])
+            if last is not None and remove is not None:
+                try:
+                    remove(last["message_id"])
+                except Exception:                       # noqa: BLE001 — at best: the old message answers « No longer asked. »
+                    pass
         else:
             out[fate if fate in (DROPPED, REFUSED) else DROPPED].append(p["unit"])
     return out
