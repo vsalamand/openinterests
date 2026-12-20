@@ -1339,15 +1339,16 @@ def chosen_of(trips, numbers, coin: str, *, trade, closed) -> "int | None":
 
 
 # -- the review at the press under a closed trade (pre-order review S3.6, technical design 2.3.0, AD-84) ----------------
-#: HOW A TRADE ENDED, by the kind the history pass writes on its row's `exit` (S3.4, #1772: `insights.exit_of`, its
-#: last fill's order in the kept order history); any other kind, or none (a row of a pass before S3.4), « Closed » —
-#: never guessed from the price
+#: HOW A TRADE ENDED, by the kind the history pass writes on its row's `exit` (`insights.exit_of`, its last fill's
+#: order in the kept order history); any other kind, or none (a row of a pass before S3.4, an order history unread),
+#: « Closed » — never guessed from the price
 ENDED = {"stop": "Stopped out", "target": "Target hit"}
 CLOSED = "Closed"
 #: THE SELECTION'S STEPS THAT CUT A FACT FROM THE ROWS (`preorder.select`: THREE, FAMILY, COMBINED): only those are
 #: « Not shown »; a repeat of a tile or a row said earlier that day were shown elsewhere
 CUT = ("three", "family", "combined")
-#: HYPERLIQUID MAY STAMP A FILL A LITTLE BEFORE OUR CLOCK'S PRESS (`orders.journal.SKEW_MS`)
+#: HYPERLIQUID MAY STAMP A FILL A LITTLE BEFORE OUR CLOCK'S PRESS: `insights.SKEW_MS`, the history pass's own
+#: allowance (the account module imported only where it is read; their equality tested)
 SKEW_MS = 5_000
 
 
@@ -1360,7 +1361,10 @@ def with_reviews(trips, rec) -> list:
     out = []
     for t in trips or ():
         r = rows.get((t["coin"], int(t["closed_ms"])))
-        out.append(t if r is None else dict(t, reviews=list(r.get("reviews") or ()), ended=r.get("exit")))
+        #: THE ROW'S FIRST FILL (`kept_trades`' `opened_ms`): the trips the page draws carry none, and without it an
+        #: add's review would pass for the opening order's
+        opened = {"opened_ms": int(r["opened_ms"])} if r is not None and isinstance(r.get("opened_ms"), int) else {}
+        out.append(t if r is None else dict(t, reviews=list(r.get("reviews") or ()), ended=r.get("exit"), **opened))
     return out
 
 

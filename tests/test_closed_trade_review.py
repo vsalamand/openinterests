@@ -169,6 +169,30 @@ def test_the_drawn_line_is_kept_only_once_its_file_was_read(folder, monkeypatch)
     assert asset_page.drawn_line(folder, COIN, DRAWN - 1) is None and (str(folder), COIN, DRAWN - 1) in asset_page._DRAWN
 
 
+@pytest.mark.parametrize("order_type, said", [("Stop Market", "Stopped out"), ("Take Profit Limit", "Target hit"),
+                                              ("Limit", "Closed")])
+def test_how_it_ended_from_a_real_history_pass(order_type, said):
+    """THE HISTORY PASS'S OWN WORDS (`insights.exit_of`, `kept_trades`): the last fill's order type in the kept order
+    history gives the line; its constants and allowance are this page's."""
+    from decimal import Decimal as D
+    from openinterests.account import insights
+    assert set(asset_page.ENDED) == {insights.EXIT_STOP, insights.EXIT_TARGET}
+    assert asset_page.SKEW_MS == insights.SKEW_MS
+    t = {"k": "x", "coin": COIN, "side": "Long", "opened_ms": PRESS + 1_000, "closed_ms": CLOSED,
+         "net_usd": D("1.00"), "stop_status": "stop known", "r": D("0.5"), "fills": [{"oid": 1}, {"oid": 9}]}
+    orders = insights.orders_by_oid([{"order": {"oid": 9, "timestamp": PRESS, "orderType": order_type},
+                                      "status": "filled", "statusTimestamp": CLOSED}])
+    t["ended"] = insights.exit_of(t, orders)
+    row = dict(insights.kept_trades([t])[0], reviews=[{"at": PRESS, "drawn_t_ms": PRESS - 1}])
+    trip = asset_page.with_reviews([{"coin": COIN, "closed_ms": CLOSED}], {"trades": [row]})[0]
+    assert trip["opened_ms"] == PRESS + 1_000 and asset_page.opening_item(trip) is not None
+    assert asset_page.ENDED.get(trip["ended"]["kind"], asset_page.CLOSED) == said
+    #: AN ADD'S REVIEW ALONE, SENT AN HOUR AFTER THE FIRST FILL THE ROW KEEPS: no block
+    late = dict(row, reviews=[{"at": PRESS + 3_600_000, "drawn_t_ms": PRESS + 3_599_000}])
+    assert asset_page.opening_item(asset_page.with_reviews([{"coin": COIN, "closed_ms": CLOSED}],
+                                                           {"trades": [late]})[0]) is None
+
+
 def reviewed_scene(tmp_path, *, kind="target"):
     """THE MANUAL TRADE'S SCENE (the validated `asset-history` reference's): an AVAX long prepared, confirmed, filled at
     10.2 and closed at 11.99 — and its entry reviewed at the press: two rows shown, one fact cut by the family rule;
