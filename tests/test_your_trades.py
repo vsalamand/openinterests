@@ -485,12 +485,19 @@ def test_the_pass_keeps_each_trade_beside_s1_s_figures_and_an_older_record_witho
     hl.orders[A] = (order(1, T - H, otype="Limit", side="B", status="filled", at=T - H) + entry_order(5, T)
                     + order(6, T + 1, px="90", status="canceled", at=T + H) + entry_order(9, T + 5 * H))
     got = run(tmp_path, hl, account=A)
-    #: EACH ROW WITH ITS REVIEWS (pre-order review S3, PO-REQ-87): none here, both « not reviewed », one entry each
+    #: EACH ROW WITH ITS REVIEWS (pre-order review S3, PO-REQ-87): none here, both « not reviewed », one entry each;
+    #: ITS TARGET AND HOW IT ENDED (AD-82, AD-84): no take-profit, the closing fills' orders (oid 6 is the stop order
+    #: here, oid 10 not kept); « target under a day's move » not read (no Daily candles in this double)
     assert got["trades"] == [
-        {"k": f"BTC@{T}-{T + H}", "coin": "BTC", "side": "Long", "closed_ms": T + H, "net": "29.98",
-         "stop": I.STOP_KNOWN, "r": "3.00", "reviews": [], "review": "not reviewed", "entries": 1},
-        {"k": f"BTC@{T + 5 * H}-{T + 6 * H}", "coin": "BTC", "side": "Long", "closed_ms": T + 6 * H, "net": "-5.02",
-         "stop": I.WITHOUT_STOP, "r": None, "reviews": [], "review": "not reviewed", "entries": 1}]
+        {"k": f"BTC@{T}-{T + H}", "coin": "BTC", "side": "Long", "opened_ms": T, "closed_ms": T + H, "net": "29.98",
+         "stop": I.STOP_KNOWN, "r": "3.00", "target": None, "target_status": I.WITHOUT_TARGET,
+         "exit": {"kind": I.EXIT_STOP, "ms": T + H}, "reviews": [], "review": "not reviewed", "entries": 1,
+         "target_near": None},
+        {"k": f"BTC@{T + 5 * H}-{T + 6 * H}", "coin": "BTC", "side": "Long", "opened_ms": T + 5 * H,
+         "closed_ms": T + 6 * H, "net": "-5.02", "stop": I.WITHOUT_STOP, "r": None, "target": None,
+         "target_status": I.WITHOUT_TARGET, "exit": {"kind": I.EXIT_CLOSED, "ms": T + 6 * H}, "reviews": [],
+         "review": "not reviewed", "entries": 1, "target_near": None}]
+    assert got["g1"] == {"keys": [], "n": 0, "r": "0.00"}
     with af.account(A):
         assert not I.due(tmp_path, NET, T_NOW + 1)
         old = dict(got)
