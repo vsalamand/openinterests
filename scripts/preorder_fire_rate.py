@@ -322,15 +322,160 @@ def run(kept: Path, address: str) -> dict:
     return report
 
 
+# -- the book's live sample (design 2.5.0, S5.4, AD-101): Hyperliquid keeps no history of the book --------------------
+
+#: THE NINE WATCHED MARKETS (`scripts/spotting_agreement.py`'s), sampled beside his traded ones
+WATCHED = ("BTC", "ETH", "ZEC", "PUMP", "AAVE", "xyz:META", "xyz:MSTR", "xyz:CL", "xyz:XYZ100")
+#: THE ROWS OF `CATALOGUE.md` THE BOOK FACTS ARE JUDGED BY (intraday only in S5)
+BOOK_ROWS = (("I5", "Stop", "Stop may fill worse", "Stop may fill worse", "{usd} bids for {order}",
+              "{usd} asks for {order}"),
+             ("D5", "Flow", "Sellers stacked above", "Buyers stacked below", "{x}× the bids", "{x}× the asks"),
+             ("T3", "Target", "Wall before target", "Wall before target", "{usd} sell at {price}",
+              "{usd} buy at {price}"))
+
+
+def book_catalogue():
+    import copy
+    doc = copy.deepcopy(cm.load().doc)
+    for i, (fid, family, ll, sl, lr, sr) in enumerate(BOOK_ROWS):
+        doc["rows"].append({"id": fid, "family": family, "horizons": ["intraday"], "colour": "amber",
+                            "trace_only": False, "order": 900 + i, "left": {"long": ll, "short": sl},
+                            "right": {"long": lr, "short": sr}})
+    return cm.Catalogue(doc)
+
+
+def templates(kept: Path, address: str) -> list:
+    """HIS ENTRIES AS TEMPLATES (AD-101): each entry's side, its stop and target from the entry in ATR 14 1h at its own
+    close, and its size in dollars; an entry without a stop or whose ATR is not read is left out."""
+    from openinterests.ideas.indicators import atr_last
+    out = []
+    for e in entries(kept, address):
+        o, close = e["order"], e["at"] // H * H
+        if not o.get("stop"):
+            continue
+        hours = [k for k in candles(o["coin"], "1h", close - 40 * H, close) if k["t"] + H <= close][-30:]
+        if len(hours) < 15:
+            continue
+        a = atr_last(hours)
+        entry = D(o["entry"])
+        out.append({"side": o["side"], "stop_atr": abs(entry - D(o["stop"])) / a,
+                    "target_atr": None if not o.get("target") else abs(D(o["target"]) - entry) / a,
+                    "usd": D(o["size"]) * entry, "coin": o["coin"]})
+    return out
+
+
+def _live_atr(coin: str, now_ms: int) -> "D | None":
+    from openinterests.ideas.indicators import atr_last
+    rows = _post({"type": "candleSnapshot", "req": {"coin": coin, "interval": "1h", "startTime": now_ms - 40 * H,
+                                                   "endTime": now_ms}})
+    ks = [{"t": int(k["t"]), "o": D(k["o"]), "h": D(k["h"]), "l": D(k["l"]), "c": D(k["c"])} for k in rows or ()]
+    ks = [k for k in ks if k["t"] + H <= now_ms][-30:]
+    return atr_last(ks) if len(ks) >= 15 else None
+
+
+def book_sample(kept: Path, address: str, *, wait_s: float = 30.0, rounds: int = 1) -> dict:
+    """THE BOOK FACTS ON BOOKS READ NOW (AD-101): on the watched markets and his traded ones, each with every template
+    of his entries (his stops and targets in ATR 14 1h multiples, his size in dollars), at the book's mid, intraday;
+    two reads `wait_s` apart at each aggregation the templates need (full precision and the coarsest needed), the
+    facts judged at the second. Per fact: the orders it applied to, read, fired. No typical order (intraday only)."""
+    from openinterests.preorder import book as bk
+    cat, tpl = book_catalogue(), templates(kept, address)
+    coins = list(dict.fromkeys(list(WATCHED) + sorted({t["coin"] for t in tpl})))
+    tally: dict = {f: Counter() for f, *_ in BOOK_ROWS}
+    per_coin: dict = {}
+
+    def read_all(c):
+        """The coin's book at every aggregation, one after another (a few hundred ms)."""
+        out = {}
+        for n in bk.SIG_FIGS:
+            body = {"type": "l2Book", "coin": c, **({} if n is None else {"nSigFigs": n})}
+            got = bk.parse(_post(body), int(time.time() * 1000), n)
+            if got is not None:
+                out[n] = got
+        return out
+
+    for _round in range(rounds):
+        now = int(time.time() * 1000)
+        atrs = {c: _live_atr(c, now) for c in coins}
+        first, second = {}, {}
+        for c in coins:
+            if atrs[c] is not None:
+                first[c] = (time.time(), read_all(c))
+        for c, (t0, _r) in first.items():
+            #: THE SECOND READ 30 S AFTER THE COIN'S FIRST (T3's older read: 25 to 35 s, AD-98)
+            time.sleep(max(0.0, t0 + wait_s - time.time()))
+            second[c] = read_all(c)
+        for c in second:
+            full = second[c].get(None)
+            m = None if full is None else bk.mid(full)
+            if m is None:
+                continue
+            mp = {"coin": c, "atr": {"1h": str(atrs[c])}, "inputs": {fx.CANDLES: {"state": "read"}}}
+            for t in tpl:
+                long = t["side"] == "long"
+                stop = m - t["stop_atr"] * atrs[c] if long else m + t["stop_atr"] * atrs[c]
+                target = None if t["target_atr"] is None else (
+                    m + t["target_atr"] * atrs[c] if long else m - t["target_atr"] * atrs[c])
+                o = {"coin": c, "side": t["side"], "type": "limit", "entry": str(m), "stop": str(stop),
+                     "target": None if target is None else str(target), "size": str(t["usd"] / m)}
+                #: AS THE DESK WOULD HOLD THEM: the refresh's reads at the finest aggregation reaching this order's
+                #: needs (`facts.book_needs`) and, in turn, at the finest reaching its stop's zone (I5's), the quote's
+                #: full-precision read the newest
+                needs = fx.book_needs(o, mp, (hz.INTRADAY, hz.TARGET_NEAR), cat)
+                spans = [(D(needs["low"]), D(needs["high"]))]
+                if needs.get("stop"):
+                    spans.append((D(needs["stop"]["low"]), D(needs["stop"]["high"])))
+                ns = [next((k for k in bk.SIG_FIGS if k in second[c]
+                            and all(bk.reaches(second[c][k], p) for p in ends)), bk.SIG_FIGS[-1]) for ends in spans]
+                reads = [r for r in [second[c].get(None)] + [second[c].get(n) for n in ns] + [first[c][1].get(None)]
+                         + [first[c][1].get(n) for n in ns] if r is not None]
+                newest = sorted({(r["t_ms"], r["nsig"]): r for r in reads}.values(), key=lambda r: -r["t_ms"])
+                o["at_ms"] = newest[0]["t_ms"] + 1
+                ctx = fx.Ctx(o, mp, None, (hz.INTRADAY, hz.TARGET_NEAR), cat, {"book": {"reads": newest}})
+                for fid, *_ in BOOK_ROWS:
+                    f = fx.FACTS[fid](ctx)
+                    k = tally[fid]
+                    k["orders"] += 1
+                    k["applicable"] += f["applicable"]
+                    k["read"] += f["applicable"] and f["read"]
+                    k["fired"] += f["fired"]
+                    pc = per_coin.setdefault(c, {x: Counter() for x, *_ in BOOK_ROWS})[fid]
+                    pc["read"] += f["applicable"] and f["read"]
+                    pc["fired"] += f["fired"]
+    return {"templates": len(tpl), "coins": coins, "rounds": rounds, "wait_s": wait_s,
+            "facts": {f: dict(k) for f, k in tally.items()},
+            "per_coin": {c: {f: dict(k) for f, k in v.items()} for c, v in per_coin.items()}}
+
+
+def book_table(report: dict) -> str:
+    lines = [f"{report['templates']} templates of his entries on {len(report['coins'])} markets, "
+             f"{report['rounds']} round(s), reads {report['wait_s']:.0f} s apart\n",
+             "| Fact | Orders | Applicable | Read | Fired | Fired of read |", "|---|---|---|---|---|---|"]
+    for fid, k in report["facts"].items():
+        share = f"{k.get('fired', 0) * 100 / k['read']:.0f} %" if k.get("read") else "n/a"
+        lines.append(f"| {fid} | {k.get('orders', 0)} | {k.get('applicable', 0)} | {k.get('read', 0)} | "
+                     f"{k.get('fired', 0)} | {share} |")
+    return "\n".join(lines)
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--kept", type=Path, default=KEPT)
     p.add_argument("--address", default=None, help="the account whose kept journal is read (default: the only one)")
     p.add_argument("--json", type=Path, default=None)
+    p.add_argument("--books", action="store_true", help="the book facts on books read now (S5.4, AD-101)")
+    p.add_argument("--rounds", type=int, default=1)
     a = p.parse_args(argv)
     addresses = sorted(x.name[len("journal-"):-len(".json")] for x in a.kept.glob("journal-0x*.json"))
     if a.address:
         addresses = [a.address]
+    if a.books:
+        for address in addresses:
+            report = book_sample(a.kept, address, rounds=a.rounds)
+            print(f"## {address[:6]}…{address[-4:]}, the book's live sample\n\n{book_table(report)}\n")
+            if a.json:
+                a.json.write_text(json.dumps(report, indent=1, default=str))
+        return 0
     for address in addresses:
         report = run(a.kept, address)
         print(f"## {address[:6]}…{address[-4:]}, catalogue {report['catalogue']}, entries by status "

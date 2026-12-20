@@ -19,6 +19,7 @@ from openinterests.market import readings
 #: THE MARKET HOURS (S5), loaded with the facts: their time zone is read once here, never while a fact runs
 from openinterests.market import sessions
 from openinterests.market.chart import price_decimals
+from openinterests.preorder import book as bk
 from openinterests.preorder import rules
 from openinterests.spotting import detect
 
@@ -31,8 +32,9 @@ FLOWS, OPEN_INTEREST, PREMIUM = "Flows", "Open interest", "Premium"
 #: S5'S D11 (design 2.5.0, AD-95): the facts pass's kept hours
 FLOW_HOURS = "Flow hours"
 FILLS, HISTORY, POSITIONS = "Fills", "History", "Positions"
-#: S5'S (design 2.5.0): the underlying's calendar (`market.sessions`), read at the order's instant
+#: S5'S (design 2.5.0): the underlying's calendar (`market.sessions`), read at the order's instant; the book (S5.4)
 MARKET_HOURS = "Market hours"
+BOOK = "Book"
 READ = "read"
 #: THE KEY LEVELS, by period (`detect.PERIOD_OF`); the candle series each ATR or pivot unit is read from
 KEY = tuple(detect.PERIOD_OF)
@@ -97,6 +99,17 @@ def usd_change_text(x) -> str:
     return ("+" if x > 0 else "−" if x < 0 else "") + "$" + body
 
 
+def usd_text(x) -> str:
+    """Dollars resting in a book, to a tenth of their thousand, million or billion, a whole one without its tenth:
+    « $42K », « $1.1M », « $950 » (I5, T3: « $42K bids for $60K », « $1.1M sell at $669.40 »)."""
+    a = abs(D(str(x)))
+    for size, suffix in ((D(10) ** 9, "B"), (D(10) ** 6, "M"), (D(10) ** 3, "K")):
+        if a >= size:
+            q = (a / size).quantize(D("0.1"), ROUND_HALF_UP)
+            return f"${q.to_integral_value() if q == q.to_integral_value() else q}{suffix}"
+    return f"${a.quantize(D('1'), ROUND_HALF_UP)}"
+
+
 def r_text(x) -> str:
     """His net R over a set at one decimal, its sign spelled (G1's and PROFILE's proofs, PRD 4.5): « −4.5 », « +1.2 »."""
     q = D(str(x)).quantize(D("0.1"), ROUND_HALF_UP)
@@ -148,7 +161,8 @@ class Ctx:
 
     def __init__(self, order: dict, m: dict, account: "dict | None", horizon: tuple, cat, live: "dict | None" = None):
         self.order, self.map, self.account, self.cat = order, m, account, cat
-        #: WHAT IS READ AS OF THE ORDER'S INSTANT, outside the map (design 2.5.0: the predicted funding, AD-94)
+        #: WHAT IS READ AS OF THE ORDER'S INSTANT, outside the map (design 2.5.0: the predicted funding, AD-94; the
+        #: book, AD-96)
         self.live = live or {}
         self.h, self.reason = horizon
         self.win = hz.WINDOWS[self.h]
@@ -1236,6 +1250,194 @@ def g9(ctx: Ctx) -> dict:
                  values={**values, "stop_atr_1h_us": x, "atr_1h_us": us}, unit="ATR 14 1h, US-session hours")
 
 
+# -- The book (S5.4: I5, D5, T3; design 2.5.0, AD-96 to AD-98) ------------------------------------------------------------
+# The reads the decisions service kept (`preorder.book.Books.of`, given as `live["book"]`), judged at the order's instant:
+# a read 10 s old or more is « not read » (PO-REQ-32), and so is a fact whose price lies beyond the deepest level read
+# (AD-97). Intraday only in S5: a version holds no swing row of them (I5's 24 h depth waits for S6), so they do not
+# apply there.
+
+#: THE BOOK'S FACTS, the ones `book_needs` reads for
+BOOK_FACTS = ("I5", "D5", "T3")
+
+
+def _book_reads(ctx: Ctx) -> list:
+    """The kept reads younger than `book.STALE_MS` at the order's instant, newest first; none without an instant, and
+    never one dated more than `book.CLOCK_SLACK_MS` after it (the clock stepped back: not read, never fresh)."""
+    if ctx.at_ms is None:
+        return []
+    return [r for r in (ctx.live.get("book") or {}).get("reads") or ()
+            if -bk.CLOCK_SLACK_MS <= ctx.at_ms - int(r["t_ms"]) < bk.STALE_MS]
+
+
+def _book(ctx: Ctx, prices_of, step_at_most=None) -> "tuple[dict | None, dict]":
+    """`(read, values)`: the newest fresh read that reaches every price `prices_of(read)` names (None: the fact cannot
+    be judged on that read), its step at most `step_at_most` when given; `(None, why)` when no fresh read does — the
+    fact is « not read », « Book »."""
+    reads = _book_reads(ctx)
+    if not reads:
+        newest = next(iter((ctx.live.get("book") or {}).get("reads") or ()), None)
+        age = None if newest is None or ctx.at_ms is None else ctx.at_ms - int(newest["t_ms"])
+        return None, {"book": "not read", "book_age_ms": age}
+    coarse = False
+    for r in reads:
+        prices = prices_of(r)
+        if prices is not None and all(bk.reaches(r, p) for p in prices):
+            if step_at_most is not None and bk.read_step(r) > step_at_most:
+                coarse = True
+                continue
+            return r, {"book_age_ms": ctx.at_ms - int(r["t_ms"]), "book_nsig": r["nsig"], "book_step": bk.read_step(r)}
+    return None, {"book": "too coarse" if coarse else "not deep enough",
+                  "book_age_ms": ctx.at_ms - int(reads[0]["t_ms"])}
+
+
+def _book_row(ctx: Ctx, fid: str) -> "tuple[dict | None, dict | None]":
+    row = ctx.cat.row(fid, ctx.h)
+    if row is None:
+        return None, _na(ctx, fid, f"no {ctx.h} row")
+    a = ctx.atr.get("1h")
+    if not a or ctx.unread(CANDLES):
+        return None, _fact(ctx, fid, row, unread=[CANDLES])
+    return row, None
+
+
+def _usd(levels) -> D:
+    return sum((px * sz for px, sz in levels), D(0))
+
+
+def i5(ctx: Ctx) -> dict:
+    """The size resting within `I5_ZONE_ATR_1H` beyond the stop (the bids under a long's, the asks over a short's), in
+    dollars at each level's price, below the order's own size at its stop: the stop fills worse (AD-97). Judged on the
+    newest fresh read whose step is at most half the zone, the zone widened by half a step (`bound: zone`); else, the
+    aggregations being powers of ten, on the newest that reaches, every level a whole step around the zone counted, an
+    upper bound of the depth (`bound: upper`): I5 then fires only when even that bound is below the order."""
+    fid = "I5"
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    size = _d(ctx.order.get("size"))
+    if not size:
+        return _na(ctx, fid, "no size")
+    row, done = _book_row(ctx, fid)
+    if done is not None:
+        return done
+    zone = rules.I5_ZONE_ATR_1H * ctx.atr["1h"]
+    far = ctx.stop - zone if ctx.long else ctx.stop + zone
+    read, values = _book(ctx, lambda r: [ctx.stop, far], step_at_most=rules.I5_STEP_OF_ZONE * zone)
+    bound = "zone"
+    if read is None and values.get("book") == "too coarse":
+        read, values = _book(ctx, lambda r: [ctx.stop, far])
+        bound = "upper"
+    if read is None:
+        return _fact(ctx, fid, row, unread=[BOOK], values=values)
+    side = "bids" if ctx.long else "asks"
+    resting = _usd(bk.within(read, side, min(far, ctx.stop), max(far, ctx.stop), whole_step=bound == "upper"))
+    order = size * ctx.stop
+    return _fact(ctx, fid, row, fired=resting < order, figures={"usd": usd_text(resting), "order": usd_text(order)},
+                 values={**values, "resting_usd": resting, "order_usd": order, "zone_far": far, "side": side,
+                         "bound": bound},
+                 unit="dollars resting beyond the stop")
+
+
+def d5(ctx: Ctx) -> dict:
+    """Within `D5_ZONE_ATR_1H` of the mid, the size against the order (the asks for a long, the bids for a short)
+    `D5_TIMES` the size with it or more, in dollars."""
+    fid = "D5"
+    row, done = _book_row(ctx, fid)
+    if done is not None:
+        return done
+    zone = rules.D5_ZONE_ATR_1H * ctx.atr["1h"]
+
+    def ends(r):
+        m = bk.mid(r)
+        return None if m is None else [m - zone, m + zone]
+    read, values = _book(ctx, ends)
+    if read is None:
+        return _fact(ctx, fid, row, unread=[BOOK], values=values)
+    m = bk.mid(read)
+    bids, asks = _usd(bk.within(read, "bids", m - zone, m)), _usd(bk.within(read, "asks", m, m + zone))
+    against, with_ = (asks, bids) if ctx.long else (bids, asks)
+    x = against / with_ if with_ else None
+    fired = against > 0 and (x is None or x >= rules.D5_TIMES)
+    return _fact(ctx, fid, row, fired=fired, figures={} if x is None else {"x": ratio_text(x)},
+                 values={**values, "mid": m, "bids_usd": bids, "asks_usd": asks, "times": x},
+                 unit="size against over size with, within half an hour's move of the mid")
+
+
+def _walls(read: dict, side: str, low, high) -> list:
+    """The levels of `side` strictly between `low` and `high` holding `T3_TIMES` the median size of the side's levels
+    read or more, `(price, size)`; none on a side of fewer than three levels."""
+    sizes = sorted(sz for _px, sz in read[side])
+    if len(sizes) < 3:
+        return []
+    n = len(sizes)
+    median = sizes[n // 2] if n % 2 else (sizes[n // 2 - 1] + sizes[n // 2]) / 2
+    if median <= 0:
+        return []
+    half = bk.read_step(read) / 2
+    return [(px, sz) for px, sz in read[side]
+            if D(str(low)) - half < px < D(str(high)) + half and sz >= rules.T3_TIMES * median]
+
+
+def t3(ctx: Ctx) -> dict:
+    """A WALL BEFORE THE TARGET (AD-98): a level between the entry and the target (the asks for a long, the bids for a
+    short) holding `T3_TIMES` the median size of its side's levels or more, on the newest read AND on a read 25 to 35 s
+    older at the same aggregation, there at that multiple too. No older read: silent and read, `{wall: candidate}`."""
+    fid = "T3"
+    if ctx.target is None:
+        return _na(ctx, fid, "no target")
+    row, done = _book_row(ctx, fid)
+    if done is not None:
+        return done
+    if not _beyond(ctx, ctx.entry, ctx.target):
+        return _na(ctx, fid, "the target not ahead of the entry")
+    read, values = _book(ctx, lambda r: [ctx.entry, ctx.target])
+    if read is None:
+        return _fact(ctx, fid, row, unread=[BOOK], values=values)
+    side = "asks" if ctx.long else "bids"
+    low, high = min(ctx.entry, ctx.target), max(ctx.entry, ctx.target)
+    walls = sorted(_walls(read, side, low, high), key=lambda w: abs(w[0] - ctx.entry))
+    if not walls:
+        return _fact(ctx, fid, row, values={**values, "walls": 0})
+    lo_ms, hi_ms = int(read["t_ms"]) - bk.OLDER_MS[1], int(read["t_ms"]) - bk.OLDER_MS[0]
+    older = [r for r in (ctx.live.get("book") or {}).get("reads") or ()
+             if r["nsig"] == read["nsig"] and lo_ms <= int(r["t_ms"]) <= hi_ms]
+    if not older:
+        return _fact(ctx, fid, row, values={**values, "wall": "candidate", "walls": len(walls)})
+    before = min(older, key=lambda r: abs(int(read["t_ms"]) - int(r["t_ms"]) - 30_000))
+    there = {px for px, _sz in _walls(before, side, low, high)}
+    confirmed = [w for w in walls if w[0] in there]
+    values.update(walls=len(walls), confirmed=len(confirmed), older_ms=int(before["t_ms"]))
+    if not confirmed:
+        return _fact(ctx, fid, row, values={**values, "wall": "not confirmed"})
+    px, sz = confirmed[0]
+    return _fact(ctx, fid, row, fired=True, figures={"usd": usd_text(px * sz), "price": price_text(px)},
+                 values={**values, "wall_price": px, "wall_size": sz, "wall_usd": px * sz}, unit="book level")
+
+
+def book_needs(order: dict, m: dict, horizon: tuple, catalogue) -> "dict | None":
+    """HOW FAR THE BOOK MUST REACH FOR THIS ORDER (AD-96's `want`): `{low, high}`, the farthest prices its book facts
+    read — the entry ± D5's zone (the mid's proxy), the stop's zone's far end, the target — and `stop`, I5's zone alone,
+    read at its own finer aggregation; None when the version holds no book row for the horizon, or the hour's ATR is
+    not in the map (the facts then read no book)."""
+    if not any(catalogue.row(f, horizon[0]) for f in BOOK_FACTS):
+        return None
+    a = _d((m.get("atr") or {}).get("1h"))
+    entry = _d(order.get("entry"))
+    if not a or entry is None:
+        return None
+    prices = [entry - rules.D5_ZONE_ATR_1H * a, entry + rules.D5_ZONE_ATR_1H * a]
+    stop, target = _d(order.get("stop")), _d(order.get("target"))
+    zone = rules.I5_ZONE_ATR_1H * a
+    if stop is not None:
+        prices += [stop - zone, stop + zone]
+    if target is not None:
+        prices.append(target)
+    needs = {"low": str(min(prices)), "high": str(max(prices))}
+    if stop is not None and catalogue.row("I5", horizon[0]):
+        #: I5'S ZONE, READ AT ITS OWN FINER AGGREGATION (its step at most half the zone, `rules.I5_STEP_OF_ZONE`)
+        needs["stop"] = {"low": str(stop - zone), "high": str(stop + zone)}
+    return needs
+
+
 #: ONE FUNCTION PER CATALOGUE ID (contract `fact`); `evaluate` runs them in the catalogue's order, so a level firing in
 #: an earlier family is never fired again by a later one (PO-REQ-15)
 FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET": no_target, "I7": i7, "G12": g12,
@@ -1243,15 +1445,16 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
          "UR-2": ur2, "UR-3": ur3, "UR-4": ur4,
          "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2,
          "PROFILE": profile_fact, "D11": d11,
-         "G7": g7, "G9": g9}
+         "G7": g7, "G9": g9, "I5": i5, "D5": d5, "T3": t3}
 #: BUILT AHEAD OF THEIR VERSION (design 2.5.0: S5.1 to S5.4 serve no row, their facts join with v0004, S5.5; AD-100): no
 #: packaged version names them yet, so none runs (AD-62)
-AHEAD = ("G7", "G9", "D11")
+AHEAD = ("G7", "G9", "D11", "I5", "D5", "T3")
 
 
 #: NOT APPLICABLE ON A SPOTTED EVENT'S TYPICAL ORDER (PRD 4.5 « The spotting link », PO-REQ-100; design 2.4.0, AD-86):
 #: the account's facts, since no account placed it, and G11 and UR-2, since it has no leverage
-TYPICAL_NA = ("Y1", "G1", "UR-1", "UR-2", "UR-3", "UR-4", "PROFILE", "G11")
+#: and I5, since it has no size (design 2.5.0, AD-100)
+TYPICAL_NA = ("Y1", "G1", "UR-1", "UR-2", "UR-3", "UR-4", "PROFILE", "G11", "I5")
 TYPICAL = "typical order"
 
 
@@ -1262,7 +1465,8 @@ def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catal
     style?, at_ms?}`, `at_ms` the order's instant (the market hours' facts, S5), `liquidation` the ticket's « Liq. price » (`margin.liquidation`, by the caller); `m`: the market map (S1.2); `account`: `preorder.account`'s inputs, or None (not read);
     `horizon`: `market.horizon.read`'s `(value, reason)`. `typical`: a spotted event's typical order (S4), the market
     facts only — each of `TYPICAL_NA` not applicable, never « not read » (no account given). `live`: what is read as of
-    the order's instant, `{predicted: {rate, t_ms, age_ms} | None}` (design 2.5.0, AD-94)."""
+    the order's instant, `{predicted: {rate, t_ms, age_ms} | None, book: preorder.book.Books.of(...)}` (design 2.5.0,
+    AD-94, AD-96)."""
     if typical and account is not None:
         raise ValueError("a typical order is reviewed with no account")
     ctx = Ctx(order, m, account, horizon, catalogue, live)
