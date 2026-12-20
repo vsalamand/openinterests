@@ -6,7 +6,6 @@
 # imports or names a capital module or a guardrail script: every run stops instead. `OI_QUARANTINE=play` plays them all.
 #
 # Postmortem of the delivery circuit (2026-12-15), action 4: red in several December full proofs, green when re-run.
-2026-12-15 tests/test_drag_order_lines.py::test_released_the_order_s_window_opens_on_the_price_dragged_nothing_sent[stop-400]
 # PR #1731's local run (2026-12-17): 12 requests before the chart against a budget of 11, red 1 in 8 on the branch and
 # 1 in 10 on main bea0248f, green when re-run (a fetch racing the chart's first draw).
 2026-12-17 tests/test_asset_page_load_budget.py::test_the_asset_page_s_weight_and_requests_before_the_chart_stay_within_their_budget
