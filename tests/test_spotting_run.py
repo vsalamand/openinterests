@@ -309,3 +309,71 @@ def test_systemd_s_stop_is_an_exit_that_writes_the_run_s_line(tmp_path):
         assert exc.code == 143
     [line] = store.runs(tmp_path, "2026-12-14")
     assert line["failed"].startswith("SystemExit") and signal.getsignal(signal.SIGTERM) == before
+
+
+# -- pre-order review S4 (design 2.4.0, AD-86): the typical orders reviewed after the sends ---------------------------
+
+def _reviewer(tg, *, fail=False):
+    seen = []
+
+    def review(events):
+        #: WHAT HAD LEFT FOR TELEGRAM WHEN THE REVIEW BEGAN
+        seen.append({"sent_before": len(tg.calls), "events": [(e["coin"], e["close_ms"]) for e in events]})
+        if fail:
+            raise OSError("the map's candles not read")
+        return [{"v": 1, "event_id": e["id"], "side": "long", "close_ms": e["close_ms"], "coin": e["coin"]}
+                for e in events]
+    return review, seen
+
+
+def test_at25_the_typical_orders_are_reviewed_after_the_close_s_sends_and_written(tmp_path):
+    tg = Telegram()
+    review, seen = _reviewer(tg)
+    x, _, _ = _inputs(tmp_path, tg=tg, review=review)
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert seen == [{"sent_before": 1, "events": [("SOL", CLOSE)]}]
+    assert line["reviewed"] == 1 and "review_s" in line
+    [e] = store.events_at(tmp_path, CLOSE)
+    assert [(t["event_id"], t["side"]) for t in store.typical_in(tmp_path, CLOSE, CLOSE + 1)] == [(e["id"], "long")]
+    #: A RERUN OF THE CLOSE DETECTS NOTHING NEW AND REVIEWS NOTHING
+    again = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert len(seen) == 1 and "reviewed" not in again and len(store.typical_in(tmp_path, CLOSE, CLOSE + 1)) == 1
+
+
+def test_at25_a_review_that_fails_leaves_the_events_the_sends_and_the_run_s_line(tmp_path):
+    tg = Telegram()
+    review, seen = _reviewer(tg, fail=True)
+    x, _, _ = _inputs(tmp_path, tg=tg, review=review)
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert line["events"] == 1 and line["sent"] == 1 and len(tg.calls) == 1 and "failed" not in line
+    assert "reviewed" not in line and any(n.startswith("typical orders not reviewed: OSError") for n in line["notes"])
+    assert store.typical_in(tmp_path, CLOSE, CLOSE + 1) == []
+    [kept] = store.runs(tmp_path, "2026-12-14")
+    assert kept["notes"] == line["notes"]
+
+
+def test_at25_testnet_reviews_its_close_too(tmp_path):
+    review, seen = _reviewer(Telegram())
+    x, _, _ = _inputs(tmp_path, net="testnet", review=review)
+    assert sr.run(tmp_path, x, net="testnet", base=BASE)["reviewed"] == 1 and len(seen) == 1
+
+
+def test_at24_the_catch_up_s_earlier_closes_are_not_reviewed(tmp_path):
+    store.save_markets(tmp_path, {"SOL": {"last_close_ms": CLOSE - 3 * H, "spent": []}})
+    tg = Telegram()
+    review, seen = _reviewer(tg)
+    x, _, _ = _inputs(tmp_path, tg=tg, review=review, watch={OP: ["SOL", "ETH"]},
+                      candles=lambda coin: _bars(sweep_at=CLOSE - H if coin == "SOL" else CLOSE))
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert line["events"] == 2 and seen[0]["events"] == [("ETH", CLOSE)]
+
+
+def test_at26_the_review_shows_nothing_the_alert_and_the_events_file_unchanged(tmp_path):
+    def run(folder, review):
+        tg = Telegram()
+        x, _, _ = _inputs(folder, tg=tg, **({"review": review(tg)[0]} if review else {}))
+        sr.run(folder, x, net="mainnet", base=BASE)
+        return tg.calls, store.events_path(folder, CLOSE).read_bytes()
+    (tmp_path / "with").mkdir()
+    (tmp_path / "without").mkdir()
+    assert run(tmp_path / "with", _reviewer) == run(tmp_path / "without", None)

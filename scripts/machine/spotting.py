@@ -123,6 +123,15 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
 
         def counters(address, folder):
             return ct.read(folder, address, now_ms=now(), info=info, mark_00=mark_00)
+    def review(events):
+        """PRE-ORDER REVIEW S4 (design 2.4.0, AD-86, AD-87): each event's typical order on the map of its close, built
+        here from the files the run and the facts pass keep, as the decisions service's worker reads them (the
+        « preorder » background reader, files first); nothing written but the typical orders' lines."""
+        from openinterests.preorder import catalogue as cm, map as pmap, worker
+        from openinterests.spotting import typical
+        w = worker.Worker(root, clock=clock, sleep=sleep)
+        return typical.review_events(events, lambda coin, close_ms: pmap.build(coin, close_ms, w.series(coin, close_ms)),
+                                     cm.load(), now())
     from openinterests.spotting import limits as lm
     lm.note_followed(root, sd.operator(root, environ, net))
     return sr.Inputs(
@@ -132,7 +141,8 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         coinbase=lambda coin: bool(spot_dir and product(coin)), coinbase_done=coinbase_done,
         want=lambda coin: series.want(root, coin, now_ms=now()), watched=watched, measures=measures,
         now=now, sleep=sleep, send=send, chat=lambda address: sd.chat_of(root, address, environ, net),
-        account_dir=lambda address: account_files.account_root(root, address, net), counters=counters), base
+        account_dir=lambda address: account_files.account_root(root, address, net), counters=counters,
+        review=review), base
 
 
 def replay(root, net: str, day: str, coin=None) -> int:

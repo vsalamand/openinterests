@@ -121,6 +121,58 @@ def events_of(root, coin: str, first_ms: int, last_ms: int) -> list:
     return sorted(out, key=lambda e: int(e["close_ms"]))
 
 
+def _months_between(first_ms: int, last_ms: int) -> list:
+    months, t = [], first_ms
+    while True:
+        if _month(t) not in months:
+            months.append(_month(t))
+        if t >= last_ms:
+            return months
+        t = min(t + 28 * 86_400_000, last_ms)
+
+
+def events_in(root, first_ms: int, last_ms: int) -> list:
+    """Every market's events whose close is in [first_ms, last_ms), as written, oldest first."""
+    out = []
+    for m in _months_between(first_ms, last_ms):
+        out += [e for e in _lines(Path(root) / DIR / f"events-{m}.jsonl")
+                if first_ms <= int(e.get("close_ms") or 0) < last_ms]
+    return sorted(out, key=lambda e: (int(e["close_ms"]), e.get("id") or ""))
+
+
+# -- the typical orders' reviews (pre-order review S4, design 2.4.0, AD-88; contract `typical_line`) -------------------
+
+def typical_path(root, close_ms: int) -> Path:
+    return Path(root) / DIR / f"typical-{_month(close_ms)}.jsonl"
+
+
+def write_typical(root, lines: list) -> list:
+    """Each typical order's line written once per `(event_id, side)`, in the month of its event's close: one already in
+    the file is left as it is (a rerun of the close). The lines written."""
+    out = []
+    by_file: dict = {}
+    for x in lines or ():
+        by_file.setdefault(typical_path(root, x["close_ms"]), []).append(x)
+    for path, got in by_file.items():
+        known = {(x.get("event_id"), x.get("side")) for x in _lines(path)}
+        for x in got:
+            key = (x["event_id"], x["side"])
+            if key not in known:
+                append(path, x)
+                known.add(key)
+                out.append(x)
+    return out
+
+
+def typical_in(root, first_ms: int, last_ms: int) -> list:
+    """The typical orders' lines of the events whose close is in [first_ms, last_ms)."""
+    out = []
+    for m in _months_between(first_ms, last_ms):
+        out += [x for x in _lines(Path(root) / DIR / f"typical-{m}.jsonl")
+                if first_ms <= int(x.get("close_ms") or 0) < last_ms]
+    return out
+
+
 def event(root, event_id: str, near_ms: int) -> "dict | None":
     """The event `event_id`, read from the month of `near_ms` and the one before."""
     for m in reversed(_months(near_ms)):
