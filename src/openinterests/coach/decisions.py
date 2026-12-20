@@ -1,0 +1,109 @@
+"""VINCENT'S ANSWERS TO THE WEEK'S QUESTION (99-pre-order-review-s5, screen 3, Vincent 2026-12-20: « Oui je valide »;
+technical design 2.6.0, AD-103): `<root>/<network>/coach/<person>/decisions.json`, `{"v": 1, "decisions": {unit:
+{kind, answer, at_ms, message_id, since}}}`, one decision per unit (a fact and a horizon, `coach.effects.unit`).
+
+- WRITTEN BY ONE WRITER, the approval service at his press (`coach.question.press`), under its press lock, in one step
+  (a part file, then `os.replace`); READ by the night (`coach.night.person_pass`), which applies only the decisions
+  recorded before its own cut-off.
+- THE CUT-OFF is 00:20 UTC, the night's start: an answer reads « from <the UTC day of the next cut-off> ».
+- `kind` the proposal's (« trace costs », PO-REQ-92; « to trace », PO-REQ-94), `answer` « y » (the proposal: Show,
+  Hide) or « n » (Keep), `since` whether its message already reads « since » (AD-102).
+- AN UNREADABLE FILE IS SAID (`Unreadable`), never read as « no decision »: a press refuses to write over it, the
+  night keeps the version's own decisions.
+
+Pure but for the file. Imports nothing of the orders, the execution, the accounts or the app."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+from pathlib import Path
+
+FILE = "decisions.json"
+V = 1
+KINDS = ("trace costs", "to trace")
+ANSWERS = ("y", "n")
+DAY_MS = 86_400_000
+#: THE NIGHT'S START (`deploy/openinterests-night.timer`, 00:20 UTC)
+CUTOFF_MS = 20 * 60_000
+
+
+class Unreadable(Exception):
+    """`decisions.json` present but not a decisions file."""
+
+
+def path(person_dir) -> Path:
+    return Path(person_dir) / FILE
+
+
+def _valid(d) -> bool:
+    return (isinstance(d, dict) and d.get("kind") in KINDS and d.get("answer") in ANSWERS
+            and type(d.get("at_ms")) is int and type(d.get("message_id")) is int and isinstance(d.get("since"), bool))
+
+
+def read(person_dir) -> dict:
+    """The file, `{"v": 1, "decisions": {}}` when absent; `Unreadable` when it is not one."""
+    try:
+        text = path(person_dir).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {"v": V, "decisions": {}}
+    except OSError as exc:
+        raise Unreadable(type(exc).__name__) from None
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        raise Unreadable("not JSON") from None
+    if not isinstance(doc, dict) or doc.get("v") != V or not isinstance(doc.get("decisions"), dict) \
+            or not all(isinstance(u, str) and "@" in u and _valid(d) for u, d in doc["decisions"].items()):
+        raise Unreadable("not a decisions file")
+    return doc
+
+
+def write(person_dir, doc: dict) -> None:
+    """THE FILE REPLACED IN ONE STEP: a part file, then `os.replace` (never a torn file under the night's read)."""
+    folder = Path(person_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = path(folder)
+    part = target.with_name(f".{FILE}.{os.getpid()}")
+    part.write_text(json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    os.replace(part, target)
+
+
+def answer(doc: dict, unit: str, *, kind: str, answer: str, at_ms: int, message_id: int) -> dict:
+    """`doc` with `unit`'s decision recorded (a new document; `ValueError` on a kind or an answer it does not know)."""
+    if kind not in KINDS or answer not in ANSWERS:
+        raise ValueError(f"no such decision: {kind} {answer}")
+    out = {"v": V, "decisions": dict(doc.get("decisions") or {})}
+    out["decisions"][unit] = {"kind": kind, "answer": answer, "at_ms": int(at_ms), "message_id": int(message_id),
+                              "since": False}
+    return out
+
+
+def erase(doc: dict, unit: str) -> dict:
+    """`doc` without `unit`'s decision (« Change answer »)."""
+    return {"v": V, "decisions": {u: d for u, d in (doc.get("decisions") or {}).items() if u != unit}}
+
+
+def cutoff_before(t_ms: int) -> int:
+    """The last cut-off at or before `t_ms`."""
+    day = int(t_ms) // DAY_MS * DAY_MS
+    return day + CUTOFF_MS if int(t_ms) >= day + CUTOFF_MS else day - DAY_MS + CUTOFF_MS
+
+
+def cutoff_after(t_ms: int) -> int:
+    """The first cut-off strictly after `t_ms`: the night that applies an answer recorded at `t_ms`."""
+    return cutoff_before(t_ms) + DAY_MS
+
+
+def day(t_ms: int) -> str:
+    """« Mar 2 »: a cut-off's UTC day, as the answer's line says it."""
+    d = dt.datetime.fromtimestamp(int(t_ms) / 1000, dt.timezone.utc)
+    return f"{d:%b} {d.day}"
+
+
+def applied(doc: dict, now_ms: int) -> dict:
+    """THE DECISIONS A NIGHT STARTED AT `now_ms` APPLIES: those recorded before its own cut-off, `{unit: {kind, answer,
+    at_ms}}`."""
+    cut = cutoff_before(now_ms)
+    return {u: {"kind": d["kind"], "answer": d["answer"], "at_ms": d["at_ms"]}
+            for u, d in sorted((doc.get("decisions") or {}).items()) if d["at_ms"] < cut}

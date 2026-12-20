@@ -8,7 +8,8 @@ with its before, after, effect kept, samples and test. Named `<base>.<NNNN>`; wr
 
 WHAT IT NEVER DOES (PO-INV-3, PO-REQ-92, PO-REQ-94): remove a fact, change a word, move a row to or from trace, move a
 tile's threshold, colour outside the Stop family, turn I2's red band amber, move the 0.25 ATR boundary. A shown fact
-whose effect is 0 or above on 30 fires, or a trace row that costs, is a PROPOSAL for Vincent's words, never an act.
+whose effect is 0 or above on 30 fires, or a trace row that costs, is a PROPOSAL for Vincent's words, never an act:
+only his answer to the week's question moves that row, for its horizon (`decided`, technical design 2.6.0, AD-104).
 
 THE COLOURS (PRD « What changes automatically »): the Stop family only; amber → red at 30 fires or more and −0.5 R or
 lower; red → amber at 30 fires or more and above −0.35 R; I2 by its amber band only (`band_colours`), its red band fixed.
@@ -148,8 +149,10 @@ def _carry(doc: dict, learned: dict) -> None:
                    None)
         if old is None:
             continue
-        if row["id"] != "I2":
-            row["colour"] = old.get("colour", row["colour"])
+        #: A COLOUR THE NIGHT MOVED, ONLY (amber or red): a row his answer put in trace carries nothing once the
+        #: answer is changed (technical design 2.6.0, AD-104)
+        if row["id"] != "I2" and not row.get("trace_only") and old.get("colour") in ("amber", "red"):
+            row["colour"] = old["colour"]
         if old.get("band_colours"):
             row["band_colours"] = dict(old["band_colours"])
 
@@ -180,13 +183,17 @@ def _colour_moves(doc: dict, effects: dict) -> list:
     return changes
 
 
-def _proposals(doc: dict, effects: dict) -> list:
+def _proposals(doc: dict, effects: dict, decided=None, fires_after=None) -> list:
     rows = {fx.unit(row["id"], h): row for row in doc["rows"] for h in row["horizons"]}
     out = []
     for u, e in sorted(effects.items()):
         row = rows.get(fx.unit(fx.base(u), fx.horizon_of(u)))
         #: AN EFFECT UNKNOWN (no trade where it ran without firing) is no proposal: never read as « does not cost »
         if row is None or e["n1"] < PROPOSE_FIRES or not e["n0"] or e["diff"] is None:
+            continue
+        #: ANSWERED: ASKED AGAIN ONLY AFTER 30 MORE FIRES CLOSED SINCE HIS ANSWER (« May ask again after 30 more
+        #: orders », technical design 2.6.0, AD-104), on the row as his answer left it
+        if u in (decided or {}) and (fires_after or {}).get(u, 0) < PROPOSE_FIRES:
             continue
         #: WHAT THE QUESTION SAYS (technical design 2.6.0, AD-105): « Seen » the observed gap as served, never
         #: recomputed; the wins of each group; « since » the first sample's close
@@ -225,19 +232,29 @@ def _candidate_moves(learned: dict, candidates) -> list:
 
 
 def next_version(packaged: dict, current: "dict | None", effects: dict, *, now_ms: int, k: D = fx.K,
-                 steps=(), candidates: "dict | None" = None) -> "tuple[dict | None, list]":
+                 steps=(), candidates: "dict | None" = None, decided: "dict | None" = None,
+                 fires_after: "dict | None" = None) -> "tuple[dict | None, list]":
     """`(the next version, None when nothing changed; the proposals for Vincent's words)`. `packaged` the version the
     product serves (its document), `current` the person's newest (None: none yet; built on an older packaged version:
     a new base, nothing carried), `effects` the person's (`effects.combine`), `steps` the thresholds' (three at most),
     `candidates` the night's (`coach.candidates.mine`): kept in the version with `promoted`, a version when one is
-    promoted or leaves that state."""
+    promoted or leaves that state. `decided` his answers to the week's question the night applies
+    (`coach.decisions.applied`; None: the file unread, the version's own kept), `fires_after` each decided unit's
+    fires closed since his answer (technical design 2.6.0, AD-104): a change of `decided` writes a version."""
     base = packaged["version"]
     same_base = current is not None and current.get("base") == base
     learned = current if same_base else {}
+    if decided is None:
+        decided = dict((current or {}).get("decided") or {})
     doc = copy.deepcopy(packaged)
     cm.split_stop(doc)
+    cm.split_decided(doc, decided)
+    cm.apply_decided(doc, decided)
     _carry(doc, learned)
     changes = [] if same_base else [{"kind": "base", "before": (current or {}).get("base"), "after": base}]
+    if decided != (learned.get("decided") or {}):
+        changes.append({"kind": "decided", "before": learned.get("decided") or {}, "after": decided,
+                        "test": "his answer to the week's question, recorded before the night's cut-off"})
     ranks = {u: _q(e["kept"]) for u, e in effects.items()}
     old_ranks = learned.get("ranks") or {}
     for u in sorted(set(ranks) | set(old_ranks)):
@@ -253,12 +270,13 @@ def next_version(packaged: dict, current: "dict | None", effects: dict, *, now_m
         thresholds[key], moved[key] = s["after"], int(now_ms)
         changes.append(dict(s, kind="threshold"))
     changes += _candidate_moves(learned, candidates)
-    proposals = _proposals(doc, effects)
+    proposals = _proposals(doc, effects, decided, fires_after)
     if not changes:
         return None, proposals
     n = number(current.get("version")) + 1 if same_base else 1
     kept = candidates if candidates is not None else learned.get("candidates")
     doc.update(version=name(base, n), base=base, at_ms=int(now_ms), k=str(k), ranks=ranks, thresholds=thresholds,
+               decided=decided,
                thresholds_moved=moved, effects=fx.plain(effects), changes=changes, proposals=proposals,
                candidates=kept or {"tried": 0, "q": None, "candidates": []},
                promoted=[c["id"] for c in ((kept or {}).get("candidates") or ()) if c["state"] == "promoted"])
