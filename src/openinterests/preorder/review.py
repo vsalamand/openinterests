@@ -87,7 +87,8 @@ def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, sa
     if m is None:
         return {"pending": True}
     horizon = hz.read(order.get("target"), order["entry"], (m.get("atr") or {}).get("1d"), None)
-    facts = fx.evaluate(order, m, account, horizon, catalogue)
+    #: THE ORDER AT THE REVIEW'S INSTANT (design 2.5.0, AD-92): the market hours' facts read it, never the map's close
+    facts = fx.evaluate(dict(order, at_ms=int(now_ms)), m, account, horizon, catalogue)
     sel = select(facts, catalogue, ranks, side=order["side"], said=said)
     shown = [dict(r) for r in sel["rows"]]
     ticket = ticket_of(order)

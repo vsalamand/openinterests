@@ -325,7 +325,9 @@ ROWS = [(r["id"], h) for r in CAT.rows if r["family"] != "Checks" for h in r["ho
 
 def test_every_row_of_the_packaged_version_has_its_fixture():
     assert sorted(ROWS) == sorted(set(FIXTURES) | set(LIQ))
-    assert set(fx.FACTS) == {r["id"] for r in CAT.rows if r["family"] != "Checks"}
+    #: THE FACTS BUILT AHEAD OF THEIR VERSION (S5, AD-62) are the only ones no packaged row names
+    ids = {r["id"] for r in CAT.rows if r["family"] != "Checks"}
+    assert set(fx.FACTS) - set(fx.AHEAD) == ids and not ids & set(fx.AHEAD)
 
 
 # -- AT-3: each row long and short, per horizon, mirrored silent --------------------------------------------------------
