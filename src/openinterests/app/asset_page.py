@@ -1315,7 +1315,8 @@ def closed_of(root, coin: str, net: str) -> tuple:
     #: AND THE R THE HISTORY JUDGED, the account's record's (`portfolio_page.judged`): the R « Your <coin> trades » sums
     #: above them (pre-order review PRD, revision 4, slice 0) — read from the same folder as its fills
     from openinterests.account import insights
-    trips = pf.judged(trips, insights.record(root, net))
+    rec = insights.record(root, net)
+    trips = with_reviews(pf.judged(trips, rec), rec)
     #: THE TRADER'S RECORDS FOR THE HISTORY OWNER'S ACCOUNT ALONE, AND THE ACCOUNT'S SIGNED TRADES (Testnet switch, lot
     #: P2): its Journal's numbers, never another account's
     who = account_files.asking(root)
@@ -1337,9 +1338,180 @@ def chosen_of(trips, numbers, coin: str, *, trade, closed) -> "int | None":
     return None
 
 
-def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
+# -- the review at the press under a closed trade (pre-order review S3.6, technical design 2.3.0, AD-84) ----------------
+#: HOW A TRADE ENDED, by the kind the history pass writes on its row's `exit` (`insights.exit_of`, its last fill's
+#: order in the kept order history); any other kind, or none (a row of a pass before S3.4, an order history unread),
+#: « Closed » — never guessed from the price
+ENDED = {"stop": "Stopped out", "target": "Target hit"}
+CLOSED = "Closed"
+#: THE SELECTION'S STEPS THAT CUT A FACT FROM THE ROWS (`preorder.select`: THREE, FAMILY, COMBINED): only those are
+#: « Not shown »; a repeat of a tile or a row said earlier that day were shown elsewhere
+CUT = ("three", "family", "combined")
+#: HYPERLIQUID MAY STAMP A FILL A LITTLE BEFORE OUR CLOCK'S PRESS: `insights.SKEW_MS`, the history pass's own
+#: allowance (the account module imported only where it is read; their equality tested)
+SKEW_MS = 5_000
+
+
+def with_reviews(trips, rec) -> list:
+    """THE TRIPS WITH THEIR REVIEWS AND HOW THEY ENDED (AD-84): each trip the account's record holds — by market and
+    close, as `portfolio_page.judged` matches them — carries the record row's `reviews` (`coach.join`'s items) and
+    `ended` (its `exit`, `{kind, ms}`, or None); a trip the record does not hold, as given."""
+    rows = {(r.get("coin"), int(r["closed_ms"])): r for r in (rec or {}).get("trades") or ()
+            if isinstance(r, dict) and isinstance(r.get("closed_ms"), int)}
+    out = []
+    for t in trips or ():
+        r = rows.get((t["coin"], int(t["closed_ms"])))
+        #: THE ROW'S FIRST FILL (`kept_trades`' `opened_ms`): the trips the page draws carry none, and without it an
+        #: add's review would pass for the opening order's
+        opened = {"opened_ms": int(r["opened_ms"])} if r is not None and isinstance(r.get("opened_ms"), int) else {}
+        out.append(t if r is None else dict(t, reviews=list(r.get("reviews") or ()), ended=r.get("exit"), **opened))
+    return out
+
+
+def opening_item(trip: dict) -> "dict | None":
+    """THE REVIEW OF THE ORDER THAT OPENED THE TRADE (AD-84), or None: its first reviewed entry, sent at or before the
+    trade's first fill — an add's review is recorded, never drawn."""
+    items = sorted((it for it in trip.get("reviews") or () if isinstance(it, dict) and it.get("at") is not None),
+                   key=lambda it: int(it["at"]))
+    if not items or items[0].get("drawn_t_ms") is None:
+        return None
+    first = items[0]
+    opened = trip.get("opened_ms")
+    return first if opened is None or int(first["at"]) <= int(opened) + SKEW_MS else None
+
+
+_DRAWN: dict = {}
+
+
+def drawn_line(folder, coin: str, t_ms: int) -> "dict | None":
+    """THE DRAWN LINE OF THE REVIEW RECORD AT `t_ms` on `coin` (`preorder.record`, the account's own folder), read once
+    and kept in memory by (folder, coin, instant): a drawn line is never rewritten, and it is written before the press
+    its item names, so before the trade it opened ever closed. Only the lines naming that instant are parsed; none
+    found, None, kept as well once the file was read whole (the view refreshes every few seconds: the month's file is
+    never read again for it); a file that could not be read, nothing kept. Two requests reading at once both read: the
+    result is kept only after the read (review of f73c7d9a, finding 3)."""
+    from pathlib import Path
+    from openinterests.preorder import record
+    key = (str(folder), coin, int(t_ms))
+    if key in _DRAWN:
+        return _DRAWN[key]
+    mark = f'"t_ms": {int(t_ms)}'.encode()
+    try:
+        raw = Path(record.path_of(folder, t_ms)).read_bytes()
+    except OSError:
+        return None
+    if len(_DRAWN) > 256:
+        _DRAWN.clear()
+    for line in raw.splitlines():
+        if mark not in line or b'"drawn"' not in line:
+            continue
+        try:
+            x = _json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(x, dict) and x.get("kind") == record.DRAWN and x.get("coin") == coin \
+                and x.get("t_ms") == int(t_ms):
+            _DRAWN[key] = x
+            return x
+    _DRAWN[key] = None
+    return None
+
+
+def _cut(line: dict) -> list:
+    """THE FACTS THE SELECTION CUT AT THE PRESS, `[{id, left, right}]`, in the order it cut them: their words rebuilt
+    from the recorded facts' figures with the recorded catalogue version (a person's version keeps its base's words)."""
+    from openinterests.preorder import catalogue as cat_mod, select
+    ids = [d.get("id") for d in line.get("dropped") or () if isinstance(d, dict) and d.get("step") in CUT]
+    if not ids:
+        return []
+    facts = {f["id"]: f for f in line.get("facts") or () if isinstance(f, dict) and f.get("id") and f.get("fired")}
+    side = (line.get("ticket") or {}).get("side") or "long"
+    try:
+        cat = cat_mod.load(line.get("catalogue"))
+    except (OSError, ValueError, KeyError):
+        return []
+    out = []
+    for fid in ids:
+        f = facts.get(fid)
+        if f is None or fid in {x["id"] for x in out}:
+            continue
+        try:
+            got = select._drawn(cat, f, side)
+        except (KeyError, TypeError, AttributeError):
+            continue
+        if got["left"]:
+            out.append({"id": fid, "left": got["left"], "right": got["right"]})
+    return out
+
+
+def closed_review(root, net: str, trips, chosen: "int | None") -> "dict | None":
+    """THE REVIEW AT THE PRESS OF THE TRADE `chosen` MARKS (AD-84, PO-REQ-84), or None — no trade marked, the trade not
+    reviewed (traded before S1, outside the app, its record not read), its drawn line not found: no block, never a
+    « Not reviewed » line. `{at_ms, rows: the rows shown as recorded, cut: the facts the selection cut, end, end_ms}`."""
+    if chosen is None:
+        return None
+    trip = next((t for t in trips or () if int(t["closed_ms"]) == int(chosen)), None)
+    item = opening_item(trip) if trip is not None else None
+    if item is None:
+        return None
+    from openinterests.account import history
+    try:
+        line = drawn_line(history.folder(root, net), trip["coin"], int(item["drawn_t_ms"]))
+    except Exception:                                   # noqa: BLE001 — no account named: no block, never a failed page
+        return None
+    if line is None:
+        return None
+    rows = [{k: r.get(k) for k in ("id", "left", "right", "colour")} for r in line.get("shown") or ()
+            if isinstance(r, dict)]
+    kind = (trip.get("ended") or {}).get("kind")
+    return {"at_ms": int(item["at"]), "rows": rows, "cut": _cut(line), "end": ENDED.get(kind, CLOSED),
+            "end_ms": int(trip["closed_ms"])}
+
+
+def _utc(ms: int, dated: bool) -> str:
+    from datetime import datetime, timezone
+    d = datetime.fromtimestamp(ms / 1000, timezone.utc)
+    return (f"{d.day} {d.strftime('%b')} " if dated else "") + d.strftime("%H:%M") + " UTC"
+
+
+#: « ✓ NOTHING FLAGGED », ITS TICK DRAWN AS UNDER « PLACE ORDER » (`SCRIPT`'s `TICK`), written by the server here
+TICK_SVG = ('<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-4.9" '
+            'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+NOTHING = "Nothing flagged"
+
+
+def review_block(rv: "dict | None") -> str:
+    """THE BLOCK UNDER THE MARKED TRADE (the validated mock-ups of `98-pre-order-review-s3`): « At order » and the
+    press's time, the rows shown in their recorded words and colours, « Not shown » and under it the facts the
+    selection cut, their figure uncoloured; « ✓ Nothing flagged » only when the press showed it (a press whose fired
+    facts were all repeats or said earlier that day showed no row and no tick: none here either; review of f73c7d9a,
+    finding 2); then how it ended and when. The date beside each time only when the order's UTC day differs from the
+    exit's."""
+    if not rv:
+        return ""
+    from datetime import datetime, timezone
+    days = {datetime.fromtimestamp(ms / 1000, timezone.utc).date() for ms in (rv["at_ms"], rv["end_ms"])}
+    dated = len(days) > 1
+
+    def row(cls: str, left: str, right: str, fid: str = "") -> str:
+        at = f' data-id="{h(fid)}"' if fid else ""
+        return (f'<div class="rv-row {cls}" role="listitem"{at}><span class="rv-l">{left}</span>'
+                f'<span class="rv-r">{right}</span></div>')
+    body = "".join(row("rv-white", TICK_SVG + NOTHING, "", "NOTHING") if r.get("id") == "NOTHING" else
+                   row(f'rv-{h(str(r.get("colour") or "white"))}', h(r.get("left") or ""), h(r.get("right") or ""),
+                       str(r.get("id") or "")) for r in rv["rows"])
+    if rv["cut"]:
+        body += row("rv-white jt", "Not shown", "")
+        body += "".join(row("rv-white rec", h(c["left"]), h(c["right"]), c["id"]) for c in rv["cut"])
+    return (f'<div class="rv jrv" role="list">{row("rv-white jt", "At order", h(_utc(rv["at_ms"], dated)))}{body}'
+            f'{row("rv-white jt", h(rv["end"]), h(_utc(rv["end_ms"], dated)))}</div>')
+
+
+def history_tab(rows: list, *, chosen: "int | None" = None, review: "dict | None" = None) -> str:
     """HISTORY (UX-M1 t8c): the asset's closed trades, newest first — Closed, Side, Size, Entry, Exit, Net, R, Held; the
-    trade opened from the Journal first and marked, the others after it."""
+    trade opened from the Journal first and marked, the others after it; under the marked trade, on the computer's
+    row and the phone's card, its review at the press (`review`, `closed_review`'s; pre-order review S3.6, AD-84),
+    written here with History so nothing below it moves and its tick never blinks at a refresh."""
     if not rows:
         return ""
     rows = sorted(rows, key=lambda r: (r["key"] != chosen, -r["at_ms"]))
@@ -1350,6 +1522,7 @@ def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
                    for c in cols)
     cells = ""
     phone = rows_ = ""
+    block = review_block(review) if chosen is not None else ""
     for k, r in enumerate(rows):
         sel = " sel" if chosen is not None and r["key"] == chosen else ""
         vals = (r["day"], r["side"], r["size"], r["entry"], r["exit"], r["net"], r["r"], r["held"])
@@ -1358,7 +1531,8 @@ def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
         #: ON A PHONE (UX-M1 t8c): the trade chosen as a card, figure by figure; the others one line each
         if sel or chosen is None and k == 0:
             phone += (f'<div class="hcard{sel}">' + "".join(_hr(c, h(v), r["tone"] if c in ("Net", "R") else "")
-                                                             for c, v in zip(cols, vals)) + "</div>")
+                                                             for c, v in zip(cols, vals)) + "</div>"
+                      + (block if sel else ""))
         else:
             phone += (f'<div class="hrow"><span>{h(vals[0])} · {h(vals[1])}</span>'
                       f'<b class="{r["tone"]}">{h(vals[5])} · {h(vals[6])}</b></div>')
@@ -1367,7 +1541,7 @@ def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
         rows_ += crow((ui.asset_href(coin) + f"?closed={r['key']}") if coin else "#",
                       f'{h(ui.short(coin))} · {h(r["side"])} · {h(r["day"])}', fig,
                       f'{h(r["size"])} · {h(r["entry"])} → {h(r["exit"])}', f'Held {h(r["held"])}', tone=r["tone"],
-                      attrs=' aria-current="true"' if sel else "")
+                      attrs=' aria-current="true"' if sel else "") + (block if sel else "")
     return (f'<div class="ptab hist" style="--n:8">{head}{cells}</div><div class="ptabm">{phone}</div>'
             + compact(rows_))
 
@@ -1455,7 +1629,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
          order_mark=None, now_px=None, prev_day=None, series_url: "str | None" = None, common: bool = False,
-         on_trade: bool = False, signal: "dict | None" = None, context: str = "", panes_url: "str | None" = None) -> str:
+         on_trade: bool = False, signal: "dict | None" = None, context: str = "", panes_url: "str | None" = None,
+         review: "dict | None" = None) -> str:
     """THE ASSET'S PAGE: the Market data column on the left (framing 88, lot 2; `market_data`), the centre — header,
     chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the capture, the
     bases and the facts hold. `asked`: what became of the idea the address names when it is not live. `series_url`:
@@ -1509,7 +1684,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     born_tf = f' data-idea-tf="{unit}"' if unit else ""
     from openinterests.app.market_page import chart_html
     rows = list(orders)
-    orders, position, hist = orders_tab(state, rows), position_tab(state), history_tab(list(history), chosen=trade)
+    orders, position, hist = orders_tab(state, rows), position_tab(state), history_tab(list(history), chosen=trade,
+                                                                                         review=review)
     #: OPENED FROM THE JOURNAL, ITS HISTORY FIRST (independent review, objection 3): the trade chosen, marked
     active = opened_tab(trade, hist, position, rows)
     below = tabs({"Orders": orders, "Positions": position, "History": hist}, active=active,
@@ -2832,7 +3008,30 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .rv-r{flex:none;max-width:60%;text-align:right;color:var(--oi-text)}
 .tb.prep .rv-red .rv-r{color:var(--oi-down)}.tb.prep .rv-amber .rv-r{color:var(--oi-amber)}
 .tb.prep .rv-row[data-id="NOTHING"] .rv-l{display:inline-flex;align-items:center;gap:6px}
+/* S3.6 (mock-ups 98, round 4): G1's and PROFILE's proof opens the Trade journal on its trades, a dotted underline in the
+   proof's own colour its only mark */
+.tb.prep .rv-r a{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:1px}
 @media (max-width:899px){.tb.prep .rv-row{min-height:40px;padding:4px 0}.tb.prep .rv-row+.rv-row{border-top-color:var(--oi-raise)}}
+/* THE REVIEW AT THE PRESS UNDER A CLOSED TRADE (pre-order review S3.6, AD-84; mock-ups 98-pre-order-review-s3): the same
+   rows, on the marked trade's own selection (the computer's row background, the phone card's green edge and tint), no
+   hairline between them; « At order », « Not shown » and how it ended in the trade row's second-line colour, the facts
+   not shown with their figure uncoloured */
+.jrv{font-variant-numeric:tabular-nums;color:var(--oi-text)}
+.jrv,.jrv *{font-weight:400}
+.jrv .rv-row{display:flex;align-items:center;gap:10px;min-height:30px;padding:4px 0;font-size:var(--oi-fs-sm);line-height:1.35}
+.jrv .rv-l{flex:1;min-width:0}
+.jrv .rv-r{flex:none;max-width:60%;text-align:right;color:var(--oi-text)}
+.jrv .rv-red .rv-r{color:var(--oi-down)}.jrv .rv-amber .rv-r{color:var(--oi-amber)}
+.jrv .rv-row[data-id="NOTHING"] .rv-l{display:inline-flex;align-items:center;gap:6px}
+.jrv .jt .rv-l,.jrv .jt .rv-r,.jrv .rec .rv-r{color:var(--oi-sub)}
+[aria-current]+.jrv{background:var(--oi-raise);border-bottom:1px solid var(--oi-line)}
+[aria-current]:has(+ .jrv){border-bottom-color:transparent}
+[aria-current]+.jrv .jt:first-child{padding-top:0}
+[aria-current]+.jrv .rv-row:last-child{padding-bottom:10px}
+.ptabm .jrv{margin:-11px 0 0;padding:2px 0 8px 12px;border-left:2px solid var(--oi-up);border-radius:0 0 4px 4px;
+ background:rgba(74,222,128,.05);border-bottom:1px solid var(--oi-chip)}
+.ptabm .hcard.sel:has(+ .jrv){border-bottom-color:transparent;border-radius:4px 4px 0 0}
+.ptabm .jrv .rv-row{min-height:36px}
 .tb.prep .hr b.rkrow{display:inline-flex;align-items:center;gap:10px}
 .tb .hr b.hwb{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px;min-width:0}
 .tb .hr b.hwb em.hat{font-style:normal;font-weight:500;font-variant-numeric:tabular-nums;color:var(--oi-up)}
