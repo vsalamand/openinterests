@@ -279,6 +279,24 @@ FIXTURES = {
     ("G2", "swing"): (ticket(), world(moves=moving(w24h=("2.0", "13.0", "1.0")), oi=oi(w24h=("-3.0", "-6400000")),
                                       flow=flowing({"24h": "2.5"})), None),
 }
+WEEK = 7 * 86_400_000
+
+
+def profile_record(coin="ETH", *, n=20, others=20, r_in="-1", r_out="0.5", r_trades=None, dollars="-259.38",
+                   within_from=0) -> dict:
+    """AN ACCOUNT'S RECORD WITH ONE WHAT COSTS PROFILE on `coin` (any side: the mirror's order matches it too): its `n`
+    trades at `r_in` R, the account's `others` at `r_out`; alternately before and within the last 8 weeks."""
+    trades = [{"k": f"p{i}", "r": r_in, "closed_ms": CLOSE - (10 * WEEK if i % 2 else WEEK), "stop": "stop known"}
+              for i in range(n)]
+    trades += [{"k": f"o{i}", "r": r_out, "closed_ms": CLOSE - (10 * WEEK if i % 2 else WEEK), "stop": "stop known"}
+               for i in range(others)]
+    p = {"key": [["market", coin]], "name": coin, "n": n, "dollars": dollars, "r": str(D(r_in) * n),
+         "r_trades": n if r_trades is None else r_trades, "trades": [f"p{i}" for i in range(n)]}
+    return {"trades": trades, "profiles": {"costs": [p], "pays": []}}
+
+
+FIXTURES[("PROFILE", "intraday")] = (ticket(target=ID_TARGET), world(), account(record=profile_record(), now_ms=CLOSE))
+FIXTURES[("PROFILE", "swing")] = (ticket(), world(), account(record=profile_record(), now_ms=CLOSE))
 #: THE ORDER'S OWN FACTS, the stop's liquidation read per side (`margin.liquidation` is not symmetric)
 LIQ = {("G11", "intraday"): (ID_TARGET, "0.6", "0.0000125"), ("G11", "swing"): (None, "0.6", "0.0000125"),
        ("UR-2", "intraday"): (ID_TARGET, "1", "0.0001"), ("UR-2", "swing"): (None, "1", "0.00003")}
@@ -352,11 +370,22 @@ def test_at3_the_words_are_the_catalogue_s_filled_with_the_order_s_figures():
     assert CAT.words(CAT.row("UR-3", "intraday"), "long", run(*fixture("UR-3", "intraday", "long"))["UR-3"]["figures"]) \
         == ("Adding to a loser", "−$61 on 5 adds")
     t2 = run(*fixture("T2", "swing", "long")[:2])["T2"]
+    #: v0003 (PRD 4.5): the average named by its days, the proof the price alone
     assert CAT.words(CAT.row("T2", "swing"), "long", t2["figures"], left_kind=t2["left_kind"]) == (
-        "Average before target", "$671.00, 32% along")
+        "50-day average before target", "$671.00")
+    assert cm.load("v0002").words(cm.load("v0002").row("T2", "swing"), "long", t2["figures"],
+                                  left_kind=t2["left_kind"]) == ("Average before target", "$671.00, 32% along")
     t2 = run(*fixture("T2", "intraday", "long")[:2])["T2"]
     assert CAT.words(CAT.row("T2", "intraday"), "long", t2["figures"], left_kind=t2["left_kind"]) == (
-        "High before target", "$664.50, 42% along")
+        "High before target", "$664.50")
+    #: PROFILE: the profile's name, its proof in R when every trade of it has *stop known*, else What costs' dollars
+    o, m, acc = fixture("PROFILE", "swing", "long")
+    p = run(o, m, acc)["PROFILE"]
+    assert CAT.words(CAT.row("PROFILE", "swing"), "long", p["figures"], right_kind=p["right_kind"]) == (
+        "ETH", "−20.0R on 20 trades")
+    p = run(o, m, dict(acc, record=profile_record(r_trades=19)))["PROFILE"]
+    assert CAT.words(CAT.row("PROFILE", "swing"), "long", p["figures"], right_kind=p["right_kind"]) == (
+        "ETH", "−$259.38 on 20 trades")
 
 
 def test_a_rule_without_a_past_fires_with_its_left_words_and_no_proof():
@@ -378,8 +407,8 @@ def test_the_history_not_read_still_fires_ur1_without_its_proof_and_names_histor
 def test_at5_g1_on_a_swing_profile_says_the_target_in_a_day_s_move():
     t = str(E + D("0.6") * D("8.6"))
     f = run(ticket(target=t))["G1"]
-    assert f["fired"] and CAT.words(CAT.row("G1", "swing"), "long", f["figures"]) == ("Too short for you",
-                                                                                     "0.6× a day's move")
+    assert f["fired"] and CAT.words(CAT.row("G1", "swing"), "long", f["figures"], right_kind=f["right_kind"]) == (
+        "Target too close", "0.6× a day's move")
     assert hz.read(t, E, "8.6", hz.INTRADAY) == (hz.INTRADAY, hz.TARGET_NEAR)
     f = run(ticket(target=t, style=hz.INTRADAY))["G1"]
     assert not f["applicable"] and not f["fired"]
@@ -579,7 +608,7 @@ def _synthetic(fid, family, order, colour="amber") -> dict:
 
 def _fired(fid) -> dict:
     return {"id": fid, "horizon": "swing", "applicable": True, "read": True, "fired": True, "colour": "amber",
-            "figures": {}, "values": {}, "unit": "", "levels": [], "unread": [], "left_kind": None}
+            "figures": {}, "values": {}, "unit": "", "levels": [], "unread": [], "left_kind": None, "right_kind": None}
 
 
 def test_combined_over_simple_and_a_repeat_dropped_with_their_steps():
@@ -760,7 +789,7 @@ def test_t2_swing_reads_the_week_s_structure_never_the_day_s_pivots():
                                           _pivot("high", "675.2", 16, CLOSE - 40 * H)]})
     f = run(o, week)["T2"]
     assert f["fired"] and CAT.words(CAT.row("T2", "swing"), "long", f["figures"], left_kind=f["left_kind"]) == (
-        "High before target", "$675.20, 47% along")
+        "High before target", "$675.20")
     #: AN AVERAGE IN D3'S ZONE (1 ATR 4h = 4 from the entry) IS NOT T2'S
     near = world(averages=[{"name": "VWAP 7D", "price": "665"}])
     assert not run(o, near)["T2"]["fired"]

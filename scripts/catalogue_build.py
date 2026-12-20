@@ -5,8 +5,10 @@ long and short, are kept as the table writes them (`text`), and the figures of i
 (`left`, `right`, `example`) so that the review fills them with computed figures; the builder fails when a slot does not
 give back the table's words exactly. `tests/test_preorder_catalogue.py` holds the JSON equal to the table.
 
-Each version is the rows of the slices it serves (`VERSIONS`): `v0001` S1's, `v0002` S1's and S2's (design 2.1.0, §9);
-a version once packaged is built again equal from the same table (the record names it).
+Each version is the rows of the slices it serves (`VERSIONS`): `v0001` S1's, `v0002` S1's and S2's (design 2.1.0, §9),
+`v0003` S3's words (design 2.3.0, AD-80, AD-82; PRD 4.5): G1 « Target too close » with its two proofs, T2 naming its
+average without « % along », and PROFILE. A version once packaged is built again equal from the same table, the table
+at its own commit (`SOURCES`; the record names the version).
 
 Usage: python3 scripts/catalogue_build.py [--catalogue <CATALOGUE.md>] [--version vNNNN] [--check]"""
 from __future__ import annotations
@@ -31,10 +33,16 @@ S1 = ("I1", "I2", "I3", "I7", "G12", "T1", "T2", "T5", "NO-TARGET", "D7", "G10",
 #: (Markets keeps no per-candle taker volume)
 S2 = ("D1", "D4", "D8", "D9", "G3", "G4", "D2", "D6", "G2")
 STATUS = ("NOT-READ", "CHECKING", "NOTHING")
+#: THE FACTS OF S3 (design 2.3.0, AD-80): PROFILE, the costliest matched profile of What costs
+S3 = ("PROFILE",)
 #: EACH PACKAGED VERSION, THE FACTS IT SERVES
-VERSIONS = {"v0001": S1, "v0002": S1 + S2}
+VERSIONS = {"v0001": S1, "v0002": S1 + S2, "v0003": S1 + S2 + S3}
+#: THE TABLE EACH VERSION IS BUILT FROM: its commit in `openinterests-reviews` (a version is never built from a later
+#: table: the words a record names stay its own)
+SOURCES = {"v0001": "88eba377445c0e201f25eb60cb9818bb8561e84d", "v0002": "88eba377445c0e201f25eb60cb9818bb8561e84d",
+           "v0003": "65be3bd9f9a0e1f709b3419aeee3290434b7074d"}
 #: THE VERSION THE REVIEW SERVES (`preorder.catalogue.PACKAGED`)
-VERSION = "v0002"
+VERSION = "v0003"
 #: THE FAMILIES' FIXED ORDER ON SCREEN (PRD « The selection », step 6; PO-REQ-08)
 FAMILIES = ("Stop", "Target", "Flow", "Positioning", "Volatility", "Trend", "Levels", "Liquidations", "Session",
             "Your day", "Your habits", "Rules", "Profile")
@@ -84,8 +92,18 @@ RIGHT = {
     "G2": rf"(?P<usd>{_SIGNED_USD}) (?:this hour|in 24h)",
 }
 LEFT = {"Y1": r"(?P<nth>\d+(?:st|nd|rd|th)) order today"}
-#: G1'S PROOF IN S1 IS ITS MARKET FIGURE (PO-REQ-83): the table's « S1: … » part of its right words
+#: THE PROOF IN R OVER A SET OF HIS TRADES (S3: G1's, PROFILE's; PRD 4.5): « −4.5R on 8 trades »
+_R_ON = r"(?P<r>[+−]?\d+(?:\.\d+)?)R on (?P<n>\d+) trades"
+#: FROM v0003 (PRD 4.5, the table's « Words changed, 2026-12-18 »): T2's proof is the obstacle's price alone, its swing
+#: title names the average (« 200-day average before target »); PROFILE's title is the profile's name, its proof What
+#: costs' dollars
+RIGHT_3 = {"T2": rf"(?P<price>{_PX})", "PROFILE": rf"(?P<usd>{_USD}) on (?P<n>\d+) trades"}
+LEFT_3 = {"PROFILE": r"(?P<name>.+)"}
+T2_AVERAGE_3 = r"(?P<days>\d+)-day average before target"
+#: G1'S PROOF IN S1 IS ITS MARKET FIGURE (PO-REQ-83): the table's « S1: … » part of its right words; FROM S3 its R over
+#: the set, the « from S3: … » part (v0003)
 G1_S1 = re.compile(r"S1: (?P<s1>[^;]+);")
+G1_S3 = re.compile(r"from S3: (?P<s3>[^(]+?)\s*(?:\(|$)")
 
 
 class CatalogueError(ValueError):
@@ -167,6 +185,18 @@ def _right_words(r: dict, side: str) -> str:
     return words
 
 
+def _g1_r_words(r: dict, side: str) -> str:
+    """G1's proof from S3, the table's « from S3: … » part (v0003)."""
+    m = G1_S3.search(r[f"{side}_right"])
+    if m is None:
+        raise CatalogueError("G1's right words hold no « from S3: … » part")
+    return m.group("s3").strip()
+
+
+def _third(version: str) -> bool:
+    return int(version[1:]) >= 3
+
+
 def build(text: str, *, source_commit: "str | None" = None, version: str = VERSION) -> dict:
     """THE PACKAGED VERSION `version` from the table's text: the rows of its facts (`VERSIONS`) and the status rows, each
     with its words."""
@@ -178,6 +208,8 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
     missing = [i for i in served if i not in known]
     if missing:
         raise CatalogueError(f"ids of {version} missing from the table: {missing}")
+    third = _third(version)
+    right_of, left_of = (dict(RIGHT, **RIGHT_3), dict(LEFT, **LEFT_3)) if third else (RIGHT, LEFT)
     rows = []
     for r in found:
         if r["id"] not in served:
@@ -192,22 +224,36 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
         if r["id"] == "I2":
             #: I2'S TWO BANDS (the table's trigger): red within 0.25 ATR 1h of its pool, amber beyond
             row["bands"] = ["red", "amber"]
+        left_pattern = T2_AVERAGE_3 if third and r["id"] == "T2" and r["horizon"] == "swing" else left_of.get(r["id"])
         for side in ("long", "short"):
             left_words, right_words = r[f"{side}_left"], _right_words(r, side)
-            lt, lx = slotted(left_words, LEFT.get(r["id"]))
-            rt, rx = slotted(right_words, RIGHT.get(r["id"]))
+            lt, lx = slotted(left_words, left_pattern)
+            rt, rx = slotted(right_words, right_of.get(r["id"]))
             row["left"][side], row["right"][side] = lt, rt
             row["example"][side] = {**lx, **rx}
             row["text"][side] = {"left": left_words, "right": right_words}
+            if third and r["id"] == "G1":
+                #: G1'S TWO PROOFS (PO-REQ-83): the market figure while his set is empty, then his R over it
+                r_words = _g1_r_words(r, side)
+                r_t, r_x = slotted(r_words, _R_ON)
+                row.setdefault("right_by", {"market": {}, "r": {}})
+                row["right_by"]["market"][side], row["right_by"]["r"][side] = rt, r_t
+                row.setdefault("example_by", {"r": {}})["r"][side] = r_x
+                row.setdefault("text_by", {"r": {}})["r"][side] = r_words
         rows.append(row)
     #: T2'S LEFT WORDS BY ITS OBSTACLE (the table's T2 trigger): « High/Low before target » for a level (T1's words),
-    #: « Busy prices » for a volume node (T2 intraday's), « Average » for an average (T2 swing's)
+    #: « Busy prices » for a volume node (T2 intraday's), « Average » for an average (T2 swing's; from v0003 the
+    #: average's own name, « 200-day average before target »)
     by = {(x["id"], h): x for x in rows for h in x["horizons"]}
     for x in rows:
         if x["id"] == "T2":
             h = x["horizons"][0]
             x["left_by"] = {"level": dict(by[("T1", h)]["left"]), "node": dict(by[("T2", "intraday")]["left"]),
                             "average": dict(by[("T2", "swing")]["left"])}
+        if x["id"] == "PROFILE":
+            #: PROFILE'S PROOF IN R (AD-80, PO-REQ-45): G1's words for his R over a set, only when the profile's n is
+            #: What costs' count; else the table's dollars
+            x["right_by"] = {"usd": dict(x["right"]), "r": dict(by[("G1", "swing")]["right_by"]["r"])}
     return {"version": version, "source": {"file": str(SOURCE), "commit": source_commit},
             "families": list(FAMILIES), "combined": COMBINED, "repeats": REPEATS, "levels": LEVELS,
             "max_chars": 40, "rows": rows}
@@ -221,13 +267,30 @@ def _commit(path: Path) -> "str | None":
         return None
 
 
+def source_text(version: str, reviews: Path = REVIEWS) -> "str | None":
+    """THE TABLE `version` IS BUILT FROM, at its commit (`SOURCES`) in the reviews clone; None when the clone or that
+    commit is not here."""
+    try:
+        return subprocess.run(["git", "-C", str(reviews), "show", f"{SOURCES[version]}:{SOURCE.as_posix()}"],
+                              capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--catalogue", type=Path, default=REVIEWS / SOURCE)
+    p.add_argument("--catalogue", type=Path, default=None, help="a table to build from (default: the version's commit)")
     p.add_argument("--version", default=VERSION, choices=sorted(VERSIONS))
     p.add_argument("--check", action="store_true", help="fail when the packaged version differs from the table")
     a = p.parse_args(argv)
-    doc = build(a.catalogue.read_text(encoding="utf-8"), source_commit=_commit(a.catalogue), version=a.version)
+    if a.catalogue is None:
+        text, commit = source_text(a.version), SOURCES[a.version]
+        if text is None:
+            print(f"the table at {commit} is not in {REVIEWS}", file=sys.stderr)
+            return 2
+    else:
+        text, commit = a.catalogue.read_text(encoding="utf-8"), _commit(a.catalogue)
+    doc = build(text, source_commit=commit, version=a.version)
     out = OUT / f"{a.version}.json"
     text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
     if a.check:

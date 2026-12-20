@@ -113,9 +113,9 @@ def test_a_shown_fact_that_does_not_cost_is_a_proposal_never_an_act():
 
 def test_a_new_packaged_version_starts_a_new_base_nothing_carried():
     doc, _p = V.next_version(packaged(), None, {"I1@swing": effect("-0.6")}, now_ms=NOW)
-    newer = dict(packaged(), version="v0003")
+    newer = dict(packaged(), version="v0099")
     got, _p = V.next_version(newer, doc, {"I1@swing": effect("-0.6", n1=5)}, now_ms=NOW + DAY)
-    assert got["version"] == "v0003.0001" and stop_row(got, "I1", "swing")["colour"] == "amber"
+    assert got["version"] == "v0099.0001" and stop_row(got, "I1", "swing")["colour"] == "amber"
 
 
 def points(cost_below, n=100, split_ms=NOW - 9 * 7 * DAY):
@@ -199,12 +199,12 @@ def test_a_person_s_version_only_moves_weights_a_damaged_one_serves_the_packaged
     assert cat.row("I1", "swing")["left"] == cm.load().row("I1", "swing")["left"] and cat.row("D7", "swing")
     assert cat.row("I2", "swing")["colour"] == "red" and cat.doc["thresholds"] == {}
     current = tmp_path / "catalogue" / "current.json"
-    for damaged in ("", "{", "[]", json.dumps({"version": 3}), json.dumps({"version": "v0002.0009", "base": "v0002",
+    for damaged in ("", "{", "[]", json.dumps({"version": 3}), json.dumps({"version": "v0003.0009", "base": "v0003",
                                                                             "rows": 7, "ranks": "x"})):
         current.write_text(damaged)
         os.utime(current, ns=(len(damaged) + 10, len(damaged) + 10))
         got = cm.load(person_dir=tmp_path)
-        assert got.version in ("v0002", "v0002.0009") and got.row("I1", "swing") is not None
+        assert got.version in ("v0003", "v0003.0009") and got.row("I1", "swing") is not None
     assert cm.load("v0002.0042", person_dir=tmp_path).version == "v0002"         # a record's version gone: its base
 
 
