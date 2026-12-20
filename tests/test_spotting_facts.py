@@ -96,6 +96,31 @@ def test_a_reading_unread_is_left_out():
     assert market_data.alert_readings({}, "1h") == []
 
 
+def test_s5_the_readings_window_is_the_style_s_the_spot_agreement_s_stays_the_hour():
+    """PO-OQ-3 (framing 99-pre-order-review-s5, Vincent 2026-12-20): an alert's readings on the account's style's window,
+    `horizon.WINDOWS[style]["move"]`: 24 hours on Swing and while not set, the closed hour on Intraday; a funding flip's
+    24 hours whatever the style. Spot agreement keeps the event's own window (decision 7)."""
+    from openinterests.market import horizon
+    for style, want in ((None, "24h"), ("swing", "24h"), ("intraday", "1h"), ("scalp", "24h")):
+        assert sf.readings_window("reclaim", style) == want
+        assert sf.readings_window("funding_flip", style) == "24h"
+    assert sf.readings_window("reclaim", "swing") == horizon.WINDOWS["swing"]["move"]
+    assert sf.reading_windows("break_hold") == ["1h", "24h"] and sf.reading_windows("funding_flip") == ["24h"]
+    assert sf.window("reclaim") == "1h"
+    row = {"volume_x": {"1h": D("1.0"), "24h": D("3")}}
+    assert sf.readings(row, "reclaim") == [] and sf.readings(row, "reclaim", "24h") == ["Heavy volume"]
+
+
+def test_s5_the_account_s_style_is_read_from_its_folder(tmp_path):
+    from openinterests.spotting import limits as lm
+    assert lm.style(tmp_path) is None                                            # no profile: Swing by default
+    for written, read in (("intraday", "intraday"), ("swing", "swing"), ("Intraday", None), (3, None)):
+        (tmp_path / "profile.json").write_text(json.dumps({"style": written}))
+        assert lm.style(tmp_path) == read
+    (tmp_path / "profile.json").write_text("{")
+    assert lm.style(tmp_path) is None
+
+
 def test_the_event_window_s_spot_flow():
     s = sf.spot(_got(), "reclaim")
     assert s["volume_usd"] == "2000000" and D(s["share"]) == 3 and s["venues"] == "Binance spot + Coinbase"

@@ -119,6 +119,8 @@ ALLOCATED_PATH, RISK_PATH = "/api/profile/allocated", "/api/profile/risk"
 DRAWDOWN_PATH = "/api/profile/drawdown"
 #: THE TWO DAY LIMITS (epic-spotting-notifications, S3): the daily loss limit and trades per day, each change appended
 LIMITS_PATH = "/api/profile/limits"
+#: THE PROFILE'S STYLE (epic-pre-order-review S5, PO-REQ-82): Swing or Intraday, from Portfolio › Risk's « Style » sheet
+STYLE_PATH = "/api/profile/style"
 NOTIFICATIONS_PATH = "/api/profile/notifications"
 #: MARKETS' COLUMNS, kept on the server (manual trade process mandate, revision 6, §0quinquies.5)
 COLUMNS_PATH = "/api/markets/columns"
@@ -284,8 +286,8 @@ def _routes() -> dict:
            #: SIGNED TRADING (trading plan, lot L1): the account's agent its own; a prepared action the signer's, whose
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
            AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
-    post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, LIMITS_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH,
-                             SCOPE_PATH, WATCHLIST_PATH, USAGE_PATH, HISTORY_NAME_PATH, HISTORY_DOT_PATH),
+    post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, LIMITS_PATH, STYLE_PATH, NOTIFICATIONS_PATH,
+                             COLUMNS_PATH, SCOPE_PATH, WATCHLIST_PATH, USAGE_PATH, HISTORY_NAME_PATH, HISTORY_DOT_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
@@ -4826,6 +4828,19 @@ class Desk:
             return _not_saved()
         return 200, {"ok": True, **doc}
 
+    def set_style(self, value) -> tuple:
+        """PORTFOLIO › RISK, THE STYLE (epic-pre-order-review S5, PO-REQ-82): « swing » or « intraday », written to
+        `profile.json`; the next review reads it (`preorder.account`, `horizon.read`, G1). No order, size or limit
+        reads it."""
+        from openinterests.account import profile
+        try:
+            doc = profile.write_style(self.service._momentum, value, at_ms=int(self.clock() * 1000))
+        except ValueError:
+            return 400, {"ok": False, "say": "Swing or Intraday"}
+        except OSError:
+            return _not_saved()
+        return 200, {"ok": True, profile.STYLE: doc[profile.STYLE]}
+
     def set_limit(self, which, value) -> tuple:
         """PORTFOLIO › RISK, A DAY LIMIT (epic-spotting-notifications, S3): the daily loss limit (% of the trading
         capital) or trades per day, set or turned off (`value` empty), appended dated to `profile.json`; a lower one
@@ -5455,6 +5470,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_drawdown(body.get("value")))
             if url.path == LIMITS_PATH:
                 return self._send(*desk.set_limit(body.get("which"), body.get("value")))
+            if url.path == STYLE_PATH:
+                return self._send(*desk.set_style(body.get("value")))
             if url.path == NOTIFICATIONS_PATH:
                 return self._send(*desk.set_notifications(body))
             if url.path == COLUMNS_PATH:

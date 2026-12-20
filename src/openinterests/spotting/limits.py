@@ -155,6 +155,15 @@ def profile_doc(account_dir) -> dict:
     return doc if isinstance(doc, dict) else {}
 
 
+def style(account_dir) -> "str | None":
+    """THE PROFILE'S STYLE OF AN ACCOUNT, from its folder (epic-pre-order-review S5, PO-REQ-82): « swing », « intraday »,
+    or None while not set or not one of them (Swing then, `horizon.DEFAULT_STYLE`). Its alerts' readings are read on
+    its window (`spotting.facts.readings_window`). The key Portfolio › Risk writes (`account.profile.write_style`)."""
+    from openinterests.market import horizon
+    got = profile_doc(account_dir).get("style")
+    return got if got in horizon.STYLES else None
+
+
 def history(doc: dict) -> list:
     got = (doc.get("spotting") or {}) if isinstance(doc.get("spotting"), dict) else {}
     return list(got.get("limits") or [])

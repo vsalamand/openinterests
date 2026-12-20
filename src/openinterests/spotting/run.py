@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from openinterests.spotting import counters as ct
 from openinterests.spotting import detect as dt
 from openinterests.spotting import facts as sf
+from openinterests.spotting import limits as lm
 from openinterests.spotting import quiet as qt
 from openinterests.spotting import send as sd
 from openinterests.spotting import store
@@ -89,6 +90,10 @@ def _enrich(root, events: list, x: Inputs, *, now_ms: int) -> dict:
         spot = sf.spot(got[0], e["kind"]) if got else None
         e["spot"] = None if spot is None else dict(spot, agrees=dt.agrees(e, spot))
         e["readings"] = [{"words": w, "tone": "hot"} for w in (sf.readings(got[1], e["kind"]) if got else [])]
+        #: S5 (PO-OQ-3): THE READINGS ON EVERY WINDOW A STYLE READS THEM ON, each account's alert taking its own
+        #: (`sf.readings_window`); none while the row is unread
+        e["readings_by"] = ({w: [{"words": x, "tone": "hot"} for x in sf.readings(got[1], e["kind"], w)]
+                             for w in sf.reading_windows(e["kind"])} if got else {})
         oi = (got[1] or {}).get("oi") if got else None
         e["oi_usd"] = None if oi is None else str(oi)
     if kept:
@@ -213,6 +218,17 @@ def _review(root, x: Inputs, events: list, line: dict) -> None:
     line["review_s"] = round((x.now() - t0) / 1000, 1)
 
 
+def _readings_of(e: dict, style: "str | None") -> dict:
+    """THE READINGS AN ACCOUNT'S ALERT CARRIES (S5, PO-OQ-3): those of its style's window (`sf.readings_window`: 24 hours
+    on Swing, the closed hour on Intraday), with that window when it is not the event's own hour, so that the text
+    leads them with it (« 24h: »). An event written before S5 has its hour's only: those, as served."""
+    w = sf.readings_window(e["kind"], style)
+    got = (e.get("readings_by") or {}).get(w)
+    if got is None:
+        return {"readings": [r["words"] for r in e.get("readings") or []], "window": None}
+    return {"readings": [r["words"] for r in got], "window": None if w == sf.window(e["kind"]) else w}
+
+
 def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) -> None:
     """Each account its own watchlist's lines, by close, to the chat its resolver gives; an account without one is
     sent nothing (S1: the operator alone has one)."""
@@ -227,9 +243,9 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
             continue
         mine = set(x.watchlist(address))
         folder = x.account_dir(address)
+        style = lm.style(folder) if folder is not None else None
         for c in sorted(by_close):
-            lines = [{"event": e, "readings": [r["words"] for r in e.get("readings") or []],
-                      "agrees": bool((e.get("spot") or {}).get("agrees"))}
+            lines = [dict(_readings_of(e, style), event=e, agrees=bool((e.get("spot") or {}).get("agrees")))
                      for e in by_close[c] if e["coin"] in mine]
             if not lines:
                 continue

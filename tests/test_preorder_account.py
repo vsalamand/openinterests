@@ -112,6 +112,11 @@ def test_inputs_reads_the_kept_files_and_the_page_s_reads(tmp_path, monkeypatch)
     #: NOTHING GIVEN BY THE PAGE: the kept fills alone, read two minutes ago; no position given, not read
     acc = pa.inputs(tmp_path, "mainnet", "xyz:META", {}, NOW)
     assert acc["entries_today"] == 1 and acc["inputs"]["Positions"] == {"state": "not_read"}
+    #: THE PROFILE'S STYLE (S5, PO-REQ-82), from the account's own folder: None while not set, never a value it is not
+    assert acc["style"] is None
+    for written, read in (("intraday", "intraday"), ("swing", "swing"), ("scalp", None)):
+        (folder / "profile.json").write_text(json.dumps({"style": written}))
+        assert pa.inputs(tmp_path, "mainnet", "xyz:META", {}, NOW)["style"] == read
 
 
 def test_fills_the_page_gave_from_an_opening_do_not_make_stale_kept_fills_read():
