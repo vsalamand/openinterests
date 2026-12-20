@@ -1,8 +1,9 @@
 """THE REVIEW'S CATALOGUE BY ID AND VERSION (technical design 2.0.0, AD-62, AD-68; contract `catalogue`): the rows of the
 validated `CATALOGUE.md` a version serves, each with its family, horizons, colour, words long and short and its place in
-the table. S1 served the packaged `v0001.json`, S2 serves `v0002.json` (S1's rows unchanged and S2's flows and
-positioning; both built by `scripts/catalogue_build.py`, `v0001` kept so that a record naming it is read again); from S3
-the night writes the person's versions and `current.json`, read first when present.
+the table. S1 served the packaged `v0001.json`, S2 `v0002.json` (S1's rows unchanged and S2's flows and positioning),
+S3 serves `v0003.json` (PRD 4.5's words: G1 « Target too close » and its R proof, T2 naming its average, PROFILE); all
+built by `scripts/catalogue_build.py`, each kept so that a record naming it is read again; from S3 the night writes the
+person's versions and `current.json`, read first when present.
 
 Every row's words are the table's (PO-REQ-51, PO-INV-4): `words` fills a row's slots with computed figures and adds
 nothing. Pure but for reading the version's file."""
@@ -14,7 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "catalogue"
-PACKAGED = "v0002"
+PACKAGED = "v0003"
 #: THE STATUS ROWS' IDS (contract `catalogue.status`)
 CHECKING, NOTHING, NOT_READ, NO_TARGET = "CHECKING", "NOTHING", "NOT-READ", "NO-TARGET"
 SHOWN = ("red", "amber")
@@ -58,18 +59,21 @@ class Catalogue:
         count."""
         return self.levels[kind].format(n=n)
 
-    def words(self, row: dict, side: str, figures: "dict | None" = None, *, left_kind: "str | None" = None) -> tuple:
+    def words(self, row: dict, side: str, figures: "dict | None" = None, *, left_kind: "str | None" = None,
+              right_kind: "str | None" = None) -> tuple:
         """`(left, right)` of `row` on `side` (« long », « short »), its slots filled with `figures`; a right whose slots
         are not all given is empty (a rule without a past, PO-REQ-29). `left_kind`: T2's obstacle (`level`, `node`,
-        `average`)."""
+        `average`); `right_kind`: which of a row's proofs (v0003: G1's `market` or `r`, PROFILE's `usd` or `r`), the
+        row's own when the version has none of that kind."""
         figures = figures or {}
         left = row["left"][side] if left_kind is None else row["left_by"][left_kind][side]
         try:
             left = left.format(**figures)
         except KeyError:
             left = ""
+        rights = (row.get("right_by") or {}).get(right_kind) if right_kind is not None else None
         try:
-            right = row["right"][side].format(**figures)
+            right = (rights or row["right"])[side].format(**figures)
         except KeyError:
             right = ""
         return left, right

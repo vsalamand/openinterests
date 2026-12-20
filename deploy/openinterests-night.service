@@ -1,0 +1,23 @@
+[Unit]
+# THE NIGHT, ONE RUN (epic-pre-order-review, technical design 2.3.0, AD-81, AD-83): per account a complete history
+# insights pass and the review sessions' outcomes; per person (deploy/person.json) the replays of the originals still
+# running, the outcomes register, the effects, the candidates, the next catalogue version, the week's and the month's
+# files. Hyperliquid read as the background reader « night », within the background readers' one ceiling. Places no
+# order, signs nothing, holds no key, never deletes.
+Description=OpenInterests - the pre-order review's night, once a day
+OnFailure=openinterests-alert@%n.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# THE CIRCUIT'S NETWORK, declared once per deployment, without a default (Mainnet readiness plan, M1).
+Environment=OI_NETWORK=testnet
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/night.py
+# ONE RUN WITHIN THE HOUR: the background's ceiling paces its reads, a slow night never meets the next
+TimeoutStartSec=3600
+SuccessExitStatus=143 SIGTERM
+Nice=10
+MemoryMax=600M

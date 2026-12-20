@@ -45,7 +45,11 @@ def write(person_dir, doc: dict) -> None:
     from pathlib import Path
     folder = Path(person_dir) / "catalogue"
     folder.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=1) + "\n"
+    #: A VERSION'S FILE IS NEVER REPLACED (records name it): its name taken already — a base served again after a
+    #: rollback, a `current.json` unread one night —, the next free number of its base (adversarial review of b1193d08)
+    while (folder / f"{doc['version']}.json").exists():
+        doc["version"] = name(str(doc["version"]).rsplit(".", 1)[0], number(doc["version"]) + 1)
+    text =json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=1) + "\n"
     for target in (folder / f"{doc['version']}.json", folder / "current.json"):
         part = target.with_name(f".{target.name}.{os.getpid()}")
         part.write_text(text, encoding="utf-8")
@@ -191,11 +195,39 @@ def _proposals(doc: dict, effects: dict) -> list:
     return out
 
 
+#: A CANDIDATE'S STATES A VERSION CHANGES FOR (PO-REQ-97): promoted, or the shown fact's combined reading
+#: (`coach.candidates`); one tried or passed is kept in the version, never a version of its own
+CANDIDATE_MOVES = ("promoted", "combined")
+
+
+def _candidate_moves(learned: dict, candidates) -> list:
+    #: NO CANDIDATES GIVEN (the night's mining skipped or failed): none moved, the version's kept as they were — never
+    #: « no longer tried » (review of 4d572ce1)
+    if candidates is None:
+        return []
+    old ={c["id"]: c.get("state") for c in ((learned.get("candidates") or {}).get("candidates") or ())}
+    out = []
+    for c in (candidates or {}).get("candidates") or ():
+        before = old.get(c["id"])
+        if (c["state"] in CANDIDATE_MOVES or before in CANDIDATE_MOVES) and c["state"] != before:
+            out.append({"kind": "candidate", "id": c["id"], "before": before, "after": c["state"], "kept": c["kept"],
+                        "n1": c["n1"], "n0": c["n0"], "test": f"Benjamini-Hochberg at {candidates['q']} over "
+                                                              f"{candidates['tried']} tried, p {c['p']}"})
+    news = {c["id"] for c in (candidates or {}).get("candidates") or ()}
+    for cid, before in old.items():
+        if cid not in news and before in CANDIDATE_MOVES:
+            out.append({"kind": "candidate", "id": cid, "before": before, "after": None, "kept": None, "n1": None,
+                        "n0": None, "test": "no longer tried"})
+    return out
+
+
 def next_version(packaged: dict, current: "dict | None", effects: dict, *, now_ms: int, k: D = fx.K,
-                 steps=()) -> "tuple[dict | None, list]":
+                 steps=(), candidates: "dict | None" = None) -> "tuple[dict | None, list]":
     """`(the next version, None when nothing changed; the proposals for Vincent's words)`. `packaged` the version the
     product serves (its document), `current` the person's newest (None: none yet; built on an older packaged version:
-    a new base, nothing carried), `effects` the person's (`effects.combine`), `steps` the thresholds' (three at most)."""
+    a new base, nothing carried), `effects` the person's (`effects.combine`), `steps` the thresholds' (three at most),
+    `candidates` the night's (`coach.candidates.mine`): kept in the version with `promoted`, a version when one is
+    promoted or leaves that state."""
     base = packaged["version"]
     same_base = current is not None and current.get("base") == base
     learned = current if same_base else {}
@@ -217,10 +249,14 @@ def next_version(packaged: dict, current: "dict | None", effects: dict, *, now_m
         key = f"{s['rule']}@{s['horizon']}"
         thresholds[key], moved[key] = s["after"], int(now_ms)
         changes.append(dict(s, kind="threshold"))
+    changes += _candidate_moves(learned, candidates)
     proposals = _proposals(doc, effects)
     if not changes:
         return None, proposals
     n = number(current.get("version")) + 1 if same_base else 1
+    kept = candidates if candidates is not None else learned.get("candidates")
     doc.update(version=name(base, n), base=base, at_ms=int(now_ms), k=str(k), ranks=ranks, thresholds=thresholds,
-               thresholds_moved=moved, effects=fx.plain(effects), changes=changes, proposals=proposals)
+               thresholds_moved=moved, effects=fx.plain(effects), changes=changes, proposals=proposals,
+               candidates=kept or {"tried": 0, "q": None, "candidates": []},
+               promoted=[c["id"] for c in ((kept or {}).get("candidates") or ()) if c["state"] == "promoted"])
     return doc, proposals

@@ -21,12 +21,16 @@ CAT = cm.load()
 
 @pytest.mark.parametrize("version", sorted(cb.VERSIONS))
 def test_ad68_each_packaged_version_is_the_table_s_rows_of_its_slices_when_the_clone_is_here(version):
-    if not TABLE.is_file():
-        pytest.skip(f"the reviews clone is absent here ({TABLE}): the table is compared on the Mac that holds it")
-    built = cb.build(TABLE.read_text(encoding="utf-8"), version=version)
+    """Each version against the table AT ITS OWN COMMIT (`cb.SOURCES`): a later table's words never rewrite a version
+    a record names (PRD 4.5 moved G1's and T2's words after v0002 was packaged)."""
+    text = cb.source_text(version)
+    if text is None:
+        pytest.skip(f"the reviews clone or {cb.SOURCES[version]} is absent here: compared on the Mac that holds it")
+    built = cb.build(text, version=version)
     kept = json.loads((Path(cm.HERE) / f"{version}.json").read_text(encoding="utf-8"))
+    assert kept["source"]["commit"] == cb.SOURCES[version]
     assert {k: v for k, v in kept.items() if k != "source"} == {k: v for k, v in built.items() if k != "source"}
-    rows = {(r["id"], r["horizon"]): r for r in cb.table(TABLE.read_text(encoding="utf-8"))}
+    rows = {(r["id"], r["horizon"]): r for r in cb.table(text)}
     for r in kept["rows"]:
         for h in r["horizons"]:
             src = rows.get((r["id"], h)) or rows[(r["id"], "both")]
@@ -56,19 +60,46 @@ def test_ad62_v0002_is_served_s1_s_rows_unchanged_and_s2_s_added_d11_left_to_s5(
     """Design 2.1.0 §9: S2 adds its facts without touching a word, colour or place of S1's; D11 moves to S5 (Markets
     keeps no per-candle taker volume)."""
     v1, v2 = cm.load("v0001"), cm.load("v0002")
-    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0002"
     assert set(v2.ids) == set(cb.S1 + cb.S2 + cb.STATUS) and "D11" not in v2.ids
     first = {(r["id"], tuple(r["horizons"])): r for r in v1.rows}
     assert [r for r in v2.rows if (r["id"], tuple(r["horizons"])) in first] == list(v1.rows)
     assert (v2.combined, v2.repeats, v2.levels, v2.families) == (v1.combined, v1.repeats, v1.levels, v1.families)
 
 
-#: THE VALIDATED TABLE'S OWN ROWS PAST 40 CHARACTERS ON ITS EXAMPLE (counted 2026-12-18): kept word for word (« Il faut
-#: faire toujours au plus simple », no word changed here), said to Mary for the table's next round; any other row past
-#: 40 fails
-OVER_40 = {("I3", "swing", "short"): 42, ("T2", "intraday", "long"): 43, ("T2", "intraday", "short"): 43,
-           ("T5", "swing", "long"): 43, ("T5", "swing", "short"): 43, ("G5", "swing", "long"): 42,
-           ("G5", "swing", "short"): 42}
+def test_v0003_is_served_prd_4_5_s_words_for_g1_and_t2_and_profile_added():
+    """S3 (design 2.3.0, AD-80, AD-82; PRD 4.5): G1 « Target too close » with its market proof and its R proof; T2's
+    proof the price alone, its swing title the average's days; PROFILE in the Profile family; every other row of
+    v0002 unchanged."""
+    v2, v3 = cm.load("v0002"), cm.load("v0003")
+    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0003"
+    assert set(v3.ids) == set(cb.S1 + cb.S2 + cb.S3 + cb.STATUS)
+    g1 = v3.row("G1", "swing")
+    assert v3.words(g1, "long", {"x": "0.6"}, right_kind="market") == ("Target too close", "0.6× a day's move")
+    assert v3.words(g1, "long", {"x": "0.6", "r": "−4.5", "n": "8"}, right_kind="r") == (
+        "Target too close", "−4.5R on 8 trades")
+    t2 = v3.row("T2", "swing")
+    assert v3.words(t2, "long", {"price": "$678.50", "days": "200"}, left_kind="average") == (
+        "200-day average before target", "$678.50")
+    assert v3.words(t2, "short", {"price": "$650.80"}, left_kind="level") == ("Low before target", "$650.80")
+    p = v3.row("PROFILE", "swing")
+    assert p["family"] == "Profile" and p["colour"] == "amber"
+    assert v3.words(p, "long", {"name": "Opening 13–21 UTC", "usd": "−$259.38", "n": "70"}, right_kind="usd") == (
+        "Opening 13–21 UTC", "−$259.38 on 70 trades")
+    assert v3.words(p, "long", {"name": "Opening 13–21 UTC", "r": "−35.5", "n": "70"}, right_kind="r") == (
+        "Opening 13–21 UTC", "−35.5R on 70 trades")
+    #: A RECORD OF v0002 READ AGAIN: its words its own (« Too short for you »), a proof kind it lacks its row's own
+    assert v2.words(v2.row("G1", "swing"), "long", {"x": "0.6", "r": "−4.5", "n": "8"}, right_kind="r") == (
+        "Too short for you", "0.6× a day's move")
+    moved = {"G1", "T2"}
+    old = {(r["id"], tuple(r["horizons"])): r for r in v2.rows if r["id"] not in moved}
+    assert [r for r in v3.rows if (r["id"], tuple(r["horizons"])) in old] == list(old.values())
+
+
+#: THE VALIDATED TABLE'S OWN ROWS PAST 40 CHARACTERS ON ITS EXAMPLE (counted 2026-12-18; T2's within 40 from v0003):
+#: kept word for word (« Il faut faire toujours au plus simple », no word changed here), said to Mary for the table's
+#: next round; any other row past 40 fails
+OVER_40 = {("I3", "swing", "short"): 42, ("T5", "swing", "long"): 43, ("T5", "swing", "short"): 43,
+           ("G5", "swing", "long"): 42, ("G5", "swing", "short"): 42}
 
 
 @pytest.mark.parametrize("row", CAT.rows, ids=lambda r: f"{r['id']}-{'+'.join(r['horizons'])}")
@@ -115,13 +146,13 @@ def test_the_builder_refuses_words_its_slots_do_not_give_back():
 
 
 def test_a_person_s_current_version_is_read_first_else_the_packaged_one(tmp_path):
-    assert cm.load(person_dir=tmp_path).version == "v0002"
+    assert cm.load(person_dir=tmp_path).version == "v0003"
     (tmp_path / "catalogue").mkdir()
-    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0002.0001", base="v0002")))
-    assert cm.load(person_dir=tmp_path).version == "v0002.0001"
+    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0003.0001", base="v0003")))
+    assert cm.load(person_dir=tmp_path).version == "v0003.0001"
     assert cm.load("v0001", person_dir=tmp_path).version == "v0001"
     #: A VERSION BUILT ON AN OLDER PACKAGED ONE is not served (S3, AD-78): the packaged one until the night builds again
     import os
-    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0001.0004", base="v0001")))
+    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0002.0004", base="v0002")))
     os.utime(tmp_path / "catalogue" / "current.json", ns=(1, 1))
-    assert cm.load(person_dir=tmp_path).version == "v0002"
+    assert cm.load(person_dir=tmp_path).version == "v0003"
