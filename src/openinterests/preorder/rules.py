@@ -74,6 +74,9 @@ D2_DAY_R = Decimal("0.1")
 #: in percent of the oracle (Mary, round 28)
 D6_TENTH = Decimal("0.9")
 D6_MIN_PCT = Decimal("0.03")
+#: D11: THE NEW EXTREME IN THE WINDOW'S LAST CANDLES (design 2.5.0, AD-95); the entry within one ATR 14 1h of it (Mary,
+#: round 28)
+D11_RECENT = 3
 
 # -- S5's (design 2.5.0) -----------------------------------------------------------------------------------------------
 #: G7 SWING: THE UNDERLYING'S WEEKEND OR HOLIDAY CLOSE WITHIN THIS MANY HOURS of the order (Mary, round 28)
