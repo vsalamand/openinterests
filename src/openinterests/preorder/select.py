@@ -26,7 +26,9 @@ def _drawn(catalogue, fact: dict, side: str) -> dict:
     left, right = catalogue.words(row, side, fact.get("figures"), left_kind=fact.get("left_kind"),
                                   right_kind=fact.get("right_kind"))
     return {"id": fact["id"], "left": left, "right": right, "colour": fact["colour"], "horizon": fact.get("horizon"),
-            "levels": list(fact.get("levels") or ())}
+            "levels": list(fact.get("levels") or ()),
+            #: THE TRADE JOURNAL'S FILTER ITS PROOF OPENS (S3.6), never in the state's hash
+            **({"link": fact["link"]} if fact.get("link") and right else {})}
 
 
 def _status(catalogue, fid: str, figures: "dict | None" = None) -> dict:

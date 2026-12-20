@@ -2832,6 +2832,9 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .rv-r{flex:none;max-width:60%;text-align:right;color:var(--oi-text)}
 .tb.prep .rv-red .rv-r{color:var(--oi-down)}.tb.prep .rv-amber .rv-r{color:var(--oi-amber)}
 .tb.prep .rv-row[data-id="NOTHING"] .rv-l{display:inline-flex;align-items:center;gap:6px}
+/* S3.6 (mock-ups 98, round 4): G1's and PROFILE's proof opens the Trade journal on its trades, a dotted underline in the
+   proof's own colour its only mark */
+.tb.prep .rv-r a{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:1px}
 @media (max-width:899px){.tb.prep .rv-row{min-height:40px;padding:4px 0}.tb.prep .rv-row+.rv-row{border-top-color:var(--oi-raise)}}
 .tb.prep .hr b.rkrow{display:inline-flex;align-items:center;gap:10px}
 .tb .hr b.hwb{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px;min-width:0}

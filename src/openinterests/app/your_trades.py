@@ -385,7 +385,23 @@ def filters(rec, names=None, *, now_ms: int) -> dict:
     gone = [by_key[k] for k in (prof.get("one_percent") or {}).get("trades") or () if k in by_key]
     if gone:
         out["gone"] = one(GONE, gone)
+    #: G1'S ONE SET (pre-order review S3.6, AD-82): the trades the ticket's « −xR on n trades » sums, its chip named as
+    #: the ticket's row and counted by the set's own n — the proof's n, by construction
+    g1 = (rec or {}).get("g1")
+    if isinstance(g1, dict) and int(g1.get("n") or 0) > 0:
+        sel = [by_key[k] for k in g1.get("keys") or () if k in by_key]
+        if sel:
+            out[G1] = one(g1_title(), sel, n=int(g1["n"]))
     return out
+
+
+#: G1'S FILTER (`preorder.facts.G1_FILTER`) AND ITS TITLE, the catalogue's words for the ticket's row
+G1 = "g1"
+
+
+def g1_title() -> str:
+    from openinterests.preorder import catalogue
+    return catalogue.load().any_row("G1")["left"]["long"]
 
 
 def filters_html(rec, names=None, *, now_ms: int) -> str:

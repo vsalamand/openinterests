@@ -173,10 +173,12 @@ class Ctx:
 
 def _fact(ctx: Ctx, fid: str, row: "dict | None", *, applicable: bool = True, unread=(), proof=(), fired: bool = False,
           colour: "str | None" = None, figures: "dict | None" = None, values: "dict | None" = None, unit: str = "",
-          levels=(), left_kind: "str | None" = None, right_kind: "str | None" = None) -> dict:
+          levels=(), left_kind: "str | None" = None, right_kind: "str | None" = None,
+          link: "str | None" = None) -> dict:
     """One fact as the record keeps it. `unread`: the series it needs and did not read — it neither fires nor lets the
     tick show; `proof`: the series only its proof needs (the history) — it fires without its proof (PO-REQ-29, 67), and
-    the « Not read » row names them alike."""
+    the « Not read » row names them alike. `link`: the Trade journal's filter its proof opens (`?f=<link>`: G1's set,
+    PROFILE's profile; pre-order review S3.6), kept only on a fired fact."""
     read = not unread
     fired = bool(fired and applicable and read)
     if fired and levels:
@@ -187,7 +189,8 @@ def _fact(ctx: Ctx, fid: str, row: "dict | None", *, applicable: bool = True, un
             "figures": dict(figures or {}) if fired else {},
             "values": {k: _s(v) if isinstance(v, D) else v for k, v in (values or {}).items()},
             "unit": unit, "levels": list(levels) if fired else [], "unread": named if applicable else [],
-            "left_kind": left_kind if fired else None, "right_kind": right_kind if fired else None}
+            "left_kind": left_kind if fired else None, "right_kind": right_kind if fired else None,
+            **({"link": link} if fired and link else {})}
 
 
 def _na(ctx: Ctx, fid: str, why: str) -> dict:
@@ -709,8 +712,14 @@ def g1(ctx: Ctx) -> dict:
         figures.update(r=r_text(got["r"]), n=str(int(got["n"])))
         values.update(set_n=int(got["n"]), set_r=_d(got["r"]))
         kind = "r"
+    #: HIS R PROOF OPENS THE TRADE JOURNAL ON THAT SET (S3.6: `?f=g1`, the chip « Target too close · n »); the market
+    #: figure opens nothing
     return _fact(ctx, fid, row, fired=ctx.reason == hz.TARGET_NEAR, figures=figures, values=values, unit="ATR 14 1D",
-                 right_kind=kind)
+                 right_kind=kind, link=G1_FILTER if kind == "r" else None)
+
+
+#: THE TRADE JOURNAL'S FILTER OF G1'S SET (`app.your_trades.filters`)
+G1_FILTER = "g1"
 
 
 def _record(ctx: Ctx) -> "dict | None":
@@ -803,8 +812,9 @@ def profile_fact(ctx: Ctx) -> dict:
     figures = {"name": p["title"], "usd": money_text(p["dollars"]), "n": str(p["n"])}
     if p["r"] is not None:
         figures["r"] = r_text(p["r"])
+    #: ITS PROOF OPENS THE TRADE JOURNAL ON THE PROFILE'S TRADES (S3.6: What costs' own filter, `?f=p-…`)
     return _fact(ctx, fid, row, fired=True, figures=figures, values=dict(said, profile=p), unit="trades",
-                 right_kind="r" if p["r"] is not None else "usd")
+                 right_kind="r" if p["r"] is not None else "usd", link=p.get("filter"))
 
 
 #: THE ATR A MOVE IS SAID IN: « an hour's move » on 1h, « a day's move » on 24h (`horizon.WINDOWS`' `move`)
