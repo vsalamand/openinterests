@@ -87,7 +87,7 @@ def _book_input(live: "dict | None", now_ms: int) -> dict:
     if newest is None:
         return {"state": "not_read", "why": "no read kept"}
     age = int(now_ms) - int(newest["t_ms"])
-    return {"state": "read" if age < bk.STALE_MS else "not_read", "age_s": round(age / 1000, 1)}
+    return {"state": "read" if 0 <= age < bk.STALE_MS else "not_read", "age_s": round(age / 1000, 1)}
 
 
 def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, said=None, ranks=None,

@@ -1226,10 +1226,12 @@ BOOK_FACTS = ("I5", "D5", "T3")
 
 
 def _book_reads(ctx: Ctx) -> list:
-    """The kept reads younger than `book.STALE_MS` at the order's instant, newest first; none without an instant."""
+    """The kept reads younger than `book.STALE_MS` at the order's instant, newest first; none without an instant, and
+    never one dated after it (the clock stepped back: not read, never fresh)."""
     if ctx.at_ms is None:
         return []
-    return [r for r in (ctx.live.get("book") or {}).get("reads") or () if ctx.at_ms - int(r["t_ms"]) < bk.STALE_MS]
+    return [r for r in (ctx.live.get("book") or {}).get("reads") or ()
+            if 0 <= ctx.at_ms - int(r["t_ms"]) < bk.STALE_MS]
 
 
 def _book(ctx: Ctx, prices_of) -> "tuple[dict | None, dict]":

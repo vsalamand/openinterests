@@ -65,6 +65,8 @@ def parse(answer, read_ms: int, nsig: "int | None") -> "dict | None":
         sides.append(tuple(side))
     t = answer.get("time")
     t_ms = int(t) if isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t) else int(read_ms)
+    #: NEVER DATED AHEAD OF ITS READ (a `time` ahead of the clock would stay « fresh » with nothing to age it)
+    t_ms = min(t_ms, int(read_ms))
     return {"t_ms": t_ms, "nsig": nsig, "bids": sides[0], "asks": sides[1]}
 
 
@@ -147,7 +149,8 @@ class Books:
         if got is None:
             return
         with self._lock:
-            kept = [r for r in self._reads.get(coin, ()) if r["t_ms"] > read_ms - KEEP_MS
+            #: A READ DATED AHEAD OF THIS ONE (the clock stepped back) is dropped: never kept as the newest
+            kept = [r for r in self._reads.get(coin, ()) if read_ms - KEEP_MS < r["t_ms"] <= read_ms
                     and (r["t_ms"], r["nsig"]) != (got["t_ms"], got["nsig"])]
             kept.append(got)
             kept.sort(key=lambda r: r["t_ms"])
@@ -167,7 +170,7 @@ class Books:
         """THE COIN'S BOOK FOR A REVIEW AT `now_ms` (AD-96): `{reads: [...]}`, the reads of the last minute newest first;
         no read, no wait."""
         with self._lock:
-            reads = [r for r in self._reads.get(coin, ()) if r["t_ms"] > now_ms - KEEP_MS]
+            reads = [r for r in self._reads.get(coin, ()) if now_ms - KEEP_MS < r["t_ms"] <= now_ms]
         return {"reads": list(reversed(reads))}
 
     def wanted(self, now_ms: int) -> dict:
@@ -186,11 +189,11 @@ class Books:
             reads = list(self._reads.get(coin, ()))
             tried = self._tried.get(coin)
             missed = self._missed.get(coin, False)
-        if tried is not None and now_ms - tried < BOUND_MS:
+        if tried is not None and 0 <= now_ms - tried < BOUND_MS:
             return False, None
         ends = (want["low"], want["high"])
         reach = [r for r in reads if all(reaches(r, p) for p in ends)]
-        if any(now_ms - r["t_ms"] < BOUND_MS for r in reach):
+        if any(0 <= now_ms - r["t_ms"] < BOUND_MS for r in reach):
             return False, None
         if reach:
             #: THE FINEST AGGREGATION THAT REACHED, kept

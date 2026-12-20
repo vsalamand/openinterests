@@ -227,6 +227,23 @@ def test_at37_a_quote_s_read_is_kept_and_given_newest_first(tmp_path):
     assert b.of("ETH", AT + 61 * S)["reads"] == [] and b.of("BTC", AT)["reads"] == []
 
 
+def test_at37_a_book_dated_ahead_of_its_read_is_never_fresher_than_its_read(tmp_path):
+    #: A `time` AHEAD OF THE CLOCK (Hyperliquid's, or the clock stepped back): dated at the read, never ahead of it
+    b, post, _clock = books(tmp_path, AT)
+    b.note("ETH", answer(AT + 600 * S, BIDS, ASKS), AT)
+    [kept] = b.of("ETH", AT)["reads"]
+    assert kept["t_ms"] == AT and b.of("ETH", AT + 61 * S)["reads"] == []
+    b.want("ETH", NEEDS, AT + 6 * S)
+    assert b.run_once(AT + 6 * S) == 1 and len(post.bodies) == 1
+    #: A READ KEPT BEFORE THE CLOCK STEPPED BACK is ahead of the review: not read, never fresh, never due
+    for fid, over in (("I5", {"size": "100"}), ("D5", {}), ("T3", {"target": "670"})):
+        assert run(fid, reads=[read(AT + 5 * S, BIDS, ASKS)], **over)["unread"] == ["Book"], fid
+    b, post, _clock = books(tmp_path, AT)
+    b._reads["ETH"] = [dict(kept, t_ms=AT + 5 * S)]
+    b.want("ETH", NEEDS, AT)
+    assert b.run_once(AT) == 1 and len(post.bodies) == 1
+
+
 def test_at37_read_again_after_5_s_and_not_before_one_read_a_coin_each_5_s(tmp_path):
     b, post, clock = books(tmp_path, AT)
     b.note("ETH", answer(AT, BIDS, ASKS), AT)
