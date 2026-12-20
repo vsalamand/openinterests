@@ -180,6 +180,9 @@ DATA_WRITERS = {
     #: its day counters (S3, « Quiet at the limits »): the accounts' counters and spotting/followed.json, which Risk and
     #: the asset page's view read for the limits' cards and the quiet or held banner
     "openinterests-spotting-counters.service": "spotting/ counters and followed.json — Risk's and the banner's",
+    #: the pre-order review's night (AD-81): each account's history record and review outcomes, and the person's
+    #: catalogue version (coach/<person>/catalogue/current.json), which the review's route reads at a ticket
+    "openinterests-night.service": "history-insights.json, preorder/ outcomes and coach/ — the review's catalogue",
 }
 
 

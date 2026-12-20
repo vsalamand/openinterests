@@ -18,9 +18,11 @@ from pathlib import Path
 
 #: THE DELIVERIES' ACCESS KIT ON THIS MAC (`scripts/deliver.py`'s own)
 SSH_CONFIG = Path.home() / ".cache" / "openinterests" / "mainnet-gestes" / "acces" / "ssh_config"
-#: THE ONLY FOLDERS A SESSION READS ON MAINNET: spotting's run lines, each account's month ends
+#: THE ONLY FOLDERS A SESSION READS ON MAINNET: spotting's run lines, each account's month ends, the pre-order review's
+#: week and month files (the night's, AD-81)
 ALLOWED = ("/var/lib/openinterests-mainnet/momentum-breakout/spotting/",
-           "/var/lib/openinterests-mainnet/momentum-breakout/mainnet/accounts/")
+           "/var/lib/openinterests-mainnet/momentum-breakout/mainnet/accounts/",
+           "/var/lib/openinterests-mainnet/momentum-breakout/mainnet/coach/")
 #: AN EXACT PATH: no glob, no space, no quote, no variable, no `..`
 EXACT = re.compile(r"/[A-Za-z0-9_./-]+")
 

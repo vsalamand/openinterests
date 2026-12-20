@@ -1,0 +1,164 @@
+"""THE NIGHT AND THE WEEK (epic-pre-order-review, technical design 2.3.0, AD-81, AD-83; PRD 4.5, PO-REQ-98, PO-REQ-109;
+Story S3.5): a night on a fixture tree writes the sessions' outcomes, the register, a version and the week's and month's
+files per account; a session is written once in the register; dated at its end; the digest prints the lines; no order
+path imported."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import subprocess
+import sys
+from decimal import Decimal as D
+from pathlib import Path
+
+from openinterests.coach import measure, night, outcomes, week
+from openinterests.preorder import record
+
+NET = "testnet"
+A = "0x" + "a" * 40
+B = "0x" + "b" * 40
+M15, H, DAY = 15 * 60_000, 3_600_000, 86_400_000
+
+
+def _ms(*args) -> int:
+    return int(dt.datetime(*args, tzinfo=dt.timezone.utc).timestamp() * 1000)
+
+
+#: WEDNESDAY 9 DECEMBER 2026, 10:00 UTC: the week of 7 to 13 Dec, the digest's Monday 14 Dec
+T = _ms(2026, 12, 9, 10)
+MONDAY = _ms(2026, 12, 14, 0, 20)
+
+
+def _drawn(t_ms, coin="BTC", *, entry="100", stop="95", target="110", shown=("I1",)):
+    return {"kind": record.DRAWN, "v": 1, "t_ms": t_ms, "coin": coin, "net": NET, "base": "x",
+            "ticket": {"side": "long", "type": "market", "entry": entry, "stop": stop, "target": target, "size": "1"},
+            "horizon": {"value": "swing", "reason": "target_far"},
+            "facts": [{"id": f, "fired": True, "colour": "amber", "applicable": True, "read": True, "values": {}}
+                      for f in shown],
+            "shown": [{"id": f, "colour": "amber", "left": "x", "right": "y"} for f in shown], "dropped": []}
+
+
+def _tree(tmp_path) -> Path:
+    """Account A: one review session with a flag, settled, no entry sent (abandoned once its hour passed); account B:
+    a record only. Both Vincent's (`person.json`)."""
+    root = tmp_path / "root"
+    a = root / NET / "accounts" / A
+    lines = [_drawn(T), {"kind": record.HELD, "v": 1, "t_ms": T + 3000, "coin": "BTC", "session": f"BTC@{T}",
+                         "hash": "h"}]
+    (a / "preorder").mkdir(parents=True)
+    (a / "preorder" / "reviews-2026-12.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+    (root / NET / "accounts" / B).mkdir(parents=True)
+    (root / NET / "accounts" / B / "history-insights.json").write_text("{}")
+    (tmp_path / "person.json").write_text(json.dumps({"person": "vincent", "accounts": [A, B]}))
+    return root
+
+
+def _candles(lows):
+    return [{"t": T + i * M15, "o": D(100), "h": D(101), "l": D(lo), "c": D(100)} for i, lo in enumerate(lows)]
+
+
+def _readers(read, now_ms, sessions):
+    #: THE STOP HIT IN THE THIRD CANDLE: an exit at 10:45, no funding hour held
+    return (lambda coin, at: _candles([99, 99, 94]), lambda coin: {})
+
+
+def _night(tmp_path, root, now_ms, readers=_readers):
+    return night.run(root, NET, now_ms=now_ms, read=None, person_path=tmp_path / "person.json",
+                     insights_run=lambda *a, **k: None, readers_of=readers, log=None)
+
+
+def test_a_night_writes_the_outcome_the_register_a_version_and_the_week_s_file_per_account(tmp_path):
+    root = _tree(tmp_path)
+    got = _night(tmp_path, root, MONDAY)
+    assert got["persons"]["vincent"]["ended"] == 1, got
+    #: THE SESSION'S OUTCOME IN THE ACCOUNT'S RECORD, abandoned: no entry within the hour after its settled state
+    lines = outcomes.review_lines(root / NET / "accounts" / A, T - DAY, MONDAY)
+    assert [x["outcome"] for x in lines if x["kind"] == record.OUTCOME] == [record.ABANDONED]
+    #: THE REGISTER: one line, the person's, dated at its replayed exit (10:45), its effect a loser avoided
+    person = root / NET / "coach" / "vincent"
+    [line] = outcomes.register_all(person)
+    taker = D("0.00045") * (D(100) + D(95))
+    assert (line["account"], line["outcome"], line["end_ms"], line["shown"], line["replayed"]["exit"]) == (
+        A, "abandoned", T + 3 * M15, ["I1"], "stop")
+    assert D(line["effect"]["usd"]) == (D(5) + taker).quantize(D("0.01")) and line["one_r"] == "5.00"
+    assert (person / "outcomes-2026-12.jsonl").is_file()
+    #: A VERSION (the person's first, on the packaged base)
+    current = json.loads((person / "catalogue" / "current.json").read_text())
+    assert current["version"] == got["persons"]["vincent"]["version"]
+    #: THE WEEK'S FILE, PER ACCOUNT: 7 to 13 Dec
+    doc = json.loads((person / "week-2026-W50.json").read_text())
+    assert sorted(doc["accounts"]) == [A, B]
+    fa = doc["accounts"][A]
+    assert (fa["orders"], fa["flagged"], fa["measure"]["all"]["dropped"], fa["measure"]["all"]["would_have_lost"]) \
+        == (1, 1, 1, 1)
+    assert doc["accounts"][B]["measure"] == {} and doc["accounts"][B]["orders"] == 0
+    assert doc["lines"][:2] == ["Review, 7 to 13 Dec, 0xaaaa:",
+                                "  1 order, 1 flagged: 1 dropped, would have lost, +$5.09 (1.02R)"]
+
+
+def test_a_session_is_written_once_in_the_register_and_one_still_running_is_replayed_again(tmp_path):
+    root = _tree(tmp_path)
+    #: THE CANDLES NOT READ: it stays running, never ended by a guess
+    got = _night(tmp_path, root, MONDAY, readers=lambda *a: (lambda coin, at: [], lambda coin: {}))
+    assert got["persons"]["vincent"]["ended"] == 0 and got["persons"]["vincent"]["running"] == 1
+    person = root / NET / "coach" / "vincent"
+    assert outcomes.register_all(person) == []
+    _night(tmp_path, root, MONDAY + DAY)
+    _night(tmp_path, root, MONDAY + 2 * DAY)
+    assert len(outcomes.register_all(person)) == 1
+    #: PAST 22 DAYS, AN ABANDONED ORIGINAL NO LONGER RUNS
+    assert outcomes.running(outcomes.review_lines(root / NET / "accounts" / A, T - DAY, T + 30 * DAY), [], A,
+                            T + 23 * DAY) == []
+
+
+def test_an_outcome_counts_in_the_month_it_ends_the_month_s_file_one_line_per_fact():
+    """PO-REQ-109: an original pressed on 25 Nov and ended on 3 Dec is December's; the fact lines, most dropped first."""
+    nov25, dec3 = _ms(2026, 11, 25, 12), _ms(2026, 12, 3, 9)
+    reg = [{"session": "BTC@1", "account": A, "outcome": "abandoned", "original_t_ms": nov25, "end_ms": dec3,
+            "shown": ["I1", "Y1"], "replayed": {"exit": "stop", "net": "-17.20", "r": "-2.40"},
+            "effect": {"usd": "17.20", "r": "2.40"}},
+           {"session": "ETH@2", "account": A, "outcome": "changed", "original_t_ms": dec3, "end_ms": dec3 + DAY,
+            "shown": ["Y1"], "replayed": {"exit": "target", "net": "4.00", "r": "0.50"}, "real_net": "1.80",
+            "effect": {"usd": "-2.20", "r": "-0.30"}}]
+    assert measure.sums(reg, A, _ms(2026, 11, 1), _ms(2026, 12, 1)) == {}
+    sums = measure.sums(reg, A, _ms(2026, 12, 1), _ms(2027, 1, 1))
+    assert (sums["all"]["outcomes"], sums["all"]["net_usd"], sums["all"]["net_r"], sums["all"]["said"]) == (
+        2, "15.00", "2.10", "avoided")
+    assert (sums["I1"]["dropped"], sums["Y1"]["dropped"], sums["Y1"]["changed"]) == (1, 1, 1)
+    doc = {"start_ms": _ms(2026, 12, 1), "end_ms": _ms(2027, 1, 1),
+           "accounts": {A: {"orders": 17, "flagged": 8, "measure": sums,
+                            "alerts": {"trades": 2, "won": 1, "usd": "6.60", "r": "0.90", "r_count": 2}}}}
+    assert week.month_lines(doc, {"I1": "Stop too tight", "Y1": "4th order today"}) == [
+        "  0xaaaa review, December: 17 orders, 8 flagged, avoided +$15.00 (2.10R)",
+        "    4th order today: 1 dropped, would have lost, +$17.20 (2.40R); 1 changed, \u2212$2.20 (\u22120.30R)",
+        "    Stop too tight: 1 dropped, would have lost, +$17.20 (2.40R)",
+        "  0xaaaa from alerts, December: 2 trades, 1 won, +$6.60 (0.90R)"]
+
+
+def test_learned_says_a_fact_now_first_in_its_family_with_its_dollars_and_its_sample():
+    doc = {"version": "v0003.0002", "at_ms": T, "ranks": {"I1@swing": "-0.42", "I3@swing": "0.00"},
+           "rows": [{"id": "I1", "family": "Stop", "horizons": ["swing"], "order": 2, "left": {"long": "Stop too tight"}},
+                    {"id": "I3", "family": "Stop", "horizons": ["swing"], "order": 1, "left": {"long": "Stop at a pool"}}],
+           "changes": [{"kind": "rank", "unit": "I1@swing", "before": None, "after": "-0.42", "n1": 18, "n0": 61}]}
+    [x] = week.learned([doc], {"I1@swing": {"kept": "-3.07"}})
+    assert week.learned_words(x) == ("Stop too tight now first in Stop, \u2212$3.07 (\u22120.42R) a trade below the "
+                                     "others, 18 trades with it, 61 without")
+
+
+def test_the_night_imports_no_order_path():
+    """Story S3.5, « no order path imported »: the night and every module it reaches at run time, loaded, never the
+    relay that sends orders, its sequences, the signer, the trader or Machine's approval chain past its pure intention
+    value (`execution.l4.intention`, which `orders.sizing` reads)."""
+    code = ("import sys; sys.path[:0] = ['src']\n"
+            "import openinterests.coach.night, openinterests.account.insights, openinterests.account.context\n"
+            "import openinterests.coach.candidates, openinterests.coach.versions, openinterests.coach.week\n"
+            "import openinterests.coach.outcomes, openinterests.coach.join, openinterests.preorder.record\n"
+            "import openinterests.preorder.catalogue, openinterests.market.candles, openinterests.orders.budget\n"
+            "import openinterests.execution.network, openinterests.spotting.store, openinterests.orders.journal\n"
+            "print(sorted(m for m in sys.modules if m.startswith(('openinterests.orders.relay', "
+            "'openinterests.orders.signer', 'openinterests.orders.sequences', 'openinterests.execution.trader', "
+            "'openinterests.execution.l4.')) and m != 'openinterests.execution.l4.intention'))\n")
+    root = Path(__file__).resolve().parents[1]
+    got = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=120)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout.strip() == "[]"

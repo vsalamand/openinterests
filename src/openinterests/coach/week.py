@@ -162,7 +162,9 @@ def learned(versions, usd_effects: "dict | None" = None) -> list:
                 continue
             e = (usd_effects or {}).get(unit) or {}
             out.append({"kind": c["kind"], "unit": unit, "title": title, "family": family, "said": said,
-                        "kept": c.get("kept"), "usd": e.get("kept"), "n1": c.get("n1"), "n0": c.get("n0"),
+                        #: A RANK'S CHANGE CARRIES ITS NEW EFFECT KEPT AS `after`
+                        "kept": c.get("kept") if c.get("kept") is not None else c.get("after")
+                        if c["kind"] == "rank" else None, "usd": e.get("kept"), "n1": c.get("n1"), "n0": c.get("n0"),
                         "version": doc.get("version")})
     return out
 
@@ -225,6 +227,10 @@ def outcome_words(m: "dict | None") -> str:
     return "; ".join(x for x in (_dropped(m), _changed(m)) if x) if m else ""
 
 
+def count(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
 def short(address: str) -> str:
     return str(address)[:6]
 
@@ -255,10 +261,10 @@ def week_lines(doc: dict) -> list:
         head = f"Review, {_utc(first).day} to {_day(last)}, {short(address)}:"
         m = (f.get("measure") or {}).get("all")
         said = outcome_words(m)
-        out += [head, f"  {f['orders']} orders, {f['flagged']} flagged" + (f": {said}" if said else "")]
+        out += [head, f"  {count(f['orders'], 'order')}, {f['flagged']} flagged" + (f": {said}" if said else "")]
         a = f.get("alerts") or {}
         if a.get("trades"):
-            out.append(f"  From alerts: {a['trades']} trade{'s' if a['trades'] != 1 else ''}, "
+            out.append(f"  From alerts: {count(a['trades'], 'trade')}, "
                        f"{_with_r(a['usd'], a['r'], a['r_count'])}")
     for x in doc.get("learned") or ():
         out.append(f"  Learned: {learned_words(x)}")
@@ -273,18 +279,18 @@ def month_lines(doc: dict, titles: "dict | None" = None) -> list:
     for address, f in sorted(doc["accounts"].items()):
         ms = f.get("measure") or {}
         m = ms.get("all")
-        total = f"{f['orders']} orders, {f['flagged']} flagged"
+        total = f"{count(f['orders'], 'order')}, {f['flagged']} flagged"
         if m:
             word = "avoided" if D(m["net_usd"]) >= 0 else "missed"
-            count = m["dropped_r_count"] + m["changed_r_count"]
-            total += f", {word} {_with_r(m['net_usd'], m['net_r'], count)}"
+            in_r = m["dropped_r_count"] + m["changed_r_count"]
+            total += f", {word} {_with_r(m['net_usd'], m['net_r'], in_r)}"
         out.append(f"  {short(address)} review, {name}: {total}")
         facts = sorted((k for k in ms if k != "all"), key=lambda k: (-ms[k]["dropped"], -ms[k]["outcomes"], k))
         for k in facts:
             out.append(f"    {(titles or {}).get(k, k)}: {outcome_words(ms[k])}")
         a = f.get("alerts") or {}
         if a.get("trades"):
-            out.append(f"  {short(address)} from alerts, {name}: {a['trades']} trade{'s' if a['trades'] != 1 else ''}, "
+            out.append(f"  {short(address)} from alerts, {name}: {count(a['trades'], 'trade')}, "
                        f"{a['won']} won, {_with_r(a['usd'], a['r'], a['r_count'])}")
     return out
 
