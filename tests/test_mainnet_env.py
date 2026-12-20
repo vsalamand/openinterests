@@ -22,8 +22,8 @@ MAINNET = DEPLOY / "mainnet"
 SHA = "a" * 40
 #: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1), 25 WITH ITS DAY
 #: COUNTERS' (S3), 22 SINCE THE BREAK / BOUNCE ENGINE LEFT (Vincent, 2026-12-18), 24 WITH THE PRE-ORDER REVIEW'S
-#: NIGHT (AD-81)
-UNITS = 24
+#: NIGHT (AD-81), 25 WITH HYPERLIQUID'S OWN FLOW (AD-117)
+UNITS = 25
 APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
 #: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
 HOME = "https://openinterests.trade"
@@ -77,8 +77,9 @@ def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_
                                                       "openinterests-mainnet-ssh-keys.service",
                                                       "openinterests-mainnet-spotting.service",
                                                       "openinterests-mainnet-spotting-counters.service",
-                                                      "openinterests-mainnet-night.service"):
-            continue                    # the alert, the heartbeat, the keys, spotting, the night: own sandboxes
+                                                      "openinterests-mainnet-night.service",
+                                                      "openinterests-mainnet-hl-flow.service"):
+            continue                    # the alert, the heartbeat, the keys, spotting, the night, the flow: own sandboxes
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -187,6 +188,28 @@ def test_the_night_runs_on_mainnet_at_00_20_writing_the_engine_s_folder_only_wit
     assert not [x for x in lines if x.startswith("EnvironmentFile=") or "OI_SPOTTING_OPERATOR" in x]
     assert "OnCalendar=*-*-* 00:20:00 UTC" in timer and "Unit=openinterests-mainnet-night.service" in timer
     assert "night.timer" in _started() and "night.service" not in _started()
+
+
+def test_hyperliquid_s_own_flow_runs_on_mainnet_writing_the_engine_s_folder_only_started_with_the_release():
+    """AD-117: the collector rendered with the night's narrow sandbox (the engine's folder its only writable one,
+    Mainnet's settings and the accounts' folders out of reach), no settings file, no operator; started by the switch
+    (`enable --now`: a running collector left as it is); an older release without it never blocked."""
+    r = _rendered()
+    unit = r["openinterests-mainnet-hl-flow.service"]
+    lines = unit.splitlines()
+    code = "/srv/openinterests-mainnet/current"
+    for line in ("Environment=OI_NETWORK=mainnet", f"ReadWritePaths={MAINNET_ROOT}", "Restart=always",
+                 f"ExecStart={code}/.venv/bin/python {code}/scripts/machine/hl_flow.py collect",
+                 "OnFailure=openinterests-mainnet-alert@%n.service"):
+        assert line in lines, line
+    hidden = next(x for x in lines if x.startswith("InaccessiblePaths=")).split("=", 1)[1].split()
+    for path in ("/etc/openinterests-mainnet", "/var/lib/openinterests-mainnet/approval",
+                 "/var/lib/openinterests-mainnet/agents", "/var/lib/openinterests-mainnet/paper"):
+        assert f"-{path}" in hidden, path
+    assert not [x for x in lines if x.startswith("EnvironmentFile=") or "OI_SPOTTING_OPERATOR" in x]
+    assert "hl-flow.service" in _started()
+    env = (DEPLOY / "mainnet-env.sh").read_text()
+    assert "|hl-flow.*)" in env.split("carried() {", 1)[1].split("\n}", 1)[0]
 
 
 def test_spotting_s_day_counters_run_on_mainnet_as_narrow_as_spotting():
@@ -404,8 +427,9 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
     #: THIRTEEN SINCE THE BREAK / BOUNCE ENGINE'S PASS AND ITS ADMIN (2026-12-01), TWELVE SINCE THE BUILDER'S SCAN LEFT
     #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1), FOURTEEN WITH ITS DAY
-    #: COUNTERS (S3), TWELVE SINCE THE ENGINE'S PASS AND ADMIN LEFT (2026-12-18), THIRTEEN WITH THE NIGHT (AD-81)
-    assert len(failing) == 13 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    #: COUNTERS (S3), TWELVE SINCE THE ENGINE'S PASS AND ADMIN LEFT (2026-12-18), THIRTEEN WITH THE NIGHT (AD-81),
+    #: FOURTEEN WITH HYPERLIQUID'S OWN FLOW (AD-117)
+    assert len(failing) == 14 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -2307,10 +2331,11 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 60                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+GESTURES = 63                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
 #: spotting's service and timer installed (epic-spotting-notifications, S1), 50 with its day counters' (S3), then 63
 #: with each unit's start count set back before its start (incident of 2026-12-17, 13:17 UTC), 57 once the engine's
-#: timer and Admin were no longer stopped and started (2026-12-18), 60 with the pre-order review's night (AD-81)
+#: timer and Admin were no longer stopped and started (2026-12-18), 60 with the pre-order review's night (AD-81), 63
+#: with Hyperliquid's own flow collector (AD-117)
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):

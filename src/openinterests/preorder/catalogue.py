@@ -1,9 +1,10 @@
 """THE REVIEW'S CATALOGUE BY ID AND VERSION (technical design 2.0.0, AD-62, AD-68; contract `catalogue`): the rows of the
 validated `CATALOGUE.md` a version serves, each with its family, horizons, colour, words long and short and its place in
 the table. S1 served the packaged `v0001.json`, S2 `v0002.json` (S1's rows unchanged and S2's flows and positioning),
-S3 `v0003.json` (PRD 4.5's words: G1 « Target too close » and its R proof, T2 naming its average, PROFILE), S5 serves
+S3 `v0003.json` (PRD 4.5's words: G1 « Target too close » and its R proof, T2 naming its average, PROFILE), S5
 `v0004.json` (design 2.7.0, AD-99, AD-100: S5's rows, G7 and T3 recorded only, and the thresholds it packages: I1 swing
-at 0.45 ATR 1h, I7 at 2.0× its Volatility); all built by `scripts/catalogue_build.py`, each kept so that a record naming it is read again; from S3 the night writes the
+at 0.45 ATR 1h, I7 at 2.0× its Volatility), S6 and S7 serve `v0005.json` (design 2.8.0, AD-121: the profiles' I6 and
+T6, I5 swing, T1's node obstacles, D10, G13, I8, G8, and the reads they need); all built by `scripts/catalogue_build.py`, each kept so that a record naming it is read again; from S3 the night writes the
 person's versions and `current.json`, read first when present.
 
 Every row's words are the table's (PO-REQ-51, PO-INV-4): `words` fills a row's slots with computed figures and adds
@@ -16,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "catalogue"
-PACKAGED = "v0004"
+PACKAGED = "v0005"
 #: THE STATUS ROWS' IDS (contract `catalogue.status`)
 CHECKING, NOTHING, NOT_READ, NO_TARGET = "CHECKING", "NOTHING", "NOT-READ", "NO-TARGET"
 SHOWN = ("red", "amber")

@@ -36,6 +36,10 @@ FILLS, HISTORY, POSITIONS = "Fills", "History", "Positions"
 #: S5'S (design 2.5.0): the underlying's calendar (`market.sessions`), read at the order's instant; the book (S5.4)
 MARKET_HOURS = "Market hours"
 BOOK = "Book"
+#: S7'S (design 2.8.0, AD-117 to AD-120): Hyperliquid's own flow, Binance's accounts ratio, Deribit's DVOL (the map's
+#: `pmap.HL_FLOW`, `RATIO`, `DVOL`), and the macro releases' calendar read at the order's instant
+HL_FLOW, RATIO, DVOL = "HL flow", "Accounts ratio", "DVOL"
+EVENTS = "Events calendar"
 READ = "read"
 #: THE KEY LEVELS, by period (`detect.PERIOD_OF`); the candle series each ATR or pivot unit is read from
 KEY = tuple(detect.PERIOD_OF)
@@ -1153,10 +1157,34 @@ def d11(ctx: Ctx) -> dict:
     return _fact(ctx, fid, row, fired=bool(new and fading and near), values=values)
 
 
+def hl_collected(ctx: Ctx) -> bool:
+    """The coin's Hyperliquid flow is collected for this map (AD-117): read, or said not read; else not applicable."""
+    return ctx.map.get("hl_flow") is not None or HL_FLOW in (ctx.map.get("inputs") or {})
+
+
+def hl_flow(ctx: Ctx, w: str) -> "dict | None":
+    """HYPERLIQUID'S OWN CVD ON `w` (AD-117): `{share, volume, side}`, the share `(buy − sell) ÷ (buy + sell)` in percent
+    as a tile rounds it, the side by the CVD tiles' rule (`readings.PRESSURE`, a volume under `readings.spot_floor()`
+    naming none, PO-REQ-38); None when « HL flow » or the window is not read."""
+    f = ctx.map.get("hl_flow")
+    win = None if f is None or ctx.unread(HL_FLOW) else f.get(w)
+    if win is None:
+        return None
+    buy, sell = _d(win["buy"]), _d(win["sell"])
+    volume = buy + sell
+    share = readings._shown("cvd_perps_pct", (buy - sell) / volume * 100) if volume else D(0)
+    side = 0 if volume < readings.spot_floor() or abs(share) < readings.PRESSURE else 1 if share > 0 else -1
+    return {"share": share, "volume": volume, "side": side, "gaps": win.get("gaps")}
+
+
 def d1(ctx: Ctx) -> dict:
-    """Perps CVD against the order on the flow's window and the OI rising on the OI's: new positions against it."""
+    """Perps CVD against the order on the flow's window and the OI rising on the OI's: new positions against it. On a
+    market Binance lists no perps contract (stock perps), Hyperliquid's own CVD in its place, with D1's words (AD-117,
+    the catalogue's D10 row)."""
     fid, row = "D1", ctx.cat.row("D1", ctx.h)
     if not _perps(ctx):
+        if hl_collected(ctx):
+            return _d1_hl(ctx, fid, row)
         return _na(ctx, fid, "no Binance perps contract (until S7)")
     w, wo = ctx.win["flow"], ctx.win["oi"]
     ps, od = perps_side(ctx, w), oi_way(ctx, wo)
@@ -1169,6 +1197,104 @@ def d1(ctx: Ctx) -> dict:
         return _fact(ctx, fid, row, unread=unread, values=values)
     return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
                  unit=f"perps CVD share {w}, OI {wo}")
+
+
+def _d1_hl(ctx: Ctx, fid: str, row: dict) -> dict:
+    """D1 on Hyperliquid's own CVD (AD-117): its side on the flow's window against the order and the OI rising."""
+    w, wo = ctx.win["flow"], ctx.win["oi"]
+    hl, od = hl_flow(ctx, w), oi_way(ctx, wo)
+    against = -1 if ctx.long else 1
+    got, unread = _all((None if hl is None else hl["side"] == against, HL_FLOW),
+                       (None if od is None else od == 1, OPEN_INTEREST))
+    usd = oi_usd(ctx, wo)
+    values = {"source": "hyperliquid", "hl_side": None if hl is None else hl["side"],
+              "hl_cvd_pct": None if hl is None else hl["share"], "hl_volume": None if hl is None else hl["volume"],
+              "oi_way": od, "oi_usd": usd, "flow_window": w, "oi_window": wo}
+    if got is None:
+        return _fact(ctx, fid, row, unread=unread, values=values)
+    return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
+                 unit=f"Hyperliquid CVD share {w}, OI {wo}")
+
+
+def d10(ctx: Ctx) -> dict:
+    """D10 (AD-117; `CATALOGUE.md`: « Hyperliquid's own CVD share on 1h (24h swing) at −2 % or less, its volume $1M or
+    more »): Hyperliquid's own takers against the order on the flow-alone window; a short in mirror. A coin not
+    collected: not applicable."""
+    fid, row = "D10", ctx.cat.row("D10", ctx.h)
+    if not hl_collected(ctx):
+        return _na(ctx, fid, "Hyperliquid's flow not collected for this market")
+    w = ctx.win["flow_alone"]
+    hl = hl_flow(ctx, w)
+    if hl is None:
+        return _fact(ctx, fid, row, unread=[HL_FLOW], values={"window": w})
+    values = {"hl_cvd_pct": hl["share"], "hl_volume": hl["volume"], "window": w, "gaps": hl["gaps"]}
+    return _fact(ctx, fid, row, fired=hl["side"] == (-1 if ctx.long else 1),
+                 figures={"share": signed_pct_text(hl["share"])}, values=values, unit=f"Hyperliquid CVD share {w}")
+
+
+def g13(ctx: Ctx) -> dict:
+    """G13 (AD-118; `CATALOGUE.md`: « Binance long and short accounts ratio in its 30-day top tenth for a long (bottom
+    tenth for a short) »): the last closed hour's ratio at or above the 90th percentile of its 30 days' hours (the
+    share of them at or under it, `rules.G13_PERCENTILE` or more); a short in mirror. Binance lists none: not
+    applicable."""
+    fid, row = "G13", ctx.cat.row("G13", ctx.h)
+    r = ctx.map.get("ratio")
+    if r is None and RATIO not in (ctx.map.get("inputs") or {}):
+        return _na(ctx, fid, "no Binance perps contract")
+    if r is None or ctx.unread(RATIO):
+        return _fact(ctx, fid, row, unread=[RATIO])
+    share = _d(r["at_or_under"] if ctx.long else r["at_or_over"])
+    return _fact(ctx, fid, row, fired=share >= rules.G13_PERCENTILE,
+                 values={"ratio": r["last"], "share": share, "hours": r["hours"], "t_ms": r["t_ms"]},
+                 unit="share of the 30 days' hours the ratio is at the extreme of")
+
+
+def i8(ctx: Ctx) -> dict:
+    """I8 (AD-119; `CATALOGUE.md`: « DVOL in its top 20% over 30 days, and the implied move (DVOL/√8760 an hour
+    intraday, DVOL/√365 a day swing) larger than the stop distance »): with a stop, DVOL's last close ranked
+    `rules.I8_RANK` or higher among the 720 hours before it, and its implied move over the horizon's unit larger than
+    the stop's distance in percent of the entry. BTC and ETH only; no stop: not applicable."""
+    fid, row = "I8", ctx.cat.row("I8", ctx.h)
+    v = ctx.map.get("dvol")
+    if v is None and DVOL not in (ctx.map.get("inputs") or {}):
+        return _na(ctx, fid, "no DVOL for this market")
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    if v is None or ctx.unread(DVOL) or v.get("rank") is None:
+        return _fact(ctx, fid, row, unread=[DVOL])
+    dvol, rank = _d(v["last"]), _d(v["rank"])
+    per, root = ("an hour", D(8_760)) if ctx.h == hz.INTRADAY else ("a day", D(365))
+    implied = dvol / root.sqrt()
+    distance = abs(ctx.entry - ctx.stop) / ctx.entry * 100
+    shown = implied.quantize(D("0.1"), ROUND_HALF_EVEN)
+    return _fact(ctx, fid, row, fired=rank >= rules.I8_RANK and implied > distance,
+                 figures={"pct": f"{shown}", "per": per},
+                 values={"dvol": dvol, "rank": rank, "implied_pct": implied, "stop_pct": distance, "t_ms": v["t_ms"]},
+                 unit=f"implied move % {per}")
+
+
+def g8(ctx: Ctx) -> dict:
+    """G8 (AD-120; `CATALOGUE.md`: « an earnings report for the stock perp's company, or a CPI, payrolls or FOMC release,
+    within 24 h (7 days swing) of the entry »): the nearest macro release after the order's instant within the horizon's
+    window, on every market. Earnings are not read (no free source proven): on a stock perp with no release in the
+    window G8 is not applicable, never silent. Outside the calendar's years: « Events calendar » not read."""
+    from openinterests.market import macro
+    fid, row = "G8", ctx.cat.row("G8", ctx.h)
+    at = ctx.at_ms if ctx.at_ms is not None else int(ctx.map.get("close_ms") or 0)
+    span = rules.G8_HOURS[ctx.h] * H
+    if not macro.covered(at) or not macro.covered(at + span):
+        return _fact(ctx, fid, row, unread=[EVENTS], values={"at_ms": at})
+    nxt = macro.next_within(at, span)
+    stock = ctx.map.get("market_class") == "Stocks"
+    if nxt is None:
+        if stock:
+            return _na(ctx, fid, "earnings not read (no free source)")
+        return _fact(ctx, fid, row, fired=False, values={"at_ms": at})
+    when_ms, name = nxt
+    words = macro.in_text(name, when_ms - at)
+    event, _in, when = words.partition(" in ")
+    return _fact(ctx, fid, row, fired=True, figures={"event": event, "when": when},
+                 values={"release": name, "release_ms": when_ms, "at_ms": at}, unit="the release's distance")
 
 
 def d4(ctx: Ctx) -> dict:
@@ -1668,10 +1794,10 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
          "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2,
          "PROFILE": profile_fact, "D11": d11,
          "G7": g7, "G9": g9, "I5": i5, "D5": d5, "T3": t3,
-         "I6": i6, "T6": t6}
+         "I6": i6, "T6": t6, "D10": d10, "G13": g13, "I8": i8, "G8": g8}
 #: BUILT AHEAD OF THEIR VERSION (AD-62): a fact no packaged version names yet runs nowhere. S6's I6 and T6 (design
-#: 2.8.0, AD-113) until v0005 (AD-121)
-AHEAD = ("I6", "T6")
+#: 2.8.0, AD-113) until v0005 (AD-121): none since
+AHEAD = ()
 
 
 #: NOT APPLICABLE ON A SPOTTED EVENT'S TYPICAL ORDER (PRD 4.5 « The spotting link », PO-REQ-100; design 2.4.0, AD-86):
