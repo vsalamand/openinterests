@@ -86,7 +86,8 @@ def test_the_tests_in_quarantine_are_said_until_fixed(monkeypatch, tmp_path):
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
     monkeypatch.setattr(D, "daily", lambda run: "")
     out = D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)))
-    assert "test_drag_order_lines.py" in out.splitlines()[-1]
+    #: THE REAL FILE'S LINE NAMED (the drag test left it on 2026-12-20, the load budget's stays)
+    assert "test_asset_page_load_budget.py" in out.splitlines()[-1]
 
 
 def test_a_pending_delivery_and_a_failed_rollback_are_said_first(monkeypatch, tmp_path):
