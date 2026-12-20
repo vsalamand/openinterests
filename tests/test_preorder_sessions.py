@@ -73,7 +73,7 @@ def test_the_futures_open_on_sunday_evening_and_pause_daily():
     assert ss.in_session(ss.FUTURES, ny("2026-12-20T18:30"))
     assert not ss.in_session(ss.FUTURES, ny("2026-12-21T17:30"))
     assert not ss.closed_long(ss.FUTURES, ny("2026-12-21T17:30"))
-    assert ss.next_long_close(ss.FUTURES, ny("2026-12-21T12:00")) == ny("2026-12-24T17:00")
+    assert ss.next_long_close(ss.FUTURES, ny("2026-12-14T12:00")) == ny("2026-12-18T17:00")
 
 
 def test_good_friday_closes_the_futures_from_thursday():
@@ -197,6 +197,27 @@ def test_g9_without_the_session_s_atr_is_candles_not_read_only_when_the_open_is_
     assert not near["read"] and near["unread"] == ["Candles"] and far["read"] and not far["fired"]
 
 
+def test_the_session_facts_open_no_file_and_read_no_clock_when_they_run(monkeypatch):
+    """The runtime isolation of `test_preorder_facts`, on G7 and G9 themselves (the packaged version runs neither)."""
+    import builtins
+    import io
+    import pathlib
+    import time
+
+    def refused(*_a, **_k):
+        raise AssertionError("a file or the clock read by a session fact")
+    ss.intervals(ss.US_CASH)
+    monkeypatch.setattr(builtins, "open", refused)
+    monkeypatch.setattr(io, "open", refused)
+    for name in ("read_text", "read_bytes", "open", "exists", "is_file", "stat"):
+        monkeypatch.setattr(pathlib.Path, name, refused)
+    for name in ("time", "time_ns", "monotonic", "localtime", "gmtime"):
+        monkeypatch.setattr(time, name, refused)
+    for h, at in ((SWING, "2026-12-16T15:00"), (INTRADAY, "2026-12-17T08:50")):
+        fid = "G7" if h == SWING else "G9"
+        assert fact(fid, ticket(coin="xyz:MSTR", stop="661", at_ms=ny(at)), stock(), h)["fired"], fid
+
+
 def test_the_served_catalogue_runs_neither_session_fact():
     ids = {f["id"] for f in fx.evaluate(ticket(coin="xyz:MSTR", at_ms=ny("2026-12-17T08:50")), stock(), None,
                                          SWING, cm.load())}
@@ -225,10 +246,22 @@ def test_the_map_keeps_the_class_and_a_stock_s_atr_on_its_session_hours():
     assert crypto["market_class"] == "Crypto" and crypto["market_hours"] is None and crypto["atr_1h_us"] is None
     unread = pmap.build("xyz:MSTR", close, {"1h": hours, "4h": [], "1d": [], "events": []})
     assert unread["market_class"] is None
-    #: SK HYNIX AND MINIMAX, LISTED IN SEOUL AND HONG KONG (their proofs in `binance_usdm.json`): no US hours
-    for coin in ("xyz:SKHX", "xyz:MINIMAX"):
+    #: SK HYNIX, MINIMAX AND UNITREE, LISTED IN SEOUL, HONG KONG AND SHANGHAI: no US hours
+    for coin in ("xyz:SKHX", "xyz:MINIMAX", "xyz:UNITREE"):
         abroad = pmap.build(coin, close, {"1h": hours, "4h": [], "1d": [], "events": [], "type": "Stocks"})
         assert abroad["market_hours"] == ss.ABROAD and abroad["atr_1h_us"] is None, coin
+
+
+def test_every_stock_s_proof_abroad_is_read_abroad_by_the_proof_alone():
+    """The proof's branch, without the names: every builder stock whose Binance underlying is not a US share."""
+    from openinterests.market import binance
+    proofs = binance.LIST["markets"]["proofs"]
+    abroad = {c for c, p in proofs.items() if (p.get("binance") or {}).get("underlyingType") not in (None, "EQUITY")
+              and "EQUITY" in (p.get("binance") or {}).get("underlyingType", "")}
+    assert {"xyz:SKHX", "xyz:MINIMAX", "xyz:CXMT", "xyz:UNITREE"} <= abroad
+    for coin in abroad:
+        assert ss.hours_of("Stocks", "dex:" + coin.split(":")[-1] + "X", proofs[coin]) == ss.ABROAD, coin
+    assert ss.hours_of("Stocks", "xyz:MSTR", proofs["xyz:MSTR"]) == ss.US_CASH
 
 
 def test_a_review_judges_the_market_hours_at_its_own_instant():

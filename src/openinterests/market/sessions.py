@@ -30,10 +30,11 @@ US_CASH, FUTURES, FX = "us_cash", "futures", "fx"
 ABROAD = "abroad"
 #: THE KIND OF HOURS OF EACH CLASS WITH SESSIONS (`interpretation.SESSIONS`, held equal by a test)
 KIND_OF = {"Stocks": US_CASH, "Commodities": FUTURES, "FX": FX}
-#: BINANCE'S UNDERLYING TYPES AND THE LISTINGS NAMED OUTSIDE THE US (`binance_usdm.json`'s proofs: KR_EQUITY for
-#: SK Hynix, Samsung, Hyundai; HK_EQUITY and « HKEX: » for MiniMax, Zhipu)
-ABROAD_TYPES = ("KR_EQUITY", "HK_EQUITY")
-ABROAD_LISTINGS = ("HKEX:", "KRX:")
+#: BINANCE'S UNDERLYING TYPE OF A US SHARE (`binance_usdm.json`'s proofs): any other equity type is a listing abroad
+#: (KR_EQUITY for SK Hynix, Samsung, Hyundai; HK_EQUITY for MiniMax, Zhipu; CN_EQUITY for CXMT, Unitree), as are the
+#: listings named outside the US
+US_EQUITY = "EQUITY"
+ABROAD_LISTINGS = ("HKEX:", "KRX:", "SSE:", "SZSE:")
 #: THE BUILDERS' ASIAN LISTINGS BY NAME (after the dex): the `io:` dex's have no proof (relecteur, 2026-12-20); a new
 #: one joins here
 ABROAD_NAMES = frozenset(("SKHX", "SMSN", "HYUNDAI", "MINIMAX", "ZHIPU", "TCNT", "XIAOMI"))
@@ -49,7 +50,9 @@ def hours_of(market_class: "str | None", coin: str, proof: "dict | None") -> "st
     if coin.split(":", 1)[-1] in ABROAD_NAMES:
         return ABROAD
     b, h = (proof or {}).get("binance") or {}, (proof or {}).get("hyperliquid") or {}
-    if b.get("underlyingType") in ABROAD_TYPES or str(h.get("listing") or "").startswith(ABROAD_LISTINGS):
+    kind_of_share = str(b.get("underlyingType") or "")
+    if (kind_of_share.endswith("EQUITY") and kind_of_share != US_EQUITY) \
+            or str(h.get("listing") or "").startswith(ABROAD_LISTINGS):
         return ABROAD
     return kind
 #: THE NYSE'S HOLIDAYS AND EARLY CLOSES (13:00), 2026 AND 2027 (a holiday on a Saturday is observed the Friday before,
@@ -60,7 +63,9 @@ NYSE_HOLIDAYS = frozenset(date.fromisoformat(d) for d in (
     "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06",
     "2027-11-25", "2027-12-24"))
 NYSE_EARLY = frozenset(date.fromisoformat(d) for d in ("2026-11-27", "2026-12-24", "2027-11-26"))
-#: THE CME'S FULL CLOSURES OF ITS ENERGY AND METALS (its other holidays halt early and reopen at 18:00: no day lost)
+#: THE CME'S FULL CLOSURES OF ITS ENERGY AND METALS (its other holidays halt early and reopen at 18:00: no day lost).
+#: A LIMIT: its early halts (the Friday after Thanksgiving, Christmas Eve) are not written: those two afternoons a
+#: year, a commodity's « Closes in » counts to 17:00
 CME_CLOSED = frozenset(date.fromisoformat(d) for d in (
     "2026-01-01", "2026-04-03", "2026-12-25", "2027-01-01", "2027-03-26", "2027-12-24"))
 #: THE YEARS WRITTEN: an instant is covered when the next week stays inside them
