@@ -26,8 +26,27 @@ from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
 US_CASH, FUTURES, FX = "us_cash", "futures", "fx"
+#: A STOCK LISTED OUTSIDE THE US (Seoul, Hong Kong): its hours are not in this calendar, G7 and G9 not applicable
+ABROAD = "abroad"
 #: THE KIND OF HOURS OF EACH CLASS WITH SESSIONS (`interpretation.SESSIONS`, held equal by a test)
 KIND_OF = {"Stocks": US_CASH, "Commodities": FUTURES, "FX": FX}
+#: BINANCE'S UNDERLYING TYPES AND THE LISTINGS NAMED OUTSIDE THE US (`binance_usdm.json`'s proofs: KR_EQUITY for
+#: SK Hynix, Samsung, Hyundai; HK_EQUITY and « HKEX: » for MiniMax, Zhipu)
+ABROAD_TYPES = ("KR_EQUITY", "HK_EQUITY")
+ABROAD_LISTINGS = ("HKEX:", "KRX:")
+
+
+def hours_of(market_class: "str | None", proof: "dict | None") -> "str | None":
+    """The kind of hours of a market: its class's (`KIND_OF`), but a stock whose listing proof (`binance_usdm.json`'s
+    `markets.proofs[coin]`) names a listing abroad is `ABROAD`; a stock with no proof is read as US-listed, as
+    Hyperliquid's builders list them (a limit: a new foreign listing joins the list with its proof). None: no session
+    (Crypto) or the class not read."""
+    kind = KIND_OF.get(market_class)
+    if kind == US_CASH and proof:
+        b, h = proof.get("binance") or {}, proof.get("hyperliquid") or {}
+        if b.get("underlyingType") in ABROAD_TYPES or str(h.get("listing") or "").startswith(ABROAD_LISTINGS):
+            return ABROAD
+    return kind
 #: THE NYSE'S HOLIDAYS AND EARLY CLOSES (13:00), 2026 AND 2027 (a holiday on a Saturday is observed the Friday before,
 #: but for New Year's Day; on a Sunday, the Monday after)
 NYSE_HOLIDAYS = frozenset(date.fromisoformat(d) for d in (

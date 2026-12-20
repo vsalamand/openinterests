@@ -15,7 +15,7 @@ from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 
 from openinterests.account import profiles
 from openinterests.market import horizon as hz
-from openinterests.market import interpretation, readings
+from openinterests.market import readings
 #: THE MARKET HOURS (S5), loaded with the facts: their time zone is read once here, never while a fact runs
 from openinterests.market import sessions
 from openinterests.market.chart import price_decimals
@@ -1097,19 +1097,18 @@ def g2(ctx: Ctx) -> dict:
 # minutes away while the close is 50 minutes old.
 
 def _hours_kind(ctx: Ctx, fid: str, wanted) -> "tuple[str | None, dict | None]":
-    """`(kind, None)` of the market's hours when its class is among `wanted`; else `(None, fact)`: not applicable for a
-    class without them, not read (« Market hours ») when a builder's market's class is not read or the instant is not
-    in the calendar."""
+    """`(kind, None)` of the market's hours (`map.market_hours`) when among `wanted`; else `(None, fact)`: not applicable
+    for a market without them (Crypto, a stock listed abroad), not read (« Market hours ») when a builder's market's
+    class is not read or the instant is not in the calendar."""
     row = ctx.cat.row(fid, ctx.h)
     if row is None:
         return None, _na(ctx, fid, f"no {ctx.h} row")
-    cls = ctx.map.get("market_class")
-    if cls is None and ":" in ctx.coin:
+    if ctx.map.get("market_class") is None and ":" in ctx.coin:
         #: A BUILDER'S MARKET WHOSE TYPE IS NOT READ may be a stock: UNKNOWN is never FLAT
         return None, _fact(ctx, fid, row, unread=[MARKET_HOURS], values={"why": "market class not read"})
-    kind = sessions.kind_of(cls) if cls in wanted else None
-    if kind is None:
-        return None, _na(ctx, fid, f"no {'/'.join(wanted)} hours: {cls}")
+    kind = ctx.map.get("market_hours")
+    if kind not in wanted:
+        return None, _na(ctx, fid, f"no {'/'.join(wanted)} hours: {kind}")
     if ctx.at_ms is None or not sessions.covered(ctx.at_ms):
         return None, _fact(ctx, fid, row, unread=[MARKET_HOURS], values={"at_ms": ctx.at_ms})
     return kind, None
@@ -1117,9 +1116,10 @@ def _hours_kind(ctx: Ctx, fid: str, wanted) -> "tuple[str | None, dict | None]":
 
 def g7(ctx: Ctx) -> dict:
     """Swing only: the underlying's weekend or holiday close within `G7_HOURS` of the order, or the underlying closed for
-    one now (« Closes in 0h »); a class whose underlying has a session (`interpretation.SESSIONS`)."""
+    one now (« Closes in 0h »: from the last session before a weekend or a holiday until the next open, a Friday's
+    evening to Monday's open included); a market whose hours the calendar holds (`map.market_hours`)."""
     fid = "G7"
-    kind, done = _hours_kind(ctx, fid, interpretation.SESSIONS)
+    kind, done = _hours_kind(ctx, fid, (sessions.US_CASH, sessions.FUTURES, sessions.FX))
     if done is not None:
         return done
     row = ctx.cat.row(fid, ctx.h)
@@ -1139,7 +1139,7 @@ def g9(ctx: Ctx) -> dict:
     fid = "G9"
     if ctx.stop is None:
         return _na(ctx, fid, "no stop")
-    kind, done = _hours_kind(ctx, fid, ("Stocks",))
+    kind, done = _hours_kind(ctx, fid, (sessions.US_CASH,))
     if done is not None:
         return done
     row = ctx.cat.row(fid, ctx.h)

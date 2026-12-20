@@ -429,9 +429,10 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
     mean = funding_mean(series.get("funding"), close_ms)
     #: S5 (design 2.5.0, AD-92, AD-93): the market's class by the product's one rule, None when its type is not read;
     #: a stock's ATR on the US session's hours
-    from openinterests.market import sessions
+    from openinterests.market import binance, sessions
     market_class = interpretation.CLASS_OF.get(series.get("type")) if series.get("type") else None
-    us = atr_us_session(hours) if sessions.kind_of(market_class) == sessions.US_CASH else None
+    market_hours = sessions.hours_of(market_class, ((binance.LIST.get("markets") or {}).get("proofs") or {}).get(coin))
+    us = atr_us_session(hours) if market_hours == sessions.US_CASH else None
     return {
         "v": VERSION, "coin": coin, "close_ms": close_ms, "built_ms": None,
         "atr": {u: _s(x) for u, x in atr.items()},
@@ -454,6 +455,7 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         "funding_mean_24h": _s(mean),
         "premium": prem,
         "market_class": market_class,
+        "market_hours": market_hours,
         "atr_1h_us": _s(us),
         "inputs": inputs,
     }

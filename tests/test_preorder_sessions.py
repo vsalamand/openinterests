@@ -89,7 +89,8 @@ def test_an_instant_past_the_years_written_is_not_covered():
 # -- AT-33: G7 and G9 -----------------------------------------------------------------------------------------------------
 
 def stock(**over) -> dict:
-    return world(**{"coin": "xyz:MSTR", "market_class": "Stocks", "atr_1h_us": "2", **over})
+    return world(**{"coin": "xyz:MSTR", "market_class": "Stocks", "market_hours": ss.US_CASH, "atr_1h_us": "2",
+                    **over})
 
 
 def fact(fid, order, m, horizon) -> dict:
@@ -117,6 +118,19 @@ def test_g7_is_silent_73_hours_before_the_close():
 def test_g7_on_a_saturday_says_the_underlying_closed():
     got = fact("G7", ticket(coin="xyz:MSTR", at_ms=ny("2026-12-19T12:00")), stock(), SWING)
     assert got["fired"] and got["figures"] == {"h": "0"} and got["values"]["closed"]
+
+
+@pytest.mark.parametrize("at", ["2026-12-18T17:00", "2026-12-21T08:00"])
+def test_g7_from_friday_s_close_to_monday_s_open_says_the_underlying_closed(at):
+    got = fact("G7", ticket(coin="xyz:MSTR", at_ms=ny(at)), stock(), SWING)
+    assert got["fired"] and got["figures"] == {"h": "0"}, at
+
+
+def test_a_stock_listed_abroad_has_neither_session_fact():
+    skhx = stock(coin="xyz:SKHX", market_hours=ss.ABROAD)
+    assert not fact("G7", ticket(coin="xyz:SKHX", at_ms=ny("2026-12-18T05:00")), skhx, SWING)["applicable"]
+    assert not fact("G9", ticket(coin="xyz:SKHX", stop="661", at_ms=ny("2026-12-17T08:50")), skhx,
+                    INTRADAY)["applicable"]
 
 
 def test_g7_reads_the_order_s_instant_not_the_map_s_close():
@@ -155,7 +169,7 @@ def test_g9_is_silent_61_minutes_before_the_open_or_on_a_stop_at_the_session_s_a
 
 
 def test_g9_only_on_a_stock_with_a_stop_and_intraday():
-    oil = world(coin="xyz:CL", market_class="Commodities")
+    oil = world(coin="xyz:CL", market_class="Commodities", market_hours=ss.FUTURES)
     assert not fact("G9", ticket(coin="xyz:CL", stop="661", at_ms=ny("2026-12-17T08:50")), oil, INTRADAY)["applicable"]
     assert not fact("G9", ticket(coin="xyz:MSTR", stop=None, at_ms=ny("2026-12-17T08:50")), stock(),
                     INTRADAY)["applicable"]
@@ -192,13 +206,17 @@ def test_the_map_keeps_the_class_and_a_stock_s_atr_on_its_session_hours():
     close = utc("2026-12-18T21:00")
     hours = candles(close - 400 * H, 400)
     m = pmap.build("xyz:MSTR", close, {"1h": hours, "4h": [], "1d": [], "events": [], "type": "Stocks"})
-    assert m["v"] == pmap.VERSION == 4 and m["market_class"] == "Stocks"
+    assert m["v"] == pmap.VERSION == 4 and (m["market_class"], m["market_hours"]) == ("Stocks", ss.US_CASH)
     assert D(m["atr_1h_us"]) == D(4)
     assert D(m["atr"]["1h"]) < D(4)
     crypto = pmap.build("BTC", close, {"1h": hours, "4h": [], "1d": [], "events": [], "type": "Crypto"})
-    assert crypto["market_class"] == "Crypto" and crypto["atr_1h_us"] is None
+    assert crypto["market_class"] == "Crypto" and crypto["market_hours"] is None and crypto["atr_1h_us"] is None
     unread = pmap.build("xyz:MSTR", close, {"1h": hours, "4h": [], "1d": [], "events": []})
     assert unread["market_class"] is None
+    #: SK HYNIX AND MINIMAX, LISTED IN SEOUL AND HONG KONG (their proofs in `binance_usdm.json`): no US hours
+    for coin in ("xyz:SKHX", "xyz:MINIMAX"):
+        abroad = pmap.build(coin, close, {"1h": hours, "4h": [], "1d": [], "events": [], "type": "Stocks"})
+        assert abroad["market_hours"] == ss.ABROAD and abroad["atr_1h_us"] is None, coin
 
 
 def test_a_review_judges_the_market_hours_at_its_own_instant():
