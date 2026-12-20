@@ -220,16 +220,30 @@ def person_pass(person_dir, accounts: dict, *, now_ms: int, read, readers_of=Non
         said["ended"] += len(outcomes.append(person_dir, ended, written))
         said["running"] += len(run) - len(ended)
     everything = outcomes.register_all(person_dir)
-    per, per_usd = {}, {}
+    per, per_usd, kept_samples = {}, {}, []
+    #: A SIMPLE FACT COUNTED APART FROM ITS COMBINED FACT (technical design 2.6.0, AD-106): the packaged version's rule
+    combined = cm.load().combined
     for address, acc in accounts.items():
-        per[address] = fx.observe(fx.samples(acc["rows"], outcomes.effect_replays(everything, address)))
+        mine = fx.samples(acc["rows"], outcomes.effect_replays(everything, address), combined=combined)
+        kept_samples += mine
+        per[address] = fx.observe(mine)
         per_usd[address] = fx.observe(fx.samples(_usd_rows(acc["rows"]),
-                                                 outcomes.effect_replays(everything, address, usd=True)))
+                                                 outcomes.effect_replays(everything, address, usd=True),
+                                                 combined=combined))
     effects, usd_effects = fx.combine(per), fx.combine(per_usd)
     found = cand.mine({a: {"rows": acc["rows"], "profiles": acc["profiles"]} for a, acc in accounts.items()}, effects,
                       now_ms=now_ms)
+    #: HIS ANSWERS TO THE WEEK'S QUESTION RECORDED BEFORE THIS NIGHT'S CUT-OFF (technical design 2.6.0, AD-103, AD-104);
+    #: the file unreadable, the version's own kept (None), said
+    from openinterests.coach import decisions as dc
+    try:
+        decided = dc.applied(dc.read(person_dir), now_ms)
+    except dc.Unreadable:
+        decided = None
+        said["decisions"] = "unreadable"
+    fires = {u: fx.fires_after(kept_samples, u, d["at_ms"]) for u, d in (decided or {}).items()}
     doc, proposals = versions.next_version(cm.load().doc, versions.current(person_dir), effects, now_ms=now_ms,
-                                           candidates=found)
+                                           candidates=found, decided=decided, fires_after=fires)
     if doc is not None:
         versions.write(person_dir, doc)
         said["version"] = doc["version"]

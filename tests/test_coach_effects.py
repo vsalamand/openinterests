@@ -107,7 +107,8 @@ def test_colours_move_in_the_stop_family_only_at_30_fires_i2_by_its_amber_band_i
 
 def test_a_shown_fact_that_does_not_cost_is_a_proposal_never_an_act():
     doc, proposals = V.next_version(packaged(), None, {"I1@swing": effect("0.1")}, now_ms=NOW)
-    assert proposals == [{"kind": "to trace", "unit": "I1@swing", "kept": "0.10", "n1": 40, "n0": 40}]
+    assert proposals == [{"kind": "to trace", "unit": "I1@swing", "kept": "0.10", "n1": 40, "n0": 40, "diff": "0.10",
+                          "w1": None, "w0": None, "since_ms": None}]
     assert stop_row(doc, "I1", "swing")["trace_only"] is False
 
 
@@ -225,3 +226,52 @@ def test_a_person_file_names_one_person_s_accounts_else_each_account_its_own(tmp
     assert person.of("0xaa", f) == "0xaa"
     f.write_text(json.dumps({"person": "../x", "accounts": ["0xaa"]}))
     assert person.of("0xaa", f) == "0xaa"
+
+
+# -- S5, the week's question (technical design 2.6.0, AD-105, AD-106) ----------------------------------------------------
+
+COMBINED = cm.load().combined
+
+
+def test_a_simple_fact_counts_in_neither_group_when_its_combined_fact_fired_in_the_same_review():
+    """Mary's count on D4 (99-pre-order-review-s5): `select` drops D4 under D1 or D8, so its effect never counts those
+    reviews, fired or not; without its combined fact it counts as served."""
+    rows = [row("-1", fired=["D1", "D4"]), row("-1", fired=["D8"], ran=["D4"]), row("-1", fired=["D4"]),
+            row("1", ran=["D4", "D1"])]
+    a, b, c, d = fx.samples(rows, combined=COMBINED)
+    assert a["fired"] == {"D1@swing"} and "D4@swing" not in a["ran"]
+    assert "D4@swing" not in b["fired"] | b["ran"] and c["fired"] == {"D4@swing"} and "D4@swing" in d["ran"]
+    got = fx.observe(fx.samples(rows, combined=COMBINED))["D4@swing"]
+    assert (got["n1"], got["n0"]) == (1, 1)
+    assert fx.observe(fx.samples(rows))["D4@swing"]["n1"] == 2                        # without the rule: as served
+    replay = fx.samples([], [{"horizon": "swing", "shown": ["D1", "D4"], "r": "-1", "t_ms": NOW}], combined=COMBINED)
+    assert replay[0]["fired"] == {"D1@swing"}
+    assert fx.in_unit(rows[0], "D4@swing", COMBINED) is False and fx.in_unit(rows[2], "D4@swing", COMBINED) is True
+    assert fx.in_unit(rows[3], "D4@swing", COMBINED) is False and fx.in_unit(rows[0], "D1@swing", COMBINED) is True
+    assert fx.in_unit(row("-1", fired=["T5"], horizon="intraday"), "T5@swing", COMBINED) is False
+
+
+def test_each_group_counts_its_wins_its_replays_and_its_first_close_combined_over_the_accounts():
+    """« Won 40/103 with it, 9/17 without », « since Dec 18 »: wins are R above 0, an unfilled replay (R 0) never one."""
+    a_rows = [row("1", fired=["T5"], closed_ms=NOW - 5 * DAY), row("-1", fired=["T5"]), row("0.5", ran=["T5"]),
+              row("-0.2", ran=["T5"], closed_ms=NOW - 9 * DAY)]
+    a_rep = [{"horizon": "swing", "shown": ["T5"], "r": "0", "t_ms": NOW - 2 * DAY},
+             {"horizon": "swing", "shown": ["T5"], "r": "2", "t_ms": NOW - 3 * DAY}]
+    a = fx.observe(fx.samples(a_rows, a_rep))["T5@swing"]
+    assert (a["n1"], a["w1"], a["replays1"], a["n0"], a["w0"], a["first_ms"]) == (4, 2, 2, 2, 1, NOW - 9 * DAY)
+    b = fx.observe(fx.samples([row("1", fired=["T5"], closed_ms=NOW - 20 * DAY), row("-1", ran=["T5"])]))
+    lone = fx.observe(fx.samples([row("1", fired=["T5"], closed_ms=NOW - 40 * DAY)]))
+    got = fx.combine({"A": {"T5@swing": a}, "B": b, "C": lone})["T5@swing"]
+    #: THE WINS ON THE SAME SAMPLES AS THE COUNTS (review of 52cf52e9): C's lone win in n1 and in w1
+    assert (got["n1"], got["w1"], got["n0"], got["w0"], got["replays1"], got["first_ms"]) == (
+        6, 4, 3, 1, 2, NOW - 40 * DAY)
+    kept = fx.plain({"T5@swing": got})["T5@swing"]
+    assert (kept["w1"], kept["w0"], kept["replays1"], kept["first_ms"]) == (4, 1, 2, NOW - 40 * DAY)
+    assert fx.fires_after(fx.samples(a_rows, a_rep), "T5@swing", NOW - 4 * DAY) == 3
+
+
+def test_a_proposal_carries_its_seen_gap_its_wins_and_its_first_day():
+    e = dict(effect("-0.35", 103, 17), diff=D("-0.7"), w1=40, w0=9, first_ms=NOW - 70 * DAY)
+    _doc, proposals = V.next_version(packaged(), None, {"T5@intraday": e}, now_ms=NOW)
+    assert proposals == [{"kind": "trace costs", "unit": "T5@intraday", "kept": "-0.35", "n1": 103, "n0": 17,
+                          "diff": "-0.70", "w1": 40, "w0": 9, "since_ms": NOW - 70 * DAY}]
