@@ -1268,26 +1268,32 @@ BOOK_FACTS = ("I5", "D5", "T3")
 
 def _book_reads(ctx: Ctx) -> list:
     """The kept reads younger than `book.STALE_MS` at the order's instant, newest first; none without an instant, and
-    never one dated after it (the clock stepped back: not read, never fresh)."""
+    never one dated more than `book.CLOCK_SLACK_MS` after it (the clock stepped back: not read, never fresh)."""
     if ctx.at_ms is None:
         return []
     return [r for r in (ctx.live.get("book") or {}).get("reads") or ()
-            if 0 <= ctx.at_ms - int(r["t_ms"]) < bk.STALE_MS]
+            if -bk.CLOCK_SLACK_MS <= ctx.at_ms - int(r["t_ms"]) < bk.STALE_MS]
 
 
-def _book(ctx: Ctx, prices_of) -> "tuple[dict | None, dict]":
+def _book(ctx: Ctx, prices_of, step_at_most=None) -> "tuple[dict | None, dict]":
     """`(read, values)`: the newest fresh read that reaches every price `prices_of(read)` names (None: the fact cannot
-    be judged on that read); `(None, why)` when no fresh read does — the fact is « not read », « Book »."""
+    be judged on that read), its step at most `step_at_most` when given; `(None, why)` when no fresh read does — the
+    fact is « not read », « Book »."""
     reads = _book_reads(ctx)
     if not reads:
         newest = next(iter((ctx.live.get("book") or {}).get("reads") or ()), None)
         age = None if newest is None or ctx.at_ms is None else ctx.at_ms - int(newest["t_ms"])
         return None, {"book": "not read", "book_age_ms": age}
+    coarse = False
     for r in reads:
         prices = prices_of(r)
         if prices is not None and all(bk.reaches(r, p) for p in prices):
+            if step_at_most is not None and bk.read_step(r) > step_at_most:
+                coarse = True
+                continue
             return r, {"book_age_ms": ctx.at_ms - int(r["t_ms"]), "book_nsig": r["nsig"], "book_step": bk.read_step(r)}
-    return None, {"book": "not deep enough", "book_age_ms": ctx.at_ms - int(reads[0]["t_ms"])}
+    return None, {"book": "too coarse" if coarse else "not deep enough",
+                  "book_age_ms": ctx.at_ms - int(reads[0]["t_ms"])}
 
 
 def _book_row(ctx: Ctx, fid: str) -> "tuple[dict | None, dict | None]":
@@ -1306,7 +1312,10 @@ def _usd(levels) -> D:
 
 def i5(ctx: Ctx) -> dict:
     """The size resting within `I5_ZONE_ATR_1H` beyond the stop (the bids under a long's, the asks over a short's), in
-    dollars at each level's price, below the order's own size at its stop: the stop fills worse (AD-97)."""
+    dollars at each level's price, below the order's own size at its stop: the stop fills worse (AD-97). Judged on the
+    newest fresh read whose step is at most half the zone, the zone widened by half a step (`bound: zone`); else, the
+    aggregations being powers of ten, on the newest that reaches, every level a whole step around the zone counted, an
+    upper bound of the depth (`bound: upper`): I5 then fires only when even that bound is below the order."""
     fid = "I5"
     if ctx.stop is None:
         return _na(ctx, fid, "no stop")
@@ -1318,14 +1327,19 @@ def i5(ctx: Ctx) -> dict:
         return done
     zone = rules.I5_ZONE_ATR_1H * ctx.atr["1h"]
     far = ctx.stop - zone if ctx.long else ctx.stop + zone
-    read, values = _book(ctx, lambda r: [ctx.stop, far])
+    read, values = _book(ctx, lambda r: [ctx.stop, far], step_at_most=rules.I5_STEP_OF_ZONE * zone)
+    bound = "zone"
+    if read is None and values.get("book") == "too coarse":
+        read, values = _book(ctx, lambda r: [ctx.stop, far])
+        bound = "upper"
     if read is None:
         return _fact(ctx, fid, row, unread=[BOOK], values=values)
     side = "bids" if ctx.long else "asks"
-    resting = _usd(bk.within(read, side, min(far, ctx.stop), max(far, ctx.stop)))
+    resting = _usd(bk.within(read, side, min(far, ctx.stop), max(far, ctx.stop), whole_step=bound == "upper"))
     order = size * ctx.stop
     return _fact(ctx, fid, row, fired=resting < order, figures={"usd": usd_text(resting), "order": usd_text(order)},
-                 values={**values, "resting_usd": resting, "order_usd": order, "zone_far": far, "side": side},
+                 values={**values, "resting_usd": resting, "order_usd": order, "zone_far": far, "side": side,
+                         "bound": bound},
                  unit="dollars resting beyond the stop")
 
 
@@ -1407,8 +1421,9 @@ def t3(ctx: Ctx) -> dict:
 
 def book_needs(order: dict, m: dict, horizon: tuple, catalogue) -> "dict | None":
     """HOW FAR THE BOOK MUST REACH FOR THIS ORDER (AD-96's `want`): `{low, high}`, the farthest prices its book facts
-    read — the entry ± D5's zone (the mid's proxy), the stop's zone's far end, the target; None when the version holds
-    no book row for the horizon, or the hour's ATR is not in the map (the facts then read no book)."""
+    read — the entry ± D5's zone (the mid's proxy), the stop's zone's far end, the target — and `stop`, I5's zone alone,
+    read at its own finer aggregation; None when the version holds no book row for the horizon, or the hour's ATR is
+    not in the map (the facts then read no book)."""
     if not any(catalogue.row(f, horizon[0]) for f in BOOK_FACTS):
         return None
     a = _d((m.get("atr") or {}).get("1h"))
@@ -1417,12 +1432,16 @@ def book_needs(order: dict, m: dict, horizon: tuple, catalogue) -> "dict | None"
         return None
     prices = [entry - rules.D5_ZONE_ATR_1H * a, entry + rules.D5_ZONE_ATR_1H * a]
     stop, target = _d(order.get("stop")), _d(order.get("target"))
+    zone = rules.I5_ZONE_ATR_1H * a
     if stop is not None:
-        zone = rules.I5_ZONE_ATR_1H * a
         prices += [stop - zone, stop + zone]
     if target is not None:
         prices.append(target)
-    return {"low": str(min(prices)), "high": str(max(prices))}
+    needs = {"low": str(min(prices)), "high": str(max(prices))}
+    if stop is not None and catalogue.row("I5", horizon[0]):
+        #: I5'S ZONE, READ AT ITS OWN FINER AGGREGATION (its step at most half the zone, `rules.I5_STEP_OF_ZONE`)
+        needs["stop"] = {"low": str(stop - zone), "high": str(stop + zone)}
+    return needs
 
 
 #: ONE FUNCTION PER CATALOGUE ID (contract `fact`); `evaluate` runs them in the catalogue's order, so a level firing in

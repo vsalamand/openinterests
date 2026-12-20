@@ -149,10 +149,14 @@ def test_at38_a_price_beyond_the_deepest_level_of_a_full_side_is_not_read():
     asks = [(round(662.1 + i * 0.1, 1), 10) for i in range(20)]
     f = run("I5", size="100", reads=[read(AT - 2 * S, bids, asks)])
     assert not f["read"] and f["unread"] == ["Book"] and f["values"]["book"] == "not deep enough"
-    #: THE SAME DEPTH AT A COARSER AGGREGATION: a level counts within half its step of the zone
+    #: A COARSER AGGREGATION THAT REACHES: a level counts within half its step of the zone ($0.10 at nSigFigs 4); at
+    #: nSigFigs 3 ($1, twice the zone) within a full step, an upper bound
+    finer = [(661.9, 10), (655, 10), (650, 60), (648, 10)] + [(647 - i * 0.1, 1) for i in range(16)]
+    f = run("I5", size="100", reads=[read(AT - 2 * S, finer, asks, nsig=4), read(AT - 1 * S, bids, asks)])
+    assert f["read"] and f["values"]["book_nsig"] == 4 and D(f["values"]["resting_usd"]) == D("39000")
     coarse = [(661.9, 10), (660, 10), (650, 60), (640, 10)] + [(630 - i * 10, 1) for i in range(16)]
     f = run("I5", size="100", reads=[read(AT - 2 * S, coarse, asks, nsig=3), read(AT - 1 * S, bids, asks)])
-    assert f["read"] and f["values"]["book_nsig"] == 3 and D(f["values"]["resting_usd"]) == D("39000")
+    assert f["read"] and f["values"]["bound"] == "upper" and D(f["values"]["resting_usd"]) == D("39000")
 
 
 def test_the_review_reads_no_book_and_records_the_book_s_state():
@@ -215,6 +219,9 @@ def books(tmp_path, t, **kw):
 
 
 NEEDS = {"low": "649.5", "high": "668"}
+DENSE_BIDS = [(round(3000 - 0.1 * i, 1), 1) for i in range(20)]
+DENSE_ASKS = [(round(3000.1 + 0.1 * i, 1), 1) for i in range(20)]
+NEEDS_FAR = {"low": "2984.5", "high": "3060", "stop": {"low": "2984.5", "high": "2985.5"}}
 
 
 def test_at37_a_quote_s_read_is_kept_and_given_newest_first(tmp_path):
@@ -242,6 +249,74 @@ def test_at37_a_book_dated_ahead_of_its_read_is_never_fresher_than_its_read(tmp_
     b._reads["ETH"] = [dict(kept, t_ms=AT + 5 * S)]
     b.want("ETH", NEEDS, AT)
     assert b.run_once(AT) == 1 and len(post.bodies) == 1
+
+
+def test_at39_i5_on_a_read_coarser_than_half_its_zone_fires_only_when_even_its_bound_is_thinner():
+    #: ATR 14 1h $2: the zone 0.5 under the stop 650; at nSigFigs 3 the step is $1, twice the zone: every level a full
+    #: step around the zone counts (an upper bound of the depth, whatever the aggregation's rounding), and I5 fires only
+    #: when even that bound is below the order — never « not read » for a coarse book
+    thick = read(AT - 2 * S, [(662, 10), (650, 50), (649, 1000)], [(663, 10)], nsig=3)
+    f = run("I5", size="100", reads=[thick])
+    assert f["read"] and not f["fired"] and f["values"]["bound"] == "upper"
+    thin = read(AT - 2 * S, [(662, 10), (650, 20), (640, 1000)], [(663, 10)], nsig=3)
+    f = run("I5", size="100", reads=[thin])
+    assert f["fired"] and D(f["values"]["resting_usd"]) == D("13000") and f["values"]["bound"] == "upper"
+    #: A FINE READ THAT REACHES IS PREFERRED, judged on its zone widened by half its step
+    fine = read(AT - 3 * S, BIDS, ASKS, nsig=4)
+    f = run("I5", size="100", reads=[thick, fine])
+    assert f["values"]["book_nsig"] == 4 and f["values"]["bound"] == "zone" and f["fired"]
+
+
+def test_at37_the_stop_s_zone_is_read_at_its_own_aggregation_in_turn_with_the_farthest_need(tmp_path):
+    #: ETH at $3,000, its book read 20 levels ten cents apart: the target $60 away needs nSigFigs 3 ($10), the stop's
+    #: zone $15.5 away nSigFigs 4 ($1)
+    b, post, clock = books(tmp_path, AT, bids=DENSE_BIDS, asks=DENSE_ASKS)
+    b.note("ETH", answer(AT, DENSE_BIDS, DENSE_ASKS), AT)
+    b.want("ETH", NEEDS_FAR, AT)
+    clock["t"] = (AT + 6 * S) / 1000
+    assert b.run_once(AT + 6 * S) == 1 and post.bodies[-1].get("nSigFigs") == 4      # the stop's zone first
+    b.note("ETH", answer(AT + 6 * S, [(3000 - i, 1) for i in range(20)], [(3000 + i, 1) for i in range(1, 21)]),
+           AT + 6 * S, 4)
+    clock["t"] = (AT + 12 * S) / 1000
+    assert b.run_once(AT + 12 * S) == 1 and post.bodies[-1].get("nSigFigs") == 3      # then the farthest need
+    clock["t"] = (AT + 18 * S) / 1000
+    assert b.run_once(AT + 18 * S) == 1 and post.bodies[-1].get("nSigFigs") == 4      # in turn, at its own
+
+
+def test_a_quote_noted_on_its_whole_second_keeps_the_refresh_s_read_of_that_second(tmp_path):
+    #: THE DESK'S CLOCK IS IN WHOLE SECONDS, THE REFRESH'S IN MILLISECONDS: within `CLOCK_SLACK_MS`, never dropped
+    b, _post, _clock = books(tmp_path, AT)
+    b.note("ETH", answer(AT + 700, BIDS, ASKS), AT + 700, 4)                        # the refresh, at .700
+    b.note("ETH", answer(AT + 400, BIDS, ASKS), AT)                                 # the quote, noted at .000
+    assert [(r["t_ms"], r["nsig"]) for r in b.of("ETH", AT)["reads"]] == [(AT + 700, 4), (AT, None)]
+    assert run("I5", size="100", reads=b.of("ETH", AT)["reads"])["read"]
+
+
+def test_each_span_is_read_again_within_5_s_two_reads_a_turn_at_most(tmp_path):
+    #: TWO SPANS AT TWO AGGREGATIONS: each read again 5 s after its own last read, never left 10 s (`STALE_MS`) old
+    b, post, clock = books(tmp_path, AT, bids=DENSE_BIDS, asks=DENSE_ASKS)
+    b.note("ETH", answer(AT, DENSE_BIDS, DENSE_ASKS), AT)
+    b.want("ETH", NEEDS_FAR, AT)
+    sent = []
+    for s in range(0, 21):
+        clock["t"] = (AT + s * S) / 1000
+        if b.run_once(AT + s * S):
+            sent.append((s, b._last["ETH"]))
+    stops, alls = [s for s, span in sent if span == "stop"], [s for s, span in sent if span == "all"]
+    assert stops[:2] == [0, 5] and alls[:2] == [1, 6] and len(post.bodies) == len(sent)
+    #: EACH SPAN READ AGAIN WITHIN ITS 5 S AND THE LOOP'S SECOND: never 10 s old
+    for got in (stops, alls):
+        assert len(got) >= 4 and max(b - a for a, b in zip(got, got[1:])) <= 6
+
+
+def test_an_aggregation_whose_newest_read_no_longer_reaches_is_not_chosen_again(tmp_path):
+    b, _post, _clock = books(tmp_path, AT, bids=DENSE_BIDS, asks=DENSE_ASKS)
+    deep = ([(3000 - 10 * i, 1) for i in range(20)], [(3000 + 10 * i, 1) for i in range(1, 21)])
+    b.note("ETH", answer(AT - 40 * S, *deep), AT - 40 * S, 3)
+    b.note("ETH", answer(AT - 20 * S, DENSE_BIDS, DENSE_ASKS), AT - 20 * S, 3)       # the book thickened
+    b.want("ETH", {"low": "2940", "high": "3060"}, AT)
+    b._missed[("ETH", "all")] = 3                                                     # the last read at 3 fell short
+    assert b.due("ETH", b.wanted(AT)["ETH"], AT) == (True, 2, "all")
 
 
 def test_at37_read_again_after_5_s_and_not_before_one_read_a_coin_each_5_s(tmp_path):

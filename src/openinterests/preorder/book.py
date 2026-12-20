@@ -30,6 +30,9 @@ LEVELS = 20
 BOUND_MS, STALE_MS = 5_000, 10_000
 #: THE READS KEPT PER COIN (T3 asks one 25 to 35 s older than the newest)
 KEEP_MS = 60_000
+#: A READ DATED THIS FAR AFTER AN INSTANT STILL COUNTS AT IT: the desk's clock is in whole seconds, the refresh's in
+#: milliseconds (relecteur, S5.4); further, the clock stepped back, and the read is neither kept nor fresh
+CLOCK_SLACK_MS = 2_000
 #: A WANT LAPSES 75 S AFTER THE LAST REVIEW THAT ASKED IT (relecteur, 2026-12-20: a Limit ticket asks every 60 s, a
 #: Market one every 10 s)
 WANT_MS = 75_000
@@ -105,10 +108,11 @@ def reaches(read: dict, price) -> bool:
     return p >= deepest - half if p <= m else p <= deepest + half
 
 
-def within(read: dict, side: str, low, high) -> list:
+def within(read: dict, side: str, low, high, *, whole_step: bool = False) -> list:
     """The levels of `side` (« bids », « asks ») whose price lies in `[low, high]`, widened by half the aggregation's
-    step each side (AD-97)."""
-    half = read_step(read) / 2
+    step each side (AD-97); by a whole step with `whole_step`, every level whose bucket may hold a price of the zone
+    whatever the aggregation's rounding (an upper bound of the depth there)."""
+    half = read_step(read) / (1 if whole_step else 2)
     lo, hi = D(str(low)) - half, D(str(high)) + half
     return [(px, sz) for px, sz in read[side] if lo <= px <= hi]
 
@@ -122,6 +126,37 @@ def nsig_for(m, distance) -> "int | None":
     return SIG_FIGS[-1]
 
 
+_NONE = object()
+
+
+def _finer_or_equal(n, than) -> bool:
+    """Whether the aggregation `n` is as fine as `than` or finer (None, full precision, the finest)."""
+    return SIG_FIGS.index(n) <= SIG_FIGS.index(than)
+
+
+def _finest_reaching(reads: list, ends) -> object:
+    """THE FINEST AGGREGATION WHOSE NEWEST READ REACHES `ends` (`_NONE`: none does): an aggregation that reached once
+    and no longer does is not chosen again (the book thickened, or the price moved away)."""
+    newest = {}
+    for r in reads:                                     # oldest first: the last one kept is the newest
+        newest[r["nsig"]] = r
+    got = [n for n, r in newest.items() if all(reaches(r, p) for p in ends)]
+    return min(got, key=SIG_FIGS.index) if got else _NONE
+
+
+def _estimate(reads: list, ends, missed) -> "int | None":
+    """No read reaches `ends`: the aggregation estimated from the newest known mid, one coarser when that estimate
+    already read short (`missed`); full precision when no mid is known."""
+    known = next((mid(r) for r in reversed(reads) if mid(r) is not None), None)
+    if known is None:
+        return None
+    low, high = ends
+    n = nsig_for(known, max(known - low, high - known, D(0)))
+    if missed is not False and missed is not None and n >= missed:
+        n = max(SIG_FIGS[-1], missed - 1)
+    return n
+
+
 class Books:
     """ONE DECISIONS SERVICE'S BOOKS, in memory (AD-96). `post`: the order network's raw info reader (`body → answer`),
     resolved at each read; `root`: the data folder whose pacer the refresh spends on."""
@@ -131,9 +166,10 @@ class Books:
         self._pacer = pacer
         self._lock = threading.Lock()
         self._reads: dict = {}          # coin: [read], oldest first
-        self._wants: dict = {}          # coin: {low, high, until_ms}
-        self._tried: dict = {}          # coin: the last read's start, ms
-        self._missed: dict = {}         # coin: the aggregation whose last read did not reach (absent: it reached)
+        self._wants: dict = {}          # coin: {spans: {name: (low, high)}, until_ms}
+        self._tried: dict = {}          # (coin, span): the last read's start, ms
+        self._last: dict = {}           # coin: the span the last read served
+        self._missed: dict = {}         # (coin, span): the aggregation whose last read did not reach (absent: reached)
         self._thread = None
         self._stop = threading.Event()
         self.status = {"read": 0, "skipped": 0, "failed": 0, "last_error": None}
@@ -150,27 +186,32 @@ class Books:
             return
         with self._lock:
             #: A READ DATED AHEAD OF THIS ONE (the clock stepped back) is dropped: never kept as the newest
-            kept = [r for r in self._reads.get(coin, ()) if read_ms - KEEP_MS < r["t_ms"] <= read_ms
+            kept = [r for r in self._reads.get(coin, ()) if read_ms - KEEP_MS < r["t_ms"] <= read_ms + CLOCK_SLACK_MS
                     and (r["t_ms"], r["nsig"]) != (got["t_ms"], got["nsig"])]
             kept.append(got)
             kept.sort(key=lambda r: r["t_ms"])
             self._reads[coin] = kept
 
     def want(self, coin: str, needs: dict, now_ms: int) -> None:
-        """A review's needs (`facts.book_needs`: `{low, high}`, the farthest prices its book facts read): wanted until
-        75 s after this request; the thread started at the first want."""
-        low, high = _dec(needs.get("low")), _dec(needs.get("high"))
-        if low is None or high is None:
+        """A review's needs (`facts.book_needs`: `{low, high, stop?: {low, high}}`, the farthest prices its book facts
+        read, and the stop's zone, read at its own finer aggregation): wanted until 75 s after this request; the
+        thread started at the first want."""
+        spans = {}
+        for name, span in (("stop", needs.get("stop") or {}), ("all", needs)):
+            low, high = _dec(span.get("low")), _dec(span.get("high"))
+            if low is not None and high is not None:
+                spans[name] = (min(low, high), max(low, high))
+        if "all" not in spans:
             return
         with self._lock:
-            self._wants[coin] = {"low": min(low, high), "high": max(low, high), "until_ms": int(now_ms) + WANT_MS}
+            self._wants[coin] = {"spans": spans, "until_ms": int(now_ms) + WANT_MS}
         self.start()
 
     def of(self, coin: str, now_ms: int) -> dict:
         """THE COIN'S BOOK FOR A REVIEW AT `now_ms` (AD-96): `{reads: [...]}`, the reads of the last minute newest first;
         no read, no wait."""
         with self._lock:
-            reads = [r for r in self._reads.get(coin, ()) if now_ms - KEEP_MS < r["t_ms"] <= now_ms]
+            reads = [r for r in self._reads.get(coin, ()) if now_ms - KEEP_MS < r["t_ms"] <= now_ms + CLOCK_SLACK_MS]
         return {"reads": list(reversed(reads))}
 
     def wanted(self, now_ms: int) -> dict:
@@ -182,30 +223,33 @@ class Books:
 
     # -- the refresh (AD-96, AD-97) ----------------------------------------------------------------------------------
 
-    def due(self, coin: str, want: dict, now_ms: int) -> "tuple[bool, int | None]":
-        """`(due, nsig)`: whether the coin's book is read again now, and at which aggregation. Not due when a read that
-        reaches the needs is under 5 s old, or the last read started under 5 s ago (one read per coin per 5 s)."""
+    def due(self, coin: str, want: dict, now_ms: int) -> "tuple[bool, int | None, str | None]":
+        """`(due, nsig, span)`: whether the coin's book is read again now, at which aggregation, for which of the
+        want's spans (« stop », the stop's zone, read at its own finer aggregation; « all », the farthest needs). A
+        span is served by a read under 5 s old that reaches it at its aggregation or finer; each span read at most once
+        per 5 s (two spans, two reads per 5 s: each stays under `STALE_MS`), the stale ones in turn, one a call."""
         with self._lock:
             reads = list(self._reads.get(coin, ()))
-            tried = self._tried.get(coin)
-            missed = self._missed.get(coin, False)
-        if tried is not None and 0 <= now_ms - tried < BOUND_MS:
-            return False, None
-        ends = (want["low"], want["high"])
-        reach = [r for r in reads if all(reaches(r, p) for p in ends)]
-        if any(0 <= now_ms - r["t_ms"] < BOUND_MS for r in reach):
-            return False, None
-        if reach:
-            #: THE FINEST AGGREGATION THAT REACHED, kept
-            return True, min(reach, key=lambda r: SIG_FIGS.index(r["nsig"]))["nsig"]
-        known = next((mid(r) for r in reversed(reads) if mid(r) is not None), None)
-        if known is None:
-            return True, None
-        n = nsig_for(known, max(known - want["low"], want["high"] - known, D(0)))
-        if missed is not False and missed is not None and n >= missed:
-            #: THE ESTIMATE ALREADY READ SHORT: one coarser
-            n = max(SIG_FIGS[-1], missed - 1)
-        return True, n
+            tried = {name: self._tried.get((coin, name)) for name in want["spans"]}
+            last = self._last.get(coin)
+            missed = {name: self._missed.get((coin, name), False) for name in want["spans"]}
+        stale = []
+        for name, ends in want["spans"].items():
+            if tried[name] is not None and 0 <= now_ms - tried[name] < BOUND_MS:
+                continue
+            n = _finest_reaching(reads, ends)
+            fresh = [r for r in reads if -CLOCK_SLACK_MS <= now_ms - r["t_ms"] < BOUND_MS
+                     and all(reaches(r, p) for p in ends) and (n is _NONE or _finer_or_equal(r["nsig"], n))]
+            if fresh:
+                continue
+            if n is _NONE:
+                n = _estimate(reads, ends, missed[name])
+            stale.append((name == last, name, n))
+        if not stale:
+            return False, None, None
+        #: IN TURN: the span the last read served goes last
+        _was_last, name, n = sorted(stale, key=lambda s: s[0])[0]
+        return True, n, name
 
     def _spend(self) -> bool:
         from openinterests.market import candles as cd
@@ -217,11 +261,11 @@ class Books:
             return False
         return True
 
-    def read(self, coin: str, nsig: "int | None", now_ms: int) -> bool:
-        """One read of `coin`'s book at `nsig`, spent first on the pacer; skipped when deferred past its turn or
-        failed (said in `status`)."""
+    def read(self, coin: str, nsig: "int | None", now_ms: int, span: str = "all") -> bool:
+        """One read of `coin`'s book at `nsig` for the want's `span`, spent first on the pacer; skipped when deferred
+        past its turn or failed (said in `status`)."""
         with self._lock:
-            self._tried[coin] = now_ms
+            self._tried[(coin, span)], self._last[coin] = now_ms, span
         if not self._spend():
             self.status["skipped"] += 1
             return False
@@ -238,12 +282,12 @@ class Books:
         self.note(coin, answer, self._now_ms(), nsig)
         got = parse(answer, now_ms, nsig)
         with self._lock:
-            want = self._wants.get(coin)
-            if got is not None and want is not None:
-                if all(reaches(got, p) for p in (want["low"], want["high"])):
-                    self._missed.pop(coin, None)
+            ends = ((self._wants.get(coin) or {}).get("spans") or {}).get(span)
+            if got is not None and ends is not None:
+                if all(reaches(got, p) for p in ends):
+                    self._missed.pop((coin, span), None)
                 else:
-                    self._missed[coin] = nsig
+                    self._missed[(coin, span)] = nsig
         return True
 
     def run_once(self, now_ms: "int | None" = None) -> int:
@@ -251,8 +295,8 @@ class Books:
         now_ms = self._now_ms() if now_ms is None else now_ms
         n = 0
         for coin, want in self.wanted(now_ms).items():
-            go, nsig = self.due(coin, want, now_ms)
-            if go and self.read(coin, nsig, now_ms):
+            go, nsig, span = self.due(coin, want, now_ms)
+            if go and self.read(coin, nsig, now_ms, span):
                 n += 1
         return n
 
