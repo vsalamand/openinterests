@@ -70,6 +70,14 @@ def price_text(x) -> str:
     return f"${x.quantize(q, rounding=ROUND_HALF_UP):,}"
 
 
+def range_text(x) -> str:
+    """A range's end as I6 writes it (design 2.8.0, AD-113: the catalogue's « $658 to $664 today »): `price_text`, its
+    trailing zeros dropped, so two prices and their session hold the row's 40 characters on the catalogue's figures:
+    « $658 », « $664.5 », « $97,120 »."""
+    t = price_text(x)
+    return t.rstrip("0").rstrip(".") if "." in t else t
+
+
 def money_text(x, *, cents: bool = True) -> str:
     """Dollars with the minus spelled: « −$13.95 », « −$84 »."""
     q = D(str(x)).quantize(D("0.01") if cents else D("1"), ROUND_HALF_UP)
@@ -564,7 +572,7 @@ def i6(ctx: Ctx) -> dict:
     for kind, low, high in ranges:
         low, high = _px(low), _px(high)
         if low < ctx.stop < high:
-            return _fact(ctx, fid, row, fired=True, figures={"low": price_text(low), "high": price_text(high)},
+            return _fact(ctx, fid, row, fired=True, figures={"low": range_text(low), "high": range_text(high)},
                          values={"range": kind, "low": low, "high": high, "session_start_s": s["start_s"]},
                          unit="price")
     return _fact(ctx, fid, row, values={"ranges": len(ranges)}, unit="price")

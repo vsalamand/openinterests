@@ -255,8 +255,22 @@ OPENING = {DAY_UNIT_S: 120, WEEK_UNIT_S: 90}
 def fine_unit(per: int, unit_s: int, close_s: int) -> int:
     """THE FINE UNIT THE CHART OF `unit_s` DRAWS ITS SESSIONS ON AT ITS OPENING FRAME (AD-111): `oiFine` from the open
     of the session holding the frame's first candle (`oiI3Range`'s `start`, the Session profile on) to `close_s`. The
-    day at 1h: 5m; the week at 4h: 5m while that Monday is within 17.36 days, else 15m."""
-    return fine(per_start(close_s - OPENING[unit_s] * unit_s, per), close_s, unit_s)[1]
+    frame's candles count the one forming at `close_s` (`chart.py`: from `n − shown`), so its first opens `FRAMES − 1`
+    units before the forming one's open. The day at 1h: 5m; the week at 4h: 5m while that Monday is within 17.36 days,
+    else 15m."""
+    first = close_s // unit_s * unit_s - (OPENING[unit_s] - 1) * unit_s
+    return fine(per_start(first, per), close_s, unit_s)[1]
+
+
+def forming(hours: list, unit_s: int, close_s: int) -> list:
+    """THE CHART'S CANDLE OF `unit_s` FORMING AT `close_s`, as far as its closed hours draw it (`[{l, h}]`), for Row size
+    Auto (review of 2.8.0, pass 2): a 4h candle with one to three hours closed holds their range; none (an hour's chart,
+    or a 4h close) is a candle flat at the last close, inside the closed candles' range: `[]`."""
+    start = close_s // unit_s * unit_s
+    got = [k for k in hours if start <= k["t"] and k["t"] + 3_600 <= close_s]
+    if unit_s <= 3_600 or not got:
+        return []
+    return [{"l": min(k["l"] for k in got), "h": max(k["h"] for k in got)}]
 
 
 def review_session(fine_cs: list, unit_cs: list, hours: list, *, per: int, unit_s: int, close_s: int, dec: int,
@@ -274,7 +288,7 @@ def review_session(fine_cs: list, unit_cs: list, hours: list, *, per: int, unit_
     if not f or not bars:
         return None
     fsec = fine_unit(per, unit_s, close_s)
-    step = auto_ticks(bars[-(AUTO_BARS - 1):], tick(dec)) * tick(dec)
+    step = auto_ticks(bars[-(AUTO_BARS - 1):] + forming(hours, unit_s, close_s), tick(dec)) * tick(dec)
     vol = {x["start"]: profile(x["cs"], 0, step) for x in sessions(f, fsec, per)}
     block = max(unit_s, TPO_S)
     tp = {x["start"]: tpo(x["cs"], x["start"], step, block, unit_s)

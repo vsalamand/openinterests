@@ -145,7 +145,9 @@ def test_at52_the_map_reads_no_fine_candle_for_a_version_without_the_profiles(tm
 
 def test_at54_i6_a_long_s_stop_inside_today_s_value_area_fires_with_its_range():
     f = run("I6", mapped(day=session(DAY0, val=648.0, vah=664.0)), stop="650")
-    assert f["fired"] and said(f) == ("Stop in busy prices", "$648.00 to $664.00 today")
+    assert f["fired"] and said(f) == ("Stop in busy prices", "$648 to $664 today")
+    assert sum(map(len, said(f))) <= 40
+    assert [fx.range_text(x) for x in ("664.50", "97120", "0.012340")] == ["$664.5", "$97,120", "$0.01234"]
     #: AT THE VALUE AREA'S LOW: not inside, silent
     assert not run("I6", mapped(day=session(DAY0, val=650.0, vah=664.0)), stop="650")["fired"]
 
@@ -153,10 +155,10 @@ def test_at54_i6_a_long_s_stop_inside_today_s_value_area_fires_with_its_range():
 def test_at54_i6_on_a_heavy_node_of_the_week_for_a_swing_and_mirrored_for_a_short():
     m = mapped(week=session(WEEK0, val=600.0, vah=610.0, heavy=[(649.0, 652.0, 650.5)]))
     f = run("I6", m, h=SWING, stop="650")
-    assert f["fired"] and said(f) == ("Stop in busy prices", "$649.00 to $652.00 this week")
+    assert f["fired"] and said(f) == ("Stop in busy prices", "$649 to $652 this week")
     short = mapped(day=session(DAY0, val=670.0, vah=680.0))
     g = run("I6", short, side="short", stop="674")
-    assert g["fired"] and said(g, side="short") == ("Stop in busy prices", "$670.00 to $680.00 today")
+    assert g["fired"] and said(g, side="short") == ("Stop in busy prices", "$670 to $680 today")
 
 
 def test_at54_i6_without_a_stop_or_in_the_session_s_first_hour_does_not_apply():

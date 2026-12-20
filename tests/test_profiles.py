@@ -176,6 +176,12 @@ def test_the_review_s_day_and_week_are_the_chart_at_1h_and_at_4h_its_forming_can
         assert v["val"] <= v["poc"] <= v["vah"] and t["val"] <= t["vah"] and s["previous"]["volume"]["poc"]
     #: ROW SIZE AUTO ON THE CHART'S LAST 300 BARS AT THE CLOSE, THE ONE FORMING FLAT: the 299 closed before it
     assert day["step"] == pf.auto_ticks(hours[-299:], 0.01) * 0.01
+    #: AT 4H THE CANDLE FORMING AT 22:00 HOLDS ITS TWO CLOSED HOURS, 20:00 AND 21:00 (review of 2.8.0, pass 2)
+    two = [k for k in hours if close_s - 7_200 <= k["t"] < close_s]
+    bar = {"l": min(k["l"] for k in two), "h": max(k["h"] for k in two)}
+    assert pf.forming(hours, 14_400, close_s) == [bar] and pf.forming(hours, 3_600, close_s) == []
+    closed4 = [k for k in fours if k["t"] + 14_400 <= close_s]
+    assert week["step"] == pf.auto_ticks(closed4[-299:] + [bar], 0.01) * 0.01
     #: A CANDLE NOT CLOSED BY THE CLOSE CHANGES NOTHING
     late = five + [{"t": close_s, "o": 1.0, "h": 99_999.0, "l": 1.0, "c": 2.0, "v": 1e9}]
     assert pf.review_session(late, hours, hours, per=86_400, unit_s=3_600, close_s=close_s, dec=2, heavy_x=1.5,
