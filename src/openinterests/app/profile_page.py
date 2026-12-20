@@ -154,6 +154,49 @@ SET = "/portfolio/risk/set"
 DD_CHIPS, DD_PICKED = ("10", "20", "30"), "20"
 LOSS_CHIPS, LOSS_PICKED = ("0.5", "1", "2"), "1"
 DD_TIP = "Sizes each trade. Not a limit on your account."
+#: THE PROFILE'S STYLE (epic-pre-order-review S5, PO-REQ-82; mock-ups of framing 99-pre-order-review-s5, validated by
+#: Vincent on 2026-12-20): its name, its two values, Swing until set; its ⓘ says what Swing does in the card's own
+#: words for the day's move; its row names G1 on the page's BTC
+STYLE_NAME, STYLE_TIP, STYLE_RULE = "Style", "Swing flags a target under the daily range", "BTC, target too close"
+STYLE_WORDS = {"swing": "Swing", "intraday": "Intraday"}
+STYLE_OFF = "Off"
+
+
+def _style(style) -> str:
+    from openinterests.market import horizon
+    return style if style in STYLE_WORDS else horizon.DEFAULT_STYLE
+
+
+def style_threshold(style, example) -> "str | None":
+    """THE STYLE ROW'S FIGURE, a figure, never a verdict: on Swing, G1 flags a target closer than one ATR 14 1D, BTC's as
+    read being the example's 1D volatility (the figure the drawdown card prints): « under 3.1% »; unread, no row (UNKNOWN
+    is never FLAT). On Intraday, « Off »: G1 does not run (PO-REQ-83)."""
+    if _style(style) == "intraday":
+        return STYLE_OFF
+    if not example or example.get("vol") is None:
+        return None
+    return f"under {_pct1(example['vol'])}"
+
+
+def style_card(style, example) -> str:
+    """A COMPUTER'S STYLE CARD, in the served cards' form: the name and its ⓘ, « Edit » opening the sheet, the value
+    large, the rule's row in both states (the card keeps its height)."""
+    s = _style(style)
+    t = style_threshold(s, example)
+    row = f'<div class="prow rkst"><span class="pk">{STYLE_RULE}</span><span class="pv">{t}</span></div>' if t else ""
+    return (f'<section class="pcard rkc"><div class="rkh"><span>{STYLE_NAME}{ui.info(STYLE_TIP)}</span>'
+            f'<button type="button" class="rked" data-style="{s}">Edit</button></div>'
+            f'<div class="pbig">{STYLE_WORDS[s]}</div>{row}</section>')
+
+
+def style_row(style, example) -> str:
+    """A PHONE'S STYLE CARD, `risk_rows`' line opening the sheet, the rule's row under it."""
+    s = _style(style)
+    t = style_threshold(s, example)
+    row = f'<div class="pset rkst"><span>{STYLE_RULE}</span><b>{t}</b></div>' if t else ""
+    return (f'<div class="psets pcard"><div class="pset rk"><span>{STYLE_NAME}{ui.info(STYLE_TIP)}</span>'
+            f'<a href="portfolio/risk/" role="button" data-style="{s}"><b>{STYLE_WORDS[s]}</b><i>›</i></a></div>'
+            f'{row}</div>')
 
 
 def _pct(x) -> str:
@@ -219,7 +262,7 @@ def _loss_text(risk, loss) -> str:
     return _set_usd(risk["value"])
 
 
-def risk_rows(*, alloc, dd, risk, account, free=None, example=None) -> str:
+def risk_rows(*, alloc, dd, risk, account, free=None, example=None, more: str = "") -> str:
     """A PHONE'S RISK (framing 61, N2): the trading capital, the account's value beside it, the max drawdown and its
     daily move, the max loss per trade — each setting reopening its question; then what a stop hit loses and the BTC
     example's position. « — » for a setting not set or a value not read."""
@@ -243,10 +286,10 @@ def risk_rows(*, alloc, dd, risk, account, free=None, example=None) -> str:
     if example:
         tail += (f'<div class="pset"><span>{example["coin"]} · position, the smaller</span>'
                  f'<b>{_approx(example["value"])}</b></div>')
-    return f'<div class="psets pcard">{out}</div>' + (f'<div class="psets pcard">{tail}</div>' if tail else "")
+    return f'<div class="psets pcard">{out}</div>' + more + (f'<div class="psets pcard">{tail}</div>' if tail else "")
 
 
-def risk_cards(*, alloc, dd, risk, account, free=None, example=None) -> str:
+def risk_cards(*, alloc, dd, risk, account, free=None, example=None, more: str = "") -> str:
     """A DESKTOP'S RISK ON THE PAGE'S WIDTH (framing 61, N2): three cards — the trading capital beside the account's
     value and the free margin, « Available to trade » as Portfolio says it, said in amber when the capital is above the account; the max
     drawdown, the targeted daily move of a position, never a limit of the account; the max loss per trade, what a stop
@@ -272,17 +315,17 @@ def risk_cards(*, alloc, dd, risk, account, free=None, example=None) -> str:
                  else [])
     if ex:
         loss_rows.append((f'{ex["coin"]}, stop {_pct1(ex["vol"])} away', f'up to {_approx(ex["by_loss"])}', False))
-    dd_big = ("—" if dd is None else f'{_pct(dd)}<small> · {_set_usd(target)} daily swing</small>' if target is not None
+    dd_big = ("—" if dd is None else f'{_pct(dd)}<small> · {_set_usd(target)} daily move</small>' if target is not None
               else _pct(dd))
     loss_big = (f'{_pct(risk["value"])}<small> · {_set_usd(loss)}</small>' if risk and risk["mode"] == "pct" and loss
                 is not None else _loss_text(risk, loss))
     out = ('<div class="rkgrid">' + card(1, "Trading capital", "—" if alloc is None else _set_usd(alloc), cap_rows)
            + card(2, "Max drawdown", dd_big, dd_rows, tip=ui.info(DD_TIP))
-           + card(3, "Max loss per trade", loss_big, loss_rows) + '</div>')
+           + card(3, "Max loss per trade", loss_big, loss_rows) + more + '</div>')
     if ex:
         rows = [("From the max loss per trade", ex["by_loss"])]
         if ex["by_day"] is not None:
-            rows.append(("From the daily swing", ex["by_day"]))
+            rows.append(("From the daily move", ex["by_day"]))
         #: THE CAPITAL BOUNDS IT TOO (`sizing.size_at`): said only when it is the smaller
         if ex["capital"] is not None and ex["capital"] < min(x for _k, x in rows):
             rows.append(("From the trading capital", ex["capital"]))
@@ -295,22 +338,32 @@ def risk_cards(*, alloc, dd, risk, account, free=None, example=None) -> str:
     return out
 
 
-def risk_page(*, alloc, dd, risk, account, free=None, example=None, limits: "dict | None" = None) -> str:
+def risk_page(*, alloc, dd, risk, account, free=None, example=None, limits: "dict | None" = None,
+              style: "str | None" = None) -> str:
     """Portfolio › Risk (framing 61, N2): a desktop's three cards and the size of a trade, a phone's lines; while a
     setting is missing, « Set my risk » opens the first missing question. THE TWO DAY LIMITS (`limits`, the account
     spotting follows; epic-spotting-notifications, S3): a desktop's two cards before the size of a trade, a phone's two
-    cards after its settings; the quiet or held banner under the navigation bar."""
+    cards after its settings; the quiet or held banner under the navigation bar. THE STYLE (S5, every account): on a
+    desktop the third card of the second row, after the two day limits (alone on that row without them); on a phone a
+    card after the day limits, before what a stop hit loses (after the settings without them)."""
     from . import limits_view, portfolio_page
     figures = dict(alloc=alloc, dd=dd, risk=risk, account=account, free=free, example=example)
-    cards, rows = risk_cards(**figures), risk_rows(**figures)
-    extra = ""
+    card, line = style_card(style, example), style_row(style, example)
+    if limits is None:
+        cards, rows = risk_cards(**figures, more=card), risk_rows(**figures, more=line)
+    else:
+        cards, rows = risk_cards(**figures), risk_rows(**figures)
+    #: THE EDIT BUTTON'S AND THE SHEET'S CSS FOR EVERY ACCOUNT: the Style card brings them
+    extra = limits_view.RISK_CSS + STYLE_CSS + STYLE_JS
     if limits is not None:
         v, cap = limits["view"], limits.get("latest")
+        desk = limits_view.desk(v, cap, more=card)
         i = cards.find('<section class="pcard rksz">')
-        cards = cards[:i] + limits_view.desk(v, cap) + cards[i:] if i >= 0 else cards + limits_view.desk(v, cap)
+        cards = cards[:i] + desk + cards[i:] if i >= 0 else cards + desk
+        phone = limits_view.phone(v, cap) + line
         k = rows.find('<div class="psets pcard">', 1)
-        rows = rows[:k] + limits_view.phone(v, cap) + rows[k:] if k > 0 else rows + limits_view.phone(v, cap)
-        extra = limits_view.RISK_CSS + limits_view.JS
+        rows = rows[:k] + phone + rows[k:] if k > 0 else rows + phone
+        extra += limits_view.JS
     body = f'<div class="rkd">{cards}</div><div class="rkp">{rows}</div>'
     missing = next((q for q, x in ((1, alloc), (2, dd), (3, risk)) if x is None), None)
     if missing:
@@ -341,6 +394,36 @@ RISK_CSS = """<style>
 </style>"""
 
 
+#: THE STYLE'S SHEET (S5): the served `.psheet` holding Notifications' segmented choice `.nseg`, « Save » on the right
+#: 16 px under it, no rule and no « Turn off » (a style is always set)
+STYLE_CSS = ("<style>.psheet.pstyle .nseg{margin:0}.psheet.pstyle .pfoot{border-top:0;padding-top:0}"
+             ".pstyle .pgo{margin-left:auto}</style>")
+#: « Edit » (a computer) or the row (a phone) opens it on the style set; a press picks, « Save » posts and reloads
+STYLE_JS = r"""<script>(function(){
+var W={swing:"Swing",intraday:"Intraday"},M=null;
+function close(){if(M){M.remove();M=null;}}
+function open(b){close();var picked=W[b.dataset.style]?b.dataset.style:"swing";
+  M=document.createElement("div");M.className="psheet pstyle";M.setAttribute("role","dialog");
+  M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>Style</h3><div class="nseg" role="group"></div>'
+   +'<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pgo">Save</button></div></div>';
+  var g=M.querySelector(".nseg");Object.keys(W).forEach(function(k){var x=document.createElement("button");
+    x.type="button";x.dataset.value=k;x.textContent=W[k];x.setAttribute("aria-pressed",k===picked?"true":"false");g.appendChild(x);});
+  document.body.appendChild(M);
+  M.addEventListener("click",function(e){var s=e.target.closest(".nseg button");
+    if(s){g.querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed",x===s?"true":"false");});return;}
+    if(e.target.classList.contains("scrim"))return close();
+    if(e.target.closest(".pgo")){var on=g.querySelector('[aria-pressed="true"]'),say=M.querySelector(".psay");
+      fetch("/api/profile/style",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+        body:JSON.stringify({value:on.dataset.value})}).then(function(r){return r.json();}).then(function(j){
+        if(!j.ok){say.textContent=j.say||"Not saved";return;}
+        try{sessionStorage.setItem("oiSaved","1");}catch(x){}location.reload();})
+      .catch(function(){say.textContent="Not saved";});}});}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-style]");
+  if(b&&!(M&&M.contains(b))){e.preventDefault();open(b);}});
+})();</script>"""
+
+
 def _field(name, value, unit) -> str:
     return (f'<div class="mrfield"><input name="{name}" inputmode="decimal" autocomplete="off" value="{ui.h(value)}">'
             f'<span>{unit}</span></div>')
@@ -354,7 +437,7 @@ def _chips(name, values, picked) -> str:
 
 def set_page(*, alloc, dd, risk, account) -> str:
     """SET MY RISK (§1.5): three full screens, one figure each — the trading capital (« Account $x » fills it), the
-    tolerated drawdown (10 · 20 · 30 %, its daily swing per trade and its ⓘ), the max loss per trade (0.5 · 1 · 2 %, its
+    tolerated drawdown (10 · 20 · 30 %, its daily move per trade and its ⓘ), the max loss per trade (0.5 · 1 · 2 %, its
     amount and its share of the account); each Continue saves its answer, Save the last, then Portfolio says « Saved ».
     Opened on the question asked (`?q=`), else the first missing."""
     first = next((q for q, x in ((1, alloc), (2, dd), (3, risk)) if x is None), 1)
@@ -370,7 +453,7 @@ def set_page(*, alloc, dd, risk, account) -> str:
         f'<section data-q="2" hidden><div class="mrstep">Set my risk · 2 of 3</div><div class="mrq">How far can your trading '
         f'capital fall from its peak?</div>{_field("drawdown", f"{dd.normalize():f}" if dd is not None else DD_PICKED, "%")}'
         f'{_chips("drawdown", DD_CHIPS, f"{dd.normalize():f}" if dd is not None else DD_PICKED)}'
-        f'<div class="mrhint"><b data-dt></b> daily swing per trade{ui.info(DD_TIP)}</div>'
+        f'<div class="mrhint"><b data-dt></b> daily move per trade{ui.info(DD_TIP)}</div>'
         f'<button type="button" class="btn go" data-save="2">Continue</button></section>'
         f'<section data-q="3" hidden><div class="mrstep">Set my risk · 3 of 3</div><div class="mrq">The most you accept '
         f'to lose on one trade?</div>{_field("loss", loss, "%")}'
@@ -393,7 +476,7 @@ function val(n){var i=R.querySelector('input[name="'+n+'"]');if(!i)return "";var
   return p===null?v:p;}
 function cap(){return +val("capital")||+R.dataset.capital||0;}
 function usd(x,d){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
-//: THE AMOUNTS EACH ANSWER GIVES (§1.5): the daily swing per trade, capital × drawdown ÷ 2.5 ÷ √365; the max loss and
+//: THE AMOUNTS EACH ANSWER GIVES (§1.5): the daily move per trade, capital × drawdown ÷ 2.5 ÷ √365; the max loss and
 //: its share of the account
 function hint(){var c=cap(),dd=+val("drawdown"),l=+val("loss"),dt=R.querySelector("[data-dt]"),
   ml=R.querySelector("[data-ml]"),sh=R.querySelector("[data-share]");
@@ -453,7 +536,7 @@ def now(root, which: str, *, address, now_ms: int, session: "dict | None" = None
         limits = None if v is None else {"view": v, "latest": figures["alloc"],
                                          "notif": telegram_s(root, address)}
         return risk_page(**figures, free=free_margin(root, now_ms=now_ms), example=size_example(root, now_ms=now_ms),
-                         limits=limits)
+                         limits=limits, style=profile.read_style(root))
 
 
 def free_margin(root, *, now_ms: int) -> "D | None":
@@ -479,7 +562,7 @@ def render(root, *, address, strategy_dexes, now_ms: int) -> dict:
     figures = dict(alloc=alloc, dd=profile.read_max_drawdown(root), risk=profile.read_risk(root),
                    account=portfolio_page.VALUE)
     return {ui.file_of(HREF): risk_page(**figures, free=free_margin(root, now_ms=now_ms),
-                                        example=size_example(root, now_ms=now_ms)),
+                                        example=size_example(root, now_ms=now_ms), style=profile.read_style(root)),
             ui.file_of(SET): set_page(**figures),
             "profile/capital/index.html": portfolio_page.former("profile/capital/index.html"),
             ui.file_of(SETTINGS): settings_page(address=address)}
