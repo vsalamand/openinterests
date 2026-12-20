@@ -361,7 +361,8 @@ def test_the_first_session_after_a_month_end_says_each_account_s_r_its_error_and
     machine = Mainnet({A2E: _record()})
     cache = tmp_path / "read.json"
     out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1)
-    assert out == ("Month ends on Mainnet (OKR-1, for docs/PILOTAGE.md §1, aucune performance promise):\n"
+    #: A PLAIN ENGLISH HEADER, NO CODE WITHOUT ITS NAME, NO FRENCH IN AN ENGLISH LINE (S3 mock-ups' readers, 98)
+    assert out == ("Month ends on Mainnet:\n"
                    "  0x2e50…6ba7 last 30 trades at 1 Jan 2027: -5.19 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 trades\n"
                    "  0x8e99…cdd9 last 30 trades at 1 Jan 2027: not recorded yet (no view of the account since the month end)")
     #: ONE `cat` OF THE TWO EXACT PATHS, judged by the real guard, 6 seconds in all

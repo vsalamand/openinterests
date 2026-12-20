@@ -400,7 +400,9 @@ def month_end_lines(today: "dt.date | None" = None, run=None, judge=None, cache:
     _keep_cache(cache, kept)
     if not out:
         return ""
-    return "\n".join(["Month ends on Mainnet (OKR-1, for docs/PILOTAGE.md §1, aucune performance promise):"] + out)
+    #: A PLAIN HEADER (pre-order review S3's readers, `98-pre-order-review-s3`): no code without its name, no French in
+    #: an English line; the figures are the last 30 trades', never a promise (docs/PILOTAGE.md §1)
+    return "\n".join(["Month ends on Mainnet:"] + out)
 
 
 def _keep_cache(cache: Path, kept: dict) -> None:
