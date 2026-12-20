@@ -87,7 +87,9 @@ def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, sa
     if m is None:
         return {"pending": True}
     horizon = hz.read(order.get("target"), order["entry"], (m.get("atr") or {}).get("1d"), None)
-    facts = fx.evaluate(order, m, account, horizon, catalogue)
+    #: WHAT IS READ AS OF THE REVIEW'S OWN INSTANT (design 2.5.0, AD-94): the predicted funding
+    live = maps.live(order["coin"], now_ms) if hasattr(maps, "live") else None
+    facts = fx.evaluate(order, m, account, horizon, catalogue, live=live)
     sel = select(facts, catalogue, ranks, side=order["side"], said=said)
     shown = [dict(r) for r in sel["rows"]]
     ticket = ticket_of(order)

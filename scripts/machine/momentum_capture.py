@@ -47,7 +47,8 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
             < cap.KNOWN_MS - cap.CAPTURE_RUN_MS else None
         pacer = cd.pacer_for(root, "capture", clock=clock, sleep=sleep)
         try:
-            capture = cap.read(post=post, clock=clock, known=known, pacer=pacer)
+            #: THE PREDICTED FUNDING READ WITH EACH CAPTURE (epic-pre-order-review, design 2.5.0, AD-94)
+            capture = cap.read(post=post, clock=clock, known=known, pacer=pacer, predicted=True)
         finally:
             #: ITS READS OVER, ITS MARKER GONE AT ONCE — done or failed by what it sees; killed, its life ends it
             pacer.end_capture()

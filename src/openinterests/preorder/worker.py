@@ -115,6 +115,8 @@ class Reads:
         self._facts: tuple = (None, {})
         self._captures: tuple = (None, {})
         self._premiums: dict = {}
+        #: S5'S PREDICTED FUNDING (AD-94): the newest capture's time and its `predicted` rates
+        self._predicted: tuple = (None, None)
         self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep)
         kw = {} if post is None else {"post": post}
 
@@ -231,6 +233,30 @@ class Reads:
         got = [x for x in ((self._premiums.get(h) or {}).get("ctx", {}).get(coin) for h in hours) if x is not None]
         return {"now": now["ctx"][coin], "t_ms": now["t_ms"], "hours": got}
 
+    def predicted(self, coin: str, at_ms: int) -> "dict | None":
+        """THE PREDICTED FUNDING AT `at_ms` (design 2.5.0, AD-94): the newest capture at or before it, `{rate, t_ms,
+        age_ms}`, its age judged at `at_ms` (the review's instant, a typical order's event close); None when no
+        capture of the two days holds a `predicted` rate for the coin. Files only; the capture's line decoded once per
+        new capture."""
+        from openinterests.market import capture as cap
+        newest = None
+        for day_ms in (at_ms - DAY, at_ms):
+            path = Path(self.root) / f"{cap.PREFIX}{cap._day(day_ms)}{cap.SUFFIX}"
+            if not path.exists():
+                continue
+            for t, decode in cap._indexed(path):
+                if t <= at_ms and (newest is None or t > newest[0]):
+                    newest = (t, decode)
+        if newest is None:
+            return None
+        if self._predicted[0] != newest[0]:
+            self._predicted = (newest[0], newest[1]().get(cap.PREDICTED))
+        rates = self._predicted[1]
+        rate = None if rates is None else rates.get(coin)
+        if rate is None:
+            return None
+        return {"rate": rate, "t_ms": int(newest[0]), "age_ms": int(at_ms) - int(newest[0])}
+
     def listing(self, coin: str, now_ms: int) -> dict:
         """`{perps_market, spot_market, type}`: Binance lists a perps contract for it (Markets' list,
         `binance.facts_symbol`); a spot venue reads it (Binance spot's pair, or Coinbase's collected trades); its type
@@ -321,6 +347,17 @@ class Worker:
             return m
         self.want(coin, close)
         return m if m is not None and m["close_ms"] == close - H else None
+
+    def live(self, coin: str, now_ms: int) -> dict:
+        """WHAT THE REVIEW READS AS OF ITS OWN INSTANT, never the map's close (design 2.5.0, AD-94): the predicted
+        funding. A failed read is None (the fact says « not read » or falls back), never a failed review."""
+        try:
+            predicted = self.reads.predicted(coin, now_ms)
+        except Exception:                               # noqa: BLE001 — not read, said by the fact
+            import logging
+            logging.getLogger(__name__).warning("the predicted funding of %s not read", coin, exc_info=True)
+            predicted = None
+        return {"predicted": predicted}
 
     def want(self, coin: str, close_ms: int) -> bool:
         """Queue the coin's map for `close_ms`, once; a coin whose build failed less than a minute ago waits."""

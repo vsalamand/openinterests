@@ -314,7 +314,9 @@ def test_a_capture_within_the_hour_reuses_its_markets_and_categories_never_read_
     asked.clear()
     assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post,
                        clock=lambda: clock() + 300, sleep=sleep) == 0
-    assert "perpDexs" not in asked and "perpCategories" not in asked and asked == ["metaAndAssetCtxs"]
+    #: THE CONTEXTS, THEN THE PREDICTED FUNDING (epic-pre-order-review, design 2.5.0, AD-94)
+    assert "perpDexs" not in asked and "perpCategories" not in asked
+    assert asked == ["metaAndAssetCtxs", "predictedFundings"]
     latest = cap.latest(tmp_path, now_ms=int((clock() + 300) * 1000))
     assert latest["categories"] == {"BTC": "crypto"} and latest["markets"] == [cap.FIRST]
     asked.clear()
