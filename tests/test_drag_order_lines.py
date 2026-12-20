@@ -146,6 +146,9 @@ def test_escape_close_or_a_tap_outside_takes_the_price_proposed_away_the_order_u
     assert not [n for n in p.evaluate(NAMES) if n.startswith("New ")]
     p.wait_for_timeout(500)
     assert sent == [] and stack.hl.sent == []
+    #: EVERY LINE BACK ON THE CHART BEFORE THE SECOND DRAG (the full proof of 04ab0c83, run 50684656969, [close-400]: on
+    #: a slow runner the target's line was not placed yet once the phone's editor closed): waited for, never a fixed pause
+    p.wait_for_function(f"n => n.every(x => ({NAMES}).includes(x))", arg=sorted(NAME.values()), timeout=5000)
     _drag(p, "target", to=_y(p, TO["target"]), touch=width < 900)
     p.wait_for_selector(".pm .pin", timeout=5000)
     assert p.inner_text(".pm h3").startswith("Target")
