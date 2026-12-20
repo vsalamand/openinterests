@@ -95,17 +95,44 @@ def funding(read, coin: str, start_ms: int, now_ms: int) -> dict:
     return out
 
 
+#: HYPERLIQUID'S WEIGHTS, AS `orders.budget` COUNTS THEM (`weight` + `most`), without importing the signed trading's
+#: package (no module of coach/ imports it; `tests/test_coach_night.py` pins them equal to `orders.budget`'s)
+LIGHT = frozenset(("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus"))
+PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsByTime", "fundingHistory", "userFunding",
+                    "nonUserFundingUpdates", "twapHistory", "userTwapSliceFills", "userTwapSliceFillsByTime"))
+MOST = {"userFunding": 25, "candleSnapshot": 84}
+
+
+def cost(body: dict) -> int:
+    """A read's weight and the most its answer may add, bounded by its own span for candles and funding rows."""
+    import math
+    from openinterests.market.candles import INTERVAL_MS
+    kind = body.get("type")
+    base = 2 if kind in LIGHT else 60 if kind == "userRole" else 20
+    cap = MOST.get(kind, 100 if kind in PER_20 else 0)
+    if kind == "candleSnapshot":
+        req = body.get("req") if isinstance(body.get("req"), dict) else {}
+        step, per = INTERVAL_MS.get(str(req.get("interval"))), 60
+    elif kind == "fundingHistory":
+        req, step, per = body, 3_600_000, 20
+    else:
+        return base + cap
+    start, end = req.get("startTime"), req.get("endTime")
+    if not step or type(start) is not int or type(end) is not int or end < start:
+        return base + cap
+    return base + min(cap, math.ceil((end // step - start // step + 1) / per))
+
+
 def paced(root, net: str, *, clock=time.time, sleep=time.sleep):
     """`(read, measures)`: the network's public `info` within the background's one ceiling as « night », each read's
-    weight spent before it (`orders.budget.weight`, the most its answer may add)."""
+    weight spent before it (`cost`: its weight and the most its answer may add)."""
     from openinterests.execution import network
     from openinterests.market import candles as cd
-    from openinterests.orders import budget
     pacer = cd.pacer_for(root, READER, clock=clock, sleep=sleep)
     ask = network.reader(net)
 
     def read(body):
-        pacer.spend(budget.weight(body) + budget.most(body))
+        pacer.spend(cost(body))
         return ask(body)
     return read, lambda: {"weight": pacer.total}
 

@@ -111,8 +111,9 @@ def test_a_data_file_of_src_is_selected_as_the_module_that_reads_it(data, reader
 #: test reaching `LANDING / "index.html"` names it no other way
 #: 63 WITH SPOTTING'S THREE (epic-spotting-notifications, S1): its texts and readings are the asset page's, which reaches
 #: the orders' package; 65 WITH ITS DAY COUNTERS' SCREENS (S3: Risk's limits, the banner); 67 WITH THE PRE-ORDER
-#: REVIEW'S MARKET MAP (S1.2, #1758): its two tests reach the asset page's readings; 68 WITH ITS ACCOUNT FACTS (S1.3, #1761)
-DATA_FILES = [("src/openinterests/orders/plan.schema.json", 68), ("src/openinterests/market/binance_usdm.json", 40)]
+#: REVIEW'S MARKET MAP (S1.2, #1758): its two tests reach the asset page's readings; 68 WITH ITS ACCOUNT FACTS (S1.3, #1761);
+#: 69 WITH ITS NIGHT (S3.5, #1775): `tests/test_coach_night.py` runs a real night, the account's insights pass included
+DATA_FILES = [("src/openinterests/orders/plan.schema.json", 69),("src/openinterests/market/binance_usdm.json", 40)]
 
 
 @pytest.mark.parametrize("path,most", DATA_FILES)
@@ -402,7 +403,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 94), (DELIVER, 8)])
+                                       ("src/openinterests/app/asset_page.py", 95), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
@@ -414,7 +415,8 @@ def test_the_local_selection_stays_targeted(path, most):
     session's delivery line naming `deliver.py` (`tests/test_session_rules.py`); 8 since it is a guardrail
     (`tests/test_pr_says.py` names it). `asset_page.py`: 92 with spotting's day counters (S3), whose screens' and quiet
     tests reach it through Risk and the asset page's banner; 93 with the pre-order review's market map (S1.2, #1758), whose
-    worker's test reaches it; 94 with its account facts' test (S1.3, #1761)."""
+    worker's test reaches it; 94 with its account facts' test (S1.3, #1761); 95 with its night's test (S3.5, #1775), a
+    real night running the account's insights pass."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 

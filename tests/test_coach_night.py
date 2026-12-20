@@ -234,6 +234,19 @@ def test_learned_says_a_fact_now_first_in_its_family_with_its_dollars_and_its_sa
                                      "others, 18 trades with it, 61 without")
 
 
+def test_the_night_s_read_weights_are_the_budget_s():
+    """The night counts its reads as `orders.budget` does, without importing it (no module of coach/ imports the
+    signed trading's package, `tests/test_orders_actions.py`)."""
+    from openinterests.orders import budget
+    assert (night.LIGHT, night.PER_20, night.MOST) == (budget.LIGHT, budget.PER_20, budget.MOST)
+    bodies = [{"type": t} for t in ("userFills", "historicalOrders", "userFunding", "allMids", "userRole", "meta")]
+    bodies += [{"type": "candleSnapshot", "req": {"coin": "BTC", "interval": i, "startTime": T, "endTime": T + n}}
+               for i in ("15m", "1h", "1d") for n in (0, 3 * DAY, 60 * DAY)]
+    bodies += [{"type": "fundingHistory", "coin": "BTC", "startTime": T, "endTime": T + n} for n in (DAY, 30 * DAY)]
+    bodies += [{"type": "candleSnapshot", "req": {"interval": "15m"}}, {"type": "fundingHistory", "startTime": "x"}]
+    assert [night.cost(b) for b in bodies] == [budget.weight(b) + budget.most(b) for b in bodies]
+
+
 def test_the_night_imports_no_order_path(tmp_path):
     """Story S3.5, « no order path imported »: the service's script runs a real night (the real insights pass, its
     account's history read as empty) in a fresh process (its own key refusal, never `simulation.pilot`, which loads
