@@ -132,7 +132,7 @@ def main(argv=None) -> int:
     doc = run([c for c in a.coins.split(",") if c], a.days, int(time.time() * 1000))
     print(f"## The last {a.days} days on {len(doc['coins'])} markets, catalogue {doc['catalogue']}\n")
     print(f"{doc['line']}\n")
-    print(f"Events by market {doc['by_coin']}; typical orders not reviewed by cause {doc['skipped']}\n")
+    print(f"Events by market {doc['by_coin']}; sides skipped by cause {doc['skipped']}\n")
     print(table(doc))
     if a.json:
         a.json.write_text(json.dumps(doc, indent=1))
