@@ -33,12 +33,17 @@ from openinterests.spotting import detect
 
 H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
 #: THE MAP'S SHAPE, written in every map and its cache: a cache of another version is built again (2: the 72 hours'
-#: extremes, 2026-12-18; 3: S2's flows, open interest, funding mean and premium, design 2.1.0)
-VERSION = 3
+#: extremes, 2026-12-18; 3: S2's flows, open interest, funding mean and premium, design 2.1.0; 4: S5's market class and
+#: the US-session hours' ATR, design 2.5.0; 5: S5's D11 window, design 2.5.0, AD-95)
+VERSION = 5
 #: THE SERIES A MAP READS, BY THE NAME THE « NOT READ » ROW SAYS
 CANDLES, CANDLES_4H, DAILY, FUNDING, LEVELS, BTC = "Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC"
 #: S2'S (design 2.1.0, AD-72 to AD-74): the facts pass's flows of the coin, its open interest, its premium's 7 days
 FLOWS, OPEN_INTEREST, PREMIUM = "Flows", "Open interest", "Premium"
+#: S5'S D11 (design 2.5.0, AD-95): the facts pass's kept hours, an input of their own (never « Flows »: the two age apart)
+FLOW_HOURS = "Flow hours"
+#: D11'S WINDOW: the last 24 closed candles of the horizon's unit
+FLOW_WINDOW = 24
 #: THE TILES' WINDOWS A FLOW OR A MOVE IS READ ON (`horizon.WINDOWS`' `flow`, `oi`, `flow_alone`, `move`)
 FLOW_WINDOWS = ("1h", "4h", "24h")
 #: THE FACTS PASS'S FLOW VALUES THE FACTS READ (`markets_facts.facts_of`), each per window, as the tiles read them
@@ -215,6 +220,15 @@ def extremes(hours: list) -> "dict | None":
     return {"high": _s(max(k["h"] for k in cs)), "low": _s(min(k["l"] for k in cs))}
 
 
+def atr_us_session(hours: list) -> "D | None":
+    """THE ATR 14 1H « MEASURED ON US-SESSION HOURS » (G9; design 2.5.0, AD-93): Wilder's ATR 14 on the closed 1h candles
+    overlapping a regular US cash session, taken in order as one series (an overnight gap is the first session hour's
+    true range: the open's risk); None with too few of them kept."""
+    from openinterests.market import sessions
+    cs = [k for k in hours if sessions.overlaps(sessions.US_CASH, int(k["t"]), int(k["t"]) + H)]
+    return _atr(cs)
+
+
 def recent_events(events, close_ms: int) -> list:
     """`detect`'s level events of the last 24 hours, one line per level named."""
     if isinstance(events, str) or not events:
@@ -279,6 +293,35 @@ def flow(given, close_ms: int, *, perps: bool, spot: bool) -> "tuple[dict | None
     kept = {m: {w: _s(v) for w, v in (row.get(m) or {}).items() if w in FLOW_WINDOWS and v is not None}
             for m in FLOW_METRICS}
     return {"t_ms": int(t), "perps": bool(perps), "spot": bool(spot), "row": kept}, state
+
+
+def flow_window(given, hours: list, four: list, close_ms: int) -> "tuple[dict | None, dict]":
+    """D11'S WINDOWS (AD-95): `given`, the facts pass's kept hours of the coin `{t_ms, delta}` (perps taker delta per
+    closed hour, oldest first); read while its last hour is under twice an hour from the close (PO-REQ-32). For each
+    unit, the last `FLOW_WINDOW` candles of the map's own series (Hyperliquid's) closed by the kept series' last hour
+    (never after the close), `[{t, h, l, delta}]` oldest first, a 4h candle's delta the sum of its four hours; a unit
+    whose candles or hours are not all there is its reason (a string)."""
+    if not isinstance(given, dict) or given.get("t_ms") is None or not isinstance(given.get("delta"), list):
+        return None, {"state": NOT_READ, "age_s": None,
+                      "why": given if isinstance(given, str) else "the facts pass's hours not given"}
+    t = int(given["t_ms"])
+    state = _fresh(min(t, close_ms), FLOWS_BOUND_MS, close_ms, "")
+    deltas = given["delta"]
+    by_hour = {t - (len(deltas) - i) * H: d for i, d in enumerate(deltas)}
+    end = min(t, close_ms) // H * H
+
+    def unit(cs, step):
+        closed = [k for k in cs if int(k["t"]) + step <= end][-FLOW_WINDOW:]
+        if len(closed) < FLOW_WINDOW:
+            return f"fewer than {FLOW_WINDOW} closed candles"
+        out = []
+        for k in closed:
+            parts = [by_hour.get(int(k["t"]) + i * H) for i in range(step // H)]
+            if any(p is None for p in parts):
+                return "an hour of perps flow missing"
+            out.append({"t": int(k["t"]), "h": _s(k["h"]), "l": _s(k["l"]), "delta": _s(sum(D(str(p)) for p in parts))})
+        return out
+    return {"t_ms": t, "1h": unit(hours, H), "4h": unit(four, H4)}, state
 
 
 def open_interest(given, close_ms: int) -> "tuple[dict | None, dict]":
@@ -414,9 +457,17 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         inputs[BTC] = b4 if b4["state"] == NOT_READ else bd
     spot = readings.has_pressure({"type": series.get("type")}, series.get("spot_market"))
     flows, inputs[FLOWS] = flow(series.get("flow"), close_ms, perps=bool(series.get("perps_market")), spot=spot)
+    flow_hours, inputs[FLOW_HOURS] = flow_window(series.get("flow_hours"), hours, four, close_ms)
     oi, inputs[OPEN_INTEREST] = open_interest(series.get("oi"), close_ms)
     prem, inputs[PREMIUM] = premium(series.get("premium"), close_ms)
     mean = funding_mean(series.get("funding"), close_ms)
+    #: S5 (design 2.5.0, AD-92, AD-93): the market's class by the product's one rule, None when its type is not read;
+    #: a stock's ATR on the US session's hours
+    from openinterests.market import binance, sessions
+    market_class = interpretation.CLASS_OF.get(series.get("type")) if series.get("type") else None
+    market_hours = sessions.hours_of(market_class, coin,
+                                     ((binance.LIST.get("markets") or {}).get("proofs") or {}).get(coin))
+    us = atr_us_session(hours) if market_hours == sessions.US_CASH else None
     return {
         "v": VERSION, "coin": coin, "close_ms": close_ms, "built_ms": None,
         "atr": {u: _s(x) for u, x in atr.items()},
@@ -433,10 +484,16 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         "funding_in_force": rate,
         "moves": moves(hours, close_ms),
         "flow": flows,
+        "flow_hours": flow_hours,
         "perps_market": bool(series.get("perps_market")),
         "spot_market": spot,
         "oi": oi,
         "funding_mean_24h": _s(mean),
         "premium": prem,
+        #: HYPERLIQUID'S TYPE AS READ (None: its categories not read), apart from a type read with no class (Pre-IPO)
+        "market_type": series.get("type") or None,
+        "market_class": market_class,
+        "market_hours": market_hours,
+        "atr_1h_us": _s(us),
         "inputs": inputs,
     }

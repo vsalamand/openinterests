@@ -75,6 +75,37 @@ PERPS_WINDOWS = {"4h": ("1h", 4), "24h": ("1h", 24)}
 
 # -- one market's facts --------------------------------------------------------------------------------------------
 
+#: D11'S KEPT HOURS (epic-pre-order-review, technical design 2.5.0, AD-95): the perps taker delta of each market's last
+#: `FLOW_HOURS` closed hours (24 four-hour candles and the up to 3 hours of an unfinished one), from the USDⓈ-M 1h rows
+#: the pass already reads, published beside the document in their own file (never in `FILE`: every page reading Markets
+#: would carry 100 numbers a market)
+HOURS_FILE = "markets-facts-hours.json"
+FLOW_HOURS = 100
+
+
+def flow_hours_of(rows, end_ms: int) -> "dict | None":
+    """`{t_ms: the last closed hour's close, delta: [FLOW_HOURS dollars as strings, oldest first, None where Binance
+    gave no row]}` of the USDⓈ-M 1h rows (`usdm_rows`) closed by `end_ms`; None when they were not read or hold none."""
+    if not isinstance(rows, dict):
+        return None
+    end = int(end_ms) // H * H
+    opens = [end - (FLOW_HOURS - i) * H for i in range(FLOW_HOURS)]
+    #: A ROW IS `(delta, volume)` (`usdm_rows`), or the delta alone (`binance.deltas_usd`'s shape)
+    delta = [None if t not in rows else str(rows[t][0] if isinstance(rows[t], tuple) else rows[t]) for t in opens]
+    if all(d is None for d in delta):
+        return None
+    return {"t_ms": end, "delta": delta}
+
+
+def load_hours(root) -> dict:
+    """`{coin: {t_ms, delta}}` as the last pass published them; {} before any or unreadable."""
+    try:
+        doc = json.loads((Path(root) / HOURS_FILE).read_text())
+        return {c: v for c, v in (doc.get("hours") or {}).items() if isinstance(v, dict)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def _perps_usd(rows: dict, interval: str, n: int, end_ms: int) -> "D | None":
     step = binance.STEP[interval]
     want = [end_ms // step * step - (i + 1) * step for i in range(n)]
@@ -654,6 +685,8 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
     seen = {c: int(t) for c, t in (prev.get("seen") or {}).items() if c in coins}
     for c in coins:
         seen.setdefault(c, int(now_ms))
+    #: D11'S HOURS (AD-95): a market not valued this pass keeps its last ones, their age judged by their reader
+    hours = {c: v for c, v in load_hours(root).items() if c in coins}
     state = {"renewals": 0, "done": 0, "complete": False}
 
     def instant() -> int:
@@ -666,6 +699,13 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
                "universe": len(coins), "complete": state["complete"],
                "pending": sorted(c for c in coins if c not in at or cur - at[c] > FRESH_MS),
                "late": sorted(c for c in coins if cur - at.get(c, seen[c]) > LATE_MS)}
+        try:
+            hp = Path(root) / HOURS_FILE
+            htmp = hp.with_name(f".{hp.name}.tmp")
+            htmp.write_text(json.dumps({"t_ms": int(now_ms), "hours": hours}, separators=(",", ":")))
+            os.replace(htmp, hp)
+        except OSError:
+            pass                                        # D11's hours never fail the pass's document
         p = Path(root) / FILE
         tmp = p.with_name(f".{p.name}.tmp")
         tmp.write_text(json.dumps(doc, separators=(",", ":")))
@@ -699,6 +739,11 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
                 r = dataclasses.replace(r, at_ms=t)
             got, why = facts_of(markets_reading(r, coin, spot_kept, now_ms=now_ms if at_start else t), perps,
                                 coinbase_rows(coin))
+            try:
+                kept_hours = flow_hours_of(perps.get("1h") if isinstance(perps, dict) else None,
+                                           now_ms if at_start else t)
+            except (TypeError, ValueError, IndexError, ArithmeticError):
+                kept_hours = None                       # D11's hours never fail a market's facts
             for src, want in (sources or {}).items():
                 try:
                     o = readers[src](coin, t, set(want))
@@ -712,6 +757,8 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
             #: was published, the pass ends
             break
         state["renewals"] += renew
+        if kept_hours is not None:
+            hours[coin] = kept_hours
         markets.pop(coin, None)
         unknown.pop(coin, None)
         if got:

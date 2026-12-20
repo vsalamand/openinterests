@@ -147,7 +147,8 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
 
         def map_of(coin, close_ms):
             return pmap.build(coin, close_ms, w.series(coin, close_ms))
-        return typical.review_events(events, map_of, catalogue, now())
+        #: THE PREDICTED FUNDING AT THE EVENT'S CLOSE, its newest capture at or before it (design 2.5.0, AD-94)
+        return typical.review_events(events, map_of, catalogue, now(), live_of=w.live)
     from openinterests.spotting import limits as lm
     lm.note_followed(root, sd.operator(root, environ, net))
     return sr.Inputs(
