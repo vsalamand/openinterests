@@ -331,11 +331,12 @@ ROWS = [(r["id"], h) for r in CAT.rows if r["family"] != "Checks" for h in r["ho
 
 def test_every_row_of_the_packaged_version_has_its_fixture():
     assert sorted(ROWS) == sorted(set(FIXTURES) | set(LIQ))
-    #: EVERY FACT IS v0003'S OR S5'S, EACH OF S5'S IN THE SERVED VERSION (v0004); none built ahead (AD-62)
+    #: EVERY FACT IS v0003'S OR S5'S, EACH OF S5'S IN THE SERVED VERSION (v0004); S6'S BUILT AHEAD, IN NONE (AD-62)
     from scripts import catalogue_build as cb
     ids = {r["id"] for r in CAT.rows if r["family"] != "Checks"}
     served = {r["id"] for r in cm.load().rows if r["family"] != "Checks"}
-    assert set(fx.FACTS) == ids | set(cb.S5) == served and fx.AHEAD == ()
+    assert set(fx.FACTS) == ids | set(cb.S5) | set(fx.AHEAD) and ids | set(cb.S5) == served
+    assert fx.AHEAD == ("I6", "T6") and not set(fx.AHEAD) & served
 
 
 # -- AT-3: each row long and short, per horizon, mirrored silent --------------------------------------------------------
