@@ -14,11 +14,25 @@ the originals replayed), as the background reader « night » within the backgro
 signs nothing, writes nothing in `trades`, never deletes."""
 from __future__ import annotations
 
+import contextlib
 import time
 from decimal import Decimal as D
 from pathlib import Path
 
 READER = "night"
+#: A VARIABLE NAMING A KEY STOPS THE NIGHT (`simulation.pilot.refuse_keys`' rule, without its import: the pilot module
+#: loads Machine's approval chain, which the night never reaches — adversarial review of b1193d08)
+KEY_MOTIFS = ("PRIVATE", "SECRET", "_KEY", "MNEMONIC", "SEED")
+
+
+class Refused(Exception):
+    """A night that never runs: a key in its environment, a root or a network missing."""
+
+
+def refuse_keys(environ) -> None:
+    suspects = sorted(n for n in environ if any(m in n.upper() for m in KEY_MOTIFS))
+    if suspects:
+        raise Refused(f"environment carries {suspects} — the night never runs next to a key")
 M15 = 15 * 60_000
 H = 3_600_000
 #: ONE `candleSnapshot` ANSWERS AT MOST THIS MANY CANDLES: 52 days of 15 minutes, past an original's 22
@@ -148,6 +162,11 @@ def person_pass(person_dir, accounts: dict, *, now_ms: int, read, readers_of=Non
     written = outcomes.keys(reg)
     said: dict = {"ended": 0, "running": 0}
     for address, acc in accounts.items():
+        #: ITS INSIGHTS PASS NOT COMPLETE: its rows may be old or none (the winners' holding time, a changed trade's
+        #: close), its sessions wait for the next night — never ended on a guess (adversarial review of b1193d08)
+        if acc["said"].get("insights") != "complete":
+            said.setdefault("waiting", []).append(address)
+            continue
         run = outcomes.running(acc["lines"], reg, address, now_ms)
         candles_of, rates_of = (readers_of or readers)(read, now_ms, run)
         measured = measure.replayed(run, candles_of, hold_ms=rp.winners_hold_ms(acc["rows"]), rates_of=rates_of)
@@ -202,22 +221,58 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
     from openinterests.account import files as account_files
     from openinterests.coach import person
     out = {"accounts": {}, "persons": {}}
-    passes, by_person = {}, {}
+    by_person: dict = {}
     for folder in account_files.accounts_with_data(root, net):
         address = folder.name.lower()
-        try:
-            passes[address] = account_pass(root, net, address, now_ms=now_ms, read=read, insights_run=insights_run)
-            out["accounts"][address] = passes[address]["said"]
-        except Exception as exc:                        # noqa: BLE001 — one account never stops the others
-            out["accounts"][address] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
+        by_person.setdefault(person.of(address, person_path), []).append(address)
+    #: THE FILE'S PERSON FIRST, each person's accounts then its own part: a night cut short (its hour, a switch) has
+    #: served Vincent's (adversarial review of b1193d08)
+    first = (person.read(person_path) or {}).get("person")
+    for name in sorted(by_person, key=lambda n: (n != first, n)):
+        passes = {}
+        for address in by_person[name]:
+            try:
+                passes[address] = account_pass(root, net, address, now_ms=now_ms, read=read,
+                                               insights_run=insights_run)
+                out["accounts"][address] = passes[address]["said"]
+            except Exception as exc:                    # noqa: BLE001 — one account never stops the others
+                out["accounts"][address] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
+        if not passes:
             continue
-        by_person.setdefault(person.of(address, person_path), {})[address] = passes[address]
-    for name, accounts in sorted(by_person.items()):
         try:
-            out["persons"][name] = person_pass(Path(root) / net / person.COACH / name, accounts, now_ms=now_ms,
+            out["persons"][name] = person_pass(Path(root) / net / person.COACH / name, passes, now_ms=now_ms,
                                                read=read, readers_of=readers_of)
         except Exception as exc:                        # noqa: BLE001 — one person never stops the others
             out["persons"][name] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
     if log is not None:
-        log(f"night {net}: {len(out['accounts'])} accounts, {len(out['persons'])} persons: {out['persons']}")
+        log(f"night {net}: {len(out['accounts'])} accounts {out['accounts']}; {len(out['persons'])} persons "
+            f"{out['persons']}")
     return out
+
+
+def failures(got: dict) -> list:
+    """What the night could not do, said: an account that failed or whose insights pass did not complete, a person
+    that failed."""
+    out = [f"account {a[:10]}: {s.get('failed') or s.get('insights')}" for a, s in got["accounts"].items()
+           if s.get("failed") or s.get("insights") != "complete"]
+    return out + [f"person {p}: {s['failed']}" for p, s in got["persons"].items() if "failed" in s]
+
+
+@contextlib.contextmanager
+def only_one(root, net: str):
+    """ONE NIGHT AT A TIME (adversarial review of b1193d08: two runs reading the register before either writes would
+    write a session twice): an exclusive lock on `<root>/<network>/coach/.night.lock`, never waited for; yields
+    whether this run holds it."""
+    import fcntl
+    path = Path(root) / net / "coach" / ".night.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)

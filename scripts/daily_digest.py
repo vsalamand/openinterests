@@ -421,11 +421,12 @@ def _person(path: Path = PERSON_FILE) -> "str | None":
 
 
 def review_names(today: dt.date) -> dict:
-    """`{kind: name}` of the files due on `today`: the ISO week before on a Monday (« 2026-W50 »), the month before in
-    the month's first seven days (« 2026-11 »)."""
+    """`{kind: name}` of the files due on `today`: the ISO week before from Monday to Wednesday (« 2026-W50 »: Monday's
+    first, a night failed on Monday read on Tuesday — adversarial review of b1193d08), the month before in the month's
+    first seven days (« 2026-11 »)."""
     out = {}
-    if today.weekday() == 0:
-        year, week, _ = (today - dt.timedelta(days=7)).isocalendar()
+    if today.weekday() <= 2:
+        year, week, _ = (today - dt.timedelta(days=today.weekday() + 7)).isocalendar()
         out["week"] = f"{year}-W{week:02d}"
     if today.day <= 7:
         out["month"] = (today.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")

@@ -111,6 +111,44 @@ def test_a_session_is_written_once_in_the_register_and_one_still_running_is_repl
                             T + 23 * DAY) == []
 
 
+def test_an_account_whose_insights_pass_failed_leaves_its_sessions_waiting_and_is_said(tmp_path):
+    """Adversarial review of b1193d08: its rows old or none, a session is never ended on them; the failure said."""
+    root = _tree(tmp_path)
+
+    def broken(root_, net, address, **kw):
+        if address == A:
+            raise RuntimeError("Hyperliquid unread")
+    got = night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", insights_run=broken,
+                    readers_of=_readers, log=None)
+    assert got["persons"]["vincent"]["waiting"] == [A] and got["persons"]["vincent"]["ended"] == 0
+    assert outcomes.register_all(root / NET / "coach" / "vincent") == []
+    assert night.failures(got) == [f"account {A[:10]}: RuntimeError: Hyperliquid unread"]
+
+
+def test_one_night_at_a_time_and_the_script_refuses_a_key(tmp_path):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "machine"))
+    import importlib
+    script = importlib.import_module("night")
+    env = {"OI_NETWORK": NET, "OI_MOMENTUM_DIR": str(tmp_path)}
+    assert script.main(dict(env, OI_AGENT_PRIVATE_KEY="x"), read=lambda body: None) == 2
+    with night.only_one(tmp_path, NET) as mine:
+        assert mine
+        assert script.main(env, read=lambda body: None) == 3                    # another night runs
+    assert script.main(env, read=lambda body: None) == 0                        # no account: nothing to do
+
+
+def test_a_version_s_file_is_never_replaced(tmp_path):
+    """Adversarial review of b1193d08: a base served again after a rollback restarts at 1; its number taken, the next
+    free one."""
+    from openinterests.coach import versions
+    versions.write(tmp_path, {"version": "v0003.0001", "base": "v0003", "n": 1})
+    doc = {"version": "v0003.0001", "base": "v0003", "n": 2}
+    versions.write(tmp_path, doc)
+    assert doc["version"] == "v0003.0002"
+    assert json.loads((tmp_path / "catalogue" / "v0003.0001.json").read_text())["n"] == 1
+    assert json.loads((tmp_path / "catalogue" / "current.json").read_text())["version"] == "v0003.0002"
+
+
 def test_an_outcome_counts_in_the_month_it_ends_the_month_s_file_one_line_per_fact():
     """PO-REQ-109: an original pressed on 25 Nov and ended on 3 Dec is December's; the fact lines, most dropped first."""
     nov25, dec3 = _ms(2026, 11, 25, 12), _ms(2026, 12, 3, 9)
@@ -146,10 +184,12 @@ def test_learned_says_a_fact_now_first_in_its_family_with_its_dollars_and_its_sa
 
 
 def test_the_night_imports_no_order_path():
-    """Story S3.5, « no order path imported »: the night and every module it reaches at run time, loaded, never the
-    relay that sends orders, its sequences, the signer, the trader or Machine's approval chain past its pure intention
-    value (`execution.l4.intention`, which `orders.sizing` reads)."""
-    code = ("import sys; sys.path[:0] = ['src']\n"
+    """Story S3.5, « no order path imported »: the service's script (its own key refusal, never `simulation.pilot`,
+    which loads Machine's approval chain — adversarial review of b1193d08) and every module the night reaches at run
+    time, loaded: never the relay that sends orders, its sequences and actions, the signer, the trader, the transport,
+    or Machine's approval chain past its pure intention value (`execution.l4.intention`, which `orders.sizing` reads)."""
+    code = ("import runpy, sys; sys.path[:0] = ['src']\n"
+            "runpy.run_path('scripts/machine/night.py', run_name='loaded')\n"
             "import openinterests.coach.night, openinterests.account.insights, openinterests.account.context\n"
             "import openinterests.coach.candidates, openinterests.coach.versions, openinterests.coach.week\n"
             "import openinterests.coach.outcomes, openinterests.coach.join, openinterests.preorder.record\n"
@@ -157,6 +197,8 @@ def test_the_night_imports_no_order_path():
             "import openinterests.execution.network, openinterests.spotting.store, openinterests.orders.journal\n"
             "print(sorted(m for m in sys.modules if m.startswith(('openinterests.orders.relay', "
             "'openinterests.orders.signer', 'openinterests.orders.sequences', 'openinterests.execution.trader', "
+            "'openinterests.orders.actions', 'openinterests.orders.manual', 'openinterests.execution.hl_transport', "
+            "'openinterests.simulation.pilot', "
             "'openinterests.execution.l4.')) and m != 'openinterests.execution.l4.intention'))\n")
     root = Path(__file__).resolve().parents[1]
     got = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=120)

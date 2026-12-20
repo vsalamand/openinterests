@@ -536,9 +536,12 @@ def test_monday_s_digest_prints_the_week_s_lines_once_and_the_month_s_under_the_
     #: NOT MONDAY, NOT A MONTH'S FIRST WEEK: nothing due, nothing read
     assert D.review_lines(dt.date(2026, 12, 16), run=machine, cache=cache, config=KIT) == ("", "")
     assert len(machine.asked) == 1
-    #: TUESDAY 1 DEC: the month before, November
+    #: A WEEK DUE FROM MONDAY TO WEDNESDAY (a night failed on Monday read on Tuesday), NEVER LATER
+    assert D.review_names(dt.date(2026, 12, 16)) == {"week": "2026-W50"}
+    assert D.review_names(dt.date(2026, 12, 17)) == {}
+    #: TUESDAY 1 DEC: the month before, November; the week before not written here, nothing said for it
     machine = Coach({"month-2026-11": {"name": "2026-11", "lines": MONTH_LINES}})
-    assert D.review_names(dt.date(2026, 12, 1)) == {"month": "2026-11"}
+    assert D.review_names(dt.date(2026, 12, 1)) == {"week": "2026-W48", "month": "2026-11"}
     week, month = D.review_lines(dt.date(2026, 12, 1), run=machine, cache=tmp_path / "m.json", config=KIT)
     assert (week, month.splitlines()) == ("", MONTH_LINES)
 
