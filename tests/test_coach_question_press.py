@@ -158,12 +158,64 @@ def test_an_edit_failing_after_the_write_is_repaired_by_the_next_press(tmp_path,
     assert desk.message("T5@intraday")["text"] == _answered(ASK_T5, ORANGE_FROM)
 
 
+def test_a_question_registered_without_its_origin_is_answered_without_open_journal(tmp_path, monkeypatch):
+    """Adversarial review of 83c0e558: a line written before S5.9 has no `base`; an edit with a URL Telegram refuses
+    would leave the message unanswered while the decision is written."""
+    desk = Desk(tmp_path, monkeypatch)
+    desk.ask([T5I])
+    lines = [dict(x) for x in q.asked(desk.folder)]
+    for x in lines:
+        x.pop("base", None)
+    (desk.folder / q.ASKED).write_text("".join(json.dumps(x) + "\n" for x in lines))
+    assert desk.press("T5@intraday", "y")["verdict"] == "answered"
+    assert _buttons(desk.message("T5@intraday")) == [["Change answer"]]
+
+
+def test_an_edit_failing_on_a_second_press_still_says_already_answered(tmp_path, monkeypatch):
+    desk = Desk(tmp_path, monkeypatch)
+    desk.ask([T5I])
+    desk.press("T5@intraday", "y")
+    desk.double._pannes["edit_message_text"] = "bad request"
+    got = desk.press("T5@intraday", "y", at=PRESS + 5000)
+    assert got["verdict"] == "already answered" and got["edit"].startswith("failed")
+
+
+def test_the_since_pass_holds_the_presses_lock_to_read_and_mark_never_across_its_edits(tmp_path, monkeypatch):
+    desk = Desk(tmp_path, monkeypatch)
+    desk.ask([T5I])
+    desk.press("T5@intraday", "y")
+    held = []
+    real = desk.double.edit_message_text
+
+    def edit(*a, **k):
+        #: ANOTHER THREAD (the web's) TAKES THE LOCK DURING THE EDIT: free (the lock is reentrant in this one)
+        import threading
+
+        def other():
+            got = desk.service._verrou.acquire(blocking=False)
+            held.append(got)
+            if got:
+                desk.service._verrou.release()
+        t = threading.Thread(target=other)
+        t.start()
+        t.join()
+        return real(*a, **k)
+    monkeypatch.setattr(desk.double, "edit_message_text", edit)
+    desk.clock["ms"] = PRESS + 2 * 86_400_000
+    desk.service.tour()
+    assert held == [True] and desk.decisions()["T5@intraday"]["since"] is True
+
+
 def test_an_unreadable_file_or_any_error_never_stops_the_service(tmp_path, monkeypatch):
     desk = Desk(tmp_path, monkeypatch)
     desk.ask([T5I])
     (desk.folder / dc.FILE).write_text("{")
     assert desk.press("T5@intraday", "y")["verdict"] == "decisions unreadable"
     monkeypatch.setattr(q, "press", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert desk.press("T5@intraday", "y")["verdict"] == "question failed"
+    #: THE ANSWER « Not recorded. » FAILING TOO, with an error that is no TelegramError: the service goes on
+    monkeypatch.setattr(desk.double, "answer_callback_query",
+                        lambda *a, **k: (_ for _ in ()).throw(ConnectionResetError("reset")))
     assert desk.press("T5@intraday", "y")["verdict"] == "question failed"
 
 

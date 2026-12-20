@@ -202,12 +202,15 @@ def journal_url(base: str, unit: str) -> str:
 
 
 def keyboard(p: dict, colour: str, *, answered: bool, base: str) -> dict:
-    """Asked, the two answers on one row; answered, « Change answer »; « Open journal » under them in every state."""
+    """Asked, the two answers on one row; answered, « Change answer »; « Open journal » under them in every state (none
+    without an origin: a URL Telegram would refuse, the whole edit with it, adversarial review of 83c0e558)."""
     if answered:
         first = [{"text": CHANGE, "callback_data": data(p, "u")}]
     else:
         yes, no = buttons(p, colour)
         first = [{"text": yes, "callback_data": data(p, "y")}, {"text": no, "callback_data": data(p, "n")}]
+    if not str(base or "").startswith("https://"):
+        return {"inline_keyboard": [first]}
     return {"inline_keyboard": [first, [{"text": JOURNAL, "url": journal_url(base, p["unit"])}]]}
 
 
@@ -402,9 +405,13 @@ def press(callback: dict, *, person_dir, approver: int, chat: int, now_ms: int, 
     if a in ("y", "n") and mine:
         #: A SECOND PRESS, OR ONE REDELIVERED AFTER A RESTART: nothing written; the message drawn again from the files
         #: (an edit that failed after the write is repaired here)
-        edit(message_id, answered_text(last, d, now_ms), keyboard(p, colour, answered=True, base=base))
+        said = {"verdict": "already answered", "unit": unit}
+        try:
+            edit(message_id, answered_text(last, d, now_ms), keyboard(p, colour, answered=True, base=base))
+        except Exception as exc:                        # noqa: BLE001 — recorded: never « Not recorded. »
+            said["edit"] = f"failed: {type(exc).__name__}: {exc}"[:200]
         answer(ALREADY)
-        return {"verdict": "already answered", "unit": unit}
+        return said
     if a in ("y", "n"):
         doc = dc.answer(doc, unit, kind=kind, answer=a, at_ms=int(now_ms), message_id=message_id)
         dc.write(person_dir, doc)
@@ -424,12 +431,17 @@ def press(callback: dict, *, person_dir, approver: int, chat: int, now_ms: int, 
     return said
 
 
-def since_edits(person_dir, *, now_ms: int, edit, log=None) -> int:
+def since_edits(person_dir, *, now_ms: int, edit, log=None, lock=None) -> int:
     """« from » BECOMES « since » (AD-102): each decision recorded before the last cut-off and not yet marked, its
-    message edited once (with the answered keyboard), then marked whether the edit succeeded or not. The edits made."""
-    doc = dc.read(person_dir)
+    message edited once (with the answered keyboard), then marked whether the edit succeeded or not. `lock` (the
+    presses') held to read and to mark only, never across Telegram's calls (adversarial review of 83c0e558); a decision
+    a press changed meanwhile is left for the next pass. The edits made."""
+    import contextlib
+    lock = lock if lock is not None else contextlib.nullcontext()
+    with lock:
+        doc = dc.read(person_dir)
+        lines = asked(person_dir)
     cut = dc.cutoff_before(now_ms)
-    lines = asked(person_dir)
     todo = [(u, d) for u, d in sorted(doc["decisions"].items()) if not d.get("since") and d["at_ms"] < cut]
     if not todo:
         return 0
@@ -444,6 +456,10 @@ def since_edits(person_dir, *, now_ms: int, edit, log=None) -> int:
             except Exception as exc:                    # noqa: BLE001 — one attempt per decision, said
                 if log is not None:
                     log(f"question {u}: « since » not edited: {type(exc).__name__}: {exc}"[:300])
-        doc["decisions"][u] = dict(d, since=True)
-    dc.write(person_dir, doc)
+    with lock:
+        now = dc.read(person_dir)
+        for u, d in todo:
+            if now["decisions"].get(u) == d:
+                now["decisions"][u] = dict(d, since=True)
+        dc.write(person_dir, now)
     return done

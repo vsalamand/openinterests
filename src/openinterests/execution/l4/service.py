@@ -945,7 +945,10 @@ class Service:
                     remove=lambda mid: self._transport.edit_message_reply_markup(self._jeton, self._chat, mid))
         except Exception:                               # noqa: BLE001 — a question's press never stops the service
             log.exception("appui %s : question non traitée", appui_id)
-            self._repondre_au_mieux(appui_id, "Not recorded.")
+            try:
+                self._repondre_au_mieux(appui_id, "Not recorded.")
+            except Exception:                           # noqa: BLE001 — at best (adversarial review of 83c0e558)
+                log.warning("appui %s : réponse impossible", appui_id)
             return {"verdict": "question failed"}
         (log.warning if verdict.get("edit") else log.info)(
             "appui %s : question, %s%s", appui_id, verdict.get("verdict"),
@@ -964,11 +967,11 @@ class Service:
             folder = self._person_dir()
             if folder is None:
                 return
-            with self._verrou:
-                question.since_edits(
-                    folder, now_ms=now_ms, log=log.warning,
-                    edit=lambda mid, texte, clavier: self._transport.edit_message_text(
-                        self._jeton, self._chat, mid, texte, html=True, reply_markup=clavier))
+            #: THE PRESSES' LOCK TO READ AND TO MARK ONLY, never across Telegram's calls (the web's pages wait on it)
+            question.since_edits(
+                folder, now_ms=now_ms, log=log.warning, lock=self._verrou,
+                edit=lambda mid, texte, clavier: self._transport.edit_message_text(
+                    self._jeton, self._chat, mid, texte, html=True, reply_markup=clavier))
         except Exception:                               # noqa: BLE001
             log.exception("question : passe « since » non faite")
 
