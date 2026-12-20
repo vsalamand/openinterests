@@ -204,6 +204,10 @@ def test_a_target_moved_after_the_entry_is_dated_at_its_order_the_original_one_k
         + order(8, T + 30 * 60_000, otype="Take Profit Market", px="105", status="filled", at=T + H)
     [t] = _targets(fills, records={"k": rec}, orders=orders)
     assert (t["target"], t["target_ms"]) == (D("130"), T + 60_000)
+    #: AN EARLIER TRADE'S TAKE-PROFIT AT THE SAME PRICE NEVER DATES IT (second review of 4d572ce1)
+    older = order(3, T - 9 * H, otype="Take Profit Market", px="105", status="canceled", at=T - 8 * H)
+    [t] = _targets(fills, records={"k": rec}, orders=orders + older)
+    assert (t["target"], t["target_ms"]) == (D("130"), T + 60_000)
 
 
 def test_how_a_trade_ended_from_its_last_fill_s_order_never_from_the_price():
@@ -258,7 +262,7 @@ def test_a_trade_of_30_october_with_a_take_profit_under_a_day_s_move_is_in_g1_s_
     rows, g1 = I.g1_set(rows, by, None)
     assert g1 == {"keys": [C.key(near[0])], "n": 1, "r": "0.50"}
     #: A REVIEWED OPENING ENTRY'S RECORDED REASON DECIDES; A PASS WITHOUT THE CONTEXT KEEPS THE PREVIOUS SET
-    rows[1]["reviews"] = [{"reason": hz.TARGET_NEAR, "at": OCT_30}]
+    rows[1]["reviews"] = [{"reason": hz.TARGET_NEAR, "at": OCT_30 + 3000}]       # its fill stamped 3 s before
     _rows, g1 = I.g1_set(rows, by, None)
     assert g1["n"] == 2
     #: AN ADD'S REVIEW, sent after the first fill, never decides for the trade (review of 4d572ce1)
