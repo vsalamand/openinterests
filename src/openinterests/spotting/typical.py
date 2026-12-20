@@ -93,7 +93,7 @@ def _line(event: dict, side: str, now_ms: int, **kw) -> dict:
     return out
 
 
-def review(event: dict, m: dict, catalogue, now_ms: int) -> list:
+def review(event: dict, m: dict, catalogue, now_ms: int, live_of=None) -> list:
     """THE EVENT'S TYPICAL ORDERS REVIEWED ON `m`, the market map of its close (AD-86): one line per side."""
     if int(m.get("close_ms") or 0) != int(event["close_ms"]):
         raise ValueError(f"the map's close {m.get('close_ms')} is not the event's {event['close_ms']}")
@@ -111,9 +111,10 @@ def review(event: dict, m: dict, catalogue, now_ms: int) -> list:
         if order is None:
             out.append(_line(event, side, now_ms, skipped=got["skipped"], **base))
             continue
+        reads = live_of is not None and catalogue.reads("predicted_funding")
         #: AT THE EVENT'S CLOSE (design 2.5.0, AD-92): the market hours read then, never a later instant
         facts = fx.evaluate(dict(order, coin=event["coin"], at_ms=int(event["close_ms"])), m, None, HORIZON, catalogue,
-                            typical=True)
+                            typical=True, live=live_of(event["coin"], int(event["close_ms"])) if reads else None)
         sel = select(facts, catalogue, None, side=side, said=None)
         shown = [{k: r.get(k) for k in ("id", "left", "right", "colour")} for r in sel["rows"]]
         out.append(_line(event, side, now_ms, order=order, facts=facts, shown=shown, dropped=sel["dropped"],
@@ -121,7 +122,7 @@ def review(event: dict, m: dict, catalogue, now_ms: int) -> list:
     return out
 
 
-def review_events(events: list, map_of, catalogue, now_ms: int) -> list:
+def review_events(events: list, map_of, catalogue, now_ms: int, live_of=None) -> list:
     """THE CLOSE'S EVENTS REVIEWED (AD-86, AD-87): one map per coin and close, `map_of(coin, close_ms)`, shared by its
     events; a map that cannot be built is said on its events' lines (`map_not_built: <why>`), never a stop."""
     out, maps = [], {}
@@ -137,7 +138,8 @@ def review_events(events: list, map_of, catalogue, now_ms: int) -> list:
             out += [_line(e, s, now_ms, skipped=m, catalogue=catalogue.version) for s in sides(e)]
             continue
         try:
-            out += review(e, m, catalogue, now_ms)
+            #: `live_of(coin, close_ms)`: what a review reads as of its instant, here the event's close (AD-94)
+            out += review(e, m, catalogue, now_ms, live_of)
         except Exception as exc:                        # noqa: BLE001 — one event's review never stops the others
             why = f"{REVIEW_FAILED}: {type(exc).__name__}: {exc}"[:200]
             out += [_line(e, s, now_ms, skipped=why, catalogue=catalogue.version) for s in sides(e)]

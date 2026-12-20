@@ -159,7 +159,8 @@ class Ctx:
 
     def __init__(self, order: dict, m: dict, account: "dict | None", horizon: tuple, cat, live: "dict | None" = None):
         self.order, self.map, self.account, self.cat = order, m, account, cat
-        #: WHAT IS READ AS OF THE ORDER'S INSTANT, outside the map (design 2.5.0: the book, AD-96)
+        #: WHAT IS READ AS OF THE ORDER'S INSTANT, outside the map (design 2.5.0: the predicted funding, AD-94; the
+        #: book, AD-96)
         self.live = live or {}
         self.h, self.reason = horizon
         self.win = hz.WINDOWS[self.h]
@@ -939,6 +940,28 @@ def pays_hot(ctx: Ctx, rate) -> "bool | None":
     return pays and readings.funding({"funding": rate})["tone"] == readings.HOT
 
 
+#: THE PREDICTED RATE'S FRESHNESS AT THE ORDER'S INSTANT (PO-REQ-32): bound 5 minutes, not read at 10 (AD-94)
+PREDICTED_BOUND_MS, PREDICTED_STALE_MS = 5 * 60_000, 10 * 60_000
+
+
+def predicted(ctx: Ctx) -> "tuple[D | None, dict]":
+    """`(rate, values)`: Hyperliquid's predicted hourly rate for the hour under way as of the order's instant (`live`),
+    when the version reads it (`reads.predicted_funding`); None, with the reason in `values`, when the version does not
+    read it (no values: v0001 to v0003 unchanged), on a builder's market (`predictedFundings` lists the first dex
+    only), or when no read holds it within 10 minutes (the rate now decides alone, AD-94)."""
+    if not ctx.cat.reads("predicted_funding"):
+        return None, {}
+    if ":" in ctx.coin:
+        return None, {"predicted": "not listed for a builder's market"}
+    got = ctx.live.get("predicted")
+    if not got or got.get("rate") is None:
+        return None, {"predicted": "not read"}
+    age = int(got.get("age_ms") or 0)
+    if age >= PREDICTED_STALE_MS:
+        return None, {"predicted": "not read", "predicted_age_ms": age}
+    return D(str(got["rate"])), {"rate_predicted": D(str(got["rate"])), "predicted_age_ms": age}
+
+
 def _perps(ctx: Ctx) -> bool:
     return bool(ctx.map.get("perps_market"))
 
@@ -1035,10 +1058,13 @@ def g4(ctx: Ctx) -> dict:
     od = oi_way(ctx, wo)
     now = None if ctx.unread(FUNDING) else (ctx.map.get("funding_in_force") or {}).get("rate")
     mean = ctx.map.get("funding_mean_24h")
-    pays = _any(pays_hot(ctx, now), pays_hot(ctx, mean))
+    pred, pred_values = predicted(ctx)
+    #: THE PREDICTED RATE ADDS A WAY TO FIRE, never one to be unread: absent, G4 reads as v0003 does (AD-94)
+    pays = _any(pays_hot(ctx, now), pays_hot(ctx, mean), bool(pred is not None and pays_hot(ctx, pred)))
     got, unread = _all((None if od is None else od == 1, OPEN_INTEREST), (pays, FUNDING))
     usd = oi_usd(ctx, wo)
-    values = {"oi_way": od, "oi_usd": usd, "rate_now": _d(now), "rate_mean_24h": _d(mean), "oi_window": wo}
+    values = {"oi_way": od, "oi_usd": usd, "rate_now": _d(now), "rate_mean_24h": _d(mean), "oi_window": wo,
+              **pred_values}
     if got is None:
         return _fact(ctx, fid, row, unread=unread, values=values)
     return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
@@ -1047,18 +1073,31 @@ def g4(ctx: Ctx) -> dict:
 
 def d2(ctx: Ctx) -> dict:
     """Recorded only, the ticket's « Funding » row says it (PO-REQ-72): the funding the order's side pays, in R at its
-    stop — intraday at the hot rate, per hour; swing over a day, from `D2_DAY_R`. The rate now (S5 adds the predicted)."""
+    stop — intraday at the hot rate, per hour; swing over a day, from `D2_DAY_R`. The rate now; from a version that
+    reads it (S5, AD-94), the predicted rate too: intraday « now or predicted next », its R on the larger the side pays;
+    swing summed over 24 h at the predicted rate."""
     fid, row = "D2", ctx.cat.row("D2", ctx.h)
     if ctx.stop is None or ctx.stop == ctx.entry:
         return _na(ctx, fid, "no stop")
-    rate = None if ctx.unread(FUNDING) else _d((ctx.map.get("funding_in_force") or {}).get("rate"))
-    if rate is None:
-        return _fact(ctx, fid, row, unread=[FUNDING])
+    now = None if ctx.unread(FUNDING) else _d((ctx.map.get("funding_in_force") or {}).get("rate"))
+    pred, pred_values = predicted(ctx)
+    if now is None and pred is None:
+        return _fact(ctx, fid, row, unread=[FUNDING], values=pred_values)
+    sign = 1 if ctx.long else -1
+    if ctx.h == hz.INTRADAY:
+        #: THE LARGER THE SIDE PAYS of the rates read
+        rate = max((r for r in (now, pred) if r is not None), key=lambda r: sign * r)
+    else:
+        rate = pred if pred is not None else now
     pays = rate > 0 if ctx.long else rate < 0
     hour_r = abs(rate) * ctx.entry / abs(ctx.entry - ctx.stop)
     values = {"rate": rate, "r_per_hour": hour_r, "pays": pays}
+    if pred_values:
+        values.update(rate_now=now, **pred_values)
     if ctx.h == hz.INTRADAY:
-        fired = bool(pays_hot(ctx, rate))
+        fired = _any(pays_hot(ctx, now), bool(pred is not None and pays_hot(ctx, pred)))
+        if fired is None:
+            return _fact(ctx, fid, row, unread=[FUNDING], values=values)
         return _fact(ctx, fid, row, fired=fired, figures={"r": str(hour_r.quantize(D("0.01"), ROUND_HALF_UP))},
                      values=values, unit="R per hour at the stop")
     day_r = 24 * hour_r
@@ -1370,7 +1409,8 @@ def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catal
     style?, at_ms?}`, `at_ms` the order's instant (the market hours' facts, S5), `liquidation` the ticket's « Liq. price » (`margin.liquidation`, by the caller); `m`: the market map (S1.2); `account`: `preorder.account`'s inputs, or None (not read);
     `horizon`: `market.horizon.read`'s `(value, reason)`. `typical`: a spotted event's typical order (S4), the market
     facts only — each of `TYPICAL_NA` not applicable, never « not read » (no account given). `live`: what is read as of
-    the order's instant, `{book: preorder.book.Books.of(...)}` (design 2.5.0, AD-96)."""
+    the order's instant, `{predicted: {rate, t_ms, age_ms} | None, book: preorder.book.Books.of(...)}` (design 2.5.0,
+    AD-94, AD-96)."""
     if typical and account is not None:
         raise ValueError("a typical order is reviewed with no account")
     ctx = Ctx(order, m, account, horizon, catalogue, live)
