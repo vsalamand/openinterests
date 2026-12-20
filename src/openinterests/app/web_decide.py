@@ -2381,6 +2381,13 @@ class Desk:
         from openinterests.execution import network
         return asset_page.closed_of(Path(self.service._momentum), coin, network.current())
 
+    def _closed_review(self, trips, chosen) -> "dict | None":
+        """THE REVIEW AT THE PRESS OF THE CLOSED TRADE THE ADDRESS MARKS (pre-order review S3.6, AD-84), from the account's
+        own files (`asset_page.closed_review`), kept in memory once read; none for no trade marked or not reviewed."""
+        from openinterests.app import asset_page
+        from openinterests.execution import network
+        return asset_page.closed_review(Path(self.service._momentum), network.current(), trips, chosen)
+
     def _background(self, job) -> None:
         """A job off the request's thread, in the request's context: the account it was started for, never none and never
         another request's (plan A2, lot L1: a bare thread started with an empty context)."""
@@ -2534,6 +2541,7 @@ class Desk:
             trips, numbers = self._closed(coin)
             history = asset_page.history_rows(trips, numbers, coin)
             chosen = asset_page.chosen_of(trips, numbers, coin, trade=trade, closed=closed)
+            review = self._closed_review(trips, chosen)
         #: ONE SOURCE OF PRICES FOR A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1): its row, its page, the main network's
         live = self._traded_here()
         off = frozenset(c for c in (*left[0], coin) if c not in live) if live is not None else frozenset()
@@ -2556,7 +2564,7 @@ class Desk:
         with _lap("render"):
             return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
                                signal=signal, context=context,
-                               history=history, orders=orders, trade=chosen, extra=extra, left=left,
+                               history=history, orders=orders, trade=chosen, review=review, extra=extra, left=left,
                                hrefs=hrefs, state=state, candles=candles,
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
@@ -3334,7 +3342,7 @@ class Desk:
         with _lap("view.left"):
             cap, bases, extra, (table, _per) = self._left_table(root, now_ms)
             row = asset_page.centre_table(cap, bases, extra, table, now_ms).get(coin)
-        hist = asset_page.history_tab(history, chosen=chosen)
+        hist = asset_page.history_tab(history, chosen=chosen, review=self._closed_review(trips, chosen))
         #: WHAT THE PAGE FOR NOBODY TAKES AT ITS OPENING (plan A3, lot 3), as the account's page drew it: the chip and its
         #: dot, the header's word, the strategy's line, the tab it opens on, Data's period — the account's setting
         from openinterests.app import columns
