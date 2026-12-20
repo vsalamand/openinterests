@@ -108,6 +108,10 @@ def test_released_the_order_s_window_opens_on_the_price_dragged_nothing_sent(sta
     got = p.evaluate(PROPOSED)
     assert got and abs(got["price"] - want) < 1e-9 and got["name"] == NEW[key] and got["key"] == ROLE[key], got
     assert _in_force(p, key) == {"entry": 10.2, "stop": 10, "target": 12}[key]
+    #: THE LINES' NAMES PLACED ON THE CHART'S NEXT FRAMES (the full proof of e00c19c1, run 50642443391, [stop-400]: none
+    #: shown yet on a slow runner, the phone's window having resized the chart): waited for, never a fixed pause
+    want_names = sorted(NAME.values())
+    p.wait_for_function(f"n => n.every(x => ({NAMES}).includes(x))", arg=want_names, timeout=5000)
     assert set(NAME.values()) <= set(p.evaluate(NAMES))
     ok, boxes = _apart(p)
     assert ok, boxes
