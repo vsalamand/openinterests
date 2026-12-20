@@ -95,17 +95,44 @@ def funding(read, coin: str, start_ms: int, now_ms: int) -> dict:
     return out
 
 
+#: HYPERLIQUID'S WEIGHTS, AS `orders.budget` COUNTS THEM (`weight` + `most`), without importing the signed trading's
+#: package (no module of coach/ imports it; `tests/test_coach_night.py` pins them equal to `orders.budget`'s)
+LIGHT = frozenset(("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus"))
+PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsByTime", "fundingHistory", "userFunding",
+                    "nonUserFundingUpdates", "twapHistory", "userTwapSliceFills", "userTwapSliceFillsByTime"))
+MOST = {"userFunding": 25, "candleSnapshot": 84}
+
+
+def cost(body: dict) -> int:
+    """A read's weight and the most its answer may add, bounded by its own span for candles and funding rows."""
+    import math
+    from openinterests.market.candles import INTERVAL_MS
+    kind = body.get("type")
+    base = 2 if kind in LIGHT else 60 if kind == "userRole" else 20
+    cap = MOST.get(kind, 100 if kind in PER_20 else 0)
+    if kind == "candleSnapshot":
+        req = body.get("req") if isinstance(body.get("req"), dict) else {}
+        step, per = INTERVAL_MS.get(str(req.get("interval"))), 60
+    elif kind == "fundingHistory":
+        req, step, per = body, 3_600_000, 20
+    else:
+        return base + cap
+    start, end = req.get("startTime"), req.get("endTime")
+    if not step or type(start) is not int or type(end) is not int or end < start:
+        return base + cap
+    return base + min(cap, math.ceil((end // step - start // step + 1) / per))
+
+
 def paced(root, net: str, *, clock=time.time, sleep=time.sleep):
     """`(read, measures)`: the network's public `info` within the background's one ceiling as « night », each read's
-    weight spent before it (`orders.budget.weight`, the most its answer may add)."""
+    weight spent before it (`cost`: its weight and the most its answer may add)."""
     from openinterests.execution import network
     from openinterests.market import candles as cd
-    from openinterests.orders import budget
     pacer = cd.pacer_for(root, READER, clock=clock, sleep=sleep)
     ask = network.reader(net)
 
     def read(body):
-        pacer.spend(budget.weight(body) + budget.most(body))
+        pacer.spend(cost(body))
         return ask(body)
     return read, lambda: {"weight": pacer.total}
 
@@ -135,17 +162,25 @@ def account_pass(root, net: str, address: str, *, now_ms: int, read, insights_ru
     #: THE JOURNAL KEEPS 64 ENTRIES (`orders.state.JOURNALED`), THE RECORD'S `joined` EVERY ONE ITS PASSES LOOKED AT
     #: (AD-76): their union, so a month's orders stay counted and a sent session never reads as abandoned once its
     #: entry has left the journal (reviews of b1193d08). The journal unread stays None: never « abandoned » on a guess.
+    #: An entry kept before its order's kind was (no `gtc`) is counted; the session it ends is never written, neither
+    #: sent, changed nor abandoned on a guess (second delta review): it waits, then leaves the window unwritten.
+    unknown: set = set()
     if entries is not None:
         seen = {e.get("cloid") for e in entries}
-        entries = entries + [{"coin": v["coin"], "at": int(v["at"]), "long": bool(v.get("long")), "cloid": c}
-                             for c, v in sorted((rec.get("joined") or {}).items())
-                             if isinstance(v, dict) and v.get("coin") and v.get("at") is not None and c not in seen]
+        kept = [dict({"coin": v["coin"], "at": int(v["at"]), "long": bool(v.get("long")), "cloid": c},
+                     **({"gtc": bool(v["gtc"])} if "gtc" in v else {}))
+                for c, v in sorted((rec.get("joined") or {}).items())
+                if isinstance(v, dict) and v.get("coin") and v.get("at") is not None and c not in seen]
+        entries = entries + kept
+        unknown = {e["cloid"] for e in kept if "gtc" not in e}
     lines = outcomes.review_lines(folder, now_ms - outcomes.READ_MS, now_ms)
     written = 0
     #: EACH SESSION ENDED, ITS OUTCOME (AD-42, as the route writes it at the account's next request): the journal
     #: unread, none — never « abandoned » for want of a read
-    for o in record.outcomes(lines, entries, now_ms):
-        if o["outcome"] != record.OPEN:
+    #: ONLY ON A COMPLETE PASS (delta review of c4333f3a): its record unread, its `joined` is too, and a sent session
+    #: whose entry left the journal would read as abandoned for good
+    for o in (record.outcomes(lines, entries, now_ms) if said["insights"] == "complete" else ()):
+        if o["outcome"] != record.OPEN and (o.get("entry") or {}).get("cloid") not in unknown:
             record.append(folder, {"kind": record.OUTCOME, "v": record.V, "t_ms": int(now_ms),
                                    "coin": o["session"].rpartition("@")[0], **o})
             written += 1

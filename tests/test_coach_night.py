@@ -150,7 +150,24 @@ def test_an_entry_gone_from_the_journal_but_kept_by_the_record_is_sent_and_count
     def kept(root_, net, address, **kw):
         (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(json.dumps(
             {"last": {"status": "complete"}, "trades": [],
+             "joined": {"c1": {"coin": "BTC", "at": T + 60_000, "long": True, "gtc": gtc, "item": None,
+                               "looked_ms": T}}}))
+    #: AN ENTRY KEPT BEFORE ITS KIND WAS (no `gtc`, second delta review): its session never written, not abandoned
+    def old(root_, net, address, **kw):
+        (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(json.dumps(
+            {"last": {"status": "complete"}, "trades": [],
              "joined": {"c1": {"coin": "BTC", "at": T + 60_000, "long": True, "item": None, "looked_ms": T}}}))
+    night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", insights_run=old,
+              readers_of=_readers, log=None)
+    assert not [x for x in outcomes.review_lines(root / NET / "accounts" / A, T - DAY, MONDAY)
+                if x["kind"] == record.OUTCOME]
+    #: A LIMIT SENT AS DRAWN, ITS ENTRY ONLY IN THE RECORD (delta review of c4333f3a): sent, its kind kept
+    gtc = True
+    limit = _drawn(T)
+    limit["ticket"]["type"] = "limit"
+    folder = root / NET / "accounts" / A / "preorder"
+    held = json.loads((folder / "reviews-2026-12.jsonl").read_text().splitlines()[1])
+    (folder / "reviews-2026-12.jsonl").write_text(json.dumps(limit) + "\n" + json.dumps(held) + "\n")
     got = night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", insights_run=kept,
                     readers_of=_readers, log=None)
     lines = outcomes.review_lines(root / NET / "accounts" / A, T - DAY, MONDAY)
@@ -217,13 +234,32 @@ def test_learned_says_a_fact_now_first_in_its_family_with_its_dollars_and_its_sa
                                      "others, 18 trades with it, 61 without")
 
 
-def test_the_night_imports_no_order_path():
-    """Story S3.5, « no order path imported »: the service's script (its own key refusal, never `simulation.pilot`,
-    which loads Machine's approval chain — adversarial review of b1193d08) and every module the night reaches at run
-    time, loaded: never the relay that sends orders, its sequences and actions, the signer, the trader, the transport,
-    or Machine's approval chain past its pure intention value (`execution.l4.intention`, which `orders.sizing` reads)."""
+def test_the_night_s_read_weights_are_the_budget_s():
+    """The night counts its reads as `orders.budget` does, without importing it (no module of coach/ imports the
+    signed trading's package, `tests/test_orders_actions.py`)."""
+    from openinterests.orders import budget
+    assert (night.LIGHT, night.PER_20, night.MOST) == (budget.LIGHT, budget.PER_20, budget.MOST)
+    bodies = [{"type": t} for t in ("userFills", "historicalOrders", "userFunding", "allMids", "userRole", "meta")]
+    bodies += [{"type": "candleSnapshot", "req": {"coin": "BTC", "interval": i, "startTime": T, "endTime": T + n}}
+               for i in ("15m", "1h", "1d") for n in (0, 3 * DAY, 60 * DAY)]
+    bodies += [{"type": "fundingHistory", "coin": "BTC", "startTime": T, "endTime": T + n} for n in (DAY, 30 * DAY)]
+    bodies += [{"type": "candleSnapshot", "req": {"interval": "15m"}}, {"type": "fundingHistory", "startTime": "x"}]
+    assert [night.cost(b) for b in bodies] == [budget.weight(b) + budget.most(b) for b in bodies]
+
+
+def test_the_night_imports_no_order_path(tmp_path):
+    """Story S3.5, « no order path imported »: the service's script runs a real night (the real insights pass, its
+    account's history read as empty) in a fresh process (its own key refusal, never `simulation.pilot`, which loads
+    Machine's approval chain — reviews of b1193d08 and c4333f3a), then the modules it reaches are loaded too: never the
+    relay that sends orders, its sequences and actions, the signer, the trader, the transport, or Machine's approval
+    chain past its pure intention value (`execution.l4.intention`, which `orders.sizing` reads)."""
+    account = tmp_path / NET / "accounts" / A
+    account.mkdir(parents=True)
+    (account / "trading.json").write_text("{}")
     code = ("import runpy, sys; sys.path[:0] = ['src']\n"
-            "runpy.run_path('scripts/machine/night.py', run_name='loaded')\n"
+            "main = runpy.run_path('scripts/machine/night.py', run_name='loaded')['main']\n"
+            f"assert main({{'OI_NETWORK': {NET!r}, 'OI_MOMENTUM_DIR': {str(tmp_path)!r}}}, read=lambda body: []) == 0\n"
+            f"assert (__import__('pathlib').Path({str(account)!r}) / 'history-insights.json').is_file()\n"
             "import openinterests.coach.night, openinterests.account.insights, openinterests.account.context\n"
             "import openinterests.coach.candidates, openinterests.coach.versions, openinterests.coach.week\n"
             "import openinterests.coach.outcomes, openinterests.coach.join, openinterests.preorder.record\n"
@@ -237,4 +273,4 @@ def test_the_night_imports_no_order_path():
     root = Path(__file__).resolve().parents[1]
     got = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=120)
     assert got.returncode == 0, got.stderr
-    assert got.stdout.strip() == "[]"
+    assert got.stdout.strip().splitlines()[-1] == "[]", got.stdout
