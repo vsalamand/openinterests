@@ -112,8 +112,9 @@ def review(event: dict, m: dict, catalogue, now_ms: int, live_of=None) -> list:
             out.append(_line(event, side, now_ms, skipped=got["skipped"], **base))
             continue
         reads = live_of is not None and catalogue.reads("predicted_funding")
-        facts = fx.evaluate(dict(order, coin=event["coin"]), m, None, HORIZON, catalogue, typical=True,
-                            live=live_of(event["coin"], int(event["close_ms"])) if reads else None)
+        #: AT THE EVENT'S CLOSE (design 2.5.0, AD-92): the market hours read then, never a later instant
+        facts = fx.evaluate(dict(order, coin=event["coin"], at_ms=int(event["close_ms"])), m, None, HORIZON, catalogue,
+                            typical=True, live=live_of(event["coin"], int(event["close_ms"])) if reads else None)
         sel = select(facts, catalogue, None, side=side, said=None)
         shown = [{k: r.get(k) for k in ("id", "left", "right", "colour")} for r in sel["rows"]]
         out.append(_line(event, side, now_ms, order=order, facts=facts, shown=shown, dropped=sel["dropped"],

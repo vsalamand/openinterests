@@ -74,3 +74,10 @@ D2_DAY_R = Decimal("0.1")
 #: in percent of the oracle (Mary, round 28)
 D6_TENTH = Decimal("0.9")
 D6_MIN_PCT = Decimal("0.03")
+
+# -- S5's (design 2.5.0) -----------------------------------------------------------------------------------------------
+#: G7 SWING: THE UNDERLYING'S WEEKEND OR HOLIDAY CLOSE WITHIN THIS MANY HOURS of the order (Mary, round 28)
+G7_HOURS = 72
+#: G9 INTRADAY: THE US CASH OPEN WITHIN THIS MANY MINUTES, the stop under this many ATR 14 1h of the US-session hours
+G9_MINUTES = 60
+G9_ATR_1H_US = Decimal("1")
