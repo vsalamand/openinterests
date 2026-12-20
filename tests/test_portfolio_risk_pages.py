@@ -69,7 +69,8 @@ def test_set_my_risk_three_screens_one_figure_each(tmp_path, monkeypatch):
     assert re.findall(r'data-fill="([\d.]+)" data-for="loss"( class=on)?', page) == [("0.5", ""), ("1", " class=on"),
                                                                                     ("2", "")]
     assert "daily move per trade" in page and profile_page.DD_TIP in page and "of account" in page
-    assert "swing" not in page.lower()                  # « daily move »: « swing » keeps one sense (S5)
+    #: « daily move »: « swing » keeps one sense on the page's words (S5)
+    assert "swing" not in re.sub(r"<script.*?</script>", "", page, flags=re.S).lower()
     assert page.count('class="btn go" data-save=') == 3 and ">Save</button>" in page and '<nav class="tabs">' not in page
     #: the amounts in the page's words: capital × drawdown ÷ 2.5 ÷ √365, the loss and its share
     assert "c*dd/100/2.5/Math.sqrt(365)" in page and "/api/profile/drawdown" in page

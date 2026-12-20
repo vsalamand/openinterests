@@ -476,7 +476,7 @@ function val(n){var i=R.querySelector('input[name="'+n+'"]');if(!i)return "";var
   return p===null?v:p;}
 function cap(){return +val("capital")||+R.dataset.capital||0;}
 function usd(x,d){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
-//: THE AMOUNTS EACH ANSWER GIVES (§1.5): the daily move per trade, capital × drawdown ÷ 2.5 ÷ √365; the max loss and
+//: THE AMOUNTS EACH ANSWER GIVES (§1.5): the daily swing per trade, capital × drawdown ÷ 2.5 ÷ √365; the max loss and
 //: its share of the account
 function hint(){var c=cap(),dd=+val("drawdown"),l=+val("loss"),dt=R.querySelector("[data-dt]"),
   ml=R.querySelector("[data-ml]"),sh=R.querySelector("[data-share]");
