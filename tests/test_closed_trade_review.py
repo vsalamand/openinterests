@@ -97,7 +97,7 @@ def test_the_block_is_written_with_history_under_the_marked_trade_on_both_layout
     assert hist.count('class="rv jrv"') == 2
     #: NOTHING MARKED: NO BLOCK, NOT EVEN UNDER THE PHONE'S FIRST CARD
     assert "jrv" not in asset_page.history_tab([row()], chosen=None, review=rv)
-    assert ".pcmp .jrv{background:var(--oi-raise)" in asset_page.CSS
+    assert "[aria-current]+.jrv{background:var(--oi-raise)" in asset_page.CSS
 
 
 def test_no_record_no_block(folder):
