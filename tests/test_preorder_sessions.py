@@ -31,7 +31,7 @@ def utc(text: str) -> int:
 
 def with_rows() -> cm.Catalogue:
     """The packaged version with G7 (swing) and G9 (intraday), words as `CATALOGUE.md` writes them."""
-    doc = copy.deepcopy(cm.load().doc)
+    doc = copy.deepcopy(cm.load("v0003").doc)
     for fid, h, right, order in (("G7", "swing", "Closes in {h}h", 900), ("G9", "intraday", "US open in {min} min", 901)):
         left = "Weekend gap ahead" if fid == "G7" else "Volatile open ahead"
         doc["rows"].append({"id": fid, "family": "Session", "horizons": [h], "colour": "amber", "trace_only": False,
@@ -218,10 +218,11 @@ def test_the_session_facts_open_no_file_and_read_no_clock_when_they_run(monkeypa
         assert fact(fid, ticket(coin="xyz:MSTR", stop="661", at_ms=ny(at)), stock(), h)["fired"], fid
 
 
-def test_the_served_catalogue_runs_neither_session_fact():
-    ids = {f["id"] for f in fx.evaluate(ticket(coin="xyz:MSTR", at_ms=ny("2026-12-17T08:50")), stock(), None,
-                                         SWING, cm.load())}
+def test_v0003_runs_neither_session_fact_v0004_both():
+    order = ticket(coin="xyz:MSTR", at_ms=ny("2026-12-17T08:50"))
+    ids = {f["id"] for f in fx.evaluate(order, stock(), None, SWING, cm.load("v0003"))}
     assert not ids & {"G7", "G9"}
+    assert "G7" in {f["id"] for f in fx.evaluate(order, stock(), None, SWING, cm.load("v0004"))}
 
 
 # -- the map's class and the session's ATR -------------------------------------------------------------------------------

@@ -29,7 +29,7 @@ INTRADAY = (hz.INTRADAY, hz.TARGET_NEAR)
 
 def with_rows() -> cm.Catalogue:
     """The packaged version with I5 (Stop), D5 (Flow) and T3 (Target), intraday, words as `CATALOGUE.md` writes them."""
-    doc = copy.deepcopy(cm.load().doc)
+    doc = copy.deepcopy(cm.load("v0003").doc)
     for fid, family, left, right, order in (
             ("I5", "Stop", ("Stop may fill worse", "Stop may fill worse"), ("{usd} bids for {order}",
                                                                            "{usd} asks for {order}"), 902),
@@ -170,8 +170,8 @@ def test_the_review_reads_no_book_and_records_the_book_s_state():
     needs = got["book_needs"]
     #: THE FARTHEST PRICES: the stop's zone under 650 (649.5) and the entry's half hour above 662 (663)
     assert D(needs["low"]) == D("649.5") and D(needs["high"]) == D("668")
-    #: THE PACKAGED VERSION HOLDS NO BOOK ROW: nothing wanted, no Book input
-    plain = rv.run(order, AT, maps=Maps(), account=None, catalogue=cm.load(), live=None)
+    #: A VERSION WITHOUT A BOOK ROW (v0003): nothing wanted, no Book input
+    plain = rv.run(order, AT, maps=Maps(), account=None, catalogue=cm.load("v0003"), live=None)
     assert plain["book_needs"] is None and "Book" not in plain["inputs"]
 
 
@@ -446,4 +446,4 @@ def test_a_note_that_fails_is_never_felt_by_the_quote(tmp_path):
 def test_the_book_s_rules_are_the_review_s_own():
     assert (rules.I5_ZONE_ATR_1H, rules.D5_ZONE_ATR_1H, rules.D5_TIMES, rules.T3_TIMES) == (
         D("0.25"), D("0.5"), D("2"), D("5"))
-    assert set(fx.BOOK_FACTS) <= set(fx.AHEAD) and set(fx.BOOK_FACTS) <= set(fx.FACTS)
+    assert set(fx.BOOK_FACTS) <= set(fx.FACTS) and set(fx.BOOK_FACTS) <= set(cm.load().ids)

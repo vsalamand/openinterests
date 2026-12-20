@@ -490,6 +490,12 @@ def no_target(ctx: Ctx) -> dict:
 
 # -- Volatility (I7, G12) ------------------------------------------------------------------------------------------------
 
+def _i7_wide(ctx: Ctx):
+    """I7's multiple: the version's (design 2.7.0, AD-99: 2.0 from v0004, `I7_VOLATILITY_X@<horizon>`), else the
+    Volatility tile's « Expanding » (`rules.WIDE`), as v0001 to v0003 judge it; never moved by a person's night."""
+    return ctx.cat.packaged_threshold("I7_VOLATILITY_X", ctx.h, rules.WIDE)
+
+
 def i7(ctx: Ctx) -> dict:
     fid, row = "I7", ctx.cat.row("I7", ctx.h)
     if ctx.stop is None:
@@ -501,7 +507,7 @@ def i7(ctx: Ctx) -> dict:
         x, stop = a / usual, ctx.stop_atr("1h")
         #: JUDGED AS THE VOLATILITY TILE JUDGES ITS MULTIPLE: on the figure shown (one decimal)
         shown = readings._shown("volatility_x", x)
-        return _fact(ctx, fid, row, fired=shown >= rules.WIDE and stop < rules.I7_STOP_ATR_1H,
+        return _fact(ctx, fid, row, fired=shown >= _i7_wide(ctx) and stop < rules.I7_STOP_ATR_1H,
                      figures={"x": ratio_text(x)},
                      values={"atr_1h_x_usual": x, "shown": shown, "atr_1h": a, "usual_hour": usual,
                              "stop_atr_1h": stop},
@@ -510,7 +516,7 @@ def i7(ctx: Ctx) -> dict:
     if vx is None or not a or ctx.unread(DAILY):
         return _fact(ctx, fid, row, unread=[DAILY])
     shown, stop = readings._shown("volatility_x", vx), ctx.stop_atr("1d")
-    return _fact(ctx, fid, row, fired=shown >= rules.WIDE and stop < rules.I7_STOP_ATR_1D,
+    return _fact(ctx, fid, row, fired=shown >= _i7_wide(ctx) and stop < rules.I7_STOP_ATR_1D,
                  figures={"x": ratio_text(stop)},
                  values={"volatility_x_90d": vx, "shown": shown, "stop_atr_1d": stop, "atr_1d": a},
                  unit="Volatility tile, 90 days")
@@ -1446,9 +1452,9 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
          "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2,
          "PROFILE": profile_fact, "D11": d11,
          "G7": g7, "G9": g9, "I5": i5, "D5": d5, "T3": t3}
-#: BUILT AHEAD OF THEIR VERSION (design 2.5.0: S5.1 to S5.4 serve no row, their facts join with v0004, S5.5; AD-100): no
-#: packaged version names them yet, so none runs (AD-62)
-AHEAD = ("G7", "G9", "D11", "I5", "D5", "T3")
+#: BUILT AHEAD OF THEIR VERSION (AD-62): a fact no packaged version names yet runs nowhere. None since v0004 (design
+#: 2.7.0, S5.5, AD-100: S5's facts joined it)
+AHEAD = ()
 
 
 #: NOT APPLICABLE ON A SPOTTED EVENT'S TYPICAL ORDER (PRD 4.5 « The spotting link », PO-REQ-100; design 2.4.0, AD-86):

@@ -98,6 +98,23 @@ def funding(coin: str, close_ms: int) -> dict:
                      if int(x["time"]) > close_ms - 25 * H}}
 
 
+def live_predicted(coin: str, at_ms: int) -> dict:
+    """WHAT D2 AND G4 READ AS THE PREDICTED RATE, REPLAYED (design 2.7.0, AD-101; `FIRE-RATES-S5.md`): no history of the
+    predicted rate is kept, so the rate Hyperliquid paid for the hour under way at `at_ms` stands in its place, read
+    fresh (`live`'s `predicted`, age 0); an hour not paid yet (or a builder's market, which the facts never read) gives
+    nothing, read as « not read »."""
+    if ":" in coin:
+        return {}
+    start = at_ms // H * H
+    if start + H + 10 * 60_000 > time.time() * 1000:
+        return {}                                       # not paid yet: never cached empty
+    got = _cached(f"{coin}-funding-hour-{start}.json",
+                  lambda: _post({"type": "fundingHistory", "coin": coin, "startTime": start + 1,
+                                 "endTime": start + H + 10 * 60_000}))
+    rate = next((x["fundingRate"] for x in got or () if int(x["time"]) // H * H == start + H), None)
+    return {} if rate is None else {"predicted": {"rate": rate, "t_ms": start + H, "age_ms": 0}}
+
+
 def premium(coin: str, close_ms: int) -> "dict | str":
     """THE PREMIUM'S PROXY (design 2.1.0 §9, limits): the capture keeps 7 days, so the replay reads `fundingHistory`'s
     hourly `premium` — its average over the hour, not the mark over the oracle at one instant — at the newest hour paid
@@ -116,6 +133,17 @@ def _get(url: str):
     import hashlib
     return _cached(f"binance-{hashlib.sha256(url.encode()).hexdigest()[:24]}.json",
                    lambda: json.load(urllib.request.urlopen(url, timeout=30)))
+
+
+def flow_hours(coin: str, close_ms: int) -> "dict | str":
+    """D11'S KEPT HOURS AT THE CLOSE (map version 4, S5.3), as the facts pass keeps them: Binance USDⓈ-M 1h rows to
+    the close (`markets_facts.usdm_rows`, cached reads), `markets_facts.flow_hours_of`; the reason when not served."""
+    from openinterests.market import binance, markets_facts
+    try:
+        rows = markets_facts.usdm_rows(coin, "1h", close_ms - 101 * H, close_ms, get=_get)
+    except binance.Unavailable as exc:
+        return str(exc)
+    return markets_facts.flow_hours_of(rows, close_ms) or "no hours"
 
 
 def flows(coin: str, close_ms: int) -> "dict | str":
@@ -271,11 +299,11 @@ def table(report: dict) -> str:
 
 # -- the replay ----------------------------------------------------------------------------------------------------------
 
-def run(kept: Path, address: str) -> dict:
+def run(kept: Path, address: str, version: "str | None" = None) -> dict:
     from openinterests.preorder import map as pmap
     from openinterests.preorder import worker
     from openinterests.market import capture, interpretation
-    cat = cm.load()
+    cat = cm.load(version)
     es = entries(kept, address)
     fills = sorted(json.loads((kept / f"fills-{address}.json").read_text())["rows"], key=lambda x: int(x["time"]))
     fund = json.loads((kept / f"funding-{address}.json").read_text())["rows"]
@@ -304,13 +332,19 @@ def run(kept: Path, address: str) -> dict:
             "btc": None if coin == "BTC" else {"4h": series["BTC"]["4h"], "1d": series["BTC"]["1d"]},
             #: S2 (design 2.1.0): the flows, the open interest and the premium as of the close, the market's listing
             "flow": flows(coin, close), "oi": open_interest(coin, close), "premium": premium(coin, close),
+            #: S5 (map version 4): D11's kept hours as of the close
+            "flow_hours": flow_hours(coin, close),
             **listing(coin, cats)})
+        #: THE ORDER'S INSTANT (S5: the market hours' facts read it, never the map's close)
+        o["at_ms"] = int(e["at"])
         before = [x for x in fills if int(x["time"]) < e["at"]]
         acc = pa.assemble(coin, e["at"], fills=before, funding=[x for x in fund if int(x["time"]) < e["at"]],
                           positions=position_at(fills, coin, e["at"], o["entry"]),
                           record={"trades": [], "profiles": {}}, limits={}, fills_read_ms=e["at"])
         h = hz.read(o.get("target"), o["entry"], (m.get("atr") or {}).get("1d"), None)
-        facts = fx.evaluate(o, m, acc, h, cat)
+        #: D2 AND G4'S PREDICTED PART (v0004 reads it): the hour's paid rate in its place (AD-101)
+        live = live_predicted(coin, e["at"]) if cat.reads("predicted_funding") else None
+        facts = fx.evaluate(o, m, acc, h, cat, live=live)
         #: THE FLAG ROWS ALREADY SHOWN TODAY ON THIS MARKET (PO-REQ-111), as S1.4's record will keep them
         today = said.setdefault((coin, e["at"] // DAY), [])
         sel = select(facts, cat, side=o["side"], said=today)
@@ -465,6 +499,7 @@ def main(argv=None) -> int:
     p.add_argument("--json", type=Path, default=None)
     p.add_argument("--books", action="store_true", help="the book facts on books read now (S5.4, AD-101)")
     p.add_argument("--rounds", type=int, default=1)
+    p.add_argument("--catalogue", default=None, help="a packaged version (default: the one served)")
     a = p.parse_args(argv)
     addresses = sorted(x.name[len("journal-"):-len(".json")] for x in a.kept.glob("journal-0x*.json"))
     if a.address:
@@ -477,7 +512,7 @@ def main(argv=None) -> int:
                 a.json.write_text(json.dumps(report, indent=1, default=str))
         return 0
     for address in addresses:
-        report = run(a.kept, address)
+        report = run(a.kept, address, a.catalogue)
         print(f"## {address[:6]}…{address[-4:]}, catalogue {report['catalogue']}, entries by status "
               f"{report['statuses']}\n")
         print(table(report) + "\n")

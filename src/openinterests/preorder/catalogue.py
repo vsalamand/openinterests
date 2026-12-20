@@ -1,8 +1,9 @@
 """THE REVIEW'S CATALOGUE BY ID AND VERSION (technical design 2.0.0, AD-62, AD-68; contract `catalogue`): the rows of the
 validated `CATALOGUE.md` a version serves, each with its family, horizons, colour, words long and short and its place in
 the table. S1 served the packaged `v0001.json`, S2 `v0002.json` (S1's rows unchanged and S2's flows and positioning),
-S3 serves `v0003.json` (PRD 4.5's words: G1 « Target too close » and its R proof, T2 naming its average, PROFILE); all
-built by `scripts/catalogue_build.py`, each kept so that a record naming it is read again; from S3 the night writes the
+S3 `v0003.json` (PRD 4.5's words: G1 « Target too close » and its R proof, T2 naming its average, PROFILE), S5 serves
+`v0004.json` (design 2.7.0, AD-99, AD-100: S5's rows, G7 and T3 recorded only, and the thresholds it packages: I1 swing
+at 0.45 ATR 1h, I7 at 2.0× its Volatility); all built by `scripts/catalogue_build.py`, each kept so that a record naming it is read again; from S3 the night writes the
 person's versions and `current.json`, read first when present.
 
 Every row's words are the table's (PO-REQ-51, PO-INV-4): `words` fills a row's slots with computed figures and adds
@@ -15,7 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "catalogue"
-PACKAGED = "v0003"
+PACKAGED = "v0004"
 #: THE STATUS ROWS' IDS (contract `catalogue.status`)
 CHECKING, NOTHING, NOT_READ, NO_TARGET = "CHECKING", "NOTHING", "NOT-READ", "NO-TARGET"
 SHOWN = ("red", "amber")
@@ -80,8 +81,15 @@ class Catalogue:
 
     def threshold(self, rule: str, horizon: str, default):
         """A review's own threshold the night moved for this person (`coach.versions.MOVABLE`, `<rule>@<horizon>`), else
-        `default` (`preorder.rules`')."""
+        the version's packaged value (`thresholds_packaged`, design 2.7.0, AD-99: from v0004), else `default`
+        (`preorder.rules`')."""
         got = (self.doc.get("thresholds") or {}).get(f"{rule}@{horizon}")
+        return self.packaged_threshold(rule, horizon, default) if got is None else Decimal(str(got))
+
+    def packaged_threshold(self, rule: str, horizon: str, default):
+        """The version's packaged value of `rule` for `horizon` (AD-99), else `default`: what a person's steps are
+        bounded around (`coach.versions.threshold_step`'s `packaged`)."""
+        got = (self.doc.get("thresholds_packaged") or {}).get(f"{rule}@{horizon}")
         return default if got is None else Decimal(str(got))
 
     def reads(self, source: str) -> bool:
