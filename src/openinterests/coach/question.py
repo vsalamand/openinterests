@@ -330,7 +330,7 @@ def ask(person_dir, *, now_ms: int, chat: int, base: str, colour_of, send, remov
             out["left"] = len(todo) - i
             break
         colour = colour_of(p["unit"])
-        said = {"week": week_name, "unit": p["unit"], "proposal": p, "colour": colour}
+        said = {"week": week_name, "unit": p["unit"], "proposal": p, "colour": colour, "base": base}
         note(person_dir, {**said, "t_ms": int(now_ms), "fate": SENDING})
         fate, reason, message_id = send(message(p, colour, chat, base))
         note(person_dir, {**said, "t_ms": int(now_ms), "fate": fate, "reason": reason, "message_id": message_id})
@@ -346,3 +346,104 @@ def ask(person_dir, *, now_ms: int, chat: int, base: str, colour_of, send, remov
         else:
             out[fate if fate in (DROPPED, REFUSED) else DROPPED].append(p["unit"])
     return out
+
+
+# -- the press (S5.9, AD-102): read by the approval service, before its `no_trader` cut ---------------------------------
+
+NOT_AUTHORIZED, NOT_IN_CHAT = "Not authorized.", "Not authorized in this chat."
+NO_LONGER, ALREADY, NOT_RECORDED = "No longer asked.", "Already answered.", "Not recorded."
+
+
+def _int(x) -> "int | None":
+    return x if type(x) is int else None
+
+
+def answered_text(line: dict, d: dict, now_ms: int) -> str:
+    """The message of an answered question, drawn from the files: « since » once the night's cut-off after the answer
+    passed."""
+    return text(line["proposal"], line.get("colour") or "", answer=d["answer"], at_ms=d["at_ms"],
+                applied=int(now_ms) >= dc.cutoff_after(d["at_ms"]))
+
+
+def press(callback: dict, *, person_dir, approver: int, chat: int, now_ms: int, edit, answer, remove) -> dict:
+    """ONE PRESS ON A QUESTION (AD-102): `edit(message_id, html, reply_markup)`, `answer(text)` (the callback's answer,
+    « » for none), `remove(message_id)` (its keyboard). Writes `decisions.json` and nothing else; every edit drawn from
+    the files. `{verdict, unit?}`."""
+    data = parse(callback.get("data"))
+    sender = _int((callback.get("from") or {}).get("id"))
+    message = callback.get("message") if isinstance(callback.get("message"), dict) else {}
+    where, message_id = _int((message.get("chat") or {}).get("id")), _int(message.get("message_id"))
+    if sender is None or sender != approver:
+        answer(NOT_AUTHORIZED)
+        return {"verdict": "not authorized"}
+    if where is None or where != chat:
+        answer(NOT_IN_CHAT)
+        return {"verdict": "not in chat"}
+    if data is None or person_dir is None or message_id is None:
+        answer(NO_LONGER)
+        return {"verdict": "no longer asked"}
+    kind, unit, a = data
+    last = last_sent(asked(person_dir), unit)
+    if last is None or last["message_id"] != message_id or (last.get("proposal") or {}).get("kind") != kind:
+        try:
+            remove(message_id)
+        except Exception:                               # noqa: BLE001 — at best
+            pass
+        answer(NO_LONGER)
+        return {"verdict": "no longer asked", "unit": unit}
+    p, colour, base = last["proposal"], last.get("colour") or "", last.get("base") or ""
+    try:
+        doc = dc.read(person_dir)
+    except dc.Unreadable:
+        answer(NOT_RECORDED)
+        return {"verdict": "decisions unreadable", "unit": unit}
+    d = doc["decisions"].get(unit)
+    mine = d is not None and d.get("message_id") == message_id
+    if a in ("y", "n") and mine:
+        #: A SECOND PRESS, OR ONE REDELIVERED AFTER A RESTART: nothing written; the message drawn again from the files
+        #: (an edit that failed after the write is repaired here)
+        edit(message_id, answered_text(last, d, now_ms), keyboard(p, colour, answered=True, base=base))
+        answer(ALREADY)
+        return {"verdict": "already answered", "unit": unit}
+    if a in ("y", "n"):
+        doc = dc.answer(doc, unit, kind=kind, answer=a, at_ms=int(now_ms), message_id=message_id)
+        dc.write(person_dir, doc)
+        said = {"verdict": "answered", "unit": unit, "answer": a}
+        new = (answered_text(last, doc["decisions"][unit], now_ms), keyboard(p, colour, answered=True, base=base))
+    else:
+        if mine:
+            dc.write(person_dir, dc.erase(doc, unit))
+        said = {"verdict": "changed" if mine else "asked again", "unit": unit}
+        new = (text(p, colour), keyboard(p, colour, answered=False, base=base))
+    #: WRITTEN: AN EDIT THAT FAILS IS SAID, never « Not recorded. »; the next press draws the message again from the files
+    try:
+        edit(message_id, *new)
+    except Exception as exc:                            # noqa: BLE001
+        said["edit"] = f"failed: {type(exc).__name__}: {exc}"[:200]
+    answer("")
+    return said
+
+
+def since_edits(person_dir, *, now_ms: int, edit, log=None) -> int:
+    """« from » BECOMES « since » (AD-102): each decision recorded before the last cut-off and not yet marked, its
+    message edited once (with the answered keyboard), then marked whether the edit succeeded or not. The edits made."""
+    doc = dc.read(person_dir)
+    cut = dc.cutoff_before(now_ms)
+    lines = asked(person_dir)
+    todo = [(u, d) for u, d in sorted(doc["decisions"].items()) if not d.get("since") and d["at_ms"] < cut]
+    if not todo:
+        return 0
+    done = 0
+    for u, d in todo:
+        last = last_sent(lines, u)
+        if last is not None and last["message_id"] == d["message_id"]:
+            try:
+                edit(d["message_id"], answered_text(last, d, now_ms),
+                     keyboard(last["proposal"], last.get("colour") or "", answered=True, base=last.get("base") or ""))
+                done += 1
+            except Exception as exc:                    # noqa: BLE001 — one attempt per decision, said
+                if log is not None:
+                    log(f"question {u}: « since » not edited: {type(exc).__name__}: {exc}"[:300])
+        doc["decisions"][u] = dict(d, since=True)
+    dc.write(person_dir, doc)
+    return done

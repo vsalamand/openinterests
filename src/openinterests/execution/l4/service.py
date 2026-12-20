@@ -820,6 +820,10 @@ class Service:
                  if isinstance(mise_a_jour, dict) else None)
         if not isinstance(appui, dict):
             return None
+        if isinstance(appui.get("data"), str) and appui["data"].startswith("q:"):
+            #: THE WEEK'S QUESTION (pre-order review S5, design 2.6.0, AD-102): its own branch, before the `no_trader`
+            #: cut (Mainnet runs with no trader), never the responder: it writes the person's `decisions.json` only
+            return self._question(appui)
         from openinterests.account import request
         if request.no_trader():
             #: SANS NÉGOCIANT (bascule Testnet, lot B) : l'appui sur une carte du négociant arrêté n'écrit rien
@@ -913,6 +917,61 @@ class Service:
         log.info("/web : lien d'appairage envoyé")
         return {"verdict": "web"}
 
+    def _now_ms(self) -> int:
+        """The service's clock (`FORMAT_UTC`, the registers' form) in milliseconds."""
+        return int(datetime.strptime(self._now(), FORMAT_UTC).replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+    def _person_dir(self):
+        """`<momentum>/<network>/coach/<person>/` of `deploy/person.json`'s person, or None without one (AD-102)."""
+        from pathlib import Path
+        from openinterests.coach import person
+        from openinterests.execution import network
+        name = person.read().get("person")
+        return Path(self._momentum) / network.current() / person.COACH / name if name else None
+
+    def _question(self, appui) -> dict:
+        """A PRESS ON THE WEEK'S QUESTION (AD-102), under the presses' lock, every error caught: logged, « Not
+        recorded. » answered at best. Its identity checked by `coach.question.press` itself."""
+        from openinterests.coach import question
+        appui_id = appui.get("id")
+        try:
+            with self._verrou:
+                verdict = question.press(
+                    appui, person_dir=self._person_dir(), approver=self._approbateur, chat=self._chat,
+                    now_ms=self._now_ms(),
+                    edit=lambda mid, texte, clavier: self._transport.edit_message_text(
+                        self._jeton, self._chat, mid, texte, html=True, reply_markup=clavier),
+                    answer=lambda texte: self._transport.answer_callback_query(self._jeton, appui_id, texte),
+                    remove=lambda mid: self._transport.edit_message_reply_markup(self._jeton, self._chat, mid))
+        except Exception:                               # noqa: BLE001 — a question's press never stops the service
+            log.exception("appui %s : question non traitée", appui_id)
+            self._repondre_au_mieux(appui_id, "Not recorded.")
+            return {"verdict": "question failed"}
+        (log.warning if verdict.get("edit") else log.info)(
+            "appui %s : question, %s%s", appui_id, verdict.get("verdict"),
+            f" (edit {verdict['edit']})" if verdict.get("edit") else "")
+        return verdict
+
+    def _since(self) -> None:
+        """« from » becomes « since » (AD-102), once per cut-off, caught whole: never the unit stopped."""
+        from openinterests.coach import decisions, question
+        try:
+            now_ms = self._now_ms()
+            cut = decisions.cutoff_before(now_ms)
+            if getattr(self, "_since_cut", None) == cut:
+                return
+            self._since_cut = cut
+            folder = self._person_dir()
+            if folder is None:
+                return
+            with self._verrou:
+                question.since_edits(
+                    folder, now_ms=now_ms, log=log.warning,
+                    edit=lambda mid, texte, clavier: self._transport.edit_message_text(
+                        self._jeton, self._chat, mid, texte, html=True, reply_markup=clavier))
+        except Exception:                               # noqa: BLE001
+            log.exception("question : passe « since » non faite")
+
     def _repondre_au_mieux(self, appui_id, texte) -> None:
         if not isinstance(appui_id, str) or not appui_id:
             return
@@ -926,6 +985,7 @@ class Service:
     def tour(self) -> int:
         """Une lecture en long polling, et les appuis qu'elle rend, traités
         dans l'ordre. Rend le nombre de mises à jour lues."""
+        self._since()
         try:
             lues = self._transport.lire_appuis(self._jeton, offset=self.offset)
         except TelegramError as exc:
