@@ -185,12 +185,13 @@ class Reads:
     def _captures_of(self, close_ms: int) -> dict:
         """The capture nearest the close and those a window before it, decoded once per close for every coin."""
         if self._captures[0] != close_ms:
-            na = self.not_after
-            now = nearest_capture(self.root, close_ms, not_after=na)
+            now = nearest_capture(self.root, close_ms, not_after=self.not_after)
             got = {"now": now}
             if now is not None:
-                got.update({w: nearest_capture(self.root, int(now["t_ms"]) - ms, not_after=na)
-                            for w, ms in OI_BEFORE_MS.items()})
+                #: THE WINDOWS BEFORE, AS THE DECISIONS SERVICE READS THEM (adversarial review of 082a30a3): 50 minutes
+                #: before the close at the latest, never after it; bounded by `now`'s own time, they would slide with
+                #: the captures' jitter
+                got.update({w: nearest_capture(self.root, int(now["t_ms"]) - ms) for w, ms in OI_BEFORE_MS.items()})
             self._captures = (close_ms, got)
         return self._captures[1]
 

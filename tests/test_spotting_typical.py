@@ -183,6 +183,17 @@ def test_at24_the_open_interest_and_the_premium_never_read_a_capture_after_the_c
     assert got.premium("SOL", MAP_CLOSE)["t_ms"] == MAP_CLOSE - 180_000
 
 
+def test_the_open_interest_s_hour_before_is_the_nearest_capture_whichever_side_as_the_ticket_reads_it(tmp_path):
+    from openinterests.market import capture
+    from openinterests.preorder import worker
+    now = MAP_CLOSE - 180_000
+    #: AN HOUR BEFORE, ONE CAPTURE 0.7 s AFTER `now`'s hour back and one five minutes before it
+    for t, oi_now in ((now, "1000"), (now - H + 700, "900"), (now - H - 300_000, "800")):
+        capture.append(tmp_path, {"t_ms": t, "ctx": {"SOL": [oi_now, "150", "149.9", "0.00001", "1e8"]}})
+    got = worker.Reads(tmp_path, who="spotting", not_after=True).oi("SOL", MAP_CLOSE)
+    assert got["now"] == "1000" and got["before"]["1h"] == "900"
+
+
 # -- AT-27: written once ----------------------------------------------------------------------------------------------
 
 def test_at27_one_line_per_event_and_side_a_rerun_writing_nothing_twice(tmp_path):
