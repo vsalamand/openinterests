@@ -50,6 +50,8 @@ def test_the_chip_of_the_g1_filter_counts_the_proof_s_trades():
     rec = g1_record()
     got = your_trades.filters(rec, now_ms=1_800_000_000_000)["g1"]
     assert got["chip"] == "Target too close · 8" and got["count"] == "8 trades" and len(got["hrefs"]) == 8
+    #: THE −xR CLICKED BESIDE THE SUMMARY'S NET, THE PROOF'S OWN TEXT (mock-ups 98, `journal-g1-*`)
+    assert got["net"].endswith(" · −4.5R") and got["net"].count("$") == 1
     #: NO SET, NO FILTER: the journal unfiltered as for any unknown id
     assert "g1" not in your_trades.filters(dict(rec, g1={"keys": [], "n": 0, "r": "0.00"}), now_ms=1_800_000_000_000)
     assert "g1" not in your_trades.filters({k: v for k, v in rec.items() if k != "g1"}, now_ms=1_800_000_000_000)

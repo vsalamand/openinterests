@@ -391,7 +391,13 @@ def filters(rec, names=None, *, now_ms: int) -> dict:
     if isinstance(g1, dict) and int(g1.get("n") or 0) > 0:
         sel = [by_key[k] for k in g1.get("keys") or () if k in by_key]
         if sel:
-            out[G1] = one(g1_title(), sel, n=int(g1["n"]))
+            got = one(g1_title(), sel, n=int(g1["n"]))
+            #: THE −xR CLICKED, BESIDE THE SUMMARY'S NET (mock-ups 98, round 5: a phone's rows carry no R): the proof's
+            #: own text, from the set's own R
+            if g1.get("r") is not None:
+                from openinterests.preorder.facts import r_text
+                got["net"] += f" · {r_text(g1['r'])}R"
+            out[G1] = got
     return out
 
 
