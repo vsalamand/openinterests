@@ -61,6 +61,10 @@ COMPLETE, PARTIAL = "complete", "partial"
 CENTS, HUNDREDTHS = D("0.01"), D("0.01")
 #: A TRADE'S FUNDING SAID ONLY ONCE READ THIS LONG AFTER ITS LAST FILL (`orders.journal.SETTLE_MS`)
 SETTLE_MS = context.SETTLE_MS
+#: A FILL STAMPED BY HYPERLIQUID A LITTLE BEFORE OUR CLOCK'S PRESS: the value of `orders.journal.SKEW_MS`, written here
+#: because this module imports nothing of the signed trading (`tests/test_orders_actions.py`, WIRED); kept equal by
+#: `tests/test_coach_candidates.py`
+SKEW_MS = 5_000
 
 
 # -- the stop sources: None = does not cover the trade; [] = covers, no stop; else [(placed_ms, price), ...] ----------
@@ -464,7 +468,6 @@ def opening_review(row: dict) -> "dict | None":
         return None
     #: HYPERLIQUID MAY STAMP A FILL A LITTLE BEFORE OUR CLOCK'S PRESS (`orders.journal.SKEW_MS`, second review of
     #: 4d572ce1): the opening entry's own review is kept within it
-    from openinterests.orders.journal import SKEW_MS
     return first if int(first["at"]) <= int(row["opened_ms"]) + SKEW_MS else None
 
 
