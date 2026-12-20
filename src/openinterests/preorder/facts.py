@@ -490,6 +490,12 @@ def no_target(ctx: Ctx) -> dict:
 
 # -- Volatility (I7, G12) ------------------------------------------------------------------------------------------------
 
+def _i7_wide(ctx: Ctx):
+    """I7's multiple: the version's (design 2.7.0, AD-99: 2.0 from v0004, `I7_VOLATILITY_X@<horizon>`), else the
+    Volatility tile's « Expanding » (`rules.WIDE`), as v0001 to v0003 judge it; never moved by a person's night."""
+    return ctx.cat.packaged_threshold("I7_VOLATILITY_X", ctx.h, rules.WIDE)
+
+
 def i7(ctx: Ctx) -> dict:
     fid, row = "I7", ctx.cat.row("I7", ctx.h)
     if ctx.stop is None:
@@ -501,7 +507,7 @@ def i7(ctx: Ctx) -> dict:
         x, stop = a / usual, ctx.stop_atr("1h")
         #: JUDGED AS THE VOLATILITY TILE JUDGES ITS MULTIPLE: on the figure shown (one decimal)
         shown = readings._shown("volatility_x", x)
-        return _fact(ctx, fid, row, fired=shown >= rules.WIDE and stop < rules.I7_STOP_ATR_1H,
+        return _fact(ctx, fid, row, fired=shown >= _i7_wide(ctx) and stop < rules.I7_STOP_ATR_1H,
                      figures={"x": ratio_text(x)},
                      values={"atr_1h_x_usual": x, "shown": shown, "atr_1h": a, "usual_hour": usual,
                              "stop_atr_1h": stop},
@@ -510,7 +516,7 @@ def i7(ctx: Ctx) -> dict:
     if vx is None or not a or ctx.unread(DAILY):
         return _fact(ctx, fid, row, unread=[DAILY])
     shown, stop = readings._shown("volatility_x", vx), ctx.stop_atr("1d")
-    return _fact(ctx, fid, row, fired=shown >= rules.WIDE and stop < rules.I7_STOP_ATR_1D,
+    return _fact(ctx, fid, row, fired=shown >= _i7_wide(ctx) and stop < rules.I7_STOP_ATR_1D,
                  figures={"x": ratio_text(stop)},
                  values={"volatility_x_90d": vx, "shown": shown, "stop_atr_1d": stop, "atr_1d": a},
                  unit="Volatility tile, 90 days")

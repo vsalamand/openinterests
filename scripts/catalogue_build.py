@@ -35,14 +35,25 @@ S2 = ("D1", "D4", "D8", "D9", "G3", "G4", "D2", "D6", "G2")
 STATUS = ("NOT-READ", "CHECKING", "NOTHING")
 #: THE FACTS OF S3 (design 2.3.0, AD-80): PROFILE, the costliest matched profile of What costs
 S3 = ("PROFILE",)
+#: THE FACTS OF S5 (design 2.5.0 to 2.7.0, AD-100): the market hours (G7, G9), the flow's divergence (D11), the book
+#: (I5, D5, T3)
+S5 = ("G7", "G9", "D11", "I5", "D5", "T3")
 #: EACH PACKAGED VERSION, THE FACTS IT SERVES
-VERSIONS = {"v0001": S1, "v0002": S1 + S2, "v0003": S1 + S2 + S3}
+VERSIONS = {"v0001": S1, "v0002": S1 + S2, "v0003": S1 + S2 + S3, "v0004": S1 + S2 + S3 + S5}
 #: THE TABLE EACH VERSION IS BUILT FROM: its commit in `openinterests-reviews` (a version is never built from a later
 #: table: the words a record names stay its own)
 SOURCES = {"v0001": "88eba377445c0e201f25eb60cb9818bb8561e84d", "v0002": "88eba377445c0e201f25eb60cb9818bb8561e84d",
-           "v0003": "65be3bd9f9a0e1f709b3419aeee3290434b7074d"}
+           "v0003": "65be3bd9f9a0e1f709b3419aeee3290434b7074d", "v0004": "65be3bd9f9a0e1f709b3419aeee3290434b7074d"}
 #: THE VERSION THE REVIEW SERVES (`preorder.catalogue.PACKAGED`)
-VERSION = "v0003"
+VERSION = "v0004"
+#: v0004'S SETTINGS (design 2.7.0, AD-99, AD-100; the project lead's decisions of 2026-12-20 on Mary's measure,
+#: `97-pre-order-review/FIRE-RATES-S5.md`): the new rows that miss Mary's targets with no setting inside their words
+#: enter trace only (recorded, never shown), the table's colour unchanged; I5 serves intraday alone until a 24 h depth
+#: is kept (S6); the version's own thresholds; D2 and G4 read the predicted rate
+TRACE_V0004 = ("G7", "T3")
+ONLY_V0004 = {"I5": ["intraday"]}
+THRESHOLDS_V0004 = {"I1_ATR_1H@swing": "0.45", "I7_VOLATILITY_X@intraday": "2.0", "I7_VOLATILITY_X@swing": "2.0"}
+READS_V0004 = {"predicted_funding": True}
 #: THE FAMILIES' FIXED ORDER ON SCREEN (PRD « The selection », step 6; PO-REQ-08)
 FAMILIES = ("Stop", "Target", "Flow", "Positioning", "Volatility", "Trend", "Levels", "Liquidations", "Session",
             "Your day", "Your habits", "Rules", "Profile")
@@ -99,6 +110,13 @@ _R_ON = r"(?P<r>[+−]?\d+(?:\.\d+)?)R on (?P<n>\d+) trades"
 #: costs' dollars
 RIGHT_3 = {"T2": rf"(?P<price>{_PX})", "PROFILE": rf"(?P<usd>{_USD}) on (?P<n>\d+) trades"}
 LEFT_3 = {"PROFILE": r"(?P<name>.+)"}
+#: FROM v0004 (S5): the book's dollars (« $42K », « $1.1M »), its price; the market hours; D11's words hold no figure
+_MONEY = r"\$[\d,]+(?:\.\d+)?[KMB]?"
+RIGHT_4 = {"I5": rf"(?P<usd>{_MONEY}) (?:bids|asks) for (?P<order>{_MONEY})",
+           "D5": rf"(?P<x>{_X})× the (?:bids|asks)",
+           "T3": rf"(?P<usd>{_MONEY}) (?:sell|buy) at (?P<price>{_PX})",
+           "G7": r"Closes in (?P<h>\d+)h",
+           "G9": r"US open in (?P<min>\d+) min"}
 T2_AVERAGE_3 = r"(?P<days>\d+)-day average before target"
 #: G1'S PROOF IN S1 IS ITS MARKET FIGURE (PO-REQ-83): the table's « S1: … » part of its right words; FROM S3 its R over
 #: the set, the « from S3: … » part (v0003)
@@ -208,8 +226,11 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
     missing = [i for i in served if i not in known]
     if missing:
         raise CatalogueError(f"ids of {version} missing from the table: {missing}")
-    third = _third(version)
+    third, fourth = _third(version), int(version[1:]) >= 4
     right_of, left_of = (dict(RIGHT, **RIGHT_3), dict(LEFT, **LEFT_3)) if third else (RIGHT, LEFT)
+    if fourth:
+        right_of = dict(right_of, **RIGHT_4)
+    trace, only = (TRACE_V0004, ONLY_V0004) if fourth else ((), {})
     rows = []
     for r in found:
         if r["id"] not in served:
@@ -218,8 +239,8 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
             raise CatalogueError(f"{r['id']}: not a family of the PRD: {r['family']!r}")
         if r["colour"] not in ("red", "amber", "white", "trace"):
             raise CatalogueError(f"{r['id']}: not a colour of the PRD: {r['colour']!r}")
-        row = {"id": r["id"], "family": r["family"], "horizons": _horizons(r["horizon"]), "colour": r["colour"],
-               "trace_only": r["colour"] == "trace", "order": r["order"],
+        row = {"id": r["id"], "family": r["family"], "horizons": only.get(r["id"]) or _horizons(r["horizon"]),
+               "colour": r["colour"], "trace_only": r["colour"] == "trace" or r["id"] in trace, "order": r["order"],
                "left": {}, "right": {}, "example": {}, "text": {}}
         if r["id"] == "I2":
             #: I2'S TWO BANDS (the table's trigger): red within 0.25 ATR 1h of its pool, amber beyond
@@ -254,9 +275,12 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
             #: PROFILE'S PROOF IN R (AD-80, PO-REQ-45): G1's words for his R over a set, only when the profile's n is
             #: What costs' count; else the table's dollars
             x["right_by"] = {"usd": dict(x["right"]), "r": dict(by[("G1", "swing")]["right_by"]["r"])}
-    return {"version": version, "source": {"file": str(SOURCE), "commit": source_commit},
-            "families": list(FAMILIES), "combined": COMBINED, "repeats": REPEATS, "levels": LEVELS,
-            "max_chars": 40, "rows": rows}
+    doc = {"version": version, "source": {"file": str(SOURCE), "commit": source_commit},
+           "families": list(FAMILIES), "combined": COMBINED, "repeats": REPEATS, "levels": LEVELS,
+           "max_chars": 40, "rows": rows}
+    if fourth:
+        doc.update(thresholds_packaged=dict(THRESHOLDS_V0004), reads=dict(READS_V0004))
+    return doc
 
 
 def _commit(path: Path) -> "str | None":

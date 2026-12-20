@@ -80,8 +80,15 @@ class Catalogue:
 
     def threshold(self, rule: str, horizon: str, default):
         """A review's own threshold the night moved for this person (`coach.versions.MOVABLE`, `<rule>@<horizon>`), else
-        `default` (`preorder.rules`')."""
+        the version's packaged value (`thresholds_packaged`, design 2.7.0, AD-99: from v0004), else `default`
+        (`preorder.rules`')."""
         got = (self.doc.get("thresholds") or {}).get(f"{rule}@{horizon}")
+        return self.packaged_threshold(rule, horizon, default) if got is None else Decimal(str(got))
+
+    def packaged_threshold(self, rule: str, horizon: str, default):
+        """The version's packaged value of `rule` for `horizon` (AD-99), else `default`: what a person's steps are
+        bounded around (`coach.versions.threshold_step`'s `packaged`)."""
+        got = (self.doc.get("thresholds_packaged") or {}).get(f"{rule}@{horizon}")
         return default if got is None else Decimal(str(got))
 
     def reads(self, source: str) -> bool:
