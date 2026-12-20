@@ -1,0 +1,12 @@
+[Unit]
+Description=OpenInterests - the pre-order review's night, at 00:20 UTC
+
+[Timer]
+# 00:20: the day's last trades closed and their fills kept, off the hourly :02 and :07 captures and the Markets pass
+OnCalendar=*-*-* 00:20:00 UTC
+Unit=openinterests-night.service
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -498,3 +498,67 @@ def test_spotting_s_mainnet_read_is_judged_by_the_mainnet_guard_first(tmp_path):
     said = D.spotting([dt.date(2026, 12, 17)], ssh=lambda *a, **k: ran.append(a), config=config,
                       judge=lambda command: seen.append(command) or "a secret read")
     assert ran == [] and "mnew" in seen[0] and "the Mainnet guard asks: a secret read" in said
+
+
+# -- The pre-order review's week and month (PRD 4.5, PO-REQ-98, PO-REQ-109; technical design 2.3.0, AD-81, AD-83) ------
+
+WEEK_LINES = ["Review, 7 to 13 Dec, 0x2e50:",
+              "  14 orders, 6 flagged: 2 dropped, both would have lost, +$11.70 (1.60R); 1 changed, −$2.90 (−0.40R)",
+              "  From alerts: 1 trade, +$3.70 (0.50R)"]
+MONTH_LINES = ["  0x2e50 review, November: 17 orders, 8 flagged, avoided +$12.40 (1.70R)",
+               "    Stop likely hit: 2 dropped, both would have lost, +$17.20 (2.40R)"]
+
+
+class Coach:
+    """The machine's double: one quiet `cat` of the person's files it holds, in the order asked."""
+
+    def __init__(self, docs):
+        self.docs, self.asked = docs, []
+
+    def __call__(self, cmd, **kw):
+        self.asked.append(cmd)
+        out = [json.dumps(d) for n, d in self.docs.items() if f"/coach/vincent/{n}.json" in " ".join(cmd)]
+        return type("Got", (), {"stdout": "\n".join(out), "stderr": "", "returncode": 0})()
+
+
+def test_monday_s_digest_prints_the_week_s_lines_once_and_the_month_s_under_the_month_ends(tmp_path):
+    machine = Coach({"week-2026-W50": {"name": "2026-W50", "lines": WEEK_LINES}})
+    cache = tmp_path / "review.json"
+    #: MONDAY 14 DEC: the week of 7 to 13 Dec, read from deploy/person.json's person, judged by the Mainnet guard
+    assert D.review_names(dt.date(2026, 12, 14)) == {"week": "2026-W50"}
+    week, month = D.review_lines(dt.date(2026, 12, 14), run=machine, cache=cache, config=KIT)
+    assert week.splitlines() == WEEK_LINES and month == ""
+    assert "/var/lib/openinterests-mainnet/momentum-breakout/mainnet/coach/vincent/week-2026-W50.json" in \
+        " ".join(machine.asked[0])
+    #: ONCE: a later session says nothing and reads nothing
+    assert D.review_lines(dt.date(2026, 12, 14), run=machine, cache=cache, config=KIT) == ("", "")
+    assert len(machine.asked) == 1
+    #: WEDNESDAY, THE WEEK SAID ALREADY: nothing read
+    assert D.review_lines(dt.date(2026, 12, 16), run=machine, cache=cache, config=KIT) == ("", "")
+    assert len(machine.asked) == 1
+    #: A WEEK DUE FROM MONDAY TO WEDNESDAY (a night failed on Monday read on Tuesday), NEVER LATER
+    assert D.review_names(dt.date(2026, 12, 16)) == {"week": "2026-W50"}
+    assert D.review_names(dt.date(2026, 12, 17)) == {}
+    #: TUESDAY 1 DEC: the month before, November; the week before not written here, nothing said for it
+    machine = Coach({"month-2026-11": {"name": "2026-11", "lines": MONTH_LINES}})
+    assert D.review_names(dt.date(2026, 12, 1)) == {"week": "2026-W48", "month": "2026-11"}
+    week, month = D.review_lines(dt.date(2026, 12, 1), run=machine, cache=tmp_path / "m.json", config=KIT)
+    assert (week, month.splitlines()) == ("", MONTH_LINES)
+
+
+def test_a_review_file_not_written_yet_says_nothing_and_a_refused_read_says_why(tmp_path):
+    machine = Coach({})
+    assert D.review_lines(dt.date(2026, 12, 14), run=machine, cache=tmp_path / "a.json", config=KIT) == ("", "")
+    #: NOT THERE YET (a session before the night ends, review of b1193d08): the next session start reads again, and
+    #: the next day too, until the file is said
+    assert D.review_lines(dt.date(2026, 12, 14), run=machine, cache=tmp_path / "a.json", config=KIT) == ("", "")
+    machine.docs["week-2026-W50"] = {"name": "2026-W50", "lines": WEEK_LINES}
+    week, _ = D.review_lines(dt.date(2026, 12, 15), run=machine, cache=tmp_path / "a.json", config=KIT)
+    assert week.splitlines() == WEEK_LINES and len(machine.asked) == 3
+    #: THE MACHINE UNREACHED: said, never taken for an absence
+    down = lambda cmd, **kw: type("Got", (), {"stdout": "", "stderr": "Connection refused", "returncode": 255})()
+    assert D.review_lines(dt.date(2026, 12, 21), run=down, cache=tmp_path / "c.json", config=KIT)[0] == \
+        "Review on Mainnet: not read (the machine unreached)."
+    week, _ =D.review_lines(dt.date(2026, 12, 21), run=machine, cache=tmp_path / "b.json", config=KIT,
+                             judge=lambda cmd: "a destructive gesture")
+    assert week == "Review on Mainnet: not read (the Mainnet guard asks: a destructive gesture)."

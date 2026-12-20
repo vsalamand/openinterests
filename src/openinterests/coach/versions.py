@@ -45,7 +45,11 @@ def write(person_dir, doc: dict) -> None:
     from pathlib import Path
     folder = Path(person_dir) / "catalogue"
     folder.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=1) + "\n"
+    #: A VERSION'S FILE IS NEVER REPLACED (records name it): its name taken already — a base served again after a
+    #: rollback, a `current.json` unread one night —, the next free number of its base (adversarial review of b1193d08)
+    while (folder / f"{doc['version']}.json").exists():
+        doc["version"] = name(str(doc["version"]).rsplit(".", 1)[0], number(doc["version"]) + 1)
+    text =json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=1) + "\n"
     for target in (folder / f"{doc['version']}.json", folder / "current.json"):
         part = target.with_name(f".{target.name}.{os.getpid()}")
         part.write_text(text, encoding="utf-8")
