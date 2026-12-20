@@ -20,7 +20,9 @@ from openinterests.preorder.select import select
 H = 3_600_000
 CLOSE = 1_797_242_400_000              # 2026-12-14 10:00 UTC
 E = D("662")
-CAT = cm.load()
+#: S1 TO S3'S FACTS, PROVED ON THE VERSION THAT HOLDS EXACTLY THEM: v0004's delta (its thresholds, S5's rows) is proved in
+#: `test_preorder_v0004.py` and S5's own files (sessions, d11, book)
+CAT = cm.load("v0003")
 READ = {"state": "read", "age_s": 0, "why": None}
 
 
@@ -79,8 +81,12 @@ def world(**over) -> dict:
                 "usd": {w: "100000" for w in ("1h", "4h", "24h")}},
          "funding_mean_24h": "0.0000125",
          "premium": {"now": "0.0001", "p90": "0.0004", "p10": "-0.0002", "hours": 168},
+         #: S5 (map version 4, D11): the last 24 closed candles of each unit, flat — no new extreme
+         "flow_hours": {"t_ms": CLOSE, **{u: [{"t": CLOSE - (24 - i) * step, "h": "650", "l": "640", "delta": "1"}
+                                              for i in range(24)] for u, step in (("1h", 3_600_000),
+                                                                                  ("4h", 14_400_000))}},
          "inputs": {n: dict(READ) for n in ("Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC",
-                                            "Flows", "Open interest", "Premium")}}
+                                            "Flows", "Open interest", "Premium", "Flow hours")}}
     m.update(over)
     if "extremes_72h" not in over:
         #: THE 72 HOURS' CANDLES REACH NO FURTHER THAN THEIR 1H PIVOTS, unless a fixture says otherwise
@@ -325,9 +331,11 @@ ROWS = [(r["id"], h) for r in CAT.rows if r["family"] != "Checks" for h in r["ho
 
 def test_every_row_of_the_packaged_version_has_its_fixture():
     assert sorted(ROWS) == sorted(set(FIXTURES) | set(LIQ))
-    #: THE FACTS BUILT AHEAD OF THEIR VERSION (S5, AD-62) are the only ones no packaged row names
+    #: EVERY FACT IS v0003'S OR S5'S, EACH OF S5'S IN THE SERVED VERSION (v0004); none built ahead (AD-62)
+    from scripts import catalogue_build as cb
     ids = {r["id"] for r in CAT.rows if r["family"] != "Checks"}
-    assert set(fx.FACTS) - set(fx.AHEAD) == ids and not ids & set(fx.AHEAD)
+    served = {r["id"] for r in cm.load().rows if r["family"] != "Checks"}
+    assert set(fx.FACTS) == ids | set(cb.S5) == served and fx.AHEAD == ()
 
 
 # -- AT-3: each row long and short, per horizon, mirrored silent --------------------------------------------------------

@@ -10,12 +10,14 @@ computed.
 
 Limits (AD-91): spotting's quiet filter and an event's life are not applied (a ceiling, as Mary's count); the flows are
 Binance's klines and the open interest Binance's `openInterestHist` (the captures keep 7 days); Coinbase's spot trades
-are not on this Mac; no capture's categories here: Hyperliquid's own markets are read as « Crypto » (their 4h and Daily
-states read), a builder's market (`xyz:…`) has no type, so its 4h and Daily states, and the facts reading them (D7,
-G5), are not read.
+are not on this Mac; the markets' classes are the kept journals' categories when this Mac holds them (S5.5), else
+Hyperliquid's own markets are read as « Crypto » and a builder's market (`xyz:…`) has no type, its 4h and Daily states,
+and the facts reading them (D7, G5), not read. D11's hours are Binance USDⓈ-M's 1h rows to the close
+(`preorder_fire_rate.flow_hours`).
 
-Not served; run on this Mac only. Usage:
-    python3 scripts/spotting_agreement.py [--days 30] [--coins BTC,ETH,…] [--json <out.json>]"""
+Not served; run on this Mac only. Usage, the month before and after a version (S5.5, the same end for both):
+    python3 scripts/spotting_agreement.py [--days 30] [--coins BTC,ETH,…] [--catalogue v0003] [--now-ms <ms>]
+        [--json <out.json>]"""
 from __future__ import annotations
 
 import argparse
@@ -66,13 +68,18 @@ def paid(fr, coin: str, start: int, end: int) -> dict:
     return {"paid": out, "in_force": {}}
 
 
-def run(coins, days: int, now_ms: int) -> dict:
+def run(coins, days: int, now_ms: int, version: "str | None" = None) -> dict:
     from openinterests.market import capture, interpretation
     from openinterests.preorder import map as pmap
     from openinterests.preorder import worker
     from openinterests.spotting import run as sr
     fr = _fire_rate()
-    cat = cm.load()
+    cat = cm.load(version)
+    #: THE BUILDER MARKETS' CLASSES (S5.5): the kept journals' categories, when this Mac holds them (the market hours'
+    #: facts read a stock's or a commodity's sessions); else « Crypto » and unknown as before
+    cats = {}
+    for f in sorted(fr.KEPT.glob("candles-0x*.json")):
+        cats.update(json.loads(f.read_text()).get("categories") or {})
     end = now_ms // H * H
     first = end - days * DAY
     series, events = {}, []
@@ -95,14 +102,15 @@ def run(coins, days: int, now_ms: int) -> dict:
         daily = [k for k in s["1d"] if k["t"] + DAY <= close]
         #: THE MARKET'S CLASS AS `preorder_fire_rate.run` READS IT, here with no capture's categories: Hyperliquid's
         #: own markets are « Crypto » (sessions False, their 4h and Daily states read); a builder's market unknown
-        cls = interpretation.CLASS_OF.get(capture.category_of(coin, {}))
+        cls = interpretation.CLASS_OF.get(capture.category_of(coin, cats))
         return pmap.build(coin, close, {
             "1h": hours, "4h": s["4h"], "1d": s["1d"],
             "events": worker.own_events(scratch, coin, close, hours, daily),
             "funding": fr.funding(coin, close), "sessions": None if cls is None else cls in interpretation.SESSIONS,
             "btc": None if coin == "BTC" else {"4h": series["BTC"]["4h"], "1d": series["BTC"]["1d"]},
             "flow": fr.flows(coin, close), "oi": fr.open_interest(coin, close), "premium": fr.premium(coin, close),
-            **fr.listing(coin, {})})
+            "flow_hours": fr.flow_hours(coin, close),
+            **fr.listing(coin, cats)})
     lines = tp.review_events(events, map_of, cat, now_ms)
     doc = ag.shares(events, lines, first, end + H, cat)
     doc.update(catalogue=cat.version, coins=list(coins), days=days,
@@ -134,8 +142,10 @@ def main(argv=None) -> int:
     p.add_argument("--days", type=int, default=30)
     p.add_argument("--coins", default=",".join(NINE))
     p.add_argument("--json", type=Path, default=None)
+    p.add_argument("--catalogue", default=None, help="a packaged version (default: the one served)")
+    p.add_argument("--now-ms", type=int, default=None, help="the month's end (default: now), to compare two versions")
     a = p.parse_args(argv)
-    doc = run([c for c in a.coins.split(",") if c], a.days, int(time.time() * 1000))
+    doc = run([c for c in a.coins.split(",") if c], a.days, a.now_ms or int(time.time() * 1000), a.catalogue)
     print(f"## The last {a.days} days on {len(doc['coins'])} markets, catalogue {doc['catalogue']}\n")
     print(f"{doc['line']}\n")
     print(f"Events by market {doc['by_coin']}; sides skipped by cause {doc['skipped']}\n")

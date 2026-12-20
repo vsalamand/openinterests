@@ -22,7 +22,7 @@ H, H4 = 3_600_000, 4 * 3_600_000
 
 
 def with_row() -> cm.Catalogue:
-    doc = copy.deepcopy(cm.load().doc)
+    doc = copy.deepcopy(cm.load("v0003").doc)
     doc["rows"].append({"id": "D11", "family": "Flow", "horizons": ["intraday", "swing"], "colour": "amber",
                         "trace_only": False, "order": 902,
                         "left": {"long": "Buyers fading", "short": "Sellers fading"},
@@ -149,4 +149,4 @@ def test_at36_no_binance_contract_not_applicable():
 
 
 def test_v0003_runs_no_d11():
-    assert "D11" not in {f["id"] for f in fx.evaluate(ticket(), m_of(FADING), None, INTRADAY, cm.load())}
+    assert "D11" not in {f["id"] for f in fx.evaluate(ticket(), m_of(FADING), None, INTRADAY, cm.load("v0003"))}

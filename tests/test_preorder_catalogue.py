@@ -71,7 +71,8 @@ def test_v0003_is_served_prd_4_5_s_words_for_g1_and_t2_and_profile_added():
     proof the price alone, its swing title the average's days; PROFILE in the Profile family; every other row of
     v0002 unchanged."""
     v2, v3 = cm.load("v0002"), cm.load("v0003")
-    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0003"
+    #: SERVED UNTIL v0004 (S5.5, `tests/test_preorder_v0004.py`)
+    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0004"
     assert set(v3.ids) == set(cb.S1 + cb.S2 + cb.S3 + cb.STATUS)
     g1 = v3.row("G1", "swing")
     assert v3.words(g1, "long", {"x": "0.6"}, right_kind="market") == ("Target too close", "0.6× a day's move")
@@ -123,8 +124,10 @@ def test_at15_no_word_says_the_trade_is_right_and_no_row_is_green():
             words = f"{r['text'][side]['left']} {r['text'][side]['right']} {r['left'][side]} {r['right'][side]}"
             #: « right behind » SAYS A PLACE (G11's « Liquidation right behind stop »), never that the trade is right;
             #: « you buy », « you sell » SAY THE ORDER'S OWN SIDE against the flow (D8's « This hour, you buy », validated
-            #: round 28), never tell him to buy
+            #: round 28), never tell him to buy; « sell at », « buy at » SAY A RESTING ORDER'S SIDE AND PRICE (T3's « $1.1M
+            #: sell at $669.40 », validated round 28, v0004)
             words = words.replace("right behind", "").replace("you buy", "").replace("you sell", "")
+            words = words.replace(" sell at ", " ").replace(" buy at ", " ")
             for w in FORBIDDEN:
                 assert not re.search(rf"(?<![\w']){re.escape(w)}(?![\w'])", words.lower()), (r["id"], w, words)
     assert "green" not in json.dumps(CAT.doc).lower()
@@ -146,13 +149,15 @@ def test_the_builder_refuses_words_its_slots_do_not_give_back():
 
 
 def test_a_person_s_current_version_is_read_first_else_the_packaged_one(tmp_path):
-    assert cm.load(person_dir=tmp_path).version == "v0003"
+    p = cm.PACKAGED
+    assert cm.load(person_dir=tmp_path).version == p
     (tmp_path / "catalogue").mkdir()
-    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0003.0001", base="v0003")))
-    assert cm.load(person_dir=tmp_path).version == "v0003.0001"
+    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version=f"{p}.0001", base=p)))
+    assert cm.load(person_dir=tmp_path).version == f"{p}.0001"
     assert cm.load("v0001", person_dir=tmp_path).version == "v0001"
     #: A VERSION BUILT ON AN OLDER PACKAGED ONE is not served (S3, AD-78): the packaged one until the night builds again
+    #: (v0004 packaged, a person's v0003.NNNN serves v0004 until the night's next version)
     import os
-    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0002.0004", base="v0002")))
+    (tmp_path / "catalogue" / "current.json").write_text(json.dumps(dict(CAT.doc, version="v0003.0004", base="v0003")))
     os.utime(tmp_path / "catalogue" / "current.json", ns=(1, 1))
-    assert cm.load(person_dir=tmp_path).version == "v0003"
+    assert cm.load(person_dir=tmp_path).version == p

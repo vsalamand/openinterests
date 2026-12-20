@@ -118,6 +118,17 @@ def _get(url: str):
                    lambda: json.load(urllib.request.urlopen(url, timeout=30)))
 
 
+def flow_hours(coin: str, close_ms: int) -> "dict | str":
+    """D11'S KEPT HOURS AT THE CLOSE (map version 4, S5.3), as the facts pass keeps them: Binance USDⓈ-M 1h rows to
+    the close (`markets_facts.usdm_rows`, cached reads), `markets_facts.flow_hours_of`; the reason when not served."""
+    from openinterests.market import binance, markets_facts
+    try:
+        rows = markets_facts.usdm_rows(coin, "1h", close_ms - 101 * H, close_ms, get=_get)
+    except binance.Unavailable as exc:
+        return str(exc)
+    return markets_facts.flow_hours_of(rows, close_ms) or "no hours"
+
+
 def flows(coin: str, close_ms: int) -> "dict | str":
     """THE FACTS PASS'S FLOWS AT THE CLOSE, recomputed as `markets_facts.facts_of` does on the tiles' three windows:
     Binance USDⓈ-M's share Σ delta ÷ Σ volume (`usdm_rows`), Binance spot's by `spot.flow.window` and its volume. Not
@@ -271,11 +282,11 @@ def table(report: dict) -> str:
 
 # -- the replay ----------------------------------------------------------------------------------------------------------
 
-def run(kept: Path, address: str) -> dict:
+def run(kept: Path, address: str, version: "str | None" = None) -> dict:
     from openinterests.preorder import map as pmap
     from openinterests.preorder import worker
     from openinterests.market import capture, interpretation
-    cat = cm.load()
+    cat = cm.load(version)
     es = entries(kept, address)
     fills = sorted(json.loads((kept / f"fills-{address}.json").read_text())["rows"], key=lambda x: int(x["time"]))
     fund = json.loads((kept / f"funding-{address}.json").read_text())["rows"]
@@ -304,7 +315,11 @@ def run(kept: Path, address: str) -> dict:
             "btc": None if coin == "BTC" else {"4h": series["BTC"]["4h"], "1d": series["BTC"]["1d"]},
             #: S2 (design 2.1.0): the flows, the open interest and the premium as of the close, the market's listing
             "flow": flows(coin, close), "oi": open_interest(coin, close), "premium": premium(coin, close),
+            #: S5 (map version 4): D11's kept hours as of the close
+            "flow_hours": flow_hours(coin, close),
             **listing(coin, cats)})
+        #: THE ORDER'S INSTANT (S5: the market hours' facts read it, never the map's close)
+        o["at_ms"] = int(e["at"])
         before = [x for x in fills if int(x["time"]) < e["at"]]
         acc = pa.assemble(coin, e["at"], fills=before, funding=[x for x in fund if int(x["time"]) < e["at"]],
                           positions=position_at(fills, coin, e["at"], o["entry"]),
@@ -465,6 +480,7 @@ def main(argv=None) -> int:
     p.add_argument("--json", type=Path, default=None)
     p.add_argument("--books", action="store_true", help="the book facts on books read now (S5.4, AD-101)")
     p.add_argument("--rounds", type=int, default=1)
+    p.add_argument("--catalogue", default=None, help="a packaged version (default: the one served)")
     a = p.parse_args(argv)
     addresses = sorted(x.name[len("journal-"):-len(".json")] for x in a.kept.glob("journal-0x*.json"))
     if a.address:
@@ -477,7 +493,7 @@ def main(argv=None) -> int:
                 a.json.write_text(json.dumps(report, indent=1, default=str))
         return 0
     for address in addresses:
-        report = run(a.kept, address)
+        report = run(a.kept, address, a.catalogue)
         print(f"## {address[:6]}…{address[-4:]}, catalogue {report['catalogue']}, entries by status "
               f"{report['statuses']}\n")
         print(table(report) + "\n")

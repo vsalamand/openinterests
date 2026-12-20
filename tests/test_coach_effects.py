@@ -166,8 +166,8 @@ def test_the_review_reads_the_person_s_version_its_threshold_its_band_colour_and
     cat = cm.load(person_dir=where)
     assert cat.version == doc["version"] and cm.load(doc["version"], person_dir=where).version == doc["version"]
     assert V.current(where)["version"] == doc["version"]
-    #: I1 at 0.5× an hour's move: fired at the packaged 1×, not at the person's 0.25×
-    tight = ticket(stop="661")
+    #: I1 at 0.4× an hour's move: fired at the packaged 0.45× (v0004), not at the person's 0.25×
+    tight = ticket(stop="661.2")
     assert facts(tight, world(), cm.load())["I1"]["fired"] and not facts(tight, world(), cat)["I1"]["fired"]
     #: I2 in its amber band: red for this person, its band recorded
     pooled = world(levels=[level("PWL", "641.3")])
@@ -204,7 +204,7 @@ def test_a_person_s_version_only_moves_weights_a_damaged_one_serves_the_packaged
         current.write_text(damaged)
         os.utime(current, ns=(len(damaged) + 10, len(damaged) + 10))
         got = cm.load(person_dir=tmp_path)
-        assert got.version in ("v0003", "v0003.0009") and got.row("I1", "swing") is not None
+        assert got.version in (cm.PACKAGED, "v0003.0009") and got.row("I1", "swing") is not None
     assert cm.load("v0002.0042", person_dir=tmp_path).version == "v0002"         # a record's version gone: its base
 
 

@@ -208,6 +208,9 @@ def _fact(ctx: Ctx, fid: str, row: "dict | None", *, applicable: bool = True, un
     if fired and levels:
         ctx.used.update(levels)
     named = list(unread) + [p for p in proof if p not in unread]
+    if (row or {}).get("trace_only"):
+        #: A TRACE ROW (the table's « trace », or a version's choice, AD-99: v0004's G7 and T3): recorded, never shown
+        colour = "trace"
     return {"id": fid, "horizon": ctx.h, "applicable": applicable, "read": read or not applicable,
             "fired": fired, "colour": (colour or (row or {}).get("colour")) if fired else None,
             "figures": dict(figures or {}) if fired else {},
@@ -1452,9 +1455,9 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
          "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2,
          "PROFILE": profile_fact, "D11": d11,
          "G7": g7, "G9": g9, "I5": i5, "D5": d5, "T3": t3}
-#: BUILT AHEAD OF THEIR VERSION (design 2.5.0: S5.1 to S5.4 serve no row, their facts join with v0004, S5.5; AD-100): no
-#: packaged version names them yet, so none runs (AD-62)
-AHEAD = ("G7", "G9", "D11", "I5", "D5", "T3")
+#: BUILT AHEAD OF THEIR VERSION (AD-62): a fact no packaged version names yet runs nowhere. None since v0004 (design
+#: 2.7.0, S5.5, AD-100: S5's facts joined it)
+AHEAD = ()
 
 
 #: NOT APPLICABLE ON A SPOTTED EVENT'S TYPICAL ORDER (PRD 4.5 « The spotting link », PO-REQ-100; design 2.4.0, AD-86):

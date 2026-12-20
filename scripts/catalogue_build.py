@@ -7,7 +7,8 @@ give back the table's words exactly. `tests/test_preorder_catalogue.py` holds th
 
 Each version is the rows of the slices it serves (`VERSIONS`): `v0001` S1's, `v0002` S1's and S2's (design 2.1.0, §9),
 `v0003` S3's words (design 2.3.0, AD-80, AD-82; PRD 4.5): G1 « Target too close » with its two proofs, T2 naming its
-average without « % along », and PROFILE. A version once packaged is built again equal from the same table, the table
+average without « % along », and PROFILE; `v0004` S5's rows (design 2.7.0, AD-99, AD-100), G7 and T3 recorded only
+(`TRACE_V0004`), I5 intraday only, the thresholds it packages (`THRESHOLDS_V0004`) and the predicted rate read. A version once packaged is built again equal from the same table, the table
 at its own commit (`SOURCES`; the record names the version).
 
 Usage: python3 scripts/catalogue_build.py [--catalogue <CATALOGUE.md>] [--version vNNNN] [--check]"""

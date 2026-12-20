@@ -86,7 +86,7 @@ def test_at9_at13_the_drawn_state_holds_every_fact_its_version_and_alert_and_rep
     assert "Against" in got["html"] and 'class="rv-row rv-amber"' in got["html"]
     [line] = _lines(s.desk)
     assert line["kind"] == "drawn" and line["v"] == 1 and line["alert_id"] == ALERT and line["coin"] == "COINA"
-    assert line["catalogue"] == cm.PACKAGED == "v0003" and line["horizon"] == {"value": "swing", "reason": "default"}
+    assert line["catalogue"] == cm.PACKAGED == "v0004" and line["horizon"] == {"value": "swing", "reason": "default"}
     assert line["ticket"] == {"side": "long", "type": "limit", "entry": "662", "stop": "650", "target": None,
                               "size": "1", "size_typed": False, "leverage": "3", "risk_typed": None,
                               "leverage_typed": None}
@@ -205,8 +205,10 @@ def test_s5_4_a_version_with_book_rows_reviews_the_kept_book_and_wants_it(scene,
     books.start = lambda: books
     books.note("COINA", answer(s.t - 2_000, BIDS, ASKS), s.t)
     s.desk.books = books
+    v3 = cm.load("v0003")
+    monkeypatch.setattr(cm, "load", lambda *a, **k: v3)
     _review(s, {"coin": "COINA", "base": 7, "why": "change"})
-    assert books.wanted(s.t) == {}                          # the packaged version: no book row, nothing wanted
+    assert books.wanted(s.t) == {}                          # a version without a book row: nothing wanted
     rows = with_rows()
     monkeypatch.setattr(cm, "load", lambda *a, **k: rows)
     _keep_ticket(s.desk, B, "COINA", 8, dict(s.order, target="668", stop="649"))
