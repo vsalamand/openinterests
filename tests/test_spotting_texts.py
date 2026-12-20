@@ -34,7 +34,7 @@ def test_one_event_is_the_copy_s_sp_uj_1_message():
                          "Close $183.10 · Heavy volume\n"
                          "Spot buying · Perps selling\n"
                          "Short covering")
-    assert m["buttons"] == [("Open SOL", f"{BASE}/asset/SOL?spot={line['event']['id']}")]
+    assert m["buttons"] == [("Open SOL", f"{BASE}/asset/sol/?spot={line['event']['id']}")]
     assert m["events"] == [line["event"]["id"]]
 
 
@@ -67,7 +67,7 @@ def test_thirteen_events_show_three_blocks_fold_ten_with_their_links_and_give_th
     shown, folded = rest.split("<blockquote expandable>")
     assert shown.count("<a href") == 0 and shown.startswith("💥 <b>ETH</b> broke and held PDL $3,180.4")
     assert folded.endswith("</blockquote>") and folded.count("<a href") == 10
-    assert '🧹 <a href="https://app.openinterests.trade/asset/C03?spot=' in folded
+    assert '🧹 <a href="https://app.openinterests.trade/asset/c03/?spot=' in folded
     assert [b[0] for b in m["buttons"]] == ["Open ETH", "Open HYPE", "Open BTC"]
     assert m["events"] == [x["event"]["id"] for x in lines]
 
@@ -107,5 +107,9 @@ def test_no_rendered_message_holds_a_direction_word():
 
 
 def test_the_link_carries_the_market_and_the_event_id_only():
-    assert tx.asset_url(BASE + "/", "xyz:TSLA", "ab12") == f"{BASE}/asset/xyz%3ATSLA?spot=ab12"
+    #: THE PAGE'S OWN ADDRESS, NEVER A REDIRECT (Vincent, 2026-12-20: an xyz market's alert opened « Not found »)
+    assert tx.asset_url(BASE + "/", "xyz:TSLA", "ab12") == f"{BASE}/asset/xyz-tsla/?spot=ab12"
+    from openinterests.app import ui
+    for coin in ("SOL", "kPEPE", "xyz:GOLD", "xyz:BRENTOIL"):
+        assert tx.asset_url(BASE, coin, "e1") == f"{BASE}{ui.asset_href(coin)}?spot=e1"
     assert tx.plain('<b>1h</b> <a href="x">S&amp;P</a>') == "1h S&P"
