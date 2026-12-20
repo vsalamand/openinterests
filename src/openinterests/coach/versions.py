@@ -188,10 +188,13 @@ def _proposals(doc: dict, effects: dict) -> list:
         #: AN EFFECT UNKNOWN (no trade where it ran without firing) is no proposal: never read as « does not cost »
         if row is None or e["n1"] < PROPOSE_FIRES or not e["n0"] or e["diff"] is None:
             continue
+        #: WHAT THE QUESTION SAYS (technical design 2.6.0, AD-105): « Seen » the observed gap as served, never
+        #: recomputed; the wins of each group; « since » the first sample's close
+        said = {"diff": _q(e["diff"]), "w1": e.get("w1"), "w0": e.get("w0"), "since_ms": e.get("first_ms")}
         if row.get("trace_only") and e["kept"] < 0:
-            out.append({"kind": "trace costs", "unit": u, "kept": _q(e["kept"]), "n1": e["n1"], "n0": e["n0"]})
+            out.append({"kind": "trace costs", "unit": u, "kept": _q(e["kept"]), "n1": e["n1"], "n0": e["n0"], **said})
         elif not row.get("trace_only") and row["colour"] in ("amber", "red") and e["kept"] >= 0:
-            out.append({"kind": "to trace", "unit": u, "kept": _q(e["kept"]), "n1": e["n1"], "n0": e["n0"]})
+            out.append({"kind": "to trace", "unit": u, "kept": _q(e["kept"]), "n1": e["n1"], "n0": e["n0"], **said})
     return out
 
 
