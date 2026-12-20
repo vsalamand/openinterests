@@ -1103,8 +1103,9 @@ def _hours_kind(ctx: Ctx, fid: str, wanted) -> "tuple[str | None, dict | None]":
     row = ctx.cat.row(fid, ctx.h)
     if row is None:
         return None, _na(ctx, fid, f"no {ctx.h} row")
-    if ctx.map.get("market_class") is None and ":" in ctx.coin:
-        #: A BUILDER'S MARKET WHOSE TYPE IS NOT READ may be a stock: UNKNOWN is never FLAT
+    if ctx.map.get("market_type") is None and ":" in ctx.coin:
+        #: A BUILDER'S MARKET WHOSE TYPE IS NOT READ may be a stock: UNKNOWN is never FLAT (a type read with no class,
+        #: Pre-IPO or Rates, has no hours: not applicable below)
         return None, _fact(ctx, fid, row, unread=[MARKET_HOURS], values={"why": "market class not read"})
     kind = ctx.map.get("market_hours")
     if kind not in wanted:

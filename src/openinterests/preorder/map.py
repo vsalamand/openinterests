@@ -431,7 +431,8 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
     #: a stock's ATR on the US session's hours
     from openinterests.market import binance, sessions
     market_class = interpretation.CLASS_OF.get(series.get("type")) if series.get("type") else None
-    market_hours = sessions.hours_of(market_class, ((binance.LIST.get("markets") or {}).get("proofs") or {}).get(coin))
+    market_hours = sessions.hours_of(market_class, coin,
+                                     ((binance.LIST.get("markets") or {}).get("proofs") or {}).get(coin))
     us = atr_us_session(hours) if market_hours == sessions.US_CASH else None
     return {
         "v": VERSION, "coin": coin, "close_ms": close_ms, "built_ms": None,
@@ -454,6 +455,8 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         "oi": oi,
         "funding_mean_24h": _s(mean),
         "premium": prem,
+        #: HYPERLIQUID'S TYPE AS READ (None: its categories not read), apart from a type read with no class (Pre-IPO)
+        "market_type": series.get("type") or None,
         "market_class": market_class,
         "market_hours": market_hours,
         "atr_1h_us": _s(us),

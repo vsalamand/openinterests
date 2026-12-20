@@ -89,8 +89,8 @@ def test_an_instant_past_the_years_written_is_not_covered():
 # -- AT-33: G7 and G9 -----------------------------------------------------------------------------------------------------
 
 def stock(**over) -> dict:
-    return world(**{"coin": "xyz:MSTR", "market_class": "Stocks", "market_hours": ss.US_CASH, "atr_1h_us": "2",
-                    **over})
+    return world(**{"coin": "xyz:MSTR", "market_type": "stocks", "market_class": "Stocks", "market_hours": ss.US_CASH,
+                    "atr_1h_us": "2", **over})
 
 
 def fact(fid, order, m, horizon) -> dict:
@@ -144,9 +144,21 @@ def test_g7_has_no_intraday_row_and_no_crypto_hours():
     assert not fact("G7", ticket(coin="BTC", at_ms=ny("2026-12-17T15:00")), btc, SWING)["applicable"]
 
 
-def test_a_builder_s_market_whose_class_is_not_read_is_not_read():
-    got = fact("G7", ticket(coin="xyz:MSTR", at_ms=ny("2026-12-17T15:00")), stock(market_class=None), SWING)
+def test_a_builder_s_market_whose_type_is_not_read_is_not_read():
+    unread = stock(market_type=None, market_class=None, market_hours=None)
+    got = fact("G7", ticket(coin="xyz:MSTR", at_ms=ny("2026-12-17T15:00")), unread, SWING)
     assert got["applicable"] and not got["read"] and got["unread"] == ["Market hours"]
+
+
+def test_a_type_read_with_no_class_has_no_hours():
+    pre_ipo = stock(coin="xyz:SPACEX", market_type="preipo", market_class=None, market_hours=None)
+    assert not fact("G7", ticket(coin="xyz:SPACEX", at_ms=ny("2026-12-17T15:00")), pre_ipo, SWING)["applicable"]
+
+
+@pytest.mark.parametrize("coin", ["io:SKHX", "io:TCNT", "io:XIAOMI", "xyz:SMSN"])
+def test_the_asian_listings_without_a_proof_are_abroad_by_name(coin):
+    assert ss.hours_of("Stocks", coin, None) == ss.ABROAD
+    assert ss.hours_of("Stocks", "io:NVDA", None) == ss.US_CASH
 
 
 def test_an_instant_past_the_calendar_is_market_hours_not_read():
@@ -169,7 +181,7 @@ def test_g9_is_silent_61_minutes_before_the_open_or_on_a_stop_at_the_session_s_a
 
 
 def test_g9_only_on_a_stock_with_a_stop_and_intraday():
-    oil = world(coin="xyz:CL", market_class="Commodities", market_hours=ss.FUTURES)
+    oil = world(coin="xyz:CL", market_type="commodities", market_class="Commodities", market_hours=ss.FUTURES)
     assert not fact("G9", ticket(coin="xyz:CL", stop="661", at_ms=ny("2026-12-17T08:50")), oil, INTRADAY)["applicable"]
     assert not fact("G9", ticket(coin="xyz:MSTR", stop=None, at_ms=ny("2026-12-17T08:50")), stock(),
                     INTRADAY)["applicable"]

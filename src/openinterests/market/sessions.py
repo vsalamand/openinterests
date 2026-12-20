@@ -34,18 +34,23 @@ KIND_OF = {"Stocks": US_CASH, "Commodities": FUTURES, "FX": FX}
 #: SK Hynix, Samsung, Hyundai; HK_EQUITY and « HKEX: » for MiniMax, Zhipu)
 ABROAD_TYPES = ("KR_EQUITY", "HK_EQUITY")
 ABROAD_LISTINGS = ("HKEX:", "KRX:")
+#: THE BUILDERS' ASIAN LISTINGS BY NAME (after the dex): the `io:` dex's have no proof (relecteur, 2026-12-20); a new
+#: one joins here
+ABROAD_NAMES = frozenset(("SKHX", "SMSN", "HYUNDAI", "MINIMAX", "ZHIPU", "TCNT", "XIAOMI"))
 
 
-def hours_of(market_class: "str | None", proof: "dict | None") -> "str | None":
-    """The kind of hours of a market: its class's (`KIND_OF`), but a stock whose listing proof (`binance_usdm.json`'s
-    `markets.proofs[coin]`) names a listing abroad is `ABROAD`; a stock with no proof is read as US-listed, as
-    Hyperliquid's builders list them (a limit: a new foreign listing joins the list with its proof). None: no session
-    (Crypto) or the class not read."""
+def hours_of(market_class: "str | None", coin: str, proof: "dict | None") -> "str | None":
+    """The kind of hours of a market: its class's (`KIND_OF`), but a stock listed abroad is `ABROAD`: its listing proof
+    (`binance_usdm.json`'s `markets.proofs[coin]`) names it, or its name is in `ABROAD_NAMES`; another stock is read as
+    US-listed, as Hyperliquid's builders list them. None: no session (Crypto), no class, or the class not read."""
     kind = KIND_OF.get(market_class)
-    if kind == US_CASH and proof:
-        b, h = proof.get("binance") or {}, proof.get("hyperliquid") or {}
-        if b.get("underlyingType") in ABROAD_TYPES or str(h.get("listing") or "").startswith(ABROAD_LISTINGS):
-            return ABROAD
+    if kind != US_CASH:
+        return kind
+    if coin.split(":", 1)[-1] in ABROAD_NAMES:
+        return ABROAD
+    b, h = (proof or {}).get("binance") or {}, (proof or {}).get("hyperliquid") or {}
+    if b.get("underlyingType") in ABROAD_TYPES or str(h.get("listing") or "").startswith(ABROAD_LISTINGS):
+        return ABROAD
     return kind
 #: THE NYSE'S HOLIDAYS AND EARLY CLOSES (13:00), 2026 AND 2027 (a holiday on a Saturday is observed the Friday before,
 #: but for New Year's Day; on a Sunday, the Monday after)
