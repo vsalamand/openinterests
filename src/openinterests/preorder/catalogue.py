@@ -9,6 +9,7 @@ nothing. Pure but for reading the version's file."""
 from __future__ import annotations
 
 import json
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 
@@ -73,6 +74,27 @@ class Catalogue:
             right = ""
         return left, right
 
+    def threshold(self, rule: str, horizon: str, default):
+        """A review's own threshold the night moved for this person (`coach.versions.MOVABLE`, `<rule>@<horizon>`), else
+        `default` (`preorder.rules`')."""
+        got = (self.doc.get("thresholds") or {}).get(f"{rule}@{horizon}")
+        return default if got is None else Decimal(str(got))
+
+    def band_colour(self, fid: str, horizon: str, band: str) -> str:
+        """The colour a band of `fid` is shown in (I2's amber band may turn red, its red band never moves): the band's
+        own unless the night moved it."""
+        if band == "red":
+            return band
+        return ((self.row(fid, horizon) or {}).get("band_colours") or {}).get(band, band)
+
+    def rank(self, fid: str, horizon: str, band: "str | None" = None) -> Decimal:
+        """A fact's effect kept for this person (`coach.effects.unit`'s key), 0 when none: the selection's order after the
+        colour, lower is costlier (PO-REQ-12)."""
+        ranks = self.doc.get("ranks") or {}
+        unit = f"{fid}:{band}@{horizon}" if fid == "I2" and band in SHOWN else f"{fid}@{horizon}"
+        got = ranks.get(unit)
+        return Decimal(0) if got is None else Decimal(str(got))
+
     def status(self, fid: str, figures: "dict | None" = None) -> tuple:
         """A status row's words (both sides alike)."""
         return self.words(self.any_row(fid), "long", figures)
@@ -82,22 +104,93 @@ def _read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+STOP_FAMILY = "Stop"
+
+
+def split_stop(doc: dict) -> None:
+    """Each Stop row of several horizons split into one row per horizon, same words: a person's colour moves for one
+    horizon (S3, `coach.versions`)."""
+    rows = []
+    for row in doc["rows"]:
+        if row.get("family") == STOP_FAMILY and len(row["horizons"]) > 1:
+            rows += [dict(json.loads(json.dumps(row)), horizons=[h]) for h in row["horizons"]]
+        else:
+            rows.append(row)
+    doc["rows"] = rows
+
+
+def _number(x) -> "Decimal | None":
+    try:
+        d = Decimal(str(x))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    return d if d.is_finite() else None
+
+
+def _overlay(base: dict, own: dict) -> dict:
+    """A PERSON'S VERSION AS SERVED: the packaged version it was built on, its words, rows, families and rules as
+    packaged, with only what the night may move taken from the person's file (PO-INV-3, PO-REQ-92): the ranks, the
+    review's own thresholds (above zero), the Stop family's colours outside trace and I2 (amber or red), I2's amber band
+    (amber or red). Anything else in the file is never read."""
+    doc = json.loads(json.dumps(base))
+    split_stop(doc)
+    by = {(r.get("id"), tuple(r.get("horizons") or ())): r for r in own.get("rows") or () if isinstance(r, dict)}
+    for row in doc["rows"]:
+        old = by.get((row["id"], tuple(row["horizons"])))
+        if old is None or row.get("family") != STOP_FAMILY or row.get("trace_only") or row["colour"] not in SHOWN:
+            continue
+        if row["id"] != "I2" and old.get("colour") in SHOWN:
+            row["colour"] = old["colour"]
+        band = (old.get("band_colours") or {}).get("amber") if isinstance(old.get("band_colours"), dict) else None
+        if row["id"] == "I2" and band in SHOWN:
+            row["band_colours"] = {"amber": band}
+    ranks = own.get("ranks") if isinstance(own.get("ranks"), dict) else {}
+    thresholds = own.get("thresholds") if isinstance(own.get("thresholds"), dict) else {}
+    doc.update(version=str(own["version"]), base=base["version"],
+               ranks={k: str(v) for k, v in ((k, _number(x)) for k, x in ranks.items()) if v is not None},
+               thresholds={k: str(v) for k, v in ((k, _number(x)) for k, x in thresholds.items())
+                           if v is not None and v > 0})
+    return doc
+
+
+@lru_cache(maxsize=32)
+def _own(path: str, mtime_ns: int, base: "str | None") -> "Catalogue | None":
+    """A person's version, read once per write of its file, laid over the packaged version it names (`base`: the one
+    it must name, None any); None when it names another base."""
+    own = _read(Path(path))
+    if not isinstance(own, dict) or not isinstance(own.get("version"), str) or not isinstance(own.get("base"), str):
+        raise ValueError("not a person's version")
+    if base is not None and own["base"] != base:
+        return None
+    return Catalogue(_overlay(_packaged(own["base"]).doc, own))
+
+
+def _person(path: Path, base: "str | None") -> "Catalogue | None":
+    """The person's version at `path`, or None: none written, or one unreadable, partial or damaged — the packaged
+    version then, never a review that fails (said in the log)."""
+    try:
+        return _own(str(path), path.stat().st_mtime_ns, base)
+    except FileNotFoundError:
+        return None
+    except Exception:                                   # noqa: BLE001 — a person's file never stops the review
+        import logging
+        logging.getLogger(__name__).exception("person's catalogue not read: %s", path)
+        return None
+
+
 @lru_cache(maxsize=8)
 def _packaged(version: str) -> Catalogue:
     return Catalogue(_read(HERE / f"{version}.json"))
 
 
 def load(version: "str | None" = None, *, person_dir=None) -> Catalogue:
-    """THE CATALOGUE IN FORCE: `version` named, the packaged one of that name; else the person's `current.json` when the
-    night wrote one (S3, `<root>/coach/<person>/catalogue/`), else the packaged `PACKAGED` (AD-68)."""
+    """THE CATALOGUE IN FORCE: `version` named, that one (a person's `<base>.<NNNN>` from its folder, else its packaged
+    base); else the person's `current.json` when the night wrote one on the packaged version in force (S3,
+    `<root>/<network>/coach/<person>/catalogue/`), else the packaged `PACKAGED` (AD-68). A person's version only moves
+    weights: laid over its packaged version (`_overlay`)."""
     if version is not None:
-        if person_dir is not None:
-            own = Path(person_dir) / "catalogue" / f"{version}.json"
-            if own.is_file():
-                return Catalogue(_read(own))
-        return _packaged(version)
-    if person_dir is not None:
-        current = Path(person_dir) / "catalogue" / "current.json"
-        if current.is_file():
-            return Catalogue(_read(current))
-    return _packaged(PACKAGED)
+        own = None if person_dir is None else _person(Path(person_dir) / "catalogue" / f"{version}.json", None)
+        return own or _packaged(version.split(".")[0])
+    #: A VERSION BUILT ON AN OLDER PACKAGED ONE is not served: the packaged version in force until the night builds on it
+    current = None if person_dir is None else _person(Path(person_dir) / "catalogue" / "current.json", PACKAGED)
+    return current or _packaged(PACKAGED)
