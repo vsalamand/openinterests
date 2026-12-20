@@ -166,9 +166,13 @@ def journal_targets(trade, records, orders=None) -> "list | None":
         if rec.get("target") is None:
             return None
         target = D(str(rec["target"]))
+        closing = "A" if trade["side"] == "Long" else "B"
+        #: THIS TRADE'S TAKE-PROFIT ONLY: its closing side, placed from its press to its close — an earlier trade's
+        #: order at the same price never dates it (second review of 4d572ce1)
         placed = [o["placed"] for o in (orders or {}).values() if o["order"].get("coin") == trade["coin"]
+                  and o["order"].get("side") == closing
                   and str(o["order"].get("orderType") or "").startswith("Take Profit")
-                  and trigger_px(o["order"]) == target]
+                  and trigger_px(o["order"]) == target and int(rec["at"]) <= o["placed"] < trade["closed_ms"]]
         return [(min(placed) if placed else int(rec["at"]), target)]
     return None
 
@@ -458,7 +462,10 @@ def opening_review(row: dict) -> "dict | None":
     first = its[0] if its and isinstance(its[0], dict) else None
     if first is None or first.get("at") is None or row.get("opened_ms") is None:
         return None
-    return first if int(first["at"]) <= int(row["opened_ms"]) else None
+    #: HYPERLIQUID MAY STAMP A FILL A LITTLE BEFORE OUR CLOCK'S PRESS (`orders.journal.SKEW_MS`, second review of
+    #: 4d572ce1): the opening entry's own review is kept within it
+    from openinterests.orders.journal import SKEW_MS
+    return first if int(first["at"]) <= int(row["opened_ms"]) + SKEW_MS else None
 
 
 def g1_set(rows: list, near: "dict | None", previous: "list | None") -> "tuple[list, dict]":
