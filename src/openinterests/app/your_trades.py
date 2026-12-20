@@ -336,9 +336,11 @@ def review_section(m: "dict | None", alerts: list, ym) -> str:
     alerts » with its trades and wins, opening the Trade journal on them; behind the title's ⓘ the window and what each
     counts. Neither: no block."""
     rows = ""
-    if m and (int(m.get("dropped") or 0) or int(m.get("changed") or 0) or int(m.get("changed_then_added") or 0)):
+    #: ONLY WHAT HAS A FIGURE (review of ea5ed3a4): « changed then added » has none in the net (`measure.sums`), so it
+    #: is neither counted in « changed » nor makes a row of $0.00 on its own
+    if m and (int(m.get("dropped") or 0) or int(m.get("changed") or 0)):
         net = D(str(m.get("net_usd") or 0))
-        changed = int(m.get("changed") or 0) + int(m.get("changed_then_added") or 0)
+        changed = int(m.get("changed") or 0)
         parts = [f'{int(m["dropped"]):,} dropped'] if int(m.get("dropped") or 0) else []
         parts += [f"{changed:,} changed"] if changed else []
         rows += _jrow("Avoided" if net >= 0 else "Missed", " · ".join(parts), net, None)

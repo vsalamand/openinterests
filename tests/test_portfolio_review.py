@@ -92,6 +92,13 @@ def test_a_month_below_zero_says_missed():
     assert section(yt.block(record(alerts=()), now_ms=NOW, review=m))[1:] == ["Missed 2 dropped · 1 changed −$4.50"]
 
 
+def test_a_change_then_an_add_has_no_figure_so_it_is_not_counted():
+    only = {"dropped": 0, "changed": 0, "changed_then_added": 1, "net_usd": "0.00"}
+    assert section(yt.block(record(alerts=()), now_ms=NOW, review=only)) == []
+    mixed = {"dropped": 1, "changed": 1, "changed_then_added": 2, "net_usd": "3.00"}
+    assert section(yt.block(record(alerts=()), now_ms=NOW, review=mixed))[1:] == ["Avoided 1 dropped · 1 changed +$3.00"]
+
+
 def test_nothing_to_say_no_block(tmp_path):
     #: NO REGISTER YET (the night not run), NO TRADE FROM AN ALERT THIS MONTH: none, never a zero
     assert yt.review_of(tmp_path, "main", A, NOW) is None
