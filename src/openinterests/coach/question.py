@@ -40,49 +40,52 @@ COLOUR_WORD = {"amber": "orange", "red": "red"}
 
 #: WHAT THE FACT READS, PER (FACT, HORIZON) (AD-107): the definition alone, both sides alike, no direction word. The two
 #: lines of the validated captures are exact (T5 intraday, G10 swing); the others are the build's, to be shown to
-#: Vincent as one table. A proposal whose (fact, horizon) is absent is never asked.
+#: Vincent as one table (`99-pre-order-review-s5/MEANING-LINES.md`, read by the copywriter and Mary). A proposal whose
+#: (fact, horizon) is absent is never asked.
 TABLE = {
-    ("I1", "intraday"): "Stop inside an hour's usual move", ("I1", "swing"): "Stop inside an hour's usual move",
-    ("I3", "intraday"): "Stop just past a recent low or high", ("I3", "swing"): "Stop just past a recent low or high",
-    ("T1", "intraday"): "Price must pass a high or low first", ("T1", "swing"): "Price must pass a high or low first",
-    ("T2", "intraday"): "Busy prices on the way", ("T2", "swing"): "A moving average on the way",
+    ("I1", "intraday"): "Stop closer than an hour's move", ("I1", "swing"): "Stop closer than an hour's move",
+    ("I3", "intraday"): "Stop just past a key low or high", ("I3", "swing"): "Stop just past a key low or high",
+    ("T1", "intraday"): "Untested high or low before halfway",
+    ("T1", "swing"): "Untested high or low before halfway",
+    ("T2", "intraday"): "A level or busy price on the way", ("T2", "swing"): "A key level or average on the way",
     ("T5", "intraday"): "Needs more than a usual day has left", ("T5", "swing"): "Needs more than a week's usual move",
-    ("D1", "intraday"): "Positions against you piling in, 4h", ("D1", "swing"): "Positions against you piling in, 24h",
-    ("D9", "intraday"): "Heavy flow against you this hour", ("D9", "swing"): "Heavy flow against you over 24h",
-    ("D4", "intraday"): "Perps flow against you this hour", ("D4", "swing"): "Perps flow against you over 24h",
-    ("D8", "intraday"): "Spot and perps against you, 1h", ("D8", "swing"): "Spot and perps against you for 4h",
-    ("G3", "intraday"): "Perps lead, spot not following, 1h", ("G3", "swing"): "Perps lead, spot not following, 4h",
-    ("G4", "intraday"): "Your side crowded, paying funding", ("G4", "swing"): "Your side crowded, paying funding",
+    ("D1", "intraday"): "New positions against you in 4h", ("D1", "swing"): "New positions against you in 24h",
+    ("D9", "intraday"): "Heavy-volume move against you, 1h", ("D9", "swing"): "Heavy-volume move against you, 24h",
+    ("D4", "intraday"): "Perps flow against you this hour", ("D4", "swing"): "Perps flow against you in 24h",
+    ("D8", "intraday"): "Both flows against you this hour", ("D8", "swing"): "Both flows against you for 4h",
+    ("G3", "intraday"): "Perps with you, spot against you, 1h",
+    ("G3", "swing"): "Perps with you, spot against you, 4h",
+    ("G4", "intraday"): "Your side piling in, paying funding", ("G4", "swing"): "Your side piling in, paying funding",
     ("D2", "intraday"): "Funding costs you each hour", ("D2", "swing"): "Funding costs you each day",
-    ("D6", "intraday"): "Perp priced over spot for your side", ("D6", "swing"): "Perp priced over spot for your side",
-    ("G2", "intraday"): "Move made by positions closing", ("G2", "swing"): "Move made by positions closing",
-    ("I7", "intraday"): "Hourly swings wider than usual", ("I7", "swing"): "Daily swings wider than usual",
-    ("G12", "swing"): "Stop set in a quiet stretch",
+    ("D6", "intraday"): "Perp far from spot, your side pays", ("D6", "swing"): "Perp far from spot, your side pays",
+    ("G2", "intraday"): "Move is the other side closing, 1h",
+    ("G2", "swing"): "Move is the other side closing, 24h",
+    ("I7", "intraday"): "Stop tight for wide hourly swings", ("I7", "swing"): "Stop tight for wide daily swings",
+    ("G12", "swing"): "Stop under a usual hour's move",
     ("D7", "intraday"): "Strong 4h trend against you", ("D7", "swing"): "Strong daily trend against you",
     ("G10", "intraday"): "Strong 4h BTC trend against you", ("G10", "swing"): "Strong daily BTC trend against you",
-    ("G5", "intraday"): "Far from the 4h mean, no trend", ("G5", "swing"): "Far from the daily mean, no trend",
-    ("D3", "intraday"): "A key level just ahead of you", ("D3", "swing"): "A key level just ahead of you",
-    ("G6", "intraday"): "A level just broke against you", ("G6", "swing"): "A level just broke against you",
-    ("G11", "intraday"): "Liquidations sit just past your stop",
-    ("G11", "swing"): "Liquidations sit just past your stop",
-    ("Y1", "intraday"): "A stop hit adds to today's loss", ("Y1", "swing"): "A stop hit adds to today's loss",
+    ("G5", "intraday"): "Stretched your way from 4h average", ("G5", "swing"): "Stretched your way from day average",
+    ("D3", "intraday"): "Untested high or low just ahead", ("D3", "swing"): "Untested high or low just ahead",
+    ("G6", "intraday"): "Broke against you in 4h and held", ("G6", "swing"): "Broke against you in 24h and held",
+    ("G11", "intraday"): "Your own liquidation just past stop",
+    ("G11", "swing"): "Your own liquidation just past stop",
+    ("Y1", "intraday"): "Another order on this market today", ("Y1", "swing"): "Another order on this market today",
     ("G1", "swing"): "Goal closer than a day's move",
-    ("UR-1", "intraday"): "Order sent without a stop", ("UR-1", "swing"): "Order sent without a stop",
-    ("UR-2", "intraday"): "Funding liquidates before the stop",
-    ("UR-2", "swing"): "Funding liquidates before the stop",
+    ("UR-1", "intraday"): "Order with no stop", ("UR-1", "swing"): "Order with no stop",
+    ("UR-2", "intraday"): "24h funding: liquidation before stop",
+    ("UR-2", "swing"): "72h funding: liquidation before stop",
     ("UR-3", "intraday"): "Adding to a position in loss", ("UR-3", "swing"): "Adding to a position in loss",
-    ("UR-4", "intraday"): "Past the day limit you set", ("UR-4", "swing"): "Past the day limit you set",
+    ("UR-4", "intraday"): "More orders today than your limit", ("UR-4", "swing"): "More orders today than your limit",
     ("PROFILE", "intraday"): "Trades like this one cost you", ("PROFILE", "swing"): "Trades like this one cost you",
 }
-#: THE TITLE WHERE THE REVIEW'S LABEL IS TEMPLATED, TOO LONG FOR 36 CHARACTERS (AD-107), OR NAMES ONE SIDE (« Shorts
-#: piling in » is the long's label: a question counts both sides' orders)
-_BOTH = {"I3": "Stop past lows or highs", "T1": "High or low on the way", "D1": "Other side piling in",
-         "D9": "Heavy flow against you", "D4": "Into the other side's flow", "D8": "Spot and perps against you",
-         "G3": "Move on leverage", "G4": "Your side crowded", "D6": "Your side paying up", "G2": "Other side leaving",
-         "D3": "Level just ahead", "G6": "Level just broke", "G11": "Liquidation behind stop",
-         "Y1": "Several orders today", "PROFILE": "Your costly profile"}
-TITLES = {**{(f, h): t for f, t in _BOTH.items() for h in ("intraday", "swing")},
-          ("T2", "swing"): "Average on the way"}
+#: THE TITLE WHERE THE REVIEW'S LABEL IS TEMPLATED, TOO LONG FOR 36 CHARACTERS (AD-107), NAMES ONE SIDE (« Shorts
+#: piling in » is the long's label: a question counts both sides' orders) OR ONE KIND OF THE FACT (T2's « Busy prices »)
+_BOTH = {"I3": "Stop past lows or highs", "T1": "High or low on the way", "T2": "Obstacle on the way",
+         "D1": "Other side piling in", "D9": "Heavy volume against you", "D4": "Into the other side's flow",
+         "D8": "Spot and perps against you", "G3": "Move on leverage", "G4": "Your side crowded",
+         "D6": "Your side paying up", "G2": "Other side leaving", "D3": "Level just ahead", "G6": "Level just broke",
+         "G11": "Liquidation behind stop", "Y1": "Same market again today", "PROFILE": "Your costly profile"}
+TITLES = {(f, h): t for f, t in _BOTH.items() for h in ("intraday", "swing")}
 
 
 def split(unit: str) -> tuple:
