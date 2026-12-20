@@ -10,7 +10,9 @@ computed.
 
 Limits (AD-91): spotting's quiet filter and an event's life are not applied (a ceiling, as Mary's count); the flows are
 Binance's klines and the open interest Binance's `openInterestHist` (the captures keep 7 days); Coinbase's spot trades
-are not on this Mac; the market's type is not read (no capture here), so no session-bound fact reads one.
+are not on this Mac; no capture's categories here: Hyperliquid's own markets are read as « Crypto » (their 4h and Daily
+states read), a builder's market (`xyz:…`) has no type, so its 4h and Daily states, and the facts reading them (D7,
+G5), are not read.
 
 Not served; run on this Mac only. Usage:
     python3 scripts/spotting_agreement.py [--days 30] [--coins BTC,ETH,…] [--json <out.json>]"""
@@ -65,6 +67,7 @@ def paid(fr, coin: str, start: int, end: int) -> dict:
 
 
 def run(coins, days: int, now_ms: int) -> dict:
+    from openinterests.market import capture, interpretation
     from openinterests.preorder import map as pmap
     from openinterests.preorder import worker
     from openinterests.spotting import run as sr
@@ -90,10 +93,13 @@ def run(coins, days: int, now_ms: int) -> dict:
         #: and the premium of the hours to it
         hours = [k for k in s["1h"] if k["t"] + H <= close]
         daily = [k for k in s["1d"] if k["t"] + DAY <= close]
+        #: THE MARKET'S CLASS AS `preorder_fire_rate.run` READS IT, here with no capture's categories: Hyperliquid's
+        #: own markets are « Crypto » (sessions False, their 4h and Daily states read); a builder's market unknown
+        cls = interpretation.CLASS_OF.get(capture.category_of(coin, {}))
         return pmap.build(coin, close, {
             "1h": hours, "4h": s["4h"], "1d": s["1d"],
             "events": worker.own_events(scratch, coin, close, hours, daily),
-            "funding": fr.funding(coin, close), "sessions": None,
+            "funding": fr.funding(coin, close), "sessions": None if cls is None else cls in interpretation.SESSIONS,
             "btc": None if coin == "BTC" else {"4h": series["BTC"]["4h"], "1d": series["BTC"]["1d"]},
             "flow": fr.flows(coin, close), "oi": fr.open_interest(coin, close), "premium": fr.premium(coin, close),
             **fr.listing(coin, {})})
