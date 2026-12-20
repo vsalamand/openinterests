@@ -270,6 +270,11 @@ def week_lines(doc: dict) -> list:
                        f"{_with_r(a['usd'], a['r'], a['r_count'])}")
     for x in doc.get("learned") or ():
         out.append(f"  Learned: {learned_words(x)}")
+    #: LAST, SPOTTING'S AGREEMENT (S4, AD-90): market-level, said when the week had an alert
+    sp = doc.get("spotting")
+    if sp and sp.get("events"):
+        from openinterests.coach import agreement
+        out.append(agreement.line(sp))
     return out
 
 

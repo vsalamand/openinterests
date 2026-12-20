@@ -2872,6 +2872,7 @@
    "app/web_decide.py",
    "app/your_trades.py",
    "coach/__init__.py",
+   "coach/agreement.py",
    "coach/candidates.py",
    "coach/effects.py",
    "coach/join.py",
@@ -3051,7 +3052,8 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/store.py",
+   "spotting/typical.py"
   ],
   "scripts": [
    "scripts/machine/night.py"
