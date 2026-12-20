@@ -1339,8 +1339,9 @@ def chosen_of(trips, numbers, coin: str, *, trade, closed) -> "int | None":
 
 
 # -- the review at the press under a closed trade (pre-order review S3.6, technical design 2.3.0, AD-84) ----------------
-#: HOW A TRADE ENDED, by the kind the history pass writes on its row (`insights.exit_of`: its last fill's order); any
-#: other kind, or none, « Closed » — never guessed from the price
+#: HOW A TRADE ENDED, by the kind the history pass writes on its row's `exit` (S3.4, #1772: `insights.exit_of`, its
+#: last fill's order in the kept order history); any other kind, or none (a row of a pass before S3.4), « Closed » —
+#: never guessed from the price
 ENDED = {"stop": "Stopped out", "target": "Target hit"}
 CLOSED = "Closed"
 #: THE SELECTION'S STEPS THAT CUT A FACT FROM THE ROWS (`preorder.select`: THREE, FAMILY, COMBINED): only those are
@@ -1382,20 +1383,21 @@ def drawn_line(folder, coin: str, t_ms: int) -> "dict | None":
     """THE DRAWN LINE OF THE REVIEW RECORD AT `t_ms` on `coin` (`preorder.record`, the account's own folder), read once
     and kept in memory by (folder, coin, instant): a drawn line is never rewritten, and it is written before the press
     its item names, so before the trade it opened ever closed. Only the lines naming that instant are parsed; none
-    found, None, kept as well (the view refreshes every few seconds: the month's file is never read again for it)."""
+    found, None, kept as well once the file was read whole (the view refreshes every few seconds: the month's file is
+    never read again for it); a file that could not be read, nothing kept. Two requests reading at once both read: the
+    result is kept only after the read (review of f73c7d9a, finding 3)."""
     from pathlib import Path
     from openinterests.preorder import record
     key = (str(folder), coin, int(t_ms))
     if key in _DRAWN:
         return _DRAWN[key]
     mark = f'"t_ms": {int(t_ms)}'.encode()
-    if len(_DRAWN) > 256:
-        _DRAWN.clear()
-    _DRAWN[key] = None
     try:
         raw = Path(record.path_of(folder, t_ms)).read_bytes()
     except OSError:
         return None
+    if len(_DRAWN) > 256:
+        _DRAWN.clear()
     for line in raw.splitlines():
         if mark not in line or b'"drawn"' not in line:
             continue
@@ -1407,6 +1409,7 @@ def drawn_line(folder, coin: str, t_ms: int) -> "dict | None":
                 and x.get("t_ms") == int(t_ms):
             _DRAWN[key] = x
             return x
+    _DRAWN[key] = None
     return None
 
 
@@ -1476,8 +1479,10 @@ NOTHING = "Nothing flagged"
 def review_block(rv: "dict | None") -> str:
     """THE BLOCK UNDER THE MARKED TRADE (the validated mock-ups of `98-pre-order-review-s3`): « At order » and the
     press's time, the rows shown in their recorded words and colours, « Not shown » and under it the facts the
-    selection cut, their figure uncoloured; nothing shown nor cut, « ✓ Nothing flagged »; then how it ended and when.
-    The date beside each time only when the order's UTC day differs from the exit's."""
+    selection cut, their figure uncoloured; « ✓ Nothing flagged » only when the press showed it (a press whose fired
+    facts were all repeats or said earlier that day showed no row and no tick: none here either; review of f73c7d9a,
+    finding 2); then how it ended and when. The date beside each time only when the order's UTC day differs from the
+    exit's."""
     if not rv:
         return ""
     from datetime import datetime, timezone
@@ -1488,14 +1493,12 @@ def review_block(rv: "dict | None") -> str:
         at = f' data-id="{h(fid)}"' if fid else ""
         return (f'<div class="rv-row {cls}" role="listitem"{at}><span class="rv-l">{left}</span>'
                 f'<span class="rv-r">{right}</span></div>')
-    flags = [r for r in rv["rows"] if r.get("id") != "NOTHING"]
-    body = "".join(row(f'rv-{h(str(r.get("colour") or "white"))}', h(r.get("left") or ""), h(r.get("right") or ""),
-                       str(r.get("id") or "")) for r in flags)
+    body = "".join(row("rv-white", TICK_SVG + NOTHING, "", "NOTHING") if r.get("id") == "NOTHING" else
+                   row(f'rv-{h(str(r.get("colour") or "white"))}', h(r.get("left") or ""), h(r.get("right") or ""),
+                       str(r.get("id") or "")) for r in rv["rows"])
     if rv["cut"]:
         body += row("rv-white jt", "Not shown", "")
         body += "".join(row("rv-white rec", h(c["left"]), h(c["right"]), c["id"]) for c in rv["cut"])
-    if not body:
-        body = row("rv-white", TICK_SVG + NOTHING, "", "NOTHING")
     return (f'<div class="rv jrv" role="list">{row("rv-white jt", "At order", h(_utc(rv["at_ms"], dated)))}{body}'
             f'{row("rv-white jt", h(rv["end"]), h(_utc(rv["end_ms"], dated)))}</div>')
 

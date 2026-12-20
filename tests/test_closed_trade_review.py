@@ -140,6 +140,35 @@ def test_nothing_flagged_and_a_trade_over_two_days_dates_both_times(folder):
     assert '<span class="rv-l"><svg' in block and 'data-id="NOTHING"' in block
 
 
+def test_a_press_that_showed_no_row_and_no_tick_shows_neither_here(folder):
+    """Review of f73c7d9a, finding 2: a fired fact only repeated by a tile (D2) showed no row and no tick at the press
+    (`select`, step 9): the block never says « Nothing flagged » for it."""
+    line = dict(LINE, t_ms=DRAWN - 30_000, shown=[], facts=[fact("D2", "swing", "amber", {"r": "0.1"})],
+                dropped=[{"id": "D2", "step": "repeat"}])
+    record.append(folder, line)
+    t = trip(reviews=[{"cloid": "0xe", "at": PRESS, "drawn_t_ms": DRAWN - 30_000}])
+    assert text(asset_page.review_block(asset_page.closed_review("root", "main", [t], CLOSED))) == [
+        "At order | 15:06 UTC", "Stopped out | 21:49 UTC"]
+
+
+def test_the_drawn_line_is_kept_only_once_its_file_was_read(folder, monkeypatch):
+    """Review of f73c7d9a, finding 3: nothing kept before the read (a request reading at once found « no block »), and
+    a file that could not be read kept as nothing."""
+    from pathlib import Path
+    real = Path.read_bytes
+    seen = []
+
+    def read(self):
+        seen.append(dict(asset_page._DRAWN))
+        if self.name.startswith("reviews-") and len(seen) == 1:
+            raise PermissionError(self)
+        return real(self)
+    monkeypatch.setattr(Path, "read_bytes", read)
+    assert asset_page.drawn_line(folder, COIN, DRAWN) is None and asset_page._DRAWN == {}
+    assert asset_page.drawn_line(folder, COIN, DRAWN)["t_ms"] == DRAWN and seen[1] == {}
+    assert asset_page.drawn_line(folder, COIN, DRAWN - 1) is None and (str(folder), COIN, DRAWN - 1) in asset_page._DRAWN
+
+
 def reviewed_scene(tmp_path, *, kind="target"):
     """THE MANUAL TRADE'S SCENE (the validated `asset-history` reference's): an AVAX long prepared, confirmed, filled at
     10.2 and closed at 11.99 — and its entry reviewed at the press: two rows shown, one fact cut by the family rule;
