@@ -26,7 +26,7 @@ def bodies() -> list:
            policy.HANDLER, ui.VISITOR_BODY, home_page.JS, dashboard.JS, web.ENTRY_JS]
     from openinterests.app import limits_view
     for wrapped in (ui.SEARCH_JS, home_page.HOLD, notifications_page.JS, portfolio_page.JOURNAL_FILTER_JS,
-                    profile_page.SET_JS, trades.CHIPS_JS, trades.VIEWS_JS, limits_view.JS):
+                    profile_page.SET_JS, profile_page.STYLE_JS, trades.CHIPS_JS, trades.VIEWS_JS, limits_view.JS):
         out += policy._SCRIPT.findall(wrapped)
     #: THE DECISION PANEL'S SCRIPT, EVERY CASE OF IT (`web.panel_js`): each network's words, each page's panel
     for net in ("testnet", "mainnet"):

@@ -171,21 +171,39 @@ def test_without_btc_s_daily_range_no_figure_on_swing_off_on_intraday():
     assert profile_page.risk_page(**figures, style="intraday").count(">Off<") == 2
 
 
+def test_every_inline_script_of_risk_runs_under_the_served_policy():
+    """The page's policy allows only the inline scripts the served list holds (`policy.scripts`, `page_scripts`): the
+    Style sheet's script listed, else « Edit » opens nothing on the served page (independent review of 5eacd4f6)."""
+    from openinterests.app import policy
+    figures = dict(alloc=D(10000), dd=D(20), risk={"mode": "usd", "value": D(10)}, account=None, example=EX)
+    for page in (profile_page.risk_page(**figures), profile_page.risk_page(**figures, limits=_limits())):
+        sent = policy.scripts(page)
+        bodies = [b for a, b in re.findall(r"<script([^>]*)>(.*?)</script>", page, re.S | re.I)
+                  if "src=" not in a and "application/json" not in a]
+        assert any("/api/profile/style" in b for b in bodies)
+        assert [b[:60] for b in bodies if policy._sha(b) not in sent] == []
+
+
 @pytest.mark.render
 def test_the_style_sheet_opens_on_the_style_set_and_saves_the_one_pressed(tmp_path, browser):
-    """« Edit » opens the served sheet, « Style », Swing pressed; Intraday pressed then « Save » posts it, once."""
+    """« Edit » opens the served sheet, « Style », Swing pressed; Intraday pressed then « Save » posts it, once — the
+    page served with the policy the product sends (`policy.scripts`), so a script it does not allow opens nothing."""
+    from openinterests.app import policy
     page = profile_page.risk_page(alloc=D(10000), dd=D(20), risk={"mode": "usd", "value": D(10)}, account=None,
                                   example=EX)
     posted = []
     p = browser.new_page(viewport={"width": 1280, "height": 900})
 
     def route(r):
+        if r.request.url == "https://oi.test/portfolio/risk/":
+            return r.fulfill(status=200, content_type="text/html", body=page,
+                             headers={"Content-Security-Policy": policy.scripts(page)})
         if r.request.url.endswith("/api/profile/style"):
             posted.append(r.request.post_data)
             return r.fulfill(status=400, content_type="application/json", body='{"ok":false,"say":"Not saved"}')
         return r.abort()
     p.route(re.compile(r"^(?!about:).*"), route)
-    p.set_content(page.replace("<head>", '<head><base href="https://oi.test/">', 1))
+    p.goto("https://oi.test/portfolio/risk/")
     p.click(".rkd button.rked[data-style]")
     assert p.inner_text(".psheet.pstyle h3") == "Style"
     pressed = lambda: p.eval_on_selector_all(".pstyle .nseg button", "b => b.map(x => [x.textContent, x.getAttribute('aria-pressed')])")  # noqa: E731,E501
