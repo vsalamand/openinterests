@@ -128,15 +128,15 @@ STATUS_IDS = frozenset((CHECKING, NOTHING, NOT_READ, NO_TARGET))
 
 
 def _decided_units(decided) -> dict:
-    """`{(fact, horizon): kind}` of the answers « y » that change a row (technical design 2.6.0, AD-104): a unit
-    `<fact>@<horizon>` (I2's banded units never), a known kind; anything else never read."""
+    """`{(fact, horizon): state}` of his answers (technical design 2.6.0, AD-104): a unit `<fact>@<horizon>` (I2's
+    banded units and the status rows never), a state « shown » or « trace »; anything else never read."""
     out = {}
     for u, d in (decided.items() if isinstance(decided, dict) else ()):
-        if not isinstance(u, str) or not isinstance(d, dict) or d.get("answer") != "y" or ":" in u or "@" not in u:
+        if not isinstance(u, str) or not isinstance(d, dict) or ":" in u or "@" not in u:
             continue
         fid, horizon = u.rsplit("@", 1)
-        if d.get("kind") in ("trace costs", "to trace") and fid not in STATUS_IDS and fid != "I2":
-            out[(fid, horizon)] = d["kind"]
+        if d.get("state") in ("shown", "trace") and fid not in STATUS_IDS and fid != "I2":
+            out[(fid, horizon)] = d["state"]
     return out
 
 
@@ -154,18 +154,18 @@ def split_decided(doc: dict, decided) -> None:
 
 
 def apply_decided(doc: dict, decided) -> None:
-    """HIS ANSWERS ON THE ROWS (PO-REQ-92, PO-REQ-94; AD-104), the only two moves to or from trace, never the night's
-    own: « Show » on a trace row (« trace costs ») shows it orange; « Hide » on a shown amber or red row (« to trace »)
-    records it only. A « Keep », or an answer that no longer fits the row as packaged, changes nothing. Rows split
+    """HIS ANSWERS ON THE ROWS (PO-REQ-92, PO-REQ-94; AD-104), the only moves to or from trace, never the night's own:
+    each decided row set to the state his press asked for, whatever the packaged row — « shown »: a trace row shown
+    amber (« orange »), a shown row's colour kept; « trace »: recorded only. Only rows amber, red or trace. Rows split
     first (`split_decided`)."""
     units = _decided_units(decided)
     for row in doc["rows"]:
-        if len(row["horizons"]) != 1:
+        if len(row["horizons"]) != 1 or not (row.get("trace_only") or row.get("colour") in SHOWN):
             continue
-        kind = units.get((row["id"], row["horizons"][0]))
-        if kind == "trace costs" and row.get("trace_only"):
+        state = units.get((row["id"], row["horizons"][0]))
+        if state == "shown" and row.get("trace_only"):
             row.update(trace_only=False, colour="amber")
-        elif kind == "to trace" and not row.get("trace_only") and row.get("colour") in SHOWN:
+        elif state == "trace" and not row.get("trace_only"):
             row.update(trace_only=True, colour="trace")
 
 
