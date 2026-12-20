@@ -105,6 +105,27 @@ def test_a_night_writes_the_outcome_the_register_a_version_and_the_week_s_file_p
     assert week.week_lines(across)[0] == "Review, 28 Dec to 3 Jan, 0xaaaa:"
 
 
+def test_the_night_counts_a_simple_fact_apart_from_its_combined_fact(tmp_path):
+    """Technical design 2.6.0, AD-106 (Mary's count on D4): D4 fired with D1 in the same review is in neither group."""
+    root = _tree(tmp_path)
+
+    def trade(k, r, fired, ran=()):
+        return {"k": k, "coin": "ETH", "review": "reviewed", "r": r, "net": r, "closed_ms": T - DAY,
+                "opened_ms": T - 2 * DAY,
+                "reviews": [{"cloid": k, "horizon": "swing", "fired": list(fired), "ran": list(ran), "colours": {}}]}
+
+    def with_trades(root_, net, address, **kw):
+        trades = [trade("a", "-1", ["D1", "D4"]), trade("b", "-1", ["D4"]), trade("c", "1", [], ["D4"])]
+        (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(
+            json.dumps({"last": {"status": "complete"}, "trades": trades if address == A else []}))
+    got = night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json",
+                    insights_run=with_trades, readers_of=_readers, log=None)
+    assert "version" in got["persons"]["vincent"], got
+    current = json.loads((root / NET / "coach" / "vincent" / "catalogue" / "current.json").read_text())
+    assert (current["effects"]["D4@swing"]["n1"], current["effects"]["D4@swing"]["n0"]) == (1, 1)
+    assert current["effects"]["D1@swing"]["n1"] == 1
+
+
 def test_a_session_is_written_once_in_the_register_and_one_still_running_is_replayed_again(tmp_path):
     root = _tree(tmp_path)
     #: THE CANDLES NOT READ: it stays running, never ended by a guess
