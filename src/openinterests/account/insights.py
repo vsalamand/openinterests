@@ -144,6 +144,95 @@ def order_stops(trade, orders, oldest_ms) -> "list | None":
     return out
 
 
+# -- the targets, kept like the stops (pre-order review S3, AD-82: G1's set) and how each trade ended (AD-84) ------------
+TARGET_KNOWN, WITHOUT_TARGET, TARGET_NOT_KNOWN = "known", "without a target", "not known"
+#: HOW A TRADE ENDED, by its last closing fill's order in the kept order history (AD-84): a stop trigger, a take-profit
+#: trigger, anything else or that order not in the history
+EXIT_STOP, EXIT_TARGET, EXIT_CLOSED = "stop", "target", "closed"
+
+
+def journal_targets(trade, records) -> "list | None":
+    """THE PRODUCT'S OWN RECORD OF THE TARGET (`journal_stops`' twin): the journal's trade on the same market whose last
+    exit fill is this trade's last fill — its Target, dated at its press. A record without a Target covers nothing
+    (« Remove target » clears it)."""
+    for rec in (records or {}).values():
+        if rec.get("coin") != trade["coin"] or rec.get("exit_ms") is None or int(rec["exit_ms"]) != trade["closed_ms"]:
+            continue
+        if "long" in rec and bool(rec["long"]) != (trade["side"] == "Long"):
+            continue
+        if rec.get("target") is None:
+            return None
+        return [(int(rec["at"]), D(str(rec["target"])))]
+    return None
+
+
+def order_targets(trade, orders, oldest_ms) -> "list | None":
+    """HYPERLIQUID'S ORDER HISTORY (`order_stops`' twin, AD-82): covers the trade when its entry order is in the answer
+    and is not its oldest; its targets, the take-profit triggers (« Take Profit Market », « Take Profit Limit ») on the
+    trade's closing side and market, placed before its last fill, live at its first fill or placed after it."""
+    entry = orders.get(trade["fills"][0].get("oid"))
+    if entry is None or oldest_ms is None or entry["placed"] <= oldest_ms:
+        return None
+    closing = "A" if trade["side"] == "Long" else "B"
+    out = []
+    for o in orders.values():
+        od = o["order"]
+        if od.get("coin") != trade["coin"] or od.get("side") != closing \
+                or not str(od.get("orderType") or "").startswith("Take Profit") or "ejected" in o["status"]:
+            continue
+        if o["placed"] >= trade["closed_ms"]:
+            continue
+        if o["placed"] >= trade["opened_ms"] or o["status"] == "open" or o["at"] >= trade["opened_ms"]:
+            if trigger_px(od) is None:
+                return None                             # a target whose price no row says: not known, never none
+            out.append((o["placed"], trigger_px(od)))
+    return out
+
+
+def profit_side(trade, placed_ms: int, price: D) -> bool:
+    """The target `price`, placed at `placed_ms`, on the profit side of the average entry then, further than break
+    even."""
+    avg = entry_at(trade, placed_ms)
+    gap = price - avg if trade["side"] == "Long" else avg - price
+    return gap > avg * BREAK_EVEN
+
+
+def judge_target(trade, sources: list) -> None:
+    """The trade's target status and target (`judge`'s twin): no source covers it, *not known*; covered, the earliest
+    target on the profit side, *known*; none, *without a target*."""
+    covering = [s for s in sources if s is not None]
+    trade.update(target_status=TARGET_NOT_KNOWN if not covering else WITHOUT_TARGET, target=None, target_ms=None)
+    if not covering:
+        return
+    won = sorted((s for got in covering for s in got if profit_side(trade, s[0], s[1])), key=lambda s: s[0])
+    if won:
+        trade.update(target_status=TARGET_KNOWN, target_ms=won[0][0], target=won[0][1])
+
+
+def exit_of(trade, orders: dict) -> dict:
+    """HOW THE TRADE ENDED (AD-84): its last fill's order in the kept order history — a stop trigger « stop », a
+    take-profit trigger « target », anything else or that order not kept « closed »; never guessed from the price."""
+    o = orders.get(trade["fills"][-1].get("oid"))
+    kind = str(((o or {}).get("order") or {}).get("orderType") or "")
+    return {"kind": EXIT_STOP if kind.startswith("Stop") else EXIT_TARGET if kind.startswith("Take Profit")
+            else EXIT_CLOSED, "ms": int(trade["closed_ms"])}
+
+
+def targets(trades, records, orders) -> None:
+    """Each trade's target judged on both sources and how it ended (`ended`: the trade's `exit` is its exit price,
+    `history_figures.rebuild`'s); either source unread: target « not read » and no end (None), never *not known* nor
+    « closed »."""
+    if records is None or orders is None:
+        for t in trades:
+            t.update(target_status=NOT_READ, target=None, target_ms=None, ended=None)
+        return
+    by_oid = orders_by_oid(orders)
+    first = oldest(by_oid)
+    for t in trades:
+        judge_target(t, [journal_targets(t, records), order_targets(t, by_oid, first)])
+        t["ended"] = exit_of(t, by_oid)
+
+
 def entry_at(trade, ms: int) -> D:
     """The average entry of the trade's opening parts filled up to `ms` — the first fill's price before it."""
     sign, qty, val = (1 if trade["side"] == "Long" else -1), D(0), D(0)
@@ -342,13 +431,36 @@ def record(root, net: str) -> "dict | None":
 
 
 def kept_trades(trades) -> list:
-    """THE TRADES AS THE RECORD KEEPS THEM (S3), oldest first: `{k: context.key, coin, side, closed_ms, net: dollars to
-    the cent, stop: its status, r: to 0.01 for a *stop known* trade, else None}`."""
-    return [{"k": context.key(t), "coin": t["coin"], "side": t["side"], "closed_ms": int(t["closed_ms"]),
-             "net": str(t["net_usd"].quantize(CENTS)), "stop": t.get("stop_status"),
+    """THE TRADES AS THE RECORD KEEPS THEM (S3), oldest first: `{k: context.key, coin, side, opened_ms, closed_ms, net:
+    dollars to the cent, stop: its status, r: to 0.01 for a *stop known* trade, else None, target: its price or None,
+    target_status, exit: {kind, ms} or None}` (pre-order review S3, AD-82, AD-84: the target kept like the stop, how
+    it ended)."""
+    return [{"k": context.key(t), "coin": t["coin"], "side": t["side"], "opened_ms": int(t["opened_ms"]),
+             "closed_ms": int(t["closed_ms"]), "net": str(t["net_usd"].quantize(CENTS)), "stop": t.get("stop_status"),
              "r": str(t["r"].quantize(HUNDREDTHS)) if t.get("stop_status") == STOP_KNOWN and t.get("r") is not None
-             else None}
+             else None,
+             "target": None if t.get("target") is None else str(t["target"]),
+             "target_status": t.get("target_status", NOT_READ), "exit": t.get("ended")}
             for t in sorted(trades, key=lambda t: t["closed_ms"])]
+
+
+def g1_set(rows: list, near: "dict | None", previous: "list | None") -> "tuple[list, dict]":
+    """G1'S ONE SET (pre-order review S3, AD-82, PO-REQ-83): each row's `target_near` — the context's « target under a
+    day's move » (`context.target_near`, `near` by key; None this pass, the previous pass's kept), unless its opening
+    entry was reviewed, whose recorded horizon's reason decides (`target_near` in, `target_far` out) — and the record's
+    `g1`, `{keys, n, r}`: its trades with *stop known* and an R, r their summed R. The ticket's proof and the Trade
+    journal's « Target too close · n » read it: one count."""
+    before = {r.get("k"): r for r in previous or () if isinstance(r, dict)}
+    out = []
+    for row in rows:
+        v = near.get(row["k"]) if near is not None else (before.get(row["k"]) or {}).get("target_near")
+        reason = ((row.get("reviews") or [{}])[0] or {}).get("reason")
+        if reason in ("target_near", "target_far"):
+            v = reason == "target_near"
+        out.append(dict(row, target_near=v))
+    mine = [r for r in out if r["target_near"] is True and r.get("stop") == STOP_KNOWN and r.get("r") is not None]
+    return out, {"keys": [r["k"] for r in mine], "n": len(mine),
+                 "r": str(sum((D(r["r"]) for r in mine), D(0)).quantize(HUNDREDTHS))}
 
 
 # -- the user's names of the profiles (S3: HR-REQ-59 to HR-REQ-62) -------------------------------------------------
@@ -520,6 +632,9 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
         records = None
         outcome("journal", False, f"{type(exc).__name__}: {exc}")
     r_read = stops(trades, records, orders)
+    #: THE TARGETS, KEPT LIKE THE STOPS, AND HOW EACH TRADE ENDED (pre-order review S3, AD-82, AD-84): S1's figures
+    #: untouched
+    targets(trades, records, orders)
     #: FUNDING SETTLED (the Journal's `SETTLE_MS`; independent review, 2026-12-16): read at least five minutes after the
     #: newest trade's last fill — a row of its last hour, stamped then, may not be served at once —, else the pass is not
     #: complete: no `latest`, no baseline, the next view again
@@ -562,16 +677,23 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
         rec["trades"] = [dict(r, review=join.NOT_READ) for r in rec["trades"]]
         last["reviews"] = {"error": f"{type(exc).__name__}: {exc}"}
     #: THEN THE CONTEXT AND THE PROFILES (S2), after the stops, under the same reader: S1's figures untouched
-    rows = None
+    rows = near = None
     try:
-        last["context"], profiled, rows = profile(root, net, trades, r_read, now_ms=now_ms, read=read, clock=clock,
-                                                  warm=warm, patience=patience, sleep=sleep, wait_clock=wait_clock)
+        last["context"], profiled, rows, near = profile(root, net, trades, r_read, now_ms=now_ms, read=read,
+                                                        clock=clock, warm=warm, patience=patience, sleep=sleep,
+                                                        wait_clock=wait_clock)
         if profiled is not None:
             rec["profiles"] = profiled
     except Exception as exc:                            # noqa: BLE001 — S1's record kept; the next due pass again
         import logging
         logging.getLogger(__name__).exception("history profiles not computed")
         last["context"] = {"status": PARTIAL, "reasons": [f"{type(exc).__name__}: {exc}"]}
+    #: G1'S ONE SET (pre-order review S3, AD-82): every row's « target under a day's move », the record's `g1`
+    try:
+        rec["trades"], rec["g1"] = g1_set(rec["trades"], near, previous)
+    except Exception:                                   # noqa: BLE001 — the previous set kept; said in the log
+        import logging
+        logging.getLogger(__name__).exception("G1's set not computed")
     #: THE MONTH ENDS (value measure, C2: VM-REQ-05, VM-REQ-10), from a complete pass only, from its own trades and
     #: the profiles' rows (None while the context holds them back: the flags pending); no request
     if complete:
@@ -608,7 +730,8 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
     """THE CONTEXT OF EACH TRADE AND THE ACCOUNT'S PROFILES (S2: `account.context`, `account.profiles`): `(the pass's
     context — status, reasons, reads, coverage, timings —, the profiles as recorded, or None while a value they rest
     on is pending — the candles or the funding; the 1 % read's hours never hold them back —: the last ones formed stay,
-    the per-trade rows `profiles.report` was given, or None with them: the month ends' flags, `account.month_ends`)`.
+    the per-trade rows `profiles.report` was given, or None with them: the month ends' flags, `account.month_ends`;
+    each trade's « target under a day's move » by key, G1's set, `context.target_near`)`.
     The profiles: What costs and What pays, the groupings tried, each trade's values and
     names, each dimension's coverage, the 1 % read; R only while more than half of the trades have *stop known*."""
     from openinterests.account import profiles as P
@@ -627,6 +750,8 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
         for coin in {t["coin"] for t in trades if ":" in t["coin"]}:
             got["missing"][("categories", coin)] = ("failed", context.CATEGORIES_NOT_READ)
     tagged = context.tag(trades, got, now_ms=now_ms, categories=categories)
+    #: G1'S « TARGET UNDER A DAY'S MOVE » (pre-order review S3, AD-82), by trade: never held back with the profiles
+    near = {k: v.get("target_near") for k, v in tagged.items()}
     status, reasons = context.status(got)
     coverage = {d: {"read": 0, "not_read": 0, "pending": 0} for d in P.IDS}
     for t in tagged.values():
@@ -636,7 +761,7 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
             "coverage": coverage}
     if context.holds_profiles(got):
         said["ms"] = {"reads": read_ms, "total": round((clock() - start) * 1000)}
-        return said, None, None
+        return said, None, None, near
     rows = [{"key": context.key(t), "values": tagged[context.key(t)]["values"], "net": t["net_usd"],
              "closed_ms": t["closed_ms"], "r": t.get("r") if t.get("stop_status") == STOP_KNOWN else None}
             for t in sorted(trades, key=lambda t: t["closed_ms"])]
@@ -652,4 +777,4 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
         "listed": {"costs": len(rep["costs"]), "pays": len(rep["pays"])},
         "known_at_order": dict(P.KNOWN_AT_ORDER), "coverage": coverage,
         "per_trade": {k: dict(v, names=P.names(v["values"]), two=P.two(v["values"])) for k, v in tagged.items()},
-        "one_percent": dict(gone, dollars=_money(gone["dollars"])), "ms": said["ms"]}, rows
+        "one_percent": dict(gone, dollars=_money(gone["dollars"])), "ms": said["ms"]}, rows, near

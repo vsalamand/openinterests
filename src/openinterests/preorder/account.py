@@ -60,7 +60,7 @@ def closed_today_net(fills, funding, coin: str, now_ms: int, funding_read_ms: "i
 
 def assemble(coin: str, now_ms: int, *, fills, funding, positions, record, limits,
              fills_read_ms: "int | None" = None, journaled_ms: "int | None" = None,
-             funding_read_ms: "int | None" = None) -> dict:
+             funding_read_ms: "int | None" = None, names: "dict | None" = None) -> dict:
     """THE INPUTS (contract `account_inputs`). `fills`: every kept fill (and those the page gave), or None not read;
     `funding`: the account's `userFunding` rows, or None; `positions`: `assetPositions` the page gave, or None not given;
     `record`: the history's record (`insights.record`), or None; `limits`: the Profile's limits in force
@@ -75,6 +75,9 @@ def assemble(coin: str, now_ms: int, *, fills, funding, positions, record, limit
         "closed_today_net": closed_today_net(fills, funding, coin, now_ms, funding_read_ms) if fresh else None,
         "position": position_of(positions, coin),
         "record": record,
+        #: THE ORDER'S INSTANT AND HIS NAMES OF THE PROFILES (PROFILE, AD-80: the entry hour, the weekend, his title)
+        "now_ms": int(now_ms),
+        "names": dict(names or {}),
         "limits": dict(limits or {}),
         "inputs": {FILLS: _state(fresh), HISTORY: _state(record is not None), POSITIONS: _state(positions is not None)},
     }
@@ -160,4 +163,5 @@ def inputs(root, net: str, coin: str, given: "dict | None", now_ms: int, *,
     in_force, _capital, _hist = lm.of_account(folder, now_ms)
     return assemble(coin, now_ms, fills=rows, funding=None if kept is None else kept[0], positions=positions,
                     record=insights.record(root, net), limits=in_force, fills_read_ms=read_ms,
-                    journaled_ms=journaled_ms, funding_read_ms=None if kept is None else kept[1])
+                    journaled_ms=journaled_ms, funding_read_ms=None if kept is None else kept[1],
+                    names=insights.names(root, net))

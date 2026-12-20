@@ -10,7 +10,8 @@ carries `reviews`, one item per reviewed entry that opened or grew it, adds incl
   look-back, so an older line is another ticket's), read from the review records of the months of those two days. The
   limit, accepted: a ticket whose own review was never drawn (the route pending or failed, sent before its answer)
   within two days of an earlier review drawn on its market and side is read at that one. Its item:
-  `{cloid, oids, at, drawn_t_ms, catalogue, horizon, alert_id, fired, colours, shown, ran}` — `colours` each fired
+  `{cloid, oids, at, drawn_t_ms, catalogue, horizon, reason, alert_id, dropped, fired, colours, shown, ran}` — `reason`
+  the horizon's (G1's set, AD-82), `dropped` the facts the selection cut (AD-84), `colours` each fired
   fact's band or colour (I2's band, never its displayed colour), `ran` the facts that applied and were read without
   firing (the effects' « could run and did not », AD-77). No press state: not reviewed (placed before the review
   existed, or its review never drawn) — never « nothing flagged ». The session's outcome is the records', read by the
@@ -50,6 +51,9 @@ ABSENT_AFTER_MS = 10 * 60_000
 PRESS_WITHIN_MS = 2 * 86_400_000
 FLAGS = ("red", "amber")
 ALERT, NO_ALERT = "after an alert", "no alert"
+#: THE SELECTION'S STEPS THAT CUT A FACT FROM THE ROWS (`preorder.select`: THREE, FAMILY, COMBINED), read again under
+#: « Not shown » (AD-84)
+CUT_STEPS = ("three", "family", "combined")
 
 
 # -- the reads: files only -----------------------------------------------------------------------------------------------
@@ -122,7 +126,13 @@ def item_of(entry: dict, lines) -> "dict | None":
     facts = [f for f in press.get("facts") or () if isinstance(f, dict) and f.get("id")]
     return {"cloid": entry["cloid"], "oids": [], "at": int(entry["at"]), "drawn_t_ms": int(press["t_ms"]),
             "catalogue": press.get("catalogue"), "horizon": (press.get("horizon") or {}).get("value"),
+            #: THE HORIZON'S REASON (G1's set, AD-82: a reviewed opening entry's `target_near` or `target_far` decides)
+            "reason": (press.get("horizon") or {}).get("reason"),
             "alert_id": press.get("alert_id"),
+            #: THE FACTS THE SELECTION CUT (AD-84: « Not shown » on the closed trade): steps `three`, `family` and
+            #: `combined` only, never `repeat` nor « already said »
+            "dropped": [d["id"] for d in press.get("dropped") or ()
+                        if isinstance(d, dict) and d.get("step") in CUT_STEPS],
             "fired": sorted({f["id"] for f in facts if f.get("fired")}),
             "colours": {f["id"]: _band(f) for f in facts if f.get("fired")},
             "shown": [r["id"] for r in press.get("shown") or () if isinstance(r, dict) and r.get("colour") in FLAGS],
