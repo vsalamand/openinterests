@@ -84,6 +84,11 @@ class Catalogue:
         got = (self.doc.get("thresholds") or {}).get(f"{rule}@{horizon}")
         return default if got is None else Decimal(str(got))
 
+    def reads(self, source: str) -> bool:
+        """Whether this version's facts read `source` (design 2.5.0, AD-94, AD-100: `reads: {predicted_funding: true}`
+        from v0004); v0001 to v0003 read none, so their reviews are unchanged."""
+        return bool((self.doc.get("reads") or {}).get(source))
+
     def band_colour(self, fid: str, horizon: str, band: str) -> str:
         """The colour a band of `fid` is shown in (I2's amber band may turn red, its red band never moves): the band's
         own unless the night moved it."""
