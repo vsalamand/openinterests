@@ -403,6 +403,94 @@ def month_end_lines(today: "dt.date | None" = None, run=None, judge=None, cache:
     return "\n".join(["Month ends on Mainnet (OKR-1, for docs/PILOTAGE.md §1, aucune performance promise):"] + out)
 
 
+#: THE PRE-ORDER REVIEW'S WEEK AND MONTH (PRD 4.5, PO-REQ-98, PO-REQ-109; technical design 2.3.0, AD-81, AD-83): the
+#: files the night writes for Vincent's person (deploy/person.json), their lines printed as written — each Monday the
+#: week before, in the month's first seven days the month before —, read at most once a day by one quiet `cat`
+REVIEW_DIR = "/var/lib/openinterests-mainnet/momentum-breakout/mainnet/coach/{person}/"
+PERSON_FILE = Path(__file__).resolve().parents[1] / "deploy" / "person.json"
+REVIEW_CACHE = Path.home() / ".cache" / "openinterests" / "review-lines" / "read.json"
+REVIEW_TIMEOUT_S = 6
+
+
+def _person(path: Path = PERSON_FILE) -> "str | None":
+    try:
+        name = json.loads(path.read_text()).get("person")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return name if isinstance(name, str) and re.fullmatch(r"[a-z0-9-]{1,32}", name) else None
+
+
+def review_names(today: dt.date) -> dict:
+    """`{kind: name}` of the files due on `today`: the ISO week before from Monday to Wednesday (« 2026-W50 »: Monday's
+    first, a night failed on Monday read on Tuesday — adversarial review of b1193d08), the month before in the month's
+    first seven days (« 2026-11 »)."""
+    out = {}
+    if today.weekday() <= 2:
+        year, week, _ = (today - dt.timedelta(days=today.weekday() + 7)).isocalendar()
+        out["week"] = f"{year}-W{week:02d}"
+    if today.day <= 7:
+        out["month"] = (today.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
+    return out
+
+
+def review_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "Path | None" = None,
+                 config: Path = SSH_CONFIG, timeout: float = REVIEW_TIMEOUT_S, person: "str | None" = None) -> tuple:
+    """`(week lines, month lines)`, each a text or "": the files due and not said yet, read by one `cat` judged by the
+    Mainnet guard; each file's lines said once. A file not written yet says nothing and is read again at the next
+    session start while it is due (the week Monday to Wednesday, the month its first seven days); every due file read,
+    not again that day; a read that fails says its reason."""
+    today = today or dt.datetime.now(dt.timezone.utc).date()
+    cache = cache or REVIEW_CACHE
+    person = person or _person()
+    due = review_names(today)
+    try:
+        kept = json.loads(cache.read_text())
+        kept = kept if isinstance(kept, dict) else {}
+    except (OSError, ValueError):
+        kept = {}
+    said = kept.setdefault("said", [])
+    wanted = {k: n for k, n in due.items() if f"{k}-{n}" not in said}
+    if not wanted or person is None or kept.get("tried") == today.isoformat():
+        return "", ""
+    if ssh_unavailable(run, config):
+        return "", ""
+    if timeout < 1:
+        return "Review on Mainnet: not read at this session start (its time spent before it).", ""
+    paths =[REVIEW_DIR.format(person=person) + f"{k}-{n}.json" for k, n in sorted(wanted.items())]
+    try:
+        got = mainnet_reads.cat(paths, quiet=True, connect=3, timeout=timeout, config=config, run=run, judged=judge)
+    except mainnet_reads.Refused as exc:
+        return f"Review on Mainnet: not read ({exc}).", ""
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return f"Review on Mainnet: not read ({type(exc).__name__}).", ""
+    docs, text, at = {}, got.stdout or "", 0
+    #: THE MACHINE UNREACHED (ssh's 255) OR A FILE NOT THERE YET (a session before the night ends): not tried today,
+    #: the next session start reads again (review of b1193d08: a failed read taken for an absence lost the week)
+    if getattr(got, "returncode", 0) == 255 and not text.strip():
+        return "Review on Mainnet: not read (the machine unreached).", ""
+    decoder = json.JSONDecoder()
+    try:
+        while text[at:].strip():
+            at += len(text[at:]) - len(text[at:].lstrip())
+            doc, at = decoder.raw_decode(text, at)
+            if isinstance(doc, dict):
+                docs[doc.get("name")] = doc
+    except ValueError as exc:
+        return f"Review on Mainnet: a file unreadable ({exc}).", ""
+    out = {"week": "", "month": ""}
+    for kind, name in wanted.items():
+        doc = docs.get(name)
+        if doc is None:
+            continue
+        lines = [str(x) for x in doc.get("lines") or ()]
+        out[kind] = "\n".join(lines)
+        said.append(f"{kind}-{name}")
+    if all(n in docs for n in wanted.values()):
+        kept["tried"] = today.isoformat()
+    _keep_cache(cache, kept)
+    return out["week"], out["month"]
+
+
 def _keep_cache(cache: Path, kept: dict) -> None:
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
@@ -446,8 +534,18 @@ def said(today: "dt.date | None" = None, run=None, ssh=None) -> str:
             if run is None or ssh is not None else ""
     except Exception as exc:                                # noqa: BLE001: a line it cannot read never hides the digest
         months = f"Month ends on Mainnet: not read ({type(exc).__name__})."
+    try:
+        #: THE PRE-ORDER REVIEW'S WEEK, EACH MONDAY, AND ITS MONTH UNDER THE MONTH ENDS (PO-REQ-98, PO-REQ-109)
+        left = SAID_BUDGET_S - (time.monotonic() - start) - 1
+        week, month = review_lines(today, ssh, timeout=min(REVIEW_TIMEOUT_S, left)) \
+            if run is None or ssh is not None else ("", "")
+    except Exception as exc:                                # noqa: BLE001: a line it cannot read never hides the digest
+        week, month = f"Review on Mainnet: not read ({type(exc).__name__}).", ""
+    if month:
+        months = (months or "Month ends on Mainnet (OKR-1, for docs/PILOTAGE.md §1, aucune performance promise):") + (
+            "\n" + month)
     return out + ("\n" + red if red else "") + ("\n" + held if held else "") + ("\n" + spot if spot else "") + (
-        "\n" + months if months else "")
+        "\n" + week if week else "") + ("\n" + months if months else "")
 
 
 #: THE TESTS IN QUARANTINE (the lighter delivery circuit, Vincent 2026-12-15): out of every run, said until fixed

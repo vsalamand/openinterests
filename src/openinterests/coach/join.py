@@ -174,8 +174,8 @@ def join(entries, kept: dict, lines_of, oids: "dict | None", now_ms: int, orders
         months = {month(e["at"]) for e in new} | {month(e["at"] - PRESS_WITHIN_MS) for e in new}
         lines = lines_of(months, {e["coin"] for e in new})
         for e in new:
-            out[e["cloid"]] = {"coin": e["coin"], "at": e["at"], "long": e["long"], "item": item_of(e, lines),
-                               "looked_ms": int(now_ms)}
+            out[e["cloid"]] = {"coin": e["coin"], "at": e["at"], "long": e["long"], "gtc": bool(e.get("gtc")),
+                               "item": item_of(e, lines), "looked_ms": int(now_ms)}
     if oids is not None:
         for v in out.values():
             it = v.get("item")
