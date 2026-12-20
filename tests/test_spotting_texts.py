@@ -45,8 +45,55 @@ def test_every_reading_usual_leaves_the_figure_alone_and_two_levels_are_named_in
 
 
 def test_a_funding_flip_states_its_sign_and_its_24_hour_mean():
-    [m] = tx.messages(CLOSE, [{"event": _flip("AVAX", "-0.000012"), "readings": ["Heavy volume"]}], BASE)
-    assert "🔄 <b>AVAX</b> funding flipped negative\n24h mean −0.0012%/h · Heavy volume" in m["text"]
+    """S5 (framing 99-pre-order-review-s5, Vincent 2026-12-20): the validated « 24h mean x » reads « 24h: mean x », its
+    readings after it on that line, under the one « 24h: » label, whatever the style."""
+    for window in (None, "24h"):
+        [m] = tx.messages(CLOSE, [{"event": _flip("AVAX", "-0.000012"), "readings": ["Heavy volume"],
+                                   "window": window}], BASE)
+        assert "🔄 <b>AVAX</b> funding flipped negative\n24h: mean −0.0012%/h · Heavy volume" in m["text"]
+    [m] = tx.messages(CLOSE, [{"event": _flip("AVAX", "-0.000012"), "readings": []}], BASE)
+    assert m["text"].endswith("funding flipped negative\n24h: mean −0.0012%/h")
+    from openinterests.spotting import facts as sf
+    assert tx.FUNDING_WINDOW == sf.WINDOW[dt.FUNDING_FLIP] == sf.readings_window(dt.FUNDING_FLIP, "intraday")
+
+
+# -- S5: the readings on 24h, the swing's window (PO-OQ-3; framing 99-pre-order-review-s5, Vincent 2026-12-20) ---------
+
+def test_on_24h_close_stands_alone_and_24h_leads_the_readings_once_sp_uj_1():
+    line = {"event": _level("SOL", dt.RECLAIM, ["PDL"], "181.98", "183.10"),
+            "readings": ["Heavy volume", "Perps selling", "New shorts"], "window": "24h"}
+    [m] = tx.messages(CLOSE, [line], BASE)
+    assert m["text"] == ("<b>1h close · 15:00 UTC</b>\n\n"
+                         "🧹 <b>SOL</b> swept PDL $181.98\n"
+                         "Close $183.10\n"
+                         "24h: Heavy volume · Perps selling\n"
+                         "New shorts")
+    assert m["buttons"] == [("Open SOL", f"{BASE}/asset/sol/?spot={line['event']['id']}")]
+
+
+def test_the_busy_hour_on_24h_as_the_mock_up_draws_it():
+    """The mock-up's busy hour (Dec 15, 03:00 UTC close): ETH's readings break the line under one label, HYPE's flip adds
+    no line, BTC's close alone; no detail line passes 36 characters."""
+    hour = CLOSE - 12 * 3_600_000
+    eth = _level("ETH", dt.BREAK_HOLD, ["PDL"], "3312.4", "3296.1", close_ms=hour)
+    hype = dict(_flip("HYPE", "0.0000110"), close_ms=hour)
+    btc = _level("BTC", dt.RECLAIM, ["PDL", "PWL"], "99420", "99640", close_ms=hour)
+    lines = [{"event": eth, "readings": ["Heavy volume", "Spot selling", "Perps selling", "New shorts"], "window": "24h"},
+             {"event": hype, "readings": ["Heavy volume"]},
+             {"event": btc, "readings": ["Positions closing"], "window": "24h"}]
+    [m] = tx.messages(hour, lines, BASE)
+    assert ("💥 <b>ETH</b> broke and held PDL $3,312.4\nClose $3,296.1\n24h: Heavy volume · Spot selling\n"
+            "Perps selling · New shorts\n\n"
+            "🔄 <b>HYPE</b> funding flipped positive\n24h: mean 0.0011%/h · Heavy volume\n\n"
+            "🧹 <b>BTC</b> swept PDL · PWL $99,420\nClose $99,640\n24h: Positions closing") in m["text"]
+    for line in lines:
+        assert all(len(x) <= tx.LINE_CHARS for x in tx.detail(line["event"], line["readings"], line.get("window")))
+
+
+def test_on_24h_with_no_reading_hot_the_close_alone_and_no_label():
+    line = {"event": _level("BTC", dt.RECLAIM, ["PDL"], "92100", "92480"), "readings": [], "window": "24h"}
+    [m] = tx.messages(CLOSE, [line], BASE)
+    assert m["text"].endswith("$92,100\nClose $92,480")
 
 
 def _hour(n):
