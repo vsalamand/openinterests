@@ -259,8 +259,9 @@ def test_at17_the_1h_candles_two_closes_old_are_not_read_one_close_old_still_rea
 def test_every_series_has_its_state():
     m = pm.build("SOL", CLOSE, series(**S2))
     assert set(m["inputs"]) == {pm.CANDLES, pm.CANDLES_4H, pm.DAILY, pm.FUNDING, pm.LEVELS, pm.BTC, pm.FLOWS,
-                                pm.OPEN_INTEREST, pm.PREMIUM}
-    assert all(x["state"] == "read" for x in m["inputs"].values()), m["inputs"]
+                                pm.OPEN_INTEREST, pm.PREMIUM, pm.FLOW_HOURS}
+    #: S5'S « FLOW HOURS » (design 2.5.0, AD-95): not given here, its own test is `tests/test_preorder_d11.py`
+    assert all(x["state"] == "read" for n, x in m["inputs"].items() if n != pm.FLOW_HOURS), m["inputs"]
     assert pm.build("SOL", CLOSE, series(events="Levels not judged"))["inputs"][pm.LEVELS]["state"] == "not_read"
     #: S2'S SERIES NOT GIVEN ARE NOT READ, each with why
     bare = pm.build("SOL", CLOSE, series())["inputs"]

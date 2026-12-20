@@ -46,6 +46,9 @@ DETECT_DAILY_DAYS = 70
 FUNDING_SPAN_MS = 25 * H
 #: THE CAPTURES' WINDOWS BEFORE THE CLOSE the open interest's change is read against (`columns.WINDOW_MS`)
 OI_BEFORE_MS = {"1h": H, "4h": 4 * H, "24h": DAY}
+#: THE PREDICTED FUNDING'S READS LOOKED AT (design 2.5.0, AD-94): those of the last 10 minutes, the facts' own bound
+#: (`facts.PREDICTED_STALE_MS`): an older rate is not read
+PREDICTED_WITHIN_MS = 10 * 60_000
 
 
 def nearest_capture(root, target_ms: int, *, not_after: bool = False) -> "dict | None":
@@ -113,8 +116,12 @@ class Reads:
         #: S2'S READS, KEPT FOR EVERY COIN (design 2.1.0): the facts pass's document while its files do not change; the
         #: captures of a close and those a window before it; each hour's premiums over the 7 days
         self._facts: tuple = (None, {})
+        #: S5'S D11 (AD-95): the facts pass's hours file's stamp and its hours by coin
+        self._hours: tuple = (None, {})
         self._captures: tuple = (None, {})
         self._premiums: dict = {}
+        #: S5'S PREDICTED FUNDING (AD-94): the kept file's stamp and its rates by read time
+        self._predicted: tuple = (None, {})
         self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep)
         kw = {} if post is None else {"post": post}
 
@@ -182,6 +189,20 @@ class Reads:
             return "no row of the facts pass for the coin"
         return {"row": row, "t_ms": int(at)}
 
+    def flow_hours(self, coin: str) -> "dict | str":
+        """D11'S KEPT HOURS OF THE COIN (design 2.5.0, AD-95): the facts pass's `markets-facts-hours.json`, `{t_ms,
+        delta}`, parsed again only when the file changed (`_hours`, replaced whole). Files only."""
+        from openinterests.market import markets_facts
+        try:
+            st = (self.root / markets_facts.HOURS_FILE).stat()
+        except OSError:
+            return "the facts pass's hours not kept"
+        stamp, kept = self._hours
+        if stamp != (st.st_mtime_ns, st.st_size):
+            kept = markets_facts.load_hours(self.root)
+            self._hours = ((st.st_mtime_ns, st.st_size), kept)
+        return kept.get(coin) or "no hours of the facts pass for the coin"
+
     def _captures_of(self, close_ms: int) -> dict:
         """The capture nearest the close and those a window before it, decoded once per close for every coin."""
         if self._captures[0] != close_ms:
@@ -230,6 +251,29 @@ class Reads:
             return "no capture of the coin at the close"
         got = [x for x in ((self._premiums.get(h) or {}).get("ctx", {}).get(coin) for h in hours) if x is not None]
         return {"now": now["ctx"][coin], "t_ms": now["t_ms"], "hours": got}
+
+    def predicted(self, coin: str, at_ms: int) -> "dict | None":
+        """THE PREDICTED FUNDING AT `at_ms` (design 2.5.0, AD-94): Hyperliquid's hourly rate for the hour under way,
+        as the newest read at or before `at_ms` kept it (`capture.keep_predicted`, after each capture), within
+        `PREDICTED_WITHIN_MS`: `{rate, t_ms, age_ms}`, its age judged at `at_ms` (the review's instant, a typical
+        order's event close); None when no read of the window holds the coin. No read of its own: the kept file only,
+        parsed once per change (`_predicted`, replaced whole, never changed in place: the web's threads share it)."""
+        from openinterests.market import capture as cap
+        path = Path(self.root) / cap.PREDICTED_FILE
+        try:
+            st = path.stat()
+        except OSError:
+            return None
+        stamp, kept = self._predicted
+        if stamp != (st.st_mtime_ns, st.st_size):
+            kept = cap.predicted_kept(self.root)
+            self._predicted = ((st.st_mtime_ns, st.st_size), kept)
+        times = [t for t in kept if at_ms - PREDICTED_WITHIN_MS < t <= at_ms]
+        if not times:
+            return None
+        t = max(times)
+        rate = kept[t].get(coin)
+        return None if rate is None else {"rate": str(rate), "t_ms": int(t), "age_ms": int(at_ms) - int(t)}
 
     def listing(self, coin: str, now_ms: int) -> dict:
         """`{perps_market, spot_market, type}`: Binance lists a perps contract for it (Markets' list,
@@ -322,6 +366,17 @@ class Worker:
         self.want(coin, close)
         return m if m is not None and m["close_ms"] == close - H else None
 
+    def live(self, coin: str, now_ms: int) -> dict:
+        """WHAT THE REVIEW READS AS OF ITS OWN INSTANT, never the map's close (design 2.5.0, AD-94): the predicted
+        funding. A failed read is None (the fact says « not read » or falls back), never a failed review."""
+        try:
+            predicted = self.reads.predicted(coin, now_ms)
+        except Exception:                               # noqa: BLE001 — not read, said by the fact
+            import logging
+            logging.getLogger(__name__).warning("the predicted funding of %s not read", coin, exc_info=True)
+            predicted = None
+        return {"predicted": predicted}
+
     def want(self, coin: str, close_ms: int) -> bool:
         """Queue the coin's map for `close_ms`, once; a coin whose build failed less than a minute ago waits."""
         with self._lock:
@@ -387,7 +442,8 @@ class Worker:
                 "funding": self.reads.funding(coin, close_ms),
                 "btc": None if coin == "BTC" else self._btc_series(close_ms, now_ms),
                 "sessions": self.reads.sessions(coin, now_ms),
-                "flow": self.reads.flow(coin), "oi": self.reads.oi(coin, close_ms),
+                "flow": self.reads.flow(coin), "flow_hours": self.reads.flow_hours(coin),
+                "oi": self.reads.oi(coin, close_ms),
                 "premium": self.reads.premium(coin, close_ms), **self.reads.listing(coin, now_ms)}
 
     def build(self, coin: str, close_ms: int) -> dict:
