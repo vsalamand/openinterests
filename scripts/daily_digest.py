@@ -400,9 +400,12 @@ def month_end_lines(today: "dt.date | None" = None, run=None, judge=None, cache:
     _keep_cache(cache, kept)
     if not out:
         return ""
-    #: A PLAIN HEADER (pre-order review S3's readers, `98-pre-order-review-s3`): no code without its name, no French in
-    #: an English line; the figures are the last 30 trades', never a promise (docs/PILOTAGE.md §1)
-    return "\n".join(["Month ends on Mainnet:"] + out)
+    return "\n".join([MONTH_ENDS_HEAD] + out)
+
+
+#: A PLAIN HEADER (pre-order review S3's readers, `98-pre-order-review-s3`): no code without its name, no French in an
+#: English line; the figures are the last 30 trades', never a promise (docs/PILOTAGE.md §1)
+MONTH_ENDS_HEAD = "Month ends on Mainnet:"
 
 
 #: THE PRE-ORDER REVIEW'S WEEK AND MONTH (PRD 4.5, PO-REQ-98, PO-REQ-109; technical design 2.3.0, AD-81, AD-83): the
@@ -544,8 +547,7 @@ def said(today: "dt.date | None" = None, run=None, ssh=None) -> str:
     except Exception as exc:                                # noqa: BLE001: a line it cannot read never hides the digest
         week, month = f"Review on Mainnet: not read ({type(exc).__name__}).", ""
     if month:
-        months = (months or "Month ends on Mainnet (OKR-1, for docs/PILOTAGE.md §1, aucune performance promise):") + (
-            "\n" + month)
+        months = (months or MONTH_ENDS_HEAD) + "\n" + month
     return out + ("\n" + red if red else "") + ("\n" + held if held else "") + ("\n" + spot if spot else "") + (
         "\n" + week if week else "") + ("\n" + months if months else "")
 
