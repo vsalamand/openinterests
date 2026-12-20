@@ -192,6 +192,33 @@ def test_a_ticket_without_an_entry_computes_nothing(scene):
     assert s.desk.preorder.asked == [] and _lines(s.desk) == []
 
 
+def test_s5_4_a_version_with_book_rows_reviews_the_kept_book_and_wants_it(scene, monkeypatch):
+    """AD-96: the route gives the review the desk's kept reads (no read at the request) and, the order's book facts
+    applying, wants the coin; a version without them wants nothing."""
+    from openinterests.preorder import book as bk
+    from tests.test_preorder_book import ASKS, BIDS, answer, with_rows
+    s = scene
+    _keep_ticket(s.desk, B, "COINA", 7, dict(s.order, target="668"))
+    s.desk.preorder = Maps(dict(world(), coin="COINA"))
+    posted = []
+    books = bk.Books(s.desk.service._momentum, post=lambda body: posted.append(body) or {})
+    books.start = lambda: books
+    books.note("COINA", answer(s.t - 2_000, BIDS, ASKS), s.t)
+    s.desk.books = books
+    _review(s, {"coin": "COINA", "base": 7, "why": "change"})
+    assert books.wanted(s.t) == {}                          # the packaged version: no book row, nothing wanted
+    rows = with_rows()
+    monkeypatch.setattr(cm, "load", lambda *a, **k: rows)
+    _keep_ticket(s.desk, B, "COINA", 8, dict(s.order, target="668", stop="649"))
+    status, _got = _review(s, {"coin": "COINA", "base": 8, "why": "change"})
+    assert status == 200 and posted == []
+    line = _lines(s.desk)[-1]
+    assert line["base"] == 8
+    assert line["horizon"]["value"] == "intraday" and line["inputs"]["Book"]["state"] == "read"
+    assert {f["id"] for f in line["facts"] if f["read"] and f["applicable"]} >= {"I5", "D5", "T3"}
+    assert set(books.wanted(s.t)) == {"COINA"}
+
+
 @pytest.mark.parametrize("body", [{"coin": "COINA", "base": "7"}, {"coin": "COINA", "base": True},
                                   {"coin": "COINA", "base": 7, "why": "press"}, {"base": 7}])
 def test_a_malformed_request_is_refused_and_writes_nothing(scene, body):

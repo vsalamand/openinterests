@@ -1,0 +1,272 @@
+"""THE BOOK AS THE TICKET READS IT (epic-pre-order-review, technical design 2.5.0, S5.4: AD-96 to AD-98; source 6,
+PO-REQ-32 to PO-REQ-34, PO-REQ-57). No unit and no socket: the decisions service keeps, in memory, every `l2Book`
+answer its ticket's quote already reads (`Books.note`), and a review whose version holds a book fact says how far the
+book must reach (`Books.want`); while it is wanted, the thread « preorder-book » reads the coin's book again when its
+newest read that reaches is 5 seconds old or more, at the finest aggregation that reaches (AD-97), each read spent first
+on the background's pacer « preorder » (within the background's one ceiling, deferred never refused), through the order
+network's raw reader the desk gives (never the pages' share, never the display cache). A read deferred past its turn,
+or failed, is skipped: the book ages and its facts become « not read ».
+
+`Books.of` gives the review the reads of the last minute, newest first, with no read and no wait (AD-33). The facts
+(`preorder.facts`: I5, D5, T3) judge them at the review's instant, by the pure functions here: a level's aggregation
+step, how deep a read reaches, the mid."""
+from __future__ import annotations
+
+import logging
+import math
+import threading
+import time
+from decimal import Decimal as D
+
+log = logging.getLogger(__name__)
+
+#: THE BACKGROUND READER THE REFRESH SPENDS AS (`market.candles.BACKGROUND`): the map worker's own
+WHO = "preorder"
+#: AN `l2Book`'S WEIGHT (`orders.budget.LIGHT`: 2; named here, the package loads nothing of the orders, a test holds it)
+WEIGHT = 2
+#: THE LEVELS HYPERLIQUID ANSWERS A SIDE: a side of fewer is the whole side
+LEVELS = 20
+#: THE BOOK'S BOUND (PO-REQ-32): read again at 5 s; « not read » at 10 s or more (AD-96)
+BOUND_MS, STALE_MS = 5_000, 10_000
+#: THE READS KEPT PER COIN (T3 asks one 25 to 35 s older than the newest)
+KEEP_MS = 60_000
+#: A WANT LAPSES 75 S AFTER THE LAST REVIEW THAT ASKED IT (relecteur, 2026-12-20: a Limit ticket asks every 60 s, a
+#: Market one every 10 s)
+WANT_MS = 75_000
+#: T3'S OLDER READ: 25 to 35 s before the newest, at the same aggregation (AD-98)
+OLDER_MS = (25_000, 35_000)
+#: THE AGGREGATIONS, finest first (`nSigFigs`; None: full precision)
+SIG_FIGS = (None, 5, 4, 3, 2)
+#: THE MOST A READ'S SPEND WAITS FOR ITS TURN: past it, skipped (`candles.Deferred`)
+TURN_S = 5.0
+
+
+def _dec(x) -> "D | None":
+    try:
+        d = D(str(x))
+    except Exception:                                   # noqa: BLE001 — a malformed figure is no level
+        return None
+    return d if d.is_finite() else None
+
+
+def parse(answer, read_ms: int, nsig: "int | None") -> "dict | None":
+    """One `l2Book` answer as kept: `{t_ms, nsig, bids, asks}`, each side `[(price, size)]` in Decimals, best first;
+    `t_ms` Hyperliquid's `time` (the read's start when absent). None when it is not a book."""
+    if not isinstance(answer, dict) or not isinstance(answer.get("levels"), (list, tuple)) or len(answer["levels"]) != 2:
+        return None
+    sides = []
+    for raw in answer["levels"]:
+        side = []
+        for lv in raw or ():
+            px, sz = (_dec(lv.get("px")), _dec(lv.get("sz"))) if isinstance(lv, dict) else (None, None)
+            if px is None or sz is None or px <= 0 or sz < 0:
+                return None
+            side.append((px, sz))
+        sides.append(tuple(side))
+    t = answer.get("time")
+    t_ms = int(t) if isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t) else int(read_ms)
+    return {"t_ms": t_ms, "nsig": nsig, "bids": sides[0], "asks": sides[1]}
+
+
+def step(nsig: "int | None", price) -> D:
+    """THE AGGREGATION'S STEP AT `price` (AD-97): `10^(floor(log10 price) − n + 1)`; 0 at full precision."""
+    if nsig is None:
+        return D(0)
+    p = D(str(price))
+    return D(10) ** (p.adjusted() - int(nsig) + 1)
+
+
+def mid(read: dict) -> "D | None":
+    """`(best bid + best ask) / 2`; None when a side is empty."""
+    if not read["bids"] or not read["asks"]:
+        return None
+    return (read["bids"][0][0] + read["asks"][0][0]) / 2
+
+
+def read_step(read: dict) -> D:
+    """The step of `read`'s aggregation at its mid (or its best level)."""
+    at = mid(read) or (read["bids"] or read["asks"] or ((D(1), D(0)),))[0][0]
+    return step(read["nsig"], at)
+
+
+def reaches(read: dict, price) -> bool:
+    """Whether `read` holds the book as far as `price`: under the mid on the bids, above it on the asks; a side of
+    fewer than 20 levels is whole, else as far as its deepest level and half a step beyond (AD-97)."""
+    m = mid(read)
+    if m is None:
+        return False
+    p, half = D(str(price)), read_step(read) / 2
+    side = read["bids"] if p <= m else read["asks"]
+    if len(side) < LEVELS:
+        return True
+    deepest = side[-1][0]
+    return p >= deepest - half if p <= m else p <= deepest + half
+
+
+def within(read: dict, side: str, low, high) -> list:
+    """The levels of `side` (« bids », « asks ») whose price lies in `[low, high]`, widened by half the aggregation's
+    step each side (AD-97)."""
+    half = read_step(read) / 2
+    lo, hi = D(str(low)) - half, D(str(high)) + half
+    return [(px, sz) for px, sz in read[side] if lo <= px <= hi]
+
+
+def nsig_for(m, distance) -> "int | None":
+    """THE COARSEST NEEDED (AD-97): the largest of 5, 4, 3, 2 whose 20 levels reach `distance` from the mid `m`, by the
+    step's estimate; 2 when none does."""
+    for n in SIG_FIGS[1:]:
+        if LEVELS * step(n, m) >= D(str(distance)):
+            return n
+    return SIG_FIGS[-1]
+
+
+class Books:
+    """ONE DECISIONS SERVICE'S BOOKS, in memory (AD-96). `post`: the order network's raw info reader (`body → answer`),
+    resolved at each read; `root`: the data folder whose pacer the refresh spends on."""
+
+    def __init__(self, root, *, post, clock=time.time, sleep=time.sleep, pacer=None):
+        self.root, self.post, self.clock, self.sleep = root, post, clock, sleep
+        self._pacer = pacer
+        self._lock = threading.Lock()
+        self._reads: dict = {}          # coin: [read], oldest first
+        self._wants: dict = {}          # coin: {low, high, until_ms}
+        self._tried: dict = {}          # coin: the last read's start, ms
+        self._missed: dict = {}         # coin: the aggregation whose last read did not reach (absent: it reached)
+        self._thread = None
+        self._stop = threading.Event()
+        self.status = {"read": 0, "skipped": 0, "failed": 0, "last_error": None}
+
+    def _now_ms(self) -> int:
+        return int(self.clock() * 1000)
+
+    # -- what the review and the quote say ---------------------------------------------------------------------------
+
+    def note(self, coin: str, answer, read_ms: int, nsig: "int | None" = None) -> None:
+        """An `l2Book` answer read for `coin` (the quote's, or the refresh's), kept a minute; the same read once."""
+        got = parse(answer, read_ms, nsig)
+        if got is None:
+            return
+        with self._lock:
+            kept = [r for r in self._reads.get(coin, ()) if r["t_ms"] > read_ms - KEEP_MS
+                    and (r["t_ms"], r["nsig"]) != (got["t_ms"], got["nsig"])]
+            kept.append(got)
+            kept.sort(key=lambda r: r["t_ms"])
+            self._reads[coin] = kept
+
+    def want(self, coin: str, needs: dict, now_ms: int) -> None:
+        """A review's needs (`facts.book_needs`: `{low, high}`, the farthest prices its book facts read): wanted until
+        75 s after this request; the thread started at the first want."""
+        low, high = _dec(needs.get("low")), _dec(needs.get("high"))
+        if low is None or high is None:
+            return
+        with self._lock:
+            self._wants[coin] = {"low": min(low, high), "high": max(low, high), "until_ms": int(now_ms) + WANT_MS}
+        self.start()
+
+    def of(self, coin: str, now_ms: int) -> dict:
+        """THE COIN'S BOOK FOR A REVIEW AT `now_ms` (AD-96): `{reads: [...]}`, the reads of the last minute newest first;
+        no read, no wait."""
+        with self._lock:
+            reads = [r for r in self._reads.get(coin, ()) if r["t_ms"] > now_ms - KEEP_MS]
+        return {"reads": list(reversed(reads))}
+
+    def wanted(self, now_ms: int) -> dict:
+        """The coins wanted at `now_ms`; the lapsed dropped."""
+        with self._lock:
+            for c in [c for c, w in self._wants.items() if w["until_ms"] <= now_ms]:
+                del self._wants[c]
+            return {c: dict(w) for c, w in self._wants.items()}
+
+    # -- the refresh (AD-96, AD-97) ----------------------------------------------------------------------------------
+
+    def due(self, coin: str, want: dict, now_ms: int) -> "tuple[bool, int | None]":
+        """`(due, nsig)`: whether the coin's book is read again now, and at which aggregation. Not due when a read that
+        reaches the needs is under 5 s old, or the last read started under 5 s ago (one read per coin per 5 s)."""
+        with self._lock:
+            reads = list(self._reads.get(coin, ()))
+            tried = self._tried.get(coin)
+            missed = self._missed.get(coin, False)
+        if tried is not None and now_ms - tried < BOUND_MS:
+            return False, None
+        ends = (want["low"], want["high"])
+        reach = [r for r in reads if all(reaches(r, p) for p in ends)]
+        if any(now_ms - r["t_ms"] < BOUND_MS for r in reach):
+            return False, None
+        if reach:
+            #: THE FINEST AGGREGATION THAT REACHED, kept
+            return True, min(reach, key=lambda r: SIG_FIGS.index(r["nsig"]))["nsig"]
+        known = next((mid(r) for r in reversed(reads) if mid(r) is not None), None)
+        if known is None:
+            return True, None
+        n = nsig_for(known, max(known - want["low"], want["high"] - known, D(0)))
+        if missed is not False and missed is not None and n >= missed:
+            #: THE ESTIMATE ALREADY READ SHORT: one coarser
+            n = max(SIG_FIGS[-1], missed - 1)
+        return True, n
+
+    def _spend(self) -> bool:
+        from openinterests.market import candles as cd
+        if self._pacer is None:
+            self._pacer = cd.pacer_for(self.root, WHO, clock=self.clock, sleep=self.sleep, within=TURN_S)
+        try:
+            self._pacer.spend(WEIGHT)
+        except cd.Deferred:
+            return False
+        return True
+
+    def read(self, coin: str, nsig: "int | None", now_ms: int) -> bool:
+        """One read of `coin`'s book at `nsig`, spent first on the pacer; skipped when deferred past its turn or
+        failed (said in `status`)."""
+        with self._lock:
+            self._tried[coin] = now_ms
+        if not self._spend():
+            self.status["skipped"] += 1
+            return False
+        body = {"type": "l2Book", "coin": coin}
+        if nsig is not None:
+            body["nSigFigs"] = nsig
+        try:
+            answer = self.post(body)
+        except Exception as exc:                        # noqa: BLE001 — a read that fails ages the book, nothing more
+            self.status["failed"] += 1
+            self.status["last_error"] = f"{coin}: {type(exc).__name__}: {exc}"[:200]
+            return False
+        self.status["read"] += 1
+        self.note(coin, answer, self._now_ms(), nsig)
+        got = parse(answer, now_ms, nsig)
+        with self._lock:
+            want = self._wants.get(coin)
+            if got is not None and want is not None:
+                if all(reaches(got, p) for p in (want["low"], want["high"])):
+                    self._missed.pop(coin, None)
+                else:
+                    self._missed[coin] = nsig
+        return True
+
+    def run_once(self, now_ms: "int | None" = None) -> int:
+        """Every wanted coin read again when due; the count read."""
+        now_ms = self._now_ms() if now_ms is None else now_ms
+        n = 0
+        for coin, want in self.wanted(now_ms).items():
+            go, nsig = self.due(coin, want, now_ms)
+            if go and self.read(coin, nsig, now_ms):
+                n += 1
+        return n
+
+    def start(self) -> "Books":
+        with self._lock:
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._loop, name="preorder-book", daemon=True)
+                self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.run_once()
+            except Exception:                           # noqa: BLE001 — the thread never dies of one turn
+                log.exception("book refresh")
+            self._stop.wait(1.0)

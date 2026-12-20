@@ -171,6 +171,8 @@ REVIEW_PATH = "/api/asset/review"
 REVIEW_WHY = ("change", "held", "ready")
 #: THE REVIEW'S OWN LEAF LOCK, the press's never (its worker's start, each account's lock of its record)
 _PREORDER_START = threading.Lock()
+#: THE BOOKS' BUILD (S5.4, `Desk._books`): a leaf lock held only while the object is built, nothing called under it
+_BOOKS_START = threading.Lock()
 #: ITS « PREPARE » REFUSED: a position or an order on the asset (A3, B5)
 OPEN_ON_ASSET = "A position or an order is open on this market"
 
@@ -648,6 +650,9 @@ class Desk:
     #: THE PRE-ORDER REVIEW'S MAP WORKER (epic-pre-order-review, AD-31, AD-49), one thread of this service, started at
     #: the first review (`_preorder_worker`): no map is wanted before one
     preorder = None
+    #: THE BOOKS THE TICKET'S QUOTE READ, kept a minute, and their refresh while a review wants them (S5.4, AD-96):
+    #: built at the first note or review (`_books`), its thread at the first want
+    books = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -1504,7 +1509,7 @@ class Desk:
             if fiche.get("tif"):
                 return Decimal(str(fiche["limit_px"]))
             short = sizing.is_short(recs.as_plan(rec))
-            levels = self.service._read_testnet({"type": "l2Book", "coin": coin})["levels"]
+            levels = self._noting(coin, self.service._read_testnet)({"type": "l2Book", "coin": coin})["levels"]
             book = Decimal(str(levels[0][0]["px"] if short else levels[1][0]["px"]))
             return self._limit_of(book, szd, fiche["limit_px"], short)
         except Wanted:
@@ -1735,7 +1740,7 @@ class Desk:
         BOOK READ LAST (Codex adversarial re-pass on 69f34794: read beside a slow balance, an entry was approved on a
         book read before the market crossed its stop)."""
         if not self._signed():
-            return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=None)
+            return self.service.quote_inputs(coin, plan, self._noting(coin, self.service._read_testnet), free=None)
         universe = self.trading.universe(coin)
         free = self.trading.free(self._account(), coin)       # on its dex (lot H3)
 
@@ -1743,7 +1748,36 @@ class Desk:
             if body == {"type": "metaAndAssetCtxs"}:
                 return {"universe": universe}, None
             return self.service._read_testnet(body)
-        return self.service.quote_inputs(coin, plan, read, free=free)
+        return self.service.quote_inputs(coin, plan, self._noting(coin, read), free=free)
+
+    def _books(self):
+        """THE DESK'S BOOKS (S5.4, AD-96), built once: the refresh reads through the order network's raw reader — the
+        service's `_reader` unwrapped of `budget.reader` (its `__wrapped__`), resolved at each read — so the pages'
+        share never pays for it; it spends on the background's pacer instead (`preorder.book`)."""
+        if self.books is None:
+            from openinterests.preorder import book
+            service = self.service
+
+            def raw(body):
+                reader = service._reader
+                return getattr(reader, "__wrapped__", reader)(body)
+            with _BOOKS_START:
+                if self.books is None:
+                    self.books = book.Books(service._momentum, post=raw)
+        return self.books
+
+    def _noting(self, coin, read):
+        """`read`, each `l2Book` answer of `coin` it gives kept in the desk's books (S5.4: the review's book is the
+        quote's own read, AD-96); the answer given back as read, a note that fails never felt by the quote."""
+        def noted(body):
+            got = read(body)
+            if isinstance(body, dict) and body.get("type") == "l2Book" and body.get("coin") == coin:
+                try:
+                    self._books().note(coin, got, int(self.clock() * 1000), body.get("nSigFigs"))
+                except Exception:                           # noqa: BLE001 — the quote never pays for its note
+                    log.exception("book not noted: %s", coin)
+            return got
+        return noted
 
     def _signed_asset(self, coin) -> dict:
         """A BETA ACCOUNT'S ASSET: its position as Hyperliquid holds it, read now; else its preparation as today's, its
@@ -3223,11 +3257,16 @@ class Desk:
             #: THE PERSON'S CATALOGUE (S3, AD-78): the version the night wrote for the account's person, its ranks,
             #: colours and thresholds; none yet, the packaged one
             from openinterests.coach import person
+            #: THE BOOK AS KEPT AT THIS INSTANT (S5.4, AD-96): the quote's reads and the refresh's, no read here
+            books = self._books()
             got = rv.run(order, now_ms, maps=self._preorder_worker(), account=acc,
                          catalogue=cm.load(person_dir=person.folder(root, net, account)),
-                         said=record.said_today(lines, coin, journal, now_ms))
+                         said=record.said_today(lines, coin, journal, now_ms), live={"book": books.of(coin, now_ms)})
             if got["pending"]:
                 return 200, {"base": base, "pending": True}
+            if got.get("book_needs") is not None:
+                #: WANTED WHILE THE TICKET ASKS ITS REVIEW (75 s after the last request): the refresh reads it again
+                books.want(coin, got["book_needs"], now_ms)
             last = record.last_drawn(lines, coin)
             same = last is not None and last.get("hash") == got["hash"]
             if why == "held" and same:

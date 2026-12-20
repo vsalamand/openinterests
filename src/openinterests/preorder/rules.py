@@ -81,3 +81,12 @@ G7_HOURS = 72
 #: G9 INTRADAY: THE US CASH OPEN WITHIN THIS MANY MINUTES, the stop under this many ATR 14 1h of the US-session hours
 G9_MINUTES = 60
 G9_ATR_1H_US = Decimal("1")
+#: THE BOOK'S (S5.4, AD-97, AD-98; Mary, round 28), intraday only. I5: THE SIZE RESTING WITHIN THIS MANY ATR 14 1H BEYOND
+#: THE STOP, below the order's own size at its stop
+I5_ZONE_ATR_1H = Decimal("0.25")
+#: D5: WITHIN THIS MANY ATR 14 1H OF THE MID, the size against the order this many times the size with it or more
+D5_ZONE_ATR_1H = Decimal("0.5")
+D5_TIMES = Decimal("2")
+#: T3: A LEVEL BETWEEN THE ENTRY AND THE TARGET HOLDING THIS MANY TIMES THE MEDIAN SIZE OF ITS SIDE'S LEVELS READ, on
+#: two reads 25 to 35 seconds apart at the same aggregation (phantom walls filtered)
+T3_TIMES = Decimal("5")
