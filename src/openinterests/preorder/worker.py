@@ -113,6 +113,8 @@ class Reads:
         #: S2'S READS, KEPT FOR EVERY COIN (design 2.1.0): the facts pass's document while its files do not change; the
         #: captures of a close and those a window before it; each hour's premiums over the 7 days
         self._facts: tuple = (None, {})
+        #: S5'S D11 (AD-95): the facts pass's hours file's stamp and its hours by coin
+        self._hours: tuple = (None, {})
         self._captures: tuple = (None, {})
         self._premiums: dict = {}
         self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep)
@@ -181,6 +183,20 @@ class Reads:
         if not row or at is None:
             return "no row of the facts pass for the coin"
         return {"row": row, "t_ms": int(at)}
+
+    def flow_hours(self, coin: str) -> "dict | str":
+        """D11'S KEPT HOURS OF THE COIN (design 2.5.0, AD-95): the facts pass's `markets-facts-hours.json`, `{t_ms,
+        delta}`, parsed again only when the file changed (`_hours`, replaced whole). Files only."""
+        from openinterests.market import markets_facts
+        try:
+            st = (self.root / markets_facts.HOURS_FILE).stat()
+        except OSError:
+            return "the facts pass's hours not kept"
+        stamp, kept = self._hours
+        if stamp != (st.st_mtime_ns, st.st_size):
+            kept = markets_facts.load_hours(self.root)
+            self._hours = ((st.st_mtime_ns, st.st_size), kept)
+        return kept.get(coin) or "no hours of the facts pass for the coin"
 
     def _captures_of(self, close_ms: int) -> dict:
         """The capture nearest the close and those a window before it, decoded once per close for every coin."""
@@ -387,7 +403,8 @@ class Worker:
                 "funding": self.reads.funding(coin, close_ms),
                 "btc": None if coin == "BTC" else self._btc_series(close_ms, now_ms),
                 "sessions": self.reads.sessions(coin, now_ms),
-                "flow": self.reads.flow(coin), "oi": self.reads.oi(coin, close_ms),
+                "flow": self.reads.flow(coin), "flow_hours": self.reads.flow_hours(coin),
+                "oi": self.reads.oi(coin, close_ms),
                 "premium": self.reads.premium(coin, close_ms), **self.reads.listing(coin, now_ms)}
 
     def build(self, coin: str, close_ms: int) -> dict:
