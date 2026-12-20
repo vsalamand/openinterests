@@ -83,8 +83,9 @@ INFO_WEIGHT = 20
 
 
 #: THE PREDICTED FUNDING (epic-pre-order-review, technical design 2.5.0, AD-94; PRD 4.5 « Sources », 4): one
-#: `predictedFundings` read after each capture is written, in the background's room left until the next capture (the
-#: funding's own filler, `kept_series.spender`), Hyperliquid's own venue's hourly rate of each first-dex market, kept
+#: `predictedFundings` read after each capture is written, in the background's room until the next capture (the
+#: funding filler's deadline, `kept_series.spender`; 20 more on the background), Hyperliquid's own venue's hourly rate
+#: of each first-dex market, kept
 #: two hours in its own file. Not the context's `funding`: that one is the instant's, this one the hour's so far (read
 #: together on 2026-12-20, three times four seconds apart: 38 of 235 markets differ, the predicted rate unchanged
 #: from one read to the next, the context's moving)

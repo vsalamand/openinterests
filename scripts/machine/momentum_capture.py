@@ -83,8 +83,10 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
         print(f"funding not kept: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 0
     #: THE PREDICTED FUNDING (epic-pre-order-review, design 2.5.0, AD-94): the first read of the funding's room, the
-    #: capture written and its marker gone (never a capture's read, never its line lost): it takes 20 of what the
-    #: funding's filler would spend until the next capture, nothing more of the background's; never fails either
+    #: capture written and its marker gone (never a capture's read, never its line lost). 20 MORE ON THE BACKGROUND
+    #: every 5 minutes (4 a minute), under its hard ceiling and the next capture's start; before the filler's reads,
+    #: which then may wait a pass. Testnet with the signed page open: the capture ends past this room's deadline, the
+    #: rate not read then (the rate now decides). Never fails the unit either
     try:
         if spend(cap.INFO_WEIGHT):
             rates = cap.predicted_rates(post)
