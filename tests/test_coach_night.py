@@ -152,6 +152,15 @@ def test_an_entry_gone_from_the_journal_but_kept_by_the_record_is_sent_and_count
             {"last": {"status": "complete"}, "trades": [],
              "joined": {"c1": {"coin": "BTC", "at": T + 60_000, "long": True, "gtc": gtc, "item": None,
                                "looked_ms": T}}}))
+    #: AN ENTRY KEPT BEFORE ITS KIND WAS (no `gtc`, second delta review): its session never written, not abandoned
+    def old(root_, net, address, **kw):
+        (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(json.dumps(
+            {"last": {"status": "complete"}, "trades": [],
+             "joined": {"c1": {"coin": "BTC", "at": T + 60_000, "long": True, "item": None, "looked_ms": T}}}))
+    night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", insights_run=old,
+              readers_of=_readers, log=None)
+    assert not [x for x in outcomes.review_lines(root / NET / "accounts" / A, T - DAY, MONDAY)
+                if x["kind"] == record.OUTCOME]
     #: A LIMIT SENT AS DRAWN, ITS ENTRY ONLY IN THE RECORD (delta review of c4333f3a): sent, its kind kept
     gtc = True
     limit = _drawn(T)
