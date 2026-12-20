@@ -200,12 +200,15 @@ def test_a_person_s_version_only_moves_weights_a_damaged_one_serves_the_packaged
     assert cat.row("I1", "swing")["left"] == cm.load().row("I1", "swing")["left"] and cat.row("D7", "swing")
     assert cat.row("I2", "swing")["colour"] == "red" and cat.doc["thresholds"] == {}
     current = tmp_path / "catalogue" / "current.json"
+    #: A DAMAGED FILE ON THE SERVED VERSION (its overlay fails) and one on an older base (not served): the packaged one
+    p = cm.PACKAGED
     for damaged in ("", "{", "[]", json.dumps({"version": 3}), json.dumps({"version": "v0003.0009", "base": "v0003",
-                                                                            "rows": 7, "ranks": "x"})):
+                                                                            "rows": 7, "ranks": "x"}),
+                    json.dumps({"version": f"{p}.0009", "base": p, "rows": 7, "ranks": "x"})):
         current.write_text(damaged)
         os.utime(current, ns=(len(damaged) + 10, len(damaged) + 10))
         got = cm.load(person_dir=tmp_path)
-        assert got.version in (cm.PACKAGED, "v0003.0009") and got.row("I1", "swing") is not None
+        assert got.version == p and got.row("I1", "swing") is not None
     assert cm.load("v0002.0042", person_dir=tmp_path).version == "v0002"         # a record's version gone: its base
 
 

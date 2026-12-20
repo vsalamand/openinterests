@@ -111,7 +111,8 @@ def run(coins, days: int, now_ms: int, version: "str | None" = None) -> dict:
             "flow": fr.flows(coin, close), "oi": fr.open_interest(coin, close), "premium": fr.premium(coin, close),
             "flow_hours": fr.flow_hours(coin, close),
             **fr.listing(coin, cats)})
-    lines = tp.review_events(events, map_of, cat, now_ms)
+    #: D2 AND G4'S PREDICTED PART at the event's close, the hour's paid rate in its place (AD-101)
+    lines = tp.review_events(events, map_of, cat, now_ms, live_of=fr.live_predicted)
     doc = ag.shares(events, lines, first, end + H, cat)
     doc.update(catalogue=cat.version, coins=list(coins), days=days,
                skipped=dict(Counter((x["skipped"] or "").split(":")[0] for x in lines if x["skipped"])),

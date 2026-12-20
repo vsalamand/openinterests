@@ -44,6 +44,19 @@ def test_at41_a_person_s_moved_threshold_is_read_over_the_packaged_one_which_bou
     #: A PERSON'S FILE NEVER MOVES A PACKAGED VALUE IT HAS NO RIGHT TO (`thresholds_packaged` read from the base only)
     forged = cm._overlay(V4.doc, {"version": "v0004.0001", "thresholds_packaged": {"I7_VOLATILITY_X@swing": "9"}})
     assert cm.Catalogue(forged).threshold("I7_VOLATILITY_X", "swing", rules.WIDE) == D("2.0")
+    #: THE STEPS BOUNDED AROUND THE VERSION'S VALUE (`threshold_step`'s `packaged`): at 1.45, a step to 1.70 that his
+    #: trades favour is 5 steps of 0.25 from 0.45, refused; around the rule's 1 it would be kept
+    from openinterests.coach import versions as V
+    now_ms, day = 1_800_000_000_000, 86_400_000
+    vals = [D(x) for x in ("1.5", "1.6", "1.8", "1.9", "2.0")]
+    pts = [{"value": vals[i % 5], "r": D(-1) if vals[i % 5] < D("1.65") else D("0.5"),
+            "closed_ms": now_ms - 9 * 7 * day if i // 5 % 2 else now_ms, "account": "A"} for i in range(100)]
+    packaged = person.packaged_threshold("I1_ATR_1H", "swing", rules.I1_ATR_1H)
+
+    def step(around):
+        return V.threshold_step("I1_ATR_1H", "swing", pts, now=D("1.45"), packaged=around, now_ms=now_ms,
+                                moved_ms=None)
+    assert step(packaged) is None and step(rules.I1_ATR_1H)["after"] == "1.70"
 
 
 def test_at41_i1_swing_fires_under_0_45_of_an_hour_s_move_from_v0004():

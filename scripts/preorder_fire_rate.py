@@ -98,6 +98,23 @@ def funding(coin: str, close_ms: int) -> dict:
                      if int(x["time"]) > close_ms - 25 * H}}
 
 
+def live_predicted(coin: str, at_ms: int) -> dict:
+    """WHAT D2 AND G4 READ AS THE PREDICTED RATE, REPLAYED (design 2.7.0, AD-101; `FIRE-RATES-S5.md`): no history of the
+    predicted rate is kept, so the rate Hyperliquid paid for the hour under way at `at_ms` stands in its place, read
+    fresh (`live`'s `predicted`, age 0); an hour not paid yet (or a builder's market, which the facts never read) gives
+    nothing, read as « not read »."""
+    if ":" in coin:
+        return {}
+    start = at_ms // H * H
+    if start + H + 10 * 60_000 > time.time() * 1000:
+        return {}                                       # not paid yet: never cached empty
+    got = _cached(f"{coin}-funding-hour-{start}.json",
+                  lambda: _post({"type": "fundingHistory", "coin": coin, "startTime": start + 1,
+                                 "endTime": start + H + 10 * 60_000}))
+    rate = next((x["fundingRate"] for x in got or () if int(x["time"]) // H * H == start + H), None)
+    return {} if rate is None else {"predicted": {"rate": rate, "t_ms": start + H, "age_ms": 0}}
+
+
 def premium(coin: str, close_ms: int) -> "dict | str":
     """THE PREMIUM'S PROXY (design 2.1.0 §9, limits): the capture keeps 7 days, so the replay reads `fundingHistory`'s
     hourly `premium` — its average over the hour, not the mark over the oracle at one instant — at the newest hour paid
@@ -325,7 +342,9 @@ def run(kept: Path, address: str, version: "str | None" = None) -> dict:
                           positions=position_at(fills, coin, e["at"], o["entry"]),
                           record={"trades": [], "profiles": {}}, limits={}, fills_read_ms=e["at"])
         h = hz.read(o.get("target"), o["entry"], (m.get("atr") or {}).get("1d"), None)
-        facts = fx.evaluate(o, m, acc, h, cat)
+        #: D2 AND G4'S PREDICTED PART (v0004 reads it): the hour's paid rate in its place (AD-101)
+        live = live_predicted(coin, e["at"]) if cat.reads("predicted_funding") else None
+        facts = fx.evaluate(o, m, acc, h, cat, live=live)
         #: THE FLAG ROWS ALREADY SHOWN TODAY ON THIS MARKET (PO-REQ-111), as S1.4's record will keep them
         today = said.setdefault((coin, e["at"] // DAY), [])
         sel = select(facts, cat, side=o["side"], said=today)
