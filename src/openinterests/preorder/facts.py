@@ -1262,11 +1262,11 @@ BOOK_FACTS = ("I5", "D5", "T3")
 
 def _book_reads(ctx: Ctx) -> list:
     """The kept reads younger than `book.STALE_MS` at the order's instant, newest first; none without an instant, and
-    never one dated after it (the clock stepped back: not read, never fresh)."""
+    never one dated more than `book.CLOCK_SLACK_MS` after it (the clock stepped back: not read, never fresh)."""
     if ctx.at_ms is None:
         return []
     return [r for r in (ctx.live.get("book") or {}).get("reads") or ()
-            if 0 <= ctx.at_ms - int(r["t_ms"]) < bk.STALE_MS]
+            if -bk.CLOCK_SLACK_MS <= ctx.at_ms - int(r["t_ms"]) < bk.STALE_MS]
 
 
 def _book(ctx: Ctx, prices_of, step_at_most=None) -> "tuple[dict | None, dict]":
@@ -1306,7 +1306,10 @@ def _usd(levels) -> D:
 
 def i5(ctx: Ctx) -> dict:
     """The size resting within `I5_ZONE_ATR_1H` beyond the stop (the bids under a long's, the asks over a short's), in
-    dollars at each level's price, below the order's own size at its stop: the stop fills worse (AD-97)."""
+    dollars at each level's price, below the order's own size at its stop: the stop fills worse (AD-97). Judged on the
+    newest fresh read whose step is at most half the zone, the zone widened by half a step (`bound: zone`); else, the
+    aggregations being powers of ten, on the newest that reaches, every level a whole step around the zone counted, an
+    upper bound of the depth (`bound: upper`): I5 then fires only when even that bound is below the order."""
     fid = "I5"
     if ctx.stop is None:
         return _na(ctx, fid, "no stop")
@@ -1319,13 +1322,18 @@ def i5(ctx: Ctx) -> dict:
     zone = rules.I5_ZONE_ATR_1H * ctx.atr["1h"]
     far = ctx.stop - zone if ctx.long else ctx.stop + zone
     read, values = _book(ctx, lambda r: [ctx.stop, far], step_at_most=rules.I5_STEP_OF_ZONE * zone)
+    bound = "zone"
+    if read is None and values.get("book") == "too coarse":
+        read, values = _book(ctx, lambda r: [ctx.stop, far])
+        bound = "upper"
     if read is None:
         return _fact(ctx, fid, row, unread=[BOOK], values=values)
     side = "bids" if ctx.long else "asks"
-    resting = _usd(bk.within(read, side, min(far, ctx.stop), max(far, ctx.stop)))
+    resting = _usd(bk.within(read, side, min(far, ctx.stop), max(far, ctx.stop), whole_step=bound == "upper"))
     order = size * ctx.stop
     return _fact(ctx, fid, row, fired=resting < order, figures={"usd": usd_text(resting), "order": usd_text(order)},
-                 values={**values, "resting_usd": resting, "order_usd": order, "zone_far": far, "side": side},
+                 values={**values, "resting_usd": resting, "order_usd": order, "zone_far": far, "side": side,
+                         "bound": bound},
                  unit="dollars resting beyond the stop")
 
 
