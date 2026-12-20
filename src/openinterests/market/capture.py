@@ -83,16 +83,20 @@ INFO_WEIGHT = 20
 
 
 #: THE PREDICTED FUNDING (epic-pre-order-review, technical design 2.5.0, AD-94; PRD 4.5 « Sources », 4): one
-#: `predictedFundings` read a capture, Hyperliquid's own venue's next hourly rate of each first-dex market
-PREDICTED = "predicted"
+#: `predictedFundings` read after each capture is written, in the background's room left until the next capture (the
+#: funding's own filler, `kept_series.spender`), Hyperliquid's own venue's hourly rate of each first-dex market, kept
+#: two hours in its own file. Not the context's `funding`: that one is the instant's, this one the hour's so far (read
+#: together on 2026-12-20, three times four seconds apart: 38 of 235 markets differ, the predicted rate unchanged
+#: from one read to the next, the context's moving)
 HL_PERP = "HlPerp"
+PREDICTED_FILE = "predicted-funding.json"
+PREDICTED_KEPT_MS = 2 * 3_600_000
 
 
-def predicted_rates(post=post_json, pacer=None) -> dict:
+def predicted_rates(post=post_json) -> dict:
     """`{coin: hourly rate as a string}` of Hyperliquid's venue (« HlPerp ») in `predictedFundings`; a market whose
-    interval is not one hour, or whose rate is not a number, is left out. Raises on a failed or misunderstood read."""
-    if pacer is not None:
-        pacer.spend(INFO_WEIGHT)
+    interval is given and not one hour, or whose rate is not a number, is left out. Raises on a failed or misunderstood
+    read, and on an answer that gives no market (a changed shape is said, never kept as empty)."""
     answer = post({"type": "predictedFundings"})
     if not isinstance(answer, list):
         raise Unavailable("predictedFundings: answer not understood")
@@ -101,11 +105,34 @@ def predicted_rates(post=post_json, pacer=None) -> dict:
         try:
             coin, venues = item
             for name, v in venues or ():
-                if name == HL_PERP and v and int(v.get("fundingIntervalHours") or 0) == 1:
+                if name == HL_PERP and v and int(v.get("fundingIntervalHours") or 1) == 1:
                     out[coin] = str(Decimal(str(v["fundingRate"])))
         except (TypeError, ValueError, KeyError, InvalidOperation):
             continue
+    if not out:
+        raise Unavailable("predictedFundings: no market's hourly rate read")
     return out
+
+
+def keep_predicted(root, t_ms: int, rates: dict) -> None:
+    """THE PREDICTED RATES READ AT `t_ms` kept beside the older ones of the last two hours (`PREDICTED_KEPT_MS`),
+    `{t_ms: {coin: rate}}`, replaced whole on disk (a reader sees the file before or after, never half)."""
+    p = Path(root) / PREDICTED_FILE
+    kept = predicted_kept(root)
+    kept = {t: r for t, r in kept.items() if int(t_ms) - PREDICTED_KEPT_MS < t < int(t_ms)}
+    kept[int(t_ms)] = dict(rates)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps({str(t): r for t, r in sorted(kept.items())}, separators=(",", ":")))
+    os.replace(tmp, p)
+
+
+def predicted_kept(root) -> dict:
+    """`{t_ms: {coin: rate}}` as kept; {} when there is no file or it is not understood."""
+    try:
+        doc = json.loads((Path(root) / PREDICTED_FILE).read_text())
+        return {int(t): r for t, r in doc.items() if isinstance(r, dict)}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
 
 
 def markets(post=post_json, pacer=None) -> list:
@@ -180,8 +207,7 @@ def market_of(contract: str) -> str:
     return contract.split(":", 1)[0] if ":" in contract else FIRST
 
 
-def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None, known=None,
-         predicted: bool = False) -> dict:
+def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None, known=None) -> dict:
     """One capture of EVERY Hyperliquid perpetual market. A market whose
     answer is not understood is named in `unread`, the others are kept; only
     when none reads is the capture `Unavailable`. With `sizes`, each listed
@@ -210,13 +236,6 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None, kn
         prev.update(pv)
     if len(unread) == len(names):
         raise Unavailable(f"{SOURCE}: no market could be read")
-    rates = None
-    if predicted:
-        #: AFTER THE CONTEXTS (AD-94): a failed read leaves the line without `predicted`, never the capture failed
-        try:
-            rates = predicted_rates(post, pacer)
-        except Exception:                               # noqa: BLE001 — not read, the key absent
-            rates = None
     t_ms = int(clock() * 1000)
     out = {"t_ms": t_ms, "source": SOURCE, "ctx": ctx, "invalid": sorted(invalid),
            "markets": names, "unread": unread, "prev_day": prev,
@@ -227,8 +246,6 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None, kn
     if sizes:
         out["sizes"] = size
         out["fees"] = fee
-    if rates is not None:
-        out[PREDICTED] = rates
     return out
 
 

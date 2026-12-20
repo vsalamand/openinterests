@@ -1,81 +1,108 @@
-"""THE PREDICTED FUNDING (epic-pre-order-review, technical design 2.5.0, S5.2: AD-94; AT-34, AT-35). The capture reads
-`predictedFundings` once and keeps Hyperliquid's own venue's hourly rate on its line; the worker gives the newest
-capture's rate as of the review's instant (a typical order's event close), its age judged there; D2 and G4 read it
-only on a version that says so (`reads.predicted_funding`), never making themselves « not read » by it."""
+"""THE PREDICTED FUNDING (epic-pre-order-review, technical design 2.5.0, S5.2: AD-94; AT-34, AT-35). After each
+capture is written, `predictedFundings` is read once in the funding filler's room and Hyperliquid's own venue's hourly
+rate kept two hours in its own file; the worker gives the newest read's rate as of the review's instant (a typical
+order's event close), its age judged there; D2 and G4 read it only on a version that says so
+(`reads.predicted_funding`), never making themselves « not read » by it."""
 from __future__ import annotations
 
 import copy
+import json
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
 
 from openinterests.market import capture as cap
 from openinterests.market import horizon as hz
+from openinterests.market.hl_info import Unavailable
 from openinterests.preorder import catalogue as cm
 from openinterests.preorder import facts as fx
 from openinterests.preorder import worker as wk
-from tests.test_momentum_capture import NOON_MS, answer
+from tests.test_momentum_capture import NOON_MS
 from tests.test_preorder_facts import ticket, world
 
 MIN = 60_000
-PREDICTED = [["BTC", [["BinPerp", {"fundingRate": "0.0001", "nextFundingTime": 1, "fundingIntervalHours": 8}],
-                      ["HlPerp", {"fundingRate": "0.0000125", "nextFundingTime": 1, "fundingIntervalHours": 1}]]],
-             ["ETH", [["HlPerp", {"fundingRate": "0.0004", "nextFundingTime": 1, "fundingIntervalHours": 1}]]],
-             ["JUP", [["HlPerp", {"fundingRate": "abc", "nextFundingTime": 1, "fundingIntervalHours": 1}]]]]
+#: A REAL ANSWER, trimmed (2026-12-20): three venues a market, a missing interval and a null venue on AI
+REAL = json.loads((Path(__file__).parent / "fixtures" / "momentum" / "predicted_fundings.json").read_text())
 
 
-def hyperliquid(predicted=PREDICTED):
-    asked = []
+# -- AT-34: kept after the capture, read as of an instant -----------------------------------------------------------
+
+def test_the_hourly_rate_of_hyperliquid_s_own_venue_is_read_from_the_real_answer():
+    assert cap.predicted_rates(lambda body: REAL) == {"AAVE": "0.0000124992", "BTC": "0.0000125",
+                                                      "ETH": "0.0000125", "AI": "0.0"}
+
+
+@pytest.mark.parametrize("answer", [{"not": "a list"}, [], [["BTC", [["BinPerp", {"fundingRate": "1"}]]]]])
+def test_an_answer_that_gives_no_hourly_rate_is_said_never_kept_empty(answer):
+    with pytest.raises(Unavailable):
+        cap.predicted_rates(lambda body: answer)
+
+
+def test_the_kept_file_holds_two_hours_of_reads(tmp_path):
+    for t in (NOON_MS - 3 * 60 * MIN, NOON_MS - 90 * MIN, NOON_MS):
+        cap.keep_predicted(tmp_path, t, {"BTC": str(t)})
+    assert sorted(cap.predicted_kept(tmp_path)) == [NOON_MS - 90 * MIN, NOON_MS]
+    (tmp_path / cap.PREDICTED_FILE).write_text("not json")
+    assert cap.predicted_kept(tmp_path) == {}
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_capture_unit_keeps_it_after_its_line_and_never_fails_by_it(tmp_path, monkeypatch, fails):
+    from tests.test_momentum_capture import _fake_time, answer, script
+    monkeypatch.setattr(script.series, "FUNDING_CALLS", 0)
 
     def post(body):
-        asked.append(body["type"])
         if body["type"] == "perpDexs":
             return [None]
+        if body["type"] == "perpCategories":
+            return [["BTC", "crypto"]]
         if body["type"] == "predictedFundings":
-            if isinstance(predicted, Exception):
-                raise predicted
-            return predicted
+            #: THE LINE ALREADY WRITTEN when it is asked
+            assert cap.latest(tmp_path, now_ms=NOON_MS + MIN) is not None
+            if fails:
+                raise OSError("down")
+            return REAL
         return answer()
-    return post, asked
+    clock, sleep, _ = _fake_time()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=clock, sleep=sleep) == 0
+    assert cap.latest(tmp_path, now_ms=NOON_MS + MIN)["ctx"]
+    got = cap.predicted_kept(tmp_path)
+    assert got == {} if fails else list(got.values()) == [cap.predicted_rates(lambda body: REAL)]
 
 
-# -- AT-34: kept by the capture, read as of an instant -------------------------------------------------------------
-
-def test_a_capture_keeps_hyperliquid_s_own_hourly_predicted_rate():
-    post, asked = hyperliquid()
-    got = cap.read(post=post, clock=lambda: NOON_MS / 1000, predicted=True)
-    assert got[cap.PREDICTED] == {"BTC": "0.0000125", "ETH": "0.0004"}
-    assert asked.count("predictedFundings") == 1
-
-
-@pytest.mark.parametrize("failure", [OSError("down"), {"not": "a list"}])
-def test_a_failed_predicted_read_leaves_the_key_absent_and_the_capture_written(failure):
-    post, _ = hyperliquid(failure)
-    got = cap.read(post=post, clock=lambda: NOON_MS / 1000, predicted=True)
-    assert cap.PREDICTED not in got and got["ctx"]
-
-
-def test_only_the_momentum_capture_reads_it():
-    post, asked = hyperliquid()
-    assert cap.PREDICTED not in cap.read(post=post, clock=lambda: NOON_MS / 1000)
-    assert "predictedFundings" not in asked
-
-
-def captures(tmp_path, *at_ms, predicted=PREDICTED):
-    for t in at_ms:
-        post, _ = hyperliquid(predicted)
-        cap.append(tmp_path, cap.read(post=post, clock=lambda t=t: t / 1000, predicted=True))
+def kept(tmp_path, **reads):
+    for t, rates in reads.items():
+        cap.keep_predicted(tmp_path, int(t), rates)
     return wk.Reads(tmp_path)
 
 
-def test_the_worker_gives_the_newest_capture_at_or_before_the_instant_and_its_age(tmp_path):
-    reads = captures(tmp_path, NOON_MS, NOON_MS + 5 * MIN)
-    got = reads.predicted("ETH", NOON_MS + 7 * MIN)
-    assert got == {"rate": "0.0004", "t_ms": NOON_MS + 5 * MIN, "age_ms": 2 * MIN}
-    #: A TYPICAL ORDER AT ITS CLOSE reads no capture after it
-    assert reads.predicted("ETH", NOON_MS + 4 * MIN)["t_ms"] == NOON_MS
-    assert reads.predicted("JUP", NOON_MS + 7 * MIN) is None
+def test_the_worker_gives_the_newest_read_at_or_before_the_instant_and_its_age(tmp_path):
+    reads = kept(tmp_path, **{str(NOON_MS): {"ETH": "0.0001"}, str(NOON_MS + 5 * MIN): {"ETH": "0.0004"}})
+    assert reads.predicted("ETH", NOON_MS + 7 * MIN) == {"rate": "0.0004", "t_ms": NOON_MS + 5 * MIN, "age_ms": 2 * MIN}
+    #: A TYPICAL ORDER AT ITS CLOSE reads nothing read after it
+    assert reads.predicted("ETH", NOON_MS + 4 * MIN) == {"rate": "0.0001", "t_ms": NOON_MS, "age_ms": 4 * MIN}
     assert reads.predicted("ETH", NOON_MS - MIN) is None
+    assert reads.predicted("BTC", NOON_MS + 7 * MIN) is None
+    assert wk.Reads(tmp_path / "none").predicted("ETH", NOON_MS) is None
+
+
+def test_a_read_10_minutes_old_is_not_read(tmp_path):
+    reads = kept(tmp_path, **{str(NOON_MS): {"ETH": "0.0004"}})
+    assert reads.predicted("ETH", NOON_MS + 10 * MIN - 1)["age_ms"] == 10 * MIN - 1
+    assert reads.predicted("ETH", NOON_MS + 10 * MIN) is None
+
+
+def test_the_review_reads_no_capture_for_a_version_that_does_not_read_it():
+    from openinterests.preorder import review as rv
+
+    class Maps:
+        def map(self, coin, now_ms):
+            return world()
+
+        def live(self, coin, now_ms):
+            raise AssertionError("v0003 opens no capture for the predicted rate")
+    assert not rv.run(ticket(stop="650"), NOON_MS, maps=Maps(), account=None, catalogue=cm.load())["pending"]
 
 
 # -- AT-35: D2 and G4 -----------------------------------------------------------------------------------------------

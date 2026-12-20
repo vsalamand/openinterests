@@ -46,6 +46,9 @@ DETECT_DAILY_DAYS = 70
 FUNDING_SPAN_MS = 25 * H
 #: THE CAPTURES' WINDOWS BEFORE THE CLOSE the open interest's change is read against (`columns.WINDOW_MS`)
 OI_BEFORE_MS = {"1h": H, "4h": 4 * H, "24h": DAY}
+#: THE PREDICTED FUNDING'S READS LOOKED AT (design 2.5.0, AD-94): those of the last 10 minutes, the facts' own bound
+#: (`facts.PREDICTED_STALE_MS`): an older rate is not read
+PREDICTED_WITHIN_MS = 10 * 60_000
 
 
 def nearest_capture(root, target_ms: int, *, not_after: bool = False) -> "dict | None":
@@ -115,8 +118,8 @@ class Reads:
         self._facts: tuple = (None, {})
         self._captures: tuple = (None, {})
         self._premiums: dict = {}
-        #: S5'S PREDICTED FUNDING (AD-94): the newest capture's time and its `predicted` rates
-        self._predicted: tuple = (None, None)
+        #: S5'S PREDICTED FUNDING (AD-94): the kept file's stamp and its rates by read time
+        self._predicted: tuple = (None, {})
         self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep)
         kw = {} if post is None else {"post": post}
 
@@ -234,28 +237,27 @@ class Reads:
         return {"now": now["ctx"][coin], "t_ms": now["t_ms"], "hours": got}
 
     def predicted(self, coin: str, at_ms: int) -> "dict | None":
-        """THE PREDICTED FUNDING AT `at_ms` (design 2.5.0, AD-94): the newest capture at or before it, `{rate, t_ms,
-        age_ms}`, its age judged at `at_ms` (the review's instant, a typical order's event close); None when no
-        capture of the two days holds a `predicted` rate for the coin. Files only; the capture's line decoded once per
-        new capture."""
+        """THE PREDICTED FUNDING AT `at_ms` (design 2.5.0, AD-94): Hyperliquid's hourly rate for the hour under way,
+        as the newest read at or before `at_ms` kept it (`capture.keep_predicted`, after each capture), within
+        `PREDICTED_WITHIN_MS`: `{rate, t_ms, age_ms}`, its age judged at `at_ms` (the review's instant, a typical
+        order's event close); None when no read of the window holds the coin. No read of its own: the kept file only,
+        parsed once per change (`_predicted`, replaced whole, never changed in place: the web's threads share it)."""
         from openinterests.market import capture as cap
-        newest = None
-        for day_ms in (at_ms - DAY, at_ms):
-            path = Path(self.root) / f"{cap.PREFIX}{cap._day(day_ms)}{cap.SUFFIX}"
-            if not path.exists():
-                continue
-            for t, decode in cap._indexed(path):
-                if t <= at_ms and (newest is None or t > newest[0]):
-                    newest = (t, decode)
-        if newest is None:
+        path = Path(self.root) / cap.PREDICTED_FILE
+        try:
+            st = path.stat()
+        except OSError:
             return None
-        if self._predicted[0] != newest[0]:
-            self._predicted = (newest[0], newest[1]().get(cap.PREDICTED))
-        rates = self._predicted[1]
-        rate = None if rates is None else rates.get(coin)
-        if rate is None:
+        stamp, kept = self._predicted
+        if stamp != (st.st_mtime_ns, st.st_size):
+            kept = cap.predicted_kept(self.root)
+            self._predicted = ((st.st_mtime_ns, st.st_size), kept)
+        times = [t for t in kept if at_ms - PREDICTED_WITHIN_MS < t <= at_ms]
+        if not times:
             return None
-        return {"rate": rate, "t_ms": int(newest[0]), "age_ms": int(at_ms) - int(newest[0])}
+        t = max(times)
+        rate = kept[t].get(coin)
+        return None if rate is None else {"rate": str(rate), "t_ms": int(t), "age_ms": int(at_ms) - int(t)}
 
     def listing(self, coin: str, now_ms: int) -> dict:
         """`{perps_market, spot_market, type}`: Binance lists a perps contract for it (Markets' list,

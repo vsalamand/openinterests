@@ -111,8 +111,9 @@ def review(event: dict, m: dict, catalogue, now_ms: int, live_of=None) -> list:
         if order is None:
             out.append(_line(event, side, now_ms, skipped=got["skipped"], **base))
             continue
+        reads = live_of is not None and catalogue.reads("predicted_funding")
         facts = fx.evaluate(dict(order, coin=event["coin"]), m, None, HORIZON, catalogue, typical=True,
-                            live=None if live_of is None else live_of(event["coin"], int(event["close_ms"])))
+                            live=live_of(event["coin"], int(event["close_ms"])) if reads else None)
         sel = select(facts, catalogue, None, side=side, said=None)
         shown = [{k: r.get(k) for k in ("id", "left", "right", "colour")} for r in sel["rows"]]
         out.append(_line(event, side, now_ms, order=order, facts=facts, shown=shown, dropped=sel["dropped"],

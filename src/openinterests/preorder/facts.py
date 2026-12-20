@@ -925,10 +925,10 @@ PREDICTED_BOUND_MS, PREDICTED_STALE_MS = 5 * 60_000, 10 * 60_000
 
 
 def predicted(ctx: Ctx) -> "tuple[D | None, dict]":
-    """`(rate, values)`: Hyperliquid's predicted hourly rate for the next hour as of the order's instant (`live`), when the
-    version reads it (`reads.predicted_funding`); None, with the reason in `values`, when the version does not read it
-    (no values: v0001 to v0003 unchanged), on a builder's market (`predictedFundings` lists the first dex only), or when
-    no capture holds it within 10 minutes (the rate now decides alone, AD-94)."""
+    """`(rate, values)`: Hyperliquid's predicted hourly rate for the hour under way as of the order's instant (`live`),
+    when the version reads it (`reads.predicted_funding`); None, with the reason in `values`, when the version does not
+    read it (no values: v0001 to v0003 unchanged), on a builder's market (`predictedFundings` lists the first dex
+    only), or when no read holds it within 10 minutes (the rate now decides alone, AD-94)."""
     if not ctx.cat.reads("predicted_funding"):
         return None, {}
     if ":" in ctx.coin:
