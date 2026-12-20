@@ -77,10 +77,26 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
           f"{len(capture['invalid'])} unreadable, -> {path.name}; "
           f"{len(removed)} day file(s) rolled out", flush=True)
     try:
-        ctx = capture["ctx"]
-        coins = sorted(ctx, key=lambda c: -float(ctx[c][cap.DAY_NOTIONAL] or 0))
         spend = series.spender(cd.pacer_for(root, "series", clock=clock, sleep=sleep), clock,
                                started=now_ms / 1000)
+    except Exception as exc:                            # noqa: BLE001
+        print(f"funding not kept: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 0
+    #: THE PREDICTED FUNDING (epic-pre-order-review, design 2.5.0, AD-94): the first read of the funding's room, the
+    #: capture written and its marker gone (never a capture's read, never its line lost). 20 MORE ON THE BACKGROUND
+    #: every 5 minutes (4 a minute), under its hard ceiling and the next capture's start; before the filler's reads,
+    #: which then may wait a pass. Testnet with the signed page open: the capture ends past this room's deadline, the
+    #: rate not read then (the rate now decides). Never fails the unit either
+    try:
+        if spend(cap.INFO_WEIGHT):
+            rates = cap.predicted_rates(post)
+            cap.keep_predicted(root, int(clock() * 1000), rates)
+            print(f"predicted funding: {len(rates)} market(s)", flush=True)
+    except Exception as exc:                            # noqa: BLE001
+        print(f"predicted funding not kept: {type(exc).__name__}: {exc}", file=sys.stderr)
+    try:
+        ctx = capture["ctx"]
+        coins = sorted(ctx, key=lambda c: -float(ctx[c][cap.DAY_NOTIONAL] or 0))
         made = series.fill(root, post=post, spend=spend, now_ms=capture["t_ms"], coins=coins)
         print(f"funding: {made} read(s)", flush=True)
     except Exception as exc:                            # noqa: BLE001
