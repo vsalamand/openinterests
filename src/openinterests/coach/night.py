@@ -198,7 +198,7 @@ def _usd_rows(rows) -> list:
 
 # -- one person ----------------------------------------------------------------------------------------------------------
 
-def person_pass(person_dir, accounts: dict, *, now_ms: int, read, readers_of=None) -> dict:
+def person_pass(person_dir, accounts: dict, *, now_ms: int, read, readers_of=None, spotting_root=None) -> dict:
     """THE PERSON'S PART (`accounts` `{address: account_pass(...)}`): the register's new lines, the effects, the
     candidates, the next version, the week's and the month's files. Returns what it did."""
     from openinterests.coach import candidates as cand, effects as fx, measure, outcomes, replay as rp, versions
@@ -233,14 +233,18 @@ def person_pass(person_dir, accounts: dict, *, now_ms: int, read, readers_of=Non
     if doc is not None:
         versions.write(person_dir, doc)
         said["version"] = doc["version"]
-    said["files"] = files(person_dir, accounts, now_ms=now_ms, proposals=proposals, usd_effects=usd_effects)
+    said["files"] = files(person_dir, accounts, now_ms=now_ms, proposals=proposals, usd_effects=usd_effects,
+                          spotting_root=spotting_root)
     return said
 
 
-def files(person_dir, accounts: dict, *, now_ms: int, proposals=(), usd_effects=None) -> list:
-    """The week's and the month's files of the week and the month before, per account, written again."""
-    from openinterests.coach import outcomes, week
+def files(person_dir, accounts: dict, *, now_ms: int, proposals=(), usd_effects=None, spotting_root=None) -> list:
+    """The week's and the month's files of the week and the month before, per account, written again. With
+    `spotting_root`, the week's file holds spotting's agreement over the week (S4, AD-89): market-level, the same in
+    every person's file, read from spotting's events and typical orders only, never with his trades."""
+    from openinterests.coach import agreement, outcomes, week
     from openinterests.preorder import catalogue as cm
+    from openinterests.spotting import store as spotting_store
     out = []
     usd = {u: {"kept": None if e["kept"] is None else str(D(e["kept"]).quantize(D("0.01")))}
            for u, e in (usd_effects or {}).items()}
@@ -254,6 +258,10 @@ def files(person_dir, accounts: dict, *, now_ms: int, proposals=(), usd_effects=
                             for a, acc in sorted(accounts.items())},
                "learned": week.learned(week.versions_in(person_dir, start, end), usd) if kind == "week" else [],
                "proposals": list(proposals or ())}
+        if kind == "week" and spotting_root is not None:
+            doc["spotting"] = agreement.shares(spotting_store.events_in(spotting_root, start, end),
+                                               spotting_store.typical_in(spotting_root, start, end), start, end,
+                                               cm.load())
         doc["lines"] = week.week_lines(doc) if kind == "week" else week.month_lines(doc, titles)
         out.append(week.write(person_dir, f"{kind}-{name}", doc).name)
     return out
@@ -287,7 +295,7 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
             continue
         try:
             out["persons"][name] = person_pass(Path(root) / net / person.COACH / name, passes, now_ms=now_ms,
-                                               read=read, readers_of=readers_of)
+                                               read=read, readers_of=readers_of, spotting_root=root)
         except Exception as exc:                        # noqa: BLE001 — one person never stops the others
             out["persons"][name] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
     if log is not None:
