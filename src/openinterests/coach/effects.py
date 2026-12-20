@@ -141,13 +141,14 @@ def combine(per_account: dict, k: D = K) -> dict:
         parts = {a: obs[u] for a, obs in per_account.items() if u in obs}
         n = sum((p["n"] for p in parts.values()), D(0))
         diff = sum((p["n"] * p["diff"] for p in parts.values() if p["diff"] is not None), D(0)) / n if n else None
-        #: THE WINS, THE REPLAYS AND THE FIRST CLOSE OVER THE ACCOUNTS THE DIFF READS (both groups), as the diff (AD-105)
-        both = [p for p in parts.values() if p["diff"] is not None]
-        firsts = [p["first_ms"] for p in both if p.get("first_ms") is not None]
+        #: THE WINS, THE REPLAYS AND THE FIRST CLOSE ON THE SAME SAMPLES AS `n1` AND `n0` (every account), so that « Won
+        #: w1/n1 with it, w0/n0 without » reads one sample (AD-105; review of 52cf52e9)
+        firsts = [p["first_ms"] for p in parts.values() if p.get("first_ms") is not None]
         out[u] = {"kept": shrink(n, diff, k), "diff": diff, "n": n,
                   "n1": sum(p["n1"] for p in parts.values()), "n0": sum(p["n0"] for p in parts.values()),
-                  "w1": sum(p.get("w1") or 0 for p in both), "w0": sum(p.get("w0") or 0 for p in both),
-                  "replays1": sum(p.get("replays1") or 0 for p in both), "first_ms": min(firsts) if firsts else None,
+                  "w1": sum(p.get("w1") or 0 for p in parts.values()), "w0": sum(p.get("w0") or 0 for p in parts.values()),
+                  "replays1": sum(p.get("replays1") or 0 for p in parts.values()),
+                  "first_ms": min(firsts) if firsts else None,
                   "accounts": {a: {"n1": p["n1"], "n0": p["n0"], "diff": p["diff"]} for a, p in parts.items()}}
     return out
 

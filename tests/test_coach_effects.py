@@ -262,9 +262,11 @@ def test_each_group_counts_its_wins_its_replays_and_its_first_close_combined_ove
     b = fx.observe(fx.samples([row("1", fired=["T5"], closed_ms=NOW - 20 * DAY), row("-1", ran=["T5"])]))
     lone = fx.observe(fx.samples([row("1", fired=["T5"], closed_ms=NOW - 40 * DAY)]))
     got = fx.combine({"A": {"T5@swing": a}, "B": b, "C": lone})["T5@swing"]
-    assert (got["w1"], got["w0"], got["replays1"], got["first_ms"]) == (3, 1, 2, NOW - 20 * DAY)
+    #: THE WINS ON THE SAME SAMPLES AS THE COUNTS (review of 52cf52e9): C's lone win in n1 and in w1
+    assert (got["n1"], got["w1"], got["n0"], got["w0"], got["replays1"], got["first_ms"]) == (
+        6, 4, 3, 1, 2, NOW - 40 * DAY)
     kept = fx.plain({"T5@swing": got})["T5@swing"]
-    assert (kept["w1"], kept["w0"], kept["replays1"], kept["first_ms"]) == (3, 1, 2, NOW - 20 * DAY)
+    assert (kept["w1"], kept["w0"], kept["replays1"], kept["first_ms"]) == (4, 1, 2, NOW - 40 * DAY)
     assert fx.fires_after(fx.samples(a_rows, a_rep), "T5@swing", NOW - 4 * DAY) == 3
 
 
