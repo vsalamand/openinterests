@@ -3008,6 +3008,9 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .rv-r{flex:none;max-width:60%;text-align:right;color:var(--oi-text)}
 .tb.prep .rv-red .rv-r{color:var(--oi-down)}.tb.prep .rv-amber .rv-r{color:var(--oi-amber)}
 .tb.prep .rv-row[data-id="NOTHING"] .rv-l{display:inline-flex;align-items:center;gap:6px}
+/* S3.6 (mock-ups 98, round 4): G1's and PROFILE's proof opens the Trade journal on its trades, a dotted underline in the
+   proof's own colour its only mark */
+.tb.prep .rv-r a{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:1px}
 @media (max-width:899px){.tb.prep .rv-row{min-height:40px;padding:4px 0}.tb.prep .rv-row+.rv-row{border-top-color:var(--oi-raise)}}
 /* THE REVIEW AT THE PRESS UNDER A CLOSED TRADE (pre-order review S3.6, AD-84; mock-ups 98-pre-order-review-s3): the same
    rows, on the marked trade's own selection (the computer's row background, the phone card's green edge and tint), no

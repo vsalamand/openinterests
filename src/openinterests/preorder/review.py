@@ -51,13 +51,21 @@ def hash_of(ticket: dict, shown) -> str:
     return hashlib.sha256(json.dumps({"ticket": fields, "shown": rows}, sort_keys=True).encode()).hexdigest()
 
 
+#: WHERE A PROOF'S FILTER OPENS THE TRADE JOURNAL (`app.your_trades.JOURNAL`, from the page's root)
+JOURNAL = "portfolio/journal/"
+
+
 def rows_html(shown) -> str:
-    """The rows' markup: one block per row, its consequence left and its proof right, in its colour's class."""
+    """The rows' markup: one block per row, its consequence left and its proof right, in its colour's class; a proof
+    with a filter (G1's R, PROFILE's; S3.6) a link to the Trade journal on those trades."""
     out = []
     for r in shown or ():
+        right = _html.escape(r.get("right") or "")
+        if r.get("link") and right:
+            right = f'<a href="{_html.escape(JOURNAL + "?f=" + str(r["link"]))}">{right}</a>'
         out.append(f'<div class="rv-row rv-{_html.escape(str(r.get("colour") or "white"))}" data-id="'
                    f'{_html.escape(str(r.get("id")))}"><span class="rv-l">{_html.escape(r.get("left") or "")}</span>'
-                   f'<span class="rv-r">{_html.escape(r.get("right") or "")}</span></div>')
+                   f'<span class="rv-r">{right}</span></div>')
     return "".join(out)
 
 
