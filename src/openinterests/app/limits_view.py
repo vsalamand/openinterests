@@ -117,9 +117,9 @@ def _edit_data(key, v) -> str:
     return f' data-limit="{key}" data-value="{"" if now is None else _pct(now)}"'
 
 
-def desk(v: dict, latest_capital=None) -> str:
+def desk(v: dict, latest_capital=None, more: str = "") -> str:
     """TWO CARDS IN THE SERVED CARDS' FORMAT (`profile_page.risk_cards`): the label and its ⓘ, « Edit »; the setting;
-    the bar; the line; the raise waiting."""
+    the bar; the line; the raise waiting. `more`: a card after them on their row (the Profile's Style, S5)."""
     out = ""
     for key, label, tip, big, bar, line, reached, rows in figures(v, latest_capital):
         lines = "".join(f'<div class="prow"><span class="pk">{ui.h(k)}</span><span class="pv">{ui.h(x)}</span></div>'
@@ -127,7 +127,7 @@ def desk(v: dict, latest_capital=None) -> str:
         out += (f'<section class="pcard rkc"><div class="rkh"><span>{ui.h(label)}{ui.info(tip)}</span>'
                 f'<button type="button" class="rked"{_edit_data(key, v)}>Edit</button></div>'
                 f'<div class="pbig">{ui.h(big)}</div>{_bar(bar)}{_line(line, reached)}{lines}</section>')
-    return f'<div class="rkgrid rkdl">{out}</div>'
+    return f'<div class="rkgrid rkdl">{out}{more}</div>'
 
 
 def phone(v: dict, latest_capital=None) -> str:

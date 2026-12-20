@@ -130,7 +130,7 @@ def test_risk_never_says_a_limit_of_the_account(tmp_path, monkeypatch):
         assert gone not in words, gone
     assert 'data-tip="Sizes each trade. Not a limit on your account."' in page
     day = profile.daily_target(D("964.96"), D("50")).quantize(D("0.01"))
-    assert f"50% · ${day} daily swing" in words and day == D("10.10")
+    assert f"50% · ${day} daily move" in words and day == D("10.10")
 
 
 def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
@@ -149,7 +149,7 @@ def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
     assert ex["by_day"].quantize(D(1)) == D(166)                                                     # 10.10 ÷ 6.1 %
     _given(monkeypatch, VALUE=D("960.15"))
     words = _text(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"])
-    assert ("From the max loss per trade ≈ $158 From the daily swing ≈ $166 Position · the smaller of the two ≈ $158"
+    assert ("From the max loss per trade ≈ $158 From the daily move ≈ $166 Position · the smaller of the two ≈ $158"
             in words)
     assert "BTC · position, the smaller ≈ $158" in words                               # a phone's line
     #: no volatility read: no example invented

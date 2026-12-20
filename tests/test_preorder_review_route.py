@@ -287,6 +287,33 @@ class Raising:
         raise AssertionError(f"a read at the review: {name}")
 
 
+def test_s5_the_profile_s_style_reaches_the_horizon_and_g1():
+    """PO-REQ-82, PO-REQ-83 (framing 99-pre-order-review-s5): the style the account set on Risk is the one the review
+    reads, never a « swing » written in the code: G1 fires on Swing, does not run on Intraday; a plan without a target
+    takes the Profile's style as its horizon."""
+    from openinterests.market import horizon as hz
+    from openinterests.preorder import account as pa
+    order, m, _ = fixture("G1", "swing", "long")
+
+    class Maps:
+        def map(self, coin, now_ms):
+            return m
+
+    def review(style, o=order):
+        acc = pa.assemble(o["coin"], m["close_ms"], fills=None, funding=None, positions=None, record=None, limits={},
+                          style=style)
+        got = rv.run(o, m["close_ms"] + 90_000, maps=Maps(), account=acc, catalogue=cm.load())
+        return got, {f["id"]: f for f in got["facts"]}["G1"]
+    got, g1 = review(None)
+    assert g1["fired"] and got["horizon"] == {"value": hz.INTRADAY, "reason": hz.TARGET_NEAR}
+    assert review(hz.SWING)[1]["fired"]
+    got, g1 = review(hz.INTRADAY)
+    assert not g1["applicable"] and not g1["fired"]
+    no_target = {k: v for k, v in order.items() if k != "target"}
+    assert review(None, no_target)[0]["horizon"] == {"value": hz.SWING, "reason": hz.DEFAULT}
+    assert review(hz.INTRADAY, no_target)[0]["horizon"] == {"value": hz.INTRADAY, "reason": hz.PROFILE}
+
+
 def test_at16_a_review_reads_nothing_it_asks_the_map_held_and_queues_what_is_missing(tmp_path):
     order, m, acc = fixture("D7", "swing", "long")
     w = wk.Worker(tmp_path, reads=Raising(), clock=lambda: m["close_ms"] / 1000 + 90)
