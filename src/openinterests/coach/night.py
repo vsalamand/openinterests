@@ -1,0 +1,223 @@
+"""THE NIGHT (epic-pre-order-review, technical design 2.3.0, AD-81, AD-83; coach spine AD-57, AD-61): once a day at 00:20
+UTC (`scripts/machine/night.py`, `openinterests-night.timer`), Testnet and Mainnet each on its own data root.
+
+Per account of the network's data root: a complete history insights pass (`account.insights.run`: its trades, their
+reviews, targets and G1's set), then each review session ended and not written yet (`preorder.record.outcomes`,
+abandoned ones included, as the review's route writes them at a request). Per person (`deploy/person.json`; an account
+it does not name is a person of its own): the replays of every original still running and the register's new lines
+(`coach.outcomes`), the effects (`coach.effects`, in R and on the nets in dollars), the candidates (`coach.candidates`),
+the next catalogue version (`coach.versions`), and the week's and the month's files of the week and the month before
+(`coach.week`), written again each night while outcomes still end in them.
+
+Hyperliquid is read through `read` only (the insights pass's account reads, the 15-minute candles and the funding of
+the originals replayed), as the background reader « night » within the background's one ceiling. It places no order,
+signs nothing, writes nothing in `trades`, never deletes."""
+from __future__ import annotations
+
+import time
+from decimal import Decimal as D
+from pathlib import Path
+
+READER = "night"
+M15 = 15 * 60_000
+H = 3_600_000
+#: ONE `candleSnapshot` ANSWERS AT MOST THIS MANY CANDLES: 52 days of 15 minutes, past an original's 22
+MOST_CANDLES = 5000
+FUNDING_ROWS = 500
+
+
+# -- the network's reads ---------------------------------------------------------------------------------------------
+
+def readers(read, now_ms: int, sessions: list) -> tuple:
+    """`(candles_of, rates_of)` for `coach.measure.replayed`, each market read once: its closed 15-minute candles from
+    the earliest original replayed on it (a candle still forming is never read: `market.candles.read`), its hourly
+    funding paid over the same span (`fundingHistory`, paged). A read that fails: None, the replay « candles not read »
+    or its funding unread, and the session stays running."""
+    from openinterests.coach import replay as rp
+    from openinterests.market import candles as cd
+    first: dict = {}
+    for s in sessions:
+        o = rp.from_session(s)
+        if o is not None:
+            first[o.coin] = min(first.get(o.coin, o.at_ms), o.at_ms)
+    candles, rates = {}, {}
+
+    def candles_of(coin, _from_ms):
+        if coin not in candles:
+            start = first.get(coin, _from_ms) // M15 * M15
+            end = min(int(now_ms), start + MOST_CANDLES * M15)
+            try:
+                candles[coin] = cd.read(coin, "15m", start, end, post=read)
+            except Exception:                           # noqa: BLE001 — unread: never a candle guessed
+                candles[coin] = []
+        return candles[coin]
+
+    def rates_of(coin):
+        if coin not in rates:
+            try:
+                rates[coin] = funding(read, coin, first.get(coin, now_ms) // H * H, int(now_ms))
+            except Exception:                           # noqa: BLE001 — unread: said, never zero
+                rates[coin] = None
+        return rates[coin]
+    return candles_of, rates_of
+
+
+def funding(read, coin: str, start_ms: int, now_ms: int) -> dict:
+    """`{time_ms: rate}` of Hyperliquid's paid hourly funding on `coin` from `start_ms`, paged; a failure raises."""
+    out, t = {}, int(start_ms)
+    while t < now_ms:
+        rows = read({"type": "fundingHistory", "coin": coin, "startTime": t, "endTime": int(now_ms)})
+        if not isinstance(rows, list):
+            raise ValueError("fundingHistory: answer is not a list")
+        last = None
+        for r in rows:
+            if not isinstance(r, dict) or r.get("coin") != coin or not isinstance(r.get("time"), int):
+                raise ValueError("fundingHistory: unexpected row")
+            out[r["time"]] = str(r["fundingRate"])
+            last = r["time"]
+        if last is None or len(rows) < FUNDING_ROWS:
+            break
+        t = last + 1
+    return out
+
+
+def paced(root, net: str, *, clock=time.time, sleep=time.sleep):
+    """`(read, measures)`: the network's public `info` within the background's one ceiling as « night », each read's
+    weight spent before it (`orders.budget.weight`, the most its answer may add)."""
+    from openinterests.execution import network
+    from openinterests.market import candles as cd
+    from openinterests.orders import budget
+    pacer = cd.pacer_for(root, READER, clock=clock, sleep=sleep)
+    ask = network.reader(net)
+
+    def read(body):
+        pacer.spend(budget.weight(body) + budget.most(body))
+        return ask(body)
+    return read, lambda: {"weight": pacer.total}
+
+
+# -- one account ---------------------------------------------------------------------------------------------------------
+
+def account_pass(root, net: str, address: str, *, now_ms: int, read, insights_run=None) -> dict:
+    """THE ACCOUNT'S PART: a complete insights pass, then its sessions' outcomes not written yet. `{rows, profiles, lines,
+    entries, said}`: its record's trades and profiles, its review lines of 60 days, its journaled entries (None: not
+    read), what was done."""
+    from openinterests.account import files as account_files, insights
+    from openinterests.coach import join, outcomes
+    from openinterests.preorder import record
+    said: dict = {}
+    with account_files.account(address):
+        try:
+            (insights_run or insights.run)(root, net, address, now_ms=now_ms, read=read)
+            said["insights"] = "complete"
+        except Exception as exc:                        # noqa: BLE001 — the record as kept; the next night again
+            said["insights"] = f"{type(exc).__name__}: {exc}"[:200]
+        rec = insights.record(root, net) or {}
+    folder = account_files.account_root(root, address, net)
+    entries = join.read_entries(folder / join.TRADING_FILE)
+    lines = outcomes.review_lines(folder, now_ms - outcomes.READ_MS, now_ms)
+    written = 0
+    #: EACH SESSION ENDED, ITS OUTCOME (AD-42, as the route writes it at the account's next request): the journal
+    #: unread, none — never « abandoned » for want of a read
+    for o in record.outcomes(lines, entries, now_ms):
+        if o["outcome"] != record.OPEN:
+            record.append(folder, {"kind": record.OUTCOME, "v": record.V, "t_ms": int(now_ms),
+                                   "coin": o["session"].rpartition("@")[0], **o})
+            written += 1
+    if written:
+        lines = outcomes.review_lines(folder, now_ms - outcomes.READ_MS, now_ms)
+    said["sessions_ended"] = written
+    return {"rows": list(rec.get("trades") or ()), "profiles": rec.get("profiles"), "lines": lines,
+            "entries": entries, "said": said}
+
+
+def _usd_rows(rows) -> list:
+    """The rows with their net in place of their R, for the trades that have an R (the same samples, in dollars)."""
+    return [dict(r, r=r["net"]) if r.get("r") is not None else r for r in rows or ()]
+
+
+# -- one person ----------------------------------------------------------------------------------------------------------
+
+def person_pass(person_dir, accounts: dict, *, now_ms: int, read, readers_of=None) -> dict:
+    """THE PERSON'S PART (`accounts` `{address: account_pass(...)}`): the register's new lines, the effects, the
+    candidates, the next version, the week's and the month's files. Returns what it did."""
+    from openinterests.coach import candidates as cand, effects as fx, measure, outcomes, replay as rp, versions
+    from openinterests.preorder import catalogue as cm
+    person_dir = Path(person_dir)
+    reg = outcomes.register(person_dir, now_ms - outcomes.READ_MS - 31 * outcomes.DAY_MS, now_ms)
+    written = outcomes.keys(reg)
+    said: dict = {"ended": 0, "running": 0}
+    for address, acc in accounts.items():
+        run = outcomes.running(acc["lines"], reg, address, now_ms)
+        candles_of, rates_of = (readers_of or readers)(read, now_ms, run)
+        measured = measure.replayed(run, candles_of, hold_ms=rp.winners_hold_ms(acc["rows"]), rates_of=rates_of)
+        ended = [x for x in (outcomes.ended(s, address, acc["rows"]) for s in measured) if x is not None]
+        said["ended"] += len(outcomes.append(person_dir, ended, written))
+        said["running"] += len(run) - len(ended)
+    everything = outcomes.register_all(person_dir)
+    per, per_usd = {}, {}
+    for address, acc in accounts.items():
+        per[address] = fx.observe(fx.samples(acc["rows"], outcomes.effect_replays(everything, address)))
+        per_usd[address] = fx.observe(fx.samples(_usd_rows(acc["rows"]),
+                                                 outcomes.effect_replays(everything, address, usd=True)))
+    effects, usd_effects = fx.combine(per), fx.combine(per_usd)
+    found = cand.mine({a: {"rows": acc["rows"], "profiles": acc["profiles"]} for a, acc in accounts.items()}, effects,
+                      now_ms=now_ms)
+    doc, proposals = versions.next_version(cm.load().doc, versions.current(person_dir), effects, now_ms=now_ms,
+                                           candidates=found)
+    if doc is not None:
+        versions.write(person_dir, doc)
+        said["version"] = doc["version"]
+    said["files"] = files(person_dir, accounts, now_ms=now_ms, proposals=proposals, usd_effects=usd_effects)
+    return said
+
+
+def files(person_dir, accounts: dict, *, now_ms: int, proposals=(), usd_effects=None) -> list:
+    """The week's and the month's files of the week and the month before, per account, written again."""
+    from openinterests.coach import outcomes, week
+    from openinterests.preorder import catalogue as cm
+    out = []
+    usd = {u: {"kept": None if e["kept"] is None else str(D(e["kept"]).quantize(D("0.01")))}
+           for u, e in (usd_effects or {}).items()}
+    rows = {r["id"]: r for r in cm.load().doc.get("rows") or ()}
+    titles = {f: week._title(r) for f, r in rows.items()}
+    for kind, (name, start, end) in (("week", week.week_before(now_ms)), ("month", week.month_before(now_ms))):
+        reg = outcomes.register(person_dir, start, end)
+        doc = {"v": week.V, "person": Path(person_dir).name, "name": name, "start_ms": start, "end_ms": end,
+               "at_ms": int(now_ms),
+               "accounts": {a: week.figures(a, reg, acc["lines"], acc["entries"], acc["rows"], start, end)
+                            for a, acc in sorted(accounts.items())},
+               "learned": week.learned(week.versions_in(person_dir, start, end), usd) if kind == "week" else [],
+               "proposals": list(proposals or ())}
+        doc["lines"] = week.week_lines(doc) if kind == "week" else week.month_lines(doc, titles)
+        out.append(week.write(person_dir, f"{kind}-{name}", doc).name)
+    return out
+
+
+# -- the whole night ---------------------------------------------------------------------------------------------------
+
+def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=None, readers_of=None, log=print) -> dict:
+    """THE NIGHT ON `root`'s `net` FOLDER: every account with data, then every person. `{accounts: {address: said},
+    persons: {person: said}}`; an account or a person that fails is said, the others go on."""
+    from openinterests.account import files as account_files
+    from openinterests.coach import person
+    out = {"accounts": {}, "persons": {}}
+    passes, by_person = {}, {}
+    for folder in account_files.accounts_with_data(root, net):
+        address = folder.name.lower()
+        try:
+            passes[address] = account_pass(root, net, address, now_ms=now_ms, read=read, insights_run=insights_run)
+            out["accounts"][address] = passes[address]["said"]
+        except Exception as exc:                        # noqa: BLE001 — one account never stops the others
+            out["accounts"][address] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
+            continue
+        by_person.setdefault(person.of(address, person_path), {})[address] = passes[address]
+    for name, accounts in sorted(by_person.items()):
+        try:
+            out["persons"][name] = person_pass(Path(root) / net / person.COACH / name, accounts, now_ms=now_ms,
+                                               read=read, readers_of=readers_of)
+        except Exception as exc:                        # noqa: BLE001 — one person never stops the others
+            out["persons"][name] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
+    if log is not None:
+        log(f"night {net}: {len(out['accounts'])} accounts, {len(out['persons'])} persons: {out['persons']}")
+    return out
