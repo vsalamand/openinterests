@@ -86,9 +86,13 @@ def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, sa
     m = maps.map(order["coin"], now_ms)
     if m is None:
         return {"pending": True}
-    horizon = hz.read(order.get("target"), order["entry"], (m.get("atr") or {}).get("1d"), None)
+    #: THE PROFILE'S STYLE AS SET (S5, PO-REQ-82), never a « swing » written here: the horizon's without a target to
+    #: judge by, and G1's, which does not run on Intraday (PO-REQ-83)
+    style = (account or {}).get("style")
+    horizon = hz.read(order.get("target"), order["entry"], (m.get("atr") or {}).get("1d"), style)
     #: THE ORDER AT THE REVIEW'S INSTANT (design 2.5.0, AD-92): the market hours' facts read it, never the map's close
-    facts = fx.evaluate(dict(order, at_ms=int(now_ms)), m, account, horizon, catalogue)
+    timed = dict(order, at_ms=int(now_ms))
+    facts = fx.evaluate(dict(timed, style=style) if style else timed, m, account, horizon, catalogue)
     sel = select(facts, catalogue, ranks, side=order["side"], said=said)
     shown = [dict(r) for r in sel["rows"]]
     ticket = ticket_of(order)

@@ -60,12 +60,13 @@ def closed_today_net(fills, funding, coin: str, now_ms: int, funding_read_ms: "i
 
 def assemble(coin: str, now_ms: int, *, fills, funding, positions, record, limits,
              fills_read_ms: "int | None" = None, journaled_ms: "int | None" = None,
-             funding_read_ms: "int | None" = None, names: "dict | None" = None) -> dict:
+             funding_read_ms: "int | None" = None, names: "dict | None" = None,
+             style: "str | None" = None) -> dict:
     """THE INPUTS (contract `account_inputs`). `fills`: every kept fill (and those the page gave), or None not read;
     `funding`: the account's `userFunding` rows, or None; `positions`: `assetPositions` the page gave, or None not given;
     `record`: the history's record (`insights.record`), or None; `limits`: the Profile's limits in force
     (`spotting.limits.effective`); `fills_read_ms`: when the fills were last read; `journaled_ms`: the last entry the app
-    journaled on the account."""
+    journaled on the account; `style`: the Profile's style (`account.profile.style_of`, S5), None while not set."""
     day = int(now_ms) // DAY_MS * DAY_MS
     fresh = fills is not None and fills_read_ms is not None and int(fills_read_ms) >= max(day, int(journaled_ms or 0))
     return {
@@ -79,6 +80,8 @@ def assemble(coin: str, now_ms: int, *, fills, funding, positions, record, limit
         "now_ms": int(now_ms),
         "names": dict(names or {}),
         "limits": dict(limits or {}),
+        #: THE PROFILE'S STYLE (S5, PO-REQ-82): the horizon's when the plan has no target to judge by, and G1's
+        "style": style,
         "inputs": {FILLS: _state(fresh), HISTORY: _state(record is not None), POSITIONS: _state(positions is not None)},
     }
 
@@ -160,8 +163,9 @@ def inputs(root, net: str, coin: str, given: "dict | None", now_ms: int, *,
     rows, read_ms = merged_fills(*_kept_fills(folder), given, now_ms)
     kept = trades.kept_funding(folder / "portfolio")
     positions = positions_given(given, coin)
+    from openinterests.account import profile
     in_force, _capital, _hist = lm.of_account(folder, now_ms)
     return assemble(coin, now_ms, fills=rows, funding=None if kept is None else kept[0], positions=positions,
                     record=insights.record(root, net), limits=in_force, fills_read_ms=read_ms,
                     journaled_ms=journaled_ms, funding_read_ms=None if kept is None else kept[1],
-                    names=insights.names(root, net))
+                    names=insights.names(root, net), style=profile.style_of(lm.profile_doc(folder)))

@@ -62,7 +62,7 @@ def _inputs(tmp_path, *, at=CLOSE + 5 * MIN, net="mainnet", watch=None, tg=None,
         watchlist=lambda a: watch.get(a, []), operator=lambda: OP, accounts=lambda: [OP, OTHER],
         candles=candles or (lambda coin: _bars()), daily=lambda coin: _daily(),
         funding=lambda coin, a, b: {"paid": {}, "in_force": {}},
-        row=lambda coin: ({}, {"oi": D("2000000"), "volume_x": {"1h": D("3")}}),
+        row=lambda coin: ({}, {"oi": D("2000000"), "volume_x": {"1h": D("3"), "24h": D("2.5")}}),
         now=lambda: clock["now"], sleep=sleep,
         send=send if net == "mainnet" else None,
         chat=lambda a: sd.chat_of(tmp_path, a, {sd.CHAT_ENV: str(CHAT)}, net),
@@ -76,9 +76,11 @@ def test_an_event_on_the_operator_s_watchlist_reaches_the_operator_s_chat_once(t
     x, tg, _ = _inputs(tmp_path)
     line = sr.run(tmp_path, x, net="mainnet", base=BASE)
     assert line["events"] == 1 and line["sent"] == 1 and len(tg.calls) == 1
-    assert "🧹 <b>SOL</b> swept PDH · PWH $110.00\nClose $100.00 · Heavy volume" in tg.calls[0]["text"]
+    #: THE OPERATOR'S STYLE NOT SET: SWING, THE READINGS ON 24 HOURS (S5, PO-OQ-3)
+    assert "🧹 <b>SOL</b> swept PDH · PWH $110.00\nClose $100.00\n24h: Heavy volume" in tg.calls[0]["text"]
     [e] = store.events_at(tmp_path, CLOSE)
     assert e["oi_usd"] == "2000000" and e["spot"] is None and e["readings"] == [{"tone": "hot", "words": "Heavy volume"}]
+    assert e["readings_by"] == {w: [{"tone": "hot", "words": "Heavy volume"}] for w in ("1h", "24h")}
     log = store.fates(tmp_path / "mainnet" / "accounts" / OP, e["id"], CLOSE)
     assert [x_["fate"] for x_ in log] == ["sending", "sent"]
     #: THE SECOND ACCOUNT, WATCHING SOL TOO: no chat, nothing logged nor sent (AD-10)
@@ -133,6 +135,33 @@ def test_the_coinbase_run_is_waited_for_until_08_at_most(tmp_path):
     sr.run(tmp_path, x, net="mainnet", base=BASE)
     sent_at = store.fates(tmp_path / "mainnet" / "accounts" / OP, store.events_at(tmp_path, CLOSE)[0]["id"], CLOSE)
     assert CLOSE + 8 * MIN <= sent_at[0]["t_ms"] < CLOSE + 9 * MIN and len(tg.calls) == 1
+
+
+def test_s5_each_account_s_alert_reads_its_style_s_window(tmp_path):
+    """PO-OQ-3 (framing 99-pre-order-review-s5, Vincent 2026-12-20): the account's Style picks the window. Intraday keeps
+    the closed hour as served; Swing reads 24 hours, « Close » alone and « 24h: » leading the readings."""
+    folder = tmp_path / "mainnet" / "accounts" / OP
+    folder.mkdir(parents=True)
+    (folder / "profile.json").write_text(json.dumps({"style": "intraday"}))
+    hour = lambda coin: ({}, {"oi": D("2000000"), "volume_x": {"1h": D("3"), "24h": D("1.0")}})  # noqa: E731
+    x, tg, _ = _inputs(tmp_path, row=hour)
+    assert sr.run(tmp_path, x, net="mainnet", base=BASE)["sent"] == 1
+    assert tg.calls[0]["text"].endswith("$110.00\nClose $100.00 · Heavy volume")
+    #: THE SAME HOUR ON SWING: the day's volume usual, no reading, the close alone
+    other = tmp_path / "swing"
+    (other / "mainnet" / "accounts" / OP).mkdir(parents=True)
+    (other / "mainnet" / "accounts" / OP / "profile.json").write_text(json.dumps({"style": "swing"}))
+    x, tg, _ = _inputs(other, row=hour)
+    assert sr.run(other, x, net="mainnet", base=BASE)["sent"] == 1
+    assert tg.calls[0]["text"].endswith("$110.00\nClose $100.00")
+
+
+def test_s5_an_event_written_before_s5_is_sent_with_its_hour_s_readings_as_served():
+    e = {"kind": dt.RECLAIM, "readings": [{"words": "Heavy volume", "tone": "hot"}]}
+    assert sr._readings_of(e, None) == {"readings": ["Heavy volume"], "window": None}
+    e["readings_by"] = {"1h": [{"words": "Heavy volume", "tone": "hot"}], "24h": []}
+    assert sr._readings_of(e, "intraday") == {"readings": ["Heavy volume"], "window": None}
+    assert sr._readings_of(e, None) == {"readings": [], "window": "24h"}
 
 
 def test_a_reading_unread_sends_the_event_without_it(tmp_path):

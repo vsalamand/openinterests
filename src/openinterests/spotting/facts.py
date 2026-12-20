@@ -17,7 +17,26 @@ KEPT_MS = 2 * 3_600_000
 
 
 def window(kind: str) -> str:
+    """THE EVENT'S OWN WINDOW: the closed hour, 24 hours for a funding flip. Spot agreement is judged on it (`spot`,
+    `detect.agrees`), whatever the style (framing 99-pre-order-review-s5, decision 7)."""
     return WINDOW.get(kind, "1h")
+
+
+def readings_window(kind: str, style: "str | None" = None) -> str:
+    """THE WINDOW AN ALERT'S READINGS ARE READ ON (epic-pre-order-review S5, PO-OQ-3; framing 99-pre-order-review-s5,
+    validated by Vincent on 2026-12-20): the window the asset page opens on and the review reads, the account's style's
+    `move` (`horizon.WINDOWS`): 24 hours on Swing (also while not set), the closed hour on Intraday. A funding flip
+    keeps its 24 hours whatever the style: its mean is a 24-hour mean."""
+    from openinterests.market import horizon
+    if kind in WINDOW:
+        return WINDOW[kind]
+    return horizon.WINDOWS[style if style in horizon.STYLES else horizon.DEFAULT_STYLE]["move"]
+
+
+def reading_windows(kind: str) -> list:
+    """Every window an event's readings may be asked on, one per style that reads it differently."""
+    from openinterests.market import horizon
+    return sorted({readings_window(kind, s) for s in horizon.STYLES})
 
 
 def merged(root, coin: str, *, now_ms: int, capture: dict, read, daily_read, spot_rows=None, perps_rows=None,
@@ -56,9 +75,11 @@ def spot(facts: dict, kind: str) -> "dict | None":
             "venues": venues, "floor_volume_usd": None if floor_volume is None else str(floor_volume)}
 
 
-def readings(row: dict, kind: str) -> list:
+def readings(row: dict, kind: str, at: "str | None" = None) -> list:
+    """The words of the tiles the asset page shows as not usual on the row, at `at` (the event's own window unless
+    said: `readings_window`), the funding tile left out of a funding flip's own event."""
     from openinterests.app import market_data
-    return market_data.alert_readings(row, window(kind), funding=kind != FUNDING_FLIP)
+    return market_data.alert_readings(row, at or window(kind), funding=kind != FUNDING_FLIP)
 
 
 def keep(root, rows: dict, *, now_ms: int) -> None:
