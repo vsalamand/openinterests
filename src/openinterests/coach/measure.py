@@ -121,6 +121,63 @@ def outcome_of(s: dict, rows) -> dict:
     return {"kind": "pending", "r": None, "usd": None}
 
 
+def _sum_blank() -> dict:
+    return {"outcomes": 0, "dropped": 0, "would_have_lost": 0, "would_have_won": 0, "unfilled": 0,
+            "dropped_usd": D(0), "dropped_r": D(0), "dropped_r_count": 0,
+            "losers_avoided_usd": D(0), "losers_avoided_r": D(0), "winners_missed_usd": D(0), "winners_missed_r": D(0),
+            "changed": 0, "changed_usd": D(0), "changed_r": D(0), "changed_r_count": 0, "changed_then_added": 0,
+            "net_usd": D(0), "net_r": D(0)}
+
+
+def sums(register, account: str, start_ms: int, end_ms: int) -> dict:
+    """« MEASURE » FROM THE REGISTER ONLY (AD-83, PO-REQ-65): `{fact id | "all": figures}` of `account`'s outcomes ended
+    in [start_ms, end_ms) — the week's file, Portfolio's « Review », the month-end. An outcome under several facts counts
+    in each fact's figures and once in the total. Dropped: would have lost or won, its net (the replays' nets, sign
+    turned), its parts losers avoided and winners missed; changed: the effects' net, « changed then added » counted
+    apart with no figure. Dollars from the nets, never R times a constant; R summed over the outcomes with a 1R, with its
+    count. `said` « avoided » when the net in dollars is above zero, « cost » below."""
+    acc: dict = {}
+    account = str(account).lower()
+    for x in register or ():
+        if str(x.get("account")).lower() != account or not int(start_ms) <= int(x["end_ms"]) < int(end_ms):
+            continue
+        for key in [TOTAL] + list(x.get("shown") or ()):
+            a = acc.setdefault(key, _sum_blank())
+            a["outcomes"] += 1
+            effect = x.get("effect")
+            if x.get("outcome") == "abandoned":
+                net = D(str((x.get("replayed") or {}).get("net") or 0))
+                r = (x.get("replayed") or {}).get("r")
+                a["dropped"] += 1
+                if (x.get("replayed") or {}).get("exit") == "unfilled":
+                    a["unfilled"] += 1
+                elif net < 0:
+                    a["would_have_lost"] += 1
+                elif net > 0:
+                    a["would_have_won"] += 1
+                a["dropped_usd"] -= net
+                a["losers_avoided_usd" if net < 0 else "winners_missed_usd"] += abs(net)
+                if r is not None:
+                    a["dropped_r"] -= D(str(r))
+                    a["dropped_r_count"] += 1
+                    a["losers_avoided_r" if net < 0 else "winners_missed_r"] += abs(D(str(r)))
+            elif isinstance(effect, dict):
+                a["changed"] += 1
+                a["changed_usd"] += D(str(effect.get("usd") or 0))
+                if effect.get("r") is not None:
+                    a["changed_r"] += D(str(effect["r"]))
+                    a["changed_r_count"] += 1
+            else:
+                a["changed_then_added"] += 1
+            a["net_usd"] = a["dropped_usd"] + a["changed_usd"]
+            a["net_r"] = a["dropped_r"] + a["changed_r"]
+    out = {}
+    for k, a in acc.items():
+        said = AVOIDED if a["net_usd"] > 0 else COST if a["net_usd"] < 0 else None
+        out[k] = {**{x: (str(v.quantize(D("0.01"))) if isinstance(v, D) else v) for x, v in a.items()}, "said": said}
+    return out
+
+
 def table(sessions, rows) -> dict:
     """`{fact id | "all": figures}` over `sessions` — each `{session, outcome, original: drawn line, replay, one_r,
     entry: {cloid} | None}` —, every Decimal as a string, each with its counts."""

@@ -69,6 +69,13 @@ RENDERED = {
     "openinterests-spotting-counters.service": "spotting's day counters: the followed account's day loss and trades "
                                                "when a limit is set, the quiet notice once a day",
     "openinterests-spotting-counters.timer": "every five minutes",
+    #: THE PRE-ORDER REVIEW'S NIGHT (epic-pre-order-review, technical design 2.3.0, AD-81, AD-83): per account a
+    #: complete insights pass and the review sessions' outcomes, per person (deploy/person.json) the replays, the
+    #: outcomes register, the effects, the next catalogue version, the week's and month's files; Hyperliquid's public
+    #: reads within the background's one ceiling; no key, no order
+    "openinterests-night.service": "the pre-order review's night: the outcomes register, the catalogue's next version, "
+                                   "the week's and the month's files",
+    "openinterests-night.timer": "at 00:20 UTC",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
@@ -213,6 +220,10 @@ SPOTTING = "spotting"
 #: ITS DAY COUNTERS (S3), AS NARROW: the accounts' folders under the engine's (their counters, their log), nothing else
 SPOTTING_UNITS = (SPOTTING, "spotting-counters")
 SPOTTING_WRITES = f"{ENGINE_WRITES} {DATA}/spot"
+#: THE NIGHT, AS NARROW (AD-81): it writes the engine's folder only (the accounts' history records and review lines,
+#: the persons' coach folders, the background's read ledger); Mainnet's settings, the approval's and the agents'
+#: folders out of its reach; no operator given (its persons are deploy/person.json's)
+NIGHT = "night"
 #: THE ACCOUNT IT FOLLOWS, ITS OWN SETTING (Vincent, 2026-12-17: Mainnet's operator for spotting is « celui de
 #: Testnet »): the address deploy/session/operator.json names, given to spotting alone — never an `operator.json` on
 #: Mainnet, which would install the starting strategies under it and give it the operator's pages
@@ -235,7 +246,9 @@ def _sandbox(unit: str) -> list:
     writable, hidden = DATA, TESTNET_PATHS
     if s in SPOTTING_UNITS:
         writable, hidden = SPOTTING_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
-    lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
+    if s == NIGHT:
+        writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
+    lines =[f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),
              "PrivateTmp=yes", "NoNewPrivileges=yes",
              f"Environment=HOME={DATA} OI_MOMENTUM_DIR={DATA}/momentum-breakout OI_APPROVAL_DIR={DATA}/approval "
