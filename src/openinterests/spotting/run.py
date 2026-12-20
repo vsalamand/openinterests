@@ -61,6 +61,9 @@ class Inputs:
     #: PRE-ORDER REVIEW S4 (design 2.4.0, AD-86): THE CLOSE'S EVENTS' TYPICAL ORDERS REVIEWED, `(events) -> [line]`
     #: (`spotting.typical.review_events` on the map of the close), once the close's sends are done; None: no review
     review: object = None
+    #: S5 (design 2.6.0, AD-108): THE WEEK'S QUESTIONS, `() -> said`, at the start of the run (Monday at or after
+    #: 08:04:30 UTC, `coach.question.ask`); None: none asked (Testnet sends nothing)
+    question: object = None
     notes: list = field(default_factory=list)
 
 
@@ -128,6 +131,14 @@ def run(root, x: Inputs, *, net: str, base: str) -> dict:
 
 def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
     close_ms = line["close_ms"]
+    if x.question is not None:
+        #: A FAILURE OF THE QUESTION NEVER FAILS THE RUN: a note in its line
+        try:
+            said = x.question()
+            if said and said.get("asked") != "not monday 08:04:30":
+                line["question"] = said
+        except Exception as exc:                        # noqa: BLE001
+            x.notes.append(f"question failed: {type(exc).__name__}: {exc}"[:300])
     operator = x.operator()
     coins = sorted(set(x.watchlist(operator))) if operator else []
     line["coins"] = coins

@@ -1,0 +1,326 @@
+"""THE WEEK'S QUESTION ON TELEGRAM (99-pre-order-review-s5, screen 3 « Screen 3 redrawn on Telegram », Vincent
+2026-12-20: « Oui je valide », with « Open journal » and « Change answer » kept until the next question; technical
+design 2.6.0, AD-107 to AD-109): one message per proposal of the night (`coach.versions._proposals`), sent by spotting's
+run on Monday, answered by a press the approval service reads.
+
+- THE TEXT (`text`), one pure function for the message sent and every edit of it, in the bot's HTML: « Review ·
+  <title> » in bold, a blank line, what the fact reads (`TABLE`), the kept effect, the wins and counts, the source and
+  its first day, the observed gap; a blank line; then the question in bold, or the answer's line and « May ask again
+  after 30 more orders ».
+- THE KEYBOARD (`keyboard`): asked, the two answers on one row; answered, « Change answer »; under them in every state,
+  « Open journal », the Trade journal filtered on the orders « with it » (`?f=q-<fact>-<horizon>`).
+- THE REGISTER (`asked.jsonl`, beside the person's decisions): each send's line before and after its call, the
+  proposal and the row's colour kept, so that every edit is drawn from the files, never from the message.
+- WHO: `deploy/person.json`'s person (`coach.person.read`), on both sides.
+
+Imports nothing of the orders, the execution, the accounts or the app."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+from decimal import Decimal as D
+from html import escape
+from pathlib import Path
+
+from openinterests.coach import decisions as dc
+
+ASKED = "asked.jsonl"
+SENDING, SENT, DROPPED, REFUSED = "sending", "sent", "dropped", "refused"
+#: THE BOT'S LINE: 36 characters at most on a phone (the validated alerts' rule, `spotting.texts`)
+MAX_LINE = 36
+PREFIX = "Review · "
+AGAIN = "May ask again after 30 more orders"
+CHANGE = "Change answer"
+JOURNAL = "Open journal"
+#: MONDAY'S FIRST SPOTTING RUN AT OR AFTER 08:04:30 UTC (`deploy/openinterests-spotting.timer`)
+ASK_AT_MS = (8 * 60 + 4) * 60_000 + 30_000
+KINDS = {"trace costs": "t", "to trace": "s"}
+COLOUR_WORD = {"amber": "orange", "red": "red"}
+
+#: WHAT THE FACT READS, PER (FACT, HORIZON) (AD-107): the definition alone, both sides alike, no direction word. The two
+#: lines of the validated captures are exact (T5 intraday, G10 swing); the others are the build's, to be shown to
+#: Vincent as one table. A proposal whose (fact, horizon) is absent is never asked.
+TABLE = {
+    ("I1", "intraday"): "Stop inside an hour's usual move", ("I1", "swing"): "Stop inside an hour's usual move",
+    ("I3", "intraday"): "Stop just past a recent low or high", ("I3", "swing"): "Stop just past a recent low or high",
+    ("T1", "intraday"): "Price must pass a high or low first", ("T1", "swing"): "Price must pass a high or low first",
+    ("T2", "intraday"): "Busy prices on the way", ("T2", "swing"): "A moving average on the way",
+    ("T5", "intraday"): "Needs more than a usual day has left", ("T5", "swing"): "Needs more than a week's usual move",
+    ("D1", "intraday"): "Positions against you piling in, 4h", ("D1", "swing"): "Positions against you piling in, 24h",
+    ("D9", "intraday"): "Heavy flow against you this hour", ("D9", "swing"): "Heavy flow against you over 24h",
+    ("D4", "intraday"): "Perps flow against you this hour", ("D4", "swing"): "Perps flow against you over 24h",
+    ("D8", "intraday"): "Spot and perps against you, 1h", ("D8", "swing"): "Spot and perps against you for 4h",
+    ("G3", "intraday"): "Perps lead, spot not following, 1h", ("G3", "swing"): "Perps lead, spot not following, 4h",
+    ("G4", "intraday"): "Your side crowded, paying funding", ("G4", "swing"): "Your side crowded, paying funding",
+    ("D2", "intraday"): "Funding costs you each hour", ("D2", "swing"): "Funding costs you each day",
+    ("D6", "intraday"): "Perp priced over spot for your side", ("D6", "swing"): "Perp priced over spot for your side",
+    ("G2", "intraday"): "Move made by positions closing", ("G2", "swing"): "Move made by positions closing",
+    ("I7", "intraday"): "Hourly swings wider than usual", ("I7", "swing"): "Daily swings wider than usual",
+    ("G12", "swing"): "Stop set in a quiet stretch",
+    ("D7", "intraday"): "Strong 4h trend against you", ("D7", "swing"): "Strong daily trend against you",
+    ("G10", "intraday"): "Strong 4h BTC trend against you", ("G10", "swing"): "Strong daily BTC trend against you",
+    ("G5", "intraday"): "Far from the 4h mean, no trend", ("G5", "swing"): "Far from the daily mean, no trend",
+    ("D3", "intraday"): "A key level just ahead of you", ("D3", "swing"): "A key level just ahead of you",
+    ("G6", "intraday"): "A level just broke against you", ("G6", "swing"): "A level just broke against you",
+    ("G11", "intraday"): "Liquidations sit just past your stop",
+    ("G11", "swing"): "Liquidations sit just past your stop",
+    ("Y1", "intraday"): "A stop hit adds to today's loss", ("Y1", "swing"): "A stop hit adds to today's loss",
+    ("G1", "swing"): "Goal closer than a day's move",
+    ("UR-1", "intraday"): "Order sent without a stop", ("UR-1", "swing"): "Order sent without a stop",
+    ("UR-2", "intraday"): "Funding liquidates before the stop",
+    ("UR-2", "swing"): "Funding liquidates before the stop",
+    ("UR-3", "intraday"): "Adding to a position in loss", ("UR-3", "swing"): "Adding to a position in loss",
+    ("UR-4", "intraday"): "Past the day limit you set", ("UR-4", "swing"): "Past the day limit you set",
+    ("PROFILE", "intraday"): "Trades like this one cost you", ("PROFILE", "swing"): "Trades like this one cost you",
+}
+#: THE TITLE WHERE THE REVIEW'S LABEL IS TEMPLATED, TOO LONG FOR 36 CHARACTERS (AD-107), OR NAMES ONE SIDE (« Shorts
+#: piling in » is the long's label: a question counts both sides' orders)
+_BOTH = {"I3": "Stop past lows or highs", "T1": "High or low on the way", "D1": "Other side piling in",
+         "D9": "Heavy flow against you", "D4": "Into the other side's flow", "D8": "Spot and perps against you",
+         "G3": "Move on leverage", "G4": "Your side crowded", "D6": "Your side paying up", "G2": "Other side leaving",
+         "D3": "Level just ahead", "G6": "Level just broke", "G11": "Liquidation behind stop",
+         "Y1": "Several orders today", "PROFILE": "Your costly profile"}
+TITLES = {**{(f, h): t for f, t in _BOTH.items() for h in ("intraday", "swing")},
+          ("T2", "swing"): "Average on the way"}
+
+
+def split(unit: str) -> tuple:
+    """`(fact, horizon)` of a unit `<fact>@<horizon>`."""
+    fid, _, horizon = str(unit).rpartition("@")
+    return fid, horizon
+
+
+def title(fid: str, horizon: str) -> str:
+    """The review's own label (the catalogue's long side, as the validated digest), else the table's."""
+    if (fid, horizon) in TITLES:
+        return TITLES[(fid, horizon)]
+    from openinterests.preorder import catalogue as cm
+    row = cm.load().row(fid, horizon)
+    return ((row or {}).get("left") or {}).get("long") or fid
+
+
+def person_name(path=None) -> "str | None":
+    """`deploy/person.json`'s person: the one the question is asked of (AD-102)."""
+    from openinterests.coach import person
+    return person.read(path).get("person")
+
+
+def _day(t_ms) -> str:
+    return dc.day(int(t_ms))
+
+
+def _r(x) -> str:
+    return f"{abs(D(str(x))).quantize(D('0.01'))}R"
+
+
+def askable(p: dict) -> bool:
+    """A proposal the bot can ask: its (fact, horizon) in the table, every figure it prints."""
+    return (isinstance(p, dict) and p.get("kind") in KINDS and split(p.get("unit", ""))[1] in ("intraday", "swing")
+            and split(p["unit"]) in TABLE
+            and all(p.get(k) is not None for k in ("kept", "n1", "n0", "w1", "w0", "diff", "since_ms")))
+
+
+def question_line(p: dict, colour: str) -> str:
+    h = split(p["unit"])[1]
+    return f"Show in orange on {h} orders?" if p["kind"] == "trace costs" else f"Hide on {h} orders?"
+
+
+def buttons(p: dict, colour: str) -> tuple:
+    """The two answers, the proposal first, each the row's state after the press."""
+    if p["kind"] == "trace costs":
+        return "Show", "Keep hidden"
+    return "Hide", f"Keep {COLOUR_WORD.get(colour, 'orange')}"
+
+
+def answered_line(p: dict, colour: str, answer: str, at_ms: int, applied: bool) -> str:
+    """« ✓ Intraday: orange from Mar 2 », « ✓ Intraday: still hidden », « ✓ Swing: hidden from Mar 2 », « ✓ Swing:
+    still orange »; « since » once the night applied it."""
+    h = split(p["unit"])[1].capitalize()
+    when = f"{'since' if applied else 'from'} {_day(dc.cutoff_after(at_ms))}"
+    if p["kind"] == "trace costs":
+        said = f"orange {when}" if answer == "y" else "still hidden"
+    else:
+        said = f"hidden {when}" if answer == "y" else f"still {COLOUR_WORD.get(colour, 'orange')}"
+    return f"✓ {h}: {said}"
+
+
+def body(p: dict) -> list:
+    """The lines under the title: what the fact reads, the kept effect, the wins and counts, the source, the gap."""
+    fid, h = split(p["unit"])
+    kept = D(str(p["kept"]))
+    return [TABLE[(fid, h)], f"{_r(kept)} {'worse' if kept < 0 else 'better'} per order with it",
+            f"Won {p['w1']}/{p['n1']} with it, {p['w0']}/{p['n0']} without",
+            f"Your {h} orders since {_day(p['since_ms'])}", f"Seen {_r(p['diff'])}, reduced for sample size"]
+
+
+def text(p: dict, colour: str, *, answer: "str | None" = None, at_ms: "int | None" = None,
+         applied: bool = False) -> str:
+    """THE MESSAGE, asked (`answer` None) or answered (« y », « n », recorded at `at_ms`), in the bot's HTML."""
+    fid, h = split(p["unit"])
+    last = (f"{escape(answered_line(p, colour, answer, at_ms, applied))}\n{escape(AGAIN)}" if answer is not None
+            else f"<b>{escape(question_line(p, colour))}</b>")
+    return "\n".join([f"<b>{escape(PREFIX + title(fid, h))}</b>", "", *map(escape, body(p)), "", last])
+
+
+def plain(html_: str) -> str:
+    import html
+    return html.unescape(re.sub(r"<[^>]+>", "", html_))
+
+
+def data(p: dict, answer: str) -> str:
+    """`q:<k>:<unit>:<a>`: « t » a trace row that costs, « s » a shown fact to trace; « y », « n », « u »."""
+    out = f"q:{KINDS[p['kind']]}:{p['unit']}:{answer}"
+    if len(out.encode()) > 64:
+        raise ValueError("callback data over 64 bytes")
+    return out
+
+
+def parse(raw) -> "tuple | None":
+    """`(kind, unit, answer)` of a `q:` press, or None."""
+    if not isinstance(raw, str) or not raw.startswith("q:") or len(raw.encode()) > 64:
+        return None
+    head, _, answer = raw.rpartition(":")
+    _q, _, rest = head.partition(":")
+    k, _, unit = rest.partition(":")
+    kind = next((name for name, c in KINDS.items() if c == k), None)
+    if kind is None or answer not in ("y", "n", "u") or "@" not in unit:
+        return None
+    return kind, unit, answer
+
+
+def journal_id(unit: str) -> str:
+    """The Trade journal's filter of a unit's orders « with it »: `q-t5-intraday` (AD-109)."""
+    return "q-" + re.sub(r"[^a-z0-9]+", "-", str(unit).lower()).strip("-")
+
+
+def journal_url(base: str, unit: str) -> str:
+    return f"{base.rstrip('/')}/portfolio/journal/?f={journal_id(unit)}"
+
+
+def keyboard(p: dict, colour: str, *, answered: bool, base: str) -> dict:
+    """Asked, the two answers on one row; answered, « Change answer »; « Open journal » under them in every state."""
+    if answered:
+        first = [{"text": CHANGE, "callback_data": data(p, "u")}]
+    else:
+        yes, no = buttons(p, colour)
+        first = [{"text": yes, "callback_data": data(p, "y")}, {"text": no, "callback_data": data(p, "n")}]
+    return {"inline_keyboard": [first, [{"text": JOURNAL, "url": journal_url(base, p["unit"])}]]}
+
+
+# -- the register ----------------------------------------------------------------------------------------------------
+
+def asked(person_dir) -> list:
+    """`asked.jsonl`'s lines, oldest first; a line that does not parse is skipped."""
+    try:
+        raw = (Path(person_dir) / ASKED).read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out = []
+    for line in raw.splitlines():
+        try:
+            got = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(got, dict) and isinstance(got.get("unit"), str):
+            out.append(got)
+    return out
+
+
+def note(person_dir, line: dict) -> None:
+    """One line appended to the register (spotting's run, the only writer)."""
+    folder = Path(person_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / ASKED).open("a", encoding="utf-8") as f:
+        f.write(json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n")
+
+
+def last_sent(lines, unit: str) -> "dict | None":
+    """The unit's last question sent (its `message_id`), or None."""
+    return next((x for x in reversed(list(lines)) if x.get("unit") == unit and x.get("fate") == SENT
+                 and type(x.get("message_id")) is int), None)
+
+
+def asked_units(person_dir) -> list:
+    """Every unit a question was sent for (the journal's filters, AD-109)."""
+    return sorted({x["unit"] for x in asked(person_dir) if x.get("fate") == SENT})
+
+
+def due(proposals, lines, decisions: dict, week: str) -> list:
+    """THE PROPOSALS TO SEND THIS WEEK (AD-108): askable; none with a line this week already; a unit whose last
+    question was sent and is unanswered (no decision names its message) never again; a question dropped or refused,
+    due again."""
+    lines = list(lines)
+    out = []
+    for p in proposals or ():
+        if not askable(p) or any(x.get("unit") == p["unit"] and x.get("week") == week for x in lines):
+            continue
+        last = last_sent(lines, p["unit"])
+        if last is not None and (decisions.get("decisions") or {}).get(p["unit"], {}).get("message_id") \
+                != last["message_id"]:
+            continue
+        out.append(p)
+    return out
+
+
+def is_time(now_ms: int) -> bool:
+    """Monday, at or after 08:04:30 UTC."""
+    d = dt.datetime.fromtimestamp(int(now_ms) / 1000, dt.timezone.utc)
+    return d.weekday() == 0 and int(now_ms) % 86_400_000 >= ASK_AT_MS
+
+
+def week_of(now_ms: int) -> str:
+    """The ISO week holding `now_ms`: « 2027-W09 »."""
+    year, week, _ = dt.datetime.fromtimestamp(int(now_ms) / 1000, dt.timezone.utc).isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def proposals_of(person_dir, now_ms: int) -> list:
+    """The night's proposals in the person's file of the week before (`week-<YYYY>-W<ww>.json`); none when unread."""
+    #: `coach.week.week_before`'s name, never imported (the journal's services would reach the night's whole week)
+    name = week_of(int(now_ms) - 7 * 86_400_000)
+    try:
+        doc = json.loads((Path(person_dir) / f"week-{name}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    got = doc.get("proposals") if isinstance(doc, dict) else None
+    return [p for p in got if isinstance(p, dict)] if isinstance(got, list) else []
+
+
+def message(p: dict, colour: str, chat: int, base: str) -> dict:
+    """`sendMessage`'s payload of a question asked."""
+    return {"chat_id": chat, "text": text(p, colour), "parse_mode": "HTML", "link_preview_options": {"is_disabled": True},
+            "reply_markup": keyboard(p, colour, answered=False, base=base)}
+
+
+def ask(person_dir, *, now_ms: int, chat: int, base: str, colour_of, send, remove=None, force: bool = False) -> dict:
+    """THE WEEK'S QUESTIONS SENT (AD-108), from spotting's run: on Monday at or after 08:04:30 UTC (`force`: now, the
+    Testnet trial's `--ask-now`), each proposal due, one message each, `send(payload) -> (fate, reason, message_id)`;
+    the register's line « sending » before the call, its fate after. A unit asked again: its old message's keyboard
+    removed first (`remove(message_id)`, at best). `{asked: n, sent, dropped, refused}` or `{asked: <why not>}`."""
+    if not force and not is_time(now_ms):
+        return {"asked": "not monday 08:04:30"}
+    try:
+        decisions = dc.read(person_dir)
+    except dc.Unreadable as exc:
+        return {"asked": f"decisions unreadable: {exc}"}
+    week_name, lines = week_of(now_ms), asked(person_dir)
+    out = {"asked": 0, "sent": 0, "dropped": [], "refused": []}
+    for p in due(proposals_of(person_dir, now_ms), lines, decisions, week_name):
+        colour = colour_of(p["unit"])
+        last = last_sent(lines, p["unit"])
+        if last is not None and remove is not None:
+            try:
+                remove(last["message_id"])
+            except Exception:                           # noqa: BLE001 — at best: the old message answers « No longer asked. »
+                pass
+        said = {"week": week_name, "unit": p["unit"], "proposal": p, "colour": colour}
+        note(person_dir, {**said, "t_ms": int(now_ms), "fate": SENDING})
+        fate, reason, message_id = send(message(p, colour, chat, base))
+        note(person_dir, {**said, "t_ms": int(now_ms), "fate": fate, "reason": reason, "message_id": message_id})
+        out["asked"] += 1
+        if fate == SENT:
+            out["sent"] += 1
+        else:
+            out[fate if fate in (DROPPED, REFUSED) else DROPPED].append(p["unit"])
+    return out

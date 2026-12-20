@@ -1,0 +1,263 @@
+"""THE WEEK'S QUESTION SENT (99-pre-order-review-s5, screen 3 « Screen 3 redrawn on Telegram », Vincent 2026-12-20:
+« Oui je valide », with « Open journal » and « Change answer » until the next question; technical design 2.6.0,
+AD-107 to AD-109; Story S5.8): the captures' messages exact, every line of every (fact, horizon, kind, colour) within
+36 characters and without a direction word, the keyboard, the callback data; spotting's Monday send, its register,
+its resend rules, `--ask-now`; the Trade journal's « Open journal » filter."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.coach import decisions as dc
+from openinterests.coach import question as q
+from openinterests.preorder import catalogue as cm
+from openinterests.spotting import texts as tx
+
+DAY = 86_400_000
+
+
+def _ms(*a) -> int:
+    return int(dt.datetime(*a, tzinfo=dt.timezone.utc).timestamp() * 1000)
+
+
+#: THE CAPTURES' MONDAY (`99-pre-order-review-s5/scripts/make_session_tg.py`): 1 March 2027, since Dec 18
+MONDAY = _ms(2027, 3, 1, 8, 4, 30)
+PRESS = _ms(2027, 3, 1, 8, 4, 50)
+SINCE = _ms(2026, 12, 18, 15)
+BASE = "https://app.openinterests.trade"
+T5I = {"kind": "trace costs", "unit": "T5@intraday", "kept": "-0.35", "n1": 103, "n0": 17, "w1": 40, "w0": 9,
+       "diff": "-0.70", "since_ms": SINCE}
+G10 = {"kind": "to trace", "unit": "G10@swing", "kept": "0.18", "n1": 34, "n0": 31, "w1": 18, "w0": 13,
+       "diff": "0.35", "since_ms": SINCE}
+
+#: THE CAPTURES' TEXTS, as `make_session_tg.text` draws them (shots/session-tg-*)
+ASK_T5 = ("<b>Review · Target past today&#x27;s range</b>\n\nNeeds more than a usual day has left\n"
+          "0.35R worse per order with it\nWon 40/103 with it, 9/17 without\nYour intraday orders since Dec 18\n"
+          "Seen 0.70R, reduced for sample size\n\n<b>Show in orange on intraday orders?</b>")
+ASK_G10 = ("<b>Review · BTC against you</b>\n\nStrong daily BTC trend against you\n0.18R better per order with it\n"
+           "Won 18/34 with it, 13/31 without\nYour swing orders since Dec 18\nSeen 0.35R, reduced for sample size\n\n"
+           "<b>Hide on swing orders?</b>")
+
+
+def _answered(ask: str, line: str) -> str:
+    return ask.rsplit("\n", 1)[0] + f"\n{line}\nMay ask again after 30 more orders"
+
+
+def test_the_captures_messages_are_drawn_exactly():
+    assert q.text(T5I, "trace") == ASK_T5 and q.text(G10, "amber") == ASK_G10
+    assert q.text(T5I, "trace", answer="y", at_ms=PRESS) == _answered(ASK_T5, "✓ Intraday: orange from Mar 2")
+    assert q.text(T5I, "trace", answer="n", at_ms=PRESS) == _answered(ASK_T5, "✓ Intraday: still hidden")
+    assert q.text(G10, "amber", answer="y", at_ms=PRESS) == _answered(ASK_G10, "✓ Swing: hidden from Mar 2")
+    assert q.text(G10, "amber", answer="n", at_ms=PRESS) == _answered(ASK_G10, "✓ Swing: still orange")
+    assert q.text(T5I, "trace", answer="y", at_ms=PRESS, applied=True) == _answered(
+        ASK_T5, "✓ Intraday: orange since Mar 2")
+    assert q.buttons(T5I, "trace") == ("Show", "Keep hidden") and q.buttons(G10, "amber") == ("Hide", "Keep orange")
+    assert q.buttons(G10, "red") == ("Hide", "Keep red")
+
+
+def test_the_keyboard_asked_answered_and_open_journal_in_every_state():
+    """The two validated additions: « Open journal » under the answers in every state; « Change answer », no date."""
+    url = f"{BASE}/portfolio/journal/?f=q-t5-intraday"
+    assert q.keyboard(T5I, "trace", answered=False, base=BASE) == {"inline_keyboard": [
+        [{"text": "Show", "callback_data": "q:t:T5@intraday:y"}, {"text": "Keep hidden", "callback_data": "q:t:T5@intraday:n"}],
+        [{"text": "Open journal", "url": url}]]}
+    assert q.keyboard(T5I, "trace", answered=True, base=BASE + "/") == {"inline_keyboard": [
+        [{"text": "Change answer", "callback_data": "q:t:T5@intraday:u"}], [{"text": "Open journal", "url": url}]]}
+    assert q.parse("q:s:G10@swing:n") == ("to trace", "G10@swing", "n")
+    for bad in ("q:x:G10@swing:n", "q:s:G10@swing:z", "q:s:G10:n", "c:1", None, "q:s:" + "A" * 70 + "@swing:y"):
+        assert q.parse(bad) is None
+
+
+def _proposal(fid, h, kind):
+    """THE WIDEST FIGURES (a limit: four-digit counts, a thousand orders in a group, pass 36 characters)."""
+    return {"kind": kind, "unit": f"{fid}@{h}", "kept": "-12.34" if kind == "trace costs" else "12.34", "n1": 999,
+            "n0": 999, "w1": 999, "w0": 999, "diff": "-12.34", "since_ms": _ms(2026, 12, 18)}
+
+
+def test_every_fact_horizon_kind_and_colour_fits_36_characters_with_no_direction_word():
+    rows = {(r["id"], h): r for r in cm.load(cm.PACKAGED).doc["rows"] for h in r["horizons"]}
+    assert set(q.TABLE) <= set(rows) and ("T5", "intraday") in q.TABLE and ("G10", "swing") in q.TABLE
+    for (fid, h) in q.TABLE:
+        title = q.title(fid, h)
+        assert "{" not in title, (fid, h)
+        #: THE TITLE IS EXEMPT ONLY WHEN IT IS THE REVIEW'S OWN LABEL, the same for both sides
+        if tx.direction_words(title):
+            assert rows[(fid, h)]["left"] == {"long": title, "short": title}, (fid, h)
+        #: A LABEL OF ONE SIDE (« Shorts piling in ») NEVER TITLES A QUESTION COUNTING BOTH SIDES
+        assert title == rows[(fid, h)]["left"]["short"] or (fid, h) in q.TITLES, (fid, h)
+        for kind in ("trace costs", "to trace"):
+            for colour in ("trace", "amber", "red"):
+                p = _proposal(fid, h, kind)
+                assert len(q.data(p, "u").encode()) <= 64
+                for answer in (None, "y", "n"):
+                    plain = q.plain(q.text(p, colour, answer=answer, at_ms=PRESS))
+                    for line in plain.split("\n"):
+                        assert len(line) <= q.MAX_LINE, (fid, h, line)
+                        assert "—" not in line and "≈" not in line
+                    for line in plain.split("\n")[1:]:
+                        assert not tx.direction_words(line), (fid, h, line)
+                for b in q.buttons(p, colour):
+                    assert len(b) <= 16
+
+
+def test_a_proposal_without_its_line_or_a_figure_is_never_asked():
+    assert q.askable(T5I) and not q.askable(dict(T5I, unit="NOTHING@swing"))
+    assert not q.askable(dict(T5I, w1=None)) and not q.askable(dict(T5I, kind="other"))
+
+
+# -- the send ----------------------------------------------------------------------------------------------------------
+
+class Bot:
+    def __init__(self, fates=()):
+        self.sent, self.removed, self.fates = [], [], list(fates)
+
+    def send(self, body):
+        self.sent.append(body)
+        if self.fates:
+            return self.fates.pop(0)
+        return q.SENT, None, 100 + len(self.sent)
+
+    def remove(self, message_id):
+        self.removed.append(message_id)
+
+
+def _week(person_dir, now_ms, proposals):
+    from openinterests.coach import week
+    name, _s, _e = week.week_before(now_ms)
+    week.write(person_dir, f"week-{name}", {"proposals": proposals})
+
+
+def _ask(person_dir, bot, now_ms, **k):
+    return q.ask(person_dir, now_ms=now_ms, chat=4242, base=BASE, colour_of=lambda u: "trace" if "T5" in u else "amber",
+                 send=bot.send, remove=bot.remove, **k)
+
+
+def test_monday_08_04_30_sends_each_proposal_once_with_its_keyboard_and_writes_the_register(tmp_path):
+    _week(tmp_path, MONDAY, [T5I, G10, dict(T5I, unit="NOTHING@swing")])
+    bot = Bot()
+    for early in (MONDAY - 1000, MONDAY - H_, MONDAY + DAY):
+        assert _ask(tmp_path, bot, early) == {"asked": "not monday 08:04:30"}
+    assert _ask(tmp_path, bot, MONDAY) == {"asked": 2, "sent": 2, "dropped": [], "refused": []}
+    assert [b["text"] for b in bot.sent] == [ASK_T5, ASK_G10]
+    assert bot.sent[0]["chat_id"] == 4242 and bot.sent[0]["parse_mode"] == "HTML"
+    assert bot.sent[0]["reply_markup"] == q.keyboard(T5I, "trace", answered=False, base=BASE)
+    lines = q.asked(tmp_path)
+    assert [(x["unit"], x["fate"], x.get("message_id")) for x in lines] == [
+        ("T5@intraday", "sending", None), ("T5@intraday", "sent", 101), ("G10@swing", "sending", None),
+        ("G10@swing", "sent", 102)]
+    assert lines[1]["proposal"] == T5I and lines[1]["colour"] == "trace" and lines[1]["week"] == "2027-W09"
+    #: A SECOND RUN THE SAME MONDAY: nothing
+    assert _ask(tmp_path, bot, MONDAY + 3_600_000)["asked"] == 0 and len(bot.sent) == 2
+    assert q.asked_units(tmp_path) == ["G10@swing", "T5@intraday"]
+
+
+H_ = 3_600_000
+
+
+def test_an_unanswered_question_is_never_sent_again_an_answered_one_is_with_its_old_keyboard_removed(tmp_path):
+    _week(tmp_path, MONDAY, [T5I, G10])
+    bot = Bot()
+    _ask(tmp_path, bot, MONDAY)
+    #: HE ANSWERED T5 ONLY; the night proposes both again the next week
+    dc.write(tmp_path, dc.answer(dc.read(tmp_path), "T5@intraday", kind="trace costs", answer="y", at_ms=PRESS,
+                                 message_id=101))
+    later = MONDAY + 7 * DAY
+    _week(tmp_path, later, [dict(T5I, kind="to trace"), G10])
+    assert _ask(tmp_path, bot, later)["sent"] == 1
+    assert bot.removed == [101] and bot.sent[-1]["text"].endswith("<b>Hide on intraday orders?</b>")
+
+
+def test_a_question_dropped_or_refused_is_due_again_the_next_monday(tmp_path):
+    _week(tmp_path, MONDAY, [T5I, G10])
+    bot = Bot([(q.DROPPED, "uncertain: timeout", None), (q.REFUSED, "telegram 400", None)])
+    assert _ask(tmp_path, bot, MONDAY) == {"asked": 2, "sent": 0, "dropped": ["T5@intraday"],
+                                           "refused": ["G10@swing"]}
+    assert _ask(tmp_path, bot, MONDAY + H_)["asked"] == 0
+    later = MONDAY + 7 * DAY
+    _week(tmp_path, later, [T5I, G10])
+    assert _ask(tmp_path, bot, later)["sent"] == 2 and bot.removed == []
+
+
+def test_an_unreadable_decisions_file_or_no_week_file_asks_nothing(tmp_path):
+    bot = Bot()
+    assert _ask(tmp_path, bot, MONDAY)["asked"] == 0
+    _week(tmp_path, MONDAY, [T5I])
+    (tmp_path / dc.FILE).write_text("{")
+    assert _ask(tmp_path, bot, MONDAY)["asked"].startswith("decisions unreadable") and bot.sent == []
+
+
+def test_spotting_s_run_asks_first_and_a_failure_of_the_question_never_fails_it(tmp_path):
+    from tests.test_spotting_run import CLOSE, MIN, _inputs
+    from openinterests.spotting import run as sr
+    x, _tg, _c = _inputs(tmp_path, at=CLOSE + 5 * MIN)
+    x.question = lambda: {"asked": 1, "sent": 1, "dropped": [], "refused": []}
+    assert sr.run(tmp_path, x, net="mainnet", base=BASE)["question"]["sent"] == 1
+    x, _tg, _c = _inputs(tmp_path, at=CLOSE + 65 * MIN)
+    x.question = lambda: (_ for _ in ()).throw(KeyError("proposals"))
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert "question" not in line and any(n.startswith("question failed: KeyError") for n in line["notes"])
+
+
+def _script():
+    from tests.test_spotting_run import _script as script
+    return script()
+
+
+class Telegram:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, token, payload, *, timeout=None, method="sendMessage"):
+        self.calls.append((method, payload))
+        return {"message_id": 7} if method == "sendMessage" else True
+
+
+def test_ask_now_sends_the_week_s_questions_on_testnet_and_testnet_s_hourly_run_asks_nothing(tmp_path, capsys):
+    from openinterests.coach import person
+    from openinterests.spotting import send as sd
+    name = person.read()["person"]
+    folder = tmp_path / "testnet" / "coach" / name
+    _week(folder, MONDAY, [T5I])
+    op = "0x" + "ab" * 20
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "testnet", sd.OPERATOR_ENV: op}
+    script, tg = _script(), Telegram()
+    assert script.main(env, ["--ask-now"], clock=lambda: MONDAY / 1000, call=tg) == 2 and tg.calls == []
+    env.update({sd.TOKEN_ENV: "123:abc", sd.CHAT_ENV: "4242"})
+    assert script.main(env, ["--ask-now"], clock=lambda: (MONDAY + DAY) / 1000, call=tg) == 0
+    assert [(m, p["text"]) for m, p in tg.calls] == [("sendMessage", ASK_T5)]
+    assert '"sent": 1' in capsys.readouterr().out
+    #: TESTNET'S HOURLY RUN: no question (it sends nothing)
+    x, _ = script._inputs(tmp_path, env, "testnet", clock=lambda: MONDAY / 1000, sleep=lambda s: None, call=tg)
+    assert x.question is None
+    x, _ = script._inputs(tmp_path, env, "mainnet", clock=lambda: MONDAY / 1000, sleep=lambda s: None, call=tg)
+    assert x.question is not None
+
+
+def test_markup_removes_a_keyboard_by_edit_message_reply_markup():
+    from openinterests.spotting import send as sd
+    tg = Telegram()
+    sd.markup("123:abc", 4242, 101, None, call=tg)
+    assert tg.calls == [("editMessageReplyMarkup", {"chat_id": 4242, "message_id": 101})]
+
+
+# -- the journal -------------------------------------------------------------------------------------------------------
+
+def _trade(k, fired, *, r="1.2", net="10", ran=("T5", "G10"), h="intraday"):
+    return {"k": k, "coin": "BTC", "side": "long", "closed_ms": _ms(2027, 2, 1) + int(k), "net": net, "stop": "x",
+            "r": r, "review": "reviewed",
+            "reviews": [{"horizon": h, "fired": list(fired), "ran": [f for f in ran if f not in fired]}]}
+
+
+def test_open_journal_filters_the_account_s_trades_with_it_as_the_counts_take_them():
+    from openinterests.app import your_trades as yt
+    rec = {"trades": [_trade("1", ["T5"]), _trade("2", []), _trade("3", ["T5"], net="-4"),
+                      _trade("4", ["T5"], h="swing"), _trade("5", ["D4", "D1"], ran=("D4", "D1"))]}
+    got = yt.filters(rec, now_ms=_ms(2027, 3, 1), asked=["T5@intraday", "D4@intraday"])
+    assert got["q-t5-intraday"]["chip"] == "Target past today's range · 2" and len(got["q-t5-intraday"]["hrefs"]) == 2
+    assert got["q-t5-intraday"]["won"] == "1 won"
+    #: D4 UNDER D1 IN THE SAME REVIEW (AD-106): in neither group, as the counts
+    assert got["q-d4-intraday"]["chip"] == "Into the other side's flow · 0"
+    assert "q-t5-intraday" not in yt.filters(rec, now_ms=_ms(2027, 3, 1))
