@@ -156,6 +156,7 @@ def test_an_edit_failing_after_the_write_is_repaired_by_the_next_press(tmp_path,
     assert desk.decisions()["T5@intraday"]["state"] == "shown" and desk.message("T5@intraday")["text"] == ASK_T5
     assert desk.press("T5@intraday", "y", at=PRESS + 5000)["verdict"] == "already answered"
     assert desk.message("T5@intraday")["text"] == _answered(ASK_T5, ORANGE_FROM)
+    assert _buttons(desk.message("T5@intraday")) == [["Change answer"], ["Open journal"]]
 
 
 def test_a_question_registered_without_its_origin_is_answered_without_open_journal(tmp_path, monkeypatch):
@@ -178,6 +179,13 @@ def test_an_edit_failing_on_a_second_press_still_says_already_answered(tmp_path,
     desk.double._pannes["edit_message_text"] = "bad request"
     got = desk.press("T5@intraday", "y", at=PRESS + 5000)
     assert got["verdict"] == "already answered" and got["edit"].startswith("failed")
+    #: THE CALLBACK'S ANSWER FAILING AFTER THE WRITE: said, never « question failed »
+    desk.press("T5@intraday", "u", at=PRESS + 6000)
+    monkeypatch.setattr(desk.double, "answer_callback_query",
+                        lambda *a, **k: (_ for _ in ()).throw(PanneTelegram("query is too old")))
+    got = desk.press("T5@intraday", "n", at=PRESS + 7000)
+    assert got["verdict"] == "answered" and "reply failed" in got["edit"]
+    assert desk.decisions()["T5@intraday"]["state"] == "trace"
 
 
 def test_the_since_pass_holds_the_presses_lock_to_read_and_mark_never_across_its_edits(tmp_path, monkeypatch):
@@ -242,6 +250,9 @@ def test_since_after_the_cut_off_one_edit_per_decided_message_none_twice_none_af
     night = PRESS + 16 * 3_600_000 + 25 * 60_000
     desk.press("G10@swing", "y", kind="s", at=night)
     n = desk.double.appels.count("edit_message_text")
+    #: THE KEYBOARD CLEARED FIRST (review of 83c0e558: the double keeps one a text edit does not name, the API does
+    #: not): the pass must name « Change answer » itself
+    desk.double.envoyes[desk.mid("T5@intraday")]["reply_markup"] = None
     desk.clock["ms"] = night + 60_000
     desk.service.tour()
     assert desk.double.appels.count("edit_message_text") == n + 1

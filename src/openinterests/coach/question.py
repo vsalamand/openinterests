@@ -410,7 +410,7 @@ def press(callback: dict, *, person_dir, approver: int, chat: int, now_ms: int, 
             edit(message_id, answered_text(last, d, now_ms), keyboard(p, colour, answered=True, base=base))
         except Exception as exc:                        # noqa: BLE001 — recorded: never « Not recorded. »
             said["edit"] = f"failed: {type(exc).__name__}: {exc}"[:200]
-        answer(ALREADY)
+        _answer(answer, ALREADY, said)
         return said
     if a in ("y", "n"):
         doc = dc.answer(doc, unit, kind=kind, answer=a, at_ms=int(now_ms), message_id=message_id)
@@ -427,8 +427,17 @@ def press(callback: dict, *, person_dir, approver: int, chat: int, now_ms: int, 
         edit(message_id, *new)
     except Exception as exc:                            # noqa: BLE001
         said["edit"] = f"failed: {type(exc).__name__}: {exc}"[:200]
-    answer("")
+    _answer(answer, "", said)
     return said
+
+
+def _answer(answer, words: str, said: dict) -> None:
+    """THE CALLBACK'S ANSWER ONCE THE FILES SAY IT, at best: its failure is said, never « Not recorded. » (review of
+    83c0e558)."""
+    try:
+        answer(words)
+    except Exception as exc:                            # noqa: BLE001
+        said["edit"] = (said.get("edit", "") + f" reply failed: {type(exc).__name__}: {exc}").strip()[:300]
 
 
 def since_edits(person_dir, *, now_ms: int, edit, log=None, lock=None) -> int:
