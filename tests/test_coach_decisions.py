@@ -129,6 +129,16 @@ def test_a_show_on_intraday_writes_a_version_for_it_alone_and_leaves_swing_as_pa
     assert rows_of(back, "T5")["intraday"]["trace_only"] is True and back["decided"] == {}
 
 
+def test_the_week_s_file_reads_a_version_holding_a_decision_and_says_nothing_for_it():
+    """Review of 75271a0b: a version with a « decided » (or « base ») change read by the next week's file."""
+    from openinterests.coach import week
+    first, _p = V.next_version(packaged(), None, {}, now_ms=NIGHT)
+    doc, _p = V.next_version(packaged(), first, {}, now_ms=NIGHT + DAY,
+                             decided={"T5@intraday": state("trace costs", "shown")})
+    assert [c["kind"] for c in first["changes"]][:1] == ["base"] and doc["changes"][0]["kind"] == "decided"
+    assert week.learned([first, doc]) == []
+
+
 def test_a_hide_on_swing_traces_one_horizon_a_keep_pins_the_row_and_a_row_of_both_horizons_is_split():
     decided = {"G10@swing": state("to trace", "trace"), "D6@swing": state("to trace", "trace"),
                "I1@intraday": state("to trace", "shown"), "D4@swing": state("trace costs", "trace")}
