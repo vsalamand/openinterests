@@ -275,7 +275,16 @@ def yours(root, address, *, now_ms: int, due: bool = False, net=None, rec=_UNREA
         if rec is None and not due:
             return "", ""
         names = insights.names(root, net)
-        return your_trades.block(rec, names, now_ms=now_ms), your_trades.filters_html(rec, names, now_ms=now_ms)
+        #: THE MONTH'S REVIEW (pre-order review S3.6, AD-83): the person's outcomes register read here, a file; one that
+        #: fails never takes « Your trades » with it
+        try:
+            review = your_trades.review_of(root, net, address, now_ms)
+        except Exception:                               # noqa: BLE001 — the block without its review row, said in the log
+            import logging
+            logging.getLogger(__name__).exception("month's review not read for %s", str(address)[:10])
+            review = None
+        return (your_trades.block(rec, names, now_ms=now_ms, review=review),
+                your_trades.filters_html(rec, names, now_ms=now_ms))
     except Exception:                                   # noqa: BLE001 — Portfolio served without it, never broken by it
         import logging
         logging.getLogger(__name__).exception("history insights not drawn for %s", str(address)[:10])
