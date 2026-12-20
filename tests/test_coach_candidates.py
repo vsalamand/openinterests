@@ -286,3 +286,11 @@ def test_g1_s_proof_is_his_r_over_the_set_its_n_the_set_s_and_the_market_figure_
         assert cat.words(cat.row("G1", "swing"), "long", f["figures"], right_kind=f["right_kind"]) == (
             "Target too close", "0.6× a day's move")
     assert fx.r_text(D("-4.48")) == "−4.5" and fx.r_text(D("1.25")) == "+1.3"
+
+
+def test_the_history_s_clock_skew_is_the_journal_s():
+    """`insights.SKEW_MS` is written in the history, which imports nothing of the signed trading: equal to the
+    journal's (full proof of 3c1b5109, run 50620397554, red on the import)."""
+    from openinterests.account import insights
+    from openinterests.orders import journal
+    assert insights.SKEW_MS == journal.SKEW_MS
