@@ -297,8 +297,68 @@ def read_line(ts) -> str:
 HEAD = '<div class="rh"><h5>Your trades</h5></div>'
 
 
-def block(rec, names=None, *, now_ms: int) -> str:
-    """PORTFOLIO'S « YOUR TRADES » (HR-REQ-63, HR-REQ-109): none, loading, one trade, 2 to 9, 10 and more."""
+# -- the month's review (pre-order review S3.6; mock-ups 98-pre-order-review-s3, team review's synchro point 1) -------
+ALERTS = "alert"
+FROM_ALERTS = "From alerts"
+
+
+def from_alerts(ts, ym) -> list:
+    """HIS TRADES OPENED FROM AN ALERT AND CLOSED IN THE MONTH `ym` (AD-76, AD-83): the opening item, his first reviewed
+    entry, carries an `alert_id` (`coach.week.from_alerts`' rule); the Portfolio row and the journal's `?f=alert` both
+    read this one list."""
+    return [t for t in ts or () if _in_month(t, ym) and (t.get("reviews") or ())
+            and isinstance(t["reviews"][0], dict) and t["reviews"][0].get("alert_id")]
+
+
+def review_of(root, net: str, address: str, now_ms: int) -> "dict | None":
+    """THE MONTH'S « MEASURE » OF THE ACCOUNT (AD-83): `coach.measure.sums` of the person's outcomes register over the
+    last full UTC month — each outcome dated at its end, as the month tile dates a trade by its close —, its total, or
+    None while the register holds none for this account (not written yet, the night not run: no row, never a zero)."""
+    from openinterests.coach import measure, outcomes, person
+    ym = month_of(now_ms)
+    start = int(datetime(ym[0], ym[1], 1, tzinfo=timezone.utc).timestamp() * 1000)
+    end = month_end_ms(ym)
+    lines = outcomes.register(person.folder(root, net, address), start, end)
+    return measure.sums(lines, address, start, end).get(measure.TOTAL)
+
+
+def _jrow(name: str, sub: str, fig, href: "str | None") -> str:
+    """What costs' row (`row`) with no curve: its name, its foot, its dollars; a link only when trades are behind it."""
+    tag, attr = ("a", f' href="{h(href)}"') if href else ("div", "")
+    return (f'<{tag} class="row hold jrow irow"{attr}><div class="mid"><div class="name"><span class="rn">{h(name)}'
+            f'</span></div><div class="sub">{h(sub)}</div></div><div class="end"><div class="fig {tone(fig)}">'
+            f'{h(usd(fig, sign=True))}</div></div></{tag}>')
+
+
+def review_section(m: "dict | None", alerts: list, ym) -> str:
+    """« REVIEW · NOVEMBER » UNDER THE TWO TILES: « Avoided » (« Missed » when the month's net is below zero) with what
+    was dropped and changed, the net of the replays and the changes as if sent — no trade list behind it —; « From
+    alerts » with its trades and wins, opening the Trade journal on them; behind the title's ⓘ the window and what each
+    counts. Neither: no block."""
+    rows = ""
+    #: ONLY WHAT HAS A FIGURE (review of ea5ed3a4): « changed then added » has none in the net (`measure.sums`), so it
+    #: is neither counted in « changed » nor makes a row of $0.00 on its own
+    if m and (int(m.get("dropped") or 0) or int(m.get("changed") or 0)):
+        net = D(str(m.get("net_usd") or 0))
+        changed = int(m.get("changed") or 0)
+        parts = [f'{int(m["dropped"]):,} dropped'] if int(m.get("dropped") or 0) else []
+        parts += [f"{changed:,} changed"] if changed else []
+        rows += _jrow("Avoided" if net >= 0 else "Missed", " · ".join(parts), net, None)
+    if alerts:
+        n, won, net = stats(alerts)
+        rows += _jrow(FROM_ALERTS, evidence(n, won), net, _href(ALERTS))
+    if not rows:
+        return ""
+    name = month_title(ym)
+    tip = ui.info(f"Closed in {name} · Dropped or changed after a flag, as if sent · Trades opened from an alert · "
+                  "not in your balance")
+    return (f'<section class="rsec ilist irv"><div class="rh"><h5 class="rinfo">Review · {h(name)}{tip}</h5></div>'
+            f'{rows}</section>')
+
+
+def block(rec, names=None, *, now_ms: int, review: "dict | None" = None) -> str:
+    """PORTFOLIO'S « YOUR TRADES » (HR-REQ-63, HR-REQ-109): none, loading, one trade, 2 to 9, 10 and more; under its
+    tiles the month's review (`review`, `review_of`'s; pre-order review S3.6)."""
     names = names or {}
     ts = trades(rec)
     if ts is None:
@@ -321,7 +381,8 @@ def block(rec, names=None, *, now_ms: int) -> str:
                           r=r_line(month, on)))
     n, won, net, r = _all(rec, ts, on)
     tiles.append(tile("all", "All trades", net, ts, href=JOURNAL, foot=evidence(n, won), r=r))
-    out = f'<section class="iyou ipf" id="iyou">{HEAD}<div class="igrid i2">{"".join(tiles)}</div></section>'
+    out = (f'<section class="iyou ipf" id="iyou">{HEAD}<div class="igrid i2">{"".join(tiles)}</div>'
+           f'{review_section(review, from_alerts(ts, ym), ym)}</section>')
     prof = _profiles(rec)
     lists = ""
     if prof is not None:
@@ -398,6 +459,10 @@ def filters(rec, names=None, *, now_ms: int) -> dict:
                 from openinterests.preorder.facts import r_text
                 got["net"] += f" · {r_text(g1['r'])}R"
             out[G1] = got
+    #: « FROM ALERTS » OF THE MONTH'S REVIEW (S3.6): the same list as its row on Portfolio
+    alerts = from_alerts(ts, ym)
+    if alerts:
+        out[ALERTS] = one(FROM_ALERTS, alerts)
     return out
 
 
@@ -470,6 +535,10 @@ CSS = """
 .mdin>.mdc.itile{margin-bottom:8px}
 .icv{color:var(--oi-sub)}.icv.pos{color:var(--oi-up)}.icv.neg{color:var(--oi-down)}
 .irep{padding:0 0 24px}
+/* THE MONTH'S REVIEW UNDER THE TWO TILES (pre-order review S3.6, mock-ups 98): the block's own list rows, What costs'
+   card on a computer, no hairline under its last row */
+.ipf .irv{margin-top:16px}
+.ipf .irv .jrow:last-child{border-bottom:0}
 .irep .rsec{margin-top:16px}
 .ipf .irow,.irep .irow{display:flex;align-items:center;gap:12px}
 .ipf .irow .mid,.irep .irow .mid{flex:1;min-width:0}
@@ -505,6 +574,7 @@ CSS = """
  .irep{display:flex;flex-direction:column;gap:16px;padding-top:16px}
  .irep .rsec{margin:0;padding:16px;border-radius:16px;border:1px solid var(--oi-line);background:var(--oi-panel)}
  .irep .rh{padding:0 0 8px}
+ .ipf .irv{padding:16px;border-radius:16px;border:1px solid var(--oi-line);background:var(--oi-panel)}
  .iapart .igrid .mdc.itile{background:var(--oi-bg)}
  .iread{padding:0 4px}
  .ipf .mds{flex:0 1 90px;min-width:48px}
