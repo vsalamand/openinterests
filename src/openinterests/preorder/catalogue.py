@@ -128,6 +128,52 @@ def split_stop(doc: dict) -> None:
     doc["rows"] = rows
 
 
+#: THE STATUS ROWS, never a proposal
+STATUS_IDS = frozenset((CHECKING, NOTHING, NOT_READ, NO_TARGET))
+
+
+def _decided_units(decided) -> dict:
+    """`{(fact, horizon): state}` of his answers (technical design 2.6.0, AD-104): a unit `<fact>@<horizon>` (I2's
+    banded units and the status rows never), a state « shown » or « trace »; anything else never read."""
+    out = {}
+    for u, d in (decided.items() if isinstance(decided, dict) else ()):
+        if not isinstance(u, str) or not isinstance(d, dict) or ":" in u or "@" not in u:
+            continue
+        fid, horizon = u.rsplit("@", 1)
+        if d.get("state") in ("shown", "trace") and fid not in STATUS_IDS and fid != "I2":
+            out[(fid, horizon)] = d["state"]
+    return out
+
+
+def split_decided(doc: dict, decided) -> None:
+    """Each row of a fact Vincent answered on, of several horizons, split into one row per horizon, same words: his
+    answer names one horizon (« Intraday: orange from Mar 2 »), never the other's."""
+    ids = {fid for fid, _h in _decided_units(decided)}
+    rows = []
+    for row in doc["rows"]:
+        if row["id"] in ids and len(row["horizons"]) > 1:
+            rows += [dict(json.loads(json.dumps(row)), horizons=[h]) for h in row["horizons"]]
+        else:
+            rows.append(row)
+    doc["rows"] = rows
+
+
+def apply_decided(doc: dict, decided) -> None:
+    """HIS ANSWERS ON THE ROWS (PO-REQ-92, PO-REQ-94; AD-104), the only moves to or from trace, never the night's own:
+    each decided row set to the state his press asked for, whatever the packaged row — « shown »: a trace row shown
+    amber (« orange »), a shown row's colour kept; « trace »: recorded only. Only rows amber, red or trace. Rows split
+    first (`split_decided`)."""
+    units = _decided_units(decided)
+    for row in doc["rows"]:
+        if len(row["horizons"]) != 1 or not (row.get("trace_only") or row.get("colour") in SHOWN):
+            continue
+        state = units.get((row["id"], row["horizons"][0]))
+        if state == "shown" and row.get("trace_only"):
+            row.update(trace_only=False, colour="amber")
+        elif state == "trace" and not row.get("trace_only"):
+            row.update(trace_only=True, colour="trace")
+
+
 def _number(x) -> "Decimal | None":
     try:
         d = Decimal(str(x))
@@ -140,9 +186,13 @@ def _overlay(base: dict, own: dict) -> dict:
     """A PERSON'S VERSION AS SERVED: the packaged version it was built on, its words, rows, families and rules as
     packaged, with only what the night may move taken from the person's file (PO-INV-3, PO-REQ-92): the ranks, the
     review's own thresholds (above zero), the Stop family's colours outside trace and I2 (amber or red), I2's amber band
-    (amber or red). Anything else in the file is never read."""
+    (amber or red), and Vincent's answers to the week's question (`decided`, `apply_decided`'s two moves only).
+    Anything else in the file is never read."""
     doc = json.loads(json.dumps(base))
     split_stop(doc)
+    decided = own.get("decided") if isinstance(own.get("decided"), dict) else {}
+    split_decided(doc, decided)
+    apply_decided(doc, decided)
     by = {(r.get("id"), tuple(r.get("horizons") or ())): r for r in own.get("rows") or () if isinstance(r, dict)}
     for row in doc["rows"]:
         old = by.get((row["id"], tuple(row["horizons"])))

@@ -2886,6 +2886,7 @@
    "coach/__init__.py",
    "coach/agreement.py",
    "coach/candidates.py",
+   "coach/decisions.py",
    "coach/effects.py",
    "coach/join.py",
    "coach/measure.py",

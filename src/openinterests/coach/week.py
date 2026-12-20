@@ -143,7 +143,11 @@ def learned(versions, usd_effects: "dict | None" = None) -> list:
                 before_ranks[c["unit"]] = c.get("before")
         for c in doc.get("changes") or ():
             unit = c.get("unit") or c.get("id")
-            row =rows.get(fx.base(unit)) if c.get("kind") != "candidate" else None
+            #: A CHANGE OF NO UNIT (« base », « decided »: his answer, already his words) says nothing here (review
+            #: of 75271a0b: `fx.base(None)` stopped the week's file for a whole week after each decision)
+            if not isinstance(unit, str):
+                continue
+            row = rows.get(fx.base(unit)) if c.get("kind") != "candidate" else None
             title = _title(row) if row else unit
             family = (row or {}).get("family")
             said = None
