@@ -68,13 +68,24 @@ def line_one(event: dict, url: "str | None" = None) -> str:
     return f"{EMOJI[event['kind']]} {coin} {EVENT_WORDS[event['kind']]} {names} {_price(event['levels'][0]['price'])}"
 
 
-def detail(event: dict, readings: list) -> list:
+#: A FUNDING FLIP'S WINDOW, ITS MEAN'S (`spotting.facts.WINDOW`): its line « 24h: mean x » whatever the style
+FUNDING_WINDOW = "24h"
+
+
+def detail(event: dict, readings: list, window: "str | None" = None) -> list:
     """`tg.level_close` or `tg.funding_mean`, then `tg.readings`: items joined by « · », a new line before an item that
-    would take the line past 36 characters."""
-    first = (f"24h mean {_rate(event['mean_rate'])}" if event["kind"] == FUNDING_FLIP
-             else f"Close {_price(event['close'])}")
-    lines = [first]
-    for words in readings:
+    would take the line past 36 characters. THE READINGS' WINDOW LEADS THEM ONCE, AS A LABEL (epic-pre-order-review S5,
+    PO-OQ-3; framing 99-pre-order-review-s5, validated by Vincent on 2026-12-20): a level event read on another window
+    than its closed hour (`window`, the account's Swing: « 24h »): « Close $x » alone on its line, then « 24h: » and
+    the readings; a funding flip: « 24h: mean x », its readings after it on that line, whatever the style. The closed
+    hour (`window` None, Intraday): « Close $x · readings », as served."""
+    if event["kind"] == FUNDING_FLIP:
+        lines, rest = [f"{FUNDING_WINDOW}: mean {_rate(event['mean_rate'])}"], list(readings)
+    elif window and readings:
+        lines, rest = [f"Close {_price(event['close'])}", f"{window}: {readings[0]}"], list(readings[1:])
+    else:
+        lines, rest = [f"Close {_price(event['close'])}"], list(readings)
+    for words in rest:
         if len(lines[-1]) + 3 + len(words) > LINE_CHARS:
             lines.append(words)
         else:
@@ -83,7 +94,7 @@ def detail(event: dict, readings: list) -> list:
 
 
 def block(line: dict, url: "str | None" = None) -> str:
-    return "\n".join([line_one(line["event"], url), *detail(line["event"], line["readings"])])
+    return "\n".join([line_one(line["event"], url), *detail(line["event"], line["readings"], line.get("window"))])
 
 
 def header(close_ms: int, events: list, *, continued: bool = False) -> str:
@@ -101,7 +112,8 @@ def header(close_ms: int, events: list, *, continued: bool = False) -> str:
 
 def messages(close_ms: int, lines: list, base: str) -> list:
     """THE MESSAGES OF ONE CLOSE, in the lines' order (already sorted): `[{text, buttons: [(label, url)], events: [ids]}]`.
-    `lines`: `[{event, readings: [words]}]`. Nothing dropped (SP-REQ-23): every line is in one message."""
+    `lines`: `[{event, readings: [words], window?}]` (`window`: the readings' when not the closed hour, S5). Nothing
+    dropped (SP-REQ-23): every line is in one message."""
     if not lines:
         return []
     events = [x["event"] for x in lines]
