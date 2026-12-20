@@ -49,7 +49,8 @@ SOURCES = {"v0001": "88eba377445c0e201f25eb60cb9818bb8561e84d", "v0002": "88eba3
 VERSION = "v0004"
 #: v0004'S SETTINGS (design 2.7.0, AD-99, AD-100; the project lead's decisions of 2026-12-20 on Mary's measure,
 #: `97-pre-order-review/FIRE-RATES-S5.md`): the new rows that miss Mary's targets with no setting inside their words
-#: enter trace only (recorded, never shown), the table's colour unchanged; I5 serves intraday alone until a 24 h depth
+#: enter trace only (recorded, never shown), coloured « trace » as the table's trace rows and as his answer « trace »
+#: sets one (`catalogue.apply_decided`; his « shown » makes it amber, the table's colour); I5 serves intraday alone until a 24 h depth
 #: is kept (S6); the version's own thresholds; D2 and G4 read the predicted rate
 TRACE_V0004 = ("G7", "T3")
 ONLY_V0004 = {"I5": ["intraday"]}
@@ -241,7 +242,8 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
         if r["colour"] not in ("red", "amber", "white", "trace"):
             raise CatalogueError(f"{r['id']}: not a colour of the PRD: {r['colour']!r}")
         row = {"id": r["id"], "family": r["family"], "horizons": only.get(r["id"]) or _horizons(r["horizon"]),
-               "colour": r["colour"], "trace_only": r["colour"] == "trace" or r["id"] in trace, "order": r["order"],
+               "colour": "trace" if r["id"] in trace else r["colour"],
+               "trace_only": r["colour"] == "trace" or r["id"] in trace, "order": r["order"],
                "left": {}, "right": {}, "example": {}, "text": {}}
         if r["id"] == "I2":
             #: I2'S TWO BANDS (the table's trigger): red within 0.25 ATR 1h of its pool, amber beyond

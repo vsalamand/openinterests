@@ -34,7 +34,9 @@ def test_ad68_each_packaged_version_is_the_table_s_rows_of_its_slices_when_the_c
     for r in kept["rows"]:
         for h in r["horizons"]:
             src = rows.get((r["id"], h)) or rows[(r["id"], "both")]
-            assert r["colour"] == src["colour"] and r["family"] == src["family"]
+            #: A ROW THE VERSION KEEPS RECORDED ONLY (v0004's G7 and T3, AD-99) is « trace », the table's colour else
+            want = "trace" if r["id"] in (cb.TRACE_V0004 if version == "v0004" else ()) else src["colour"]
+            assert r["colour"] == want and r["family"] == src["family"]
             for side in ("long", "short"):
                 assert r["text"][side]["left"] == src[f"{side}_left"]
                 assert r["text"][side]["right"] in src[f"{side}_right"]

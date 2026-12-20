@@ -365,7 +365,7 @@
    "horizons": [
     "intraday"
    ],
-   "colour": "amber",
+   "colour": "trace",
    "trace_only": true,
    "order": 11,
    "left": {
@@ -1800,7 +1800,7 @@
    "horizons": [
     "swing"
    ],
-   "colour": "amber",
+   "colour": "trace",
    "trace_only": true,
    "order": 58,
    "left": {

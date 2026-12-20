@@ -208,9 +208,6 @@ def _fact(ctx: Ctx, fid: str, row: "dict | None", *, applicable: bool = True, un
     if fired and levels:
         ctx.used.update(levels)
     named = list(unread) + [p for p in proof if p not in unread]
-    if (row or {}).get("trace_only"):
-        #: A TRACE ROW (the table's « trace », or a version's choice, AD-99: v0004's G7 and T3): recorded, never shown
-        colour = "trace"
     return {"id": fid, "horizon": ctx.h, "applicable": applicable, "read": read or not applicable,
             "fired": fired, "colour": (colour or (row or {}).get("colour")) if fired else None,
             "figures": dict(figures or {}) if fired else {},
