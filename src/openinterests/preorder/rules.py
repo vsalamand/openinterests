@@ -87,6 +87,9 @@ G9_ATR_1H_US = Decimal("1")
 #: THE BOOK'S (S5.4, AD-97, AD-98; Mary, round 28), intraday only. I5: THE SIZE RESTING WITHIN THIS MANY ATR 14 1H BEYOND
 #: THE STOP, below the order's own size at its stop
 I5_ZONE_ATR_1H = Decimal("0.25")
+#: I5 IS JUDGED ON A READ WHOSE AGGREGATION'S STEP IS AT MOST THIS SHARE OF ITS ZONE (a coarser level would count prices
+#: well outside the zone, or inside the stop); none so fine, I5 is not read (relecteur, S5.4)
+I5_STEP_OF_ZONE = Decimal("0.5")
 #: D5: WITHIN THIS MANY ATR 14 1H OF THE MID, the size against the order this many times the size with it or more
 D5_ZONE_ATR_1H = Decimal("0.5")
 D5_TIMES = Decimal("2")

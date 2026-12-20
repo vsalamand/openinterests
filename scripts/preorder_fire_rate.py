@@ -419,13 +419,16 @@ def book_sample(kept: Path, address: str, *, wait_s: float = 30.0, rounds: int =
                 o = {"coin": c, "side": t["side"], "type": "limit", "entry": str(m), "stop": str(stop),
                      "target": None if target is None else str(target), "size": str(t["usd"] / m)}
                 #: AS THE DESK WOULD HOLD THEM: the refresh's reads at the finest aggregation reaching this order's
-                #: needs (`facts.book_needs`), the quote's full-precision read the newest
+                #: needs (`facts.book_needs`) and, in turn, at the finest reaching its stop's zone (I5's), the quote's
+                #: full-precision read the newest
                 needs = fx.book_needs(o, mp, (hz.INTRADAY, hz.TARGET_NEAR), cat)
-                ends = (D(needs["low"]), D(needs["high"]))
-                n = next((k for k in bk.SIG_FIGS if k in second[c]
-                          and all(bk.reaches(second[c][k], p) for p in ends)), bk.SIG_FIGS[-1])
-                reads = [r for r in (second[c].get(None), second[c].get(n), first[c][1].get(None), first[c][1].get(n))
-                         if r is not None]
+                spans = [(D(needs["low"]), D(needs["high"]))]
+                if needs.get("stop"):
+                    spans.append((D(needs["stop"]["low"]), D(needs["stop"]["high"])))
+                ns = [next((k for k in bk.SIG_FIGS if k in second[c]
+                            and all(bk.reaches(second[c][k], p) for p in ends)), bk.SIG_FIGS[-1]) for ends in spans]
+                reads = [r for r in [second[c].get(None)] + [second[c].get(n) for n in ns] + [first[c][1].get(None)]
+                         + [first[c][1].get(n) for n in ns] if r is not None]
                 newest = sorted({(r["t_ms"], r["nsig"]): r for r in reads}.values(), key=lambda r: -r["t_ms"])
                 o["at_ms"] = newest[0]["t_ms"] + 1
                 ctx = fx.Ctx(o, mp, None, (hz.INTRADAY, hz.TARGET_NEAR), cat, {"book": {"reads": newest}})
