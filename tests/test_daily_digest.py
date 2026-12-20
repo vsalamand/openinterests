@@ -533,7 +533,7 @@ def test_monday_s_digest_prints_the_week_s_lines_once_and_the_month_s_under_the_
     #: ONCE: a later session says nothing and reads nothing
     assert D.review_lines(dt.date(2026, 12, 14), run=machine, cache=cache, config=KIT) == ("", "")
     assert len(machine.asked) == 1
-    #: NOT MONDAY, NOT A MONTH'S FIRST WEEK: nothing due, nothing read
+    #: WEDNESDAY, THE WEEK SAID ALREADY: nothing read
     assert D.review_lines(dt.date(2026, 12, 16), run=machine, cache=cache, config=KIT) == ("", "")
     assert len(machine.asked) == 1
     #: A WEEK DUE FROM MONDAY TO WEDNESDAY (a night failed on Monday read on Tuesday), NEVER LATER
@@ -549,6 +549,16 @@ def test_monday_s_digest_prints_the_week_s_lines_once_and_the_month_s_under_the_
 def test_a_review_file_not_written_yet_says_nothing_and_a_refused_read_says_why(tmp_path):
     machine = Coach({})
     assert D.review_lines(dt.date(2026, 12, 14), run=machine, cache=tmp_path / "a.json", config=KIT) == ("", "")
-    week, _ = D.review_lines(dt.date(2026, 12, 21), run=machine, cache=tmp_path / "b.json", config=KIT,
+    #: NOT THERE YET (a session before the night ends, review of b1193d08): the next session start reads again, and
+    #: the next day too, until the file is said
+    assert D.review_lines(dt.date(2026, 12, 14), run=machine, cache=tmp_path / "a.json", config=KIT) == ("", "")
+    machine.docs["week-2026-W50"] = {"name": "2026-W50", "lines": WEEK_LINES}
+    week, _ = D.review_lines(dt.date(2026, 12, 15), run=machine, cache=tmp_path / "a.json", config=KIT)
+    assert week.splitlines() == WEEK_LINES and len(machine.asked) == 3
+    #: THE MACHINE UNREACHED: said, never taken for an absence
+    down = lambda cmd, **kw: type("Got", (), {"stdout": "", "stderr": "Connection refused", "returncode": 255})()
+    assert D.review_lines(dt.date(2026, 12, 21), run=down, cache=tmp_path / "c.json", config=KIT)[0] == \
+        "Review on Mainnet: not read (the machine unreached)."
+    week, _ =D.review_lines(dt.date(2026, 12, 21), run=machine, cache=tmp_path / "b.json", config=KIT,
                              judge=lambda cmd: "a destructive gesture")
     assert week == "Review on Mainnet: not read (the Mainnet guard asks: a destructive gesture)."

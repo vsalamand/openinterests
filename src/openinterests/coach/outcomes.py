@@ -28,6 +28,9 @@ DAY_MS = 86_400_000
 READ_MS = 60 * DAY_MS
 #: AN ORIGINAL RUNS AT MOST THIS LONG: a Limit's 24 hours to fill, a swing target's 21 days (`coach.replay`)
 RUN_MS = 22 * DAY_MS
+#: AND IS REPLAYED THIS LONG AFTER: an exit at its 22nd day is written by a night after it, a week of nights failed or
+#: unread included (review of b1193d08: replayed only until 22 days, an exit near them was never written)
+REPLAY_MS = RUN_MS + 7 * DAY_MS
 ABANDONED, CHANGED = "abandoned", "changed"
 UNFILLED = "unfilled"
 CHANGED_THEN_ADDED = "changed then added"
@@ -131,7 +134,7 @@ def effect_replays(register_lines, account: str, *, usd: bool = False) -> list:
 
 def running(lines, register_lines, account: str, now_ms: int) -> list:
     """THE SESSIONS WHOSE OUTCOME CAN STILL MOVE (`coach.measure.ended`'s, abandoned or changed): not in the register for
-    this account; an abandoned original within `RUN_MS` of its instant, a changed one while its review lines are read
+    this account; an abandoned original within `REPLAY_MS` of its instant, a changed one while its review lines are read
     (its trade may still be open)."""
     from openinterests.coach import measure
     done = keys(register_lines)
@@ -139,7 +142,7 @@ def running(lines, register_lines, account: str, now_ms: int) -> list:
     for s in measure.ended(lines):
         if s["outcome"] not in (ABANDONED, CHANGED) or (s["session"], str(account).lower()) in done:
             continue
-        if s["outcome"] == ABANDONED and int(now_ms) - int(s["original"]["t_ms"]) > RUN_MS:
+        if s["outcome"] == ABANDONED and int(now_ms) - int(s["original"]["t_ms"]) > REPLAY_MS:
             continue
         out.append(s)
     return out

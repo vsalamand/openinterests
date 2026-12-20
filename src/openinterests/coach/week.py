@@ -258,7 +258,9 @@ def week_lines(doc: dict) -> list:
     out = []
     first, last = doc["start_ms"], doc["end_ms"] - DAY_MS
     for address, f in sorted(doc["accounts"].items()):
-        head = f"Review, {_utc(first).day} to {_day(last)}, {short(address)}:"
+        #: A WEEK ACROSS TWO MONTHS NAMES BOTH (« 28 Dec to 3 Jan », review of b1193d08)
+        since = _utc(first).day if _utc(first).month == _utc(last).month else _day(first)
+        head = f"Review, {since} to {_day(last)}, {short(address)}:"
         m = (f.get("measure") or {}).get("all")
         said = outcome_words(m)
         out += [head, f"  {count(f['orders'], 'order')}, {f['flagged']} flagged" + (f": {said}" if said else "")]

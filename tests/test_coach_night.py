@@ -62,9 +62,15 @@ def _readers(read, now_ms, sessions):
     return (lambda coin, at: _candles([99, 99, 94]), lambda coin: {})
 
 
+def _pass(root, net, address, **kw):
+    """The insights pass's double: a complete record without trades, as `insights.run` writes it."""
+    (Path(root) / net / "accounts" / address / "history-insights.json").write_text(
+        json.dumps({"last": {"status": "complete"}, "trades": []}))
+
+
 def _night(tmp_path, root, now_ms, readers=_readers):
     return night.run(root, NET, now_ms=now_ms, read=None, person_path=tmp_path / "person.json",
-                     insights_run=lambda *a, **k: None, readers_of=readers, log=None)
+                     insights_run=_pass, readers_of=readers, log=None)
 
 
 def test_a_night_writes_the_outcome_the_register_a_version_and_the_week_s_file_per_account(tmp_path):
@@ -94,6 +100,9 @@ def test_a_night_writes_the_outcome_the_register_a_version_and_the_week_s_file_p
     assert doc["accounts"][B]["measure"] == {} and doc["accounts"][B]["orders"] == 0
     assert doc["lines"][:2] == ["Review, 7 to 13 Dec, 0xaaaa:",
                                 "  1 order, 1 flagged: 1 dropped, would have lost, +$5.09 (1.02R)"]
+    #: A WEEK ACROSS TWO MONTHS NAMES BOTH
+    across = dict(doc, start_ms=_ms(2026, 12, 28, 0, 0), end_ms=_ms(2027, 1, 4, 0, 0))
+    assert week.week_lines(across)[0] == "Review, 28 Dec to 3 Jan, 0xaaaa:"
 
 
 def test_a_session_is_written_once_in_the_register_and_one_still_running_is_replayed_again(tmp_path):
@@ -106,9 +115,11 @@ def test_a_session_is_written_once_in_the_register_and_one_still_running_is_repl
     _night(tmp_path, root, MONDAY + DAY)
     _night(tmp_path, root, MONDAY + 2 * DAY)
     assert len(outcomes.register_all(person)) == 1
-    #: PAST 22 DAYS, AN ABANDONED ORIGINAL NO LONGER RUNS
-    assert outcomes.running(outcomes.review_lines(root / NET / "accounts" / A, T - DAY, T + 30 * DAY), [], A,
-                            T + 23 * DAY) == []
+    #: AN ABANDONED ORIGINAL IS REPLAYED A WEEK PAST ITS 22 DAYS (an exit on its 22nd day written by a later night,
+    #: review of b1193d08), THEN NO LONGER
+    lines = outcomes.review_lines(root / NET / "accounts" / A, T - DAY, T + 30 * DAY)
+    assert len(outcomes.running(lines, [], A, T + 28 * DAY)) == 1
+    assert outcomes.running(lines, [], A, T + 30 * DAY) == []
 
 
 def test_an_account_whose_insights_pass_failed_leaves_its_sessions_waiting_and_is_said(tmp_path):
@@ -118,11 +129,34 @@ def test_an_account_whose_insights_pass_failed_leaves_its_sessions_waiting_and_i
     def broken(root_, net, address, **kw):
         if address == A:
             raise RuntimeError("Hyperliquid unread")
+        _pass(root_, net, address)
     got = night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", insights_run=broken,
                     readers_of=_readers, log=None)
     assert got["persons"]["vincent"]["waiting"] == [A] and got["persons"]["vincent"]["ended"] == 0
     assert outcomes.register_all(root / NET / "coach" / "vincent") == []
     assert night.failures(got) == [f"account {A[:10]}: RuntimeError: Hyperliquid unread"]
+    #: A PASS THAT RETURNS BUT RECORDS ITSELF PARTIAL (review of b1193d08): not complete either
+    got = night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", log=None,
+                    insights_run=lambda r, n, a, **k: (Path(r) / n / "accounts" / a / "history-insights.json")
+                    .write_text(json.dumps({"last": {"status": "partial"}})), readers_of=_readers)
+    assert got["persons"]["vincent"]["waiting"] == [A, B] and got["accounts"][A]["insights"] == "pass partial"
+
+
+def test_an_entry_gone_from_the_journal_but_kept_by_the_record_is_sent_and_counted(tmp_path):
+    """Reviews of b1193d08: the journal keeps 64 entries, the record's `joined` every one its passes looked at; the
+    session is sent, never abandoned, and the week counts its order."""
+    root = _tree(tmp_path)
+
+    def kept(root_, net, address, **kw):
+        (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(json.dumps(
+            {"last": {"status": "complete"}, "trades": [],
+             "joined": {"c1": {"coin": "BTC", "at": T + 60_000, "long": True, "item": None, "looked_ms": T}}}))
+    got = night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", insights_run=kept,
+                    readers_of=_readers, log=None)
+    lines = outcomes.review_lines(root / NET / "accounts" / A, T - DAY, MONDAY)
+    assert [x["outcome"] for x in lines if x["kind"] == record.OUTCOME] == [record.SENT], got
+    doc = json.loads((root / NET / "coach" / "vincent" / "week-2026-W50.json").read_text())
+    assert (doc["accounts"][A]["orders"], doc["accounts"][A]["flagged"]) == (1, 1)
 
 
 def test_one_night_at_a_time_and_the_script_refuses_a_key(tmp_path):

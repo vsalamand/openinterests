@@ -123,12 +123,23 @@ def account_pass(root, net: str, address: str, *, now_ms: int, read, insights_ru
     with account_files.account(address):
         try:
             (insights_run or insights.run)(root, net, address, now_ms=now_ms, read=read)
-            said["insights"] = "complete"
         except Exception as exc:                        # noqa: BLE001 — the record as kept; the next night again
             said["insights"] = f"{type(exc).__name__}: {exc}"[:200]
         rec = insights.record(root, net) or {}
+        #: COMPLETE ONLY AS THE RECORD SAYS IT (review of b1193d08): a pass that read part of the account returns too
+        if "insights" not in said:
+            status = (rec.get("last") or {}).get("status")
+            said["insights"] = "complete" if status == insights.COMPLETE else f"pass {status or 'not recorded'}"
     folder = account_files.account_root(root, address, net)
     entries = join.read_entries(folder / join.TRADING_FILE)
+    #: THE JOURNAL KEEPS 64 ENTRIES (`orders.state.JOURNALED`), THE RECORD'S `joined` EVERY ONE ITS PASSES LOOKED AT
+    #: (AD-76): their union, so a month's orders stay counted and a sent session never reads as abandoned once its
+    #: entry has left the journal (reviews of b1193d08). The journal unread stays None: never « abandoned » on a guess.
+    if entries is not None:
+        seen = {e.get("cloid") for e in entries}
+        entries = entries + [{"coin": v["coin"], "at": int(v["at"]), "long": bool(v.get("long")), "cloid": c}
+                             for c, v in sorted((rec.get("joined") or {}).items())
+                             if isinstance(v, dict) and v.get("coin") and v.get("at") is not None and c not in seen]
     lines = outcomes.review_lines(folder, now_ms - outcomes.READ_MS, now_ms)
     written = 0
     #: EACH SESSION ENDED, ITS OUTCOME (AD-42, as the route writes it at the account's next request): the journal
@@ -251,10 +262,11 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
 
 
 def failures(got: dict) -> list:
-    """What the night could not do, said: an account that failed or whose insights pass did not complete, a person
-    that failed."""
+    """What the night could not do, said: an account that failed or whose insights pass raised, a person that failed.
+    A pass that recorded itself partial (a read refused within the ceiling) is in the run's line only: its sessions
+    wait, and the next night reads it again."""
     out = [f"account {a[:10]}: {s.get('failed') or s.get('insights')}" for a, s in got["accounts"].items()
-           if s.get("failed") or s.get("insights") != "complete"]
+           if s.get("failed") or not str(s.get("insights")).startswith(("complete", "pass "))]
     return out + [f"person {p}: {s['failed']}" for p, s in got["persons"].items() if "failed" in s]
 
 

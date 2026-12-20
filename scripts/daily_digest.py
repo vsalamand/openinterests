@@ -436,8 +436,9 @@ def review_names(today: dt.date) -> dict:
 def review_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "Path | None" = None,
                  config: Path = SSH_CONFIG, timeout: float = REVIEW_TIMEOUT_S, person: "str | None" = None) -> tuple:
     """`(week lines, month lines)`, each a text or "": the files due and not said yet, read by one `cat` judged by the
-    Mainnet guard, at most once a day; each file's lines said once. A file not written yet says nothing (read again the
-    next day while it is due); a read that fails says its reason."""
+    Mainnet guard; each file's lines said once. A file not written yet says nothing and is read again at the next
+    session start while it is due (the week Monday to Wednesday, the month its first seven days); every due file read,
+    not again that day; a read that fails says its reason."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
     cache = cache or REVIEW_CACHE
     person = person or _person()
@@ -455,9 +456,7 @@ def review_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "P
         return "", ""
     if timeout < 1:
         return "Review on Mainnet: not read at this session start (its time spent before it).", ""
-    kept["tried"] = today.isoformat()
-    _keep_cache(cache, kept)
-    paths = [REVIEW_DIR.format(person=person) + f"{k}-{n}.json" for k, n in sorted(wanted.items())]
+    paths =[REVIEW_DIR.format(person=person) + f"{k}-{n}.json" for k, n in sorted(wanted.items())]
     try:
         got = mainnet_reads.cat(paths, quiet=True, connect=3, timeout=timeout, config=config, run=run, judged=judge)
     except mainnet_reads.Refused as exc:
@@ -465,6 +464,10 @@ def review_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "P
     except (subprocess.TimeoutExpired, OSError) as exc:
         return f"Review on Mainnet: not read ({type(exc).__name__}).", ""
     docs, text, at = {}, got.stdout or "", 0
+    #: THE MACHINE UNREACHED (ssh's 255) OR A FILE NOT THERE YET (a session before the night ends): not tried today,
+    #: the next session start reads again (review of b1193d08: a failed read taken for an absence lost the week)
+    if getattr(got, "returncode", 0) == 255 and not text.strip():
+        return "Review on Mainnet: not read (the machine unreached).", ""
     decoder = json.JSONDecoder()
     try:
         while text[at:].strip():
@@ -482,6 +485,8 @@ def review_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "P
         lines = [str(x) for x in doc.get("lines") or ()]
         out[kind] = "\n".join(lines)
         said.append(f"{kind}-{name}")
+    if all(n in docs for n in wanted.values()):
+        kept["tried"] = today.isoformat()
     _keep_cache(cache, kept)
     return out["week"], out["month"]
 
