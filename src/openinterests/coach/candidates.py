@@ -201,7 +201,9 @@ def _samples(acc: dict) -> list:
             continue
         s = got[0]
         h = (row["reviews"][0].get("horizon") or "swing")
-        shown = {fx.unit(f, h) for it in row["reviews"] for f in it.get("shown") or ()}
+        #: SHOWN BY ITS UNIT AS THE EFFECTS NAME IT: I2 with its band (review of 4d572ce1: « I2@swing » never met
+        #: « I2:amber@swing », a combined reading taken for a promotion)
+        shown = {fx.unit(f, h, (it.get("colours") or {}).get(f)) for it in row["reviews"] for f in it.get("shown") or ()}
         out.append(dict(s, k=row["k"], shown=shown, values=(per.get(row["k"]) or {}).get("values") or {}))
     return out
 

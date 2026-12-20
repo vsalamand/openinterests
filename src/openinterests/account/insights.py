@@ -151,10 +151,13 @@ TARGET_KNOWN, WITHOUT_TARGET, TARGET_NOT_KNOWN = "known", "without a target", "n
 EXIT_STOP, EXIT_TARGET, EXIT_CLOSED = "stop", "target", "closed"
 
 
-def journal_targets(trade, records) -> "list | None":
+def journal_targets(trade, records, orders=None) -> "list | None":
     """THE PRODUCT'S OWN RECORD OF THE TARGET (`journal_stops`' twin): the journal's trade on the same market whose last
-    exit fill is this trade's last fill — its Target, dated at its press. A record without a Target covers nothing
-    (« Remove target » clears it)."""
+    exit fill is this trade's last fill — its Target, the record's current one (« Move target » and « Set target »
+    rewrite it), dated at the first placement of a take-profit order of the history at its price on the trade's market,
+    else at its press: a target moved after the entry is never dated at the press, so the original target the history
+    keeps stays the earliest (review of 4d572ce1). A record without a Target covers nothing (« Remove target » clears
+    it)."""
     for rec in (records or {}).values():
         if rec.get("coin") != trade["coin"] or rec.get("exit_ms") is None or int(rec["exit_ms"]) != trade["closed_ms"]:
             continue
@@ -162,7 +165,11 @@ def journal_targets(trade, records) -> "list | None":
             continue
         if rec.get("target") is None:
             return None
-        return [(int(rec["at"]), D(str(rec["target"])))]
+        target = D(str(rec["target"]))
+        placed = [o["placed"] for o in (orders or {}).values() if o["order"].get("coin") == trade["coin"]
+                  and str(o["order"].get("orderType") or "").startswith("Take Profit")
+                  and trigger_px(o["order"]) == target]
+        return [(min(placed) if placed else int(rec["at"]), target)]
     return None
 
 
@@ -229,7 +236,7 @@ def targets(trades, records, orders) -> None:
     by_oid = orders_by_oid(orders)
     first = oldest(by_oid)
     for t in trades:
-        judge_target(t, [journal_targets(t, records), order_targets(t, by_oid, first)])
+        judge_target(t, [journal_targets(t, records, by_oid), order_targets(t, by_oid, first)])
         t["ended"] = exit_of(t, by_oid)
 
 
@@ -444,6 +451,16 @@ def kept_trades(trades) -> list:
             for t in sorted(trades, key=lambda t: t["closed_ms"])]
 
 
+def opening_review(row: dict) -> "dict | None":
+    """THE REVIEW OF THE ORDER THAT OPENED THE TRADE (AD-82, AD-84), or None: its first item sent at or before the
+    trade's first fill — an add's review, sent after it, never decides for the whole trade (review of 4d572ce1)."""
+    its = row.get("reviews") or ()
+    first = its[0] if its and isinstance(its[0], dict) else None
+    if first is None or first.get("at") is None or row.get("opened_ms") is None:
+        return None
+    return first if int(first["at"]) <= int(row["opened_ms"]) else None
+
+
 def g1_set(rows: list, near: "dict | None", previous: "list | None") -> "tuple[list, dict]":
     """G1'S ONE SET (pre-order review S3, AD-82, PO-REQ-83): each row's `target_near` — the context's « target under a
     day's move » (`context.target_near`, `near` by key; None this pass, the previous pass's kept), unless its opening
@@ -454,7 +471,7 @@ def g1_set(rows: list, near: "dict | None", previous: "list | None") -> "tuple[l
     out = []
     for row in rows:
         v = near.get(row["k"]) if near is not None else (before.get(row["k"]) or {}).get("target_near")
-        reason = ((row.get("reviews") or [{}])[0] or {}).get("reason")
+        reason = (opening_review(row) or {}).get("reason")
         if reason in ("target_near", "target_far"):
             v = reason == "target_near"
         out.append(dict(row, target_near=v))
