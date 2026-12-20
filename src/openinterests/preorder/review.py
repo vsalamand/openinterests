@@ -90,7 +90,9 @@ def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, sa
     #: judge by, and G1's, which does not run on Intraday (PO-REQ-83)
     style = (account or {}).get("style")
     horizon = hz.read(order.get("target"), order["entry"], (m.get("atr") or {}).get("1d"), style)
-    facts = fx.evaluate(dict(order, style=style) if style else order, m, account, horizon, catalogue)
+    #: THE ORDER AT THE REVIEW'S INSTANT (design 2.5.0, AD-92): the market hours' facts read it, never the map's close
+    timed = dict(order, at_ms=int(now_ms))
+    facts = fx.evaluate(dict(timed, style=style) if style else timed, m, account, horizon, catalogue)
     sel = select(facts, catalogue, ranks, side=order["side"], said=said)
     shown = [dict(r) for r in sel["rows"]]
     ticket = ticket_of(order)
