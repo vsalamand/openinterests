@@ -16,6 +16,8 @@ from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from openinterests.account import profiles
 from openinterests.market import horizon as hz
 from openinterests.market import readings
+#: THE MARKET HOURS (S5), loaded with the facts: their time zone is read once here, never while a fact runs
+from openinterests.market import sessions
 from openinterests.market.chart import price_decimals
 from openinterests.preorder import rules
 from openinterests.spotting import detect
@@ -29,6 +31,8 @@ FLOWS, OPEN_INTEREST, PREMIUM = "Flows", "Open interest", "Premium"
 #: S5'S D11 (design 2.5.0, AD-95): the facts pass's kept hours
 FLOW_HOURS = "Flow hours"
 FILLS, HISTORY, POSITIONS = "Fills", "History", "Positions"
+#: S5'S (design 2.5.0): the underlying's calendar (`market.sessions`), read at the order's instant
+MARKET_HOURS = "Market hours"
 READ = "read"
 #: THE KEY LEVELS, by period (`detect.PERIOD_OF`); the candle series each ATR or pivot unit is read from
 KEY = tuple(detect.PERIOD_OF)
@@ -142,8 +146,10 @@ class Ctx:
     """ONE ORDER'S READING: the order, the map, the account, the horizon, the catalogue, and the levels already taken by
     an earlier fact (PO-REQ-15)."""
 
-    def __init__(self, order: dict, m: dict, account: "dict | None", horizon: tuple, cat):
+    def __init__(self, order: dict, m: dict, account: "dict | None", horizon: tuple, cat, live: "dict | None" = None):
         self.order, self.map, self.account, self.cat = order, m, account, cat
+        #: WHAT IS READ AS OF THE ORDER'S INSTANT, outside the map (design 2.5.0: the predicted funding, AD-94)
+        self.live = live or {}
         self.h, self.reason = horizon
         self.win = hz.WINDOWS[self.h]
         self.side = order["side"]
@@ -154,6 +160,8 @@ class Ctx:
         self.entry, self.stop, self.target = _d(order["entry"]), _d(order.get("stop")), _d(order.get("target"))
         self.style = order.get("style") or hz.DEFAULT_STYLE
         self.atr = {u: _d(v) for u, v in (m.get("atr") or {}).items()}
+        #: THE ORDER'S INSTANT (design 2.5.0, AD-92): the review's, or a typical order's event close; None, not given
+        self.at_ms = None if order.get("at_ms") is None else int(order["at_ms"])
         self.used: set = set()
 
     def unread(self, *names) -> list:
@@ -920,6 +928,28 @@ def pays_hot(ctx: Ctx, rate) -> "bool | None":
     return pays and readings.funding({"funding": rate})["tone"] == readings.HOT
 
 
+#: THE PREDICTED RATE'S FRESHNESS AT THE ORDER'S INSTANT (PO-REQ-32): bound 5 minutes, not read at 10 (AD-94)
+PREDICTED_BOUND_MS, PREDICTED_STALE_MS = 5 * 60_000, 10 * 60_000
+
+
+def predicted(ctx: Ctx) -> "tuple[D | None, dict]":
+    """`(rate, values)`: Hyperliquid's predicted hourly rate for the hour under way as of the order's instant (`live`),
+    when the version reads it (`reads.predicted_funding`); None, with the reason in `values`, when the version does not
+    read it (no values: v0001 to v0003 unchanged), on a builder's market (`predictedFundings` lists the first dex
+    only), or when no read holds it within 10 minutes (the rate now decides alone, AD-94)."""
+    if not ctx.cat.reads("predicted_funding"):
+        return None, {}
+    if ":" in ctx.coin:
+        return None, {"predicted": "not listed for a builder's market"}
+    got = ctx.live.get("predicted")
+    if not got or got.get("rate") is None:
+        return None, {"predicted": "not read"}
+    age = int(got.get("age_ms") or 0)
+    if age >= PREDICTED_STALE_MS:
+        return None, {"predicted": "not read", "predicted_age_ms": age}
+    return D(str(got["rate"])), {"rate_predicted": D(str(got["rate"])), "predicted_age_ms": age}
+
+
 def _perps(ctx: Ctx) -> bool:
     return bool(ctx.map.get("perps_market"))
 
@@ -1049,10 +1079,13 @@ def g4(ctx: Ctx) -> dict:
     od = oi_way(ctx, wo)
     now = None if ctx.unread(FUNDING) else (ctx.map.get("funding_in_force") or {}).get("rate")
     mean = ctx.map.get("funding_mean_24h")
-    pays = _any(pays_hot(ctx, now), pays_hot(ctx, mean))
+    pred, pred_values = predicted(ctx)
+    #: THE PREDICTED RATE ADDS A WAY TO FIRE, never one to be unread: absent, G4 reads as v0003 does (AD-94)
+    pays = _any(pays_hot(ctx, now), pays_hot(ctx, mean), bool(pred is not None and pays_hot(ctx, pred)))
     got, unread = _all((None if od is None else od == 1, OPEN_INTEREST), (pays, FUNDING))
     usd = oi_usd(ctx, wo)
-    values = {"oi_way": od, "oi_usd": usd, "rate_now": _d(now), "rate_mean_24h": _d(mean), "oi_window": wo}
+    values = {"oi_way": od, "oi_usd": usd, "rate_now": _d(now), "rate_mean_24h": _d(mean), "oi_window": wo,
+              **pred_values}
     if got is None:
         return _fact(ctx, fid, row, unread=unread, values=values)
     return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
@@ -1061,18 +1094,31 @@ def g4(ctx: Ctx) -> dict:
 
 def d2(ctx: Ctx) -> dict:
     """Recorded only, the ticket's « Funding » row says it (PO-REQ-72): the funding the order's side pays, in R at its
-    stop — intraday at the hot rate, per hour; swing over a day, from `D2_DAY_R`. The rate now (S5 adds the predicted)."""
+    stop — intraday at the hot rate, per hour; swing over a day, from `D2_DAY_R`. The rate now; from a version that
+    reads it (S5, AD-94), the predicted rate too: intraday « now or predicted next », its R on the larger the side pays;
+    swing summed over 24 h at the predicted rate."""
     fid, row = "D2", ctx.cat.row("D2", ctx.h)
     if ctx.stop is None or ctx.stop == ctx.entry:
         return _na(ctx, fid, "no stop")
-    rate = None if ctx.unread(FUNDING) else _d((ctx.map.get("funding_in_force") or {}).get("rate"))
-    if rate is None:
-        return _fact(ctx, fid, row, unread=[FUNDING])
+    now = None if ctx.unread(FUNDING) else _d((ctx.map.get("funding_in_force") or {}).get("rate"))
+    pred, pred_values = predicted(ctx)
+    if now is None and pred is None:
+        return _fact(ctx, fid, row, unread=[FUNDING], values=pred_values)
+    sign = 1 if ctx.long else -1
+    if ctx.h == hz.INTRADAY:
+        #: THE LARGER THE SIDE PAYS of the rates read
+        rate = max((r for r in (now, pred) if r is not None), key=lambda r: sign * r)
+    else:
+        rate = pred if pred is not None else now
     pays = rate > 0 if ctx.long else rate < 0
     hour_r = abs(rate) * ctx.entry / abs(ctx.entry - ctx.stop)
     values = {"rate": rate, "r_per_hour": hour_r, "pays": pays}
+    if pred_values:
+        values.update(rate_now=now, **pred_values)
     if ctx.h == hz.INTRADAY:
-        fired = bool(pays_hot(ctx, rate))
+        fired = _any(pays_hot(ctx, now), bool(pred is not None and pays_hot(ctx, pred)))
+        if fired is None:
+            return _fact(ctx, fid, row, unread=[FUNDING], values=values)
         return _fact(ctx, fid, row, fired=fired, figures={"r": str(hour_r.quantize(D("0.01"), ROUND_HALF_UP))},
                      values=values, unit="R per hour at the stop")
     day_r = 24 * hour_r
@@ -1121,15 +1167,86 @@ def g2(ctx: Ctx) -> dict:
                  unit=f"price, OI and perps CVD share {w}")
 
 
+# -- Session (S5: G7, G9; design 2.5.0, AD-92, AD-93) ---------------------------------------------------------------------
+# The underlying's hours (`market.sessions`) at the order's instant, never at the map's close: the open can be 40
+# minutes away while the close is 50 minutes old.
+
+def _hours_kind(ctx: Ctx, fid: str, wanted) -> "tuple[str | None, dict | None]":
+    """`(kind, None)` of the market's hours (`map.market_hours`) when among `wanted`; else `(None, fact)`: not applicable
+    for a market without them (Crypto, a stock listed abroad), not read (« Market hours ») when a builder's market's
+    class is not read or the instant is not in the calendar."""
+    row = ctx.cat.row(fid, ctx.h)
+    if row is None:
+        return None, _na(ctx, fid, f"no {ctx.h} row")
+    if ctx.map.get("market_type") is None and ":" in ctx.coin:
+        #: A BUILDER'S MARKET WHOSE TYPE IS NOT READ may be a stock: UNKNOWN is never FLAT (a type read with no class,
+        #: Pre-IPO or Rates, has no hours: not applicable below)
+        return None, _fact(ctx, fid, row, unread=[MARKET_HOURS], values={"why": "market class not read"})
+    kind = ctx.map.get("market_hours")
+    if kind not in wanted:
+        return None, _na(ctx, fid, f"no {'/'.join(wanted)} hours: {kind}")
+    if ctx.at_ms is None or not sessions.covered(ctx.at_ms):
+        return None, _fact(ctx, fid, row, unread=[MARKET_HOURS], values={"at_ms": ctx.at_ms})
+    return kind, None
+
+
+def g7(ctx: Ctx) -> dict:
+    """Swing only: the underlying's weekend or holiday close within `G7_HOURS` of the order, or the underlying closed for
+    one now (« Closes in 0h »: from the last session before a weekend or a holiday until the next open, a Friday's
+    evening to Monday's open included); a market whose hours the calendar holds (`map.market_hours`)."""
+    fid = "G7"
+    kind, done = _hours_kind(ctx, fid, (sessions.US_CASH, sessions.FUTURES, sessions.FX))
+    if done is not None:
+        return done
+    row = ctx.cat.row(fid, ctx.h)
+    closed = sessions.closed_long(kind, ctx.at_ms)
+    close = None if closed else sessions.next_long_close(kind, ctx.at_ms)
+    if not closed and close is None:
+        return _fact(ctx, fid, row, unread=[MARKET_HOURS], values={"at_ms": ctx.at_ms})
+    hours = 0 if closed else (close - ctx.at_ms) // H
+    within = closed or close - ctx.at_ms <= rules.G7_HOURS * H
+    return _fact(ctx, fid, row, fired=within, figures={"h": str(hours)},
+                 values={"kind": kind, "closed": closed, "close_ms": close, "hours": hours}, unit="hours to the close")
+
+
+def g9(ctx: Ctx) -> dict:
+    """Intraday only: a stock perp, the US cash open within `G9_MINUTES`, the stop under one ATR 14 1h of the US
+    session's hours (`map.atr_1h_us`)."""
+    fid = "G9"
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    kind, done = _hours_kind(ctx, fid, (sessions.US_CASH,))
+    if done is not None:
+        return done
+    row = ctx.cat.row(fid, ctx.h)
+    opens = sessions.session_start_after(kind, ctx.at_ms)
+    if opens is None:
+        return _fact(ctx, fid, row, unread=[MARKET_HOURS], values={"at_ms": ctx.at_ms})
+    minutes = (opens - ctx.at_ms) // 60_000
+    soon = not sessions.in_session(kind, ctx.at_ms) and opens - ctx.at_ms <= rules.G9_MINUTES * 60_000
+    values = {"open_ms": opens, "minutes": minutes}
+    if not soon:
+        #: THE OPEN FAR OFF DECIDES IT, its ATR unread or not (AD-75)
+        return _fact(ctx, fid, row, values=values)
+    us = _d(ctx.map.get("atr_1h_us"))
+    if not us or ctx.unread(CANDLES):
+        return _fact(ctx, fid, row, unread=[CANDLES], values=values)
+    x = abs(ctx.entry - ctx.stop) / us
+    return _fact(ctx, fid, row, fired=x < rules.G9_ATR_1H_US, figures={"min": str(minutes)},
+                 values={**values, "stop_atr_1h_us": x, "atr_1h_us": us}, unit="ATR 14 1h, US-session hours")
+
+
 #: ONE FUNCTION PER CATALOGUE ID (contract `fact`); `evaluate` runs them in the catalogue's order, so a level firing in
 #: an earlier family is never fired again by a later one (PO-REQ-15)
 FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET": no_target, "I7": i7, "G12": g12,
          "D7": d7, "G10": g10, "G5": g5, "D3": d3, "G6": g6, "G11": g11, "Y1": y1, "G1": g1, "UR-1": ur1,
          "UR-2": ur2, "UR-3": ur3, "UR-4": ur4,
          "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2,
-         "PROFILE": profile_fact, "D11": d11}
-#: S5'S FACTS BUILT AHEAD OF THEIR VERSION (design 2.5.0, AD-100): absent from v0001 to v0003, so never run there (AD-62)
-AHEAD = ("D11",)
+         "PROFILE": profile_fact, "D11": d11,
+         "G7": g7, "G9": g9}
+#: BUILT AHEAD OF THEIR VERSION (design 2.5.0: S5.1 to S5.4 serve no row, their facts join with v0004, S5.5; AD-100): no
+#: packaged version names them yet, so none runs (AD-62)
+AHEAD = ("G7", "G9", "D11")
 
 
 #: NOT APPLICABLE ON A SPOTTED EVENT'S TYPICAL ORDER (PRD 4.5 « The spotting link », PO-REQ-100; design 2.4.0, AD-86):
@@ -1138,15 +1255,17 @@ TYPICAL_NA = ("Y1", "G1", "UR-1", "UR-2", "UR-3", "UR-4", "PROFILE", "G11")
 TYPICAL = "typical order"
 
 
-def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catalogue, *, typical: bool = False) -> list:
+def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catalogue, *, typical: bool = False,
+             live: "dict | None" = None) -> list:
     """EVERY FACT OF THE CATALOGUE VERSION ON THIS ORDER (contract `fact`), fired or not, in the catalogue's order.
     `order`: `{coin, side: long|short, type: market|limit, entry, stop?, target?, size?, liquidation?, taker?,
-    style?}`, `liquidation` the ticket's « Liq. price » (`margin.liquidation`, by the caller); `m`: the market map (S1.2); `account`: `preorder.account`'s inputs, or None (not read);
+    style?, at_ms?}`, `at_ms` the order's instant (the market hours' facts, S5), `liquidation` the ticket's « Liq. price » (`margin.liquidation`, by the caller); `m`: the market map (S1.2); `account`: `preorder.account`'s inputs, or None (not read);
     `horizon`: `market.horizon.read`'s `(value, reason)`. `typical`: a spotted event's typical order (S4), the market
-    facts only — each of `TYPICAL_NA` not applicable, never « not read » (no account given)."""
+    facts only — each of `TYPICAL_NA` not applicable, never « not read » (no account given). `live`: what is read as of
+    the order's instant, `{predicted: {rate, t_ms, age_ms} | None}` (design 2.5.0, AD-94)."""
     if typical and account is not None:
         raise ValueError("a typical order is reviewed with no account")
-    ctx = Ctx(order, m, account, horizon, catalogue)
+    ctx = Ctx(order, m, account, horizon, catalogue, live)
     out = []
     for fid in catalogue.ids:
         fn = FACTS.get(fid)

@@ -82,6 +82,60 @@ FIRST = "first"
 INFO_WEIGHT = 20
 
 
+#: THE PREDICTED FUNDING (epic-pre-order-review, technical design 2.5.0, AD-94; PRD 4.5 « Sources », 4): one
+#: `predictedFundings` read after each capture is written, in the background's room until the next capture (the
+#: funding filler's deadline, `kept_series.spender`; 20 more on the background), Hyperliquid's own venue's hourly rate
+#: of each first-dex market, kept
+#: two hours in its own file. Not the context's `funding`: that one is the instant's, this one the hour's so far (read
+#: together on 2026-12-20, three times four seconds apart: 38 of 235 markets differ, the predicted rate unchanged
+#: from one read to the next, the context's moving)
+HL_PERP = "HlPerp"
+PREDICTED_FILE = "predicted-funding.json"
+PREDICTED_KEPT_MS = 2 * 3_600_000
+
+
+def predicted_rates(post=post_json) -> dict:
+    """`{coin: hourly rate as a string}` of Hyperliquid's venue (« HlPerp ») in `predictedFundings`; a market whose
+    interval is given and not one hour, or whose rate is not a number, is left out. Raises on a failed or misunderstood
+    read, and on an answer that gives no market (a changed shape is said, never kept as empty)."""
+    answer = post({"type": "predictedFundings"})
+    if not isinstance(answer, list):
+        raise Unavailable("predictedFundings: answer not understood")
+    out = {}
+    for item in answer:
+        try:
+            coin, venues = item
+            for name, v in venues or ():
+                if name == HL_PERP and v and int(v.get("fundingIntervalHours") or 1) == 1:
+                    out[coin] = str(Decimal(str(v["fundingRate"])))
+        except (TypeError, ValueError, KeyError, InvalidOperation):
+            continue
+    if not out:
+        raise Unavailable("predictedFundings: no market's hourly rate read")
+    return out
+
+
+def keep_predicted(root, t_ms: int, rates: dict) -> None:
+    """THE PREDICTED RATES READ AT `t_ms` kept beside the older ones of the last two hours (`PREDICTED_KEPT_MS`),
+    `{t_ms: {coin: rate}}`, replaced whole on disk (a reader sees the file before or after, never half)."""
+    p = Path(root) / PREDICTED_FILE
+    kept = predicted_kept(root)
+    kept = {t: r for t, r in kept.items() if int(t_ms) - PREDICTED_KEPT_MS < t < int(t_ms)}
+    kept[int(t_ms)] = dict(rates)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps({str(t): r for t, r in sorted(kept.items())}, separators=(",", ":")))
+    os.replace(tmp, p)
+
+
+def predicted_kept(root) -> dict:
+    """`{t_ms: {coin: rate}}` as kept; {} when there is no file or it is not understood."""
+    try:
+        doc = json.loads((Path(root) / PREDICTED_FILE).read_text())
+        return {int(t): r for t, r in doc.items() if isinstance(r, dict)}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
 def markets(post=post_json, pacer=None) -> list:
     """Every Hyperliquid perpetual market: `first`, then the deployed ones, as
     `perpDexs` lists them. Listed is not vetted: a deployer's market is not

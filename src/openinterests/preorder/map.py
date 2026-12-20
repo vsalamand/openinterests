@@ -33,9 +33,9 @@ from openinterests.spotting import detect
 
 H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
 #: THE MAP'S SHAPE, written in every map and its cache: a cache of another version is built again (2: the 72 hours'
-#: extremes, 2026-12-18; 3: S2's flows, open interest, funding mean and premium, design 2.1.0; 4: S5's D11 window,
-#: design 2.5.0, AD-95)
-VERSION = 4
+#: extremes, 2026-12-18; 3: S2's flows, open interest, funding mean and premium, design 2.1.0; 4: S5's market class and
+#: the US-session hours' ATR, design 2.5.0; 5: S5's D11 window, design 2.5.0, AD-95)
+VERSION = 5
 #: THE SERIES A MAP READS, BY THE NAME THE « NOT READ » ROW SAYS
 CANDLES, CANDLES_4H, DAILY, FUNDING, LEVELS, BTC = "Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC"
 #: S2'S (design 2.1.0, AD-72 to AD-74): the facts pass's flows of the coin, its open interest, its premium's 7 days
@@ -218,6 +218,15 @@ def extremes(hours: list) -> "dict | None":
     if not cs:
         return None
     return {"high": _s(max(k["h"] for k in cs)), "low": _s(min(k["l"] for k in cs))}
+
+
+def atr_us_session(hours: list) -> "D | None":
+    """THE ATR 14 1H « MEASURED ON US-SESSION HOURS » (G9; design 2.5.0, AD-93): Wilder's ATR 14 on the closed 1h candles
+    overlapping a regular US cash session, taken in order as one series (an overnight gap is the first session hour's
+    true range: the open's risk); None with too few of them kept."""
+    from openinterests.market import sessions
+    cs = [k for k in hours if sessions.overlaps(sessions.US_CASH, int(k["t"]), int(k["t"]) + H)]
+    return _atr(cs)
 
 
 def recent_events(events, close_ms: int) -> list:
@@ -452,6 +461,13 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
     oi, inputs[OPEN_INTEREST] = open_interest(series.get("oi"), close_ms)
     prem, inputs[PREMIUM] = premium(series.get("premium"), close_ms)
     mean = funding_mean(series.get("funding"), close_ms)
+    #: S5 (design 2.5.0, AD-92, AD-93): the market's class by the product's one rule, None when its type is not read;
+    #: a stock's ATR on the US session's hours
+    from openinterests.market import binance, sessions
+    market_class = interpretation.CLASS_OF.get(series.get("type")) if series.get("type") else None
+    market_hours = sessions.hours_of(market_class, coin,
+                                     ((binance.LIST.get("markets") or {}).get("proofs") or {}).get(coin))
+    us = atr_us_session(hours) if market_hours == sessions.US_CASH else None
     return {
         "v": VERSION, "coin": coin, "close_ms": close_ms, "built_ms": None,
         "atr": {u: _s(x) for u, x in atr.items()},
@@ -474,5 +490,10 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         "oi": oi,
         "funding_mean_24h": _s(mean),
         "premium": prem,
+        #: HYPERLIQUID'S TYPE AS READ (None: its categories not read), apart from a type read with no class (Pre-IPO)
+        "market_type": series.get("type") or None,
+        "market_class": market_class,
+        "market_hours": market_hours,
+        "atr_1h_us": _s(us),
         "inputs": inputs,
     }
