@@ -91,6 +91,12 @@ def usd_change_text(x) -> str:
     return ("+" if x > 0 else "−" if x < 0 else "") + "$" + body
 
 
+def r_text(x) -> str:
+    """His net R over a set at one decimal, its sign spelled (G1's and PROFILE's proofs, PRD 4.5): « −4.5 », « +1.2 »."""
+    q = D(str(x)).quantize(D("0.1"), ROUND_HALF_UP)
+    return ("+" if q > 0 else "−" if q < 0 else "") + f"{abs(q)}"
+
+
 def signed_pct_text(x) -> str:
     """A share already in percent as the tile shows it, its sign spelled: « −3.1% », « +3.1% »."""
     x = D(str(x))
@@ -167,7 +173,7 @@ class Ctx:
 
 def _fact(ctx: Ctx, fid: str, row: "dict | None", *, applicable: bool = True, unread=(), proof=(), fired: bool = False,
           colour: "str | None" = None, figures: "dict | None" = None, values: "dict | None" = None, unit: str = "",
-          levels=(), left_kind: "str | None" = None) -> dict:
+          levels=(), left_kind: "str | None" = None, right_kind: "str | None" = None) -> dict:
     """One fact as the record keeps it. `unread`: the series it needs and did not read — it neither fires nor lets the
     tick show; `proof`: the series only its proof needs (the history) — it fires without its proof (PO-REQ-29, 67), and
     the « Not read » row names them alike."""
@@ -181,7 +187,7 @@ def _fact(ctx: Ctx, fid: str, row: "dict | None", *, applicable: bool = True, un
             "figures": dict(figures or {}) if fired else {},
             "values": {k: _s(v) if isinstance(v, D) else v for k, v in (values or {}).items()},
             "unit": unit, "levels": list(levels) if fired else [], "unread": named if applicable else [],
-            "left_kind": left_kind if fired else None}
+            "left_kind": left_kind if fired else None, "right_kind": right_kind if fired else None}
 
 
 def _na(ctx: Ctx, fid: str, why: str) -> dict:
@@ -409,9 +415,20 @@ def t2(ctx: Ctx) -> dict:
     if not near:
         return _fact(ctx, fid, row, values={"obstacles": len(obstacles)})
     s, p = min(near, key=lambda x: x[0])
-    return _fact(ctx, fid, row, fired=True, figures={"price": price_text(p["price"]), "along": share_text(s)},
+    figures = {"price": price_text(p["price"]), "along": share_text(s)}
+    if p["left"] == "average":
+        #: THE AVERAGE NAMED BY ITS DAYS (v0003, PRD 4.5): « 50-day », « 200-day », « 7-day », « 30-day average »
+        figures["days"] = average_days(p["name"])
+    return _fact(ctx, fid, row, fired=True, figures=figures,
                  values={"obstacle": p["price"], "obstacle_key": p["key"], "along": s}, unit="share of the path",
                  levels=[p["key"]], left_kind=p["left"])
+
+
+def average_days(name: str) -> str:
+    """The days of one of T2's averages (`rules.T2_SWING_AVERAGES`): EMA 50 1D 50, SMA 200 1D 200, VWAP 7D 7, VWAP 30D
+    30."""
+    import re
+    return re.search(r"\d+", name).group(0)
 
 
 def t5(ctx: Ctx) -> dict:
@@ -683,8 +700,17 @@ def g1(ctx: Ctx) -> dict:
     if not a or ctx.unread(DAILY) or ctx.reason not in (hz.TARGET_FAR, hz.TARGET_NEAR):
         return _fact(ctx, fid, row, unread=[DAILY])
     x = abs(ctx.target - ctx.entry) / a
-    return _fact(ctx, fid, row, fired=ctx.reason == hz.TARGET_NEAR, figures={"x": ratio_text(x)},
-                 values={"target_atr_1d": x, "atr_1d": a, "reason": ctx.reason}, unit="ATR 14 1D")
+    figures, values, kind = {"x": ratio_text(x)}, {"target_atr_1d": x, "atr_1d": a, "reason": ctx.reason}, "market"
+    #: FROM S3, HIS R OVER ONE SET (AD-82, PO-REQ-83): « −4.5R on 8 trades », the record's `g1` that the Trade journal's
+    #: « Target too close · n » lists; the set empty or the record not read, the market figure stays (« G1 without a
+    #: past »), never another account's figure
+    got = (_record(ctx) or {}).get("g1")
+    if isinstance(got, dict) and int(got.get("n") or 0) > 0 and got.get("r") is not None:
+        figures.update(r=r_text(got["r"]), n=str(int(got["n"])))
+        values.update(set_n=int(got["n"]), set_r=_d(got["r"]))
+        kind = "r"
+    return _fact(ctx, fid, row, fired=ctx.reason == hz.TARGET_NEAR, figures=figures, values=values, unit="ATR 14 1D",
+                 right_kind=kind)
 
 
 def _record(ctx: Ctx) -> "dict | None":
@@ -756,6 +782,30 @@ def ur4(ctx: Ctx) -> dict:
 # the OI pill (`positioning`: `OI_MOVE`), the volume pill (`volume_word`: `HEAVY`), the funding pill (`funding`: the hot
 # rate as shown). A condition already false decides a fact, read; « not read » only when the result hangs on a series
 # not read (AD-75).
+
+def profile_fact(ctx: Ctx) -> dict:
+    """PROFILE (Profile family, AD-80, PO-REQ-43 to PO-REQ-48): the costliest of the account's What costs profiles whose
+    values all equal the order's and that meets the rule (`coach.candidates.profile`); its title the profile's name in
+    the present or his own, its proof « −xR on n trades » when every trade of it has *stop known*, else What costs'
+    dollars. The history not read: not read, never silent."""
+    fid, row = "PROFILE", ctx.cat.row("PROFILE", ctx.h)
+    rec = _record(ctx)
+    if ctx.account is None or rec is None:
+        return _fact(ctx, fid, row, unread=[HISTORY])
+    from openinterests.coach import candidates
+    acc = ctx.account
+    values = candidates.order_values(ctx.coin, ctx.side, acc.get("now_ms"), ctx.map.get("state"))
+    got = candidates.profile(rec, values, acc.get("now_ms") or 0, acc.get("names"))
+    said = {"order": values, "matched": got["matched"]}
+    p = got["fired"]
+    if p is None:
+        return _fact(ctx, fid, row, values=said)
+    figures = {"name": p["title"], "usd": money_text(p["dollars"]), "n": str(p["n"])}
+    if p["r"] is not None:
+        figures["r"] = r_text(p["r"])
+    return _fact(ctx, fid, row, fired=True, figures=figures, values=dict(said, profile=p), unit="trades",
+                 right_kind="r" if p["r"] is not None else "usd")
+
 
 #: THE ATR A MOVE IS SAID IN: « an hour's move » on 1h, « a day's move » on 24h (`horizon.WINDOWS`' `move`)
 MOVE_ATR = {"1h": "1h", "24h": "1d"}
@@ -1031,7 +1081,8 @@ def g2(ctx: Ctx) -> dict:
 FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET": no_target, "I7": i7, "G12": g12,
          "D7": d7, "G10": g10, "G5": g5, "D3": d3, "G6": g6, "G11": g11, "Y1": y1, "G1": g1, "UR-1": ur1,
          "UR-2": ur2, "UR-3": ur3, "UR-4": ur4,
-         "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2}
+         "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2,
+         "PROFILE": profile_fact}
 
 
 def evaluate(order: dict, m: dict, account: "dict | None", horizon: tuple, catalogue) -> list:

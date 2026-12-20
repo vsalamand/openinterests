@@ -23,7 +23,8 @@ def _row(catalogue, fact: dict) -> dict:
 
 def _drawn(catalogue, fact: dict, side: str) -> dict:
     row = _row(catalogue, fact)
-    left, right = catalogue.words(row, side, fact.get("figures"), left_kind=fact.get("left_kind"))
+    left, right = catalogue.words(row, side, fact.get("figures"), left_kind=fact.get("left_kind"),
+                                  right_kind=fact.get("right_kind"))
     return {"id": fact["id"], "left": left, "right": right, "colour": fact["colour"], "horizon": fact.get("horizon"),
             "levels": list(fact.get("levels") or ())}
 

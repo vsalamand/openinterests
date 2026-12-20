@@ -492,8 +492,28 @@ def tag(trades: list, got: dict, *, now_ms: int, categories: "dict | None" = Non
         else:
             state, reason = missing.get(("funding", coin, hour), ("failed", "funding not read"))
             put("funding", None, PENDING if state == PENDING else reason)
-        out[key(t)] = {"values": values, "not_read": why, "pending": pending}
+        out[key(t)] = {"values": values, "not_read": why, "pending": pending,
+                       "target_near": target_near(t, market, at) if daily_ok else None}
     return out
+
+
+#: THE ATR OF A DAY'S MOVE (pre-order review G1, AD-82): Wilder's 14 on the closed Daily candles, at most the map's
+#: window (`preorder.map`'s `indicators.WINDOW`)
+ATR_N = 14
+
+
+def target_near(t, market: _Market, at: int) -> "bool | None":
+    """« TARGET UNDER A DAY'S MOVE » (pre-order review G1's set, AD-82, PO-REQ-83): the trade's target known
+    (`insights.targets`) and |target − average entry| under the ATR 14 1D of the Daily candles closed before its first
+    fill, as the ticket's horizon reads it (`market.horizon`); the target not known or the candles too few: None, never
+    in the set. Not one of the eleven dimensions: What costs and What pays are unchanged."""
+    from openinterests.ideas import indicators
+    if t.get("target_status") != "known" or t.get("target") is None or t.get("entry") is None:
+        return None
+    closed = [k for k in market.before("1d", at) if k["t"] + DAY <= at][-indicators.WINDOW:]
+    if len(closed) < ATR_N + 1:
+        return None
+    return abs(D(str(t["target"])) - D(str(t["entry"]))) < indicators.atr_last(closed, ATR_N)
 
 
 def one_percent(trades: list, got: dict, *, now_ms: int) -> dict:
