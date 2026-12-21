@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "d179055fdddcb1996da00be2913b755392b183dbf14695b75939d1330f3da82a",
-  "asset-empty": "d179055fdddcb1996da00be2913b755392b183dbf14695b75939d1330f3da82a",
-  "asset-history": "da9ae5e1e506d798a925c21819f31c5bfe47d0138adbb8bba1a98f8dcae402df",
-  "asset-order-on-the-book": "7b493b3619f4778b3feabc1d477610d85c90f472eb30244fc58120772906846c",
-  "asset-position": "607bfcbe35540d594b15455e373852f5c3a7120a39ee782d5b6cacce83c6756f",
-  "asset-prepared": "d179055fdddcb1996da00be2913b755392b183dbf14695b75939d1330f3da82a",
-  "asset-signal-ready": "ca8b308d0d13d369d6969c140de1be10c609cd94b7b54bbd92a363f81c062c6d",
-  "asset-signal-watching": "e153fd9cd0cddc05c94147c7ca27b357abc3405a4ae46c637c470509270b2b28"
+  "asset-confirm": "2483f96e94d65994867fc60d5f09fedb55ef7bda9416981d1ceaba76de7a40bd",
+  "asset-empty": "2483f96e94d65994867fc60d5f09fedb55ef7bda9416981d1ceaba76de7a40bd",
+  "asset-history": "3bea2c809816a4c0bc85077732e6ea010904ccd5f01580d2aba9f01fd83b544a",
+  "asset-order-on-the-book": "93477d36daf50594fdb990dcdfd337db09cec9fdf40fc680dc1bf0823fcd5174",
+  "asset-position": "76ccf03e95ca00c896db6f9550498f5c84eb809ad07b0b754b494323fbcf2360",
+  "asset-prepared": "2483f96e94d65994867fc60d5f09fedb55ef7bda9416981d1ceaba76de7a40bd",
+  "asset-signal-ready": "4ea904d2c831abe973a95c3045400d74a76e0b80ab59efcd21915b61819e743c",
+  "asset-signal-watching": "2bb0144e74870d10d2315362a584bcd43aea2f4163f79deaca16391ed0a981cd"
  },
  "validated": {
   "by": "Vincent",
@@ -1054,5 +1054,23 @@
   "from": "PR #1766, S1.5 of the pre-order review: up to three rows under « Place order » (three rows, « 3-day low », « ✓ Nothing flagged »), shown at https://claude.ai/artifact/2YzcXsJynagqo3cycRpptn with the asset page's 8 references to repin; framing 97-pre-order-review",
   "head": "1b8e188fbddda1a2ca5c193cbfb5fec6671238f1",
   "status": "validated by Vincent, 2026-12-18"
+ },
+ "asset-page-106-lot1": {
+  "at": "2026-12-21",
+  "by": "Vincent",
+  "words": "« j'adore, bravo. Je valide ! »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "106-asset-page mock-ups, lot 1",
+  "head": "e9fcf8ea682e6e120da0dbb0373a8dc197b4330c",
+  "status": "validated by Vincent, 2026-12-21"
  }
 }
