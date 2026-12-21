@@ -26,11 +26,18 @@ BINANCE = "https://fapi.binance.com/futures/data/globalLongShortAccountRatio"
 DERIBIT = "https://www.deribit.com/api/v2/public/get_volatility_index_data"
 #: THE CURRENCIES DERIBIT PUBLISHES A DVOL FOR
 DVOL_OF = {"BTC": "BTC", "ETH": "ETH"}
+#: ONE PAGE'S SOCKET TIMEOUT, the decisions service's (`get_json`'s); spotting's review passes its own, shorter
+TIMEOUT_S = 25
 
 
-def _get(url: str):
+class Refused(Exception):
+    """A READ THE CALLER REFUSED ITSELF BEFORE ANY REQUEST (spotting's review past its time): never the source's
+    failure — nothing recorded, the next reader of the close reads it (adversarial review of #1801)."""
+
+
+def _get(url: str, timeout: float = TIMEOUT_S):
     from openinterests.data.http import get_json
-    return get_json(url)
+    return get_json(url, timeout=timeout)
 
 
 def _load(path: Path) -> dict:
@@ -74,6 +81,8 @@ def _kept(root, name: str, close_ms: int, keep: int, read) -> dict:
     start = close_ms - keep * H if last is None else last
     try:
         got = read(start, close_ms)
+    except Refused:
+        return doc                                      # the caller's own bound: the file as it was, nothing recorded
     except Exception as exc:                            # noqa: BLE001 — the kept file stands, its age said by the map
         log.warning("%s not read: %s: %s", name, type(exc).__name__, exc)
         doc = dict(doc, tried_ms=close_ms)
