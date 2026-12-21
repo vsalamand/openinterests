@@ -2522,6 +2522,22 @@ class Desk:
         #: THE PAGE FOR NOBODY HAS NO QUOTE IN ITS TICKET (plan A3, lot 3): it never reads the asset's book (2026-11-20:
         #: 0.25–0.8 s of a cold page) — an account's view, quoted on it, does
         bodies = self._page_bodies(dex, None if account_files.nobody() else coin)
+        if account_files.nobody():
+            #: NOBODY'S PAGE NEVER WAITS FOR A MARKET READ IT KEEPS (measured on Mainnet, 2026-12-21: 64 opens; one more
+            #: than DISPLAY_STALE_MS after its dex's last read waited for `metaAndAssetCtxs`, 0.49 s median, 0.79 s at
+            #: worst, about 70 % of its time; warm, 0.04 to 0.08 s): the page drawn on the read kept, at any age (its
+            #: render within `display_kept`), and one older than WARM_MS read again in the background. Its prices unchanged: a page
+            #: shows one only from a read younger than TESTNET_FRESH_MS (`display_mids`), else its stream's
+            kept = getattr(self.service, "_testnet_seen", None) or {}
+            spawn = getattr(self.service, "spawn", None)
+            held = [b for b in bodies if json.dumps(b, sort_keys=True) in kept]
+            for body in held if spawn is not None else ():
+                job = self.service.warm_job(body=body)
+                if job is not None:
+                    spawn(job)
+            bodies = [b for b in bodies if b not in held]
+            if not bodies:
+                return
 
         def ask(body):
             try:
@@ -5210,7 +5226,9 @@ def _handler(desk: Desk):
                                     (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
                                     (q.get("closed") or [None])[0], **({"visit": visit} if visit else {}))
                                 #: `profile=1` writes this page's costliest functions to the service's journal
-                                with _lap("page"):
+                                #: ITS MARKET READS THE ONES ITS PRIMING KEPT, AT ANY AGE (`Desk._prime`, nobody's page)
+                                kept_display = getattr(desk.service, "display_kept", None)
+                                with _lap("page"), kept_display() if kept_display else nullcontext():
                                     text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
                                             if profiling else page())
                             finally:
