@@ -118,6 +118,16 @@ def _sign(mean: Decimal) -> int:
     return 1 if mean > DEAD_ZONE else -1 if mean < -DEAD_ZONE else 0
 
 
+def seeded(state: dict, written: list) -> dict:
+    """A STATE WRITTEN BEFORE STORY 7.7 (no `flip_sign`) GIVEN THE SIGN OF ITS MARKET'S LAST FUNDING FLIP WRITTEN
+    (`written`: the market's events as written, oldest first): its `sign` followed the mean through a cooldown, so it
+    is the last flip's only once the cooldown had ended. No flip written: its `sign`. A state with no sign: as it is."""
+    if "flip_sign" in state or state.get("sign") is None:
+        return state
+    flips = [e for e in written if e.get("kind") == FUNDING_FLIP and e.get("mean_rate") is not None]
+    return dict(state, flip_sign=_sign(Decimal(str(flips[-1]["mean_rate"]))) if flips else state["sign"])
+
+
 def _funding_events(state: dict, coin: str, candles: list, funding: dict, close_ms: int) -> "tuple[list, dict]":
     mean, bridged = funding_mean(funding, close_ms)
     if mean is None:
@@ -127,7 +137,8 @@ def _funding_events(state: dict, coin: str, candles: list, funding: dict, close_
         return [], state
     #: STORY 7.7 (SP-OQ-9, Vincent 2026-12-16): COMPARED WITH THE SIGN OF THE LAST FLIP RECORDED (`flip_sign`), NOT THE
     #: LAST SIGN SEEN (`sign`, which follows the mean through the cooldown): a sign that turned back inside the cooldown
-    #: and holds is recorded at its end. A state written before 7.7 takes its `sign`; a market's first sign sets both
+    #: and holds is recorded at its end. A state written before 7.7 is seeded by the run (`seeded`), else takes its
+    #: `sign`; a market's first sign sets both
     last, until = state.get("flip_sign", state.get("sign")), state.get("cooldown_ms")
     state = dict(state, sign=s, flip_sign=s if last is None else last)
     if last is None or s == last or (until is not None and close_ms < until):

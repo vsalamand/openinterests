@@ -320,6 +320,33 @@ def test_7_7_a_state_written_before_it_is_read_and_the_earlier_events_stay_byte_
     assert sol["sign"] == sol["flip_sign"] == 1 and sol["cooldown_ms"] == CLOSE + DAY
 
 
+def _flips(root):
+    return [(e["close_ms"], dt._sign(D(e["mean_rate"])))
+            for e in store.events_of(root, "SOL", CLOSE - 2 * DAY, CLOSE + DAY) if e["kind"] == dt.FUNDING_FLIP]
+
+
+def test_7_7_a_state_written_mid_cooldown_is_seeded_from_the_last_flip_written_not_its_turned_sign(tmp_path):
+    """Review of 54cb132a: SOL flipped negative 24 hours before this close and turned positive inside the cooldown, its
+    state written by S1 then (`sign` +1, no `flip_sign`). The cooldown ends at this close: a positive mean that held is
+    recorded once; a mean back to negative records nothing."""
+    flip = {"id": dt.event_id("SOL", dt.FUNDING_FLIP, [], CLOSE - DAY), "coin": "SOL", "kind": dt.FUNDING_FLIP,
+            "levels": [], "close_ms": CLOSE - DAY, "close": "100", "extreme": None, "move": None,
+            "mean_rate": "-0.00001", "bridged_hour_ms": None, "spot": None, "readings": [], "oi_usd": None}
+    later = lambda coin: _bars() + [{"t": CLOSE, "o": D(100), "h": D(101), "l": D(99), "c": D(100), "v": D(1)}]  # noqa: E731
+    for case, rate, want in (("held", "0.00001", [(CLOSE - DAY, -1), (CLOSE, 1)]), ("back", "-0.00001", [(CLOSE - DAY, -1)])):
+        root = tmp_path / case
+        root.mkdir()
+        store.save_markets(root, {"SOL": {"spent": [], "sign": 1, "cooldown_ms": CLOSE, "last_close_ms": CLOSE - H}})
+        store.write_events(root, [flip])
+        paid = {CLOSE + H - i * H: D(rate) for i in range(30)}
+        for at in (CLOSE, CLOSE + H):
+            x, _, _ = _inputs(root, at=at + 5 * MIN, candles=later,
+                              funding=lambda coin, a, b: {"paid": paid, "in_force": {}})
+            sr.run(root, x, net="mainnet", base=BASE)
+        assert _flips(root) == want, case
+        assert store.markets(root)["SOL"]["flip_sign"] == want[-1][1]
+
+
 def test_an_event_a_failed_run_wrote_gets_its_fate_at_the_next_run(tmp_path):
     """Independent review: written, then the run failed before sending: the next hour logs it dropped late."""
     x, tg, _ = _inputs(tmp_path, accounts=lambda: (_ for _ in ()).throw(RuntimeError("accounts unread")))
