@@ -36,11 +36,13 @@ for unit in "$OI_HOME"/deploy/openinterests-*.service; do
   fi
 done
 for unit in openinterests-heartbeat.service openinterests-heartbeat.timer \
-            openinterests-outside-watch.service openinterests-outside-watch.timer; do
+            openinterests-outside-watch.service openinterests-outside-watch.timer \
+            openinterests-disk-watch.service openinterests-disk-watch.timer; do
   install -m 644 "$OI_HOME/deploy/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
 systemctl enable --now openinterests-heartbeat.timer
 systemctl enable --now openinterests-outside-watch.timer
+systemctl enable --now openinterests-disk-watch.timer
 systemctl show -p OnFailure openinterests-approval.service openinterests-momentum-trader.service --no-pager
 [ -f /etc/openinterests/heartbeat.env ] || echo "install-alerts: heartbeat disabled until /etc/openinterests/heartbeat.env exists"

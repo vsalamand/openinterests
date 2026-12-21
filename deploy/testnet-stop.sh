@@ -50,6 +50,7 @@ kept_name() {
   case "$1" in
     openinterests-mainnet-*|openinterests-heartbeat.*|openinterests-alert@*|openinterests-admin.*) return 0 ;;
     openinterests-outside-watch.*) return 0 ;;    # it watches Mainnet from this machine, not Testnet
+    openinterests-disk-watch.*) return 0 ;;       # this machine's own disk (incident of 2026-12-21)
     *@.*) return 0 ;;                             # a template is no unit to stop
   esac
   return 1

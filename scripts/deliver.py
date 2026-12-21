@@ -247,6 +247,9 @@ def record_local(sha: str, served: str, log: dict, save) -> None:
                            f"{sha[:12]}, run `python3 scripts/local_tests.py`, then `python3 scripts/deliver.py --sha {sha}`")
     record = {"commit": sha, "workflow": "local", "tree": tree, "served_from": served, "read_at": now(),
               "receipt": {"base": receipt.get("base"), "ended": receipt.get("ended"), "files": len(receipt["files"])}}
+    #: THE RELEASES `--resume` COULD PUT BACK WHILE THIS ONE IS SERVED (incident of 2026-12-21, Mainnet's disk full of
+    #: releases): the machine keeps them beside the one served and the one before (`mainnet-env.sh`, `prune_releases`)
+    record["keep"] = rollback_keeps(sha)
     PROOFS.mkdir(parents=True, exist_ok=True)
     (PROOFS / f"{sha}.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
     log["proof"], log["recorded"] = "local", now()
@@ -829,6 +832,24 @@ def last_proven(served: str):
         if ancestor(sha, served) and (best is None or depth(sha) > best[0]):
             best = (depth(sha), sha)
     return best[1] if best else None
+
+
+def rollback_keeps(sha: str) -> list:
+    """WHAT `--resume` COULD PUT BACK WHILE `sha` IS SERVED, the oldest first (adversarial review of #1805, C3): the last
+    proven release it contains, and, while a full proof that has not answered runs on a commit containing releases
+    awaiting their proof, the newest of them — green, it becomes the last proven, two or more installations back.
+    The runs unread: every release awaiting its proof that `sha` contains (any of them may be proven meanwhile)."""
+    keep = [s for s in (last_proven(sha),) if s]
+    waiting = [u for u, _ in unproven() if u != sha and ancestor(u, sha)]
+    try:
+        going = [_title_sha(r) for r in proof_runs() if r.get("status") != "completed" and _title_sha(r)]
+        named = [max((u for u in waiting if ancestor(u, c)), key=depth, default=None) for c in going]
+    except Unread:
+        named = waiting
+    for u in sorted({u for u in named if u}, key=depth):
+        if u not in keep:
+            keep.append(u)
+    return keep
 
 
 def proof_runs() -> list:

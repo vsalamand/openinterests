@@ -33,9 +33,13 @@ def parse_failed(text: str) -> list:
 
 
 def failed_units() -> list:
-    out = subprocess.run(["systemctl", "list-units", "--state=failed", "--plain", "--no-legend",
-                          "--no-pager", "openinterests-*"], capture_output=True, text=True, timeout=20).stdout
-    return parse_failed(out)
+    got = subprocess.run(["systemctl", "list-units", "--state=failed", "--plain", "--no-legend",
+                          "--no-pager", "openinterests-*"], capture_output=True, text=True, timeout=20)
+    if got.returncode != 0:
+        #: SAID, NEVER DROPPED (2026-12-21, 15:34 UTC: two Mainnet units failed, the heartbeat said « 0 failed »)
+        print(f"systemd unread (exit {got.returncode}): {(got.stderr or '').strip()[:300]}", file=sys.stderr,
+              flush=True)
+    return parse_failed(got.stdout)
 
 
 def http_ping(url: str, body: str) -> None:
