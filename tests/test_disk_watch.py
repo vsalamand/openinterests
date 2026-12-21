@@ -50,12 +50,12 @@ def test_said_once_on_the_way_up_and_once_on_the_way_down_nothing_in_between(tmp
         assert _pass(m, tmp_path, pct, sent) == 0
     assert sent.texts == []
     assert _pass(m, tmp_path, 80, sent) == 0
-    assert len(sent.texts) == 1 and "80 %" in sent.texts[0]
+    assert len(sent.texts) == 1 and "80%" in sent.texts[0]
     for pct in (97, 100, 76, 75, 82):                  # still at or above 75: nothing more, whatever it does
         assert _pass(m, tmp_path, pct, sent) == 0
     assert len(sent.texts) == 1
     assert _pass(m, tmp_path, 74, sent) == 0
-    assert len(sent.texts) == 2 and "74 %" in sent.texts[1]
+    assert len(sent.texts) == 2 and "74%" in sent.texts[1]
     for pct in (74, 79, 60):
         assert _pass(m, tmp_path, pct, sent) == 0
     assert len(sent.texts) == 2

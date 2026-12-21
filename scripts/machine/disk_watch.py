@@ -67,12 +67,12 @@ def busy(locks=LOCKS, proc_locks=PROC_LOCKS) -> "str | None":
 
 
 def message(pct: int, high: bool) -> str:
+    """No emoji (Vincent, 2026-12-16); pinned in tests/fixtures/disk/telegram/ (tests/test_disk_texts.py)."""
     from openinterests.simulation.telegram_text import _b, esc
     host = socket.gethostname()
     if high:
-        return ("⚠️ " + _b(esc(f"Disk {pct} % used")) + "\n"
-                + esc(f"{host}: said from {HIGH} %, and once more when back under {LOW} %."))
-    return "✅ " + _b(esc(f"Disk back to {pct} % used")) + esc(f" on {host}.")
+        return _b(esc(f"Disk {pct}% used")) + esc(f" on {host}. Said again when back under {LOW}%.")
+    return _b(esc(f"Disk back to {pct}% used")) + esc(f" on {host}.")
 
 
 def send_telegram(environ, text: str) -> None:

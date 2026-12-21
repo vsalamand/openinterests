@@ -204,7 +204,10 @@ def profile(root, address: str) -> str:
 def size_words(root) -> str:
     """THE SIZE AN IDEA'S TRADE TAKES TODAY (mockup S2, « Profile · $9.65 »): the Profile's max loss per trade, in
     dollars — the only size rule built (`profile.manual_budget`'s cap); unset, « Your risk settings »."""
-    from openinterests.account import profile
+    from openinterests.account import files as account_files, profile
+    #: FOR NOBODY (the minute's render, `playbook.files`): no Profile is asked, none is anybody's
+    if account_files.nobody():
+        return "Your risk settings"
     r, p = profile.read_risk(root), profile.read_profile(root)
     if r is None or (r["mode"] != "usd" and p is None):
         return "Your risk settings"
