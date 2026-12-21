@@ -1882,6 +1882,47 @@ def test_replace_with_its_record_serves_the_new_release(box):
     assert not [c for c in calls if c.startswith("systemctl disable")], calls
 
 
+# -- the releases kept (incident of 2026-12-21: 90 releases, 23 GB, filled Mainnet's 29 GB disk; Vincent, « Ne garde que
+# le minimum ») --------------------------------------------------------------------------------------------------------
+
+OLD1, OLD2 = "d" * 40, "f" * 40
+
+
+def _older_releases(box):
+    rels = box.path / "srv" / "releases"
+    for sha in (OLD1, OLD2):
+        (rels / sha / ".venv").mkdir(parents=True)
+    (rels / f".{OLD1}.partial").mkdir()                  # a build stopped half-way
+    (rels / f".{OLD1}.partial.tar").write_text("")
+    (rels / "notes").mkdir()                             # not a release's name: never touched
+    return rels
+
+
+def test_a_switch_forward_keeps_the_release_served_the_one_before_and_the_one_its_record_rolls_back_to(box):
+    _served_a(box)
+    rels = _older_releases(box)
+    _record(box.path / "metc", SHA2)
+    record = box.path / "metc" / "proofs" / f"{SHA2}.json"
+    record.write_text(json.dumps({**json.loads(record.read_text()), "rollback_to": OLD2}))
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert sorted(p.name for p in rels.iterdir()) == sorted([SHA, SHA2, OLD2, "notes"])
+    assert f"releases kept: {SHA2[:8]} served, {SHA[:8]} before it, {OLD2[:8]} its rollback" in done.stdout
+    #: THE NEXT ONE, WITHOUT A TARGET IN ITS RECORD (a full proof's): the served one and the one before it
+    _record(box.path / "metc", SHA3)
+    assert box.run("replace", SHA3).returncode == 0
+    assert sorted(p.name for p in rels.iterdir()) == sorted([SHA2, SHA3, "notes"])
+
+
+def test_a_switch_that_comes_back_or_a_replace_refused_removes_no_release(box):
+    _served_a(box)
+    rels = _older_releases(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
+    assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
+    assert {SHA, SHA2, OLD1, OLD2, f".{OLD1}.partial"} <= {p.name for p in rels.iterdir()}
+
+
 def test_replace_refused_by_a_precondition_of_the_new_release_stops_nothing(box):
     _served_a(box)
     _record(box.path / "metc", SHA2)

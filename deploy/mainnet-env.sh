@@ -276,6 +276,44 @@ prune_landings() {  # every version but the one served and the one before it
   done
 }
 
+#: THE RELEASES KEPT (incident of 2026-12-21: 90 releases of about 250 MB each, 23 GB, filled Mainnet's 29 GB disk at
+#: 15:29 UTC; Vincent, « Ne garde que le minimum. Ces backups ne servent pas à grand chose »): once a switch forward
+#: reads its release served, every release is removed but three — the one served (`current`), the one before it (the
+#: way back `replace` takes, and the fast lane's rollback of this delivery), and the one its proof record names
+#: `rollback_to` (the last proven release, which a red daily proof puts back: `scripts/deliver.py`, `last_proven`).
+#: Only a release's name (40 hex) and an unfinished build of one are removed, never anything else; `current` unread,
+#: nothing. A release removed and wanted again is built again from the clone (`build_release`, in `replace`).
+rollback_target() {  # rollback_target <sha>: the full SHA its proof record names `rollback_to`, or nothing
+  local f="$PROOFS/$1.json"
+  [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  "$PYTHON3" -c 'import json, re, sys
+try:
+    r = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    sys.exit(0)
+t = r.get("rollback_to") if isinstance(r, dict) else None
+if isinstance(t, str) and re.fullmatch("[0-9a-f]{40}", t):
+    print(t)' "$f" 2>/dev/null || true
+}
+
+prune_releases() {  # prune_releases <the release before>: after a switch forward read served, never otherwise
+  local served before=${1:-} target v name
+  served=$(readlink "$SRV/current" 2>/dev/null || true)
+  served=${served##*/}
+  if ! [[ "$served" =~ ^[0-9a-f]{40}$ ]] || [ ! -d "$SRV/releases/$served" ]; then
+    say "releases kept: \`current\` names no release"; return 0
+  fi
+  target=$(rollback_target "$served")
+  for v in "$SRV/releases"/* "$SRV/releases"/.*.partial "$SRV/releases"/.*.partial.tar; do
+    [ -e "$v" ] || [ -L "$v" ] || continue
+    name=${v##*/}
+    if [[ "$name" =~ ^\.[0-9a-f]{40}\.partial(\.tar)?$ ]]; then rm -rf "$v"; continue; fi
+    [[ "$name" =~ ^[0-9a-f]{40}$ ]] || continue
+    [ "$name" = "$served" ] || [ "$name" = "$before" ] || [ "$name" = "$target" ] || rm -rf "$v"
+  done
+  say "releases kept: ${served:0:8} served, ${before:0:8} before it${target:+, ${target:0:8} its rollback}"
+}
+
 check_dns() {
   local here h v4 v6 a
   here=$(if [ -n "${OI_PUBLIC_IPV4:-}" ]; then echo "$OI_PUBLIC_IPV4"
@@ -1242,6 +1280,8 @@ case "$VERB" in
     before_served "$SHA"
     TOUCHED=0
     prune_landings || true
+    #: FORWARD ONLY: back, the release kept is served again and nothing is removed (the next switch forward prunes)
+    if [ "$MODE" = forward ]; then prune_releases "$KEPT" || true; fi
     say "switched: ${SHA:0:8} served, checked"
     ;;
   landing)

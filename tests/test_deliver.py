@@ -335,6 +335,23 @@ def test_a_red_daily_proof_puts_the_last_proven_release_back_unless_only_the_too
     assert ("proof_due" in got) == (back == "pending") and bool(got.get("kept")) == (back is False)
 
 
+def test_each_local_record_names_the_release_a_red_daily_proof_would_put_back(tmp_path, monkeypatch):
+    """Incident of 2026-12-21 (90 releases filled Mainnet's disk): the machine keeps the release served, the one before
+    it, and the one its record names `rollback_to` — the last proven, which `settle` puts back on a red daily proof,
+    two or more installations back when the fast releases between await their proof."""
+    import json
+    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    stamp(docs)
+    assert deliver.main(["--sha", docs, "--served-commit", served]) == 0
+    assert "rollback_to" not in json.loads((tmp_path / "proofs" / f"{docs}.json").read_text())   # none proven
+    _proven_served(tmp_path, served)
+    after = _beside(deliver, docs, "README.md", "# again")
+    stamp(after)
+    assert deliver.main(["--sha", after]) == 0 and deliver.steps[-1] == ("install", after)
+    assert json.loads((tmp_path / "proofs" / f"{after}.json").read_text())["rollback_to"] == served
+    assert deliver.last_proven(after) == served
+
+
 def _proven_served(tmp_path, sha, served="2026-12-14T00:00:00Z"):
     """The release Mainnet serves, proven whole (its delivery log, as the capital lane leaves it)."""
     import json

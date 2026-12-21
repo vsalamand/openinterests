@@ -247,6 +247,11 @@ def record_local(sha: str, served: str, log: dict, save) -> None:
                            f"{sha[:12]}, run `python3 scripts/local_tests.py`, then `python3 scripts/deliver.py --sha {sha}`")
     record = {"commit": sha, "workflow": "local", "tree": tree, "served_from": served, "read_at": now(),
               "receipt": {"base": receipt.get("base"), "ended": receipt.get("ended"), "files": len(receipt["files"])}}
+    #: THE RELEASE A RED DAILY PROOF WOULD PUT BACK (incident of 2026-12-21, Mainnet's disk full of releases): the
+    #: machine keeps it beside the one served and the one before (`mainnet-env.sh`, `prune_releases`); none read, none
+    target = last_proven(sha)
+    if target:
+        record["rollback_to"] = target
     PROOFS.mkdir(parents=True, exist_ok=True)
     (PROOFS / f"{sha}.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
     log["proof"], log["recorded"] = "local", now()
