@@ -69,6 +69,12 @@ TREE = {
     "paper/site/index.html": False,
     "alerts/openinterests-paper.service.said": False,
     "momentum-breakout/plans/77.json.tmp": False,
+    # the OI levels' store on the Annex (study 102-oi-levels): every followed address, never off the machine — its
+    # private state, its taken seed, its public aggregates and the stream's hours, all rebuilt by the collector
+    "positions/state.json.gz": False,
+    "positions/seed.json.taken": False,
+    "positions/public/oi-levels/BTC.json": False,
+    "positions/markets-ws/hl-flow-2026-12-21.json": False,
 }
 
 

@@ -1,0 +1,11 @@
+[Unit]
+# Every 5 minutes, a minute and a half after the collector's publication grid (:00, :05, …)
+Description=OpenInterests - the OI levels' aggregates pulled, every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:01/5:30 UTC
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

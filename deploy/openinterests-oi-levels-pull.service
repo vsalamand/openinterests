@@ -1,0 +1,21 @@
+[Unit]
+# THE OI LEVELS' AGGREGATES PULLED FROM THE COLLECTING MACHINE (study 102-oi-levels, slice 1): one run, one small file
+# over HTTPS from the Testnet machine's public path (openinterests-positions writes it there), into
+# OI_MOMENTUM_DIR/oi-levels/: every market's document and the summary. Per-market aggregates only — a file carrying an
+# account's address is refused whole —; none of Hyperliquid's weight; no key, no order, no message. Run on Mainnet by
+# its timer.
+Description=OpenInterests - the OI levels' aggregates, pulled (one run)
+OnFailure=openinterests-alert@%n.service
+
+[Service]
+# THE CIRCUIT'S NETWORK, declared once per deployment, without a default (Mainnet readiness plan, M1)
+Environment=OI_NETWORK=testnet
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/oi_levels_pull.py
+TimeoutStartSec=120
+# STOPPED BY A SWAP (`systemctl stop`, SIGTERM): a clean end, never an alert
+SuccessExitStatus=SIGTERM
+MemoryMax=150M
+Nice=10

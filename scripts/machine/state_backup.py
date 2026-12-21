@@ -55,6 +55,9 @@ CACHE_FILES = ("momentum-breakout/web-funding-rates.json", "momentum-breakout/po
 #: AN ACCOUNT'S CACHES, under its address (plan A2, lot L2): `momentum-breakout/<network>/accounts/<address>/<name>`
 ACCOUNT_CACHES = ("web-fills.json", "web-funding.json", "profile-account.json")
 TRANSIENT_SUFFIXES = (".tmp", ".lock", ".pyc")
+#: NEVER OFF THE MACHINE, AND REBUILT BY ITS COLLECTOR: the OI levels' store on the Annex (study 102-oi-levels) holds
+#: every followed account's address; its public aggregates are re-published within minutes (adversarial review of #1808)
+PRIVATE_DIRS = ("positions",)
 
 
 class BackupRefusal(Exception):
@@ -67,6 +70,8 @@ def excluded(rel: str) -> "str | None":
     name = parts[-1].lower()
     if name.endswith(SECRET_SUFFIXES) or name in SECRET_NAMES or any(w in name for w in SECRET_WORDS):
         return "secret"
+    if any(rel == d or rel.startswith(d + "/") for d in PRIVATE_DIRS):
+        return "private"
     if any(rel == d or rel.startswith(d + "/") for d in CACHE_DIRS) or rel in CACHE_FILES:
         return "cache"
     if len(parts) == 5 and parts[0] == "momentum-breakout" and parts[2] == "accounts" and parts[4] in ACCOUNT_CACHES:
