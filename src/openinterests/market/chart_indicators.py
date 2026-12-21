@@ -647,7 +647,10 @@ function oiP5TileNa(k, na) { var t = document.querySelector('.mdc[data-t="' + OI
   t.classList.toggle("p5no", !!na); }
 //: ON A PHONE, A PANE OPENED FROM ITS TILE BRINGS THE ASSET'S HEADER AND THE CHART INTO VIEW (v9b, finding 5)
 //: (the chart's card under the top bar and the header, both held at the top on a phone)
-function oiP5Show() { if (!oiP5Phone()) return; var card = document.querySelector(".dchart .chartcard"); if (!card) return;
+function oiP5Show() { if (!oiP5Phone()) return;
+  //: ON A PHONE'S MARKET DATA TAB, THE CHART BROUGHT FORWARD: the curve just opened is seen (framing 106)
+  if (document.querySelector(".dgrid[data-pt=md]") && window.oiPtab) window.oiPtab("chart");
+  var card = document.querySelector(".dchart .chartcard"); if (!card) return;
   var off = 0;
   [document.querySelector(".wrap > .top"), document.querySelector(".dh.pf")].forEach(function (x) {
     if (x && getComputedStyle(x).position !== "static") off += x.getBoundingClientRect().height; });

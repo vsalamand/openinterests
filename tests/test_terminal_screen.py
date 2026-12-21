@@ -53,7 +53,7 @@ def _open(s, tmp_path, browser, width, height, *, path=None, storage=None):  # n
 def test_the_positions_tab_is_first_and_open_while_a_position_is_held(tmp_path, sdk_types, browser, width, height):
     """Criterion 3 and the inventory (§4.6): Positions · Orders · History, Market data first where the column has no
     room (framing 88, lot 2); open on a position, in the first screen at 1 280 × 800 without scrolling; on a phone the
-    page opens on Market data (mock-up v7b `390-data`), Positions one tap away and shown there."""
+    page opens on its chart (framing 106, validated 2026-12-21), Positions one tap away and shown there."""
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
@@ -61,10 +61,11 @@ def test_the_positions_tab_is_first_and_open_while_a_position_is_held(tmp_path, 
     assert p.evaluate("[...document.querySelectorAll('.btabs [data-tab]')].map(b => b.dataset.tab)") == [
         "Market data", "Positions", "Orders", "History"]
     if width < 900:
-        assert "on" in p.get_attribute('.btabs [data-tab="Market data"]', "class")
-        p.click('.btabs [data-tab="Positions"]')
+        #: ON A PHONE THE CHART FIRST, POSITIONS ONE TAP AWAY (framing 106, its three tabs)
+        assert p.get_attribute(".dgrid", "data-pt") == "chart"
+        p.click('.dtabs3 [data-pt="pos"]')
     assert p.get_attribute('.btabs [data-tab="Positions"]', "class") == "on"
-    #: ON A COMPUTER THE RIGHT COLUMN'S ROWS (framing 90, C26), ON A PHONE ITS LIST
+    #: ON A COMPUTER THE TWO-LINE ROWS, UNDER THE CHART SINCE FRAMING 106; ON A PHONE ITS LIST
     assert p.is_visible(f'.bpanel[data-panel="Positions"] {".pcmp" if width >= 900 else ".ptabm"}')
     if width >= 900:
         bottom = p.evaluate("document.querySelector('.bpanel[data-panel=\"Positions\"]').getBoundingClientRect().top")

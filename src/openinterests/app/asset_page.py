@@ -1772,6 +1772,7 @@ SCRIPT = r"""(function(){
 function ptab(k){var dg=document.querySelector(".dgrid");if(!dg)return;dg.dataset.pt=k;
   [].forEach.call(document.querySelectorAll(".dtabs3 [data-pt]"),function(b){b.setAttribute("aria-selected",b.dataset.pt===k?"true":"false");});}
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".dtabs3 [data-pt]");if(b)ptab(b.dataset.pt);});
+window.oiPtab=ptab;
 //: A TAB NEVER MAKES THE PAGE JUMP (Vincent, 2026-11-10: « c'est comme si la page sautait et remontait tout en haut »):
 //: the tabs' area keeps the tallest height it showed, so a shorter panel never shortens the page under the reader
 document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventListener("click",function(){
@@ -2959,7 +2960,6 @@ html:has(.page.tri) body{background:var(--oi-bg)}
  .tri .v6 .dpos .btabs .tc{padding:0;background:none;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
  .tri .v6 .dpos .bpanel{padding:0 12px}
  .tri .v6 .dpos .bpanel:empty::before{padding:10px 0;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
- .tri .v6 .dpos .ptab{display:grid}.tri .v6 .dpos .pcmp{display:none}
 }
 /* THE TICKET, RESTYLED ONLY (DIRECTION §4.2; its rows, words and semantics lot 6's): Long and Short two segments, the
    chosen one in its colour at 16 %; the order's kind as text tabs with a white underline; the button 44 px, radius 8 */

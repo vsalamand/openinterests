@@ -144,8 +144,12 @@ def test_on_a_phone_one_pane_at_a_time_the_last_opened_replacing_it_the_header_i
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p, errors = _open(browser, srv, s.now_ms(), 390, 844)
+    #: FROM THE MARKET DATA TAB (framing 106), EACH ROW'S CURVE OPENED BRINGS THE CHART FORWARD
+    p.click('.dtabs3 [data-pt="md"]')
     p.click('.mdin .mdc[data-t="pos"]')
     _drawn(p, "oi")
+    assert p.get_attribute(".dgrid", "data-pt") == "chart"
+    p.click('.dtabs3 [data-pt="md"]')
     p.click('.mdin .mdc[data-t="cvs"]')
     _drawn(p, "cvds")
     assert p.evaluate(f"{C}.panes().length") == 2

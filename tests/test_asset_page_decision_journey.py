@@ -112,7 +112,8 @@ def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_po
     srv = Served(s, tmp_path)
     p, errors = _open(browser, srv, s.now_ms(), 1440, 900)
     got = _layout(p)
-    assert got["column"] and got["tiles"] == 9 and got["tab"] == "Positions" and not got["mdTab"], got
+    #: SIX ROWS SINCE FRAMING 106 (validated 2026-12-21: OB ±5%, Volatility and RSI 14 out of the column)
+    assert got["column"] and got["tiles"] == 6 and got["tab"] == "Positions" and not got["mdTab"], got
     assert got["sw"] == 1440 and not errors, (got, errors)
     #: THE NINE TILES WHOLE IN THE FIRST SCREEN, NO PILL CUT (mock-up v7b `1440-arrivee`, its 280 px column), judged in
     #: one face on every machine: offline, the page's IBM Plex Sans (Google Fonts) falls back to the machine's sans, and
@@ -124,11 +125,8 @@ def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_po
       return {bottom: l.bottom <= innerHeight, cut: [...document.querySelectorAll('#oimd .mdp')].filter(e => e.offsetParent
         && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)}}""")
     assert whole == {"bottom": True, "cut": []}, whole
-    #: THE RSI TILE IN THE COLUMN'S PERIOD (the mock-up v8c): 24h its 1D figure, no curve on a 4h chart; the 4h period
-    #: its curve, drawn from the chart's own candles; one read of the 1h candles, the 24h period's Vol Perps
-    assert p.evaluate("getComputedStyle(document.querySelector('#oimd .mds[data-s=\"rsi\"]')).display") == "none"
-    p.evaluate("window.oiMdPeriod('4h')")
-    p.wait_for_function("document.querySelector('#oimd .mds[data-s=\"rsi\"]').innerHTML.length > 0", timeout=5_000)
+    #: ONE READ OF THE 1h CANDLES, THE 24h PERIOD'S VOL PERPS AND THE HEADER'S 24h RANGE ALIKE (framing 106)
+    p.wait_for_function("!document.querySelector('[data-range].oi-sk')", timeout=5_000)
     assert p.oi_reads.count("1h") == 1, p.oi_reads
     #: A COMPUTER UNDER 1 180 PX OPENS ON POSITIONS TOO, MARKET DATA A TAB (A5; review of 3de5a9d7)
     q, _ = _open(browser, srv, s.now_ms(), 1024, 800)
@@ -158,17 +156,21 @@ def test_at_1280_by_680_the_chart_takes_488_px_under_a_one_line_header(tmp_path,
                        " return {fold: Math.abs((f.top + f.bottom - n.top - n.bottom) / 2),"
                        " figures: [...document.querySelectorAll('.dh.pf .kst > div:not(:first-child)')].map(d =>"
                        " r(d.querySelector('b')).top - r(d.querySelector('em')).bottom)}; })()")
-    assert open_["fold"] <= 2 and len(open_["figures"]) == 4 and all(g >= 0 for g in open_["figures"]), open_
+    #: FIVE FIGURES SINCE FRAMING 106: the 24h range after Next funding
+    assert open_["fold"] <= 2 and len(open_["figures"]) == 5 and all(g >= 0 for g in open_["figures"]), open_
     assert not errors, errors
     srv.server.shutdown()
 
 
-def test_on_a_phone_the_header_holds_at_the_top_over_the_tabs_opened_on_market_data(tmp_path, sdk_types, browser):
+def test_on_a_phone_the_header_holds_at_the_top_over_the_tabs_opened_on_the_chart(tmp_path, sdk_types, browser):
+    """Framing 106 (validated 2026-12-21): the phone's three tabs, Chart first; Market data one tap away."""
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p, errors = _open(browser, srv, s.now_ms(), 390, 844)
     got = _layout(p)
-    assert got["first"] == "Market data" and got["tab"] == "Market data" and got["tiles"] == 9, got
+    assert p.get_attribute(".dgrid", "data-pt") == "chart" and got["tiles"] == 6, got
+    p.click('.dtabs3 [data-pt="md"]')
+    assert p.is_visible("#oimd .mdc") and not p.is_visible(".tri .chartbox")
     assert got["head"] < 72 and got["sw"] == 390, got
     p.evaluate("window.scrollTo(0, 1200)")
     p.wait_for_timeout(100)
