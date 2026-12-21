@@ -147,6 +147,86 @@ def test_the_account_s_part_arrives_blurred_in_its_place_and_nothing_moves(brows
     assert p.evaluate(tops) == before
 
 
+def _live_event(s, coin, *, day=None):
+    """Spotting's files as its run writes them (story 7.6): `coin` swept PDL at the desk's last close, B followed;
+    `day` « quiet », a read of the day that reached B's day loss limit; « held », its last read 20 minutes old."""
+    from openinterests.spotting import counters as ct, detect as dt, limits as lm, live, store
+    close = int(s.desk.clock() * 1000) // dt.H * dt.H
+    e = {"id": dt.event_id(coin, dt.RECLAIM, ["PDL"], close), "coin": coin, "kind": dt.RECLAIM,
+         "levels": [{"name": "PDL", "price": "3300"}], "close_ms": close, "close": "3352.9", "extreme": "3290",
+         "move": "up", "mean_rate": None, "bridged_hour_ms": None}
+    store.write_events(s.root, [e])
+    live.write(s.root, close, {coin: {"id": e["id"], "kind": e["kind"], "close_ms": close}})
+    lm.note_followed(s.root, B)
+    if day:
+        folder = af.account_root(s.root, B)
+        now = int(s.desk.clock() * 1000)
+        #: B'S PROFILE KEPT (its watchlist), ITS DAY LOSS LIMIT ADDED
+        doc = json.loads((folder / "profile.json").read_text())
+        (folder / "profile.json").write_text(json.dumps(dict(doc, allocated_usd="10000", spotting={
+            "limits": [{"at_ms": now - 30 * dt.H, "day_loss_pct": "2"}]})))
+        quiet = day == "quiet"
+        ct.write(folder, {"t_ms": now - (1 if quiet else 20) * 60_000, "ok": True, "day": lm.day_of(now),
+                          "trades": 1, "day_pnl_usd": "-300" if quiet else "0", "day_loss_pct": "3.00" if quiet else "0",
+                          "reached": ct.DAY_LOSS if quiet else None, "limits_effective": {"day_loss_pct": "2"}})
+        assert ct.state(folder, now) == day
+    return close
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_watched_market_with_a_live_event_carries_its_emoji_and_close_and_no_row_grows(browser, home_site, width):
+    """Spotting, story 7.6 (`home-event-1280`, `-400`, validated by Vincent on 2026-12-16): ETH swept at the last close
+    reads 🧹 and its close, named « Swept PDL » for screen readers; at 1 280 after the name, at 400 the emoji on the
+    logo's corner and the close under the 24h change; NVDA unmarked; both rows the same height; nothing moves once the
+    watchlist shows; the marked row opens its asset page; nothing else for spotting on the Home."""
+    from openinterests.spotting import texts
+    s, base, cookies = home_site
+    close = _live_event(s, "ETH")
+    p = _page(browser, base, width, s.now_ms(), cookies["B"])
+    _home(p, base)
+    p.wait_for_function("document.querySelectorAll('#hwl .hwr:not(.hsk)').length === 2")
+    eth, nvda = p.locator('#hwl .hwr[data-coin="ETH"]'), p.locator('#hwl .hwr[data-coin="xyz:NVDA"]')
+    mark = eth.get_by_role("img", name="Swept PDL")
+    assert mark.count() == 1 and mark.inner_text() == texts.EMOJI["reclaim"] and mark.is_visible()
+    assert nvda.locator(".hemo, .hevt, .hevt2").count() == 0
+    time_ = eth.locator(".hevt" if width == 1280 else ".hevt2")
+    assert time_.is_visible() and time_.inner_text() == texts.close_time(close)
+    assert eth.locator(".hevt2" if width == 1280 else ".hevt").is_visible() is False
+    box = lambda loc: loc.bounding_box()                                             # noqa: E731
+    assert box(eth)["height"] == box(nvda)["height"]
+    if width == 1280:
+        #: AFTER THE NAME, ON ITS LINE
+        name = box(eth.locator(".name .tk"))
+        assert box(mark)["x"] > name["x"] + name["width"] - 1 and abs(box(mark)["y"] - name["y"]) < 4
+    else:
+        #: ON THE LOGO'S LOWER RIGHT CORNER; THE CLOSE UNDER THE 24H CHANGE
+        logo, change = box(eth.locator(".logo")), box(eth.locator(".hwm"))
+        m = box(mark)
+        assert logo["x"] < m["x"] + m["width"] / 2 < logo["x"] + logo["width"] + 4
+        assert logo["y"] + logo["height"] / 2 < m["y"] + m["height"] / 2
+        assert box(time_)["y"] > change["y"] and box(time_)["x"] + box(time_)["width"] <= change["x"] + change["width"] + 1
+    #: NOTHING MOVES ONCE THE WATCHLIST SHOWS; NOTHING ELSE ON THE HOME FOR SPOTTING
+    tops = "[...document.querySelectorAll('#hwl .hwr, #hmk')].map(e => e.getBoundingClientRect().top + scrollY)"
+    before = p.evaluate(tops)
+    p.wait_for_timeout(300)
+    assert p.evaluate(tops) == before
+    assert p.locator("main .hemo").count() == 1 and p.locator(".spban, .oi-banner, [data-spotting]").count() == 0
+    #: THE ROW OPENS THE ASSET PAGE, AS ANY ROW DOES
+    assert eth.get_attribute("href") == ui.asset_href("ETH")
+
+
+@pytest.mark.parametrize("width, day", ((1280, "quiet"), (400, "quiet"), (1280, "held")))
+def test_no_row_is_marked_while_spotting_is_quiet_or_held(browser, home_site, width, day):
+    """SP-REQ-74: the same Home on a quiet day, during a held hour: no row marked, no banner."""
+    s, base, cookies = home_site
+    _live_event(s, "ETH", day=day)
+    p = _page(browser, base, width, s.now_ms(), cookies["B"])
+    _home(p, base)
+    p.wait_for_function("document.querySelectorAll('#hwl .hwr:not(.hsk)').length === 2")
+    assert p.locator("#hwl .hemo, #hwl .hevt, #hwl .hevt2").count() == 0
+    assert "No alerts" not in p.locator("main").inner_text()
+
+
 def test_the_account_s_watchlist_and_markets_are_markets_own(browser, home_site):
     s, base, cookies = home_site
     p = _page(browser, base, 1280, s.now_ms(), cookies["B"])

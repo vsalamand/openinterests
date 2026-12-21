@@ -2762,7 +2762,20 @@ class Desk:
         root = Path(self.service._momentum)
         table, cats, late, read = self._home_table()
         watch = dict(watchlist.load(root), tf=watchlist.period(root))
-        return home_page.part(table, columns.load(root), watch, cats=cats, late=late, read=read)
+        return home_page.part(table, columns.load(root), watch, cats=cats, late=late, read=read,
+                              marks=self._home_marks(root, watch.get("coins") or []))
+
+    def _home_marks(self, root, coins) -> dict:
+        """THE EVENTS ALIVE ON THE ACCOUNT'S WATCHED MARKETS (spotting, story 7.6, AD-21): `live`, `state` and `checked`
+        read from their files, nothing asked of Hyperliquid; unreadable, no mark — never the Home's part lost."""
+        from openinterests.spotting import live
+        who = account_files.named()
+        try:
+            return live.marks(root, who, account_files.account_root(root, who) if who else None, list(coins),
+                              int(self.clock() * 1000))
+        except Exception:                                   # noqa: BLE001 — the watchlist stays, unmarked
+            log.exception("web home marks")
+            return {}
 
     def home_markets(self, tf=None) -> dict:
         """A VISITOR'S MARKETS CARDS AT ANOTHER PERIOD (`HOME_MARKETS_PATH`): the product's setting, the market's own."""
