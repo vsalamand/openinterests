@@ -2,8 +2,8 @@
 95-spotting-notifications, COPY.md §3 and §4): Portfolio › Risk's two cards (a phone's two rows), their Edit sheet, and
 the alert banner while alerts are quiet or held — on Risk, Notifications and the asset page, never the Home.
 
-Shown to the account spotting follows (`spotting.limits.followed`): the only one whose counters are read and whose
-alerts are sent (AD-10, AD-21). Every figure is a read's (`spotting.counters`), never computed here."""
+Shown to every signed-in account (story 7.4, SP-REQ-37, SP-REQ-76): each its own counters, read by the counters job
+for every account with a limit (AD-10, AD-21). Every figure is a read's (`spotting.counters`), never computed here."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -43,14 +43,14 @@ def _pct(x) -> str:
 # -- what the page shows ------------------------------------------------------------------------------------------------
 
 def view_of(root, address, now_ms: int) -> "dict | None":
-    """THE COUNTERS' VIEW OF `address` (`counters.view`) when it is the account spotting follows; None otherwise."""
+    """THE COUNTERS' VIEW OF `address` (`counters.view`), every signed-in account's (story 7.4, SP-REQ-37, SP-REQ-76:
+    the counters job reads each account with a limit); None for none, or unread."""
     from openinterests.account import files as account_files
-    from openinterests.spotting import counters as ct, limits as lm
-    followed = lm.followed(root)
-    if not address or not followed or str(address).lower() != followed:
+    from openinterests.spotting import counters as ct
+    if not address:
         return None
     try:
-        return ct.view(account_files.account_root(root, followed), now_ms)
+        return ct.view(account_files.account_root(root, str(address).lower()), now_ms)
     except (OSError, ValueError):
         return None
 

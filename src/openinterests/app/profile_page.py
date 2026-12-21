@@ -143,9 +143,9 @@ def account_settings(root, *, address, session: "dict | None" = None) -> str:
     (`strategies.notifications_page`: no page of the order path imports the strategies package) until the Testnet
     switch's lot B serves it by session."""
     from openinterests.account import profile
-    theirs = telegram_s(root, address)
+    #: EVERY SIGNED-IN ACCOUNT HAS ITS NOTIFICATIONS (epic-spotting-notifications, story 7.4, SP-REQ-49)
     with ui.account(address, profile.risk_steps(root)):
-        return settings_page(address=address, notifications=theirs, session=session)
+        return settings_page(address=address, notifications=bool(address), session=session)
 
 
 # -- Portfolio › Risk and Set my risk (Portfolio mandate rev. 3 §1.5, the v9 mockups) -------------------------------
@@ -530,11 +530,10 @@ def now(root, which: str, *, address, now_ms: int, session: "dict | None" = None
     with ui.account(address, profile.risk_steps(root)):
         if which == "set":
             return set_page(**figures)
-        #: THE TWO DAY LIMITS, THE ACCOUNT SPOTTING FOLLOWS' ONLY (S3): the one whose counters are read
+        #: THE TWO DAY LIMITS, EVERY ACCOUNT'S (story 7.4, SP-REQ-37): each its own counters, read by the counters job
         from . import limits_view
         v = limits_view.view_of(root, address, now_ms)
-        limits = None if v is None else {"view": v, "latest": figures["alloc"],
-                                         "notif": telegram_s(root, address)}
+        limits = None if v is None else {"view": v, "latest": figures["alloc"], "notif": bool(address)}
         return risk_page(**figures, free=free_margin(root, now_ms=now_ms), example=size_example(root, now_ms=now_ms),
                          limits=limits, style=profile.read_style(root))
 

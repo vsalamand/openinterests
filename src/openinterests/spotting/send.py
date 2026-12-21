@@ -82,7 +82,19 @@ def operator(root, environ, net: "str | None" = None) -> "str | None":
 
 
 def chat_of(root, address: str, environ, net: "str | None" = None) -> "int | None":
-    """THE ONLY WAY TO A CHAT ID (AD-10). In S1: the operator's chat for the operator's account, None for every other."""
+    """THE ONLY WAY TO A CHAT ID (AD-10). S4: the chat linked in that account's own Profile (`link.chat`), read from its
+    own folder; none linked, the account spotting followed before S4 keeps the operator's chat (its alerts never stop at
+    the release, story 7.4's Notes), every other None."""
+    if not address:
+        return None
+    from openinterests.account import files as account_files
+    from openinterests.spotting import limits as lm, link
+    try:
+        own = link.chat(lm.profile_doc(account_files.account_root(root, address, net)))
+    except (OSError, ValueError):
+        own = None
+    if own is not None:
+        return own
     operator_ = operator(root, environ, net)
     raw = (environ or {}).get(CHAT_ENV)
     if not operator_ or not raw or (address or "").lower() != operator_:
@@ -150,13 +162,27 @@ def payload(chat: int, message: dict, *, html: bool = True) -> dict:
     return out
 
 
-def _line(t_ms, event, fate, *, reason=None, agrees=None, msg_id=None) -> dict:
-    return {"t_ms": t_ms, "event_id": event["id"], "fate": fate, "reason": reason, "coin": event["coin"],
-            "kind": event["kind"], "agrees": agrees, "msg_id": msg_id}
+def _line(t_ms, event, fate, *, reason=None, agrees=None, msg_id=None, description=None) -> dict:
+    out = {"t_ms": t_ms, "event_id": event["id"], "fate": fate, "reason": reason, "coin": event["coin"],
+           "kind": event["kind"], "agrees": agrees, "msg_id": msg_id}
+    if description:
+        #: SP-REQ-17: A REFUSAL KEEPS TELEGRAM'S OWN WORDS beside its code, the page's reason read from them
+        out["description"] = str(description)[:200]
+    return out
+
+
+class Outcome(tuple):
+    """`(fate, reason, msg_id)`, with Telegram's description of a refusal as `.description` (SP-REQ-17)."""
+
+    def __new__(cls, fate, reason, msg_id, description=None):
+        got = super().__new__(cls, (fate, reason, msg_id))
+        got.description = description
+        return got
 
 
 def _attempt(token, chat, message, *, deadline_ms, now, call, sleep) -> tuple:
-    """`(fate, reason, msg_id)` of one message: sent; refused with its code; dropped (telegram, uncertain, late)."""
+    """`(fate, reason, msg_id)` of one message: sent; refused with its code, Telegram's words as `.description`;
+    dropped (telegram, uncertain, late)."""
     html, retried = True, False
     while True:
         #: NEVER PAST THE WINDOW (adversarial review): a call, a plain-text resend included, leaves only with the time
@@ -182,7 +208,7 @@ def _attempt(token, chat, message, *, deadline_ms, now, call, sleep) -> tuple:
                 continue
             if exc.code >= 500:
                 return DROPPED, UNCERTAIN, None
-            return REFUSED, str(exc.code), None
+            return Outcome(REFUSED, str(exc.code), None, exc.description)
 
 
 def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, base: str, now, call=call,
@@ -217,7 +243,9 @@ def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, b
             continue
         for x in group:
             log(_line(now(), x["event"], SENDING, agrees=x.get("agrees")))
-        fate, reason, msg_id = _attempt(token, chat, message, deadline_ms=deadline, now=now, call=call, sleep=sleep)
+        got = _attempt(token, chat, message, deadline_ms=deadline, now=now, call=call, sleep=sleep)
+        fate, reason, msg_id = got
         for x in group:
-            log(_line(now(), x["event"], fate, reason=reason, agrees=x.get("agrees"), msg_id=msg_id))
+            log(_line(now(), x["event"], fate, reason=reason, agrees=x.get("agrees"), msg_id=msg_id,
+                      description=getattr(got, "description", None)))
     return out

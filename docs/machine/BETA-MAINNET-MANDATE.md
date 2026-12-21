@@ -56,6 +56,13 @@ les §0, §2, §9.1 et §12 là où ils disaient le contraire. **Restent entiers
 secondes des sorties, les conditions du §11, les deux GO (essai privé, puis ouverture), l'arrêt de Testnet à
 l'ouverture. Il n'autorise ni déploiement, ni enregistrement DNS, ni publication, ni ouverture.*
 
+*Révision datée du 2026-12-21 (repérage, story 7.4 « Every user gets spotting ») — **la barrière « Aucune notification
+aux utilisateurs » du §2 est levée**, par la décision de Vincent du 2026-12-16 : « tu peux supprimer cette barrière »
+(epic-spotting-notifications, Notes). Chaque compte relie son propre chat Telegram par le bot existant
+(`OI_TG_TOKEN_AGENT`, aucun nouveau secret) depuis sa page Notifications, ouverte à chaque compte, et ne reçoit que les
+alertes de sa propre watchlist ; écrans validés par Vincent le 2026-12-16 (dossier `95-spotting-notifications`). Les
+autres notifications du §2 (idées, vie du trade) ne changent pas. Rien d'autre ne change.*
+
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
 l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
 dont elle change l'architecture, la signature, les ordres, la capacité et le budget. Sources : l'étude
@@ -368,7 +375,7 @@ un retrait qui n'y est pas est un défaut. **UX-B1 porte un inventaire de parit�
 | Écart avec le produit actuel | Raison | Statut |
 |---|---|---|
 | **Aucun automatisme de notre serveur** : il ne retire plus un ordre limite quand son idée se termine, que sa validité passe ou que le prix a touché la Target avant le remplissage ; il ne répare plus une protection, ne referme plus d'urgence | Il faudrait une clé chez nous qui trade en l'absence de l'utilisateur | **Décidé** par Vincent le 2026-11-16 ; ce que l'on y perd est au §6.7 |
-| Aucune notification aux utilisateurs — idées, vie du trade | Un canal par utilisateur est un chantier à part | **Décidé** le 2026-11-16 : « les notifications personnelles restent reportées » |
+| Aucune notification aux utilisateurs — idées, vie du trade | Un canal par utilisateur est un chantier à part | **Décidé** le 2026-11-16 : « les notifications personnelles restent reportées » ; **levé pour les alertes de watchlist** le 2026-12-21 (révision datée en tête, Vincent le 2026-12-16 : « tu peux supprimer cette barrière ») |
 | Pendant qu'une limite n'est remplie qu'en partie : « Move stop » et « Reduce » refusés jusqu'à la fin de l'entrée | Le cas le plus rare et le plus coûteux à tenir vrai sans serveur | **Décidé** le 2026-11-16 |
 | Les utilisateurs de la bêta ne tradent pas sur Testnet | Bêta Mainnet ; Testnet pour les vérifications internes | **Décidé** le 2026-11-12 |
 | « Enable trading » à refaire au bout de 180 jours | Le maximum de Hyperliquid pour un agent nommé | **Décidé** le 2026-11-16 |

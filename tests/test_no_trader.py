@@ -151,10 +151,13 @@ def test_on_notifications_is_the_operator_s_own_rendered_now_without_the_immedia
     status, text = _page(dashboard.port, NOTIFICATIONS, dashboard.cookies["A"])
     assert status == 200 and "page of A" not in text and "07:05" in text, (status, text[:300])
     assert profile.short_address(A) in text and IMMEDIATE not in text and "Orders and alerts" not in text
-    #: ANY OTHER ACCOUNT, NOBODY: as before — nothing of A's
-    for who, code in (("B", 403), (None, 401)):
+    #: ANY OTHER ACCOUNT ITS OWN PAGE, ITS TELEGRAM CARD ALONE (spotting story 7.4, SP-REQ-49); NOBODY, none — nothing
+    #: of A's either way
+    for who, code in (("B", 200), (None, 401)):
         status, text = _page(dashboard.port, NOTIFICATIONS, dashboard.cookies[who])
         assert status == code and "07:05" not in text and "page of A" not in text, (who, status)
+        assert profile.short_address(A) not in text
+    assert 'class="pcard ncard"' in _page(dashboard.port, NOTIFICATIONS, dashboard.cookies["B"])[1]
     #: THE EDITOR DOWN: not available, never the minute's file
     dashboard.handler.strategies_port = 1
     status, text = _page(dashboard.port, NOTIFICATIONS, dashboard.cookies["A"])
@@ -164,9 +167,12 @@ def test_on_notifications_is_the_operator_s_own_rendered_now_without_the_immedia
 def test_on_notifications_is_the_operator_s_alone_operator_json_names_it(dashboard, desk_scene, editor, no_trader):
     (desk_scene.tn.sc.root / af.OPERATOR).write_text(json.dumps({"address": B}))
     dashboard.handler.strategies_port = editor
-    assert _page(dashboard.port, NOTIFICATIONS, dashboard.cookies["A"])[0] == 403
+    #: A, NO LONGER THE OPERATOR: its Telegram card alone, no recaps (spotting story 7.4)
+    status, text = _page(dashboard.port, NOTIFICATIONS, dashboard.cookies["A"])
+    assert status == 200 and "Opportunity recaps" not in text and 'class="pcard ncard"' in text
     status, text = _page(dashboard.port, NOTIFICATIONS, dashboard.cookies["B"])
     assert status == 200 and profile.short_address(B) in text and "07:05" not in text
+    assert "Opportunity recaps" in text
 
 
 def test_off_notifications_is_the_minute_s_file_for_the_trader_and_refused_to_others_byte_for_byte(

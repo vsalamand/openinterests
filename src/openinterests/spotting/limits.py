@@ -185,16 +185,30 @@ def followed(root) -> "str | None":
     return str(got).lower() if isinstance(got, str) and got.startswith("0x") else None
 
 
-def note_followed(root, address: "str | None") -> None:
-    """Written by the run and the counters job when it changes (atomic replace)."""
+def every(root) -> bool:
+    """WHETHER THE HOURLY RUN READS EVERY ACCOUNT'S WATCHLIST (story 7.4, AD-1, AD-4), as it last wrote it: only while
+    its 1h serving switch is on; else the followed account alone, as before."""
+    try:
+        return json.loads((Path(root) / FOLLOWED).read_text()).get("every") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def note_followed(root, address: "str | None", *, every: "bool | None" = None) -> None:
+    """Written by the run and the counters job when it changes (atomic replace). `every`: the run's own choice of
+    watchlists (`every`), written by the run alone; None keeps the one written."""
     import os
     path = Path(root) / FOLLOWED
     doc = {"address": address.lower() if address else None}
     try:
-        if json.loads(path.read_text()) == doc:
-            return
+        was = json.loads(path.read_text())
     except (OSError, ValueError):
-        pass
+        was = None
+    kept = (was or {}).get("every") is True if isinstance(was, dict) and every is None else bool(every)
+    if kept:
+        doc["every"] = True
+    if was == doc:
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(doc))
