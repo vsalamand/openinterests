@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # TESTNET'S PRODUCT STOPPED, NOW THAT MAINNET SERVES FROM ITS OWN MACHINE (2026-12-21). Everything the product reads runs
-# on Mainnet's machine (`vps-mainnet`), the hl-flow collector included; the Testnet machine (`vps-fr`) keeps four roles
+# on Mainnet's machine (`vps-mainnet`), the hl-flow collector included; the Testnet machine (`vps-annex`, the Annex since 2026-12-21, was `vps-fr`) keeps four roles
 # only: the watch of Mainnet from outside, the receiving end of backup.yml's Testnet leg (sshd and python3, no unit of
 # ours), occasional order trials without money, brought back by `restore` for the time of a trial, and the OI levels'
 # collector (`openinterests-positions`, study 102-oi-levels: its reads spend this machine's IP, Mainnet's minute being
