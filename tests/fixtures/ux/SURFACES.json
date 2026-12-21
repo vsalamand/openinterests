@@ -335,6 +335,28 @@
      ]
     }
    ]
+  },
+  "src/openinterests/execution/l4/service.py::_question": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/question/telegram/VALIDATED.json",
+     "states": [
+      "answered",
+      "two-answered",
+      "change-answer"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/execution/l4/service.py::_since": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/question/telegram/VALIDATED.json",
+     "states": [
+      "applied"
+     ]
+    }
+   ]
   }
  },
  "page_paths": {
