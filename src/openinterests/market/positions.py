@@ -58,6 +58,10 @@ SAVE_MS = 5 * 60_000
 KEEP_DAYS = 7
 #: THE ACCOUNTS NEVER READ KEPT AS CANDIDATES, AT MOST (the largest trades kept)
 CANDIDATES_KEPT = 20_000
+#: A MARKET'S DOCUMENT IS CURRENT WHILE AT MOST THIS SHARE OF ITS DOLLARS IS PAST ITS TURN (`as_of`)
+LATE_SHARE = 0.05
+#: A READ THAT FAILED IS TRIED AGAIN AFTER THIS; A SEED'S, AT MOST SEED_TRIES TIMES
+RETRY_MS, SEED_TRIES = 10 * 60_000, 3
 #: A READ'S ANSWER WAITED FOR AT MOST (under the stream's own silence bound, `hl_flow.SILENT_S`)
 READ_TIMEOUT_S = 8.0
 #: THE MESSAGES READ AT MOST BETWEEN TWO READS (the stream's backlog after one)
@@ -71,6 +75,22 @@ LATEST = "latest.json.gz"
 
 def dex_of(coin: str) -> str:
     return coin.split(":", 1)[0] if ":" in coin else ""
+
+
+def as_of(positions, now_ms: int) -> int:
+    """A MARKET'S DOCUMENT DATED BY ITS OWN READS (both adversarial passes on #1808: dated by the publication, positions
+    days old read « read »; by the first tier alone, the accounts under $1M did): `now_ms` while at most LATE_SHARE of
+    its dollars (`|size| × entry`) are past their turn, else the instant that share was passed. `positions`:
+    `(szi, entry, liq, read_ms, due_ms)` each."""
+    total = sum(abs(p[0]) * p[1] for p in positions)
+    late = 0.0
+    for p in sorted(positions, key=lambda p: p[4]):
+        if p[4] > now_ms:
+            break
+        late += abs(p[0]) * p[1]
+        if late > LATE_SHARE * total:
+            return int(p[4])
+    return int(now_ms)
 
 
 def every(size: float) -> "int | None":
@@ -113,8 +133,8 @@ class Store:
         self.candidates = {a: [float(u), list(d)] for a, (u, d) in (doc.get("candidates") or {}).items()}
         self.marks = {}
         self.turns, self.turns_at = [], None
-        #: THE FIRST TIER'S LATE ACCOUNTS GIVEN THIS ROUND (`next_read`): one failing read never takes every turn
-        self.held = set()
+        #: address → the instant a read that failed may be tried again; a seed's failures
+        self.retry, self.tries = {}, {}
 
     # -- the stream: the accounts it names -----------------------------------------------------------------------------
     def message(self, msg, now_ms: int) -> None:
@@ -169,13 +189,12 @@ class Store:
                 continue
             return a, d, "seed"
         #: THE FIRST TIER'S TURNS BEFORE THE STREAM'S CANDIDATES (relecteur of #1808): candidates named faster than the
-        #: budget reads them would otherwise hold the accounts of $1M or more past their hour — and the store past
-        #: « current » (`current_ms`)
+        #: budget reads them would otherwise hold the accounts of $1M or more past their hour. The same one is given
+        #: again until it is read or fails (adversarial delta review: marked as given, a candidate took the tokens a
+        #: three-dex account waited for); one that failed waits RETRY_MS (one failing for good never takes every turn)
         for a, r in self.accounts.items():
-            if r["size"] >= TIERS[0][0] and now_ms - r["read_ms"] >= TIERS[0][1] and a not in self.held:
-                self.held.add(a)
+            if r["size"] >= TIERS[0][0] and now_ms - r["read_ms"] >= TIERS[0][1] and self.retry.get(a, 0) <= now_ms:
                 return a, sorted(set(r["dexes"])), "turn"
-        self.held.clear()
         if self.candidates:
             a = max(self.candidates, key=lambda x: self.candidates[x][0])
             return a, sorted(set(self.candidates[a][1])), "new"
@@ -188,7 +207,7 @@ class Store:
             self.turns, self.turns_at = [a for _x, a in sorted(late)], now_ms
         while self.turns:
             a = self.turns.pop()
-            if a in self.accounts:
+            if a in self.accounts and self.retry.get(a, 0) <= now_ms:
                 return a, sorted(set(self.accounts[a]["dexes"])), "turn"
         return None
 
@@ -220,40 +239,37 @@ class Store:
         dexes = sorted(set(states) | {dex_of(c) for c in pos})
         self.accounts[address] = {"size": round(size, 2), "read_ms": int(now_ms), "dexes": dexes, "pos": pos}
 
-    def failed(self, address: str) -> None:
-        """A READ NOT ANSWERED: tried again in its turn (a seed's at the back of the seed, a candidate's later)."""
+    def failed(self, address: str, now_ms: int) -> None:
+        """A READ NOT ANSWERED: a followed account tried again after RETRY_MS; a seed's at the back of the seed, dropped
+        from it after SEED_TRIES (the stream brings it back if it trades); a candidate's later."""
+        self.retry[address] = now_ms + RETRY_MS
         if self.seed and self.seed[0][0] == address:
-            self.seed.rotate(-1)
+            self.tries[address] = self.tries.get(address, 0) + 1
+            if self.tries[address] >= SEED_TRIES:
+                self.seed.popleft()
+                self.tries.pop(address)
+            else:
+                self.seed.rotate(-1)
         if address in self.candidates:
             self.candidates[address][0] *= 0.5
 
     # -- the documents -------------------------------------------------------------------------------------------------
-    def current_ms(self, now_ms: int) -> int:
-        """THE INSTANT THE STORE IS CURRENT AS OF — every document's `as_of_ms`, never its publication's (adversarial
-        review of #1808: positions reloaded three days old, or reads stopped while the publication went on, were « read »):
-        `now_ms` while every account of the first tier was read within its hour; once one is late, the instant it fell
-        due, so the documents age as the reads fall behind; 0 (« not read ») while the seed lasts or before any account of
-        the first tier was read."""
-        if self.seed:
-            return 0
-        top = [r["read_ms"] for r in self.accounts.values() if r["size"] >= TIERS[0][0]]
-        if not top:
-            return 0
-        return int(min(now_ms, min(top) + TIERS[0][1]))
-
     def docs(self, now_ms: int, ctx: dict) -> dict:
         """EVERY MARKET'S DOCUMENT (`oi_levels.aggregate`) — every market some account followed holds: `ctx`
-        `{coin: (oi, mark)}` from the markets' read; the mark the stream's last trade, else the context's."""
+        `{coin: (oi, mark)}` from the markets' read; the mark the stream's last trade, else the context's. Each dated by
+        its own positions' reads (`as_of`), never by the publication."""
         held = {}
         for rec in self.accounts.values():
+            due = rec["read_ms"] + (every(rec["size"]) or TIERS[-1][1])
             for coin, (szi, entry, liq) in rec["pos"].items():
-                held.setdefault(coin, []).append((szi, entry, liq, rec["read_ms"]))
+                held.setdefault(coin, []).append((szi, entry, liq, rec["read_ms"], due))
         out = {}
         for coin, positions in sorted(held.items()):
             oi, mark = ctx.get(coin, (None, None))
             mark = self.marks.get(coin) or mark
             if mark:
-                out[coin] = oi_levels.aggregate(coin, positions, mark=mark, oi=oi, now_ms=now_ms)
+                out[coin] = oi_levels.aggregate(coin, [p[:4] for p in positions], mark=mark, oi=oi,
+                                                now_ms=as_of(positions, now_ms))
         return out
 
     def counts(self) -> dict:
@@ -319,9 +335,9 @@ class Collector(hl_flow.Collector):
     ONE READ. `post(body)` Hyperliquid's public `info`; `pacer` the machine's shared minute (`admit` never waits)."""
 
     def __init__(self, root, *, pacer, post, connect=None, clock=time.time, sleep=time.sleep, present=lambda: False,
-                 coins=None):
+                 coins=None, stopping=lambda: False):
         from openinterests.market import ws
-        self.root, self.post, self.pacer, self.present = Path(root), post, pacer, present
+        self.root, self.post, self.pacer, self.present, self.stopping = Path(root), post, pacer, present, stopping
         self.clock, self.sleep = clock, sleep
         self.root.mkdir(parents=True, exist_ok=True)
         os.chmod(self.root, 0o711)
@@ -365,7 +381,7 @@ class Collector(hl_flow.Collector):
                 break
             except Exception as exc:                    # noqa: BLE001
                 log.warning("positions: the dexes unread (%s), asked again in a minute", type(exc).__name__)
-                self.sleep(60.0)
+                self._pause(60.0)
         self.dexes = [""] + sorted({str(d["name"]) for d in got if isinstance(d, dict) and d.get("name")})
         out = {}
         for d in self.dexes:
@@ -375,9 +391,17 @@ class Collector(hl_flow.Collector):
                 if got or d:
                     break
                 log.warning("positions: Hyperliquid's own markets unread, asked again in a minute")
-                self.sleep(60.0)
+                self._pause(60.0)
             out.update(got)
         return out
+
+    def _pause(self, seconds: float) -> None:
+        """A START-UP RETRY'S WAIT, A SECOND AT A TIME: a SIGTERM meanwhile ends the start cleanly (adversarial delta
+        review: the unit stopped during it was killed at its stop timeout, failed)."""
+        for _ in range(int(seconds)):
+            if self.stopping():
+                raise SystemExit(0)
+            self.sleep(1.0)
 
     def _context(self, d: str) -> dict:
         """ONE DEX'S MARKETS (`metaAndAssetCtxs`), its weight spent by the caller: `{coin: [oi, mark, oracle, funding,
@@ -386,10 +410,12 @@ class Collector(hl_flow.Collector):
         out = {}
         try:
             meta, rows = self.post({"type": "metaAndAssetCtxs", **({"dex": d} if d else {})})
+            if not isinstance(meta, dict) or not isinstance(meta.get("universe"), list) or not isinstance(rows, list):
+                raise ValueError("not the markets' answer")
         except Exception as exc:                        # noqa: BLE001
             log.warning("positions: %s contexts unread (%s)", d or "main", type(exc).__name__)
             return out
-        for u, c in zip(meta.get("universe") or (), rows or ()):
+        for u, c in zip(meta["universe"], rows):
             try:
                 out[u["name"]] = [float(c["openInterest"]), float(c["markPx"]), float(c.get("oraclePx") or 0),
                                   float(c.get("funding") or 0), float(c.get("dayNtlVlm") or 0)]
@@ -418,11 +444,12 @@ class Collector(hl_flow.Collector):
         try:
             for d in dexes:
                 states[d] = self.post({"type": "clearinghouseState", "user": address, **({"dex": d} if d else {})})
-                if not isinstance(states[d], dict):     # an answer not understood is no read (adversarial review)
+                #: AN ANSWER NOT UNDERSTOOD IS NO READ (adversarial review): never « flat » for an error object
+                if not isinstance(states[d], dict) or not isinstance(states[d].get("assetPositions"), list):
                     raise ValueError("not an account's state")
         except Exception as exc:                      # noqa: BLE001 — unanswered: the account tried again later
             log.warning("positions: a read failed (%s)", type(exc).__name__)
-            self.store.failed(address)
+            self.store.failed(address, self.now_ms())
             self.reads["failed"] += 1
             return
         self.store.applied(address, states, self.now_ms())
@@ -477,9 +504,11 @@ class Collector(hl_flow.Collector):
     def publish(self, now_ms: int) -> None:
         """EVERY MARKET'S DOCUMENT, THE SUMMARY AND THE ONE FILE MAINNET PULLS; at the first publication of an hour,
         the hour closed appended to its day's file, the days past KEEP_DAYS removed."""
-        as_of = self.store.current_ms(now_ms)
-        docs = self.store.docs(as_of, self.ctx)
+        docs = self.store.docs(now_ms, self.ctx)
         status = self.report(now_ms)
+        #: THE BUNDLE'S OWN DATE: its oldest document's (each line carries its own, `oi_levels.state` reads it), 0 when
+        #: none is published
+        as_of = min((d["as_of_ms"] for d in docs.values()), default=0)
         summary = oi_levels.public({"as_of_ms": as_of, "published_ms": now_ms, "collector": {k: status[k] for k in (
             "accounts", "by_size", "seed_left", "late", "weight_last_hour")},
             "markets": [oi_levels.summary_line(d) for d in docs.values()]})

@@ -27,10 +27,10 @@ SOURCE = "https://testnet.openinterests.trade/public/oi-levels/"
 FOLDER = "oi-levels"
 TIMEOUT_S = 30
 #: THE MOST THE FILE MAY WEIGH, COMPRESSED (every market's document: a few hundred KB), AND ONCE DECOMPRESSED (about
-#: 3 MB measured; the bound read before it is reached: adversarial review of #1808, ten megabytes of zeros asked ten
-#: gigabytes); THE MOST MARKETS IT MAY NAME (about 230 listed on 2026-12-21), each by a coin's own characters
+#: 3 MB measured; parsed, well under the unit's MemoryMax of 150 MB; the bound read before it is reached: adversarial
+#: review of #1808, ten megabytes of zeros asked ten gigabytes); THE MOST MARKETS IT MAY NAME (about 230 listed on 2026-12-21), each by a coin's own characters
 MAX_BYTES = 10_000_000
-MAX_UNZIPPED = 50_000_000
+MAX_UNZIPPED = 15_000_000
 MAX_MARKETS = 1_000
 COIN = re.compile(r"[A-Za-z0-9@_.:-]{1,40}")
 
@@ -91,9 +91,9 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
     out = root / FOLDER
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     said = {"at": now_ms, "ok": False, "why": None, "source": source}
-    for p in out.glob(".*.tmp"):                        # a run stopped mid-write (a swap): its partial files
-        p.unlink(missing_ok=True)
     try:
+        for p in out.glob(".*.tmp"):                    # a run stopped mid-write (a swap): its partial files
+            p.unlink(missing_ok=True)
         doc = bundle(get(source + "latest.json.gz"), now_ms)
     except Exception as exc:                            # noqa: BLE001 — unreachable, refused or not understood
         said["why"] = f"not taken ({type(exc).__name__}: {str(exc)[:120]})"

@@ -63,45 +63,69 @@ def test_the_seed_then_the_stream_s_large_traders_then_the_account_most_past_its
     assert s.next_read(T0 + P.H + 120_000) == (A, [""], "turn")
 
 
-def test_a_late_account_of_the_first_tier_comes_before_the_stream_s_candidates_and_a_failing_one_never_takes_every_turn():
-    """RELECTEUR OF #1808: candidates named faster than the budget reads them held the $1M accounts past their hour."""
+def test_a_late_account_of_the_first_tier_comes_before_the_stream_s_candidates_until_read_or_failed():
+    """RELECTEUR OF #1808: candidates named faster than the budget reads them held the $1M accounts past their hour.
+    ADVERSARIAL DELTA REVIEW: given again until read (a candidate never takes the tokens it waits for); one that failed
+    waits RETRY_MS; a seed failing SEED_TRIES times leaves the seed."""
     s = P.Store(["BTC"])
     s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)
     s.applied(B, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)
     s.candidates = {C: [20_000.0, [""]]}
     now = T0 + P.H
-    got = [s.next_read(now), s.next_read(now)]
-    assert {g[0] for g in got} == {A, B} and {g[2] for g in got} == {"turn"}
-    assert s.next_read(now) == (C, [""], "new")             # neither answered: the candidate still has its read
-    s.failed(C)
-    assert s.next_read(now)[0] in (A, B)                    # then they are asked again
+    assert s.next_read(now) == s.next_read(now) == (A, [""], "turn")      # its tokens short: asked again, never skipped
+    s.failed(A, now)
+    assert s.next_read(now)[0] == B
+    s.failed(B, now)
+    assert s.next_read(now) == (C, [""], "new")
+    assert s.next_read(now + P.RETRY_MS)[0] == A
+    D = "0x" + "d" * 40
+    s.add_seed([[D, []]])
+    for _ in range(P.SEED_TRIES):
+        assert s.next_read(now)[0] == D
+        s.failed(D, now)
+    assert not s.seed
 
 
-def test_the_documents_are_dated_by_the_store_s_reads_never_by_their_publication():
-    """ADVERSARIAL REVIEW OF #1808: positions reloaded three days old, or reads stopped while the publication went on,
-    were « read ». The store is current while every account of the first tier was read within its hour."""
-    ctx = {"BTC": (10.0, 50_000.0)}
+def test_each_market_is_dated_by_its_own_positions_reads_never_by_their_publication():
+    """BOTH ADVERSARIAL PASSES OF #1808: dated by the publication, positions three days old or reads stopped were
+    « read »; dated by the first tier alone, the accounts under $1M were. A market's document is current while at most
+    5 % of its dollars are past their turn."""
+    ctx = {"BTC": (100.0, 50_000.0)}                                                     # $10M both sides
+    D = "0x" + "d" * 40
     s = P.Store(["BTC"])
-    assert s.current_ms(T0) == 0                                                         # nothing read yet
-    s.add_seed([[C, []]])
     s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)                    # $5M: every hour
-    assert s.current_ms(T0 + 60_000) == 0                                                # the seed lasts
-    s.seed.clear()
-    assert s.current_ms(T0 + 60_000) == T0 + 60_000
-    stopped = T0 + P.H + L.NOT_READ_MS + 60_000                                          # the reads stopped
-    assert s.current_ms(stopped) == T0 + P.H
-    assert L.state(s.docs(s.current_ms(stopped), ctx)["BTC"], stopped)[0] == L.NOT_READ
-    later = T0 + 3 * P.DAY_MS                                                            # a restart, three days on
-    again = P.Store(["BTC"], json.loads(json.dumps(s.to_doc())))
-    line = L.summary_line(again.docs(again.current_ms(later), ctx)["BTC"])
-    assert L.nearest(line, "long_liq", later) == L.NOT_READ
-    again.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, later)
-    line = L.summary_line(again.docs(again.current_ms(later), ctx)["BTC"])
-    assert L.nearest(line, "long_liq", later) not in (L.STALE, L.NOT_READ)
+    s.applied(B, {"": state(("BTC", 10.0, 50_000.0, 40_000.0))}, T0)                     # $500K: every 8 hours
+    s.applied(D, {"": state(("BTC", 0.5, 50_000.0, 40_000.0))}, T0)                      # $25K: every 48 hours
+
+    def said(store, now):
+        return L.nearest(L.summary_line(store.docs(now, ctx)["BTC"]), "long_liq", now)
+
+    assert said(s, T0 + 60_000) not in (L.STALE, L.NOT_READ)
+    assert said(s, T0 + P.H + L.NOT_READ_MS + 1) == L.NOT_READ                          # the reads stopped
+    later = T0 + 8 * P.H + L.NOT_READ_MS + 1
+    s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, later)
+    assert said(s, later) == L.NOT_READ                                                  # B, 9 % of it, late
+    s.applied(B, {"": state(("BTC", 10.0, 50_000.0, 40_000.0))}, later)
+    assert said(s, later) not in (L.STALE, L.NOT_READ)
+    assert said(s, T0 + 48 * P.H + 1_000) == L.NOT_READ                                  # A late again: an hour on
+    s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0 + 48 * P.H)
+    s.applied(B, {"": state(("BTC", 10.0, 50_000.0, 40_000.0))}, T0 + 48 * P.H)
+    assert said(s, T0 + 48 * P.H + 1_000) not in (L.STALE, L.NOT_READ)                  # D late, under 5 %: current
+    again = P.Store(["BTC"], json.loads(json.dumps(s.to_doc())))                         # a restart, three days on
+    restart = T0 + 5 * P.DAY_MS
+    assert said(again, restart) == L.NOT_READ
+    again.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, restart)
+    assert said(again, restart) == L.NOT_READ                                            # the first tier is not enough
+    again.applied(B, {"": state(("BTC", 10.0, 50_000.0, 40_000.0))}, restart)
+    assert said(again, restart) not in (L.STALE, L.NOT_READ)
+    lost = P.Store(["BTC"])                                                              # a store lost, rebuilt
+    lost.applied(B, {"": state(("BTC", 10.0, 50_000.0, 40_000.0))}, restart)
+    assert said(lost, restart) == L.NOT_READ                                             # 10 % of the open interest
 
 
 def test_hyperliquid_away_at_the_start_is_asked_again_and_an_answer_not_understood_is_no_read(tmp_path):
-    """BOTH REVIEWS OF #1808: raised at its start, five starts in a minute left the unit failed for good."""
+    """BOTH REVIEWS OF #1808: raised at its start, five starts in a minute left the unit failed for good; a SIGTERM
+    meanwhile ends the start cleanly; an error object is never « flat »."""
     clock, slept, calls = [1_800_000_000.0], [], []
 
     def post(body):
@@ -109,9 +133,9 @@ def test_hyperliquid_away_at_the_start_is_asked_again_and_an_answer_not_understo
         if body["type"] == "perpDexs" and calls.count("perpDexs") < 3:
             raise OSError("away")
         if body["type"] == "metaAndAssetCtxs" and calls.count("metaAndAssetCtxs") < 2:
-            raise OSError("away")
+            return ["not the markets", []]
         if body["type"] == "clearinghouseState":
-            return "an error page"
+            return {"error": "rate limited"}
         return _ctx_post(body)
 
     def sleep(s):
@@ -123,10 +147,14 @@ def test_hyperliquid_away_at_the_start_is_asked_again_and_an_answer_not_understo
             return True
 
     c = P.Collector(tmp_path, pacer=Pacer(), post=post, clock=lambda: clock[0], sleep=sleep, connect=lambda: None)
-    assert c.coins == ["BTC"] and slept.count(60.0) == 3
+    assert c.coins == ["BTC"] and sum(slept) >= 3 * 60
     c.store.add_seed([[A, []]])
     c._read_one()
     assert c.reads == {"ok": 0, "failed": 1} and A not in c.store.accounts
+    with pytest.raises(SystemExit) as stopped:
+        P.Collector(tmp_path, pacer=Pacer(), post=lambda body: (_ for _ in ()).throw(OSError("away")),
+                    clock=lambda: clock[0], sleep=sleep, connect=lambda: None, stopping=lambda: True)
+    assert stopped.value.code == 0
 
 
 def test_a_followed_account_trading_on_a_new_dex_has_it_read_at_its_next_turn():
@@ -262,13 +290,17 @@ def test_an_unread_open_interest_says_no_share_and_judges_clusters_on_the_dollar
 
 
 def test_a_stale_or_missing_document_is_never_none_for_a_consumer():
-    line = L.summary_line(L.aggregate("BTC", [(2.0, 100.0, None, T0)], mark=100.0, oi=10.0, now_ms=T0))
-    assert line["long_liq"] is None
+    line = L.summary_line(L.aggregate("BTC", [(2.0, 100.0, None, T0)], mark=100.0, oi=1.5, now_ms=T0))
+    assert line["long_liq"] is None and line["share"] > L.MIN_SHARE
     assert L.nearest(line, "long_liq", T0 + 60_000) == "none"
     assert L.nearest(line, "long_liq", T0 + L.READ_MS + 1) == L.STALE
     assert L.nearest(line, "long_liq", T0 + L.NOT_READ_MS + 1) == L.NOT_READ
     assert L.nearest(None, "long_liq", T0) == L.NOT_READ
     assert L.nearest({"coin": "BTC"}, "short_liq", T0) == L.NOT_READ
+    #: A FEW ACCOUNTS OF A LARGE MARKET, OR ITS OPEN INTEREST UNREAD (adversarial delta review): never « none »
+    for oi in (10.0, None):
+        thin = L.summary_line(L.aggregate("BTC", [(2.0, 100.0, None, T0)], mark=100.0, oi=oi, now_ms=T0))
+        assert L.nearest(thin, "long_liq", T0) == L.NOT_READ
 
 
 def test_nothing_public_may_carry_an_address():
@@ -312,9 +344,10 @@ def test_the_collector_publishes_aggregates_only_keeps_the_addresses_private_and
     assert (tmp_path / "state.json.gz").stat().st_mode & 0o077 == 0
     doc = json.loads((public / "BTC.json").read_text())
     assert doc["coverage"]["accounts"] == 2 and doc["coverage"]["share"] == 0.1
-    #: NO ACCOUNT OF THE FIRST TIER READ ($50K each): dated 0, « not read », whatever the publication's instant
+    #: DATED BY ITS READS ($50K each, within their 48 hours: current now); 10 % OF THE OPEN INTEREST: « not read »
     summary = json.loads((public / "summary.json").read_text())
-    assert doc["as_of_ms"] == summary["as_of_ms"] == 0 and summary["published_ms"] == c.now_ms()
+    assert doc["as_of_ms"] == summary["as_of_ms"] == summary["published_ms"] == c.now_ms()
+    assert L.state(doc, doc["as_of_ms"]) == (L.NOT_READ, "covers 10% of the open interest")
 
 
 # -- a replay of a recorded stream --------------------------------------------------------------------------------------

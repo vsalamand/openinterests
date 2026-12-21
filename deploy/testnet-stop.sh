@@ -191,7 +191,10 @@ case "$VERB" in
       install -m 644 "$STATE/testnet.caddy.site-before" "$SITE"
       refuse "Caddy refuses the repository's closed site — the one served put back"
     fi
-    "$SYSTEMCTL" reload caddy
+    if ! "$SYSTEMCTL" reload caddy; then
+      install -m 644 "$STATE/testnet.caddy.site-before" "$SITE"
+      refuse "Caddy's reload failed — the one served put back"
+    fi
     cp -p "$SITE" "$STATE/testnet.caddy.closed"
     "$0" check ;;
   *)

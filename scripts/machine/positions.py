@@ -73,7 +73,7 @@ def main(argv=None, environ=None, *, collector=None) -> int:
         reads = momentum / "reads"
         pacer = candles.pacer_for(momentum, "positions", share=positions.SHARE)
         c = positions.Collector(root, pacer=pacer, post=post,
-                                present=lambda: candles.present(reads, time.time()))
+                                present=lambda: candles.present(reads, time.time()), stopping=lambda: bool(stopping))
     else:
         c = collector(root)
     logging.info("positions: %s markets' trades, the store under %s", len(c.coins), root)
