@@ -16,13 +16,17 @@ split is a break only when the price did not move against it in the same candle,
 is; a lower `JUMP` would cut real moves (para:ANSEM fell 1.79 times in its hour of 2026-11-24 08:00). The splits
 measured (by 8 and 3.1) are far beyond. Never adjusted by a factor guessed (8.14 is not 8), never two scales in one
 average: the series is read from the candle after its last break, as a market listed then — each value as long as its
-own history is read since. A CHANGE BETWEEN TWO CAPTURES, which holds no candle, is held to the same rule by `crosses`.
+own history is read since. A CHANGE BETWEEN TWO CAPTURES, which holds no candle, is judged by `crosses`.
 Pure: no network, no file."""
 from __future__ import annotations
 
 from decimal import Decimal as D
 
 GAP, JUMP = D("1.5"), D("2")
+#: BETWEEN TWO CAPTURES (`crosses`), under the smallest common split (3-for-2) by what the price may drift against it until
+#: the pass reads its candle: 1.25 leaves 20 %. On the real capture of 2026-11-30, no true figure of 178 deployers'
+#: markets is that far from its closed candles (1.13 at most, xyz:SHAZ on 1h); without a fresh pass, three 7d ones are
+UNSEEN = D("1.25")
 
 
 def _away(x: D, ref: D, k: D) -> bool:
@@ -42,13 +46,10 @@ def broken(coin: str, cs) -> "int | None":
 
 def crosses(coin: str, now: D, before: D, closed: "D | None" = None) -> bool:
     """DOES THE CHANGE FROM `before` TO `now` CROSS A SPLIT NO CANDLE HAS SHOWN YET (the facts pass runs hourly, a capture
-    every five minutes)? On a deployer's market, a price 2 times away (`JUMP`) from the one before — unless `closed`,
-    the same window's change in percent on whole closed candles, says a move of that size (para:ANSEM fell 58 % in the
-    7 days to 2026-11-30: a move). A first-DEX market never splits. Within `JUMP`, a 3-for-2 is not seen before its
-    candles are read: the limit above."""
-    if ":" not in coin or not _away(now, before, JUMP):
-        return False
-    return closed is None or _away(now, before * (1 + closed / 100), JUMP)
+    every five minutes)? On a deployer's market, when `now` is `UNSEEN` times away from where the window's closed candles
+    left the price: `before` moved by `closed`, their change in percent (para:ANSEM fell 58 % in the 7 days to
+    2026-11-30, its candles too: a move), or `before` itself when they were not read. A first-DEX market never splits."""
+    return ":" in coin and _away(now, before * (1 + (closed or D(0)) / 100), UNSEEN)
 
 
 def since_break(coin: str, cs) -> tuple:
