@@ -300,6 +300,73 @@ def test_a_market_new_to_spotting_never_announces_a_level_broken_days_ago(tmp_pa
     assert any("funding" in n for n in line["notes"])
 
 
+def test_7_7_a_state_written_before_it_is_read_and_the_earlier_events_stay_byte_for_byte(tmp_path):
+    """Story 7.7 (SP-REQ-06): SOL's state as S1 wrote it (`sign`, no `flip_sign`), the month's events file already
+    holding earlier lines; the run records the flip against that sign, appends, and rewrites no earlier line."""
+    store.save_markets(tmp_path, {"SOL": {"spent": [], "sign": -1, "cooldown_ms": CLOSE - 3 * H,
+                                          "last_close_ms": CLOSE - H}})
+    earlier = {"id": dt.event_id("SOL", dt.FUNDING_FLIP, [], CLOSE - 27 * H), "coin": "SOL", "kind": dt.FUNDING_FLIP,
+               "levels": [], "close_ms": CLOSE - 27 * H, "close": "100", "extreme": None, "move": None,
+               "mean_rate": "-0.00001", "bridged_hour_ms": None, "spot": None, "readings": [], "oi_usd": None}
+    store.write_events(tmp_path, [earlier])
+    before = store.events_path(tmp_path, CLOSE).read_bytes()
+    paid = {CLOSE - i * H: D("0.00001") for i in range(30)}
+    x, _, _ = _inputs(tmp_path, funding=lambda coin, a, b: {"paid": paid, "in_force": {}})
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    after = store.events_path(tmp_path, CLOSE).read_bytes()
+    assert line["events"] == 2 and after.startswith(before) and after != before
+    assert sorted(e["kind"] for e in store.events_at(tmp_path, CLOSE)) == [dt.FUNDING_FLIP, dt.RECLAIM]
+    sol = store.markets(tmp_path)["SOL"]
+    assert sol["sign"] == sol["flip_sign"] == 1 and sol["cooldown_ms"] == CLOSE + DAY
+
+
+def _flips(root):
+    """SOL's funding flips written, oldest first: `(close_ms, sign)`."""
+    return [(e["close_ms"], dt._sign(D(e["mean_rate"])))
+            for e in store.events_of(root, "SOL", CLOSE - 7 * DAY, CLOSE + DAY) if e["kind"] == dt.FUNDING_FLIP]
+
+
+def _written_flip(close_ms, mean_rate):
+    return {"id": dt.event_id("SOL", dt.FUNDING_FLIP, [], close_ms), "coin": "SOL", "kind": dt.FUNDING_FLIP,
+            "levels": [], "close_ms": close_ms, "close": "100", "extreme": None, "move": None, "mean_rate": mean_rate,
+            "bridged_hour_ms": None, "spot": None, "readings": [], "oi_usd": None}
+
+
+def test_7_7_a_state_written_mid_cooldown_is_seeded_from_the_last_flip_written_not_its_turned_sign(tmp_path):
+    """Review of 54cb132a: SOL flipped negative 23 hours before this close and turned positive inside the cooldown, its
+    state written by S1 then (`sign` +1, no `flip_sign`). The cooldown ends at the next close: a positive mean that held
+    is recorded once, then; a mean back to negative records nothing."""
+    end = CLOSE + H
+    flip = _written_flip(end - DAY, "-0.00001")
+    later = lambda coin: _bars() + [{"t": t, "o": D(100), "h": D(101), "l": D(99), "c": D(100), "v": D(1)}  # noqa: E731
+                                    for t in (CLOSE, CLOSE + H)]
+    for case, rate, want in (("held", "0.00001", [(end - DAY, -1), (end, 1)]), ("back", "-0.00001", [(end - DAY, -1)])):
+        root = tmp_path / case
+        root.mkdir()
+        store.save_markets(root, {"SOL": {"spent": [], "sign": 1, "cooldown_ms": end, "last_close_ms": CLOSE - H}})
+        store.write_events(root, [flip])
+        paid = {CLOSE + 2 * H - i * H: D(rate) for i in range(30)}
+        for at in (CLOSE, CLOSE + H, CLOSE + 2 * H):
+            x, _, _ = _inputs(root, at=at + 5 * MIN, candles=later,
+                              funding=lambda coin, a, b: {"paid": paid, "in_force": {}})
+            sr.run(root, x, net="mainnet", base=BASE)
+        assert _flips(root) == want, case
+        assert store.markets(root)["SOL"]["flip_sign"] == want[-1][1]
+
+
+def test_7_7_a_state_whose_cooldown_ended_is_seeded_from_its_sign_and_records_no_stale_flip(tmp_path):
+    """Review of 06fa67b1 (story 7.7, « Seeded »: no flip at that close): SOL flipped negative six days ago, turned
+    positive inside that cooldown and held; its state, written by S1 after, says `sign` +1. Seeded from the flip
+    written, installing 7.7 would alert a change days old: seeded from `sign`, nothing."""
+    store.save_markets(tmp_path, {"SOL": {"spent": [], "sign": 1, "cooldown_ms": CLOSE - 5 * DAY,
+                                          "last_close_ms": CLOSE - H}})
+    store.write_events(tmp_path, [_written_flip(CLOSE - 6 * DAY, "-0.00001")])
+    paid = {CLOSE - i * H: D("0.00001") for i in range(30)}
+    x, _, _ = _inputs(tmp_path, funding=lambda coin, a, b: {"paid": paid, "in_force": {}})
+    sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert _flips(tmp_path) == [(CLOSE - 6 * DAY, -1)] and store.markets(tmp_path)["SOL"]["flip_sign"] == 1
+
+
 def test_an_event_a_failed_run_wrote_gets_its_fate_at_the_next_run(tmp_path):
     """Independent review: written, then the run failed before sending: the next hour logs it dropped late."""
     x, tg, _ = _inputs(tmp_path, accounts=lambda: (_ for _ in ()).throw(RuntimeError("accounts unread")))

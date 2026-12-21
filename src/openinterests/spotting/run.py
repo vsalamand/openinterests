@@ -157,6 +157,9 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
         line["phase"] = f"detection of {len(coins)} markets: {coin}"
         st = dict(states.get(coin) or {})
         todo = _closes(st, close_ms)
+        if todo and st.get("sign") is not None and "flip_sign" not in st:
+            #: STORY 7.7: A STATE WRITTEN BEFORE IT, IN A COOLDOWN AT ITS FIRST CLOSE JUDGED, SEEDED FROM THE LAST FLIP
+            st = dt.seeded(st, store.events_of(root, coin, close_ms - 2 * KEPT_MS, close_ms), todo[0])
         if not todo:
             #: THIS CLOSE ALREADY DETECTED (a rerun): nothing read again
             states[coin] = st
