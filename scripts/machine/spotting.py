@@ -7,10 +7,12 @@
     python scripts/machine/spotting.py --replay 2026-12-17 [--coin SOL]
     python scripts/machine/spotting.py --ask-now      # the week's questions now (the Testnet trial, AD-108)
 
-Run at :04:30 UTC by `openinterests-spotting.timer`. Detects the three universal events on the operator's watchlist at
+Run at :04:30 UTC by `openinterests-spotting.timer`. Detects the three universal events on the checked accounts'
+watchlists (`spotting.live.checked`: the operator's, every account's while the 1h serving switch is on, story 7.4) at
 the 1h close just past (and the closes a stopped service missed, logged dropped late), reading Hyperliquid as the
 background reader « spotting » within the background readers' one ceiling; computes the event markets' closed-hour
-readings with the asset page's functions; on Mainnet, sends one message per close to the operator's chat. On Testnet it
+readings with the asset page's functions; on Mainnet, sends one message per close to each checked account's own linked
+chat, its alerts on (`spotting.send.chat_of`; the operator's S1 chat until he links one). On Testnet it
 detects and logs, with no Telegram call. `--replay DAY` lists the events the detection finds over that served day's
 kept candles and funding, beside each one's fate in the operator's log — never scored against later prices.
 Exit 0 on a run, 1 when it failed, 2 when refused."""
