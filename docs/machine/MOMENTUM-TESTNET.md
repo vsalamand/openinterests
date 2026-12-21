@@ -5,6 +5,12 @@ Mainnet is a separate decision, with its own code and its own GO. This document 
 contract the code holds (`momentum_breakout/testnet.py`, `trader.py`, `campaign.py`).
 The tests that prove each point are in `tests/test_momentum_testnet_trader.py`.
 
+**Testnet since Mainnet has its own machine (2026-12-21).** The product runs on Mainnet's machine, everything it reads
+included. The Testnet machine keeps three roles: the watch of Mainnet from outside (`openinterests-outside-watch`), the
+receiving end of backup.yml's Testnet leg, and occasional order trials without money under this contract.
+`deploy/testnet-stop.sh` stops its product (refused unless Mainnet's app answers from its own machine); `restore` brings
+it back for a trial, `stop` again after it. While stopped, `scripts/deploy_testnet.sh` only fast-forwards the code and runs the outside watch once on it.
+
 ## 1 · Entry at Confirm
 
 - « Approve » prepares the decision; « Confirm » authorizes **one** order.

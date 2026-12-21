@@ -97,7 +97,7 @@ Branche, `scripts/local_tests.py` vert, PR qui dit Result, Risk, Proof (mots lib
 - Cible : 20 min de la demande au produit servi sur la voie rapide, mesurée par `~/.cache/openinterests/deliveries/*.json`, lue chaque semaine avec DORA. Un test instable va dans `tests/quarantine.txt` (daté, 14 jours, jamais un test du capital ni des garde-fous), hors des suites sauf la preuve de la voie capital, dit au résumé du jour.
 - Règle anti-cliquet : un contrôle n'entre que si un autre sort, par les mots de Vincent ; un contrôle qui n'a arrêté aucun défaut du produit en 30 jours est retiré à la revue hebdomadaire.
 
-Les contrôles : skill `qualite`. Le hook de démarrage (`scripts/session_rules.py`) dit les règles en vigueur, la livraison, le dernier parcours du produit servi et le résumé du jour. Testnet se déploie en autonomie (skill `deployer-testnet`), sans compte, clé ni capital. GitHub porte tout travail durable ; un seul clone visible (`~/Claude/openinterests`), worktrees cachés sous `.claude/worktrees/`, retirés après la fusion relue.
+Les contrôles : skill `qualite`. Le hook de démarrage (`scripts/session_rules.py`) dit les règles en vigueur, la livraison, le dernier parcours du produit servi et le résumé du jour. Testnet se déploie en autonomie (skill `deployer-testnet`), sans compte, clé ni capital ; il ne sert plus le produit : la veille de Mainnet de l'extérieur, la sauvegarde, des essais d'ordres sans argent (`deploy/testnet-stop.sh restore` le temps d'un essai). GitHub porte tout travail durable ; un seul clone visible (`~/Claude/openinterests`), worktrees cachés sous `.claude/worktrees/`, retirés après la fusion relue.
 
 ## Environnement
 
