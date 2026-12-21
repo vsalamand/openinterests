@@ -10,6 +10,7 @@
 #   2. a bundle of the commits between them, copied, verified, fetched; the fetched commit must be the SHA;
 #   3. fast-forward, then a restart of the long services (the every-minute ones load the new code by themselves);
 #   4. checks: the services active, the incident register (`incidents.py check`), the pages served answer 200.
+# TESTNET'S PRODUCT STOPPED (deploy/testnet-stop.sh): step 2 only, said, and the deploy ends there (exit 0).
 # The trader's last journal line is printed before its restart: a trade in flight resumes from its registry.
 #
 # AFTER THE TESTNET SWITCH (deploy/switch-to-session.sh; its mark, /etc/openinterests/session.env, read on the VPS): no
@@ -34,6 +35,8 @@ INSTALLED=(openinterests-markets-ws openinterests-hl-flow)
 PAGES=("home/" "markets/" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
 #: IN SESSION MODE, NOBODY'S ANSWERS: Markets and an asset's page for anyone; the account's pages and routes, 401
 SESSION_PAGES=("home/:200" "markets/:200" "asset/btc/:200" "portfolio/:401" "portfolio/risk/:401" "api/profile/steps:401")
+#: THE STATE `deploy/testnet-stop.sh stop` WRITES ON THE VPS (its OI_TESTNET_STOP_STATE default)
+TESTNET_STOPPED=/var/lib/openinterests-testnet-stop/before
 ssh_vps() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS" "$@"; }
 CLEAN_BUNDLE=0 TUNNEL=""
 cleanup() {
@@ -67,6 +70,15 @@ else
     git merge --ff-only -q $FULL
     rm -f /tmp/oi-deploy.bundle"
   echo "fast-forwarded $SERVED -> $FULL"
+fi
+
+#: TESTNET'S PRODUCT STOPPED (deploy/testnet-stop.sh, its state on the VPS): the code is fast-forwarded — the watch of
+#: Mainnet from outside runs from it at its next pass — and nothing else is done: no unit installed, started or restarted
+#: (a start would undo the stop in silence), no page checked or walked. `testnet-stop.sh restore` first, to serve it.
+if ssh_vps "test -f $TESTNET_STOPPED"; then
+  echo "Testnet's product is stopped ($TESTNET_STOPPED): code fast-forwarded only, no unit started or restarted," \
+       "no page checked — run deploy/testnet-stop.sh restore on the VPS first to serve it"
+  exit 0
 fi
 
 if ssh_vps "test -f /etc/openinterests/session.env"; then

@@ -1,8 +1,9 @@
-"""THE PUBLIC TESTNET COPY STOPPED AT MAINNET'S OPENING (beta Mainnet mandate, amendment 3.6 point 5): `deploy/testnet-stop.sh`
-stops and disables every Testnet unit `deploy/` describes — timers and paths before their services —, keeps the
-machine's heartbeat, the alert template, the admin and every Mainnet unit, answers « closed » on Testnet's two names, and
-`restore` puts back exactly what was active and enabled. In a sandbox: a fake systemctl that keeps each unit's state, a
-fake caddy. Never applied here: `deploy/` is Vincent's."""
+"""TESTNET'S PRODUCT STOPPED, NOW THAT MAINNET SERVES FROM ITS OWN MACHINE: `deploy/testnet-stop.sh` refuses unless
+Mainnet's app answers 200 with its marker from where it runs, stops and disables every Testnet unit `deploy/` describes
+or the machine has installed — timers and paths before their services —, keeps the machine's heartbeat, the alert
+template, the admin, the watch of Mainnet from outside and every Mainnet unit, answers « closed » on Testnet's two names,
+and `restore` puts back exactly what was active and enabled. In a sandbox: a fake systemctl that keeps each unit's
+state, a fake caddy, a fake curl. Never applied here."""
 from __future__ import annotations
 
 import json
@@ -41,13 +42,24 @@ if verb == "enable": u["enabled"] = "enabled-runtime" if "--runtime" in rest els
 json.dump(units, open(path, "w"))
 '''
 FAKE_CADDY = '#!/bin/sh\necho "caddy $*" >> "$FAKE_LOG"\n[ -z "$CADDY_REFUSES" ] || exit 1\n'
+#: MAINNET'S APP AS A VISITOR SEES IT: `curl -sSL -w '\n%{http_code}' <url>`, its body then its status
+FAKE_CURL = r'''#!/bin/sh
+echo "curl $*" >> "$FAKE_LOG"
+case "$FAKE_MAINNET" in
+  served) printf '<html><head><title>Open Interests</title></head></html>\n200' ;;
+  blank) printf '<html><head><title>Welcome to nginx</title></head></html>\n200' ;;
+  down) printf 'Bad Gateway\n502' ;;
+  *) echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
+esac
+'''
 
 
-def _sandbox(tmp_path, *, mainnet=True, refuse=False):
+def _sandbox(tmp_path, *, mainnet="served", refuse=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "systemctl").write_text(FAKE_SYSTEMCTL.replace("{py}", sys.executable))
     (bin_ / "caddy").write_text(FAKE_CADDY)
+    (bin_ / "curl").write_text(FAKE_CURL)
     for f in bin_.iterdir():
         f.chmod(0o755)
     etc = tmp_path / "caddy"
@@ -59,12 +71,10 @@ def _sandbox(tmp_path, *, mainnet=True, refuse=False):
              for p in (ROOT / "deploy").glob("openinterests-*.*") if p.suffix in (".service", ".timer", ".path")}
     units["openinterests-mainnet-dashboard.service"] = {"enabled": "enabled", "active": "active"}
     (tmp_path / "units.json").write_text(json.dumps(units))
-    current = tmp_path / "mainnet-current"
-    if mainnet:
-        current.mkdir()
+    (tmp_path / "systemd").mkdir()
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", OI_REPO=str(ROOT), OI_CADDY_ETC=str(etc),
-               OI_TESTNET_STOP_STATE=str(tmp_path / "state"), OI_MAINNET_CURRENT=str(current),
-               FAKE_UNITS=str(tmp_path / "units.json"), FAKE_LOG=str(tmp_path / "log"),
+               OI_TESTNET_STOP_STATE=str(tmp_path / "state"), OI_UNIT_DIR=str(tmp_path / "systemd"),
+               FAKE_UNITS=str(tmp_path / "units.json"), FAKE_LOG=str(tmp_path / "log"), FAKE_MAINNET=mainnet,
                CADDY_REFUSES="1" if refuse else "")
     return env, etc, tmp_path / "units.json", tmp_path / "log"
 
@@ -104,12 +114,27 @@ def test_restore_puts_back_exactly_what_was_active_and_enabled_and_the_site(tmp_
     assert (etc / "oi" / "testnet.caddy").read_text() == (ROOT / "deploy" / "gate" / "testnet.caddy").read_text()
 
 
-def test_without_mainnet_applied_nothing_is_stopped(tmp_path):
-    env, etc, units_f, _log = _sandbox(tmp_path, mainnet=False)
+@pytest.mark.parametrize("mainnet", ["unreachable", "down", "blank"])
+def test_without_mainnet_served_from_its_own_machine_nothing_is_stopped(tmp_path, mainnet):
+    """The precondition of the two-machine layout: Mainnet's app answers 200 with its page's marker from where the
+    script runs — unreachable, a 502 or another page (a parked domain, a default site) stops nothing."""
+    env, etc, units_f, log = _sandbox(tmp_path, mainnet=mainnet)
     before = json.loads(units_f.read_text())
     done = _run(env, "stop")
-    assert done.returncode != 0 and "Mainnet's environment is not applied" in done.stdout
+    assert done.returncode != 0 and "Mainnet is not served from its own machine" in done.stdout
+    assert "https://app.openinterests.trade/" in done.stdout
     assert json.loads(units_f.read_text()) == before
+    assert "systemctl" not in log.read_text()
+    assert (etc / "oi" / "testnet.caddy").read_text() == (ROOT / "deploy" / "gate" / "testnet.caddy").read_text()
+    plan = _run(env, "plan")
+    assert plan.returncode != 0 and "Mainnet is not served from its own machine" in plan.stdout
+
+
+def test_mainnet_served_is_read_at_its_app_address_and_lets_the_stop_go(tmp_path):
+    env, _etc, _units_f, log = _sandbox(tmp_path)
+    done = _run(env, "plan")
+    assert done.returncode == 0 and "every precondition holds" in done.stdout
+    assert "curl -sSL --max-time 20 -w" in log.read_text() and "https://app.openinterests.trade/" in log.read_text()
 
 
 def test_a_closed_site_caddy_refuses_is_put_back_and_nothing_stopped(tmp_path):
@@ -126,9 +151,16 @@ def test_plan_reads_only_and_a_second_stop_is_refused(tmp_path):
     before = json.loads(units_f.read_text())
     done = _run(env, "plan")
     assert done.returncode == 0 and "openinterests-approval.service" in done.stdout
-    assert "openinterests-heartbeat" not in done.stdout and "openinterests-admin" not in done.stdout
-    #: the watch of Mainnet from outside outlives Testnet's stop: it watches Mainnet, not Testnet
-    assert "openinterests-outside-watch" not in done.stdout
+    stops, keeps = done.stdout.split("would keep:", 1)
+    assert "openinterests-heartbeat" not in stops and "openinterests-admin" not in stops
+    #: the units added since the script was written stop with the others
+    for unit in ("openinterests-hl-flow.service", "openinterests-spotting.timer", "openinterests-spotting.service",
+                 "openinterests-night.timer", "openinterests-night.service", "openinterests-markets-ws.service"):
+        assert f"  {unit}\n" in stops, unit
+    #: the watch of Mainnet from outside outlives Testnet's stop: it watches Mainnet, not Testnet; the plan names it kept
+    assert "openinterests-outside-watch" not in stops
+    for unit in ("openinterests-outside-watch.timer", "openinterests-heartbeat.timer", "openinterests-alert@.service"):
+        assert f"  {unit}\n" in keeps, unit
     assert json.loads(units_f.read_text()) == before
     assert not log.exists() or "systemctl stop" not in log.read_text()
     assert _run(env, "stop").returncode == 0
@@ -176,3 +208,54 @@ def test_a_runtime_enablement_is_restored_as_such(tmp_path):
     units_f.write_text(json.dumps(units))
     assert _run(env, "stop").returncode == 0 and _run(env, "restore").returncode == 0
     assert json.loads(units_f.read_text())["openinterests-spot-trades.timer"]["enabled"] == "enabled-runtime"
+
+
+def test_a_unit_installed_but_gone_from_deploy_stops_too_and_a_mainnet_one_never(tmp_path):
+    """The machine's own units count, not only `deploy/`'s: a unit retired from the repository but still installed
+    would keep reading Hyperliquid for nobody. A Mainnet unit left installed on this machine is never named."""
+    env, _etc, units_f, _log = _sandbox(tmp_path)
+    for name in ("openinterests-retired.timer", "openinterests-retired.service", "openinterests-mainnet-old.service"):
+        (tmp_path / "systemd" / name).write_text("[Unit]\n")
+    units = json.loads(units_f.read_text())
+    units["openinterests-retired.timer"] = {"enabled": "enabled", "active": "active"}
+    units["openinterests-mainnet-old.service"] = {"enabled": "enabled", "active": "active"}
+    units_f.write_text(json.dumps(units))
+    plan = _run(env, "plan").stdout.split("would keep:", 1)[0]
+    assert "  openinterests-retired.timer\n" in plan and plan.count("openinterests-retired.timer") == 1
+    assert "openinterests-mainnet-old" not in plan
+    assert _run(env, "stop").returncode == 0
+    after = json.loads(units_f.read_text())
+    assert after["openinterests-retired.timer"]["active"] == "inactive"
+    assert after["openinterests-mainnet-old.service"] == {"enabled": "enabled", "active": "active"}
+
+
+def test_a_failed_unit_is_reset_so_the_heartbeat_stays_green(tmp_path):
+    env, _etc, _units_f, log = _sandbox(tmp_path)
+    assert _run(env, "stop").returncode == 0
+    calls = log.read_text().splitlines()
+    stopped = {c.split()[-1] for c in calls if c.startswith("systemctl stop")}
+    assert stopped == {c.split()[-1] for c in calls if c.startswith("systemctl reset-failed")}
+
+
+def test_the_check_fails_when_the_watch_of_mainnet_is_not_running(tmp_path):
+    env, _etc, units_f, _log = _sandbox(tmp_path)
+    units = json.loads(units_f.read_text())
+    units["openinterests-outside-watch.timer"]["active"] = "inactive"
+    units_f.write_text(json.dumps(units))
+    done = _run(env, "stop")
+    assert done.returncode != 0 and "the watch of Mainnet is not running" in done.stdout
+
+
+def test_a_testnet_deploy_starts_nothing_while_testnet_is_stopped():
+    """`scripts/deploy_testnet.sh` would restart the long services and start the flow collector: while the stop's
+    state is on the VPS it fast-forwards the code only (the outside watch runs from it) and ends before any unit."""
+    deploy = (ROOT / "scripts" / "deploy_testnet.sh").read_text()
+    stop = SCRIPT.read_text()
+    assert 'STATE="${OI_TESTNET_STOP_STATE:-/var/lib/openinterests-testnet-stop}"' in stop and 'BEFORE="$STATE/before"' in stop
+    assert "TESTNET_STOPPED=/var/lib/openinterests-testnet-stop/before" in deploy
+    guard = deploy.index('if ssh_vps "test -f $TESTNET_STOPPED"; then')
+    assert deploy.index("git merge --ff-only") < guard
+    for later in ("for s in ${INSTALLED[*]}", "systemctl restart", "systemctl start openinterests-hl-flow",
+                  "journey_check.py"):
+        assert guard < deploy.index(later), later
+    assert "exit 0" in deploy[guard:guard + 400]
