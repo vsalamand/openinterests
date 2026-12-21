@@ -175,11 +175,14 @@ class TransportTelegram:
                            {"chat_id": chat, "message_id": message_id})
 
     def edit_message_text(self, jeton, chat, message_id, texte, *,
-                          html=False) -> dict:
+                          html=False, reply_markup=None) -> dict:
+        #: THE API REMOVES A KEYBOARD AN EDIT DOES NOT NAME: the week's question (S5, AD-102) passes its own
         payload = {"chat_id": chat, "message_id": message_id, "text": texte,
                    "disable_web_page_preview": True}
         if html:
             payload["parse_mode"] = "HTML"
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
         try:
             return _edition(self._poster, self._url(jeton, "editMessageText"),
                             payload, message_id)

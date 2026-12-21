@@ -585,7 +585,7 @@ def asset_tile(rec, coin: str) -> str:
 
 
 # -- the Trade journal, filtered ------------------------------------------------------------------------------------
-def filters(rec, names=None, *, now_ms: int, ends: "dict | None" = None) -> dict:
+def filters(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None) -> dict:
     """EACH FILTER A ROW OR A TILE OPENS (`?f=<id>`): `{id: {chip, count, won, net, hrefs: the journal rows' addresses,
     and for a profile key, computed, mine}}` — the profiles listed (`p-…`), the profiles turned losing at the shown
     month end (`f-YYYY-MM-…`, `ends`' flags: their recorded trades, VM-REQ-24), the last full month (`m-YYYY-MM`), each
@@ -645,7 +645,24 @@ def filters(rec, names=None, *, now_ms: int, ends: "dict | None" = None) -> dict
     alerts = from_alerts(ts, ym)
     if alerts:
         out[ALERTS] = one(FROM_ALERTS, alerts)
+    #: « OPEN JOURNAL » OF THE WEEK'S QUESTION (S5, design 2.6.0, AD-109): each unit asked, this account's trades « with
+    #: it » as the counts take them (`effects.in_unit`, a simple fact under its combined fact out), its chip the
+    #: question's title
+    if asked:
+        from openinterests.coach import effects as fx, question as q
+        from openinterests.preorder import catalogue as cm
+        combined = cm.load().combined
+        for u in asked:
+            fid, horizon = q.split(u)
+            out[q.journal_id(u)] = one(q.title(fid, horizon), [t for t in ts if fx.in_unit(t, u, combined)])
     return out
+
+
+def asked_of(root, net: str, address: str) -> list:
+    """THE UNITS THE WEEK'S QUESTION ASKED (AD-109): the person's `asked.jsonl`, that of `deploy/person.json`'s person
+    when it names the account."""
+    from openinterests.coach import person, question
+    return question.asked_units(person.folder(root, net, address))
 
 
 #: G1'S FILTER (`preorder.facts.G1_FILTER`) AND ITS TITLE, the catalogue's words for the ticket's row
@@ -657,10 +674,10 @@ def g1_title() -> str:
     return catalogue.load().any_row("G1")["left"]["long"]
 
 
-def filters_html(rec, names=None, *, now_ms: int, ends: "dict | None" = None) -> str:
+def filters_html(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None) -> str:
     """THE JOURNAL'S FILTERS AND THEIR SCRIPT, only while the record holds trades: `?f=<id>` keeps its rows (the journal
     is served without its query, `scripts/machine/dashboard_server.py`: the browser filters, as `?origin=`)."""
-    got = filters(rec, names, now_ms=now_ms, ends=ends)
+    got = filters(rec, names, now_ms=now_ms, asked=asked, ends=ends)
     if not got:
         return ""
     data = json.dumps(got, ensure_ascii=False, separators=(",", ":"))

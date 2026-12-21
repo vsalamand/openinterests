@@ -70,8 +70,10 @@ def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side
     #: STEP 1: every fired fact red or amber at this version (a trace row is recorded only, a status row is no flag)
     flagged = [f for f in facts if f["fired"] and f["colour"] in SHOWN]
     dropped = []
-    #: STEP 2: a simple fact under a combined one that fired
-    fired_ids = {f["id"] for f in flagged}
+    #: STEP 2: a simple fact under a combined one that fired, WHATEVER THE COMBINED FACT'S STATE, shown or trace: his
+    #: answer on a combined fact changes its own line only, never brings back nor hides a simple one (adversarial
+    #: review of #1792 c7225082); `coach.effects._groups` counts the same way
+    fired_ids = {f["id"] for f in facts if f["fired"]}
     under = {s for c, simple in catalogue.combined.items() if c in fired_ids for s in simple}
     dropped += [{"id": f["id"], "step": COMBINED} for f in flagged if f["id"] in under]
     keep = [f for f in flagged if f["id"] not in under]

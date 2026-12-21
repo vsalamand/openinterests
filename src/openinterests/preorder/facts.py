@@ -428,8 +428,16 @@ def t1(ctx: Ctx) -> dict:
     s, p = ahead[0]
     node = p["left"] == "node"
     return _fact(ctx, fid, row, fired=True, figures={"price": price_text(p["price"]), "along": share_text(s)},
-                 values={"obstacle": p["price"], "obstacle_key": p["key"], "along": s}, unit="share of the path",
-                 levels=[p["key"]], left_kind="node" if node else None)
+                 values={"obstacle": p["price"], "obstacle_key": p["key"], "along": s, **_named(p)},
+                 unit="share of the path", levels=[p["key"]], left_kind="node" if node else None)
+
+
+def _named(p: dict) -> dict:
+    """AN OBSTACLE'S NAME AND KIND, recorded for the week's question (« Day's POC », « Yesterday's high », « 50-day
+    average »; 99-pre-order-review-s5 `metric/rows.py`): never read by a rule."""
+    if p.get("left") == "average":
+        return {"obstacle_name": f"{average_days(p['name'])}-day average", "obstacle_kind": "average"}
+    return {"obstacle_name": p.get("name"), "obstacle_kind": p.get("kind")}
 
 
 def t2(ctx: Ctx) -> dict:
@@ -480,8 +488,8 @@ def t2(ctx: Ctx) -> dict:
         #: THE AVERAGE NAMED BY ITS DAYS (v0003, PRD 4.5): « 50-day », « 200-day », « 7-day », « 30-day average »
         figures["days"] = average_days(p["name"])
     return _fact(ctx, fid, row, fired=True, figures=figures,
-                 values={"obstacle": p["price"], "obstacle_key": p["key"], "along": s}, unit="share of the path",
-                 levels=[p["key"]], left_kind=p["left"])
+                 values={"obstacle": p["price"], "obstacle_key": p["key"], "along": s, **_named(p)},
+                 unit="share of the path", levels=[p["key"]], left_kind=p["left"])
 
 
 def average_days(name: str) -> str:
@@ -517,11 +525,18 @@ def _px(x) -> D:
     return D(str(x))
 
 
-def _node(tag: str, start: int, price) -> dict:
+#: A NODE'S SESSION AS THE WEEK'S QUESTION NAMES IT (« Day's POC $182.90 », 99-pre-order-review-s5 `metric/rows.py`)
+NODE_WHEN = {"day": "Day's", "week": "Week's", "prev day": "Yesterday's", "prev week": "Last week's"}
+
+
+def _node(tag: str, start: int, price, kind: str = "HVN", prev: bool = False) -> dict:
     """A NODE OBSTACLE, KEYED BY ITS SESSION AND ITS PRICE (finding 3 of the 2.8.0 review): a heavy node's peak at the
-    POC's row is the POC, one obstacle, so T2 never says again the price T1 said (PO-REQ-15)."""
+    POC's row is the POC, one obstacle, so T2 never says again the price T1 said (PO-REQ-15). `kind` in the volume
+    profile's standard terms (POC, VAH, VAL, HVN; « TPO POC », « TPO HVN »), recorded for the week's question only: the
+    key never names it."""
     p = _px(price)
-    return {"key": f"node:{tag}@{start}@{p}", "price": p, "left": "node"}
+    return {"key": f"node:{tag}@{start}@{p}", "price": p, "left": "node", "kind": kind,
+            "name": f"{NODE_WHEN[('prev ' if prev else '') + tag]} {kind}"}
 
 
 def t1_nodes(ctx: Ctx, s: dict) -> list:
@@ -530,14 +545,14 @@ def t1_nodes(ctx: Ctx, s: dict) -> list:
     tag, start = SESSION_OF[ctx.h], s["start_s"]
     cur = (s.get("current") or {}).get("volume")
     prev = (s.get("previous") or {}).get("volume")
-    out = [] if cur is None else [_node(tag, start, cur["poc"])]
+    out = [] if cur is None else [_node(tag, start, cur["poc"], "POC")]
     if ctx.h == hz.INTRADAY and prev is not None:
-        out.append(_node(tag, start - SESSION_S[tag], prev["poc"]))
+        out.append(_node(tag, start - SESSION_S[tag], prev["poc"], "POC", prev=True))
     if ctx.h == hz.SWING and cur is not None:
         if ctx.long and ctx.entry < _px(cur["vah"]):
-            out.append(_node(tag, start, cur["vah"]))
+            out.append(_node(tag, start, cur["vah"], "VAH"))
         if not ctx.long and ctx.entry > _px(cur["val"]):
-            out.append(_node(tag, start, cur["val"]))
+            out.append(_node(tag, start, cur["val"], "VAL"))
     return out
 
 
@@ -550,11 +565,16 @@ def t2_nodes(ctx: Ctx, s: dict) -> list:
     tag, start = SESSION_OF[ctx.h], s["start_s"]
     vol, tp = s["current"]["volume"], s["current"].get("tpo")
     out = [_node(tag, start, n[2]) for n in vol.get("heavy") or ()]
-    out += [_node(tag, start, vol["poc"]), _node(tag, start, vol["vah"] if ctx.long else vol["val"])]
+    out += [_node(tag, start, vol["poc"], "POC"),
+            _node(tag, start, vol["vah"] if ctx.long else vol["val"], "VAH" if ctx.long else "VAL")]
     if tp:
-        out += [_node(tag, start, n[2]) for n in tp.get("heavy") or ()]
-        out.append(_node(tag, start, tp["poc"]))
+        out += [_node(tag, start, n[2], "TPO HVN") for n in tp.get("heavy") or ()]
+        out.append(_node(tag, start, tp["poc"], "TPO POC"))
     return out
+
+
+#: I6'S RANGE IN THE VOLUME PROFILE'S STANDARD TERMS, recorded for the week's question
+RANGE_KIND = {"value area": "VA", "heavy node": "HVN", "TPO heavy node": "TPO HVN"}
 
 
 def i6(ctx: Ctx) -> dict:
@@ -579,7 +599,8 @@ def i6(ctx: Ctx) -> dict:
         low, high = _px(low), _px(high)
         if low < ctx.stop < high:
             return _fact(ctx, fid, row, fired=True, figures={"low": range_text(low), "high": range_text(high)},
-                         values={"range": kind, "low": low, "high": high, "session_start_s": s["start_s"]},
+                         values={"range": kind, "kind": RANGE_KIND[kind], "low": low, "high": high,
+                                 "session_start_s": s["start_s"]},
                          unit="price")
     return _fact(ctx, fid, row, values={"ranges": len(ranges)}, unit="price")
 
@@ -606,8 +627,11 @@ def t6(ctx: Ctx) -> dict:
         if z > a:
             inside += z - a
     share = inside / (high - low)
+    vol = s["current"]["volume"]
     return _fact(ctx, fid, row, fired=share >= rules.T6_SHARE, figures={"pct": share_text(share)},
-                 values={"share": share, "session_start_s": s["start_s"]}, unit="share of the path")
+                 values={"share": share, "session_start_s": s["start_s"], "inside": inside, "path": high - low,
+                         "poc": _px(vol["poc"]), "vah": _px(vol["vah"]), "val": _px(vol["val"])},
+                 unit="share of the path")
 
 
 def t5(ctx: Ctx) -> dict:
@@ -691,7 +715,7 @@ def g12(ctx: Ctx) -> dict:
     fired = shown <= rules.CALM and dist >= rules.G12_FROM_ATR_1H * a and dist < usual
     return _fact(ctx, fid, row, fired=fired, figures={"x": ratio_text(dist / usual)},
                  values={"volatility_x_90d": vx, "shown": shown, "stop_atr_1h": dist / a, "stop_usual_hours": dist / usual,
-                         "usual_hour": usual}, unit="a usual hour (ATR 14 1h, 30-day median)")
+                         "usual_hour": usual, "atr_1h": a}, unit="a usual hour (ATR 14 1h, 30-day median)")
 
 
 # -- Trend (D7, G10, G5) -------------------------------------------------------------------------------------------------
@@ -739,7 +763,8 @@ def g5(ctx: Ctx) -> dict:
     shown = readings._shown("adx", adx)
     return _fact(ctx, fid, row, fired=signed >= rules.STRETCH and shown < rules.NO_TREND_ADX,
                  figures={"x": ratio_text(abs(stretch))},
-                 values={"stretch_atr": stretch, "adx": adx, "adx_shown": shown, "unit": unit}, unit=f"ATR 14 {unit}")
+                 values={"stretch_atr": stretch, "adx": adx, "adx_shown": shown, "unit": unit, "close": close,
+                         "ema20": e20, "atr": atr}, unit=f"ATR 14 {unit}")
 
 
 # -- Levels (D3, G6) -----------------------------------------------------------------------------------------------------
@@ -764,7 +789,8 @@ def d3(ctx: Ctx) -> dict:
         return _fact(ctx, fid, row, values={"atr": a, "unit": unit})
     p = near[0]
     return _fact(ctx, fid, row, fired=True, figures={"level": p["name"], "price": price_text(p["price"])},
-                 values={"level": p["price"], "level_key": p["key"], "gap_atr": gap(p["price"]) / a, "unit": unit},
+                 values={"level": p["price"], "level_key": p["key"], "gap_atr": gap(p["price"]) / a, "unit": unit,
+                         "atr": a},
                  unit=f"ATR 14 {unit}", levels=[p["key"]])
 
 
@@ -799,7 +825,8 @@ def g6(ctx: Ctx) -> dict:
         return _fact(ctx, fid, row, values={"events": len(events)})
     t, name, price, gap = max(found)
     return _fact(ctx, fid, row, fired=True, figures={"price": price_text(price)},
-                 values={"level": price, "level_key": name, "broken_close_ms": t, "gap_atr": gap / a, "unit": unit},
+                 values={"level": price, "level_key": name, "broken_close_ms": t, "gap_atr": gap / a, "unit": unit,
+                         "atr": a},
                  unit=f"ATR 14 {unit}", levels=[name])
 
 
@@ -826,7 +853,7 @@ def g11(ctx: Ctx) -> dict:
         return _fact(ctx, fid, row, values={"liquidation": liq, "refused": True})
     gap = abs(ctx.stop - liq)
     return _fact(ctx, fid, row, fired=gap <= rules.G11_ATR_1H * a, figures={"price": price_text(liq)},
-                 values={"liquidation": liq, "gap_atr_1h": gap / a}, unit="ATR 14 1h")
+                 values={"liquidation": liq, "gap_atr_1h": gap / a, "atr_1h": a}, unit="ATR 14 1h")
 
 
 def ur2(ctx: Ctx) -> dict:
@@ -1091,6 +1118,17 @@ def oi_usd(ctx: Ctx, w: str) -> "D | None":
     return _d(((ctx.map.get("oi") or {}).get("usd") or {}).get(w))
 
 
+def oi_pct(ctx: Ctx, w: str) -> "D | None":
+    """The OI's change on `w` in percent as the OI tile shows it, recorded for the week's question (never a rule's)."""
+    return readings._shown("oi_change", ((ctx.map.get("oi") or {}).get("change") or {}).get(w))
+
+
+def move_pct(ctx: Ctx, w: str) -> "D | None":
+    """The price's change on `w` in percent as the tiles show it, recorded for the week's question (never a rule's)."""
+    m = move(ctx, w)
+    return None if m is None or m["pct"] is None else readings._shown("price_change", m["pct"])
+
+
 def pays_hot(ctx: Ctx, rate) -> "bool | None":
     """The order's side pays `rate` (an hourly rate; positive, longs pay) and the Funding tile calls it hot."""
     if rate is None:
@@ -1194,7 +1232,7 @@ def d1(ctx: Ctx) -> dict:
     got, unread = _all((None if ps is None else ps == against, FLOWS), (None if od is None else od == 1, OPEN_INTEREST))
     usd = oi_usd(ctx, wo)
     values = {"perps_side": ps, "cvd_perps_pct": _share(ctx, "cvd_perps_pct", w), "oi_way": od, "oi_usd": usd,
-              "flow_window": w, "oi_window": wo}
+              "oi_pct": oi_pct(ctx, wo), "flow_window": w, "oi_window": wo}
     if got is None:
         return _fact(ctx, fid, row, unread=unread, values=values)
     return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
@@ -1211,7 +1249,7 @@ def _d1_hl(ctx: Ctx, fid: str, row: dict) -> dict:
     usd = oi_usd(ctx, wo)
     values = {"source": "hyperliquid", "hl_side": None if hl is None else hl["side"],
               "hl_cvd_pct": None if hl is None else hl["share"], "hl_volume": None if hl is None else hl["volume"],
-              "oi_way": od, "oi_usd": usd, "flow_window": w, "oi_window": wo}
+              "oi_way": od, "oi_usd": usd, "oi_pct": oi_pct(ctx, wo), "flow_window": w, "oi_window": wo}
     if got is None:
         return _fact(ctx, fid, row, unread=unread, values=values)
     return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
@@ -1345,6 +1383,8 @@ def d9(ctx: Ctx) -> dict:
         return _fact(ctx, fid, row, unread=[SERIES_OF[MOVE_ATR[w]]], values=values)
     x = abs(m["usd"]) / a if got else None
     values["move_atr"] = x
+    if got:
+        values["atr"] = a
     return _fact(ctx, fid, row, fired=got, figures={} if x is None else {"x": ratio_text(x)}, values=values,
                  unit=f"price {w} in ATR 14 {MOVE_ATR[w]}, Volume ×")
 
@@ -1360,7 +1400,7 @@ def g3(ctx: Ctx) -> dict:
     got, unread = _all((None if way is None else way == with_, CANDLES), (None if ps is None else ps == with_, FLOWS),
                        (None if ss is None else ss == -with_, FLOWS))
     values = {"price_way": way, "perps_side": ps, "spot_side": ss, "spot_cvd_pct": _share(ctx, "spot_cvd_pct", w),
-              "cvd_perps_pct": _share(ctx, "cvd_perps_pct", w), "window": w}
+              "cvd_perps_pct": _share(ctx, "cvd_perps_pct", w), "window": w, "move_pct": move_pct(ctx, w)}
     if got is None:
         return _fact(ctx, fid, row, unread=unread, values=values)
     return _fact(ctx, fid, row, fired=got, values=values, unit=f"price and CVD shares {w}")
@@ -1379,7 +1419,11 @@ def g4(ctx: Ctx) -> dict:
     got, unread = _all((None if od is None else od == 1, OPEN_INTEREST), (pays, FUNDING))
     usd = oi_usd(ctx, wo)
     values = {"oi_way": od, "oi_usd": usd, "rate_now": _d(now), "rate_mean_24h": _d(mean), "oi_window": wo,
-              **pred_values}
+              "oi_pct": oi_pct(ctx, wo), **pred_values}
+    #: THE RATE THAT FIRED, the first the side pays hot of now, the 24 h mean, the predicted (the week's question)
+    hot = next((k for k, r in (("now", now), ("mean_24h", mean), ("predicted", pred)) if pays_hot(ctx, r)), None)
+    if hot is not None:
+        values["rate_fired"] = hot
     if got is None:
         return _fact(ctx, fid, row, unread=unread, values=values)
     return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
@@ -1454,7 +1498,8 @@ def g2(ctx: Ctx) -> dict:
                        (None if od is None else od == -1, OPEN_INTEREST), (None if ps is None else ps == with_, FLOWS))
     usd = oi_usd(ctx, w)
     values = {"price_way": way, "oi_way": od, "oi_usd": usd, "perps_side": ps,
-              "cvd_perps_pct": _share(ctx, "cvd_perps_pct", w), "window": w}
+              "cvd_perps_pct": _share(ctx, "cvd_perps_pct", w), "window": w, "oi_pct": oi_pct(ctx, w),
+              "move_pct": move_pct(ctx, w)}
     if got is None:
         return _fact(ctx, fid, row, unread=unread, values=values)
     return _fact(ctx, fid, row, fired=got, figures={} if usd is None else {"usd": usd_change_text(usd)}, values=values,
@@ -1499,8 +1544,11 @@ def g7(ctx: Ctx) -> dict:
         return _fact(ctx, fid, row, unread=[MARKET_HOURS], values={"at_ms": ctx.at_ms})
     hours = 0 if closed else (close - ctx.at_ms) // H
     within = closed or close - ctx.at_ms <= rules.G7_HOURS * H
+    #: THE REOPEN AFTER THAT CLOSE, recorded for the week's question (« Closed until Monday 14:30 UTC »): never a rule's
+    reopen = sessions.session_start_after(kind, ctx.at_ms if closed else close)
     return _fact(ctx, fid, row, fired=within, figures={"h": str(hours)},
-                 values={"kind": kind, "closed": closed, "close_ms": close, "hours": hours}, unit="hours to the close")
+                 values={"kind": kind, "closed": closed, "close_ms": close, "hours": hours, "reopen_ms": reopen},
+                 unit="hours to the close")
 
 
 def g9(ctx: Ctx) -> dict:
@@ -1706,7 +1754,7 @@ def d5(ctx: Ctx) -> dict:
     x = against / with_ if with_ else None
     fired = against > 0 and (x is None or x >= rules.D5_TIMES)
     return _fact(ctx, fid, row, fired=fired, figures={} if x is None else {"x": ratio_text(x)},
-                 values={**values, "mid": m, "bids_usd": bids, "asks_usd": asks, "times": x},
+                 values={**values, "mid": m, "bids_usd": bids, "asks_usd": asks, "times": x, "zone": zone},
                  unit="size against over size with, within half an hour's move of the mid")
 
 
