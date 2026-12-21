@@ -138,15 +138,16 @@ def test_the_operator_s_settings_rendered_now_is_the_minute_s_byte_for_byte(tmp_
 
 @pytest.mark.parametrize("operator_file", ('{"address": "nobody"}', "{", '{"address": "0x' + "b7" * 20 + '"}'),
                          ids=("no address", "unreadable", "another account"))
-def test_the_notifications_row_is_no_one_s_but_the_operator_s(tmp_path, operator_file):
-    """`operator.json` naming another account, or none it can read: Settings without its « Notifications › » row —
-    never the configured account taken for the operator."""
+def test_the_notifications_row_is_every_signed_in_account_s_whoever_the_operator_is(tmp_path, operator_file):
+    """Spotting story 7.4 (SP-REQ-49): `operator.json` naming another account, or none it can read, Settings keeps its
+    « Notifications › » row for the signed-in account; nobody signed in, none."""
     from openinterests.account import files as af
     from openinterests.app import profile_page
     root = _operator_s_root(tmp_path, operator_file)
     with af.account(OPERATOR):
         page = profile_page.now(root, "settings", address=OPERATOR, now_ms=T)
-    assert 'href="profile/notifications/"' not in page and '<div class="ptitle">Settings</div>' in page
+    assert 'href="profile/notifications/"' in page and '<div class="ptitle">Settings</div>' in page
+    assert 'class="pset" href="profile/notifications/"' not in profile_page.account_settings(root, address=None)
 
 
 def test_the_desk_renders_risk_from_the_profile_saved_now(tmp_path):

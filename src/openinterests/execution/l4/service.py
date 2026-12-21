@@ -1091,8 +1091,8 @@ class Service:
         from openinterests.account import files as account_files
         try:
             self.demarrer()
-            self.noter_le_bot()
             log.info("service prêt — lecture des appuis")
+            self.noter_le_bot()
             if self._web_port:
                 from openinterests.app import web_decide
                 web_decide.serve(self.web, self._web_port)
