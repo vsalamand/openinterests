@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # TESTNET'S PRODUCT STOPPED, NOW THAT MAINNET SERVES FROM ITS OWN MACHINE (2026-12-21). Everything the product reads runs
-# on Mainnet's machine (`vps-mainnet`), the hl-flow collector included; the Testnet machine (`vps-fr`) keeps three roles
+# on Mainnet's machine (`vps-mainnet`), the hl-flow collector included; the Testnet machine (`vps-annex`, the Annex since 2026-12-21, was `vps-fr`) keeps four roles
 # only: the watch of Mainnet from outside, the receiving end of backup.yml's Testnet leg (sshd and python3, no unit of
-# ours), and occasional order trials without money, brought back by `restore` for the time of a trial. Its copy of the
-# product would only spend Hyperliquid's reads and the machine for nobody. Prepared here, applied by hand on the Testnet
-# machine only, never on Mainnet's.
+# ours), occasional order trials without money, brought back by `restore` for the time of a trial, and the OI levels'
+# collector (`openinterests-positions`, study 102-oi-levels: its reads spend this machine's IP, Mainnet's minute being
+# spoken for; its aggregates served by the closed site, pulled by Mainnet). Its copy of the product would only spend
+# Hyperliquid's reads and the machine for nobody. Prepared here, applied by hand on the Testnet machine only, never on
+# Mainnet's.
 #
 #     bash deploy/testnet-stop.sh plan       # read only: what `stop` would stop and keep, and its preconditions
 #     bash deploy/testnet-stop.sh stop       # Testnet's units stopped and disabled, its site answering « closed »
 #     bash deploy/testnet-stop.sh check      # every Testnet unit stopped, the closed site served, the watch running
+#     bash deploy/testnet-stop.sh site       # stopped: the repository's closed site served again, nothing started
 #     bash deploy/testnet-stop.sh restore    # the site and every unit as `stop` found them (an order trial)
 #
 # THE PRECONDITION: Mainnet served from its own machine, seen from here as a visitor sees it — its app's address
@@ -50,6 +53,7 @@ kept_name() {
   case "$1" in
     openinterests-mainnet-*|openinterests-heartbeat.*|openinterests-alert@*|openinterests-admin.*) return 0 ;;
     openinterests-outside-watch.*) return 0 ;;    # it watches Mainnet from this machine, not Testnet
+    openinterests-positions.*) return 0 ;;        # the OI levels' collector reads on this machine's IP, for Mainnet
     openinterests-disk-watch.*) return 0 ;;       # this machine's own disk (incident of 2026-12-21)
     *@.*) return 0 ;;                             # a template is no unit to stop
   esac
@@ -176,6 +180,23 @@ case "$VERB" in
     [ -z "$missed" ] || refuse "restored but for:$missed"
     [ -z "$was_failed" ] || refuse "restored; read the units that had failed before the stop"
     say "Testnet's site and units as they were" ;;
+  site)
+    #: THE REPOSITORY'S CLOSED SITE ON A MACHINE ALREADY STOPPED (both reviews of #1808: the OI levels' public path
+    #: added after the stop, `stop` refused and `restore` would have started Testnet's product for the time of it):
+    #: validated in place, else the one served put back; then kept for `check`
+    stopped || refuse "not stopped: \`stop\` installs the closed site"
+    cp -p "$SITE" "$STATE/testnet.caddy.site-before"
+    install -m 644 "$CLOSED" "$SITE"
+    if ! validate_caddy; then
+      install -m 644 "$STATE/testnet.caddy.site-before" "$SITE"
+      refuse "Caddy refuses the repository's closed site — the one served put back"
+    fi
+    if ! "$SYSTEMCTL" reload caddy; then
+      install -m 644 "$STATE/testnet.caddy.site-before" "$SITE"
+      refuse "Caddy's reload failed — the one served put back"
+    fi
+    cp -p "$SITE" "$STATE/testnet.caddy.closed"
+    "$0" check ;;
   *)
-    echo "usage: testnet-stop.sh plan|stop|check|restore" >&2; exit 2 ;;
+    echo "usage: testnet-stop.sh plan|stop|check|site|restore" >&2; exit 2 ;;
 esac
