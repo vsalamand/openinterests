@@ -30,7 +30,7 @@ def _page(tmp_path) -> str:
 
 
 def _grid(html: str) -> str:
-    return html[html.index('<div class="dgrid'):html.index("<script>", html.index('<div class="dgrid'))]
+    return html[html.index('<div class="dgrid'):html.index('<div class="adock"')]
 
 
 def test_market_data_sits_between_the_chart_and_the_ticket_the_tabs_under_the_chart(tmp_path, sdk_types):
@@ -53,7 +53,8 @@ def test_the_header_says_the_market_s_fields_and_its_pair_opens_the_search(tmp_p
     html = _page(tmp_path)
     head = html[html.index('<div class="dh pf'):html.index('class="dtabs3')]
     said = text(head)
-    for k in ("AVAX-USD", "24h volume", "Open interest", "Funding", "Next funding", "24h range"):
+    assert '<span class="tk">AVAX</span><span class="usd">-USD</span>' in head
+    for k in ("24h volume", "Open interest", "Funding", "Next funding", "24h range"):
         assert k in said, (k, said)
     assert "data-palette" in head and "data-range" in head
     assert "APR" not in said, "the funding's APR is Market data's second figure"
