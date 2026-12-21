@@ -647,6 +647,33 @@ def test_combined_over_simple_and_a_repeat_dropped_with_their_steps():
     assert [r["id"] for r in got["rows"]] == ["G4"] and got["dropped"] == [{"id": "D2", "step": "combined"}]
 
 
+def _decided_catalogue(decided: dict) -> "cm.Catalogue":
+    doc = copy.deepcopy(cm.load().doc)
+    cm.split_decided(doc, decided)
+    cm.apply_decided(doc, decided)
+    return cm.Catalogue(doc)
+
+
+def _as_served(cat, *ids) -> list:
+    """Each fact fired on swing in the colour `cat` serves it (`facts.evaluate` takes the row's)."""
+    return [dict(_fired(fid), colour=cat.row(fid, "swing")["colour"]) for fid in ids]
+
+
+@pytest.mark.parametrize("combined, simple, start", [("D8", "D4", "shown"), ("D1", "D10", "shown"),
+                                                     ("G4", "D2", "shown"), ("D1", "D4", "trace")])
+def test_an_answer_on_a_combined_fact_changes_only_its_own_line(combined, simple, start):
+    """GUARANTEE 7 of the week's question (adversarial review of #1792 c7225082): his answer on a unit changes that
+    unit's line and no other. A combined fact that fired covers its simple facts whatever its own state, trace or
+    shown: hiding D8 never brings D4 back, showing D1 never hides D10 it did not already hide."""
+    lines = {}
+    for state in ("shown", "trace"):
+        cat = _decided_catalogue({f"{simple}@swing": {"state": start}, f"{combined}@swing": {"state": state}})
+        got = select(_as_served(cat, combined, simple), cat, side="long")
+        lines[state] = {r["id"] for r in got["rows"]} - cm.STATUS_IDS
+        assert simple not in lines[state] and (start == "trace" or {"id": simple, "step": "combined"} in got["dropped"])
+    assert lines["shown"] - lines["trace"] == {combined} and lines["trace"] == set()
+
+
 def test_the_rank_takes_the_effect_before_the_catalogue_s_row():
     """From S3 the loop's effects rank the ambers: the costlier family takes the last slot, drawn in its family's
     place."""
