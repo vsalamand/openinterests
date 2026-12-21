@@ -78,8 +78,8 @@ def test_the_month_s_review_under_the_tiles_avoided_and_from_alerts(tmp_path):
     html = yt.block(record(), now_ms=NOW, review=m)
     #: ROUND 9 OF THE VALUE MEASURE (story 2.2): « Your trades » without « · », its parts apart by the 12 px space
     assert section(html)[1:] == ["Avoided 3 dropped 1 changed +$12.40", "From alerts 2 trades 1 win +$6.60"]
-    assert "Review November" in section(html)[0] and '1 dropped<span class="vgap"></span>' not in html
-    assert '3 dropped<span class="vgap"></span>1 changed' in html and " · " not in html
+    assert "Review November" in section(html)[0] and '1 dropped<span class="vgap"> </span>' not in html
+    assert '3 dropped<span class="vgap"> </span>1 changed' in html and " · " not in html
     #: UNDER THE TWO TILES, BEFORE WHAT COSTS; « FROM ALERTS » OPENS THE JOURNAL ON THEM, « AVOIDED » ON NOTHING
     assert html.index('data-t="all"') < html.index('class="rsec ilist irv"') < html.index('<div class="irep">')
     assert '<a class="row hold jrow irow" href="portfolio/journal/?f=alert">' in html

@@ -130,7 +130,7 @@ def test_the_block_after_positions_on_a_computer_after_balances_on_a_phone_its_l
         first = p.locator(".irep .rsec.ilist").first
         assert first.locator(".irow:visible").count() == min(5, len(costs))
         assert first.locator("summary.rall").count() == (1 if len(costs) > 5 else 0)
-        assert p.locator(".iread").inner_text().endswith("· 2 markets")
+        assert p.locator(".iread").inner_text().endswith("2026 2 markets")      # round 9: the 12 px space, no « · »
         p.screenshot(path=str(shots(tmp_path) / f"portfolio-many-{width}.png"), full_page=True)
         s.close()
 
@@ -165,7 +165,7 @@ def test_four_trades_one_trade_and_loading_as_the_mock_ups_draw_them(pw, tmp_pat
             assert [t.inner_text() for t in p.locator(".irep .rh h5").all()][:3] == ["What costs", "What pays", "Trades"]
             assert p.locator(".irep .ilist").nth(2).locator(".irow").count() == 4
         elif name == "portfolio-first-trade":
-            assert p.locator("#iyou .irow").count() == 1 and p.locator("#iyou .iread").inner_text() == "1 trade · 8 Dec 2026"
+            assert p.locator("#iyou .irow").count() == 1 and p.locator("#iyou .iread").inner_text() == "1 trade 8 Dec 2026"
         else:
             sk = p.locator("#iyou .mdc.itile")
             assert sk.count() == 2
@@ -191,7 +191,7 @@ def test_a_row_and_the_month_open_the_journal_on_their_trades_an_unknown_filter_
         p.locator(f'#iyou ~ .irep a[href="portfolio/journal/?f={Y.profile_id(under)}"]').click()
         p.wait_for_selector(".rfilter .fchip")
         assert p.url.endswith(f"portfolio/journal/?f={Y.profile_id(under)}")
-        assert p.locator(".rfilter .fchip").inner_text() == f"Under 1h · {under['n']}"
+        assert p.locator(".rfilter .fchip").inner_text() == f"Under 1h ({under['n']})"
         assert _visible_rows(p, width) == under["n"]
         assert p.locator(".rsum .jtl").inner_text().split() == [*f[Y.profile_id(under)]["count"].split(),
                                                                *f[Y.profile_id(under)]["won"].split(),
@@ -230,11 +230,11 @@ def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared
         with p.expect_navigation():
             sheet.locator(".pgo").click()
         p.wait_for_selector(".rfilter .fchip")
-        assert p.locator(".rfilter .fchip").inner_text() == f"Scalps · {under['n']}"
+        assert p.locator(".rfilter .fchip").inner_text() == f"Scalps ({under['n']})"
         assert p.locator(".rcomp").inner_text() == "Under 1h"
         q = s.go("portfolio/")
         row = q.locator(f'a[href="portfolio/journal/?f={ident}"]')
-        assert row.locator(".rn").inner_text() == "Scalps" and row.locator(".sub").first.inner_text().startswith("Under 1h · ")
+        assert row.locator(".rn").inner_text() == "Scalps" and row.locator(".sub").first.inner_text().startswith("Under 1h ")
         if width == 1280:
             q.screenshot(path=str(shots(tmp_path) / "portfolio-renamed-1280.png"), full_page=True)
         p = s.go(f"portfolio/journal/?f={ident}")
@@ -244,7 +244,7 @@ def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared
         with p.expect_navigation():
             p.locator(".psheet .pgo").click()
         p.wait_for_selector(".rfilter .fchip")
-        assert p.locator(".rfilter .fchip").inner_text() == f"Under 1h · {under['n']}" and p.locator(".rcomp").count() == 0
+        assert p.locator(".rfilter .fchip").inner_text() == f"Under 1h ({under['n']})" and p.locator(".rcomp").count() == 0
         p.locator(".rfilter a.sec").click()
         p.wait_for_load_state("load")
         assert p.url == SITE + "portfolio/journal/" and p.locator(".rfilter").count() == 0

@@ -107,7 +107,7 @@ class Text(HTMLParser):
 
 
 #: ROUND 9 OF THE VALUE MEASURE (story 2.2): « Your trades » sets a line's parts apart by the 12 px space, read here as two
-GAP = '<span class="vgap"></span>'
+GAP = Y.GAP
 
 
 def texts(html: str) -> list:

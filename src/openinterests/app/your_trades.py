@@ -473,6 +473,9 @@ SEP = " · "
 _WON = re.compile(r"\b(\d[\d,]*) won\b")
 _ATTR = re.compile(r'\b((?:data-tip|title|aria-label|alt)=")([^"]*)"')
 _NAME = re.compile(r'(<span class="rn">)([^<]*)')
+#: THE 12 PX SPACE BETWEEN A LINE'S PARTS: a space within, kept (`white-space:pre`) inside its fixed width, so that the
+#: line's text reads « 4 trades 2 wins », never « 4 trades2 wins »
+GAP = '<span class="vgap"> </span>'
 
 
 def plain_name(text: str) -> str:
@@ -495,7 +498,7 @@ def standard(html: str) -> str:
         if p.startswith("<"):
             parts[i] = _ATTR.sub(lambda m: m.group(1) + wins(m.group(2)).replace(SEP, ", ") + '"', p)
         else:
-            parts[i] = wins(p).replace(SEP, '<span class="vgap"></span>')
+            parts[i] = wins(p).replace(SEP, GAP)
     return "".join(parts)
 
 
@@ -802,7 +805,7 @@ CSS = """
 .vbars .vb.pos{background:var(--oi-up)}.vbars .vb.neg{background:var(--oi-down)}
 .vbars .vz{position:absolute;left:0;right:0;height:1px;background:var(--oi-sub)}
 .vbars .vl{position:absolute;bottom:0;width:26px;text-align:center;font-size:var(--oi-fs-xs);line-height:14px;color:var(--oi-dim);font-style:normal}
-.vgap{display:inline-block;width:12px}
+.vgap{display:inline-block;width:12px;white-space:pre}
 .vmflag{grid-column:1/-1;margin:12px 0 -12px;padding:0 14px;border-top:1px solid var(--oi-line)}
 .vmflag .jrow{border-bottom:0}
 .vmflag .name{display:flex;align-items:center;gap:8px}
