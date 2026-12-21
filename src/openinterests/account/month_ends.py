@@ -324,8 +324,9 @@ def update(root, net: str, trades: list, *, rows: "list | None", complete_from_m
 
 def due(root, net: str, now_ms: int, insights_record: "dict | None") -> bool:
     """A MONTH END PASSED AND NOT YET EVALUATED (C3: VM-REQ-47): the account holds a closed trade (the history insights'
-    `trades`), a month end after it has passed, and the record's `through_ms` is older than the latest one — a minute
-    after the last pass at least, so that a pass that could not write it is not run at every view."""
+    `trades`), a month end after it has passed, and the record's `through_ms` is older than the latest one or its
+    `logic` not the current one (story 2.3) — a minute after the last pass at least, so that a pass that could not
+    write it is not run at every view."""
     rec = insights_record or {}
     last = rec.get("last") or {}
     if now_ms - int(last.get("at_ms") or 0) < AH.EVERY_MS:
@@ -335,5 +336,11 @@ def due(root, net: str, now_ms: int, insights_record: "dict | None") -> bool:
     closes = [int(t["closed_ms"]) for t in rec.get("trades") or () if t.get("closed_ms") is not None]
     if not closes or next_end(min(closes)) > now_ms:
         return False
-    through = load(root, net).get("through_ms")
-    return through is None or month_start(now_ms) > int(through)
+    kept = load(root, net)
+    through = kept.get("through_ms")
+    if through is None or month_start(now_ms) > int(through):
+        return True
+    #: A RECORD OF ANOTHER LOGIC (story 2.3, C4): a release that changed it recomputes the month ends at the next view;
+    #: the record's top-level `logic`, rewritten by every pass, never a month's (a month end no longer computable keeps
+    #: its own, and would make a pass due at every minute)
+    return kept.get("logic") != logic()

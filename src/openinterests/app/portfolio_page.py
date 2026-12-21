@@ -258,6 +258,27 @@ def record_of(root, address, net=None) -> "dict | None":
 _UNREAD = object()
 
 
+def month_ends_of(root, net, *, now_ms: int, due: bool) -> tuple:
+    """`(the account's month-end record, its R column loading)` (value measure, story 2.2; AD-27), read once a render.
+    Absent or unreadable: `(None, False)`, the served tiles without the R column, never loading. Loading only in the
+    render whose view started the history pass (`due`), while the record misses the last month end or was made under
+    another logic (story 2.3, `month_ends.due`'s rule): the minute's refresh starts none, the column absent until the
+    record is written (a known limit, story 2.2)."""
+    from openinterests.account import month_ends
+    try:
+        ends = month_ends.load(root, net)
+    except Exception:                                   # noqa: BLE001 — the tiles without their R column, said
+        import logging
+        logging.getLogger(__name__).exception("month ends not read")
+        return None, False
+    if not ends.get("months"):
+        return None, False
+    through = ends.get("through_ms")
+    stale = (not isinstance(through, int) or month_ends.month_start(now_ms) > through
+             or ends.get("logic") != month_ends.logic())
+    return ends, bool(due and stale)
+
+
 def yours(root, address, *, now_ms: int, due: bool = False, net=None, rec=_UNREAD) -> tuple:
     """`(Portfolio's « Your trades », the journal's filters)` FROM THE ACCOUNT'S HISTORY RECORD (history report S3,
     `account.insights.record`, `names`; `rec` when the render read it already): ("", "") for no account named, or no
@@ -283,8 +304,9 @@ def yours(root, address, *, now_ms: int, due: bool = False, net=None, rec=_UNREA
             import logging
             logging.getLogger(__name__).exception("month's review not read for %s", str(address)[:10])
             review = None
-        return (your_trades.block(rec, names, now_ms=now_ms, review=review),
-                your_trades.filters_html(rec, names, now_ms=now_ms))
+        ends, loading = month_ends_of(root, net, now_ms=now_ms, due=due)
+        return (your_trades.block(rec, names, now_ms=now_ms, review=review, ends=ends, ends_loading=loading),
+                your_trades.filters_html(rec, names, now_ms=now_ms, ends=ends))
     except Exception:                                   # noqa: BLE001 — Portfolio served without it, never broken by it
         import logging
         logging.getLogger(__name__).exception("history insights not drawn for %s", str(address)[:10])

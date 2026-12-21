@@ -76,27 +76,29 @@ def test_the_month_s_review_under_the_tiles_avoided_and_from_alerts(tmp_path):
     m = yt.review_of(tmp_path, "main", A, NOW)
     assert (m["dropped"], m["changed"], m["net_usd"]) == (3, 1, "12.40")
     html = yt.block(record(), now_ms=NOW, review=m)
-    assert section(html)[1:] == ["Avoided 3 dropped · 1 changed +$12.40", "From alerts 2 trades · 1 won +$6.60"]
-    assert "Review · November" in section(html)[0]
+    #: ROUND 9 OF THE VALUE MEASURE (story 2.2): « Your trades » without « · », its parts apart by the 12 px space
+    assert section(html)[1:] == ["Avoided 3 dropped 1 changed +$12.40", "From alerts 2 trades 1 win +$6.60"]
+    assert "Review November" in section(html)[0] and '1 dropped<span class="vgap"></span>' not in html
+    assert '3 dropped<span class="vgap"></span>1 changed' in html and " · " not in html
     #: UNDER THE TWO TILES, BEFORE WHAT COSTS; « FROM ALERTS » OPENS THE JOURNAL ON THEM, « AVOIDED » ON NOTHING
     assert html.index('data-t="all"') < html.index('class="rsec ilist irv"') < html.index('<div class="irep">')
     assert '<a class="row hold jrow irow" href="portfolio/journal/?f=alert">' in html
     assert '<div class="row hold jrow irow"><div class="mid"><div class="name"><span class="rn">Avoided' in html
-    #: THE ⓘ, THE VALIDATED WORDS
-    assert ("Closed in November · Dropped or changed after a flag, as if sent · Trades opened from an alert · "
+    #: THE ⓘ, THE VALIDATED WORDS, apart by commas (round 9 of the value measure, story 2.2)
+    assert ("Closed in November, Dropped or changed after a flag, as if sent, Trades opened from an alert, "
             "not in your balance") in unescape(html)
 
 
 def test_a_month_below_zero_says_missed():
     m = {"dropped": 2, "changed": 1, "changed_then_added": 0, "net_usd": "-4.50"}
-    assert section(yt.block(record(alerts=()), now_ms=NOW, review=m))[1:] == ["Missed 2 dropped · 1 changed −$4.50"]
+    assert section(yt.block(record(alerts=()), now_ms=NOW, review=m))[1:] == ["Missed 2 dropped 1 changed −$4.50"]
 
 
 def test_a_change_then_an_add_has_no_figure_so_it_is_not_counted():
     only = {"dropped": 0, "changed": 0, "changed_then_added": 1, "net_usd": "0.00"}
     assert section(yt.block(record(alerts=()), now_ms=NOW, review=only)) == []
     mixed = {"dropped": 1, "changed": 1, "changed_then_added": 2, "net_usd": "3.00"}
-    assert section(yt.block(record(alerts=()), now_ms=NOW, review=mixed))[1:] == ["Avoided 1 dropped · 1 changed +$3.00"]
+    assert section(yt.block(record(alerts=()), now_ms=NOW, review=mixed))[1:] == ["Avoided 1 dropped 1 changed +$3.00"]
 
 
 def test_nothing_to_say_no_block(tmp_path):

@@ -391,6 +391,33 @@ def test_a_month_end_passed_with_no_new_fill_makes_a_pass_due(tmp_path):
         assert I.due(tmp_path, NET, M.next_end(first_end) + 2 * 60_000)
 
 
+def test_a_record_of_another_logic_makes_a_pass_due_the_pass_that_rewrites_it_settles_it(tmp_path):
+    """Story 2.3 (C4, framing 100-monthly-report): a release that changes the logic recomputes the month ends at the
+    next view, the record's top-level `logic` compared (every pass rewrites it), never each month's: a month end no
+    longer computable keeps its old logic and would make a pass due at every minute."""
+    hl = Hyperliquid()
+    hl.fills[A], hl.orders[A] = _account_fills()
+    first_end = M.next_end(T)
+    run(tmp_path, hl, now_ms=first_end + DAY)
+    later = first_end + DAY + 2 * 60_000
+    with af.account(A):
+        p = M.path(tmp_path, NET)
+        assert not I.due(tmp_path, NET, later)
+        rec = json.loads(p.read_text())
+        rec["logic"] = dict(rec["logic"], month_ends="0" * 12)          # the record of the former release
+        p.write_text(json.dumps(rec))
+        assert I.due(tmp_path, NET, later)
+        assert not I.due(tmp_path, NET, first_end + DAY + 30_000)      # a minute after the last pass at least
+    run(tmp_path, hl, now_ms=later)
+    with af.account(A):
+        assert M.load(tmp_path, NET)["logic"] == M.logic()
+        rec = json.loads(p.read_text())
+        month = next(iter(rec["months"]))
+        rec["months"][month]["current"]["logic"] = dict(M.logic(), month_ends="0" * 12)
+        p.write_text(json.dumps(rec))                                   # an old month end, no longer recomputed
+        assert not I.due(tmp_path, NET, later + 2 * 60_000)
+
+
 def test_two_accounts_in_one_root_each_record_holds_only_its_own_trades(tmp_path):
     hl = Hyperliquid()
     hl.fills[A], hl.orders[A] = _account_fills(4)

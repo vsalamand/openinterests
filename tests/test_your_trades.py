@@ -106,9 +106,13 @@ class Text(HTMLParser):
             self.texts.append(data.strip())
 
 
+#: ROUND 9 OF THE VALUE MEASURE (story 2.2): « Your trades » sets a line's parts apart by the 12 px space, read here as two
+GAP = '<span class="vgap"></span>'
+
+
 def texts(html: str) -> list:
     p = Text()
-    p.feed(html)
+    p.feed(html.replace(GAP, "  "))
     return p.texts
 
 
@@ -138,7 +142,7 @@ def test_the_trader_s_minute_render_which_starts_no_pass_shows_no_loading_block(
 
 def test_trades_recorded_profiles_pending_the_account_tiles_and_the_period_line_no_list_yet():
     got = Y.block(record(karim(), profiles=False), now_ms=NOW)
-    assert "All trades" in got and "8 Dec 2026 to 14 Dec 2026 · 3 markets" in got
+    assert "All trades" in got and f"8 Dec 2026 to 14 Dec 2026{GAP}3 markets" in got
     assert "What costs" not in got and "What pays" not in got and ">Trades<" not in got
 
 
@@ -163,8 +167,8 @@ def test_the_history_not_read_no_block_no_asset_tile_no_journal_filter_whatever_
 
 def test_one_trade_its_row_alone_then_one_trade_and_its_date():
     got = Y.block(record(karim(1)), now_ms=NOW)
-    assert texts(got) == ["Your trades", "ETH", "Long", "Against 1D trend · Away from levels", "−$64.00", "8 Dec",
-                          "1 trade · 8 Dec 2026"]
+    assert texts(got) == ["Your trades", "ETH", "Long", "Against 1D trend  Away from levels", "−$64.00", "8 Dec",
+                          "1 trade  8 Dec 2026"]
     assert "All trades" not in got and "What costs" not in got and 'href="portfolio/journal/"' in got
 
 
@@ -173,13 +177,13 @@ def test_one_trade_its_row_alone_then_one_trade_and_its_date():
 def test_four_trades_all_trades_the_lists_few_trades_then_the_trades_newest_first_no_last_month():
     got = Y.block(record(karim()), now_ms=ms(2027, 1, 5))
     t = tiles(got)
-    assert list(t) == ["all"] and texts(t["all"]) == ["All trades", "−$132.00", "4 trades · 2 won"]
+    assert list(t) == ["all"] and texts(t["all"]) == ["All trades", "−$132.00", "4 trades  2 wins"]
     assert got.index("What costs") < got.index("What pays") < got.index(">Trades<") < got.index("8 Dec 2026 to")
     trades_part = got[got.index(">Trades<"):]
     assert [x for x in texts(trades_part) if re.fullmatch(r"\d+ Dec", x)] == ["14 Dec", "11 Dec", "10 Dec", "8 Dec"]
-    assert "No 1D trend · Away from levels" in trades_part             # HR-REQ-114: 1D trend, then the prior level
+    assert f"No 1D trend{GAP}Away from levels" in trades_part         # HR-REQ-114: 1D trend, then the prior level
     rows = texts(got[got.index("What costs"):got.index(">Trades<")])
-    assert all(x.endswith("few trades") for x in rows if " won" in x)
+    assert all(x.endswith("few trades") for x in rows if " win" in x)
     assert "month" not in tiles(got)
 
 
@@ -192,7 +196,7 @@ def test_from_ten_trades_last_month_the_last_full_utc_month_opening_the_journal_
     assert list(t) == ["month", "all"]
     #: SAID BY WHAT IT IS (pre-order review PRD, revision 4, slice 0): the trades closed in December, never « Last month »
     #: beside the month end's last 30 trades
-    assert texts(t["month"]) == ["December", "−$14.50", "3 trades · 1 won"]
+    assert texts(t["month"]) == ["December", "−$14.50", "3 trades  1 win"]
     assert 'href="portfolio/journal/?f=m-2026-12"' in got
     f = Y.filters(record(ts), now_ms=NOW)["m-2026-12"]
     assert (f["chip"], f["count"], f["won"], f["net"]) == ("Dec 2026 · 3", "3 trades", "1 won", "−$14.50")
@@ -210,7 +214,7 @@ def test_all_trades_r_is_the_recorded_r_never_the_sum_of_the_rounded_r():
     rec = record(ts)
     rec["last"]["results"]["all"].update(r="1.00", r_trades=3)        # 3 × 0.335 summed exactly, rounded once
     got = tiles(Y.block(rec, now_ms=NOW))["all"]
-    assert "+1.00R · 3 trades" in texts(got) and "1.02" not in got
+    assert "+1.00R  3 with stop" in texts(got) and "1.02" not in got
 
 
 # -- HR-REQ-55, HR-REQ-116: list lengths -----------------------------------------------------------------------------------
@@ -258,17 +262,18 @@ def test_more_than_half_with_stop_known_the_r_with_its_count_under_the_dollars_o
     rec = record(ts)
     got = Y.block(rec, now_ms=NOW)
     t = tiles(got)
-    assert '<span class="ir">+3.50R · 7 trades</span>' in t["all"]
-    assert '<span class="ir">+1.50R · 3 trades</span>' in t["month"]
-    assert re.search(r'<div class="end"><div class="fig [a-z]*">[^<]+</div><div class="sub">[+−]\d+\.\d\dR · \d+ trades?'
-                     r'</div>', got)
-    assert '<span class="ir">' in Y.asset_tile(rec, "AVAX")
+    #: THE PANEL'S TILES COUNT THEM « WITH STOP » (framing 100-monthly-report, departure 6); the asset tile as served
+    assert f'<span class="ir">+3.50R{GAP}7 with stop</span>' in t["all"]
+    assert f'<span class="ir">+1.50R{GAP}3 with stop</span>' in t["month"]
+    assert re.search(r'<div class="end"><div class="fig [a-z]*">[^<]+</div><div class="sub">[+−]\d+\.\d\dR'
+                     + re.escape(GAP) + r'\d+ trades?</div>', got)
+    assert '<span class="ir">+0.50R · 1 trade</span>' in Y.asset_tile(rec, "AVAX")
     for t in ts[5:7]:
         t.update(stop=I.NOT_KNOWN, r=None)                              # half, not more: no R anywhere
     few = record(ts)
-    assert "R ·" not in Y.block(few, now_ms=NOW) and "R ·" not in Y.asset_tile(few, "AVAX")
+    assert f"R{GAP}" not in Y.block(few, now_ms=NOW) and "R ·" not in Y.asset_tile(few, "AVAX")
     unread = record([dict(t, stop=I.NOT_READ, r=None) for t in many(12)], r_read=False)
-    assert "R ·" not in Y.block(unread, now_ms=NOW)
+    assert f"R{GAP}" not in Y.block(unread, now_ms=NOW)
 
 
 # -- HR-REQ-64, HR-REQ-93, HR-REQ-94: no stop ---------------------------------------------------------------------------
@@ -302,7 +307,7 @@ def test_the_1_percent_tile_dollars_losing_trades_its_rule_and_the_covered_count
     got = Y.block(record(ts, gone=[ts[1]["k"]], covered=2), now_ms=NOW)
     gone = tiles(got)["gone"]
     assert texts(gone) == ["Had gone 1 % their way",
-                           "Price 1 % past the entry their way on an hourly candle, then closed at a loss · 2 losing "
+                           "Price 1 % past the entry their way on an hourly candle, then closed at a loss, 2 losing "
                            "trades read", "−$186.00", "1 losing trade"]
     assert 'href="portfolio/journal/?f=gone"' in got
     assert Y.filters(record(ts, gone=[ts[1]["k"]], covered=2), now_ms=NOW)["gone"]["chip"] == "Had gone 1 % their way · 1"
@@ -314,7 +319,7 @@ def test_the_period_line_first_and_last_close_and_markets_the_complete_from_date
     cut = ms(2026, 2, 3)
     rec = record(karim(), complete_from_ms=cut)
     got = Y.block(rec, now_ms=NOW)
-    assert texts(got)[-1] == "8 Dec 2026 to 14 Dec 2026 · 3 markets"
+    assert texts(got)[-1] == "8 Dec 2026 to 14 Dec 2026  3 markets"
     assert rec["last"]["results"]["complete_from_ms"] == cut and "3 Feb" not in got and "Feb" not in got
 
 
@@ -363,7 +368,8 @@ def test_a_profile_row_opens_the_journal_on_its_trades_its_chip_count_wins_and_n
     got = Y.block(rec, now_ms=NOW)
     assert f'href="portfolio/journal/?f={ident}"' in got
     f = Y.filters(rec, now_ms=NOW)[ident]
-    assert (f["chip"], f["count"], f["won"], f["net"]) == ("Under 1h · 6", "6 trades", "0 won", "−$180.00")
+    #: THE JOURNAL OPENED ON A PROFILE IN ROUND 9'S WORDS (story 2.2; the validated `vm-profile-opened`, « XRP (10) »)
+    assert (f["chip"], f["count"], f["won"], f["net"]) == ("Under 1h (6)", "6 trades", "0 wins", "−$180.00")
     assert f["key"] == I.definition(under) and f["computed"] == "Under 1h" and f["mine"] == ""
     assert sorted(f["hrefs"]) == sorted(pf.trade_href(t) for t in ts if t["values"]["hold"] == "Under 1h")
     assert 'class="row hold jrow irow" href="portfolio/journal/"' in Y.block(record(karim()), now_ms=NOW)
@@ -407,8 +413,8 @@ def test_rename_shown_with_the_computed_name_first_on_its_foot_kept_after_a_new_
             200, {"ok": True, "key": key, "name": "Scalps", "renames": 1})
         names = I.names(tmp_path, NET)
         row = Y.block(rec, names, now_ms=NOW)
-        assert '<span class="rn">Scalps</span></div><div class="sub">Under 1h · 6 trades · 0 won' in row
-        assert Y.filters(rec, names, now_ms=NOW)[Y.profile_id(under)]["chip"] == "Scalps · 6"
+        assert f'<span class="rn">Scalps</span></div><div class="sub">Under 1h{GAP}6 trades{GAP}0 wins' in row
+        assert Y.filters(rec, names, now_ms=NOW)[Y.profile_id(under)]["chip"] == "Scalps (6)"
         #: A NEW PASS, MORE TRADES: the definition still listed, its name kept (HR-REQ-61)
         again = record(ts + [trade("BTC", "Long", ms(2026, 12, 20), "-12.00", hold="1–24h")])
         AH._keep(AH.folder(tmp_path, NET) / I.FILE, again)
@@ -446,16 +452,23 @@ def test_the_name_route_is_an_account_s_own_post():
 LABELS = {"Your trades", "All trades", "What costs", "What pays", "Trades", "Stops and exits", "Stops",
           "Exits", "No stop", "Had gone 1 % their way", "None", "Show all", "Long", "Short", "by dollars",
           "Price 1 % past the entry their way on an hourly candle, then closed at a loss", "few trades", "steady",
-          "mixed"}
-FIGURE = re.compile(r"[+−]?\$[\d,]+\.\d\d|[+−]?\d+\.\d\dR|\d[\d,]* (trades?|won|markets?|listed|tried|losing trades?( read)?)"
+          "mixed", "Price 1 % past the entry their way on an hourly candle", "then closed at a loss"}
+FIGURE = re.compile(r"[+−]?\$[\d,]+\.\d\d|[+−]?\d+\.\d\dR|\d[\d,]* (trades?|won|wins?|with stop|markets?|listed|tried"
+                    r"|losing trades?( read)?)"
                     r"|\d{1,2} [A-Z][a-z]{2}( \d{4})?( to \d{1,2} [A-Z][a-z]{2} \d{4})?|[A-Z][a-z]{2}( \d{4})?"
                     r"|\d+ % from one trade|Your [A-Z0-9]+ trades|(January|February|March|April|May|June|July|August|September|October|November|December)|[A-Z0-9]+")
 
 
 def _allowed(text: str, mine=()) -> bool:
+    """Each part of a line — apart by « · », the 12 px space (read as two spaces) or, in a tip or a short name, a comma
+    (round 9) —, a chip's « (N) » aside."""
     vocabulary = {v for vs in P.VOCABULARY.values() if vs for v in vs}
-    return all(part in LABELS or part in vocabulary or part in mine or FIGURE.fullmatch(part)
-               for part in text.split(" · "))
+
+    def ok(part):
+        return any(x in LABELS or x in vocabulary or x in mine or FIGURE.fullmatch(x)
+                   for x in (part, part[:1].upper() + part[1:]))
+    parts = re.split(r" · |  ", re.sub(r" \(\d[\d,]*\)$", "", text))
+    return all(ok(p) or all(ok(q) for q in p.split(", ")) for p in parts)
 
 
 def test_every_text_of_the_block_tile_and_chip_is_a_fixed_label_a_short_name_a_figure_or_the_user_s_name():
