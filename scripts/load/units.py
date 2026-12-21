@@ -40,6 +40,9 @@ EXCLUDED = {
     "heartbeat": "sends to an outside service",
     "outside-watch": "reads Mainnet's public sites and sends to Telegram (§9.3: no outside signal)",
     "disk-watch": "reads the machine's disk and sends to Telegram (§9.3: no outside signal)",
+    "positions": "the OI levels' collector, on the Annex only: a WebSocket and reads to Hyperliquid, no network on the "
+                 "bench",
+    "oi-levels-pull": "Mainnet's pull of the OI levels from the Annex over HTTPS, no network on the bench",
     "admin": "a manual command",
     "hypotheses-admin": "the operators' read-only pages, read through the tunnel on request only; nothing replays it",
     "signer": "two committed files served from memory, no read nor write; installed by the Testnet switch only",
