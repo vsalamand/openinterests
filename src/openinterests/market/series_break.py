@@ -16,7 +16,8 @@ split is a break only when the price did not move against it in the same candle,
 is; a lower `JUMP` would cut real moves (para:ANSEM fell 1.79 times in its hour of 2026-11-24 08:00). The splits
 measured (by 8 and 3.1) are far beyond. Never adjusted by a factor guessed (8.14 is not 8), never two scales in one
 average: the series is read from the candle after its last break, as a market listed then — each value as long as its
-own history is read since. Pure: no network, no file."""
+own history is read since. A CHANGE BETWEEN TWO CAPTURES, which holds no candle, is held to the same rule by `crosses`.
+Pure: no network, no file."""
 from __future__ import annotations
 
 from decimal import Decimal as D
@@ -37,6 +38,17 @@ def broken(coin: str, cs) -> "int | None":
         if _away(D(str(cs[i]["o"])), prev, GAP) or (shares and _away(D(str(cs[i]["c"])), prev, JUMP)):
             return i
     return None
+
+
+def crosses(coin: str, now: D, before: D, closed: "D | None" = None) -> bool:
+    """DOES THE CHANGE FROM `before` TO `now` CROSS A SPLIT NO CANDLE HAS SHOWN YET (the facts pass runs hourly, a capture
+    every five minutes)? On a deployer's market, a price 2 times away (`JUMP`) from the one before — unless `closed`,
+    the same window's change in percent on whole closed candles, says a move of that size (para:ANSEM fell 58 % in the
+    7 days to 2026-11-30: a move). A first-DEX market never splits. Within `JUMP`, a 3-for-2 is not seen before its
+    candles are read: the limit above."""
+    if ":" not in coin or not _away(now, before, JUMP):
+        return False
+    return closed is None or _away(now, before * (1 + closed / 100), JUMP)
 
 
 def since_break(coin: str, cs) -> tuple:

@@ -283,8 +283,14 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
     absent with its reason, never a shorter window. Each Hyperliquid candle series is read from after its last break
     (`unbroken`). `coinbase`: Coinbase's 1h `{open: (delta $, volume $)}` of a market whose trades are collected
     (`coinbase_hours`), a reason when its store was not read, None when it is not collected."""
+    c1, whole = (r.candles or {}).get("1h"), r
     r, why = unbroken(r)
     out = {}
+    #: THE HOUR ITS PRICE CHANGED SCALE, a split's (`series_break`), among the 1h candles kept: a change read from two
+    #: captures on either side of it is no move (`columns.facts`)
+    at = broken(whole.coin, c1) if isinstance(c1, list) else None
+    if at is not None:
+        out["split_ms"] = {"": str(int(c1[at]["t"]))}
     #: THE LEVELS THEME'S HIGHS AND LOWS (framing 93-markets-levels, lot 2a), after the split's cut said in `why`
     more, unread = period_levels_of(r, cut="series|1D" in why)
     out.update(more)

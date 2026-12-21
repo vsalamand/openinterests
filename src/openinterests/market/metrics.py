@@ -108,9 +108,10 @@ REGISTRY = {
                       "sheet": "Change against the period just before."},
     "price_change": {"name": "Price %", "family": "price", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
                      "default": "24h", "source": "Hyperliquid", "sources": ("Hyperliquid", "Binance", "Coinbase"),
-                     "venue": "Hyperliquid", "freq": HOURLY,
+                     "venue": "Hyperliquid", "freq": CAPTURE,
                      "desc": "Price change", "short": "Price",
-                     "sheet": "Price change over the period, on closed hours."},
+                     "sheet": "Change of the price shown over the period. 24h is against Hyperliquid's own price 24 "
+                              "hours before."},
     "cvd_perps": {"name": "CVD Perps $", "family": "flows", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
                   "default": "24h", "source": "Binance", "venue": "Binance USDⓈ-M", "freq": HOURLY,
                   "desc": "Perps buyers minus sellers", "short": "Perps",

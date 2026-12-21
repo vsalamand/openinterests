@@ -29,7 +29,8 @@ D = Decimal
 METRICS = _registry.columns()
 DESC = {m: x["desc"] for m, x in METRICS.items()}
 SOURCES_OF = {m: x["sources"] for m, x in METRICS.items() if x["sources"] != (x["source"],)}
-#: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
+#: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's —
+#: `price_change` too, except for a strategy's conditions (`facts`' `closed_price`)
 FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
               "volume_usd", "volume_spot", "volatility", "volume_x", "cvd_perps_pct",
               #: DATA'S LEVELS AND THE VOLATILITY AGAINST ITS HISTORY (Trade Ideas mandate §5.5): in Data only
@@ -48,7 +49,8 @@ WINDOW_MS = {"1h": 3_600_000, "4h": 4 * 3_600_000, "24h": 24 * 3_600_000, "7d": 
 FUNDING_HOURS = {"%/h": 1, "%/8h": 8, "%/yr": 24 * 365}
 #: HYPERLIQUID'S ASSET TYPES, its own words (`perpCategories`); a market of the first DEX unlisted there is Crypto
 TYPES = ("All", "Crypto", "Stocks", "Commodities", "Indices", "FX", "Pre-IPO", "Rates")
-from openinterests.market.capture import CATEGORY, category_of  # noqa: E402,F401 — one definition
+from openinterests.market.capture import ADMITTED_MS, CATEGORY, category_of  # noqa: E402,F401 — one definition
+from openinterests.market.series_break import crosses  # noqa: E402
 #: THE BUILDER'S COMPARISONS, its words (Vincent: « autant d'options qu'il y en avait dans le Builder »)
 OPS = {"above": "Above", "below": "Below", "at_least": "At least", "at_most": "At most", "between": "Between"}
 #: THE PRODUCT'S DEFAULT SET (§0quinquies.1): every column without a filter — a filter is the user's choice
@@ -261,11 +263,30 @@ def default_window(metric: str) -> "str | None":
     return m.get("default") or (m["windows"][-1] if m["windows"] else None)
 
 
-def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
+def _price_change(coin: str, mark, t_ms, prev, base, closed: dict, split) -> dict:
+    """THE PRICE'S CHANGE IS THE CHANGE OF THE PRICE SHOWN (the served defect of 2026-12-21: on closed hours, up to three
+    hours behind the price beside it, xyz:INTC read −0.12 % while it was up): 24h against Hyperliquid's previous day
+    price (`prev`), 1h, 4h and 7d against the mark of the capture that window earlier (`base`), the open interest's own.
+    An earlier price not read: None, never the hourly pass's figure. NEVER ACROSS A SPLIT: None when the pass saw the
+    price change scale after the earlier price was read (`split`, its hour counted whole), or when the two
+    prices say one it has not seen (`series_break.crosses`)."""
+    out = {}
+    for w in METRICS["price_change"]["windows"]:
+        before = _d(prev) if w == "24h" else base(w, MARK)
+        cut = split is not None and t_ms and int(t_ms) - WINDOW_MS[w] - ADMITTED_MS < int(split) + WINDOW_MS["1h"]
+        if before is None or before <= 0 or cut or crosses(coin, mark, before, _d(closed.get(w))):
+            out[w] = None
+        else:
+            out[w] = _change(mark, before)
+    return out
+
+
+def facts(capture, bases=None, extra=None, now_ms: "int | None" = None, *, closed_price: bool = False) -> dict:
     """`{coin: {...}}` for every market of `capture`: its mark, its open interest in dollars (contracts × mark), its
     24h volume, its hourly funding, its type; and each window's change — the open interest's against the capture that
     window earlier (`bases`, `{"1h": {coin: values}, …}`, `capture.ctx_at`), the 24h volume's against the capture 24
-    hours earlier, the price's against Hyperliquid's previous day price. A value not read is None, never zero.
+    hours earlier, the price's as `_price_change` says. A value not read is None, never zero. `closed_price`: the
+    price's change on the closed hours instead, the facts pass's (`trade_ideas.Rows`, the strategies' conditions).
     `now_ms` given (D4): a capture older than `CAPTURE_STALE_MS` gives no value at all — neither its own nor the facts
     pass's, its markets' prices being its —, never shown as current; else the facts pass is fresh against now, no
     longer against the capture."""
@@ -274,7 +295,7 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
     prev = (capture or {}).get("prev_day", {})
     cats = (capture or {}).get("categories", {})
     bases = bases or {}
-    out = {}
+    out, rows = {}, {}
     for coin, v in ctx.items():
         mark, oi_units, vol = _d(v[MARK]), _d(v[OI]), _d(v[DAY_NOTIONAL])
         def base(w, i):
@@ -285,13 +306,21 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
             "type": category_of(coin, cats),
             "oi_change": {w: _change(oi_units, base(w, OI)) for w in METRICS["oi_change"]["windows"]},
         }
+        got = {} if stale else _facts_of(extra, capture, coin, now_ms)
+        #: A SPLIT'S HOUR DOES NOT AGE: read from the pass's row however old, unlike its figures
+        split = ((((extra or {}).get("markets") or {}).get(coin) or {}).get("split_ms") or {}).get("")
+        change = {} if stale or closed_price else _price_change(
+            coin, mark, (capture or {}).get("t_ms"), prev.get(coin), base, got.get("price_change") or {}, split)
+        rows[coin] = (got, change)
         if stale:
             out[coin].update(oi=None, volume=None, funding=None, type=None,
                              oi_change={w: None for w in METRICS["oi_change"]["windows"]})
     for coin, f in out.items():
-        got = {} if stale else _facts_of(extra, capture, coin, now_ms)
+        got, change = rows[coin]
         for m in FROM_FACTS:
             f[m] = {w: _d(v) for w, v in (got.get(m) or {}).items()}
+        if not closed_price:
+            f["price_change"] = change
         #: THE VENUES THE CVD SPOT SUMS, PER WINDOW (framing 83, O74): « Binance spot + Coinbase », « Binance spot »,
         #: « Coinbase » — the facts pass's words, never guessed
         f["spot_cvd_source"] = {w: str(v) for w, v in (got.get("spot_cvd_source") or {}).items()}
@@ -316,7 +345,6 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
             f["period_high"], f["period_low"] = {}, {}
         unread = tuple(got.get("period_unread") or ())
         f["lvl"] = {g: near_level(f, g, words, unread) for g in LEVEL_GROUPS}
-    del prev
     return out
 
 
