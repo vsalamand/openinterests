@@ -58,6 +58,11 @@ RENDERED = {
     #: (`/etc/openinterests-mainnet/heartbeat.env`, Vincent's check); absent, it pings nothing (heartbeat.py)
     "openinterests-heartbeat.service": "the machine's external signal: says it when Mainnet's machine is off or cut off",
     "openinterests-heartbeat.timer": "every five minutes",
+    #: THE DISK SAID BEFORE IT IS FULL (incident of 2026-12-21: the root filesystem full at 15:29 UTC, said by nothing;
+    #: adversarial review of #1805): from 80 % said once through Mainnet's own bot, back under 75 % once, never while a
+    #: deployment holds its lock; the alert's sandbox (root, its state folder only, Mainnet's data out of reach)
+    "openinterests-disk-watch.service": "the disk said once from 80 % used, once back under 75 %",
+    "openinterests-disk-watch.timer": "every five minutes",
     #: SPOTTING (epic-spotting-notifications, S1, Vincent 2026-12-16: « ok »): the universal events on the operator's
     #: watchlist, one message per close to the operator's chat through Mainnet's own bot (approval.env, read by systemd);
     #: Hyperliquid's public reads within the background's one ceiling; no key, no order, no draft
@@ -131,6 +136,8 @@ LEFT_OUT = {
 #: no capability, no file writable but its own state folder — root's, apart from Mainnet's data, which it never reads
 ALERT = "openinterests-alert@.service"
 ALERT_STATE = "/var/lib/openinterests-mainnet-alerts"
+#: THE DISK'S WATCH, IN THE ALERT'S SANDBOX: the same bot, the same state folder, nothing else written
+DISK_WATCH = "openinterests-disk-watch.service"
 #: THE SERVICES THAT READ THE SETTINGS (the switch's four on Testnet), and those the OOM killer spares before Testnet's
 SESSION_UNITS = ("approval", "strategy-editor", "dashboard", "signer")
 PERMANENT = ("approval", "strategy-editor", "dashboard", "signer")
@@ -261,7 +268,7 @@ def _spotting_operator() -> str:
 
 
 def _sandbox(unit: str) -> list:
-    if unit == ALERT:
+    if unit in (ALERT, DISK_WATCH):
         return _alert_sandbox()
     if unit == HEARTBEAT:
         return _heartbeat_sandbox()
@@ -302,7 +309,7 @@ def render(filename: str, text: str) -> str:
         if line.startswith("EnvironmentFile=") and line in out:
             continue                                       # the settings, already read from the sandbox's lines
         line = re.sub(r"^Environment=OI_NETWORK=testnet$", f"Environment=OI_NETWORK={ENV}", line)
-        if filename == ALERT and line.startswith("Environment=OI_ALERT_STATE="):
+        if filename in (ALERT, DISK_WATCH) and line.startswith("Environment=OI_ALERT_STATE="):
             line = f"Environment=OI_ALERT_STATE={ALERT_STATE}"
         line = re.sub(r"^Description=OpenInterests - ", "Description=OpenInterests Mainnet - ", line)
         for port in PORTS:

@@ -41,6 +41,12 @@ cd "$CLONE" || { echo "STOP: no clone — nothing done"; exit 1; }
 OLD=$(basename "$(readlink "$SRV/current")")
 echo "$(date -u +%T) served before: ${OLD:0:8}; new: ${NEW:0:8}; stamp $TS"
 [ "$NEW" != "$OLD" ] || { echo "STOP: ${NEW:0:8} is already served — nothing done"; exit 1; }
+#: THE RELEASE BUILT BEFORE ANYTHING IS DONE (adversarial review of #1805, C4): the prune keeps three releases, so a
+#: rollback's target may have been removed; built again from the clone here, before the rollback's mark and before
+#: trading closes. Failed: nothing done — trading as it was, the release served still served — and
+#: `scripts/deliver.py --resume` tries again. Already built: read so in a second
+bash deploy/mainnet-env.sh build "$NEW" \
+  || { echo "STOP: ${NEW:0:8} could not be built — nothing done, ${OLD:0:8} still served"; exit 1; }
 if [ -n "$ROLLBACK" ]; then
   bash deploy/mainnet-env.sh rolled-back "$OLD" \
     || { echo "STOP: the mark of the rollback of ${OLD:0:8} was not written — nothing done"; exit 1; }

@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
-from openinterests.account import insights as I
+from openinterests.account import insights as I, month_ends as ME
 from openinterests.app import market_data, ui
 from openinterests.app.balances import usd
 
@@ -84,11 +85,17 @@ def _r_text(x) -> str:
     return _r_text(x)
 
 
-def r_line(ts, on: bool) -> str:
+def _counted(n: int, with_stop: bool) -> str:
+    """THE R LINE'S COUNT: « 21 trades »; on the monthly report's panel « 21 with stop » (framing 100-monthly-report,
+    departure 6: served, the panel put 25, 26, 29 and 31 « trades » side by side)."""
+    return f"{n:,} with stop" if with_stop else _n(n)
+
+
+def r_line(ts, on: bool, with_stop: bool = False) -> str:
     """THE R UNDER THE DOLLARS (the builder's decision of 2026-12-17, HR-REQ-21): « −3.57R · 21 trades », the sum of the
     R of the set's *stop known* trades and their number; none while few stops are known."""
     known = [t["r"] for t in ts if t["r"] is not None]
-    return f"{_r_text(sum(known, D(0)))} · {_n(len(known))}" if on and known else ""
+    return f"{_r_text(sum(known, D(0)))} · {_counted(len(known), with_stop)}" if on and known else ""
 
 
 def tone(x) -> str:
@@ -210,15 +217,16 @@ def stats(ts) -> tuple:
     return len(ts), sum(1 for t in ts if t["won"]), sum((t["net"] for t in ts), D(0))
 
 
-def _all(rec, ts, on: bool) -> tuple:
+def _all(rec, ts, on: bool, with_stop: bool = False) -> tuple:
     """ALL TRADES, the pass's own result (`last.results.all`, the exact nets and R summed and rounded once): `(n, won,
     net, its R line)` — its trades' sums when it has none."""
     got = (((rec or {}).get("last") or {}).get("results") or {}).get("all") or {}
     if got.get("trades") == len(ts) and got.get("dollars") is not None:
         r, known = got.get("r"), int(got.get("r_trades") or 0)
-        line = f"{_r_text(D(str(r)))} · {_n(known)}" if on and known and r not in (None, I.NOT_READ) else ""
+        line = (f"{_r_text(D(str(r)))} · {_counted(known, with_stop)}"
+                if on and known and r not in (None, I.NOT_READ) else "")
         return len(ts), int(got.get("won") or 0), D(str(got["dollars"])), line
-    return (*stats(ts), r_line(ts, on))
+    return (*stats(ts), r_line(ts, on, with_stop))
 
 
 def trade_row(t, two=()) -> str:
@@ -235,25 +243,34 @@ def _two(rec, t) -> list:
     return list((((_profiles(rec) or {}).get("per_trade") or {}).get(t["k"]) or {}).get("two") or [])
 
 
-def row(p: dict, names: dict, by_key: dict) -> str:
+def row(p: dict, names: dict, by_key: dict, flag: "str | None" = None, mark: bool = True) -> str:
     """A LIST'S ROW (the journal's `.jrow`): the user's name or the short name, its foot — the computed name first when
     the user named it (HR-REQ-60), the sample, wins and mark —, its curve, its dollars and, while stops are known, its R
-    and the trades it covers."""
+    and the trades it covers. `flag`: the profile turned losing at the month end (value measure, VM-REQ-34), its pill
+    after the name, the row opening the journal on the flag's own trades (`flag` its filter id, VM-REQ-24); `mark`
+    False, no mark (a What costs row with the pill: « steady » read as the opposite verdict, framing 100, departure 7)."""
     mine = names.get(I.definition(p))
-    sub = (f'{p["name"]} · ' if mine else "") + evidence(int(p["n"]), int(p["won"]), p.get("mark"))
+    sub = (f'{p["name"]} · ' if mine else "") + evidence(int(p["n"]), int(p["won"]), p.get("mark") if mark else None)
     dollars = D(str(p["dollars"]))
     ts = [by_key[k] for k in p.get("trades") or () if k in by_key]
     r = f'{_r_text(p["r"])} · {_n(int(p["r_trades"]))}' if p.get("r") is not None and p.get("r_trades") else ""
-    return (f'<a class="row hold jrow irow" href="{h(_href(profile_id(p)))}"><div class="mid"><div class="name">'
-            f'<span class="rn">{h(mine or p["name"])}</span></div><div class="sub">{h(sub)}</div></div>'
+    pill = TURNED if flag else ""
+    return (f'<a class="row hold jrow irow" href="{h(_href(flag or profile_id(p)))}"><div class="mid"><div class="name">'
+            f'<span class="rn">{h(mine or p["name"])}</span>{pill}</div><div class="sub">{h(sub)}</div></div>'
             f'{curve(ts, tone(dollars))}<div class="end"><div class="fig {tone(dollars)}">{h(usd(dollars, sign=True))}'
             f'</div>' + (f'<div class="sub">{h(r)}</div>' if r else "") + "</div></a>")
 
 
-def listing(title: str, ps: list, names: dict, by_key: dict, tried: int) -> str:
+def listing(title: str, ps: list, names: dict, by_key: dict, tried: int, flagged: "dict | None" = None) -> str:
     """WHAT COSTS, WHAT PAYS (HR-REQ-48, HR-REQ-49): five rows, the rest behind « Show all » (HR-REQ-55), « None » when
-    empty (HR-REQ-116); behind the title's ⓘ, how many listed of the groupings tried, by dollars (HR-REQ-53)."""
-    rows = [row(p, names, by_key) for p in ps]
+    empty (HR-REQ-116); behind the title's ⓘ, how many listed of the groupings tried, by dollars (HR-REQ-53).
+    `flagged`: `{definition: the flag's filter id}`, a flagged profile among the five rows carrying the pill in the
+    place of its mark (VM-REQ-34)."""
+    flagged = flagged or {}
+    rows = []
+    for i, p in enumerate(ps):
+        fid = flagged.get(I.definition(p)) if i < SHOW else None
+        rows.append(row(p, names, by_key, flag=fid, mark=not fid))
     more = (f'<details class="rmore"><summary class="btn rall">Show all</summary>{"".join(rows[SHOW:])}</details>'
             if len(rows) > SHOW else "")
     body = "".join(rows[:SHOW]) + more or '<div class="empty">None</div>'
@@ -356,9 +373,162 @@ def review_section(m: "dict | None", alerts: list, ym) -> str:
             f'{rows}</section>')
 
 
-def block(rec, names=None, *, now_ms: int, review: "dict | None" = None) -> str:
+# -- the monthly report (epic value measure, story 2.2; framing 96-value-measure, drawn on the served page in framing
+# 100-monthly-report, Vincent 2026-12-21: « Ok pour les mquattes du rapportmensuel ») -----------------------------------
+#: THE PILL OF A PROFILE TURNED LOSING (VM-REQ-34): the served red pill
+TURNED = '<span class="pill short vmturn">Turned losing</span>'
+#: THE R COLUMN'S ⓘ (VM-REQ-26, VM-REQ-40): fixed words, no sentence (framing 100, departure 3)
+R_TIP = "Sum of R, last 30 trades with a stop, at each month end, ±1 standard error"
+#: THE HISTOGRAM (VM-REQ-33, framing 100, departure 1): bars 14 px wide, 26 px apart, over 30 px; the last ten month
+#: ends at most, the widest that fits the R column at 1280
+PITCH, BAR, AREA, LAST = 26, 14, 30, 10
+
+
+def month_key(ym) -> str:
+    return f"{ym[0]:04d}-{ym[1]:02d}"
+
+
+def shown(ends, month: str, hide_logic: "dict | None" = None) -> "dict | None":
+    """A MONTH END AS THE PAGE READS IT (C4, VM-REQ-37, VM-REQ-39): its `current`, the value the last complete pass
+    kept — a month end no longer computable (a history cut) keeps its result of a former logic, shown all the same
+    (adversarial review of 3bb98e7f, finding 1) —; while the file is stale and a pass is due, `hide_logic` the code's
+    logic, a result of another logic none. None without a record."""
+    if not isinstance(ends, dict) or not isinstance(ends.get("months"), dict):
+        return None
+    entry = ends["months"].get(month)
+    cur = entry.get("current") if isinstance(entry, dict) else None
+    if not isinstance(cur, dict) or (hide_logic is not None and cur.get("logic") != hide_logic):
+        return None
+    return cur
+
+
+def trend(ends, upto: str, hide_logic: "dict | None" = None) -> list:
+    """THE MONTH ENDS' R, oldest first, from the first that showed R up to `upto` (VM-REQ-33, VM-REQ-52): each a month
+    end shown (`shown`) whose `shows_r` is true; a dollars-only month end between two gives no bar."""
+    out = []
+    for month, entry in sorted((ends.get("months") or {}).items()):
+        if month > upto:
+            break
+        cur = shown(ends, month, hide_logic)
+        if cur and cur.get("shows_r") and (cur.get("r") or {}).get("r") is not None:
+            out.append({"month": month, "end_ms": int(entry["end_ms"]), "r": D(str(cur["r"]["r"]))})
+    return out
+
+
+def day(end_ms: int) -> str:
+    """THE MONTH END'S LAST DAY, « Dec 31 » (framing 100, departure 3)."""
+    d = datetime.fromtimestamp(end_ms / 1000 - 86400, timezone.utc)
+    return f"{d.strftime('%b')} {d.day}"
+
+
+def bars(ends: list) -> str:
+    """THE MONTH ENDS' R AS A HISTOGRAM (VM-REQ-33): one solid bar per month end on one scale, a zero line, green above,
+    red below, the month in three letters under it; its day and R said on a tap or a click (the ⓘ's tip), and in its
+    name; none under two month ends."""
+    if len(ends) < 2:
+        return ""
+    vals = [float(m["r"]) for m in ends]
+    top, bot = max(max(vals), 0.0), min(min(vals), 0.0)
+    px = AREA / ((top - bot) or 1.0)
+    zero = top * px
+    out, said = [], []
+    for i, (m, x) in enumerate(zip(ends, vals)):
+        hgt = max(abs(x) * px, 1.5)
+        y = zero - hgt if x > 0 else zero
+        say = f'{day(m["end_ms"])}: {_r_text(m["r"])}'
+        said.append(say)
+        name = datetime.strptime(m["month"], "%Y-%m").strftime("%b")
+        out.append(f'<button type="button" class="vb oii {tone(m["r"])}" data-tip="{h(say)}" aria-label="{h(say)}" '
+                   f'style="left:{i * PITCH + (PITCH - BAR) // 2}px;top:{y:.1f}px;height:{hgt:.1f}px"></button>'
+                   f'<span class="vl" style="left:{i * PITCH}px">{h(name)}</span>')
+    return (f'<span class="vbars" role="img" aria-label="{h("; ".join(said))}" style="width:{len(vals) * PITCH}px">'
+            f'<i class="vz" style="top:{zero:.1f}px"></i>{"".join(out)}</span>')
+
+
+def r_part(cur: dict, end_ms: int, ends: list) -> str:
+    """THE MONTH END'S R COLUMN (VM-REQ-29, VM-REQ-30, VM-REQ-33): « Last N with stop ⓘ », the recorded R and its
+    « ± », the histogram, the month end's day; it opens the Trade journal."""
+    n = int(cur["r"]["trades"])
+    r = D(str(cur["r"]["r"]))
+    fig = f'<b class="{tone(r)}">{h(_r_text(r))}</b>' + (f'<em>±{h(str(cur["se"]))}R</em>' if cur.get("se") else "")
+    name = f'<span class="mdn rinfo">Last {n:,} with stop{ui.info(R_TIP)}</span>'
+    return (f'<a class="vmp vmrp" href="{JOURNAL}"><div class="mdr">{name}</div><div class="mdb"><div class="mdf">'
+            f'{fig}</div>{bars(ends[-LAST:])}</div><div class="mdl">{h(day(end_ms))}</div></a>')
+
+
+R_LOADING = ('<div class="vmp vmrp" aria-busy="true"><div class="mdr"><span class="mdn">&nbsp;</span></div><div class="mdb">'
+             '<div class="mdf"><b class="oi-sk"></b></div></div><div class="mdl"><span class="oi-sk"></span></div></div>')
+
+
+def flags_of(cur: "dict | None") -> list:
+    """THE PROFILES TURNED LOSING AT THE SHOWN MONTH END (VM-REQ-34, VM-REQ-35): its recorded flags, none while they
+    are pending."""
+    if not cur or cur.get("flags_status") != ME.COMPLETE:
+        return []
+    return [f for f in cur.get("flags") or () if isinstance(f, dict) and f.get("key") and f.get("trades")]
+
+
+def flag_id(month: str, f: dict) -> str:
+    """THE FLAG'S FILTER (VM-REQ-24): `f-<YYYY-MM>-<its definition's digest>`, the flag's recorded trades."""
+    return f"f-{month}-" + hashlib.sha1(I.definition(f).encode()).hexdigest()[:12]
+
+
+SEP = " · "
+_WON = re.compile(r"\b(\d[\d,]*) won\b")
+_ATTR = re.compile(r'\b((?:data-tip|title|aria-label|alt)=")([^"]*)"')
+_NAME = re.compile(r'(<span class="rn">)([^<]*)')
+#: THE 12 PX SPACE BETWEEN A LINE'S PARTS: a space within, kept (`white-space:pre`) inside its fixed width, so that the
+#: line's text reads « 4 trades 2 wins », never « 4 trades2 wins »
+GAP = '<span class="vgap"> </span>'
+
+
+def plain_name(text: str) -> str:
+    """A SHORT NAME WITHOUT « · » (round 9): « Shorts · ZEC » is « Shorts, ZEC », « Under 1h · With 4h trend » « Under
+    1h, with 4h trend »."""
+    parts = text.split(SEP)
+    return ", ".join([parts[0]] + [p[0].lower() + p[1:] if len(p) > 1 and p[1].islower() else p for p in parts[1:]])
+
+
+def wins(text: str) -> str:
+    return _WON.sub(lambda m: f'{m.group(1)} {"win" if m.group(1) == "1" else "wins"}', text)
+
+
+def standard(html: str) -> str:
+    """ROUND 9 (Vincent, 2026-12-17), « YOUR TRADES » ONLY: no « · » — a line's parts apart by the 12 px space
+    (`.vgap`), a tip's by commas, a short name's by a comma —, « N wins » for « N won »."""
+    html = _NAME.sub(lambda m: m.group(1) + plain_name(m.group(2)), html)
+    parts = re.split(r"(<[^>]*>)", html)
+    for i, p in enumerate(parts):
+        if p.startswith("<"):
+            parts[i] = _ATTR.sub(lambda m: m.group(1) + wins(m.group(2)).replace(SEP, ", ") + '"', p)
+        else:
+            parts[i] = wins(p).replace(SEP, GAP)
+    return "".join(parts)
+
+
+def panel(tiles: list, cur: "dict | None", ends, month: str, *, loading: bool, flag_rows: str,
+          hide_logic: "dict | None" = None) -> str:
+    """« YOUR TRADES » AS ONE PANEL (VM-REQ-27 to VM-REQ-32): the month tile, the month end's R column while the record
+    shows R (VM-REQ-31; dollars only, none), « All trades »; the R column only with the month's tile (VM-REQ-28),
+    loading while this view's pass records the month ends (AD-27); the flags across the panel."""
+    has_month = bool(tiles) and 'data-t="month"' in tiles[0]
+    col = ""
+    if has_month and loading:
+        col = R_LOADING
+    elif has_month and cur and cur.get("shows_r") and (cur.get("r") or {}).get("r") is not None:
+        col = r_part(cur, int(ends["months"][month]["end_ms"]), trend(ends, month, hide_logic))
+    cells = (tiles[0] + col + "".join(tiles[1:])) if has_month else "".join(tiles)
+    n = 3 if col else 2 if has_month else 1
+    flags = f'<div class="vmflag">{flag_rows}</div>' if flag_rows else ""
+    return f'<div class="vmrow vmr{n}">{cells}{flags}</div>'
+
+
+def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "dict | None" = None,
+          ends_loading: bool = False, hide_logic: "dict | None" = None) -> str:
     """PORTFOLIO'S « YOUR TRADES » (HR-REQ-63, HR-REQ-109): none, loading, one trade, 2 to 9, 10 and more; under its
-    tiles the month's review (`review`, `review_of`'s; pre-order review S3.6)."""
+    tiles the month's review (`review`, `review_of`'s; pre-order review S3.6). Its tiles one panel with the month end's
+    R from `ends` (`account.month_ends`' record, story 2.2), its R column loading while `ends_loading`; `hide_logic`
+    (the file stale, a pass due): no result of another logic (`shown`)."""
     names = names or {}
     ts = trades(rec)
     if ts is None:
@@ -367,8 +537,8 @@ def block(rec, names=None, *, now_ms: int, review: "dict | None" = None) -> str:
         return (f'<section class="iyou ipf" id="iyou">{HEAD}<div class="igrid i2">{skeleton("")}{skeleton("All trades")}'
                 f'</div></section>')
     if len(ts) == 1:
-        return (f'<section class="iyou ipf" id="iyou">{HEAD}<div class="ilist ione">{trade_row(ts[0], _two(rec, ts[0]))}'
-                f'</div>{read_line(ts)}</section>')
+        return standard(f'<section class="iyou ipf" id="iyou">{HEAD}<div class="ilist ione">'
+                        f'{trade_row(ts[0], _two(rec, ts[0]))}</div>{read_line(ts)}</section>')
     on = _r_on(ts)
     tiles = []
     ym = month_of(now_ms)
@@ -378,22 +548,35 @@ def block(rec, names=None, *, now_ms: int, review: "dict | None" = None) -> str:
         #: SAID BY WHAT IT IS (pre-order review PRD, revision 4, slice 0): the trades closed in that UTC month, never
         #: « Last month » beside the month end's « last 30 trades at 1 Dec »
         tiles.append(tile("month", month_title(ym), net, month, href=_href(month_id(ym)), foot=evidence(n, won),
-                          r=r_line(month, on)))
-    n, won, net, r = _all(rec, ts, on)
+                          r=r_line(month, on, with_stop=True)))
+    n, won, net, r = _all(rec, ts, on, with_stop=True)
     tiles.append(tile("all", "All trades", net, ts, href=JOURNAL, foot=evidence(n, won), r=r))
-    out = (f'<section class="iyou ipf" id="iyou">{HEAD}<div class="igrid i2">{"".join(tiles)}</div>'
-           f'{review_section(review, from_alerts(ts, ym), ym)}</section>')
+    key = month_key(ym)
+    cur = shown(ends, key, hide_logic) if tiles and 'data-t="month"' in tiles[0] else None
     prof = _profiles(rec)
+    by_key = {t["k"]: t for t in ts}
+    #: A PROFILE TURNED LOSING (VM-REQ-34): among What costs' five rows, the pill on its row; else its row across the
+    #: panel, as What costs names it; either opens the journal on the flag's recorded trades (VM-REQ-24)
+    shown_costs = {I.definition(p) for p in ((prof or {}).get("costs") or [])[:SHOW]}
+    flagged, across = {}, ""
+    for f in [] if ends_loading else flags_of(cur):
+        fid = flag_id(key, f)
+        if I.definition(f) in shown_costs:
+            flagged[I.definition(f)] = fid
+        else:
+            across += row(f, names, by_key, flag=fid)
+    out = (f'<section class="iyou ipf" id="iyou">{HEAD}'
+           f'{panel(tiles, cur, ends, key, loading=ends_loading, flag_rows=across, hide_logic=hide_logic)}'
+           f'{review_section(review, from_alerts(ts, ym), ym)}</section>')
     lists = ""
     if prof is not None:
-        by_key = {t["k"]: t for t in ts}
         tried = int(prof.get("tried") or 0)
-        lists = (f'<div class="itwo">{listing("What costs", prof.get("costs") or [], names, by_key, tried)}'
+        lists = (f'<div class="itwo">{listing("What costs", prof.get("costs") or [], names, by_key, tried, flagged)}'
                  f'{listing("What pays", prof.get("pays") or [], names, by_key, tried)}</div>')
         if len(ts) < FROM:
             rows = "".join(trade_row(t, _two(rec, t)) for t in sorted(ts, key=lambda t: -t["closed_ms"]))
             lists += f'<section class="rsec ilist"><div class="rh"><h5>Trades</h5></div>{rows}</section>'
-    return out + f'<div class="irep">{lists}{apart(rec, ts)}{read_line(ts)}</div>'
+    return standard(out + f'<div class="irep">{lists}{apart(rec, ts)}{read_line(ts)}</div>')
 
 
 def asset_tile(rec, coin: str) -> str:
@@ -411,10 +594,13 @@ def asset_tile(rec, coin: str) -> str:
 
 
 # -- the Trade journal, filtered ------------------------------------------------------------------------------------
-def filters(rec, names=None, *, now_ms: int, asked=()) -> dict:
+def filters(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None,
+            hide_logic: "dict | None" = None) -> dict:
     """EACH FILTER A ROW OR A TILE OPENS (`?f=<id>`): `{id: {chip, count, won, net, hrefs: the journal rows' addresses,
-    and for a profile key, computed, mine}}` — the profiles listed (`p-…`), the last full month (`m-YYYY-MM`), each
-    market (`c-<slug>`), the trades without a stop (`nostop`), those that had gone 1 % their way (`gone`)."""
+    and for a profile key, computed, mine}}` — the profiles listed (`p-…`), the profiles turned losing at the shown
+    month end (`f-YYYY-MM-…`, `ends`' flags: their recorded trades, VM-REQ-24), the last full month (`m-YYYY-MM`), each
+    market (`c-<slug>`), the trades without a stop (`nostop`), those that had gone 1 % their way (`gone`). A profile's
+    and a flag's in round 9's words (« XRP (10) », « 2 wins »: the journal opened on a profile)."""
     from openinterests.app.portfolio_page import trade_href
     names = names or {}
     ts = trades(rec)
@@ -427,14 +613,20 @@ def filters(rec, names=None, *, now_ms: int, asked=()) -> dict:
         n, won, net = (k if n is None else n), (w if won is None else won), (x if net is None else net)
         return dict(chip=f"{chip} · {n:,}", count=_n(n), won=f"{won:,} won", net=usd(net, sign=True),
                     hrefs=[trade_href(t) for t in sel], **more)
+
+    def opened(p, sel):
+        mine = names.get(I.definition(p))
+        n, won = int(p["n"]), int(p["won"])
+        return dict(one(mine or p["name"], sel, n, won, D(str(p["dollars"])), key=I.definition(p),
+                        computed=plain_name(p["name"]), mine=mine or ""),
+                    chip=f"{plain_name(mine or p['name'])} ({n:,})", won=wins(f"{won:,} won"))
     out = {}
     prof = _profiles(rec) or {}
     for p in (prof.get("costs") or []) + (prof.get("pays") or []):
-        mine = names.get(I.definition(p))
-        sel = [by_key[k] for k in p.get("trades") or () if k in by_key]
-        out[profile_id(p)] = one(mine or p["name"], sel, int(p["n"]), int(p["won"]), D(str(p["dollars"])),
-                                 key=I.definition(p), computed=p["name"], mine=mine or "")
+        out[profile_id(p)] = opened(p, [by_key[k] for k in p.get("trades") or () if k in by_key])
     ym = month_of(now_ms)
+    for f in flags_of(shown(ends, month_key(ym), hide_logic)):
+        out[flag_id(month_key(ym), f)] = opened(f, [by_key[k] for k in f["trades"] if k in by_key])
     month = [t for t in ts if _in_month(t, ym)]
     if month:
         out[month_id(ym)] = one(datetime(ym[0], ym[1], 1).strftime("%b %Y"), month)
@@ -492,10 +684,11 @@ def g1_title() -> str:
     return catalogue.load().any_row("G1")["left"]["long"]
 
 
-def filters_html(rec, names=None, *, now_ms: int, asked=()) -> str:
+def filters_html(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None,
+                 hide_logic: "dict | None" = None) -> str:
     """THE JOURNAL'S FILTERS AND THEIR SCRIPT, only while the record holds trades: `?f=<id>` keeps its rows (the journal
     is served without its query, `scripts/machine/dashboard_server.py`: the browser filters, as `?origin=`)."""
-    got = filters(rec, names, now_ms=now_ms, asked=asked)
+    got = filters(rec, names, now_ms=now_ms, asked=asked, ends=ends, hide_logic=hide_logic)
     if not got:
         return ""
     data = json.dumps(got, ensure_ascii=False, separators=(",", ":"))
@@ -597,5 +790,40 @@ CSS = """
  .ipf .mds{flex:0 1 90px;min-width:48px}
  .rall{display:inline-flex;width:auto;min-height:36px;font-size:var(--oi-fs-sm)}
  .rcomp,.rsum{padding-left:0;padding-right:0}
+}
+/* THE MONTHLY REPORT (epic value measure, story 2.2; the validated mock-ups `vm.css`, rounds 8 and 9, drawn on the
+   served page in framing 100-monthly-report): « Your trades » one panel, the tiles' content unchanged in its columns,
+   their frame shared; the month end's R between them, its histogram under the figure (departure 1); on a phone the R
+   column across the panel under the two tiles (departure 2); a flag across the panel; no « · » (`.vgap`, 12 px) */
+.vmrow{display:grid;gap:0;padding:12px 0;border:1px solid var(--oi-line);border-radius:12px;background:var(--oi-panel)}
+.iyou .vmrow>a.mdc.itile,.vmrow>.vmp{display:flex;flex-direction:column;margin:0;padding:0 14px;border:0;border-radius:0;
+  background:transparent;color:inherit;text-decoration:none}
+.vmrow>.mdc.itile .mdl,.vmrow>.vmp .mdl{margin-top:auto}
+.iyou .vmrow>*+a.mdc.itile,.vmrow>*+.vmp{border-left:1px solid var(--oi-line)}
+.vmr1{grid-template-columns:minmax(0,1fr)}
+.vmr2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.vmr3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.vmrp .mdf em{margin-left:6px}
+.vmrp .mdn.rinfo{display:inline-flex;align-items:center;gap:4px}
+.vmrp .mdb{flex-direction:column;align-items:flex-start}
+.vmrp .mdf b.oi-sk{display:inline-block;min-width:120px;min-height:24px}
+.vmrp .mdl .oi-sk{display:inline-block;min-width:60px;min-height:14px}
+.vbars{position:relative;display:inline-block;flex:none;height:48px;margin:8px 0 6px}
+.vbars .vb{position:absolute;display:block;width:14px;margin:0;padding:0;border:0;border-radius:2px;background:var(--oi-sub);cursor:pointer}
+.vbars .vb.pos{background:var(--oi-up)}.vbars .vb.neg{background:var(--oi-down)}
+.vbars .vz{position:absolute;left:0;right:0;height:1px;background:var(--oi-sub)}
+.vbars .vl{position:absolute;bottom:0;width:26px;text-align:center;font-size:var(--oi-fs-xs);line-height:14px;color:var(--oi-dim);font-style:normal}
+.vgap{display:inline-block;width:12px;white-space:pre}
+.vmflag{grid-column:1/-1;margin:12px 0 -12px;padding:0 14px;border-top:1px solid var(--oi-line)}
+.vmflag .jrow{border-bottom:0}
+.vmflag .name{display:flex;align-items:center;gap:8px}
+.vmflag .row.jrow .name .pill.vmturn{display:inline-block;margin-left:0}
+.irep .row.jrow .name .pill.vmturn{display:inline-block;margin-left:8px;vertical-align:1px}
+@media (max-width:899px){
+ .vmr3{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .iyou .vmrow>a.mdc.itile,.vmrow>.vmp{padding:0 12px}
+ .vmrow .mdb{flex-direction:column;align-items:flex-start}
+ .vmr3>.vmp{grid-column:1/-1;order:3;border-left:0!important;border-top:1px solid var(--oi-line);margin-top:12px;padding-top:12px}
+ .vmflag{padding:0 12px;order:4}
 }
 """

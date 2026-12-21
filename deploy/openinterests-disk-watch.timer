@@ -1,0 +1,12 @@
+[Unit]
+# Every 5 minutes at one past the grid (:01, :06, …): off the SSH keys' check (:02), the capture (:02), the spot
+# collector (:03:30) and the heartbeat (:04)
+Description=OpenInterests - the disk said before it is full, every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:01/5:00 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

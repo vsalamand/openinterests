@@ -103,7 +103,7 @@ PERMANENT=(approval strategy-editor dashboard)
 #: (S3) every five minutes by theirs; THE OI LEVELS' AGGREGATES (study 102-oi-levels, slice 1) pulled every five minutes
 #: by theirs, from the collecting machine — a source away never fails a run (scripts/machine/oi_levels_pull.py)
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
-         momentum-capture.timer spot-trades.timer heartbeat.timer ssh-keys.timer
+         momentum-capture.timer spot-trades.timer heartbeat.timer ssh-keys.timer disk-watch.timer
          spotting.timer spotting-counters.timer night.timer oi-levels-pull.timer)
 #: NO BREAK / BOUNCE ENGINE (Vincent, 2026-12-18: « Ok go » to stopping it on Mainnet, « il calcule pour personne »;
 #: the deterministic ideas on standby since 2026-12-11): a release that does not carry its units has them disabled,
@@ -151,12 +151,15 @@ unit() { echo "openinterests-mainnet-$1"; }
 #: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
 #: `prepare`). Only the SSH keys' check and spotting's units (its day counters' included, S3) may be absent — a
 #: release older than them (041e683f; 534cb6b5, whose check refused the swap that brought spotting, 2026-12-17;
-#: spotting S3's for its counters, the rollback's way back to S1; the pre-order review's night, S3.5; the OI levels'
-#: pull) is applied, checked and replaced without them, `replace`'s way back never blocked; every other
-#: unit, and any unit when the folder is unread, is required, never skipped (relecteur, second pass)
+#: spotting S3's for its counters, the rollback's way back to S1; the pre-order review's night, S3.5; the disk's
+#: watch, delta review of #1805; the OI levels' pull, study 102-oi-levels) is applied, checked and replaced without
+#: them, `replace`'s way back never blocked; every other unit, and any unit when the folder is unread, is required,
+#: never skipped (relecteur, second pass).
+#: A list, never « whatever the release renders »: a release missing one of the first units (its approval service)
+#: would then read as served
 carried() {
   local rel="${2:-$SRV/current}"
-  case "$1" in ssh-keys.*|spotting.*|spotting-counters.*|night.*|oi-levels-pull.*) ;; *) return 0 ;; esac
+  case "$1" in ssh-keys.*|spotting.*|spotting-counters.*|night.*|disk-watch.*|oi-levels-pull.*) ;; *) return 0 ;; esac
   [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]
 }
 PRE_REFUSED=0
@@ -275,6 +278,56 @@ prune_landings() {  # every version but the one served and the one before it
     [ -e "$v" ] || continue
     [ "$v" = "$keep" ] || [ "$v" = "$PREVIOUS_LANDING" ] || rm -rf "$v"
   done
+}
+
+#: THE RELEASES KEPT (incident of 2026-12-21: 90 releases of about 250 MB each, 23 GB, filled Mainnet's 29 GB disk at
+#: 15:29 UTC; Vincent, « Ne garde que le minimum. Ces backups ne servent pas à grand chose »): once a switch forward
+#: reads its release served, every release is removed but three — the one served (`current`), the one before it (the
+#: way back `replace` takes, and the fast lane's rollback of this delivery), and those its proof record names `keep`:
+#: what `scripts/deliver.py --resume` could put back while it is served (`rollback_keeps`: the last proven release, and
+#: the release a full proof still running would prove — adversarial review of #1805, C3). One named and not here is
+#: said « absent »: a rollback to it builds it first (deploy/mainnet-swap.sh). Only a release's name (40 hex) and an
+#: unfinished build of one are removed, never anything else; `current` unread, nothing. A release removed is renamed
+#: first (`.<sha>.partial`, one rename), then removed: a removal interrupted never leaves a half release under its name,
+#: read « already built » (C5); the next prune or build of it removes what is left.
+kept_by_record() {  # kept_by_record <sha>: the full SHAs its proof record names `keep`, one a line, or nothing
+  local f="$PROOFS/$1.json"
+  [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  "$PYTHON3" -c 'import json, re, sys
+try:
+    r = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    sys.exit(0)
+k = r.get("keep") if isinstance(r, dict) else None
+for t in k if isinstance(k, list) else ():
+    if isinstance(t, str) and re.fullmatch("[0-9a-f]{40}", t):
+        print(t)' "$f" 2>/dev/null || true
+}
+
+prune_releases() {  # prune_releases <the release before>: after a switch forward read served, never otherwise
+  local served before=${1:-} v name k said="" keep=()
+  served=$(readlink "$SRV/current" 2>/dev/null || true)
+  served=${served##*/}
+  if ! [[ "$served" =~ ^[0-9a-f]{40}$ ]] || [ ! -d "$SRV/releases/$served" ]; then
+    say "releases kept: \`current\` names no release"; return 0
+  fi
+  while IFS= read -r k; do [ -n "$k" ] && keep+=("$k"); done < <(kept_by_record "$served")
+  for v in "$SRV/releases"/* "$SRV/releases"/.*.partial "$SRV/releases"/.*.partial.tar; do
+    [ -e "$v" ] || [ -L "$v" ] || continue
+    name=${v##*/}
+    if [[ "$name" =~ ^\.[0-9a-f]{40}\.partial(\.tar)?$ ]]; then rm -rf "$v"; continue; fi
+    [[ "$name" =~ ^[0-9a-f]{40}$ ]] || continue
+    [ "$name" = "$served" ] || [ "$name" = "$before" ] || [[ " ${keep[*]:-} " == *" $name "* ]] && continue
+    [ ! -e "$SRV/releases/.$name.partial" ] || rm -rf "$SRV/releases/.$name.partial" || continue
+    mv "$v" "$SRV/releases/.$name.partial" || continue
+    rm -rf "$SRV/releases/.$name.partial" || true
+  done
+  for k in "${keep[@]:-}"; do
+    [ -n "$k" ] || continue
+    said+="${said:+, }${k:0:8}"
+    [ -d "$SRV/releases/$k" ] || said+=" (absent)"
+  done
+  say "releases kept: ${served:0:8} served, ${before:0:8} before it${said:+, kept for a rollback: $said}"
 }
 
 check_dns() {
@@ -1026,8 +1079,16 @@ inspect_env() {
 }
 
 VERB="${1:-}"
-case "$VERB" in prepare|apply|check|replace|switch|landing|site|rollback|rolled-back|keys) deploy_lock ;; esac
+case "$VERB" in build|prepare|apply|check|replace|switch|landing|site|rollback|rolled-back|keys) deploy_lock ;; esac
 case "$VERB" in
+  build)
+    #: THE RELEASE PUT IN PLACE, NOTHING THAT RUNS CHANGED (adversarial review of #1805, C4): the swap builds the release
+    #: it installs before it marks a rollback or closes trading — a rollback's target, removed by the prune, built again
+    #: from the clone; failed, nothing done. Its proof first, as `prepare`; trading open or closed, never read further
+    release_of "${2:-}"
+    proof_holds "$SHA" || refuse "no proof for $SHA: $PROOF_WHY — nothing built"
+    build_release
+    ;;
   prepare)
     release_of "${2:-}"
     #: THE PROOF BEFORE ANY BUILD (Vincent's objection on 6f1bc041, 2026-11-30: « La preuve doit toujours précéder
@@ -1243,6 +1304,8 @@ case "$VERB" in
     before_served "$SHA"
     TOUCHED=0
     prune_landings || true
+    #: FORWARD ONLY: back, the release kept is served again and nothing is removed (the next switch forward prunes)
+    if [ "$MODE" = forward ]; then prune_releases "$KEPT" || true; fi
     say "switched: ${SHA:0:8} served, checked"
     ;;
   landing)

@@ -17,7 +17,7 @@ UNITS = ("approval", "paper", "admin", "momentum-capture", "momentum-charts", "m
          "markets-facts", "signer", "markets-ws", "hypotheses", "hypotheses-admin", "spotting", "spotting-counters",
          "night", "hl-flow", "positions", "oi-levels-pull")
 #: a unit that reads the approval's environment for its Telegram token only, and runs no trading code
-NOT_TRADING = ("alert@", "outside-watch")
+NOT_TRADING = ("alert@", "outside-watch", "disk-watch")
 
 
 def test_every_trading_unit_declares_one_and_the_same_network():
