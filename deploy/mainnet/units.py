@@ -76,6 +76,13 @@ RENDERED = {
     "openinterests-night.service": "the pre-order review's night: the outcomes register, the catalogue's next version, "
                                    "the week's and the month's files",
     "openinterests-night.timer": "at 00:20 UTC",
+    #: HYPERLIQUID'S OWN FLOW (epic-pre-order-review, design 2.8.0, AD-117; on Mainnet since 2026-12-21, Vincent:
+    #: everything the product needs on Mainnet): the review's D10, and D1 on the stock perps, read from it. A long
+    #: collector the switch stops with every job and starts again with the release, best effort, never among the units
+    #: `check` reads (deploy/mainnet-env.sh, COLLECTORS): no state of it stops a switch nor ends a swap with trading
+    #: closed, its failure alerted; its next start resumes the hour it was in (`market.hl_flow`, RESUME_MS). Public
+    #: reads only, no key; the night's sandbox (HL_FLOW)
+    "openinterests-hl-flow.service": "Hyperliquid's own taker flow per hour, for the pre-order review's D10 and D1",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
@@ -224,6 +231,11 @@ SPOTTING_WRITES = f"{ENGINE_WRITES} {DATA}/spot"
 #: the persons' coach folders, the background's read ledger); Mainnet's settings, the approval's and the agents'
 #: folders out of its reach; no operator given (its persons are deploy/person.json's)
 NIGHT = "night"
+#: HYPERLIQUID'S FLOW COLLECTOR, THE NIGHT'S SANDBOX (AD-117): its code reads the newest capture and writes markets-ws/
+#: only, but the sandbox lets it write the whole engine's folder, as the night — spotting's events, the accounts'
+#: history records and review lines included; Mainnet's settings and the approval's, agents' and paper's folders out of
+#: its reach (adversarial review of b4bb2335: the folder it can write said as it is)
+HL_FLOW = "hl-flow"
 #: THE ACCOUNT IT FOLLOWS, ITS OWN SETTING (Vincent, 2026-12-17: Mainnet's operator for spotting is « celui de
 #: Testnet »): the address deploy/session/operator.json names, given to spotting alone — never an `operator.json` on
 #: Mainnet, which would install the starting strategies under it and give it the operator's pages
@@ -246,7 +258,7 @@ def _sandbox(unit: str) -> list:
     writable, hidden = DATA, TESTNET_PATHS
     if s in SPOTTING_UNITS:
         writable, hidden = SPOTTING_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
-    if s == NIGHT:
+    if s in (NIGHT, HL_FLOW):
         writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
     lines =[f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),

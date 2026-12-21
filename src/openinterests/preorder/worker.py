@@ -51,6 +51,20 @@ OI_BEFORE_MS = {"1h": H, "4h": 4 * H, "24h": DAY}
 PREDICTED_WITHIN_MS = 10 * 60_000
 
 
+def reads_profiles() -> bool:
+    """WHETHER THE PACKAGED CATALOGUE VERSION READS THE PROFILES (design 2.8.0, AD-111: `reads.profiles`, as
+    `reads.predicted_funding`): the fine candles are read only then; a person's version is built on the packaged one
+    and reads what it reads."""
+    return reads_source("profiles")
+
+
+def reads_source(source: str) -> bool:
+    """Whether the packaged catalogue version reads `source` (`reads` of its document: S6's profiles, S7's Hyperliquid
+    flow, accounts ratio and DVOL, design 2.8.0)."""
+    from openinterests.preorder import catalogue
+    return catalogue.load().reads(source)
+
+
 def nearest_capture(root, target_ms: int, *, not_after: bool = False) -> "dict | None":
     """THE ONE CAPTURE NEAREST `target_ms` within ±10 minutes (`capture.ADMITTED_MS`; the earlier at equal distance),
     the times compared before any line is decoded — one decode. `not_after` (design 2.4.0, AD-87: a spotted event's
@@ -107,9 +121,11 @@ class Reads:
     close."""
 
     def __init__(self, root, *, clock=time.time, sleep=time.sleep, post=None, who: str = WHO,
-                 not_after: bool = False):
+                 not_after: bool = False, get=None):
         from openinterests.market import candle_tails, candles as cd, daily_cache
         from openinterests.market.kept_candles import composing
+        #: S7'S READS OUTSIDE HYPERLIQUID (Binance's ratio, Deribit's DVOL): `outside`'s GET, a double in tests
+        self._get = get
         self.root = Path(root)
         self.who, self.not_after = who, not_after
         self._categories: tuple = (None, {})
@@ -122,6 +138,8 @@ class Reads:
         self._premiums: dict = {}
         #: S5'S PREDICTED FUNDING (AD-94): the kept file's stamp and its rates by read time
         self._predicted: tuple = (None, {})
+        #: S7'S HYPERLIQUID FLOW (AD-117): the collector's file's stamp and its document
+        self._hl_flow: tuple = (False, None)
         self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep)
         kw = {} if post is None else {"post": post}
 
@@ -138,6 +156,30 @@ class Reads:
             return kept(self.root, coin, interval, now_ms=now_ms, read=self.read, renew=False, writer=self.who)
         except cd.Unavailable as exc:
             return f"{interval} candles not read: {exc}"
+
+    def hl_flow(self, coin: str, close_ms: int):
+        """S7, AD-117: the coin's Hyperliquid flow from the collector's file, read again only when it changed; a string
+        when « HL flow » is not read, None when the coin is not collected."""
+        from openinterests.market import hl_flow
+        path = self.root / hl_flow.FILE
+        try:
+            stamp = path.stat().st_mtime_ns
+        except OSError:
+            stamp = None
+        if self._hl_flow[0] != stamp:
+            self._hl_flow = (stamp, hl_flow.load(self.root))
+        return hl_flow.window(self._hl_flow[1], coin, close_ms)
+
+    def ratio(self, coin: str, close_ms: int):
+        """S7, AD-118: Binance's hourly accounts ratio of the coin, kept and renewed at most once an hour; None when
+        Binance lists no contract for it."""
+        from openinterests.preorder import outside
+        return outside.ratio(self.root, coin, close_ms, **({} if self._get is None else {"get": self._get}))
+
+    def dvol(self, coin: str, close_ms: int):
+        """S7, AD-119: Deribit's hourly DVOL of BTC or ETH, kept and renewed at most once an hour; None otherwise."""
+        from openinterests.preorder import outside
+        return outside.dvol(self.root, coin, close_ms, **({} if self._get is None else {"get": self._get}))
 
     def daily(self, coin: str, now_ms: int):
         from openinterests.market import candles as cd
@@ -438,7 +480,19 @@ class Worker:
         events = self.reads.spotting_events(coin, close_ms)
         if events is None:
             events = own_events(self.root, coin, close_ms, hours, daily)
-        return {"1h": hours, "4h": four, "1d": daily, "events": events,
+        #: S6'S FINE CANDLES (design 2.8.0, AD-111), only for a packaged version that reads the profiles
+        fine = {interval: self.reads.candles(coin, interval, now_ms) for interval in pmap.FINE} if reads_profiles() \
+            else None
+        #: S7'S SERIES (design 2.8.0, AD-117 to AD-119), each only for a packaged version that reads it: absent, its
+        #: facts are not applicable and the map says no input for it
+        outside = {}
+        if reads_source("hl_flow"):
+            outside["hl_flow"] = self.reads.hl_flow(coin, close_ms)
+        if reads_source("ratio"):
+            outside["ratio"] = self.reads.ratio(coin, close_ms)
+        if reads_source("dvol"):
+            outside["dvol"] = self.reads.dvol(coin, close_ms)
+        return {"1h": hours, "4h": four, "1d": daily, "events": events, "fine": fine, **outside,
                 "funding": self.reads.funding(coin, close_ms),
                 "btc": None if coin == "BTC" else self._btc_series(close_ms, now_ms),
                 "sessions": self.reads.sessions(coin, now_ms),

@@ -102,18 +102,18 @@ def test_the_review_reads_no_capture_for_a_version_that_does_not_read_it():
 
         def live(self, coin, now_ms):
             raise AssertionError("v0003 opens no capture for the predicted rate")
-    assert not rv.run(ticket(stop="650"), NOON_MS, maps=Maps(), account=None, catalogue=cm.load())["pending"]
+    assert not rv.run(ticket(stop="650"), NOON_MS, maps=Maps(), account=None, catalogue=cm.load("v0003"))["pending"]
 
 
 # -- AT-35: D2 and G4 -----------------------------------------------------------------------------------------------
 
 def reading(cat=None) -> cm.Catalogue:
-    doc = copy.deepcopy((cat or cm.load()).doc)
+    doc = copy.deepcopy((cat or cm.load("v0003")).doc)
     doc["reads"] = {"predicted_funding": True}
     return cm.Catalogue(doc)
 
 
-V3, V4 = cm.load(), reading()
+V3, V4 = cm.load("v0003"), reading()
 INTRADAY, SWING = (hz.INTRADAY, hz.TARGET_NEAR), (hz.SWING, "default")
 #: A HOT RATE THE LONG PAYS, PREDICTED FOR THE NEXT HOUR; THE RATE NOW CALM
 HOT = {"predicted": {"rate": "0.0004", "t_ms": 0, "age_ms": 2 * MIN}}

@@ -146,6 +146,22 @@ def test_escape_close_or_a_tap_outside_takes_the_price_proposed_away_the_order_u
     assert not [n for n in p.evaluate(NAMES) if n.startswith("New ")]
     p.wait_for_timeout(500)
     assert sent == [] and stack.hl.sent == []
+    #: EVERY LINE BACK ON THE CHART BEFORE THE SECOND DRAG (the full proof of 04ab0c83, run 50684656969, [close-400]: on
+    #: a slow runner the target's line was not placed yet once the phone's editor closed): waited for, never a fixed pause
+    p.wait_for_function(f"n => n.every(x => ({NAMES}).includes(x))", arg=sorted(NAME.values()), timeout=5000)
+    #: THE CHART BACK IN VIEW AND STILL (the full proof of 29909e2f, run 50702186917, [close-400], at this drag: the
+    #: phone's editor closed moves the page, so the target's line may be off screen or still moving when pressed): the
+    #: chart scrolled to again, then its target line at the same height 100 ms apart
+    p.evaluate("document.getElementById('oichart').scrollIntoView({block: 'center'})")
+    before = None
+    for _ in range(50):
+        now = p.evaluate(LINE_Y, "Target")
+        if before is not None and abs(now - before) < 0.5:
+            break
+        before = now
+        p.wait_for_timeout(100)
+    else:
+        raise AssertionError(f"the target's line still moving: {before} then {now}")
     _drag(p, "target", to=_y(p, TO["target"]), touch=width < 900)
     p.wait_for_selector(".pm .pin", timeout=5000)
     assert p.inner_text(".pm h3").startswith("Target")

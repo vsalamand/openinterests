@@ -203,9 +203,12 @@ def test_no_hour_is_closed_on_a_silent_connection():
 
 def test_the_ceiling_counts_the_follow_the_tickets_and_a_margin_under_hyperliquid_s_thousand():
     assert cf.PER_IP_SUBSCRIPTIONS == 1000 and cf.PER_IP_CONNECTIONS == 10
-    assert cf.CEILING + cf.FOLLOW_RESERVED + cf.TICKETS_RESERVED + cf.MARGIN == cf.PER_IP_SUBSCRIPTIONS
-    assert cf.ceiling(0) == cf.CEILING == 600
-    assert cf.ceiling(250) == 450 and cf.ceiling(10_000) == 0
+    #: AND HYPERLIQUID'S OWN FLOW, 150 (AT-57, design 2.8.0, AD-117): the plan still sums to 1 000, the margin untouched
+    assert cf.CEILING + cf.FOLLOW_RESERVED + cf.TICKETS_RESERVED + cf.TRADES_RESERVED + cf.MARGIN \
+        == cf.PER_IP_SUBSCRIPTIONS
+    assert cf.MARGIN == 200 and cf.TRADES_RESERVED == 150
+    assert cf.ceiling(0) == cf.CEILING == 450
+    assert cf.ceiling(250) == 300 and cf.ceiling(10_000) == 0
     #: ITS SENDS: subscriptions and pings under the 2 000 messages a minute
     assert cf.SENDS_PER_MIN + 60 // cf.PING_S < cf.PER_IP_SENDS_PER_MIN
     #: ITS RECONNECTIONS: never more than the 30 new connections a minute, the follow's beside it
@@ -287,11 +290,12 @@ def test_the_collector_holds_at_most_its_ceiling_paced_and_leaves_the_rest_to_re
         c.step()
         clock.t += 0.1
     subs = [x for x in made[0].sent if x[0] == "sub"]
-    assert len(subs) == cf.ceiling(150) == 550 and len(c.subscribed) == 550
-    assert c.left_out == coins[550:]
+    #: 1 000 − 200 − 100 − 150 (Hyperliquid's own flow, AD-117) − 150 followed
+    assert len(subs) == cf.ceiling(150) == 400 and len(c.subscribed) == 400
+    assert c.left_out == coins[400:]
     status = json.loads((tmp_path / ct.FOLDER / "status.json").read_text())
-    assert status["ceiling"] == 550 and status["follow"] == 150 and status["subscribed"] == 550
-    assert status["universe"] == 700 and len(status["left_out"]) == 150
+    assert status["ceiling"] == 400 and status["follow"] == 150 and status["subscribed"] == 400
+    assert status["universe"] == 700 and len(status["left_out"]) == 300
 
 
 def test_a_reconnection_waits_its_backoff_then_resubscribes_at_the_same_pace(tmp_path):

@@ -75,7 +75,8 @@ def _reclaim(close="662", extreme="655") -> dict:
 def test_at23_the_account_s_facts_and_g11_are_not_applicable_never_not_read():
     [line] = tp.review(_reclaim(), world(levels=LEVELS), CAT, CLOSE + 300_000)
     by = {f["id"]: f for f in line["facts"]}
-    for fid in fx.TYPICAL_NA:
+    #: THOSE THE VERSION HOLDS (I5 joins with v0004, S5.5)
+    for fid in (f for f in fx.TYPICAL_NA if f in CAT.ids):
         assert by[fid]["applicable"] is False and by[fid]["values"] == {"why": "typical order"}, fid
         assert by[fid]["unread"] == [], fid
     assert all(r["id"] != cm.NOT_READ for r in line["shown"])

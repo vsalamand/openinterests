@@ -84,3 +84,37 @@ G7_HOURS = 72
 #: G9 INTRADAY: THE US CASH OPEN WITHIN THIS MANY MINUTES, the stop under this many ATR 14 1h of the US-session hours
 G9_MINUTES = 60
 G9_ATR_1H_US = Decimal("1")
+#: THE BOOK'S (S5.4, AD-97, AD-98; Mary, round 28), intraday only. I5: THE SIZE RESTING WITHIN THIS MANY ATR 14 1H BEYOND
+#: THE STOP, below the order's own size at its stop
+I5_ZONE_ATR_1H = Decimal("0.25")
+#: I5 IS JUDGED ON ITS ZONE ON A READ WHOSE AGGREGATION'S STEP IS AT MOST THIS SHARE OF IT; on a coarser one, on an upper
+#: bound of the depth there, firing only when even that bound is below the order (relecteur, S5.4)
+I5_STEP_OF_ZONE = Decimal("0.5")
+#: D5: WITHIN THIS MANY ATR 14 1H OF THE MID, the size against the order this many times the size with it or more
+D5_ZONE_ATR_1H = Decimal("0.5")
+D5_TIMES = Decimal("2")
+#: T3: A LEVEL BETWEEN THE ENTRY AND THE TARGET HOLDING THIS MANY TIMES THE MEDIAN SIZE OF ITS SIDE'S LEVELS READ, on
+#: two reads 25 to 35 seconds apart at the same aggregation (phantom walls filtered)
+T3_TIMES = Decimal("5")
+#: S6'S PROFILES (design 2.8.0, AD-112): A HEAVY NODE, a run of rows each at this many times the session's mean row or
+#: more (the review's own, no tile judges a heavy row); A THIN NODE, a run at the volume tile's « thin » ratio or less
+#: between two heavy ones (`readings.THIN`, imported, never copied: `tests/test_thresholds_by_import.py`)
+HEAVY_NODE_X = Decimal("1.5")
+THIN_NODE_X = Decimal(readings.THIN)
+#: T6: THIS SHARE OF THE PATH OR MORE INSIDE THE SESSION'S HEAVY NODES (AD-113)
+T6_SHARE = Decimal("0.5")
+#: I5 SWING'S DEPTH KEPT OVER 24 HOURS (AD-115, AD-116): a read every this many seconds, the median over this many
+#: reads reaching the zone at least (12 hours), « Book depth » not read when the newest is this many seconds old
+DEPTH_EVERY_S = 900
+DEPTH_MIN_READS = 48
+DEPTH_STALE_S = 1_800
+#: S7 (design 2.8.0, AD-118 to AD-120). G13: THE ACCOUNTS RATIO AT THIS PERCENTILE OF ITS 30 DAYS OR ABOVE (a long: the
+#: share of the hours at or under it; a short in mirror, the share at or over it)
+G13_PERCENTILE = Decimal("0.9")
+#: I8: DVOL'S LAST CLOSE RANKED THIS HIGH OR HIGHER AMONG THE 720 HOURS BEFORE IT (its top 20 %)
+I8_RANK = Decimal("0.8")
+#: G8: A RELEASE WITHIN THIS MANY HOURS OF THE ORDER'S INSTANT, by horizon
+G8_HOURS = {"intraday": 24, "swing": 7 * 24}
+#: THE DEPTH MARKETS AT MOST, and how long a coin whose map was built stays one
+DEPTH_MARKETS = 24
+DEPTH_WANTED_S = 7 * 86_400

@@ -34,8 +34,17 @@ from openinterests.spotting import detect
 H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
 #: THE MAP'S SHAPE, written in every map and its cache: a cache of another version is built again (2: the 72 hours'
 #: extremes, 2026-12-18; 3: S2's flows, open interest, funding mean and premium, design 2.1.0; 4: S5's market class and
-#: the US-session hours' ATR, design 2.5.0; 5: S5's D11 window, design 2.5.0, AD-95)
-VERSION = 5
+#: the US-session hours' ATR, design 2.5.0; 5: S5's D11 window, design 2.5.0, AD-95; 6: S6's volume and TPO profiles,
+#: design 2.8.0, AD-111; 7: S7's Hyperliquid flow, accounts ratio and DVOL, design 2.8.0, AD-117 to AD-119)
+VERSION = 7
+#: S7'S SERIES (AD-117 to AD-119), by the name the « Not read » row says
+HL_FLOW, RATIO, DVOL = "HL flow", "Accounts ratio", "DVOL"
+#: S6'S PROFILES (design 2.8.0, AD-111): the fine candles they read, by the name the « Not read » row says
+PROFILE = "Profile"
+#: THE FINE CANDLES THE REVIEW'S TWO SESSIONS ARE DRAWN ON (AD-111), by their unit in seconds: the chart's opening
+#: frame picks 5m for the day at 1h, 5m or 15m for the week at 4h (`profiles.fine_unit`)
+FINE_OF = {300: "5m", 900: "15m"}
+FINE = tuple(FINE_OF.values())
 #: THE SERIES A MAP READS, BY THE NAME THE « NOT READ » ROW SAYS
 CANDLES, CANDLES_4H, DAILY, FUNDING, LEVELS, BTC = "Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC"
 #: S2'S (design 2.1.0, AD-72 to AD-74): the facts pass's flows of the coin, its open interest, its premium's 7 days
@@ -105,6 +114,100 @@ def candles_input(cs, unit: str, close_ms: int) -> dict:
     got = _closed(cs, step, close_ms)
     return _fresh(int(got[-1]["t"]) + step if got else None, step, close_ms // step * step,
                   f"no closed {unit} candle kept")
+
+
+def _floats(cs: list) -> list:
+    """Kept candles as the chart reads them: `{t: seconds, o, h, l, c, v}` floats (`+q.o` of Hyperliquid's strings)."""
+    return [{"t": int(k["t"]) // 1000, "o": float(k["o"]), "h": float(k["h"]), "l": float(k["l"]),
+             "c": float(k["c"]), "v": float(k["v"])} for k in cs]
+
+
+def profiles_of(given: dict, hours: list, four: list, close_ms: int) -> "tuple[dict | None, dict]":
+    """THE REVIEW'S DAY AND WEEK PROFILES AT `close_ms` (design 2.8.0, AD-111, AD-112): `given`, the kept fine candles
+    by interval (`FINE`; a string: why not read). The chart's rules (`market.profiles`): the day as the chart at 1h
+    draws it at its opening frame, the week as the chart at 4h, each on the fine unit that frame picks
+    (`profiles.fine_unit`), Row size Auto from the map's own 1h and 4h candles and the tick of the last 1h close
+    (`chart.price_decimals`, the asset page's `p.dec` at the price), the TPO on those same 1h and 4h candles.
+    `(profiles, input « Profile »)`: read when each fine series' last candle is the one closed by the close, not read at
+    two fine candles late or more (PO-REQ-32) or with no candle; a session in its first unit has no current profile,
+    read all the same (« no profile yet »)."""
+    from openinterests.market import profiles as pf
+    from openinterests.market.chart import price_decimals
+    out, worst = {}, None
+    if not hours:
+        return None, {"state": NOT_READ, "age_s": None, "why": "no closed 1h candle"}
+    dec = price_decimals(hours[-1]["c"])
+    hs = _floats(hours)
+    for name, per, unit_s, chart_cs in (("day", pf.DAY_S, pf.DAY_UNIT_S, hours),
+                                        ("week", 7 * pf.DAY_S, pf.WEEK_UNIT_S, four)):
+        sec = pf.fine_unit(per, unit_s, close_ms // 1000)
+        interval = FINE_OF.get(sec)
+        cs = given.get(interval) if isinstance(given, dict) and interval else given
+        if interval is None or isinstance(cs, str) or cs is None:
+            return None, {"state": NOT_READ, "age_s": None,
+                          "why": cs if isinstance(cs, str) else f"the {sec} s candles not given"}
+        step = sec * 1000
+        got = _closed(cs, step, close_ms)
+        state = _fresh(int(got[-1]["t"]) + step if got else None, step, close_ms // step * step,
+                       f"no closed {interval} candle kept")
+        if state["state"] != READ:
+            return None, state
+        s = pf.review_session(_floats(got), _floats(chart_cs), hs, per=per, unit_s=unit_s, close_s=close_ms // 1000,
+                              dec=dec, heavy_x=float(rules.HEAVY_NODE_X), thin_x=float(rules.THIN_NODE_X))
+        if s is None:
+            return None, {"state": NOT_READ, "age_s": None, "why": f"no {name} profile at the close"}
+        out[name] = s
+        worst = state if worst is None or (state["age_s"] or 0) > (worst["age_s"] or 0) else worst
+    return out, worst
+
+
+def hl_flow_of(got) -> "tuple[dict | None, dict | None]":
+    """HYPERLIQUID'S FLOW OF THE COIN (AD-117, `market.hl_flow.window`): `(flow, input « HL flow »)`; `(None, None)`
+    when the coin is not subscribed (D10 not applicable, no input)."""
+    if got is None:
+        return None, None
+    if isinstance(got, str):
+        return None, {"state": NOT_READ, "age_s": None, "why": got}
+    return got, {"state": READ, "age_s": 0, "why": None}
+
+
+def _hourly(doc, close_ms: int, name: str) -> "tuple[list | None, dict | None]":
+    """An outside hourly series kept (`preorder.outside`): its values up to the close, `(values, input)`; `(None, None)`
+    when the market has none (not applicable); not read when its last hour is two hours behind the close's last."""
+    if doc is None:
+        return None, None
+    hours = [(int(t), D(str(v))) for t, v in (doc.get("hours") or ()) if int(t) <= close_ms - H]
+    if not hours:
+        return None, {"state": NOT_READ, "age_s": None, "why": f"no {name} hour kept"}
+    state = _fresh(hours[-1][0] + H, H, close_ms // H * H, f"no {name} hour kept")
+    return (hours if state["state"] == READ else None), state
+
+
+def ratio_of(doc, close_ms: int) -> "tuple[dict | None, dict | None]":
+    """G13'S FIGURES (AD-118): the last hour's accounts ratio and the shares of the 30 days' hours at or under it and at
+    or over it."""
+    hours, state = _hourly(doc, close_ms, "accounts ratio")
+    if hours is None:
+        return None, state
+    vals = [v for _t, v in hours[-720:]]
+    last = vals[-1]
+    n = D(len(vals))
+    return {"t_ms": hours[-1][0], "last": str(last), "hours": len(vals),
+            "at_or_under": str(D(sum(1 for v in vals if v <= last)) / n),
+            "at_or_over": str(D(sum(1 for v in vals if v >= last)) / n)}, state
+
+
+def dvol_of(doc, close_ms: int) -> "tuple[dict | None, dict | None]":
+    """I8'S FIGURES (AD-119): DVOL's last close and its rank among the 720 hours before it (the share of them at or under
+    it)."""
+    hours, state = _hourly(doc, close_ms, "DVOL")
+    if hours is None:
+        return None, state
+    before = [v for _t, v in hours[-721:-1]]
+    last = hours[-1][1]
+    rank = D(sum(1 for v in before if v <= last)) / D(len(before)) if before else None
+    return {"t_ms": hours[-1][0], "last": str(last), "hours": len(before),
+            "rank": None if rank is None else str(rank)}, state
 
 
 def _atr(cs: list) -> "D | None":
@@ -468,6 +571,18 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
     market_hours = sessions.hours_of(market_class, coin,
                                      ((binance.LIST.get("markets") or {}).get("proofs") or {}).get(coin))
     us = atr_us_session(hours) if market_hours == sessions.US_CASH else None
+    #: S6 (design 2.8.0, AD-111): the profiles, only when the fine candles were given (a version that reads them)
+    profs = None
+    if series.get("fine") is not None:
+        profs, inputs[PROFILE] = profiles_of(series["fine"], hours, four, close_ms)
+    #: S7 (design 2.8.0, AD-117 to AD-119): each only when given (a version that reads it); absent, not applicable
+    outside = {}
+    for key, name, of in (("hl_flow", HL_FLOW, lambda x: hl_flow_of(x)), ("ratio", RATIO, lambda x: ratio_of(x, close_ms)),
+                          ("dvol", DVOL, lambda x: dvol_of(x, close_ms))):
+        if key in series:
+            outside[key], state = of(series[key])
+            if state is not None:
+                inputs[name] = state
     return {
         "v": VERSION, "coin": coin, "close_ms": close_ms, "built_ms": None,
         "atr": {u: _s(x) for u, x in atr.items()},
@@ -495,5 +610,7 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         "market_class": market_class,
         "market_hours": market_hours,
         "atr_1h_us": _s(us),
+        "profiles": profs,
+        "hl_flow": outside.get("hl_flow"), "ratio": outside.get("ratio"), "dvol": outside.get("dvol"),
         "inputs": inputs,
     }

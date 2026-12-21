@@ -7,7 +7,8 @@ give back the table's words exactly. `tests/test_preorder_catalogue.py` holds th
 
 Each version is the rows of the slices it serves (`VERSIONS`): `v0001` S1's, `v0002` S1's and S2's (design 2.1.0, §9),
 `v0003` S3's words (design 2.3.0, AD-80, AD-82; PRD 4.5): G1 « Target too close » with its two proofs, T2 naming its
-average without « % along », and PROFILE. A version once packaged is built again equal from the same table, the table
+average without « % along », and PROFILE; `v0004` S5's rows (design 2.7.0, AD-99, AD-100), G7 and T3 recorded only
+(`TRACE_V0004`), I5 intraday only, the thresholds it packages (`THRESHOLDS_V0004`) and the predicted rate read. A version once packaged is built again equal from the same table, the table
 at its own commit (`SOURCES`; the record names the version).
 
 Usage: python3 scripts/catalogue_build.py [--catalogue <CATALOGUE.md>] [--version vNNNN] [--check]"""
@@ -35,14 +36,43 @@ S2 = ("D1", "D4", "D8", "D9", "G3", "G4", "D2", "D6", "G2")
 STATUS = ("NOT-READ", "CHECKING", "NOTHING")
 #: THE FACTS OF S3 (design 2.3.0, AD-80): PROFILE, the costliest matched profile of What costs
 S3 = ("PROFILE",)
+#: THE FACTS OF S5 (design 2.5.0 to 2.7.0, AD-100): the market hours (G7, G9), the flow's divergence (D11), the book
+#: (I5, D5, T3)
+S5 = ("G7", "G9", "D11", "I5", "D5", "T3")
+#: THE FACTS OF S6 (design 2.8.0, AD-113): the profiles' I6 and T6 (I5 swing and T1's node obstacles on served rows)
+S6 = ("I6", "T6")
+#: THE FACTS OF S7 (design 2.8.0, AD-117 to AD-120): Hyperliquid's own flow, the accounts ratio, DVOL, the releases
+S7 = ("D10", "G13", "I8", "G8")
 #: EACH PACKAGED VERSION, THE FACTS IT SERVES
-VERSIONS = {"v0001": S1, "v0002": S1 + S2, "v0003": S1 + S2 + S3}
+VERSIONS = {"v0001": S1, "v0002": S1 + S2, "v0003": S1 + S2 + S3, "v0004": S1 + S2 + S3 + S5,
+            "v0005": S1 + S2 + S3 + S5 + S6 + S7}
 #: THE TABLE EACH VERSION IS BUILT FROM: its commit in `openinterests-reviews` (a version is never built from a later
 #: table: the words a record names stay its own)
 SOURCES = {"v0001": "88eba377445c0e201f25eb60cb9818bb8561e84d", "v0002": "88eba377445c0e201f25eb60cb9818bb8561e84d",
-           "v0003": "65be3bd9f9a0e1f709b3419aeee3290434b7074d"}
+           "v0003": "65be3bd9f9a0e1f709b3419aeee3290434b7074d", "v0004": "65be3bd9f9a0e1f709b3419aeee3290434b7074d",
+           "v0005": "65be3bd9f9a0e1f709b3419aeee3290434b7074d"}
 #: THE VERSION THE REVIEW SERVES (`preorder.catalogue.PACKAGED`)
-VERSION = "v0003"
+VERSION = "v0005"
+#: v0004'S SETTINGS (design 2.7.0, AD-99, AD-100; the project lead's decisions of 2026-12-20 on Mary's measure,
+#: `97-pre-order-review/FIRE-RATES-S5.md`): the new rows that miss Mary's targets with no setting inside their words
+#: enter trace only (recorded, never shown), coloured « trace » as the table's trace rows and as his answer « trace »
+#: sets one (`catalogue.apply_decided`; his « shown » makes it amber, the table's colour); I5 serves intraday alone until a 24 h depth
+#: is kept (S6); the version's own thresholds; D2 and G4 read the predicted rate
+TRACE_V0004 = ("G7", "T3")
+ONLY_V0004 = {"I5": ["intraday"]}
+THRESHOLDS_V0004 = {"I1_ATR_1H@swing": "0.45", "I7_VOLATILITY_X@intraday": "2.0", "I7_VOLATILITY_X@swing": "2.0"}
+READS_V0004 = {"predicted_funding": True}
+#: v0005'S SETTINGS (design 2.8.0, AD-121): v0004's rows as served, I5 on both horizons (the depth kept 24 hours, S6),
+#: T1's left words by obstacle; the new rows off Mary's target (shown on more than a third of a month's alerts of one
+#: kind or of his entries, `97-pre-order-review/FIRE-RATES-S6-S7.md`) recorded only, beside v0004's G7 and T3 (D10 and
+#: G13 are the table's own trace rows); its reads: the profiles' fine candles, Hyperliquid's flow, the ratio, DVOL
+#: Mary's measure (2026-12-21, reviews e27d3e75): I6 shown on 55 % of the month's break/hold alerts and 40 % of the
+#: short flips, G8 on 45 % of break/hold (a 7-day window holds a release most weeks): both off target, recorded only
+#: (the list is by fact: their intraday rows too); I8 within target, shown. T1 swing's node obstacles dropped
+#: (AD-122, 2026-12-21, the project lead's decision on Mary's proposal): T6 swing then takes the Target slot on 34 % of
+#: the reclaims, over a third, and is recorded only by the same rule
+TRACE_V0005 = TRACE_V0004 + ("G8", "I6", "T6")
+READS_V0005 = dict(READS_V0004, profiles=True, hl_flow=True, ratio=True, dvol=True)
 #: THE FAMILIES' FIXED ORDER ON SCREEN (PRD « The selection », step 6; PO-REQ-08)
 FAMILIES = ("Stop", "Target", "Flow", "Positioning", "Volatility", "Trend", "Levels", "Liquidations", "Session",
             "Your day", "Your habits", "Rules", "Profile")
@@ -99,6 +129,20 @@ _R_ON = r"(?P<r>[+−]?\d+(?:\.\d+)?)R on (?P<n>\d+) trades"
 #: costs' dollars
 RIGHT_3 = {"T2": rf"(?P<price>{_PX})", "PROFILE": rf"(?P<usd>{_USD}) on (?P<n>\d+) trades"}
 LEFT_3 = {"PROFILE": r"(?P<name>.+)"}
+#: FROM v0004 (S5): the book's dollars (« $42K », « $1.1M »), its price; the market hours; D11's words hold no figure
+_MONEY = r"\$[\d,]+(?:\.\d+)?[KMB]?"
+RIGHT_4 = {"I5": rf"(?P<usd>{_MONEY}) (?:bids|asks) for (?P<order>{_MONEY})",
+           "D5": rf"(?P<x>{_X})× the (?:bids|asks)",
+           "T3": rf"(?P<usd>{_MONEY}) (?:sell|buy) at (?P<price>{_PX})",
+           "G7": r"Closes in (?P<h>\d+)h",
+           "G9": r"US open in (?P<min>\d+) min"}
+#: FROM v0005 (S6, S7): the profile's range and share; Hyperliquid's own CVD share as D4's; DVOL's implied move by the
+#: horizon's unit (« 0.6% an hour », the table's swing « 3.0% a day »); the release and its distance
+RIGHT_5 = {"I6": rf"(?P<low>{_PX}) to (?P<high>{_PX}) (?:today|this week)",
+           "T6": r"(?P<pct>\d+)% in busy prices",
+           "D10": r"Net (?P<share>[+−]\d+(?:\.\d+)?%) (?:this hour|in 24h)",
+           "I8": r"(?P<pct>\d+(?:\.\d+)?)% (?P<per>an hour|a day)",
+           "G8": r"(?P<event>.+?) in (?P<when>\d+(?:h| days))"}
 T2_AVERAGE_3 = r"(?P<days>\d+)-day average before target"
 #: G1'S PROOF IN S1 IS ITS MARKET FIGURE (PO-REQ-83): the table's « S1: … » part of its right words; FROM S3 its R over
 #: the set, the « from S3: … » part (v0003)
@@ -208,8 +252,13 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
     missing = [i for i in served if i not in known]
     if missing:
         raise CatalogueError(f"ids of {version} missing from the table: {missing}")
-    third = _third(version)
+    third, fourth, fifth = _third(version), int(version[1:]) >= 4, int(version[1:]) >= 5
     right_of, left_of = (dict(RIGHT, **RIGHT_3), dict(LEFT, **LEFT_3)) if third else (RIGHT, LEFT)
+    if fourth:
+        right_of = dict(right_of, **RIGHT_4)
+    if fifth:
+        right_of = dict(right_of, **RIGHT_5)
+    trace, only = (TRACE_V0005, {}) if fifth else (TRACE_V0004, ONLY_V0004) if fourth else ((), {})
     rows = []
     for r in found:
         if r["id"] not in served:
@@ -218,8 +267,9 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
             raise CatalogueError(f"{r['id']}: not a family of the PRD: {r['family']!r}")
         if r["colour"] not in ("red", "amber", "white", "trace"):
             raise CatalogueError(f"{r['id']}: not a colour of the PRD: {r['colour']!r}")
-        row = {"id": r["id"], "family": r["family"], "horizons": _horizons(r["horizon"]), "colour": r["colour"],
-               "trace_only": r["colour"] == "trace", "order": r["order"],
+        row = {"id": r["id"], "family": r["family"], "horizons": only.get(r["id"]) or _horizons(r["horizon"]),
+               "colour": "trace" if r["id"] in trace else r["colour"],
+               "trace_only": r["colour"] == "trace" or r["id"] in trace, "order": r["order"],
                "left": {}, "right": {}, "example": {}, "text": {}}
         if r["id"] == "I2":
             #: I2'S TWO BANDS (the table's trigger): red within 0.25 ATR 1h of its pool, amber beyond
@@ -250,13 +300,22 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
             h = x["horizons"][0]
             x["left_by"] = {"level": dict(by[("T1", h)]["left"]), "node": dict(by[("T2", "intraday")]["left"]),
                             "average": dict(by[("T2", "swing")]["left"])}
+        if fifth and x["id"] == "T1" and x["horizons"] == ["intraday"]:
+            #: T1'S LEFT WORDS BY ITS OBSTACLE FROM v0005 (design 2.8.0, AD-114): a level's as served, a profile node's
+            #: T2's « Busy prices before target » (the T1 intraday row: « a POC reads « Busy prices before target » »).
+            #: T1 swing keeps v0004's row and its levels only: the week's POC and VAH were shown on 44 % of the month's
+            #: reclaims, off Mary's target, and a served row cannot be traced (AD-122, 2026-12-21)
+            x["left_by"] = {"level": dict(x["left"]), "node": dict(by[("T2", "intraday")]["left"])}
         if x["id"] == "PROFILE":
             #: PROFILE'S PROOF IN R (AD-80, PO-REQ-45): G1's words for his R over a set, only when the profile's n is
             #: What costs' count; else the table's dollars
             x["right_by"] = {"usd": dict(x["right"]), "r": dict(by[("G1", "swing")]["right_by"]["r"])}
-    return {"version": version, "source": {"file": str(SOURCE), "commit": source_commit},
-            "families": list(FAMILIES), "combined": COMBINED, "repeats": REPEATS, "levels": LEVELS,
-            "max_chars": 40, "rows": rows}
+    doc = {"version": version, "source": {"file": str(SOURCE), "commit": source_commit},
+           "families": list(FAMILIES), "combined": COMBINED, "repeats": REPEATS, "levels": LEVELS,
+           "max_chars": 40, "rows": rows}
+    if fourth:
+        doc.update(thresholds_packaged=dict(THRESHOLDS_V0004), reads=dict(READS_V0005 if fifth else READS_V0004))
+    return doc
 
 
 def _commit(path: Path) -> "str | None":

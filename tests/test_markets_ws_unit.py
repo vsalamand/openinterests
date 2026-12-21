@@ -41,7 +41,9 @@ def test_a_testnet_deploy_installs_and_restarts_it_and_mainnet_leaves_it_out():
     deploy = (ROOT / "scripts" / "deploy_testnet.sh").read_text()
     services = re.search(r"^SERVICES=\((.*?)\)$", deploy, re.M | re.S).group(1).split()
     installed = re.search(r"^INSTALLED=\((.*?)\)$", deploy, re.M).group(1).split()
-    assert "openinterests-markets-ws" in services and installed == ["openinterests-markets-ws"]
+    assert "openinterests-markets-ws" in services and installed == ["openinterests-markets-ws", "openinterests-hl-flow"]
+    #: HYPERLIQUID'S OWN FLOW (AD-117): installed and started, never restarted by a deploy (a restart cuts an hour)
+    assert "openinterests-hl-flow" not in services
     #: INSTALLED BEFORE THE RESTART, only when the served unit differs
     assert deploy.index("for s in ${INSTALLED[*]}") < deploy.index("systemctl restart \\$s.service")
     assert "cmp -s" in deploy and "systemctl daemon-reload" in deploy
