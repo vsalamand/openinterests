@@ -291,10 +291,35 @@ def _day(t_ms: int) -> str:
     return datetime.fromtimestamp(t_ms / 1000, timezone.utc).strftime("%Y-%m-%d")
 
 
+#: A SPLIT IS ONE STEP BETWEEN TWO NEIGHBOUR CAPTURES (one missed at most, `STEP_MS`), judged on a deployer's market, where
+#: shares split: 1.9 times catches a 2-for-1 with 5 % of drift in those minutes, and not para:ANSEM's fall of 2026-11-24,
+#: ÷1.79 in five minutes; a 3-for-2 steps less than that fall did and is not told from it. Kept while a window reaches it
+STEP, STEP_MS, STEP_KEPT_MS = Decimal("1.9"), 12 * 60_000, 7 * 24 * 3600 * 1000 + ADMITTED_MS
+
+
+def _steps(before: "dict | None", capture: dict) -> dict:
+    """`{coin: the instant its price was first read after its last step}`: the last capture's, and this one's."""
+    t, was = capture["t_ms"], (before or {}).get("ctx") or {}
+    out = {c: s for c, s in ((before or {}).get("steps") or {}).items() if t - s <= STEP_KEPT_MS}
+    if before and 0 < t - before["t_ms"] <= STEP_MS:
+        for c, v in capture["ctx"].items():
+            if ":" in c and was.get(c):
+                a, b = sorted((Decimal(str(v[MARK])), Decimal(str(was[c][MARK]))))
+                if b >= a * STEP:
+                    out[c] = t
+    return out
+
+
 def append(root, capture: dict) -> Path:
-    """Append one capture to its UTC day's file."""
+    """Append one capture to its UTC day's file, with the markets whose price stepped (`_steps`), if any."""
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
+    try:
+        steps = _steps(latest(root, now_ms=capture["t_ms"]), capture)
+    except Exception:                                   # noqa: BLE001 — a day file cut short never costs a capture
+        steps = {}
+    if steps:
+        capture = dict(capture, steps=steps)
     path = root / f"{PREFIX}{_day(capture['t_ms'])}{SUFFIX}"
     with gzip.open(path, "at") as f:
         f.write(json.dumps(capture, separators=(",", ":")) + "\n")

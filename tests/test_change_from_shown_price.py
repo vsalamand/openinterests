@@ -13,7 +13,6 @@ import pytest
 from openinterests.app import asset_page, columns, home_page, market_data, ui
 from openinterests.ideas import trade_ideas
 from openinterests.market import capture, markets_facts as mf, metrics
-from openinterests.market.series_break import crosses
 
 H = 3_600_000
 #: 2026-12-21 22:17 UTC, a capture; the hourly pass valued the markets at 21:40, on candles closed at 21:00
@@ -111,18 +110,78 @@ def test_a_strategy_s_conditions_keep_the_closed_hours_figure():
 
 # -- a split is no move ----------------------------------------------------------------------------------------------
 
-def test_a_split_no_pass_has_seen_yet_never_shows_as_a_move():
-    """xyz:SNDK, 2026-11-20: 753.69, then 92.58. Hyperliquid's previous day price of that hour was not recorded: held to
-    the same rule whether it is adjusted or not."""
-    c = cap({"xyz:SNDK": "92.58"}, {"xyz:SNDK": "750"})
-    before = {w: {"xyz:SNDK": ctx("753.69")} for w in columns.WINDOW_MS}
-    said = {"t_ms": PASS, "at": {"xyz:SNDK": PASS},
-            "markets": {"xyz:SNDK": {"price_change": {"1h": "0.2", "4h": "1", "24h": "2", "7d": "9"}}}}
-    for extra in (None, said):
-        assert set(table(c, before, extra)["xyz:SNDK"]["price_change"].values()) == {None}
-    #: the previous day price adjusted by Hyperliquid: its change is read, the kept captures' are not
-    adjusted = table(cap({"xyz:SNDK": "92.58"}, {"xyz:SNDK": "90"}), before, said)["xyz:SNDK"]["price_change"]
-    assert adjusted["24h"] is not None and adjusted["7d"] is None
+M = 60_000
+HOUR = T // H * H
+
+
+def kept(root, coin, marks, *, first=HOUR, every=5 * M, prev="100") -> list:
+    """The captures of `coin`, one every 5 minutes, written as the service writes them; their instants."""
+    at = [first + k * every for k in range(len(marks))]
+    for t, mark in zip(at, marks):
+        capture.append(root, cap({coin: str(mark)}, {coin: prev}, t))
+    return at
+
+
+def shown(root, coin, now, row=None, at=None):
+    """What a page shows at `now` on the kept captures, the pass having valued `coin` at `at`."""
+    c = capture.latest(root, now_ms=now)
+    extra = None if row is None else {"markets": {coin: row}, "at": {coin: at or now}}
+    return columns.facts(c, columns.bases(root, c), extra, now_ms=now)[coin]["price_change"]
+
+
+@pytest.mark.parametrize("after", ["50.2", "49", "52", "33.4", "12.5", "199"])
+def test_a_price_that_steps_as_a_split_is_unread_until_the_pass_reads_the_hour(tmp_path, after):
+    """2-for-1 with its drift, 3-for-1, 8-for-1 (xyz:SNDK), a reverse split: one step between two captures."""
+    marks = [100] * 14 + [after] * 20
+    at = kept(tmp_path, "xyz:ABC", marks)
+    step = at[14]                                                                     # 10 minutes into the next hour
+    before = {"price_change": {"24h": "0"}, "hours_to": {"": str(HOUR + H)}}          # the pass, on the hour before
+    assert shown(tmp_path, "xyz:ABC", at[13], before)["24h"] == 0
+    for now in (step, step + 40 * M):
+        for row, t in ((before, now), (before, now - 5 * H), (None, None)):           # fresh, stale, absent
+            got = shown(tmp_path, "xyz:ABC", now, row, t)
+            assert got["24h"] is None and got["1h"] is None
+    #: an hour and ten minutes on, the 1h change is on the new scale alone; 24h still crosses the step
+    late = shown(tmp_path, "xyz:ABC", step + 75 * M, before)
+    assert late["1h"] == 0 and late["24h"] is None
+    #: THE PASS HAS READ THE HOUR: a split, it says so and the window stays unread; no split, the move is shown
+    read = {"hours_to": {"": str(HOUR + 2 * H)}}
+    assert shown(tmp_path, "xyz:ABC", at[-1], dict(read, split_ms={"": str(HOUR + H)}))["24h"] is None
+    assert shown(tmp_path, "xyz:ABC", at[-1], read)["24h"] == D(after) - 100
+
+
+#: PARA:ANSEM, 2026-11-24, HYPERLIQUID'S 5M CLOSES FROM 08:45 TO 10:40 UTC (candleSnapshot, read on 2026-12-22): its fall
+#: is no slope, ÷1.79 in the five minutes to 09:00, then up to 1.2 times each five minutes
+ANSEM = ("0.036478 0.036478 0.020424 0.0211 0.0177 0.01652 0.018877 0.01836 0.015173 0.017939 0.018655 0.0199 0.01926 "
+         "0.01855 0.02032 0.0193 0.02416 0.02184 0.02175 0.021121 0.021043 0.021168 0.02226").split()
+
+
+def test_a_real_fall_stays_shown_while_it_happens(tmp_path):
+    first = HOUR + 45 * M
+    kept(tmp_path, "para:ANSEM", ["0.036478"] * 13, first=first - 65 * M, prev="0.0366")
+    at = kept(tmp_path, "para:ANSEM", ANSEM, first=first, prev="0.0366")
+    pass_ = {"price_change": {"1h": "-0.1"}, "hours_to": {"": str(HOUR)}}
+    for i, now in enumerate(at):
+        for row, t in ((pass_, now), (pass_, now - 5 * H), (None, None)):
+            got = shown(tmp_path, "para:ANSEM", now, row, t)
+            assert got["24h"] == (D(ANSEM[i]) / D("0.0366") - 1) * 100
+            back = now - H
+            was = D(ANSEM[at.index(back)]) if back in at else D("0.036478")
+            assert got["1h"] == (D(ANSEM[i]) / was - 1) * 100
+
+
+def test_a_step_is_judged_between_neighbours_on_a_deployer_s_market_alone(tmp_path):
+    #: a first-DEX market never splits; two captures further apart than a missed one say nothing
+    kept(tmp_path / "a", "BTC", [100, 40])
+    kept(tmp_path / "b", "xyz:ABC", [100, 40], every=20 * M)
+    for root, coin in (("a", "BTC"), ("b", "xyz:ABC")):
+        c = capture.latest(tmp_path / root, now_ms=T + H)
+        assert "steps" not in c and shown(tmp_path / root, coin, c["t_ms"])["24h"] == -60
+    #: one capture missed: still neighbours; forgotten once no window reaches it
+    at = kept(tmp_path / "c", "xyz:ABC", [100, 40, 40], every=10 * M)
+    assert capture.latest(tmp_path / "c", now_ms=at[-1])["steps"] == {"xyz:ABC": at[1]}
+    capture.append(tmp_path / "c", cap({"xyz:ABC": "40"}, {}, at[1] + 8 * 24 * H))
+    assert "steps" not in capture.latest(tmp_path / "c", now_ms=at[1] + 8 * 24 * H)
 
 
 def test_a_split_the_pass_saw_leaves_the_windows_across_it_unread_whatever_its_ratio():
@@ -148,6 +207,7 @@ def test_the_pass_says_the_hour_of_a_split():
     r = ev.Reading(coin="xyz:SNDK", signal_candle_ms=end - 4 * H, at_ms=T, daily="not read", four_hours="not read",
                    candles={"1h": hours}, closed_at_ms=end)
     got, _ = mf.facts_of(r)
+    assert got["hours_to"] == {"": str(end)}
     assert got["split_ms"] == {"": str(end - 5 * H)} and "24h" not in got.get("price_change", {})
     json.dumps(got)
     whole, _ = mf.facts_of(ev.Reading(coin="xyz:SNDK", signal_candle_ms=end - 4 * H, at_ms=T, daily="not read",
@@ -155,38 +215,6 @@ def test_the_pass_says_the_hour_of_a_split():
     assert "split_ms" not in whole
 
 
-def test_no_market_of_the_real_capture_loses_a_true_figure_to_the_split_rule():
-    """178 deployers' markets on 2026-11-30, no split unseen that day: every change the closed candles read is shown, the
-    largest gap between the two being 1.13 (xyz:SHAZ, 1h) under the threshold of 1.25."""
-    from tests import home_scene
-    capture_, bases, doc = home_scene.real()
-    got = columns.facts(capture_, bases, doc, now_ms=capture_["t_ms"])
-    lost = [(c, w) for c, f in got.items() if ":" in c for w, x in f["price_change"].items()
-            if x is None and ((doc["markets"].get(c) or {}).get("price_change") or {}).get(w) is not None]
-    assert lost == [] and sum(":" in c for c in got) == 178
-
-
 def test_the_change_s_sheet_says_what_it_measures():
     x = metrics.REGISTRY["price_change"]
     assert (x["sheet"], x["freq"]) == ("Price change over the period.", metrics.CAPTURE)
-
-
-@pytest.mark.parametrize("coin, now, before, closed, want", [
-    ("xyz:SNDK", "92.58", "753.69", None, True), ("xyz:SNDK", "92.58", "753.69", "2", True),
-    #: para:ANSEM, 7 days to 2026-11-30 (the real capture kept in the tests): a move its whole candles say too
-    ("para:ANSEM", "42.3", "100", "-59.1", False), ("para:ANSEM", "42.3", "100", None, True),
-    #: a 2-for-1 and a 3-for-2 before the pass reads their candle, the price drifting either way in the hour (review of
-    #: 0c9cf295): 100 to 50.2 showed as −49.8 %
-    ("xyz:ABC", "50.2", "100", "0.3", True), ("xyz:ABC", "46", "100", "0.3", True), ("xyz:ABC", "58", "100", "0.3", True),
-    ("xyz:ABC", "66.7", "100", "0.3", True), ("xyz:ABC", "61", "100", None, True), ("xyz:ABC", "74", "100", "-1", True),
-    #: a reverse split
-    ("xyz:ABC", "196", "100", "0.3", True), ("xyz:ABC", "148", "100", None, True),
-    #: a 3-for-2 after a week up 20 %: −20 % is no move either
-    ("xyz:ABC", "80", "100", "20", True),
-    #: the same sizes, moves the closed candles say: shown
-    ("xyz:ABC", "50.2", "100", "-48", False), ("xyz:ABC", "66.7", "100", "-30", False),
-    ("xyz:ABC", "148", "100", "41", False),
-    #: a first-DEX market does not split: WLFI −70 % in 7 days is a move
-    ("WLFI", "29.8", "100", None, False), ("WLFI", "50.2", "100", "0.3", False), ("xyz:MU", "101", "100", None, False)])
-def test_two_prices_across_a_split(coin, now, before, closed, want):
-    assert crosses(coin, D(now), D(before), None if closed is None else D(closed)) is want

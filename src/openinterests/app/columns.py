@@ -50,7 +50,6 @@ FUNDING_HOURS = {"%/h": 1, "%/8h": 8, "%/yr": 24 * 365}
 #: HYPERLIQUID'S ASSET TYPES, its own words (`perpCategories`); a market of the first DEX unlisted there is Crypto
 TYPES = ("All", "Crypto", "Stocks", "Commodities", "Indices", "FX", "Pre-IPO", "Rates")
 from openinterests.market.capture import ADMITTED_MS, CATEGORY, category_of  # noqa: E402,F401 — one definition
-from openinterests.market.series_break import crosses  # noqa: E402
 #: THE BUILDER'S COMPARISONS, its words (Vincent: « autant d'options qu'il y en avait dans le Builder »)
 OPS = {"above": "Above", "below": "Below", "at_least": "At least", "at_most": "At most", "between": "Between"}
 #: THE PRODUCT'S DEFAULT SET (§0quinquies.1): every column without a filter — a filter is the user's choice
@@ -263,22 +262,17 @@ def default_window(metric: str) -> "str | None":
     return m.get("default") or (m["windows"][-1] if m["windows"] else None)
 
 
-def _price_change(coin: str, mark, t_ms, prev, base, closed: dict, split) -> dict:
+def _price_change(mark, t_ms, prev, base, row: dict, step) -> dict:
     """THE PRICE'S CHANGE IS THE CHANGE OF THE PRICE SHOWN (the served defect of 2026-12-21: on closed hours, up to three
     hours behind the price beside it, xyz:INTC read −0.12 % while it was up): 24h against Hyperliquid's previous day
     price (`prev`), 1h, 4h and 7d against the mark of the capture that window earlier (`base`), the open interest's own.
-    An earlier price not read: None, never the hourly pass's figure. NEVER ACROSS A SPLIT: None when the pass saw the
-    price change scale after the earlier price was read (`split`, its hour counted whole), or when the two
-    prices say one it has not seen (`series_break.crosses`)."""
-    out = {}
-    for w in METRICS["price_change"]["windows"]:
-        before = _d(prev) if w == "24h" else base(w, MARK)
-        cut = split is not None and t_ms and int(t_ms) - WINDOW_MS[w] - ADMITTED_MS < int(split) + WINDOW_MS["1h"]
-        if before is None or before <= 0 or cut or crosses(coin, mark, before, _d(closed.get(w))):
-            out[w] = None
-        else:
-            out[w] = _change(mark, before)
-    return out
+    An earlier price not read: None, never the hourly pass's figure. NEVER ACROSS A SPLIT: None when the earlier price
+    may be older than the split's hour the pass said (`split_ms` of its `row`), or than the price's step between two
+    captures (`step`, `capture.STEP`) while the pass has not read that hour (`hours_to`). Neither ages with the row."""
+    split, read = ((row.get(k) or {}).get("") for k in ("split_ms", "hours_to"))
+    since = max(int(split) + WINDOW_MS["1h"] if split else 0, int(step) if step and int(read or 0) <= int(step) else 0)
+    return {w: None if t_ms and int(t_ms) - WINDOW_MS[w] - ADMITTED_MS < since
+            else _change(mark, _d(prev) if w == "24h" else base(w, MARK)) for w in METRICS["price_change"]["windows"]}
 
 
 def facts(capture, bases=None, extra=None, now_ms: "int | None" = None, *, closed_price: bool = False) -> dict:
@@ -307,10 +301,9 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None, *, close
             "oi_change": {w: _change(oi_units, base(w, OI)) for w in METRICS["oi_change"]["windows"]},
         }
         got = {} if stale else _facts_of(extra, capture, coin, now_ms)
-        #: A SPLIT'S HOUR DOES NOT AGE: read from the pass's row however old, unlike its figures
-        split = ((((extra or {}).get("markets") or {}).get(coin) or {}).get("split_ms") or {}).get("")
         change = {} if stale or closed_price else _price_change(
-            coin, mark, (capture or {}).get("t_ms"), prev.get(coin), base, got.get("price_change") or {}, split)
+            mark, (capture or {}).get("t_ms"), prev.get(coin), base, ((extra or {}).get("markets") or {}).get(coin) or {},
+            ((capture or {}).get("steps") or {}).get(coin))
         rows[coin] = (got, change)
         if stale:
             out[coin].update(oi=None, volume=None, funding=None, type=None,

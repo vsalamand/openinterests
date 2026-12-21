@@ -288,6 +288,8 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
     out = {}
     #: THE HOUR ITS PRICE CHANGED SCALE, a split's (`series_break`), among the 1h candles kept: a change read from two
     #: captures on either side of it is no move (`columns.facts`)
+    if isinstance(c1, list) and c1:
+        out["hours_to"] = {"": str(int(c1[-1]["t"]) + H)}     # how far its hours are read: a step after it is not judged
     at = broken(whole.coin, c1) if isinstance(c1, list) else None
     if at is not None:
         out["split_ms"] = {"": str(int(c1[at]["t"]))}
