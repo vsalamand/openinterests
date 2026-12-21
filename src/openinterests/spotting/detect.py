@@ -6,8 +6,8 @@ Events (epic PRD, « Rules, edge cases and failure modes »):
 - swept then reclaimed: a closed 1h candle's wick passes a key level strictly and its close does not;
 - broken and held: two consecutive closed 1h candles close beyond a key level, the event at the second close, both
   judged against the levels in force at the second candle;
-- funding flip: the 24-hour mean of the hourly funding leaves the ±0.0005 %/h dead zone with the sign opposite to its
-  last sign outside it.
+- funding flip: the 24-hour mean of the hourly funding sits outside the ±0.0005 %/h dead zone with the sign opposite to
+  the last flip recorded (story 7.7: a sign that turned back inside the cooldown and holds is recorded at its end).
 A level gives one event per period (its day, ISO week or month); one event spends every level it names. One funding flip
 per market per 24 hours."""
 from __future__ import annotations
@@ -125,8 +125,11 @@ def _funding_events(state: dict, coin: str, candles: list, funding: dict, close_
     s = _sign(mean)
     if s == 0:
         return [], state
-    last, until = state.get("sign"), state.get("cooldown_ms")
-    state = dict(state, sign=s)
+    #: STORY 7.7 (SP-OQ-9, Vincent 2026-12-16): COMPARED WITH THE SIGN OF THE LAST FLIP RECORDED (`flip_sign`), NOT THE
+    #: LAST SIGN SEEN (`sign`, which follows the mean through the cooldown): a sign that turned back inside the cooldown
+    #: and holds is recorded at its end. A state written before 7.7 takes its `sign`; a market's first sign sets both
+    last, until = state.get("flip_sign", state.get("sign")), state.get("cooldown_ms")
+    state = dict(state, sign=s, flip_sign=s if last is None else last)
     if last is None or s == last or (until is not None and close_ms < until):
         return [], state
     close = next((k["c"] for k in candles if int(k["t"]) == close_ms - H), None)
@@ -135,13 +138,13 @@ def _funding_events(state: dict, coin: str, candles: list, funding: dict, close_
         "close_ms": close_ms, "close": None if close is None else str(close), "extreme": None, "move": None,
         "mean_rate": str(mean), "bridged_hour_ms": bridged,
     }
-    return [event], dict(state, cooldown_ms=close_ms + FUNDING_COOLDOWN_MS)
+    return [event], dict(state, flip_sign=s, cooldown_ms=close_ms + FUNDING_COOLDOWN_MS)
 
 
 def detect(state: dict, coin: str, candles_1h: list, daily: list, funding: dict, close_ms: int) -> "tuple[list, dict]":
     """`(events, state)` of one market at the 1h close `close_ms`.
 
-    `state`: the market's own (`{spent: [...], sign, cooldown_ms}`), `{}` for a market newly watched.
+    `state`: the market's own (`{spent: [...], sign, flip_sign, cooldown_ms}`), `{}` for a market newly watched.
     `candles_1h`: closed 1h candles `{t, o, h, l, c, v}` (Decimal), `t` the open time; the candle of this close and the
     one before are read. `daily`: closed Daily candles. `funding`: `{paid: {hour_ms: rate}, in_force: {hour_ms: rate}}`,
     each hour the one its rate is paid at."""

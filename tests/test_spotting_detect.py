@@ -1,6 +1,6 @@
 """SPOTTING'S ONE DEFINITION OF AN EVENT (epic-spotting-notifications, S1; technical design AD-2): the three events on
-fixture candles, spent levels, two levels at one price, the funding flip with its first sign, cooldown and bridge, event
-life and spot agreement."""
+fixture candles, spent levels, two levels at one price, the funding flip with its first sign, cooldown and bridge, the
+sign held through the cooldown (story 7.7), event life and spot agreement."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -100,12 +100,18 @@ def test_funding_first_exit_sets_the_sign_then_flips_once_then_cools_down_then_a
     assert _kinds(events) == [("funding_flip", ())]
     assert D(events[0]["mean_rate"]) == D("-0.000012") and events[0]["bridged_hour_ms"] is None
     assert events[0]["close"] == "100" and events[0]["move"] is None and events[0]["levels"] == []
-    #: A SECOND FLIP WITHIN 24 HOURS: nothing; the sign follows it
+    #: A SECOND FLIP WITHIN 24 HOURS: nothing; the sign follows it, the last flip's sign kept (story 7.7)
     events, state = dt.detect(state, "AVAX", _bars(t + 5 * H), [], _funding(t + 5 * H, "0.00001"), t + 5 * H)
-    assert events == [] and state["sign"] == 1
-    #: A MEAN JUMPING ACROSS THE WHOLE ZONE IN ONE HOUR, past the cooldown: one flip
+    assert events == [] and state["sign"] == 1 and state["flip_sign"] == -1
+    #: HELD THROUGH THE COOLDOWN: one flip at its end
     t2 = t + 2 * H + DAY
-    events, state = dt.detect(state, "AVAX", _bars(t2), [], _funding(t2, "-0.00002"), t2)
+    events, state = dt.detect(state, "AVAX", _bars(t2), [], _funding(t2, "0.00001"), t2)
+    assert _kinds(events) == [("funding_flip", ())] and state["flip_sign"] == 1
+    #: A MEAN JUMPING ACROSS THE WHOLE ZONE IN ONE HOUR, past the cooldown: one flip
+    t3 = t2 + DAY
+    events, state = dt.detect(state, "AVAX", _bars(t3 - H), [], _funding(t3 - H, "0.00001"), t3 - H)
+    assert events == []
+    events, state = dt.detect(state, "AVAX", _bars(t3), [], _funding(t3, "-0.00002"), t3)
     assert _kinds(events) == [("funding_flip", ())]
 
 
@@ -121,6 +127,60 @@ def test_the_newest_hour_bridged_by_its_rate_in_force_two_missing_unread():
     assert events == [] and kept["sign"] == 1
     #: ONE MISSING WITH NO RATE IN FORCE: unread too
     assert dt.detect(state, "AVAX", _bars(t), [], _funding(t, "-0.00002", skip=(0,)), t)[0] == []
+
+
+#: STORY 7.7 (SP-REQ-06, SP-REQ-07; SP-OQ-9 settled by Vincent, 2026-12-16): AT THE COOLDOWN'S END THE MEAN IS COMPARED
+#: WITH THE LAST FLIP RECORDED, NOT WITH THE LAST SIGN SEEN
+T = MONDAY + 10 * H
+
+
+def _hours(state, rate_at, first, last):
+    """Detect at each close from `first` to `last`, the 24-hour mean at each one `rate_at(close)`: `(flips, state)`."""
+    flips = []
+    for c in range(first, last + 1, H):
+        events, state = dt.detect(state, "AVAX", _bars(c), [], _funding(c, rate_at(c)), c)
+        flips += [(e["close_ms"], dt._sign(D(e["mean_rate"]))) for e in events]
+    return flips, state
+
+
+def test_a_flip_that_turns_back_inside_the_cooldown_and_holds_is_recorded_at_its_end():
+    """Positive at 10:00, negative from 13:00 and holding: one flip to negative at the next day's 10:00 close."""
+    rate = lambda c: "-0.00001" if c < T or c >= T + 3 * H else "0.00001"  # noqa: E731
+    flips, state = _hours({}, rate, T - H, T + 30 * H)
+    assert flips == [(T, 1), (T + DAY, -1)]
+    assert state["sign"] == -1 and state["flip_sign"] == -1 and state["cooldown_ms"] == T + 2 * DAY
+
+
+def test_a_flip_whose_sign_turns_back_again_before_the_cooldown_ends_records_nothing():
+    """Positive at 10:00, negative from 13:00, positive again from the next day's 06:00: no flip at its 10:00."""
+    rate = lambda c: "-0.00001" if c < T or T + 3 * H <= c < T + 20 * H else "0.00001"  # noqa: E731
+    flips, state = _hours({}, rate, T - H, T + 30 * H)
+    assert flips == [(T, 1)] and state["flip_sign"] == 1 and state["cooldown_ms"] == T + DAY
+
+
+def test_a_mean_crossing_back_and_forth_after_the_cooldown_flips_at_most_once_a_day():
+    rate = lambda c: "-0.00001" if c < T or (c >= T + DAY and (c // H) % 2) else "0.00001"  # noqa: E731
+    flips, _ = _hours({}, rate, T - H, T + 4 * DAY)
+    assert len(flips) == 4 and flips[0] == (T, 1)
+    assert all(b[0] - a[0] >= DAY for a, b in zip(flips, flips[1:]))
+
+
+def test_a_state_written_before_7_7_takes_its_last_sign_as_the_last_flip_s():
+    """A market's state written by S1 (7.1): `sign`, a cooldown ended, no `flip_sign`."""
+    before = {"spent": [], "sign": -1, "cooldown_ms": T - 5 * H, "last_close_ms": T - H}
+    events, state = dt.detect(before, "AVAX", _bars(T), [], _funding(T, "-0.00001"), T)
+    assert events == [] and state["flip_sign"] == -1 and state["cooldown_ms"] == T - 5 * H
+    #: IN THE DEAD ZONE OR UNREAD: the state as it was written
+    assert dt.detect(before, "AVAX", _bars(T), [], _funding(T, "0.000001"), T) == ([], before)
+    events, state = dt.detect(before, "AVAX", _bars(T), [], _funding(T, "0.00001"), T)
+    assert _kinds(events) == [("funding_flip", ())] and state["flip_sign"] == 1
+
+
+def test_a_market_s_first_sign_sets_both_signs_and_records_no_flip():
+    events, state = dt.detect({}, "AVAX", _bars(T), [], _funding(T, "0.000001"), T)
+    assert events == [] and "sign" not in state and "flip_sign" not in state
+    events, state = dt.detect(state, "AVAX", _bars(T + H), [], _funding(T + H, "-0.00001"), T + H)
+    assert events == [] and state["sign"] == -1 and state["flip_sign"] == -1 and "cooldown_ms" not in state
 
 
 def test_event_life_ends_at_the_close_that_undoes_it_or_after_24_hours():

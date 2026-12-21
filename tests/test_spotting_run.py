@@ -300,6 +300,26 @@ def test_a_market_new_to_spotting_never_announces_a_level_broken_days_ago(tmp_pa
     assert any("funding" in n for n in line["notes"])
 
 
+def test_7_7_a_state_written_before_it_is_read_and_the_earlier_events_stay_byte_for_byte(tmp_path):
+    """Story 7.7 (SP-REQ-06): SOL's state as S1 wrote it (`sign`, no `flip_sign`), the month's events file already
+    holding earlier lines; the run records the flip against that sign, appends, and rewrites no earlier line."""
+    store.save_markets(tmp_path, {"SOL": {"spent": [], "sign": -1, "cooldown_ms": CLOSE - 3 * H,
+                                          "last_close_ms": CLOSE - H}})
+    earlier = {"id": dt.event_id("SOL", dt.FUNDING_FLIP, [], CLOSE - 27 * H), "coin": "SOL", "kind": dt.FUNDING_FLIP,
+               "levels": [], "close_ms": CLOSE - 27 * H, "close": "100", "extreme": None, "move": None,
+               "mean_rate": "-0.00001", "bridged_hour_ms": None, "spot": None, "readings": [], "oi_usd": None}
+    store.write_events(tmp_path, [earlier])
+    before = store.events_path(tmp_path, CLOSE).read_bytes()
+    paid = {CLOSE - i * H: D("0.00001") for i in range(30)}
+    x, _, _ = _inputs(tmp_path, funding=lambda coin, a, b: {"paid": paid, "in_force": {}})
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    after = store.events_path(tmp_path, CLOSE).read_bytes()
+    assert line["events"] == 2 and after.startswith(before) and after != before
+    assert sorted(e["kind"] for e in store.events_at(tmp_path, CLOSE)) == [dt.FUNDING_FLIP, dt.RECLAIM]
+    sol = store.markets(tmp_path)["SOL"]
+    assert sol["sign"] == sol["flip_sign"] == 1 and sol["cooldown_ms"] == CLOSE + DAY
+
+
 def test_an_event_a_failed_run_wrote_gets_its_fate_at_the_next_run(tmp_path):
     """Independent review: written, then the run failed before sending: the next hour logs it dropped late."""
     x, tg, _ = _inputs(tmp_path, accounts=lambda: (_ for _ in ()).throw(RuntimeError("accounts unread")))
