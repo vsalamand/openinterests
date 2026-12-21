@@ -10,7 +10,9 @@ carries `reviews`, one item per reviewed entry that opened or grew it, adds incl
   look-back, so an older line is another ticket's), read from the review records of the months of those two days. The
   limit, accepted: a ticket whose own review was never drawn (the route pending or failed, sent before its answer)
   within two days of an earlier review drawn on its market and side is read at that one. Its item:
-  `{cloid, oids, at, drawn_t_ms, catalogue, horizon, reason, alert_id, dropped, fired, colours, shown, ran}` — `reason`
+  `{cloid, oids, at, drawn_t_ms, catalogue, horizon, reason, alert_id, dropped, fired, colours, shown, ran, facts,
+  ticket}` — `facts` each fired fact's figures, values and row kind, `ticket` the drawn line's side and prices (the
+  week's question's values, absent from an item kept before them), `reason`
   the horizon's (G1's set, AD-82), `dropped` the facts the selection cut (AD-84), `colours` each fired
   fact's band or colour (I2's band, never its displayed colour), `ran` the facts that applied and were read without
   firing (the effects' « could run and did not », AD-77). No press state: not reviewed (placed before the review
@@ -54,6 +56,8 @@ ALERT, NO_ALERT = "after an alert", "no alert"
 #: THE SELECTION'S STEPS THAT CUT A FACT FROM THE ROWS (`preorder.select`: THREE, FAMILY, COMBINED), read again under
 #: « Not shown » (AD-84)
 CUT_STEPS = ("three", "family", "combined")
+#: THE TICKET'S FIELDS AN ITEM KEEPS (`preorder.review.FIELDS`'s prices and side)
+TICKET = ("side", "entry", "stop", "target")
 
 
 # -- the reads: files only -----------------------------------------------------------------------------------------------
@@ -136,7 +140,13 @@ def item_of(entry: dict, lines) -> "dict | None":
             "fired": sorted({f["id"] for f in facts if f.get("fired")}),
             "colours": {f["id"]: _band(f) for f in facts if f.get("fired")},
             "shown": [r["id"] for r in press.get("shown") or () if isinstance(r, dict) and r.get("colour") in FLAGS],
-            "ran": sorted({f["id"] for f in facts if f.get("applicable") and f.get("read") and not f.get("fired")})}
+            "ran": sorted({f["id"] for f in facts if f.get("applicable") and f.get("read") and not f.get("fired")}),
+            #: WHAT EACH FIRED FACT READ ON THIS ORDER (the week's question, « Your last: SOL long, Feb 25, −1.0R » and
+            #: the values under it, 99-pre-order-review-s5 `metric/rows.py`): its figures, its values, its row's kind
+            "facts": {f["id"]: {"figures": dict(f.get("figures") or {}), "values": dict(f.get("values") or {}),
+                                "left_kind": f.get("left_kind")} for f in facts if f.get("fired")},
+            #: THE DRAWN LINE'S TICKET, the prices the question's lines measure from
+            "ticket": {k: (press.get("ticket") or {}).get(k) for k in TICKET}}
 
 
 def oids_by_cloid(rows) -> dict:

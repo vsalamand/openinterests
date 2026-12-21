@@ -5,6 +5,7 @@
         OI_PUBLIC_ORIGIN=https://app.openinterests.trade OI_TG_TOKEN_AGENT=… OI_TG_CHAT_AGENT=… \\
         python scripts/machine/spotting.py
     python scripts/machine/spotting.py --replay 2026-12-17 [--coin SOL]
+    python scripts/machine/spotting.py --ask-now      # the week's questions now (the Testnet trial, AD-108)
 
 Run at :04:30 UTC by `openinterests-spotting.timer`. Detects the three universal events on the operator's watchlist at
 the 1h close just past (and the closes a stopped service missed, logged dropped late), reading Hyperliquid as the
@@ -47,6 +48,9 @@ REVIEW_OUTSIDE_TIMEOUT_S = 10
 #: events then dropped late), the reads skipped kept on the run's line (`late_reads`); the day counters read before a
 #: message wait until COUNTERS_UNTIL_MS at most (their read then unread). Every send leaves by :15 (`send.WINDOW_MS`)
 RUN_WAIT_S, RUN_UNTIL_MS, COUNTERS_UNTIL_MS = 60, 9 * 60_000, 13 * 60_000
+#: `--ask-now` REFUSED FROM A MINUTE BEFORE THE TIMER'S :04:30 TO SYSTEMD'S STOP AT :15 (TimeoutStartSec), each hour;
+#: outside, its questions stop at the next :03:30
+ASK_NOW_FROM_MS, ASK_NOW_TO_MS = (3 * 60 + 30) * 1000, 15 * 60_000
 
 
 def _inputs(root, environ, net: str, *, clock, sleep, call):
@@ -205,7 +209,37 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         want=lambda coin: series.want(root, coin, now_ms=now()), watched=watched, measures=measures,
         now=now, sleep=sleep, send=send, chat=lambda address: sd.chat_of(root, address, environ, net),
         account_dir=lambda address: account_files.account_root(root, address, net), counters=counters,
-        review=review, say=say), base
+        review=review, say=say,
+        question=_question(root, environ, net, now=now, call=call, sleep=sleep) if send is not None else None), base
+
+
+def _question(root, environ, net: str, *, now, call, sleep=time.sleep, force: bool = False):
+    """S5 (design 2.6.0, AD-108): the week's questions of `deploy/person.json`'s person, to the operator's chat, as a
+    `(until_ms) -> said` for the run; None when the bot, the public origin, the person or the chat is missing."""
+    from openinterests.coach import person, question as q
+    from openinterests.preorder import catalogue as cm
+    from openinterests.spotting import send as sd
+    token = environ.get(sd.TOKEN_ENV)
+    base = environ.get("OI_PUBLIC_ORIGIN") or ORIGINS.get(net, "")
+    name = person.read().get("person")
+    address = sd.operator(root, environ, net)
+    chat = sd.chat_of(root, address, environ, net) if address else None
+    if not (token and base and name and chat):
+        return None
+    folder = Path(root) / net / person.COACH / name
+
+    def colour_of(unit):
+        #: I2 BY ITS BAND (`I2:amber@swing`): the band's colour in the person's version, its red band fixed
+        fid, horizon = q.split(unit)
+        fid, _, band = fid.partition(":")
+        row = cm.load(person_dir=folder).row(fid, horizon) or {}
+        return (row.get("band_colours") or {}).get(band, band) if band else row.get("colour")
+
+    def ask(until_ms=None):
+        return q.ask(folder, now_ms=now(), chat=chat, base=base, colour_of=colour_of, force=force,
+                     until_ms=until_ms, clock=now, sleep=sleep, send=lambda body: sd.one(token, body, call=call),
+                     remove=lambda message_id: sd.markup(token, chat, message_id, None, call=call))
+    return ask
 
 
 def replay(root, net: str, day: str, coin=None) -> int:
@@ -265,6 +299,32 @@ def main(environ=None, argv=None, *, clock=time.time, sleep=time.sleep, call=Non
             return 2
         return replay(root, net, argv[1], coin)
     from openinterests.spotting import run as sr, send as sd
+    if argv[:1] == ["--ask-now"]:
+        #: THE TESTNET TRIAL'S DOOR (design 2.6.0, AD-108): the week's questions sent now, on any network whose bot is
+        #: configured; no detection, no alert
+        ask = _question(root, environ, net, now=lambda: int(clock() * 1000), call=call or sd.call, sleep=sleep,
+                        force=True)
+        if ask is None:
+            print(f"refused: {sd.TOKEN_ENV}, {sd.CHAT_ENV}, the public origin or deploy/person.json missing",
+                  file=sys.stderr)
+            return 2
+        from openinterests.spotting import store
+        #: NEVER IN THE HOURLY RUN'S WINDOW (adversarial review of #1792 c7225082): holding the run's lock when the
+        #: timer starts made the hourly run stop at once, its alerts skipped
+        now_ms = int(clock() * 1000)
+        into = now_ms % H
+        if ASK_NOW_FROM_MS <= into < ASK_NOW_TO_MS:
+            print("refused: inside the hourly spotting run's window (:03:30 to :15), try after :15", file=sys.stderr)
+            return 2
+        #: ITS LAST QUESTION LEAVES BEFORE THE NEXT RUN'S WINDOW OPENS
+        until_ms = now_ms - into + ASK_NOW_FROM_MS + (H if into >= ASK_NOW_FROM_MS else 0)
+        #: UNDER THE RUN'S LOCK (adversarial review of d78c39e0): never beside an hourly run or another `--ask-now`
+        with store.run_lock(root) as mine:
+            if not mine:
+                print("refused: a spotting run is in progress", file=sys.stderr)
+                return 2
+            print(f"question: {json.dumps(ask(until_ms), sort_keys=True)}", flush=True)
+        return 0
     #: SYSTEMD'S STOP AT :15 (TimeoutStartSec) AS AN EXIT: the run's line is written in its `finally`
     import signal
     main_thread = threading.current_thread() is threading.main_thread()

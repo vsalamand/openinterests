@@ -61,6 +61,9 @@ class Inputs:
     #: PRE-ORDER REVIEW S4 (design 2.4.0, AD-86): THE CLOSE'S EVENTS' TYPICAL ORDERS REVIEWED, `(events) -> [line]`
     #: (`spotting.typical.review_events` on the map of the close), once the close's sends are done; None: no review
     review: object = None
+    #: S5 (design 2.6.0, AD-108): THE WEEK'S QUESTIONS, `(until_ms) -> said`, after the close's alerts (Monday at or
+    #: after 08:04:30 UTC, `coach.question.ask`, none sent from `until_ms`); None: none asked (Testnet sends nothing)
+    question: object = None
     #: EACH PHASE OF THE RUN SAID AS IT STARTS, `(words) -> None` (incident of 2026-12-21: three runs stopped at :15 had
     #: printed nothing): the journal names where a run that hangs stands; the runs log's line too (`phase`)
     say: object = lambda words: None
@@ -222,7 +225,33 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
         line["sending"] = "not configured"
     else:
         line["sending"] = "off: this network detects and logs only"
+    #: THE TYPICAL ORDERS' REVIEW BEFORE THE WEEK'S QUESTIONS (adversarial review of #1792 c7225082): the questions never
+    #: eat its window, and have their own bound
     _review(root, x, now_events, line)
+    _question(x, line)
+
+
+#: THE WEEK'S QUESTIONS STOP HERE, past the close (adversarial review of d78c39e0): the run's events, state, alerts and
+#: typical orders' review come before them; none starts at or after :12 (adversarial review of #1792 c7225082), its
+#: last call leaving well before systemd's stop at :15; the rest is asked at the next hour
+QUESTION_UNTIL_MS = 12 * 60_000
+
+
+def _question(x: Inputs, line: dict) -> None:
+    """THE WEEK'S QUESTIONS (S5, design 2.6.0, AD-108), AFTER THE CLOSE'S ALERTS AND ITS REVIEW: a failure is a note,
+    never a failed run; none past their bound."""
+    if x.question is None:
+        return
+    if x.now() >= line["close_ms"] + QUESTION_UNTIL_MS:
+        x.notes.append("the week's questions left for the next hour")
+        return
+    _phase(x, line, "the week's questions")
+    try:
+        said = x.question(line["close_ms"] + QUESTION_UNTIL_MS)
+        if said and said.get("asked") != "not monday 08:04:30":
+            line["question"] = said
+    except Exception as exc:                            # noqa: BLE001
+        x.notes.append(f"question failed: {type(exc).__name__}: {exc}"[:300])
 
 
 def _review(root, x: Inputs, events: list, line: dict) -> None:

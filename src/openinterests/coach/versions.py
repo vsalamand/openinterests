@@ -183,13 +183,16 @@ def _colour_moves(doc: dict, effects: dict) -> list:
     return changes
 
 
-def _proposals(doc: dict, effects: dict, decided=None, fires_after=None) -> list:
+def _proposals(doc: dict, effects: dict, decided=None, fires_after=None, lasts=None) -> list:
     rows = {fx.unit(row["id"], h): row for row in doc["rows"] for h in row["horizons"]}
     out = []
     for u, e in sorted(effects.items()):
         row = rows.get(fx.unit(fx.base(u), fx.horizon_of(u)))
         #: AN EFFECT UNKNOWN (no trade where it ran without firing) is no proposal: never read as « does not cost »
         if row is None or e["n1"] < PROPOSE_FIRES or not e["n0"] or e["diff"] is None:
+            continue
+        #: A UNIT HIS ANSWER CAN MOVE ONLY (`catalogue.answerable`): I2's bands are fixed by design, never proposed
+        if not cm.answerable(u):
             continue
         #: ANSWERED: ASKED AGAIN ONLY AFTER 30 MORE FIRES CLOSED SINCE HIS ANSWER (« May ask again after 30 more
         #: orders », technical design 2.6.0, AD-104), on the row as his answer left it
@@ -198,6 +201,10 @@ def _proposals(doc: dict, effects: dict, decided=None, fires_after=None) -> list
         #: WHAT THE QUESTION SAYS (technical design 2.6.0, AD-105): « Seen » the observed gap as served, never
         #: recomputed; the wins of each group; « since » the first sample's close
         said = {"diff": _q(e["diff"]), "w1": e.get("w1"), "w0": e.get("w0"), "since_ms": e.get("first_ms")}
+        #: HIS LAST REAL TRADE WITH IT AND WHAT THE FACT READ ON IT (« Your last: SOL long, Feb 25, −1.0R »,
+        #: 99-pre-order-review-s5 `metric/rows.py`, Vincent 2026-12-21: « oui je valide. »), when one is known
+        if (lasts or {}).get(u):
+            said["last"] = lasts[u]
         if row.get("trace_only") and e["kept"] < 0:
             out.append({"kind": "trace costs", "unit": u, "kept": _q(e["kept"]), "n1": e["n1"], "n0": e["n0"], **said})
         elif not row.get("trace_only") and row["colour"] in ("amber", "red") and e["kept"] >= 0:
@@ -233,14 +240,15 @@ def _candidate_moves(learned: dict, candidates) -> list:
 
 def next_version(packaged: dict, current: "dict | None", effects: dict, *, now_ms: int, k: D = fx.K,
                  steps=(), candidates: "dict | None" = None, decided: "dict | None" = None,
-                 fires_after: "dict | None" = None) -> "tuple[dict | None, list]":
+                 fires_after: "dict | None" = None, lasts: "dict | None" = None) -> "tuple[dict | None, list]":
     """`(the next version, None when nothing changed; the proposals for Vincent's words)`. `packaged` the version the
     product serves (its document), `current` the person's newest (None: none yet; built on an older packaged version:
     a new base, nothing carried), `effects` the person's (`effects.combine`), `steps` the thresholds' (three at most),
     `candidates` the night's (`coach.candidates.mine`): kept in the version with `promoted`, a version when one is
     promoted or leaves that state. `decided` his answers to the week's question the night applies
     (`coach.decisions.applied`; None: the file unread, the version's own kept), `fires_after` each decided unit's
-    fires closed since his answer (technical design 2.6.0, AD-104): a change of `decided` writes a version."""
+    fires closed since his answer (technical design 2.6.0, AD-104): a change of `decided` writes a version. `lasts`
+    each unit's last real trade with it (`effects.lasts`), carried by its proposal as `last`."""
     base = packaged["version"]
     same_base = current is not None and current.get("base") == base
     learned = current if same_base else {}
@@ -270,7 +278,7 @@ def next_version(packaged: dict, current: "dict | None", effects: dict, *, now_m
         thresholds[key], moved[key] = s["after"], int(now_ms)
         changes.append(dict(s, kind="threshold"))
     changes += _candidate_moves(learned, candidates)
-    proposals = _proposals(doc, effects, decided, fires_after)
+    proposals = _proposals(doc, effects, decided, fires_after, lasts)
     if not changes:
         return None, proposals
     n = number(current.get("version")) + 1 if same_base else 1

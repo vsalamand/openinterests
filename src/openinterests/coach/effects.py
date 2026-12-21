@@ -46,11 +46,12 @@ def _under(fired_ids, combined) -> set:
     return {s for c, simple in (combined or {}).items() if c in fired_ids for s in simple}
 
 
-def _groups(row, combined=None) -> "tuple | None":
+def _groups(row, combined=None, *, need_r: bool = True) -> "tuple | None":
     """`(fired, ran)` units of one record trade, or None when it is no sample (not reviewed, no R). A trade reviewed on
     several entries: its first entry's horizon, the facts of all; a simple fact under a combined fact fired in the same
-    review in neither group (technical design 2.6.0, AD-106: Mary's count on D4)."""
-    if row.get("review") != "reviewed" or row.get("r") is None or not row.get("reviews"):
+    review in neither group (technical design 2.6.0, AD-106: Mary's count on D4). `need_r` False: a trade without an R
+    too (« Your last », `lasts`)."""
+    if row.get("review") != "reviewed" or (need_r and row.get("r") is None) or not row.get("reviews"):
         return None
     its = row["reviews"]
     h = its[0].get("horizon") or "swing"
@@ -87,6 +88,48 @@ def samples(rows, replays=(), combined=None) -> list:
         under = _under(set(rp.get("shown") or ()), combined)
         out.append({"fired": {unit(f, h, colours.get(f)) for f in rp.get("shown") or () if f not in under},
                     "ran": set(), "r": _r(rp["r"]), "closed_ms": int(rp.get("t_ms") or 0), "source": "replay"})
+    return out
+
+
+def _last_of(row: dict, u: str) -> dict:
+    """ONE TRADE AS THE WEEK'S QUESTION SAYS IT (« Your last: SOL long, Feb 25, −1.0R », 99-pre-order-review-s5
+    `metric/rows.py`): its coin, side, close, R (None without a stop: its net in dollars), and what the fact read at its
+    reviewed entry that fired it, the unit's horizon first: `values`, `figures`, `left_kind`, `ticket` and that
+    review's `horizon` (absent from an item kept before them: the question then says its former line)."""
+    fid, h = base(u), horizon_of(u)
+    its = [it for it in row.get("reviews") or () if fid in (it.get("fired") or ())]
+    it = next((x for x in its if x.get("horizon") == h), its[0] if its else {})
+    fact = (it.get("facts") or {}).get(fid) or {}
+    side = str(row.get("side") or "").lower()
+    return {"coin": row.get("coin"), "side": side if side in ("long", "short") else None,
+            "closed_ms": int(row.get("closed_ms") or 0), "r": row.get("r"), "net": row.get("net"),
+            "horizon": it.get("horizon"), "values": fact.get("values"), "figures": fact.get("figures"),
+            "left_kind": fact.get("left_kind"), "ticket": it.get("ticket")}
+
+
+def lasts(rows, combined=None) -> dict:
+    """EACH UNIT'S LAST REAL TRADE WITH IT (`{unit: _last_of}`): the reviewed trades of one account in which it fired, as
+    `samples` counts « with it », a trade without an R included (its net in dollars); never a replayed original (an
+    order never sent is no trade of his)."""
+    out: dict = {}
+    for row in rows or ():
+        got = _groups(row, combined, need_r=False)
+        if got is None:
+            continue
+        for u in got[0]:
+            closed = int(row.get("closed_ms") or 0)
+            if u not in out or closed >= out[u]["closed_ms"]:
+                out[u] = _last_of(row, u)
+    return out
+
+
+def latest(per_account: dict) -> dict:
+    """The person's last trade per unit over his accounts' `lasts`."""
+    out: dict = {}
+    for got in per_account.values():
+        for u, x in got.items():
+            if u not in out or x["closed_ms"] > out[u]["closed_ms"]:
+                out[u] = x
     return out
 
 

@@ -93,9 +93,10 @@ def chat_of(root, address: str, environ, net: "str | None" = None) -> "int | Non
         return None
 
 
-def call(token: str, payload: dict, *, timeout: float = TIMEOUT_S, opener=urllib.request.urlopen) -> dict:
-    """`sendMessage`: Telegram's `result`; `Refused` with its code, `Uncertain` when no answer came."""
-    req = urllib.request.Request(f"{API}/bot{token}/sendMessage", data=json.dumps(payload).encode(),
+def call(token: str, payload: dict, *, timeout: float = TIMEOUT_S, opener=urllib.request.urlopen,
+         method: str = "sendMessage") -> dict:
+    """`sendMessage` (or `method`): Telegram's `result`; `Refused` with its code, `Uncertain` when no answer came."""
+    req = urllib.request.Request(f"{API}/bot{token}/{method}", data=json.dumps(payload).encode(),
                                  headers={"Content-Type": "application/json"})
     try:
         with opener(req, timeout=timeout) as r:
@@ -115,6 +116,28 @@ def call(token: str, payload: dict, *, timeout: float = TIMEOUT_S, opener=urllib
         raise Refused(int(body.get("error_code") or 0), str(body.get("description") or ""),
                       (body.get("parameters") or {}).get("retry_after"))
     return body.get("result") or {}
+
+
+def markup(token: str, chat: int, message_id: int, reply_markup: "dict | None", *, call=call):
+    """`editMessageReplyMarkup`: a message's keyboard replaced, or removed when `reply_markup` is None (the week's
+    question asked again removes the old one's answers, technical design 2.6.0, AD-108) — by an EMPTY keyboard, never
+    the field left out: the Bot API does not say its absence removes one, and `TransportTelegram` found it changes
+    nothing (adversarial review of #1792 c7225082)."""
+    body = {"chat_id": chat, "message_id": message_id,
+            "reply_markup": reply_markup if reply_markup is not None else {"inline_keyboard": []}}
+    return call(token, body, method="editMessageReplyMarkup")
+
+
+def one(token: str, body: dict, *, call=call) -> tuple:
+    """ONE `sendMessage`, no retry (an uncertain answer is never sent twice): `(fate, reason, message_id)`."""
+    try:
+        got = call(token, body)
+    except Refused as exc:
+        return REFUSED, f"telegram {exc.code}", None
+    except Uncertain as exc:
+        return DROPPED, f"{UNCERTAIN}: {exc}", None
+    mid = got.get("message_id") if isinstance(got, dict) else None
+    return (SENT, None, mid) if type(mid) is int else (DROPPED, UNCERTAIN, None)
 
 
 def payload(chat: int, message: dict, *, html: bool = True) -> dict:
