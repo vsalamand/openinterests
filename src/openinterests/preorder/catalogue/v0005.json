@@ -444,16 +444,6 @@
      "left": "Low before target",
      "right": "$650.80, 40% along"
     }
-   },
-   "left_by": {
-    "level": {
-     "long": "High before target",
-     "short": "Low before target"
-    },
-    "node": {
-     "long": "Busy prices before target",
-     "short": "Busy prices before target"
-    }
    }
   },
   {
@@ -602,8 +592,8 @@
    "horizons": [
     "intraday"
    ],
-   "colour": "amber",
-   "trace_only": false,
+   "colour": "trace",
+   "trace_only": true,
    "order": 14,
    "left": {
     "long": "Slow path to target",
@@ -638,8 +628,8 @@
    "horizons": [
     "swing"
    ],
-   "colour": "amber",
-   "trace_only": false,
+   "colour": "trace",
+   "trace_only": true,
    "order": 15,
    "left": {
     "long": "Slow path to target",

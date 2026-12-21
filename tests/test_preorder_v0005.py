@@ -396,16 +396,19 @@ def test_at61_v0005_is_v0004_s_rows_with_s6_and_s7_s_and_i4_absent():
     i5 = rows5[("I5", ("intraday", "swing"))]
     assert {k: v for k, v in i5.items() if k != "horizons"} == {k: v for k, v in rows4[("I5", ("intraday",))].items()
                                                                   if k != "horizons"}
-    for h in ("intraday", "swing"):
-        t1 = rows5[("T1", (h,))]
-        assert {k: v for k, v in t1.items() if k != "left_by"} == rows4[("T1", (h,))]
-        assert t1["left_by"] == {"level": t1["left"], "node": {"long": "Busy prices before target",
-                                                              "short": "Busy prices before target"}}
+    t1 = rows5[("T1", ("intraday",))]
+    assert {k: v for k, v in t1.items() if k != "left_by"} == rows4[("T1", ("intraday",))]
+    assert t1["left_by"] == {"level": t1["left"], "node": {"long": "Busy prices before target",
+                                                          "short": "Busy prices before target"}}
+    #: T1 SWING AS SERVED, BYTE FOR BYTE, NO NODE WORDS (AD-122, 2026-12-21: the week's POC and VAH off Mary's target)
+    assert json.dumps(rows5[("T1", ("swing",))], sort_keys=True) == json.dumps(rows4[("T1", ("swing",))],
+                                                                              sort_keys=True)
     new = {k[0] for k in rows5} - {k[0] for k in rows4}
     assert new == set(cb.S6) | set(cb.S7) == {"I6", "T6", "D10", "G13", "I8", "G8"}
     assert "I4" not in {k[0] for k in rows5} and "I4" not in fx.FACTS
-    #: THE TABLE'S TRACE ROWS AND v0005'S TRACE LIST (Mary's measure, `FIRE-RATES-S6-S7.md`): I6 and G8 off target
-    assert cb.TRACE_V0005 == ("G7", "T3", "G8", "I6")
+    #: THE TABLE'S TRACE ROWS AND v0005'S TRACE LIST (Mary's measure, `FIRE-RATES-S6-S7.md`): I6 and G8 off target; T6
+    #: swing at 34 % of the reclaims once T1 swing's nodes are dropped (AD-122)
+    assert cb.TRACE_V0005 == ("G7", "T3", "G8", "I6", "T6")
     assert {r["id"] for r in V5.rows if r["trace_only"]} >= {"D10", "G13"} | set(cb.TRACE_V0005)
     assert {r["id"] for r in V5.rows if r["colour"] == "trace" and r["id"] in new} == {"D10", "G13"} | (
         set(cb.TRACE_V0005) & new)
@@ -421,6 +424,18 @@ def test_at61_a_person_s_v0004_version_is_not_served_once_v0005_is_packaged(tmp_
     folder.mkdir()
     (folder / "current.json").write_text(json.dumps(own))
     assert cm.load(person_dir=tmp_path).version == "v0005"
+
+
+def test_ad122_v0005_s_t1_swing_reads_no_node_as_served_its_intraday_does():
+    """AD-122 (2026-12-21): on the packaged v0005, the week's VAH ahead never fires T1 swing, and an unread profile never
+    makes it « not read »; T1 intraday still stops on today's POC."""
+    from tests.test_preorder_profiles import DAY0, INTRADAY, SWING, WEEK0, mapped, run, session
+    v5 = cm.load("v0005")
+    m = mapped(week=session(WEEK0, val=600.0, vah=668.0, poc=600.0))
+    swing = run("T1", m, h=SWING, target="682", cat=v5)
+    assert swing["read"] and not swing["fired"]
+    assert run("T1", mapped(state="not_read"), h=SWING, target="682", cat=v5)["read"]
+    assert run("T1", mapped(day=session(DAY0, poc=665.0)), h=INTRADAY, target="672", cat=v5)["fired"]
 
 
 @pytest.mark.parametrize("fid", ["D10", "G13", "I8", "G8", "I6", "T6"])

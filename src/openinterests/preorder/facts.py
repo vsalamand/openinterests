@@ -411,7 +411,9 @@ def t1(ctx: Ctx) -> dict:
         return _fact(ctx, fid, row, unread=unread)
     found, unknown = pools(ctx, spec, high=ctx.long)
     found = [dict(p, left="level") for p in found]
-    session, node_unread = _session(ctx)
+    #: A NODE OBSTACLE ONLY ON A ROW THAT HAS ITS WORDS (`left_by.node`): v0005's T1 swing has none, its week's POC and
+    #: VAH off Mary's target (design 2.8.0, AD-122, 2026-12-21): it reads as served, never « Profile » not read
+    session, node_unread = _session(ctx) if "node" in (row.get("left_by") or {}) else (None, [])
     if session is not None:
         found += [p for p in t1_nodes(ctx, session) if p["key"] not in ctx.used]
     ahead = sorted(((s, p) for p in found if (s := _path(ctx, p["price"])) is not None and s <= rules.PATH_SHARE),

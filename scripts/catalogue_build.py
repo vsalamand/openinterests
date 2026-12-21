@@ -68,8 +68,10 @@ READS_V0004 = {"predicted_funding": True}
 #: G13 are the table's own trace rows); its reads: the profiles' fine candles, Hyperliquid's flow, the ratio, DVOL
 #: Mary's measure (2026-12-21, reviews e27d3e75): I6 shown on 55 % of the month's break/hold alerts and 40 % of the
 #: short flips, G8 on 45 % of break/hold (a 7-day window holds a release most weeks): both off target, recorded only
-#: (the list is by fact: their intraday rows too); T6 and I8 within target, shown
-TRACE_V0005 = TRACE_V0004 + ("G8", "I6")
+#: (the list is by fact: their intraday rows too); I8 within target, shown. T1 swing's node obstacles dropped
+#: (AD-122, 2026-12-21, the project lead's decision on Mary's proposal): T6 swing then takes the Target slot on 34 % of
+#: the reclaims, over a third, and is recorded only by the same rule
+TRACE_V0005 = TRACE_V0004 + ("G8", "I6", "T6")
 READS_V0005 = dict(READS_V0004, profiles=True, hl_flow=True, ratio=True, dvol=True)
 #: THE FAMILIES' FIXED ORDER ON SCREEN (PRD « The selection », step 6; PO-REQ-08)
 FAMILIES = ("Stop", "Target", "Flow", "Positioning", "Volatility", "Trend", "Levels", "Liquidations", "Session",
@@ -298,9 +300,11 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
             h = x["horizons"][0]
             x["left_by"] = {"level": dict(by[("T1", h)]["left"]), "node": dict(by[("T2", "intraday")]["left"]),
                             "average": dict(by[("T2", "swing")]["left"])}
-        if fifth and x["id"] == "T1":
+        if fifth and x["id"] == "T1" and x["horizons"] == ["intraday"]:
             #: T1'S LEFT WORDS BY ITS OBSTACLE FROM v0005 (design 2.8.0, AD-114): a level's as served, a profile node's
-            #: T2's « Busy prices before target » (the T1 intraday row: « a POC reads « Busy prices before target » »)
+            #: T2's « Busy prices before target » (the T1 intraday row: « a POC reads « Busy prices before target » »).
+            #: T1 swing keeps v0004's row and its levels only: the week's POC and VAH were shown on 44 % of the month's
+            #: reclaims, off Mary's target, and a served row cannot be traced (AD-122, 2026-12-21)
             x["left_by"] = {"level": dict(x["left"]), "node": dict(by[("T2", "intraday")]["left"])}
         if x["id"] == "PROFILE":
             #: PROFILE'S PROOF IN R (AD-80, PO-REQ-45): G1's words for his R over a set, only when the profile's n is
