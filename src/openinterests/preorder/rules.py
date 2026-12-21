@@ -96,11 +96,11 @@ D5_TIMES = Decimal("2")
 #: T3: A LEVEL BETWEEN THE ENTRY AND THE TARGET HOLDING THIS MANY TIMES THE MEDIAN SIZE OF ITS SIDE'S LEVELS READ, on
 #: two reads 25 to 35 seconds apart at the same aggregation (phantom walls filtered)
 T3_TIMES = Decimal("5")
-#: S6'S PROFILES (design 2.8.0, AD-112), the review's own (no tile judges a profile node): A HEAVY NODE, a run of rows
-#: each at this many times the session's mean row or more; A THIN NODE, a run at this many times or less between two
-#: heavy ones
+#: S6'S PROFILES (design 2.8.0, AD-112): A HEAVY NODE, a run of rows each at this many times the session's mean row or
+#: more (the review's own, no tile judges a heavy row); A THIN NODE, a run at the volume tile's « thin » ratio or less
+#: between two heavy ones (`readings.THIN`, imported, never copied: `tests/test_thresholds_by_import.py`)
 HEAVY_NODE_X = Decimal("1.5")
-THIN_NODE_X = Decimal("0.5")
+THIN_NODE_X = Decimal(readings.THIN)
 #: T6: THIS SHARE OF THE PATH OR MORE INSIDE THE SESSION'S HEAVY NODES (AD-113)
 T6_SHARE = Decimal("0.5")
 #: I5 SWING'S DEPTH KEPT OVER 24 HOURS (AD-115, AD-116): a read every this many seconds, the median over this many
