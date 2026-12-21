@@ -118,16 +118,23 @@ class Reads:
     """THE WORKER'S READS (AD-49): files first, Hyperliquid only for what they lack, as « preorder » within the
     background's ceiling. `post`: Hyperliquid's info endpoint (tests pass a double). `who` and `not_after` (design
     2.4.0, AD-87): spotting's run reads as « spotting », the kept files' writer role its own, and no capture after the
-    close."""
+    close.
+
+    `within` and `until` (spotting's run, incident of 2026-12-21: three runs held 10 minutes by a review whose 5m read,
+    weight 88, never found room under the background's ceiling while Markets' pass read 130 to 190 a minute): a
+    Hyperliquid read waits `within` seconds at most for its room (`cd.Deferred` past it), and no read outside the files
+    starts once the clock reaches `until`; either way that series is « not read », never a wait without end. None, the
+    decisions service's worker: as before."""
 
     def __init__(self, root, *, clock=time.time, sleep=time.sleep, post=None, who: str = WHO,
-                 not_after: bool = False, get=None):
+                 not_after: bool = False, get=None, within: "float | None" = None, until: "float | None" = None):
         from openinterests.market import candle_tails, candles as cd, daily_cache
         from openinterests.market.kept_candles import composing
         #: S7'S READS OUTSIDE HYPERLIQUID (Binance's ratio, Deribit's DVOL): `outside`'s GET, a double in tests
         self._get = get
         self.root = Path(root)
         self.who, self.not_after = who, not_after
+        self._clock, self.until = clock, until
         self._categories: tuple = (None, {})
         #: S2'S READS, KEPT FOR EVERY COIN (design 2.1.0): the facts pass's document while its files do not change; the
         #: captures of a close and those a window before it; each hour's premiums over the 7 days
@@ -140,13 +147,35 @@ class Reads:
         self._predicted: tuple = (None, {})
         #: S7'S HYPERLIQUID FLOW (AD-117): the collector's file's stamp and its document
         self._hl_flow: tuple = (False, None)
-        self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep)
+        self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep, within=within)
         kw = {} if post is None else {"post": post}
 
         def rest(coin, interval, start, end, **_k):
+            if self._past():
+                raise cd.Unavailable("the review's time is over")
             return cd.read(coin, interval, start, end, pacer=self.pacer, **kw)
         self.read = composing(root, candle_tails.shadowed(root, rest), writer=who)
         self.daily_read = daily_cache.reader(root, self.read)
+
+    def _past(self) -> bool:
+        return self.until is not None and self._clock() >= self.until
+
+    def _why(self, exc) -> str:
+        from openinterests.market import candles as cd
+        if isinstance(exc, cd.Deferred):
+            return f"no room in the background's minute within {self.pacer.within:g} s"
+        return str(exc)
+
+    def _outside_get(self):
+        """`outside`'s GET (a double in tests), refused once `until` is reached: the kept file then stands."""
+        from openinterests.preorder import outside
+        get = self._get if self._get is not None else outside._get
+
+        def bounded(url):
+            if self._past():
+                raise TimeoutError("the review's time is over")
+            return get(url)
+        return bounded
 
     def candles(self, coin: str, interval: str, now_ms: int):
         """The kept closed candles of `interval`, brought to the last close; why not, when they cannot be read."""
@@ -154,8 +183,8 @@ class Reads:
         from openinterests.market.kept_candles import kept
         try:
             return kept(self.root, coin, interval, now_ms=now_ms, read=self.read, renew=False, writer=self.who)
-        except cd.Unavailable as exc:
-            return f"{interval} candles not read: {exc}"
+        except (cd.Unavailable, cd.Deferred) as exc:
+            return f"{interval} candles not read: {self._why(exc)}"
 
     def hl_flow(self, coin: str, close_ms: int):
         """S7, AD-117: the coin's Hyperliquid flow from the collector's file, read again only when it changed; a string
@@ -174,19 +203,19 @@ class Reads:
         """S7, AD-118: Binance's hourly accounts ratio of the coin, kept and renewed at most once an hour; None when
         Binance lists no contract for it."""
         from openinterests.preorder import outside
-        return outside.ratio(self.root, coin, close_ms, **({} if self._get is None else {"get": self._get}))
+        return outside.ratio(self.root, coin, close_ms, get=self._outside_get())
 
     def dvol(self, coin: str, close_ms: int):
         """S7, AD-119: Deribit's hourly DVOL of BTC or ETH, kept and renewed at most once an hour; None otherwise."""
         from openinterests.preorder import outside
-        return outside.dvol(self.root, coin, close_ms, **({} if self._get is None else {"get": self._get}))
+        return outside.dvol(self.root, coin, close_ms, get=self._outside_get())
 
     def daily(self, coin: str, now_ms: int):
         from openinterests.market import candles as cd
         try:
             return self.daily_read(coin, "1d", now_ms - DAILY_DAYS * DAY, now_ms, renew=False)
-        except cd.Unavailable as exc:
-            return f"Daily candles not read: {exc}"
+        except (cd.Unavailable, cd.Deferred) as exc:
+            return f"Daily candles not read: {self._why(exc)}"
 
     def funding(self, coin: str, close_ms: int) -> dict:
         """The funding kept per hour around the close. Read only: the coin is wanted by those who show it (its asset

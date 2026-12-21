@@ -34,6 +34,11 @@ ORIGINS = {"mainnet": "https://app.openinterests.trade", "testnet": "https://tes
 STATUS, WATCHED = "coinbase/trades/status.json", "coinbase/trades/watched.json"
 #: THE DAILY CANDLES THE KEY LEVELS NEED: the month before the current one, from its first day
 DAILY_DAYS = 70
+#: THE REVIEW'S BOUNDS (incident of 2026-12-21: from 02:04 to 04:15, three runs held until systemd's stop at :15 by the
+#: review's whole read of 5m candles, weight 88, that never found room under the background's ceiling of 192 while
+#: Markets' pass read 130 to 190 a minute; the run printed nothing): a read waits REVIEW_WAIT_S at most for its room,
+#: none starts REVIEW_UNTIL_MS after the close; its series is then « not read » and the review ends well before :15
+REVIEW_WAIT_S, REVIEW_UNTIL_MS = 30, 11 * 60_000
 
 
 def _inputs(root, environ, net: str, *, clock, sleep, call):
@@ -46,6 +51,11 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
     from openinterests.spotting import facts as sf, run as sr, send as sd
 
     now = lambda: int(clock() * 1000)                                       # noqa: E731
+    started = clock()
+
+    def say(words):
+        """ONE LINE A PHASE IN THE JOURNAL, its time since the run started."""
+        print(f"spotting: {words} (+{clock() - started:.1f} s)", file=sys.stderr, flush=True)
     pacer = cd.pacer_for(root, "spotting", clock=clock, sleep=sleep)
     count = {"tails": 0}
 
@@ -134,17 +144,20 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         here from the files the run and the facts pass keep, as the decisions service's worker reads them, but as
         « spotting » (its reader and its kept files' writer role) and with no capture after the close; on the
         catalogue of the followed account's person (the packaged one when the night wrote none). No map-cache, no
-        spent state written."""
+        spent state written. Its reads bounded (REVIEW_WAIT_S, REVIEW_UNTIL_MS): a series they miss is « not read »."""
         from openinterests.coach import person
         from openinterests.preorder import catalogue as cm, map as pmap, worker
         from openinterests.spotting import typical
-        reads = worker.Reads(root, clock=clock, sleep=sleep, who="spotting", not_after=True)
+        close = max(int(e["close_ms"]) for e in events)
+        reads = worker.Reads(root, clock=clock, sleep=sleep, who="spotting", not_after=True, within=REVIEW_WAIT_S,
+                             until=(close + REVIEW_UNTIL_MS) / 1000)
         reviewing["pacer"] = reads.pacer
         w = worker.Worker(root, reads=reads, clock=clock, sleep=sleep)
         address = sd.operator(root, environ, net)
         catalogue = cm.load(person_dir=person.folder(root, net, address) if address else None)
 
         def map_of(coin, close_ms):
+            say(f"review: the map of {coin}")
             return pmap.build(coin, close_ms, w.series(coin, close_ms))
         #: THE PREDICTED FUNDING AT THE EVENT'S CLOSE, its newest capture at or before it (design 2.5.0, AD-94)
         return typical.review_events(events, map_of, catalogue, now(), live_of=w.live)
@@ -158,7 +171,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         want=lambda coin: series.want(root, coin, now_ms=now()), watched=watched, measures=measures,
         now=now, sleep=sleep, send=send, chat=lambda address: sd.chat_of(root, address, environ, net),
         account_dir=lambda address: account_files.account_root(root, address, net), counters=counters,
-        review=review), base
+        review=review, say=say), base
 
 
 def replay(root, net: str, day: str, coin=None) -> int:

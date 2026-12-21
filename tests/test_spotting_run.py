@@ -381,6 +381,25 @@ def test_at25_a_review_that_fails_leaves_the_events_the_sends_and_the_run_s_line
     assert kept["notes"] == line["notes"]
 
 
+def test_each_phase_is_said_as_it_starts_and_a_run_stopped_in_its_review_names_it(tmp_path):
+    """INCIDENT OF 2026-12-21: three runs stopped by systemd at :15 had printed nothing; their lines said `failed:
+    SystemExit: 143` only. Each phase is now said as it starts, and the line of a run stopped on its way names it."""
+    import pytest
+    said = []
+
+    def review(events):
+        raise SystemExit(143)                           # systemd's stop at :15, as the script's SIGTERM handler raises it
+    x, tg, _ = _inputs(tmp_path, review=review, say=said.append)
+    with pytest.raises(SystemExit):
+        sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert said == ["watchlist", "detection of 1 markets", "readings of 1 events", "sends", "review of 1 events"]
+    [kept] = store.runs(tmp_path, "2026-12-14")
+    assert kept["failed"] == "SystemExit: 143" and kept["phase"] == "review of 1 events" and kept["sent"] == 1
+    #: A RUN THAT ENDS KEEPS NO PHASE
+    x2, _, _ = _inputs(tmp_path, at=CLOSE + 7 * MIN, say=said.append)
+    assert "phase" not in sr.run(tmp_path, x2, net="mainnet", base=BASE)
+
+
 def test_at25_testnet_reviews_its_close_too(tmp_path):
     review, seen = _reviewer(Telegram())
     x, _, _ = _inputs(tmp_path, net="testnet", review=review)

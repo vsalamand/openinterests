@@ -26,11 +26,13 @@ BINANCE = "https://fapi.binance.com/futures/data/globalLongShortAccountRatio"
 DERIBIT = "https://www.deribit.com/api/v2/public/get_volatility_index_data"
 #: THE CURRENCIES DERIBIT PUBLISHES A DVOL FOR
 DVOL_OF = {"BTC": "BTC", "ETH": "ETH"}
+#: ONE PAGE'S SOCKET TIMEOUT: a public page of 60 kB answers in under a second (Mainnet, 2026-12-21: 0.5 to 0.7 s)
+TIMEOUT_S = 10
 
 
 def _get(url: str):
     from openinterests.data.http import get_json
-    return get_json(url)
+    return get_json(url, timeout=TIMEOUT_S)
 
 
 def _load(path: Path) -> dict:
