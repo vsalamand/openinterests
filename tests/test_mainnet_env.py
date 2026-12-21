@@ -23,7 +23,7 @@ SHA = "a" * 40
 #: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1), 25 WITH ITS DAY
 #: COUNTERS' (S3), 22 SINCE THE BREAK / BOUNCE ENGINE LEFT (Vincent, 2026-12-18), 24 WITH THE PRE-ORDER REVIEW'S
 #: NIGHT (AD-81), 25 WITH HYPERLIQUID'S OWN FLOW COLLECTOR (AD-117, on Mainnet since 2026-12-21)
-UNITS = 25
+UNITS = 27
 APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
 #: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
 HOME = "https://openinterests.trade"
@@ -73,6 +73,7 @@ def test_the_rendered_units_name_no_testnet_path_network_or_unit():
 def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_of_reach():
     for name, text in _rendered().items():
         if not name.endswith(".service") or name in ("openinterests-mainnet-alert@.service",
+                                                      "openinterests-mainnet-disk-watch.service",
                                                       "openinterests-mainnet-heartbeat.service",
                                                       "openinterests-mainnet-ssh-keys.service",
                                                       "openinterests-mainnet-spotting.service",
@@ -242,11 +243,11 @@ def test_spotting_s_day_counters_run_on_mainnet_as_narrow_as_spotting():
 SPOTTING_UNITS = [f"openinterests-mainnet-{u}" for u in ("spotting.service", "spotting.timer")]
 
 
-def _served_without_spotting(box) -> dict:
+def _served_without_spotting(box, units=SPOTTING_UNITS) -> dict:
     """Release A served as 534cb6b5 was: rendering no spotting unit, none installed; its units' bytes returned."""
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     kept = {}
-    for n in SPOTTING_UNITS:
+    for n in units:
         kept[n] = (box.path / "srv" / "current" / ".mainnet-units" / n).read_bytes()
         (box.path / "srv" / "current" / ".mainnet-units" / n).unlink()
         (box.path / "systemd" / n).unlink()
@@ -291,6 +292,44 @@ def test_replace_brings_spotting_to_a_release_without_it_and_its_way_back_takes_
     assert [c for c in box.calls() if c.startswith("systemctl disable") and SPOTTING_UNITS[1] in c], box.calls()
     assert not set(SPOTTING_UNITS) & set(box.mainnet_units())
     assert box.run("check").returncode == 0
+
+
+DISK_WATCH_UNITS = [f"openinterests-mainnet-{u}" for u in ("disk-watch.service", "disk-watch.timer")]
+
+
+def test_a_served_release_older_than_the_disk_watch_is_replaced_and_comes_back_without_it(box):
+    """Delta review of #1805 (N1): Mainnet serves a release that renders no disk watch. Its check must read it served
+    (or the swap that brings the watch is refused at its first step, trading closed and reopened for nothing), and the
+    way back to it — a rollback, or `replace`'s own — must never start a unit it does not carry."""
+    _served_without_spotting(box, DISK_WATCH_UNITS)
+    done = box.run("check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "disk-watch.timer not carried by the served release" in done.stdout
+    box.log.unlink()
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"systemctl enable --now {DISK_WATCH_UNITS[1]}" in box.calls()
+    #: THE WAY BACK, A ROLLBACK TO A: the watch disabled and removed, A read served again without it
+    box.log.unlink()
+    _record(box.path / "metc", SHA)
+    back = box.run("replace", SHA)
+    assert back.returncode == 0, back.stdout + back.stderr
+    assert [c for c in box.calls() if c.startswith("systemctl disable") and DISK_WATCH_UNITS[1] in c], box.calls()
+    assert not [c for c in box.calls() if c.startswith("systemctl enable") and "disk-watch" in c], box.calls()
+    assert not set(DISK_WATCH_UNITS) & set(box.mainnet_units())
+    assert box.run("check").returncode == 0
+
+
+def test_a_replace_refused_past_its_first_gesture_comes_back_to_a_release_without_the_disk_watch(box):
+    """Delta review of #1805 (N1): B fails after the switch began; `replace` switches back to A, which renders no disk
+    watch — served again, never an exit 3 with trading closed for a unit A never had."""
+    _served_without_spotting(box, DISK_WATCH_UNITS)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "served again" in done.stdout + done.stderr
+    assert _current(box) == _rel(box, SHA) and box.run("check").returncode == 0
 
 
 def test_a_served_release_without_the_engine_reads_as_served_and_is_applied_back_without_it(box):
@@ -434,7 +473,7 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1), FOURTEEN WITH ITS DAY
     #: COUNTERS (S3), TWELVE SINCE THE ENGINE'S PASS AND ADMIN LEFT (2026-12-18), THIRTEEN WITH THE NIGHT (AD-81),
     #: FOURTEEN WITH HYPERLIQUID'S FLOW COLLECTOR (AD-117)
-    assert len(failing) == 14 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    assert len(failing) == 15 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -1882,6 +1921,87 @@ def test_replace_with_its_record_serves_the_new_release(box):
     assert not [c for c in calls if c.startswith("systemctl disable")], calls
 
 
+# -- the releases kept (incident of 2026-12-21: 90 releases, 23 GB, filled Mainnet's 29 GB disk; Vincent, « Ne garde que
+# le minimum ») --------------------------------------------------------------------------------------------------------
+
+OLD1, OLD2 = "d" * 40, "f" * 40
+
+
+def _older_releases(box):
+    rels = box.path / "srv" / "releases"
+    for sha in (OLD1, OLD2):
+        (rels / sha / ".venv").mkdir(parents=True)
+    (rels / f".{OLD1}.partial").mkdir()                  # a build stopped half-way
+    (rels / f".{OLD1}.partial.tar").write_text("")
+    (rels / "notes").mkdir()                             # not a release's name: never touched
+    return rels
+
+
+def _keeping(box, sha, keep):
+    record = box.path / "metc" / "proofs" / f"{sha}.json"
+    record.write_text(json.dumps({**json.loads(record.read_text()), "keep": keep}))
+
+
+def test_a_switch_forward_keeps_the_release_served_the_one_before_and_those_its_record_names(box):
+    _served_a(box)
+    rels = _older_releases(box)
+    _record(box.path / "metc", SHA2)
+    OLD3 = "e" * 40
+    _keeping(box, SHA2, [OLD2, OLD3, "not-a-sha"])           # OLD3: named, never built here
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert sorted(p.name for p in rels.iterdir()) == sorted([SHA, SHA2, OLD2, "notes"])
+    assert (f"releases kept: {SHA2[:8]} served, {SHA[:8]} before it, kept for a rollback: {OLD2[:8]}, "
+            f"{OLD3[:8]} (absent)") in done.stdout, done.stdout
+    #: THE NEXT ONE, NAMING NONE (a full proof's record): the served one and the one before it
+    _record(box.path / "metc", SHA3)
+    assert box.run("replace", SHA3).returncode == 0
+    assert sorted(p.name for p in rels.iterdir()) == sorted([SHA2, SHA3, "notes"])
+
+
+def test_a_release_is_renamed_before_it_is_removed_so_an_interrupted_removal_never_reads_as_built(box):
+    """Adversarial review of #1805, C5: `rm -rf` stopped half-way left a release whose venv and units could still be
+    there, read « already built » by `build_release`. Renamed first (one rename), it is never under its name again."""
+    _served_a(box)
+    rels = box.path / "srv" / "releases"
+    (rels / OLD1 / ".venv" / "bin").mkdir(parents=True)
+    (rels / OLD1 / ".venv" / "bin" / "python").write_text("")
+    (rels / OLD1 / ".mainnet-units").mkdir()
+    _record(box.path / "metc", SHA2)
+    rm = box.path / "bin" / "rm"
+    rm.write_text(f'#!/bin/sh\nfor a in "$@"; do case "$a" in *".{OLD1}.partial"*) exit 1 ;; esac; done\n'
+                  f'exec /bin/rm "$@"\n')
+    rm.chmod(0o755)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    names = {p.name for p in rels.iterdir()}
+    assert OLD1 not in names and f".{OLD1}.partial" in names, names
+    rm.unlink()
+
+
+def test_build_puts_a_release_in_place_while_another_serves_and_changes_nothing_that_runs(box):
+    """Adversarial review of #1805, C4: the swap builds the release it installs before anything is done, a rollback's
+    target removed by the prune included."""
+    _served_a(box)
+    assert box.run("build", SHA2).returncode == 1                                # no proof: refused, nothing built
+    assert not (box.path / "srv" / "releases" / SHA2).exists()
+    _record(box.path / "metc", SHA2)
+    (box.path / "metc" / "trading.env").write_text("OI_TRADING=mainnet\n")       # trading open: built all the same
+    done = box.run("build", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (box.path / "srv" / "releases" / SHA2 / ".release.json").exists()
+    assert _current(box) == _rel(box, SHA) and not [c for c in box.changes() if c.startswith("systemctl")]
+
+
+def test_a_switch_that_comes_back_or_a_replace_refused_removes_no_release(box):
+    _served_a(box)
+    rels = _older_releases(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
+    assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
+    assert {SHA, SHA2, OLD1, OLD2, f".{OLD1}.partial"} <= {p.name for p in rels.iterdir()}
+
+
 def test_replace_refused_by_a_precondition_of_the_new_release_stops_nothing(box):
     _served_a(box)
     _record(box.path / "metc", SHA2)
@@ -2400,11 +2520,12 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 63                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+GESTURES = 66                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
 #: spotting's service and timer installed (epic-spotting-notifications, S1), 50 with its day counters' (S3), then 63
 #: with each unit's start count set back before its start (incident of 2026-12-17, 13:17 UTC), 57 once the engine's
 #: timer and Admin were no longer stopped and started (2026-12-18), 60 with the pre-order review's night (AD-81), 63 with
-#: Hyperliquid's flow collector stopped, its count set back and started (AD-117) — its own two never a refusal
+#: Hyperliquid's flow collector stopped, its count set back and started (AD-117) — its own two never a refusal —, 66 with
+#: the disk's watch timer stopped, its count set back and started (incident of 2026-12-21)
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):

@@ -52,6 +52,8 @@ STUBS = {
 FAKE_ENV = r'''set -u
 case "$1" in
   check) exit 0 ;;
+  build) echo "env build $2" >> "$FAKE/systemctl.log"
+         [ -e "$FAKE/build-fails" ] && exit 1; exit 0 ;;
   rolled-back) echo "env rolled-back $2" >> "$FAKE/systemctl.log"
                [ -e "$FAKE/mark-fails" ] && exit 1; exit 0 ;;
   site) echo "env site $2" >> "$FAKE/systemctl.log"          # in the order of the systemctl calls: put, Caddy reloaded
@@ -278,7 +280,8 @@ def test_a_rollback_marks_the_machine_before_anything_is_done(box):
     got = box.run("ok", NEW, "--rollback")
     assert got.returncode == 0, got.stdout + got.stderr
     log = _read(box.fake / "systemctl.log").splitlines()
-    assert log[0] == f"env rolled-back {OLD}" and box.served() == NEW
+    #: THE RELEASE BUILT FIRST (adversarial review of #1805, C4), THEN THE MARK, BEFORE ANYTHING ELSE
+    assert log[:2] == [f"env build {NEW}", f"env rolled-back {OLD}"] and box.served() == NEW
     #: THE MARK NOT WRITTEN: NOTHING DONE
     (box.srv / "current").unlink()
     (box.srv / "current").symlink_to(box.srv / "releases" / OLD)
@@ -288,6 +291,19 @@ def test_a_rollback_marks_the_machine_before_anything_is_done(box):
     assert got.returncode == 1 and "nothing done" in got.stdout and not box.stopped() and box.served() == OLD
     #: ANY OTHER OPTION: NOTHING DONE
     assert box.run("ok", NEW, "--force").returncode == 1
+
+
+@pytest.mark.parametrize("more", [("--rollback",), ()])
+def test_a_release_that_cannot_be_built_changes_nothing_trading_and_the_served_release_as_they_were(box, more):
+    """Adversarial review of #1805, C4: the prune keeps three releases, so a rollback's target may be gone; it is built
+    again from the clone BEFORE the mark of the rollback and before trading closes. Its build failed: nothing done —
+    the mark unwritten, trading open, the red release still served — said, and `deliver.py --resume` tries again."""
+    (box.fake / "build-fails").touch()
+    got = box.run("ok", NEW, *more)
+    assert got.returncode == 1 and f"STOP: {NEW[:8]} could not be built" in got.stdout and "nothing done" in got.stdout
+    assert _read(box.fake / "systemctl.log").splitlines() == [f"env build {NEW}"]
+    assert (box.etc / "trading.env").exists() and box.served() == OLD and not box.stopped()
+    assert not (box.fake / "replace.log").exists()
 
 
 def test_a_plain_swap_writes_no_mark(box):

@@ -1,0 +1,21 @@
+[Unit]
+# THE DISK SAID BEFORE IT IS FULL (incident of 2026-12-21: Mainnet's root filesystem full at 15:29 UTC, said by
+# nothing while it filled; adversarial review of #1805): every five minutes, the root filesystem's share used; from
+# 80 % said once in Telegram, back under 75 % said once (scripts/machine/disk_watch.py). Apart from the heartbeat,
+# whose own signal stays what it was. No key, no account of its own: the machine's bot token and chat only.
+Description=OpenInterests - the disk said before it is full
+OnFailure=openinterests-alert@%n.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+EnvironmentFile=/etc/openinterests/approval.env
+Environment=OI_ALERT_STATE=/var/lib/openinterests/alerts
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/disk_watch.py
+TimeoutStartSec=60
+# STOPPED BY A SWAP OR AN INSTALLATION (`systemctl stop`, SIGTERM): a clean end, never an alert; a timeout stays one
+SuccessExitStatus=SIGTERM
+MemoryMax=100M
+Nice=10

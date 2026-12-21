@@ -86,7 +86,8 @@ def test_the_alert_installer_restarts_nothing_and_starts_no_trader():
     assert "systemctl daemon-reload" in text
     assert "restart" not in text and "systemctl start" not in text
     assert re.findall(r"systemctl enable[^\n]*", text) == ["systemctl enable --now openinterests-heartbeat.timer",
-                                                            "systemctl enable --now openinterests-outside-watch.timer"]
+                                                            "systemctl enable --now openinterests-outside-watch.timer",
+                                                            "systemctl enable --now openinterests-disk-watch.timer"]
     #: only a unit already present in /etc/systemd/system is refreshed: nothing new gets installed by the way
     assert '[ -f "/etc/systemd/system/$name" ]' in text
 
@@ -189,6 +190,18 @@ def test_a_ping_that_cannot_leave_fails_the_unit_and_a_plain_http_url_is_refused
     m = _load("heartbeat.py")
     assert m.main({"OI_HEARTBEAT_URL": URL}, ping=Pings(fail=OSError("down")), failed=lambda: []) == 1
     assert m.main({"OI_HEARTBEAT_URL": "http://hc-ping.com/x"}, ping=Pings(), failed=lambda: []) == 2
+
+
+def test_a_listing_of_systemd_that_fails_is_said_in_the_journal_never_silent(monkeypatch, capsys):
+    """2026-12-21, 15:34 UTC: two Mainnet units failed, its heartbeat said « 0 failed unit(s) » — what systemctl said
+    then was dropped. Its exit and its words now go to the journal; the heartbeat's own signal is unchanged."""
+    m = _load("heartbeat.py")
+
+    class Done:
+        returncode, stdout, stderr = 1, "", "Failed to connect to bus: Permission denied\n"
+    monkeypatch.setattr(m.subprocess, "run", lambda *a, **k: Done)
+    assert m.failed_units() == []
+    assert "systemd unread (exit 1): Failed to connect to bus: Permission denied" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("line, expected", [
