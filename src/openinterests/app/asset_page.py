@@ -2907,8 +2907,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 #: in the page's style, over the served frame it replaces
 FRAME_CSS = """
 /* THE PALETTE (DIRECTION §3.1), this page's: one near-black surface, hairlines, colour for direction only */
-html:has(.page.tri){--oi-bg:""" + PAGE_BG + """;--oi-text:#ECEDEF;--oi-sub:#9299A3;--oi-dim:#5C626C;--oi-up:#3DD68C;--oi-down:#F0616D;
- --oi-amber:#E9B44C;--oi-line:#1A1C21;--oi-line2:#262A31;--oi-chip:#1C1F24;--oi-raise:#14161A;--oi-panel:#15171B}
+html:has(.page.tri){--oi-bg:var(--oi-t-bg);--oi-text:var(--oi-t-text);--oi-sub:var(--oi-t-sub);--oi-dim:var(--oi-t-dim);--oi-up:var(--oi-t-up);--oi-down:var(--oi-t-down);
+ --oi-amber:var(--oi-t-amber);--oi-line:var(--oi-t-line);--oi-line2:var(--oi-t-line2);--oi-chip:var(--oi-t-chip);--oi-raise:var(--oi-t-raise);--oi-panel:var(--oi-t-panel)}
 html:has(.page.tri) body{background:var(--oi-bg)}
 /* THE HEADER STRIP (DIRECTION §1.1): the pair and its chevron to the search, then the market's fields on one line */
 .nmchev{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:4px;border-radius:6px;
@@ -2922,43 +2922,43 @@ html:has(.page.tri) body{background:var(--oi-bg)}
 /* THE PHONE'S TABS (DIRECTION §1.2): Chart, Market data, Positions, a white underline on the one shown */
 .dtabs3{display:flex;gap:24px;height:40px;padding:0 16px;border-bottom:1px solid var(--oi-line)}
 .dtabs3 button{position:relative;padding:0;border:0;background:none;color:var(--oi-sub);cursor:pointer;
- font:500 14px 'IBM Plex Sans',system-ui,sans-serif}
+ font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif}
 .dtabs3 button[aria-selected=true]{color:var(--oi-text)}
 .dtabs3 button[aria-selected=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
 /* MARKET DATA (DIRECTION §4.1): the title and the period on one line, the reading line, then rows of 52 px — the name,
    the figure and its second one on the left; the curve and the status word on the right; hairlines, no box, no pill */
 #oimd .mdin{padding:0}
 #oimd .mdh{display:flex;align-items:center;gap:2px;height:40px;padding:0 12px;border-bottom:1px solid var(--oi-line)}
-#oimd .mdh h2{flex:1;margin:0;font:600 12px 'IBM Plex Sans',system-ui,sans-serif;color:var(--oi-text)}
+#oimd .mdh h2{flex:1;margin:0;font:600 var(--oi-fs-xs) 'IBM Plex Sans',system-ui,sans-serif;color:var(--oi-text)}
 #oimd .mdseg{display:flex;gap:2px;margin:0;padding:0;border-radius:0;background:none}
-#oimd .mdseg button{min-height:24px;height:24px;padding:0 7px;border-radius:6px;font-weight:500;font-size:12px;color:var(--oi-sub)}
+#oimd .mdseg button{min-height:24px;height:24px;padding:0 7px;border-radius:6px;font-weight:500;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 #oimd .mdseg button[aria-selected="true"]{background:var(--oi-chip);color:var(--oi-text);font-weight:500}
 #oimd .mdcb,#oimd .mdcb.pos,#oimd .mdcb.neg{margin:0;padding:10px 12px 9px;border-radius:0;background:none;color:var(--oi-text);
- border-bottom:1px solid var(--oi-line);font:500 13px/1.35 'IBM Plex Sans',system-ui,sans-serif}
+ border-bottom:1px solid var(--oi-line);font:500 var(--oi-fs-sm)/1.35 'IBM Plex Sans',system-ui,sans-serif}
 #oimd .mdc:not(.itile){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n s" "f w";align-items:center;
  column-gap:8px;row-gap:3px;min-height:52px;margin:0;padding:7px 12px;border:0;border-bottom:1px solid var(--oi-line);
  border-radius:0;background:none}
 #oimd .mdc:not(.itile) .mdr,#oimd .mdc:not(.itile) .mdb{display:contents}
-#oimd .mdc:not(.itile) .mdn{grid-area:n;display:flex;align-items:center;gap:2px;min-height:14px;font-size:11px;color:var(--oi-sub)}
+#oimd .mdc:not(.itile) .mdn{grid-area:n;display:flex;align-items:center;gap:2px;min-height:14px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 #oimd .mdn .oii{width:16px;height:16px;margin:0}#oimd .mdn .oii svg{width:12px;height:12px}
 #oimd .mdc:not(.itile) .mdp{grid-area:w;justify-self:end;padding:0;border-radius:0;background:none;box-shadow:none;
- color:var(--oi-sub);font-size:12px;font-weight:500}
+ color:var(--oi-sub);font-size:var(--oi-fs-xs);font-weight:500}
 #oimd .mdc:not(.itile) .mdf{grid-area:f;display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
 .md .mdin .mdc .mdw{display:flex;align-items:baseline;gap:6px}
-#oimd .mdc:not(.itile) .mdf b{font-size:15px;font-weight:600;line-height:18px}
-#oimd .mdc:not(.itile) .mdf em{margin:0;font-size:12px;color:var(--oi-text)}
-#oimd .mdc:not(.itile) .mdf b.na{font-size:12px;font-weight:500;color:var(--oi-sub)}
+#oimd .mdc:not(.itile) .mdf b{font-size:var(--oi-fs-md);font-weight:600;line-height:18px}
+#oimd .mdc:not(.itile) .mdf em{margin:0;font-size:var(--oi-fs-xs);color:var(--oi-text)}
+#oimd .mdc:not(.itile) .mdf b.na{font-size:var(--oi-fs-xs);font-weight:500;color:var(--oi-sub)}
 #oimd .mdc:not(.itile) .mds{grid-area:s;justify-self:end;width:72px;height:22px}
 #oimd .mdc.sel,#oimd .mdc[role=button]:hover{background:var(--oi-raise);border-color:var(--oi-line)}
 /* POSITIONS, ORDERS, HISTORY UNDER THE CHART (DIRECTION §4.3): text tabs, a white underline, the served tables */
 @media (min-width:900px){
  .tri .v6 .dpos .btabs{gap:20px;height:36px;padding:0 12px;margin:0;border-bottom:1px solid var(--oi-line);background:var(--oi-bg)}
- .tri .v6 .dpos .btabs button{padding:0;font-size:12px;border-bottom:0;position:relative}
+ .tri .v6 .dpos .btabs button{padding:0;font-size:var(--oi-fs-xs);border-bottom:0;position:relative}
  .tri .v6 .dpos .btabs button.on{border-bottom:0}
  .tri .v6 .dpos .btabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
- .tri .v6 .dpos .btabs .tc{padding:0;background:none;color:var(--oi-sub);font-size:12px}
+ .tri .v6 .dpos .btabs .tc{padding:0;background:none;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
  .tri .v6 .dpos .bpanel{padding:0 12px}
- .tri .v6 .dpos .bpanel:empty::before{padding:10px 0;color:var(--oi-sub);font-size:12px}
+ .tri .v6 .dpos .bpanel:empty::before{padding:10px 0;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
  .tri .v6 .dpos .ptab{display:grid}.tri .v6 .dpos .pcmp{display:none}
 }
 /* THE TICKET, RESTYLED ONLY (DIRECTION §4.2; its rows, words and semantics lot 6's): Long and Short two segments, the
@@ -2972,7 +2972,7 @@ html:has(.page.tri) body{background:var(--oi-bg)}
  background:none;color:var(--oi-sub);font-weight:500}
 .tri .v6 .tb .side button[aria-pressed=true],.tri .v6 .tb .side.sh button[aria-pressed=true]{background:none;color:var(--oi-text);font-weight:500}
 .tri .v6 .tb .side button[aria-pressed=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
-.tri .v6 .bact .decide .go{min-height:44px;border-radius:8px;color:#0B0C0E}
+.tri .v6 .bact .decide .go{min-height:44px;border-radius:8px;color:var(--oi-t-bg)}
 /* THE PLAN ON A COMPUTER (DIRECTION §1.1): the header over the chart, the tabs under it, the ticket's column the whole
    height on the right; from 1 180 px Market data between the chart and the ticket — under it, its tab under the chart */
 @media (min-width:900px){
@@ -2987,15 +2987,15 @@ html:has(.page.tri) body{background:var(--oi-bg)}
  .tri .dh.pf,.tri .dh.pf.kopen{padding:0;border-bottom:0}
  .tri .dh.pf .hrow{flex-wrap:nowrap;align-items:center;gap:8px;--hg:8px;min-height:52px}
  .tri .dh.pf .hrow .logo{width:22px;height:22px}
- .tri .dh.pf .name{font-size:15px;font-weight:600;gap:0}
+ .tri .dh.pf .name{font-size:var(--oi-fs-md);font-weight:600;gap:0}
  .tri .dh.pf .nm{flex:none;margin-right:12px}
  .tri .dh.pf .kst{display:flex;flex-wrap:wrap;flex:1;min-width:0;gap:4px 28px;align-items:center;margin:0}
  .tri .dh.pf .kst>div{display:flex;flex-direction:column;gap:3px}
  .tri .dh.pf .kst>div.kmk{gap:0;margin-right:-6px}
- .tri .dh.pf .kst em{font-size:11px;color:var(--oi-sub)}
- .tri .dh.pf .kst b{font-size:12px;font-weight:500}
- .tri .dh.pf .kst b.big{font-size:20px;font-weight:600;line-height:24px}
- .tri .dh.pf .kst .chg,.tri .dh.pf .kst .chg.neg,.tri .dh.pf .kst .chg.zero{margin:0;padding:0;background:none;font-size:12px;font-weight:500}
+ .tri .dh.pf .kst em{font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+ .tri .dh.pf .kst b{font-size:var(--oi-fs-xs);font-weight:500}
+ .tri .dh.pf .kst b.big{font-size:var(--oi-fs-xl);font-weight:600;line-height:26px}
+ .tri .dh.pf .kst .chg,.tri .dh.pf .kst .chg.neg,.tri .dh.pf .kst .chg.zero{margin:0;padding:0;background:none;font-size:var(--oi-fs-xs);font-weight:500}
  .tri .dh.pf .kst .chg.zero{color:var(--oi-sub)}
  .tri .chartcard{border-bottom:0}
 }
@@ -3028,13 +3028,13 @@ html:has(.page.tri) body{background:var(--oi-bg)}
  .btabs .mdt{display:none}
  #oimd .mdh h2{display:none}
  #oimd .mdh{height:48px;padding:0 16px}
- #oimd .mdseg button{height:32px;padding:0 10px;font-size:14px}
- #oimd .mdcb{padding:12px 16px;font-size:14px}
+ #oimd .mdseg button{height:32px;padding:0 10px;font-size:var(--oi-fs-md)}
+ #oimd .mdcb{padding:12px 16px;font-size:var(--oi-fs-md)}
  #oimd .mdc:not(.itile){min-height:48px;padding:8px 16px}
- #oimd .mdc:not(.itile) .mdn{font-size:13px}
- #oimd .mdc:not(.itile) .mdp{font-size:14px}
- #oimd .mdc:not(.itile) .mdf b{font-size:17px;line-height:22px}
- #oimd .mdc:not(.itile) .mdf em{font-size:14px}
+ #oimd .mdc:not(.itile) .mdn{font-size:var(--oi-fs-sm)}
+ #oimd .mdc:not(.itile) .mdp{font-size:var(--oi-fs-md)}
+ #oimd .mdc:not(.itile) .mdf b{font-size:var(--oi-fs-lg);line-height:22px}
+ #oimd .mdc:not(.itile) .mdf em{font-size:var(--oi-fs-md)}
  .tri .v6 .dpos .btabs{margin-top:0}
  .nmchev{display:none}
  .tri .v6 .dpos .bpanel:empty::before{content:attr(data-empty);display:block;padding:12px 16px;color:var(--oi-sub);font-size:var(--oi-fs-md)}

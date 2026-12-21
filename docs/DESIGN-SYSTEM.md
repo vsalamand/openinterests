@@ -67,6 +67,11 @@ The values are those of `:root` in `oi.css`; a screen uses the token, never the 
 | `--oi-amber` | `#F0A93B` | the alert banner only (rule 7) |
 | `--oi-blue` | `#58A6FF` | links out (↗) |
 
+The asset page (framing 106, DIRECTION §3.1, validated 2026-12-21) sets the tokens above to its own palette, the
+`--oi-t-*` tokens of `:root`: page `#0B0C0E`, panel `#15171B`, raise `#14161A`, chip `#1C1F24`, lines `#1A1C21` /
+`#262A31`, text `#ECEDEF`, labels `#9299A3`, disabled `#5C626C`, up `#3DD68C`, down `#F0616D`, amber `#E9B44C`. Its
+chart draws on the page's surface.
+
 **Type** — IBM Plex Sans; figures in tabular numerals. Scale: `--oi-fs-xs` 12 · `sm` 13 · `md` 15 (body) · `lg` 17 ·
 `xl` 22 · `xxl` 32 px. No other size.
 
