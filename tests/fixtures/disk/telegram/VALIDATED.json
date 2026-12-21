@@ -1,8 +1,20 @@
 {
  "rule": "Every Telegram text the disk watch sends (scripts/machine/disk_watch.py::send_telegram: crossing 80 %, then back under 75 %) Vincent validated, by its sha256. A visible change changes a hash: it waits for his validation.",
  "states": {
-  "back": "",
-  "high": ""
+  "back": "19bada1fe4511c533db43c8064a2797ff6ae7274839f2de051e057f221c09816",
+  "high": "435548c8d0993317cb51101aaba5b554f9ec3e5e6ba88ab880dfc557657364ec"
  },
- "pending": "the hashes are written with his words by `python3 scripts/name_validation.py --entry validated --words \"« his words »\" --head <head> --from \"<PR>\"` (back.html 19bada1f, high.html 435548c8 at the head presented)"
+ "pending": "the hashes are written with his words by `python3 scripts/name_validation.py --entry validated --words \"« his words »\" --head <head> --from \"<PR>\"` (back.html 19bada1f, high.html 435548c8 at the head presented)",
+ "validated": {
+  "at": "2026-12-21",
+  "by": "Vincent",
+  "words": "« oui je valide »",
+  "pages": [
+   "back",
+   "high"
+  ],
+  "from": "PR #1809, the two disk alert texts",
+  "head": "6107324f47fb1ef367325b0a41456e1de3bdbb8b",
+  "status": "validated by Vincent, 2026-12-21"
+ }
 }
