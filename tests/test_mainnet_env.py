@@ -243,11 +243,11 @@ def test_spotting_s_day_counters_run_on_mainnet_as_narrow_as_spotting():
 SPOTTING_UNITS = [f"openinterests-mainnet-{u}" for u in ("spotting.service", "spotting.timer")]
 
 
-def _served_without_spotting(box) -> dict:
+def _served_without_spotting(box, units=SPOTTING_UNITS) -> dict:
     """Release A served as 534cb6b5 was: rendering no spotting unit, none installed; its units' bytes returned."""
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     kept = {}
-    for n in SPOTTING_UNITS:
+    for n in units:
         kept[n] = (box.path / "srv" / "current" / ".mainnet-units" / n).read_bytes()
         (box.path / "srv" / "current" / ".mainnet-units" / n).unlink()
         (box.path / "systemd" / n).unlink()
@@ -292,6 +292,44 @@ def test_replace_brings_spotting_to_a_release_without_it_and_its_way_back_takes_
     assert [c for c in box.calls() if c.startswith("systemctl disable") and SPOTTING_UNITS[1] in c], box.calls()
     assert not set(SPOTTING_UNITS) & set(box.mainnet_units())
     assert box.run("check").returncode == 0
+
+
+DISK_WATCH_UNITS = [f"openinterests-mainnet-{u}" for u in ("disk-watch.service", "disk-watch.timer")]
+
+
+def test_a_served_release_older_than_the_disk_watch_is_replaced_and_comes_back_without_it(box):
+    """Delta review of #1805 (N1): Mainnet serves a release that renders no disk watch. Its check must read it served
+    (or the swap that brings the watch is refused at its first step, trading closed and reopened for nothing), and the
+    way back to it — a rollback, or `replace`'s own — must never start a unit it does not carry."""
+    _served_without_spotting(box, DISK_WATCH_UNITS)
+    done = box.run("check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "disk-watch.timer not carried by the served release" in done.stdout
+    box.log.unlink()
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"systemctl enable --now {DISK_WATCH_UNITS[1]}" in box.calls()
+    #: THE WAY BACK, A ROLLBACK TO A: the watch disabled and removed, A read served again without it
+    box.log.unlink()
+    _record(box.path / "metc", SHA)
+    back = box.run("replace", SHA)
+    assert back.returncode == 0, back.stdout + back.stderr
+    assert [c for c in box.calls() if c.startswith("systemctl disable") and DISK_WATCH_UNITS[1] in c], box.calls()
+    assert not [c for c in box.calls() if c.startswith("systemctl enable") and "disk-watch" in c], box.calls()
+    assert not set(DISK_WATCH_UNITS) & set(box.mainnet_units())
+    assert box.run("check").returncode == 0
+
+
+def test_a_replace_refused_past_its_first_gesture_comes_back_to_a_release_without_the_disk_watch(box):
+    """Delta review of #1805 (N1): B fails after the switch began; `replace` switches back to A, which renders no disk
+    watch — served again, never an exit 3 with trading closed for a unit A never had."""
+    _served_without_spotting(box, DISK_WATCH_UNITS)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "served again" in done.stdout + done.stderr
+    assert _current(box) == _rel(box, SHA) and box.run("check").returncode == 0
 
 
 def test_a_served_release_without_the_engine_reads_as_served_and_is_applied_back_without_it(box):

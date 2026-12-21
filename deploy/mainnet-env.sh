@@ -150,12 +150,14 @@ unit() { echo "openinterests-mainnet-$1"; }
 #: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
 #: `prepare`). Only the SSH keys' check and spotting's units (its day counters' included, S3) may be absent — a
 #: release older than them (041e683f; 534cb6b5, whose check refused the swap that brought spotting, 2026-12-17;
-#: spotting S3's for its counters, the rollback's way back to S1; the pre-order review's night, S3.5) is
-#: applied, checked and replaced without them, `replace`'s way back never blocked; every other
-#: unit, and any unit when the folder is unread, is required, never skipped (relecteur, second pass)
+#: spotting S3's for its counters, the rollback's way back to S1; the pre-order review's night, S3.5; the disk's
+#: watch, delta review of #1805) is applied, checked and replaced without them, `replace`'s way back never blocked;
+#: every other unit, and any unit when the folder is unread, is required, never skipped (relecteur, second pass).
+#: A list, never « whatever the release renders »: a release missing one of the first units (its approval service)
+#: would then read as served
 carried() {
   local rel="${2:-$SRV/current}"
-  case "$1" in ssh-keys.*|spotting.*|spotting-counters.*|night.*) ;; *) return 0 ;; esac
+  case "$1" in ssh-keys.*|spotting.*|spotting-counters.*|night.*|disk-watch.*) ;; *) return 0 ;; esac
   [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]
 }
 PRE_REFUSED=0
