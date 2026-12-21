@@ -4,17 +4,18 @@ place of Markets' list and of the Data tab under the chart, both retired (Vincen
 data »; 14:50: the trend, the price changes, ADX, DI, VWAP and the levels in text « je les vois directement sur le
 chart »).
 
-The period as a segmented control (1h · 4h · 24h · 7d, Markets' windows), then nine tiles in Vincent's order (14:59):
-Vol Spot, Vol Perps, CVD Spot, CVD Perps, OI, Funding, OB ±5%, Volatility, RSI 14. Each tile: its name and its pill on
-one row — the pill the words of its rule in `readings` (§9 ter, C2) —, its figure and its curve on the next.
+Framing 106 (Vincent, 2026-12-21, on the mock-ups: « j'adore, bravo. Je valide ! »): the column sits between the chart
+and the ticket. Its title and the period (1h 4h 24h 7d) on one line, the reading line, then six rows: Volume spot,
+Volume perps, CVD spot, CVD perps, Open interest, Funding. Each row: its name (its source behind a ⓘ), its figure and
+its second figure; on its right a curve and one status word, the words of its rule in `readings` (§9 ter, C2).
 
 - Every figure is Markets' own for the asset (`columns.value`, `columns.value_text`): one object, one figure.
 - A figure not read is « Not available », never zero.
 - The curves are drawn by the browser AFTER THE CHART (§9, « Rien de secondaire ne bloque le premier rendu »), each from
-  a series a venue serves: Hyperliquid's candles (Vol Perps, RSI 14 · 1h), Binance spot's klines (Vol Spot, CVD Spot),
+  a series a venue serves: Hyperliquid's candles (Volume perps), Binance spot's klines (Volume spot, CVD spot),
   Hyperliquid's funding history (Funding), the open interest of the captures kept seven days (OI, the desk's
   `/api/asset/pane`). CVD Perps has no series the browser reads (Binance USDⓈ-M): its figure alone, never an invented
-  curve. OB ±5% is a two-colour gauge, Volatility a gauge of `volatility_x` (C6), no curve.
+  curve.
 - Only the period shown is read; another period's series are read when it is chosen."""
 from __future__ import annotations
 
@@ -26,18 +27,11 @@ from openinterests.market import readings
 
 D = Decimal
 PERIODS = ("1h", "4h", "24h", "7d")
-#: THE TILES, IN VINCENT'S ORDER (2026-12-07 14:59), RSI LAST (14:55)
-TILES = ("svol", "act", "cvs", "prs", "pos", "fund", "book", "vol", "rsi")
-#: THE RSI'S UNIT OF EACH PERIOD (the mock-up v8c), and the units its foot names, the longest first
-RSI_UNIT = {"1h": "1h", "4h": "4h", "24h": "1D", "7d": "1W"}
-RSI_UNITS = ("1W", "1D", "4h", "1h")
 #: THE BOOK'S VENUES AS THE BROWSER READS THEM (`ui.LIVE_JS`'s `BOOK`)
 NA = readings.NOT_AVAILABLE
 #: A WORD THAT SAYS A SIDE, GREEN OR RED; EVERY OTHER WORD NEUTRAL (C2: « sa couleur reste neutre quand le mot l'est »)
 POS = ("Spot buying", "Perps buying", "Bullish divergence")
 NEG = ("Spot selling", "Perps selling", "Bearish divergence")
-#: VOLATILITY'S GAUGE: `volatility_x` from 0 to 2× its 90 days, the usual (1×) marked
-GAUGE_MAX = D(2)
 
 
 def side(r: dict) -> str:
@@ -52,11 +46,21 @@ def side(r: dict) -> str:
     return "pos" if w.startswith(POS) else "neg" if w.startswith(NEG) else ""
 
 
+#: A ROW'S STATUS IN ONE WORD GROUP (framing 106, DIRECTION §4.1): a usual volume says it once, in its figure (« 0.8×
+#: usual »); a flow under its floor, « Thin volume »; the funding's side without its APR, which is its second figure
+SAID = {"Usual volume": "", readings.THIN_SPOT: "Thin volume", readings.THIN_PERPS: "Thin volume"}
+
+
+def status(words: str) -> str:
+    """The words a row's status says for its rule's `words`."""
+    return SAID.get(words, words.split(" · ", 1)[0])
+
+
 def pill(r: dict, period: "str | None" = None, live: str = "") -> str:
-    """A tile's pill: its rule's words, in its tone and side (`side`)."""
+    """A row's status: its rule's words (`status`), in its tone and side (`side`) — the side colours its curve."""
     p = f' data-p="{period}"' if period else ""
     cls = " ".join(x for x in ("mdp", r["tone"], side(r)) if x)
-    return f'<span class="{cls}"{p}{live}>{h(r["words"])}</span>'
+    return f'<span class="{cls}"{p}{live}>{h(status(r["words"]))}</span>'
 
 
 def _text(f: dict, metric: str, window: "str | None") -> "str | None":
@@ -90,12 +94,22 @@ def figures(f: dict, tile: str, w: str) -> str:
         #: GREEN OR RED ONLY WHEN THE PILL SAYS A PRESSURE (independent review of v7b, finding 1)
         r = readings.spot_pressure(f, w) if tile == "cvs" else readings.perps_pressure(f, w)
         tone = f' class="{side(r)}"' if side(r) else ""
-        return f"<b{tone}>{h(big)}</b>" + (f"<em{tone}>· {h(share)}</em>" if share else "")
+        #: TWO FIGURES SIDE BY SIDE, NEVER JOINED BY A MIDDLE DOT (framing 106); the share in white, the sum in its side
+        return f"<b{tone}>{h(big)}</b>" + (f"<em>{h(share)}</em>" if share else "")
     if tile == "pos":
-        chg, oi = _text(f, "oi_change", w), _text(f, "oi", None)
+        #: THE PERIOD'S CHANGE ALONE (framing 106): the header says the open interest's total
+        chg = _text(f, "oi_change", w)
         if chg is None:
             return _na()
-        return f'<b class="{_sign(columns.value(f, "oi_change", w))}">{h(chg)}</b>' + (f"<em>{h(oi)}</em>" if oi else "")
+        return f'<b class="{_sign(columns.value(f, "oi_change", w))}">{h(chg)}</b>'
+    if tile == "fund":
+        #: THE HOUR'S RATE IN WHITE, ITS APR BESIDE IT (framing 106: one funding string everywhere, the header's)
+        fr = f.get("funding")
+        if fr is None:
+            return _na()
+        from openinterests.app.asset_page import funding_text
+        rate, apr = funding_text(D(str(fr)))
+        return f"<b>{h(rate)}</b><em>{h(apr)} APR</em>"
     raise ValueError(tile)
 
 
@@ -123,9 +137,10 @@ def _card(tile: str, name: str, pills: str, figs: str, curve: str = "", foot: st
             + (f'<div class="mdl">{foot}</div>' if foot else "") + f"</{tag}>")
 
 
-def _named(name: str) -> str:
-    """A tile's name and its period, the period's own (`data-p`)."""
-    return h(name) + "".join(f'<i data-p="{w}"> · {w}</i>' for w in PERIODS)
+def _named(name: str, source: "str | None" = None) -> str:
+    """A row's name, no period in it (framing 106: the period is said once, at the column's head); its source behind a
+    ⓘ when another venue than Hyperliquid's gives it."""
+    return h(name) + (ui.info(source) if source else "")
 
 
 def _curve(kind: str) -> str:
@@ -137,26 +152,25 @@ def _curve(kind: str) -> str:
 VENUED = {"svol": ("volume_spot",), "cvs": ("spot_cvd", "spot_cvd_pct"), "prs": ("cvd_perps", "cvd_perps_pct")}
 
 
-def absent(coin: str, f: dict, books: "str | None") -> set:
-    """THE TILES THIS ASSET'S MARKET DOES NOT HAVE (framing 90, C24, Vincent 2026-12-09: « quand un indicateur dans une
+def absent(coin: str, f: dict, books: "str | None" = None) -> set:
+    """THE ROWS THIS ASSET'S MARKET DOES NOT HAVE (framing 90, C24, Vincent 2026-12-09: « quand un indicateur dans une
     page asset est unavailable, tu le caches par défaut […] les vignettes »): decided once per asset, never per period,
-    so the column keeps the same tiles on 1h, 4h, 24h and 7d. Vol Spot and CVD Spot without a Binance spot pair, CVD
-    Perps without a Binance USDⓈ-M symbol (the pairs Markets' facts pass reads), OB ±5% without a venue's book — and in
-    each case only when no period has a figure: a value read is never hidden. Hyperliquid's own tiles (Vol Perps, OI,
-    Funding, Volatility, RSI) are always there; their « Not available » says a read that failed, never an absence."""
+    so the column keeps the same rows on 1h, 4h, 24h and 7d. Volume spot and CVD spot without a Binance spot pair, CVD
+    perps without a Binance USDⓈ-M symbol (the pairs Markets' facts pass reads), and in each case only when no period
+    has a figure: a value read is never hidden. Hyperliquid's own rows (Volume perps, Open interest, Funding) are always
+    there; their « Not available » says a read that failed, never an absence. `books` is no longer read (framing 106:
+    no order book on the page)."""
     from openinterests.market import binance
     has = {"svol": binance.facts_spot_symbol(coin), "cvs": binance.facts_spot_symbol(coin),
            "prs": binance.facts_symbol(coin)}
-    out = {t for t, ms in VENUED.items()
-           if not has[t] and not any(columns.value(f, m, w) is not None for m in ms for w in PERIODS)}
-    return out | ({"book"} if not books else set())
+    return {t for t, ms in VENUED.items()
+            if not has[t] and not any(columns.value(f, m, w) is not None for m in ms for w in PERIODS)}
 
 
 #: THE TILES AN ALERT MAY NAME, IN THE TILES' ORDER (epic-spotting-notifications, copy/COPY.md `tg.readings`): Vol Spot
-#: and OB ±5% are none of the PRD's readings
-ALERT_TILES = ("act", "cvs", "prs", "pos", "fund", "vol", "rsi")
-#: AN ALERT SAYS NO SIDE (round 2 of its copy): the asset page's divergence badge, in an alert, is « RSI divergence »
-ALERT_DIVERGENCE = "RSI divergence"
+#: is none of the PRD's readings; Volatility and RSI 14 left the column (framing 106, validated 2026-12-21), so an alert
+#: names them no more: it carries only what the page shows
+ALERT_TILES = ("act", "cvs", "prs", "pos", "fund")
 
 
 def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
@@ -165,16 +179,10 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
     out. `funding` False: the Funding tile left out (a funding flip's own event)."""
     rules = {"act": lambda: readings.perps_activity(f, period), "cvs": lambda: readings.spot_pressure(f, period),
              "prs": lambda: readings.perps_pressure(f, period), "pos": lambda: readings.oi_quadrant(f, period),
-             "fund": lambda: readings.funding(f), "vol": lambda: readings.volatility(f)}
+             "fund": lambda: readings.funding(f)}
     out = []
     for tile in ALERT_TILES:
         if tile == "fund" and not funding:
-            continue
-        if tile == "rsi":
-            #: THE PILL THE PAGE SHOWS: a divergence said « RSI divergence » (COPY round 2), else its zone when hot
-            r, zone = readings.rsi(f, RSI_UNIT[period]), readings.rsi(f, RSI_UNIT[period], divergence=False)
-            if r["tone"] == readings.HOT:
-                out.append(ALERT_DIVERGENCE if r["words"] != zone["words"] else r["words"])
             continue
         r = rules[tile]()
         if r["tone"] == readings.HOT:
@@ -182,15 +190,21 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
     return out
 
 
+#: THE ROWS (framing 106, DIRECTION §4.1, the mock-ups Vincent validated on 2026-12-21): Volume spot, Volume perps, CVD
+#: spot, CVD perps, Open interest, Funding. The order book's gauge, Volatility and RSI 14 leave the column: no order book
+#: on the page, RSI and ATR are the chart's indicators
+ROWS = ("svol", "act", "cvs", "prs", "pos", "fund")
+
+
 def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | None" = None,
            books: "str | None" = None, series: "str | None" = None, updated_ms: "int | None" = None) -> str:
-    """THE COLUMN: its title, the period, the nine tiles. `pair`: Binance spot's pair (Vol Spot's and CVD Spot's
-    curves); `books`: the book's venues (`venue:pair` …); `series`: where the desk serves the open interest's series."""
+    """THE COLUMN (framing 106): its title and the period on one line, the reading line, six rows — a name, a figure and
+    its second figure; a curve and one status word. `pair`: Binance spot's pair (Volume spot's and CVD spot's curves);
+    `series`: where the desk serves the open interest's series. `books` and `updated_ms` are no longer read."""
     period = period if period in PERIODS else "24h"
     seg = "".join(f'<button type="button" role="tab" data-p="{w}" aria-selected="{"true" if w == period else "false"}">'
                   f"{w}</button>" for w in PERIODS)
-    head = ('<div class="mdh"><h2>Market data</h2></div>'
-            f'<div class="mdseg" role="tablist" aria-label="Period">{seg}</div>')
+    head = f'<div class="mdh"><h2>Market data</h2><div class="mdseg" role="tablist" aria-label="Period">{seg}</div></div>'
     if f is not None:
         #: THE COMBINED LINE OF EACH PERIOD (C11, `readings.combined`), under the period; none when it adds nothing
         for w in PERIODS:
@@ -199,80 +213,41 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
                 cls = " ".join(x for x in ("mdcb", line["side"]) if x)
                 head += f'<div class="{cls}" data-p="{w}" title="{h(_inputs(f, w))}">{h(line["words"])}</div>'
     if f is None:
-        tiles = "".join(ui.skeleton("div", cls="mdsk") for _ in TILES)
+        tiles = "".join(ui.skeleton("div", cls="mdsk") for _ in ROWS)
         return f'<aside class="lp md" id="oimd"><div class="mdin" data-period="{period}">{head}{tiles}</div></aside>'
-    cards = []
-    gone = absent(coin, f, books)
+    gone = absent(coin, f)
 
     def per(rule, figs) -> tuple:
         return ("".join(pill(rule(w), w) for w in PERIODS),
                 "".join(f'<div class="mdw" data-p="{w}">{figs(w)}</div>' for w in PERIODS))
+    #: EACH SOURCE BEHIND ITS ⓘ: the spot venues the facts pass names for the period (framing 83, O74), Binance's perps
+    spot = (f.get("spot_cvd_source") or {}).get(period) or "Binance spot"
+    rows = {}
     p, g = per(lambda w: readings.spot_activity(f, w), lambda w: figures(f, "svol", w))
-    cards.append(_card("svol", _named("Vol Spot"), p, g, _curve("svol") if pair else ""))
+    rows["svol"] = _card("svol", _named("Volume spot", "Binance spot"), p, g, _curve("svol") if pair else "")
     p, g = per(lambda w: readings.perps_activity(f, w), lambda w: figures(f, "act", w))
-    cards.append(_card("act", _named("Vol Perps"), p, g, _curve("act")))
+    rows["act"] = _card("act", _named("Volume perps"), p, g, _curve("act"))
     p, g = per(lambda w: readings.spot_pressure(f, w), lambda w: figures(f, "cvs", w))
-    cards.append(_card("cvs", _named("CVD Spot"), p, g, _curve("cvs") if pair else ""))
+    rows["cvs"] = _card("cvs", _named("CVD spot", spot), p, g, _curve("cvs") if pair else "")
     #: CVD PERPS, NO CURVE: Binance USDⓈ-M, which the browser does not read (C3) — its figure alone
     p, g = per(lambda w: readings.perps_pressure(f, w), lambda w: figures(f, "prs", w))
-    cards.append(_card("prs", _named("CVD Perps"), p, g))
-    #: THE OI'S QUADRANT (C9) AND THE PERIOD'S PRICE CHANGE BESIDE ITS NAME (§4: « OI % · 4h · Price +2.0% »)
+    rows["prs"] = _card("prs", _named("CVD perps", "Binance USDⓈ-M"), p, g)
+    #: THE OI'S QUADRANT (C9): its words the status, its curve in their side
     p, g = per(lambda w: readings.oi_quadrant(f, w), lambda w: figures(f, "pos", w))
-    named = h("OI %") + "".join(f'<i data-p="{w}"> · {w}' + (f" · Price {h(t)}" if t else "") + "</i>"
-                                for w, t in ((w, _text(f, "price_change", w)) for w in PERIODS))
-    cards.append(_card("pos", named, p, g, _curve("pos") if series else ""))
+    rows["pos"] = _card("pos", _named("Open interest"), p, g, _curve("pos") if series else "")
     #: FUNDING NOW, ITS HISTORY OVER THE PERIOD (green when longs pay, red when shorts do)
-    fr = _text(f, "funding", "%/h")
-    fund = readings.funding(f)
-    cards.append(_card("fund", _named("Funding"), pill(fund),
-                       _na() if fr is None else f'<b class="{_sign(f.get("funding"))}">{h(fr)}/h</b>', _curve("fund")))
-    #: THE BOOK, READ BY THE BROWSER AFTER THE CHART: its words written here by the one rule (`readings.depth`), the
-    #: browser picking the one its value gives (`SCRIPT`), « Not available » on a failure
-    if books:
-        words = {k: readings.depth(x) for k, x in (("up", 1), ("down", -1), ("flat", 0), ("fail", None))}
-        live = f' data-books="{h(books)}"' + "".join(f' data-{k}="{h(r["words"])}"' for k, r in words.items())
-        cards.append(_card("book", "OB ±5%", f'<span class="mdp usual oi-sk" aria-busy="true"{live}></span>',
-                           '<span class="obg"><b class="pos" data-ob="b"></b><span class="obb"><i></i><i></i></span>'
-                           '<b class="neg" data-ob="a"></b></span>', cls="ob"))
-    else:
-        cards.append(_card("book", "OB ±5%", pill(readings.depth(None)), _na(), cls="ob"))
-    #: VOLATILITY: MARKETS' FIGURE (ATR 14 ÷ price, `metrics`), ITS WORD AND ITS GAUGE `volatility_x` (C6)
-    vol, vx = _text(f, "volatility", "1D"), (f.get("volatility_x") or {}).get("90d")
-    gauge = ""
-    if vx is not None:
-        at = min(D(str(vx)), GAUGE_MAX) / GAUGE_MAX * 100
-        gauge = (f'<span class="vgx" role="img" aria-label="{readings.times(vx)} its 90 days"><i class="tk"></i>'
-                 f'<b style="left:{at.quantize(D("0.1"))}%"></b></span>')
-    cards.append(_card("vol", "Volatility · 1D", pill(readings.volatility(f)), _na() if vol is None else f"<b>{h(vol)}</b>",
-                       gauge))
-    #: RSI 14 IN THE COLUMN'S PERIOD (framing 88, the mock-up v8c: 1h, 4h, 24h as 1D, 7d as 1W): its zone, its figure, the
-    #: other units' RSI under it, found nowhere else; its curve and its divergence only when the period's unit is the
-    #: chart's, whose candles the curve reads (`SCRIPT`), the divergence the facts pass's (1h, `readings.rsi`)
-    pills, figs, foot = "", "", ""
-    for w in PERIODS:
-        u = RSI_UNIT[w]
-        zone, div = readings.rsi(f, u, divergence=False), readings.rsi(f, u)
-        pills += (pill(div, w).replace('class="mdp', 'class="mdp rdv', 1) + pill(zone, w).replace('class="mdp', 'class="mdp rzn', 1)
-                  if div["words"] != zone["words"] else pill(zone, w))
-        t = _text(f, "rsi", u)
-        figs += f'<div class="mdw" data-p="{w}">' + (_na() if t is None else f"<b>{h(t)}</b>") + "</div>"
-        foot += f'<span data-p="{w}">' + h(" · ".join(f"{o} {x}" for o, x in ((o, _text(f, "rsi", o)) for o in RSI_UNITS)
-                                                     if o != u and x)) + "</span>"
-    named = h("RSI 14") + "".join(f'<i data-p="{w}"> · {RSI_UNIT[w]}</i>' for w in PERIODS)
-    cards.append(_card("rsi", named, pills, figs, _curve("rsi"), foot=foot))
+    rows["fund"] = _card("fund", _named("Funding"), pill(readings.funding(f)), figures(f, "fund", period), _curve("fund"))
     attrs = (f' data-coin="{h(coin)}"' + (f' data-pair="{h(pair)}"' if pair else "")
              + (f' data-series="{h(series)}"' if series else ""))
-    #: NO « UPDATED HH:MM » UNDER THE TILES (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui
+    #: NO « UPDATED HH:MM » UNDER THE ROWS (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui
     #: mettent quand c'est été updaté »)
-    shown = [c for c in cards if c.split('data-t="', 1)[1].split('"', 1)[0] not in gone]
     return (f'<aside class="lp md" id="oimd"><div class="mdin" data-period="{period}"{attrs}>{head}'
-            + "".join(shown) + "</div></aside>")
+            + "".join(rows[t] for t in ROWS if t not in gone) + "</div></aside>")
 
 
-#: THE COLUMN'S SCRIPT, PART OF THE PAGE'S (`asset_page.SCRIPT`): the period; then, ONCE THE CHART IS DRAWN, the book and
-#: the curves of the period shown — each read once, another period's when it is chosen; a read that fails leaves its
-#: curve empty (the figure stays), the book « Not available ». The RSI's figure, when the pass has none, from the
-#: candles its curve is drawn from — never « Not available » beside a curve (review of 3de5a9d7)
+#: THE COLUMN'S SCRIPT, PART OF THE PAGE'S (`asset_page.SCRIPT`): the period; then, ONCE THE CHART IS DRAWN, the curves
+#: of the period shown — each read once, another period's when it is chosen; a read that fails leaves its curve empty
+#: (the figure stays) — and the header's 24h range
 SCRIPT = r"""
 //: THE HEADER'S CHEVRON (framing 88, lot 2): its four other figures shown or hidden where room is short
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".kfold");if(!b)return;
@@ -306,11 +281,6 @@ function draw(kind,xs,how,guides){svg(kind).forEach(function(e){if(!xs.length){e
     var span=hi-lo||1;out+='<polyline fill="none" stroke="'+col+'" stroke-width="1.4" points="'+xs.map(function(v,i){
       return (i/(xs.length-1||1)*W).toFixed(1)+","+(H-2-(v-lo)/span*(H-4)).toFixed(1);}).join(" ")+'"/>';}
   e.innerHTML=out;});}
-//: WILDER'S RSI 14 ON CLOSES (`divergence.rsi_series`), every value from the 15th close
-function rsi(cl){var n=14,g=0,l=0,out=[];if(cl.length<=n)return out;
-  for(var i=1;i<=n;i++){var d=cl[i]-cl[i-1];g+=Math.max(d,0);l+=Math.max(-d,0);}g/=n;l/=n;
-  out.push(l===0?100:100-100/(1+g/l));for(var j=n+1;j<cl.length;j++){var m=cl[j]-cl[j-1];
-    g=(g*(n-1)+Math.max(m,0))/n;l=(l*(n-1)+Math.max(-m,0))/n;out.push(l===0?100:100-100/(1+g/l));}return out;}
 //: THE PERIOD'S CURVES, READ ONCE EACH
 function load(w){if(got[w])return;got[w]=1;var s=STEP[w];if(!s)return;
   candles(s[0],s[1],s[2]).then(function(cs){draw("act",cs.slice(-s[1]).map(function(k){return +k.v*(+k.c);}),"bars");})
@@ -322,33 +292,30 @@ function load(w){if(got[w])return;got[w]=1;var s=STEP[w];if(!s)return;
     draw("fund",(Array.isArray(xs)?xs:[]).map(function(x){return +x.fundingRate;}),"pm");}).catch(function(){});
   if(M.dataset.series)getj(M.dataset.series+"&p="+encodeURIComponent(w)).then(function(j){
     draw("pos",((j||{}).oi||[]).map(function(x){return +x[1];}),"line");}).catch(function(){});}
-//: THE BOOK WITHIN ±5 %, the venues summed (`ui.LIVE_JS`'s own `band`): bids and asks as shares, its words picked
-function book(){var e=M.querySelector(".mdp[data-books]"),S=window.oiSpot;if(!e)return;
-  function fail(){if(S&&S.done)S.done(e);e.classList.remove("oi-sk");e.removeAttribute("aria-busy");e.textContent=e.dataset.fail;
-    e.className="mdp na";}
-  if(!S||!S.band||!S.book)return fail();
-  Promise.all(e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":"),v=x.slice(0,i),p=x.slice(i+1);
-    if(!S.book[v])throw 0;return getj(S.book[v].replace("%s",encodeURIComponent(p)));})).then(function(bs){
-    var b=0,a=0;bs.forEach(function(k){var s=S.band(k);if(!s)return;b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
-    var pb=Math.round(b/(b+a)*1000)/10,pa=Math.round((100-pb)*10)/10,im=Math.round((b-a)/(b+a)*100),
-      k=im>0?"up":im<0?"down":"flat",c=e.closest(".mdc");
-    e.classList.remove("oi-sk");e.removeAttribute("aria-busy");e.textContent=e.dataset[k];
-    c.querySelector('[data-ob="b"]').textContent=pb.toFixed(1)+"%";c.querySelector('[data-ob="a"]').textContent=pa.toFixed(1)+"%";
-    var g=c.querySelectorAll(".obb i");g[0].style.width=pb+"%";g[1].style.width=pa+"%";c.classList.add("read");})
-  .catch(fail);}
-//: THE RSI TILE (the mock-up v8c): its curve and its divergence only when the period's unit is the chart's, the curve
-//: Wilder's RSI 14 on the chart's own candles (no read); the figure, when the pass has none, the curve's last
-var RU={"1h":3600,"4h":14400,"24h":86400,"7d":604800};
-function rsiTile(){var t=M.querySelector('.mdc[data-t="rsi"]'),c=document.getElementById("oichart"),w=M.dataset.period;
-  c=c&&c.oiChart;if(!t)return;var same=!!(c&&c.oiP&&c.oiP.tf_s===RU[w]);t.classList.toggle("same",same);
-  if(!same){svg("rsi").forEach(function(e){e.innerHTML="";});return;}
-  var r=rsi(c.oiSeries.data().map(function(k){return k.close;}));draw("rsi",r.slice(-120),"line",[30,70]);
-  var na=t.querySelector('.mdw[data-p="'+w+'"] b.na');if(na&&r.length){na.textContent=r[r.length-1].toFixed(1);na.classList.remove("na");}}
-function start(){if(started)return;started=true;book();load(M.dataset.period);rsiTile();}
+//: THE HEADER'S 24H RANGE (framing 106): the low and the high of the last 24 hourly candles, the live one included —
+//: the very read of the 24h period's Volume perps curve —, the dot the last close among them; never read, the field
+//: leaves (a figure exact or none). ITS ENDS WRITTEN AS THE MARK (`ui.LIVE_JS` `money`, `chart.price_decimals`): five
+//: significant figures, six decimals at most, its dollar sign
+function range(){var R=document.querySelector("[data-range]");if(!R)return;
+  function fmt(x){var a=Math.abs(x),d=a?Math.max(0,Math.min(6,4-Math.floor(Math.log10(a)))):2;
+    return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+  var lo,hi,at,B=R.closest("[data-net]");
+  function draw(){R.querySelector("[data-lo]").textContent=fmt(lo);R.querySelector("[data-hi]").textContent=fmt(hi);
+    R.querySelector(".rdot").style.left=(hi>lo?Math.min(100,Math.max(0,(at-lo)/(hi-lo)*100)):50).toFixed(1)+"%";}
+  candles("1h",24,3600).then(function(cs){cs=cs.slice(-24);lo=Math.min.apply(null,cs.map(function(k){return +k.l;}));
+    hi=Math.max.apply(null,cs.map(function(k){return +k.h;}));at=+cs[cs.length-1].c;if(!(hi>=lo&&lo>0))throw 0;
+    draw();R.classList.remove("oi-sk");R.removeAttribute("aria-busy");
+    //: THE MARK AS IT STREAMS (`ui.LIVE_JS`, « oi-mid »), on the candles' own network, Mainnet's (`HL`): the range
+    //: widened to it, the dot on it, never past an end shown under the price. A Testnet mark is another market's price
+    if(B&&B.dataset.net==="main")document.addEventListener("oi-mid",function(e){var d=e.detail||{},
+      v=d.net==="main"&&d.mids?+d.mids[M.dataset.coin]:NaN;if(!(v>0))return;
+      lo=Math.min(lo,v);hi=Math.max(hi,v);at=v;draw();});})
+  .catch(function(){var k=R.closest(".krg");if(k)k.remove();});}
+function start(){if(started)return;started=true;range();load(M.dataset.period);}
 //: THE PERIOD: this column alone, never Markets' setting nor the chart's unit
 M.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".mdseg [data-p]");if(!b)return;
   M.dataset.period=b.dataset.p;M.querySelectorAll(".mdseg [data-p]").forEach(function(x){
-    x.setAttribute("aria-selected",x===b?"true":"false");});if(started){load(b.dataset.p);rsiTile();}});
+    x.setAttribute("aria-selected",x===b?"true":"false");});if(started)load(b.dataset.p);});
 window.oiMdPeriod=function(w){var b=M.querySelector('.mdseg [data-p="'+w+'"]');if(b)b.click();};
 //: AFTER THE CHART: once its first drawing is painted (the frame after it), else 4 s after the page (a chart that never
 //: draws keeps nothing waiting)
@@ -356,20 +323,13 @@ function after(){requestAnimationFrame(function(){requestAnimationFrame(function
 var c=document.getElementById("oichart");
 if(c&&c.oiChart)after();else{if(c)c.addEventListener("oi-drawn",after,{once:true});
   setTimeout(start,4000);}
-//: THE CHART'S UNIT CHANGED, THE RSI TILE FOLLOWS
-if(c)c.addEventListener("oi-drawn",function(){if(started)rsiTile();});
-//: ON A NARROW SCREEN THE COLUMN IS THE FIRST TAB (lot 2: « au téléphone, Market data en premier onglet »): its content
-//: moved into the tab's panel, and back when the screen widens
-var mq=window.matchMedia&&window.matchMedia("(max-width:1179px)"),IN=M,
-  phone=window.matchMedia&&window.matchMedia("(max-width:899px)");
+//: BETWEEN A PHONE AND A COMPUTER WIDE ENOUGH FOR THREE COLUMNS, THE COLUMN IS A TAB UNDER THE CHART (framing 88, lot 2):
+//: its content moved into the tab's panel, and back when the screen changes; on a phone it is the page's own tab
+//: (framing 106, `asset_page.phone_tabs`)
+var mq=window.matchMedia&&window.matchMedia("(min-width:900px) and (max-width:1179px)"),IN=M;
 function place(){var t=document.querySelector('.bpanel[data-panel="Market data"]');if(!t||!IN)return;
   if(mq&&mq.matches){if(IN.parentNode!==t)t.appendChild(IN);}else if(IN.parentNode!==A)A.appendChild(IN);}
-//: ONLY THE PHONE OPENS ON MARKET DATA; A COMPUTER ON POSITIONS (A5)
-window.oiMdFirst=function(){return !!(phone&&phone.matches);};
 place();
-//: AND THE PAGE OPENS ON IT THERE (the phone's mock-up `ppos`), unless it opens on History (from the Journal)
-var on=document.querySelector(".btabs [data-tab].on"),mt=document.querySelector('.btabs [data-tab="Market data"]');
-if(window.oiMdFirst()&&mt&&!(on&&on.dataset.tab==="History"))mt.click();
 if(mq){if(mq.addEventListener)mq.addEventListener("change",place);else if(mq.addListener)mq.addListener(place);}
 })();
 """
@@ -418,5 +378,6 @@ CSS = """
 .mdp.hot.neg.soft{background:transparent;box-shadow:inset 0 0 0 1px #3A1E24}
 /* A READING NOT READ SAYS NOTHING IN ITS PILL: its figure says « Not available » once; the tab already names the column */
 .mdp.na:not([data-books]){visibility:hidden}
-.bpanel .mdin .mdh{display:none}
+/* IN THE TAB UNDER THE CHART (900 to 1,179 px): the tab names the column; its period switch, in its head, stays */
+.bpanel .mdin .mdh h2{display:none}
 """

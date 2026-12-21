@@ -664,6 +664,7 @@ def test_a_position_s_stop_from_its_positions_row_opens_the_ticket_s_editor_anot
     asset's line keeps its window (its title names that asset)."""
     p, _ = _open(browser, width, 800)
     if width < 900:
+        p.click('.dtabs3 [data-pt="pos"]')                     # the phone's Positions tab (framing 106)
         p.locator('.btabs [data-tab="Positions"]').first.click()
         p.wait_for_timeout(200)
     row_gesture(p, "ENA", "move_stop")

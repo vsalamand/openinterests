@@ -46,7 +46,7 @@ def _series(url: str, now_ms: int, asked: list) -> dict:
     return {"unit": q["u"], "oi": oi, "oi_from": oi[0][0]}
 
 
-def _open(browser, srv, now_ms, width, height, init=""):
+def _open(browser, srv, now_ms, width, height, init="", refuse=None):
     p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
     #: A CPU AS SLOW AS THE PROOF'S RUNNER (run 48082334483: a removed chart's observer fired after a change of unit,
     #: red on Linux, green on this Mac until slowed six times): the race met on every run
@@ -59,6 +59,8 @@ def _open(browser, srv, now_ms, width, height, init=""):
 
     def outside(r):
         url = r.request.url
+        if refuse and refuse in url:                    # a venue that refuses (Binance's 451, a region)
+            return r.fulfill(status=451, body="")
         if "binance" in url and "/klines" in url:
             return r.fulfill(json=_klines(url, now_ms))
         try:
@@ -140,12 +142,30 @@ def test_a_tile_opens_its_pane_at_the_chart_s_unit_which_follows_a_change_of_uni
     srv.server.shutdown()
 
 
+def test_a_row_whose_curve_is_refused_says_not_available_alone(tmp_path, sdk_types, browser):
+    """Review of 24f4847d, finding 2: Binance's spot refused, CVD spot's pane says « Not available », and its row says it
+    once, its figure hidden (`oiP5TileNa`, `.p5no`), never both."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1280, 900, refuse="data-api.binance.vision")
+    p.click('.mdin .mdc[data-t="cvs"]')
+    p.wait_for_selector('.mdin .mdc[data-t="cvs"].p5no', timeout=10_000)
+    shown = p.evaluate("""() => [...document.querySelectorAll('.mdin .mdc[data-t="cvs"] .mdw, .mdin .mdc[data-t="cvs"] .p5na')]
+      .filter(e => e.offsetParent).map(e => e.textContent)""")
+    assert shown == ["Not available"], shown
+    srv.server.shutdown()
+
+
 def test_on_a_phone_one_pane_at_a_time_the_last_opened_replacing_it_the_header_in_view(tmp_path, sdk_types, browser):
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p, errors = _open(browser, srv, s.now_ms(), 390, 844)
+    #: FROM THE MARKET DATA TAB (framing 106), EACH ROW'S CURVE OPENED BRINGS THE CHART FORWARD
+    p.click('.dtabs3 [data-pt="md"]')
     p.click('.mdin .mdc[data-t="pos"]')
     _drawn(p, "oi")
+    assert p.get_attribute(".dgrid", "data-pt") == "chart"
+    p.click('.dtabs3 [data-pt="md"]')
     p.click('.mdin .mdc[data-t="cvs"]')
     _drawn(p, "cvds")
     assert p.evaluate(f"{C}.panes().length") == 2

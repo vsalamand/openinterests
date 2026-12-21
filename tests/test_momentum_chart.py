@@ -172,7 +172,8 @@ def test_the_web_switch_offers_15m_first_and_opens_on_4h():
 def test_the_web_chart_draws_with_the_web_options_and_the_card_picture_without():
     p = chart.payload(PLAN, candles(CLOSE - H4), mode="pre", until_ms=CLOSE)
     #: on its block's surface (Vincent, 2026-10-16), price and CVD panes alike
-    assert "oiDrawChart(el, q, {web: true, bg: OI_SURFACE})" in chart.web_script("c", "tf", p)
+    #: unless its page gives its own surface (framing 106: the asset page's chart on the page's background)
+    assert "oiDrawChart(el, q, {web: true, bg: q.bg || OI_SURFACE})" in chart.web_script("c", "tf", p)
     assert f'var OI_SURFACE = "{chart.SURFACE}";' in chart.library() and "background: {color: OI_SURFACE}" in chart.CVD_JS
     assert "{web: true}" not in chart.script("c", p)
 

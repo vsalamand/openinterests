@@ -12,6 +12,7 @@
   "chart": {
    "abc": [],
    "bars": [],
+   "bg": "#0B0C0E",
    "coin": "AVAX",
    "dec": 3,
    "entry": 10.2,

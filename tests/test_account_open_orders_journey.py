@@ -38,6 +38,8 @@ def test_the_app_s_order_and_one_placed_on_hyperliquid_are_both_listed(stack, br
     _head(p, "Long · Limit")
     p.wait_for_function("(() => { const t = document.querySelector('.btabs [data-tab=\"Orders\"] .tc');"
                         " return t && t.textContent === '2'; })", timeout=20000)
+    if p.is_visible('.dtabs3 [data-pt="pos"]'):                # a phone: its Positions tab first (framing 106)
+        p.click('.dtabs3 [data-pt="pos"]')
     p.click('.btabs [data-tab="Orders"]')
     pane = p.inner_text('.bpanel[data-panel="Orders"]')
     assert pane.count("Not managed") >= 1 and "Limit sell" in pane and "Limit buy" in pane

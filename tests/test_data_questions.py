@@ -297,9 +297,13 @@ PASS_MS = 1_790_899_200_000 + 25 * 60_000            # an hourly pass at 12:25 U
 
 
 def test_the_header_says_the_funding_per_hour_as_the_detail():
-    """REVIEW 2, MINOR 8: « 0.0012%/h (10.5% APR) » in the header, « 10.5% APR 0.0012%/h » in Data — one unit."""
-    head = asset_page.head("XMR", {"mark": D(535), "volume": D(1), "oi": D(1), "funding": D("0.000012")})
-    assert "0.0012%/h <span" in head and "10.5% APR" in head
+    """REVIEW 2, MINOR 8: one unit, the rate per hour, its APR beside it. Framing 106 (validated 2026-12-21): the
+    header's strip says the rate alone, as Hyperliquid's; Market data's Funding row says the rate and its APR."""
+    from openinterests.app import market_data
+    f = {"mark": D(535), "volume": D(1), "oi": D(1), "funding": D("0.000012")}
+    head = asset_page.head("XMR", f)
+    assert "<b>0.0012%/h</b>" in head and "APR" not in head
+    assert "<b>0.0012%/h</b><em>10.5% APR</em>" in market_data.figures(f, "fund", "24h")
 
 def test_the_hourly_pass_gives_the_trend_s_inputs_on_both_units():
     """`markets_facts.trend_of`: each unit's last close, +DI and −DI (Wilder's, on the ADX's own candles — `adx_last` is
