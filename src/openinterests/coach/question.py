@@ -841,11 +841,29 @@ def _int(x) -> "int | None":
     return x if type(x) is int else None
 
 
-def answered_text(line: dict, d: dict, now_ms: int) -> str:
-    """The message of an answered question, drawn from the files: « since » once the night's cut-off after the answer
-    passed."""
-    return text(line["proposal"], line.get("colour") or "", answer=d["answer"], at_ms=d["at_ms"],
-                applied=int(now_ms) >= dc.cutoff_after(d["at_ms"]))
+def answered_text(line: dict, d: dict, applied: bool) -> str:
+    """The message of an answered question, drawn from the files: « since » once the night APPLIED the answer
+    (`applied`: the served version holds it, `since_edits`; at a press, the decision's own `since`), never at the
+    hour alone (adversarial review of #1792 c7225082: a night that failed kept « from »)."""
+    return text(line["proposal"], line.get("colour") or "", answer=d["answer"], at_ms=d["at_ms"], applied=applied)
+
+
+def served_decided(person_dir) -> dict:
+    """THE ANSWERS THE NIGHT APPLIED: the person's served version's `decided` (`<person>/catalogue/current.json`, as
+    `coach.versions.current` reads it, never imported: the approval service would reach the night's versions), `{unit:
+    {kind, state, at_ms}}`; none when unread."""
+    try:
+        doc = json.loads((Path(person_dir) / "catalogue" / "current.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    got = doc.get("decided") if isinstance(doc, dict) else None
+    return got if isinstance(got, dict) else {}
+
+
+def _applied(unit: str, d: dict, served: dict) -> bool:
+    """`d`, his decision on `unit`, is the one the served version applied (same press time, same state)."""
+    s = served.get(unit)
+    return isinstance(s, dict) and s.get("at_ms") == d["at_ms"] and s.get("state") == d["state"]
 
 
 def press(callback: dict, *, person_dir, approver: int, chat: int, now_ms: int, edit, answer, remove) -> dict:
@@ -887,7 +905,8 @@ def press(callback: dict, *, person_dir, approver: int, chat: int, now_ms: int, 
         #: (an edit that failed after the write is repaired here)
         said = {"verdict": "already answered", "unit": unit}
         try:
-            edit(message_id, answered_text(last, d, now_ms), keyboard(p, colour, answered=True, base=base))
+            edit(message_id, answered_text(last, d, bool(d.get("since"))),
+                 keyboard(p, colour, answered=True, base=base))
         except Exception as exc:                        # noqa: BLE001 — recorded: never « Not recorded. »
             said["edit"] = f"failed: {type(exc).__name__}: {exc}"[:200]
         _answer(answer, ALREADY, said)
@@ -896,7 +915,7 @@ def press(callback: dict, *, person_dir, approver: int, chat: int, now_ms: int, 
         doc = dc.answer(doc, unit, kind=kind, answer=a, at_ms=int(now_ms), message_id=message_id)
         dc.write(person_dir, doc)
         said = {"verdict": "answered", "unit": unit, "answer": a}
-        new = (answered_text(last, doc["decisions"][unit], now_ms), keyboard(p, colour, answered=True, base=base))
+        new = (answered_text(last, doc["decisions"][unit], False), keyboard(p, colour, answered=True, base=base))
     else:
         if mine:
             dc.write(person_dir, dc.erase(doc, unit))
@@ -920,31 +939,47 @@ def _answer(answer, words: str, said: dict) -> None:
         said["edit"] = (said.get("edit", "") + f" reply failed: {type(exc).__name__}: {exc}").strip()[:300]
 
 
-def since_edits(person_dir, *, now_ms: int, edit, log=None, lock=None) -> int:
-    """« from » BECOMES « since » (AD-102): each decision recorded before the last cut-off and not yet marked, its
-    message edited once (with the answered keyboard), then marked whether the edit succeeded or not. `lock` (the
-    presses') held to read and to mark only, never across Telegram's calls (adversarial review of 83c0e558); a decision
-    a press changed meanwhile is left for the next pass. The edits made."""
+#: THE « SINCE » EDITS OF ONE PASS AT MOST (adversarial review of #1792 c7225082): the pass runs after the presses it
+#: read, and Telegram's calls it makes delay the next read by this many at most; the others wait for the next pass
+SINCE_EDITS = 2
+
+
+def since_edits(person_dir, *, now_ms: int, edit, log=None, lock=None, limit: int = SINCE_EDITS) -> int:
+    """« from » BECOMES « since » (AD-102): each decision the NIGHT APPLIED (the served version holds it,
+    `served_decided`) and not yet marked, its message edited once (with the answered keyboard), then marked whether the
+    edit succeeded or not. A decision the night has not applied (it failed, or has not run) keeps « from » and is
+    looked at again by the next pass. `limit` edits a pass at most. `lock` (the presses') held to read and to mark
+    only, never across Telegram's calls (adversarial review of 83c0e558); a decision a press changed meanwhile is left
+    for the next pass. The edits made."""
     import contextlib
     lock = lock if lock is not None else contextlib.nullcontext()
     with lock:
         doc = dc.read(person_dir)
         lines = asked(person_dir)
-    cut = dc.cutoff_before(now_ms)
-    todo = [(u, d) for u, d in sorted(doc["decisions"].items()) if not d.get("since") and d["at_ms"] < cut]
+        served = served_decided(person_dir)
+    todo, tried = [], 0
+    for u, d in sorted(doc["decisions"].items()):
+        if d.get("since") or not _applied(u, d, served):
+            continue
+        last = last_sent(lines, u)
+        mine = last is not None and last["message_id"] == d["message_id"]
+        if mine and tried >= limit:
+            continue
+        todo.append((u, d, last if mine else None))
+        tried += 1 if mine else 0
     if not todo:
         return 0
     done = 0
-    for u, d in todo:
-        last = last_sent(lines, u)
-        if last is not None and last["message_id"] == d["message_id"]:
+    for u, d, last in todo:
+        if last is not None:
             try:
-                edit(d["message_id"], answered_text(last, d, now_ms),
+                edit(d["message_id"], answered_text(last, d, True),
                      keyboard(last["proposal"], last.get("colour") or "", answered=True, base=last.get("base") or ""))
                 done += 1
             except Exception as exc:                    # noqa: BLE001 — one attempt per decision, said
                 if log is not None:
                     log(f"question {u}: « since » not edited: {type(exc).__name__}: {exc}"[:300])
+    todo = [(u, d) for u, d, _last in todo]
     with lock:
         now = dc.read(person_dir)
         for u, d in todo:

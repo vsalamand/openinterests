@@ -67,6 +67,17 @@ class Desk:
     def message(self, unit):
         return self.double.envoyes[self.mid(unit)]
 
+    def night(self, at):
+        """The night at `at` APPLIED his answers: the served version holds them (`coach.versions.write`'s
+        `current.json`)."""
+        folder = self.folder / "catalogue"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "current.json").write_text(json.dumps({"decided": dc.applied(dc.read(self.folder), at)}))
+
+    def tour_at(self, at):
+        self.clock["ms"] = at
+        return self.service.tour()
+
     def decisions(self):
         return dc.read(self.folder)["decisions"]
 
@@ -209,6 +220,7 @@ def test_the_since_pass_holds_the_presses_lock_to_read_and_mark_never_across_its
         t.join()
         return real(*a, **k)
     monkeypatch.setattr(desk.double, "edit_message_text", edit)
+    desk.night(PRESS + 86_400_000)
     desk.clock["ms"] = PRESS + 2 * 86_400_000
     desk.service.tour()
     assert held == [True] and desk.decisions()["T5@intraday"]["since"] is True
@@ -253,6 +265,7 @@ def test_since_after_the_cut_off_one_edit_per_decided_message_none_twice_none_af
     #: THE KEYBOARD CLEARED FIRST (review of 83c0e558: the double keeps one a text edit does not name, the API does
     #: not): the pass must name « Change answer » itself
     desk.double.envoyes[desk.mid("T5@intraday")]["reply_markup"] = None
+    desk.night(night)
     desk.clock["ms"] = night + 60_000
     desk.service.tour()
     assert desk.double.appels.count("edit_message_text") == n + 1
@@ -260,7 +273,57 @@ def test_since_after_the_cut_off_one_edit_per_decided_message_none_twice_none_af
     assert _buttons(desk.message("T5@intraday")) == [["Change answer"], ["Open journal"]]
     assert desk.decisions()["T5@intraday"]["since"] is True and desk.decisions()["G10@swing"]["since"] is False
     desk.service.tour()
+    desk.tour_at(night + 60 * 60_000)
     assert desk.double.appels.count("edit_message_text") == n + 1
+
+
+def test_since_only_once_the_night_applied_the_answer_a_failed_night_keeps_from_and_is_retried(tmp_path,
+                                                                                                monkeypatch):
+    """ADVERSARIAL REVIEW OF #1792 (c7225082), issue 3: « since » was written at the cut-off's hour, whether the night
+    ran or not. Now only once the served version holds his answer; until then « from », looked at again."""
+    desk = Desk(tmp_path, monkeypatch)
+    desk.ask([T5I])
+    desk.press("T5@intraday", "y")
+    n = desk.double.appels.count("edit_message_text")
+    after = PRESS + 2 * 86_400_000
+    #: THE NIGHT FAILED (no version written): nothing edited, nothing marked
+    assert desk.tour_at(after) == 0
+    assert desk.double.appels.count("edit_message_text") == n and desk.decisions()["T5@intraday"]["since"] is False
+    assert desk.message("T5@intraday")["text"] == _answered(ASK_T5, ORANGE_FROM)
+    #: A VERSION THAT APPLIED AN EARLIER ANSWER ONLY (another press time): still « from »
+    desk.night(PRESS - 86_400_000)
+    desk.tour_at(after + 10 * 60_000)
+    assert desk.decisions()["T5@intraday"]["since"] is False
+    #: THE NEXT NIGHT APPLIED IT: the next pass edits it
+    desk.night(after)
+    desk.tour_at(after + 20 * 60_000)
+    assert desk.decisions()["T5@intraday"]["since"] is True
+    assert desk.message("T5@intraday")["text"] == _answered(ASK_T5, "✓ Intraday: orange since Mar 2")
+
+
+def test_the_since_pass_runs_after_the_presses_read_and_edits_two_messages_at_most(tmp_path, monkeypatch):
+    """The « since » edits never delay a press: the pass runs after the presses its read returned, two edits at most
+    (each Telegram call up to its timeout); the third waits for the next pass."""
+    from tests.test_coach_question import G10
+    t2 = dict(T5I, unit="T2@swing")
+    desk = Desk(tmp_path, monkeypatch)
+    desk.ask([T5I, G10, t2])
+    desk.press("T5@intraday", "y")
+    desk.press("G10@swing", "y", kind="s")
+    desk.press("T2@swing", "y")
+    after = PRESS + 2 * 86_400_000
+    desk.night(after)
+    desk.double.lots.append([{"update_id": 99, "callback_query": {
+        "id": "cb-99", "from": {"id": VINCENT}, "data": "q:t:T5@intraday:y",
+        "message": {"message_id": desk.mid("T5@intraday"), "chat": {"id": CHAT}}}}])
+    calls = len(desk.double.appels)
+    assert desk.tour_at(after) == 1
+    made = desk.double.appels[calls:]
+    #: THE PRESS ANSWERED FIRST (« already answered »), then the pass
+    assert made.index("answer_callback_query") < len(made) - 1 - made[::-1].index("edit_message_text")
+    assert sum(d["since"] for d in desk.decisions().values()) == 2
+    desk.tour_at(after + 10 * 60_000)
+    assert all(d["since"] for d in desk.decisions().values())
 
 
 def test_since_an_edit_refused_or_an_unreadable_file_is_a_log_line_the_loop_goes_on(tmp_path, monkeypatch, caplog):
@@ -268,6 +331,7 @@ def test_since_an_edit_refused_or_an_unreadable_file_is_a_log_line_the_loop_goes
     desk.ask([T5I])
     desk.press("T5@intraday", "y")
     desk.double._pannes["edit_message_text"] = "message to edit not found"
+    desk.night(PRESS + 86_400_000)
     desk.clock["ms"] = PRESS + 2 * 86_400_000
     assert desk.service.tour() == 0
     assert desk.decisions()["T5@intraday"]["since"] is True

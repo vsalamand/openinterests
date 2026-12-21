@@ -110,6 +110,9 @@ JETON, CHAT, APPROBATEUR, REPERTOIRE = (
 #: attend derrière ; borné : une boucle sans pause sur un service mort
 #: remplirait le journal en quelques secondes.
 PAUSE_PANNE_S = 5.0
+#: LA PASSE « SINCE » DE LA QUESTION DE LA SEMAINE (AD-102) regardée toutes les dix minutes au plus : une nuit en
+#: retard ou en échec est vue à la passe suivante (revue adverse de #1792, c7225082)
+SINCE_EVERY_MS = 10 * 60_000
 
 log = logging.getLogger("openinterests.approval")
 
@@ -956,14 +959,16 @@ class Service:
         return verdict
 
     def _since(self) -> None:
-        """« from » becomes « since » (AD-102), once per cut-off, caught whole: never the unit stopped."""
-        from openinterests.coach import decisions, question
+        """« from » becomes « since » (AD-102) once the night applied the answer, looked at every `SINCE_EVERY_MS`
+        (a night late or failed: the next pass sees it), after the presses a read returned, caught whole: never the
+        unit stopped."""
+        from openinterests.coach import question
         try:
             now_ms = self._now_ms()
-            cut = decisions.cutoff_before(now_ms)
-            if getattr(self, "_since_cut", None) == cut:
+            last = getattr(self, "_since_at", None)
+            if last is not None and 0 <= now_ms - last < SINCE_EVERY_MS:
                 return
-            self._since_cut = cut
+            self._since_at = now_ms
             folder = self._person_dir()
             if folder is None:
                 return
@@ -987,8 +992,8 @@ class Service:
 
     def tour(self) -> int:
         """Une lecture en long polling, et les appuis qu'elle rend, traités
-        dans l'ordre. Rend le nombre de mises à jour lues."""
-        self._since()
+        dans l'ordre, puis la passe « since » (jamais avant les appuis lus).
+        Rend le nombre de mises à jour lues."""
         try:
             lues = self._transport.lire_appuis(self._jeton, offset=self.offset)
         except TelegramError as exc:
@@ -1004,6 +1009,8 @@ class Service:
             self.traiter(mise_a_jour)
             if self._arret:
                 break
+        if not self._arret:
+            self._since()
         return len(lues)
 
     def demarrer(self) -> dict:
