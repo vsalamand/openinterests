@@ -16,9 +16,10 @@ rapides et puis repérer les assets intéressants. » Three blocks, in his order
   the line broken across the days without data, the All period carried by the page.
 - WATCHLIST (`watch_block`, the account's part): the assets starred, in their order, with Markets' figures on the
   watchlist's own period (kept with the list in the account): price, change, open interest $, OI % (contracts), funding
-  %/h, Vol Perps and Vol Spot each with its change against the previous period in green or red under it (« — » without a
-  spot market), the mini-curve drawn by the browser as the asset page's tiles draw theirs. A phone: one bigger line,
-  logo, name, price, mini-curve, change. No block for a visitor or an empty list.
+  as the asset page header's APR (spotting, story 7.6), Vol Perps and Vol Spot each with its change against the previous
+  period in green or red under it (« — » without a spot market), the mini-curve drawn by the browser as the asset page's
+  tiles draw theirs. A phone: one bigger line, logo, name, price, mini-curve, change. No block for a visitor or an empty
+  list. A watched market with a spotting event alive: its emoji and close on the row (`spotting.live.marks`).
 - MARKETS (`markets_block`): each theme, its columns as cards, the first three rows of each column AS MARKETS RANKS THEM
   FOR THE ACCOUNT (`columns.ranked` with its themes, its scope and its filters: one function, never a Home's filter), the
   period menu Markets' own (`scope.tf`, read and written there); a card's title opens Markets on its theme and column with
@@ -312,23 +313,45 @@ def _cell(text, tone="", under=None) -> str:
     return f'<span class="hwc{" " + tone if tone else ""}">{h(text)}{sub}</span>'
 
 
-def watch_row(coin: str, f: "dict | None", tf: str, *, late: bool = False) -> str:
+def funding_apr(f: dict) -> "tuple[str, str] | None":
+    """`(« 10.5% APR », tone)`: THE WATCHLIST'S FUNDING, THE ASSET PAGE HEADER'S APR (`asset_page.funding_text`) on the
+    same rate (SP-REQ-73; Vincent, 2026-12-16: « afficher les fundings en annualized »), its tone the row's as served;
+    None unread."""
+    from openinterests.app import asset_page
+    got = funding_h(f)
+    if got is None or f.get("funding") is None:
+        return None
+    return f"{asset_page.funding_text(f['funding'])[1]} APR", got[1]
+
+
+def watch_row(coin: str, f: "dict | None", tf: str, *, late: bool = False, mark: "tuple | None" = None) -> str:
     """ONE STARRED ASSET (mock-ups v9): its figures on the watchlist's period; on a phone, logo, name, price, mini-curve
     and change only (Vincent, 2026-12-09: « c'est trop petit, c'est trop chargé »). The capture late: its price « — »,
-    as Markets says it (`columns.facts` has already left its figures unread)."""
+    as Markets says it (`columns.facts` has already left its figures unread).
+
+    `mark`, `(emoji, close time, name)`: THE EVENT ALIVE ON THIS MARKET (spotting, story 7.6; `home-event-*` validated by
+    Vincent on 2026-12-16): the emoji and the close, small and muted, after the name at 1 280; on a phone the emoji on
+    the logo's corner and the close under the change. The event named for screen readers; no row grows."""
     chg = _figure(f, "price_change", tf)
     oi = (money(f["oi"]), "") if f and f.get("oi") is not None else (None, "")
-    fr = funding_h(f) if f else None
+    fr = funding_apr(f) if f else None
     perps, spot = cl.value(f, "volume_usd", tf) if f else None, cl.value(f, "volume_spot", tf) if f else None
-    return (f'<a class="hwr" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}">{ui.logo(coin)}'
-            f'<span class="hwn"><b class="name">{_name(coin)}</b><em>{_px(f, late)}</em></span>'
+    emo = when = ""
+    if mark:
+        #: THE ONE EMOJI THE HOME CARRIES, KEPT BY VINCENT (« Laisse les emojis »): marked so for the presentation check
+        emo = (f'<span class="hemo" role="img" aria-label="{h(mark[2])}" data-emoji-kept>{h(mark[0])}</span>'
+               f'<span class="hevt">{h(mark[1])}</span>')
+        when = f'<span class="hevt2">{h(mark[1])}</span>'
+    return (f'<a class="hwr{" hevm" if mark else ""}" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}">'
+            f'{ui.logo(coin)}'
+            f'<span class="hwn"><b class="name">{_name(coin)}{emo}</b><em>{_px(f, late)}</em></span>'
             + _cell(*chg) + _cell(*oi) + _cell(*_figure(f, "oi_change", tf))
             + _cell(*(fr or (None, "")))
             + (_cell(money(perps), "", _figure(f, "volume_change", tf)) if perps is not None else _cell(None))
             + (_cell(money(spot), "", _figure(f, "spot_volume_change", tf)) if spot is not None else _cell(None))
             + f'<span class="hwc hwsp"><svg class="hsp" data-coin="{h(coin)}" data-t="{chg[1]}" viewBox="0 0 96 28" '
               f'preserveAspectRatio="none" aria-hidden="true"></svg></span>'
-            + f'<span class="hwm{" " + chg[1] if chg[1] else ""}">{h(chg[0]) if chg[0] else DASH}</span>'
+            + f'<span class="hwm{" " + chg[1] if chg[1] else ""}">{h(chg[0]) if chg[0] else DASH}{when}</span>'
             #: ON A PHONE, THE OPEN INTEREST'S CHANGE AND THE FUNDING WHERE THE MINI-CURVE STOOD (Vincent, 2026-12-14:
             #: « mettre l'open interest et le funding dans la watchlist au téléphone »); the computer's columns unchanged
             + (lambda oc, fr_: f'<span class="hwx"><b class="{oc[1]}">OI {h(oc[0]) if oc[0] else "—"}</b>'
@@ -337,13 +360,14 @@ def watch_row(coin: str, f: "dict | None", tf: str, *, late: bool = False) -> st
             + '</a>')
 
 
-def watch_block(table: dict, coins: list, tf: str, *, late: bool = False) -> str:
-    """THE WATCHLIST: its count, its own period, its table — nothing for an empty list (Vincent: « oui ok »)."""
+def watch_block(table: dict, coins: list, tf: str, *, late: bool = False, marks: "dict | None" = None) -> str:
+    """THE WATCHLIST: its count, its own period, its table — nothing for an empty list (Vincent: « oui ok »). `marks`:
+    `{coin: (emoji, close time, name)}`, the events alive on the account's watched markets (`spotting.live.marks`)."""
     if not coins:
         return ""
     head = (f'<div class="hwh"><span>Asset</span><span>{h(tf)}</span><span>Open interest</span><span>OI % {h(tf)}</span>'
             f'<span>Funding</span><span>Vol Perps {h(tf)}</span><span>Vol Spot {h(tf)}</span><span></span></div>')
-    rows = "".join(watch_row(c, table.get(c), tf, late=late) for c in coins)
+    rows = "".join(watch_row(c, table.get(c), tf, late=late, mark=(marks or {}).get(c)) for c in coins)
     return (f'<div class="hhead"><h2>Watchlist<span class="hcount">{len(coins)}</span></h2>{tf_menu("wtf", tf)}</div>'
             f'<div class="hwt">{head}{rows}</div>')
 
@@ -359,13 +383,16 @@ HOLD = ('<script>(function(){var n=0;try{n=+localStorage.getItem("oi.home.w")||0
 
 # -- the account's part ------------------------------------------------------------------------------------------------
 
-def part(table: dict, config: dict, watch: dict, *, cats: bool, late: bool, read: bool = True) -> dict:
+def part(table: dict, config: dict, watch: dict, *, cats: bool, late: bool, read: bool = True,
+         marks: "dict | None" = None) -> dict:
     """THE HOME'S ACCOUNT PART (`/api/home/part`): its watchlist on its own period, its Markets cards at its setting, and
-    the scope Markets' menu writes back (`/api/markets/scope`, with its version)."""
+    the scope Markets' menu writes back (`/api/markets/scope`, with its version). `marks`: the events alive on its
+    watched markets, carried in this one response (AD-21: no request added)."""
     coins = list((watch or {}).get("coins") or [])
     wtf = (watch or {}).get("tf") or "24h"
     scope = (config or {}).get("scope") or {}
-    return {"watch": {"tf": wtf, "n": len(coins), "html": watch_block(table, coins, wtf, late=late or not read)},
+    return {"watch": {"tf": wtf, "n": len(coins),
+                      "html": watch_block(table, coins, wtf, late=late or not read, marks=marks)},
             "markets": {"tf": scope.get("tf") or "24h", "scope": scope, "scope_v": (config or {}).get("scope_v"),
                         "late": late, "html": cards(table, config, cats=cats, read=read)}}
 
@@ -601,6 +628,9 @@ CSS = """<style>
 .hwc small{display:block;margin-top:1px;font-size:11px;line-height:14px}
 .hwsp{display:flex;justify-content:flex-end}.hsp{width:96px;height:28px}
 .hwm{display:none}
+.hwn .name .hemo{margin-left:6px;font-size:var(--oi-fs-sm);line-height:20px}
+.hwn .name .hevt{margin-left:6px;font-size:var(--oi-fs-xs);font-weight:400;color:var(--oi-sub);line-height:20px;font-variant-numeric:tabular-nums}
+.hwm .hevt2{display:none}
 .hwr.hsk{display:flex}.hwr.hsk .oi-sk{width:100%;height:20px}
 .hth{margin:0 0 22px}
 .hth h3{margin:0 0 8px;font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-soft)}
@@ -639,7 +669,12 @@ CSS = """<style>
  .hwx{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;grid-column:2;grid-row:1;font-variant-numeric:tabular-nums;white-space:nowrap}
  .hwx b{font-size:var(--oi-fs-sm);font-weight:500}.hwx small{font-size:var(--oi-fs-xs);color:var(--oi-sub)}
  .hwx u{text-decoration:none;color:var(--oi-dim)}.hwx .pos{color:var(--oi-up)}.hwx .neg{color:var(--oi-down)}
+ .hwx{gap:3px}.hwx u{margin-right:4px}
  .hwm{display:flex;grid-column:3;grid-row:1;justify-content:flex-end;font-size:var(--oi-fs-md);font-weight:500;font-variant-numeric:tabular-nums}
+ .hwn .name .hemo{position:absolute;left:30px;top:33px;margin:0;font-size:16px;line-height:18px}
+ .hwn .name .hevt{display:none}
+ .hwr.hevm .hwm{flex-direction:column;align-items:flex-end;justify-content:center}
+ .hwm .hevt2{display:block;font-size:var(--oi-fs-xs);font-weight:400;color:var(--oi-sub)}
  .hcards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 -16px;padding:0 16px;scrollbar-width:none}
  .hcards::-webkit-scrollbar{display:none}
  .hcard{flex:0 0 78%;scroll-snap-align:start}

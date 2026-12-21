@@ -203,7 +203,8 @@ def test_the_watchlist_s_rows_say_markets_figures_on_its_own_period():
     f = table["BTC"]
     assert _text(cells[0]) == columns.value_text("price_change", columns.value(f, "price_change", "4h"), "4h")
     assert _text(cells[1]) == home_page.money(f["oi"]) and re.fullmatch(r"\$\d+\.\d\dB", _text(cells[1]))
-    assert _text(cells[3]).endswith("%/h")
+    #: SPOTTING, STORY 7.6 (SP-REQ-73): THE FUNDING AS THE ASSET PAGE HEADER'S APR
+    assert _text(cells[3]).endswith("% APR")
     assert re.fullmatch(r"\$[\d.]+[BMK] [+−-]?[\d.]+%", _text(cells[4]))       # Vol Perps, its change under it
     #: NO SPOT MARKET: « — »; NOT IN THE CAPTURE: every figure « — », never a guess
     nvda = re.search(r'data-coin="xyz:NVDA">(.*?)</a>', html).group(1)
