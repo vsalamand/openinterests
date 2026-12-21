@@ -27,8 +27,6 @@ from openinterests.market import readings
 
 D = Decimal
 PERIODS = ("1h", "4h", "24h", "7d")
-#: THE RSI'S UNIT OF EACH PERIOD (the mock-up v8c), an alert's (`alert_readings`)
-RSI_UNIT = {"1h": "1h", "4h": "4h", "24h": "1D", "7d": "1W"}
 #: THE BOOK'S VENUES AS THE BROWSER READS THEM (`ui.LIVE_JS`'s `BOOK`)
 NA = readings.NOT_AVAILABLE
 #: A WORD THAT SAYS A SIDE, GREEN OR RED; EVERY OTHER WORD NEUTRAL (C2: « sa couleur reste neutre quand le mot l'est »)
@@ -170,10 +168,9 @@ def absent(coin: str, f: dict, books: "str | None" = None) -> set:
 
 
 #: THE TILES AN ALERT MAY NAME, IN THE TILES' ORDER (epic-spotting-notifications, copy/COPY.md `tg.readings`): Vol Spot
-#: and OB ±5% are none of the PRD's readings
-ALERT_TILES = ("act", "cvs", "prs", "pos", "fund", "vol", "rsi")
-#: AN ALERT SAYS NO SIDE (round 2 of its copy): the asset page's divergence badge, in an alert, is « RSI divergence »
-ALERT_DIVERGENCE = "RSI divergence"
+#: is none of the PRD's readings; Volatility and RSI 14 left the column (framing 106, validated 2026-12-21), so an alert
+#: names them no more: it carries only what the page shows
+ALERT_TILES = ("act", "cvs", "prs", "pos", "fund")
 
 
 def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
@@ -182,16 +179,10 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
     out. `funding` False: the Funding tile left out (a funding flip's own event)."""
     rules = {"act": lambda: readings.perps_activity(f, period), "cvs": lambda: readings.spot_pressure(f, period),
              "prs": lambda: readings.perps_pressure(f, period), "pos": lambda: readings.oi_quadrant(f, period),
-             "fund": lambda: readings.funding(f), "vol": lambda: readings.volatility(f)}
+             "fund": lambda: readings.funding(f)}
     out = []
     for tile in ALERT_TILES:
         if tile == "fund" and not funding:
-            continue
-        if tile == "rsi":
-            #: THE PILL THE PAGE SHOWS: a divergence said « RSI divergence » (COPY round 2), else its zone when hot
-            r, zone = readings.rsi(f, RSI_UNIT[period]), readings.rsi(f, RSI_UNIT[period], divergence=False)
-            if r["tone"] == readings.HOT:
-                out.append(ALERT_DIVERGENCE if r["words"] != zone["words"] else r["words"])
             continue
         r = rules[tile]()
         if r["tone"] == readings.HOT:
@@ -303,14 +294,22 @@ function load(w){if(got[w])return;got[w]=1;var s=STEP[w];if(!s)return;
     draw("pos",((j||{}).oi||[]).map(function(x){return +x[1];}),"line");}).catch(function(){});}
 //: THE HEADER'S 24H RANGE (framing 106): the low and the high of the last 24 hourly candles, the live one included —
 //: the very read of the 24h period's Volume perps curve —, the dot the last close among them; never read, the field
-//: leaves (a figure exact or none)
+//: leaves (a figure exact or none). ITS ENDS WRITTEN AS THE MARK (`ui.LIVE_JS` `money`, `chart.price_decimals`): five
+//: significant figures, six decimals at most, its dollar sign
 function range(){var R=document.querySelector("[data-range]");if(!R)return;
-  function fmt(x){return x.toLocaleString("en-US",{maximumFractionDigits:x>=1000?0:x>=1?2:6});}
-  candles("1h",24,3600).then(function(cs){cs=cs.slice(-24);var lo=Math.min.apply(null,cs.map(function(k){return +k.l;})),
-    hi=Math.max.apply(null,cs.map(function(k){return +k.h;})),last=+cs[cs.length-1].c;if(!(hi>=lo&&lo>0))throw 0;
-    R.querySelector("[data-lo]").textContent=fmt(lo);R.querySelector("[data-hi]").textContent=fmt(hi);
-    R.querySelector(".rdot").style.left=(hi>lo?Math.min(100,Math.max(0,(last-lo)/(hi-lo)*100)):50).toFixed(1)+"%";
-    R.classList.remove("oi-sk");R.removeAttribute("aria-busy");})
+  function fmt(x){var a=Math.abs(x),d=a?Math.max(0,Math.min(6,4-Math.floor(Math.log10(a)))):2;
+    return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+  var lo,hi,at,B=R.closest("[data-net]");
+  function draw(){R.querySelector("[data-lo]").textContent=fmt(lo);R.querySelector("[data-hi]").textContent=fmt(hi);
+    R.querySelector(".rdot").style.left=(hi>lo?Math.min(100,Math.max(0,(at-lo)/(hi-lo)*100)):50).toFixed(1)+"%";}
+  candles("1h",24,3600).then(function(cs){cs=cs.slice(-24);lo=Math.min.apply(null,cs.map(function(k){return +k.l;}));
+    hi=Math.max.apply(null,cs.map(function(k){return +k.h;}));at=+cs[cs.length-1].c;if(!(hi>=lo&&lo>0))throw 0;
+    draw();R.classList.remove("oi-sk");R.removeAttribute("aria-busy");
+    //: THE MARK AS IT STREAMS (`ui.LIVE_JS`, « oi-mid »), on the candles' own network, Mainnet's (`HL`): the range
+    //: widened to it, the dot on it, never past an end shown under the price. A Testnet mark is another market's price
+    if(B&&B.dataset.net==="main")document.addEventListener("oi-mid",function(e){var d=e.detail||{},
+      v=d.net==="main"&&d.mids?+d.mids[M.dataset.coin]:NaN;if(!(v>0))return;
+      lo=Math.min(lo,v);hi=Math.max(hi,v);at=v;draw();});})
   .catch(function(){var k=R.closest(".krg");if(k)k.remove();});}
 function start(){if(started)return;started=true;range();load(M.dataset.period);}
 //: THE PERIOD: this column alone, never Markets' setting nor the chart's unit
@@ -379,5 +378,6 @@ CSS = """
 .mdp.hot.neg.soft{background:transparent;box-shadow:inset 0 0 0 1px #3A1E24}
 /* A READING NOT READ SAYS NOTHING IN ITS PILL: its figure says « Not available » once; the tab already names the column */
 .mdp.na:not([data-books]){visibility:hidden}
-.bpanel .mdin .mdh{display:none}
+/* IN THE TAB UNDER THE CHART (900 to 1,179 px): the tab names the column; its period switch, in its head, stays */
+.bpanel .mdin .mdh h2{display:none}
 """

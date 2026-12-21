@@ -22,7 +22,7 @@ UNIT_MS = {tf: s * 1000 for _g, xs in market_page.INTERVALS for _l, tf, s, _w in
 REFUSED = "3m"
 
 
-def _open(browser, srv, end, width, height, init=""):
+def _open(browser, srv, end, width, height, init="", coin=None):
     p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
     errors, reads = [], []
     p.oi_reads = reads                                          # the tiles' candle reads, Mainnet's (the chart's are Testnet's)
@@ -42,7 +42,7 @@ def _open(browser, srv, end, width, height, init=""):
             return r.fulfill(json=_candles(end, UNIT_MS[req["interval"]]))
         return r.fulfill(status=500 if req else 404, body="")
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), outside)
-    p.goto(srv.url())
+    p.goto(srv.url(coin) if coin else srv.url())
     p.wait_for_function("(()=>{var e=document.querySelector('#oichart');return e&&e.oiChart&&e.oiChart.oiSeries"
                         "&&e.oiChart.oiSeries.data().length})()", timeout=10_000)
     return p, errors
@@ -128,10 +128,40 @@ def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_po
     #: ONE READ OF THE 1h CANDLES, THE 24h PERIOD'S VOL PERPS AND THE HEADER'S 24h RANGE ALIKE (framing 106)
     p.wait_for_function("!document.querySelector('[data-range].oi-sk')", timeout=5_000)
     assert p.oi_reads.count("1h") == 1, p.oi_reads
+    #: THE 24h RANGE FROM THOSE CANDLES (review of 24f4847d, finding 6): the last 24 hours' low and high, written as the
+    #: mark (five significant figures, its dollar sign, finding 4), the dot on the last close
+    last = _candles(s.now_ms(), UNIT_MS["1h"])[-24:]
+    lo, hi = min(float(k["l"]) for k in last), max(float(k["h"]) for k in last)
+    dot = f'{(float(last[-1]["c"]) - lo) / (hi - lo) * 100:.1f}%'
+    assert p.evaluate("""() => {var R=document.querySelector('[data-range]');return [R.querySelector('[data-lo]').textContent,
+      R.querySelector('[data-hi]').textContent, R.querySelector('.rdot').style.left]}""") == [
+        f"${lo:,.4f}", f"${hi:,.3f}", dot]
     #: A COMPUTER UNDER 1 180 PX OPENS ON POSITIONS TOO, MARKET DATA A TAB (A5; review of 3de5a9d7)
     q, _ = _open(browser, srv, s.now_ms(), 1024, 800)
     got = _layout(q)
     assert got["tab"] == "Positions" and got["mdTab"] and got["first"] == "Market data", got
+    #: ITS PERIOD SWITCH THERE TOO, IN THE TAB (review of 24f4847d, finding 1): seen and pressed
+    q.click('.btabs [data-tab="Market data"]')
+    q.click('.bpanel .mdin .mdseg [data-p="7d"]', timeout=5_000)
+    assert q.get_attribute(".bpanel .mdin", "data-period") == "7d"
+    srv.server.shutdown()
+
+
+def test_on_mainnet_the_24h_range_widens_to_the_streamed_mark(tmp_path, sdk_types, browser):
+    """Review of 24f4847d, finding 5: the range read once, the mark streaming: a mark past the high widens it, the dot
+    on it, never past an end shown under the price. BTC, not traded on Testnet, is Mainnet's page."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1440, 900, coin="btc")
+    p.wait_for_function("!document.querySelector('[data-range].oi-sk')", timeout=5_000)
+    assert p.get_attribute("[data-net][data-coin]", "data-net") == "main"
+    p.evaluate("""document.dispatchEvent(new CustomEvent("oi-mid", {detail: {net: "main", mids: {BTC: "12"}}}))""")
+    assert p.evaluate("""() => {var R=document.querySelector('[data-range]');return [R.querySelector('[data-hi]').textContent,
+      R.querySelector('.rdot').style.left]}""") == ["$12.000", "100%"]
+    #: ANOTHER NETWORK'S PRICE NEVER WIDENS IT
+    p.evaluate("""document.dispatchEvent(new CustomEvent("oi-mid", {detail: {net: "test", mids: {BTC: "20"}}}))""")
+    assert p.inner_text("[data-range] [data-hi]") == "$12.000"
+    assert not errors, errors
     srv.server.shutdown()
 
 

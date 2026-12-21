@@ -2946,6 +2946,8 @@ html:has(.page.tri) body{background:var(--oi-bg)}
  color:var(--oi-sub);font-size:var(--oi-fs-xs);font-weight:500}
 #oimd .mdc:not(.itile) .mdf{grid-area:f;display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
 .md .mdin .mdc .mdw{display:flex;align-items:baseline;gap:6px}
+/* A ROW WHOSE CURVE IS REFUSED SAYS « Not available » ALONE (`oiP5TileNa`), above the flex just set */
+.md .mdin .mdc.p5no .mdw{display:none}
 #oimd .mdc:not(.itile) .mdf b{font-size:var(--oi-fs-md);font-weight:600;line-height:18px}
 #oimd .mdc:not(.itile) .mdf em{margin:0;font-size:var(--oi-fs-xs);color:var(--oi-text)}
 #oimd .mdc:not(.itile) .mdf b.na{font-size:var(--oi-fs-xs);font-weight:500;color:var(--oi-sub)}
