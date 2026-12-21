@@ -76,6 +76,26 @@ def test_at29_one_alert_none_flagged_says_no_of_them_and_a_map_not_built_is_not_
     assert ag.line(doc) == "Spotting: 1 alert, 0 would have shown a row, 1 not reviewed"
 
 
+def test_a_fact_unread_never_counts_as_nothing_to_show_nor_in_its_own_shares():
+    """ADVERSARIAL REVIEW OF #1801: a series past the review's bound leaves its facts unread. A review that showed nothing
+    with a fact unread is not reviewed (nothing says that fact would not have shown a row); one that showed a row is
+    reviewed; each fact's shares only over the reviews that read it."""
+    def unread(x, fid="T5"):
+        x["facts"].append({"id": fid, "fired": False, "unread": ["Profile"]})
+        return x
+    a = ev("ETH", sd.RECLAIM, START + H)
+    b = ev("SOL", sd.RECLAIM, START + 2 * H)
+    c = ev("BTC", sd.RECLAIM, START + 3 * H)
+    lines = [unread(tl(a, "long")), unread(tl(b, "long", shown=("D1",))), tl(c, "long", fired=("T5",))]
+    doc = ag.shares([a, b, c], lines, START, END, CAT)
+    assert (doc["events"], doc["reviewed"], doc["would_show"], doc["not_reviewed"]) == (3, 2, 1, 1)
+    k = doc["kinds"][sd.RECLAIM]
+    assert (k["reviewed"], k["not_reviewed"], k["would_show"]) == (2, 1, 1)
+    #: T5 READ ONCE (c, fired), UNREAD IN b: 1 of 1; D1 SHOWN IN b, read in both: 1 of 2
+    assert k["facts"]["T5"]["fired_share"] == 1.0 and k["facts"]["D1"]["shown_share"] == 0.5
+    assert doc["line"] == "Spotting: 3 alerts, 1 would have shown a row, 1 of them Shorts piling in, 1 not reviewed"
+
+
 def test_the_window_is_the_events_close_from_its_start_to_before_its_end():
     inside, before, after = ev("ETH", sd.RECLAIM, START), ev("ETH", sd.RECLAIM, START - H), ev("ETH", sd.RECLAIM, END)
     assert ag.shares([inside, before, after], [], START, END, CAT)["events"] == 1
