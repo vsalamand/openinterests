@@ -12,6 +12,7 @@ import html as _html
 import json
 
 from openinterests.market import horizon as hz
+from openinterests.preorder import book as bk
 from openinterests.preorder import facts as fx
 from openinterests.preorder import record
 from openinterests.preorder.select import select
@@ -45,9 +46,11 @@ def moving(ticket: dict) -> tuple:
 def hash_of(ticket: dict, shown) -> str:
     """THE STATE'S HASH (contract `trace_line.hash`): sha256 of the ticket's fields and the rows shown. A Market's
     figures the book moves (`moving`) leave it, so a book that moves is not a new state (adversarial reviews of
-    1de0a541 and d15c1a82); the rows those figures fill still are."""
+    1de0a541 and d15c1a82); the rows those figures fill still are. A book fact's proof leaves it too (S5.4: its figures
+    move with each read, every 5 s): its row, its title and its colour stay in it."""
     fields = {**ticket, **dict.fromkeys(moving(ticket))}
-    rows = [{k: r.get(k) for k in ("id", "left", "right", "colour")} for r in shown or ()]
+    rows = [{k: (None if k == "right" and r.get("id") in fx.BOOK_FACTS else r.get(k))
+             for k in ("id", "left", "right", "colour")} for r in shown or ()]
     return hashlib.sha256(json.dumps({"ticket": fields, "shown": rows}, sort_keys=True).encode()).hexdigest()
 
 
@@ -77,12 +80,25 @@ def _inputs(m: dict, account: "dict | None") -> dict:
     return got
 
 
-def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, said=None, ranks=None) -> dict:
+def _book_input(live: "dict | None", now_ms: int) -> dict:
+    """The book's state as the record keeps a series' (contract `market_map.inputs`): read when its newest kept read is
+    under `book.STALE_MS` old at the review's instant (S5.4, AD-96)."""
+    newest = next(iter(((live or {}).get("book") or {}).get("reads") or ()), None)
+    if newest is None:
+        return {"state": "not_read", "why": "no read kept"}
+    age = int(now_ms) - int(newest["t_ms"])
+    return {"state": "read" if -bk.CLOCK_SLACK_MS <= age < bk.STALE_MS else "not_read", "age_s": round(age / 1000, 1)}
+
+
+def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, said=None, ranks=None,
+        live: "dict | None" = None) -> dict:
     """THE REVIEW OF `order` (`facts.evaluate`'s order: `{coin, side, type, entry, stop?, target?, size?, leverage?,
     liquidation?}`, the liquidation the ticket's « Liq. price » by the caller), at `now_ms`. `maps`: what answers
     `map(coin, now_ms)` from memory (the worker); `account`: `preorder.account`'s inputs; `said`: the rows already said
-    today (`record.said_today`). Returns `{pending: True}` while no map serves, else `{pending: False, horizon, facts,
-    shown, dropped, worst_fill, map_close_ms, inputs, catalogue, said, ticket, hash, html}`."""
+    today (`record.said_today`); `live`: what is read as of `now_ms` outside the map, `{book}` (S5.4: the desk's
+    `Books.of`, no read). Returns `{pending: True}` while no map serves, else `{pending: False, horizon, facts,
+    shown, dropped, worst_fill, map_close_ms, inputs, catalogue, said, ticket, hash, html, book_needs}`, `book_needs`
+    how far the book must reach for the version's book facts (`facts.book_needs`; None: none applies)."""
     m = maps.map(order["coin"], now_ms)
     if m is None:
         return {"pending": True}
@@ -93,15 +109,21 @@ def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, sa
     #: THE ORDER AT THE REVIEW'S INSTANT (design 2.5.0, AD-92): the market hours' facts read it, never the map's close
     timed = dict(order, at_ms=int(now_ms))
     #: WHAT IS READ AS OF THE REVIEW'S OWN INSTANT (design 2.5.0, AD-94): the predicted funding, only for a version that
-    #: reads it (no file opened for v0001 to v0003)
-    live = maps.live(order["coin"], now_ms) if hasattr(maps, "live") and catalogue.reads("predicted_funding") else None
+    #: reads it (no file opened for v0001 to v0003); beside the book the caller gave (S5.4, AD-96)
+    predicted = (maps.live(order["coin"], now_ms) if hasattr(maps, "live") and catalogue.reads("predicted_funding")
+                 else None)
+    live = {**(predicted or {}), **(live or {})} or None
     facts = fx.evaluate(dict(timed, style=style) if style else timed, m, account, horizon, catalogue, live=live)
     sel = select(facts, catalogue, ranks, side=order["side"], said=said)
     shown = [dict(r) for r in sel["rows"]]
     ticket = ticket_of(order)
     worst = fx.worst_fill(order)
+    needs = fx.book_needs(order, m, horizon, catalogue)
+    inputs = _inputs(m, account)
+    if needs is not None:
+        inputs[fx.BOOK] = _book_input(live, now_ms)
     return {"pending": False, "horizon": {"value": horizon[0], "reason": horizon[1]}, "facts": facts, "shown": shown,
             "dropped": sel["dropped"], "worst_fill": None if worst is None else {k: _s(v) for k, v in worst.items()},
-            "map_close_ms": m.get("close_ms"), "inputs": _inputs(m, account), "catalogue": catalogue.version,
+            "map_close_ms": m.get("close_ms"), "inputs": inputs, "catalogue": catalogue.version,
             "said": list(said) if said is not None else None, "ticket": ticket, "hash": hash_of(ticket, shown),
-            "html": rows_html(shown), "flagged": record.flagged(shown)}
+            "html": rows_html(shown), "flagged": record.flagged(shown), "book_needs": needs}

@@ -171,6 +171,8 @@ REVIEW_PATH = "/api/asset/review"
 REVIEW_WHY = ("change", "held", "ready")
 #: THE REVIEW'S OWN LEAF LOCK, the press's never (its worker's start, each account's lock of its record)
 _PREORDER_START = threading.Lock()
+#: THE BOOKS' BUILD (S5.4, `Desk._books`): a leaf lock held only while the object is built, nothing called under it
+_BOOKS_START = threading.Lock()
 #: ITS « PREPARE » REFUSED: a position or an order on the asset (A3, B5)
 OPEN_ON_ASSET = "A position or an order is open on this market"
 
@@ -648,6 +650,12 @@ class Desk:
     #: THE PRE-ORDER REVIEW'S MAP WORKER (epic-pre-order-review, AD-31, AD-49), one thread of this service, started at
     #: the first review (`_preorder_worker`): no map is wanted before one
     preorder = None
+    #: THE BOOKS THE TICKET'S QUOTE READ, kept a minute, and their refresh while a review wants them (S5.4, AD-96):
+    #: built at the first note or review (`_books`), its thread at the first want
+    books = None
+    #: THE BOOK'S DEPTH KEPT 24 HOURS FOR I5 SWING (S6, design 2.8.0, AD-115): built and started with the service when
+    #: the packaged catalogue version holds an I5 swing row (`serve`), else never
+    depth = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -1504,7 +1512,7 @@ class Desk:
             if fiche.get("tif"):
                 return Decimal(str(fiche["limit_px"]))
             short = sizing.is_short(recs.as_plan(rec))
-            levels = self.service._read_testnet({"type": "l2Book", "coin": coin})["levels"]
+            levels = self._noting(coin, self.service._read_testnet)({"type": "l2Book", "coin": coin})["levels"]
             book = Decimal(str(levels[0][0]["px"] if short else levels[1][0]["px"]))
             return self._limit_of(book, szd, fiche["limit_px"], short)
         except Wanted:
@@ -1735,7 +1743,7 @@ class Desk:
         BOOK READ LAST (Codex adversarial re-pass on 69f34794: read beside a slow balance, an entry was approved on a
         book read before the market crossed its stop)."""
         if not self._signed():
-            return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=None)
+            return self.service.quote_inputs(coin, plan, self._noting(coin, self.service._read_testnet), free=None)
         universe = self.trading.universe(coin)
         free = self.trading.free(self._account(), coin)       # on its dex (lot H3)
 
@@ -1743,7 +1751,58 @@ class Desk:
             if body == {"type": "metaAndAssetCtxs"}:
                 return {"universe": universe}, None
             return self.service._read_testnet(body)
-        return self.service.quote_inputs(coin, plan, read, free=free)
+        return self.service.quote_inputs(coin, plan, self._noting(coin, read), free=free)
+
+    def _books(self):
+        """THE DESK'S BOOKS (S5.4, AD-96), built once: the refresh reads through the order network's raw reader — the
+        service's `_reader` unwrapped of `budget.reader` (its `__wrapped__`), resolved at each read — so the pages'
+        share never pays for it; it spends on the background's pacer instead (`preorder.book`)."""
+        if self.books is None:
+            from openinterests.preorder import book
+            service = self.service
+
+            def raw(body):
+                reader = service._reader
+                return getattr(reader, "__wrapped__", reader)(body)
+            with _BOOKS_START:
+                if self.books is None:
+                    self.books = book.Books(service._momentum, post=raw)
+        return self.books
+
+    def _raw_info(self):
+        """The order network's raw info reader, resolved at each read (`_books`' own): the pages' share never pays."""
+        service = self.service
+
+        def raw(body):
+            reader = service._reader
+            return getattr(reader, "__wrapped__", reader)(body)
+        return raw
+
+    def _depth(self):
+        """THE KEPT DEPTH (S6, AD-115), built and its thread started once, only when the packaged catalogue version holds
+        an I5 swing row; None otherwise (I5 swing then reads no depth: not applicable)."""
+        if self.depth is None:
+            from openinterests.preorder import catalogue as cm, depth
+            if cm.load().row("I5", "swing") is None:
+                return None
+            with _BOOKS_START:
+                if self.depth is None:
+                    self.depth = depth.Depth(self.service._momentum, post=self._raw_info())
+            self.depth.start()
+        return self.depth
+
+    def _noting(self, coin, read):
+        """`read`, each `l2Book` answer of `coin` it gives kept in the desk's books (S5.4: the review's book is the
+        quote's own read, AD-96); the answer given back as read, a note that fails never felt by the quote."""
+        def noted(body):
+            got = read(body)
+            if isinstance(body, dict) and body.get("type") == "l2Book" and body.get("coin") == coin:
+                try:
+                    self._books().note(coin, got, int(self.clock() * 1000), body.get("nSigFigs"))
+                except Exception:                           # noqa: BLE001 — the quote never pays for its note
+                    log.exception("book not noted: %s", coin)
+            return got
+        return noted
 
     def _signed_asset(self, coin) -> dict:
         """A BETA ACCOUNT'S ASSET: its position as Hyperliquid holds it, read now; else its preparation as today's, its
@@ -3223,11 +3282,19 @@ class Desk:
             #: THE PERSON'S CATALOGUE (S3, AD-78): the version the night wrote for the account's person, its ranks,
             #: colours and thresholds; none yet, the packaged one
             from openinterests.coach import person
+            #: THE BOOK AS KEPT AT THIS INSTANT (S5.4, AD-96): the quote's reads and the refresh's, no read here
+            books = self._books()
+            #: AND THE DEPTH KEPT 24 HOURS (S6, AD-116), from memory, no read here
+            kept = self._depth()
+            live = {"book": books.of(coin, now_ms), **({"depth": kept.of(coin, now_ms)} if kept is not None else {})}
             got = rv.run(order, now_ms, maps=self._preorder_worker(), account=acc,
                          catalogue=cm.load(person_dir=person.folder(root, net, account)),
-                         said=record.said_today(lines, coin, journal, now_ms))
+                         said=record.said_today(lines, coin, journal, now_ms), live=live)
             if got["pending"]:
                 return 200, {"base": base, "pending": True}
+            if got.get("book_needs") is not None:
+                #: WANTED WHILE THE TICKET ASKS ITS REVIEW (75 s after the last request): the refresh reads it again
+                books.want(coin, got["book_needs"], now_ms)
             last = record.last_drawn(lines, coin)
             same = last is not None and last.get("hash") == got["hash"]
             if why == "held" and same:
@@ -5727,6 +5794,9 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     #: A DISPLAY READ SHOWN AT ONCE UP TO 60 S, READ AGAIN ON THE WEB'S THREADS (Vincent, 2026-11-17)
     desk.service.spawn = desk._background
     desk.service.warm_lock = threading.Lock()                      # ONE WARM READ PER ANSWER, WARM_JOBS AT MOST
+    #: THE DEPTH KEPT FROM THE SERVICE'S START (S6, AD-115): I5 swing asks 12 hours of it; never for a version without
+    #: an I5 swing row
+    desk._depth()
     server = Server(("127.0.0.1", port), _handler(desk))
     threading.Thread(target=server.serve_forever, name="web-decide", daemon=True).start()
     log.info("web decisions on 127.0.0.1:%s", port)

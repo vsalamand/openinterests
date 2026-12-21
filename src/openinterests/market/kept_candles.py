@@ -22,7 +22,12 @@ DAY = 24 * H
 #: a change over two weeks of 1h candles (Volume % 7d, lot L2: 2 × 168 + 1)
 KEEP = 340
 #: MORE KEPT ON THE HOURS (Trade Ideas mandate §5.5): 720 closed hours for VWAP 30D
-KEEP_OF = {"1h": 721}
+KEEP_OF = {"1h": 721,
+           #: THE REVIEW'S PROFILES (pre-order review, design 2.8.0, AD-111): two weeks of 5m and of 15m candles, the
+           #: previous session's open to the close
+           "5m": 4_040, "15m": 1_350}
+#: READ WHOLE AT THEIR LENGTH (AD-111): a profile of a session cut short would be a wrong POC, never a partial one
+WHOLE = frozenset({"5m", "15m"})
 CACHE = Path("markets-facts") / "candles"
 
 
@@ -96,7 +101,7 @@ def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = Tru
             rows = rows + [r for r in tail if r["t"] > rows[-1]["t"]]
             _save(root, coin, interval, rows, doc["full_ms"], writer=writer)
             return rows[-keep(interval):]
-    rows = read(coin, interval, now_ms - (KEEP + 2) * step, now_ms)
+    rows = read(coin, interval, now_ms - ((keep(interval) if interval in WHOLE else KEEP) + 2) * step, now_ms)
     #: A SERIES KEPT LONGER (`KEEP_OF`) GROWS BY ITS TAILS, never by a longer read: its renewal reads the `KEEP` last
     #: candles, as before, and keeps the older ones it held — the pass's weight unchanged (the heavy hour's simulation)
     if interval in KEEP_OF and doc and doc["rows"] and rows and doc["rows"][-1]["t"] >= rows[0]["t"] - step:
