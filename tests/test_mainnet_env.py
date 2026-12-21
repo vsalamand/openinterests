@@ -22,8 +22,9 @@ MAINNET = DEPLOY / "mainnet"
 SHA = "a" * 40
 #: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1), 25 WITH ITS DAY
 #: COUNTERS' (S3), 22 SINCE THE BREAK / BOUNCE ENGINE LEFT (Vincent, 2026-12-18), 24 WITH THE PRE-ORDER REVIEW'S
-#: NIGHT (AD-81), 25 WITH HYPERLIQUID'S OWN FLOW COLLECTOR (AD-117, on Mainnet since 2026-12-21)
-UNITS = 25
+#: NIGHT (AD-81), 25 WITH HYPERLIQUID'S OWN FLOW COLLECTOR (AD-117, on Mainnet since 2026-12-21), 27 WITH THE OI
+#: LEVELS' PULL AND ITS TIMER (study 102-oi-levels, slice 1)
+UNITS = 27
 APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
 #: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
 HOME = "https://openinterests.trade"
@@ -78,8 +79,10 @@ def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_
                                                       "openinterests-mainnet-spotting.service",
                                                       "openinterests-mainnet-spotting-counters.service",
                                                       "openinterests-mainnet-night.service",
-                                                      "openinterests-mainnet-hl-flow.service"):
-            continue                    # the alert, the heartbeat, the keys, spotting, the night, the flow: own sandboxes
+                                                      "openinterests-mainnet-hl-flow.service",
+                                                      "openinterests-mainnet-oi-levels-pull.service"):
+            continue                    # the alert, the heartbeat, the keys, spotting, the night, the flow, the OI
+            #                             levels' pull: own sandboxes
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -433,8 +436,8 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     #: THIRTEEN SINCE THE BREAK / BOUNCE ENGINE'S PASS AND ITS ADMIN (2026-12-01), TWELVE SINCE THE BUILDER'S SCAN LEFT
     #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1), FOURTEEN WITH ITS DAY
     #: COUNTERS (S3), TWELVE SINCE THE ENGINE'S PASS AND ADMIN LEFT (2026-12-18), THIRTEEN WITH THE NIGHT (AD-81),
-    #: FOURTEEN WITH HYPERLIQUID'S FLOW COLLECTOR (AD-117)
-    assert len(failing) == 14 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    #: FOURTEEN WITH HYPERLIQUID'S FLOW COLLECTOR (AD-117), FIFTEEN WITH THE OI LEVELS' PULL (study 102-oi-levels)
+    assert len(failing) == 15 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -2400,11 +2403,12 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 63                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+GESTURES = 66                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
 #: spotting's service and timer installed (epic-spotting-notifications, S1), 50 with its day counters' (S3), then 63
 #: with each unit's start count set back before its start (incident of 2026-12-17, 13:17 UTC), 57 once the engine's
 #: timer and Admin were no longer stopped and started (2026-12-18), 60 with the pre-order review's night (AD-81), 63 with
-#: Hyperliquid's flow collector stopped, its count set back and started (AD-117) — its own two never a refusal
+#: Hyperliquid's flow collector stopped, its count set back and started (AD-117) — its own two never a refusal;
+#: 66 with the OI levels' pull timer's count set back and started (study 102-oi-levels, slice 1)
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):

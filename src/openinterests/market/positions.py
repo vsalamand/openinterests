@@ -1,0 +1,457 @@
+"""THE STORE OF EXACT HYPERLIQUID POSITIONS (study 102-oi-levels, slice 1): every market's open interest walls (open
+positions by entry price) and liquidation clusters, kept current, for every asset. One collector unit,
+`openinterests-positions` (`scripts/machine/positions.py collect`), on the Testnet machine and its IP only: Mainnet's
+background minute is spoken for (192 a minute, saturated on 2026-12-21); Mainnet pulls one small file. No consumer yet:
+the chart's indicator, the Market data tile and the review's line read the files later, after the mock-ups.
+
+A PERIODIC SWEEP OF THE LARGEST ACCOUNTS (Vincent, 2026-12-21: « Je veux pas non plus qu'on monte une usine à gaz »):
+each account is read whole with `clearinghouseState` (weight 2, one call per dex it holds: « » for Hyperliquid's own,
+then each HIP-3 dex, « xyz » for « xyz:GOLD »), again once its turn has come — every hour from $1M of positions, every
+`TIERS` after that, dropped below $10K. A trade-by-trade roll-forward was built first and left: a liquidation price
+moves with the account's margin, so it needs the read anyway, and the sweep reads everything the same way. On
+2026-12-14 (Hydromancer's snapshot), 1 146 accounts of $1M or more held 80 % of all open interest, 4 518 of $100K more
+13.8 %, 15 063 of $10K more 4.9 %.
+
+THE ACCOUNTS: a one-off seed (`<root>/seed.json`, the snapshot's accounts of $10K or more, `scripts/oi_levels_seed.py`),
+then every account a trade of `LARGE_USD` or more names on the `trades` stream (`users`: buyer, seller), which the
+collector holds as `market.hl_flow` does (its `Collector`: one WebSocket, the 150 markets of the largest volume) and
+taps (`Tap`). The stream costs no read.
+
+THE BUDGET: every read through the machine's shared minute (`candles.SharedPacer`, reader `positions`, its share
+`SHARE` a minute at most) and below a token bucket of `RATE` weight a minute (`SEED_RATE` while the seed lasts),
+`BURST` ahead at most (`Budget`); no read while a signed Testnet asset page is open (`candles.present`). Past the
+budget, the turns simply come later.
+
+THE STORE (`<root>`, the collecting machine's): `state.json.gz` and `status.json` private (0600: the addresses never
+leave this machine); `public/oi-levels/` what may leave it, each file passed through `oi_levels.public`: every
+`PUBLISH_MS`, `<coin>.json` per market, `summary.json`, and `latest.json.gz` (the summary and every market's document:
+the one file Mainnet pulls); `hours/<day>.jsonl.gz`, each closed hour's documents, kept `KEEP_DAYS`. Public reads only:
+no key, no order."""
+from __future__ import annotations
+
+import gzip
+import json
+import logging
+import os
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+from openinterests.market import hl_flow, oi_levels
+
+log = logging.getLogger(__name__)
+H = 3_600_000
+DAY_MS = 24 * H
+#: AN ACCOUNT FOLLOWED FROM THIS MANY DOLLARS, ITS POSITIONS OR ONE TRADE OF IT
+LARGE_USD = 10_000.0
+#: EACH ACCOUNT READ AGAIN AFTER THIS, BY ITS DOLLARS HELD (the largest first when the budget is short)
+TIERS = ((1_000_000.0, H), (100_000.0, 8 * H), (LARGE_USD, 48 * H))
+#: THE BUDGET, IN HYPERLIQUID'S WEIGHT: a minute on average, while the seed lasts, the most ahead, its share of a minute
+#: (Hyperliquid's 1 200 a minute per IP)
+RATE, SEED_RATE, BURST, SHARE = 120, 240, 60, 300
+STATE_WEIGHT, INFO_WEIGHT = 2, 20
+#: EVERY DEX'S MARKETS (`metaAndAssetCtxs`: open interest and mark), read again after this
+CTX_MS = 30 * 60_000
+PUBLISH_MS = 5 * 60_000
+SAVE_MS = 5 * 60_000
+KEEP_DAYS = 7
+#: THE ACCOUNTS NEVER READ KEPT AS CANDIDATES, AT MOST (the largest trades kept)
+CANDIDATES_KEPT = 20_000
+#: A READ'S ANSWER WAITED FOR AT MOST (under the stream's own silence bound, `hl_flow.SILENT_S`)
+READ_TIMEOUT_S = 8.0
+#: THE MESSAGES READ AT MOST BETWEEN TWO READS (the stream's backlog after one)
+DRAIN = 1_000
+STATE = "state.json.gz"
+STATUS = "status.json"
+SEED = "seed.json"
+PUBLIC = Path("public") / "oi-levels"
+LATEST = "latest.json.gz"
+
+
+def dex_of(coin: str) -> str:
+    return coin.split(":", 1)[0] if ":" in coin else ""
+
+
+def every(size: float) -> "int | None":
+    """How long an account of `size` dollars waits for its next read; None below the last tier (no longer followed)."""
+    for floor, wait in TIERS:
+        if size >= floor:
+            return wait
+    return None
+
+
+class Budget:
+    """A TOKEN BUCKET: `rate` weight a minute on average, at most `burst` ahead; `take` never waits."""
+
+    def __init__(self, rate: float, burst: float, now_s: float):
+        self.rate, self.burst = float(rate), float(burst)
+        self.tokens, self.at = float(burst), now_s
+
+    def take(self, w: float, now_s: float) -> bool:
+        self.tokens = min(self.burst, self.tokens + max(0.0, now_s - self.at) * self.rate / 60.0)
+        self.at = max(self.at, now_s)
+        if self.tokens < w:
+            return False
+        self.tokens -= w
+        return True
+
+    def give_back(self, w: float) -> None:
+        self.tokens = min(self.burst, self.tokens + w)
+
+
+class Store:
+    """THE ACCOUNTS FOLLOWED, THEIR POSITIONS AS LAST READ, AND WHOSE TURN IT IS. Deterministic: every instant given."""
+
+    def __init__(self, coins=(), doc: "dict | None" = None):
+        self.coins = set(coins)
+        doc = doc or {}
+        #: address → {"size": dollars held, "read_ms", "dexes": [...], "pos": {coin: [szi, entry, liq]}}
+        self.accounts = dict(doc.get("accounts") or {})
+        self.seed = deque((a, list(d)) for a, d in (doc.get("seed") or ()))
+        #: address → [the largest trade's dollars, its dexes]: named by the stream, never read yet
+        self.candidates = {a: [float(u), list(d)] for a, (u, d) in (doc.get("candidates") or {}).items()}
+        self.marks = {}
+        self.turns, self.turns_at = [], None
+
+    # -- the stream: the accounts it names -----------------------------------------------------------------------------
+    def message(self, msg, now_ms: int) -> None:
+        if isinstance(msg, dict) and msg.get("channel") == "trades" and isinstance(msg.get("data"), list):
+            for t in msg["data"]:
+                self.trade(t)
+
+    def trade(self, t) -> None:
+        """ONE TRADE OF THE STREAM: its price the market's mark; an account it names that is not followed, a candidate
+        when the trade is large; a followed account's new dex read at its next turn."""
+        try:
+            coin, px, sz = t["coin"], float(t["px"]), float(t["sz"])
+            users = [u for u in t["users"] if isinstance(u, str)]
+        except (KeyError, TypeError, ValueError):
+            return
+        if not px > 0 or not sz > 0:
+            return
+        self.marks[coin] = px
+        usd, dex = px * sz, dex_of(coin)
+        for user in users:
+            rec = self.accounts.get(user)
+            if rec is not None:
+                if dex not in rec["dexes"]:
+                    rec["dexes"].append(dex)
+            elif usd >= LARGE_USD:
+                got = self.candidates.setdefault(user, [0.0, [""]])
+                got[0] = max(got[0], usd)
+                if dex not in got[1]:
+                    got[1].append(dex)
+                if len(self.candidates) > CANDIDATES_KEPT:
+                    del self.candidates[min(self.candidates, key=lambda a: self.candidates[a][0])]
+
+    # -- the reads -----------------------------------------------------------------------------------------------------
+    def add_seed(self, accounts) -> int:
+        """Accounts to read once, in the order given (`[[address, [dexes]], ...]`): those not followed yet."""
+        queued = {a for a, _d in self.seed}
+        n = 0
+        for a, dexes in accounts:
+            if isinstance(a, str) and a not in queued and a not in self.accounts:
+                self.seed.append((a, sorted(set([""] + [str(d) for d in dexes]))))
+                queued.add(a)
+                n += 1
+        return n
+
+    def next_read(self, now_ms: int) -> "tuple[str, list, str] | None":
+        """THE NEXT ACCOUNT TO READ, its dexes and why: the seed, the stream's candidates (largest trade first), then
+        the followed account most past its turn — None when no turn has come."""
+        while self.seed:
+            a, d = self.seed[0]
+            if a in self.accounts:
+                self.seed.popleft()
+                continue
+            return a, d, "seed"
+        if self.candidates:
+            a = max(self.candidates, key=lambda x: self.candidates[x][0])
+            return a, sorted(set(self.candidates[a][1])), "new"
+        if self.turns_at is None or now_ms - self.turns_at >= 60_000:
+            late = []
+            for a, r in self.accounts.items():
+                wait = every(r["size"]) or TIERS[-1][1]
+                if now_ms - r["read_ms"] >= wait:
+                    late.append(((now_ms - r["read_ms"]) / wait, a))
+            self.turns, self.turns_at = [a for _x, a in sorted(late)], now_ms
+        while self.turns:
+            a = self.turns.pop()
+            if a in self.accounts:
+                return a, sorted(set(self.accounts[a]["dexes"])), "turn"
+        return None
+
+    def applied(self, address: str, states: dict, now_ms: int) -> None:
+        """AN ACCOUNT READ (`states`: each dex's `clearinghouseState` answer): its positions replaced; below
+        `LARGE_USD`, no longer followed — a trade of `LARGE_USD` on the stream brings it back."""
+        pos, size = {}, 0.0
+        for answer in states.values():
+            for row in (answer or {}).get("assetPositions") or ():
+                p = (row or {}).get("position") or {}
+                try:
+                    coin, szi, entry = str(p["coin"]), float(p["szi"]), float(p["entryPx"])
+                    liq = None if p.get("liquidationPx") in (None, "") else float(p["liquidationPx"])
+                    value = abs(float(p.get("positionValue") or 0.0))
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if szi:
+                    pos[coin] = [szi, entry, liq]
+                    size += value
+        self.candidates.pop(address, None)
+        if self.seed and self.seed[0][0] == address:
+            self.seed.popleft()
+        if size < LARGE_USD:
+            self.accounts.pop(address, None)
+            return
+        dexes = sorted(set(states) | {dex_of(c) for c in pos})
+        self.accounts[address] = {"size": round(size, 2), "read_ms": int(now_ms), "dexes": dexes, "pos": pos}
+
+    def failed(self, address: str) -> None:
+        """A READ NOT ANSWERED: tried again in its turn (a seed's at the back of the seed, a candidate's later)."""
+        if self.seed and self.seed[0][0] == address:
+            self.seed.rotate(-1)
+        if address in self.candidates:
+            self.candidates[address][0] *= 0.5
+
+    # -- the documents -------------------------------------------------------------------------------------------------
+    def docs(self, now_ms: int, ctx: dict) -> dict:
+        """EVERY MARKET'S DOCUMENT (`oi_levels.aggregate`) — every market some account followed holds: `ctx`
+        `{coin: (oi, mark)}` from the markets' read; the mark the stream's last trade, else the context's."""
+        held = {}
+        for rec in self.accounts.values():
+            for coin, (szi, entry, liq) in rec["pos"].items():
+                held.setdefault(coin, []).append((szi, entry, liq, rec["read_ms"]))
+        out = {}
+        for coin, positions in sorted(held.items()):
+            oi, mark = ctx.get(coin, (None, None))
+            mark = self.marks.get(coin) or mark
+            if mark:
+                out[coin] = oi_levels.aggregate(coin, positions, mark=mark, oi=oi, now_ms=now_ms)
+        return out
+
+    def counts(self) -> dict:
+        tiers = {f"{int(f):,}": 0 for f, _w in TIERS}
+        for r in self.accounts.values():
+            for f, _w in TIERS:
+                if r["size"] >= f:
+                    tiers[f"{int(f):,}"] += 1
+                    break
+        return {"accounts": len(self.accounts), "by_size": tiers, "seed_left": len(self.seed),
+                "candidates": len(self.candidates), "late": len(self.turns)}
+
+    def to_doc(self) -> dict:
+        return {"v": 2, "accounts": self.accounts, "seed": [list(x) for x in self.seed], "candidates": self.candidates}
+
+
+class Tap:
+    """`hl_flow.Hours` AND THE STORE ON ONE CONNECTION: every message given to both — the collector's own code
+    (`hl_flow.Collector`) unchanged."""
+
+    def __init__(self, hours, store: Store):
+        self.hours, self.store = hours, store
+
+    def __getattr__(self, name):
+        return getattr(self.hours, name)
+
+    def message(self, msg, now_ms: int) -> None:
+        self.hours.message(msg, now_ms)
+        self.store.message(msg, now_ms)
+
+
+def _write(path: Path, data: bytes, mode: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_bytes(data)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def _json(obj) -> bytes:
+    return json.dumps(obj, separators=(",", ":")).encode("utf-8")
+
+
+def load_state(root) -> "dict | None":
+    try:
+        return json.loads(gzip.decompress((Path(root) / STATE).read_bytes()))
+    except (OSError, ValueError, EOFError):
+        return None
+
+
+def read_seed(path) -> list:
+    """A SEED FILE (`scripts/oi_levels_seed.py`): `{"accounts": [[address, [dexes]], ...]}`, the largest first."""
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    out = []
+    for row in doc.get("accounts") or ():
+        if isinstance(row, list) and len(row) == 2 and isinstance(row[0], str) and oi_levels.ADDRESS.fullmatch(row[0]):
+            out.append([row[0].lower(), [str(d) for d in row[1] or ()]])
+    return out
+
+
+class Collector(hl_flow.Collector):
+    """THE STREAM OF `hl_flow.Collector`, ITS MESSAGES TAPPED BY THE STORE, AND BETWEEN TWO TURNS OF THE STREAM AT MOST
+    ONE READ. `post(body)` Hyperliquid's public `info`; `pacer` the machine's shared minute (`admit` never waits)."""
+
+    def __init__(self, root, *, pacer, post, connect=None, clock=time.time, sleep=time.sleep, present=lambda: False,
+                 coins=None):
+        from openinterests.market import ws
+        self.root, self.post, self.pacer, self.present = Path(root), post, pacer, present
+        self.clock, self.sleep = clock, sleep
+        self.root.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.root, 0o711)
+        self.budget = Budget(RATE, BURST, clock())
+        self.ctx, self.ctx_at, self.dexes = {}, {}, None
+        self.spent = deque()
+        got = self._contexts()
+        if coins is None:
+            coins = hl_flow.choose({"ctx": got})
+        super().__init__(root, connect=connect or ws.connect, clock=clock, sleep=sleep, coins=coins)
+        self.store = Store(self.coins, load_state(root))
+        self.hours = Tap(self.hours, self.store)
+        self.published_at = self.saved_at = self.hour_written = None
+        self.reads = {"ok": 0, "failed": 0}
+
+    # -- Hyperliquid's reads -------------------------------------------------------------------------------------------
+    def _spend(self, w: int, *, wait: bool) -> bool:
+        """`w` within the bucket and the machine's minute; `wait` True: waited for (the markets' read at a start)."""
+        while True:
+            now = self.clock()
+            if self.budget.take(w, now):
+                if self.pacer.admit(w):
+                    self.spent.append((now, w))
+                    return True
+                self.budget.give_back(w)
+            if not wait:
+                return False
+            self.sleep(1.0)
+
+    def _contexts(self) -> dict:
+        """EVERY DEX'S MARKETS AT A START, WAITED FOR (the markets the stream holds are chosen from them)."""
+        self._spend(INFO_WEIGHT, wait=True)
+        got = self.post({"type": "perpDexs"})
+        self.dexes = [""] + sorted({str(d["name"]) for d in got or () if isinstance(d, dict) and d.get("name")})
+        out = {}
+        for d in self.dexes:
+            self._spend(INFO_WEIGHT, wait=True)
+            out.update(self._context(d))
+        return out
+
+    def _context(self, d: str) -> dict:
+        """ONE DEX'S MARKETS (`metaAndAssetCtxs`), its weight spent by the caller: `{coin: [oi, mark, oracle, funding,
+        dayNtlVlm]}` as the capture writes them, the open interest and mark kept (`ctx`); unread, they age."""
+        self.ctx_at[d] = self.now_ms()
+        out = {}
+        try:
+            meta, rows = self.post({"type": "metaAndAssetCtxs", **({"dex": d} if d else {})})
+        except Exception as exc:                        # noqa: BLE001
+            log.warning("positions: %s contexts unread (%s)", d or "main", type(exc).__name__)
+            return out
+        for u, c in zip(meta.get("universe") or (), rows or ()):
+            try:
+                out[u["name"]] = [float(c["openInterest"]), float(c["markPx"]), float(c.get("oraclePx") or 0),
+                                  float(c.get("funding") or 0), float(c.get("dayNtlVlm") or 0)]
+            except (KeyError, TypeError, ValueError):
+                continue
+            self.ctx[u["name"]] = (out[u["name"]][0], out[u["name"]][1])
+        return out
+
+    def _read_one(self) -> None:
+        now_ms = self.now_ms()
+        if self.present():
+            return                                      # a signed Testnet asset page open: the background gives way
+        due = [d for d in self.dexes or () if now_ms - self.ctx_at.get(d, 0) >= CTX_MS]
+        if due:
+            if self._spend(INFO_WEIGHT, wait=False):
+                self._context(due[0])
+            return
+        self.budget.rate = SEED_RATE if self.store.seed else RATE
+        got = self.store.next_read(now_ms)
+        if got is None:
+            return
+        address, dexes, _why = got
+        if not self._spend(STATE_WEIGHT * len(dexes), wait=False):
+            return
+        states = {}
+        try:
+            for d in dexes:
+                states[d] = self.post({"type": "clearinghouseState", "user": address, **({"dex": d} if d else {})})
+        except Exception as exc:                        # noqa: BLE001 — unanswered: the account tried again later
+            log.warning("positions: a read failed (%s)", type(exc).__name__)
+            self.store.failed(address)
+            self.reads["failed"] += 1
+            return
+        self.store.applied(address, states, self.now_ms())
+        self.reads["ok"] += 1
+
+    # -- the loop ------------------------------------------------------------------------------------------------------
+    def step(self) -> None:
+        super().step()
+        #: THE STREAM DRAINED BEFORE ANY READ: a read holds the loop a few tenths of a second, its trades buffered meanwhile
+        for _ in range(DRAIN):
+            if self.conn is None or not self.conn._ready(0):
+                break
+            super().step()
+        self._read_one()
+        now = self.now_ms()
+        if self.published_at is None or now // PUBLISH_MS > self.published_at // PUBLISH_MS:
+            self.publish(now)
+        if self.saved_at is None or now - self.saved_at >= SAVE_MS:
+            self.save(now)
+
+    def run(self, *, stop=lambda: False) -> None:
+        try:
+            super().run(stop=stop)
+        finally:
+            self.save(self.now_ms())
+
+    def take_seed(self) -> None:
+        path = self.root / SEED
+        if not path.exists():
+            return
+        try:
+            n = self.store.add_seed(read_seed(path))
+            os.replace(path, path.with_name(SEED + ".taken"))
+            log.info("positions: %s accounts seeded", n)
+        except (OSError, ValueError) as exc:
+            log.warning("positions: the seed file unread (%s)", exc)
+
+    def save(self, now_ms: int) -> None:
+        self.take_seed()
+        _write(self.root / STATE, gzip.compress(_json(self.store.to_doc()), 5), 0o600)
+        _write(self.root / STATUS, _json(self.report(now_ms)), 0o600)
+        self.saved_at = now_ms
+
+    def report(self, now_ms: int) -> dict:
+        """The store's counts and the reads (`status.json`); the stream's own status stays `hl_flow`'s."""
+        while self.spent and self.spent[0][0] <= now_ms / 1000 - 3600:
+            self.spent.popleft()
+        return {"at": now_ms, "pid": os.getpid(), **self.store.counts(), "reads": dict(self.reads),
+                "weight_last_hour": sum(w for _t, w in self.spent), "rate": self.budget.rate,
+                "connected": self.conn is not None}
+
+    def publish(self, now_ms: int) -> None:
+        """EVERY MARKET'S DOCUMENT, THE SUMMARY AND THE ONE FILE MAINNET PULLS; at the first publication of an hour,
+        the hour closed appended to its day's file, the days past KEEP_DAYS removed."""
+        docs = self.store.docs(now_ms, self.ctx)
+        status = self.report(now_ms)
+        summary = oi_levels.public({"as_of_ms": now_ms, "collector": {k: status[k] for k in (
+            "accounts", "by_size", "seed_left", "late", "weight_last_hour")},
+            "markets": [oi_levels.summary_line(d) for d in docs.values()]})
+        out = self.root / PUBLIC
+        for coin, doc in docs.items():
+            _write(out / f"{oi_levels.safe(coin)}.json", _json(oi_levels.public(doc)), 0o644)
+        _write(out / "summary.json", _json(summary), 0o644)
+        _write(out / LATEST, gzip.compress(_json(oi_levels.public({**summary, "docs": docs})), 6), 0o644)
+        hour = now_ms // H * H
+        if self.hour_written is not None and hour > self.hour_written:
+            path = out / "hours" / (time.strftime("%Y-%m-%d", time.gmtime((hour - H) / 1000)) + ".jsonl.gz")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "ab") as f:                 # one gzip member a line: the file reads as one stream
+                f.write(gzip.compress(_json(oi_levels.public({"t_ms": hour - H, "docs": docs})) + b"\n", 6))
+            os.chmod(path, 0o644)
+            oldest = time.strftime("%Y-%m-%d", time.gmtime((now_ms - KEEP_DAYS * DAY_MS) / 1000))
+            for p in path.parent.glob("*.jsonl.gz"):
+                if p.name[:10] < oldest:
+                    p.unlink()
+        self.hour_written = hour
+        self.published_at = now_ms

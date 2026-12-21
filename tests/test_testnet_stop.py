@@ -92,7 +92,7 @@ def test_stop_stops_every_testnet_unit_timers_first_and_keeps_heartbeat_admin_an
     after = json.loads(units_f.read_text())
     for name, st in after.items():
         kept = name.startswith(("openinterests-mainnet-", "openinterests-heartbeat.", "openinterests-alert@",
-                                "openinterests-admin.", "openinterests-outside-watch."))
+                                "openinterests-admin.", "openinterests-outside-watch.", "openinterests-positions."))
         if kept:
             assert st == before[name], name
         else:

@@ -1,9 +1,17 @@
 # THE TESTNET COPY CLOSED, MAINNET SERVING FROM ITS OWN MACHINE (deploy/testnet-stop.sh):
 # installed over /etc/caddy/oi/testnet.caddy by `testnet-stop.sh stop`, the site it replaces kept and put back by
-# `restore`. Its two names answer that the copy is closed — no service behind them, nothing read from Hyperliquid.
+# `restore`. Its two names answer that the copy is closed — no service behind them, nothing read from Hyperliquid —,
+# EXCEPT THE OI LEVELS' AGGREGATES (study 102-oi-levels): the files the positions' collector publishes, per-market
+# aggregates only, never an address (`market.oi_levels.public`), read by Mainnet's pull (scripts/machine/oi_levels_pull.py).
 testnet.openinterests.trade {
 	import oi_common
-	respond "Testnet is closed." 503
+	handle_path /public/oi-levels/* {
+		root * /var/lib/openinterests/positions/public/oi-levels
+		file_server
+	}
+	handle {
+		respond "Testnet is closed." 503
+	}
 }
 
 sign-testnet.openinterests.trade {

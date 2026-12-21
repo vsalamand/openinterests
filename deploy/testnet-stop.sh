@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # TESTNET'S PRODUCT STOPPED, NOW THAT MAINNET SERVES FROM ITS OWN MACHINE (2026-12-21). Everything the product reads runs
-# on Mainnet's machine (`vps-mainnet`), the hl-flow collector included; the Testnet machine (`vps-fr`) keeps three roles
+# on Mainnet's machine (`vps-mainnet`), the hl-flow collector included; the Testnet machine (`vps-fr`) keeps four roles
 # only: the watch of Mainnet from outside, the receiving end of backup.yml's Testnet leg (sshd and python3, no unit of
-# ours), and occasional order trials without money, brought back by `restore` for the time of a trial. Its copy of the
-# product would only spend Hyperliquid's reads and the machine for nobody. Prepared here, applied by hand on the Testnet
-# machine only, never on Mainnet's.
+# ours), occasional order trials without money, brought back by `restore` for the time of a trial, and the OI levels'
+# collector (`openinterests-positions`, study 102-oi-levels: its reads spend this machine's IP, Mainnet's minute being
+# spoken for; its aggregates served by the closed site, pulled by Mainnet). Its copy of the product would only spend
+# Hyperliquid's reads and the machine for nobody. Prepared here, applied by hand on the Testnet machine only, never on
+# Mainnet's.
 #
 #     bash deploy/testnet-stop.sh plan       # read only: what `stop` would stop and keep, and its preconditions
 #     bash deploy/testnet-stop.sh stop       # Testnet's units stopped and disabled, its site answering « closed »
@@ -50,6 +52,7 @@ kept_name() {
   case "$1" in
     openinterests-mainnet-*|openinterests-heartbeat.*|openinterests-alert@*|openinterests-admin.*) return 0 ;;
     openinterests-outside-watch.*) return 0 ;;    # it watches Mainnet from this machine, not Testnet
+    openinterests-positions.*) return 0 ;;        # the OI levels' collector reads on this machine's IP, for Mainnet
     *@.*) return 0 ;;                             # a template is no unit to stop
   esac
   return 1

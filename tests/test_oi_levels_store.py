@@ -1,0 +1,272 @@
+"""THE STORE OF EXACT HYPERLIQUID POSITIONS (study 102-oi-levels, slice 1): the sweep's re-read, the order of reads,
+the coverage arithmetic, the budget's bound, the states (never « none » on missing data), no address in what leaves
+the collecting machine, and a replay of a recorded stream sample (public data, the accounts' addresses replaced)."""
+from __future__ import annotations
+
+import gzip
+import json
+from pathlib import Path
+
+import pytest
+
+from openinterests.market import oi_levels as L
+from openinterests.market import positions as P
+
+FIXTURE = Path(__file__).parent / "fixtures" / "oi_levels" / "stream_sample.json.gz"
+A, B, C = "0x" + "a" * 40, "0x" + "b" * 40, "0x" + "c" * 40
+T0 = 1_797_868_000_000
+
+
+def state(*positions, value=None):
+    """A `clearinghouseState` answer: `(coin, szi, entry, liq)` each."""
+    return {"assetPositions": [{"position": {"coin": c, "szi": str(s), "entryPx": str(e),
+                                             "liquidationPx": None if q is None else str(q),
+                                             "positionValue": str(abs(s) * e if value is None else value)}}
+                               for c, s, e, q in positions]}
+
+
+def trade(coin, px, sz, buyer, seller):
+    return {"coin": coin, "side": "B", "px": str(px), "sz": str(sz), "time": T0, "users": [buyer, seller]}
+
+
+# -- the sweep ------------------------------------------------------------------------------------------------------------
+
+def test_a_re_read_replaces_the_positions_and_an_account_below_10k_is_no_longer_followed():
+    s = P.Store(["BTC"])
+    s.applied(A, {"": state(("BTC", 1.0, 50_000.0, 40_000.0), ("ETH", -10.0, 3_000.0, 3_500.0))}, T0)
+    assert s.accounts[A]["pos"] == {"BTC": [1.0, 50_000.0, 40_000.0], "ETH": [-10.0, 3_000.0, 3_500.0]}
+    assert s.accounts[A]["size"] == 80_000
+    s.applied(A, {"": state(("BTC", -2.0, 51_000.0, 60_000.0))}, T0 + P.H)
+    assert s.accounts[A]["pos"] == {"BTC": [-2.0, 51_000.0, 60_000.0]} and s.accounts[A]["read_ms"] == T0 + P.H
+    s.applied(A, {"": state(("BTC", 0.1, 50_000.0, 1.0))}, T0 + 2 * P.H)       # $5K left: dropped
+    assert A not in s.accounts
+
+
+@pytest.mark.parametrize("size, wait", [(5_000_000, P.H), (300_000, 8 * P.H), (20_000, 48 * P.H), (9_000, None)])
+def test_each_account_waits_by_its_dollars(size, wait):
+    assert P.every(size) == wait
+
+
+def test_the_seed_then_the_stream_s_large_traders_then_the_account_most_past_its_turn():
+    s = P.Store(["BTC", "xyz:GOLD"])
+    s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)                    # $5M: every hour
+    s.applied(B, {"": state(("BTC", 1.0, 50_000.0, 40_000.0))}, T0)                      # $50K: every 48 hours
+    s.add_seed([[C, ["xyz"]]])
+    s.trade(trade("xyz:GOLD", 4_000.0, 5.0, "0x" + "d" * 40, "0x" + "e" * 40))          # $20K: both candidates
+    s.trade(trade("BTC", 50_000.0, 0.001, "0x" + "f" * 40, B))                           # $50: none
+    assert s.next_read(T0 + 60_000) == (C, ["", "xyz"], "seed")
+    s.applied(C, {"": state(), "xyz": state()}, T0 + 60_000)                             # flat: not followed
+    assert set(s.candidates) == {"0x" + "d" * 40, "0x" + "e" * 40}
+    assert s.next_read(T0 + 60_000) == ("0x" + "d" * 40, ["", "xyz"], "new")
+    s.candidates.clear()
+    assert s.next_read(T0 + 120_000) is None                                             # no turn has come
+    assert s.next_read(T0 + P.H + 120_000) == (A, [""], "turn")
+
+
+def test_a_followed_account_trading_on_a_new_dex_has_it_read_at_its_next_turn():
+    s = P.Store(["xyz:GOLD"])
+    s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)
+    s.trade(trade("xyz:GOLD", 4_000.0, 1.0, A, B))
+    assert s.next_read(T0 + 2 * P.H) == (A, ["", "xyz"], "turn")
+
+
+# -- the budget ---------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("rate", [P.RATE, P.SEED_RATE])
+def test_the_budget_never_spends_more_than_its_rate_and_burst_over_an_hour(rate):
+    b = P.Budget(rate, P.BURST, 0.0)
+    spent, t = 0, 0.0
+    while t < 3600:
+        while b.take(P.STATE_WEIGHT, t):
+            spent += P.STATE_WEIGHT
+        t += 0.25
+    assert rate * 60 - P.STATE_WEIGHT <= spent <= rate * 60 + P.BURST
+
+
+def _ctx_post(body):
+    if body["type"] == "metaAndAssetCtxs":
+        return [{"universe": [{"name": "BTC"}]}, [{"openInterest": "10", "markPx": "50000", "dayNtlVlm": "1"}]]
+    if body["type"] == "perpDexs":
+        return [None]
+    return state(("BTC", 1.0, 50_000.0, 40_000.0))
+
+
+def test_the_collector_reads_through_the_bucket_and_the_shared_minute_and_gives_way_to_a_signed_page(tmp_path):
+    """The collector's own loop, without its stream: an hour of turns spends at most RATE × 60 + BURST, each spend
+    also admitted by the machine's shared minute; a refusal there reads nothing; a signed page open reads nothing."""
+    clock = [1_800_000_000.0]
+    asked = []
+
+    class Pacer:
+        refuse = False
+
+        def admit(self, w):
+            asked.append(w)
+            return not self.refuse
+
+    pacer, open_page = Pacer(), []
+    c = P.Collector(tmp_path, pacer=pacer, post=_ctx_post, clock=lambda: clock[0], sleep=lambda s: None,
+                    connect=lambda: None, present=lambda: bool(open_page))
+    assert c.coins == ["BTC"]
+    c.store.candidates = {"0x%040x" % i: [20_000.0, [""]] for i in range(10_000)}
+    start = sum(asked)
+    for _ in range(3600 * 4):
+        clock[0] += 0.25
+        c._read_one()
+    spent = sum(asked) - start
+    assert P.RATE * 55 < spent <= P.RATE * 60 + P.BURST
+    pacer.refuse, before = True, c.reads["ok"]
+    for _ in range(400):
+        clock[0] += 0.25
+        c._read_one()
+    assert c.reads["ok"] == before
+    pacer.refuse, open_page[:] = False, [1]
+    n = len(asked)
+    for _ in range(400):
+        clock[0] += 0.25
+        c._read_one()
+    assert len(asked) == n
+
+
+def test_the_collector_runs_on_hl_flow_s_one_connection_and_its_trades_name_the_accounts(tmp_path):
+    """The whole loop on a stand-in connection: `hl_flow`'s subscription and status, the store's candidates from the
+    trades' `users`, one read between two turns of the stream, the files written, the state saved at the end."""
+    clock = [1_800_000_000.0]
+
+    class Conn:
+        sent, queue = [], [{"channel": "trades", "data": [trade("BTC", 50_000.0, 1.0, A, B)]}]
+
+        def subscribe_to(self, sub):
+            self.sent.append(sub)
+
+        def ping(self):
+            pass
+
+        def recv(self, timeout):
+            clock[0] += 0.5
+            return self.queue.pop(0) if self.queue else None
+
+        def _ready(self, timeout):
+            return bool(self.queue)
+
+        def close(self):
+            pass
+
+    class Pacer:
+        def admit(self, w):
+            return True
+
+    def sleep(s):
+        clock[0] += s
+
+    conn = Conn()
+    c = P.Collector(tmp_path, pacer=Pacer(), post=_ctx_post, clock=lambda: clock[0], sleep=sleep,
+                    connect=lambda: conn)
+    c.run(stop=lambda: clock[0] > 1_800_000_060.0)
+    assert conn.sent and all(s == {"type": "trades", "coin": "BTC"} for s in conn.sent)      # again at each reconnection
+    assert A in c.store.accounts and B in c.store.accounts and c.reads["ok"] == 2
+    assert (tmp_path / "markets-ws" / "hl-flow-status.json").exists() and (tmp_path / "status.json").exists()
+    assert (tmp_path / "public" / "oi-levels" / "BTC.json").exists()
+    assert A in gzip.decompress((tmp_path / "state.json.gz").read_bytes()).decode()
+
+
+# -- the documents: coverage, states, no address ------------------------------------------------------------------------
+
+def test_the_coverage_is_the_dollars_read_over_both_sides_of_the_open_interest():
+    positions = [(2.0, 100.0, 80.0, T0), (-1.0, 102.0, None, T0 + 5), (-1.0, 101.0, 130.0, T0 + 9)]
+    d = L.aggregate("BTC", positions, mark=100.0, oi=10.0, now_ms=T0 + 60_000)
+    cov = d["coverage"]
+    assert cov["oi_usd"] == 2_000 and cov["held_usd"] == 400 and cov["share"] == 0.2
+    assert (cov["long_usd"], cov["short_usd"], cov["no_liq_usd"], cov["no_liq_accounts"], cov["accounts"]) == \
+        (200, 200, 100, 1, 3)
+    assert (cov["read_from_ms"], cov["read_to_ms"]) == (T0, T0 + 9)
+    assert sum(r[2] + r[3] for r in d["entries"]) == 400 and sum(r[4] for r in d["entries"]) == 3
+    assert [r[2:] for r in d["long_liq"]] == [[200, 1]] and d["long_liq"][0][0] <= 80.0 < d["long_liq"][0][1]
+    assert [r[2:] for r in d["short_liq"]] == [[100, 1]]
+    line = L.summary_line(d)
+    assert line["long_liq"]["usd"] == 200 and line["long_liq"]["distance_pct"] < 0
+    assert line["short_liq"]["usd"] == 100 and line["short_liq"]["distance_pct"] > 0
+    assert line["largest_entry"]["usd"] == 200 and line["floor_usd"] == 20 and line["share"] == 0.2
+
+
+def test_an_unread_open_interest_says_no_share_and_judges_clusters_on_the_dollars_read():
+    d = L.aggregate("BTC", [(2.0, 100.0, 80.0, T0)], mark=100.0, oi=None, now_ms=T0)
+    assert d["coverage"]["share"] is None and d["coverage"]["oi_usd"] is None
+    assert L.summary_line(d)["floor_usd"] == 2
+
+
+def test_a_stale_or_missing_document_is_never_none_for_a_consumer():
+    line = L.summary_line(L.aggregate("BTC", [(2.0, 100.0, None, T0)], mark=100.0, oi=10.0, now_ms=T0))
+    assert line["long_liq"] is None
+    assert L.nearest(line, "long_liq", T0 + 60_000) == "none"
+    assert L.nearest(line, "long_liq", T0 + L.READ_MS + 1) == L.STALE
+    assert L.nearest(line, "long_liq", T0 + L.NOT_READ_MS + 1) == L.NOT_READ
+    assert L.nearest(None, "long_liq", T0) == L.NOT_READ
+    assert L.nearest({"coin": "BTC"}, "short_liq", T0) == L.NOT_READ
+
+
+def test_nothing_public_may_carry_an_address():
+    s = P.Store(["BTC"])
+    s.applied(A, {"": state(("BTC", 1.0, 50_000.0, 40_000.0))}, T0)
+    docs = s.docs(T0 + 1_000, {"BTC": (5.0, 50_000.0)})
+    assert not L.ADDRESS.search(json.dumps(docs)) and L.public(docs) is docs
+    with pytest.raises(ValueError):
+        L.public({"docs": {"BTC": {"note": f"held by {A}"}}})
+    with pytest.raises(ValueError):
+        L.public({A: 1})
+
+
+def test_the_collector_publishes_aggregates_only_keeps_the_addresses_private_and_seven_days_of_hours(tmp_path):
+    clock = [1_800_000_000.0]
+
+    class Pacer:
+        def admit(self, w):
+            return True
+
+    c = P.Collector(tmp_path, pacer=Pacer(), post=_ctx_post, clock=lambda: clock[0], sleep=lambda s: None,
+                    connect=lambda: None)
+    c.store.add_seed([[A, []], [B, []]])
+    for _ in range(40):
+        clock[0] += 1
+        c._read_one()
+    public = tmp_path / "public" / "oi-levels"
+    old = public / "hours" / "2020-01-01.jsonl.gz"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"")
+    c.publish(c.now_ms())
+    clock[0] += 3600
+    c.publish(c.now_ms())
+    c.save(c.now_ms())
+    files = sorted(p.relative_to(public).as_posix() for p in public.rglob("*") if p.is_file())
+    assert files[0] == "BTC.json" and files[1].startswith("hours/") and files[2:] == ["latest.json.gz", "summary.json"]
+    for p in public.rglob("*"):
+        raw = p.read_bytes() if p.is_file() else b""
+        assert not L.ADDRESS.search((gzip.decompress(raw) if p.suffix == ".gz" else raw).decode()), p
+    assert A in gzip.decompress((tmp_path / "state.json.gz").read_bytes()).decode()
+    assert (tmp_path / "state.json.gz").stat().st_mode & 0o077 == 0
+    doc = json.loads((public / "BTC.json").read_text())
+    assert doc["coverage"]["accounts"] == 2 and doc["coverage"]["share"] == 0.1
+
+
+# -- a replay of a recorded stream --------------------------------------------------------------------------------------
+
+def test_a_recorded_stream_and_its_reads_give_the_index_and_the_documents():
+    """Recorded from the Mac on 2026-12-21, public data, read only: 12 markets' trades for about four minutes and 60
+    accounts read twice (their addresses replaced by stand-ins). The stream names the large traders as candidates; the
+    reads applied give each market's document equal to the positions read; nothing published carries an address."""
+    sample = json.loads(gzip.decompress(FIXTURE.read_bytes()))
+    s = P.Store(sample["coins"])
+    for t in sample["trades"]:
+        s.trade(t)
+    large = {u for t in sample["trades"] if float(t["px"]) * float(t["sz"]) >= P.LARGE_USD for u in t["users"]}
+    assert set(s.candidates) == large and len(large) >= 5
+    for a, r in sample["after"].items():
+        s.applied(a, r["states"], r["resp_ms"])
+    ctx = {"BTC": (10_000.0, 45_000.0)}
+    docs = s.docs(T0, ctx)
+    held = [(float(p["position"]["szi"]), float(p["position"]["entryPx"])) for a, r in sample["after"].items()
+            if a in s.accounts for p in r["states"][""]["assetPositions"] if p["position"]["coin"] == "BTC"]
+    btc = docs["BTC"]["coverage"]
+    assert btc["accounts"] == len(held) and len(held) >= 10
+    assert btc["held_usd"] == pytest.approx(sum(abs(z) for z, _e in held) * s.marks["BTC"], rel=1e-6)
+    assert not L.ADDRESS.search(json.dumps([docs, [L.summary_line(d) for d in docs.values()]]))

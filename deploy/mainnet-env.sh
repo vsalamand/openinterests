@@ -100,10 +100,11 @@ PERMANENT=(approval strategy-editor dashboard)
 #: NO BUILDER « SCAN NOW » (framing 91, lot 4): the Builder is out of the interface; a release that still carries the
 #: scan's units has them installed, never started, and the next one's `install_release` disables and removes them
 #: SPOTTING (epic-spotting-notifications, S1): its hourly run by its timer, to the operator's chat only; its day counters
-#: (S3) every five minutes by theirs
+#: (S3) every five minutes by theirs; THE OI LEVELS' AGGREGATES (study 102-oi-levels, slice 1) pulled every five minutes
+#: by theirs, from the collecting machine — a source away never fails a run (scripts/machine/oi_levels_pull.py)
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
          momentum-capture.timer spot-trades.timer heartbeat.timer ssh-keys.timer
-         spotting.timer spotting-counters.timer night.timer)
+         spotting.timer spotting-counters.timer night.timer oi-levels-pull.timer)
 #: NO BREAK / BOUNCE ENGINE (Vincent, 2026-12-18: « Ok go » to stopping it on Mainnet, « il calcule pour personne »;
 #: the deterministic ideas on standby since 2026-12-11): a release that does not carry its units has them disabled,
 #: stopped and removed by `install_release`; one older than this script still carries them — installed, never started:
@@ -150,12 +151,12 @@ unit() { echo "openinterests-mainnet-$1"; }
 #: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
 #: `prepare`). Only the SSH keys' check and spotting's units (its day counters' included, S3) may be absent — a
 #: release older than them (041e683f; 534cb6b5, whose check refused the swap that brought spotting, 2026-12-17;
-#: spotting S3's for its counters, the rollback's way back to S1; the pre-order review's night, S3.5) is
-#: applied, checked and replaced without them, `replace`'s way back never blocked; every other
+#: spotting S3's for its counters, the rollback's way back to S1; the pre-order review's night, S3.5; the OI levels'
+#: pull) is applied, checked and replaced without them, `replace`'s way back never blocked; every other
 #: unit, and any unit when the folder is unread, is required, never skipped (relecteur, second pass)
 carried() {
   local rel="${2:-$SRV/current}"
-  case "$1" in ssh-keys.*|spotting.*|spotting-counters.*|night.*) ;; *) return 0 ;; esac
+  case "$1" in ssh-keys.*|spotting.*|spotting-counters.*|night.*|oi-levels-pull.*) ;; *) return 0 ;; esac
   [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]
 }
 PRE_REFUSED=0

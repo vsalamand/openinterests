@@ -83,6 +83,11 @@ RENDERED = {
     #: closed, its failure alerted; its next start resumes the hour it was in (`market.hl_flow`, RESUME_MS). Public
     #: reads only, no key; the night's sandbox (HL_FLOW)
     "openinterests-hl-flow.service": "Hyperliquid's own taker flow per hour, for the pre-order review's D10 and D1",
+    #: THE OI LEVELS' AGGREGATES (study 102-oi-levels, slice 1): pulled over HTTPS from the collecting machine (the
+    #: Testnet machine's `openinterests-positions`), per-market aggregates only, none of Hyperliquid's weight; the
+    #: engine's folder its only writable one, as the flow's (OI_LEVELS_PULL)
+    "openinterests-oi-levels-pull.service": "the OI levels' aggregates pulled from the collecting machine",
+    "openinterests-oi-levels-pull.timer": "every five minutes",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
@@ -115,6 +120,10 @@ LEFT_OUT = {
     "openinterests-outside-watch.service": "Mainnet seen from outside: it runs on the Testnet machine, never on the "
                                            "machine it watches (framing 91-reprise-en-main, lot 5)",
     "openinterests-outside-watch.timer": "Mainnet seen from outside, every five minutes, from the Testnet machine",
+    #: THE POSITIONS' COLLECTOR, ON THE TESTNET MACHINE'S IP (study 102-oi-levels): Mainnet's background minute is spoken
+    #: for (192 a minute); Mainnet receives its aggregates only (openinterests-oi-levels-pull), never an address
+    "openinterests-positions.service": "exact positions read on the Testnet machine's IP: Mainnet's minute is spoken "
+                                       "for, Mainnet pulls the aggregates",
 }
 #: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
 #: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed
@@ -236,6 +245,8 @@ NIGHT = "night"
 #: history records and review lines included; Mainnet's settings and the approval's, agents' and paper's folders out of
 #: its reach (adversarial review of b4bb2335: the folder it can write said as it is)
 HL_FLOW = "hl-flow"
+#: THE OI LEVELS' PULL, AS NARROW: it writes oi-levels/ under the engine's folder
+OI_LEVELS_PULL = "oi-levels-pull"
 #: THE ACCOUNT IT FOLLOWS, ITS OWN SETTING (Vincent, 2026-12-17: Mainnet's operator for spotting is « celui de
 #: Testnet »): the address deploy/session/operator.json names, given to spotting alone — never an `operator.json` on
 #: Mainnet, which would install the starting strategies under it and give it the operator's pages
@@ -258,7 +269,7 @@ def _sandbox(unit: str) -> list:
     writable, hidden = DATA, TESTNET_PATHS
     if s in SPOTTING_UNITS:
         writable, hidden = SPOTTING_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
-    if s in (NIGHT, HL_FLOW):
+    if s in (NIGHT, HL_FLOW, OI_LEVELS_PULL):
         writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
     lines =[f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),
