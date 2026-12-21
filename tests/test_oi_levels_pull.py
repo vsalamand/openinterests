@@ -112,9 +112,10 @@ def test_a_market_no_longer_published_is_removed(tmp_path):
 def test_the_pull_reads_no_hyperliquid_and_its_unit_runs_on_mainnet_only_as_narrow_as_the_flow():
     text = (ROOT / "scripts" / "machine" / "oi_levels_pull.py").read_text()
     assert "api.hyperliquid" not in text and "hl_info" not in text
-    import sys
-    sys.path.insert(0, str(ROOT / "deploy" / "mainnet"))
-    import units as U
+    #: LOADED UNDER ITS OWN NAME (full proof of cbd89834: `import units` found scripts/load/units.py first under xdist)
+    spec = importlib.util.spec_from_file_location("mainnet_units_oi_pull", ROOT / "deploy" / "mainnet" / "units.py")
+    U = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(U)
     assert "openinterests-oi-levels-pull.timer" in U.RENDERED and "openinterests-positions.service" in U.LEFT_OUT
     rendered = U.render("openinterests-oi-levels-pull.service",
                         (ROOT / "deploy" / "openinterests-oi-levels-pull.service").read_text())
