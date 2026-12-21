@@ -118,14 +118,18 @@ def _sign(mean: Decimal) -> int:
     return 1 if mean > DEAD_ZONE else -1 if mean < -DEAD_ZONE else 0
 
 
-def seeded(state: dict, written: list) -> dict:
-    """A STATE WRITTEN BEFORE STORY 7.7 (no `flip_sign`) GIVEN THE SIGN OF ITS MARKET'S LAST FUNDING FLIP WRITTEN
-    (`written`: the market's events as written, oldest first): its `sign` followed the mean through a cooldown, so it
-    is the last flip's only once the cooldown had ended. No flip written: its `sign`. A state with no sign: as it is."""
+def seeded(state: dict, written: list, close_ms: int) -> dict:
+    """A STATE WRITTEN BEFORE STORY 7.7 (no `flip_sign`), FIRST JUDGED AT `close_ms`: while its cooldown is still ahead,
+    the sign of its market's last funding flip written (`written`: the market's events as written, oldest first), since
+    its `sign` follows the mean through a cooldown; a cooldown ended, or no flip written, its `sign` (story 7.7,
+    « Seeded »: no flip at that close, never an alert for a change days old). A state with no sign: as it is."""
     if "flip_sign" in state or state.get("sign") is None:
         return state
+    until = state.get("cooldown_ms")
     flips = [e for e in written if e.get("kind") == FUNDING_FLIP and e.get("mean_rate") is not None]
-    return dict(state, flip_sign=_sign(Decimal(str(flips[-1]["mean_rate"]))) if flips else state["sign"])
+    if until is None or close_ms >= until or not flips:
+        return dict(state, flip_sign=state["sign"])
+    return dict(state, flip_sign=_sign(Decimal(str(flips[-1]["mean_rate"]))))
 
 
 def _funding_events(state: dict, coin: str, candles: list, funding: dict, close_ms: int) -> "tuple[list, dict]":
