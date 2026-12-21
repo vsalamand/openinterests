@@ -28,7 +28,9 @@ def js(calls: dict) -> dict:
     head = ci.IND_JS[:ci.IND_JS.index("function ")]
     src = head + ";".join(_fn(ci.IND_JS, f) for f in FUNCTIONS)
     body = "var out = {};" + "".join(f"out[{json.dumps(k)}] = {v};" for k, v in calls.items())
-    out = subprocess.run([node, "-e", src + ";" + body + "console.log(JSON.stringify(out))"], capture_output=True,
+    #: THE PROGRAM ON NODE'S STANDARD INPUT, never its arguments: Linux refuses one argument over 128 KiB (the full proof
+    #: of 29909e2f, run 50702186917: « Argument list too long »), a Mac does not
+    out = subprocess.run([node], input=src + ";" + body + "console.log(JSON.stringify(out))", capture_output=True,
                          text=True, check=True).stdout
     return json.loads(out)
 
