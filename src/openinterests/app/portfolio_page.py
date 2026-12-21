@@ -283,8 +283,13 @@ def yours(root, address, *, now_ms: int, due: bool = False, net=None, rec=_UNREA
             import logging
             logging.getLogger(__name__).exception("month's review not read for %s", str(address)[:10])
             review = None
+        #: THE WEEK'S QUESTIONS ASKED (S5, AD-109): « Open journal »'s filters; a register unread, none
+        try:
+            asked = your_trades.asked_of(root, net, address)
+        except Exception:                               # noqa: BLE001 — the journal without these filters
+            asked = []
         return (your_trades.block(rec, names, now_ms=now_ms, review=review),
-                your_trades.filters_html(rec, names, now_ms=now_ms))
+                your_trades.filters_html(rec, names, now_ms=now_ms, asked=asked))
     except Exception:                                   # noqa: BLE001 — Portfolio served without it, never broken by it
         import logging
         logging.getLogger(__name__).exception("history insights not drawn for %s", str(address)[:10])

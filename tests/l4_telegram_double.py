@@ -154,7 +154,7 @@ class TelegramDouble:
         return {"message_id": message_id}
 
     def edit_message_text(self, jeton, chat, message_id, texte, *,
-                          html=False) -> dict:
+                          html=False, reply_markup=None) -> dict:
         self._verifie("edit_message_text", jeton, chat)
         self._connu("edit_message_text", message_id)
         if not isinstance(texte, str) or not texte:
@@ -166,6 +166,10 @@ class TelegramDouble:
             raise AppelNonDeclare("edit_message_text : légende au-delà de 1 024 caractères")
         self.envoyes[message_id]["text"] = texte
         self.envoyes[message_id]["html"] = html
+        #: AS THE API: a text edit that names a keyboard sets it (the week's question, S5); one that names none keeps
+        #: what this double always kept — the real API removes it, which no caller before S5 relied on
+        if reply_markup is not None:
+            self.envoyes[message_id]["reply_markup"] = reply_markup
         return {"message_id": message_id}
 
     def delete_message(self, jeton, chat, message_id) -> dict:

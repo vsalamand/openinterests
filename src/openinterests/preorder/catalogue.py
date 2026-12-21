@@ -154,6 +154,12 @@ def _decided_units(decided) -> dict:
     return out
 
 
+def answerable(unit) -> bool:
+    """A UNIT HIS ANSWER CAN MOVE: one `apply_decided` reads (adversarial review of #1792 c7225082: I2's bands are fixed
+    by design, never asked, never proposed)."""
+    return bool(_decided_units({unit: {"state": "shown"}}))
+
+
 def split_decided(doc: dict, decided) -> None:
     """Each row of a fact Vincent answered on, of several horizons, split into one row per horizon, same words: his
     answer names one horizon (« Intraday: orange from Mar 2 »), never the other's."""
