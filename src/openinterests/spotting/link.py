@@ -149,13 +149,14 @@ def _write(root, chat_id: int, now_ms: int, username) -> None:
         profile._atomic(profile.profile_path(root), {**whole, "notifications": notes, "spotting": spot})
 
 
-def set_on(root, on: bool, *, at_ms: int) -> "dict | None":
-    """THE WATCHLIST ALERTS SWITCH (SP-REQ-51), in the account the request names: `spotting.on` and its time; None when
-    no chat is linked (the switch is disabled then), nothing written."""
+def set_on(root, on: bool, *, at_ms: int, address: "str | None" = None) -> "dict | None":
+    """THE WATCHLIST ALERTS SWITCH (SP-REQ-51), in the account the request names (`address`): `spotting.on` and its
+    time; None when no chat is linked (the switch is disabled then), nothing written — the followed account's alerts
+    going to the S1 chat count as linked."""
     from openinterests.account import profile
     with profile.locked(root):
         whole = profile.to_write(root)
-        if chat(whole) is None:
+        if linked(root, address, whole) is None:
             return None
         spot = dict(whole["spotting"]) if isinstance(whole.get("spotting"), dict) else {}
         spot.update(on=bool(on), on_at_ms=int(at_ms))
@@ -169,6 +170,19 @@ def telegram(doc: dict) -> "dict | None":
     """`notifications.telegram` of a Profile when it names a chat; None otherwise."""
     got = (doc.get("notifications") or {}).get("telegram") if isinstance(doc.get("notifications"), dict) else None
     return got if isinstance(got, dict) and type(got.get("chat_id")) is int else None
+
+
+def linked(root, address: "str | None", doc: dict) -> "dict | None":
+    """THE ACCOUNT'S LINK AS ITS CARD READS IT: its own chat (`telegram`); none, the followed account whose alerts go to
+    the S1 chat (`limits.s1`, written by the jobs that hold it) is linked too, `{}` (no chat id, no name: « Connected »);
+    None otherwise."""
+    from openinterests.spotting import limits as lm
+    own = telegram(doc)
+    if own is not None:
+        return own
+    if address and str(address).lower() == (lm.followed(root) or "") and lm.s1(root):
+        return {}
+    return None
 
 
 def chat(doc: dict) -> "int | None":

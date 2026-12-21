@@ -38,7 +38,8 @@ def main(environ=None, *, clock=time.time, sleep=time.sleep, call=None, reads=No
     from openinterests.spotting import counters as ct, limits as lm, link, quiet as qt, send as sd
     now_ms = int(clock() * 1000)
     operator = sd.operator(root, environ, net)
-    lm.note_followed(root, operator)
+    #: THE S1 CHAT IN USE, WRITTEN FOR THE CARD (story 7.4): never the chat itself
+    lm.note_followed(root, operator, s1=sd.uses_s1(root, operator, environ, net))
     info, mark_00, measures = (reads or ct.hyperliquid)(root, net, clock=clock, sleep=sleep)
     token = environ.get(sd.TOKEN_ENV)
     sending = net == "mainnet"

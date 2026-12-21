@@ -345,6 +345,69 @@ def test_a_refusal_keeps_telegram_s_reason_and_the_page_shows_it_with_reconnect(
 
 # -- the page, the menu, the switch ------------------------------------------------------------------------------------
 
+def test_the_operator_whose_alerts_reach_the_s1_chat_is_connected_never_asked_to_connect(tmp_path):
+    """The operator, his alerts already sent to the S1 chat (`OI_TG_CHAT_AGENT`): his card reads « Connected », never
+    « Connect Telegram », his switch is live, his alerts unchanged; Reconnect after a refusal replaces that chat. The
+    spotting jobs, which hold the chat, write only that it is in use (`followed.json`, `"s1": true`), never the chat;
+    another account, or the operator once he links his own chat, as before."""
+    from openinterests.app import web_decide as W  # noqa: F401
+    from tests.test_momentum_profile import _desk
+    env = {sd.OPERATOR_ENV: A, sd.CHAT_ENV: "4242"}
+    link.note_bot(tmp_path, "OpenInterestsBot")
+    _folder(tmp_path, A), _folder(tmp_path, B)
+    assert sd.uses_s1(tmp_path, A, env, "mainnet") and not sd.uses_s1(tmp_path, B, env, "mainnet")
+    assert not sd.uses_s1(tmp_path, A, {sd.OPERATOR_ENV: A}, "mainnet")
+    lm.note_followed(tmp_path, A, s1=True)
+    assert "4242" not in (tmp_path / lm.FOLLOWED).read_text()
+    html = npage.card_of(tmp_path, A, T0)
+    assert '<span class="nv2">Connected</span>' in html and "Connect Telegram" not in html and "t.me" not in html
+    assert " disabled" not in html and '<button type="button" data-on="1" aria-pressed="true">On</button>' in html
+    assert not (_folder(tmp_path, A) / "spotting" / "link-token.json").exists()
+    assert "Connect Telegram" in npage.card_of(tmp_path, B, T0)
+    #: THE RUN AND THE COUNTERS JOB KEEP THE FLAG; THE RUN'S `every` KEEPS IT TOO
+    lm.note_followed(tmp_path, A)
+    lm.note_followed(tmp_path, A, every=True)
+    assert lm.s1(tmp_path) and lm.every(tmp_path)
+    #: HIS SWITCH: Off written in his own Profile, the run then sends him nothing
+    desk = _desk(tmp_path)
+    with af.serving(A):
+        assert desk.set_alerts({"on": False}) == (200, {"ok": True, "on": False})
+    with af.serving(B):
+        assert desk.set_alerts({"on": False})[0] == 409
+    doc = _profile(tmp_path, A)
+    assert link.on(doc, followed=True) is False and sd.chat_of(tmp_path, A, env, "mainnet") == 4242
+    #: A REFUSAL ON THE S1 CHAT: Reconnect, a new link; bound, his own chat replaces it and the flag goes
+    _profile(tmp_path, A, {"spotting": {"on": True, "on_at_ms": T0}})
+    store.log(_folder(tmp_path, A), {"t_ms": T0 + MIN, "event_id": "e", "fate": "refused", "coin": "SOL",
+                                     "kind": "reclaim", "description": "Forbidden: bot was blocked by the user"})
+    html = npage.card_of(tmp_path, A, T0 + 2 * MIN)
+    token = re.search(r'href="https://t\.me/OpenInterestsBot\?start=([A-Za-z0-9_-]{43})"[^>]*>Reconnect<', html).group(1)
+    assert "Telegram: bot blocked" in html
+    assert link.bind(tmp_path, token, STRANGER_CHAT, T0 + 3 * MIN) == A
+    assert sd.chat_of(tmp_path, A, env, "mainnet") == STRANGER_CHAT and not sd.uses_s1(tmp_path, A, env, "mainnet")
+    #: ANOTHER OPERATOR NAMED: the flag is the followed account's only
+    lm.note_followed(tmp_path, B, s1=True)
+    assert "Connect Telegram" not in npage.card_of(tmp_path, B, T0) and lm.followed(tmp_path) == B.lower()
+    lm.note_followed(tmp_path, B, s1=False)
+    assert not lm.s1(tmp_path) and "Connect Telegram" in npage.card_of(tmp_path, B, T0)
+
+
+def test_the_spotting_jobs_write_whether_the_s1_chat_is_in_use(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "machine"))
+    import spotting_counters
+    _folder(tmp_path, A)
+    env = {"OI_NETWORK": "mainnet", "OI_MOMENTUM_DIR": str(tmp_path), sd.OPERATOR_ENV: A, sd.TOKEN_ENV: "1:x",
+           sd.CHAT_ENV: "4242"}
+    reads = lambda root, n, clock, sleep: (None, None, lambda: {"weight": 0, "waited_s": 0})  # noqa: E731
+    spotting_counters.main(env, clock=lambda: T0 / 1000, sleep=lambda s: None, call=Strict([]), reads=reads)
+    assert lm.s1(tmp_path) and lm.followed(tmp_path) == A.lower()
+    spotting_counters.main({k: v for k, v in env.items() if k != sd.CHAT_ENV}, clock=lambda: T0 / 1000,
+                           sleep=lambda s: None, call=Strict([]), reads=reads)
+    assert not lm.s1(tmp_path)
+
+
 def test_the_card_s_states_as_drawn(tmp_path):
     link.note_bot(tmp_path, "OpenInterestsBot")
     d = _folder(tmp_path, B)

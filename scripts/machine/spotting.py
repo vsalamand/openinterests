@@ -202,7 +202,9 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         #: THE PREDICTED FUNDING AT THE EVENT'S CLOSE, its newest capture at or before it (design 2.5.0, AD-94)
         return typical.review_events(events, map_of, catalogue, now(), live_of=w.live)
     from openinterests.spotting import limits as lm, link, live as lv
-    lm.note_followed(root, sd.operator(root, environ, net))
+    op = sd.operator(root, environ, net)
+    #: THE S1 CHAT IN USE, WRITTEN FOR THE CARD (story 7.4): never the chat itself
+    lm.note_followed(root, op, s1=sd.uses_s1(root, op, environ, net))
 
     def alerts(address):
         """S4 (SP-REQ-51): the account's alerts switch, on by default for the account spotting followed before S4."""

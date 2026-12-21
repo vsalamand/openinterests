@@ -201,8 +201,8 @@ def card_of(root, address, now_ms: int) -> str:
     from openinterests.spotting import limits as lm, link
     folder = account_files.account_root(root, address)
     doc = lm.profile_doc(folder)
-    linked = link.telegram(doc)
-    last = link.last_alert(folder, link.since(doc), now_ms) if linked else None
+    linked = link.linked(root, address, doc)
+    last = link.last_alert(folder, link.since(doc), now_ms) if linked is not None else None
     href = None
     if linked is None or (last and last["fate"] == "refused"):
         bot = link.bot(root)

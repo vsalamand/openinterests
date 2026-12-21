@@ -105,6 +105,20 @@ def chat_of(root, address: str, environ, net: "str | None" = None) -> "int | Non
         return None
 
 
+def uses_s1(root, address: "str | None", environ, net: "str | None" = None) -> bool:
+    """WHETHER THIS ACCOUNT'S ALERTS GO TO THE S1 CHAT (story 7.4): the operator with no chat of his own linked and
+    `OI_TG_CHAT_AGENT` set — what `chat_of` resolves to; written by the jobs as `followed.json`'s `s1`."""
+    from openinterests.account import files as account_files
+    from openinterests.spotting import limits as lm, link
+    if not address:
+        return False
+    try:
+        own = link.chat(lm.profile_doc(account_files.account_root(root, address, net)))
+    except (OSError, ValueError):
+        own = None
+    return own is None and chat_of(root, address, environ, net) is not None
+
+
 def call(token: str, payload: dict, *, timeout: float = TIMEOUT_S, opener=urllib.request.urlopen,
          method: str = "sendMessage") -> dict:
     """`sendMessage` (or `method`): Telegram's `result`; `Refused` with its code, `Uncertain` when no answer came."""

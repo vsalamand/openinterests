@@ -4983,7 +4983,8 @@ class Desk:
         if not isinstance(on, bool) or not account_files.named():
             return 400, {"ok": False, "say": "Not saved"}
         try:
-            got = link.set_on(self.service._momentum, on, at_ms=int(self.clock() * 1000))
+            got = link.set_on(self.service._momentum, on, at_ms=int(self.clock() * 1000),
+                              address=account_files.named())
         except OSError:
             return _not_saved()
         if got is None:

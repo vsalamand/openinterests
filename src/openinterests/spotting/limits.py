@@ -194,9 +194,19 @@ def every(root) -> bool:
         return False
 
 
-def note_followed(root, address: "str | None", *, every: "bool | None" = None) -> None:
+def s1(root) -> bool:
+    """WHETHER THE FOLLOWED ACCOUNT'S ALERTS GO TO THE S1 CHAT (`OI_TG_CHAT_AGENT`, story 7.4), as the spotting jobs,
+    which hold that chat, last wrote it: its card reads « Connected », its switch is live. Never the chat itself."""
+    try:
+        return json.loads((Path(root) / FOLLOWED).read_text()).get("s1") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def note_followed(root, address: "str | None", *, every: "bool | None" = None, s1: "bool | None" = None) -> None:
     """Written by the run and the counters job when it changes (atomic replace). `every`: the run's own choice of
-    watchlists (`every`), written by the run alone; None keeps the one written."""
+    watchlists (`every`), written by the run alone; `s1`: whether the followed account's alerts go to the S1 chat,
+    written by the jobs that hold it; None keeps the one written."""
     import os
     path = Path(root) / FOLLOWED
     doc = {"address": address.lower() if address else None}
@@ -204,9 +214,10 @@ def note_followed(root, address: "str | None", *, every: "bool | None" = None) -
         was = json.loads(path.read_text())
     except (OSError, ValueError):
         was = None
-    kept = (was or {}).get("every") is True if isinstance(was, dict) and every is None else bool(every)
-    if kept:
-        doc["every"] = True
+    was_doc = was if isinstance(was, dict) else {}
+    for key, given in (("every", every), ("s1", s1)):
+        if (was_doc.get(key) is True) if given is None else bool(given):
+            doc[key] = True
     if was == doc:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
