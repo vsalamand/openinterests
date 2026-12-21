@@ -81,7 +81,7 @@ RENDERED = {
     #: collector the switch stops with every job and starts again with the release, best effort, never among the units
     #: `check` reads (deploy/mainnet-env.sh, COLLECTORS): no state of it stops a switch nor ends a swap with trading
     #: closed, its failure alerted; its next start resumes the hour it was in (`market.hl_flow`, RESUME_MS). Public
-    #: reads only, no key: the engine's folder its only writable one (HL_FLOW)
+    #: reads only, no key; the night's sandbox (HL_FLOW)
     "openinterests-hl-flow.service": "Hyperliquid's own taker flow per hour, for the pre-order review's D10 and D1",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
@@ -231,8 +231,10 @@ SPOTTING_WRITES = f"{ENGINE_WRITES} {DATA}/spot"
 #: the persons' coach folders, the background's read ledger); Mainnet's settings, the approval's and the agents'
 #: folders out of its reach; no operator given (its persons are deploy/person.json's)
 NIGHT = "night"
-#: HYPERLIQUID'S FLOW COLLECTOR, AS NARROW AS THE NIGHT (AD-117): it reads the newest capture and writes its hours under
-#: the engine's folder (markets-ws/), nothing else; Mainnet's settings and the accounts' folders out of its reach
+#: HYPERLIQUID'S FLOW COLLECTOR, THE NIGHT'S SANDBOX (AD-117): its code reads the newest capture and writes markets-ws/
+#: only, but the sandbox lets it write the whole engine's folder, as the night — spotting's events, the accounts'
+#: history records and review lines included; Mainnet's settings and the approval's, agents' and paper's folders out of
+#: its reach (adversarial review of b4bb2335: the folder it can write said as it is)
 HL_FLOW = "hl-flow"
 #: THE ACCOUNT IT FOLLOWS, ITS OWN SETTING (Vincent, 2026-12-17: Mainnet's operator for spotting is « celui de
 #: Testnet »): the address deploy/session/operator.json names, given to spotting alone — never an `operator.json` on

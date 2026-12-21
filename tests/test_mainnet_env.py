@@ -2202,9 +2202,41 @@ def test_the_flow_collector_never_refuses_a_switch_nor_its_check_and_is_started_
     start = calls.index(f"systemctl enable --now {HL_FLOW}", rename)
     assert calls[start - 1] == f"systemctl reset-failed {HL_FLOW}"
     assert start > calls.index("systemctl enable --now openinterests-mainnet-approval.service", rename)
-    assert (box.path / "state" / HL_FLOW).read_text() == "failed" and box.run("check").returncode == 0
+    assert (box.path / "state" / HL_FLOW).read_text() == "failed"
+    #: SAID BY `check`, NEVER A FAILURE (adversarial review of b4bb2335)
+    checked = box.run("check")
+    assert checked.returncode == 0 and f"warning: {HL_FLOW} failed" in checked.stdout, checked.stdout
     assert "hl-flow" not in (DEPLOY / "mainnet-swap.sh").read_text()
     assert box.run("rollback").returncode == 0 and f"systemctl disable --now {HL_FLOW}" in box.calls()
+
+
+@pytest.mark.parametrize("refused", ["", HL_FLOW])
+def test_a_switch_refused_after_stopping_the_jobs_starts_the_collector_again_its_exit_unchanged(box, refused):
+    """Adversarial review of b4bb2335: the refusal « a job of the served release did not stop » started its triggers
+    again, never the collector it had stopped with the jobs — left inactive, unsaid. Started again, best effort: its
+    start refused changes nothing of the exit (1, A intact)."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    (box.path / "state" / JOB).write_text("activating")
+    done = box.run("replace", SHA2, FAKE_STUCK=JOB, FAKE_START_FAILS=refused)
+    assert done.returncode == 1 and "did not stop" in done.stderr and "still served" in done.stderr, done.stderr
+    calls = box.calls()
+    stop = calls.index(f"systemctl stop {HL_FLOW}")
+    assert calls.index(f"systemctl start {HL_FLOW}", stop) > stop
+    assert (box.path / "state" / HL_FLOW).read_text() == ("failed" if refused else "active")
+
+
+def test_a_way_back_that_fails_after_stopping_the_jobs_starts_the_collector_again(box):
+    """The same for every exit of a switch past its jobs stopped: B failing its check, the way back refused by B's job
+    that does not stop (exit 4, `replace` 3) — the collector `current` has installed started again, best effort."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_TRIGGER_JOB="markets-facts", FAKE_STUCK=JOB)
+    assert done.returncode == 3 and "NO LONGER SERVED" in done.stderr, done.stdout + done.stderr
+    calls = box.calls()
+    last_stop = max(i for i, c in enumerate(calls) if c == f"systemctl stop {HL_FLOW}")
+    assert f"systemctl start {HL_FLOW}" in calls[last_stop:], calls[last_stop:]
+    assert (box.path / "state" / HL_FLOW).read_text() == "active"
 
 
 @pytest.mark.parametrize("busy", ["activating", "deactivating", "active"])

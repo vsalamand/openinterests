@@ -206,6 +206,52 @@ def test_a_stop_mid_hour_resumes_the_hour_from_what_the_collector_wrote_within_t
     assert hf.RESUME_MS == 120_000
 
 
+def _resumed(t0, stop, answered):
+    """BTC whole from 10:50, stopped at `stop` in 11:00, started again 10 s later and answered at `answered`."""
+    a = hf.Hours(["BTC"], None, now_ms=t0 + 50 * M)
+    a.opened()
+    a.message(ack("BTC"), t0 + 50 * M)
+    a.message(trades(trade("BTC", "B", 100, 3, t0 + H + 1)), t0 + H + 1)
+    a.closed(t0 + H + hf.GRACE_MS)
+    b = hf.Hours(["BTC"], a.doc(), now_ms=stop + 10_000, open_doc=a.open_doc(stop))
+    b.opened()
+    b.message(ack("BTC"), answered)
+    return b
+
+
+def test_a_drop_after_a_resumed_start_makes_the_hour_a_gap_never_its_trades_counted_twice():
+    """Adversarial review of b4bb2335: `dropped()` cleared the answers, not the resume — answered again within the two
+    minutes, the subscription's replayed trades were counted twice in an hour written whole. A drop after a resume is a
+    drop: the hour a gap, as a drop always made it."""
+    t0, stop = CLOSE, CLOSE + H + 30 * M
+    b = _resumed(t0, stop, stop + 15_000)
+    b.message(trades(trade("BTC", "B", 10, 1, stop + 12_000)), stop + 15_000)
+    b.dropped()
+    b.opened()
+    b.message(ack("BTC"), stop + 40_000)
+    b.message(trades(trade("BTC", "B", 10, 1, stop + 12_000)), stop + 40_000)      # the same trade, replayed
+    assert b.closed(t0 + 2 * H + hf.GRACE_MS) == [t0 + H]
+    assert t0 + H in b.doc()["hours"]["BTC"]["gaps"]
+
+
+def test_one_resume_per_hour_and_the_hour_written_says_the_span_missing():
+    """Adversarial review of b4bb2335: chained stops in one hour (a switch refused then its way back, a second
+    delivery) each gave two more minutes, an hour written whole with several missing. Resumed once: the open hour a
+    resumed start leaves is not resumed again (the hour a gap), and the hour written whole after a resume says the
+    span between the stop and the answer (`resumed`: [hour, ms])."""
+    t0, stop = CLOSE, CLOSE + H + 30 * M
+    b = _resumed(t0, stop, stop + 15_000)
+    kept, again = b.doc(), b.open_doc(stop + 5 * M)
+    assert b.closed(t0 + 2 * H + hf.GRACE_MS) == [t0 + H]
+    btc = b.doc()["hours"]["BTC"]
+    assert t0 + H not in btc["gaps"] and btc["resumed"] == [[t0 + H, 15_000]]
+    c = hf.Hours(["BTC"], kept, now_ms=stop + 5 * M + 10_000, open_doc=again)
+    c.opened()
+    c.message(ack("BTC"), stop + 5 * M + 12_000)
+    assert c.closed(t0 + 2 * H + hf.GRACE_MS) == [t0 + H]
+    assert t0 + H in c.doc()["hours"]["BTC"]["gaps"] and c.doc()["hours"]["BTC"]["resumed"] == []
+
+
 def test_the_daily_end_and_the_next_start_keep_the_00_00_hour(tmp_path):
     """The daily restart's hour, a gap until 2026-12-21 (one a day, in every 24h window): the collector that ends at
     00:00 UTC once 23:00 is written leaves its open hour, and the start systemd makes 10 s later resumes it."""

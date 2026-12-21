@@ -580,6 +580,13 @@ check_env() {
     if ! carried "$u"; then echo "  $(unit "$u") not carried by the served release"; continue; fi
     st=$("$SYSTEMCTL" is-active "$(unit "$u")" || true); echo "  $(unit "$u") $st"; [ "$st" = active ] || bad=1
   done
+  #: ITS COLLECTORS SAID, NEVER A FAILURE (COLLECTORS; adversarial review of b4bb2335: one left stopped was unsaid)
+  for u in "${COLLECTORS[@]}"; do
+    [ -f "$SRV/current/.mainnet-units/$(unit "$u")" ] || continue
+    st=$("$SYSTEMCTL" is-active "$(unit "$u")" || true)
+    if [ "$st" = active ]; then echo "  $(unit "$u") active"
+    else echo "  warning: $(unit "$u") $st — its data stops; the release served all the same (journalctl -u $(unit "$u"))"; fi
+  done
   #: TRADING OFF OR OPEN, NEVER BETWEEN (Mainnet's check, 2026-11-27: written before the opening, it read every running
   #: process's OI_TRADING as a defect and the release served was never marked « served here »). Off: the switch absent,
   #: the signer stopped, OI_TRADING in no process. Open — Vincent's gestures (docs/machine/MAINNET-GO.md, « Turning it
@@ -842,6 +849,19 @@ install_release() {
 
 #: THE JOBS OF MAINNET RUNNING: every service installed but the three permanent ones and the alert's template — the
 #: signer included, trading closed — read otherwise than `inactive` or `failed`: one line each, « <unit> (<state>) »
+#: THE COLLECTORS INSTALLED, STARTED AGAIN BEST EFFORT AT ANY EXIT OF A SWITCH PAST ITS JOBS STOPPED (adversarial review of
+#: b4bb2335: a refused switch started its triggers again, never the collector it had stopped with the jobs): never a
+#: failure, never an exit code changed
+collectors_again() {
+  local u
+  for u in "${COLLECTORS[@]}"; do
+    [ -f "$UNITS_DIR/$(unit "$u")" ] || continue
+    "$SYSTEMCTL" reset-failed "$(unit "$u")" 2>/dev/null || true
+    "$SYSTEMCTL" start "$(unit "$u")" 2>/dev/null || say "$(unit "$u") not started again (its failure alerts)"
+  done
+  return 0
+}
+
 running_jobs() {
   local f name st
   for f in "$UNITS_DIR"/openinterests-mainnet-*.service; do
@@ -1172,7 +1192,8 @@ case "$VERB" in
     pin_keys_once
     #: FROM HERE, ANY EXIT BUT THE TWO BELOW (refused with everything put back, switched and checked) IS NEITHER 0 NOR 1
     TOUCHED=1
-    trap 'rc=$?; if [ "$TOUCHED" = 1 ] && [ "$rc" != 0 ]; then echo "mainnet: ERROR — the switch to ${SHA:0:8} stopped past its first gesture (exit $rc)" >&2; exit 4; fi' EXIT
+    #: ITS COLLECTORS STARTED AGAIN THEN, best effort, the exit unchanged (collectors_again)
+    trap 'rc=$?; if [ "$TOUCHED" = 1 ] && [ "$rc" != 0 ]; then echo "mainnet: ERROR — the switch to ${SHA:0:8} stopped past its first gesture (exit $rc)" >&2; collectors_again || true; exit 4; fi' EXIT
     #: 3 (first). BEFORE.TXT SAYS THE SWITCH BEFORE ANY GESTURE: interrupted, `check` never reads it served
     before_set switching "$SHA"
     #: 2. THE TRIGGERS STOPPED, THEN EVERY JOB STOPPED (constat 4): a job running (a facts pass, from :50 to about :43
@@ -1194,9 +1215,10 @@ case "$VERB" in
     fi
     if [ -n "$busy" ] && [ "$MODE" = forward ]; then
       for name in $stopped; do "$SYSTEMCTL" start "$name"; done
+      collectors_again
       before_set switching
       TOUCHED=0
-      refuse "a job of the served release did not stop: $(echo $busy) — its triggers started again, nothing of ${SHA:0:8} done"
+      refuse "a job of the served release did not stop: $(echo $busy) — its triggers and collectors started again, nothing of ${SHA:0:8} done"
     fi
     if [ -n "$busy" ]; then echo "mainnet: a job of the release abandoned did not stop: $(echo $busy)" >&2; exit 4; fi
     #: ITS SITE, WHAT CADDY RUNS BEFORE THE THREE STOP (dossier 80, §11): the proxy that holds a request through a

@@ -13,13 +13,15 @@ it again on the code installed (`Restart=always`), the day's markets chosen then
 A STOP RESUMED (AD-117 on Mainnet, 2026-12-21: a delivery there stops the collector and starts it on the release
 served): at each end, a stop or the daily one, the collector writes its open hour (`OPEN`: its sums, the coins whole
 so far, when it stopped); the next start in the same hour keeps a coin's hour whole when its subscription is answered
-within `RESUME_MS` of that stop, its sums carried, a trade at or before the stop never counted twice. At most
-`RESUME_MS` of the hour's trades are missing per stop (3 %), never more: later, or a coin not whole at the stop, the
-hour is a gap as before. A process killed writes nothing: its restart's hour a gap. The open hour is resumed only in
-that same hour: a stop in an hour's last seconds, started again after its close, leaves that hour a gap.
+within `RESUME_MS` of that stop, its sums carried, a trade at or before the stop never counted twice. ONCE PER HOUR
+(adversarial review of b4bb2335): a coin whole only by a resume is never carried by the next stop, and any drop after
+a resume makes the hour a gap; so at most `RESUME_MS` of an hour's trades are missing (3 %), and the hour written says
+that span (`resumed`). Later, or a coin not whole at the stop, the hour is a gap as before. A process killed writes
+nothing: its restart's hour a gap. The open hour is resumed only in that same hour: a stop in an hour's last seconds,
+started again after its close, leaves that hour a gap.
 
 `<root>/markets-ws/hl-flow-hours.json`, replaced whole within seconds of each hour's close: `{t_ms, start_ms, hours:
-{coin: {t_ms, buy: [KEEP], sell: [KEEP], gaps: [hour starts]}}}`, the last `KEEP` closed hours, the arrays' last item
+{coin: {t_ms, buy: [KEEP], sell: [KEEP], gaps: [hour starts], resumed: [[hour, ms missing]]}}}`, the last `KEEP` closed hours, the arrays' last item
 the hour starting at `t_ms`. `window` reads it for the map. Public reads only: no key, no order."""
 from __future__ import annotations
 
@@ -91,12 +93,16 @@ class Hours:
         self.coins = list(coins)
         self.start_ms = int((doc or {}).get("start_ms") or now_ms)
         self.whole = {}                         # coin → {hour: (buy, sell)}
+        self.missing = {}                       # coin → {hour whole after a resume: the span missing, in ms}
         for coin, h in ((doc or {}).get("hours") or {}).items():
             gaps, t = set(h.get("gaps") or ()), int(h["t_ms"])
             for i, (b, s) in enumerate(zip(h.get("buy") or (), h.get("sell") or ())):
                 hour = t - (len(h["buy"]) - 1 - i) * H
                 if hour not in gaps:
                     self.whole.setdefault(coin, {})[hour] = (float(b), float(s))
+            for hour, ms in h.get("resumed") or ():
+                if int(hour) in self.whole.get(coin, {}):
+                    self.missing.setdefault(coin, {})[int(hour)] = int(ms)
         self.t_ms = (doc or {}).get("t_ms")
         #: THE NEXT HOUR TO CLOSE: the hour of this start (a gap, the start inside it)
         self.next_hour = now_ms // H * H
@@ -122,10 +128,11 @@ class Hours:
                 self.sums.setdefault(hour, {})[coin] = [float(b), float(s)]
 
     def open_doc(self, now_ms: int) -> dict:
-        """The hour open now, as the next start resumes it: the coins whole so far (answered at or before it opened on
-        the connection of the moment, or carried from the stop before and answered in time), their sums."""
+        """The hour open now, as the next start resumes it: the coins whole so far on the connection of the moment
+        (answered at or before it opened), their sums. ONE RESUME PER HOUR (adversarial review of b4bb2335: chained
+        stops each gave two more minutes): a coin whole only by a resume is never carried again — its hour a gap."""
         h = self.next_hour
-        whole = [c for c in self.coins if self._whole(c, h)]
+        whole = [c for c in self.coins if self.answered.get(c) is not None and self.answered[c] <= h]
         got = self.sums.get(h, {})
         return {"hour": h, "stopped_ms": now_ms, "whole": whole,
                 "sums": {c: [round(x, 2) for x in got.get(c, (0.0, 0.0))] for c in whole}}
@@ -143,7 +150,9 @@ class Hours:
         self.answered = {}
 
     def dropped(self) -> None:
-        self.answered = {}
+        #: A DROP AFTER A RESUME IS A DROP (adversarial review of b4bb2335: answered again within the two minutes, the
+        #: subscription's replayed trades were counted twice in an hour written whole): the resumed hour a gap
+        self.answered, self.resumed = {}, {}
 
     def add(self, trade, now_ms: int) -> None:
         """One trade of a `trades` message: its dollars to its hour, buyer or seller."""
@@ -184,16 +193,20 @@ class Hours:
             for coin in self.coins:
                 if self._whole(coin, h):
                     self.whole.setdefault(coin, {})[h] = tuple(round(x, 2) for x in sums.get(coin, (0.0, 0.0)))
+                    if self.answered[coin] > h:         # whole by a resume: the span between the stop and the answer
+                        self.missing.setdefault(coin, {})[h] = self.answered[coin] - self.resumed[coin][0]
             self.t_ms = h
             out.append(h)
             self.next_hour = h + H
-        for coin, hours in self.whole.items():
-            for h in [h for h in hours if self.t_ms is not None and h <= self.t_ms - KEEP * H]:
-                del hours[h]
+        for kept in (self.whole, self.missing):
+            for coin, hours in kept.items():
+                for h in [h for h in hours if self.t_ms is not None and h <= self.t_ms - KEEP * H]:
+                    del hours[h]
         return out
 
     def doc(self) -> dict:
-        """The file: each coin held, its `KEEP` hours to the last closed, a gap wherever no whole hour was kept."""
+        """The file: each coin held, its `KEEP` hours to the last closed, a gap wherever no whole hour was kept, and each
+        hour kept whole by a resume with the span missing (`resumed`: [[hour, ms]])."""
         out = {"t_ms": self.t_ms, "start_ms": self.start_ms, "hours": {}}
         if self.t_ms is None:
             return out
@@ -202,7 +215,9 @@ class Hours:
             hours = [self.t_ms - (KEEP - 1 - i) * H for i in range(KEEP)]
             out["hours"][coin] = {"t_ms": self.t_ms, "buy": [got.get(h, (0, 0))[0] for h in hours],
                                   "sell": [got.get(h, (0, 0))[1] for h in hours],
-                                  "gaps": [h for h in hours if h not in got]}
+                                  "gaps": [h for h in hours if h not in got],
+                                  "resumed": [[h, (self.missing.get(coin) or {})[h]] for h in hours
+                                              if h in got and h in (self.missing.get(coin) or {})]}
         return out
 
 
